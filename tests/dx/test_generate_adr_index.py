@@ -10,11 +10,10 @@ Pinned contracts
    - `title:` is required (raises AdrParseError if missing).
    - `ADR-NNN: ` / `ADR-NNN：` prefixes are stripped from the title.
 
-3. **Status H2 parsing** (covers all 3 in-tree formats):
-   - ASCII parens: `✅ **Accepted** (v1.0.0)` → ("✅", "Accepted", "v1.0.0")
-   - CJK parens:   `✅ **Accepted**（v2.7.0, 2026-04-16）— ...` → emoji + name + version
-   - PR-prefixed:  `✅ **Accepted**（PR [#375](url)，v2.8.0）` → version still extracted
-   - Alt emoji:    `🟢 **Accepted**` and `🟡 **Proposed**` accepted
+3. **Status H2 parsing**:
+   - The first `**Name**` is the status, with or without an emoji before it.
+   - The index's emoji is derived from the name; a written emoji is not read
+     (`🟢 **Accepted**` shows ✅ like every other accepted ADR).
 
 4. **Sentinel replacement**:
    - Idempotent (running --write twice leaves the file identical).
@@ -32,7 +31,13 @@ Pinned contracts
    the `.en.md` `## Status` line name one status; a missing or disagreeing place
    is a mismatch, and both `--check` and `--write` exit 1 without writing.
 
-7. **Real-corpus integration**:
+7. **Numbering conventions** (#5054, `_lib_adr_topics`): ADRs numbered 100+
+   sit in a topic range at or below its `issued`, are named after their
+   English title and state their status on one line; `issued` reaches the
+   highest number of its range and never drops below the base revision's.
+   The index groups ADRs by topic, the old numbers last.
+
+8. **Real-corpus integration**:
    - The generator parses every shipped `docs/adr/[0-9]*-*.md` without error.
    - Every live target is in sync (post-merge consumer expectation).
 """
@@ -49,6 +54,21 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _DX_DIR = REPO_ROOT / "scripts" / "tools" / "dx"
 
 import generate_adr_index as gai  # noqa: E402
+import _lib_adr_topics as topics_lib  # noqa: E402
+
+_TOPICS = """\
+topics:
+  - id: alerting
+    range: [100, 199]
+    zh: 告警
+    en: Alerting
+    issued: 101
+  - id: api
+    range: [300, 399]
+    zh: API
+    en: API
+    issued: 300
+"""
 
 
 # ---------------------------------------------------------------------------
@@ -101,7 +121,6 @@ class TestParseAdr:
         assert e.title == "Foo Bar"
         assert e.status_emoji == "✅"
         assert e.status_name == "Accepted"
-        assert e.version == "v1.0.0"
         assert e.rel_path == "adr/001-foo-bar.md"
 
     def test_cjk_parens_with_date(self, tmp_path):
@@ -114,22 +133,17 @@ class TestParseAdr:
         e = gai.parse_adr(f)
         assert e.status_emoji == "✅"
         assert e.status_name == "Accepted"
-        assert e.version == "v2.7.0"
 
-    def test_pr_prefixed_version(self, tmp_path):
-        f = tmp_path / "020-ssot.md"
-        _write_adr(
-            f,
-            title="ADR-020: Planning SSOT",
-            status_block="✅ **Accepted**（PR [#375](https://example/pr/375)，v2.8.0）",
-        )
+    def test_no_emoji(self, tmp_path):
+        f = tmp_path / "101-foo.md"
+        _write_adr(f, title="ADR-101: Foo", status_block="**Superseded**（2026-12-20）→ ADR-102")
         e = gai.parse_adr(f)
-        assert e.version == "v2.8.0"  # not v0.0.0 from #375
+        assert (e.status_name, e.status_emoji) == ("Superseded", "⚪")
 
-    def test_alt_emoji_green(self, tmp_path):
+    def test_written_emoji_is_not_read(self, tmp_path):
         f = tmp_path / "019-profile.md"
         _write_adr(f, title="ADR-019: Profile Default", status_block="🟢 **Accepted** (v2.8.0)")
-        assert gai.parse_adr(f).status_emoji == "🟢"
+        assert gai.parse_adr(f).status_emoji == "✅"
 
     def test_proposed_status(self, tmp_path):
         f = tmp_path / "021-federation.md"
@@ -167,13 +181,8 @@ class TestParseAdr:
     def test_status_section_without_emoji_pattern(self, tmp_path):
         f = tmp_path / "001-foo.md"
         _write_adr(f, title="ADR-001: Foo", status_block="just plain text without the emoji-bold pattern")
-        with pytest.raises(gai.AdrParseError, match="no `<emoji> "):
+        with pytest.raises(gai.AdrParseError, match="no `\\*\\*Status"):
             gai.parse_adr(f)
-
-    def test_no_version_in_status_keeps_blank(self, tmp_path):
-        f = tmp_path / "001-foo.md"
-        _write_adr(f, title="ADR-001: Foo", status_block="🟡 **Proposed** — version not set yet")
-        assert gai.parse_adr(f).version == ""
 
     def test_filename_pattern_enforced(self, tmp_path):
         f = tmp_path / "Misc-not-a-number.md"
@@ -213,25 +222,46 @@ class TestDiscoverAdrs:
 class TestRenderTable:
     def test_two_entries_golden(self):
         entries = [
-            gai.AdrEntry("001", "Foo Bar", "✅", "Accepted", "v1.0.0", "adr/001-foo-bar.md"),
-            gai.AdrEntry("021", "Baz", "🟡", "Proposed", "v2.8.0", "adr/021-baz.md"),
+            gai.AdrEntry("001", "Foo Bar", "Accepted", "adr/001-foo-bar.md"),
+            gai.AdrEntry("021", "Baz", "Proposed", "adr/021-baz.md"),
         ]
         out = gai.render_table(entries)
         assert out == (
-            "| ADR | 標題 | 狀態 | 版本 |\n"
-            "|-----|------|------|------|\n"
-            "| ADR-001 | [Foo Bar](adr/001-foo-bar.md) | ✅ Accepted | v1.0.0 |\n"
-            "| ADR-021 | [Baz](adr/021-baz.md) | 🟡 Proposed | v2.8.0 |\n"
+            "| ADR | 標題 | 狀態 |\n"
+            "|-----|------|------|\n"
+            "| ADR-001 | [Foo Bar](adr/001-foo-bar.md) | ✅ Accepted |\n"
+            "| ADR-021 | [Baz](adr/021-baz.md) | 🟡 Proposed |\n"
         )
+
+    def test_grouped_by_topic_old_numbers_last(self):
+        topics = topics_lib.parse_topics(_TOPICS)
+        entries = [
+            gai.AdrEntry("001", "舊", "Accepted", "adr/001-old.md"),
+            gai.AdrEntry("100", "告警", "Accepted", "adr/100-a.md"),
+            gai.AdrEntry("300", "API", "Proposed", "adr/300-b.md"),
+        ]
+        out = gai.render_table(entries, "./", "zh", topics)
+        assert out == (
+            "**告警（100–199）**\n\n"
+            "| ADR | 標題 | 狀態 |\n|-----|------|------|\n"
+            "| ADR-100 | [告警](./100-a.md) | ✅ Accepted |\n\n"
+            "**API（300–399）**\n\n"
+            "| ADR | 標題 | 狀態 |\n|-----|------|------|\n"
+            "| ADR-300 | [API](./300-b.md) | 🟡 Proposed |\n\n"
+            "**待重編（舊編號）**\n\n"
+            "| ADR | 標題 | 狀態 |\n|-----|------|------|\n"
+            "| ADR-001 | [舊](./001-old.md) | ✅ Accepted |\n"
+        )
+        assert "**Alerting (100–199)**" in gai.render_table(entries, "./", "en", topics)
 
     def test_en_uses_sibling_title_and_link_else_zh(self):
         entries = [
-            gai.AdrEntry("001", "中文", "✅", "Accepted", "v1.0.0", "adr/001-foo.md",
+            gai.AdrEntry("001", "中文", "Accepted", "adr/001-foo.md",
                          en_title="English", en_filename="001-foo.en.md"),
-            gai.AdrEntry("002", "僅中文", "✅", "Accepted", "", "adr/002-bar.md"),
+            gai.AdrEntry("002", "僅中文", "Accepted", "adr/002-bar.md"),
         ]
         out = gai.render_table(entries, "./", "en")
-        assert out.splitlines()[0] == "| ADR | Title | Status | Version |"
+        assert out.splitlines()[0] == "| ADR | Title | Status |"
         assert "| ADR-001 | [English](./001-foo.en.md) |" in out
         assert "| ADR-002 | [僅中文](./002-bar.md) |" in out
 
@@ -242,11 +272,6 @@ class TestRenderTable:
             '---\ntitle: "ADR-001: English"\n---\n', encoding="utf-8")
         e = gai.parse_adr(zh)
         assert (e.en_title, e.en_filename) == ("English", "001-foo.en.md")
-
-    def test_blank_version_em_dash(self):
-        entries = [gai.AdrEntry("001", "Foo", "🟡", "Proposed", "", "adr/001-foo.md")]
-        out = gai.render_table(entries)
-        assert "| 🟡 Proposed | — |" in out
 
 
 # ---------------------------------------------------------------------------
@@ -487,7 +512,7 @@ class TestStatusMismatches:
                    status_block="✅ **Accepted**")
         _write_en(tmp_path / "001-alpha.en.md", "Accepted, without the marker")
         [line] = gai.status_mismatches(self._entries(tmp_path))
-        assert "no `<emoji> **Status**` line" in line
+        assert "no `**Status**` line" in line
 
     def test_zh_only_adr_needs_no_en(self, tmp_path):
         _write_adr(tmp_path / "001-alpha.md", title="ADR-001: Alpha",
@@ -532,6 +557,10 @@ class TestRealCorpus:
             assert entry.status_emoji, f"{f.name}: empty emoji"
             assert entry.status_name, f"{f.name}: empty status name"
 
+    def test_shipped_adrs_keep_the_numbering_conventions(self):
+        entries = [gai.parse_adr(p) for p in gai.discover_adrs()]
+        assert gai.convention_problems(entries, topics_lib.load_topics(REPO_ROOT)) == []
+
     def test_shipped_adrs_state_one_status(self):
         """If this fails, make the ADR's three status places agree (#2664)."""
         entries = [gai.parse_adr(p) for p in gai.discover_adrs()]
@@ -543,11 +572,13 @@ class TestRealCorpus:
         """If this fails, run `make adr-index` to regenerate the tables."""
         adr_files = gai.discover_adrs()
         entries = [gai.parse_adr(p) for p in adr_files]
+        topics = topics_lib.load_topics(REPO_ROOT)
         current = target.read_text(encoding="utf-8")
         if lang == "mkdocs":
             new = gai.render_mkdocs(current, entries, target)
         else:
-            new = gai.replace_sentinel_block(current, gai.render_table(entries, prefix, lang), target)
+            new = gai.replace_sentinel_block(
+                current, gai.render_table(entries, prefix, lang, topics), target)
         assert new == current, (
             f"ADR index in {target.name} is stale. Run `make adr-index` to refresh."
         )
@@ -589,8 +620,8 @@ nav:
 
 
 def _entry(number, title, en_title=""):
-    return gai.AdrEntry(number=number, title=title, status_emoji="✅",
-                        status_name="Accepted", version="", rel_path=f"adr/{number}-x.md",
+    return gai.AdrEntry(number=number, title=title,
+                        status_name="Accepted", rel_path=f"adr/{number}-x.md",
                         en_title=en_title, en_filename=f"{number}-x.en.md" if en_title else "")
 
 

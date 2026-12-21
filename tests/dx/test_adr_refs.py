@@ -59,6 +59,13 @@ ADR_017 = """# ADR-017: defaults
 <!-- BEGIN GENERATED: adr-checks section=9 -->
 <!-- END GENERATED: adr-checks -->
 """
+TOPICS = """topics:
+  - id: alerting
+    range: [100, 199]
+    zh: 告警
+    en: Alerting
+    issued: 99
+"""
 CHANGELOG = """# Changelog
 
 ## [Unreleased]
@@ -103,6 +110,7 @@ def repo(tmp_path: Path) -> Path:
         "docs/adr/003-sentinel.md": ADR_003,
         "docs/adr/003-sentinel.en.md": ADR_003_EN,
         "docs/adr/017-defaults.md": ADR_017,
+        "docs/adr/topics.yaml": TOPICS,
         "CHANGELOG.md": CHANGELOG,
         "app/main.go": CODE,
         "docs/guide/doc.md": DOC,

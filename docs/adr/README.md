@@ -27,53 +27,71 @@ lang: zh
 
 ## ADR 索引
 
-> 自動產生：`scripts/tools/dx/generate_adr_index.py` 從各 ADR 的 frontmatter 與 `## 狀態` 區塊渲染。新增或修改 ADR 後跑 `make adr-index`；pre-commit 的 `adr-index-check` 會擋過期的表，也會擋狀態不一致的 ADR：frontmatter `status:`、`## 狀態` 那一行、英文版 `## Status` 那一行必須是同一個狀態（frontmatter 用小寫的 `proposed`／`accepted` 等值），改狀態時三處一起改。每份 ADR 的背景、選項與取捨，請直接讀該檔。
+> 自動產生：`scripts/tools/dx/generate_adr_index.py` 從各 ADR 的 frontmatter 與 `## 狀態` 區塊渲染，依主題分組；狀態前的符號由狀態名推導，ADR 裡不必寫。改了 ADR 後跑 `make adr-index`。每份 ADR 的背景、選項與取捨，請直接讀該檔。
+
+## 新增 ADR
+
+```bash
+make adr-new TOPIC=<主題> TITLE="<英文標題>" TITLE_ZH="<中文標題>"
+```
+
+編號依主題分段，區段與已發出的最大編號記在 [`topics.yaml`](topics.yaml)：`alerting` 100–199（告警規則與通知）、`config` 200–299（設定樹與交付）、`tenant-api` 300–399、`deployment` 400–499（部署、多叢集與租戶聯邦）、`engineering` 500–599（Portal 與工程流程）。`make adr-new` 取該主題的下一號、寫好中英兩份骨架，並更新 ADR 索引、planning index 與 doc-map。編號**不重用**：ADR 刪除或合併後，它的編號也不再發出；`topics.yaml` 的水位比 `origin/main` 低時，`adr-index-check` 會擋。
+
+pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
+
+- 一個編號只有一份 ADR；
+- 檔名是 `<編號>-<英文標題的 slug>.md`，改了英文標題而 slug 跟著變時，跑 `make adr-move FROM=ADR-n TO=ADR-n`，它依新標題改檔名並改寫引用（檔案要先 `git add`）；
+- 中英兩份都在；
+- `## 狀態` 只有一行：`**Accepted**（2026-12-20）`，被取代時可接 `→ ADR-NNN`。修訂直接改進它影響的段落，經過記在 git 與 CHANGELOG；
+- frontmatter `status:`、`## 狀態`、英文版 `## Status` 是同一個狀態（frontmatter 用小寫的 `proposed`／`accepted` 等值）。
+
+100 以下的舊編號 ADR 只檢查第一項與最後一項，重編後全部適用。
 
 <!-- ADR_INDEX_START -->
-| ADR | 標題 | 狀態 | 版本 |
-|-----|------|------|------|
-| ADR-001 | [嚴重度 Dedup 採用 Inhibit 規則](./001-severity-dedup-via-inhibit.md) | ✅ Accepted | v1.0.0 |
-| ADR-002 | [OCI Registry 替代 ChartMuseum](./002-oci-registry-over-chartmuseum.md) | ✅ Accepted | — |
-| ADR-003 | [Sentinel Alert 模式](./003-sentinel-alert-pattern.md) | ✅ Accepted | v1.0.0 |
-| ADR-004 | [Federation 架構——中央 Exporter 優先](./004-federation-central-exporter-first.md) | ✅ Accepted | v2.3.0 |
-| ADR-005 | [投影卷掛載 Rule Pack](./005-projected-volume-for-rule-packs.md) | ✅ Accepted | v1.0.0 |
-| ADR-006 | [租戶映射拓撲 (1:1, N:1)](./006-tenant-mapping-topologies.md) | ✅ Accepted | v2.1.0 |
-| ADR-007 | [跨域路由設定檔與域策略](./007-cross-domain-routing-profiles.md) | ✅ Accepted | v2.1.0 |
-| ADR-008 | [Operator-Native 整合路徑](./008-operator-native-integration-path.md) | ✅ Accepted | v2.3.0 |
-| ADR-009 | [Tenant Manager CRUD API 架構](./009-tenant-manager-crud-api.md) | ✅ Accepted | v2.4.0 |
-| ADR-010 | [Multi-Tenant Grouping Architecture](./010-multi-tenant-grouping.md) | ✅ Accepted | v2.5.0 |
-| ADR-011 | [PR-based Write-back 模式](./011-pr-based-write-back.md) | ✅ Accepted | v2.6.0 |
-| ADR-012 | [threshold-heatmap 色盲補丁 — 結構化 severity 返回值](./012-colorblind-hotfix-structured-severity-return.md) | ✅ Accepted | v2.7.0 |
-| ADR-013 | [元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline](./013-component-health-token-density-metric.md) | ✅ Accepted | v2.7.0 |
-| ADR-014 | [wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）](./014-wizard-arbitrary-value-token-migration.md) | ✅ Accepted | v2.7.0 |
-| ADR-015 | [全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體](./015-data-theme-single-track-dark-mode.md) | ✅ Accepted | v2.7.0 |
-| ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](./016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted | v2.7.0 |
-| ADR-017 | [_defaults.yaml 多層繼承與雙雜湊熱重載](./017-defaults-yaml-inheritance-dual-hash.md) | ✅ Accepted | v2.7.0 |
-| ADR-018 | [Profile-as-Directory-Default](./018-profile-as-directory-default.md) | 🟢 Accepted | v2.8.0 |
-| ADR-019 | [計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生](./019-planning-ssot.md) | ✅ Accepted | v2.8.0 |
-| ADR-020 | [租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點](./020-tenant-federation.md) | ✅ Accepted | v2.9.0 |
-| ADR-021 | [租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束](./021-tenant-log-query-federation.md) | ✅ Accepted | v2.9.0 |
-| ADR-022 | [tenant-api Dev-Auth Bypass — Local-Dev Identity Substitute, Five-Layer Containment](./022-dev-auth-bypass-four-layer-containment.md) | ✅ Accepted | v2.9.0 |
-| ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](./023-write-plane-single-writer-invariant.md) | ✅ Accepted | — |
-| ADR-024 | [宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts](./024-version-aware-threshold-via-dimensional-label.md) | ✅ Accepted | v2.9.0 |
-| ADR-025 | [告警平面自我存活性 — 讓告警系統能偵測自己的死亡](./025-alerting-plane-self-liveness.md) | ✅ Accepted | — |
-| ADR-026 | [Node/Cluster 維護告警抑制 — 不需要子系統](./026-node-maintenance-liveness-suppression.md) | 🟡 Proposed | — |
-| ADR-027 | [tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分](./027-tenant-api-caller-identity.md) | ✅ Accepted | — |
-| ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](./028-federation-revocation-tamper-evidence.md) | ✅ Accepted | — |
-| ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted | — |
-| ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | 🟢 Accepted | — |
-| ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](./031-slo-burn-rate-recipe.md) | ✅ Accepted | — |
-| ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](./032-paired-interleaved-bench-measurement.md) | ✅ Accepted | — |
-| ADR-033 | [與運維執行平面的協同介面 — MariaDB 計畫性作業](./033-ops-execution-plane-interface.md) | ✅ Accepted | — |
-| ADR-034 | [合法值不得同時當作無法辨識時的 fallback](./034-legal-value-as-fallback.md) | ✅ Accepted | — |
-| ADR-035 | [tenant id 合法字元集的單一來源](./035-tenant-id-single-source.md) | ✅ Accepted | — |
-| ADR-036 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](./036-single-parser-effective-config.md) | ✅ Accepted | — |
-| ADR-037 | [config-diff 改為比較渲染結果](./037-config-diff-compares-rendered-output.md) | ✅ Accepted | — |
-| ADR-038 | [沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告](./038-unread-keys-judged-by-readers.md) | ✅ Accepted | — |
-| ADR-039 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](./039-bench-acceptance-ledger.md) | ✅ Accepted | — |
-| ADR-040 | [共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶](./040-partition-owner-join.md) | ✅ Accepted | — |
-| ADR-041 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](./041-explicit-instant-for-time-dependent-config.md) | ✅ Accepted | — |
-| ADR-042 | [設定拆成多個不可變 ConfigMap，以滾動重啟換設定](./042-immutable-configmap-shards.md) | ✅ Accepted | — |
+| ADR | 標題 | 狀態 |
+|-----|------|------|
+| ADR-001 | [嚴重度 Dedup 採用 Inhibit 規則](./001-severity-dedup-via-inhibit.md) | ✅ Accepted |
+| ADR-002 | [OCI Registry 替代 ChartMuseum](./002-oci-registry-over-chartmuseum.md) | ✅ Accepted |
+| ADR-003 | [Sentinel Alert 模式](./003-sentinel-alert-pattern.md) | ✅ Accepted |
+| ADR-004 | [Federation 架構——中央 Exporter 優先](./004-federation-central-exporter-first.md) | ✅ Accepted |
+| ADR-005 | [投影卷掛載 Rule Pack](./005-projected-volume-for-rule-packs.md) | ✅ Accepted |
+| ADR-006 | [租戶映射拓撲 (1:1, N:1)](./006-tenant-mapping-topologies.md) | ✅ Accepted |
+| ADR-007 | [跨域路由設定檔與域策略](./007-cross-domain-routing-profiles.md) | ✅ Accepted |
+| ADR-008 | [Operator-Native 整合路徑](./008-operator-native-integration-path.md) | ✅ Accepted |
+| ADR-009 | [Tenant Manager CRUD API 架構](./009-tenant-manager-crud-api.md) | ✅ Accepted |
+| ADR-010 | [Multi-Tenant Grouping Architecture](./010-multi-tenant-grouping.md) | ✅ Accepted |
+| ADR-011 | [PR-based Write-back 模式](./011-pr-based-write-back.md) | ✅ Accepted |
+| ADR-012 | [threshold-heatmap 色盲補丁 — 結構化 severity 返回值](./012-colorblind-hotfix-structured-severity-return.md) | ✅ Accepted |
+| ADR-013 | [元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline](./013-component-health-token-density-metric.md) | ✅ Accepted |
+| ADR-014 | [wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）](./014-wizard-arbitrary-value-token-migration.md) | ✅ Accepted |
+| ADR-015 | [全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體](./015-data-theme-single-track-dark-mode.md) | ✅ Accepted |
+| ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](./016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted |
+| ADR-017 | [_defaults.yaml 多層繼承與雙雜湊熱重載](./017-defaults-yaml-inheritance-dual-hash.md) | ✅ Accepted |
+| ADR-018 | [Profile-as-Directory-Default](./018-profile-as-directory-default.md) | ✅ Accepted |
+| ADR-019 | [計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生](./019-planning-ssot.md) | ✅ Accepted |
+| ADR-020 | [租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點](./020-tenant-federation.md) | ✅ Accepted |
+| ADR-021 | [租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束](./021-tenant-log-query-federation.md) | ✅ Accepted |
+| ADR-022 | [tenant-api Dev-Auth Bypass — Local-Dev Identity Substitute, Five-Layer Containment](./022-dev-auth-bypass-four-layer-containment.md) | ✅ Accepted |
+| ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](./023-write-plane-single-writer-invariant.md) | ✅ Accepted |
+| ADR-024 | [宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts](./024-version-aware-threshold-via-dimensional-label.md) | ✅ Accepted |
+| ADR-025 | [告警平面自我存活性 — 讓告警系統能偵測自己的死亡](./025-alerting-plane-self-liveness.md) | ✅ Accepted |
+| ADR-026 | [Node/Cluster 維護告警抑制 — 不需要子系統](./026-node-maintenance-liveness-suppression.md) | 🟡 Proposed |
+| ADR-027 | [tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分](./027-tenant-api-caller-identity.md) | ✅ Accepted |
+| ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](./028-federation-revocation-tamper-evidence.md) | ✅ Accepted |
+| ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
+| ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | ✅ Accepted |
+| ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](./031-slo-burn-rate-recipe.md) | ✅ Accepted |
+| ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](./032-paired-interleaved-bench-measurement.md) | ✅ Accepted |
+| ADR-033 | [與運維執行平面的協同介面 — MariaDB 計畫性作業](./033-ops-execution-plane-interface.md) | ✅ Accepted |
+| ADR-034 | [合法值不得同時當作無法辨識時的 fallback](./034-legal-value-as-fallback.md) | ✅ Accepted |
+| ADR-035 | [tenant id 合法字元集的單一來源](./035-tenant-id-single-source.md) | ✅ Accepted |
+| ADR-036 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](./036-single-parser-effective-config.md) | ✅ Accepted |
+| ADR-037 | [config-diff 改為比較渲染結果](./037-config-diff-compares-rendered-output.md) | ✅ Accepted |
+| ADR-038 | [沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告](./038-unread-keys-judged-by-readers.md) | ✅ Accepted |
+| ADR-039 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](./039-bench-acceptance-ledger.md) | ✅ Accepted |
+| ADR-040 | [共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶](./040-partition-owner-join.md) | ✅ Accepted |
+| ADR-041 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](./041-explicit-instant-for-time-dependent-config.md) | ✅ Accepted |
+| ADR-042 | [設定拆成多個不可變 ConfigMap，以滾動重啟換設定](./042-immutable-configmap-shards.md) | ✅ Accepted |
 
 <!-- ADR_INDEX_END -->
 

@@ -20,10 +20,10 @@ lang: zh
 |---|---|---|
 | 對 `Bot` 作者的 PR 直接留 `Review skipped — Bot user detected`；`User` 作者的會審 | 2026（`claude[bot]` 與 `User` 各一） | [#1838](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1838) 被跳過、[#1841](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1841) 有審 |
 | 觸發過一次後，後續 push 不自動再審（[`.coderabbit.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.coderabbit.yaml) 設 `auto_incremental_review: false`） | 設定檔現況 | `.coderabbit.yaml` |
-| 每次審查有檔數上限：開源專案（OSS）方案為 **100–300 檔，依專案而定**（免費方案 150）；超過時只提供付費的隨選審查（上限 500 檔），**沒啟用時會發生什麼文件沒有寫**（未量） | 2026-12-20（官方文件，未實跑） | [Plans](https://docs.coderabbit.ai/management/plans) 的 Files/review 欄、[Usage-based add-on](https://docs.coderabbit.ai/management/usage-based-addon) 的 Large pull requests 一節 |
+| 每次審查有檔數上限，本 repo 是 **100 檔**：超過時整支 PR 不審，只留 `Review skipped — Too many files!`（「239 files, which is 139 over the limit of 100」）。官方文件寫 OSS 方案依專案為 100–300 檔、另有付費的隨選審查（上限 500 檔） | 2026-12-20（`User`，實跑） | [#5061](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/5061) 的 CodeRabbit 留言；[Plans](https://docs.coderabbit.ai/management/plans) 的 Files/review 欄 |
 | PR 頁面的 **Merge Risk 橫幅停在被審過的那個 commit**，修完仍寫舊 finding。force-push／squash 後該 commit 可能已不在分支上 | 2026（`User`） | [#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830)：`git merge-base --is-ancestor <橫幅 sha> HEAD` rc 1 |
 
-⇒ 判斷方式：看作者型別，不看你用哪個工具開 PR；橫幅讀成「被審當時」的狀態，不是現況。agent 開的 PR 預設不超過 100 檔（OSS 上限範圍的下限），更大的改動拆成多支。
+⇒ 判斷方式：看作者型別，不看你用哪個工具開 PR；橫幅讀成「被審當時」的狀態，不是現況。agent 開的 PR 預設不超過 100 檔（本 repo 實測的上限），更大的改動拆成多支；必須超過時（例如一次性的機械改名），改在 PR 留言 `/gemini review`（第 4 節）。
 
 ## 2. Resolve review thread
 
