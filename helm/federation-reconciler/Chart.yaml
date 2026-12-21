@@ -17,7 +17,7 @@ type: application
 #         startup and `optional: true` on the volume is unchanged.
 # 0.4.0 — #1295: victorialogs.auth {username, existingSecret} -> VICTORIALOGS_USERNAME / VICTORIALOGS_PASSWORD env, sent as HTTP basic auth by the reconciler. ⚠️ Needs a da-tools image that carries #1295; an older one ignores the env and queries without credentials. No Secret = no change.
 # 0.4.1 — #2789: comments and descriptions only (they ship in the package): ADR-028 section references renamed after the ADR rewrite. No template or value change.
-version: 0.4.2
+version: 0.4.3
 # appVersion: the da-tools image the reconciler ships in.
 # ⛔ v2.9.0 does NOT contain the reconciler script — it was added to build.sh
 # TOOL_FILES after that tag was cut, so the chart is not runnable as pinned.

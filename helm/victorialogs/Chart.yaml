@@ -19,7 +19,7 @@ type: application
 # 0.7.0 — #3847: each consumer's Secret is named in `auth.existingSecrets` (<consumer>: <Secret>, a map) instead of `auth.consumers[].existingSecret`, so naming the Secrets no longer means restating the consumer list (Helm replaces lists wholesale; maps from `-f`/`--set` merge per key). ⚠️ BREAKING: a consumer row that still carries `existingSecret` fails the render with the key to move it to (`--reuse-values` carries the old rows: use `--reset-then-reuse-values`); a key in `existingSecrets` that names no consumer fails too, unless it is null or empty
 # 0.7.1 — #2789: comments and descriptions only (they ship in the package): ADR-020/021 section references renamed after the ADR rewrite. No template logic or value change.
 # 0.7.6 — #5021: appVersion catches up to the deployed image (v1.50.0 -> v1.56.0; values.yaml image.tag had moved without it). Metadata only: no template logic or value change. tests/helm/test_third_party_chart_app_version.py now binds the two
-version: 0.7.6
+version: 0.7.7
 # appVersion: pinned VictoriaLogs release — equals values.yaml image.tag (tests/helm/test_third_party_chart_app_version.py)
 appVersion: "v1.56.0"
 keywords:
