@@ -20,6 +20,12 @@ describe('RecipeBuilder', () => {
     expect(screen.getByTestId('field-name')).toBeInTheDocument();
   });
 
+  it('switching to change moves the window onto one change takes, not the 5m default', () => {
+    render(<RecipeBuilder tenantId="db-a" fetchMetrics={mockFetch([])} />);
+    fireEvent.change(screen.getByTestId('field-recipe'), { target: { value: 'change' } });
+    expect((screen.getByTestId('field-window') as HTMLSelectElement).value).toBe('15m');
+  });
+
   it('conditional fields: ratio shows denominator_metric; forecast shows horizon not window', () => {
     const { rerender } = render(<RecipeBuilder tenantId="db-a" fetchMetrics={mockFetch([])} />);
     // default threshold: window present, no denominator/horizon

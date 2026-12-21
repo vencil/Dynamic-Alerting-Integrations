@@ -85,6 +85,23 @@ func (f *flexStr) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
+// singleValueText reads a field written quoted or bare, like flexStr, but keeps a
+// list or a map visible instead of reading it as "": a new field has no
+// legacy spelling to keep resolving, and an empty value is "not written",
+// so a `min_base: [100]` read as "" would drop the floor without a word. The
+// placeholder fails the field's own pattern, so the entry is refused with
+// the field named and its siblings are still served.
+type singleValueText string
+
+func (f *singleValueText) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind != yaml.ScalarNode {
+		*f = singleValueText("<not a single value>")
+		return nil
+	}
+	*f = singleValueText(n.Value)
+	return nil
+}
+
 // CustomAlertSpec is one tenant-authored custom alert declaration. Its yaml
 // tags are the recipe contract's field names (recipe_contract.json; a contract
 // field with no struct field fails a test, see customAlertSpecFields); the
@@ -103,7 +120,7 @@ type CustomAlertSpec struct {
 	CapacityMetric    string            `yaml:"capacity_metric"` // forecast ratio mode: denominator
 	Instances         string            `yaml:"instances"`       // gauge_ratio, change: per_instance_any | tenant_total
 	Measure           string            `yaml:"measure"`         // change: delta | percent
-	MinBase           flexStr           `yaml:"min_base"`        // change percent: the smallest value window ago it judges
+	MinBase           singleValueText   `yaml:"min_base"`        // change percent: the smallest value window ago it judges
 	Selectors         map[string]string `yaml:"selectors"`
 	SelectorsRe       map[string]string `yaml:"selectors_re"`
 	Mode              string            `yaml:"mode"`
@@ -582,6 +599,8 @@ func specFieldSet(spec CustomAlertSpec, field string) bool {
 		return v != ""
 	case flexStr:
 		return v != ""
+	case singleValueText:
+		return v != ""
 	case taggedScalar:
 		return v.value != ""
 	case *strictInt:
@@ -590,8 +609,11 @@ func specFieldSet(spec CustomAlertSpec, field string) bool {
 		return len(v) > 0
 	case []string:
 		return len(v) > 0
+	default:
+		// A field type with no case here would read as never written, and
+		// every check that asks "is it set" would let it through unseen.
+		panic(fmt.Sprintf("specFieldSet: CustomAlertSpec field %q has type %T, which has no case", field, v))
 	}
-	return false
 }
 
 // checkRecipeFields applies the contract's per-recipe declaration rules:

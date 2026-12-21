@@ -23,6 +23,7 @@ import {
   recipeRuleError,
   windowOptions,
   windowError,
+  windowFor,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,
@@ -522,7 +523,7 @@ export default function RecipeBuilder(props) {
           onChange={(e) => {
             const next = e.target.value;
             setRecipe(next);
-            setF((prev) => ({ ...prev, op: opFor(next, prev.op, initialValue) }));
+            setF((prev) => ({ ...prev, op: opFor(next, prev.op, initialValue), window: windowFor(next, prev.window) }));
           }}>
           {ENUMS.recipe.map((r) => {
             const st = recipeStatus(r);
@@ -576,9 +577,9 @@ export default function RecipeBuilder(props) {
           </div>
 
           {fields.map((field) => renderField(field))}
-          {recipeRuleError(recipe, f) && (
+          {recipeRuleError(recipe, f, initialValue) && (
             <p className="text-xs mt-1 pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]" data-testid="recipe-rule-error">
-              {recipeRuleError(recipe, f)}
+              {recipeRuleError(recipe, f, initialValue)}
             </p>
           )}
 

@@ -673,6 +673,32 @@ func (changeKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 	return chosenInstances(spec, sh)
 }
 
+// resolve: a percent is (now − then) ÷ then, and a gauge that is not negative
+// falls at most to 0, so the change is never below −1. A threshold under −1
+// never fires with `<`/`<=` and always fires with `>`/`>=`; −1 itself never
+// fires with `<` and always with `>=`. Each is refused: it reads as an alert
+// and judges nothing.
+func (changeKind) resolve(tenant string, spec CustomAlertSpec) ([]ResolvedThreshold, error) {
+	m := spec.Measure
+	if m == "" {
+		m = contract.Measure.Default
+	}
+	if m != changePercent {
+		return resolveThresholdRows(tenant, spec, nil)
+	}
+	op := spec.Op
+	if op == "" {
+		op = contract.Op.Default
+	}
+	return resolveThresholdRows(tenant, spec, func(value float64) error {
+		if value < -1 || (value == -1 && (op == "<" || op == ">=")) {
+			return fmt.Errorf("change percent threshold %v with op %q can never be crossed: a gauge falls at most "+
+				"to 0, a change of -1 (100%%); write a fraction above -1, or -1 with <= for \"fell to 0\"", value, op)
+		}
+		return nil
+	})
+}
+
 // identity: the window (its hash slot), then the measure, min_base and the
 // instance semantic (no hash slot, each visible in the slug).
 func (changeKind) identity() []shapeField {

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	promparser "github.com/prometheus/prometheus/promql/parser"
+	"gopkg.in/yaml.v3"
 )
 
 // change: how far a gauge moved over a window (now against window ago),
@@ -34,7 +35,7 @@ func TestChangeSlug(t *testing.T) {
 		{"percent", "", "0.5", base + "percent__minb0_5__inst_tenant_total__for1m"},
 	} {
 		s := changeSpec("<", tc.measure, tc.instances)
-		s.MinBase = flexStr(tc.minBase)
+		s.MinBase = singleValueText(tc.minBase)
 		if got := mustRecipeID(t, s); got != tc.want {
 			t.Errorf("measure %q instances %q min_base %q: recipe_id %q, want %q", tc.measure, tc.instances, tc.minBase, got, tc.want)
 		}
@@ -80,8 +81,20 @@ func TestChangeValidation(t *testing.T) {
 		{"delta tenant_total default", func(*CustomAlertSpec) {}, ""},
 		{"per_instance_any", func(s *CustomAlertSpec) { s.Instances = "per_instance_any" }, ""},
 		{"percent", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Threshold = "-0.3" }, ""},
-		{"percent with min_base", func(s *CustomAlertSpec) { s.Measure = "percent"; s.MinBase = "100" }, ""},
-		{"min_base fraction", func(s *CustomAlertSpec) { s.Measure = "percent"; s.MinBase = "0.25" }, ""},
+		{"percent with min_base", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Threshold = "-0.3"; s.MinBase = "100" }, ""},
+		{"min_base fraction", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Threshold = "-0.3"; s.MinBase = "0.25" }, ""},
+		{"percent fell to 0", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Op = "<="; s.Threshold = "-1" }, ""},
+		{"percent rise above 100%", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Op = ">"; s.Threshold = "1.5" }, ""},
+		{"percent below -1", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Threshold = "-1.5" }, "can never be crossed"},
+		{"percent below -1 with >", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Op = ">"; s.Threshold = "-1.5" }, "can never be crossed"},
+		{"percent -1 with <", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Threshold = "-1" }, "can never be crossed"},
+		{"percent -1 with >=", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Op = ">="; s.Threshold = "-1" }, "can never be crossed"},
+		{"delta takes any threshold", func(s *CustomAlertSpec) { s.Threshold = "-50" }, ""},
+		{"min_base not a single value", func(s *CustomAlertSpec) {
+			s.Measure = "percent"
+			s.Threshold = "-0.3"
+			s.MinBase = "<not a single value>"
+		}, "min_base"},
 		{"rise", func(s *CustomAlertSpec) { s.Op = ">"; s.Threshold = "5" }, ""},
 		{"group_by", func(s *CustomAlertSpec) { s.GroupBy = []string{"persistentvolumeclaim"} }, ""},
 		{"for shorter than window", func(s *CustomAlertSpec) { s.For = "30m" }, ""},
@@ -93,7 +106,7 @@ func TestChangeValidation(t *testing.T) {
 		{"missing window", func(s *CustomAlertSpec) { s.Window = "" }, "missing required field window"},
 		{"unknown measure", func(s *CustomAlertSpec) { s.Measure = "abs" }, `measure "abs" must be one of`},
 		{"min_base on delta", func(s *CustomAlertSpec) { s.MinBase = "100" }, `min_base applies to measure "percent" only`},
-		{"min_base 0", func(s *CustomAlertSpec) { s.Measure = "percent"; s.MinBase = "0" }, `min_base "0" must be a decimal number above 0`},
+		{"min_base 0", func(s *CustomAlertSpec) { s.Measure = "percent"; s.Threshold = "-0.3"; s.MinBase = "0" }, `min_base "0" must be a decimal number above 0`},
 		{"min_base leading zero", func(s *CustomAlertSpec) { s.Measure = "percent"; s.MinBase = "0100" }, "min_base"},
 		{"min_base trailing zero", func(s *CustomAlertSpec) { s.Measure = "percent"; s.MinBase = "1.50" }, "min_base"},
 		{"min_base exponent", func(s *CustomAlertSpec) { s.Measure = "percent"; s.MinBase = "1e3" }, "min_base"},
@@ -124,6 +137,26 @@ func TestChangeValidation(t *testing.T) {
 				t.Fatalf("error %v, want one containing %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// A min_base written as a list or a map is not read as "not written": the
+// entry is refused with the field named (a dropped floor would judge every
+// base without a word), and the block still decodes, so its siblings stay.
+func TestChangeMinBaseNotASingleValue(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"[100]", "{v: 100}"} {
+		var specs []CustomAlertSpec
+		doc := "- {recipe: change, name: c, metric: m, window: 1h, measure: percent, threshold: \"-0.3\", min_base: " + raw + "}\n" +
+			"- {recipe: change, name: d, metric: m, window: 1h, measure: delta, min_base: " + raw + ", threshold: \"-2\"}\n"
+		if err := yaml.Unmarshal([]byte(doc), &specs); err != nil {
+			t.Fatalf("%s: the block must still decode: %v", raw, err)
+		}
+		for _, s := range specs {
+			if _, err := resolveOneCustomAlert("t1", s); err == nil || !strings.Contains(err.Error(), "min_base") {
+				t.Errorf("%s (%s): error %v, want min_base refused", raw, s.Measure, err)
+			}
+		}
 	}
 }
 
@@ -178,7 +211,7 @@ func TestChangeMetricSide(t *testing.T) {
 		{">=", "percent", "per_instance_any", "0.5", []string{"max by(", " offset 1h) >= 0.5)\n  - 1"}, []string{"sum by", " > 0"}},
 	} {
 		s := changeSpec(tc.op, tc.measure, tc.instances)
-		s.MinBase = flexStr(tc.minBase)
+		s.MinBase = singleValueText(tc.minBase)
 		s.GroupBy = []string{"persistentvolumeclaim"}
 		sh, err := recipeShape(s)
 		if err != nil {

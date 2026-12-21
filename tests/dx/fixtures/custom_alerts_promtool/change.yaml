@@ -15,7 +15,7 @@
 # (20 → 12, -40%) fires per instance while the other holds, and the sums
 # (32 against 40, -20%) do not; (3) min_base: a
 # pool at 5 → 1 (-80%) is not judged per instance (5 < 10), while the sums
-# without min_base fire; (4) a value of 0 window ago yields nothing in both
+# without min_base fire, and a base of exactly 10 is judged (inclusive); (4) a value of 0 window ago yields nothing in both
 # modes — no ±Inf, no alert; (5) a scale-in (three pools to one) fires as the
 # tenant's sums (-67%) and not per instance (the pool that stayed did not
 # move) — tenant_total's false fire; (6) a pool renamed while it dropped
@@ -151,6 +151,43 @@ tests:
         exp_samples:
           - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m{tenant="shop-a", version="default"}'
             value: -0.8
+
+  # ── (3b) min_base is inclusive: a pool at exactly 10 → 4 (-60%) is judged ──
+  - interval: 1m
+    input_series:
+      - series: 'worker_pool_ready{tenant="shop-a", pool="a"}'
+        values: '10x49 4x20'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m", tenant="shop-a", severity="warning", name="workers_dropped"}'
+        values: '-0.3x69'
+      - series: 'tenant_metadata_info{tenant="shop-a", runbook_url="http://rb/shop", owner="team-shop", tier="gold"}'
+        values: '1x69'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: Custom_change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        exp_alerts:
+          - exp_labels:
+              alert_source: tenant
+              maintenance: mute
+              component: custom
+              severity: warning
+              tenant: shop-a
+              recipe: change
+              name: workers_dropped
+              version: default
+            exp_annotations:
+              summary: "Custom alert [workers_dropped] for shop-a"
+              summary_zh: "shop-a 的自訂告警 [workers_dropped] 觸發"
+              description: "change on worker_pool_ready: changed by -0.60 (a fraction of its value 30m ago), crossing the configured threshold"
+              description_zh: "worker_pool_ready 的 change: 與 30m 前相比變化了 -0.60（相對於當時值的比例），已越過設定閾值"
+              runbook_url: "http://rb/shop"
+              owner: team-shop
+              tier: gold
+    promql_expr_test:
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        eval_time: 60m
+        exp_samples:
+          - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m{tenant="shop-a", version="default"}'
+            value: -0.6
 
   # ── (4) a value of 0 window ago: no ±Inf, nothing in either mode ──
   - interval: 1m

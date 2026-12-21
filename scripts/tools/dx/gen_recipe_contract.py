@@ -259,6 +259,29 @@ def _recipe_is(names):
     return {"properties": {"recipe": cond}, "required": ["recipe"]}
 
 
+def _for_shorter_than_window(c, r):
+    """A recipe with a window enum reads the value window ago: Go refuses a
+    `for` as long as the window. Both are enums, so each window gets the
+    `for` values it refuses. The default `for` (absent) must be shorter than
+    every window, or an absent `for` would pass here and fail in Go."""
+    windows = r.get("window_enum") or []
+    if not windows:
+        return []
+    default = _seconds(c["for"]["default"])
+    if any(default >= _seconds(w) for w in windows):
+        raise SystemExit(f"recipe {r['name']}: the default for {c['for']['default']} is not shorter than "
+                         f"every window of its window_enum {windows}")
+    rules = []
+    for w in windows:
+        too_long = [f for f in c["for"]["enum"] if _seconds(f) >= _seconds(w)]
+        if too_long:
+            cond = _recipe_is([r["name"]])
+            cond["properties"]["window"] = {"const": w}
+            cond["required"] = ["recipe", "window"]
+            rules.append({"if": cond, "then": {"properties": {"for": {"not": {"enum": too_long}}}}})
+    return rules
+
+
 def schema_all_of(c):
     """customAlertInstance.allOf: the per-recipe declaration rules, the same
     ones checkRecipeFields applies in Go."""
@@ -272,7 +295,16 @@ def schema_all_of(c):
             then["properties"] = {"op": {"const": r["fixed_op"]}}
         if r.get("window_enum"):
             then.setdefault("properties", {})["window"] = {"enum": r["window_enum"]}
+        # refused_metric_suffixes: a counter's or a histogram's name, which
+        # Go refuses on the recipes that read a gauge's value.
+        suffixes = r.get("refused_metric_suffixes") or []
+        if suffixes:
+            ending = {"not": {"pattern": "(" + "|".join(re.escape(x) for x in suffixes) + ")$"}}
+            for field in ("metric", "denominator_metric"):
+                if field == "metric" or field in r["params"]:
+                    then.setdefault("properties", {})[field] = ending
         out.append({"if": _recipe_is([r["name"]]), "then": then})
+        out.extend(_for_shorter_than_window(c, r))
     out.append({
         "if": {"properties": {"op": {"const": "=="}}, "required": ["op"]},
         "then": {"properties": {"recipe": {"enum": c["op"]["eq_recipes"]},

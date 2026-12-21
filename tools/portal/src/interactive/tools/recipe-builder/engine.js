@@ -331,10 +331,35 @@ function windowError(recipe, f) {
   return null;
 }
 
+/* Why a change percent threshold is refused, or null: a gauge falls at most
+ * to 0, a change of -1, so the exporter refuses a threshold under -1 and -1
+ * with `<` or `>=` (never or always crossed). measure is not a form field:
+ * it is the stored one an edit opened with, else the default. */
+function changePercentThresholdError(recipe, f, original) {
+  if (recipe !== 'change' || !f.threshold) return null;
+  const measure = (original && original.recipe === 'change' && original.measure) || ENUMS.measureDefault;
+  if (measure !== 'percent') return null;
+  const v = parseThresholdValue(f.threshold);
+  const op = f.op || ENUMS.opDefault;
+  if (Number.isNaN(v) || (v > -1 || (v === -1 && (op === '<=' || op === '>')))) return null;
+  return t('比例門檻不能低於 -1（掉到 0 是 -1，寫 <= -1）：這樣的門檻永遠不會越過或永遠越過',
+    'a percent threshold cannot go below -1 (falling to 0 is -1, write <= -1): such a threshold is never or always crossed');
+}
+
 /* The recipe-specific refusal the form shows (one that spans fields or reads
- * the contract beyond a field's format), or null. */
-function recipeRuleError(recipe, f) {
-  return metricSuffixError(recipe, f) || forecastFloorError(recipe, f) || gaugeRatioThresholdError(recipe, f);
+ * the contract beyond a field's format), or null. `original` is the stored
+ * recipe an edit opened with (it holds the fields the form does not own). */
+function recipeRuleError(recipe, f, original) {
+  return metricSuffixError(recipe, f) || forecastFloorError(recipe, f) || gaugeRatioThresholdError(recipe, f)
+    || changePercentThresholdError(recipe, f, original);
+}
+
+/* The window to keep when the recipe changes: the current one if the new
+ * recipe takes it, else the first of its bounded windows (a new change form
+ * would otherwise open on the default 5m, which change refuses). */
+function windowFor(recipe, window) {
+  const options = windowOptions(recipe);
+  return !options || options.includes(window) ? window : options[0];
 }
 
 /* A decimal strictly inside the open interval (lo, hi). */
@@ -377,7 +402,7 @@ function allRequiredValid(recipe, f, original) {
     if (!required.includes(field) && f[field] && !isFieldValid(field, f[field])) return false;
   }
   if (f.op && !opOptions(recipe, original).includes(f.op)) return false;
-  if (recipeRuleError(recipe, f)) return false;
+  if (recipeRuleError(recipe, f, original)) return false;
   if (windowError(recipe, f)) return false;
   return true;
 }
@@ -526,6 +551,7 @@ export {
   recipeRuleError,
   windowOptions,
   windowError,
+  windowFor,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,

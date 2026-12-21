@@ -26,6 +26,7 @@ import {
   recipeRuleError,
   windowOptions,
   windowError,
+  windowFor,
   FIELDS_BY_RECIPE,
   allRequiredValid,
   recipeSummary,
@@ -152,6 +153,33 @@ describe('opFor', () => {
   it('a fixed-op recipe only offers its op', () => {
     expect(opOptions('slo_burn_rate')).toEqual(['>']);
     expect(opFor('slo_burn_rate', '<')).toBe('>');
+  });
+});
+
+describe('windowFor (recipe change)', () => {
+  it('moves a new change form off the default 5m onto a window it takes', () => {
+    expect(windowFor('change', initialFormState().window)).toBe('15m');
+    expect(windowFor('change', '1h')).toBe('1h');
+    expect(windowFor('threshold', '5m')).toBe('5m');
+  });
+});
+
+describe('recipeRuleError (change percent threshold)', () => {
+  const pct = { recipe: 'change', measure: 'percent' };
+  const f = { metric: 'ready', window: '30m', op: '<' };
+  it('refuses a threshold no gauge can cross, as the exporter does', () => {
+    expect(recipeRuleError('change', { ...f, threshold: '-1.5' }, pct)).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, threshold: '-1' }, pct)).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '>=', threshold: '-1' }, pct)).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '>', threshold: '-1.5' }, pct)).not.toBeNull();
+  });
+  it('takes a fraction above -1 and -1 with <= (fell to 0)', () => {
+    expect(recipeRuleError('change', { ...f, threshold: '-0.3' }, pct)).toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '<=', threshold: '-1' }, pct)).toBeNull();
+  });
+  it('leaves a delta alone, whatever its size', () => {
+    expect(recipeRuleError('change', { ...f, threshold: '-50' })).toBeNull();
+    expect(recipeRuleError('change', { ...f, threshold: '-50' }, { recipe: 'change', measure: 'delta' })).toBeNull();
   });
 });
 

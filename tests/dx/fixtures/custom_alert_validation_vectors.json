@@ -108,6 +108,12 @@
     {"_note": "change takes no reduce (both ends are instant reads)", "valid": false,
      "spec": {"recipe": "change", "name": "r", "metric": "a", "window": "1h", "reduce": "avg", "threshold": "5:warning"}},
     {"_note": "measure is refused where the recipe does not list it", "valid": false,
-     "spec": {"recipe": "threshold", "name": "m", "metric": "a", "window": "5m", "threshold": "1:warning", "measure": "percent"}}
+     "spec": {"recipe": "threshold", "name": "m", "metric": "a", "window": "5m", "threshold": "1:warning", "measure": "percent"}},
+    {"_note": "change percent: a threshold under -1 is never crossed (a gauge falls at most to 0)", "valid": false,
+     "spec": {"recipe": "change", "name": "p", "metric": "a", "window": "30m", "measure": "percent", "op": "<", "threshold": "-1.5:warning"}},
+    {"_note": "change percent: -1 with < is never crossed", "valid": false,
+     "spec": {"recipe": "change", "name": "p", "metric": "a", "window": "30m", "measure": "percent", "op": "<", "threshold": "-1:warning"}},
+    {"_note": "change percent: -1 with <= is 'fell to 0'", "valid": true,
+     "spec": {"recipe": "change", "name": "p", "metric": "a", "window": "30m", "measure": "percent", "op": "<=", "threshold": "-1:warning"}}
   ]
 }
