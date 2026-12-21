@@ -2938,11 +2938,17 @@ class TestBacktestWorkflow:
         assert script.count("/tmp/") == 3 and script.count("/tmp/backtest-report.json") == 1
         script = script.replace("/tmp/backtest-comment.md", str(md)).replace(
             "/tmp/backtest-report.json", str(js))
-        subprocess.run([bash, "-e", "-c", script], cwd=str(tmp_path), timeout=60, check=True,
-                       env={**os.environ, "GITHUB_OUTPUT": str(out),
-                            "GITHUB_STEP_SUMMARY": str(summary)})
+        ran = subprocess.run([bash, "-e", "-c", script], cwd=str(tmp_path), timeout=60,
+                             check=True, capture_output=True, text=True, encoding="utf-8",
+                             env={**os.environ, "GITHUB_OUTPUT": str(out),
+                                  "GITHUB_STEP_SUMMARY": str(summary)})
         got = out.read_text(encoding="utf-8") if out.exists() else ""
         assert got == ("has_comment=true\n" if posted else "")
+        # Skipped for want of Prometheus, with a report to show: the run says why,
+        # not only the summary (a notice moved to another branch would go silent).
+        notices = [ln for ln in ran.stdout.splitlines() if ln.startswith("::notice::")]
+        assert bool(notices) == (bool(comment) and not posted)
+        assert all("Prometheus is unavailable" in ln for ln in notices)
         said = summary.read_text(encoding="utf-8") if summary.exists() else ""
         assert said == (comment + "\n" if comment else "")
 

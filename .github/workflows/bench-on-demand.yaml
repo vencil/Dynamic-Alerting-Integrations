@@ -115,7 +115,6 @@ jobs:
       regressions: ${{ steps.compare.outputs.regressions }}
       over_bound: ${{ steps.compare.outputs.over_bound }}
       inconclusive: ${{ steps.compare.outputs.inconclusive }}
-      inconclusive_reason: ${{ steps.compare.outputs.inconclusive_reason }}
     steps:
       # Trusted harness from the default branch, named explicitly (a dispatch can run
       # from any ref); full history for the merge base.
@@ -165,7 +164,8 @@ jobs:
 
       # ⚠️ ACCEPTED SECURITY FINDING —— CodeQL `actions/cache-poisoning/poisonable-step`
       # （PR #5059 的 alert #550 本步驟、#551 Render step summary，各 1 筆 high），比照
-      # bench-workload-effect.yaml 的 #392–#395 在 UI dismiss；理由寫在這裡，因為
+      # bench-workload-effect.yaml 的 #392–#395 處置：owner 2026-12-20 於 #5052 裁決
+      # 接受，並在 UI 以 won't fix dismiss；理由寫在這裡，因為
       # dismissal 對下一個讀者是隱形的。規則看的是「特權情境（workflow_dispatch）執行
       # 非 default branch 的程式碼」這個形狀；改成只讀 cache、加 `cache-mode: read`
       # 後兩筆都還在（實測）。
