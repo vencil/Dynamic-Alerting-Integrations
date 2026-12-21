@@ -62,15 +62,17 @@ def find_repo_root() -> Path:
     return script_dir.parent.parent
 
 
-def load_settings(settings_path: Path) -> dict:
-    """讀取現有 settings.json，不存在則回傳空 dict。"""
-    if settings_path.exists():
-        try:
-            with open(settings_path, encoding="utf-8") as f:
-                return json.load(f)
-        except (json.JSONDecodeError, OSError):
-            return {}
-    return {}
+def load_settings(settings_path: Path) -> dict | None:
+    """讀取現有 settings.json：不存在回傳空 dict；存在卻讀不了或不是 JSON
+    物件（例如 VS Code 允許的註解、尾逗號）回傳 None——寫回會抹掉其他設定。"""
+    if not settings_path.exists():
+        return {}
+    try:
+        with open(settings_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def save_settings(settings_path: Path, data: dict) -> None:
@@ -92,6 +94,11 @@ def get_status(settings: dict) -> str:
 def apply_toggle(settings_path: Path, action: str) -> None:
     """套用 on/off 切換。"""
     settings = load_settings(settings_path)
+    if settings is None:
+        if action != "status":
+            print(f"無法解析 {settings_path}（註解或尾逗號？），未做任何變更", file=sys.stderr)
+            sys.exit(1)
+        settings = {}
 
     if action == "off":
         settings.update(GIT_KEYS_OFF)
