@@ -551,12 +551,16 @@ def main() -> int:
         return 2
 
     problems = convention_problems(entries, topics)
-    try:
-        problems += issued_regressions(topics or [], args.adr_dir)
-    except DiffBaseMissingError as e:
-        print(f"ERROR: cannot compare docs/adr/topics.yaml `issued` with the base: {e}",
-              file=sys.stderr)
-        return 2
+    # The base comparison is the gate's job only: it needs git and a base
+    # ref, which a `--write` (as run by `make adr-new`, or in a clone with no
+    # origin/main) has no reason to need. CI and pre-commit run `--check`.
+    if args.check:
+        try:
+            problems += issued_regressions(topics or [], args.adr_dir)
+        except DiffBaseMissingError as e:
+            print(f"ERROR: cannot compare docs/adr/topics.yaml `issued` with the base: {e}",
+                  file=sys.stderr)
+            return 2
     if problems:
         for line in problems:
             print(f"CONVENTION: {line}", file=sys.stderr)
