@@ -1,31 +1,14 @@
 name: Bench Record (nightly)
 
-# Release-baseline source — produces the `bench-baseline.txt` artifact that
-# `release-attach-bench-baseline.yaml` attaches to each GitHub Release as
-# `bench-baseline-<tag>.txt`.
-#
-# Origin: Phase 1 of the pre-tag benchmark gate (issue #60, CLOSED). The
-# original goal was "~28 nightly data points / 4 weeks to characterize
-# variance on GitHub Actions runners" so Phase 2 could pick a sensible
-# threshold. That goal is met: 33 schedule data points over 4.7 weeks
-# (2026-04-26 → 2026-05-28, 33/33 green). Phase 2 now lives in
-# `bench-gate-pr.yaml` (#435, Tier 1 PR-time) and
-# `bench-gate-release.yaml` (#458, Tier 2 release-time); this workflow no
-# longer drives the variance-characterization mission and is NOT a gate.
-#
-# Why keep it running: `release-attach-bench-baseline.yaml` needs a recent
-# 03:00-UTC artifact (the schedule deliberately picks a low-contention
-# window) so each release ships with a representative baseline. Retiring
-# this workflow → releases lose their `bench-baseline-<tag>.txt` asset.
-#
-# Scope:
-#   - Runs only on main (cron + workflow_dispatch from main).
-#   - Bench artifacts retained 90 days for cross-quarter trend review.
-#   - Go version pinned to match ci.yml.
+# Produces the `bench-baseline.txt` artifact that
+# release-attach-bench-baseline.yaml attaches to each GitHub Release as
+# `bench-baseline-<tag>.txt` — retiring this workflow loses that asset. Not a
+# gate (the gates are bench-gate-pr.yaml and bench-gate-release.yaml). Runs
+# only on main; artifacts kept 90 days.
 
 on:
   schedule:
-    # 03:00 UTC nightly — runner contention typically lowest in this window.
+    # 03:00 UTC: the low-contention window the release baseline relies on.
     - cron: '0 3 * * *'
   workflow_dispatch:
 
@@ -37,88 +20,48 @@ jobs:
     name: 1000-tenant baseline (informational)
     runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
-    # 45, not 30: the paired run measures two versions instead of one (ADR-032),
-    # so the bench time roughly doubles and two more test binaries get compiled.
-    # The headroom is deliberate — ADR-032 §待決 4 records that the real nightly
-    # cost is ESTIMATED, not measured, and this job's own timing is the
-    # measurement. Tighten this once a few nights have reported.
-    # 45 -> 55: raised to the formula's suggestion, one bucket above
-    # the floor (p95 24.2 min, n=30, 2026-12-19) — `make workflow-timeouts`.
+    # The paired run (ADR-032) measures two versions, so above the single-version budget.
     timeout-minutes: 55
 
     steps:
-      # persist-credentials: false — same rationale as bench-attrib-main:
-      # this runs main's (reviewed) benchmark binaries, so the threat is
-      # weaker than the PR gate's, but no step here touches the network via
-      # git after checkout — dropping the token from .git/config is free.
+      # persist-credentials: false — no step needs git credentials after checkout.
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
-      # ⛔ THIS JOB TOUCHES NO SHARED MODULE CACHE — not for writing, and not
-      # for reading either. Since ADR-032 it compiles and runs a second, older
-      # revision of this repo (the pinned reference) while running on the
-      # default branch, i.e. privileged.
-      #
-      #   writing  anything the reference build left in `~/go/pkg/mod` before a
-      #            cache SAVE would be restored by every other workflow.
-      #            That is CodeQL's cache-poisoning finding, and it is fair:
-      #            "our own code from months ago, executed with today's
-      #            privileges" is exactly the shape that rule is about.
-      #   reading  a cache poisoned by someone else would be fed straight into
-      #            the build of main's side. Restore-only closes the export
-      #            path and leaves the import path open, which is half a fix.
-      #
-      # The cost is one module download per night, inside a 45-minute budget.
-      # That is a cheap price for removing a shared mutable dependency from a
-      # privileged job, so this is not merely appeasing the scanner.
+      # ⛔ THIS JOB TOUCHES NO SHARED MODULE CACHE, read or write: it compiles and
+      # runs an older revision (the pinned reference) on the default branch.
+      # Writing would export that build to every other workflow (CodeQL
+      # cache-poisoning); reading would import someone else's poison into main's side.
       - name: Set up Go 1.26
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
 
-      # ── ADR-032 paired measurement (segment 1: measure only) ────────────────
+      # ── ADR-032 paired measurement (segment 1: measure only) ──
       #
       # ⚠️ ACCEPTED SECURITY FINDING — CodeQL "Cache Poisoning via execution of
-      # untrusted code" (alert 390), dismissed in the GitHub UI. Recorded here
-      # because a dismissal that lives only in a dropdown is invisible to
-      # whoever next reads this file.
-      #
-      # WHAT IS REAL. This job compiles and runs a SECOND revision of this repo
-      # (the pinned reference) while running on the default branch, i.e.
-      # privileged. Both sides share one filesystem, and this job uploads the
-      # artifact that `release-attach-bench-baseline.yaml` turns into a public
-      # GitHub Release asset. So a malicious reference revision could tamper
-      # with the main side's output before it is uploaded. That path exists
-      # independently of how CodeQL models it.
-      #
-      # WHAT WAS MITIGATED. The reference is pinned to an immutable commit SHA
-      # (a tag can be re-pointed; see .github/bench-reference.yaml), and this
-      # job neither reads nor writes the shared Go module cache (below).
-      #
-      # WHY ACCEPTED. What remains requires a PAST RELEASE OF OUR OWN CODE to
-      # be malicious — the same trust assumption under which that release was
-      # shipped to customers. Removing it would mean not executing the
-      # reference on the same machine, which is the one property ADR-032
-      # depends on: the machine term only cancels if both sides ran on it.
-      #
+      # untrusted code" (alert 390), dismissed in the GitHub UI; recorded here because
+      # a dropdown dismissal is invisible to the next reader.
+      # WHAT IS REAL: a second revision (the pinned reference) runs privileged, on the
+      # same filesystem as the artifact that becomes a public Release asset.
+      # WHAT WAS MITIGATED: the reference is an immutable commit SHA
+      # (.github/bench-reference.yaml), and no shared Go module cache is touched.
+      # WHY ACCEPTED: the rest needs a past release of our own code to be malicious —
+      # the trust assumption it shipped under. Running both sides on one machine is
+      # the property ADR-032 depends on.
       # ⛔ RE-EXAMINE IF any of these change:
       #   - the reference ever points outside this repository
       #   - this job gains write permissions beyond `contents: read`
-      #   - the uploaded artifact gains a consumer with a wider blast radius
-      #     than the current release-asset attachment
-      # The reference version is PINNED in a committed file, never "latest tag".
-      # Auto-following the newest tag would move the reference the instant
-      # anyone cuts a release — an absorption event nobody reviewed, which is
-      # the behaviour ADR-032 exists to remove. Changing it takes a PR.
-      # ⛔ Reports failure through an OUTPUT, never a non-zero exit. An
-      # unreadable pin file must degrade exactly like an unbuildable reference
-      # — paired side INCONCLUSIVE, nightly baseline unaffected. Exiting
-      # non-zero here would skip every step below, including the baseline the
-      # release-asset workflow depends on, which is the trade this design
-      # explicitly refuses to make.
+      #   - the uploaded artifact gains a consumer with a wider blast radius than the
+      #     current release-asset attachment
+      # The reference is PINNED in a committed file, never "latest tag": moving it is
+      # a reviewed absorption event (a PR).
+      # ⛔ Reports failure through an OUTPUT, never a non-zero exit: an unreadable pin
+      # degrades like an unbuildable reference (paired side INCONCLUSIVE) and must not
+      # skip the baseline the release asset depends on.
       - name: Read the pinned reference version
         id: ref
         run: |
@@ -151,22 +94,11 @@ jobs:
           path: .ref
           persist-credentials: false
 
-      # The paired ratio assumes both sides run the SAME work. They drift: the
-      # reference is pinned for weeks-to-months while main's benchmark fixtures
-      # keep being edited, and a fixture change makes a permanent step in the
-      # ratio that looks exactly like a regression. Measured on 2026-08-16, all
-      # four exporter `*bench_test.go` files had changed since exporter/v2.9.0.
-      #
-      # This is the only place the comparison can be made — `.ref` exists only
-      # inside this job, so it cannot be recovered from the artifacts later.
-      #
-      # DISCLOSED, NOT ACTED ON (ADR-032 §工作定義漂移). Silencing drifted
-      # benchmarks would silence all of them; auto-re-baselining needs per-bench
-      # step state, which is what sank the frozen-anchor prototype. No
-      # `::error::`/`::warning::` either — drift is constant by construction over
-      # a reference's life, and an annotation that fires every single night is
-      # wallpaper. It goes in the JSON (which the paired verdict reads) and the
-      # step summary (which a human reads).
+      # The paired ratio assumes both sides run the SAME work; fixture edits on main
+      # make permanent steps that look like regressions. Only this job has `.ref`, so
+      # it is compared here. DISCLOSED, NOT ACTED ON (ADR-032 §工作定義漂移): no
+      # annotation (constant by construction, it would be wallpaper) — the JSON and
+      # the step summary carry it.
       - name: Record workload drift between the two sides
         id: drift
         if: steps.ref.outputs.ok == 'true'
@@ -268,17 +200,10 @@ jobs:
           echo "enumerated reference=${ref_n} main=${main_n}; drifted files: $(wc -l < .build/paired/workload-drift.txt) of $(wc -l < .build/paired/closure-files.txt)"
           cat .build/paired/workload-drift.txt
 
-      # Measures main HEAD and the reference version ALTERNATELY on this one
-      # runner, so the machine's speed divides out of the ratio. Same harness
-      # the PR gate uses. ROUNDS=6/BENCHTIME=3s keeps the main side's sample
-      # count and benchtime identical to what `make benchmark-report` produced,
-      # which is what lets the release baseline keep its shape unchanged.
-      #
-      # ⛔ Never fails the job. A reference that will not build is a real and
-      # expected failure mode (the tag ages while main is refactored), and the
-      # nightly baseline below is a release asset — breaking that to shout about
-      # the paired side would trade a working feature for volume. The paired
-      # side records INCONCLUSIVE instead, loudly. See ADR-032 §待決 3.
+      # Main HEAD and the reference ALTERNATELY on one runner, so machine speed
+      # divides out (the PR gate's harness). ROUNDS=6 / BENCHTIME=3s keep the
+      # baseline's shape. ⛔ Never fails the job: a reference that no longer builds is
+      # expected (ADR-032 §待決 3); the paired side records INCONCLUSIVE instead.
       - name: Paired interleaved measurement (main vs pinned reference)
         id: paired
         if: steps.ref.outputs.ok == 'true'
@@ -314,8 +239,8 @@ jobs:
           cp .build/paired/bench-pr.txt .build/bench-baseline.txt
           cp .build/paired/bench.err.log .build/bench.err.log || true
 
-      # Only reached when the reference side is unusable. Reproduces exactly what
-      # this job did before ADR-032, so a bad reference never costs us a night.
+      # Only when the reference side is unusable: the single-version baseline, so a
+      # bad reference never costs a night.
       - name: Nightly baseline (fallback — reference unusable)
         if: steps.paired.outputs.status != 'ok'
         run: |
@@ -326,13 +251,9 @@ jobs:
             >> .build/bench-baseline.txt 2>>.build/bench.err.log || \
             echo "::warning::canary append failed — the baseline has no control canary rows tonight"
 
-      # ⛔ Must not abort the job. `pair_bench_ratio.py` exits 2 on inputs that
-      # are not a valid pair (no `cpu:` header, mismatched CPUs, an empty side)
-      # — real conditions, and every one of them means "tonight is
-      # INCONCLUSIVE", not "the nightly is broken". A hard failure here would
-      # also skip the step below, so the paired series would record NOTHING and
-      # the run would simply be red. Same mistake as the reference-pin read;
-      # this is its second instance, caught in review.
+      # ⛔ Must not abort the job: pair_bench_ratio.py exits 2 on inputs that are
+      # not a valid pair, which means "tonight is INCONCLUSIVE"; a hard failure would
+      # skip the record below.
       - name: Compute paired ratios
         id: ratios
         if: steps.paired.outputs.status == 'ok'
@@ -355,25 +276,21 @@ jobs:
             echo "ratio computation rejected the inputs — see stderr above"
           fi
 
-      # Loud, and machine-readable. `::error::` surfaces in the run's annotations
-      # so a rotting reference cannot sit unnoticed for weeks, and the JSON keeps
-      # the paired series honest: this night is INCONCLUSIVE, not clean.
+      # `::error::` so a rotting reference is seen; the JSON marks the night
+      # INCONCLUSIVE, not clean.
       - name: Paired measurement unusable — record and annotate
         if: steps.paired.outputs.status != 'ok' || steps.ratios.outputs.status != 'ok'
         env:
           REF_TAG: ${{ steps.ref.outputs.tag }}
           REF_SHA: ${{ steps.ref.outputs.sha }}
-          # Three distinct causes reach this step and they need different fixes:
-          # a pin file nobody can parse, a reference version that no longer
-          # builds, and inputs the ratio tool refused. Reporting them all as one
-          # sends the reader to the wrong place.
+          # Three causes, three fixes: an unparsable pin, a reference that no longer
+          # builds, inputs the ratio tool refused.
           REASON: >-
             ${{ steps.ref.outputs.reason
                 || (steps.paired.outputs.status != 'ok' && 'reference-build-or-run-failed')
                 || 'ratio-inputs-rejected' }}
-          # Which path produced tonight's bench-baseline.txt. Saying "fallback"
-          # when the paired run actually succeeded and only the ratio failed
-          # would be a false statement in an annotation people act on.
+          # Which path produced tonight's bench-baseline.txt (never claim "fallback" when
+          # only the ratio failed).
           BASELINE_FROM: ${{ steps.paired.outputs.status == 'ok' && 'the paired main side' || 'the fallback path' }}
         run: |
           set -uo pipefail
@@ -427,9 +344,8 @@ jobs:
           fi
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      # bench-baseline.txt keeps its name and its place, because
-      # `release-attach-bench-baseline.yaml` downloads this artifact by name
-      # and expects that file. The paired files are additive.
+      # release-attach-bench-baseline.yaml downloads this artifact by name and expects
+      # bench-baseline.txt; the paired files are additive.
       - name: Upload bench artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -448,37 +364,20 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
 
-  # ── ADR-032: the PAIRED verdict — summary only ──────────────────────────────
-  #
-  # The absolute-ns/op watchdog that used to run beside this job was retired
-  # (ADR-032 §6 withdrawn; see ADR-039 §Not yet decided for what replaces it as
-  # the trend detector). Paired ns/op stays INFORMATIONAL: it reports and does
-  # nothing else.
-  #
-  # ⛔ NOTE THE PERMISSIONS. `issues: write` is deliberately ABSENT. The
-  # summary-only property is asserted three ways, weakest to strongest: a
-  # comment in the module, a test that walks its AST for issue-mutating names
-  # and network imports, and this token scope — which holds even if both of the
-  # other two are wrong.
-  #
-  # ⚠️ One-night lag: this run's own artifact is not complete yet while the job
-  # is running, so tonight's numbers land in tomorrow's verdict. Fine for a
-  # K-night rule; stated so nobody reads the newest row as tonight.
+  # ── ADR-032: the PAIRED verdict — summary only, INFORMATIONAL (the trend
+  # detector question is ADR-039 §Not yet decided) ──
+  # ⛔ `issues: write` is deliberately ABSENT: the token scope is the strongest of
+  # the three assertions of summary-only (module comment, AST test, this).
+  # ⚠️ One-night lag: tonight's numbers land in tomorrow's verdict.
   paired-trend-watch:
     name: Paired trend verdict (summary only — opens/closes nothing)
     needs: bench-record
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    # No successful run in the window (2026-12-19): the formula's suggestion for
-    # any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
-    # ⛔ The job must not be able to fail the run. `gh run list --status
-    # success` keys on the WORKFLOW RUN's conclusion — one failed job fails the
-    # run — and `release-attach-bench-baseline.yaml` and
-    # `analyze_bench_history.py`'s variance table still pick nights that way.
-    # `paired_trend_watch.py` itself asks `--status completed` and judges the
-    # artifact, so its own window survives a red run. The failure stays
-    # visible: the job shows as failed and its step summary is absent.
+    # ⛔ Must not fail the run: release-attach-bench-baseline.yaml and
+    # analyze_bench_history.py pick nights by the RUN's conclusion. A failure
+    # still shows on the job.
     continue-on-error: true
     permissions:
       contents: read
@@ -489,8 +388,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # setup-python's interpreter has no PyYAML (scripts/tools/_lib_io imports
-      # it): install from the lock (test_workflow_python_deps).
+      # setup-python has no PyYAML (scripts/tools/_lib_io imports it): install from
+      # the lock (test_workflow_python_deps).
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -505,16 +404,13 @@ jobs:
         run: |
           python3 scripts/tools/dx/paired_trend_watch.py --from-gh --limit 14
 
-  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
-  # watched live. The job alone holds `issues: write`
-  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  # A scheduled red opens or comments on one tracking issue; only this job holds
+  # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
     needs: [bench-record]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
-    # the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read

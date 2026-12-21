@@ -1,77 +1,15 @@
-# validate.yaml — PR validation pipeline
+# validate.yaml — PR validation: Go lint, tenant config / routes, custom rule
+# lint, version consistency. Python and Go tests live in ci.yml.
 #
-# Runs on every PR. Catches issues before merge. Also runs on every push to
-# main (#3922): until then its required checks never ran on the MERGED
-# tree, so two PRs that were each green could break one of them together and
-# nothing reported it. main-red-detector.yml opens an issue when a push run
-# fails. No step here reads `github.event.pull_request.*` or diffs against a
-# base, so a push run does exactly what a PR run does.
+# Runs on every PR and every push to main (#3922): two PRs green alone can break
+# together, and main-red-detector.yml opens an issue on a red push run. No step
+# reads `github.event.pull_request.*` or diffs against a base.
 #
-# No `concurrency:` group, unlike ci.yml: a group would let the next merge
-# replace a pending main run (`cancelled`), and this workflow is short enough
-# that every main commit can have its own verdict — which is what lets the
-# detector name a tight range. PR runs are not cancelled by a newer push
-# either; that is unchanged.
-#
-# The workflow triggers on EVERY pull_request to main (no top-level `paths:`
-# filter) and no job in it is path-gated (#3756): every PR runs all three.
-# Reason for the first half: all 3 job NAMES below (Go Lint,
-# Validate Tenant Config & Routes, Version Consistency) are enrolled in
-# main's branch protection
-# required_status_checks. A workflow suppressed entirely by a top-level
-# `paths:` filter reports NO status at all for a PR that doesn't touch those
-# paths, and GitHub treats a required check with no reported status as
-# permanently pending — blocking merge even when every check that DID run is
-# green. This is the exact same bug class docs-ci.yaml hit (see that
-# workflow's banner comment): a tenant-api-only PR pre-#216, then a
-# helm/**/docs/** PR surfaced by #972/GHSA-3g2h-rf85-5rrv, both "fixed" by
-# adding more paths to the filter list — which only delayed the next PR
-# shape that wasn't on the list from hitting the same wall. Reason for the
-# second half: a job skipped via its own `if:` reports `skipped`, which also
-# satisfies the requirement, so a job-level path filter that missed one
-# input skipped the check that would have caught the break. That filter was
-# a hand-kept list too, and it is gone.
-#
-# Every job here reports its required name itself (`kind: job` in
-# .github/required-checks.yaml): none has `needs:`, `if:` or a matrix, so
-# none can be skipped, and a one-leg aggregate gate in front of it would only
-# cost one more runner slot and one more wait in the queue (#4224).
-#
-# DEDUP (CI-ROI wave): the former `python-tests` ("Python Tests") and
-# `go-tests` ("Go Tests") jobs of this workflow were strict SUBSETS of
-# ci.yml's "Python Tests" and "Go Tests":
-#   - python-tests ran the SAME `pytest tests/` with the SAME --ignore list
-#     as ci.yml, but with fewer optional CLIs installed (no helm / vector /
-#     mtail / jsonschema) → strictly MORE silent skips, zero extra coverage.
-#   - go-tests ran threshold-exporter only, WITHOUT -race / -count=1 and
-#     without tenant-api at all — ci.yml runs both modules with the race
-#     detector.
-# Every PR paid for both duplicate runs; the two jobs are REMOVED and
-# ci.yml is the single source of Python/Go test coverage on PRs.
-#
-# ⛔ OWNER RUNBOOK — flip branch protection BEFORE merging the PR that
-# carries this change (Settings → Branches → main → required status
-# checks):
-#   - REMOVE "Python Tests" and "Go Tests"          (this workflow's
-#     deleted job names — once the jobs are gone these checks would sit
-#     "Expected" forever and hard-block EVERY PR)
-#   - ADD "Python Tests" and "Go Tests" (the ci.yml
-#     equivalents; ci.yml runs unfiltered on every PR + push to main, so
-#     the names are reported on every PR — verify they appear in the
-#     latest CI run before enrolling, per the iac-lint-baseline checklist
-#     caveat)
-# Until the flip, the PR carrying THIS change is itself blocked by the old
-# required checks — that is expected behavior, not a bug: flip first, then
-# merge.
-#
-# Checks:
-#   1. Go lint (every Go module; linter sets live in each module's
-#      .golangci.yml, and tests/ops/test_go_lint_module_coverage.py
-#      asserts the floor)
-#   2. Tenant config validation (schema + routing + policy)
-#   3. Custom rule linting (deny-list)
-#   4. Version consistency (bump_docs --check)
-# (Python/Go tests live in ci.yml — see DEDUP note above.)
+# No top-level `paths:` and no path-gated job (#3756): the three job names are
+# required checks, and a filtered-out workflow reports no status (a required
+# check pending forever), while a job skipped by its own `if:` reports
+# `skipped` (which passes). Every job reports its required name itself (`kind:
+# job` in .github/required-checks.yaml): no `needs:`, `if:` or matrix (#4224).
 
 name: Validate
 
@@ -81,28 +19,22 @@ on:
   pull_request:
     branches: [main]
 
-# Explicit least-privilege grant (repo default is read-only; every sibling
-# workflow declares this block too).
+# Explicit least-privilege grant.
 permissions:
   contents: read
 
-# A newer push to the same PR cancels this run (runner slots are this repo's
-# CI bottleneck; tests/ops/test_pr_workflow_concurrency.py holds the rule).
-# Any other event groups by run id: it neither cancels nor is replaced.
+# A newer push to the same PR cancels this run
+# (tests/ops/test_pr_workflow_concurrency.py); other events never cancel, so
+# every main commit gets its own verdict.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # (python-tests / go-tests jobs removed — see the DEDUP + OWNER RUNBOOK
-  # banner at the top of this file. ci.yml's "Python Tests" and
-  # "Go Tests" are the required checks now.)
 
   go-lint:
     name: Go Lint
     runs-on: ubuntu-24.04
-    # p95 8.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -111,17 +43,11 @@ jobs:
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
-      # Go module + build cache. ⛔ Deliberately the SAME key as the other
-      # workflows that spell it `-go-<setup-go's go-version>-<go.sum hash>`
-      # (derived from go.mod through setup-go, never a literal: #5021 B8;
-      # tests/ops/test_workflow_go_cache_keys.py) (the bench-*.yaml
-      # ones, nightly-mutation-pilot, weekly-fuzz), not a private one: a
-      # `-go-lint-` namespace would miss on every PR's first run while a warm
-      # entry sat next to it. ci.yml's Go legs do NOT use this key. ⚠️ Since
-      # this workflow also runs on push to main (#3922) it can be the one that
-      # WRITES the default-branch entry after a go.sum change (a key is saved
-      # once, by whichever job misses first); that entry then holds lint's
-      # build cache, and those workflows restore it.
+      # ⛔ Deliberately the SAME key as the other workflows spelling it
+      # `-go-<setup-go's go-version>-<go.sum hash>` (#5021 B8;
+      # tests/ops/test_workflow_go_cache_keys.py), not a private namespace that
+      # would miss on every first run. On push to main this job may write the
+      # default-branch entry the others restore.
       - name: Cache Go modules + build cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -133,38 +59,22 @@ jobs:
             ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-
             ${{ runner.os }}-go-
 
-      # golangci-lint at toolchain/golangci-lint.env, the pin the dev container
-      # (its go feature's golangciLintVersion mirror) and the remote session
-      # install too: components/tenant-api/.golangci.yml promises a local run
-      # equals this gate. sha256-verified on every run, cached bytes too.
+      # toolchain/golangci-lint.env, the same pin as the dev container and remote
+      # sessions (a local run must equal this gate); sha256-verified, cached bytes too.
       - name: Install golangci-lint
         uses: ./.github/actions/install-tool
         with:
           tool: golangci-lint
 
-      # #1870. Which linters a module runs is golangci's own answer — default
-      # group ∪ enable − disable — so the floor is checked against
-      # `golangci-lint linters --json` rather than modelled in Python (the
-      # groups differ across versions; on 2.12.2 `fast` drops errcheck, govet,
-      # staticcheck and unused). Every tracked .golangci.yml is checked, which
-      # covers each lint step below: each is required to have one.
-      # tests/ops/test_go_lint_module_coverage.py pins that GOLANGCI_FLOOR keeps
-      # the standard linters, that configs are discovered with `git ls-files`,
-      # and that no linted module is named here. ⚠️ NOT pinned: an enumeration
-      # that names no module literally (a shell glob) — keep it `git ls-files`.
-      # Enablement is not reporting, so each config is also run against probes
-      # (#1877; see the loop's comment). Resolution is one probe per TOP-LEVEL
-      # directory of the module. ⚠️ NOT GUARDED, measured: a rule scoped BELOW
-      # that (`path: ^internal/rbac/`) silences those files while the probe in
-      # `internal/` still reports; a rule written around the probe's own path,
-      # text or symbols; and suppression that is not in the config at all —
-      # `//nolint` directives and files carrying a generated-code header, which
-      # a probe asks nothing about. ⛔ And the nearest miss of all: the verdict
-      # is "at least one finding", so `settings` that cut a linter down to a
-      # single surviving check (`staticcheck.checks: ["-all", "SA4000"]`,
-      # `govet.disable-all` + one `enable:`) pass — measured. Requiring every
-      # planted check instead would red on legitimate narrowing, which is the
-      # trade this predicate makes.
+      # #1870: a module's linters are golangci's own answer (`golangci-lint linters
+      # --json`), checked against GOLANGCI_FLOOR for every tracked .golangci.yml
+      # (discovered with `git ls-files`, never a shell glob;
+      # tests/ops/test_go_lint_module_coverage.py). Each config also runs against
+      # probes, one per top-level directory (#1877).
+      # ⚠️ NOT GUARDED (measured): rules scoped below a probe's directory, rules
+      # written around a probe, `//nolint` / generated-code headers, and `settings`
+      # narrowing a linter to one surviving check — the verdict is "at least one
+      # finding", the trade that keeps legitimate narrowing green.
       - name: Linter floor
         env:
           GOLANGCI_FLOOR: errcheck govet ineffassign staticcheck unused godoclint
@@ -278,22 +188,17 @@ jobs:
           # A green step is otherwise silent, which reads the same as checking nothing.
           echo "floor: checked $checked config(s) against: $GOLANGCI_FLOOR"
           exit "$status"
-      # The two production modules. Their per-module .golangci.yml adds the
-      # depguard dependency-direction ratchets (domain↛handler for tenant-api,
-      # logic↛net/http for exporter) on top of the standard set. The same two
-      # directions are also asserted by import_direction_test.go in each
-      # module, which does not depend on this config (#1870).
+      # The two production modules; their .golangci.yml adds depguard
+      # dependency-direction ratchets, also asserted by each module's
+      # import_direction_test.go (#1870).
       - name: Lint tenant-api
         working-directory: components/tenant-api
         run: golangci-lint run ./...
       - name: Lint threshold-exporter
         working-directory: components/threshold-exporter/app
         run: golangci-lint run ./...
-      # #1751: the remaining Go modules. Until these steps existed no linter
-      # read them, while the two above printed `0 issues` — a report that reads
-      # like whole-repo coverage. ⛔ Do not add or drop a step by hand-counting:
-      # tests/ops/test_go_lint_module_coverage.py derives the set from
-      # `git ls-files` and requires every tracked .go to be reachable from it.
+      # #1751: the remaining Go modules. ⛔ Do not add or drop a step by hand:
+      # tests/ops/test_go_lint_module_coverage.py derives the set from `git ls-files`.
       - name: Lint bench-canary
         working-directory: scripts/tools/ops/bench-canary
         run: golangci-lint run ./...
@@ -327,8 +232,6 @@ jobs:
   validate-config:
     name: Validate Tenant Config & Routes
     runs-on: ubuntu-24.04
-    # p95 1.2 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -337,9 +240,7 @@ jobs:
           python-version-file: .python-version
       - run: pip install pyyaml -c requirements/ci-constraints.txt
 
-      # ADR-036 step 4 (#2906) moves the route generator onto `da-guard
-      # parse-tree` (yaml.v3); from then on it exits 2 without a da-guard.
-      # Built from this checkout, as guard-defaults-impact.yml builds its own.
+      # ADR-036 step 4 (#2906): the route generator exits 2 without da-guard.
       - name: Set up Go (da-guard for the route generator; da-read / da-crdecode)
         uses: ./.github/actions/go-build-cache
       - name: Build da-guard
@@ -348,28 +249,19 @@ jobs:
           # (#3174 CGO_ENABLED=0, #3425 -trimpath / -s -w), as build.sh / release.yaml.
           sh scripts/ops/go_build.sh components/threshold-exporter/app ./cmd/da-guard "$RUNNER_TEMP/da-guard"
           echo "DA_GUARD_BINARY=$RUNNER_TEMP/da-guard" >> "$GITHUB_ENV"
-      # The route generator's platform probe set (configmap-rules-platform)
-      # and the custom-rule lint read rule files too.
-      # #3206 (ADR-036 §12): the rule files these steps read are read the way
-      # Prometheus' rule loader reads them (`da-read prometheus-rules`) and
-      # their ConfigMaps the way kubectl reads them (da-crdecode). Built from
-      # this checkout and exported; a failed build fails the job, and a tool
-      # without them fails by name — never a PyYAML fallback.
+      # #3206 (ADR-036 §12): rule files and ConfigMaps are read as Prometheus and
+      # kubectl read them; without these binaries a tool fails by name, never falls
+      # back to PyYAML.
       - name: Build da-read / da-crdecode
         run: |
           make da-read-build da-crdecode-build
           echo "DA_READ_BINARY=$PWD/.build/da-read" >> "$GITHUB_ENV"
           echo "DA_CRDECODE_BINARY=$PWD/.build/da-crdecode" >> "$GITHUB_ENV"
 
-      # Schema validation + routing validation + webhook domain allowlist.
-      # --strict (ADR-007): domain-policy violations are BLOCKING here —
-      # without it check_domain_policies() only ever emitted WARN and a
-      # violating config sailed through this required check.
-      # ⛔ THIS is the routing gate for TENANT files (#2315):
-      # guard-defaults-impact.yml (da-guard plus this same generator check,
-      # #2904) runs only when a `_`-prefixed platform file changes. Both shipped conf.d trees are gated — the dev tree and
-      # the try-local seed (its `db-demo` tenant carries `_routing`, so this
-      # is not a zero-route pass; `cache-demo` has none). A tenant id declared
+      # Schema + routing + webhook domain allowlist. --strict (ADR-007): domain-policy
+      # violations BLOCK here. ⛔ THIS is the routing gate for TENANT files (#2315):
+      # guard-defaults-impact.yml runs only on `_` platform-file changes. Both
+      # shipped conf.d trees are gated (dev and try-local seed). A tenant id declared
       # in two files fails here too.
       - name: Validate alertmanager routes
         run: |
@@ -384,16 +276,10 @@ jobs:
             echo "::endgroup::"
           done
 
-      # Render the GitOps ConfigMap and validate it with Alertmanager's OWN
-      # parser (amtool). The --validate step above has Alertmanager's loader
-      # (da-read) read the config it assembles on the built-in base, not the
-      # k8s one — it cannot catch defects AM rejects at load in this one
-      # (e.g. email `to` as a YAML seq → "unmarshal !!seq into string", or a
-      # missing SMTP `from` → "no global SMTP from set"). #838.
-      # The amtool image is DERIVED from the deployment manifest (single source
-      # of truth) so a cluster Alertmanager version bump can't leave this guard
-      # validating against a stale parser. Matches `prom/alertmanager:<tag>`
-      # specifically → the config-reloader sidecar image is ignored.
+      # #838: validate the rendered GitOps ConfigMap with Alertmanager's own parser
+      # (amtool) — the step above assembles on the built-in base and cannot catch
+      # what AM rejects in this one. The amtool image is derived from the deployment
+      # manifest (`prom/alertmanager:<tag>`; config-reloader ignored).
       - name: Validate rendered Alertmanager config (amtool)
         run: |
           mkdir -p /tmp/am-etc
@@ -431,8 +317,6 @@ jobs:
   version-check:
     name: Version Consistency
     runs-on: ubuntu-24.04
-    # p95 1.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -443,11 +327,9 @@ jobs:
       # bump_docs counts the rule packs with validate_docs_versions' counter.
       - name: Set up Go (da-read / da-crdecode)
         uses: ./.github/actions/go-build-cache
-      # #3206 (ADR-036 §12): the rule files these steps read are read the way
-      # Prometheus' rule loader reads them (`da-read prometheus-rules`) and
-      # their ConfigMaps the way kubectl reads them (da-crdecode). Built from
-      # this checkout and exported; a failed build fails the job, and a tool
-      # without them fails by name — never a PyYAML fallback.
+      # #3206 (ADR-036 §12): rule files and ConfigMaps are read as Prometheus and
+      # kubectl read them; without these binaries a tool fails by name, never falls
+      # back to PyYAML.
       - name: Build da-read / da-crdecode
         run: |
           make da-read-build da-crdecode-build

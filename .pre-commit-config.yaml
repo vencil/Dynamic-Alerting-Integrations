@@ -329,11 +329,11 @@ repos:
         files: ^docs/.*\.(md|jsx)$
 
       - id: adr-index-check
-        name: ADR index drift (architecture-and-design.md + docs/adr/README{,.en}.md + mkdocs.yml ADR nav) + ADR status agrees across frontmatter / 狀態 / .en.md
+        name: ADR index drift (architecture-and-design.md + docs/adr/README{,.en}.md + mkdocs.yml ADR nav) + ADR status agrees across frontmatter / 狀態 / .en.md + numbering conventions (docs/adr/topics.yaml)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_adr_index.py --check
         language: python
         pass_filenames: false
-        files: ^(docs/adr/([0-9].*|README(\.en)?)\.md|docs/architecture-and-design\.md|mkdocs\.yml|scripts/tools/dx/generate_adr_index\.py)$
+        files: ^(docs/adr/([0-9].*|README(\.en)?)\.md|docs/adr/topics\.yaml|docs/architecture-and-design\.md|mkdocs\.yml|scripts/tools/dx/generate_adr_index\.py|scripts/tools/_lib_adr_topics\.py)$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: planning-index-check

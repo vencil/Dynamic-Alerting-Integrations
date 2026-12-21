@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""adr_refs.py — move every reference of an ADR, or rename one of its sections.
+"""adr_refs.py — open a new ADR, move every reference of an ADR, or rename one of its sections.
 
 An ADR is merged into another, retired into another, or renumbered; one of
 its sections is renamed or renumbered. Each of these leaves references all
@@ -11,6 +11,15 @@ what the lint calls a reference is what gets moved.
 
 Subcommands:
 
+``new TOPIC "English title" [--title-zh "<Chinese title>"]``
+    Issues the next number of TOPIC (``docs/adr/topics.yaml``: its
+    ``issued`` + 1, which is written back), and writes the Chinese and
+    English skeletons ``<number>-<slug>.md`` / ``.en.md``, the slug derived
+    from the English title, status ``Proposed`` dated today. Refused (exit 2)
+    for an unknown topic, a full range, an empty slug or a number that
+    already has a file. ``make adr-new`` then regenerates the ADR index, the
+    planning index and the doc map, which list the new files.
+
 ``move ADR-a ADR-b [--section-map OLD=NEW ...]``
     Every reference of ADR-a becomes one of ADR-b: ``ADR-a``, ``ADR-a §X``
     (and the sections chained after it, or on the next line), the markers
@@ -19,7 +28,12 @@ Subcommands:
     (``'Background=Context'``, ``'9=3'``); a section not in the map keeps its token.
 
     * ADR-b has no file yet — a renumbering: ADR-a's files are renamed to
-      ``b-<slug>`` (``git mv``) and their own title follows.
+      ``b-<slug>`` (``git mv``) and their own title follows. From 100 up the
+      slug is derived from the English title (``_lib_adr_topics.slugify``);
+      below 100 the old one is kept.
+    * ADR-b is ADR-a — a rename: the files take the slug of their current
+      English title, with every reference to them (after the English title
+      of an ADR numbered 100+ changed).
     * ADR-b exists — a merge or a retirement: ADR-a's files are removed
       (``git rm``; merge their content into ADR-b and commit first: ADR-a
       with uncommitted changes is refused, exit 2). Every rewritten
@@ -48,9 +62,11 @@ source, but some generators reflow text (``swag`` wraps the descriptions in
 regenerate commands for what it touched (``DERIVED``), then the checks to run.
 
 Usage:
+    python3 scripts/tools/dx/adr_refs.py new tenant-api "Caller identity" --title-zh "<Chinese title>"
     python3 scripts/tools/dx/adr_refs.py move ADR-005 ADR-008 --dry-run
     python3 scripts/tools/dx/adr_refs.py move ADR-003 ADR-001 --section-map 'Background=Consequences'
     python3 scripts/tools/dx/adr_refs.py rename-section ADR-017 9 10
+    make adr-new TOPIC=tenant-api TITLE="Caller identity" [TITLE_ZH="<Chinese title>"] [DRY_RUN=1]
     make adr-move FROM=ADR-005 TO=ADR-008 [SECTION_MAP='A=B C=D'] [DRY_RUN=1]
     make adr-rename-section ADR=ADR-017 OLD=9 NEW=10 [DRY_RUN=1]
 
@@ -61,6 +77,7 @@ not a git checkout, a git command failed).
 from __future__ import annotations
 
 import argparse
+import datetime
 import os
 import re
 import subprocess
@@ -85,6 +102,8 @@ from _lib_adr_refs import (  # noqa: E402
     section_spans,
 )
 from check_doc_links import _gfm_anchor  # noqa: E402  (the site's and GitHub's anchor)
+import _lib_adr_topics as topics_lib  # noqa: E402  (#5054: topic ranges, issued, slug)
+from _lib_versions import PlatformVersionUnreadable, require_platform_version  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GIT_TIMEOUT = 60
@@ -165,6 +184,19 @@ def adr_files(root: Path, num: str) -> dict[str, str]:
     return out
 
 
+def _slug_name(root: Path, num: str, files: dict[str, str]) -> "dict[str, str]":
+    """ADR-num's file names under its current English title's slug, by
+    language; {} when it has no `.en.md` or its title gives no slug."""
+    en = files.get(".en")
+    if not en:
+        return {}
+    slug = topics_lib.slugify(topics_lib.adr_title(
+        (root / ADR_DIR / en).read_text(encoding="utf-8")))
+    if not slug:
+        return {}
+    return {lang: f"{num}-{slug}{lang}.md" for lang in files}
+
+
 def _number(arg: str) -> str:
     m = re.fullmatch(r"(?:ADR-)?(\d{3})", arg.strip())
     if not m:
@@ -219,17 +251,30 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
     files_a, files_b = adr_files(root, a), adr_files(root, b)
     if not files_a:
         raise CallerError(f"ADR-{a} has no file under {ADR_DIR}/")
+    derived = _slug_name(root, b, files_a) if int(b) >= topics_lib.FIRST_TOPIC_NUMBER else {}
     if a == b:
-        raise CallerError("FROM and TO are the same ADR")
+        if not derived or all(derived[lang] == name for lang, name in files_a.items()):
+            raise CallerError(f"ADR-{a}'s file names already follow its English title "
+                              f"(or it has none); FROM and TO are the same ADR")
+        files_b = {}
+    # A file git does not track is neither read for references nor moved by
+    # `git mv`: refuse before anything is planned (a fresh `make adr-new`
+    # skeleton is the usual one).
+    rels = [(ADR_DIR / name).as_posix() for name in files_a.values()]
+    untracked = [r for r in rels if not _git(root, "ls-files", "--", r).strip()]
+    if untracked:
+        raise CallerError(f"git does not track {', '.join(untracked)}; "
+                          f"`git add` it first, so it is moved and its references rewritten")
     merge = bool(files_b)
     plan = Plan()
-    # File names: ADR-a's become ADR-b's (renumbering keeps the slug).
+    # File names: ADR-a's become ADR-b's: the English title's slug from 100
+    # up, the old slug below.
     name_map: dict[str, str] = {}
     for lang, name in files_a.items():
         if merge:
             target = files_b.get(lang) or files_b.get("") or next(iter(files_b.values()))
         else:
-            target = f"{b}{name[3:]}"
+            target = derived.get(lang) or f"{b}{name[3:]}"
         name_map[name] = target
         if merge:
             plan.removals.append((ADR_DIR / name).as_posix())
@@ -288,6 +333,21 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
             if old in plan.texts:
                 plan.texts[new] = plan.texts.pop(old)
                 plan.counts[new] = plan.counts.pop(old)
+    if not merge and int(b) >= topics_lib.FIRST_TOPIC_NUMBER:
+        # Moving into a topic issues the number: the topic's `issued` rises
+        # to it, so `make adr-new` never hands it out again.
+        try:
+            topics = topics_lib.load_topics(root)
+        except topics_lib.TopicsError as e:
+            raise CallerError(str(e)) from e
+        topic = topics_lib.topic_for(topics, int(b))
+        if topic is None:
+            raise CallerError(f"ADR-{b} is in no topic range of {topics_lib.TOPICS_FILE}")
+        if int(b) > topic.issued:
+            rel = topics_lib.TOPICS_FILE.as_posix()
+            current = plan.texts.get(rel) or (root / rel).read_text(encoding="utf-8")
+            plan.texts[rel] = topics_lib.set_issued(current, topic.id, int(b))
+            plan.counts.setdefault(rel, 0)
     return plan
 
 
@@ -431,6 +491,127 @@ def report(plan: Plan, dry_run: bool) -> int:
     return EXIT_OK
 
 
+# The skeletons `new` writes, in the section order the ADR-writing guide
+# asks for. One line of status, no emoji: the index derives the emoji.
+_SKELETON = {
+    "zh": """---
+title: "ADR-{n}: {title_zh}"
+tags: [adr]
+audience: [platform-engineers]
+version: {version}
+lang: zh
+id: ADR-{n}
+tracking_kind: adr
+status: proposed
+created_at: {date}
+updated_at: {date}
+---
+
+# ADR-{n}: {title_zh}
+
+> **Language / 語言：** **中文 (Current)** | [English](./{n}-{slug}.en.md)
+
+## 狀態
+
+**Proposed**（{date}）
+
+## 背景
+
+## 決策
+
+## 後果與已知限制
+
+## 考慮過的替代方案
+
+## 相關
+""",
+    "en": """---
+title: "ADR-{n}: {title}"
+tags: [adr]
+audience: [platform-engineers]
+version: {version}
+lang: en
+---
+
+# ADR-{n}: {title}
+
+> **Language / 語言：** [中文](./{n}-{slug}.md) | **English (Current)**
+
+## Status
+
+**Proposed** ({date})
+
+## Context
+
+## Decision
+
+## Consequences and known limitations
+
+## Alternatives considered
+
+## Related
+""",
+}
+
+
+def _yaml_title(text: str) -> str:
+    """*text* as it may stand inside the skeleton's double-quoted `title:`."""
+    if any(c in text for c in '"\\\n'):
+        raise CallerError(f"a title may not hold a double quote, a backslash or a line break: {text!r}")
+    return text.strip()
+
+
+def plan_new(root: Path, topic_id: str, title: str, title_zh: str,
+             today: "datetime.date | None" = None) -> Plan:
+    """The files `new` writes: the two skeletons and topics.yaml."""
+    try:
+        topics = topics_lib.load_topics(root)
+    except topics_lib.TopicsError as e:
+        raise CallerError(str(e)) from e
+    topic = next((t for t in topics if t.id == topic_id), None)
+    if topic is None:
+        raise CallerError(f"no topic {topic_id!r}; topics: {', '.join(t.id for t in topics)}")
+    n = topic.issued + 1
+    if n > topic.hi:
+        raise CallerError(f"topic {topic_id!r} has issued every number up to {topic.hi}; "
+                          f"widen its range in {topics_lib.TOPICS_FILE}")
+    title, title_zh = _yaml_title(title), _yaml_title(title_zh or title)
+    slug = topics_lib.slugify(title)
+    if not slug:
+        raise CallerError(f"the English title {title!r} gives an empty file name; "
+                          f"write it with ASCII letters or digits")
+    taken = sorted(p.name for p in (root / ADR_DIR).glob(f"{n}-*.md"))
+    if taken:
+        raise CallerError(f"ADR-{n} already has {', '.join(taken)}; "
+                          f"{topics_lib.TOPICS_FILE} `issued` of {topic_id!r} is behind")
+    try:
+        version = require_platform_version(root / "mkdocs.yml")
+    except PlatformVersionUnreadable as e:
+        raise CallerError(str(e)) from e
+    fields = dict(n=n, slug=slug, title=title, title_zh=title_zh, version=version,
+                  date=(today or datetime.date.today()).isoformat())
+    topics_rel = topics_lib.TOPICS_FILE.as_posix()
+    plan = Plan()
+    plan.texts[(ADR_DIR / f"{n}-{slug}.md").as_posix()] = _SKELETON["zh"].format(**fields)
+    plan.texts[(ADR_DIR / f"{n}-{slug}.en.md").as_posix()] = _SKELETON["en"].format(**fields)
+    plan.texts[topics_rel] = topics_lib.set_issued(
+        (root / topics_lib.TOPICS_FILE).read_text(encoding="utf-8"), topic_id, n)
+    return plan
+
+
+def report_new(plan: Plan, dry_run: bool) -> int:
+    verb = "would write" if dry_run else "wrote"
+    for rel in plan.texts:
+        print(f"{verb} {rel}", file=sys.stderr)
+    if not dry_run:
+        print("Next: regenerate the indexes (make adr-new does this for you): "
+              "make adr-index planning-index; "
+              "python3 scripts/tools/dx/generate_doc_map.py --generate --lang all. "
+              "Then fill in both files (.agents/skills/vibe-adr-writing/SKILL.md).",
+              file=sys.stderr)
+    return EXIT_OK
+
+
 def _section_map(items: list[str]) -> dict[str, str]:
     out = {}
     for item in items:
@@ -444,6 +625,11 @@ def _section_map(items: list[str]) -> dict[str, str]:
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     ap = ToolArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    nw = sub.add_parser("new", help="issue the next number of a topic and write the two skeletons")
+    nw.add_argument("topic", help="a topic id of docs/adr/topics.yaml")
+    nw.add_argument("title", help="the English title; the file name is derived from it")
+    nw.add_argument("--title-zh", default="", help="the Chinese title (default: the English one)")
+    nw.add_argument("--dry-run", action="store_true", help="list what would be written; write nothing")
     mv = sub.add_parser("move", help="move every reference of ADR-a to ADR-b")
     mv.add_argument("src", help="ADR-a")
     mv.add_argument("dst", help="ADR-b")
@@ -457,6 +643,13 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     rs.add_argument("--dry-run", action="store_true", help="list what would change; write nothing")
     args = ap.parse_args(argv)
     base = root if root is not None else REPO_ROOT
+    if args.cmd == "new":
+        plan = plan_new(base, args.topic, args.title, args.title_zh)
+        status = report_new(plan, args.dry_run)
+        if not args.dry_run:
+            write_repo_artifacts([(base / rel, text.encode("utf-8"))
+                                  for rel, text in plan.texts.items()])
+        return status
     if args.cmd == "move":
         plan = plan_move(base, _number(args.src), _number(args.dst), _section_map(args.section_map))
     else:

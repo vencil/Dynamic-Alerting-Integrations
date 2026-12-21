@@ -107,7 +107,7 @@ advisory:
   - name: TRK index covers issue/PR titles
     reason: >-
       規劃索引的覆蓋檢查；漏列是文件債，不是會壞掉產品的變更。#5052 起只在 issue
-      事件與手動全掃時回報；PR 標題改由 commitlint job 裡 continue-on-error 的 step
+      事件與手動全掃時回報；PR 標題改由 commitlint job 裡一個只警告不擋（rc 0、`!cancelled()`）的 step
       檢查（與 ADR-019 Layer 3 的 planning trailer 檢查同一處），不另佔 check 名稱。
   - name: Config Diff Advisory (rendered)
     reason: >-
@@ -116,7 +116,7 @@ advisory:
   - name: resolve chart/manifest image refs
     reason: >-
       每支動到 chart／manifest 的 PR 都要多打兩次 registry；紅燈是訊號，在無關的 PR
-      上可以讀過就走。噪音開始有代價時再重新評估（見 image-ref-resolve.yaml 檔頭）。
+      上可以讀過就走。噪音（不是耗時）開始有代價時再重新評估。
   - name: Scan for secrets (trufflehog → SARIF)
     reason: >-
       #1363、#1365 都在它紅著時合入；真正擋 secret 的是 pre-commit 的 L1 掃描與夜跑，

@@ -6,59 +6,35 @@ on:
   pull_request:
     branches: [main]
 
-# A PR's newer push cancels its older run; a push to main never cancels one.
-# Main's CI is the only check of the merged result (branch protection does not
-# require a PR to be up to date with main), and a run takes long enough that
-# cancelling on every merge left main with no finished run for hours. With
-# cancel-in-progress false the group keeps the running run and replaces only
-# the PENDING one: the main tip always gets a finished run, and a commit whose
-# pending run was replaced is covered by the next run's full-tree checks and
-# tests (its own status stays "cancelled"). Diff-aware lints are PR checks —
-# their exemptions live in the PR body — and on a push they resolve to an empty
-# diff (merge base of origin/main and HEAD is HEAD, even when origin/main has
-# moved on), so a late-starting job cannot redden an older commit through them.
+# A PR's newer push cancels its older run; a push to main never cancels one:
+# main's CI is the only check of the merged result. With cancel-in-progress
+# false the group replaces only the PENDING run, so the main tip always gets a
+# finished run. Safe for a replaced commit: the next run's full-tree checks
+# cover it, and diff-aware lints resolve to an empty diff on a push, so a
+# late-starting job cannot redden an older commit.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# #3756 ③c (zizmor excessive-permissions): without a top-level block every
-# job that sets none gets the repository's default token scopes. Read-only;
-# a job that needs more says so itself.
+# Read-only default token (zizmor excessive-permissions, #3756); a job that
+# needs more says so itself.
 permissions:
   contents: read
 
 jobs:
-  # No job in this workflow is path-gated (#3756). Until then a `detect-changes`
-  # job ran dorny/paths-filter and the test legs carried `if:` on its outputs,
-  # so a PR ran only the legs whose filter matched. The filters were hand-kept
-  # lists of what each leg reads, and a file missing from one meant the leg
-  # that would have caught the break was skipped while its required check
-  # reported green. Every PR and every push to main now runs every job.
-  #
-  # The names branch protection requires — "Python Tests", "Go Tests",
-  # "Portal Tests", "Smoke Tests (Chromium)" — are still reported by the
-  # aggregate jobs (`if: always()`), which pass only when every leg they
-  # wait for concluded `success`. A leg that is skipped, cancelled or failed
-  # fails its aggregate; nothing turns a skip into a pass.
-  # tests/ops/test_ci_aggregate_gate_contract.py holds both halves: the
-  # aggregates' verdict, and that no path gate is added back.
+  # No job here is path-gated (#3756): every PR and push runs every job. The
+  # required names are reported by aggregate jobs (`if: always()`) that pass only
+  # when every leg succeeded — tests/ops/test_ci_aggregate_gate_contract.py.
 
   lint:
     name: Lint
     runs-on: ubuntu-24.04
-    # p95 7.3 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          # changelog-lint calls `git describe --tags --abbrev=0` and
-          # walks `<tag>..HEAD`. The default fetch-depth: 1 shallow
-          # clone has neither tags nor history, so it falls back to
-          # linting only the GitHub-generated PR merge commit (not a
-          # conventional commit) and always fails. Need full history
-          # and tags for the tag-boundary walk to work.
+          # changelog-lint walks `<last tag>..HEAD`: it needs full history and tags.
           fetch-depth: 0
 
       - name: Fetch the PR base (changelog-format's new-entry cap diffs against origin/$GITHUB_BASE_REF, else origin/main)
@@ -81,9 +57,7 @@ jobs:
           python-version-file: .python-version
 
       - name: 'Set up Node.js (node-backed lint engines, #3611)'
-        # lint_jsx_syntax and check_cli_contract need node and exit 2 without
-        # it (#3611 Q1). Pinned to the devcontainer major, as every other
-        # setup-node here, instead of the runner image's floating node.
+        # lint_jsx_syntax and check_cli_contract need node (#3611); the devcontainer major.
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
@@ -108,17 +82,9 @@ jobs:
         # step having installed it.
         run: pip install pre-commit pyyaml pytest -c requirements/ci-constraints.txt
 
-      # #2115 0-B/B4: `platform-data-check` reads the tenants through
-      # `da-guard served-values`; its wrapper (scripts/ops/with_da_binaries.sh)
-      # builds .build/da-guard with `make da-guard-build`, which needs go. Without
-      # this step the hook fails by name (go is not on PATH), never passes.
-      # ADR-036 §12: `admin-config-schema-check`'s wrapper
-      # (scripts/ops/with_admin_config_tools.sh) builds .build/tenant-api the
-      # same way.
-      # #3206: a hook that reads a prometheus.yml builds .build/da-read
-      # (scripts/ops/with_da_binaries.sh) from its own module.
-      # The build cache all of them compile against is main's, restored by the
-      # go-build-cache action (its header says why not setup-go's cache).
+      # The hooks' wrappers (scripts/ops/with_da_binaries.sh,
+      # with_admin_config_tools.sh) build da-guard / tenant-api / da-read with go;
+      # without go they fail by name. Build cache: the go-build-cache action.
       - name: Set up Go (da-guard / tenant-api / da-crdecode / da-read for the lint hooks)
         uses: ./.github/actions/go-build-cache
 
@@ -127,51 +93,26 @@ jobs:
       - name: Set up Helm (image-pin capability render path)
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          # Explicit, never the action's `latest` default (which silently
-          # crossed Helm 3→4). tests/shared/test_toolchain_pin_parity.py.
+          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
           version: v4.3.0
 
-      # Container SAST Layer 1 (#448 / TRK-311): the iac-sast-check hook drives
-      # hadolint; installed so the wrapper runs the binary, not its Docker
-      # fallback. Pin: toolchain/hadolint.env. The rule levels live in
-      # check_iac_vibe_rules.py (HADOLINT_RULES); there is no .hadolint.yaml (#3643).
+      # iac-sast-check drives hadolint (#448). Pin: toolchain/hadolint.env; rule
+      # levels: check_iac_vibe_rules.py HADOLINT_RULES (no .hadolint.yaml, #3643).
       - name: Set up hadolint
         uses: ./.github/actions/install-tool
         with:
           tool: hadolint
 
       - name: Run pre-commit hooks
-        # No lint reads the PR description (#4887): exemptions live in
-        # lint-exemptions.toml, the portal ESLint ratchet's in
-        # tools/portal/eslint-directive-baseline.json
-        # (tests/lint/test_no_pr_body_exemption.py).
-        #
-        # WHICH hooks is not written here (#5021 PR-4): every auto- or
-        # manual-stage hook in .pre-commit-config.yaml that
-        # tests/lint/precommit-ci-ledger.yaml does not account for elsewhere
-        # (scripts/ops/ci_lint_hooks.py --list prints them). There is no blanket
-        # `pre-commit run --all-files` anywhere, so before this a hook not named
-        # on its own line here had no CI entry point at all; a new hook now runs
-        # here unless the ledger says, with evidence, where else CI checks it.
-        # Each hook runs on its own (manual-only ones with --hook-stage manual)
-        # and one red hook does not stop the rest; the step fails after all ran.
-        #
-        # This job is the home for those hooks because it has no `if:`, no
-        # `needs:` and no path gate: it runs on every PR. What the hooks need
-        # is set up above — fetch-depth: 0 (diff-only lints diff against
-        # origin/$GITHUB_BASE_REF; image-pin-capability-check, chart-version-bump,
-        # git-only-first-party-pins and changelog-tag-parity read tags), the
-        # portal deps (portal-eslint, knip, jsx-syntax-check's esbuild), Go
-        # (the da-guard / da-read / tenant-api wrappers), Helm, hadolint
-        # (iac-sast-check) and Node.
+        # Which hooks: every hook tests/lint/precommit-ci-ledger.yaml does not place
+        # elsewhere (`scripts/ops/ci_lint_hooks.py --list`, #5021). Each runs on its
+        # own; the step fails after all ran. This job has no `if:`, `needs:` or path
+        # gate, so every PR runs them; the setup above is what they need. No lint reads
+        # the PR description (#4887; tests/lint/test_no_pr_body_exemption.py).
         run: python3 scripts/ops/ci_lint_hooks.py
 
-      # #5011: requirements/ci-constraints.txt is the uv compile of
-      # requirements/ci.in. The check recompiles against PyPI, so it runs only
-      # when the diff touches its inputs (the hook's `files:`, applied by
-      # --from-ref/--to-ref): a PyPI outage or a yanked pin can then block only
-      # a PR that changes the lock, never an unrelated one. A push to main
-      # diffs against the previous main head.
+      # #5011: recompiles against PyPI, so only when the diff touches the lock's
+      # inputs (the hook's `files:`): a PyPI outage blocks only a PR changing the lock.
       - name: CI lock is the compile of requirements/ci.in (lock-input changes only)
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -182,17 +123,9 @@ jobs:
             pre-commit run ci-lock-check --from-ref "$BASE" --to-ref HEAD
           fi
 
-      # #3643: the wrapper's contract with the PINNED hadolint — the canary
-      # comes back at the registered levels; HADOLINT_* variables, ignore
-      # pragmas and a config file change nothing; every comment hadolint acts
-      # on is one V4 flags — is asked of the real engine by tests that skip
-      # where hadolint is absent. "Python Tests" has no hadolint, so this job
-      # (which installs it above) is the only CI spot where they run: a
-      # hadolint re-pin that accepts a new pragma spelling fails HERE.
-      # VIBE_REQUIRE_HADOLINT=1 turns "hadolint not on PATH" into a failure
-      # (the same guard a remote session trips), and -rs lists any residual
-      # skip. The step, its variable and its place after "Set up hadolint" are
-      # pinned by tests/lint/test_check_iac_vibe_rules.py.
+      # #3643: the wrapper's contract with the PINNED hadolint runs only here (Python
+      # Tests has no hadolint); VIBE_REQUIRE_HADOLINT=1 makes a missing binary fail.
+      # Pinned by tests/lint/test_check_iac_vibe_rules.py.
       - name: 'hadolint contract tests against the pinned engine (#3643)'
         env:
           VIBE_REQUIRE_HADOLINT: "1"
@@ -203,15 +136,9 @@ jobs:
           pip install pytest pathspec -c requirements/ci-constraints.txt
           python -m pytest tests/lint/test_check_iac_vibe_rules.py -q -rs
 
-      # Lint Documentation's checks (#5052; it was its own required job).
-      # `make lint-docs` (validate_all.py --only …) is the ONE place CI runs
-      # each of them: the pre-commit hooks for the same checks are ledgered to
-      # this job (tests/lint/precommit-ci-ledger.yaml, category a), so
-      # ci_lint_hooks.py above skips them instead of running them a second
-      # time. Its make prerequisites build da-guard / da-read / da-crdecode
-      # from this checkout (Go is set up above); a failed build fails the step.
-      # `!cancelled()`: a red hook above must not hide these results — the job
-      # is red either way.
+      # `make lint-docs` is the one place CI runs these checks (their hooks are
+      # ledgered to this job: tests/lint/precommit-ci-ledger.yaml). `!cancelled()`:
+      # a red hook above must not hide them.
       - name: Lint documentation (make lint-docs)
         if: ${{ !cancelled() }}
         run: make lint-docs
@@ -237,26 +164,17 @@ jobs:
         run: python3 -m pytest -p no:cacheprovider -q tests/ops/test_rego_examples.py
 
   image-mirror:
-    # GHCR copies of the Docker Hub images CI pulls (#4917). On 2026-12-16
-    # Docker Hub refused every pull from the runners for hours and ~30
-    # required jobs went red on PRs and main alike. The jobs that pull Docker
-    # Hub images `needs:` this one and pull from the copies instead, with
-    # Docker Hub blocked (scripts/ops/ci_image_mirror_use.sh).
-    #
-    # Nothing to list by hand: scripts/ops/ci_image_mirror.py derives the
-    # images from the files that pin them, and only what the mirror lacks is
-    # copied — on the PR that bumps an image, before its jobs pull it. A fork
-    # PR's token cannot write packages: there this job does nothing and the
-    # jobs pull from Docker Hub. The condition is in the script, not an `if:`
-    # (tests/ops/test_ci_aggregate_gate_contract.py: no `if:` upstream of a
-    # gate).
+    # GHCR copies of the Docker Hub images CI pulls (#4917): jobs that pull them
+    # `needs:` this one and use the copies with Docker Hub blocked. The list is
+    # derived (scripts/ops/ci_image_mirror.py); a fork PR cannot write packages, so
+    # there it does nothing. The condition is in the script, never an `if:`
+    # (tests/ops/test_ci_aggregate_gate_contract.py).
     name: Image Mirror
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
-    # Copying all 25 images into an empty mirror, one push at a time, took 54
-    # minutes; a run that finds them there takes seconds.
+    # Filling an empty mirror takes about an hour; a warm one, seconds.
     timeout-minutes: 120
     steps:
       - name: Checkout code
@@ -285,40 +203,21 @@ jobs:
         run: bash scripts/ops/ci_image_mirror_sync.sh
 
   lint-rule-packs:
-    # Custom Prometheus rule-pack governance linter.
-    #
-    # Until v2.6.0 this only ran in validate.yaml, which was path-filtered
-    # then and NOT in the branch-protection required-check list (today's
-    # list: .github/required-checks.yaml). That left a
-    # hole: a PR not touching any validate.yaml path could still merge
-    # rule-pack YAML via unrelated codepaths (refactors, cross-file moves,
-    # etc.) without running the deny-list / required-labels / max-range
-    # checks. PR #11 surfaced the cost of that hole — 14 rule-packs had
-    # accumulated 95 alerts missing the required `tenant` label because
-    # the gate was advisory, not enforcing. See release-playbook lesson
-    # #29 for the full governance-debt pattern.
-    #
-    # Hoisting the step into ci.yml (no path filter, runs on every PR
-    # and push to main) guarantees the deny-list is enforced against the
-    # actual HEAD tree on every PR, not just PRs whose diff happens to
-    # land on a watched path. Add "Lint Rule Packs" to branch protection
-    # required checks to lock it in.
-    # The required check 'Lint Rule Packs' is reported by lint-rule-packs-gate below: this job
-    # `needs:` image-mirror, and a required job whose dependency fails is
-    # SKIPPED, which branch protection counts as success (#4917).
+    # Rule-pack governance linter, on every PR with no path filter (a path-filtered
+    # copy once let 95 alerts merge without the required `tenant` label).
+    # The required check 'Lint Rule Packs' is reported by lint-rule-packs-gate: a
+    # job whose `needs:` failed is SKIPPED, which branch protection reads as
+    # success (#4917).
     name: Lint Rule Packs — run
     needs: [image-mirror]
     runs-on: ubuntu-24.04
-    # p95 17.2 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 40
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
     env:
-      # The pytest session builds da-guard / da-crdecode / da-read up front
-      # (tests/conftest.py); declared per job, see
-      # tests/lint/test_workflow_pytest_declares_go_binaries.py.
+      # pytest builds the Go binaries up front (tests/conftest.py;
+      # tests/lint/test_workflow_pytest_declares_go_binaries.py).
       VIBE_TEST_GO_BINARIES: build
     steps:
       - name: Checkout code
@@ -348,18 +247,14 @@ jobs:
       - name: Install dependencies
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
-      # #2858: the RETIRE gate reads the declared exporter kinds through `da-guard served-values`;
-      # its wrapper (scripts/ops/with_da_binaries.sh) builds .build/da-guard with
-      # `make da-guard-build`, which needs go. Without this step the gate fails
-      # by name (go is not on PATH), never passes.
+      # #2858: the RETIRE gate's wrapper builds da-guard with go; without it the
+      # gate fails by name.
       - name: Set up Go (da-guard for the RETIRE-ordering gate; da-read / da-crdecode)
         uses: ./.github/actions/go-build-cache
 
-      # #3206 (ADR-036 §12): the rule files these steps read are read the way
-      # Prometheus' rule loader reads them (`da-read prometheus-rules`) and
-      # their ConfigMaps the way kubectl reads them (da-crdecode). Built from
-      # this checkout and exported; a failed build fails the job, and a tool
-      # without them fails by name — never a PyYAML fallback.
+      # #3206 (ADR-036 §12): rule files and ConfigMaps are read as Prometheus and
+      # kubectl read them; without these binaries a tool fails by name, never falls
+      # back to PyYAML.
       - name: Build da-read / da-crdecode
         run: |
           make da-read-build da-crdecode-build
@@ -380,11 +275,8 @@ jobs:
         run: |
           bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_retire_drift.py --ci
 
-      # Download-caches for the pinned tarballs this job curls (vmutils /
-      # vmsingle), one entry per artifact: a best-effort install sharing a key
-      # could post-save a partial entry that an exact hit never re-saves. Each
-      # verifies its SHA-256 on cached bytes too. vmutils' version lives in the
-      # tests/rulepacks/vm_engine_version pins SSOT → hashFiles keys it.
+      # One cache entry per tarball: a shared key could save a partial entry that an
+      # exact hit never re-saves. SHA-256 is verified on cached bytes too.
       - name: Cache pinned binary downloads (vmutils)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -399,27 +291,21 @@ jobs:
           path: ~/.cache/vibe-dl-vmsingle
           key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
 
-      # promtool is a HARD install: toolchain/promtool.env, whose version is
-      # the deployed Prometheus' (tests/preview/test_promtool_pin_parity.py,
-      # #4958; `make renovate-fixup` moves it on the bump PR).
+      # HARD install; the deployed Prometheus' version (toolchain/promtool.env, #4958).
       - name: Install promtool
         uses: ./.github/actions/install-tool
         with:
           tool: promtool
 
-      # #4958: on a PR that moves the deployed Prometheus or the promtool pin,
-      # and only there, the promtool above must be byte-identical to the
-      # deployed image's /bin/promtool (pulled from the CI mirror). Any other
-      # PR, and a push, skips it: the bytes cannot change without that diff.
+      # #4958: only on a PR that moves the deployed Prometheus or the promtool pin:
+      # the promtool above must be byte-identical to the deployed image's.
       - name: promtool is the deployed image's (bump PRs only)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bash scripts/ops/check_promtool_matches_image.sh /usr/local/bin/promtool "$BASE_SHA"
 
-      # #4929: the promtool above is the version we SHIP; this one is the oldest
-      # Prometheus a BYO user may run (toolchain/prometheus-floor.env, the
-      # docs' "Prometheus ≥ X.Y"). Its own cache entry: the promtool entry above
-      # is keyed on toolchain/promtool.env (the deployed Prometheus), not on this floor.
+      # #4929: the oldest Prometheus a BYO user may run
+      # (toolchain/prometheus-floor.env); its own cache entry.
       - name: Cache pinned binary downloads (Prometheus BYO floor)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -430,20 +316,10 @@ jobs:
       - name: Rule packs load on the BYO Prometheus floor (#4929)
         run: bash scripts/ops/check_rulepacks_prometheus_floor.sh
 
-      # Empty-glob guard mirrors "Run ops shell tests" below: without it the
-      # loop runs zero times and the step exits 0, so renaming/moving the
-      # fixtures would delete the entire alert firing-contract gate silently.
-      # Both extensions are globbed because check_vmalert_coverage's
-      # _fixture_files() accepts `_test.yml` too — a `.yml` fixture counted as
-      # COVERED by the baseline while never being executed here is exactly the
-      # asymmetry that makes the coverage number a lie.
-      #
-      # The files run $(nproc) at a time (#5052): one after another they took
-      # 134-230 s here (main, 2026-12-20, n=5). Each file's output and exit
-      # code go to files of their own and are printed in glob order after
-      # every file ran, so a failure reads under its own file name, and every
-      # failing file is named — not only the first. A file with no verdict
-      # recorded (xargs never ran it) counts as failed.
+      # Empty-glob guard: renaming the fixtures must fail, not drop the gate. Both
+      # extensions: check_vmalert_coverage counts `_test.yml` as covered too. Files
+      # run $(nproc) at a time (#5052); outputs print in glob order afterwards, every
+      # failing file named; a file with no recorded verdict counts as failed.
       - name: Rule-pack promtool unit tests (alert fire/no-fire contracts)
         run: |
           set -euo pipefail
@@ -476,39 +352,16 @@ jobs:
           echo "all ${#tests[@]} promtool test files passed"
 
       - name: Preview would-fire e2e (pinned promtool x JUnit report contract)
-        # The preview's firing/inactive verdict is version-bound: it is read from
-        # `promtool test rules --junit` (_lib_engine's ("promtool", "test-rules") proof,
-        # #3611): which of the two opposite test groups (`fires` / `quiet`) failed —
-        # exactly one is firing or inactive, both or neither is error. This is the
-        # ONLY CI spot where the PINNED promtool meets that contract — the "Python
-        # Tests" job has no promtool, so the @_needs_promtool e2e skips there. A
-        # promtool re-pin that changes the report fails HERE, not in front of a
-        # Domain Expert.
+        # The preview's firing/inactive verdict is read from `promtool test rules
+        # --junit` (#3611); only here does the PINNED promtool meet that contract.
         run: |
           pip install pytest -c requirements/ci-constraints.txt
           python -m pytest tests/dx/test_recipe_preview.py tests/preview/ -q
 
-      # CI blind-spot fix (CI-ROI wave): the modules this step runs are promtool-gated
-      # (`pytest.mark.skipif(shutil.which("promtool") is None)` or a
-      # per-test promtool skip), and the "Python Tests" job has no promtool
-      # — so until now they silently SKIPPED on every CI run and only the
-      # dev container ever executed them (a compiler slug/recipe_id change
-      # could rot the goldens with zero CI signal). This job installs
-      # promtool as a HARD step above, so here the skip-guards never
-      # trigger and the goldens are real gates:
-      #   - test_custom_alerts_promtool.py — #741 S1+S2 compiler fire/no-fire
-      #     behavioral goldens against the compiled example pack
-      #   - test_federation_revocation_dashboard.py /
-      #     test_fleet_threshold_dashboard.py / test_tenant_log_query_dashboard.py — Grafana
-      #     dashboard PromQL regression goldens (queries read FROM the JSON)
-      #   - test_waveform_compile.py — ADR-030 waveform compiler incl. the
-      #     promtool round-trip tests; the module importorskips on
-      #     jsonschema (hence the explicit install below — pyyaml+pytest
-      #     alone would silently skip the WHOLE module), and
-      #     WAVEFORM_PROMTOOL_REQUIRE=1 flips its round-trip skip-guard to
-      #     hard-FAIL if promtool ever goes missing in this job.
-      # -rs surfaces any residual skip in the log so a future re-gating of
-      # these modules can't silently disarm the step again.
+      # These modules skip without promtool and Python Tests has none; here it is a
+      # HARD install, so they are real gates. jsonschema is explicit
+      # (test_waveform_compile importorskips it); WAVEFORM_PROMTOOL_REQUIRE=1 fails a
+      # missing promtool; -rs lists any residual skip.
       - name: Promtool-gated blind-spot goldens (custom-alerts compiler + dashboards + waveform)
         env:
           WAVEFORM_PROMTOOL_REQUIRE: "1"
@@ -522,29 +375,17 @@ jobs:
             tests/dx/test_waveform_compile.py \
             -q -rs
 
-      # D-A A2a (#1200): every `arming: default` threshold key is bound to a
-      # promtool test (tests/rulepacks/armed-<key>_test.yaml). The module's
-      # promtool tests skip in the "Python Tests" job, which has no promtool;
-      # here ARMED_PROMTOOL_REQUIRE=1 turns a missing promtool into a failure,
-      # so the replay with the threshold moved is a real gate. The module
-      # asserts this step exists (and that it comes after the install).
+      # #1200: every `arming: default` key is bound to a promtool test;
+      # ARMED_PROMTOOL_REQUIRE=1 makes a missing promtool fail. The module pins this step.
       - name: Armed threshold keys are bound to a promtool test
         env:
           ARMED_PROMTOOL_REQUIRE: "1"
         run: python -m pytest tests/rulepacks/test_armed_key_binding.py -q -rs
 
-      # #1349: nothing used to RUN `kustomize build` against the tree
-      # `da-tools init --deploy kustomize` (the default deploy) generates — the
-      # only assertions were yaml.safe_load and `'kustomize build' in yaml_str`.
-      # tests/ops/test_generated_kustomize_build.py builds it for real (README
-      # setup → the generated pipeline's own build line → rc + ConfigMap key
-      # set). HARD install, and KUSTOMIZE_REQUIRE=1 turns the module's
-      # no-binary skip into a failure here, so a green job cannot mean "skipped".
-      # The module reads the version from toolchain/kustomize.env and asserts this
-      # step exists.
-      # #2542: tests/ops/test_init_customer_instructions.py borrows the same
-      # fixture to run the README's own `kustomize build` line; the guard's
-      # KUSTOMIZE_MODULES requires every such module on this one pytest line.
+      # #1349: `kustomize build` on what `da-tools init --deploy kustomize` generates
+      # (tests/ops/test_generated_kustomize_build.py, test_init_customer_instructions.py).
+      # HARD install; KUSTOMIZE_REQUIRE=1 turns a skip into a failure. Version:
+      # toolchain/kustomize.env; KUSTOMIZE_MODULES requires each module on this line.
       - name: Install kustomize
         uses: ./.github/actions/install-tool
         with:
@@ -559,12 +400,8 @@ jobs:
             tests/ops/test_init_customer_instructions.py -q -rsx
 
       - name: Install vmalert-tool (VictoriaMetrics MetricsQL unit-test engine)
-        # REQUIRED provisioning for the promoted parity gate below (soak (a) met, #947).
-        # NOT continue-on-error: a missing vmalert-tool makes the gate's pytest module
-        # self-skip (skipif) → silent green → toothless. Fail-closed instead, so an absent
-        # tool reddens the required job HERE, before the gate can vacuously pass. The curl
-        # below carries --retry so a transient upstream blip doesn't flake the required
-        # job; steady state is a cache hit (no download at all).
+        # Not continue-on-error: without vmalert-tool the parity gate self-skips into a
+        # green no-op (#947). Steady state is a cache hit.
         run: |
           pip install pytest pytest-xdist -c requirements/ci-constraints.txt
           # VM engine version comes from the single pins SSOT
@@ -592,46 +429,20 @@ jobs:
           vmalert-tool --version
 
       - name: Rule-pack vmalert (MetricsQL) parity + deviation-catalog gate
-        # VM-backend tenants run rules on vmalert (MetricsQL), which deviates from PromQL
-        # by design (range-function cold-start; see
-        # docs/integration/victoriametrics-integration.md §3.1).
-        # Runs EVERY promtool fixture through vmalert-tool; an UNCATALOGUED
-        # divergence fails this step (catalog:
-        # tests/rulepacks/vm_deviation_catalog.yaml).
-        # PROMOTED TO REQUIRED 2026-07-19 (#947): soak trigger
-        # (a) met — >=2 weeks (2026-07-01 catalog freeze → 07-15) with zero unexplained NEW
-        # divergences; the gate ran non-vacuously throughout (vmalert-tool install + the
-        # teeth-test test_gate_detects_a_known_divergence verified green at head/mid/tail of
-        # the window). "Lint Rule Packs" is a required status check, so a new uncatalogued
-        # divergence now blocks merge until it is explained in vm_deviation_catalog.yaml.
-        # Scope (unchanged): rule-eval parity (MetricsQL math + for:), NOT real-TSDB
-        # staleness — see the test module docstring; storage-layer staleness parity is
-        # characterized on-demand by test_vm_replay_staleness.py (vmalert -replay, Phase 2).
-        # --durations: the slowest fixtures are printed at the end of the log, so one
-        # creeping toward the per-fixture limit (_VMALERT_TIMEOUT_S) is seen before it
-        # fails the required check (#4118).
-        # -n auto --dist worksteal: each fixture is its own vmalert-tool process,
-        # sharing nothing but a per-worker translated copy (xlate_dir). This
-        # only pays because the test runs each vmalert-tool with GOMAXPROCS=1
-        # (_VMALERT_GOMAXPROCS in the module): with the default runtime a
-        # single run already wastes CPU on extra threads, and #4351, parallel
-        # without it, was no faster on the runner (287 s serial vs 306 s). On a
-        # 4-core machine: 689 s serial, 191 s with both (#4224).
+        # vmalert (MetricsQL) deviates from PromQL by design
+        # (docs/integration/victoriametrics-integration.md §3.1): every promtool fixture
+        # runs through vmalert-tool and an uncatalogued divergence fails
+        # (tests/rulepacks/vm_deviation_catalog.yaml; required since #947). Scope:
+        # rule-eval parity, not TSDB staleness (test_vm_replay_staleness.py).
+        # --durations shows fixtures nearing _VMALERT_TIMEOUT_S (#4118). Parallel pays
+        # only with GOMAXPROCS=1 per vmalert-tool (_VMALERT_GOMAXPROCS, #4224).
         run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v -n auto --dist worksteal --durations=15 --durations-min=5.0
 
-      # Reference validation (ADR-030, #1182): every waveform library injected into a
-      # real vmsingle, its engine's candidate rules replayed (vmalert -replay), and
-      # each case's outcome compared with the record beside the libraries
-      # (outcome-baseline.yaml) — a new, vanished, earlier or later alert, or a case
-      # healed or broken, fails the step naming the case. Per PR and unfiltered on
-      # purpose: it reads the rule packs' candidates, the waveform libraries and the
-      # inject/score tools, and a change to any of them is seen on the PR that makes
-      # it, with the record's update in the same diff. Overturns #952 and the
-      # ticket's "not per PR": the run is ~70s (rulesDelay 1s — the candidates have
-      # no recording rules, asserted in the test), not the ~30 min it took at 30s
-      # serially. vmsingle comes from the release tarball (sha256 in the pin file),
-      # not Docker: no registry pull on the required path. These steps run when
-      # an earlier step (the parity gate) failed too: their result is not its.
+      # Reference validation (ADR-030, #1182): the waveform libraries are injected
+      # into a real vmsingle, candidate rules replayed, and outcomes compared with
+      # outcome-baseline.yaml; a difference fails naming the case. Per PR and
+      # unfiltered, so a change is seen with its record update. vmsingle from the
+      # pinned release tarball (no registry pull). Runs even if the parity gate failed.
       - name: Start vmsingle (pinned release tarball) for the reference validation
         if: always()
         run: |
@@ -667,9 +478,8 @@ jobs:
         run: python -m pytest tests/rulepacks/test_reference_validation_baseline.py -v
 
       - name: Upload the regenerated outcome record
-        # always(), not failure(): this job is in a required gate's decision
-        # path (#4917), where only always() is accepted. The record is the
-        # one the step above writes; with no file nothing is uploaded.
+        # always(), not failure(): a required gate's decision path accepts only
+        # always() (#4917). With no record file nothing is uploaded.
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -677,8 +487,7 @@ jobs:
           path: ${{ runner.temp }}/outcome-baseline.yaml
           if-no-files-found: ignore
 
-      # The inject tool's own end-to-end tests ran nowhere in CI until here: they
-      # skip without a VM, and no job had one.
+      # The inject tool's e2e tests need a VM; only this job has one.
       - name: Waveform inject e2e
         if: always()
         env:
@@ -686,15 +495,11 @@ jobs:
           WAVEFORM_INJECT_VM_URL: http://127.0.0.1:8428
         run: python -m pytest tests/dx/test_inject_waveform.py -v
 
-      # pint (ADR-025 supporting check): static analysis of the rule-pack SOURCE.
-      # The high-ROI check is alerts/template — it mechanically catches the
-      # "aggregation strips a label the alert template uses → silent-forever alert"
-      # class (burned this repo 5×, until now guarded only by hand-comments).
-      # Config + the idiom-noisy-check disables + sentinel exemptions live in
-      # .pint.hcl; baseline is 0 blocking findings (docs/internal/pint-lint-baseline.md).
-      # Best-effort without continue-on-error (this job is in a required gate's
-      # decision path, #4917): a failed or unverified install is a warning and
-      # check_pint.py runs pint's Docker fallback. Pin: toolchain/pint.env.
+      # pint (ADR-025): alerts/template catches an aggregation stripping a label the
+      # template uses. Config: .pint.hcl (docs/internal/pint-lint-baseline.md).
+      # Best-effort without continue-on-error (required gate's decision path,
+      # #4917): a failed install warns and check_pint.py uses Docker. Pin:
+      # toolchain/pint.env.
       - name: Set up pint (best-effort; check_pint.py falls back to Docker)
         uses: ./.github/actions/install-tool
         with:
@@ -704,13 +509,8 @@ jobs:
       - name: Lint Prometheus rules (pint — alerts/template label-flow gate)
         run: python3 scripts/tools/lint/check_pint.py --ci
 
-      # The configmap↔source copy is a HARD gate.
-      # The DEPLOYED configmaps (k8s/03-monitoring/configmap-rules-*.yaml, the
-      # production source of truth via ADR-005 projected volume) must never drift
-      # from rule-packs/ source again — that ~2-month silent drift is exactly what
-      # caused the onboarding-vacuum bug (#709). Edit a rule pack → run
-      # `make rulepack-configmaps` (or generate_rulepack_configmaps.py) → commit
-      # both. The pre-commit `rulepack-configmap-drift` hook catches this locally.
+      # HARD gate (#709): k8s/03-monitoring/configmap-rules-*.yaml must match
+      # rule-packs/; fix with `make rulepack-configmaps`.
       - name: "Rule-pack configmap drift (HARD gate)"
         run: python scripts/tools/dx/generate_rulepack_configmaps.py --check
 
@@ -719,81 +519,49 @@ jobs:
       - name: "ConfigMap mount completeness (#869 dead-rule guard)"
         run: bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_configmap_mount_completeness.py --ci
 
-      # #741 S3b: the deployed custom-alert pack is COMPILED from the live conf.d
-      # _custom_alerts (not hand-edited). This is the source→pack drift gate that
-      # sits upstream of the configmap/operator copies above — edit a tenant's
-      # _custom_alerts → `make custom-alerts-compile` → commit pack+configmap+operator.
-      # #3042: the compiler reads the tree as the exporter serves it (da-guard
-      # served-values); the wrapper builds .build/da-guard with the setup-go above.
+      # #741 S3b: the pack is compiled from conf.d _custom_alerts (fix: `make
+      # custom-alerts-compile`); the compiler reads da-guard served-values (#3042).
       - name: "Custom-alert pack matches live conf.d source (HARD gate — #741 S3b)"
         run: bash scripts/ops/with_da_binaries.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
 
-      # #3679: the runtime canary's custom-alert rules are the same compiler's
-      # output for tests/rulepacks/runtime-canary-recipe/; a compiler change that
-      # regenerates the pack above must regenerate the canary too
-      # (`make runtime-canary-compile`).
+      # #3679: the runtime canary's rules are the same compiler's output; fix:
+      # `make runtime-canary-compile`.
       - name: "Runtime canary matches its recipe's compiler output (HARD gate — #3679)"
         run: bash scripts/ops/with_da_binaries.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
 
-      # SEC-AUDIT #741: promtool-check the GENERATED custom-alert pack itself. The
-      # drift gate above only compares STRUCTURE (source↔pack), and the unit-test
-      # step (tests/rulepacks/*_test.yaml) never runs on this generated pack — so a
-      # tenant-authored recipe that compiled to syntactically-invalid PromQL (F1 DoS
-      # class: a bad `window`/`quantile` breaking the shared rule file on deploy)
-      # would pass CI. The boundary charset validation (custom_alert.go) is
-      # the primary guard; this is the structural backstop that fails the build if any
-      # invalid PromQL ever reaches the shared pack.
+      # SEC-AUDIT #741 F1: the drift gate compares structure only; this promtool-checks
+      # the generated pack so invalid tenant PromQL cannot reach the shared rule file.
+      # The primary guard is custom_alert.go's charset validation.
       - name: "Custom-alert generated pack is valid PromQL (SEC-AUDIT #741 F1 backstop)"
         run: promtool check rules rule-packs/rule-pack-custom-alerts.yaml
 
-      # #3229: the schema, portal, _lib_constants.py and rule-packs/recipes copies of the
-      # recipe contract are GENERATED from pkg/config/recipe_contract.json (the
-      # exporter's go:embed). Edit the contract but forget `make recipe-contract`
-      # → fail here.
+      # #3229: generated from pkg/config/recipe_contract.json; fix: `make recipe-contract`.
       - name: "recipe copies match recipe_contract.json (HARD gate — #3229)"
         run: python scripts/tools/dx/gen_recipe_contract.py --check
 
-      # ADR-035 §2: tenant-id.json (Go go:embed + portal import) is DERIVED from
-      # tenant-config.schema.json definitions.tenantId. Edit the rule but forget
-      # `make tenant-id-json` → fail here.
+      # ADR-035 §2: derived from the schema's definitions.tenantId; fix: `make tenant-id-json`.
       - name: "tenant-id.json copies match the schema's definitions.tenantId (HARD gate — ADR-035)"
         run: python scripts/tools/dx/gen_tenant_id_json.py --check
 
-      # #2711: the portal's am-duration.json is DERIVED from
-      # tenant-config.schema.json definitions.duration. Edit the rule but
-      # forget `make am-duration-json` → fail here.
+      # #2711: derived from the schema's definitions.duration; fix: `make am-duration-json`.
       - name: "am-duration.json matches the schema's definitions.duration (HARD gate — #2711)"
         run: python scripts/tools/dx/gen_am_duration_json.py --check
 
-      # #3202: the portal's tenant-api-errors.json is DERIVED from tenant-api's
-      # internal/errcode and its error kind table. Add a code or change a
-      # kind's answer but forget `make error-contract` → fail here. Go comes
-      # from the da-guard setup step above (same go version as tenant-api).
-      # #3272: also every Extra field a handler sets is declared for its code
-      # in errcode (exit 2 otherwise), and the swagger ErrorResponse in
-      # components/tenant-api/docs/ carries the declared fields.
+      # #3202 / #3272: derived from tenant-api's internal/errcode and kind table, with
+      # each handler's Extra fields and the swagger ErrorResponse; fix: `make error-contract`.
       - name: "tenant-api-errors.json + swagger ErrorResponse match errcode + the kind table (HARD gate — #3202, #3272)"
         working-directory: components/tenant-api
         run: go run ./cmd/gen-error-contract --check
 
-      # #3833: the runtime half of check_exporter_queries.py. The static half
-      # (pre-commit `exporter-queries-check`, run in the Lint job) derives the
-      # names query-exporter serves for rule-packs/exporters/oracle.yaml; this
-      # runs that file against Oracle Database Free, as a monitor user holding
-      # only the grants the file's header documents, and fails when a query does
-      # not succeed or a derived name is not served. query-exporter's version is
-      # the requirements/ci-constraints.txt pin, for the package and the image.
-      # The DB2 pack's turn is the exporter-queries-db2 job below (its database
-      # takes ~4 minutes to come up, so it does not sit in this job's path).
+      # #3833: the runtime half of check_exporter_queries.py — oracle.yaml runs
+      # against Oracle Database Free as a least-privilege monitor user and fails when
+      # a query fails or a derived name is not served. Version (package and image):
+      # requirements/ci-constraints.txt. DB2 has its own job (exporter-queries-db2).
       - name: Install query-exporter (the version the runtime check derives names with)
         run: pip install query-exporter -c requirements/ci-constraints.txt
 
-      # #4043: the tests of check_exporter_queries.py that derive names with
-      # query-exporter's own code skip where it is not installed — and the Python
-      # Tests job does not install it. Here it is, so they run here, and
-      # QUERY_EXPORTER_REQUIRED=1 turns a missing package into a failure. The
-      # --json stdout contract's check_exporter_queries cases run here too: only
-      # here does the tool reach its document (#4206 §4).
+      # #4043: the tests deriving names with query-exporter's code run only here;
+      # QUERY_EXPORTER_REQUIRED=1 makes a missing package fail.
       - name: "check_exporter_queries tests with query-exporter present (HARD gate — #4043)"
         env:
           QUERY_EXPORTER_REQUIRED: "1"
@@ -807,33 +575,19 @@ jobs:
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh oracle
 
   exporter-queries-db2:
-    # #3833: the runtime half of check_exporter_queries.py for the DB2 pack —
-    # rule-packs/exporters/db2.yaml run against Db2 Community Edition, as a
-    # monitor user holding only the grants that file's header documents.
-    #
-    # A job of its own, on every PR (owner ruling 2026-11-20): the database
-    # needs a privileged container and ~4 minutes to set itself up, which in
-    # Lint Rule Packs would lengthen a required check every PR waits for; in
-    # parallel it costs runner minutes, not wall time. No path gate (#3756) —
-    # what this reads (the queries file, the rule pack, the registry, the
-    # checker, query-exporter's pin, the image) is not a list to keep by hand.
-    #
-    # Its required-check status is in .github/required-checks.yaml.
-    # tests/ops/test_exporter_queries_runtime_wiring.py holds "every registry
-    # pack with a `queries:` file is run by a CI step" — deleting this job, or
-    # adding a third such pack without a step, fails there.
-    # The required check 'Exporter Queries Runtime (DB2)' is reported by exporter-queries-db2-gate below: this job
-    # `needs:` image-mirror, and a required job whose dependency fails is
-    # SKIPPED, which branch protection counts as success (#4917).
+    # #3833: the same runtime check for rule-packs/exporters/db2.yaml against Db2
+    # Community Edition — its own job (privileged container, ~4 min setup) so the
+    # required Lint Rule Packs path stays short.
+    # tests/ops/test_exporter_queries_runtime_wiring.py: every registry pack with a
+    # `queries:` file is run by a CI step. The required check is reported by
+    # exporter-queries-db2-gate (a skipped job reads as success, #4917).
     name: Exporter Queries Runtime (DB2) — run
     needs: [image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
-    # Measured on a 4-core container, not on a hosted runner: ~4 min database
-    # setup + ~2 min queries; the image is ~4 GB to pull. The script exits 2 by
-    # name when the pull fails 3 times.
+    # ~4 min database setup, ~2 min queries, a ~4 GB image.
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -863,40 +617,21 @@ jobs:
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh db2
 
   exporter-capture:
-    # #3833 (owner ruling 2026-11-28): the list of metrics an exporter serves
-    # comes from the REAL exporter, at a pinned version. A registry pack with
-    # `exporters:` (rule-packs/threshold-registry.yaml) names the exporter
-    # (tag + digest), its flags, the server image and the states;
-    # scripts/ops/exporter_capture_runtime.sh <pack> starts exactly that,
-    # scrapes /metrics per state and fails when a raw selector the pack's
-    # rules read selects no captured series.
-    #
-    # The packs come from the registry, not from this file (owner ruling
-    # 2026-11-29): `--all` runs every pack the script's own --list names. A
-    # pack joins by its registry `exporters:`, a driver and leaving
-    # check_exporter_capture.py's UNVERIFIED ledger; no CI edit, no new
-    # branch-protection name.
-    # One job, the packs one after another (owner ruling 2026-12-20, #5052),
-    # not a matrix leg per pack: each leg restored the ~1.1 GB Go build cache
-    # (~38 s) and set up Python for a capture of 15-50 s — 10 legs took
-    # ~780 runner-seconds a run, ~255 of them capturing. Each pack's log is a
-    # group of its own, a failing pack an `::error` naming it, and the script
-    # ends with a summary of every pack's exit code.
-    # tests/ops/test_exporter_capture_runtime_wiring.py holds that shape.
-    #
-    # The required check 'Exporter Capture' is reported by
-    # exporter-capture-gate below: this job `needs:` image-mirror, and a
-    # required job whose dependency fails is SKIPPED, which branch protection
-    # counts as success (#4917).
+    # #3833: a registry pack's `exporters:` (rule-packs/threshold-registry.yaml)
+    # names the real exporter (tag + digest), its flags, server image and states;
+    # scripts/ops/exporter_capture_runtime.sh starts it, scrapes /metrics per
+    # state, and fails when a raw selector of the pack's rules selects nothing.
+    # Packs come from the registry (`--all`): adding one needs no CI edit. One job,
+    # packs in sequence, each a log group (#5052;
+    # tests/ops/test_exporter_capture_runtime_wiring.py). The required check is
+    # reported by exporter-capture-gate (a skipped job reads as success, #4917).
     name: Exporter Capture — run
     needs: [image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
-    # The ten matrix legs' capture steps summed to ~255 s (main, 2026-12-20,
-    # n=5 runs), plus one Go cache restore (~38 s) and setup. A pack whose
-    # image pull fails retries three times and exits 2 by name.
+    # A pack whose image pull fails retries three times, then exits 2 by name.
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -929,14 +664,10 @@ jobs:
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_capture_runtime.sh --all
 
   exporter-capture-gate:
-    # Reports the required check 'Exporter Capture' (#4917): exporter-capture waits for the CI
-    # image mirror, so a mirror failure would SKIP it — and a skipped required
-    # check reads as success. Same contract as the other gates: success passes,
-    # anything else (failure, cancelled, skipped, unresolved) fails.
+    # Reports the required check (#4917): a skipped `needs:` job would read as
+    # success; only success passes.
     name: Exporter Capture
     runs-on: ubuntu-24.04
-    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions: {}
     needs: [exporter-capture]
@@ -954,19 +685,11 @@ jobs:
           exit 1
 
   iac-helm-sast:
-    # Container/k8s SAST Layers 2 + 4 (#448 / TRK-312 + TRK-314).
-    #   L2 (Helm template): renders every chart via helm + kube-linter (~1-2 min).
-    #   L4 (raw k8s): kube-linter on k8s/ raw manifests (no render, ~3-5s).
-    # Both run in this one job because they share the kube-linter engine setup
-    # below; dedicated (not folded into Lint) so the slow render doesn't gate
-    # the fast Lint job. helm comes from setup-helm; kube-linter is installed
-    # as a binary (best-effort) with the wrapper's Docker fallback as backstop.
-    # AC5: this job is the Critical->BLOCK gate for L2+L4 — a required check
-    # (`kind: job` in .github/required-checks.yaml).
+    # Container/k8s SAST L2 (helm template + kube-linter) and L4 (raw k8s/) (#448),
+    # sharing the kube-linter setup; its own job so the render does not slow Lint.
+    # Critical→BLOCK required check (.github/required-checks.yaml).
     name: Container SAST (Helm L2 + raw k8s L4)
     runs-on: ubuntu-24.04
-    # p95 1.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - name: Checkout code
@@ -980,13 +703,9 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          # ⚠️ Deliberately NOT the repo-wide Helm pin (v4.x, every other
-          # setup-helm): this job must render with the SAME helm as the
-          # wrapper's Docker fallback, HELM_VERSION in
-          # scripts/tools/lint/check_iac_helm.py (image + digest pinned there).
-          # Bump both together; tests/shared/test_toolchain_pin_parity.py
-          # asserts the equality and docs/internal/toolchain-versions.md
-          # tracks moving this job onto the repo-wide pin.
+          # ⚠️ NOT the repo-wide Helm pin: must equal the wrapper's Docker fallback,
+          # HELM_VERSION in scripts/tools/lint/check_iac_helm.py (bump both;
+          # tests/shared/test_toolchain_pin_parity.py, docs/internal/toolchain-versions.md).
           version: v3.16.4
 
       # Best-effort: a failed or unverified install is a warning and
@@ -1004,38 +723,26 @@ jobs:
       - name: Install PyYAML (the L2 wrapper's imports)
         run: python3 -m pip install --quiet pyyaml -c requirements/ci-constraints.txt
 
-      # #3206 (ADR-036 §12): the native PSS namespace-label rule (#1018) reads
-      # the manifests through da-crdecode (kubectl's reading); without it the
-      # step fails by name (rc 2), never degrades to a PyYAML reading.
+      # #3206: the PSS namespace-label rule (#1018) reads manifests through
+      # da-crdecode; without it the step fails by name (rc 2).
       - name: Set up Go (da-crdecode for the L4 PSS rule)
         uses: ./.github/actions/go-build-cache
 
       - name: Run Container SAST Layer 4 (raw k8s manifests)
-        # Real layer (NOT a stub): k8s/ holds real raw manifests. kube-linter
-        # over the tree, reusing L2's severity + a (path, check) exemption
-        # registry. 0 Critical / baseline-High exempt -> exit 0; a new Critical
-        # or unregistered High -> exit 1 (fails this required-check job).
-        # Also runs the native, WARN-only PSS namespace-label rule (#1018).
+        # kube-linter over k8s/ with L2's severity and exemption registry: a new
+        # Critical or unregistered High fails. Also the WARN-only PSS rule (#1018).
         run: bash scripts/ops/with_da_binaries.sh python3 scripts/tools/lint/check_k8s_manifests.py --ci
 
-  # #5009: a change to a dependency manifest (go.mod / go.sum,
-  # package-lock.json / package.json, a pip pin file) may not bring in a
-  # fixable HIGH or CRITICAL known vulnerability. Scope and filter are
-  # scripts/tools/dx/scan_dep_manifests.py's: MANIFESTS says what a manifest
-  # is, and gate mode uses release_publish.SCAN_FILTER, the release gate's
-  # own filter (the nightly-dep-scan report lists every severity instead).
-  # Runs on every PR with no `if:` (#3756): what changed is decided in the
-  # shell, and a PR that touches no manifest passes without installing Trivy.
+  # #5009: a dependency-manifest change may not bring in a fixable HIGH/CRITICAL
+  # vulnerability. Scope: scripts/tools/dx/scan_dep_manifests.py MANIFESTS;
+  # filter: release_publish.SCAN_FILTER. No `if:` (#3756): a PR touching no
+  # manifest passes without installing Trivy.
   dep-vuln-gate:
     name: Dependency Vulnerability Gate
     runs-on: ubuntu-24.04
-    # 15 -> 25: no successful run in the window (2026-12-19): the formula's
-    # suggestion for any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
-      # Depth 2: HEAD is the PR's merge commit (a push: the commit pushed), and
-      # HEAD^1 is the base it merges into, so HEAD^1..HEAD is what this change
-      # adds and nothing main did meanwhile.
+      # Depth 2: HEAD^1..HEAD is what this change adds (HEAD is the merge commit).
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 2
@@ -1059,22 +766,13 @@ jobs:
           python3 "$tool" --mode gate --out dep-gate --changed "${changed[@]}"
 
   python-tests-plan:
-    # Hands every Python shard the SAME per-file timings (#5052): the newest
-    # `pytest-timings` artifact of a successful push run on main (the
-    # python-tests gate uploads it there), as one artifact of THIS run. With
-    # it the shards split whole files longest-first (tests/_shard.py); with
-    # `{}` they split by the nodeid hash. Fetched once, here, and not by each
-    # shard: two shards reading two different artifacts (a main run finishing
-    # in between) would split by different plans, and a test could run twice
-    # or nowhere with every shard green.
-    # Fail-open: no artifact, an expired one, a token that may not read
-    # actions (a fork's pull request) or any gh error writes `{}` with a
-    # ::warning:: and exits 0 (scripts/ops/plan_pytest_shards.py). No `if:`:
-    # a skipped plan would skip every shard, and the gate reads that as red.
+    # Hands every shard the SAME per-file timings (#5052): the newest
+    # `pytest-timings` artifact of a green push on main. With it shards split whole
+    # files longest-first (tests/_shard.py), with `{}` by nodeid hash. Fetched once
+    # so no two shards split by different plans. Fail-open
+    # (scripts/ops/plan_pytest_shards.py). No `if:`: a skipped plan skips every shard.
     name: Python Tests — plan
     runs-on: ubuntu-24.04
-    # New job (#5052), no run history yet; the gate job's cap: a checkout and
-    # a few REST calls — `make workflow-timeouts` once it has run.
     timeout-minutes: 25
     permissions:
       contents: read
@@ -1101,165 +799,76 @@ jobs:
           name: pytest-shard-plan
           path: shard-plan/pytest-shard-timings.json
           if-no-files-found: error
-          # 3, not 1: "re-run failed jobs" re-runs the shards against THIS
-          # artifact; expired, their download fails.
+          # 3 days: "re-run failed jobs" re-reads THIS artifact.
           retention-days: 3
 
   python-tests-run:
-    # Not the required check: "Python Tests" is reported by the python-tests
-    # aggregate below, which needs every shard of this job to succeed (the
-    # same pattern as go-tests). A matrix job reports one check per shard,
-    # none of them under the required name.
+    # Not the required check: "Python Tests" is the aggregate below, which needs
+    # every shard to succeed.
     name: Python Tests — run (${{ matrix.shard }}/4)
     needs: [image-mirror, python-tests-plan]
     runs-on: ubuntu-24.04
-    # p95 26.1 min, n=120 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 60
-    # Least-privilege token (CodeQL: workflow-missing-permissions, same
-    # class as the Go split jobs): tests + coverage-artifact upload need
-    # nothing beyond repo read.
+    # Least privilege: repo read only.
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
     strategy:
-      # `shard`: the tree is split across parallel jobs by `--shard=K/4`
-      # (tests/_shard.py — whole files longest-first by the timings the plan
-      # job hands every shard, or a crc32 of the nodeid when it has none; a
-      # pure function either way, and the gate's timings merge verifies that
-      # every job split the same collection by the same timings). This pytest step was the required path's longest
-      # step; splitting it is what shortens the path. The gate job below
-      # reads `needs.python-tests-run.result`, which is `failure` if ANY
-      # shard fails, so it needs no change. ⛔ The list, the `/4` in the
-      # pytest command and the count the combine step expects must name the
-      # same N — a shorter list silently drops a shard's tests;
-      # tests/ops/test_ci_pytest_shards.py pins all three.
-      # N=4 (#4224): with 3, the Python shards were still the critical path
-      # (pytest p50 924/1195/1001 s over 15 runs, against ~520 s for the
-      # longest other job), and no single test dominates a shard.
+      # ⛔ The list, the `/4` in the pytest command and the count the combine step
+      # expects must name the same N (tests/ops/test_ci_pytest_shards.py). The split
+      # is tests/_shard.py; the gate verifies every shard split the same way.
       matrix:
         shard: [1, 2, 3, 4]
       fail-fast: false
     env:
-      # The pytest session builds da-guard / da-crdecode / da-read up front
-      # (tests/conftest.py); declared per job, see
-      # tests/lint/test_workflow_pytest_declares_go_binaries.py.
+      # pytest builds the Go binaries up front (tests/conftest.py;
+      # tests/lint/test_workflow_pytest_declares_go_binaries.py).
       VIBE_TEST_GO_BINARIES: build
-      # docker-gated tests FAIL instead of skip when docker is missing (the
-      # runner image ships it): read by tests/ops/test_alertmanager_amtool_validity.py
-      # and test_alertmanager_routing_correctness.py.
+      # docker-gated tests fail instead of skip (test_alertmanager_amtool_validity.py,
+      # test_alertmanager_routing_correctness.py).
       VIBE_REQUIRE_DOCKER: "1"
-      # Same fail-closed pattern for the ADR-021/ADR-028 Vector VRL behaviour
-      # gate: this job installs Vector below, and `vector test` over
-      # helm/vector/tests/projection_tests.yaml is the ONLY place the shipped
-      # VRL is executed rather than string-matched (tenant fail-closed routing,
-      # the ADR-028 §事件不帶租戶識別碼 PII drop, the #1293 origin-spoof truth table). Those
-      # tests are `skipif`-gated on the binary, so a broken Install step would
-      # turn the whole behaviour gate into a green no-op.
+      # VIBE_REQUIRE_*: a missing tool fails instead of skipping the tests that need
+      # it. vector: `vector test` over helm/vector/tests/projection_tests.yaml is the
+      # only execution of the shipped VRL (ADR-021, ADR-028).
       VIBE_REQUIRE_VECTOR: "1"
-      # Same again for helm: many test files gate on `shutil.which("helm")`, and
-      # every rendered-manifest assertion in them (values.schema.json rejection,
-      # netpol consumer set, egress allowlist, the VRL render tests) skips
-      # silently without it. setup-helm failing open would hide all of them.
+      # helm: every rendered-manifest test.
       VIBE_REQUIRE_HELM: "1"
-      # And for the portal ESLint ratchet's diff check (#4292, #4404): its directive-listing
-      # tests are skipif-gated on node + the portal's eslint (installed by the
-      # portal deps step below); a broken install would skip them all.
-      # test_portal_eslint_present_when_required fails instead.
+      # the portal ESLint ratchet's directive tests (#4292, #4404).
       VIBE_REQUIRE_PORTAL_ESLINT: "1"
-      # And for the role verdict's permission cases
-      # (tests/shared/test_lib_parse_tree_entries.py): run as root without
-      # setpriv they would skip, leaving EACCES unmeasured.
+      # the permission cases of tests/shared/test_lib_parse_tree_entries.py (setpriv).
       VIBE_REQUIRE_UNPRIVILEGED_FS: "1"
-      # Same fail-closed pattern for the #1347 generated-CI-artifact gate
-      # (tests/ops/test_generated_ci_artifacts.py): `da-tools init` ships a
-      # GitHub Actions workflow to CUSTOMER repos, and actionlint is the only
-      # thing here that reads it the way GitHub does — it is what catches the
-      # shipped-broken `apply` block. This job installs actionlint below; a
-      # regressed install step must fail rather than skip those combinations.
+      # actionlint: the #1347 gate over the workflow `da-tools init` ships to customers.
       VIBE_REQUIRE_ACTIONLINT: "1"
-      # Same again for the GitLab half of that gate: check-jsonschema validates
-      # the generated .gitlab-ci.yml against the vendored GitLab schema and is
-      # installed by this job's pip step. Without it the `--ci gitlab` and
-      # `--ci both` legs would silently skip.
+      # check-jsonschema: the GitLab half of that gate.
       VIBE_REQUIRE_CHECK_JSONSCHEMA: "1"
-      # And for the portal's own CI/CD wizard preview, which is a SECOND
-      # hand-written copy of that workflow (tools/portal/src/**). Validating it
-      # means loading the ES module with node — ubuntu-latest ships node, so a
-      # missing binary means the runner image regressed, not that the check is
-      # optional.
+      # node: the portal wizard's preview copy of that workflow.
       VIBE_REQUIRE_NODE: "1"
-      # git / bash / tar back the two tests that EXECUTE a generated CI step
-      # instead of reading it — tests/ops/test_generated_ci_artifacts.py's
-      # baseline-step and blast-radius-step tests. They are the only
-      # executing evidence in a file that is otherwise all text pins, and a
-      # text pin proves a body was not edited, not that it works.
-      # ubuntu-latest ships all three tools, so the same reasoning as
-      # VIBE_REQUIRE_NODE applies: absent means the image regressed, not that
-      # the evidence became optional.
+      # git / bash / tar: the tests that execute a generated CI step.
       VIBE_REQUIRE_SHELL_TOOLS: "1"
-      # tests/ops/test_prepush_hook_wiring.py drives the real installer
-      # (`scripts/ops/install_prepush_hook.sh`) plus a real `git push
-      # --dry-run`. It is the only thing in the repo checking that the pre-push
-      # guards RECEIVE a refspec — the half with no coverage while both of them
-      # sat inert for four and a half months (#1664).
-      # `require_preflight_pass.sh` had 23 tests that invoke it, and every one
-      # hand-feeds the stdin production never delivers; `protect_main_push.sh`
-      # had none at all. pre-commit is still required here: since #1689 the
-      # guards are NOT pre-commit hooks, and the tests drive `pre-commit install
-      # --hook-type pre-push` to prove the installer takes the slot back from
-      # it in either order. The `-f` case, which deletes the shim without
-      # saying so, is tests/dx/test_preflight_marker.py's
-      # test_pre_commit_taking_the_slot_back_is_caught_and_undone, which
-      # honours this var too.
-      # pre-commit comes from this job's pip step below; without this var a
-      # regressed install turns the whole file into skips, which is the failure
-      # mode it exists to detect.
+      # pre-commit: tests/ops/test_prepush_hook_wiring.py and test_preflight_marker.py
+      # drive the real pre-push installer against it (#1664, #1689).
       VIBE_REQUIRE_PRE_COMMIT: "1"
-      # #1815: tests/lint/test_editor_schema_glob_parity.py models the glob
-      # matcher yaml-language-server uses and cross-checks that model against
-      # the REAL picomatch, installed below at the version vscode-yaml 1.24.0
-      # bundles. Without it that anchor skips and the parity check rests on
-      # the model alone; this var turns the skip into a failure.
+      # picomatch: the editor-glob parity anchor (#1815).
       VIBE_REQUIRE_PICOMATCH: "1"
       PICOMATCH_DIR: /tmp/vibe-picomatch/node_modules/picomatch
-      # #3669: tests/lint/test_lint_jsx_syntax.py parses with the portal's own
-      # esbuild (tools/portal/node_modules, installed below); without it those
-      # tests skip — this var turns the skip into a failure.
+      # the portal's esbuild: tests/lint/test_lint_jsx_syntax.py (#3669).
       VIBE_REQUIRE_PORTAL_ESBUILD: "1"
-      # Tests that build the real threshold-exporter (e.g.
-      # tests/ops/test_profile_ref_as_text.py) are gated on `go`
-      # (shutil.which); this job sets Go up below, so a missing binary is a
-      # failure, not a skip.
+      # go: the tests that build threshold-exporter.
       VIBE_REQUIRE_GO: "1"
-      # tests/ops/test_datools_deadcode_ratchet.py runs vulture (pip step
-      # below, pinned in requirements/ci-constraints.txt) over the da-tools
-      # shipped set; without it the ratchet skips — this var makes that a
-      # failure.
+      # vulture: the da-tools dead-code ratchet.
       VIBE_REQUIRE_VULTURE: "1"
-      # #2293: `explain_route --trace` takes its verdict from amtool, so the
-      # tests of that verdict need it; this job installs it below. Absent means
-      # the install step regressed — tests/conftest.py `amtool_required` fails.
+      # amtool: the explain_route --trace verdict (#2293).
       VIBE_REQUIRE_AMTOOL: "1"
-      # #2005: tests/_encoding_gate.py fails a test when product code
-      # (scripts/, components/) opens a text file without encoding=. It reads
-      # sys.flags.warn_default_encoding, which only this variable can turn on
-      # for pytest-xdist workers (they do not inherit `-X` flags). The REQUIRE
-      # var turns a lost PYTHONWARNDEFAULTENCODING into a usage error instead
-      # of a run that passes unwatched.
+      # #2005: tests/_encoding_gate.py reads warn_default_encoding; only this
+      # variable reaches xdist workers.
       PYTHONWARNDEFAULTENCODING: "1"
       VIBE_REQUIRE_ENCODING_GATE: "1"
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          # tests/lint/test_check_image_pin_capability.py resolves the pinned
-          # `tools/v*` tag's tree (`git show <tag>:...`) to assert what a
-          # released image actually contains. The default fetch-depth: 1
-          # shallow clone has no tags, and the gate is fail-closed by design —
-          # it RAISES rather than silently passing — so those tests error out
-          # instead of quietly degrading. Same reason the `lint` job above
-          # takes the full history.
+          # tests/lint/test_check_image_pin_capability.py reads the pinned `tools/v*`
+          # tag's tree and raises without tags.
           fetch-depth: 0
 
       # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
@@ -1270,11 +879,7 @@ jobs:
         run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Fetch the PR base (the raw-write DEBT list is compared with its merge base, #3981)
-        # tests/shared/test_raw_write_sinks_are_listed.py holds DEBT to the
-        # list at `git merge-base origin/<base> HEAD` and FAILS when that
-        # cannot be resolved. fetch-depth: 0 does not guarantee an
-        # origin/<base> ref — see the same step in the `lint` job. Unconditional
-        # and defaulted, for the reason given there.
+        # test_raw_write_sinks_are_listed.py needs origin/<base>; see the same step in `lint`.
         run: git fetch --no-tags origin "${GITHUB_BASE_REF:-main}"
 
       - name: Set up Python
@@ -1282,65 +887,35 @@ jobs:
         with:
           python-version-file: .python-version
 
-      # Helm chart invariant tests (tests/shared/test_helm_*.py) are gated
-      # on `helm` being on PATH (shutil.which); without it they SILENTLY
-      # SKIP in CI — the whole #539/#566 chart-test suite (NetworkPolicy
-      # lockdown, VRL demux rules, buffer guards, egress allowlist, etc.)
-      # would provide zero CI coverage. setup-helm makes them real gates.
+      # The chart tests skip without helm (VIBE_REQUIRE_HELM makes that fail).
       - name: Set up Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          # Explicit, never the action's `latest` default (which silently
-          # crossed Helm 3→4). tests/shared/test_toolchain_pin_parity.py.
+          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
           version: v4.3.0
 
-      # Go for the one pytest file that builds threshold-exporter (see
-      # VIBE_REQUIRE_GO above). Version from the module's own go.mod, the same
-      # way guard-defaults-impact.yml / release.yaml do.
+      # For the tests that build threshold-exporter; version from go.mod.
       - name: Set up Go
         uses: ./.github/actions/go-build-cache
 
-      # Vector CLI — same rationale as setup-Helm above. The ADR-021 #609
-      # projection AC behavior gate (tests/shared/test_vector_projection_vrl.py
-      # TestVectorValidateAndTest: `vector validate` + `vector test` proving
-      # fail-closed tenant isolation, topology strip, parse-error→0:0) is gated
-      # on `vector` being on PATH (shutil.which); without it those tests
-      # SILENTLY SKIP and the security-critical fan-out behavior gets zero CI
-      # coverage.
-      # Pinned + checksum-verified: toolchain/vector.env, whose version must be
-      # the one helm/vector DEPLOYS (values.yaml image.tag;
-      # tests/shared/test_vector_pin_parity.py). VRL is a versioned language —
-      # 0.55 already rejects error-coalescing that earlier releases accepted —
-      # so validating the shipped VRL with a DIFFERENT vector than runs it means
-      # the gate can pass on syntax/semantics production will not honour.
+      # Version = the one helm/vector deploys (toolchain/vector.env;
+      # tests/shared/test_vector_pin_parity.py): VRL is versioned, and validating
+      # with another vector can pass what production rejects.
       - name: Install Vector
         uses: ./.github/actions/install-tool
         with:
           tool: vector
 
 
-      # actionlint CLI — the #1347 gate (tests/ops/test_generated_ci_artifacts.py)
-      # runs it over the GitHub Actions workflow `da-tools init` generates for
-      # CUSTOMER repos, and over the portal wizard's preview copy of it. Those
-      # artifacts live in NO workflow directory, so the repo's existing
-      # actionlint pre-commit hook cannot see them: its `files:` pattern is
-      # `^\.github/workflows/` (.pre-commit-config.yaml, no override) and the
-      # generated files only exist inside a pytest tmpdir. Gated on `actionlint`
-      # on PATH (shutil.which) → without this install the gate SILENTLY SKIPS.
-      #
-      # One actionlint for the repo's own workflows and the ones we ship:
-      # toolchain/actionlint.env is the pin, the pre-commit hook's `rev:` its
-      # one guarded mirror (tests/shared/test_toolchain_single_source.py).
+      # For the generated customer workflow (#1347): it lives in a pytest tmpdir,
+      # outside the pre-commit hook's `files:`. Pin: toolchain/actionlint.env
+      # (tests/shared/test_toolchain_single_source.py).
       - name: Install actionlint
         uses: ./.github/actions/install-tool
         with:
           tool: actionlint
 
-      # Reference engine for the editor-glob parity test (#1815). Pinned to
-      # the picomatch that yaml-language-server 1.24.0 carries in
-      # vscode-yaml 1.24.0's package-lock; zero dependencies, so no lockfile.
-      # The job gates a required check, so ride out registry blips explicitly
-      # (npm's own default is 2 retries).
+      # The picomatch yaml-language-server 1.24.0 carries (#1815).
       - name: Install picomatch (editor glob parity reference)
         run: |
           npm install --prefix=/tmp/vibe-picomatch --no-save --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=5000 picomatch@4.0.5
@@ -1363,46 +938,16 @@ jobs:
             ${{ runner.os }}-pip-
 
       - name: Install dependencies
-        # pytest-timeout: per-test wall-clock timeout to fast-fail
-        # hangs (e.g. PR #165 deadlock-regression tests assert
-        # _batch_cat_blobs returns; without pytest-timeout the test
-        # would hang for the full CI workflow timeout if regressed)
-        # pytest-xdist: parallelize across runner vCPUs. ubuntu-latest
-        # has 4 vCPUs; local benchmark on 16-core showed 3.95x at -n
-        # auto (160s -> 40s) and 2.51x at -n 4 (160s -> 63s). CI uses
-        # -n auto which resolves to 4 here.
-        # pathspec: check_iac_vibe_rules.py (Container SAST L1, #448/TRK-311)
-        # uses it for .dockerignore baseline matching; its unit tests import
-        # the module, so the dep must be explicit here (not relied on
-        # transitively).
-        # jsonschema: waveform_compile.py (ADR-030 fault-waveform packs) —
-        # without it tests/dx/test_waveform_compile.py importorskips and the
-        # governance-gate negative tests silently drop out of CI.
-        # markdown + pymdown-extensions + mkdocs: the docs' YAML inventory
-        # (scripts/tools/_lib_doc_yaml_inventory.py) finds the code blocks with
-        # the site's renderer, mkdocs.yml's extensions read as mkdocs reads
-        # them (#3814); tests/lint/test_doc_yaml_inventory.py and every test
-        # that builds the inventory need all three.
-        # check-jsonschema: ships the vendored GitLab CI schema that
-        # tests/ops/test_generated_ci_artifacts.py validates the generated
-        # .gitlab-ci.yml against (#1347). It installs a CLI, and the test finds
-        # it via shutil.which — VIBE_REQUIRE_CHECK_JSONSCHEMA above makes a
-        # missing CLI fail instead of skipping.
-        # pre-commit: since #1689 it is NOT the runner for the pre-push guards
-        # (pre-commit reads git's stdin first, and the guards read nothing else).
-        # tests/ops/test_prepush_hook_wiring.py
-        # and tests/dx/test_preflight_marker.py still need it installed, to
-        # drive `pre-commit install --hook-type pre-push` and prove the
-        # installer takes the slot back from it, `-f` included. The Lint job
-        # already installs it, but this job did not, and the wiring assertions live
-        # here. VIBE_REQUIRE_PRE_COMMIT above makes its absence a failure
-        # rather than a silent skip.
+        # pytest-timeout / pytest-xdist: see the run step. pathspec:
+        # check_iac_vibe_rules.py. jsonschema: waveform_compile.py. markdown,
+        # pymdown-extensions, mkdocs: the docs' YAML inventory (#3814).
+        # check-jsonschema: the generated .gitlab-ci.yml (#1347). pre-commit: the
+        # pre-push installer tests.
         run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
 
-      # amtool for the explain_route --trace tests (#2293). No pin of its own:
-      # copied out of the Alertmanager image the deployment manifest runs
-      # (config-reloader not matched), pulled from the CI mirror (#4917). After
-      # Install dependencies: ci_image_mirror.py reads the manifest with PyYAML.
+      # Copied out of the Alertmanager image the deployment manifest runs (no pin of
+      # its own), from the CI mirror (#4917); after Install dependencies
+      # (ci_image_mirror.py reads the manifest with PyYAML).
       - name: Install amtool
         run: |
           set -euo pipefail
@@ -1418,21 +963,9 @@ jobs:
           amtool --version
           command -v amtool
 
-      # There is deliberately NO separate collect-only step before the real
-      # run: it collected the same tree a second time (~30s of the job's
-      # critical path) and a collection error reddens the real run just the
-      # same. The extra `scripts/tools/` root it used to pass collected
-      # nothing (no test_*.py lives there).
+      # No separate collect-only step: a collection error reddens the run anyway.
 
-      # tests/ops/*.sh are BASH tests — pytest does not collect them, and nothing
-      # else did either, so they had never run in CI since being written. That
-      # blind spot is why the file_cve_report.sh alerting break survived 33
-      # nightly failures unnoticed. Run them here (seconds, no deps) so the
-      # existing "Python Tests" required check covers them; the shell
-      # scripts they exercise live under scripts/ops/**. Explicit loop over a
-      # glob rather than `find -exec`: a new
-      # test file is picked up automatically, but an empty glob fails loudly
-      # instead of passing vacuously.
+      # tests/ops/*.sh are bash tests pytest does not collect. An empty glob fails.
       - name: Run ops shell tests
         run: |
           set -euo pipefail
@@ -1448,11 +981,8 @@ jobs:
           done
 
       - name: Shard contract (unsharded, in every shard)
-        # tests/ops/test_ci_pytest_shards.py is what proves the matrix below
-        # covers 1..N. Left to the shard split, it lands in ONE shard — and if
-        # an edit drops that shard from the matrix, the only test that would
-        # notice is the one that no longer runs, with the required check green.
-        # So every shard runs it whole, before its own slice (~2s).
+        # Every shard runs it whole: left to the split, dropping its shard would
+        # silence the only test that notices.
         run: pytest tests/ops/test_ci_pytest_shards.py -q -p no:cacheprovider
 
       - name: Download the shard plan input
@@ -1465,55 +995,14 @@ jobs:
           path: shard-plan
 
       - name: Run pytest
-        # Coverage rides on THIS run (#4224). It used to be a second, advisory
-        # copy of the whole suite (`python-coverage`, same tree plus --cov),
-        # kept off this leg because the C tracer slowed collection ~4x and
-        # execution ~+50%. On Python 3.12+ coverage can measure through
-        # sys.monitoring instead (COVERAGE_CORE=sysmon; this repo measures no
-        # branches, which sysmon supports fully): tests/lint locally, 4 cores,
-        # one run each — no coverage 137.45s, C tracer 200.70s, sysmon
-        # 146.81s; tests/lint + tests/dx under --cov: C tracer 505.24s, sysmon
-        # 369.63s, and the two measured the SAME executed lines in every one
-        # of the 270 files (44,512 lines each, subprocess coverage included).
-        # One run, one verdict, and ~a third fewer runner minutes per push. COVERAGE_CORE is inherited by every child process the
-        # tests start, so subprocess coverage (a1_coverage.pth) uses it too.
-        # Coverage source is defined in pyproject.toml [tool.coverage.run]
-        # Do NOT use --cov=<path> here — it overrides pyproject.toml source list
-        # and would silently exclude components/da-tools/app from measurement.
-        # --cov-fail-under=0: a shard measures a quarter of the tree, so the
-        # floor is applied once, on the combined data, in the python-tests
-        # gate below.
-        # -n auto: parallel execution via pytest-xdist (see Install step).
-        # -m "not slow": tests marked `slow` (pyproject.toml markers) do not run
-        # on PRs; nightly-slow-tests.yaml runs exactly that set (advisory), and
-        # `make test` runs everything. The marker, not a list of paths here, is
-        # what decides — mark a module `pytestmark = pytest.mark.slow` to move it.
-        # -x: explicit CI fail-fast (pyproject addopts no longer carries a
-        # global -x — CI opts in on the command line). A shard that stops
-        # early uploads partial data, but the gate never combines it: it
-        # combines only after every shard succeeded.
-        # --timeout=300: pytest-timeout was INSTALLED (see Install step
-        # rationale re PR #165 deadlock regressions) but never armed
-        # globally — a hung test still burned the whole workflow timeout.
-        # 300s is a per-test backstop (the entire CI suite finishes in a
-        # few minutes under -n auto; `slow` tests are deselected); tighter
-        # per-test @pytest.mark.timeout marks still override it. Command
-        # line only, NOT pyproject addopts: local devs don't necessarily
-        # have pytest-timeout installed, and an addopts flag from a missing
-        # plugin makes bare `pytest` die with "unrecognized arguments".
-        # --durations: print the slowest tests at the end of the log so the
-        # suite's hot spots are measured in THIS coordinate system (4-core
-        # runner + coverage), not inferred from a developer host. Cheap:
-        # xdist reports per-test wall time it already has.
-        # --shard: this job's slice of the tree (see the matrix comment);
-        # --shard-timings: the plan job's {file: seconds} it is split by;
-        # --shard-timings-out: what this slice took per file, summed over
-        # the shards by the gate into the next run's timings (#5052).
-        # --dist worksteal (#5052): xdist's default `load` hands each worker
-        # a fixed chunk up front, so one worker that drew the slow tests
-        # runs on alone at the end; worksteal lets idle workers take queued
-        # tests from busy ones (pytest-xdist >= 3.2; the pin is
-        # requirements/ci-constraints.txt).
+        # COVERAGE_CORE=sysmon (#4224), inherited by subprocesses. Source:
+        # pyproject.toml [tool.coverage.run] — never --cov=<path>, it overrides that
+        # list. --cov-fail-under=0: the floor is applied once, on the combined data, in
+        # the python-tests gate. -m "not slow": nightly-slow-tests.yaml runs that set.
+        # -x: fail-fast. --timeout=300: per-test backstop, command line only (bare
+        # `pytest` without the plugin would reject it in addopts). --durations: hot
+        # spots on the runner. --shard*: tests/_shard.py. --dist worksteal: idle
+        # workers take queued tests (#5052).
         env:
           COVERAGE_CORE: sysmon
         run: pytest tests/ -m "not slow" --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --dist worksteal --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/4 --shard-timings=shard-plan/pytest-shard-timings.json --shard-timings-out=pytest-timings-shard${{ matrix.shard }}.json
@@ -1542,16 +1031,9 @@ jobs:
           retention-days: 1
 
       - name: List leftover coverage data files (diagnostic)
-        # A shard has failed with `sqlite3.OperationalError: attempt to write a
-        # readonly database` INSIDE pytest-cov's combine while every test
-        # passed. coverage only writes to a parallel data file it reads when the
-        # file has no schema yet (an empty file), so some child left an empty
-        # `.coverage.*` the runner user cannot write. combine stops at that
-        # file and leaves it (and every file after it) on disk — this lists
-        # them with owner / mode / size so the next failure names its source
-        # instead of being re-run blind. Read-only; it never changes the verdict.
-        # `always()` and not `failure()`: on a green run combine has deleted
-        # every file, so this prints 0 and costs nothing.
+        # Diagnostic only, for the "readonly database" failure in pytest-cov's combine:
+        # lists leftover `.coverage.*` files with owner / mode / size. On green it
+        # prints nothing.
         if: always()
         run: |
           shopt -s nullglob
@@ -1565,14 +1047,10 @@ jobs:
           done
 
   lint-rule-packs-gate:
-    # Reports the required check 'Lint Rule Packs' (#4917): lint-rule-packs waits for the CI
-    # image mirror, so a mirror failure would SKIP it — and a skipped required
-    # check reads as success. Same contract as the other gates: success passes,
-    # anything else (failure, cancelled, skipped, unresolved) fails.
+    # Reports the required check (#4917): a skipped `needs:` job would read as
+    # success; only success passes.
     name: Lint Rule Packs
     runs-on: ubuntu-24.04
-    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions: {}
     needs: [lint-rule-packs]
@@ -1590,14 +1068,10 @@ jobs:
           exit 1
 
   exporter-queries-db2-gate:
-    # Reports the required check 'Exporter Queries Runtime (DB2)' (#4917): exporter-queries-db2 waits for the CI
-    # image mirror, so a mirror failure would SKIP it — and a skipped required
-    # check reads as success. Same contract as the other gates: success passes,
-    # anything else (failure, cancelled, skipped, unresolved) fails.
+    # Reports the required check (#4917): a skipped `needs:` job would read as
+    # success; only success passes.
     name: Exporter Queries Runtime (DB2)
     runs-on: ubuntu-24.04
-    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions: {}
     needs: [exporter-queries-db2]
@@ -1615,14 +1089,10 @@ jobs:
           exit 1
 
   federation-e2e-gate:
-    # Reports the required check 'Federation E2E (ADR-020 IV-2j)' (#4917): federation-e2e waits for the CI
-    # image mirror, so a mirror failure would SKIP it — and a skipped required
-    # check reads as success. Same contract as the other gates: success passes,
-    # anything else (failure, cancelled, skipped, unresolved) fails.
+    # Reports the required check (#4917): a skipped `needs:` job would read as
+    # success; only success passes.
     name: Federation E2E (ADR-020 IV-2j)
     runs-on: ubuntu-24.04
-    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions: {}
     needs: [federation-e2e]
@@ -1640,42 +1110,22 @@ jobs:
           exit 1
 
   python-tests:
-    # Aggregation gate mirroring go-tests below: reports the EXACT
-    # branch-protection required-check name "Python Tests" on every PR/push.
-    # Semantics (#3756):
-    #   - run job succeeded (every shard)  → PASS
-    #   - anything else — failed, cancelled, skipped, or a result that did
-    #     not resolve                      → FAIL
-    # No result is forgiven: the run job carries no `if:`, so a skip means
-    # something upstream of it broke, never "not needed".
-    # ⛔ The name carries no Python version on purpose: the version lives
-    # only in .python-version, and a version in a required-check name turns
-    # every Python bump into a branch-protection edit (or a PR whose required
-    # check never reports). A deliberate multi-version matrix would add
-    # legs, not rename this gate.
-    #
-    # After the verdict it owns the coverage report (#4224): the shards run
-    # with --cov and each uploads its raw data, and this job combines them,
-    # writes the coverage.xml that coverage-delta.yml turns into the PR
-    # comment, and applies the fail_under floor from pyproject.toml
-    # [tool.coverage.report] — so a drop below the floor fails the REQUIRED
-    # check. The coverage steps sit AFTER the verdict step and carry no
-    # `if:`: a failed or cancelled shard stops the job at the verdict, and
-    # the combine only ever sees a run in which every shard succeeded and
-    # uploaded.
+    # Reports the required "Python Tests": PASS only when every shard succeeded
+    # (#3756). ⛔ No Python version in the name: it lives only in .python-version,
+# and a version in a required check's name would need branch protection
+# edited on every bump.
+    # Then it combines coverage, writes coverage.xml for coverage-delta.yml and
+    # applies pyproject's fail_under (#4224); those steps have no `if:`, so they
+    # only see runs in which every shard uploaded.
     name: Python Tests
     runs-on: ubuntu-24.04
-    # p95 0.6 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     # contents: read for the checkout the coverage report resolves files
     # against; the verdict step itself touches nothing.
     permissions:
       contents: read
     needs: [python-tests-run]
-    # always(): without it a failed/skipped dependency SKIPS this job, and
-    # a skipped check would satisfy branch protection unconditionally —
-    # the gate must decide pass/fail itself.
+    # always(): a skipped gate would satisfy branch protection; it decides itself.
     if: always()
     steps:
       - name: Verify the Python test job succeeded
@@ -1709,11 +1159,8 @@ jobs:
           path: coverage-shards
 
       - name: Combine shards, write coverage.xml, apply the floor
-        # Every shard succeeded (the verdict step above), and each uploads
-        # with `if-no-files-found: error` — so anything but one file per shard is a
-        # broken pipeline, not a cancelled run, and fails here: a combined
-        # report missing a shard under-reports coverage (smaller denominator).
-        # `coverage report` exits non-zero below pyproject's fail_under.
+        # Anything but one file per shard is a broken pipeline: a missing shard
+        # under-reports coverage. `coverage report` exits non-zero below fail_under.
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -1747,12 +1194,8 @@ jobs:
           path: timings-shards
 
       - name: Merge shard timings
-        # Every event, so a pull request exercises what main relies on; the
-        # count is a third copy of N (tests/ops/test_ci_pytest_shards.py).
-        # Also the check that every shard split the SAME collection by the
-        # SAME timings (each shard's file carries both sha256s): shards that
-        # disagree may have run tests twice or nowhere, each one green, so
-        # this fails the required check and names the odd shard.
+        # Every event. Also checks every shard split the SAME collection by the SAME
+        # timings: shards that disagree may run a test twice or never, each green.
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -1771,33 +1214,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # CI-ROI split: the former monolithic go-tests job serialized
-  # threshold-exporter `go test -race`, tenant-api `go test -race`, the swag
-  # OpenAPI drift check AND the schemathesis contract test in one ~10 min
-  # job — the single long pole of the whole CI run. The two module test
-  # suites share nothing at runtime, so they now run as two parallel jobs;
-  # the `go-tests` gate job below keeps reporting the historical
-  # "Go Tests" check name for branch protection.
+  # Two parallel jobs (exporter, tenant-api); the `go-tests` gate reports "Go Tests".
   go-tests-threshold-exporter:
     name: Go Tests — threshold-exporter
     runs-on: ubuntu-24.04
-    # p95 10.2 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 35
-    # Reads docs/** as well as its own module:
-    # pkg/config/docs_defaults_sample_test.go decodes every documented
-    # `_defaults.yaml` sample through the real loader.
-    # Least-privilege token (CodeQL: workflow-missing-permissions). Tests +
-    # coverage-artifact upload need nothing beyond repo read.
+    # pkg/config/docs_defaults_sample_test.go reads docs/** too. Least privilege.
     permissions:
       contents: read
-    # The toolchain comes from the module's go.mod `go` directive, the Go SSOT
-    # that the Dockerfile builder and the dev container also match (#1278;
-    # tests/ops/test_go_toolchain_parity.py). A floating "1.26" let CI build on
-    # whatever 1.26.x the runner resolved while the image shipped another.
-    # ⛔ No Go version in any job / artifact / cache name: a `matrix.go` label
-    # used to put "1.26" into the required-check name, a second copy of the
-    # version that every Go bump had to change in branch protection too.
+    # Toolchain from go.mod's `go` directive (#1278;
+    # tests/ops/test_go_toolchain_parity.py). ⛔ No Go version in any job, artifact
+    # or cache name: a required-check name would change on every bump.
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -1809,11 +1236,8 @@ jobs:
           cache: false
 
       - name: Cache Go modules + build cache
-        # Module cache (~/go/pkg/mod) is the primary key; build cache rides
-        # along. One key per module (#3541): this job and the tenant-api job
-        # build different things, and a shared key kept whichever saved first.
-        # The module name is plan_race_shards.MODULES' — nightly-race restores
-        # `<os>-go-<module>-<hash>` per leg; a guard test pins both sides.
+        # One key per module (#3541); the name is plan_race_shards.MODULES', which
+        # nightly-race restores (a guard pins both).
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
@@ -1824,11 +1248,8 @@ jobs:
             ${{ runner.os }}-go-threshold-exporter-
             ${{ runner.os }}-go-
 
-      # ci_flake_retry.py (TRK-010) needs pyyaml to parse flaky-tests.yaml,
-      # and pkg/config's docs tests run the docs' YAML inventory
-      # (scripts/tools/_lib_doc_yaml_inventory.py), which finds the code
-      # blocks with the site's renderer (#3814). The one list of what that
-      # takes, shared with nightly-race and the Go mutation pilot.
+      # pyyaml for ci_flake_retry.py; the docs inventory's deps for pkg/config's
+      # docs tests (#3814). Shared with nightly-race and the Go mutation pilot.
       - name: Set up Python with the docs inventory's deps
         uses: ./.github/actions/docs-inventory-python
 
@@ -1839,15 +1260,9 @@ jobs:
         # Set here, a setup that cannot do that fails instead of skipping.
         env:
           VIBE_REQUIRE_UNPRIVILEGED_FS: "1"
-        # Wrapped with ci_flake_retry.py (TRK-010, PR #325): consults
-        # `flaky-tests.yaml` registry to retry only the listed tests; any
-        # unlisted failure fails immediately (regression doesn't get
-        # masked by retry). Pass-through behavior is identical when all
-        # tests pass on first try, which is the normal case.
-        # --timeout 1080 (18 min) per attempt, written here rather than left to
-        # the script's 30-minute default: it must stay below the job's cap with
-        # room for checkout and setup-go in front, and the guard reads it
-        # (#5018 review). The tests run ~10 min at p95 (`make workflow-timeouts`).
+        # ci_flake_retry.py (TRK-010) retries only tests in flaky-tests.yaml.
+        # --timeout 1080 per attempt stays below the job's cap with room for setup;
+        # the guard reads it (#5018).
         run: |
           python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
             go test ./... -race -count=1 -coverprofile=coverage.out
@@ -1864,15 +1279,8 @@ jobs:
   go-tests-tenant-api:
     name: Go Tests — tenant-api
     runs-on: ubuntu-24.04
-    # p95 10.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 35
-    # No test of
-    # this leg reads tenant-config.schema.json: the tenant file's top-level key
-    # set it once pinned there is the exporter's (config.TenantFileTopLevelKey,
-    # #3671), pinned by the threshold-exporter leg.
-    # Least-privilege token (CodeQL: workflow-missing-permissions). Tests,
-    # swag drift check and schemathesis all run against the local checkout.
+    # No test here reads tenant-config.schema.json (#3671). Least privilege.
     permissions:
       contents: read
     # Toolchain from go.mod, no version in any name — see go-tests-threshold-exporter.
@@ -1887,13 +1295,8 @@ jobs:
           cache: false
 
       - name: Cache Go modules + build cache
-        # path expanded to include ~/.cache/go-build so the swag build in the
-        # api-docs step below benefits from a warm build cache on cache-hit
-        # runs (saves ~5-8s). Module cache (~/go/pkg/mod) is the
-        # primary key; build cache rides along. Own per-module key (#3541) so
-        # what this job's tests build in-test (generator_real_test.go builds
-        # da-guard, da-crdecode and da-read) is what gets saved, and nightly
-        # race's tenant-api legs restore it instead of rebuilding cold.
+        # Own per-module key (#3541): what the tests build (da-guard, da-crdecode,
+        # da-read) is saved, and nightly race restores it.
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
@@ -1911,48 +1314,31 @@ jobs:
             sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends python3-yaml
           fi
 
-      # The real-generator tests (generator_real_test.go, batch_patch_diff_test.go)
-      # build da-guard, da-crdecode and da-read themselves (generatorTools,
-      # pinned to _lib_consumer_read.READER_BINARY_ENVS by a Python test), so
-      # no workflow keeps its own copy of that list (#3343).
+      # The generator tests build da-guard / da-crdecode / da-read themselves (#3343).
       - name: Run tenant-api tests with race detector
         working-directory: components/tenant-api
-        # Only cmd/... and internal/... contain testable code (test/forgee2e is
-        # build-tag gated: compile-checked in its own step below).
-        # --timeout 1080 (18 min) per attempt, written here rather than left to
-        # the script's 30-minute default: it must stay below the job's cap with
-        # room for checkout and setup-go in front, and the guard reads it
-        # (#5018 review). The tests run ~10 min at p95 (`make workflow-timeouts`).
+        # cmd/... and internal/... only (test/forgee2e is build-tag gated, below).
+        # --timeout 1080: see the exporter job.
         run: |
           python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
             go test ./cmd/... ./internal/... -race -count=1 -coverprofile=coverage.out
 
-      # ADR-027 §9 item 7: the offline scope check over the repo's sample
-      # config — the conf.d tree, _rbac.yaml and (absent) _tenant_orgs.yaml
-      # try-local mounts as TA_CONFIG_DIR / TA_RBAC_PATH. Any scope-restricted
-      # rule × a tenant it does not grant (untagged, or whose tags cannot be
-      # read) exits 1. A step running
-      # the CLI rather than a Go test, so what is checked is the command an
-      # operator runs before upgrading, flags and exit code included; a moved
-      # tree exits 2 here instead of skipping.
+      # ADR-027 §9 item 7: the offline scope check over try-local's sample config,
+      # run as the CLI an operator runs (flags, exit code); a moved tree exits 2.
       # adr-check: ADR-027/9.7c
       - name: Scope check on the try-local sample config (ADR-027 §7)
         working-directory: components/tenant-api
         run: go run ./cmd/server config check --kind scope --config-dir ../../try-local/seed/conf.d
 
-      # #616: the forge_e2e real-forge E2E package is build-tag gated, so the
-      # regular `go test ./...` above never compiles it. This step keeps it from
-      # rotting (compile under the tag) AND asserts skip-safety: with no E2E_*
-      # env in CI, every scenario must SKIP — never reaching a live forge. The
-      # real runs are the nightly GitLab CE workflow + scripts/ops/forge_e2e_run.sh.
+      # #616: compiles the build-tag-gated forge_e2e package; with no E2E_* env every
+      # scenario must SKIP. Real runs: the nightly forge workflows.
       - name: Compile-check forge_e2e package (build-tag gated)
         working-directory: components/tenant-api
         run: go test -tags forge_e2e -count=1 ./test/forgee2e/...
 
 
-      # TRK-221 (#226): Verify generated OpenAPI spec is in sync
-      # with the swag annotations in handler/*. Drift = annotation
-      # changed but `make api-docs` not run + committed.
+      # TRK-221: the committed OpenAPI spec must match the swag annotations; fix:
+      # `make api-docs`.
       - name: Generate OpenAPI spec from swag annotations
         # The same script as `make api-docs`: swag (pinned there, #1158 — the
         # spec also feeds the schemathesis contract test), then the request
@@ -1967,25 +1353,14 @@ jobs:
             exit 1
           fi
 
-      # TRK-228 (#242): schemathesis contract test against the spec.
-      # Builds tenant-api, starts on a random port, fuzzes ALL methods
-      # (writes land in the runner's throwaway git-repo fixture) with
-      # response_schema + status_code + content_type conformance checks.
-      # CONTRACT_MAX_EXAMPLES=5 keeps CI runtime ~30-60s. The runner has
-      # timeout=600 and runs the ADR-027 §3 topology: tenant-api's API on its
-      # Unix socket behind oauth2-proxy (`docker run` of the image digest
-      # helm/tenant-api/values.yaml pins; config from
-      # try-local/oauth2-proxy/), the dev bypass supplying the caller.
+      # TRK-228: schemathesis against the spec, in the ADR-027 §3 topology
+      # (tenant-api on its Unix socket behind oauth2-proxy, image digest from
+      # helm/tenant-api/values.yaml). CONTRACT_MAX_EXAMPLES=5 keeps it short.
       - name: Cache pip packages (schemathesis)
-        # Saves ~5-7s on the schemathesis install step on cache-hit runs.
-        # The Lint and Python Tests jobs already have pip cache; this brings
-        # parity to the Go Tests job which transitively pip-installs.
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
-          # Key on the pinned-requirements hash so the cache invalidates
-          # automatically whenever the schemathesis pin is bumped (#1158),
-          # instead of relying on a manual -vN suffix bump.
+          # Keyed on the pins, so a schemathesis bump invalidates it (#1158).
           key: ${{ runner.os }}-pip-go-tests-schemathesis-${{ hashFiles('tests/contract/requirements.txt', 'requirements/ci-constraints.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-go-tests-
@@ -2009,80 +1384,24 @@ jobs:
           retention-days: 7
 
   go-tests-small-modules:
-    # One job for the Go modules whose tests finish in seconds (#4224). They
-    # were six jobs, and every job pays checkout + toolchain setup (~30-40s)
-    # and holds one runner slot — on this repo the runner cap, not
-    # execution, is what a PR waits on. They declare the same `go` line, so
-    # one toolchain serves all, taken from the threshold-exporter go.mod (the
-    # Go SSOT) — NOT from scripts/tools/ops/go.mod, whose `go 1.23` is a
-    # deliberate compatibility floor (#1816). The build cache key covers
-    # every module's go.sum. Each module
-    # keeps its own step and working-directory, so a red step still names
-    # its module. What each module is for:
-    #
-    # ── alertmanager inhibit semantics ──
-    # Parses both hand-written Alertmanager configs
-    # (k8s/03-monitoring/**, try-local/**) and reads the tenant schema (#2984).
-    # Evaluates the two HAND-WRITTEN Alertmanager configs against Alertmanager's
-    # own matcher implementation (#1132: amtool check-config is green on an
-    # inhibit rule that silently eats notifications). Pure file parsing — no
-    # services, no network beyond the module download, ~1s.
-    #
-    # ── oauth2-proxy config ──
-    # ADR-027 §9 item 9. The tenant-api chart runs oauth2-proxy with a
-    # structured config file (--alpha-config) whose structure oauth2-proxy
-    # may change between minor releases; tenant-api reads the same file to
-    # decide which identity headers it trusts. This leg:
-    #   1. renders the chart and loads its config with oauth2-proxy's own
-    #      loader, header injector and router, at the version the chart
-    #      deploys (tests/oauth2-proxy's go.mod), and checks ADR-027 §10's
-    #      routing example against that router;
-    #   2. runs `--config-test` in the chart's image, BY DIGEST, with the
-    #      rendered args and file;
-    #   3. reads the same files with tenant-api's parser
-    #      (`config check --kind oauth2-proxy`).
-    #
-    # ── Pod Security gate ──
-    # #1018: every pod the charts (defaults + each helm/*/ci/*.yaml) and the
-    # k8s/ manifests render is judged by the upstream Pod Security Admission
-    # library — the code the API server's PodSecurity plugin is built from —
-    # at the level the chart declares in Chart.yaml (absent = restricted) and
-    # the version pinned by toolchain/kind-node-image.env. No hand-written
-    # copy of the profile to drift.
-    #
-    # ── da-read ──
-    # #3206 (ADR-036 §12): `da-read alertmanager` reads an Alertmanager config
-    # with Alertmanager's own loader for onboard_platform, `da-read
-    # prometheus` / `prometheus-rules` a prometheus.yml and rule files with
-    # Prometheus' own, and it ships in the da-tools image. It is its own
-    # module (components/da-read) so those dependencies stay out of the
-    # exporter module, so neither
-    # Go leg above runs it. Its tests write their inputs to
-    # temp dirs and read no repo file.
-    #
-    # ── e2e-bench receiver ──
-    # #1280: the receiver's unit tests had no runner at all — the module is a
-    # live service in tests/e2e-bench/docker-compose.yml, `Go Lint` type-checks
-    # its _test.go since #1751, but nothing ever RAN them.
-    # Stdlib-only module: no go.sum, no module cache.
-    # `-race` because the receiver is an HTTP handler over a ring buffer —
-    # the shape the race detector is for; the whole run is ~1s.
-    #
-    # ── bench-filter ──
-    # #1873: scripts/tools/ops/bench_filter.go had no runner on any PR path —
-    # on CI it runs only in bench-gate-release.yaml (release /
-    # workflow_dispatch) and, on a night whose paired reference is unusable,
-    # in bench-record.yaml's `make benchmark-report` fallback (the paired path
-    # appends the test binary's stdout unfiltered). So a change first ran after
-    # merge. On those paths it is what keeps the `cpu:` header — the only
-    # record of which host class produced the numbers — and
-    # bench_filter_test.go pins that. Stdlib-only module, single
-    # goroutine: no go.sum, no module cache, no -race. `./...` here does not
-    # descend into the nested bench-canary module.
+    # One job for the Go modules whose tests take seconds (#4224): runner slots,
+    # not execution, are what a PR waits on. One toolchain from the
+    # threshold-exporter go.mod — not scripts/tools/ops/go.mod, whose `go 1.23` is
+    # a deliberate floor (#1816). Each module has its own step, so a red step
+    # names it:
+    # - alertmanager inhibit semantics: the hand-written Alertmanager configs
+    #   against Alertmanager's own matcher (#1132, #2984).
+    # - oauth2-proxy config (ADR-027 §9 item 9): the chart's alpha-config through
+    #   oauth2-proxy's loader and router at the deployed version, `--config-test`
+    #   in the chart's image by digest, and tenant-api's parser.
+    # - Pod Security gate (#1018): every rendered pod judged by the upstream PSA
+    #   library at the chart's declared level (toolchain/kind-node-image.env).
+    # - da-read (#3206, ADR-036 §12): its own module, so Prometheus' and
+    #   Alertmanager's deps stay out of the exporter.
+    # - e2e-bench receiver (#1280): -race over an HTTP handler and a ring buffer.
+    # - bench-filter (#1873): keeps the `cpu:` header of bench output; stdlib only.
     name: Go Tests — small modules
     runs-on: ubuntu-24.04
-    # p95 8.2 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 30
     permissions:
       contents: read
@@ -2167,29 +1486,16 @@ jobs:
         run: go test ./... -count=1
 
   go-tests:
-    # Aggregation gate for the split Go jobs above. The job name is EXACTLY
-    # "Go Tests" because branch protection required_status_checks matches by
-    # check-run name: if this name stopped being reported, any PR would hang
-    # forever on a permanently-pending required check (same failure class as
-    # the validate.yaml banner comment). ⛔ It carries no Go version: the
-    # version lives in each module's go.mod, and a version in a required-check
-    # name turns every Go bump into a branch-protection edit.
-    #
-    # New split jobs join HERE rather than getting their own required check:
-    # branch protection is owner-managed, so a new required name would sit
-    # permanently pending until the owner adds it. Aggregating keeps the gate
-    # enforcing from the first green run.
+    # Reports the required "Go Tests" (matched by name; a missing name leaves
+    # every PR pending). ⛔ No Go version in the name. New Go jobs join here
+    # instead of adding a required name (branch protection is owner-managed).
     name: Go Tests
     runs-on: ubuntu-24.04
-    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     # Pure result-aggregation gate — touches no repo content, needs no token.
     permissions: {}
     needs: [go-tests-threshold-exporter, go-tests-tenant-api, go-tests-small-modules]
-    # always(): without it a failed dependency SKIPS this job, and a skipped
-    # check would satisfy branch protection — the gate must FAIL, not skip,
-    # when any split job fails.
+    # always(): a skipped gate would satisfy branch protection; it must FAIL.
     if: always()
     steps:
       - name: Verify all Go test jobs succeeded
@@ -2214,21 +1520,13 @@ jobs:
           echo "Go test gate satisfied."
 
   portal-tests-run:
-    # TECH-DEBT-030a (#247): Vitest unit tests + esbuild build verification
-    # for portal JSX tools. Foundation PR creates the harness with empty
-    # manifest; subsequent PRs (TRK-230b..f) add tools to the manifest as
-    # they migrate to ESM.
-    #
-    # Runs on every PR (#3756) and reports the required "Portal Tests" check
-    # itself (`kind: job`): no needs / if / matrix, so it cannot be skipped
-    # and needs no aggregate gate in front of it (#4224).
+    # Vitest + esbuild build for the portal JSX tools (#247). Reports the required
+    # "Portal Tests" itself: no needs / if / matrix, so it cannot be skipped
+    # (#3756, #4224).
     name: Portal Tests
     runs-on: ubuntu-24.04
-    # p95 1.7 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
-    # Least-privilege token (CodeQL: workflow-missing-permissions). Checkout +
-    # local npm build/test only — no writes, no PR/API access.
+    # Least privilege: checkout and local npm only.
     permissions:
       contents: read
     steps:
@@ -2236,11 +1534,8 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Set up Node.js 24
-        # Pinned to Node 24 to match the dev container (where `make
-        # portal-build` runs locally) and the other consumers that build the
-        # bundles (Pages deploy, da-portal image, smoke run). The bundles are
-        # not committed (#3738); each of those builds them from the same
-        # source and lockfile this leg builds and tests.
+        # Node 24 = the dev container and every other bundle consumer; the bundles are
+        # not committed (#3738).
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version-file: .nvmrc
@@ -2256,19 +1551,14 @@ jobs:
         run: npm run build
 
       - name: Set up Python
-        # Before the bundle-size check: it reads the portal pages with
-        # html.parser, which refuses (exit 2) a Python whose tokenizer ends
-        # comments off the HTML standard — the runner's own 3.12.3 is one
-        # (#4867).
+        # Before the bundle-size check: html.parser refuses a Python whose tokenizer is
+        # off the HTML standard, such as the runner's 3.12.3 (#4867).
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
       - name: Enforce portal bundle size budget (TRK-232a)
-        # Per-tool entry, shared chunk, each stylesheet a portal page loads
-        # (#4530) and the total; the limits and why are in the script.
-        # Catches accidents (full lodash bundle, etc.) without chasing
-        # micro-optimization.
+        # Limits and reasons: the script (#4530).
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
 
       - name: Built bundles — third-party loads (#4527), no source maps (#4868)
@@ -2287,30 +1577,21 @@ jobs:
         run: npm run test
 
   smoke-tests-run:
-    # Playwright smoke suite against the portal (moved from playwright.yml,
-    # #1428). Runs on every PR like portal-tests-run and reports the required
-    # "Smoke Tests (Chromium)" check itself (`kind: job`, #4224). In playwright.yml the whole workflow was suppressed by a
-    # top-level `paths:` filter, so a PR touching no portal file never
-    # reported the required check at all and sat permanently pending.
+    # Playwright smoke suite (#1428); reports the required "Smoke Tests
+    # (Chromium)" itself, on every PR (#4224).
     name: Smoke Tests (Chromium)
     runs-on: ubuntu-24.04
     # contents: read for checkout. Nothing here writes to the PR: the result
     # line goes to the step summary (#3756), not to a PR comment.
     permissions:
       contents: read
-    # TRK-233: workers=4 runs the suite in ~1.5 min; 10 min is ~6x
-    # headroom (history in playwright.yml before #1428).
-    # 10 -> 25: raised to the formula's suggestion, one bucket above
-    # the floor (p95 3.3 min, n=30, 2026-12-19) — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 1
-          # LFS-tracked visual baselines under tests/e2e/*-snapshots/ must be
-          # materialised for toHaveScreenshot(); without lfs the specs see
-          # 130-byte pointer files.
+          # LFS baselines under tests/e2e/*-snapshots/; without lfs they are pointer files.
           lfs: true
 
       - name: Setup Node.js
@@ -2337,10 +1618,8 @@ jobs:
         working-directory: tests/e2e
         run: npx playwright install chromium
 
-      # #3738: the portal server (started by playwright.config.ts webServer
-      # when the tests run) serves docs/assets/dist/, which is build output
-      # and not in git, so build it from source. Pinned by
-      # tests/ops/test_portal_dist_consumers_build.py (before the run step).
+      # #3738: the portal server serves docs/assets/dist/, build output not in git
+      # (tests/ops/test_portal_dist_consumers_build.py).
       - name: Install portal build dependencies
         working-directory: tools/portal
         run: npm ci
@@ -2368,9 +1647,7 @@ jobs:
           path: tests/e2e/playwright-report/
           retention-days: 7
 
-      # `always()`, not `failure()` (#1428). On a
-      # green run Playwright leaves test-results/ empty, so this uploads
-      # nothing (`if-no-files-found: ignore`).
+      # `always()` (#1428); a green run uploads nothing.
       - name: Upload test videos
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2380,11 +1657,8 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-      # A line in the step summary, not a PR comment (#3756). This job runs on
-      # every PR now, so a comment was one more per push; and a comment needs
-      # `pull-requests: write`, which a fork PR's token does not have — the
-      # failed API call could redden this leg, and with it the required check.
-      # The verdict is the check itself; this only says where the report is.
+      # Step summary, not a PR comment (#3756): a fork PR's token cannot comment, and
+      # a failed call would redden the required check.
       - name: Note the report in the step summary
         if: always()
         run: |
@@ -2395,9 +1669,8 @@ jobs:
           fi
 
   federation-e2e:
-    # The required check 'Federation E2E (ADR-020 IV-2j)' is reported by federation-e2e-gate below: this job
-    # `needs:` image-mirror, and a required job whose dependency fails is
-    # SKIPPED, which branch protection counts as success (#4917).
+    # The required check is reported by federation-e2e-gate (a skipped job reads
+    # as success, #4917).
     name: Federation E2E (ADR-020 IV-2j) — run
     needs: [image-mirror]
     runs-on: ubuntu-24.04
@@ -2405,19 +1678,12 @@ jobs:
       # pytest is started by a script here (the lint cannot see it); conftest
       # refuses an undeclared session in CI. Builds as before.
       VIBE_TEST_GO_BINARIES: build
-    # Dedicated job — the docker-compose federation request-path E2E
-    # (#516). Runs parallel to the lint/unit jobs; it is NOT part of
-    # `make test` / pre-commit and is excluded from the coverage gate.
-    # The job only reads the repo (checkout -> render -> compose ->
-    # pytest); cap GITHUB_TOKEN accordingly (CodeQL actions/missing-
-    # workflow-permissions).
+    # Federation request-path E2E over docker compose (#516); not in `make test`
+    # or the coverage gate. Repo read only.
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
-    # 20 -> 35 (#4999): p95 4.9 min, but the longest successful run took 19.7
-    # min, 16 of them in a slow `Set up Go`. Runner jitter adds minutes rather
-    # than multiplying them, so the cap needs room above the slowest success.
-    # `make workflow-timeouts` compares it with run history.
+    # Above the formula (#4999): a slow `Set up Go` alone has taken 16 min.
     timeout-minutes: 35
     steps:
       - name: Checkout code
@@ -2442,9 +1708,7 @@ jobs:
         with:
           python-version-file: .python-version
 
-      # The pytest session builds da-guard / da-read / da-crdecode
-      # (VIBE_TEST_GO_BINARIES above): the go.mod's Go, against main's build
-      # cache, not the runner image's Go on a cold cache.
+      # The go.mod's Go against main's build cache, for the binaries pytest builds.
       - name: Set up Go
         uses: ./.github/actions/go-build-cache
 

@@ -8,7 +8,7 @@ name: Bench Attribution (post-merge, main)
 # all recent main commits are single-parent), so HEAD vs HEAD^ is an exact
 # per-PR attribution — no bisecting needed. After this workflow has soaked
 # 2-4 weeks the owner may flip the PR gate to on-demand only (see the
-# two-stage rollout note in bench-gate-pr.yaml's header).
+# rollout note and soak criteria in bench-gate-pr.yaml's header).
 #
 # Verdict semantics are IDENTICAL to bench-gate-pr.yaml — same shared core
 # (scripts/tools/ops/bench_gate_compare.sh: interleaved single-runner

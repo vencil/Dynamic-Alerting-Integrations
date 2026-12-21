@@ -1,78 +1,28 @@
-# guard-defaults-impact.yml — C-12 Dangling Defaults Guard PR-5
+# guard-defaults-impact.yml — C-12 Dangling Defaults Guard.
+# On PRs touching any `_`-prefixed YAML (any casing; #1674, #2192): builds
+# da-guard, runs it once per conf.d tree a changed `_` file resolves to
+# (narrowed to that directory when only one changed), and posts ONE sticky PR
+# comment updated in place (as config-diff-advisory.yml).
 #
-# Triggered on PRs that touch any `_`-prefixed YAML (`**/_*.yaml` / `.yml`,
-# any casing — every root platform file da-guard reads, #1674 / #2192). Builds the
-# da-guard Go binary (PR-4), runs it once per conf.d tree that a changed
-# `_` file resolves to (scope narrowed to that file's directory when only one
-# directory changed), and posts a sticky Markdown report as a PR comment.
+# Exit codes: 0 → success; 1 / 2 / 3 → FAIL (errors / caller error /
+# undecodable files). 4 → NOT a failure (#2904, ADR-036 §9 step 2): da-guard
+# leaves routing and domain policy to the route generator, which this step
+# runs (`generate_alertmanager_routes.py --validate --strict`, whole tree), and
+# its exit is the routing verdict. ⛔ Drop the generator run and 4 must count
+# as a failure again.
+# ⚠️ "FAIL" is not "blocks merge": `Defaults Impact Guard` is `advisory:` in
+# .github/required-checks.yaml (#1419).
 #
-# Same posting pattern as config-diff-advisory.yml
-# (marker-based update vs create) so reviewers see ONE comment per PR that
-# updates in-place on each push, not a stack of stale comments.
-#
-# Exit-code policy:
-#   - guard exit 0 → workflow success, comment posted with "no findings".
-#   - guard exit 1 → workflow FAIL; comment lists errors.
-#   - guard exit 2 → workflow FAIL (caller error); comment + log link.
-#   - guard exit 3 → workflow FAIL; files the exporter cannot decode or read.
-#   - guard exit 4 → NOT a failure here (#2904, ADR-036 §9 step 2): da-guard
-#     no longer judges routing or domain policy and says so with 4 ("the tree
-#     holds what only the route generator judges"). This workflow runs that
-#     generator — `generate_alertmanager_routes.py --validate --strict`, once
-#     per conf.d tree a da-guard run covered, whole tree (it judges the whole
-#     tree) — in the same step, so WORST counts a 4 as 0 and the generator's
-#     own exit is the routing verdict: non-zero → workflow FAIL, its output in
-#     the PR comment under the tree's heading. ⛔ Drop the generator run and a
-#     4 must count as a failure again: otherwise the platform files' routing
-#     checks vanish silently.
-#
-# ⚠️ "FAIL" is not "blocks merge", which is what these lines used to say.
-# `Defaults Impact Guard` is not among the required status checks (it is
-# under `advisory:` in .github/required-checks.yaml), so a red run turns the
-# merge box yellow and nothing more. What it protects is the
-# reviewer's PR comment, and that is worth saying accurately (#1419).
-#
-# Customer template note:
-#   Customers can copy this workflow into their own repo to gate
-#   _defaults.yaml changes. ⛔ NO COUNT in this sentence, and none is coming
-#   back. It said "TWO things in it are repo-coupled, not one" — and a blind
-#   review immediately produced a third: the `Detect conf.d path` step below
-#   searches two HARDCODED paths, so a customer whose tree sits anywhere else
-#   hard-fails on every PR (measured by running that step's shipped bash
-#   against a tree at `env/prod/conf.d`). The count is the wrong shape for
-#   this list: it goes stale silently every time the workflow grows a
-#   dependency, which is the failure mode the last line of this note is
-#   already about. What is repo-coupled:
-#   (1) the Build da-guard step assumes the threshold-exporter Go module
-#       is co-located; consuming a pre-built binary means replacing that
-#       step with a release-asset download (see C-11 packaging), and
-#   (2) `Determine scope from changed _-prefixed YAML` shells out to
-#       `scripts/ops/guard_defaults_scopes.py` (and therefore to python3).
-#       Measured in a copy without it: rc=2 and a bare interpreter error,
-#       no `::error::` annotation. ⛔ The invocation is a REPO-RELATIVE path,
-#       so the helper has to land at `scripts/ops/guard_defaults_scopes.py`
-#       from the repo root — with `_lib_exitcodes.py` and `_lib_compat.py`
-#       (stdlib-only; it exits through `_lib_exitcodes.run()`, #3579) copied
-#       into that same directory: all three files, or none works. Run it as
-#       `python3 scripts/ops/guard_defaults_scopes.py` — `-I`/`-P` (or
-#       PYTHONSAFEPATH) drop the script's own directory from sys.path and the
-#       two copies beside it are not found. An earlier version of this line said "copy the
-#       helper alongside the workflow"; following that literally puts it in
-#       `.github/workflows/` and reproduces the rc=2 the sentence is warning
-#       about — advice that does not work is worse than no advice.
-#   (3) `Detect conf.d path` resolves through a hardcoded list — repo-root
-#       `conf.d/`, then `components/threshold-exporter/config/conf.d/`. A tree
-#       anywhere else resolves to nothing, and on a `pull_request` that is now
-#       a hard failure by design (silently validating nothing is #1219). The
-#       annotation says to update the resolution order, and that is the fix;
-#       it is named here because a customer reads this note before they read
-#       the step.
-#   ⚠️ (2) was NOT added by #1419, which is what this note used to say. The
-#   helper arrived with #1299 (2026-08-01) and the note named only (1) from
-#   then until #1419 added this paragraph. No tag contains that commit
-#   (`git tag --contains`), so no released copy carries the gap — but the
-#   note has to grow whenever the workflow grows a dependency, and nothing
-#   here enforces that.
+# Customer template note — what is repo-coupled (no count: the list grows with
+# the workflow, and nothing enforces that):
+#   (1) Build da-guard assumes the threshold-exporter Go module is co-located
+#       (or replace it with a release-asset download, C-11).
+#   (2) The scope step runs `python3 scripts/ops/guard_defaults_scopes.py`
+#       (repo-relative) with `_lib_exitcodes.py` and `_lib_compat.py` beside it
+#       — all three or none works; not under `-I` / `-P` / PYTHONSAFEPATH.
+#   (3) `Detect conf.d path` searches a hardcoded list (`conf.d/`, then
+#       `components/threshold-exporter/config/conf.d/`); elsewhere a PR fails by
+#       design (#1219). Update the resolution order.
 
 name: Dangling Defaults Guard
 
@@ -81,54 +31,22 @@ on:
     # No `branches:` (#3756): a traced job asserts on every PR its paths
     # start, and workflow_path_filter.py refuses a narrowed trigger.
     paths:
-      # Every `_`-prefixed YAML, any casing (#2192). This covers every file
-      # that feeds da-guard as configuration rather than as a tenant: the
-      # defaults CHAIN carriers (Go `confdname.IsDefaults` — `_defaults.yaml`
-      # / `.yml` in any casing since #1674), `_profiles.yaml` (#2117), AND every other root `_` platform
-      # file — `LoadRootPlatformProfiles` reads `profiles:` and
-      # `platform_overlay.go` reads a `tenants:` overlay from ANY of them, so
-      # a PR editing only `conf.d/_platform.yaml` changes what the guard sees.
-      # Enumerating names (the old `_defaults` + `_profiles` pair) missed
-      # exactly that file.
-      # ⚠️ "Root platform file" is every `_` file at a conf.d root
-      # (`isRootPlatformKey`, flat_build.go) — `try-local/seed/conf.d/_rbac.yaml`
-      # included, whose `tenants:` / `profiles:` da-guard does read. So it is
-      # real input, not noise.
-      # ⚠️ Deliberate over-trigger, never under: `**/` also fires on NESTED
-      # `_` files that are not chain carriers (`conf.d/examples/_*.yaml`),
-      # which da-guard does not read — that costs one extra run on the
-      # directory they sit in. A `_` file outside every conf.d tree
-      # (`docs/_config.yml`) is reported as `unmanaged` (NOT CHECKED), and
-      # when no tree resolves the run still falls back to the whole-tree
-      # smoke over the detected tree rather than validating nothing. A missed
-      # platform file, by contrast, costs a green comment about input the
-      # guard never saw.
-      # GitHub filter globs: `*` does not cross `/`, `**/` also matches zero
-      # directories (so a repo-root `_x.yaml` fires), `[]` classes are
-      # supported. The diff pathspec in the scope step below is the same set
-      # spelled `:(icase,glob)`; `tests/ops/test_guard_defaults_scopes.py`
+      # Every `_`-prefixed YAML, any casing (#2192): the defaults chain carriers
+      # (`confdname.IsDefaults`), `_profiles.yaml`, and every other root platform file
+      # (`isRootPlatformKey`) — da-guard reads `profiles:` / `tenants:` from any.
+      # ⚠️ Deliberate over-trigger, never under: nested `_` files cost an extra run;
+      # a missed platform file costs a green comment about unseen input.
+      # GitHub globs: `*` does not cross `/`, `**/` matches zero dirs. The scope step's
+      # `:(icase,glob)` pathspec is the same set; tests/ops/test_guard_defaults_scopes.py
       # pins both.
       - "**/_*.[Yy][Aa][Mm][Ll]"
       - "**/_*.[Yy][Mm][Ll]"
-      # ⛔ The two entries above are the SUBJECT, hand-written, and the only
-      # hand-written entries (tests/ops/test_guard_defaults_scopes.py pins
-      # both). Everything below is the tool's code — da-guard and the Go it
-      # compiles, the route generator, the scope helper, what the steps read —
-      # GENERATED from what this job was measured to read (#3756, owner
-      # ruling 2026-11-28): `scripts/ops/workflow_path_filter.py generate`
-      # from `.github/path-traces/guard-defaults-impact.yml.json`. The job's
-      # last `run:` step fails when it reads a tracked file this list does
-      # not cover. The hand list it replaces had drifted: Go compiles a
-      # package whole, and it named nine of pkg/config's files.
-      # `data=` below is the subject data the job reads that does NOT start
-      # it: the files of the conf.d tree a defaults change reaches (tenants
-      # included). A read there is accepted and never listed. The tree
-      # inside the Go module is not data — da-guard embeds its selfcheck
-      # conf.d, so it is code, and `generate --check` says so if it is
-      # ever left in. A directory the job LISTS is `<dir>/*` below, so a file
-      # added to one (a selfcheck case) starts the job. ⚠️ Deleting `data=`
-      # altogether is caught only by tests/ops/test_guard_defaults_scopes.py;
-      # without it the job's last step names the tenant files it read.
+      # ⛔ The two entries above are the SUBJECT and the only hand-written entries.
+      # Below: GENERATED from what this job was measured to read (#3756;
+      # scripts/ops/workflow_path_filter.py, .github/path-traces/). `data=` is subject
+      # data that does not start the job (a conf.d tree's files); da-guard's embedded
+      # selfcheck conf.d is code. ⚠️ Deleting `data=` is caught only by
+      # tests/ops/test_guard_defaults_scopes.py.
       # BEGIN GENERATED path-trace data=**/conf.d/** data=!components/threshold-exporter/app/**
       - ".github/actions/go-build-cache/action.yml"
       - ".github/deployment-policy.yaml"
@@ -226,31 +144,17 @@ permissions:
   contents: read
   pull-requests: write
 
-# ⛔ One run per pull request (#1518). The report is a STICKY comment edited in
-# place, so without a group two pushes in quick succession race and the
-# comment ends up describing whichever run finished LAST — which can be the
-# older commit. Cancelling the superseded run removes that race. This is the
-# block config-diff-advisory.yml points to (it lived in blast-radius.yml
-# until #3230 retired that workflow; config-diff.yaml pointed here too until
-# #3258 retired it).
-#   * The group is keyed on the PR NUMBER, not `github.ref`, and prefixed with
-#     `github.workflow`: the report workflows fire on overlapping paths
-#     (config-diff-advisory.yml and this one on the same conf.d), and a
-#     shared group would let one workflow cancel another.
-#   * Any non-`pull_request` event gets a group of its own (`run-<run_id>`) and
-#     `cancel-in-progress` false, so such a run never cancels — or displaces a
-#     pending — run of anything else. Keying it on the ref would not be enough:
-#     a group with cancel-in-progress false still replaces its PENDING run
-#     with a newer one. This workflow also has `workflow_dispatch`: a manual
-#     dispatch must neither cancel nor be cancelled by a PR run, nor displace
-#     another dispatch's pending run.
-#   * Cancelling the comment step mid-flight cannot leave a half-written
-#     comment: the body is sent whole in ONE updateComment/createComment call
-#     (the paginated listComments before it only reads). A run cancelled
-#     before that call leaves the previous comment, and its commit stamp says
-#     which head it describes.
-# `tests/ops/test_pr_report_workflow_concurrency.py` evaluates both
-# expressions per event; it is the place to change them first.
+# ⛔ One run per pull request (#1518): the report is a STICKY comment, so two
+# racing runs could leave the older commit's report. This is the block
+# config-diff-advisory.yml points to:
+#   * keyed on `github.workflow` + PR NUMBER, so report workflows on
+#     overlapping paths never cancel each other;
+#   * any other event (incl. workflow_dispatch) gets its own `run-<run_id>`
+#     group with cancel-in-progress false — it neither cancels nor displaces a
+#     pending run;
+#   * the comment is sent whole in ONE call, so cancelling cannot half-write it.
+# tests/ops/test_pr_report_workflow_concurrency.py evaluates both expressions
+# per event; change them there first.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -259,19 +163,14 @@ jobs:
   guard:
     name: Defaults Impact Guard
     runs-on: ubuntu-24.04
-    # p95 1.4 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
 
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          # The scope step diffs against the PR base. A shallow clone (the
-          # default) has no `origin/<base>` ref, so that diff used to fail
-          # with `fatal: bad revision` — and because the failure was swallowed
-          # by `|| true`, the guard silently validated a directory the PR had
-          # never touched and posted a green sticky comment (#1219 / TRK-345).
+          # The scope step diffs against origin/<base>; a shallow clone made that fail
+          # silently and validate an untouched directory (#1219).
           fetch-depth: 0
 
       # BEGIN GENERATED path-trace-env job=guard
@@ -282,8 +181,7 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/go-build-cache
 
-      # #2904: the route generator judges routing and domain policy, which
-      # da-guard no longer does; same interpreter and PyYAML pin as
+      # #2904: the route generator; the same interpreter and PyYAML pin as
       # validate.yaml's generate-routes step.
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -301,13 +199,9 @@ jobs:
               components/threshold-exporter/app ./cmd/da-guard "$RUNNER_TEMP/da-guard"
           "$RUNNER_TEMP/da-guard" --version
 
-      # The route generator's platform probe set reads
-      # configmap-rules-platform.yaml.
-      # #3206 (ADR-036 §12): the rule files these steps read are read the way
-      # Prometheus' rule loader reads them (`da-read prometheus-rules`) and
-      # their ConfigMaps the way kubectl reads them (da-crdecode). Built from
-      # this checkout and exported; a failed build fails the job, and a tool
-      # without them fails by name — never a PyYAML fallback.
+      # #3206 (ADR-036 §12): rule files and ConfigMaps are read as Prometheus and
+      # kubectl read them; without these binaries a tool fails by name, never falls
+      # back to PyYAML.
       - name: Build da-read / da-crdecode
         run: |
           make da-read-build da-crdecode-build
@@ -316,11 +210,7 @@ jobs:
 
       - name: Detect conf.d path
         id: detect
-        # workflow_dispatch input is fed via env var rather than
-        # `${{ ... }}` shell interpolation — the env-var pattern
-        # bypasses any shell parsing of input contents and is the
-        # GitHub-recommended way to forward user-supplied input
-        # to bash without code-injection surface.
+        # Inputs via env, never `${{ }}` in the shell (injection surface).
         env:
           INPUT_DIR: ${{ github.event.inputs.config_dir }}
         run: |
@@ -393,8 +283,7 @@ jobs:
       - name: Determine scope from changed _-prefixed YAML
         if: steps.detect.outputs.conf_d != '' && github.event_name == 'pull_request'
         id: scope
-        # Same env-var hygiene as the Detect step — keep all
-        # `${{ ... }}` substitutions out of inline shell.
+        # Same env-var hygiene.
         env:
           BASE_REF: ${{ github.base_ref }}
           CONF_D: ${{ steps.detect.outputs.conf_d }}
@@ -862,41 +751,22 @@ jobs:
             }
 
       - name: Upload report artifact
-        # ⛔ NOT gated on the exit code. An earlier draft of this file
-        # claimed "with no exit code there is no report file either" — false:
-        # the report is created and appended to per tree, and the exit code is
-        # published only at the very end of the step. So on exactly the path
-        # the verdict below reports (guard died before publishing), the
-        # partial report is the ONLY diagnostic that exists, and that gate
-        # threw it away while the message said "See workflow log".
+        # ⛔ Not gated on the exit code: when the guard died before publishing it, the
+        # partial report is the only diagnostic.
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: da-guard-report
           path: ${{ runner.temp }}/guard-report.md
           retention-days: 14
-          # Explicit rather than relying on the action's default: when the
-          # guard step was skipped there is genuinely no file, and that must
-          # not turn into a second red on top of the real one.
+          # Explicit: a skipped guard step has no file, which must not add a second red.
           if-no-files-found: warn
 
       - name: Fail if guard found errors
-        # ⛔ Deliberately NOT `steps.guard.outputs.exit != ''`. Under that gate
-        # a guard that never reached its final echo — skipped because "Detect
-        # conf.d path" found no tree, or dead before writing $GITHUB_OUTPUT —
-        # took this verdict step down with it, and the job went green having
-        # validated nothing (#1419). An ABSENT verdict must read as a failure,
-        # never as a clean one.
-        # ⛔ Do not silence a red here by restoring a gate on
-        # `steps.guard.outputs.exit`: that is the exact bypass this replaced.
-        # When an earlier step failed, that failure is the root cause.
-        # ⚠️ The conf_d term is NOT that gate. It is the producer's own
-        # precondition, not the producer's result: when Detect finds no tree
-        # there is nothing to validate and this file says so itself, so a
-        # bare `!cancelled()` turned that documented benign path into a red
-        # whose message blamed a step failure that never happened. Gating on
-        # the precondition keeps the benign path green and still fails when
-        # the guard should have run and did not.
+        # ⛔ Not `steps.guard.outputs.exit != ''`: that gate let an absent verdict go
+        # green having validated nothing (#1419); do not restore it. The conf_d term is
+        # the producer's precondition (no tree → nothing to validate, documented
+        # benign), not its result.
         if: ${{ !cancelled() && steps.detect.outputs.conf_d != '' }}
         env:
           GUARD_EXIT: ${{ steps.guard.outputs.exit }}

@@ -8,8 +8,8 @@
 #   .github/workflows/bench-on-demand.yaml    manual dispatch (PR head vs merge-base)
 #
 # Design rationale lives where it always did:
-#   - v1→v6 topology history, governance, threshold provenance
-#       → bench-gate-pr.yaml header
+#   - design, governance, thresholds, rollout → bench-gate-pr.yaml header
+#     (its v1→v6 history: git log of that file)
 #   - interleave / pre-compile / no-mid-loop-drop_caches
 #       → bench_interleave.sh header
 # This script owns the MECHANICS: stash harness → worktrees → interleave →
