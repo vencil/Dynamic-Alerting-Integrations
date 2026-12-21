@@ -193,7 +193,7 @@ def test_every_node_image_is_the_nvmrc_major() -> None:
     `portal-build` stage, #3738) — the same esbuild run `make portal-build` does
     in the dev container and CI's setup-node does. A different Node major there
     is a different npm resolving the lockfile, which is how a shared chunk got
-    re-hashed before (the reason CI pins setup-node to the dev container's major).
+    re-hashed before (the reason every Node consumer reads one major, .nvmrc's).
     The tag must start with `<major>-` or `<major>.` (or be exactly the major);
     a digest is allowed after it, a floating `lts`/`alpine` is not."""
     dc = _nvmrc_major()

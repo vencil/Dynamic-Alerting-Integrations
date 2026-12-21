@@ -78,10 +78,10 @@ set -euo pipefail
 # (docs/internal/toolchain-versions.md, "升版的通則").
 HELM_VERSION=4.3.0
 HELM_SHA256=86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb
-# node: the SSOT is the dev container's node feature `version`, a MAJOR only
+# node: the SSOT is the repo-root `.nvmrc`, a MAJOR only
 # (docs/internal/toolchain-versions.md). An exact release is pinned here so the
-# download can be verified; its major must equal the dev container's, which
-# tests/shared/test_toolchain_pin_parity.py asserts (#3611). SHA-256 of
+# download can be verified; its major must equal `.nvmrc`'s, which
+# tests/shared/test_toolchain_pin_parity.py asserts (#3611, #5021). SHA-256 of
 # node-v<NODE_VERSION>-linux-x64.tar.xz from nodejs.org's SHASUMS256.txt.
 NODE_VERSION=24.22.2
 NODE_SHA256=48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75
@@ -458,7 +458,7 @@ fi
 # Before the e2e `npm ci` below, so that runs on the pinned node and its npm.
 # A failure here does not stop the steps around it, but it is in RESULT.
 toolchain_failed=""
-say "installing node v$NODE_VERSION (sha256-pinned; major from the dev container)"
+say "installing node v$NODE_VERSION (sha256-pinned; major from .nvmrc)"
 if install_node; then
   note "node=v$NODE_VERSION"
 else

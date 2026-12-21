@@ -84,7 +84,7 @@ jobs:
       # source here. (Before #3738 the bundles were committed, and that copy
       # went stale on main even after CI compared it on the PR's merge ref:
       # branch protection is not strict, so main can move between that check
-      # and the merge.) Node major = the dev container's
+      # and the merge.) Node major = .nvmrc's
       # (docs/internal/toolchain-versions.md; test_toolchain_pin_parity.py).
       # Pinned before `mkdocs build` by tests/ops/test_portal_dist_consumers_build.py.
       - name: Set up Node.js 24
