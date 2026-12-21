@@ -402,7 +402,9 @@ def _toolchain_manager(cfg: dict) -> dict:
 def test_toolchain_manager_reads_every_commented_pin_and_only_those():
     """#5052: each toolchain/<tool>.env with a `# renovate:` line is one dep,
     its version the file's _VERSION and, when it has one, its _DIGEST the
-    image digest; a pin file without the line (kustomize) is not Renovate's."""
+    image digest; a pin file without the line (kustomize) is not Renovate's.
+    A github-releases pin names how its release tag holds the version
+    (extractVersion), or Renovate would compare `v1.2.3` with `1.2.3`."""
     import _lib_toolchain  # noqa: PLC0415  (scripts/tools on sys.path: conftest)
     deps = {d["file"]: d for d in _extract(_toolchain_manager(_load_config()))}
     commented = {f"toolchain/{t}.env": t for t in _lib_toolchain.tools()
@@ -411,7 +413,10 @@ def test_toolchain_manager_reads_every_commented_pin_and_only_those():
     for rel, tool in commented.items():
         pins = _lib_toolchain.load(tool)
         prefix = tool.upper().replace("-", "_")
-        assert deps[rel]["datasource"] == "docker", deps[rel]
+        assert deps[rel]["datasource"] in ("docker", "github-releases"), deps[rel]
+        if deps[rel]["datasource"] == "github-releases":
+            assert deps[rel].get("extractVersion") == "^v(?<version>.+)$", deps[rel]
+            assert f"{prefix}_DIGEST" not in pins, deps[rel]
         assert deps[rel]["currentValue"] == pins[f"{prefix}_VERSION"], deps[rel]
         assert deps[rel].get("currentDigest") == pins.get(f"{prefix}_DIGEST"), (
             f"{rel}: put {prefix}_DIGEST right under {prefix}_VERSION, or Renovate "
@@ -424,8 +429,8 @@ def test_toolchain_pins_have_their_own_group_and_gated_majors():
                            datasource="docker", update="minor").get("groupName")
     for d in _extract(_toolchain_manager(cfg)):
         for update in ("patch", "minor", "digest"):
-            got = _resolve(cfg, manager="custom.regex", dep=d["depName"], datasource="docker",
-                           update=update, file=d["file"])
+            got = _resolve(cfg, manager="custom.regex", dep=d["depName"],
+                           datasource=d["datasource"], update=update, file=d["file"])
             assert got["groupName"] == "Toolchain binaries" != image_group, (d, update, got)
             assert got["pinDigests"] is False and not got.get("dependencyDashboardApproval"), got
             # prBodyNotes concatenates across rules: only the toolchain note,
@@ -434,8 +439,8 @@ def test_toolchain_pins_have_their_own_group_and_gated_majors():
             assert notes and all("toolchain-fixup" in n for n in notes), (d, update, notes)
             assert not any("renovate-fixup" in n for n in notes), (d, update, notes)
             assert any("make toolchain-fixup" in n for n in got.get("prBodyNotes", [])), got
-        major = _resolve(cfg, manager="custom.regex", dep=d["depName"], datasource="docker",
-                         update="major", file=d["file"])
+        major = _resolve(cfg, manager="custom.regex", dep=d["depName"],
+                         datasource=d["datasource"], update="major", file=d["file"])
         assert major.get("dependencyDashboardApproval") is True, major
 
 

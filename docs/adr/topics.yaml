@@ -4,8 +4,9 @@
 # 開檔，它取 `issued + 1` 並把 `issued` 寫回這裡。
 #
 # ⛔ `issued` 只增不減：ADR 刪除或合併後編號也不重用（舊連結與搜尋結果才不會指到
-#    別的決策）。`make adr-index-check` 會擋下比基準版本小的 `issued`，也會擋下
-#    比該區段任何現存 ADR 編號小的 `issued`。
+#    別的決策）。`adr-index-check` 會擋下比 diff base（預設 origin/main 與 HEAD
+#    的 merge base）小的 `issued`、整個主題或本檔被刪，以及比該區段現存 ADR
+#    編號小的 `issued`。
 # 區段之間不得重疊，且都在 100–999 內；100 以下的舊編號不再發出。
 topics:
   - id: alerting

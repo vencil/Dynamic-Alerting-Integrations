@@ -21,11 +21,10 @@ until someone writes them by hand (#3713 was the last instance):
   4. docs/assets/platform-data.json, the portal's hand-kept IMAGE_MIRROR in
      _common/data/images.js (images-fallback-drift.test.ts) and the committed
      docs/assets/dist bundles that embed it.
-  5. every promtool pin — version and tarball sha256 in ci.yml, docs-ci.yaml,
-     nightly-vm-replay.yaml, .devcontainer/install-promtool.sh and the
-     recipe-preview Dockerfile (its arm64 digest too) — must be the release of
-     the deployed prom/prometheus (tests/preview/test_promtool_pin_parity.py,
-     #4958). The digests are read from upstream's sha256sums.txt for that
+  5. the promtool pin — version and the linux-amd64 / linux-arm64 tarball
+     sha256 in toolchain/promtool.env, which every promtool install reads
+     (#5052) — must be the release of the deployed prom/prometheus
+     (tests/preview/test_promtool_pin_parity.py, #4958). The digests are read from upstream's sha256sums.txt for that
      release; a dry run reads nothing from the network and prints only the
      version it would move to.
 
@@ -87,17 +86,14 @@ IMAGES_JS = "tools/portal/src/interactive/tools/_common/data/images.js"
 PROMETHEUS_IMAGE = "prom/prometheus"
 PROMTOOL_SUMS_URL = "https://github.com/prometheus/prometheus/releases/download/v{v}/sha256sums.txt"
 _SUMS_TIMEOUT_S = 60
-# Each promtool pin: file -> (assignment prefix, value kind). Every prefix is
-# anchored at a line start and must occur exactly once in its file.
+# The promtool pin: file -> (assignment prefix, value kind). Every prefix is
+# anchored at a line start and must occur exactly once in its file. One file
+# since #5052 (every promtool install reads it); kept a table so a pin a
+# consumer cannot read from there would be listed here, not hand-edited.
 _V, _AMD64, _ARM64 = "version", "linux-amd64", "linux-arm64"
 PROMTOOL_PINS: dict[str, tuple[tuple[str, str], ...]] = {
-    ".github/workflows/ci.yml": (("PROM_VERSION=", _V), ("PROM_SHA256=", _AMD64)),
-    ".github/workflows/nightly-vm-replay.yaml": (("PROM_VERSION=", _V), ("PROM_SHA256=", _AMD64)),
-    ".github/workflows/docs-ci.yaml": (("PROMTOOL_VERSION=", _V), ("PROMTOOL_SHA256=", _AMD64)),
-    ".devcontainer/install-promtool.sh": (("PROM_VERSION=", _V), ("PROM_SHA256=", _AMD64)),
-    "components/recipe-preview/Dockerfile": (("ARG PROM_VERSION=", _V),
-                                             ("ARG PROM_SHA256_amd64=", _AMD64),
-                                             ("ARG PROM_SHA256_arm64=", _ARM64)),
+    "toolchain/promtool.env": (("PROMTOOL_VERSION=", _V), ("PROMTOOL_SHA256=", _AMD64),
+                               ("PROMTOOL_ARM64_SHA256=", _ARM64)),
 }
 
 # One `go` invocation can download a module graph; a stuck proxy must not hang
@@ -210,18 +206,14 @@ def fix_promtool_pins(repo: Path, deployed: dict[str, str], dry_run: bool,
         raise FixupError(f"{PROMETHEUS_IMAGE} is deployed at {tag!r}, not a vX.Y.Z release")
     want = m.group(1)
     pins = {rel: promtool_pins(_read(repo / rel), rel) for rel in PROMTOOL_PINS}
+    # A sha256 at the right version is not judged here: without the network
+    # the right one is unknown, and install_tool.sh fails on a stale one (rc 3).
     stale = sorted(rel for rel, p in pins.items() if p[_V] != want)
-    # Same version everywhere but a sha256 that is not: without the network the
-    # right one is unknown, so the bump path (fetch, rewrite all) settles it.
-    split = sorted(kind for kind in (_AMD64, _ARM64)
-                   if len({p[kind] for p in pins.values() if kind in p}) > 1)
-    if not stale and not split:
+    if not stale:
         print(f"OK:   promtool pins: {want} is the deployed {PROMETHEUS_IMAGE}")
         return []
     for rel in stale:
         print(f"PLAN: {rel}: promtool {pins[rel][_V]} -> {want}")
-    for kind in split:
-        print(f"PLAN: promtool {kind} sha256 pins disagree across files: rewrite each from the release")
     if dry_run:
         print(f"PLAN: promtool sha256 from {PROMTOOL_SUMS_URL.format(v=want)} (not read on a dry run)")
         return []

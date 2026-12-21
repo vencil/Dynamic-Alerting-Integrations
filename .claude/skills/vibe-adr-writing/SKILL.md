@@ -39,7 +39,7 @@ description: ADR 的寫作規範 —— 讀者讀完要知道什麼（決策、�
 - **只改表達時不改決策。** 讀者照新版做出的結果要與舊版相同；已經過審的段落只調措辭，不動語意。
 - **範例的輸出是真的跑出來的，而且有東西釘住它。** 範例是 repo 內檔案的節錄就用 `{.quote src="…"}`（`doc-quote-check` 逐行比對）；是工具的輸出，就節錄測試用的 golden 檔或 fixture，同樣用 `.quote` 指過去，不在 ADR 裡手抄一份會飄的輸出。兩者都做不到的範例，改了輸入就重跑。
 - **中英兩份語意一致。** `foo.md`（中文，主版本）與 `foo.en.md` 同一輪改，段落一一對應。
-- **狀態與日期正確。** frontmatter 的 `status`／`updated_at`、`## 狀態` 段落三者一致。`status`、`## 狀態`、英文版 `## Status` 三處的狀態名由 `adr-index-check` 機械比對；`updated_at` 沒有機制守，要自己對。改了標題要跑 `make adr-index`；100 以上的 ADR 改了英文標題，檔名也要跟著改。
+- **狀態與日期正確。** frontmatter 的 `status`／`updated_at`、`## 狀態` 段落三者一致。`status`、`## 狀態`、英文版 `## Status` 三處的狀態名由 `adr-index-check` 機械比對；`updated_at` 沒有機制守，要自己對。改了標題要跑 `make adr-index`；100 以上的 ADR 改了英文標題，跑 `make adr-move FROM=ADR-n TO=ADR-n` 讓檔名跟上。
 
 ## 自檢清單
 

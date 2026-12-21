@@ -38,6 +38,7 @@ convention has to be reviewed instead of slipping by.
 from __future__ import annotations
 
 import ast
+import functools
 import pathlib
 
 import pytest
@@ -292,11 +293,15 @@ def _classify(path: pathlib.Path):
     return True, "flat" in kinds, "recursive" in kinds, "guard" in kinds
 
 
-def _readers():
-    return sorted(
+@functools.cache
+def _readers() -> tuple[pathlib.Path, ...]:
+    # Cached: two parametrize lists read it at import (collection, in every
+    # xdist worker) and a test reads it again; each call classified every
+    # tool afresh (#5052).
+    return tuple(sorted(
         (p for p in TOOLS.rglob("*.py") if _classify(p)[0]),
         key=lambda p: p.as_posix(),
-    )
+    ))
 
 
 def test_at_least_one_reader_is_discovered():
@@ -576,6 +581,8 @@ FLAT_OUTSIDE_POPULATION: dict[str, str] = {
         "iterdir (*.css) and glob (*.js) over docs/assets/dist — the portal "
         "build output it budgets, a repo-owned tree (issue 4530)",
     "lint/check_orphan_lint.py":
+        "globs .github/workflows",
+    "lint/check_scheduled_failure_report.py":
         "globs .github/workflows",
     "lint/check_unpinned_deps.py":
         "globs .github/workflows",

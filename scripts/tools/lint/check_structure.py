@@ -90,6 +90,7 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_versions.py",    # platform / da-tools version SSOT readers for doc generators
     "_lib_site_pages.py",  # the site pages outside docs/: the mkdocs bridge's list (#4251)
     "_lib_confd.py",       # #1911: single answer to "what is in a conf.d/" (recursive read + flat-reader guard)
+    "_lib_makefile.py",   # #5021: the one reader of the Makefile (the files make reads, their text, make's rule database)
     "_lib_toolchain.py",  # #5052: reads toolchain/<tool>.env, the one pin of each tool binary
     "_lib_toolcount.py",   # #1511: single answer to "what counts as a Python tool" (lint checker + two dx writers)
     "_lib_tenant_uniqueness.py",  # #1794: one answer to "does this artifact declare a tenant twice" (two producers)

@@ -28,6 +28,11 @@ cases (test_a_steady_instance_does_not_mask_a_trending_one) can: one instance
 steady, one trending toward the threshold whose current value is never the
 extreme. Their expectation is written here, not read from the contract, so a
 contract that declared the wrong semantic would not move it.
+
+threshold's ``reduce`` (#4990) gets the same treatment
+(test_threshold_reduce_reads_the_window): a rise, a spike gone at evaluation
+time and a dip, each under last/avg/max/min, with the expectation written
+here.
 """
 from __future__ import annotations
 
@@ -249,6 +254,59 @@ _TREND_EVAL_MIN = _MINUTES
 _HORIZON_MIN = 60
 
 
+#: threshold's reduce (#4990): last reads the instant value; avg/max/min read
+#: <reduce>_over_time over the window. One case is two instances under one
+#: op: ``steady`` holds one value, ``moving`` is ``base`` except the minutes in
+#: ``bumps``. Its expectation per reduce is written here, not derived from the
+#: compiler; the test only checks it against the samples as a premise.
+_REDUCES = ("last", "avg", "max", "min")
+_REDUCE_THRESHOLD = 10
+_REDUCE_WINDOW_MIN = 5
+_REDUCE_EVAL_MIN = 60
+_REDUCE_LEN = 70
+
+
+@dataclass(frozen=True)
+class ReduceCase:
+    name: str
+    op: str
+    steady: float
+    base: float
+    bumps: tuple[tuple[int, float], ...]
+    fires: tuple[str, ...]   # the reduces under which the alert fires
+
+    def tenant(self, reduce: str) -> str:
+        return f"t-reduce-{self.name}-{reduce}"
+
+    def decl(self, reduce: str) -> str:
+        return (f"{{recipe: threshold, metric: inst_reduce_{self.name.replace('-', '_')}, op: '{self.op}', "
+                f"window: {_REDUCE_WINDOW_MIN}m, reduce: {reduce}, for: 0s, "
+                f"threshold: '{_REDUCE_THRESHOLD}:warning'}}")
+
+    def samples(self) -> list[float]:
+        bumps = dict(self.bumps)
+        return [bumps.get(m, self.base) for m in range(_REDUCE_LEN + 1)]
+
+    def series(self, reduce: str) -> list[tuple[str, str]]:
+        metric = f"inst_reduce_{self.name.replace('-', '_')}"
+        t = self.tenant(reduce)
+        return [(f"{metric}{_labels(t, 0)}", f"{self.steady:g}x{_REDUCE_LEN}"),
+                (f"{metric}{_labels(t, 1)}", " ".join(f"{v:g}" for v in self.samples()))]
+
+
+_REDUCE_CASES = (
+    # A short rise the instant read sees and the window average does not
+    # reach; max sees it too, min does not (it is not sustained).
+    ReduceCase("rise", ">", steady=0, base=0, bumps=((59, 20), (60, 20)), fires=("last", "max")),
+    # A spike gone at evaluation time: only max over the window catches it.
+    ReduceCase("spike", ">", steady=0, base=0, bumps=((57, 40),), fires=("max",)),
+    # Above except a one-minute dip: min (sustained above) stays silent.
+    ReduceCase("dip", ">", steady=0, base=20, bumps=((58, 0),), fires=("last", "avg", "max")),
+    # The mirror under `<`: a dip gone at evaluation time, caught by min only.
+    ReduceCase("dip-lt", "<", steady=20, base=20, bumps=((57, 0),), fires=("min",)),
+)
+
+
 def _tenant(recipe, mode, op):
     return f"t-{recipe}-{mode}-{_slug(op)}".replace("_", "-")
 
@@ -279,6 +337,11 @@ def compiled(tmp_path_factory, da_guard_binary):
         (confd / f"{c.tenant}.yaml").write_text(
             f"tenants:\n  {c.tenant}:\n    _custom_alerts:\n      - {{name: a, {c.decl()[1:]}\n",
             encoding="utf-8")
+    for c in _REDUCE_CASES:
+        for reduce in _REDUCES:
+            (confd / f"{c.tenant(reduce)}.yaml").write_text(
+                f"tenants:\n  {c.tenant(reduce)}:\n    _custom_alerts:\n      - {{name: a, {c.decl(reduce)[1:]}\n",
+                encoding="utf-8")
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("DA_GUARD_BINARY", da_guard_binary)
         pack = cc.build_pack(confd)
@@ -339,11 +402,14 @@ def test_one_instance_crossing(recipe, mode, op, semantic, compiled):
             "promql_expr_test": [
                 # A silent cell is only evidence while both sides of the
                 # comparison exist: the tenant's threshold row and its metric
-                # side (a pack that fails to load is silent too).
+                # side (a pack that fails to load is silent too). `==` has no
+                # metric-side record: its core compares the raw series, which
+                # are this test's own input.
                 *({"expr": f'clamp_max(count by (tenant) ({{__name__=~"{name}", tenant="{tenant}"}}), 1)',
                    "eval_time": _EVAL,
                    "exp_samples": [{"labels": f'{{tenant="{tenant}"}}', "value": 1}]}
-                  for name in ("custom:threshold:.+", "custom:(metric|fcbase):.+")),
+                  for name in ("custom:threshold:.+", "custom:(metric|fcbase):.+")
+                  if not (op == "==" and name.startswith("custom:(metric"))),
                 {"expr": f'max by (tenant) (ALERTS{{alertstate="firing", component="custom", tenant="{tenant}"}})',
                  "eval_time": _EVAL,
                  "exp_samples": [{"labels": f'{{tenant="{tenant}"}}', "value": 1}] if fires else []},
@@ -399,3 +465,55 @@ def test_a_steady_instance_does_not_mask_a_trending_one(case, compiled):
         f"raw forecast op {case.op} threshold {case.threshold:g}: steady instance at {case.steady:g}, "
         f"trending one at {now:g}, predicted {predicted:g} in {_HORIZON_MIN}m: expected FIRING at "
         f"{eval_time}\n{r.stdout}\n{r.stderr}")
+
+
+def _reduce(reduce: str, window: list[float]) -> float:
+    return {"last": lambda w: w[-1], "avg": lambda w: sum(w) / len(w), "max": max, "min": min}[reduce](window)
+
+
+@pytest.mark.parametrize("case, reduce", [(c, r) for c in _REDUCE_CASES for r in _REDUCES],
+                         ids=[f"reduce-{c.name}-{r}" for c in _REDUCE_CASES for r in _REDUCES])
+def test_threshold_reduce_reads_the_window(case, reduce, compiled):
+    """threshold's reduce: last compares the instant value (what every
+    threshold compiled to before reduce existed); avg/max/min compare
+    <reduce>_over_time over the window, per instance, before the
+    per_instance_any aggregation. The steady instance never crosses."""
+    cmp = _OPS[case.op]
+    fires = reduce in case.fires
+    samples = case.samples()
+    assert not cmp(case.steady, _REDUCE_THRESHOLD)
+    # Premise: the expectation holds whether the range includes its left
+    # edge (Prometheus 2) or not (Prometheus 3).
+    e, w = _REDUCE_EVAL_MIN, _REDUCE_WINDOW_MIN
+    for window in (samples[e - w + 1:e + 1], samples[e - w:e + 1]):
+        got = cmp(_reduce(reduce, window), _REDUCE_THRESHOLD)
+        assert got == fires, f"premise: {reduce} over {window} {case.op} {_REDUCE_THRESHOLD} is {got}"
+
+    root, served = compiled
+    tenant = case.tenant(reduce)
+    assert tenant in served, f"{tenant} is not served: {sorted(served)}"
+    series = case.series(reduce) + _threshold_series(tenant, served[tenant])
+    eval_time = f"{_REDUCE_EVAL_MIN}m"
+    (root / f"{tenant}.test.yaml").write_text(yaml.safe_dump({
+        "rule_files": ["pack.yaml"],
+        "evaluation_interval": "1m",
+        "tests": [{
+            "interval": "1m",
+            "input_series": [{"series": s, "values": v} for s, v in series],
+            "promql_expr_test": [
+                # Silence is only evidence while both sides of the comparison exist.
+                *({"expr": f'clamp_max(count by (tenant) ({{__name__=~"{name}", tenant="{tenant}"}}), 1)',
+                   "eval_time": eval_time,
+                   "exp_samples": [{"labels": f'{{tenant="{tenant}"}}', "value": 1}]}
+                  for name in ("custom:threshold:.+", "custom:metric:.+")),
+                {"expr": f'max by (tenant) (ALERTS{{alertstate="firing", component="custom", tenant="{tenant}"}})',
+                 "eval_time": eval_time,
+                 "exp_samples": [{"labels": f'{{tenant="{tenant}"}}', "value": 1}] if fires else []},
+            ],
+        }],
+    }, sort_keys=False), encoding="utf-8")
+    r = subprocess.run([_PROMTOOL, "test", "rules", f"{tenant}.test.yaml"], cwd=root,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    assert r.returncode == 0, (
+        f"threshold reduce {reduce} op {case.op} ({case.name}): expected "
+        f"{'FIRING' if fires else 'silent'} at {eval_time}\n{r.stdout}\n{r.stderr}")

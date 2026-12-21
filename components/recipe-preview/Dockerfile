@@ -51,30 +51,31 @@ RUN pip install --no-cache-dir -c /tmp/ci-constraints.txt PyYAML \
  && python -m pip uninstall -y pip
 
 # promtool, SHA-256 pinned PER ARCH (§6 #5 + the #849/#851 supply-chain policy:
-# verify every downloaded release binary before use). PROM_VERSION + the amd64
-# digest must equal ci.yml's promtool gate — the firing/inactive verdict format
-# is version-bound, so a skew would silently misclassify; the equality is
-# CI-enforced (tests/preview/test_promtool_pin_parity.py), and so is ci.yml's
-# pin being the deployed Prometheus release (#4958): `make renovate-fixup`
-# rewrites version and both digests on the bump PR. Multi-arch: buildx
-# injects TARGETARCH (amd64 / arm64) per platform; pick the matching tarball +
-# its OWN pinned digest. busybox wget/sha256sum/tar (no apk add).
+# verify every downloaded release binary before use), from toolchain/promtool.env
+# — the pin every CI promtool installs from (#5052), so the image runs the
+# promtool CI validated: the firing/inactive verdict format is version-bound.
+# That pin is the deployed Prometheus release (#4958;
+# tests/preview/test_promtool_pin_parity.py), and `make renovate-fixup` rewrites
+# version and both digests on the bump PR. Multi-arch: buildx injects TARGETARCH
+# (amd64 / arm64) per platform; pick the matching tarball + its OWN pinned
+# digest. busybox wget/sha256sum/tar (no apk add).
 ARG TARGETARCH
-ARG PROM_VERSION=3.17.0
-ARG PROM_SHA256_amd64=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
-ARG PROM_SHA256_arm64=149efa3659ecb9b656f49ed1c3f6527e5d069730a0f7f54e072afa8f2377ae04
+COPY toolchain/promtool.env /tmp/promtool.env
 RUN set -eu; \
+    . /tmp/promtool.env; \
     case "${TARGETARCH}" in \
-      amd64) PROM_SHA256="${PROM_SHA256_amd64}" ;; \
-      arm64) PROM_SHA256="${PROM_SHA256_arm64}" ;; \
+      amd64) PROM_SHA256="${PROMTOOL_SHA256}" ;; \
+      arm64) PROM_SHA256="${PROMTOOL_ARM64_SHA256}" ;; \
       *) echo "ERROR: unsupported/empty TARGETARCH='${TARGETARCH}' (need amd64|arm64)" >&2; exit 1 ;; \
     esac; \
-    wget -qO /tmp/p.tgz "https://github.com/prometheus/prometheus/releases/download/v${PROM_VERSION}/prometheus-${PROM_VERSION}.linux-${TARGETARCH}.tar.gz"; \
+    wget -qO /tmp/p.tgz "https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.linux-${TARGETARCH}.tar.gz"; \
     printf '%s  /tmp/p.tgz\n' "${PROM_SHA256}" > /tmp/p.sha256; \
     sha256sum -c /tmp/p.sha256; \
     tar xzf /tmp/p.tgz -C /tmp; \
-    cp "/tmp/prometheus-${PROM_VERSION}.linux-${TARGETARCH}/promtool" /usr/local/bin/promtool; \
-    /usr/local/bin/promtool --version
+    cp "/tmp/prometheus-${PROMTOOL_VERSION}.linux-${TARGETARCH}/promtool" /usr/local/bin/promtool; \
+    v="$(/usr/local/bin/promtool --version 2>&1)"; \
+    case "$v" in *"version ${PROMTOOL_VERSION} "*) ;; \
+      *) echo "ERROR: promtool --version does not report ${PROMTOOL_VERSION}: $v" >&2; exit 1 ;; esac
 
 # ── runtime ──────────────────────────────────────────────────────────────
 FROM python:3.14.10-alpine3.25

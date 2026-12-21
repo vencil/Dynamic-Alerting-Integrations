@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 
 import check_portal_bundle_size as cpbs  # noqa: E402  (path via conftest)
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 EXIT_OK = 0
 EXIT_VIOLATION = 1
@@ -379,7 +380,10 @@ def test_callers_do_not_repeat_the_limits(rel: str) -> None:
     """呼叫點不抄上限：抄下來的那份改常數時不會跟著改（P3 之前 ci.yml 與
     Makefile 各抄一份）。"""
     start, stop = _CALLERS[rel]
-    block = _block((_REPO / rel).read_text(encoding="utf-8").splitlines(), start, stop)
+    # the Makefile is every file make reads for it (#5021)
+    text = _lib_makefile.text(_REPO) if rel == "Makefile" \
+        else (_REPO / rel).read_text(encoding="utf-8")
+    block = _block(text.splitlines(), start, stop)
     assert len(block) > 1, f"{rel}: the block starting at {start!r} is empty: has it moved?"
     hits = _repeated_limits(rel, block)
     assert not hits, "limits are written once, in check_portal_bundle_size.py:\n  " + "\n  ".join(hits)

@@ -42,7 +42,7 @@
 #   簽章、Release）一件都不會出現。候選 tag 不刻意清理——理由見
 #   docs/internal/github-release-playbook.md §Release-gate 陷阱。
 #   掃描在發布動作「裡面」，不能從本檔調整：Trivy 版本取自
-#   .devcontainer/install-trivy.sh（不符就 rc 2）、TRIVY_* 與 GITHUB_TOKEN／GH_TOKEN 一律不傳給它、只讀 registry
+#   toolchain/trivy.env（不符就 rc 2）、TRIVY_* 與 GITHUB_TOKEN／GH_TOKEN 一律不傳給它、只讀 registry
 #   （--image-src remote）、在空目錄
 #   執行（根目錄的 trivy.yaml 讀不到）、ignore 檔只會是該映像自己的
 #   components/<image>/.trivyignore.yaml、什麼算發現取 SCAN_FILTER；每份報告都要
@@ -208,7 +208,7 @@ jobs:
       # the candidate index, by its own digest, before anything is signed or
       # tagged. sha256-pinned; the publish refuses any other trivy version.
       - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash .devcontainer/install-trivy.sh
+        run: bash scripts/ops/install_tool.sh trivy
 
       # #3848 fail-fast: a chart version already published with other content
       # fails the job here, before the image is published. Not the gate — the
@@ -394,7 +394,7 @@ jobs:
       # the candidate index, by its own digest, before anything is signed or
       # tagged. sha256-pinned; the publish refuses any other trivy version.
       - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash .devcontainer/install-trivy.sh
+        run: bash scripts/ops/install_tool.sh trivy
 
       # #3258: EXECUTE the candidate before it is signed or promoted. Trivy
       # reads the image's packages; nothing else in this release runs it, and
@@ -736,7 +736,7 @@ jobs:
       # the candidate index, by its own digest, before anything is signed or
       # tagged. sha256-pinned; the publish refuses any other trivy version.
       - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash .devcontainer/install-trivy.sh
+        run: bash scripts/ops/install_tool.sh trivy
 
       # #3848 fail-fast: a chart version already published with other content
       # fails the job here, before the image is published. Not the gate — the
@@ -802,8 +802,8 @@ jobs:
   # tag to decide whether that tag built this image: keep the job name and the
   # refs/tags/tools/ condition, or the gate stops recognising releases.
   # The image bundles a SHA-pinned promtool because the firing/inactive verdict
-  # format is version-bound; PROM_VERSION + amd64 digest == ci.yml's promtool gate
-  # is CI-enforced (tests/preview/test_promtool_pin_parity.py).
+  # format is version-bound; it installs from toolchain/promtool.env, the pin
+  # ci.yml's promtool gate installs from (#5052).
   release-recipe-preview:
     runs-on: ubuntu-24.04
     # Release family: a fixed 60 for every leg (no successful run in the window, 2026-12-19); a
@@ -887,7 +887,7 @@ jobs:
       # the candidate index, by its own digest, before anything is signed or
       # tagged. sha256-pinned; the publish refuses any other trivy version.
       - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash .devcontainer/install-trivy.sh
+        run: bash scripts/ops/install_tool.sh trivy
 
       # ⛔ #3848: the ONLY step that writes this image's release tags. The check
       # lives inside the publish (scripts/tools/dx/release_publish.py), so it
@@ -1063,7 +1063,7 @@ jobs:
       # the candidate index, by its own digest, before anything is signed or
       # tagged. sha256-pinned; the publish refuses any other trivy version.
       - name: Install Trivy (pinned, for the publish step's scan)
-        run: bash .devcontainer/install-trivy.sh
+        run: bash scripts/ops/install_tool.sh trivy
 
       # #3848 fail-fast: a chart version already published with other content
       # fails the job here, before the image is published. Not the gate — the

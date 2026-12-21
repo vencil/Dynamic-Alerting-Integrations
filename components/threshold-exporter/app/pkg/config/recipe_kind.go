@@ -5,6 +5,8 @@ package config
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/prometheus/common/model"
 )
 
 // recipeKind is what the exporter does with one custom-alert recipe beyond
@@ -52,8 +54,10 @@ type recipeKind interface {
 	// compares the raw series instead).
 	metricSideOnEveryOp() bool
 	// metricSide is the records the core reads besides the threshold
-	// (custom:metric:{id} and what it is built from); nil for none.
-	metricSide(id string, sh customAlertShape, sel string) ([]any, error)
+	// (custom:metric:{id} and what it is built from); nil for none. The
+	// compiler keeps each to the tenants that declared the shape
+	// (declaredOnly), so a kind returns them unfiltered.
+	metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error)
 	// core is the per-severity core record.
 	core(id string, sh customAlertShape, sev, sel string) (orderedMap, error)
 	// coreDeclaration is the declaration every core of the recipe carries
@@ -107,7 +111,22 @@ var (
 	denField       = shapeField{prefix: "den_", value: func(sh customAlertShape) string { return sh.Denominator }, hash: hashDen}
 	capacityField  = shapeField{prefix: "den_", value: func(sh customAlertShape) string { return sh.Capacity }, optional: true, hash: hashDen}
 	minEventsField = shapeField{prefix: "minev", value: func(sh customAlertShape) string { return strconv.Itoa(sh.MinEvents) }}
+	// reduceField: only a non-instant reduce is in the slug (the instant
+	// one is "" in the shape), so every recipe_id minted before reduce
+	// existed stays byte-identical. No hash slot: the value is enum-bounded
+	// and visible in the slug whenever it is set (shapeHashSuffix).
+	reduceField = shapeField{prefix: "reduce_", value: func(sh customAlertShape) string { return sh.Reduce }, optional: true}
 )
+
+// reduceInstant is the reduce that reads the instant value (the contract
+// default, what a threshold compiled to before reduce existed);
+// reduceOverTime are the others, each read as <reduce>_over_time over the
+// window. The contract load refuses a reduce outside the two.
+const reduceInstant = "last"
+
+var reduceOverTime = map[string]bool{"avg": true, "max": true, "min": true}
+
+const reduceOverTimeNames = "avg/max/min"
 
 // thresholdTail: rows from the `threshold: value[:severity]` tail, one per
 // declaration.
@@ -157,8 +176,8 @@ func (valueCrossing) alertText(sh customAlertShape) (en, zh string) {
 // metricRecord builds from the kind's metricExpr.
 type oneMetricRecord struct{}
 
-func (oneMetricRecord) metricSide(id string, sh customAlertShape, sel string) ([]any, error) {
-	return []any{metricRecord(id, sh, sel)}, nil
+func (oneMetricRecord) metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
+	return []sideRecord{metricRecord(id, sh, sel)}, nil
 }
 
 // metricExprRecipe is a kind whose metric side is one custom:metric:{id}
@@ -194,15 +213,51 @@ func (tenantTotalOnly) instances() map[string][]string {
 }
 
 type thresholdKind struct {
-	windowed
 	eitherInstance
 	thresholdTail
 	valueCrossing
 	oneMetricRecord
 }
 
+// shape: the window, and the reduce with the instant one written as "" —
+// an authored `reduce: last` is the same rule as none, so it must not fork
+// a second recipe_id. `==` takes the instant read only: it compares each raw
+// series with the code (eqCoreRecord), and an average compared for equality
+// is float-fragile.
+func (thresholdKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
+	sh.Window = spec.Window
+	r := spec.Reduce
+	if r == "" || r == reduceInstant {
+		return nil
+	}
+	if !customAlertReduceValid[r] {
+		return fmt.Errorf("reduce %q must be one of %s", r, oneOf(contract.Reduce.Enum))
+	}
+	if sh.Op == "==" {
+		return fmt.Errorf("reduce %q is not supported for op \"==\": an exact code match compares the raw value "+
+			"(reduce %s); a value reduced over the window compared for equality is float-fragile", r, reduceInstant)
+	}
+	// With a reduce the window becomes a PromQL range, which the window
+	// pattern (a Go duration) does not bound: Prometheus reads it with
+	// model.ParseDuration (no ns/us) and refuses a zero range.
+	if d, err := model.ParseDuration(spec.Window); err != nil || d <= 0 {
+		return fmt.Errorf("window %q is not a positive PromQL range duration (units y/w/d/h/m/s/ms), "+
+			"which reduce %q reads the window as", spec.Window, r)
+	}
+	sh.Reduce = r
+	return nil
+}
+
+func (thresholdKind) identity() []shapeField { return []shapeField{windowField, reduceField} }
+
+// metricExpr: each series is read instantly, or reduced over the window
+// (reduce avg/max/min), before the instance aggregation.
 func (thresholdKind) metricExpr(sh customAlertShape, sel, g string) string {
-	return instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
+	read := gauge(sh.Metric)
+	if sh.Reduce != "" {
+		read = overRange(sh.Reduce+"_over_time", sh.Metric, sh.Window)
+	}
+	return instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, read) + ")"
 }
 
 type rateKind struct {
@@ -281,7 +336,9 @@ func (absenceKind) comparesValue() bool       { return false }
 func (absenceKind) metricSideOnEveryOp() bool { return false }
 func (absenceKind) alertLabels() []orderedKV  { return nil }
 
-func (absenceKind) metricSide(string, customAlertShape, string) ([]any, error) { return nil, nil }
+func (absenceKind) metricSide(string, customAlertShape, string) ([]sideRecord, error) {
+	return nil, nil
+}
 
 func (absenceKind) core(id string, sh customAlertShape, sev, sel string) (orderedMap, error) {
 	thr := `custom:threshold:` + id + `{severity="` + sev + `"}`
@@ -354,7 +411,7 @@ func (forecastKind) resolve(tenant string, spec CustomAlertSpec) ([]ResolvedThre
 // metricSideOnEveryOp: forecastRecords is the metric side whatever the op.
 func (forecastKind) metricSideOnEveryOp() bool { return true }
 
-func (forecastKind) metricSide(id string, sh customAlertShape, sel string) ([]any, error) {
+func (forecastKind) metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
 	return forecastRecords(id, sh, sel)
 }
 
@@ -405,7 +462,7 @@ func (sloBurnRateKind) objectiveText(spec CustomAlertSpec) (string, bool) {
 	return spec.Objective.value, true
 }
 
-func (sloBurnRateKind) metricSide(id string, sh customAlertShape, sel string) ([]any, error) {
+func (sloBurnRateKind) metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
 	return sloBurnRecords(id, sh, sel), nil
 }
 

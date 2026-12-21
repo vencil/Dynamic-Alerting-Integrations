@@ -409,6 +409,7 @@ Rule state spans **three source-of-truth layers** that drift pairwise: (1) Git (
 
 - **(1)↔(2) is already a HARD gate**: CI's "Rule-pack configmap drift" HARD gate rebuilds the configmaps from the rule-pack sources at **PR time** and compares the committed copies rule by rule (a missing or orphan copy included) (`tests/ops/test_operator_generate_rule_copies.py` guards the copy generator).
 - **(1)/(2)↔(3) is the only uncovered runtime leg**: reload failure, projected-volume lag, hand-edited configmap, orphan rules surviving — none visible to PR-time gates. Covered by `da-tools runtime-audit` (**read-only**, queries `/api/v1/rules` rule identity + health), classifying MISSING / UNHEALTHY / ORPHAN (usage: [CLI Reference](cli-reference.en.md#runtime-audit)).
+- **threshold-exporter replicas disagreeing**: a custom alert's threshold record is produced only while the replicas serve the same name and mode, so while the name or mode differs, that alert pauses and does not fire. Other differences neither pause the alert nor raise the platform alert below: when one replica has it at `disable` (serving no series), the other replica's row is evaluated; when the threshold numbers differ, the larger one is used. A normal reload converges within a minute or two; once the disagreement has lasted 10 minutes the platform alert `CustomAlertReplicasDisagree` fires, again detect-only, no self-healing (mechanism: [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.en.md) and [VictoriaMetrics integration](integration/victoriametrics-integration.en.md), section 3.1).
 
 **Boundary decision (locked)**: runtime reconciliation is always **detect → report (exit code / metric) → a human decides**, matching the platform's established silent-failure idiom (#631 phantom reload / #643 silent parse / #652 cardinality truncation).
 
@@ -463,6 +464,19 @@ For the other ops, what several instances mean is the recipe's, declared as `ins
 - **`tenant_total`** (`rate`, `ratio`, `p99_latency`, `forecast` in ratio mode, `slo_burn_rate`, `absence`): the tenant's aggregate is compared (a sum, a ratio of sums, a quantile of the merged histogram, presence), not any single instance.
 
 ⚠️ Before this, `threshold` and raw-mode `forecast` took `max` for every op: with `<`/`<=` they fired only when **all** instances were below, and raw-mode `forecast` predicted that `max` rather than each instance. A pack compiled by an older tool keeps the old semantics; recompile it with a da-tools / da-guard that has the fix. Raw-mode `forecast` records its per-instance base under a new name, `custom:fcinst:<id>` (it was the aggregate, `custom:fcbase:<id>`), so after the recompile its history starts empty: the cold-start gate keeps the alert silent until each instance has more than 3 samples, and for one lookback (2 × horizon, at least 1h) the slope is fitted over the shorter history, as for a newly added alert. It never fits across the old aggregate, so no step from the old `max` to the new series is read as a slope. The base now has one series per instance rather than one per group.
+
+**`threshold`'s `reduce`: which value each instance is read as** ([#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990))
+
+Before the instance aggregation above, `threshold` decides which value each instance's series is read as:
+
+| `reduce` | Each instance is read as | What `window` does |
+|---|---|---|
+| `last` (default, also when omitted) | its instant value at evaluation | identifies the rule only: it is in the recipe_id and does not change the value read |
+| `avg` | `avg_over_time(<metric>[<window>])` | evaluation window: fires when the average over it crosses, so a short spike is filtered out |
+| `max` | `max_over_time(<metric>[<window>])` | evaluation window: with `>`/`>=` any sample in it crossing fires, including a spike already gone at evaluation time |
+| `min` | `min_over_time(<metric>[<window>])` | evaluation window: with `>`/`>=` it means "every sample seen in the window is above the threshold" (not that samples cover the whole window: a new series with one sample already satisfies it); with `<`/`<=` any sample below fires |
+
+A value other than `last` adds a `reduce_<value>` part after the window part of the recipe_id, e.g. `threshold__order_queue_depth__gt__w5m__reduce_avg__for1m`; writing `reduce: last` is the same rule and the same recipe_id as leaving it out. `op: "=="` takes `last` only: a code match compares the raw value, and an average compared for equality is fragile, so both validators reject it. Other recipes do not take `reduce`; one written there is ignored (as `window` is on `forecast`).
 
 **Decision tree**
 

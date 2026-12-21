@@ -415,6 +415,7 @@ flowchart TD
 
 - **(1)↔(2) 已有 HARD gate**：CI 的「Rule-pack configmap drift」HARD gate 於 **PR 期**從 rule-pack 原始檔重建 configmap，逐條規則比對已提交的副本（缺副本、孤兒副本都擋）（`tests/ops/test_operator_generate_rule_copies.py` 守複本產生器）。
 - **(1)/(2)↔(3) 是唯一沒蓋到的 runtime 腿**：reload 失敗、projected-volume lag、手改 configmap、孤兒規則殘留——PR 期 gate 全看不到。由 `da-tools runtime-audit`（**唯讀**，查 `/api/v1/rules` 的 rule identity + health）補上，分類 MISSING / UNHEALTHY / ORPHAN（用法見 [CLI Reference](cli-reference.md#runtime-audit)）。
+- **threshold-exporter 副本之間不一致**：自訂告警的閾值紀錄只在各副本送出相同的 name 與 mode 時產生，name 或 mode 不同時那一條告警暫停、不觸發。其他差異不會暫停告警，也不會觸發下述平台告警：一個副本已設 `disable`（不送該序列）時，照另一個副本的設定評估；閾值數字不同時取較大的那個。正常 reload 約一兩分鐘內收斂；不一致持續 10 分鐘，平台告警 `CustomAlertReplicasDisagree` 觸發，同樣只偵測、不自癒（機制見 [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) 與 [VictoriaMetrics 整合](integration/victoriametrics-integration.md) 的 3.1 節）。
 
 **邊界決策（locked）**：runtime 對帳一律 **偵測 → 報告（exit code / 指標）→ 由人決定**，對齊平台既有 silent-failure 範式（#631 phantom reload / #643 silent parse / #652 cardinality truncation）。
 
@@ -469,6 +470,19 @@ flowchart TD
 - **`tenant_total`**（`rate`、`ratio`、`p99_latency`、`forecast` 的 ratio 模式、`slo_burn_rate`、`absence`）：比的是租戶的總量（加總、加總後的比值、合併後直方圖的分位數、存在與否），不看單一實例。
 
 ⚠️ 在此之前 `threshold` 與 raw 模式 `forecast` 不論 op 一律 `max`：寫 `<`／`<=` 時要**全部**實例都低於才響，raw 模式 `forecast` 也是預測那個 `max` 而非逐實例預測。舊工具編出的規則包維持舊語意，要用含此修正的 da-tools／da-guard 重新編譯。raw 模式 `forecast` 的逐實例 base 改用新的 record 名稱 `custom:fcinst:<id>`（原本是聚合後的 `custom:fcbase:<id>`），所以重編後歷史從零開始：每個實例累積超過 3 個樣本前 cold-start gate 讓告警保持靜默，之後一個 lookback（2 × horizon，至少 1h）內斜率以較短的歷史擬合，與新加的告警相同；不會跨到舊的聚合序列，舊 `max` 到新序列之間的落差不會被讀成斜率。base 由每組一條序列變成每個實例一條。
+
+**`threshold` 的 `reduce`：每個實例讀哪個值**（[#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990)）
+
+`threshold` 在上面的實例聚合**之前**，先決定每個實例的序列讀成哪個值：
+
+| `reduce` | 每個實例讀成 | `window` 的作用 |
+|---|---|---|
+| `last`（預設，不寫也是它） | 評估當下的瞬時值 | 只作識別：進 recipe_id，不影響讀到的值 |
+| `avg` | `avg_over_time(<metric>[<window>])` | 評估窗：窗內平均越線才響，濾掉短暫尖峰 |
+| `max` | `max_over_time(<metric>[<window>])` | 評估窗：窗內任一樣本越過 `>`／`>=` 即響，評估當下已消失的尖峰也抓得到 |
+| `min` | `min_over_time(<metric>[<window>])` | 評估窗：搭 `>`／`>=` 表示「窗內已取得的每個樣本都在閾值之上」（不保證樣本涵蓋整個窗：新序列只有一個樣本時就會成立）；搭 `<`／`<=` 則窗內任一樣本低於即響 |
+
+非 `last` 時 recipe_id 在 window 段後多一段 `reduce_<值>`，例如 `threshold__order_queue_depth__gt__w5m__reduce_avg__for1m`；明寫 `reduce: last` 與不寫是同一條規則、同一個 recipe_id。`op: "=="` 只接受 `last`：代碼比對比的是原始值，對窗內平均做等值比較很脆弱，兩側 validator 都會拒收。其他 recipe 不收 `reduce`，寫了會被忽略（如同 `forecast` 寫了 `window`）。
 
 **決策樹**
 

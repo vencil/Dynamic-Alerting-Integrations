@@ -57,7 +57,7 @@ jobs:
       # The same sha256-pinned Trivy the image scans use; the script refuses
       # any other version.
       - name: Install Trivy (pinned)
-        run: bash .devcontainer/install-trivy.sh
+        run: bash scripts/ops/install_tool.sh trivy
 
       # One manifest that cannot be scanned writes no report and reds this
       # step; the others still report, and the report job counts the missing

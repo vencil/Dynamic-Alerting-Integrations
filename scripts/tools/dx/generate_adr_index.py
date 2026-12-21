@@ -38,8 +38,10 @@ renumbering". Every ADR numbered 100 or above must also keep the conventions
 `_lib_adr_topics` describes (number in a topic's range and not above its
 `issued`, file name derived from the English title, a one-line status in both
 languages), and every topic's `issued` must be at least its highest existing
-number and must not be lower than in the base revision (`$LINT_DIFF_BASE`,
-else `origin/$GITHUB_BASE_REF`, else `HEAD`): numbers are never reissued.
+number and must not be lower than at the merge base with the diff base
+(`$LINT_DIFF_BASE`, else `origin/$GITHUB_BASE_REF`, else `origin/main`; exit 2
+when it does not resolve): numbers are never reissued. No number may be held
+by two ADRs.
 Both modes exit 1 without writing when one of these fails.
 
 Why discovery-based (not hand-curated): each new ADR previously required a hub-doc edit
@@ -49,7 +51,6 @@ cross-reference was added. Pre-commit drift gate kills that class of bug.
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import sys
@@ -76,6 +77,8 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056: abbreviated
 # The frontmatter status vocabulary: the planning index's own set (#2664).
 from generate_planning_index import STATUSES as PLANNING_STATUSES  # noqa: E402
 import _lib_adr_topics as topics_lib  # noqa: E402  (#5054: topics, numbering, status line)
+sys.path.insert(0, str(_TOOLS_DX.parent / "lint"))
+from _lint_helpers import DiffBaseMissingError, resolve_diff_base_ref  # noqa: E402
 
 # Make stdout tolerate non-ASCII on Windows shells (cp950, cp1252).
 if hasattr(sys.stdout, "reconfigure"):
@@ -264,6 +267,12 @@ def convention_problems(entries: List[AdrEntry],
     whose title gives its file name, and a one-line status in both files.
     Every topic's `issued` must reach its highest existing number."""
     out = []
+    seen: "dict[str, str]" = {}
+    for e in entries:
+        if e.number in seen:
+            out.append(f"ADR-{e.number}: both {seen[e.number]} and {e.filename} have it — "
+                       f"one number, one ADR")
+        seen.setdefault(e.number, e.filename)
     for e in entries:
         n = int(e.number)
         if n < topics_lib.FIRST_TOPIC_NUMBER:
@@ -282,7 +291,8 @@ def convention_problems(entries: List[AdrEntry],
             want = f"{e.number}-{topics_lib.slugify(e.en_title)}.md"
             if e.filename != want:
                 out.append(f"{where}: file name must follow the English title: {want} "
-                           f"(`make adr-move` renames it with its references)")
+                           f"(`make adr-move FROM=ADR-{e.number} TO=ADR-{e.number}` renames it "
+                           f"with its references)")
         for label, block in (("`## 狀態`", e.status_block),
                              ("`.en.md` `## Status`", e.en_status_block if e.en_filename else None)):
             if block is None:
@@ -298,47 +308,42 @@ def convention_problems(entries: List[AdrEntry],
     return out
 
 
-def _base_ref() -> str:
-    """The revision `issued` is compared against: `$LINT_DIFF_BASE`, else
-    `origin/$GITHUB_BASE_REF` (a pull request in CI), else `HEAD`."""
-    if os.environ.get("LINT_DIFF_BASE"):
-        return os.environ["LINT_DIFF_BASE"]
-    if os.environ.get("GITHUB_BASE_REF"):
-        return f"origin/{os.environ['GITHUB_BASE_REF']}"
-    return "HEAD"
-
-
 def issued_regressions(topics: "list[topics_lib.Topic]", adr_dir: Path,
-                       base: "str | None" = None) -> List[str]:
-    """One line per topic whose `issued` is lower than at *base*.
+                       base: "tuple[str, str] | None" = None) -> List[str]:
+    """One line per topic whose `issued` is lower than at the base, or that
+    the base had and is gone now (a deleted `topics.yaml` included).
 
-    A base where `topics.yaml` does not exist (or a tree outside git) passes:
-    there is nothing to regress from. A base copy that does not parse is
-    named as such; it cannot vouch for anything."""
-    base = base or _base_ref()
+    *base* is `(label, commit)`; by default the repository's diff base
+    (`_lint_helpers.resolve_diff_base_ref`: `$LINT_DIFF_BASE`, else
+    `origin/$GITHUB_BASE_REF`, else `origin/main`, read at its merge base
+    with HEAD, so a base that moved on since the fork is not read as this
+    branch lowering it). A base that does not resolve raises
+    `DiffBaseMissingError`: it cannot vouch for anything. A base commit
+    without `topics.yaml` passes: there is nothing to regress from."""
+    if base is None:
+        ref, commit = resolve_diff_base_ref()
+        base = (f"{ref} ({commit[:9]})", commit)
+    label, commit = base
     # `<rev>:./<name>` is read relative to the working directory, the ADR
     # directory itself, so the repository root is never looked up.
     rel = f"./{topics_lib.TOPICS_FILE.name}"
-    try:
-        res = subprocess.run(["git", "show", f"{base}:{rel}"], cwd=adr_dir,
-                             capture_output=True, check=False, timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return []
+    res = subprocess.run(["git", "show", f"{commit}:{rel}"], cwd=adr_dir,
+                         capture_output=True, check=False, timeout=30)
     if res.returncode != 0:
         return []
     try:
-        before = topics_lib.parse_topics(res.stdout.decode("utf-8"), f"{base}:{rel}")
+        before = topics_lib.parse_topics(res.stdout.decode("utf-8"), f"{label}:{rel}")
     except (topics_lib.TopicsError, UnicodeDecodeError) as e:
         return [f"cannot read the base copy to compare `issued` against: {e}"]
     now = {t.id: t.issued for t in topics}
     out = []
     for t in before:
         if t.id not in now:
-            out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} (issued up to {t.issued} at {base}) was removed "
-                       f"— its numbers would be free to reissue")
+            out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} (issued up to {t.issued} at "
+                       f"{label}) is gone — its numbers would be free to reissue")
         elif now[t.id] < t.issued:
-            out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} `issued` went from {t.issued} at {base} to "
-                       f"{now[t.id]} — numbers are never reissued")
+            out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} `issued` went from {t.issued} "
+                       f"at {label} to {now[t.id]} — numbers are never reissued")
     return out
 
 
@@ -546,8 +551,12 @@ def main() -> int:
         return 2
 
     problems = convention_problems(entries, topics)
-    if topics:
-        problems += issued_regressions(topics, args.adr_dir)
+    try:
+        problems += issued_regressions(topics or [], args.adr_dir)
+    except DiffBaseMissingError as e:
+        print(f"ERROR: cannot compare docs/adr/topics.yaml `issued` with the base: {e}",
+              file=sys.stderr)
+        return 2
     if problems:
         for line in problems:
             print(f"CONVENTION: {line}", file=sys.stderr)

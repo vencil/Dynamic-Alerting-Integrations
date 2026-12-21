@@ -35,16 +35,17 @@ lang: zh
 make adr-new TOPIC=<主題> TITLE="<英文標題>" TITLE_ZH="<中文標題>"
 ```
 
-編號依主題分段，區段與已發出的最大編號記在 [`topics.yaml`](topics.yaml)：`alerting` 100–199（告警規則與通知）、`config` 200–299（設定樹與交付）、`tenant-api` 300–399、`deployment` 400–499（部署、多叢集與租戶聯邦）、`engineering` 500–599（Portal 與工程流程）。`make adr-new` 取該主題的下一號、寫好中英兩份骨架並更新索引。編號**不重用**：ADR 刪除或合併後，它的編號也不再發出。
+編號依主題分段，區段與已發出的最大編號記在 [`topics.yaml`](topics.yaml)：`alerting` 100–199（告警規則與通知）、`config` 200–299（設定樹與交付）、`tenant-api` 300–399、`deployment` 400–499（部署、多叢集與租戶聯邦）、`engineering` 500–599（Portal 與工程流程）。`make adr-new` 取該主題的下一號、寫好中英兩份骨架，並更新 ADR 索引、planning index 與 doc-map。編號**不重用**：ADR 刪除或合併後，它的編號也不再發出；`topics.yaml` 的水位比 `origin/main` 低時，`adr-index-check` 會擋。
 
 pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 
-- 檔名是 `<編號>-<英文標題的 slug>.md`，改英文標題就要改檔名（`make adr-move` 連引用一起改）；
+- 一個編號只有一份 ADR；
+- 檔名是 `<編號>-<英文標題的 slug>.md`，改了英文標題就跑 `make adr-move FROM=ADR-n TO=ADR-n`，它依新標題改檔名並改寫引用；
 - 中英兩份都在；
 - `## 狀態` 只有一行：`**Accepted**（2026-12-20）`，被取代時可接 `→ ADR-NNN`。修訂直接改進它影響的段落，經過記在 git 與 CHANGELOG；
 - frontmatter `status:`、`## 狀態`、英文版 `## Status` 是同一個狀態（frontmatter 用小寫的 `proposed`／`accepted` 等值）。
 
-100 以下的舊編號 ADR 只檢查最後一項，重編後一併適用。
+100 以下的舊編號 ADR 只檢查第一項與最後一項，重編後全部適用。
 
 <!-- ADR_INDEX_START -->
 | ADR | 標題 | 狀態 |

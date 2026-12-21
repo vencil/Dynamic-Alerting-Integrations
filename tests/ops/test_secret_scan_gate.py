@@ -208,6 +208,19 @@ def _on_block() -> dict:
     return on
 
 
+_REPORTER = "./.github/actions/report-scheduled-failure"
+
+
+def _is_failure_reporter(job: dict) -> bool:
+    """The scheduled-failure job (#5052 PR-3): it uses the reporter action and
+    runs nothing else (a checkout of that action's directory at most), so it
+    can host no part of the scan and its `if:` gates nothing a PR needs."""
+    steps = (job or {}).get("steps") or []
+    uses = [str(s.get("uses") or "") for s in steps]
+    return (_REPORTER in uses and not any("run" in s for s in steps)
+            and all(u == _REPORTER or u.startswith("actions/checkout@") for u in uses))
+
+
 def _steps() -> list[dict]:
     """Every step of every job, with its job dict attached as `_job`.
 
@@ -218,6 +231,8 @@ def _steps() -> list[dict]:
     """
     out: list[dict] = []
     for job in _wf()["jobs"].values():
+        if _is_failure_reporter(job):
+            continue
         for step in job.get("steps", []):
             step = dict(step)
             step["_job"] = job
@@ -577,7 +592,7 @@ def test_pull_requests_actually_reach_the_bounded_scan() -> None:
     # every other assertion in this module stays green. Blind review; the
     # first cut read `on:` and the two STEP `if:`s and stopped there.
     gated_jobs = {name: job.get("if") for name, job in _wf()["jobs"].items()
-                  if (job or {}).get("if")}
+                  if (job or {}).get("if") and not _is_failure_reporter(job)}
     assert not gated_jobs, (
         f"job-level `if:` present: {gated_jobs!r}. A skipped job reports "
         "`skipped`, which SATISFIES branch protection — the whole gate would "

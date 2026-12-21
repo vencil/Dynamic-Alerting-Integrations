@@ -45,6 +45,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+import _lib_makefile  # noqa: E402  (#5021: make's rule database, the one reader)
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 COMPOSITE = "./.github/actions/go-build-cache"
@@ -102,13 +104,9 @@ def go_build_targets(makefile: str) -> dict[str, set[tuple[str, str]]]:
 
 
 def _make_database() -> str:
-    """make's rule database for the real Makefile; runs no recipe."""
-    proc = subprocess.run(["make", "--print-data-base", "--question", "-C", str(ROOT)],
-                          capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", check=False, timeout=120)
-    assert proc.returncode in (0, 1) and "# Files" in proc.stdout, (
-        f"make printed no rule database (rc {proc.returncode}): {proc.stderr.strip()}")
-    return proc.stdout
+    """make's rule database for the real Makefile; runs no recipe (#5021: the
+    one reader, scripts/tools/_lib_makefile.py)."""
+    return _lib_makefile.database(ROOT).raw
 
 
 @pytest.fixture(scope="module")

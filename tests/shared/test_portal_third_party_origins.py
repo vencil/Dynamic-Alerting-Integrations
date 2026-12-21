@@ -266,7 +266,7 @@ def test_every_csp_mention_exemption_still_exempts_a_file() -> None:
 _UNPKG = re.compile(r"unpkg\.com", re.I)
 _TEXT_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".sh",
                   ".yaml", ".yml", ".json", ".conf", ".tpl", ".gotmpl", ".md", ".css",
-                  ".py", ".go", ".toml", ".txt", "Dockerfile", "Makefile")
+                  ".py", ".go", ".toml", ".txt", "Dockerfile", "Makefile", ".mk")
 
 
 # Files that name the host to WATCH for it, never to load from it. Exact paths,

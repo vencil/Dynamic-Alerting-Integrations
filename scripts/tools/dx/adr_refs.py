@@ -17,7 +17,8 @@ Subcommands:
     English skeletons ``<number>-<slug>.md`` / ``.en.md``, the slug derived
     from the English title, status ``Proposed`` dated today. Refused (exit 2)
     for an unknown topic, a full range, an empty slug or a number that
-    already has a file. Then fill both files in and run ``make adr-index``.
+    already has a file. ``make adr-new`` then regenerates the ADR index, the
+    planning index and the doc map, which list the new files.
 
 ``move ADR-a ADR-b [--section-map OLD=NEW ...]``
     Every reference of ADR-a becomes one of ADR-b: ``ADR-a``, ``ADR-a §X``
@@ -27,7 +28,12 @@ Subcommands:
     (``'Background=Context'``, ``'9=3'``); a section not in the map keeps its token.
 
     * ADR-b has no file yet — a renumbering: ADR-a's files are renamed to
-      ``b-<slug>`` (``git mv``) and their own title follows.
+      ``b-<slug>`` (``git mv``) and their own title follows. From 100 up the
+      slug is derived from the English title (``_lib_adr_topics.slugify``);
+      below 100 the old one is kept.
+    * ADR-b is ADR-a — a rename: the files take the slug of their current
+      English title, with every reference to them (after the English title
+      of an ADR numbered 100+ changed).
     * ADR-b exists — a merge or a retirement: ADR-a's files are removed
       (``git rm``; merge their content into ADR-b and commit first: ADR-a
       with uncommitted changes is refused, exit 2). Every rewritten
@@ -178,6 +184,22 @@ def adr_files(root: Path, num: str) -> dict[str, str]:
     return out
 
 
+_EN_TITLE = re.compile(r'^title:\s*"?ADR-\d+[:：]\s*(?P<t>.*?)"?\s*$', re.M)
+
+
+def _slug_name(root: Path, num: str, files: dict[str, str]) -> "dict[str, str]":
+    """ADR-num's file names under its current English title's slug, by
+    language; {} when it has no `.en.md` or its title gives no slug."""
+    en = files.get(".en")
+    if not en:
+        return {}
+    m = _EN_TITLE.search((root / ADR_DIR / en).read_text(encoding="utf-8"))
+    slug = topics_lib.slugify(m.group("t")) if m else ""
+    if not slug:
+        return {}
+    return {lang: f"{num}-{slug}{lang}.md" for lang in files}
+
+
 def _number(arg: str) -> str:
     m = re.fullmatch(r"(?:ADR-)?(\d{3})", arg.strip())
     if not m:
@@ -232,17 +254,22 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
     files_a, files_b = adr_files(root, a), adr_files(root, b)
     if not files_a:
         raise CallerError(f"ADR-{a} has no file under {ADR_DIR}/")
+    derived = _slug_name(root, b, files_a) if int(b) >= topics_lib.FIRST_TOPIC_NUMBER else {}
     if a == b:
-        raise CallerError("FROM and TO are the same ADR")
+        if not derived or all(derived[lang] == name for lang, name in files_a.items()):
+            raise CallerError(f"ADR-{a}'s file names already follow its English title "
+                              f"(or it has none); FROM and TO are the same ADR")
+        files_b = {}
     merge = bool(files_b)
     plan = Plan()
-    # File names: ADR-a's become ADR-b's (renumbering keeps the slug).
+    # File names: ADR-a's become ADR-b's: the English title's slug from 100
+    # up, the old slug below.
     name_map: dict[str, str] = {}
     for lang, name in files_a.items():
         if merge:
             target = files_b.get(lang) or files_b.get("") or next(iter(files_b.values()))
         else:
-            target = f"{b}{name[3:]}"
+            target = derived.get(lang) or f"{b}{name[3:]}"
         name_map[name] = target
         if merge:
             plan.removals.append((ADR_DIR / name).as_posix())
@@ -557,8 +584,11 @@ def report_new(plan: Plan, dry_run: bool) -> int:
     for rel in plan.texts:
         print(f"{verb} {rel}", file=sys.stderr)
     if not dry_run:
-        print("Next: fill in both files (.agents/skills/vibe-adr-writing/SKILL.md), "
-              "then run make adr-index", file=sys.stderr)
+        print("Next: regenerate the indexes (make adr-new does this for you): "
+              "make adr-index planning-index; "
+              "python3 scripts/tools/dx/generate_doc_map.py --generate --lang all. "
+              "Then fill in both files (.agents/skills/vibe-adr-writing/SKILL.md).",
+              file=sys.stderr)
     return EXIT_OK
 
 

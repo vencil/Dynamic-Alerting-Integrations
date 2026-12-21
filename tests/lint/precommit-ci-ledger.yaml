@@ -44,11 +44,6 @@ hooks:
     pytest:
     - tests/lint/test_check_workload_closure_drift.py
     - tests/dx/test_paired_trend_watch.py
-- id: adr-index-check
-  category: b
-  evidence:
-    pytest:
-    - tests/dx/test_generate_adr_index.py
 - id: planning-index-check
   category: b
   evidence:

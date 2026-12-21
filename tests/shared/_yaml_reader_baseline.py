@@ -137,6 +137,8 @@ ALLOWED = {
             "packs go through da-read prometheus-rules"),
     ('scripts/tools/lint/check_property_coverage.py', 'main'):
         (1, "the property-test coverage manifest, this lint's own data"),
+    ('scripts/tools/lint/check_scheduled_failure_report.py', 'load_workflow'):
+        (1, 'GitHub workflows; read by GitHub Actions, no Go consumer'),
     ('scripts/tools/lint/check_tool_registry_jsx_parity.py', 'load_registry'):
         (1, "docs/assets/tool-registry.yaml, the repo's own tool catalogue"),
     ('scripts/tools/lint/check_exporter_queries.py', 'load_queries'):

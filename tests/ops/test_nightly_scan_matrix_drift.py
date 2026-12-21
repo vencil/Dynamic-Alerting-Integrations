@@ -212,6 +212,7 @@ import _lib_engine  # noqa: E402
 import check_iac_helm as _iac  # noqa: E402
 from check_image_pin_capability import iter_containers  # noqa: E402
 from _workflow_steps import load_workflow  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 
 def _extractor_module():
@@ -1689,7 +1690,7 @@ def test_the_registry_buckets_scan_every_platform_of_their_own_matrix_ref() -> N
             f"{job_name}: the scan reads steps.dockerhub-login.outcome; without that "
             "login step the outcome is empty and the account's credentials are never used")
         names = [s.get("name") for s in steps]
-        installs = [s for s in steps if s.get("run") == "bash .devcontainer/install-trivy.sh"]
+        installs = [s for s in steps if s.get("run") == "bash scripts/ops/install_tool.sh trivy"]
         assert len(installs) == 1 and names.index(installs[0]["name"]) < names.index(scans[0]["name"]), (
             f"{job_name} must install the pinned Trivy once, before the scan")
         summ = [s for s in steps if "summarize_trivy_cve.sh" in str(s.get("run", ""))]
@@ -3251,7 +3252,7 @@ def _dockerfile_contexts() -> dict[str, str]:
 
 def _make_recipe(target: str) -> list[str]:
     """Recipe lines of a Makefile target (tab-indented lines after `<target>:`)."""
-    lines = (ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
+    lines = _lib_makefile.text(ROOT).splitlines()
     out: list[str] = []
     seen = False
     for line in lines:

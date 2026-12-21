@@ -73,3 +73,44 @@ tests:
       - eval_time: 11m
         alertname: Custom_threshold__order_queue_depth__gt__w5m__for1m
         exp_alerts: []
+
+  # ── shop-z emits the same metric but declares no custom alert: the metric
+  #    side keeps the declaring tenant only. shop-a fires exactly as in the
+  #    first case; shop-z has no custom:metric series and no alert. ──
+  - interval: 15s
+    input_series:
+      - series: 'order_queue_depth{tenant="shop-a", namespace="shop", pod="api-7c9-x"}'
+        values: '1500x48'
+      - series: 'order_queue_depth{tenant="shop-z", namespace="shop-z", pod="api-1a2-y"}'
+        values: '9000x48'
+      - series: 'user_threshold{component="custom", metric="order_queue_depth", recipe_id="threshold__order_queue_depth__gt__w5m__for1m", tenant="shop-a", severity="warning", name="queue_depth_high"}'
+        values: '1000x48'
+      - series: 'tenant_metadata_info{tenant="shop-a", runbook_url="http://rb/shop", owner="team-shop", tier="gold"}'
+        values: '1x48'
+    promql_expr_test:
+      - expr: 'custom:metric:threshold__order_queue_depth__gt__w5m__for1m'
+        eval_time: 11m
+        exp_samples:
+          - labels: 'custom:metric:threshold__order_queue_depth__gt__w5m__for1m{tenant="shop-a", version="default"}'
+            value: 1500
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: Custom_threshold__order_queue_depth__gt__w5m__for1m
+        exp_alerts:
+          - exp_labels:
+              alert_source: tenant
+              maintenance: mute
+              component: custom
+              severity: warning
+              tenant: shop-a
+              recipe: threshold
+              name: queue_depth_high
+              version: default
+            exp_annotations:
+              summary: "Custom alert [queue_depth_high] for shop-a"
+              summary_zh: "shop-a 的自訂告警 [queue_depth_high] 觸發"
+              description: "threshold on order_queue_depth: value 1500.00 crossed the configured threshold"
+              description_zh: "order_queue_depth 的 threshold: 值 1500.00 已越過設定閾值"
+              runbook_url: "http://rb/shop"
+              owner: team-shop
+              tier: gold

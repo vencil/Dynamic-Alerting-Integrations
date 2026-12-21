@@ -42,7 +42,6 @@ def _pin(name: str) -> str:
 
 _HELM = _pin("HELM")
 _NODE = _pin("NODE")
-_GOLANGCI = _pin("GOLANGCI_LINT")
 
 # hadolint's pin is not in the script: it reads toolchain/hadolint.env (#3627).
 _HADOLINT_SRC = "toolchain/hadolint.env"
@@ -57,12 +56,14 @@ def _env_pin(name: str, src: str = _HADOLINT_SRC) -> str:
 
 _HADOLINT = _env_pin("HADOLINT_VERSION")
 
-# kube-linter, pint and promtool: pins read from the files that own them (#3611).
+# kube-linter, pint, promtool (#3611) and golangci-lint (#5052): pins read
+# from toolchain/<tool>.env.
 _OWNED_PIN_SRCS = ("toolchain/kube-linter.env", "toolchain/pint.env",
-                   ".devcontainer/install-promtool.sh")
+                   "toolchain/promtool.env", "toolchain/golangci-lint.env")
 _KUBE_LINTER = _env_pin("KUBE_LINTER_VERSION", _OWNED_PIN_SRCS[0])
 _PINT = _env_pin("PINT_VERSION", _OWNED_PIN_SRCS[1])
-_PROMTOOL = _env_pin("PROM_VERSION", _OWNED_PIN_SRCS[2])
+_PROMTOOL = _env_pin("PROMTOOL_VERSION", _OWNED_PIN_SRCS[2])
+_GOLANGCI = _env_pin("GOLANGCI_LINT_VERSION", _OWNED_PIN_SRCS[3])
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="cloud-only script (bash)")
 
@@ -107,7 +108,7 @@ _INSTALL_SAID = "stand-in pre-commit install ran"
 
 def _run(root: Path, repo: Path, marker_text: str | None, pre_commit_install_rc: int = 0,
          pre_commit: bool = True, real_pre_commit: bool = False,
-         helm: str = _HELM, golangci: str = _GOLANGCI, hadolint: str | None = _HADOLINT,
+         helm: str = _HELM, golangci: str | None = _GOLANGCI, hadolint: str | None = _HADOLINT,
          curl: "str | bytes" = "fail", tool_bin_on_path: bool = False,
          kube_linter: str | None = _KUBE_LINTER, pint: str | None = _PINT,
          promtool: str | None = _PROMTOOL, node: str | None = _NODE):
@@ -135,9 +136,9 @@ def _run(root: Path, repo: Path, marker_text: str | None, pre_commit_install_rc:
         stub.write_text(f'#!/bin/sh\necho "$*" >> "{root / tool}.calls"\n{rc}exit 0\n',
                         encoding="utf-8")
         stub.chmod(0o755)
-    reports = {"helm": f"v{helm}+gstub",
-               "golangci-lint": f"golangci-lint has version {golangci} built with stub"}
-    owned = {"hadolint": (hadolint, lambda v: f"Haskell Dockerfile Linter {v.removeprefix('v')}"),
+    reports = {"helm": f"v{helm}+gstub"}
+    owned = {"golangci-lint": (golangci, lambda v: f"golangci-lint has version {v} built with stub"),
+             "hadolint": (hadolint, lambda v: f"Haskell Dockerfile Linter {v.removeprefix('v')}"),
              "kube-linter": (kube_linter, lambda v: v.removeprefix("v")),
              "pint": (pint, lambda v: f"{v} (revision: stub)"),
              "promtool": (promtool, lambda v: f"promtool, version {v} (branch: stub)"),
@@ -624,14 +625,20 @@ _OWNED = {
     "pint": ("pint", _OWNED_PIN_SRCS[1], "PINT_VERSION", "PINT_SHA256",
              lambda v: f"/download/v{v}/pint-{v}-linux-amd64.tar.gz",
              lambda v: "pint-linux-amd64"),
-    "promtool": ("promtool", _OWNED_PIN_SRCS[2], "PROM_VERSION", "PROM_SHA256",
+    "promtool": ("promtool", _OWNED_PIN_SRCS[2], "PROMTOOL_VERSION", "PROMTOOL_SHA256",
                  lambda v: f"/download/v{v}/prometheus-{v}.linux-amd64.tar.gz",
                  lambda v: f"prometheus-{v}.linux-amd64/promtool"),
+    "golangci-lint": ("golangci", _OWNED_PIN_SRCS[3], "GOLANGCI_LINT_VERSION",
+                      "GOLANGCI_LINT_SHA256",
+                      lambda v: f"/download/v{v}/golangci-lint-{v}-linux-amd64.tar.gz",
+                      lambda v: f"golangci-lint-{v}-linux-amd64/golangci-lint"),
 }
-_OWNED_PIN = {"kube-linter": _KUBE_LINTER, "pint": _PINT, "promtool": _PROMTOOL}
+_OWNED_PIN = {"kube-linter": _KUBE_LINTER, "pint": _PINT, "promtool": _PROMTOOL,
+              "golangci-lint": _GOLANGCI}
 _OWNED_REPORT = {"kube-linter": lambda v: v.removeprefix("v"),
                  "pint": lambda v: f"{v} (revision: stub)",
-                 "promtool": lambda v: f"promtool, version {v} (branch: stub)"}
+                 "promtool": lambda v: f"promtool, version {v} (branch: stub)",
+                 "golangci-lint": lambda v: f"golangci-lint has version {v} built with stub"}
 
 
 def _set_owned_pin(repo: Path, tool: str, name: str, value: str) -> None:

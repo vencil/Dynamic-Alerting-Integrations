@@ -12,10 +12,14 @@ Pinned contracts
    title gives its file name, its status is one line in both files. It
    exempts the old numbers, and refuses an ``issued`` below an existing ADR.
 4. ``issued_regressions`` refuses an ``issued`` lower than at the base
-   revision, or a topic removed since; a base without topics.yaml passes.
+   revision, or a topic (or the whole file) removed since; a base without
+   topics.yaml passes; a base that does not resolve raises. No number is
+   held by two ADRs.
 5. ``adr_refs.py new`` issues ``issued + 1``, writes both skeletons (which
    then keep every convention) and raises ``issued``; it refuses an unknown
    topic, a full range and a number that already has a file.
+6. ``adr_refs.py move`` to a number of 100+ names the files after the English
+   title; ``move ADR-n ADR-n`` renames them after a title change.
 """
 from __future__ import annotations
 
@@ -182,38 +186,36 @@ class TestIssuedRegressions:
     def test_lower_than_base(self, repo):
         self._commit(repo, TOPICS)
         now = _topics(TOPICS.replace("issued: 300  #", "issued: 299  #"))
-        [line] = gai.issued_regressions(now, repo / "docs/adr", "HEAD")
+        [line] = gai.issued_regressions(now, repo / "docs/adr", ("HEAD", "HEAD"))
         assert "from 300 at HEAD to 299" in line
 
     def test_topic_removed(self, repo):
         self._commit(repo, TOPICS)
         now = [t for t in _topics() if t.id != "api"]
-        [line] = gai.issued_regressions(now, repo / "docs/adr", "HEAD")
-        assert "'api'" in line and "removed" in line
+        [line] = gai.issued_regressions(now, repo / "docs/adr", ("HEAD", "HEAD"))
+        assert "'api'" in line and "is gone" in line
 
     def test_equal_or_higher_passes(self, repo):
         self._commit(repo, TOPICS)
-        assert gai.issued_regressions(_topics(), repo / "docs/adr", "HEAD") == []
+        assert gai.issued_regressions(_topics(), repo / "docs/adr", ("HEAD", "HEAD")) == []
         higher = _topics(TOPICS.replace("issued: 300  #", "issued: 305  #"))
-        assert gai.issued_regressions(higher, repo / "docs/adr", "HEAD") == []
+        assert gai.issued_regressions(higher, repo / "docs/adr", ("HEAD", "HEAD")) == []
 
     def test_base_without_the_file_passes(self, repo):
         (repo / "README").write_text("x", encoding="utf-8")
         _git(repo, "add", "-A")
         _git(repo, "commit", "-qm", "x")
-        assert gai.issued_regressions(_topics(), repo / "docs/adr", "HEAD") == []
+        assert gai.issued_regressions(_topics(), repo / "docs/adr", ("HEAD", "HEAD")) == []
 
-    def test_outside_git_passes(self, tmp_path):
-        assert gai.issued_regressions(_topics(), tmp_path, "HEAD") == []
+    def test_deleted_topics_file_is_a_regression(self, repo):
+        self._commit(repo, TOPICS)
+        [a, b] = gai.issued_regressions([], repo / "docs/adr", ("HEAD", "HEAD"))
+        assert "is gone" in a and "is gone" in b
 
-    def test_base_ref_from_environment(self, monkeypatch):
-        monkeypatch.delenv("LINT_DIFF_BASE", raising=False)
-        monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
-        assert gai._base_ref() == "HEAD"
-        monkeypatch.setenv("GITHUB_BASE_REF", "main")
-        assert gai._base_ref() == "origin/main"
-        monkeypatch.setenv("LINT_DIFF_BASE", "abc123")
-        assert gai._base_ref() == "abc123"
+    def test_unresolvable_base_fails_closed(self, monkeypatch):
+        monkeypatch.setenv("LINT_DIFF_BASE", "no-such-ref-5054")
+        with pytest.raises(gai.DiffBaseMissingError):
+            gai.issued_regressions(_topics(), Path(gai.ADR_DIR))
 
 
 # --------------------------------------------------------------------------
@@ -278,3 +280,52 @@ class TestNew:
         (tree / "docs/adr/301-other.md").write_text("x", encoding="utf-8")
         with pytest.raises(CallerError, match="ADR-301 already has 301-other.md"):
             adr_refs.plan_new(tree, "api", "X", "", TODAY)
+
+
+# --------------------------------------------------------------------------
+# 6. adr_refs.py move: the slug follows the English title from 100 up
+# --------------------------------------------------------------------------
+def _adr(num: str, en_title: str) -> "dict[str, str]":
+    return {
+        "zh": f'---\ntitle: "ADR-{num}: 中文"\n---\n\n# ADR-{num}: 中文\n',
+        "en": f'---\ntitle: "ADR-{num}: {en_title}"\n---\n\n# ADR-{num}: {en_title}\n',
+    }
+
+
+def _move_repo(repo: Path, num: str, slug: str, en_title: str) -> None:
+    a = _adr(num, en_title)
+    (repo / f"docs/adr/{num}-{slug}.md").write_text(a["zh"], encoding="utf-8")
+    (repo / f"docs/adr/{num}-{slug}.en.md").write_text(a["en"], encoding="utf-8")
+    (repo / "docs/guide.md").write_text(f"See [it](adr/{num}-{slug}.md) and ADR-{num}.\n",
+                                        encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "x")
+
+
+class TestMoveSlug:
+    def test_renumber_into_a_topic_takes_the_english_slug(self, repo):
+        _move_repo(repo, "042", "old-slug", "Immutable shards")
+        assert adr_refs.main(["move", "ADR-042", "ADR-200"], repo) == 0
+        assert (repo / "docs/adr/200-immutable-shards.md").is_file()
+        assert (repo / "docs/adr/200-immutable-shards.en.md").is_file()
+        assert "(adr/200-immutable-shards.md) and ADR-200." in (repo / "docs/guide.md").read_text()
+
+    def test_same_number_renames_after_a_title_change(self, repo):
+        _move_repo(repo, "200", "old-title", "New title")
+        assert adr_refs.main(["move", "ADR-200", "ADR-200"], repo) == 0
+        assert sorted(p.name for p in (repo / "docs/adr").glob("200-*")) == [
+            "200-new-title.en.md", "200-new-title.md"]
+        assert "(adr/200-new-title.md) and ADR-200." in (repo / "docs/guide.md").read_text()
+
+    def test_same_number_with_nothing_to_rename_is_refused(self, repo):
+        _move_repo(repo, "200", "new-title", "New title")
+        with pytest.raises(CallerError, match="already follow"):
+            adr_refs.main(["move", "ADR-200", "ADR-200"], repo)
+
+
+class TestDuplicateNumber:
+    def test_two_adrs_with_one_number(self):
+        a = _entry("017", "alpha", en=False)
+        b = _entry("017", "beta", en=False)
+        [line] = gai.convention_problems([a, b], _topics())
+        assert "both 017-alpha.md and 017-beta.md" in line

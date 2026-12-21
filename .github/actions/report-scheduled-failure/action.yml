@@ -1,0 +1,55 @@
+# The one way a workflow reports its own failure: open, or comment on, one
+# tracking issue through scripts/ops/file_failure_issue.py (its docstring is
+# the behaviour: title-prefix match, streak, labels; it never closes one).
+#
+# This action fetches the script and the two libraries it imports by itself,
+# into .report-scheduled-failure/, so it works in a job that checked out only
+# this action's directory — the shape every scheduled workflow uses: a
+# separate job that `needs` the others, runs only `if: failure() &&
+# github.event_name == 'schedule'`, and alone holds `issues: write`
+# (scripts/tools/lint/check_scheduled_failure_report.py holds that shape).
+name: Report a workflow failure
+description: Open, or comment on, the one tracking issue for this workflow's failure (scripts/ops/file_failure_issue.py).
+inputs:
+  title-prefix:
+    description: What the tracking issue's title starts with; an open issue (labels bug + ci) with this prefix gets a comment instead of a sibling.
+    required: true
+  body:
+    description: The new issue's body (what failed, how to triage); the run URL and the workflow's name are appended.
+    required: true
+  streak:
+    description: File only after this many failed completed runs in a row on the same branch (this one included).
+    default: "1"
+  priority:
+    description: Priority label of a newly opened issue (P0, P1 or P2).
+    default: "P2"
+runs:
+  using: composite
+  steps:
+    # The script imports scripts/tools/_lib_exitcodes.py, which imports
+    # _lib_compat.py; a sparse checkout without them cannot start it
+    # (tests/ops/test_file_failure_issue.py runs it from exactly this set).
+    - name: Fetch the reporter
+      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      with:
+        path: .report-scheduled-failure
+        sparse-checkout: |
+          scripts/ops/file_failure_issue.py
+          scripts/tools/_lib_exitcodes.py
+          scripts/tools/_lib_compat.py
+        sparse-checkout-cone-mode: false
+        persist-credentials: false
+
+    - name: Open or comment on the tracking issue
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TITLE_PREFIX: ${{ inputs.title-prefix }}
+        BODY: ${{ inputs.body }}
+        STREAK: ${{ inputs.streak }}
+        PRIORITY: ${{ inputs.priority }}
+      run: |
+        set -euo pipefail
+        printf '%s\n' "$BODY" \
+          | python3 -X utf8 "$GITHUB_WORKSPACE/.report-scheduled-failure/scripts/ops/file_failure_issue.py" \
+              --title-prefix "$TITLE_PREFIX" --streak "$STREAK" --priority "$PRIORITY"

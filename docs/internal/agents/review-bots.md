@@ -23,7 +23,7 @@ lang: zh
 | 每次審查有檔數上限，本 repo 是 **100 檔**：超過時整支 PR 不審，只留 `Review skipped — Too many files!`（「239 files, which is 139 over the limit of 100」）。官方文件寫 OSS 方案依專案為 100–300 檔、另有付費的隨選審查（上限 500 檔） | 2026-12-20（`User`，實跑） | [#5061](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/5061) 的 CodeRabbit 留言；[Plans](https://docs.coderabbit.ai/management/plans) 的 Files/review 欄 |
 | PR 頁面的 **Merge Risk 橫幅停在被審過的那個 commit**，修完仍寫舊 finding。force-push／squash 後該 commit 可能已不在分支上 | 2026（`User`） | [#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830)：`git merge-base --is-ancestor <橫幅 sha> HEAD` rc 1 |
 
-⇒ 判斷方式：看作者型別，不看你用哪個工具開 PR；橫幅讀成「被審當時」的狀態，不是現況。agent 開的 PR 預設不超過 100 檔（本 repo 實測的上限），更大的改動拆成多支；必須超過時（例如一次性的機械改名），改在 PR 留言 `/gemini review`（第 2 節）。
+⇒ 判斷方式：看作者型別，不看你用哪個工具開 PR；橫幅讀成「被審當時」的狀態，不是現況。agent 開的 PR 預設不超過 100 檔（本 repo 實測的上限），更大的改動拆成多支；必須超過時（例如一次性的機械改名），改在 PR 留言 `/gemini review`（第 4 節）。
 
 ## 2. Resolve review thread
 

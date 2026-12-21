@@ -33,6 +33,9 @@ package config
 //   - the alertname is the static shape slug; humans read the `name` label
 //   - ratio guards division by zero with `(denominator > 0)` → empty vector, no +Inf
 //   - absence self-scopes off custom:threshold:{id} (only declaring tenants have it)
+//   - every metric-side record keeps only the tenants that declared the shape
+//     (declaredOnly), so the recorded series grow with the declarations, not
+//     with every tenant that happens to emit the metric
 //
 // Which entries exist, whether each is served, its recipe_id and severities
 // are the exporter's (CustomAlertEntries); this file only emits rule text.
@@ -76,7 +79,14 @@ const forecastMinSamples = 3
 // are a different set of labels — a new Alertmanager identity, and the one
 // an `alert_source="tenant"` matcher selects. A level-2 pack's alerts are
 // missed by that matcher, so a pack below this level is named stale.
-const CustomAlertSemantics = 3
+//
+// Level 4: the metric side records only the tenants that declare the shape
+// (declaredOnly). A declared tenant's threshold, rate, ratio and slo_burn_rate
+// alerts fire as before, but a forecast reads a base that holds only what was
+// recorded while the tenant declared it: a tenant newly declaring a forecast
+// shape another tenant already uses starts with no base history and waits on
+// the cold-start gate, where at level 3 the base already held its samples.
+const CustomAlertSemantics = 4
 
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
@@ -490,10 +500,65 @@ func thresholdRow(id, sev string) string {
 // one alert of that one tenant pauses for the reload window, nothing else
 // changes.
 func thresholdRecord(id, metric string) orderedMap {
-	rows := `max by(` + thresholdJoinKey + `, name, mode) ` +
-		`(user_threshold{component="custom", metric="` + metric + `", recipe_id="` + id + `"})`
+	rows := `max by(` + thresholdJoinKey + `, name, mode) (` + declaredRows(id, metric) + `)`
 	inner := rows + ` and on(` + thresholdJoinKey + `) (count by(` + thresholdJoinKey + `) (` + rows + `) == 1)`
 	return record("custom:threshold:"+id, normVersion(inner))
+}
+
+// declaredRows selects the user_threshold rows the exporter serves for shape
+// id: one per (tenant, severity) that declared it, served or silent. A
+// switched-off declaration (`threshold: disable`) serves none.
+func declaredRows(id, metric string) string {
+	return `user_threshold{component="custom", metric="` + metric + `", recipe_id="` + id + `"}`
+}
+
+// sideRecord is one metric-side record as a kind builds it (recipeKind.metricSide):
+// its name and expression, unfiltered, and history — the range another record
+// of the shape reads it over ("" when it is only read at the evaluation
+// instant), so declaredOnly keeps it recorded through that range.
+type sideRecord struct {
+	name, expr, history string
+}
+
+// declaredOnly is expr kept to the tenants that declared shape id. The core
+// joins the metric side on(tenant) with custom:threshold:{id}, which only a
+// declaring tenant has a row of, so a metric-side series of any other tenant
+// is recorded and never read; filtering here makes the recorded series grow
+// with the declarations instead of with every tenant emitting the metric.
+//
+// The set is the raw user_threshold rows (declaredRows), not
+// custom:threshold:{id}: the replica-disagreement guard of thresholdRecord
+// may drop a key for a reload window, and the core is dropped then anyway,
+// but a history the forecast reads over its lookback would get a hole. The
+// match is on(tenant) alone: the rows are one per tenant (no `da_cluster`),
+// the metric side is one per (tenant, da_cluster), and `and` keeps the left
+// side's labels, so every cluster of a declaring tenant stays as it was.
+//
+// For a record read only at the instant, the core holds exactly when it held
+// unfiltered: it needs the tenant's threshold row now, and with a row the
+// filter keeps the series. A record read over a range (history) keeps the
+// tenants seen declaring within the last `history`, so a gap in the rows
+// shorter than that — an exporter restart, a declaration switched off and
+// back on — leaves the history unbroken. The forecast base passes the
+// contract's lookback floor, not its lookback: the set is the raw
+// user_threshold rows, scraped far more often than the base is recorded, and
+// reading them over a lookback of up to two days at every evaluation would
+// cost more than the predict_linear it guards. The base goes on being
+// recorded for up to the floor after the last row, then stops for the rest
+// of the gap. Prometheus does not drop the samples recorded before it: on
+// return, those still inside the lookback count toward the cold-start gate
+// and predict_linear fits across the hole, so the alert can resume at once
+// on fewer points. The gate holds it quiet only while the lookback holds no
+// more than forecastMinSamples of them: a newly declared shape, or a gap
+// that outlasted the floor and the lookback together.
+func declaredOnly(expr, id, metric, history string) string {
+	set := declaredRows(id, metric)
+	if history != "" {
+		set = "count_over_time(" + set + "[" + history + "])"
+	}
+	// expr is kept verbatim (not re-indented): the record reads as the
+	// unfiltered expression and the one filter after it.
+	return "(\n" + expr + "\n)\nand on(tenant)\n  " + set
 }
 
 // instanceAgg is the aggregation over a group's instances that realises the
@@ -525,12 +590,12 @@ func instanceAgg(sh customAlertShape) string {
 // metricRecord is the one custom:metric:{id} record of a kind whose metric
 // side it is (metricExprRecipe). A recipe without one fails loudly (as
 // instanceAgg does), never as an empty expression Prometheus refuses.
-func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
+func metricRecord(id string, sh customAlertShape, sel string) sideRecord {
 	k, ok := recipeKinds[sh.Recipe].(metricExprRecipe)
 	if !ok {
 		panic(fmt.Sprintf("metricRecord: recipe %q has no metric side", sh.Recipe))
 	}
-	return record("custom:metric:"+id, normVersion(k.metricExpr(sh, sel, gbSuffix(sh.GroupBy))))
+	return sideRecord{name: "custom:metric:" + id, expr: normVersion(k.metricExpr(sh, sel, gbSuffix(sh.GroupBy)))}
 }
 
 // forecastInstanceBase prefixes the per-instance base record of a raw-mode
@@ -560,7 +625,7 @@ const forecastInstanceBase = "custom:fcinst:"
 // cold-start gate holds it until each instance has its own samples.
 //
 // Raw mode, tenant_total: custom:fcbase:{id} is the tenant's sum, predicted.
-func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) {
+func forecastRecords(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
 	hs, err := durationSeconds(sh.Horizon)
 	if err != nil {
 		return nil, err
@@ -599,7 +664,10 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]any, error) 
 			"  and\n" +
 			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
 	}
-	return []any{record(base, baseInner), record("custom:metric:"+id, normVersion(predictInner))}, nil
+	return []sideRecord{
+		{name: base, expr: baseInner, history: contract.Forecast.LookbackFloor},
+		{name: "custom:metric:" + id, expr: normVersion(predictInner)},
+	}, nil
 }
 
 // sloTier is the contract's (long window, short window, bad-event factor) for
@@ -617,8 +685,8 @@ func sloTier(sev string) (long, short string, factor int, err error) {
 // absolute bad-event count per short window, each per cluster (numerator and
 // denominator alike, so a ratio is one cluster's own). No maintenance `unless`
 // — measurement is never suppressed (guardrail #4), only the core is.
-func sloBurnRecords(id string, sh customAlertShape, sel string) []any {
-	var out []any
+func sloBurnRecords(id string, sh customAlertShape, sel string) []sideRecord {
+	var out []sideRecord
 	g := gbSuffix(sh.GroupBy) // slo takes no group_by: the cluster alone
 	var long, short []string
 	for _, t := range contract.SloBurnRate.Tiers {
@@ -634,10 +702,11 @@ func sloBurnRecords(id string, sh customAlertShape, sel string) []any {
 		inner := "sum by(tenant" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, w)) + ")\n" +
 			"  /\n" +
 			"(sum by(tenant" + g + ") (" + tenantRead(sh.Denominator, sel, overRange("rate", sh.Denominator, w)) + ") > 0)"
-		out = append(out, record("custom:metric:"+id+":"+w, normVersion(inner)))
+		out = append(out, sideRecord{name: "custom:metric:" + id + ":" + w, expr: normVersion(inner)})
 	}
 	for _, w := range short {
-		out = append(out, record("custom:bad:"+id+":"+w, normVersion("sum by(tenant"+g+") ("+tenantRead(sh.Metric, sel, overRange("increase", sh.Metric, w))+")")))
+		out = append(out, sideRecord{name: "custom:bad:" + id + ":" + w,
+			expr: normVersion("sum by(tenant" + g + ") (" + tenantRead(sh.Metric, sel, overRange("increase", sh.Metric, w)) + ")")})
 	}
 	return out
 }
@@ -786,8 +855,9 @@ func alertRule(id string, sh customAlertShape, k recipeKind, sev, sel string) or
 }
 
 // emitShape emits (recording rules, alert rules) for one shape: the
-// threshold record, the recipe's metric side (skipped for `==` unless the
-// recipe builds it for every op), a core per severity, an alert per severity.
+// threshold record, the recipe's metric side kept to the declaring tenants
+// (declaredOnly; skipped for `==` unless the recipe builds it for every op), a
+// core per severity, an alert per severity.
 func emitShape(id string, sh customAlertShape, sevs []string) ([]any, []any) {
 	k := mustKindOf(sh.Recipe)
 	sel := sh.selector()
@@ -797,7 +867,9 @@ func emitShape(id string, sh customAlertShape, sevs []string) ([]any, []any) {
 		if err != nil {
 			panic(err) // forecast: the horizon enum is single-unit; a contract bug
 		}
-		recording = append(recording, ms...)
+		for _, r := range ms {
+			recording = append(recording, record(r.name, declaredOnly(r.expr, id, sh.Metric, r.history)))
+		}
 	}
 	for _, sev := range sevs {
 		core, err := k.core(id, sh, sev, sel)

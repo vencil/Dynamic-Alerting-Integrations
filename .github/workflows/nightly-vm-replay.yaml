@@ -45,8 +45,8 @@ name: Nightly VM Replay Staleness
 #   - VM_REPLAY_REQUIRE=1 → a missing dependency makes the module HARD-FAIL
 #     (pytest.fail) instead of skipping to green; `-rs` surfaces any residual
 #     skip in the log.
-#   - Failure handling mirrors nightly-race: a scheduled failure auto-opens a
-#     triage issue (manual dispatch failures don't spam issues).
+#   - A scheduled failure opens, or comments on, one triage issue (the
+#     report-failure job); a manual dispatch is watched live.
 
 on:
   schedule:
@@ -57,7 +57,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   # Schedule + dispatch on the same ref serialize rather than parallelize —
@@ -116,35 +115,18 @@ jobs:
       # usually restores the entries ci.yml runs already populated. Both
       # install steps here are HARD on purpose (fail-closed; a partial cache
       # post-save can't happen because a failed step fails the job before the
-      # post-job cache save).
-      - name: Cache pinned binary downloads (promtool)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      # post-job cache save). promtool: toolchain/promtool.env, through the
+      # same action as ci.yml.
+      - name: Install promtool
+        uses: ./.github/actions/install-tool
         with:
-          path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-promtool-${{ hashFiles('k8s/03-monitoring/deployment-prometheus.yaml') }}
+          tool: promtool
 
       - name: Cache pinned binary downloads (vmutils)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-vmutils
           key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
-
-      - name: Install promtool
-        run: |
-          set -euo pipefail
-          PROM_VERSION=3.17.0
-          # Pinned SHA-256 of prometheus-${PROM_VERSION}.linux-amd64.tar.gz (upstream
-          # sha256sums.txt) — keep in sync with ci.yml when re-pinning.
-          PROM_SHA256=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
-          DL="$HOME/.cache/vibe-ci-downloads"
-          mkdir -p "$DL"
-          if [ ! -f "$DL/prometheus-${PROM_VERSION}.tgz" ]; then
-            curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROM_VERSION}/prometheus-${PROM_VERSION}.linux-amd64.tar.gz" -o "$DL/prometheus-${PROM_VERSION}.tgz"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/prometheus-${PROM_VERSION}.tgz" "$PROM_SHA256"
-          tar xzf "$DL/prometheus-${PROM_VERSION}.tgz" -C /tmp
-          sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
-          promtool --version
 
       - name: Install vmalert (from the pinned vmutils tarball)
         run: |
@@ -179,40 +161,34 @@ jobs:
           pip install pytest pyyaml -c requirements/ci-constraints.txt
           python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v -rs
 
-      # Failure → auto-open a triage issue. Schedule only: a manual dispatch
-      # failure is being watched live, no issue spam. Dedupe rationale: a
-      # rotted harness/pin fails for the SAME reason night after night, so
-      # re-filing would mint one duplicate P2 per night — an open issue with
-      # the same title prefix gets a "still failing" comment instead of a
-      # sibling.
-      #
-      # This comment used to claim nightly-race "deliberately has NO dedupe
-      # ... because each race flake is a distinct test's signal". That was
-      # wrong twice over and is corrected here rather than deleted, because it
-      # was read as a decision record and cost real triage time (#1275):
-      #   * The "deliberately/because" was never anyone's decision — the
-      #     originating PR (#1123) only recorded the OBSERVATION that
-      #     nightly-race created unconditionally. The rationale was inferred
-      #     while building THIS workflow and then read back as intent.
-      #   * The premise is false. #1213/#1230/#1258/#1263/#1272 were five
-      #     nights of the SAME test failing for the SAME reason, and none was
-      #     a data race. nightly-race now dedupes too (#1275).
-      # If you find yourself explaining another workflow's design in a comment
-      # here, state what you observed, not why you think they did it.
-      - name: Open issue on failure
-        if: failure() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # scripts/ops/file_failure_issue.py: the one copy of "comment on the
-        # open issue or open one" (#5021 PR-4); this step passes only the
-        # title prefix and the triage text.
-        run: |
-          python3 scripts/ops/file_failure_issue.py \
-            --title-prefix 'Nightly VM replay staleness bench failed' <<'EOF'
-          Nightly `vmalert -replay` staleness bench (`tests/rulepacks/test_vm_replay_staleness.py`, VM_REPLAY_REQUIRE=1) failed.
+  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
+  # watched live. The job alone holds `issues: write`
+  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure
+    needs: [vm-replay]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
+    # the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Fetch the reporter action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
 
-          ## Triage steps
-          1. Check WHICH pin tripped in the run log — a staleness band assert means VM engine timing drifted (image re-pin? engine bump without re-characterizing?); a promtool reference assert means the Prometheus-side fixture drifted; a provisioning step failure means infra, not signal.
-          2. Reproduce in a dev container: start a pinned vmsingle (`(. tests/rulepacks/vm_engine_version && docker run -d -p 8428:8428 "victoriametrics/victoria-metrics:v$VM_VERSION@$VMSINGLE_IMAGE_DIGEST" -retentionPeriod=100y)`), provide vmalert + promtool, then `VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v`.
-          3. A REAL timing drift = update the pinned bands AND docs/integration/victoriametrics-integration.md §3.2 together (the doc states the measured deltas).
-          EOF
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "Nightly VM replay staleness bench failed"
+          body: |
+            Nightly `vmalert -replay` staleness bench (`tests/rulepacks/test_vm_replay_staleness.py`, VM_REPLAY_REQUIRE=1) failed.
+
+            ## Triage steps
+            1. Check WHICH pin tripped in the run log — a staleness band assert means VM engine timing drifted (image re-pin? engine bump without re-characterizing?); a promtool reference assert means the Prometheus-side fixture drifted; a provisioning step failure means infra, not signal.
+            2. Reproduce in a dev container: start a pinned vmsingle (`(. tests/rulepacks/vm_engine_version && docker run -d -p 8428:8428 "victoriametrics/victoria-metrics:v$VM_VERSION@$VMSINGLE_IMAGE_DIGEST" -retentionPeriod=100y)`), provide vmalert + promtool, then `VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v`.
+            3. A REAL timing drift = update the pinned bands AND docs/integration/victoriametrics-integration.md §3.2 together (the doc states the measured deltas).

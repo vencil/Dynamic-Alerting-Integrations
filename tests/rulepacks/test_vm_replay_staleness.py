@@ -63,7 +63,7 @@ Determinism / faithfulness
   it) — NOT a stale marker; so a mid-series gap (TC1) and a series that simply ends (TC2)
   are both faithful Prometheus references.
 * The promtool reference fixtures are aligned to **promtool 3.x lookback semantics** (the
-  CI pin — see the nightly workflow's ``PROM_VERSION``): Prometheus 3.0 made the 5m
+  CI pin — ``toolchain/promtool.env``): Prometheus 3.0 made the 5m
   lookback window left-open, so a sample sitting EXACTLY on the window's lower boundary is
   excluded. TC2's flip therefore lands exactly at +600s (last sample +300s + 5m). On
   promtool **2.x** the boundary sample is still included → the +600s (10m) expectations

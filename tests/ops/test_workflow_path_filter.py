@@ -770,6 +770,27 @@ def test_the_import_lookup_always_includes_the_checkout_root(
     assert "zpkg/zlazy.py" in wpf.required_entries(repo, WORKFLOW, trace, tracked)
 
 
+@pytest.mark.skipif(shutil.which("make") is None, reason="make names the files it reads")
+def test_a_job_that_read_the_makefile_lists_every_file_make_reads_with_it(
+        repo: Path) -> None:
+    """make reads the files the Makefile includes on every run (#5021 PR-6b):
+    a trace recorded before the split names only `Makefile`, and the job's
+    assert would then fail on the first run that reads `make/*.mk`. A file
+    make does not read (not in the `include`) is not listed."""
+    (repo / "make").mkdir()
+    (repo / "Makefile").write_text("include make/za.mk\nall: ; @true\n", encoding="utf-8")
+    (repo / "make/za.mk").write_text("za: ; @true\n", encoding="utf-8")
+    (repo / "make/zstray.mk").write_text("zs: ; @true\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    tracked = frozenset(wpf.tracked_files(repo))
+    read = {"jobs": {"zjob": {"files": ["Makefile"], "import_dirs": []}}}
+    entries = wpf.required_entries(repo, WORKFLOW, read, tracked)
+    assert {"Makefile", "make/za.mk"} <= entries
+    assert "make/zstray.mk" not in entries
+    other = {"jobs": {"zjob": {"files": ["zdata/zx.txt"], "import_dirs": []}}}
+    assert "make/za.mk" not in wpf.required_entries(repo, WORKFLOW, other, tracked)
+
+
 def test_a_go_file_is_recorded_even_when_a_hand_written_pattern_covers_it() -> None:
     """Its package glob has to survive for the siblings the job did not read."""
     record = wpf.job_record({"zgo/za.go", "zdata/zx.txt"}, ["zgo/za.go", "zdata/**"])
@@ -1452,7 +1473,9 @@ def _repo_with_the_tools(tmp_path: Path, monkeypatch) -> Path:
                 "scripts/tools/_lib_yaml_strict.py",
                 # #3981: the writes go through the artifact entry
                 "scripts/tools/_lib_output.py", "scripts/tools/_lib_label.py",
-                "scripts/tools/_lib_atomic_write.py"):
+                "scripts/tools/_lib_atomic_write.py",
+                # #5021 PR-6b: a job that read the Makefile read what it includes
+                "scripts/tools/_lib_makefile.py"):
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, repo / rel)
     _git(repo, "init", "-q")
@@ -1523,7 +1546,8 @@ def test_the_generated_steps_measure_and_assert_end_to_end(
                              "scripts/tools/_lib_yaml_strict.py",
                              "scripts/tools/_lib_output.py",
                              "scripts/tools/_lib_label.py",
-                             "scripts/tools/_lib_atomic_write.py"} == block
+                             "scripts/tools/_lib_atomic_write.py",
+                             "scripts/tools/_lib_makefile.py"} == block
 
     # Second run: green.
     for script in (reset, job, check):
@@ -1840,6 +1864,12 @@ def test_the_cheap_verification_workflows_gate_on_nothing() -> None:
         assert set(pr) <= {"branches"} and "main" in pr.get("branches", ["main"]), \
             f"{name}: on.pull_request is narrowed: {pr!r}"
         for job_id, job in doc["jobs"].items():
+            # The scheduled-failure job (#5052 PR-3) verifies nothing: it
+            # uses the reporter action and runs nothing else.
+            steps = job.get("steps") or []
+            if any(s.get("uses") == "./.github/actions/report-scheduled-failure" for s in steps) \
+                    and not any("run" in s for s in steps):
+                continue
             assert "if" not in job, f"{name}: job {job_id} runs conditionally"
 
 

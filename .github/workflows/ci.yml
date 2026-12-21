@@ -380,22 +380,11 @@ jobs:
         run: |
           bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_retire_drift.py --ci
 
-      # Download-caches for the pinned tarballs this job curls (promtool /
-      # vmutils / vmsingle), one entry per artifact: a best-effort install
-      # sharing a key could post-save a partial entry that an exact hit never
-      # re-saves. Each verifies its SHA-256 on cached bytes too.
-      #
-      # promtool is a HARD step (its curl failure fails the job, so no
-      # post-save can capture a partial state). Its version is the deployed
-      # Prometheus' (tests/preview/test_promtool_pin_parity.py, #4958), so the
-      # deployment manifest's hash keys it; vmutils' version lives in the
+      # Download-caches for the pinned tarballs this job curls (vmutils /
+      # vmsingle), one entry per artifact: a best-effort install sharing a key
+      # could post-save a partial entry that an exact hit never re-saves. Each
+      # verifies its SHA-256 on cached bytes too. vmutils' version lives in the
       # tests/rulepacks/vm_engine_version pins SSOT → hashFiles keys it.
-      - name: Cache pinned binary downloads (promtool)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-promtool-${{ hashFiles('k8s/03-monitoring/deployment-prometheus.yaml') }}
-
       - name: Cache pinned binary downloads (vmutils)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -410,20 +399,13 @@ jobs:
           path: ~/.cache/vibe-dl-vmsingle
           key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
 
+      # promtool is a HARD install: toolchain/promtool.env, whose version is
+      # the deployed Prometheus' (tests/preview/test_promtool_pin_parity.py,
+      # #4958; `make renovate-fixup` moves it on the bump PR).
       - name: Install promtool
-        run: |
-          PROM_VERSION=3.17.0
-          # Pinned SHA-256 of prometheus-${PROM_VERSION}.linux-amd64.tar.gz (upstream sha256sums.txt).
-          PROM_SHA256=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
-          DL="$HOME/.cache/vibe-ci-downloads"
-          mkdir -p "$DL"
-          if [ ! -f "$DL/prometheus-${PROM_VERSION}.tgz" ]; then
-            curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROM_VERSION}/prometheus-${PROM_VERSION}.linux-amd64.tar.gz" -o "$DL/prometheus-${PROM_VERSION}.tgz"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/prometheus-${PROM_VERSION}.tgz" "$PROM_SHA256"
-          tar xzf "$DL/prometheus-${PROM_VERSION}.tgz" -C /tmp
-          sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
-          promtool --version
+        uses: ./.github/actions/install-tool
+        with:
+          tool: promtool
 
       # #4958: on a PR that moves the deployed Prometheus or the promtool pin,
       # and only there, the promtool above must be byte-identical to the
@@ -437,7 +419,7 @@ jobs:
       # #4929: the promtool above is the version we SHIP; this one is the oldest
       # Prometheus a BYO user may run (toolchain/prometheus-floor.env, the
       # docs' "Prometheus ≥ X.Y"). Its own cache entry: the promtool entry above
-      # is keyed on the deployed Prometheus, not on this floor.
+      # is keyed on toolchain/promtool.env (the deployed Prometheus), not on this floor.
       - name: Cache pinned binary downloads (Prometheus BYO floor)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -455,6 +437,13 @@ jobs:
       # _fixture_files() accepts `_test.yml` too — a `.yml` fixture counted as
       # COVERED by the baseline while never being executed here is exactly the
       # asymmetry that makes the coverage number a lie.
+      #
+      # The files run $(nproc) at a time (#5052): one after another they took
+      # 134-230 s here (main, 2026-12-20, n=5). Each file's output and exit
+      # code go to files of their own and are printed in glob order after
+      # every file ran, so a failure reads under its own file name, and every
+      # failing file is named — not only the first. A file with no verdict
+      # recorded (xargs never ran it) counts as failed.
       - name: Rule-pack promtool unit tests (alert fire/no-fire contracts)
         run: |
           set -euo pipefail
@@ -464,11 +453,27 @@ jobs:
             echo "::error::no tests/rulepacks/*_test.{yaml,yml} found — the glob or the fixtures moved"
             exit 1
           fi
+          out=$(mktemp -d)
+          printf '%s\0' "${tests[@]}" | xargs -0 -P "$(nproc)" -I{} \
+            sh -c 'if promtool test rules "$1" > "$2/${1##*/}.log" 2>&1; then echo passed; else echo failed; fi > "$2/${1##*/}.verdict"' _ {} "$out"
+          failed=()
           for t in "${tests[@]}"; do
             echo "::group::$t"
-            promtool test rules "$t"
+            if [ -f "$out/${t##*/}.log" ]; then cat "$out/${t##*/}.log"; fi
             echo "::endgroup::"
+            verdict="not run"
+            if [ -f "$out/${t##*/}.verdict" ]; then verdict=$(cat "$out/${t##*/}.verdict"); fi
+            if [ "$verdict" != passed ]; then
+              echo "::error file=$t::promtool test rules $t: $verdict"
+              failed+=("$t")
+            fi
           done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "${#failed[@]} of ${#tests[@]} promtool test files failed:"
+            printf '  %s\n' "${failed[@]}"
+            exit 1
+          fi
+          echo "all ${#tests[@]} promtool test files passed"
 
       - name: Preview would-fire e2e (pinned promtool x JUnit report contract)
         # The preview's firing/inactive verdict is version-bound: it is read from
@@ -857,7 +862,7 @@ jobs:
       - name: "DB2 queries run against a real DB2 and serve the derived names (HARD gate — #3833)"
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh db2
 
-  exporter-capture-packs:
+  exporter-capture:
     # #3833 (owner ruling 2026-11-28): the list of metrics an exporter serves
     # comes from the REAL exporter, at a pinned version. A registry pack with
     # `exporters:` (rule-packs/threshold-registry.yaml) names the exporter
@@ -867,65 +872,32 @@ jobs:
     # rules read selects no captured series.
     #
     # The packs come from the registry, not from this file (owner ruling
-    # 2026-11-29, replacing the 2026-11-20 "a job of its own per pack"): this
-    # job lists them with the runtime script's own --list, the matrix below
-    # runs one leg per pack, and the `Exporter Capture` gate is the one
-    # required check. A pack joins by its registry `exporters:`, a driver and
-    # leaving check_exporter_capture.py's UNVERIFIED ledger; no CI edit, no
-    # new branch-protection name.
-    # tests/ops/test_exporter_capture_runtime_wiring.py holds that shape, and
-    # the list step's `run:` word for word (LIST_RUN there).
-    name: Exporter Capture (packs)
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    # p95 0.4 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
-    timeout-minutes: 25
-    outputs:
-      packs: ${{ steps.list.outputs.packs }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version-file: .python-version
-
-      - name: Install dependencies
-        run: pip install pyyaml jsonschema -c requirements/ci-constraints.txt
-
-      - name: List the packs with `exporters:`
-        id: list
-        shell: bash
-        # An empty list is a failure: the matrix below would have no leg and
-        # the gate nothing to weigh.
-        run: |
-          packs=$(bash scripts/ops/exporter_capture_runtime.sh --list)
-          json=$(printf '%s\n' "$packs" | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))')
-          echo "packs: $json"
-          [ "$json" != "[]" ] || { echo "::error::no registry pack has exporters:"; exit 1; }
-          echo "packs=$json" >> "$GITHUB_OUTPUT"
-
-  exporter-capture:
-    name: Exporter Capture (${{ matrix.pack }})
-    needs: [exporter-capture-packs, image-mirror]
+    # 2026-11-29): `--all` runs every pack the script's own --list names. A
+    # pack joins by its registry `exporters:`, a driver and leaving
+    # check_exporter_capture.py's UNVERIFIED ledger; no CI edit, no new
+    # branch-protection name.
+    # One job, the packs one after another (owner ruling 2026-12-20, #5052),
+    # not a matrix leg per pack: each leg restored the ~1.1 GB Go build cache
+    # (~38 s) and set up Python for a capture of 15-50 s — 10 legs took
+    # ~780 runner-seconds a run, ~255 of them capturing. Each pack's log is a
+    # group of its own, a failing pack an `::error` naming it, and the script
+    # ends with a summary of every pack's exit code.
+    # tests/ops/test_exporter_capture_runtime_wiring.py holds that shape.
+    #
+    # The required check 'Exporter Capture' is reported by
+    # exporter-capture-gate below: this job `needs:` image-mirror, and a
+    # required job whose dependency fails is SKIPPED, which branch protection
+    # counts as success (#4917).
+    name: Exporter Capture — run
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
-    # The postgresql leg took 67-76 s (PR #4363, 2026-11-28), the two image
-    # pulls included. The script exits 2 by name when a pull fails 3 times.
-    # 15 -> 25: raised to the formula's suggestion, one bucket above
-    # the floor (p95 1.9 min, n=300, 2026-12-19) — `make workflow-timeouts`.
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        pack: ${{ fromJSON(needs.exporter-capture-packs.outputs.packs) }}
+    # The ten matrix legs' capture steps summed to ~255 s (main, 2026-12-20,
+    # n=5 runs), plus one Go cache restore (~38 s) and setup. A pack whose
+    # image pull fails retries three times and exits 2 by name.
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -953,40 +925,33 @@ jobs:
       # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
       # The comparison reads the rule pack and judges each selector the way
       # Prometheus does (da-read).
-      - name: "Pack selectors are served by the pinned exporter (HARD gate — #3833)"
-        env:
-          PACK: ${{ matrix.pack }}
-        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_capture_runtime.sh "$PACK"
+      - name: "Pack selectors are served by the pinned exporter, every registry pack (HARD gate — #3833)"
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_capture_runtime.sh --all
 
   exporter-capture-gate:
-    # Aggregation gate for the matrix above: the required check, whatever the
-    # packs are. Same contract as the Go Tests gate (#3756): every leg
-    # `success` → pass, anything else → fail. A failed list job skips every
-    # matrix leg, and `skipped` fails here.
+    # Reports the required check 'Exporter Capture' (#4917): exporter-capture waits for the CI
+    # image mirror, so a mirror failure would SKIP it — and a skipped required
+    # check reads as success. Same contract as the other gates: success passes,
+    # anything else (failure, cancelled, skipped, unresolved) fails.
     name: Exporter Capture
     runs-on: ubuntu-24.04
     # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions: {}
-    needs: [exporter-capture-packs, exporter-capture]
+    needs: [exporter-capture]
     if: always()
     steps:
-      - name: Verify every pack's capture succeeded
+      - name: Verify exporter-capture succeeded
         env:
-          R_LIST: ${{ needs.exporter-capture-packs.result }}
-          R_CAP: ${{ needs.exporter-capture.result }}
+          RUN_RESULT: ${{ needs.exporter-capture.result }}
         run: |
-          echo "pack list: $R_LIST"
-          echo "captures:  $R_CAP"
-          for r in "$R_LIST" "$R_CAP"; do
-            if [ "$r" = "success" ]; then
-              continue
-            fi
-            echo "::error::an exporter capture job did not succeed (result=$r)"
-            exit 1
-          done
-          echo "Exporter capture gate satisfied."
+          echo "exporter-capture: $RUN_RESULT"
+          if [ "$RUN_RESULT" = "success" ]; then
+            exit 0
+          fi
+          echo "::error::exporter-capture did not succeed (result=$RUN_RESULT)"
+          exit 1
 
   iac-helm-sast:
     # Container/k8s SAST Layers 2 + 4 (#448 / TRK-312 + TRK-314).
@@ -1090,8 +1055,55 @@ jobs:
             exit 0
           fi
           printf 'manifests to scan:\n%s\n' "$picked"
-          bash .devcontainer/install-trivy.sh
+          bash scripts/ops/install_tool.sh trivy
           python3 "$tool" --mode gate --out dep-gate --changed "${changed[@]}"
+
+  python-tests-plan:
+    # Hands every Python shard the SAME per-file timings (#5052): the newest
+    # `pytest-timings` artifact of a successful push run on main (the
+    # python-tests gate uploads it there), as one artifact of THIS run. With
+    # it the shards split whole files longest-first (tests/_shard.py); with
+    # `{}` they split by the nodeid hash. Fetched once, here, and not by each
+    # shard: two shards reading two different artifacts (a main run finishing
+    # in between) would split by different plans, and a test could run twice
+    # or nowhere with every shard green.
+    # Fail-open: no artifact, an expired one, a token that may not read
+    # actions (a fork's pull request) or any gh error writes `{}` with a
+    # ::warning:: and exits 0 (scripts/ops/plan_pytest_shards.py). No `if:`:
+    # a skipped plan would skip every shard, and the gate reads that as red.
+    name: Python Tests — plan
+    runs-on: ubuntu-24.04
+    # New job (#5052), no run history yet; the gate job's cap: a checkout and
+    # a few REST calls — `make workflow-timeouts` once it has run.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read # list main's earlier runs and download their timings artifact
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Fetch the previous main run's per-file timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p shard-plan
+          python3 scripts/ops/plan_pytest_shards.py fetch-timings \
+            --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
+            > shard-plan/pytest-shard-timings.json
+          python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))), "file(s) timed")' \
+            shard-plan/pytest-shard-timings.json
+
+      - name: Upload the shard plan input
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-shard-plan
+          path: shard-plan/pytest-shard-timings.json
+          if-no-files-found: error
+          # 3, not 1: "re-run failed jobs" re-runs the shards against THIS
+          # artifact; expired, their download fails.
+          retention-days: 3
 
   python-tests-run:
     # Not the required check: "Python Tests" is reported by the python-tests
@@ -1099,7 +1111,7 @@ jobs:
     # same pattern as go-tests). A matrix job reports one check per shard,
     # none of them under the required name.
     name: Python Tests — run (${{ matrix.shard }}/4)
-    needs: [image-mirror]
+    needs: [image-mirror, python-tests-plan]
     runs-on: ubuntu-24.04
     # p95 26.1 min, n=120 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.
@@ -1112,8 +1124,10 @@ jobs:
       packages: read   # the CI image mirror (#4917)
     strategy:
       # `shard`: the tree is split across parallel jobs by `--shard=K/4`
-      # (tests/_shard.py — a crc32 of the nodeid, so every job computes the
-      # same partition). This pytest step was the required path's longest
+      # (tests/_shard.py — whole files longest-first by the timings the plan
+      # job hands every shard, or a crc32 of the nodeid when it has none; a
+      # pure function either way, and the gate's timings merge verifies that
+      # every job split the same collection by the same timings). This pytest step was the required path's longest
       # step; splitting it is what shortens the path. The gate job below
       # reads `needs.python-tests-run.result`, which is `failure` if ANY
       # shard fails, so it needs no change. ⛔ The list, the `/4` in the
@@ -1293,40 +1307,16 @@ jobs:
       # on `vector` being on PATH (shutil.which); without it those tests
       # SILENTLY SKIP and the security-critical fan-out behavior gets zero CI
       # coverage.
-      # Pinned + checksum-verified, mirroring the promtool install above.
-      #
-      # Download-cache for the Vector tarball (~50 MB, the largest CI
-      # download): versioned filename + always-on SHA-256 verification. Keep
-      # the version in the key in sync with VECTOR_VERSION below — a stale key
-      # exact-hits the old entry and the new file is never saved into it.
-      - name: Cache pinned binary downloads (Vector)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.64.0
-
-      # ⛔ VECTOR_VERSION must equal the version the chart actually DEPLOYS
-      # (helm/vector values.yaml `image.tag` + Chart.yaml `appVersion`) and the
-      # dev-container pin (.devcontainer/install-vector.sh). VRL is a versioned
-      # language — 0.55 already rejects error-coalescing that earlier releases
-      # accepted — so validating the shipped VRL with a DIFFERENT vector than
-      # runs it means the gate can pass on syntax/semantics production will not
-      # honour. All four pins are bound by tests/shared/test_vector_pin_parity.py;
-      # bump them together (version + SHA-256 + the cache key above).
+      # Pinned + checksum-verified: toolchain/vector.env, whose version must be
+      # the one helm/vector DEPLOYS (values.yaml image.tag;
+      # tests/shared/test_vector_pin_parity.py). VRL is a versioned language —
+      # 0.55 already rejects error-coalescing that earlier releases accepted —
+      # so validating the shipped VRL with a DIFFERENT vector than runs it means
+      # the gate can pass on syntax/semantics production will not honour.
       - name: Install Vector
-        run: |
-          VECTOR_VERSION=0.64.0
-          # Pinned SHA-256 of vector-0.64.0-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
-          VECTOR_SHA256=d84f6c3bf3faa3e07ab9af4149ebf68428ec062d197851078070a87d3895615b
-          DL="$HOME/.cache/vibe-ci-downloads"
-          mkdir -p "$DL"
-          if [ ! -f "$DL/vector-${VECTOR_VERSION}.tgz" ]; then
-            curl -fsSL "https://github.com/vectordotdev/vector/releases/download/v${VECTOR_VERSION}/vector-${VECTOR_VERSION}-x86_64-unknown-linux-gnu.tar.gz" -o "$DL/vector-${VECTOR_VERSION}.tgz"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/vector-${VECTOR_VERSION}.tgz" "$VECTOR_SHA256"
-          tar xzf "$DL/vector-${VECTOR_VERSION}.tgz" -C /tmp
-          sudo cp /tmp/vector-x86_64-unknown-linux-gnu/bin/vector /usr/local/bin/
-          vector --version
+        uses: ./.github/actions/install-tool
+        with:
+          tool: vector
 
 
       # actionlint CLI — the #1347 gate (tests/ops/test_generated_ci_artifacts.py)
@@ -1465,6 +1455,15 @@ jobs:
         # So every shard runs it whole, before its own slice (~2s).
         run: pytest tests/ops/test_ci_pytest_shards.py -q -p no:cacheprovider
 
+      - name: Download the shard plan input
+        # The plan job's file, the same bytes in every shard. A failed
+        # download fails the shard: falling back here, alone, would split
+        # this shard by another function than its siblings.
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pytest-shard-plan
+          path: shard-plan
+
       - name: Run pytest
         # Coverage rides on THIS run (#4224). It used to be a second, advisory
         # copy of the whole suite (`python-coverage`, same tree plus --cov),
@@ -1506,10 +1505,28 @@ jobs:
         # suite's hot spots are measured in THIS coordinate system (4-core
         # runner + coverage), not inferred from a developer host. Cheap:
         # xdist reports per-test wall time it already has.
-        # --shard: this job's slice of the tree (see the matrix comment).
+        # --shard: this job's slice of the tree (see the matrix comment);
+        # --shard-timings: the plan job's {file: seconds} it is split by;
+        # --shard-timings-out: what this slice took per file, summed over
+        # the shards by the gate into the next run's timings (#5052).
+        # --dist worksteal (#5052): xdist's default `load` hands each worker
+        # a fixed chunk up front, so one worker that drew the slow tests
+        # runs on alone at the end; worksteal lets idle workers take queued
+        # tests from busy ones (pytest-xdist >= 3.2; the pin is
+        # requirements/ci-constraints.txt).
         env:
           COVERAGE_CORE: sysmon
-        run: pytest tests/ -m "not slow" --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/4
+        run: pytest tests/ -m "not slow" --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --dist worksteal --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/4 --shard-timings=shard-plan/pytest-shard-timings.json --shard-timings-out=pytest-timings-shard${{ matrix.shard }}.json
+
+      - name: Upload per-file timings (this shard)
+        # Only reached when pytest succeeded: the gate merges them only then.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-timings-shard${{ matrix.shard }}
+          path: pytest-timings-shard${{ matrix.shard }}.json
+          if-no-files-found: error
+          # 3 days, like the plan input: a re-run gate merges these.
+          retention-days: 3
 
       - name: Upload raw coverage data (this shard)
         if: always()
@@ -1722,6 +1739,37 @@ jobs:
           path: coverage.xml
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Download shard timings
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pytest-timings-shard*
+          path: timings-shards
+
+      - name: Merge shard timings
+        # Every event, so a pull request exercises what main relies on; the
+        # count is a third copy of N (tests/ops/test_ci_pytest_shards.py).
+        # Also the check that every shard split the SAME collection by the
+        # SAME timings (each shard's file carries both sha256s): shards that
+        # disagree may have run tests twice or nowhere, each one green, so
+        # this fails the required check and names the odd shard.
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(timings-shards/*/pytest-timings-shard*.json)
+          python3 scripts/ops/plan_pytest_shards.py merge --expect 4 "${files[@]}" > pytest-timings.json
+
+      - name: Upload the timings for the next runs
+        # Only a push to main publishes: the plan job reads nothing else.
+        # 30 days so a quiet stretch on main does not expire it into the
+        # hash fallback.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-timings
+          path: pytest-timings.json
+          if-no-files-found: error
+          retention-days: 30
 
   # CI-ROI split: the former monolithic go-tests job serialized
   # threshold-exporter `go test -race`, tenant-api `go test -race`, the swag

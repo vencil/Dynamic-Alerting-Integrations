@@ -239,6 +239,7 @@ lang: zh
 | `check_retired_keys_not_taught.py` | a retired threshold key is not taught anywhere (#1200). |
 | `check_routing_profiles.py` | Lint routing profiles and domain policies (ADR-007). |
 | `check_rulepack_header_history.py` | Rule-pack comment gate: no delivery history in pack, registry and recipe comments. |
+| `check_scheduled_failure_report.py` | a scheduled workflow that fails says so. |
 | `check_scrape_reachability.py` | Scrape-face reachability gate — every rule-consumed leaf metric must be admitted by at least one scrape job (TRK-340 / #1203, epic #1200 WS2b S6). |
 | `check_session_guard_liveness.py` | PreToolUse session-guard 可執行性 gate（#824 方案 B）。 |
 | `check_single_writer_invariant.py` | Single-writer invariant lint for the tenant-api write plane (ADR-023). |
@@ -290,6 +291,7 @@ lang: zh
 - `scripts/tools/_lib_key_verdict.py`：The shared verdict on "does any reader read this key" (ADR-038), as
 - `scripts/tools/_lib_kubectl.py`：Run kubectl: the one place that starts it, for reads and writes (#3207, #3210, #3539).
 - `scripts/tools/_lib_label.py`：`safe_label`: neutralise control characters in a value before it is printed.
+- `scripts/tools/_lib_makefile.py`：The one reader of this repo's Makefile: the files make reads, their text, and make's rule database.
 - `scripts/tools/_lib_metric_sources.py`：Where each metric a rule reads comes from — and whether a Prometheus Operator install has that source.
 - `scripts/tools/_lib_output.py`：The output entry points: every write to an output path goes through here.
 - `scripts/tools/_lib_pack_catalog.py`：The rule-pack catalog (rule-packs/pack-catalog.yaml), read and checked.

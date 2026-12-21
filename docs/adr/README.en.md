@@ -35,16 +35,17 @@ New here? Pick based on your needs:
 make adr-new TOPIC=<topic> TITLE="<English title>" TITLE_ZH="<Chinese title>"
 ```
 
-Numbers are grouped by topic; the ranges and the highest number issued so far are kept in [`topics.yaml`](topics.yaml): `alerting` 100–199 (alerting rules and notification), `config` 200–299 (config tree and delivery), `tenant-api` 300–399, `deployment` 400–499 (deployment, multi-cluster and tenant federation), `engineering` 500–599 (portal and engineering flow). `make adr-new` takes the topic's next number, writes the Chinese and English skeletons and updates the index. Numbers are **never reused**: once an ADR is deleted or merged, its number is not issued again.
+Numbers are grouped by topic; the ranges and the highest number issued so far are kept in [`topics.yaml`](topics.yaml): `alerting` 100–199 (alerting rules and notification), `config` 200–299 (config tree and delivery), `tenant-api` 300–399, `deployment` 400–499 (deployment, multi-cluster and tenant federation), `engineering` 500–599 (portal and engineering flow). `make adr-new` takes the topic's next number, writes the Chinese and English skeletons, and updates the ADR index, the planning index and the doc map. Numbers are **never reused**: once an ADR is deleted or merged, its number is not issued again; `adr-index-check` blocks a `topics.yaml` whose counter is lower than on `origin/main`.
 
 The `adr-index-check` pre-commit hook checks every ADR numbered 100 or above:
 
-- its file is named `<number>-<slug of the English title>.md`, so changing the English title renames the file (`make adr-move` renames it with its references);
+- one number belongs to one ADR;
+- its file is named `<number>-<slug of the English title>.md`; after changing the English title, run `make adr-move FROM=ADR-n TO=ADR-n`, which renames the files after the new title and rewrites the references;
 - both the Chinese and the English file exist;
 - `## 狀態` is one line: `**Accepted**（2026-12-20）`, optionally followed by `→ ADR-NNN` once superseded. A revision is written into the section it changes; its history lives in git and the CHANGELOG;
 - frontmatter `status:`, `## 狀態` and the English `## Status` name one status (the frontmatter takes a lowercase value such as `proposed` or `accepted`).
 
-ADRs with an old number below 100 are checked for the last item only, and for all of them once renumbered.
+ADRs with an old number below 100 are checked for the first and the last item only, and for all of them once renumbered.
 
 <!-- ADR_INDEX_START -->
 | ADR | Title | Status |

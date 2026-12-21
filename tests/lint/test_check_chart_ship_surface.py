@@ -97,9 +97,11 @@ class TestLiveRepoIsClean:
         assert any(
             "release.yaml" in site for site in sites["helm/tenant-api"]
         ), sites["helm/tenant-api"]
-        # threshold-exporter is packaged by the Makefile too, through $(CHART_DIR).
+        # threshold-exporter is packaged by the Makefile too, through $(CHART_DIR):
+        # by the root file or a make/*.mk it includes (#5021 PR-6b).
         assert any(
-            site.startswith("Makefile:") for site in sites["helm/threshold-exporter"]
+            re.match(r"(?:Makefile|make/[^/]+\.mk):\d+$", site)
+            for site in sites["helm/threshold-exporter"]
         ), sites["helm/threshold-exporter"]
 
     def test_every_live_ship_declaration_survives_helmignore(self) -> None:
@@ -356,7 +358,7 @@ class TestFailsClosed:
         repo = _make_repo(
             tmp_path,
             workflow="# no helm package here\n",
-            makefile="\t@helm package $(MYSTERY_DIR) -d .build/\n",
+            makefile="chart:\n\t@helm package $(MYSTERY_DIR) -d .build/\n",
         )
         with pytest.raises(gate.CallerError, match="unresolvable target"):
             gate.discover_shipping_charts(repo)
@@ -365,10 +367,22 @@ class TestFailsClosed:
         repo = _make_repo(
             tmp_path,
             workflow="# packaged from the Makefile only\n",
-            makefile="CHART_DIR  := helm/demo\n\t@helm package $(CHART_DIR) -d .build/\n",
+            makefile="CHART_DIR  := helm/demo\nchart:\n\t@helm package $(CHART_DIR) -d .build/\n",
         )
         sites = gate.discover_shipping_charts(repo)
         assert "helm/demo" in sites
+
+    def test_the_variable_is_the_value_make_ends_with(self, tmp_path: Path) -> None:
+        """The value make uses, not the last assignment in the joined text:
+        `include` comes first in the Makefile, its value is overridden after."""
+        repo = _make_repo(
+            tmp_path, chart="helm/a", workflow="# packaged from the Makefile only\n",
+            makefile="include make/x.mk\nCHART_DIR := helm/a\n"
+                     "chart:\n\t@helm package $(CHART_DIR) -d .build/\n",
+        )
+        (repo / "make").mkdir()
+        (repo / "make" / "x.mk").write_text("CHART_DIR := helm/b\n", encoding="utf-8")
+        assert set(gate.discover_shipping_charts(repo)) == {"helm/a"}
 
 
 # ---------------------------------------------------------------------------
@@ -690,12 +704,12 @@ class TestPackageVerificationWiring:
         repo = self._repo(
             tmp_path,
             "# no helm package in this workflow\n",
-            makefile="\t@helm package helm/demo -d .build/\n"
+            makefile="chart:\n\t@helm package helm/demo -d .build/\n"
             "\t@helm push .build/demo-1.0.0.tgz oci://reg/charts\n",
         )
         v = gate.check_package_verification_wiring(repo)
         assert len(v) == 1
-        assert v[0].startswith("Makefile:1")
+        assert v[0].startswith("Makefile:2")
 
     def test_unlistable_workflows_dir_is_a_caller_error(
         self, tmp_path: Path, monkeypatch

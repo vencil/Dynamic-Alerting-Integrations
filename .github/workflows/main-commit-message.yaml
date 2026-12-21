@@ -98,24 +98,22 @@ jobs:
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-pass2-trailer-strict --base-ref "$BEFORE" --head-ref "$head_ref"
 
-      # A checkout that failed left no helper to run: fetch that one file.
-      - name: Fetch the issue helper (checkout failed)
-        if: failure() && hashFiles('scripts/ops/file_failure_issue.py') == ''
+      # A checkout that failed left no reporter action to run: fetch its
+      # directory alone (the action fetches the script it runs by itself).
+      - name: Fetch the reporter action (checkout failed)
+        if: failure() && hashFiles('.github/actions/report-scheduled-failure/action.yml') == ''
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          sparse-checkout: scripts/ops/file_failure_issue.py
-          sparse-checkout-cone-mode: false
+          sparse-checkout: .github/actions/report-scheduled-failure
           persist-credentials: false
 
       - name: Open issue on failure
         if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          printf '%s\n' \
-            "The landed-message check failed on commit \`${GITHUB_SHA}\`. Read the run log first: a failed rules step means the message breaks the rules the PR's \`commitlint\` check applies; a failure in any other step (fetch, setup, a \`gh api\` call) is infrastructure — re-run the job, and close this issue once it is green." \
-            "" \
-            "For a rules failure main is not rewritten: land a follow-up commit that carries what was missing, then close this issue. Merge through \`make squash-merge PR=<n>\`, which checks the message before merging." \
-            | python3 scripts/ops/file_failure_issue.py \
-                --title-prefix "[ci] Landed commit message fails the rules: ${GITHUB_SHA:0:12}"
+        uses: ./.github/actions/report-scheduled-failure
+        with:
+          # One issue per landed commit: the prefix carries the full SHA.
+          title-prefix: "[ci] Landed commit message fails the rules: ${{ github.sha }}"
+          body: |
+            The landed-message check failed on commit `${{ github.sha }}`. Read the run log first: a failed rules step means the message breaks the rules the PR's `commitlint` check applies; a failure in any other step (fetch, setup, a `gh api` call) is infrastructure — re-run the job, and close this issue once it is green.
+
+            For a rules failure main is not rewritten: land a follow-up commit that carries what was missing, then close this issue. Merge through `make squash-merge PR=<n>`, which checks the message before merging.

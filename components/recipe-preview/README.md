@@ -32,7 +32,7 @@
 
 ## 護欄（§6）
 
-並發上限（`PREVIEW_MAX_CONCURRENCY`）、每租戶滑動視窗限流（`PREVIEW_RATE_LIMIT_PER_MIN`，限流器自我 GC 過期 key、key 空間有上限）、request body 上限（`PREVIEW_MAX_BODY_BYTES`，預設 64 KiB，讀進記憶體前先擋）、`promtool` **SHA-pin**（版本見 `Dockerfile` 的 `PROM_VERSION`；firing/inactive 判定的 returncode/輸出格式與版本綁）、啟動時記錄版本。
+並發上限（`PREVIEW_MAX_CONCURRENCY`）、每租戶滑動視窗限流（`PREVIEW_RATE_LIMIT_PER_MIN`，限流器自我 GC 過期 key、key 空間有上限）、request body 上限（`PREVIEW_MAX_BODY_BYTES`，預設 64 KiB，讀進記憶體前先擋）、`promtool` **SHA-pin**（版本見 `toolchain/promtool.env`，Dockerfile 建置時讀它；firing/inactive 判定的 returncode/輸出格式與版本綁）、啟動時記錄版本。
 
 ## 設定（env）
 

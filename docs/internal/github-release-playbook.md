@@ -128,12 +128,12 @@ git push -u origin chore/vX.Y.Z-release-wrapup
 make version-check              # 版號一致性 — 必須 ✅
 make lint-docs                  # 文件 lint — 必須 0 failed
 pre-commit run --all-files      # auto hooks — 必須全過（⚠️ pre-tag 不含這一項，要另外跑）
-make pre-tag                    # 一鍵整合；實際包含哪些檢查，以 Makefile 的 `pre-tag:` 依賴清單為準
+make pre-tag                    # 一鍵整合；實際包含哪些檢查，以 `make/pre-tag.mk` 的 `pre-tag:` 依賴清單為準
 ```
 
 任何一項失敗 → 修正 → 重新驗證 → 才能進入 Step 3。
 
-**#474 Layer 2 — artifact build 也要 pre-tag 驗**：`make pre-tag` 現含 `docker-build-all`（建全部 self-built image，清單見 Makefile 的 `docker-build-all`；**hard gate**）+ `trivy-scan-all`（CVE scan，**informational**，#448）。⚠️ 其中 `federation-audit-sidecar` **隨 chart 出貨、從不發布**（#1337）——`release.yaml` 完全不會 build 它，只有 pre-tag、夜掃與 PR 期 `component-docker-build.yaml` 三處會 build。（#1278 D1 之前 `federation-audit-sidecar` 還會編譯 mtail，並由 `federation-e2e` 的 compose 另外建一次；metrics sidecar 改用上游 Vector 後，這個映像只剩 Alpine + logrotate，e2e 也不再建它。）理由：`release.yaml` 在 tag push 才 build image，build break（#472/#473-class — moved-file COPY / 缺 pkg COPY）會在最糟的時機才爆。**需 docker (buildx) + trivy + `gh` 在 PATH** — 在 maintainer 機器 / dev container 跑，非 bare host。PR 階段的對應防線是 `.github/workflows/component-docker-build.yaml`（#474 Layer 1）。
+**#474 Layer 2 — artifact build 也要 pre-tag 驗**：`make pre-tag` 現含 `docker-build-all`（建全部 self-built image，清單見 `make/pre-tag.mk` 的 `docker-build-all`；**hard gate**）+ `trivy-scan-all`（CVE scan，**informational**，#448）。⚠️ 其中 `federation-audit-sidecar` **隨 chart 出貨、從不發布**（#1337）——`release.yaml` 完全不會 build 它，只有 pre-tag、夜掃與 PR 期 `component-docker-build.yaml` 三處會 build。（#1278 D1 之前 `federation-audit-sidecar` 還會編譯 mtail，並由 `federation-e2e` 的 compose 另外建一次；metrics sidecar 改用上游 Vector 後，這個映像只剩 Alpine + logrotate，e2e 也不再建它。）理由：`release.yaml` 在 tag push 才 build image，build break（#472/#473-class — moved-file COPY / 缺 pkg COPY）會在最糟的時機才爆。**需 docker (buildx) + trivy + `gh` 在 PATH** — 在 maintainer 機器 / dev container 跑，非 bare host。PR 階段的對應防線是 `.github/workflows/component-docker-build.yaml`（#474 Layer 1）。
 
 **#1269 / #1295 — 未發布的 draft advisory 也是 hard gate**：`make pre-tag` 另含 `draft-advisory-check`（它要呼叫 `gh`，所以 PATH 上必須有 `gh`）。draft advisory 不出現在任何維護者會例行掃的清單，GitHub 也無到期提醒，所以「等發版再一起發」這個決定沒有東西會叫醒你——唯一必然發生的事件是發版本身。有 draft 就中止並印出 GHSA id；`gh` 缺席或查詢失敗**也**中止（「查不到」不得被讀成「沒有」）。決定「這次不發」用 `ADVISORY_ACK=1 make pre-tag` 明示。⚠️ **它只涵蓋這條本地路徑**：`release.yaml` 由 tag push 觸發且沒有任何機制強制 pre-tag 先跑，所以直接 push tag 仍會繞過——這一點與 Layer 3 的 discipline 要求是同一個理由。
 
@@ -424,7 +424,7 @@ Apple Silicon 上 `docker pull` + `docker run` 不應出現 `WARNING: image is f
 
 ### 3. Nightly smoke 失敗排查清單
 
-`.github/workflows/try-local-smoke.yaml` 每日 02:00 UTC 跑；**連 3 次失敗自動開 `try-local-broken` issue**（assignee @vencil）。本機重現 + 排查：
+`.github/workflows/try-local-smoke.yaml` 每日 02:00 UTC 跑；**只有排程 run 失敗會觸發回報，且同分支前 2 個已完成的 run（不論觸發方式）也都失敗才開一張追蹤 issue**，中間任一次成功（含手動 run）就重新計數（標題開頭 `try-local nightly smoke failing for 3+ runs`、標籤 `bug`＋`ci`＋`P1`；已有開著的就留言），由共用的 `.github/actions/report-scheduled-failure` 開。本機重現 + 排查：
 
 ```bash
 cd try-local && cp .env.example .env && docker compose up -d
@@ -477,7 +477,7 @@ bash smoke.sh   # 需 curl + jq
 
 ### Release-gate 陷阱（component `release.yaml` 實戰，v2.9.0 首次五線 GA）
 
-每個 component job 在 tag push 後依序跑（**先掃再發布**，[#1278](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1278)）：`Verify Chart.yaml version matches tag` → build + push **候選 tag** `:candidate-<run_id>-<run_attempt>`（`id: build`）→ multi-arch verify（對 digest）→（有 chart 的）`helm package` + 封包內容檢查（只產本地 `.tgz`）→ `Install Trivy`（`.devcontainer/install-trivy.sh`，sha256 釘版）→ `Publish image (#3848)`（`release_publish.py image`：先確認版號未發布〔陷阱表 #14〕，再展開候選 index、對**每個平台**各自的 digest 跑 Trivy〔**HIGH/CRITICAL hard gate**，`ignore-unfixed`；[#3898](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3898)：Trivy 拿到 index 只掃一個平台，arm64 以前未經掃描就發布〕，全過才〔da-tools / recipe-preview〕cosign 簽 digest、`docker buildx imagetools create` 把 `:latest`、`:v<version>` 依序指到同一 digest 並逐一回讀比對）→ `Verify image digest`（#445 L3，查正式 tag）→ `Publish Helm chart (#3848)`（`release_publish.py chart`，內含 `helm push`）／（da-tools）SBOM、archive、`release_publish.py assets`（GitHub Release，不覆蓋既有資產）。**任一步 fail abort 後續**；任一平台掃描紅燈時正式 tag、chart、簽章、Release 一件都不會出現。掃描本身（逐平台、版本、不可從外部調整）由 `tests/dx/test_release_publish.py` 守住，步驟順序由 `tests/ops/test_release_scan_before_publish.py` 解析 YAML 守住。
+每個 component job 在 tag push 後依序跑（**先掃再發布**，[#1278](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1278)）：`Verify Chart.yaml version matches tag` → build + push **候選 tag** `:candidate-<run_id>-<run_attempt>`（`id: build`）→ multi-arch verify（對 digest）→（有 chart 的）`helm package` + 封包內容檢查（只產本地 `.tgz`）→ `Install Trivy`（`scripts/ops/install_tool.sh trivy`，`toolchain/trivy.env` 的 sha256 釘版）→ `Publish image (#3848)`（`release_publish.py image`：先確認版號未發布〔陷阱表 #14〕，再展開候選 index、對**每個平台**各自的 digest 跑 Trivy〔**HIGH/CRITICAL hard gate**，`ignore-unfixed`；[#3898](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3898)：Trivy 拿到 index 只掃一個平台，arm64 以前未經掃描就發布〕，全過才〔da-tools / recipe-preview〕cosign 簽 digest、`docker buildx imagetools create` 把 `:latest`、`:v<version>` 依序指到同一 digest 並逐一回讀比對）→ `Verify image digest`（#445 L3，查正式 tag）→ `Publish Helm chart (#3848)`（`release_publish.py chart`，內含 `helm push`）／（da-tools）SBOM、archive、`release_publish.py assets`（GitHub Release，不覆蓋既有資產）。**任一步 fail abort 後續**；任一平台掃描紅燈時正式 tag、chart、簽章、Release 一件都不會出現。掃描本身（逐平台、版本、不可從外部調整）由 `tests/dx/test_release_publish.py` 守住，步驟順序由 `tests/ops/test_release_scan_before_publish.py` 解析 YAML 守住。
 
 > **候選 tag 不清理（刻意）**：GHCR 的「版本」就是 digest，tag 只是掛在版本上的標籤；成功的 release 裡候選 tag 與正式 tag 掛在**同一個版本**上，刪「候選那個版本」等於刪掉剛發布的映像，而 GHCR API 沒有「只拿掉一個 tag」的操作。所以成功路徑上候選 tag 只是同一 digest 的無害別名。失敗路徑留下一個只有候選 tag 的孤兒版本：不是 `latest`、不被任何 chart 或文件引用、tag 名不是 semver（Renovate／semver 排序工具不會挑到它）。要清就另開 job 用 `actions/delete-package-versions`（需要 repo 對該 package 有 Admin 角色），只刪**沒有 `v*` tag** 的 `candidate-*` 版本——這是後續選項，目前不做。
 >
