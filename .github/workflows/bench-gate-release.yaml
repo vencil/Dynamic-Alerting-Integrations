@@ -1,42 +1,14 @@
 name: Bench Gate (release-time, Tier 2)
 
-# Phase 2 — Tier 2 of bench gating redesign (issue #433 W4).
-#
-# Purpose: surface CUMULATIVE perf drift between consecutive platform
-# releases. Complements Tier 1 (PR-time, blame per-PR) by catching the
-# slow-drift case Tier 1 cannot see — 50 PRs each individually below the
-# 5% threshold can sum to a 50% release-over-release regression.
-#
-# Differences from Tier 1:
-#   - Triggers on `release: published` for the `v*` platform line (not on
-#     PR events). Also supports `workflow_dispatch` for pre-tag review.
-#   - Compares CURRENT release tag vs PRIOR `v*` release tag (not merge-
-#     base). Auto-discovers prior tag via `git describe`.
-#   - INFORMATIONAL only — never blocks a release. Posts a comment to the
-#     release and a step summary; maintainer reads, decides if any drift
-#     warrants follow-up action (revert, optimize, accept).
-#   - Threshold looser than Tier 1: `-alpha=0.05` + `|Δ| ≥ 10%` magnitude
-#     floor. Per-PR gate is intentionally strict (catch what each PR
-#     introduces); release gate is intentionally looser (only loudly flag
-#     drifts large enough to be user-visible).
-#   - No override label mechanism — maintainer's "override" is to simply
-#     acknowledge the drift in release notes (free-form, not enforced).
-#
-# Topology: single-runner sequential, identical pattern to Tier 1 v5
-# (closes Trap 12 — heterogeneous runner pool sharding). Checkout prior
-# tag → bench → drop_caches → checkout current → bench → benchstat.
-#
-# Resilience: this workflow gracefully handles "no prior baseline":
-#   - If `git describe` finds no prior `v*` tag (e.g., first-ever release),
-#     log a warning and exit 0 with an "informational baseline only"
-#     comment. This is expected for v2.8.0 — v2.7.0 (the only prior `v*`
-#     release at time of design) was created BEFORE PR #117 shipped the
-#     auto-attach workflow, so it has no comparable baseline format.
-#     First meaningful Tier 2 exercise will be v2.9.0 (vs v2.8.0).
-#
-# See: issue #433, bench-gate-pr.yaml (Tier 1),
-#      release-attach-bench-baseline.yaml (nightly→release asset pipeline),
-#      bench-gate-rollout.md (design).
+# Tier 2 of bench gating (#433 W4): CUMULATIVE perf drift between consecutive
+# platform releases — many PRs each under Tier 1's 5% can sum to a large
+# regression. On `release: published` (`v*`) or dispatch (pre-tag review);
+# current tag vs the prior `v*` tag (`git describe`). INFORMATIONAL: never
+# blocks a release (see the last step for why it still goes red). Looser
+# than Tier 1 (α=0.05, |Δ| ≥ 10%: user-visible drift only).
+# Single runner, sequential prior → current, harness stashed so both sides
+# use the same one. No prior tag → a warning and an "informational baseline
+# only" summary. Design: bench-gate-rollout.md.
 
 on:
   release:
@@ -53,34 +25,21 @@ on:
         required: false
 
 permissions:
-  # Read-only is sufficient: we don't mutate release notes (would clobber
-  # maintainer text), don't commit, don't download cross-workflow artifacts.
-  # `gh release view` and `git checkout` both work with contents: read.
+  # Read-only: release notes are never edited (would clobber maintainer text).
   contents: read
 
 jobs:
   tier2:
     name: Tier 2 release-vs-release drift report
-    # Filter to platform `v*` releases only — other release lines
-    # (exporter/v*, tools/v*, portal/v*, tenant-api/v*) have their own
-    # cadence and aren't in scope for the platform cumulative-drift
-    # metric. workflow_dispatch always runs (for manual review).
+    # Platform `v*` releases only; the component lines have their own cadence.
     if: |
       github.event_name == 'workflow_dispatch'
       || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '/'))
     runs-on: ubuntu-24.04
-    # Generous on purpose, as in Tier 1 (round-12 catch — preserve
-    # diagnostic output even on slow runs).
-    # 40 -> 55: raised to the formula's suggestion, one bucket above
-    # the floor (p95 24.4 min, n=5, 2026-12-19) — `make workflow-timeouts`.
+    # Generous, as in Tier 1: diagnostic output must render on slow runs.
     timeout-minutes: 55
     steps:
-      # persist-credentials: false — same free hardening as the rest of the
-      # bench family: this job runs released (reviewed) tag code, and no
-      # later step needs the token — every git op is local against the
-      # full-history fetch (describe/rev-parse/checkout/reset/clean),
-      # benchstat installs via the Go module proxy, and there is no gh
-      # usage anywhere in the job.
+      # persist-credentials: false — every git op is local; no gh in this job.
       - name: Checkout repo (full history for both tags)
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -115,19 +74,15 @@ jobs:
           go install golang.org/x/perf/cmd/benchstat@v0.0.0-20260709024250-82a0b07e230d
           benchstat -h 2>&1 | head -5 || true
 
-      # Stash bench harness outside the checkout — same Trap 13a defense
-      # as Tier 1 v5. We git-checkout between two tags; harness must be
-      # the SAME on both sides regardless of which tag's code is in tree.
+      # Trap 13a: the harness must be the SAME on both sides, whichever tag is checked out.
       - name: Stash bench harness (use same version on both sides)
         run: |
           mkdir -p "$RUNNER_TEMP/bench-harness"
           cp scripts/tools/ops/bench_wrapper.sh "$RUNNER_TEMP/bench-harness/"
           cp scripts/tools/ops/bench_filter.go "$RUNNER_TEMP/bench-harness/"
 
-      # Resolve current + prior refs. Three input modes:
-      # 1. `release: published` event → current = release tag, prior = auto-discovered
-      # 2. `workflow_dispatch` with both inputs → use them directly
-      # 3. `workflow_dispatch` with only current_ref (or neither) → auto-discover prior from current
+      # Three modes: release event (prior auto-discovered); dispatch with both refs;
+      # dispatch with current only or neither (prior auto-discovered).
       - name: Resolve current + prior refs
         id: refs
         env:
@@ -226,8 +181,7 @@ jobs:
           cp "$RUNNER_TEMP/bench-out/bench.out.txt" \
              "$RUNNER_TEMP/bench-out/bench-prior.txt"
 
-      # Same Trap 13b defense — drop OS page cache between the two
-      # benches to eliminate ~1-3% systematic cache-warmth bias.
+      # Trap 13b: drop the page cache between the benches (~1-3% warmth bias).
       - name: Drop OS caches between prior and current benches
         if: steps.refs.outputs.no_prior == 'false'
         run: |
@@ -235,8 +189,7 @@ jobs:
             && echo "::notice::OS page cache dropped between prior and current benches" \
             || echo "::warning::drop_caches failed — current bench may show ~1-3% cache-warmth bias"
 
-      # Trap 13a defense — clean workspace before second checkout to
-      # prevent "your local changes would be overwritten by checkout".
+      # Trap 13a: a clean tree before the second checkout.
       - name: Clean workspace between prior and current bench
         if: steps.refs.outputs.no_prior == 'false'
         run: |
@@ -270,28 +223,11 @@ jobs:
       - name: Compare with benchstat (Tier 2 thresholds)
         id: compare
         if: steps.refs.outputs.no_prior == 'false'
-        # Tier 2 uses LOOSER thresholds than Tier 1 on purpose:
-        #   - Tier 1: α=0.01 + |Δ|≥5%   (catch what each PR introduces)
-        #   - Tier 2: α=0.05 + |Δ|≥10%  (catch only user-visible drift)
-        # Rationale: Tier 1 already gates per-PR strictness; Tier 2's job
-        # is to LOUDLY flag drift large enough to be customer-noticeable
-        # (e.g., "v2.9.0 is 15% slower than v2.8.0 on FullDirLoad_1000"),
-        # not to nag about cumulative ±5% jitter that probably reflects
-        # runner variance across many months.
-        #
-        # METRIC SCOPE — `-filter '.unit:(sec/op OR B/op OR allocs/op)'` [#608].
-        # IDENTICAL fix to Tier 1: the detector greps the WHOLE benchstat
-        # output for `+N% (p<α)` rows, so it must not see non-deterministic
-        # process-level custom metrics. The bench emits MB-sys / MB-heap-
-        # after-gc (runtime/GC high-water) via b.ReportMetric; these drift
-        # randomly between processes and would false-flag drift here — ESPE-
-        # CIALLY dangerous at Tier 2's looser α=0.05 / 10% on the first real
-        # v2.9.0-vs-v2.8.0 exercise, where #459/#606 documented sys_bytes
-        # GC-pacing creep under sustained reload. benchstat normalizes
-        # ns/op → sec/op; the OR-separated allowlist keeps only deterministic
-        # per-op work and auto-excludes goroutines / affected-tenants / any
-        # future custom metric. The excluded metrics stay visible in the
-        # nightly bench-record artifact (informational), just not gated.
+        # Looser than Tier 1 on purpose (α=0.05, |Δ| ≥ 10%): flag customer-noticeable
+        # drift, not months of runner jitter.
+        # `-filter` deterministic per-op metrics only (#608), as Tier 1: process-level
+        # custom metrics (MB-sys, MB-heap-after-gc) drift between processes and would
+        # false-flag (#459, #606). They stay visible in bench-record's artifact.
         run: |
           set -euo pipefail
           benchstat -alpha=0.05 \
@@ -431,18 +367,9 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Note on delivery: Tier 2 results live in the workflow's step
-      # summary (rendered above). We deliberately do NOT mutate release
-      # notes:
-      #   - GitHub Releases don't have native comment threads.
-      #   - `gh release edit --notes` would OVERWRITE maintainer-authored
-      #     release notes, which is unacceptable.
-      #   - Linking the workflow run to release-page checks panel is the
-      #     standard GH UX — maintainer sees the run status next to the
-      #     release and clicks through for the report.
-      # If we ever need persistent annotation on the release itself,
-      # the right primitive is a GitHub Discussion linked to the release
-      # (separate feature, future enhancement).
+      # Results live in the step summary. Release notes are never edited (`gh
+      # release edit --notes` overwrites maintainer text; releases have no comment
+      # threads).
       - name: Log workflow run location for maintainer reference
         if: steps.refs.outputs.no_prior == 'false'
         env:
@@ -452,26 +379,9 @@ jobs:
           echo "::notice::View at: https://github.com/$REPO/actions/runs/${{ github.run_id }}"
           echo "::notice::Maintainer: read step summary; acknowledge any flagged drift in release notes or open a perf follow-up issue."
 
-      # CRITICAL alerting design — "Fail to inform", not "Fail to block".
-      # [Gemini round-1 Tier-2 catch / Trap 14.]
-      #
-      # Earlier draft of this workflow had no fail step because "Tier 2 is
-      # informational, doesn't block releases". That's a UX trap: GitHub
-      # only emails the repo maintainer when a workflow FAILS (red X).
-      # Green workflows produce zero notifications — no human ever
-      # proactively opens a green check to read a step summary.
-      #
-      # If Tier 2 finds a 20% release-over-release regression but exits 0,
-      # the maintainer never sees the report. The whole gate is invisible.
-      #
-      # The fix preserves "not blocking" semantics by exploiting the
-      # event-timing: Tier 2 fires AFTER `release: published`, so the
-      # release is already public. The workflow failing AFTER cannot
-      # un-publish anything. "Failure" here means ONLY "notify the
-      # maintainer", not "block release publication".
-      #
-      # workflow_dispatch (pre-tag manual review) also benefits: maintainer
-      # sees a red check → reads step summary → decides whether to tag.
+      # "Fail to inform", not "fail to block" (Trap 14): GitHub notifies only on a
+      # red run, so an informational green would never be read. It runs after the
+      # release is published, so failing cannot un-publish anything.
       - name: Fail workflow on regression or inconclusive — alerting via email-on-failure
         if: steps.compare.outputs.regression == 'true' || steps.compare.outputs.inconclusive == 'true'
         run: |

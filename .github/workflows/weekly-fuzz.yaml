@@ -47,8 +47,6 @@ jobs:
   go-fuzz:
     name: Go Fuzz Pilot (pkg/config)
     runs-on: ubuntu-24.04
-    # p95 30.6 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 70
     steps:
       - name: Checkout
@@ -159,16 +157,13 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
-  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
-  # watched live. The job alone holds `issues: write`
-  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  # A scheduled red opens or comments on one tracking issue; only this job holds
+  # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
     needs: [go-fuzz]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
-    # the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read

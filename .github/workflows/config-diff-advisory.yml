@@ -1,80 +1,41 @@
 # config-diff-advisory.yml — config-diff on rendered output, advisory run
-# (ADR-037 §6, step 1).
+# (ADR-037 §6, step 1). Runs this checkout's `config_diff.py` on the platform's
+# conf.d: PR side = the checkout, base side = the merge base in a second
+# worktree, both rendered by a da-guard built from this checkout. Posts one
+# sticky comment; Markdown + JSON reports go to an artifact.
+# A report answers what the PR's config change does under the PR's renderers
+# (ADR-037 §1); a renderer change's own effect is in ADR-037's known limits.
 #
-# Runs `config_diff.py` from THIS checkout (not a published image) against
-# the platform's own conf.d tree: the PR side is the checkout, the base side
-# is the merge-base checked out into a second worktree, and both are rendered
-# by a da-guard built from the same checkout. It posts one sticky comment and
-# uploads the Markdown and JSON reports as an artifact.
+# ⛔ ADVISORY: never blocks a merge. Exit 0 / 1 are normal; exit 2 (no result)
+# is a `::warning::` and the comment says so. Not a required check (`advisory:`
+# in .github/required-checks.yaml) until the exit criteria are met (ADR-037 §6
+# step 2). Red means a workflow bug (git, building the binaries) — unless the PR
+# breaks the Go they build from — or a fork PR's comment step (read-only token;
+# the report is in the artifact). tests/ops/test_config_diff_advisory_workflow.py
+# runs the steps' shell.
 #
-# What a report answers (ADR-037 §1): what the PR's config change does
-# under the PR's version of the renderers. Both sides are rendered by this
-# checkout, so a PR that also changes a renderer (the Go of da-guard, da-read
-# or da-crdecode, or the Python route generator) does not show what
-# that change itself does to the tree; where to see it is in ADR-037's known
-# limits. False reports and missed changes below are judged by this yardstick
-# (owner ruling 2026-12-06 on #1516).
+# Exit criteria (all; owner @vencil, start date on #1516): at least 20
+# triggering PRs (changing the conf.d tree, not just the tool) or 6 weeks,
+# whichever is LATER; 0 false reports and 0 missed changes in that period; a
+# 1000-tenant tree compared within 5 minutes. Record each case as one comment
+# on #1516, first line `config-diff advisory: false report` or
+# `config-diff advisory: missed change`, then PR, stamped commit, what the
+# report said, what the change did.
 #
-# ⛔ ADVISORY: this never blocks a merge.
-#   * config-diff exit 0 (no change) and 1 (a change, or something not
-#     compared) are both normal results;
-#   * exit 2 (no result: the PR side or a tool failed) is a `::warning::`
-#     and the comment says so — the job stays green;
-#   * the job is NOT a required status check (`advisory:` in
-#     .github/required-checks.yaml), and must not be made one until the exit
-#     criteria below are met (that is ADR-037 §6, step 2).
-#   This workflow's own steps failing (git, building da-guard, da-read or
-#   da-crdecode) turn the job red. That is a bug in the workflow, except when
-#   the PR changes the Go one of those binaries is built from: then a failed
-#   build is the PR's own breakage. Two more red cases, the path trace and a
-#   fork PR's comment, are described below.
-#   `tests/ops/test_config_diff_advisory_workflow.py` runs the steps' shell
-#   to hold both directions.
-#
-# Owner: @vencil. Start date: the day the PR adding this file merged; it is
-# recorded on #1516.
-#
-# Exit criteria (to become a required check), all of them:
-#   * at least 20 triggering PRs or 6 weeks from the start date, whichever is
-#     LATER; a triggering PR is one that changes the conf.d tree below (a PR
-#     that only changes the tool runs this too, but does not count: both
-#     sides are rendered by its new tool, so its report does not show what
-#     the tool change does to the rendered tree);
-#   * 0 false reports and 0 missed changes found afterwards in that period;
-#   * a 1000-tenant tree compared within 5 minutes.
-#
-# Recording a false report or a missed change: one comment on #1516 per case,
-# first line `config-diff advisory: false report` or
-# `config-diff advisory: missed change`, then the PR number, the commit the
-# sticky comment was stamped with, what the report said (or did not say),
-# and what the config change actually did.
-#
-# What triggers it: the platform's conf.d tree (the subject, the one
-# hand-written entry of `paths`), and everything else this job was measured
-# to read — config-diff and what it imports, the Go that da-guard, da-read
-# and da-crdecode compile from, the files the steps and the binaries read —
-# GENERATED into `paths` from `.github/path-traces/config-diff-advisory.yml.json`
-# (#3756, owner ruling 2026-11-28; `scripts/ops/workflow_path_filter.py`).
-# The job's last `run:` step fails when it reads a tracked file the list
-# does not cover: re-record then. A file the base side reads is in the
-# second worktree, outside the checkout, and not measured.
-#
-# A PR from a fork gets a read-only token: the comment step then fails and
-# the job is red although the report was computed (it is in the artifact).
-# The sibling report workflows behave the same way.
+# Trigger: the conf.d tree (the only hand-written `paths` entry) plus what the
+# job was measured to read, GENERATED (#3756; scripts/ops/workflow_path_filter.py,
+# .github/path-traces/). Reads of the base worktree are not measured.
 
 name: Config Diff (rendered, advisory)
 
 on:
   pull_request:
-    # No `branches:` (#3756): a traced job asserts on every PR its paths
-    # start, and workflow_path_filter.py refuses a narrowed trigger.
+    # No `branches:` (#3756): workflow_path_filter.py refuses a narrowed trigger.
     paths:
       - "components/threshold-exporter/config/conf.d/**"
-      # ⛔ The entry above is the subject and the only hand-written one
-      # (tests/ops/test_config_diff_advisory_workflow.py pins it to CONF_D).
-      # A read under it is accepted and not listed: which tenant files a run
-      # reads follows the PR. The rest is generated (see the header).
+      # ⛔ The entry above is the subject and the only hand-written one (pinned to
+      # CONF_D by tests/ops/test_config_diff_advisory_workflow.py); reads under it are
+      # not listed. The rest is generated.
       # BEGIN GENERATED path-trace
       - ".github/actions/go-build-cache/action.yml"
       - ".github/path-traces/config-diff-advisory.yml.json"
@@ -169,10 +130,8 @@ permissions:
   contents: read
   pull-requests: write
 
-# ⛔ One run per pull request (#1518). Why the PR number and not the ref, and
-# why other events never cancel: see the block of the same shape in
-# guard-defaults-impact.yml. `tests/ops/test_pr_report_workflow_concurrency.py`
-# evaluates both expressions per event.
+# ⛔ One run per pull request (#1518): see the same block in
+# guard-defaults-impact.yml; tests/ops/test_pr_report_workflow_concurrency.py.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -181,8 +140,6 @@ jobs:
   config-diff:
     name: Config Diff Advisory (rendered)
     runs-on: ubuntu-24.04
-    # p95 1.3 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     env:
       CONF_D: components/threshold-exporter/config/conf.d
@@ -225,16 +182,10 @@ jobs:
       - name: Install dependencies
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
-      # The base side is the merge-base, checked out whole into a second
-      # worktree, so config-diff reads it as a directory like the PR side.
-      # `--at` is that commit's time: the time-dependent settings (schedules,
-      # silences, maintenance windows) are read at one instant on both sides,
-      # and a re-run of this job gives the same answer. Without `--at` the
-      # tool would read them at the time of the run.
-      # ⛔ Every failure here is fatal. A base side that is silently missing
-      # or empty makes every tenant read as added (see
-      # tests/ops/test_ci_baseline_substitution.py for why that is worse
-      # than no report).
+      # The merge base, whole, in a second worktree. `--at` is that commit's time, so
+      # time-dependent settings are read at one instant on both sides and a re-run
+      # answers the same. ⛔ Every failure here is fatal: a missing base makes every
+      # tenant read as added (tests/ops/test_ci_baseline_substitution.py).
       - name: Check out the base side
         id: base
         env:
@@ -281,8 +232,7 @@ jobs:
           AT: ${{ steps.base.outputs.at }}
           BASE_TREE: ${{ runner.temp }}/base
           DA_GUARD_BINARY: ${{ runner.temp }}/da-guard
-        # ⛔ `set +e`: the runner's default shell is `bash -e`, so without it
-        # config-diff's exit 1 ("a change") would end the step right there.
+        # ⛔ `set +e`: under `bash -e` config-diff's exit 1 ("a change") would end the step.
         run: |
           set +e -uo pipefail
           out="$RUNNER_TEMP/config-diff"
@@ -364,8 +314,7 @@ jobs:
               });
             }
 
-      # Kept for the length of the advisory period, so a report can be
-      # re-read when a missed change surfaces weeks later.
+      # Kept for the advisory period, so a report can be re-read weeks later.
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

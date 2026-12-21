@@ -1,19 +1,11 @@
 name: Nightly Slow Tests
 
-# The pytest tests marked `slow` (pyproject.toml [tool.pytest.ini_options]
-# markers). ci.yml's Python Tests deselects them with -m "not slow" to keep the
-# required path short; this workflow runs exactly that set, so they still run
-# somewhere other than a developer's `make test` (which runs everything).
-#
-# Which tests are slow is decided by the marker, not by a path list here or in
-# ci.yml: a module opts in with `pytestmark = pytest.mark.slow`.
-#
-# Advisory: schedule / dispatch only, never a PR check. A scheduled failure
-# opens (or comments on) a tracking issue (report-failure).
+# Runs the pytest tests marked `slow` (pyproject.toml markers), which ci.yml's
+# Python Tests deselects. The marker decides, not a path list. Advisory.
 
 on:
   schedule:
-    # 18:23 UTC: after the race and mutation nightlies, off the hour.
+    # After the race and mutation nightlies, off the hour.
     - cron: "23 18 * * *"
   workflow_dispatch:
 
@@ -30,9 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      # tests/shared/test_pipeline_integration.py runs da-guard, which the
-      # pytest session builds up front (tests/conftest.py); see
-      # tests/lint/test_workflow_pytest_declares_go_binaries.py.
+      # test_pipeline_integration.py runs da-guard, built up front (tests/conftest.py).
       VIBE_TEST_GO_BINARIES: build
     steps:
       - name: Checkout code
@@ -49,27 +39,21 @@ jobs:
         uses: ./.github/actions/go-build-cache
 
       - name: Install dependencies
-        # The same set as ci.yml's Python Tests: -m selects AFTER collection,
-        # so every test module under tests/ is imported here too, and one that
-        # cannot import is a collection error. Plus pytest-benchmark:
-        # tests/ops/test_benchmark.py skips its whole module without it, which
-        # would leave this job green without running them.
+        # Python Tests' set (-m selects after collection, so every module is imported),
+        # plus pytest-benchmark, without which test_benchmark.py skips whole.
         run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist pytest-benchmark hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
 
       - name: Run slow tests
         # Serial on purpose: pytest-benchmark turns itself off under xdist.
         run: python -m pytest tests/ -m slow --ignore=tests/federation-e2e --tb=short --timeout=600 -rs
 
-  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
-  # watched live. The job alone holds `issues: write`
-  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  # A scheduled red opens or comments on one tracking issue; only this job holds
+  # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
     needs: [slow-tests]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
-    # the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read

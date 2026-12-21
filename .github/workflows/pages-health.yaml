@@ -45,8 +45,6 @@ jobs:
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
-    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - name: Check Pages build_type matches expectation
@@ -70,8 +68,6 @@ jobs:
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
-    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - name: Probe production root and /en/
@@ -147,16 +143,13 @@ jobs:
             exit 1
           fi
 
-  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
-  # watched live. The job alone holds `issues: write`
-  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  # A scheduled red opens or comments on one tracking issue; only this job holds
+  # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
     needs: [assert-source, live-health]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
-    # the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read

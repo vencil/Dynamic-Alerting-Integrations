@@ -104,16 +104,13 @@ jobs:
         run: |
           echo "::error title=Renovate failed::Most common cause: RENOVATE_TOKEN expired (fine-grained PATs last at most 365 days) or is missing a scope. Regenerate the PAT (Contents + Pull requests + Workflows) and update the secret. A dead Renovate silently re-freezes the #902 image digests; the L1 nightly CVE scan is the slow backstop. Long-term fix: migrate to a GitHub App token (actions/create-github-app-token)."
 
-  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
-  # watched live. The job alone holds `issues: write`
-  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  # A scheduled red opens or comments on one tracking issue; only this job holds
+  # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
     needs: [renovate]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
-    # the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read

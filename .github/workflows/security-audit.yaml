@@ -45,8 +45,6 @@ jobs:
   bandit:
     name: Python SAST (bandit -ll -ii)
     runs-on: ubuntu-24.04
-    # p95 0.6 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - name: Checkout

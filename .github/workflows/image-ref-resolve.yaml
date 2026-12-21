@@ -1,78 +1,29 @@
 name: Image Ref Resolve
 
-# Verify every concrete PUBLIC third-party image ref in helm values / k8s manifests
-# actually RESOLVES in its registry — catches a typo'd / yanked tag at PR time
-# (the #897 class: a non-existent `mariadb:11.8.1` shipped → ImagePullBackOff).
-# This is #902 L1-B; it complements the nightly scan (which resolves the WORKFLOW
-# MATRIX refs, not the values.yaml ones — so a values typo / matrix↔values drift
-# slips past it).
-#
-# First-party (ghcr.io/vencil/*) and locally-built (federation-audit-sidecar) refs
-# are skipped by the script — see scripts/ops/check_image_refs_resolve.py.
-#
-# TWO SCOPES, run as two named steps and never as one combined invocation,
-# because they answer different questions and a reader should be able to tell
-# WHICH one broke from the step name alone (the checker offers no combined value
-# for the same reason):
-#   * `deploy`    — what WE install (helm values + k8s manifests). The #897 class.
-#   * `delivered` — what a CUSTOMER installs: the third-party refs `da-tools init`
-#                   writes into their repo (#1337 follow-up). Those live in
-#                   `scripts/**`, outside every glob this checker had, outside
-#                   Renovate's customManagers (all key on `@sha256:`), and
-#                   outside the nightly CVE matrix — i.e. nothing answered "does
-#                   this ref still exist?" for them at all.
-#
-# Path-filtered: only runs when a source carrying an image ref changes (or the
-# checker itself).
-#
-# ⚠️ IT IS NO LONGER FREE FOR UNRELATED PRs, and that cost is deliberate. Adding
-# the `delivered` scope meant adding its pin source to the filter, and that
-# source was `scripts/tools/ops/init_project.py` — a ~70KB general-purpose
-# generator that rule-pack work routinely touches (e9a7d92b / 1b2e6bf7 /
-# 222742c5 all did). A GitHub path filter has no granularity below the file, so
-# there was no way to say "only when the pin constants change". The pins now
-# sit in their own small file (`_init_pins.py`, the entry below); the committed
-# trace was recorded before that move, so the GENERATED region still lists the
-# init modules until the next `record`. The alternative
-# was to widen the scan face and NOT the trigger face, which is exactly the
-# decorative gate #1302 was about. So a rule-pack PR now pays two registry
-# round-trips it does not need.
-# What keeps that bounded: this job ("resolve chart/manifest image refs") is NOT
-# in main's required status checks — it is under `advisory:` in
-# .github/required-checks.yaml — so a red run here does not block a merge. It is a signal,
-# and on an unrelated PR it is a signal you may read and move on from. Revisit
-# only if the noise, not the runtime, starts costing something.
+# Every concrete PUBLIC third-party image ref must RESOLVE in its registry —
+# a typo'd or yanked tag fails at PR time, not as ImagePullBackOff (#897;
+# #902 L1-B). First-party and locally-built refs are skipped by
+# scripts/ops/check_image_refs_resolve.py.
+# TWO SCOPES, two named steps (never combined: the step name says which broke):
+#   * `deploy`    — what WE install (helm values, k8s manifests).
+#   * `delivered` — what a CUSTOMER installs: the third-party refs `da-tools
+#                   init` writes into their repo (#1337), pinned in _init_pins.py.
+# Path-filtered to the sources that carry refs. Not a required check
+# (`advisory:` in .github/required-checks.yaml): a red run is a signal.
 
 on:
   pull_request:
     paths:
-      # ⛔ `values*.yaml`, not `values.yaml` (#1302). The checker's own globs were
-      # widened to cover `-f values-tier2.yaml` overlay profiles; leaving this
-      # filter narrow would give a gate that CAN see those files but is never
-      # invoked when one changes — the trigger source has to match the scan face
-      # or the widening is decorative. Pinned by
-      # tests/ops/test_nightly_scan_matrix_drift.py.
+      # ⛔ `values*.yaml` (#1302): the trigger must match the checker's scan face, or
+      # widening it is decorative. Pinned by the nightly-scan matrix-drift test.
       - "helm/**/values*.yaml"
       - "k8s/**"
-      # ⛔ Same discipline as the `values*` line above, for the `delivered`
-      # scope: this file IS the pin table that scope reads, so a PR that bumps
-      # one of the customer-facing refs must be the PR that re-resolves
-      # them. Widening the scan face without widening the trigger face gives a
-      # gate that CAN see the pins and is never invoked when one changes.
-      # Pinned by a sibling assertion in the nightly-scan matrix-drift module.
+      # ⛔ The `delivered` scope's pin table: a PR bumping a customer-facing ref must
+      # re-resolve it (same discipline; pinned beside the `values*` assertion).
       - "scripts/tools/ops/_init_pins.py"
-      # ⛔ Everything above is the hand-written part: the DATA this workflow
-      # scans. What the job READS is not listed by hand any more (#3756 —
-      # `scripts/tools/_lib_input.py` was imported two modules deep and missing
-      # from this list). The region below is written by
-      # `make workflow-path-filters` from the tracked files the job was
-      # measured to read, by access time
-      # (.github/path-traces/image-ref-resolve.yaml.json — whichever process
-      # read them: make, the Go toolchain, setup-python, Python), with a `.go`
-      # file widened to its package directory, plus the literal imports of the
-      # Python files among them. The job's last `run:` step fails, naming the
-      # file, when the job reads something this list does not cover. Do not
-      # edit between the markers.
+      # ⛔ Above: the hand-written DATA this workflow scans. Below: generated from
+      # what the job was measured to read (#3756; scripts/ops/workflow_path_filter.py,
+      # .github/path-traces/). Do not edit between the markers.
       # BEGIN GENERATED path-trace (scripts/ops/workflow_path_filter.py generate)
       - ".github/actions/go-build-cache/action.yml"
       - ".github/path-traces/image-ref-resolve.yaml.json"
@@ -145,22 +96,12 @@ jobs:
   resolve:
     name: resolve chart/manifest image refs
     runs-on: ubuntu-24.04
-    # p95 1.2 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # #3756: sets the access time of every tracked file to a moment in the
-      # past, so the job's last `run:` step can name the ones a later step
-      # read — whichever process read them. It has to be the SECOND step,
-      # right after the checkout that brings the tool: setup-python below
-      # reads `.python-version`, and that read is measured only because this
-      # comes first. It runs on the runner's own python3 for the same reason.
-      # It also sets `core.trustctime=false` in this checkout's git config
-      # until the last step puts it back; no other step may touch that
-      # setting. Generated; `generate --check` holds both its text and its
-      # position.
+      # #3756: the measurement starts here (second step, so setup-python's reads are
+      # seen; runner python3). Generated; `generate --check` holds text and position.
       # BEGIN GENERATED path-trace-env job=resolve
       - name: Set access times back, to measure what this job reads (#3756)
         run: python3 -I scripts/ops/atime_trace.py reset --state "$RUNNER_TEMP/atime-trace.json" --canary-dir "$GITHUB_WORKSPACE/.git/atime-canary"
@@ -170,13 +111,12 @@ jobs:
         with:
           python-version-file: .python-version
 
-      # Its own step so a dependency failure cannot be mistaken for a resolve
-      # failure in either scope below.
+      # Its own step, so a dependency failure is not read as a resolve failure.
       - name: Install Python deps
         run: python3 -m pip install --quiet pyyaml -c requirements/ci-constraints.txt
 
-      # #3206 (ADR-036 §12): the values files and manifests are read through
-      # da-crdecode (kubectl's / Helm's reading); without it the scan exits 2.
+      # #3206 (ADR-036 §12): values and manifests are read through da-crdecode;
+      # without it the scan exits 2.
       - uses: ./.github/actions/go-build-cache
 
       - name: Build da-crdecode
@@ -188,38 +128,17 @@ jobs:
         id: deploy_scope
         run: python3 scripts/ops/check_image_refs_resolve.py --scope deploy
 
-      # Runs even when the deploy scope FAILED: `!cancelled()` (not `always()`)
-      # relaxes only the implicit success() check, so a real failure above does
-      # not hide this face.
-      #
-      # ⛔ A second clause `&& steps.deploy_scope.conclusion != 'skipped'` used to
-      # sit here, with a comment arguing it never narrows because an unconditional
-      # step "cannot be skipped" and an un-run step is ABSENT from the context.
-      # Review found that reasoning inverted: a step with no `if:` carries the
-      # implicit `success()`, so when an earlier step fails it is recorded with
-      # `conclusion: skipped` — present, not absent — and the clause gated this
-      # step in precisely the case the comment said it did not. It was also an
-      # allowlisted expression in the reachability guard, i.e. a fail-open
-      # exemption resting on a false premise, inside a module whose whole design
-      # is "unknown expression ⇒ assume it gates ⇒ red". Removed rather than
-      # re-argued: it bought nothing that `!cancelled()` plus a red job does not
-      # already give.
-      # The two scopes are independent faces: "the customer pipeline's kubectl
-      # image is gone" is worth knowing in the SAME run as "our grafana tag is
-      # typo'd", not in the run after.
+      # `!cancelled()` (not `always()`): runs even when the deploy scope failed — the
+      # two scopes are independent answers. ⛔ No extra
+      # `steps.deploy_scope.conclusion != 'skipped'` clause: a failed earlier step
+      # records later ones as `skipped`, so it would gate exactly that case.
       - name: Resolve image refs (delivered scope — what `da-tools init` writes)
         if: ${{ !cancelled() }}
         run: python3 scripts/ops/check_image_refs_resolve.py --scope delivered
 
-      # #3756: every tracked file the steps above read (its access time
-      # moved) must be in `on.pull_request.paths` above — otherwise a PR
-      # changing only that file would not have started this workflow. The
-      # step first ends the measurement (`finish`: the tool's own canaries
-      # must show that reads are recorded on this filesystem, or the step
-      # fails with exit 2 and nothing is asserted), then compares.
-      # `!cancelled()` so a failed scope still gets its reads checked (a step
-      # that did not run read nothing, which is not a pass for it — it is
-      # simply not measured on this run). Generated, and it has to stay the
+      # #3756: every tracked file the job read must be in `on.pull_request.paths`
+      # (`finish` checks its canaries first, exit 2 if reads are not recorded).
+      # `!cancelled()` so a failed scope still gets checked. Generated; it stays the
       # job's LAST `run:` step.
       # BEGIN GENERATED path-trace-assert job=resolve
       - name: Path filter covers everything this job read (#3756)
@@ -227,8 +146,7 @@ jobs:
         run: python3 -I scripts/ops/atime_trace.py finish --state "$RUNNER_TEMP/atime-trace.json" && python3 scripts/ops/workflow_path_filter.py assert --workflow image-ref-resolve.yaml --job resolve --state "$RUNNER_TEMP/atime-trace.json" --out "$RUNNER_TEMP/path-trace.json" --leg "${{ strategy.job-index }}/${{ strategy.job-total }}"
       # END GENERATED path-trace-assert
 
-      # The trace `assert --out` wrote: on a red run, `workflow_path_filter.py
-      # merge` this file into .github/path-traces/image-ref-resolve.yaml.json.
+      # On a red run, `workflow_path_filter.py merge` this into the trace file.
       - name: Upload the trace
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

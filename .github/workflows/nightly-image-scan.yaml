@@ -1,71 +1,34 @@
 name: Nightly Image CVE Scan
 
-# Closes the "release-night CVE ambush" gap (docs/internal/security-audit-runbook.md
-# §37). Today the CVE posture has two points only:
-#   - PR time (component-docker-build.yaml): Trivy is INFORMATIONAL (exit-code 0,
-#     #448 — a fresh upstream base-image CVE must not block unrelated PRs).
-#   - Tag time (release.yaml): Trivy is a HARD GATE (exit-code 1, CRITICAL,HIGH,
-#     ignore-unfixed) on every component job.
-# The gap: a new base-image (Alpine/distroless/nginx) CVE landing between the last
-# PR and a tag push is discovered ONLY at release — blocking it (v2.9.0 hit 3
-# freshly-disclosed HIGHs at tag time; runbook §37). This is the missing third
-# dimension: scan the self-built images (built from CURRENT main) PLUS
-# the third-party upstream images our charts/manifests pull (#902 L1-A) every night,
-# and file ONE deduped tracking issue when fixable HIGH/CRITICAL CVEs appear, so
-# they surface days early. NON-BLOCKING by construction — it gates nothing
-# (release.yaml stays the last line of defense); it only raises a heads-up.
+# Nightly CVE scan between the PR-time scan (informational, #448) and the
+# release gate (hard): a base-image CVE disclosed after the last PR surfaces
+# days before a tag push (docs/internal/security-audit-runbook.md §37).
+# NON-BLOCKING: it gates nothing and files deduped tracking issues.
 #
-# Alerting is DELTA-based, not level-based: the tracking issue's body and title
-# refresh silently every night, and a notifying comment fires only when a CVE id
-# appears that was not in the previous run (or more images fail to scan). The
-# third-party bucket sits at ~120 standing findings that upstream has not rebuilt
-# for — a nightly ping on that number trains the reader to ignore the issue, which
-# is the same outcome as no alert at all. See scripts/ops/file_cve_report.sh.
-# ONE level-based exception (#1400), customer-delivered bucket only: a ref the
-# nightly existence check reports as NOT RESOLVING anonymously is re-raised
-# every night it stays that way — it breaks every pipeline pulling it and the
-# fix is ours (publish our tag, or bump a third-party pin), so it is not the
-# standing upstream debt the delta rule exists to quiet.
+# Alerting is DELTA-based (scripts/ops/file_cve_report.sh): the issue refreshes
+# silently; a notifying comment fires only for a new CVE id or more unscanned
+# images — the standing third-party backlog must not train readers to ignore
+# it. Exception (#1400, delivered bucket): a ref that does not resolve
+# anonymously is re-raised every night; the fix is ours.
 #
-# Scope honesty: da-tools is built with STUBBED Go binaries (zero-byte, mirroring
-# component-docker-build.yaml's COPY-path stub) — its OS/base-image CVEs ARE
-# scanned, but its FIRST-PARTY Go binaries' module CVEs are NOT here (covered by
-# release.yaml's real-build scan only — no govulncheck runs anywhere in this
-# repo, and CodeQL's default setup analyses code, not module advisories; the
-# vendored gopkg.in/yaml.v3 is invisible to every scan, see
-# components/threshold-exporter/app/third_party/README.md). The exception is
-# the bundled upstream amtool (#2294): it is COPYed --from the real Alertmanager
-# image, not stubbed, so its module CVEs ARE scanned here. The other images build
-# real, so their full image surface is scanned.
+# Scope: da-tools builds with STUBBED Go binaries, so its first-party module
+# CVEs are scanned only by release.yaml (the bundled amtool, #2294, is real and
+# scanned here).
 #
-# THREE buckets, three tracking issues, and the split is about WHO ACTS, not about
-# where the Dockerfile lives:
-#   * scan             — images WE build. Lever: rebuild / bump a pinned dep.
-#   * scan-thirdparty  — images WE deploy but do not build. Lever: bump the pin
-#                        we own, or swap the image.
-#   * scan-delivered   — images a CUSTOMER runs because `da-tools init` wrote the
-#                        ref into THEIR repo. ⛔ We do not own the deployment;
-#                        bumping the constant here only changes what the NEXT
-#                        generated project gets. Merging this into the
-#                        third-party bucket would put two incompatible
-#                        remediation stories under one heading, which is the
-#                        #1243 / #1058 failure (advice that cannot work teaches
-#                        the reader to ignore the issue) in a new place.
+# THREE buckets, three issues, split by WHO ACTS:
+#   * scan            — images WE build: rebuild / bump a pinned dep.
+#   * scan-thirdparty — images we deploy but do not build: bump our pin or swap.
+#   * scan-delivered  — images `da-tools init` writes into a CUSTOMER repo. ⛔ We
+#                       do not own that deployment; do not merge it into
+#                       third-party (two remediation stories under one heading).
 #
-# Third-party images our helm charts AND k8s/ manifests pull (vector, victoria-logs, vmauth,
-# envoy, oauth2-proxy, prom-label-proxy, python, mariadb, mysqld-exporter, grafana,
-# prometheus, alertmanager, kube-state-metrics, prometheus-config-reloader, alpine/git,
-# busybox) are NOT
-# built here — the scan-thirdparty job Trivy-scans each ref from its registry, every
-# platform we ship, each by its own digest (#4657). They
-# had ZERO automated CVE detection before #902 (PR/release/this job's build path
-# all scan only self-built images). Keep each ref in sync with the chart values /
-# k8s manifest it deploys from.
+# ⛔ No `scripts/…py` or `tests/…py` path in any comment of this file: the
+# matrix-drift guards' helper discovery is a regex over the whole text, so such
+# a path pulls that file into their scan (name constants or basenames instead).
 
 on:
   schedule:
-    # 03:23 UTC daily — off-hour (avoids GH top-of-hour congestion), clear of
-    # try-local-smoke (02:00) and nightly-mutation-pilot (17:00).
+    # Off-hour, clear of the other nightlies.
     - cron: "23 3 * * *"
   workflow_dispatch:
     inputs:
@@ -91,14 +54,9 @@ jobs:
     strategy:
       fail-fast: false # scan every image so one build break doesn't mask the rest
       matrix:
-        # Same build configs as component-docker-build.yaml (#474). "Keep in
-        # sync" is no longer prose: test_selfbuilt_matrix_covers_every_dockerfile
-        # and test_the_three_selfbuilt_build_lists_agree (in the nightly-scan
-        # matrix-drift module) pin this matrix against BOTH that workflow and
-        # `make docker-build-all`, and against the Dockerfile inventory itself
-        # (#1337). ⛔ Test NAMES only, no path — see the ⛔ note further down:
-        # a `tests/…py` path in any comment in this file is read as a helper
-        # script by the guards' discovery regex.
+        # Same build configs as component-docker-build.yaml and `make
+        # docker-build-all`, pinned by test_selfbuilt_matrix_covers_every_dockerfile and
+        # test_the_three_selfbuilt_build_lists_agree (#474, #1337).
         include:
           - name: threshold-exporter
             context: .   # repo root: the builder runs scripts/ops/go_build.sh (#3425)
@@ -115,25 +73,18 @@ jobs:
           - name: recipe-preview
             context: .
             dockerfile: components/recipe-preview/Dockerfile
-          # ── Self-built but NOT published (#1337) ───────────────────────────
-          # This one ships inside a chart rather than as a release artifact,
-          # which is exactly why it had zero CVE coverage for so long: the ref
-          # extractor skips it (it has no registry) and the self-built matrix
-          # only listed components/*. It belongs HERE and not in scan-thirdparty
-          # because that job PULLS a published ref — it is not pullable at all.
+          # ── Self-built but NOT published (#1337): no registry ref, so this is its only
+          # CVE coverage (scan-thirdparty pulls published refs) ──
           - name: federation-audit-sidecar
             context: helm/federation-gateway/audit-sidecar
             dockerfile: helm/federation-gateway/audit-sidecar/Dockerfile
-          # try-local's generator service runtime (#2903): built by the demo
-          # compose stack, never published — like the one above, this is its
-          # only CVE / build coverage.
+          # try-local's generator (#2903): built by the demo stack, never published.
           - name: try-local-generator
             context: .   # repo root: the da-guard stage builds the exporter's Go (#3530)
             dockerfile: try-local/generator/Dockerfile
     steps:
-      # Authenticated Docker Hub pulls (200/6h, per-account not shared-IP) when creds
-      # are set; guarded — a no-op for forks / when the secret is unset. `secrets`
-      # isn't allowed in `if`, so gate on the mirrored env var (#902 / #907 review).
+      # Authenticated Docker Hub pulls when creds are set; `secrets` is not allowed
+      # in `if`, so it gates on the mirrored env var (#902).
       - name: Docker Hub login (no-op without creds)
         if: ${{ env.DOCKERHUB_USERNAME != '' }}
         # Optional rate-limit headroom: a failed or hung login falls back to
@@ -150,8 +101,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
-      # Same stub as component-docker-build.yaml: da-tools stubs its pre-built
-      # Go binaries (COPY-path only — see the scope note in the header).
+      # The same stub as component-docker-build.yaml (see Scope in the header).
       - name: Stub da-tools build inputs
         if: matrix.name == 'da-tools'
         run: |
@@ -164,11 +114,8 @@ jobs:
             done
           done
 
-      # Build from CURRENT main (load, no push). pull + no-cache force a FRESH
-      # base-image pull and re-run of the RUN layers (apk/apt upgrade) — that
-      # freshness is the whole point: it surfaces base-image CVEs disclosed since
-      # the last build. A build failure fails THIS matrix job (a real main-health
-      # signal; the report job notes the missing image and won't claim "all clean").
+      # pull + no-cache: a FRESH base image and re-run RUN layers are the point. A
+      # build failure fails this leg; the report notes the missing image.
       - name: Build image (load, no push)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
@@ -184,14 +131,12 @@ jobs:
         id: trivy-pin
         run: . toolchain/trivy.env && echo "version=$TRIVY_VERSION" >> "$GITHUB_OUTPUT"
 
-      # Trivy with the SAME contract as release.yaml (CRITICAL,HIGH + ignore-unfixed
-      # = only actionable/fixable) but exit-code 0 — we CAPTURE findings here and let
-      # the report job decide on alerting. JSON output for machine aggregation.
+      # The release gate's filter (CRITICAL,HIGH + ignore-unfixed) but exit-code 0:
+      # the report job decides on alerting.
       - name: Trivy scan (JSON)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump): toolchain/trivy.env, read by the step above.
+          # Pinned: toolchain/trivy.env, read by the step above.
           version: v${{ steps.trivy-pin.outputs.version }}
           image-ref: local-scan/${{ matrix.name }}:nightly
           format: json
@@ -199,27 +144,18 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: 0
-          # da-tools: apply the SAME evidence-backed waiver as the release gate so
-          # the #895 tracking issue reflects the governed posture — the bundled-
-          # amtool findings that register carries are handled, not unhandled noise.
-          # ⛔ WHICH ids are waived, on what evidence and until when is NOT restated
-          # here — read the register. NEW amtool CVEs or EXPIRED entries are NOT in
-          # the file → they still surface here (early warning preserved). Empty →
-          # no-op for every other self-built image (recipe-preview's register was
-          # removed in #4702 when its only entry cleared).
+          # da-tools: the release gate's waiver register (which ids and why: read the
+          # register). New or expired entries still surface here.
           trivyignores: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
 
-      # Shared fail-loud summarizer → emits frag-<name>.txt for the report job.
-      # Same script as the scan-thirdparty job (one implementation, not two).
+      # Shared fail-loud summarizer (also scan-thirdparty) → frag-<name>.txt.
       - name: Summarize findings
         env:
-          # Same expression as the Trivy step's `trivyignores:` (equality pinned
-          # by the drift guard), so the report names what was waived.
+          # Same expression as `trivyignores:` (the drift guard pins the equality).
           TRIVY_WAIVER_REGISTER: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
         run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}'
 
-      # Artifact prefixed `sb-` so the report buckets self-built apart from
-      # third-party (`tp-`) — #902 L1-A.1.
+      # `sb-` prefix: the report buckets self-built apart from third-party (`tp-`).
       - name: Upload fragment
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -237,17 +173,10 @@ jobs:
     strategy:
       fail-fast: false # scan every image so one pull failure doesn't mask the rest
       matrix:
-        # Third-party upstream images our charts / k8s manifests PULL (not build),
-        # plus the two the try-local demo stack alone pulls (#1337).
-        # Each ref is scanned from its registry, per platform (#4657) — these had ZERO automated CVE
-        # detection before #902. Keep each ref in sync with the source-of-truth file
-        # noted alongside it.
-        #
-        # NOTE: the Docker Hub refs are read and pulled with the DOCKERHUB_*
-        # account when the secrets are set (the login step for trivy's pulls,
-        # the scan step's env for its index read), anonymously on a fork. A
-        # rate-limited read surfaces as a degraded/"missing" alert (NOT a
-        # silent clean).
+        # Third-party images our charts / k8s manifests pull, plus the two only the
+        # try-local demo stack pulls (#1337); each ref kept in sync with the file noted
+        # beside it. Docker Hub refs use the DOCKERHUB_* account when set; a
+        # rate-limited read reports as degraded, never as clean.
         include:
           - name: vector # helm/vector/values.yaml
             ref: "timberio/vector:0.64.0-distroless-libc@sha256:f75f686abdee401e65ea3c09f8d7cb404ee26b06716ff205b83c2835ceba1ad3"
@@ -261,9 +190,7 @@ jobs:
             ref: "envoyproxy/envoy:distroless-v1.38.9@sha256:92a08e5ffc45e64c435d921218081a23da47958ced81148227957f2f4ee56e09"
           - name: oauth2-proxy # helm/tenant-api values.yaml
             ref: "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048"
-          # docker.io, NOT quay.io: upstream released v0.14.0 on 2026-06-23 but never
-          # pushed it to quay — quay's v0.13.0/latest/v0 all still resolve to the April
-          # build. Staying on quay freezes x/net + prometheus lib at April versions.
+          # docker.io, NOT quay.io: upstream stopped pushing releases to quay.
           - name: prom-label-proxy # helm/federation-proxy/values.yaml
             ref: "prometheuscommunity/prom-label-proxy:v0.16.2@sha256:5709cd2e1add82a57bc613fe34f0f6864fdba84d77c13f87e2508fc0eaf71888"
           - name: mariadb # helm/mariadb-instance/values.yaml
@@ -278,45 +205,24 @@ jobs:
             ref: "prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36"
           - name: kube-state-metrics # k8s/03-monitoring/deployment-kube-state-metrics.yaml
             ref: "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47"
-          # Replaced ghcr.io/jimmidyson/configmap-reload (#1243): its last release is
-          # v0.15.0 / 2025-04-09 and two CVE issues (#188, #210) sat unanswered for
-          # months while its 16 Go-stdlib findings accrued. prometheus-operator ships
-          # a monthly-cadence equivalent.
-          # Pinned in TWO manifests with the SAME digest — deployment-alertmanager.yaml
-          # (routing config, #1243) and deployment-prometheus.yaml (Rule Packs, #1246).
-          # A digest refresh MUST update both or they drift silently.
+          # #1243: replaced the abandoned jimmidyson/configmap-reload. Pinned in TWO
+          # manifests with the SAME digest: a refresh must update both.
           - name: config-reloader # k8s/03-monitoring/deployment-{alertmanager,prometheus}.yaml (sidecars)
             ref: "quay.io/prometheus-operator/prometheus-config-reloader:v0.96.0@sha256:02d6d5a3370df886addab82bc6c117c7b103899964e886d919a12bdd3a775a2d"
-          # NOTE: alpine/git's VERSION tags are mutable — upstream's Sunday cron
-          # re-pushes v<X.Y.Z> from a fresh `apk add` (alpine-docker/git build.yml), so
-          # the same tag silently gains OS fixes. Only the digest pins it; a digest-only
-          # Renovate refresh is what clears this image's CVEs, not a tag bump.
-          # The #1316 store-mount preflight init-container in BOTH federation
-          # consumer charts. One image, two charts — a digest refresh must update
-          # helm/federation-gateway/values.yaml AND
-          # helm/federation-reconciler/values.yaml, or the two drift silently.
-          # ⛔ Do NOT cite a `tests/…py` path in a comment here: this file's
-          # helper-script discovery is a plain regex over the whole text, so a
-          # test path in a COMMENT gets read as a helper and its own fixtures
-          # (e.g. a deliberate `gh label create … || true`) are then reported as
-          # offenders by the guards below.
+          # alpine/git's version tags are mutable (rebuilt weekly upstream): only the
+          # digest pins it, and a digest refresh clears its CVEs. #1316 preflight init in
+          # BOTH federation consumer charts: a refresh must update both values files.
           - name: busybox # helm/federation-{gateway,reconciler}/values.yaml (preflight init)
             ref: "busybox:1.38@sha256:2d0d9169fc0a3269ef05f24de738404f8dea709fa115a63d6c24190d6a452082"
-            # Static binaries only: Trivy finds no OS/language packages and omits
-            # `Results`, which the summarizer otherwise treats as schema drift
-            # (this was the nightly "1 unscanned" in #1243). Reported as "no
-            # inventory", never as clean.
+            # Static binaries: no package inventory, reported as "no inventory", never clean.
             no_inventory: true
           - name: alpine-git # helm/tenant-api/values.yaml gitInit.image (git-clone / git-gc-off init containers)
             ref: "alpine/git:v2.56.1@sha256:af4922c521d27bb75cb34e3c88c763134fec1d454a8e1f857a17558f5ea52fb1"
           - name: alpine-kubectl # helm/threshold-exporter/values.yaml (shardOwner init container)
             ref: "alpine/kubectl:1.37.4@sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba"
-          # try-local demo stack ONLY (#1337 ①) — README points prospective customers
-          # at it and try-local-smoke runs it nightly, but nothing under helm/ or k8s/
-          # pulls these two, so the extractor cannot see them. The compose file keeps
-          # a release TAG on purpose (no updater there); these rows carry tag+digest
-          # like every other row. Bound by repo:tag to try-local/docker-compose.yaml
-          # in the drift guard, so a bump on one side alone goes red.
+          # try-local demo stack only (#1337): nothing under helm/ or k8s/ pulls these.
+          # The compose file keeps a release tag on purpose; the drift guard binds
+          # repo:tag to try-local/docker-compose.yaml.
           - name: pushgateway # try-local/docker-compose.yaml
             ref: "prom/pushgateway:v1.11.5@sha256:bf6442633f6129d3e3f9861fa14c77bc012d74b33a1dd213d7b458b89ce3cc5d"
           - name: curl # try-local/docker-compose.yaml (seed-metrics, mock-reconciler)
@@ -335,34 +241,24 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # for scripts/ops/summarize_trivy_cve.sh
+      # for summarize_trivy_cve.sh
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # Trivy for the per-platform scan below: sha256-pinned, and the scan
-      # refuses any other version.
+      # sha256-pinned; the scan refuses any other version.
       - name: Install Trivy (pinned)
         run: bash scripts/ops/install_tool.sh trivy
 
-      # No build: the upstream ref is scanned where it is published. Not by
-      # handing Trivy the ref: Trivy given a multi-platform index scans ONE
-      # platform (the runner's, amd64), so arm64 was in no scan (#4657, the
-      # #3898 hole in this bucket). The tool runs the release scan's own code
-      # on every platform we ship (release_publish.PLATFORMS), each by its own
-      # digest with a report that proves it, and the same filter as the
-      # release gate (CRITICAL,HIGH + ignore-unfixed). Capture, don't gate:
-      # findings are rc 0, only an unprovable scan fails the step. The waiver
-      # register is the tool's choice, not this file's: .github/trivy-waivers/
-      # <matrix name>/ when it exists (mariadb's bundled gosu, #1243 — scoped
-      # by `paths:`, so the base-OS findings still report).
+      # No build: the published ref is scanned on every platform we ship
+      # (release_publish.PLATFORMS), each by its own digest — Trivy given an index
+      # scans one platform (#4657). The release gate's filter; capture, don't gate:
+      # only an unprovable scan fails. Waivers: .github/trivy-waivers/<matrix name>/
+      # when present (the tool's choice).
       - name: Trivy scan (every platform we ship)
         env:
           REF: ${{ matrix.ref }}
           NAME: ${{ matrix.name }}
-          # The index read on Docker Hub counts against a pull limit; with
-          # the login's account it is the account's limit, not the shared
-          # runner IP's. Empty on a fork, or when the login above failed
-          # (its continue-on-error): read anonymously rather than present a
-          # credential the registry just refused.
+          # The account's pull limit, not the runner IP's; empty on a fork or after a
+          # failed login (read anonymously rather than present a refused credential).
           DOCKERHUB_USERNAME: ${{ steps.dockerhub-login.outcome == 'success' && secrets.DOCKERHUB_USERNAME || '' }}
           DOCKERHUB_TOKEN: ${{ steps.dockerhub-login.outcome == 'success' && secrets.DOCKERHUB_TOKEN || '' }}
         run: python3 -X utf8 scripts/tools/dx/scan_image_platforms.py --ref "$REF" --name "$NAME" --bucket thirdparty --out "trivy-$NAME"
@@ -390,99 +286,30 @@ jobs:
     strategy:
       fail-fast: false # scan every image so one pull failure doesn't mask the rest
       matrix:
-        # Third-party images `da-tools init` writes into a CUSTOMER's repo (#1337
-        # follow-up). Every ref below lands in a file the customer EXECUTES: the
-        # GitLab apply stage carries `environment: name: production` plus
-        # cluster-write credentials. (The git-sync entry left this matrix when
-        # GitOps Native Mode was withdrawn, #1349.)
-        #
-        # These were in NO automated view of a registry before this job. Not by
-        # decision — by three independent misses, each of which reads as
-        # deliberate scoping until you check it against this question:
-        #   * Renovate: no customManager reached the pin table. Since #4653 one
-        #     does (depName `delivered/<image>`), and a second one scoped to THIS
-        #     job's block moves the two apply-image rows below in the same PR.
-        #   * scan-thirdparty above: its matrix is pinned by SET EQUALITY to the
-        #     helm/k8s extractor, which globs `helm/*/values*.yaml` + `k8s/**`.
-        #   * The existing offline pin guard (TestCustomerDeliveredImagePins in the
-        #     init-project suite) says so in its own docstring: it checks FLOATING
-        #     vs CONCRETE, never currency, never existence.
-        #
-        # The two third-party apply images are `tag@sha256:<index digest>`, as
-        # at the source (#4653); delivered-da-tools is our own release tag,
-        # tag-only. The matrix is a mirror of the pin table, not a place to
-        # change it: a row that disagrees with it reds the drift guard.
-        # ⛔ Renovate's third-party manager is scoped to the scan-thirdparty
-        # job's block and the delivered one to this job's block, so neither can
-        # take the other's rows. Moving a row across that boundary moves it to
-        # the other manager's PR.
-        #
-        # ⭐ WHY THIS ALSO BUYS "does the ref still exist?" for free — verified in
-        # the two scripts below, not assumed. `summarize_trivy_cve.sh` is
-        # fail-LOUD (`jq empty` then `jq -e 'has("Results")'`, under `set -e`), so
-        # an absent or schema-broken Trivy JSON aborts the step instead of
-        # degrading to COUNT=0. No fragment is written, no artifact is uploaded,
-        # and `file_cve_report.sh` — which is handed an EXPECTED count — computes
-        # `missing = EXPECTED - present > 0`, which forces `problem=1`, a
-        # "Scan degraded" banner and a notifying comment. A ref that 404s
-        # therefore surfaces as DEGRADED, never as a silent clean.
-        # ⚠️ Honest boundary: that chain covers "Trivy could not produce a usable
-        # report". It would not cover a hypothetical Trivy that emitted a
-        # well-formed `Results: []` for an image it never pulled.
-        #
-        # Each entry names its source-of-truth constant + line. The drift guard
-        # in the nightly-scan matrix-drift module IMPORTS that table and asserts
-        # set equality, so these comments are navigation, not the contract.
-        # ⛔ CONSTANT + BASENAME only — never a `scripts/…py` or `tests/…py`
-        # path, in ANY comment in this file, however purely navigational. The
-        # guards' helper-script discovery is a plain regex over the whole file
-        # text, so such a path is read as a nightly HELPER SCRIPT and pulled
-        # into their scan face. Spelling the pin table's full path here grew
-        # that face from 2 files to 3 — and the third was init_project.py, a
-        # 70KB general-purpose generator that is not a nightly helper at all.
-        # The pin table lives in the tools/ops tree; the matrix-drift module
-        # holds the one literal path, cross-checked against the checker.
-        # ⛔ Basename only, and that rule applies to THIS COMMENT too.
-        # The nightly matrix-drift guard discovers extra files to scan by
-        # regex-matching `(scripts|tests)/….py` in this workflow's text, so
-        # any full path written here — including a path naming the guard
-        # itself — silently enlarges that scanned corpus. Measured twice while
-        # writing this very comment: spelling the generator's full path pulled
-        # the whole generator in, and then naming the guard's own module
-        # pulled the guard in, whereupon its own literal fixture strings
-        # tripped a sibling assertion. ⛔ So this comment deliberately names
-        # NO path — not even as an example. The CONSTANT NAME is the real
-        # anchor (it is what check_image_refs_resolve.py binds to); paths add
-        # nothing here and are not free.
+        # Third-party images `da-tools init` writes into a CUSTOMER repo; the GitLab
+        # apply stage runs them with cluster-write credentials. The matrix mirrors the
+        # pin table: the drift guard imports it and asserts set equality, so these
+        # comments are navigation, not the contract. ⛔ Renovate's two managers are
+        # scoped to this block and scan-thirdparty's (#4653): moving a row across
+        # moves it to the other manager's PR.
+        # A ref that 404s surfaces as DEGRADED, never clean: summarize_trivy_cve.sh is
+        # fail-loud and file_cve_report.sh counts missing fragments against an
+        # EXPECTED count. ⚠️ It would not catch a Trivy emitting `Results: []` for an
+        # image it never pulled.
         include:
           - name: delivered-kubectl # GITLAB_KUBECTL_IMAGE (_init_pins.py)
             ref: "alpine/kubectl:1.37.4@sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba"
           - name: delivered-helm # GITLAB_HELM_IMAGE (_init_pins.py)
             ref: "alpine/helm:4.3.3@sha256:7a67b35df96f2ebc295072d4748a82853224c8ea70eed5aaddc107482d0589ba"
-          # ⛔ The PUBLISHED tool image, and the only delivered ref that reaches
-          # 100% of generated projects — measured across all 6 `--ci` x
-          # `--deploy` combinations, while no single project carries more than
-          # one of the third-party apply refs above and the two GitHub-only
-          # combinations carry none.
-          # It is also the only one
-          # that runs on developer workstations (`.pre-commit-config.da.yaml`
-          # emits it as a `language: docker_image` entry).
-          # ⛔ A RELEASE TAG since issue 2900 (ADR-036 §6): init writes the tag
-          # of the da-tools release that generated the project, derived from
-          # the da-tools VERSION file, so this literal moves with that file —
-          # bump_docs --tools rewrites it at release, and the matrix-drift
-          # guard reds if the two disagree. It is no longer a lever that
-          # reaches existing customers: they move the tag themselves.
-          # ⚠️ DISTINCT FROM the `da-tools` leg in the self-built `scan` bucket:
-          # that one BUILDS from current main with stubbed Go binaries, so its
-          # green is a statement about a fresh rebuild. This one pulls the tag a
-          # customer actually gets. Same name, different artifact, different
-          # question — which is why both legs exist.
+          # ⛔ The PUBLISHED tool image: the one delivered ref in every generated project
+          # (and on developer workstations via `.pre-commit-config.da.yaml`). A release
+          # tag since ADR-036 §6, derived from the da-tools VERSION file (bump_docs
+          # --tools moves it; the drift guard reds on disagreement). ⚠️ Not the `da-tools`
+          # leg of `scan`: that one rebuilds main; this one is what customers pull.
           - name: delivered-da-tools # DA_TOOLS_IMAGE (_init_pins.py)
             ref: "ghcr.io/vencil/da-tools:v2.9.0"
     steps:
-      # Authenticated Docker Hub pulls (rate-limit headroom); guarded no-op without
-      # creds. Two of the refs are Docker Hub (alpine/kubectl, alpine/helm).
+      # Two of the refs are Docker Hub (alpine/kubectl, alpine/helm).
       - name: Docker Hub login (no-op without creds)
         id: dockerhub-login
         if: ${{ env.DOCKERHUB_USERNAME != '' }}
@@ -495,30 +322,21 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # for scripts/ops/summarize_trivy_cve.sh
+      # for summarize_trivy_cve.sh
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # Trivy for the per-platform scan below: sha256-pinned, and the scan
-      # refuses any other version.
+      # sha256-pinned; the scan refuses any other version.
       - name: Install Trivy (pinned)
         run: bash scripts/ops/install_tool.sh trivy
 
-      # The same per-platform scan as scan-thirdparty (#4657): every platform
-      # we ship, each by its own digest, the release gate's filter, capture
-      # don't gate. Bucket `delivered` applies NO waiver register, on purpose
-      # and by the tool, not this file: this bucket reports what the customer
-      # is holding, so a finding in a published image stays listed
-      # (delivered-da-tools included, bundled amtool and all) until a release
-      # replaces that image.
+      # As scan-thirdparty (#4657). Bucket `delivered` applies NO waiver register (the
+      # tool's choice): it reports what the customer holds until a release replaces it.
       - name: Trivy scan (every platform we ship)
         env:
           REF: ${{ matrix.ref }}
           NAME: ${{ matrix.name }}
-          # The index read on Docker Hub counts against a pull limit; with
-          # the login's account it is the account's limit, not the shared
-          # runner IP's. Empty on a fork, or when the login above failed
-          # (its continue-on-error): read anonymously rather than present a
-          # credential the registry just refused.
+          # The account's pull limit, not the runner IP's; empty on a fork or after a
+          # failed login (read anonymously rather than present a refused credential).
           DOCKERHUB_USERNAME: ${{ steps.dockerhub-login.outcome == 'success' && secrets.DOCKERHUB_USERNAME || '' }}
           DOCKERHUB_TOKEN: ${{ steps.dockerhub-login.outcome == 'success' && secrets.DOCKERHUB_TOKEN || '' }}
         run: python3 -X utf8 scripts/tools/dx/scan_image_platforms.py --ref "$REF" --name "$NAME" --bucket delivered --out "trivy-$NAME"
@@ -526,8 +344,7 @@ jobs:
       - name: Summarize findings
         run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}' 'trivy-${{ matrix.name }}'
 
-      # `dl-` prefix: a THIRD artifact namespace, disjoint from `sb-` and `tp-`,
-      # so the report job's three download patterns cannot cross-match.
+      # `dl-` prefix: a third namespace, disjoint from `sb-` and `tp-`.
       - name: Upload fragment
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -541,19 +358,16 @@ jobs:
     needs: [scan, scan-thirdparty, scan-delivered]
     if: always()
     runs-on: ubuntu-24.04
-    # p95 0.8 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read
       issues: write
     steps:
-      # for scripts/ops/file_cve_report.sh
+      # for file_cve_report.sh
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # Self-built and third-party fragments download into SEPARATE dirs → SEPARATE
-      # tracking issues (#902 L1-A.1): a self-built regression (release.yaml
-      # Trivy-gated) must not get buried under the larger third-party CVE debt.
+      # Separate dirs → separate issues (#902): a self-built regression must not be
+      # buried under the third-party backlog.
       - name: Download self-built fragments
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -568,10 +382,7 @@ jobs:
           path: frags-tp
           merge-multiple: true
 
-      # Third dir, third issue. Deliberately NOT merged into frags-tp: the two
-      # buckets share a Trivy contract but nothing else — see the WHO ACTS note
-      # in the header. Mixing them would put "bump the pin we own" and "we cannot
-      # reach the deployment at all" under one remediation sentence.
+      # Third dir, third issue — see WHO ACTS in the header.
       - name: Download customer-delivered fragments
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -579,27 +390,17 @@ jobs:
           path: frags-dl
           merge-multiple: true
 
-      # #1400: the delivered bucket's unscanned legs are ambiguous on their own —
-      # a tag removed upstream and an anonymous Docker Hub rate limit leave the
-      # same missing fragment. The authoritative existence check (the delivered
-      # scope of check_image_refs_resolve.py, which asks each registry through
-      # the distribution API and prints one verdict per ref) breaks the tie, and
-      # until this step it ran only on PRs that touch the pin table, never on a
-      # schedule. Same anonymous registry access the scan legs already use; no
-      # da-crdecode needed (that is the deploy scope's reader, not this one's).
+      # #1400: a missing delivered fragment is ambiguous (tag removed vs rate limit);
+      # the delivered scope of check_image_refs_resolve.py breaks the tie with one
+      # verdict per ref.
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
-      # ⚠️ This step never fails the job, and that is a hand-off, not a swallow:
-      # its output and exit code are passed to the delivered report call below,
-      # which reads the per-ref lines as the verdict and turns any exit code the
-      # lines do not explain (a refused pin table, a missing module, a step that
-      # never ran) into an explicit "existence NOT determined" in the issue —
-      # never into "present" or "absent". Failing here instead would skip the
-      # aggregate step, i.e. lose all three buckets' alerts over one tie-breaker.
-      # `!cancelled()` on this step AND the aggregate step: a failed setup-python
-      # above must degrade the verdict to undetermined, not skip the alerting.
+      # ⚠️ Never fails the job, by hand-off: its output and rc go to the delivered
+      # report, which turns any unexplained rc into "existence NOT determined".
+      # Failing here would skip the aggregate step and lose all three buckets.
+      # `!cancelled()` here and on the aggregate step for the same reason.
       - name: Existence check (delivered refs, feeds the delivered issue)
         id: existence
         if: ${{ !cancelled() }}
@@ -620,11 +421,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           # schedule always files; manual dispatch only when file_issue is checked.
           DO_FILE: ${{ github.event_name == 'schedule' || inputs.file_issue }}
-          # The customer-delivered bucket's failure-cause sentence. It lives here,
-          # not in run:, so bash never parses it (#1970). Not named
-          # FAILURE_CAUSE_NOTE itself: a step-level value would also reach the two
-          # calls above the delivered one, which must keep the script's default.
-          # Actions still evaluates ${{ }} expressions in this value.
+          # The delivered bucket's failure-cause sentence, here so bash never parses it
+          # (#1970); not FAILURE_CAUSE_NOTE, which would also reach the other two calls.
           DELIVERED_FAILURE_CAUSE_NOTE: >-
             A leg that did not report means the ref could not be pulled or
             scanned: either the tag is gone or was retagged away, or the registry
@@ -639,10 +437,8 @@ jobs:
             determined means the check could not tell, and neither reading is
             confirmed. Nothing was built,
             so there is no build break to look for.
-          # #1400: the existence step's exit code. Empty when that step did not
-          # run — the reporter reads empty as "existence NOT determined". Named
-          # DELIVERED_ for the same reason as the note above: only the delivered
-          # call may see it, so it is exported right before that call.
+          # #1400: empty when that step did not run ("existence NOT determined");
+          # DELIVERED_ so only the delivered call sees it.
           DELIVERED_EXISTENCE_RC: ${{ steps.existence.outputs.rc }}
         run: |
           set -euo pipefail
@@ -727,11 +523,8 @@ jobs:
             "the lever here is DIFFERENT from the other two buckets, and reaching for theirs wastes the triage: we do not deploy these. da-tools init writes them into the CUSTOMER's repo, where they are frozen at generation time — so bumping the constant changes what the NEXT generated project gets, and nothing else. Three separate actions, in this order. (1) BUMP THE PIN so new projects start clean. The two third-party apply images (alpine/kubectl, alpine/helm) are pinned as tag@sha256 index digest (issue 4653), and Renovate opens that bump on its own (depName delivered/<image>, its own PR, after a 3-day release age; a kubectl minor waits for a Dependency Dashboard tick). So a finding here usually means that PR is waiting: check the Dashboard before bumping by hand. (2) DO NOT EXPECT THE SAME TAG TO BE REBUILT. Measured in issue 4653: neither publisher re-pushes an old version tag; fixes arrive as a new tag, which is what step 1 moves to, and an existing customer gets it only through step 3. DA_TOOLS_IMAGE is OUR image but no longer our lever: since issue 2900 (ADR-036 §6) its default is the release tag ghcr.io/vencil/da-tools:v<VERSION> of the da-tools that generated the project, so a fixed da-tools release reaches an existing installation only when the customer moves that tag; step 3 applies to it exactly as to the pinned apply images. (3) FOR EXISTING CUSTOMERS, A BUMP IS NOT DELIVERY. It is a communication task: they re-run the init tool or edit the ref themselves. ⛔ HONEST SCOPE, and it is narrower than the other two buckets: this measures the refs WE WOULD HAND OUT TODAY, not any customer's actual posture. The generated GitLab pipeline emits ONE of DA_KUBECTL_IMAGE / DA_HELM_IMAGE — whichever the chosen --deploy selects, never both — as an OVERRIDABLE CI variable, plus DA_TOOLS_IMAGE which is overridable in the same block AND settable at generation time via --da-tools-image; we have no telemetry on which version a customer generated from or overrode to. A clean run here means OUR DEFAULT is clean; it does not mean anyone's pipeline is. ⛔ IT IS A UNION, NOT A CUSTOMER, and the distribution is uneven: measured across the full option matrix (every --ci x --deploy) by generating each tree, a single generated project carries ONE or TWO of these refs. Only DA_TOOLS_IMAGE is in every one of them — the third-party apply images are one per deploy method and reach only projects that generate a GitLab pipeline (a GitHub --deploy helm project installs the same helm VERSION with azure/setup-helm from get.helm.sh; that binary is not an image and this bucket does not scan it). (The git-sync image left this bucket when GitOps Native Mode was withdrawn, issue 1349.) So a clean run means every ref we could hand out is clean; it is not a per-customer statement, and the count a given customer is exposed to is smaller than the full set. (Before the tool image was added, three combinations carried NONE of the watched refs at all.) ⚠️ Finally, do not read this bucket as replacing the offline pin guard in the init-project suite: that one checks floating-vs-concrete SHAPE and says so in its own docstring — it stays green on a perfectly concrete but two-year-stale tag. This bucket is the EXISTENCE-AND-CVE half — the half that needs a registry round-trip: it pulls each ref and scans it, so a ref that has been deleted or retagged away shows up as a degraded run, and a ref that grows a CRITICAL shows up as a finding. ⚠️ HOW THE EXISTENCE HALF ALERTS. A failed pull alone cannot tell an unresolvable tag from a rate limit — two of these refs are Docker Hub, which rate-limits shared runners even when the scan reads it with our account — so the report job also runs the authoritative existence check (check_image_refs_resolve.py --scope delivered) every night and the issue states its verdict at the top. A ref the registry will not resolve anonymously DOES NOT RESOLVE, and the registry's own reason is quoted beside it: removed upstream, not yet published, renamed, or private all land here. It is counted in the issue title as unresolvable and re-raised as a comment EVERY night while it stays that way, unlike everything else in these issues, because it is not standing upstream debt — every pipeline pulling the ref fails, and the fix is ours. Which fix depends on whose ref it is: for a third-party ref, bump the pin, then tell existing customers; for our own da-tools ref, publish or re-publish the tools tag it names. That second case is EXPECTED between a release wrap-up merging and its tools tag publishing the image, and it is not suppressed: projects da-tools init generates during that gap really do get a tag they cannot pull, so the nightly comment is the reminder to push the tag. A leg that failed to pull while its ref resolved is reported as a probable rate limit or transient error, and like any coverage drop it notifies only on the night coverage falls. When the existence check cannot answer — the registry gave no answer for a ref, or the check itself failed or did not run — the issue says existence is NOT determined for those refs and reads them as neither present nor unresolvable; a check that cannot run never silences the rest of the report. ⚠️ CURRENCY IS RENOVATE'S, NOT THIS BUCKET'S. This scan does not compare the pins with what upstream has published since: a stale tag whose findings are all unfixed (this scan passes ignore-unfixed) is green here AND in the offline pin guard. Since issue 4653 the two third-party apply images are Renovate dependencies, so a newer upstream release becomes a Renovate PR or a Dependency Dashboard entry, not a finding here; a dead Renovate run (see renovate.yaml) silently stops that. DA_TOOLS_IMAGE moves with our releases." || rc=1
           exit $rc
 
-      # A cron nobody watches degrades into background noise once it is red for
-      # a few nights — this job was red for 33 consecutive runs before anyone
-      # looked, and the actual cause (a 422 on the label API) was four scrolls
-      # into a step log. Mirror renovate.yaml's self-explanatory-failure step so
-      # the run page itself says what broke and what it cost.
+      # Make the run page itself say what broke (as renovate.yaml does): an
+      # unwatched red cron otherwise goes unread.
       - name: Explain a likely failure cause
         if: ${{ failure() }}
         run: |

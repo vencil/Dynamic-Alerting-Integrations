@@ -1,61 +1,25 @@
 name: Nightly Mutation Pilot
 
-# P1-7 (testing-quality follow-on): nightly run of the mutation pilot scripts
-# (`tests/shared/_mutation_pilot.py` for Python, `tests/shared/_go_mutation_pilot.py`
-# for Go) so the mutation score has continuous observability instead of being
-# a one-shot snapshot.
-#
-# Why nightly + actionable-red (fail-open removed, ROI refactor round 3):
-#   - Mutation pilots are slow (each mutation = re-run a focused pytest scope
-#     or `go test`); running on every PR multiplies CI time and offers low
-#     marginal value because the pilots don't change shape between PRs.
-#   - The pilots exit non-zero ONLY on a real signal: a NEW (non-equivalent)
-#     surviving mutation, or a SETUP-FAIL (catalog rot that slipped past the
-#     PR-time gate in tests/shared/test_mutation_catalog.py). Known
-#     equivalent survivors are marked known_equivalent=True in the catalogs
-#     and keep the job green.
-#   - A red run is therefore always worth investigating — a scheduled one
-#     opens (or comments on) a tracking issue (report-failure). The Step
-#     Summary + uploaded log artifact carry the survivor / rot list.
-#   - Workflow still does NOT block any PR (schedule/dispatch only).
-#
-# Floor scores (Python re-verified 2026-07-17 after ROI-refactor round 5
-# extended the catalog into the _grar_validate policy semantic core that
-# #1136 promoted to the CI blocking gate — 8 fail-open entries across
-# _parse_policy_duration + check_domain_policies, injection-verified on
-# host; one survivor became a real finding, killed by the new
-# test_bare_zero_group_wait_strict_violates):
-#   - Python:  75 / 78 mutations caught (~96%), 0 setup-failures;
-#              3 known equivalent-mutation survivors (full suite re-run
-#              2026-07-16; round-5 delta injection-verified 2026-07-17)
-#   - Go:      30 / 31 mutations caught (~97%); 1 known equivalent survivor
-#              (the exporter parseHHMM outer-TrimSpace entry). Two modules:
-#              15 exporter (threshold-exporter/app/pkg/config; 14 caught +
-#              1 known-equivalent, from #348/#349 run history) + 16 tenant-api
-#              (internal/rbac + federation/token RBAC/identity core; all 16
-#              caught: 15 施打-verified in Dev Container 2026-07-16, ROI
-#              refactor round 4; ResolveIdentity 2026-11-05, ADR-027 §2).
-#              Every tenant-api entry models a fail-open bug class.
-# These are the BASELINE — drift below this should prompt investigation.
-# Catalog rot (old_string no longer matching refactored source) is caught
-# at PR time by tests/shared/test_mutation_catalog.py, not just here.
+# Nightly mutation pilots (_mutation_pilot.py for Python, _go_mutation_pilot.py
+# for Go) for continuous observability of the mutation score. Too slow for PRs,
+# and the pilots do not change shape between PRs.
+# A pilot exits non-zero ONLY on a real signal: a NEW non-equivalent survivor
+# or a SETUP-FAIL (catalog rot). Known equivalents are marked
+# known_equivalent=True and stay green. Catalog rot is also caught at PR time by
+# test_mutation_catalog.py. Never blocks a PR.
 
 on:
   schedule:
-    # 17:00 UTC = 01:00 Asia/Taipei. Runs once daily, after the nightly
-    # race detector window so the two don't pile on the runner pool.
+    # 17:00 UTC = 01:00 Asia/Taipei, after the race window.
     - cron: "0 17 * * *"
   workflow_dispatch:
-    # Manual trigger lets a reviewer re-run the pilot before merging
-    # a coverage-impacting PR.
+    # Manual re-run before merging a coverage-impacting PR.
 
 permissions:
   contents: read
 
 concurrency:
-  # Multiple schedule + dispatch invocations on the same ref serialize
-  # rather than parallelize — mutation pilots are expensive and we don't
-  # need two concurrent runs.
+  # Serialized: the pilots are expensive.
   group: nightly-mutation-pilot-${{ github.ref }}
   cancel-in-progress: false
 
@@ -64,8 +28,7 @@ jobs:
     name: Python Mutation Pilot
     runs-on: ubuntu-24.04
     env:
-      # pytest is started by a script here (the lint cannot see it); conftest
-      # refuses an undeclared session in CI. Builds as before.
+      # pytest is started by a script here; conftest refuses an undeclared session.
       VIBE_TEST_GO_BINARIES: build
     timeout-minutes: 45
     steps:
@@ -80,10 +43,7 @@ jobs:
           cache-dependency-path: requirements/ci-constraints.txt
 
       - name: Install dependencies
-        # No requirements.txt at repo root — this project uses pyproject.toml +
-        # inline workflow deps. Mirror the canonical Python test dep set from
-        # ci.yml (the python-tests job) since the pilot re-runs the same
-        # hypothesis-backed property tests under pytest.
+        # The Python Tests dep set: the pilot re-runs the same property tests.
         run: |
           # pathspec: check_iac_vibe_rules.py (Container SAST L1, #448/TRK-311)
           # imports it; tests/lint/ unit tests need it. Sync with ci.yml +
@@ -91,11 +51,7 @@ jobs:
           pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec -c requirements/ci-constraints.txt
 
       - name: Run Python mutation pilot
-        # The pilot exits non-zero only on a real signal (NEW survivor or
-        # catalog rot — see the header comment). Let that rc fail the job:
-        # pipefail is required because `| tee` would otherwise mask the
-        # pilot's exit code with tee's (the old `rc=$?` capture actually
-        # recorded tee's rc, always 0).
+        # pipefail: without it `| tee` masks the pilot's rc.
         run: |
           set -o pipefail
           python tests/shared/_mutation_pilot.py 2>&1 | tee mutation-python.log
@@ -125,17 +81,13 @@ jobs:
   go-pilot:
     name: Go Mutation Pilot
     runs-on: ubuntu-24.04
-    # p95 29.3 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 65
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # The pilot itself is Python; each mutant runs `go test` over
-      # threshold-exporter, whose pkg/config docs tests run the docs' YAML
-      # inventory with the site's renderer (#3814). Without those packages
-      # every mutant's run fails for a reason that is not the mutant.
+      # Each mutant runs threshold-exporter's `go test`, whose docs tests need the
+      # docs inventory's deps (#3814).
       - name: Set up Python with the docs inventory's deps
         uses: ./.github/actions/docs-inventory-python
 
@@ -155,9 +107,7 @@ jobs:
             ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-
 
       - name: Run Go mutation pilot
-        # Same exit contract as the Python job — non-zero rc means a NEW
-        # survivor or catalog rot, and the job goes red so the scheduled-run
-        # failure notification reaches the owner.
+        # Same exit contract as the Python job.
         run: |
           set -o pipefail
           python tests/shared/_go_mutation_pilot.py 2>&1 | tee mutation-go.log
@@ -182,16 +132,13 @@ jobs:
           path: mutation-go.log
           retention-days: 30
 
-  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
-  # watched live. The job alone holds `issues: write`
-  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  # A scheduled red opens or comments on one tracking issue; only this job holds
+  # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
     needs: [python-pilot, go-pilot]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
-    # the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read

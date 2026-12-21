@@ -34,8 +34,6 @@ jobs:
     # which the cleanup below (it lists main's entries) never deletes.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    # p95 1.2 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read
