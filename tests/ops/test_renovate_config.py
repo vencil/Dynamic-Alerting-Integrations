@@ -1348,64 +1348,53 @@ def test_gomod_is_one_monthly_group_behind_the_image_prs():
     assert len(seen) == 1 and None not in seen and not seen & others, (seen, others)
 
 
-def _schedules(node, where="renovate.json"):
-    """Every schedule-like value (schedule, automergeSchedule, ...) in the
-    config, whether written as a list or as a single string."""
+def _schedules_and_presets(node, where="renovate.json"):
+    """Every schedule-like value (schedule, automergeSchedule, ...; list or
+    string) and every `extends` preset, at any depth of the config."""
     if isinstance(node, dict):
         for key, val in node.items():
-            if key.lower().endswith("schedule") and isinstance(val, (list, str)):
-                for entry in ([val] if isinstance(val, str) else val):
-                    yield f"{where}.{key}", entry
+            here = f"{where}.{key}"
+            if key == "extends":
+                yield from (("preset", here, p) for p in ([val] if isinstance(val, str) else val))
+            elif key.lower().endswith("schedule") and isinstance(val, (list, str)):
+                yield from (("schedule", here, e) for e in ([val] if isinstance(val, str) else val))
             else:
-                yield from _schedules(val, f"{where}.{key}")
+                yield from _schedules_and_presets(val, here)
     elif isinstance(node, list):
         for i, val in enumerate(node):
-            yield from _schedules(val, f"{where}[{i}]")
+            yield from _schedules_and_presets(val, f"{where}[{i}]")
 
 
-# Weekday names as Renovate's text schedules write them ("on monday",
-# "every weekend", "on tue and thu"); a bare `mon` prefix would also hit "month".
-_WEEKDAY = re.compile(
-    r"\b(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?s?\b|\bweek(?:day|end)s?\b", re.I)
-_WEEKDAY_IN_NAME = re.compile(r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekday|weekend", re.I)
-_CRON_FIELD = re.compile(r"[\d*,/?#LW-]+")
-_EVERY_DAY = {"*", "?", "*/1", "0-6", "0-7", "1-7"}
+# Closed list: a schedule enters only after a person checks it names no weekday.
+_ALLOWED_SCHEDULES = {"* * 1-14 * *"}
 
 
-def _names_weekday(entry: str) -> bool:
-    fields = entry.split()
-    if len(fields) == 5 and all(_CRON_FIELD.fullmatch(f) for f in fields):
-        return fields[4] not in _EVERY_DAY
-    return bool(_WEEKDAY.search(entry))  # text, or a cron with MON-style names
-
-
-def test_no_schedule_names_a_weekday():
-    """Renovate tests a schedule when a run starts, and renovate.yaml's
-    scheduled runs start hours after their cron: the Monday 06:17 cron has
-    started 9-20 hours late, once on a Tuesday (2026-12-15). A schedule that
-    names a weekday is then false for that whole week, and a group limited to
-    the first two Mondays could miss a month. A cron entry's day-of-week field
-    means every day; a text entry, and a `schedule:` preset in extends, names
-    no weekday."""
-    cfg = _load_config()
-    entries = list(_schedules(cfg))
-    assert entries, "renovate.json has no schedule: this guard checks nothing"
-    bad = [(where, entry) for where, entry in entries if _names_weekday(entry)]
-    bad += [("extends", p) for p in cfg.get("extends", [])
-            if p.startswith("schedule:") and _WEEKDAY_IN_NAME.search(p)]
+def test_every_schedule_is_listed_and_names_no_weekday():
+    """Renovate tests a schedule while a run processes each branch, and
+    renovate.yaml's scheduled runs start hours after their cron: the Monday
+    06:17 cron has started 9-20 hours late, once on a Tuesday (2026-12-15). A
+    schedule that names a weekday is then false for that whole week, and a
+    group limited to the first two Mondays could miss a month. Schedules come
+    in many spellings (cron names and `#`/`L` forms, text, presets whose names
+    hide a weekday such as `schedule:weekly`), so the guard is a closed list:
+    every schedule value, at any depth, is in _ALLOWED_SCHEDULES, and no
+    `schedule:` preset is extended anywhere."""
+    found = list(_schedules_and_presets(_load_config()))
+    schedules = [(w, e) for kind, w, e in found if kind == "schedule"]
+    assert schedules, "renovate.json has no schedule: this guard checks nothing"
+    bad = [(w, e) for w, e in schedules if e not in _ALLOWED_SCHEDULES]
+    bad += [(w, p) for kind, w, p in found if kind == "preset" and p.lstrip(":").startswith("schedule:")]
     assert not bad, bad
 
 
-@pytest.mark.parametrize("entry, flagged", [
-    ("* * 1-14 * 1", True), ("* * * * 1#1", True), ("* * * * 5L", True), ("* 0-4 * * MON", True),
-    ("* * 1-14 * *", False), ("* * * * ?", False), ("* * * * 0-6", False),
-    ("before 5am on monday", True), ("every weekend", True), ("on tue and thu", True),
-    ("before 4am on the first day of the month", False), ("every 3 months on the first day of the month", False),
-])
-def test_weekday_detector(entry, flagged):
-    """The guard's predicate on the shapes Renovate accepts: croner's `#`/`L`
-    weekday forms and `MON`-style names are caught; "month" is not a weekday."""
-    assert _names_weekday(entry) is flagged, entry
+def test_schedule_walk_reaches_nested_values_and_presets():
+    """The walk above sees what Renovate sees: strings as well as lists,
+    automergeSchedule, and `extends` inside a packageRule."""
+    cfg = {"extends": ["config:recommended"], "schedule": "* * * * 1",
+           "packageRules": [{"automergeSchedule": ["every weekend"], "extends": ["schedule:weekly"]}]}
+    got = {(kind, e) for kind, _, e in _schedules_and_presets(cfg)}
+    assert got == {("preset", "config:recommended"), ("schedule", "* * * * 1"),
+                   ("schedule", "every weekend"), ("preset", "schedule:weekly")}, got
 
 
 def test_gomod_schedule_catches_a_weekly_run_every_month():
