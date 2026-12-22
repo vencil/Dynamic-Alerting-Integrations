@@ -96,7 +96,7 @@ def _external_label_maps(path) -> list[dict]:
 
 @pytest.mark.parametrize("path", _IDENTITY_DOCS, ids=[p.name for p in _IDENTITY_DOCS])
 def test_every_documented_external_labels_block_names_the_cluster(path):
-    """ADR-006: a reader who copies a documented `external_labels` block gets
+    """ADR-004: a reader who copies a documented `external_labels` block gets
     the platform's cluster identity with it."""
     maps = _external_label_maps(path)
     assert maps, f"{path.name}: no external_labels block found — did the snippet move?"
@@ -317,8 +317,6 @@ _NOT_PROMETHEUS = {
 #: a snippet that stops naming its target (and with it stops being judged)
 #: turns this red instead of dropping out silently.
 _TEACH_PLATFORM_JOBS = {
-    "docs/adr/004-federation-central-exporter-first.md",
-    "docs/adr/004-federation-central-exporter-first.en.md",
     "docs/integration/byo-prometheus-integration.md",
     "docs/integration/byo-prometheus-integration.en.md",
     "docs/integration/federation-integration.md",

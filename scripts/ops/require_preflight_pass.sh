@@ -135,7 +135,8 @@ fi
 #   GIT_PREFLIGHT_STRICT=1 git push ...
 # ⛔ Track WHY the marker ends up required; the banner must not state one reason
 # unconditionally. "Close the PR to push freely" reaches no green when `gh` is
-# simply absent — which is the dev container's normal state.
+# absent or logged out — the Windows host's normal state, and the dev
+# container's until someone runs `gh auth login` as the pushing user.
 marker_reason="branch has an OPEN PR (CI cost matters once it is reviewable)"
 if [ "${GIT_PREFLIGHT_STRICT:-0}" = "1" ]; then
     marker_reason="GIT_PREFLIGHT_STRICT=1 is set"

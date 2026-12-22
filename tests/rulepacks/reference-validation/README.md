@@ -134,11 +134,11 @@ REFVAL_REQUIRE=1 REFVAL_BASELINE_OUT=/tmp/outcome-baseline.yaml \
 | `vmalert-tool`（⚠️ **本節不需要**，列此僅為指出與上一列 vmalert 同源） | [`ci.yml`](../../../.github/workflows/ci.yml) 的 `Install vmalert-tool (VictoriaMetrics MetricsQL unit-test engine)` step（**同一份** vmutils tarball，同一組 SHA-256） |
 | `vmsingle`（Docker image，nightly 用） | [`nightly-vm-replay.yaml`](../../../.github/workflows/nightly-vm-replay.yaml) 的 `Start pinned VictoriaMetrics (vmsingle, -retentionPeriod=100y)` step（digest-pinned image） |
 
-**版本從哪裡讀**：以上每一處都 `. tests/rulepacks/vm_engine_version`，取 `VM_VERSION`
+**版本從哪裡讀**：以上每一處都 `. toolchain/victoriametrics.env`，取 `VICTORIAMETRICS_VERSION`
 與各產物的 hash——VM 釘版的單一 SSOT（現值見該檔），workflow 自己不寫任何值
 （`tests/shared/test_vm_engine_pin.py` 抓副本）。tarball 由
 `scripts/ops/_verify_download.sh` 比對 SHA-256，改版號沒改 hash 即 fail；image 的 tag 由
-`VM_VERSION` 組出，digest 沒跟著換的話，anchor 的 `test_engine_version_matches_pin`
+`VICTORIAMETRICS_VERSION` 組出，digest 沒跟著換的話，anchor 的 `test_engine_version_matches_pin`
 在改這個檔的 PR 上 fail。bump 程序見
 [`backend-compat-baseline.md`](../../../docs/internal/backend-compat-baseline.md)
 的「版本 pin 單一 SSOT」條。

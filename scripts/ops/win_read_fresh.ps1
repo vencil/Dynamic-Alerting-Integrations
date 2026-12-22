@@ -1,14 +1,14 @@
 <#
 .SYNOPSIS
-    Windows Read Fresh — bypass FUSE dentry cache when reading a file from sandbox.
+    Windows Read Fresh — bypass FUSE dentry cache when reading a file from the container.
 
 .DESCRIPTION
-    Cowork / Claude Code 的 sandbox 透過 FUSE 掛載 Windows 檔案系統。
+    Dev Container 透過 FUSE（bind mount）掛載 Windows 檔案系統。
     FUSE 會 cache dentry / attribute / 有時甚至內容本身；當一個檔案剛在
     Windows 側被修改（例如 pre-commit hook 改了 EOF 換行、或 CI log
-    剛寫入），sandbox 側的 Read tool 仍可能拿到 stale 版本。
+    剛寫入），container 側的 Read tool 仍可能拿到 stale 版本。
 
-    這個 helper 用 Win32 原生 API 讀取 source，寫到 dest（通常是 sandbox
+    這個 helper 用 Win32 原生 API 讀取 source，寫到 dest（通常是 container
     看得到的 "新 inode"），讓後續 Read tool 繞過 FUSE cache。
 
     設計重點：
@@ -30,16 +30,16 @@
     若檔案 > 1MB 會自動截斷並加警告。
 
 .EXAMPLE
-    # 讀 CI log 到 sandbox 可見的新 inode
+    # 讀 CI log 到 container 可見的新 inode
     .\win_read_fresh.ps1 -Path _pr.log -OutFile _pr.fresh.log
-    # sandbox: Read _pr.fresh.log（保證不 stale）
+    # container: Read _pr.fresh.log（保證不 stale）
 
 .EXAMPLE
     # 快速 dump 一個小檔
     .\win_read_fresh.ps1 -Path docs\internal\component-health-snapshot.md -PrintToStdout
 
 .NOTES
-    - 本 helper 單向（Windows -> sandbox）。反向需求（sandbox -> Windows
+    - 本 helper 單向（Windows -> container）。反向需求（container -> Windows
       寫檔）直接用 Write tool 即可，FUSE write-through 通常即時生效。
 #>
 

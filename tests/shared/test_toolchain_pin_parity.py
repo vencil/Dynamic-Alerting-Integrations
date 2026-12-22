@@ -401,60 +401,26 @@ def _runs_iac_helm_wrapper(job: dict) -> bool:
                for s in job.get("steps") or [] if isinstance(s, dict))
 
 
-def test_helm_is_pinned_everywhere_and_matches_the_dev_container() -> None:
-    """Every setup-helm pins a version. Jobs that run check_iac_helm.py must use
-    that wrapper's own HELM_VERSION (its Docker fallback is digest-pinned to it);
-    every other job uses the dev container's helm."""
-    dc = str(_feature("kubectl-helm-minikube")["helm"])
-    assert re.fullmatch(r"\d+\.\d+\.\d+", dc), (
-        f"devcontainer helm is {dc!r}; pin an unprefixed x.y.z (the feature adds `v`).")
+def test_only_the_lint_wrapper_s_job_installs_another_helm() -> None:
+    """Helm is toolchain/helm.env, installed by .github/actions/install-tool.
+    `azure/setup-helm` is left to the job that runs check_iac_helm.py, at that
+    wrapper's own HELM_VERSION (its Docker fallback is digest-pinned to it).
+    Anywhere else it is a second helm pin, or — without `version:` — the
+    action's `latest`, which is how CI crossed Helm 3→4 unannounced."""
     wrapper = _one(r'^HELM_VERSION\s*=\s*"([0-9.]+)"',
                    _IAC_HELM.read_text(encoding="utf-8"), "check_iac_helm.py HELM_VERSION")
-
     bad = []
-    wrapper_jobs = 0
     for f, j, job, step in _action_steps("azure/setup-helm"):
         v = (step.get("with") or {}).get("version")
-        if not v or str(v) == "latest":
-            bad.append(f"{f}:{j} setup-helm version={v!r} (the action's `latest` is "
-                       f"how CI crossed Helm 3→4 unannounced)")
-            continue
-        want = wrapper if _runs_iac_helm_wrapper(job) else dc
-        wrapper_jobs += _runs_iac_helm_wrapper(job)
-        if str(v) != f"v{want}":
-            bad.append(f"{f}:{j} setup-helm {v} ≠ v{want}")
-    assert wrapper_jobs, (
-        "no setup-helm job runs check_iac_helm.py — the wrapper-pin branch of "
-        "this test is dead; re-derive which job renders for the wrapper.")
+        if not _runs_iac_helm_wrapper(job):
+            bad.append(f"{f}:{j} uses azure/setup-helm; use ./.github/actions/install-tool "
+                       "with `tool: helm`")
+        elif v != f"v{wrapper}":
+            bad.append(f"{f}:{j} setup-helm version={v!r} ≠ v{wrapper} (check_iac_helm.py)")
     assert not bad, "helm pin drift:\n  " + "\n  ".join(bad)
 
 
 # ── remote-session bootstrap ────────────────────────────────────────────────
-
-
-# golangci-lint moved to toolchain/golangci-lint.env (#5052): session-start
-# reads it there, and the dev container's golangciLintVersion is its guarded
-# mirror (tests/shared/test_toolchain_single_source.py).
-@pytest.mark.parametrize("pin,feature,option", [
-    ("HELM", "kubectl-helm-minikube", "helm"),
-])
-def test_session_start_installs_the_dev_container_version(pin: str, feature: str,
-                                                          option: str) -> None:
-    """The remote-session bootstrap installs helm and golangci-lint itself
-    (#2955). Behind the dev container it would bring back the split this file
-    exists to stop — a test run on a different helm, a lint run that cannot
-    read the config — in exactly the sessions that have no dev container."""
-    src = _SESSION_START.read_text(encoding="utf-8")
-    ver = _one(rf"^{pin}_VERSION=(\S+)\s*$", src, f"session-start.sh {pin}_VERSION")
-    _one(rf"^{pin}_SHA256=([0-9a-f]{{64}})\s*$", src, f"session-start.sh {pin}_SHA256")
-    dc = str(_feature(feature)[option])
-    assert ver == dc, (
-        f"session-start.sh {pin}_VERSION={ver} but devcontainer.json "
-        f"{feature}.{option}={dc}. Bump both, and re-verify {pin}_SHA256 against "
-        f"the upstream checksum for the new tarball.")
-    assert f"${{{pin}_VERSION}}" in src and f'"${pin}_SHA256"' in src, (
-        f"session-start.sh no longer builds its download from {pin}_VERSION and "
-        f"checks {pin}_SHA256 — the pin this test binds is not what gets installed.")
 
 
 def test_session_start_node_major_is_the_nvmrc_major() -> None:

@@ -1001,7 +1001,7 @@ def test_captures_port(regex, replacement, ok):
 # was filed about.
 #
 # So the chart face is pinned HERE, by rendering. `helm` exists in CI (the
-# pytest job installs it via azure/setup-helm precisely so these tests stop
+# pytest job installs it precisely so these tests stop
 # silently skipping) and in the dev container; locally it skips.
 _needs_helm = pytest.mark.needs_helm
 
@@ -1333,7 +1333,7 @@ def test_a_crashed_da_crdecode_is_raised_not_a_skipped_file(tmp_path, monkeypatc
     assert not isinstance(exc.value, gate._lib_consumer_read.InputRefused)
 
 
-# ── ADR-006 / #4097: which cluster a Prometheus is in ────────────────────────
+# ── ADR-004 / #4097: which cluster a Prometheus is in ────────────────────────
 @pytest.mark.parametrize("text, ok", [
     ("global:\n  external_labels:\n    da_cluster: c1\n", True),
     ("global:\n  external_labels:\n    cluster: c1\n    da_cluster: c1\n", True),

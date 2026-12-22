@@ -809,7 +809,7 @@ vector test /tmp/rendered-vector.yaml helm/vector/tests/projection_tests.yaml
 
 `projection_tests.yaml` 守的不變式：**negative assertion**（餵帶全部敏感欄位的 mock，斷言租戶副本中 `pod_node`/`pod_name`/`node_name`/`pod_ip`/`host` **確實不存在**——測「移除了」非「有產出」）／空與未知與 parse-error `tenant_id` → 僅 `0:0`（`no_outputs_from: [tenant_fair]`，tenant sink 唯一的輸入）／`log_event_id` 兩副本同在／`gateway_operational`+query-log 僅 `0:0`／每列的 `account_id` 是自己租戶的號碼／`tenant_valid` 擋下非帳本形狀的 `account_id`。`vector test` 讀不到 sink 送出的請求，header 與「不混批」由 `tests/shared/test_vector_tenant_sink_headers.py` 抓包驗證。
 
-> ⚠️ **CI 前置**：這兩步要 `vector` binary 在 PATH。`helm` 已在 `python-tests` job（`azure/setup-helm`）；`vector` **本 PR 已補裝**（`ci.yml` 的 `Install Vector` step，checksum-pinned，照 promtool 先例）——`vector validate` + `vector test` 現為 CI **真 gate**（非 SKIP；否則安全關鍵的 allowlist/fail-closed 行為在 CI 零覆蓋）。
+> ⚠️ **CI 前置**：這兩步要 `vector` binary 在 PATH。`helm` 已在 `python-tests` job（`toolchain/helm.env`）；`vector` **本 PR 已補裝**（`ci.yml` 的 `Install Vector` step，checksum-pinned，照 promtool 先例）——`vector validate` + `vector test` 現為 CI **真 gate**（非 SKIP；否則安全關鍵的 allowlist/fail-closed 行為在 CI 零覆蓋）。
 
 ### 8.7 Fan-out 韌性 / 資源隔離（Gemini #894）
 
@@ -958,7 +958,7 @@ kubectl logs <vector-pod> -n <ns> -c vector --previous   # 找 Configuration err
 
 產生器 Deployment 存在（kube-state-metrics 的 `kube_deployment_spec_replicas{deployment="vector-log-projection"} > 0`），但連續 15 分鐘**沒有可用副本**，或**它的 metrics 沒被抓到**（`up{job="vector-log-projection-metrics"}` 不是 1）。§8.9.1–8.9.5 讀的都是產生器自己的 series，這兩種情況下它們全部失明；§8.9.6 只看得到已有容器的等待原因，Pending 的 Pod 沒有容器狀態。`logProjection` 沒開時沒有這個 Deployment，不會誤報。
 
-⚠️ 「沒被抓到」只依 `namespace` 判：平台 job 的 `up` 在與 kube-state-metrics 匯合處不一定帶 `da_cluster`（ADR-006），所以多叢集時，只要任一叢集同名 namespace 的產生器有被抓到，其他叢集這一項就不響；「沒有可用副本」兩邊都是 kube-state-metrics，仍逐叢集判。
+⚠️ 「沒被抓到」只依 `namespace` 判：平台 job 的 `up` 在與 kube-state-metrics 匯合處不一定帶 `da_cluster`（ADR-004），所以多叢集時，只要任一叢集同名 namespace 的產生器有被抓到，其他叢集這一項就不響；「沒有可用副本」兩邊都是 kube-state-metrics，仍逐叢集判。
 
 ```bash
 kubectl get deploy,pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection

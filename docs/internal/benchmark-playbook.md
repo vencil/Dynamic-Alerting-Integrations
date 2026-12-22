@@ -79,7 +79,7 @@ docker exec -d vibe-dev-container bash /workspaces/vibe-k8s-lab/_run_bench.sh
 docker exec vibe-dev-container rm -f /workspaces/vibe-k8s-lab/_run_bench.sh /workspaces/vibe-k8s-lab/_bench_result.txt
 ```
 
-**MCP 背景執行（Cowork VM → MCP → WSL → Docker）：**
+**MCP 背景執行（Windows host → MCP PowerShell → WSL → Docker）：**
 
 ```bash
 # docker exec -d 背景執行，日誌寫到 /tmp
@@ -106,7 +106,7 @@ grep "ns/op" /tmp/bench.txt   # 僅看結果行
 
 ## Routing Bench 注意事項
 
-- **純 Python 操作**，不需 K8s 環境；Cowork VM 可直接跑
+- **純 Python 操作**，不需 K8s 環境，也不必進 Dev Container
 - 產出解析：用 summary line `--- N route(s), M receiver(s), K inhibit rule(s) ---` 取計數，不要 grep YAML 內容（`- match:` vs `- matchers:` 格式隨版本變化）
 - 合成 tenant 需包含 routing（6 種 receiver type）+ severity_dedup + routing overrides，才能代表真實複雜度
 - **CLI E2E vs 純 route generation**：CLI wall time 含 Python 啟動（~130-400ms，佔 ~70%），純 route generation 為 sub-ms。兩者分開報告，避免誤導

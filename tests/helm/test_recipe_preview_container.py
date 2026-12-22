@@ -22,7 +22,7 @@ live in the tenant-api chart, so the chart is what these tests pin:
     without it or on a non-200; there is no readinessProbe (a pod is Ready
     only when every container is, and preview is optional).
 
-Helm-gated like its siblings; CI installs helm via setup-helm.
+Helm-gated like its siblings; CI installs helm.
 """
 from __future__ import annotations
 

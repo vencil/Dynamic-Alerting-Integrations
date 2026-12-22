@@ -57,6 +57,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+import _lib_toolchain  # (scripts/tools on sys.path: conftest)
+
 from vm_harness import (  # shared #968 harness — see vm_harness.py module docstring
     VMClient,
     expand_values,
@@ -112,13 +114,9 @@ def _require_vm_or_fail() -> None:
 
 
 def _ssot_vm_version() -> str:
-    """The single VM engine-version pin (tests/rulepacks/vm_engine_version), also sourced by
+    """The single VM engine-version pin (toolchain/victoriametrics.env), also sourced by
     the CI vmalert-tool install, so the gate's engine and this anchor's engine can't drift."""
-    for line in (_FIXTURE_DIR / "vm_engine_version").read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line.startswith("VM_VERSION="):
-            return line.split("=", 1)[1].strip()
-    raise AssertionError(f"VM_VERSION not found in {_FIXTURE_DIR / 'vm_engine_version'}")
+    return _lib_toolchain.get("victoriametrics", "VICTORIAMETRICS_VERSION")
 
 
 def _vm_server_version() -> str | None:
@@ -317,7 +315,7 @@ def test_engine_version_matches_pin():
     """Pin-coupling guard: this anchor only LICENSES trusting the per-PR vmalert-tool gate
     (test_vm_alert_parity.py) as a real-vmsingle proxy if the live vmsingle it validates runs
     the SAME engine version the gate's vmalert-tool does. Both read the one pin
-    (tests/rulepacks/vm_engine_version); assert the running VM matches it, so a silent version
+    (toolchain/victoriametrics.env); assert the running VM matches it, so a silent version
     drift can't make this anchor validate the wrong engine."""
     _require_vm_or_fail()
     want = _ssot_vm_version()
@@ -327,7 +325,7 @@ def test_engine_version_matches_pin():
         f"vmsingle matches the pinned engine v{want}; the equivalence anchor must not run blind")
     assert got == want, (
         f"VM engine pin drift: anchor is validating vmsingle v{got} but the SSOT pin "
-        f"(tests/rulepacks/vm_engine_version, also used by the CI vmalert-tool install) is "
+        f"(toolchain/victoriametrics.env, also used by the CI vmalert-tool install) is "
         f"v{want}. Run the anchor against a v{want} vmsingle, or bump both in lockstep.")
 
 

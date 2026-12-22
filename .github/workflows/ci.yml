@@ -91,10 +91,9 @@ jobs:
       # #3206: `image-pin-capability-check` renders every chart that pins
       # da-tools (`helm template`, the render path); without helm it exits 2.
       - name: Set up Helm (image-pin capability render path)
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/install-tool
         with:
-          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
-          version: v4.3.0
+          tool: helm
 
       # iac-sast-check drives hadolint (#448). Pin: toolchain/hadolint.env; rule
       # levels: check_iac_vibe_rules.py HADOLINT_RULES (no .hadolint.yaml, #3643).
@@ -281,7 +280,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-vmutils
-          key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
+          key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('toolchain/victoriametrics.env') }}
 
       # Its own entry: nightly-vm-replay.yaml saves the vmutils key without
       # this tarball, and a hit on a saved key is never re-saved.
@@ -289,7 +288,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-vmsingle
-          key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
+          key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('toolchain/victoriametrics.env') }}
 
       # HARD install; the deployed Prometheus' version (toolchain/promtool.env, #4958).
       - name: Install promtool
@@ -405,11 +404,11 @@ jobs:
         run: |
           pip install pytest pytest-xdist -c requirements/ci-constraints.txt
           # VM engine version comes from the single pins SSOT
-          # (tests/rulepacks/vm_engine_version) shared with the equivalence
+          # (toolchain/victoriametrics.env) shared with the equivalence
           # anchor (test_vm_backend_parity.py)
           # so the gate's engine and the anchor-verified engine can't drift (pin-coupling guard).
-          . tests/rulepacks/vm_engine_version
-          # VMUTILS_SHA256 (vmutils-linux-amd64-v${VM_VERSION}.tar.gz) comes from the same
+          . toolchain/victoriametrics.env
+          # VICTORIAMETRICS_VMUTILS_SHA256 (vmutils-linux-amd64-v${VICTORIAMETRICS_VERSION}.tar.gz) comes from the same
           # file; a version/hash mismatch fails _verify_download.sh below.
           # Download to /tmp; mkdir+mv into the cache dir ONLY on full curl success —
           # keeps the cache post-save from freezing an empty/partial entry under an
@@ -418,13 +417,13 @@ jobs:
           # A hard curl/verify failure now reddens the required job (fail-closed;
           # --retry rides out transient blips first).
           DL="$HOME/.cache/vibe-dl-vmutils"
-          if [ ! -f "$DL/vmutils-v${VM_VERSION}.tgz" ]; then
-            curl -fsSL --retry 3 --retry-connrefused --retry-delay 5 "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VM_VERSION}/vmutils-linux-amd64-v${VM_VERSION}.tar.gz" -o /tmp/vmutils.tgz.part
+          if [ ! -f "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" ]; then
+            curl -fsSL --retry 3 --retry-connrefused --retry-delay 5 "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VICTORIAMETRICS_VERSION}/vmutils-linux-amd64-v${VICTORIAMETRICS_VERSION}.tar.gz" -o /tmp/vmutils.tgz.part
             mkdir -p "$DL"
-            mv /tmp/vmutils.tgz.part "$DL/vmutils-v${VM_VERSION}.tgz"
+            mv /tmp/vmutils.tgz.part "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz"
           fi
-          bash scripts/ops/_verify_download.sh "$DL/vmutils-v${VM_VERSION}.tgz" "$VMUTILS_SHA256"
-          tar xzf "$DL/vmutils-v${VM_VERSION}.tgz" -C /tmp
+          bash scripts/ops/_verify_download.sh "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" "$VICTORIAMETRICS_VMUTILS_SHA256"
+          tar xzf "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" -C /tmp
           sudo cp /tmp/vmalert-tool-prod /usr/local/bin/vmalert-tool
           vmalert-tool --version
 
@@ -447,15 +446,15 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          . tests/rulepacks/vm_engine_version
+          . toolchain/victoriametrics.env
           DL="$HOME/.cache/vibe-dl-vmsingle"
-          if [ ! -f "$DL/victoria-metrics-v${VM_VERSION}.tgz" ]; then
-            curl -fsSL --retry 3 --retry-connrefused --retry-delay 5 "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VM_VERSION}/victoria-metrics-linux-amd64-v${VM_VERSION}.tar.gz" -o /tmp/vmsingle.tgz.part
+          if [ ! -f "$DL/victoria-metrics-v${VICTORIAMETRICS_VERSION}.tgz" ]; then
+            curl -fsSL --retry 3 --retry-connrefused --retry-delay 5 "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VICTORIAMETRICS_VERSION}/victoria-metrics-linux-amd64-v${VICTORIAMETRICS_VERSION}.tar.gz" -o /tmp/vmsingle.tgz.part
             mkdir -p "$DL"
-            mv /tmp/vmsingle.tgz.part "$DL/victoria-metrics-v${VM_VERSION}.tgz"
+            mv /tmp/vmsingle.tgz.part "$DL/victoria-metrics-v${VICTORIAMETRICS_VERSION}.tgz"
           fi
-          bash scripts/ops/_verify_download.sh "$DL/victoria-metrics-v${VM_VERSION}.tgz" "$VMSINGLE_SHA256"
-          tar xzf "$DL/victoria-metrics-v${VM_VERSION}.tgz" -C /tmp
+          bash scripts/ops/_verify_download.sh "$DL/victoria-metrics-v${VICTORIAMETRICS_VERSION}.tgz" "$VICTORIAMETRICS_VMSINGLE_SHA256"
+          tar xzf "$DL/victoria-metrics-v${VICTORIAMETRICS_VERSION}.tgz" -C /tmp
           # vmalert: the same verified vmutils tarball the vmalert-tool step unpacked.
           sudo cp /tmp/vmalert-prod /usr/local/bin/vmalert
           # -retentionPeriod=100y: the libraries are injected at a fixed past epoch.
@@ -889,10 +888,9 @@ jobs:
 
       # The chart tests skip without helm (VIBE_REQUIRE_HELM makes that fail).
       - name: Set up Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/install-tool
         with:
-          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
-          version: v4.3.0
+          tool: helm
 
       # For the tests that build threshold-exporter; version from go.mod.
       - name: Set up Go
@@ -1426,9 +1424,9 @@ jobs:
             ${{ runner.os }}-go-small-modules-
 
       - name: Set up Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/install-tool
         with:
-          version: v4.3.0
+          tool: helm
 
       - name: Run Alertmanager inhibit-semantics tests
         working-directory: tests/alertmanager-inhibit
@@ -1697,11 +1695,9 @@ jobs:
         run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/install-tool
         with:
-          # Explicit, never the action's `latest` default (which silently
-          # crossed Helm 3→4). tests/shared/test_toolchain_pin_parity.py.
-          version: v4.3.0
+          tool: helm
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0

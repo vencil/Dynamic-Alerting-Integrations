@@ -30,8 +30,8 @@
     // kubectl tracks the kind node image pinned in toolchain/kind-node-image.env
     // (kindest/node v1.37.0) — kubectl supports ±1 minor of skew; enforced by
     // tests/shared/test_toolchain_pin_parity.py.
-    // helm == every setup-helm `version:` in .github/workflows (except the
-    // Container SAST job, see ci.yml). No `v` prefix needed: the feature adds it.
+    // helm mirrors toolchain/helm.env (`make toolchain-fixup` rewrites it). No `v`
+    // prefix: the feature adds it.
     "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
       "version": "1.37.1",
       "minikube": "none",
@@ -71,6 +71,14 @@
     "ghcr.io/devcontainers/features/python:1": {
       "version": "3.14.10",
       "installTools": true
+    },
+    // 6. GitHub CLI — releases run here (docs/internal/github-release-playbook.md):
+    // `make pre-tag`'s draft-advisory-check fails closed without gh, and the
+    // GitHub Release is created with `gh release create` (#5079). PINNED, not
+    // "latest" (test_devcontainer_features_do_not_float); no CI counterpart —
+    // runners ship their own gh — so it is bumped by hand.
+    "ghcr.io/devcontainers/features/github-cli:1": {
+      "version": "2.89.0"
     }
   },
   

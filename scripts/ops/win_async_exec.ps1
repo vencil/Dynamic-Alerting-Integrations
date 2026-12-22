@@ -3,10 +3,10 @@
     Windows Async Exec — fire-and-forget batch/command runner for MCP timeout escape.
 
 .DESCRIPTION
-    Cowork / Claude Code 的 MCP PowerShell 工具有 60 秒硬 timeout，
+    Claude Code 的 MCP PowerShell 工具有 60 秒硬 timeout，
     任何同步執行超過 60s 的命令（即使背景 Start-Process）都會被截斷。
     本 helper 把 "派工 + log + pidfile" 包成一行，呼叫端立即拿回 PID，
-    再由 sandbox 側用 Bash/Read 輪詢 log 檔案直到工作完成。
+    再由呼叫端用 Bash/Read 輪詢 log 檔案直到工作完成。
 
     三段式流程（見 windows-mcp-playbook §Escape Helpers）：
       1. Claude 呼叫 win_async_exec.ps1 -Command "..." -LogFile _out.log
@@ -32,7 +32,7 @@
 .EXAMPLE
     # 派 gh pr checks 27 到 log 檔
     .\win_async_exec.ps1 -Command "gh pr checks 27" -LogFile _pr.log
-    # sandbox 側等 10 秒後讀檔
+    # 呼叫端等 10 秒後讀檔
     # bash: sleep 10; cat _pr.log
 
 .EXAMPLE

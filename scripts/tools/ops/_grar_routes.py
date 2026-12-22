@@ -1469,7 +1469,7 @@ def _matcher_quoted(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-#: The label that says which cluster an alert is about (ADR-006): every
+#: The label that says which cluster an alert is about (ADR-004): every
 #: Prometheus sets it under ``global.external_labels``, so an alert carries it
 #: by the time it reaches Alertmanager.
 CLUSTER_LABEL = "da_cluster"
@@ -1502,7 +1502,7 @@ def pre4355_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
 
     A critical alert suppresses the warning alert of the SAME tenant, the
     SAME metric_group and the SAME cluster. A tenant may run in several
-    clusters (ADR-006); a critical in one of them says nothing about another
+    clusters (ADR-004); a critical in one of them says nothing about another
     cluster's warning, which is the only notification that cluster gets.
 
     The two rules differ only in how they read the cluster label

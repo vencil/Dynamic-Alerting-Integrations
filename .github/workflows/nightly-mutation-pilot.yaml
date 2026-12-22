@@ -3,8 +3,9 @@ name: Nightly Mutation Pilot
 # Nightly mutation pilots (_mutation_pilot.py for Python, _go_mutation_pilot.py
 # for Go) for continuous observability of the mutation score. Too slow for PRs,
 # and the pilots do not change shape between PRs.
-# A pilot exits non-zero ONLY on a real signal: a NEW non-equivalent survivor
-# or a SETUP-FAIL (catalog rot). Known equivalents are marked
+# A pilot exits 1 on a finding (a NEW non-equivalent survivor, a SETUP-FAIL
+# i.e. catalog rot, or a TIMEOUT) and 2 when it could not run; report-failure
+# tells the two apart by that rc. Known equivalents are marked
 # known_equivalent=True and stay green. Catalog rot is also caught at PR time by
 # test_mutation_catalog.py. Never blocks a PR.
 
@@ -31,6 +32,9 @@ jobs:
       # pytest is started by a script here; conftest refuses an undeclared session.
       VIBE_TEST_GO_BINARIES: build
     timeout-minutes: 45
+    outputs:
+      # Empty when the pilot step did not finish (or did not start).
+      rc: ${{ steps.pilot.outputs.rc }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -56,17 +60,18 @@ jobs:
         uses: ./.github/actions/go-build-cache
 
       - name: Run Python mutation pilot
-        # pipefail: without it `| tee` masks the pilot's rc.
+        id: pilot
+        # PIPESTATUS, not $?: `| tee` masks the pilot's rc.
         run: |
-          set -o pipefail
           python tests/shared/_mutation_pilot.py 2>&1 | tee mutation-python.log
+          rc=${PIPESTATUS[0]}
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          exit "$rc"
 
       - name: Extract summary
-        id: summary
         if: always()
         run: |
-          # Last 50 lines should include the SUMMARY block + survivor list.
-          tail -n 50 mutation-python.log > mutation-python-summary.log
+          [ -f mutation-python.log ] || { echo "The Python pilot did not start: no log." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           {
             echo "## Python Mutation Pilot — $(date -u +%Y-%m-%d)"
             echo ""
@@ -87,6 +92,8 @@ jobs:
     name: Go Mutation Pilot
     runs-on: ubuntu-24.04
     timeout-minutes: 65
+    outputs:
+      rc: ${{ steps.pilot.outputs.rc }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -112,15 +119,18 @@ jobs:
             ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-
 
       - name: Run Go mutation pilot
+        id: pilot
         # Same exit contract as the Python job.
         run: |
-          set -o pipefail
           python tests/shared/_go_mutation_pilot.py 2>&1 | tee mutation-go.log
+          rc=${PIPESTATUS[0]}
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          exit "$rc"
 
       - name: Extract summary
         if: always()
         run: |
-          tail -n 50 mutation-go.log > mutation-go-summary.log
+          [ -f mutation-go.log ] || { echo "The Go pilot did not start: no log." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
           {
             echo "## Go Mutation Pilot — $(date -u +%Y-%m-%d)"
             echo ""
@@ -159,5 +169,10 @@ jobs:
         with:
           title-prefix: "Nightly mutation pilot failed"
           body: |
-            A nightly mutation pilot exited non-zero: a NEW surviving mutation, or a SETUP-FAIL (a catalog entry whose old_string no longer matches the source).
-            The step summary and the log artifact list the survivors and the rot. Kill a real survivor with a test, or mark a proven-equivalent one known_equivalent=True in the catalog.
+            - Python pilot: ${{ needs.python-pilot.result }}, rc=${{ needs.python-pilot.outputs.rc || 'none' }}
+            - Go pilot: ${{ needs.go-pilot.result }}, rc=${{ needs.go-pilot.outputs.rc || 'none' }}
+
+            For the pilot that failed:
+
+            - **rc=1, a finding**: a NEW surviving mutation, a SETUP-FAIL (a catalog entry whose old_string no longer matches the source, or whose kill suite did not run), or a TIMEOUT (the kill suite did not finish). The step summary and the log artifact list them. Kill a real survivor with a test, or mark a proven-equivalent one known_equivalent=True in the catalog.
+            - **any other rc, setup or infrastructure**: a step before or after the pilot failed, or the pilot could not build what it needs, crashed or was killed. The run is not a verdict on the mutations (a verdict printed before a crash still counts): read the run log for the step that broke, then re-run with workflow_dispatch.

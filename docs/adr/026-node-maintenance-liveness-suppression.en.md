@@ -128,7 +128,7 @@ Planned operations are therefore silenced through the existing three paths:
 
 - **Tenants with a single-instance exporter are paged during a drain.** This is deliberate: the platform cannot tell "absent because of maintenance" from "really down". The platform could lower the bar with an exporter chart that is HA by default, but it has none today; deployers run their exporters with multiple replicas themselves.
 - **Exporter absence detection is opt-in.** Only tenants that declare kinds in `_expected_exporters` are watched by `TenantExporterAbsent`; for a tenant that declares nothing, a vanished exporter raises no such alert.
-- **Maintenance is per tenant, not per cluster.** The exclusion matches `on(tenant)`, so for a tenant running in several clusters ([ADR-006](006-tenant-mapping-topologies.en.md)), turning maintenance on holds back its `mute` alerts in every cluster.
+- **Maintenance is per tenant, not per cluster.** The exclusion matches `on(tenant)`, so for a tenant running in several clusters ([ADR-004](004-federation-central-exporter-first.en.md)), turning maintenance on holds back its `mute` alerts in every cluster.
 - **Alerts with `keep_firing_for` do not go quiet as soon as maintenance starts.** If `NodeNotReady` or `ContainerCrashLoop` is already firing when maintenance is turned on, it keeps firing for its full `keep_firing_for` (10 minutes) before resolving. To avoid this, turn maintenance on before starting work. There is no platform-wide `keep_firing_for` rule; only alerts that measurably flap set their own.
 - **Held-back alerts leave no record.** `mute` alerts do not fire during maintenance, so the TSDB has no `ALERTS` series for them; to see afterwards what happened during maintenance, read the raw metrics.
 - **The task plane and this platform still do not know about each other.** Whether to turn maintenance on or silence before an operation is up to the person running it.
@@ -176,7 +176,7 @@ It is deferred not because the scenario is rare (silencing a maintenance window 
 ## Related
 
 - [ADR-001](001-severity-dedup-via-inhibit.en.md) — sentinels and inhibitions
-- [ADR-006](006-tenant-mapping-topologies.en.md) — one tenant in several clusters
+- [ADR-004](004-federation-central-exporter-first.en.md) — one tenant in several clusters
 - [ADR-008](008-operator-native-integration-path.en.md) — operator cancelled; this ADR continues "no controller"
 - [ADR-009](009-tenant-manager-crud-api.en.md) — tenant-api write modes
 - [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) — custom alert compiler

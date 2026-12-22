@@ -61,7 +61,7 @@ ADRs with an old number below 100 are checked for the first and the last item on
 |-----|------|------|
 | ADR-001 | [Notification-Layer Inhibition for Severity Dedup and Tenant Silence](./001-severity-dedup-via-inhibit.en.md) | ✅ Accepted |
 | ADR-002 | [OCI Registry over ChartMuseum](./002-oci-registry-over-chartmuseum.en.md) | ✅ Accepted |
-| ADR-004 | [Federation Architecture — Central Exporter First](./004-federation-central-exporter-first.en.md) | ✅ Accepted |
+| ADR-004 | [Multi-Cluster Deployment](./004-federation-central-exporter-first.en.md) | ✅ Accepted |
 | ADR-006 | [Tenant Mapping Topologies (1:1, N:1)](./006-tenant-mapping-topologies.en.md) | ✅ Accepted |
 | ADR-007 | [Cross-Domain Routing Profiles and Domain Policies](./007-cross-domain-routing-profiles.en.md) | ✅ Accepted |
 | ADR-008 | [Operator-Native Integration Path](./008-operator-native-integration-path.en.md) | ✅ Accepted |
@@ -76,15 +76,15 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-017 | [Multi-Level _defaults.yaml Inheritance and Dual-Hash Hot Reload](./017-defaults-yaml-inheritance-dual-hash.en.md) | ✅ Accepted |
 | ADR-018 | [Profile-as-Directory-Default](./018-profile-as-directory-default.en.md) | ✅ Accepted |
 | ADR-019 | [計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生](./019-planning-ssot.md) | ✅ Accepted |
-| ADR-020 | [租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點](./020-tenant-federation.md) | ✅ Accepted |
-| ADR-021 | [租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束](./021-tenant-log-query-federation.md) | ✅ Accepted |
+| ADR-020 | [Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint](./020-tenant-federation.en.md) | ✅ Accepted |
+| ADR-021 | [Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract](./021-tenant-log-query-federation.en.md) | ✅ Accepted |
 | ADR-022 | [tenant-api Dev-Auth Bypass — Local-Dev Identity Substitute, Five-Layer Containment](./022-dev-auth-bypass-four-layer-containment.md) | ✅ Accepted |
 | ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](./023-write-plane-single-writer-invariant.md) | ✅ Accepted |
 | ADR-024 | [Declarative Dimensional Alerting Engine — Version-Aware Thresholds + Custom Alerts](./024-version-aware-threshold-via-dimensional-label.en.md) | ✅ Accepted |
 | ADR-025 | [Alerting-Plane Self-Liveness — Detecting When the Alerting System Itself Dies](./025-alerting-plane-self-liveness.en.md) | ✅ Accepted |
 | ADR-026 | [Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint](./026-node-maintenance-liveness-suppression.en.md) | ✅ Accepted |
 | ADR-027 | [tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network](./027-tenant-api-caller-identity.en.md) | ✅ Accepted |
-| ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](./028-federation-revocation-tamper-evidence.md) | ✅ Accepted |
+| ADR-028 | [Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log](./028-federation-revocation-tamper-evidence.en.md) | ✅ Accepted |
 | ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
 | ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | ✅ Accepted |
 | ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](./031-slo-burn-rate-recipe.md) | ✅ Accepted |

@@ -130,6 +130,40 @@ print("[fed-e2e] rendered envoy.yaml + revoked_check.lua + "
       "audit_extract.lua + inflight_limit.lua + audit-metrics.yaml")
 PYEOF
 
+# The same chart in mode=vm-cluster for S13 (#5092). Its upstream is an echo
+# server, so the scenario sees the path the gateway sent. Rate limits are out
+# of the way: S13 sends its requests as very few tenants.
+mkdir -p "$RENDERED/vm-cluster"
+helm template fedvm "$GATEWAY_CHART" \
+    --show-only templates/configmap-envoy.yaml \
+    --set mode=vm-cluster \
+    --set upstream.host=mock-vmselect \
+    --set upstream.port=8481 \
+    --set network.xffTrustedHops=0 \
+    --set rateLimit.perTenant.maxTokens=100000 \
+    --set rateLimit.perTenant.tokensPerFill=100000 \
+    --set rateLimit.perIp.maxTokens=100000 \
+    --set rateLimit.perIp.tokensPerFill=100000 \
+    --set auditLog.enabled=false \
+    --set concurrency=1 \
+    > /tmp/fed-e2e-cm-envoy-vm.yaml
+
+"$PY" - "$RENDERED/vm-cluster" "$REPO_ROOT/scripts/tools" <<'PYEOF'
+import sys
+
+sys.path.insert(0, sys.argv[2])  # #4111: the one YAML reading
+from _lib_yaml_strict import strict_safe_load  # noqa: E402
+
+rendered = sys.argv[1]
+cm = strict_safe_load(open("/tmp/fed-e2e-cm-envoy-vm.yaml"))
+for key in ("envoy.yaml", "revoked_check.lua", "audit_extract.lua", "inflight_limit.lua"):
+    with open(f"{rendered}/{key}", "w", newline="\n") as fh:
+        fh.write(cm["data"][key])
+print("[fed-e2e] rendered vm-cluster envoy.yaml + revoked_check.lua + "
+      "audit_extract.lua + inflight_limit.lua")
+PYEOF
+: > "$RENDERED/vm-cluster/revoked.txt"
+
 # ---------------------------------------------------------------------------
 # Step 2b: render the gateway in VICTORIALOGS mode (ADR-021 #609 PR-5) into
 # rendered/victorialogs/. Same chart, mode=victorialogs + the logs audience

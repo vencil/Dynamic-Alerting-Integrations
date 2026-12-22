@@ -29,7 +29,7 @@ Service port 8080 is the probe port while try-local's :8080 is oauth2-proxy,
 and the aliases exist only for the pinned portal image (see the comment on
 them in docker-compose.yaml) — there is no shared contract to hold.
 
-Helm-gated like its siblings; CI installs helm via setup-helm.
+Helm-gated like its siblings; CI installs helm.
 """
 from __future__ import annotations
 

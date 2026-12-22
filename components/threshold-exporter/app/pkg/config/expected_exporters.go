@@ -13,7 +13,7 @@ package config
 // of TenantExporterAbsent's anti-join, so declaring is what turns the
 // absence alert on. Absent, null or an empty list declares nothing.
 //
-// The two forms ask two questions (ADR-006 §Contract item 6). A kind alone: is an
+// The two forms ask two questions (ADR-004 §Contract item 6). A kind alone: is an
 // exporter of this kind answering SOMEWHERE — one cluster reporting is
 // enough. `kind@cluster`: is one answering IN THAT CLUSTER, the cluster
 // being the `da_cluster` of the Prometheus its series come through. One

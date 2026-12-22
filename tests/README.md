@@ -50,9 +50,9 @@ Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
 | 跑 Playwright 單一 spec | `make test-e2e ARGS="saved-views.spec.ts"` |
 | 跑 Vitest portal 單元測試 | `make test-portal` |
 | Build portal ESM bundles | `make portal-build` |
-| 跑 Go 測試 | `make dc-go-test`（必須 dev container；host 端 Go 不可用） |
+| 跑 Go 測試 | `make dc-go-test`（沒裝 Go 的本機，例如 Windows host，必須走 dev container；見下方〈執行環境〉） |
 
-**Cowork VM 限制**：Python tests 可直接跑；Go tests **只能在 dev container 內**（`make dc-go-test` 或 `docker exec vibe-dev-container go test ...`）。
+**執行環境**：Python tests 不必進 dev container 也能直接跑；Go tests 在沒裝 Go 的本機**只能在 dev container 內**跑（`make dc-go-test` 或 `docker exec vibe-dev-container go test ...`）；CI runner 與裝了 Go 的環境可直接 `go test`。
 
 ## CI 對應（哪個 job 跑哪個目錄）
 

@@ -236,7 +236,7 @@ def gather_docs(lang: str = "zh", include_adr: bool = False) -> list:
     # Primary source: `git ls-files --others --ignored --exclude-standard`.
     # Fallback: parse docs-related patterns directly from .gitignore using
     # fnmatch — used when git is unavailable or the index is corrupt
-    # (e.g. FUSE-mounted Cowork VMs).
+    # (e.g. on the FUSE mount; `make recover-index` repairs that index).
     _gitignored: set[str] = set()
     _gitignore_patterns: list[str] = []
     try:
@@ -269,7 +269,7 @@ def gather_docs(lang: str = "zh", include_adr: bool = False) -> list:
     #   1. Prune SKIP_DIRS early so we never descend into them — critical
     #      for avoiding broken/phantom symlinks (and historically
     #      `docs/rule-packs`, now a gitignored mkdocs build-time copy rather
-    #      than a symlink) which raise OSError: [Errno 5] on FUSE Cowork VMs.
+    #      than a symlink) which raise OSError: [Errno 5] on FUSE mounts.
     #   2. Enforce a deterministic, case-insensitive sort that matches on
     #      both Linux (CI) and Windows (local dev). Python's `Path.__lt__`
     #      uses `_str_normcase` which differs by OS (lowercased on Windows,
