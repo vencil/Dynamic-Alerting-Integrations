@@ -48,11 +48,26 @@ release that carries the fix itself.
 It runs whether or not `ADVISORY_ACK=1` is set: that acknowledges "drafts exist
 and are not published now", which says nothing about whether a row is right.
 
+`--drafts` (`make draft-advisory-check`) asks the other question instead: is any
+advisory still an unpublished draft? `ADVISORY_ACK=1` accepts the drafts it
+lists; it does not excuse a check that could not see them.
+
+⛔ Both modes, when they ask GitHub (not with --advisories-json), first prove the credential can SEE unpublished advisories. GitHub
+answers a caller without that access 200 with the published ones only, so "no
+drafts" and "not allowed to see drafts" look alike (measured 2026-12-22:
+anonymous got 1 of 3). The tell is in the same answer: such a caller gets
+`collaborating_users: null` on every row, one with access gets a list. ⚠️ That
+masking is observed, not documented: if GitHub stopped doing it, this proof
+would pass everyone. If the list is empty there is nothing to judge by — rc 2
+too; this repo has a published advisory, which cannot be deleted.
+
 Exit codes
-    0  every row resolves (unfilled rows with no fixed version listed)
-    1  violation
-    2  could not ask (no gh, API refused, registry unreachable, shallow clone
-       for a git-only row, unparsable range). Never a silent pass.
+    0  every row resolves (unfilled rows with no fixed version listed);
+       --drafts: no draft, or the drafts are acknowledged
+    1  violation; --drafts: an unacknowledged draft
+    2  could not ask (no gh, API refused, credential cannot see unpublished
+       advisories, registry unreachable, shallow clone for a git-only row,
+       unparsable range). Never a silent pass.
 """
 from __future__ import annotations
 
@@ -75,6 +90,7 @@ from _lib_exitcodes import (  # noqa: E402
 )
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _github_repo import GITHUB_REPO  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 from _lib_registry import NoAnswer, Repository  # noqa: E402
 
@@ -306,6 +322,20 @@ def _split_response(raw: str) -> Tuple[Dict[str, str], str]:
     return headers, body
 
 
+def require_unpublished_access(advisories: List[dict]) -> None:
+    """CallerError unless the answer shows the credential can see unpublished
+    advisories (module docstring)."""
+    hidden = [a.get("ghsa_id") for a in advisories if not isinstance(a.get("collaborating_users"), list)]
+    if advisories and not hidden:
+        return
+    why = (f"collaborating_users is not a list on {hidden}" if hidden
+           else "the list is empty, not even the published ones")
+    raise CallerError(
+        f"this credential cannot see unpublished advisories of {GITHUB_REPO} ({why}), so "
+        "drafts may exist that it does not show. Log in as a repository admin; a "
+        "fine-grained PAT needs `Repository security advisories: Read`")
+
+
 def fetch_advisories(runner: Callable = subprocess.run) -> List[dict]:
     """All advisories, draft and published. This endpoint pages by CURSOR (the
     `after=` in the Link header) and ignores `page=` (measured: page=1 and
@@ -317,7 +347,9 @@ def fetch_advisories(runner: Callable = subprocess.run) -> List[dict]:
     for _ in range(_MAX_PAGES):
         try:
             proc = runner(  # nosec B603 B607 — fixed argv, no shell
-                ["gh", "api", "-i", f"repos/{{owner}}/{{repo}}/security-advisories?{query}"],
+                # Host and repo spelled out: GH_HOST / GH_REPO / remotes must not choose.
+                ["gh", "api", "--hostname", "github.com", "-i",
+                 f"repos/{GITHUB_REPO}/security-advisories?{query}"],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         except (OSError, subprocess.SubprocessError) as exc:
             raise CallerError(f"gh api failed to run: {exc}") from exc
@@ -333,20 +365,35 @@ def fetch_advisories(runner: Callable = subprocess.run) -> List[dict]:
         out.extend(batch)
         m = re.search(r"<[^>]*[?&](after=[^&>]+)[^>]*>;\s*rel=\"next\"", headers.get("link", ""))
         if not m:
+            require_readable(out)
+            require_unpublished_access(out)
             return out
         query = f"per_page=100&{m.group(1)}"
     raise CallerError(f"more than {_MAX_PAGES} pages of advisories — refusing to guess the rest")
 
 
+_STATES = ("draft", "triage", "published", "closed", "withdrawn")
+
+
+def require_readable(advisories: object) -> None:
+    """CallerError unless this is a list of advisories, each in a state we know —
+    for either mode, so an unread state is never "not a draft"."""
+    if not isinstance(advisories, list) or not all(isinstance(a, dict) for a in advisories):
+        raise CallerError("the answer is not a list of advisories")
+    for a in advisories:
+        if a.get("state") not in _STATES:
+            raise CallerError(f"{a.get('ghsa_id') or '<no ghsa_id>'}: "
+                              f"unknown advisory state {a.get('state')!r}")
+
+
 def run(advisories: List[dict], spaces: Spaces) -> Tuple[List[str], List[str]]:
+    require_readable(advisories)
     violations, notes = [], []
     for adv in advisories:
         ghsa = adv.get("ghsa_id") or "<no ghsa_id>"
         state = adv.get("state")
         if state in ("closed", "withdrawn"):
             continue  # they make no claim
-        if state not in ("draft", "published", "triage"):
-            raise CallerError(f"{ghsa}: unknown advisory state {state!r}")
         rows = adv.get("vulnerabilities") or []
         if not rows:
             violations.append(f"{ghsa}: no affected-package rows at all")
@@ -357,6 +404,26 @@ def run(advisories: List[dict], spaces: Spaces) -> Tuple[List[str], List[str]]:
             if n:
                 notes.append(n)
     return violations, notes
+
+
+def check_drafts(advisories: List[dict], acknowledged: bool) -> int:
+    require_readable(advisories)
+    drafts = [a for a in advisories if a.get("state") == "draft"]
+    if not drafts:
+        print("✅ draft-advisory-check: no unpublished draft advisory")
+        return EXIT_OK
+    out = sys.stdout if acknowledged else sys.stderr
+    print(f"{'⚠️ ' if acknowledged else '❌'} draft-advisory-check: {len(drafts)} unpublished "
+          f"draft advisories{' — accepted by ADVISORY_ACK=1' if acknowledged else ''}", file=out)
+    for a in drafts:
+        print(f"   - {a.get('ghsa_id')} | {a.get('summary')}", file=out)
+    if acknowledged:
+        return EXIT_OK
+    print("   Decide for each whether this release publishes it (usually patched_versions "
+          "needs filling too).", file=out)
+    print("   Not publishing now is fine, but it has to be a decision: "
+          "ADVISORY_ACK=1 make pre-tag", file=out)
+    return EXIT_VIOLATION
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -377,15 +444,23 @@ def main(argv: Optional[List[str]] = None) -> int:
         help=i18n_text("讀這個檔（GitHub API 的 advisory 陣列）而不呼叫 gh",
                        "read this file (a GitHub API advisory array) instead of calling gh"),
     )
+    parser.add_argument(
+        "--drafts", action="store_true",
+        help=i18n_text("改查有沒有未發布的 draft advisory（ADVISORY_ACK=1 表示看過、這次不發）",
+                       "check for unpublished draft advisories instead (ADVISORY_ACK=1: "
+                       "seen, not publishing now)"),
+    )
     args = parser.parse_args(argv)
     try:
         if args.advisories_json:
             advisories = json.loads(Path(args.advisories_json).read_text(encoding="utf-8"))
         else:
             advisories = fetch_advisories()
+        if args.drafts:
+            return check_drafts(advisories, os.environ.get("ADVISORY_ACK") == "1")
         violations, notes = run(advisories, Spaces(REPO_ROOT))
     except (CallerError, OSError, ValueError) as exc:
-        print(f"❌ advisory patched-versions check could not run: {exc}", file=sys.stderr)
+        print(f"❌ advisory check could not run: {exc}", file=sys.stderr)
         print("   This is 'could not ask', not 'nothing wrong'.", file=sys.stderr)
         return EXIT_CALLER_ERROR
     for n in notes:

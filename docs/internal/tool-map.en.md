@@ -352,6 +352,7 @@ lang: en
 - `scripts/tools/ops/_render_diff.py`: Render both sides of a config change and compare what they render to (ADR-037).
 - `scripts/tools/ops/_rule_packs_generated.py`: GENERATED from rule-packs/threshold-registry.yaml and pack-catalog.yaml — DO NOT EDIT.
 - `scripts/tools/ops/_threshold_alerts.py`: Which alerts read a threshold key — looked up in the rule packs, not guessed.
+- `scripts/tools/dx/_github_repo.py`: This repository on GitHub (#5079).
 - `scripts/tools/dx/_recipe_preview.py`: recipe would-fire preview core (#657).
 - `scripts/tools/dx/_waveform_lib.py`: fault-waveform pack 合成核心（ADR-030 決策層驗證，純函式庫）
 - `scripts/tools/lint/_iac_warn_baseline.py`: the Layer 1 WARN register and its generated table (#3863).

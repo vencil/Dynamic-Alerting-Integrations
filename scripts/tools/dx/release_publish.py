@@ -87,6 +87,7 @@ from _lib_exitcodes import (  # noqa: E402
 )
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
+from _github_repo import GITHUB_REPO  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 import _lib_engine  # noqa: E402
 import check_release_immutable as immutable  # noqa: E402
@@ -395,8 +396,8 @@ def publish_assets(tag: str, title: str, files: List[str]) -> immutable.Decision
                        and a.get("name") in names and a.get("state") != "uploaded")
         if stale:
             raise Violation(f"Release {tag}: {stale} are not fully uploaded (state is not "
-                            f"`uploaded`) — delete them (gh release delete-asset {tag} <name>), "
-                            f"then re-run.")
+                            f"`uploaded`) — delete them (gh release delete-asset {tag} "
+                            f"<name> -R {GITHUB_REPO}), then re-run.")
     else:
         print(_run(["gh", "release", "create", tag, "--title", title, "--generate-notes"],
                    timeout=120), end="")
@@ -411,7 +412,7 @@ def publish_assets(tag: str, title: str, files: List[str]) -> immutable.Decision
             f"Release {tag} holds {len(have)} of the {len(names)} assets (present: {have}; "
             f"missing: {lacking}). Assets are never replaced, and a partial set cannot be "
             f"completed from a rebuild whose bytes differ: delete the present ones "
-            f"(gh release delete-asset {tag} <name>), then re-run.")
+            f"(gh release delete-asset {tag} <name> -R {GITHUB_REPO}), then re-run.")
     print(_run(["gh", "release", "upload", tag, *[str(p) for p in paths]], timeout=1800), end="")
     return immutable.Decision(True, f"Release {tag}: uploaded {len(names)} assets")
 
