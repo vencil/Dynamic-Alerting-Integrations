@@ -13,7 +13,7 @@ These tests pin what keeps the N jobs covering the tree exactly once:
    pytest command divides by,
 4. with per-file timings (#5052), every shard splits by the one file the
    plan job uploads, and the gate's merge — which compares the shards'
-   fingerprints of what they collected and split by — expects all N (the
+   fingerprints of the timings and untimed files they split by — expects all N (the
    split and the comparison themselves: tests/ops/test_plan_pytest_shards.py).
 """
 from __future__ import annotations

@@ -13,8 +13,8 @@ Subcommands (both print JSON on stdout, warnings on stderr)
   fetch-timings   the `pytest-timings` artifact of the newest successful
                   push run of this workflow on main, as {file: seconds};
                   `{}` when there is none — fail-open, see below
-  merge           check that the N shards split the same collection by the
-                  same timings (their fingerprints agree), then sum their
+  merge           check that the N shards split by the same timings and the
+                  same untimed files (their fingerprints agree), then sum their
                   seconds into one {file: seconds}; fails if a file is
                   unusable, the count is not --expect, or a fingerprint differs
 
@@ -33,8 +33,8 @@ run the plan job into its timeout, which would skip every shard.
 so a missing or broken file there is a broken pipeline, as in the coverage
 combine beside it. It is also where "every shard computed the same
 partition" is verified rather than assumed: each shard's file carries the
-sha256 of the test files it collected and of the timings it split by
-(tests/conftest.py), and shards that disagree may have run a test twice or
+sha256 of the timings it split by and of the collected files those do not
+name (tests/conftest.py), and shards that disagree may have run a test twice or
 not at all while each was green.
 
 Stdlib only, like plan_race_shards.py: the plan job has no install step.
@@ -183,8 +183,8 @@ def _read_shard(p: Path) -> tuple[dict, dict[str, float]]:
 
 def merge(paths: list[Path], expect: int) -> dict[str, float]:
     """Sum the shards' seconds; ValueError if any file is unusable, the count
-    is off, or the shards did not split the same collection by the same
-    timings (the message names the odd ones out)."""
+    is off, or the shards did not split by the same timings and
+    untimed files (the message names the odd ones out)."""
     if expect < 1:
         raise ValueError(f"--expect must be at least 1, not {expect}")
     if len(paths) != expect:
@@ -195,7 +195,7 @@ def merge(paths: list[Path], expect: int) -> dict[str, float]:
         common, _ = Counter(keys).most_common(1)[0]
         odd = ", ".join(f"{p} {fp}" for (p, fp, _), k in zip(read, keys) if k != common)
         raise ValueError(
-            "the shards did not split the same collection by the same timings, so "
+            "the shards did not split by the same timings and untimed files, so "
             "some tests may have run twice or nowhere while every shard was green; "
             f"most shards had {common}; different: {odd}")
     total: dict[str, float] = {}

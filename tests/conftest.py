@@ -611,29 +611,44 @@ def pytest_addoption(parser):
 
 
 _SHARD_PLAN = pytest.StashKey[tuple]()      # (k, n, timings or None, timings sha256)
+_SHARD_FOREIGN = pytest.StashKey[frozenset]()   # timed files other shards own
 _SHARD_FINGERPRINT_KEY = pytest.StashKey[dict]()   # without xdist: this process's
 _SHARD_FINGERPRINT = "vibe_shard_fingerprint"      # under xdist: the workeroutput key
+
+
+def pytest_ignore_collect(collection_path, config):
+    """Skip the timed files other shards own before importing them (#5085):
+    collecting all of tests/ in each of a shard's xdist workers was 88-160 s
+    per shard, for tests it then dropped. A file with no timing is collected
+    everywhere and decided in ``pytest_collection_modifyitems``."""
+    foreign = config.stash.get(_SHARD_FOREIGN, None)
+    if not foreign:
+        return None
+    try:
+        rel = collection_path.relative_to(config.rootpath).as_posix()
+    except ValueError:
+        return None
+    return True if rel in foreign else None     # None: the other hooks decide
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     """Keep only this shard's tests when ``--shard=K/N`` is given.
 
-    Before selecting, record what the split was computed FROM — the set of
-    collected test files and the timings bytes (#5052). The python-tests
-    gate's merge refuses to combine shards whose fingerprints differ: with
-    the file-weighted split, one file collected in some shards and not in
-    others moves hundreds of files between shards, and tests run twice or
-    nowhere with every shard green. Nothing in this process can see that;
-    only a comparison across the shards can.
+    Before selecting, record what the split was computed FROM — the timings
+    bytes and the set of collected files they do not name (#5052). The
+    python-tests gate's merge refuses to combine shards whose fingerprints
+    differ: tests would run twice or nowhere with every shard green. Nothing
+    in this process can see that; only a comparison across the shards can.
     """
     plan = config.stash.get(_SHARD_PLAN, None)
     if plan is None:
         return
-    from _shard import collection_fingerprint, select
+    from _shard import collection_fingerprint, file_of, select
 
     k, n, timings, timings_sha = plan
-    fingerprint = {"collected_files_sha256": collection_fingerprint(i.nodeid for i in items),
+    untimed = (i.nodeid for i in items if file_of(i.nodeid) not in (timings or {}))
+    fingerprint = {"untimed_files_sha256": collection_fingerprint(untimed),
                    "timings_sha256": timings_sha, "shards": n}
     if hasattr(config, "workeroutput"):     # an xdist worker: hand it to the controller
         config.workeroutput[_SHARD_FINGERPRINT] = fingerprint
@@ -664,7 +679,7 @@ def pytest_sessionstart(session):
     else:
         import hashlib
 
-        from _shard import load_timings, parse_shard_spec
+        from _shard import assign_files, load_timings, parse_shard_spec
 
         try:
             k, n = parse_shard_spec(spec)
@@ -676,6 +691,9 @@ def pytest_sessionstart(session):
         except (ValueError, OSError) as exc:
             raise pytest.UsageError(str(exc)) from None
         config.stash[_SHARD_PLAN] = (k, n, timings, timings_sha)
+        if timings:
+            owner = assign_files(timings, timings, n)
+            config.stash[_SHARD_FOREIGN] = frozenset(f for f in timings if owner[f] != k)
     timings_out = config.getoption("--shard-timings-out")
     if timings_out is not None and not hasattr(config, "workerinput"):
         config.pluginmanager.register(_FileTimings(Path(timings_out)), "vibe-file-timings")
