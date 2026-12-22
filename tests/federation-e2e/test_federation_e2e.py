@@ -9,12 +9,12 @@ per-tenant rate limit; the rate-limit / payload / revocation scenarios
 use their own throwaway tenants so they cannot deplete each other's
 bucket.
 """
+import http.client
 import json
 import re
 import time
 
 import pytest
-import requests
 
 from helpers import (RENDERED, REVOKED_FILE, assert_eventually, expect_positive,
                      expect_status, fresh_rsa_pem, gateway_request,
@@ -504,7 +504,7 @@ def vm_ready(vm_gateway_url, signer):
     def _probe():
         try:
             status, body = raw_get(vm_gateway_url, "/api/v1/query?query=up", signer("1000")[1])
-        except (OSError, requests.RequestException) as exc:
+        except (OSError, http.client.HTTPException) as exc:
             raise AssertionError(repr(exc)) from exc
         assert status == 200, f"{status} {body[:200]}"
     assert_eventually(_probe, timeout=60.0, interval=1.0, desc="vm-cluster gateway serves")
