@@ -65,6 +65,7 @@ chart 的發佈狀態記在 `scripts/tools/lint/check_chart_pull_surface.py`（#
 | Contents | Read and write | git push, tag |
 | Metadata | Read | 基礎 API 存取 |
 | Workflows | Read and write | push `.github/workflows/` 檔案 |
+| Repository security advisories | Read | `make pre-tag` 的兩個 advisory 檢查要看得到 draft |
 
 > **注意：** 沒有 `workflows` scope 的 PAT 可以 push 一般程式碼，但 push 含 `.github/workflows/` 變更的 commit 會被 reject：`refusing to allow a Personal Access Token to create or update workflow ... without workflow scope`。
 >
@@ -130,7 +131,7 @@ make pre-tag                    # 一鍵整合；實際包含哪些檢查，以 
 
 **#474 Layer 2 — artifact build 也要 pre-tag 驗**：`make pre-tag` 現含 `docker-build-all`（建全部 self-built image，清單見 `make/pre-tag.mk` 的 `docker-build-all`；**hard gate**）+ `trivy-scan-all`（CVE scan，**informational**，#448）。⚠️ 其中 `federation-audit-sidecar` **隨 chart 出貨、從不發布**（#1337）——`release.yaml` 完全不會 build 它，只有 pre-tag、夜掃與 PR 期 `component-docker-build.yaml` 三處會 build。（#1278 D1 之前 `federation-audit-sidecar` 還會編譯 mtail，並由 `federation-e2e` 的 compose 另外建一次；metrics sidecar 改用上游 Vector 後，這個映像只剩 Alpine + logrotate，e2e 也不再建它。）理由：`release.yaml` 在 tag push 才 build image，build break（#472/#473-class — moved-file COPY / 缺 pkg COPY）會在最糟的時機才爆。**需 docker (buildx) + trivy + `gh` 在 PATH** — 在 maintainer 機器 / dev container 跑，非 bare host。PR 階段的對應防線是 `.github/workflows/component-docker-build.yaml`（#474 Layer 1）。
 
-**#1269 / #1295 — 未發布的 draft advisory 也是 hard gate**：`make pre-tag` 另含 `draft-advisory-check`（它要呼叫 `gh`，所以 PATH 上必須有 `gh`）。draft advisory 不出現在任何維護者會例行掃的清單，GitHub 也無到期提醒，所以「等發版再一起發」這個決定沒有東西會叫醒你——唯一必然發生的事件是發版本身。有 draft 就中止並印出 GHSA id；`gh` 缺席或查詢失敗**也**中止（「查不到」不得被讀成「沒有」）。決定「這次不發」用 `ADVISORY_ACK=1 make pre-tag` 明示。⚠️ **它只涵蓋這條本地路徑**：`release.yaml` 由 tag push 觸發且沒有任何機制強制 pre-tag 先跑，所以直接 push tag 仍會繞過——這一點與 Layer 3 的 discipline 要求是同一個理由。
+**#1269 / #1295 — 未發布的 draft advisory 也是 hard gate**：`make pre-tag` 另含 `draft-advisory-check`（它要呼叫 `gh`，所以 PATH 上必須有 `gh`）。draft advisory 不出現在任何維護者會例行掃的清單，GitHub 也無到期提醒，所以「等發版再一起發」這個決定沒有東西會叫醒你——唯一必然發生的事件是發版本身。有 draft 就中止並印出 GHSA id；`gh` 缺席、查詢失敗、或登入的認證看不到未發布的 advisory **也**中止（「看不到」不得被讀成「沒有」：沒權限時 GitHub 回 200，只是不列 draft）。決定「這次不發」用 `ADVISORY_ACK=1 make pre-tag` 明示；它只接受列出來的 draft，不放行「看不到」。⚠️ **它只涵蓋這條本地路徑**：`release.yaml` 由 tag push 觸發且沒有任何機制強制 pre-tag 先跑，所以直接 push tag 仍會繞過——這一點與 Layer 3 的 discipline 要求是同一個理由。
 
 **[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477) — chart 預設傳給 exporter 的旗標，它釘的映像要認得**：`make pre-tag` 另含 `chart-image-flags`（`scripts/tools/lint/check_chart_image_flags.py`，需 helm，以及讀渲染結果的 da-crdecode：沒設 `DA_CRDECODE_BINARY` 時 make 會先建，需要 go）。它以預設值渲染 `helm/threshold-exporter`，取 exporter 容器 `args` 裡的每個旗標，對照所釘映像（`image.tag`，空的時候是 `v<appVersion>`）的原始碼：`exporter/v<tag>` 已存在就讀那個 tag，還沒打而且就是本版 `Chart.yaml` `version` 就讀 HEAD，兩者皆非即失敗（tag 只在 origin、本機沒有時是呼叫端錯誤，先 `git fetch --tags origin`）。旗標只認 flag 套件的註冊函式（allowlist），註解與字串裡的不算。`thresholdConfig.pathEncoded` 預設開啟，所以 `appVersion` 若還停在 #4266 之前發布的版本，這一步會點名 `-config-decode-dir`——那個映像不認得它、預設安裝的 pod 一啟動就退出。修法是收尾 PR 把 `appVersion` 與 `version` 一起升（`release.yaml` 只核對 `version` 與 tag）。
 
@@ -428,6 +429,7 @@ bash smoke.sh   # 需 curl + jq
 | Contents | Read and write | git push, tag, **建立 Release** | push 被 reject / Release API 回 403 |
 | Metadata | Read | 基礎 API 存取 | API 呼叫全部失敗 |
 | Workflows | Read and write | push `.github/workflows/` | push 含 workflow 的 commit 被 reject |
+| Repository security advisories | Read | `make pre-tag` 的 advisory 檢查 | `draft-advisory-check`／`advisory-patched-check` 中止，說這份認證看不到未發布的 advisory（推定：匿名查詢實測如此，fine-grained PAT 未實測） |
 | Packages | Read | 查詢 GHCR packages | GET packages 回 403（但 CI push 不受影響） |
 
 ### Release 流程陷阱

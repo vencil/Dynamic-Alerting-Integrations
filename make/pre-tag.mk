@@ -46,20 +46,12 @@ changelog-release-date: ## 提示新版段落日期與 HEAD commit 的 UTC 日�
 # skill only fires when an agent invokes it — a human running `make pre-tag`
 # got no check at all. Codified beats documented (#1295 fold-in).
 #
-# FAIL-CLOSED, deliberately, in BOTH directions:
-#   * drafts exist        -> abort, print them, make the maintainer decide
-#   * gh missing / query fails -> abort too. A release that silently skipped
-#     this check is precisely the failure mode above; "couldn't ask" must not
-#     read as "nothing to publish".
-# Escape hatch is explicit and recorded in the shell history, mirroring the
-# `acknowledgeDataMove` precedent: ADVISORY_ACK=1 make pre-tag
-#
-# ⛔ `--paginate` IS LOAD-BEARING, not tidiness. `gh api` returns one page
-# (30) by default, so without it a repo with more advisories than that would
-# have its later drafts silently omitted and this gate would report "none" —
-# a fail-OPEN, in the one direction every other branch here is careful to
-# avoid. (Verified: --paginate composes with --jq, applying the filter per
-# page and concatenating.)
+# FAIL-CLOSED, deliberately, in BOTH directions: drafts exist -> rc 1, the
+# maintainer decides; could not ask (no gh, query failed, credential cannot
+# see drafts) -> rc 2, because "couldn't see" must not read as "nothing to
+# publish". ADVISORY_ACK=1 accepts the first, recorded in the shell history
+# like the `acknowledgeDataMove` precedent; it does not excuse the second.
+# Which repo is asked and how visibility is proven: the script's docstring.
 #
 # ⚠️ HONEST BOUNDARY — this covers the LOCAL path only. `release.yaml`
 # triggers on tag push, and nothing mechanically requires `make pre-tag` to
@@ -73,32 +65,8 @@ changelog-release-date: ## 提示新版段落日期與 HEAD commit 的 UTC 日�
 # equivalent of ADVISORY_ACK should be. Raised by review on #1324; not folded
 # in here because it is a change to the release path, not to this gate.
 .PHONY: draft-advisory-check
-draft-advisory-check: ## ⛔ 擋住「有未發布 draft advisory 就打 tag」（#1269；ADVISORY_ACK=1 可明示略過）
-	@# ⛔ ONE shell for the whole recipe. Each `@` line in a Makefile is its own
-	@# shell, so an `exit 0` on an early line aborts only THAT shell and make
-	@# happily runs the next one — the first version of this gate had the ack
-	@# branch on its own line and ADVISORY_ACK=1 did nothing (caught by running
-	@# it, not by reading it).
-	@if [ "$$ADVISORY_ACK" = "1" ]; then \
-		echo "⚠️  draft-advisory-check: 由 ADVISORY_ACK=1 明示略過"; \
-	elif ! command -v gh >/dev/null 2>&1; then \
-		echo "❌ draft-advisory-check: 找不到 gh CLI，無法查詢 draft advisory。"; \
-		echo "   這一項刻意 fail-closed：查不到 ≠ 沒有。裝 gh 或 ADVISORY_ACK=1 明示略過。"; \
-		exit 1; \
-	elif ! drafts=$$(gh api --paginate repos/{owner}/{repo}/security-advisories \
-			--jq '.[] | select(.state=="draft") | .ghsa_id + " | " + .summary' 2>/dev/null); then \
-		echo "❌ draft-advisory-check: gh api 查詢失敗（權限不足或網路問題）。"; \
-		echo "   需要能讀 security advisories 的 token；或 ADVISORY_ACK=1 明示略過。"; \
-		exit 1; \
-	elif [ -n "$$drafts" ]; then \
-		echo "❌ draft-advisory-check: 有未發布的 draft advisory —"; \
-		echo "$$drafts" | sed 's/^/     /'; \
-		echo "   對照它的觸發條件決定是否隨這次 release 發布（通常還要回填 patched_versions）。"; \
-		echo "   決定「這次不發」也可以，但要是一個決定：ADVISORY_ACK=1 make pre-tag"; \
-		exit 1; \
-	else \
-		echo "✅ draft-advisory-check: 無未發布 draft advisory"; \
-	fi
+draft-advisory-check: ## ⛔ 擋住「有未發布 draft advisory 就打 tag」（#1269；ADVISORY_ACK=1 表示看過、這次不發）
+	@python3 scripts/tools/dx/check_advisory_patched_versions.py --drafts
 
 # --- #1269: every advisory row's patched_versions must exist in its version space ---
 # GitHub validates neither version field for ecosystem `other`, so a row can

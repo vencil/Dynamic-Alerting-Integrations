@@ -25,6 +25,15 @@ _DISABLED_VALUES: Final[frozenset[str]] = frozenset(("disable", "disabled", "off
 _ALLOWED_SCHEMES: Final[frozenset[str]] = frozenset(("http", "https"))
 
 # ============================================================
+# This repository on GitHub (#5079)
+# ============================================================
+# owner/name for tools that ask or write THIS repo's GitHub API. ⛔ Do not let
+# `gh` pick it (`{owner}/{repo}`, no --repo): GH_REPO, `gh repo set-default`
+# or a remote named `upstream` point it at another repository. Held equal to
+# mkdocs.yml `repo_name` by tests/shared/test_github_repo_constant.py.
+GITHUB_REPO: Final[str] = "vencil/Dynamic-Alerting-Integrations"
+
+# ============================================================
 # Published documentation (#1447)
 # ============================================================
 # ⛔ Anything these tools PRINT for a human to act on has to name something
