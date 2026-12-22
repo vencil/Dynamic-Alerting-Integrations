@@ -402,7 +402,7 @@ type promtoolTestDoc struct {
 // (which also gate rule expressions) deliberately stay without them.
 //
 // `da_cluster` is of the same kind: the exporter never emits it, the Prometheus
-// that hands the series on stamps it (its external label, ADR-006), so a
+// that hands the series on stamps it (its external label, ADR-004), so a
 // fixture of what a central Prometheus sees carries it (a threshold
 // series federated from two edges must still gate a sentinel once).
 var fixtureScrapeTargetLabels = map[string]bool{

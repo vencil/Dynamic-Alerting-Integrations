@@ -493,7 +493,7 @@ Email 和 Teams 使用相同的 Go template 語法，僅欄位名稱不同：
 
 ### 一個租戶跑在多個叢集時的通知
 
-同一個租戶可以跑在好幾個叢集（[ADR-006](../adr/006-tenant-mapping-topologies.md) 的「多叢集同租戶」），送到 Alertmanager 的每條告警都帶 `da_cluster`。
+同一個租戶可以跑在好幾個叢集（[ADR-004](../adr/004-federation-central-exporter-first.md) 的「多叢集同租戶」），送到 Alertmanager 的每條告警都帶 `da_cluster`。
 
 **預設行為。** 分組（`group_by`）不含叢集：同一條告警在兩個叢集同時觸發時是**一則**通知，裡面有兩條告警。平台不附通知模板，沒寫 `title`／`text` 的 receiver 用的是 Alertmanager 內建模板：
 

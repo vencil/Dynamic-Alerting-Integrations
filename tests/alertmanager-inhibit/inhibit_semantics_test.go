@@ -141,7 +141,7 @@ func TestTryLocalInhibitSemantics(t *testing.T) {
 			why: "Silent Mode (critical) must suppress that tenant's criticals",
 		},
 		{
-			// ADR-006: Silent Mode is the tenant's, not a cluster's — the
+			// ADR-004: Silent Mode is the tenant's, not a cluster's — the
 			// same property the k8s base pins below (the sentinel's
 			// da_cluster is the evaluating Prometheus', the silenced alert's
 			// is where its series came from). Adding da_cluster to either
@@ -161,7 +161,7 @@ func TestTryLocalInhibitSemantics(t *testing.T) {
 }
 
 // withCluster is l plus the da_cluster an alert carries by the time it reaches
-// Alertmanager (ADR-006: every Prometheus sets it under external_labels).
+// Alertmanager (ADR-004: every Prometheus sets it under external_labels).
 func withCluster(l lset, cluster string) lset {
 	out := lset{"da_cluster": cluster}
 	for k, v := range l {
@@ -282,7 +282,7 @@ func TestGeneratedDedupSemantics(t *testing.T) {
 		},
 	})
 
-	// One tenant in several clusters (ADR-006, #4097): every alert reaching
+	// One tenant in several clusters (ADR-004, #4097): every alert reaching
 	// Alertmanager carries the `da_cluster` of the Prometheus it left, and a
 	// critical in one cluster says nothing about the other cluster's warning.
 	in := withCluster
@@ -457,7 +457,7 @@ func TestK8sTenantAgnosticInhibitSemantics(t *testing.T) {
 			why: "platform alerts carry no name, so equal:[tenant,name] excludes them",
 		},
 		{
-			// ADR-006: Silent Mode is the tenant's, not a cluster's. The
+			// ADR-004: Silent Mode is the tenant's, not a cluster's. The
 			// sentinel reads threshold-exporter series, so its da_cluster is
 			// only "the Prometheus that evaluated it" — the alert it must
 			// silence carries the cluster its series came from. Adding
