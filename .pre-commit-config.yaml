@@ -585,7 +585,7 @@ repos:
         # against its own parser, so `scripts/` (not only scripts/tools/) is read.
         files: ^(docs/.*\.md|docs/internal/cli-contract-baseline\.yaml|components/da-tools/(README\.md|app/(QUICKSTART\.md|entrypoint\.py))|try-local/README\.md|scripts/.*\.py|tools/portal/src/interactive/tools/cli-playground/(commands|engine)\.js)$
 
-      # #4292 / #4404 (ADR-013): the portal design-token rules, one ESLint
+      # #4292 / #4404 (ADR-015): the portal design-token rules, one ESLint
       # report each (tools/portal/eslint-rules/, listed in ratchet-rules.json):
       # raw Tailwind palette classes, hardcoded hex, hardcoded px in inline
       # styles, the saturated error/warning token as text. The tolerated
@@ -2198,7 +2198,7 @@ repos:
         files: ^(helm/|scripts/tools/lint/check_chart_(version_bump|package_contents|ship_surface)\.py$)
 
       - id: devcontainer-dep-parity
-        name: "dev container must declare every Python dep CI installs (#1254)"
+        name: "one list per Python package set; the dev container has every dep CI installs (#1254)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_devcontainer_dep_parity.py
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
@@ -2213,9 +2213,10 @@ repos:
         # install nothing, exits 2 rather than passing vacuously.
         # Scope is the DECLARATION only — it cannot know what an
         # already-built container actually has (rebuild still required).
-        # `files:` covers both declaration sites plus the gate itself; a regex
+        # Each set is written once, in requirements/sets/ (#5085).
+        # `files:` covers what the gate reads plus the gate itself; a regex
         # narrower than what the gate reads means edits that never run it.
-        files: ^(\.devcontainer/devcontainer\.json|\.github/workflows/ci\.yml|scripts/tools/lint/check_devcontainer_dep_parity\.py)$
+        files: ^(\.devcontainer/devcontainer\.json|\.github/workflows/[^/]+\.ya?ml|\.github/actions/[^/]+/action\.ya?ml|\.claude/hooks/session-start\.sh|requirements/sets/[^/]+\.txt|scripts/tools/lint/check_devcontainer_dep_parity\.py)$
 
       - id: exporter-queries-check
         name: rule packs read only what their query-exporter config serves (#3833)

@@ -318,7 +318,6 @@ CHINESE_ONLY_HELP: dict[str, str] = {
     "inject_waveform.py": _R_ZH,
     "migrate_ssot_language.py": _R_ZH,
     "pr_preflight.py": _R_ZH,
-    "scan_component_health.py": _R_ZH,
     "verify_diff.py": _R_ZH,  # upstream #1156 (rebase r4): 中文-only help, no wiring
     "waveform_compile.py": _R_ZH,
     "waveform_score.py": _R_ZH,
@@ -465,13 +464,9 @@ def test_allowlists_shrink_only_count_pin():
     # ⛔ Worth recording what is NOT claimed by this entry: the tool's rendered
     # SUMMARY is not CJK-free. It quotes ADR section names (`§待決 5`) as
     # identifiers, exactly as analyze_paired.py does and as review accepted on
-    # #1498, and it carries TWO verbatim Chinese quotations from the ADR, both
-    # glossed in English inline so they stay checkable against their Chinese
-    # source without being opaque to a reader who cannot read it:
-    # `不判定也不關票` in the gap-handling note, and `無法評估`/`無發現` in the
-    # could-not-judge section. (This comment said "one" until review counted
-    # them — the second only renders when that section is non-empty, which the
-    # frozen dataset never triggers.)
+    # #1498, and it carries one verbatim Chinese quotation from the ADR,
+    # glossed in English inline: `無法評估`/`無發現` in the could-not-judge
+    # section, which only renders when that section is non-empty.
     # Only `--help` is this gate's jurisdiction, and that is English.
     # pin 143: bumped from 142 for check_cli_default_drift.py (#1556), the
     # cli-reference default-column ↔ argparse-defaults gate. Same class as the

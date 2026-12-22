@@ -131,16 +131,12 @@ jobs:
           BUDGET_MIN: "100"
         run: |
           set -euo pipefail
-          # ⛔ 空的 bench_re 會落到 bench_interleave.sh 的預設集合 —— 那是一個
-          #    「安靜地跑了你沒要求的東西」的陷阱，這裡直接擋掉而不是寫進文件。
+          # ⛔ 空的 bench_re 會落到 bench_interleave.sh 的預設集合，跑了沒要求的東西，所以擋掉。
           if [ -z "${BENCH_RE:-}" ]; then
             echo "::error::bench_re 是空的。本 workflow 是針對性診斷，必須明確指定要量哪幾支；留空會落到 bench_interleave.sh 的預設集合。"
             exit 1
           fi
-          # ⛔ `go test -list` 的**失敗**與「regex 選不到東西」必須分開報。
-          #    初版把兩者都收斂成 sel=0，於是一個編不過的樹會被報成「你的 regex
-          #    選不到 benchmark」——fail-closed 沒錯，但**把人送去改 regex，而真正
-          #    的問題在別處**。自審時以「在測試檔尾附加語法錯誤」實測重現。
+          # ⛔ `go test -list` 失敗與「regex 選不到東西」分開報：前者是樹編不過或 regex 語法錯，後者是 regex 沒選到。
           sel=0
           for pkg in "." "./pkg/config"; do
             if ! out=$( cd components/threshold-exporter/app && go test -list "$BENCH_RE" "$pkg" 2>&1 ); then
@@ -186,9 +182,7 @@ jobs:
           INPUT_SHA: ${{ github.event.inputs.reference_sha }}
         run: |
           set -euo pipefail
-          # ⛔ First line WITHOUT `| head -n1` (#4889): under pipefail, `head`
-          #    exiting after line 1 makes the writer's next write a SIGPIPE,
-          #    and the step fails with rc 141 at random. `q` stops sed itself.
+          # ⛔ No `| head -n1`: under pipefail it fails with rc 141 at random (#4889).
           pin_tag=$(sed -n '/^tag:/{s/^tag:[[:space:]]*//p;q;}' .github/bench-reference.yaml)
           pin_sha=$(sed -n '/^sha:/{s/^sha:[[:space:]]*//p;q;}' .github/bench-reference.yaml)
           if ! printf '%s' "$pin_tag" | grep -qE '^exporter/v[0-9]+\.[0-9]+\.[0-9]+$' \
@@ -198,8 +192,8 @@ jobs:
           fi
           echo "pinned_sha=$pin_sha" >> "$GITHUB_OUTPUT"
           if [ "${SELF_TEST}" = "true" ]; then
-            # The commit object names its parents even in a depth-1 clone. A
-            # pull_request checkout is the merge commit: exactly two parents.
+            # A pull_request checkout is the merge commit: exactly two parents, named even in a
+            # depth-1 clone.
             parents=$(git cat-file -p HEAD | sed -n 's/^parent //p')
             if [ "$(printf '%s\n' "$parents" | grep -c .)" -ne 2 ]; then
               echo "::error::the self-test expects the pull_request merge commit (two parents); HEAD has: ${parents:-none}"
@@ -208,12 +202,10 @@ jobs:
             sha=${parents%%$'\n'*}
             tag="main tip under this PR (self-test)"; kind=self-test
           elif [ -z "${INPUT_SHA}" ] || [ "${INPUT_SHA}" = "$pin_sha" ]; then
-            # The pinned SHA typed in by hand IS the pinned reference (blind
-            # review: it used to get the "not the nightly reference" banner).
+            # The pinned SHA typed in by hand is still the pinned reference.
             sha=$pin_sha; tag=$pin_tag; kind=pinned
           else
-            # ⛔ `[[ =~ ]]`, not `grep -qE '^…$'`: grep matches per LINE, so a
-            # value with a trailing newline passed (measured by the test below).
+            # ⛔ `[[ =~ ]]`, not grep: grep matches per line, so a trailing newline would pass.
             if ! [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
               echo "::error::reference_sha must be a full 40-hex commit SHA, got '${INPUT_SHA}'"
               exit 1
@@ -254,13 +246,10 @@ jobs:
           MAIN_APP=components/threshold-exporter/app
           W_APP=.refw/components/threshold-exporter/app
 
-          # ⛔ 這份清單會被下游的「封閉性探測」再用一次。**寫下來給它讀**，
-          #    而不是讓它照著同一段邏輯再推導一次 —— 兩處各自推導同一個集合，
-          #    遲早會有一處先改而另一處沒跟上，那時 W 與被驗證的樹不是同一個
-          #    集合，而畫面上完全看不出來。
+          # ⛔ 下游的封閉性探測讀這份清單，不重新推導：兩處各自推導遲早不一致。
           : > .build/overlay-files.txt
 
-          # *bench_test.go 由 find 推導，不列舉 —— 新增/改名/刪除都自動跟上。
+          # 由 find 推導，不列舉。
           ( cd "$W_APP" && find . -name '*bench_test.go' -type f -delete )
           copied=0
           while IFS= read -r rel; do
@@ -271,22 +260,12 @@ jobs:
             copied=$((copied + 1))
           done < <( cd "$MAIN_APP" && find . -name '*bench_test.go' -type f -print | sed 's|^\./||' | sort )
 
-          # helper 檔是列舉（見檔頭的弱點說明），所以它的**輸入**要擋三種東西，
-          # 每一種擋的是不同的失效：
-          #   ⛔ 形狀 —— 必須是 `*_test.go`。這**不是**安全檢查，是**正確性**檢查：
-          #      overlay 一個產品檔會讓 W 同時帶進 main 的實作，於是 W/R 不再是
-          #      「同一份實作、只有測試碼不同」，比值的意義整個換掉而畫面上看不
-          #      出來。⚠️ 這一格是下游那個封閉性探測**抓不到**的 —— overlay 一個
-          #      產品 `.go` 檔照樣編得過。（PR #1467 review 指出，實測確認。）
-          #   ⛔ 位置 —— 正規化之後必須落在 `MAIN_APP` 底下。用 `realpath` 問檔案
-          #      系統，**不列舉** `../` / `//` / 絕對路徑那些寫法：列舉語法永遠會
-          #      少一種，而且少的那一種是靜默通過。
-          #   ⛔ 存在 —— 指定了卻不存在要當錯誤，不能默默跳過：一個打錯字的檔名會
-          #      讓 overlay 悄悄縮水，而縮水後的 W 是混血樹，看起來與正確的一樣。
+          # helper 是列舉的，輸入擋三種：
+          # ⛔ 形狀：必須是 `*_test.go`。overlay 產品檔會讓 W/R 不再是「只有測試碼不同」，而且照樣編得過（#1467）。
+          # ⛔ 位置：以 `realpath` 確認落在 `MAIN_APP` 底下，不列舉 `../` 之類的寫法。
+          # ⛔ 存在：指定了卻不存在是錯誤，否則 overlay 會悄悄縮水。
           MAIN_ABS=$( realpath -e "$MAIN_APP" )
-          # ⛔ `set -f` 之後才做斷詞：不關 glob 的話 `*` 會對**當前目錄**展開，展開
-          #    結果與使用者想指定的東西無關，而且是靜默的。用 `set --` 把斷詞結果
-          #    固定成位置參數，再把 glob 開回來，迴圈本體就不必在關閉 glob 下跑。
+          # ⛔ `set -f` 之後才斷詞，否則 `*` 會對當前目錄展開。
           set -f
           set -- ${OVERLAY_HELPERS:-}
           set +f
@@ -369,7 +348,7 @@ jobs:
               continue
             fi
             cat "$log"
-            # 編譯器錯誤行的形狀是 `<path>.go:<line>:<col>: ...`；只取檔名，其餘不解析。
+            # 錯誤行形狀是 `<path>.go:<line>:<col>: ...`；只取檔名。
             files=$( sed -n 's|^\(\./\)\{0,1\}\([^: ]*\.go\):[0-9][0-9]*:[0-9][0-9]*:.*|\2|p' "$log" | sort -u )
             bench_files=$( printf '%s\n' "$files" | grep -E '(^|/)[^/]*bench_test\.go$' || true )
             if [ -n "$bench_files" ]; then
@@ -395,9 +374,7 @@ jobs:
           set -uo pipefail
           MAIN_APP=components/threshold-exporter/app
           MIN_APP=.refmin/components/threshold-exporter/app
-          # app/ 是自足的 module（go.mod 就在裡面；唯一的 replace 指向 app/ 內的
-          # third_party/yaml.v3，#2681），所以最小樹只複製
-          # 這個目錄就夠，不必再 cp -a 一份完整 checkout。
+          # app/ 是自足的 module（#2681），最小樹複製它就夠。
           mkdir -p .refmin/components/threshold-exporter
           cp -a .ref/components/threshold-exporter/app "$MIN_APP"
 
@@ -412,10 +389,7 @@ jobs:
           : > .build/closure.log
           closed=true
           for pkg in "." "./pkg/config"; do
-            # ⛔ `-gcflags=-e` 關掉 Go 預設「印 10 個錯就 `too many errors` 截斷」
-            #    的行為。沒有它，一個被 overlay 集合大量使用的符號（實測 `SV` 一支
-            #    就吃掉 10 行）會把後面其他缺的符號全部擠掉，而報告會看起來像是
-            #    「只缺這一個」—— 一份被截斷的清單長得跟一份完整的清單一模一樣。
+            # ⛔ `-gcflags=-e`：不加的話 Go 印 10 個錯就截斷，被截斷的清單看起來像完整的。
             if ! ( cd "$MIN_APP" && go test -c -gcflags=-e -o /dev/null "$pkg" ) >> .build/closure.log 2>&1; then
               closed=false
             fi
@@ -449,8 +423,7 @@ jobs:
                   echo "- \`${sym}\` ← \`${deffile}\` —— 兩側相同，本次不影響"
                 fi
               done < .build/closure-symbols.txt
-              # ⛔ 抽取只認 `undefined:` 這一種形狀。其他形狀存在就要說出來，
-              #    否則上面那份清單會被讀成「這就是全部」。
+              # ⛔ 只認 `undefined:`；有其他形狀就要說出來，否則清單會被讀成全部。
               err_lines=$( grep -cE '\.go:[0-9]+:[0-9]+: ' .build/closure.log || true )
               undef_lines=$( grep -cE '\.go:[0-9]+:[0-9]+: undefined: ' .build/closure.log || true )
               if [ "${err_lines:-0}" -gt "${undef_lines:-0}" ]; then
@@ -478,23 +451,19 @@ jobs:
         env:
           PINNED_SHA: ${{ steps.ref.outputs.pinned_sha }}
         run: |
-          # ⛔ `set +e` on purpose: GitHub runs `run:` under `bash -e`, so
-          # `log=$(go test …)` failing — the very case this probe exists to
-          # report — ended the step with exit 1 before the notice (measured on
-          # #3727's first self-test, run 42846211639). This step never fails.
+          # ⛔ `set +e`: this probe reports failures, and under `bash -e` the failing `go test`
+          # would end the step before the notice. This step never fails.
           set +e -uo pipefail
           MAIN_APP=components/threshold-exporter/app
           P_APP=.pinref/components/threshold-exporter/app
-          # Same tree the overlay step builds: delete the reference's bench
-          # files first, so a benchmark main deleted or renamed cannot linger.
+          # As the overlay step: the reference's bench files go first, so a deleted or renamed
+          # one cannot linger.
           ( cd "$P_APP" && find . -name '*bench_test.go' -type f -delete )
           while read -r rel; do
             mkdir -p "$P_APP/$(dirname "$rel")"
             cp "$MAIN_APP/$rel" "$P_APP/$rel"
           done < .build/overlay-files.txt
-          # Three outcomes, decided by go's exit code first (blind review: a
-          # failure with no file:line — a network timeout, `go.mod needs
-          # update` — used to count 0 errors and read as "builds").
+          # go's exit code first: a failure without file:line (network, go.mod) is not "builds".
           state=builds; errors=0
           for pkg in "." "./pkg/config"; do
             log=$( (cd "$P_APP" && go test -c -gcflags=-e -o /dev/null "$pkg") 2>&1 )
@@ -604,10 +573,7 @@ jobs:
           {
             echo "## Workload-definition effect (ADR-032 §工作定義漂移)"
             echo
-            # ⛔ self-test 的參數是刻意調小的（2 輪 / 100ms / 一支 bench），
-            #    它證明的是「機制會動」，不是任何一個比值。少了這個橫幅，一份
-            #    self-test 的 summary 和一份正式判讀的 summary 長得一模一樣 ——
-            #    那正是這支 workflow 的檔頭寫著要避免的「看起來像結果的東西」。
+            # ⛔ self-test 只證明機制會動，不是比值；沒有橫幅就和正式判讀的 summary 分不出來。
             if [ "${SELF_TEST}" = "true" ]; then
               echo "> ⚠️ **SELF-TEST 執行（\`pull_request\` 觸發）——下面的比值不是量測結果。**"
               echo "> 參數被刻意調到最小（1 支 bench／2 輪／100ms／不量 M/W），只用來證明這支"
@@ -616,8 +582,7 @@ jobs:
             fi
             echo "參考版本 \`${REF_TAG}\` (\`${REF_SHA}\`) ｜ bench filter \`${BENCH_RE}\`"
             echo
-            # #2348: only the pinned nightly reference makes the M/R line below
-            # comparable with bench-paired.json. Say so, every time it is not.
+            # #2348: only the pinned reference makes M/R comparable with bench-paired.json.
             if [ "${REF_KIND:-}" != "pinned" ]; then
               echo "> ⚠️ **參考版本不是夜跑的釘死參考**（來源：\`${REF_KIND:-未解析}\`）。下面的 \`M / R\`"
               echo "> 量的是 main 相對**這個** commit，**不能**拿去對夜跑的 \`bench-paired.json\`；"
@@ -646,10 +611,7 @@ jobs:
             echo "- \`*bench_test.go\`：由 \`find\` 推導（含新增／刪除）"
             echo "- helper 檔（列舉）：\`${OVERLAY_HELPERS:-（無）}\`"
             echo
-            # ⛔ 這裡印的是**封閉性判定**，不是那份 residue 清單。首次 self-test
-            #    實測 residue 44 個檔、真正被引用到的 1 個 —— 精確度 2.3%，把它整份
-            #    貼進 summary 就是壁紙，而壁紙正是本 workflow 存在要修的那個病。
-            #    完整清單留在 artifact 的 residue.txt，這裡只講「它重不重要」。
+            # ⛔ 印封閉性判定，不是 residue 清單（大多與結果無關）；完整清單在 artifact 的 residue.txt。
             if [ -f .build/closure-report.md ]; then
               cat .build/closure-report.md
             else

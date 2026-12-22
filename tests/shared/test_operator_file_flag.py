@@ -25,7 +25,6 @@ from pathlib import Path
 import pytest
 
 import _lib_validation
-from _platform_fs import symlink_or_skip
 from test_output_path_write_failure import ROWS, TOOLS_DIR, Ctx, stub_url  # noqa: F401
 
 #: (tool, flag) → whether `-` is refused (the tool's stdout has another owner).
@@ -36,7 +35,6 @@ OPERATOR_FILE_FLAGS: dict[tuple[str, str], bool] = {
     ("dx/pair_bench_ratio.py", "--out"): True,
     ("dx/paired_trend_watch.py", "--summary-file"): True,
     ("dx/render_soak_diff.py", "--output"): False,
-    ("dx/scan_component_health.py", "--output"): True,
     ("dx/waveform_score.py", "--out"): True,
     ("ops/analyze_rule_pack_gaps.py", "-o/--output"): True,
     ("ops/backtest_threshold.py", "-o/--output"): True,
@@ -252,24 +250,6 @@ def test_the_file_is_byte_for_byte_what_json_prints(tool, flag, tmp_path, stub_u
     assert proc.returncode in (0, 1), proc.stderr.decode("utf-8", "replace")[-800:]
     assert proc.stdout.strip(), "no --json document"
     assert target.read_bytes() == proc.stdout
-
-
-def test_a_dangling_link_gets_its_targets_directory_made(tmp_path, stub_url):
-    """`scan_component_health --output` made the RESOLVED parent before
-    #3982: a link to a file in a directory not made yet still works."""
-    row = next(r for r in ROWS if (r.tool, r.flag) == ("dx/scan_component_health.py", "--output"))
-    ctx = Ctx(tmp_path, stub_url)
-    target = tmp_path / "tdir" / "sub" / "h.json"
-    link = tmp_path / "link.json"
-    symlink_or_skip(target, link)
-    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
-    if row.env is not None:
-        env.update(row.env(ctx))
-    proc = subprocess.run([sys.executable, str(TOOLS_DIR / row.tool), *row.build(ctx, link)],
-                          capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=180, env=env, cwd=tmp_path)
-    assert proc.returncode == 0, proc.stderr[-800:]
-    assert link.is_symlink() and target.stat().st_size > 0
 
 
 @pytest.mark.parametrize("value", ["-", "/dev/stdout"])

@@ -235,7 +235,7 @@ v2.7.0 從單一 SHA-256 升級為雙層 hash，區分「source 變更」與「m
 | `source_hash` | 單一 YAML 原始內容 | 偵測使用者的實際寫入操作 |
 | `merged_hash` | 各層寫下的值疊成一份（每個閾值只取勝出那一層的值，照寫下的型別）再 canonical-JSON 正規化，規則見 [ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.md) §7 | 偵測「對該 tenant 有實質影響的變更」（濾除 formatter 噪音） |
 
-**Merge noop 偵測**：若 `_defaults.yaml` 變更但 merged_hash 未改變，exporter 不觸發 reload；v2.8.0 (Issue #61) 起依 effect 拆兩條路徑：純註解/空白/排序差異 → `da_config_defaults_change_noop_total`（cosmetic）；變動的 key 全被 tenant override 蓋掉 → `da_config_defaults_shadowed_total`（shadowed）。
+**Merge noop 偵測**：`_defaults.yaml` 變更但某租戶的 merged_hash 未改變時，exporter 仍重建全部設定，只把這次變更對該租戶記成 noop，依 effect 分兩類：變動的 key 全被租戶這一側蓋掉 → `da_config_defaults_shadowed_total`（shadowed）；其餘（純註解/空白/排序、已被較深一層 `_defaults.yaml` 蓋掉等）→ `da_config_defaults_change_noop_total`（cosmetic）。
 
 **300ms Debounce**
 
@@ -262,7 +262,7 @@ Debounce 可透過 `--scan-debounce=<duration>` 調整；壓測建議 100ms-500m
 | `da_config_defaults_unusable{reason}` | gauge | **[#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592)** — 目前這份設定無法使用的 `_defaults.yaml` 檔數（任何層級），`reason ∈ {parse_failure, unreadable}`。依 ADR-017 整組 defaults 被丟掉，根目錄那份會讓所有租戶繼承來的閾值消失。整個子目錄列不出內容（`walk_error`）時，裡面的 `_defaults.yaml` 不計入（掃描看不到它），該目錄下租戶整批消失由 `da_config_unreadable_files{reason="walk_error"}` 與 `ConfigFilesUnreadable`（critical）兜底。狀態型：`parse_failure` 每次 config commit 重設、`unreadable` 每次完成的掃描重設（讀不到的檔不是變更偵測的輸入，增刪它不會觸發 commit），檔案壞多久就維持多久，修好後回 0——`da_config_parse_failure_total` 只在 reload 讀到壞檔時增加，`ConfigDefaultsParseFailure` 約 5 分鐘後就自行解除。告警 `ConfigDefaultsUnusable`：`> 0` 持續 10 分鐘 |
 | `da_config_platform_files_unusable` | gauge | **[#4415](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4415)** — 目前這份設定解析不了的根目錄平台檔數（`_defaults.yaml` 以外的根目錄 `_*.yaml`，如 `_profiles.yaml`）。這類檔可以放 `profiles:` 與 `tenants:`，壞掉時整份內容被丟掉，選用其中 profile 的租戶失去 profile 給的閾值。子目錄的 `_*.yaml` 不合併、不計入。狀態型：每次 config commit 重設，修好後回 0（`da_config_parse_failure_total` 只在 reload 讀到壞檔時增加，`ConfigParseFailure` 要一小時內超過 5 次才響）。告警 `ConfigPlatformFilesUnusable`：`> 0` 持續 10 分鐘 |
 | `da_config_last_reload_successful` | gauge | **[#4414](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4414)** — 最後一次設定載入或重載是否成功，三種模式都有（單檔模式先前沒有任何訊號）。失敗時為 0，exporter 照送最後一份正確的設定；重載成功或來源改回已提交的內容後回 1。目錄模式下掃描失敗也是 0，原因由 `ConfigScanFailing` 指名；個別檔案解析不了時其餘照常重載，不算失敗。告警 `ConfigReloadFailing`（warning）：`== 0` 持續 10 分鐘 |
-| `da_config_defaults_change_noop_total` | counter | `_defaults.yaml` 變更但 merged_hash 未變的次數。**v2.8.0 (Issue #61) 起語義收窄為 cosmetic-only**（comment-only / reorder / whitespace） |
+| `da_config_defaults_change_noop_total` | counter | `_defaults.yaml` 變更但 merged_hash 未變的次數。**v2.8.0 (Issue #61) 起語義收窄為 cosmetic-only**（comment-only / reorder / whitespace，或變動的 key 已被較深一層 `_defaults.yaml` 蓋掉） |
 | `da_config_defaults_shadowed_total` | counter | **v2.8.0 (Issue #61)** — defaults 變更被 tenant override 擋下的次數（從 `noop_total` 拆出） |
 | `da_config_blast_radius_tenants_affected` | histogram | **v2.8.0 (Issue #61)** — 每 tick 受影響 tenant 分佈，labels = `reason / scope / effect`，buckets `[1, 5, 25, 100, 500, 1000, 2500, 5000, 10000]` |
 
@@ -939,9 +939,9 @@ v2.4.0 引入 tenant-api，作為 da-portal 的管理平面後端。設計遵循
 
 **Commit-on-Write 機制：**
 
-tenant-api 不使用任何資料庫。所有寫入操作（PUT / PATCH / DELETE）直接修改 `conf.d/` 下的 YAML 檔案，並以操作者的 email 作為 git commit author 提交。這確保：(1) Git repo 維持單一事實來源，沒有 Git↔DB 同步問題；(2) 任一時間點的配置狀態都可透過 `git log` 完整重建；(3) 變更稽核自然整合進 GitOps 工作流。
+tenant-api 不使用任何資料庫。每次租戶設定的寫入都修改 `conf.d/` 下的 YAML 檔案，並以操作者的 email 作為 git commit author 提交：直接模式 commit 在自己的工作目錄，PR 模式開一個待審的 PR。這確保：(1) Git repo 維持單一事實來源，沒有 Git↔DB 同步問題；(2) 任一時間點的配置狀態都可透過 `git log` 完整重建；(3) 變更稽核自然整合進 GitOps 工作流。
 
-寫入前，API 會比對當前 HEAD 與自身快照：若 `conf.d/` 在 API 讀取後被其他來源（手動 push、另一位操作者）修改，則回傳 HTTP 409 要求 refresh——避免靜默覆寫。
+直接模式下，寫入期間若有別的行程在同一個工作目錄 commit，回 HTTP 409、不寫入。要防止蓋掉別人在讀取之後的修改，單一租戶的寫入要帶 `X-DA-Base-Hash`（讀取時拿到的檔案雜湊）；批量端點不收這個 header，帶了回 400。PR 模式不支援它，只擋「租戶已有待審 PR 時再開一個」，而且批量寫入不做這項檢查。PR 合併後讀取可能仍是舊值，拿舊值送出整份檔案會提議撤銷剛合併的修改，審核時要看 diff。群組、saved view 等執行期狀態不寫回 Git，見 [ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)。
 
 **RBAC 熱重載：**
 
@@ -955,7 +955,7 @@ tenant-api 直接 import `"github.com/vencil/threshold-exporter/pkg/config"`，�
 
 portal 的 tenant-manager.jsx 在載入時探測 tenant-api 可用性。API 回 401（未登入或 session 過期）時，頁面導去 oauth2-proxy 登入、登入後回到原頁，不改顯示其他資料（[ADR-027](../adr/027-tenant-api-caller-identity.md) §5）。API 健康時啟用完整 CRUD；不可用時（API server 重啟、沒有部署 tenant-api 的靜態站）改讀部署時產生的 `platform-data.json`，讀不到再用內建示範資料。這兩種都不是即時資料：頁面以橫幅標示目前是離線資料或示範資料，此時不提供任何寫入；離線資料照原樣顯示，不混入示範租戶或群組（[#3306](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3306)）。
 
-> 完整決策脈絡與替代方案分析見 [ADR-009: Tenant Manager CRUD API](../adr/009-tenant-manager-crud-api.md)。
+> 完整決策脈絡與替代方案分析見 [ADR-009](../adr/009-tenant-manager-crud-api.md)。
 
 ### 2.15 Custom Alerts（租戶自訂告警，ADR-024 能力 B）
 

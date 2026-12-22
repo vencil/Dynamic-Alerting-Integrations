@@ -1,6 +1,6 @@
 /**
  * da/no-hardcoded-hex, da/no-hardcoded-px, da/no-saturated-text-token
- * (#4404, ADR-013) — each rule on its own (RuleTester), the real files the
+ * (#4404, ADR-015) — each rule on its own (RuleTester), the real files the
  * old line-based scan went blind on (a `/*` inside a string blanked the rest),
  * and ratchet-rules.json as the one list of ratcheted rules.
  *

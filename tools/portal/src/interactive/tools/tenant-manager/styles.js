@@ -5,7 +5,7 @@ purpose: |
   properties (--da-*) from design-tokens.css for theme support.
 
   Spacing / radius / font-size use the --da-* tokens; the px literals left
-  are layout widths of this page or values with no token (ADR-013).
+  are layout widths of this page or values with no token (ADR-015).
 
   What inline styles cannot say (:hover / :focus-visible, the narrow-screen
   layout) is a sibling .css of the component that uses the class:

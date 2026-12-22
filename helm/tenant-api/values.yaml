@@ -1,7 +1,7 @@
 # tenant-api Helm values
-# Reference: ADR-009 — Tenant Manager CRUD API Architecture
+# Reference: ADR-009 — how tenant config is written back to Git
 
-# ⛔ PR/MR write-back modes (--write-mode pr-github / pr-gitlab, ADR-011)
+# ⛔ PR/MR write-back modes (--write-mode pr-github / pr-gitlab, ADR-009)
 # require replicaCount=1. The pending-PR dedup (per-tenant "one open PR at a
 # time") is enforced by an in-memory tracker + claim that is per-process — it
 # does NOT coordinate across pods, so >1 replica can open duplicate PRs for the
@@ -148,7 +148,7 @@ tenantApi:
   # Before each PR write, tenant-api runs `git fetch --prune origin <base>` INSIDE
   # the write lock to anchor the branch on the freshest origin/<base> — otherwise a
   # long-lived pod branches from a base that went stale after a remote merge and
-  # silently rolls back a shared file (_groups.yaml / _views.yaml) another tenant
+  # silently rolls back a shared file (such as _defaults.yaml) whose change is
   # already merged. Kept DELIBERATELY separate from (and far more aggressive than)
   # gitTimeout: the fetch holds the global lock, so a degraded forge must fast-fail
   # to 503 in seconds, not the full git timeout. Read as TA_GIT_FETCH_TIMEOUT
@@ -340,7 +340,7 @@ rbac:
 #      store.sentinelKey), so `helm upgrade` cannot wipe live tokens.
 # tenant-api's own records — groups, saved views, the federation whitelist
 # and subsets, the AccountID registry — live in this ConfigMap, not in conf.d
-# (#2856). The chart pre-creates it (kept on uninstall); tenant-api writes its
+# (ADR-300). The chart pre-creates it (kept on uninstall); tenant-api writes its
 # keys. On the first start after upgrading, tenant-api copies any of these
 # records still in conf.d into it; the conf.d copies are not read afterwards.
 state:

@@ -936,12 +936,7 @@ jobs:
             ${{ runner.os }}-pip-
 
       - name: Install dependencies
-        # pytest-timeout / pytest-xdist: see the run step. pathspec:
-        # check_iac_vibe_rules.py. jsonschema: waveform_compile.py. markdown,
-        # pymdown-extensions, mkdocs: the docs' YAML inventory (#3814).
-        # check-jsonschema: the generated .gitlab-ci.yml (#1347). pre-commit: the
-        # pre-push installer tests.
-        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
+        run: pip install -r requirements/sets/test.txt
 
       # Copied out of the Alertmanager image the deployment manifest runs (no pin of
       # its own), from the CI mirror (#4917); after Install dependencies

@@ -74,10 +74,10 @@ in the data (see `audit-reports/bench-paired-2026-08/README.md` §3). Any gate
 value in the plausible range passes all six nights, so no threshold choice here
 would have suppressed the outliers.
 
-WHAT A NOT-COUNTED NIGHT DOES TO A RUN — AN OPEN QUESTION, NOT A DECISION
-=========================================================================
-ADR-032 says a gated-out night is "不判定也不關票". It does NOT say whether such a
-night BREAKS a consecutive run or is SKIPPED over as if absent. The two differ:
+WHAT A NOT-COUNTED NIGHT DOES TO A RUN
+======================================
+ADR-032 §待決 5: a not-counted night BREAKS a consecutive run. The alternative is
+to SKIP it as if absent. The two differ:
 
     break  a noisy night resets the counter → detection is delayed, never invented
     skip   the run continues across the gap → asserts continuity across a night
@@ -1837,7 +1837,7 @@ def render(result):
                  "came apart in the six-night data.")
     lines.append("")
 
-    # The open question the ADR did not settle.
+    # Show the other gap rule too, so a reader sees whether the choice mattered.
     other_gap = GAP_SKIP if result["gap"] == GAP_BREAK else GAP_BREAK
     alt = fires(nights, result["benches"], result["threshold_pct"],
                 result["k"], gap=other_gap)
@@ -1846,14 +1846,12 @@ def render(result):
     lines.append(f"- `{result['gap']}` (in effect): {len(result['fired'])} fire(s)")
     lines.append(f"- `{other_gap}`: {len(alt)} fire(s)")
     lines.append("")
-    lines.append("⚠️ **Open question, not a decision.** ADR-032 says a gated-out "
-                 "night is *不判定也不關票* (neither judged nor used to close a "
-                 "ticket) but does not say whether it BREAKS a "
-                 "consecutive run or is SKIPPED. `break` is the default here "
-                 "because it never invents continuity across a night whose "
+    lines.append("The default, `break`: a gated-out night BREAKS a "
+                 "consecutive run (ADR-032 §待決 5) "
+                 "so that no continuity is invented across a night whose "
                  "measurement was rejected. If both rows above are equal, this "
-                 "series cannot decide the question — it only differs once a "
-                 "night is actually gated out.")
+                 "series does not show a difference between the two; it only "
+                 "appears once a night is actually gated out.")
     lines.append("")
     return "\n".join(lines)
 

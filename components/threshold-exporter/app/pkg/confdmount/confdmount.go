@@ -1,5 +1,5 @@
 // Package confdmount carries a conf.d DIRECTORY TREE through a flat
-// ConfigMap (ADR-016): the assembly encodes each file's conf.d-relative
+// ConfigMap (ADR-042): the assembly encodes each file's conf.d-relative
 // path into its ConfigMap key, and every reader of the mounted ConfigMap
 // decodes the keys back into a real directory tree before the ONE walker
 // (pkg/config.ScanDirTree) reads it. The walker is not changed and never sees

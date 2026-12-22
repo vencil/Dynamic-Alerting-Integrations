@@ -12,7 +12,9 @@ Two ways to assign, and every job of one run takes the SAME one:
   which evens out the shards' wall time where a hash only evens out their
   test COUNT (crc32 left the slowest shard ~40% above the fastest: p50
   1181 s vs 829 s over 10 main runs, 2026-12-20). A file with no entry
-  weighs the median of the known ones.
+  is placed after all of those, weighing their median: so where a TIMED file
+  goes follows from FILE alone, and a shard skips the other shards' timed
+  files before importing them (tests/conftest.py, #5085).
 * **By a hash of the nodeid** (no timings, or an empty object): the
   fallback when no artifact could be fetched — first run, expired
   artifact, a token that may not read actions. Still a correct partition,
@@ -30,14 +32,13 @@ timings mapping; ties broken by path, never by dict or set order), so jobs
 with the same inputs compute the same partition and the N shards cover the
 collection exactly once.
 
-⛔ "The same inputs" is checked, not assumed. Each shard records
-``collection_fingerprint`` of what it collected and the sha256 of the
-timings it split by (tests/conftest.py, into ``--shard-timings-out``), and
-the python-tests gate's merge (scripts/ops/plan_pytest_shards.py) fails
-unless all N agree. It matters more for the file-weighted split: one file
-collected by some shards and not others shifts the whole LPT order, so
-hundreds of files move — run twice or nowhere — where the hash moved only
-that file's tests.
+⛔ "The same inputs" is checked, not assumed. Each shard records the sha256
+of the timings it split by and ``collection_fingerprint`` of the files it
+collected that have no timing (tests/conftest.py, into
+``--shard-timings-out``), and the python-tests gate's merge
+(scripts/ops/plan_pytest_shards.py) fails unless all N agree. Those two are
+everything the split is a function of; the timed files a shard skipped are
+not collected there, so no shard can vouch for them.
 """
 from __future__ import annotations
 
@@ -123,19 +124,20 @@ def load_timings(path: Path) -> dict[str, float]:
 
 
 def assign_files(files, timings: dict[str, float], total: int) -> dict[str, int]:
-    """Map each file to a 1-based shard by longest-processing-time first.
+    """Map each of *files* to a 1-based shard by longest-processing-time first.
 
-    Heaviest file first onto the currently lightest shard; a file missing
-    from *timings* weighs the median of the known weights of *files* (1.0
-    when none of them is known). Ties break on (weight, path) and then on
-    (load, file count, shard index), so the result depends only on the SET
-    of files and the mapping — not on collection order.
+    Every file in *timings*, in *files* or not, goes heaviest first onto the
+    currently lightest shard; then the files missing from *timings*, each
+    weighing the median of the timings (1.0 when there are none). ⛔ In that
+    order: a timed file's shard must not depend on *files*, because a shard
+    decides which timed files to skip before it has collected anything. Ties
+    break on (weight, path) and then on (load, file count, shard index), so
+    the result does not depend on collection order.
     """
     if total < 1:
         raise ValueError("total must be >= 1")
-    uniq = sorted(set(files))
-    known = [timings[f] for f in uniq if f in timings]
-    default = statistics.median(known) if known else 1.0
+    uniq = set(files)
+    default = statistics.median(timings.values()) if timings else 1.0
 
     def weight(f: str) -> float:
         return timings.get(f, default)
@@ -143,12 +145,12 @@ def assign_files(files, timings: dict[str, float], total: int) -> dict[str, int]
     loads = [0.0] * total
     counts = [0] * total
     out: dict[str, int] = {}
-    for f in sorted(uniq, key=lambda f: (-weight(f), f)):
+    for f in [*sorted(timings, key=lambda f: (-weight(f), f)), *sorted(uniq - set(timings))]:
         i = min(range(total), key=lambda j: (loads[j], counts[j], j))
         out[f] = i + 1
         loads[i] += weight(f)
         counts[i] += 1
-    return out
+    return {f: out[f] for f in uniq}
 
 
 def select(nodeids, k: int, total: int, timings: dict[str, float] | None) -> list[bool]:

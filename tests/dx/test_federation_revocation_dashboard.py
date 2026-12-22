@@ -21,7 +21,7 @@ Edit a covered query's semantics → the golden fails; rename/remove a covered p
 the lookup fails (drift-aware). Mirrors tests/dx/test_fleet_threshold_dashboard.py
 and tests/dx/test_tenant_log_query_dashboard.py.
 
-A11Y (ADR-012 / WCAG 1.4.1): a separate pure-JSON check asserts every colour-coded
+A11Y (WCAG 1.4.1): a separate pure-JSON check asserts every colour-coded
 stat panel encodes its state with a symbol + text (Grafana value mappings), not
 background colour alone — one symbol-bearing mapping per colour tier — so no state
 (including the alarming one) is left distinguished by colour alone. It needs no
@@ -343,7 +343,7 @@ def test_metric_names_are_the_reconciler_contract():
         assert metric in exprs, f"reconciler metric {metric!r} missing from dashboard"
 
 
-# ── ADR-012 / WCAG 1.4.1: state must NOT be colour-only ─────────────────────────
+# ── WCAG 1.4.1: state must NOT be colour-only ─────────────────────────
 # Every colour-coded stat panel conveys a state (tamper / stale / fail-open / drift)
 # that a red-green-colourblind operator cannot read from the background alone. Each
 # MUST carry that signal in a non-colour channel — a Unicode symbol + words via
@@ -367,7 +367,7 @@ def _mapping_texts(panel: dict) -> list[str]:
 
 
 def test_colour_coded_stat_panels_carry_noncolour_state_channel():
-    """ADR-012 / WCAG 1.4.1: every colour-coded stat panel encodes its state with a
+    """WCAG 1.4.1: every colour-coded stat panel encodes its state with a
     symbol + text (value mappings), not background colour alone — and EVERY colour
     tier (threshold step) must have a symbol-bearing counterpart, so no state
     (including the alarming one) is left distinguished by colour alone."""
@@ -383,7 +383,7 @@ def test_colour_coded_stat_panels_carry_noncolour_state_channel():
         texts = _mapping_texts(panel)
         assert texts, (
             f"panel {panel['title']!r} is colour-coded but has NO value mappings — "
-            f"state is colour-only (ADR-012 / WCAG 1.4.1 violation)"
+            f"state is colour-only (WCAG 1.4.1 violation)"
         )
         symbol_texts = [t for t in texts if any(sym in t for sym in _A11Y_SYMBOLS)]
         n_steps = len(
@@ -393,7 +393,7 @@ def test_colour_coded_stat_panels_carry_noncolour_state_channel():
         assert len(symbol_texts) >= n_steps, (
             f"panel {panel['title']!r}: {len(symbol_texts)} symbol-bearing mapping text(s) "
             f"{symbol_texts!r} for {n_steps} colour tiers — a state (e.g. the alarming one) "
-            f"is still distinguished by colour alone (ADR-012 / WCAG 1.4.1)"
+            f"is still distinguished by colour alone (WCAG 1.4.1)"
         )
 
 
@@ -550,7 +550,7 @@ def test_erosion_ratio_panel_maps_every_value():
         text = _mapping_text_at(panel, v)
         assert text is not None, (
             f"erosion ratio {v!r} maps to NO text (bare number) — a continuous panel "
-            f"must cover its whole domain (ADR-012 / WCAG 1.4.1)"
+            f"must cover its whole domain (WCAG 1.4.1)"
         )
         csev = _COLOUR_SEV.get(_threshold_colour(panel, v) or "")
         tsev = _text_sev(text)

@@ -1,0 +1,24 @@
+# What the full pytest suite (tests/) imports or runs. Installed by ci.yml's
+# Python Tests, nightly-slow-tests, nightly-mutation-pilot, the dev container
+# and .claude/hooks/session-start.sh: a package one of them lacks does not fail
+# there, its tests skip themselves (#1254: 28 did). Install with:
+#   pip install -r requirements/sets/test.txt
+#
+# Names only: versions live in requirements/ci-constraints.txt (why each is
+# pinned is written in ci.in). pip reads a nested `-c` relative to THIS file.
+# scripts/tools/lint/check_devcontainer_dep_parity.py keeps the users on this list.
+-c ../ci-constraints.txt
+pyyaml
+pytest
+pytest-cov
+pytest-timeout
+pytest-xdist
+hypothesis
+pathspec
+jsonschema
+check-jsonschema
+pre-commit
+markdown
+pymdown-extensions
+mkdocs
+vulture

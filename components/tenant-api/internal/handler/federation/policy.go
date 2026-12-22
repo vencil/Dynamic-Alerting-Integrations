@@ -84,8 +84,7 @@ type PutFederationPolicyRequest struct {
 // validator (ADR-020 §白名單收錄檢查): a hard block (series lacking the tenant
 // label) is rejected outright; a soft warning (no recent samples, or a
 // PII-looking label name) is rejected unless force=true is set with a
-// reason — which is recorded in the git commit message, the durable
-// GitOps audit trail.
+// reason — which is recorded in the `state_write` audit log (ADR-300).
 //
 // @Summary     Replace the platform federation whitelist
 // @Tags        federation
@@ -128,10 +127,10 @@ func PutFederationPolicy(d *handler.Deps) *handler.BodyRoute {
 			return
 		}
 
-		// Point of no return — the next call writes to git. If the
+		// Point of no return — the next call writes the state store. If the
 		// request context is already done (the server's 30s timeout
 		// fired, or the client disconnected), bail: a 504 has already
-		// gone back, and committing now would leave git state diverged
+		// gone back, and writing now would leave the store diverged
 		// from what the caller believes happened (a zombie write).
 		if r.Context().Err() != nil {
 			return
@@ -170,7 +169,7 @@ func PutFederationPolicy(d *handler.Deps) *handler.BodyRoute {
 // no-op returning ("", false) when no AdmissionValidator is configured.
 //
 // It returns the commit trailer to record — non-empty ONLY when a soft warning
-// was force-bypassed (records operator + reason in git history) — and
+// was force-bypassed (records operator + reason in the `state_write` log) — and
 // handled==true when it has already written an error response, in which case the
 // caller MUST return without committing. The error responses mirror the prior
 // inline logic exactly: too-many-new-metrics → 400, hard block → 400, soft

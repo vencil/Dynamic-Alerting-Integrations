@@ -726,16 +726,6 @@ ROWS: list[Row] = [
       lambda c, out: ["--conf-d", str(_jsc.SEED_CONF_D), "-o", str(out)],
       reach="in-repo try-local seed conf.d (dry-run is the default)",
       out_name="migration-plan.json"),
-    R("dx/scan_component_health.py", "--output", "file", "operator",
-      lambda c, out: ["--output", str(out), "--today", "2026-09-08"],
-      reach="in-repo docs/assets/tool-registry.yaml + tools/portal sources",
-      out_name="component-health.json",
-      # Its own `mkdir -p` creates the parent, so missing_parent is a
-      # legitimate success. parent_is_file is what reaches the mkdir; the
-      # write_text behind it is covered by the static pin, not by a row —
-      # no shape here can make the write fail while the mkdir succeeds for
-      # a FILE-shaped output flag.
-      shapes=("parent_is_file",)),
     R("dx/compile_custom_alerts.py", "--out", "file", "artifact",
       lambda c, out: ["--config-dir", _custom_alerts_conf_d(c.tmp), "--out", str(out)],
       reach="tmp conf.d with one _custom_alerts threshold recipe",
@@ -2239,7 +2229,6 @@ SPAWNS: dict[Key, tuple[str, ...]] = {
     ("dx/generate_tenant_metadata.py", "--output"): ("da-guard", "git"),
     ("dx/migrate_conf_d.py", "-o/--output-plan"): ("da-guard", "git"),
     ("dx/run_chaos_soak.py", "--output-dir"): ("da-guard",),
-    ("dx/scan_component_health.py", "--output"): ("git",),
     ("ops/analyze_rule_pack_gaps.py", "-o/--output"): ("da-guard",),
     ("ops/assemble_config_dir.py", "--manifest"): ("da-crdecode", "da-guard", "da-read", "python"),
     ("ops/assemble_config_dir.py", "--output"): ("da-crdecode", "da-guard", "da-read", "python"),

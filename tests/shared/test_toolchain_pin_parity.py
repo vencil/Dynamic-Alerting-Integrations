@@ -360,12 +360,17 @@ def test_image_pip_pins_are_the_ci_constraints() -> None:
     assert not bad, "Dockerfile pip pins must equal requirements/ci-constraints.txt:\n  " + "\n  ".join(bad)
 
 
-def test_contract_requirements_name_only_constrained_packages() -> None:
-    """tests/contract/requirements.txt lists names only and takes versions from
+@pytest.mark.parametrize("rel,constraint", [
+    ("tests/contract/requirements.txt", "-c ../../requirements/ci-constraints.txt"),
+    *((p.relative_to(_REPO).as_posix(), "-c ../ci-constraints.txt")
+      for p in sorted((_REPO / "requirements" / "sets").glob("*.txt"))),
+])
+def test_name_only_requirements_name_only_constrained_packages(rel: str, constraint: str) -> None:
+    """Each of these files lists names only and takes versions from
     the CI constraints via `-c`. A name with no pin there would install the
     latest release, and the dependency scan reads the constraints file, not
     this one (#5021 PR-4 review): every name must be pinned in the constraints."""
-    path = _REPO / "tests" / "contract" / "requirements.txt"
+    path = _REPO / rel
     raw = path.read_text(encoding="utf-8").splitlines()
     # pip joins a `\` continuation before it strips comments; this reading
     # strips per physical line, so a continuation could hide a name or option.
@@ -373,7 +378,6 @@ def test_contract_requirements_name_only_constrained_packages() -> None:
         f"{path.name}: no line continuations; one requirement or option per line")
     lines = [ln.split("#", 1)[0].strip() for ln in raw]
     lines = [ln for ln in lines if ln]
-    constraint = "-c ../../requirements/ci-constraints.txt"
     assert constraint in lines, (
         f"{path.name} no longer constrains against requirements/ci-constraints.txt")
     # Any other option line would escape the check below: `-r extra.txt`

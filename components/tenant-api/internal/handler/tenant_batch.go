@@ -225,7 +225,7 @@ func runBatch(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpera
 	if visible == nil {
 		visible = func(results []BatchResult) []BatchResult { return results }
 	}
-	// ADR-011: all operations are consolidated into a single PR/MR.
+	// ADR-009: all operations are consolidated into a single PR/MR.
 	if d.prWritePath() {
 		resp, status, ok := runBatchPR(d, rw, r, ops, email, p, ep.pr)
 		if !ok {

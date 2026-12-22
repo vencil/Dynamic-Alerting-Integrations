@@ -866,7 +866,7 @@ Windows 側剛修完的檔案（pre-commit hook EOF 換行、CI 剛寫完的 log
 
 ```powershell
 # 快速 dump 小檔到 stdout（> 1MB 自動截斷 + warning）
-.\scripts\ops\win_read_fresh.ps1 -Path docs\internal\component-health-snapshot.md -PrintToStdout
+.\scripts\ops\win_read_fresh.ps1 -Path docs\internal\doc-map.md -PrintToStdout
 ```
 
 單向設計（Windows → sandbox）。反向（sandbox → Windows 寫檔）直接用 `Write` tool 即可，FUSE write-through 通常即時生效。若某路徑長期 stale 仍不更新，改從 Windows 側讀。

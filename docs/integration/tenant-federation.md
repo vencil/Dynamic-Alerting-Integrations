@@ -167,7 +167,7 @@ Tenant subset（你自選的子集，經 API 自助管理）
 - **Platform whitelist**（tenant-api state store 的 `_federation_policy.yaml` 紀錄）：平台決定「哪些 metric 開放給 federation」的目錄。
 - **Tenant subset**（state store 的 `_federation.<你>.yaml` 紀錄）：你從 whitelist 中挑自己要的子集，經 `PUT /api/v1/tenants/{id}/federation` 自助管理（需該租戶 admin；租戶 id 不是 DNS-1123 label 時回 `400`、不寫入，見 [ADR-035](../adr/035-tenant-id-single-source.md)，`GET` 不受影響）。沒有紀錄時 `GET` 回空子集。
 
-兩者都是 tenant-api 自己的紀錄，存在 state store（Kubernetes 上是 `tenant-api-state` ConfigMap），不在 conf.d git 樹，也不走 PR review（[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)）。
+兩者都是 tenant-api 自己的紀錄，存在 state store（Kubernetes 上是 `tenant-api-state` ConfigMap），不在 conf.d git 樹，也不走 PR review（[ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）。
 
 範例 subset：
 

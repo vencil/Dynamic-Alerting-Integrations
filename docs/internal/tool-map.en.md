@@ -130,7 +130,6 @@ lang: en
 | `reword_chain.py` | 批次改寫 commit chain 的 subject line（preserve tree + author/committer date） |
 | `run_chaos_soak.py` | v2.8.0 readiness harness: compressed-time chaos soak runner. |
 | `scaffold_lint.py` | generate a new pre-commit lint script from template. |
-| `scan_component_health.py` | JSX 元件健康快照（v2.7.0 Phase .a A-1 首發） |
 | `scan_dep_manifests.py` | scan the repo's dependency manifests for known vulnerabilities (#5009). |
 | `scan_image_platforms.py` | the nightly scan of an image we pull, one platform at a time (#4657). |
 | `squash_merge.py` | the one merge path: compose the squash message, check |
@@ -179,7 +178,7 @@ lang: en
 | `check_datools_version_literals.py` | no hardcoded ``vX.Y.Z`` in what da-tools ships. |
 | `check_dev_bypass_manifest.py` | ADR-022 Layer 4 (deploy-time guard). |
 | `check_dev_rules_enforcement.py` | detect doc-drift in dev-rules.md. |
-| `check_devcontainer_dep_parity.py` | dev container must declare every Python dep CI installs. |
+| `check_devcontainer_dep_parity.py` | one list per Python package set, and the dev container has CI's. |
 | `check_devrules_size.py` | Dev-rules 尺寸上限檢查。 |
 | `check_doc_datools_cmds.py` | documented `da-tools` binary-wrapper subcommands |
 | `check_doc_k8s_refs.py` | docs must reference k8s manifests and Go code accurately. |

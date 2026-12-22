@@ -118,8 +118,8 @@
   // pytest suite installs — enforced by check_devcontainer_dep_parity.py
   // (#1254). A package CI has and the container lacks does not fail tests, it
   // makes them skip themselves, so the container reports a greener result
-  // than CI (measured: 28 tests silently skipped). Keep the trailing
-  // `-c requirements/ci-constraints.txt` so versions match CI's pins.
+  // than CI (measured: 28 tests silently skipped). Versions: the set files
+  // carry `-c ../ci-constraints.txt`, which pip applies to the whole command.
   //
   // ⛔ NO `--user` here, and NO `sudo` either — both are load-bearing:
   //   * `--user` installs into the HOME of whoever runs the lifecycle script.
@@ -148,7 +148,7 @@
   // read the tenants through da-guard, built from this checkout's Go source into
   // the gitignored .build/ (`make validate-config` rebuilds it on each run; this
   // one makes a broken Go toolchain fail at create time, by name).
-  "postCreateCommand": "pip3 install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pytest-benchmark mkdocs-material mkdocs-static-i18n pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt && bash .devcontainer/install-tools.sh kind promtool vector trivy actionlint && make da-guard-build",
+  "postCreateCommand": "pip3 install -r requirements/sets/test.txt -r requirements/sets/docs.txt pytest-benchmark && bash .devcontainer/install-tools.sh kind promtool vector trivy actionlint && make da-guard-build",
 
   "customizations": {
     "vscode": {

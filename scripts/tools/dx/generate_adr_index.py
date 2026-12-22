@@ -45,7 +45,7 @@ by two ADRs.
 Both modes exit 1 without writing when one of these fails.
 
 Why discovery-based (not hand-curated): each new ADR previously required a hub-doc edit
-that was easy to forget. ADR-018 / ADR-019 / ADR-020 all reached merge before any hub
+that was easy to forget. Several ADRs reached merge before any hub
 cross-reference was added. Pre-commit drift gate kills that class of bug.
 """
 from __future__ import annotations

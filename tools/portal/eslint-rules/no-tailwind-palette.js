@@ -1,5 +1,5 @@
 /**
- * da/no-tailwind-palette (#4292, ADR-013): one report per raw Tailwind palette
+ * da/no-tailwind-palette (#4292, ADR-015): one report per raw Tailwind palette
  * class (`text-red-600`, `bg-white`) in a string the code puts into the DOM —
  * string literals (JSX attribute values included), each static chunk of a
  * template literal, and JSX text. Comments are not visited: ESLint's own
@@ -57,7 +57,7 @@ export const noTailwindPalette = {
     },
     schema: [],
     messages: {
-      raw: "raw Tailwind palette class '{{cls}}' does not re-theme in dark mode — use a --da-color-* token (ADR-013)",
+      raw: "raw Tailwind palette class '{{cls}}' does not re-theme in dark mode — use a --da-color-* token (ADR-015)",
     },
   },
   create(context) {

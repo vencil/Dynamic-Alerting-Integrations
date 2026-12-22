@@ -2,7 +2,7 @@
 // this `_defaults.yaml` change, will any tenant under it become invalid or
 // carry redundant overrides?" before the change reaches the WatchLoop.
 //
-// The guard exists to defend the conf.d contract (ADR-018): shared
+// The guard exists to defend the conf.d contract (ADR-017 §12): shared
 // structure lives in directory-level `_defaults.yaml` files. That move only
 // stays safe if subsequent edits to those defaults can't (a) silently break
 // tenants by removing fields they rely on, or (b) leave tenants with

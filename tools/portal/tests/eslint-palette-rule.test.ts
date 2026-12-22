@@ -1,5 +1,5 @@
 /**
- * da/no-tailwind-palette (#4292, ADR-013) — the rule on its own (RuleTester)
+ * da/no-tailwind-palette (#4292, ADR-015) — the rule on its own (RuleTester)
  * and through the portal's real eslint.config.mjs (ESLint.lintText): the
  * front matter processor, the TypeScript parser, and the directive policy
  * (reason required, redundant directive fails, no blanket disable).

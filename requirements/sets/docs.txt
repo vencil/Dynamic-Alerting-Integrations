@@ -1,0 +1,17 @@
+# What builds the docs site (`mkdocs build`) and reads the docs' YAML inventory
+# (scripts/tools/_lib_doc_yaml_inventory.py: markdown, pymdown-extensions, mkdocs,
+# pygments, pyyaml). Installed by mkdocs-deploy, docs-ci, the docs-inventory-python
+# action, the dev container and .claude/hooks/session-start.sh. Install with:
+#   pip install -r requirements/sets/docs.txt
+#
+# Names only: versions live in requirements/ci-constraints.txt. pip reads a nested
+# `-c` relative to THIS file.
+# scripts/tools/lint/check_devcontainer_dep_parity.py keeps the users on this list.
+-c ../ci-constraints.txt
+mkdocs-material
+mkdocs-static-i18n
+mkdocs
+markdown
+pymdown-extensions
+pygments
+pyyaml

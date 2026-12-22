@@ -246,7 +246,7 @@ function WouldFirePanel({ recipeObj, tenantId, previewFetch, inputClass }) {
   }
 
   // Verdict view: shape glyph (aria-hidden) + word + color, so firing / inactive
-  // / error are distinguishable WITHOUT relying on colour alone (ADR-012 / #655 /
+  // / error are distinguishable WITHOUT relying on colour alone (WCAG 1.4.1 / #655 /
   // #860). The glyph is decorative — the WORD is what AT announces.
   function stateView(s, i) {
     if (s.state === 'firing') {

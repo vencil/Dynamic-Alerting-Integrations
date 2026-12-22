@@ -1,7 +1,7 @@
 # `IncrementalLoad_1000_OneFileChanged` 的 A/A 校準與迭代層級成本（2026-08-30）
 
 > 主要消費者是 [#1497](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1497)（單一 benchmark 的比值雙峰）與 [#1545](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1545)（mtime guard 的 2 秒安全窗），
-> 次要是 [#1439](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1439) / [ADR-032](../../../adr/032-paired-interleaved-bench-measurement.md) §待決 7 子題 4（UNSTABLE 涵蓋什麼）。
+> 次要是 [#1439](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1439) / [ADR-032](../../../adr/032-paired-interleaved-bench-measurement.md) 當時的一個子題（UNSTABLE 涵蓋什麼；現行 ADR 已不含）。
 
 ## 一句話
 

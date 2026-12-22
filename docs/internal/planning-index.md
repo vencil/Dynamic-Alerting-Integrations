@@ -27,7 +27,7 @@ lang: zh
 | `TRK-010` | dx | TRK-010: Flake 自動重試 CI Policy（不是盲目全域 retry） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 | `TRK-336` | dx | TRK-336: 補齊本地 gate 覆蓋（CI-only / 單邊 gate 執行點判準） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 
-### accepted (41)
+### accepted (37)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
@@ -37,20 +37,15 @@ lang: zh
 | `ADR-006` | adr | ADR-006: 租戶映射拓撲 (1:1, N:1) | exporter | — | [docs/adr/006-tenant-mapping-topologies.md](../adr/006-tenant-mapping-topologies.md) |
 | `ADR-007` | adr | ADR-007: 跨域路由設定檔與域策略 | tenant-api | — | [docs/adr/007-cross-domain-routing-profiles.md](../adr/007-cross-domain-routing-profiles.md) |
 | `ADR-008` | adr | ADR-008: Operator-Native 整合路徑 | k8s | — | [docs/adr/008-operator-native-integration-path.md](../adr/008-operator-native-integration-path.md) |
-| `ADR-009` | adr | ADR-009: Tenant Manager CRUD API 架構 | tenant-api | — | [docs/adr/009-tenant-manager-crud-api.md](../adr/009-tenant-manager-crud-api.md) |
+| `ADR-009` | adr | ADR-009: tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR | tenant-api | — | [docs/adr/009-tenant-manager-crud-api.md](../adr/009-tenant-manager-crud-api.md) |
 | `ADR-010` | adr | ADR-010: Multi-Tenant Grouping Architecture | tenant-api | — | [docs/adr/010-multi-tenant-grouping.md](../adr/010-multi-tenant-grouping.md) |
-| `ADR-011` | adr | ADR-011: PR-based Write-back 模式 | tenant-api | — | [docs/adr/011-pr-based-write-back.md](../adr/011-pr-based-write-back.md) |
-| `ADR-012` | adr | ADR-012: threshold-heatmap 色盲補丁 — 結構化 severity 返回值 | portal | — | [docs/adr/012-colorblind-hotfix-structured-severity-return.md](../adr/012-colorblind-hotfix-structured-severity-return.md) |
-| `ADR-013` | adr | ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline | dx | — | [docs/adr/013-component-health-token-density-metric.md](../adr/013-component-health-token-density-metric.md) |
-| `ADR-014` | adr | ADR-014: wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫） | portal | — | [docs/adr/014-wizard-arbitrary-value-token-migration.md](../adr/014-wizard-arbitrary-value-token-migration.md) |
-| `ADR-015` | adr | ADR-015: 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體 | portal | — | [docs/adr/015-data-theme-single-track-dark-mode.md](../adr/015-data-theme-single-track-dark-mode.md) |
+| `ADR-015` | adr | ADR-015: Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增 | portal | — | [docs/adr/015-data-theme-single-track-dark-mode.md](../adr/015-data-theme-single-track-dark-mode.md) |
 | `ADR-016` | adr | ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略 | exporter | — | [docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) |
-| `ADR-017` | adr | ADR-017: _defaults.yaml 多層繼承與雙雜湊熱重載 | exporter | — | [docs/adr/017-defaults-yaml-inheritance-dual-hash.md](../adr/017-defaults-yaml-inheritance-dual-hash.md) |
-| `ADR-018` | adr | ADR-018: Profile-as-Directory-Default | tools | — | [docs/adr/018-profile-as-directory-default.md](../adr/018-profile-as-directory-default.md) |
+| `ADR-017` | adr | ADR-017: conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰 | exporter | — | [docs/adr/017-defaults-yaml-inheritance-dual-hash.md](../adr/017-defaults-yaml-inheritance-dual-hash.md) |
 | `ADR-019` | adr | ADR-019: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生 | docs | — | [docs/adr/019-planning-ssot.md](../adr/019-planning-ssot.md) |
 | `ADR-020` | adr | ADR-020: 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點 | tenant-api | — | [docs/adr/020-tenant-federation.md](../adr/020-tenant-federation.md) |
 | `ADR-021` | adr | ADR-021: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束 | tenant-api | — | [docs/adr/021-tenant-log-query-federation.md](../adr/021-tenant-log-query-federation.md) |
-| `ADR-022` | adr | ADR-022: tenant-api Dev-Auth Bypass — Local-Dev Identity Substitute, Five-Layer Containment | tenant-api | — | [docs/adr/022-dev-auth-bypass-four-layer-containment.md](../adr/022-dev-auth-bypass-four-layer-containment.md) |
+| `ADR-022` | adr | ADR-022: 開發用驗證旁路的五層防線 | tenant-api | — | [docs/adr/022-dev-auth-bypass-four-layer-containment.md](../adr/022-dev-auth-bypass-four-layer-containment.md) |
 | `ADR-023` | adr | ADR-023: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展 | tenant-api | — | [docs/adr/023-write-plane-single-writer-invariant.md](../adr/023-write-plane-single-writer-invariant.md) |
 | `ADR-024` | adr | ADR-024: 宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts | threshold-exporter | — | [docs/adr/024-version-aware-threshold-via-dimensional-label.md](../adr/024-version-aware-threshold-via-dimensional-label.md) |
 | `ADR-025` | adr | ADR-025: 告警平面自我存活性 — 讓告警系統能偵測自己的死亡 | observability | — | [docs/adr/025-alerting-plane-self-liveness.md](../adr/025-alerting-plane-self-liveness.md) |
@@ -72,6 +67,7 @@ lang: zh
 | `ADR-042` | adr | ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定 | exporter | — | [docs/adr/042-immutable-configmap-shards.md](../adr/042-immutable-configmap-shards.md) |
 | `ADR-100` | adr | ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定 | exporter | — | [docs/adr/100-gauge-ratio-recipe.md](../adr/100-gauge-ratio-recipe.md) |
 | `ADR-101` | adr | ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定 | exporter | — | [docs/adr/101-change-recipe.md](../adr/101-change-recipe.md) |
+| `ADR-300` | adr | ADR-300: 執行期狀態放在 ConfigMap state store，不寫回 Git | tenant-api | — | [docs/adr/300-runtime-state-lives-in-a-configmap-state-store.md](../adr/300-runtime-state-lives-in-a-configmap-state-store.md) |
 
 ### proposed (15)
 
@@ -124,7 +120,7 @@ SSOT 永遠在 source（各 backlog / yaml / code），index 是 grep + render �
 
 ## 關聯
 
-- [ADR-019 §第二層（自動發現的索引產生器）](../adr/019-planning-ssot.md#第二層自動發現的索引產生器) — 本工具的 design rationale
+- [ADR-019 §第二層（自動發現的索引產生器）](../adr/019-planning-ssot.md) — 本工具的 design rationale
 - [`planning-id-mapping.md`](planning-id-mapping.md) — legacy ID → TRK 對映表
 - [`dev-rules.md` §P1](dev-rules.md) — commit trailer 規範
 - [issue #379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) — Planning SSOT system implementation epic（本工具為 chunk 2a）

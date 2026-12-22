@@ -13,7 +13,7 @@ name: Bench Gate (PR-time, Tier 1)
 #
 # Governance: INFORMATIONAL (`advisory:` in .github/required-checks.yaml). A
 # regression posts a PR comment and the `perf-regression` label; INCONCLUSIVE
-# posts a re-run note; the job exits 0 either way. Fork PRs get a read-only
+# only writes a re-run note to the job summary; the job exits 0 either way. Fork PRs get a read-only
 # token and degrade to a ::warning::; never `pull_request_target` (pwn-request).
 #
 # Detection (bench_gate_compare.sh): benchstat `-alpha=0.01` (not
@@ -185,9 +185,9 @@ jobs:
           REGRESSION_NOTE: |
             **Informational only — this does NOT block merge.** A `perf-regression` label
             and a PR comment were applied. If the slowdown is a deliberate correctness/safety
-            trade-off, just note it in the PR; otherwise fix the perf and push again (the
-            label is removed automatically once the regression clears). The nightly
-            `bench-record` trend watchdog independently watches main for sustained drift.
+            trade-off, declare it in `.github/bench-accepted.toml` in this PR (ADR-039); otherwise fix the perf and push again (the
+            label is removed automatically once the regression clears). If it is merged
+            without a declaration and the post-merge gate flags it too, that gate opens an issue.
         run: bash scripts/tools/ops/bench_render_summary.sh
 
       # Informational: comment + `perf-regression` label, never blocks; policy in the

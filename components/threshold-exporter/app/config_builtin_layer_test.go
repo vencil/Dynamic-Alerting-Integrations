@@ -76,9 +76,7 @@ func TestBuiltinLayer_ExporterMergedHashWithholdsItAsMetricsDoes(t *testing.T) {
 // The chain does not move when a dangling `_defaults.yml` appears beside a
 // readable root `_defaults.yaml` (the `.yaml` stays the selected carrier),
 // yet the root now holds a carrier that cannot be read: the reload computes
-// every merged_hash again rather than reusing the cached one. A file that
-// cannot be read is no change-detection input (config.go), so the
-// reload is the next one an unrelated tenant file triggers.
+// every merged_hash again rather than reusing the cached one.
 func TestBuiltinLayer_ExporterRecomputesWhenOnlyTheWithholdingMoves(t *testing.T) {
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  redis_connected_clients: 1000\n")

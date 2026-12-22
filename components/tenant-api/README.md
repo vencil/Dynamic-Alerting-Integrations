@@ -160,9 +160,9 @@
 | `GET` | `/api/v1/tenants/{id}/federation/log-visibility` | read | 取得該租戶的日誌可見度選擇(讀 state store 的 `_log_visibility.<id>.yaml`);無紀錄回 `fields: null`,即平台預設的全部策展欄位;`selected_visible_fields` 是平台套用後每列會保留的欄位,tenant-api 不追蹤是否已套用 |
 | `PUT` | `/api/v1/tenants/{id}/federation/log-visibility` | admin | 更新該租戶的日誌可見度選擇(需該租戶 admin;欄位只能從平台策展的可選欄位中挑,只會縮小不會擴大;`{"fields": null}` 回到預設,`fields` 鍵必填);由 Vector 的租戶投影在寫入時套用:log-projection 產生器下一次讀取時(預設每 30 秒)填進 Vector 設定,見 ADR-021 |
 
-> 群組、saved view、聯邦白名單與子集、AccountID 帳本是 tenant-api 自己的紀錄,存在 state store(`--state-store`,見下方環境變數),**不在 conf.d、不產生 git commit 或 PR**([#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856))。每次寫入記一筆結構化 `state_write` 事件(key、entity、author、notes)。寫入錯誤:持續撞上並行寫入回 409、store 連不上回 503(帶 `Retry-After`)、ConfigMap 將超過約 900 KiB 回 507。
+> 群組、saved view、聯邦白名單與子集、AccountID 帳本是 tenant-api 自己的紀錄,存在 state store(`--state-store`,見下方環境變數),**不在 conf.d、不產生 git commit 或 PR**([ADR-300](../../docs/adr/300-runtime-state-lives-in-a-configmap-state-store.md))。每次寫入記一筆結構化 `state_write` 事件(key、entity、author、notes)。寫入錯誤:持續撞上並行寫入回 409、store 連不上回 503(帶 `Retry-After`)、ConfigMap 將超過約 900 KiB 回 507。
 
-> token 記錄存於跨 replica 共用的 Kubernetes ConfigMap(由 Helm chart 預建),服務維持 stateless、可多 replica。濫用防線:每租戶同時最多 16 個有效 token + 每分鐘簽發上限,超出分別回 409 / 429。未設定簽章金鑰時,`/federation/tokens` 與 `/federation/accounts/backfill` 都不註冊。
+> token 記錄存於 Kubernetes ConfigMap(由 Helm chart 預建)。濫用防線:每租戶同時最多 16 個有效 token + 每分鐘簽發上限,超出分別回 409 / 429。未設定簽章金鑰時,`/federation/tokens` 與 `/federation/accounts/backfill` 都不註冊。
 >
 > 已結束 token 的歷史([#4828](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4828))存在另一個 ConfigMap(`TA_FEDERATION_HISTORY_STORE`),不在 token store 裡:撤銷寫進 token store 之後才寫歷史,歷史寫入有逾時上限、失敗只記 warn 與計數,不影響撤銷或簽發的回應。保留期內可從歷史查回 token 屬於哪個租戶,但它與撤銷集是同一個寫入者寫的,**不能當證據**([ADR-028](../../docs/adr/028-federation-revocation-tamper-evidence.md))。
 
@@ -255,7 +255,7 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 |------|------|------|
 | `TA_CONFIG_DIR` | `/conf.d` | 租戶 YAML 目錄 |
 | `TA_GIT_DIR` | (空) | Git repository 根目錄;空 = 同 `TA_CONFIG_DIR` |
-| `TA_STATE_STORE` | (空) | **必填**。tenant-api 自己的紀錄（群組、saved views、federation 白名單與子集、AccountID 帳本）存放處：`configmap`（Kubernetes，正式環境）或 `dir`（單機，**僅供開發與 try-local**，見 [dir 模式的外部寫入者](#dir-模式的外部寫入者必須拿-flock)）。不再放在 conf.d（[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)） |
+| `TA_STATE_STORE` | (空) | **必填**。tenant-api 自己的紀錄（群組、saved views、federation 白名單與子集、AccountID 帳本）存放處：`configmap`（Kubernetes，正式環境）或 `dir`（單機，**僅供開發與 try-local**，見 [dir 模式的外部寫入者](#dir-模式的外部寫入者必須拿-flock)）。不放在 conf.d（[ADR-300](../../docs/adr/300-runtime-state-lives-in-a-configmap-state-store.md)） |
 | `TA_STATE_CONFIGMAP` | `tenant-api-state` | `configmap` 模式的 ConfigMap 名稱（Helm chart 預建） |
 | `TA_STATE_NAMESPACE` | (空) | 上述 ConfigMap 所在 namespace;空 = pod 自身 namespace |
 | `TA_STATE_DIR` | (空) | `dir` 模式的目錄，必須在 `TA_CONFIG_DIR` 之外。⛔ 外部程序改其中檔案前必須先對 `$TA_STATE_DIR/.lock` 取得 exclusive flock，否則與 tenant-api 的寫入重疊時會被靜默覆蓋（窗口短且不可預測；[#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)） |
@@ -448,7 +448,7 @@ email 與 group 的 header 名照設定檔,不限 `X-Forwarded-Email`／`X-Forwa
 | 模式 | 行為 | 適用 |
 |------|------|------|
 | `direct` | 直接 `git commit`，**不 push** | 與 exporter 共用同一棵樹的環境（try-local）；chart 部署下寫入送不到 exporter，confDir 用預設 emptyDir 時重啟即失，需 `writeBack.directAcknowledgeNotDelivered=true` 才肯 render（#2855） |
-| `pr` / `pr-github` | 建 feature branch + GitHub PR | GitHub.com / Enterprise |
+| `pr-github` | 建 feature branch + GitHub PR | GitHub.com / Enterprise |
 | `pr-gitlab` | 建 feature branch + GitLab MR | GitLab.com / 自託管 |
 
 PR 模式啟動時會驗證 token + 連線;失敗只印 WARN(後續開 PR 會回 503)。分支名是 `tenant-api/<租戶>/<UTC 秒>-<12 位十六進位亂數>`(批次 `tenant-api/batch/<UTC 秒>-<亂數>`);分支推不上 origin(被拒、連不上、逾時)時回 503 `GIT_PUSH_FAILED` + `Retry-After`、不開 PR,可直接重試;push 逾時但遠端已收下時 origin 可能留下沒有 PR 的分支,需人工清理([#1724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1724),詳見 [hardening §5.5](../../docs/api/tenant-api-hardening.md))。範例:

@@ -173,7 +173,7 @@ fi
 echo "[pre-push-mkdocs] ⚠️  mkdocs not on PATH; cannot validate locally."
 echo ""
 echo "  To enable local pre-push validation (one-time install):"
-echo "    pip install --user mkdocs-material mkdocs-static-i18n pymdown-extensions"
+echo "    pip install --user -r requirements/sets/docs.txt"
 echo ""
 echo "  Continuing push; CI will catch any mkdocs strict failures."
 exit 0

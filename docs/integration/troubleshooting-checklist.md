@@ -1518,7 +1518,7 @@ cardinality_budget: <new_M>
 
 #### 2.2.4 Redundant Override 層失敗
 
-**Symptom**：`Tenant <name> redefines field already set by Profile-as-Directory-Default`
+**Symptom**：`tenant "<name>" overrides "<鍵>" with the same value as the new defaults; remove the override and rely on inheritance`
 
 **最常見原因**：tenant yaml 寫了與上層 `_defaults.yaml` 完全相同的值——沒帶來 override 價值反而是噪音。
 
@@ -1528,7 +1528,7 @@ cardinality_budget: <new_M>
 # 看哪些 redundant override：重跑守衛，看報告的 Redundant Override 段落
 da-tools guard defaults-impact --config-dir conf.d/
 # 從 tenant yaml 移除與 default 相同的欄位
-# Profile-as-Directory-Default 會自動繼承
+# 刪掉後會繼承 `_defaults.yaml` 的值
 ```
 
 **If 4-layer 都 pass 但 CI 仍 fail**：
@@ -1539,7 +1539,7 @@ da-tools guard defaults-impact --config-dir conf.d/
 **Cross-ref**：
 - [`docs/internal/dev-rules.md`](../internal/dev-rules.md) #4 Doc-as-Code（schema 變動須同步多個地方）
 - [Migration Toolkit Installation](../migration-toolkit-installation.md) — da-tools 安裝
-- [ADR-018 Profile-as-Directory-Default](../adr/018-profile-as-directory-default.md) — Redundant override 機制
+- [ADR-017 §12](../adr/017-defaults-yaml-inheritance-dual-hash.md) — 共用值寫在 `_defaults.yaml`、租戶檔只寫差異；多餘覆寫的判定
 
 ### 2.3 Migration state inconsistency（per-cluster state 檔不同步）
 
@@ -1684,7 +1684,7 @@ git commit -m "chore: split migration state to per-cluster files"
 | BYO Prometheus integration | [`integration/byo-prometheus-integration.md`](byo-prometheus-integration.md) |
 | BYO Alertmanager integration | [`integration/byo-alertmanager-integration.md`](byo-alertmanager-integration.md) |
 | VictoriaMetrics integration | [`integration/victoriametrics-integration.md`](victoriametrics-integration.md) |
-| ADR-018 Profile-as-Directory-Default | [`adr/018-profile-as-directory-default.md`](../adr/018-profile-as-directory-default.md) |
+| ADR-017 conf.d 預設值逐層繼承 | [`adr/017-defaults-yaml-inheritance-dual-hash.md`](../adr/017-defaults-yaml-inheritance-dual-hash.md) |
 
 ---
 

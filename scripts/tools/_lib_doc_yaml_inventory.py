@@ -329,8 +329,8 @@ class RendererError(Exception):
 
 
 def _not_installed(e: ImportError) -> str:
-    return (f"the site's renderer is not installed ({e}): install markdown, "
-            "pymdown-extensions, mkdocs and pygments with -c requirements/ci-constraints.txt")
+    return (f"the site's renderer is not installed ({e}): "
+            "pip install -r requirements/sets/docs.txt")
 
 
 class Renderer:

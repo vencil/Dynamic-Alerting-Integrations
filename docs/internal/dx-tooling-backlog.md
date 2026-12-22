@@ -761,10 +761,6 @@ v2.6.0 Phase .a0 消除了 hardcoded hex colors，但 font-size 和 spacing 仍�
 
 roi-calculator（採用效益與遷移效益兩個分頁）的 slider thumb/track 使用 hardcoded 6px/18px。需新增表單控件專用 tokens（`--da-form-slider-track-height`、`--da-form-slider-thumb-size`）。
 
-### GitLab Token 安全建議強化
-
-v2.6.0-final 外部審查指出：GitLab `api` scope token 等同專案最高權限。ADR-011 應新增「強烈建議綁定 Bot Account / Project Access Token，不使用個人 PAT」的安全提醒。
-
 ### WritePR git push 失敗處理
 
 v2.6.0 Phase .c-R2 發現 WritePR git push 失敗後仍回傳 PRWriteResult。應在 push 失敗時 rollback 並回傳 error，而非靜默成功。
