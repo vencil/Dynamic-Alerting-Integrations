@@ -170,7 +170,7 @@ visible_map = {"tenant-beta":["status","path"]}
  "query":"_time:5m secret-term","status":200,"duration_ms":7,"upstream":"10.42.7.13:9428","response_flags":"-"}
 ```
 
-寫進 tenant-beta 分區的那一列只有 `tenant_id`、`log_type`、`log_event_id`、`timestamp`、`status`、`path`，加上由投影後的欄位重組的 `message`；投影注入的 `account_id` 只用來渲染 `AccountID` header，寫入前移除，不存成列的欄位，但 `message` 裡有它的值。`query`、`method`、`token_id`、`duration_ms`、`response_flags` 都不在，`message` 裡也找不到 `secret-term` 或 `tok-b`。`upstream` 不在白名單上，本來就不會出現。`0:0` 的平台副本保留全部欄位。這組輸入與斷言是 `helm/vector/tests/projection_tests.yaml` 的 `tenant-beta's visibility selection narrows its copy` 測試；第 2 步是 tenant-api 的 `log-projection render` 對固定測試資料（`helm/vector/tests/projection-fixture/`）填出的設定原文。
+寫進 tenant-beta 分區的那一列只有 `tenant_id`、`log_type`、`log_event_id`、`timestamp`、`status`、`path`，加上由投影後的欄位重組的 `message`；投影注入的 `account_id` 供驗證、限流與渲染 `AccountID` header 使用，由 sink 在寫入前移除，不存成列的欄位，但 `message` 裡有它的值。`query`、`method`、`token_id`、`duration_ms`、`response_flags` 都不在，`message` 裡也找不到 `secret-term` 或 `tok-b`。`upstream` 不在白名單上，本來就不會出現。`0:0` 的平台副本保留全部欄位。這組輸入與斷言是 `helm/vector/tests/projection_tests.yaml` 的 `tenant-beta's visibility selection narrows its copy` 測試；第 2 步是 tenant-api 的 `log-projection render` 對固定測試資料（`helm/vector/tests/projection-fixture/`）填出的設定原文。
 
 ### 平台副本與租戶副本
 
