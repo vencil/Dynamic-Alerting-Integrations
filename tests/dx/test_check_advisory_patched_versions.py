@@ -7,6 +7,7 @@ is exercised by `make advisory-patched-check`, not here.
 from __future__ import annotations
 
 import importlib.util
+import itertools
 import json
 import subprocess
 import sys
@@ -207,6 +208,11 @@ def test_semver_range_semantics() -> None:
     assert gate.in_range("0.3.1", "= 0.3.1") and not gate.in_range("0.10.0", "= 0.3.1")
 
 
+#: A row as a credential with access gets it; without access GitHub nulls the field.
+_SEEN = {"ghsa_id": "GHSA-seen", "state": "published", "collaborating_users": []}
+_MASKED = {**_SEEN, "ghsa_id": "GHSA-masked", "collaborating_users": None}
+
+
 def _response(items: list, after: str | None) -> str:
     link = (f'Link: <https://api.github.com/repositories/1/security-advisories?per_page=100&after={after}>; '
             'rel="next"\r\n') if after else ""
@@ -215,17 +221,18 @@ def _response(items: list, after: str | None) -> str:
 
 def test_api_pages_follow_the_cursor_on_the_repos_path() -> None:
     """The endpoint pages by `after=` cursor (page= is ignored); the cursor is
-    re-sent on repos/{owner}/{repo}/…, not the repositories/{id} Link."""
+    re-sent on repos/<owner>/<repo>/…, not the repositories/{id} Link."""
     calls = []
 
     def runner(argv, **_kw):
+        assert argv[:4] == ["gh", "api", "--hostname", "github.com"], argv
         calls.append(argv[-1])
-        out = _response([{}] * 100, "CUR1") if len(calls) == 1 else _response([{}] * 3, None)
+        out = _response([_SEEN] * 100, "CUR1") if len(calls) == 1 else _response([_SEEN] * 3, None)
         return subprocess.CompletedProcess(argv, 0, out, "")
 
     assert len(gate.fetch_advisories(runner)) == 103
-    assert calls == ["repos/{owner}/{repo}/security-advisories?per_page=100",
-                     "repos/{owner}/{repo}/security-advisories?per_page=100&after=CUR1"], calls
+    assert calls == [f"repos/{gate.GITHUB_REPO}/security-advisories?per_page=100",
+                     f"repos/{gate.GITHUB_REPO}/security-advisories?per_page=100&after=CUR1"], calls
 
 
 def test_api_paging_cannot_loop_forever(monkeypatch) -> None:
@@ -245,6 +252,69 @@ def test_an_api_failure_is_a_caller_error() -> None:
         gate.fetch_advisories(runner)
 
 
+def _answers(monkeypatch, items: list) -> None:
+    def runner(argv, **_kw):
+        return subprocess.CompletedProcess(argv, 0, _response(items, None), "")
+    real = gate.fetch_advisories
+    monkeypatch.setattr(gate, "fetch_advisories", lambda: real(runner))
+
+
+@pytest.mark.parametrize("items", [
+    [_MASKED], [_SEEN, _MASKED], [], [{k: v for k, v in _SEEN.items() if k != "collaborating_users"}],
+], ids=["masked", "one-masked", "empty", "field-gone"])
+@pytest.mark.parametrize("mode", [[], ["--drafts"]], ids=["patched", "drafts"])
+@pytest.mark.parametrize("ack", ["", "1"])
+def test_a_credential_that_cannot_see_drafts_is_rc_2(monkeypatch, capsys, items, mode, ack) -> None:
+    """GitHub answers it 200 without the drafts; ADVISORY_ACK does not excuse that."""
+    monkeypatch.setenv("ADVISORY_ACK", ack)
+    _answers(monkeypatch, items)
+    assert gate.main(mode) == 2
+    assert "cannot see unpublished advisories" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("states, ack, rc", [
+    (["published"], "", 0),
+    (["published", "draft"], "", 1),
+    (["published", "draft"], "1", 0),
+    (["published", "draft"], "0", 1),
+    (["published"], "1", 0),
+])
+def test_drafts_mode(monkeypatch, capsys, states, ack, rc) -> None:
+    monkeypatch.setenv("ADVISORY_ACK", ack)
+    _answers(monkeypatch, [{**_SEEN, "ghsa_id": f"GHSA-{s}", "state": s} for s in states])
+    assert gate.main(["--drafts"]) == rc
+    cap = capsys.readouterr()
+    assert ("GHSA-draft" in cap.out + cap.err) == ("draft" in states), cap
+
+
+def test_every_draft_is_listed(monkeypatch, capsys) -> None:
+    monkeypatch.delenv("ADVISORY_ACK", raising=False)
+    _answers(monkeypatch, [{**_SEEN, "ghsa_id": g, "state": "draft"} for g in ("GHSA-a", "GHSA-b")])
+    assert gate.main(["--drafts"]) == 1
+    err = capsys.readouterr().err
+    assert "GHSA-a" in err and "GHSA-b" in err
+
+
+def test_a_masked_row_on_an_earlier_page_is_refused() -> None:
+    pages = iter([_response([_MASKED], "CUR1"), _response([_SEEN], None)])
+
+    def runner(argv, **_kw):
+        return subprocess.CompletedProcess(argv, 0, next(pages), "")
+    with pytest.raises(gate.CallerError, match="GHSA-masked"):
+        gate.fetch_advisories(runner)
+
+
+@pytest.mark.parametrize("payload", [
+    [{**_SEEN, "state": "Draft"}], [{"ghsa_id": "GHSA-x", "collaborating_users": []}], ["text"], {},
+], ids=["unknown-state", "no-state", "row-not-an-object", "not-a-list"])
+@pytest.mark.parametrize("mode", [[], ["--drafts"]], ids=["patched", "drafts"])
+def test_an_answer_that_cannot_be_read_is_rc_2(tmp_path, capsys, payload, mode) -> None:
+    f = tmp_path / "a.json"
+    f.write_text(json.dumps(payload), encoding="utf-8")
+    assert gate.main([*mode, "--advisories-json", str(f)]) == 2
+    capsys.readouterr()
+
+
 def test_main_exit_codes(repo, tmp_path, monkeypatch, capsys) -> None:
     monkeypatch.setattr(gate, "REPO_ROOT", repo)
     monkeypatch.setattr(gate, "ghcr_tags", lambda where: {"v2.9.8", "2.9.8"})
@@ -258,13 +328,28 @@ def test_main_exit_codes(repo, tmp_path, monkeypatch, capsys) -> None:
     capsys.readouterr()
 
 
+_RUN = "@python3 scripts/tools/dx/check_advisory_patched_versions.py"
+
+
+def _recipe(makefile: str, target: str) -> list[str]:
+    """The recipe's lines, whole: `|| true` or a `-` prefix would unhook the gate."""
+    after = makefile.split(f"\n{target}: ##", 1)[1].splitlines()[1:]
+    return [line.strip() for line in itertools.takewhile(lambda s: s.startswith("\t"), after)]
+
+
+def test_pre_tag_runs_the_draft_check() -> None:
+    makefile = _lib_makefile.text(REPO_ROOT)
+    pre_tag = next(line for line in makefile.splitlines() if line.startswith("pre-tag:"))
+    assert " draft-advisory-check " in pre_tag, pre_tag
+    assert _recipe(makefile, "draft-advisory-check") == [f"{_RUN} --drafts"]
+
+
 def test_pre_tag_runs_the_check() -> None:
     """Wired into `make pre-tag`, and not behind ADVISORY_ACK."""
     makefile = _lib_makefile.text(REPO_ROOT)
     pre_tag = next(line for line in makefile.splitlines() if line.startswith("pre-tag:"))
     assert " advisory-patched-check " in pre_tag, pre_tag
-    recipe = makefile.split("advisory-patched-check: ##", 1)[1].split("\n\n", 1)[0]
-    assert "ADVISORY_ACK" not in recipe and "check_advisory_patched_versions.py" in recipe, recipe
+    assert _recipe(makefile, "advisory-patched-check") == [_RUN]
 
 
 # ── #3848: the registry is asked through _lib_registry (one client) ─────────

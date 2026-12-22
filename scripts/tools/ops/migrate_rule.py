@@ -81,7 +81,7 @@ import _lib_shadow_report as msr  # noqa: E402  (#4227: the mapping's one defini
 import _lib_write_check  # noqa: E402  (the shared refusal of an existing -o, #3206)
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
-# ADR-006: the one spelling of the cluster label (shipped flat in da-tools).
+# ADR-004: the one spelling of the cluster label (shipped flat in da-tools).
 from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402
 
 # #1641: every path this tool writes descends from -o/--output-dir, so every
