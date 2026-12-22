@@ -1242,8 +1242,8 @@ def test_ledger_entry_that_got_pinned_is_stale():
     ("rabbitmq_node_mem_used", None),
 ])
 def test_a_family_is_delegated_by_its_longest_prefix(metric, group):
-    assert gate._lib_metric_sources.delegated_group(metric) == group
-    assert group is None or group in gate._lib_metric_sources.DELEGATED_GROUPS
+    assert gate._lib_delegated_metrics.delegated_group(metric) == group
+    assert group is None or group in gate._lib_delegated_metrics.DELEGATED_GROUPS
 
 
 def test_a_delegated_metric_is_out_of_scope_even_when_a_job_admits_it():

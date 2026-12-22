@@ -2,7 +2,7 @@
 """generate_alert_coverage.py — 告警覆蓋率基準與監控範圍的文件表格產生器
 
 把 docs/assets/alert-coverage.yaml（失效模式 → 告警）與
-_lib_metric_sources.DELEGATED_FAMILIES（委派給 kube-prometheus 的範圍）產生成
+_lib_delegated_metrics.DELEGATED_FAMILIES（委派給 kube-prometheus 的範圍）產生成
 docs/design/alert-coverage.{md,en.md} 的表格（sentinel 就地注入）。
 
 產生前先驗資料：告警名稱要存在、pack 的每條 warning／critical 告警都要有去處、
@@ -25,7 +25,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 import _lib_consumer_read  # noqa: E402  (rule files as Prometheus reads them)
-import _lib_metric_sources  # noqa: E402  (what is delegated)
+import _lib_delegated_metrics  # noqa: E402  (what is delegated)
 import _lib_pack_catalog  # noqa: E402  (each pack's label and order)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION  # noqa: E402
@@ -149,7 +149,7 @@ def _cell(text: str) -> str:
 def render_scope(lang: str) -> str:
     """What is delegated: one row per group, then the metrics read anyway."""
     i = 0 if lang == "zh" else 1
-    ms = _lib_metric_sources
+    ms = _lib_delegated_metrics
     head = (("| 範圍 | 指標前綴 |", "| Scope | Metric prefixes |"),
             ("| 仍會讀的指標 | 用途 |", "| Metric still read | What for |"))
     carved = ("（`{}*` 除外）", " (except `{}*`)")[i]

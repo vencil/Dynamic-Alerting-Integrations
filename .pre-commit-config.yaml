@@ -409,13 +409,13 @@ repos:
       - id: alert-coverage-check
         name: Alert coverage tables drift (docs/design/alert-coverage.md/.en.md)
         # The tables are generated from docs/assets/alert-coverage.yaml and
-        # _lib_metric_sources.DELEGATED_FAMILIES. The data is checked against
+        # _lib_delegated_metrics.DELEGATED_FAMILIES. The data is checked against
         # the shipped alerts first, so a pack edit that adds, renames or drops
         # a warning/critical alert without a failure mode is rejected here.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_alert_coverage.py --check
         language: python
         pass_filenames: false
-        files: ^(?:rule-packs/.*\.ya?ml|docs/assets/alert-coverage\.yaml|docs/design/alert-coverage(\.en)?\.md|scripts/tools/_lib_(consumer_read|input|metric_sources|pack_catalog)\.py|scripts/tools/dx/generate_alert_coverage\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: ^(?:rule-packs/.*\.ya?ml|docs/assets/alert-coverage\.yaml|docs/design/alert-coverage(\.en)?\.md|scripts/tools/_lib_(consumer_read|delegated_metrics|input|metric_sources|pack_catalog)\.py|scripts/tools/dx/generate_alert_coverage\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: gen-agent-adapters-check
@@ -2070,7 +2070,7 @@ repos:
         # warns about — an edit that never runs the gate. (CI runs it with
         # `--all-files`, so the gap was local-only — and local is where it
         # is supposed to be cheap to find out.)
-        files: ^(k8s/.*\.ya?ml|rule-packs/rule-pack-.*\.ya?ml|scripts/tools/(ops/generate_rule_pack_split|lint/check_scrape_reachability|_lib_(consumer_read|metric_sources))\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/cmd/da-crdecode/.*)$
+        files: ^(k8s/.*\.ya?ml|rule-packs/rule-pack-.*\.ya?ml|scripts/tools/(ops/generate_rule_pack_split|lint/check_scrape_reachability|_lib_(consumer_read|delegated_metrics|metric_sources))\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/cmd/da-crdecode/.*)$
 
       - id: changelog-tag-parity
         name: "CHANGELOG + archive release headings match the v* platform tags and dates (#4294, #4396)"

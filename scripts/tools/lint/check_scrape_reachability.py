@@ -79,7 +79,7 @@ k8s/**. Each leaf is classified:
 
 Scope is a separate question from reachability (#5089): the health of hosts and
 of the cluster's own components is delegated to kube-prometheus. A leaf in a
-delegated family (`_lib_metric_sources.DELEGATED_FAMILIES`) is OUT-OF-SCOPE, a
+delegated family (`_lib_delegated_metrics.DELEGATED_FAMILIES`) is OUT-OF-SCOPE, a
 hard error even when a scrape job admits it, unless `DELEGATED_READS` names it
 with a reason; that table is exit-locked too. Rules compiled from tenants'
 `_custom_alerts` are not held to it.
@@ -186,6 +186,7 @@ from _lib_i18n import i18n_text  # noqa: E402
 from _lib_validation import re2_fullmatch  # noqa: E402  (RE2 as Prometheus reads it)
 import _lib_metric_sources  # noqa: E402  (the family table, #1595 D1b)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: prometheus.yml / manifests as their consumers read them)
+import _lib_delegated_metrics  # noqa: E402
 import _lib_cluster_identity  # noqa: E402  (the one reading of a Prometheus' cluster identity, #4097)
 # The repo's one content-based rule-tree scanner. Same directory, zero
 # import cost — see collect_rule_trees for why this file no longer globs.
@@ -1330,7 +1331,7 @@ def run_check(
     if known_unknown is None:
         known_unknown = KNOWN_UNKNOWN_SOURCE
     if delegated_reads is None:
-        delegated_reads = _lib_metric_sources.DELEGATED_READS
+        delegated_reads = _lib_delegated_metrics.DELEGATED_READS
 
     leaves = leaf_metrics(consumed, outputs)
     classes: dict[str, tuple[str, str]] = {
@@ -1345,7 +1346,7 @@ def run_check(
 
     for m, (cls, reason) in classes.items():
         consumers = ", ".join(sorted(leaves[m])[:3])
-        group = _lib_metric_sources.delegated_group(m)
+        group = _lib_delegated_metrics.delegated_group(m)
         shipped = [c for c in leaves[m] if not _is_tenant_compiled(c)]
         if group is not None and m not in delegated_reads and shipped:
             consumers = ", ".join(sorted(shipped)[:3])
@@ -1354,7 +1355,7 @@ def run_check(
                 f"({group}) is delegated to kube-prometheus — the shipped packs "
                 "alert on what a tenant runs, not on hosts or cluster components. "
                 "Drop the rule, or, if it answers which TENANT is hit, name the "
-                "metric in _lib_metric_sources.DELEGATED_READS with the reason. "
+                "metric in _lib_delegated_metrics.DELEGATED_READS with the reason. "
                 "(docs/design/alert-coverage.md, #5089)")
             continue
         if cls == DEAD:

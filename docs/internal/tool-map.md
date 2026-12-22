@@ -281,6 +281,7 @@ lang: zh
 - `scripts/tools/_lib_confedit.py`：a Python tool's change to conf.d files, made by Go (ADR-036 §2).
 - `scripts/tools/_lib_constants.py`：Domain constants for Dynamic Alerting platform.
 - `scripts/tools/_lib_consumer_read.py`：A file outside conf.d, read the way its consumer reads it (ADR-036 §12, #3206).
+- `scripts/tools/_lib_delegated_metrics.py`：What the shipped rule packs do not watch: the metric families whose alerts
 - `scripts/tools/_lib_doc_yaml_inventory.py`：The one inventory of the YAML code blocks in docs/**/*.md (ADR-036 §12, #3416).
 - `scripts/tools/_lib_engine.py`：Engine detection layer: did the external engine actually give a verdict? (#3611)
 - `scripts/tools/_lib_exitcodes.py`：Canonical exit-code contract for da-tools CLI tools (#452).
