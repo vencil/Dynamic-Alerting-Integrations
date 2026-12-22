@@ -14,7 +14,7 @@ lang: en
 |------|----------|-------------|
 | `docs/adr/001-severity-dedup-via-inhibit.md` (.en.md) | Platform Engineers | ADR-001: Notification-Layer Inhibition for Severity Dedup and Tenant Silence |
 | `docs/adr/002-oci-registry-over-chartmuseum.md` (.en.md) | Platform Engineers | ADR-002: OCI Registry over ChartMuseum |
-| `docs/adr/004-federation-central-exporter-first.md` (.en.md) | Platform Engineers | ADR-004: Federation Architecture — Central Exporter First |
+| `docs/adr/004-federation-central-exporter-first.md` (.en.md) | Platform Engineers | ADR-004: Multi-Cluster Deployment |
 | `docs/adr/006-tenant-mapping-topologies.md` (.en.md) | Platform Engineers | ADR-006: Tenant Mapping Topologies (1:1, N:1) |
 | `docs/adr/007-cross-domain-routing-profiles.md` (.en.md) | Platform Engineers | ADR-007: Cross-Domain Routing Profiles and Domain Policies |
 | `docs/adr/008-operator-native-integration-path.md` (.en.md) | Platform Engineers | ADR-008: Operator-Native Integration Path |
@@ -29,15 +29,15 @@ lang: en
 | `docs/adr/017-defaults-yaml-inheritance-dual-hash.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-017: Multi-Level _defaults.yaml Inheritance and Dual-Hash Hot Reload |
 | `docs/adr/018-profile-as-directory-default.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-018: Profile-as-Directory-Default |
 | `docs/adr/019-planning-ssot.md` | Platform Engineers, contributors, ai-agents | ADR-019: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生 |
-| `docs/adr/020-tenant-federation.md` | Platform Engineers, contributors | ADR-020: 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點 |
-| `docs/adr/021-tenant-log-query-federation.md` | Platform Engineers, contributors | ADR-021: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束 |
+| `docs/adr/020-tenant-federation.md` (.en.md) | Platform Engineers, contributors | ADR-020: Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint |
+| `docs/adr/021-tenant-log-query-federation.md` (.en.md) | Platform Engineers, contributors | ADR-021: Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract |
 | `docs/adr/022-dev-auth-bypass-four-layer-containment.md` | Platform Engineers, contributors | ADR-022: tenant-api Dev-Auth Bypass — Local-Dev Identity Substitute, Five-Layer Containment |
 | `docs/adr/023-write-plane-single-writer-invariant.md` | Platform Engineers, contributors | ADR-023: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展 |
 | `docs/adr/024-version-aware-threshold-via-dimensional-label.md` (.en.md) | Platform Engineers, contributors, SREs | ADR-024: Declarative Dimensional Alerting Engine — Version-Aware Thresholds + Custom Alerts |
 | `docs/adr/025-alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-025: Alerting-Plane Self-Liveness — Detecting When the Alerting System Itself Dies |
 | `docs/adr/026-node-maintenance-liveness-suppression.md` (.en.md) | Platform Engineers, SREs | ADR-026: Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint |
 | `docs/adr/027-tenant-api-caller-identity.md` (.en.md) | Platform Engineers, contributors | ADR-027: tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network |
-| `docs/adr/028-federation-revocation-tamper-evidence.md` | Platform Engineers, Security & Compliance, SREs | ADR-028: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主 |
+| `docs/adr/028-federation-revocation-tamper-evidence.md` (.en.md) | Platform Engineers, Security & Compliance, SREs | ADR-028: Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log |
 | `docs/adr/029-custom-alert-cross-tenant-query-scoping.md` | Platform Engineers, Security & Compliance, SREs | ADR-029: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後 |
 | `docs/adr/030-decision-layer-migration-validation.md` | Platform Engineers, contributors | ADR-030: 告警遷移驗證：注入人造故障，量新規則接住多少 |
 | `docs/adr/031-slo-burn-rate-recipe.md` | Platform Engineers, SREs, domain-experts | ADR-031: slo_burn_rate recipe — 宣告式 SLO 告警編譯 |

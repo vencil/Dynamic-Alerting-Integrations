@@ -125,6 +125,7 @@ import os
 import shutil
 import subprocess
 import sys
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -636,9 +637,13 @@ def _go_executable() -> str:
     return go
 
 
-def run_tests(test_target: str, cwd: Path) -> tuple[int, str]:
+#: One mutant's kill suite, past go test's own -timeout (which exits 1).
+SESSION_TIMEOUT_S = 360
+
+
+def run_tests(test_target: str, cwd: Path) -> tuple[int | None, str]:
     """Run `go test` against the package from cwd (the target's module root);
-    return (returncode, output_tail).
+    return (returncode, output_tail); returncode is None past SESSION_TIMEOUT_S.
 
     cwd is the mutation's module_dir — each Go module (threshold-exporter/app,
     tenant-api) has its own go.mod, so the package selector must be resolved
@@ -650,10 +655,13 @@ def run_tests(test_target: str, cwd: Path) -> tuple[int, str]:
     # The exporter integration tests use fsnotify debounce loops, so allow
     # several minutes per mutation.
     cmd = [go, "test", test_target, "-count=1", "-timeout", "180s"]
-    proc = subprocess.run(
-        cmd, capture_output=True, text=True, cwd=str(cwd),
-        timeout=360, encoding="utf-8", errors="replace",
-    )
+    try:
+        proc = subprocess.run(
+            cmd, capture_output=True, text=True, cwd=str(cwd),
+            timeout=SESSION_TIMEOUT_S, encoding="utf-8", errors="replace",
+        )
+    except subprocess.TimeoutExpired:
+        return None, ""
     tail_lines = (proc.stdout + proc.stderr).splitlines()[-3:]
     return proc.returncode, " | ".join(tail_lines)
 
@@ -699,7 +707,9 @@ def main() -> int:
         else:
             try:
                 rc, tail = run_tests(m.test_target, m.module_dir())
-                if rc == 0:
+                if rc is None:
+                    results.append((m, f"TIMEOUT: kill suite ran past {SESSION_TIMEOUT_S}s"))
+                elif rc == 0:
                     results.append((m, f"SURVIVED (rc=0) :: {tail[:160]}"))
                 elif rc == 1:
                     results.append((m, f"CAUGHT (rc=1) :: {tail[:160]}"))
@@ -728,11 +738,12 @@ def main() -> int:
     equivalent = [(m, v) for m, v in survivors if m.known_equivalent]
     new_survivors = [(m, v) for m, v in survivors if not m.known_equivalent]
     setup_fails = [(m, v) for m, v in results if v.startswith("SETUP-FAIL")]
+    timeouts = [(m, v) for m, v in results if v.startswith("TIMEOUT")]
     print(
         f"\n=== SUMMARY: {caught}/{len(results)} caught, "
         f"{len(survivors)} survived "
         f"({len(equivalent)} known-equivalent, {len(new_survivors)} NEW), "
-        f"{len(setup_fails)} setup-failures ===\n"
+        f"{len(setup_fails)} setup-failures, {len(timeouts)} timeouts ===\n"
     )
 
     if equivalent:
@@ -749,14 +760,29 @@ def main() -> int:
               "to the current source, or re-point a stale test reference):")
         for m, v in setup_fails:
             print(f"  - {m.fn_name}: {m.label}\n      {v}")
+    if timeouts:
+        print(f"TIMEOUTS (the kill suite did not finish in {SESSION_TIMEOUT_S}s, so "
+              "there is no verdict — a slow runner or a hung test, not catalog rot):")
+        for m, v in timeouts:
+            print(f"  - {m.fn_name}: {m.label}\n      {v}")
 
-    # Exit contract (actionable-red): non-zero ONLY on a real signal — a NEW
-    # (non-equivalent) survivor or catalog rot. Known equivalents keep the
-    # nightly green so red always deserves investigation.
-    if new_survivors or setup_fails:
+    # Exit contract (actionable-red): 1 ONLY on a real signal — a NEW
+    # (non-equivalent) survivor, catalog rot or a hung kill suite. Known
+    # equivalents keep the nightly green so red always deserves investigation.
+    if new_survivors or setup_fails or timeouts:
         return 1
     return 0
 
 
+def cli() -> int:
+    """main(), with a crash as rc 2: Python's own rc for an uncaught exception
+    is 1, which is this script's rc for a finding."""
+    try:
+        return main()
+    except Exception:  # noqa: BLE001 — any crash, whatever its type
+        traceback.print_exc()
+        return 2
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(cli())

@@ -2,7 +2,7 @@
 """VS Code Git 整合開關 — 切換 .vscode/settings.json 中的 Git 設定。
 
 用途：
-  在 AI Agent (Cowork / Claude Code) session 開始時關閉 VS Code 的
+  在 AI Agent（Claude Code）session 開始時關閉 VS Code 的
   背景 Git 操作，避免 FUSE 掛載下的 phantom lock；session 結束或
   手動開發時再打開。
 

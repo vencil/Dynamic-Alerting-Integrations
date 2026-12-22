@@ -653,7 +653,7 @@ def load_repo_jobs() -> list[dict]:
     return parse_scrape_jobs(load_repo_prometheus_text())
 
 
-#: ADR-006: the label that says which cluster a Prometheus is in — the
+#: ADR-004: the label that says which cluster a Prometheus is in — the
 #: tools' one spelling and one judgement (`_lib_cluster_identity`, #4097). The rule
 #: side's reading of it is check_cluster_identity.CLUSTER_LABEL, pinned equal
 #: by tests/lint/test_check_scrape_reachability.py.
@@ -662,7 +662,7 @@ CLUSTER_LABEL = _lib_cluster_identity.CLUSTER_IDENTITY_LABEL
 
 def external_label_errors(prom_yaml_text: str) -> list[str]:
     """Errors for a Prometheus configuration's ``global.external_labels``:
-    CLUSTER-IDENTITY when it does not say which cluster it is in (ADR-006
+    CLUSTER-IDENTITY when it does not say which cluster it is in (ADR-004
     §Contract items 1 and 7, #4097), EXTERNAL-TENANT when it writes ``tenant``
     (``_lib_metric_sources.external_tenant_problem``, #4434).
 
@@ -686,7 +686,7 @@ def external_label_errors(prom_yaml_text: str) -> list[str]:
             f"CLUSTER-IDENTITY: `global.external_labels.{CLUSTER_LABEL}` is not set — add it with "
             "this cluster's id (a single cluster sets one fixed value too). The rule packs "
             "evaluate per (tenant, cluster); without it, alerts from two clusters of one "
-            "tenant are indistinguishable downstream. (ADR-006, #4097)")
+            "tenant are indistinguishable downstream. (ADR-004, #4097)")
     tenant = _lib_metric_sources.external_tenant_problem(labels)
     if tenant:
         errors.append(f"EXTERNAL-TENANT: {tenant}")

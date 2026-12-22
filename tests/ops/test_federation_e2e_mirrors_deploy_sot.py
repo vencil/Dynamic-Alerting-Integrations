@@ -54,7 +54,8 @@ PROMETHEUS_MANIFEST = REPO / "k8s" / "03-monitoring" / "deployment-prometheus.ya
 # double with no deployed counterpart, so there is nothing to track. Recorded
 # here rather than left implicit, because "has no SoT" and "has an SoT we forgot
 # to wire up" look identical from the outside.
-NO_DEPLOY_COUNTERPART = {"fixture-exporter"}
+# `mock-vmselect` is the python echo server standing in for vmselect (S13).
+NO_DEPLOY_COUNTERPART = {"fixture-exporter", "mock-vmselect"}
 
 
 def _compose_services() -> dict:
@@ -90,6 +91,7 @@ def _manifest_image(manifest_path: Path, container: str) -> str:
 MIRRORED = {
     "federation-proxy": lambda: _chart_image(PROXY_CHART_VALUES),
     "federation-gateway": lambda: _chart_image(GATEWAY_CHART_VALUES),
+    "federation-gateway-vm": lambda: _chart_image(GATEWAY_CHART_VALUES),
     "audit-metrics": _gateway_audit_metrics_image,
     "prometheus": lambda: _manifest_image(PROMETHEUS_MANIFEST, "prometheus"),
 }

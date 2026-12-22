@@ -84,7 +84,7 @@ from _lib_validation import is_valid_tenant_id, operator_file_type, positive_int
 import _lib_input  # noqa: E402  (#3445: --mapping is read by the lib)
 import _lib_shadow_report as report  # noqa: E402  (#3662 / #4227: the one definition)
 from _lib_shadow_report import tenant_cell  # noqa: E402
-from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-006)
+from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-004)
 from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: E402  (#4355: the one spelling)
 # #3133: a query not answered raises QueryError; a sample is read once, by
 # the lib (#3213).

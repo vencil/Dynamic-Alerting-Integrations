@@ -53,7 +53,7 @@ Dependencies
 ------------
 - ``gh`` CLI (authenticated; same as ``pr_preflight.py``).
 - Python ≥ 3.9 stdlib only — no pandas. Keeps tool runnable in Dev Container
-  + Cowork VM + CI runner without extra install.
+  + CI runner without extra install.
 
 See also
 --------

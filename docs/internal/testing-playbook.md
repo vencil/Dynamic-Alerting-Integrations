@@ -531,7 +531,7 @@ Portal 工具卡片是從 `tool-registry.yaml` 動態產生的 `.cards a.card`�
 
 #### 1. Locator calibration 必須在 headed 模式完成，才能寫進 spec
 
-`page.locator('.preview-header h2')` 這種 selector 看起來合理，但實際上 wizard.jsx 的 heading 可能是 `<h3>`、可能在 `.preview-content` 裡、可能被 shadow DOM 包住。Cowork session 的 headless smoke 只能驗「元素存在某處」，不能驗「這個 selector 唯一指向預期元素」。**規則**：Tier 1 spec 的每個 assertion 必須在 `npx playwright test --ui` 裡點過一次 locator panel 確認「1 match」才能脫 `test.fixme()`。
+`page.locator('.preview-header h2')` 這種 selector 看起來合理，但實際上 wizard.jsx 的 heading 可能是 `<h3>`、可能在 `.preview-content` 裡、可能被 shadow DOM 包住。headless smoke 只能驗「元素存在某處」，不能驗「這個 selector 唯一指向預期元素」。**規則**：Tier 1 spec 的每個 assertion 必須在 `npx playwright test --ui` 裡點過一次 locator panel 確認「1 match」才能脫 `test.fixme()`。
 
 #### 2. `test.fixme()` 是債務標記，不是「先通過 CI」的工具
 
@@ -562,17 +562,17 @@ Token 遷移改 CSS 屬性不改 HTML 結構，但部分 class 名會變（`.btn
 
 Phase .a0 已將主要互動工具加 `data-testid`（wizard、playground、config-lint 的 next/preview/generate 按鈕）。Tier 2/3 工具 calibrate 時若缺 testid，補上是先決步驟。
 
-#### 4. Cowork 側能做什麼、不能做什麼
+#### 4. headless 環境能做什麼、不能做什麼
 
-| 操作 | Cowork (headless/sandbox) | Dev Container (headed, 真實瀏覽器) |
-|------|---------------------------|--------------------------------|
+| 操作 | headless（CI、Claude Code 雲端 session） | Dev Container (headed, 真實瀏覽器) |
+|------|------------------------------------------|--------------------------------|
 | 寫 spec 骨架（import / test.describe 結構） | ✅ | ✅ |
 | 看 `tool-registry.yaml` 推論 selector 候選 | ✅ | ✅ |
 | 驗 selector 在 DOM 實際匹配幾個元素 | ⛔ 無 headed 瀏覽器 | ✅ `--ui` 模式 |
 | `test.fixme` → 真測試 | ⛔ 只能標記 | ✅ |
-| 跑 full e2e suite | 部分（chromium headless） | ✅（headed + slow-mo 可見） |
+| 跑 full e2e suite | ✅（chromium headless，範圍與 headed 相同） | ✅（headed + slow-mo 可見） |
 
-**結論**：Cowork session 適合「長待辦、寫骨架、標 fixme」；**真正的 locator calibration 必須排 Dev Container session**，且該 session 的 spec/wizard/playground 不排其他工作（calibration 需要持續看 UI panel，不能邊改邊 commit）。
+**結論**：headless 環境適合「長待辦、寫骨架、標 fixme」；**真正的 locator calibration 必須排 Dev Container session**，且該 session 的 spec/wizard/playground 不排其他工作（calibration 需要持續看 UI panel，不能邊改邊 commit）。
 
 #### 5. `test.fixme()` 清倉 checklist
 

@@ -198,7 +198,7 @@ jobs:
           - name: mysqld-exporter # helm/mariadb-instance/values.yaml
             ref: "prom/mysqld-exporter:v0.21.0@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318"
           - name: grafana # k8s/03-monitoring/deployment-grafana.yaml
-            ref: "grafana/grafana:12.4.17@sha256:dd99fc996790aa7d70afa503d81df867f5be799277f5b63386a3e94b6f17181b"
+            ref: "grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc"
           - name: prometheus # k8s/03-monitoring/deployment-prometheus.yaml
             ref: "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"
           - name: alertmanager # k8s/03-monitoring/deployment-alertmanager.yaml
@@ -528,4 +528,4 @@ jobs:
       - name: Explain a likely failure cause
         if: ${{ failure() }}
         run: |
-          echo "::error title=Nightly CVE report failed::The scans may well have SUCCEEDED — this job is the alerting step, so a failure here means findings were computed but the tracking issue was NOT updated. Most likely causes: (1) a GitHub API validation error (label description >100 chars, issue title >256) — see the 422 in the step log; (2) the issues:write permission or GH_TOKEN scope changed; (3) one of the tracking labels — 'nightly-cve', 'nightly-cve-thirdparty', 'nightly-cve-delivered' — was deleted; in that case the reporter still DELIVERS the alert (unlabelled, title-prefix dedup) and then exits 1 on purpose, so ONE missing label reds this whole job while the other two buckets are perfectly fine — check the step log for which LABEL is named. Findings are still in the step summary above and in the cve-frag-* artifacts."
+          echo "::error title=Nightly CVE report failed::The scans may well have SUCCEEDED — this job is the alerting step, so a failure here means findings were computed but the tracking issue was NOT updated, or (a separate 'could not comment' error above) it was updated and only the notifying comment failed, which the next run sends again. Most likely causes: (1) a GitHub API validation error (label description >100 chars, issue title >256) — see the 422 in the step log; (2) the issues:write permission or GH_TOKEN scope changed; (3) one of the tracking labels — 'nightly-cve', 'nightly-cve-thirdparty', 'nightly-cve-delivered' — was deleted; in that case the reporter still DELIVERS the alert (unlabelled, title-prefix dedup) and then exits 1 on purpose, so ONE missing label reds this whole job while the other two buckets are perfectly fine — check the step log for which LABEL is named. Findings are still in the step summary above and in the cve-frag-* artifacts."

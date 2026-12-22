@@ -47,7 +47,7 @@ type: application
 version: 0.17.1
 # appVersion: pinned Vector release — MUST equal values.yaml `image.tag`'s
 # release component (the tag adds a `-distroless-libc` variant suffix) and the
-# CLI pinned in ci.yml / .devcontainer/install-vector.sh. Bound by
+# CLI pinned in toolchain/vector.env. Bound by
 # tests/shared/test_vector_pin_parity.py.
 appVersion: "0.64.0"
 annotations:

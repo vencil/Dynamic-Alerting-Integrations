@@ -150,7 +150,7 @@ def test_one_tenants_two_alerts_of_one_shape_leave_the_shared_rule_working(tmp_p
 
 
 def test_forecast_raw_mode_is_judged_per_cluster(tmp_path, da_guard_env):
-    """ADR-006 "one tenant in several clusters", for the one recipe mode the
+    """ADR-004 "one tenant in several clusters", for the one recipe mode the
     example tree does not declare: a raw-mode forecast (no capacity_metric).
     East sits high and flat (900, under the 1000 threshold, predicted to stay
     there); west is low and climbing 10/min, predicted over 1000 within the
