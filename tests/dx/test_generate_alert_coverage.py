@@ -109,6 +109,18 @@ def test_inject_wants_exactly_one_pair_of_markers(text):
         gen.inject(text, {"X": "b\n"}, "d.md")
 
 
+def test_inject_refuses_markers_in_the_wrong_order():
+    with pytest.raises(ValueError, match="之前"):
+        gen.inject("<!-- ALERT_COVERAGE_X_END -->\n<!-- ALERT_COVERAGE_X_START -->\n", {"X": "b\n"}, "d.md")
+
+
+def test_check_and_generate_together_are_a_caller_error(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["generate_alert_coverage.py", "--check", "--generate"])
+    with pytest.raises(SystemExit) as exit_:
+        gen.main()
+    assert exit_.value.code == 2
+
+
 @pytest.fixture
 def repo_copy(tmp_path, monkeypatch):
     """Both documents copied out, the module pointed at the copies; the packs

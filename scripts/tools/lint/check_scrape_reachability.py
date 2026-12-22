@@ -1299,8 +1299,11 @@ def _is_tenant_compiled(consumer: str) -> bool:
     """Whether a consumer id (``<file>…::<rule>``) sits in a file compiled from
     tenants' ``_custom_alerts``: what a tenant alerts on is the tenant's choice,
     so the scope of the shipped packs does not bind it (#5089)."""
-    where = consumer.partition("::")[0]
-    return any(f"-{pack}.yaml" in where for pack in _lib_consumer_read.COMPILED_PACKS)
+    # a ConfigMap's id also names the data key: <file>:<key>::<rule>
+    where = consumer.partition("::")[0].partition(":")[0]
+    member = (_lib_consumer_read.RULE_PACKS.member(where)
+              or _lib_consumer_read.CONFIGMAP_RULES.member(where))
+    return member in _lib_consumer_read.COMPILED_PACKS
 
 
 def run_check(
@@ -1377,7 +1380,7 @@ def run_check(
         if m not in leaves:
             errors.append(
                 f"STALE-EXEMPTION: {m!r} is in DELEGATED_READS but no rule reads it "
-                "anymore — remove it from _lib_metric_sources.")
+                "anymore — remove it from _lib_delegated_metrics.")
 
     # Exit-lock: the ledger may only shrink or stay justified.
     for m in sorted(known_unknown):

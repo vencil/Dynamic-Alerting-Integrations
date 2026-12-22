@@ -54,7 +54,8 @@ def shipped_alerts() -> "dict[str, dict[str, str]]":
     """pack -> {alert: severity}, off the rule files as Prometheus loads them."""
     packs = _lib_pack_catalog.load_pack_catalog()["packs"]
     source = _lib_consumer_read.RULE_PACKS
-    files = [REPO_ROOT / source.directory / source.file_name(p) for p in packs]
+    on_disk = {source.member(f): f for f in source.files_under(REPO_ROOT)}
+    files = [on_disk.get(p, REPO_ROOT / source.directory / source.file_name(p)) for p in packs]
     return {pack: {r["alert"]: str((r.get("labels") or {}).get("severity"))
                    for g in rule_file.groups for r in g.get("rules") or [] if "alert" in r}
             for pack, rule_file in zip(packs, _lib_consumer_read.prometheus_rule_files(files))}
@@ -226,8 +227,10 @@ def inject(text: str, blocks: "dict[str, str]", shown: str) -> str:
         start, end = f"<!-- ALERT_COVERAGE_{name}_START -->", f"<!-- ALERT_COVERAGE_{name}_END -->"
         if text.count(start) != 1 or text.count(end) != 1:
             raise ValueError(f"{shown}: 要恰好一組 {start} 與 {end}")
-        text = re.sub(re.escape(start) + r"\n.*?" + re.escape(end),
-                      lambda _m, b=body, s=start, e=end: f"{s}\n{b}{e}", text, flags=re.DOTALL)
+        text, done = re.subn(re.escape(start) + r"\n.*?" + re.escape(end),
+                             lambda _m, b=body, s=start, e=end: f"{s}\n{b}{e}", text, flags=re.DOTALL)
+        if done != 1:
+            raise ValueError(f"{shown}: {start} 要獨占一行，且在 {end} 之前")
     return text
 
 
@@ -238,9 +241,10 @@ def main() -> int:
         description=i18n_text(
             "產生告警覆蓋率基準與監控範圍的文件表格（sentinel 就地注入）。",
             "Generate the alert-coverage baseline and monitoring-scope tables (injected in place)."))
-    ap.add_argument("--check", action="store_true", help=i18n_text(
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help=i18n_text(
         "CI 模式：文件過期就 exit 1，不寫檔", "CI mode: exit 1 when a document is stale; writes nothing"))
-    ap.add_argument("--generate", action="store_true", help=i18n_text(
+    mode.add_argument("--generate", action="store_true", help=i18n_text(
         "就地寫入中英兩份文件", "rewrite both language documents in place"))
     args = ap.parse_args()
     try_utf8_stdout()
@@ -271,7 +275,7 @@ def main() -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    if args.generate and not args.check:
+    if args.generate:
         write_repo_artifacts([(DOCS[lang], rendered[lang]) for lang in DOCS
                               if rendered[lang] != texts[lang]])
 

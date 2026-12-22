@@ -1278,6 +1278,10 @@ def test_the_scope_does_not_bind_rules_compiled_from_tenant_alerts():
                     jobs, services)["errors"]
     assert len(errors) == 1 and errors[0].startswith("OUT-OF-SCOPE"), errors
     assert "rule-pack-kubernetes" in errors[0] and "custom-alerts" not in errors[0]
+    keyed = "k8s/03-monitoring/configmap-rules-custom-alerts.yaml:custom-alerts.yml::custom:metric:x"
+    assert _check({metric: {keyed}}, jobs, services)["errors"] == []
+    alike = "rule-packs/rule-pack-foo-custom-alerts.yaml::A"
+    assert _check({metric: {alike}}, jobs, services)["errors"], alike
 
 
 def test_a_delegated_read_no_rule_makes_is_stale():
