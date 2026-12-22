@@ -129,7 +129,7 @@ In a hierarchical conf.d ([ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en
 ## Related
 
 - [ADR-001](001-severity-dedup-via-inhibit.en.md) — inhibit rules for severity dedup, complementary to routing
-- [ADR-003](003-sentinel-alert-pattern.en.md) — sentinel alerts
+- [ADR-001](001-severity-dedup-via-inhibit.en.md) — sentinel alerts
 - [ADR-006](006-tenant-mapping-topologies.en.md) — tenant mapping topologies
 - [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md), [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) — directory hierarchy and inheritance
 - [ADR-036](036-single-parser-effective-config.en.md) — who judges routing

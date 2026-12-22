@@ -35,35 +35,47 @@ lang: zh
 | Redis | rule-pack-redis.yaml | 16 | 14 | 30 |
 | **TOTAL** | | **187** | **227** | **414** |
 
-## 架構說明
+## 交付到 Prometheus
 
-每個 Rule Pack 擁有獨立的 ConfigMap (`k8s/03-monitoring/configmap-rules-*.yaml`)，
-透過 Kubernetes **Projected Volume** 統一掛載至 Prometheus 的 `/etc/prometheus/rules/`。
-各團隊 (DBA, K8s Infra, Search) 可獨立維護自己的 ConfigMap，不會產生 PR 衝突。
-此目錄 (`rule-packs/`) 保留各 pack 的獨立 YAML 作為**權威參考 (canonical source)**，
-方便查閱各 pack 的完整結構和 PromQL 表達式。
+此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-008](../adr/008-operator-native-integration-path.md)。
+
+| 部署方式 | 交付物 | 怎麼產生 |
+|---|---|---|
+| ConfigMap 路徑（`k8s/03-monitoring/` 的參考部署） | 每個 pack 一個 ConfigMap `prometheus-rules-<pack>`，檔案是 `k8s/03-monitoring/configmap-rules-<pack>.yaml` | `make rulepack-configmaps`（`make rulepack-regen` 也會跑） |
+| Prometheus Operator 路徑 | 每個 pack 一份 PrometheusRule `da-rule-pack-<pack>` | `da-tools operator-generate` |
+
+### ConfigMap 路徑：檔案對應與掛載
+
+產生器把一個 pack 的 group 分進 ConfigMap 的兩個 key：不含告警的 group 進 `<pack>-recording.yml`，含告警的 group 進 `<pack>-alert.yml`。每個 group 都含告警的 pack（例如 `platform`）只有 `<pack>-alert.yml`。
+
+`k8s/03-monitoring/deployment-prometheus.yaml` 用一個名為 `rules` 的 projected volume（Kubernetes 把多個 ConfigMap 合併掛到同一個目錄的 volume）逐一列出這些 ConfigMap 與它們的 key，掛在 `/etc/prometheus/rules/`；Prometheus 以 `rule_files: ["/etc/prometheus/rules/*.yml"]` 讀取。新增 pack 時要在這個 volume 裡加一個來源。`check_configmap_mount_completeness.py`（pre-commit）守住：每個 `configmap-rules-*.yaml`（`custom-` 開頭的除外）都在 volume 裡、它的每個 key 都有投影、投影的 key 都存在、必載的 pack 沒設 `optional: true`。
+
+同一個 Pod 裡的 config-reloader sidecar 監看規則目錄，檔案內容一變就呼叫 Prometheus 的 `/-/reload`，所以套用或刪除 rule ConfigMap 不必重啟 Prometheus。主設定 `prometheus.yml` 以 `subPath` 掛載，Kubernetes 不會把 ConfigMap 的更新傳進以 `subPath` 掛載的檔案，改它仍要重啟 Pod。
+
+租戶自訂告警編譯出的 `prometheus-rules-custom-alerts`（`configmap-rules-custom-alerts.yaml`）不在這個 volume 裡，要由部署者自己載入。
 
 ### 為什麼全部預載？
 
-- **成本**: 沒有對應 metric 的 recording rule 會回傳空結果集，CPU 額外開銷 < 0.1%，evaluation 時間幾乎無增長。
+- **成本**: 沒有對應 metric 的 recording rule 會回傳空結果集，告警也就不會觸發。
 - **簡化**: 新增 exporter 後只需配置 `_defaults.yaml` + tenant YAML，不需修改 Prometheus 設定。
 - **安全**: 唯一的風險是 `absent()`：它在 metric 不存在時就觸發，所以只適合監看一定會被 scrape 的目標（例如 platform pack 監看 threshold-exporter 自己）。租戶 exporter 的存活不用 `absent()`，改由 `TenantExporterAbsent` 逐租戶判斷，只納管在 `_expected_exporters` 宣告了 exporter kind 的租戶；條目寫成 `kind@cluster` 時逐叢集判斷——只在 exporter 的存在序列帶 `da_cluster` 的地方成立；序列沒有 `da_cluster` 時，該租戶這一種只要有一個 exporter 在回應，它宣告的每個叢集都算存在（見 liveness pack 的檔頭）。
 
 ### 動態卸載 (optional: true)
 
-除了必載的 pack，Rule Pack 在 Projected Volume 中均設定 `optional: true`，這代表：
+必載以外的 pack 在 projected volume 裡設 `optional: true`：ConfigMap 不存在時 Pod 照常啟動，規則目錄只是少了那幾個檔。
 
-- **卸載不崩潰**: 刪除這些 Rule Pack 的 ConfigMap（`kubectl delete cm prometheus-rules-<type> -n monitoring`）後，Prometheus **不會 Crash**，只是對應的規則消失。
-- **必載的不能卸載**: `liveness`、`operational`、`platform` 在 `pack-catalog.yaml` 標為 `required`，掛載時**不設** `optional`：少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，而不是靜默缺規則（`check_configmap_mount_completeness.py` 守住）。
+- **卸載不崩潰**: 刪除這些 Rule Pack 的 ConfigMap（`kubectl delete cm prometheus-rules-<type> -n monitoring`）後，Prometheus **不會 Crash**，只是對應的規則消失。卸載作用在整個 Prometheus，所有租戶一起少掉這個 pack。
+- **必載的不能卸載**: `liveness`、`operational`、`platform` 在 `pack-catalog.yaml` 標為 `required`，掛載時**不設** `optional`：少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，而不是靜默缺規則。
+- **只管 ConfigMap 在不在**: 任何一個 pack 的規則檔有語法錯誤時，Prometheus 啟動會失敗；執行中的 reload 則整批拒絕，所有 pack 都停在上一次成功載入的版本。
 - **適用場景**: 大型客戶可能有自己的規則體系，需要關閉平台的黃金標準 Rule Pack，改用 `custom_` 前綴的遷移規則或完全自訂的規則。
-- **重新載入**: 重新 `kubectl apply` 對應的 ConfigMap YAML 即可恢復。Prometheus 的 `--web.enable-lifecycle` 端點或 SHA-256 hash 偵測會自動觸發重載。
+- **重新載入**: 重新 `kubectl apply` 對應的 ConfigMap YAML 即可恢復，config-reloader 會觸發重載。
 
 ```bash
 # 卸載 MongoDB Rule Pack（不影響其他 pack 和 Prometheus 運行）
 kubectl delete cm prometheus-rules-mongodb -n monitoring
 
 # 驗證 Prometheus 正常
-kubectl logs -n monitoring deploy/prometheus --tail=5
+kubectl logs -n monitoring deploy/prometheus -c prometheus --tail=5
 
 # 恢復
 kubectl apply -f k8s/03-monitoring/configmap-rules-mongodb.yaml

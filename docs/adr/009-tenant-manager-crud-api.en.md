@@ -158,7 +158,7 @@ Several operators writing the same tenant's config at the same time can conflict
 
 | ADR | Relationship |
 |-----|-------------|
-| [ADR-003: Sentinel Alert Pattern](003-sentinel-alert-pattern.md) | The flag-metric pattern (a metric fixed at 1 that only signals that some state holds) extends to the API server's operational monitoring metrics |
+| [ADR-001: Notification-Layer Inhibition](001-severity-dedup-via-inhibit.en.md) | The flag-metric pattern (a metric fixed at 1 that only signals that some state holds) extends to the API server's operational monitoring metrics |
 | [ADR-007: Cross-Domain Routing Profiles and Domain Policies](007-cross-domain-routing-profiles.md) | The API's `PUT /tenants/{id}` must understand and preserve the `_routing` field |
 | [ADR-008: Operator-Native Integration Path](008-operator-native-integration-path.md) | CRD (Kubernetes custom resource) changes on the Operator path do not go through the API and keep using the CLI toolchain |
 | [ADR-010: Multi-Tenant Grouping Architecture](010-multi-tenant-grouping.md) | Adds custom groups on top of this API |

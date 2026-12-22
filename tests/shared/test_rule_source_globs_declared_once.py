@@ -445,7 +445,8 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
     ("tests/lint/test_check_pint.py", r"(\]\]\*)?rule-packs/rule-pack-(\*\.yaml)?",
      "pins .pint.hcl's include pattern, a file this repo's Python cannot feed"),
     ("scripts/tools/dx/generate_rule_pack_readme.py",
-     r"k8s/03-monitoring/configmap-rules-(\*|mongodb)\.yaml|configmap-rules-\*\.yaml",
+     r"k8s/03-monitoring/configmap-rules-((\*|mongodb)\.yaml)?|configmap-rules-\*\.yaml"
+     r"|configmap-rules-custom-alerts\.yaml|(da-)?rule-pack-",
      "README prose for people (the generated rule-packs/README.md)"),
     ("scripts/tools/lint/check_configmap_mount_completeness.py", r"configmap-rules-\*(\.yaml)?",
      "messages to a person"),

@@ -56,7 +56,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List
+from typing import Iterable, List
 
 import yaml
 
@@ -309,9 +309,18 @@ def convention_problems(entries: List[AdrEntry],
 
 
 def issued_regressions(topics: "list[topics_lib.Topic]", adr_dir: Path,
-                       base: "tuple[str, str] | None" = None) -> List[str]:
+                       base: "tuple[str, str] | None" = None,
+                       numbers: "Iterable[int]" = ()) -> List[str]:
     """One line per topic whose `issued` is lower than at the base, or that
-    the base had and is gone now (a deleted `topics.yaml` included).
+    the base had and is gone now (a deleted `topics.yaml` included); and one
+    per ADR number in *numbers* (the ADRs of this tree) that is reissued.
+
+    A number is reissued when no ADR file had it at the base and it is not
+    above the base's `issued` for its topic: an earlier ADR held it and was
+    merged or retired since, and a branch that took it independently would
+    point the old links and search hits at a different decision. Below 100
+    no number is new at all. A number the base already has is left to the
+    duplicate check (two branches that each took the next number).
 
     *base* is `(label, commit)`; by default the repository's diff base
     (`_lint_helpers.resolve_diff_base_ref`: `$LINT_DIFF_BASE`, else
@@ -327,16 +336,40 @@ def issued_regressions(topics: "list[topics_lib.Topic]", adr_dir: Path,
     # `<rev>:./<name>` is read relative to the working directory, the ADR
     # directory itself, so the repository root is never looked up.
     rel = f"./{topics_lib.TOPICS_FILE.name}"
+    out = []
+    numbers = sorted(set(numbers))
+    if numbers:
+        listed = subprocess.run(["git", "ls-tree", "--name-only", commit, "./"],
+                                cwd=adr_dir, capture_output=True, check=False, timeout=30)
+        at_base = {int(m.group(1)) for name in
+                   listed.stdout.decode("utf-8", "replace").splitlines()
+                   if (m := ADR_FILE_RE.match(name.rsplit("/", 1)[-1].replace(".en.md", ".md")))}
     res = subprocess.run(["git", "show", f"{commit}:{rel}"], cwd=adr_dir,
                          capture_output=True, check=False, timeout=30)
-    if res.returncode != 0:
-        return []
-    try:
-        before = topics_lib.parse_topics(res.stdout.decode("utf-8"), f"{label}:{rel}")
-    except (topics_lib.TopicsError, UnicodeDecodeError) as e:
-        return [f"cannot read the base copy to compare `issued` against: {e}"]
+    before: "list[topics_lib.Topic]" = []
+    if res.returncode == 0:
+        try:
+            before = topics_lib.parse_topics(res.stdout.decode("utf-8"), f"{label}:{rel}")
+        except (topics_lib.TopicsError, UnicodeDecodeError) as e:
+            return [f"cannot read the base copy to compare `issued` against: {e}"]
+    if numbers and listed.returncode == 0:
+        for n in numbers:
+            if n in at_base:
+                continue
+            if n < topics_lib.FIRST_TOPIC_NUMBER:
+                out.append(f"ADR-{n:03d} is new, and numbers below "
+                           f"{topics_lib.FIRST_TOPIC_NUMBER} are no longer issued: "
+                           f"`make adr-new TOPIC=<id> TITLE=...` takes the next number of a topic")
+                continue
+            t = topics_lib.topic_for(before, n)
+            if t is not None and n <= t.issued:
+                out.append(f"ADR-{n} is new here, but {label} had already issued it "
+                           f"(topic {t.id!r} issued up to {t.issued}) and no ADR holds it there "
+                           f"any more: it was merged or retired, and numbers are never reissued — "
+                           f"take a new one with `make adr-new` or `make adr-move`")
+    if not before:
+        return out
     now = {t.id: t.issued for t in topics}
-    out = []
     for t in before:
         if t.id not in now:
             out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} (issued up to {t.issued} at "
@@ -556,7 +589,8 @@ def main() -> int:
     # origin/main) has no reason to need. CI and pre-commit run `--check`.
     if args.check:
         try:
-            problems += issued_regressions(topics or [], args.adr_dir)
+            problems += issued_regressions(topics or [], args.adr_dir, None,
+                                           [int(e.number) for e in entries])
         except DiffBaseMissingError as e:
             print(f"ERROR: cannot compare docs/adr/topics.yaml `issued` with the base: {e}",
                   file=sys.stderr)
