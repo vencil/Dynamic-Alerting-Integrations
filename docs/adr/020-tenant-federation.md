@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-11
-updated_at: 2026-12-21
+updated_at: 2026-12-22
 ---
 
 # ADR-020: 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點
@@ -91,7 +91,7 @@ prom-label-proxy：對每個查詢強制注入 tenant="<X>"
 
 白名單無法在查詢路徑上強制：prom-label-proxy 只做標籤注入，沒有指標名稱的允許清單；gateway 也無法可靠地從 PromQL 裡辨認指標名稱。租戶查白名單外的指標，proxy 一樣注入它自己的 `tenant`，它只拿得到自己的資料，所以「查自己的自訂指標」是功能，不是漏洞。「租戶子集 ⊆ 白名單」只是治理上的一致性：白名單移除了某個指標而租戶子集還留著時，讀取端取交集修正（read-repair），不回頭改租戶的紀錄。
 
-白名單存在 tenant-api 的 state store（`_federation_policy.yaml`），每個租戶的子集是 `_federation.<tenant>.yaml`；Kubernetes 上兩者都是 `tenant-api-state` ConfigMap 的 key，不在 git 裡。
+白名單（`_federation_policy.yaml`）與每個租戶的子集（`_federation.<tenant>.yaml`）存在 tenant-api 的 state store，不在 git 裡；為什麼這樣放、寫入一致性與備份還原見 [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)。
 
 > ⚠️ **從白名單移除指標，擋不住對它的查詢。** 知道名稱的租戶仍可直接送那個 PromQL，拿到自己的資料。要緊急阻斷某個指標被拉走（例如發現它夾帶個資），必須在**寫入階段**處理：Prometheus／VictoriaMetrics 的 `relabel_configs` 以 `drop` 丟掉該指標，或調整底層存取權限。
 
@@ -224,7 +224,7 @@ prom-label-proxy 在這一層只做一件事：把 `{tenant="<X>"}` 強制注入
 **控制面：誰授權了什麼。** 不另建儲存，用既有的兩處：
 
 - token 的簽發與撤銷：`tenant-federation-store` ConfigMap 裡的 token 紀錄（`token_id`、`tenant_id`、`issued_by`、`issued_at`、`expires_at`）與撤銷集。撤銷或過期後，紀錄會從這裡移除；結束的 token 另記在 `tenant-federation-history` ConfigMap（預設保留 7 天、撤銷與過期各最多 500 筆，盡力保存、不保證完整；與撤銷集同一個寫入者，所以不能當撤銷的證據，見 [ADR-028](028-federation-revocation-tamper-evidence.md)）。
-- 白名單與子集的變更：tenant-api 每次寫 state store 的 `state_write` 稽核事件（作者、寫入的鍵；強制通過時含理由）。
+- 白名單與子集的變更：state store 的 `state_write` 稽核事件，強制通過時含理由（見 [ADR-300 §稽核](./300-runtime-state-lives-in-a-configmap-state-store.md)）。
 
 這兩處加上 tenant-api 的請求日誌，都只是日誌層級的紀錄，**不能當計費依據**：稽核日誌記的是請求**次數**，不是查詢**成本**（掃了幾條 series、花了多少 CPU）。
 
@@ -284,7 +284,7 @@ batch_job_failures -> state=warn pii=[] err=<nil>
 - 三個元件要一起協調：每次上游升級都要跨層回歸測試，任一層設錯都可能造成靜默失效或安全破口。prom-label-proxy 上游有不相容變更時，chart 要跟著改。
 - VictoriaMetrics 叢集版的隔離不走 proxy，而是 gateway 的路徑改寫，架構上多一條分支。
 - metadata API 的覆蓋是不顯眼的風險：容易只想到 `/api/v1/query` 而漏掉 `/series`、`/labels`；E2E 的 metadata 情境是這個風險的安全網。
-- 收錄檢查的強制通過留了人為判斷的空間：紀錄只在 tenant-api 的日誌裡（白名單沒有 git 歷史），保留多久等於日誌的保留期，只能事後追蹤，誤用仍可能埋雷。
+- 收錄檢查的強制通過留了人為判斷的空間：理由只記在稽核日誌（白名單沒有 git 歷史，見 [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)），只能事後追蹤，誤用仍可能埋雷。
 - 每個請求都寫一行稽核日誌，高頻拉取的租戶會產生不小的日誌量。
 
 **已知限制**
@@ -342,6 +342,7 @@ batch_job_failures -> state=warn pii=[] err=<nil>
 - [ADR-009](./009-tenant-manager-crud-api.md)：tenant-api 既有的端點慣例，token 端點沿用。
 - [ADR-021](021-tenant-log-query-federation.md)：租戶在平台上查自己的日誌，沿用本 ADR 的 gateway 與 token。
 - [ADR-028](028-federation-revocation-tamper-evidence.md)：撤銷紀錄被竄改的偵測。
+- [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)：白名單、子集與 token 紀錄為什麼放 ConfigMap、怎麼寫入與還原。
 - [`tenant-federation.md`](../integration/tenant-federation.md)：租戶上手指南；[`victoriametrics-integration.md`](../integration/victoriametrics-integration.md)：VictoriaMetrics 整合。
 - [`tenant-offboarding-runbook.md`](../internal/tenant-offboarding-runbook.md)：退租時清掉 federation token 與子集紀錄。
 - 實作位置：`helm/federation-proxy/`、`helm/federation-gateway/`（`files/envoy.yaml`、`files/revoked_check.lua`、`files/inflight_limit.lua`、`files/audit_extract.lua`、`files/audit-metrics.vector.yaml`）、`components/tenant-api/internal/federation/`（`token/`、`fedpolicy/`、`history/`）、`components/tenant-api/internal/handler/federation/`、`scripts/tools/ops/federation_keygen.py`、`tests/federation-e2e/`。

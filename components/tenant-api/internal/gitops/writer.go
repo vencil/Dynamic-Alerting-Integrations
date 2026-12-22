@@ -1,6 +1,6 @@
 // Package gitops implements commit-on-write operations for tenant config files.
 //
-// Design (ADR-009, ADR-011):
+// Design (ADR-009):
 //   - Writes are admitted through a bounded queue (admission.go) and run one
 //     at a time under the single-writer lock.
 //   - A direct write commits onto the base the generator judged and advances
@@ -9,7 +9,7 @@
 //   - Commits use the operator's email as git author for audit trail.
 //   - The generator judges the written tree before anything is committed
 //     or published; a batch writes its tenant files into staging first.
-//   - PR-based write-back mode (ADR-011) commits to a feature branch in a
+//   - PR-based write-back mode commits to a feature branch in a
 //     staging worktree and pushes it for the forge's pull request instead of
 //     committing to the base branch.
 package gitops

@@ -338,7 +338,7 @@ func main() {
 	// #2939 D3c: /metrics reads the store faults of the Writer's last conf.d walk.
 	handler.SetStoreUnreadableSource(writer)
 
-	// PR-based write-back mode (ADR-011) — supports GitHub + GitLab. The
+	// PR-based write-back mode (ADR-009) — supports GitHub + GitLab. The
 	// backend selection is wirePRBackend (wire.go).
 	prClient, prTracker, wm := wirePRBackend(prBackendFlags{
 		Mode:           f.WriteMode,

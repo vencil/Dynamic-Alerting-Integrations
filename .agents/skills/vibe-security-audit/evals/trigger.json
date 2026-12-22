@@ -12,7 +12,7 @@
   {"query": "trufflehog 掃到一個 secret，怎麼 rotate", "should_trigger": false},
   {"query": "kube-linter 報 Critical 要怎麼修", "should_trigger": false},
   {"query": "幫我 debug 為什麼 RBAC 判斷錯", "should_trigger": false},
-  {"query": "解釋 ADR-022 的四層防線", "should_trigger": false},
+  {"query": "解釋 ADR-022 的五層防線", "should_trigger": false},
   {"query": "單一檔案的 token 驗證函式幫我 review", "should_trigger": false},
   {"query": "GHSA advisory 什麼時候可以發布", "should_trigger": false},
   {"query": "幫我寫 threat model 的文件範本", "should_trigger": false},

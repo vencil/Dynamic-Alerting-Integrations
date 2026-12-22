@@ -939,9 +939,9 @@ v2.4.0 引入 tenant-api，作為 da-portal 的管理平面後端。設計遵循
 
 **Commit-on-Write 機制：**
 
-tenant-api 不使用任何資料庫。所有寫入操作（PUT / PATCH / DELETE）直接修改 `conf.d/` 下的 YAML 檔案，並以操作者的 email 作為 git commit author 提交。這確保：(1) Git repo 維持單一事實來源，沒有 Git↔DB 同步問題；(2) 任一時間點的配置狀態都可透過 `git log` 完整重建；(3) 變更稽核自然整合進 GitOps 工作流。
+tenant-api 不使用任何資料庫。每次租戶設定的寫入都修改 `conf.d/` 下的 YAML 檔案，並以操作者的 email 作為 git commit author 提交：直接模式 commit 在自己的工作目錄，PR 模式開一個待審的 PR。這確保：(1) Git repo 維持單一事實來源，沒有 Git↔DB 同步問題；(2) 任一時間點的配置狀態都可透過 `git log` 完整重建；(3) 變更稽核自然整合進 GitOps 工作流。
 
-寫入前，API 會比對當前 HEAD 與自身快照：若 `conf.d/` 在 API 讀取後被其他來源（手動 push、另一位操作者）修改，則回傳 HTTP 409 要求 refresh——避免靜默覆寫。
+直接模式下，寫入期間若有別的行程在同一個工作目錄 commit，回 HTTP 409、不寫入。要防止蓋掉別人在讀取之後的修改，請求要帶 `X-DA-Base-Hash`（讀取時拿到的檔案雜湊）；PR 模式不支援它，改以「同一個租戶同時只有一個待審 PR」擋。群組、saved view 等執行期狀態不寫回 Git，見 [ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)。
 
 **RBAC 熱重載：**
 
@@ -955,7 +955,7 @@ tenant-api 直接 import `"github.com/vencil/threshold-exporter/pkg/config"`，�
 
 portal 的 tenant-manager.jsx 在載入時探測 tenant-api 可用性。API 回 401（未登入或 session 過期）時，頁面導去 oauth2-proxy 登入、登入後回到原頁，不改顯示其他資料（[ADR-027](../adr/027-tenant-api-caller-identity.md) §5）。API 健康時啟用完整 CRUD；不可用時（API server 重啟、沒有部署 tenant-api 的靜態站）改讀部署時產生的 `platform-data.json`，讀不到再用內建示範資料。這兩種都不是即時資料：頁面以橫幅標示目前是離線資料或示範資料，此時不提供任何寫入；離線資料照原樣顯示，不混入示範租戶或群組（[#3306](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3306)）。
 
-> 完整決策脈絡與替代方案分析見 [ADR-009: Tenant Manager CRUD API](../adr/009-tenant-manager-crud-api.md)。
+> 完整決策脈絡與替代方案分析見 [ADR-009](../adr/009-tenant-manager-crud-api.md)。
 
 ### 2.15 Custom Alerts（租戶自訂告警，ADR-024 能力 B）
 

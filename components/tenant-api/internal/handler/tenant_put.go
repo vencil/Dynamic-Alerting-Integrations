@@ -67,7 +67,7 @@ type PutTenantResponse struct {
 // is a 400 INVALID_BODY with violations (gitops.PlaceholderPreflight — the
 // check POST /{id}/validate runs too), in both write modes.
 //
-// PR-based write-back (ADR-011) — when writeMode is PR,
+// PR-based write-back (ADR-009) — when writeMode is PR,
 // creates a feature branch and PR/MR instead of direct commit.
 // Supports both GitHub PRs and GitLab MRs via platform.Client interface.
 //
@@ -107,7 +107,7 @@ func PutTenant(d *Deps) *BodyRoute {
 		r = plan.r
 		email := rbac.RequestEmail(r)
 
-		// PR-based write-back mode (ADR-011) — supports GitHub + GitLab
+		// PR-based write-back mode (ADR-009) — supports GitHub + GitLab
 		if d.prWritePath() {
 			// A base hash was refused in planPut (501).
 			putTenantPRMode(d, rw, r, plan, email)
@@ -145,7 +145,7 @@ func PutTenant(d *Deps) *BodyRoute {
 	}).WithBaseHash(Optional, "Optimistic concurrency: the source_hash GET /tenants/{id} returned for the file this body was derived from. 409 if the file changed since. 16 lowercase hex chars; a malformed value is a 400, never ignored. Direct write-back mode only (501 in PR mode).")
 }
 
-// putTenantPRMode handles a single-tenant PUT in PR write-back mode (ADR-011):
+// putTenantPRMode handles a single-tenant PUT in PR write-back mode (ADR-009):
 // atomically claim the tenant (409 on a pending/in-flight PR), write the config
 // to a feature branch, then open the PR/MR and register it. The caller must
 // have verified d.prWritePath(). Always writes a response. The deferred

@@ -54,14 +54,14 @@ type BackfillAccountsResponse struct {
 // BackfillAccounts handles POST /api/v1/federation/accounts/backfill.
 //
 // Assigns a monotonic account_id to every tenant in conf.d that does not
-// already have one, in a single committed registry write. Idempotent: a
+// already have one, in a single registry write. Idempotent: a
 // second call allocates nothing. Requires a NON-org-scoped PLATFORM admin
 // (rbac.PlatformAdminNonOrgScoped: a "*"-scoped admin rule with no
 // org-scope; #3160) — it touches the whole fleet's partitioning, the same
 // bar as editing the platform federation whitelist.
 //
 // @Summary     Backfill account IDs for all existing tenants
-// @Description Assigns a monotonic account_id (ADR-021) to every conf.d tenant lacking one, in one committed registry write: the tenants conf.d's files declare, at any depth and several to a file, as threshold-exporter reads them. A file that cannot be read for its tenants allocates nothing and is listed in unread; a declared id no federation token could be issued for is listed in skipped. Idempotent. Requires a non-org-scoped platform admin (an org-scoped "*" admin rule is refused).
+// @Description Assigns a monotonic account_id (ADR-021) to every conf.d tenant lacking one, in one registry write: the tenants conf.d's files declare, at any depth and several to a file, as threshold-exporter reads them. A file that cannot be read for its tenants allocates nothing and is listed in unread; a declared id no federation token could be issued for is listed in skipped. Idempotent. Requires a non-org-scoped platform admin (an org-scoped "*" admin rule is refused).
 // @Tags        federation
 // @Produce     json
 // @Success     200 {object} BackfillAccountsResponse

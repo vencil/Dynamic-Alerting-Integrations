@@ -693,7 +693,7 @@ demux (VRL，注入 log_event_id)
 
 ### 8.2 啟用：`logProjection` 與 conf.d 的 `_log_projection`
 
-投影對象 = tenant-api 帳本（state store 的 `_account_registry.yaml`，Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)）有 AccountID **且** conf.d 設定寫了 `_log_projection: enable` 的租戶。帳本替每個租戶配號、退租也不收回，所以「有號碼」不等於「要投影」；開不開由 conf.d 旗標決定。號碼與對象都不寫在 chart values 裡。
+投影對象 = tenant-api 帳本（state store 的 `_account_registry.yaml`，Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，[ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）有 AccountID **且** conf.d 設定寫了 `_log_projection: enable` 的租戶。帳本替每個租戶配號、退租也不收回，所以「有號碼」不等於「要投影」；開不開由 conf.d 旗標決定。號碼與對象都不寫在 chart values 裡。
 
 ```yaml
 # helm/vector values

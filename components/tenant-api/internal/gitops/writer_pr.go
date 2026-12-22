@@ -1,6 +1,6 @@
 package gitops
 
-// PR-mode write-back (ADR-011): instead of committing tenant config to the base
+// PR-mode write-back (ADR-009): instead of committing tenant config to the base
 // branch, PutPR / WritePRBatch cut a feature branch in a staging worktree,
 // commit there, and push so a handler can open a GitHub PR / GitLab MR. Both
 // are prWrite; the serving tree is only anchored on base, never written. The
@@ -262,7 +262,7 @@ type prWriteSpec struct {
 	verdictErr func(error) error
 }
 
-// prWrite is the one PR-mode write (ADR-011, #2900): under the admission
+// prWrite is the one PR-mode write (ADR-009, #2900): under the admission
 // token and the writer lock it anchors the serving tree on a clean base,
 // fetches the freshest base (TRK-318), cuts the feature branch in a staging
 // worktree there (openFreshBase), applies the change, has the generator

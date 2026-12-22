@@ -1,169 +1,198 @@
 ---
-title: "ADR-009: Tenant Manager CRUD API Architecture"
-tags: [adr, architecture, api, tenant-management]
+title: "ADR-009: tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR"
+tags: [adr, architecture, api, gitops, tenant-management]
 audience: [platform-engineers, developers]
 version: v2.9.0
 lang: en
 ---
-# ADR-009: Tenant Manager CRUD API Architecture
+# ADR-009: tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR
 
 > **Language / 語言：** **English (Current)** | [中文](./009-tenant-manager-crud-api.md)
 
-**Decision in brief**: add tenant-api, a standalone Go HTTP server that serves as the management backend for da-portal. Sign-in is handled by an oauth2-proxy in front of it, and tenant-api decides permissions from the identity headers oauth2-proxy passes along; in the default direct write-back mode every write modifies the tenant config file in the Git repo directly and commits it as the operator (for PR write-back see [ADR-011](011-pr-based-write-back.en.md)), so Git remains the single source of the configuration.
+**Decision in brief**: tenant-api (a standalone Go HTTP service, the management backend of da-portal) writes tenant configuration into Git on the operator's behalf. Git remains the single source of the configuration, and there is no separate database. There are two write-back modes, chosen at deployment: in **direct mode** each write is a commit in tenant-api's own working tree, never pushed; in **PR mode** each write cuts a branch from the latest base branch and opens a PR on GitHub or an MR on GitLab, and takes effect only after the merge. Production uses PR mode; direct mode only suits an environment where threshold-exporter and tenant-api read the same directory, such as a local trial.
 
 ## Status
 
-✅ **Accepted** (v2.4.0) — Tenant Management API implemented as Go HTTP server + oauth2-proxy + commit-on-write pattern
-
-- 2026-12-19 revision: the "change notification" choice is withdrawn. The SSE event stream (`GET /api/v1/events`) is removed: no client in the repo connects to it, and the Portal has always re-read the API when it needs data. See the change-notification row under "Choices".
+**Accepted** (2026-04-05)
 
 ## Terms
 
-- **da-portal**: the platform's web front end; the tenant management UI (tenant-manager) lives here.
 - **GitOps**: an operating model in which a Git repo is the single source of configuration and every change reaches the system through Git.
-- **conf.d/**: the directory holding tenant config YAML; threshold-exporter reads its configuration from here.
-- **oauth2-proxy**: an open-source authenticating reverse proxy. Users first sign in through it with an IdP (identity provider, for example GitHub, Google, or a corporate identity system that speaks OIDC, the standard sign-in protocol); it then forwards the request to the backend, carrying the user's email and groups in the `X-Forwarded-Email` and `X-Forwarded-Groups` headers.
-- **sidecar**: a helper container deployed alongside the main program in the same Pod.
-- **commit-on-write**: in direct write-back mode, every write the API handles modifies the YAML in conf.d/ and immediately creates a git commit whose author is the operator's email.
-- **SSE (Server-Sent Events)**: one-way push from server to browser: the server keeps an HTTP response open and writes an entry into it whenever there is an event. This ADR originally chose it for change notification; that choice is now withdrawn (see "Choices").
+- **conf.d/**: the directory holding tenant config YAML, from which the configuration threshold-exporter reads is made.
+- **base**: the branch a PR is merged into, usually `main`.
+- **PR / MR**: a Pull Request on GitHub, a Merge Request on GitLab. In this document PR covers both.
 
 ## Background
 
-### Problem
+Before this decision, da-portal could only display configuration. Domain experts edited tenant YAML by hand and updated it through a ConfigMap or a GitOps workflow: the format was easy to get wrong, and errors surfaced only when the exporter loaded the file; a manual `kubectl apply` or `git push` could not record uniformly who the operator was; switching 20 tenants to silent meant editing 20 files; and a team could not be restricted to the tenants it is responsible for.
 
-Before this decision, da-portal was only a static display layer: tenant configuration was edited by hand in YAML by domain experts and then updated through a ConfigMap or a GitOps workflow. This caused the following friction:
+So a controlled write channel was needed, and where it writes to depends on the environment:
 
-1. **High barrier to operate**: domain experts without an engineering background had to edit YAML directly and easily got the format wrong.
-2. **Inconsistent audit trail**: a manual `kubectl apply` or `git push` cannot record who the operator was in a uniform way.
-3. **Inefficient bulk operations**: switching 20 tenants to silent mode meant editing 20 YAML files one by one.
-4. **Errors found late**: configuration errors only surfaced after threshold-exporter reloaded, with no way to stop them before the write.
-5. **Permissions not granular enough**: there was no way to restrict a group to managing a specific subset of tenants.
-
-### Decision drivers
-
-- Keep the GitOps spirit: the Git repo remains the single source of configuration, and the API is a controlled channel for writing to Git.
-- Reuse threshold-exporter's existing config parsing and validation logic instead of maintaining a separate schema.
-- Leave authentication to mature tooling.
-- The Portal must still display data when the API is unavailable: it falls back to the static `platform-data.json`, and failing that to built-in demo data.
+- A local trial wants to change a value and see the result at once.
+- Regulated environments (finance, healthcare) require that at least one other person reviews a change before it takes effect (the four-eyes principle), and want CI to run and the reviewers and discussion to be on record before the merge.
 
 ## Decision
 
-Add **tenant-api**: a standalone Go HTTP server serving as the management backend for da-portal.
+Add tenant-api, which validates, authorizes and writes changes to conf.d/:
 
-```mermaid
-graph LR
-    A["Browser<br/>(Portal)"] -->|HTTPS| B["oauth2-proxy<br/>(sidecar / Deployment)"]
-    B -->|"X-Forwarded-Email<br/>X-Forwarded-Groups"| C["tenant-api<br/>(Go)"]
-    C -->|"commit-on-write<br/>(operator attribution)"| D["Git Repo<br/>conf.d/"]
-```
+- It is written in Go and uses threshold-exporter's config parsing and validation code directly, so there is no second schema to maintain.
+- `_rbac.yaml` decides who may read and write which tenants: it maps identity-provider groups to tenants (a full ID, `*`, or a prefix such as `db-a-*`) and permissions (`read`, `write`, `admin`). How the caller's identity is obtained is in [ADR-027](027-tenant-api-caller-identity.en.md).
+- For every write that would change conf.d/, the whole configuration tree as it would be after the write is judged first ([ADR-036](036-single-parser-effective-config.en.md)); if it is not valid, the write is refused and nothing is written.
+- The commit's author is the operator's email, in both modes.
+- All writes run one at a time and are refused under overload, see [ADR-023](023-write-plane-single-writer-invariant.en.md).
+- Only tenant configuration is written back to Git; runtime state such as groups and saved views is not, see [ADR-300](300-runtime-state-lives-in-a-configmap-state-store.en.md).
 
-### Choices
+### The two modes and how to choose
 
-| Decision | Choice | Rationale |
-|----------|--------|-----------|
-| **API language** | Go | Imports threshold-exporter's `pkg/config` directly to share config parsing and validation logic, so the schema is not maintained in both Go and Python |
-| **Authentication** | oauth2-proxy sidecar | A common Kubernetes pattern; authorization reads only the HTTP headers oauth2-proxy adds; supports GitHub OAuth, Google OIDC, and generic OIDC |
-| **Write-back** | commit-on-write (direct write-back mode; PR mode in ADR-011) | UI action → API → modify YAML in conf.d/ → git commit (author is the operator's email). Complete audit trail, compatible with the GitOps workflow |
-| **Permission model** | `_rbac.yaml` static mapping | One `_rbac.yaml` lists which tenants each IdP group maps to and with which permissions. Group membership comes from the IdP; the file is reloaded automatically when it changes, and nothing is hard-coded |
-| **Concurrency model** | Serialized writes, optionally async batches | All writes are serialized by the writer lock (tenant-api's internal write lock, which lets one write proceed at a time); batch operations run synchronously by default, and in direct write-back mode `?async=true` runs them on background workers with the result polled by `task_id` (PR write-back mode ignores the parameter and always runs synchronously; `async` takes only `true` or `false`, anything else — empty included — is a 400) |
-| **Change notification** | No push (SSE originally, withdrawn) | Config changes were originally pushed to the browser over SSE. In practice no client connected to that stream: the Portal re-reads the API when it needs data, and a write carries the hash it read (`X-DA-Base-Hash`), so a write made from stale data gets a 409 instead of overwriting someone else's change; nothing depends on push. An unused long-lived connection still needs a timeout exemption, shutdown handling and a connection-count metric, so the whole stream was removed. If push is genuinely needed later, re-evaluate SSE versus WebSocket then |
-| **API documentation** | swaggo/swag annotations | `swagger.yaml` is generated from annotations on the Go handlers, so it stays in sync with the code |
-| **Portal positioning** | Extend the existing da-portal | No new project; the tenant-manager frontend gains a layer that calls the API; when the API is unavailable it falls back to the static `platform-data.json` and then to built-in demo data |
-| **Go module boundary** | Standalone module + `replace` | `github.com/vencil/tenant-api` has its own `go.mod`, with a `replace` directive pointing to threshold-exporter in the repo; it can be released independently later |
+| | Direct mode (`direct`) | PR mode (`pr-github` / `pr-gitlab`) |
+|---|---|---|
+| What a write produces | A commit in tenant-api's working tree, not pushed | A branch pushed to the remote, plus a PR awaiting review |
+| When it takes effect | At threshold-exporter's next reload, when it reads the same directory | After the PR is merged and the GitOps pipeline has delivered the configuration to threshold-exporter ([how to deploy](../integration/gitops-deployment.en.md)) |
+| Review | None | GitHub / GitLab review and CI |
+| Two people changing one tenant | A request may carry `X-DA-Base-Hash` (the file hash it got when reading); if the file has changed since, 409 | 409 if the tenant already has an open PR; `X-DA-Base-Hash` is not supported and gets a 501 |
+| Needs | A Git working tree | A remote repo and a token |
+| Suits | A local trial | Production |
 
-### Example: `_rbac.yaml`
+The tenant-api binary defaults to `direct`, but the Helm chart has no default and refuses to render until `writeBack.mode` is set. In a chart deployment, threshold-exporter reads a separately deployed ConfigMap, not tenant-api's working tree: writes made in direct mode never reach it, and with the default emptyDir working tree even the commits are gone once the pod is recreated. Using direct mode in the chart also requires `writeBack.directAcknowledgeNotDelivered: true`, to state that this is understood.
+
+When `--write-mode` (environment variable `TA_WRITE_MODE`) is not one of the three values above, tenant-api refuses to start rather than falling back to direct mode.
+
+### The life of a PR
+
+1. **Submitted**: tenant-api cuts the branch `tenant-api/<tenant ID>/<UTC time>-<random>` from the latest base, commits, pushes, opens the PR, and answers `pending_review` with the PR's link. All of this happens in a temporary working tree; the serving working tree stays on base throughout. When the content equals the base, no PR is opened and the answer is `no_changes`.
+2. **Pending review**: tenant-api keeps a list of open PRs in memory, syncs it with GitHub / GitLab periodically, and serves it at `GET /api/v1/prs` (optionally with `?tenant=<id>`).
+3. **Merged or closed**: tenant-api takes no part. Once a PR is no longer open, the next sync drops it from the list and the tenant can get a new PR.
+
+The configuration values shown on the Tenant Manager page are those on base, not the ones under review. Pending changes are marked separately: a notice at the top of the page says how many PRs are pending, and a PR covering a single tenant also shows as `PR #N` on that tenant's card.
+
+### One open PR per tenant
+
+When two PRs change the same tenant, the final state depends on which is merged last (one turns silence on, the other turns it off), and a reviewer cannot tell. So a single write (`PUT /api/v1/tenants/{id}`) to a tenant that already has an open PR gets a 409 with a link to that PR (no link when the caller cannot read every tenant the PR covers, or while the PR is still being created). Before answering 409, tenant-api syncs the list with the platform once more, so that a PR merged a moment ago does not block the write.
+
+### A batch becomes one PR
+
+One batch write (`POST /api/v1/tenants/batch`) is one commit, and in PR mode one PR. Reviewers see the related changes together instead of being flooded by 20 PRs.
+
+A batch is all or nothing: if any operation is refused, the answer is 422 (`status: rejected`) and no tenant is written, in either mode. Direct mode accepts `?async=true` to run in the background, with the result looked up by the returned `task_id`; PR mode ignores the parameter and always runs synchronously.
+
+### Token permissions
+
+PR mode uses one token to clone, push and open PRs. Give it only the least permission needed on the target repo:
+
+| Platform | Permission |
+|---|---|
+| GitHub | `contents: write` + `pull_requests: write` |
+| GitLab | `api` scope |
+
+On GitLab the `api` scope grants everything within the token's reach, so use a Project Access Token limited to one project, not a personal token. How to create and configure the token is in the [VCS integration guide](../vcs-integration-guide.md) (Chinese).
+
+The token lives in a Kubernetes Secret and the chart injects it as an environment variable; it is not written to the repo URL, a ConfigMap or the disk. Without a token or a target repo, tenant-api refuses to start; an invalid token only logs a warning at startup.
+
+### Example: two writes in a row to one tenant in PR mode
+
+Helm values:
 
 ```yaml
-groups:
-  - name: platform-admins
-    tenants: ["*"]
-    permissions: [read, write, admin]
-  - name: db-operators
-    tenants: ["db-a-*", "db-b-*"]
-    permissions: [read, write]
+gitRepoUrl: https://github.com/org/repo.git
+writeBack:
+  mode: pr-github
+  baseBranch: main
+  github:
+    repo: org/repo
+    targetBranch: main
+  token:
+    secretName: tenant-api-forge-token   # an existing Secret, key name: token
 ```
 
-`name` is the IdP group name, i.e. the value oauth2-proxy puts in `X-Forwarded-Groups`; `tenants` can hold full tenant IDs, `*`, or prefix patterns (`db-a-*`). Result: a user whose `X-Forwarded-Groups` contains `db-operators` can read and write tenants whose ID starts with `db-a-` or `db-b-`, and no others.
+`alice@example.com` sets `db-a-prod` to silence critical:
 
-The parsed `_rbac.yaml` is stored behind an atomic pointer (`sync/atomic.Pointer`), so handlers read it without locking; a background loop periodically compares the file's SHA-256 and only re-parses and swaps it in when the content changed — the same pattern as threshold-exporter's config hot reload.
+```text
+PUT /api/v1/tenants/db-a-prod
 
-### Example: batch operation response
+tenants:
+  db-a-prod:
+    _silent_mode: "critical"
+```
 
-`POST /api/v1/tenants/batch` with two operations, where the first succeeds and the second hits a concurrent-write conflict. The default synchronous mode returns:
+The answer is 200; the configuration is not in effect yet:
 
 ```json
 {
-  "status": "completed",
-  "task_id": "3f9c2b7e8a1d4c60b5e7f2a9d8c41e06",
-  "results": [
-    {"tenant_id": "db-a-prod", "status": "ok"},
-    {"tenant_id": "db-b-staging", "status": "error", "message": "conflict: retry after refresh"}
-  ],
-  "summary": "1 succeeded, 1 failed"
+  "status": "pending_review",
+  "tenant_id": "db-a-prod",
+  "pr_url": "https://github.com/org/repo/pull/42",
+  "pr_number": 42,
+  "message": "PR/MR created. Configuration will take effect after merge."
 }
 ```
 
-In direct write-back mode, `?async=true` returns 202 and a `task_id` instead, and the result is fetched with `GET /api/v1/tasks/{id}`; PR write-back mode ignores `?async=true`. `async` takes only `true` or `false`; an empty value or any other (`1`, `TRUE`) is a 400 in either mode.
+Sending it again before PR #42 is merged gets a 409 (it also carries a request ID, left out here):
 
-## Rationale
-
-### Why Go instead of Python?
-
-threshold-exporter's core config parsing logic (`ValidateTenantKeys`, `ResolveAt`, `ParseConfigFile`) is all in Go. Writing the API server in Go allows a direct `import "github.com/vencil/threshold-exporter/pkg/config"`, so key validation shares its source with the exporter. That does not make it match `da-tools validate-config`: that tool is Python (`validate_config.py`), and the two reject different sets (see [config-driven](../design/config-driven.en.md)). Writing the API in Python would mean maintaining two schema validators side by side.
-
-### Why no database?
-
-The Git repo is already the single source of configuration. A database would create a state-synchronization problem between Git and the database, adding complexity and failure points. commit-on-write keeps a complete audit trail, and the configuration at any point in time can be rebuilt from `git log`, which is the core of GitOps.
-
-### Why oauth2-proxy instead of validating JWTs ourselves?
-
-A JWT is the token an IdP issues after sign-in, carrying the user's identity; validating it ourselves would mean handling signatures, expiry, and the differences between IdPs inside tenant-api.
-
-oauth2-proxy supports the mainstream IdPs (GitHub, Google, Azure AD, generic OIDC). The sign-in flow is left to it, and tenant-api's authorization reads only the identity headers it injects. This keeps authentication apart from business logic and matches the common Kubernetes pattern of doing authentication at the ingress layer.
+```json
+{
+  "code": "PENDING_PR_EXISTS",
+  "error": "pending_pr_exists",
+  "existing_pr_url": "https://github.com/org/repo/pull/42",
+  "message": "A pending PR/MR for db-a-prod already exists or is being created. Merge or close it first.",
+  "pr_number": 42
+}
+```
 
 ## Consequences and known limitations
 
 **What we get**
 
-- **Better operating experience**: domain experts manage tenants through the Portal UI without editing YAML directly.
-- **A unified audit trail**: every config change uses the operator's email as the git commit author and can be traced.
-- **Validation before the write**: the API runs `ValidateTenantKeys()` before committing, and configuration errors are reported immediately.
-- **Fine-grained permissions**: `_rbac.yaml` can restrict a team to the subset of tenants it is responsible for.
-- **The Portal still displays data when the API is unavailable**: it falls back to the static `platform-data.json` and then to built-in demo data.
+- Domain experts manage tenants through a page, and configuration errors are stopped before the write.
+- Every change stays in Git history with the operator as author; PR mode adds the reviewers, approvals and discussion.
+- Environments that need review reuse GitHub's / GitLab's review and CI instead of building an approval flow.
 
-**What we accept**
+**What PR mode costs**
 
-- **OAuth setup**: the first deployment requires creating an OAuth application in the IdP (GitHub, Google, and so on) and configuring its callback URL.
-- **One more network hop**: the request path becomes Portal → oauth2-proxy → tenant-api → Git.
-- **Dependence on the git binary**: the API calls `git` through `os/exec`, so the container must have git. The runtime image is based on alpine and installs it with `apk add git`.
+- **Eventual consistency**: a successful write is not yet in effect, and the UI has to tell "in effect" from "pending review".
+- **The page still shows the old value after a merge**: tenant-api's local base is synced only when the pod starts, so the read API shows the new value only once the pod has been recreated. Branches are always cut from the latest remote base, but `PUT` replaces the tenant's file whole: a PR submitted on top of the old values shown on the page reverts the merged change, so reviewers must read the diff. Batch writes change only the keys they name and do not have this problem.
+- **Dependence on an external platform**: while GitHub / GitLab is unavailable, tenant configuration cannot be written; the answer is 503, asking to retry later. A token without enough permission gets a 403 instead; retrying does not help, the token has to be replaced.
+- **A branch without a PR may stay on the remote**: a failed push answers 503 `GIT_PUSH_FAILED` and opens no PR. When a push times out although the remote accepted it, or the push succeeds but opening the PR fails, a branch starting with `tenant-api/` stays on the remote; tenant-api does not clean it up, an operator has to delete it.
+- **"One open PR" has two gaps**:
+  - Batch writes (`/tenants/batch` and `/groups/{id}/batch`) do not make this check, so a batch may open another PR for a tenant that already has one.
+  - Which tenants a batch PR covers is recorded only in memory. After tenant-api restarts, single writes no longer recognize batch PRs opened before the restart.
+- **Git conflicts caused outside the API are not handled**: for example someone pushing a commit to the PR branch by hand. Conflicts on GitLab MRs are logged and counted in a metric; GitHub's PR list does not carry this information, so they go undetected.
+- **Custom alerts cannot be edited from the page**: in PR mode that endpoint answers 501, and the change has to go through your own PR flow.
 
-**Conflicts between concurrent writes**
+**What direct mode costs**
 
-Several operators writing the same tenant's config at the same time can conflict. API writes are serialized by the writer lock; after the commit, its parent is compared with the HEAD recorded before the write, and a mismatch returns 409. By then the write is **already committed and is not rolled back** ([#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)). A change made by someone else between the read and the write (a lost update) is caught only by the `X-DA-Base-Hash` precondition (optional on `PUT /tenants/{id}`, required on custom-alerts): the request carries the hash it got when reading, and if the file has changed since, the API returns 409. This header only works in direct write-back mode.
+- There is no review, and writes never leave tenant-api's working tree.
+- When someone commits to the same working tree outside tenant-api at the same time, the write gets a 409 `CONFLICT` and nothing is written; refresh and retry. The exception is a batch write: a 409 with `committed: true` means the commit was made and only the finishing steps were left undone. Do not resend it; read the state again first.
+- A `PUT` without `X-DA-Base-Hash` overwrites whatever someone else changed in between.
 
 **Out of scope**
 
+- Only tenants kept one per file at the root of conf.d/ can be written. A tenant declared in a subdirectory or a shared file can be read, but a write gets a 409 `TENANT_GIT_MANAGED`; change it in Git directly.
 - Permissions are per tenant; there are no field-level permissions.
+
+## Alternatives considered
+
+| Option | Why not |
+|---|---|
+| Keep the configuration in a database | Git is already the single source; a database would mean keeping the two in sync. Git history can already restore the configuration at any point in time |
+| Build our own approval queue, or merge automatically with a Git hook | Rebuilds the review, approval and CI integration GitHub / GitLab already have, at a high maintenance cost |
+| Only cut a branch and let the operator open the PR in Git | The operator has to leave the page and finish by hand, which is easily forgotten |
+| Write to a write-ahead log first, then apply | Tenant configuration does not need database-grade durability |
+| Write tenant-api in Python | Two sets of config validation to maintain, one in Go and one in Python |
+| Push config changes to the browser in real time | The page re-reads when it needs to; write conflicts are decided at the moment of the write and do not rely on push |
 
 ## Implementation
 
-- `components/tenant-api/` — the API server
-- `components/threshold-exporter/app/pkg/config/` — the shared config parsing package
+- `components/tenant-api/internal/gitops/` — writing, committing and pushing in both modes
+- `components/tenant-api/internal/platform/`, `internal/github/`, `internal/gitlab/` — opening PRs and the list of open PRs
+- `components/tenant-api/internal/handler/` — the write, batch and `/prs` endpoints
 - `components/tenant-api/internal/rbac/` — loading `_rbac.yaml` and permission checks
-- `components/tenant-api/internal/gitops/writer.go` — commit-on-write and conflict detection
-- `components/tenant-api/internal/async/` — the worker pool for async batch operations
-- `tools/portal/src/interactive/tools/tenant-manager.jsx` — the Portal frontend
+- `writeBack` in `helm/tenant-api/values.yaml` — mode, target repo and token
 
 ## Related
 
-| ADR | Relationship |
-|-----|-------------|
-| [ADR-001: Notification-Layer Inhibition](001-severity-dedup-via-inhibit.en.md) | The flag-metric pattern (a metric fixed at 1 that only signals that some state holds) extends to the API server's operational monitoring metrics |
-| [ADR-007: Cross-Domain Routing Profiles and Domain Policies](007-cross-domain-routing-profiles.en.md) | The API's `PUT /tenants/{id}` must understand and preserve the `_routing` field |
-| [ADR-008: Operator-Native Integration Path](008-operator-native-integration-path.en.md) | CRD (Kubernetes custom resource) changes on the Operator path do not go through the API and keep using the CLI toolchain |
-| [ADR-010: Multi-Tenant Grouping Architecture](010-multi-tenant-grouping.en.md) | Adds custom groups on top of this API |
-| [ADR-011: PR-based Write-back Mode](011-pr-based-write-back.en.md) | Adds a write-back mode that opens a PR instead of committing directly |
-
-- [`governance-security.md` configuration validation and compliance](../governance-security.en.md#configuration-validation-and-compliance) — how validation is split between Go and Python
-- [oauth2-proxy documentation](https://oauth2-proxy.github.io/oauth2-proxy/) — IdP configuration reference
-- [swaggo/swag](https://github.com/swaggo/swag) — Go annotations → swagger.yaml
+- [ADR-023](023-write-plane-single-writer-invariant.en.md) — a single writer, fetching the latest base before a write, load shedding
+- [ADR-027](027-tenant-api-caller-identity.en.md) — how the caller's identity is established
+- [ADR-036](036-single-parser-effective-config.en.md) — the generator judges the whole config tree before a write
+- [ADR-300](300-runtime-state-lives-in-a-configmap-state-store.en.md) — runtime state that is not written back to Git
+- [ADR-008](008-operator-native-integration-path.en.md) — the Operator path
+- [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) — all endpoints and environment variables

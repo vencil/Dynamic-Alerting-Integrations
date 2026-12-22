@@ -1,4 +1,4 @@
-tenant-api installed — ADR-009 Tenant Manager CRUD API.
+tenant-api installed (ADR-009: tenant config is written back to Git).
 
   Service   : {{ include "tenant-api.name" . }}.{{ .Release.Namespace }}.svc
   Write mode: single-writer (replicaCount={{ .Values.replicaCount }}, strategy Recreate)
