@@ -83,7 +83,8 @@ run_delta() { # <dir> <prev_body_or_-> ; echoes script output
 # must read this slice, not the whole output — the refreshed BODY legitimately
 # restates every known CVE, so a whole-output grep would pass on findings that
 # were never actually announced.
-comment_of() { sed -n '/DRY_RUN gh issue comment/,$p'; }
+# The body edit may follow the comment (#5024), so the slice ends there.
+comment_of() { awk '/DRY_RUN gh issue edit/{p=0} /DRY_RUN gh issue comment/{p=1} p'; }
 
 # --- Case 5: identical finding set → silent refresh, NO comment ---
 d5="$WORK/d5"; mkdir -p "$d5"; mkfrag_cve "$d5" alpha CVE-2026-1111 CVE-2026-2222
@@ -401,5 +402,50 @@ echo "ok: partial (NO-ANSWER ref → undetermined for that ref only)"
 # --- Opt-in: without EXISTENCE_REPORT the other buckets' marker is unchanged ---
 echo "$out17" | grep -q "unresolved=" && fail "a bucket without EXISTENCE_REPORT must not grow an unresolved= field"
 echo "ok: opt-in (no EXISTENCE_REPORT → marker and wording as before)"
+
+# ── A comment that fails is delivered by the next run (#5024) ─────────────────
+# DRY_RUN cannot express a failing call, so this drives the real path against a
+# stub `gh` whose issue body persists between runs, as GitHub's does.
+stub="$WORK/stub"; mkdir -p "$stub/bin"
+cat > "$stub/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "issue list") echo 42 ;;
+  "issue view") cat "$STUB_DIR/body" ;;
+  "issue edit"|"issue comment")
+    verb="$2"; body=""
+    while [ $# -gt 0 ]; do [ "$1" = "--body" ] && body="$2"; shift; done
+    if [ "$verb" = comment ]; then
+      [ "${STUB_COMMENT_FAILS:-0}" = 1 ] && { echo "HTTP 502" >&2; exit 1; }
+      printf '%s\n' "$body" >> "$STUB_DIR/comments"
+    else
+      printf '%s\n' "$body" > "$STUB_DIR/body"
+    fi ;;
+esac
+STUB
+chmod +x "$stub/bin/gh"
+run_stub() { # <frags_dir> <comment_fails 0|1>
+  PATH="$stub/bin:$PATH" STUB_DIR="$stub" STUB_COMMENT_FAILS="$2" GITHUB_STEP_SUMMARY=/dev/null \
+  DO_FILE=true REPO=o/r RUN_URL=http://run \
+    bash "$SCRIPT" "$1" nightly-cve "T" 1 "self-built component" >"$stub/out" 2>&1
+}
+for baseline in marker none; do
+  if [ "$baseline" = marker ]; then mkbody_t "$stub/body" 0 1 "alpha/CVE-2026-1111"
+  else echo "a body without a marker" > "$stub/body"; fi
+  : > "$stub/comments"
+  run_stub "$d6" 1 && fail "undelivered/$baseline: a failed comment must turn the run red; got: $(cat "$stub/out")"
+  [ -s "$stub/comments" ] && fail "undelivered/$baseline: the stub must have refused the comment"
+  grep -q "CVE-2026-9999" "$stub/body" || fail "undelivered/$baseline: the body must still be refreshed; got: $(cat "$stub/body")"
+  run_stub "$d6" 0 || fail "undelivered/$baseline: the retry must be green; got: $(cat "$stub/out")"
+  grep -q "alpha/CVE-2026-9999" "$stub/comments" \
+    || fail "undelivered/$baseline: the retry must deliver the lost notification; got: $(cat "$stub/out")"
+  # With a readable baseline the retry reports the same delta, not everything as new.
+  [ "$baseline" = marker ] && grep -q "alpha/CVE-2026-1111\|without a comparable baseline" "$stub/comments" \
+    && fail "undelivered/marker: the previous marker must survive the failed comment; got: $(cat "$stub/comments")"
+  : > "$stub/comments"
+  run_stub "$d6" 0 || fail "undelivered/$baseline: the third run must be green; got: $(cat "$stub/out")"
+  [ -s "$stub/comments" ] && fail "undelivered/$baseline: once delivered it must stay silent; got: $(cat "$stub/comments")"
+  echo "ok: undelivered/$baseline (failed comment → red, body refreshed, next run notifies, then silent)"
+done
 
 echo "PASS: all file_cve_report.sh cases"

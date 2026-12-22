@@ -1,4 +1,4 @@
-# promtool unit test — 逐叢集的存在判定：`_expected_exporters` 的 `kind@cluster`（#4097，ADR-006 契約第 6 點）。
+# promtool unit test — 逐叢集的存在判定：`_expected_exporters` 的 `kind@cluster`（#4097，ADR-004 契約第 6 點）。
 # Run: promtool test rules tests/rulepacks/rule-pack-liveness-per-cluster_test.yaml
 #
 # 對象：rule-pack-liveness.yaml 的 TenantExporterAbsent（Rule A）、TenantExporterUndeclared

@@ -9,7 +9,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./010-multi-tenant-grouping.md)
 
-**Decision in brief**: custom groups are defined in `_groups.yaml` (now kept in tenant-api's state store, not in conf.d/; see Status), with members given as an explicit list of tenant IDs; they are managed through tenant-api's group API, and writes of group definitions do not go through a PR (see [ADR-011](011-pr-based-write-back.md)). Members are added and removed one at a time with `PUT`/`DELETE /api/v1/groups/{id}/members/{tenant}`; a PUT of the group itself only creates a group or edits its label, description and filters. In addition, tenant `_metadata` gains fields such as environment, region, and domain for filtering in the API and UI; these fields are not added as labels of `tenant_metadata_info`. Which exporters a tenant runs is not metadata: it is declared in the top-level `_expected_exporters`.
+**Decision in brief**: custom groups are defined in `_groups.yaml` (now kept in tenant-api's state store, not in conf.d/; see Status), with members given as an explicit list of tenant IDs; they are managed through tenant-api's group API, and writes of group definitions do not go through a PR (see [ADR-011](011-pr-based-write-back.en.md)). Members are added and removed one at a time with `PUT`/`DELETE /api/v1/groups/{id}/members/{tenant}`; a PUT of the group itself only creates a group or edits its label, description and filters. In addition, tenant `_metadata` gains fields such as environment, region, and domain for filtering in the API and UI; these fields are not added as labels of `tenant_metadata_info`. Which exporters a tenant runs is not metadata: it is declared in the top-level `_expected_exporters`.
 
 ## Status
 
@@ -45,7 +45,7 @@ tenant-api already offered single-tenant CRUD and batch operations, but once the
 
 - Groups are a UI and API concept and **do not affect how Prometheus metrics are produced**.
 - Group definitions need version control (Git) and support for several people working at once (conflict detection).
-- Reuse the Git write-back pattern of [ADR-009](009-tenant-manager-crud-api.md) instead of introducing a new persistence layer.
+- Reuse the Git write-back pattern of [ADR-009](009-tenant-manager-crud-api.en.md) instead of introducing a new persistence layer.
 
 ## Decision
 
@@ -68,7 +68,7 @@ Properties of the new fields:
 
 - **All optional**: omitting a field equals an empty value, so existing configs keep working.
 - **Not added to `tenant_metadata_info`**: they do not become labels of that metric, which avoids a cardinality blow-up.
-- **Which exporters a tenant runs is not a metadata field**: it is declared in the tenant's top-level `_expected_exporters`, a list of exporter kinds (for example `[mariadb, redis, nginx]`; a kind is a Rule Pack that has a presence metric). For each declared kind the exporter emits one `tenant_expected_exporter{tenant, pack}` series (value 1), which liveness checks use to tell, per kind, whether that exporter is missing — so declaring a kind turns its absence alert on. When a tenant runs in several clusters, an entry can be written `kind@cluster` (for example `[mariadb@east, mariadb@west, redis]`): the series the exporter emits for such an entry has one more label, `expected_cluster`, and absence is then judged per cluster — any declared cluster with no exporter of that kind reporting raises the alert; with the kind alone, one cluster having it counts as present. One kind is written one way or the other. How a cluster is identified, and where this judgement holds, is in "One tenant in several clusters" of [ADR-006](./006-tenant-mapping-topologies.en.md). `_metadata.db_type` used to do this as a second job: one field was both a UI grouping string and the liveness declaration, nothing judged its value, and it could not declare an exporter that is no database (nginx, a JVM). That field is removed; a config that still writes it is refused with a message naming the line to write instead. tenant-api and the UI can still filter by the declared kinds (`mariadb` finds a tenant declaring `mariadb@east`), and show an entry as it is written.
+- **Which exporters a tenant runs is not a metadata field**: it is declared in the tenant's top-level `_expected_exporters`, a list of exporter kinds (for example `[mariadb, redis, nginx]`; a kind is a Rule Pack that has a presence metric). For each declared kind the exporter emits one `tenant_expected_exporter{tenant, pack}` series (value 1), which liveness checks use to tell, per kind, whether that exporter is missing — so declaring a kind turns its absence alert on. When a tenant runs in several clusters, an entry can be written `kind@cluster` (for example `[mariadb@east, mariadb@west, redis]`): the series the exporter emits for such an entry has one more label, `expected_cluster`, and absence is then judged per cluster — any declared cluster with no exporter of that kind reporting raises the alert; with the kind alone, one cluster having it counts as present. One kind is written one way or the other. How a cluster is identified, and where this judgement holds, is in "One tenant in several clusters" of [ADR-004](./004-federation-central-exporter-first.en.md). `_metadata.db_type` used to do this as a second job: one field was both a UI grouping string and the liveness declaration, nothing judged its value, and it could not declare an exporter that is no database (nginx, a JVM). That field is removed; a config that still writes it is refused with a message naming the line to write instead. tenant-api and the UI can still filter by the declared kinds (`mariadb` finds a tenant declaring `mariadb@east`), and show an entry as it is written.
 - **environment and domain can also scope permissions**: rules in `_rbac.yaml` can use `environments` and `domains` to narrow what they apply to.
 - **Readable on both sides**: both the Go `TenantMetadata` struct and the Python `generate_tenant_metadata.py` understand these fields.
 
@@ -214,6 +214,6 @@ Structured fields (environment, domain) suit UI filtering better than free-form 
 
 ## Related
 
-- [ADR-009: Tenant Manager CRUD API Architecture](009-tenant-manager-crud-api.md) — the foundation of the group API
-- [ADR-007: Cross-Domain Routing Profiles and Domain Policies](007-cross-domain-routing-profiles.md) — the `_routing` schema
-- [ADR-011: PR-based Write-back Mode](011-pr-based-write-back.md) — in PR mode a group batch operation becomes a single PR
+- [ADR-009: Tenant Manager CRUD API Architecture](009-tenant-manager-crud-api.en.md) — the foundation of the group API
+- [ADR-007: Cross-Domain Routing Profiles and Domain Policies](007-cross-domain-routing-profiles.en.md) — the `_routing` schema
+- [ADR-011: PR-based Write-back Mode](011-pr-based-write-back.en.md) — in PR mode a group batch operation becomes a single PR

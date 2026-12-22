@@ -16,10 +16,12 @@
 # prom-label-proxy | vm-cluster | victorialogs
 #   prom-label-proxy — inject the verified tenant id as a trusted header
 #                      and forward to the federation-proxy service (IV-2a).
-#   vm-cluster       — rewrite the path to /select/<tenant_id>/prometheus/
+#   vm-cluster       — rewrite /api/v1/ to /select/<tenant_id>/prometheus/api/v1/
 #                      and forward to a VictoriaMetrics cluster vmselect
 #                      (ADR-020: VM-cluster isolation is accountID routing,
-#                      done here rather than by a Layer 3 proxy).
+#                      done here rather than by a Layer 3 proxy). Any other path
+#                      gets 403, and so does a tenant id that is not itself an
+#                      accountID (a decimal number 1..4294967295).
 #   victorialogs     — tenant LOG query (ADR-021). Inject the verified
 #                      numeric AccountID + ProjectID header pair (VictoriaLogs
 #                      native tenancy) and forward to the VictoriaLogs store.

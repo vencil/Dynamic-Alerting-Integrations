@@ -68,7 +68,7 @@ tenants:
                                (bad:30m > <min_events>*6)        # slow burn
 ```
 
-同一個租戶在多個叢集時，比值與壞事件數逐叢集計算，三個條件要在同一個叢集同時成立；`da_cluster` 是叢集身分的 label，見 [ADR-006](./006-tenant-mapping-topologies.md)。序列沒有這個 label 時（單一 Prometheus）與 `by(tenant)`／`on(tenant)` 相同。
+同一個租戶在多個叢集時，比值與壞事件數逐叢集計算，三個條件要在同一個叢集同時成立；`da_cluster` 是叢集身分的 label，見 [ADR-004](./004-federation-central-exporter-first.md)。序列沒有這個 label 時（單一 Prometheus）與 `by(tenant)`／`on(tenant)` 相同。
 
 以 `objective: "99.9"`、`slo_period: 30d` 為例：exporter 送出 `thr_crit = 14.4 × 0.001 = 0.0144`、`thr_warn = 6 × 0.001 = 0.006`，兩者都是 `user_threshold{severity}` 序列。
 

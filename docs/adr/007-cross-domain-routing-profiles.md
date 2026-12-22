@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-03-16
-updated_at: 2026-11-24
+updated_at: 2026-12-21
 ---
 # ADR-007: 跨域路由設定檔與域策略
 
@@ -17,13 +17,7 @@ updated_at: 2026-11-24
 
 ## 狀態
 
-✅ **Accepted**（v2.1.0）。
-
-2026-09-28 修訂：profile 與 domain policy 以所在子樹為範圍，profile 名稱全樹唯一，policy 疊加判定（見「階層式 conf.d 下的範圍」）。
-
-2026-10-16 修訂：domain policy（含 `require_critical_escalation`）與解析後 routing 的檢查只由路由產生器做，da-guard 與 tenant-api 不再各有一份。
-
-2026-11-24 修訂：改寫為現行行為；拿掉不存在的 CLI 旗標（`--audit`、`--resolve-profiles`、`--check-policies`）。
+**Accepted**（2026-03-16）
 
 ## 決策
 
@@ -89,7 +83,7 @@ FAIL: 2 error(s) found (listed above)
 ### Routing profile
 
 - **欄位與租戶的 `_routing` 相同**：`routing-profiles.schema.json` 直接引用 `tenant-config.schema.json#/definitions/routing`，不另寫一份。
-- **淺合併**：租戶 `_routing` 寫了哪個頂層鍵，就整份取代 profile 的同名鍵，`routes` 與 `overrides` 也一樣。要讓某個租戶不用 profile 的 `routes`，寫 `routes: []`。不引用 profile 的租戶行為不變。
+- **淺合併**：租戶 `_routing` 寫了哪個頂層鍵，就整份取代 profile 的同名鍵，`routes` 與 `overrides` 也一樣。要讓某個租戶不用 profile 的 `routes`，寫 `routes: []`。不引用 profile 的租戶，合併就是 `_routing_defaults` → 租戶 `_routing`。
 - **`routes`（依 label 分流的子路由）**：每條 `match` 只做 label 等值比對（全部相等才命中），不支援 regex 與 `continue`。每條產成租戶主路由底下的一條子路由，排在 `overrides` 之後，所以比對順序是 `overrides` → `routes` → 主路由自己的 receiver，先命中者勝。子路由沒寫的 `group_wait`／`group_interval`／`repeat_interval`／`group_by` 沿用主路由，有寫的走與主路由相同的時間護欄。receiver 名稱是 `tenant-<id>-route-<i>`。不合法的條目（`match` 為空、label 名不合法、值不是字串、含不支援的鍵）以 WARN 略過，`--validate` 因此失敗。`_routing_defaults` 不接受 `routes`。
 
 ### Domain policy
@@ -105,18 +99,18 @@ FAIL: 2 error(s) found (listed above)
 
 - **profile 對所在子樹可見**：租戶解析 `_routing_profile: X` 時，找自己這一層或祖先層定義的 profile。profile 名稱**整棵樹唯一**：同一個名稱定義在兩個檔案是錯誤（根目錄同時有 `.yaml` 與 `.yml` 撞名也算），訊息點名兩個檔案，產生器結束碼 2。
 - **policy 只作用於所在子樹**：子樹 policy 的 `tenants:` 點名子樹外的租戶是錯誤（`--strict` 下 ERROR，否則 WARN），訊息與「到處都找不到這個租戶」分開。不同層級的 policy **疊加判定**：租戶必須滿足每一條適用於它的 policy，所以子樹只能收緊。
-- **合併順序不變**：`_routing_defaults` 改由各目錄層組成的鏈提供，`_routing_enforced` 只認根目錄；規格見 [ADR-017 §9](017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。tenant-api 只服務根目錄的租戶檔；寫入時的 policy 判定由產生器對整棵樹做。
+- **合併順序不變**：`_routing_defaults` 改由各目錄層組成的鏈提供，`_routing_enforced` 只認根目錄；規格見 [ADR-017 §9](017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。tenant-api 只寫根目錄裡以租戶命名的租戶檔，子目錄裡的租戶經 tenant-api 唯讀、寫入被拒（409）；寫入時的 policy 判定由產生器對整棵樹做。
 
 ### 相關工具
 
 - `check_routing_profiles.py`（pre-commit）：profile 引用存在、policy 的租戶清單一致。
-- `explain_route.py --show-profile-expansion`：列出 profile 展開前後的差異與實際產出的子路由。
+- `explain_route.py --show-profile-expansion`：列出每個 profile 的內容與引用它的租戶，並標出引用了不存在 profile 的租戶。
 - `scaffold_tenant.py --routing-profile`：新租戶直接引用 profile。
 - `da-tools opa-evaluate`：以 Rego 定義額外的策略（與 domain policy 並存）。
 
 ## 後果與已知限制
 
-- **路由變更從 O(N) 變成 O(1)**：N 個租戶共用一個 profile，改 profile 即全部生效。
+- **改一處就夠**：N 個租戶共用一個 profile，改 profile 即全部生效，不必改 N 個檔。
 - **合規可機器驗證**：平台工程師宣告「金融域不得用 Slack」，由產生器與 CI 執行，不靠人工審查。
 - **policy 的 `tenants` 清單要手動維護**，與實際的租戶檔同步；租戶到千級時會帶來合併衝突。以 regex 或前綴比對租戶（`tenant_matchers`）尚未實作，見下方延後項。
 - **合併順序要寫清楚**：`_routing_defaults` → profile → 租戶 `_routing`，`_routing_enforced` 在合併之外。
@@ -134,8 +128,7 @@ FAIL: 2 error(s) found (listed above)
 
 ## 相關
 
-- [ADR-001](001-severity-dedup-via-inhibit.md) —— 嚴重度去重的 inhibit 規則，與路由互補
-- [ADR-001](001-severity-dedup-via-inhibit.md) —— sentinel 告警
+- [ADR-001](001-severity-dedup-via-inhibit.md) —— 嚴重度去重與 sentinel 告警的 inhibit 規則，與路由互補
 - [ADR-006](006-tenant-mapping-topologies.md) —— 租戶映射拓撲
 - [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md)、[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) —— 目錄階層與繼承
 - [ADR-036](036-single-parser-effective-config.md) —— 誰判路由

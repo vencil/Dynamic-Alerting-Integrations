@@ -61,7 +61,7 @@ What is checked, in every git-tracked text file:
    its link), a line break between them included, is a finding: such a form
    is checked against nothing, so it goes stale unseen (#5054). Write the
    section instead: ``ADR-017 §9``; a numbered list item inside a section as
-   ``ADR-006 §Contract item 4`` (or its Chinese form), which check 3
+   ``ADR-004 §Contract item 4`` (or its Chinese form), which check 3
    verifies. Not yet a finding: ``step N`` (and its Chinese form), the
    rollout steps in ADR-036 §7's table.
 

@@ -11,13 +11,7 @@ lang: en
 
 ## Status
 
-✅ **Accepted** (v2.1.0).
-
-Revised 2026-09-28: profiles and domain policies are scoped to the subtree they sit in, profile names are unique across the tree, and policies stack (see "Scope in a hierarchical conf.d").
-
-Revised 2026-10-16: domain policies (including `require_critical_escalation`) and the checks on resolved routing are made by the route generator only; da-guard and tenant-api no longer keep a copy each.
-
-Revised 2026-11-24: rewritten to describe current behavior; CLI flags that do not exist (`--audit`, `--resolve-profiles`, `--check-policies`) removed.
+**Accepted** (2026-03-16)
 
 ## Decision
 
@@ -83,7 +77,7 @@ As the number of tenants grew, routing settings were duplicated widely: several 
 ### Routing profiles
 
 - **The same fields as a tenant's `_routing`**: `routing-profiles.schema.json` references `tenant-config.schema.json#/definitions/routing` directly instead of keeping a second copy.
-- **Shallow merge**: a top-level key the tenant's `_routing` writes replaces the profile's key of the same name as a whole, `routes` and `overrides` included. To drop a profile's `routes` for one tenant, write `routes: []`. A tenant that references no profile behaves as before.
+- **Shallow merge**: a top-level key the tenant's `_routing` writes replaces the profile's key of the same name as a whole, `routes` and `overrides` included. To drop a profile's `routes` for one tenant, write `routes: []`. For a tenant that references no profile, the merge is `_routing_defaults` → the tenant's `_routing`.
 - **`routes` (sub-routes split by label)**: each `match` only compares labels for equality (all must match) — no regex, no `continue`. Each becomes a sub-route under the tenant's main route, after the `overrides`, so matching goes `overrides` → `routes` → the main route's own receiver, first match wins. A sub-route's unset `group_wait` / `group_interval` / `repeat_interval` / `group_by` follow the main route, and the ones it sets go through the same timing guardrails. Receiver names are `tenant-<id>-route-<i>`. An invalid entry (an empty `match`, an invalid label name, a non-string value, an unsupported key) is skipped with a WARN, which fails `--validate`. `_routing_defaults` does not take `routes`.
 
 ### Domain policies
@@ -99,18 +93,18 @@ In a hierarchical conf.d ([ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en
 
 - **A profile is visible to its subtree**: resolving `_routing_profile: X`, a tenant looks at profiles defined on its own level or an ancestor's. Profile names are **unique across the whole tree**: one name defined in two files is an error (a `.yaml` and a `.yml` at the root clashing counts too), the message names both files, and the generator exits 2.
 - **A policy applies only to its subtree**: a subtree policy whose `tenants:` names a tenant outside the subtree is an error (ERROR under `--strict`, WARN otherwise), worded apart from "this tenant is found nowhere". Policies on different levels **stack**: a tenant must satisfy every policy that applies to it, so a subtree can only tighten.
-- **The merge order is unchanged**: `_routing_defaults` is supplied by the chain of directory levels and `_routing_enforced` is read only at the root; see [ADR-017 §9](017-defaults-yaml-inheritance-dual-hash.en.md#9-routing-settings-are-inherited-level-by-level-along-directories). tenant-api serves only the tenant files at the root; the policy verdict on a write is the generator's, over the whole tree.
+- **The merge order is unchanged**: `_routing_defaults` is supplied by the chain of directory levels and `_routing_enforced` is read only at the root; see [ADR-017 §9](017-defaults-yaml-inheritance-dual-hash.en.md#9-routing-settings-are-inherited-level-by-level-along-directories). tenant-api writes only the tenant files at the root that are named after their tenant; a tenant in a subdirectory is read-only through tenant-api and a write to it is refused (409). The policy verdict on a write is the generator's, over the whole tree.
 
 ### Related tools
 
 - `check_routing_profiles.py` (pre-commit): profile references exist and policy tenant lists are consistent.
-- `explain_route.py --show-profile-expansion`: shows the routing before and after the profile is expanded, and the sub-routes actually rendered.
+- `explain_route.py --show-profile-expansion`: lists each profile's contents and the tenants that reference it, and flags tenants that reference a profile that does not exist.
 - `scaffold_tenant.py --routing-profile`: a new tenant references a profile directly.
 - `da-tools opa-evaluate`: additional policies written in Rego (alongside domain policies).
 
 ## Consequences and known limits
 
-- **A routing change goes from O(N) to O(1)**: N tenants share one profile, and changing the profile changes them all.
+- **One change is enough**: N tenants share one profile, and changing the profile changes them all, instead of editing N files.
 - **Compliance is machine-checked**: a platform engineer declares "the finance domain may not use Slack", and the generator and CI enforce it instead of human review.
 - **A policy's `tenants` list is maintained by hand** and must follow the tenant files; at thousands of tenants it brings merge conflicts. Matching tenants by regex or prefix (`tenant_matchers`) is not implemented; see the deferred items.
 - **The merge order has to be documented**: `_routing_defaults` → profile → the tenant's `_routing`, with `_routing_enforced` outside the merge.
@@ -128,8 +122,7 @@ In a hierarchical conf.d ([ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en
 
 ## Related
 
-- [ADR-001](001-severity-dedup-via-inhibit.en.md) — inhibit rules for severity dedup, complementary to routing
-- [ADR-001](001-severity-dedup-via-inhibit.en.md) — sentinel alerts
+- [ADR-001](001-severity-dedup-via-inhibit.en.md) — inhibit rules for severity dedup and sentinel alerts, complementary to routing
 - [ADR-006](006-tenant-mapping-topologies.en.md) — tenant mapping topologies
 - [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md), [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) — directory hierarchy and inheritance
 - [ADR-036](036-single-parser-effective-config.en.md) — who judges routing

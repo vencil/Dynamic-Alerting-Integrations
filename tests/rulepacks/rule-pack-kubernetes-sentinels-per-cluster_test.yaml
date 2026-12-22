@@ -1,4 +1,4 @@
-# promtool unit test — the two kubernetes "inert config" sentinels, judged per cluster (#4097, ADR-006).
+# promtool unit test — the two kubernetes "inert config" sentinels, judged per cluster (#4097, ADR-004).
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-sentinels-per-cluster_test.yaml
 #
 # One tenant in clusters east and west. What the configuration needs is there
@@ -61,7 +61,7 @@
 #   V8  the recordings as HA pairs deliver them over federation (job /
 #       instance / prometheus_replica) → one alert per cluster, da_cluster only.
 #
-# The premise both rules rest on, and what happens when it is broken (ADR-006
+# The premise both rules rest on, and what happens when it is broken (ADR-004
 # "Known limitations of one tenant in several clusters"): the two recordings of one cluster carry the same da_cluster.
 #   XD1 ⚠ LIMITATION: running pods labelled east, volume-stats with no
 #       da_cluster → fires for east although the tenant is fine (main: silent).

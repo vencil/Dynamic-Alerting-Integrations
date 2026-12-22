@@ -104,7 +104,7 @@ tenants:
 
 **平台功能的代價。** 這道限制沒有擋掉平台目前需要的任何東西，但不是「零」：平台自己的 annotation 現在就用了一個查詢函式，以固定模板讀取該告警所屬租戶的 metadata（`runbook_url`、`owner`、`tier`），它被允許是因為放行清單逐字比對這個模板。平台要在自訂告警的模板裡加入新的查詢，就得改放行清單與它的測試，經過程式審查。這是刻意接受的取捨。Prometheus 沒有關閉模板查詢函式的伺服器開關，「絕不讓未驗證的租戶輸入抵達能呼叫查詢的模板」是唯一做得到的形式。
 
-**按叢集評估。** 一個租戶跑在多個叢集時（[ADR-006](006-tenant-mapping-topologies.md)），指標端的聚合保留叢集標籤 `da_cluster`，同一租戶兩個叢集的序列不合併、也不互相配對；閾值與維護旗標仍以租戶為單位配對。absence recipe 是例外，以整個租戶判斷。`da_cluster` 也是保留標籤，租戶不能用 selector 釘住它：釘住不會破壞隔離，但在各叢集自行評估規則的部署裡，序列不帶這個標籤，告警會靜靜地永遠不觸發。
+**按叢集評估。** 一個租戶跑在多個叢集時（[ADR-004](004-federation-central-exporter-first.md)），指標端的聚合保留叢集標籤 `da_cluster`，同一租戶兩個叢集的序列不合併、也不互相配對；閾值與維護旗標仍以租戶為單位配對。absence recipe 是例外，以整個租戶判斷。`da_cluster` 也是保留標籤，租戶不能用 selector 釘住它：釘住不會破壞隔離，但在各叢集自行評估規則的部署裡，序列不帶這個標籤，告警會靜靜地永遠不觸發。
 
 ### 評估期隔離與向量化，對共用規則互斥
 
@@ -168,7 +168,7 @@ selector 值含模板字元時被拒（`rejectTemplateMetachars`），目前沒�
 ## 相關
 
 - [ADR-024](024-version-aware-threshold-via-dimensional-label.md) — 自訂告警與向量化編譯
-- [ADR-006](006-tenant-mapping-topologies.md) — 一個租戶跑在多個叢集
+- [ADR-004](004-federation-central-exporter-first.md) — 一個租戶跑在多個叢集
 - [ADR-031](031-slo-burn-rate-recipe.md) — SLO burn rate recipe，不擴大租戶查詢表達力
 - [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md)
 - [#1013](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1013) — 評估期隔離的完整架構評估（拓撲、各做法深入分析、整合成本）
