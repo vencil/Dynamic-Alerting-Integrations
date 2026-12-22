@@ -6,12 +6,12 @@
 #   requirements/ci-constraints.txt is NOT hand-written: `make ci-lock`
 #   compiles it from this file with uv (`uv pip compile`, Python and platform
 #   from .python-version / linux), so it holds these pins plus every package
-#   they pull in, each pinned and annotated `# via`. Every `pip install <pkgs>`
-#   step in .github/workflows/** and the devcontainer passes that lock with
-#   `-c requirements/ci-constraints.txt`: as a pip *constraints* file it
-#   installs nothing on its own, it only pins a package IF that package is
-#   being installed. So each job keeps its own readable dependency list; only
-#   the versions are centralized.
+#   they pull in, each pinned and annotated `# via`. Every install passes that
+#   lock with `-c`: as a pip *constraints* file it installs nothing on its
+#   own, it only pins a package IF that package is being installed. The two
+#   package lists several places install (the full test suite, the docs site)
+#   are requirements/sets/*.txt, which carry the `-c` themselves; a job that
+#   needs one to three packages names them in its own `pip install`.
 #
 # WHY PINNED
 #   `pip install <pkg>` with no version tracks *latest* on every CI run. For

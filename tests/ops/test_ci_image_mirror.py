@@ -202,6 +202,29 @@ def test_a_job_that_pulls_a_docker_hub_image_is_on_the_mirror():
     assert {"lint-rule-packs", "exporter-capture", "federation-e2e", "python-tests-run"} <= pulling, pulling
 
 
+def _installs_pyyaml(run: str) -> bool:
+    """A `pip install` line that names PyYAML, or `-r` a file that lists it."""
+    for line in re.findall(r"pip install([^\n]*)", run):
+        if re.search(r"\bpyyaml\b", line, re.IGNORECASE):
+            return True
+        for rel in re.findall(r"(?:^|\s)-r\s+(\S+)", line):
+            listed = (ROOT / rel).read_text(encoding="utf-8")
+            if re.search(r"^pyyaml\b", listed, re.IGNORECASE | re.MULTILINE):
+                return True
+    return False
+
+
+@pytest.mark.parametrize("run, installs", [
+    ("pip install pyyaml -c requirements/ci-constraints.txt", True),
+    ("pip install -r requirements/sets/test.txt", True),
+    ("pip install -r requirements/sets/docs.txt pyyaml", True),
+    ("pip install -c requirements/ci-constraints.txt pytest", False),
+    ("python3 -m pytest -r requirements/sets/test.txt", False),
+])
+def test_which_install_lines_bring_pyyaml(run, installs):
+    assert _installs_pyyaml(run) is installs
+
+
 def test_ci_image_mirror_py_runs_only_after_pyyaml_is_installed():
     """ci_image_mirror.py imports PyYAML; the runner's python3 has none until the
     job installs it. Install amtool first ran ahead of Install dependencies and
@@ -219,6 +242,6 @@ def test_ci_image_mirror_py_runs_only_after_pyyaml_is_installed():
             if caller.search(run):
                 seen += 1
                 assert installed, f"{name}: step {step.get('name')!r} runs ci_image_mirror.py before PyYAML is installed"
-            if re.search(r"pip install[^\n]*\bpyyaml\b", run, re.IGNORECASE):
+            if _installs_pyyaml(run):
                 installed = True
     assert seen >= 5, seen

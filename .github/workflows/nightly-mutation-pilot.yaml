@@ -48,11 +48,7 @@ jobs:
 
       - name: Install dependencies
         # The Python Tests dep set: the pilot re-runs the same property tests.
-        run: |
-          # pathspec: check_iac_vibe_rules.py (Container SAST L1, #448/TRK-311)
-          # imports it; tests/lint/ unit tests need it. Sync with ci.yml +
-          # validate.yaml.
-          pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec -c requirements/ci-constraints.txt
+        run: pip install -r requirements/sets/test.txt
 
       # VIBE_TEST_GO_BINARIES=build: the pilot builds da-guard / da-read / da-crdecode
       # once (_mutation_pilot.py); go.mod's Go and main's build cache, not the runner's.

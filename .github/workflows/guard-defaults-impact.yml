@@ -214,43 +214,16 @@ jobs:
         env:
           INPUT_DIR: ${{ github.event.inputs.config_dir }}
         run: |
-          # Resolution order:
-          #   1. workflow_dispatch input override (manual run)
-          #   2. repo-root conf.d/ (customer GitOps layout)
-          #   3. components/threshold-exporter/config/conf.d/ (this repo)
-          #   4. nothing → skip
-          # ⛔ An override that does not resolve must NOT fall through. The
-          # operator named a tree to validate; silently validating a different
-          # one and reporting success is this ticket's own shape, on the very
-          # chain this step edits. The override exists because a customer's
-          # GitOps layout moved — one typo used to swap that for silence.
-          # ⚠️ Trim surrounding whitespace FIRST. Pasting a path into the
-          # workflow_dispatch box is the normal way to use this input, and a
-          # trailing space made the hard failure above fire on a correct path —
-          # for which the operator's cheapest recovery is to re-run WITHOUT the
-          # override, i.e. exactly the fall-through this branch exists to
-          # prevent. Only leading/trailing blanks are trimmed; an interior space
-          # is a legitimate directory name and still resolves.
-          # ⛔ Parameter expansion, not `sed`: `sed` is line-oriented, so the
-          # first version left a LEADING newline in place (paste from a wiki)
-          # and still false-red. `[[:space:]]` inside `${...}` covers \n.
-          # ⛔ Try the RAW value first. A directory name may legitimately end in
-          # a space on Linux, and trimming unconditionally rejected it while
-          # quoting a path the operator never typed (`'weird'` for `weird `) —
-          # a false red whose cheapest recovery is to drop the override, i.e.
-          # the fall-through this branch exists to prevent. The trim is for
-          # pasted whitespace, so it only gets to act when the raw value does
-          # not resolve.
+          # Order: dispatch override, repo-root conf.d/, this repo's conf.d, nothing (skip).
+          # ⛔ An override that does not resolve fails; it never falls through to another tree.
+          # The raw value is tried first (a name may end in a space), then trimmed. Expansion,
+          # not `sed`: `sed` is per line and leaves a leading newline.
           RAW_INPUT_DIR="$INPUT_DIR"
           if [ -n "$INPUT_DIR" ] && [ ! -d "$INPUT_DIR" ]; then
             INPUT_DIR="${INPUT_DIR#"${INPUT_DIR%%[![:space:]]*}"}"
             INPUT_DIR="${INPUT_DIR%"${INPUT_DIR##*[![:space:]]}"}"
           fi
-          # ⛔ …and an override that trims to nothing is an ERROR, not an absent
-          # override. Trimming alone turned "   " into "" and let it fall
-          # through to auto-detection with a green verdict — the first version
-          # of this fix re-created the exact silent fall-through the branch below
-          # exists to prevent, while fixing a false red.
+          # ⛔ An override that trims to nothing is an error, not an absent override.
           if [ -n "$RAW_INPUT_DIR" ] && [ -z "$INPUT_DIR" ]; then
             echo "::error::config_dir override was whitespace only — refusing to fall back to auto-detection. Leave the input EMPTY to ask for auto-detection, or give a real path"
             exit 1
@@ -267,12 +240,8 @@ jobs:
             echo "conf_d=components/threshold-exporter/config/conf.d" >> "$GITHUB_OUTPUT"
           else
             echo "conf_d=" >> "$GITHUB_OUTPUT"
-            # ⛔ Benign for a manual run, NOT for a pull_request. Every later
-            # step is gated on this output, so on a PR an empty value means the
-            # whole job — including the verdict — silently does nothing and
-            # reports success, which is the #1219 shape this workflow exists to
-            # prevent. Failing here rather than in the verdict step keeps the
-            # message pointed at the actual cause.
+            # ⛔ Every later step is gated on this output: on a PR, empty means nothing was
+            # validated (#1219), so fail here.
             if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
               echo "::error::No conf.d/ directory found on a PR that triggered this guard — nothing was validated. If the tree moved, update the resolution order above."
               exit 1
@@ -289,51 +258,22 @@ jobs:
           CONF_D: ${{ steps.detect.outputs.conf_d }}
         run: |
           set -euo pipefail
-          # Fail loud when the base ref is missing. This used to be `|| true`,
-          # which turned "I cannot compute the scope" into "nothing changed"
-          # and sent the guard off to validate an unrelated directory (#1219).
+          # ⛔ A missing base ref is an error, never "nothing changed" (#1219).
           if ! git rev-parse --verify --quiet "origin/${BASE_REF}^{commit}" >/dev/null; then
             echo "::error::base ref origin/${BASE_REF} not found — the checkout step must use fetch-depth: 0"
             exit 1
           fi
-          # ⛔ `-z`, for the same reason config-diff.yaml passed it (until #3258
-          # retired it; blast-radius.yml did too, until #3230): without it git
-          # C-quotes any non-ASCII path
-          # (`"\347\222\260-prod/conf.d/_defaults.yaml"`), and the helper below
-          # turns those escapes into path separators. Measured, both directions
-          # are wrong and one of them is SILENT: a tree above the conf.d root
-          # becomes a target on a directory that does not exist (red, blaming
-          # da-guard), and one below it becomes `unmanaged` — WORST stays 0, the
-          # job is GREEN, and the sticky comment asserts the file is not under
-          # any conf.d tree while it is. This repo is Chinese-language and the
-          # customer GitOps layout is this workflow's stated use case.
-          # ⚠️ An earlier version of this comment said "this file was the one of
-          # the three that did not get `-z`". It was false: `blast-radius.yml`
-          # was also listing changed paths without it, for the string that goes
-          # into the PR comment header. Both were fixed, and the rule is
-          # asserted over every report workflow rather than this one (#1419).
-          # ⛔ Same branch-topology probe config-diff.yaml had (retired, #3258), for the same
-          # reason: a PR from a branch with no common ancestor (orphan branch,
-          # re-imported or squashed repo) makes the three-dot form exit 128,
-          # and under `set -euo pipefail` this step then died with a bare
-          # `fatal: … no merge base` — no annotation, no explanation, and a
-          # second red from the verdict step on top. The round that added the
-          # probe added it to ONE of the three files.
-          # ⚠️ A warning and a WIDER scope, not a hard failure: with no merge
-          # base there is no PR diff to narrow to, and the empty target list
-          # already routes this workflow to whole-tree validation, which
-          # validates more rather than less. Silence is what would be wrong.
+          # ⛔ `-z`: without it git C-quotes non-ASCII paths and the helper misplaces them,
+          # one direction silently (#1419).
+          # No common ancestor (rc 1): warn and validate the whole tree. Any other failure is
+          # an error.
           mb_err=$(mktemp)
           set +e
           git merge-base "origin/${BASE_REF}" HEAD >/dev/null 2>"$mb_err"
           mb_rc=$?
           set -e
           if [ "$mb_rc" -gt 1 ]; then
-            # ⚠️ Deliberately does NOT name the file pattern: an existing guard
-            # (`test_zero_defaults_is_not_an_error`) forbids an `::error::`
-            # mentioning it in this step, because zero resolved files must stay
-            # benign. This error is about git being unable to answer, not about
-            # the count, and the wording keeps those two apart.
+            # ⚠️ Do not name the file pattern here: test_zero_defaults_is_not_an_error.
             echo "::error::git merge-base exited $mb_rc for origin/${BASE_REF} — cannot compute which files this PR changed: $(tr '\n' ' ' < "$mb_err")"
             exit "$mb_rc"
           fi
@@ -342,39 +282,12 @@ jobs:
             : > "$RUNNER_TEMP/changed-defaults.txt"
             : > "$RUNNER_TEMP/deleted-defaults.txt"
           else
-            # ⛔ The listing gets the SAME wrapper as the probe above, and this
-            # is the half the previous round left out while the comment on line
-            # one of this block said "same as config-diff.yaml". It was not: that
-            # workflow (retired, #3258) wrapped its `git diff` in `set +e` / `rc=$?` / `::error::`,
-            # this one ran bare under `set -euo pipefail`. The failure mode is
-            # not the bare death — it is that the redirect CREATES the file
-            # first, so a `git diff` that dies partway leaves a TRUNCATED list
-            # that looks exactly like a complete one, and the step after it
-            # resolves scopes from that. Fewer trees validated, green comment.
-            # ⚠️ Wording carries no file pattern on purpose: an existing guard
-            # (`test_zero_defaults_is_not_an_error`) forbids an `::error::` in
-            # this step that names one, because zero resolved files must stay
-            # benign. This error is about git being unable to answer.
-            # ⛔ The pathspec is the `paths:` trigger's own set (#2192): every
-            # `_`-prefixed YAML, not just `_defaults`. A PR that edits only
-            # `_platform.yaml` / `_profiles.yaml` used to list NOTHING here,
-            # take the zero-target branch, and validate the auto-detected tree
-            # — the wrong tree whenever the file sat in another one (e.g.
-            # try-local/seed/conf.d). guard_defaults_scopes.py places any path
-            # by its nearest `conf.d` ancestor, so a root `_platform.yaml`
-            # resolves to its own tree with the whole tree as scope.
-            # ⚠️ `glob` magic is load-bearing, not decoration. Without it `*`
-            # crosses `/` — measured: `:(icase)**/_*.yaml` lists
-            # `conf.d/_arch/tenant.yaml` (a tenant under a `_` directory) and
-            # misses a repo-root `_x.yaml`; `:(icase,glob)` does neither,
-            # which is what the GitHub `paths:` globs above mean.
-            # ⛔ `--no-renames` on BOTH listings (#3694). git detects renames by
-            # default: a deleted `_defaults.yaml` whose content matches a file
-            # added anywhere else in the pathspec — a move, or two unrelated
-            # edits that happen to agree — is listed only under its NEW path,
-            # and not as `D` either. The deletion then never reaches the helper:
-            # no `removed` row, and the tree it was deleted from (or the outer
-            # tree a nested one sat in) is neither validated nor named — green.
+            # ⛔ rc checked: the redirect creates the file first, so a `git diff` that dies
+            # leaves a truncated list that looks complete. Do not name the file pattern in
+            # the error (test_zero_defaults_is_not_an_error).
+            # The pathspec is the `paths:` trigger's own set, every `_`-prefixed YAML (#2192).
+            # `glob` magic is required: without it `*` crosses `/`.
+            # ⛔ `--no-renames` on both listings: a rename hides the deleted path (#3694).
             set +e
             git diff -z --no-renames --name-only "origin/${BASE_REF}...HEAD" -- \
               ':(icase,glob)**/_*.yaml' ':(icase,glob)**/_*.yml' \
@@ -385,13 +298,8 @@ jobs:
               echo "::error::git diff exited $diff_rc listing this PR's changed config files — the scopes below would be resolved from a partial list, so nothing is validated rather than some of it silently"
               exit "$diff_rc"
             fi
-            # #3644: which of those paths this PR DELETED — same range, same
-            # pathspec, same wrapper. The helper marks a tree `removed` (NOT
-            # CHECKED, not counted) only when every changed path under it is in
-            # this list AND its root is gone from the checkout; a root that is
-            # merely absent stays a target, so a rewritten path keeps da-guard's
-            # exit 2. ⚠️ A truncated list here can only make a tree LESS likely
-            # to be `removed` (it stays a red target), never more.
+            # #3644: the paths this PR deleted, same range and pathspec. The helper marks a
+            # tree `removed` only from this list, so a truncated one can only leave it red.
             set +e
             git diff -z --no-renames --name-only --diff-filter=D "origin/${BASE_REF}...HEAD" -- \
               ':(icase,glob)**/_*.yaml' ':(icase,glob)**/_*.yml' \
@@ -406,20 +314,10 @@ jobs:
           echo "Changed _-prefixed config files (_defaults / _profiles / _platform / …):"
           tr '\0' '\n' < "$RUNNER_TEMP/changed-defaults.txt"
 
-          # This repo's _defaults.yaml files live in SEVERAL independent conf.d
-          # trees (shipped config, try-local seed, recipe examples, e2e-bench
-          # fixtures) — only one of them sits under the auto-detected root. The
-          # golden fixtures (tests/golden/fixtures/) are conf.d trees too but are
-          # NOT validated: they are malformed on purpose; only their
-          # `da-guard served-values` exit codes are pinned (golden_served_test.go),
-          # the main check's result on them is not judged. The helper reports them as
-          # `excluded` rows (its EXCLUDED_PREFIXES is the one list), listed below.
-          # So the scope is not one directory: it is one (config-dir, scope) pair
-          # per tree that the PR actually touched. Resolution lives in a tested
-          # helper rather than inline bash, because this is the step that failed.
-          # ⛔ Shown by `--echo` (through the output filter, on stderr), never
-          # by `cat` of the TSV: a path in a PR may hold `##[`, which the TSV
-          # carries as it is and the runner would read as a command (#4626).
+          # One (config-dir, scope) pair per conf.d tree the PR touched; placement and the
+          # excluded fixtures (EXCLUDED_PREFIXES) are the helper's, which has tests.
+          # ⛔ Shown by `--echo` (filtered, on stderr), never by `cat` of the TSV: a path may
+          # hold `##[`, which the runner would read as a command (#4626).
           echo "Resolved targets:"
           python3 scripts/ops/guard_defaults_scopes.py --echo --null \
             --deleted "$RUNNER_TEMP/deleted-defaults.txt" - \
@@ -436,20 +334,14 @@ jobs:
           REPORT="$RUNNER_TEMP/guard-report.md"
           : > "$REPORT"
           WORST=0
-          # #2904: the route generator's worst exit over the trees it judged,
-          # and the trees it already judged (it reads the whole tree, so one
-          # run per --config-dir however many scopes resolve to it).
+          # #2904: the route generator reads the whole tree, so it runs once per --config-dir;
+          # GEN_WORST is its worst exit.
           GEN_WORST=0
           declare -A GEN_DONE=()
 
-          # The PR's merge-base tree, for --baseline-config-dir (#2043 review):
-          # since the cap is read from the tree under test, a PR that raises
-          # or disables max_metrics_per_tenant is checked against its own new
-          # cap, so da-guard is told what the cap WAS and opens its report
-          # with a notice when it was relaxed. Only on pull_request — push /
-          # workflow_dispatch have no base to compare with. ⛔ Never silent:
-          # a base that cannot be checked out is said in the report, because
-          # "no notice" must keep meaning "not relaxed", not "not compared".
+          # The merge-base tree, for --baseline-config-dir: da-guard says when the PR relaxed
+          # max_metrics_per_tenant (#2043). ⛔ A base that cannot be checked out is said in the
+          # report: no notice must mean "not relaxed", not "not compared".
           BASE_TREE=""
           if [ -n "${BASE_REF:-}" ]; then
             if mb=$(git merge-base "origin/${BASE_REF}" HEAD 2>/dev/null) \
@@ -465,36 +357,11 @@ jobs:
           run_one() {
             local config_dir="$1" scope="$2" part
             part="$RUNNER_TEMP/part.md"
-            # ⛔ Truncate: in da-guard's run() at least one
-            # `return exitCallerErr` sits BELOW the writeReport call, so a
-            # caller error can leave a partially written --output. Stale
-            # content from the previous tree is therefore not the only
-            # hazard; truncating first means whatever survives belongs to
-            # THIS tree.
-            # ⚠️ This used to give a count and nine absolute main.go line
-            # numbers. Two drafts of that count were wrong (six, then seven)
-            # before a third was right, and nothing asserts any of it — the
-            # same commit bans line DISTANCES in two test files for exactly
-            # this reason. Only the ordering is load-bearing, so only the
-            # ordering is stated.
-            # ⚠️ The removal was right; the reason first given for it was not.
-            # It said the numbers "point at a file in another component that
-            # this workflow never reads". False, and measured so: the build
-            # step compiles that very package, and the generated `paths:`
-            # region (#3756) lists it because the job was measured reading
-            # it (`cmd/da-guard/*`). main.go is the thing this
-            # workflow exists to run. The numbers had to go because nothing
-            # checks them and an unrelated edit to that file moves them all,
-            # not because the file is far away.
-            # Without this, tree N+1 inherits tree N's findings
-            # and the sticky comment attributes them to a tree that was
-            # never validated — the #1219 shape.
+            # ⛔ Truncate: a caller error can leave this file partly written or untouched, and
+            # the previous tree's findings would be reported under this one (#1219).
             : > "$part"
-            # No --cardinality-limit (#2043): da-guard then predicts against
-            # the cap the exporter enforces for THIS tree — the root
-            # _defaults.yaml's max_metrics_per_tenant, unset = 500. A
-            # hard-coded 500 here disagreed with the runtime whenever a tree
-            # set its own cap (false errors above 500, missed truncation below).
+            # No --cardinality-limit: da-guard uses the cap the exporter enforces for this tree
+            # (#2043).
             local baseline=()
             if [ -n "$BASE_TREE" ]; then
               baseline=(--baseline-config-dir "$BASE_TREE/$config_dir")
@@ -510,20 +377,15 @@ jobs:
             set -e
             echo "### \`$config_dir\` (scope: \`$scope\`) — exit $rc" >> "$REPORT"
             echo >> "$REPORT"
-            # ⛔ Test the file, do not rely on `cat` failing: the truncation
-            # above CREATES it, so `cat` always succeeds and a `||` fallback
-            # would be permanently unreachable. An empty part means da-guard
-            # exited before writeReport, i.e. this tree was NOT validated — and
-            # an empty section under a heading reads to a reviewer as "no
-            # findings", which is the #1219 shape wearing a different hat.
+            # ⛔ Test the file, not `cat`'s rc: the truncation creates it. Empty means this tree
+            # was not validated, and an empty section reads as "no findings" (#1219).
             if [ -s "$part" ]; then
               cat "$part" >> "$REPORT"
             else
               echo "⚠️ **NOT VALIDATED** — da-guard exited $rc without producing a report for this tree." >> "$REPORT"
             fi
             echo >> "$REPORT"
-            # #2904: the generator, once per tree. Its exit is the routing
-            # verdict; its output goes under this tree's heading.
+            # #2904: the generator, once per tree; its exit is the routing verdict.
             if [ -z "${GEN_DONE[$config_dir]:-}" ]; then
               GEN_DONE[$config_dir]=1
               local policy=() gen_out gen_rc
@@ -532,8 +394,7 @@ jobs:
               fi
               gen_out="$RUNNER_TEMP/generator.log"
               set +e
-              # ADR-036 step 4 (#2906) moves the generator onto `da-guard
-              # parse-tree`; it gets this job's own build.
+              # #2906: the generator reads through da-guard; it gets this job's build.
               DA_GUARD_BINARY="$RUNNER_TEMP/da-guard" \
                 python scripts/tools/ops/generate_alertmanager_routes.py \
                   --config-dir "$config_dir" \
@@ -554,36 +415,20 @@ jobs:
               fi
               if [ "$gen_rc" -gt "$GEN_WORST" ]; then GEN_WORST="$gen_rc"; fi
             fi
-            # ⛔ 4 counts as 0 ONLY because the generator ran for this tree
-            # just above (#2904); see the Exit-code policy at the top.
+            # ⛔ 4 counts as 0 only because the generator ran for this tree (#2904).
             if [ "$rc" -eq 4 ]; then rc=0; fi
-            # `if` rather than `a && b` — under the default `bash -e` a false
-            # test as a standalone statement would abort the step.
             if [ "$rc" -gt "$WORST" ]; then WORST="$rc"; fi
             return 0
           }
 
-          # ⛔ Whether da-guard ran for a `target` row, NOT whether the TSV is
-          # non-empty (#2192 review). Since the trigger covers every `_` YAML,
-          # a PR can change guard source AND add an `_` file outside every
-          # conf.d tree (`docs/_config.yml`): the TSV then holds only an
-          # `unmanaged` row, and gating the whole-tree smoke on `-s` skipped
-          # it — da-guard never ran and the job stayed green. `unmanaged` rows
-          # are still reported below; they just no longer stand in for a run.
+          # ⛔ Whether da-guard ran for a `target` row, not whether the TSV is non-empty: a TSV
+          # of only `unmanaged` rows must not skip the whole-tree run (#2192).
           RAN_TARGET=0
           if [ -s "$TARGETS" ]; then
-            # One da-guard run per conf.d tree the PR actually touched.
+            # One run per conf.d tree the PR touched.
             while IFS=$'\t' read -r kind a b; do
-              # ⛔ Row SHAPE first, kind second. `read` cannot tell "a third
-              # kind" from "a mis-split row", and the two need different
-              # messages: a leading tab shifts the path into $kind, and
-              # classifying that as an unrecognised kind sent the reader off to
-              # audit guard_defaults_scopes.py's kind vocabulary — where nothing
-              # is wrong — while naming an EMPTY path. The required fields come
-              # from that helper's own output contract
-              # (`target<TAB>dir<TAB>scope`, `unmanaged<TAB>path`,
-              # `excluded<TAB>path<TAB>reason`, `removed<TAB>dir`,
-              # `nested<TAB>inner<TAB>outer`).
+              # ⛔ Row shape first, kind second: a mis-split row is a producer bug, not an unknown
+              # kind. Fields: guard_defaults_scopes.py's output contract.
               bad_row=0
               if [ -z "$kind" ] || [ -z "$a" ]; then
                 bad_row=1
@@ -602,56 +447,36 @@ jobs:
               case "$kind" in
                 target)    run_one "$a" "$b"
                            RAN_TARGET=1 ;;
-                # ⛔ Never silent: a changed `_` file outside every conf.d tree
-                # is reported as NOT CHECKED with the reason, because a green
-                # comment that quietly skipped the changed file is exactly the
-                # failure this workflow had (#1219).
+                # ⛔ Never silent: a changed file that was not checked is named (#1219).
                 unmanaged) echo "### \`$a\` — NOT CHECKED" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "此檔不在任何 \`conf.d\` 樹底下，不是 da-guard 會讀的設定。" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "::warning::${a} is outside every conf.d tree — not validated" ;;
-                # ⛔ Never silent either: a tree the helper excludes on purpose
-                # (EXCLUDED_PREFIXES — the golden fixtures) is named with the
-                # helper's reason, so "not in the comment" never means "checked".
+                # ⛔ Never silent: excluded trees are named with the helper's reason.
                 excluded)  echo "### \`$a\` — NOT CHECKED: $b" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "此檔屬於刻意寫壞的測試 fixture 樹，這裡不判 da-guard 主檢查的結果；釘住的只有每棵樹 \`da-guard served-values\` 的結束碼（\`tests/golden/not_served.json\` 與 \`golden_served_test.go\`）。" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "::notice::${a} is a test fixture — not validated here (${b})" ;;
-                # #3644: the PR deleted this whole tree — there is nothing left
-                # to validate. Named, never silent, and neither RAN_TARGET nor
-                # WORST moves: running da-guard on a directory that no longer
-                # exists is a caller error (exit 2) about nothing. The helper
-                # only emits this when every changed path under the tree is a
-                # deletion AND its root is gone, so a rewritten path that merely
-                # lands on a missing directory is still a target and still red.
+                # #3644: the whole tree is gone, nothing to validate; neither RAN_TARGET nor WORST
+                # moves. A path that is merely missing stays a `target` and red.
                 removed)   echo "### \`$a\` — NOT CHECKED: this PR removes the whole tree" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "這個 PR 刪除了整棵樹（其下變動的 \`_\` 開頭檔全是刪除，且根目錄在 HEAD 已不存在），沒有剩下的設定可驗。" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "::notice::${a} is removed by this PR — nothing left to validate" ;;
-                # #3694 follow-up: a conf.d inside a conf.d. Which one is the
-                # deployed --config-dir decides the effective config and cannot
-                # be read off the tree, so validating either one would be green
-                # about the other. Refused, red, with the way out.
+                # #3694: a conf.d inside a conf.d. Which one is deployed cannot be read off the
+                # tree, so neither can be judged green.
                 nested)    echo "### \`$a\` — NOT CHECKED: nested inside \`$b\`" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "\`conf.d\` 底下還有 \`conf.d\`：以內層或外層當 \`--config-dir\` 會得到不同的有效設定（walker 會走進子目錄、外層的 \`_defaults\` 會往下套），從目錄結構判斷不出哪一個才是部署的根，所以這個佈局不能被判為通過。請把佈局攤平：內層改名（不叫 \`conf.d\`），或搬出外層樹。" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "::error::${a} is a conf.d nested inside ${b} — unsupported layout, flatten it (not validated)"
-                           # max, not assignment: a target row before this one
-                           # may already have raised WORST to 3.
+                           # max, not assignment: an earlier row may have set 3.
                            if [ "$WORST" -lt 2 ]; then WORST=2; fi ;;
-                # The whole point of guard_defaults_scopes.py is that a file
-                # it cannot place is reported rather than dropped. A `case`
-                # with no catch-all would drop a third kind on the floor and
-                # leave WORST at 0.
-                # ⛔ Heading AND a sentence, like both branches above. An earlier
-                # version wrote only the heading — a zero-length section body,
-                # which is the very shape `run_one`'s comment forbids ("an empty
-                # section under a heading reads to a reviewer as 'no findings'").
-                # In the isolated case this section IS the whole comment.
+                # ⛔ An unknown kind is reported and red, never dropped; heading and a sentence, as
+                # an empty section reads as "no findings".
                 *)         echo "### \`${a}\` — NOT CHECKED (unrecognised scope kind \`${kind}\`)" >> "$REPORT"
                            echo >> "$REPORT"
                            echo "此列的 kind 是 \`${kind}\`，而本 workflow 只認得 \`target\`、\`unmanaged\`、\`excluded\`、\`removed\` 與 \`nested\`。這棵樹**沒有被驗證**；請對齊 \`guard_defaults_scopes.py\` 與本檔的 kind 詞彙表後重跑。" >> "$REPORT"
@@ -662,29 +487,17 @@ jobs:
             done < "$TARGETS"
           fi
           if [ "$RAN_TARGET" -eq 0 ]; then
-            # No conf.d tree resolved from this diff. This is NOT necessarily a
-            # broken scope computation: apart from the `**/_*` pair, every
-            # entry in the `paths:` filter above is generated from what this
-            # job was measured to read — the guard's code, the route
-            # generator's, the files they load — or this workflow (#3756). A
-            # PR that touches only those (plus, possibly, `_`
-            # files outside every conf.d tree, or golden-fixture files — both
-            # reported above as NOT CHECKED) legitimately resolves no tree — and validating the whole detected tree is
-            # exactly the right smoke test for "does the guard still work
-            # after this change".
-            # (push / workflow_dispatch land here too: no PR diff to scope against.)
+            # No tree resolved: the PR touched only what this job reads (guard code, generator),
+            # or `_` files reported above, or the event has no diff. Smoke-test the whole tree.
             echo "No conf.d tree resolved from this diff (any unmanaged / excluded / removed entries are listed as NOT CHECKED) — running whole-tree over ${CONF_D}"
-            # --scope is relative to --config-dir (#2588): "." = the whole tree.
+            # Relative to --config-dir (#2588): "." is the whole tree.
             run_one "${CONF_D}" "."
           fi
 
           echo "generator_exit=$GEN_WORST" >> "$GITHUB_OUTPUT"
           echo "exit=$WORST" >> "$GITHUB_OUTPUT"
-          # Always continue so the comment-posting step runs even when the
-          # guard returned 1 (errors). The "Fail if guard found errors" step
-          # at the end converts the captured exit code into a workflow
-          # failure — and it runs unconditionally, so this `exit 0` cannot
-          # turn "the guard never reported" into a pass (#1419).
+          # Always exit 0 so the comment is posted; "Fail if guard found errors" turns
+          # the captured exit into the verdict (#1419).
           exit 0
 
       - name: Post sticky PR comment
@@ -772,12 +585,8 @@ jobs:
           GUARD_EXIT: ${{ steps.guard.outputs.exit }}
           GENERATOR_EXIT: ${{ steps.guard.outputs.generator_exit }}
         run: |
-          # #2904: the route generator's verdict first — da-guard's 4 was
-          # counted as 0 only because the generator ran, so a generator that
-          # did not report is a routing verdict nobody gave. Its output is
-          # written just before `exit`, so an empty one beside a non-empty
-          # GUARD_EXIT is that case; with both empty the da-guard branch below
-          # names the cause.
+          # #2904: the generator's verdict first. Empty beside a non-empty GUARD_EXIT means it
+          # never reported; with both empty the da-guard branch below names the cause.
           if [ -n "$GUARD_EXIT" ]; then
             case "$GENERATOR_EXIT" in
               0) ;;
@@ -808,16 +617,13 @@ jobs:
               exit 1
               ;;
             3)
-              # #2123: an author-fixable failure, not an unexpected code
-              # (docs/cli-reference.md §guard). WORST is the max
-              # over trees, so another tree's 1 or 2 is in the PR comment's
-              # per-tree "exit N" headings.
+              # #2123: the author can fix this (docs/cli-reference.md §guard). WORST is the max;
+              # other trees' codes are in the PR comment's "exit N" headings.
               echo "::error::da-guard exit 3: config files the exporter cannot decode or cannot read (e.g. a dangling symlink). The PR comment lists them under 'Files the exporter cannot parse' / 'Files the exporter cannot read' — fix them and push again. If this run also printed other ::error:: lines (e.g. from guard_defaults_scopes.py, the producer), look at those first: WORST keeps only the highest code."
               exit 1
               ;;
             4)
-              # The Run step counts a 4 as 0 once the generator has run for
-              # the tree, so a 4 here means it did not (#2904).
+              # A 4 here means the generator did not run for that tree (#2904).
               echo "::error::da-guard exit 4 reached the verdict: routing or domain policy that the route generator was not run on. Nothing judged it."
               exit 1
               ;;

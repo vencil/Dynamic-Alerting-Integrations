@@ -269,22 +269,153 @@ class TestLiveRepo:
         )
 
     def test_mutant_real_devcontainer_turns_red(self, tmp_path):
-        """Drop one CI package from the REAL devcontainer.json → must fail.
+        """Drop the test set from the REAL devcontainer.json → must fail.
 
         Guards against the always-green failure mode: if the parse silently
         returned an empty CI set, `test_real_repo_is_clean` would still pass.
         """
         real = REPO_ROOT / ".devcontainer" / "devcontainer.json"
         text = real.read_text(encoding="utf-8")
-        assert " hypothesis " in text, "fixture assumption broke: hypothesis not declared"
+        use = "-r requirements/sets/test.txt "
+        assert use in text, "fixture assumption broke: the test set is not installed"
         mutant = tmp_path / "devcontainer.json"
-        mutant.write_text(text.replace(" hypothesis ", " ", 1), encoding="utf-8")
+        mutant.write_text(text.replace(use, "", 1), encoding="utf-8")
 
         rc = mod.main([
             "--devcontainer", str(mutant),
             "--ci", str(REPO_ROOT / ".github" / "workflows" / "ci.yml"),
         ])
         assert rc == 1
+
+
+class TestSets:
+    """requirements/sets/<set>.txt is the one list (#5085)."""
+
+    @staticmethod
+    def _tree(tmp_path: Path) -> Path:
+        for rel in {r for rels in mod.SET_USERS.values() for r in rels} | {
+                f"{mod.SETS_DIR}/{name}.txt" for name in mod.SET_USERS}:
+            dest = tmp_path / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes((REPO_ROOT / rel).read_bytes())
+        return tmp_path
+
+    def test_the_repo_s_users_install_their_sets(self, tmp_path):
+        assert mod.set_problems(self._tree(tmp_path)) == []
+
+    @pytest.mark.parametrize("name,rel", [
+        (name, rel) for name, rels in sorted(mod.SET_USERS.items()) for rel in rels])
+    def test_each_user_that_stops_installing_its_set_is_named(self, tmp_path, name, rel):
+        path = self._tree(tmp_path) / rel
+        text = path.read_text(encoding="utf-8")
+        use = f"requirements/sets/{name}.txt" if rel == mod.SESSION_START else f"-r requirements/sets/{name}.txt"
+        assert use in text
+        path.write_text(text.replace(use, "pyyaml"), encoding="utf-8")
+        assert mod.set_problems(tmp_path) == [
+            f"{rel}: does not install -r requirements/sets/{name}.txt"]
+
+    @pytest.mark.parametrize("instead", [
+        "pip install pyyaml pytest # was pip install -r requirements/sets/test.txt",
+        'pip install pyyaml pytest && echo "pip install -r requirements/sets/test.txt"',
+    ])
+    def test_naming_the_install_is_not_installing(self, tmp_path, instead):
+        rel = ".github/workflows/nightly-mutation-pilot.yaml"
+        path = self._tree(tmp_path) / rel
+        text = path.read_text(encoding="utf-8")
+        old = "run: pip install -r requirements/sets/test.txt"
+        assert text.count(old) == 1
+        path.write_text(text.replace(old, f"run: |\n          {instead}"), encoding="utf-8")
+        assert mod.set_problems(tmp_path) == [
+            f"{rel}: does not install -r requirements/sets/test.txt"]
+
+    def test_ci_must_install_the_set_in_the_job_that_runs_the_suite(self, tmp_path):
+        path = self._tree(tmp_path) / mod.CI_WORKFLOW
+        path.write_text("""jobs:
+  suite:
+    steps:
+      - run: pip install pyyaml pytest pytest-cov
+      - run: python3 -m pytest tests/ --cov=scripts
+  other:
+    steps:
+      - run: pip install -r requirements/sets/test.txt
+""", encoding="utf-8")
+        assert mod.set_problems(tmp_path) == [
+            f"{mod.CI_WORKFLOW}: does not install -r requirements/sets/test.txt"]
+
+    @pytest.mark.parametrize("step", [
+        "- run: pip install pyyaml pytest pytest-cov hypothesis -c requirements/ci-constraints.txt",
+        """- run: |
+          python3 -m pip install --quiet PyYAML pytest_cov \\
+            hypothesis==6.0 vulture""",
+        "- run: PKGS='pyyaml pytest pytest-cov hypothesis'; pip install $PKGS",
+        "- run: pip install $PKGS\n        env: {PKGS: pyyaml pytest pytest-cov hypothesis}",
+        "- run: >-\n          pip install\n          pyyaml\n          pytest\n          pytest-cov\n          hypothesis",
+        "- run: |\n          pip install pyyaml pytest\n          pip install pytest-cov hypothesis",
+        "- run: pip -q install pyyaml pytest pytest-cov hypothesis",
+    ])
+    @pytest.mark.parametrize("rel,head", [
+        (".github/workflows/new.yaml", "jobs:\n  a:\n    steps:\n      "),
+        (".github/actions/new/action.yml", "runs:\n    steps:\n      "),
+    ])
+    def test_a_set_spelled_out_in_a_step_is_named(self, tmp_path, rel, head, step):
+        path = self._tree(tmp_path) / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"{head}{step}\n", encoding="utf-8")
+        (problem,) = mod.set_problems(tmp_path)
+        assert problem.startswith(f"{rel}: spells out") and "sets/test.txt" in problem
+
+    @pytest.mark.parametrize("line", [
+        'CI_PKGS="pytest pytest-cov \\\nhypothesis pathspec"\npip install $CI_PKGS',
+        'CI_PKGS="pytest pytest-cov hypothesis pathspec"\nfor p in $CI_PKGS; do\n  pip install "$p"\ndone',
+        "for p in pytest pytest-cov hypothesis pathspec; do pip install $p; done",
+    ])
+    def test_a_set_spelled_out_in_session_start_is_named(self, tmp_path, line):
+        path = self._tree(tmp_path) / mod.SESSION_START
+        path.write_text(path.read_text(encoding="utf-8") + f"\n{line}\n", encoding="utf-8")
+        (problem,) = mod.set_problems(tmp_path)
+        assert problem.startswith(f"{mod.SESSION_START}: spells out")
+
+    def test_a_copy_that_covers_more_of_a_smaller_set_is_still_named(self, tmp_path):
+        """4 of `test`, and 3 of the shorter `docs`: below the threshold there,
+        but a higher share of it."""
+        path = self._tree(tmp_path) / ".github/workflows/new.yaml"
+        path.write_text("jobs:\n  a:\n    steps:\n      - run: pip install pyyaml markdown mkdocs pytest\n",
+                        encoding="utf-8")
+        (problem,) = mod.set_problems(tmp_path)
+        assert problem.endswith("use -r requirements/sets/test.txt")
+
+    def test_a_small_install_and_a_comment_are_not_copies(self, tmp_path):
+        path = self._tree(tmp_path) / ".github/workflows/new.yaml"
+        path.write_text("""jobs:
+  a:
+    steps:
+      # pip install pyyaml pytest pytest-cov hypothesis vulture
+      - run: |
+          # hypothesis and vulture are not needed here
+          pip install pre-commit pyyaml pytest -c requirements/ci-constraints.txt
+""", encoding="utf-8")
+        assert mod.set_problems(tmp_path) == []
+
+    def test_a_set_file_nobody_registered_is_named(self, tmp_path):
+        (self._tree(tmp_path) / mod.SETS_DIR / "foo.txt").write_text("requests\n", encoding="utf-8")
+        (problem,) = mod.set_problems(tmp_path)
+        assert problem.startswith("requirements/sets/foo.txt: not in SET_USERS")
+
+    def test_a_set_problem_alone_fails_the_run(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr(mod, "set_problems", lambda root: ["x.yaml: spells out a set"])
+        assert mod.main([]) == 1
+        assert "x.yaml: spells out a set" in capsys.readouterr().err
+        report = mod.main(["--json"])
+        assert report.status == 1 and report.document["status"] == "drift"
+
+    def test_a_requirements_file_that_names_nothing_is_a_caller_error(self, tmp_path):
+        (self._tree(tmp_path) / mod.SETS_DIR / "test.txt").write_text("# empty\n", encoding="utf-8")
+        with pytest.raises(mod.ParityError, match="names no package"):
+            mod.set_problems(tmp_path)
+
+    def test_a_dash_r_file_s_names_count_as_installed(self):
+        got = mod.packages_from_pip_command("pip install -r requirements/sets/test.txt extra")
+        assert {"hypothesis", "extra"} <= got
 
 
 class TestCliContract:
