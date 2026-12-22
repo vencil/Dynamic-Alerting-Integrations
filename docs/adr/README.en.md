@@ -88,7 +88,6 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | ✅ Accepted |
 | ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](./031-slo-burn-rate-recipe.md) | ✅ Accepted |
 | ADR-032 | [Nightly performance monitoring uses paired interleaved measurement instead of a sliding cross-night anchor](./032-paired-interleaved-bench-measurement.en.md) | ✅ Accepted |
-| ADR-034 | [合法值不得同時當作無法辨識時的 fallback](./034-legal-value-as-fallback.md) | ✅ Accepted |
 | ADR-035 | [Single Source for the Legal Tenant-ID Character Set](./035-tenant-id-single-source.en.md) | ✅ Accepted |
 | ADR-036 | [conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy](./036-single-parser-effective-config.en.md) | ✅ Accepted |
 | ADR-037 | [config-diff Compares Rendered Output](./037-config-diff-compares-rendered-output.en.md) | ✅ Accepted |

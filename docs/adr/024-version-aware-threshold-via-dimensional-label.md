@@ -110,7 +110,7 @@ user_threshold{component="custom",metric="mysql_global_status_threads_connected"
 
 版本切換是自然發生的：Pod 升版後，它的指標帶上新的 `version`，join 就對上該版本的閾值；滾動升級期間新舊 Pod 並存，各自比各自版本的閾值。租戶不需要在升版那一刻改設定。
 
-`version` 與既有的 `env`、`tablespace_re` 等維度走同一條路：exporter 照閾值鍵上的標籤送出序列，parser 與送出邏輯沒有為它新增程式。哪些閾值可以帶哪些維度，由門檻登錄表（`rule-packs/threshold-registry.yaml`）的 `dimensions` 決定，產生到根 `_defaults.yaml` 的 `dimensions:`；目前只有 `container_cpu` 與 `container_memory` 宣告了 `version`。其他閾值寫 `{version="..."}` 不會送出，共用鍵判決（`da-guard key-verdict`）把它讀成 `unread`（`no_row`），tenant-api 寫入時拒收。字面上的 `version="default"` 保留給退回分支，tenant-api 寫入時也拒收。
+`version` 與既有的 `env`、`tablespace_re` 等維度走同一條路：exporter 照閾值鍵上的標籤送出序列，parser 與送出邏輯沒有為它新增程式。哪些閾值可以帶哪些維度，由門檻登錄表（`rule-packs/threshold-registry.yaml`）的 `dimensions` 決定，產生到根 `_defaults.yaml` 的 `dimensions:`；目前只有 `container_cpu` 與 `container_memory` 宣告了 `version`。其他閾值寫 `{version="..."}` 不會送出，共用鍵判決（`da-guard key-verdict`）把它讀成 `unread`（`dimension_undeclared`），tenant-api 寫入時拒收。字面上的 `version="default"` 保留給退回分支，tenant-api 寫入時也拒收。
 
 *取捨*：不新增 `versioned:` 之類的 YAML 區塊，避免改動每個租戶 hot-reload 都會走的設定 parser；代價是同一個閾值的多個版本散在幾個相鄰的鍵。
 

@@ -70,7 +70,7 @@ var writeModeLegalValues = []handler.WriteMode{
 // parseWriteMode resolves one raw --write-mode / TA_WRITE_MODE value against
 // the legal-value set.
 //
-// ADR-034: `direct` is both a legal value and — before #1559 — the `default:`
+// dev-rules §14: `direct` is both a legal value and — before #1559 — the `default:`
 // arm every unrecognized input landed on, running the same code and printing
 // the same startup line as a deliberate `--write-mode=direct`. A deployment
 // that believed every write went through review had no signal at startup that
@@ -82,13 +82,13 @@ var writeModeLegalValues = []handler.WriteMode{
 //     for the same reason: env vars are routinely produced by YAML or Compose,
 //     where trailing whitespace is carrier noise rather than operator intent.
 //     Trimming cannot turn an unrecognized value into a legal one — " pr-guthub "
-//     is still rejected — so it does not reopen the gap ADR-034 closes.
+//     is still rejected — so it does not reopen the gap dev-rules §14 closes.
 //   - Case is NOT folded. "PR" and "DIRECT" are rejected. Unlike the bool path,
 //     where strconv.ParseBool's own contract already accepts TRUE/True, there is
 //     no standard-library parser here whose case handling to inherit, and every
 //     legal value in the chart, the README and the flag's own usage string is
 //     lowercase. Folding case would be this code guessing at intent, which is
-//     the habit ADR-034 argues against.
+//     the habit dev-rules §14 argues against.
 //
 // An empty value is rejected too. It cannot mean "operator said nothing" at
 // this point: an unset TA_WRITE_MODE has already become "direct", and a
@@ -160,7 +160,7 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 	if err != nil {
 		log.Fatalf("FATAL: --write-mode (or TA_WRITE_MODE) = %q is %v — accepted: direct, pr-github, pr-gitlab. "+
 			"Refusing to start rather than falling back to direct commit-on-write, because that fallback is "+
-			"indistinguishable from a deliberate --write-mode=direct, down to the startup log line (ADR-034).",
+			"indistinguishable from a deliberate --write-mode=direct, down to the startup log line.",
 			f.Mode, err)
 	}
 	if wm == handler.WriteModeDirect {
@@ -172,8 +172,8 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 		// Unreachable while writeModeLegalValues and forgeSpecs agree. It
 		// stops them silently disagreeing: a PR mode added to the legal-value
 		// set but given no forge here would otherwise land on direct
-		// commit-on-write — the exact ADR-034 shape #1559 is about.
-		log.Fatalf("BUG: write-mode %q passed validation but has no wiring arm (ADR-034)", wm)
+		// commit-on-write — the exact dev-rules §14 shape #1559 is about.
+		log.Fatalf("BUG: write-mode %q passed validation but has no wiring arm; refusing to start rather than committing directly", wm)
 	}
 	token, target, branch, apiURL := spec.settings(f)
 	if token == "" {

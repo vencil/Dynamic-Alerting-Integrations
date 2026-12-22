@@ -186,7 +186,7 @@ lang: en
 | `check_doc_quotes.py` | a declared quote in docs/ must match its source line for line (#1558). |
 | `check_docs_site_loads.py` | the built docs site loads no third-party file unpinned (#4918). |
 | `check_engagement_disclosure.py` | Engagement-disclosure gate — block "active engagement" assertions in the PUBLIC repo. |
-| `check_env_bool_parsers.py` | ADR-034 mechanical enforcement (narrow). |
+| `check_env_bool_parsers.py` | mechanical part of dev-rules §14 (narrow). |
 | `check_eslint_suppressions.py` | the portal ESLint ratchets may only go down (#4292, #4404, #4887). |
 | `check_exporter_capture.py` | check_exporter_capture — a rule pack reads only what its real, pinned exporter serves. |
 | `check_exporter_queries.py` | check_exporter_queries — a rule pack reads only what its query-exporter config serves. |

@@ -477,7 +477,7 @@ def test_allowlists_shrink_only_count_pin():
     # exception in its own directory rather than the start of a trend. Its
     # output is `[DRIFT] <file>:<line> <cmd> <flag>` plus a five-bucket count
     # line: identifiers and numbers.
-    # pin 144: bumped from 143 for check_env_bool_parsers.py (ADR-034), the
+    # pin 144: bumped from 143 for check_env_bool_parsers.py (dev-rules §14), the
     # gate that stops a hand-rolled env-to-bool parser from coming back after
     # #1624 removed the last one in the repo. Same class as the `_R_LINT`
     # siblings it sits beside: a pre-commit/CI gate, never invoked by a

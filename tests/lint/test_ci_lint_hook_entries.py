@@ -29,7 +29,7 @@ from _ci_lint_wiring import assert_ci_lint_job_runs_hook
 HOOKS = {
     "file-hygiene": "NUL bytes and a missing EOF newline in md/yaml/py/jsx/json",
     "session-guard-liveness-check": "the session-guard launcher routing in .claude/settings.json (#824)",
-    "env-bool-parser-guard": "hand-rolled env-to-bool parsers in Go (ADR-034)",
+    "env-bool-parser-guard": "hand-rolled env-to-bool parsers in Go (dev-rules §14)",
     "devrules-size-check": "the dev-rules.md line-count cap",
     "doc-k8s-refs": "k8s manifest paths and workload kinds named in docs",
     "commit-scope-doc-drift": "commit-convention.md scopes vs .commitlintrc.yaml",

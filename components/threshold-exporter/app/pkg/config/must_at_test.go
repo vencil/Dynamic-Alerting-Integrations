@@ -53,6 +53,22 @@ func TestZeroInstantPanicsAtEveryEntry(t *testing.T) {
 		"LoadDirAt":              func(dir string) { _, _, _ = LoadDirAt(dir, nil, zero) },
 		"LoadDirReportAt":        func(dir string) { _, _, _ = LoadDirReportAt(dir, nil, zero) },
 		"LoadDirReportWrittenAt": func(dir string) { _, _, _, _ = LoadDirReportWrittenAt(dir, nil, zero) },
+		"LoadDirReportLayersAt":  func(dir string) { _, _, _, _ = LoadDirReportLayersAt(dir, nil, zero) },
+		"ResolveEffective":       func(dir string) { _, _ = ResolveEffective(dir, "tx", zero) },
+		"ResolveEffectiveFromScan": func(dir string) {
+			scan, err := ScanDirTree(dir, nil, nil, discardLogger)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = ResolveEffectiveFromScan(scan, "tx", zero)
+		},
+		"EffectiveTreeFromScan": func(dir string) {
+			scan, err := ScanDirTree(dir, nil, nil, discardLogger)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = EffectiveTreeFromScan(scan, dir, nil, ScanOptions{}, zero)
+		},
 		"LoadDirFromScanAt": func(dir string) {
 			scan, err := ScanDirTree(dir, nil, nil, discardLogger)
 			if err != nil {

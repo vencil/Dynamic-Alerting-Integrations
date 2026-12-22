@@ -1,4 +1,4 @@
-"""Self-test for check_env_bool_parsers.py (ADR-034 mechanical enforcement).
+"""Self-test for check_env_bool_parsers.py (mechanical part of dev-rules §14).
 
 The anti-noop witness is deliberate: this lint's baseline is ZERO matches in
 the repo (#1624 removed the only one), so a bug that made it match nothing
@@ -38,7 +38,7 @@ def test_flags_the_real_pre_1624_envbool():
     hits = _hits(PRE_1624_ENVBOOL)
     assert hits, (
         "the pre-#1624 envBool source was NOT flagged — this lint would have "
-        "been a no-op against the very defect ADR-034 was written for"
+        "been a no-op against the very defect dev-rules §14 was written for"
     )
     assert any('case "true", "1", "yes", "on":' in h for h in hits)
 
@@ -54,7 +54,7 @@ def test_flags_direct_env_comparison():
 
 
 def test_allows_legitimate_enum_switch():
-    """--write-mode's own switch is the shape ADR-034 wants, not the one it bans."""
+    """--write-mode's own switch is the shape dev-rules §14 wants, not the one it bans."""
     assert guard.line_violation('\tcase "pr", "pr-github":') is None
     assert guard.line_violation('\tcase "pr-gitlab":') is None
 
@@ -84,7 +84,7 @@ def test_ignores_comments():
 def test_scope_excludes_tests_and_non_go():
     assert guard.is_in_scope("components/tenant-api/cmd/server/main.go")
     assert not guard.is_in_scope("components/tenant-api/cmd/server/envbool_test.go")
-    assert not guard.is_in_scope("docs/adr/034-legal-value-as-fallback.md")
+    assert not guard.is_in_scope("docs/internal/dev-rules.md")
 
 
 def test_test_file_sentinel_would_be_out_of_scope():

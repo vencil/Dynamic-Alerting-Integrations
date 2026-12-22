@@ -53,11 +53,32 @@ v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lin
 
 ⛔ **排程解析一律帶明確時間點，測試不讀牆鐘**（[#3368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3368)）：`pkg/config` 沒有讀 `time.Now()` 的解析入口；`window:` 是左閉右開 `[start, end)`，`"00:00-23:59"` 在 23:59 那一分鐘關閉，讀牆鐘的測試每 1440 次紅一次。
 
-⛔ **載入也一律帶明確時間點**（[#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)）：`expires:` 在載入時決定，所以 `pkg/config` 的載入／合併入口（`LoadDirAt`、`LoadDirReportAt`、`LoadDirReportWrittenAt`、`LoadDirFromScanAt`、`KeyRefs`、`RootPlatform.Merge`、`BuildFlatConfig` 的 `FlatBuildInput.At`、`MergeFlatAt`、`SingleFileAt`）都要呼叫端給時點，**零值直接 panic**，不再退回 `time.Now()`。帶 prior 或 observer 的 walk 要從 `ScanOptions.Now` 給時鐘（`ScanDirTree` 本身沒有時鐘，帶這兩者會 panic）。`pkg/config`（含測試）由 forbidigo 禁 `time.Now`／`Since`／`Until`，`//nolint:forbidigo` 由 `TestNoForbidigoNolintInPkgConfig` 擋；測試用 `fixedNow`、walk 用 `fixedClock`／`scanAt`，要走 mtime fast path 的檔從 `fixedNow` 往前設 mtime。`time.Now()` 只留在組合根（package main 的 `ConfigManager` 時鐘、`cmd/*` 各子命令入口、tenant-api 每個請求）。
+⛔ **載入也一律帶明確時間點**：`expires:` 在載入時決定，`pkg/config` 的載入／合併入口都要呼叫端給時點，零值直接 panic。各入口怎麼給、測試怎麼固定，見下方〈依時點決定的設定：入口與時點〉。
 
 ⛔ **`pkg/config` 的檔案分層只准往下引用**（[#4741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4741)）：每個非測試檔在 package 子句上方、與它隔一個空行，以獨立一行 `//config:layer <層>` 宣告所屬層（`value` < `scan` < `merge` < `view`；`*_gen.go` 的那一行由產生器寫出，改產生器而不是改檔）。`TestPkgConfigLayerDirection`（`layer_direction_test.go`，以 `go/types` 解析）要求每檔恰好一層，跨層引用只准同層或往下；方法與欄位算在接收者型別那一層。現存的上行引用列在 `testdata/layer_upward_edges.txt`，只減不增：新出現的上行引用紅，清單裡已不存在的條目也紅（刪掉那行）。新增檔案要宣告層。tenant-api 用到的 `pkg/config` 名字列在 `components/tenant-api/internal/configsurface/testdata/pkgconfig_symbols.txt`，正式碼與只有測試用的分開列；用了清單外的名字、或清單裡有沒人用的名字，都會紅。`default_text_guard_test.go`、`number_reader_guard_test.go` 與 `no_clock_nolint_test.go` 都遞迴掃 `pkg/config` 底下的子目錄，切出子套件後不會漏掃。
 
 ⛔ **seam 的另一半在 production 端**：新增 metric 寫入時走既有的 DI 路徑（`m.getMetrics().Foo()`／`c.manager.getMetrics().Foo()`，見 `collector.go`），不要呼叫 package-level 的全域 helper——後者繞過 `SetMetrics(fresh)`，注入 fresh metrics 的測試會看不到那次寫入而假綠。
+
+### 依時點決定的設定：入口與時點
+
+決策與取捨見 [ADR-041](../adr/041-explicit-instant-for-time-dependent-config.md)；下表是 `pkg/config` 目前的入口。新增會決定 `expires:` 的入口時，在 `must_at_test.go` 的 `TestZeroInstantPanicsAtEveryEntry` 加一列。
+
+| 入口 | 用途 | 時點給在哪 | 沒給時 |
+|---|---|---|---|
+| `LoadDirAt`、`LoadDirReportAt`、`LoadDirReportWrittenAt`、`LoadDirReportLayersAt` | 掃描並合併整棵樹，差別在附帶多少報告 | 參數 `at` | panic |
+| `LoadDirFromScanAt` | 以已經掃好的樹合併 | 參數 `at` | panic |
+| `ScopeEffective`、`EffectiveTree`、`EffectiveTreeFromScan` | 一個目錄範圍或整棵樹每個租戶的有效設定 | 參數 `now` | panic |
+| `ResolveEffective`、`ResolveEffectiveFromScan` | 單一租戶的有效設定 | 參數 `now` | panic |
+| `RootPlatform.Merge` | 一份租戶內容疊在根平台檔上（tenant-api 的讀與寫） | 參數 `at` | panic |
+| `KeyRefs` | 哪些檔還寫著某個 metric 的鍵 | 參數 `at` | panic |
+| `BuildFlatConfig`、`MergeFlatAt`、`SingleFileAt` | exporter 的合併（目錄、已解碼的多檔、單檔模式） | `FlatBuildInput.At`；其餘是參數 `at` | panic |
+| `ScanDirTreeWith` | 掃描目錄，不決定 `expires:` | `ScanOptions.Now`（一個時鐘函式） | 帶 prior 或 observer 時 panic，否則不讀時鐘 |
+| `ScanDirTree` | 同上，沒有掃描選項 | 不能給 | 同上 |
+| `ResolveAt`、`OperationalStatesAt` 等讀取函式 | 讀出已載入的設定；`window:` 看傳入的時點，閾值的 `expires:` 看載入時點 | 參數 `now` | 不檢查，照零值時點讀 |
+
+- **測試**：`pkg/config` 裡用 `fixedNow`，掃描用 `fixedClock`／`scanAt`。要讓檔案走「沒變就不重讀」那條路，把 mtime 設在 `fixedNow` 之前。
+- **守衛**：`pkg/config`（含測試）由 forbidigo 禁 `time.Now`／`Since`／`Until`，`TestNoForbidigoNolintInPkgConfig` 擋 `//nolint` 繞過。
+- **`time.Now()` 只留在組合根**：`package main`（`ConfigManager` 的時鐘）、`cmd/*` 各子命令入口、tenant-api 的請求處理。那裡的測試若以真實時鐘載入，由 `weekly-clock-shift.yaml` 每週以位移後的時鐘找出來。
 
 ### 完整 patterns
 
