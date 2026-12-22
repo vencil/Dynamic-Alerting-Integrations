@@ -283,11 +283,15 @@ See [CHANGELOG.md `### v<MAJOR>.<MINOR>.<PATCH>`](https://github.com/vencil/Dyna
 
 ```bash
 # body 先寫成檔（Step 3.5 的草稿），用 --notes-file 傳，CJK 與多行都不必另外處理編碼
-gh release create v1.9.0 --title "v1.9.0 — 遷移全鏈自動化" --notes-file .build/release-body.md
+gh release create v1.9.0 -R vencil/Dynamic-Alerting-Integrations --verify-tag \
+  --title "v1.9.0 — 遷移全鏈自動化" --notes-file .build/release-body.md
 
 # Release 已存在（陷阱 #11）時改用 edit
-gh release edit v1.9.0 --title "..." --notes-file .build/release-body.md
+gh release edit v1.9.0 -R vencil/Dynamic-Alerting-Integrations \
+  --title "..." --notes-file .build/release-body.md
 ```
+
+⛔ `-R` 不能省：不帶時 `gh` 依環境挑 repo（`GH_REPO`、`gh repo set-default`、名為 `upstream` 或 `github` 的 remote 都會改變結果），Release 可能建到別的 repo。`--verify-tag` 也不能省：tag 還沒推上去時，`gh` 預設會從 default branch 最新的 commit 自動建一個。
 
 **⚠️ Repo 名稱：** GitHub 已從 `vibe-k8s-lab` 重導至 `Dynamic-Alerting-Integrations`。git push 有自動重導，但 **API URL 必須用新名稱**，否則回空結果。
 
@@ -305,7 +309,7 @@ Release 建立後（`release: published` event），workflow `release-attach-ben
 ```bash
 # 從本機跑或從某次 bench-record artifact 抓
 make benchmark-report  # 寫到 .build/bench-baseline.txt
-gh release upload v2.8.0 .build/bench-baseline.txt --clobber
+gh release upload v2.8.0 .build/bench-baseline.txt --clobber -R vencil/Dynamic-Alerting-Integrations
 ```
 
 **為何用 nightly artifact 不現跑**：fresh bench 在 release-time runner 上 ~12-18 min（17 benches × count=6，包含 4 mixed-mode 自 issue #128 加入後）；nightly cron 在 03:00 UTC 跑（runner contention 最低），數字更具代表性 + 30 秒就 attach 完。
@@ -440,9 +444,9 @@ bash smoke.sh   # 需 curl + jq
 | 8 | `bump_docs.py` 更新 da-tools 版號但沒推 tag | 每次 release 後用 `git diff` 檢查 da-tools code change（見上方檢查清單） |
 | 9 | ~~`v*` tag 觸發 exporter build~~ | 🗄️ 已歸檔（v* 不再觸發 CI）。詳見 [archive/lessons-learned.md](archive/lessons-learned.md) |
 | 10 | `replace_all` 批次改版號誤改跨元件版號 | 改完後 `bump_docs.py --check` 驗證；手動確認 exporter 版號未被誤改 |
-| 11 | Release `already_exists`（tag 已被 CI 或先前操作建立） | 改用 `gh release edit <tag> --title ... --notes-file ...`（Step 4） |
+| 11 | Release `already_exists`（tag 已被 CI 或先前操作建立） | 改用 `gh release edit`（指令見 Step 4） |
 | 12 | 合併版號時遺漏語義更新 | 全局 sed 改版號後，需手動校正：CHANGELOG（合併 section）、da-tools 版號表（Git Tag + 說明）、architecture 底部版本戳（日期 + 功能摘要 + CLI 命令數） |
-| 13 | 刪除遠端 tag 會連帶刪除關聯 Release | `git push origin :refs/tags/v*` 刪除 tag 後，GitHub 自動刪除該 tag 的 Release；重推 tag 後須重新 `gh release create` 建立 |
+| 13 | 刪除遠端 tag 會連帶刪除關聯 Release | `git push origin :refs/tags/v*` 刪除 tag 後，GitHub 自動刪除該 tag 的 Release；重推 tag 後須照 Step 4 重新建立 |
 | 14 | ⛔ 已發布的版號不能重打（[#3848](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3848)） | `release.yaml` 寫 registry 與 GitHub Release 只經 `scripts/tools/dx/release_publish.py`，它先檢查再發布：映像正式 tag 已存在而 `org.opencontainers.image.revision` 不是這次的 commit（或沒有這個 label）、chart 逐檔比對不同，job 失敗，什麼都不寫。修正 → 經 PR merge 進 main → **升版號、打新 tag**。同一個 commit 的 run 失敗（例如網路斷掉）直接 re-run：已發布的映像與 chart 會被認出來而跳過；Release 資產**不覆蓋**——全在就不傳、全不在就全傳，只有一部分（上傳中途斷掉）時 job 失敗，先用 `gh release delete-asset <tag> <name>` 刪掉已上傳的那幾個再 re-run（重 build 的封存檔 bytes 不同，不能混用）。只有該 tag 的每條 job 都**還沒發布任何東西**（例如全被 Trivy 擋在 promote 之前）才可刪 tag、在新 commit 上重打同名 tag（下一節）；刪 tag 會連帶刪 Release（#13），要重建 |
 | 15 | ~~`mkdocs gh-deploy` 連續失敗~~ | 🗄️ 已歸檔（workaround 已轉移至 Windows-MCP #29-30）。詳見 [archive/lessons-learned.md](archive/lessons-learned.md) |
 | 16 | `bump_docs.py` 漏網規則 | 每次 release 前先跑 `bump_docs.py --what-if` 審計所有規則。新增 component 時須同步加入版號線（`--tenant-api` 等） |
