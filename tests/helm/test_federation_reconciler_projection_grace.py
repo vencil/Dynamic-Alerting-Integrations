@@ -54,7 +54,7 @@ _FLAG = "--projection-grace"
 
 _needs_helm = pytest.mark.needs_helm
 # Set to "1" by the CI job that installs helm (ci.yml python-tests-run ``env:``).
-# When set, a missing binary is a FAILURE, not a skip — a broken setup-helm step
+# When set, a missing binary is a FAILURE, not a skip — a broken helm install step
 # would otherwise turn every render assertion here into a green no-op (#1300).
 
 

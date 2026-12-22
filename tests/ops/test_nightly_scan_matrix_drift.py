@@ -256,7 +256,7 @@ def _render(v: Variant) -> tuple[dict, ...]:
         got = _iac.helm_render(chart, values_rel, sets)
         if isinstance(got, _lib_engine.NoVerdict):
             pytest.fail(f"cannot render {_where(v)}: {got.reason}\n"
-                        "This guard needs helm (CI: the python-tests job's setup-helm; a "
+                        "This guard needs helm (CI: the python-tests job installs it; a "
                         "remote session: .claude/hooks/session-start.sh). Without a render "
                         "the deployed face is unknown, so it fails rather than skips.")
         cr = _extractor_module()._consumer_read()

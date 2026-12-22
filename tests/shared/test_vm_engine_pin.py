@@ -1,11 +1,11 @@
 """The VictoriaMetrics pin is one file: no workflow writes a VM value itself.
 
-``tests/rulepacks/vm_engine_version`` holds the engine version and the hash of
+``toolchain/victoriametrics.env`` holds the engine version and the hash of
 every VM engine artifact CI fetches (the vmutils tarball, the vmsingle image
 digest). Each workflow sources it and builds the names from it.
 
 This replaces two runtime guards nightly-vm-replay.yaml used to carry over
-hand-synced copies (#1182): one checked the image tag against ``VM_VERSION``,
+hand-synced copies (#1182): one checked the image tag against ``VICTORIAMETRICS_VERSION``,
 the other the image string against vm-anchor-on-pin-change.yml's copy. With
 no copy there is nothing to sync; this test keeps it so, per PR. Whether the
 digest is the version's is the anchor's question
@@ -27,10 +27,12 @@ from pathlib import Path
 
 import pytest
 
+import _lib_toolchain  # (scripts/tools on sys.path: conftest)
+
 _REPO = Path(__file__).resolve().parents[2]
-_PIN = _REPO / "tests" / "rulepacks" / "vm_engine_version"
-_SOURCE = ". tests/rulepacks/vm_engine_version"
-_KEYS = ("VM_VERSION", "VMUTILS_SHA256", "VMSINGLE_SHA256", "VMSINGLE_IMAGE_DIGEST")
+_SOURCE = ". toolchain/victoriametrics.env"
+_KEYS = ("VICTORIAMETRICS_VERSION", "VICTORIAMETRICS_VMUTILS_SHA256",
+         "VICTORIAMETRICS_VMSINGLE_SHA256", "VICTORIAMETRICS_VMSINGLE_DIGEST")
 
 
 def _var(name: str) -> str:
@@ -42,20 +44,15 @@ def _var(name: str) -> str:
 _REF_END = r"""[^\s"'`)]*"""
 _REFERENCES = (
     (re.compile(r"victoriametrics/victoria-metrics([:@]" + _REF_END + ")"),
-     re.compile(":v" + _var("VM_VERSION") + "@" + _var("VMSINGLE_IMAGE_DIGEST"))),
+     re.compile(":v" + _var("VICTORIAMETRICS_VERSION") + "@" + _var("VICTORIAMETRICS_VMSINGLE_DIGEST"))),
     (re.compile(r"(?:vmutils|victoria-metrics)-linux-(" + _REF_END + ")"),
-     re.compile(r"amd64-v" + _var("VM_VERSION") + r"\.tar\.gz")),
+     re.compile(r"amd64-v" + _var("VICTORIAMETRICS_VERSION") + r"\.tar\.gz")),
 )
 _ASSIGNS = re.compile(r"\b(?:%s)\s*[=:]" % "|".join(_KEYS))
 
 
 def _pins() -> "dict[str, str]":
-    pins = {}
-    for line in _PIN.read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            key, _, value = line.partition("=")
-            pins[key] = value
-    return pins
+    return _lib_toolchain.load("victoriametrics")
 
 
 def _tracked(*globs: str) -> "list[Path]":
@@ -71,7 +68,7 @@ _SCANNED = _tracked(".github/**", "scripts/**", ".devcontainer/**", ".claude/hoo
 def problems(text: str) -> "list[str]":
     """What *text* does that only the pin file may: empty when nothing."""
     found = []
-    hashes = [v.removeprefix("sha256:").lower() for k, v in _pins().items() if k != "VM_VERSION"]
+    hashes = [v.removeprefix("sha256:").lower() for k, v in _pins().items() if k != "VICTORIAMETRICS_VERSION"]
     lowered = text.lower()
     found += [f"carries the pin hash {h[:12]}…" for h in hashes if h in lowered]
     found += [f"assigns {m.group(0)!r}" for m in _ASSIGNS.finditer(text)]
@@ -90,10 +87,10 @@ def problems(text: str) -> "list[str]":
 def test_the_pin_file_holds_each_value_once_in_its_shape():
     pins = _pins()
     assert set(pins) == set(_KEYS), pins
-    assert re.fullmatch(r"\d+\.\d+\.\d+", pins["VM_VERSION"])
-    assert re.fullmatch(r"[0-9a-f]{64}", pins["VMUTILS_SHA256"])
-    assert re.fullmatch(r"[0-9a-f]{64}", pins["VMSINGLE_SHA256"])
-    assert re.fullmatch(r"sha256:[0-9a-f]{64}", pins["VMSINGLE_IMAGE_DIGEST"])
+    assert re.fullmatch(r"\d+\.\d+\.\d+", pins["VICTORIAMETRICS_VERSION"])
+    assert re.fullmatch(r"[0-9a-f]{64}", pins["VICTORIAMETRICS_VMUTILS_SHA256"])
+    assert re.fullmatch(r"[0-9a-f]{64}", pins["VICTORIAMETRICS_VMSINGLE_SHA256"])
+    assert re.fullmatch(r"sha256:[0-9a-f]{64}", pins["VICTORIAMETRICS_VMSINGLE_DIGEST"])
 
 
 def test_the_workflows_consume_the_pin():
@@ -104,16 +101,16 @@ def test_the_workflows_consume_the_pin():
 
 @pytest.mark.parametrize("text", [
     'IMAGE="docker.io/victoriametrics/victoria-metrics:v1.146.0@sha256:' + "a" * 64 + '"',
-    'IMAGE="victoriametrics/victoria-metrics:v${VM_VERSION}@sha256:' + "a" * 64 + '"',
-    'IMAGE="victoriametrics/victoria-metrics:v${VM_VERSION}"',
-    'IMAGE="victoriametrics/victoria-metrics:v${VM_VERSION}@${OTHER_DIGEST}"',
-    "export VMSINGLE_IMAGE_DIGEST=sha256:" + "b" * 64,
-    "env:\n  VMUTILS_SHA256: " + "c" * 64,
-    "curl https://x/v${VM_VERSION}/vmutils-linux-arm64-v${VM_VERSION}.tar.gz",
+    'IMAGE="victoriametrics/victoria-metrics:v${VICTORIAMETRICS_VERSION}@sha256:' + "a" * 64 + '"',
+    'IMAGE="victoriametrics/victoria-metrics:v${VICTORIAMETRICS_VERSION}"',
+    'IMAGE="victoriametrics/victoria-metrics:v${VICTORIAMETRICS_VERSION}@${OTHER_DIGEST}"',
+    "export VICTORIAMETRICS_VMSINGLE_DIGEST=sha256:" + "b" * 64,
+    "env:\n  VICTORIAMETRICS_VMUTILS_SHA256: " + "c" * 64,
+    "curl https://x/v${VICTORIAMETRICS_VERSION}/vmutils-linux-arm64-v${VICTORIAMETRICS_VERSION}.tar.gz",
     "curl https://x/vmutils-linux-amd64-v1.146.0.tar.gz",
-    "curl https://x/v${VM_VERSION}/vmutils-linux-amd64-v${VM_VERSION}.tar.gz.sig",
+    "curl https://x/v${VICTORIAMETRICS_VERSION}/vmutils-linux-amd64-v${VICTORIAMETRICS_VERSION}.tar.gz.sig",
     'IMAGE="victoriametrics/victoria-metrics@sha256:' + "a" * 64 + '"',
-    'IMAGE="victoriametrics/victoria-metrics:v${VM_VERSION}@${VMSINGLE_IMAGE_DIGEST}-extra"',
+    'IMAGE="victoriametrics/victoria-metrics:v${VICTORIAMETRICS_VERSION}@${VICTORIAMETRICS_VMSINGLE_DIGEST}-extra"',
 ], ids=["literal", "other-digest", "tag-only", "other-var", "export", "yaml-env",
         "other-arch", "literal-tarball", "suffixed-tarball", "digest-only", "suffixed-image"])
 def test_each_way_of_writing_a_value_is_named(text):
@@ -121,13 +118,13 @@ def test_each_way_of_writing_a_value_is_named(text):
 
 
 def test_a_pin_hash_copied_in_upper_case_is_named():
-    assert problems(_pins()["VMUTILS_SHA256"].upper())
+    assert problems(_pins()["VICTORIAMETRICS_VMUTILS_SHA256"].upper())
 
 
 def test_the_spellings_the_workflows_use_pass():
     assert not problems(_SOURCE + '\nIMAGE="docker.io/victoriametrics/victoria-metrics:'
-                        'v${VM_VERSION}@${VMSINGLE_IMAGE_DIGEST}"\n'
-                        'curl "https://x/v${VM_VERSION}/vmutils-linux-amd64-v${VM_VERSION}.tar.gz"')
+                        'v${VICTORIAMETRICS_VERSION}@${VICTORIAMETRICS_VMSINGLE_DIGEST}"\n'
+                        'curl "https://x/v${VICTORIAMETRICS_VERSION}/vmutils-linux-amd64-v${VICTORIAMETRICS_VERSION}.tar.gz"')
 
 
 @pytest.mark.parametrize("path", _SCANNED, ids=lambda p: str(p.relative_to(_REPO)))

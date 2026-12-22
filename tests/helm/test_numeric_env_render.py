@@ -17,7 +17,7 @@ chart writes:
   * the default render passes none of them: the binary's defaults are the
     only copy.
 
-Helm-gated like its siblings; CI installs helm via setup-helm.
+Helm-gated like its siblings; CI installs helm.
 """
 from __future__ import annotations
 

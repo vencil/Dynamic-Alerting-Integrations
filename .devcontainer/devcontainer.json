@@ -30,8 +30,8 @@
     // kubectl tracks the kind node image pinned in toolchain/kind-node-image.env
     // (kindest/node v1.37.0) — kubectl supports ±1 minor of skew; enforced by
     // tests/shared/test_toolchain_pin_parity.py.
-    // helm == every setup-helm `version:` in .github/workflows (except the
-    // Container SAST job, see ci.yml). No `v` prefix needed: the feature adds it.
+    // helm mirrors toolchain/helm.env (`make toolchain-fixup` rewrites it). No `v`
+    // prefix: the feature adds it.
     "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
       "version": "1.37.1",
       "minikube": "none",

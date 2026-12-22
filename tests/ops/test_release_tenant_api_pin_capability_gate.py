@@ -132,7 +132,8 @@ def test_the_gate_has_what_it_needs_before_it_runs() -> None:
     assert before(lambda c: "pip" in c and "install" in c and "pyyaml" in c
                   and "requirements/ci-constraints.txt" in c)
     uses = [(i, str(s.get("uses", ""))) for i, s in enumerate(steps)]
-    assert any(i < gate_i and u.startswith("azure/setup-helm@") for i, u in uses)
+    assert any(i < gate_i and (s.get("with") or {}).get("tool") == "helm"
+               for i, s in enumerate(steps))
     assert any(i < gate_i and u.startswith("actions/setup-go@") for i, u in uses)
     assert any(i < gate_i and u.startswith("actions/setup-python@") for i, u in uses)
     # da-crdecode: the gate's manifest / render reads go through it.
