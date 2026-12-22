@@ -969,9 +969,9 @@ v2.4.0 introduces tenant-api as the management plane backend for da-portal. The 
 
 **Commit-on-Write Mechanism:**
 
-tenant-api uses no database. All write operations (PUT / PATCH / DELETE) directly modify YAML files under `conf.d/` and commit with the operator's email as the git commit author. This ensures: (1) the Git repo remains the single source of truth with no Git↔DB sync issues; (2) configuration state at any point in time can be fully reconstructed via `git log`; (3) change audit naturally integrates with GitOps workflows.
+tenant-api uses no database. Every tenant config write modifies YAML files under `conf.d/` and commits with the operator's email as the git commit author: direct mode commits in its own working tree, PR mode opens a PR for review. This ensures: (1) the Git repo remains the single source of truth with no Git↔DB sync issues; (2) configuration state at any point in time can be fully reconstructed via `git log`; (3) change audit naturally integrates with GitOps workflows.
 
-Before writing, the API compares the current HEAD against its snapshot: if `conf.d/` was modified by another source (manual push, another operator) since the API read, it returns HTTP 409 requiring a refresh — preventing silent overwrites.
+In direct mode, a commit made to the same working tree by another process during the write is answered with HTTP 409 and nothing is written. To avoid overwriting a change someone made after you read the file, a single-tenant write must carry `X-DA-Base-Hash` (the file hash returned by the read); the batch endpoints do not take this header and answer 400 when it is sent. PR mode does not support it: it only refuses a second PR for a tenant that already has one open, and batch writes skip that check. After a PR merges, reads may still return the old values, and sending a whole file based on them proposes to undo the merged change, so reviewers have to read the diff. Runtime state such as groups and saved views is not written back to Git; see [ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.en.md).
 
 **RBAC Hot-Reload:**
 
@@ -985,7 +985,7 @@ tenant-api directly imports `"github.com/vencil/threshold-exporter/pkg/config"`,
 
 The portal's tenant-manager.jsx probes tenant-api availability on load. When the API answers 401 (not signed in, or the session expired), the page sends the browser to oauth2-proxy's sign-in and back to the same page afterwards; it does not show other data instead ([ADR-027](../adr/027-tenant-api-caller-identity.en.md) §5). When the API is healthy, full CRUD operations are enabled; when it is unavailable (API server restart, a static site with no tenant-api), the page reads the `platform-data.json` generated at deploy time, and if that cannot be read, built-in demo data. Neither is live data: a banner says which one the page is showing, and nothing can be written meanwhile; the offline data is shown as it is, with no demo tenant or group mixed in ([#3306](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3306)).
 
-> Full decision context and alternative analysis at [ADR-009: Tenant Manager CRUD API](../adr/009-tenant-manager-crud-api.en.md).
+> Full decision context and alternative analysis at [ADR-009](../adr/009-tenant-manager-crud-api.en.md).
 
 
 

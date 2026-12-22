@@ -225,7 +225,7 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// Task polling (async batch operations).
 		{Method: http.MethodGet, Path: "/tasks/{id}", Params: tenantID(handler.Opaque), Gate: gateAnyTenantRead, Endpoint: q(no, handler.GetTask(deps))},
 
-		// PR/MR tracking (ADR-011), GitHub PRs and GitLab MRs alike.
+		// PR/MR tracking (ADR-009), GitHub PRs and GitLab MRs alike.
 		{Method: http.MethodGet, Path: "/prs", Gate: gateAnyTenantRead, Endpoint: q(handler.PRQuery, handler.ListPRs(deps)), Only: withPRTracker},
 
 		// Federation 2-tier policy — platform whitelist (ADR-020), registered

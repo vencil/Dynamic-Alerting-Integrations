@@ -1,5 +1,5 @@
 {{- /*
-tenant-api state store (#2856): groups, saved views, the federation whitelist
+tenant-api state store (ADR-300): groups, saved views, the federation whitelist
 and per-tenant subsets, and the AccountID registry. They used to be files in
 the conf.d git tree, committed on the pod's local branch and never pushed, so
 the default emptyDir lost them on every restart.

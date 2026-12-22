@@ -55,7 +55,7 @@ def test_each_history_shape_is_flagged(comment):
     "// as its yaml tags spell them (pkg/apis/options/alpha_options.go, v7.15.5).",
     "// ADR-020 §Token: federation token signer.",
     "// TRK-011: the clock is injected",
-    "// PR-mode write-back (ADR-011): a feature branch per write",
+    "// PR-mode write-back (ADR-009): a feature branch per write",
     "// PRWriteResult contains the result of a PR-mode write operation.",
     "// the PR/MR number in PR mode",
     "// the da-tools:v2.9.0 image does not contain the reconciler script",

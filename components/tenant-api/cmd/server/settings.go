@@ -480,7 +480,7 @@ type serverFlags struct {
 	DevBypassEmail  string
 	DevBypassGroups string
 
-	// Write-back (ADR-011). "pr" is not a mode (#1594).
+	// Write-back (ADR-009). "pr" is not a mode (#1594).
 	WriteMode          string
 	GitHubRepo         string
 	GitHubBaseBranch   string

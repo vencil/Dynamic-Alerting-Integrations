@@ -18,9 +18,8 @@ lang: en
 | `docs/adr/006-tenant-mapping-topologies.md` (.en.md) | Platform Engineers | ADR-006: Tenant Mapping Topologies (1:1, N:1) |
 | `docs/adr/007-cross-domain-routing-profiles.md` (.en.md) | Platform Engineers | ADR-007: Cross-Domain Routing Profiles and Domain Policies |
 | `docs/adr/008-operator-native-integration-path.md` (.en.md) | Platform Engineers | ADR-008: Operator-Native Integration Path |
-| `docs/adr/009-tenant-manager-crud-api.md` (.en.md) | Platform Engineers, developers | ADR-009: Tenant Manager CRUD API Architecture |
+| `docs/adr/009-tenant-manager-crud-api.md` (.en.md) | Platform Engineers, developers | ADR-009: tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR |
 | `docs/adr/010-multi-tenant-grouping.md` (.en.md) | Platform Engineers, developers | ADR-010: Multi-Tenant Grouping Architecture |
-| `docs/adr/011-pr-based-write-back.md` (.en.md) | Platform Engineers, developers | ADR-011: PR-based Write-back Mode |
 | `docs/adr/012-colorblind-hotfix-structured-severity-return.md` (.en.md) | frontend-developers, design-system-maintainers | ADR-012: threshold-heatmap Colorblind Accessibility Hotfix — Structured Severity Return Value |
 | `docs/adr/013-component-health-token-density-metric.md` (.en.md) | frontend-developers, Platform Engineers, maintainers | ADR-013: Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes |
 | `docs/adr/014-wizard-arbitrary-value-token-migration.md` (.en.md) | frontend-developers, maintainers | ADR-014: wizard.jsx design token migration adopts Option A (full Tailwind arbitrary value rewrite) |
@@ -31,8 +30,8 @@ lang: en
 | `docs/adr/019-planning-ssot.md` | Platform Engineers, contributors, ai-agents | ADR-019: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生 |
 | `docs/adr/020-tenant-federation.md` (.en.md) | Platform Engineers, contributors | ADR-020: Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint |
 | `docs/adr/021-tenant-log-query-federation.md` (.en.md) | Platform Engineers, contributors | ADR-021: Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract |
-| `docs/adr/022-dev-auth-bypass-four-layer-containment.md` | Platform Engineers, contributors | ADR-022: tenant-api Dev-Auth Bypass — Local-Dev Identity Substitute, Five-Layer Containment |
-| `docs/adr/023-write-plane-single-writer-invariant.md` | Platform Engineers, contributors | ADR-023: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展 |
+| `docs/adr/022-dev-auth-bypass-four-layer-containment.md` (.en.md) | Platform Engineers, contributors | ADR-022: Dev Auth Bypass: Five-Layer Containment |
+| `docs/adr/023-write-plane-single-writer-invariant.md` (.en.md) | Platform Engineers, contributors | ADR-023: tenant-api Has Exactly One Writer; Reads Can Scale Horizontally |
 | `docs/adr/024-version-aware-threshold-via-dimensional-label.md` (.en.md) | Platform Engineers, contributors, SREs | ADR-024: Declarative Dimensional Alerting Engine — Version-Aware Thresholds + Custom Alerts |
 | `docs/adr/025-alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-025: Alerting-Plane Self-Liveness — Detecting When the Alerting System Itself Dies |
 | `docs/adr/026-node-maintenance-liveness-suppression.md` (.en.md) | Platform Engineers, SREs | ADR-026: Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint |
@@ -53,6 +52,7 @@ lang: en
 | `docs/adr/042-immutable-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-042: Configuration split into immutable ConfigMaps, changed by a rolling restart |
 | `docs/adr/100-gauge-ratio-recipe.md` (.en.md) | Platform Engineers, SREs, domain-experts | ADR-100: Gauge ratio recipe |
 | `docs/adr/101-change-recipe.md` (.en.md) | Platform Engineers, SREs, domain-experts | ADR-101: Change recipe |
+| `docs/adr/300-runtime-state-lives-in-a-configmap-state-store.md` (.en.md) | Platform Engineers | ADR-300: Runtime state lives in a ConfigMap state store |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of Automated Actions |
 | `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting |
 | `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | How Strict Is Strict Enough: Setting Alert Thresholds with SLOs and Error Budgets |

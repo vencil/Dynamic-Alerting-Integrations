@@ -66,7 +66,7 @@ flowchart LR
 ### 2.1 AccountID 配發（tenant-api，單調、永不回收）
 
 租戶的 `account_id`（uint32）由 tenant-api 從 **AccountID registry**（tenant-api state store 的
-`_account_registry.yaml` 紀錄；Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)）
+`_account_registry.yaml` 紀錄；Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，[ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）
 **單調發號**（`next_account_id` high-water mark，從 1000 起；0 = 平台 default，1–999 系統保留）。
 
 - **冪等**：同租戶必得同號（重跑不洗號）。

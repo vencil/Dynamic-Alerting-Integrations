@@ -16,13 +16,13 @@
 //     cross-tenant leak. So offboarding leaves the allocation in place
 //     (a tombstone the registry simply never reissues).
 //   - Explicit counter, never hashed. The mapping is an authoritative
-//     committed table, not hash(tenant_id) into a number space: a hash
+//     stored table, not hash(tenant_id) into a number space: a hash
 //     collides (two tenants → one AccountID → merged logs), and is
 //     impossible to evolve. ADR-021 forbids hash-derived ids.
 //
 // This file is the PURE allocation core: an in-memory Registry plus the
 // allocation calculation, with no git and no I/O so it unit-tests without
-// a shell-out. The commit-on-write persistence (allocator.go) wraps it.
+// a shell-out. The state-store persistence (allocator.go) wraps it.
 package account
 
 import (

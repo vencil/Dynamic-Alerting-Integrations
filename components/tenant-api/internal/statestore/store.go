@@ -1,6 +1,6 @@
 // Package statestore holds the state tenant-api itself maintains — groups,
 // saved views, the federation whitelist, per-tenant federation subsets,
-// per-tenant log visibility selections and the AccountID registry — outside the conf.d git tree (#2856).
+// per-tenant log visibility selections and the AccountID registry — outside the conf.d git tree (ADR-300).
 //
 // These used to be files in conf.d committed to the pod's local base branch.
 // Nothing ever pushed those commits (PR mode pushes tenant PR branches only),
@@ -12,7 +12,7 @@
 // Each record keeps the YAML text it had as a file, so the existing parse and
 // marshal code is reused unchanged; only where the bytes live moves.
 //
-// Accepted cost (owner decision on #2856): these records lose git history and
+// Accepted cost (ADR-300): these records lose git history and
 // PR review. Every write logs a structured `state_write` event instead.
 package statestore
 

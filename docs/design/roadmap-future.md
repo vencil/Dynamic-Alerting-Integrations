@@ -115,7 +115,7 @@ v2.9.0 的開發節奏由「功能堆疊」轉向「實戰硬化」，依首批�
 | v2.9.0 | 租戶自助告警 (Custom Alerts) × 租戶聯邦 × 寫入平面韌性 | 完整內容見 CHANGELOG |
 | v2.8.0 | 客戶導入管線 × 千租戶 Scale 驗證 × 自動化收斂 | `da-parser`／`da-guard`、1000-tenant baseline、Server-side Search、cosign 簽章與 SBOM |
 | v2.7.0 | Scale Foundation × 元件健壯化 × 測試基礎設施 | ADR-012~017（6 新）、`conf.d/` 階層 + `_defaults.yaml` 繼承、dual-hash hot-reload、`/effective` endpoint、Component Health 5-dim、Design Token 9 支 JSX |
-| v2.6.0 | Operator × PR Write-back × Design System | ADR-011、GitLab MR、axe-core WCAG |
+| v2.6.0 | Operator × PR Write-back × Design System | ADR-009、GitLab MR、axe-core WCAG |
 | v2.5.0 | Multi-Tenant Grouping × E2E Testing | Playwright 基礎、Saved Views |
 | v2.4.0 | Tenant Management API × pkg/config | REST API RBAC、Portal UI |
 | v2.3.0 | Operator Native Path × Rule Pack Split | ADR-008、federation-check、rule-pack-split |

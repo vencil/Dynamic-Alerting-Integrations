@@ -23,7 +23,7 @@ var _ Tracker = (*PollingTracker)(nil)
 // pass — the forge client's ListOpenPRs — and (b) the provider-name
 // string used in log lines.
 //
-// Design (ADR-011): eventual consistency — the cache may be up to
+// Design (ADR-009): eventual consistency — the cache may be up to
 // `syncInterval` stale. Concurrent reads use sync.RWMutex; sync()
 // acquires a write lock only at the moment of cache replacement.
 //

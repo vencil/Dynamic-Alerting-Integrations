@@ -243,7 +243,7 @@ All three modes still log the "file does not exist" warning and the alert still 
 
 ## Relation to other decisions
 
-- [ADR-023](023-write-plane-single-writer-invariant.md) (single writer): revocation writes are serialized on a single replica, so events are naturally ordered. The reconciler only reads and never touches the write plane.
+- [ADR-023](023-write-plane-single-writer-invariant.en.md) (single writer): revocation writes are serialized on a single replica, so events are naturally ordered. The reconciler only reads and never touches the write plane.
 - [ADR-020](020-tenant-federation.en.md) (federation store): the ConfigMap remains the only state; the append-only full record lives outside the store, avoiding a conflict with the ConfigMap size limit and expiry pruning.
 
 ## Implementation
@@ -262,4 +262,4 @@ All three modes still log the "file does not exist" warning and the alert still 
 
 ## Related
 
-- [ADR-020](020-tenant-federation.en.md), [ADR-023](023-write-plane-single-writer-invariant.md)
+- [ADR-020](020-tenant-federation.en.md), [ADR-023](023-write-plane-single-writer-invariant.en.md)

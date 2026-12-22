@@ -85,7 +85,7 @@ prom-label-proxy: forces tenant="<X>" into every query
 
 The whitelist cannot be enforced on the query path: prom-label-proxy only injects labels and has no metric-name allowlist, and the gateway cannot reliably extract metric names from PromQL. If a tenant queries a metric outside the whitelist, the proxy still injects that tenant's `tenant` and it only gets its own data — so "query my own custom metrics" is a feature, not a hole. "Tenant subset ⊆ whitelist" is governance consistency only: when the whitelist drops a metric the tenant subset still lists, readers intersect the two (read-repair) instead of rewriting the tenant's record.
 
-The whitelist lives in tenant-api's state store (`_federation_policy.yaml`), and each tenant's subset is `_federation.<tenant>.yaml`; on Kubernetes both are keys of the `tenant-api-state` ConfigMap, not in git.
+The whitelist (`_federation_policy.yaml`) and each tenant's subset (`_federation.<tenant>.yaml`) live in tenant-api's state store, not in git; why they are kept there, write consistency, and backup and restore are covered in [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md).
 
 > ⚠️ **Removing a metric from the whitelist does not stop queries for it.** A tenant who knows the name can still send that PromQL and get its own data. To urgently stop a metric from being pulled (e.g. it turns out to carry personal data), act at **ingestion**: drop it with Prometheus / VictoriaMetrics `relabel_configs` (`action: drop`), or adjust access at the underlying layer.
 
@@ -218,7 +218,7 @@ The alert **`FederationRejectionRateAnomaly`** (`warning`, routed to platform op
 **Control plane: who authorised what.** No new storage; two existing places are used:
 
 - Token issuance and revocation: the token records in the `tenant-federation-store` ConfigMap (`token_id`, `tenant_id`, `issued_by`, `issued_at`, `expires_at`) and the revoked set. A record is removed there once the token is revoked or expires; ended tokens are also recorded in the `tenant-federation-history` ConfigMap (7 days retention and at most 500 revoked plus 500 expired entries by default; best effort, not guaranteed complete; written by the same writer as the revoked set, so not evidence of a revocation — see [ADR-028](028-federation-revocation-tamper-evidence.en.md)).
-- Whitelist and subset changes: the `state_write` audit event tenant-api emits on every state-store write (author, key written; on a forced pass, the reason).
+- Whitelist and subset changes: the state store's `state_write` audit event, which on a forced pass includes the reason (see [ADR-300 §Audit](./300-runtime-state-lives-in-a-configmap-state-store.en.md)).
 
 Together with tenant-api's request log these are log-level records only and **cannot serve as a billing basis**: the audit log records the **number** of requests, not query **cost** (series scanned, CPU spent).
 
@@ -278,7 +278,7 @@ batch_job_failures -> state=warn pii=[] err=<nil>
 - Three components have to be coordinated: every upstream upgrade needs cross-layer regression testing, and a misconfiguration in any layer can cause a silent failure or a security hole. When prom-label-proxy makes an incompatible upstream change, the chart has to follow.
 - VictoriaMetrics cluster isolation goes through the gateway's path rewrite instead of the proxy — one more branch in the architecture.
 - Metadata-API coverage is an inconspicuous risk: it is easy to think only of `/api/v1/query` and forget `/series` and `/labels`; the E2E metadata scenario is the safety net.
-- Forcing past the admission check leaves room for human judgement: the record lives only in tenant-api's logs (the whitelist has no git history) and lasts as long as their retention; it only allows tracing after the fact, and misuse can still plant a trap.
+- Forcing past the admission check leaves room for human judgement: the reason is kept only in tenant-api's log (the audit event and a warning; the whitelist has no git history, see [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md)); it only allows tracing after the fact, and misuse can still plant a trap.
 - Every request writes an audit log line; tenants that pull at high frequency produce sizeable log volume.
 
 **Known limitations**
@@ -336,6 +336,7 @@ So prom-label-proxy is used throughout; VictoriaMetrics cluster is handled by th
 - [ADR-009](./009-tenant-manager-crud-api.en.md): tenant-api's existing endpoint conventions, which the token endpoints follow.
 - [ADR-021](021-tenant-log-query-federation.en.md): tenants query their own logs on the platform, reusing this ADR's gateway and tokens.
 - [ADR-028](028-federation-revocation-tamper-evidence.en.md): detecting tampering with revocation records.
+- [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md): why the whitelist and subsets live in a ConfigMap, and how they are written and restored; token records live in separate ConfigMaps and are not part of that backup.
 - [`tenant-federation.md`](../integration/tenant-federation.md): tenant onboarding guide; [`victoriametrics-integration.md`](../integration/victoriametrics-integration.md): VictoriaMetrics integration.
 - [`tenant-offboarding-runbook.md`](../internal/tenant-offboarding-runbook.md): clearing federation tokens and subset records when a tenant leaves.
 - Implementation: `helm/federation-proxy/`, `helm/federation-gateway/` (`files/envoy.yaml`, `files/revoked_check.lua`, `files/inflight_limit.lua`, `files/audit_extract.lua`, `files/audit-metrics.vector.yaml`), `components/tenant-api/internal/federation/` (`token/`, `fedpolicy/`, `history/`), `components/tenant-api/internal/handler/federation/`, `scripts/tools/ops/federation_keygen.py`, `tests/federation-e2e/`.

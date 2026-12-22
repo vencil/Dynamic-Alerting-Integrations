@@ -2,7 +2,7 @@
 title: "Tenant Manager — TenantCard"
 purpose: |
   One tenant in the grid: checkbox, environment / tier badges, the
-  pending-PR badge (ADR-011), the metadata rows and links into other
+  pending-PR badge (ADR-009), the metadata rows and links into other
   tools. A field the source does not provide shows "—", never a made-up
   value: tenant-api's search gives no routing or metric count.
 
@@ -182,7 +182,7 @@ function TenantCard({
             )}
           </>
         )}
-        {/* Pending PR (ADR-011) */}
+        {/* Pending PR (ADR-009) */}
         {pendingPR && (
           <a href={pendingPR.web_url} target="_blank" rel="noopener noreferrer"
             title={t('有待審核的 PR', 'Pending PR')}

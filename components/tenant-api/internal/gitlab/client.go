@@ -1,6 +1,6 @@
 // Package gitlab provides a minimal GitLab REST API client for MR-based write-back.
 //
-// Design (ADR-011):
+// Design (ADR-009):
 //   - MR-based write-back mode creates GitLab Merge Requests instead of direct commits.
 //   - Uses project/group access token or personal access token for authentication.
 //   - Only wraps the endpoints needed: create branch, create MR, list MRs.

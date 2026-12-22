@@ -161,7 +161,7 @@ func dataSize(data map[string]string, bin map[string][]byte) int {
 }
 
 // audit records one state write. It replaces the git commit (author,
-// message, trailers) these records used to get (#2856).
+// message, trailers) these records used to get (ADR-300 §稽核).
 func audit(l *slog.Logger, store, key string, m Meta) {
 	attrs := []any{"event", "state_write", "store", store, "key", key, "entity", m.Entity, "author", m.Author}
 	if len(m.Notes) > 0 {

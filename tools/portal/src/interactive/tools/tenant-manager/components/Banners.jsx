@@ -5,7 +5,7 @@ purpose: |
   can write at all is the ToolShell banner's, utils/capability.js):
     ScopeCallout       first-visit pointer at the access-scope panel
     SearchErrorNotice  a later search failed; the list is the last result
-    PendingPRsBanner   open write-back PRs/MRs (ADR-011)
+    PendingPRsBanner   open write-back PRs/MRs (ADR-009)
 ---
 
 import { styles } from '../styles.js';
