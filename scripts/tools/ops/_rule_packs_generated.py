@@ -67,7 +67,8 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                'image': 'quay.io/prometheuscommunity/postgres-exporter',
                                'tag': 'v0.21.1',
                                'digest': 'sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615',
-                               'flags': ['--collector.postmaster'],
+                               'flags': ['--collector.postmaster',
+                                         '--collector.database_wraparound'],
                                'server': {'image': 'postgres',
                                           'tag': '16.15',
                                           'digest': 'sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657'},
@@ -90,6 +91,13 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                       'unit': 'seconds',
                                                       'desc': 'Replication lag warning',
                                                       'metric_class': 'replication'},
+                               'pg_long_transaction_seconds': {'value': 300,
+                                                               'unit': 'seconds',
+                                                               'desc': 'Age of the oldest open '
+                                                                       'client transaction '
+                                                                       '(autovacuum and walsenders '
+                                                                       'left out)',
+                                                               'metric_class': 'latency'},
                                'pg_connections_critical': {'value': 90,
                                                            'unit': '% of max_connections',
                                                            'desc': 'Critical tier connections',
@@ -158,6 +166,23 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                               'family default is 600s warning). '
                                                               'Enabled by default',
                                                       'metric_class': 'replication'},
+                            'mysql_innodb_log_waits_rate': {'value': 10,
+                                                            'unit': 'count/s',
+                                                            'desc': 'Waits for room in the InnoDB '
+                                                                    'log buffer; 10/s is the '
+                                                                    'trigger of mysqld-mixin and '
+                                                                    'awesome-prometheus-alerts',
+                                                            'metric_class': 'latency'},
+                            'mysql_innodb_history_list_length': {'value': 50000,
+                                                                 'unit': 'count',
+                                                                 'desc': 'InnoDB history list '
+                                                                         'length (undo log entries '
+                                                                         'purge has not removed); '
+                                                                         '50000 is '
+                                                                         "awesome-prometheus-alerts' "
+                                                                         'trigger. Not served by '
+                                                                         'MySQL',
+                                                                 'metric_class': 'capacity'},
                             'mysql_connection_usage_percent_critical': {'value': 90,
                                                                         'unit': '% of '
                                                                                 'max_connections',
@@ -202,8 +227,9 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                           'server': {'image': 'redis',
                                      'tag': '7.4.11',
                                      'digest': 'sha256:44960b3100c48159a66d28c18b0588c193492e25f7551d60e51dd464fc3eca5b'},
-                          'states': ['primary', 'replica'],
-                          'identity': {'primary': {'metric': 'redis_connected_slaves', 'value': 1},
+                          'states': ['primary', 'replica', 'cluster'],
+                          'identity': {'cluster': {'metric': 'redis_cluster_state', 'value': 1},
+                                       'primary': {'metric': 'redis_connected_slaves', 'value': 1},
                                        'replica': {'metric': 'redis_master_link_up', 'value': 1}}}],
            'thresholds': {'redis_memory_used_bytes': {'value': 4294967296,
                                                       'unit': 'bytes (4GB)',
@@ -932,6 +958,7 @@ SHIPPED_METRIC_GROUPS = frozenset({
     'mongodb_liveness',
     'mongodb_replication_lag',
     'mysql_connection_usage_percent',
+    'mysql_galera_ready',
     'mysql_replication_lag',
     'mysql_threads_running',
     'nginx_connections',
@@ -941,10 +968,12 @@ SHIPPED_METRIC_GROUPS = frozenset({
     'oracle_tablespace_used_percent',
     'pg_connections',
     'pg_replication_lag',
+    'pg_xid_age',
     'rabbitmq_connections',
     'rabbitmq_node_mem_percent',
     'rabbitmq_queue_messages',
     'rabbitmq_unacked_messages',
+    'redis_cluster_state',
     'redis_connected_clients',
     'redis_memory_used_bytes',
     'redis_replication_lag',
@@ -1012,6 +1041,7 @@ SHIPPED_RULE_GROUPS = frozenset({
     'postgresql-alerts',
     'postgresql-normalization',
     'postgresql-threshold-normalization',
+    'postgresql-unset-thresholds',
     'rabbitmq-alerts',
     'rabbitmq-normalization',
     'rabbitmq-threshold-normalization',

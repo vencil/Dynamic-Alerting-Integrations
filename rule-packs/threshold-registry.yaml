@@ -125,9 +125,10 @@ packs:
         image: quay.io/prometheuscommunity/postgres-exporter
         tag: v0.21.1
         digest: sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615
-        # PostgreSQLRecentRestart reads pg_postmaster_start_time_seconds; the
-        # collector that serves it is off unless this flag is given.
-        flags: [--collector.postmaster]
+        # PostgreSQLRecentRestart reads pg_postmaster_start_time_seconds and
+        # PostgreSQLXIDWraparound reads pg_database_wraparound_*; the two
+        # collectors that serve them are off unless these flags are given.
+        flags: [--collector.postmaster, --collector.database_wraparound]
         server:
           image: postgres
           tag: "16.15"
@@ -185,8 +186,10 @@ packs:
           digest: sha256:44960b3100c48159a66d28c18b0588c193492e25f7551d60e51dd464fc3eca5b
         # primary: the exporter on the master of a master/replica pair (the
         # replica's lag is reported here); replica: the exporter on the replica.
-        states: [primary, replica]
+        # cluster: a node of a Redis Cluster that serves every slot.
+        states: [primary, replica, cluster]
         identity:
+          cluster: {metric: redis_cluster_state, value: 1}
           primary: {metric: redis_connected_slaves, value: 1}
           replica: {metric: redis_master_link_up, value: 1}
   mongodb:
@@ -520,6 +523,17 @@ keys:
         quote: "warn: 30,  // seconds"
         value: 30
         tier: warning
+  pg_long_transaction_seconds:
+    pack: postgresql
+    value: 300
+    unit: seconds
+    desc: Age of the oldest open client transaction (autovacuum and walsenders
+      left out)
+    metric_class: latency
+    arming: operator
+    portability: site_specific
+    portability_reason: "How long a transaction may stay open depends on the application: seconds for a web service, hours for a batch job"
+    portability_reason_zh: "交易可以開多久取決於應用：網頁服務是幾秒，批次作業可以是幾小時"
   pg_connections_critical:
     pack: postgresql
     value: 90
@@ -593,6 +607,28 @@ keys:
         quote: "( (mysql_slave_status_seconds_behind_master - mysql_slave_status_sql_delay) and ON (instance) mysql_slave_status_master_server_id > 0 ) > 30"
         value: 30
         tier: critical
+  mysql_innodb_log_waits_rate:
+    pack: mariadb
+    value: 10
+    unit: count/s
+    desc: Waits for room in the InnoDB log buffer; 10/s is the trigger of
+      mysqld-mixin and awesome-prometheus-alerts
+    metric_class: latency
+    arming: operator
+    portability: site_specific
+    portability_reason: "How many waits per second hurt depends on the write load and on the log disk"
+    portability_reason_zh: "每秒多少次等待才有影響，取決於寫入量與 log 所在的磁碟"
+  mysql_innodb_history_list_length:
+    pack: mariadb
+    value: 50000
+    unit: count
+    desc: InnoDB history list length (undo log entries purge has not removed);
+      50000 is awesome-prometheus-alerts' trigger. Not served by MySQL
+    metric_class: capacity
+    arming: operator
+    portability: site_specific
+    portability_reason: "A healthy history list length scales with the write rate and the longest regular transaction"
+    portability_reason_zh: "健康的 history list 長度隨寫入速率與平常最長的交易而定"
   mysql_connection_usage_percent_critical:
     pack: mariadb
     value: 90

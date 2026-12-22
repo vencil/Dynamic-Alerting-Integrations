@@ -3,10 +3,10 @@
 
 | Rule Pack | Exporter | Recording | Alert |
 |-----------|----------|-----------|-------|
-| mariadb | mysqld_exporter | 11 | 18 |
-| postgresql | postgres_exporter | 8 | 8 |
-| redis | redis_exporter | 16 | 14 |
-| mongodb | mongodb_exporter | 10 | 11 |
+| mariadb | mysqld_exporter | 17 | 24 |
+| postgresql | postgres_exporter | 13 | 16 |
+| redis | redis_exporter | 16 | 19 |
+| mongodb | mongodb_exporter | 11 | 14 |
 | elasticsearch | elasticsearch_exporter | 14 | 12 |
 | oracle | query-exporter | 15 | 13 |
 | db2 | query-exporter | 17 | 13 |
@@ -19,4 +19,4 @@
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 68 |
-| **Total** | | **187** | **227** |
+| **Total** | | **199** | **249** |

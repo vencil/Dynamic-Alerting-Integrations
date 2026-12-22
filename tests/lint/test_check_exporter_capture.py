@@ -452,14 +452,18 @@ def test_the_postgresql_pack_is_served_by_the_pinned_exporter(da_read_env) -> No
     assert cec.capture_findings("postgresql", DOC, _pinned()) == []
 
 
-def test_without_the_registrys_flag_the_restart_alert_has_no_series(da_read_env) -> None:
-    """The flag in the registry entry is load-bearing: scrapes of the same
-    exporter started without it lack the postmaster collector's series."""
-    assert DOC["packs"]["postgresql"]["exporters"][0]["flags"] == ["--collector.postmaster"]
-    out = cec.capture_findings("postgresql", DOC, _pinned(flagged=False))
-    assert len(out) == 1, out
-    assert ("rule PostgreSQLRecentRestart reads pg_postmaster_start_time_seconds — the family "
-            "pg_postmaster_start_time_seconds is in no capture (0:primary, 0:replica)") in out[0]
+def test_without_the_registrys_flags_two_rules_have_no_series(da_read_env) -> None:
+    """The flags in the registry entry are load-bearing: scrapes of the same
+    exporter started without them lack those two collectors' series."""
+    assert DOC["packs"]["postgresql"]["exporters"][0]["flags"] == [
+        "--collector.postmaster", "--collector.database_wraparound"]
+    out = sorted(cec.capture_findings("postgresql", DOC, _pinned(flagged=False)))
+    assert len(out) == 2, out
+    for finding, (rule, family) in zip(out, (
+            ("PostgreSQLRecentRestart", "pg_postmaster_start_time_seconds"),
+            ("tenant:pg_xid_age:ratio", "pg_database_wraparound_age_datfrozenxid"))):
+        assert (f"rule {rule} reads {family} — the family {family} is in no capture "
+                "(0:primary, 0:replica)") in finding
 
 
 def test_a_capture_filed_under_the_wrong_state_is_a_finding(da_read_env) -> None:
@@ -476,9 +480,10 @@ def test_the_redis_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     """redis_exporter v1.97.0 with its defaults serves every name the pack
     reads (fixtures: see their README), its liveness rule's
     `redis_up{job="tenant-exporters"}` included — the job is the scrape's."""
-    captures = {"0:primary": _fixture("redis.primary.prom"), "0:replica": _fixture("redis.replica.prom")}
+    captures = {"0:primary": _fixture("redis.primary.prom"), "0:replica": _fixture("redis.replica.prom"),
+                "0:cluster": _fixture("redis.cluster.prom")}
     assert cec.capture_findings("redis", DOC, captures) == []
-    swapped = {"0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
+    swapped = {**captures, "0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
     out = cec.capture_findings("redis", DOC, swapped)
     assert sorted(f.split(":")[0] + ":" + f.split(":")[1].split()[0] for f in out) == [
         "capture 0:primary", "capture 0:replica"], out

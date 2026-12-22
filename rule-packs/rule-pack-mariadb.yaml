@@ -30,6 +30,14 @@
 #       seconds — Async replication lag warning (seconds behind primary, sql_delay-adjusted); 30 =
 #       APA/mysqld-mixin consensus trigger (they page critical at 30s; demoted to warning — PMM's
 #       lag-template family default is 600s warning). Enabled by default
+#   mysql_innodb_log_waits_rate: 10
+#       count/s — Waits for room in the InnoDB log buffer; 10/s is the trigger of mysqld-mixin and
+#       awesome-prometheus-alerts
+#       未啟用（依部署而定）：每秒多少次等待才有影響，取決於寫入量與 log 所在的磁碟
+#   mysql_innodb_history_list_length: 50000
+#       count — InnoDB history list length (undo log entries purge has not removed); 50000 is
+#       awesome-prometheus-alerts' trigger. Not served by MySQL
+#       未啟用（依部署而定）：健康的 history list 長度隨寫入速率與平常最長的交易而定
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
 # severity=critical 的列，根目錄寫的是每個租戶的 critical 預設值（#4173）；
@@ -131,6 +139,35 @@ groups:
             - (mysql_slave_status_sql_delay or 0 * mysql_slave_status_seconds_behind_master)
           )
 
+      # Open files as a share of open_files_limit, busiest instance. InnoDB
+      # opens its tablespace files outside the counter behind Open_files, so
+      # the two are added.
+      - record: tenant:mysql_open_files_usage:ratio
+        expr: |
+          max by(tenant, da_cluster) (
+            (mysql_global_status_open_files + mysql_global_status_innodb_num_open_files)
+            / (mysql_global_variables_open_files_limit > 0)
+          )
+
+      # Prepared statements as a share of max_prepared_stmt_count, busiest
+      # instance. At the limit every further PREPARE fails (error 1461).
+      - record: tenant:mysql_prepared_statement_usage:ratio
+        expr: |
+          max by(tenant, da_cluster) (
+            mysql_global_status_prepared_stmt_count
+            / (mysql_global_variables_max_prepared_stmt_count > 0)
+          )
+
+      # Waits per second for room in the InnoDB log buffer, worst instance.
+      - record: tenant:mysql_innodb_log_waits:rate5m
+        expr: max by(tenant, da_cluster) (rate(mysql_global_status_innodb_log_waits[5m]))
+
+      # Undo log entries purge has not removed yet, worst instance. MariaDB
+      # serves it in SHOW GLOBAL STATUS; MySQL does not, so there the series is
+      # absent and the alert stays silent.
+      - record: tenant:mysql_innodb_history_list_length:max
+        expr: max by(tenant, da_cluster) (mysql_global_status_innodb_history_list_length)
+
   # -------------------------------------------------------
   # Threshold normalization: MySQL
   # -------------------------------------------------------
@@ -155,6 +192,12 @@ groups:
 
       - record: tenant:alert_threshold:mysql_replication_lag_critical
         expr: max by(tenant) (user_threshold{component="mysql", metric="replication_lag", severity="critical"})
+
+      - record: tenant:alert_threshold:mysql_innodb_log_waits_rate
+        expr: max by(tenant) (user_threshold{component="mysql", metric="innodb_log_waits_rate", severity="warning"})
+
+      - record: tenant:alert_threshold:mysql_innodb_history_list_length
+        expr: max by(tenant) (user_threshold{component="mysql", metric="innodb_history_list_length", severity="warning"})
 
   # -------------------------------------------------------
   # Alert Rules: MariaDB
@@ -775,6 +818,154 @@ groups:
           description: "{{ $value | printf \"%.2f\" }} aborted connections/sec"
           description_zh: "{{ $value | printf \"%.2f\" }} 次中止連線／秒"
 
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Galera only: a server built with wsrep serves these series with
+      # wsrep_on = 0 when it is not a Galera node, and is left out. One node out
+      # leaves the others serving (warning); none ready is an outage (critical).
+      - alert: MariaDBGaleraNodeNotReady
+        expr: |
+          (
+            mysql_global_status_wsrep_ready{job="tenant-exporters"} == 0
+            and on(tenant, da_cluster, instance)
+            mysql_global_variables_wsrep_on{job="tenant-exporters"} == 1
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 2m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "mysql_galera_ready"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Galera node {{ $labels.instance }} is not ready on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Galera 節點 {{ $labels.instance }} 未就緒"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a Galera node refuses queries — check its cluster membership and state transfer"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Galera 節點拒絕查詢 — 檢查它的叢集成員狀態與狀態傳輸"
+          description: "wsrep_ready is OFF: {{ $labels.instance }} answers most queries with \"WSREP has not yet prepared node for application use\". It is out of the primary component or still receiving a state transfer."
+          description_zh: "wsrep_ready 為 OFF：{{ $labels.instance }} 對多數查詢回「WSREP has not yet prepared node for application use」。它不在 primary component 裡，或還在接收狀態傳輸。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: MariaDBGaleraClusterNotReady
+        expr: |
+          max by(tenant, da_cluster) (
+            mysql_global_status_wsrep_ready{job="tenant-exporters"}
+            and on(tenant, da_cluster, instance)
+            mysql_global_variables_wsrep_on{job="tenant-exporters"} == 1
+          ) == 0
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          metric_group: "mysql_galera_ready"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "No Galera node is ready on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 沒有任何 Galera 節點就緒"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: every Galera node refuses queries — quorum lost; if no node in another cluster is ready either, bootstrap the primary component"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：所有 Galera 節點都拒絕查詢 — 失去 quorum；確認其他叢集裡也沒有就緒的節點後，再重新 bootstrap primary component"
+          description: "wsrep_ready is OFF on every reachable Galera node of {{ $labels.tenant }}: the cluster has no primary component, so reads and writes are refused while mysql_up stays 1. Before bootstrapping, check that no node outside this alert is still in a primary component: a second one is a split brain."
+          description_zh: "{{ $labels.tenant }} 每個連得到的 Galera 節點 wsrep_ready 都是 OFF：叢集沒有 primary component，讀寫都被拒絕，而 mysql_up 仍為 1。bootstrap 之前先確認這則告警以外的節點沒有還在 primary component 裡的：有兩個 primary component 就是腦裂。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Shares of a limit the server itself reports: no threshold to fill in.
+      # 75% and 80% are awesome-prometheus-alerts' "MySQL too many open files" and
+      # "MySQL high prepared statements utilization".
+      - alert: MariaDBOpenFilesNearLimit
+        expr: |
+          tenant:mysql_open_files_usage:ratio > 0.75
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Open files near open_files_limit on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的開啟檔案數接近 open_files_limit"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: open files near open_files_limit — at the limit tables cannot be opened; raise it or lower table_open_cache"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：開啟檔案數接近 open_files_limit — 到上限後會開不了資料表；請調高上限或降低 table_open_cache"
+          description: "{{ $value | humanizePercentage }} of open_files_limit in use on the busiest instance"
+          description_zh: "最忙的實例已用 open_files_limit 的 {{ $value | humanizePercentage }}"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: MariaDBPreparedStatementsNearLimit
+        expr: |
+          tenant:mysql_prepared_statement_usage:ratio > 0.8
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Prepared statements near max_prepared_stmt_count on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 prepared statement 數接近 max_prepared_stmt_count"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: prepared statements near max_prepared_stmt_count — at the limit PREPARE fails; find the client that does not close them"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：prepared statement 數接近 max_prepared_stmt_count — 到上限後 PREPARE 會失敗；請找出沒有關閉它們的客戶端"
+          description: "{{ $value | humanizePercentage }} of max_prepared_stmt_count in use on the busiest instance"
+          description_zh: "最忙的實例已用 max_prepared_stmt_count 的 {{ $value | humanizePercentage }}"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: MariaDBHighInnoDBLogWaits
+        expr: |
+          (
+            tenant:mysql_innodb_log_waits:rate5m
+            > on(tenant) group_left
+            tenant:alert_threshold:mysql_innodb_log_waits_rate
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "InnoDB log waits on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 InnoDB 在等待 log buffer"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: transactions wait for the InnoDB log buffer — raise innodb_log_buffer_size or check log disk latency"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：交易在等 InnoDB log buffer — 請調高 innodb_log_buffer_size 或檢查 log 所在磁碟的延遲"
+          description: "{{ $value | printf \"%.1f\" }} waits/sec for the InnoDB log buffer (warning threshold exceeded)"
+          description_zh: "每秒 {{ $value | printf \"%.1f\" }} 次等待 InnoDB log buffer（超過警告閾值）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: MariaDBHighHistoryListLength
+        expr: |
+          (
+            tenant:mysql_innodb_history_list_length:max
+            > on(tenant) group_left
+            tenant:alert_threshold:mysql_innodb_history_list_length
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "InnoDB history list too long on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 InnoDB history list 過長"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: InnoDB purge is falling behind — look for a long-open transaction"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：InnoDB purge 跟不上 — 請找出開著太久的交易"
+          description: "{{ $value | printf \"%.0f\" }} undo log entries wait for purge (warning threshold exceeded); reads slow down and the undo space grows"
+          description_zh: "有 {{ $value | printf \"%.0f\" }} 筆 undo log 等待 purge（超過警告閾值）；讀取會變慢，undo 空間會持續長大"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

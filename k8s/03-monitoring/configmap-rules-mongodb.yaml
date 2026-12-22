@@ -23,7 +23,12 @@ data:
     \ da_cluster) (mongodb_mongod_replset_member_replication_lag)\n  - record: tenant:mongodb_opcounters:rate5m\n\
     \    expr: sum by(tenant, da_cluster) (rate(mongodb_op_counters_total[5m]))\n\
     \  - record: tenant:mongodb_page_faults:rate5m\n    expr: sum by(tenant, da_cluster)\
-    \ (rate(mongodb_extra_info_page_faults_total[5m]))\n- name: mongodb-threshold-normalization\n\
+    \ (rate(mongodb_extra_info_page_faults_total[5m]))\n  - record: tenant:mongodb_oplog_lag:ratio\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  max by(tenant, da_cluster, instance)\
+    \ (mongodb_mongod_replset_member_replication_lag)\\n  / on(tenant, da_cluster,\
+    \ instance)\\n  max by(tenant, da_cluster, instance) (\\n    (mongodb_mongod_replset_oplog_head_timestamp\
+    \ - mongodb_mongod_replset_oplog_tail_timestamp) > 0\\n  )\\n  and on(tenant,\
+    \ da_cluster, instance)\\n  mongodb_rs_myState == 1\\n)\\n\"\n- name: mongodb-threshold-normalization\n\
     \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:mongodb_connections_current\n\
     \    expr: max by(tenant) (user_threshold{component=\"mongodb\", metric=\"connections_current\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:mongodb_connections_current_critical\n\
@@ -231,7 +236,77 @@ data:
     \ MongoDB connection pool near saturation on {{ $labels.tenant }}\n      summary_zh:\
     \ '{{ $labels.tenant }} 的 MongoDB 連線池接近飽和'\n      tier: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: mongodb-unset-thresholds\n\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBMemberUnhealthy\n\
+    \    expr: \"max by(tenant, da_cluster, rs_nm, member_idx) (\\n  mongodb_rs_members_health{job=\\\
+    \"tenant-exporters\\\"} == 0\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: mongodb_liveness\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'At least one member of {{ $labels.rs_nm }} gets no heartbeat from {{ $labels.member_idx\
+    \ }}: it is down, or the network between them is; it also covers a member that\
+    \ has no exporter'\n      description_zh: '{{ $labels.rs_nm }} 至少有一個成員收不到 {{ $labels.member_idx\
+    \ }} 的心跳：它停了，或兩者之間的網路斷了；沒有 exporter 的成員也看得到'\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ a replica-set member is unreachable — fewer members are left to elect a primary'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：有 replica set 成員連不上 — 能選出 primary 的成員變少了'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ MongoDB member {{ $labels.member_idx }} is unreachable on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 MongoDB 成員 {{ $labels.member_idx\
+    \ }} 連不上'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: MongoDBElection\n    expr: 'max by(tenant, da_cluster, rs_nm, cl_id)\
+    \ (mongodb_rs_term{job=\"tenant-exporters\"})\n\n      > max by(tenant, da_cluster,\
+    \ rs_nm, cl_id) (mongodb_rs_term{job=\"tenant-exporters\"} offset 10m)\n\n   \
+    \   unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\
+    \n      '\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The election term rose to {{ $value }} in the last 10 minutes;\
+    \ writes fail while an election runs\n      description_zh: 過去 10 分鐘內 election\
+    \ term 升到 {{ $value }}；選舉期間寫入會失敗\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: the replica set elected a primary\
+    \ — confirm the failover was expected'\n      platform_summary_zh: '[{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：replica\
+    \ set 重新選出 primary — 確認這次切換是預期的'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: MongoDB held an election in {{ $labels.rs_nm\
+    \ }} on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 的 {{ $labels.rs_nm\
+    \ }} 重新選舉 primary'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: MongoDBOplogWindowShort\n    expr: \"(\\n  (\\n    tenant:mongodb_oplog_lag:ratio\
+    \ > 0.5\\n    and on(tenant, da_cluster)\\n    (tenant:mongodb_replication_lag:max\
+    \ - tenant:mongodb_replication_lag:max offset 30m) > 60\\n  )\\n  or\\n  (\\n\
+    \    tenant:mongodb_oplog_lag:ratio > 0.8\\n    and\\n    tenant:mongodb_oplog_lag:ratio\
+    \ > 0.9 * (tenant:mongodb_oplog_lag:ratio offset 6h)\\n  )\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: The\
+    \ slowest member is behind by {{ $value | humanizePercentage }} of the primary's\
+    \ oplog window\n      description_zh: 最慢的成員落後 primary oplog 保留時間的 {{ $value |\
+    \ humanizePercentage }}\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: a member lags by over half the oplog window — past the\
+    \ window it needs a full resync; relieve it or enlarge the oplog'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：有成員落後超過 oplog 保留時間的一半 — 超過保留時間就要完整重新同步；請減輕它的負載或加大 oplog'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ A MongoDB member is about to fall off the oplog on {{ $labels.tenant }}\n  \
+    \    summary_zh: '{{ $labels.tenant }} 有 MongoDB 成員快要追不上 oplog'\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: mongodb-unset-thresholds\n\
     \  rules:\n  - alert: MongoDBThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
     \ pod) (user_threshold_unset{pack=\\\"mongodb\\\"})\\n  and on(tenant)\\n  (mongodb_up{job=\\\
     \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\

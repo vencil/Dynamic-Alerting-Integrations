@@ -40,13 +40,19 @@ lang: zh
 | MariaDBRecentRestart | info | 靜音 | 運行時間僅 {{ $value }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_uptime |
 | MariaDBHighSlowQueries | warning | 靜音 | [tier] {{ $labels.tenant }}：慢查詢率升高  | 檢查慢查詢日誌，找出優化候選；考慮調整相關參數 | tenant:mysql_slow_queries:rate5m |
 | MariaDBHighAbortedConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：中止連線率升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_aborted_connections:rate5m |
+| MariaDBGaleraNodeNotReady | warning | 靜音 | [tier] {{ $labels.tenant }}：Galera 節點拒絕查詢  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_wsrep_ready |
+| MariaDBGaleraClusterNotReady | critical | 照常觸發 | [tier] {{ $labels.tenant }}：所有 Galera 節點都拒絕查詢  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_wsrep_ready |
+| MariaDBOpenFilesNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：開啟檔案數接近 open_files_limit  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_open_files_usage:ratio |
+| MariaDBPreparedStatementsNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：prepared statement 數接近 max_prepared_stmt_count  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_prepared_statement_usage:ratio |
+| MariaDBHighInnoDBLogWaits | warning | 靜音 | [tier] {{ $labels.tenant }}：交易在等 InnoDB log buffer  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_innodb_log_waits:rate5m |
+| MariaDBHighHistoryListLength | warning | 靜音 | [tier] {{ $labels.tenant }}：InnoDB purge 跟不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_innodb_history_list_length:max |
 | MariaDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
 
 ## PostgreSQL Rule Pack
 
-> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster`。
+> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster --collector.database_wraparound`。
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
@@ -58,6 +64,14 @@ lang: zh
 | PostgreSQLHighDeadlocks | warning | 靜音 | [tier] {{ $labels.tenant }}：偵測到死鎖  | 分析死鎖查詢日誌、調整應用邏輯減少衝突；考慮增加鎖定超時時間 | tenant:pg_deadlocks:increase5m |
 | PostgreSQLHighRollbackRatio | warning | 靜音 | [tier] {{ $labels.tenant }}：回滾比率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_rollback_ratio:rate5m |
 | PostgreSQLRecentRestart | info | 靜音 | PostgreSQL 運行時間僅 {{ $value \| printf "%.0f" }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_postmaster_start_time_seconds |
+| PostgreSQLRoleChanged | warning | 靜音 | [tier] {{ $labels.tenant }}：有 PostgreSQL 換了角色  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_replication_is_replica |
+| PostgreSQLStandbyDisconnected | critical | 靜音 | [tier] {{ $labels.tenant }}：standby 與 primary 斷線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_connected_standbys:count |
+| PostgreSQLUnusedReplicationSlot | warning | 靜音 | [tier] {{ $labels.tenant }}：沒人用的 replication slot 會讓 WAL 一直保留到磁碟滿  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_replication_slots_active |
+| PostgreSQLHighLockUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：持有的鎖很多  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_lock_usage:ratio |
+| PostgreSQLLongRunningTransaction | warning | 靜音 | [tier] {{ $labels.tenant }}：有交易一直開著  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_long_transaction_seconds:max |
+| PostgreSQLXIDWraparound | warning | 靜音 | [tier] {{ $labels.tenant }}：交易 ID 即將用完  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_xid_age:ratio |
+| PostgreSQLXIDWraparoundCritical | critical | 照常觸發 | [tier] {{ $labels.tenant }}：交易 ID 即將用完  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_xid_age:ratio |
+| PostgreSQLThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
 
@@ -80,6 +94,11 @@ lang: zh
 | RedisRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 在 maxclients 拒絕了連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_rejected_connections:increase5m |
 | RedisOOMRejectingWrites | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 對寫入回 OOM  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_oom_errors:increase5m |
 | RedisLowHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}: 快取命中率過低  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_keyspace_hit_ratio:avg |
+| RedisMasterLinkDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}：Redis 複本連不到 master  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_master_link_up |
+| RedisClusterNotOk | critical | 照常觸發 | [tier] {{ $labels.tenant }}：有 hash slot 沒有節點服務  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | redis_cluster_state |
+| RedisClusterNodeNotOk | warning | 靜音 | [tier] {{ $labels.tenant }}：有 Redis 節點看不到可用的叢集  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | redis_cluster_state |
+| RedisPersistenceFailing | critical | 照常觸發 | [tier] {{ $labels.tenant }}：RDB 或 AOF 寫入失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | redis_rdb_last_bgsave_status |
+| RedisAOFRewriteFailing | warning | 靜音 | [tier] {{ $labels.tenant }}：AOF 重寫失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | redis_aof_last_bgrewrite_status |
 | RedisThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -100,6 +119,9 @@ lang: zh
 | MongoDBHighOperations | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 作業率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_opcounters:rate5m |
 | MongoDBHighPageFaults | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB Page Fault 率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_page_faults:rate5m |
 | MongoDBConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線池接近飽和  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_connection_usage:ratio |
+| MongoDBMemberUnhealthy | warning | 靜音 | [tier] {{ $labels.tenant }}：有 replica set 成員連不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_health |
+| MongoDBElection | warning | 靜音 | [tier] {{ $labels.tenant }}：replica set 重新選出 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_term |
+| MongoDBOplogWindowShort | critical | 靜音 | [tier] {{ $labels.tenant }}：有成員落後超過 oplog 保留時間的一半  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_oplog_lag:ratio |
 | MongoDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---

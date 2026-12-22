@@ -1298,7 +1298,8 @@ class TestGenerateTenantInteractiveMetrics:
         """defaults 問完才問 optional_overrides（mariadb 的 _critical tiers）。"""
         # 次序：k8s defaults(3) → k8s optional_overrides(3: container_*_critical)
         #       → mariadb defaults(2: mysql_connection_usage_percent, mysql_replication_lag)
-        #       → mariadb optional_overrides(4: mysql_threads_running,
+        #       → mariadb optional_overrides(6: mysql_threads_running,
+        #         mysql_innodb_log_waits_rate, mysql_innodb_history_list_length,
         #         mysql_connection_usage_percent_critical, mysql_threads_running_critical,
         #         mysql_replication_lag_critical)。#3924：每個 base 都內建（平台值或
         #       off），所以 mysql_threads_running_critical 也問。
@@ -1306,7 +1307,7 @@ class TestGenerateTenantInteractiveMetrics:
             "skip", "skip", "skip",   # k8s 3 defaults
             "skip", "skip", "skip",   # k8s 3 optional_overrides (container_*_critical)
             "skip", "skip",           # mariadb 2 defaults
-            "skip",                   # mysql_threads_running → 省略
+            "skip", "skip", "skip",   # mysql_threads_running、innodb 兩個 key → 省略
             "100",                    # mysql_connection_usage_percent_critical → 保留
             "skip",                   # mysql_threads_running_critical → 省略
             "skip",                   # mysql_replication_lag_critical → 省略

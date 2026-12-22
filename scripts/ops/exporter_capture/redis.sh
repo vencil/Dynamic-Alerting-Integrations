@@ -7,9 +7,11 @@
 #   primary   the exporter on the master, with the replica attached and online
 #             (redis_connected_slave_lag_seconds is reported per replica here)
 #   replica   the exporter on the replica, its link to the master up
+#   cluster   the exporter on a one-node Redis Cluster that serves every slot
+#             (redis_cluster_* exists only on a server started in cluster mode)
 
 capture_states() {
-  printf '%s\n' primary replica
+  printf '%s\n' primary replica cluster
 }
 
 capture_exporter_port() {
@@ -17,7 +19,7 @@ capture_exporter_port() {
 }
 
 capture_server_up() {
-  local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica"
+  local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica" cluster="$CAP-srv-cluster"
   run_container "$primary" "$image"
   wait_until 60 "the redis primary" docker exec "$primary" redis-cli ping
   run_container "$replica" "$image" redis-server --replicaof "$primary" 6379
@@ -33,6 +35,12 @@ capture_server_up() {
     redis-cli set capture-oom-probe x | grep -q "^OOM" &&
     redis-cli config set maxmemory 0 >/dev/null' \
     || cannot_run "could not make the redis primary refuse one write for OOM"
+  run_container "$cluster" "$image" redis-server --cluster-enabled yes
+  wait_until 60 "the redis cluster node" docker exec "$cluster" redis-cli ping
+  sh_in "$cluster" 'redis-cli cluster addslotsrange 0 16383 | grep -q "^OK"' \
+    || cannot_run "could not assign the slots to the redis cluster node"
+  wait_until 30 "the redis cluster to be ok" \
+    sh_in "$cluster" 'redis-cli cluster info | grep -q "^cluster_state:ok"'
 }
 
 # sh_in <container> <script>: a shell pipeline inside the container.

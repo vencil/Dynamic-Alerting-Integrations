@@ -40,13 +40,19 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | MariaDBRecentRestart | info | muted | Uptime is only {{ $value }}s (< 5 min) | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_status_uptime |
 | MariaDBHighSlowQueries | warning | muted | [tier] {{ $labels.tenant }}: slow query rate elevated  | Check slow query logs, identify optimization candidates; consider parameter tuning | tenant:mysql_slow_queries:rate5m |
 | MariaDBHighAbortedConnections | warning | muted | [tier] {{ $labels.tenant }}: aborted connection rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_aborted_connections:rate5m |
+| MariaDBGaleraNodeNotReady | warning | muted | [tier] {{ $labels.tenant }}: a Galera node refuses queries  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_status_wsrep_ready |
+| MariaDBGaleraClusterNotReady | critical | fires | [tier] {{ $labels.tenant }}: every Galera node refuses queries  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_status_wsrep_ready |
+| MariaDBOpenFilesNearLimit | warning | muted | [tier] {{ $labels.tenant }}: open files near open_files_limit  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_open_files_usage:ratio |
+| MariaDBPreparedStatementsNearLimit | warning | muted | [tier] {{ $labels.tenant }}: prepared statements near max_prepared_stmt_count  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_prepared_statement_usage:ratio |
+| MariaDBHighInnoDBLogWaits | warning | muted | [tier] {{ $labels.tenant }}: transactions wait for the InnoDB log buffer  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_innodb_log_waits:rate5m |
+| MariaDBHighHistoryListLength | warning | muted | [tier] {{ $labels.tenant }}: InnoDB purge is falling behind  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_innodb_history_list_length:max |
 | MariaDBThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
 
 ## PostgreSQL Rule Pack
 
-> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--collector.postmaster`.
+> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--collector.postmaster --collector.database_wraparound`.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -58,6 +64,14 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | PostgreSQLHighDeadlocks | warning | muted | [tier] {{ $labels.tenant }}: deadlocks detected  | Analyze deadlock query logs, adjust application logic to reduce contention; consider increasing lock timeout | tenant:pg_deadlocks:increase5m |
 | PostgreSQLHighRollbackRatio | warning | muted | [tier] {{ $labels.tenant }}: high rollback ratio  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:pg_rollback_ratio:rate5m |
 | PostgreSQLRecentRestart | info | muted | PostgreSQL uptime is only {{ $value \| printf "%.0f" }}s (< 5 min) | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_postmaster_start_time_seconds |
+| PostgreSQLRoleChanged | warning | muted | [tier] {{ $labels.tenant }}: a PostgreSQL server changed role  | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_replication_is_replica |
+| PostgreSQLStandbyDisconnected | critical | muted | [tier] {{ $labels.tenant }}: a standby lost its primary  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:pg_connected_standbys:count |
+| PostgreSQLUnusedReplicationSlot | warning | muted | [tier] {{ $labels.tenant }}: an unused replication slot keeps WAL until the disk is full  | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_replication_slots_active |
+| PostgreSQLHighLockUsage | warning | muted | [tier] {{ $labels.tenant }}: many locks held  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:pg_lock_usage:ratio |
+| PostgreSQLLongRunningTransaction | warning | muted | [tier] {{ $labels.tenant }}: a transaction stays open  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:pg_long_transaction_seconds:max |
+| PostgreSQLXIDWraparound | warning | muted | [tier] {{ $labels.tenant }}: transaction IDs are running out  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:pg_xid_age:ratio |
+| PostgreSQLXIDWraparoundCritical | critical | fires | [tier] {{ $labels.tenant }}: transaction IDs are running out  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:pg_xid_age:ratio |
+| PostgreSQLThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
 
@@ -80,6 +94,11 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | RedisRejectedConnections | critical | muted | [tier] {{ $labels.tenant }}: Redis refused connections at maxclients  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_rejected_connections:increase5m |
 | RedisOOMRejectingWrites | critical | muted | [tier] {{ $labels.tenant }}: Redis answered OOM to writes  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_oom_errors:increase5m |
 | RedisLowHitRatio | warning | muted | [tier] {{ $labels.tenant }}: low cache hit ratio  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_keyspace_hit_ratio:avg |
+| RedisMasterLinkDown | critical | fires | [tier] {{ $labels.tenant }}: a Redis replica cannot reach its master  | Immediately check server status and network connectivity; review system logs | redis_master_link_up |
+| RedisClusterNotOk | critical | fires | [tier] {{ $labels.tenant }}: part of the hash slots has no serving node  | Check alert metrics and review related logs; contact platform team for assistance if needed | redis_cluster_state |
+| RedisClusterNodeNotOk | warning | muted | [tier] {{ $labels.tenant }}: a Redis node sees no working cluster  | Check alert metrics and review related logs; contact platform team for assistance if needed | redis_cluster_state |
+| RedisPersistenceFailing | critical | fires | [tier] {{ $labels.tenant }}: RDB or AOF writes fail  | Check alert metrics and review related logs; contact platform team for assistance if needed | redis_rdb_last_bgsave_status |
+| RedisAOFRewriteFailing | warning | muted | [tier] {{ $labels.tenant }}: AOF rewrite fails  | Check alert metrics and review related logs; contact platform team for assistance if needed | redis_aof_last_bgrewrite_status |
 | RedisThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
@@ -100,6 +119,9 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | MongoDBHighOperations | warning | muted | [tier] {{ $labels.tenant }}: MongoDB operation rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_opcounters:rate5m |
 | MongoDBHighPageFaults | warning | muted | [tier] {{ $labels.tenant }}: MongoDB page fault rate high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_page_faults:rate5m |
 | MongoDBConnectionSaturation | warning | muted | [tier] {{ $labels.tenant }}: MongoDB connection pool near saturation  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_connection_usage:ratio |
+| MongoDBMemberUnhealthy | warning | muted | [tier] {{ $labels.tenant }}: a replica-set member is unreachable  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_members_health |
+| MongoDBElection | warning | muted | [tier] {{ $labels.tenant }}: the replica set elected a primary  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_term |
+| MongoDBOplogWindowShort | critical | muted | [tier] {{ $labels.tenant }}: a member lags by over half the oplog window  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_oplog_lag:ratio |
 | MongoDBThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
