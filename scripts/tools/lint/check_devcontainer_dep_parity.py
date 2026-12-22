@@ -252,7 +252,8 @@ def set_problems(root: Path) -> list[str]:
                 # The job that runs the suite, not just any job of the file.
                 installed = packages <= ci_packages(root / rel)
             elif rel == SESSION_START:
-                # The hook builds its `-r` arguments from this one variable.
+                # The hook builds its `-r` arguments from this one variable; that
+                # they reach pip is tests/dx/test_session_start.py's to hold.
                 m = re.search(r'^PY_SETS="([^"]*)"', "\n".join(lines), re.M)
                 installed = bool(m) and source in m[1].split()
             else:
@@ -261,10 +262,11 @@ def set_problems(root: Path) -> list[str]:
                 out.append(f"{rel}: does not install -r {source}")
         for unit in units:
             words = {normalize(w) for w in re.findall(r"[A-Za-z0-9][\w.-]*", unit)}
-            # The sets overlap: name the one the copy covers most of.
-            name = max(sets, key=lambda n: len(words & sets[n]) / len(sets[n]))
-            copied = sorted(words & sets[name])
-            if len(copied) >= COPY_THRESHOLD:
+            # The sets overlap: of those copied, name the one it covers most of.
+            hit = [n for n in sets if len(words & sets[n]) >= COPY_THRESHOLD]
+            if hit:
+                name = max(hit, key=lambda n: len(words & sets[n]) / len(sets[n]))
+                copied = sorted(words & sets[name])
                 out.append(f"{rel}: spells out {', '.join(copied)}; use -r {SETS_DIR}/{name}.txt")
     return out
 

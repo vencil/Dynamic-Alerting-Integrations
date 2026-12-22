@@ -403,7 +403,7 @@ pip install --quiet "${set_args[@]}" || {
 # ended in "ready" — the exact "claim decoupled from evidence" shape this repo
 # keeps getting burned by.
 missing=""
-for mod in yaml pytest hypothesis pathspec jsonschema mkdocs; do
+for mod in yaml pytest hypothesis pathspec jsonschema mkdocs material mkdocs_static_i18n; do
   python3 -c "import $mod" 2>/dev/null || missing="$missing $mod"
 done
 command -v pre-commit >/dev/null 2>&1 || missing="$missing pre-commit(cli)"

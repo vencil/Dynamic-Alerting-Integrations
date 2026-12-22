@@ -486,6 +486,14 @@ def test_a_set_file_that_redirects_the_index_stops_before_pip(tmp_path, name, op
     assert calls["pip"] == []
 
 
+def test_the_hook_installs_both_requirement_sets(tmp_path):
+    """The PY_SETS assignment alone installs nothing; pip has to be handed it."""
+    r, _, calls = _run(tmp_path, _repo(tmp_path), None)
+
+    assert any("-r requirements/sets/test.txt -r requirements/sets/docs.txt" in c
+               for c in calls["pip"]), (calls["pip"], r.stdout + r.stderr)
+
+
 def test_tools_already_at_their_pins_are_not_downloaded(tmp_path):
     """#2955: a container that has both binaries at their pins downloads
     nothing, records the versions and puts neither tool in RESULT.

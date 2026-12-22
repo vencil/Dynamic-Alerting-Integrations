@@ -375,6 +375,15 @@ class TestSets:
         (problem,) = mod.set_problems(tmp_path)
         assert problem.startswith(f"{mod.SESSION_START}: spells out")
 
+    def test_a_copy_that_covers_more_of_a_smaller_set_is_still_named(self, tmp_path):
+        """4 of `test`, and 3 of the shorter `docs`: below the threshold there,
+        but a higher share of it."""
+        path = self._tree(tmp_path) / ".github/workflows/new.yaml"
+        path.write_text("jobs:\n  a:\n    steps:\n      - run: pip install pyyaml markdown mkdocs pytest\n",
+                        encoding="utf-8")
+        (problem,) = mod.set_problems(tmp_path)
+        assert problem.endswith("use -r requirements/sets/test.txt")
+
     def test_a_small_install_and_a_comment_are_not_copies(self, tmp_path):
         path = self._tree(tmp_path) / ".github/workflows/new.yaml"
         path.write_text("""jobs:
