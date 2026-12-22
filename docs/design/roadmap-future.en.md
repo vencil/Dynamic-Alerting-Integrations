@@ -87,7 +87,7 @@ v2.9.0 shifted the cadence from feature accumulation to real-world hardening, po
 - **Tenant log federation** — Tenant Log Query integrated on the authorization plane only, decoupled from log ingestion (ADR-021)
 - **HA-aware alerting** — instance / cluster / quorum tiers, replacing the alert noise of multi-replica drains
 - **Alerting-plane self-monitoring** — alerting-plane Watchdog and an external dead-man's switch (ADR-025), plus detection of a single tenant's exporter going silent
-- **Tenant-scoped infrastructure alerting** — node-health alerts correlated pod → node → tenant
+- **Tenant-scoped node alerting** — when a node goes NotReady, the tenants with pods on it are told (pod → node → tenant). The health of nodes and cluster components themselves is out of scope and delegated to kube-prometheus (see [Alert Scope](alert-coverage.en.md))
 - **Cashing out existing capabilities** — tenant-config schema wired into the editor, would-fire evaluation, threshold recommendation and distribution dashboard
 
 ---

@@ -32,6 +32,10 @@ generate-rule-pack-readme: $(DA_READ_PREREQ) ## 從 Rule Pack YAML 重新產生�
 byo-rulepack-table: $(DA_READ_PREREQ) ## 重新產生 BYO Prometheus 文件內的規則包表（#1267；sentinel 就地注入；規則檔經 da-read：DA_READ_BINARY，未設就建 .build/da-read（DA_READ_PREREQ／DA_READ_ENV 已含 da-crdecode）；Deployment 經 da-crdecode 讀：DA_CRDECODE_BINARY，未設就建 .build/da-crdecode）
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_byo_rulepack_table.py --generate --lang all
 
+.PHONY: alert-coverage
+alert-coverage: $(DA_READ_PREREQ) ## 依 docs/assets/alert-coverage.yaml 與委派範圍重新產生 docs/design/alert-coverage.{md,en.md} 的表格（規則檔經 da-read：DA_READ_BINARY，未設就建 .build/da-read（DA_READ_PREREQ／DA_READ_ENV 已含 da-crdecode））
+	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_alert_coverage.py --generate
+
 .PHONY: datools-command-docs
 datools-command-docs: ## 依 entrypoint.py 的 STAGES／COMMANDS 重新產生 da-tools README §4 命令表，並依階段重排 cli-reference 的命令章節（#4777）
 	@python3 ./scripts/tools/dx/generate_datools_command_docs.py --generate

@@ -98,6 +98,7 @@ lang: en
 | `gen_tenant_id_json.py` | Generate tenant-id.json from the tenant-config schema (ADR-035 §2). |
 | `gen_test_infra_table.py` | Generate the test-helper table of docs/internal/test-map.md from the helpers' docstrings. |
 | `generate_adr_index.py` | Auto-render the ADR index tables. |
+| `generate_alert_coverage.py` | 告警覆蓋率基準與監控範圍的文件表格產生器 |
 | `generate_alert_reference.py` | Auto-generate ALERT-REFERENCE.md from Rule Pack YAML files. |
 | `generate_byo_rulepack_table.py` | BYO Prometheus 規則包表產生器（#1267） |
 | `generate_changelog.py` | Generate CHANGELOG draft entries from conventional commits. |
@@ -280,6 +281,7 @@ lang: en
 - `scripts/tools/_lib_confedit.py`: a Python tool's change to conf.d files, made by Go (ADR-036 §2).
 - `scripts/tools/_lib_constants.py`: Domain constants for Dynamic Alerting platform.
 - `scripts/tools/_lib_consumer_read.py`: A file outside conf.d, read the way its consumer reads it (ADR-036 §12, #3206).
+- `scripts/tools/_lib_delegated_metrics.py`: What the shipped rule packs do not watch: the metric families whose alerts
 - `scripts/tools/_lib_doc_yaml_inventory.py`: The one inventory of the YAML code blocks in docs/**/*.md (ADR-036 §12, #3416).
 - `scripts/tools/_lib_engine.py`: Engine detection layer: did the external engine actually give a verdict? (#3611)
 - `scripts/tools/_lib_exitcodes.py`: Canonical exit-code contract for da-tools CLI tools (#452).

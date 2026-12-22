@@ -9,7 +9,7 @@ lang: zh
 # 開發規範 (Development Rules)
 
 > 本專案的開發規範 + 互動工具變更 SOP。
-> 違反任何一條都會觸發 pre-commit hook / SAST 攔截，或在 review 階段被退回。pre-commit 共 145 auto-run + 5 manual-stage hooks，清單見 `.pre-commit-config.yaml`；這組數字由 `make sync-counts` 同步，改寫句型會讓 `Version Consistency` 轉紅。pre-push 守衛不在其中，見 §12。
+> 違反任何一條都會觸發 pre-commit hook / SAST 攔截，或在 review 階段被退回。pre-commit 共 146 auto-run + 5 manual-stage hooks，清單見 `.pre-commit-config.yaml`；這組數字由 `make sync-counts` 同步，改寫句型會讓 `Version Consistency` 轉紅。pre-push 守衛不在其中，見 §12。
 >
 > **相關文件：** [governance-security.md](../governance-security.md)（SAST 規則細節、Schema 驗證）· [doc-map.md](doc-map.md)（Change Impact Matrix）· [testing-playbook.md](testing-playbook.md)（SAST 合規）
 

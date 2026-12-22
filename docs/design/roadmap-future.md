@@ -89,7 +89,7 @@ v2.9.0 的開發節奏由「功能堆疊」轉向「實戰硬化」，依首批�
 - **租戶日誌聯邦** — Tenant Log Query 只在授權面整合、與日誌收集解耦（ADR-021）
 - **HA 感知告警** — instance／cluster／quorum 分級，取代多副本 drain 造成的告警噪音
 - **告警平面自我監控** — alerting-plane Watchdog 與外部 dead-man's switch（ADR-025），以及單一租戶 exporter 靜默時的偵測
-- **租戶範圍的基礎設施告警** — pod → node → tenant 關聯的節點健康告警
+- **租戶範圍的節點告警** — 節點 NotReady 時，通知在該節點上有 Pod 的租戶（pod → node → tenant）。節點與叢集元件本身的健康不在範圍內，委派給 kube-prometheus（見[告警涵蓋範圍](alert-coverage.md)）
 - **既有能力兌現** — 租戶設定 schema 接上編輯器、would-fire 評估、門檻建議與分佈儀表板
 
 ---
