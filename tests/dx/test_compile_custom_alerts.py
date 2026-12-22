@@ -728,7 +728,7 @@ def test_slo_core_structure_and_measurement_never_suppressed(tmp_path):
     # fast burn: 1h & 5m ratio windows + bad:5m > min_events(10); maintenance unless tail
     assert f"custom:metric:{rid}:1h" in fast and f"custom:metric:{rid}:5m" in fast
     assert f"(custom:bad:{rid}:5m > 10)" in fast
-    # the three operands pair within ONE cluster (ADR-006): on(tenant) alone
+    # the three operands pair within ONE cluster (ADR-004): on(tenant) alone
     # would let one cluster's long window fire with another's short window
     assert fast.count("and on(tenant, da_cluster)\n") == 2 and "and on(tenant)\n" not in fast
     assert slow.count("and on(tenant, da_cluster)\n") == 2 and "and on(tenant)\n" not in slow
@@ -779,7 +779,7 @@ def test_slo_selectors_apply_to_both_sides(tmp_path):
         assert 'co_errors_total{service="checkout"}' in expr        # numerator
         assert 'co_requests_total{service="checkout"}' in expr      # denominator
         assert "> 0)" in expr                                        # div-by-zero guard
-        assert expr.count("sum by(tenant, da_cluster) (rate(") == 2  # both sides per cluster (ADR-006)
+        assert expr.count("sum by(tenant, da_cluster) (rate(") == 2  # both sides per cluster (ADR-004)
 
 
 def test_slo_objective_disable_still_compiles(tmp_path):
@@ -1931,7 +1931,7 @@ def test_the_pack_keeps_a_checkouts_mode(tmp_path, monkeypatch, existing):
 # ── #4097: an absence core is tenant-wide and the written pack says so ──────
 def test_the_written_pack_declares_its_absence_cores_tenant_wide(tmp_path, monkeypatch):
     """`absence` is the one recipe that reads a tenant's clusters together
-    (ADR-006 §Contract item 6). The compiler names its cores (`declarations`) and
+    (ADR-004 §Contract item 6). The compiler names its cores (`declarations`) and
     the pack as WRITTEN carries the comment directly above each — where
     check_cluster_identity.py reads it — and above no other rule; `--check`
     compares that same text, so a pack without the comment is drift."""

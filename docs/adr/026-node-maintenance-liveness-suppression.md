@@ -134,7 +134,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 
 - **單實例 exporter 的租戶，drain 時會被叫醒。** 這是刻意的：平台分不出「維護中缺席」與「真的停機」。平台可以提供預設 HA 的 exporter chart 來降低門檻，但目前沒有，要由部署方自己把 exporter 跑成多副本。
 - **exporter 缺席偵測是 opt-in。** 只有在 `_expected_exporters` 宣告了種類的租戶，才會被 `TenantExporterAbsent` 監看；沒宣告的租戶，exporter 消失不會有這條告警。
-- **維護以租戶為單位，不分叢集。** 排除條件以 `on(tenant)` 配對，一個租戶跑在好幾個叢集時（[ADR-006](006-tenant-mapping-topologies.md)），開啟維護會擋掉它在所有叢集的 `mute` 告警。
+- **維護以租戶為單位，不分叢集。** 排除條件以 `on(tenant)` 配對，一個租戶跑在好幾個叢集時（[ADR-004](004-federation-central-exporter-first.md)），開啟維護會擋掉它在所有叢集的 `mute` 告警。
 - **帶 `keep_firing_for` 的告警，維護開啟後不會立刻安靜。** `NodeNotReady` 與 `ContainerCrashLoop` 若在開啟維護時已經響著，會再響滿它們的 `keep_firing_for`（10 分鐘）才解除。要避免，先開維護再動手。平台沒有全平台一致的 `keep_firing_for` 規則，只有實際會來回觸發的告警各自設定。
 - **擋掉的告警沒有紀錄。** `mute` 告警在維護期間不觸發，TSDB 沒有 `ALERTS` 紀錄；要事後看「維護期間發生過什麼」，得看原始指標。
 - **任務平面與本平台仍然互不認識。** 作業前要不要開維護、要不要靜音，由執行作業的人決定。
@@ -182,7 +182,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 ## 相關
 
 - [ADR-001](001-severity-dedup-via-inhibit.md) — sentinel 與 inhibit
-- [ADR-006](006-tenant-mapping-topologies.md) — 一個租戶跑在多個叢集
+- [ADR-004](004-federation-central-exporter-first.md) — 一個租戶跑在多個叢集
 - [ADR-008](008-operator-native-integration-path.md) — 取消 operator；本 ADR 延續「不建 controller」
 - [ADR-009](009-tenant-manager-crud-api.md) — tenant-api 的寫入模式
 - [ADR-024](024-version-aware-threshold-via-dimensional-label.md) — 自訂告警編譯器

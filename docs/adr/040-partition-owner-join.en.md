@@ -104,7 +104,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 
 ### Multiple clusters: `da_cluster` is not in the join key
 
-[ADR-006](./006-tenant-mapping-topologies.en.md) requires aggregations and matches over tenant-exporter series to be per (tenant, da_cluster), but it also states that the series threshold-exporter serves are "one per tenant, not per cluster" (point 3): federated from another cluster they may carry `da_cluster`, and rules always collapse them with `by(tenant)` first. `da_partition_owner` is the latter kind, so the right side's `max by` has no `da_cluster`, and one declaration applies to the owner's series in every cluster. The raw series are on the left of `group_left` and keep their own `da_cluster`, so the recording rule's result is still per (tenant, da_cluster). `check_cluster_identity.py` passes on all three rule packs.
+[ADR-004](./004-federation-central-exporter-first.en.md) requires aggregations and matches over tenant-exporter series to be per (tenant, da_cluster), but it also states that the series threshold-exporter serves are "one per tenant, not per cluster" (point 3): federated from another cluster they may carry `da_cluster`, and rules always collapse them with `by(tenant)` first. `da_partition_owner` is the latter kind, so the right side's `max by` has no `da_cluster`, and one declaration applies to the owner's series in every cluster. The raw series are on the left of `group_left` and keep their own `da_cluster`, so the recording rule's result is still per (tenant, da_cluster). `check_cluster_identity.py` passes on all three rule packs.
 
 ## Consequences and known limitations
 
@@ -159,6 +159,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 
 ## Related
 
-- [ADR-006](./006-tenant-mapping-topologies.en.md): tenant mapping topologies, one tenant across clusters, shared instances.
+- [ADR-006](./006-tenant-mapping-topologies.en.md): tenant mapping topologies, shared instances.
+- [ADR-004](./004-federation-central-exporter-first.en.md): one tenant across clusters.
 - [ADR-036](./036-single-parser-effective-config.en.md), [ADR-038](./038-unread-keys-judged-by-readers.en.md): how reserved keys are parsed and judged.
 - [#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391), [#4581](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4581)

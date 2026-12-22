@@ -9,13 +9,16 @@ per-tenant rate limit; the rate-limit / payload / revocation scenarios
 use their own throwaway tenants so they cannot deplete each other's
 bucket.
 """
+import http.client
 import json
 import re
 import time
 
+import pytest
+
 from helpers import (RENDERED, REVOKED_FILE, assert_eventually, expect_positive,
                      expect_status, fresh_rsa_pem, gateway_request,
-                     audit_counter, query, reconciler_read,
+                     audit_counter, query, raw_get, reconciler_read,
                      result_series, sign_token, tenants_in, write_revoked)
 
 
@@ -491,3 +494,69 @@ def test_s12_missing_revoked_file_keeps_the_last_loaded_set(gateway_url,
         if away.exists():
             away.unlink()
         write_revoked(REVOKED_FILE, "")
+
+
+# ── S13 — vm-cluster mode (#5092) ────────────────────────────────────────────
+# The upstream echoes the path it received, which in this mode is the whole
+# isolation: vmselect scopes a request by the account in that path.
+@pytest.fixture(scope="module")
+def vm_ready(vm_gateway_url, signer):
+    def _probe():
+        try:
+            status, body = raw_get(vm_gateway_url, "/api/v1/query?query=up", signer("1000")[1])
+        except (OSError, http.client.HTTPException) as exc:
+            raise AssertionError(repr(exc)) from exc
+        assert status == 200, f"{status} {body[:200]}"
+    assert_eventually(_probe, timeout=60.0, interval=1.0, desc="vm-cluster gateway serves")
+    return vm_gateway_url
+
+
+@pytest.mark.parametrize("target, received", [
+    ("/api/v1/query?query=up", "/select/1000/prometheus/api/v1/query?query=up"),
+    ("/api/v1/read", "/select/1000/prometheus/api/v1/read"),
+    ("/api/v1//query?query=up", "/select/1000/prometheus/api/v1/query?query=up"),
+    ("/api/v1%2Fquery?query=up", "/select/1000/prometheus/api/v1/query?query=up"),
+])
+def test_s13_vm_cluster_api_paths_carry_the_verified_account(vm_ready, signer, target, received):
+    status, body = raw_get(vm_ready, target, signer("1000")[1])
+    assert status == 200, body
+    assert json.loads(body)["received_path"] == received
+
+
+@pytest.mark.parametrize("target", [
+    "/select/1001/prometheus/api/v1/query?query=up",
+    "/select/1000/prometheus/api/v1/query?query=up",
+    "/select/multitenant/prometheus/api/v1/query?query=up",
+    "//select/1001/prometheus/api/v1/query?query=up",
+    "/api/v1/../../select/1001/prometheus/api/v1/query?query=up",
+    "/api/v1/..%2F..%2Fselect/1001/prometheus/api/v1/query?query=up",
+    "/api/v1/%2e%2e/%2e%2e/select/1001/prometheus/api/v1/query?query=up",
+    # vmselect proxies these to vmalert without the account.
+    "/api/v1/rules",
+    "/api/v1/rules?type=alert",
+    "/api/v1/%72ules",
+    "/api/v1/alerts",
+    "/api/v1/notifiers",
+    "/api/v1",
+    "/api/v10/query?query=up",
+    "/admin/tenants",
+    "/federate",
+    "/metrics",
+    "/",
+])
+def test_s13_vm_cluster_refuses_every_other_path(vm_ready, signer, target):
+    """A forwarded path would come back 200 from the echo server; the 403 has
+    to be the gateway's own."""
+    status, body = raw_get(vm_ready, target, signer("1000")[1])
+    assert status == 403, f"{target} was not refused: {status} {body[:200]}"
+    assert "endpoint not permitted for tenant metrics query" in body
+
+
+@pytest.mark.parametrize("tenant", [
+    "multitenant", "0", "01001", "db-a", "1001:1", "1001/../1002", "4294967296"])
+def test_s13_vm_cluster_refuses_a_tenant_id_that_is_not_an_account(vm_ready, signer, tenant):
+    """`multitenant` reads every account on vmselect, `0` the default one, and
+    `01001` is read as 1001."""
+    status, body = raw_get(vm_ready, "/api/v1/query?query=up", signer(tenant)[1])
+    assert status == 403, f"{tenant!r} was not refused: {status} {body[:200]}"
+    assert "not a VictoriaMetrics accountID" in body

@@ -1533,7 +1533,7 @@ class TestStep1PrimaryError:
 
 
 # ---------------------------------------------------------------------------
-# #4097: the running Prometheus says which cluster it is in (ADR-006
+# #4097: the running Prometheus says which cluster it is in (ADR-004
 # §Contract items 1 and 7) — `global.external_labels.da_cluster`, read by the one reader.
 # ---------------------------------------------------------------------------
 _CONFIG_SET = ("global:\n  scrape_interval: 15s\n  external_labels:\n    da_cluster: cluster-a\n"
@@ -1591,7 +1591,7 @@ class TestJudgeClusterIdentity:
             "check": "cluster_identity",
             "status": "fail",
             "detail": "external_labels.da_cluster is not set — add it under "
-                      "global.external_labels with this cluster's id (ADR-006)",
+                      "global.external_labels with this cluster's id (ADR-004)",
         }
         assert "caller_error" not in c  # measured, missing: exit 1, not 2
 

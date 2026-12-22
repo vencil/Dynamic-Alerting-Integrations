@@ -15,8 +15,8 @@ Vibe 專案的 Playbook（`docs/internal/*-playbook.md`）篇幅很長。不讀�
 | 跑 pytest / 新增測試 | [testing-playbook](../../../docs/internal/testing-playbook.md) 全文 + [test-map](../../../docs/internal/test-map.md) §Factory/Markers | — | 已熟悉 marker/fixture 慣例且非首次 |
 | 修 Go test race / flake | testing-playbook §v2.6.x Go 並發測試 flake | — | — |
 | 跑 benchmark / 效能分析 | [benchmark-playbook](../../../docs/internal/benchmark-playbook.md) 全文 | testing-playbook §負載注入 | — |
-| docker exec / K8s 操作 | [windows-mcp-playbook](../../../docs/internal/windows-mcp-playbook.md) §核心原則 + §已知陷阱 | — | 只用 Cowork VM 跑 Python，不碰 docker |
-| Release / 推 tag | [github-release-playbook](../../../docs/internal/github-release-playbook.md) 全文 | windows-mcp-playbook §PowerShell REST API | — |
+| docker exec / K8s 操作 | [windows-mcp-playbook](../../../docs/internal/windows-mcp-playbook.md) §核心原則 + §已知陷阱 | — | 只跑 Python，不碰 docker 與 K8s |
+| Release / 推 tag | [github-release-playbook](../../../docs/internal/github-release-playbook.md) 全文 | — | — |
 | 新增 Python 工具 | testing-playbook §SAST 合規 + §程式碼品質 + test-map | — | 純修改現有工具（非新增） |
 | 修改 conf.d/ 相關邏輯 | testing-playbook §conf.d/ YAML 格式陷阱 | — | — |
 | **純文件修改** | **不需讀 Playbook** | — | ✅ pre-commit hooks 自動把關 |

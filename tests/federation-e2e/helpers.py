@@ -1,4 +1,5 @@
 """Shared helpers for the federation E2E driver (ADR-020, #516)."""
+import http.client
 import json
 import secrets
 import time
@@ -134,6 +135,19 @@ def gateway_request(gateway_url, path, *, token=None, method="GET",
         hdr["Authorization"] = "Bearer " + token
     return requests.request(method, gateway_url + path, params=params,
                             data=data, headers=hdr, timeout=HTTP_TIMEOUT)
+
+
+def raw_get(gateway_url, target, token):
+    """GET with *target* on the wire as is: `requests` would resolve `..`
+    itself and the gateway would never see it. Returns (status, body text)."""
+    conn = http.client.HTTPConnection(
+        gateway_url.removeprefix("http://"), timeout=HTTP_TIMEOUT)
+    try:
+        conn.request("GET", target, headers={"Authorization": "Bearer " + token})
+        resp = conn.getresponse()
+        return resp.status, resp.read().decode("utf-8", "replace")
+    finally:
+        conn.close()
 
 
 def query(gateway_url, token, promql):

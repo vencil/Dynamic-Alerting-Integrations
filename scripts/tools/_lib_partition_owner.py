@@ -36,8 +36,8 @@ raw metric through :func:`record_expr`:
   them all.
 * ``max by`` drops the threshold-exporter replica's own labels
   (``instance``, ``pod``, ``da_cluster``).
-* ``da_cluster`` (ADR-006) is not in the key. A declaration is the tenant's,
-  like a threshold (ADR-006 §Contract item 3): one per owner, whichever cluster the
+* ``da_cluster`` (ADR-004) is not in the key. A declaration is the tenant's,
+  like a threshold (ADR-004 §Contract item 3): one per owner, whichever cluster the
   threshold-exporter runs in; ``max by`` drops the cluster of the copy it came
   through, and the raw series keep their own ``da_cluster`` through the join.
 

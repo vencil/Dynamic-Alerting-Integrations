@@ -31,7 +31,7 @@
 # critical。改成 `on(tenant, service)` 也不行：tenant_expected_exporter 沒有
 # service，兩條都不響。所以期望集合帶 pack，存在判定也帶 pack。
 #
-# === 逐叢集的宣告：`kind@cluster`（ADR-006 契約第 6 點，#4097）===
+# === 逐叢集的宣告：`kind@cluster`（ADR-004 契約第 6 點，#4097）===
 # 上面的 anti-join 只問「這個租戶有沒有這一種 exporter 在回應」。同一個租戶在 east、
 # west 兩個叢集各跑一套 mariadb 時，west 的 exporter 消失、east 還在，右手邊仍有
 # east 的序列 → 不 fire。要逐叢集看，租戶把條目寫成 `kind@cluster`：
@@ -65,7 +65,7 @@
 #   叢集）。這種部署請只寫 kind、各叢集用自己的 conf.d（promtool L4 釘住這個行為）。
 #   同理，中央 Prometheus 若自己也直接抓租戶 exporter（序列沒有 da_cluster），那份
 #   本地序列會替所有宣告的叢集擋掉 Rule A；要逐叢集，就在那個抓取 job 上寫
-#   da_cluster（ADR-006「一台 Prometheus 直接抓好幾個叢集」，promtool L5b）。
+#   da_cluster（ADR-004「一台 Prometheus 直接抓好幾個叢集」，promtool L5b）。
 # Rule C 同樣逐叢集：宣告 mariadb@east、mariadb 卻在 west 回應 → 對 west 指名。
 # Rule B 刻意維持整個租戶（見該規則上方）。MassExporterOutage 仍以 (tenant, pack)
 # 為單位計數，一對宣告了三個叢集仍算一對。

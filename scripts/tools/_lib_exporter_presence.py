@@ -8,7 +8,7 @@ asks, per (tenant, pack), whether an exporter OF THAT KIND is reporting:
 
     tenant_expected_exporter unless on(tenant, pack) (<presence>)
 
-An entry may also be ``kind@cluster`` (ADR-006 §Contract item 6): the series then
+An entry may also be ``kind@cluster`` (ADR-004 §Contract item 6): the series then
 carries ``expected_cluster`` and the question is asked per cluster — see
 "Per cluster" below.
 
@@ -162,7 +162,7 @@ KIND_LABEL = "pack"
 #: CLUSTER_LABEL: a row for a kind alone, federated from an edge, arrives with
 #: that edge's ``da_cluster`` stamped on it and would read as declared.
 EXPECTED_CLUSTER_LABEL = "expected_cluster"
-#: ADR-006: the label that says which cluster a series came from
+#: ADR-004: the label that says which cluster a series came from
 #: (check_cluster_identity.CLUSTER_LABEL; pinned equal by
 #: tests/rulepacks/test_exporter_presence.py).
 CLUSTER_LABEL = "da_cluster"
@@ -440,7 +440,7 @@ def undeclared_expr() -> str:
     answered and that no entry covers.
 
     Per (tenant, pack) (#3771 review): a tenant declaring [mariadb] while it
-    also runs a redis exporter is named for redis. And per cluster (ADR-006,
+    also runs a redis exporter is named for redis. And per cluster (ADR-004,
     #4097): the left side is a row for each ``da_cluster`` the exporter
     answers in. Such a row is covered by
 

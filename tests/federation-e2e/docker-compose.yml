@@ -123,6 +123,34 @@ services:
       federation-proxy:
         condition: service_started
 
+  # The gateway in `mode=vm-cluster` (S13, #5092), rendered from the same chart
+  # into rendered/vm-cluster/. That mode's isolation is the path the gateway
+  # sends, so its upstream is the echo server of the victorialogs stack
+  # (mock_logstore.py returns `received_path`), not a VictoriaMetrics cluster.
+  mock-vmselect:
+    image: python:3.14.10-alpine3.25@sha256:d5fe583f72c4f47abe7ba4c360cf54c02173371c090d1fd65d4a50e51e809fba
+    command: ["python", "/app/mock_logstore.py", "8481"]
+    volumes:
+      - ./mock_logstore.py:/app/mock_logstore.py:ro
+    expose:
+      - "8481"
+
+  federation-gateway-vm:
+    image: envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded
+    command: ["-c", "/etc/envoy/envoy.yaml", "--concurrency", "1"]
+    volumes:
+      - ./rendered/vm-cluster/envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./rendered/vm-cluster/revoked_check.lua:/etc/envoy/revoked_check.lua:ro
+      - ./rendered/vm-cluster/audit_extract.lua:/etc/envoy/audit_extract.lua:ro
+      - ./rendered/vm-cluster/inflight_limit.lua:/etc/envoy/inflight_limit.lua:ro
+      - ./rendered/jwks.json:/etc/jwks/jwks.json:ro
+      - ./rendered/vm-cluster/revoked.txt:/etc/revoked/revoked.txt:ro
+    ports:
+      - "${E2E_VM_GATEWAY_PORT:-18082}:8080"
+    depends_on:
+      mock-vmselect:
+        condition: service_started
+
   # audit-metrics sidecar — tails the gateway's audit access log off the
   # shared volume and exposes tenant_federation_requests_total. The SAME
   # upstream Vector image and program the chart deploys

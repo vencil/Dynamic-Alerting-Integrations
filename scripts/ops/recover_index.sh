@@ -3,7 +3,9 @@
 #
 # Problem
 # -------
-# Under Cowork's FUSE mount, the Git index can become corrupted mid-operation:
+# Under a FUSE mount (the Windows checkout bind-mounted into the dev
+# container, AGENTS.md 開發環境), the Git index can become corrupted
+# mid-operation:
 #
 #   fatal: index file corrupt
 #   error: index uses ??�� extension, which we do not understand

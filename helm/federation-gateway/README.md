@@ -39,9 +39,13 @@ A request reaches the upstream only if all checks pass.
 - **`prom-label-proxy`** (default) — inject the verified `tenant_id` as the
   `x-tenant-id` header and forward to the Layer 3 federation-proxy (IV-2a),
   which does the PromQL label injection.
-- **`vm-cluster`** — rewrite the path to `/select/<tenant_id>/prometheus/…`
-  and forward to a VictoriaMetrics cluster vmselect. VM-cluster isolation is
-  accountID-path routing, so no Layer 3 proxy is needed (ADR-020).
+- **`vm-cluster`** — rewrite `/api/v1/…` to
+  `/select/<tenant_id>/prometheus/api/v1/…` and forward to a VictoriaMetrics
+  cluster vmselect; any other path gets `403`. VM-cluster isolation is
+  accountID-path routing, so no Layer 3 proxy is needed (ADR-020). The tenant
+  id is used as the accountID as is, so it must be a decimal number
+  1..4294967295 without a leading zero; a token for any other tenant id
+  (`db-a`, `0`, `multitenant`) gets `403`.
 - **`victorialogs`** — tenant **log** query (ADR-021). The gateway is the
   authorization plane: it injects the verified VictoriaLogs `AccountID` /
   `ProjectID` tenant header pair and forwards to the VictoriaLogs store, whose
@@ -71,9 +75,15 @@ Which read APIs a tenant can call through the gateway depends on the mode:
   encoded) — and the block is a path-segment prefix, so no non-canonical
   variant — a trailing slash, `/api/v1//read`, or `/api/v1%2Fread` — can
   slip past the guard into the upstream.
-- **`vm-cluster`** — the full VictoriaMetrics `/select/<id>/prometheus/…`
-  surface, `remote_read` included: the path rewrite scopes every request to
-  the tenant's accountID, so no per-API allow-listing is needed.
+- **`vm-cluster`** — the `/api/v1/…` paths, `remote_read` included, each
+  rewritten under the tenant's own accountID. Three are refused with `403`:
+  `/api/v1/rules`, `/api/v1/alerts` and `/api/v1/notifiers`, which vmselect
+  forwards to vmalert without the account when it runs with
+  `-vmalert.proxyURL`. **Every other path gets a `403` too**: a client-supplied
+  `/select/<other account>/…`, `/select/multitenant/…` or `/admin/tenants`
+  would reach vmselect unscoped, and `/federate` has no rewrite. The path is
+  canonicalised before the check, so `//`, `..` and `%2F` variants do not
+  pass it.
 - **`victorialogs`** — a **default-deny allowlist** of the VictoriaLogs LogsQL
   query / metadata endpoints (`victorialogs.allowedEndpoints`):
   `/select/logsql/query`, `/hits`, `/facets`, `/stats_query[_range]`,
@@ -268,8 +278,9 @@ A federation-wide kill switch for an incident — a `prom-label-proxy`
 at once beats revoking tenants' tokens one by one.
 
 Set `emergencyGlobalBlock: true` (a GitOps commit). Every request then
-gets a `direct_response` **503** at the gateway — nothing reaches the
-Layer 3 proxy or the storage backend. The `tcpSocket` probes still pass
+gets a `direct_response` **503** at the gateway (or the 401 / 403 / 429 of a
+check that refuses it first) — nothing reaches the Layer 3 proxy or the
+storage backend. The `tcpSocket` probes still pass
 (the listener keeps accepting), so the pods are not killed and the
 switch flips back cleanly once the incident is over.
 
@@ -421,8 +432,9 @@ query). `preStop.sleep` requires **Kubernetes ≥ 1.29** (chart `kubeVersion`).
 - The in-flight limit is per-instance too, counted per worker, and holds a
   slot for up to 35 s after a client disconnects (see "Per-token in-flight
   limit").
-- `/federate` enforcement is the Layer 3 proxy's / E2E suite's concern
-  (#512); this gateway does not special-case it.
+- In `prom-label-proxy` mode `/federate` enforcement is the Layer 3 proxy's /
+  E2E suite's concern (#512); this gateway does not special-case it. The other
+  two modes answer it with `403`.
 - `prom-label-proxy` mode does not support Prometheus `remote_read`
   (`/api/v1/read`) — the gateway `403`s it (see "Supported read APIs").
   `vm-cluster` mode supports it via accountID-path routing.

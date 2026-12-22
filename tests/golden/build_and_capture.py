@@ -71,9 +71,10 @@ def _posix(p):
 
 
 def reset(scenario: str) -> Path:
-    """Ensure scenario/conf.d/ exists. Does not delete existing files —
-    FUSE mount on Cowork VM refuses unlink. write() will overwrite individual
-    files. ⚠️ So this function still leaves stale files behind: a file a
+    """Ensure scenario/conf.d/ exists. Does not delete existing files: two
+    builders (s_opt_out_null_threshold, s_null_body) write into the same
+    scenario, so a delete here would wipe the first one's files. write() will
+    overwrite individual files. ⚠️ So this function still leaves stale files behind: a file a
     builder stopped writing stays on disk and IS still read by describe_tenant's
     recursive scan, so it can change a fixture's merge result. Nothing in this
     script notices. What catches it is
