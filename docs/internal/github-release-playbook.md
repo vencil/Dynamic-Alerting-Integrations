@@ -543,7 +543,7 @@ git push origin --delete ci/fix-docs-workflow-cli-drift  # 事後手動刪 paren
 
 ## PR CI 診斷流程
 
-> **觸發情境**：`gh pr checks` 這類 porcelain 指令不能用、只剩 `gh api` REST 時（例如 Claude Code 雲端 session：GraphQL 與 porcelain 被擋，REST 可用），用下列 endpoint 排查 PR 上的 check 失敗。`scripts/tools/dx/diag_pr_ci.py <PR>` 已把整條鏈路包好，先用它。`gh pr checks` 可用時仍優先走 `gh pr checks`。
+> **觸發情境**：`gh pr checks` 這類 porcelain 指令不能用、只剩 `gh api` REST 時（例如 Claude Code 雲端 session：GraphQL 與 porcelain 被擋，REST 可用），用下列 endpoint 排查 PR 上的 check 失敗。`gh pr checks` 可用時仍優先走 `gh pr checks`；`gh` 已登入、GraphQL 也通的環境（Dev Container）可直接用 `scripts/tools/dx/diag_pr_ci.py <PR>`，它把整條鏈路包好了。⚠️ 只剩 REST 的環境不能用它：它先以 `gh repo view`（GraphQL）判斷 repo、也要求 `gh auth status` 成功。
 >
 > **設計原則**：本節只列「porcelain 不能用時該打哪幾個 endpoint」。
 
@@ -565,14 +565,17 @@ git push origin --delete ci/fix-docs-workflow-cli-drift  # 事後手動刪 paren
 | 27 | `gh pr checks` 的 JSON 沒有 `conclusion` 欄位 | 用 `bucket`（值：`pass` / `fail` / `pending` / `skipping`），見 [Windows-MCP Pitfall #50](windows-mcp-playbook.md#已知陷阱速查) |
 | 28 | `mergeStateStatus: DIRTY` 下 `on: pull_request` workflow 靜默不跑 | 不是 workflow 壞掉，是 GH 無法合成 merge-ref。`git rebase origin/main && git push --force-with-lease` 清掉重複 commits；詳見 [Windows-MCP Pitfall #56](windows-mcp-playbook.md#已知陷阱速查) |
 
-### 最小可用診斷範本
+### 最小可用診斷範本（只用 `gh api` REST）
 
 ```bash
-python3 scripts/tools/dx/diag_pr_ci.py 48            # markdown 摘要：失敗的 check → job → annotations
-python3 scripts/tools/dx/diag_pr_ci.py 48 --json     # 不截斷的 JSON
+R=repos/vencil/Dynamic-Alerting-Integrations; PR=48
+SHA=$(gh api "$R/pulls/$PR" --jq .head.sha)
+gh api "$R/commits/$SHA/check-runs?per_page=100" \
+  --jq '.check_runs[] | select(.conclusion=="failure") | [.id, .name] | @tsv'
+gh api "$R/check-runs/<check_run_id>/annotations" --jq '.[] | [.path, .start_line, .message] | @tsv'
 ```
 
-exit 3 表示這台主機連不到 `api.github.com`，換到 Dev Container 再跑。
+`gh` 已登入的 Dev Container 改用 `python3 scripts/tools/dx/diag_pr_ci.py 48`（`--json` 不截斷）；它的 exit 3 表示這台主機連不到 `api.github.com`。
 
 > `gh` 可用時仍優先 `gh pr checks <pr> --json name,bucket,state,link` 走官方路徑；這節只在 REST fallback 時派用場。
 

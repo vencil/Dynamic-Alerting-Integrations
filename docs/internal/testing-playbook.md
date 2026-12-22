@@ -570,7 +570,7 @@ Phase .a0 已將主要互動工具加 `data-testid`（wizard、playground、conf
 | 看 `tool-registry.yaml` 推論 selector 候選 | ✅ | ✅ |
 | 驗 selector 在 DOM 實際匹配幾個元素 | ⛔ 無 headed 瀏覽器 | ✅ `--ui` 模式 |
 | `test.fixme` → 真測試 | ⛔ 只能標記 | ✅ |
-| 跑 full e2e suite | 部分（chromium headless） | ✅（headed + slow-mo 可見） |
+| 跑 full e2e suite | ✅（chromium headless，範圍與 headed 相同） | ✅（headed + slow-mo 可見） |
 
 **結論**：headless 環境適合「長待辦、寫骨架、標 fixme」；**真正的 locator calibration 必須排 Dev Container session**，且該 session 的 spec/wizard/playground 不排其他工作（calibration 需要持續看 UI panel，不能邊改邊 commit）。
 
