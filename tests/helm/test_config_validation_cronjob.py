@@ -16,7 +16,7 @@ FAIL row fails the Job for CronJobLastRunFailed to report. Pins:
     ttlSecondsAfterFinished (a deleted failed Job silences the rule), no
     retries of a deterministic FAIL.
 
-Helm-gated like its siblings; CI installs helm via setup-helm.
+Helm-gated like its siblings; CI installs helm.
 """
 from __future__ import annotations
 

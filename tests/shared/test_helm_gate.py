@@ -3,7 +3,7 @@
 `test_helm_present_when_required` is the one fail-closed guard against silent
 disarmament. Every rendered-manifest assertion in the suite (values.schema.json
 rejection, the NetworkPolicy consumer sets, the egress allowlists, the VRL
-renders) skips without helm, so a broken `azure/setup-helm` step in CI, or a
+renders) skips without helm, so a broken helm install step in CI, or a
 remote session whose start hook never installed helm, would otherwise pass
 green with all of them disarmed. CLAUDE.md names this test: in a remote session
 without helm it is RED, and the fix is the session-start hook, not the test.

@@ -15,7 +15,7 @@ These tests pin:
     nothing on :4180) or when there are no hosts (API-server-invalid object).
 
 Render layers are helm-gated (skipped without the CLI), same as the sibling
-tests in this directory; CI installs helm via setup-helm.
+tests in this directory; CI installs helm.
 """
 from __future__ import annotations
 

@@ -400,9 +400,8 @@ def _extensionless_token() -> re.Pattern[str]:
     """The tracked paths an extension-anchored pattern can never produce.
 
     ⛔ `Makefile`, every `Dockerfile`, `LICENSE`, every `.gitignore`-family file,
-    `components/da-tools/app/VERSION`, `scripts/hooks/commit-msg`,
-    `tests/rulepacks/vm_engine_version` — the tracked files whose basename has no
-    usable extension. The first version required `.<ext>`, so none of them was
+    `components/da-tools/app/VERSION`, `scripts/hooks/commit-msg` — the tracked
+    files whose basename has no usable extension. The first version required `.<ext>`, so none of them was
     ever a token: not "the resolver let it through", but "the tokeniser never
     saw it". A live violation was sitting in `ci.yml` the whole time
     (`tests/rulepacks/` / `vm_engine_version`, wrapped across two comment lines,
@@ -1791,7 +1790,7 @@ def test_extensionless_paths_are_tokenised_too() -> None:
 
     More than twenty tracked files have no usable extension (`Makefile`, the
     `Dockerfile`s, `LICENSE`, the `.gitignore` family,
-    `components/da-tools/app/VERSION`, `tests/rulepacks/vm_engine_version`, …) —
+    `components/da-tools/app/VERSION`, `scripts/hooks/commit-msg`, …) —
     stated as the bound the assertion below actually pins rather than as an
     exact count, which nothing here would keep honest (see COUNTS). An
     extension-anchored pattern never
@@ -1803,15 +1802,15 @@ def test_extensionless_paths_are_tokenised_too() -> None:
         f"only {len(blind)} extensionless tracked paths — if that collapsed, "
         "the derivation stopped seeing them and this whole class went dark")
 
-    for path in ("Makefile", "tests/rulepacks/vm_engine_version"):
+    for path in ("Makefile", "scripts/hooks/commit-msg"):
         assert path in _tracked(), f"{path} moved; re-point this fixture"
         assert _extension_token().findall(path) == [], (
             f"{path} should be invisible to the extension-anchored pattern")
         assert path in _tokens(path), (
             f"{path} must still be tokenised by the extensionless pattern")
 
-    target = "tests/rulepacks/vm_engine_version"
-    head, tail = target[:16], target[16:]
+    target = "scripts/hooks/commit-msg"
+    head, tail = target[:14], target[14:]
     wrapped = f"# see {head}\n# {tail} here\n"
     assert [tok for _, tok in _wrapped_references(wrapped)] == [target], (
         "a wrapped extensionless path must be reported")
@@ -1849,9 +1848,13 @@ def test_extensionless_paths_are_tokenised_too() -> None:
     # ⛔ The optional directory PREFIX in `_extensionless_token`, which is what
     # makes it symmetric with the extension half. Without it the lookbehind's
     # `/` kills a prefixed spelling before it is ever a token, so #1452's class
-    # stays open for all of these files — and this very path is the live
-    # violation `ci.yml` was carrying. Mutation testing put this case here: with
-    # only the two cases above, deleting the prefix left the module green.
+    # stays open for all of these files. Mutation testing put this case here:
+    # with only the two cases above, deleting the prefix left the module green.
+    # Derived like `bare`: a unique, distinctive basename inside a directory.
+    nested = sorted(p for p in _unique_basenames().values()
+                    if "/" in p and not _extension_token().fullmatch(p))
+    assert nested, "no tracked path left for the prefixed case: say so here, do not delete it"
+    target = nested[0]
     name = target.rsplit("/", 1)[-1]
     partial = target.split("/", 1)[1]
     assert name in _unique_basenames() and partial not in _tracked(), (

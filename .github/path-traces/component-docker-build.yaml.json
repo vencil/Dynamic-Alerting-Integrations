@@ -2,6 +2,7 @@
   "jobs": {
     "build": {
       "files": [
+        ".github/actions/install-tool/action.yml",
         "components/da-read/alertmanager.go",
         "components/da-read/alertmanager_test.go",
         "components/da-read/main.go",
@@ -1090,9 +1091,11 @@
         "components/threshold-exporter/app/pkg/config/counterfactual_test.go",
         "components/threshold-exporter/app/pkg/config/critical_tier_placement_test.go",
         "components/threshold-exporter/app/pkg/config/custom_alert.go",
+        "components/threshold-exporter/app/pkg/config/custom_alert_change_test.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_compile.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_compile_test.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_declared_test.go",
+        "components/threshold-exporter/app/pkg/config/custom_alert_gauge_ratio_test.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_memo.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_memo_test.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_reduce_test.go",
@@ -1387,6 +1390,8 @@
         "docs/README-root.en.md",
         "docs/README-root.md",
         "requirements/ci-constraints.txt",
+        "scripts/ops/_verify_download.sh",
+        "scripts/ops/install_tool.sh",
         "scripts/tools/_lib_compat.py",
         "scripts/tools/_lib_constants.py",
         "scripts/tools/_lib_consumer_read.py",

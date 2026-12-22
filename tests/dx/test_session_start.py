@@ -40,7 +40,6 @@ def _pin(name: str) -> str:
     return found[0]
 
 
-_HELM = _pin("HELM")
 _NODE = _pin("NODE")
 
 # hadolint's pin is not in the script: it reads toolchain/hadolint.env (#3627).
@@ -56,14 +55,15 @@ def _env_pin(name: str, src: str = _HADOLINT_SRC) -> str:
 
 _HADOLINT = _env_pin("HADOLINT_VERSION")
 
-# kube-linter, pint, promtool (#3611) and golangci-lint (#5052): pins read
+# kube-linter, pint, promtool (#3611), golangci-lint (#5052) and helm: pins read
 # from toolchain/<tool>.env.
 _OWNED_PIN_SRCS = ("toolchain/kube-linter.env", "toolchain/pint.env",
-                   "toolchain/promtool.env", "toolchain/golangci-lint.env")
+                   "toolchain/promtool.env", "toolchain/golangci-lint.env", "toolchain/helm.env")
 _KUBE_LINTER = _env_pin("KUBE_LINTER_VERSION", _OWNED_PIN_SRCS[0])
 _PINT = _env_pin("PINT_VERSION", _OWNED_PIN_SRCS[1])
 _PROMTOOL = _env_pin("PROMTOOL_VERSION", _OWNED_PIN_SRCS[2])
 _GOLANGCI = _env_pin("GOLANGCI_LINT_VERSION", _OWNED_PIN_SRCS[3])
+_HELM = _env_pin("HELM_VERSION", _OWNED_PIN_SRCS[4])
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="cloud-only script (bash)")
 
@@ -108,7 +108,7 @@ _INSTALL_SAID = "stand-in pre-commit install ran"
 
 def _run(root: Path, repo: Path, marker_text: str | None, pre_commit_install_rc: int = 0,
          pre_commit: bool = True, real_pre_commit: bool = False,
-         helm: str = _HELM, golangci: str | None = _GOLANGCI, hadolint: str | None = _HADOLINT,
+         helm: str | None = _HELM, golangci: str | None = _GOLANGCI, hadolint: str | None = _HADOLINT,
          curl: "str | bytes" = "fail", tool_bin_on_path: bool = False,
          kube_linter: str | None = _KUBE_LINTER, pint: str | None = _PINT,
          promtool: str | None = _PROMTOOL, node: str | None = _NODE):
@@ -611,7 +611,7 @@ def test_an_unreadable_hadolint_pin_fails_without_downloading(tmp_path, damage):
     assert _hadolint_downloads(calls["curl"]) == [], calls["curl"]
 
 
-# ── kube-linter, pint, promtool (#3611) ─────────────────────────────────────
+# ── kube-linter, pint, promtool (#3611), golangci-lint, helm ─────────────────────────────────
 # Same contract as hadolint: the pin is read at run time from the file that
 # owns it, installed from its release tarball at that checksum, and a failure
 # is RESULT=failed with the reason.
@@ -632,13 +632,17 @@ _OWNED = {
                       "GOLANGCI_LINT_SHA256",
                       lambda v: f"/download/v{v}/golangci-lint-{v}-linux-amd64.tar.gz",
                       lambda v: f"golangci-lint-{v}-linux-amd64/golangci-lint"),
+    "helm": ("helm", _OWNED_PIN_SRCS[4], "HELM_VERSION", "HELM_SHA256",
+             lambda v: f"/helm-v{v}-linux-amd64.tar.gz",
+             lambda v: "linux-amd64/helm"),
 }
 _OWNED_PIN = {"kube-linter": _KUBE_LINTER, "pint": _PINT, "promtool": _PROMTOOL,
-              "golangci-lint": _GOLANGCI}
+              "golangci-lint": _GOLANGCI, "helm": _HELM}
 _OWNED_REPORT = {"kube-linter": lambda v: v.removeprefix("v"),
                  "pint": lambda v: f"{v} (revision: stub)",
                  "promtool": lambda v: f"promtool, version {v} (branch: stub)",
-                 "golangci-lint": lambda v: f"golangci-lint has version {v} built with stub"}
+                 "golangci-lint": lambda v: f"golangci-lint has version {v} built with stub",
+                 "helm": lambda v: f"v{v}+gstub"}
 
 
 def _set_owned_pin(repo: Path, tool: str, name: str, value: str) -> None:

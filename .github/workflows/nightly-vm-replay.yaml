@@ -46,12 +46,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # Digest-pinned (#851): tag and digest from tests/rulepacks/vm_engine_version.
+      # Digest-pinned (#851): tag and digest from toolchain/victoriametrics.env.
       - name: Start pinned VictoriaMetrics (vmsingle, -retentionPeriod=100y)
         run: |
           set -euo pipefail
-          . tests/rulepacks/vm_engine_version
-          IMAGE="docker.io/victoriametrics/victoria-metrics:v${VM_VERSION}@${VMSINGLE_IMAGE_DIGEST}"
+          . toolchain/victoriametrics.env
+          IMAGE="docker.io/victoriametrics/victoria-metrics:v${VICTORIAMETRICS_VERSION}@${VICTORIAMETRICS_VMSINGLE_DIGEST}"
           docker run -d --name vm-replay -p 8428:8428 "$IMAGE" -retentionPeriod=100y
           for i in $(seq 1 30); do
             curl -fsS http://localhost:8428/health >/dev/null 2>&1 && { echo "VM up"; exit 0; }
@@ -79,25 +79,25 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-vmutils
-          key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
+          key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('toolchain/victoriametrics.env') }}
 
       - name: Install vmalert (from the pinned vmutils tarball)
         run: |
           set -euo pipefail
-          # VM_VERSION and VMUTILS_SHA256 from the pins SSOT — the SAME tarball
+          # VICTORIAMETRICS_VERSION and VICTORIAMETRICS_VMUTILS_SHA256 from the pins SSOT — the SAME tarball
           # ci.yml verifies for vmalert-tool (a mismatch fails _verify_download.sh).
-          . tests/rulepacks/vm_engine_version
+          . toolchain/victoriametrics.env
           # Download to /tmp; mv into the cache dir only on full curl success
           # (same discipline as ci.yml, though this step being HARD already
           # prevents a partial post-save).
           DL="$HOME/.cache/vibe-dl-vmutils"
-          if [ ! -f "$DL/vmutils-v${VM_VERSION}.tgz" ]; then
-            curl -fsSL "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VM_VERSION}/vmutils-linux-amd64-v${VM_VERSION}.tar.gz" -o /tmp/vmutils.tgz.part
+          if [ ! -f "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" ]; then
+            curl -fsSL "https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v${VICTORIAMETRICS_VERSION}/vmutils-linux-amd64-v${VICTORIAMETRICS_VERSION}.tar.gz" -o /tmp/vmutils.tgz.part
             mkdir -p "$DL"
-            mv /tmp/vmutils.tgz.part "$DL/vmutils-v${VM_VERSION}.tgz"
+            mv /tmp/vmutils.tgz.part "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz"
           fi
-          bash scripts/ops/_verify_download.sh "$DL/vmutils-v${VM_VERSION}.tgz" "$VMUTILS_SHA256"
-          tar xzf "$DL/vmutils-v${VM_VERSION}.tgz" -C /tmp
+          bash scripts/ops/_verify_download.sh "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" "$VICTORIAMETRICS_VMUTILS_SHA256"
+          tar xzf "$DL/vmutils-v${VICTORIAMETRICS_VERSION}.tgz" -C /tmp
           # find_vmalert() (vm_harness.py) probes PATH for vmalert/vmalert-prod.
           sudo cp /tmp/vmalert-prod /usr/local/bin/vmalert
           vmalert --version
@@ -140,5 +140,5 @@ jobs:
 
             ## Triage steps
             1. Check WHICH pin tripped in the run log — a staleness band assert means VM engine timing drifted (image re-pin? engine bump without re-characterizing?); a promtool reference assert means the Prometheus-side fixture drifted; a provisioning step failure means infra, not signal.
-            2. Reproduce in a dev container: start a pinned vmsingle (`(. tests/rulepacks/vm_engine_version && docker run -d -p 8428:8428 "victoriametrics/victoria-metrics:v$VM_VERSION@$VMSINGLE_IMAGE_DIGEST" -retentionPeriod=100y)`), provide vmalert + promtool, then `VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v`.
+            2. Reproduce in a dev container: start a pinned vmsingle (`(. toolchain/victoriametrics.env && docker run -d -p 8428:8428 "victoriametrics/victoria-metrics:v$VICTORIAMETRICS_VERSION@$VICTORIAMETRICS_VMSINGLE_DIGEST" -retentionPeriod=100y)`), provide vmalert + promtool, then `VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v`.
             3. A REAL timing drift = update the pinned bands AND docs/integration/victoriametrics-integration.md §3.2 together (the doc states the measured deltas).

@@ -213,6 +213,6 @@ def test_the_exporter_release_job_runs_the_gate_before_it_packages_the_chart():
 
     gate_at = at(lambda s: "make chart-image-flags" in str(s.get("run", "")))
     assert "git fetch --quiet --tags origin" in steps[gate_at]["run"]
-    assert at(lambda s: str(s.get("uses", "")).startswith("azure/setup-helm@")) < gate_at
+    assert at(lambda s: (s.get("with") or {}).get("tool") == "helm") < gate_at
     assert at(lambda s: str(s.get("uses", "")).startswith("actions/setup-go@")) < gate_at
     assert gate_at < at(lambda s: "helm package helm/threshold-exporter" in str(s.get("run", "")))
