@@ -20,7 +20,7 @@ the report `validate` writes and `shadow-verify` reads, and the readiness
 
 A report row is a selector count (``Kind`` ``selector``) or one alert series
 of one side (``Kind`` ``alert``) (#4227). ``Tenant`` holds the tenant, and for
-a row whose series carried ``da_cluster`` (ADR-004, #1200) it holds
+a row whose series carried ``da_cluster`` (ADR-006, #1200) it holds
 :func:`tenant_cell` — ``<tenant> (da_cluster=<cluster>)``, the cluster escaped —
 which :func:`split_tenant_cell` reads back.
 
@@ -266,7 +266,7 @@ READINESS_FIELDS = (
 )
 
 
-# ── The Tenant cell (ADR-004, #1200) ────────────────────────────────────────
+# ── The Tenant cell (ADR-006, #1200) ────────────────────────────────────────
 
 #: The cluster as the cell holds it: `\`, `(`, `)` and line ends escaped, so
 #: the suffix is the one place of the cell an unescaped `(`…`)` pair closes at

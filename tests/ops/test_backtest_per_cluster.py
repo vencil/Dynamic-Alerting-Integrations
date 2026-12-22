@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""backtest_threshold：一個叢集一條序列，各自重放（#1200，ADR-004）。
+"""backtest_threshold：一個叢集一條序列，各自重放（#1200，ADR-006）。
 
 rule pack 把 `tenant:*` 逐 (tenant, da_cluster) 記錄，告警逐叢集觸發。兩個
 叢集的資料在同一台 Prometheus 相遇時，`<series>{tenant="t"}` 每個叢集回一列；

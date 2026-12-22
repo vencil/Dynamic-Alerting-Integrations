@@ -64,7 +64,7 @@ inhibit_rules:
   #
   # Two rules (#4097): a tenant may run in several clusters, and a critical in
   # one of them must not hide another cluster's warning. Alerts that carry
-  # da_cluster (every Prometheus sets it under external_labels, ADR-004) pair
+  # da_cluster (every Prometheus sets it under external_labels, ADR-006) pair
   # inside one cluster; alerts that carry none pair as they did before.
   - source_matchers: ['severity = "critical"', 'metric_group =~ ".+"', 'tenant =~ ".+"', 'da_cluster =~ ".+"', 'da_migrated = ""']
     target_matchers: ['severity = "warning"', 'metric_group =~ ".+"', 'tenant =~ ".+"', 'da_cluster =~ ".+"']

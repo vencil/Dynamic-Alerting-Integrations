@@ -246,7 +246,7 @@ groups:
       # read_only stays 0 → NoPrimary is structurally blind. NOW COVERED by the two
       # semi-sync rules below (MariaDBSemiSyncDegraded / MariaDBSemiSyncReplicasGone, #892).
       # ⚠ At customer rollout, verify read_only is scraped (global_variables collector on).
-      # Per cluster (ADR-004): a tenant's two clusters are judged apart, so one
+      # Per cluster (ADR-006): a tenant's two clusters are judged apart, so one
       # cluster's primary does not hide the other's missing one.
       # The second `unless` is for ONE replication set stretched over two
       # clusters (primary in one, replicas in the other): the replica-only

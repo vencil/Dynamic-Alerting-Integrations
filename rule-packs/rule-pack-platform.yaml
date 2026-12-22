@@ -3232,7 +3232,7 @@ groups:
       # `up` arm needs `namespace` on the scrape, which both paths write (the
       # scrape gate's PLATFORM-NAMESPACE). It matches on `namespace` alone:
       # `up` of a platform job need not carry `da_cluster` where it meets
-      # kube-state-metrics (ADR-004; check_cluster_identity's PLATFORM_JOBS),
+      # kube-state-metrics (ADR-006; check_cluster_identity's PLATFORM_JOBS),
       # so a generator scraped in one cluster also covers that namespace in
       # another. The replica arm is kube-state-metrics on both sides and
       # stays per cluster.

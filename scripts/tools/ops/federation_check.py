@@ -134,7 +134,7 @@ def check_edge(prom_url):
                 "status": "warn",
                 "detail": "external_labels found but 'cluster' label may be missing",
             })
-        # ADR-004: the platform's own cluster identity. The rule packs group and
+        # ADR-006: the platform's own cluster identity. The rule packs group and
         # match per (tenant, da_cluster); Prometheus attaches this label to what
         # leaves it (alerts, /federate, remote write). Without it two edges'
         # series arrive at the centre indistinguishable and merge.

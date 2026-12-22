@@ -331,7 +331,7 @@ def group_scope_errors(rows: list[tuple[str, str, str, str, frozenset]]) -> list
                 f"SCOPE-MISMATCH: {pack}: metric_group {mg!r}: {listed} — severity dedup "
                 "pairs two alerts only when both results carry `da_cluster` or neither does, "
                 "so here a critical does not suppress the warning in a tenant's clusters "
-                "(ADR-001, ADR-004). Give every warning/critical member the same grouping — "
+                "(ADR-001, ADR-006). Give every warning/critical member the same grouping — "
                 "keep `da_cluster` in each result (`by (tenant, da_cluster, …)`), every `or` "
                 "side included — or move the tenant-wide alert to a group of its own. (#1200)")
     return errors

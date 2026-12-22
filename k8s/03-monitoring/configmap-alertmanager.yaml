@@ -226,7 +226,7 @@ data:
       # ⛔ Silent Mode stays TENANT-WIDE: `equal` is [tenant], never da_cluster.
       # A sentinel is computed from threshold-exporter series, so the da_cluster
       # it carries only says which Prometheus evaluated it, while the alert it
-      # silences carries the cluster its series came from (ADR-004). With
+      # silences carries the cluster its series came from (ADR-006). With
       # da_cluster in `equal` a tenant's silence would hold in one cluster only.
       # The same goes for CustomRecipeSilent below. Pinned by
       # tests/alertmanager-inhibit (…_in_another_cluster).

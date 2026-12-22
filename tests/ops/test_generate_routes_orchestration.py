@@ -1535,7 +1535,7 @@ class TestWatchdogInhibitImmunity:
         assert len(find_watchdog_suppressing_inhibits(bad)) == 1
 
     def test_cluster_label_only_target_flagged(self):
-        # Prometheus adds its external labels (da_cluster, ADR-004) to the
+        # Prometheus adds its external labels (da_cluster, ADR-006) to the
         # Watchdog too, so a "cluster down: mute that cluster" rule that targets
         # the cluster label alone strangles that cluster's heartbeat.
         for target in ('da_cluster=~".+"', 'da_cluster="prod-a"', 'da_cluster!="lab"'):

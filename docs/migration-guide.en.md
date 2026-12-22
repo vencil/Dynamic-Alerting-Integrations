@@ -333,7 +333,7 @@ The preloaded Rule Packs already cover mainstream DBs / middleware (MariaDB / Po
 
 **Normalization naming**: `tenant:<component>_<metric>:<aggregation_function>`
 
-**Aggregation mode** — Ask: "If one node breaches and others are fine, is that a problem?" Yes → `max by(tenant, da_cluster)` (weakest link); No → `sum by(tenant, da_cluster)` (cluster total). The grouping always carries `da_cluster`: a tenant that runs in several clusters is computed per cluster ([ADR-004](adr/004-federation-central-exporter-first.en.md)); the threshold normalization rule stays `max by(tenant)`.
+**Aggregation mode** — Ask: "If one node breaches and others are fine, is that a problem?" Yes → `max by(tenant, da_cluster)` (weakest link); No → `sum by(tenant, da_cluster)` (cluster total). The grouping always carries `da_cluster`: a tenant that runs in several clusters is computed per cluster ([ADR-006](adr/006-tenant-mapping-topologies.en.md)); the threshold normalization rule stays `max by(tenant)`.
 
 **Build steps**: Recording Rule → Threshold Normalization Rule → Alert Rule (with `group_left` + `unless maintenance`) → standalone ConfigMap → add source in projected volume → add default in `_defaults.yaml` → produce tenant config via `da-tools scaffold`.
 

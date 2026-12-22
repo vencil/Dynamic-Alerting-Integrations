@@ -200,7 +200,7 @@ groups:
       # this one reads the file system itself, other data on it included.
       # Bytes come from the exporter and the share is taken here, so a rule
       # that wants the bytes can read them.
-      # `da_cluster` (ADR-004) is kept: a tenant in two clusters has two file
+      # `da_cluster` (ADR-006) is kept: a tenant in two clusters has two file
       # systems, and the full one must not be averaged or hidden by the other.
       - record: tenant:db2_storage_path_used_percent:max
         expr: |

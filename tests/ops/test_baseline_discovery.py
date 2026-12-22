@@ -717,7 +717,7 @@ def _rule_ratio(record):
     text = (_REPO / "rule-packs" / "rule-pack-kubernetes.yaml").read_text(encoding="utf-8")
     body = text.split(f"- record: {record}", 1)[1]
     # 分子內有一層 rate(...)，分母沒有巢狀括號。
-    # da_cluster 在分子分母的分組裡（ADR-004）：同名的 Pod 在兩個叢集各算各的。
+    # da_cluster 在分子分母的分組裡（ADR-006）：同名的 Pod 在兩個叢集各算各的。
     # 規則以 `and on(namespace) tenant:namespace_declared:info` 把分子限定在 conf.d
     # 宣告的租戶（#4990）；baseline 只量一個租戶，同一件事寫成兩個 selector 上的
     # namespace="{tenant}"（租戶就是它的 namespace，ADR-006）。

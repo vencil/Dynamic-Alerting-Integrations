@@ -46,7 +46,7 @@ from _lib_constants import (  # noqa: E402  (ADR-038: generated from the registr
 from _lib_compat import find_project_root  # noqa: E402  (#2845)
 from _lib_compat import read_shipped_da_tools_version  # noqa: E402  (#2766 VERSION)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
-from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-004: external label)
+from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-006: external label)
 import _lib_metric_sources  # noqa: E402  (#4264: whether a platform alert keeps tenant)
 from _lib_validation import tenant_id_rule  # noqa: E402  (ADR-035)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into messages)
@@ -151,7 +151,7 @@ WATCHDOG_IDENTITY_LABELS = {"alertname": "Watchdog", "severity": "none"}
 
 # Prometheus adds its external labels to every alert it sends, the Watchdog
 # included, so at Alertmanager the heartbeat also carries the cluster label
-# (ADR-004: every Prometheus sets it) with a value this config cannot know.
+# (ADR-006: every Prometheus sets it) with a value this config cannot know.
 # A target matcher on that label is therefore judged "could match": a rule
 # that targets a cluster by that label alone would suppress that cluster's
 # heartbeat. Other external labels a customer may add are not known here.

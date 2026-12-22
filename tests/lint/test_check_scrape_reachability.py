@@ -1333,7 +1333,7 @@ def test_a_crashed_da_crdecode_is_raised_not_a_skipped_file(tmp_path, monkeypatc
     assert not isinstance(exc.value, gate._lib_consumer_read.InputRefused)
 
 
-# ── ADR-004 / #4097: which cluster a Prometheus is in ────────────────────────
+# ── ADR-006 / #4097: which cluster a Prometheus is in ────────────────────────
 @pytest.mark.parametrize("text, ok", [
     ("global:\n  external_labels:\n    da_cluster: c1\n", True),
     ("global:\n  external_labels:\n    cluster: c1\n    da_cluster: c1\n", True),

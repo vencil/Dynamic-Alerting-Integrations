@@ -499,7 +499,7 @@ Email and Teams use the same Go template syntax, only field names differ:
 
 ### Notifications when a tenant runs in several clusters
 
-One tenant may run in several clusters ("One tenant in several clusters" in [ADR-004](../adr/004-federation-central-exporter-first.en.md)), and every alert that reaches Alertmanager carries `da_cluster`.
+One tenant may run in several clusters ("One tenant in several clusters" in [ADR-006](../adr/006-tenant-mapping-topologies.en.md)), and every alert that reaches Alertmanager carries `da_cluster`.
 
 **Default behaviour.** Grouping (`group_by`) does not include the cluster: the same alert firing in two clusters at once is **one** notification holding two alerts. The platform ships no notification template, so a receiver without `title` / `text` uses Alertmanager's built-in templates:
 

@@ -238,7 +238,7 @@ da-tools onboard [--alertmanager-config <FILE>] [--rule-files <PATH>...] \
 | `.onboard/scrape-analysis.yaml`、`.onboard/<job>-relabel-suggestion.yaml` | Phase 3 | 各 job 有無租戶對映，以及建議的 `relabel_configs`。`scrape-analysis.yaml` 頂層的 `cluster_identity` 是叢集身分的判定（見下） |
 | `onboard-hints.json` | Phase 1（加上 Phase 2 推得的 DB 類型） | 租戶清單、路由提示，以及 DB 類型——⚠️ Phase 2 推得的每一種 DB 類型都掛到**每一個**租戶上（所有租戶共用同一份聯集），`scaffold --from-onboard` 因此會替每個租戶開同一組 pack；Phase 1 沒找到任何租戶 route、或帶 `--dry-run`／`--json` 時不寫 |
 
-**叢集身分**（[#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)，[ADR-004](adr/004-federation-central-exporter-first.md)）：Phase 3 用同一份解析結果判定 `--scrape-config` 有沒有設 `global.external_labels.da_cluster`，結果有三種，各自印在 stderr、寫進 `scrape-analysis.yaml` 與 `--json` 報告的頂層 `cluster_identity`（`status`、`value`、`detail`），有寫 `onboard-hints.json` 時（條件見上表）也在它的 `cluster_identity`：`set`（有值，`value` 是叢集 ID）；`missing`（檔案有 `global` 區段但 `da_cluster` 沒有值，要補上）；`unknown`（檔案沒有 `global` 區段，例如只有 `scrape_configs` 的片段，從這個檔看不出來，請用 `da-tools byo-check prometheus --prometheus <url>` 檢查實際那台 Prometheus）。`missing` 與 `unknown` 都不改變結束碼，和「job 沒有租戶對映」一樣是報告裡的發現。檔案沒有任何 `scrape_configs` 時 Phase 3 不產出結果（結束碼照舊），判定仍在上述每一處，`scrape-analysis.yaml` 只有 `cluster_identity` 一個鍵。建議的 `relabel_configs` 不寫 `da_cluster`：它來自 external label，不是 relabel。
+**叢集身分**（[#4097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4097)，[ADR-006](adr/006-tenant-mapping-topologies.md)）：Phase 3 用同一份解析結果判定 `--scrape-config` 有沒有設 `global.external_labels.da_cluster`，結果有三種，各自印在 stderr、寫進 `scrape-analysis.yaml` 與 `--json` 報告的頂層 `cluster_identity`（`status`、`value`、`detail`），有寫 `onboard-hints.json` 時（條件見上表）也在它的 `cluster_identity`：`set`（有值，`value` 是叢集 ID）；`missing`（檔案有 `global` 區段但 `da_cluster` 沒有值，要補上）；`unknown`（檔案沒有 `global` 區段，例如只有 `scrape_configs` 的片段，從這個檔看不出來，請用 `da-tools byo-check prometheus --prometheus <url>` 檢查實際那台 Prometheus）。`missing` 與 `unknown` 都不改變結束碼，和「job 沒有租戶對映」一樣是報告裡的發現。檔案沒有任何 `scrape_configs` 時 Phase 3 不產出結果（結束碼照舊），判定仍在上述每一處，`scrape-analysis.yaml` 只有 `cluster_identity` 一個鍵。建議的 `relabel_configs` 不寫 `da_cluster`：它來自 external label，不是 relabel。
 
 YAML 產物都在點開頭的目錄裡（[#4014](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4014)）：`.onboard/conf.d/` 是一棵草稿 conf.d（可用 `validate-config --config-dir <輸出目錄>/.onboard/conf.d` 整棵驗），`.onboard/` 放其他 YAML。conf.d 的讀取端都不讀點開頭的目錄，所以 `--output-dir` 指到服務中的 conf.d 時，草稿租戶不會被服務。`.onboard/conf.d/` 裡已經有這次不寫的租戶檔（例如上一次執行的租戶）、而這次有跑 Phase 1 時以 `2` 結束，什麼都不寫；只跑 Phase 2／3 的執行不寫租戶，留著先前的租戶照常寫入（分 phase 跑同一個輸出目錄）。這次要建的目錄（`.onboard/`、`.onboard/conf.d/`、這次有跑的 phase 的 CSV 目錄）已存在但不是目錄時同樣以 `2` 結束。
 
@@ -1508,7 +1508,7 @@ python3 scripts/tools/ops/backtest_threshold.py --config-dir conf.d \
 
 觸發比例的分母是回看期間的全部樣本點，NaN 也算在內：NaN 那段時間告警不會響，比例代表的是「佔整段回看時間多少」。每筆 `analyzed`／`no_data` 結果帶 `query` 欄位，即實際送出的 PromQL；文字報告在訊息下一行印 `query: ...`，Markdown 表格多一欄 `Query`（`not_backtested` 沒有查詢，該欄為 `—`）。
 
-**多個叢集：逐叢集重放，整體取最糟的叢集**（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)，[ADR-004](adr/004-federation-central-exporter-first.md)）：rule pack 把 `tenant:*` 逐（租戶，`da_cluster`）記錄，告警也逐叢集觸發。查詢的 Prometheus 上有同一個租戶在多個叢集的資料時，`<series>{tenant="…"}` 每個叢集回一列，每一列各自重放，不同列的樣本不相加：
+**多個叢集：逐叢集重放，整體取最糟的叢集**（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)，[ADR-006](adr/006-tenant-mapping-topologies.md)）：rule pack 把 `tenant:*` 逐（租戶，`da_cluster`）記錄，告警也逐叢集觸發。查詢的 Prometheus 上有同一個租戶在多個叢集的資料時，`<series>{tenant="…"}` 每個叢集回一列，每一列各自重放，不同列的樣本不相加：
 
 - 該筆結果多一個 `clusters` 陣列，每個叢集一筆（依叢集名稱排序）：`da_cluster`、`status`，`analyzed` 的再帶 `risk`、`data_points`、`old_breach_count`、`new_breach_count`、`impact_pct`、`impact_kind`、`message`；樣本全是 NaN 的叢集是 `status: no_data`、`risk: UNKNOWN`，只帶 `message`。沒有 `da_cluster` label（或值為空）的列自成一組，`da_cluster` 為空字串，報告寫 `no da_cluster`。
 - 該筆結果頂層的 `risk`、`data_points`、`old_breach_count`、`new_breach_count`、`impact_pct`、`impact_kind` 是**其中一個叢集**的數字——最糟的那個，`worst_cluster` 寫出它的名稱，`message` 結尾註明 `[da_cluster="…", the worst of N clusters]`。所以 `data_points` 與觸發點數是一條序列的時間步數，不是各叢集加總。最糟的定義：風險最高（HIGH > MEDIUM > LOW）；同級取「新舊觸發點數的差距佔該叢集自己步數的比例」最大的（比的是比例，序列長的叢集不會因為步數多而勝出）；再相同取名稱排序第一個。結束碼與 `risk_summary` 照這個頂層風險算。沒有任何叢集有可用資料時整筆是 `no_data`，仍帶 `clusters`。
@@ -1782,7 +1782,7 @@ da-tools diagnose <tenant> [options]
 {"status": "unchecked", "tenant": "db-b", "skipped": [{"check": "pod", "reason": "expected exporters=postgresql; the Pod and exporter checks are written for MariaDB (app=mariadb, mysql_up)"}, {"check": "exporter", "reason": "expected exporters=postgresql; the Pod and exporter checks are written for MariaDB (app=mariadb, mysql_up)"}]}
 ```
 
-**多叢集的租戶**（[ADR-004](adr/004-federation-central-exporter-first.md)、[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)）：exporter 檢查逐叢集判定，叢集取自 `mysql_up` 序列的 `da_cluster`。只涵蓋 `mariadb` 這一種，規則與 `TenantExporterAbsent` 告警對 `mysql_up` 的判定相同：
+**多叢集的租戶**（[ADR-006](adr/006-tenant-mapping-topologies.md)、[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)）：exporter 檢查逐叢集判定，叢集取自 `mysql_up` 序列的 `da_cluster`。只涵蓋 `mariadb` 這一種，規則與 `TenantExporterAbsent` 告警對 `mysql_up` 的判定相同：
 
 - 序列的值不是 1：`issues` 列 `Exporter reports DOWN in <叢集>, … (mysql_up!=1)`，點名叢集；序列不帶 `da_cluster`（直接查抓取 exporter 的那台 Prometheus）時仍是 `Exporter reports DOWN (mysql_up!=1)`。
 - 租戶以 `mariadb@<叢集>` 逐叢集宣告時，宣告的叢集沒有帶該 `da_cluster` 的序列就列 `Exporter absent in <叢集>`，結束碼 `1`。一條不帶 `da_cluster` 的序列對每個宣告的叢集都算存在。只寫 `mariadb`（沒宣告叢集）時維持原樣：任何一個叢集有序列就算存在。
@@ -2180,7 +2180,7 @@ da-tools threshold-recommend --generate-observed-map
 >
 > mode 權威由 drift-guard 把關：手編 map 對非 allowlist key 冒充 `percentile-lower` / `not-applicable` 是 CI 硬錯。**下界 delta 為 miss-rate**，export-patch / 治理表格以 `+X% miss` 標示，避免誤讀方向。此外估計量發散閘（pooled-P5 的 miss-rate ≥ 1.5× daily-median-P5）會擋下「週期低谷坐在現值之上」的假自動收緊（否則每週對低谷誤鳴）——交人工。
 >
-> **多個叢集：逐叢集計算，取最保守的值；引擎沒給建議值的叢集不得因此多響**（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)，[ADR-004](adr/004-federation-central-exporter-first.md)）：門檻一個租戶只有一個值，告警逐叢集觸發。查詢回了不只一列時，百分位數與建議值每個叢集各算一次（不同列的樣本不倒在一起），整個 key 依序為：
+> **多個叢集：逐叢集計算，取最保守的值；引擎沒給建議值的叢集不得因此多響**（[#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200)，[ADR-006](adr/006-tenant-mapping-topologies.md)）：門檻一個租戶只有一個值，告警逐叢集觸發。查詢回了不只一列時，百分位數與建議值每個叢集各算一次（不同列的樣本不倒在一起），整個 key 依序為：
 > 1. **有叢集沒量成 → 整個 key 沒量成**：同一個 `da_cluster`（或都沒有 label）回了兩列以上、而且**時間重疊**（常見原因是沒去重的 HA pair），工具不相加。該 key 的 `query_error` 寫明叢集與這些列不同的 label（`da_cluster="east": 2 series at the same time that differ only in replica — …; query a deduplicated endpoint (one series per cluster)`），reason 以 `not measured:` 開頭；與查詢沒被回答同一類——報告是 partial、結束碼 `2`，`threshold-govern` 列在 not measured。請改查會去重的端點。同一個叢集的列**時間不重疊**時（label 在回看期間換過一次）是同一條序列的前後段，依時間接起來照常計算；只有這一個叢集時輸出與只回一列相同。
 > 2. **有叢集被判 `force_manual` → 整個 key 人工審查**（取名稱排序第一個這樣的叢集的原因）。下界 key 樣本不足（不滿 5 個完整 UTC 日等）屬於這一類。下界序列恆為 `0` 的叢集（閒置的備援）也是人工審查，原因寫 `every sample is 0 (an idle cluster?) — no floor can be learned from it`，不再是 `check units`。
 > 3. **沒有任何叢集有建議值 → 不給建議值**（原因取第一個有樣本的叢集）。每個叢集都沒有有限樣本、且至少一個叢集樣本全是 NaN／±Inf 時，比照單一序列人工審查（[#4618](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4618)），reason 結尾為 `no cluster has a finite sample`。
@@ -3582,7 +3582,7 @@ da-tools byo-check <target> [options]
 
 | Target | 檢查 |
 |--------|------|
-| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-004](adr/004-federation-central-exporter-first.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching |
+| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-006](adr/006-tenant-mapping-topologies.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching |
 | `alertmanager` | 連線就緒、tenant routing、inhibit_rules、active alerts、silences |
 
 **範例**

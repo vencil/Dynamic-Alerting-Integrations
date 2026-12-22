@@ -333,7 +333,7 @@ tenants:
 
 **正規化命名**：`tenant:<component>_<metric>:<aggregation_function>`
 
-**聚合模式選擇** — 問「一個節點超標、其他節點正常，是否代表有問題？」是 → `max by(tenant, da_cluster)`（最弱環節）；否 → `sum by(tenant, da_cluster)`（叢集總量）。分組一律帶 `da_cluster`：同一個租戶跑在多個叢集時逐叢集計算（[ADR-004](adr/004-federation-central-exporter-first.md)）；閾值正規化那一條維持 `max by(tenant)`。
+**聚合模式選擇** — 問「一個節點超標、其他節點正常，是否代表有問題？」是 → `max by(tenant, da_cluster)`（最弱環節）；否 → `sum by(tenant, da_cluster)`（叢集總量）。分組一律帶 `da_cluster`：同一個租戶跑在多個叢集時逐叢集計算（[ADR-006](adr/006-tenant-mapping-topologies.md)）；閾值正規化那一條維持 `max by(tenant)`。
 
 **建立步驟**：Recording Rule → Threshold Normalization Rule → Alert Rule（含 `group_left` + `unless maintenance`）→ 獨立 ConfigMap → projected volume 加 source → `_defaults.yaml` 加預設 → `da-tools scaffold` 產 tenant config。
 

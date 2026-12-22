@@ -2266,7 +2266,7 @@ repos:
         files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/(.*_test\.ya?ml|percent_render_baseline\.yaml)|scripts/tools/lint/check_percent_render_pinned\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
       - id: cluster-identity-check
-        name: "rules keep da_cluster wherever they keep an identity label (ADR-004 one tenant in several clusters; #4097)"
+        name: "rules keep da_cluster wherever they keep an identity label (ADR-006 one tenant in several clusters; #4097)"
         # Every rule expression is read as Prometheus' parser builds it
         # (`da-read promql-shape`): a `by (tenant…)` / `on (tenant, instance)`
         # over exporter series without `da_cluster` merges or masks a tenant's
