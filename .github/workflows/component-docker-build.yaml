@@ -65,6 +65,7 @@ on:
       # .github/path-traces/). Do not edit between the markers.
       # BEGIN GENERATED path-trace (scripts/ops/workflow_path_filter.py generate)
       - "*"
+      - ".github/actions/install-tool/action.yml"
       - ".github/path-traces/component-docker-build.yaml.json"
       - "components/da-portal/*"
       - "components/da-read/*"
