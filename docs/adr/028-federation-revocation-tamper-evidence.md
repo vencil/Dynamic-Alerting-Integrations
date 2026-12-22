@@ -9,19 +9,15 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-07-04
-updated_at: 2026-12-15
+updated_at: 2026-12-21
 ---
 # ADR-028: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主
 
+> **Language / 語言：** **中文 (Current)** | [English](./028-federation-revocation-tamper-evidence.en.md)
+
 ## 狀態
 
-✅ **Accepted**（2026-07-04）。
-
-- 2026-11-07 修訂：日誌庫前方的 vmauth 預設強制授權，只有 Vector 能寫入日誌庫；偽造證據的門檻因此移到 Vector 的輸入面（見「後果與已知限制」）。
-- 2026-12-14 修訂：tenant-api 另存一份已結束 token 的歷史（已撤銷、已過期），保留期內可由 `token_id` 查回租戶；這份歷史與撤銷集同一個寫入者，**不是證據，事件處理不得以它判定 un-revoke**，事件本身仍不帶租戶識別碼（見「事件不帶租戶識別碼」）。
-- 2026-12-15 修訂：撤銷清單檔案消失時，gateway 預設保留最後一份載入成功的撤銷集，不再清空；新增 opt-in 的冷啟動拒絕模式（見「相鄰破口」）。
-
-> 依語言政策，ADR 自 ADR-019 起不另製 `.en.md`。
+**Accepted**（2026-07-04）
 
 ## 決策摘要
 
@@ -245,7 +241,7 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 | Merkle 樹或透明度日誌 | 客戶要求密碼學上不可否認的證明；或 token 效期調到遠超 4 小時 |
 | 帶金鑰的訊息驗證碼 | 威脅模型擴大到「攻擊者也能改 VictoriaLogs」 |
 | 叢集外不可變留存（寫入後不可改的儲存，或外部的安全事件分析平台） | PCI、SOC 等稽核要求叢集外不可變留存 |
-| 把 `revokedSet.onMissing` 預設改成 `deny`（opt-in 已提供；[#996](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/996)） | 沒有多副本備援的單實例部署成為主要部署形態；高合規客戶要求讀不到撤銷清單就阻斷；或檔案不存在的偵測告警在現場觸發過 |
+| 把 `revokedSet.onMissing` 預設改成 `deny`（opt-in 已提供） | 沒有多副本備援的單實例部署成為主要部署形態；高合規客戶要求讀不到撤銷清單就阻斷；或檔案不存在的偵測告警在現場觸發過 |
 | 事件驅動的偵測（[#1322](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1322)） | 出現一次真實的 un-revoke；token 效期大幅下修；平台開始收集 API server 稽核日誌；或相關 namespace 引入 admission control |
 | reconciler 逐行解析或調高記憶體 | reconciler 實務上反覆因記憶體不足重啟，或正常撤銷量逼近 24 小時窗的記憶體上限 |
 | 事件格式漂移的專屬告警 | `federation_revocation_events_dropped` 在實務上持續大於 0 |
@@ -272,5 +268,4 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 
 ## 相關
 
-- [#924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/924)：本決策的原始議題
 - [ADR-020](020-tenant-federation.md)、[ADR-023](023-write-plane-single-writer-invariant.md)

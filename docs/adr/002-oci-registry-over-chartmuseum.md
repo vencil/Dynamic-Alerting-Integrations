@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: helm
 created_at: 2026-03-13
-updated_at: 2026-11-22
+updated_at: 2026-12-21
 ---
 # ADR-002: OCI Registry 替代 ChartMuseum
 
@@ -19,7 +19,7 @@ updated_at: 2026-11-22
 
 ## 狀態
 
-✅ **Accepted**（2026-03）
+**Accepted**（2026-03-13）
 
 ## 名詞
 
@@ -32,7 +32,7 @@ updated_at: 2026-11-22
 平台要發佈兩類東西：
 
 1. **Helm chart**：threshold-exporter、da-portal、tenant-api 的部署設定。
-2. **容器映像**：threshold-exporter、da-tools、da-portal、tenant-api。
+2. **容器映像**：threshold-exporter、da-tools、recipe-preview、da-portal、tenant-api。
 
 常見做法是映像放容器映像倉庫（例如 ghcr.io），chart 另外放在 ChartMuseum 這類 chart 倉庫，於是有兩套要維運的基礎設施。
 
@@ -44,28 +44,50 @@ Helm 3.8 起原生支援 OCI：chart 可以直接推進容器映像倉庫，以 
 
 ### 範例
 
-發佈端（release workflow）把打包好的 chart 推到 `charts/` 底下：
+發佈端是 `release.yaml`：推一個 `exporter/v<版本>` tag，它把 tag 去掉前綴當成版本，打包 chart，先推映像（tag 是 `v<版本>`），再把 chart 推到同一個倉庫的 `charts/` 底下（版本是 `<版本>`，不帶 `v`）。推 chart 前會先查倉庫：同版本不存在才 `helm push`，已存在且內容相同就不推，內容不同則失敗，已發佈的版本不會被覆蓋。da-portal 與 tenant-api 的 chart 走同樣的步驟。
 
-```bash
-helm push .build/threshold-exporter-2.9.0.tgz oci://ghcr.io/vencil/charts
+```yaml {.quote src=".github/workflows/release.yaml"}
+env:
+  REGISTRY: ghcr.io
+  IMAGE_OWNER: vencil
+# ...
+      - name: Extract version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF_NAME#exporter/v}" >> "$GITHUB_OUTPUT"
+# ...
+      - name: Package Helm chart
+        run: |
+          mkdir -p .build
+          helm package helm/threshold-exporter -d .build/
+# ...
+      - name: Publish image (#3848)
+        id: image_publish
+        env:
+          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/threshold-exporter
+# ...
+      - name: Publish Helm chart (#3848)
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
+# ...
 ```
 
 同一個倉庫裡，映像與 chart 並排：
 
 | 製品 | 位置 |
 |:--|:--|
-| 容器映像 | `ghcr.io/vencil/threshold-exporter:v2.9.0` |
-| Helm chart | `oci://ghcr.io/vencil/charts/threshold-exporter`，版本 `2.9.0` |
+| 容器映像 | `ghcr.io/vencil/threshold-exporter:v<版本>` |
+| Helm chart | `oci://ghcr.io/vencil/charts/threshold-exporter`，版本 `<版本>` |
 
-安裝端不需要 `helm repo add`，直接指定 OCI 位址：
+安裝端不需要 `helm repo add`，直接指定 OCI 位址（values 要寫什麼見 threshold-exporter README 的部署段）：
 
 ```bash
-helm install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
-  -n monitoring --create-namespace -f values-override.yaml
+helm upgrade --install threshold-exporter \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version <版本> \
+  -n monitoring -f values-override.yaml
 ```
 
-倉庫中這個 chart 的 manifest，設定層的媒體類型是 `application/vnd.cncf.helm.config.v1+json`，也就是以 Helm chart 的身分存放的 OCI 製品。
+倉庫中這個 chart 的 manifest，設定層的媒體類型是 `application/vnd.cncf.helm.config.v1+json`，內容層是 `application/vnd.cncf.helm.chart.content.v1.tar+gzip`，也就是以 Helm chart 的身分存放的 OCI 製品。
 
 ## 後果與已知限制
 

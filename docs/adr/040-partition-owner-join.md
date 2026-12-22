@@ -110,7 +110,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 
 ### 多叢集：`da_cluster` 不在 join 的鍵裡
 
-[ADR-006](./006-tenant-mapping-topologies.md) 規定以租戶 exporter 序列為輸入的聚合與配對要以（tenant、da_cluster）為單位，但也規定 threshold-exporter 送出的序列是「租戶一份、不分叢集」（第 3 點）：從別的叢集 federate 上來時可能帶 `da_cluster`，規則一律先 `by(tenant)` 收掉。`da_partition_owner` 屬於後者，所以右側的 `max by` 不帶 `da_cluster`，一筆宣告對擁有者在每個叢集的序列都有效。原始序列在 `group_left` 的左側，自己的 `da_cluster` 原樣保留，recording rule 的結果仍是逐（tenant、da_cluster）。`check_cluster_identity.py` 對這三個規則包判定通過。
+[ADR-004](./004-federation-central-exporter-first.md) 規定以租戶 exporter 序列為輸入的聚合與配對要以（tenant、da_cluster）為單位，但也規定 threshold-exporter 送出的序列是「租戶一份、不分叢集」（第 3 點）：從別的叢集 federate 上來時可能帶 `da_cluster`，規則一律先 `by(tenant)` 收掉。`da_partition_owner` 屬於後者，所以右側的 `max by` 不帶 `da_cluster`，一筆宣告對擁有者在每個叢集的序列都有效。原始序列在 `group_left` 的左側，自己的 `da_cluster` 原樣保留，recording rule 的結果仍是逐（tenant、da_cluster）。`check_cluster_identity.py` 對這三個規則包判定通過。
 
 ## 後果與已知限制
 
@@ -165,6 +165,6 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 
 ## 相關
 
-- [ADR-006](./006-tenant-mapping-topologies.md)：租戶映射拓撲、多叢集同租戶、共用實例。
+- [ADR-004](./004-federation-central-exporter-first.md)：租戶映射拓撲、多叢集同租戶、共用實例。
 - [ADR-036](./036-single-parser-effective-config.md)、[ADR-038](./038-unread-keys-judged-by-readers.md)：保留鍵的解析與判定。
 - [#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)、[#4581](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4581)

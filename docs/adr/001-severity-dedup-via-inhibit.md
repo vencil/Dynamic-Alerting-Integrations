@@ -52,7 +52,7 @@ updated_at: 2026-12-21
 
 抑制規則不用手寫：`generate_alertmanager_routes.py` 讀 conf.d/ 的租戶設定，產生**兩條**涵蓋所有租戶的規則——同一個租戶、同一個 `metric_group`、同一個叢集的 critical 正在觸發時，warning 不送通知。規則數不隨租戶數增加。租戶設 `_severity_dedup: "disable"` 就列進兩條規則目標側的排除清單（`tenant!~"<清單>"`），兩個等級的通知都會收到；沒有任何租戶開著去重時不產生規則。
 
-叢集由告警上的 `da_cluster` 標籤辨識（每個 Prometheus 在 `external_labels.da_cluster` 設定，見 [ADR-006](./006-tenant-mapping-topologies.md)）。兩條規則只差在怎麼讀這個標籤：
+叢集由告警上的 `da_cluster` 標籤辨識（每個 Prometheus 在 `external_labels.da_cluster` 設定，見 [ADR-004](./004-federation-central-exporter-first.md)）。兩條規則只差在怎麼讀這個標籤：
 
 1. **兩邊都帶 `da_cluster`**（`da_cluster=~".+"`）：`equal` 是 `tenant`、`metric_group`、`da_cluster`。一個租戶跑在多個叢集時，一個叢集的 critical 不抑制另一個叢集的 warning——那則 warning 是另一個叢集唯一的通知。
 2. **兩邊都不帶 `da_cluster`**（`da_cluster=""`，即 Prometheus 沒設這個 external label）：`equal` 是 `tenant`、`metric_group`，整個租戶配對。
@@ -206,7 +206,7 @@ Alertmanager 的抑制規則：
 
 **要承擔的**
 
-- 去重要和告警規則的標籤對齊：成對的告警缺 `metric_group`，或兩邊的值不同，抑制就不成立，會收到兩則通知。成對的告警還要有相同的叢集範圍：同一個 `metric_group` 裡的 warning 與 critical，規則算出來的結果都帶 `da_cluster`，或都不帶；一條逐叢集、另一條講整個租戶時，兩條抑制規則都配不成對，critical 觸發時 warning 照樣通知。CI 以 `check_metric_group_pairs.py` 檢查這兩件事（叢集範圍的判定見 [ADR-006](./006-tenant-mapping-topologies.md) §契約 第 5 點）；它不涵蓋的情況——名稱不成對的告警、檢查會誤判的寫法、不在它讀的檔案裡的租戶自助告警與 `da-tools migrate` 產物——列在該檔開頭的說明。
+- 去重要和告警規則的標籤對齊：成對的告警缺 `metric_group`，或兩邊的值不同，抑制就不成立，會收到兩則通知。成對的告警還要有相同的叢集範圍：同一個 `metric_group` 裡的 warning 與 critical，規則算出來的結果都帶 `da_cluster`，或都不帶；一條逐叢集、另一條講整個租戶時，兩條抑制規則都配不成對，critical 觸發時 warning 照樣通知。CI 以 `check_metric_group_pairs.py` 檢查這兩件事（叢集範圍的判定見 [ADR-004](./004-federation-central-exporter-first.md) §契約 第 5 點）；它不涵蓋的情況——名稱不成對的告警、檢查會誤判的寫法、不在它讀的檔案裡的租戶自助告警與 `da-tools migrate` 產物——列在該檔開頭的說明。
 - Kubernetes Rule Pack 的 4 對容器告警（`PodContainerHighCPU`、`PodContainerHighMemory`、`PodContainerCPUThrottled`、`ContainerOOMKilled` 與各自的 `…Critical`）每對帶一個固定的 `metric_group`。同一個租戶同時跑兩個 `version` 時，一個版本的 critical 會抑制另一個版本的 warning。把 `version` 加進 `equal` 就得同時加上 `version=~".+"` 的存在性條件，而那會讓所有不帶 `version` 的告警退出去重，所以接受這個殘餘（[#1199](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1199)）。
 - 沒有 `metric_group` 或 `tenant` 標籤的告警不參與去重：兩條規則的來源與目標都要求這兩個標籤存在。
 - 沒設 `external_labels.da_cluster` 的 Prometheus，它的告警維持整個租戶配對：兩個叢集都沒設時，一個叢集的 critical 仍會抑制另一個叢集的 warning。一個租戶跑在多個叢集時，每個 Prometheus 都要設這個標籤。

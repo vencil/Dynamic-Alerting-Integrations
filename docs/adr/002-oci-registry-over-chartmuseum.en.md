@@ -13,7 +13,7 @@ lang: en
 
 ## Status
 
-✅ **Accepted** (2026-03)
+**Accepted** (2026-03-13)
 
 ## Terms
 
@@ -26,7 +26,7 @@ lang: en
 The platform publishes two kinds of artifacts:
 
 1. **Helm charts**: deployment configuration for threshold-exporter, da-portal and tenant-api.
-2. **Container images**: threshold-exporter, da-tools, da-portal and tenant-api.
+2. **Container images**: threshold-exporter, da-tools, recipe-preview, da-portal and tenant-api.
 
 A common setup keeps images in a container registry (such as ghcr.io) and charts in a separate chart repository such as ChartMuseum, which means two pieces of infrastructure to operate.
 
@@ -38,28 +38,50 @@ Helm supports OCI natively from 3.8: charts can be pushed straight into a contai
 
 ### Example
 
-On the publishing side (the release workflow), the packaged chart is pushed under `charts/`:
+The publishing side is `release.yaml`. Pushing an `exporter/v<version>` tag makes it take the tag minus its prefix as the version, package the chart, push the image first (tagged `v<version>`), and then push the chart under `charts/` in the same registry (version `<version>`, without the `v`). Before pushing the chart it checks the registry: `helm push` runs only when that version is absent; if it is already there with the same contents nothing is pushed, and if the contents differ the step fails, so a published version is never overwritten. The da-portal and tenant-api charts go through the same steps.
 
-```bash
-helm push .build/threshold-exporter-2.9.0.tgz oci://ghcr.io/vencil/charts
+```yaml {.quote src=".github/workflows/release.yaml"}
+env:
+  REGISTRY: ghcr.io
+  IMAGE_OWNER: vencil
+# ...
+      - name: Extract version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF_NAME#exporter/v}" >> "$GITHUB_OUTPUT"
+# ...
+      - name: Package Helm chart
+        run: |
+          mkdir -p .build
+          helm package helm/threshold-exporter -d .build/
+# ...
+      - name: Publish image (#3848)
+        id: image_publish
+        env:
+          IMG: ${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/threshold-exporter
+# ...
+      - name: Publish Helm chart (#3848)
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
+          CHARTS: oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts
+# ...
 ```
 
 Images and charts sit side by side in the same registry:
 
 | Artifact | Location |
 |:--|:--|
-| Container image | `ghcr.io/vencil/threshold-exporter:v2.9.0` |
-| Helm chart | `oci://ghcr.io/vencil/charts/threshold-exporter`, version `2.9.0` |
+| Container image | `ghcr.io/vencil/threshold-exporter:v<version>` |
+| Helm chart | `oci://ghcr.io/vencil/charts/threshold-exporter`, version `<version>` |
 
-On the installing side there is no `helm repo add`; the OCI address is given directly:
+On the installing side there is no `helm repo add`; the OCI address is given directly (what goes in the values file is in the deployment section of the threshold-exporter README):
 
 ```bash
-helm install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
-  -n monitoring --create-namespace -f values-override.yaml
+helm upgrade --install threshold-exporter \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version <version> \
+  -n monitoring -f values-override.yaml
 ```
 
-In the registry, this chart's manifest has a config media type of `application/vnd.cncf.helm.config.v1+json`, i.e. it is stored as an OCI artifact identified as a Helm chart.
+In the registry, this chart's manifest has a config media type of `application/vnd.cncf.helm.config.v1+json` and a content layer of `application/vnd.cncf.helm.chart.content.v1.tar+gzip`, i.e. it is stored as an OCI artifact identified as a Helm chart.
 
 ## Consequences and Known Limitations
 
