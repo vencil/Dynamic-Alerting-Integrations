@@ -443,77 +443,33 @@ jobs:
         run: |
           set -euo pipefail
           rc=0
-          # ⚠️ The remediation prose passed to file_cve_report.sh is a
-          # double-quoted bash argument, so a backtick or `$(` in it is COMMAND
-          # SUBSTITUTION, not text (#1355 — tracked and fixed on its own branch;
-          # this bucket's new prose below deliberately contains neither). A bare
-          # " does not print either: it closes the quoting, and the next space
-          # splits the argument (#1932) — escape it as \".
-          # Self-built — keep this signal clean. ⛔ The live image count for each
-          # bucket is the EXPECTED argument in its own call below, pinned to that
-          # bucket's matrix by test_report_expected_counts_match_matrix_sizes; it
-          # is deliberately not restated in prose, because a prose copy carries no
-          # assertion. ⚠️ This bucket feeds the release.yaml Trivy gate for every
-          # image here EXCEPT the chart-shipped federation-audit-sidecar, which is
-          # never published, so no tag-time gate exists for it and this nightly
-          # bucket plus the PR-time scan are its whole CVE signal (#1337).
-          # "We own these, so patch it" is honest for all but two — but NOT blanket
-          # true, and the same wrong-advice failure the third-party sentence below
-          # was rewritten for (#1243) applies here in miniature: TWO of these images
-          # carry findings inside a BUNDLED upstream binary that no first-party
-          # rebuild or dependency bump can clear — recipe-preview (promtool) and
-          # da-tools (amtool, copied from the deployed Alertmanager image; #2294).
-          # The sentence names both exceptions rather than sending the reader to do
-          # something that cannot work (#1058). (There were three until #1278 D1:
-          # federation-audit-sidecar built mtail, whose dormant upstream pinned a
-          # vulnerable grpc; the metrics sidecar is now upstream Vector and that
-          # image is logrotate-only.)
+          # ⚠️ The prose arguments below are double-quoted bash: a backtick or `$(` is command
+          # substitution (#1355), and a bare " ends the argument (#1932).
+          # Image counts are the EXPECTED argument (test_report_expected_counts_match_matrix_sizes),
+          # never restated in prose.
+          # Self-built: we can patch these, except bundled upstream binaries (promtool, amtool),
+          # which the sentence names (#1058). This bucket and the PR-time scan are the only CVE
+          # signal for federation-audit-sidecar (#1337).
           bash scripts/ops/file_cve_report.sh frags-sb \
             nightly-cve \
             "🛡️ Nightly image scan — self-built component CVEs / build failures on main" \
             7 "self-built component" \
             "for the Go/JS components we compile, a rebuild or a pinned-dependency bump clears these — start by checking whether the Dockerfile builder pins an older toolchain than CI does (that exact split hid a stdlib CVE from every green CI run in #1058). TWO EXCEPTIONS, both bundled upstream binaries no first-party bump touches: da-tools bundles amtool copied from the deployed Alertmanager image (levers: bump the Alertmanager pin in k8s/03-monitoring/deployment-alertmanager.yaml — the da-tools Dockerfile COPY --from ref must move with it, tests/ops/test_da_tools_amtool_pin_parity.py; #2294 — or an evidence-backed time-boxed entry in components/da-tools/.trivyignore.yaml), and recipe-preview bundles promtool (lever: bump toolchain/promtool.env, which follows the deployed Prometheus (#4958); it has no waiver register since #4702 — a waiver needs a new components/recipe-preview/.trivyignore.yaml wired into both scan workflows' trivyignores expressions and the nightly TRIVY_WAIVER_REGISTER env, plus a _WAIVER_BINARY entry in the nightly-scan matrix drift test). federation-audit-sidecar is logrotate on Alpine only since #1278 D1 (it used to build mtail), so a finding there is an Alpine package: bump the FROM and the image tag together. ⛔ WHAT THE RELEASE GATE DOES AND DOES NOT DO. For the five published components release.yaml scans BEFORE publishing (#1278): the image is pushed only to a candidate tag, Trivy (exit-code 1) scans that digest, and only a pass promotes it to :v<version>/:latest and lets the chart push, signing, SBOM and GitHub Release run. So a finding listed here that is still open at tag time WILL stop that component's release — nothing ships, and the fix is a patch plus a re-tag, on release night. That is why this bucket is the place to act: it is the early warning for a gate that now really blocks. And for federation-audit-sidecar there is no tag-time scan at all — it ships inside a chart and is never published — so a finding on it sits here until someone acts on this issue (security-audit-runbook §37); the same holds for try-local-generator, the try-local demo stack's generator runtime (#2903), whose findings are Alpine / Python packages, the bundled amtool (bump the FROM and the COPY --from ref with the da-tools image's) and its da-guard (the exporter's Go: a rebuild or a pinned-dependency bump, #3530)." || rc=1
-          # Third-party — informational. The remediation sentence is the part
-          # of this alert that decides whether a reader acts or learns to ignore it,
-          # so it names the levers that have ACTUALLY cleared findings here (#1243
-          # triaged all 14 and cleared 58 of 120) instead of a generic "bump the tag".
-          # Two earlier wordings were wrong: "bump the pinned tag" (false for the
-          # release-stalled majority) and then "tick a gated major" (false in the
-          # other direction — #1243 evaluated both pending majors, grafana v13 and
-          # mariadb v12, and REJECTED both: v13 buys 2 findings for ~11 breaking
-          # changes incl. a one-way storage migration, and mariadb's gosu findings
-          # all come from a PRE-COMPILED gosu binary that 12.x ships identically).
-          # ⛔ No finding COUNTS in the remediation argument: it is re-sent every
-          # night and a number there is stale by the next upstream advisory.
-          # Counts belong to the issue body, which is regenerated
-          # (test_remediation_prose_states_no_finding_count). The counts in THIS
-          # comment are a dated record of one past triage, not current state.
+          # Third-party, informational. The sentence names levers that have cleared findings
+          # here (#1243), not a generic "bump the tag".
+          # ⛔ No finding counts in it: test_remediation_prose_states_no_finding_count.
           bash scripts/ops/file_cve_report.sh frags-tp \
             nightly-cve-thirdparty \
             "🛡️ Nightly image scan — third-party upstream image CVEs on main" \
             19 "third-party upstream image" \
             "triage each image before assuming it is unfixable — #1243 cleared findings this way. Four levers, in the order worth checking: (1) a DIGEST-only refresh, for images whose version tag is mutable and gets re-pushed from a fresh base (alpine/git rebuilds every Sunday); (2) a patch tag published AFTER Renovate's last weekly run — Renovate runs Mondays at 06:17 UTC, so anything released later that day waits nearly a full week (grafana 12.4.6 was built 8 hours after that run); (3) the same release published to a registry we do not pin (prom-label-proxy v0.14.0 shipped to Docker Hub, never to quay); (4) replacing a release-dormant image with a maintained equivalent (configmap-reload, last released 2025-04-09, -> prometheus-config-reloader). What is usually NOT the lever: a gated major on the Renovate Dashboard (#929) — verify it actually carries the fix first. What is left after those four splits three ways, and the split matters for the next triage: (a) FIXED ON MAIN, UNRELEASED — the project already bumped the dependency but has cut no release (mysqld-exporter, alertmanager); (b) NO FIX EXISTS ANYWHERE YET — the upstream dependency's own fix is newer than every release of the image, so no version of it can carry the fix (grafana's kin-openapi CRITICAL); (c) A MAJOR WOULD NOT HELP EITHER — the finding comes from a component the next major ships identically (mariadb's gosu findings: a pre-compiled gosu binary that 12.x pins to the same version, and whose upstream rebuilds only for CVEs it judges reachable in gosu — the vulnerable stdlib code is not linked into that binary, so they are waived by .github/trivy-waivers/mariadb/.trivyignore.yaml with govulncheck evidence beside it and the report lists them as waived rather than counting them; mariadb's other findings are base-image packages and follow levers 1 and 2). Only (a) is a waiting game." || rc=1
-          # Customer-delivered — its own issue BECAUSE THE LEVER IS DIFFERENT.
-          # The other two buckets end in an action we can merge; this one mostly
-          # does not, because the ref is already frozen in someone else's repo.
-          # Folding it into the third-party bucket would put "bump the pin we own"
-          # next to "we cannot reach the deployment at all" under one remediation
-          # sentence, and the reader would apply the wrong half — the same
-          # wrong-advice failure #1243 and #1058 each had to rewrite this file for.
-          # (This prose deliberately contains no backtick and no `$(` — see the
-          # ⚠️ note above the self-built call.)
-          # Overrides the shared default, which names two causes that cannot occur
-          # in this bucket: it builds nothing, and a bad ref here is not "fix it
-          # directly" — that is the whole reason this bucket is separate.
-          # ⛔ Assigned on its own line, NOT as a `VAR=… bash …` prefix: the prefix
-          # form moves the script name off the position the call-site parser
-          # recognises, and the conservation guard reds with "named 3x, 2 call
-          # sites recognised". The fix is to keep the call line in the shape the
-          # parser reads, not to register an exemption for it.
+          # Customer-delivered: its own issue because the lever differs, the ref is already
+          # frozen in the customer's repo. The shared failure-cause default does not apply.
+          # ⛔ Exported on its own line, not as a `VAR=… bash …` prefix: the call-site parser in
+          # test_nightly_scan_matrix_drift.py reads the call line.
           export FAILURE_CAUSE_NOTE="$DELIVERED_FAILURE_CAUSE_NOTE"
-          # #1400: the existence verdict, delivered call only (same own-line
-          # export shape as above, same reason). Its contract lives in the
-          # reporter's "Existence verdict" block.
+          # #1400: the existence verdict, this call only (contract: file_cve_report.sh,
+          # "Existence verdict").
           export EXISTENCE_REPORT="existence-delivered.txt"
           export EXISTENCE_RC="$DELIVERED_EXISTENCE_RC"
           bash scripts/ops/file_cve_report.sh frags-dl \

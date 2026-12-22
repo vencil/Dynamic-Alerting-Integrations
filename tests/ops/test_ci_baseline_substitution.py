@@ -1217,14 +1217,10 @@ def test_da_guard_names_a_tree_it_could_not_validate(tmp_path) -> None:
     """An empty section under a heading reads as "no findings".
 
     da-guard writes `--output` only once it reaches writeReport
-    (`cmd/da-guard/main.go:191`), so a run that caller-errors before that point
+    (`cmd/da-guard/main.go`), so a run that caller-errors before that point
     produces no report at all. ⛔ The count of those early returns is
-    DELIBERATELY not restated here: it has been written down wrong four times
-    (two drafts of the workflow comment said six then seven; this module then
-    said seven in one docstring and six in another, for the same returns).
-    `guard-defaults-impact.yml` carries the enumeration with line numbers and is
-    the only place that should — a second copy of a count is a second thing to
-    get stale. So the tree whose run died early gets a heading and, without
+    DELIBERATELY not stated anywhere: nothing checks it, and written copies have
+    been wrong. So the tree whose run died early gets a heading and, without
     this, nothing under it — which is the #1219 shape wearing a different hat.
     """
     runner_temp, targets = _guard_fixture(
@@ -1278,9 +1274,7 @@ def test_da_guard_report_does_not_carry_findings_between_trees(tmp_path) -> None
     """One scratch file, reused per tree, never truncated.
 
     da-guard only writes `--output` once it reaches `writeReport`
-    (`cmd/da-guard/main.go:191`); the caller-error returns above it are
-    enumerated once, in `guard-defaults-impact.yml` — see the sibling test for
-    why this docstring does not repeat the number. So a tree whose run died
+    (`cmd/da-guard/main.go`), below several caller-error returns. So a tree whose run died
     early appended the PREVIOUS tree's findings under its own heading — a report describing a tree that was never validated, which is
     exactly the #1219 shape. The run is red in that case, but the reviewer is
     reading a comment that names the wrong tree.
