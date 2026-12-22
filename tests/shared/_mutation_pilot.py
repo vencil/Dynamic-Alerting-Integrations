@@ -56,6 +56,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -1013,7 +1014,7 @@ def _run(selected: list[Mutation], build_dir: str) -> int:
         for m, v in timeouts:
             print(f"  - {m.fn_name}: {m.label}\n      {v}")
 
-    # Exit contract (actionable-red): non-zero ONLY on a real signal — a NEW
+    # Exit contract (actionable-red): 1 ONLY on a real signal — a NEW
     # (non-equivalent) survivor, catalog rot, or a suite that never reached
     # a verdict. Known equivalents keep the nightly green so red always
     # deserves investigation.
@@ -1022,5 +1023,15 @@ def _run(selected: list[Mutation], build_dir: str) -> int:
     return 0
 
 
+def cli() -> int:
+    """main(), with a crash as rc 2: Python's own rc for an uncaught exception
+    is 1, which is this script's rc for a finding."""
+    try:
+        return main()
+    except Exception:  # noqa: BLE001 — any crash, whatever its type
+        traceback.print_exc()
+        return 2
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(cli())
