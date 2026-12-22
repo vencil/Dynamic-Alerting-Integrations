@@ -244,7 +244,9 @@ def test_a_go_kill_suite_that_hangs_is_a_finding_and_the_run_goes_on(
     monkeypatch.setattr(go_pilot.Mutation, "revert", lambda self, original: None)
     monkeypatch.setattr(sys, "argv", ["pilot"])
     assert go_pilot.main() == 1
-    assert len(calls) == 2 and "1 timeouts" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert len(calls) == 2 and "1 timeouts" in out
+    assert "TIMEOUTS (" in out, "the summary must name the entries that hung"
 
 
 @pytest.mark.parametrize("job", sorted(_PILOTS))

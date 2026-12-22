@@ -760,10 +760,15 @@ def main() -> int:
               "to the current source, or re-point a stale test reference):")
         for m, v in setup_fails:
             print(f"  - {m.fn_name}: {m.label}\n      {v}")
+    if timeouts:
+        print(f"TIMEOUTS (the kill suite did not finish in {SESSION_TIMEOUT_S}s, so "
+              "there is no verdict — a slow runner or a hung test, not catalog rot):")
+        for m, v in timeouts:
+            print(f"  - {m.fn_name}: {m.label}\n      {v}")
 
     # Exit contract (actionable-red): 1 ONLY on a real signal — a NEW
-    # (non-equivalent) survivor, catalog rot or a hung kill suite. Known equivalents keep the
-    # nightly green so red always deserves investigation.
+    # (non-equivalent) survivor, catalog rot or a hung kill suite. Known
+    # equivalents keep the nightly green so red always deserves investigation.
     if new_survivors or setup_fails or timeouts:
         return 1
     return 0
