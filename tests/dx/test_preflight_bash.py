@@ -58,8 +58,6 @@ class TestSedInplaceGuard:
             'sed -i"" \'s/foo/bar/\' /workspaces/vibe-k8s-lab/x.md',
             # Long form
             "sed --in-place 's/foo/bar/' /workspaces/vibe-k8s-lab/x.md",
-            # Cowork sandbox legacy path
-            "sed -i 's/.../.../' /sessions/abc/mnt/vibe-k8s-lab/y.md",
             # Git Bash POSIX path on Windows side
             "sed -i 's/x/y/' /c/Users/vencs/vibe-k8s-lab/scripts/foo.sh",
             # Windows native path

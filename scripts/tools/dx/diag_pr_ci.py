@@ -17,8 +17,9 @@ Three prerequisite exit codes (so CI / readers can disambiguate)
 -----------------------------------------------------------------
 - exit 2: `gh` missing or unauthenticated. Operator action: install /
   `gh auth login`.
-- exit 3: api.github.com unreachable from this host (Cowork VM proxy is
-  the common cause). Operator action: switch to Windows MCP / Dev Container.
+- exit 3: api.github.com unreachable from this host (a proxy or network
+  allowlist that blocks it is the common cause). Operator action: rerun from
+  the Dev Container or another host that reaches api.github.com.
 - exit 0: tool succeeded (regardless of whether CI failures were found).
 - exit 1: tool internal error (subprocess / JSON parse / bug).
 
@@ -205,7 +206,7 @@ def check_prerequisites() -> None:
     # Step 2: authenticated. `gh auth status` exits non-zero if not logged in.
     # It also hits the network to validate the token, so a 5s timeout is a
     # real possibility on degraded networks — route to exit 3 (same bucket
-    # as step 3's network probe) with the same Cowork-VM fallback hint.
+    # as step 3's network probe) with the same switch-host hint.
     # Mirrors step 1's TimeoutExpired handling for consistency.
     try:
         auth = subprocess.run(
@@ -217,7 +218,7 @@ def check_prerequisites() -> None:
         print(
             "⚠️  `gh auth status` timed out (5s) — auth validates over the network.\n"
             "   Likely cause: proxy / network issue.\n"
-            "   Switch to Windows MCP or Dev Container and retry.",
+            "   Rerun from the Dev Container or another host that reaches api.github.com.",
             file=sys.stderr,
         )
         sys.exit(EXIT_NETWORK_BLOCKED)
@@ -230,7 +231,7 @@ def check_prerequisites() -> None:
         sys.exit(EXIT_PREREQ_MISSING)
 
     # Step 3: can we actually reach api.github.com? 3s probe — distinguish
-    # "proxy blocks api.github.com" (Cowork VM symptom) from "host has no
+    # "proxy blocks api.github.com" (sandbox allowlist symptom) from "host has no
     # network at all". Either way, the right user action is to switch
     # execution environment.
     try:
@@ -242,8 +243,8 @@ def check_prerequisites() -> None:
     except subprocess.TimeoutExpired:
         print(
             "⚠️  Timed out reaching api.github.com (3s probe).\n"
-            "   Common cause: Cowork VM proxy blocks api.github.com.\n"
-            "   Switch to Windows MCP or Dev Container and retry.",
+            "   Common cause: a proxy or network allowlist blocks api.github.com.\n"
+            "   Rerun from the Dev Container or another host that reaches api.github.com.",
             file=sys.stderr,
         )
         sys.exit(EXIT_NETWORK_BLOCKED)
@@ -254,7 +255,7 @@ def check_prerequisites() -> None:
         if proxy_signal:
             print(
                 "⚠️  api.github.com unreachable (looks like a proxy / network block).\n"
-                "   Switch to Windows MCP or Dev Container and retry.\n"
+                "   Rerun from the Dev Container or another host that reaches api.github.com.\n"
                 f"   gh stderr: {probe.stderr.strip()}",
                 file=sys.stderr,
             )
@@ -647,7 +648,7 @@ Exit codes:
   0  diagnostic succeeded (whether or not checks failed)
   1  internal error (subprocess / parse / bug)
   2  `gh` missing or not authenticated — install / `gh auth login`
-  3  api.github.com unreachable — switch to Windows MCP / Dev Container
+  3  api.github.com unreachable — rerun from the Dev Container
 
 Example:
   %(prog)s 446

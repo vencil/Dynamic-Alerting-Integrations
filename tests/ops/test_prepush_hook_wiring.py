@@ -1636,8 +1636,8 @@ def test_tag_pushes_are_allowed(tmp_path: Path) -> None:
     """``${remote_ref##refs/heads/}`` leaves ``refs/tags/v1.2.3`` intact, so
     without its ref filter ``require_preflight_pass.sh`` would take a tag for
     a branch name and demand the marker. Harmless while the
-    guard was inert — #1664 made it live, and the six-line release tag push runs
-    from a dev container that has no ``gh``, which is exactly the state that
+    guard was inert — #1664 made it live, and the six-line release tag push may
+    run where ``gh`` is absent or logged out, which is exactly the state that
     forces the marker. STRICT mode is used here so the verdict does not depend
     on a ``gh`` shim; the branch row is the control that proves the gate is
     otherwise armed under the same conditions.

@@ -225,8 +225,8 @@ class TestCheckPrerequisites:
             dpc.check_prerequisites()
         assert exc_info.value.code == dpc.EXIT_NETWORK_BLOCKED
         err = capsys.readouterr().err
-        assert "Cowork VM" in err
-        assert "Windows MCP" in err
+        assert "proxy or network allowlist" in err
+        assert "Dev Container" in err
 
     def test_exit_3_when_api_probe_returns_proxy_error(self, monkeypatch, capsys):
         def fake_run(cmd, **kw):
@@ -327,7 +327,7 @@ class TestCheckPrerequisites:
         assert exc_info.value.code == dpc.EXIT_NETWORK_BLOCKED
         err = capsys.readouterr().err
         assert "timed out" in err
-        assert "Windows MCP" in err  # Cowork-VM fallback hint
+        assert "Dev Container" in err  # switch-host hint
 
     def test_exit_2_when_api_probe_returns_non_proxy_error(self, monkeypatch, capsys):
         """Auth-class probe failure (e.g. token expired) routes to exit 2

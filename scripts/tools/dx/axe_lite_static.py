@@ -3,9 +3,9 @@
 Axe-lite: static WCAG heuristics for JSX files (Phase .a0 Day 5 verification).
 
 Not a replacement for @axe-core/playwright — axe-core needs a real browser,
-and the Cowork VM network allowlist blocks Chromium download. These static
-heuristics are a stopgap that can run in pre-commit / CI without a browser.
-Full axe-core is still gated behind CI (documented in planning §19 Day 5).
+so it runs in the Playwright E2E suite (tests/e2e/fixtures/axe-helper.ts).
+These static heuristics run in pre-commit without a browser, so a violation
+is caught at commit time instead of after an E2E run.
 
 Checks performed (all conservative — only flag near-certain violations):
 

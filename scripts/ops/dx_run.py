@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""dx_run.py — Dev Container exec wrapper for Cowork/Windows MCP.
+"""dx_run.py — Dev Container exec wrapper for Windows MCP / PowerShell shells.
 
 Motivation:
   docker exec's stdout is unreliable under PowerShell/MCP shells (the

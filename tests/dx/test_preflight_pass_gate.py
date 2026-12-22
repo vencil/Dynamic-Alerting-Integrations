@@ -994,7 +994,7 @@ def test_non_branch_pushes_are_allowed_without_hiding_a_branch(
     tmp_path: Path, ref: str,
 ):
     """Only a branch has a PR to answer for. The six-line release tag push
-    goes through here, and `gh` is absent in the dev container, so a tag
+    goes through here, and `gh` may be absent or logged out, so a tag
     gated on a marker blocks a release; a notes commit has no `scripts/` to
     run preflight in at all (#2629). Skipping such a row must not skip the
     rows after it: git hands rows over in refspec order, so a notes row can
