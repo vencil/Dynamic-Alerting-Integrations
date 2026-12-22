@@ -1806,12 +1806,12 @@ def test_rule_files_given_twice_adds_up(tmp_path, monkeypatch, capsys):
 
 # ============================================================
 # #4097: Phase 3 says whether the Prometheus config names its cluster
-# (`global.external_labels.da_cluster`, ADR-006 §Contract items 1 and 7)
+# (`global.external_labels.da_cluster`, ADR-004 §Contract items 1 and 7)
 # ============================================================
 
 _JOB = "scrape_configs:\n- job_name: a\n  static_configs: [{targets: [h]}]\n"
 _IDENTITY_UNSET = ("external_labels.da_cluster is not set — add it under "
-                   "global.external_labels with this cluster's id (ADR-006)")
+                   "global.external_labels with this cluster's id (ADR-004)")
 _IDENTITY_UNKNOWN = ("this file has no `global` section, so it cannot tell whether "
                      "external_labels.da_cluster is set — check the running Prometheus "
                      "with `da-tools byo-check prometheus --prometheus <url>`")

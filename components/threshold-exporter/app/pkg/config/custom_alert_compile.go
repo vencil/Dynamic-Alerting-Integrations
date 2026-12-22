@@ -16,7 +16,7 @@ package config
 //
 // Invariants:
 //   - vectorised on(tenant) — no per-tenant fan-out (O(M))
-//   - per cluster (ADR-006 "one tenant in several clusters"): every metric-side
+//   - per cluster (ADR-004 "one tenant in several clusters"): every metric-side
 //     aggregation keeps `da_cluster` (clusterLabel) and every pairing of two
 //     metric-side operands matches on it, so two clusters of one tenant are
 //     neither merged nor paired with each other. Thresholds and maintenance
@@ -337,7 +337,7 @@ func normVersion(expr string) string {
 	return `label_replace(` + expr + `, "version", "default", "version", "^$")`
 }
 
-// clusterLabel is the platform's cluster identity (ADR-006 "one tenant in
+// clusterLabel is the platform's cluster identity (ADR-004 "one tenant in
 // several clusters"): the external label of the Prometheus a series came
 // through, present only where two clusters' series meet.
 const clusterLabel = "da_cluster"
@@ -361,13 +361,13 @@ func gbSuffix(gb []string) string {
 // absenceTenantWide is the declaration an absence core carries in the pack
 // (CustomAlertPack.Declarations): "the metric is missing" is asked of all the
 // tenant's clusters together — a tenant declares no clusters to expect it in,
-// so present in at least one cluster counts as present (ADR-006 §Contract item 6).
+// so present in at least one cluster counts as present (ADR-004 §Contract item 6).
 // The text is the form scripts/tools/lint/check_cluster_identity.py reads
 // (`# da_cluster: tenant-wide <kind> (<labels>) — <why>`), naming the one
 // grouping of the core that drops the cluster.
 const absenceTenantWide = "da_cluster: tenant-wide by-drops-cluster (tenant) — " +
 	"an absence recipe declares no clusters to expect the metric in, so present in " +
-	"at least one of the tenant's clusters counts as present (ADR-006 §Contract item 6)"
+	"at least one of the tenant's clusters counts as present (ADR-004 §Contract item 6)"
 
 // coreName is the per-severity core record of a shape.
 func coreName(id, sev string) string {
