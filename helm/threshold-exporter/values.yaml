@@ -137,11 +137,11 @@ shardOwner:
   image:
     # renovate: datasource=docker depName=alpine/kubectl
     repository: alpine/kubectl
-    tag: "1.37.4"
+    tag: "1.38.0"
     # Pinned by digest like the other third-party images the charts deploy.
     # The digest wins over the tag: to run another tag, set its digest too,
     # or set digest to "" to pull by tag.
-    digest: "sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba"
+    digest: "sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569"
   # Egress the init container needs, added to threshold-exporter-egress when
   # networkPolicy.enabled (otherwise that policy allows DNS only and every
   # owner write would time out). Most CNIs judge egress after the

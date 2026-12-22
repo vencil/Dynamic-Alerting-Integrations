@@ -183,11 +183,11 @@ jobs:
           - name: victoria-logs # helm/victorialogs/values.yaml
             ref: "victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673"
           - name: vmauth # helm/victorialogs/values.yaml auth.image (#1295)
-            ref: "victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661"
+            ref: "victoriametrics/vmauth:v1.159.0@sha256:67f64c6321c1703cb9c0f80e65c5ba337ff620c2b995c9feb3ccf75281ae3666"
           - name: chargeback-python # helm/chargeback-aggregator/values.yaml
             ref: "gcr.io/distroless/python3-debian13:nonroot@sha256:ea9e345788506e3b546f48ac256f461ab4c98bd08360878ae27fb1ec500304f0"
           - name: envoy # helm/federation-gateway/values.yaml
-            ref: "envoyproxy/envoy:distroless-v1.38.9@sha256:92a08e5ffc45e64c435d921218081a23da47958ced81148227957f2f4ee56e09"
+            ref: "envoyproxy/envoy:distroless-v1.40.2@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
           - name: oauth2-proxy # helm/tenant-api values.yaml
             ref: "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048"
           # docker.io, NOT quay.io: upstream stopped pushing releases to quay.
@@ -198,7 +198,7 @@ jobs:
           - name: mysqld-exporter # helm/mariadb-instance/values.yaml
             ref: "prom/mysqld-exporter:v0.21.0@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318"
           - name: grafana # k8s/03-monitoring/deployment-grafana.yaml
-            ref: "grafana/grafana:12.4.17@sha256:dd99fc996790aa7d70afa503d81df867f5be799277f5b63386a3e94b6f17181b"
+            ref: "grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc"
           - name: prometheus # k8s/03-monitoring/deployment-prometheus.yaml
             ref: "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"
           - name: alertmanager # k8s/03-monitoring/deployment-alertmanager.yaml
@@ -213,13 +213,13 @@ jobs:
           # digest pins it, and a digest refresh clears its CVEs. #1316 preflight init in
           # BOTH federation consumer charts: a refresh must update both values files.
           - name: busybox # helm/federation-{gateway,reconciler}/values.yaml (preflight init)
-            ref: "busybox:1.38@sha256:2d0d9169fc0a3269ef05f24de738404f8dea709fa115a63d6c24190d6a452082"
+            ref: "busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5"
             # Static binaries: no package inventory, reported as "no inventory", never clean.
             no_inventory: true
           - name: alpine-git # helm/tenant-api/values.yaml gitInit.image (git-clone / git-gc-off init containers)
-            ref: "alpine/git:v2.56.1@sha256:af4922c521d27bb75cb34e3c88c763134fec1d454a8e1f857a17558f5ea52fb1"
+            ref: "alpine/git:v2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5"
           - name: alpine-kubectl # helm/threshold-exporter/values.yaml (shardOwner init container)
-            ref: "alpine/kubectl:1.37.4@sha256:136244cac5bf940974aaf48ff41e9a97337d1c48414609a0bdabad914f483fba"
+            ref: "alpine/kubectl:1.38.0@sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569"
           # try-local demo stack only (#1337): nothing under helm/ or k8s/ pulls these.
           # The compose file keeps a release tag on purpose; the drift guard binds
           # repo:tag to try-local/docker-compose.yaml.
