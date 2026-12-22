@@ -47,7 +47,7 @@ image:
   # renovate: datasource=docker depName=envoyproxy/envoy
   repository: envoyproxy/envoy
   # distroless: nonroot, no shell, core binary only — the production tag.
-  tag: "distroless-v1.38.9"
+  tag: "distroless-v1.40.2"
   # Pinned by digest (#902 L2 supply-chain): immutable content ref; tag kept for
   # readability. Bump via `docker buildx imagetools inspect <repo>:<tag> --format
   # '{{ .Manifest.Digest }}'`. MUST stay in sync with the scan-thirdparty matrix in
@@ -56,7 +56,7 @@ image:
   #    silently keeps running THIS digest (tag becomes a lie). To upgrade you MUST
   #    also `--set image.digest=<new>`. Do NOT clear it (`=""` drops the pin).
   #    Renovate (#902 L3) bumps tag + digest together.
-  digest: "sha256:92a08e5ffc45e64c435d921218081a23da47958ced81148227957f2f4ee56e09"
+  digest: "sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
   pullPolicy: IfNotPresent
 
 # ── JWT verification (ADR-020 §Token) ──────────────────────────
@@ -310,7 +310,7 @@ preflight:
     # Pinned by digest, same supply-chain convention as the Envoy and
     # alpine/git images. Bump via `docker buildx imagetools inspect
     # busybox:<tag> --format '{{"{{"}}.Manifest.Digest{{"}}"}}'`.
-    digest: "sha256:2d0d9169fc0a3269ef05f24de738404f8dea709fa115a63d6c24190d6a452082"
+    digest: "sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5"
     pullPolicy: IfNotPresent
   resources:
     requests:
@@ -544,10 +544,10 @@ auditLog:
   # (History: 3.0.8-N while the image built mtail 3.0.8; alpine3.23.6-1 was the
   # first logrotate-only build; alpine3.24.4-1 is the alpine 3.24 rebuild;
   # alpine3.24.4-2 adds `apk upgrade`, #4432; alpine3.25.0-1 is the alpine 3.25
-  # rebuild, #4649.)
+  # rebuild, #4649; alpine3.25.1-1 is the alpine 3.25.1 rebuild, #5082.)
   image:
     repository: federation-audit-sidecar
-    tag: "alpine3.25.0-1"
+    tag: "alpine3.25.1-1"
     pullPolicy: IfNotPresent
   # audit-metrics — tails sink 2 and exposes tenant_federation_requests_total,
   # tenant_log_query_requests_total and tenant_log_query_duration_ms on this
