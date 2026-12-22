@@ -4,8 +4,8 @@ scripts/ops/plan_pytest_shards.py, which moves the timings between runs.
 What each group guards:
   * assign   — every collected file lands in exactly one shard, whatever the
                timings say (unknown files, none known, more shards than
-               files); the plan is a function of the SET of files and the
-               timings, not of collection order; heavy files are kept apart.
+               files); a timed file's shard follows from the timings alone,
+               and nothing from collection order; heavy files are kept apart.
   * select   — empty timings is the nodeid hash, unchanged; non-empty keeps
                a file's tests together.
   * conftest — through the real hook, the shards of a real collection are
@@ -16,7 +16,7 @@ What each group guards:
   * fetch    — fail-open: every GitHub failure prints `{}` and exit 0,
                and so does running out of the total time budget.
   * merge    — fail-closed: a missing, extra or broken shard file is rc 1,
-               and so are shards whose fingerprints (collected files,
+               and so are shards whose fingerprints (untimed files,
                timings bytes) differ — the one place "every shard split the
                same way" is checked.
 """
@@ -59,7 +59,7 @@ def test_every_file_lands_in_exactly_one_shard(n, timings):
 
 
 def test_more_shards_than_files_still_covers_each_once():
-    plan = assign_files(FILES[:3], SKEWED, 8)
+    plan = assign_files(FILES[:3], {f: SKEWED[f] for f in FILES[:3]}, 8)
     _partition(plan, FILES[:3], 8)
     assert len(set(plan.values())) == 3, "two files shared a shard while others idled"
 
@@ -87,12 +87,21 @@ def test_heavy_files_are_kept_apart_and_loads_even_out():
 
 
 def test_a_file_missing_from_the_timings_weighs_the_median():
-    timings = {"a.py": 10.0, "b.py": 20.0, "c.py": 30.0}
-    # As a 20 s file (the median), `new.py` is placed before `a.py` and joins
-    # `b.py` (c | b+new | then a onto c). Weighed as anything below 10 s it
-    # would come last and join `c.py` instead.
-    plan = assign_files(["a.py", "b.py", "c.py", "new.py"], timings, 2)
-    assert plan["new.py"] == plan["b.py"] != plan["c.py"]
+    timings = {"a.py": 10.0, "b.py": 40.0}
+    # Median 25: n1 and n2 join `a.py` (10 -> 35 -> 60), n3 joins `b.py` (40).
+    # Much lighter, all three would join `a.py`; much heavier, n2 would not.
+    plan = assign_files(["a.py", "b.py", "n1.py", "n2.py", "n3.py"], timings, 2)
+    assert plan["n1.py"] == plan["n2.py"] == plan["a.py"] != plan["b.py"] == plan["n3.py"]
+
+
+def test_a_timed_file_goes_to_the_same_shard_whatever_else_is_collected():
+    """A shard skips the timed files it does not own before collecting, so it
+    must know their shard without knowing the collection."""
+    want = assign_files(SKEWED, SKEWED, 4)
+    for files in (FILES[:7], FILES + ["tests/new_a.py", "tests/new_b.py"]):
+        plan = assign_files(files, SKEWED, 4)
+        assert {f: plan[f] for f in files if f in SKEWED} == {
+            f: want[f] for f in files if f in SKEWED}
 
 
 def test_a_bad_shard_count_is_refused():
@@ -121,6 +130,25 @@ def test_with_timings_the_shards_partition_and_keep_files_whole():
         for nid, kept in zip(NODEIDS, m):
             if kept:
                 assert owner.setdefault(file_of(nid), k) == k, f"{file_of(nid)} split"
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_the_shards_partition_when_each_sees_only_its_own_timed_files(seed):
+    """What CI runs: a shard collects its own timed files and every untimed
+    one, so `select` gets a different list in each shard. Anything in the
+    split that reads the collected timed files (the median, say) then puts an
+    untimed file in two shards or none, and the fingerprints still agree."""
+    rng = random.Random(seed)
+    n = rng.choice([2, 3, 4])
+    timings = {f"tests/t{i}.py": rng.choice([0.1, 1.0, 5.0, 50.0, 300.0])
+               for i in range(rng.randint(n, 9))}
+    new = [f"tests/new{i}.py" for i in range(rng.randint(2, 6))]
+    owner = assign_files(timings, timings, n)
+    ran: list[str] = []
+    for k in range(1, n + 1):
+        ids = [f"{f}::t" for f in [*(f for f in timings if owner[f] == k), *new]]
+        ran += [i for i, kept in zip(ids, select(ids, k, n, timings)) if kept]
+    assert sorted(ran) == sorted(f"{f}::t" for f in [*timings, *new])
 
 
 def test_file_of():
@@ -207,6 +235,33 @@ def test_a_bad_timings_option_is_a_usage_error(tmp_path, payload, extra, xdist):
         assert "plan-input.json" in proc.stderr, proc.stderr
 
 
+def test_a_foreign_timed_file_is_not_collected(tmp_path):
+    """Skipped before import, not deselected after: that is the time saved.
+    Through a directory argument, as CI runs it: pytest asks no ignore hook
+    about a file named on the command line."""
+    folder = "tests/preview"
+    files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / folder).glob("test_*.py"))
+    assert len(files) >= 2, f"{folder} no longer holds two test files; pick another"
+    timings = tmp_path / "t.json"
+    timings.write_text(json.dumps({f: 1.0 for f in files}), encoding="utf-8")
+    kept: list[str] = []
+    for k in (1, 2):
+        proc = _pytest("--collect-only", "-q", "-p", "no:xdist", folder,
+                       f"--shard={k}/2", f"--shard-timings={timings}")
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "deselected" not in proc.stdout, proc.stdout
+        kept += sorted({file_of(ln) for ln in proc.stdout.splitlines() if "::" in ln})
+    assert sorted(kept) == files
+
+
+def test_a_file_without_a_timing_is_kept_by_exactly_one_shard(tmp_path):
+    timings = tmp_path / "t.json"
+    timings.write_text(json.dumps({THIS: 9.0}), encoding="utf-8")
+    parts = [{file_of(n) for n in _collect(f"--shard={k}/3", f"--shard-timings={timings}")}
+             for k in (1, 2, 3)]
+    assert sorted(f for p in parts for f in p) == sorted([THIS, SIBLING]), parts
+
+
 def _shard_out(tmp_path: Path, xdist: list[str], *extra: str) -> dict:
     out = tmp_path / "sub" / "timings.json"
     proc = _pytest("-q", *xdist, SIBLING, "-k", "spec_parses or malformed_spec",
@@ -223,9 +278,9 @@ def test_timings_out_records_every_file_that_ran_and_the_fingerprint(tmp_path, x
     assert list(doc["seconds"]) == [SIBLING], doc
     assert doc["seconds"][SIBLING] > 0
     fp = doc["fingerprint"]
-    # The files collected before the shard split (after -k / -m, which every
-    # shard applies alike).
-    assert fp["collected_files_sha256"] == collection_fingerprint([SIBLING + "::x"])
+    # The collected files the timings do not name, before the shard split
+    # (after -k / -m, which every shard applies alike).
+    assert fp["untimed_files_sha256"] == collection_fingerprint([SIBLING + "::x"])
     import hashlib
     assert fp["timings_sha256"] == hashlib.sha256(timings.read_bytes()).hexdigest()
     assert fp["shards"] == 1
@@ -338,7 +393,7 @@ def test_fetch_cli_prints_an_empty_object_and_exits_zero_when_everything_fails(
 # ── merge ────────────────────────────────────────────────────────────────────
 
 
-FP = {"collected_files_sha256": "a" * 64, "timings_sha256": "b" * 64, "shards": 2}
+FP = {"untimed_files_sha256": "a" * 64, "timings_sha256": "b" * 64, "shards": 2}
 
 
 def _write(tmp_path: Path, name: str, doc) -> Path:
@@ -358,7 +413,7 @@ def test_merge_sums_a_file_split_across_shards(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out) == {"x.py": 2.0, "y.py": 2.0}
 
 
-@pytest.mark.parametrize("field", ["collected_files_sha256", "timings_sha256", "shards"])
+@pytest.mark.parametrize("field", ["untimed_files_sha256", "timings_sha256", "shards"])
 def test_merge_refuses_shards_that_split_differently(tmp_path, field, capsys):
     """One shard collected another file set, or split by other timings: its
     partition is not its siblings', and the run may have skipped tests."""
