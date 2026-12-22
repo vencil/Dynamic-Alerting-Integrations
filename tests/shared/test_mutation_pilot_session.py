@@ -18,13 +18,17 @@ inference from timing.
 """
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import os
+import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TESTS = REPO_ROOT / "tests"
@@ -34,9 +38,9 @@ _BUILD_ENV = ("DA_GUARD_BINARY", "DA_CRDECODE_BINARY", "DA_READ_BINARY",
               "VIBE_TEST_DA_READ_BINARY", "VIBE_TEST_GO_BINARIES", "GITHUB_ACTIONS")
 
 
-def _load_pilot():
-    path = TESTS / "shared" / "_mutation_pilot.py"
-    spec = importlib.util.spec_from_file_location("_mutation_pilot_under_test", path)
+def _load_pilot(script: str = "_mutation_pilot.py"):
+    path = TESTS / "shared" / script
+    spec = importlib.util.spec_from_file_location(f"{path.stem}_under_test", path)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # @dataclass resolves its module by name
     spec.loader.exec_module(module)
@@ -202,3 +206,69 @@ def test_a_build_past_its_timeout_is_a_prebuild_error(
                                        (5, "SETUP-FAIL")])
 def test_verdicts_by_return_code(rc: int, prefix: str) -> None:
     assert pilot.verdict(rc, "tail").startswith(prefix)
+
+
+# --- the rc the nightly report reads (nightly-mutation-pilot.yaml) ------------
+
+_PILOTS = {"python-pilot": "_mutation_pilot.py", "go-pilot": "_go_mutation_pilot.py"}
+
+
+@pytest.mark.parametrize("script", sorted(_PILOTS.values()))
+def test_a_pilot_that_crashes_does_not_exit_with_the_rc_of_a_finding(
+        script: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Run as `__main__`, the way the workflow does: a crash inside main() is 2."""
+    def boom(*_a, **_kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(argparse, "ArgumentParser", boom)
+    with pytest.raises(SystemExit) as exited:
+        runpy.run_path(str(TESTS / "shared" / script), run_name="__main__")
+    assert exited.value.code == 2
+    assert "disk full" in capsys.readouterr().err
+
+
+def test_a_go_kill_suite_that_hangs_is_a_finding_and_the_run_goes_on(
+        monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    go_pilot = _load_pilot("_go_mutation_pilot.py")
+    calls = []
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        if len(calls) == 1:
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return subprocess.CompletedProcess(cmd, 1, stdout="FAIL\n", stderr="")
+
+    monkeypatch.setattr(go_pilot, "MUTATIONS", go_pilot.MUTATIONS[:2])
+    monkeypatch.setattr(go_pilot, "_go_executable", lambda: "go")
+    monkeypatch.setattr(go_pilot.subprocess, "run", fake_run)
+    monkeypatch.setattr(go_pilot.Mutation, "apply", lambda self: None)
+    monkeypatch.setattr(go_pilot.Mutation, "revert", lambda self, original: None)
+    monkeypatch.setattr(sys, "argv", ["pilot"])
+    assert go_pilot.main() == 1
+    out = capsys.readouterr().out
+    assert len(calls) == 2 and "1 timeouts" in out
+    assert "TIMEOUTS (" in out, "the summary must name the entries that hung"
+
+
+@pytest.mark.parametrize("job", sorted(_PILOTS))
+@pytest.mark.parametrize("rc", [0, 1, 2])
+def test_the_nightly_step_keeps_and_outputs_the_pilot_s_rc(
+        job: str, rc: int, tmp_path: Path) -> None:
+    """The step's own shell text, run the way Actions runs it, with a fake `python`."""
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github/workflows/nightly-mutation-pilot.yaml").read_text(encoding="utf-8"))
+    body = workflow["jobs"][job]
+    assert body["outputs"] == {"rc": "${{ steps.pilot.outputs.rc }}"}
+    (step,) = [s for s in body["steps"] if s.get("id") == "pilot"]
+    assert _PILOTS[job] in step["run"]
+    fake = tmp_path / "python"
+    fake.write_text(f"#!/bin/sh\necho ran\nexit {rc}\n", encoding="utf-8")
+    fake.chmod(0o755)
+    out = tmp_path / "output"
+    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
+    proc = subprocess.run(
+        [bash, "-e", "-c", step["run"]], cwd=tmp_path, check=False, timeout=60,
+        env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+             "GITHUB_OUTPUT": str(out)})
+    assert proc.returncode == rc
+    assert out.read_text(encoding="utf-8") == f"rc={rc}\n"
