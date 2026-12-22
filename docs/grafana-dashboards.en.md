@@ -278,7 +278,7 @@ da-tools grafana-import \
 | Bottom left | **All tenants — value & deviation** (Table) | Every tenant's current value + signed deviation from the median, sorted — context inventory |
 | Bottom right | **⚠️ Statistical outliers** (Table) | Only tenants beyond the 1.5×IQR fence (with `side=high/low`) — the action list. Empty when healthy |
 
-> **Readable without colour (accessibility):** the top-row "sample adequacy" and "Outliers" panels don't rely on colour alone — each pairs a **symbol + text**: sample adequacy `❌ Sparse (<4)` / `⚠ Marginal (4-7)` / `✓ Adequate (>=8)`, Outliers `✓ 0` / `⚠ ≥1`. Red-green-colourblind operators can still read the severity — colour is reinforcement only, never the sole channel. (Per ADR-012 / WCAG 1.4.1; an a11y golden in `tests/dx/test_fleet_threshold_dashboard.py` pins "every colour tier has a symbol" against regression.)
+> **Readable without colour (accessibility):** the top-row "sample adequacy" and "Outliers" panels don't rely on colour alone — each pairs a **symbol + text**: sample adequacy `❌ Sparse (<4)` / `⚠ Marginal (4-7)` / `✓ Adequate (>=8)`, Outliers `✓ 0` / `⚠ ≥1`. Red-green-colourblind operators can still read the severity — colour is reinforcement only, never the sole channel. (Per WCAG 1.4.1; an a11y golden in `tests/dx/test_fleet_threshold_dashboard.py` pins "every colour tier has a symbol" against regression.)
 
 ### Reading Outliers (industry best practice)
 
@@ -353,7 +353,7 @@ This dashboard is **baked into the shipped Grafana**: the JSON is also embedded 
 | Row 4 | **Suspected un-revokes (headline)** | `federation_revocation_tamper_suspected` (large, with >0 line) | flat 0 | **any** excursion >0 = critical security event (latched since #1238; it need not be sustained) |
 | Row 5 | **Heartbeat canary — 30m window liveness** | `..._channel_up` (0/1) + `..._heartbeats_seen` | channel_up flat 1, heartbeats_seen around 5-6 | heartbeats_seen decaying to 0 with channel_up dropping to 0 = the evidence channel is severed; a **cliff to 0** usually means a producer-side event rename or a Vector selector change |
 
-> **Readable without colour (accessibility):** all nine stat panels (five top-row + the two #1235 second-row panels and the #1236 missing-set panel + the erosion ratio) don't rely on colour alone — every colour tier pairs a **symbol + text** (✓ / 🔴 / 🟡). Per ADR-012 / WCAG 1.4.1; an a11y golden in `tests/dx/test_federation_revocation_dashboard.py` pins "every colour tier has a symbol" against regression.
+> **Readable without colour (accessibility):** all nine stat panels (five top-row + the two #1235 second-row panels and the #1236 missing-set panel + the erosion ratio) don't rely on colour alone — every colour tier pairs a **symbol + text** (✓ / 🔴 / 🟡). Per WCAG 1.4.1; an a11y golden in `tests/dx/test_federation_revocation_dashboard.py` pins "every colour tier has a symbol" against regression.
 
 ### Chaos-5 Scenario Mapping
 

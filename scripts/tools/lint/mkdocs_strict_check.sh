@@ -124,14 +124,13 @@ filter_known() {
         | LC_ALL=C grep -av "Excluding.*README.md.*conflicts with.*index.md" \
         | LC_ALL=C grep -avE "contains a link '\\./[^']+\\.en\\.md'" \
         | LC_ALL=C grep -avE "Doc file 'CHANGELOG\\.md' contains a link 'docs/[^']+\\.md" \
-        | LC_ALL=C grep -av "component-health-snapshot\\.json" \
         | LC_ALL=C grep -avE "contains a link '[^']*#[^']*', but there is no such anchor on this page\\.$" \
         | LC_ALL=C grep -avE "does not contain an anchor '#[^']*'\\.$" \
         || true
 }
 
 # --- #1200: MkDocs-vs-GitHub anchor debt (RATCHETED, not accepted) -----------
-# Filters 6+7 above are NOT "known-acceptable" in the sense the other five are.
+# Filters 5+6 above are NOT "known-acceptable" in the sense the other four are.
 # They are a LEDGERED DEBT with a hard ceiling, kept separate so the number can
 # never quietly grow.
 #
@@ -148,7 +147,7 @@ filter_known() {
 # ⛔ This block is an EXIT-LOCK, not an exemption:
 #   * count > ceiling  -> FAIL. New anchor debt must not hide behind this.
 #   * count < ceiling  -> FAIL. Ratchet the ceiling DOWN in the same commit.
-#   * count == 0       -> FAIL. The migration landed; DELETE filters 6+7 and
+#   * count == 0       -> FAIL. The migration landed; DELETE filters 5+6 and
 #                         this whole block instead of leaving a dead filter.
 # ⛔ `-a` and `LC_ALL=C` are load-bearing, not tidiness. GNU grep classifies a
 # file as binary when it hits an encoding error in the current locale, and then
@@ -341,8 +340,8 @@ fi
 if [ "$ANCHOR_DEBT" -eq 0 ]; then
     echo "::error::anchor debt is 0 and the collector is alive \
 ($TOTAL_WARNINGS warnings seen, anchors still set to 'warn') — the toc.slugify \
-migration (#1200) has landed. Remove ONLY filters 6+7, this block, and \
-$BASELINE; leave the other five filters and the ACTIONABLE_COUNT gate." >&2
+migration (#1200) has landed. Remove ONLY filters 5+6, this block, and \
+$BASELINE; leave the other four filters and the ACTIONABLE_COUNT gate." >&2
     echo "MKDOCS STRICT STATUS=FAIL ANCHOR_DEBT_LEDGER=stale" >&2
     exit 1
 fi
@@ -364,9 +363,6 @@ echo "MKDOCS ANCHOR DEBT=$ANCHOR_DEBT (ledgered vs baseline of $BASELINE_COUNT, 
 #      a non-doc path. Dual-purpose links are unavoidable as long as CHANGELOG
 #      is rendered both on github.com and the MkDocs site. Generalised in PR
 #      #375 from the v2.7.1 single-target form (docs/benchmarks.md only).
-#   5. component-health-snapshot.json — gitignored regenerated artifact
-#      (scan_component_health.py output, a pointer for local users); committing
-#      a stale snapshot would create worse drift than the warning
 
 ACTIONABLE_COUNT=$(filter_known | wc -l)
 ACTIONABLE_COUNT=${ACTIONABLE_COUNT//[[:space:]]/}  # strip whitespace from wc

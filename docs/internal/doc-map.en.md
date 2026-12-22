@@ -20,14 +20,11 @@ lang: en
 | `docs/adr/008-operator-native-integration-path.md` (.en.md) | Platform Engineers | ADR-008: Operator-Native Integration Path |
 | `docs/adr/009-tenant-manager-crud-api.md` (.en.md) | Platform Engineers, developers | ADR-009: tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR |
 | `docs/adr/010-multi-tenant-grouping.md` (.en.md) | Platform Engineers, developers | ADR-010: Multi-Tenant Grouping Architecture |
-| `docs/adr/012-colorblind-hotfix-structured-severity-return.md` (.en.md) | frontend-developers, design-system-maintainers | ADR-012: threshold-heatmap Colorblind Accessibility Hotfix — Structured Severity Return Value |
-| `docs/adr/013-component-health-token-density-metric.md` (.en.md) | frontend-developers, Platform Engineers, maintainers | ADR-013: Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes |
-| `docs/adr/014-wizard-arbitrary-value-token-migration.md` (.en.md) | frontend-developers, maintainers | ADR-014: wizard.jsx design token migration adopts Option A (full Tailwind arbitrary value rewrite) |
-| `docs/adr/015-data-theme-single-track-dark-mode.md` (.en.md) | frontend-developers, designers, maintainers | ADR-015: Migrate comprehensively to `[data-theme]` single-track dark mode, remove Tailwind `dark:` variant |
+| `docs/adr/015-data-theme-single-track-dark-mode.md` (.en.md) | frontend-developers, designers, maintainers | ADR-015: Portal styles use only design tokens and only `[data-theme]` themes, and ESLint lets existing violations only shrink |
 | `docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-016: conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy |
 | `docs/adr/017-defaults-yaml-inheritance-dual-hash.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-017: Multi-Level _defaults.yaml Inheritance and Dual-Hash Hot Reload |
 | `docs/adr/018-profile-as-directory-default.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-018: Profile-as-Directory-Default |
-| `docs/adr/019-planning-ssot.md` | Platform Engineers, contributors, ai-agents | ADR-019: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生 |
+| `docs/adr/019-planning-ssot.md` (.en.md) | Platform Engineers, contributors, ai-agents | ADR-019: One source for planning items: each item carries its own frontmatter, the index is generated |
 | `docs/adr/020-tenant-federation.md` (.en.md) | Platform Engineers, contributors | ADR-020: Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint |
 | `docs/adr/021-tenant-log-query-federation.md` (.en.md) | Platform Engineers, contributors | ADR-021: Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract |
 | `docs/adr/022-dev-auth-bypass-four-layer-containment.md` (.en.md) | Platform Engineers, contributors | ADR-022: Dev Auth Bypass: Five-Layer Containment |
@@ -40,7 +37,7 @@ lang: en
 | `docs/adr/029-custom-alert-cross-tenant-query-scoping.md` | Platform Engineers, Security & Compliance, SREs | ADR-029: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後 |
 | `docs/adr/030-decision-layer-migration-validation.md` | Platform Engineers, contributors | ADR-030: 告警遷移驗證：注入人造故障，量新規則接住多少 |
 | `docs/adr/031-slo-burn-rate-recipe.md` | Platform Engineers, SREs, domain-experts | ADR-031: slo_burn_rate recipe — 宣告式 SLO 告警編譯 |
-| `docs/adr/032-paired-interleaved-bench-measurement.md` | Platform Engineers, contributors | ADR-032: 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點 |
+| `docs/adr/032-paired-interleaved-bench-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-032: Nightly performance monitoring uses paired interleaved measurement instead of a sliding cross-night anchor |
 | `docs/adr/034-legal-value-as-fallback.md` | Platform Engineers, SREs, contributors | ADR-034: 合法值不得同時當作無法辨識時的 fallback |
 | `docs/adr/035-tenant-id-single-source.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-035: Single Source for the Legal Tenant-ID Character Set |
 | `docs/adr/036-single-parser-effective-config.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-036: conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy |

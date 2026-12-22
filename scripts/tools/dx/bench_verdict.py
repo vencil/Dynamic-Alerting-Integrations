@@ -25,7 +25,7 @@ the section, so a +6% `sec/op` row and a +30% `allocs/op` row were the same
 kind of evidence. They are not:
 
   * `allocs/op` and `B/op` count work. Both sides run the same binary input,
-    so they are identical run to run — a flagged row means the code does more.
+    so they barely change from run to run — a flagged row means the code does more.
   * `sec/op` is a wall-clock reading on a shared, heterogeneous GitHub-hosted
     runner. The interleaved topology and the control canary remove most drift,
     not all of it: four post-merge attribution issues (#2324, #2628, #2806,

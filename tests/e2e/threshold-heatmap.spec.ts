@@ -5,7 +5,7 @@
  *   - jsx-loader loads threshold-heatmap without 404 / JS error
  *   - Page title matches expected pattern
  *   - Core UI: heatmap grid/table renders
- *   - Colorblind accessibility: Unicode severity symbols present (ADR-012 hotfix)
+ *   - Colorblind accessibility: Unicode severity symbols present (WCAG 1.4.1)
  *   - No TRK-104-style hardcoded portal-absolute hrefs
  *   - axe-core WCAG 2.1 AA: 0 Critical violations
  */
@@ -41,9 +41,9 @@ test.describe('Threshold Heatmap @critical', () => {
     await assertNoAbsoluteRootHrefs(page);
   });
 
-  test('colorblind-safe severity symbols are rendered (ADR-012)', async ({ page }) => {
+  test('colorblind-safe severity symbols are rendered (WCAG 1.4.1)', async ({ page }) => {
     // The heatmap emits `<span aria-hidden="true">✓</span>` (or ⚠ / ❌)
-    // beside each colour cell (ADR-012): the colour is never the only signal.
+    // beside each colour cell (WCAG 1.4.1): the colour is never the only signal.
     await loadPortalTool(page, 'threshold-heatmap');
     await expect(
       page.locator('span[aria-hidden="true"]').filter({ hasText: /^[✓⚠❌]$/ }).first()

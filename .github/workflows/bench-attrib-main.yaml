@@ -131,8 +131,8 @@ jobs:
             echo "::warning::HEAD has $parent_count parents (non-squash merge?) — HEAD vs first-parent attributes the whole merge, not a single PR."
           fi
           # Multi-commit push (e.g. an owner batch push): HEAD vs HEAD^ only
-          # attributes the TIP commit. Warn so the coverage gap is visible;
-          # the nightly trend watchdog remains the backstop for the middle.
+          # attributes the TIP commit. Warn so the coverage gap is visible: the
+          # commits in the middle are not measured on their own.
           if [ -n "$EVENT_BEFORE" ] \
              && [ "$EVENT_BEFORE" != "0000000000000000000000000000000000000000" ] \
              && [ "$EVENT_BEFORE" != "$parent" ]; then
@@ -186,7 +186,7 @@ jobs:
             for a clean verdict.
         run: bash scripts/tools/ops/bench_render_summary.sh
 
-      # Issue management — mirrors the trend watchdog's closed loop (see the
+      # Issue management — open / update / auto-close (see the
       # header note), keyed per commit. Deliberately NOT shared with
       # bench_report_pr.sh: that script implements PR-comment+label policy,
       # this one implements per-commit issue policy.

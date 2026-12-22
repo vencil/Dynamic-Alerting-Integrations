@@ -1,5 +1,5 @@
 /**
- * Design-token rules for the portal source (#4404, ADR-013). Each one reads
+ * Design-token rules for the portal source (#4404, ADR-015). Each one reads
  * only what the parser says is a string the code holds — string literals
  * (JSX attribute values included, entities decoded), each static chunk of a
  * template literal, JSX text — or, for the property-shaped checks, the
@@ -111,8 +111,7 @@ const subtreeStrings = (node, out = []) => {
 /**
  * 3, 4, 6 or 8 hex digits after `#`, not part of `&#…;` and not continued by
  * a word character or `-` (`#dba-alerts`, `#abcdefg`). The one definition of
- * a hex color: scripts/tools/dx/scan_component_health.py reads this rule's
- * counts from eslint-suppressions.json instead of matching hex itself (#4476).
+ * a hex color (#4476).
  */
 export const HEX_RE = /(?<!&)#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})(?![\w-])/g;
 export const HEX_ALLOWED = new Set(['#fff', '#000', '#ffffff', '#000000']);
@@ -239,7 +238,7 @@ export const noHardcodedHex = {
     docs: { description: 'A hardcoded hex color bypasses the theme; use a --da-color-* token' },
     schema: [],
     messages: {
-      hex: "hardcoded hex color '{{hex}}' — use a --da-color-* token (ADR-013)",
+      hex: "hardcoded hex color '{{hex}}' — use a --da-color-* token (ADR-015)",
     },
   },
   create(context) {
@@ -382,7 +381,7 @@ export const noHardcodedPx = {
     docs: { description: 'A hardcoded px length in an inline style; use a --da-space-* / --da-font-size-* token' },
     schema: [],
     messages: {
-      px: "hardcoded px '{{px}}' in {{prop}} — use a --da-space-* or --da-font-size-* token (ADR-013)",
+      px: "hardcoded px '{{px}}' in {{prop}} — use a --da-space-* or --da-font-size-* token (ADR-015)",
     },
   },
   create(context) {

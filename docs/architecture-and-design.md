@@ -371,10 +371,7 @@ spec:
 | ADR-008 | [Operator-Native 整合路徑](adr/008-operator-native-integration-path.md) | ✅ Accepted |
 | ADR-009 | [tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR](adr/009-tenant-manager-crud-api.md) | ✅ Accepted |
 | ADR-010 | [Multi-Tenant Grouping Architecture](adr/010-multi-tenant-grouping.md) | ✅ Accepted |
-| ADR-012 | [threshold-heatmap 色盲補丁 — 結構化 severity 返回值](adr/012-colorblind-hotfix-structured-severity-return.md) | ✅ Accepted |
-| ADR-013 | [元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline](adr/013-component-health-token-density-metric.md) | ✅ Accepted |
-| ADR-014 | [wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）](adr/014-wizard-arbitrary-value-token-migration.md) | ✅ Accepted |
-| ADR-015 | [全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體](adr/015-data-theme-single-track-dark-mode.md) | ✅ Accepted |
+| ADR-015 | [Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增](adr/015-data-theme-single-track-dark-mode.md) | ✅ Accepted |
 | ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](adr/016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted |
 | ADR-017 | [_defaults.yaml 多層繼承與雙雜湊熱重載](adr/017-defaults-yaml-inheritance-dual-hash.md) | ✅ Accepted |
 | ADR-018 | [Profile-as-Directory-Default](adr/018-profile-as-directory-default.md) | ✅ Accepted |

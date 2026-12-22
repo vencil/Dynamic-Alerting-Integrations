@@ -36,7 +36,7 @@
 
 .EXAMPLE
     # 快速 dump 一個小檔
-    .\win_read_fresh.ps1 -Path docs\internal\component-health-snapshot.md -PrintToStdout
+    .\win_read_fresh.ps1 -Path docs\internal\doc-map.md -PrintToStdout
 
 .NOTES
     - 本 helper 單向（Windows -> container）。反向需求（container -> Windows

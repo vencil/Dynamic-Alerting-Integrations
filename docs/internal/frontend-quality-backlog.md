@@ -50,7 +50,7 @@ lang: zh
 | `notification-previewer.spec.ts:29` | renders channel selector or notification types | 寬 `:text-matches` 可能 0 match | `getByRole('button', { name: /^Select receiver:/i })` + count ≥ 5 | 所有 receiver 按鈕都有 `aria-label="Select receiver:<Label>"` prefix — 最穩的 semantic anchor |
 | `notification-previewer.spec.ts:46` | preview area is present | 多層 OR locator 命中率低 | `getByLabel(/notification (title\|body) preview/i)` + count ≥ 2 | LivePreview component 有 title + body 兩個 preview box，都帶 `aria-label` |
 | `threshold-heatmap.spec.ts:30` | renders heatmap grid or table | 通用 `table` 可能撞到其他表 | `getByRole('table', { name: /threshold distribution/i })` | component 已加 `role="table" aria-label="Threshold distribution table"`，單一精準 match |
-| `threshold-heatmap.spec.ts:47` | colorblind-safe severity symbols | 複雜正規表達式 + 空 data fallback 邏輯混亂 | `getByText('✓', { exact: true })` + anySeverity fallback | ADR-012 hotfix 產生 106 個 ✓/⚠/❌ `<span aria-hidden="true">`，取簡潔訊號 |
+| `threshold-heatmap.spec.ts:47` | colorblind-safe severity symbols | 複雜正規表達式 + 空 data fallback 邏輯混亂 | `getByText('✓', { exact: true })` + anySeverity fallback | 色盲補丁產生 106 個 ✓/⚠/❌ `<span aria-hidden="true">`，取簡潔訊號 |
 | `rbac-setup-wizard.spec.ts:29` | renders role or permission selection | 「Admin」字串在 step 1 不存在 | `getByText('Set Permissions', { exact: true })`（step nav 鎖）| **原假設錯**：wizard 先 Define Groups，step 3 才 Set Permissions。test 意圖改為「step nav 有 permission step」 |
 | `rbac-setup-wizard.spec.ts:46` | toggle or checkbox for permissions is interactive | step 1 無 toggle/checkbox | `getByRole('button', { name: /Next/i })` + `/Reset/i` | 同上，interactive controls 在每個 step 的 nav 層，非 step 1 body |
 | `cicd-setup-wizard.spec.ts:29` | renders CI/CD provider selection | 寬 `:text-matches` 可能 0 match | `getByText('GitHub Actions', { exact: true })` | step 1 provider card 以 exact text 渲染，最精準 |
@@ -70,5 +70,5 @@ lang: zh
 | 資源 | 用處 |
 |------|------|
 | [`testing-playbook.md` §v2.7.0 LL](testing-playbook.md) | Locator calibration 五步 checklist、Locator 穩定性優先順序（§v2.7.0 LL §1-§5）|
-| [`dev-rules.md` §T 工具生命週期](dev-rules.md) | 工具 active → deprecation → archive 四態 |
+| [`dev-rules.md` §T 工具生命週期](dev-rules.md) | portal 工具的退役步驟 |
 | [`test-coverage-matrix.md`](test-coverage-matrix.md) | Tier 1/2/3 工具清單（決定哪個工具需要 E2E spec） |

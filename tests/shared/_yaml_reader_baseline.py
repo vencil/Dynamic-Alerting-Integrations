@@ -90,8 +90,6 @@ ALLOWED = {
         (1, "SOURCES.yaml, the generator's own list of upstream CRD URLs"),
     ('scripts/tools/dx/pr_preflight.py', '_soft_fail_check_names'):
         (1, 'GitHub workflows; read by GitHub Actions, no Go consumer'),
-    ('scripts/tools/dx/scan_component_health.py', 'scan'):
-        (1, "docs/assets/tool-registry.yaml, the repo's own tool catalogue"),
     ('scripts/tools/dx/verify_diff.py', 'load_rules'):
         (1, "verify_diff_rules.yaml, this tool's own rule file"),
     ('scripts/tools/dx/waveform_score.py', 'load_tolerances'):

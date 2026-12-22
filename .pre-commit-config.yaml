@@ -585,7 +585,7 @@ repos:
         # against its own parser, so `scripts/` (not only scripts/tools/) is read.
         files: ^(docs/.*\.md|docs/internal/cli-contract-baseline\.yaml|components/da-tools/(README\.md|app/(QUICKSTART\.md|entrypoint\.py))|try-local/README\.md|scripts/.*\.py|tools/portal/src/interactive/tools/cli-playground/(commands|engine)\.js)$
 
-      # #4292 / #4404 (ADR-013): the portal design-token rules, one ESLint
+      # #4292 / #4404 (ADR-015): the portal design-token rules, one ESLint
       # report each (tools/portal/eslint-rules/, listed in ratchet-rules.json):
       # raw Tailwind palette classes, hardcoded hex, hardcoded px in inline
       # styles, the saturated error/warning token as text. The tolerated

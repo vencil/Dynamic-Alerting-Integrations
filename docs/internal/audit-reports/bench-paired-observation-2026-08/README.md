@@ -50,7 +50,7 @@ lang: zh
 
 ### `reference_sha` 全期唯一，可從 repo 判定（可複驗）
 
-記這一欄的理由是 **§待決 7 的裁決在 re-pin 之後是否失效，是那一節四個未裁決子題之一**（⚠️ 前一版的理由是「第三個主指標唯一鍵的一半」，那個比率形式已撤回，見 ADR）。本觀察期的答案是**同一個 pin，零 re-pin**：
+記這一欄的理由是 **接受過的退化在 re-pin 之後是否失效，當時還沒裁決**（現在見 [ADR-039](../../../adr/039-bench-acceptance-ledger.md) §尚未決定）（⚠️ 前一版的理由是「第三個主指標唯一鍵的一半」，那個比率形式已撤回，見 ADR）。本觀察期的答案是**同一個 pin，零 re-pin**：
 
 ```shell
 $ git log --follow --format='%h %cs %s' -- .github/bench-reference.yaml

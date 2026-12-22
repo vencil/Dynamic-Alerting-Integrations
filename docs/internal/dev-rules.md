@@ -243,9 +243,9 @@ Phase .a0 token 遷移期間確立的慣例，適用所有 JSX 互動工具。
 
 **豁免**：在該行上一行寫 `// eslint-disable-next-line da/no-tailwind-palette -- <理由>`（JSX 裡寫成 `{/* eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽 */}`）。沒寫理由、整檔或整段停用、指令沒有壓住任何報告，都會讓 lint 失敗。沒有依色階的豁免。
 
-**強制**：ESLint 規則 `da/no-tailwind-palette`（`tools/portal/eslint-rules/`），範圍是 `tools/portal/` 底下所有 JS 系的檔（`.js`／`.jsx`／`.mjs`／`.cjs`／`.ts`／`.tsx`／`.mts`／`.cts`；只排除 `tools/portal/node_modules/` 與 `tests/`，以 esbuild metafile 測試對齊 build 實際打包的檔），每個色票 class 報一次。既有的量記在 ESLint 的 bulk suppressions `tools/portal/eslint-suppressions.json`（每檔計數）：某檔多出色票、或遷掉之後沒更新 suppressions，`make lint-portal-eslint`（pre-commit `portal-eslint`）都擋；`eslint-suppressions-diff` 再比對 diff base 上的 suppressions，任一檔任一規則的計數上升就擋，所以用 `--suppress-rule` 把新色票吸收進去也過不了；被豁免指令壓住的每一則報告都要與 `tools/portal/eslint-directive-baseline.json` 一致，多出或少了都逐條列出並擋下；確定要豁免就跑 `make eslint-suppressions`，把 baseline 與指令一起 commit。遷掉一些、刪檔或改名之後跑 `make eslint-suppressions` 並一起 commit。用字串拼接組出的 class 掃不到；終態與後續見 [ADR-013](../adr/013-component-health-token-density-metric.md)。
+**強制**：ESLint 規則 `da/no-tailwind-palette`（`tools/portal/eslint-rules/`），範圍是 `tools/portal/` 底下所有 JS 系的檔（`.js`／`.jsx`／`.mjs`／`.cjs`／`.ts`／`.tsx`／`.mts`／`.cts`；只排除 `tools/portal/node_modules/` 與 `tests/`，以 esbuild metafile 測試對齊 build 實際打包的檔），每個色票 class 報一次。既有的量記在 ESLint 的 bulk suppressions `tools/portal/eslint-suppressions.json`（每檔計數）：某檔多出色票、或遷掉之後沒更新 suppressions，`make lint-portal-eslint`（pre-commit `portal-eslint`）都擋；`eslint-suppressions-diff` 再比對 diff base 上的 suppressions，任一檔任一規則的計數上升就擋，所以用 `--suppress-rule` 把新色票吸收進去也過不了；被豁免指令壓住的每一則報告都要與 `tools/portal/eslint-directive-baseline.json` 一致，多出或少了都逐條列出並擋下；確定要豁免就跑 `make eslint-suppressions`，把 baseline 與指令一起 commit。遷掉一些、刪檔或改名之後跑 `make eslint-suppressions` 並一起 commit。用字串拼接組出的 class 掃不到；終態與後續見 [ADR-015](../adr/015-data-theme-single-track-dark-mode.md)。
 
-**同一套機制的其他規則**：寫死的 hex 色碼、style 物件裡的 px、飽和 `--da-color-error`／`-warning` 當文字色（改用 `-text` 版本，WCAG 1.4.3），規則在 `tools/portal/eslint-rules/design-tokens.js`。哪些規則走這套 ratchet，只記在 `tools/portal/eslint-rules/ratchet-rules.json`；各規則報什麼、不報什麼見 [ADR-013](../adr/013-component-health-token-density-metric.md)。豁免同樣是 `// eslint-disable-next-line da/<規則> -- <理由>`，並跑 `make eslint-suppressions` 把它寫進 `tools/portal/eslint-directive-baseline.json`、同一個 commit 提交。行尾的 `/* token-exempt */` 已不再有作用。
+**同一套機制的其他規則**：寫死的 hex 色碼、style 物件裡的 px、飽和 `--da-color-error`／`-warning` 當文字色（改用 `-text` 版本，WCAG 1.4.3），規則在 `tools/portal/eslint-rules/design-tokens.js`。哪些規則走這套 ratchet，只記在 `tools/portal/eslint-rules/ratchet-rules.json`；各規則報什麼、不報什麼見 [ADR-015](../adr/015-data-theme-single-track-dark-mode.md)。豁免同樣是 `// eslint-disable-next-line da/<規則> -- <理由>`，並跑 `make eslint-suppressions` 把它寫進 `tools/portal/eslint-directive-baseline.json`、同一個 commit 提交。行尾的 `/* token-exempt */` 已不再有作用。
 
 ### S2. Playwright spec 含 `assertNoAbsoluteRootHrefs` 守門
 
@@ -355,42 +355,15 @@ const t = window.__t || ((zh, en) => en);
 
 **實作檢查**：pre-commit hook（TRK-236 Plan C）grep `^const \w+\s*=\s*window\.__\w+\s*;` 阻擋此 pattern。配套：`tools/portal/build.mjs` 禁用 `define: { React: ... }` 之類把 bare identifier rewrite 成 global 讀取的技巧——任何 esbuild splitting 都會打破假設。
 
-## §T 工具生命週期（v2.8.0 Phase .a A-5b 新增）
+## §T 工具生命週期
 
-互動工具（`docs/assets/tool-registry.yaml` 註冊的 JSX）在生命週期中會經歷以下四種狀態。
-狀態轉換由 **Tier 評分自動推進**（降階）+ **Registry 手動 opt-in**（下架），避免誤判引發資料毀損。
+`docs/assets/tool-registry.yaml` 裡有項目的 portal 工具就是現役工具；registry 沒有「封存」這種中間狀態，也沒有工具會自動評分或建議下架。要不要退役由維護者判斷，並留在 PR 與 changelog 片段。
 
-| 狀態 | 判定來源 | scan_component_health 行為 | 典型動作 |
-|------|----------|----------------------------|----------|
-| **active** | `scan_component_health` Tier 1/2/3 | 完整計分 + 納入所有 aggregates（tier / token / i18n / playwright） | 日常開發、tier 升降視分數 |
-| **deprecation_candidate** | `Tier 3 (deprecation_candidate)` override（LOC<100 + stale，或 writer=0 + audience=narrow） | 仍納入 aggregates，但標記為候選 | 重構 / 合併到其他工具 / opt-in archived |
-| **archive_candidate** | `archive_candidates` 自動建議（Tier3 deprecation_candidate + LOC<50 + 未動 >180d + writer=0 + no-spec + first_commit>365d） | 未變更（active），僅在 summary 額外列出建議 | 維護者評估後決定是否 opt-in `status: archived` |
-| **archived** | Registry 手動 `status: archived`（opt-in） | `tier="Archived"`, `status="ARCHIVED"`；**從所有 aggregates 排除**（tier / token / playwright / i18n / hex / px）；保留 LOC/i18n 作為 visibility | 觀察期 + 後續歸檔或刪除 |
+退役一支工具，同一個 PR 做完：
 
-### 為何 archived 是 opt-in（而非自動下架）
-
-**Q2 warning-only 政策延伸**：scan_component_health 不能片面決定一個工具「該下架」，因為判定訊號（LOC / 活躍度 / spec 覆蓋）都是 proxy，不是真實用戶行為。自動化建議會被 `archive_candidates` 標示，但實際下架需維護者寫入 registry，留下明確 audit trail。
-
-### Registry schema（tool-registry.yaml）
-
-```yaml
-tools:
-  - key: legacy-thing
-    file: tools/portal/src/interactive/tools/LegacyThing.jsx
-    # ...原有欄位...
-    status: archived              # 新增：opt-in 下架
-    archived_reason: "superseded by new-thing (v2.7.0)"   # 強烈建議填寫
-```
-
-### 排除後仍保留 LOC/i18n 的原因
-
-避免 archived 工具在 registry 中「完全消失」──維護者仍可透過 `component-health-snapshot.json` 的 `archived_tools` 清單一眼掌握下架範圍，需要時再決定徹底刪除還是保留為歷史參考。
-
-### 相關自動化
-
-- `scan_component_health.py`：實作於 `scripts/tools/dx/scan_component_health.py`，含 `_is_archive_candidate()` helper
-- `tests/dx/test_scan_component_health.py`：覆蓋 tier / archived / candidate 三條路徑
-- 與 Q2 policy 對齊：警告型（不 fail），可在 CI 印出 `archived_tools` + `archive_candidates` 供 PR review
+1. 刪掉 registry 項目與它的 `.jsx`。只刪一邊會被 `check_tool_registry_jsx_parity.py` 擋下。
+2. 在 `tools/portal/src/pages/loader.js` 的 `TOOL_ALIASES` 登記舊 key：有替代工具就指向它，沒有就寫 `null`，頁面會說明已退役。`tests/lint/test_jsx_loader_tool_aliases.py` 檢查目標是現役 key、舊 key 不再是現役 key；**漏登記不會被擋**，要自己記得。
+3. 改掉文件裡的舊連結，並加一個 `section: Removed` 的 changelog 片段。
 
 ## §P 流程紀律
 
@@ -461,18 +434,17 @@ tools:
 3. **決策雙軌化**：CHANGELOG 的 user-facing 敘述 vs planning 的 internal rationale 同步崩壞，SSOT 破壞。
 4. **隱私／戰略外洩**：決策矩陣、Claude × Gemini cross-review 對話脈絡不宜暴露 public repo。反方向（把內容送給外部模型）另有前置條件，見 [engagement-deid-policy §出站方向](engagement-deid-policy.md#出站方向送給外部模型之前)。
 
-### A3. 現行 pattern 清冊（`.gitignore:63-71`）
+### A3. 現行 pattern 清冊（`.gitignore:86-92`）
 
 | 行 | Pattern | 新增時機 | Class | Retention 觸發 |
 |---|---|---|---|---|
-| 64 | `docs/internal/v*-planning.md` | v2.7.0 | recurring（每 minor 一次） | 跨 2 minor 未匹配 → 檢討 |
-| 65 | `docs/internal/v*-planning-archive.md` | v2.8.0 Phase .a Session #18 | recurring（planning-archive 搭配 planning.md） | 跨 2 minor 未匹配 → 檢討 |
-| 66 | `docs/internal/v*-tech-debt-decomposition.md` | v2.8.0 Session #06c | recurring（技術債密集版） | v3.0.0 前若僅 v2.8.0 唯一匹配 → 考慮轉 single-file |
-| 67 | `docs/internal/v*-day*-*.md` | v2.6.x Cowork day notes | recurring（密集開發版） | 跨 2 minor 未匹配 → 檢討 |
-| 68 | `docs/internal/*-plan-draft.md` | v2.5.x | recurring（草案期暫存） | 跨 2 minor 未匹配 → 檢討 |
-| 69 | `docs/internal/known-regressions.md` | v2.7.0 | single-instance | 該檔永久消失 → 移除 pattern |
-| 70 | `docs/internal/component-health-snapshot.json` | v2.7.0 | single-instance | 同上 |
-| 71 | `docs/internal/design-reviews/` | v2.7.0 | directory-level | dir 永久空 → 移除 pattern |
+| 86 | `docs/internal/v*-planning.md` | v2.7.0 | recurring（每 minor 一次） | 跨 2 minor 未匹配 → 檢討 |
+| 87 | `docs/internal/v*-planning-archive.md` | v2.8.0 Phase .a Session #18 | recurring（planning-archive 搭配 planning.md） | 跨 2 minor 未匹配 → 檢討 |
+| 88 | `docs/internal/v*-tech-debt-decomposition.md` | v2.8.0 Session #06c | recurring（技術債密集版） | v3.0.0 前若僅 v2.8.0 唯一匹配 → 考慮轉 single-file |
+| 89 | `docs/internal/v*-day*-*.md` | v2.6.x Cowork day notes | recurring（密集開發版） | 跨 2 minor 未匹配 → 檢討 |
+| 90 | `docs/internal/*-plan-draft.md` | v2.5.x | recurring（草案期暫存） | 跨 2 minor 未匹配 → 檢討 |
+| 91 | `docs/internal/known-regressions.md` | v2.7.0 | single-instance | 該檔永久消失 → 移除 pattern |
+| 92 | `docs/internal/design-reviews/` | v2.7.0 | directory-level | dir 永久空 → 移除 pattern |
 
 新增 pattern 時優先用 **recurring-class**（`v*-<class>.md`）而非 single-instance（具體檔名）：未來同類再生時零新增動作；即使日後 dead，pattern 行成本 1 行。
 
@@ -539,7 +511,7 @@ Secret leak 防線是 L0/L1/L2/L3 四層：L0 GitHub native push-protection（re
 | 版本 | 變更 |
 |------|------|
 | v2.6.0 | 從 `CLAUDE.md` 搬出，作為 11 條規範的 SSOT |
-| v2.8.0 | 新增 §T 工具生命週期（A-5b scan_component_health archived opt-in）|
+| v2.8.0 | 新增 §T 工具生命週期 |
 | v2.8.0 Phase .a | 新增 §P1 Commit trailer 紀律 + 對應 pre-push 攔截 hook（Trap #12 三層防禦的「規範層 + 攔截層」；該 hook 後因 `known-regressions.md` 撤除而移除）|
 | v2.8.0 Phase .a | 新增 §A 產出物治理（L1/L2/L3 taxonomy + retention rule + §A6 v2.9.0+ Session Ledger 退場）：由 `v2.8.0-planning.md §12.6` 搬入 SSOT；compact-pressure 分析催生 §A6 退場政策 |
 | v2.8.1 | 新增 §安全紀律（Secret Hygiene，#445 AC iv）：`--no-verify` 嚴禁政策 + L0/L1/L2/L3 四層防線指引。size cap 500→520（§安全紀律 為實質新內容，`--no-verify` ban 是無法 code-enforce 的純文字規則） |

@@ -161,7 +161,7 @@ grep "ns/op" /tmp/bench.txt   # 僅看結果行
 | 拓樸 | **單 runner INTERLEAVED + control canary**（v6）：兩個 worktree（base + pr 同時 checkout）→ `go test -c` 預編譯 → 迴圈交替跑 base,pr,base,pr,…（含 canary）→ benchstat。harness = `scripts/tools/ops/bench_interleave.sh` |
 | Wall time | **~20–25 min**（與 v5 count=6 同總 benchtime；多 process 啟動由「只編譯一次」抵銷）|
 | 統計判定 | `benchstat -alpha=0.01` AND `|Δ| ≥ 5%` 雙閾值 |
-| 指標分級（[#3468](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3468)） | 判定集中在 `scripts/tools/dx/bench_verdict.py`，依 benchstat 的單位區段判讀被標的列。`B/op`／`allocs/op` 是確定性指標（計的是工作量，兩側跑同一份輸入時逐次相同），被標就成立。**只有 `sec/op` 被標**時，`bench_gate_compare.sh` 再跑一輪獨立的交錯量測，兩輪都標到的 bench 才成立；沒重現的列只在 summary 列出（`unreplicated`），不留言、不貼 label、不開票。第二輪 canary 不穩 → INCONCLUSIVE。依據：#2324、#2628、#2806、#3401 都只有 sec/op 被標，重量後確定性指標完全相同；但 #3262 是 sec/op 單獨退化而且是真的，所以要重現，不能直接丟掉 |
+| 指標分級（[#3468](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3468)） | 判定集中在 `scripts/tools/dx/bench_verdict.py`，依 benchstat 的單位區段判讀被標的列。`B/op`／`allocs/op` 是確定性指標（計的是工作量，兩側跑同一份輸入時幾乎不變），被標就成立。**只有 `sec/op` 被標**時，`bench_gate_compare.sh` 再跑一輪獨立的交錯量測，兩輪都標到的 bench 才成立；沒重現的列只在 summary 列出（`unreplicated`），不留言、不貼 label、不開票。第二輪 canary 不穩 → INCONCLUSIVE。依據：#2324、#2628、#2806、#3401 都只有 sec/op 被標，重量後確定性指標完全相同；但 #3262 是 sec/op 單獨退化而且是真的，所以要重現，不能直接丟掉 |
 | Metric scope | **確定性 per-op metric only**（`sec/op` / `B/op` / `allocs/op`）via `benchstat -filter`；排除非確定性 process-level metric（`MB-sys` / `MB-heap-after-gc` / `goroutines`）—— GC/runtime high-water 雜訊，非 per-op work（[#608](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/608)）|
 | Control canary | `benchcanary` module（`scripts/tools/ops/bench-canary/`，自帶 go.mod、stdlib-only、stash 到 checkout 外、base/pr 共用同一份）。`BenchmarkControlCanaryCPU` = **gating**（base↔pr 顯著漂移 ≥4% → 判 INCONCLUSIVE）；`BenchmarkControlCanarySleep` = **informational-only**（µs 級排程 jitter，gating 會狂閃）|
 | INCONCLUSIVE 語意 | **runner 漂移 → re-run，非 regression**（綠燈 + warning）。canary 漂移 / 缺席 / 異質 CPU 三者任一觸發 |
@@ -340,7 +340,7 @@ residue 完整清單留在 artifact 供稽核，但**不整份貼進 step summar
 
 退役的理由是實績：它開過 9 張票，8 張被它自己在噪音裡反覆開關後自動關掉，1 張是誤判，沒有一張促成修正。絕對 ns/op 序列混了 runner 換機與時段噪音，分層、三態、帳本守衛修了七輪盲審仍收斂不了。
 
-- **取代者**：確定性指標（`B/op`、`allocs/op`）的累積預算。同一份輸入下逐次相同，不需要噪音地板。資料由 `bench-paired/v3` 的 `deterministic` 欄位每夜累積，至少四週後定預算（[ADR-039 §尚未決定](../adr/039-bench-acceptance-ledger.md)）。在那之前，低於逐 commit 門檻的累積漂移**沒有逐夜的自動偵測**，只有發版時的 Tier 2 比對（`bench-gate-release.yaml`）仍會把相對前一個平台版本 ≥10% 的退化寫進報告。
+- **取代者**：確定性指標（`B/op`、`allocs/op`）的累積預算。同一份輸入下幾乎不變，不受機器快慢影響。資料由 `bench-paired/v3` 的 `deterministic` 欄位每夜累積，至少四週後定預算（[ADR-039 §尚未決定](../adr/039-bench-acceptance-ledger.md)）。在那之前，低於逐 commit 門檻的累積漂移**沒有逐夜的自動偵測**，只有發版時的 Tier 2 比對（`bench-gate-release.yaml`）仍會把相對前一個平台版本 ≥10% 的退化寫進報告。
 - **配對 ns/op**（下節）維持 informational：只寫 step summary，不開票。[ADR-032](../adr/032-paired-interleaved-bench-measurement.md) 原訂的「並行後切換」協議（§待決 6）已撤回。
 - **舊資料與分析**：[`audit-reports/bench-trend-2026-08/`](audit-reports/bench-trend-2026-08/README.md) 存檔保留；它的 harness import 的是已移除的程式碼，要重跑請 checkout 退役之前的 commit。
 - `analyze_bench_history.py` 仍保留 GO/NO-GO 變異表模式（`make bench-history`），以及 `paired_trend_watch.py` 匯入的 `list_recent_runs` / `download_artifact`。

@@ -204,12 +204,10 @@ plugins:
             "ADR-007 跨域路由設定檔與域策略": "ADR-007 Cross-Domain Routing Profiles and Domain Policies"
             "ADR-008 Operator-Native 整合路徑": "ADR-008 Operator-Native Integration Path"
             "ADR-009 tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR": "ADR-009 tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR"
-            "ADR-012 threshold-heatmap 色盲補丁 — 結構化 severity 返回值": "ADR-012 threshold-heatmap Colorblind Accessibility Hotfix — Structured Severity Return Value"
-            "ADR-013 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline": "ADR-013 Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes"
-            "ADR-014 wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）": "ADR-014 wizard.jsx design token migration adopts Option A (full Tailwind arbitrary value rewrite)"
-            "ADR-015 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體": "ADR-015 Migrate comprehensively to `[data-theme]` single-track dark mode, remove Tailwind `dark:` variant"
+            "ADR-015 Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增": "ADR-015 Portal styles use only design tokens and only `[data-theme]` themes, and ESLint lets existing violations only shrink"
             "ADR-016 conf.d/ 目錄分層 + 混合模式 + 遷移策略": "ADR-016 conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy"
             "ADR-017 _defaults.yaml 多層繼承與雙雜湊熱重載": "ADR-017 Multi-Level _defaults.yaml Inheritance and Dual-Hash Hot Reload"
+            "ADR-019 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生": "ADR-019 One source for planning items: each item carries its own frontmatter, the index is generated"
             "ADR-020 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點": "ADR-020 Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint"
             "ADR-021 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束": "ADR-021 Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract"
             "ADR-022 開發用驗證旁路的五層防線": "ADR-022 Dev Auth Bypass: Five-Layer Containment"
@@ -219,6 +217,7 @@ plugins:
             "ADR-026 計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口": "ADR-026 Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint"
             "ADR-027 tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分": "ADR-027 tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network"
             "ADR-028 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主": "ADR-028 Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log"
+            "ADR-032 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點": "ADR-032 Nightly performance monitoring uses paired interleaved measurement instead of a sliding cross-night anchor"
             "ADR-035 tenant id 合法字元集的單一來源": "ADR-035 Single Source for the Legal Tenant-ID Character Set"
             "ADR-036 conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判": "ADR-036 conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy"
             "ADR-037 config-diff 改為比較渲染結果": "ADR-037 config-diff Compares Rendered Output"
@@ -363,10 +362,7 @@ nav:
       - "ADR-008 Operator-Native 整合路徑": adr/008-operator-native-integration-path.md
       - "ADR-009 tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR": adr/009-tenant-manager-crud-api.md
       - "ADR-010 Multi-Tenant Grouping Architecture": adr/010-multi-tenant-grouping.md
-      - "ADR-012 threshold-heatmap 色盲補丁 — 結構化 severity 返回值": adr/012-colorblind-hotfix-structured-severity-return.md
-      - "ADR-013 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline": adr/013-component-health-token-density-metric.md
-      - "ADR-014 wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）": adr/014-wizard-arbitrary-value-token-migration.md
-      - "ADR-015 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體": adr/015-data-theme-single-track-dark-mode.md
+      - "ADR-015 Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增": adr/015-data-theme-single-track-dark-mode.md
       - "ADR-016 conf.d/ 目錄分層 + 混合模式 + 遷移策略": adr/016-conf-d-directory-hierarchy-mixed-mode.md
       - "ADR-017 _defaults.yaml 多層繼承與雙雜湊熱重載": adr/017-defaults-yaml-inheritance-dual-hash.md
       - "ADR-018 Profile-as-Directory-Default": adr/018-profile-as-directory-default.md

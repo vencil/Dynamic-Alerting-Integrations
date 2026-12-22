@@ -11,7 +11,7 @@ lang: zh
 > 對 [`scripts/tools/lint/`](../../scripts/tools/lint/) 下 lint 工具的分類、scope、豁免機制、allowlist 治理。
 > 觸發來自 PR #375 retrospective 對 (b)/(c) class lint anti-pattern 的識別。
 >
-> **EN mirror**：本文件仍在 outline 階段；待 [ADR-019](../adr/019-planning-ssot.md) Accepted 後與 lint-policy 一併 ship `lint-policy.en.md`。
+> **EN mirror**：目前只有中文版。
 
 ## 1. 為什麼需要 lint policy
 
@@ -148,7 +148,7 @@ lint 擋下的發現若是合法用法、且能以「一個檔＋該檔中唯一
 ```toml
 [[exemption]]
 lint = "codename-gate"            # 讀這份檔的 lint 名稱
-path = "docs/adr/013-....md"      # 確切的一個檔，repo 相對路徑，不收 glob
+path = "docs/adr/019-planning-ssot.md"      # 確切的一個檔，repo 相對路徑，不收 glob
 match = "TD-42"                   # 選填：發現的文字要含這段字面字串；省略＝整個檔
 reason = "為什麼這筆發現是合法的，一行"
 tracking = 1234                   # 選填：暫時性的豁免，負責拿掉它的那張開著的票
@@ -259,10 +259,10 @@ JS lint。偵測刻意**窄**（只認目錄 content-scanning、排除
 
 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token`
 （`tools/portal/eslint-rules/design-tokens.js`，與色票規則 `da/no-tailwind-palette` 同一套
-每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-013](../adr/013-component-health-token-density-metric.md)）
+每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-015](../adr/015-data-theme-single-track-dark-mode.md)）
 擋 portal 原始碼新增的硬編碼 hex／px，以及**飽和 error/warning token 當文字色**
 （`text-[…--da-color-error)]` → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3）。
-既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。px 規則認得 `style`／`…Style` 變數、`styles`／`…Styles` 樣式表、同檔宣告後經名稱傳進 `style` 的物件、`px(12)` 與字串裡 `{ … }` 區塊的 CSS；hex 規則把不在樣式語境、只由數字組成的 `#123` 當票號（Tailwind 方括號 `bg-[#333]`、`[background:#333]`、CSS 函式引數、顏色屬性與 `x.style.y =` 的值算樣式語境；JSX 文字不算；連結豁免只給 JSX 屬性 `href`／`to`／`id`／`src` 等與 markup 字串裡的 `href`／`xlink:href`，物件屬性、`data:` URI 與 SVG 動畫元素的 `to` 不吃豁免）。規則看不到的寫法（跨檔 import 或函式參數傳入的樣式物件、經變數傳入的值、名稱不是 `px` 的 helper、`{ … }` 與 `style="…"` 以外的 CSS 字串、巢狀 CSS 的外層、Tailwind 任意值 `p-[42px]`、`el.style.padding =`、`` `${h}px` `` 與 `34 + 'px'`、大寫 `PX`、解構或 `useMemo` 取得的樣式物件、沒在同檔傳進 `style` 的屬性 key 樣式表；hex 的單獨值字串與大寫屬性名宣告、CSS 變數任意屬性 `[--brand:#333]`；反向誤報 `see [issue:#123]`）及理由見 ADR-013「後果與已知限制」，遷移時一併人工檢查。
+既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。px 規則認得 `style`／`…Style` 變數、`styles`／`…Styles` 樣式表、同檔宣告後經名稱傳進 `style` 的物件、`px(12)` 與字串裡 `{ … }` 區塊的 CSS；hex 規則把不在樣式語境、只由數字組成的 `#123` 當票號（Tailwind 方括號 `bg-[#333]`、`[background:#333]`、CSS 函式引數、顏色屬性與 `x.style.y =` 的值算樣式語境；JSX 文字不算；連結豁免只給 JSX 屬性 `href`／`to`／`id`／`src` 等與 markup 字串裡的 `href`／`xlink:href`，物件屬性、`data:` URI 與 SVG 動畫元素的 `to` 不吃豁免）。規則看不到的寫法（跨檔 import 或函式參數傳入的樣式物件、經變數傳入的值、名稱不是 `px` 的 helper、`{ … }` 與 `style="…"` 以外的 CSS 字串、巢狀 CSS 的外層、Tailwind 任意值 `p-[42px]`、`el.style.padding =`、`` `${h}px` `` 與 `34 + 'px'`、大寫 `PX`、解構或 `useMemo` 取得的樣式物件、沒在同檔傳進 `style` 的屬性 key 樣式表；hex 的單獨值字串與大寫屬性名宣告、CSS 變數任意屬性 `[--brand:#333]`；反向誤報 `see [issue:#123]`）以這裡的清單為準，主要幾類另見 ADR-015「後果與已知限制」，遷移時一併人工檢查。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**
 （原 `token-migration-cheatsheet.md` 的決策核心，Phase 1 遷移完成後上抬至此；該
 cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移除）：
@@ -289,7 +289,7 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 > suppressions）。diff-only 只看新增的行，改到一行就把該行既有的違規算成新增；計數上限
 > 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。改動過的檔另外
 > 逐則比對報告訊息：同檔同規則刪一個舊的、加一個不同值的，計數不變也擋；同一個值換位置擋不到，
-> 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-013）。
+> 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-015）。
 > 豁免指令壓住的每一則報告，依檔案、規則與訊息記在 `tools/portal/eslint-directive-baseline.json`
 > （`make eslint-suppressions` 重寫）；整棵樹要與它完全一致，多一則、少一則、換了值都擋（#4887）。
 
