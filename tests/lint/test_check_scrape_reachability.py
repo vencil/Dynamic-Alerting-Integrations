@@ -1001,7 +1001,7 @@ def test_captures_port(regex, replacement, ok):
 # was filed about.
 #
 # So the chart face is pinned HERE, by rendering. `helm` exists in CI (the
-# pytest job installs it via azure/setup-helm precisely so these tests stop
+# pytest job installs it precisely so these tests stop
 # silently skipping) and in the dev container; locally it skips.
 _needs_helm = pytest.mark.needs_helm
 

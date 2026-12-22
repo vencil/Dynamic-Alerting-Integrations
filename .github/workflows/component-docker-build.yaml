@@ -23,6 +23,7 @@ on:
       - "components/recipe-preview/**"
       - "toolchain/promtool.env"                        # recipe-preview COPY source (#5052)
       - "toolchain/trivy.env"                           # the Trivy step's version (#5052)
+      - "toolchain/helm.env"                            # the helm that renders helm/da-portal
       - "scripts/tools/dx/_recipe_preview.py"          # recipe-preview Dockerfile COPY source (bundled eval core)
       - "scripts/tools/dx/compile_custom_alerts.py"    # recipe-preview COPY source (bundled compiler)
       - "scripts/tools/lint/_rulepack_sync.py"    # recipe-preview COPY source
@@ -64,6 +65,7 @@ on:
       # .github/path-traces/). Do not edit between the markers.
       # BEGIN GENERATED path-trace (scripts/ops/workflow_path_filter.py generate)
       - "*"
+      - ".github/actions/install-tool/action.yml"
       - ".github/path-traces/component-docker-build.yaml.json"
       - "components/da-portal/*"
       - "components/da-read/*"
@@ -332,10 +334,9 @@ jobs:
       # helm/da-portal's rendered ConfigMap, mounted where the chart mounts it.
       - name: Set up Helm (da-portal ConfigMap render)
         if: matrix.name == 'da-portal'
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/install-tool
         with:
-          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
-          version: v4.3.0
+          tool: helm
 
       - name: da-portal nginx configs load in the image's nginx (nginx -t)
         if: matrix.name == 'da-portal'

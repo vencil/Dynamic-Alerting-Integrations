@@ -25,7 +25,7 @@ correctness both live in the chart, so the chart is what these tests pin:
   * body limits follow tenant-api's: a tenant-api cap whose base64 form does
     not fit the generator's default raises the generator's two limits.
 
-Helm-gated like its siblings; CI installs helm via setup-helm.
+Helm-gated like its siblings; CI installs helm.
 """
 from __future__ import annotations
 

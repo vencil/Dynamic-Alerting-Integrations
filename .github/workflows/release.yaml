@@ -109,10 +109,9 @@ jobs:
       # --- Helm chart: package and verify now (publishes nothing); `helm push`
       # waits until the image digest passed the scan ---
       - name: Set up Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/install-tool
         with:
-          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
-          version: v4.3.0
+          tool: helm
 
       # #4477: every flag the chart passes with its defaults must be registered by
       # the image it pins (else a default install crash-loops); asked again here so a
@@ -549,10 +548,9 @@ jobs:
       # is published here (check_chart_pull_surface.py); `helm push` waits for the
       # scan (#1278). ---
       - name: Set up Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/install-tool
         with:
-          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
-          version: v4.3.0
+          tool: helm
 
       - name: Package Helm chart
         run: |
@@ -762,10 +760,9 @@ jobs:
         run: pip install pyyaml -c requirements/ci-constraints.txt
 
       - name: Set up Helm
-        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        uses: ./.github/actions/install-tool
         with:
-          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
-          version: v4.3.0
+          tool: helm
 
       - name: Set up Go (da-crdecode, for the image-pin and rendered-chart checks)
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0

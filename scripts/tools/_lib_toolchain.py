@@ -29,6 +29,7 @@ MIRRORS: "dict[str, tuple[tuple[str, str, str, str], ...]]" = {
     "golangci-lint": ((".devcontainer/devcontainer.json",
                        r'"golangciLintVersion"\s*:\s*"([^"]+)"',
                        "GOLANGCI_LINT_VERSION", ""),),
+    "helm": ((".devcontainer/devcontainer.json", r'"helm"\s*:\s*"([^"]+)"', "HELM_VERSION", ""),),
 }
 
 

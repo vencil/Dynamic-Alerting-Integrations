@@ -78,7 +78,7 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if printf '%s\n' "$changed" | grep -qE '^(tests/rulepacks/vm_engine_version|tests/rulepacks/test_vm_backend_parity\.py|\.github/workflows/vm-anchor-on-pin-change\.yml)$'; then
+          if printf '%s\n' "$changed" | grep -qE '^(toolchain/victoriametrics\.env|tests/rulepacks/test_vm_backend_parity\.py|\.github/workflows/vm-anchor-on-pin-change\.yml)$'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
             echo "VM engine pin / anchor changed → running the equivalence anchor."
           else
@@ -91,15 +91,15 @@ jobs:
       - name: Start pinned VictoriaMetrics (vmsingle)
         if: steps.scope.outputs.run == 'true'
         # Digest-pinned per the supply-chain policy (#851): tag and digest come from
-        # tests/rulepacks/vm_engine_version. A digest left at the old version on a bump makes
+        # toolchain/victoriametrics.env. A digest left at the old version on a bump makes
         # the anchor's test_engine_version_matches_pin fail (live vmsingle version != pin).
         # -retentionPeriod=100y: the anchor ingests at a FIXED 2023 epoch for determinism; VM's
         # default 1-month retention would silently drop those samples.
         run: |
           set -euo pipefail
-          . tests/rulepacks/vm_engine_version
+          . toolchain/victoriametrics.env
           docker run -d --name vm-anchor -p 8428:8428 \
-            "docker.io/victoriametrics/victoria-metrics:v${VM_VERSION}@${VMSINGLE_IMAGE_DIGEST}" \
+            "docker.io/victoriametrics/victoria-metrics:v${VICTORIAMETRICS_VERSION}@${VICTORIAMETRICS_VMSINGLE_DIGEST}" \
             -retentionPeriod=100y
           for i in $(seq 1 30); do
             curl -fsS http://localhost:8428/health >/dev/null 2>&1 && { echo "VM up"; exit 0; }
