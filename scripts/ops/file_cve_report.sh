@@ -20,6 +20,8 @@
 #     authoritative existence check reports a ref that does NOT RESOLVE, the
 #     comment fires EVERY night, not only on the transition. See "Existence
 #     verdict" below for why an unresolvable ref is not standing debt.
+#   * the snapshot advances only once that comment is out (#5024): a comment
+#     that fails keeps the previous snapshot, so the next run notifies again.
 # "Worse" is computed against a machine-readable snapshot embedded in the issue
 # body. Any failure to read that snapshot is treated as "no baseline" and
 # NOTIFIES: this path fails OPEN (over-alert), never silent.
@@ -443,6 +445,7 @@ existence_block=""
 [ -n "$unres_para" ] && existence_block="${unres_para}"$'\n\n'
 [ -n "$explain_para" ] && existence_block="${existence_block}${explain_para}"$'\n\n'
 
+notified=1
 if [ "$problem" -eq 1 ]; then
   # ⛔ The "what a failed leg means" sentence is per-bucket, not universal. It used
   # to be a constant reading "a Dockerfile/COPY break or a bad/missing image ref to
@@ -460,10 +463,6 @@ if [ "$problem" -eq 1 ]; then
   body="$(printf '%s%sNightly '"${UNIT}"' scan on `main` (%s): **%s** fixable '"${SEV_LABEL}"' CVE(s) across %s/%s %s '"${UNIT}"'s scanned.\n\n%s\n%s\n**Remediate**: %s%s This issue is REFRESHED in place (body edited — no comment spam); %s, and auto-closes once clean.\n\n%s' \
     "$degraded_note" "$existence_block" "$RUN_URL" "$total" "$present" "$EXPECTED" "$KIND" "$table" "$details" "${EXTRA_NOTE:+$EXTRA_NOTE }" "$failure_cause_note" "$comment_rule" "$state_marker")"
   if [ -n "$num" ]; then
-    # EDIT in place rather than a daily comment: a comment emails the assignee
-    # every morning while an upstream patch is pending (fatigue → muted scan).
-    echo "refreshing existing ${LABEL} issue #${num} (silent body edit)"
-    gh_do issue edit "$num" --repo "$REPO" --title "$title_now" --body "$body"
     if [ "$worse" -eq 1 ]; then
       # The ONE notifying path on an already-open issue. Its wording must be TRUE
       # for every combination of (coverage direction) x (total direction) x (new
@@ -526,11 +525,26 @@ if [ "$problem" -eq 1 ]; then
       if [ "$delta_worse" -eq 1 ] && [ -n "$explain_para" ]; then
         note="${note}"$'\n\n'"${explain_para}"
       fi
+      # COMMENT BEFORE EDIT, and the marker follows the comment (#5024): the
+      # marker is the baseline the next run diffs against, so advancing it past
+      # a comment that never landed loses that notification for good. On a
+      # failure the body still refreshes (it must stay true) but carries the
+      # PREVIOUS marker, so the next run finds the same delta and notifies
+      # again. The cost is a repeat, never silence: a comment that landed but
+      # reported failure, or one whose edit then fails, is sent again next run.
       echo "notifying on #${num}"
-      gh_do issue comment "$num" --repo "$REPO" --body "$note"
+      if ! gh_do issue comment "$num" --repo "$REPO" --body "$note"; then
+        notified=0
+        body="${body%"$state_marker"}${marker}"
+        echo "::error title=CVE report::could not comment on #${num}; the state marker was not advanced, so the next run notifies again."
+      fi
     else
       echo "no new findings vs the previous run — silent refresh only"
     fi
+    # EDIT in place rather than a daily comment: a comment emails the assignee
+    # every morning while an upstream patch is pending (fatigue → muted scan).
+    echo "refreshing existing ${LABEL} issue #${num} (silent body edit)"
+    gh_do issue edit "$num" --repo "$REPO" --title "$title_now" --body "$body"
   else
     echo "filing new ${LABEL} tracking issue (state change → notify)"
     if [ "$label_ok" -eq 1 ]; then
@@ -563,6 +577,10 @@ else
     echo "[${LABEL}] all clean, no open issue — nothing to do."
   fi
 fi
+
+# The notification did not go out (#5024). Red, so it is not mistaken for a
+# delivered alert; the marker left behind makes the next run deliver it.
+[ "$notified" -eq 0 ] && exit 1
 
 # The label was unusable but the alert was still delivered above. Exit non-zero
 # so the run goes RED and someone fixes the label — the alert must not stay
