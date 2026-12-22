@@ -106,12 +106,16 @@ def _repo(root: Path) -> Path:
 _INSTALL_SAID = "stand-in pre-commit install ran"
 
 
+_DOCS_MODULES = ("material", "mkdocs_static_i18n")
+
+
 def _run(root: Path, repo: Path, marker_text: str | None, pre_commit_install_rc: int = 0,
          pre_commit: bool = True, real_pre_commit: bool = False,
          helm: str | None = _HELM, golangci: str | None = _GOLANGCI, hadolint: str | None = _HADOLINT,
          curl: "str | bytes" = "fail", tool_bin_on_path: bool = False,
          kube_linter: str | None = _KUBE_LINTER, pint: str | None = _PINT,
-         promtool: str | None = _PROMTOOL, node: str | None = _NODE):
+         promtool: str | None = _PROMTOOL, node: str | None = _NODE,
+         not_importable: tuple[str, ...] = ()):
     """Run the script; return (completed, marker text, {tool: [argument lines]}).
     `pre_commit=False` leaves no pre-commit anywhere on PATH; `real_pre_commit`
     puts the installed one there (still recorded). The stand-in's `install`
@@ -121,8 +125,15 @@ def _run(root: Path, repo: Path, marker_text: str | None, pre_commit_install_rc:
     an HTTP error), "garbage" (writes bytes that are not the pinned artifact to
     its `-o` file) or any other text, which it writes to its `-o` file verbatim.
     `tool_bin_on_path` puts the install target first on PATH, so what the
-    script installs is what it then finds."""
+    script installs is what it then finds. The import check runs on the real
+    interpreter: the docs packages, which CI's test runners do not install, are
+    stand-in modules, and those in `not_importable` raise ImportError."""
     marker = root / "marker"
+    modules = root / "modules"
+    modules.mkdir(exist_ok=True)
+    for mod in _DOCS_MODULES:
+        (modules / f"{mod}.py").write_text(
+            "raise ImportError\n" if mod in not_importable else "", encoding="utf-8")
     if marker_text is not None:
         marker.write_text(marker_text, encoding="utf-8")
     bindir = root / "bin"
@@ -171,6 +182,8 @@ def _run(root: Path, repo: Path, marker_text: str | None, pre_commit_install_rc:
     tool_bin.mkdir(exist_ok=True)
     node_link = root / "node-link-bin"
     env = {**os.environ, "CLAUDE_CODE_REMOTE": "true", "CLAUDE_PROJECT_DIR": str(repo),
+           "PYTHONPATH": os.pathsep.join(
+               [str(modules)] + [p for p in [os.environ.get("PYTHONPATH")] if p]),
            "VIBE_SESSION_START_MARKER": str(marker), "VIBE_SESSION_START_BIN": str(tool_bin),
            "VIBE_SESSION_START_NODE_HOME": str(root / "node-home"),
            "VIBE_SESSION_START_NODE_LINK_BIN": str(node_link),
@@ -492,6 +505,15 @@ def test_the_hook_installs_both_requirement_sets(tmp_path):
 
     assert any("-r requirements/sets/test.txt -r requirements/sets/docs.txt" in c
                for c in calls["pip"]), (calls["pip"], r.stdout + r.stderr)
+
+
+@pytest.mark.parametrize("module", _DOCS_MODULES)
+def test_a_docs_package_that_did_not_install_fails_the_run(tmp_path, module):
+    r, marker, _ = _run(tmp_path, _repo(tmp_path), None, not_importable=(module,))
+
+    assert r.returncode == 1, r.stdout + r.stderr
+    (result,) = _result(marker)
+    assert result.startswith("RESULT=failed") and module in result, marker
 
 
 def test_tools_already_at_their_pins_are_not_downloaded(tmp_path):
