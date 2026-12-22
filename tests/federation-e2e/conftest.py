@@ -17,6 +17,14 @@ from helpers import load_signing, query, result_series, sign_token
 GATEWAY_URL = "http://127.0.0.1:" + os.environ.get("E2E_GATEWAY_PORT", "18080")
 AUDIT_METRICS_URL = "http://127.0.0.1:" + os.environ.get("E2E_AUDIT_METRICS_PORT", "13903")
 
+VM_GATEWAY_URL = "http://127.0.0.1:" + os.environ.get("E2E_VM_GATEWAY_PORT", "18082")
+
+
+@pytest.fixture(scope="session")
+def vm_gateway_url():
+    """The gateway rendered in mode=vm-cluster, in front of an echo server."""
+    return VM_GATEWAY_URL
+
 
 @pytest.fixture(scope="session")
 def gateway_url():

@@ -51,7 +51,7 @@ shape (`iss=tenant-api`, `aud=tenant-federation`, `tenant_id`,
 the difference. tenant-api's own issuance endpoint is covered by its
 unit tests (`internal/handler/federation_test.go`).
 
-## Stack (5 services)
+## Stack
 
 ```
 fixture-exporter ─scrape─> prometheus <─upstream─ federation-proxy <─ federation-gateway
@@ -62,6 +62,10 @@ fixture-exporter ─scrape─> prometheus <─upstream─ federation-proxy <─ 
 
 The pytest **driver runs on the host** (not a compose service) and
 drives the stack through the gateway's published port.
+
+A second gateway, rendered with `mode=vm-cluster`, runs beside it in front of
+an echo server (`mock-vmselect <─ federation-gateway-vm`, port
+`E2E_VM_GATEWAY_PORT`, default `18082`). It serves S13 only.
 
 ## Scenarios
 
@@ -79,6 +83,7 @@ drives the stack through the gateway's published port.
 | S10 | Revoked-set line contract, negative | a structural matrix (byte classes × the positions a byte can occupy relative to an id, including the two-line form) → for every cell the gateway refuses the WHOLE file and keeps its previously loaded set (a token revoked before the swap stays 403) **and** no id is reconstructed out of the refused line (a token that exists only inside it stays 200), while the reconciler's parser leaves that id absent from the live set — the deliberate enforcement/detection asymmetry (#1235). Ends with a control: a later clean file still applies, so the 403s were the KEPT set and not a wedged reload loop |
 | S11 | Revoked-set line contract, positive | a conforming `revoked.txt` (LF and CRLF entries in one file) → the gateway and the reconciler resolve exactly the same token set; a third, never-revoked token stays 200 |
 | S12 | Revoked file disappears | revoke a token, then rename `revoked.txt` away inside the mounted directory → after two reload intervals the token is still 403 (the chart default `revokedSet.onMissing: keep` holds the last loaded set) and a never-revoked token is still 200; control: an empty file put back is loaded again. Only `keep` is rendered here — `deny` / `allow` are not exercised against real Envoy (#996) |
+| S13 | vm-cluster path scoping (#5092) | `/api/v1/…` (also `//`, `%2F`) reaches the upstream as `/select/<verified id>/prometheus/api/v1/…`; every other path, including `/select/<other>/…`, `/select/multitenant/…` and `..` / `%2F` walk-outs → the gateway's own 403; a tenant id that is not a canonical accountID (`multitenant`, `0`, `01001`, `db-a`, …) → 403. The upstream is an echo server: that vmselect scopes by this path is VictoriaMetrics' own guarantee, not covered here |
 
 ### Cross-language revoked-set contract (S10 / S11, #1235 · TRK-349)
 

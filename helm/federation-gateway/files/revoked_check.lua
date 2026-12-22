@@ -295,11 +295,35 @@ function envoy_on_request(handle)
 
   if MODE == "vm-cluster" then
     -- VictoriaMetrics cluster isolation is accountID-path routing, not
-    -- label injection — rewrite the path to the tenant's account path.
+    -- label injection: the ONLY thing that scopes a request is the account
+    -- in the path vmselect receives. So this branch forwards a path it wrote
+    -- itself or nothing: a client path outside /api/v1/ (for example
+    -- /select/<another account>/prometheus/…) used to go upstream verbatim.
+    --
+    -- Here and not as an envoy.yaml route: rewriting :path clears the route
+    -- cache, so the routes match the REWRITTEN path and would have to allow
+    -- /select/…, which is exactly what a client must not send. envoy.yaml has
+    -- already canonicalised the path (`..`, `//`, %2F), so the prefix cannot
+    -- be walked out of again behind this check.
     local path = handle:headers():get(":path")
+    if not path or path:sub(1, 8) ~= "/api/v1/" then
+      handle:respond(
+        {[":status"] = "403"},
+        "federation gateway: endpoint not permitted for tenant metrics query; only /api/v1/ is allowed")
+      return
+    end
+    -- The account segment is a uint32 to vmselect, with one exception: the
+    -- word `multitenant` reads EVERY account. Accept only a canonical number
+    -- (no 0, VictoriaMetrics' default account; no leading zero, which would
+    -- alias another account), so no tenant id can mean anything else there.
+    if not tenant_id:match("^[1-9]%d*$") or tonumber(tenant_id) > 4294967295 then
+      handle:respond(
+        {[":status"] = "403"},
+        "federation gateway: tenant id is not a VictoriaMetrics accountID")
+      return
+    end
     handle:headers():replace(
-      ":path",
-      (path:gsub("^/api/v1/", "/select/" .. tenant_id .. "/prometheus/api/v1/")))
+      ":path", "/select/" .. tenant_id .. "/prometheus" .. path)
   end
 
   if MODE == "victorialogs" then

@@ -39,9 +39,13 @@ A request reaches the upstream only if all checks pass.
 - **`prom-label-proxy`** (default) — inject the verified `tenant_id` as the
   `x-tenant-id` header and forward to the Layer 3 federation-proxy (IV-2a),
   which does the PromQL label injection.
-- **`vm-cluster`** — rewrite the path to `/select/<tenant_id>/prometheus/…`
-  and forward to a VictoriaMetrics cluster vmselect. VM-cluster isolation is
-  accountID-path routing, so no Layer 3 proxy is needed (ADR-020).
+- **`vm-cluster`** — rewrite `/api/v1/…` to
+  `/select/<tenant_id>/prometheus/api/v1/…` and forward to a VictoriaMetrics
+  cluster vmselect; any other path gets `403`. VM-cluster isolation is
+  accountID-path routing, so no Layer 3 proxy is needed (ADR-020). The tenant
+  id is used as the accountID as is, so it must be a decimal number
+  1..4294967295 without a leading zero; a token for any other tenant id
+  (`db-a`, `0`, `multitenant`) gets `403`.
 - **`victorialogs`** — tenant **log** query (ADR-021). The gateway is the
   authorization plane: it injects the verified VictoriaLogs `AccountID` /
   `ProjectID` tenant header pair and forwards to the VictoriaLogs store, whose
@@ -71,9 +75,13 @@ Which read APIs a tenant can call through the gateway depends on the mode:
   encoded) — and the block is a path-segment prefix, so no non-canonical
   variant — a trailing slash, `/api/v1//read`, or `/api/v1%2Fread` — can
   slip past the guard into the upstream.
-- **`vm-cluster`** — the full VictoriaMetrics `/select/<id>/prometheus/…`
-  surface, `remote_read` included: the path rewrite scopes every request to
-  the tenant's accountID, so no per-API allow-listing is needed.
+- **`vm-cluster`** — every `/api/v1/…` path, `remote_read` included: the
+  rewrite puts each one under the tenant's own accountID, so those need no
+  per-API allow-listing. **Everything else gets a `403`**: a client-supplied
+  `/select/<other account>/…`, `/select/multitenant/…` or `/admin/tenants`
+  would reach vmselect unscoped, and `/federate` has no rewrite. The path is
+  canonicalised before the check, so `//`, `..` and `%2F` variants do not
+  pass it.
 - **`victorialogs`** — a **default-deny allowlist** of the VictoriaLogs LogsQL
   query / metadata endpoints (`victorialogs.allowedEndpoints`):
   `/select/logsql/query`, `/hits`, `/facets`, `/stats_query[_range]`,
