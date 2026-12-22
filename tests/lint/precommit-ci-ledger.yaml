@@ -357,6 +357,12 @@ hooks:
     workflow: .github/workflows/ci.yml
     job: lint
     note: 'Lint job step `make lint-docs` -> validate_all.py rule_pack_stats: generate_rule_pack_stats.py --check --lang all.'
+- id: alert-coverage-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py alert_coverage: generate_alert_coverage.py --check.'
 - id: byo-rulepack-table-check
   category: a
   evidence:

@@ -12,7 +12,7 @@ parent: architecture-and-design.md
 
 <!-- Language switcher is provided by mkdocs-static-i18n header. -->
 
-> ← [返回主文件](../architecture-and-design.md)
+> ← [返回主文件](../architecture-and-design.md) · 哪些故障會響、哪些還沒有告警：[告警涵蓋範圍與覆蓋率基準](alert-coverage.md)
 
 ## 3. Projected Volume 架構 (Rule Packs)
 

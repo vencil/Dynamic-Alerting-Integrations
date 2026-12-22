@@ -21,7 +21,7 @@ rulepack-configmaps-check: $(DA_READ_PREREQ) ## 驗 configmap 副本與 rule-pac
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rulepack_configmaps.py --check
 
 .PHONY: rulepack-regen
-rulepack-regen: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 改了 rule-packs/（pack 或 threshold-registry.yaml）後的單一重生入口：依序跑 registry --regen、presence --write、maintenance 子句、ConfigMap 副本、rule-pack README、ALERT-REFERENCE、stats、BYO 表、platform-data。基線檔（vmalert coverage、percent render）刻意不在內：它們記的是要人判斷的缺口
+rulepack-regen: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 改了 rule-packs/（pack 或 threshold-registry.yaml）後的單一重生入口：依序跑 registry --regen、presence --write、maintenance 子句、ConfigMap 副本、rule-pack README、ALERT-REFERENCE、stats、BYO 表、platform-data、告警覆蓋率表（新告警還沒寫進 docs/assets/alert-coverage.yaml 時在這步停，前面的都已寫好）。基線檔（vmalert coverage、percent render）刻意不在內：它們記的是要人判斷的缺口
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/lint/check_threshold_registry.py --regen
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/_lib_exporter_presence.py --write
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rulepack_derived.py
@@ -31,6 +31,7 @@ rulepack-regen: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 改了 rule-packs/（pac
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rule_pack_stats.py --generate --lang all
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_byo_rulepack_table.py --generate --lang all
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/generate_platform_data.py
+	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_alert_coverage.py --generate
 
 .PHONY: rulepack-promtool-test
 rulepack-promtool-test: ## promtool 行為單元測試（rule pack 告警 fire/no-fire 契約）

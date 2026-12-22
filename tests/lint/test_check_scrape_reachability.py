@@ -189,10 +189,10 @@ def _face_job(jobs, name):
     return next(j for j in jobs if j["job"] == name)
 
 
-def _check(consumed, jobs, services, known_unknown=None):
+def _check(consumed, jobs, services, known_unknown=None, delegated_reads=None):
     return gate.run_check(
         consumed=consumed, outputs=set(), jobs=jobs, services=services,
-        known_unknown=known_unknown or {})
+        known_unknown=known_unknown or {}, delegated_reads=delegated_reads or {})
 
 
 # threshold-exporter's series, READ OFF its Go source (#4533). A hand tuple of
@@ -1222,6 +1222,72 @@ def test_ledger_entry_that_got_pinned_is_stale():
         known_unknown={"da_log_projection_empty_fallback": "stale ledger row"})
     assert any("STALE-EXEMPTION" in e and "got pinned" in e
                for e in result["errors"]), result["errors"]
+
+
+# ── scope: what is delegated to kube-prometheus (#5089) ───────────────────
+
+@pytest.mark.parametrize("metric,group", [
+    ("node_cpu_seconds_total", "host"),
+    ("node_filesystem_avail_bytes", "host"),
+    ("apiserver_request_total", "control-plane"),
+    ("etcd_server_has_leader", "control-plane"),
+    ("kubelet_running_pods", "control-plane"),
+    ("kube_node_spec_unschedulable", "cluster-object"),
+    ("kube_persistentvolume_status_phase", "cluster-object"),
+    # the tenant's own objects, whose names start like a delegated family's
+    ("kubelet_volume_stats_available_bytes", None),
+    ("kube_persistentvolumeclaim_status_phase", None),
+    ("kube_pod_status_ready", None),
+    ("container_cpu_usage_seconds_total", None),
+    ("rabbitmq_node_mem_used", None),
+])
+def test_a_family_is_delegated_by_its_longest_prefix(metric, group):
+    assert gate._lib_delegated_metrics.delegated_group(metric) == group
+    assert group is None or group in gate._lib_delegated_metrics.DELEGATED_GROUPS
+
+
+def test_a_delegated_metric_is_out_of_scope_even_when_a_job_admits_it():
+    """kube_node_spec_unschedulable is REACHABLE (kube-state-metrics is
+    scraped), so only the scope check can refuse it."""
+    jobs, services = gate.load_repo_jobs(), gate.load_repo_services()
+    metric = "kube_node_spec_unschedulable"
+    assert gate.classify(metric, jobs, services)[0] == gate.REACHABLE
+    errors = _check({metric: {"p::A"}}, jobs, services)["errors"]
+    assert [e for e in errors if e.startswith("OUT-OF-SCOPE") and metric in e], errors
+    named = _check({metric: {"p::A"}}, jobs, services, delegated_reads={metric: ("因", "why")})
+    assert named["errors"] == []
+
+
+def test_an_unscraped_delegated_metric_is_told_as_scope_not_as_unknown_source():
+    """`node_*` has no scrape job here; told to "pin the family", an author
+    would add one. The scope error is the only one."""
+    errors = _check({"node_load1": {"p::A"}}, gate.load_repo_jobs(),
+                    gate.load_repo_services())["errors"]
+    assert len(errors) == 1 and errors[0].startswith("OUT-OF-SCOPE"), errors
+
+
+def test_the_scope_does_not_bind_rules_compiled_from_tenant_alerts():
+    jobs, services = gate.load_repo_jobs(), gate.load_repo_services()
+    metric = "kube_node_spec_unschedulable"
+    tenant = {"rule-packs/rule-pack-custom-alerts.yaml::custom:metric:x",
+              "k8s/03-monitoring/configmap-rules-custom-alerts.yaml::custom:metric:x"}
+    for path in (c.partition("::")[0] for c in tenant):
+        assert (Path(__file__).resolve().parents[2] / path).is_file(), path
+    assert _check({metric: tenant}, jobs, services)["errors"] == []
+    errors = _check({metric: tenant | {"rule-packs/rule-pack-kubernetes.yaml::A"}},
+                    jobs, services)["errors"]
+    assert len(errors) == 1 and errors[0].startswith("OUT-OF-SCOPE"), errors
+    assert "rule-pack-kubernetes" in errors[0] and "custom-alerts" not in errors[0]
+    keyed = "k8s/03-monitoring/configmap-rules-custom-alerts.yaml:custom-alerts.yml::custom:metric:x"
+    assert _check({metric: {keyed}}, jobs, services)["errors"] == []
+    alike = "rule-packs/rule-pack-foo-custom-alerts.yaml::A"
+    assert _check({metric: {alike}}, jobs, services)["errors"], alike
+
+
+def test_a_delegated_read_no_rule_makes_is_stale():
+    errors = _check({}, gate.load_repo_jobs(), gate.load_repo_services(),
+                    delegated_reads={"kube_node_info": ("因", "why")})["errors"]
+    assert [e for e in errors if "STALE-EXEMPTION" in e and "kube_node_info" in e], errors
 
 
 # ── leaf boundary ─────────────────────────────────────────────────────────
