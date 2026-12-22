@@ -175,6 +175,8 @@ ALLOWED = {
         (1, "the observed-map, the repo's own threshold data read only by Python tools"),
     ('scripts/tools/ops/_registry_lib.py', 'load_registry'):
         (1, "rule-packs/threshold-registry.yaml, the repo's own registry read only by Python tools"),
+    ('scripts/tools/dx/generate_alert_coverage.py', 'main'):
+        (1, "docs/assets/alert-coverage.yaml, the repo's own coverage baseline read only by this generator"),
     ('scripts/tools/_lib_pack_catalog.py', 'read_pack_catalog'):
         (1, "rule-packs/pack-catalog.yaml, the repo's own rule-pack catalog read only by Python tools"),
     ('scripts/tools/ops/validate_migration.py', 'load_mapping'):

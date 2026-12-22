@@ -64,6 +64,7 @@ lang: zh
 | `docs/cli-reference.md` (.en.md) | Platform Engineers, SREs, DevOps, Tenants | da-tools CLI Reference |
 | `docs/cross-tenant-configmap-hardening.md` (.en.md) | Platform Engineers, SREs, 安全合規 | 跨租戶 ConfigMap 硬化基線（operator RBAC + off-cluster 稽核） |
 | `docs/custom-rule-governance.md` (.en.md) | Platform Engineers | 多租戶客製化規則治理規範 (Custom Rule Governance Model) |
+| `docs/design/alert-coverage.md` (.en.md) | Platform Engineers, SREs, DevOps | 告警涵蓋範圍與覆蓋率基準 |
 | `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven 架構設計 — 三態配置、動態路由、Tenant API |
 | `docs/design/high-availability.md` (.en.md) | Platform Engineers, DevOps | 高可用性 (HA) 設計 — 副本、PDB、防雙倍計算 |
 | `docs/design/README.md` (.en.md) | Platform Engineers, DevOps | 設計深潛導覽 — 架構 spoke 文件 |

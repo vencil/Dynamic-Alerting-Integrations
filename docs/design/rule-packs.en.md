@@ -10,7 +10,7 @@ parent: architecture-and-design.en.md
 
 > **Language / 語言：** **English (Current)** | [中文](rule-packs.md)
 >
-> ← [Back to Main Document](../architecture-and-design.en.md)
+> ← [Back to Main Document](../architecture-and-design.en.md) · Which failures alert and which do not yet: [Alert Scope and Coverage Baseline](alert-coverage.en.md)
 
 ## 3. Projected Volume Architecture (Rule Packs)
 

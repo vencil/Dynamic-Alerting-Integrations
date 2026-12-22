@@ -341,6 +341,7 @@ nav:
       - 總覽: design/README.md
       - Config-Driven 架構設計: design/config-driven.md
       - Rule Packs 與 Projected Volume 架構: design/rule-packs.md
+      - 告警涵蓋範圍與覆蓋率基準: design/alert-coverage.md
       - 高可用性 (HA) 設計: design/high-availability.md
       - Runtime Canary 設計: design/runtime-canary.md
       - Recipe 預覽設計: design/recipe-would-fire-preview.md

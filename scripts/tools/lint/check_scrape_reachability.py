@@ -77,6 +77,13 @@ k8s/**. Each leaf is classified:
                         in no SD list / __name__ allowlist rejects). Hard
                         error: the alert can never fire.
 
+Scope is a separate question from reachability (#5089): the health of hosts and
+of the cluster's own components is delegated to kube-prometheus. A leaf in a
+delegated family (`_lib_metric_sources.DELEGATED_FAMILIES`) is OUT-OF-SCOPE, a
+hard error even when a scrape job admits it, unless `DELEGATED_READS` names it
+with a reason; that table is exit-locked too. Rules compiled from tenants'
+`_custom_alerts` are not held to it.
+
 Leaf metric = consumed metric minus recording-rule names (':' or produced by
 either tree) and the two series Prometheus itself manufactures (`up`,
 `ALERTS`) — those have no exporter and no /metrics line, so there is no scrape
@@ -1287,6 +1294,14 @@ def classify(metric: str, jobs: list[dict], services: list[dict]) -> tuple[str, 
 
 # ── the gate ────────────────────────────────────────────────────────────────
 
+def _is_tenant_compiled(consumer: str) -> bool:
+    """Whether a consumer id (``<file>…::<rule>``) sits in a file compiled from
+    tenants' ``_custom_alerts``: what a tenant alerts on is the tenant's choice,
+    so the scope of the shipped packs does not bind it (#5089)."""
+    where = consumer.partition("::")[0]
+    return any(f"-{pack}.yaml" in where for pack in _lib_consumer_read.COMPILED_PACKS)
+
+
 def run_check(
     consumed: dict[str, set] | None = None,
     outputs: set[str] | None = None,
@@ -1294,6 +1309,7 @@ def run_check(
     services: list[dict] | None = None,
     known_unknown: dict[str, str] | None = None,
     prom_text: str | None = None,
+    delegated_reads: dict[str, tuple[str, str]] | None = None,
 ) -> dict:
     """Return {errors, infos, classes, counts}. errors fail --ci.
 
@@ -1313,6 +1329,8 @@ def run_check(
         services = load_repo_services()
     if known_unknown is None:
         known_unknown = KNOWN_UNKNOWN_SOURCE
+    if delegated_reads is None:
+        delegated_reads = _lib_metric_sources.DELEGATED_READS
 
     leaves = leaf_metrics(consumed, outputs)
     classes: dict[str, tuple[str, str]] = {
@@ -1327,6 +1345,18 @@ def run_check(
 
     for m, (cls, reason) in classes.items():
         consumers = ", ".join(sorted(leaves[m])[:3])
+        group = _lib_metric_sources.delegated_group(m)
+        shipped = [c for c in leaves[m] if not _is_tenant_compiled(c)]
+        if group is not None and m not in delegated_reads and shipped:
+            consumers = ", ".join(sorted(shipped)[:3])
+            errors.append(
+                f"OUT-OF-SCOPE: {m!r} is consumed ({consumers}) but its family "
+                f"({group}) is delegated to kube-prometheus — the shipped packs "
+                "alert on what a tenant runs, not on hosts or cluster components. "
+                "Drop the rule, or, if it answers which TENANT is hit, name the "
+                "metric in _lib_metric_sources.DELEGATED_READS with the reason. "
+                "(docs/design/alert-coverage.md, #5089)")
+            continue
         if cls == DEAD:
             errors.append(
                 f"DEAD: {m!r} is consumed ({consumers}) but no scrape job admits "
@@ -1341,6 +1371,12 @@ def run_check(
                     "matches no pinned family or manifest. Classify it: pin the "
                     "family in _FAMILY_TABLE, or ledger it in "
                     "KNOWN_UNKNOWN_SOURCE with a reason. (TRK-340)")
+
+    for m in sorted(delegated_reads):
+        if m not in leaves:
+            errors.append(
+                f"STALE-EXEMPTION: {m!r} is in DELEGATED_READS but no rule reads it "
+                "anymore — remove it from _lib_metric_sources.")
 
     # Exit-lock: the ledger may only shrink or stay justified.
     for m in sorted(known_unknown):
@@ -1367,8 +1403,8 @@ def main(argv: list[str] | None = None) -> int:
             "be admitted by at least one scrape job (TRK-340)"))
     parser.add_argument(
         "--ci", action="store_true",
-        help=i18n_text("DEAD / 新 UNKNOWN-SOURCE / ledger exit-lock 破口 / 平台 Service 被多個 job 收錄即 exit 1",
-                       "exit 1 on DEAD, NEW unknown-source, a ledger exit-lock breach, "
+        help=i18n_text("DEAD / 新 UNKNOWN-SOURCE / OUT-OF-SCOPE / ledger exit-lock 破口 / 平台 Service 被多個 job 收錄即 exit 1",
+                       "exit 1 on DEAD, NEW unknown-source, OUT-OF-SCOPE, a ledger exit-lock breach, "
                        "or a platform Service kept by more than one job"))
     parser.add_argument(
         "--verbose", action="store_true",
