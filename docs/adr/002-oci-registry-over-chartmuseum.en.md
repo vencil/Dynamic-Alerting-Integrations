@@ -73,12 +73,12 @@ Images and charts sit side by side in the same registry:
 | Container image | `ghcr.io/vencil/threshold-exporter:v<version>` |
 | Helm chart | `oci://ghcr.io/vencil/charts/threshold-exporter`, version `<version>` |
 
-On the installing side there is no `helm repo add`; the OCI address is given directly (what goes in the values file is in the deployment section of the threshold-exporter README):
+On the installing side there is no `helm repo add`; the OCI address is given directly (the second values file is the list of config shards `make configmap-assemble` generates, without which the chart refuses to render; the steps, and what goes in `values-override.yaml`, are in the deployment section of the threshold-exporter README):
 
 ```bash
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version <version> \
-  -n monitoring -f values-override.yaml
+  -n monitoring -f values-override.yaml -f .build/threshold-config/values.yaml
 ```
 
 In the registry, this chart's manifest has a config media type of `application/vnd.cncf.helm.config.v1+json` and a content layer of `application/vnd.cncf.helm.chart.content.v1.tar+gzip`, i.e. it is stored as an OCI artifact identified as a Helm chart.

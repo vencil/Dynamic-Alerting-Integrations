@@ -79,12 +79,12 @@ env:
 | 容器映像 | `ghcr.io/vencil/threshold-exporter:v<版本>` |
 | Helm chart | `oci://ghcr.io/vencil/charts/threshold-exporter`，版本 `<版本>` |
 
-安裝端不需要 `helm repo add`，直接指定 OCI 位址（values 要寫什麼見 threshold-exporter README 的部署段）：
+安裝端不需要 `helm repo add`，直接指定 OCI 位址（第二份 values 是 `make configmap-assemble` 產生的設定切片清單，沒有它 chart 拒絕 render；步驟與 `values-override.yaml` 要寫什麼見 threshold-exporter README 的部署段）：
 
 ```bash
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version <版本> \
-  -n monitoring -f values-override.yaml
+  -n monitoring -f values-override.yaml -f .build/threshold-config/values.yaml
 ```
 
 倉庫中這個 chart 的 manifest，設定層的媒體類型是 `application/vnd.cncf.helm.config.v1+json`，內容層是 `application/vnd.cncf.helm.chart.content.v1.tar+gzip`，也就是以 Helm chart 的身分存放的 OCI 製品。
