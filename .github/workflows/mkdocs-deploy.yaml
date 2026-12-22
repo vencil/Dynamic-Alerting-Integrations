@@ -41,6 +41,8 @@ on:
       # setup-node reads the Node major from it (#5021 PR-4): a push bumping only
       # it must rebuild the bundles with the new Node.
       - '.nvmrc'
+      # The site's Python packages, plugins included.
+      - 'requirements/sets/docs.txt'
       # docs/custom-rule-governance §4.1 includes this file as it is (#4099:
       # pymdownx.snippets); a push that changes only it must redeploy.
       # Pinned by tests/ops/test_docs_snippet_sources_deploy.py.
@@ -76,9 +78,9 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
-          key: mkdocs-${{ hashFiles('mkdocs.yml', 'requirements/ci-constraints.txt') }}
+          key: mkdocs-${{ hashFiles('mkdocs.yml', 'requirements/ci-constraints.txt', 'requirements/sets/docs.txt') }}
       - name: Install dependencies
-        run: pip install mkdocs-material mkdocs-static-i18n pymdown-extensions -c requirements/ci-constraints.txt
+        run: pip install -r requirements/sets/docs.txt
       # #3738: the site ships docs/assets/dist/ as-is, and that directory is
       # build output that is not in git, so build the portal bundles from
       # source here. (Before #3738 the bundles were committed, and that copy

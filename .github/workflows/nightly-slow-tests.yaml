@@ -41,7 +41,7 @@ jobs:
       - name: Install dependencies
         # Python Tests' set (-m selects after collection, so every module is imported),
         # plus pytest-benchmark, without which test_benchmark.py skips whole.
-        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist pytest-benchmark hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
+        run: pip install -r requirements/sets/test.txt pytest-benchmark
 
       - name: Run slow tests
         # Serial on purpose: pytest-benchmark turns itself off under xdist.
