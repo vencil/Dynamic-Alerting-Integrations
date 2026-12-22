@@ -121,7 +121,7 @@ SSOT 永遠在 source（各 backlog / yaml / code），index 是 grep + render �
 
 ## 關聯
 
-- [ADR-019 §第二層（自動發現的索引產生器）](../adr/019-planning-ssot.md#第二層自動發現的索引產生器) — 本工具的 design rationale
+- [ADR-019 §第二層（自動發現的索引產生器）](../adr/019-planning-ssot.md) — 本工具的 design rationale
 - [`planning-id-mapping.md`](planning-id-mapping.md) — legacy ID → TRK 對映表
 - [`dev-rules.md` §P1](dev-rules.md) — commit trailer 規範
 - [issue #379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) — Planning SSOT system implementation epic（本工具為 chunk 2a）
