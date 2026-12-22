@@ -75,9 +75,11 @@ Which read APIs a tenant can call through the gateway depends on the mode:
   encoded) — and the block is a path-segment prefix, so no non-canonical
   variant — a trailing slash, `/api/v1//read`, or `/api/v1%2Fread` — can
   slip past the guard into the upstream.
-- **`vm-cluster`** — every `/api/v1/…` path, `remote_read` included: the
-  rewrite puts each one under the tenant's own accountID, so those need no
-  per-API allow-listing. **Everything else gets a `403`**: a client-supplied
+- **`vm-cluster`** — the `/api/v1/…` paths, `remote_read` included, each
+  rewritten under the tenant's own accountID. Three are refused with `403`:
+  `/api/v1/rules`, `/api/v1/alerts` and `/api/v1/notifiers`, which vmselect
+  forwards to vmalert without the account when it runs with
+  `-vmalert.proxyURL`. **Every other path gets a `403` too**: a client-supplied
   `/select/<other account>/…`, `/select/multitenant/…` or `/admin/tenants`
   would reach vmselect unscoped, and `/federate` has no rewrite. The path is
   canonicalised before the check, so `//`, `..` and `%2F` variants do not
@@ -276,8 +278,9 @@ A federation-wide kill switch for an incident — a `prom-label-proxy`
 at once beats revoking tenants' tokens one by one.
 
 Set `emergencyGlobalBlock: true` (a GitOps commit). Every request then
-gets a `direct_response` **503** at the gateway — nothing reaches the
-Layer 3 proxy or the storage backend. The `tcpSocket` probes still pass
+gets a `direct_response` **503** at the gateway (or the 401 / 403 / 429 of a
+check that refuses it first) — nothing reaches the Layer 3 proxy or the
+storage backend. The `tcpSocket` probes still pass
 (the listener keeps accepting), so the pods are not killed and the
 switch flips back cleanly once the incident is over.
 
@@ -429,8 +432,9 @@ query). `preStop.sleep` requires **Kubernetes ≥ 1.29** (chart `kubeVersion`).
 - The in-flight limit is per-instance too, counted per worker, and holds a
   slot for up to 35 s after a client disconnects (see "Per-token in-flight
   limit").
-- `/federate` enforcement is the Layer 3 proxy's / E2E suite's concern
-  (#512); this gateway does not special-case it.
+- In `prom-label-proxy` mode `/federate` enforcement is the Layer 3 proxy's /
+  E2E suite's concern (#512); this gateway does not special-case it. The other
+  two modes answer it with `403`.
 - `prom-label-proxy` mode does not support Prometheus `remote_read`
   (`/api/v1/read`) — the gateway `403`s it (see "Supported read APIs").
   `vm-cluster` mode supports it via accountID-path routing.

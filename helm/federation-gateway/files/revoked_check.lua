@@ -312,6 +312,16 @@ function envoy_on_request(handle)
         "federation gateway: endpoint not permitted for tenant metrics query; only /api/v1/ is allowed")
       return
     end
+    -- With -vmalert.proxyURL set, vmselect hands these three to vmalert and
+    -- drops the account from the path, so the rewrite does not scope them.
+    -- The gateway cannot see that flag; without it they are empty stubs.
+    local endpoint = path:match("^/api/v1/([^/?]*)")
+    if endpoint == "rules" or endpoint == "alerts" or endpoint == "notifiers" then
+      handle:respond(
+        {[":status"] = "403"},
+        "federation gateway: endpoint not permitted for tenant metrics query; vmselect does not scope it to an account")
+      return
+    end
     -- The account segment is a uint32 to vmselect, with one exception: the
     -- word `multitenant` reads EVERY account. Accept only a canonical number
     -- (no 0, VictoriaMetrics' default account; no leading zero, which would

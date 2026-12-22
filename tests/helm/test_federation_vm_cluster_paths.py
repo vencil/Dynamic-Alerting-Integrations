@@ -28,15 +28,18 @@ def _vm_branch() -> str:
 
 
 def test_the_path_is_refused_before_it_is_rewritten():
-    """The rewrite prepends the account to whatever path is left, so both
-    refusals must come first, each ending the request."""
+    """The rewrite prepends the account to whatever path is left, so every
+    refusal must come first, each ending the request in its own block."""
     branch = _vm_branch()
-    rewrite = branch.index('":path", "/select/" .. tenant_id .. "/prometheus" .. path')
-    checks = ('path:sub(1, 8) ~= "/api/v1/"', 'tenant_id:match("^[1-9]%d*$")')
-    for check in checks:
-        at = branch.index(check)
-        assert at < rewrite, check
-        assert "handle:respond(" in branch[at:rewrite] and "return" in branch[at:rewrite], check
+    marks = [branch.index(m) for m in (
+        'path:sub(1, 8) ~= "/api/v1/"',
+        'endpoint == "rules" or endpoint == "alerts" or endpoint == "notifiers"',
+        'tenant_id:match("^[1-9]%d*$")',
+        '":path", "/select/" .. tenant_id .. "/prometheus" .. path')]
+    assert marks == sorted(marks)
+    for start, end in zip(marks, marks[1:]):
+        lines = [ln.strip() for ln in branch[start:end].splitlines()]
+        assert "handle:respond(" in lines and "return" in lines, branch[start:end]
 
 
 @pytest.mark.needs_helm

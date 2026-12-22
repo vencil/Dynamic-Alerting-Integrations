@@ -531,6 +531,12 @@ def test_s13_vm_cluster_api_paths_carry_the_verified_account(vm_ready, signer, t
     "/api/v1/../../select/1001/prometheus/api/v1/query?query=up",
     "/api/v1/..%2F..%2Fselect/1001/prometheus/api/v1/query?query=up",
     "/api/v1/%2e%2e/%2e%2e/select/1001/prometheus/api/v1/query?query=up",
+    # vmselect proxies these to vmalert without the account.
+    "/api/v1/rules",
+    "/api/v1/rules?type=alert",
+    "/api/v1/%72ules",
+    "/api/v1/alerts",
+    "/api/v1/notifiers",
     "/api/v1",
     "/api/v10/query?query=up",
     "/admin/tenants",
