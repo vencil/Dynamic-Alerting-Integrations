@@ -27,7 +27,7 @@ lang: zh
 | `TRK-010` | dx | TRK-010: Flake 自動重試 CI Policy（不是盲目全域 retry） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 | `TRK-336` | dx | TRK-336: 補齊本地 gate 覆蓋（CI-only / 單邊 gate 執行點判準） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 
-### accepted (41)
+### accepted (38)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
@@ -39,10 +39,7 @@ lang: zh
 | `ADR-008` | adr | ADR-008: Operator-Native 整合路徑 | k8s | — | [docs/adr/008-operator-native-integration-path.md](../adr/008-operator-native-integration-path.md) |
 | `ADR-009` | adr | ADR-009: tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR | tenant-api | — | [docs/adr/009-tenant-manager-crud-api.md](../adr/009-tenant-manager-crud-api.md) |
 | `ADR-010` | adr | ADR-010: Multi-Tenant Grouping Architecture | tenant-api | — | [docs/adr/010-multi-tenant-grouping.md](../adr/010-multi-tenant-grouping.md) |
-| `ADR-012` | adr | ADR-012: threshold-heatmap 色盲補丁 — 結構化 severity 返回值 | portal | — | [docs/adr/012-colorblind-hotfix-structured-severity-return.md](../adr/012-colorblind-hotfix-structured-severity-return.md) |
-| `ADR-013` | adr | ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline | dx | — | [docs/adr/013-component-health-token-density-metric.md](../adr/013-component-health-token-density-metric.md) |
-| `ADR-014` | adr | ADR-014: wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫） | portal | — | [docs/adr/014-wizard-arbitrary-value-token-migration.md](../adr/014-wizard-arbitrary-value-token-migration.md) |
-| `ADR-015` | adr | ADR-015: 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體 | portal | — | [docs/adr/015-data-theme-single-track-dark-mode.md](../adr/015-data-theme-single-track-dark-mode.md) |
+| `ADR-015` | adr | ADR-015: Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增 | portal | — | [docs/adr/015-data-theme-single-track-dark-mode.md](../adr/015-data-theme-single-track-dark-mode.md) |
 | `ADR-016` | adr | ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略 | exporter | — | [docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) |
 | `ADR-017` | adr | ADR-017: _defaults.yaml 多層繼承與雙雜湊熱重載 | exporter | — | [docs/adr/017-defaults-yaml-inheritance-dual-hash.md](../adr/017-defaults-yaml-inheritance-dual-hash.md) |
 | `ADR-018` | adr | ADR-018: Profile-as-Directory-Default | tools | — | [docs/adr/018-profile-as-directory-default.md](../adr/018-profile-as-directory-default.md) |
@@ -124,7 +121,7 @@ SSOT 永遠在 source（各 backlog / yaml / code），index 是 grep + render �
 
 ## 關聯
 
-- [ADR-019 §第二層（自動發現的索引產生器）](../adr/019-planning-ssot.md#第二層自動發現的索引產生器) — 本工具的 design rationale
+- [ADR-019 §第二層（自動發現的索引產生器）](../adr/019-planning-ssot.md) — 本工具的 design rationale
 - [`planning-id-mapping.md`](planning-id-mapping.md) — legacy ID → TRK 對映表
 - [`dev-rules.md` §P1](dev-rules.md) — commit trailer 規範
 - [issue #379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) — Planning SSOT system implementation epic（本工具為 chunk 2a）

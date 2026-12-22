@@ -21,8 +21,7 @@ New here? Pick based on your needs:
 - **Multi-cluster needs**: [004 Federation](./004-federation-central-exporter-first.en.md) + [006 Tenant Mapping](./006-tenant-mapping-topologies.en.md) — Federation architecture and topologies
 - **Management plane**: [009 Tenant config written back to Git](./009-tenant-manager-crud-api.en.md) + [300 Runtime state](./300-runtime-state-lives-in-a-configmap-state-store.en.md) — where a change made in the UI is written, and whether it is reviewed
 - **Thousand-tenant Scale / Config management**: [010 Multi-Tenant Grouping](./010-multi-tenant-grouping.en.md) + [016 conf.d/ directory hierarchy](./016-conf-d-directory-hierarchy-mixed-mode.en.md) + [017 inheritance engine + dual-hash](./017-defaults-yaml-inheritance-dual-hash.en.md) — thousand-tenant config organization and hot-reload
-- **Frontend quality governance**: [013 Component health + per-file palette baseline](./013-component-health-token-density-metric.en.md) + [014 Wizard token migration](./014-wizard-arbitrary-value-token-migration.en.md) + [015 data-theme single-track dark mode](./015-data-theme-single-track-dark-mode.en.md)
-- **Accessibility patches**: [012 threshold-heatmap colorblind patch](./012-colorblind-hotfix-structured-severity-return.en.md)
+- **Frontend styling**: [015 Portal styling rules](./015-data-theme-single-track-dark-mode.en.md) — design tokens only, one theme switch, existing violations only shrink
 - **Customer-migration pipeline**: [018 Profile-as-Directory-Default](./018-profile-as-directory-default.en.md) — the default-vs-override rule for conf.d/ (written for the Profile Builder, a library since retired)
 
 ## ADR Index
@@ -73,14 +72,11 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-008 | [Operator-Native Integration Path](./008-operator-native-integration-path.en.md) | ✅ Accepted |
 | ADR-009 | [tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR](./009-tenant-manager-crud-api.en.md) | ✅ Accepted |
 | ADR-010 | [Multi-Tenant Grouping Architecture](./010-multi-tenant-grouping.en.md) | ✅ Accepted |
-| ADR-012 | [threshold-heatmap Colorblind Accessibility Hotfix — Structured Severity Return Value](./012-colorblind-hotfix-structured-severity-return.en.md) | ✅ Accepted |
-| ADR-013 | [Component Health Tier Scoring and a Per-File Baseline for Tailwind Palette Classes](./013-component-health-token-density-metric.en.md) | ✅ Accepted |
-| ADR-014 | [wizard.jsx design token migration adopts Option A (full Tailwind arbitrary value rewrite)](./014-wizard-arbitrary-value-token-migration.en.md) | ✅ Accepted |
-| ADR-015 | [Migrate comprehensively to `[data-theme]` single-track dark mode, remove Tailwind `dark:` variant](./015-data-theme-single-track-dark-mode.en.md) | ✅ Accepted |
+| ADR-015 | [Portal styles use only design tokens and only `[data-theme]` themes, and ESLint lets existing violations only shrink](./015-data-theme-single-track-dark-mode.en.md) | ✅ Accepted |
 | ADR-016 | [conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy](./016-conf-d-directory-hierarchy-mixed-mode.en.md) | ✅ Accepted |
 | ADR-017 | [Multi-Level _defaults.yaml Inheritance and Dual-Hash Hot Reload](./017-defaults-yaml-inheritance-dual-hash.en.md) | ✅ Accepted |
 | ADR-018 | [Profile-as-Directory-Default](./018-profile-as-directory-default.en.md) | ✅ Accepted |
-| ADR-019 | [計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生](./019-planning-ssot.md) | ✅ Accepted |
+| ADR-019 | [One source for planning items: each item carries its own frontmatter, the index is generated](./019-planning-ssot.en.md) | ✅ Accepted |
 | ADR-020 | [Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint](./020-tenant-federation.en.md) | ✅ Accepted |
 | ADR-021 | [Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract](./021-tenant-log-query-federation.en.md) | ✅ Accepted |
 | ADR-022 | [Dev Auth Bypass: Five-Layer Containment](./022-dev-auth-bypass-four-layer-containment.en.md) | ✅ Accepted |
@@ -93,7 +89,7 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
 | ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | ✅ Accepted |
 | ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](./031-slo-burn-rate-recipe.md) | ✅ Accepted |
-| ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](./032-paired-interleaved-bench-measurement.md) | ✅ Accepted |
+| ADR-032 | [Nightly performance monitoring uses paired interleaved measurement instead of a sliding cross-night anchor](./032-paired-interleaved-bench-measurement.en.md) | ✅ Accepted |
 | ADR-034 | [合法值不得同時當作無法辨識時的 fallback](./034-legal-value-as-fallback.md) | ✅ Accepted |
 | ADR-035 | [Single Source for the Legal Tenant-ID Character Set](./035-tenant-id-single-source.en.md) | ✅ Accepted |
 | ADR-036 | [conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy](./036-single-parser-effective-config.en.md) | ✅ Accepted |

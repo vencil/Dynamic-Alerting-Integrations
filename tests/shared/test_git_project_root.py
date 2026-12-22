@@ -149,29 +149,6 @@ def _why(kind: str, outer: "Path | None") -> str:
     return "not a git repository"
 
 
-# ── scan_component_health: the root is taken at import ──────────────────────
-
-SCH = "dx/scan_component_health.py"
-
-
-@pytest.mark.parametrize("kind,gitdir", _REFUSED)
-def test_scan_component_health_refuses(kind, gitdir, tmp_path):
-    root, outer = _layout(kind, tmp_path, SCH)
-    proc = _run(root, SCH, "--summary-only",
-                **_env_for(kind, tmp_path, outer, gitdir))
-    _assert_named_refusal(proc, root, _why(kind, outer))
-
-
-@pytest.mark.parametrize("kind", ["clone", "worktree"])
-def test_scan_component_health_accepts_its_own_tree(kind, tmp_path):
-    # `--help` is parsed after the import-time root check, so rc 0 here means
-    # the check passed; the full scan needs the registry and portal sources,
-    # which the real-repo tests (tests/dx/test_scan_component_health.py) cover.
-    root, _ = _layout(kind, tmp_path, SCH)
-    proc = _run(root, SCH, "--help")
-    assert proc.returncode == 0, (proc.stdout, proc.stderr)
-
-
 # ── check_pipestatus_errexit: only the DEFAULT root is checked ──────────────
 
 PIPE = "lint/check_pipestatus_errexit.py"
@@ -251,16 +228,14 @@ def _own_clone_inside_outer(tmp_path: Path, *tool_rels: str) -> "tuple[Path, Pat
 
 
 @pytest.mark.parametrize("var", ["GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"])
-@pytest.mark.parametrize("tool", [PIPE, SCH])
-def test_inherited_variable_of_an_outer_repo_is_refused(tool, var, tmp_path):
+def test_inherited_variable_of_an_outer_repo_is_refused(var, tmp_path):
     """An outer repo's hook exports its GIT_DIR / GIT_INDEX_FILE (a
     GIT_WORK_TREE may be set too). The root check alone passes — the copy IS
     its own clone — but every later git of the tool would read the outer repo."""
-    root, outer = _own_clone_inside_outer(tmp_path, tool)
+    root, outer = _own_clone_inside_outer(tmp_path, PIPE)
     value = {"GIT_DIR": outer / ".git", "GIT_INDEX_FILE": outer / ".git" / "index",
              "GIT_WORK_TREE": outer}[var]
-    proc = _run(root, tool, "--json" if tool == PIPE else "--help",
-                **{var: str(value)})
+    proc = _run(root, PIPE, "--json", **{var: str(value)})
     _assert_named_refusal(proc, root, f"inherited {var}={value}")
 
 

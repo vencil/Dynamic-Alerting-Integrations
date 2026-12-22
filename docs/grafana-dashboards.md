@@ -278,7 +278,7 @@ da-tools grafana-import \
 | 底列左 | **All tenants — value & deviation**（Table） | 全租戶當前值 + 與中位數的帶號偏差，依偏差排序——脈絡盤點 |
 | 底列右 | **⚠️ Statistical outliers（Table）** | 只列落在 1.5×IQR fence 外的租戶（含 `side=high/low`）——行動清單。健康時為空 |
 
-> **色盲也能判讀（無障礙）：** 頂列「樣本充足度」與「Outliers」不只靠顏色——都配上**符號＋文字**：樣本充足度 `❌ Sparse (<4)`／`⚠ Marginal (4-7)`／`✓ Adequate (>=8)`，Outliers `✓ 0`／`⚠ ≥1`。紅綠色盲使用者也讀得出嚴重度——顏色只是輔助、不是唯一依據。（依 ADR-012 / WCAG 1.4.1；`tests/dx/test_fleet_threshold_dashboard.py` 的 a11y golden 鎖住「每個顏色階都有符號」、防日後退化。）
+> **色盲也能判讀（無障礙）：** 頂列「樣本充足度」與「Outliers」不只靠顏色——都配上**符號＋文字**：樣本充足度 `❌ Sparse (<4)`／`⚠ Marginal (4-7)`／`✓ Adequate (>=8)`，Outliers `✓ 0`／`⚠ ≥1`。紅綠色盲使用者也讀得出嚴重度——顏色只是輔助、不是唯一依據。（依 WCAG 1.4.1；`tests/dx/test_fleet_threshold_dashboard.py` 的 a11y golden 鎖住「每個顏色階都有符號」、防日後退化。）
 
 ### 離群判讀（業界最佳實踐）
 
@@ -353,7 +353,7 @@ da-tools grafana-import \
 | Row 4 | **Suspected un-revokes（headline）** | `federation_revocation_tamper_suspected`（大圖，含 >0 線） | 平 0 | **任何**一次 >0＝critical 安全事件（#1238 起鎖存，不需持續） |
 | Row 5 | **Heartbeat canary — 30m window liveness** | `..._channel_up`（0/1）＋ `..._heartbeats_seen` | channel_up 平 1、heartbeats_seen 約 5-6 | heartbeats_seen 衰減→0 且 channel_up 落 0＝證據通道斷；**斷崖式歸零**多半是 producer 事件改名或 Vector selector 改動 |
 
-> **色盲也能判讀（無障礙）：** 九個 stat panel（頂列五個 + 第二列 #1235 兩個與 #1236 一個 + erosion ratio）都不只靠顏色——每個顏色階都配**符號＋文字**（✓／🔴／🟡）。依 ADR-012 / WCAG 1.4.1；`tests/dx/test_federation_revocation_dashboard.py` 的 a11y golden 鎖住「每個顏色階都有符號」防退化。
+> **色盲也能判讀（無障礙）：** 九個 stat panel（頂列五個 + 第二列 #1235 兩個與 #1236 一個 + erosion ratio）都不只靠顏色——每個顏色階都配**符號＋文字**（✓／🔴／🟡）。依 WCAG 1.4.1；`tests/dx/test_federation_revocation_dashboard.py` 的 a11y golden 鎖住「每個顏色階都有符號」防退化。
 
 ### Chaos-5 場景對照
 

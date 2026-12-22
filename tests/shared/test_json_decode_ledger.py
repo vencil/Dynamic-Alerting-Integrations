@@ -77,7 +77,6 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "dx/scan_dep_manifests.py": 1,
     "dx/render_soak_diff.py": 1,
     "dx/renovate_fixup.py": 1,
-    "dx/scan_component_health.py": 1,
     "dx/squash_merge.py": 3,
     "dx/sync_schema.py": 2,
     "dx/waveform_compile.py": 1,

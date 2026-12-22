@@ -240,9 +240,9 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 ## 引用慣例（v2.8.1+）
 
 ```
-✅ 新 entry / commit / PR body / 文件： Resolves TRK-228
+✅ commit trailer： Resolves: TRK-228（冒號不可省；內文與 PR 說明裡的字樣不檢查）
 ✅ 引用歷史記載: 依 source 原文保留（如 ADR-019 內的 TD-NN / HA-NN / REG-NN 字樣若是政策論述引用則照原樣）
-⚠️ 過渡期 PR body 寫 `Resolves TD-028` 仍可 work，CI 透過本 mapping 自動翻譯，但會 emit warning「用 TRK-228 取代」
+⚠️ commit trailer 寫 `Resolves: TD-028` 不會被檢查：CI 直接忽略舊編號，沒有翻譯也沒有警告，請改寫成 `TRK-228`
 ```
 
 ## 影響的 lint / 工具
@@ -263,7 +263,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 
 - chunk 2a — `generate_planning_index.py`（產 `planning-index.md`）
 - chunk 3 — 既有 backlog frontmatter migration（一律 TRK-NNN；TRK-392 之後改用追蹤 issue 號，見 ADR-019）
-- chunk 2b — `check_planning_status_sync.py` + CI wire（讀 PR body `Resolves TRK-NNN`，驗 frontmatter status）
+- chunk 2b — `check_planning_status_sync.py` + CI wire（讀 commit trailer `Resolves: TRK-NNN`，驗 frontmatter status）
 - chunk 5 — CLAUDE.md 起手式收編 + dev-rules.md / commit-convention.md 強制 TRK
 
 ## 關聯

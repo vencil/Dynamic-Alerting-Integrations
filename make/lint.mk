@@ -145,7 +145,7 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 	@echo "==> dead-code ratchet (knip; dead-code-allowlist.json only shrinks)"
 	@node tools/portal/scripts/dead-code-check.mjs
 
-# #4292 / #4404 (ADR-013): raw Tailwind palette classes, hardcoded hex, hardcoded px in
+# #4292 / #4404 (ADR-015): raw Tailwind palette classes, hardcoded hex, hardcoded px in
 # inline styles and the saturated error/warning token as text are ESLint rules
 # (tools/portal/eslint-rules/, listed in ratchet-rules.json); the per-file, per-rule
 # counts they tolerate are ESLint's bulk suppressions (tools/portal/eslint-suppressions.json)
@@ -160,7 +160,7 @@ lint-portal-eslint: portal-deps ## portal design-token ESLint ratchet：ESLint�
 # 例如改名後的新路徑，交給下一步），再對 ratchet-rules.json 每條規則 --suppress-rule 補上。
 # 新增的違規也會被這一步吸收，所以最後跑 diff 檢查：任一檔任一規則高於 diff base 即 rc 1。
 # 同時重寫 eslint-directive-baseline.json：每個 `eslint-disable-next-line da/<規則> -- <理由>`
-# 壓住的報告都記在裡面，新增的豁免與這份檔的那幾行在同一個 diff 裡審（#4887、ADR-013）。
+# 壓住的報告都記在裡面，新增的豁免與這份檔的那幾行在同一個 diff 裡審（#4887、ADR-015）。
 # ESLint 寫出的檔沒有結尾換行，補上以免 file-hygiene 每次都改它。
 .PHONY: eslint-suppressions
 eslint-suppressions: portal-deps ## 重寫 tools/portal/eslint-suppressions.json（prune ＋ re-suppress）與豁免指令 baseline，再跑 diff 檢查

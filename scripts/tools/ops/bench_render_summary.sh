@@ -79,7 +79,7 @@ SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
   fi
   case "${REGRESSION_BASIS:-}" in
     deterministic)
-      echo "Evidence: **B/op or allocs/op moved** — these count work and are identical run to run, so no second pass was needed."
+      echo "Evidence: **B/op or allocs/op moved** — these count work and barely change from run to run, so no second pass was needed."
       echo "" ;;
     timing-replicated)
       echo "Evidence: **sec/op only, confirmed** — a second independent interleaved pass flagged the same benchmark(s)."

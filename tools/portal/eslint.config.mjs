@@ -1,5 +1,5 @@
 /**
- * ESLint for the portal source — the design-token ratchet rules (ADR-013,
+ * ESLint for the portal source — the design-token ratchet rules (ADR-015,
  * #4292, #4404; which ones is eslint-rules/ratchet-rules.json alone, read
  * below) and two plain bans, each with no suppression and no inline disable:
  *   - the browser's confirm() dialog. A question before an action goes

@@ -23,7 +23,7 @@
   "panels": [
     {
       "title": "Tenants configuring (sample adequacy)",
-      "description": "Distinct tenants with a value set (custom or default) for this metric+severity — the sample size the outlier panels below depend on. Disabled thresholds emit no series and are NOT counted. ADEQUACY is encoded by symbol + text + color (ADR-012 / WCAG 1.4.1 — never colour alone): ❌ Sparse (<4) / ⚠ Marginal (4-7) / ✓ Adequate (>=8). At low counts the Tukey outlier detection is unreliable (see those panels). Exact per-tenant counts live in the 'All tenants' table.",
+      "description": "Distinct tenants with a value set (custom or default) for this metric+severity — the sample size the outlier panels below depend on. Disabled thresholds emit no series and are NOT counted. ADEQUACY is encoded by symbol + text + color (WCAG 1.4.1 — never colour alone): ❌ Sparse (<4) / ⚠ Marginal (4-7) / ✓ Adequate (>=8). At low counts the Tukey outlier detection is unreliable (see those panels). Exact per-tenant counts live in the 'All tenants' table.",
       "type": "stat",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
