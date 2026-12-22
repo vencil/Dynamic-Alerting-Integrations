@@ -132,14 +132,14 @@ tests:
       - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-far", instance="a", service="headless"}', values: '3000x240'}
       - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-far", instance="a", service="headless"}', values: '1000x240'}
     promql_expr_test:
-      - expr: 'tenant:mongodb_oplog_lag:ratio'
+      - expr: 'tenant:mongodb_oplog_lag:by_replicaset'
         eval_time: 10m
         exp_samples:
-          - {labels: 'tenant:mongodb_oplog_lag:ratio{tenant="t-far"}', value: 0.3}
-          - {labels: 'tenant:mongodb_oplog_lag:ratio{tenant="t-maint"}', value: 0.3}
-          - {labels: 'tenant:mongodb_oplog_lag:ratio{tenant="t-near"}', value: 0.02}
-          - {labels: 'tenant:mongodb_oplog_lag:ratio{tenant="t-delay"}', value: 0.75}
-          - {labels: 'tenant:mongodb_oplog_lag:ratio{tenant="t-short"}', value: 0.00125}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-far"}', value: 0.3}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-maint"}', value: 0.3}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-near"}', value: 0.02}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-delay"}', value: 0.75}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-short"}', value: 0.00125}
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
         eval_time: 15m
         exp_samples: []
@@ -166,6 +166,32 @@ tests:
               summary: "A MongoDB member is about to fall off the oplog on t-far"
               summary_zh: "t-far 有 MongoDB 成員快要追不上 oplog"
               tier: ""
+  # Two replica sets in one tenant. t-two: rsA's lag grows to 0.72 of its 2000s
+  # window while rsB, delayed 24h in a 48h window, has the larger lag. t-calm: rsA
+  # is delayed to 0.6 of its window on purpose, and rsB's lag grows far inside its own.
+  - interval: 1m
+    input_series:
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-two", instance="a", name="m:27017", set="rs0"}', values: '0+36x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-two", instance="a"}', values: '3000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-two", instance="a"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-two", instance="a", rs_nm="rs0", cl_id="A", rs_state="1"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-two", instance="b", name="m:27017", set="rs0"}', values: '86400x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-two", instance="b"}', values: '173800x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-two", instance="b"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-two", instance="b", rs_nm="rs0", cl_id="B", rs_state="1"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-calm", instance="a", name="m:27017", set="rs0"}', values: '1200x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-calm", instance="a"}', values: '3000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-calm", instance="a"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-calm", instance="a", rs_nm="rs0", cl_id="A", rs_state="1"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-calm", instance="b", name="m:27017", set="rs0"}', values: '0+60x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-calm", instance="b"}', values: '173800x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-calm", instance="b"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-calm", instance="b", rs_nm="rs0", cl_id="B", rs_state="1"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
+        eval_time: 40m
+        exp_samples:
+          - {labels: '{tenant="t-two"}', value: 1}
   # A steady lag. t-shrink is 10h behind while writes shorten the window from 40h
   # to under 12h: above 80% from 471m on. t-young is delayed 24h on purpose and
   # the oplog, 23h old at the start, is still filling: 81% at 400m, from 101%.

@@ -322,8 +322,8 @@ data:
     \ }}{{ end }}{{ end }}'\n  - alert: RedisMasterLinkDown\n    expr: \"(\\n  redis_master_link_up\
     \ == 0\\n  unless on(tenant, da_cluster, instance)\\n  redis_master_sync_in_progress\
     \ == 1\\n)\\nor\\n(\\n  redis_master_link_up == 0\\n  and\\n  avg_over_time(redis_master_link_up[30m])\
-    \ < 0.1\\n  and\\n  redis_master_link_up offset 30m\\n)\\n\"\n    for: 2m\n  \
-    \  labels:\n      alert_source: tenant\n      maintenance: page\n      severity:\
+    \ < 0.1\\n  and\\n  redis_master_link_up offset 30m == 0\\n)\\n\"\n    for: 2m\n\
+    \    labels:\n      alert_source: tenant\n      maintenance: page\n      severity:\
     \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
     \ '{{ $labels.instance }} has no link to {{ $labels.master_host }}. If the master\
     \ is gone and no replica was promoted, writes have nowhere to go. After 30 minutes\

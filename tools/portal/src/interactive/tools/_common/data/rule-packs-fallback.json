@@ -453,7 +453,7 @@
       "category": "database",
       "exporter": "mongodb_exporter",
       "configMap": "prometheus-rules-mongodb",
-      "recordingRules": 11,
+      "recordingRules": 12,
       "alertRules": 14,
       "required": false,
       "defaultOn": false,

@@ -84,19 +84,32 @@ groups:
       - record: tenant:mongodb_page_faults:rate5m
         expr: sum by(tenant, da_cluster) (rate(mongodb_extra_info_page_faults_total[5m]))
 
-      # Worst replication lag as a share of the primary's oplog window (the time
-      # between its first and last entry). A member further behind than the
-      # window cannot catch up and needs a full resync.
-      - record: tenant:mongodb_oplog_lag:ratio
+      # Worst replication lag as the primary of each replica set sees it. cl_id
+      # names the set: it stays the same when another member becomes primary, and
+      # differs between two sets with one name.
+      - record: tenant:mongodb_primary_lag:by_replicaset
         expr: |
-          max by(tenant, da_cluster) (
+          max by(tenant, da_cluster, cl_id) (
             max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)
-            / on(tenant, da_cluster, instance)
-            max by(tenant, da_cluster, instance) (
-              (mongodb_mongod_replset_oplog_head_timestamp - mongodb_mongod_replset_oplog_tail_timestamp) > 0
+            * on(tenant, da_cluster, instance) group_right()
+            max by(tenant, da_cluster, instance, cl_id) (mongodb_rs_myState == 1)
+          )
+
+      # The same lag as a share of the primary's oplog window (the time between
+      # its first and last entry). A member further behind than the window cannot
+      # catch up and needs a full resync.
+      - record: tenant:mongodb_oplog_lag:by_replicaset
+        expr: |
+          max by(tenant, da_cluster, cl_id) (
+            (
+              max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)
+              / on(tenant, da_cluster, instance)
+              max by(tenant, da_cluster, instance) (
+                (mongodb_mongod_replset_oplog_head_timestamp - mongodb_mongod_replset_oplog_tail_timestamp) > 0
+              )
             )
-            and on(tenant, da_cluster, instance)
-            mongodb_rs_myState == 1
+            * on(tenant, da_cluster, instance) group_right()
+            max by(tenant, da_cluster, instance, cl_id) (mongodb_rs_myState == 1)
           )
 
   # -------------------------------------------------------
@@ -476,20 +489,20 @@ groups:
       # out. Above 80% also with a steady lag: writes that shorten the window
       # reach that member too. Not when the share is clearly lower than 6 hours
       # ago: a young oplog is short because it is still filling, and drops
-      # nothing yet.
+      # nothing yet. Each replica set is judged by its own share and its own trend.
       - alert: MongoDBOplogWindowShort
         expr: |
-          (
+          max by(tenant, da_cluster) (
             (
-              tenant:mongodb_oplog_lag:ratio > 0.5
-              and on(tenant, da_cluster)
-              (tenant:mongodb_replication_lag:max - tenant:mongodb_replication_lag:max offset 30m) > 60
+              tenant:mongodb_oplog_lag:by_replicaset > 0.5
+              and on(tenant, da_cluster, cl_id)
+              (tenant:mongodb_primary_lag:by_replicaset - tenant:mongodb_primary_lag:by_replicaset offset 30m) > 60
             )
             or
             (
-              tenant:mongodb_oplog_lag:ratio > 0.8
+              tenant:mongodb_oplog_lag:by_replicaset > 0.8
               and
-              tenant:mongodb_oplog_lag:ratio > 0.9 * (tenant:mongodb_oplog_lag:ratio offset 6h)
+              tenant:mongodb_oplog_lag:by_replicaset > 0.9 * (tenant:mongodb_oplog_lag:by_replicaset offset 6h)
             )
           )
           unless on(tenant)

@@ -13,6 +13,22 @@ group_eval_order:
   - redis-unset-thresholds
 
 tests:
+  # t-long: a healthy link goes down at 10m for one full resync that ends at
+  # 39m30s. t-stuck's, from the same moment, does not end.
+  - interval: 15s
+    input_series:
+      - {series: 'redis_master_link_up{tenant="t-long", instance="a", master_host="m"}', values: '1x39 0x117 1x60'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-long", instance="a", master_host="m"}', values: '0x39 1x117 0x60'}
+      - {series: 'redis_master_link_up{tenant="t-stuck", instance="a", master_host="m"}', values: '1x39 0x180'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-stuck", instance="a", master_host="m"}', values: '0x39 1x180'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
+        eval_time: 39m15s
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
+        eval_time: 43m
+        exp_samples:
+          - {labels: '{tenant="t-stuck"}', value: 1}
   # t-down has lost its master. t-sync is loading a full resync until 10m; the
   # link stays down after it, so the wait starts there. t-up is connected.
   # t-loop's resync keeps failing and starting over: 30 minutes, then it fires,

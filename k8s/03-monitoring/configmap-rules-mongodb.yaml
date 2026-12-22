@@ -23,12 +23,17 @@ data:
     \ da_cluster) (mongodb_mongod_replset_member_replication_lag)\n  - record: tenant:mongodb_opcounters:rate5m\n\
     \    expr: sum by(tenant, da_cluster) (rate(mongodb_op_counters_total[5m]))\n\
     \  - record: tenant:mongodb_page_faults:rate5m\n    expr: sum by(tenant, da_cluster)\
-    \ (rate(mongodb_extra_info_page_faults_total[5m]))\n  - record: tenant:mongodb_oplog_lag:ratio\n\
-    \    expr: \"max by(tenant, da_cluster) (\\n  max by(tenant, da_cluster, instance)\
-    \ (mongodb_mongod_replset_member_replication_lag)\\n  / on(tenant, da_cluster,\
-    \ instance)\\n  max by(tenant, da_cluster, instance) (\\n    (mongodb_mongod_replset_oplog_head_timestamp\
-    \ - mongodb_mongod_replset_oplog_tail_timestamp) > 0\\n  )\\n  and on(tenant,\
-    \ da_cluster, instance)\\n  mongodb_rs_myState == 1\\n)\\n\"\n- name: mongodb-threshold-normalization\n\
+    \ (rate(mongodb_extra_info_page_faults_total[5m]))\n  - record: tenant:mongodb_primary_lag:by_replicaset\n\
+    \    expr: \"max by(tenant, da_cluster, cl_id) (\\n  max by(tenant, da_cluster,\
+    \ instance) (mongodb_mongod_replset_member_replication_lag)\\n  * on(tenant, da_cluster,\
+    \ instance) group_right()\\n  max by(tenant, da_cluster, instance, cl_id) (mongodb_rs_myState\
+    \ == 1)\\n)\\n\"\n  - record: tenant:mongodb_oplog_lag:by_replicaset\n    expr:\
+    \ \"max by(tenant, da_cluster, cl_id) (\\n  (\\n    max by(tenant, da_cluster,\
+    \ instance) (mongodb_mongod_replset_member_replication_lag)\\n    / on(tenant,\
+    \ da_cluster, instance)\\n    max by(tenant, da_cluster, instance) (\\n      (mongodb_mongod_replset_oplog_head_timestamp\
+    \ - mongodb_mongod_replset_oplog_tail_timestamp) > 0\\n    )\\n  )\\n  * on(tenant,\
+    \ da_cluster, instance) group_right()\\n  max by(tenant, da_cluster, instance,\
+    \ cl_id) (mongodb_rs_myState == 1)\\n)\\n\"\n- name: mongodb-threshold-normalization\n\
     \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:mongodb_connections_current\n\
     \    expr: max by(tenant) (user_threshold{component=\"mongodb\", metric=\"connections_current\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:mongodb_connections_current_critical\n\
@@ -282,27 +287,28 @@ data:
     \ }} on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 的 {{ $labels.rs_nm\
     \ }} 重新選舉 primary'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: MongoDBOplogWindowShort\n    expr: \"(\\n  (\\n    tenant:mongodb_oplog_lag:ratio\
-    \ > 0.5\\n    and on(tenant, da_cluster)\\n    (tenant:mongodb_replication_lag:max\
-    \ - tenant:mongodb_replication_lag:max offset 30m) > 60\\n  )\\n  or\\n  (\\n\
-    \    tenant:mongodb_oplog_lag:ratio > 0.8\\n    and\\n    tenant:mongodb_oplog_lag:ratio\
-    \ > 0.9 * (tenant:mongodb_oplog_lag:ratio offset 6h)\\n  )\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
-    \      alert_source: tenant\n      maintenance: mute\n      severity: critical\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: The\
-    \ slowest member is behind by {{ $value | humanizePercentage }} of the primary's\
-    \ oplog window\n      description_zh: 最慢的成員落後 primary oplog 保留時間的 {{ $value |\
-    \ humanizePercentage }}\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: a member lags by over half the oplog window — past the\
-    \ window it needs a full resync; relieve it or enlarge the oplog'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：有成員落後超過 oplog 保留時間的一半 — 超過保留時間就要完整重新同步；請減輕它的負載或加大 oplog'\n      runbook_url:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \  - alert: MongoDBOplogWindowShort\n    expr: \"max by(tenant, da_cluster) (\\\
+    n  (\\n    tenant:mongodb_oplog_lag:by_replicaset > 0.5\\n    and on(tenant, da_cluster,\
+    \ cl_id)\\n    (tenant:mongodb_primary_lag:by_replicaset - tenant:mongodb_primary_lag:by_replicaset\
+    \ offset 30m) > 60\\n  )\\n  or\\n  (\\n    tenant:mongodb_oplog_lag:by_replicaset\
+    \ > 0.8\\n    and\\n    tenant:mongodb_oplog_lag:by_replicaset > 0.9 * (tenant:mongodb_oplog_lag:by_replicaset\
+    \ offset 6h)\\n  )\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
+    \"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The slowest member is behind by {{ $value | humanizePercentage\
+    \ }} of the primary's oplog window\n      description_zh: 最慢的成員落後 primary oplog\
+    \ 保留時間的 {{ $value | humanizePercentage }}\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ a member lags by over half the oplog window — past the window it needs a full\
+    \ resync; relieve it or enlarge the oplog'\n      platform_summary_zh: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有成員落後超過\
+    \ oplog 保留時間的一半 — 超過保留時間就要完整重新同步；請減輕它的負載或加大 oplog'\n      runbook_url: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
     \ A MongoDB member is about to fall off the oplog on {{ $labels.tenant }}\n  \
     \    summary_zh: '{{ $labels.tenant }} 有 MongoDB 成員快要追不上 oplog'\n      tier: '{{\
     \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\

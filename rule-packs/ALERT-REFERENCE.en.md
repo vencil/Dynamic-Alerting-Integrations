@@ -121,7 +121,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | MongoDBConnectionSaturation | warning | muted | [tier] {{ $labels.tenant }}: MongoDB connection pool near saturation  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_connection_usage:ratio |
 | MongoDBMemberUnhealthy | warning | muted | [tier] {{ $labels.tenant }}: a replica-set member is unreachable  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_members_health |
 | MongoDBElection | warning | muted | [tier] {{ $labels.tenant }}: the replica set elected a primary  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_term |
-| MongoDBOplogWindowShort | critical | muted | [tier] {{ $labels.tenant }}: a member lags by over half the oplog window  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_oplog_lag:ratio |
+| MongoDBOplogWindowShort | critical | muted | [tier] {{ $labels.tenant }}: a member lags by over half the oplog window  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_oplog_lag:by_replicaset |
 | MongoDBThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---

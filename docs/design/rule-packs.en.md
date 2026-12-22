@@ -24,7 +24,7 @@ parent: architecture-and-design.en.md
 | MariaDB / MySQL | `prometheus-rules-mariadb` | 17 | 24 |
 | PostgreSQL | `prometheus-rules-postgresql` | 13 | 16 |
 | Redis | `prometheus-rules-redis` | 16 | 19 |
-| MongoDB | `prometheus-rules-mongodb` | 11 | 14 |
+| MongoDB | `prometheus-rules-mongodb` | 12 | 14 |
 | Elasticsearch | `prometheus-rules-elasticsearch` | 14 | 12 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
 | IBM DB2 | `prometheus-rules-db2` | 17 | 13 |
@@ -37,7 +37,7 @@ parent: architecture-and-design.en.md
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **Total** | | **199** | **249** (= **448** rules) |
+| **Total** | | **200** | **249** (= **449** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### Team split (illustrative — **not** an ownership declaration)

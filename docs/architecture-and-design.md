@@ -244,7 +244,7 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 | mariadb | mysqld_exporter | 17 | 24 |
 | postgresql | postgres_exporter | 13 | 16 |
 | redis | redis_exporter | 16 | 19 |
-| mongodb | mongodb_exporter | 11 | 14 |
+| mongodb | mongodb_exporter | 12 | 14 |
 | elasticsearch | elasticsearch_exporter | 14 | 12 |
 | oracle | query-exporter | 15 | 13 |
 | db2 | query-exporter | 17 | 13 |
@@ -257,7 +257,7 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 68 |
-| **合計** | | **199** | **249** |
+| **合計** | | **200** | **249** |
 <!-- RULE_PACK_STATS_END -->
 
 

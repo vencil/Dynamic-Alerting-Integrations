@@ -25,7 +25,7 @@ lang: zh
 | Kubernetes | rule-pack-kubernetes.yaml | 40 | 18 | 58 |
 | Liveness | rule-pack-liveness.yaml | 1 | 7 | 8 |
 | Mariadb | rule-pack-mariadb.yaml | 17 | 24 | 41 |
-| Mongodb | rule-pack-mongodb.yaml | 11 | 14 | 25 |
+| Mongodb | rule-pack-mongodb.yaml | 12 | 14 | 26 |
 | Nginx | rule-pack-nginx.yaml | 9 | 7 | 16 |
 | Operational | rule-pack-operational.yaml | 0 | 4 | 4 |
 | Oracle | rule-pack-oracle.yaml | 15 | 13 | 28 |
@@ -33,7 +33,7 @@ lang: zh
 | Postgresql | rule-pack-postgresql.yaml | 13 | 16 | 29 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 12 | 28 |
 | Redis | rule-pack-redis.yaml | 16 | 19 | 35 |
-| **TOTAL** | | **199** | **249** | **448** |
+| **TOTAL** | | **200** | **249** | **449** |
 
 ## 交付到 Prometheus
 

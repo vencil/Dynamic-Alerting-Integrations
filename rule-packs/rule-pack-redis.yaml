@@ -516,7 +516,7 @@ groups:
             and
             avg_over_time(redis_master_link_up[30m]) < 0.1
             and
-            redis_master_link_up offset 30m
+            redis_master_link_up offset 30m == 0
           )
         for: 2m
         labels:

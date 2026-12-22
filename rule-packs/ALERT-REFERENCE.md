@@ -121,7 +121,7 @@ lang: zh
 | MongoDBConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線池接近飽和  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_connection_usage:ratio |
 | MongoDBMemberUnhealthy | warning | 靜音 | [tier] {{ $labels.tenant }}：有 replica set 成員連不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_health |
 | MongoDBElection | warning | 靜音 | [tier] {{ $labels.tenant }}：replica set 重新選出 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_term |
-| MongoDBOplogWindowShort | critical | 靜音 | [tier] {{ $labels.tenant }}：有成員落後超過 oplog 保留時間的一半  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_oplog_lag:ratio |
+| MongoDBOplogWindowShort | critical | 靜音 | [tier] {{ $labels.tenant }}：有成員落後超過 oplog 保留時間的一半  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_oplog_lag:by_replicaset |
 | MongoDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
