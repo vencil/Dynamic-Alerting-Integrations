@@ -76,7 +76,10 @@ def test_each_defect_is_named(edit, says):
 def test_alerts_written_as_a_bare_name_is_told_as_such():
     data = copy.deepcopy(DATA)
     _mode(data, 0)["alerts"] = "DbDown"
-    assert any("alerts 要是清單" in p for p in gen.problems(data, ALERTS))
+    data["packs"]["db"]["extra"] = "DbNoise"
+    found = gen.problems(data, ALERTS)
+    assert [p for p in found if "要是清單" in p] == ["db/down: alerts 要是清單", "db: extra 要是清單"]
+    assert not [p for p in found if "沒有告警" in p], found
 
 
 def test_a_critical_alert_without_its_warning_twin_needs_its_own_place():

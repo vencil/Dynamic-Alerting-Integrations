@@ -100,10 +100,14 @@ def problems(data: dict, alerts: "dict[str, dict[str, str]]") -> "list[str]":
                 out.append(f"{where}: alerts 要是清單")
                 mode = {**mode, "alerts": []}
             covering.update(mode.get("alerts") or [])
-        both = covering & set(entry.get("extra") or [])
+        extra = entry.get("extra", [])
+        if not isinstance(extra, list):
+            out.append(f"{pack}: extra 要是清單")
+            extra = []
+        both = covering & set(extra)
         if both:
             out.append(f"{pack}: 同時寫在 alerts 與 extra：{sorted(both)}")
-        named = covering | set(entry.get("extra") or [])
+        named = covering | set(extra)
         for name in sorted(named - set(usable)):
             out.append(f"{pack}: 沒有告警 {name}（改名或移除了？）")
         for name, severity in own.items():
