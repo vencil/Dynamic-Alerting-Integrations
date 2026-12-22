@@ -258,7 +258,7 @@ func validatePhase2Table(table *phase2Table) []string {
 		}
 		declared[p.Package] = true
 		if strings.TrimSpace(p.Category) == "" {
-			bad("packages[%s].category is empty: name the ADR-036 §11 row", p.Package)
+			bad("packages[%s].category is empty: name the ADR-036 §11 item", p.Package)
 		}
 		if !phase2PackageDispositions[p.Disposition] {
 			bad("packages[%s].disposition %q is not one of %v", p.Package, p.Disposition, phase2Keys(phase2PackageDispositions))

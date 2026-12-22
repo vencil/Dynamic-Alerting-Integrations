@@ -109,11 +109,13 @@ The scope is every JavaScript/TypeScript file under `tools/portal/`, excluding o
 Add `demo-badge.jsx` under `tools/portal/src/interactive/tools/`:
 
 ```jsx
-export const ErrorBadge = ({ n }) => (
+const ErrorBadge = ({ n }) => (
   <span className="bg-red-100" style={{ padding: '12px', borderColor: '#f87171' }}>
     <b className="text-[color:var(--da-color-error)]">{n}</b>
   </span>
 );
+
+export { ErrorBadge };
 ```
 
 In `tools/portal`, `npx --no-install eslint src/interactive/tools/demo-badge.jsx` exits 1:
@@ -130,11 +132,13 @@ In `tools/portal`, `npx --no-install eslint src/interactive/tools/demo-badge.jsx
 Changed to the following, the same command exits 0:
 
 ```jsx
-export const ErrorBadge = ({ n }) => (
+const ErrorBadge = ({ n }) => (
   <span className="bg-[color:var(--da-color-error-soft)]" style={{ padding: 'var(--da-space-3)', borderColor: 'var(--da-color-error)' }}>
     <b className="text-[color:var(--da-color-error-text)]">{n}</b>
   </span>
 );
+
+export { ErrorBadge };
 ```
 
 #### Where the limits are kept and how they are enforced

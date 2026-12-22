@@ -424,7 +424,7 @@ func TestConfdSource_ReadsBinaryData(t *testing.T) {
 	}
 }
 
-// The shards carry path-encoded keys (ADR-016): they are decoded by the
+// The shards carry path-encoded keys (ADR-042): they are decoded by the
 // exporter's own decoder, so a key that breaks the encoding is refused as
 // the exporter refuses it, not loaded as a flat file.
 func TestLoadConfdFiles_DecodesAsTheExporterDoes(t *testing.T) {

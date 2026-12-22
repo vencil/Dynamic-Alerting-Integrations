@@ -1506,7 +1506,7 @@ def threshold_values(items: "Iterable[tuple[str, str]]", binary: Optional[str] =
     return readings
 
 
-# ── path-encoded ConfigMap (#4266, ADR-016) ──────────────────────────
+# ── path-encoded ConfigMap (#4266, ADR-042) ──────────────────────────
 #
 # A ConfigMap is flat, so the deployment assemblies put each conf.d file
 # under a key that encodes its path (`fin/us/_defaults.yaml` ->

@@ -20,9 +20,8 @@ New here? Pick based on your needs:
 - **Preparing to deploy**: [008 Operator Integration](./008-operator-native-integration-path.en.md) — ConfigMap vs Operator CRD dual-path
 - **Multi-cluster needs**: [004 Federation](./004-federation-central-exporter-first.en.md) + [006 Tenant Mapping](./006-tenant-mapping-topologies.en.md) — Federation architecture and topologies
 - **Management plane**: [009 Tenant config written back to Git](./009-tenant-manager-crud-api.en.md) + [300 Runtime state](./300-runtime-state-lives-in-a-configmap-state-store.en.md) — where a change made in the UI is written, and whether it is reviewed
-- **Thousand-tenant Scale / Config management**: [010 Multi-Tenant Grouping](./010-multi-tenant-grouping.en.md) + [016 conf.d/ directory hierarchy](./016-conf-d-directory-hierarchy-mixed-mode.en.md) + [017 inheritance engine + dual-hash](./017-defaults-yaml-inheritance-dual-hash.en.md) — thousand-tenant config organization and hot-reload
+- **Thousand-tenant Scale / Config management**: [010 Multi-Tenant Grouping](./010-multi-tenant-grouping.en.md) + [016 conf.d/ directory hierarchy](./016-conf-d-directory-hierarchy-mixed-mode.en.md) + [017 level-by-level defaults + two hashes](./017-defaults-yaml-inheritance-dual-hash.en.md) — thousand-tenant config organization, which values go in `_defaults.yaml` and which in the tenant file, and whom a change affects
 - **Frontend styling**: [015 Portal styling rules](./015-data-theme-single-track-dark-mode.en.md) — design tokens only, one theme switch, existing violations only shrink
-- **Customer-migration pipeline**: [018 Profile-as-Directory-Default](./018-profile-as-directory-default.en.md) — the default-vs-override rule for conf.d/ (written for the Profile Builder, a library since retired)
 
 ## ADR Index
 
@@ -74,8 +73,7 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-010 | [Multi-Tenant Grouping Architecture](./010-multi-tenant-grouping.en.md) | ✅ Accepted |
 | ADR-015 | [Portal styles use only design tokens and only `[data-theme]` themes, and ESLint lets existing violations only shrink](./015-data-theme-single-track-dark-mode.en.md) | ✅ Accepted |
 | ADR-016 | [conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy](./016-conf-d-directory-hierarchy-mixed-mode.en.md) | ✅ Accepted |
-| ADR-017 | [Multi-Level _defaults.yaml Inheritance and Dual-Hash Hot Reload](./017-defaults-yaml-inheritance-dual-hash.en.md) | ✅ Accepted |
-| ADR-018 | [Profile-as-Directory-Default](./018-profile-as-directory-default.en.md) | ✅ Accepted |
+| ADR-017 | [conf.d Defaults Are Inherited Level by Level, Tenant Files Hold Only Differences, and Two Hashes Tell Whom a Change Affects](./017-defaults-yaml-inheritance-dual-hash.en.md) | ✅ Accepted |
 | ADR-019 | [One source for planning items: each item carries its own frontmatter, the index is generated](./019-planning-ssot.en.md) | ✅ Accepted |
 | ADR-020 | [Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint](./020-tenant-federation.en.md) | ✅ Accepted |
 | ADR-021 | [Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract](./021-tenant-log-query-federation.en.md) | ✅ Accepted |

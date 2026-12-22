@@ -235,7 +235,7 @@ v2.7.0 從單一 SHA-256 升級為雙層 hash，區分「source 變更」與「m
 | `source_hash` | 單一 YAML 原始內容 | 偵測使用者的實際寫入操作 |
 | `merged_hash` | 各層寫下的值疊成一份（每個閾值只取勝出那一層的值，照寫下的型別）再 canonical-JSON 正規化，規則見 [ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.md) §7 | 偵測「對該 tenant 有實質影響的變更」（濾除 formatter 噪音） |
 
-**Merge noop 偵測**：若 `_defaults.yaml` 變更但 merged_hash 未改變，exporter 不觸發 reload；v2.8.0 (Issue #61) 起依 effect 拆兩條路徑：純註解/空白/排序差異 → `da_config_defaults_change_noop_total`（cosmetic）；變動的 key 全被 tenant override 蓋掉 → `da_config_defaults_shadowed_total`（shadowed）。
+**Merge noop 偵測**：`_defaults.yaml` 變更但某租戶的 merged_hash 未改變時，exporter 仍重建全部設定，只把這次變更對該租戶記成 noop，依 effect 分兩類：變動的 key 全被租戶這一側蓋掉 → `da_config_defaults_shadowed_total`（shadowed）；其餘（純註解/空白/排序、已被較深一層 `_defaults.yaml` 蓋掉等）→ `da_config_defaults_change_noop_total`（cosmetic）。
 
 **300ms Debounce**
 
@@ -262,7 +262,7 @@ Debounce 可透過 `--scan-debounce=<duration>` 調整；壓測建議 100ms-500m
 | `da_config_defaults_unusable{reason}` | gauge | **[#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592)** — 目前這份設定無法使用的 `_defaults.yaml` 檔數（任何層級），`reason ∈ {parse_failure, unreadable}`。依 ADR-017 整組 defaults 被丟掉，根目錄那份會讓所有租戶繼承來的閾值消失。整個子目錄列不出內容（`walk_error`）時，裡面的 `_defaults.yaml` 不計入（掃描看不到它），該目錄下租戶整批消失由 `da_config_unreadable_files{reason="walk_error"}` 與 `ConfigFilesUnreadable`（critical）兜底。狀態型：`parse_failure` 每次 config commit 重設、`unreadable` 每次完成的掃描重設（讀不到的檔不是變更偵測的輸入，增刪它不會觸發 commit），檔案壞多久就維持多久，修好後回 0——`da_config_parse_failure_total` 只在 reload 讀到壞檔時增加，`ConfigDefaultsParseFailure` 約 5 分鐘後就自行解除。告警 `ConfigDefaultsUnusable`：`> 0` 持續 10 分鐘 |
 | `da_config_platform_files_unusable` | gauge | **[#4415](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4415)** — 目前這份設定解析不了的根目錄平台檔數（`_defaults.yaml` 以外的根目錄 `_*.yaml`，如 `_profiles.yaml`）。這類檔可以放 `profiles:` 與 `tenants:`，壞掉時整份內容被丟掉，選用其中 profile 的租戶失去 profile 給的閾值。子目錄的 `_*.yaml` 不合併、不計入。狀態型：每次 config commit 重設，修好後回 0（`da_config_parse_failure_total` 只在 reload 讀到壞檔時增加，`ConfigParseFailure` 要一小時內超過 5 次才響）。告警 `ConfigPlatformFilesUnusable`：`> 0` 持續 10 分鐘 |
 | `da_config_last_reload_successful` | gauge | **[#4414](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4414)** — 最後一次設定載入或重載是否成功，三種模式都有（單檔模式先前沒有任何訊號）。失敗時為 0，exporter 照送最後一份正確的設定；重載成功或來源改回已提交的內容後回 1。目錄模式下掃描失敗也是 0，原因由 `ConfigScanFailing` 指名；個別檔案解析不了時其餘照常重載，不算失敗。告警 `ConfigReloadFailing`（warning）：`== 0` 持續 10 分鐘 |
-| `da_config_defaults_change_noop_total` | counter | `_defaults.yaml` 變更但 merged_hash 未變的次數。**v2.8.0 (Issue #61) 起語義收窄為 cosmetic-only**（comment-only / reorder / whitespace） |
+| `da_config_defaults_change_noop_total` | counter | `_defaults.yaml` 變更但 merged_hash 未變的次數。**v2.8.0 (Issue #61) 起語義收窄為 cosmetic-only**（comment-only / reorder / whitespace，或變動的 key 已被較深一層 `_defaults.yaml` 蓋掉） |
 | `da_config_defaults_shadowed_total` | counter | **v2.8.0 (Issue #61)** — defaults 變更被 tenant override 擋下的次數（從 `noop_total` 拆出） |
 | `da_config_blast_radius_tenants_affected` | histogram | **v2.8.0 (Issue #61)** — 每 tick 受影響 tenant 分佈，labels = `reason / scope / effect`，buckets `[1, 5, 25, 100, 500, 1000, 2500, 5000, 10000]` |
 
