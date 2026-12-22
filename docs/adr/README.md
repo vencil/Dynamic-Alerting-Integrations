@@ -16,7 +16,7 @@ lang: zh
 
 初次接觸？依你的需求選讀：
 
-- **理解核心設計**：[001 Severity Dedup](./001-severity-dedup-via-inhibit.md) + [005 Projected Volume](./005-projected-volume-for-rule-packs.md) — 掌握規則引擎的兩個基石
+- **理解核心設計**：[001 通知層抑制](./001-severity-dedup-via-inhibit.md) + [008 Operator-Native 整合路徑](./008-operator-native-integration-path.md) — 告警怎麼被擋下、Rule Pack 怎麼進到 Prometheus
 - **準備部署**：[008 Operator 整合路徑](./008-operator-native-integration-path.md) — ConfigMap vs Operator CRD 雙路徑選擇
 - **多叢集需求**：[004 Federation](./004-federation-central-exporter-first.md) + [006 租戶映射](./006-tenant-mapping-topologies.md) — Federation 架構與拓撲
 - **管理平面**：[009 Tenant API](./009-tenant-manager-crud-api.md) + [011 PR Write-back](./011-pr-based-write-back.md) — UI/API 管理與合規流程
@@ -35,7 +35,7 @@ lang: zh
 make adr-new TOPIC=<主題> TITLE="<英文標題>" TITLE_ZH="<中文標題>"
 ```
 
-編號依主題分段，區段與已發出的最大編號記在 [`topics.yaml`](topics.yaml)：`alerting` 100–199（告警規則與通知）、`config` 200–299（設定樹與交付）、`tenant-api` 300–399、`deployment` 400–499（部署、多叢集與租戶聯邦）、`engineering` 500–599（Portal 與工程流程）。`make adr-new` 取該主題的下一號、寫好中英兩份骨架，並更新 ADR 索引、planning index 與 doc-map。編號**不重用**：ADR 刪除或合併後，它的編號也不再發出；`topics.yaml` 的水位比 `origin/main` 低時，`adr-index-check` 會擋。
+編號依主題分段，區段與已發出的最大編號記在 [`topics.yaml`](topics.yaml)：`alerting` 100–199（告警規則與通知）、`config` 200–299（設定樹與交付）、`tenant-api` 300–399、`deployment` 400–499（部署、多叢集與租戶聯邦）、`engineering` 500–599（Portal 與工程流程）。`make adr-new` 取該主題的下一號、寫好中英兩份骨架，並更新 ADR 索引、planning index 與 doc-map。編號**不重用**：ADR 刪除或合併後，它的編號也不再發出；`adr-index-check` 會擋兩種情況：`topics.yaml` 的水位比比較基準低，以及某個編號在比較基準上沒有任何 ADR、卻不大於那邊的水位（等於重新發出一個合併或退役過的號碼；100 以下的號碼一律不再新增）。比較基準是分支與 `$LINT_DIFF_BASE`（未設時 `origin/$GITHUB_BASE_REF`，再退回 `origin/main`）的 merge base；分支落後 main 時，main 之後才發出又退役的號碼不在那個 base 上，本機檢查擋不到，要先合入最新的 main。
 
 pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 
@@ -59,11 +59,9 @@ pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 
 | ADR | 標題 | 狀態 |
 |-----|------|------|
-| ADR-001 | [嚴重度 Dedup 採用 Inhibit 規則](./001-severity-dedup-via-inhibit.md) | ✅ Accepted |
+| ADR-001 | [通知層抑制——嚴重度去重與租戶靜默](./001-severity-dedup-via-inhibit.md) | ✅ Accepted |
 | ADR-002 | [OCI Registry 替代 ChartMuseum](./002-oci-registry-over-chartmuseum.md) | ✅ Accepted |
-| ADR-003 | [Sentinel Alert 模式](./003-sentinel-alert-pattern.md) | ✅ Accepted |
 | ADR-004 | [Federation 架構——中央 Exporter 優先](./004-federation-central-exporter-first.md) | ✅ Accepted |
-| ADR-005 | [投影卷掛載 Rule Pack](./005-projected-volume-for-rule-packs.md) | ✅ Accepted |
 | ADR-006 | [租戶映射拓撲 (1:1, N:1)](./006-tenant-mapping-topologies.md) | ✅ Accepted |
 | ADR-007 | [跨域路由設定檔與域策略](./007-cross-domain-routing-profiles.md) | ✅ Accepted |
 | ADR-008 | [Operator-Native 整合路徑](./008-operator-native-integration-path.md) | ✅ Accepted |
@@ -84,14 +82,13 @@ pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 | ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](./023-write-plane-single-writer-invariant.md) | ✅ Accepted |
 | ADR-024 | [宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts](./024-version-aware-threshold-via-dimensional-label.md) | ✅ Accepted |
 | ADR-025 | [告警平面自我存活性 — 讓告警系統能偵測自己的死亡](./025-alerting-plane-self-liveness.md) | ✅ Accepted |
-| ADR-026 | [Node/Cluster 維護告警抑制 — 不需要子系統](./026-node-maintenance-liveness-suppression.md) | 🟡 Proposed |
+| ADR-026 | [計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口](./026-node-maintenance-liveness-suppression.md) | ✅ Accepted |
 | ADR-027 | [tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分](./027-tenant-api-caller-identity.md) | ✅ Accepted |
 | ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](./028-federation-revocation-tamper-evidence.md) | ✅ Accepted |
 | ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
 | ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | ✅ Accepted |
 | ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](./031-slo-burn-rate-recipe.md) | ✅ Accepted |
 | ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](./032-paired-interleaved-bench-measurement.md) | ✅ Accepted |
-| ADR-033 | [與運維執行平面的協同介面 — MariaDB 計畫性作業](./033-ops-execution-plane-interface.md) | ✅ Accepted |
 | ADR-034 | [合法值不得同時當作無法辨識時的 fallback](./034-legal-value-as-fallback.md) | ✅ Accepted |
 | ADR-035 | [tenant id 合法字元集的單一來源](./035-tenant-id-single-source.md) | ✅ Accepted |
 | ADR-036 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](./036-single-parser-effective-config.md) | ✅ Accepted |

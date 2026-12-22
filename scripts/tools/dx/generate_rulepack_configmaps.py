@@ -8,7 +8,7 @@ bilingual / tenant-label; see #423 PR3-pre).
 
 Each rule pack's groups are split across two ConfigMap data keys, matching
 the existing layout consumed by k8s/03-monitoring/deployment-prometheus.yaml
-(projected volume → /etc/prometheus/rules/, ADR-005):
+(projected volume → /etc/prometheus/rules/, ADR-008):
   - `<pack>-recording.yml` — groups whose rules are `record:`
   - `<pack>-alert.yml`     — groups whose rules contain `alert:`
 

@@ -58,7 +58,7 @@ data:
         # this base (they are conf.d-derived; a hand-written copy here would
         # drift). A dedicated debounce window decouples their batching pace from
         # core alerts. mode="silent" is NOT blackholed here — it is suppressed by
-        # the CustomRecipeSilent sentinel + inhibit below (ADR-003 pattern),
+        # the CustomRecipeSilent sentinel + inhibit below (ADR-001 pattern),
         # staying a dashboard-only ALERTS series.
         - matchers:
             - component="custom"
@@ -285,7 +285,7 @@ data:
       # notification while Prometheus keeps evaluating it — a dashboard-only
       # ALERTS series. equal:[tenant,name] scopes suppression to the exact recipe,
       # so a page-mode recipe of the same vectorized shape still notifies.
-      # Rides the same ADR-003 Sentinel+Inhibit paradigm as the tenant-level
+      # Rides the same ADR-001 Sentinel+Inhibit paradigm as the tenant-level
       # Silent rules above (NOT an Alertmanager route-to-null receiver).
       - source_matchers:
           - alertname="CustomRecipeSilent"

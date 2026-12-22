@@ -27,15 +27,13 @@ lang: zh
 | `TRK-010` | dx | TRK-010: Flake 自動重試 CI Policy（不是盲目全域 retry） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 | `TRK-336` | dx | TRK-336: 補齊本地 gate 覆蓋（CI-only / 單邊 gate 執行點判準） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 
-### accepted (43)
+### accepted (41)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
-| `ADR-001` | adr | ADR-001: 嚴重度 Dedup 採用 Inhibit 規則 | exporter | — | [docs/adr/001-severity-dedup-via-inhibit.md](../adr/001-severity-dedup-via-inhibit.md) |
+| `ADR-001` | adr | ADR-001: 通知層抑制——嚴重度去重與租戶靜默 | exporter | — | [docs/adr/001-severity-dedup-via-inhibit.md](../adr/001-severity-dedup-via-inhibit.md) |
 | `ADR-002` | adr | ADR-002: OCI Registry 替代 ChartMuseum | helm | — | [docs/adr/002-oci-registry-over-chartmuseum.md](../adr/002-oci-registry-over-chartmuseum.md) |
-| `ADR-003` | adr | ADR-003: Sentinel Alert 模式 | exporter | — | [docs/adr/003-sentinel-alert-pattern.md](../adr/003-sentinel-alert-pattern.md) |
 | `ADR-004` | adr | ADR-004: Federation 架構——中央 Exporter 優先 | exporter | — | [docs/adr/004-federation-central-exporter-first.md](../adr/004-federation-central-exporter-first.md) |
-| `ADR-005` | adr | ADR-005: 投影卷掛載 Rule Pack | k8s | — | [docs/adr/005-projected-volume-for-rule-packs.md](../adr/005-projected-volume-for-rule-packs.md) |
 | `ADR-006` | adr | ADR-006: 租戶映射拓撲 (1:1, N:1) | exporter | — | [docs/adr/006-tenant-mapping-topologies.md](../adr/006-tenant-mapping-topologies.md) |
 | `ADR-007` | adr | ADR-007: 跨域路由設定檔與域策略 | tenant-api | — | [docs/adr/007-cross-domain-routing-profiles.md](../adr/007-cross-domain-routing-profiles.md) |
 | `ADR-008` | adr | ADR-008: Operator-Native 整合路徑 | k8s | — | [docs/adr/008-operator-native-integration-path.md](../adr/008-operator-native-integration-path.md) |
@@ -56,13 +54,13 @@ lang: zh
 | `ADR-023` | adr | ADR-023: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展 | tenant-api | — | [docs/adr/023-write-plane-single-writer-invariant.md](../adr/023-write-plane-single-writer-invariant.md) |
 | `ADR-024` | adr | ADR-024: 宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts | threshold-exporter | — | [docs/adr/024-version-aware-threshold-via-dimensional-label.md](../adr/024-version-aware-threshold-via-dimensional-label.md) |
 | `ADR-025` | adr | ADR-025: 告警平面自我存活性 — 讓告警系統能偵測自己的死亡 | observability | — | [docs/adr/025-alerting-plane-self-liveness.md](../adr/025-alerting-plane-self-liveness.md) |
+| `ADR-026` | adr | ADR-026: 計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口 | k8s | — | [docs/adr/026-node-maintenance-liveness-suppression.md](../adr/026-node-maintenance-liveness-suppression.md) |
 | `ADR-027` | adr | ADR-027: tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分 | tenant-api | — | [docs/adr/027-tenant-api-caller-identity.md](../adr/027-tenant-api-caller-identity.md) |
 | `ADR-028` | adr | ADR-028: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主 | tenant-api | — | [docs/adr/028-federation-revocation-tamper-evidence.md](../adr/028-federation-revocation-tamper-evidence.md) |
 | `ADR-029` | adr | ADR-029: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後 | threshold-exporter | — | [docs/adr/029-custom-alert-cross-tenant-query-scoping.md](../adr/029-custom-alert-cross-tenant-query-scoping.md) |
 | `ADR-030` | adr | ADR-030: 告警遷移驗證：注入人造故障，量新規則接住多少 | rule-packs | — | [docs/adr/030-decision-layer-migration-validation.md](../adr/030-decision-layer-migration-validation.md) |
 | `ADR-031` | adr | ADR-031: slo_burn_rate recipe — 宣告式 SLO 告警編譯 | threshold-exporter | — | [docs/adr/031-slo-burn-rate-recipe.md](../adr/031-slo-burn-rate-recipe.md) |
 | `ADR-032` | adr | ADR-032: 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點 | dx | — | [docs/adr/032-paired-interleaved-bench-measurement.md](../adr/032-paired-interleaved-bench-measurement.md) |
-| `ADR-033` | adr | ADR-033: 與運維執行平面的協同介面 — MariaDB 計畫性作業 | integration | — | [docs/adr/033-ops-execution-plane-interface.md](../adr/033-ops-execution-plane-interface.md) |
 | `ADR-034` | adr | ADR-034: 合法值不得同時當作無法辨識時的 fallback | platform | — | [docs/adr/034-legal-value-as-fallback.md](../adr/034-legal-value-as-fallback.md) |
 | `ADR-035` | adr | ADR-035: tenant id 合法字元集的單一來源 | platform | — | [docs/adr/035-tenant-id-single-source.md](../adr/035-tenant-id-single-source.md) |
 | `ADR-036` | adr | ADR-036: conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判 | platform | — | [docs/adr/036-single-parser-effective-config.md](../adr/036-single-parser-effective-config.md) |
@@ -75,11 +73,10 @@ lang: zh
 | `ADR-100` | adr | ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定 | exporter | — | [docs/adr/100-gauge-ratio-recipe.md](../adr/100-gauge-ratio-recipe.md) |
 | `ADR-101` | adr | ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定 | exporter | — | [docs/adr/101-change-recipe.md](../adr/101-change-recipe.md) |
 
-### proposed (16)
+### proposed (15)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
-| `ADR-026` | adr | ADR-026: Node/Cluster 維護告警抑制 — 不需要子系統 | k8s | — | [docs/adr/026-node-maintenance-liveness-suppression.md](../adr/026-node-maintenance-liveness-suppression.md) |
 | `TRK-001` | dx | TRK-001: `check_noqa_hygiene.py` — noqa/nosec 必要性驗證 | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 | `TRK-002` | dx | TRK-002: `make test-impact` — 變更影響測試自動縮減 | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 | `TRK-003` | dx | TRK-003: Pre-commit hook CI gate | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |

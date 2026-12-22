@@ -135,7 +135,7 @@ FAIL: 2 error(s) found (listed above)
 ## 相關
 
 - [ADR-001](001-severity-dedup-via-inhibit.md) —— 嚴重度去重的 inhibit 規則，與路由互補
-- [ADR-003](003-sentinel-alert-pattern.md) —— sentinel 告警
+- [ADR-001](001-severity-dedup-via-inhibit.md) —— sentinel 告警
 - [ADR-006](006-tenant-mapping-topologies.md) —— 租戶映射拓撲
 - [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md)、[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) —— 目錄階層與繼承
 - [ADR-036](036-single-parser-effective-config.md) —— 誰判路由

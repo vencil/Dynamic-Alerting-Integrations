@@ -1101,7 +1101,7 @@ def _build_custom_alert_routes(tenant_names: list[str] | None = None,
     committed-base drift guard compares dicts exactly.
 
     Silent mode is NOT handled here — it rides the CustomRecipeSilent sentinel +
-    inhibit (ADR-003). The sentinel itself carries component="sentinel" (not
+    inhibit (ADR-001). The sentinel itself carries component="sentinel" (not
     "custom"), so it never enters this subtree — it is swallowed by the
     sentinel-sinkhole route instead (see _build_sentinel_sinkhole_route, #1095);
     the silent-mode target is suppressed by the route-INDEPENDENT inhibit
@@ -1358,7 +1358,7 @@ def _build_sentinel_sinkhole_route() -> tuple[list[dict], list[dict]]:
     label and its own index-0 route, so the sinkhole neither depends on nor
     affects the heartbeat. Inhibit semantics are also unaffected — Alertmanager
     matches inhibit sources against all ACTIVE alerts regardless of routing, so a
-    sunk sentinel still suppresses its targets. AM-UI visibility (the ADR-003
+    sunk sentinel still suppresses its targets. AM-UI visibility (the ADR-001
     observability rationale) is likewise routing-independent.
 
     Pinned by _inject_custom_alert_isolation at index 3 (same durability +

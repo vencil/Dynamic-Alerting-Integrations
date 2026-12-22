@@ -404,7 +404,7 @@ expr 語意、`for`、labels、annotations、alertname 原樣保留，只做三�
 
 **輸出**（`-o` 底下）
 
-- `.migration/migrated/<tenant>/rules.yml` — migrated 規則檔，expr 是 Prometheus 印出的注入後運算式。⛔ 由客戶抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge（只帶 namespace 的 kube-state-metrics 序列不會被拉到中央，載入中央的話這些規則永遠不響）；`rule_files` 要讀得到 `*.yml`。它不掛進參考 stack 的 projected volume（與 [ADR-005](adr/005-projected-volume-for-rule-packs.md) 的 custom alerts 相同）
+- `.migration/migrated/<tenant>/rules.yml` — migrated 規則檔，expr 是 Prometheus 印出的注入後運算式。⛔ 由客戶抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge（只帶 namespace 的 kube-state-metrics 序列不會被拉到中央，載入中央的話這些規則永遠不響）；`rule_files` 要讀得到 `*.yml`。它不掛進參考 stack 的 projected volume（與 [ADR-008](adr/008-operator-native-integration-path.md) 的 custom alerts 相同）
 - `.migration/mapping/<tenant>.yaml` — 遷移對照：每條規則的 `group`、`alert` 或 `record`，以及 `selectors`（注入前 `legacy` 與注入後 `pinned` 的 instant selector，可直接拿去數序列）；record 那一筆另有 `migrated_record`（改名後的名字），到期伴隨告警也列在裡面、帶 `added: true`；`validate-migration` 讀這份檔（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）
 - `migration-report-<tenant>.txt` — 遷移報告（每個租戶一份）：已遷移的告警與 recording rule、平台 rule pack 讀同一指標的告警（事實對照）、未遷移的 record、需人工確認（多叢集）、lint WARN
 

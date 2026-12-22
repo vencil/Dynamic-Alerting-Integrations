@@ -152,6 +152,6 @@ repo 目前對它零命中，所以它是純粹的防迴歸檢查。為了不讓
 ## 相關
 
 - [ADR-023: tenant-api 的寫入只能有一個寫者](023-write-plane-single-writer-invariant.md)：`--write-mode` 決定的寫入路徑
-- [ADR-033: 與運維執行平面的協同介面](033-ops-execution-plane-interface.md)：本規則的思路借自該 ADR 記錄的協同產品，借的是「認不出來時絕不猜」這個態度，不是它的分層結構
+- [ADR-026: 計畫性維護與運維作業期間的告警](026-node-maintenance-liveness-suppression.md)：本規則的思路借自該 ADR 背景段提到的協同產品（MariaDB 任務平面），借的是它「認不出來時絕不猜」的態度，不是它的分層結構
 - 實作位置：`components/tenant-api/cmd/server/wire.go`（`parseWriteMode`、`wirePRBackend`）、`components/tenant-api/cmd/server/main.go`（`envNonEmptyOrDefault`、`parseEnvBool`、`envBool`）；契約表在 `cmd/server/writemode_test.go`
 - 追蹤：[#1559](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1559)（`--write-mode`）、[#1599](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1599)（布林環境變數）

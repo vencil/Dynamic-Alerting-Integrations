@@ -209,7 +209,7 @@ def test_adr_index_renders_every_doc_before_it_writes_one(tmp_path, monkeypatch)
     monkeypatch.setattr(mod, "parse_adr", lambda p: None)
     monkeypatch.setattr(mod, "status_mismatches", lambda entries: [])
     monkeypatch.setattr(mod, "convention_problems", lambda entries, topics: [])
-    monkeypatch.setattr(mod, "issued_regressions", lambda topics, adr_dir: [])
+    monkeypatch.setattr(mod, "issued_regressions", lambda *a, **k: [])
     monkeypatch.setattr(mod, "render_table",
                         lambda entries, prefix="adr/", lang="zh", topics=None: "NEW")
     monkeypatch.setattr(sys, "argv", ["generate_adr_index.py", "--write"])

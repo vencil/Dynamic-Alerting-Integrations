@@ -421,7 +421,7 @@ kubectl create configmap prometheus-rules-mariadb \
   -n monitoring
 ```
 
-Prometheus 下次 reload 自動處理；不需重啟 Pod。典型客戶情境決策矩陣（全保留 / 部分關閉 / 全部自帶 → 只留 platform 自我監控）：[design/rule-packs.md](design/rule-packs.md)。Projected Volume `optional` 機制設計：[ADR-005](adr/005-projected-volume-for-rule-packs.md)。
+Prometheus 下次 reload 自動處理；不需重啟 Pod。典型客戶情境決策矩陣（全保留 / 部分關閉 / 全部自帶 → 只留 platform 自我監控）：[design/rule-packs.md](design/rule-packs.md)。Projected Volume `optional` 機制設計：[ADR-008](adr/008-operator-native-integration-path.md)。
 
 ### 15. 下架流程 — Tenant 與 Rule/Metric
 
