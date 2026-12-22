@@ -89,7 +89,6 @@ docs/internal/v*-tech-debt-decomposition.md
 docs/internal/v*-day*-*.md
 docs/internal/*-plan-draft.md
 docs/internal/known-regressions.md
-docs/internal/component-health-snapshot.json
 docs/internal/design-reviews/
 
 # --- Validation ---

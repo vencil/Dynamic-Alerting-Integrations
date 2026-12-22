@@ -112,8 +112,8 @@ v2.9.0 shifted the cadence from feature accumulation to real-world hardening, po
 |---------|-------|-----------|
 | v2.9.0 | Tenant Self-Service Alerting (Custom Alerts) × Tenant Federation × Write-Plane Resilience | Full contents in the CHANGELOG |
 | v2.8.0 | Customer Import Pipeline × 1000-Tenant Scale Validation × Automation Consolidation | `da-parser` / `da-guard`, 1000-tenant baseline, server-side search, cosign signing and SBOM |
-| v2.7.0 | Scale Foundation × Component Robustness × Test Infrastructure | ADR-012~017 (6 new), `conf.d/` hierarchy + `_defaults.yaml` inheritance, dual-hash hot-reload, `/effective` endpoint, 5-dim Component Health, Design Token migration across 9 JSX tools |
-| v2.6.0 | Operator × PR Write-back × Design System | ADR-011, GitLab MR, axe-core WCAG |
+| v2.7.0 | Scale Foundation × Component Robustness × Test Infrastructure | 6 new ADRs, `conf.d/` hierarchy + `_defaults.yaml` inheritance, dual-hash hot-reload, `/effective` endpoint, 5-dim Component Health, Design Token migration across 9 JSX tools |
+| v2.6.0 | Operator × PR Write-back × Design System | ADR-009, GitLab MR, axe-core WCAG |
 | v2.5.0 | Multi-Tenant Grouping × E2E Testing | Playwright foundation, Saved Views |
 | v2.4.0 | Tenant Management API × pkg/config | REST API RBAC, Portal UI |
 | v2.3.0 | Operator Native Path × Rule Pack Split | ADR-008, federation-check, rule-pack-split |

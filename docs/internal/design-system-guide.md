@@ -200,6 +200,46 @@ custom）區分 Rule Pack。此為**獨立語意軸**，與上方 icon / journey
 > 值、`text`→bright-200（在深 `light` 底上 WCAG-AA ≥7:1）。`text` 套在 `light` 底為
 > 設計契約配對，勿自行湊色。SSOT 以 `docs/assets/design-tokens.css` 為準。
 
+### 3.7 無障礙：狀態不能只靠顏色
+
+依 [WCAG 1.4.1「Use of Color」](https://www.w3.org/WAI/WCAG21/Understanding/use-of-color.html)，等級、成功或失敗這類狀態要同時用三種管道表達，顏色只是輔助：
+
+| 管道 | 給誰 | 寫法 |
+|---|---|---|
+| 顏色 | 一般視覺 | 語義色 token；文字用 `-text` 版本 |
+| 符號或文字 | 色盲使用者 | 畫面上看得到的符號（✓／⚠／❌）或字 |
+| 朗讀文字 | 螢幕閱讀器 | 可見文字或 `aria-label` 說出等級名稱 |
+
+規則：
+
+- **符號放在 `aria-hidden="true"` 的元素裡**，等級名稱寫在會被朗讀的地方。少了前者，螢幕閱讀器會唸出符號本身；少了後者，它拿不到等級。符號寫在 JSX 裡，不用 CSS `::before`：CSS 內容不在 React 的狀態裡，也不能標 `aria-hidden`。
+- **三種管道由同一個判斷決定**，不在 render 端各寫一套 if-else，避免日後改了一處、另外兩處對不上。
+
+範例是 `threshold-heatmap` 的儲存格：`getCellSeverity` 一次回傳顏色 class、符號與等級，`aria-label` 帶等級名稱，符號藏起來不朗讀。
+
+```jsx {.quote src="tools/portal/src/interactive/tools/threshold-heatmap.jsx"}
+                        const ariaLabel = hasValue
+                          ? `${tenant} ${metric}: ${value.toFixed(2)}${tierText ? ', ' + tierText : ''}`
+                          : `${tenant} ${metric}: ${t('無資料', 'no data')}`;
+// ...
+                            {symbol && (
+                              <span aria-hidden="true" className="mr-1 opacity-90">{symbol}</span>
+                            )}
+                            {valueText}
+```
+
+「高」等級、數值 70 的格子，畫面上是 `⚠⚠70`，`aria-label` 是「`<租戶> <指標>: 70.00, 高`」。
+
+同樣的原則適用於 Grafana dashboard：stat panel 的每個顏色階都要有帶符號的 value mapping。
+
+檢查與它們的界線：
+
+- pre-commit hook `axe-lite-static` 對改動的 `.jsx` 做靜態檢查：擋沒有 `aria-hidden`／`aria-label` 的狀態符號，以及只套嚴重度顏色、附近沒有其他線索的元素。它只認飽和的 `--da-color-error`／`-warning`／`-success`，用 `-text` 版本的元素不檢查。框線或粗體也算線索，所以它放行不代表符合上面三種管道的規則。
+- `tests/dx/test_fleet_threshold_dashboard.py` 與 `test_federation_revocation_dashboard.py` 檢查兩份 dashboard 的顏色階都有符號。
+- `tests/e2e/threshold-heatmap.spec.ts` 只確認畫面上有符號，不檢查數值與等級的對應。
+
+已知限制：`threshold-heatmap` 的異常值格子在淺色主題下是白字配 `--da-color-error` 底，對比 3.76:1，低於 AA 的 4.5:1；它的「中」與「高」底色相同，只靠符號與文字區分。
+
 ---
 
 ## 4. [data-theme] 切換機制
@@ -481,6 +521,8 @@ CSS 中應包含：
 - [ ] **焦點樣式自動支援**：無需在各工具中實作 `:focus-visible`，全局已定義
 
 - [ ] **Dark mode 自動支援**：所有 token 已在 Light/Dark 兩套主題中定義，只要使用 `var(--da-*)` 即自動適配主題。無需編寫 `@media (prefers-color-scheme: dark)` 媒體查詢
+
+- [ ] **狀態不只靠顏色**：等級、成功或失敗同時有符號或文字，並能被朗讀（見 [§3.7](#37-無障礙狀態不能只靠顏色)）
 
 - [ ] **更新 tool-registry.yaml**：在 `docs/assets/tool-registry.yaml` 中註冊新工具（`file:`、metadata、icon 等）；build entry、Hub 卡片與自訂流程都由它產生，沒有第二份清單要同步
 

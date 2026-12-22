@@ -1,5 +1,5 @@
 {
-  "$comment": "The da/* rules whose existing reports are held by ESLint bulk suppressions (../eslint-suppressions.json) and may only go down (#4292, #4404, ADR-013); a deliberate line's `eslint-disable-next-line da/<rule> -- <reason>` is recorded in ../eslint-directive-baseline.json (#4887). Read by eslint.config.mjs (rules turned on), list-suppressed-directives.mjs, `make eslint-suppressions` and scripts/tools/lint/check_eslint_suppressions.py. Edit here only: removing a rule here is the change a reviewer approves.",
+  "$comment": "The da/* rules whose existing reports are held by ESLint bulk suppressions (../eslint-suppressions.json) and may only go down (#4292, #4404, ADR-015); a deliberate line's `eslint-disable-next-line da/<rule> -- <reason>` is recorded in ../eslint-directive-baseline.json (#4887). Read by eslint.config.mjs (rules turned on), list-suppressed-directives.mjs, `make eslint-suppressions` and scripts/tools/lint/check_eslint_suppressions.py. Edit here only: removing a rule here is the change a reviewer approves.",
   "rules": [
     "da/no-tailwind-palette",
     "da/no-hardcoded-hex",

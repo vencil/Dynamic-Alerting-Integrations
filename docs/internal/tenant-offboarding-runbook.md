@@ -21,7 +21,7 @@ updated_at: 2026-05-19
 | 殘留物 | 存放處 | 不清會怎樣 |
 |---|---|---|
 | **federation token records** | `tenant-federation-store` ConfigMap（runtime state，ADR-020 §Token）| token 在密碼學上仍合法、gateway 仍會驗過 —— 殭屍憑證，直到 4h TTL 到期 |
-| **federation subset 紀錄** | tenant-api state store 的 `_federation.<tenant>.yaml`（Kubernetes 上是 `tenant-api-state` ConfigMap 的 key；per-tenant 指標子集，ADR-020 §隔離與治理的分界；[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)）| 孤兒紀錄永久殘留；若日後 tenant id 被重用，會變成意外的既存狀態 |
+| **federation subset 紀錄** | tenant-api state store 的 `_federation.<tenant>.yaml`（Kubernetes 上是 `tenant-api-state` ConfigMap 的 key；per-tenant 指標子集，ADR-020 §隔離與治理的分界；儲存方式見 [ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）| 孤兒紀錄永久殘留；若日後 tenant id 被重用，會變成意外的既存狀態 |
 | **日誌可見度選擇紀錄** | tenant-api state store 的 `_log_visibility.<tenant>.yaml`（per-tenant 日誌欄位選擇，ADR-021 §租戶自選的可見度子集）| 同上；孤兒偵測不涵蓋它。tenant id 被重用時，新租戶繼承的是一份只會縮小可見欄位的選擇 |
 
 風險等級 **低**：殭屍 token 對已刪租戶注入 `{tenant="X"}` 只會回空集（無 live 資料外洩），且受 gateway per-token / per-tenant 限流約束 —— 屬 offboarding-completeness / 合規問題。但「低」不等於「可略過」：稽核（SOC 2 / ISO 27001）會檢查 offboarding 流程是否完整。

@@ -156,7 +156,7 @@ _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 # The one process a capture may start: `git [-C <dir>] rev-parse …`, which
 # reads and never writes. `_lib_compat.require_git_project_root` runs it at
 # module level to make sure git answers for THIS tree (#2852) — before any
-# parser exists, so refusing it refused the tool (scan_component_health).
+# parser exists, so refusing it would refuse the tool.
 _GIT_READ_ONLY = frozenset({"rev-parse"})
 # None: no capture under way. "": under way, nothing writable. A path: under
 # way, files below that directory writable (the parse's scratch cwd).

@@ -17,7 +17,7 @@
 #                 tests/dx/test_bench_verdict.py 擋下。
 #   metric        "sec/op"、"B/op" 或 "allocs/op" 其中之一。
 #   max_delta_pct 允許的上限（百分比，> 0）。照 PR 上 bench gate 量到的數字
-#                 抓一點餘裕；B/op 與 allocs/op 逐次相同，不需要大餘裕。
+#                 抓一點餘裕；B/op 與 allocs/op 幾乎不變，不需要大餘裕。
 #   reason        一句話：換到什麼、為什麼不省。
 #   issue         選填。事後補宣告時填那張 perf-regression 票的號碼；
 #                 合併後在票上留言附這筆紀錄的連結並關票。

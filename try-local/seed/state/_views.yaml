@@ -1,6 +1,6 @@
 # A pre-seeded Saved View so the portal Tenant Manager ships with one
 # example filter on first launch (C6 acceptance criterion). Saving a new view
-# in the UI writes this file and lands a real git commit (the Day-0 wow).
+# in the UI writes this file; saved views are not kept in git (ADR-300).
 views:
   prod-ecommerce:
     label: "Production · E-commerce"

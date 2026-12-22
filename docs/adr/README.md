@@ -19,10 +19,9 @@ lang: zh
 - **理解核心設計**：[001 通知層抑制](./001-severity-dedup-via-inhibit.md) + [008 Operator-Native 整合路徑](./008-operator-native-integration-path.md) — 告警怎麼被擋下、Rule Pack 怎麼進到 Prometheus
 - **準備部署**：[008 Operator 整合路徑](./008-operator-native-integration-path.md) — ConfigMap vs Operator CRD 雙路徑選擇
 - **多叢集需求**：[004 Federation](./004-federation-central-exporter-first.md) + [006 租戶映射](./006-tenant-mapping-topologies.md) — Federation 架構與拓撲
-- **管理平面**：[009 Tenant API](./009-tenant-manager-crud-api.md) + [011 PR Write-back](./011-pr-based-write-back.md) — UI/API 管理與合規流程
+- **管理平面**：[009 租戶設定寫回 Git](./009-tenant-manager-crud-api.md) + [300 執行期狀態](./300-runtime-state-lives-in-a-configmap-state-store.md) — 頁面上的修改寫到哪裡、要不要審核
 - **千租戶 Scale / Config 管理**：[010 Multi-Tenant Grouping](./010-multi-tenant-grouping.md) + [016 conf.d/ 目錄分層](./016-conf-d-directory-hierarchy-mixed-mode.md) + [017 繼承引擎 + dual-hash](./017-defaults-yaml-inheritance-dual-hash.md) — 千租戶 config 組織與 hot-reload
-- **Frontend 品質治理**：[013 元件健康度 + 色票每檔計數 baseline](./013-component-health-token-density-metric.md) + [014 Wizard token 遷移](./014-wizard-arbitrary-value-token-migration.md) + [015 data-theme 單軌 dark mode](./015-data-theme-single-track-dark-mode.md)
-- **Accessibility 修補**：[012 threshold-heatmap 色盲補丁](./012-colorblind-hotfix-structured-severity-return.md)
+- **Frontend 樣式**：[015 Portal 樣式規則](./015-data-theme-single-track-dark-mode.md) — 只用 design token、單軌主題、既有違規只減不增
 - **客戶導入管線**：[018 Profile-as-Directory-Default](./018-profile-as-directory-default.md) — conf.d/ 的 default vs override 邊界（原為 Profile Builder 而寫，該 library 已退役）
 
 ## ADR 索引
@@ -55,6 +54,12 @@ pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 | ADR-100 | [gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定](./100-gauge-ratio-recipe.md) | ✅ Accepted |
 | ADR-101 | [change recipe — gauge 在一段時間內的變化量，以差值或比例判定](./101-change-recipe.md) | ✅ Accepted |
 
+**tenant-api（300–399）**
+
+| ADR | 標題 | 狀態 |
+|-----|------|------|
+| ADR-300 | [執行期狀態放在 ConfigMap state store，不寫回 Git](./300-runtime-state-lives-in-a-configmap-state-store.md) | ✅ Accepted |
+
 **待重編（舊編號）**
 
 | ADR | 標題 | 狀態 |
@@ -65,20 +70,16 @@ pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 | ADR-006 | [租戶映射拓撲 (1:1, N:1)](./006-tenant-mapping-topologies.md) | ✅ Accepted |
 | ADR-007 | [跨域路由設定檔與域策略](./007-cross-domain-routing-profiles.md) | ✅ Accepted |
 | ADR-008 | [Operator-Native 整合路徑](./008-operator-native-integration-path.md) | ✅ Accepted |
-| ADR-009 | [Tenant Manager CRUD API 架構](./009-tenant-manager-crud-api.md) | ✅ Accepted |
+| ADR-009 | [tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR](./009-tenant-manager-crud-api.md) | ✅ Accepted |
 | ADR-010 | [Multi-Tenant Grouping Architecture](./010-multi-tenant-grouping.md) | ✅ Accepted |
-| ADR-011 | [PR-based Write-back 模式](./011-pr-based-write-back.md) | ✅ Accepted |
-| ADR-012 | [threshold-heatmap 色盲補丁 — 結構化 severity 返回值](./012-colorblind-hotfix-structured-severity-return.md) | ✅ Accepted |
-| ADR-013 | [元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline](./013-component-health-token-density-metric.md) | ✅ Accepted |
-| ADR-014 | [wizard.jsx design token 遷移採 Option A（Tailwind arbitrary value 全改寫）](./014-wizard-arbitrary-value-token-migration.md) | ✅ Accepted |
-| ADR-015 | [全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體](./015-data-theme-single-track-dark-mode.md) | ✅ Accepted |
+| ADR-015 | [Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增](./015-data-theme-single-track-dark-mode.md) | ✅ Accepted |
 | ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](./016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted |
 | ADR-017 | [_defaults.yaml 多層繼承與雙雜湊熱重載](./017-defaults-yaml-inheritance-dual-hash.md) | ✅ Accepted |
 | ADR-018 | [Profile-as-Directory-Default](./018-profile-as-directory-default.md) | ✅ Accepted |
 | ADR-019 | [計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生](./019-planning-ssot.md) | ✅ Accepted |
 | ADR-020 | [租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點](./020-tenant-federation.md) | ✅ Accepted |
 | ADR-021 | [租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束](./021-tenant-log-query-federation.md) | ✅ Accepted |
-| ADR-022 | [tenant-api Dev-Auth Bypass — Local-Dev Identity Substitute, Five-Layer Containment](./022-dev-auth-bypass-four-layer-containment.md) | ✅ Accepted |
+| ADR-022 | [開發用驗證旁路的五層防線](./022-dev-auth-bypass-four-layer-containment.md) | ✅ Accepted |
 | ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](./023-write-plane-single-writer-invariant.md) | ✅ Accepted |
 | ADR-024 | [宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts](./024-version-aware-threshold-via-dimensional-label.md) | ✅ Accepted |
 | ADR-025 | [告警平面自我存活性 — 讓告警系統能偵測自己的死亡](./025-alerting-plane-self-liveness.md) | ✅ Accepted |

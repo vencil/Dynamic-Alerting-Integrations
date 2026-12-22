@@ -1,6 +1,6 @@
 // Package github provides a minimal GitHub REST API client for PR-based write-back.
 //
-// Design (ADR-011):
+// Design (ADR-009):
 //   - PR-based write-back mode creates GitHub PRs instead of direct commits.
 //   - Uses fine-grained PAT or GitHub App Installation Token for authentication.
 //   - Only wraps the endpoints needed: create branch, create PR, list PRs.

@@ -35,7 +35,7 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// WriteMode represents the tenant-api write-back mode (ADR-011).
+// WriteMode represents the tenant-api write-back mode (ADR-009).
 // Lives here (not in tenant_put.go) because every handler that does
 // writes branches on it via Deps.
 type WriteMode string
@@ -43,9 +43,9 @@ type WriteMode string
 const (
 	// WriteModeDirect is the default commit-on-write mode (ADR-009).
 	WriteModeDirect WriteMode = "direct"
-	// WriteModePRGitHub creates a GitHub PR instead of committing directly (ADR-011).
+	// WriteModePRGitHub creates a GitHub PR instead of committing directly (ADR-009).
 	WriteModePRGitHub WriteMode = "pr-github"
-	// WriteModePRGitLab creates a GitLab MR instead of committing directly (ADR-011).
+	// WriteModePRGitLab creates a GitLab MR instead of committing directly (ADR-009).
 	WriteModePRGitLab WriteMode = "pr-gitlab"
 )
 
@@ -121,8 +121,8 @@ type Deps struct {
 	FederationHistory *history.Recorder
 
 	// Accounts allocates monotonic per-tenant AccountIDs for log
-	// federation (ADR-021 / #609), persisted commit-on-write into
-	// conf.d/_account_registry.yaml via Writer. Wired alongside
+	// federation (ADR-021 / #609), persisted in the state store
+	// (ADR-300). Wired alongside
 	// Federation (same --federation-key gate) — it is only consulted when
 	// a logs-plane (capability=logs) token is requested, so it shares the
 	// federation feature's nil-when-disabled lifecycle.
@@ -165,8 +165,8 @@ type Deps struct {
 
 	// WriteMode selects the write-back path:
 	//   direct      — commit-on-write (ADR-009)
-	//   pr-github   — GitHub PR (ADR-011)
-	//   pr-gitlab   — GitLab MR (ADR-011)
+	//   pr-github   — GitHub PR (ADR-009)
+	//   pr-gitlab   — GitLab MR (ADR-009)
 	WriteMode WriteMode
 
 	// SearchCache is the snapshot cache used by ListTenants and

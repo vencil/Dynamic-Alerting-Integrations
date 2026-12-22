@@ -216,9 +216,9 @@ jobs:
           REGRESSION_NOTE: |
             **Informational only — this does NOT block merge.** A `perf-regression` label
             and a PR comment were applied. If the slowdown is a deliberate correctness/safety
-            trade-off, just note it in the PR; otherwise fix the perf and dispatch `bench-on-demand.yaml` again (the
-            label is removed automatically once the regression clears). The nightly
-            `bench-record` trend watchdog independently watches main for sustained drift.
+            trade-off, declare it in `.github/bench-accepted.toml` in this PR (ADR-039); otherwise fix the perf and dispatch `bench-on-demand.yaml` again (the
+            label is removed automatically once the regression clears). If it is merged
+            without a declaration and the post-merge gate flags it too, that gate opens an issue.
         run: bash scripts/tools/ops/bench_render_summary.sh
 
   # ── Job 3: privileged report — comment + label from the verdict. No PR code. ──

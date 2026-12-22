@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-24
-updated_at: 2026-12-21
+updated_at: 2026-12-22
 ---
 
 # ADR-021: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束
@@ -148,7 +148,7 @@ vector_tenant_projection_stamp_missed_events_total{reason="origin_rejected"} 0
 
 平台策展哪些欄位可以進租戶分區（上一節），租戶再從中選自己的副本要保留哪些。例如租戶不想讓自己的查詢文字（`query`）留在分區裡、被它所有 token 的持有者讀到，就不選它。
 
-- **存在哪裡**：tenant-api 的 state store，每個租戶一筆 `_log_visibility.<tenant>.yaml`，以 compare-and-swap（先比對版本、相同才寫入）寫入並記 `state_write` 稽核日誌。經 `GET`／`PUT /api/v1/tenants/{id}/federation/log-visibility` 讀寫；`PUT` 要該租戶的 admin，與簽發 federation token 同一個門檻。
+- **存在哪裡**：tenant-api 的 state store（見 [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)），每個租戶一筆 `_log_visibility.<tenant>.yaml`。經 `GET`／`PUT /api/v1/tenants/{id}/federation/log-visibility` 讀寫；`PUT` 要該租戶的 admin，與簽發 federation token 同一個門檻。
 - **可選的欄位**：`tenantProjectionKeepFields` 扣掉四個永遠保留的欄位：`tenant_id`、`log_type`（分區的身分，也是 stream field）、`timestamp`（事件時間）與 `log_event_id`（值班回 `0:0` 找完整那一列的關聯鍵）。這四個列在 `tenantProjectionAlwaysVisibleFields`，覆寫會讓 chart 渲染失敗：tenant-api 把其餘欄位全部開放給租戶選，改了這組就會在 tenant-api 不知情下蓋掉租戶的選擇。`status` 雖是 stream field 仍可拿掉，拿掉後新寫入的列沒有這個 stream 標籤，以 `status` 過濾查不到它們。
 - **讀不懂的輸入不會變成「全部欄位」**：最寬的選擇是「回到預設」，所以 tenant-api 拒絕不在可選清單上的欄位、重複欄位與永遠保留的欄位，也拒絕任何可能被寬鬆解析讀成 `fields: null` 的請求（沒有 `fields` 鍵、鍵名拼錯或大小寫不同、多出其他鍵、物件後面還有資料）。回到預設必須明寫 `{"fields": null}`。已存的紀錄缺 `fields` 鍵、有未知的鍵或是空白，視為損壞，`GET` 回 500。
 - **沒選就是平台預設**：沒有紀錄或 `fields: null`，保留平台策展的全部欄位，包括日後新增的欄位。`fields: []` 只留四個永遠保留的欄位。
@@ -186,7 +186,7 @@ visible_map = {"tenant-beta":["status","path"]}
 - **誰產生**：一個獨立的產生器，在 Vector 的 release namespace 以單副本 Deployment（`<vector>-log-projection`，更新時先停舊的再起新的）執行 `tenant-api log-projection run`，定期（預設 30 秒）經 Kubernetes API 唯讀讀取帳本、可見度紀錄（tenant-api 的 state ConfigMap）與 conf.d。conf.d 可能切成多份以內容雜湊命名的 ConfigMap（[ADR-042](./042-immutable-configmap-shards.md)），所以產生器先讀 exporter 的索引 ConfigMap（`threshold-config-index`，列出 exporter 所掛的 ConfigMap 名字），再逐一讀清單上的 ConfigMap。帳本與可見度紀錄用 tenant-api 自己的解析函式，conf.d 用 threshold-exporter 的載入器，所以同一份輸入只有一種讀法。
 - **權限**：產生器有自己的 service account，只有三項：對 state ConfigMap 的 `get`（Vector chart 建的 Role）；對索引與它列出的那些名字的 `get`（threshold-exporter chart 建的 Role，因為名字只有掛載它們的那張 chart 寫得出來）；對自己 namespace 裡唯一一個輸出 ConfigMap（`<vector>-projection`）的 `get` 與 `update`。Vector DaemonSet 的 service account 不讀任何 ConfigMap。
 - **產生什麼**：chart 把 Vector 設定渲染成樣板，VRL 與路由條件全寫在樣板裡，租戶資料的位置是佔位符（租戶 → AccountID、租戶 → 自選欄位兩張對照表）。產生器只填資料、不寫邏輯；多一個租戶只多對照表裡的一項。
-- **寫到哪裡**：結果寫進輸出 ConfigMap 的 `vector.yaml`，同一次寫入一併更新 `accounts.json`（寫過的每一組租戶 → AccountID）與註記 `dynamic-alerting.io/log-projection-config-hash`。寫入對讀到的 resourceVersion 做 Update，也就是 compare-and-swap；結果與已存的相同就不寫。chart 渲染這個 ConfigMap 時不帶資料，`helm upgrade` 或 GitOps 同步不會蓋掉產生器寫的內容。
+- **寫到哪裡**：結果寫進輸出 ConfigMap 的 `vector.yaml`，同一次寫入一併更新 `accounts.json`（寫過的每一組租戶 → AccountID）與註記 `dynamic-alerting.io/log-projection-config-hash`。寫入對讀到的 resourceVersion 做 Update，也就是 compare-and-swap（先比對版本、相同才寫入）；結果與已存的相同就不寫。chart 渲染這個 ConfigMap 時不帶資料，`helm upgrade` 或 GitOps 同步不會蓋掉產生器寫的內容。
 - **怎麼生效**：每個 Vector Pod 把輸出 ConfigMap 整個掛成 `/etc/vector` 目錄（不用 subPath：以 subPath 掛的檔案不會隨 ConfigMap 更新），以 `--watch-config-method=poll` 每 `logProjection.watchPollIntervalSeconds`（預設 15 秒）檢查一次。一次變更的生效時間是產生器的間隔，加上 kubelet 同步 ConfigMap 的延遲（約一分鐘），再加上一次 poll 間隔。
 - **怎麼確認 Vector 載入了**：新設定無效時 Vector 拒絕載入、繼續跑舊設定，而且不輸出失敗計數，所以比對雜湊。產生器把整份設定 SHA-256 的前 16 個十六進位字元填進樣板的 `__DA_CONFIG_HASH__`；每個 Vector Pod 輸出 `vector_projection_config_info{config_hash}`（它正在跑的設定），產生器輸出 `da_log_projection_config_info{config_hash}`（ConfigMap 裡的設定）。某個 Pod 連續 10 分鐘沒有帶產生器那個雜湊的序列，`LogProjectionConfigNotLoaded` 告警。這個比對讀 Vector 的指標，所以 `logProjection.enabled` 需要 `metrics.enabled`，沒開時 chart 渲染失敗。
 - **出錯時往哪邊錯**：輸入讀不到或不能用，不寫、沿用上一份；結果裡某租戶的號碼與 `accounts.json` 記錄的不同、或某號碼記錄上屬於別的租戶，整次拒收（帳本不會這樣變，出現就代表讀到的不是帳本）。輸出 ConfigMap 還沒有任何設定、又沒有可用的輸入時，才寫出不含任何租戶的設定（只有 `0:0`）。產生器停擺時，每個 Vector Pod 照舊跑最後一份設定。這些情形各有 `LogProjection*` 告警。
@@ -261,7 +261,7 @@ VictoriaLogs 的查詢端點逐一列名放行，不用前綴比對。`helm/fede
 ### 稽核
 
 - **資料面（誰查了哪些日誌）**：gateway 的存取日誌 JSON，與 ADR-020 同一份格式，`account_id` 欄位有值（以及 `token_id`、LogsQL 查詢、狀態碼、耗時）。聚合指標是 `tenant_log_query_requests_total`。
-- **控制面（誰授權、改了什麼）**：token 的生命週期在 token store ConfigMap；AccountID 配發與可見度選擇寫 tenant-api 的 `state_write` 稽核日誌。
+- **控制面（誰授權、改了什麼）**：token 的生命週期在 token store ConfigMap；AccountID 配發與可見度選擇的變更記在 state store 的 `state_write` 稽核日誌（見 [ADR-300 §稽核](./300-runtime-state-lives-in-a-configmap-state-store.md)）。
 - `TenantLogQueryRejectionRateAnomaly`（`warning`）：某個 AccountID 10 分鐘內被拒的比例超過 50%、且被拒速率超過約每分鐘 1 次，持續 15 分鐘。稽核列只有數值 `account_id`、沒有租戶名稱，所以不像 ADR-020 的告警那樣以 `tenant_metadata_info` 限縮到仍存在的租戶，改用速率下限避免閒置租戶的單次異常觸發。
 - 投影管線另有告警：`TenantProjectionMappingErrors`（淨化時執行錯誤而丟列）、`TenantProjectionStampMissing` 等，處置見 [`platform-log-aggregation-runbook.md`](../internal/platform-log-aggregation-runbook.md) §8。
 
@@ -279,7 +279,7 @@ AccountID 是租戶在日誌庫裡的分區編號，一個 uint32。兩個租戶
 | 規則 | 理由 |
 |---|---|
 | **從 1000 起單調遞增、永不回收** | 0 是平台分區（沒有 `AccountID` header 的請求落在這裡），1–999 保留給平台自己的串流。退租後若把同一個號碼配給新租戶，而舊日誌還在保留期內，新租戶就讀得到前租戶的日誌；所以退租不刪配發 |
-| **紀錄在帳本** | 帳本 `_account_registry.yaml` 記下 `next_account_id`（下一個要發的號碼）與 `tenant_id` → `account_id` 的配發表，存在 tenant-api 的 state store（Kubernetes 上是 `tenant-api-state` ConfigMap，單機是一個目錄）。每次配發在 compare-and-swap 內對最新帳本計算，並行配發不重號也不掉號；每次寫入記一筆 `state_write` 稽核日誌。帳本沒有 git 歷史 |
+| **紀錄在帳本** | 帳本 `_account_registry.yaml` 記下 `next_account_id`（下一個要發的號碼）與 `tenant_id` → `account_id` 的配發表，存在 tenant-api 的 state store（沒有 git 歷史；儲存、寫入一致性與稽核見 [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)）。每次配發都在同一次 compare-and-swap 內對最新帳本計算，所以並行配發不重號也不掉號 |
 | **不用雜湊映射** | 把字串 `tenant_id` 雜湊成 uint32（例如 FNV-1a）有生日悖論碰撞，兩個租戶撞到同一個號碼就是外洩。一律由帳本發號；不引入外部資料庫，ConfigMap 是叢集原生物件，uint32 的約 40 億個值也夠用 |
 | **JWT 放數值 claim** | gateway 直接讀 claim 寫成 header |
 
@@ -307,7 +307,7 @@ AccountID 是租戶在日誌庫裡的分區編號，一個 uint32。兩個租戶
 
   已有號碼的租戶照常取得原號碼。
 
-**還原備份一律經 `tenant-api state restore`**，帳本只合併、不覆蓋：配發取現行帳本、備份、有效日誌 token 三者的聯集。`next_account_id` 取下列最大值，只升不降：現行計數器、備份計數器加上安全邊際、聯集中最大號碼 + 1、高水位 + 1。安全邊際預設是 conf.d 租戶數的兩倍、至少 10000，可用 `--account-id-margin` 指定。它涵蓋「兩份 ConfigMap 一起從同一份備份還原」：這時高水位與 token 紀錄也一樣舊，備份之後配發的號碼沒有任何地方記得，只能整段跳過（etcd 還原快照時用 `--bump-revision` 把版本號往前跳一大段，處理的是同一個問題）。邊際加在備份的計數器上，所以同一份備份還原兩次，第二次不會再變。帳本空白但高水位還在（重新安裝）時，用 `state restore --no-backup` 只合併現行帳本、token 與高水位。
+**還原備份一律經 `tenant-api state restore`**（操作與其他紀錄怎麼還原見 [ADR-300 §備份與還原](./300-runtime-state-lives-in-a-configmap-state-store.md)），帳本只合併、不覆蓋：配發取現行帳本、備份、有效日誌 token 三者的聯集。`next_account_id` 取下列最大值，只升不降：現行計數器、備份計數器加上安全邊際、聯集中最大號碼 + 1、高水位 + 1。安全邊際預設是 conf.d 租戶數的兩倍、至少 10000，可用 `--account-id-margin` 指定。它涵蓋「兩份 ConfigMap 一起從同一份備份還原」：這時高水位與 token 紀錄也一樣舊，備份之後配發的號碼沒有任何地方記得，只能整段跳過（etcd 還原快照時用 `--bump-revision` 把版本號往前跳一大段，處理的是同一個問題）。邊際加在備份的計數器上，所以同一份備份還原兩次，第二次不會再變。帳本空白但高水位還在（重新安裝）時，用 `state restore --no-backup` 只合併現行帳本、token 與高水位。
 
 **範例**：
 
@@ -327,7 +327,7 @@ allocations:               allocations:
 
 ### 這套檢查擋不住的
 
-- **直接編輯 ConfigMap。** 能直接改 `tenant-api-state` 或 token store ConfigMap 的人，可以把計數器或高水位改小，上述檢查都察覺不到。chart 的 Role 以 `resourceNames` 只給 tenant-api 的 ServiceAccount 對這兩個物件的 get／update；其他能改 ConfigMap 的人由叢集自己的 RBAC 決定。
+- **直接編輯 ConfigMap。** 能直接改 `tenant-api-state` 或 token store ConfigMap 的人，可以把計數器或高水位改小，上述檢查都察覺不到。誰有這個權限見 [ADR-300 §RBAC 邊界](./300-runtime-state-lives-in-a-configmap-state-store.md)。
 - **高水位第一次建立時以當下的帳本為基準。** 高水位落後於帳本時只會往上補齊；建立當下帳本若已經倒退，這套檢查救不回來。
 - **安全邊際是估計。** 兩份 ConfigMap 一起從同一份備份還原時，只有在備份之後配發的號碼數不超過邊際時才安全。
 - **跳號後的租戶可能換號碼。** 帳本剛好倒退一次寫入時，被倒退掉的租戶下次要 token 會拿到新號碼，舊號碼保留不重發。這是身分漂移（同一個租戶前後兩個 AccountID，舊分區的日誌不再查得到），不是外洩。
@@ -409,7 +409,7 @@ ProjectID: 0
 
 ### tenant-api 寫入帳本時，順便寫出 Vector 的設定
 
-那是兩次寫入，兩次之間會不一致；tenant-api 多副本時，較舊的副本可能把衍生的 ConfigMap 寫回舊版本；tenant-api 對 state ConfigMap 以外的物件沒有寫入權限，還得擴權。帳本有號碼也不代表要投影，conf.d 的旗標得由 tenant-api 一起判讀。不採用。
+tenant-api 只寫自己的紀錄，衍生設定由讀取端轉換；理由（兩次寫入會不一致、要替 tenant-api 擴權）見 [ADR-300 §控制面寫、資料面讀](./300-runtime-state-lives-in-a-configmap-state-store.md)。而且帳本有號碼也不代表要投影，conf.d 的旗標得由 tenant-api 一起判讀。不採用。
 
 ### tenant-api 以內部端點提供投影結果
 
@@ -434,5 +434,6 @@ tenant-api 的 conf.d 只在開機時複製一次，之後的變更讀不到；�
 - [ADR-009](./009-tenant-manager-crud-api.md)：tenant-api 的端點慣例。
 - [ADR-028](./028-federation-revocation-tamper-evidence.md)：撤銷紀錄被竄改的偵測，同樣用 Vector 與 VictoriaLogs。
 - [ADR-042](./042-immutable-configmap-shards.md)：conf.d 切成多個不可變 ConfigMap。
+- [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)：帳本與可見度選擇所在的 state store：寫入一致性、RBAC、稽核、備份與還原。
 - [`platform-log-aggregation-runbook.md`](../internal/platform-log-aggregation-runbook.md)：Vector／VictoriaLogs 維運；[`log-visibility-2tier-catalogue.md`](../internal/log-visibility-2tier-catalogue.md)：租戶可見的類別與欄位；[`tenant-log-query.md`](../integration/tenant-log-query.md)：租戶上手指南。
 - 實作位置：`helm/federation-gateway/`（`files/revoked_check.lua`、`files/query_limit.lua`、`files/envoy.yaml`）、`helm/vector/`（`templates/configmap.yaml` 的租戶投影樣板與蓋章檢查，`templates/deployment-log-projection.yaml`、`templates/configmap-log-projection.yaml`、`templates/rbac-log-projection.yaml`，`tests/projection_tests.yaml` 與 `tests/projection-fixture/`）、`helm/victorialogs/`、`rule-packs/rule-pack-platform.yaml`、`components/tenant-api/internal/federation/`（`account/` 配發、`logprojection/` 產生器、`logvis/` 可見度選擇）、`components/tenant-api/internal/handler/federation/`、`components/tenant-api/cmd/server/`（`logproj_cmd.go`、`state_cmd.go`）。

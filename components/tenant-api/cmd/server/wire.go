@@ -1,6 +1,6 @@
 package main
 
-// PR-mode backend bootstrap (ADR-011).
+// PR-mode backend bootstrap (ADR-009).
 //
 // `direct` write-back is the boring default — no platform integration
 // at all. The two PR-mode variants (GitHub PRs, GitLab MRs) each need

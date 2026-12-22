@@ -1,4 +1,4 @@
-# tenant-api's access to its state store (#2856): get + update on the one
+# tenant-api's access to its state store (ADR-300): get + update on the one
 # state ConfigMap. resourceNames pins the grant to that object — a
 # compromised pod cannot enumerate or rewrite any other ConfigMap.
 apiVersion: rbac.authorization.k8s.io/v1

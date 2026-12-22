@@ -518,7 +518,7 @@ Tests that hold these behaviors:
 
 ## Related
 
-- [ADR-023 tenant-api write plane: the single-writer invariant](./023-write-plane-single-writer-invariant.md)
+- [ADR-023 tenant-api write plane: the single-writer invariant](./023-write-plane-single-writer-invariant.en.md)
 - [ADR-037 config-diff compares the rendered output](./037-config-diff-compares-rendered-output.en.md)
 - [ADR-038 keys no reader reads are judged by measurement](./038-unread-keys-judged-by-readers.en.md)
 - Design discussion and measurements: [#2766](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2766) (the semantic layer), [#2486](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2486) (the switch and the write criterion), [#2858](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2858) (the syntax layer)

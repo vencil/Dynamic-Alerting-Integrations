@@ -14,7 +14,7 @@ Prometheus engine against a synthetic `user_threshold` fixture with hand-compute
 golden expectations. If someone edits a covered query and changes its semantics the
 golden fails; if they rename/remove a covered panel the lookup fails (drift-aware).
 
-A11Y (ADR-012 / WCAG 1.4.1): a separate pure-JSON check asserts the two colour-coded
+A11Y (WCAG 1.4.1): a separate pure-JSON check asserts the two colour-coded
 stat panels encode their tier/state with a symbol + text (Grafana value mappings),
 not background colour alone — it needs no promtool and runs everywhere.
 
@@ -228,11 +228,11 @@ def test_dashboard_is_valid_grafana_shape():
             assert not overlap, f"gridPos overlap: {at!r} <> {bt!r}"
 
 
-# ── ADR-012 / WCAG 1.4.1: severity & state must NOT be colour-only ──────────
+# ── WCAG 1.4.1: severity & state must NOT be colour-only ──────────
 # The two colour-coded stat panels convey a tier (sample adequacy) / state
 # (outliers present) that a red-green-colourblind operator cannot read from the
 # background alone. They MUST carry that signal in a non-colour channel — a
-# Unicode symbol + words via Grafana value mappings (ADR-012 pattern: symbol +
+# Unicode symbol + words via Grafana value mappings (design-system-guide §3.7: symbol +
 # text + colour, never colour alone). Codified here so the a11y fix can't
 # silently regress; pure JSON, so it runs even where promtool is absent.
 _A11Y_SYMBOLS = ("✓", "⚠", "❌", "✗", "✅", "🟢", "🟡", "🔴")
@@ -253,7 +253,7 @@ def _mapping_texts(panel: dict) -> list[str]:
 
 
 def test_colour_coded_panels_carry_noncolour_severity_channel():
-    """ADR-012 / WCAG 1.4.1: the colour-coded stat panels encode their tier/state
+    """WCAG 1.4.1: the colour-coded stat panels encode their tier/state
     with a symbol + text (value mappings), not background colour alone — and EVERY
     colour tier (threshold step) must have a symbol-bearing counterpart, so no state
     (including the alarming one) is left distinguished by colour alone."""
@@ -266,7 +266,7 @@ def test_colour_coded_panels_carry_noncolour_severity_channel():
         texts = _mapping_texts(panel)
         assert texts, (
             f"panel {panel['title']!r} is colour-coded but has NO value mappings — "
-            f"tier/state is colour-only (ADR-012 / WCAG 1.4.1 violation)"
+            f"tier/state is colour-only (WCAG 1.4.1 violation)"
         )
         symbol_texts = [t for t in texts if any(sym in t for sym in _A11Y_SYMBOLS)]
         n_steps = len(
@@ -276,5 +276,5 @@ def test_colour_coded_panels_carry_noncolour_severity_channel():
         assert len(symbol_texts) >= n_steps, (
             f"panel {panel['title']!r}: {len(symbol_texts)} symbol-bearing mapping text(s) "
             f"{symbol_texts!r} for {n_steps} colour tiers — a state (e.g. the alarming one) "
-            f"is still distinguished by colour alone (ADR-012 / WCAG 1.4.1)"
+            f"is still distinguished by colour alone (WCAG 1.4.1)"
         )

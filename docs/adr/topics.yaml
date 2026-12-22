@@ -24,7 +24,7 @@ topics:
     range: [300, 399]
     zh: tenant-api
     en: tenant-api
-    issued: 299
+    issued: 300
   - id: deployment
     range: [400, 499]
     zh: 部署、多叢集與租戶聯邦
