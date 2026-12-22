@@ -145,8 +145,8 @@ Also shipped, not counted: `RedisHighKeyEvictions`, `RedisLowHitRatio`
 |---|---|---|
 | Availability | Server down | `MongoDBDown`, `MongoDBClusterDown` |
 | Availability | Replica set has no primary | `MongoDBNoPrimary` |
-| Availability | Replica set member unhealthy | **To add**: `mongodb_members_health` |
-| Availability | Primary changed | **To add**: `mongodb_members_electionTime` |
+| Availability | Replica set member unhealthy | **To add**: `mongodb_rs_members_health` |
+| Availability | Primary changed | **To add**: `mongodb_rs_myState` |
 | Capacity exhaustion | Connections near the limit | `MongoDBConnectionSaturation`, `MongoDBHighConnections` |
 | Data safety | Replication lag | `MongoDBReplicationLag` |
 | Data safety | Oplog window too short for a lagging member to catch up | **To add**: `mongodb_mongod_replset_oplog_head_timestamp, mongodb_mongod_replset_oplog_tail_timestamp` |

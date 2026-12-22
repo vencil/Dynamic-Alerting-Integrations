@@ -125,8 +125,8 @@ packs:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [MongoDBDown, MongoDBClusterDown]}
       - {id: no-primary, class: availability, zh: replica set 沒有 primary, en: Replica set has no primary, alerts: [MongoDBNoPrimary]}
-      - {id: member-unhealthy, class: availability, zh: replica set 成員不健康, en: Replica set member unhealthy, planned: "mongodb_members_health"}
-      - {id: primary-changed, class: availability, zh: primary 換人, en: Primary changed, planned: "mongodb_members_electionTime"}
+      - {id: member-unhealthy, class: availability, zh: replica set 成員不健康, en: Replica set member unhealthy, planned: "mongodb_rs_members_health"}
+      - {id: primary-changed, class: availability, zh: primary 換人, en: Primary changed, planned: "mongodb_rs_myState"}
       - {id: connections, class: capacity, zh: 連線數接近上限, en: Connections near the limit, alerts: [MongoDBConnectionSaturation, MongoDBHighConnections]}
       - {id: replication-lag, class: data-safety, zh: 複寫落後, en: Replication lag, alerts: [MongoDBReplicationLag]}
       - {id: oplog-window, class: data-safety, zh: oplog 保留時間不足以讓落後的成員追上, en: Oplog window too short for a lagging member to catch up, planned: "mongodb_mongod_replset_oplog_head_timestamp, mongodb_mongod_replset_oplog_tail_timestamp"}

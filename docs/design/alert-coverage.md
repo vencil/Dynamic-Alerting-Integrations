@@ -145,8 +145,8 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 |---|---|---|
 | 可用性 | 服務連不上 | `MongoDBDown`, `MongoDBClusterDown` |
 | 可用性 | replica set 沒有 primary | `MongoDBNoPrimary` |
-| 可用性 | replica set 成員不健康 | **待補**：`mongodb_members_health` |
-| 可用性 | primary 換人 | **待補**：`mongodb_members_electionTime` |
+| 可用性 | replica set 成員不健康 | **待補**：`mongodb_rs_members_health` |
+| 可用性 | primary 換人 | **待補**：`mongodb_rs_myState` |
 | 容量耗盡 | 連線數接近上限 | `MongoDBConnectionSaturation`, `MongoDBHighConnections` |
 | 資料安全 | 複寫落後 | `MongoDBReplicationLag` |
 | 資料安全 | oplog 保留時間不足以讓落後的成員追上 | **待補**：`mongodb_mongod_replset_oplog_head_timestamp, mongodb_mongod_replset_oplog_tail_timestamp` |
