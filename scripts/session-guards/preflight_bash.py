@@ -59,8 +59,7 @@ TAG = "preflight"
 # remediation message; false negatives let damage through.
 _MOUNT_PATH_RE = re.compile(
     r"(?:"
-    r"/sessions/[^\s/]+/mnt/"             # Cowork sandbox legacy
-    r"|/workspaces/vibe-k8s-lab/"         # Dev container mount
+    r"/workspaces/vibe-k8s-lab/"          # Dev container mount
     r"|/c/Users/[^\s/]+/vibe-k8s-lab/"    # Git Bash POSIX path
     r"|[Cc]:[\\/]+Users[\\/]+[^\s\\/]+[\\/]+vibe-k8s-lab[\\/]+"  # Windows native
     r")"

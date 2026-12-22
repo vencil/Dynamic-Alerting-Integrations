@@ -8,8 +8,8 @@ lang: zh
 ---
 # GitHub Release — 操作手冊 (Playbook)
 
-> AI Agent 透過 Cowork VM + Windows MCP 執行 git push、建立 GitHub Release 的流程與限制。
-> **相關文件：** [Testing Playbook](testing-playbook.md) | [Windows-MCP Playbook](windows-mcp-playbook.md)
+> AI Agent 在 Dev Container 裡推 tag、建立 GitHub Release 的流程與限制。git 與 GitHub API 都在同一個 shell 做，GitHub API 一律走 `gh`。
+> **相關文件：** [Testing Playbook](testing-playbook.md) | [Windows-MCP Playbook](windows-mcp-playbook.md)（只在 Windows 逃生門的情境用得到）
 
 ### Quick Action Index
 
@@ -31,18 +31,13 @@ lang: zh
 - Git commit message、PR body、Release body
 - 腳本內 hardcoded 字串
 
-Token 只能存在 VM 的 `~/.git-credentials` 和 `~/.bashrc`（session 結束即消失）。
+Token 只交給 `gh auth login`，由 `gh` 自己保管；git 經 `gh auth setup-git` 借用同一份認證，不另寫 `~/.git-credentials`。
 
-## 環境限制
+## 執行環境
 
-| 操作 | Cowork VM | Windows MCP |
-|------|-----------|-------------|
-| `git push` / `git tag` | ✅ HTTPS 直連 github.com | ✅ 但不必要 |
-| GitHub API (create release) | ❌ sandbox proxy 擋 `api.github.com` | ✅ PowerShell `Invoke-RestMethod` |
-| `gh` CLI 安裝 | ❌ `github.com` 下載被 403 | ✅ 但非必要 |
-| `ghapi` Python library | ✅ 可安裝，但 API 呼叫被擋 | N/A |
+發版在 Dev Container 裡做（開發的主路徑）：`git push`、推 tag 與 GitHub API（`gh release`、`gh api`）都在同一個 shell。Step 2.5 的 `make pre-tag` 需要 docker（buildx）、trivy 與 `gh` 都在 PATH 上，Dev Container 三者都有（`gh` 由 `.devcontainer/devcontainer.json` 的 github-cli feature 提供，#5079；容器是那之前建的要先 rebuild）。
 
-**結論：** git 操作在 Cowork VM 做，GitHub API 操作透過 Windows MCP 做。
+Claude Code 的雲端 session 不適合發版：它沒有可用的 docker daemon，也沒有 trivy，跑不了 `make pre-tag`。Windows 逃生門（`make win-commit`）只在 FUSE 卡死時用來 commit／push，不用來發版。
 
 ## Distribution Artifacts
 
@@ -73,20 +68,20 @@ chart 的發佈狀態記在 `scripts/tools/lint/check_chart_pull_surface.py`（#
 
 > **注意：** 沒有 `workflows` scope 的 PAT 可以 push 一般程式碼，但 push 含 `.github/workflows/` 變更的 commit 會被 reject：`refusing to allow a Personal Access Token to create or update workflow ... without workflow scope`。
 >
-> GitHub Release 由 CI workflow（`release.yaml`）的 `GITHUB_TOKEN` 建立，或由 Agent 透過 Windows MCP + 使用者 PAT 建立。若 PAT 未包含 Contents write，CI 的 `packages: write` 也足以推送 image/chart。
+> GitHub Release 由 CI workflow（`release.yaml`）的 `GITHUB_TOKEN` 建立，或由 Agent 在 Dev Container 用 `gh release create`（使用者 PAT）建立。若 PAT 未包含 Contents write，CI 的 `packages: write` 也足以推送 image/chart。
 
-設定流程（在 Cowork VM 內）：
+設定流程（在 Dev Container 內）：
 
 ```bash
-# 使用者提供 token 後，Agent 執行：
-git config --global credential.helper store
-echo "https://<USERNAME>:<TOKEN>@github.com" > ~/.git-credentials
-export GITHUB_TOKEN=<TOKEN>
+gh auth login        # 使用者自己貼 token，不經 Agent 轉手
+gh auth setup-git    # git 走 gh 的認證
 ```
+
+⚠️ `gh` 的認證分使用者存：用之後跑 `make pre-tag`、推 tag 的**同一個身分**登入。`make dc-run` 與裸 `docker exec` 進容器是 root，VS Code 終端機是 `vscode`；在一邊登入，另一邊仍是未登入，`make pre-tag` 的 draft-advisory-check 會 fail-closed。
 
 驗證：
 ```bash
-git push --dry-run origin main   # 應回 "Everything up-to-date"
+gh auth status                   # 應顯示已登入與 token 的 scope
 git ls-remote --heads origin     # 應列出 remote branches
 ```
 
@@ -215,7 +210,7 @@ git push origin v<PLATFORM>
 
 ### Step 3.5: 起草 release body（Readiness statement template）
 
-GitHub Release page 是客戶下載 binary 必經的入口；release body 兼任「**v\<MAJOR\>.\<MINOR\>.0** readiness statement」— 不在 repo 內另開 `release-readiness/*.md` 避免文件碎片化。**本 template 為版號中性（version-agnostic）**，套用於 v2.x、v3.x、v4.x 以及未來所有 major / minor release（patch / hotfix release 用簡化版只列「what changed」）。每次 release 從以下 skeleton 拼出 `$bodyText`，貼進 Step 4 的 PowerShell payload。
+GitHub Release page 是客戶下載 binary 必經的入口；release body 兼任「**v\<MAJOR\>.\<MINOR\>.0** readiness statement」— 不在 repo 內另開 `release-readiness/*.md` 避免文件碎片化。**本 template 為版號中性（version-agnostic）**，套用於 v2.x、v3.x、v4.x 以及未來所有 major / minor release（patch / hotfix release 用簡化版只列「what changed」）。每次 release 從以下 skeleton 拼出 body 檔（例如 `.build/release-body.md`），交給 Step 4 的 `--notes-file`。
 
 **為什麼是 release body 不是 repo 檔案：**
 - Repo 已有 `CHANGELOG.md`、`docs/internal/v*-planning-archive.md`、各 feature 的 `docs/api/*` 與 `docs/design/*`；新開 `release-readiness/*.md` 會把「掌握全貌」的入口又切碎一次
@@ -280,40 +275,21 @@ See [CHANGELOG.md `### v<MAJOR>.<MINOR>.<PATCH>`](https://github.com/vencil/Dyna
 - **「Known limits」每條都要有 issue 或 docs/api anchor** — 沒有 anchor 的 known limit 等於「我們知道但沒人接手」，先開 issue 再寫 release notes
 - **「Deferred to next release」一律連 GitHub issue** — 不連 maintainer-local gitignored planning archive (`v*-planning-archive.md`)；沒 issue 的就先開 issue
 - **Major bump 額外要求**：v(X+1).0.0 必須在 «Upgrade notes» 列出所有 breaking change（不允許「No breaking changes」）；建議 §What's verified 加一條 migration-test 證據（例：`v(X).Y.Z → v(X+1).0.0` 升級腳本端到端測過）
-- **CJK / `&` 字元**：透過 PowerShell `ConvertTo-Json` + UTF8 Bytes（Step 4 方法 B）送 — 別用方法 A 拼字串
+- **CJK / `&` 字元**：body 一律寫成 UTF-8 檔、用 `--notes-file` 傳，不要塞進命令列字串
 
 **範例填法：** v2.8.0 readiness draft（在 v2.8.0 tag 前準備）— 主題「Customer-ready baseline + Phase B hardening」、verified 包含 RBAC tenant-scoped authz / rate limit / X-Request-ID echo、known limits 連到 issue #134（C4 body validation）+ tenant-api-hardening §5.2-5.3、deferred 連到 issue #127 / #128 / #134 / #67 + 為 Track D/E/F + onboarding 補開 meta-issue 後連過去。對 v3.0.0 / v4.0.0 等 major bump 用同 skeleton，只是 «Upgrade notes» 欄位會比較肥（每條 breaking change 一行）+ «Deferred» 標題改 «v\<NEXT-MAJOR\>.0.0»。
 
-### Step 4: 建立 GitHub Release（透過 Windows MCP）
+### Step 4: 建立 GitHub Release（`gh release create`）
 
-因 Cowork VM 無法存取 `api.github.com`，透過 Windows MCP PowerShell 建立。
+```bash
+# body 先寫成檔（Step 3.5 的草稿），用 --notes-file 傳，CJK 與多行都不必另外處理編碼
+gh release create v1.9.0 --title "v1.9.0 — 遷移全鏈自動化" --notes-file .build/release-body.md
 
-**⚠️ Repo 名稱：** GitHub 已從 `vibe-k8s-lab` 重導至 `Dynamic-Alerting-Integrations`。git push 有自動重導，但 **API URL 必須用新名稱**，否則回空結果。
-
-**PowerShell JSON 兩種可靠做法：**
-
-```powershell
-$token = "<TOKEN>"
-$headers = @{ "Authorization" = "token $token"; "Accept" = "application/vnd.github+json" }
-
-# 方法 A：單行字串 — 適合短 body、純 ASCII
-$b = '{"tag_name":"v1.8.0","name":"Release Title","body":"short notes","draft":false,"prerelease":false}'
-Invoke-RestMethod -Uri $url -Method Post -Headers $headers -Body $b
-
-# 方法 B：ConvertTo-Json + UTF8 Bytes — 適合長 body、CJK 字元
-$payload = @{
-    tag_name = "v1.9.0"
-    name = "v1.9.0 — 遷移全鏈自動化"
-    body = $bodyText   # 可用 @"..."@ heredoc 賦值
-    draft = $false
-    prerelease = $false
-} | ConvertTo-Json -Depth 3
-Invoke-RestMethod -Uri $url -Method Post -Headers $headers `
-    -Body ([System.Text.Encoding]::UTF8.GetBytes($payload)) `
-    -ContentType "application/json; charset=utf-8"
+# Release 已存在（陷阱 #11）時改用 edit
+gh release edit v1.9.0 --title "..." --notes-file .build/release-body.md
 ```
 
-> **方法 B 關鍵：** 必須用 `[System.Text.Encoding]::UTF8.GetBytes()` 轉換 body，並顯式指定 `charset=utf-8`，否則 CJK 字元會被 PowerShell 以系統 codepage 編碼導致亂碼。`&` 字元在 `ConvertTo-Json` 中會被正確 escape。
+**⚠️ Repo 名稱：** GitHub 已從 `vibe-k8s-lab` 重導至 `Dynamic-Alerting-Integrations`。git push 有自動重導，但 **API URL 必須用新名稱**，否則回空結果。
 
 ### Step 4.5: Bench baseline 自動 attach（issue #60 Phase 1 acceptance #6, 2026-04-26）
 
@@ -336,13 +312,13 @@ gh release upload v2.8.0 .build/bench-baseline.txt --clobber
 
 ### Step 5: 驗證
 
-```powershell
-# CI workflow 狀態（Windows MCP）
-Invoke-RestMethod -Uri "https://api.github.com/repos/vencil/Dynamic-Alerting-Integrations/actions/runs?per_page=3" -Headers $headers
+```bash
+# CI workflow 狀態
+gh api "repos/vencil/Dynamic-Alerting-Integrations/actions/runs?per_page=3" --jq '.workflow_runs[] | [.name, .head_branch, .status, .conclusion] | @tsv'
 
 # Release 確認（含 bench-baseline asset）
-Invoke-RestMethod -Uri "https://api.github.com/repos/vencil/Dynamic-Alerting-Integrations/releases/latest" -Headers $headers
-# 預期 .assets[] 應該包含 bench-baseline-<tag>.txt（自 issue #60 closure 起）
+gh api repos/vencil/Dynamic-Alerting-Integrations/releases/latest --jq '.tag_name, .assets[].name'
+# 預期 assets 應該包含 bench-baseline-<tag>.txt（自 issue #60 closure 起）
 
 # ⚠️ Packages 查詢需要 PAT 有 packages:read scope
 # 若 403 "Resource not accessible"，package 仍可能已成功推送（CI 用 GITHUB_TOKEN 有 packages:write）
@@ -439,7 +415,7 @@ bash smoke.sh   # 需 curl + jq
 
 ## 已知陷阱
 
-> **環境層陷阱**（Docker exec、PowerShell 編碼、MCP timeout 等）集中在 [Windows-MCP Playbook § 已知陷阱速查](windows-mcp-playbook.md#已知陷阱速查)。本表僅列 Release 流程專屬的陷阱。
+> **Windows 逃生門的環境層陷阱**（Docker exec、PowerShell 編碼、MCP timeout 等）集中在 [Windows-MCP Playbook § 已知陷阱速查](windows-mcp-playbook.md#已知陷阱速查)。本表僅列 Release 流程專屬的陷阱。
 
 ### PAT 權限矩陣
 
@@ -454,24 +430,24 @@ bash smoke.sh   # 需 curl + jq
 
 | # | 陷阱 | 解法 |
 |---|------|------|
-| 1 | Cowork VM 無法存取 `api.github.com` | GitHub API 操作改走 Windows MCP。詳見 [Windows-MCP Playbook #31](windows-mcp-playbook.md) |
-| 2 | `gh` CLI 無法安裝（github.com 403） | 用 Windows MCP PowerShell 直接呼叫 REST API |
+| 1 | ~~Cowork VM 無法存取 `api.github.com`~~ | 🗄️ 已退役：Cowork VM 不再作為工作環境，發版改在 Dev Container 用 `gh`（見 [§執行環境](#執行環境)） |
+| 2 | ~~`gh` CLI 無法安裝（github.com 403）~~ | 🗄️ 已退役：同 #1，Dev Container 由 github-cli feature 提供 `gh` |
 | 3 | CI 未觸發 | 確認 tag 格式：`exporter/v*`（exporter）、`tools/v*`（da-tools）。`v*` 不觸發 build |
 | 4 | Chart.yaml 版號不匹配 exporter tag | CI 有 version gate；先 `make version-check` |
-| 5 | Token 洩漏到 repo | **嚴格禁止** — 只存 `~/.git-credentials`，session 結束消失 |
+| 5 | Token 洩漏到 repo | **嚴格禁止** — 只交給 `gh auth login`，見本文開頭的〈安全規則〉 |
 | 6 | API URL 用舊 repo 名 `vibe-k8s-lab` | git push 有重導，但 **REST API 必須用 `Dynamic-Alerting-Integrations`**。詳見 [Windows-MCP Playbook #24](windows-mcp-playbook.md) |
 | 7 | PAT 無 `packages:read` → 查不到 packages | 不代表 push 失敗（CI 用 `GITHUB_TOKEN`）；瀏覽器驗證 |
 | 8 | `bump_docs.py` 更新 da-tools 版號但沒推 tag | 每次 release 後用 `git diff` 檢查 da-tools code change（見上方檢查清單） |
 | 9 | ~~`v*` tag 觸發 exporter build~~ | 🗄️ 已歸檔（v* 不再觸發 CI）。詳見 [archive/lessons-learned.md](archive/lessons-learned.md) |
 | 10 | `replace_all` 批次改版號誤改跨元件版號 | 改完後 `bump_docs.py --check` 驗證；手動確認 exporter 版號未被誤改 |
-| 11 | Release `already_exists`（tag 已被 CI 或先前操作建立） | 先 GET `/releases/tags/<tag>` 取 `id`，再 PATCH `/releases/<id>` 更新 name + body |
+| 11 | Release `already_exists`（tag 已被 CI 或先前操作建立） | 改用 `gh release edit <tag> --title ... --notes-file ...`（Step 4） |
 | 12 | 合併版號時遺漏語義更新 | 全局 sed 改版號後，需手動校正：CHANGELOG（合併 section）、da-tools 版號表（Git Tag + 說明）、architecture 底部版本戳（日期 + 功能摘要 + CLI 命令數） |
-| 13 | 刪除遠端 tag 會連帶刪除關聯 Release | `git push origin :refs/tags/v*` 刪除 tag 後，GitHub 自動刪除該 tag 的 Release；重推 tag 後須重新 `POST /releases` 建立 |
+| 13 | 刪除遠端 tag 會連帶刪除關聯 Release | `git push origin :refs/tags/v*` 刪除 tag 後，GitHub 自動刪除該 tag 的 Release；重推 tag 後須重新 `gh release create` 建立 |
 | 14 | ⛔ 已發布的版號不能重打（[#3848](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3848)） | `release.yaml` 寫 registry 與 GitHub Release 只經 `scripts/tools/dx/release_publish.py`，它先檢查再發布：映像正式 tag 已存在而 `org.opencontainers.image.revision` 不是這次的 commit（或沒有這個 label）、chart 逐檔比對不同，job 失敗，什麼都不寫。修正 → 經 PR merge 進 main → **升版號、打新 tag**。同一個 commit 的 run 失敗（例如網路斷掉）直接 re-run：已發布的映像與 chart 會被認出來而跳過；Release 資產**不覆蓋**——全在就不傳、全不在就全傳，只有一部分（上傳中途斷掉）時 job 失敗，先用 `gh release delete-asset <tag> <name>` 刪掉已上傳的那幾個再 re-run（重 build 的封存檔 bytes 不同，不能混用）。只有該 tag 的每條 job 都**還沒發布任何東西**（例如全被 Trivy 擋在 promote 之前）才可刪 tag、在新 commit 上重打同名 tag（下一節）；刪 tag 會連帶刪 Release（#13），要重建 |
 | 15 | ~~`mkdocs gh-deploy` 連續失敗~~ | 🗄️ 已歸檔（workaround 已轉移至 Windows-MCP #29-30）。詳見 [archive/lessons-learned.md](archive/lessons-learned.md) |
 | 16 | `bump_docs.py` 漏網規則 | 每次 release 前先跑 `bump_docs.py --what-if` 審計所有規則。新增 component 時須同步加入版號線（`--tenant-api` 等） |
 | 17 | Rule Pack 計數混淆 | `rule-packs/` yaml 檔案數 ≠ pack 總數（後者另含 platform / liveness 等 ConfigMap-only pack）。**一律以 `platform-data.json` 的 `totals.packs` 為準，勿在文件寫死數字**（曾寫死 15，liveness 加入後即過期） |
-| 18 | Cowork VM mount 製造 phantom lock | 詳見 [Windows-MCP Playbook #27](windows-mcp-playbook.md)。Release 場景的 workaround：fresh `git clone --depth 1` 到暫存目錄做 tag 操作 |
+| 18 | ~~Cowork VM mount 製造 phantom lock~~ | 🗄️ 已退役：同 #1。Dev Container 若仍碰到 `.git/*.lock` 殘留，見 [Windows-MCP Playbook #27](windows-mcp-playbook.md) |
 | 19 | 新 component 上線遺漏版號工具 | 新增 component 時，除了 `release.yaml` 加 job，還須：① `bump_docs.py` 加版號線 ② `validate_docs_versions.py` 加規則 ③ Dockerfile base image 驗證 |
 | 20 | `latest` 可能倒退 | `latest` 指向「最後一個成功發布的 run」，不是最高版號：舊版號的延遲 re-run 或 backport 發布會把 `latest` 移回舊版（[#3848](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3848)）。發 backport 後若要 `latest` 回到最高版號，就再發一次最高版號線的新版 |
 
@@ -565,17 +541,15 @@ git push origin --delete ci/fix-docs-workflow-cli-drift  # 事後手動刪 paren
 # PR #4 會進入 synchronize 事件並跑完整 docs-ci（base=main 通過 branches filter）
 ```
 
-> **PowerShell 環境陷阱**（JSON body 編碼、CJK 亂碼、PSObject 序列化、長 body timeout、`Invoke-RestMethod` timeout、BOM 問題）統一見 [Windows-MCP Playbook § PowerShell REST API](windows-mcp-playbook.md#powershell-rest-apigithub-等) 及 [§ 長 Body 的建議做法](windows-mcp-playbook.md#長-body-的建議做法)。
-
 ## PR CI 診斷流程
 
-> **觸發情境**：Cowork VM proxy 封鎖 `api.github.com`（見 [Windows-MCP Playbook Pitfall #31](windows-mcp-playbook.md#已知陷阱速查)）**且** `gh` CLI 不在當下 shell PATH（#49）時，要從 Windows 側走 `curl.exe` + REST API 排查 PR 上的 check 失敗。`gh pr checks` 可用時仍優先走 `gh`。
+> **觸發情境**：`gh pr checks` 這類 porcelain 指令不能用、只剩 `gh api` REST 時（例如 Claude Code 雲端 session：GraphQL 與 porcelain 被擋，REST 可用），用下列 endpoint 排查 PR 上的 check 失敗。`scripts/tools/dx/diag_pr_ci.py <PR>` 已把整條鏈路包好，先用它。`gh pr checks` 可用時仍優先走 `gh pr checks`。
 >
-> **設計原則**：本節只列「`gh` 擋在外面時該打哪幾個 endpoint」；環境層陷阱（BOM / timeout / PATH / quoting）一律轉指到 windows-mcp-playbook 對應 pitfall row，避免 drift。
+> **設計原則**：本節只列「porcelain 不能用時該打哪幾個 endpoint」。
 
 ### 四段 REST API 排查鏈路
 
-所有 endpoint 都以 `https://api.github.com/repos/{owner}/{repo}` 為 base。用 Windows 側 `curl.exe -H "Authorization: Bearer $PAT" -H "Accept: application/vnd.github+json"` 呼叫。
+所有 endpoint 都以 `repos/{owner}/{repo}` 為 base，用 `gh api <path>` 呼叫。
 
 1. `GET /pulls/{pr_number}` — 讀回 `head.sha`（後續呼叫的 `{sha}`）+ `mergeable` + `mergeStateStatus`（值為 `DIRTY` 常見於 stacked PR base 被 squash-merge 後，見 [Windows-MCP Pitfall #56](windows-mcp-playbook.md#已知陷阱速查)）。
 2. `GET /commits/{sha}/check-runs` — 列出該 commit 上所有 check run。每個 run 有 `id` / `name` / `status` / `conclusion`。找 `conclusion == "failure"` 的 run。
@@ -588,28 +562,17 @@ git push origin --delete ci/fix-docs-workflow-cli-drift  # 事後手動刪 paren
 |---|------|------|
 | 24 | `GET /actions/jobs/{job_id}/logs` 回 403（即使 PAT 帶 `actions:read`） | 改呼 `/check-runs/{check_run_id}/annotations`；annotations 已收斂 human-readable 行級 error，多數情境夠用。要完整 raw log 只能透過 GitHub UI 下載 |
 | 25 | PowerShell 寫 commit message file 帶 BOM → commitlint 三層 fail | **✅ Codified（v2.8.0 PR #56）**：`scripts/tools/dx/pr_preflight.py::detect_commit_msg_bom()` BOM-first precedence 偵測 + 寫檔正解提示，commit-msg hook 直接 exit 1 擋下不流到 commitlint。寫檔正解：`[IO.File]::WriteAllText($p, $m, [Text.UTF8Encoding]::new($false))` 或 Git Bash `printf '%s\n' "$msg" > file`。原 RCA / recovery SOP → [`archive/automation-origins/trap-61-bom.md`](archive/automation-origins/trap-61-bom.md)（同 [Windows-MCP Pitfall #61](windows-mcp-playbook.md#已知陷阱速查)）|
-| 26 | `Invoke-RestMethod` timeout 60s → PR list 抓不完 | Desktop Commander MCP 對 PowerShell 有 60s 硬 timeout。改 `curl.exe --data-binary @file`（見 [Windows-MCP Pitfall #28](windows-mcp-playbook.md#已知陷阱速查)）；讀取 API 同樣用 `curl.exe` 吐到暫存檔再 `Get-Content \| ConvertFrom-Json` |
 | 27 | `gh pr checks` 的 JSON 沒有 `conclusion` 欄位 | 用 `bucket`（值：`pass` / `fail` / `pending` / `skipping`），見 [Windows-MCP Pitfall #50](windows-mcp-playbook.md#已知陷阱速查) |
-| 28 | `mergeStateStatus: DIRTY` 下 `on: pull_request` workflow 靜默不跑 | 不是 workflow 壞掉，是 GH 無法合成 merge-ref。Windows 側 `git rebase origin/main && git push --force-with-lease` 清掉重複 commits；詳見 [Windows-MCP Pitfall #56](windows-mcp-playbook.md#已知陷阱速查) |
+| 28 | `mergeStateStatus: DIRTY` 下 `on: pull_request` workflow 靜默不跑 | 不是 workflow 壞掉，是 GH 無法合成 merge-ref。`git rebase origin/main && git push --force-with-lease` 清掉重複 commits；詳見 [Windows-MCP Pitfall #56](windows-mcp-playbook.md#已知陷阱速查) |
 
-### 最小可用診斷範本（Windows 側 PowerShell）
+### 最小可用診斷範本
 
-```powershell
-$env:GH_TOKEN = (gh auth token)   # or 從 credential manager 取
-$base = "https://api.github.com/repos/OWNER/REPO"
-$pr   = 48
-$head = (curl.exe -s -H "Authorization: Bearer $env:GH_TOKEN" `
-          -H "Accept: application/vnd.github+json" `
-          "$base/pulls/$pr" | ConvertFrom-Json).head.sha
-$runs = curl.exe -s -H "Authorization: Bearer $env:GH_TOKEN" `
-          "$base/commits/$head/check-runs" | ConvertFrom-Json
-$fails = $runs.check_runs | Where-Object { $_.conclusion -eq 'failure' }
-foreach ($r in $fails) {
-  curl.exe -s -H "Authorization: Bearer $env:GH_TOKEN" `
-    "$base/check-runs/$($r.id)/annotations" | ConvertFrom-Json |
-    Select-Object path, start_line, message
-}
+```bash
+python3 scripts/tools/dx/diag_pr_ci.py 48            # markdown 摘要：失敗的 check → job → annotations
+python3 scripts/tools/dx/diag_pr_ci.py 48 --json     # 不截斷的 JSON
 ```
+
+exit 3 表示這台主機連不到 `api.github.com`，換到 Dev Container 再跑。
 
 > `gh` 可用時仍優先 `gh pr checks <pr> --json name,bucket,state,link` 走官方路徑；這節只在 REST fallback 時派用場。
 

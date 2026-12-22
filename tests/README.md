@@ -52,7 +52,7 @@ Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
 | Build portal ESM bundles | `make portal-build` |
 | 跑 Go 測試 | `make dc-go-test`（必須 dev container；host 端 Go 不可用） |
 
-**Cowork VM 限制**：Python tests 可直接跑；Go tests **只能在 dev container 內**（`make dc-go-test` 或 `docker exec vibe-dev-container go test ...`）。
+**執行環境**：Python tests 不必進 dev container 也能直接跑；Go tests **只能在 dev container 內**（`make dc-go-test` 或 `docker exec vibe-dev-container go test ...`）。
 
 ## CI 對應（哪個 job 跑哪個目錄）
 

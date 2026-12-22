@@ -415,7 +415,7 @@ class TestWindowPredicate:
 
         monkeypatch.setattr(ab, "_gh", fake_gh)
         # main() probes for the real binary before it ever calls `_gh`; this
-        # container has no `gh`, and the probe is not what is under test here.
+        # runner may have no `gh`, and the probe is not what is under test here.
         monkeypatch.setattr(ab.shutil, "which", lambda _name: "/usr/bin/gh")
         monkeypatch.setattr(sys, "argv", ["analyze_bench_history.py", "--limit", "28"])
         ab.main()

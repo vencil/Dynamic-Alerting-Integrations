@@ -348,7 +348,7 @@ JSON 快照位於 `tests/snapshots/*.json`。
 | `test_10_tenants_from_disk` | ~5.4 ms | 10 tenant 含 YAML I/O |
 | `test_parse_integer` | ~102 ns | parse_duration_seconds 微基準 |
 
-基線數據從 Cowork VM 測量（min_rounds=20, warmup=on），用於趨勢偵測而非絕對值。版本升級時更新此表。完整 benchmark 方法論見 [Benchmark Playbook](benchmark-playbook.md)。
+基線數據（min_rounds=20, warmup=on）是在已退役的 Cowork VM 上量的，用於趨勢偵測而非絕對值。版本升級時在 Dev Container 重量、更新此表，並改寫這句的量測環境。完整 benchmark 方法論見 [Benchmark Playbook](benchmark-playbook.md)。
 
 ## 常用指令
 

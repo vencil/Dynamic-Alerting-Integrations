@@ -5,8 +5,8 @@
  *
  * TRK-104 is the v2.5.0 regression in which deployment-wizard.jsx shipped
  * `href="/..."` absolute-root links. When the docs site is served from a
- * sub-path (GitHub Pages project sites, nested MkDocs builds, or the Cowork
- * preview shell), absolute-root hrefs break navigation because they resolve
+ * sub-path (GitHub Pages project sites or nested MkDocs builds),
+ * absolute-root hrefs break navigation because they resolve
  * against the hosting origin rather than the portal base. See:
  *   - docs/internal/known-regressions.md § TRK-104
  *   - docs/internal/v2.7.0-planning.md § Phase .a A-6
