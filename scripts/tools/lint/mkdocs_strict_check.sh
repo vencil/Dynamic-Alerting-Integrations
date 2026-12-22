@@ -21,7 +21,7 @@
 #   bash scripts/tools/lint/mkdocs_strict_check.sh
 #
 # Prerequisites:
-#   pip install mkdocs-material mkdocs-static-i18n pymdown-extensions
+#   pip install -r requirements/sets/docs.txt
 #   (CI installs these on each run; for local use, install once.)
 #
 # Output:
@@ -59,7 +59,7 @@ fi
 if ! command -v mkdocs >/dev/null 2>&1; then
     cat >&2 <<'EOF'
 [mkdocs_strict_check] mkdocs not on PATH. Install:
-    pip install mkdocs-material mkdocs-static-i18n pymdown-extensions
+    pip install -r requirements/sets/docs.txt
 EOF
     echo "MKDOCS STRICT STATUS=FAIL REASON=mkdocs-missing" >&2
     exit 2

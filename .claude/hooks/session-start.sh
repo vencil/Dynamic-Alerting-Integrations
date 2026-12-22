@@ -346,7 +346,11 @@ note "session-start.sh ran at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 note "repo_root=$ROOT"
 [ -z "$guards_failed" ] || note "pre-push-guards=FAILED (the installer's reason is in this run's output)"
 
-# --- 0. The constraints file must only pin versions ------------------------
+# What CI's full pytest run installs, plus what `make lint-docs-mkdocs` and the
+# mkdocs-strict pre-push hook need.
+PY_SETS="requirements/sets/test.txt requirements/sets/docs.txt"
+
+# --- 0. The requirements files must only name and pin -----------------------
 # ⛔ pip HONORS global options written inside a `-c` constraints file. Measured:
 # a constraints file whose first line is `--index-url http://127.0.0.1:9/simple`
 # makes pip print "Looking in indexes: http://127.0.0.1:9/simple" and fetch from
@@ -356,22 +360,20 @@ note "repo_root=$ROOT"
 # a throwaway runner; this one installs into the environment you then work in.
 # The file is a version SSOT and has never carried such a line — so refuse to
 # proceed if it ever does, rather than discover it afterwards.
-if grep -nE '^[[:space:]]*(--(index-url|extra-index-url|find-links|trusted-host)|-i[[:space:]]|-f[[:space:]])' \
-     requirements/ci-constraints.txt; then
-  say "⛔ requirements/ci-constraints.txt redirects the package index (lines above)."
-  say "   Refusing to install from it. It is a version-pin SSOT; it must not set an index."
-  note "RESULT=failed (${guards_failed:+install_prepush_hook; }constraints file sets a package index)"
+# ⛔ Judged by grep's output, not its rc: with one file missing grep returns 2 even
+# when another file matched.
+# shellcheck disable=SC2086  # word splitting is intended: these are paths
+index_lines="$(grep -nHE '^[[:space:]]*(--(index-url|extra-index-url|find-links|trusted-host)|-[if])' \
+     requirements/ci-constraints.txt $PY_SETS 2>/dev/null || true)"
+if [ -n "$index_lines" ]; then
+  printf '%s\n' "$index_lines"
+  say "⛔ a requirements file redirects the package index (lines above)."
+  say "   Refusing to install from it: these files name and pin packages, never an index."
+  note "RESULT=failed (${guards_failed:+install_prepush_hook; }a requirements file sets a package index)"
   exit 1
 fi
 
 # --- 1. Python toolchain (pinned by requirements/ci-constraints.txt) --------
-# Same package set the CI test lane installs (.github/workflows/ci.yml), plus
-# the mkdocs trio that `make lint-docs-mkdocs` and the mkdocs-strict pre-push
-# hook need.
-CI_PKGS="pytest pytest-cov pytest-timeout pytest-xdist \
-hypothesis pathspec jsonschema check-jsonschema pre-commit markdown vulture"
-DOCS_PKGS="mkdocs-material mkdocs-static-i18n pymdown-extensions"
-
 # ⛔ PyYAML is installed SEPARATELY and it is the only one that gets
 # `--ignore-installed`. That flag is `-I`: a BOOLEAN that takes no argument, so
 # `--ignore-installed PyYAML` does NOT scope it to PyYAML — it turns on
@@ -385,10 +387,12 @@ pip install --quiet --ignore-installed pyyaml -c requirements/ci-constraints.txt
   || say "  could not install pyyaml"
 
 say "installing Python deps (pinned via requirements/ci-constraints.txt)"
-# shellcheck disable=SC2086  # word splitting is intended: these are package names
-pip install --quiet $CI_PKGS $DOCS_PKGS -c requirements/ci-constraints.txt || {
+set_args=()
+for f in $PY_SETS; do set_args+=(-r "$f"); done
+pip install --quiet "${set_args[@]}" || {
   say "bulk install failed — retrying per package so one bad dep costs only itself"
-  for p in $CI_PKGS $DOCS_PKGS; do
+  # shellcheck disable=SC2086  # word splitting is intended: these are paths
+  for p in $(sed -n -E 's/^([A-Za-z0-9][A-Za-z0-9._-]*).*/\1/p' $PY_SETS | sort -u); do
     pip install --quiet "$p" -c requirements/ci-constraints.txt || say "  could not install: $p"
   done
 }

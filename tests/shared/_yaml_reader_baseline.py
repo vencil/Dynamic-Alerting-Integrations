@@ -112,8 +112,8 @@ ALLOWED = {
         (1, 'the federation-e2e and try-local docker compose files (read by compose-go) and the nightly-image-scan workflow (read by GitHub Actions); no Go consumer in this repo'),
     ('scripts/tools/lint/check_cross_ns_url_consistency.py', 'scan_compose'):
         (1, "try-local/docker-compose.yaml, read by docker compose (compose-go); da-tools ships no compose reading"),
-    ('scripts/tools/lint/check_devcontainer_dep_parity.py', 'ci_packages'):
-        (1, '.github/workflows/ci.yml; read by GitHub Actions, no Go consumer'),
+    ('scripts/tools/lint/check_devcontainer_dep_parity.py', '_load_yaml'):
+        (1, '.github/workflows/ and .github/actions/; read by GitHub Actions, no Go consumer'),
     ('scripts/tools/lint/check_flaky_registry.py', 'main'):
         (1, 'the flaky-test registry, a repo data file read only by CI scripts'),
     ('scripts/tools/lint/check_image_pin_capability.py', '_StrictLoader'):

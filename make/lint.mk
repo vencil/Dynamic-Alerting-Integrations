@@ -103,7 +103,7 @@ lint-docs-mkdocs: ## mkdocs 嚴格 build 檢查（catch site-root vs filesystem 
 	@# 為什麼必要：check_doc_links.py 用 filesystem 語意（`../../CHANGELOG.md` from
 	@# `docs/internal/foo.md` 解析到 repo-root，OK），mkdocs 用 site-root 語意（`docs/`
 	@# 是 root，jump 出去就 fail）。CI 已經卡，但要 push 後才知道；本 target 給本地 fast feedback。
-	@# 依賴：pip install mkdocs-material mkdocs-static-i18n pymdown-extensions
+	@# 依賴：pip install -r requirements/sets/docs.txt
 	@bash scripts/tools/lint/mkdocs_strict_check.sh
 
 .PHONY: lint-e2e

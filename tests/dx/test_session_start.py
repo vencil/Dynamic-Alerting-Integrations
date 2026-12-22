@@ -466,7 +466,23 @@ def test_an_earlier_stop_still_names_the_installer_failure(tmp_path):
 
     assert r.returncode == 1, r.stdout + r.stderr
     assert _result(marker) == [
-        "RESULT=failed (install_prepush_hook; constraints file sets a package index)"]
+        "RESULT=failed (install_prepush_hook; a requirements file sets a package index)"]
+    assert calls["pip"] == []
+
+
+@pytest.mark.parametrize("name", ["test.txt", "docs.txt"])
+@pytest.mark.parametrize("option", ["--index-url http://127.0.0.1:9/simple",
+                                    "-ihttp://127.0.0.1:9/simple"])
+def test_a_set_file_that_redirects_the_index_stops_before_pip(tmp_path, name, option):
+    repo = _repo(tmp_path)
+    sets = repo / "requirements" / "sets"
+    sets.mkdir(exist_ok=True)
+    (sets / name).write_text(f"{option}\npytest\n", encoding="utf-8")
+
+    r, marker, calls = _run(tmp_path, repo, None)
+
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert _result(marker) == ["RESULT=failed (a requirements file sets a package index)"]
     assert calls["pip"] == []
 
 

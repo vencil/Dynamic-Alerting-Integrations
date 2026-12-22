@@ -178,7 +178,7 @@ lang: en
 | `check_datools_version_literals.py` | no hardcoded ``vX.Y.Z`` in what da-tools ships. |
 | `check_dev_bypass_manifest.py` | ADR-022 Layer 4 (deploy-time guard). |
 | `check_dev_rules_enforcement.py` | detect doc-drift in dev-rules.md. |
-| `check_devcontainer_dep_parity.py` | dev container must declare every Python dep CI installs. |
+| `check_devcontainer_dep_parity.py` | one list per Python package set, and the dev container has CI's. |
 | `check_devrules_size.py` | Dev-rules 尺寸上限檢查。 |
 | `check_doc_datools_cmds.py` | documented `da-tools` binary-wrapper subcommands |
 | `check_doc_k8s_refs.py` | docs must reference k8s manifests and Go code accurately. |
