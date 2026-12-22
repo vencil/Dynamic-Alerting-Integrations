@@ -24,8 +24,7 @@ back.
   assigned to a pin's own key name; a bare version under another name (an image
   tag, a ``go install …@vX``, a URL without the sha) is not matched.
 * Every ``vibe-dl-*`` download-cache key is derived from the pin file
-  (``hashFiles('toolchain/…')``), not a version typed into the key; the keys
-  not migrated yet are listed in ``_NOT_YET`` and the list only shrinks.
+  (``hashFiles('toolchain/…')``), not a version typed into the key.
 """
 from __future__ import annotations
 
@@ -45,20 +44,14 @@ _TOOLS = _lib_toolchain.tools()
 _PINS = {tool: _lib_toolchain.load(tool) for tool in _TOOLS}
 
 _SHA = re.compile(r"[0-9a-f]{64}")
-#: Download caches whose key is not derived from toolchain/ yet: the cache's
-#: name (the `vibe-dl-<name>-` segment of its key, matched exactly) -> why.
-#: Shrinks only: test_each_not_yet_entry_still_exists fails on an entry no key
-#: has, and test_not_yet_only_shrinks pins the count — lower it as entries go.
-_NOT_YET = {
-    "vmutils": "tests/rulepacks/vm_engine_version: one release, several binaries and an image "
-               "digest; already copy-free (tests/shared/test_vm_engine_pin.py) — #5052 follow-up",
-    "vmsingle": "same pin file as vmutils",
+#: A file whose own constant has a pin key's name but pins something else.
+#: (path, key) -> why. test_each_same_named_constant_is_still_there drops a dead entry.
+_SAME_NAME = {
+    ("scripts/tools/lint/check_iac_helm.py", "HELM_VERSION"):
+        "the helm of the lint wrapper's digest-pinned Docker fallback (3.x)",
+    ("scripts/tools/ops/_init_pins.py", "HELM_VERSION"):
+        "the helm `da-tools init` writes into a customer's pipeline",
 }
-_NOT_YET_COUNT = 2
-#: `vibe-dl-<name>-` followed by an expression or a version: <name> is the cache.
-_CACHE_NAME = re.compile(r"vibe-dl-([a-z][a-z0-9-]*?)-(?:\$\{\{|\d)")
-
-
 def _prefix(tool: str) -> str:
     return tool.upper().replace("-", "_")
 
@@ -92,7 +85,8 @@ def problems(text: str, rel: str) -> "list[str]":
     lowered = text.lower()
     found += [f"carries {where}'s sha256 {h[:12]}…" for h, where in _hashes().items() if h in lowered]
     if not _is_test_or_prose(rel):
-        found += [f"assigns {m.group(0)!r} — read toolchain/ instead" for m in _ASSIGN.finditer(text)]
+        found += [f"assigns {m.group(0)!r} — read toolchain/ instead" for m in _ASSIGN.finditer(text)
+                  if (rel, m.group(1)) not in _SAME_NAME]
     return found
 
 
@@ -196,6 +190,13 @@ def test_no_file_outside_toolchain_carries_a_pin():
     bad = {rel: p for rel, text in _tracked_text() if (p := problems(text, rel))}
     assert not bad, "a pin value outside toolchain/ (move it, or read the pin file):\n" + "\n".join(
         f"  {rel}: {p}" for rel, p in sorted(bad.items()))
+
+
+@pytest.mark.parametrize("rel,key", sorted(_SAME_NAME))
+def test_each_same_named_constant_is_still_there(rel, key):
+    text = (_REPO / rel).read_text(encoding="utf-8")
+    assert key in {m.group(1) for m in _ASSIGN.finditer(text)}, (
+        f"{rel} no longer assigns {key}: delete its _SAME_NAME entry")
 
 
 @pytest.mark.parametrize("tool", sorted(_lib_toolchain.MIRRORS))
@@ -337,31 +338,11 @@ def test_every_download_cache_key_is_derived_from_its_pin_file():
     assert keys, "no vibe-dl cache key found — the scan broke, not the repo"
     bad = []
     for rel, key in keys:
-        if _cache_name(key) in _NOT_YET:
-            continue
         sources = re.findall(r"hashFiles\((.*?)\)\s*\}\}", key)
         if not sources or not all("'toolchain/" in s for s in sources):
             bad.append(f"{rel}: {key}")
     assert not bad, "key the cache on hashFiles('toolchain/<tool>.env'), not a typed version:\n  " \
         + "\n  ".join(bad)
-
-
-def _cache_name(key: str) -> "str | None":
-    m = _CACHE_NAME.search(key)
-    return m.group(1) if m else None
-
-
-@pytest.mark.parametrize("name", sorted(_NOT_YET))
-def test_each_not_yet_entry_still_exists(name):
-    assert any(_cache_name(key) == name for _rel, key in _vibe_dl_keys()), (
-        f"{name!r} is migrated or gone: delete it from _NOT_YET and lower _NOT_YET_COUNT")
-
-
-def test_not_yet_only_shrinks():
-    assert len(_NOT_YET) == _NOT_YET_COUNT, (
-        "_NOT_YET changed size: an entry that migrated lowers _NOT_YET_COUNT with it; "
-        "a new download cache is keyed on hashFiles('toolchain/<tool>.env') instead of "
-        "joining the list")
 
 
 def test_every_install_tool_use_names_a_pin_file():

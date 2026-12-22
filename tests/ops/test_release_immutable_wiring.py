@@ -87,7 +87,7 @@ _JOB_IF = re.compile(r"startsWith\(github\.ref, 'refs/tags/[a-z][a-z-]*/'\)")
 ALLOWED_ACTIONS = frozenset({
     CHECKOUT, "actions/setup-go", "actions/setup-python",
     "docker/login-action", "docker/setup-qemu-action", "docker/setup-buildx-action",
-    BUILD_ACTION, "azure/setup-helm", "aquasecurity/trivy-action",
+    BUILD_ACTION, "./.github/actions/install-tool", "aquasecurity/trivy-action",
     "sigstore/cosign-installer", "anchore/sbom-action/download-syft",
 })
 

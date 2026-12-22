@@ -12,7 +12,7 @@ carry such a label. Pins:
   * a key the chart already sets fails the render (a duplicate YAML key would
     otherwise be silently resolved by whichever parser reads it).
 
-Helm-gated like its siblings; CI installs helm via setup-helm.
+Helm-gated like its siblings; CI installs helm.
 """
 from __future__ import annotations
 
