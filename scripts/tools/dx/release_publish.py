@@ -87,7 +87,7 @@ from _lib_exitcodes import (  # noqa: E402
 )
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_constants import GITHUB_REPO  # noqa: E402
+from _github_repo import GITHUB_REPO  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 import _lib_engine  # noqa: E402
 import check_release_immutable as immutable  # noqa: E402
