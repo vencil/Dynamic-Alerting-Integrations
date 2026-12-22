@@ -22,6 +22,7 @@ import argparse
 import importlib.util
 import os
 import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -264,8 +265,9 @@ def test_the_nightly_step_keeps_and_outputs_the_pilot_s_rc(
     fake.write_text(f"#!/bin/sh\necho ran\nexit {rc}\n", encoding="utf-8")
     fake.chmod(0o755)
     out = tmp_path / "output"
+    bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
     proc = subprocess.run(
-        ["bash", "-e", "-c", step["run"]], cwd=tmp_path, check=False, timeout=60,
+        [bash, "-e", "-c", step["run"]], cwd=tmp_path, check=False, timeout=60,
         env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
              "GITHUB_OUTPUT": str(out)})
     assert proc.returncode == rc
