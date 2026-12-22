@@ -13,7 +13,7 @@ lang: en
 
 ## Status
 
-**Accepted** (2026-05-30)
+**Accepted** (2026-06-06)
 
 ## Background
 

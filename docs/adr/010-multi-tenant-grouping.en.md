@@ -28,13 +28,13 @@ The API that lists tenants returns one flat list. With many tenants, the people 
 
 - Tenant search can filter by environment, tier, domain and tags; region is currently only shown in responses and cannot be filtered on.
 - environment and domain are also permission conditions: rules in `_rbac.yaml` can use `environments` and `domains` to limit which tenants they cover.
-- The added fields do not become labels of `tenant_metadata_info` (the info metric threshold-exporter emits for every tenant, always valued 1). The more values labels take, the more time series Prometheus has to store, and only the API and the UI use these fields.
+- The added fields do not become labels of `tenant_metadata_info` (the info metric threshold-exporter emits for every tenant, always valued 1). The more values labels take, the more time series Prometheus has to store, and these fields serve the API, the UI and the tenant data file the UI reads; alert rules do not need them.
 - Which exporters a tenant runs does not go here; it is declared in the tenant's top-level `_expected_exporters`, because that turns on the "an expected exporter is missing" alert and is not just classification (see [ADR-004](./004-federation-central-exporter-first.en.md)).
 
 **A custom group is a reusable target for operations.** A group has an ID, a name, a description and members. It can filter the tenant list, and one config change can be applied to all of its members.
 
 - Members are added or removed one at a time, never replaced as a whole list, so two people changing different members do not overwrite each other. A group has at least one member.
-- Permission follows the members: a caller sees a group only if they can read at least one member, and sees only the members they can read; creating or deleting a group needs write on every member, adding or removing a member needs write on that tenant only, and editing the name or description needs write on any one member.
+- Permission follows the members: a caller sees a group only if they can read at least one member, and sees only the members they can read; creating or deleting a group needs write on every member, adding or removing a member needs the group to be visible and write on that tenant, and editing the name or description needs write on any one member.
 - Group records live in tenant-api's state store (`_groups.yaml`), not in Git; the reasons and the cost are in [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md). A batch change to the members edits tenant config files, so it is still written back to Git as [ADR-009](./009-tenant-manager-crud-api.en.md) describes.
 
 ### Example

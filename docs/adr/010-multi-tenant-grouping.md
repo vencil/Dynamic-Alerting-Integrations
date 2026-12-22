@@ -34,13 +34,13 @@ updated_at: 2026-12-22
 
 - 租戶搜尋可依 environment、tier、domain、tags 篩選；region 目前只顯示在回應裡，不能篩選。
 - environment 與 domain 也是權限條件：`_rbac.yaml` 的規則可用 `environments`、`domains` 限定涵蓋哪些租戶。
-- 新增的欄位不成為 `tenant_metadata_info`（threshold-exporter 對每個租戶輸出、值固定為 1 的資訊指標）的標籤。標籤的值越多，Prometheus 要存的時間序列越多，而這些欄位只有 API 與 UI 會用。
+- 新增的欄位不成為 `tenant_metadata_info`（threshold-exporter 對每個租戶輸出、值固定為 1 的資訊指標）的標籤。標籤的值越多，Prometheus 要存的時間序列越多，而這些欄位是給 API、UI 與 UI 讀的租戶資料檔用的，告警規則不需要。
 - 租戶跑哪些 exporter 不放在這裡，由租戶頂層的 `_expected_exporters` 宣告：它會打開「該有的 exporter 不見了」的告警，不只是分類（見 [ADR-004](./004-federation-central-exporter-first.md)）。
 
 **自訂群組是一份可重用的操作對象。** 群組有 ID、名稱、說明與成員，可以用來篩選租戶清單，也可以對全部成員套用同一筆設定修改。
 
 - 成員一次增刪一個，不整份取代，所以兩個人同時改不同成員不會互相覆蓋。群組至少要有一個成員。
-- 權限跟著成員走：讀得到至少一個成員才看得到群組，而且只看得到自己讀得到的成員；建立與刪除群組要對每個成員都有寫入權，增刪成員只要對那個租戶有寫入權，改名稱或說明只要對其中一個成員有寫入權。
+- 權限跟著成員走：讀得到至少一個成員才看得到群組，而且只看得到自己讀得到的成員；建立與刪除群組要對每個成員都有寫入權，增刪成員要看得到這個群組，並對那個租戶有寫入權，改名稱或說明只要對其中一個成員有寫入權。
 - 群組紀錄放在 tenant-api 的 state store（`_groups.yaml`），不進 Git，理由與代價見 [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)。對成員批次修改的是租戶設定檔，仍照 [ADR-009](./009-tenant-manager-crud-api.md) 的模式寫回 Git。
 
 ### 範例

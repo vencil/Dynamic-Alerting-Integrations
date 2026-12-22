@@ -284,7 +284,7 @@ batch_job_failures -> state=warn pii=[] err=<nil>
 - 三個元件要一起協調：每次上游升級都要跨層回歸測試，任一層設錯都可能造成靜默失效或安全破口。prom-label-proxy 上游有不相容變更時，chart 要跟著改。
 - VictoriaMetrics 叢集版的隔離不走 proxy，而是 gateway 的路徑改寫，架構上多一條分支。
 - metadata API 的覆蓋是不顯眼的風險：容易只想到 `/api/v1/query` 而漏掉 `/series`、`/labels`；E2E 的 metadata 情境是這個風險的安全網。
-- 收錄檢查的強制通過留了人為判斷的空間：理由只記在稽核日誌（白名單沒有 git 歷史，見 [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)），只能事後追蹤，誤用仍可能埋雷。
+- 收錄檢查的強制通過留了人為判斷的空間：理由只留在 tenant-api 的日誌（稽核事件與警告；白名單沒有 git 歷史，見 [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)），只能事後追蹤，誤用仍可能埋雷。
 - 每個請求都寫一行稽核日誌，高頻拉取的租戶會產生不小的日誌量。
 
 **已知限制**

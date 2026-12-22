@@ -278,7 +278,7 @@ batch_job_failures -> state=warn pii=[] err=<nil>
 - Three components have to be coordinated: every upstream upgrade needs cross-layer regression testing, and a misconfiguration in any layer can cause a silent failure or a security hole. When prom-label-proxy makes an incompatible upstream change, the chart has to follow.
 - VictoriaMetrics cluster isolation goes through the gateway's path rewrite instead of the proxy — one more branch in the architecture.
 - Metadata-API coverage is an inconspicuous risk: it is easy to think only of `/api/v1/query` and forget `/series` and `/labels`; the E2E metadata scenario is the safety net.
-- Forcing past the admission check leaves room for human judgement: the reason is recorded only in the audit log (the whitelist has no git history, see [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md)); it only allows tracing after the fact, and misuse can still plant a trap.
+- Forcing past the admission check leaves room for human judgement: the reason is kept only in tenant-api's log (the audit event and a warning; the whitelist has no git history, see [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md)); it only allows tracing after the fact, and misuse can still plant a trap.
 - Every request writes an audit log line; tenants that pull at high frequency produce sizeable log volume.
 
 **Known limitations**

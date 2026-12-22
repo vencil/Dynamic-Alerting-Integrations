@@ -12,7 +12,7 @@ lang: en
 
 ## Status
 
-**Accepted** (2026-07-03)
+**Accepted** (2026-11-13)
 
 ## Decision
 
