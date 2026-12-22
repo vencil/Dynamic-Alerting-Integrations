@@ -35,7 +35,7 @@ Token 只交給 `gh auth login`，由 `gh` 自己保管；git 經 `gh auth setup
 
 ## 執行環境
 
-發版在 Dev Container 裡做（開發的主路徑）：`git push`、推 tag 與 GitHub API（`gh release`、`gh api`）都在同一個 shell。Step 2.5 的 `make pre-tag` 需要 docker（buildx）、trivy 與 `gh` 都在 PATH 上，Dev Container 三者都有（`gh` 由 `.devcontainer/devcontainer.json` 的 github-cli feature 提供，#5079；容器是那之前建的要先 rebuild）。
+發版在 Dev Container 裡做（開發的主路徑）：`git push`、推 tag 與 GitHub API（`gh release`、`gh api`）都在同一個 shell。Step 2.5 的 `make pre-tag` 需要 docker（buildx）、trivy 與 `gh` 都在 PATH 上，Dev Container 三者都有（`gh` 由 `.devcontainer/devcontainer.json` 的 github-cli feature 提供，#5079；容器若是在這之前建立的，要先 rebuild）。
 
 Claude Code 的雲端 session 不適合發版：它沒有可用的 docker daemon，也沒有 trivy，跑不了 `make pre-tag`。Windows 逃生門（`make win-commit`）只在 FUSE 卡死時用來 commit／push，不用來發版。
 
@@ -77,7 +77,7 @@ gh auth login        # 使用者自己貼 token，不經 Agent 轉手
 gh auth setup-git    # git 走 gh 的認證
 ```
 
-⚠️ `gh` 的認證分使用者存：用之後跑 `make pre-tag`、推 tag 的**同一個身分**登入。`make dc-run` 與裸 `docker exec` 進容器是 root，VS Code 終端機是 `vscode`；在一邊登入，另一邊仍是未登入，`make pre-tag` 的 draft-advisory-check 會 fail-closed。
+⚠️ `gh` 的認證依使用者分開存放：請用之後執行 `make pre-tag` 與推 tag 的**同一個身分**登入。`make dc-run` 與裸 `docker exec` 進容器的身分是 root，VS Code 終端機是 `vscode`；只在其中一個身分登入，另一個仍是未登入狀態，`make pre-tag` 的 draft-advisory-check 就會 fail-closed。
 
 驗證：
 ```bash
