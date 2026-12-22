@@ -74,7 +74,7 @@ flowchart LR
 3. **白名單**：平台維護可被拉走的指標白名單，租戶從中選自己的子集。
 4. **稽核日誌與指標**：誰拉了什麼、多少、有沒有被拒。
 
-VictoriaMetrics **叢集版**不經 prom-label-proxy：它本身以 URL 路徑上的 `accountID` 分租戶，gateway 的 `vm-cluster` 模式直接把 `/api/v1/` 改寫成 `/select/<tenant_id>/prometheus/api/v1/`（`tenant_id` 取自已驗證的 JWT）。
+VictoriaMetrics **叢集版**不經 prom-label-proxy：它本身以 URL 路徑上的 `accountID` 分租戶，gateway 的 `vm-cluster` 模式直接把 `/api/v1/` 改寫成 `/select/<tenant_id>/prometheus/api/v1/`（`tenant_id` 取自已驗證的 JWT）。這個模式有兩項限制：`tenant_id` 必須本身就是該租戶的 `accountID`（1 到 4294967295 的十進位整數，沒有名稱對照），像 `db-a` 這樣的租戶 ID 會收到 403；只轉送 `/api/v1/` 底下的路徑，其他路徑一律回 403，`/api/v1/rules`、`/api/v1/alerts`、`/api/v1/notifiers` 也不放行，因為 vmselect 設了 `-vmalert.proxyURL` 時會把它們轉給 vmalert 而不帶帳號。
 
 ### 隔離與治理的分界
 

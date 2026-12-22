@@ -68,7 +68,7 @@ The platform is responsible for four things:
 3. **Whitelist**: the platform maintains a whitelist of metrics that may be pulled; tenants pick their own subset from it.
 4. **Audit log and metrics**: who pulled what, how much, and whether it was rejected.
 
-VictoriaMetrics **cluster version** does not go through prom-label-proxy: it already separates tenants by the `accountID` in the URL path, so the gateway's `vm-cluster` mode rewrites `/api/v1/` to `/select/<tenant_id>/prometheus/api/v1/` (`tenant_id` taken from the verified JWT).
+VictoriaMetrics **cluster version** does not go through prom-label-proxy: it already separates tenants by the `accountID` in the URL path, so the gateway's `vm-cluster` mode rewrites `/api/v1/` to `/select/<tenant_id>/prometheus/api/v1/` (`tenant_id` taken from the verified JWT). The mode has two limits. `tenant_id` must itself be the tenant's `accountID` (a decimal integer from 1 to 4294967295; there is no name mapping), so a tenant ID such as `db-a` gets a 403. Only paths under `/api/v1/` are forwarded and everything else gets a 403, as do `/api/v1/rules`, `/api/v1/alerts` and `/api/v1/notifiers`: with `-vmalert.proxyURL` set, vmselect hands those to vmalert without the account.
 
 ### Isolation versus governance
 
