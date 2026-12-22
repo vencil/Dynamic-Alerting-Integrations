@@ -241,7 +241,7 @@ args:
   - -enable-label-apis
 ```
 
-With default values `tenant.label` is `tenant` and `tenant.headerName` is `X-Tenant-Id`. Running the injection with `injectproxy.NewPromQLEnforcer` from the same prom-label-proxy version the chart pins (v0.16.2) — the chart does not set `-error-on-replace`, so a `tenant` matcher the tenant wrote itself is overwritten rather than rejected:
+With default values `tenant.label` is `tenant` and `tenant.headerName` is `X-Tenant-Id`. Running the injection with `injectproxy.NewPromQLEnforcer` from the prom-label-proxy version the chart pins — the chart does not set `-error-on-replace`, so a `tenant` matcher the tenant wrote itself is overwritten rather than rejected:
 
 ```text
 rate(http_requests_total[5m])

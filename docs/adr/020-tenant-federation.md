@@ -247,7 +247,7 @@ args:
   - -enable-label-apis
 ```
 
-預設值下 `tenant.label` 是 `tenant`、`tenant.headerName` 是 `X-Tenant-Id`。用 chart 釘的同一版 prom-label-proxy（v0.16.2）的 `injectproxy.NewPromQLEnforcer` 跑注入（chart 沒設 `-error-on-replace`，所以租戶自帶的 `tenant` 條件被覆寫而不是報錯）：
+預設值下 `tenant.label` 是 `tenant`、`tenant.headerName` 是 `X-Tenant-Id`。用 chart 釘的那一版 prom-label-proxy 的 `injectproxy.NewPromQLEnforcer` 跑注入（chart 沒設 `-error-on-replace`，所以租戶自帶的 `tenant` 條件被覆寫而不是報錯）：
 
 ```text
 rate(http_requests_total[5m])

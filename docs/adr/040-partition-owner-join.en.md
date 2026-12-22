@@ -159,6 +159,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 
 ## Related
 
-- [ADR-004](./004-federation-central-exporter-first.en.md): tenant mapping topologies, one tenant across clusters, shared instances.
+- [ADR-006](./006-tenant-mapping-topologies.en.md): tenant mapping topologies, shared instances.
+- [ADR-004](./004-federation-central-exporter-first.en.md): one tenant across clusters.
 - [ADR-036](./036-single-parser-effective-config.en.md), [ADR-038](./038-unread-keys-judged-by-readers.en.md): how reserved keys are parsed and judged.
 - [#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391), [#4581](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4581)

@@ -165,6 +165,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 
 ## 相關
 
-- [ADR-004](./004-federation-central-exporter-first.md)：租戶映射拓撲、多叢集同租戶、共用實例。
+- [ADR-006](./006-tenant-mapping-topologies.md)：租戶映射拓撲、共用實例。
+- [ADR-004](./004-federation-central-exporter-first.md)：多叢集同租戶。
 - [ADR-036](./036-single-parser-effective-config.md)、[ADR-038](./038-unread-keys-judged-by-readers.md)：保留鍵的解析與判定。
 - [#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)、[#4581](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4581)
