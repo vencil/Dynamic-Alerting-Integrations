@@ -342,7 +342,7 @@ batch_job_failures -> state=warn pii=[] err=<nil>
 - [ADR-009](./009-tenant-manager-crud-api.md)：tenant-api 既有的端點慣例，token 端點沿用。
 - [ADR-021](021-tenant-log-query-federation.md)：租戶在平台上查自己的日誌，沿用本 ADR 的 gateway 與 token。
 - [ADR-028](028-federation-revocation-tamper-evidence.md)：撤銷紀錄被竄改的偵測。
-- [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)：白名單、子集與 token 紀錄為什麼放 ConfigMap、怎麼寫入與還原。
+- [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)：白名單與子集為什麼放 ConfigMap、怎麼寫入與還原；token 紀錄放在另外的 ConfigMap，不在那份備份裡。
 - [`tenant-federation.md`](../integration/tenant-federation.md)：租戶上手指南；[`victoriametrics-integration.md`](../integration/victoriametrics-integration.md)：VictoriaMetrics 整合。
 - [`tenant-offboarding-runbook.md`](../internal/tenant-offboarding-runbook.md)：退租時清掉 federation token 與子集紀錄。
 - 實作位置：`helm/federation-proxy/`、`helm/federation-gateway/`（`files/envoy.yaml`、`files/revoked_check.lua`、`files/inflight_limit.lua`、`files/audit_extract.lua`、`files/audit-metrics.vector.yaml`）、`components/tenant-api/internal/federation/`（`token/`、`fedpolicy/`、`history/`）、`components/tenant-api/internal/handler/federation/`、`scripts/tools/ops/federation_keygen.py`、`tests/federation-e2e/`。

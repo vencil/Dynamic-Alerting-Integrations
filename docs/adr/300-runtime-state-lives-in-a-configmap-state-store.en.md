@@ -67,7 +67,7 @@ This guarantee does not rest on an in-process lock, so another process writing a
 
 **After a successful write, the same tenant-api reads it back at once.** Groups, saved views and the whitelist are served from an in-memory snapshot, which is reloaded before the write is answered; the other records are read from the store every time. If the write was saved but the snapshot failed to reload, the answer is 503 `STATE_RELOAD_FAILED` (with `committed: true`), so the caller does not think the write was lost. Changes that bypass tenant-api reach the snapshot only at the periodic reload (every 30 seconds by default).
 
-**An unreadable record is never taken for an empty one.** A write to groups or saved views rebuilds the whole record from what it read; if that cannot be parsed, or the expected top-level key is missing, the write is refused (500). Otherwise one slip of the hand would let the next unrelated write wipe every group. A running tenant-api keeps serving reads from the last good snapshot.
+**An unreadable record is never taken for an empty one.** A write to groups or saved views rebuilds the whole record from what it read; if that cannot be parsed, or the expected top-level key is missing, the write is refused (500). Otherwise one slip of the hand would let the next unrelated write wipe every group. When the content cannot be parsed, a running tenant-api keeps serving reads from the last good snapshot. When only the top-level key is missing (typed as `grops:`, say) the parse succeeds and yields an empty set: groups cannot be found until it is fixed, but the content in the store is still there.
 
 | Failed write | Answer |
 |---|---|

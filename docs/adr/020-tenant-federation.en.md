@@ -336,7 +336,7 @@ So prom-label-proxy is used throughout; VictoriaMetrics cluster is handled by th
 - [ADR-009](./009-tenant-manager-crud-api.en.md): tenant-api's existing endpoint conventions, which the token endpoints follow.
 - [ADR-021](021-tenant-log-query-federation.en.md): tenants query their own logs on the platform, reusing this ADR's gateway and tokens.
 - [ADR-028](028-federation-revocation-tamper-evidence.en.md): detecting tampering with revocation records.
-- [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md): why the whitelist, subsets and token records live in ConfigMaps, and how they are written and restored.
+- [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md): why the whitelist and subsets live in a ConfigMap, and how they are written and restored; token records live in separate ConfigMaps and are not part of that backup.
 - [`tenant-federation.md`](../integration/tenant-federation.md): tenant onboarding guide; [`victoriametrics-integration.md`](../integration/victoriametrics-integration.md): VictoriaMetrics integration.
 - [`tenant-offboarding-runbook.md`](../internal/tenant-offboarding-runbook.md): clearing federation tokens and subset records when a tenant leaves.
 - Implementation: `helm/federation-proxy/`, `helm/federation-gateway/` (`files/envoy.yaml`, `files/revoked_check.lua`, `files/inflight_limit.lua`, `files/audit_extract.lua`, `files/audit-metrics.vector.yaml`), `components/tenant-api/internal/federation/` (`token/`, `fedpolicy/`, `history/`), `components/tenant-api/internal/handler/federation/`, `scripts/tools/ops/federation_keygen.py`, `tests/federation-e2e/`.
