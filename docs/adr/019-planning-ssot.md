@@ -90,7 +90,7 @@ frontmatter 可以寫在四種位置：
 產生器掃描上述四種位置，把合格的條目依 `status` 分組寫進 `planning-index.md`，未完成的排在前面。它不讀寫死的來源清單，所以新的 backlog 文件不必登記，第一個合格的條目就會出現在索引裡。
 
 - `make planning-index` 重新產生索引；`--check` 只比對，索引過期時結束碼是 1。
-- pre-commit 的 `planning-index-check` 執行 `--check`。索引過期時 commit 失敗，由作者重新產生後一起提交；hook 不代改，免得提交的內容和作者看過的不一樣。
+- pre-commit 的 `planning-index-check` 執行 `--check`。索引過期時 commit 失敗，由作者重新產生後一起提交；hook 不代改，免得提交的內容和作者看過的不一樣。只有動到 `docs/` 底下的 `.md`、`flaky-tests.yaml` 或產生器本身的 commit 會觸發；只改程式碼裡的追蹤註解時不會跑，要自己執行 `make planning-index`。
 
 #### 範例：一個條目從登記到完成
 

@@ -1846,7 +1846,8 @@ def render(result):
     lines.append(f"- `{result['gap']}` (in effect): {len(result['fired'])} fire(s)")
     lines.append(f"- `{other_gap}`: {len(alt)} fire(s)")
     lines.append("")
-    lines.append("A gated-out night BREAKS a consecutive run (ADR-032 §待決 5) "
+    lines.append("The default, `break`: a gated-out night BREAKS a "
+                 "consecutive run (ADR-032 §待決 5) "
                  "so that no continuity is invented across a night whose "
                  "measurement was rejected. If both rows above are equal, this "
                  "series does not show a difference between the two; it only "

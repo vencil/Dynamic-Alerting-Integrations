@@ -373,8 +373,7 @@ spec:
 | ADR-010 | [Multi-Tenant Grouping Architecture](adr/010-multi-tenant-grouping.md) | ✅ Accepted |
 | ADR-015 | [Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增](adr/015-data-theme-single-track-dark-mode.md) | ✅ Accepted |
 | ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](adr/016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted |
-| ADR-017 | [_defaults.yaml 多層繼承與雙雜湊熱重載](adr/017-defaults-yaml-inheritance-dual-hash.md) | ✅ Accepted |
-| ADR-018 | [Profile-as-Directory-Default](adr/018-profile-as-directory-default.md) | ✅ Accepted |
+| ADR-017 | [conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰](adr/017-defaults-yaml-inheritance-dual-hash.md) | ✅ Accepted |
 | ADR-019 | [計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生](adr/019-planning-ssot.md) | ✅ Accepted |
 | ADR-020 | [租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點](adr/020-tenant-federation.md) | ✅ Accepted |
 | ADR-021 | [租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束](adr/021-tenant-log-query-federation.md) | ✅ Accepted |

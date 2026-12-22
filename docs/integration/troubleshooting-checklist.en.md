@@ -1524,7 +1524,7 @@ cardinality_budget: <new_M>
 
 #### 2.2.4 Redundant Override-layer failure
 
-**Symptom**: `Tenant <name> redefines field already set by Profile-as-Directory-Default`
+**Symptom**: `tenant "<name>" overrides "<key>" with the same value as the new defaults; remove the override and rely on inheritance`
 
 **Most likely cause**: tenant yaml has a value identical to the upper-level `_defaults.yaml` — adds no override value, just noise.
 
@@ -1535,7 +1535,7 @@ cardinality_budget: <new_M>
 # report's Redundant Override section
 da-tools guard defaults-impact --config-dir conf.d/
 # Remove fields from the tenant yaml that match the default
-# Profile-as-Directory-Default will inherit automatically
+# Once removed, they inherit the values in `_defaults.yaml`
 ```
 
 **If 4-layer all pass but CI still fails**:
@@ -1546,7 +1546,7 @@ da-tools guard defaults-impact --config-dir conf.d/
 **Cross-ref**:
 - [`docs/internal/dev-rules.md`](../internal/dev-rules.md) #4 Doc-as-Code (schema changes must sync across multiple places)
 - [Migration Toolkit Installation](../migration-toolkit-installation.en.md) — da-tools installation
-- [ADR-018 Profile-as-Directory-Default](../adr/018-profile-as-directory-default.en.md) — redundant-override mechanism
+- [ADR-017 §12](../adr/017-defaults-yaml-inheritance-dual-hash.en.md) — shared values go in `_defaults.yaml`, tenant files hold only differences; how a redundant override is judged
 
 ### 2.3 Migration state inconsistency (per-cluster state files out of sync)
 
@@ -1691,7 +1691,7 @@ git commit -m "chore: split migration state to per-cluster files"
 | BYO Prometheus integration | [`integration/byo-prometheus-integration.md`](byo-prometheus-integration.en.md) |
 | BYO Alertmanager integration | [`integration/byo-alertmanager-integration.md`](byo-alertmanager-integration.en.md) |
 | VictoriaMetrics integration | [`integration/victoriametrics-integration.md`](victoriametrics-integration.en.md) |
-| ADR-018 Profile-as-Directory-Default | [`adr/018-profile-as-directory-default.md`](../adr/018-profile-as-directory-default.en.md) |
+| ADR-017 conf.d defaults inherited level by level | [`adr/017-defaults-yaml-inheritance-dual-hash.en.md`](../adr/017-defaults-yaml-inheritance-dual-hash.en.md) |
 
 ---
 

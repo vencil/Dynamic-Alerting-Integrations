@@ -84,7 +84,7 @@ The frontmatter can live in four places:
 The generator scans the four places above and writes the eligible items into `planning-index.md`, grouped by `status`, with unfinished ones first. It does not read a hard-coded list of sources, so a new backlog file needs no registration: its first eligible item shows up in the index.
 
 - `make planning-index` regenerates the index; `--check` only compares, and exits 1 when the index is stale.
-- The pre-commit hook `planning-index-check` runs `--check`. When the index is stale the commit fails, and the author regenerates it and commits it along with the change. The hook does not do it for them, so that what is committed is what the author has seen.
+- The pre-commit hook `planning-index-check` runs `--check`. When the index is stale the commit fails, and the author regenerates it and commits it along with the change. The hook does not do it for them, so that what is committed is what the author has seen. It triggers only on commits that touch `.md` files under `docs/`, `flaky-tests.yaml` or the generator itself; a commit that only changes tracking comments in code does not run it, so run `make planning-index` yourself.
 
 #### Example: one item from registration to completion
 

@@ -12,126 +12,191 @@ lang: en
 
 ## Status
 
-✅ **Accepted** (2026-12-06); revised 2026-12-07: the assembler is a subcommand, `confd-split`, of the Go tool `da-guard`, and the Python `configmap_assemble.py` retires together with the single-ConfigMap output. Revised 2026-12-09: Vector's log-projection generator does not mount the shards; it reads them through an index ConfigMap the exporter chart renders (see item 5); old shards are not kept for a number of days and then deleted by the deploy step, but owned by the ReplicaSets that mount them and removed by Kubernetes' garbage collector (see item 7). Revised 2026-12-10: readers read the list the exporter's Deployment mounts, not the shards a label lists (see item 8). Revised 2026-12-11: GitOps shards are not ordered with Flux `dependsOn`, since a pod waits for the ConfigMaps it mounts (see the Argo CD and Flux paragraph below); the `--deploy kustomize` base commits the assembler's output. Revised 2026-12-12: the chart no longer renders a ConfigMap of its own, and the list is required (see item 5 and the "breaking" paragraph). Revised 2026-12-13: a shard holds the bytes with line endings normalized, and the per-file cap is on the normalized size (see item 1). Revised 2026-12-13: a failure to add the owner has a metric and an alert (item 7). Implemented: every part of this record is merged to main; the threshold-exporter chart, `da-tools`, the exporter image and the tenant-api image (item 5's log-projection generator) still await a release cut together. [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) §Decision item 5 and [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) have been revised to match where they describe hot reload on Kubernetes.
+**Accepted** (2026-12-06)
 
 ## Decision
 
-**threshold-exporter's configuration on Kubernetes is produced by one entry point, the assembler: it reads the whole conf.d and splits it into several ConfigMaps named by a hash of their content, each set `immutable: true` and holding at most 512 KiB of data, and it writes a helm values fragment listing those names. Every in-cluster component that reads the configuration mounts all listed ConfigMaps through one projected volume; a new name changes the pod spec, and the Deployment's rolling restart brings in the new configuration. The kustomize `configMapGenerator` and the chart's ConfigMap rendered from values are retired.**
+**One command produces threshold-exporter's configuration for Kubernetes: it reads the whole conf.d and splits it into several ConfigMaps (called shards below), each named after a hash of its content, set to `immutable: true` and holding at most 512 KiB of data, and it writes the helm values that list their names. The exporter's pods mount every listed shard through one volume; when content changes the names change, the pod template changes with them, and the Deployment rolls to the new configuration. The chart itself renders no ConfigMap carrying conf.d, and there is no in-place hot reload on Kubernetes.**
 
 Terms:
 
-- **Assembler**: the command that writes the shards and the values fragment, `da-guard confd-split`. `da-guard` is a Go tool shipped in the da-tools image, in the same Go module as the exporter.
-- **Immutable ConfigMap**: a ConfigMap with `immutable: true`. Once created its content cannot change, only be deleted; the kubelet stops tracking it.
-- **Projected volume**: a Kubernetes volume that mounts several sources (here, several ConfigMaps) into one directory. The platform's Rule Packs are mounted this way already ([ADR-008](008-operator-native-integration-path.en.md)).
-- **Rolling restart**: once a Deployment's pod template changes, Kubernetes replaces the old pods with new ones, one by one.
-- **Server-side apply**: `kubectl apply --server-side`, where the API server merges the object and records who owns each field.
-- **PodDisruptionBudget**: an object that limits how many pods may be taken down for maintenance at once.
-- **config-validation CronJob**: the scheduled job the chart ships, which runs `validate-config` over the mounted configuration.
+- **Assembler**: the command that writes the shards and the values, `da-guard confd-split`. `da-guard` is a Go tool shipped in the da-tools image, in the same Go module as the exporter; `make configmap-assemble` runs it too.
+- **Immutable ConfigMap**: a ConfigMap with `immutable: true`; once created its content cannot change, only be deleted.
+- **Projected volume**: a Kubernetes volume that mounts several sources (here, several ConfigMaps) into one directory. Rule Packs are mounted this way too ([ADR-008](008-operator-native-integration-path.en.md)).
+- **Server-side apply**: `kubectl apply --server-side`, where the API server merges the object and records who wrote each field. A client-side apply copies the whole object into an annotation, and annotations are capped at 256 KiB, too small for a 512 KiB shard.
+- **ReplicaSet**: the object a Deployment keeps for each version of its pod template; a rollback goes back to one of them.
 
-It comes down to eight things.
+It comes down to nine things.
 
-1. **The assembler is the only entry point, and the parse gate.** It reads the whole conf.d and forms keys with the path encoding of [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md) §Decision item 5. A file the exporter cannot read (a YAML syntax error, a key written twice in one mapping) is exit 2 naming that file, and nothing is written: the refusal every conf.d tool shares. Two files declaring the same tenant, or a single file over 512 KiB, is exit 1 naming them, again with nothing written. Listing the files, judging duplicate tenants and forming keys all run the code the exporter reads its configuration with; names, labels and keys are checked with Kubernetes' own validation (`k8s.io/apimachinery`); the manifest is serialized with the library kubectl writes YAML with (`sigs.k8s.io/yaml`), and kubectl is not called. So what a shard holds depends on conf.d alone, not on which kubectl the machine running it has. The 512 KiB counts the bytes of the values, the way Kubernetes validates a ConfigMap's size. A value is the bytes read with their line endings normalized: a CRLF becomes LF, and a CR not followed by LF stays; a file with a line that ends in more than one CR before its LF is exit 1, naming it, nothing written — YAML reads every CR as a line break, and git drops one CR before an LF when it commits a text file, so the file says one thing in the working tree and another in the commit, and one LF would be a third (two distinct tenant IDs can become one); it is stopped at the source; the 512 KiB is measured on the normalized size too, the error message says so, and it also gives the size as read when that differs. Why: one commit is split in three places — the developer's working tree (the pre-commit hook), the CI's checkout, and the git objects the generator service reads for a judgement request that asks for `render`, which is how tenant-api puts the split in the same commit as each write's conf.d change (not item 5's log-projection generator) — and their line endings can differ (a Windows clone with `core.autocrlf=true` is CRLF); normalized, the three split to the same shards.
-2. **Group boundaries come from the keys; size only decides whether a group is halved.** With the keys sorted, a group ends after every key whose SHA-256, first 16 bits, is 0 modulo 64: 64 files a group on average. A group over 512 KiB is split in two at its middle key, again until no shard is. Because a group boundary depends only on keys, changing one file's content renames only shards in the same group of keys: usually just the one it is in, and the group's others only when the group was halved for exceeding 512 KiB and the change alters how it is halved. Adding or removing a file touches only the shards around it. The path encoding's marker key (`.da-confd-encoding`) goes in the first shard only: when two sources of a projected volume hold the same key, one silently overwrites the other.
-3. **Names come from the content.** Each shard is named `threshold-config-<hash>`, the hash taken over all of the shard's keys and contents, sorted. A shard whose content did not change keeps its name, so re-running the assembler creates no new object.
-4. **A helm values fragment; ConfigMaps first, then the upgrade.** The assembler also writes a values file holding only `thresholdConfig.configMaps: [<name>, …]`. The deploy step creates those ConfigMaps with server-side apply first, then runs `helm upgrade -f <that file>`. The other way round, new pods wait in creation and start once the ConfigMaps exist; the risk is `helm upgrade --wait` / `--atomic`, which can time out, and roll back.
-5. **Every reader mounts the same projected volume, and every source is required.** The exporter Deployment and the config-validation CronJob both mount a projected volume from this list, one source per name, none `optional`. With a shard missing the pod does not start, rather than starting with half the tree. An empty list fails the chart render with a message naming the three steps: assemble, apply, upgrade; the chart itself renders no ConfigMap carrying conf.d. The `checksum/config` annotation goes: the names carry the hash. The Vector chart's log-projection generator runs in Vector's namespace, and a projected volume can only reference ConfigMaps in the pod's own namespace, so it does not mount them; it reads them through the API. With `logProjectionReader` on, the exporter chart also renders a fixed-name index ConfigMap (default `threshold-config-index`; its key `configmaps.json` is a JSON array of the mounted names, in mount order) and a Role with `get` on the index and on exactly those names, bound across namespaces to the generator's service account. The generator reads the index, then each listed ConfigMap, and refuses a key present in two of them. Only the chart that mounts the names can write them, so it is the one that grants the read. The emptyDir the exporter decodes into gets a `sizeLimit` the chart works out from the list's length, with a floor of 16 Mi.
-6. **What makes the rolling restart safe.** The chart's default `replicaCount: 2`, the template's fixed `maxUnavailable: 0` and `maxSurge: 1`, and the PodDisruptionBudget rendered when `replicaCount > 1` stay. A new pod whose first load fails exits, restarts over and over and is never ready; the old pods stay, because of `maxUnavailable: 0`, and keep serving, and the rollout stops there until its deadline, without rolling back. A single file that fails to parse is skipped by the exporter, which still becomes ready; item 1 stops that before the deploy.
-7. **Old shards are removed by Kubernetes' garbage collector, kept as long as the ReplicaSets that mount them.** The assembler labels every shard `dynamic-alerting.io/config-shard`, its value the name prefix (`threshold-config` by default). Each exporter pod has an init container (a container that runs to completion before the main one) that adds the pod's ReplicaSet (the object a Deployment keeps for each version of its pod template) to the `ownerReferences` of every shard the pod mounts. The garbage collector deletes an object once all its owners are gone, so a shard goes when the last ReplicaSet that mounted it is removed by the Deployment's `revisionHistoryLimit` (10 by default). `kubectl rollout undo` can only return to a retained ReplicaSet, so every rollback it can do finds its shards. `helm rollback` (the Deployment is helm's, so this is the main way to roll back) follows helm's own release history (`--history-max`, 10 by default), which is counted apart from the ReplicaSets: `kubectl rollout restart` adds a ReplicaSet and no release, and an upgrade that leaves the pod template unchanged adds a release and no ReplicaSet. Before going back to a release whose ReplicaSet is gone, re-run that version's assembler and apply its shards again (see the consequences below). Retention is counted in versions, not days.
+1. **The assembler is the only entry point, and the gate before a deploy.** In these cases it writes nothing and names the files:
+   - Exit code 2: a file cannot be read, or the exporter cannot decode it (a YAML syntax error, a key repeated in one mapping).
+   - Exit code 1: two files declare the same tenant, a single file is over 512 KiB, a path cannot become a legal key (item 9), the tree holds no config file, or a line ends in more than one CR before its LF.
 
-   How: the owner is written with server-side apply, each ReplicaSet under its own field manager (`da-shard-owner-<ReplicaSet uid>`), so owners accumulate; pods of the same ReplicaSet rewrite the same entry; the deploy step's re-apply of a shard carries no `ownerReferences` and does not clear them. Permissions: the chart creates a ServiceAccount whose Role may only `get` ReplicaSets (a ReplicaSet's name carries a hash and cannot be listed in advance, so this covers every ReplicaSet in the namespace and can read their pod templates) and `patch` and `delete` the listed names. `delete` is what Kubernetes' `OwnerReferencesPermissionEnforcement` admission control (on by default in OpenShift) requires for a change to `ownerReferences`, and without it every write is refused. It lets the init container delete those shards directly; on a cluster without that admission control, `patch` alone can already get them deleted, by naming an owner that does not exist. Its token is mounted into the init container only, never into the exporter. The chart's egress NetworkPolicy also allows the API server's ports (`shardOwner.apiServerEgress`, 443 and 6443 by default). The init container tries each API call up to three times (once, after one call has failed all three: that failure is not transient, and pod start is not held for minutes); on an error that remains it logs a line and exits 0, so the pod still starts, and writes the number of shards it could not own and the ReplicaSet to an emptyDir it shares with the exporter, which reads it at start and serves `da_shard_owner_unowned_shards{replicaset}` (-1 when it cannot be read); the platform alert `ConfigShardsNotOwned` (warning) fires when no pod of a ReplicaSet reports 0. What a missing owner means: those shards lack this owner and stay while other owners keep them (for good if none does) and go with the last of them; then a later rollback to this version, or a new pod of it if older ReplicaSets are pruned while it is current (for example by lowering `revisionHistoryLimit`), finds them missing, while running containers are unaffected. The chart value `shardOwner.enabled` (on by default) turns it off; it acts only with a shard list.
+   Listing the files, judging duplicate tenants and forming keys run the code the exporter reads its configuration with, and kubectl is not called, so what a shard holds depends on conf.d alone, not on the machine that runs it. The 512 KiB counts the bytes of the values and is half of Kubernetes' limit on one ConfigMap (1 MiB).
 
-   Example: version 1 mounts `a` and `b`, version 2 `b` and `c`, version 3 `c` and `d`, with `revisionHistoryLimit: 1`. Once version 3 is out, version 1's ReplicaSet is removed: `a`, owned by it alone, is collected, and `b`, still owned by version 2, stays. Lowering the limit to 0 removes version 2 and collects `b`; deleting the Deployment collects the rest.
+   A shard holds the content with each line-ending CRLF turned into LF, and sizes are counted on that. One commit is split in three places: the developer's working tree (the pre-commit hook), the CI's checkout, and the git objects the generator service reads when tenant-api writes. Their line endings can differ (a Windows clone with `core.autocrlf=true` is CRLF); made uniform, the three split to the same result. A line ending in several CRs cannot be treated this way: YAML reads every CR as a line break and git drops one of them on commit, so one file would have several meanings, and it is refused.
+2. **Group boundaries come from the keys; size only decides whether a group is halved.** With the keys sorted, a group ends after every key whose SHA-256, first 16 bits, is 0 modulo 64: 64 files a group on average. A group over 512 KiB is halved at its middle key, again until every shard fits. So changing one file's content usually renames only the shard it is in (others of its group only when the group was halved for size and the change alters how), and adding or removing a file affects only the shards around it.
+3. **Names come from the content.** Each shard is named `threshold-config-<hash>`, the hash taken over all of its keys and contents, without the namespace. Unchanged content keeps its name, so a re-run creates no new object.
+4. **ConfigMaps first, then the chart.** The assembler writes `configmaps.yaml` (the shards) and `values.yaml` (only the `thresholdConfig.configMaps` list). The deploy step applies the first with server-side apply, then runs `helm upgrade -f` with the second. The other way round, new pods wait in creation and start once the ConfigMaps exist; the risk is `helm upgrade --wait` / `--atomic`, which can time out, and even roll back.
+5. **Every reader learns from this list which shards there are, and each shard is required.** The exporter Deployment and the config-validation CronJob (a scheduled job the chart ships, which runs `validate-config` over the mounted configuration) mount a projected volume from the same list, without `optional`: with a shard missing the pod does not start, rather than starting with half the tree. An empty list fails the chart render with a message listing the steps to take.
 
-8. **The other writers and readers.** `da-tools patch-config` does not patch the ConfigMap (it is immutable and its name is not fixed); it changes the conf.d file, which goes out through the same deploy flow. The command-line tool that reads the configuration from the API (`batch_diagnose`) does not read the fixed name `threshold-config`: it reads the list of ConfigMaps that the exporter's Deployment mounts as its `config` volume, not the shards item 7's label lists. Old shards waiting for garbage collection carry the same label, so reading by label would read old values, and the same tenant several times. It reads the pod template, so during a rollout it reads the new version's list. `analyze_rule_pack_gaps` and `gitops-check` read only local files and are not affected.
+   The Vector chart's log-projection generator ([ADR-021](021-tenant-log-query-federation.en.md)) runs in Vector's namespace, and a projected volume can only reference ConfigMaps in the pod's own namespace, so it reads through the API: with `logProjectionReader` on, the exporter chart also renders a fixed-name index ConfigMap (default `threshold-config-index`; its key `configmaps.json` is a JSON array of the shard names) and a Role with `get` on the index and on exactly those names, bound across namespaces to the generator's service account. Only the chart that mounts the names knows them, so it is the one that grants the read. The generator refuses a key that appears in two shards.
+6. **What makes the rolling restart safe.** The chart defaults to `replicaCount: 2`, fixes `maxUnavailable: 0` and `maxSurge: 1`, and adds a PodDisruptionBudget (a limit on how many pods maintenance may take down at once) when `replicaCount` is above 1. A new pod whose first load fails exits and is never ready; the old pods keep serving, and the rollout stops without rolling back. A single file that cannot be decoded is skipped by the exporter, which still becomes ready, so that mistake has to be stopped before the deploy, by item 1.
+7. **Old shards are removed by Kubernetes' garbage collector, kept until the last ReplicaSet that mounted them is gone.** Each exporter pod has an init container (a container that runs to completion before the main one) that adds the pod's ReplicaSet to the `ownerReferences` of every shard it mounts; Kubernetes deletes an object once all its owners are gone. A Deployment keeps only `revisionHistoryLimit` old ReplicaSets (10 by default), so retention is counted in versions, not days.
 
-Writing the shards (a tree of two files, the name following their content; `out/configmaps.yaml` holds each shard's manifest, separated by `---` when there are several):
+   Example: version 1 mounts `a` and `b`, version 2 `b` and `c`, version 3 `c` and `d`, with `revisionHistoryLimit: 1`. Once version 3 is out, version 1's ReplicaSet is removed: `a`, owned by it alone, is collected, and `b`, still owned by version 2, stays.
+
+   - **How it is written**: with server-side apply, each ReplicaSet under its own field manager (`da-shard-owner-<ReplicaSet uid>`), so owners accumulate, and the deploy step's re-apply of a shard does not clear them.
+   - **Permissions**: the chart creates a ServiceAccount whose token is mounted into the init container only. Its Role may `get` every ReplicaSet in the namespace (their names carry a hash and cannot be listed in advance), and `patch` and `delete` the listed shards. `delete` is there because the `OwnerReferencesPermissionEnforcement` admission control (on by default in OpenShift) lets only those who can delete an object change its `ownerReferences`. It means the init container can delete those shards; without that admission control, `patch` alone can do it too (by writing an owner that does not exist). The chart's egress NetworkPolicy therefore allows the API server's ports (`shardOwner.apiServerEgress`, 443 and 6443 by default).
+   - **A failed write does not stop the pod.** Each API call is tried up to three times; after one call has failed all three, the rest are tried once, so that start is not held for minutes. What still fails is logged on one line, and the exit code is 0. The exporter serves the number of shards left without this owner as `da_shard_owner_unowned_shards{replicaset}` (-1 when it cannot be read); the platform alert `ConfigShardsNotOwned` (warning) fires when no pod of a ReplicaSet reports 0.
+   - **What the alert means**: those shards lack this owner and go when their other owners do (one with no owner at all stays for good). Running containers are unaffected; a later rollback to this version, or a new pod of it after older ReplicaSets are removed, may not find a shard and wait in creation. Read the init container's log first (`kubectl logs <pod> -c shard-owner`), fix the cause, then restart the Deployment so new pods write the owner again.
+   - **False alarm after `kubectl rollout undo`**: the Role lists only the current release's shards, so when the version returned to has a shard not among them, its init container is refused and the alert fires. The owner was written when that version first rolled out (if no alert fired then), so the shard does not go early. Restarting the Deployment does not help here; run `helm upgrade` with that version's shard list, or use `helm rollback`, so the Role changes back too.
+
+   The chart value `shardOwner.enabled` (on by default) turns the whole mechanism off; old shards are then yours to clean up.
+8. **The other writers and readers.** `da-tools patch-config` edits a file of a local conf.d and does not connect to the cluster; the change goes out through the same deploy flow. When `batch-diagnose` reads the configuration from the API, it reads the list the exporter's Deployment mounts, not the shards a label lists: old shards waiting for collection carry the same label (`dynamic-alerting.io/config-shard`, its value the name prefix), so reading by label would read old values, and the same tenant several times.
+9. **Subdirectories travel as path-encoded keys, and the exporter decodes them back into a directory tree when it loads.** conf.d can be hierarchical ([ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md)), but a ConfigMap key is flat and cannot hold `/`. So a file in a subdirectory gets its relative path with `/` written as `..` for a key, and a marker key `.da-confd-encoding` (content `path-v1`) is added. Before every scan the exporter decodes the mount's keys into a real directory and reads that; inheritance and hashes come out the same as for the tree read directly.
+   - **Encoding rules**: every path segment is non-empty, holds only `[-._a-zA-Z0-9]`, holds no `..`, and neither starts nor ends with `.`; the whole key is at most 253 bytes; no two paths of the set collide when case is ignored. A `..` in a key can then only be a separator, and decoding is unique; what cannot be unique is refused, never guessed.
+   - **The marker is the only signal.** A mount without it is copied as it is, so a flat file named `a..b.yaml` is never taken for a directory. A flat tree splits into shards without the marker. The marker goes in the first shard only: when two sources of a projected volume hold the same key, one silently overwrites the other.
+   - **The chart decodes by default** (`thresholdConfig.pathEncoded`, the flag `-config-decode-dir`), and both flat and encoded shards work. The decode directory is an emptyDir whose `sizeLimit` the chart works out from the number of shards, with a floor of 16 Mi. Turned off, the exporter reads the mount directly, refuses a mount carrying the marker by name and keeps its previous config (at startup, it fails), rather than reading `finance..db.yaml` as a flat tenant file.
+   - **Decoding and reading do not interleave.** The decode directory must be one fixed real directory, because the exporter keeps per-file state by absolute path; only files whose content changed are rewritten. Decoding and reloading share one lock, and when the kubelet updates the mount during a read, the mount is read again, so one load sees one generation. A decode that fails part-way is not followed by a scan; the previous config in memory keeps being served.
+   - **Python tools do not decode on their own**: on seeing the marker they call the same Go decoder through `da-guard confd-decode`, and `da-guard parse-tree` refuses a directory carrying the marker by name.
+
+### Example
+
+The input is a tree of two files: `_defaults.yaml` at the root and `team/t1.yaml`.
 
 ```console
 $ da-guard confd-split --config-dir conf.d --out-dir out
 {"configmaps":["threshold-config-e2d97acbd4"],"files":2,"manifest":"out/configmaps.yaml","values":"out/values.yaml"}
 ```
 
-`--name` changes the name prefix (`threshold-config` by default) and `--namespace` the manifest's namespace (`monitoring` by default); the namespace is not hashed, so changing it keeps the names.
-
-The shape of the deploy step (the values fragment is the format the assembler writes, and the volume is the shape the chart renders from it; the shard names are made up):
+`out/configmaps.yaml` (the values' content left out; several shards are separated by `---`) and `out/values.yaml`:
 
 ```yaml
-# the values fragment the assembler writes
+apiVersion: v1
+data:
+  .da-confd-encoding: path-v1
+  _defaults.yaml: |
+    # ...
+  team..t1.yaml: |
+    # ...
+immutable: true
+kind: ConfigMap
+metadata:
+  annotations:
+    argocd.argoproj.io/compare-options: IgnoreExtraneous
+    argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false
+    argocd.argoproj.io/sync-wave: "-1"
+    kustomize.toolkit.fluxcd.io/prune: disabled
+  labels:
+    dynamic-alerting.io/config-shard: threshold-config
+  name: threshold-config-e2d97acbd4
+  namespace: monitoring
+```
+
+```yaml
 thresholdConfig:
   configMaps:
-    - "threshold-config-3f9a1c2b7d"
-    - "threshold-config-8e04d6a1f2"
-
-# the volume the chart renders
-volumes:
-  - name: config
-    projected:
-      sources:
-        - configMap: {name: threshold-config-3f9a1c2b7d}
-        - configMap: {name: threshold-config-8e04d6a1f2}
+    - "threshold-config-e2d97acbd4"
 ```
+
+The volume the chart renders from this list:
+
+```yaml
+- name: config
+  projected:
+    sources:
+    - configMap:
+        name: "threshold-config-e2d97acbd4"
+```
+
+`--name` changes the name prefix (`threshold-config` by default) and `--namespace` the manifest's namespace (`monitoring` by default), which must be the chart release's.
 
 ### GitOps tools
 
-Users of Argo CD or Flux commit the assembler's output (each shard's manifest and the values fragment) to git; CI re-runs the assembler and blocks when the output and conf.d disagree. `da-tools init --deploy kustomize` generates this shape: the output sits in `kustomize/base/rendered/`, the base lists only its `configmaps.yaml`, and a pre-commit hook re-splits it. These tools render the chart themselves and run no `helm upgrade`, so items 4 and 7 are done this way:
+With Argo CD or Flux, commit the assembler's output to git; the tool then syncs exactly what review saw. `da-tools init --deploy kustomize` generates this shape: the output sits in `kustomize/base/rendered/`, the namespace and the name prefix are in `da-render.yaml` beside conf.d, and a pre-commit hook re-splits the output; CI re-splits before applying, compares file by file with what is committed, and fails on a difference. When tenant-api writes to such a repo, it puts the shards in the same commit as the conf.d change (the tenant-api chart's `confDir.configSubdir` must point at conf.d). For the steps, see [GitOps CI integration](../scenarios/gitops-ci-integration.en.md) §3.1.
 
-- **ConfigMaps first.** The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-wave: "-1"`, so they sync before the Deployment. That order only saves a wait and is not required: a new pod from a Deployment that arrives first stays in creation until the ConfigMaps exist and then starts on its own, while the old pods keep serving (item 4). So Flux gets no extra `dependsOn`: it can only point at the same kind (a Kustomization at a Kustomization, a HelmRelease at a HelmRelease), and the shards and the exporter usually sit in a Kustomization and a HelmRelease.
-- **Old shards are not pruned at once.** When an old shard leaves git, a tool with pruning on deletes it at once, and with pruning off never does. The assembler gives the shards Argo CD's `argocd.argoproj.io/sync-options: ServerSideApply=true,Prune=false` (several options are comma-separated in one annotation) with `argocd.argoproj.io/compare-options: IgnoreExtraneous` (with `Prune=false` alone, Argo CD shows the application out of sync for as long as an old shard is still in the cluster), and Flux's `kustomize.toolkit.fluxcd.io/prune: disabled`; item 7's garbage collection removes them.
+These tools render the chart themselves, so items 4 and 7 are handled by annotations on the shards (see the example above):
+
+- **Order**: Argo CD's `sync-wave: "-1"` syncs the shards before the Deployment. It only saves a wait and is not required (item 4). So Flux gets no extra `dependsOn`, which can also only point at the same kind, while the shards and the exporter usually sit in a Kustomization and a HelmRelease.
+- **Old shards are not deleted with git**: when an old shard leaves git, a tool with pruning on deletes it at once, and a version that can still be rolled back to no longer finds it. Argo CD's `Prune=false` and Flux's `prune: disabled` stop that and leave collection to item 7; `IgnoreExtraneous` keeps Argo CD from showing out of sync for as long as an old shard is still there.
 
 ## Context
 
-Kubernetes caps one ConfigMap's data at 1 MiB. Before the shards, the whole conf.d went into a single ConfigMap:
+Kubernetes caps one ConfigMap's data at 1 MiB. The platform supports 2500 tenants: about 2 MB estimated from synthetic tenant files (about 0.8 KB each), about 6 MB from the larger example tenant files in the repo (about 2.5 KB). One ConfigMap holds neither.
 
-- `make configmap-assemble` wrote one ConfigMap and refused when the total exceeded 1 MiB.
-- The kustomize base `da-tools init --deploy kustomize` wrote had one `configMapGenerator` (`disableNameSuffixHash: true`, so the name was always `threshold-config`); the exporter's Deployment came from the helm chart, which pointed at that name through `thresholdConfig.existingConfigMap`.
-- Deployed with helm, the chart rendered its own `threshold-config` from values.
+Splitting is not enough on its own: the readers must know which ConfigMaps there are this time. kustomize's hash suffix only rewrites references inside the same kustomize tree and never reaches the Deployment helm deploys; a list that misses a shard loses those tenants' thresholds, and Kubernetes reports no error. So the shards and the list of them come from one command.
 
-At the size of the synthetic tenant configuration, about 0.8 KB a tenant, 1 MiB holds about 1300 tenants; the platform's capacity target is 2500 tenants, about 2 MB. Estimated from the repo's example files, 2500 tenants come to about 6 MB. One ConfigMap cannot hold that.
-
-Splitting one ConfigMap into several is not enough on its own. kustomize's hash suffix only rewrites references inside the same kustomize tree, so it never reaches the Deployment helm deploys; and one `configMapGenerator` makes one object, never split by size. The shards and "the readers know which shards there are" must therefore come from one place, which is why items 1 and 4 have the assembler produce both.
+Also, for a `_defaults.yaml` in a subdirectory to take effect in the cluster, the shards have to carry the whole hierarchical tree, which is where item 9 comes from.
 
 ## Consequences and known limitations
 
-- **No in-place hot reload on Kubernetes.** A configuration change is a rolling restart. The exporter's directory watch and SHA-256 comparison stay: a local directory mount still hot-reloads; on Kubernetes a pod's configuration does not change during its life, and each watch round's decode and scan is wasted work there.
-- **A pod never reads two generations of configuration.** Immutable shards do not change during the pod's life, so no separate check that all shards belong to one generation is needed.
-- **Changing one tenant still restarts every pod.** Stable shard boundaries only save objects and collection; the number of rolling restarts is the same.
-- **Breaking.** Who is affected:
-  - Users who keep tenant configuration in helm values (`thresholdConfig.defaults` and the like): write it in conf.d's `_defaults.yaml` and tenant files instead. `thresholdConfig.defaults`, `dimensions`, `state_filters`, `optional_overrides`, `max_metrics_per_tenant` and `tenants` are removed from the chart, and the values schema refuses them by name; the `threshold-config` the old chart rendered in the cluster is itself a conf.d and can be dumped as the starting point ([migration guide](../migration-guide.en.md), "The chart no longer renders the ConfigMap").
-  - Users of `thresholdConfig.existingConfigMap` or the kustomize base: use the list the assembler writes; `existingConfigMap` is removed too.
-  - Users who change the ConfigMap in place with `patch-config`: change the conf.d file instead.
-  - Users with Vector's log-projection on: `logProjection.confd.configMapName` is replaced by `logProjection.confd.indexName`, and the threshold-exporter chart needs `logProjectionReader.enabled` with `logProjectionReader.namespace` set to the Vector release's namespace.
-- **`gitops-check --kustomize-base` is removed.** It checked for conf.d files missing from kustomize's `files:` list; the assembler reads the whole tree, so that drift no longer exists. Committed output that disagrees with conf.d is blocked by CI re-splitting and comparing instead.
-- **A rollback past the retained ReplicaSets fails.** Helm's release history can reach further than the ReplicaSets. Rolled back to a version whose ReplicaSet is gone, its shards may have been collected and the new pods wait in creation; the old pods stay, because of `maxUnavailable: 0`, so service continues, but the rollout stops. To roll back further, re-run that version's assembler to recreate its ConfigMaps first. Lowering `revisionHistoryLimit` shortens this reach as well.
-- **Deleting or recreating the Deployment takes every shard with it.** `helm uninstall`, `kubectl delete` and Argo CD's `Replace=true,Force=true` (delete, then create) all delete the Deployment and its ReplicaSets, and the shards are collected, the current version's included. Applied again before that collection finishes, a shard of the same name still carries its vanished owners and can be collected before a new pod writes its owner; so after deleting the Deployment, delete all shards of its prefix yourself (`kubectl delete configmap -l dynamic-alerting.io/config-shard=<prefix> --wait=true`, prefix `threshold-config` by default; this also clears never-mounted leftovers), then apply them again and bring the Deployment back. Argo CD's `Replace=true,Force=true` applies ConfigMaps before it recreates the Deployment within one sync (Argo CD orders resources by kind) and cannot avoid that order: if a shard is missing after the sync, a second sync (or self-heal) creates it again.
-- **A shard no pod ever mounted is never collected.** When a deploy fails before its rollout, the shards it applied have no owner and stay; find the ones with the label `dynamic-alerting.io/config-shard` and no `ownerReferences`, check that no ReplicaSet refers to them (`kubectl get replicaset -o jsonpath='{..configMap.name}'` lists every name referred to), and delete them by hand: when the init container's write failed, a shard in use can have no `ownerReferences` either. An init container error shows only in its own log; there is no metric.
-- **A 512 KiB cap per file (the size with line endings normalized).** The assembler refuses a tenant file larger than that; at today's under 3 KB a tenant, that is a configuration mistake, not a capacity limit.
-- **GitOps users carry one more artifact.** Output in git adds a generated file's diff to every configuration change; in exchange Argo CD and Flux need no plugin, only standard annotations, and they sync exactly what review saw.
+- **Changing one tenant restarts every exporter pod.** In return a pod has one configuration for its whole life, and no check that all shards belong to one generation is needed. Stable shard boundaries only reduce how many objects are replaced, not the number of restarts.
+- **In-place hot reload is left to deployments that mount a directory or a mutable ConfigMap of their own.** The exporter's directory watch and hash comparison stay for them ([ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) §7); deployed with the chart, each watch round's decode and scan is wasted work: for 1000 keys of about 800 bytes with nothing changed, one round's decode takes about 10 ms and 4 MB of short-lived allocation (`BenchmarkMaterializeUnchanged`).
+- **Tenant configuration cannot go in helm values.** `thresholdConfig` takes only `configMaps` and `pathEncoded`; the values schema refuses `tenants`, `defaults`, `existingConfigMap` and the like. For moving from those keys to conf.d, see the [migration guide](../migration-guide.en.md), "The chart no longer renders the ConfigMap".
+- **A rollback past the retained ReplicaSets stops.** `kubectl rollout undo` can only return to a retained ReplicaSet, whose shards are all there as long as the owner was written at the time. `helm rollback` follows helm's own release history, counted apart from the ReplicaSets (`kubectl rollout restart` adds only a ReplicaSet, an upgrade that leaves the pod template unchanged only a release), so it can return to a version whose shards are already collected: new pods wait in creation while the old ones keep serving. Before going back to such a version, re-run the assembler on that version's conf.d and apply the result.
+- **Deleting or recreating the Deployment takes every shard with it**, the ones in use included: `helm uninstall`, `kubectl delete` and Argo CD's `Replace=true,Force=true` all do. Applied again before that collection finishes, a shard of the same name still carries its vanished owners and can be collected once more. So after deleting the Deployment, delete the shards of its prefix yourself (`kubectl delete configmap -l dynamic-alerting.io/config-shard=<prefix> --wait=true`), then apply the shards again and deploy the chart. Argo CD's `Replace=true,Force=true` applies ConfigMaps before it recreates the Deployment within one sync and cannot avoid that order: if a shard is missing after the sync, sync again (or turn self-heal on).
+- **A shard no pod ever mounted is not collected**, for example the ones applied by a deploy that failed before its rollout. To clean up by hand, find by label the shards with no `ownerReferences`, and check that no ReplicaSet refers to them (`kubectl get replicaset -o jsonpath='{..configMap.name}'` lists every name referred to) before deleting: when the init container's write failed, a shard in use can have no `ownerReferences` either.
+- **A single file cannot exceed 512 KiB.** The repo's example tenant files are all under 3 KB, so reaching the cap is usually a configuration mistake, not a capacity problem.
+- **A GitOps repo carries one more artifact.** Every conf.d change is committed with the re-split output; in return Argo CD and Flux need no plugin.
+- **`make sharded-assemble` is something else**: it merges several sources into one conf.d directory and produces no ConfigMap; to deploy the result, run the assembler on that directory.
 
 ## Alternatives considered
 
+How to split and how to change the configuration:
+
 | Option | Why not |
 |---|---|
-| A fixed number of shard slots, updated in place, plus a check that all shards belong to one generation | The kubelet swaps a projected volume atomically, but reads each source from its own cache, so one swap can mix old and new and the check is mandatory; the slot count must agree across the assembler, the chart and the CronJob, one more way to fail |
-| Fill 512 KiB in order, then start the next shard | One file growing or shrinking moves every later boundary and renames every later shard |
-| Assign shards by `hash(path) mod N` | Changing N moves almost every file to another shard; the diff stops being readable |
-| Drop kustomize's `disableNameSuffixHash` and move the Deployment into the same kustomize tree | Still a single ConfigMap, capped at 1 MiB |
-| Compress the whole tree into `binaryData` | The example conf.d compresses only about 2.4×, which puts a 6 MB tree at the edge; the diff becomes an unreadable binary |
-| The exporter reads the ConfigMaps from the API server | One more read path and another set of RBAC permissions, and "do all objects belong to one generation" still needs its own answer when the configuration changes |
-| git-sync, an OCI image volume, an HTTP config bundle | One more component or credential, and a configuration change still restarts the pod; image volumes also need a newer Kubernetes |
-| An in-cluster controller splits for us (what prometheus-operator does) | One more component to deploy and run; the platform has no operator today |
-| The assembler in Python, producing the manifest with `kubectl create configmap --dry-run=client -o yaml` and adding the label and annotation line by line | Listing files, judging duplicate tenants and the key rules each get a Python copy kept in step with the exporter's; the output depends on the kubectl version on the customer's machine, so it can only be read back and checked after the fact. Calling a pinned kubectl removes only the version difference; the first two remain |
-| kustomize's `configMapGenerator` | Its `files:` list is written by hand and drifts from conf.d; it does not split by size; the hash suffix does not reach the Deployment helm deploys |
-| The log-projection generator mounts the shards too | A projected volume can only reference ConfigMaps in the pod's own namespace; the generator would have to move into the exporter's namespace, and the Vector chart would own a workload in someone else's namespace |
-| The generator's Role grants by label, or grants `list` | RBAC `resourceNames` cannot hold names that change, and RBAC has no label conditions; `list` reads every ConfigMap in that namespace |
-| The Vector chart's values carry the shard list too | Every configuration change would need a Vector upgrade as well; miss one and the generator keeps reading the previous generation, and nothing at all once the old shards are collected |
+| A fixed number of shards updated in place, plus a check that all belong to one generation | The kubelet reads each source from its own cache, so one update can mix old and new and the check is mandatory; the number of shards must also agree across the assembler, the chart and the CronJob |
+| Fill 512 KiB in order, then start the next shard | One file growing or shrinking renames every later shard |
+| Assign by `hash(path) mod N` | Changing N moves almost every file to another shard; the diff stops being readable |
+| Compress the whole tree into `binaryData` | The example conf.d compresses only about 2.5× with gzip; at that ratio a 6 MB tree is still over 1 MiB, and the diff becomes an unreadable binary |
+| The exporter reads the ConfigMaps from the API server | One more read path and another set of permissions, and "do all objects belong to one generation" still needs its own answer |
+| git-sync, an OCI image volume, an HTTP config bundle | One more component, credential or repository access; image volumes also need a newer Kubernetes |
+| An in-cluster controller splits for us (what prometheus-operator does) | One more component to deploy and run; the platform has no operator |
+
+Who produces the shards:
+
+| Option | Why not |
+|---|---|
+| kustomize's `configMapGenerator` | Its `files:` list is written by hand and drifts from conf.d; it does not split by size; the hash suffix does not reach the Deployment helm deploys, and moving the Deployment into kustomize too still leaves a single ConfigMap under 1 MiB |
 | The chart renders the shards from values | The whole tenant configuration goes into values, and the Secret helm stores a release in is under the same 1 MiB limit |
-| Keep old shards a fixed number of days, then delete them in the deploy step | Applying an object that exists does not update its `creationTimestamp`, so there is nothing to count the days from; even with a recorded time, days do not match what a rollback needs (how far a rollback reaches is counted in versions, not time); and the deploy step would delete by label, while RBAC cannot limit `deletecollection` with `resourceNames`, which amounts to deleting any ConfigMap in the namespace |
-| The deploy step (CI) writes the `ownerReferences` | An owner is written with the ReplicaSet's uid, and the Deployment creates the ReplicaSet only after `helm upgrade`; CI would have to wait for the rollout to write it, and Argo CD and Flux deploys have no such step |
-| An in-cluster CronJob that compares and deletes unreferenced shards | One more resident component; it needs a delete right and must work out for itself which versions can still be rolled back to, repeating a judgement the Deployment controller already makes |
+| Python plus `kubectl create configmap` | Listing files, judging duplicate tenants and the key rules each get an implementation parallel to the exporter's; the output format changes with the kubectl version on the customer's machine |
+
+How to carry subdirectories:
+
+| Option | Why not |
+|---|---|
+| Flatten each tenant's effective config into top-level files at deployment | The cluster no longer reads the files in the repo, and inheritance and hashing need a second implementation on the assembly side, diverging from the exporter's |
+| Refuse a hierarchical tree at deployment | It declares the hierarchy undeployable |
+| Mount subdirectories through the `path` of ConfigMap `items` | A subdirectory mounted that way is a symlink, and the exporter's scan does not follow directory symlinks |
+| Treat the keys as a virtual directory in memory | The reload reads files back from disk by absolute path in several places after the scan, each of which would need rewriting; writing a real directory changes only the step before the scan |
+
+Collecting old shards:
+
+| Option | Why not |
+|---|---|
+| Keep them a fixed number of days, then delete them in the deploy step | Applying again does not update `creationTimestamp`, so there is nothing to count the days from; how far a rollback reaches is also counted in versions, not time; and the permission to delete by label (`deletecollection`) cannot be limited to names, which amounts to deleting any ConfigMap in the namespace |
+| The deploy step (CI) writes the `ownerReferences` | It needs the ReplicaSet's uid, and the ReplicaSet is created only after `helm upgrade`; Argo CD and Flux deploys have no such step either |
+| An in-cluster CronJob deletes unreferenced shards | One more resident component with a delete right, which must work out for itself which versions can still be rolled back to, repeating what the Deployment controller already does |
+
+How the log-projection generator reads:
+
+| Option | Why not |
+|---|---|
+| It mounts the shards too | The generator would have to move into the exporter's namespace, and the Vector chart would own a workload in someone else's namespace |
+| Its Role grants by label, or grants `list` | RBAC has no label conditions, and `resourceNames` cannot hold names that change; `list` reads every ConfigMap in that namespace |
+| The Vector chart's values carry the shard list too | Every configuration change would need a Vector upgrade as well; miss one and it keeps reading the old one, and nothing at all once the old shards are collected |
+
+## Implementation
+
+- Splitting and encoding: `components/threshold-exporter/app/cmd/da-guard/confd_split.go`, `components/threshold-exporter/app/pkg/confdmount/`
+- The exporter's decoding: `components/threshold-exporter/app/config_decode.go`
+- Mounts, permissions and the index: `helm/threshold-exporter/templates/`; the init container's script is `helm/threshold-exporter/files/shard-owner.sh`
 
 ## Related
 
 - [ADR-008](008-operator-native-integration-path.en.md): Rule Packs mounted through a projected volume.
-- [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md): the conf.d hierarchy and the ConfigMap path encoding (decision 5).
+- [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md): the conf.d directory hierarchy.
 - [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md): `_defaults.yaml` inheritance and the dual hash hot reload uses.
-- Tracking: [#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477).
+- [GitOps deployment guide](../integration/gitops-deployment.en.md): the actual deploy steps.

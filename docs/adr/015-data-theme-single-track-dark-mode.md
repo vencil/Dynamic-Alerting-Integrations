@@ -115,11 +115,13 @@ token 在淺色與深色各有一個值：
 在 `tools/portal/src/interactive/tools/` 新增 `demo-badge.jsx`：
 
 ```jsx
-export const ErrorBadge = ({ n }) => (
+const ErrorBadge = ({ n }) => (
   <span className="bg-red-100" style={{ padding: '12px', borderColor: '#f87171' }}>
     <b className="text-[color:var(--da-color-error)]">{n}</b>
   </span>
 );
+
+export { ErrorBadge };
 ```
 
 在 `tools/portal` 執行 `npx --no-install eslint src/interactive/tools/demo-badge.jsx`，結束碼 1：
@@ -136,11 +138,13 @@ export const ErrorBadge = ({ n }) => (
 改成下面這樣，同一個指令結束碼 0：
 
 ```jsx
-export const ErrorBadge = ({ n }) => (
+const ErrorBadge = ({ n }) => (
   <span className="bg-[color:var(--da-color-error-soft)]" style={{ padding: 'var(--da-space-3)', borderColor: 'var(--da-color-error)' }}>
     <b className="text-[color:var(--da-color-error-text)]">{n}</b>
   </span>
 );
+
+export { ErrorBadge };
 ```
 
 #### 上限記在哪、怎麼守

@@ -98,7 +98,7 @@ Some regressions are deliberate: an extra decode for correctness, one more field
 - **Accepting after the fact means closing the issue by hand.** Add the entry in a later PR (the `issue` field is available), then after it merges link the entry on the issue and close it.
 - **For a push of several commits, only the last one is measured.** Entries added anywhere in the push count, but regressions in the commits in between are not measured.
 - **Sub-benchmarks (`BenchmarkX/case`, created by `b.Run`) cannot be declared.** threshold-exporter has none today; the naming rule must be extended when one appears.
-- **Drift that stays below 5% each time but adds up has no nightly automatic detection.** The nightly paired verdict only writes a run summary; it opens no issues and does not read the ledger. The comparison that runs after a platform release (`bench-gate-release.yaml`, against the previous platform release, |Δ| ≥ 10%) reports such regressions without blocking the release.
+- **Drift that stays below 5% each time but adds up has no nightly automatic detection.** The nightly paired verdict only writes a run summary; it opens no issues and does not read the ledger. The comparison that runs after a platform release (`bench-gate-release.yaml`, against the previous platform release, |Δ| ≥ 10% and p < 0.05) reports such regressions without blocking the release.
 
 ## Not yet decided
 
