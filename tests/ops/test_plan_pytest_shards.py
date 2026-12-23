@@ -450,23 +450,31 @@ def test_merge_refuses_a_shard_without_one_fingerprint(tmp_path, fp, capsys):
     assert "bad.json" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("case", ["none", "absent", "twice", "beyond", "unnumbered",
-                                  "shape", "seconds", "missing", "plain"])
-def test_merge_is_fail_closed(tmp_path, case, capsys):
-    good = _shard_file(tmp_path, "g.json", {"x.py": 1})
-    files = {
-        "none": [],
-        "absent": [good],
-        "twice": [good, _shard_file(tmp_path, "b.json", {"y.py": 1})],
-        "beyond": [good, _shard_file(tmp_path, "b.json", {"y.py": 1}, shard=3)],
-        "unnumbered": [good, _shard_file(tmp_path, "b.json", {"y.py": 1}, shard=None)],
-        "shape": [good, _write(tmp_path, "bad.json", "[]")],
-        "seconds": [good, _shard_file(tmp_path, "bad.json", {"x.py": -2}, shard=2)],
-        "missing": [good, tmp_path / "absent.json"],
-        # the pre-fingerprint format: no way to check the partition
-        "plain": [good, _write(tmp_path, "bad.json", {"x.py": 1})],
-    }[case]
+_NOT_EVERY_SHARD = "expected shards 1..2, each once"
+
+
+@pytest.mark.parametrize("docs,why", [
+    ([], "no shard timings files"),
+    ([{}], _NOT_EVERY_SHARD),
+    ([{}, {}], _NOT_EVERY_SHARD),
+    ([{}, {"shard": 3}], _NOT_EVERY_SHARD),
+    ([{}, {"shard": None}], "does not say which shard"),
+    ([{}, "[]"], "is not a shard timings file"),
+    ([{}, {"shard": 2, "seconds": {"x.py": -2}}], "`seconds` is not"),
+    ([{}, None], "cannot read"),
+    # the pre-fingerprint format: no way to check the partition
+    ([{}, '{"x.py": 1}'], "is not a shard timings file"),
+], ids=["none", "absent", "twice", "beyond", "unnumbered", "shape", "seconds", "missing", "plain"])
+def test_merge_is_fail_closed(tmp_path, docs, why, capsys):
+    """Each case is refused for its own reason, not for a neighbour's. A dict
+    overrides a good shard 1 of 2; a str is the file's text; None, no file."""
+    files = []
+    for i, doc in enumerate(docs):
+        files.append(tmp_path / f"{i}.json")
+        if doc is not None:
+            _write(tmp_path, f"{i}.json", doc if isinstance(doc, str) else
+                   {"shard": 1, "fingerprint": FP, "seconds": {"x.py": 1}, **doc})
     assert pps.main(["merge", *map(str, files)]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert "::error" in captured.err
+    assert "::error" in captured.err and why in captured.err, captured.err

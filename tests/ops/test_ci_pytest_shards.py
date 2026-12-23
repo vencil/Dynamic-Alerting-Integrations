@@ -199,6 +199,22 @@ def test_the_combine_step_fails_on_missing_shards(tmp_path, present, shards):
     assert "cannot stat" not in proc.stderr, proc.stderr
 
 
+@pytest.mark.skipif(_BASH is None, reason="needs bash on PATH")
+def test_the_combine_step_accepts_every_shard(tmp_path):
+    """The other side: a count that always refused would pass the cases above.
+    `python` is a stand-in; coverage itself is not under test."""
+    for k in (1, 2, 3):
+        for d, f in ((f"coverage-shards/coverage-data-shard{k}", ".coverage"),
+                     (f"timings-shards/pytest-timings-shard{k}", f"pytest-timings-shard{k}.json")):
+            (tmp_path / d).mkdir(parents=True)
+            (tmp_path / d / f).write_text("{}", encoding="utf-8")
+    script = 'python() { echo "python $*"; }\n' + _combine_script()
+    proc = subprocess.run([_BASH, "-c", script], cwd=tmp_path,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "combine .coverage.shard1 .coverage.shard2 .coverage.shard3" in proc.stdout
+
+
 def test_the_combine_runs_only_after_the_verdict():
     """The coverage steps carry no `if:` and sit after the verdict step: a
     failed shard stops the job before the combine, so the floor is never
