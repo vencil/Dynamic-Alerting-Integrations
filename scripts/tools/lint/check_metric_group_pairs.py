@@ -11,9 +11,9 @@ fire (which looks "extra correct"). This gate makes the pairing contract
 mechanical.
 
 WHAT THIS CHECKS: across the two rule trees (T1 `rule-packs/rule-pack-*.yaml`
-and
-the compiled custom-alerts example; T2
-`k8s/03-monitoring/configmap-rules-*.yaml` with ConfigMap `data` re-parsed; the platform pack is in both), every alert pair
+and the compiled custom-alerts example; T2
+`k8s/03-monitoring/configmap-rules-*.yaml` with ConfigMap `data` re-parsed; the
+platform pack is in both), every alert pair
 `X` / `XCritical` (exact full-name equality, `Critical` suffix; corroborated
 by the severity convention: the Critical side labelled `critical`, the base
 side `warning`/`info`) must have `labels.metric_group` present on BOTH sides
@@ -139,7 +139,6 @@ KNOWN_UNGROUPED: dict[str, str] = {}
 # #3471: the two trees are the rule-source declaration's entries — their
 # directories and which files there are rule files (.yaml|yml; an undeclared
 # YAML there is named, `SourcesUnlisted`) — not globs of this lint's own.
-T1_SOURCE = _lib_consumer_read.RULE_PACKS
 T2_SOURCE = _lib_consumer_read.CONFIGMAP_RULES
 
 # The base side of an upgrade pair may be informational; the escalated side

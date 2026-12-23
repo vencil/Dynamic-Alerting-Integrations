@@ -4813,7 +4813,7 @@ class TestScannerAnchorsAreFailClosed:
         with pytest.raises(AssertionError, match="git ls-files|repo layout"):
             self._with_root(empty, _tracked_yaml_paths)
         assert len(self._with_root(self._declared_tree(tmp_path / "full"),
-                                   _expected_rule_files)) == 2
+                                   _expected_rule_files)) == len(_lib_consumer_read.RULE_SOURCES)
         for src in _lib_consumer_read.RULE_SOURCES:
             root = self._declared_tree(tmp_path / src.directory.replace("/", "-"),
                                        drop=src.directory)

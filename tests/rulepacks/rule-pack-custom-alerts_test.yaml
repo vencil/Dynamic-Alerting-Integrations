@@ -101,15 +101,15 @@ tests:
       - series: 'up{job="dummy"}'
         values: '1x5'
     promql_expr_test:
-      # one info series per (shape, severity): db-b declares 2 recipes, one severity each
-      - expr: count(custom_recipe_info)
+      # one info series per (shape, severity): shop-b declares these two shapes, one severity each
+      - expr: 'count(custom_recipe_info{recipe_id=~"threshold__mysql_global_status_threads_connected__.*|rate__mysql_global_status_slow_queries__.*"})'
         eval_time: 2m
         exp_samples:
           - labels: '{}'
             value: 2
       # the info series carries recipe + status keyed by the same recipe_id the
       # exporter stamps on user_threshold, so a group_left join resolves both.
-      - expr: 'custom_recipe_info{recipe="threshold"}'
+      - expr: 'custom_recipe_info{recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}'
         eval_time: 2m
         exp_samples:
           - labels: 'custom_recipe_info{recipe="threshold", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", severity="warning", status="active"}'

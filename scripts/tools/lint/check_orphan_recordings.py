@@ -10,9 +10,8 @@ tracks their per-record disposition (rewire vs delete). This gate freezes the
 count: NEW orphans fail loud at commit time.
 
 WHAT THIS CHECKS: the set of `record:` names defined across the two rule
-trees (T1 `rule-packs/rule-pack-*.yaml` and
-the compiled custom-alerts example; T2
-`k8s/03-monitoring/configmap-rules-*.yaml` with ConfigMap `data` values
+trees (T1 `rule-packs/rule-pack-*.yaml` and the compiled
+custom-alerts example; T2 `k8s/03-monitoring/configmap-rules-*.yaml` with ConfigMap `data` values
 re-parsed as YAML — the platform pack is T2-only) must each be consumed by at
 least one of:
   - another alert/recording expr in either tree (self-reference not counted);
@@ -89,7 +88,6 @@ EXEMPT_ORPHANS: dict[str, str] = {
 # #3471: the two trees are the rule-source declaration's entries — their
 # directories and which files there are rule files (.yaml|yml; an undeclared
 # YAML there is named, `SourcesUnlisted`) — not globs of this lint's own.
-T1_SOURCE = _lib_consumer_read.RULE_PACKS
 T2_SOURCE = _lib_consumer_read.CONFIGMAP_RULES
 DASHBOARD_DIRS = ("k8s/03-monitoring",)
 EXTRA_DASHBOARDS = ("try-local/grafana/dashboards/trylocal-home.json",)

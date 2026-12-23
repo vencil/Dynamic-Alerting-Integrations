@@ -34,7 +34,7 @@ parser {
   # 393, the same alerts/for on rule-packs/rule-pack-mariadb.yaml and
   # k8s/03-monitoring/configmap-rules-mariadb.yaml), half of them on a file
   # developers must not edit. Copy-sync is guarded by generate_rulepack_configmaps.py --check.
-  # The PrometheusRule copies are not committed (#3427); The recipe
+  # The PrometheusRule copies are not committed (#3427); the recipe
   # definitions and conf.d are not rule files.
   #
   # NB: pint AUTO-ANCHORS every regexp here (it parses `X` as `^X$`), so no explicit
