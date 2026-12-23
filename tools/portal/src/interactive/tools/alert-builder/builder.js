@@ -23,7 +23,7 @@ purpose: |
 
 // The identifier rules are shared with routing-trace (one copy in _common).
 import { isValidAlertName, isValidLabelKey } from '../_common/validation/prom-identifiers.js';
-// ADR-035: a `tenant` label, if set, must be a tenant id (one copy in _common).
+// ADR-202: a `tenant` label, if set, must be a tenant id (one copy in _common).
 import { isValidTenantLabel } from '../_common/validation/tenant-id.js';
 
 const GROUP_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;

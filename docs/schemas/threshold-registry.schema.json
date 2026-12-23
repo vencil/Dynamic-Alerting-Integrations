@@ -309,13 +309,13 @@
               "minItems": 1,
               "uniqueItems": true,
               "items": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*$" },
-              "$comment": "AUTHORED (#3475, ADR-038 §11): the labels this key's rule pack reads per value — its threshold normalisation keeps them through `max by(...)`. Rendered into the runtime `dimensions:` declaration (helm values, dev template, try-local seed); the exporter serves a dimensional key only when every label of its selector is declared there. tests/shared/test_dimension_registry.py pins it both ways to the packs."
+              "$comment": "AUTHORED (#3475, ADR-205 §11): the labels this key's rule pack reads per value — its threshold normalisation keeps them through `max by(...)`. Rendered into the runtime `dimensions:` declaration (helm values, dev template, try-local seed); the exporter serves a dimensional key only when every label of its selector is declared there. tests/shared/test_dimension_registry.py pins it both ways to the packs."
             },
             "value_counterexample": {
               "type": "object",
               "additionalProperties": false,
               "required": ["issue", "direction", "observed"],
-              "$comment": "Sparse. Records that the ADR-030 reference-validation library produced a measured case THIS value gets wrong, so every face that hands the number over can hand over what we know about it (#1176 / #1320 D1: the platform does not pick numbers for tenants). ⛔ It is NOT a verdict that the value is wrong: that library is a sampling probe and its README's anti-Goodhart clause forbids treating it as a spec — re-tuning a threshold to satisfy a waveform invalidates the measurement. Stating the observation and letting the reader judge is the whole point. Absence means 'no counter-example measured', never 'value validated'.",
+              "$comment": "Sparse. Records that the ADR-109 reference-validation library produced a measured case THIS value gets wrong, so every face that hands the number over can hand over what we know about it (#1176 / #1320 D1: the platform does not pick numbers for tenants). ⛔ It is NOT a verdict that the value is wrong: that library is a sampling probe and its README's anti-Goodhart clause forbids treating it as a spec — re-tuning a threshold to satisfy a waveform invalidates the measurement. Stating the observation and letting the reader judge is the whole point. Absence means 'no counter-example measured', never 'value validated'.",
               "properties": {
                 "issue": {
                   "type": "integer",

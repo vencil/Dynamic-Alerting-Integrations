@@ -52,7 +52,7 @@ func newRBACManager(t *testing.T, yaml string) *rbac.Manager {
 }
 
 // newRBACManagerWithClaims mirrors newRBACManager but declares identity
-// claim headers at construction — the production wiring shape (ADR-027 /
+// claim headers at construction — the production wiring shape (ADR-305 /
 // LD-6 P3): the declared claim keys feed both match.claims validation and
 // the claim loading of the resolver rbactest.Identity returns for it.
 func newRBACManagerWithClaims(t *testing.T, yaml string, claimHeaders map[string]string) *rbac.Manager {
@@ -73,7 +73,7 @@ var unrestrictedGroups = []string{unrestrictedGroup}
 // unrestrictedRBAC returns a manager whose one rule grants read, write and
 // admin on every tenant ("*", no org-scope, environments or domains) to
 // unrestrictedGroup — an unrestricted platform admin
-// (rbac.PlatformAdminUnrestricted). There is no open mode (ADR-027 §7): a
+// (rbac.PlatformAdminUnrestricted). There is no open mode (ADR-305 §7): a
 // manager with no rules denies everything, so a test that is not about
 // authorization uses this and sends unrestrictedGroup.
 func unrestrictedRBAC(t *testing.T) *rbac.Manager {
@@ -229,7 +229,7 @@ func TestGetTenant_Success(t *testing.T) {
 	if detail.RawYAML == "" {
 		t.Error("TenantDetail.RawYAML should not be empty")
 	}
-	// ADR-024 §3: GET returns source_hash (the client's X-DA-Base-Hash for
+	// ADR-105 §3: GET returns source_hash (the client's X-DA-Base-Hash for
 	// PUT .../custom-alerts optimistic concurrency). Lock the exact contract:
 	// the SHA-256[:16] of the raw file content.
 	if want := cfg.ComputeSourceHash([]byte(detail.RawYAML)); detail.SourceHash != want {

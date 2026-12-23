@@ -1,7 +1,7 @@
 """#4843: nothing in try-local may hand a DNS-rebinding page the dev identity.
 
 tenant-api's dev bypass gives every request through oauth2-proxy an admin
-identity, and holds back only for a Host that is not this machine (ADR-022
+identity, and holds back only for a Host that is not this machine (ADR-303
 layer 5). That holds only while nothing that can reach the API forwards a Host
 of its own choosing. Measured before this change: try-local's Grafana ran
 anonymous Admin, a rebinding page created a graphite datasource with a custom
@@ -96,7 +96,7 @@ def test_only_tenant_api_and_oauth2_proxy_mount_the_api_socket():
     assert mounters == {SOCKET_OWNER, PROXY}, (
         f"volume {vol!r} (the API socket) is mounted by {sorted(mounters)}; "
         f"only {SOCKET_OWNER} and {PROXY} may — any other service can reach the "
-        "dev bypass with a Host of its choosing (ADR-022 layer 5)")
+        "dev bypass with a Host of its choosing (ADR-303 layer 5)")
 
 
 def test_only_the_portal_shares_a_network_with_oauth2_proxy():

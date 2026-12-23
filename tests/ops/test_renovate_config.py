@@ -71,7 +71,7 @@ EXPECTED_DEPNAMES = {
     # pinned to a stale digest with every test here green.
     # test_busybox_is_matched_in_both_consumer_charts is the one that proves it.
     "busybox",
-    # ADR-042 §Decision item 7: the threshold-exporter shard-owner init container.
+    # ADR-207 §Decision item 7: the threshold-exporter shard-owner init container.
     # Independent of _init_pins.GITLAB_KUBECTL_IMAGE (the ref da-tools init
     # hands customers), which is depName `delivered/alpine/kubectl` in its own
     # group — DELIVERED_DEPNAMES below.

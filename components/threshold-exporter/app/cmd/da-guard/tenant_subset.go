@@ -1,7 +1,7 @@
 package main
 
 // tenant_subset.go — `--tenant`, the subset mode of served-values and
-// effective (ADR-038 §5, ADR-036 §3): the whole tree is loaded as always —
+// effective (ADR-205 §5, ADR-203 §3): the whole tree is loaded as always —
 // every platform file, every file's parse verdict, the duplicate-tenant
 // refusal — and only the named tenants are computed and printed. The
 // tenant-api generator container judges one write by the tenants it

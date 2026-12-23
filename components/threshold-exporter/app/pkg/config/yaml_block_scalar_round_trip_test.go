@@ -3,7 +3,7 @@ package config
 // The vendored yaml.v3 writes a block scalar back so that it reads
 // as the same string. Writers of conf.d (tenant-api's partial writes, its
 // custom-alerts merge) re-encode the yaml.Node tree of a file and refuse the
-// write when a node changed (ADR-036 §4), so what the encoder does here
+// write when a node changed (ADR-203 §4), so what the encoder does here
 // decides which files can be written at all.
 //
 // yaml.v3 v3.0.1's emitter left out the leading blank lines of a literal

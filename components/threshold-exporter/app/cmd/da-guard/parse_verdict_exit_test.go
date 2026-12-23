@@ -1,6 +1,6 @@
 package main
 
-// parse_verdict_exit_test.go — ADR-036 §9, step 6: a file
+// parse_verdict_exit_test.go — ADR-203 §9, step 6: a file
 // `parse-tree` refuses is one the exporter drops (pkg/config
 // parse_verdict.go), so da-guard reports it under exit 3 — named in
 // parse_failed, by the default check and by served-values alike — and no
@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// The nine shapes ADR-036 measured (seven the exporter read before step 6,
+// The nine shapes ADR-203 measured (seven the exporter read before step 6,
 // two it already refused) and the control; pkg/config's
 // parse_verdict_test.go asserts each kind against parse-tree.
 var parseVerdictExitShapes = []struct{ name, extra string }{

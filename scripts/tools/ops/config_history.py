@@ -55,7 +55,7 @@ def _sha256(content):
 
 
 def _scan_config_dir(config_dir):
-    """Scan the whole config tree (ADR-016 mixed mode), return a sorted list
+    """Scan the whole config tree (ADR-200 mixed mode), return a sorted list
     of {name, hash, content, size}: *name* is the POSIX path relative to the
     directory (`eu/t.yaml`), so files of the same name in two
     sub-directories are two files.

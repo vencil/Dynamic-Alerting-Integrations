@@ -12,7 +12,7 @@ package gitops
 // (Judgement.Rendered); the commit path stages it with stageRendered after
 // the tenant paths and before the commit.
 //
-// ⛔ WHAT IS COMMITTED IS WHAT WAS JUDGED (ADR-036 §4 "驗的和寫的必須是同一份").
+// ⛔ WHAT IS COMMITTED IS WHAT WAS JUDGED (ADR-203 §4 "驗的和寫的必須是同一份").
 // The split's files go into the index byte for byte (hash-object
 // --no-filters: no attribute rewrites them), every other entry under its
 // out_dir is removed, and stageRendered reads the index back and refuses the
@@ -347,7 +347,7 @@ func (w *Writer) renderedEntries(top string, env []string, outDir string) (map[s
 	return entries, nil
 }
 
-// checkRenderedStaged is the judged = written check of the split (ADR-036
+// checkRenderedStaged is the judged = written check of the split (ADR-203
 // §4): the index holds under split.OutDir exactly the split's paths, each
 // one stage-0 regular-file entry whose blob is the split's bytes. Anything
 // else refuses the write (refuseStaged), naming the paths that differ.

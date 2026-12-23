@@ -1,4 +1,4 @@
-"""寫 conf.d 的工具：判定取自 parse-tree、寫入前以 parse-tree 確認（ADR-036 §2，#2906 E2）。
+"""寫 conf.d 的工具：判定取自 parse-tree、寫入前以 parse-tree 確認（ADR-203 §2，#2906 E2）。
 
 每支工具最多六列（工具形狀用不到的那一列在下方寫明為什麼沒有）：
 
@@ -12,7 +12,7 @@
    的判定。
 
 deprecate_rule、patch_config 改既有檔時改由 `da-guard write` 寫
-（ADR-036 §7 步驟 10，#3206）：第 2 列對它們是「edit 拒寫就不寫」（PyYAML 換寫法的那種
+（ADR-203 §7 步驟 10，#3206）：第 2 列對它們是「edit 拒寫就不寫」（PyYAML 換寫法的那種
 讀回不同已不會發生，改釘「沒動到的寫法照原樣」），deprecate_rule 另有一列「多檔中一個
 被拒就都不寫」。
 
@@ -30,7 +30,7 @@ check_threshold_registry `--regen` 的第 4 列——它只寫兩個固定路徑
 `_defaults.yaml`，一定有讀取端。
 onboard_platform／generate_tenant_fixture（#2906 F1）同屬「產生新檔」：
 沒有第 3 列（不讀原檔）；第 4 列只有 onboard_platform 有——它的檔名是租戶 id，
-CLI 先以 ADR-035 擋下不合法的 id，函式層呼叫則由確認擋下；generate_tenant_fixture 的檔名是 `<domain>-<db>-<NNNN>.yaml` 與
+CLI 先以 ADR-202 擋下不合法的 id，函式層呼叫則由確認擋下；generate_tenant_fixture 的檔名是 `<domain>-<db>-<NNNN>.yaml` 與
 `_defaults.yaml`。第 6 列對產生新檔的工具就是第 2 列：預期內容是工具要寫的資料，
 判定是 yaml.v3 讀回的型別。generate_tenant_fixture、onboard_platform、
 scaffold_tenant、init_project 改由 `da-guard write` 一次一批寫（#3206 步驟 10c）：文字是
@@ -446,7 +446,7 @@ def test_da_assembler_defaults_are_numbers_the_exporter_reads(tmp_path):
 
 
 def test_da_assembler_refuses_a_tenant_id_and_a_name_before_any_write(tmp_path):
-    # ADR-035's tenant id rule (`is_valid_tenant_id`) and the Kubernetes
+    # ADR-202's tenant id rule (`is_valid_tenant_id`) and the Kubernetes
     # object name rule (DNS-1123 subdomain) for the file name: refused
     # before da-guard is asked, nothing written.
     import da_assembler
@@ -959,7 +959,7 @@ def test_offboard_tenant_prints_no_pass_line_for_a_refused_dry_run(tmp_path):
 
 @pytest.mark.parametrize("bad", ["Bad_Id", "../x", "tenant-a/", ""])
 def test_offboard_tenant_refuses_an_invalid_tenant_id_before_reading(tmp_path, bad):
-    # ADR-035: rc 2 naming the rule; nothing read (no da-guard is even
+    # ADR-202: rc 2 naming the rule; nothing read (no da-guard is even
     # needed), nothing deleted.
     root = _tree(tmp_path / "conf.d", {"tenant-a.yaml": "tenants:\n  tenant-a: {}\n"})
     before = _bytes(root)
@@ -1198,7 +1198,7 @@ def test_threshold_registry_regen_names_every_refused_file(tmp_path, monkeypatch
 
 
 def test_threshold_registry_regen_writes_through_da_guard_write(tmp_path, monkeypatch):
-    """ADR-036 §2: the conf.d files go to `da-guard write` — one batch per
+    """ADR-203 §2: the conf.d files go to `da-guard write` — one batch per
     conf.d root, each file a `replace` of its whole text — asked first as a
     dry run, then the same batch written; no Python write of a conf.d file."""
     import _lib_confedit
@@ -1461,7 +1461,7 @@ def test_onboard_platform_writes_a_number_like_string_as_a_string(tmp_path):
     # it reads back as the string it is. It rides a field Alertmanager reads
     # as a string (a Slack channel): as a group_wait Alertmanager's own
     # loader refuses it, and onboard reads the config the way Alertmanager
-    # does (ADR-036 §12).
+    # does (ADR-203 §12).
     am = tmp_path / "am.yml"
     am.write_text(
         "route:\n  receiver: d\n  routes:\n"
@@ -1501,7 +1501,7 @@ def test_onboard_platform_rerun_replaces_its_own_files(tmp_path):
 
 
 def test_onboard_platform_does_not_write_a_path_no_reader_reads(tmp_path, capsys):
-    # The CLI refuses an invalid tenant id first (ADR-035); a library caller
+    # The CLI refuses an invalid tenant id first (ADR-202); a library caller
     # reaches da-guard write, which refuses the hidden path — and, the batch
     # being one, writes not even the other tenant's file.
     import onboard_platform as op

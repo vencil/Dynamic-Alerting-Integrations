@@ -24,7 +24,7 @@ lang: zh
 
 - 使用 `da-tools init` 快速建立完整監控配置目錄
 - 為 MariaDB、Redis、Kafka、JVM、PostgreSQL、Oracle、DB2、Kubernetes 共 8 種規則包配置閾值
-- 理解四層路由合併機制（ADR-007）
+- 理解四層路由合併機制（ADR-104）
 - 測試三態運營（Normal / Silent / Maintenance）
 - 產生帶驗證的 Alertmanager 路由
 - 分析配置變更的影響範圍（blast radius）

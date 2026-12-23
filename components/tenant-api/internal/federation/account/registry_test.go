@@ -272,7 +272,7 @@ func allocationKeyOrder(t *testing.T, root *yaml.Node) []string {
 	return nil
 }
 
-// TestParse_ParseTreeRefusal (ADR-036 §7 step 7, #3206): each text decodes
+// TestParse_ParseTreeRefusal (ADR-203 §7 step 7, #3206): each text decodes
 // into Registry with yaml.v3 alone — the control below holds that, so the
 // rows test the verdict and nothing else — and Parse refuses each, failing
 // closed as for any registry it cannot read.

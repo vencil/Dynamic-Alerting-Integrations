@@ -40,7 +40,7 @@ from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the Deployment, read kubectl's way)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: the Deployment, read kubectl's way)
 from generate_rule_pack_stats import gather_stats  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: its errors, raised by gather_stats)
 
@@ -79,7 +79,7 @@ def read_projected_packs() -> list:
     回傳 [(pack_key, configmap_name, [file, ...]), ...]，順序即 manifest 內的
     宣告順序（刻意不排序：那個順序是部署面的既有語意）。
     """
-    # ADR-036 §12 (#3206): the manifest as kubectl reads it (da-crdecode).
+    # ADR-203 §12 (#3206): the manifest as kubectl reads it (da-crdecode).
     docs = [d for d in _lib_consumer_read.kubernetes_documents(str(DEPLOYMENT))
             if d["kind"] == "Deployment"]   # every doc an object (#3426)
     if not docs:

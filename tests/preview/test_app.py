@@ -1,7 +1,7 @@
-"""Tests for the recipe-preview service (ADR-027 §5).
+"""Tests for the recipe-preview service (ADR-305 §5).
 
 recipe-preview runs inside the tenant-api pod and answers only tenant-api, on a
-pod-internal Unix socket (the generator container's pattern, ADR-036 §3):
+pod-internal Unix socket (the generator container's pattern, ADR-203 §3):
 tenant-api authorizes the caller first and then asks for the computation.
 So the service reads no identity and asks nobody about access; what it still
 owns is protecting the computation — input validation, a per-tenant rate

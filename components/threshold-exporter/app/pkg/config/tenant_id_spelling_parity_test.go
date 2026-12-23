@@ -6,11 +6,11 @@ package config
 // The exporter keys a tenant by the `tenants:` key's scalar TEXT (a
 // map[string] decode), while PyYAML's YAML 1.1 typing reads `010` as 8 and
 // `yes` as True. The Python tools read tenant ids from `da-guard
-// parse-tree` (ADR-036); this test pins the `exporter_key` column from the
+// parse-tree` (ADR-203); this test pins the `exporter_key` column from the
 // exporter's own decode (ParseConfigFile, the flat plane's decode), and
 // tests/ops/test_tenant_id_as_text.py drives the Python tools with the
 // table's rows. (No Python loader imitates this decode and the table has no
-// Python half: ADR-036 §7 step 13.)
+// Python half: ADR-203 §7 step 13.)
 
 import (
 	"bytes"
@@ -69,7 +69,7 @@ func TestTenantIDSpellingMatrix_ExporterKeyIsTheDecodedKey(t *testing.T) {
 				return
 			}
 			if row.ExporterKey == nil {
-				// A null key: no tenant. Since ADR-036 step 6 the
+				// A null key: no tenant. Since ADR-203 step 6 the
 				// exporter refuses the whole file (parse-tree's null_key)
 				// rather than dropping the key alone.
 				if kind, ok := UnreadableKindOf(err); !ok || kind != parsetree.KindNullKey {

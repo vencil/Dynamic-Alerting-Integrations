@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// ADR-027 §2, §9 item 6: an oauth2-proxy config file of the wrong shape stops
+// ADR-305 §2, §9 item 6: an oauth2-proxy config file of the wrong shape stops
 // the start. proxyconfig's own tests pin which shapes are refused; this pins
 // that main acts on the refusal — it exits before opening the API's Unix
 // socket instead of logging and serving with headers it cannot attribute.
@@ -66,7 +66,7 @@ func runMainWithProxyConfig(t *testing.T, fixture string) (out string, exited bo
 	return string(b), err != nil, sock
 }
 
-// adr-check: ADR-027/9.6a
+// adr-check: ADR-305/9.6a
 func TestMainRefusesAnAmbiguousOAuth2ProxyConfig(t *testing.T) {
 	if os.Getenv(identityStartupChild) == "1" {
 		os.Args = append([]string{"tenant-api"}, strings.Split(os.Getenv("IDENTITY_STARTUP_ARGS"), "\x1f")...)

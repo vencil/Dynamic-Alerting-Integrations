@@ -176,7 +176,7 @@ func TestStateRestoreCmd_NoRegistryInBackup_NeedsNoConfDir(t *testing.T) {
 	}
 }
 
-// ADR-036 §12: `tenant-api state show` and `config check` print what the
+// ADR-203 §12: `tenant-api state show` and `config check` print what the
 // server's own parse functions make of the bytes.
 
 type showOut struct {
@@ -415,7 +415,7 @@ func TestStateShow_Usage(t *testing.T) {
 }
 
 // The JSON field names of every record and config type are its YAML field
-// names (ADR-036 §12): the Python readers address the decoded record by the
+// names (ADR-203 §12): the Python readers address the decoded record by the
 // names the record's YAML uses. Checked by reflection, so a tag changed on
 // one side only fails here.
 func TestRecordTypes_JSONNamesAreYAMLNames(t *testing.T) {

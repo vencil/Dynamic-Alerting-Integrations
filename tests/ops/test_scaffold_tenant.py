@@ -668,7 +668,7 @@ class TestRunNonInteractive:
             with pytest.raises(SystemExit):
                 run_non_interactive(args)
 
-    # ── ADR-007: --routing-profile ────────────────────────────────────
+    # ── ADR-104: --routing-profile ────────────────────────────────────
 
     def test_with_routing_profile(self):
         """--routing-profile adds _routing_profile key to tenant YAML."""
@@ -727,7 +727,7 @@ class TestRunNonInteractive:
             assert t["_routing_profile"] == "team-dba-global"
             assert t["_routing"]["receiver"]["type"] == "webhook"
 
-    # ── ADR-006: --topology ───────────────────────────────────────────
+    # ── ADR-402: --topology ───────────────────────────────────────────
 
     def test_topology_n1_with_namespaces(self):
         """--topology=N:1 with --namespaces generates relabel_configs."""
@@ -898,7 +898,7 @@ class TestRunFromOnboard:
                 run_from_onboard(args)
             assert exc.value.reason == "file_not_found"
 
-    # ADR-035 (blind review F1): every id in the hints is judged BEFORE the
+    # ADR-202 (blind review F1): every id in the hints is judged BEFORE the
     # first file is written — `Team_A` used to produce Team_A.yaml at rc 0,
     # a conf.d generate-routes then refuses in every mode.
     @pytest.mark.parametrize("tenants", [["Team_A"], ["db-a", "Team_A"], ["db-a", "x" * 64]])
@@ -1130,7 +1130,7 @@ class TestMainCLI:
     ])
     def test_one_to_many_topology_is_gone(self, argv, capsys, tmp_path):
         """#4291: the 1:N mapping hint fed a recording-rule generator whose
-        output no rule pack read (ADR-006). `--topology=1:N` and its two
+        output no rule pack read (ADR-402). `--topology=1:N` and its two
         flags are refused (rc 2) and no `_instance_mapping.yaml` is drafted."""
         import scaffold_tenant
         with mock.patch("sys.argv", ["scaffold_tenant.py", "--tenant", "db-x", "--db",
@@ -1181,7 +1181,7 @@ class TestMainCLI:
             with pytest.raises(SystemExit):
                 scaffold_tenant.main()
 
-    # ADR-035: `--tenant` becomes a conf.d key and a file name, and was not
+    # ADR-202: `--tenant` becomes a conf.d key and a file name, and was not
     # checked at all — `Team_A.yaml` was written. Refused now, rc 2, nothing
     # written; the message cites the rule's own description.
     @pytest.mark.parametrize("tenant", ["Team_A", "UPPER", "bad tenant", "a" * 64, "x-"])
@@ -1565,7 +1565,7 @@ class TestPromptEnterWritesNothing:
     登錄表的鍵都內建在讀取端：平台出貨即啟用的鍵省略就是平台值，所以 Enter
     沿用平台值、不寫；其餘的鍵（operator 鍵、每一個 `<base>_critical`）沒有
     平台值，Enter 跳過——把登錄表的參考數字預設寫進租戶檔，等於替客戶武裝一個
-    它沒校準過的數字（ADR-030 的盲寫參考庫對其中幾個有實測反例）。數字仍顯示，
+    它沒校準過的數字（ADR-109 的盲寫參考庫對其中幾個有實測反例）。數字仍顯示，
     因為那是操作者唯一的起點；prompt 在每一類鍵上都保留，它是租戶唯一會被告知
     這些 key 存在的地方。
     """

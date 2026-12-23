@@ -6,7 +6,7 @@ package gitops
 // the bound failed the write closed (and every later write, while the walk
 // stayed stuck). The walker no longer opens a special file: the walk returns
 // at once, and the FIFO is one of its unreadable entries — which refuses the
-// write (ADR-036 §4: the tree after it is one the route generator refuses),
+// write (ADR-203 §4: the tree after it is one the route generator refuses),
 // at once, as a store fault (ErrTenantStoreFault: a FIFO is the server's
 // storage, not content git holds) rather than the walk's ErrTenantTreeScan.
 

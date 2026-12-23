@@ -27,7 +27,7 @@ func newFakeScopeRecorder() *fakeScopeRecorder {
 
 func (f *fakeScopeRecorder) IncScopeDenied(axis string) { f.counts[axis]++ }
 
-// ── legacy-equivalence fixtures (ADR-027 §7) ─────────────────────────
+// ── legacy-equivalence fixtures (ADR-305 §7) ─────────────────────────
 
 // equivConfig is a rule set that exercises every legacy matching feature:
 // wildcard tenants, prefix tenants, multi-permission rules, and
@@ -45,7 +45,7 @@ func equivConfig() *RBACConfig {
 }
 
 // equivManagers returns the manager states the legacy matrix covers: an empty
-// rule set (which denies everything — ADR-027 §7, no open mode) and a
+// rule set (which denies everything — ADR-305 §7, no open mode) and a
 // configured rule set.
 func equivManagers() map[string]*Manager {
 	return map[string]*Manager{
@@ -72,7 +72,7 @@ var equivTenants = []string{"db-a-prod", "db-b-staging", "redis-01", "*", ""}
 
 var equivPerms = []Permission{PermRead, PermWrite, PermAdmin}
 
-// ── claims-aware match fixtures (ADR-027 §7) ─────────────────────────
+// ── claims-aware match fixtures (ADR-305 §7) ─────────────────────────
 
 // matchEvalConfig exercises every match shape next to a legacy rule.
 func matchEvalConfig() *RBACConfig {

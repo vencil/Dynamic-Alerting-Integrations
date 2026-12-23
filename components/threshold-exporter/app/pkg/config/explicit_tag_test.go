@@ -48,7 +48,7 @@ var satisfiedTagFiles = map[string]struct{ file, want string }{
 }
 
 // parseTreeOnlyFiles carry a tag both decodes accept and parse-tree refuses
-// (tag_not_allowed): since ADR-036 step 6 ParseTenantFile refuses
+// (tag_not_allowed): since ADR-203 step 6 ParseTenantFile refuses
 // them too, by parse-tree's verdict. Before it, the scalar's text was kept.
 var parseTreeOnlyFiles = map[string]string{
 	"local tag": "tenants:\n  tx:\n    mysql_connections: !custom zzleak42\n",
@@ -86,7 +86,7 @@ func assertGenericOnlyRejected(t *testing.T, files map[string]string) {
 			t.Parallel()
 			// The shape this is about: the typed decode alone accepts it
 			// (parseConfigFile without the generic decode — and without
-			// parse-tree's verdict, which since ADR-036 step 6 refuses every
+			// parse-tree's verdict, which since ADR-203 step 6 refuses every
 			// one of these files before either decode runs).
 			if _, err := parseConfigFile([]byte(file), false); err != nil {
 				t.Fatalf("precondition: the typed decode rejects it already (%v); not the #3063 shape", err)

@@ -457,7 +457,7 @@ func TestADisabledKeyIsNotRevivedByInheritance(t *testing.T) {
 // every deeper defaults file is skipped and the SHALLOWEST subtree wins, and
 // `/effective` and the series disagree on this fixture (70 against 60).
 //
-// ADR-016 documents `domain/region/env` as a supported layout, so three levels
+// ADR-200 documents `domain/region/env` as a supported layout, so three levels
 // is the shape a real deployment reaches, not a contrived one.
 func TestTheDeepestSubtreeDefaultWins(t *testing.T) {
 	const inheritor, author = "tenant-deep", "tenant-deep-author"

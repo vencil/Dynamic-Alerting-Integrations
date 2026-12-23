@@ -2385,7 +2385,7 @@ class TestBilingualNumbersReadsRealCounts:
                    "alertmanager>:9093 alertname=SyntheticProbe\n",
                    "confirm the v2 alertname is on the list\n"
                    "da-tools:v2.9.0 alert-quality\n"
-                   "ADR-025 Alerting-Plane; :9093 alertname=SyntheticProbe\n")
+                   "ADR-106 Alerting-Plane; :9093 alertname=SyntheticProbe\n")
         assert mod.check_bilingual_number_consistency() == []
 
     def test_the_plural_noun_requirement_is_what_does_the_work(

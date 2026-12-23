@@ -29,7 +29,7 @@ When neither exists the answer is "unknown", never a guess: callers get
 ``None`` and one line on stderr says why.
 
 The packs are read the way Prometheus' rule loader reads them (#3206,
-ADR-036 §12: ``da-read prometheus-rules``, all of them in one run). A pack
+ADR-203 §12: ``da-read prometheus-rules``, all of them in one run). A pack
 the loader refuses, or no da-read to ask, is "unknown" the same way — the
 line on stderr names the pack and the loader's reason, or the missing
 binary; it is never read some other way.

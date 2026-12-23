@@ -107,7 +107,7 @@ func TestKeyVerdict_TheErrorLayer(t *testing.T) {
 				"a.yaml": tenant(a, "    owner_tag: x\n")},
 			[]string{}},
 		// The built-in layer is the platform surface of a tree with no
-		// root platform file, so its threshold keys are judged too (ADR-038
+		// root platform file, so its threshold keys are judged too (ADR-205
 		// §7), no longer undecidable.
 		{"no root platform file: threshold keys judged against the built-in layer",
 			map[string]string{"a.yaml": tenant(a, "    mysql_conections: \"70\"\n    _routng: x\n")},

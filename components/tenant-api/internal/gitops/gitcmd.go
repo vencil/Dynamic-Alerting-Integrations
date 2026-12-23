@@ -66,7 +66,7 @@ func (w *Writer) SetGitTimeout(d time.Duration) {
 
 // SetFetchTimeout overrides, for this Writer only, the in-lock base fetch
 // deadline (DefaultGitFetchTimeout); a non-positive d is ignored. It is
-// independent of SetGitTimeout (ADR-023 §寫入前抓最新). Set it before the
+// independent of SetGitTimeout (ADR-304 §寫入前抓最新). Set it before the
 // Writer serves.
 func (w *Writer) SetFetchTimeout(d time.Duration) {
 	if d > 0 {

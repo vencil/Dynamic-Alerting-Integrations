@@ -56,7 +56,7 @@ graph TD
     end
 
     subgraph PL["Platform Layer"]
-        TE["threshold-exporter ×2 HA<br/>conf.d/ Hierarchy / Dual-Hash Hot-Reload<br/>(ADR-016/017, v2.7.0)"]
+        TE["threshold-exporter ×2 HA<br/>conf.d/ Hierarchy / Dual-Hash Hot-Reload<br/>(ADR-200/ADR-201, v2.7.0)"]
         RP["Projected Volume<br/>Rule Packs"]
     end
 
@@ -210,18 +210,18 @@ Two management models, incrementally upgradable (both share one YAML source of t
 
 ### Rule Engine
 
-O(M) complexity (`group_left` vector matching) · each Rule Pack deployed independently via Projected Volume · Severity Dedup via Alertmanager Inhibit ([ADR-001](docs/adr/001-severity-dedup-via-inhibit.en.md)) · Sentinel Alert tri-state control ([ADR-001](docs/adr/001-severity-dedup-via-inhibit.en.md))
+O(M) complexity (`group_left` vector matching) · each Rule Pack deployed independently via Projected Volume · Severity Dedup via Alertmanager Inhibit ([ADR-103](docs/adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md)) · Sentinel Alert tri-state control ([ADR-103](docs/adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md))
 
 ### Tenant Management
 
-Tri-state mode (Normal / Silent / Maintenance with `expires` auto-expiry) · Four-layer routing merge: `_routing_defaults` → profile → tenant → enforced ([ADR-007](docs/adr/007-cross-domain-routing-profiles.en.md)) · Scheduled thresholds & maintenance windows · Schema Validation (dual Go + Python) · Cardinality Guard (per-tenant 500 limit) · Receiver credentials in a Kubernetes Secret (`secretRef`: the name derives from the tenant id as `da-<tenant>`, shared Secrets are listed by the deployment policy's `shared_secrets`; when a credential written out is refused: [cli-reference](docs/cli-reference.en.md#generate-routes); [BYO integration guide §5](docs/integration/byo-alertmanager-integration.en.md#credentials-in-a-secret-secretref))
+Tri-state mode (Normal / Silent / Maintenance with `expires` auto-expiry) · Four-layer routing merge: `_routing_defaults` → profile → tenant → enforced ([ADR-104](docs/adr/104-cross-domain-routing-profiles-and-domain-policies.en.md)) · Scheduled thresholds & maintenance windows · Schema Validation (dual Go + Python) · Cardinality Guard (per-tenant 500 limit) · Receiver credentials in a Kubernetes Secret (`secretRef`: the name derives from the tenant id as `da-<tenant>`, shared Secrets are listed by the deployment policy's `shared_secrets`; when a credential written out is refused: [cli-reference](docs/cli-reference.en.md#generate-routes); [BYO integration guide §5](docs/integration/byo-alertmanager-integration.en.md#credentials-in-a-secret-secretref))
 
 ### Tenant Self-Service & Multi-Cluster
 
-- **Custom Alerts — tenants define entire alerts themselves, no PromQL**: the platform team steps out of the everyday-alert loop, without losing control (governed recipes + single vectorized rule + per-tenant cap). → [Try locally](#try-it-locally) · [for-tenants guide](docs/getting-started/for-tenants.en.md) · [ADR-024](docs/adr/024-version-aware-threshold-via-dimensional-label.en.md)
+- **Custom Alerts — tenants define entire alerts themselves, no PromQL**: the platform team steps out of the everyday-alert loop, without losing control (governed recipes + single vectorized rule + per-tenant cap). → [Try locally](#try-it-locally) · [for-tenants guide](docs/getting-started/for-tenants.en.md) · [ADR-105](docs/adr/105-custom-alert-engine.en.md)
 - **Version-Aware Threshold — no false alarms during deploy / rollback**: thresholds follow the running version automatically ([ADR-102](docs/adr/102-version-aware-thresholds-via-a-version-label.en.md) §1).
-- **Tenant Federation — unified cross-cluster tenant-query governance without merging data planes** (deployable foundation, not yet GA; [ADR-020](docs/adr/020-tenant-federation.md)).
-- **Write-plane resilience — the self-service write path is production-safe**: no data loss or hangs under high concurrency / forge outages ([ADR-023](docs/adr/023-write-plane-single-writer-invariant.en.md)).
+- **Tenant Federation — unified cross-cluster tenant-query governance without merging data planes** (deployable foundation, not yet GA; [ADR-404](docs/adr/404-tenants-pull-their-own-metrics-back.md)).
+- **Write-plane resilience — the self-service write path is production-safe**: no data loss or hangs under high concurrency / forge outages ([ADR-304](docs/adr/304-tenant-api-has-exactly-one-writer.en.md)).
 
 ### Toolchain (da-tools CLI)
 

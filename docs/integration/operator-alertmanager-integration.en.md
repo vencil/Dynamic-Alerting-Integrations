@@ -12,7 +12,7 @@ lang: en
 > **Audience**: Platform Engineers, SREs
 > **Version**: v2.6.0
 > **Related Document**: [BYO Alertmanager Integration Guide](byo-alertmanager-integration.en.md) (ConfigMap Path)
-> **Related ADR**: [ADR-008 — Operator CRD Path](../adr/008-operator-native-integration-path.en.md)
+> **Related ADR**: [ADR-403 — Operator CRD Path](../adr/403-operator-native-integration-path.en.md)
 
 ---
 
@@ -197,4 +197,4 @@ A Secret referenced by a `secretRef` must be in the Alertmanager CR's namespace 
 | [Operator GitOps Deployment](operator-gitops-deployment.en.md) | ArgoCD / Flux Integration |
 | [BYO Alertmanager Integration](byo-alertmanager-integration.en.md) | ConfigMap Path (Path A), receivers and `secretRef` |
 | [cli-reference §generate-routes](../cli-reference.en.md#generate-routes) | Merge rules, modes and exit codes |
-| [ADR-008](../adr/008-operator-native-integration-path.en.md) | Architecture Decision Record |
+| [ADR-403](../adr/403-operator-native-integration-path.en.md) | Architecture Decision Record |

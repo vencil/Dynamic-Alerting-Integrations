@@ -1,6 +1,6 @@
 package federation
 
-// Federation policy handlers (ADR-020 §隔離與治理的分界) — the 2-tier metric
+// Federation policy handlers (ADR-404 §隔離與治理的分界) — the 2-tier metric
 // allowlist:
 //
 //   - GET/PUT /api/v1/federation/policy        — platform whitelist
@@ -81,7 +81,7 @@ type PutFederationPolicyRequest struct {
 // tenants, and a fleet-wide write is not bounded to any org.
 //
 // Metrics newly added to the whitelist run through the admission
-// validator (ADR-020 §白名單收錄檢查): a hard block (series lacking the tenant
+// validator (ADR-404 §白名單收錄檢查): a hard block (series lacking the tenant
 // label) is rejected outright; a soft warning (no recent samples, or a
 // PII-looking label name) is rejected unless force=true is set with a
 // reason — which is recorded in the `state_write` audit log (ADR-300).
@@ -337,7 +337,7 @@ func admissionMetrics(results []fedpolicy.AdmissionResult) []string {
 // live platform whitelist. The stored record can go stale when the
 // whitelist shrinks; intersecting on read returns a subset that is
 // always consistent with the current policy without rewriting the record
-// (ADR-020 §白名單收錄檢查).
+// (ADR-404 §白名單收錄檢查).
 //
 // @Summary     Get a tenant's effective federation metric subset
 // @Tags        federation
@@ -388,7 +388,7 @@ func GetTenantFederation(d *handler.Deps) http.HandlerFunc {
 func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, subset *fedpolicy.Subset) {
 		tenantID := handler.PathID(r)
-		// Org-scope-aware (ADR-027 §7) — same bar as token issuance.
+		// Org-scope-aware (ADR-305 §7) — same bar as token issuance.
 		if !handler.TenantAdmin(d, r, tenantID) {
 			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its federation subset")

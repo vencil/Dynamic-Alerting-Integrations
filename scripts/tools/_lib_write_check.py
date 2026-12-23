@@ -1,6 +1,6 @@
 """_lib_write_check.py — a writer's check of the tree it writes into (#3206).
 
-ADR-036 §2: only Go writes conf.d. A Python tool that changes a conf.d file
+ADR-203 §2: only Go writes conf.d. A Python tool that changes a conf.d file
 sends what to change to `da-guard write` (`_lib_confedit`), which judges the
 tree with the files in place, reads them back and writes them; there is no
 Python-side confirmation of a generated text any more (the read-back

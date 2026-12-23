@@ -11,7 +11,7 @@ package main
 // with and without the key: redundant ⇔ the two sets are equal. Comparing
 // metric name and value alone would miss exactly this shape.
 //
-// Since ADR-038 §11 a dimensional key is served only when every label of its
+// Since ADR-205 §11 a dimensional key is served only when every label of its
 // selector is declared under `dimensions:` (a regex label as `<label>_re`),
 // so each case declares its labels: without them neither arm serves a
 // labelled series, the oracle's two sets are trivially equal, and the case

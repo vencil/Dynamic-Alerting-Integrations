@@ -1,4 +1,4 @@
-"""validate-config `no_alert`（ADR-038 §10、#3591）：送出了、但出貨的告警規則都不比較的閾值鍵。
+"""validate-config `no_alert`（ADR-205 §10、#3591）：送出了、但出貨的告警規則都不比較的閾值鍵。
 
 送出的鍵取自共用判決（exporter 讀、/metrics 有送的鍵，帶值來自哪個檔）；有沒有告警比較它，
 問 `metric_observed_map.yaml`（`_observed_map_lib.lookup`，由

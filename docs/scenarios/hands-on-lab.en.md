@@ -24,7 +24,7 @@ This lab walks you through the complete Dynamic Alerting journey using 5 realist
 
 - Bootstrapped a complete monitoring config directory with `da-tools init`
 - Configured thresholds for MariaDB, Redis, Kafka, JVM, PostgreSQL, Oracle, DB2, and Kubernetes rule packs
-- Understood four-layer routing merge (ADR-007)
+- Understood four-layer routing merge (ADR-104)
 - Tested three-state operations (Normal / Silent / Maintenance)
 - Generated Alertmanager routes with validation
 - Analyzed blast radius of a config change

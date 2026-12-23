@@ -23,7 +23,7 @@
  *     (docs/interactive/index.html) and jsx-loader's custom flows read;
  *   - `docs/assets/dist/tailwind.css`, generated from exactly the files the
  *     bundles read and checked before it is written: the build fails when a
- *     class in a `className` has no CSS (tailwind-build.mjs, ADR-015).
+ *     class in a `className` has no CSS (tailwind-build.mjs, ADR-500).
  *
  * Per-tool subtrees (e.g. tenant-manager/components/*.jsx) are pulled in by
  * esbuild's resolver through the tools' own `import` statements.
@@ -324,7 +324,7 @@ async function bundleInputs(entryPoints, tools) {
 }
 
 /**
- * ADR-015: the portal's Tailwind CSS, generated from the bundled files and
+ * ADR-500: the portal's Tailwind CSS, generated from the bundled files and
  * checked (tailwind-build.mjs). Imported here, not at the top, so `--inputs`
  * needs neither Tailwind nor the TypeScript parser.
  */

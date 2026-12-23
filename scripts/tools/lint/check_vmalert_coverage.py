@@ -131,7 +131,7 @@ def declared_alerts() -> dict[str, str]:
     (b) let a test in one pack falsely "cover" a same-named untested alert in another. Rather
     than mask that, a collision is detected and FAILS loudly (CodeRabbit #969).
 
-    #3206 (ADR-036 §12) / #3426: the rule packs are declared by path
+    #3206 (ADR-203 §12) / #3426: the rule packs are declared by path
     (`_rule_pack_files`) and their rule files are `_lib_consumer_read.rule_files_in`'s
     answer, each read the way Prometheus' rule loader reads it. A pack no reader reads,
     or one the loader refuses, raises RulePacksRefused naming it."""

@@ -4,7 +4,7 @@ package main
 // platform value (`optional_overrides:` only) is not filled in —
 // `da-guard effective` names it in not_served as profile_not_filled with the
 // profile file, and the full check does not turn it into an error
-// (value_not_served or otherwise): its severity is ADR-038's shared verdict,
+// (value_not_served or otherwise): its severity is ADR-205's shared verdict,
 // not this reason's.
 //
 // Seams: none — t.TempDir() trees through run().

@@ -86,7 +86,7 @@ tenants:
   // A tenant file only references a profile by name. The profiles
   // themselves (routing_profiles:), _routing_defaults and _domain_policy
   // live in their own platform files, so they are not shown here (#2033).
-  'routing-profiles': `# Cross-Domain Routing Profiles (ADR-007)
+  'routing-profiles': `# Cross-Domain Routing Profiles (ADR-104)
 # Profiles are defined in _routing_profiles.yaml (platform-owned);
 # a tenant file only names one.
 tenants:

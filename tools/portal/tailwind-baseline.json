@@ -1,5 +1,5 @@
 {
-  "_comment": "Written by `node build.mjs --tailwind-baseline` (tools/portal). Per bundled file: classes in className with no CSS (each needs a reason in tailwind-build.mjs noCssReason()), and className expressions the check cannot follow. Counts may only go down. ADR-015.",
+  "_comment": "Written by `node build.mjs --tailwind-baseline` (tools/portal). Per bundled file: classes in className with no CSS (each needs a reason in tailwind-build.mjs noCssReason()), and className expressions the check cannot follow. Counts may only go down. ADR-500.",
   "noCss": {
     "tools/portal/src/interactive/tools/operator-setup-wizard.jsx": {
       "wizard": 1

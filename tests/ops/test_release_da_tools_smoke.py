@@ -181,7 +181,7 @@ def test_the_two_fixture_trees_differ_only_in_the_inherited_defaults():
 
 # ── what: the script against a fake docker ────────────────────────────────
 
-# Plays config-diff's exit-code contract (ADR-037 §4) by which MOUNT
+# Plays config-diff's exit-code contract (ADR-204 §4) by which MOUNT
 # is unreadable: base side → 1 and every rendered view `not_compared`; PR
 # side → 2 and `not_computed`. FAKE_<CASE>_RC / FAKE_<CASE>_OUT override one
 # case's rc or stdout (CASE: OK, BASE, PR; OUT is JSON for --format json,

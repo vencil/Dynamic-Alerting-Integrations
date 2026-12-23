@@ -160,7 +160,7 @@ func finiteThreshold(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0
 // ⚠️ Strict: tenant-api refuses these whether or not the file already held
 // them. Every OTHER value the resolvers refuse is a threshold value
 // finding of ValidateTenantKeys (thresholdRefusalIn), which tenant-api
-// ratchets (ADR-038 §12).
+// ratchets (ADR-205 §12).
 func NonFiniteThresholdWrites(overrides map[string]ScheduledValue) []string {
 	var out []string
 	for key, sv := range overrides {
@@ -206,7 +206,7 @@ type thresholdRefusal struct {
 
 // notice is the advisory a write gate puts in r's place when tenant's file
 // already holds the value and the write leaves it as the exporter reads it
-// (readAlike; ADR-038 §12).
+// (readAlike; ADR-205 §12).
 func (r thresholdRefusal) notice(tenant string) string {
 	return fmt.Sprintf("NOTICE: tenant=%s: %s %q is not a threshold the exporter reads, so it does not serve it. "+
 		"It is already in the tenant file, so it does not block a write that leaves it as the exporter reads it; "+
@@ -308,7 +308,7 @@ func refusedThresholdWriteMessage(key, raw string, whole bool) string {
 }
 
 // thresholdReadAlike reports whether the row resolver of threshold key key
-// (canonical spelling) reads a and b the same way (ADR-038 §12):
+// (canonical spelling) reads a and b the same way (ADR-205 §12):
 // at every minute of the UTC day the value the schedule resolves to —
 // valueAtMinute, the function /metrics resolves it with — has the same
 // thresholdValueReading, and the expiry lapses at the same instant

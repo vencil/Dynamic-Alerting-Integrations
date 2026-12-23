@@ -40,7 +40,7 @@ var UnreadableFileReasons = []string{
 
 // da_config_defaults_unusable{reason} label values, a closed set:
 //   - parse_failure: a `_defaults` file the flat build rejected, so its
-//     whole block is dropped (ADR-017).
+//     whole block is dropped (ADR-201).
 //   - unreadable: a `_defaults` file the walk dropped with stat_error,
 //     read_error or special_file (TreeScan.Unreadable). A defaults file
 //     inside a directory the walk could not list is unknown to it; that
@@ -165,7 +165,7 @@ func NewConfigMetrics() *ConfigMetrics {
 	s := &ConfigMetrics{
 		ScanDuration: prometheus.NewHistogram(prometheus.HistogramOpts{
 			Name: "da_config_scan_duration_seconds",
-			Help: "Duration of one conf.d tree scan (ADR-016). Observed once per scan: every watch tick and every load, both planes. Buckets reach 120s: a single file with tens of thousands of keys in one mapping scans in seconds to minutes, and da_config_max_mapping_keys names that shape.",
+			Help: "Duration of one conf.d tree scan (ADR-200). Observed once per scan: every watch tick and every load, both planes. Buckets reach 120s: a single file with tens of thousands of keys in one mapping scans in seconds to minutes, and da_config_max_mapping_keys names that shape.",
 			// Buckets tuned for 1000-tenant scans on ext4 (p50 ~20ms, p99
 			// ~150ms in the benchmark) plus slack for FUSE/NFS mounts.
 			// 10/30/60/120 appended — a cold scan of one file whose
@@ -189,11 +189,11 @@ func NewConfigMetrics() *ConfigMetrics {
 		}, []string{"file_basename"}),
 		ParseRefused: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "da_config_parse_refused_total",
-			Help: "Count of the parse failures (da_config_parse_failure_total, same unit) whose cause is da-guard parse-tree's verdict that the file cannot be read (ADR-036 §2) — every kind of its closed list, a syntax error and a repeated key included, as well as the shapes YAML readers may read differently (a second document, a tag outside the allowed set such as !!binary, !!set or the non-specific !, a byte order mark past the start of the file, a null key). A parse failure of a file parse-tree reads (the exporter's typed decode refusing a value) moves da_config_parse_failure_total only. Labels: file_basename, and kind — parse-tree's closed set (syntax_error, duplicate_key, multiple_documents, tag_not_allowed, non_specific_tag, bom_not_at_start, null_key, ...). Fix the file; `da-guard --config-dir <dir>` names it (exit 3)",
+			Help: "Count of the parse failures (da_config_parse_failure_total, same unit) whose cause is da-guard parse-tree's verdict that the file cannot be read (ADR-203 §2) — every kind of its closed list, a syntax error and a repeated key included, as well as the shapes YAML readers may read differently (a second document, a tag outside the allowed set such as !!binary, !!set or the non-specific !, a byte order mark past the start of the file, a null key). A parse failure of a file parse-tree reads (the exporter's typed decode refusing a value) moves da_config_parse_failure_total only. Labels: file_basename, and kind — parse-tree's closed set (syntax_error, duplicate_key, multiple_documents, tag_not_allowed, non_specific_tag, bom_not_at_start, null_key, ...). Fix the file; `da-guard --config-dir <dir>` names it (exit 3)",
 		}, []string{"file_basename", "kind"}),
 		DefaultsShadowed: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "da_config_defaults_shadowed_total",
-			Help: "Count of dependent tenants for whom a defaults change was effectively blocked because every changed key is overridden by that tenant's source YAML (ADR-017 inheritance). Distinct from da_config_defaults_change_noop_total which counts cosmetic edits with no semantic key movement. Alert: ConfigDefaultsShadowedSurge (info; more than 10 per hour for 30m).",
+			Help: "Count of dependent tenants for whom a defaults change was effectively blocked because every changed key is overridden by that tenant's source YAML (ADR-201 inheritance). Distinct from da_config_defaults_change_noop_total which counts cosmetic edits with no semantic key movement. Alert: ConfigDefaultsShadowedSurge (info; more than 10 per hour for 30m).",
 		}),
 		BlastRadius: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "da_config_blast_radius_tenants_affected",
@@ -270,7 +270,7 @@ func NewConfigMetrics() *ConfigMetrics {
 		}, []string{"reason"}),
 		DefaultsUnusable: prometheus.NewGaugeVec(prometheus.GaugeOpts{
 			Name: "da_config_defaults_unusable",
-			Help: "Number of _defaults.yaml files (either spelling, any level) the exporter cannot use, by reason: parse_failure (the file does not parse, so its whole defaults block is dropped, ADR-017; re-Set by every config commit) or unreadable (it cannot be statted or read, or is a special file; re-Set by every walk that completes, like da_config_unreadable_files — a walk that itself fails keeps the previous value while ConfigScanFailing fires). A root one drops every tenant's inherited defaults, and every user_threshold series that comes only from them disappears. A _defaults.yaml inside a directory that cannot be listed is not counted (the walk never sees it); that directory is da_config_unreadable_files{reason=\"walk_error\"} (alert ConfigFilesUnreadable, critical). Unlike da_config_parse_failure_total, which moves only when a reload reads the file, this keeps its value for as long as the file stays unusable and returns to 0 once it is usable again; both reasons exist at 0 from the first scrape. Alert: ConfigDefaultsUnusable (> 0 for 10m).",
+			Help: "Number of _defaults.yaml files (either spelling, any level) the exporter cannot use, by reason: parse_failure (the file does not parse, so its whole defaults block is dropped, ADR-201; re-Set by every config commit) or unreadable (it cannot be statted or read, or is a special file; re-Set by every walk that completes, like da_config_unreadable_files — a walk that itself fails keeps the previous value while ConfigScanFailing fires). A root one drops every tenant's inherited defaults, and every user_threshold series that comes only from them disappears. A _defaults.yaml inside a directory that cannot be listed is not counted (the walk never sees it); that directory is da_config_unreadable_files{reason=\"walk_error\"} (alert ConfigFilesUnreadable, critical). Unlike da_config_parse_failure_total, which moves only when a reload reads the file, this keeps its value for as long as the file stays unusable and returns to 0 once it is usable again; both reasons exist at 0 from the first scrape. Alert: ConfigDefaultsUnusable (> 0 for 10m).",
 		}, []string{"reason"}),
 		PlatformFilesUnusable: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "da_config_platform_files_unusable",

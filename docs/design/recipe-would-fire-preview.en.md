@@ -14,9 +14,9 @@ parent: architecture-and-design.en.md
 
 > ← [Back to main doc](../architecture-and-design.en.md)
 >
-> **Related**: [ADR-024 Custom Alerts](../adr/024-version-aware-threshold-via-dimensional-label.en.md); tracking issue [#657](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/657). A recipe is the alert rule a tenant defines for themselves in the portal; this doc designs the preview that confirms, right there, whether it would fire.
+> **Related**: [ADR-105 Custom Alerts](../adr/105-custom-alert-engine.en.md); tracking issue [#657](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/657). A recipe is the alert rule a tenant defines for themselves in the portal; this doc designs the preview that confirms, right there, whether it would fire.
 >
-> This design is implemented: the service lives in `components/recipe-preview/`. The portal used to reach it through da-portal's reverse proxy (`portal.recipePreviewUrl`); that path was removed with [ADR-027 §5](../adr/027-tenant-api-caller-identity.en.md). It is now a container in the tenant-api pod (the tenant-api chart's `recipePreview`, on by default): the portal calls `POST /api/v1/tenants/{id}/recipe-preview`, and tenant-api authorizes the caller and forwards over a Unix socket inside the pod. The standalone `helm/recipe-preview` chart is gone. The image is built with `tools/v*`; the next tools release ships the first one, and until then try-local is the only place it runs. This doc focuses on two decisions: **a standalone backend service**, and **how the synthetic input is fed**.
+> This design is implemented: the service lives in `components/recipe-preview/`. The portal used to reach it through da-portal's reverse proxy (`portal.recipePreviewUrl`); that path was removed with [ADR-305 §5](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md). It is now a container in the tenant-api pod (the tenant-api chart's `recipePreview`, on by default): the portal calls `POST /api/v1/tenants/{id}/recipe-preview`, and tenant-api authorizes the caller and forwards over a Unix socket inside the pod. The standalone `helm/recipe-preview` chart is gone. The image is built with `tools/v*`; the next tools release ships the first one, and until then try-local is the only place it runs. This doc focuses on two decisions: **a standalone backend service**, and **how the synthetic input is fed**.
 > - **Settled**: the backend's shape (a standalone Python service, try-local first), the API contract, the production guardrails.
 > - **First scope**: the threshold recipe (`>` `>=` `<` `<=` `==`) + absence (gap detection — the synthetic series simply doesn't emit the metric).
 > - **Deferred**: the remaining recipe types, historical backtest (triggers for each in §9). Production deployment was here too; #1040 landed it.
@@ -60,7 +60,7 @@ Why A, in one line: the platform consistently keeps production lean and contains
 
 ## 4. API contract
 
-The portal calls tenant-api's endpoint ([ADR-027 §5](../adr/027-tenant-api-caller-identity.en.md)); the tenant is in the path:
+The portal calls tenant-api's endpoint ([ADR-305 §5](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)); the tenant is in the path:
 
 ```http
 POST /api/v1/tenants/{id}/recipe-preview
@@ -70,7 +70,7 @@ POST /api/v1/tenants/{id}/recipe-preview
 
 ```json
 {
-  "recipe":   { "...": "ADR-024 recipe object (same as the portal form emits)" },
+  "recipe":   { "...": "ADR-105 recipe object (same as the portal form emits)" },
   "scenario": { "value": 1500 }
 }
 ```
@@ -99,7 +99,7 @@ Once it has authorized the caller, tenant-api hands `{recipe, tenant, scenario, 
 
 ### 4.1 Auth and tenant isolation
 
-Authorization is tenant-api's: the route's read check (on the path's tenant, organization scope included) must pass before the preview service is asked, else 403 — otherwise "preview your own recipe" degrades into a cross-tenant query surface. The preview service runs in tenant-api's pod and serves only on a Unix socket in a shared volume (it answers only a process of its own uid); it **reads no identity and no longer checks access itself** ([ADR-027 §5](../adr/027-tenant-api-caller-identity.en.md)). try-local runs the same topology, with the identity injected by tenant-api's dev bypass ([ADR-022](../adr/022-dev-auth-bypass-four-layer-containment.en.md)). `recipe` / `scenario` are user input: the service validates the shape first (or catches the compiler's config error) and **only compiles after it validates** (see 5.2): a body of the wrong type (`recipe` / `scenario` not an object) returns 400; missing fields or a failed compile return `state: error`.
+Authorization is tenant-api's: the route's read check (on the path's tenant, organization scope included) must pass before the preview service is asked, else 403 — otherwise "preview your own recipe" degrades into a cross-tenant query surface. The preview service runs in tenant-api's pod and serves only on a Unix socket in a shared volume (it answers only a process of its own uid); it **reads no identity and no longer checks access itself** ([ADR-305 §5](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)). try-local runs the same topology, with the identity injected by tenant-api's dev bypass ([ADR-303](../adr/303-dev-auth-bypass.en.md)). `recipe` / `scenario` are user input: the service validates the shape first (or catches the compiler's config error) and **only compiles after it validates** (see 5.2): a body of the wrong type (`recipe` / `scenario` not an object) returns 400; missing fields or a failed compile return `state: error`.
 
 ## 5. How the backend computes the state
 
@@ -201,7 +201,7 @@ The preview only evaluates the user's **own** recipe + **synthetic** input, so: 
 
 ## Related docs
 
-- [ADR-024: custom alert engine](../adr/024-version-aware-threshold-via-dimensional-label.en.md) — the recipe engine itself; this design is its "confirm as you write" last mile.
-- [ADR-024 §5](../adr/024-version-aware-threshold-via-dimensional-label.en.md) — the decision to keep `promtool` out of the production core image, also a reason the preview is a standalone service.
+- [ADR-105: custom alert engine](../adr/105-custom-alert-engine.en.md) — the recipe engine itself; this design is its "confirm as you write" last mile.
+- [ADR-105 §5](../adr/105-custom-alert-engine.en.md) — the decision to keep `promtool` out of the production core image, also a reason the preview is a standalone service.
 - [Runtime Canary Design](./runtime-canary.en.md) — likewise a "design-ready, deployment-deferred" sibling design.
 - `scripts/tools/ops/backtest_threshold.py` — the flat-threshold eval engine; this change adds the explicit notice when it meets a recipe.

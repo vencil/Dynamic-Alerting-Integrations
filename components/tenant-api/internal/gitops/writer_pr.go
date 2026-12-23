@@ -1,6 +1,6 @@
 package gitops
 
-// PR-mode write-back (ADR-009): instead of committing tenant config to the base
+// PR-mode write-back (ADR-301): instead of committing tenant config to the base
 // branch, PutPR / WritePRBatch cut a feature branch in a staging worktree,
 // commit there, and push so a handler can open a GitHub PR / GitLab MR. Both
 // are prWrite; the serving tree is only anchored on base, never written. The
@@ -109,7 +109,7 @@ var errPRBaseHash = errors.New("PR-mode write takes no base-hash precondition")
 //
 // A caller's checks outside the lock read a tree another write may change
 // before this one runs, so they can only refuse early; this is the verdict
-// that counts (ADR-027 §7: the write scope and the label gate). A non-nil
+// that counts (ADR-305 §7: the write scope and the label gate). A non-nil
 // error refuses the write — nothing is written, committed or pushed, and in
 // PR mode the branch is dropped — and is returned to the caller unchanged.
 type TreeCheck func(configDir string) error
@@ -213,7 +213,7 @@ func (w *Writer) prPutOnBase(ctx context.Context, st *stagingTree, tenantID, yam
 	// Replaced by rename, as every tenant write (writeFileAtomic): a tenant
 	// file that is a symlink — dangling, or pointing outside conf.d —
 	// becomes a regular file, and nothing is written where it pointed
-	// (#2939, ADR-036 §4's repair path).
+	// (#2939, ADR-203 §4's repair path).
 	if err := w.writeTenant(res.FilePath, []byte(res.Content), cfg.ConfDFileMode); err != nil {
 		return "", nil, fmt.Errorf("write file: %w", err)
 	}
@@ -262,11 +262,11 @@ type prWriteSpec struct {
 	verdictErr func(error) error
 }
 
-// prWrite is the one PR-mode write (ADR-009, #2900): under the admission
+// prWrite is the one PR-mode write (ADR-301, #2900): under the admission
 // token and the writer lock it anchors the serving tree on a clean base,
 // fetches the freshest base (TRK-318), cuts the feature branch in a staging
 // worktree there (openFreshBase), applies the change, has the generator
-// judge the branch point with the change written over it (#2903, ADR-036
+// judge the branch point with the change written over it (#2903, ADR-203
 // §4), commits the judged bytes with the generator's split of the judged
 // tree (#4570), and pushes. The serving tree is never written; the local
 // branch never outlives the write: pushed, it is on origin (#641); not
@@ -305,7 +305,7 @@ func (w *Writer) prWrite(ctx context.Context, spec prWriteSpec) (*PRWriteResult,
 	// local base — a long-lived pod's local base stalls after a remote merge
 	// and would silently roll back a shared file another change already
 	// merged. A fetch timeout returns ErrForgeDegraded → 503 (never proceed
-	// on a stale base). See ADR-023 §寫入前抓最新.
+	// on a stale base). See ADR-304 §寫入前抓最新.
 	branchPoint, err := w.resolveFreshBaseRef(base)
 	if err != nil {
 		return nil, err

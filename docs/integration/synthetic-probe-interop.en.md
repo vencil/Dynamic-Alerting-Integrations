@@ -10,7 +10,7 @@ lang: en
 > **Language / 語言：** [中文](./synthetic-probe-interop.md) | **English (Current)**
 
 > **Audience**: Platform Engineers / SREs who already run blackbox_exporter / synthetic monitoring
-> **Related**: [ADR-025 Alerting-Plane Self-Liveness](../adr/025-alerting-plane-self-liveness.en.md)
+> **Related**: [ADR-106 Alerting-Plane Self-Liveness](../adr/106-alerting-plane-self-liveness.en.md)
 
 ## What this is
 
@@ -18,7 +18,7 @@ The platform reserves a **synthetic-probe sinkhole route**: any alert carrying t
 
 This lets you use **your own existing prober** (blackbox_exporter, a home-grown synthetic monitor, a CI smoke check…) to fire a test alert that travels *through* the platform's Alertmanager, verifying the delivery chain end-to-end — and it is **zero-risk**: that test alert can **never** fall through to a human channel / page on-call.
 
-> **Design boundary (stated honestly)**: the platform does **not** emit synthetic probes itself — this is the interop **surface** for *your* prober, not a built-in probe (that remains deferred; see ADR-025). `synthetic-receiver` is name-only (a no-op black hole) by default; point it at your own "probe-ack" endpoint, or leave it empty — the contract guarantees **isolation** (a test alert never pages), not delivery.
+> **Design boundary (stated honestly)**: the platform does **not** emit synthetic probes itself — this is the interop **surface** for *your* prober, not a built-in probe (that remains deferred; see ADR-106). `synthetic-receiver` is name-only (a no-op black hole) by default; point it at your own "probe-ack" endpoint, or leave it empty — the contract guarantees **isolation** (a test alert never pages), not delivery.
 
 ## The contract (guaranteed by the platform)
 

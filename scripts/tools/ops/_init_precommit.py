@@ -146,7 +146,7 @@ def _precommit_render_hook(da_tools_image: str, offset: str, config_dir: str) ->
         "\n"
         f"      # Keeps da-guard's fixed out-dir beside {render_config}\n"
         "      # (`--print out_dir`) the split of conf.d\n"
-        "      # (ADR-042): a commit that changes conf.d or that file without it\n"
+        "      # (ADR-207): a commit that changes conf.d or that file without it\n"
         "      # is stopped here, with the re-split files left modified for you\n"
         "      # to add. It runs on every commit: a `files:` filter misses a\n"
         "      # commit that only deletes a conf.d file.\n"

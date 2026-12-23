@@ -1,4 +1,4 @@
-"""Tests for measure_judgement_budget.py (#3206, ADR-036 §3 "快取的去留").
+"""Tests for measure_judgement_budget.py (#3206, ADR-203 §3 "快取的去留").
 
 The measurement itself (helm, a 5000-tenant judgement) never runs
 here. What is pinned is the part that turns runs into an answer, because a

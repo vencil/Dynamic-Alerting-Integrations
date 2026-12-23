@@ -512,7 +512,7 @@ func WriteValidationErrors(w http.ResponseWriter, r *http.Request, violations []
 //   - otherwise the post-state: the content this write would leave places
 //     the tenant outside the caller's scope.
 //
-// Labels is the label check judged on the base (ADR-027 §7): the write
+// Labels is the label check judged on the base (ADR-305 §7): the write
 // changes the tenant's environment/domain labels there — or LabelsUnknown,
 // the labels its file there holds cannot be read — and the caller is not a
 // platform administrator.
@@ -568,7 +568,7 @@ func (e *freshBaseScopeError) Error() string {
 		// As generic as RequireOrgWrite's refusal: the tenant's state on the
 		// base is not the caller's to learn (#2857).
 		return fmt.Sprintf("insufficient permissions for tenant %s on the latest base branch "+
-			"(permission and organization-scope checks, ADR-027), so %s is refused. %s.", e.TenantID, subject, nothing)
+			"(permission and organization-scope checks, ADR-305), so %s is refused. %s.", e.TenantID, subject, nothing)
 	}
 	return fmt.Sprintf("insufficient permissions for the tenant metadata %s proposes on the latest base branch: "+
 		"its environment/domain would place tenant %s outside your scope (#1597). "+

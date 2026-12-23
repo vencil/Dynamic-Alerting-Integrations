@@ -1,7 +1,7 @@
-"""test_victorialogs_gateway_guard.py — ADR-021 #609 PR-2 victorialogs gateway guards
+"""test_victorialogs_gateway_guard.py — ADR-405 #609 PR-2 victorialogs gateway guards
 
 The federation-gateway ``victorialogs`` mode is the authorization plane for
-tenant log queries (ADR-021). Three security-critical invariants must survive
+tenant log queries (ADR-405). Three security-critical invariants must survive
 any future values/template refactor; this test pins them so a silent regression
 goes red rather than shipping a cross-tenant breach:
 
@@ -15,7 +15,7 @@ goes red rather than shipping a cross-tenant breach:
      verified header the Lua injects must reach VictoriaLogs. Route-level removal
      runs in the router AFTER the Lua and would strip the injected value ->
      no AccountID -> VictoriaLogs default partition 0 = cross-tenant breach.
-     (This is the exact footgun ADR-021 §注入前驗證 warns about.)
+     (This is the exact footgun ADR-405 §注入前驗證 warns about.)
 
 Two layers (mirrors test_single_writer_guard.py): a static layer that needs no
 helm (so helm-less runners still catch a regression) and a render layer gated on
@@ -152,7 +152,7 @@ def test_victorialogs_wrong_audience_aborts(repo_root: Path):
     assert "tenant-federation-logs" in res.stderr, f"guard message unexpected: {res.stderr}"
 
 
-# ── /select/logsql/query limit cap (ADR-021 §查詢端點白名單) ───────────────
+# ── /select/logsql/query limit cap (ADR-405 §查詢端點白名單) ───────────────
 # The behaviour (400/415 per case) is exercised against real Envoy in
 # tests/federation-e2e/test_victorialogs_e2e.py VL13/VL14. These pin the wiring
 # that behaviour depends on: the filter exists only in victorialogs mode, sits
@@ -202,7 +202,7 @@ def test_victorialogs_query_limit_filter_wired_after_buffer(repo_root: Path):
     assert f"local MAX_LIMIT = {int(default)}\n" in lua, (
         "chart default maxQueryLimit not templated into the Lua")
     assert 'ENDPOINT_RE = "^(/select/logsql/[a-z_]+)/?$"' in lua
-    # The per-endpoint policy (ADR-021): /query rejects a missing limit, the two
+    # The per-endpoint policy (ADR-405): /query rejects a missing limit, the two
     # value-listing endpoints get one injected. Losing an entry drops that
     # endpoint from the guard entirely.
     for endpoint, policy in _LIMIT_POLICY.items():

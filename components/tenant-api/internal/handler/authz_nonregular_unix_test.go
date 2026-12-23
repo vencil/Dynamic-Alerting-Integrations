@@ -286,7 +286,7 @@ func putTenantBody(tenantID string) string {
 }
 
 // assertOtherTenantRefusedWholeTree is a PUT to another tenant on the same
-// Writer. #2939 (ADR-036 §4): the tree after that write still holds the
+// Writer. #2939 (ADR-203 §4): the tree after that write still holds the
 // special file, which the route generator refuses, so the write is refused —
 // at once (no conf.d walk blocks on the entry, nor was one left blocked by
 // the refused request), with 500 TENANT_STORE_FAULT (#2939 D3c: a special

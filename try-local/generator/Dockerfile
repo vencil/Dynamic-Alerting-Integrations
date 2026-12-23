@@ -1,5 +1,5 @@
 # try-local only (#2903): the generator container's service
-# (`da-tools generator-service`, ADR-036 §3) for the demo stack. tenant-api
+# (`da-tools generator-service`, ADR-203 §3) for the demo stack. tenant-api
 # asks it before every write that changes conf.d and refuses to start without
 # it. The published da-tools image cannot stand in yet: tools/v2.9.0 has no
 # generator-service or git.

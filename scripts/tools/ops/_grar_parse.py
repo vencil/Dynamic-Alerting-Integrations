@@ -37,7 +37,7 @@ from _lib_constants import PLATFORM_ROUTING_KEYS  # noqa: E402  (#2904: a carrie
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
-# ADR-036 step 4 (#2906): every conf.d read on this path is `da-guard
+# ADR-203 step 4 (#2906): every conf.d read on this path is `da-guard
 # parse-tree`'s, through one reader per run (and, in the generator container,
 # its content-addressed cache).
 import _lib_parse_cache  # noqa: E402
@@ -104,13 +104,13 @@ from _grar_routes import (  # noqa: E402
     enforced_route_tenants,
 )
 
-# ADR-007 --strict fail-open closure: filenames whose content carries the
+# ADR-104 --strict fail-open closure: filenames whose content carries the
 # domain policies. If such a file is unparseable, or a domain_policies
 # block sits in a differently named file, the policies silently vanish —
 # strict mode must surface that instead of staying green.
 _POLICY_FILENAMES = ("_domain_policy.yaml", "_domain_policy.yml")
 
-# ADR-036 step 4 (#2906): the routing reader's conversion of a conf.d file's
+# ADR-203 step 4 (#2906): the routing reader's conversion of a conf.d file's
 # parse-tree content — tenant ids are keys, so source text; a domain policy's
 # `tenants:` list as source text too, so `[010]` meets tenant "010". A
 # repeated key, a null key, several documents are parse-tree's `unreadable`.
@@ -133,7 +133,7 @@ _UNREADABLE_REMEDY = {
 
 def unreadable_reason(e: FileUnreadable) -> str:
     """The reason clause of a file parse-tree could not read: its kind (the
-    closed-list code, ADR-036 §2) and parse-tree's message."""
+    closed-list code, ADR-203 §2) and parse-tree's message."""
     return f"could not be read ({e.kind}): {' '.join(e.message.split())}"
 
 
@@ -152,11 +152,11 @@ def parse_tree_failure_exit(e: ParseTreeError, config_dir: str) -> "None":
     # here for every caller — the one exception to `shown_file`'s rule (see
     # its docstring).
     print(f"ERROR: {safe_label(config_dir)}: cannot read the conf.d through "
-          f"`da-guard parse-tree` (ADR-036): {' '.join(str(e).split())}", file=sys.stderr)
+          f"`da-guard parse-tree` (ADR-203): {' '.join(str(e).split())}", file=sys.stderr)
     sys.exit(EXIT_CALLER_ERROR)
 
 
-# #2981 (ADR-036 §3): the conf.d entries the generator service took from
+# #2981 (ADR-203 §3): the conf.d entries the generator service took from
 # git objects whose tree mode is not a regular file's (100644 / 100755) — a
 # symlink (120000), a gitlink (160000) or anything else — as {path relative
 # to the conf.d root: mode}. The service does not write them into the tree
@@ -211,7 +211,7 @@ def _drop_unusable_policy(fname: str, reason: str, remedy: str, result: dict,
     floor: the file does not decode, it does not parse, it parses into
     something that is not a mapping, or it is a fine mapping whose
     ``domain_policies:`` value is not one. **Every one of them ends with
-    zero policies enforced**, which is precisely what ADR-007 ``--strict``
+    zero policies enforced**, which is precisely what ADR-104 ``--strict``
     exists to refuse to do quietly — so every one of them has to leave a
     record here. Before #1448 only the "does not parse" branch did.
     #3116: the record is a ``domain_policy_unusable`` field-type error, so
@@ -346,7 +346,7 @@ def _parse_platform_config(data: dict, fname: str, result: dict, *,
     """Extract platform-level config from a _ prefixed YAML file.
 
     Handles: defaults keys, _routing_defaults, _routing_enforced,
-    routing_profiles (ADR-007), domain_policies (ADR-007).
+    routing_profiles (ADR-104), domain_policies (ADR-104).
     Mutates *result* in place.
 
     ⛔ TWO QUESTIONS, as in the exporter's `applyBoundaryRules` since #1676:
@@ -356,7 +356,7 @@ def _parse_platform_config(data: dict, fname: str, result: dict, *,
     key universe recorded here, while the exporter serves those keys only
     from the carrier — so a root `_profiles.yaml` carrying `defaults:` passed
     here and was stripped there. (No key name is judged here any more: that
-    is the shared key verdict's, ADR-038 §11; the universe is still recorded,
+    is the shared key verdict's, ADR-205 §11; the universe is still recorded,
     with no reader in this tool.)
     Both are Go's class of the file (#3206): *cls* is the entry's (the read
     loop passes it), else the name's in names mode (`classify_names`) — no
@@ -434,7 +434,7 @@ def _parse_platform_config(data: dict, fname: str, result: dict, *,
             if rd is not None and not isinstance(rd, dict):
                 _routing_defaults_not_mapping(fname, rd, result)
                 rd = None
-            # #2245: ADR-007 `routes` belong to a routing profile or the
+            # #2245: ADR-104 `routes` belong to a routing profile or the
             # tenant, never to the platform-wide defaults (every tenant would
             # inherit the escalation). Dropped HERE, before any merge, so
             # neither the generator nor explain_route renders it; recorded
@@ -471,7 +471,7 @@ def _parse_platform_config(data: dict, fname: str, result: dict, *,
             # included, and null — refuses the WHOLE tree in every mode
             # (`field_type_errors`). It used to be a `WARN … skipping` line
             # that render mode printed and then shipped a config with no
-            # NOC route at rc 0; once the generator reads yaml.v3 (ADR-036
+            # NOC route at rc 0; once the generator reads yaml.v3 (ADR-203
             # step 4) an unquoted `yes` is such a string too.
             enabled = raw.get("enabled", False) if isinstance(raw, dict) else None
             # #2960: `enabeld: true` leaves NOC routing off — named, as every
@@ -632,7 +632,7 @@ def _tree_problem(result: dict, kind: str, fname: str, field: str,
 # generator exits EXIT_CALLER_ERROR on any of them, in every mode, before
 # anything is rendered. The subtree-policy finding
 # (`domain_policy_out_of_scope`) is not here — it is ERROR under --strict and
-# WARN otherwise, like every other domain-policy finding (ADR-007 (d)).
+# WARN otherwise, like every other domain-policy finding (ADR-104 (d)).
 # `duplicate_tenant` is recorded (the parity matrix pins it) but is
 # not here either: #2315 owns that refusal — `_refuse_duplicate_tenants`,
 # EXIT_VIOLATION, validate-config's `tenant_uniqueness` scan — and it runs
@@ -664,7 +664,7 @@ def _record_profiles(fname: str, level: str, profiles: dict,
                 f"routing_profiles.{key_segment(name)}",
                 f"routing profile '{shown_key(name)}' is defined in both {shown_file(first)} and "
                 f"{shown_file(fname)} — a profile name must be unique across the whole "
-                f"conf.d tree (ADR-007 §Scope in a hierarchical conf.d); rename or "
+                f"conf.d tree (ADR-104 §Scope in a hierarchical conf.d); rename or "
                 f"remove one of them")
             continue
         origin[name] = fname
@@ -680,7 +680,7 @@ def _refuse_nested_enforced(fname: str, result: dict) -> None:
     _tree_problem(
         result, "routing_enforced_below_root", fname, "_routing_enforced",
         f"{shown_file(fname)}: _routing_enforced is read only at the conf.d root — a "
-        f"NOC route scoped to one subtree is not supported (ADR-017 "
+        f"NOC route scoped to one subtree is not supported (ADR-201 "
         f"§9); move it to a root platform file or "
         f"delete it")
 
@@ -817,7 +817,7 @@ def _parse_nested_config(data: dict, fname: str, level: str,
                          reserved: "bool | None" = None) -> None:
     """The routing-plane keys of one file BELOW the conf.d root (#2326).
 
-    ADR-017 §9:
+    ADR-201 §9:
 
     * `_routing_defaults` is read from the directory's defaults CARRIER
       only (the one `_defaults.yaml` / `.yml` the threshold chain reads), at
@@ -896,7 +896,7 @@ def _parse_nested_config(data: dict, fname: str, level: str,
                         f"the conf.d root that takes the {key} away from "
                         f"every tenant under {shown_file(level)}/ that does not set its "
                         f"own, and their alerts fall silently to the "
-                        f"catch-all (ADR-017 §9); set "
+                        f"catch-all (ADR-201 §9); set "
                         f"a value or remove the key")
             result.setdefault("routing_defaults_levels", {})[level] = rd
 
@@ -936,7 +936,7 @@ def _parse_profiles_and_policies(data: dict, fname: str, level: str,
                                  result: dict) -> None:
     """`routing_profiles` / `domain_policies` of one file at directory *level*.
 
-    Same file-name rules at every level (ADR-007): profiles only from
+    Same file-name rules at every level (ADR-104): profiles only from
     `_routing_profiles.yaml` / `.yml`, policies only from
     `_domain_policy.yaml` / `.yml`. Below the root they are scoped to the
     subtree they sit in (#2326 (c), (d)).
@@ -944,7 +944,7 @@ def _parse_profiles_and_policies(data: dict, fname: str, level: str,
     _f = shown_file(fname)  # #3703: the one exit of a conf.d path
     base = os.path.basename(fname)
 
-    # v2.1.0 ADR-007: Extract routing_profiles (only from _routing_profiles.yaml)
+    # v2.1.0 ADR-104: Extract routing_profiles (only from _routing_profiles.yaml)
     if "routing_profiles" in data:
         if base in ("_routing_profiles.yaml", "_routing_profiles.yml"):
             profiles = data["routing_profiles"]
@@ -975,7 +975,7 @@ def _parse_profiles_and_policies(data: dict, fname: str, level: str,
             print(f"  WARN: routing_profiles in {_f} ignored "
                   "(only allowed in _routing_profiles.yaml)", file=sys.stderr)
 
-    # v2.1.0 ADR-007: Extract domain_policies (only from _domain_policy.yaml)
+    # v2.1.0 ADR-104: Extract domain_policies (only from _domain_policy.yaml)
     if "domain_policies" in data:
         dp_fname = fname
         if base in _POLICY_FILENAMES:
@@ -1078,7 +1078,7 @@ def routing_migrated_state(tenant: str, value: object) -> tuple[str | None, str 
 def _parse_tenant_overrides(tenant: str, overrides: dict, result: dict) -> None:
     """Extract per-tenant config from a tenant overrides dict.
 
-    Handles: tenant keys, _routing_profile (ADR-007), _routing (explicit or
+    Handles: tenant keys, _routing_profile (ADR-104), _routing (explicit or
     disabled). `_metadata` is not read (#3043), nor is `_severity_dedup`
     (#3621: the tenant joins the dedup tenant set here; its mode is Go's,
     `_resolve_severity_dedup`).
@@ -1092,7 +1092,7 @@ def _parse_tenant_overrides(tenant: str, overrides: dict, result: dict) -> None:
     result["tenant_keys"][tenant].update(overrides.keys())
     _record_unknown_routing_keys(result, overrides, layer="tenant", where=tenant, tenant=tenant)
 
-    # v2.1.0 ADR-007: Extract _routing_profile reference
+    # v2.1.0 ADR-104: Extract _routing_profile reference
     # ⛔ #3269: judged by `routing_profile_ref` (check_routing_profiles reads
     # it too); a value that is not a name refuses the whole tree.
     rp_name, rp_error = routing_profile_ref(tenant, overrides.get("_routing_profile"))
@@ -1146,7 +1146,7 @@ def _parse_config_files(config_dir: str, reader: "_lib_parse_cache.ConfdReader |
                         ) -> dict:
     """Parse all YAML files in config_dir and extract raw data.
 
-    ADR-036 step 4 (#2906): each file's content is `da-guard parse-tree`'s
+    ADR-203 step 4 (#2906): each file's content is `da-guard parse-tree`'s
     (*reader*; the session's reader of *config_dir* when None). A file
     parse-tree cannot read is booked as skipped with its kind; no usable
     da-guard exits 2 (``parse_tree_failure_exit``).
@@ -1170,10 +1170,10 @@ def _parse_config_files(config_dir: str, reader: "_lib_parse_cache.ConfdReader |
         "disabled_tenants": set(),
         "dedup_configs": {},
         "tenant_keys": {},
-        "routing_profiles": {},      # v2.1.0 ADR-007: named routing configs
-        "domain_policies": {},       # v2.1.0 ADR-007: domain compliance constraints
-        "tenant_profile_refs": {},   # v2.1.0 ADR-007: tenant → profile name
-        "policy_file_errors": [],    # ADR-007: unusable _domain_policy.yaml (#3116: refused in every mode)
+        "routing_profiles": {},      # v2.1.0 ADR-104: named routing configs
+        "domain_policies": {},       # v2.1.0 ADR-104: domain compliance constraints
+        "tenant_profile_refs": {},   # v2.1.0 ADR-104: tenant → profile name
+        "policy_file_errors": [],    # ADR-104: unusable _domain_policy.yaml (#3116: refused in every mode)
         # #1460: whole-file accounting. `files_read` counts config files this
         # reader parsed (a mapping, or an empty document); `files_skipped`
         # is every (fname, reason) it had to drop; `tenant_file_errors` is
@@ -1214,7 +1214,7 @@ def _parse_config_files(config_dir: str, reader: "_lib_parse_cache.ConfdReader |
         print(f"ERROR: {config_dir_problem.message}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    # #2326 (ADR-016 §Decision item 3, ADR-017 §9): this reader walks the WHOLE
+    # #2326 (ADR-200 §Decision item 3, ADR-201 §9): this reader walks the WHOLE
     # tree, with the walker every other reader of the threshold plane uses
     # (`list_config_tree`: hidden directories pruned, directory symlinks
     # reported). Until #2326 it was flat — a tenant in a subdirectory got no
@@ -1329,7 +1329,7 @@ def _parse_config_files(config_dir: str, reader: "_lib_parse_cache.ConfdReader |
     # Under the generator container's cache: every read below that would
     # miss is parsed in ONE parse-tree run, not one run (and one walk of the
     # whole tree) per file — the cache's entries are unchanged
-    # (`ConfdReader.prefetch_reads`; ADR-036 §3, #3206): the loop's routing
+    # (`ConfdReader.prefetch_reads`; ADR-203 §3, #3206): the loop's routing
     # read of each file, and the tenant declarations' read of each tenant
     # file (`tenant_declarations`, `declared_tenants`). Not the skipped
     # ones: they are never read, so they would miss on every judgement.
@@ -1355,7 +1355,7 @@ def _parse_config_files(config_dir: str, reader: "_lib_parse_cache.ConfdReader |
         entry = listing.listing.entry(fname)
         is_carrier = entry.cls == "defaults"
         is_reserved = entry.reserved
-        # ADR-036 step 4 (#2906): the content is parse-tree's. A file it
+        # ADR-203 step 4 (#2906): the content is parse-tree's. A file it
         # cannot read (`unreadable`: a syntax error, a repeated key — the
         # exporter's yaml.v3 rejects that file —, a null key, several
         # documents, a top level that is not a mapping, not UTF-8, …) is
@@ -1401,7 +1401,7 @@ def _parse_config_files(config_dir: str, reader: "_lib_parse_cache.ConfdReader |
             continue
 
         # #2326 (f): the `tenants:` block of a platform file BELOW the root is
-        # read by no plane (ADR-017 §5); threshold-exporter WARNs about
+        # read by no plane (ADR-201 §5); threshold-exporter WARNs about
         # it, and so does this reader now that it opens the file.
         if level != ROOT_LEVEL and is_reserved:
             if data.get("tenants"):
@@ -1711,7 +1711,7 @@ def _apply_tenant_entries(config_dir: str, entries: list, result: dict,
             f"tree that declares one tenant in two files (DuplicateTenantError), and routes "
             f"built from a blend of both would match neither; keep the tenant in "
             f"one file ({', '.join(shown_file(f) for f in files)})")
-    # ADR-035 §3: an invalid id is judged on the DECLARATIONS — every key a
+    # ADR-202 §3: an invalid id is judged on the DECLARATIONS — every key a
     # tenant file puts under `tenants:`, a body that is not a mapping (null,
     # a scalar) included — not on the loaded set: such a body is never
     # loaded, and judging only what loaded let `Team_D:` (null) through to
@@ -1739,7 +1739,7 @@ def _apply_tenant_entries(config_dir: str, entries: list, result: dict,
 def _merge_tenant_routing(parsed: dict, routing_defaults: dict) -> dict[str, dict]:
     """Merge routing defaults with explicit tenant routing configs.
 
-    v2.1.0 ADR-007: Four-layer merge pipeline:
+    v2.1.0 ADR-104: Four-layer merge pipeline:
       1. _routing_defaults → global defaults
       2. routing_profiles[ref] → team/domain shared config (if _routing_profile set)
       3. tenant _routing → per-tenant overrides
@@ -1840,7 +1840,7 @@ class TenantTree:
     # #2315: {tenant_id: [file, ...]} — ids two tenant files declare
     # (`_lib_confd.tenant_declarations`, validate-config's own scan).
     duplicate_tenants: dict[str, list[str]] = field(default_factory=dict)
-    # ADR-035 §3: declared tenant ids `is_valid_tenant_id` refuses, sorted.
+    # ADR-202 §3: declared tenant ids `is_valid_tenant_id` refuses, sorted.
     # Nothing is rendered for them here; the generator refuses the whole
     # tree on them in every mode (`_refuse_invalid_tenant_ids`).
     invalid_tenant_ids: list[str] = field(default_factory=list)
@@ -1897,8 +1897,8 @@ def load_tenant_tree(
       2. Merge _routing_defaults with tenant _routing overrides
          (``_merge_tenant_routing``)
       3. Validate tenant keys against defaults (checks for typos)
-      4. Resolve routing profile references (ADR-007)
-      5. Validate domain policies against resolved routes (ADR-007);
+      4. Resolve routing profile references (ADR-104)
+      5. Validate domain policies against resolved routes (ADR-104);
          with strict_policies=True violations are emitted as ERROR
          (blocking for the --strict CLI/CI path) instead of WARN.
 
@@ -1935,10 +1935,10 @@ def load_tenant_tree(
     field_type_errors = list(parsed.get("field_type_errors", []))
     schema_warnings.extend(field_type_findings(field_type_errors))
 
-    # ADR-038 §11: whether a tenant key is read is the shared key verdict's
+    # ADR-205 §11: whether a tenant key is read is the shared key verdict's
     # (`--validate`, validate-config); this tool judges no key names.
 
-    # v2.1.0 ADR-007: Validate profile references
+    # v2.1.0 ADR-104: Validate profile references
     schema_warnings.extend(_validate_profile_refs(parsed))
 
     # #2989: a `_routing_enforced.match` that is not a list. The line carries
@@ -2003,7 +2003,7 @@ def load_tenant_tree(
             kind="invalid_tenant_id", tenant=tenant_id_field(tenant),
             file=files[0] if files else None))
 
-    # v2.1.0 ADR-007: Validate domain policies against resolved routing.
+    # v2.1.0 ADR-104: Validate domain policies against resolved routing.
     # #2326 (d): a policy file below the root applies to the tenants of its
     # own subtree only, judged ADDITIVELY with the root's and every other
     # level's — each level is its own check_domain_policies call over the
@@ -2543,7 +2543,7 @@ def credential_findings(tree: "TenantTree", *, scope: "frozenset[str] | None" = 
     *scope* (the generator container: the files the write changes, relative
     to the conf.d root): a fact in another file does not block — a NOTICE
     (``blocks: never``) instead; tenant-api refuses a write for what the
-    files it writes hold (ADR-038 §5), not for a file it did not
+    files it writes hold (ADR-205 §5), not for a file it did not
     touch. None (every CLI run): every fact blocks.
 
     A file that cannot be read has no facts: the generator refuses the

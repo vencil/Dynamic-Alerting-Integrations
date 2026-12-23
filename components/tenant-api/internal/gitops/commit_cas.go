@@ -1,7 +1,7 @@
 package gitops
 
 // The direct single-file commit bound to the generator's verdict (#2903,
-// ADR-036 §4 "驗的和寫的必須是同一份"). The generator judged the tree at
+// ADR-203 §4 "驗的和寫的必須是同一份"). The generator judged the tree at
 // judgedBase; w.mu keeps every in-process write out, but a commit made from
 // outside the process can land at any time. So the commit is made as an
 // object whose parent is judgedBase, and HEAD is advanced onto it with a
@@ -154,7 +154,7 @@ func (w *Writer) PruneCommitIndexes() error {
 
 // gitCommitOnto publishes content — the bytes the generator judged for
 // filePath on base — as a commit whose parent is base, advancing HEAD onto
-// it only if HEAD is still base (ADR-036 §4). committed is false when base
+// it only if HEAD is still base (ADR-203 §4). committed is false when base
 // already holds content at the path: nothing is created or touched.
 //
 // ⛔ THE SERVING WORKTREE NEVER HOLDS WHAT NO COMMIT HOLDS. It is written

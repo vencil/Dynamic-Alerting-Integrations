@@ -35,14 +35,14 @@ func (m *metricsState) IncErrors() { m.errorsTotal.Add(1) }
 
 // devBypassActive records whether --dev-bypass-auth is enabled, surfaced at
 // /metrics as the Layer-2 tripwire gauge so the dangerous local-dev mode is
-// detectable by monitoring in ANY environment (ADR-022).
+// detectable by monitoring in ANY environment (ADR-303).
 var devBypassActive atomic.Bool
 
 // SetDevBypassActive records the dev-auth-bypass state for /metrics. Called
 // once at startup from main when the flag is parsed.
 func SetDevBypassActive(on bool) { devBypassActive.Store(on) }
 
-// humanSocketConfigured records whether --human-socket is set (ADR-027 §2),
+// humanSocketConfigured records whether --human-socket is set (ADR-305 §2),
 // and humanSocketUp holds the latest readiness self-dial result (1=up, 0=down).
 // When the socket is NOT configured the gauge is omitted from /metrics entirely
 // (rather than reported as a misleading 0), so an alert on it only fires for
@@ -59,7 +59,7 @@ func SetHumanSocketConfigured(on bool) { humanSocketConfigured.Store(on) }
 // SetHumanSocketUp records the latest human-socket readiness self-dial outcome
 // (Ready calls this each probe when the socket is configured). Surfaced at
 // /metrics as tenant_api_human_socket_up so a dead human plane is alertable
-// independently of the pod's TCP readiness (defense-in-depth for ADR-027 §2).
+// independently of the pod's TCP readiness (defense-in-depth for ADR-305 §2).
 func SetHumanSocketUp(up bool) { humanSocketUp.Store(up) }
 
 // MetricsMiddleware is a chi middleware that increments request/error counters.
@@ -126,7 +126,7 @@ func MetricsHandler(w http.ResponseWriter, r *http.Request) {
 	famRateLimitActiveCallers.writeHeader(w)
 	_, _ = fmt.Fprintf(w, "tenant_api_rate_limit_active_callers %d\n", activeCallers)
 
-	// ADR-020 #521: non-zero ⇒ work docs/internal/tenant-offboarding-runbook.md.
+	// ADR-404 #521: non-zero ⇒ work docs/internal/tenant-offboarding-runbook.md.
 	// The subset gauge counts tenant ids (#1698: one tenant's subset stored
 	// under two spellings counts once); its name keeps "files" because
 	// renaming a published series breaks every query on it.
@@ -147,7 +147,7 @@ func MetricsHandler(w http.ResponseWriter, r *http.Request) {
 	writeStoreUnreadableMetrics(w)
 	writeBuiltinDefaultsInfo(w)
 
-	// ADR-022 Layer 2 tripwire: alert if 1 outside a dev/compose environment.
+	// ADR-303 Layer 2 tripwire: alert if 1 outside a dev/compose environment.
 	devBypass := 0
 	if devBypassActive.Load() {
 		devBypass = 1
@@ -155,7 +155,7 @@ func MetricsHandler(w http.ResponseWriter, r *http.Request) {
 	famDevAuthBypassActive.writeHeader(w)
 	_, _ = fmt.Fprintf(w, "tenant_api_dev_auth_bypass_active %d\n", devBypass)
 
-	// ADR-027 §2: absent without --human-socket (there is no human plane, and
+	// ADR-305 §2: absent without --human-socket (there is no human plane, and
 	// a 0 would be a false alarm). The Ready self-dial updates it each probe
 	// (GET /health over the socket). Alert on 0, or on absence while
 	// expected: the TCP-only kubelet probe cannot see a dead human plane.
@@ -201,7 +201,7 @@ func MetricsHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// #2903 (ADR-036 §3, §6): the generator container's refusals, and its own
+	// #2903 (ADR-203 §3, §6): the generator container's refusals, and its own
 	// /metrics appended — it has no port, tenant-api is its scrape path.
 	// LAST, because the appended text is the container's.
 	writeGeneratorMetrics(r.Context(), w)

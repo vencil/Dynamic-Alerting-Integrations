@@ -14,13 +14,13 @@ import (
 	// Every service discovery Prometheus itself registers, as the server's
 	// main package does (cmd/prometheus imports this package): without it,
 	// config.Load refuses `kubernetes_sd_configs` and every other SD key as
-	// an unknown field. ADR-036 §12 takes the image size this costs.
+	// an unknown field. ADR-203 §12 takes the image size this costs.
 	_ "github.com/prometheus/prometheus/discovery/install"
 	yamlv2 "go.yaml.in/yaml/v2"
 )
 
 // `da-read prometheus`: prometheus.yml as Prometheus loads it, keeping only
-// the keys the text writes (ADR-036 §12).
+// the keys the text writes (ADR-203 §12).
 //
 // The file goes to config.Load — Prometheus' own loader (the version of the
 // Prometheus the platform deploys; a version pin test holds the two equal):

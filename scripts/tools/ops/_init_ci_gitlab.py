@@ -179,7 +179,7 @@ def _build_gitlab_apply_stage(
         return textwrap.dedent("""\
 
     # ── Stage {stage_no}: Apply ─────────────────────────────────────
-    # issue 4477 (ADR-042): the shards are committed, split from CONFIG_DIR
+    # issue 4477 (ADR-207): the shards are committed, split from CONFIG_DIR
     # (validate-config refused any other content), so these jobs apply what
     # review saw; nothing is rendered here. `check-chart` asks the pinned
     # chart whether it mounts `thresholdConfig.configMaps` BEFORE any shard is
@@ -323,7 +323,7 @@ def _build_gitlab_apply_stage(
         return textwrap.dedent("""\
 
     # ── Stage {stage_no}: Apply via Helm ────────────────────────────
-    # issue 4477 (ADR-042): CONFIG_DIR is what deploys. `split-config` turns it into
+    # issue 4477 (ADR-207): CONFIG_DIR is what deploys. `split-config` turns it into
     # immutable ConfigMap shards and a values file naming them; `apply-shards`
     # applies the shards; `apply` installs the chart, which mounts exactly the
     # names that file lists. `check-chart` asks the pinned chart whether it

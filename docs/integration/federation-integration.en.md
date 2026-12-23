@@ -78,7 +78,7 @@ global:
   scrape_interval: 15s
   external_labels:
     cluster: "edge-asia-1"     # Unique cluster identifier
-    da_cluster: "edge-asia-1"  # the platform's cluster identity (ADR-004), same value as cluster; rules evaluate per (tenant, cluster)
+    da_cluster: "edge-asia-1"  # the platform's cluster identity (ADR-401), same value as cluster; rules evaluate per (tenant, cluster)
     environment: "production"   # Optional: environment label
 ```
 
@@ -264,7 +264,7 @@ scrape_configs:
 Important notes:
 
 - `honor_labels: true` ensures that edge `tenant` and `cluster` labels are preserved
-- `match[]` uses `{tenant!=""}` to restrict pulling only metrics with tenant label, avoiding pulling edge infrastructure metrics. The second selector is the exception: the cAdvisor (`container_*`) and kubelet (`kubelet_*`) series of the tenant namespaces. They carry the tenant only as `namespace`, not `tenant`, and tenants' custom disk and IOPS recipes read them centrally, the compiler deriving the tenant from `namespace` ([ADR-006 "Tenant attribution of infrastructure metrics"](../adr/006-tenant-mapping-topologies.en.md)). Only the metrics the edge scrape keeps are sent. The `namespace=~"db-.+"` of that selector is a cardinality pre-filter (following the example's namespace naming), not the tenant scope: a `match[]` cannot join another series, and the Kubernetes pack's rules scope themselves to the tenant set declared in conf.d, so the pattern only has to cover the namespaces of every declared tenant. kube-state-metrics (`kube_*`) is not: its series are many and no central rule reads raw KSM, so a custom recipe reading `kube_*` does not fire under central evaluation.
+- `match[]` uses `{tenant!=""}` to restrict pulling only metrics with tenant label, avoiding pulling edge infrastructure metrics. The second selector is the exception: the cAdvisor (`container_*`) and kubelet (`kubelet_*`) series of the tenant namespaces. They carry the tenant only as `namespace`, not `tenant`, and tenants' custom disk and IOPS recipes read them centrally, the compiler deriving the tenant from `namespace` ([ADR-402 "Tenant attribution of infrastructure metrics"](../adr/402-tenant-mapping-topologies.en.md)). Only the metrics the edge scrape keeps are sent. The `namespace=~"db-.+"` of that selector is a cardinality pre-filter (following the example's namespace naming), not the tenant scope: a `match[]` cannot join another series, and the Kubernetes pack's rules scope themselves to the tenant set declared in conf.d, so the pattern only has to cover the namespaces of every declared tenant. kube-state-metrics (`kube_*`) is not: its series are many and no central rule reads raw KSM, so a custom recipe reading `kube_*` does not fire under central evaluation.
 - `scrape_interval` is recommended to be 30s, working with the edge 15s interval to ensure data consistency
 - Federation endpoint does not support TLS client cert by default; cross-internet deployments require additional VPN or reverse proxy setup
 
@@ -360,7 +360,7 @@ prometheus:
   prometheusSpec:
     externalLabels:
       cluster: "central-prod"
-      da_cluster: "central-prod"   # ADR-004: same value as cluster
+      da_cluster: "central-prod"   # ADR-401: same value as cluster
       region: "us-east-1"
 ```
 
@@ -550,7 +550,7 @@ da-tools federation-check e2e \
 
 ### 8.4 Series the Edge Pulls from Central
 
-The Kubernetes pack's recording rules read only the namespaces of the tenants declared in conf.d: they scope with `and on(namespace) tenant:namespace_declared:info`, a tenant set computed from threshold-exporter's `tenant_metadata_info` ([ADR-006 "Tenant attribution of infrastructure metrics"](../adr/006-tenant-mapping-topologies.en.md)). After the split those recording rules run on the edge while threshold-exporter runs only on central, so every edge Prometheus must pull that series back from central. On an edge that does not, the tenant set is empty and no Kubernetes alert of any tenant in that cluster fires.
+The Kubernetes pack's recording rules read only the namespaces of the tenants declared in conf.d: they scope with `and on(namespace) tenant:namespace_declared:info`, a tenant set computed from threshold-exporter's `tenant_metadata_info` ([ADR-402 "Tenant attribution of infrastructure metrics"](../adr/402-tenant-mapping-topologies.en.md)). After the split those recording rules run on the edge while threshold-exporter runs only on central, so every edge Prometheus must pull that series back from central. On an edge that does not, the tenant set is empty and no Kubernetes alert of any tenant in that cluster fires.
 
 ```yaml
 # prometheus.yml (edge cluster)

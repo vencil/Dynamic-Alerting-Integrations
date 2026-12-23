@@ -106,7 +106,7 @@ def _ci_trigger_paths_block(
 # ── Deployment policy file (`--policy`), optional in customer CI (#2900) ──
 #
 # The policy file (`allowed_domains`) is the SSRF control and lives OUTSIDE
-# the tenant repository on purpose (ADR-036 §5), so the generated CI can only
+# the tenant repository on purpose (ADR-203 §5), so the generated CI can only
 # bring it in from a CI variable. Doing so lets the customer's CI give the
 # same webhook-domain answer tenant-api gives; it is not itself a security
 # control, since anyone who can write the repository can edit the workflow.

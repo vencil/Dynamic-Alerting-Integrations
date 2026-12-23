@@ -1,10 +1,10 @@
 package rbac
 
-// ADR-027 identity seam.
+// ADR-305 identity seam.
 //
 // A provider-agnostic shape for "who the caller is and how strongly we believe
 // it". The only resolver is HeaderResolver, used only by ResolveIdentity on the
-// UDS plane (ADR-027 §2). There is no machine caller (ADR-027 §4): a future one
+// UDS plane (ADR-305 §2). There is no machine caller (ADR-305 §4): a future one
 // plugs in as another resolver, not as a branch inside the RBAC middleware.
 
 import (
@@ -37,7 +37,7 @@ type VerifiedPrincipal struct {
 	// (--oauth2-proxy-config → HeaderResolver.ClaimHeaders). nil means no
 	// claim axis was declared — or none of the declared headers carried a
 	// value. Their trust level is the same as Groups: this principal's
-	// Assurance (the same trusted hop injected both). P2 (ADR-027 §7)
+	// Assurance (the same trusted hop injected both). P2 (ADR-305 §7)
 	// only CARRIES them — nothing consumes Claims for authz until P3's match
 	// evaluation.
 	Claims map[string]string
@@ -51,7 +51,7 @@ type VerifiedPrincipal struct {
 const (
 	SourceHumanHopB = "human-hop-B" // trusted oauth2-proxy hop (X-Forwarded-* headers)
 	// SourceDevBypass is the identity --dev-bypass-auth injects on the UDS
-	// plane when the request carried none (ADR-022, ADR-027 §3).
+	// plane when the request carried none (ADR-303, ADR-305 §3).
 	SourceDevBypass = "dev-bypass"
 )
 
@@ -59,7 +59,7 @@ const (
 // only by the trusted proxy hop.
 const AssuranceHopAttested = "hop-attested"
 
-// ScopeAuditRecorder is the metric sink for scope-filter denials (ADR-027
+// ScopeAuditRecorder is the metric sink for scope-filter denials (ADR-305
 // §7). It is declared in package rbac (to avoid the handler→rbac import
 // cycle) and implemented in the handler package, injected
 // into the Manager via SetScopeAuditor (instance-method DI — no package
@@ -102,7 +102,7 @@ var ScopeDeniedAxes = [...]string{
 }
 
 // HeaderResolver turns the identity headers the same pod's oauth2-proxy
-// injects into a VerifiedPrincipal (ADR-027 §2). It is used in exactly one
+// injects into a VerifiedPrincipal (ADR-305 §2). It is used in exactly one
 // place, ResolveIdentity, which only the UDS router mounts: a request on the
 // TCP listener never has its headers read as identity (§9 item 2).
 //

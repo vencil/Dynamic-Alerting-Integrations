@@ -14,7 +14,7 @@ import (
 )
 
 // publishBatch makes a batch's commit the serving state, in the order every
-// direct write publishes in (ADR-036 §4; gitCommitOnto): record the paths
+// direct write publishes in (ADR-203 §4; gitCommitOnto): record the paths
 // in the publish marker, advance the serving branch from headBefore to
 // commit with a compare-and-swap (advanceHEAD), THEN bring those paths in
 // the serving worktree up to it — atomically per file, as every write does

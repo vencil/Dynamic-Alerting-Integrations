@@ -13,7 +13,7 @@ import (
 )
 
 // ⛔ ONE VERDICT ON WHICH conf.d BYTES CAN BE READ, ALSO IN tenant-api'S OWN
-// READS AND WRITES (ADR-036 §2 "Go 端的讀取者也照這份判定", §7 step 7, #3206).
+// READS AND WRITES (ADR-203 §2 "Go 端的讀取者也照這份判定", §7 step 7, #3206).
 //
 // pkg/config judges the files it decodes (step 6: the exporter, da-guard and
 // tenant-api's read plane through it). tenant-api also decodes conf.d bytes

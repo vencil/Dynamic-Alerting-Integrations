@@ -6,12 +6,12 @@
   },
   "src/interactive/tools/operator-setup-wizard.jsx": {
     "da/no-hardcoded-px": [
-      "hardcoded px '900px' in maxWidth — use a --da-space-* or --da-font-size-* token (ADR-015)"
+      "hardcoded px '900px' in maxWidth — use a --da-space-* or --da-font-size-* token (ADR-500)"
     ]
   },
   "src/interactive/tools/tenant-manager/components/TenantCard.jsx": {
     "da/no-hardcoded-px": [
-      "hardcoded px '150px' in maxWidth — use a --da-space-* or --da-font-size-* token (ADR-015)"
+      "hardcoded px '150px' in maxWidth — use a --da-space-* or --da-font-size-* token (ADR-500)"
     ]
   }
 }

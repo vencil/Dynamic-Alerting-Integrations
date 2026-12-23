@@ -3,7 +3,7 @@ package rbac
 // Metadata (environment/domain) axis: the pure matchers (metadataMatches /
 // scopeFieldPasses), the HasMetadataAccess restriction matrix, the accessible
 // env/domain union sets, and the enforced list-plane behavior with per-decision
-// scope-denied recording (ADR-027 §7).
+// scope-denied recording (ADR-305 §7).
 //
 // fakeScopeRecorder / newFakeScopeRecorder / toSet live in testhelpers_test.go.
 
@@ -68,7 +68,7 @@ func TestHasMetadataAccess(t *testing.T) {
 		domain      string
 		want        bool
 	}{
-		// Empty rule set: no open mode (ADR-027 §7)
+		// Empty rule set: no open mode (ADR-305 §7)
 		{"empty rule set denies any metadata",
 			&RBACConfig{Groups: []GroupRule{}},
 			[]string{"any-group"}, "any-tenant", "production", "finance", false},

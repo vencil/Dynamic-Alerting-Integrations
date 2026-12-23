@@ -12,7 +12,7 @@ with ``_routing_defaults``, a root tenant ``roota.yaml`` and a nested
 
 The route tree a customer deploys had no route for ``nestedb`` — its alerts
 fell to the catch-all — while threshold-exporter served its thresholds.
-ADR-017 §9 / ADR-016 §Decision item 3 / ADR-007 §Scope in a hierarchical conf.d make the
+ADR-201 §9 / ADR-200 §Decision item 3 / ADR-104 §Scope in a hierarchical conf.d make the
 routing plane hierarchical; this file pins the semantics listed there:
 
 * tenants at any depth get routes; hidden directories and README-only
@@ -199,7 +199,7 @@ def test_null_receiver_or_overrides_below_root_is_refused(tmp_path, key, mode):
 
 
 def test_null_group_wait_below_root_is_legal(tmp_path):
-    """Control: the four timing fields may be null (ADR-017 null rules)."""
+    """Control: the four timing fields may be null (ADR-201 null rules)."""
     d = _write(tmp_path / "conf.d", {
         "_defaults.yaml": _DECL + _EMAIL_RD,
         "team/_defaults.yaml": "_routing_defaults:\n  group_wait: null\n",
@@ -540,7 +540,7 @@ def test_2758_a_collection_receiver_type_entry_does_not_crash(tmp_path, entry, s
     assert res.returncode == EXIT_VIOLATION, res.stdout + res.stderr
     out = res.stdout + res.stderr
     if entry.startswith("!!"):
-        # ADR-036 step 4 (#2906): a `!!set` / `!!omap` tag is outside
+        # ADR-203 step 4 (#2906): a `!!set` / `!!omap` tag is outside
         # parse-tree's whitelist — the whole policy file cannot be read.
         assert ("ERROR (field type): domain policy file could not be used" in out
                 and "(tag_not_allowed)" in out), out

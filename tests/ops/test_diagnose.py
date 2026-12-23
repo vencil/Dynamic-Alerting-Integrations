@@ -849,7 +849,7 @@ class TestProfileLookupSharesTheChainRead:
     }
 
     # `!!set` was read here as a mapping (the exporter decoded it by its
-    # kind). Since ADR-036 step 6 (#3206) `da-guard parse-tree` refuses the
+    # kind). Since ADR-203 step 6 (#3206) `da-guard parse-tree` refuses the
     # tag (tag_not_allowed) and the exporter drops the file whole, so neither
     # reader answers. (file, body)
     _SET_IS_REFUSED = {
@@ -939,7 +939,7 @@ class TestProfileLookupSharesTheChainRead:
 def _assert_only_unread_declared_warns(err: str, root_set: bool) -> None:
     """No WARN — except, for a root `_defaults.yaml` that holds a `!!set`, the
     one naming why `optional_overrides` was not read: the exporter decodes the
-    set by its kind, `da-guard parse-tree` refuses the tag (ADR-036 §2), and
+    set by its kind, `da-guard parse-tree` refuses the tag (ADR-203 §2), and
     `declared` is read through parse-tree (#2906) — so it is left empty and
     said so, never guessed."""
     warns = [line for line in err.splitlines() if "WARN" in line]
@@ -1011,7 +1011,7 @@ class TestSetTagReadAsTheExporterReadsIt:
 
     @pytest.mark.parametrize("case", sorted(_CASES))
     def test_a_set_in_a_mapping_position_fails_closed(self, tmp_path, case):
-        """Since ADR-036 step 6 (#3206) `da-guard parse-tree` refuses `!!set`
+        """Since ADR-203 step 6 (#3206) `da-guard parse-tree` refuses `!!set`
         (tag_not_allowed) and the exporter drops the file holding it; it
         used to read the set as its mapping, values kept (#1522)."""
         overrides, _profile, _served = self._CASES[case]
@@ -1022,7 +1022,7 @@ class TestSetTagReadAsTheExporterReadsIt:
 
     def test_a_tenants_set_fails_closed(self, tmp_path):
         """`tenants: !!set {tx}` was `tenants: {tx: ~}` on /metrics; since
-        ADR-036 step 6 (#3206) the exporter drops the file."""
+        ADR-203 step 6 (#3206) the exporter drops the file."""
         d = self._tree(tmp_path, {"tx.yaml": "tenants: !!set {tx}\n"}, "")
         with refuses("tx.yaml"):
             diagnose.resolve_inheritance_chain("tx", d)
@@ -1045,7 +1045,7 @@ class TestSetTagReadAsTheExporterReadsIt:
             "tx.yaml": "tenants:\n  tx:\n    mysql_connections: 70\n",
             "_profiles.yaml": None}, "")
         chain = diagnose.resolve_inheritance_chain("tx", d)
-        # (`!!set` was a row here; refused since ADR-036 step 6, #3206)
+        # (`!!set` was a row here; refused since ADR-203 step 6, #3206)
         assert chain["resolved"]["mysql_connections"] == 70
         assert 1 not in chain["resolved"]
         with mock.patch.object(diagnose, "tenant_expected_kind",

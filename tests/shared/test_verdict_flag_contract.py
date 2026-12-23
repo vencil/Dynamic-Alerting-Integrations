@@ -429,7 +429,7 @@ def _write_str(p: Path, text: str) -> str:
 
 def _confd_with_policy(tmp: Path, forbidden_receiver: str) -> str:
     """A conf.d whose one tenant inherits a slack receiver, under a domain
-    policy forbidding `forbidden_receiver`. Forbidding slack is an ADR-007
+    policy forbidding `forbidden_receiver`. Forbidding slack is an ADR-104
     violation (WARN, or FAIL under --strict); forbidding anything else is
     not. Nothing else in the tree is a finding."""
     d = tmp / f"confd-forbid-{forbidden_receiver}"
@@ -655,7 +655,7 @@ R = Recipe
 RECIPES: list[Recipe] = [
     # #2494's --tolerance was removed with the numeric comparison (#4227).
 
-    # ADR-007 domain-policy violation: WARN without --strict, FAIL with it.
+    # ADR-104 domain-policy violation: WARN without --strict, FAIL with it.
     # Boundary: the same tree under a policy the tenant does not violate.
     R("validate_config", "--strict",
       lambda t, s: ["--config-dir", _confd_with_policy(t, "slack")],
@@ -704,7 +704,7 @@ RECIPES: list[Recipe] = [
       note="group_wait 5x: --output-alertmanager 0, --validate 1; "
            "group_wait 30s validates"),
 
-    # Same ADR-007 fixture as validate_config --strict: the generator's own
+    # Same ADR-104 fixture as validate_config --strict: the generator's own
     # --strict must fail on the violation it otherwise only warns about.
     R("generate_alertmanager_routes", "--strict",
       lambda t, s: ["--config-dir", _confd_with_policy(t, "slack"),

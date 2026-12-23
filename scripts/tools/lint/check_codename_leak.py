@@ -360,7 +360,7 @@ SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".pdf", ".zip"}
 # exemption for a finding goes in lint-exemptions.toml. Each key is a tracked
 # file (tests/lint/test_check_codename_leak.py holds that).
 CODENAME_SUBJECT_FILES: dict[str, str] = {
-    "docs/adr/019-planning-ssot.md":
+    "docs/adr/501-one-source-for-planning-items.md":
         "documents the TRK-NNN planning-id namespace itself: its migration "
         "tables (TD-022 → TRK-222) and regex examples are the content",
     "docs/glossary.md":

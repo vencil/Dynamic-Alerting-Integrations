@@ -51,7 +51,7 @@ func ValidateTenantID(id string) error {
 
 // ValidateWritableTenantID is ValidateTenantID for a request that writes the
 // tenant (PUT, its dry-run, custom-alerts PUT, batch ops, the federation
-// subset PUT, a group member), plus one more refusal (#2341 R8, ADR-035): an
+// subset PUT, a group member), plus one more refusal (#2341 R8, ADR-202): an
 // id the tenant-id rule refuses — tenantid.Valid, the predicate da-guard
 // reports as invalid_tenant_id; the route generator refuses a tree that
 // declares one. It is the early 400; the writer enforces the same rule again

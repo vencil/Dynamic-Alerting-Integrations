@@ -4,7 +4,7 @@ Data-move guard (#1313). Moving the store is a DATA move, not a setting change:
 Helm creates an empty ConfigMap in the new namespace, the old one stays put under
 `resource-policy: keep` and is read by nobody, and tenant-api's store only checks
 that the target object EXISTS — so it comes up cleanly against an empty store and
-every existing revocation silently stops being enforced. That is the ADR-028
+every existing revocation silently stops being enforced. That is the ADR-406
 un-revoke, caused by the upgrade itself.
 
 A comment in values.yaml is not a control: the operator who most needs it is the
@@ -34,13 +34,13 @@ exactly where the data is at risk.
 {{- $highWater = index ($old.metadata.annotations | default dict) "tenant-api.vibe/account-id-high-water" | default "" }}
 {{- end }}
 {{- if and (or $stranded $highWater) (not .Values.federation.store.acknowledgeDataMove) }}
-{{- fail (printf "\n\nfederation.store.namespace moves the token store to %q, but %s/%s still holds data (store.json: %d bytes; AccountID high-water mark: %q).\n\nHelm would create an EMPTY ConfigMap there; the old one is kept but read by nobody, and tenant-api starts cleanly against the empty store — every existing revocation stops being enforced and already-revoked tokens are accepted again until their TTL (ADR-028 un-revoke, caused by this upgrade), and the AccountID high-water mark that stops an older registry from re-issuing ids is left behind.\n\nMove the data first, then re-run:\n  1. kubectl -n %s get configmap %s -o json > store-backup.json\n  2. Recreate it in %q, keeping its annotations (the AccountID high-water mark is one), with Helm's ownership metadata so this upgrade ADOPTS it:\n       annotations: meta.helm.sh/release-name=%s, meta.helm.sh/release-namespace=%s\n       label:       app.kubernetes.io/managed-by=Helm\n  3. Re-run this upgrade (Helm adopts the object and templates only its own sentinel key — never store.json / revoked.txt — so the copy survives)\n  4. Verify the enforcement plane sees it — exec a gateway pod and read /etc/revoked/revoked.txt\n  5. Only then delete the ConfigMap in %s\n\nIf the old store is genuinely disposable (e.g. a namespace set wrongly once on a fresh install), bypass with:\n  --set federation.store.acknowledgeDataMove=true\n"
+{{- fail (printf "\n\nfederation.store.namespace moves the token store to %q, but %s/%s still holds data (store.json: %d bytes; AccountID high-water mark: %q).\n\nHelm would create an EMPTY ConfigMap there; the old one is kept but read by nobody, and tenant-api starts cleanly against the empty store — every existing revocation stops being enforced and already-revoked tokens are accepted again until their TTL (ADR-406 un-revoke, caused by this upgrade), and the AccountID high-water mark that stops an older registry from re-issuing ids is left behind.\n\nMove the data first, then re-run:\n  1. kubectl -n %s get configmap %s -o json > store-backup.json\n  2. Recreate it in %q, keeping its annotations (the AccountID high-water mark is one), with Helm's ownership metadata so this upgrade ADOPTS it:\n       annotations: meta.helm.sh/release-name=%s, meta.helm.sh/release-namespace=%s\n       label:       app.kubernetes.io/managed-by=Helm\n  3. Re-run this upgrade (Helm adopts the object and templates only its own sentinel key — never store.json / revoked.txt — so the copy survives)\n  4. Verify the enforcement plane sees it — exec a gateway pod and read /etc/revoked/revoked.txt\n  5. Only then delete the ConfigMap in %s\n\nIf the old store is genuinely disposable (e.g. a namespace set wrongly once on a fresh install), bypass with:\n  --set federation.store.acknowledgeDataMove=true\n"
   $targetNS .Release.Namespace .Values.federation.store.configMapName (len $stranded) $highWater
   .Release.Namespace .Values.federation.store.configMapName $targetNS
   .Release.Name .Release.Namespace .Release.Namespace) }}
 {{- end }}
 {{- end }}
-# Federation token record store (ADR-020 §Token, issue #519).
+# Federation token record store (ADR-404 §Token, issue #519).
 #
 # tenant-api owns store.json (its source of truth) and revoked.txt (the
 # gateway-facing projection) at RUNTIME. This chart only pre-creates the
@@ -72,7 +72,7 @@ exactly where the data is at risk.
 {{- fail "federation.store.sentinelKey is empty — the consumers' mount preflight has nothing to look for and every gateway/reconciler would report its store as missing. Set it (default: .chart-managed) or, to opt out entirely, turn off the consumers' preflight instead." }}
 {{- end }}
 {{- if has $sentinelKey (list "store.json" "revoked.txt") }}
-{{- fail (printf "federation.store.sentinelKey=%q is a RUNTIME key. Templating it here would make every `helm upgrade` overwrite the live token store — the ADR-028 un-revoke, caused by the upgrade itself (this is the whole reason `data` carries nothing else). Pick a name the tenant-api never writes, e.g. .chart-managed." $sentinelKey) }}
+{{- fail (printf "federation.store.sentinelKey=%q is a RUNTIME key. Templating it here would make every `helm upgrade` overwrite the live token store — the ADR-406 un-revoke, caused by the upgrade itself (this is the whole reason `data` carries nothing else). Pick a name the tenant-api never writes, e.g. .chart-managed." $sentinelKey) }}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap

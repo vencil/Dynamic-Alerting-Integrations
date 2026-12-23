@@ -1,6 +1,6 @@
 package handler
 
-// #2900 (ADR-036 §4 "批次"): a batch is one request, one commit, all or
+// #2900 (ADR-203 §4 "批次"): a batch is one request, one commit, all or
 // nothing — on POST /tenants/batch and POST /groups/{id}/batch, in direct and
 // PR write-back mode, sync and ?async=true (which PR mode answers
 // synchronously). Each cell of the matrix checks the repository, not the

@@ -10,7 +10,7 @@ This lint closes that gap — it parses the actual deployment sources and checks
 each concrete ref against the registry.
 
 Parsing (NOT grep — comments/prose would yield phantom refs): each file is read
-the way kubectl / Helm read it (`da-crdecode`, ADR-036 §12, #3206; a file either
+the way kubectl / Helm read it (`da-crdecode`, ADR-203 §12, #3206; a file either
 refuses stops the run at rc 2 — it is never skipped) and the tree is walked,
 collecting
   * any mapping with string `repository` + non-empty `tag` -> "<registry>/<repo>:<tag>"
@@ -100,7 +100,7 @@ def _consumer_read():
 
 # Globs of the deployment sources humans hand-edit image refs into.
 # ⛔ `values*.yaml`, not `values.yaml` (#1302). A `-f values-<profile>.yaml` overlay
-# (da-portal shipped two as deployment profiles until ADR-027 §5) can pin an
+# (da-portal shipped two as deployment profiles until ADR-305 §5) can pin an
 # image the base never mentions — which this extractor, and therefore the nightly
 # CVE scan's matrix-drift guard, would never have seen. Two sibling gates over the
 # same concern already read `values*` (check_iac_helm.py, check_image_pin_capability.py);
@@ -312,7 +312,7 @@ def delivered_refs(root: Path) -> set[str]:
     non_empty = [ref for _var, ref in table.values()
                  if isinstance(ref, str) and ref.strip()]
     apply_refs = {ref.strip() for ref in non_empty}
-    # ⛔ SECOND cluster-writing pin (#4477, ADR-042): every deploy's
+    # ⛔ SECOND cluster-writing pin (#4477, ADR-207): every deploy's
     # `apply-shards` job runs kubectl from this one, outside the per-deploy
     # table above — reading only that table dropped the kubectl image from the
     # delivered set the day both deploys moved to the helm image.
@@ -445,7 +445,7 @@ def _keep(r: str) -> bool:
 def _walk_sources(root: Path, dropped: set[str] | None = None, *,
                   globs: tuple[str, ...] = SOURCE_GLOBS) -> set[str]:
     """Refs in every *globs* file (default SOURCE_GLOBS), each read as kubectl / Helm read it
-    (`da-crdecode`, ADR-036 §12). A file that cannot be read that way — or no
+    (`da-crdecode`, ADR-203 §12). A file that cannot be read that way — or no
     da-crdecode — ends the run at rc 2: a skipped file is a clean-looking run
     that checked less (it used to be a `::warning::` and a skip)."""
     cr = _consumer_read()

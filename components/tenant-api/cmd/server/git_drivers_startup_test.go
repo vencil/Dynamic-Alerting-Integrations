@@ -36,7 +36,7 @@ func TestServerRefusesGitDriverConfigAtStartup(t *testing.T) {
 		"TA_CONFIG_DIR="+t.TempDir(),
 		"TA_GENERATOR_SOCKET=/nonexistent/generator.sock",
 		"TA_ADDR=127.0.0.1:0",
-		// ADR-027 §2: required before startup reaches the git check.
+		// ADR-305 §2: required before startup reaches the git check.
 		"TA_HUMAN_SOCKET="+filepath.Join(t.TempDir(), "human.sock"),
 		"TA_OAUTH2_PROXY_CONFIG="+validProxyConfig(t),
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=filter.x.clean", "GIT_CONFIG_VALUE_0="+secret)
@@ -85,7 +85,7 @@ func TestServerRefusesUnreadableGitConfigAtStartup(t *testing.T) {
 		"TA_CONFIG_DIR="+t.TempDir(),
 		"TA_GENERATOR_SOCKET=/nonexistent/generator.sock",
 		"TA_ADDR=127.0.0.1:0",
-		// ADR-027 §2: required before startup reaches the git check.
+		// ADR-305 §2: required before startup reaches the git check.
 		"TA_HUMAN_SOCKET="+filepath.Join(t.TempDir(), "human.sock"),
 		"TA_OAUTH2_PROXY_CONFIG="+validProxyConfig(t),
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=include.path", "GIT_CONFIG_VALUE_0="+bad)

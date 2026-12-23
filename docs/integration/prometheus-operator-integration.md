@@ -11,7 +11,7 @@ lang: zh
 
 > **受眾**：Platform Engineers、SREs
 > **版本**：v2.6.0
-> **相關 ADR**：[ADR-008 — Operator CRD 路徑](../adr/008-operator-native-integration-path.md)
+> **相關 ADR**：[ADR-403 — Operator CRD 路徑](../adr/403-operator-native-integration-path.md)
 
 ---
 
@@ -58,7 +58,7 @@ rules:
       enabled: true
 ```
 
-chart 在 `operator` 模式只產出 ServiceMonitor。PrometheusRule 由 [`da-tools operator-generate`](../cli-reference.md#operator-generate) 產生（ADR-008：chart 保持 path-agnostic）：
+chart 在 `operator` 模式只產出 ServiceMonitor。PrometheusRule 由 [`da-tools operator-generate`](../cli-reference.md#operator-generate) 產生（ADR-403：chart 保持 path-agnostic）：
 
 ```bash
 da-tools operator-generate --components rules --rule-packs-dir rule-packs/ --output-dir ./operator-crds
@@ -72,7 +72,7 @@ da-tools operator-generate --components rules --rule-packs-dir rule-packs/ --out
 
 | 資源 | 說明 |
 |------|------|
-| [ADR-008 — Operator CRD 路徑](../adr/008-operator-native-integration-path.md) | 架構決策記錄（含 v2.6.0 邊界宣言） |
+| [ADR-403 — Operator CRD 路徑](../adr/403-operator-native-integration-path.md) | 架構決策記錄（含 v2.6.0 邊界宣言） |
 | [da-tools CLI Reference — operator-generate](../cli-reference.md#operator-generate) | CLI 使用手冊 |
 | [架構與設計](../architecture-and-design.md) | 平台整體架構 |
 | [Prometheus Operator 官方文檔](https://prometheus-operator.dev/) | 上游文件 |

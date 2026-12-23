@@ -15,7 +15,7 @@ description: 全 component 週期性深度安全稽核（Recon→平行 Hunt→�
 
 ## 何時觸發 / 跳過
 
-- **觸發**:新信任邊界 GA 前(ADR-027 §1 identity、federation、machine identity);security incident 後的 sweep;季度深稽核。
+- **觸發**:新信任邊界 GA 前(ADR-305 §1 identity、federation、machine identity);security incident 後的 sweep;季度深稽核。
 - **跳過**:per-PR(→ `/security-review`)、單檔 debug(→ `engineering:debug`)、doc/test-only 變更。
 - ⚠️ **不進 CI**、不 per-PR:單次成本高(見下),是刻意觸發的 backlog sweep(defer-with-trigger)。
 
@@ -58,7 +58,7 @@ description: 全 component 週期性深度安全稽核（Recon→平行 Hunt→�
 - 把稽核跑在主樹而非隔離 worktree(同時段並行編輯會污染 read)。
 - 把「沒 finding」當「安全」證明——single run 跨研究中位只撈到約 **30%**(Wagner 2006 綜述),是 additive;深稽核要 ≥2 run 並讀前次結果。（⚠️ **errata**:本行原本寫「約一半」,那個數字被上述綜述推翻。留著它是為了記住 repo 曾經這樣宣稱過,基準以 30% 為準。）
   ⚠️ **這條與 `vibe-converge` 的輪數上限 5 不衝突,因為受審主體不同**:那邊管「同一個缺陷的修正鏈」,鏈要有預算;這裡管「對一個攻擊面的週期性稽核」,它本來就沒有終點,只有覆蓋率。
-- 用一堆 LOW 灌報告厚度;或把 designed behavior(如 ADR-022 contained dev-bypass)當 bug 報。
+- 用一堆 LOW 灌報告厚度;或把 designed behavior(如 ADR-303 contained dev-bypass)當 bug 報。
 
 ## 各家對應
 

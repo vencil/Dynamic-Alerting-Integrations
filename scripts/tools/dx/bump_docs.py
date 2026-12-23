@@ -345,7 +345,7 @@ def _build_tools_rules():
     # scripts/tools/lint/check_image_pin_capability.py) exempts this chart *because* v2.9.0 lacks
     # the reconciler script, and that exemption's exit condition is "the pin
     # gets bumped". With nothing mechanically bumping the pin, the exemption
-    # could never go stale, so a critical ADR-028 control would stay broken
+    # could never go stale, so a critical ADR-406 control would stay broken
     # with the gate green forever. These two rules ARE that exit driver.
     #
     # Both are `require_match`: if the shape moves, they must die LOUDLY.
@@ -1105,7 +1105,7 @@ def _build_portal_rules():
         "replacement": lambda v: f'appVersion: "{v}"',
     })
 
-    # helm/tenant-api runs the portal's image in its own pod (ADR-027 §5),
+    # helm/tenant-api runs the portal's image in its own pod (ADR-305 §5),
     # pinned the two-line repository/tag way under `portal.image`, as the
     # da-tools rule does `generator.image`. Only the pin: the chart's own
     # version is on the tenant-api line.

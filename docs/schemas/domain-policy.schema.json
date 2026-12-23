@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/vencil/Dynamic-Alerting-Integrations/docs/schemas/domain-policy.schema.json",
-  "title": "Dynamic Alerting Platform — Domain Policy Schema (ADR-007)",
-  "description": "JSON Schema (draft-07) for validating _domain_policy.yaml. Defines business domain compliance constraints applied after the four-layer routing merge. ENFORCED at author/CI time by scripts/tools/lint/check_admin_config_schema.py. NOTE: the runtime reader (the route generator, which also judges every tenant-api write) is LENIENT: an unknown constraint key is silently ignored and the constraint never applies — this schema's additionalProperties:false is the ONLY guard against that typo. Because the parser accepts more than it needs, this schema is deliberately kept no STRICTER than its consumers (the route generator + ADR-007 + scripts/tools/lint/check_routing_profiles.py): optional fields stay optional, empty maps/lists are legal, and present-but-null values (which yaml decodes to zero values without error) are accepted.",
+  "title": "Dynamic Alerting Platform — Domain Policy Schema (ADR-104)",
+  "description": "JSON Schema (draft-07) for validating _domain_policy.yaml. Defines business domain compliance constraints applied after the four-layer routing merge. ENFORCED at author/CI time by scripts/tools/lint/check_admin_config_schema.py. NOTE: the runtime reader (the route generator, which also judges every tenant-api write) is LENIENT: an unknown constraint key is silently ignored and the constraint never applies — this schema's additionalProperties:false is the ONLY guard against that typo. Because the parser accepts more than it needs, this schema is deliberately kept no STRICTER than its consumers (the route generator + ADR-104 + scripts/tools/lint/check_routing_profiles.py): optional fields stay optional, empty maps/lists are legal, and present-but-null values (which yaml decodes to zero values without error) are accepted.",
   "version": "v2.2.0",
   "$comment": "Add to VS Code settings.json: \"yaml.schemas\": { \"./docs/schemas/domain-policy.schema.json\": \"**/_domain_policy.yaml\" }",
   "type": "object",
@@ -56,7 +56,7 @@
     "policyConstraints": {
       "type": "object",
       "title": "Policy Constraints",
-      "description": "Set of validation rules for routing configuration. All constraints are optional; only specified ones are checked. The key set is the union of policy.go's Constraints struct, ADR-007's documented example, and check_routing_profiles.py's valid_constraint_keys.",
+      "description": "Set of validation rules for routing configuration. All constraints are optional; only specified ones are checked. The key set is the union of policy.go's Constraints struct, ADR-104's documented example, and check_routing_profiles.py's valid_constraint_keys.",
       "properties": {
         "allowed_receiver_types": {
           "type": ["array", "null"],
@@ -105,7 +105,7 @@
         "require_critical_escalation": {
           "type": ["boolean", "null"],
           "title": "Require Critical Escalation",
-          "description": "When true, the tenant must have at least one severity=critical path to a PagerDuty receiver: its main receiver type is pagerduty, or a rendered routes entry whose match includes severity: critical sends to a pagerduty receiver. Violation otherwise. It does not guarantee every critical alert reaches PagerDuty: a non-PagerDuty destination that can still receive critical alerts is reported as a non-blocking WARN (criterion in ADR-007). Enforced at assembly time by generate_alertmanager_routes.py's check_domain_policies() (--strict escalates a violation to a blocking ERROR; CI runs --strict). A non-boolean value makes the generator refuse the whole tree in every mode (domain_policy_unusable, #2906). The tenant-api Constraints struct does not consume it (lenient parse ignores it).",
+          "description": "When true, the tenant must have at least one severity=critical path to a PagerDuty receiver: its main receiver type is pagerduty, or a rendered routes entry whose match includes severity: critical sends to a pagerduty receiver. Violation otherwise. It does not guarantee every critical alert reaches PagerDuty: a non-PagerDuty destination that can still receive critical alerts is reported as a non-blocking WARN (criterion in ADR-104). Enforced at assembly time by generate_alertmanager_routes.py's check_domain_policies() (--strict escalates a violation to a blocking ERROR; CI runs --strict). A non-boolean value makes the generator refuse the whole tree in every mode (domain_policy_unusable, #2906). The tenant-api Constraints struct does not consume it (lenient parse ignores it).",
           "examples": [true]
         }
       },

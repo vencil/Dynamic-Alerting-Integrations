@@ -89,10 +89,10 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
 from _lib_validation import (  # noqa: E402
     shown_value, threshold_number_text, threshold_trim)
-# ADR-036 step 4 (#2906): the conf.d trees are read by `da-guard parse-tree`
+# ADR-203 step 4 (#2906): the conf.d trees are read by `da-guard parse-tree`
 # (the rule-pack registry, chart values and docs are not conf.d: PyYAML).
 import _lib_parse_cache  # noqa: E402
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: values / manifests read Helm's / kubectl's way)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: values / manifests read Helm's / kubectl's way)
 import _lib_parse_tree  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
 # #3416: the docs' ```yaml examples come from the one inventory, read by
@@ -441,8 +441,8 @@ _REGISTRY_KEYS: set[str] = set()
 # are not listed here: they are the inventory's units (`_doc_units`).
 # The registry is the repo's own data (read by `_registry_lib.load_registry`,
 # Python only); the other entry is a manifest, read the way kubectl reads it
-# (da-crdecode, ADR-036 §12, #3206). The chart and its environment overlays
-# carry no thresholds since ADR-042 (the conf.d trees below do).
+# (da-crdecode, ADR-203 §12, #3206). The chart and its environment overlays
+# carry no thresholds since ADR-207 (the conf.d trees below do).
 _REGISTRY_REL = "rule-packs/threshold-registry.yaml"
 _YAML_GLOBS = [
     _REGISTRY_REL,
@@ -483,7 +483,7 @@ def _as_source_text(node):
 
 def _iter_confd_docs(root: str):
     """(surface, document) for every file `da-guard parse-tree` selects in
-    each `_YAML_DIRS` conf.d (ADR-036 step 4, #2906: the exporter's own
+    each `_YAML_DIRS` conf.d (ADR-203 step 4, #2906: the exporter's own
     walk — both spellings in any case, `.`-prefixed entries skipped, #1588 /
     #1630 — and yaml.v3's reading, every scalar as its source text). A file
     parse-tree cannot read is a path da-guard validation names: taking the
@@ -760,7 +760,7 @@ def run_check(
     # 3. Tier ordering. The registry knows which key is the critical tier of
     #    which (`critical_of`), so an inverted pair is mechanically detectable.
     #    It matters because both tiers are live at once: with critical <=
-    #    warning the critical arm fires first or together, and ADR-001's
+    #    warning the critical arm fires first or together, and ADR-103's
     #    severity-dedup (shared `metric_group`) then suppresses the warning
     #    permanently — the warning tier becomes dead config that still reads
     #    like protection. A dimensional warning value is held to the plain
@@ -814,7 +814,7 @@ def main(argv: list[str] | None = None) -> "int | Report":
         with _lib_parse_cache.session():
             result = run_check()
     except ParseTreeError as exc:
-        # ADR-036 step 4 (#2906): the conf.d trees are read by da-guard.
+        # ADR-203 step 4 (#2906): the conf.d trees are read by da-guard.
         print(_lib_parse_cache.parse_tree_error_line(exc), file=sys.stderr)
         return EXIT_CALLER_ERROR
     except ThresholdReadError as exc:

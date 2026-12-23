@@ -128,7 +128,7 @@ Slow-burn 同形（6h/30m 窗、6× 倍率、ticket 級 severity）。分母記�
 | 準則 | 本平台 | 機制與誠實限定 |
 |---|---|---|
 | SLI 比率宣告（租戶零 PromQL） | ⚙️ | 自訂告警的 `ratio` recipe——宣告分子/分母 counter 即編譯出含除零守衛的比率告警；**單一視窗** |
-| 多視窗 burn-rate 告警 | ⚙️ | 自訂告警的 `slo_burn_rate` recipe（[ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) §11）——宣告 `objective` 即編譯出本文 §4 配方的 fast/slow 雙檔多窗 AND 告警（倍率由 `slo_period` 導出、含低流量 `min_events` 樓層）；latency/freshness 型 SLI 尚不支援。展開見 §5.1 |
+| 多視窗 burn-rate 告警 | ⚙️ | 自訂告警的 `slo_burn_rate` recipe（[ADR-105](adr/105-custom-alert-engine.md) §11）——宣告 `objective` 即編譯出本文 §4 配方的 fast/slow 雙檔多窗 AND 告警（倍率由 `slo_period` 導出、含低流量 `min_events` 樓層）；latency/freshness 型 SLI 尚不支援。展開見 §5.1 |
 | 閾值科學面（從觀測數據建議起點） | ⚙️ | [`da-tools threshold-recommend`](cli-reference.md#threshold-recommend)——基於歷史 P50/P95/P99 的閾值建議引擎；作用於資源類 pack 閾值，SLO objective 的起點仍需自查歷史 SLI（§2） |
 | 歷史 SLI 表現查詢（SLO 科學面起點） | 📖 | 任何 Prometheus 相容後端的 range query 皆可；平台不特殊化 |
 | 錯誤預算政策（凍結/放行） | 📖 | 組織決策——工具只能給餘額，給不了公信力 |

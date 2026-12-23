@@ -1,6 +1,6 @@
 package handler
 
-// #2939, ADR-036 §4: a write whose tree-after holds an entry the route
+// #2939, ADR-203 §4: a write whose tree-after holds an entry the route
 // generator cannot read is refused — PUT 409 / batch 422 per op, code
 // TENANT_TREE_UNREADABLE — and the entries are named only to a caller with
 // write permission on all tenants (D3a). Portable shape: a dangling symlink.
@@ -205,7 +205,7 @@ func TestTreeUnreadable_DanglingElsewhere_PutAndBatchByCaller(t *testing.T) {
 	}
 }
 
-// (a) ADR-036 §4's repair path through the API: PUT over a tenant file that
+// (a) ADR-203 §4's repair path through the API: PUT over a tenant file that
 // is a dangling symlink succeeds, and the tree after it is readable.
 func TestTreeUnreadable_PutOverDanglingTargetRepairsTheTree(t *testing.T) {
 	t.Parallel()

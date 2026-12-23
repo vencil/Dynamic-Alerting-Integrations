@@ -34,7 +34,7 @@ v2.9.0 把平台從「平台 authored 告警」推進為**租戶自助的宣告�
 
 ### Highlights — 5 條
 
-- **Custom Alerts — 租戶自助宣告式告警** — 租戶選平台 authored 的 6 種參數化 recipe（`threshold`/`rate`/`ratio`/`absence`/`p99_latency`/`forecast`）、填參數即得合法告警，**無需寫 PromQL**。向量化編譯器把同指標的跨租戶扇出收斂（規則數 = shape 數、非 ×租戶數），portal `RecipeBuilder` + tenant-manager modal 一鍵 commit 回 GitOps；page/silent 路由復用既有 Sentinel+Inhibit 三態。詳 [ADR-024 §Custom Alerts](docs/adr/024-version-aware-threshold-via-dimensional-label.md)。
+- **Custom Alerts — 租戶自助宣告式告警** — 租戶選平台 authored 的 6 種參數化 recipe（`threshold`/`rate`/`ratio`/`absence`/`p99_latency`/`forecast`）、填參數即得合法告警，**無需寫 PromQL**。向量化編譯器把同指標的跨租戶扇出收斂（規則數 = shape 數、非 ×租戶數），portal `RecipeBuilder` + tenant-manager modal 一鍵 commit 回 GitOps；page/silent 路由復用既有 Sentinel+Inhibit 三態。詳 [ADR-024 §Custom Alerts](docs/adr/105-custom-alert-engine.md)。
 - **Tenant Federation 走到可部署（ADR-020）** — token endpoint + read-path proxy / API gateway（Envoy）Helm chart + 2-tier policy schema & admission validator + 簽章金鑰輪替 + offboarding（殭屍憑證偵測 + runbook）+ 全域 kill switch + 稽核日誌；請求路徑 E2E 覆蓋。
 - **寫入平面 single-writer 韌性（ADR-023）** — `strategy: Recreate` 消滅滾動更新幽靈寫者、鎖內 fetch 新鮮 base 杜絕跨-merge silent data loss、load-shedding + ctx-aware 排隊杜絕孤兒寫入、circuit breaker 認得 GitHub secondary-rate-limit 403、SIGTERM 先廣播 `server_shutdown` 再優雅關 SSE。
 - **平台日誌彙整（#539）** — Vector + VictoriaLogs 三階段（Phase 1 採集 → Phase 2 federation chargeback aggregation → Phase 3 SIEM fan-out compliance branch）+ #566 多批 hardening。
@@ -201,7 +201,7 @@ v2.8.0 把 v2.7.0 的 Scale Foundation I（`conf.d/` 階層 + dual-hash 熱重�
 ### 文件治理
 
 - **Customer-facing docs codename leak sweep**（[#462](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/462) / [#468](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/468)）：22 customer-facing 文件、~213 處 codename → feature-name 替換；`check_codename_leak.py` PATTERNS 加 `DEC-X` / `v\d+\.\d+\.\d+-(final\|rc\d*\|alpha\|beta\|preview\d*)`；default scope 從 T0 + component README 擴到 T1（`docs/**` 排除 `internal/`）；新 `PER_FILE_ALLOWLIST` 機制收 ADR-019。Layer 2 self-healing glossary gate → [#469](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/469)
-- **Planning ID namespace 統一為 TRK**（[#379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) chunk 1）：依 [ADR-019 Option C refined hybrid](docs/adr/019-planning-ssot.md) 把 `TECH-DEBT-NNN` / `TD-NN` / `HA-NN` / `REG-NNN` 四個分散 namespace 統一為 `TRK-NNN`；新增 [`planning-id-mapping.md`](docs/internal/planning-id-mapping.md) 含完整對映表 + 三段分區編號政策
+- **Planning ID namespace 統一為 TRK**（[#379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) chunk 1）：依 [ADR-019 Option C refined hybrid](docs/adr/501-one-source-for-planning-items.md) 把 `TECH-DEBT-NNN` / `TD-NN` / `HA-NN` / `REG-NNN` 四個分散 namespace 統一為 `TRK-NNN`；新增 [`planning-id-mapping.md`](docs/internal/planning-id-mapping.md) 含完整對映表 + 三段分區編號政策
 - **`docs/benchmarks.md` customer-first 重寫**（[#460](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/460)）：488/536 → 209/209 行（−57% / −61%），TL;DR 5 個數字 + v2.2.0 → v2.8.0 evolution + 1000-tenant Scale Gate + e2e fire-through + soak + sizing 七段；toolchain micro-bench detail 移到 [`benchmark-playbook.md §Engineering Reference Benchmarks`](docs/internal/benchmark-playbook.md)
 - **ZH-primary SSOT policy lock**：v2.5.0 評估文 §7 原推薦切換 EN SSOT，pilot 工具於 `v2.7.0` 完成；v2.8.0 經內部維運手冊的 4-question audit（含「spec premise validation」一條）後 reverse 原計畫。Pilot 工具保留 dormant，trigger conditions 明確 codify
 

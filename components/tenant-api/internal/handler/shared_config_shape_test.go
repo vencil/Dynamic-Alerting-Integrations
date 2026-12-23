@@ -143,7 +143,7 @@ func TestPutGroup_UnrecognisedFileShapeIsRefusedNotRebuilt(t *testing.T) {
 	}
 }
 
-// #3206 (ADR-036 §7 step 7): a groups / views record parse-tree refuses is a
+// #3206 (ADR-203 §7 step 7): a groups / views record parse-tree refuses is a
 // parse error of the record, not an empty base — yaml.v3 alone reads each of
 // these (the first document; a `!!binary` or `!` label as a string). The PUT
 // answers what writeConfigFileError answers every parse error of the record,

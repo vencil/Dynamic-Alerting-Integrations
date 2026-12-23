@@ -269,7 +269,7 @@ func TestWriteBatchR2_UntrackedServingFileIsJudged(t *testing.T) {
 	}
 }
 
-// Owner decision (ADR-036 §4): the branch is advanced first, the worktree
+// Owner decision (ADR-203 §4): the branch is advanced first, the worktree
 // second. A crash between the two — simulated by failing right after the
 // ref update — leaves the worktree on the OLD committed content (never
 // content no commit holds), and the next write's lock, or startup, brings

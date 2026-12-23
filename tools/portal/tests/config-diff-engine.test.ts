@@ -154,7 +154,7 @@ describe('security guards inherited/added by the engine', () => {
 });
 
 // Modeled on components/threshold-exporter/config/conf.d/db-b.yaml — the real
-// list-valued _custom_alerts (ADR-024) that parseYaml flattens to {}. db-b is
+// list-valued _custom_alerts (ADR-105) that parseYaml flattens to {}. db-b is
 // the established portal-demo tenant id (not a hardcoded-tenant violation).
 const CUSTOM_BASE = [
   'tenants:',

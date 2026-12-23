@@ -100,7 +100,7 @@ func TestLoad_DeletedFile(t *testing.T) {
 
 	// Reload after delete → empty config (this asserts the config STATE only;
 	// a manager built from a configured path now fails closed on empty groups
-	// per ADR-027 §7, not open — permission behavior is covered in
+	// per ADR-305 §7, not open — permission behavior is covered in
 	// empty_config_mode_test.go).
 	if err := m.Reload(); err != nil {
 		t.Fatalf("load after delete: %v", err)
@@ -266,7 +266,7 @@ func (o tickObserver) RecordReload(string, bool) {
 func TestGet_EmptyConfig(t *testing.T) {
 	t.Parallel()
 	// A Manager constructed via NewCandidate(&RBACConfig{}) is the
-	// canonical empty config shape (which grants nothing — ADR-027 §7).
+	// canonical empty config shape (which grants nothing — ADR-305 §7).
 	// `&Manager{}` is not usable: Get is promoted through a possibly-nil
 	// Watcher pointer.
 	m := NewCandidate(&RBACConfig{})

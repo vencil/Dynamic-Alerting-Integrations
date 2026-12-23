@@ -204,7 +204,7 @@ groups:
   # -------------------------------------------------------
   - name: mariadb-alerts
     rules:
-      # ── HA-aware liveness tiering (#875 / ADR-026) ───────────────────────
+      # ── HA-aware liveness tiering (#875 / ADR-107) ───────────────────────
       # SCOPE (#875 review): all three rules are VALUE-based (mysql_up / read_only)
       # → they catch process-death with the pod ALIVE. A pod/replica VANISHING in an
       # HA set makes the series ABSENT (not 0), masked by surviving nodes at every
@@ -289,7 +289,7 @@ groups:
       # read_only stays 0 → NoPrimary is structurally blind. NOW COVERED by the two
       # semi-sync rules below (MariaDBSemiSyncDegraded / MariaDBSemiSyncReplicasGone, #892).
       # ⚠ At customer rollout, verify read_only is scraped (global_variables collector on).
-      # Per cluster (ADR-004): a tenant's two clusters are judged apart, so one
+      # Per cluster (ADR-401): a tenant's two clusters are judged apart, so one
       # cluster's primary does not hide the other's missing one.
       # The second `unless` is for ONE replication set stretched over two
       # clusters (primary in one, replicas in the other): the replica-only

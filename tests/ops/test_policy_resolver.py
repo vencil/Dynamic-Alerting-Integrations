@@ -2,9 +2,9 @@
 
 generate-routes、validate-config、test-notification、explain-route 的
 `--policy` 都經 ``_grar_validate.resolve_policy``：同一個旗標、
-同一種讀法、同一道 ``min_generator_version`` 閘門（ADR-036 §6）、同一套訊息。
+同一種讀法、同一道 ``min_generator_version`` 閘門（ADR-203 §6）、同一套訊息。
 test-notification 與 explain-route 沒帶 `--policy` 時只印 NOTICE、不改結束碼
-（ADR-036 §5）。
+（ADR-203 §5）。
 """
 
 import ast
@@ -218,7 +218,7 @@ def test_validate_config_policy_fail_points_at_the_policy_file(tmp_path):
 
 def test_validate_config_and_generate_routes_print_no_notice(tmp_path):
     """NOTICE 只給本來沒有 --policy 的 test-notification／explain-route；
-    validate-config 與 generate-routes 沒帶時的提示由 CI 模板負責（ADR-036 §5）。"""
+    validate-config 與 generate-routes 沒帶時的提示由 CI 模板負責（ADR-203 §5）。"""
     conf = _tree(tmp_path, {"receiver": _OK})
     for tool, extra in ((_VALIDATE, []), (_GENERATOR, ["--dry-run"])):
         res = _run(tool, "--config-dir", str(conf), *extra)

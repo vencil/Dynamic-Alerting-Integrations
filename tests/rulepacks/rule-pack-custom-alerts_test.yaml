@@ -1,4 +1,4 @@
-# promtool unit test — Custom Alerts DEPLOYED pack (ADR-024 §3, #741 S3b).
+# promtool unit test — Custom Alerts DEPLOYED pack (ADR-105 §3, #741 S3b).
 # Exercises the COMMITTED rule-packs/rule-pack-custom-alerts.yaml (compiled from
 # the LIVE conf.d db-b _custom_alerts), unlike the tests/dx compiler goldens which
 # compile the example tree to test the compiler. Run by `make rulepack-promtool-test`
@@ -94,7 +94,7 @@ tests:
               owner: "team-db"
               tier: "silver"
 
-  # ── D1 (ADR-024 §8): recipe lifecycle info metric — a static vector(1) per shape,
+  # ── D1 (ADR-105 §8): recipe lifecycle info metric — a static vector(1) per shape,
   # supplying recipe + status keyed by recipe_id for the usage-vs-status burn-down. ──
   - interval: 1m
     input_series:

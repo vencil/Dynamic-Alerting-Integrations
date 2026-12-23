@@ -1,13 +1,13 @@
 {{- /*
-  Fail-closed guard (GHSA-3g2h-rf85-5rrv). Since ADR-027 §2, §3 port 8080
+  Fail-closed guard (GHSA-3g2h-rf85-5rrv). Since ADR-305 §2, §3 port 8080
   serves only /health, /ready and /metrics and answers a request carrying an
   identity header 400; the API is on the pod-internal Unix socket behind
   oauth2-proxy. The NetworkPolicy stays a required defense-in-depth control
-  (ADR-027 §8): `--set networkPolicy.enabled=false` renders a hard failure instead of
+  (ADR-305 §8): `--set networkPolicy.enabled=false` renders a hard failure instead of
   silently dropping the policy.
 */ -}}
 {{- if not .Values.networkPolicy.enabled }}
-{{- fail "networkPolicy.enabled=false is forbidden: the NetworkPolicy is a REQUIRED defense-in-depth control on tenant-api's port 8080 (GHSA-3g2h-rf85-5rrv; ADR-027 §8), not an optional feature. Do not disable it." }}
+{{- fail "networkPolicy.enabled=false is forbidden: the NetworkPolicy is a REQUIRED defense-in-depth control on tenant-api's port 8080 (GHSA-3g2h-rf85-5rrv; ADR-305 §8), not an optional feature. Do not disable it." }}
 {{- end }}
 {{- /*
   Empty-selector guard (GHSA-3g2h-rf85-5rrv). internalPortAllow.prometheus /
@@ -19,7 +19,7 @@
   intent as the enabled guard.
 */ -}}
 {{- if or (not .Values.networkPolicy.internalPortAllow.prometheus) (not .Values.networkPolicy.internalPortAllow.prometheusOperator) }}
-{{- fail "networkPolicy.internalPortAllow.prometheus/prometheusOperator must be non-empty label selectors: an empty matchLabels map matches ALL pods in the monitoring namespace, widening who can reach port 8080 (/health, /ready, /metrics) from the Prometheus scrapers to that whole namespace (GHSA-3g2h-rf85-5rrv; ADR-027 §8)." }}
+{{- fail "networkPolicy.internalPortAllow.prometheus/prometheusOperator must be non-empty label selectors: an empty matchLabels map matches ALL pods in the monitoring namespace, widening who can reach port 8080 (/health, /ready, /metrics) from the Prometheus scrapers to that whole namespace (GHSA-3g2h-rf85-5rrv; ADR-305 §8)." }}
 {{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -44,7 +44,7 @@ spec:
           protocol: TCP
 
     # Allow ONLY the listed workloads on internal port 8080, pod-scoped
-    # (GHSA-3g2h-rf85-5rrv; defense in depth since ADR-027 §2, §3 left 8080
+    # (GHSA-3g2h-rf85-5rrv; defense in depth since ADR-305 §2, §3 left 8080
     # with probes only and a 400 for identity headers). Each `from` entry
     # AND-s ns+pod; entries are OR-ed.
     - from:
@@ -75,7 +75,7 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
-    # Prometheus metric discovery (ADR-024 §3) — the only egress this
+    # Prometheus metric discovery (ADR-105 §3) — the only egress this
     # feature strictly adds. Scoped to the Prometheus namespace.
     - to:
         - namespaceSelector:

@@ -1,6 +1,6 @@
 # Backend-compat parity baseline（VictoriaMetrics）
 
-> ADR-025 deferred「後端相容性」Part 1。把「平台 backend-agnostic」（[ADR-020](../adr/020-tenant-federation.md)/021）從行銷宣稱變成可驗證事實：對真實 VictoriaMetrics 跑代表性 rule-pack golden，斷言它與 Prometheus 評估**我們編譯出的 expr** 結果一致。
+> ADR-106 deferred「後端相容性」Part 1。把「平台 backend-agnostic」（[ADR-404](../adr/404-tenants-pull-their-own-metrics-back.md)/021）從行銷宣稱變成可驗證事實：對真實 VictoriaMetrics 跑代表性 rule-pack golden，斷言它與 Prometheus 評估**我們編譯出的 expr** 結果一致。
 
 ## 角色（#947 consolidation 後）
 
@@ -51,4 +51,4 @@
 
 擴 `_CASES`（alert）/ `_EXPR_CASES`（value）一行即可。挑「跨引擎最會炸的 idiom」（pattern-breaking detection，非 100% 覆蓋）。⚠️ literal-static-label 減法是 heuristic：若新 fixture 的 rule 有「literal static label 又被 expr 產出」或「templated static label 卻不在 expr 輸出」，需調整（現有 case 無此形）。
 
-相關：[pint-lint-baseline.md](pint-lint-baseline.md)、[iac-lint-baseline.md](iac-lint-baseline.md)、[ADR-025](../adr/025-alerting-plane-self-liveness.md)。
+相關：[pint-lint-baseline.md](pint-lint-baseline.md)、[iac-lint-baseline.md](iac-lint-baseline.md)、[ADR-106](../adr/106-alerting-plane-self-liveness.md)。

@@ -106,7 +106,7 @@ func TestEolGuard_UnparseableBaseNeedsPlatformWrite(t *testing.T) {
 	}
 }
 
-// A base parse-tree refuses is a base that does not parse (#3206, ADR-036
+// A base parse-tree refuses is a base that does not parse (#3206, ADR-203
 // §7 step 7), even where Extract's one-document decode would read its first
 // document: a declared non-UTF-8 sibling id (`!!binary`, which used to keep
 // the ACTUAL baseline here), a trailing `---`, a `!` tag. Without the

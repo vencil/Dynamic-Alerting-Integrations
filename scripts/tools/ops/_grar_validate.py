@@ -12,10 +12,10 @@ Functions:
   load_policy_document(path)    → the same read, plus min_generator_version
   generator_version_problem(..) → why this generator is older than a policy
                                   asks for, or None (#2901)
-  _validate_profile_refs(parsed) → ADR-007 profile-reference existence check
+  _validate_profile_refs(parsed) → ADR-104 profile-reference existence check
   resolve_policy(args)          → the run's deployment policy (ResolvedPolicy),
                                   the one --policy resolver (#3142)
-  check_domain_policies(...)    → ADR-007 domain-policy constraint validation
+  check_domain_policies(...)    → ADR-104 domain-policy constraint validation
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 import _lib_input  # noqa: E402  (#3797: the deployment policy is a declared document)
 from _lib_constants import RECEIVER_TYPES, RECEIVER_URL_FIELDS  # noqa: E402
 from _lib_validation import parse_duration_seconds  # noqa: E402
-from _lib_constants import (  # noqa: E402  (ADR-038: generated from the registry)
+from _lib_constants import (  # noqa: E402  (ADR-205: generated from the registry)
     PLATFORM_ROUTING_KEYS,
     RETIRED_RESERVED_KEYS,
     TENANT_ROUTING_KEYS,
@@ -46,9 +46,9 @@ from _lib_constants import (  # noqa: E402  (ADR-038: generated from the registr
 from _lib_compat import find_project_root  # noqa: E402  (#2845)
 from _lib_compat import read_shipped_da_tools_version  # noqa: E402  (#2766 VERSION)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
-from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-004: external label)
+from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-401: external label)
 import _lib_metric_sources  # noqa: E402  (#4264: whether a platform alert keeps tenant)
-from _lib_validation import tenant_id_rule  # noqa: E402  (ADR-035)
+from _lib_validation import tenant_id_rule  # noqa: E402  (ADR-202)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into messages)
 from _lib_validation import am_duration_seconds  # noqa: E402  (#2490)
 from _lib_validation import re2_fullmatch  # noqa: E402  (#4355: Go regexp, fail closed)
@@ -135,7 +135,7 @@ def validate_receiver_domains(receiver_obj: dict, tenant: str, allowed_domains: 
     return warnings
 
 
-# ── ADR-025 §1 / #838: Watchdog inhibition-immunity invariant ──────
+# ── ADR-106 §1 / #838: Watchdog inhibition-immunity invariant ──────
 #
 # Alertmanager has NO "exempt from inhibition" primitive — the Watchdog's
 # severity:none label only keeps it out of severity-targeted inhibits, it is NOT
@@ -151,7 +151,7 @@ WATCHDOG_IDENTITY_LABELS = {"alertname": "Watchdog", "severity": "none"}
 
 # Prometheus adds its external labels to every alert it sends, the Watchdog
 # included, so at Alertmanager the heartbeat also carries the cluster label
-# (ADR-004: every Prometheus sets it) with a value this config cannot know.
+# (ADR-401: every Prometheus sets it) with a value this config cannot know.
 # A target matcher on that label is therefore judged "could match": a rule
 # that targets a cluster by that label alone would suppress that cluster's
 # heartbeat. Other external labels a customer may add are not known here.
@@ -446,7 +446,7 @@ def find_watchdog_suppressing_inhibits(inhibit_rules: list[dict] | None) -> list
 def assert_watchdog_inhibit_immunity(inhibit_rules: list[dict] | None) -> None:
     """Fail-closed guard: raise ValueError if any inhibit rule would suppress the
     Watchdog heartbeat. Run on the FINAL merged inhibit set at every render path
-    so a Watchdog-suppressing rule can never be shipped (ADR-025 §1)."""
+    so a Watchdog-suppressing rule can never be shipped (ADR-106 §1)."""
     offending = find_watchdog_suppressing_inhibits(inhibit_rules)
     if not offending:
         return
@@ -455,7 +455,7 @@ def assert_watchdog_inhibit_immunity(inhibit_rules: list[dict] | None) -> None:
         f"{r.get('target_matchers', r.get('target_match', r.get('target_match_re')))}"
         for i, r in offending)
     raise ValueError(
-        "ADR-025 invariant violated: inhibit rule(s) would suppress the "
+        "ADR-106 invariant violated: inhibit rule(s) would suppress the "
         f"always-firing Watchdog heartbeat ({details}). No inhibit_rules "
         'target_matchers may match alertname="Watchdog" — the heartbeat must '
         "always reach the external dead-man's-switch. Remove or narrow the rule "
@@ -738,7 +738,7 @@ def platform_alert_identities(
             _PLATFORM_DEGRADED_REASON = reason
             return identities
     try:
-        # #3206 (ADR-036 §12): the manifest is read the way kubectl reads it
+        # #3206 (ADR-203 §12): the manifest is read the way kubectl reads it
         # (da-crdecode) and every rule file its ConfigMaps hold — every
         # `data` and `binaryData` key, every ConfigMap document — the way
         # Prometheus' rule loader reads it (`da-read prometheus-rules`).
@@ -1107,7 +1107,7 @@ class PolicyInputError(ValueError):
 
 class PolicyVersionError(PolicyInputError):
     """The --policy file is usable, but names a ``min_generator_version``
-    this generator does not meet (ADR-036 §6): a caller error whose fix is
+    this generator does not meet (ADR-203 §6): a caller error whose fix is
     the da-tools version, not the file (#3142)."""
 
 
@@ -1115,7 +1115,7 @@ class PolicyDocument(NamedTuple):
     """What the generator reads from a ``--policy`` file."""
 
     allowed_domains: list[str]
-    #: ``X.Y.Z`` or None (key absent). #2901, ADR-036 §6: the oldest
+    #: ``X.Y.Z`` or None (key absent). #2901, ADR-203 §6: the oldest
     #: generator this deployment accepts. Read from the ``--policy`` file
     #: only — never from a policy file inside conf.d, which anyone who can
     #: write to the repo could use to make the generator container unusable.
@@ -1458,7 +1458,7 @@ def policy_document(data: dict, policy_path: str) -> PolicyDocument:
 def _validate_profile_refs(parsed: dict) -> list[str]:
     """Validate that _routing_profile references point to existing profiles.
 
-    v2.1.0 ADR-007.
+    v2.1.0 ADR-104.
     Returns list of warning messages.
     """
     warnings: list[str] = []
@@ -1488,10 +1488,10 @@ def _validate_profile_refs(parsed: dict) -> list[str]:
 #
 # generate-routes, validate-config, test-notification and explain-route judge
 # receivers by the same `--policy` file: the flag, its reading
-# (`load_policy_document`), the generator-version gate (ADR-036 §6) and the
+# (`load_policy_document`), the generator-version gate (ADR-203 §6) and the
 # words they print are defined here once, so no tool reads it its own way.
 # generator-service is not a caller: it reads the file per judgement and
-# answers 503 (ADR-036 §5).
+# answers 503 (ADR-203 §5).
 
 def da_tools_version() -> str | None:
     """The da-tools release this generator ships in, or None if unreadable.
@@ -1542,7 +1542,7 @@ def resolve_policy(args: argparse.Namespace, *, lang: str = "en") -> ResolvedPol
     `CallerError`, rc 2 naming the flag). Raises ``PolicyInputError`` — the
     caller's exit 2 — when the mapping is not a usable policy
     (``policy_document``) or names a ``min_generator_version`` this generator
-    does not meet (ADR-036 §6): judging under it would use rules its author
+    does not meet (ADR-203 §6): judging under it would use rules its author
     did not mean. Nothing reads the file again: the run holds the policy.
     """
     data = _lib_input.document(args, "policy", lang=lang)
@@ -1633,7 +1633,7 @@ def check_policy_scope(
     return messages, rows
 
 
-# ── ADR-007 --strict: blocking-error prefix (single source of truth) ──
+# ── ADR-104 --strict: blocking-error prefix (single source of truth) ──
 # Consumers (generate_alertmanager_routes._policy_errors, validate_config)
 # match warning-stream lines on this prefix to decide blocking. A pin test
 # in tests/ops/test_generate_alertmanager_routes.py asserts no other
@@ -1649,7 +1649,7 @@ POLICY_WARN_PREFIX = "WARN: domain_policy "
 # id has no character set that would make the generated names collision-free
 # (`tenant-<t>` for t = `a-route-0` is `tenant-a-route-0`, the name of tenant
 # `a`'s routes[0] receiver). ⛔ Deliberately NOT `POLICY_ERROR_PREFIX`: that
-# prefix means "an ADR-007 domain-policy finding escalated by --strict", and a
+# prefix means "an ADR-104 domain-policy finding escalated by --strict", and a
 # duplicate name is neither — it blocks with or without --strict. And not a
 # `WARN … skipping` line either: nothing was skipped, both receivers are still
 # in the list, so wording it as a skip would describe a run that did not happen.
@@ -1662,7 +1662,7 @@ def is_receiver_name_collision(line: str) -> bool:
 
 
 # ── #2326: a conf.d tree the routing plane refuses (blocking in EVERY mode) ─
-# ADR-017 §9: `_routing_enforced` below the root, a
+# ADR-201 §9: `_routing_enforced` below the root, a
 # `receiver` / `overrides` written as null in a subdirectory level's
 # `_routing_defaults`, one routing-profile name defined in two files. (One
 # tenant id declared in two files is `DUPLICATE_TENANT_PREFIX` below, #2315 —
@@ -1683,7 +1683,7 @@ def is_routing_tree_error(line: str) -> bool:
 # `_severity_dedup`, a domain policy's `require_critical_escalation`, a
 # receiver's `send_resolved` / `require_tls` /
 # `http_config.proxy_from_environment`: judged by type and value only
-# (ADR-036 §2) — a string is never read as the boolean it spells. #3284:
+# (ADR-203 §2) — a string is never read as the boolean it spells. #3284:
 # and a `group_by` that is not a list (`routing_block_group_by_type_errors`)
 # — a string is never read as a one-label list. The
 # generator exits EXIT_VIOLATION before anything is rendered
@@ -1769,7 +1769,7 @@ def blocking_generation_errors(warnings: list[str]) -> list[str]:
       a receiver whose credentials cannot be judged — a ``CredentialRefusal``
       (``_grar_parse.credential_findings``, #1560 ⑤-b), decided by type.
 
-    ADR-007 ``--strict`` policy errors are NOT in here: they are blocking only
+    ADR-104 ``--strict`` policy errors are NOT in here: they are blocking only
     under ``--strict`` and each caller already selects them by
     ``POLICY_ERROR_PREFIX``.
     """
@@ -1917,7 +1917,7 @@ def _timing_bound_violations(
     return out
 
 
-# ── ADR-007 label-match `routes` entries (#2245) ──
+# ── ADR-104 label-match `routes` entries (#2245) ──
 # Keys a `routes` entry may carry. Anything else (`continue`, `match_re`,
 # `matchers`, a typo) changes what the author expects the route to do, and
 # the generator does not render it — so the entry is skipped LOUDLY instead
@@ -2215,7 +2215,7 @@ def receiver_bool_type_errors(obj: object, *, block: str, where: str,
     block that is not a boolean or null (``receiver_bool_problems``) — the
     receivers of ``routing_block_receivers``. A string is refused whatever
     it spells: ``send_resolved: "yes"`` / ``"true"`` used to be written out
-    as the boolean, the YAML 1.1 leniency ADR-036 §2 forbids."""
+    as the boolean, the YAML 1.1 leniency ADR-203 §2 forbids."""
     out: list[tuple[str, str]] = []
     for recv, label, path in routing_block_receivers(
             obj, block=block, where=where, field_prefix=field_prefix):
@@ -2243,7 +2243,7 @@ def routing_block_group_by_type_errors(obj: object, *, block: str, where: str,
     ``group_by: alertname`` used to render NO ``group_by`` at all (the route
     inherited its parent's grouping) at rc 0 in every mode, ``--strict``
     included: ``routing_group_by_invalid`` judges list elements only. A
-    string is never read as a one-element list (ADR-036 §2: judged by type,
+    string is never read as a one-element list (ADR-203 §2: judged by type,
     not coerced). null stays "not written" (no ``group_by``, the parent's
     applies) and ``[]`` stays "render none"; elements of a list are
     ``group_by_problems``' (#2503). Each refuses the whole tree in every
@@ -2317,7 +2317,7 @@ def routing_block_file_reference_errors(obj: object, *, block: str, where: str,
 # generator reads none of it. The generator reads exactly TENANT_ROUTING_KEYS
 # in a tenant's config and PLATFORM_ROUTING_KEYS at the top level of a
 # platform (`_`) file (both generated from the reserved-key registry,
-# ADR-038). Any other `_routing`-prefixed key in that place is named
+# ADR-205). Any other `_routing`-prefixed key in that place is named
 # (`IgnoredKeyWarning`, blocking under `--validate`).
 # tests/shared/routing_unknown_keys_cases.json pins it by example.
 
@@ -2344,7 +2344,7 @@ def unknown_routing_keys(obj: object, *, layer: str, where: str,
     generator does not read in *layer* (#2983): ``tenant`` (a tenant's
     config, read for `TENANT_ROUTING_KEYS`) or ``platform`` (the top level of
     a `_` file, read for `PLATFORM_ROUTING_KEYS`). Keys without the prefix
-    are the shared key verdict's (ADR-038 §11); a non-string key is passed
+    are the shared key verdict's (ADR-205 §11); a non-string key is passed
     over. ``field`` is the key itself."""
     if not isinstance(obj, dict):
         return []
@@ -2711,7 +2711,7 @@ def invalid_tenant_id_text(tenant: object, files: "Sequence[str]" = ()) -> str:
     The id goes through ``shown_key`` (#3703: an id the routing plane
     refuses is whatever the author wrote — a URL included): a name-like one
     is itself, any other its digest stand-in, quoted either way. The rule
-    is cited from its one copy (ADR-035: the schema's
+    is cited from its one copy (ADR-202: the schema's
     ``definitions.tenantId.description``), never restated here. *files*: the
     tenant files that declare it — the line starts with the first, as the
     finding's ``file`` names it: an id that is not printed is found by its
@@ -2777,7 +2777,7 @@ def list_tenant_subroutes(
 
     Two sources, in the generator's render order: ``_routing.overrides``
     (``_grar_routes.expand_routing_overrides``, ref ``override[<i>]``), then
-    the ADR-007 label-match ``routes`` (``expand_routing_routes``, ref
+    the ADR-104 label-match ``routes`` (``expand_routing_routes``, ref
     ``routes[<i>]``, #2245) — whether they came from a routing profile or
     the tenant. Any other kind of sub-route that renders its own
     Alertmanager receiver belongs here too.
@@ -2837,7 +2837,7 @@ def list_tenant_subroutes(
                  else f"metric_group={shown_value(metric_group, bare=True)}")
         subroutes.append((f"override[{idx}]", match, *_effective(override)))
 
-    # #2245: ADR-007 label-match `routes`, rendered after the overrides.
+    # #2245: ADR-104 label-match `routes`, rendered after the overrides.
     # Same structural predicate as the generator (route_entry_matchers).
     routes = routing_config.get("routes")
     for idx, entry in enumerate(routes if isinstance(routes, list) else []):
@@ -2850,9 +2850,9 @@ def list_tenant_subroutes(
     return subroutes
 
 
-# ── ADR-007 `require_critical_escalation` (#2244) ──
+# ── ADR-104 `require_critical_escalation` (#2244) ──
 # Receiver types that count as escalation targets for severity="critical".
-# ADR-007's finance case asks for "critical → PagerDuty"; a different type,
+# ADR-104's finance case asks for "critical → PagerDuty"; a different type,
 # or a different target of the same type, is not an escalation.
 ESCALATION_TYPES = frozenset({"pagerduty"})
 
@@ -3034,7 +3034,7 @@ def check_domain_policies(
 ) -> list[str]:
     """Validate resolved routing configs against domain policy constraints.
 
-    v2.1.0 ADR-007.
+    v2.1.0 ADR-104.
 
     Args:
         routing_configs: {tenant: resolved_routing_config}

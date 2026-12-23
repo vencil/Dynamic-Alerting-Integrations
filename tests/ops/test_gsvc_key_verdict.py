@@ -1,4 +1,4 @@
-"""ADR-038 §5：產生器容器在產生器放行的寫入之後，對寫入涉及的租戶跑共用判決。
+"""ADR-205 §5：產生器容器在產生器放行的寫入之後，對寫入涉及的租戶跑共用判決。
 
 - 判決與對同一棵樹直接呼叫 `judge_tree(--tenant)` 相同，附在回應的
   `key_verdict`，結果（pass）不因判決改變；產生器擋下的寫入不跑判決。
@@ -104,7 +104,7 @@ def test_the_metric_counts_verdicts_by_outcome(world):
     after = world["svc"].metrics()
     assert after['da_generator_key_verdicts_total{outcome="complete"}'] == before + 1
     assert after["da_generator_key_verdict_seconds"] > 0
-    # ADR-038 §5: the judgement's run time over its time budget (deadline_ms,
+    # ADR-205 §5: the judgement's run time over its time budget (deadline_ms,
     # capped): a share of it, never 0 once a judgement ran.
     assert 0 < after["da_generator_judgement_deadline_ratio"] < 1
     # #3354: the size of the tree the latest judgement read (t-a, t-b), against
@@ -148,7 +148,7 @@ def test_the_deadline_running_out_stops_it_and_reports_it(monkeypatch, tmp_path)
 
 
 def test_a_tree_without_a_root_platform_file_is_judged(tmp_path, monkeypatch):
-    """ADR-038 §7 (#3832): a tree with no root platform file is judged as
+    """ADR-205 §7 (#3832): a tree with no root platform file is judged as
     any other — a complete verdict, its error findings included (the real
     judge_tree)."""
     tree = h.write_tree(tmp_path / "conf.d", {
@@ -175,7 +175,7 @@ def _finding(severity: str, n: int) -> kv.Finding:
 ])
 def test_error_findings_are_never_truncated(monkeypatch, tmp_path, errors, others,
                                             sent_errors, sent_others):
-    """ADR-038 §5: the write is refused on error findings, so every one is
+    """ADR-205 §5: the write is refused on error findings, so every one is
     sent; the limit drops warnings and notices only, counted in truncated."""
     found = ([_finding(kv.WARNING, i) for i in range(others)]
              + [_finding(kv.ERROR, i) for i in range(errors)])
@@ -322,7 +322,7 @@ def test_a_hidden_file_declares_nothing(tmp_path):
 
 
 def test_a_waiting_write_does_not_stop_the_verdict(world, tmp_path):
-    """ADR-038 §5: the verdict does not yield to a waiting write — it
+    """ADR-205 §5: the verdict does not yield to a waiting write — it
     completes, and the waiting write is judged after it."""
     marker = tmp_path / "in-verdict"
     prelude = (

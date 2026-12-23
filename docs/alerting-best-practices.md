@@ -117,7 +117,7 @@ flowchart TD
 | Progressive ladder | 對還沒建立信任的動作過早全自動 |
 | Audit trail | 靜默性——動作錯了沒人知道 |
 
-這些護欄有一個常被忽略的回報時刻：**告警系統遷移**。遷移期間的重放、雙跑、重送會同時出現——對宣告式動作無感（replay-safe），對命令式動作全是 double-execution 風險，邊界冪等閘正是那時的救命索。深入的遷移驗證方法超出本文範圍，見[遷移指南](migration-guide.md)；其思想基礎值得記一句——**告警的正確性要靠注入故障的實驗驗證，語法檢查不夠**（學術討論見 [Validating Alerts in Cloud-Native Observability](https://arxiv.org/abs/2510.23970)；本平台的遷移驗證正是以故障波形注入實作這件事，見 [ADR-030](adr/030-decision-layer-migration-validation.md)）。
+這些護欄有一個常被忽略的回報時刻：**告警系統遷移**。遷移期間的重放、雙跑、重送會同時出現——對宣告式動作無感（replay-safe），對命令式動作全是 double-execution 風險，邊界冪等閘正是那時的救命索。深入的遷移驗證方法超出本文範圍，見[遷移指南](migration-guide.md)；其思想基礎值得記一句——**告警的正確性要靠注入故障的實驗驗證，語法檢查不夠**（學術討論見 [Validating Alerts in Cloud-Native Observability](https://arxiv.org/abs/2510.23970)；本平台的遷移驗證正是以故障波形注入實作這件事，見 [ADR-109](adr/109-fault-injection-validation-of-alert-rules.md)）。
 
 ## 5. 破壞性／不可逆動作：防線必須前移
 
@@ -150,7 +150,7 @@ Runtime 護欄有個共同的結構性弱點：**它們是反應式的**。Circu
 | 5 | 已知問題抑制通知但留紀錄 | 通知 | ✅ | Sentinel alert → inhibit；抑制是選用，但「留紀錄」是結構保證——抑制發生在通知層，TSDB 評估不中斷 |
 | 6 | 路由配置強制正確、投遞失敗可觀測 | 通知 | ✅ | Enforced Routing + Timing Guardrails；投遞側 [watchdog + webhook egress 失敗告警](integration/alerting-plane-self-liveness.md)（其他通知通道的投遞失敗不在告警覆蓋內）。**不宣稱「必達」**——強制的是配置正確與 webhook 失敗可見 |
 | 7 | 通知級節流 | 通知→動作邊界 | ⚙️ | 分組與重送間隔順帶粗粒度節流了 webhook 觸發頻率；這是通知冪等的外溢，**不是**動作冪等閘 |
-| 8 | 告警配置變更自身要安全 | 配置 | ✅ | 配置寫入平面[單一寫者不變式（ADR-023）](adr/023-write-plane-single-writer-invariant.md)：部署路徑強制（Helm guard + CI lint + Recreate 策略）；誠實邊界：執行期繞過無法事前阻止、但違反即刻觸發 critical 告警，根治方案（分散式鎖）為已排定的後續工作 |
+| 8 | 告警配置變更自身要安全 | 配置 | ✅ | 配置寫入平面[單一寫者不變式（ADR-304）](adr/304-tenant-api-has-exactly-one-writer.md)：部署路徑強制（Helm guard + CI lint + Recreate 策略）；誠實邊界：執行期繞過無法事前阻止、但違反即刻觸發 critical 告警，根治方案（分散式鎖）為已排定的後續工作 |
 | 9 | 動作優先宣告式／冪等 | 動作 | 📖 | 下游架構選擇；平台的貢獻是穩定的 level-evaluated 訊號源與 resolve 邊緣 |
 | 10 | 邊界冪等閘（key + cooldown） | 動作 | 📖 | 下游 |
 | 11 | Circuit breaker／kill switch | 動作 | 📖 | 下游 |

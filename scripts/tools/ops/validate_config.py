@@ -139,8 +139,8 @@ _HELP = {
         'en': 'Path to standalone Policy-as-Code DSL file (top-level policies: key)'
     },
     'strict': {
-        'zh': 'routes 列改以 generate-routes --validate --strict 判定（domain policy（ADR-007）等違規由 WARN 升級為 FAIL）',
-        'en': 'Judge the routes row as generate-routes --validate --strict (domain-policy (ADR-007) and the other --strict violations go from WARN to FAIL)'
+        'zh': 'routes 列改以 generate-routes --validate --strict 判定（domain policy（ADR-104）等違規由 WARN 升級為 FAIL）',
+        'en': 'Judge the routes row as generate-routes --validate --strict (domain-policy (ADR-104) and the other --strict violations go from WARN to FAIL)'
     }
 }
 
@@ -157,7 +157,7 @@ from _lib_constants import DOCS_SITE_BASE  # noqa: E402
 # `_lib_confd.tenant_declarations` since #2315. `check_profiles` reads
 # `_profiles.yaml` through the exporter-key loader (#2297: a profile name is
 # its source text); the tenants' `_profile` refs come from da-guard (#2115).
-# ADR-036 step 4 (#2906): every row's conf.d read is `da-guard parse-tree`'s,
+# ADR-203 step 4 (#2906): every row's conf.d read is `da-guard parse-tree`'s,
 # one document per run (`_lib_parse_cache.session` in `main`), as the route
 # generator these rows ask reads it — never a PyYAML reading beside it.
 from _lib_io import load_confd_file  # noqa: E402
@@ -180,7 +180,7 @@ from _lib_tenant_values import (  # noqa: E402
     print_load_error,
 )
 from _lib_tenant_values import key_spellings as tv_key_spellings  # noqa: E402
-# ADR-038: the shared verdict on keys no reader reads (`check_no_alert`).
+# ADR-205: the shared verdict on keys no reader reads (`check_no_alert`).
 import _lib_key_verdict as key_verdict  # noqa: E402
 # #3142: the deployment --policy's remedy, shared with the tools that take it.
 from _grar_validate import (  # noqa: E402
@@ -216,7 +216,7 @@ READ_ERRORS_FIRST = ("-> Fix the read errors above FIRST — this check's "
 # value that is not a string, and (#2503) a bad group_by entry, so the
 # advice names every kind.
 POLICY_ONLY_HINT = (
-    "The findings above are ADR-007 domain-policy errors (a policy that "
+    "The findings above are ADR-104 domain-policy errors (a policy that "
     "cannot be used is refused in every mode) or --strict errors (a routing "
     "matcher value that is not a string, or a bad group_by entry): fix "
     "what each error names (fix the domain policy file, or move a misplaced "
@@ -225,7 +225,7 @@ POLICY_ONLY_HINT = (
     "entry), then re-run.")
 # #2490: the non-strict twin — the same findings as WARNs (non-blocking).
 POLICY_ONLY_WARN_HINT = (
-    "The findings above are ADR-007 domain-policy warnings: change the value "
+    "The findings above are ADR-104 domain-policy warnings: change the value "
     "each warning names or amend the domain policy.")
 # #3284: a row whose findings are all `ERROR (field type):` lines (#2906 —
 # a group_by that is not a list, a quoted boolean, an unknown
@@ -269,7 +269,7 @@ NOTHING_GENERATED_ROUTES_HINT = (
     "(for example no `_routing` anywhere and `_severity_dedup: disable`), and "
     "`generate-routes --validate` refuses a tree that renders nothing. Give "
     "a tenant a `_routing` receiver or leave severity dedup on, then re-run.")
-# #3873: `--validate` reports the shared key verdict (ADR-038), so its
+# #3873: `--validate` reports the shared key verdict (ADR-205), so its
 # `key verdict:` lines are this row's, and so is the advice on them
 # (`_key_verdict_hint`): one of the hints below.
 KEY_VERDICT_ROUTES_HINT = (
@@ -441,7 +441,7 @@ def _has_config_file(config_dir: str) -> bool:
 def check_yaml_syntax(config_dir: str) -> dict[str, object]:
     """Validate that every YAML file in config_dir loads into a usable shape.
 
-    Recursive since PR #1343 (conf.d family #1911): ADR-016 allows a hierarchical conf.d/ and the
+    Recursive since PR #1343 (conf.d family #1911): ADR-200 allows a hierarchical conf.d/ and the
     exporter walks it, so a flat scan here reported `PASS` while never
     reading the tenants it was asked about.
 
@@ -464,7 +464,7 @@ def check_yaml_syntax(config_dir: str) -> dict[str, object]:
     errors = []
     unusable = []
     file_count = 0
-    # ADR-036 step 4 (#2906): "loads" is `da-guard parse-tree`'s verdict —
+    # ADR-203 step 4 (#2906): "loads" is `da-guard parse-tree`'s verdict —
     # the reading every routing row reads, so this row and theirs cannot
     # disagree about a file. A file it cannot read is named with its kind
     # (syntax_error, duplicate_key, invalid_utf8, top_level_not_mapping, …).
@@ -591,7 +591,7 @@ def _quoting_scope(config_dir: str, schemas: "dict[str, object]"
 
 def check_yaml_quoting(config_dir: str) -> dict[str, object]:
     """A value in a string-typed field that yaml.v3 — every reader of conf.d
-    (ADR-036 step 4, #2906) — reads as something else: `channel: 1e3` is the
+    (ADR-203 step 4, #2906) — reads as something else: `channel: 1e3` is the
     float 1000, `name: 2024-01-02` a timestamp (#2164). Tenant files are held
     to tenant-config.schema.json, `_defaults*` to platform-defaults.schema.json
     and `_routing_profiles.y(a)ml` to routing-profiles.schema.json (#2245;
@@ -1011,7 +1011,7 @@ _DA_GUARD_SOURCES = (
     "$PATH: it uses $DA_GUARD_BINARY, or builds .build/da-guard when that is "
     "unset. Then re-run.")
 _PROFILES_NO_DA_GUARD_HINT = _DA_GUARD_SOURCES + " No _profile reference was checked."
-# ADR-036 step 4 (#2906): every row reads conf.d through `da-guard parse-tree`.
+# ADR-203 step 4 (#2906): every row reads conf.d through `da-guard parse-tree`.
 _PARSE_TREE_HINT = _DA_GUARD_SOURCES + " No row was run: every row reads the conf.d through it."
 # Shared by every row that reads through da-guard: a da-guard named as older
 # than this tool (its output lacks a field this tool reads, e.g. effective's
@@ -1035,7 +1035,7 @@ _DA_GUARD_BROKEN_HINT = (
 def _parse_tree_failure_row(check: str, exc: Exception,
                             no_da_guard_hint: str) -> dict[str, object]:
     """The FAIL row of a check whose conf.d read through `da-guard
-    parse-tree` (ADR-036 step 4, #2906) failed: no da-guard (`BinaryMissing`),
+    parse-tree` (ADR-203 step 4, #2906) failed: no da-guard (`BinaryMissing`),
     one older than this tool, or one that cannot be run or answers as no
     da-guard does. Always a caller error — the tree was not read."""
     from _lib_parse_tree import BinaryMissing
@@ -1047,7 +1047,7 @@ def _parse_tree_failure_row(check: str, exc: Exception,
     else:
         hint = _DA_GUARD_BROKEN_HINT
     return _make_result(check, FAIL,
-                        ["the conf.d cannot be read through `da-guard parse-tree` (ADR-036):",
+                        ["the conf.d cannot be read through `da-guard parse-tree` (ADR-203):",
                          text], caller_error=True, hint=hint)
 
 
@@ -1138,7 +1138,7 @@ def _profile_routing_findings(config_dir: str) -> list[tuple[str, str]]:
     through the generator's own `_parse_config_files`, the call this module
     already makes (`_declared_defaults_hint`). #2914 / #2904: the verdict is
     the generator's, not this row's and no longer da-guard's (it judges no
-    routing since ADR-036 §9 step 2). Every root `_` file's `profiles:`, bound
+    routing since ADR-203 §9 step 2). Every root `_` file's `profiles:`, bound
     or not, in a tree with no tenant too. The field is compared whole, never
     split: a profile name and a key may both hold a `.`.
 
@@ -1209,7 +1209,7 @@ def check_profiles(config_dir: str) -> dict[str, object]:
     load drops fails the row, above), and nothing more. It
     used to read it into a `known_defaults` set that nothing consumed —
     no verdict depended on it — and that dead read went through the flat
-    root-carrier lookup, so on an ADR-017 tree with a nested
+    root-carrier lookup, so on an ADR-201 tree with a nested
     `_defaults.yaml` it turned this row PASS -> WARN for a file it never
     used (#1652). If the cross-check is ever added back, bring #1448's
     trap with it: `defaults:` written as a bare key parses to None, so
@@ -1257,10 +1257,10 @@ def check_profiles(config_dir: str) -> dict[str, object]:
         if not p_data:
             warnings.append(f"profile={p_name}: empty profile (no metric keys)")
             continue
-        # ⛔ No key-name judgment here (#3042, ADR-038 §11): whether a
+        # ⛔ No key-name judgment here (#3042, ADR-205 §11): whether a
         # `_` key in a profile is read is the shared key verdict (`routes` row),
         # from the registry's layers — `_custom_alerts`, for one, is read in
-        # a profile (ADR-024 §3).
+        # a profile (ADR-105 §3).
 
     # ── Tenant _profile reference validation (#2115 0-B) ──
     # `effective_config["_profile"]` is the name as written (source text) plus
@@ -1440,7 +1440,7 @@ def _policy_dsl_row(config_dir: str, policy_dsl_file: str | None, policy_dsl_tex
         #
         # The read below is the operator's argv. The `_defaults.yaml` read
         # above is the customer's tree and stays a tree finding on purpose.
-        # ADR-036 step 4 (#2906): yaml.v3, as every other read of this run —
+        # ADR-203 step 4 (#2906): yaml.v3, as every other read of this run —
         # `da-guard parse-tree`'s file mode (`pe.policy_text_data`).
         try:
             dsl_data = pe.policy_text_data(policy_dsl_text, str(policy_dsl_file))
@@ -2051,7 +2051,7 @@ _ALL_DAY_UNGATHERED = ("the exporter's /metrics cannot be gathered at any minute
 
 def check_no_alert(config_dir: str, verdict: "key_verdict.TreeVerdict | None" = None,
                    judge: bool = True) -> dict[str, object]:
-    """Threshold keys /metrics serves that no shipped alert compares (ADR-038
+    """Threshold keys /metrics serves that no shipped alert compares (ADR-205
     §10, #3591): a typo the exporter still serves
     (`mysql_connectoins` in the root `defaults:`), a `<key>_critical` tier
     whose rule pack has no critical tier.
@@ -2489,7 +2489,7 @@ def check_root_defaults(config_dir: str) -> dict[str, object]:
       value is reported as having no value (#2518; before it, a 0
       threshold) — what it changes depends on the rest of the tree and is
       not judged here. Both FAIL. The structure is ``_root_defaults_verdicts``
-      over the file's ``da-guard parse-tree`` nodes (ADR-036 step 4, #2906),
+      over the file's ``da-guard parse-tree`` nodes (ADR-203 step 4, #2906),
       checked against the truth table
       ``tests/golden/fixtures/defaults-carrier-oracle.json`` that the Go test
       ``TestDefaultsCarrierOracle`` judges. Every kind in
@@ -2547,7 +2547,7 @@ def check_root_defaults(config_dir: str) -> dict[str, object]:
 
     ⚠️ The root carrier is found without ``resolve_defaults_file``: that
     helper records nested ``_defaults.yaml`` files as skipped by a flat read,
-    which would turn this row WARN on every ADR-017 tree for files it is
+    which would turn this row WARN on every ADR-201 tree for files it is
     deliberately not about. The carrier is the one parse-tree says the root's
     chain selects (``ConfdReader.carrier``, its ``defaults_carriers``), the
     rule every plane shares (#1674) — not a Python selection, a
@@ -2563,7 +2563,7 @@ def check_root_defaults(config_dir: str) -> dict[str, object]:
     if not isinstance(raw, dict):
         return _make_result("root_defaults", PASS,
                             [f"{rel}: no `defaults:` mapping — nothing to check"])
-    # #1414 → ADR-036 step 4 (#2906): yaml.v3's own reading of the file
+    # #1414 → ADR-203 step 4 (#2906): yaml.v3's own reading of the file
     # (parse-tree's tags), the same read as `raw` above — not a PyYAML
     # mirror of yaml.v3's decode. The verdict kinds stay deprecate_rule's.
     import deprecate_rule as dr
@@ -2746,7 +2746,7 @@ CHECKS: "tuple[Check, ...]" = (
     ),
     # `generate-routes --validate` on the tree (with --policy / --strict as
     # given): the one verdict on routing, the generator's tree checks, the
-    # domain policy and the shared key verdict (`_lib_key_verdict`, ADR-038:
+    # domain policy and the shared key verdict (`_lib_key_verdict`, ADR-205:
     # keys no reader reads, #3873). There is no row beside it that re-reads
     # its findings or judges the keys again.
     Check(
@@ -2869,7 +2869,7 @@ CHECKS: "tuple[Check, ...]" = (
         "defaults-impact --config-dir <dir>` prints the same report.",
         "docs/cli-reference.md#validate-config",
     ),
-    # Served keys no shipped alert compares (ADR-038 §10, #3591) —
+    # Served keys no shipped alert compares (ADR-205 §10, #3591) —
     # unconditional, advisory: WARN at most, never a FAIL. It reads the key
     # verdict the `routes` row gave (`_no_alert_call`). Each line names the
     # file, the key, the reason and the tenants.
@@ -3163,7 +3163,7 @@ def _flag_flat_reads(row: dict[str, object], flat_reads: list[FlatRead],
     without being listed as an exception. ⚠️ `policy_dsl` is NOT such a
     check: it locates the root carrier before any early return, so "no
     policies" keeps its PASS only on a tree whose nested files are all
-    tenants. On an ADR-017 tree (a `prod/_defaults.yaml` beside the root
+    tenants. On an ADR-201 tree (a `prod/_defaults.yaml` beside the root
     one) it is WARN naming that file, even when neither holds `_policies` —
     correctly, since the answer "no policies" was reached without opening
     it. ⚠️ What it cannot see is spelled out on
@@ -3448,7 +3448,7 @@ def _decode_mounted_configmap(args) -> None:
 
 def main() -> "Report | None":
     """CLI entry point: One-stop configuration validation. Every row reads
-    one `da-guard parse-tree` document of the tree (ADR-036 step 4). A
+    one `da-guard parse-tree` document of the tree (ADR-203 step 4). A
     judge (`judging`, #3206): a path Go names is its finding, exit 1.
     Under --json the rows are handed back for run() to encode (#3216)."""
     with _lib_parse_cache.session(), _lib_parse_cache.judging():
@@ -3498,7 +3498,7 @@ def _main() -> "Report | None":
     # judged (`ConfdReader._judge_root`) before the reader decides whether
     # to refuse a tree Go names paths on. A CallerError is not caught here:
     # `_lib_exitcodes.run` prints its line and exits 2.
-    # ADR-036 step 4 (#2906): no usable `da-guard parse-tree` — no row can
+    # ADR-203 step 4 (#2906): no usable `da-guard parse-tree` — no row can
     # read the tree, so no row runs (a caller error, as for a missing dir).
     try:
         _lib_parse_cache.declared_trees(args, "config_dir", lang="en")

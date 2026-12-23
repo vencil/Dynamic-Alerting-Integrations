@@ -1,6 +1,6 @@
 """Which cluster a Prometheus says it is in — `global.external_labels.da_cluster`.
 
-ADR-004 §Contract items 1 and 7 (#4097): every Prometheus sets it, a single cluster
+ADR-401 §Contract items 1 and 7 (#4097): every Prometheus sets it, a single cluster
 too. The one reading of that fact for every tool that points out a Prometheus
 without it — `federation-check edge` and `byo-check prometheus` (the running
 config, as `/api/v1/status/config` prints it), `onboard` (a config file,
@@ -8,7 +8,7 @@ already parsed by Prometheus' own loader) and the repo's scrape-config lint.
 
 Also the one split of a query answer by that label (`rows_by_cluster`): the
 rule packs record a tenant's series once per cluster, so a tool that replays
-or measures one must do it cluster by cluster (ADR-004, #1200).
+or measures one must do it cluster by cluster (ADR-401, #1200).
 
 Standard library only, and no I/O: a tool that reads a file imports this
 without becoming a tool that can use HTTP.
@@ -19,14 +19,14 @@ import re
 import unicodedata
 from typing import Any
 
-#: ADR-004: the external label that says which cluster a Prometheus is in.
+#: ADR-401: the external label that says which cluster a Prometheus is in.
 CLUSTER_IDENTITY_LABEL = "da_cluster"
 
 #: What a check says about a Prometheus whose `da_cluster` has no value — one
 #: wording for every tool that points it out.
 CLUSTER_IDENTITY_UNSET = (
     f"external_labels.{CLUSTER_IDENTITY_LABEL} is not set — add it under "
-    "global.external_labels with this cluster's id (ADR-004)")
+    "global.external_labels with this cluster's id (ADR-401)")
 
 class NotAConfigRendering(ValueError):
     """The text is not Prometheus' rendering of a configuration — nothing can
@@ -183,7 +183,7 @@ def rows_by_cluster(rows: "list[dict[str, Any]]") -> "dict[str, list[dict[str, A
     which is the same thing to Prometheus — is in the group ``""``, a group
     of its own beside the named clusters.
 
-    ADR-004 (#1200): a `tenant:*` recording rule has one series per (tenant,
+    ADR-401 (#1200): a `tenant:*` recording rule has one series per (tenant,
     cluster) and its alert fires per cluster, so the samples of two groups
     are never one series. Nothing is merged here: what a group holding more
     than one row means is `repeated_rows`' to say (two series at once, or one

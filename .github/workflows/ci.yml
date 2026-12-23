@@ -251,7 +251,7 @@ jobs:
       - name: Set up Go (da-guard for the RETIRE-ordering gate; da-read / da-crdecode)
         uses: ./.github/actions/go-build-cache
 
-      # #3206 (ADR-036 §12): rule files and ConfigMaps are read as Prometheus and
+      # #3206 (ADR-203 §12): rule files and ConfigMaps are read as Prometheus and
       # kubectl read them; without these binaries a tool fails by name, never falls
       # back to PyYAML.
       - name: Build da-read / da-crdecode
@@ -437,7 +437,7 @@ jobs:
         # only with GOMAXPROCS=1 per vmalert-tool (_VMALERT_GOMAXPROCS, #4224).
         run: python -m pytest tests/rulepacks/test_vm_alert_parity.py -v -n auto --dist worksteal --durations=15 --durations-min=5.0
 
-      # Reference validation (ADR-030, #1182): the waveform libraries are injected
+      # Reference validation (ADR-109, #1182): the waveform libraries are injected
       # into a real vmsingle, candidate rules replayed, and outcomes compared with
       # outcome-baseline.yaml; a difference fails naming the case. Per PR and
       # unfiltered, so a change is seen with its record update. vmsingle from the
@@ -494,7 +494,7 @@ jobs:
           WAVEFORM_INJECT_VM_URL: http://127.0.0.1:8428
         run: python -m pytest tests/dx/test_inject_waveform.py -v
 
-      # pint (ADR-025): alerts/template catches an aggregation stripping a label the
+      # pint (ADR-106): alerts/template catches an aggregation stripping a label the
       # template uses. Config: .pint.hcl (docs/internal/pint-lint-baseline.md).
       # Best-effort without continue-on-error (required gate's decision path,
       # #4917): a failed install warns and check_pint.py uses Docker. Pin:
@@ -513,7 +513,7 @@ jobs:
       - name: "Rule-pack configmap drift (HARD gate)"
         run: python scripts/tools/dx/generate_rulepack_configmaps.py --check
 
-      # #3206 (ADR-036 §12): the manifests are read through da-crdecode
+      # #3206 (ADR-203 §12): the manifests are read through da-crdecode
       # (kubectl's reading); the wrapper builds it with the setup-go above.
       - name: "ConfigMap mount completeness (#869 dead-rule guard)"
         run: bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_configmap_mount_completeness.py --ci
@@ -538,8 +538,8 @@ jobs:
       - name: "recipe copies match recipe_contract.json (HARD gate — #3229)"
         run: python scripts/tools/dx/gen_recipe_contract.py --check
 
-      # ADR-035 §2: derived from the schema's definitions.tenantId; fix: `make tenant-id-json`.
-      - name: "tenant-id.json copies match the schema's definitions.tenantId (HARD gate — ADR-035)"
+      # ADR-202 §2: derived from the schema's definitions.tenantId; fix: `make tenant-id-json`.
+      - name: "tenant-id.json copies match the schema's definitions.tenantId (HARD gate — ADR-202)"
         run: python scripts/tools/dx/gen_tenant_id_json.py --check
 
       # #2711: derived from the schema's definitions.duration; fix: `make am-duration-json`.
@@ -828,7 +828,7 @@ jobs:
       VIBE_REQUIRE_DOCKER: "1"
       # VIBE_REQUIRE_*: a missing tool fails instead of skipping the tests that need
       # it. vector: `vector test` over helm/vector/tests/projection_tests.yaml is the
-      # only execution of the shipped VRL (ADR-021, ADR-028).
+      # only execution of the shipped VRL (ADR-405, ADR-406).
       VIBE_REQUIRE_VECTOR: "1"
       # helm: every rendered-manifest test.
       VIBE_REQUIRE_HELM: "1"
@@ -1316,10 +1316,10 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
             go test ./cmd/... ./internal/... -race -count=1 -coverprofile=coverage.out
 
-      # ADR-027 §9 item 7: the offline scope check over try-local's sample config,
+      # ADR-305 §9 item 7: the offline scope check over try-local's sample config,
       # run as the CLI an operator runs (flags, exit code); a moved tree exits 2.
-      # adr-check: ADR-027/9.7c
-      - name: Scope check on the try-local sample config (ADR-027 §7)
+      # adr-check: ADR-305/9.7c
+      - name: Scope check on the try-local sample config (ADR-305 §7)
         working-directory: components/tenant-api
         run: go run ./cmd/server config check --kind scope --config-dir ../../try-local/seed/conf.d
 
@@ -1346,7 +1346,7 @@ jobs:
             exit 1
           fi
 
-      # TRK-228: schemathesis against the spec, in the ADR-027 §3 topology
+      # TRK-228: schemathesis against the spec, in the ADR-305 §3 topology
       # (tenant-api on its Unix socket behind oauth2-proxy, image digest from
       # helm/tenant-api/values.yaml). CONTRACT_MAX_EXAMPLES=5 keeps it short.
       - name: Cache pip packages (schemathesis)
@@ -1384,12 +1384,12 @@ jobs:
     # names it:
     # - alertmanager inhibit semantics: the hand-written Alertmanager configs
     #   against Alertmanager's own matcher (#1132, #2984).
-    # - oauth2-proxy config (ADR-027 §9 item 9): the chart's alpha-config through
+    # - oauth2-proxy config (ADR-305 §9 item 9): the chart's alpha-config through
     #   oauth2-proxy's loader and router at the deployed version, `--config-test`
     #   in the chart's image by digest, and tenant-api's parser.
     # - Pod Security gate (#1018): every rendered pod judged by the upstream PSA
     #   library at the chart's declared level (toolchain/kind-node-image.env).
-    # - da-read (#3206, ADR-036 §12): its own module, so Prometheus' and
+    # - da-read (#3206, ADR-203 §12): its own module, so Prometheus' and
     #   Alertmanager's deps stay out of the exporter.
     # - e2e-bench receiver (#1280): -race over an HTTP handler and a ring buffer.
     # - bench-filter (#1873): keeps the `cpu:` header of bench output; stdlib only.
@@ -1442,7 +1442,7 @@ jobs:
             sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends python3-yaml
           fi
 
-      # adr-check: ADR-027/9.9a
+      # adr-check: ADR-305/9.9a
       - name: Run --config-test in the chart's oauth2-proxy image (by digest)
         run: bash tests/oauth2-proxy/image_config_test.sh "$RUNNER_TEMP/oauth2-proxy-render"
 

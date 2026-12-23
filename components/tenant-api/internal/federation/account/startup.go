@@ -1,6 +1,6 @@
 package account
 
-// Startup integrity guard + the fleet size the empty-fleet checks read (#609 / ADR-021).
+// Startup integrity guard + the fleet size the empty-fleet checks read (#609 / ADR-405).
 //
 // Threat: the registry file is truncated to 0 bytes (a botched mount, an
 // interrupted write, a disk-full). Parse() treats blank input as a brand-new
@@ -116,7 +116,7 @@ func registryResetError(store string, tenantCount int, state string) error {
 // id for that tenant, below next_account_id. A token the registry does not
 // account for means the registry went back in time — typically an older
 // backup put back with `kubectl apply` — and the next allocation would
-// re-issue an id a tenant's live token already uses (ADR-021 cross-tenant
+// re-issue an id a tenant's live token already uses (ADR-405 cross-tenant
 // log leak). tenant-api refuses to start until the registry is restored
 // through `tenant-api state restore`, which merges these tokens back in.
 //

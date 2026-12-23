@@ -1,5 +1,5 @@
 /**
- * Tailwind configuration for the portal's build-time CSS (ADR-015).
+ * Tailwind configuration for the portal's build-time CSS (ADR-500).
  *
  * `content` is deliberately absent: tailwind-build.mjs sets it to exactly the
  * files esbuild bundled (its metafile inputs), so the CSS is generated from the

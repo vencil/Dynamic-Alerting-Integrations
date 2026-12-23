@@ -19,7 +19,7 @@ import (
 // storeSchemaVersion tags the JSON document held in the store
 // ConfigMap. A binary that reads a document carrying a *newer* version
 // refuses to write it back — otherwise a rolling update would let an
-// old replica silently drop fields a newer replica added (ADR-020
+// old replica silently drop fields a newer replica added (ADR-404
 // §Token).
 const storeSchemaVersion = "v1"
 
@@ -56,7 +56,7 @@ func (d *storeDoc) newerSchema() bool {
 }
 
 // ConfigMapStore is the persistence backend for token Records: a single Kubernetes
-// ConfigMap shared across tenant-api replicas (ADR-020 §Token).
+// ConfigMap shared across tenant-api replicas (ADR-404 §Token).
 // tenant-api stays stateless — the ConfigMap is the only state.
 //
 // Layout — two data keys:
@@ -145,7 +145,7 @@ func (s *ConfigMapStore) load(ctx context.Context) (*corev1.ConfigMap, *storeDoc
 		return nil, nil, err
 	}
 	// Surfaced, never acted on — see countInvalidRevokedIDs. Count only: the
-	// entry itself is never logged (ADR-028 §事件不帶租戶識別碼; the content is the sensitive
+	// entry itself is never logged (ADR-406 §事件不帶租戶識別碼; the content is the sensitive
 	// part). Edge-triggered — see lastContractViolations for why, including
 	// why a rate limit would be the wrong instrument here.
 	n := int64(countInvalidRevokedIDs(doc))
@@ -175,7 +175,7 @@ func (s *ConfigMapStore) load(ctx context.Context) (*corev1.ConfigMap, *storeDoc
 // write, so dropping a non-conforming entry here would remove that token
 // from the revoked set the moment anything else touched the store: the
 // load path would finish, on the attacker's behalf, exactly the un-revoke
-// that ADR-028 exists to detect. A bad entry that stays in the document
+// that ADR-406 exists to detect. A bad entry that stays in the document
 // keeps being written out, keeps being visible to the reconciler, and is
 // refused by the gateway's whole-file check — all three of which are
 // safe. Removing it is the only unsafe option.
@@ -391,7 +391,7 @@ func (s *ConfigMapStore) listAll(now time.Time) ([]Record, error) {
 // already gone (it may have been pruned while the JWT is still live).
 //
 // On a newly-added revocation it emits a structured `federation_token_revoked`
-// event to the log (ADR-028 §偵測主體): an off-store, append-only tamper-evidence
+// event to the log (ADR-406 §偵測主體): an off-store, append-only tamper-evidence
 // anchor that the revocation reconciler later checks against the live set to
 // detect an un-revoke. The event is emitted AFTER mutate() commits — never
 // inside the RetryOnConflict closure, which may run several times — and only
@@ -445,9 +445,9 @@ func (s *ConfigMapStore) revoke(tokenID string, expiresAt time.Time) (bool, erro
 		// without a tamper-evidence anchor (a later targeted un-revoke of it
 		// would go undetected). An Outbox pattern would close the gap but is
 		// absurd over-engineering for a 4h-TTL revocation, so the risk (crash in
-		// the gap AND a precisely-targeted un-revoke) is accepted (ADR-028).
+		// the gap AND a precisely-targeted un-revoke) is accepted (ADR-406).
 		//
-		// ADR-028 §事件不帶租戶識別碼 (PII minimization): opaque token_id + expires_at only —
+		// ADR-406 §事件不帶租戶識別碼 (PII minimization): opaque token_id + expires_at only —
 		// NO tenant identifier, so the audit sink never becomes a store of
 		// customer identifiers. The reconciler correlates on token_id and, if a
 		// human needs the tenant at IR time, resolves it from the store.

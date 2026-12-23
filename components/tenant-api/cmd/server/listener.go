@@ -14,7 +14,7 @@ import (
 // hostPath can't widen reachability.
 const humanSocketPerm = 0o660
 
-// listenUnix creates the Unix domain socket the API is served on (ADR-027 §2).
+// listenUnix creates the Unix domain socket the API is served on (ADR-305 §2).
 //
 // Any failure is returned, and the caller turns it into log.Fatalf: without
 // the socket tenant-api has no API at all (the TCP listener serves only

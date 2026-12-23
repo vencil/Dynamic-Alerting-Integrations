@@ -15,7 +15,7 @@ type subcommandFunc func(args []string, stdin io.Reader, stdout, stderr io.Write
 // its own flags: `tenant-api <name> ...`.
 var subcommands = map[string]subcommandFunc{
 	"state":          runStateCmd,   // #2884: state restore / show
-	"config":         runConfigCmd,  // ADR-036 §12: config check
+	"config":         runConfigCmd,  // ADR-203 §12: config check
 	"log-projection": runLogProjCmd, // #4212: Vector's tenant log projection config
 }
 

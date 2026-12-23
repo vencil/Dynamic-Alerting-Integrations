@@ -327,7 +327,7 @@ func cm(name string, data map[string]string) *corev1.ConfigMap {
 	return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name}, Data: data}
 }
 
-// ADR-042 (#4477): every ConfigMap the index lists is read, and together they
+// ADR-207 (#4477): every ConfigMap the index lists is read, and together they
 // are one conf.d; a shard the index does not list is not read.
 func TestConfdSource_ReadsEveryListedShard(t *testing.T) {
 	c, err := confdFromIndex(t,
@@ -424,7 +424,7 @@ func TestConfdSource_ReadsBinaryData(t *testing.T) {
 	}
 }
 
-// The shards carry path-encoded keys (ADR-042): they are decoded by the
+// The shards carry path-encoded keys (ADR-207): they are decoded by the
 // exporter's own decoder, so a key that breaks the encoding is refused as
 // the exporter refuses it, not loaded as a flat file.
 func TestLoadConfdFiles_DecodesAsTheExporterDoes(t *testing.T) {

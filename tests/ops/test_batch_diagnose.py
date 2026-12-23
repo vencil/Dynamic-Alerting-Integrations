@@ -1074,7 +1074,7 @@ class TestDiscoveryWithoutAnAnswer:
 
 
 class TestMountedConfigMaps:
-    """ADR-042 §Decision item 8: the shards' label also lists shards of old
+    """ADR-207 §Decision item 8: the shards' label also lists shards of old
     ReplicaSets waiting for garbage collection, so the tree is the list the
     pod template mounts."""
 

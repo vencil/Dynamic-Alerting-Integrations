@@ -13,7 +13,7 @@ import "testing"
 //	WRITE  AllowedInOrg(rule environments:[production], any tenant)   = true
 //	LIST   ScopeAllowed(same rule, tenant metadata environment=dev)   = false
 //
-// Both now answer false (ADR-027 §7: every scope axis is enforced).
+// Both now answer false (ADR-305 §7: every scope axis is enforced).
 
 // metaWriteCfg grants write on db-* but only in production. Deliberately no
 // OrgScope: this isolates the METADATA axis, so a failure here cannot be the
@@ -34,7 +34,7 @@ func metaWritePrincipal() *VerifiedPrincipal {
 
 // The core of the fix: a write against a tenant whose environment is NOT in the
 // rule's allow-list is denied — and the two planes answer the same question
-// the same way. There is no shadow mode (ADR-027 §7).
+// the same way. There is no shadow mode (ADR-305 §7).
 func TestMetadataScopeBindsOnTheWritePlane(t *testing.T) {
 	t.Parallel()
 	p := metaWritePrincipal()

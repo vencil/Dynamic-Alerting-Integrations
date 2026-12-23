@@ -19,7 +19,7 @@ of METRIC_TEMPLATES and the synthetic-v2 `extra_threshold_NN` keys, and
 `dimensions:` declares, for each of those metrics, every label a generated
 dimensional key uses (`db`, `queue`, …, and `<label>_re` for a regex
 matcher). A declaration is not a default: it makes the exporter read a key
-a tenant writes (the shared key verdict, ADR-038) and serves no row for a
+a tenant writes (the shared key verdict, ADR-205) and serves no row for a
 tenant that does not. Without it every generated threshold key is read by
 nothing — and `da-guard write` refuses to write a tenant file that adds such
 a key, whatever tool asks.
@@ -30,7 +30,7 @@ hierarchical layouts, a _defaults.yaml at each domain level. `--extra-defaults`
 keys go to the root `defaults:` with or without it (they used to be dropped
 without it: there was no root file to carry them).
 
-The files are written by Go (ADR-036 §2, #3206): the generated data goes to
+The files are written by Go (ADR-203 §2, #3206): the generated data goes to
 ONE `da-guard write` batch, which writes the YAML text, judges the whole tree
 once (every file read back by `da-guard parse-tree` at its path, a reader
 reading it, holding exactly what was generated) and writes all of them or
@@ -674,7 +674,7 @@ def _domain_defaults(rng: random.Random,
 
 def _confirm_and_write(output_dir: Path, files: list[tuple[str, dict]]) -> None:
     """Write every ``(root-relative path, data)`` of one run under
-    *output_dir* through ONE `da-guard write` batch (ADR-036 §2: only Go
+    *output_dir* through ONE `da-guard write` batch (ADR-203 §2: only Go
     writes conf.d; #3206 step 10c-2): the data goes as typed values
     (`_lib_confedit.data_value`, key order as generated), Go writes the
     text, judges the whole tree once — every file read back by

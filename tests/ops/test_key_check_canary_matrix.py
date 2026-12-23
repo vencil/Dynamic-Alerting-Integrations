@@ -185,7 +185,7 @@ assert _EXTRA_FIELD not in tv.KeyCheck._fields
 _A_STRING_IS_READ = {"key", "head"}
 
 _REASON_WHY = ("`reason` is Go's constant sentence for the kind, which a report prints as Go "
-               "wrote it (ADR-038 §11); key_check_test.go holds every Reason free of the "
+               "wrote it (ADR-205 §11); key_check_test.go holds every Reason free of the "
                "author's text. A canary da-guard itself put there would be printed")
 
 #: Cells not run, each with why.

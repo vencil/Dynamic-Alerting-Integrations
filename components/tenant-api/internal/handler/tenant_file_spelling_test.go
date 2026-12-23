@@ -389,7 +389,7 @@ func TestGetTenantEffective_InternalErrorNamesNoServerPath(t *testing.T) {
 
 // A root `_defaults.yaml` the exporter's typed decode read (it skips the
 // unknown top-level `x`) while the defaults-chain merge could not decode it
-// (`!!int abc`) was a 500 carrying the decoder's own text. Since ADR-036 step
+// (`!!int abc`) was a 500 carrying the decoder's own text. Since ADR-203 step
 // 6 (#3206) parse-tree refuses it first (decode_error), the exporter drops it,
 // and /effective answers 200 naming it in chain_parse_failed — as for a
 // syntax error (TestGetTenantEffective_ChainSyntaxErrorIs200) — with no

@@ -139,7 +139,7 @@ def _alert_rules(doc: dict) -> list[dict]:
 
 def read_packs(pack_paths: list[str]) -> dict[str, dict]:
     """``{path: the pack as Prometheus' rule loader reads it}`` for every
-    path, all in one ``da-read prometheus-rules`` run (#3206, ADR-036 §12).
+    path, all in one ``da-read prometheus-rules`` run (#3206, ADR-203 §12).
 
     Raises ``_lib_consumer_read.RuleFilesRefused`` when the loader refuses a
     pack and ``ConsumerReadError`` when da-read cannot be had — the map is
@@ -222,7 +222,7 @@ def scope_of(series: str) -> str:
 
     The prefix IS the topology: ``tenant:X:agg`` is aggregated per tenant
     (``by(tenant, da_cluster)`` — per cluster where the series carry that
-    label, ADR-004); ``tenant_version:X:agg`` adds ``version`` (ADR-102). Derived, never
+    label, ADR-401); ``tenant_version:X:agg`` adds ``version`` (ADR-102). Derived, never
     hand-set; the drift-guard cross-checks scope == observed_series prefix.
     """
     return series.split(":", 1)[0] if ":" in series else "?"

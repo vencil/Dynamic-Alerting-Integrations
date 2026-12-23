@@ -26,7 +26,7 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
 
       containers:
-        # The only container: nginx serving static files (ADR-027 §5 — no
+        # The only container: nginx serving static files (ADR-305 §5 — no
         # login, no reverse proxy; the logged-in portal lives in the
         # tenant-api pod).
         - name: nginx

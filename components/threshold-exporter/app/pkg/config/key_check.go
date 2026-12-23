@@ -2,7 +2,7 @@
 
 package config
 
-// Key checks (ADR-038 §11): the two checks on a tenant's keys as written
+// Key checks (ADR-205 §11): the two checks on a tenant's keys as written
 // that the CI readers print and no longer judge themselves — a dimensional
 // key's `version` label (ADR-102 §1) and a key in a retired spelling.
 // One record per finding (KeyCheck), from which both of its

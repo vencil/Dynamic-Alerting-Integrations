@@ -244,7 +244,7 @@ class MdYamlDriftChecker:
 
         The objects are the inventory's `k8s` units — declared `{.k8s}`, or an
         undeclared mapping with a string `apiVersion` and `kind` — as kubectl
-        reads them (da-crdecode, ADR-036 §12). A unit kubectl's reading
+        reads them (da-crdecode, ADR-203 §12). A unit kubectl's reading
         refuses is an inventory error, reported by `--check fences`.
 
         ⛔ A missing schema is a VIOLATION, not a skip. That is the whole design
@@ -416,7 +416,7 @@ class MdYamlDriftChecker:
 
         ⚠️ Scope (#3748): what is judged is conf.d written as YAML — a
         ```yaml unit (the chart takes no conf.d from Helm values since
-        ADR-042; the inventory refuses a `{.helm-values}` unit that writes one).
+        ADR-207; the inventory refuses a `{.helm-values}` unit that writes one).
         A conf.d file a doc writes any other way (printf, curl, a heredoc, a
         string inside another file) is not read here: a reader who copies one
         is refused by the generator's own `credential_plaintext`, and a real

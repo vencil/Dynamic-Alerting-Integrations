@@ -175,7 +175,7 @@ commit／PR 前驗 schema、路由、基數、政策。
 | [`threshold-recommend`](../../docs/cli-reference.md#threshold-recommend) | 閾值推薦引擎 (基於歷史 P50/P95/P99) |
 | [`threshold-govern`](../../docs/cli-reference.md#threshold-govern) | 閾值治理報告 — 推薦→過濾→列出該調的腐敗閾值（唯讀，不寫入；#656） |
 | [`explain-route`](../../docs/cli-reference.md#explain-route) | 路由合併管線除錯器 (四層展開 + 設定檔擴展) |
-| [`explain-keys`](../../docs/cli-reference.md#explain-keys) | 逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 §9) |
+| [`explain-keys`](../../docs/cli-reference.md#explain-keys) | 逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-205 §9) |
 
 ### 4.7 GitOps
 
@@ -187,7 +187,7 @@ commit／PR 前驗 schema、路由、基數、政策。
 | [`config-history`](../../docs/cli-reference.md#config-history) | 配置快照與歷史追蹤 (snapshot / log / diff / show) |
 | [`gitops-check`](../../docs/cli-reference.md#gitops-check) | conf.d 本機結構檢查 (local) |
 | [`state-reconcile`](../../docs/cli-reference.md#state-reconcile) | 遷移狀態目錄聲明式一致化 (.da/state/ schema 驗證 + .da/manifest.json 重建) |
-| [`generator-service`](../../docs/cli-reference.md#generator-service) | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 generate-routes --validate --strict (ADR-036 §3) |
+| [`generator-service`](../../docs/cli-reference.md#generator-service) | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 generate-routes --validate --strict (ADR-203 §3) |
 | [`compile-custom-alerts`](../../docs/cli-reference.md#compile-custom-alerts) | 把 conf.d 的 _custom_alerts 編譯成規則包（--config-dir、--out；--check 比對既有規則包） |
 | [`tenant-verify`](../../docs/cli-reference.md#tenant-verify) | 列印 tenant 的 effective config + merged_hash； `--expect-merged-hash` 與快照比對 (rollback checklist) `--all --json` 拍 pre-base snapshot 給 rollback 後 diff |
 
@@ -225,7 +225,7 @@ ConfigMap → Operator CRD、edge／central 拆分。
 | [`test-notification`](../../docs/cli-reference.md#test-notification) | 多通道通知連通性測試 (驗證 receiver 可達性) |
 | [`byo-check`](../../docs/cli-reference.md#byo-check) | BYO Alertmanager 整合前檢 (端點 + 配置驗證) |
 | [`federation-check`](../../docs/cli-reference.md#federation-check) | Prometheus Federation 健康檢查 |
-| [`fed-key`](../../docs/cli-reference.md#fed-key) | 產生 / 輪替 federation JWT 簽章金鑰 (ADR-020 §Token) |
+| [`fed-key`](../../docs/cli-reference.md#fed-key) | 產生 / 輪替 federation JWT 簽章金鑰 (ADR-404 §Token) |
 <!-- DATOOLS_STAGES_END -->
 
 ---

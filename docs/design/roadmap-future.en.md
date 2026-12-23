@@ -23,7 +23,7 @@ DX tooling improvements are tracked in [dx-tooling-backlog.md](../internal/dx-to
 
 ## v2.8.0 Delivered
 
-The Scale Foundation I laid in v2.7.0 (`conf.d/` hierarchy + `_defaults.yaml` inheritance + dual-hash + `/effective`) + component robustness (Design Token migration across 9 JSX tools + Component Health + dark mode ADR-015) + test infrastructure (1000-tenant fixture + Blast Radius CI bot) evolved in v2.8.0 into a **customer import pipeline (partially shipped, see below) + Scale production validation + automation consolidation**.
+The Scale Foundation I laid in v2.7.0 (`conf.d/` hierarchy + `_defaults.yaml` inheritance + dual-hash + `/effective`) + component robustness (Design Token migration across 9 JSX tools + Component Health + dark mode ADR-500) + test infrastructure (1000-tenant fixture + Blast Radius CI bot) evolved in v2.8.0 into a **customer import pipeline (partially shipped, see below) + Scale production validation + automation consolidation**.
 
 ### Customer Migration Pipeline ⚠️ partially shipped
 
@@ -84,9 +84,9 @@ v2.9.0 shifted the cadence from feature accumulation to real-world hardening, po
 
 **v2.10.0 focus areas:**
 
-- **Tenant log federation** — Tenant Log Query integrated on the authorization plane only, decoupled from log ingestion (ADR-021)
+- **Tenant log federation** — Tenant Log Query integrated on the authorization plane only, decoupled from log ingestion (ADR-405)
 - **HA-aware alerting** — instance / cluster / quorum tiers, replacing the alert noise of multi-replica drains
-- **Alerting-plane self-monitoring** — alerting-plane Watchdog and an external dead-man's switch (ADR-025), plus detection of a single tenant's exporter going silent
+- **Alerting-plane self-monitoring** — alerting-plane Watchdog and an external dead-man's switch (ADR-106), plus detection of a single tenant's exporter going silent
 - **Tenant-scoped node alerting** — when a node goes NotReady, the tenants with pods on it are told (pod → node → tenant). The health of nodes and cluster components themselves is out of scope and delegated to kube-prometheus (see [Alert Scope](alert-coverage.en.md))
 - **Cashing out existing capabilities** — tenant-config schema wired into the editor, would-fire evaluation, threshold recommendation and distribution dashboard
 
@@ -99,7 +99,7 @@ v2.9.0 shifted the cadence from feature accumulation to real-world hardening, po
 | **Anomaly-Aware Dynamic Threshold** | ML infrastructure (time-series analysis, seasonality detection) | Thresholds evolve from "manually set" to "auto-adaptive". `_threshold_mode: adaptive` + `quantile_over_time`. Static thresholds as safety floor |
 | **Log-to-Metric Bridge** | Loki / Elasticsearch integration | Unified log + metric alert management. Recommended: `Vector log_to_metric → Prometheus → this platform` (what the platform's own gateway audit metrics use, #1278 D1; grok_exporter and mtail are both dormant upstream) |
 | **Multi-Format Export** | the threshold registry and the rule packs' metric reads | `da-tools export --format datadog/terraform` — platform becomes alert policy abstraction layer <!-- datools-cmd-ignore: roadmap vision, not shipped --> |
-| **DynamicAlertTenant CRD** | Operator SDK + CRD versioning | Replace ConfigMap + Directory Scanner (requires re-evaluating ADR-008 boundaries) |
+| **DynamicAlertTenant CRD** | Operator SDK + CRD versioning | Replace ConfigMap + Directory Scanner (requires re-evaluating ADR-403 boundaries) |
 | **ChatOps Deep Integration** | Slack/Teams Bot SDK | Bidirectional operations (query tenant status, trigger silent mode) |
 | **CI/CD Pipeline Status Pass-through** | PR write-back stabilization | PR/MR CI Status Check feedback to Portal UI |
 | **SRE Alert Tracker** | Alert lifecycle model design | Trigger → Acknowledge → Investigate → Resolve → Postmortem |
@@ -113,11 +113,11 @@ v2.9.0 shifted the cadence from feature accumulation to real-world hardening, po
 | v2.9.0 | Tenant Self-Service Alerting (Custom Alerts) × Tenant Federation × Write-Plane Resilience | Full contents in the CHANGELOG |
 | v2.8.0 | Customer Import Pipeline × 1000-Tenant Scale Validation × Automation Consolidation | `da-parser` / `da-guard`, 1000-tenant baseline, server-side search, cosign signing and SBOM |
 | v2.7.0 | Scale Foundation × Component Robustness × Test Infrastructure | 6 new ADRs, `conf.d/` hierarchy + `_defaults.yaml` inheritance, dual-hash hot-reload, `/effective` endpoint, 5-dim Component Health, Design Token migration across 9 JSX tools |
-| v2.6.0 | Operator × PR Write-back × Design System | ADR-009, GitLab MR, axe-core WCAG |
+| v2.6.0 | Operator × PR Write-back × Design System | ADR-301, GitLab MR, axe-core WCAG |
 | v2.5.0 | Multi-Tenant Grouping × E2E Testing | Playwright foundation, Saved Views |
 | v2.4.0 | Tenant Management API × pkg/config | REST API RBAC, Portal UI |
-| v2.3.0 | Operator Native Path × Rule Pack Split | ADR-008, federation-check, rule-pack-split |
+| v2.3.0 | Operator Native Path × Rule Pack Split | ADR-403, federation-check, rule-pack-split |
 | v2.2.0 | Adoption Pipeline × CLI Extension | init, config-history, gitops-check |
-| v2.1.0 | Routing Profiles × Domain Policy | ADR-007, four-layer routing merge |
+| v2.1.0 | Routing Profiles × Domain Policy | ADR-104, four-layer routing merge |
 
 Full version history: [CHANGELOG.md](../CHANGELOG.md).

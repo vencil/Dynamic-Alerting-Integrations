@@ -15,7 +15,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/strictjson"
 )
 
-// RecipePreviewer is the recipe-preview container's client (ADR-027 §5) as
+// RecipePreviewer is the recipe-preview container's client (ADR-305 §5) as
 // the handler uses it; *recipepreview.Client in production.
 type RecipePreviewer interface {
 	Preview(ctx context.Context, req recipepreview.Request) (json.RawMessage, error)
@@ -35,7 +35,7 @@ const previewMaxBody = recipepreview.MaxRequestBytes
 // RecipePreviewRequest is the body of POST /api/v1/tenants/{id}/recipe-preview.
 // The tenant is the path's: the one the caller was authorized to read.
 type RecipePreviewRequest struct {
-	// Recipe is one ADR-024 recipe, as the portal's recipe form writes it: a
+	// Recipe is one ADR-105 recipe, as the portal's recipe form writes it: a
 	// non-empty object, handed to the container as sent.
 	Recipe json.RawMessage `json:"recipe" binding:"required" swaggertype:"object"`
 	// Scenario is the synthetic input, e.g. {"value": 1500}: an object.
@@ -72,13 +72,13 @@ type RecipePreviewResponse struct {
 
 // PreviewRecipe handles POST /api/v1/tenants/{id}/recipe-preview.
 //
-// ADR-027 §5: the browser asks tenant-api, the route's read middleware
+// ADR-305 §5: the browser asks tenant-api, the route's read middleware
 // authorizes the caller on {id}, and only then is the recipe-preview
 // container asked, over the pod-internal socket, with the request's time
 // left less previewAnswerMargin. The container reads no identity.
 //
 // @Summary     Would-fire preview of one recipe for a tenant
-// @Description Answers whether one ADR-024 recipe would fire for a scenario value, through the platform's own compiler and promtool, in the recipe-preview container of tenant-api's pod. Needs read permission on the tenant. 429 PREVIEW_BUSY (reason busy, deadline or no_time) and 503 PREVIEW_UNAVAILABLE carry Retry-After; 503 PREVIEW_NOT_CONFIGURED means the deployment has no recipe-preview container.
+// @Description Answers whether one ADR-105 recipe would fire for a scenario value, through the platform's own compiler and promtool, in the recipe-preview container of tenant-api's pod. Needs read permission on the tenant. 429 PREVIEW_BUSY (reason busy, deadline or no_time) and 503 PREVIEW_UNAVAILABLE carry Retry-After; 503 PREVIEW_NOT_CONFIGURED means the deployment has no recipe-preview container.
 // @Tags        tenants
 // @Produce     json
 // @Param       id   path     string               true "Tenant ID"

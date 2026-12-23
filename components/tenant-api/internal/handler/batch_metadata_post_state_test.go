@@ -6,7 +6,7 @@ package handler
 // set (#2859, TestBatchMetadataPatchRefused). The batch write gate therefore authorizes such an op against the metadata
 // the tenant will have once it is written (gateBatchOpPostStateAt), as PUT does
 // for its body (requireOrgWriteProposedAt): a production-scoped caller cannot
-// move a tenant to dev by batch, in either write mode (ADR-027 §7: the write
+// move a tenant to dev by batch, in either write mode (ADR-305 §7: the write
 // plane's environments/domains always bind).
 
 import (
@@ -24,7 +24,7 @@ import (
 
 // postStateRBAC: an environment-restricted "*" admin. These tests pin the
 // write scope axis on the state a write leaves; a write here that changes a
-// tenant's labels is refused by the label gate too (ADR-027 §7: only an
+// tenant's labels is refused by the label gate too (ADR-305 §7: only an
 // unrestricted platform administrator changes labels, label_guard.go), and
 // the scope gate runs first, so an out-of-scope result is the scope gate's.
 // The label gate itself: label_guard_test.go.

@@ -1,5 +1,5 @@
 /**
- * Local ESLint plugin `da` for the portal source (ADR-015).
+ * Local ESLint plugin `da` for the portal source (ADR-500).
  *
  *   da/no-tailwind-palette       no-tailwind-palette.js (#4292)
  *   da/no-hardcoded-hex          design-tokens.js (#4404)

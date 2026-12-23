@@ -55,7 +55,7 @@ func TestResolveAtWithStats_DeterministicTruncation(t *testing.T) {
 				"redis_cpu":     70,
 				"redis_latency": 60,
 			},
-			// ADR-038 §11: a dimensional key is served only with its base named;
+			// ADR-205 §11: a dimensional key is served only with its base named;
 			// declared (no value), so the base adds no row of its own.
 			OptionalOverrides: []string{"container_cpu"},
 			Tenants: map[string]map[string]ScheduledValue{
@@ -118,7 +118,7 @@ func TestResolveAtWithStats_ExplicitDefaultVersionProtected(t *testing.T) {
 
 	cfg := &ThresholdConfig{
 		Dimensions:        map[string][]string{"container_cpu": {"version"}},
-		OptionalOverrides: []string{"container_cpu"}, // the base named: ADR-038 §11
+		OptionalOverrides: []string{"container_cpu"}, // the base named: ADR-205 §11
 		Tenants: map[string]map[string]ScheduledValue{
 			"t": {
 				`container_cpu{version="default"}`: {Default: "50"}, // tier 0, protected

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure generator-container judgements against ADR-036 §3's budget or the supported size (#3206, #3354).
+"""Measure generator-container judgements against ADR-203 §3's budget or the supported size (#3206, #3354).
 
     python3 scripts/tools/dx/measure_judgement_budget.py --runs 3
     python3 scripts/tools/dx/measure_judgement_budget.py --tree <conf.d> --work-dir <dir>
@@ -36,7 +36,7 @@ write when the per-file parse cache is gone, in one judgement process:
    with NO parse cache installed: it reads conf.d through one
    ``da-guard parse-tree`` tree-mode run, and its ``--validate`` has
    Alertmanager's loader (``da-read alertmanager``) read the generated config;
-3. when the generator passes, the key verdict (ADR-038 §5) on the
+3. when the generator passes, the key verdict (ADR-205 §5) on the
    tenants the write declares — none for a platform file, which the
    container leaves to the PR's CI.
 
@@ -86,7 +86,7 @@ are what the container would run with (its chart flag, else the program
 default); the CPU count is the container's rendered CPU limit. Change any of
 them and the measurement follows. A value the render does not give is exit 2.
 
-The pass rule is ADR-036 §3's: every process's peak memory at most
+The pass rule is ADR-203 §3's: every process's peak memory at most
 ``MEMORY_FRACTION`` of the judgement process's limit, and the judgement's wall
 time at most ``TIME_FRACTION`` of the judgement deadline.
 
@@ -293,7 +293,7 @@ from _lib_consumer_read import (  # noqa: E402  (the env-name register, #3424)
     resolve_binary,
 )
 
-#: ADR-036 §3's pass rule (the owner's decision rule, not a limit): peak
+#: ADR-203 §3's pass rule (the owner's decision rule, not a limit): peak
 #: memory ≤ 75 % of the judgement limit, wall time ≤ half the deadline.
 MEMORY_FRACTION = 0.75
 TIME_FRACTION = 0.5
@@ -364,7 +364,7 @@ def _source_line(path: str, name: str) -> str:
 
 def read_limits(chart: str, values: "list[str]") -> dict:
     """The generator container's judgement limits, as the chart renders them."""
-    import _lib_consumer_read  # ADR-036 §12: the rendered manifests, read kubectl's way
+    import _lib_consumer_read  # ADR-203 §12: the rendered manifests, read kubectl's way
     if shutil.which("helm") is None:
         raise NotMeasured("helm is not on PATH: the limits are read from the rendered chart")
     cmd = ["helm", "template", "m", chart]
@@ -1007,7 +1007,7 @@ def main(argv: "list[str] | None" = None) -> int:
         description="Measure one complete generator-container judgement (git read, "
                     "parse-tree tree mode, generate-routes --validate --strict, "
                     "the key verdict), for a tenant-file and a defaults-file write, "
-                    "against ADR-036 §3's budget, with the limits read from the Helm "
+                    "against ADR-203 §3's budget, with the limits read from the Helm "
                     "chart and generator-service's own parser.")
     p.add_argument("--tree", help="conf.d to measure (default: generate a synthetic-v2 fixture)")
     p.add_argument("--count", type=int, default=None,
@@ -1025,7 +1025,7 @@ def main(argv: "list[str] | None" = None) -> int:
                    help="scratch directory to create and keep (must not exist; default: a new "
                         "temp dir, removed)")
     p.add_argument("--criteria", choices=("budget", "support"), default="budget",
-                   help="budget: ADR-036 §3 (peak memory at most 75%% of the limit, a "
+                   help="budget: ADR-203 §3 (peak memory at most 75%% of the limit, a "
                         "cache-less judgement at most half the deadline; with a fraction run and "
                         "an unlimited run per write). support: the supported size "
                         "(generator_service.SUPPORTED_TENANTS) - no run cut by the memory limit, "

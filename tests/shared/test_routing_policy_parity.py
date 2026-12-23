@@ -2,8 +2,8 @@
 
 The route generator is the one judge of how a tenant's routing resolves
 (`_routing_defaults` -> routing profile -> tenant `_routing`) and of which
-receiver types an ADR-007 domain policy rejects (ADR-036 §9). The
-table began as a cross-language parity matrix: until ADR-036 step 3 (#2905)
+receiver types an ADR-104 domain policy rejects (ADR-203 §9). The
+table began as a cross-language parity matrix: until ADR-203 step 3 (#2905)
 two Go readers (`pkg/routingpolicy`, da-guard's routing checks) asserted it
 too. Both were deleted with the Go routing code, and with them the gate that
 kept a da-guard routing check from going before the generator was pinned
@@ -195,7 +195,7 @@ def test_blocking_kinds_are_the_generators() -> None:
 
 
 def test_tenant_id_table() -> None:
-    """#2341 R8 / ADR-035: the routing plane's tenant-id predicate, both columns."""
+    """#2341 R8 / ADR-202: the routing plane's tenant-id predicate, both columns."""
     table = MATRIX["tenant_ids"]
     assert set(table) == {"valid", "invalid", "schema_search_accepts"}
     assert table["valid"] and table["invalid"] and table["schema_search_accepts"]
@@ -215,7 +215,7 @@ def _schema_tenant_key_errors(tid: str) -> list:
 
 
 def test_schema_property_names_follow_the_table() -> None:
-    """ADR-035 §Consequences and known limits: `check_confd_schema` judges tenant keys through the
+    """ADR-202 §Consequences and known limits: `check_confd_schema` judges tenant keys through the
     schema's `propertyNames` with JSON Schema SEARCH semantics. It agrees with
     the decoded-key readers on both columns, and lets `schema_search_accepts`
     through (Python's `$` matches before a trailing newline) — the gap the ADR
@@ -234,11 +234,11 @@ def test_schema_property_names_follow_the_table() -> None:
 def test_matrix_is_not_vacuous() -> None:
     assert MATRIX["trees"] and all(t["expect"] for t in MATRIX["trees"])
     names = {t["name"] for t in MATRIX["trees"]}
-    # The owner's step-0 cases and the ADR-007 example are pinned by name:
+    # The owner's step-0 cases and the ADR-104 example are pinned by name:
     # dropping one would narrow the pin silently.
     for required in ("i-routes-entry-unknown-receiver-type", "ii-routes-entry-forbidden-type",
                      "iii-override-unknown-receiver-type", "iv-override-forbidden-type",
-                     "adr007-five-tenants", "yaml11-bool-match-value",
+                     "adr104-five-tenants", "yaml11-bool-match-value",
                      "require-critical-escalation", "routing-values-yaml11",
                      "group-by-elements", "routing-unset-reenable",
                      # #2904: the checks moved from da-guard.

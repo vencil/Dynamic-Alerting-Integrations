@@ -34,7 +34,7 @@ This is the **architecture Hub** for the "Multi-Tenant Dynamic Alerting Platform
 | [Config-Driven Design](design/config-driven.en.md) | Three-state config, Directory Scanner, multi-tier severity, scheduled thresholds, routing, Tenant API, inheritance engine | Platform / SRE / Domain Expert |
 | [Rule Packs & Projected Volume](design/rule-packs.en.md) | Rule packs, three-part structure, bilingual annotations | Platform / Domain Expert |
 | [High Availability (HA)](design/high-availability.en.md) | 2-replica strategy, PDB, rolling update, SLA 99.9%+ | Platform / SRE |
-| [Runtime Canary Design](design/runtime-canary.en.md) | End-to-end liveness of the custom-alert compile pipeline, dead-man's-switch, two-layer bad-tenant isolation account (ADR-025 design-readiness) | Platform / SRE |
+| [Runtime Canary Design](design/runtime-canary.en.md) | End-to-end liveness of the custom-alert compile pipeline, dead-man's-switch, two-layer bad-tenant isolation account (ADR-106 design-readiness) | Platform / SRE |
 | [Recipe Would-Fire Preview Design](design/recipe-would-fire-preview.en.md) | see whether a recipe fires in the same modal; compiler+promtool inverted-assert, facade host, synthetic input (#657 P1 design-readiness) | Platform / Domain Expert / SRE |
 | [Future Roadmap](design/roadmap-future.en.md) | v2.9.0 delivered + v2.10.0+ exploration | Platform / decision-maker |
 | *Topics* | | |
@@ -196,8 +196,8 @@ The table below indexes the **core design concepts** (timeless capabilities, not
 
 | Design Concept | Business impact | Technical mechanism | Details |
 |--------|------|------|------|
-| **Config-Driven Architecture** | Zero extra rule cost per new tenant; for rule-pack-covered metrics, onboarding 2 hr → 5 min (migration time for complex/topology metrics: see the [Migration Guide](migration-guide.en.md)) | Three-state config, Directory Scanner, hierarchical `conf.d/` (ADR-016), `_defaults.yaml` L0→L3 inheritance (ADR-017), dual-hash hot-reload | [config-driven.en.md](design/config-driven.en.md) |
-| **Inheritance Engine** | Cleaner configs, less duplication, multi-layer default management | `_defaults.yaml` L0→L3 deep merge (ADR-017) + dual-hash (source + merged) precise hot-reload + debounce to absorb ConfigMap symlink rotation; flat and hierarchical `conf.d/` coexist (ADR-016) | [config-driven.en.md](design/config-driven.en.md) |
+| **Config-Driven Architecture** | Zero extra rule cost per new tenant; for rule-pack-covered metrics, onboarding 2 hr → 5 min (migration time for complex/topology metrics: see the [Migration Guide](migration-guide.en.md)) | Three-state config, Directory Scanner, hierarchical `conf.d/` (ADR-200), `_defaults.yaml` L0→L3 inheritance (ADR-201), dual-hash hot-reload | [config-driven.en.md](design/config-driven.en.md) |
+| **Inheritance Engine** | Cleaner configs, less duplication, multi-layer default management | `_defaults.yaml` L0→L3 deep merge (ADR-201) + dual-hash (source + merged) precise hot-reload + debounce to absorb ConfigMap symlink rotation; flat and hierarchical `conf.d/` coexist (ADR-200) | [config-driven.en.md](design/config-driven.en.md) |
 | **Multi-tier Severity** | Eliminates duplicate notifications; teams see only the highest priority | `_critical` suffix, Severity Dedup, Alertmanager inhibit | [config-driven.en.md](design/config-driven.en.md) |
 | **Regex & Scheduled Thresholds** | Auto-widen thresholds off-hours, fewer false night alerts | Regex dimension matching, time-window scheduling (UTC), ResolveAt | [config-driven.en.md](design/config-driven.en.md) |
 | **Three-State Operational Modes** | Zero alert noise during maintenance, auto-recovery without forgetting | Normal / Silent / Maintenance + auto-expiry | [config-driven.en.md](design/config-driven.en.md) |
@@ -217,7 +217,7 @@ Config-Driven is the platform core: tenants and the platform only edit YAML, nev
 
 - **Config & inheritance**: three-state logic (custom value / omitted = default / disable — ⚠️ only for keys that HAVE a platform default; a key declared under `optional_overrides:` carries no platform value, so omitting it means no value at all), `conf.d/` Directory Scanner + SHA-256 hot-reload + incremental reload, `_defaults.yaml` L0→L3 inheritance, tenant↔namespace mapping (1:1 / N:1).
 - **Alert semantics**: multi-tier severity (`_critical` suffix, `"value:severity"` syntax), regex dimension thresholds (`=~`), scheduled thresholds (UTC time windows, cross-midnight), three-state operational modes (Normal / Silent / Maintenance + Sentinel Alert).
-- **Routing**: 6 receiver types (Webhook / Email / Slack / Teams / RocketChat / PagerDuty) + Timing Guardrails, Severity Dedup (Alertmanager inhibit), per-rule routing overrides, platform-enforced routing (NOC mandatory), Routing Profiles & domain policies (ADR-007).
+- **Routing**: 6 receiver types (Webhook / Email / Slack / Teams / RocketChat / PagerDuty) + Timing Guardrails, Severity Dedup (Alertmanager inhibit), per-rule routing overrides, platform-enforced routing (NOC mandatory), Routing Profiles & domain policies (ADR-104).
 - **Performance & self-service**: Pre-computed Recording Rules, O(M) complexity, Cardinality Guard, Tenant API (commit-on-write + RBAC hot-reload + Portal graceful degradation).
 
 ---
@@ -341,7 +341,7 @@ spec:
 
 ## 6. ADR Index (Architecture Decision Records)
 
-> The ADR index table is generated by `scripts/tools/dx/generate_adr_index.py`; the English copy is on the [ADR overview page](adr/README.en.md). ADR source files live in [`docs/adr/`](adr/); some ADRs have an `.en.md` translation, the rest are Chinese-only by language policy.
+> The ADR index table is generated by `scripts/tools/dx/generate_adr_index.py`; the English copy is on the [ADR overview page](adr/README.en.md). ADR source files live in [`docs/adr/`](adr/); every ADR has an `.en.md` translation.
 
 ADR file naming: `NNN-kebab-case.md` (ZH) + `NNN-kebab-case.en.md` (EN). Status is recorded in each ADR's `## Status` (`## 狀態` in ZH) section. To refresh the auto-rendered table after editing an ADR, run `make adr-index`; CI / pre-commit `adr-index-check` blocks merges with stale tables.
 

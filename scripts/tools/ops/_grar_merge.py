@@ -50,7 +50,7 @@ from _lib_validation import (  # noqa: E402  (#1560 Secret references)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into findings)
 
 
-# ── #2766 (ADR-036 §4): every warning-stream line is a structured finding ──
+# ── #2766 (ADR-203 §4): every warning-stream line is a structured finding ──
 # The generator's verdict used to exist only as text, so a reader that needed
 # "which tenant / which file / does it block" had to compare strings — and an
 # already-violating tenant rewriting its config produces the SAME line as the
@@ -95,7 +95,7 @@ FINDING_KINDS: dict[str, str] = {
         "The run exited non-zero and no other finding is an error; the "
         "reason is only in the run's stderr. Never printed: added by "
         "--findings-json so a reader of the findings alone cannot pass it.",
-    # ADR-007 domain policies
+    # ADR-104 domain policies
     "domain_policy_violation":
         "A tenant's resolved routing (main route or a sub-route) breaks a "
         "domain policy constraint.",
@@ -122,7 +122,7 @@ FINDING_KINDS: dict[str, str] = {
     "duplicate_tenant":
         "One tenant id is declared by more than one tenant file.",
     "invalid_tenant_id":
-        "A declared tenant id breaks the tenant-id rule (ADR-035); nothing "
+        "A declared tenant id breaks the tenant-id rule (ADR-202); nothing "
         "is rendered for it.",
     "routing_enforced_below_root":
         "_routing_enforced in a file below the conf.d root.",
@@ -306,22 +306,22 @@ FINDING_KINDS: dict[str, str] = {
     "timing_value_replaced":
         "A timing value Alertmanager cannot read, rendered as the platform "
         "default.",
-    # ADR-038 §5: the shared key verdict, under --validate. A finding the
+    # ADR-205 §5: the shared key verdict, under --validate. A finding the
     # verdict says blocks (an error) is `blocks: validate` (#3016).
     "key_unread":
-        "A key no reader reads, by the shared key verdict (ADR-038); the line "
+        "A key no reader reads, by the shared key verdict (ADR-205); the line "
         "names the verdict's own severity, and an error fails --validate.",
     "key_disable_noop":
-        "A `disable` that switches nothing off (ADR-038 §8).",
+        "A `disable` that switches nothing off (ADR-205 §8).",
     "key_disable_cascade":
         "A `<base>_critical` / `<base>{…}` key the tenant's own file writes, "
-        "switched off with its base's `disable` (ADR-038 §8, #3046).",
+        "switched off with its base's `disable` (ADR-205 §8, #3046).",
     "key_profile_not_judged":
         "A threshold key of a profile no tenant binds, which the shared key "
-        "verdict does not judge (ADR-038 §4, #3395); a notice.",
+        "verdict does not judge (ADR-205 §4, #3395); a notice.",
     "key_value_unread":
         "A reserved key's value the exporter does not read, in the file that "
-        "writes it (ADR-038 §10, #3591): an error in a tenant file, "
+        "writes it (ADR-205 §10, #3591): an error in a tenant file, "
         "a notice in a profile or a root platform file's `tenants:` entry.",
     "key_dead_entry":
         "A key read whose schedule has an entry /metrics serves at no minute "
@@ -631,7 +631,7 @@ def _contains_tenant_placeholder(obj: object) -> bool:
 
 
 # ── #2326: the routing layer chain across conf.d directory levels ──────
-# ADR-017 §9: `_routing_defaults` comes from the root
+# ADR-201 §9: `_routing_defaults` comes from the root
 # (any root `_` file) and then from the defaults carrier of every directory on
 # the tenant's path, each level a SHALLOW merge per top-level key, deeper
 # wins; routing profiles are visible to the tenants at their own level or
@@ -822,7 +822,7 @@ _OWNER_UNSET = object()
 
 def own_secret_name(tenant: str) -> str:
     """The name of tenant *tenant*'s own Secret: ``da-<tenant>``. A tenant id
-    is a DNS-1123 label (ADR-035), so this is a valid Secret name."""
+    is a DNS-1123 label (ADR-202), so this is a valid Secret name."""
     return f"{OWN_NAME_PREFIX}{tenant}"
 
 
@@ -1311,7 +1311,7 @@ def build_receiver_config(receiver_obj: dict, tenant: str, *,
     # (`"yes"`, `"true"`) was refused above (receiver_optional_problem), and
     # before that the whole tree (`_grar_parse`'s field-type refusal):
     # turning the word into the boolean it means is the YAML 1.1 leniency
-    # ADR-036 §2 forbids the semantic layer.
+    # ADR-203 §2 forbids the semantic layer.
     if rtype == "email" and isinstance(am_entry.get("to"), list):
         am_entry["to"] = ", ".join(str(addr) for addr in am_entry["to"])
 

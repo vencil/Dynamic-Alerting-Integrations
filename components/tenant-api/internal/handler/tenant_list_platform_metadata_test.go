@@ -441,7 +441,7 @@ const putFixtureGroups = `groups:
 // to production is refused at the scope gate (403) — its own `_metadata`
 // saying production does not grant it. A platform administrator passes the
 // gates and reaches the Writer, which refuses the write on the whole tree
-// (#2939, ADR-036 §4): the route generator refuses a tree holding a dangling
+// (#2939, ADR-203 §4): the route generator refuses a tree holding a dangling
 // `_dangling.yaml`, so that write is 409 TENANT_TREE_UNREADABLE. Nothing is
 // written either way.
 func TestPutTenant_RootPlatformFileUnreadable(t *testing.T) {

@@ -37,7 +37,7 @@ package account
 // It guards against accidents (an old backup applied, a GitOps sync writing
 // an exported copy back), not against someone who can write the ConfigMap
 // holding it — they can lower the mark too; cluster RBAC owns that, as it
-// owns direct edits of the registry (ADR-021).
+// owns direct edits of the registry (ADR-405).
 
 import (
 	"context"
@@ -70,7 +70,7 @@ type HighWater interface {
 // ErrRegistryBehindHighWater refuses an allocation against a registry whose
 // counter went back past a state it had already reached: an older copy of
 // the registry was put back, and allocating from it would re-issue ids that
-// may still hold logs (ADR-021 cross-tenant log leak).
+// may still hold logs (ADR-405 cross-tenant log leak).
 var ErrRegistryBehindHighWater = errors.New("account: the AccountID registry is behind the high-water mark — an older copy was put back; refusing to allocate (merge it back with `tenant-api state restore`)")
 
 // hwVerdict is judgeHighWater's answer.

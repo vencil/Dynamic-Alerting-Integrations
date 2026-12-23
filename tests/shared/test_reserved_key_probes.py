@@ -1,7 +1,7 @@
 """Black-box probes: does the reserved-key registry say what the readers do?
 
 components/threshold-exporter/app/pkg/config/reserved_keys.json declares, for
-each top-level `_` key, which reader reads it in which layer (ADR-038
+each top-level `_` key, which reader reads it in which layer (ADR-205
 §2). This file measures it (decision 3): for every key and layer it
 writes a minimal conf.d tree with the key in that layer and runs the readers.
 Both ways, for every reader whose output can be compared (the exporter via
@@ -15,13 +15,13 @@ render`):
   "the code reads it, the registry does not say so", which would make a key
   look read by nothing.
 
-A third check ties served-values' per-key `keys` (ADR-038 §5) to the
+A third check ties served-values' per-key `keys` (ADR-205 §5) to the
 registry: for the probed key it must say the exporter reads it exactly where
 the registry declares the exporter does.
 
 Policy-as-Code also reads any key a deployment's rule names as `target`;
 the probe trees hold no rule naming the probed key, so for it the second
-check only shows that it reads no key on its own (ADR-038 §3).
+check only shows that it reads no key on its own (ADR-205 §3).
 
 Every reader the registry lists is measured. The route generator
 does not read `_metadata` at all (#3043), so the second check covers it as
@@ -72,7 +72,7 @@ _SENTINELS = {
     # #4097: served as tenant_expected_exporter{tenant, pack} and as
     # served-values' `_expected_exporters`.
     "_expected_exporters": ("_expected_exporters", "[redis]"),
-    # #4391 (ADR-040): served as da_partition_owner; the target must be a
+    # #4391 (ADR-110): served as da_partition_owner; the target must be a
     # tenant the tree declares other than t2, so _tree adds t3 for this key.
     "_partition_owners": ("_partition_owners",
                           "[{db_name: ORCL, label: tablespace, value: APP, tenant: t3}]"),
@@ -163,7 +163,7 @@ class _Readers:
         return {k: t[k] for k in ("values", "series", "severities", "state_filters", "time_boxes")}
 
     def exporter_keys(self, d):
-        """served-values' per-key verdict for t2 (ADR-038 §5)."""
+        """served-values' per-key verdict for t2 (ADR-205 §5)."""
         p = _run([self.guard, "served-values", "--config-dir", d], self.env)
         assert p.returncode == 0, f"served-values rc {p.returncode} on {d}:\n{p.stderr[-800:]}"
         return json.loads(p.stdout)["tenants"]["t2"]["keys"]

@@ -1,6 +1,6 @@
 """`_lib_confd` has no name rules left, and nothing uses one — an AST gate (#3206).
 
-ADR-036 §7 step 9 makes "which paths a conf.d holds and what each one is"
+ADR-203 §7 step 9 makes "which paths a conf.d holds and what each one is"
 Go's answer: the entries of `da-guard parse-tree` (role, class, problem,
 `tenant_named`, `defaults_carriers`), read through `_lib_parse_tree`
 (`Entry.role`, `.reserved`, `.cls`, `tenant_scope`, …), and
@@ -206,7 +206,7 @@ HALF_SCOPE_CALLERS = {
     "tools/ops/gitops_check.py": "reads every selected entry itself and names each it cannot read",
     "tools/lint/check_path_metadata_consistency.py": "names every unreadable entry from the same "
                                                      "document itself (with a `_` rule of its "
-                                                     "own — ADR-036 step 9, not this gate's)",
+                                                     "own — ADR-203 step 9, not this gate's)",
 }
 
 

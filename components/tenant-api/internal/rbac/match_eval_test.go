@@ -1,7 +1,7 @@
 package rbac
 
 // Evaluation semantics of the rbac core: the pure matchers (tenantMatches /
-// permCovers), the claims-aware match block (ADR-027 §7), the Allowed
+// permCovers), the claims-aware match block (ADR-305 §7), the Allowed
 // truth table, and the nil-principal (anonymous) contract.
 //
 // This file pins the HIGH-risk surface of the P3 change (the rbac gate is
@@ -376,7 +376,7 @@ func TestMatch_EmptyMatchNeverMatches(t *testing.T) {
 // TestAllowed_NilPrincipalContract pins the documented nil-principal
 // (anonymous) contract: nil evaluates exactly like the empty groups slice —
 // no rule can match it, so every check denies (an empty rule set denies too:
-// ADR-027 §7, no open mode), and nil / &VP{} / &VP{Groups: nil} are
+// ADR-305 §7, no open mode), and nil / &VP{} / &VP{Groups: nil} are
 // indistinguishable.
 func TestAllowed_NilPrincipalContract(t *testing.T) {
 	t.Parallel()

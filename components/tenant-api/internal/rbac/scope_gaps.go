@@ -1,7 +1,7 @@
 package rbac
 
 // Offline scope-gap listing for `tenant-api config check --kind scope`
-// (ADR-027 §7, §9 item 7): for each scope axis, the rules that restrict it ×
+// (ADR-305 §7, §9 item 7): for each scope axis, the rules that restrict it ×
 // the tenants they apply to that carry no label on it. Every scope axis is
 // enforced, so each such pair is a tenant the rule stops granting — the list
 // an operator backfills labels from before upgrading.

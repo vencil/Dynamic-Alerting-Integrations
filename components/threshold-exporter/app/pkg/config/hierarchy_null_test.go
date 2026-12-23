@@ -1,6 +1,6 @@
 package config
 
-// hierarchy_null_test.go — pins ADR-017's explicit-null rule, which is
+// hierarchy_null_test.go — pins ADR-201's explicit-null rule, which is
 // per-field rather than blanket.
 //
 // The bug this guards against: the leaf merge (mergeInto) used to delete ANY key whose
@@ -51,7 +51,7 @@ func TestMergeInto_NullOnThresholdKey_KeepsInheritedValue(t *testing.T) {
 func TestMergeInto_NullOnReservedKey_StillDeletes(t *testing.T) {
 	t.Parallel()
 
-	// ADR-017's opt-out is kept for reserved keys.
+	// ADR-201's opt-out is kept for reserved keys.
 	//
 	// ⛔ Do NOT delete this branch as dead code. TWO SEPARATE propositions,
 	// kept separate on purpose — an earlier comment collapsed them and got the
@@ -73,7 +73,7 @@ func TestMergeInto_NullOnReservedKey_StillDeletes(t *testing.T) {
 	// which means THIS hand-constructed test is the only thing holding the
 	// branch in place — remove the branch and this test, and nothing else in
 	// the repo goes red. That is why it is pinned here.
-	// See ADR-017 §4, the reserved-key null rule.
+	// See ADR-201 §4, the reserved-key null rule.
 	base := map[string]any{
 		"_silent_mode":      "warning",
 		"mysql_connections": 80,

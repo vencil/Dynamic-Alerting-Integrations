@@ -174,7 +174,7 @@ def test_da_guard_exit_2_is_unchecked_not_a_refusal(tmp_path, da_guard_env):
 
 def test_a_file_name_da_guard_cannot_put_in_json_is_exit_2(tmp_path, da_guard_env):
     """F5: a non-UTF-8 file name makes da-guard exit 2 although the exporter
-    takes the tree. Since ADR-036 §2 (#2906) the tool reads the tree through
+    takes the tree. Since ADR-203 §2 (#2906) the tool reads the tree through
     `da-guard parse-tree`, which cannot write such a name into JSON either:
     there is no reading of the tree, so rc 2 and nothing written (it used to
     be 未體檢 from key-refs alone)."""
@@ -216,7 +216,7 @@ def _key_refs_fails(tmp_path, da_guard):
 
 
 def test_without_da_guard_the_run_is_exit_2_and_writes_nothing(tmp_path):
-    """ADR-036 §2 (#2906): the tree is read through `da-guard parse-tree`; with
+    """ADR-203 §2 (#2906): the tree is read through `da-guard parse-tree`; with
     no da-guard there is no reading of it — rc 2, nothing written."""
     conf_d = _alias_tree(tmp_path)
     before = (conf_d / "t2.yaml").read_bytes()

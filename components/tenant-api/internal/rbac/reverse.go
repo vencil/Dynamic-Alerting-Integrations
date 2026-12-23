@@ -1,6 +1,6 @@
 package rbac
 
-// Reverse access report (ADR-027 §7): answers "who can access tenant X,
+// Reverse access report (ADR-305 §7): answers "who can access tenant X,
 // via which rule, under which conditions" by ENUMERATING the live config
 // against the SAME unexported predicates the forward gates run.
 //
@@ -45,7 +45,7 @@ const (
 	// ReverseModeRules: a non-empty rule set is loaded; grants enumerate it.
 	ReverseModeRules = "rules"
 	// ReverseModeFailClosedEmpty: zero groups (no _rbac.yaml, or one with no
-	// rules) — all access is denied (ADR-027 §7: there is no open mode).
+	// rules) — all access is denied (ADR-305 §7: there is no open mode).
 	ReverseModeFailClosedEmpty = "fail_closed_empty"
 )
 
@@ -63,7 +63,7 @@ const (
 	WhoKindMatchBlock  = "match_block"  // claims-aware match: block (P3)
 )
 
-// Org-gate outcomes (every scope axis is enforced, ADR-027 §7).
+// Org-gate outcomes (every scope axis is enforced, ADR-305 §7).
 const (
 	OrgOutcomeNotRequired   = "not_required"              // rule has no org-scope
 	OrgOutcomeConditional   = "conditional_on_caller_org" // labeled tenant: depends on the caller's org claim value
@@ -259,7 +259,7 @@ type ReverseReportOptions struct {
 	// the LOCKED transcribe-verbatim WHO semantics, which this option neither
 	// controls nor claims to.
 	IncludeOrgValues bool
-	// DevBypassActive is the runtime state of --dev-bypass-auth (ADR-022),
+	// DevBypassActive is the runtime state of --dev-bypass-auth (ADR-303),
 	// surfaced in completeness.not_covered as active|inactive. It is
 	// CALLER-INJECTED because the runtime signal lives in the handler package
 	// (handler.SetDevBypassActive's atomic gauge) and rbac must not import
@@ -298,7 +298,7 @@ type ReverseReportOptions struct {
 // deterministic).
 //
 // Modes — the report never lies about an empty rule set: zero groups is
-// fail_closed_empty (ADR-027 §7: all access denied). That makes the LOCKED
+// fail_closed_empty (ADR-305 §7: all access denied). That makes the LOCKED
 // endpoint bar unsatisfiable, so the endpoint is unreachable in that state —
 // but this core function must stay honest because P7 dry-run and a future CLI
 // call it directly, with no bar in front.
@@ -399,7 +399,7 @@ func (m *Manager) ReverseAccessReport(tenantID string, orgs []string, orgsKnown 
 		Completeness: ReverseCompleteness{
 			Covers: []string{"rbac_rules", "org_scope_read_write_list", "platform_wildcard_rules"},
 			NotCovered: []CoverageGap{
-				{Surface: "dev_bypass_auth (ADR-022)", Status: devBypassStatus},
+				{Surface: "dev_bypass_auth (ADR-303)", Status: devBypassStatus},
 				{Surface: "metadata_scope effective evaluation (env/domain vs tenant labels)", Status: "by_design"},
 			},
 		},

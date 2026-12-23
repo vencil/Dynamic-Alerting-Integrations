@@ -15,7 +15,7 @@
 #   da-tools validate-config --config-dir try-local/seed/conf.d  (platform_defaults)
 # Tenant overrides are strings ("70", "70:critical", "disable").
 
-# dimensions 為生成段（#3475，ADR-038 §11）：每個 base 的維度鍵可帶哪些 label 才會送出。
+# dimensions 為生成段（#3475，ADR-205 §11）：每個 base 的維度鍵可帶哪些 label 才會送出。
 # 出貨清單 = threshold registry 宣告、且 rule pack 依該 label 聚合的組合；自訂規則若依某個
 # 維度讀，就在這裡加上 base 與 label。改出貨內容就改 rule-packs/threshold-registry.yaml，再跑 --regen。
 dimensions:

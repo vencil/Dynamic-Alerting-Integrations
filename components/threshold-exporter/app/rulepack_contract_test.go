@@ -83,7 +83,7 @@ var permittedThresholdLabels = map[string]bool{
 }
 
 // customAlertPermittedLabels are the extra labels the exporter emits ONLY for
-// custom-alert user_threshold series (ADR-024 §3). They are
+// custom-alert user_threshold series (ADR-105 §3). They are
 // permitted as selector matchers ONLY when the selector also pins
 // component="custom" (see assertComponentMetric) — the global closed set above
 // stays intact for platform packs. recipe_id disambiguates shapes sharing a
@@ -402,7 +402,7 @@ type promtoolTestDoc struct {
 // (which also gate rule expressions) deliberately stay without them.
 //
 // `da_cluster` is of the same kind: the exporter never emits it, the Prometheus
-// that hands the series on stamps it (its external label, ADR-004), so a
+// that hands the series on stamps it (its external label, ADR-401), so a
 // fixture of what a central Prometheus sees carries it (a threshold
 // series federated from two edges must still gate a sentinel once).
 var fixtureScrapeTargetLabels = map[string]bool{

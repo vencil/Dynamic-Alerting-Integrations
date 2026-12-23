@@ -1,6 +1,6 @@
 """victorialogs chart: consumer authorization through a vmauth sidecar (#1295).
 
-ADR-028's evidence rows live in this store, and anyone who can POST /insert
+ADR-406's evidence rows live in this store, and anyone who can POST /insert
 can write a row with any `log_type`. The chart therefore puts vmauth in front
 of VictoriaLogs and holds each consumer to its own paths. These tests pin what
 that rests on:
@@ -149,7 +149,7 @@ def test_only_vector_can_write_and_nobody_can_delete_by_default() -> None:
     # tenant http sink (vl_tenant, /insert/jsonline).
     writers = [c["name"] for c in consumers
                if any(_reaches(c["paths"], p) for p in ("/insert/elasticsearch/_bulk", "/insert/jsonline"))]
-    assert writers == ["vector"], f"consumers that can write: {writers} (ADR-028: only the shipper)"
+    assert writers == ["vector"], f"consumers that can write: {writers} (ADR-406: only the shipper)"
     deleters = [c["name"] for c in consumers if _reaches(c["paths"], "/delete/run_task")]
     assert not deleters, f"consumers that can reach /delete: {deleters}"
 

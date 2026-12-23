@@ -1,6 +1,6 @@
 package handler
 
-// #2341 R8 / ADR-035: a write to a tenant id the tenant-id rule refuses
+// #2341 R8 / ADR-202: a write to a tenant id the tenant-id rule refuses
 // (tenantid.Valid: a DNS-1123 label) is refused with 400
 // before anything is read or written; reads keep confd.ValidateTenantID alone (its
 // unit test, TestValidateWritableTenantID, is in internal/confd).
@@ -21,7 +21,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/tenantid"
 )
 
-// TestWriterTenantIDRefusalMapsTo400 (ADR-035): the writer's own copy of the
+// TestWriterTenantIDRefusalMapsTo400 (ADR-202): the writer's own copy of the
 // rule (gitops.ErrInvalidTenantID) is a 400 on the PR write paths and passes
 // verbatim through the dry-run route, like the reserved-id refusal.
 func TestWriterTenantIDRefusalMapsTo400(t *testing.T) {
@@ -48,7 +48,7 @@ func TestPutTenant_InvalidTenantID(t *testing.T) {
 		"bad tenant":  http.StatusBadRequest,
 		"Bad_Tenant!": http.StatusBadRequest,
 		"a.b":         http.StatusBadRequest,
-		"UPPER":       http.StatusBadRequest, // ADR-035: 200 under the #2341 R8 rule
+		"UPPER":       http.StatusBadRequest, // ADR-202: 200 under the #2341 R8 rule
 		"Team_A":      http.StatusBadRequest,
 		"team-a":      http.StatusOK,
 	} {

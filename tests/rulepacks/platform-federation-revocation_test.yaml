@@ -1,5 +1,5 @@
 # promtool behavioural tests for the federation-revocation reconciler alerts
-# (ADR-028 §偵測主體 / #924). Contract:
+# (ADR-406 §偵測主體 / #924). Contract:
 #   1-2) TamperSuspected fires on a sustained suspected un-revoke (>0 for 5m),
 #        never at 0.
 #   3-5) ReconcileStale fires when the reconciler stops SUCCEEDING — last_reconcile
@@ -13,7 +13,7 @@
 #        for: window are pinned — still PENDING at 14m, FIRING at exactly 15m — so
 #        a shortened `for:` cannot pass (asserting only past the window would let
 #        `for: 5m` through, which is the mutation this pair is proved against).
-#   15-16) The revoked-set file is GONE (#1236): the ADR-028 attack shape. Since
+#   15-16) The revoked-set file is GONE (#1236): the ADR-406 attack shape. Since
 #        #996 the gateway keeps its last loaded set by default; the set is EMPTY
 #        only on a worker that never loaded one, or under onMissing=allow. critical
 #        at >0 for 5m, never at 0. BOTH EDGES again — 4m PENDING, 5m FIRING.
@@ -57,17 +57,17 @@ tests:
                 The revocation reconciler found 1 token(s) that the
                 off-store revocation log says are revoked and NOT yet expired, but
                 that are absent from the live revoked set (tenant-federation-store
-                revoked.txt). This is the ADR-028 un-revoke signal: a write-capable
+                revoked.txt). This is the ADR-406 un-revoke signal: a write-capable
                 actor (stolen tenant-api SA token / pod RCE) may have dropped a
                 revocation while carrying the legitimate SA identity, which the
                 identity-based controls (#926 audit) cannot see. ACTION: query
                 VictoriaLogs for `event:"federation_token_revoked"` for the opaque
                 token_id(s) (resolve the tenant from the store's records at IR time,
-                ADR-028 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
+                ADR-406 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
                 the revocation from git. Details:
-                docs/adr/028-federation-revocation-tamper-evidence.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
-              summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-028)"
+                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+              summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-406)"
 
   # 2) No tamper (0) → never fires.
   - interval: 1m
@@ -115,9 +115,9 @@ tests:
                 check the reconciler Deployment (`kubectl get deploy -A -l
                 app.kubernetes.io/name=federation-reconciler`), its recent logs for fail-closed messages,
                 and VictoriaLogs reachability. Details:
-                docs/adr/028-federation-revocation-tamper-evidence.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
-              summary: "Federation revocation reconciler stale or down — un-revoke detection is not operational (ADR-028)"
+                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+              summary: "Federation revocation reconciler stale or down — un-revoke detection is not operational (ADR-406)"
 
   # 5) Reconciler down — its Deployment exists (KSM) but the metric is absent →
   #    stale FIRES via the guarded absent() after for:10m. The not-deployed case
@@ -145,9 +145,9 @@ tests:
                 check the reconciler Deployment (`kubectl get deploy -A -l
                 app.kubernetes.io/name=federation-reconciler`), its recent logs for fail-closed messages,
                 and VictoriaLogs reachability. Details:
-                docs/adr/028-federation-revocation-tamper-evidence.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
-              summary: "Federation revocation reconciler stale or down — un-revoke detection is not operational (ADR-028)"
+                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+              summary: "Federation revocation reconciler stale or down — un-revoke detection is not operational (ADR-406)"
 
   # 6) Gateway read failure sustained → FIRES after for:2m (not before).
   #    exp_annotations pins the posture wording (#2550): a failed read KEEPS
@@ -178,7 +178,7 @@ tests:
                 failure by a long way).
                 ⛔ COLD START: a worker whose FIRST load failed has no previous set
                 and is enforcing NOTHING — revoked tokens are honoured there until
-                their TTL (≤4h). This is the ADR-028 named Risk Acceptance (a
+                their TTL (≤4h). This is the ADR-406 named Risk Acceptance (a
                 deliberate availability trade-off: the gateway fails open rather
                 than erroring the request) made visible; `revokedSet.onMissing:
                 deny` (#996) makes such a worker refuse requests instead. ACTION: check
@@ -186,9 +186,9 @@ tests:
                 tenant-federation-store ConfigMap; a persistent failure (vs a
                 pod-start / remount blip) may indicate mount tampering (a DoS of the
                 defence). Details:
-                docs/adr/028-federation-revocation-tamper-evidence.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
-              summary: "Federation gateway cannot read the revoked-set — it keeps enforcing the last set it loaded, so revocations made since are NOT in force (ADR-028 §fail-open)"
+                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+              summary: "Federation gateway cannot read the revoked-set — it keeps enforcing the last set it loaded, so revocations made since are NOT in force (ADR-406 §fail-open)"
 
   # 7) Gateway clean (0) → never fires (the debounce rides out transients).
   - interval: 1m
@@ -258,9 +258,9 @@ tests:
                 `log_type:federation_evidence` — an empty result confirms the
                 channel, a populated one points at the reconciler's query.
                 Details: docs/internal/federation-revocation-reconciler-runbook.md
-                and docs/adr/028-federation-revocation-tamper-evidence.md.
+                and docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
-              summary: "Federation revocation evidence channel is DEAD — un-revoke detection is silently blind (ADR-028 / #1234)"
+              summary: "Federation revocation evidence channel is DEAD — un-revoke detection is silently blind (ADR-406 / #1234)"
 
   # 10) A single missed heartbeat window must NOT page. This is the false-positive
   #     guard the 15m window buys: channel_up dips to 0 for one reconcile interval
@@ -321,7 +321,7 @@ tests:
                 audit for writes to tenant-federation-store. Details:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
-              summary: "Federation revoked set violates its line contract — the gateway is refusing to load it, so revocations made since are NOT enforced (ADR-028 / #1235)"
+              summary: "Federation revoked set violates its line contract — the gateway is refusing to load it, so revocations made since are NOT enforced (ADR-406 / #1235)"
 
   # 12) A clean live set (0) → never fires. Held past the window so an inverted
   #     comparison (`== 0` / `< 1`) surfaces here rather than in production.
@@ -376,7 +376,7 @@ tests:
                 is the gateway's account, that one is the file's. Details:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
-              summary: "Federation gateway REFUSED its revoked-set reload — it is enforcing a stale set, so revocations made since are NOT in force (ADR-028 / #1235)"
+              summary: "Federation gateway REFUSED its revoked-set reload — it is enforcing a stale set, so revocations made since are NOT in force (ADR-406 / #1235)"
 
   # 14) No refusals in the window (0) → never fires.
   - interval: 1m
@@ -412,7 +412,7 @@ tests:
             exp_annotations:
               description: |
                 The federation-gateway reports that its revoked-set file is
-                ABSENT. This is the ADR-028 §相鄰破口 attack shape (delete / unmount
+                ABSENT. This is the ADR-406 §相鄰破口 attack shape (delete / unmount
                 the projected key) and it is also what a namespace misconfiguration
                 looks like (#1313). What the gateway enforces meanwhile depends on
                 its `revokedSet.onMissing` (#996). Default `keep`: a worker that had
@@ -432,7 +432,7 @@ tests:
                 wrote the ConfigMap. Details:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
-              summary: "Federation gateway revoked-set file is ABSENT — revocations since its last load are NOT in force, and a worker with no loaded set honours every revoked token (ADR-028 §fail-open)"
+              summary: "Federation gateway revoked-set file is ABSENT — revocations since its last load are NOT in force, and a worker with no loaded set honours every revoked token (ADR-406 §fail-open)"
 
   # 16) File present in the window (0) → never fires.
   - interval: 1m
@@ -484,17 +484,17 @@ tests:
                 The revocation reconciler found 1 token(s) that the
                 off-store revocation log says are revoked and NOT yet expired, but
                 that are absent from the live revoked set (tenant-federation-store
-                revoked.txt). This is the ADR-028 un-revoke signal: a write-capable
+                revoked.txt). This is the ADR-406 un-revoke signal: a write-capable
                 actor (stolen tenant-api SA token / pod RCE) may have dropped a
                 revocation while carrying the legitimate SA identity, which the
                 identity-based controls (#926 audit) cannot see. ACTION: query
                 VictoriaLogs for `event:"federation_token_revoked"` for the opaque
                 token_id(s) (resolve the tenant from the store's records at IR time,
-                ADR-028 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
+                ADR-406 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
                 the revocation from git. Details:
-                docs/adr/028-federation-revocation-tamper-evidence.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
-              summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-028)"
+                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+              summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-406)"
       # long after the gauge returned to 0, the detection is still pageable
       - eval_time: 30m
         alertname: FederationRevocationTamperSuspected
@@ -507,17 +507,17 @@ tests:
                 The revocation reconciler found 1 token(s) that the
                 off-store revocation log says are revoked and NOT yet expired, but
                 that are absent from the live revoked set (tenant-federation-store
-                revoked.txt). This is the ADR-028 un-revoke signal: a write-capable
+                revoked.txt). This is the ADR-406 un-revoke signal: a write-capable
                 actor (stolen tenant-api SA token / pod RCE) may have dropped a
                 revocation while carrying the legitimate SA identity, which the
                 identity-based controls (#926 audit) cannot see. ACTION: query
                 VictoriaLogs for `event:"federation_token_revoked"` for the opaque
                 token_id(s) (resolve the tenant from the store's records at IR time,
-                ADR-028 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
+                ADR-406 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
                 the revocation from git. Details:
-                docs/adr/028-federation-revocation-tamper-evidence.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
-              summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-028)"
+                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+              summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-406)"
       # …and past the 1h window it clears (reset time is bounded, not infinite)
       - eval_time: 66m
         alertname: FederationRevocationTamperSuspected
@@ -545,7 +545,7 @@ tests:
             exp_annotations:
               description: |
                 The federation-gateway reports that its revoked-set file is
-                ABSENT. This is the ADR-028 §相鄰破口 attack shape (delete / unmount
+                ABSENT. This is the ADR-406 §相鄰破口 attack shape (delete / unmount
                 the projected key) and it is also what a namespace misconfiguration
                 looks like (#1313). What the gateway enforces meanwhile depends on
                 its `revokedSet.onMissing` (#996). Default `keep`: a worker that had
@@ -565,7 +565,7 @@ tests:
                 wrote the ConfigMap. Details:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
-              summary: "Federation gateway revoked-set file is ABSENT — revocations since its last load are NOT in force, and a worker with no loaded set honours every revoked token (ADR-028 §fail-open)"
+              summary: "Federation gateway revoked-set file is ABSENT — revocations since its last load are NOT in force, and a worker with no loaded set honours every revoked token (ADR-406 §fail-open)"
       - eval_time: 30m
         alertname: FederationGatewayRevokedSetMissing
         exp_alerts:
@@ -575,7 +575,7 @@ tests:
             exp_annotations:
               description: |
                 The federation-gateway reports that its revoked-set file is
-                ABSENT. This is the ADR-028 §相鄰破口 attack shape (delete / unmount
+                ABSENT. This is the ADR-406 §相鄰破口 attack shape (delete / unmount
                 the projected key) and it is also what a namespace misconfiguration
                 looks like (#1313). What the gateway enforces meanwhile depends on
                 its `revokedSet.onMissing` (#996). Default `keep`: a worker that had
@@ -595,7 +595,7 @@ tests:
                 wrote the ConfigMap. Details:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
-              summary: "Federation gateway revoked-set file is ABSENT — revocations since its last load are NOT in force, and a worker with no loaded set honours every revoked token (ADR-028 §fail-open)"
+              summary: "Federation gateway revoked-set file is ABSENT — revocations since its last load are NOT in force, and a worker with no loaded set honours every revoked token (ADR-406 §fail-open)"
       - eval_time: 66m
         alertname: FederationGatewayRevokedSetMissing
         exp_alerts: []
@@ -642,7 +642,7 @@ tests:
                 is the gateway's account, that one is the file's. Details:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
-              summary: "Federation gateway REFUSED its revoked-set reload — it is enforcing a stale set, so revocations made since are NOT in force (ADR-028 / #1235)"
+              summary: "Federation gateway REFUSED its revoked-set reload — it is enforcing a stale set, so revocations made since are NOT in force (ADR-406 / #1235)"
       - eval_time: 40m
         alertname: FederationGatewayRevokedSetReloadRejected
         exp_alerts:
@@ -671,7 +671,7 @@ tests:
                 is the gateway's account, that one is the file's. Details:
                 docs/internal/federation-revocation-reconciler-runbook.md.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
-              summary: "Federation gateway REFUSED its revoked-set reload — it is enforcing a stale set, so revocations made since are NOT in force (ADR-028 / #1235)"
+              summary: "Federation gateway REFUSED its revoked-set reload — it is enforcing a stale set, so revocations made since are NOT in force (ADR-406 / #1235)"
       - eval_time: 72m
         alertname: FederationGatewayRevokedSetReloadRejected
         exp_alerts: []
@@ -702,14 +702,14 @@ tests:
                 The revocation reconciler found 1 token(s) that the
                 off-store revocation log says are revoked and NOT yet expired, but
                 that are absent from the live revoked set (tenant-federation-store
-                revoked.txt). This is the ADR-028 un-revoke signal: a write-capable
+                revoked.txt). This is the ADR-406 un-revoke signal: a write-capable
                 actor (stolen tenant-api SA token / pod RCE) may have dropped a
                 revocation while carrying the legitimate SA identity, which the
                 identity-based controls (#926 audit) cannot see. ACTION: query
                 VictoriaLogs for `event:"federation_token_revoked"` for the opaque
                 token_id(s) (resolve the tenant from the store's records at IR time,
-                ADR-028 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
+                ADR-406 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
                 the revocation from git. Details:
-                docs/adr/028-federation-revocation-tamper-evidence.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
-              summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-028)"
+                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+              summary: "Federation token un-revoke suspected — reconciler found a revoked-but-live token absent from the live set (ADR-406)"

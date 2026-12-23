@@ -50,7 +50,7 @@ func TestValidatePatchMap_ReservedValuesAreNotJudgedHere(t *testing.T) {
 }
 
 // Whether any reader reads a key is the shared key verdict's to judge
-// (ADR-038 §11), not this check's: an unregistered `_` key or a `_routing`
+// (ADR-205 §11), not this check's: an unregistered `_` key or a `_routing`
 // key the generator does not read is no violation here.
 func TestValidatePatchMap_UnreadKeysAreTheKeyVerdicts(t *testing.T) {
 	t.Parallel()
@@ -284,7 +284,7 @@ func TestWriteValidationErrors_JSONShape(t *testing.T) {
 func TestBatchTenants_BodyValidation_RejectsBadValue(t *testing.T) {
 	t.Parallel()
 	// Fixture: one op with a key a patch cannot set (a mapping). (An
-	// unregistered `_` key is the shared key verdict's since ADR-038 §11.)
+	// unregistered `_` key is the shared key verdict's since ADR-205 §11.)
 	body := bytes.NewBufferString(`{
 		"operations": [
 			{"tenant_id": "db-a", "patch": {"_metadata": "env: prod"}}

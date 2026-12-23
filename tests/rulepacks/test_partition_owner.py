@@ -1,4 +1,4 @@
-"""The partition-owner join has one source: scripts/tools/_lib_partition_owner.py (#4391, ADR-040).
+"""The partition-owner join has one source: scripts/tools/_lib_partition_owner.py (#4391, ADR-110).
 
 * Every rule it writes — the Oracle and DB2 tablespace records and the two
   liveness alerts — carries exactly the expression the module renders
@@ -12,7 +12,7 @@
   that label (rule-packs/exporters/<pack>.yaml).
 * The join key names ``tenant`` (a row moves only series of the owner that
   wrote it) and not ``da_cluster`` (a threshold-exporter series is per
-  tenant, not per cluster: ADR-004 §Contract item 3); the right side is reduced to
+  tenant, not per cluster: ADR-401 §Contract item 3); the right side is reduced to
   one row per key before the join.
 
 What the rules DO is promtool's: rule-pack-partition-owner_test.yaml.

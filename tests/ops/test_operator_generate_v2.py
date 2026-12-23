@@ -74,7 +74,7 @@ class TestHelmChartThresholdExporter:
 
         ruleLabels / receiverTemplate / secretRef used to be declared here
         but no template ever read them — setting them was a silent no-op.
-        Per ADR-008 the chart stays path-agnostic: PrometheusRule and
+        Per ADR-403 the chart stays path-agnostic: PrometheusRule and
         AlertmanagerConfig come from `da-tools operator-generate`
         (--receiver-template / --secret-name / --secret-key).
         """

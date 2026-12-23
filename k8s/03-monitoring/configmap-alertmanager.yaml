@@ -24,7 +24,7 @@ data:
       repeat_interval: 12h
       receiver: "default"
       routes:
-        # ── ADR-025 §1 / #838: Watchdog liveness (MUST be routes[0]) ─────
+        # ── ADR-106 §1 / #838: Watchdog liveness (MUST be routes[0]) ─────
         # The always-firing Watchdog alert (configmap-rules-platform.yaml) ships
         # to an operator-supplied EXTERNAL dead-man's-switch on a fixed cadence.
         # This MUST be the FIRST route (highest priority) so no broader earlier
@@ -58,7 +58,7 @@ data:
         # this base (they are conf.d-derived; a hand-written copy here would
         # drift). A dedicated debounce window decouples their batching pace from
         # core alerts. mode="silent" is NOT blackholed here — it is suppressed by
-        # the CustomRecipeSilent sentinel + inhibit below (ADR-001 pattern),
+        # the CustomRecipeSilent sentinel + inhibit below (ADR-103 pattern),
         # staying a dashboard-only ALERTS series.
         - matchers:
             - component="custom"
@@ -68,7 +68,7 @@ data:
           group_interval: 5m
           receiver: "custom-alerts-firehose"
           continue: false
-        # ── ADR-025: synthetic-probe sinkhole (interop contract) ─────────
+        # ── ADR-106: synthetic-probe sinkhole (interop contract) ─────────
         # A customer's EXISTING blackbox / synthetic-monitoring probe can fire a test
         # alert carrying component="synthetic-probe" to verify it travels end-to-end
         # THROUGH this Alertmanager. continue:false + a dedicated synthetic-receiver
@@ -131,7 +131,7 @@ data:
         # 測試環境 — 空 receiver，只記 log 不發通知
         # (移除 localhost:5001 webhook 避免 Connection refused 噪音)
       - name: "watchdog-heartbeat"
-        # ADR-025 §1 / #838: ships the always-firing Watchdog beat to an EXTERNAL
+        # ADR-106 §1 / #838: ships the always-firing Watchdog beat to an EXTERNAL
         # dead-man's-switch. The DMS webhook URL embeds a token/UUID → it is a
         # SECRET and MUST NOT be inlined here (would trip secret-scan L1/L2 and
         # leak). url_file points at a mounted Secret (secret-watchdog-heartbeat.yaml
@@ -160,7 +160,7 @@ data:
         # send_resolved:false + max_alerts:100 (a lossy truncation cap; the
         # ALERTS series stays the source of truth).
       - name: "synthetic-receiver"
-        # ADR-025 synthetic-probe interop sink. NAME-ONLY by default (no notifier):
+        # ADR-106 synthetic-probe interop sink. NAME-ONLY by default (no notifier):
         # an operator may point this at their own probe-ack endpoint, or leave it a
         # no-op black hole — the contract guarantees test alerts are ISOLATED (never
         # page), not delivered. The route above (component="synthetic-probe",
@@ -226,7 +226,7 @@ data:
       # ⛔ Silent Mode stays TENANT-WIDE: `equal` is [tenant], never da_cluster.
       # A sentinel is computed from threshold-exporter series, so the da_cluster
       # it carries only says which Prometheus evaluated it, while the alert it
-      # silences carries the cluster its series came from (ADR-004). With
+      # silences carries the cluster its series came from (ADR-401). With
       # da_cluster in `equal` a tenant's silence would hold in one cluster only.
       # The same goes for CustomRecipeSilent below. Pinned by
       # tests/alertmanager-inhibit (…_in_another_cluster).
@@ -285,7 +285,7 @@ data:
       # notification while Prometheus keeps evaluating it — a dashboard-only
       # ALERTS series. equal:[tenant,name] scopes suppression to the exact recipe,
       # so a page-mode recipe of the same vectorized shape still notifies.
-      # Rides the same ADR-001 Sentinel+Inhibit paradigm as the tenant-level
+      # Rides the same ADR-103 Sentinel+Inhibit paradigm as the tenant-level
       # Silent rules above (NOT an Alertmanager route-to-null receiver).
       - source_matchers:
           - alertname="CustomRecipeSilent"

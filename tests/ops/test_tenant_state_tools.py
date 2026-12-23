@@ -1,4 +1,4 @@
-"""#2883 / ADR-036 §12: offboard_tenant and generate_tenant_metadata read
+"""#2883 / ADR-203 §12: offboard_tenant and generate_tenant_metadata read
 tenant-api's state records (groups, views, federation subsets, the AccountID
 registry) as tenant-api reads them — the JSON `tenant-api state show` prints —
 not the `_groups.yaml` & co. tenant-api stopped reading from conf.d in #2856,

@@ -76,7 +76,7 @@ SHIPS_WITH = "SHIPS_WITH"
 #: What the image runs that no `da-tools <cmd>` dispatches to: (path, why).
 NON_COMMAND_ENTRIES = (
     ("scripts/tools/ops/_federation_revocation_reconciler.py",
-     "#924 / ADR-028 revocation-reconciler daemon, run as a Deployment by "
+     "#924 / ADR-406 revocation-reconciler daemon, run as a Deployment by "
      "`python3 /opt/da-tools/_federation_revocation_reconciler.py` "
      "(helm/federation-reconciler), not a da-tools subcommand"),
 )

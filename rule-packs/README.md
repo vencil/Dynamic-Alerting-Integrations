@@ -37,7 +37,7 @@ lang: zh
 
 ## 交付到 Prometheus
 
-此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-008](../adr/008-operator-native-integration-path.md)。
+此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-403](../adr/403-operator-native-integration-path.md)。
 
 | 部署方式 | 交付物 | 怎麼產生 |
 |---|---|---|

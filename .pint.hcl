@@ -1,6 +1,6 @@
 # pint — Prometheus rule linter config. https://cloudflare.github.io/pint/
 #
-# ADR-025 deferred item (rule static-analysis). The high-ROI win is pint's
+# ADR-106 deferred item (rule static-analysis). The high-ROI win is pint's
 # `alerts/template` check, which mechanically catches the "aggregation strips a
 # label the alert template uses → silent-forever alert" class that has burned
 # this repo 5× (today guarded only by hand-comments: rule-pack-kubernetes.yaml,
@@ -15,11 +15,11 @@ parser {
   # The Prometheus rule documents pint can parse:
   #   - rule-packs/rule-pack-*.yaml   : every rule-pack SOURCE — since #1595 D1a
   #     that includes the platform self-monitoring pack
-  #     (rule-packs/rule-pack-platform.yaml), so the ADR-025 guardian (`Watchdog`
+  #     (rule-packs/rule-pack-platform.yaml), so the ADR-106 guardian (`Watchdog`
   #     + `AlertmanagerWebhookNotificationsFailing`) and every other platform
   #     alert sit under the gate in their source form.
   #   - tests/rulepacks/*.rules.yaml  : the bare-rules promtool targets that are
-  #     not rule packs (runtime canary, liveness eq1-vs-bare, the ADR-030
+  #     not rule packs (runtime canary, liveness eq1-vs-bare, the ADR-109
   #     reference-validation candidates). The `*_test.yaml` promtool specs in that
   #     dir are NOT rule files and are skipped (not matched here).
   #

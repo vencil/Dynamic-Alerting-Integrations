@@ -1,4 +1,4 @@
-# Custom Alerts example — where a recipe is declared (ADR-024 §3).
+# Custom Alerts example — where a recipe is declared (ADR-105 §3).
 #
 # The exporter takes each tenant's _custom_alerts from ONE place: the tenant's
 # own entry, else its `tenants:` entry in a root platform file, else the profile

@@ -1,6 +1,6 @@
-"""Tests for pair_bench_ratio.py — ADR-032 nightly paired-measurement arithmetic.
+"""Tests for pair_bench_ratio.py — ADR-502 nightly paired-measurement arithmetic.
 
-The tool is small, but two of its behaviours are load-bearing for ADR-032 and
+The tool is small, but two of its behaviours are load-bearing for ADR-502 and
 are what these tests actually pin down:
 
   1. A benchmark with no denominator must land in `inconclusive`, NEVER be
@@ -373,7 +373,7 @@ def test_undecodable_drift_file_is_unreadable_not_a_crash(tmp_path: Path):
 def test_mismatched_cpu_headers_are_refused(tmp_path: Path):
     """Both sides run in one job on one runner. Different CPUs means these are
     not a pair at all, and a ratio computed across them is the cross-machine
-    comparison ADR-032 removes."""
+    comparison ADR-502 removes."""
     r = run(tmp_path,
             side([("BenchmarkA", 100.0)]),
             side([("BenchmarkA", 105.0)], cpu="AMD EPYC 9V74 80-Core Processor"))
@@ -419,7 +419,7 @@ def test_missing_input_file_is_a_caller_error(tmp_path: Path):
     assert "not a file" in r.stderr
 
 
-# ── workload digest (PR-A, ADR-032 §工作定義漂移) ──────────────────────────
+# ── workload digest (PR-A, ADR-502 §工作定義漂移) ──────────────────────────
 #
 # The drift LIST saturates: measured 2026-08-16/17/18 it was the same four lines
 # verbatim, 20/20 benchmarks implicated while one had a step (precision 1/20).
@@ -677,7 +677,7 @@ def test_absent_digest_file_is_unreadable_not_checked(tmp_path: Path):
     stake of the two, because the caller DELETES the file on purpose when its
     own comparison could not be trusted. Reading that deliberate absence as a
     clean bill of health is the exact "could not measure" → "measured and clean"
-    conflation ADR-032 exists to remove."""
+    conflation ADR-502 exists to remove."""
     dg, r = _run_digest_path(tmp_path, tmp_path / "never-written.tsv")
     assert dg["status"] == "unreadable"
     assert dg["sides"] == {}

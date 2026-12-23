@@ -124,7 +124,7 @@ def test_a_da_guard_without_the_subcommand_is_named_too_old(row, tmp_path, monke
 
 
 def test_cli_exits_2_for_a_da_guard_that_cannot_run(tmp_path, monkeypatch, da_guard_binary):
-    """ADR-036 step 4 (#2906): every row reads the conf.d through `da-guard
+    """ADR-203 step 4 (#2906): every row reads the conf.d through `da-guard
     parse-tree`, so a da-guard that cannot run stops the run before any row.
     #3617: no row ran, so there is no answer — stdout stays empty under
     `--json` (it used to be one caller-error row with the binary hint); the
@@ -141,7 +141,7 @@ def test_cli_exits_2_for_a_da_guard_that_cannot_run(tmp_path, monkeypatch, da_gu
 
 @pytest.mark.parametrize("other", ["none", "dangling", "bad-yaml"])
 def test_cli_rc_for_a_too_old_da_guard_is_2_whatever_the_tree(other, tmp_path, monkeypatch):
-    """Before ADR-036 step 4 a caller error was downgraded to rc 1 when the
+    """Before ADR-203 step 4 a caller error was downgraded to rc 1 when the
     `yaml_syntax` row also named an unusable file. That row reads parse-tree
     now: with a da-guard older than this tool no row runs, nothing of the
     tree was judged, so the run is rc 2 whatever the tree holds. #3617: and

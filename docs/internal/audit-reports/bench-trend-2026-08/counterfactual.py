@@ -80,12 +80,12 @@ INJECT_MIN_RUNWAY = 5
 # A scenario only counts toward the mis-close rate if the replay ran long enough
 # AFTER the ticket opened to see a close happen. Without that filter the rate is
 # diluted by scenarios where the series simply ended — "not closed yet" read as
-# "safe", which is the misreading ADR-032 explicitly warns is not citable.
+# "safe", which is the misreading ADR-502 explicitly warns is not citable.
 MISCLOSE_OBSERVABLE_RUNWAY = 10
 # (mis-closed, scenarios with that much runway), measured by this check. It is a
 # RATCHET, not a target: more mis-closes than this fails, fewer passes and says
 # so loudly so the number is tightened deliberately instead of drifting. The
-# figure ADR-032 quotes is 120/120; this reproduces it FROM THE CODE — the
+# figure ADR-502 quotes is 120/120; this reproduces it FROM THE CODE — the
 # scratchpad harness that originally produced it is gone.
 #
 # ⛔ WHILE THE BASELINE IS 100% THE RATCHET HAS NO TEETH, and saying so is the
@@ -275,7 +275,7 @@ def replay(ab, series, bench, start, delta, fixture: Path) -> list[str | None]:
     close guard's `unverified` set is empty and the marker never gets a vote —
     these mis-closes come from the SLIDING ANCHOR, not from lost state. The
     feed-forward stays because it is what makes the replay faithful, and because
-    ADR-032's second stage puts per-bench state (the ACCEPTED exit) in that
+    ADR-502's second stage puts per-bench state (the ACCEPTED exit) in that
     marker, where it will matter. It is NOT what makes today's figure valid, and
     must not be cited as though it were.
 

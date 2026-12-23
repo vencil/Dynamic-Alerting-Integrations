@@ -1,7 +1,7 @@
 package handler
 
 // #4866: a stored member the write rule refuses but the read rule accepts —
-// an existing tenant outside the id grammar (ADR-035: `Team_A`) or the
+// an existing tenant outside the id grammar (ADR-202: `Team_A`) or the
 // reserved `batch` — is a real tenant. Reading the record keeps it, so the
 // group stays visible to its readers and DELETE of the group still demands
 // write on it; and the member route that removes one takes any id a read

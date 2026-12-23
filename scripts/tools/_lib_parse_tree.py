@@ -1,17 +1,17 @@
-"""_lib_parse_tree.py — read `da-guard parse-tree`'s document (ADR-036 §2).
+"""_lib_parse_tree.py — read `da-guard parse-tree`'s document (ADR-203 §2).
 
 `da-guard parse-tree --config-dir <dir>` writes, as one JSON document
 (schema `da-guard.parse-tree/v2`), the files of a conf.d tree as yaml.v3
 parses them: one entry per path the exporter's walk records — what the path
 is (`role`, Go's verdict), who reads it, what stops a read (`problem`) — and
-each readable file's content as a tree of tagged nodes. ADR-036 makes Go the
+each readable file's content as a tree of tagged nodes. ADR-203 makes Go the
 only YAML parser of conf.d; a Python tool that needs the content of a file
 reads it from this document instead of parsing the YAML itself, and one that
 needs "which files are there, and what is each" reads the entries instead of
 judging paths on its own.
 
 This module runs the subcommand and hands back the document, or raises. A
-document it cannot read in full is unusable whole (ADR-036 §2): there is no
+document it cannot read in full is unusable whole (ADR-203 §2): there is no
 partial result.
 
 Node shapes in ``files[<rel>]``: a mapping is a JSON object, a sequence is a
@@ -19,25 +19,25 @@ JSON array, and a scalar is ``{"text": <source text>, "tag": <resolved tag>,
 "value": <str | bool | null>}`` — `is_scalar` tells a scalar from a mapping.
 
 Used by `ops/config_diff`'s platform-settings
-comparison (ADR-037 §3) and, through `_lib_parse_cache.ConfdReader`,
-by the route generator and every tool that reads conf.d through it (ADR-036
+comparison (ADR-204 §3) and, through `_lib_parse_cache.ConfdReader`,
+by the route generator and every tool that reads conf.d through it (ADR-203
 step 4, #2906).
 
-Loader API (ADR-036 step 4, #2906)
+Loader API (ADR-203 step 4, #2906)
 ----------------------------------
 `load` wraps `run`'s document in a read-only `Tree`; `Tree.value(rel)` is a
 file's content as Python values (`to_python`), `Tree.node(rel)` the tagged
 nodes for a reader that needs the source text (`scalar_text`). A file that
-cannot be read raises `FileUnreadable` — never an empty mapping (ADR-036 §2:
+cannot be read raises `FileUnreadable` — never an empty mapping (ADR-203 §2:
 unreadable is not empty) — and a file no reader selects raises `KeyError`.
 
 `to_python` reads each scalar by its tag and nothing else: `!!str` is the
 string (`yes` stays "yes"), `!!int` an exact `int`, `!!float` a `float`,
 `!!bool` / `!!null` `True` / `False` / `None`, `!!timestamp` a `Timestamp`
 (its text; not a `str`, not a `datetime`). It has no lenient conversion of
-the kind yaml.v3 makes when it decodes into a typed Go field (ADR-036 §2).
+the kind yaml.v3 makes when it decodes into a typed Go field (ADR-203 §2).
 
-Entries (ADR-036 §7 step 9, #3206)
+Entries (ADR-203 §7 step 9, #3206)
 ----------------------------------
 Every mode's document carries `entries`, read here into `Entry` objects:
 `Tree.entries` for tree and file mode, `Listing.entries` for list mode
@@ -336,7 +336,7 @@ def run_files_raw(root: Path | str, items: "list[tuple[str, bytes]]",
             rel.encode("utf-8")
         except UnicodeEncodeError:
             # Not named: a name that is not valid UTF-8 is named only by
-            # da-guard, escaped (ADR-036 step 9; #3961).
+            # da-guard, escaped (ADR-203 step 9; #3961).
             raise ParseTreeError("a path that is not valid UTF-8: batch file mode cannot "
                                  "carry it") from None
     payload = json.dumps([{"path": rel, "input": base64.b64encode(text).decode("ascii")}
@@ -418,7 +418,7 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
         _fault(sub, end)
     if limited and proc.returncode < 0:
         # Ended by a signal under the memory limit it inherited (the
-        # generator container's RLIMIT_DATA of a judgement, ADR-036 §3):
+        # generator container's RLIMIT_DATA of a judgement, ADR-203 §3):
         # the caller's memory limit, not a da-guard defect.
         raise MemoryError(f"da-guard {what} was ended by "
                           f"{_signal_name(-proc.returncode)} under this process's "
@@ -460,7 +460,7 @@ def read_document(raw: bytes, *, check: "Callable[[dict], None] | None" = None,
     """*raw* (parse-tree's stdout) as a document *check* accepts (default
     `check_shape`: tree or file mode) whose `schema` is *schema*. Raises
     ParseTreeError — naming a da-guard older than this tool as such — for
-    anything else: a document wrong anywhere is unusable whole (ADR-036 §2)."""
+    anything else: a document wrong anywhere is unusable whole (ADR-203 §2)."""
     check = check_shape if check is None else check
     wrong_schema, older = False, False
     try:
@@ -472,7 +472,7 @@ def read_document(raw: bytes, *, check: "Callable[[dict], None] | None" = None,
             raise ShapeError(f"schema {got!r}, this reader reads {schema!r}{hint}")
         check(doc)
     except (ValueError, TypeError, KeyError, RecursionError) as e:  # UnicodeDecodeError is a ValueError
-        # ADR-036 §2: a document a reader cannot decode is unusable whole.
+        # ADR-203 §2: a document a reader cannot decode is unusable whole.
         msg = f"da-guard {what} wrote no document this tool can read ({error_text(e)}); nothing of it is used"
         _fault(what.split()[0], "stale" if older else "bad_output")
         if wrong_schema:
@@ -488,7 +488,7 @@ def _signal_name(signum: int) -> str:
         return f"signal {signum}"
 
 
-# ── entries (ADR-036 §7 step 9, #3206) ──────────────────────────────
+# ── entries (ADR-203 §7 step 9, #3206) ──────────────────────────────
 
 #: `role` values, a closed set (pkg/config Role): Go's verdict on a path.
 ROLES = frozenset({"config", "dir", "not_a_file", "unlistable_dir"})
@@ -684,7 +684,7 @@ def _entry_of(e: Any, i: int, mode: str) -> Entry:
                  not_read=not_read, role=role, problem=problem, verdict=verdict)
 
 
-# ── the fail-closed exit (ADR-036 §7 step 9, #3206) ─────────────────
+# ── the fail-closed exit (ADR-203 §7 step 9, #3206) ─────────────────
 
 #: Each `verdict`, in the words the refusal prints.
 VERDICT_WORDS = {
@@ -876,7 +876,7 @@ def _accepts(cmd: list[str], timeout: float) -> bool:
     return proc.returncode == 0
 
 
-# ── loader API (ADR-036 step 4, #2906) ──────────────────────────────
+# ── loader API (ADR-203 step 4, #2906) ──────────────────────────────
 
 @dataclass(frozen=True, repr=False)
 class Timestamp:
@@ -1125,7 +1125,7 @@ def tenant_scope(entries: "Iterable[Entry]", binary: Optional[str] = None,
     return TenantScope(files, tuple(unknown))
 
 
-# ── list API: `parse-tree --list-only` (ADR-036 §7 step 9, #3206) ───────
+# ── list API: `parse-tree --list-only` (ADR-203 §7 step 9, #3206) ───────
 
 @dataclass(frozen=True)
 class Listing:
@@ -1297,7 +1297,7 @@ def _run_names(names: "list[str]", binary: Optional[str],
             # `os.fsdecode`'s lone surrogates: JSON cannot carry the name,
             # and encoding it anyway hands da-guard a different one.
             # Not named: a name that is not valid UTF-8 is named only by
-            # da-guard, escaped (ADR-036 step 9; #3961).
+            # da-guard, escaped (ADR-203 step 9; #3961).
             raise ParseTreeError(f"da-guard {SUBCOMMAND} --list-only --names: a name "
                                  "is not valid UTF-8; JSON cannot carry it") from None
     raw = json.dumps(names, ensure_ascii=False).encode("utf-8")
@@ -1506,7 +1506,7 @@ def threshold_values(items: "Iterable[tuple[str, str]]", binary: Optional[str] =
     return readings
 
 
-# ── path-encoded ConfigMap (#4266, ADR-042) ──────────────────────────
+# ── path-encoded ConfigMap (#4266, ADR-207) ──────────────────────────
 #
 # A ConfigMap is flat, so the deployment assemblies put each conf.d file
 # under a key that encodes its path (`fin/us/_defaults.yaml` ->
@@ -1578,7 +1578,7 @@ CONFD_SPLIT = "confd-split"
 
 def confd_split(config_dir: "Path | str", out_dir: "Path | str", namespace: str,
                 binary: Optional[str] = None, timeout: Optional[float] = None) -> None:
-    """Write *config_dir* as ADR-042's ConfigMap shards into *out_dir*
+    """Write *config_dir* as ADR-207's ConfigMap shards into *out_dir*
     (`configmaps.yaml`, `values.yaml`): one `da-guard confd-split` run.
     Raises as `run` does (`BinaryMissing`, `NotThisDocument` for a da-guard
     older than this tool, `TreeRefused` for a tree it cannot read whole) and

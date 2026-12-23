@@ -107,7 +107,7 @@ func writeTenantFileNotLoadable(w http.ResponseWriter, r *http.Request, e *tenan
 
 // --- the partial-write invariant -------------------------------------
 //
-// #2903 (ADR-036 §4): a partial write — a batch patch (mergePatchYAML), PUT
+// #2903 (ADR-203 §4): a partial write — a batch patch (mergePatchYAML), PUT
 // .../custom-alerts (customalerts.MergeCustomAlerts) — decodes the tenant
 // file into yaml.v3 nodes, edits tenants.<id> and re-encodes the WHOLE file.
 // The route generator only judges the result; it cannot tell a value the
@@ -156,7 +156,7 @@ type partialEdit struct {
 // names is the caller's tenantNamesFor: which other tenants' paths the
 // refusal may name (describePath).
 //
-// The invariant itself is confedit.Verify (ADR-036 §4: the one writer's
+// The invariant itself is confedit.Verify (ADR-203 §4: the one writer's
 // check, shared with `da-guard write`); this maps the edits onto it and its
 // first difference onto the refusal's text.
 func verifyPartialWrite(base, merged []byte, tenantID string, edits []partialEdit, names gitops.TenantNames) error {

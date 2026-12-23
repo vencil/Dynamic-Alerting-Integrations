@@ -207,7 +207,7 @@ class TestRequiredTemplatesExist:
         assert (template_dir / "serviceaccount.yaml").exists()
 
     def test_auth_and_ingress_templates_are_gone(self, template_dir: Path) -> None:
-        """ADR-027 §5：da-portal 不再有自己的 oauth2-proxy Secret 與 Ingress。"""
+        """ADR-305 §5：da-portal 不再有自己的 oauth2-proxy Secret 與 Ingress。"""
         assert not (template_dir / "secret-oauth2proxy.yaml").exists()
         assert not (template_dir / "ingress.yaml").exists()
         assert not (template_dir.parent / "files").exists()
@@ -218,7 +218,7 @@ class TestRequiredTemplatesExist:
 # ──────────────────────────────────────────────────────────────────────────────
 
 class TestNginxConfigmapIsStatic:
-    """nginx configmap 是純靜態設定（ADR-027 §5）；render 層驗證見
+    """nginx configmap 是純靜態設定（ADR-305 §5）；render 層驗證見
     tests/helm/test_portal_static_tier_guard.py。"""
 
     def test_nginx_configmap_reads_no_upstream_value(self, template_dir: Path) -> None:
@@ -245,7 +245,7 @@ class TestDeploymentHasContainers:
         )
 
     def test_deployment_has_no_oauth2_proxy_container(self, template_dir: Path) -> None:
-        """ADR-027 §5：整個部署只有一個 oauth2-proxy，在 tenant-api 的 pod 裡。"""
+        """ADR-305 §5：整個部署只有一個 oauth2-proxy，在 tenant-api 的 pod 裡。"""
         content = (template_dir / "deployment.yaml").read_text(encoding="utf-8")
         assert "oauth2-proxy" not in content
         assert "oauth2Proxy" not in content

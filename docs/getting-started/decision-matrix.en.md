@@ -73,7 +73,7 @@ Does your cluster have kube-prometheus-stack installed?
 
 ## Mixing Paths — Caveats
 
-**A single cluster's Alertmanager must not use both paths for route management simultaneously.** Both paths render routing with `generate-routes`; they differ in how it is loaded: a ConfigMap mount, or the Alertmanager CR's `spec.configSecret`. The Prometheus side (Rule Pack loading) can mix both approaches, but one Alertmanager loads from only one of them. See [ADR-008](../adr/008-operator-native-integration-path.en.md) for details.
+**A single cluster's Alertmanager must not use both paths for route management simultaneously.** Both paths render routing with `generate-routes`; they differ in how it is loaded: a ConfigMap mount, or the Alertmanager CR's `spec.configSecret`. The Prometheus side (Rule Pack loading) can mix both approaches, but one Alertmanager loads from only one of them. See [ADR-403](../adr/403-operator-native-integration-path.en.md) for details.
 
 ---
 
@@ -82,5 +82,5 @@ Does your cluster have kube-prometheus-stack installed?
 | Document | Description |
 |----------|-------------|
 | [Platform Engineer Getting Started](for-platform-engineers.en.md) | Complete onboarding guide |
-| [ADR-008](../adr/008-operator-native-integration-path.en.md) | Dual-path architecture decision |
+| [ADR-403](../adr/403-operator-native-integration-path.en.md) | Dual-path architecture decision |
 | [Operator Integration Guide (Hub)](../integration/prometheus-operator-integration.en.md) | Operator path navigation |

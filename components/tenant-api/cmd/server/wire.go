@@ -1,6 +1,6 @@
 package main
 
-// PR-mode backend bootstrap (ADR-009).
+// PR-mode backend bootstrap (ADR-301).
 //
 // `direct` write-back is the boring default — no platform integration
 // at all. The two PR-mode variants (GitHub PRs, GitLab MRs) each need
@@ -205,7 +205,7 @@ type federationFlags struct {
 }
 
 // wireFederation builds the federation-token Manager backed by the
-// ConfigMap store (ADR-020 §Token). It also returns the
+// ConfigMap store (ADR-404 §Token). It also returns the
 // resolved store namespace so the caller can log where the store
 // actually lives (it may have been derived, not passed explicitly).
 //

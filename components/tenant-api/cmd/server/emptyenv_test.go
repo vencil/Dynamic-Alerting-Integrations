@@ -54,7 +54,7 @@ func TestCheckRBACFlag(t *testing.T) {
 		v        string
 		wantErr  bool
 	}{
-		{explicit: false, v: "", wantErr: false},    // no RBAC path anywhere: accepted; every request is then denied (ADR-027 §7)
+		{explicit: false, v: "", wantErr: false},    // no RBAC path anywhere: accepted; every request is then denied (ADR-305 §7)
 		{explicit: true, v: "", wantErr: true},      // --rbac=
 		{explicit: true, v: "   ", wantErr: true},   // --rbac="   "
 		{explicit: true, v: "/etc/rbac/_rbac.yaml"}, // the chart's form

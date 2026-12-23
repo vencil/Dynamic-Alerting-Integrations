@@ -17,7 +17,7 @@ Give it ~1 minute, then open:
 | 產品 | 開這個 | 你會看到 |
 |---|---|---|
 | **Tenant Manager**（da-portal） | <http://localhost:8081> | 2 個 demo 租戶 + 一個預存的 Saved View；改租戶閾值按 Save 會落一個**真實 git commit** |
-| **Tenant API**（經 oauth2-proxy） | <http://localhost:8080/api/v1/me> | file-based 設定 API（commit-on-write）；API 只在 tenant-api 的 Unix socket 上、經 pod 內 oauth2-proxy 進來（[ADR-027](../docs/adr/027-tenant-api-caller-identity.md) §2）。tenant-api 自己的 port <http://localhost:8083/health> 只有 `/health`、`/ready`、`/metrics` |
+| **Tenant API**（經 oauth2-proxy） | <http://localhost:8080/api/v1/me> | file-based 設定 API（commit-on-write）；API 只在 tenant-api 的 Unix socket 上、經 pod 內 oauth2-proxy 進來（[ADR-305](../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §2）。tenant-api 自己的 port <http://localhost:8083/health> 只有 `/health`、`/ready`、`/metrics` |
 | **產生器容器**（generator） | （無對外 port） | tenant-api 每筆寫入 commit 前問它整棵 conf.d 是否過得了 `generate-routes --validate --strict`（[#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903)）；以 repo root 為 context、從 `generator/Dockerfile` build（Python + PyYAML、git、da-guard、da-crdecode、da-read；三支都從本 checkout 的 Go 建置，[#3530](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3530)），跑本 checkout 的 `scripts/tools`；與 tenant-api 同 uid（10001）、共用 socket volume |
 | **Prometheus** | <http://localhost:9090/alerts> | `MariaDBHighConnectionsCritical` **正在 firing**（紅燈） |
 | **Alertmanager** | <http://localhost:9093> | 同一個 firing 告警，路由到 null receiver |
@@ -97,7 +97,7 @@ Saved View 與群組不在 conf.d：它們是 tenant-api 自己的紀錄，存�
 
 > MariaDB 紅燈是主秀；這是**紅燈背後的企業級安全縱深**——想看就看，是邀請，不是必看。
 
-多租戶聯邦（ADR-020/ADR-028）讓租戶跨叢集互信。隨之而來的攻擊面：一個帶著合法 Service Account 身分、具寫入權的行為者，可能**偷偷抹掉一筆撤銷紀錄**（un-revoke），讓一個「已撤銷但還沒過期」的 token 復活。這種竄改連 workload identity 稽核都看不到——所以需要一個**對帳器（reconciler）**持續比對「離線撤銷日誌 vs. 線上撤銷集合」，任何缺口就亮燈。這就是 **ADR-028 的 tamper-evidence 控制**。
+多租戶聯邦（ADR-404/ADR-406）讓租戶跨叢集互信。隨之而來的攻擊面：一個帶著合法 Service Account 身分、具寫入權的行為者，可能**偷偷抹掉一筆撤銷紀錄**（un-revoke），讓一個「已撤銷但還沒過期」的 token 復活。這種竄改連 workload identity 稽核都看不到——所以需要一個**對帳器（reconciler）**持續比對「離線撤銷日誌 vs. 線上撤銷集合」，任何缺口就亮燈。這就是 **ADR-406 的 tamper-evidence 控制**。
 
 打開 **Grafana**：<http://localhost:3000>
 
@@ -105,7 +105,7 @@ Saved View 與群組不在 conf.d：它們是 tenant-api 自己的紀錄，存�
 - 健康時全部 calm-green：**Tamper status** ✓ Clean、**Reconciler freshness** ✓ Fresh（活的綠色鋸齒，不是 stale）、**Gateway fail-open** ✓ OK、**Coverage integrity** ✓ Intact。
 - 下方的 chaos-scenario 時序圖展示「壞掉長怎樣」（staleness 爬過 1800s、events dropped 上升、tamper > 0）——這裡保持平坦，因為 mock 只發健康的靜止值。
 
-> 🧪 **資料是合成的，儀表板是真的**：`mock-reconciler` 這個小容器每 ~15s 往 pushgateway 推 6 個平台級指標（`last_reconcile_ts` 每次都設成 now，才不會讓 freshness 假性變紅）。**但那張儀表板 JSON 是 production 的正本**——直接從 `k8s/03-monitoring/federation-revocation-dashboard.json` **唯讀掛載**進來，門檻與 alert 對齊都跟正式環境一模一樣，沒有為 demo 改一個字。真正的對帳器（`helm/federation-reconciler`）要接 VictoriaLogs 從真實撤銷日誌算出這些數字——那需要 Kubernetes，不在這個一鍵 laptop demo 範圍內。細節見 **ADR-028**。
+> 🧪 **資料是合成的，儀表板是真的**：`mock-reconciler` 這個小容器每 ~15s 往 pushgateway 推 6 個平台級指標（`last_reconcile_ts` 每次都設成 now，才不會讓 freshness 假性變紅）。**但那張儀表板 JSON 是 production 的正本**——直接從 `k8s/03-monitoring/federation-revocation-dashboard.json` **唯讀掛載**進來，門檻與 alert 對齊都跟正式環境一模一樣，沒有為 demo 改一個字。真正的對帳器（`helm/federation-reconciler`）要接 VictoriaLogs 從真實撤銷日誌算出這些數字——那需要 Kubernetes，不在這個一鍵 laptop demo 範圍內。細節見 **ADR-406**。
 
 ### 🔴 Break it（earned-red：你自己觸發，看它偵測）
 
@@ -138,13 +138,13 @@ bash try-local/chaos.sh <tamper|stale|drift|failopen|heal>
 
 ## 關於身分（dev-only auth bypass）
 
-try-local 與 production 同一個拓樸（[ADR-027](../docs/adr/027-tenant-api-caller-identity.md) §3）：API 只在 tenant-api 的 Unix socket 上，前面是 oauth2-proxy，兩者讀同一份結構化設定檔（`oauth2-proxy/oauth2-proxy.yaml`，與 Helm chart render 的是同一種檔）。差別只在登入：這裡的 oauth2-proxy 對所有請求免登入（`--trusted-ip` 涵蓋所有來源位址），所以沒有 session、不注入身分 header（client 自己帶的同名 header 照樣被清掉），由 tenant-api 的 `--dev-bypass-auth`（**僅限本機**）在 socket 上注入一個 dev 身分物件（`dev@local` / `demo-admins`），瀏覽器才打得開 Tenant Manager。旁路只替 `Host` 是本機名稱的請求補身分（`localhost`、`localhost` 底下的名稱如 `app.localhost`、`127.0.0.1`、`[::1]`）：用區網 IP 或自訂的 hosts 名稱開 portal 會拿到 401。這是為了擋 DNS rebinding——別的網站把自己的網域改解析到 `127.0.0.1` 後，瀏覽器會把它當成同源，但送來的 `Host` 仍是那個網域（ADR-022 §決策 第 5 層；`smoke.sh` 的 2d 檢查它）。portal 經這個 oauth2-proxy 呼叫 API；recipe-preview 沒有網路埠，只在與 tenant-api 共用 volume 的 Unix socket 上服務，由 tenant-api 授權後才問它（ADR-027 §5）。
+try-local 與 production 同一個拓樸（[ADR-305](../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §3）：API 只在 tenant-api 的 Unix socket 上，前面是 oauth2-proxy，兩者讀同一份結構化設定檔（`oauth2-proxy/oauth2-proxy.yaml`，與 Helm chart render 的是同一種檔）。差別只在登入：這裡的 oauth2-proxy 對所有請求免登入（`--trusted-ip` 涵蓋所有來源位址），所以沒有 session、不注入身分 header（client 自己帶的同名 header 照樣被清掉），由 tenant-api 的 `--dev-bypass-auth`（**僅限本機**）在 socket 上注入一個 dev 身分物件（`dev@local` / `demo-admins`），瀏覽器才打得開 Tenant Manager。旁路只替 `Host` 是本機名稱的請求補身分（`localhost`、`localhost` 底下的名稱如 `app.localhost`、`127.0.0.1`、`[::1]`）：用區網 IP 或自訂的 hosts 名稱開 portal 會拿到 401。這是為了擋 DNS rebinding——別的網站把自己的網域改解析到 `127.0.0.1` 後，瀏覽器會把它當成同源，但送來的 `Host` 仍是那個網域（ADR-303 §決策 第 5 層；`smoke.sh` 的 2d 檢查它）。portal 經這個 oauth2-proxy 呼叫 API；recipe-preview 沒有網路埠，只在與 tenant-api 共用 volume 的 Unix socket 上服務，由 tenant-api 授權後才問它（ADR-305 §5）。
 
 同一個網頁也可能操作本機的其他服務，所以：Grafana 的匿名使用者只有 Viewer（看儀表板，不能改儀表板或用 Explore），且只回應 `localhost`，用 `127.0.0.1:3000` 開會被轉到 `localhost:3000`；Prometheus 不開 lifecycle API，改了設定用 `docker compose kill -s SIGHUP prometheus` 重載；只有 portal 與 oauth2-proxy 同一個網路，其他服務連不到 API（`smoke.sh` 的 2e 與 `tests/ops/test_trylocal_rebinding.py` 檢查）。Alertmanager 的 silence 與 Pushgateway 的寫入沒有開關，這類網頁仍能改動它們的 demo 資料；Chrome 的 Local Network Access 會在網頁連本機前先問你。
 
 tenant-api 自己的 port（`EXPOSE_API_PROBE_PORT`，預設 8083）只有 `/health`、`/ready`、`/metrics`；打 API 會 404，帶身分 header 會 400。
 
-> ⚠️ 這個 flag 嚴禁進 production：在 Kubernetes 內啟動會直接 panic，且 lint 禁止它出現在本 repo 的 helm／k8s manifest。細節見 ADR-022。
+> ⚠️ 這個 flag 嚴禁進 production：在 Kubernetes 內啟動會直接 panic，且 lint 禁止它出現在本 repo 的 helm／k8s manifest。細節見 ADR-303。
 
 `demo-admins` 在 `seed/conf.d/_rbac.yaml` 對應 `tenants: ["*"]` 與 `admin`，也就是平台管理員（群組名在兩邊對不上時 Tenant Manager 看不到任何租戶；群組、租戶標記這類平台層級畫面還要求管理員；`docker-compose.yaml` 的 `TA_DEV_BYPASS_GROUPS` 與這份檔案由 `tests/ops/test_trylocal_rbac_bypass_groups.py` 綁在一起）。因此 `/api/v1/me` 回的 `accessible_tenants` 是 `["*"]`；想看到 2 個租戶清單請打 `GET /api/v1/tenants`（這也是 portal Tenant Manager 顯示的來源）。
 
@@ -199,5 +199,5 @@ try-local 跑順了、看對胃口 —— 下一步是評估正式部署到 Kube
     - **Domain Expert** → [Rule Pack 客製與品質治理](../docs/getting-started/for-domain-experts.md)
 - **接上既有 Prometheus** → [BYO Prometheus](../docs/integration/byo-prometheus-integration.md) · [Prometheus Operator](../docs/integration/prometheus-operator-integration.md)
 
-> ⚠️ try-local 用的免登入 oauth2-proxy + `--dev-bypass-auth` + `127.0.0.1`-only binding 是**本機限定**捷徑；production 由 oauth2-proxy 登入後經 Unix socket 注入身分、Helm values 控管（見 [ADR-022](../docs/adr/022-dev-auth-bypass-four-layer-containment.md)）。
+> ⚠️ try-local 用的免登入 oauth2-proxy + `--dev-bypass-auth` + `127.0.0.1`-only binding 是**本機限定**捷徑；production 由 oauth2-proxy 登入後經 Unix socket 注入身分、Helm values 控管（見 [ADR-303](../docs/adr/303-dev-auth-bypass.md)）。
 

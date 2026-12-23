@@ -1,6 +1,6 @@
 // Package logprojection decides which tenants' platform logs Vector copies
 // into their own VictoriaLogs partition, and writes that decision into
-// Vector's configuration (ADR-021 §平台副本與租戶副本, #4212).
+// Vector's configuration (ADR-405 §平台副本與租戶副本, #4212).
 //
 // A tenant is projected when it holds an AccountID in tenant-api's ledger
 // (`_account_registry.yaml`) AND its conf.d config turns `_log_projection` to

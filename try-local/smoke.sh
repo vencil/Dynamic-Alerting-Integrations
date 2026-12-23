@@ -7,13 +7,13 @@
 #   2. The API through oauth2-proxy (:8080/api/v1/me) → HTTP 200 as the dev
 #      identity, even when the client sends identity headers of its own:
 #      oauth2-proxy strips them and tenant-api's dev bypass injects the demo
-#      identity on the Unix-socket plane (ADR-027 §2, §3).
-#   2c. tenant-api's TCP port (:8083) is probes only (ADR-027 §3): /api/v1/me
+#      identity on the Unix-socket plane (ADR-305 §2, §3).
+#   2c. tenant-api's TCP port (:8083) is probes only (ADR-305 §3): /api/v1/me
 #      → 404, any path with an identity header → 400, /health → 200.
 #   2d. /api/v1/me through oauth2-proxy and through the portal with a Host
 #      that is not this machine (what a page re-pointed at 127.0.0.1 by DNS
 #      rebinding sends) → 401: the dev bypass serves only a loopback Host
-#      (ADR-022 layer 5).
+#      (ADR-303 layer 5).
 #   2e. Nothing else on a loopback port acts for a rebinding page (#4843):
 #      Grafana redirects a Host that is not localhost (301) and its anonymous
 #      user cannot create a datasource (403 — one could forward any request
@@ -30,7 +30,7 @@
 #      two run as one uid and share the socket; without it every write the
 #      portal makes answers 503.
 #   4. da-portal :8081/ — Tenant Manager UI served (HTTP 200).
-#   5. Would-fire preview through oauth2-proxy and tenant-api (ADR-027 §5:
+#   5. Would-fire preview through oauth2-proxy and tenant-api (ADR-305 §5:
 #      the recipe-preview container has no port, only a socket shared with
 #      tenant-api): two POST /api/v1/tenants/<id>/recipe-preview for one
 #      threshold recipe on a tenant from check 3 — a value above the
@@ -107,7 +107,7 @@ code="$(curl -s -o /dev/null -w '%{http_code}' "http://${HOST}:${PORTAL_PORT}/ap
 [ "$code" = "200" ] || fail "portal-proxied /api/v1/me (no headers) returned HTTP ${code} (want 200 — dev-bypass must inject identity for the browser path)"
 echo "[smoke] OK: browser path /api/v1/me via portal (dev-bypass injected) 200"
 
-# 2c. tenant-api's own TCP port serves probes only (ADR-027 §3).
+# 2c. tenant-api's own TCP port serves probes only (ADR-305 §3).
 code="$(curl -s -o /dev/null -w '%{http_code}' "http://${HOST}:${PROBE_PORT}/api/v1/me")"
 [ "$code" = "404" ] || fail "tenant-api TCP :${PROBE_PORT}/api/v1/me returned HTTP ${code} (want 404: the API is only behind oauth2-proxy)"
 code="$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Forwarded-Email: dev@local' "http://${HOST}:${PROBE_PORT}/health")"
@@ -119,7 +119,7 @@ echo "[smoke] OK: tenant-api TCP port is probes only (API 404, identity header 4
 # 2d. DNS rebinding: a page on the attacker's name, re-pointed at
 #      127.0.0.1, is same-origin with the API, and the bypass needs no
 #      cookie. Its requests carry the attacker's name as Host; the bypass
-#      must not give them the dev identity (ADR-022 layer 5). Both doors.
+#      must not give them the dev identity (ADR-303 layer 5). Both doors.
 for port in "${API_PORT}" "${PORTAL_PORT}"; do
   code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.invalid' "http://${HOST}:${port}/api/v1/me")"
   [ "$code" = "401" ] || fail ":${port}/api/v1/me with Host rebind.invalid returned HTTP ${code} (want 401: the dev bypass serves only a loopback Host)"

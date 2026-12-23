@@ -309,7 +309,7 @@ def test_a_self_check_that_writes_without_end_is_stopped_by_the_file_limit(rig):
 
 def test_a_self_check_runs_under_the_judgement_memory_limit(rig):
     """RLIMIT_DATA of a self-check is --memory-limit-bytes, the one a
-    judgement's Go programs run under (ADR-036 §3's budget): the shim passes
+    judgement's Go programs run under (ADR-203 §3's budget): the shim passes
     on to the real program only when `ulimit -d` is that limit."""
     rig.strike(f"da-read {SELF_CHECK_ARG['da-read']} datalimit")
     with rig.service("datalimit") as svc:

@@ -246,7 +246,7 @@ class TestPssLabelRule:
         assert all("ns/?" in x for x in out)
 
     def test_no_da_crdecode_is_a_caller_error_not_silent(self, monkeypatch, tmp_path):
-        """#3206 (ADR-036 §12): the manifests are read as kubectl reads them
+        """#3206 (ADR-203 §12): the manifests are read as kubectl reads them
         (da-crdecode). Without it there is no reading — a caller error (exit
         2), never a silent empty result and never a PyYAML reading."""
         monkeypatch.setenv("DA_CRDECODE_BINARY", str(tmp_path / "no-such-da-crdecode"))

@@ -110,7 +110,7 @@ func TestCreateFederationToken_LogsAllocationIsIdempotent(t *testing.T) {
 // TestCreateFederationToken_DefaultCapabilityIsMetrics: a body WITHOUT a
 // capability field issues the unchanged metrics token — no account_id, and the
 // serialised record carries NEITHER a `capability` nor an `account_id` key, so
-// it is byte-identical to the pre-ADR-021 shape (struct docstring L34-36;
+// it is byte-identical to the pre-ADR-405 shape (struct docstring L34-36;
 // CodeRabbit follow-up — toFederationTokenRecord must not echo
 // Capability:"metrics").
 func TestCreateFederationToken_DefaultCapabilityIsMetrics(t *testing.T) {
@@ -136,7 +136,7 @@ func TestCreateFederationToken_DefaultCapabilityIsMetrics(t *testing.T) {
 	// Byte-level back-compat: re-decode the `record` object into a raw map and
 	// assert the metrics-plane keys are ABSENT (omitempty dropped them), not
 	// merely zero-valued. This is the contract toFederationTokenRecord must hold
-	// — a metrics record renders exactly as a pre-ADR-021 client expects.
+	// — a metrics record renders exactly as a pre-ADR-405 client expects.
 	var rawResp struct {
 		Record map[string]json.RawMessage `json:"record"`
 	}
@@ -144,10 +144,10 @@ func TestCreateFederationToken_DefaultCapabilityIsMetrics(t *testing.T) {
 		t.Fatalf("unmarshal raw: %v", err)
 	}
 	if _, present := rawResp.Record["capability"]; present {
-		t.Errorf("metrics record JSON unexpectedly contains a 'capability' key (breaks pre-ADR-021 shape): %s", w.Body.String())
+		t.Errorf("metrics record JSON unexpectedly contains a 'capability' key (breaks pre-ADR-405 shape): %s", w.Body.String())
 	}
 	if _, present := rawResp.Record["account_id"]; present {
-		t.Errorf("metrics record JSON unexpectedly contains an 'account_id' key (breaks pre-ADR-021 shape): %s", w.Body.String())
+		t.Errorf("metrics record JSON unexpectedly contains an 'account_id' key (breaks pre-ADR-405 shape): %s", w.Body.String())
 	}
 }
 

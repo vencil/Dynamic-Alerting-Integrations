@@ -610,7 +610,7 @@ kubectl scale deployment prometheus-server --replicas=0 -n monitoring
 
 #### `_defaults.yaml` metric-split 為什麼留到 Phase 4 之後
 
-metric-split 指把一群租戶共用的閾值移到共同上層目錄的 `_defaults.yaml`，讓租戶沿目錄繼承（[ADR-017 §12](../adr/017-defaults-yaml-inheritance-dual-hash.md)）。**故意不在 Phase 2/3 啟用**：
+metric-split 指把一群租戶共用的閾值移到共同上層目錄的 `_defaults.yaml`，讓租戶沿目錄繼承（[ADR-201 §12](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)）。**故意不在 Phase 2/3 啟用**：
 
 - **Phase 2 shadow** 期間：客戶在分辨「是新系統 noise 還是 _defaults 設計疏漏」，雙重變因不可控
 - **Phase 3 cutover** 期間：cutover 已是高風險窗口，再疊加 metric-split 啟用會讓 incident root cause 難判

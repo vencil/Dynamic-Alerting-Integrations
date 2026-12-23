@@ -332,7 +332,7 @@ func TestPreviewRecipe_Unauthorized(t *testing.T) {
 
 func TestPreviewRecipe_NoRulesDenies(t *testing.T) {
 	t.Parallel()
-	// There is no open mode (ADR-027 §7): path-less and configured-but-empty
+	// There is no open mode (ADR-305 §7): path-less and configured-but-empty
 	// _rbac.yaml both answer 403 before the container is asked.
 	for name, yaml := range map[string]string{"path-less": "", "empty": "groups: []\n"} {
 		t.Run(name, func(t *testing.T) {

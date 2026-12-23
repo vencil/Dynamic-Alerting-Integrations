@@ -23,7 +23,7 @@ const msgCrossOriginRefused = "cross-origin request refused: a browser sent this
 // attribute: lax still sends it from a sibling subdomain (same-site), none
 // from any site, an unset attribute from any site in Firefox and Safari (as
 // lax in Chromium), and try-local's dev bypass needs no cookie at all. No trusted-origin setting: the portal is served from the
-// same origin as /api/ (ADR-027 §5), and no other browser caller exists.
+// same origin as /api/ (ADR-305 §5), and no other browser caller exists.
 //
 // It runs before routing, so a refused request to a path no route serves is
 // a 403 too, never a 404: the answer says nothing about which routes exist.

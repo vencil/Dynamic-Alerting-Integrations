@@ -22,7 +22,7 @@ that already pin them, every one by digest —
                                        (Federation E2E)
 
 The two deployed refs come from check_image_refs_resolve.discover_refs, which
-reads k8s/ and helm/ values the way kubectl / Helm do (da-crdecode, ADR-036
+reads k8s/ and helm/ values the way kubectl / Helm do (da-crdecode, ADR-203
 §12): `refs`, `am-image` and `sync` need $DA_CRDECODE_BINARY, or run under
 scripts/ops/with_da_binaries.sh.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """check_planning_status_sync.py — CI-time PR-trailer ↔ frontmatter sync check (warn-only).
 
-Implements [ADR-019](docs/adr/019-planning-ssot.md) Layer 3 (Active CI Sync Check)
+Implements [ADR-501](docs/adr/501-one-source-for-planning-items.md) Layer 3 (Active CI Sync Check)
 + [#379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) chunk 2b
 deliverable.
 
@@ -23,7 +23,7 @@ What it does
    - Verify the entry's `pr_ref:` is set to the **current PR number** (when
      provided via ``--pr-number``).
 
-3. Per [ADR-019 §第三層](docs/adr/019-planning-ssot.md#第三層ci-狀態同步檢查) the default
+3. Per [ADR-501 §第三層](docs/adr/501-one-source-for-planning-items.md#第三層ci-狀態同步檢查) the default
    behaviour is **soft-warn**: print findings to stderr, exit 0 so CI shows a
    yellow neutral check rather than a red block. Soft-warn is the settled
    decision for CI, not a rollout phase. `--strict` upgrades to hard-fail
@@ -88,7 +88,7 @@ if hasattr(sys.stdout, "reconfigure"):
     except (AttributeError, OSError):
         pass
 
-# Per ADR-019 §實作注意事項: `\b` word-boundary anchored + only the
+# Per ADR-501 §實作注意事項: `\b` word-boundary anchored + only the
 # three live namespaces. (Legacy `TD-NN` / `HA-NN` / `REG-NN` are intentionally
 # excluded — they have to be translated to `TRK-NNN` via planning-id-mapping.md
 # before a Resolves/Closes/Fixes trailer is meaningful.)
@@ -213,7 +213,7 @@ def validate_sync(
     *,
     pr_number: Optional[str] = None,
 ) -> List[ValidationIssue]:
-    """Apply the three sync rules per ADR-019 §第三層."""
+    """Apply the three sync rules per ADR-501 §第三層."""
     issues: List[ValidationIssue] = []
     for h in hits:
         entry = find_entry_by_id(h.id, entries)
@@ -311,7 +311,7 @@ def _emit_gha_warnings(issues: List[ValidationIssue], stream=None) -> None:
 
 def main() -> int:
     ap = ToolArgumentParser(
-        description="Validate PR trailers ↔ planning frontmatter sync (ADR-019, CI status-sync layer).",
+        description="Validate PR trailers ↔ planning frontmatter sync (ADR-501, CI status-sync layer).",
     )
     ap.add_argument(
         "--base",

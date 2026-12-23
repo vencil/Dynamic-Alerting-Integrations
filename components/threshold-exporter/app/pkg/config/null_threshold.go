@@ -30,7 +30,7 @@ package config
 // downstream "does this layer write the key" question then sees the key as
 // absent, which is what the ruling says it is.
 //
-// ⚠️ RESERVED (`_`-prefixed) KEYS ARE NOT DROPPED. For them ADR-017's null
+// ⚠️ RESERVED (`_`-prefixed) KEYS ARE NOT DROPPED. For them ADR-201's null
 // is a real instruction — "delete the inherited value", so the tenant gets
 // the platform default — honoured by mergeInto on the walker and, on
 // /metrics, by reservedNullMarker: the null stays in the body as a marker,

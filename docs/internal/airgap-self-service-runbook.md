@@ -2,8 +2,8 @@
 
 > 適用：受測遷移方環境 **air-gapped 或受限 egress**、且**無法提供我方現場彈性**、
 > **資料/內容不得出關**。本 runbook 讓對方領域專家（SME）在其環境內**完全自助**跑
-> ADR-030 決策層驗證（fault-waveform 注入 → catch-rate → 三態 verdict），全程資料不出。
-> 承 [ADR-030](../adr/030-decision-layer-migration-validation.md)、[waveform 擷取 SOP](waveform-elicitation-sop.md)。
+> ADR-109 決策層驗證（fault-waveform 注入 → catch-rate → 三態 verdict），全程資料不出。
+> 承 [ADR-109](../adr/109-fault-injection-validation-of-alert-rules.md)、[waveform 擷取 SOP](waveform-elicitation-sop.md)。
 
 ## 0. 核心原理：harness 過去找資料，不是資料出來找 harness
 
@@ -85,7 +85,7 @@ exit 1）／**INDETERMINATE**（漏接被聚合規則剝 label 遮蔽、exit 1�
 另揭露（不改 verdict、供調規則）：`early_onset_fire`（規則過度敏感、故障成形前就叫）、
 `flapping_suspected`（fire↔resolve 斷續震盪）、`alerts_per_series`（每條 series 同時開火幾筆告警）與 `fanout_series_injected`（注入的 fan-out series 數）、
 `episode_class_catch_rate`（按「故障事件 × 告警類別」計的接住比率；門檻仍按每個必叫變體計，
-見 ADR-030 §7）。
+見 ADR-109 §7）。
 
 ⚠️ **verdict 不是安全保證**：只涵蓋 injected fault set，對未注入 long tail 零保證，單獨
 **不得**當 cutover go-signal（見報告 scope disclaimer）。
@@ -102,7 +102,7 @@ catch 了也無意義（同義反覆）。正確做法：
 - 該故障類**標為「工具邊界外」**，走**人工邏輯審查**（比照合規類 carve-out 的 dual-control），
   在報告外以人工紀錄，**不**假裝計入 catch-rate。
 - 這是誠實限制、非失敗：製造-oracle 只驗「注得出的已知失效模式」；驗不到的顯性列出、
-  不靜默漂綠（承 ADR-030 §防止誤判可以切換的護欄 第 2 道：未驗的範圍要明列）。
+  不靜默漂綠（承 ADR-109 §防止誤判可以切換的護欄 第 2 道：未驗的範圍要明列）。
 
 ## 6. 出關（三選一，遞減）
 

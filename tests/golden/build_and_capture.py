@@ -14,7 +14,7 @@ builds one from this checkout).
 
 The scenarios exercise the deep_merge / inheritance rules listed in
 test_merge_parity.py's module docstring so the Go port can verify
-byte-for-byte parity. They do NOT cover every ADR-017 clause. #1550's
+byte-for-byte parity. They do NOT cover every ADR-201 clause. #1550's
 reserved-key null deletion, nested-null and canonical-JSON escaping rows
 are scenarios 11-13 below, and #2371's YAML date / `!!binary` values and
 non-string mapping keys are 17-19, and #2415's int / float values
@@ -313,7 +313,7 @@ def s_null_body():
 # green on both legs and reddens only this scenario on the new one.
 #
 # ⛔ RECORDS the behaviour, does not ENDORSE it. Whether the siblings belong
-# in the effective config is open — ADR-017's worked example annotates
+# in the effective config is open — ADR-201's worked example annotates
 # `_routing_defaults.group_wait` as inherited, which reads the other way.
 #
 # ⚠️ NOT GUARDED: nothing asserts this fixture keeps its shape. Deleting the
@@ -425,9 +425,9 @@ def s_canonical_json_escaping():
 """)
 
 
-# Scenario 12: a NESTED null under an inherited reserved key (ADR-017
+# Scenario 12: a NESTED null under an inherited reserved key (ADR-201
 # §4). deep_merge deletes on null only when the key itself is `_`-prefixed
-# (ADR-017 §4, reserved keys); the sub-keys here sit one level under
+# (ADR-201 §4, reserved keys); the sub-keys here sit one level under
 # the reserved key and are not `_`-prefixed. So:
 #   inherited_list / inherited_str   inherited from `defaults:`, nulled here
 #                             -> the inherited value is RETAINED
@@ -457,7 +457,7 @@ def s_canonical_json_escaping():
 # (layers.TenantBlock + routingpolicy.Resolve), so `_routing` bought nothing
 # here that any reserved key does not. `_x` was picked because no code path special-cases
 # it: both merges carry it through like any `_` key, and da-guard reports
-# nothing for it. What ADR-017 says a `_routing` null does to the generated
+# nothing for it. What ADR-201 says a `_routing` null does to the generated
 # route is the route generator's plane (_grar_merge.py), which neither merge
 # runs and this oracle does not cover.
 def s_reserved_nested_null():
@@ -622,7 +622,7 @@ def s_yaml_date():
 """)
 
 
-# Scenario 18 was `!!binary` values (their UTF-8 text, #2371). Since ADR-036
+# Scenario 18 was `!!binary` values (their UTF-8 text, #2371). Since ADR-203
 # step 6 (#3206) every plane refuses a file holding `!!binary` (parse-tree's
 # tag_not_allowed), so there is no value to describe; the scenario is gone
 # (pkg/config parse_verdict_test.go pins the refusal).

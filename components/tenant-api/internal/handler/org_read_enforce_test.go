@@ -1,6 +1,6 @@
 package handler
 
-// ADR-027 §7 — read/visibility-plane org-scope harness.
+// ADR-305 §7 — read/visibility-plane org-scope harness.
 //
 // P4c closes the read-only IDOR/enumeration-oracle: a caller who knows another
 // org's tenant id could GET /api/v1/tenants/{id} (and /diff, /validate,
@@ -14,7 +14,7 @@ package handler
 // route-independent: this file pins the middleware decision with a sentinel
 // (was the request let through?) across the caller × labeling matrix,
 // plus two real-handler e2e groundings — GetTenant (the primary IDOR) and
-// PreviewRecipe (the read gate before the recipe-preview container, ADR-027 §5). The route-manifest
+// PreviewRecipe (the read gate before the recipe-preview container, ADR-305 §5). The route-manifest
 // tests (cmd/server/routes_test.go) pin the set of GET paths and hold the
 // gate each one is declared with to the route table's Gate for it; they do
 // not exercise the mounted middleware; this file pins what that middleware
@@ -111,7 +111,7 @@ func TestOrgReadGate_MiddlewareMatrix(t *testing.T) {
 		{"labeled_member_allow", orgReadRBACYAML, orgReadTenantIn, orgReadMemberOrg, http.StatusOK, true},
 		// labeled cross-org: denied.
 		{"labeled_crossorg_deny", orgReadRBACYAML, orgReadTenantOut, orgReadMemberOrg, http.StatusForbidden, false},
-		// unlabeled tenant: an org-scoped rule grants nothing on it (ADR-027 §7).
+		// unlabeled tenant: an org-scoped rule grants nothing on it (ADR-305 §7).
 		{"unlabeled_deny", orgReadRBACYAML, orgReadTenantUnlabeled, orgReadMemberOrg, http.StatusForbidden, false},
 		// caller carries no org claim on a labeled tenant → denied.
 		{"labeled_noclaim_deny", orgReadRBACYAML, orgReadTenantIn, "", http.StatusForbidden, false},
@@ -175,7 +175,7 @@ func TestOrgReadGate_ScopeDeniedRecordsOrgAxis(t *testing.T) {
 // TestOrgReadGate_LabeledMismatchCountedOnce: a labeled cross-org read is a
 // decision the org axis denied — the rule matched the caller and the tenant
 // and grants read, and only its org-scope failed — so it is counted, once,
-// on axis="org" (ADR-027 §7: every scope denial counts, not only unlabeled
+// on axis="org" (ADR-305 §7: every scope denial counts, not only unlabeled
 // ones).
 func TestOrgReadGate_LabeledMismatchCountedOnce(t *testing.T) {
 	t.Parallel()
@@ -234,7 +234,7 @@ func TestOrgReadGate_GetTenantIDORClosed(t *testing.T) {
 }
 
 // TestOrgReadGate_RecipePreview: POST /tenants/{id}/recipe-preview is
-// org-aware via the same read middleware (ADR-027 §5 — tenant-api decides
+// org-aware via the same read middleware (ADR-305 §5 — tenant-api decides
 // before it asks the recipe-preview container, which reads no identity), so a
 // cross-org preview is refused 403 and the container is never asked, while a
 // same-org caller gets the verdict.

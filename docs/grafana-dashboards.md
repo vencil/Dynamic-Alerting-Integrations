@@ -25,9 +25,9 @@ Dynamic Alerting 提供六份運維導向的 Dashboard：
 | **Dynamic Alerting — Platform Overview** | 平台整體健康度、Tenant 狀態、Threshold 分佈 | Platform Engineer / NOC |
 | **Fleet Threshold Distribution** | 跨租戶閾值**數值**分布 + 統計離群偵測（平台治理視角） | Platform Engineer / SRE |
 | **Shadow Monitoring Progress** | Migration 期間舊新 Rule 收斂進度 | SRE / Migration Lead |
-| **Federation Revocation Reconciler** | Federation 撤銷 un-revoke 偵測（ADR-028）健康度、chaos-4 場景視圖 | Platform Engineer / SRE / Security |
-| **Federation Audit — Tenant Federation** | 聯邦資料面稽核：請求速率／拒絕分層／per-tenant 佔用（ADR-020） | Platform Engineer / SRE |
-| **Tenant Log Query — Federation** | 租戶日誌查詢面：查詢速率／延遲 P95／拒絕率（ADR-021，victorialogs mode） | Platform Engineer / SRE |
+| **Federation Revocation Reconciler** | Federation 撤銷 un-revoke 偵測（ADR-406）健康度、chaos-4 場景視圖 | Platform Engineer / SRE / Security |
+| **Federation Audit — Tenant Federation** | 聯邦資料面稽核：請求速率／拒絕分層／per-tenant 佔用（ADR-404） | Platform Engineer / SRE |
+| **Tenant Log Query — Federation** | 租戶日誌查詢面：查詢速率／延遲 P95／拒絕率（ADR-405，victorialogs mode） | Platform Engineer / SRE |
 
 ### 內建 vs. Operator 自選匯入（定位）
 
@@ -36,7 +36,7 @@ Dynamic Alerting 提供六份運維導向的 Dashboard：
 | 交付方式 | Dashboard | 動機 |
 |----------|-----------|------|
 | **內建（auto-provision）** | **MariaDB Overview**（uid `mariadb-overview`；只存在於 ConfigMap embed、無 standalone JSON，故不列本文目錄） | Showcase 首屏：平台 apply 完第一眼就能看到被監控資料庫的健康度（up／連線數／QPS／InnoDB buffer pool），也是 try-local 一鍵體驗的告警紅燈落點 |
-| **內建（auto-provision）** | **Federation Revocation Reconciler**（本文 Dashboard 4，方法 C） | 安全告警觀測面：un-revoke 偵測（[ADR-028](./adr/028-federation-revocation-tamper-evidence.md)）的七條平台告警隨平台出貨，pager 響起當下就要有對應的現場視圖——不應依賴 operator 記得手動匯入 |
+| **內建（auto-provision）** | **Federation Revocation Reconciler**（本文 Dashboard 4，方法 C） | 安全告警觀測面：un-revoke 偵測（[ADR-406](./adr/406-detecting-a-silently-undone-federation-token-revocation.md)）的七條平台告警隨平台出貨，pager 響起當下就要有對應的現場視圖——不應依賴 operator 記得手動匯入 |
 | **Operator 自選（方法 A / B）** | 其餘五份：Dashboard 1（Platform Overview）、2（Shadow Monitoring）、3（Fleet Threshold Distribution）、5（Federation Audit）、6（Tenant Log Query） | 按需採用：Shadow 只在 migration 期間有意義（cutover 後即移除）、Fleet 治理視角在租戶數少時參考價值有限、Dashboard 5／6 只在啟用對應聯邦面時才有資料；且不少環境接自營 Grafana 而非出廠這台——預設全塞只會產生 no-data 空版面 |
 
 ---
@@ -307,11 +307,11 @@ Tukey fences 需要分布**有離散度**才準。有兩種常見情形會讓它
 
 ## Dashboard 4: Federation Revocation Reconciler
 
-> **檔案：** `k8s/03-monitoring/federation-revocation-dashboard.json` · **uid：** `federation-revocation` · **來源：** [#1002](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1002)（[ADR-028](./adr/028-federation-revocation-tamper-evidence.md) §偵測主體 / [#924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/924)）
+> **檔案：** `k8s/03-monitoring/federation-revocation-dashboard.json` · **uid：** `federation-revocation` · **來源：** [#1002](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1002)（[ADR-406](./adr/406-detecting-a-silently-undone-federation-token-revocation.md) §偵測主體 / [#924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/924)）
 
 ### 動機
 
-[ADR-028](./adr/028-federation-revocation-tamper-evidence.md) 的 federation-reconciler（`_federation_revocation_reconciler.py`）週期性對帳撤銷事件日誌與 live 撤銷集，偵測 **un-revoke**（有寫入權的攻擊者把未過期的撤銷偷偷刪掉），並用 `/metrics`（job=`federation-reconciler`, port 9099）暴露十一個**平台全域、零 label** 指標。這些指標先前只有告警在消費、沒有運維視圖。本 Dashboard 就是那個「**現場視圖**」——把 [runbook](internal/federation-revocation-reconciler-runbook.md) 的五個 chaos 驗證場景排成一頁，panel 閾值**與七個平台告警 1:1 對齊**（見下方對照），讓 Dashboard 與 pager 對「什麼叫壞」有一致定義。
+[ADR-406](./adr/406-detecting-a-silently-undone-federation-token-revocation.md) 的 federation-reconciler（`_federation_revocation_reconciler.py`）週期性對帳撤銷事件日誌與 live 撤銷集，偵測 **un-revoke**（有寫入權的攻擊者把未過期的撤銷偷偷刪掉），並用 `/metrics`（job=`federation-reconciler`, port 9099）暴露十一個**平台全域、零 label** 指標。這些指標先前只有告警在消費、沒有運維視圖。本 Dashboard 就是那個「**現場視圖**」——把 [runbook](internal/federation-revocation-reconciler-runbook.md) 的五個 chaos 驗證場景排成一頁，panel 閾值**與七個平台告警 1:1 對齊**（見下方對照），讓 Dashboard 與 pager 對「什麼叫壞」有一致定義。
 
 > **為何沒有 `$tenant` 變數？** 十一個指標都是平台全域、無 tenant label（un-revoke 偵測是平台級控制，非 per-tenant）——因此本 Dashboard 不需要、也沒有租戶下拉選單。
 
@@ -346,7 +346,7 @@ da-tools grafana-import \
 | 頂列 | **Coverage integrity** | `federation_revocation_events_dropped` | ✓ Intact (0) | 🟡 Schema drift (>0)＝覆蓋被侵蝕 |
 | 第二列 | **Revoked-set contract — file** | `federation_revocation_live_set_rejected_lines` | ✓ Conforming (0) | 🔴 Set not loading (>0)＝gateway 拒載整份撤銷集，**此後發出的撤銷都沒生效**；Tamper status **不會**顯示它（那比對的是檔案，檔案裡有新撤銷） |
 | 第二列 | **Revoked-set reload — gateway** | `federation_gateway_revoked_set_reload_rejected` | ✓ Loading (0) | 🔴 Reload refused (>0)＝gateway 自己記錄的拒載；⛔ **冷啟動**：pod 首次載入就撞到＝該 worker 完全沒有撤銷集（fail-open 姿態）。與左邊那格觀測**不同平面**（兩端讀的是同一 ConfigMap 的不同 kubelet 投影），任一格可單獨非零 |
-| 第二列 | **Revoked-set — MISSING** | `federation_gateway_revoked_set_missing` | ✓ Present (0) | 🔴 Absent — file gone (>0)＝檔案**不見了**。gateway 當下擋什麼依 `revokedSet.onMissing`（[#996](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/996)）：預設 `keep` 下曾載入過的 worker 沿用最後一份撤銷集（與左邊兩格同為「凍結在舊集合」）；從沒載入過的 worker（pod 啟動時檔案就不在）或 `allow` 則**手上什麼都沒有**，每個已撤銷 token 都被放行至 TTL；`deny` 下那種 worker 對請求回 503。gateway 的 warn 後半句寫出是哪一種。成因＝ADR-028 §相鄰破口 點名的刪／卸載 projected key，或 namespace 錯配（[#1313](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1313)：ConfigMap 是 namespace-scoped，volume 只解析得到 gateway **自己 namespace** 的那個）。⚠️ **[#1316](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1316) 起有兩個產生者**：Envoy 容器（請求路徑觸發，閒置的 gateway 永遠不報）與 `federation-store-preflight` init container（**每次 pod 啟動發一次**，訊息直接寫出要修的 namespace）。preflight 那一列是單發樣本 ⇒ 本格與告警都可能在掛載仍然錯的情況下回落到 0 |
+| 第二列 | **Revoked-set — MISSING** | `federation_gateway_revoked_set_missing` | ✓ Present (0) | 🔴 Absent — file gone (>0)＝檔案**不見了**。gateway 當下擋什麼依 `revokedSet.onMissing`（[#996](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/996)）：預設 `keep` 下曾載入過的 worker 沿用最後一份撤銷集（與左邊兩格同為「凍結在舊集合」）；從沒載入過的 worker（pod 啟動時檔案就不在）或 `allow` 則**手上什麼都沒有**，每個已撤銷 token 都被放行至 TTL；`deny` 下那種 worker 對請求回 503。gateway 的 warn 後半句寫出是哪一種。成因＝ADR-406 §相鄰破口 點名的刪／卸載 projected key，或 namespace 錯配（[#1313](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1313)：ConfigMap 是 namespace-scoped，volume 只解析得到 gateway **自己 namespace** 的那個）。⚠️ **[#1316](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1316) 起有兩個產生者**：Envoy 容器（請求路徑觸發，閒置的 gateway 永遠不報）與 `federation-store-preflight` init container（**每次 pod 啟動發一次**，訊息直接寫出要修的 namespace）。preflight 那一列是單發樣本 ⇒ 本格與告警都可能在掛載仍然錯的情況下回落到 0 |
 | Row 1 | **Reconciler staleness / error rate / events checked** | staleness（含 1800 線）、`rate(...reconcile_errors_total[5m])`、`..._events_checked` | staleness 鋸齒近 0、error rate 平 0 | staleness 攀升＋error rate >0＝fail-closed |
 | Row 2 | **Events dropped / erosion ratio** | `..._events_dropped`、`dropped / clamp_min(checked + dropped, 1)` | 皆 0 | >0＝schema-drift；ratio 用 `clamp_min` 防 0/0=NaN |
 | Row 3 | **Gateway read failures** | `federation_gateway_revocation_load_errors`（含 >0 線） | 平 0 | >0＝讀不到撤銷清單（沿用前一份）；近 `for:2m` 邊界震盪＝拍頻 |
@@ -371,17 +371,17 @@ da-tools grafana-import \
 
 panel 閾值照 [rule-pack-platform.yaml](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/rule-pack-platform.yaml)（平台 pack 來源；部署副本 `configmap-rules-platform.yaml` 由它生成）裡的撤銷告警（`FederationRevocation*`／`FederationGateway*Revo*`）畫；兩邊沒有測試比對，門檻、`for`、severity 以規則檔為準。⛔ 這幾條的差別在**執行面手上還有什麼**：`FederationGatewayRevocationLoadFailure`（讀不到）與 `FederationRevocationLiveSetRejected`、`FederationGatewayRevokedSetReloadRejected`（讀到了但被拒絕）姿態相同——都沿用前一份撤銷集，沒有多放行任何東西，但**此後發出的撤銷都沒生效**（拒絕那一對 `for:10m` ＝一個 reconcile 週期 300s 再加等量餘裕；此條件是持久性的，窗開長不花成本）。例外是冷啟動：worker 首次載入就失敗時沒有前一份可沿用，執行的是空集合。`FederationGatewayRevokedSetMissing` 則是唯一會把執行面**清空**的那條：檔案不見了，每個已撤銷 token 都被放行至 TTL——所以是 critical 而非 `LoadFailure` 的 warning，因為曝險是**進行中**而非**凍結**（#1236）。IR 步驟見 [runbook](internal/federation-revocation-reconciler-runbook.md)。
 
-⛔ **#1238 之後，「panel 與 pager 同一數值」只剩門檻相同，觸發語意不再相同——看板綠而 pager 紅是預期行為，不是矛盾。** `TamperSuspected` / `RevokedSetReloadRejected` / `RevokedSetMissing` 三條已改為**鎖存**（`max_over_time(...[1h]) > 0`）：panel 畫的是**原始 gauge＝此刻狀態**，會在下一輪對帳（300s）就回到 0；告警畫的是**過去 1 小時內是否曾經非零**，因此最多會在 gauge 歸零後續燒約 1 小時。上表那三條的 `for:` 也不再是過濾器（鎖存之下單一取樣即滿足），只是延遲。**值班時看板全綠不足以判定 pager 是誤報**——請改看告警本身的 `ACTIVE SINCE` 與 runbook 對應章節。原因（三個 gauge 都每輪重算，有界事件撐不到自己的 `for:`）見 [ADR-028 §鎖存告警](adr/028-federation-revocation-tamper-evidence.md)。
+⛔ **#1238 之後，「panel 與 pager 同一數值」只剩門檻相同，觸發語意不再相同——看板綠而 pager 紅是預期行為，不是矛盾。** `TamperSuspected` / `RevokedSetReloadRejected` / `RevokedSetMissing` 三條已改為**鎖存**（`max_over_time(...[1h]) > 0`）：panel 畫的是**原始 gauge＝此刻狀態**，會在下一輪對帳（300s）就回到 0；告警畫的是**過去 1 小時內是否曾經非零**，因此最多會在 gauge 歸零後續燒約 1 小時。上表那三條的 `for:` 也不再是過濾器（鎖存之下單一取樣即滿足），只是延遲。**值班時看板全綠不足以判定 pager 是誤報**——請改看告警本身的 `ACTIVE SINCE` 與 runbook 對應章節。原因（三個 gauge 都每輪重算，有界事件撐不到自己的 `for:`）見 [ADR-406 §鎖存告警](adr/406-detecting-a-silently-undone-federation-token-revocation.md)。
 
 ---
 
 ## Dashboard 5: Federation Audit — Tenant Federation
 
-> **檔案：** `k8s/03-monitoring/federation-audit-dashboard.json` · **uid：** `federation-audit` · **來源：** [#511](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/511)（[ADR-020](./adr/020-tenant-federation.md) 聯邦資料面稽核）
+> **檔案：** `k8s/03-monitoring/federation-audit-dashboard.json` · **uid：** `federation-audit` · **來源：** [#511](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/511)（[ADR-404](./adr/404-tenants-pull-their-own-metrics-back.md) 聯邦資料面稽核）
 
 ### 動機
 
-租戶聯邦（[ADR-020](./adr/020-tenant-federation.md)）資料面的稽核視圖。全部 panel 都從**同一個** counter 導出：`tenant_federation_requests_total{tenant, status}`，由 `helm/federation-gateway` 的 audit-metrics sidecar（Vector）從 Envoy audit access log 產生。status enum 六值全 dashboard 固定配色（`ok` 綠／`client_aborted` 藍／`rate_limited` 黃／`auth_failed` 橘／`bad_request` 淺橘／`backend_error` 紅），各 panel 間可直接互相對照。無 template 變數；時間範圍預設 `now-6h`。
+租戶聯邦（[ADR-404](./adr/404-tenants-pull-their-own-metrics-back.md)）資料面的稽核視圖。全部 panel 都從**同一個** counter 導出：`tenant_federation_requests_total{tenant, status}`，由 `helm/federation-gateway` 的 audit-metrics sidecar（Vector）從 Envoy audit access log 產生。status enum 六值全 dashboard 固定配色（`ok` 綠／`client_aborted` 藍／`rate_limited` 黃／`auth_failed` 橘／`bad_request` 淺橘／`backend_error` 紅），各 panel 間可直接互相對照。無 template 變數；時間範圍預設 `now-6h`。
 
 ### 部署
 
@@ -409,7 +409,7 @@ da-tools grafana-import \
 | 頂列 | **Backend Errors /s (5m)**（Stat） | `sum(rate(...{status="backend_error"}[5m]))` | 儲存後端 5xx——**平台故障、非租戶被拒**；紅 ≥0.05 req/s |
 | Row 1 | **Request Rate by Status**（TimeSeries, stacked） | `sum by(status) (rate(...[5m]))` | 依 status enum 疊圖看流量組成 |
 | Row 1 | **Requests by Status (1h)**（PieChart, donut） | `sum by(status) (increase(...[1h]))` | 近 1 小時各 status 佔比 |
-| Row 2 | **3-Layer Rejection Rate**（TimeSeries） | 三條線：`status="rate_limited"`／`status=~"auth_failed\|bad_request"`／`status="backend_error"` | 拒絕發生在哪一層（ADR-020 防禦分層）：gateway 限流（429）→ auth／請求拒絕（4xx）→ 儲存後端錯誤（5xx） |
+| Row 2 | **3-Layer Rejection Rate**（TimeSeries） | 三條線：`status="rate_limited"`／`status=~"auth_failed\|bad_request"`／`status="backend_error"` | 拒絕發生在哪一層（ADR-404 防禦分層）：gateway 限流（429）→ auth／請求拒絕（4xx）→ 儲存後端錯誤（5xx） |
 | Row 2 | **Requests per Tenant (5m rate)**（BarChart, horizontal） | `sum by(tenant) (rate(...[5m]))` | 盯單一租戶壟斷 gateway |
 | Row 3 | **Per-Tenant Request Breakdown**（Table, 分頁） | `sum by(tenant, status) (rate(...[10m]))`（instant） | 每租戶 × status 一列的明細表 |
 
@@ -417,11 +417,11 @@ da-tools grafana-import \
 
 ## Dashboard 6: Tenant Log Query — Federation
 
-> **檔案：** `k8s/03-monitoring/tenant-log-query-dashboard.json` · **uid：** `tenant-log-query` · **來源：** [#609](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/609)（[ADR-021](./adr/021-tenant-log-query-federation.md) 租戶日誌查詢面）
+> **檔案：** `k8s/03-monitoring/tenant-log-query-dashboard.json` · **uid：** `tenant-log-query` · **來源：** [#609](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/609)（[ADR-405](./adr/405-tenants-query-their-own-logs-on-the-platform.md) 租戶日誌查詢面）
 
 ### 動機
 
-租戶日誌查詢面（[ADR-021](./adr/021-tenant-log-query-federation.md)；federation-gateway 跑 **victorialogs mode** 時）的觀測視圖。兩個資料源 metric 皆由 `helm/federation-gateway` 的 audit-metrics sidecar（Vector）從 Envoy audit access log 產生：
+租戶日誌查詢面（[ADR-405](./adr/405-tenants-query-their-own-logs-on-the-platform.md)；federation-gateway 跑 **victorialogs mode** 時）的觀測視圖。兩個資料源 metric 皆由 `helm/federation-gateway` 的 audit-metrics sidecar（Vector）從 Envoy audit access log 產生：
 
 - `tenant_log_query_requests_total{account_id, project_id, status}`（counter）——查詢量與結果
 - `tenant_log_query_duration_ms`（histogram）——查詢延遲

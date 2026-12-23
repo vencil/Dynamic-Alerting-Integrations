@@ -2,7 +2,7 @@
 
 package config
 
-// #3227 (ADR-038 §12): a reserved key's VALUE is judged at the write
+// #3227 (ADR-205 §12): a reserved key's VALUE is judged at the write
 // gate by the exporter's own reading of it (CheckReservedValue) — and, #3267,
 // a threshold key's value by its row resolvers' (thresholdRefusalIn) —
 // and a value
@@ -179,7 +179,7 @@ func invalidWindowWhat(ws []invalidWindow) string {
 // the question the shared key verdict asks of the served reading:
 //   - a dimensional key: dimensionalRowRead on the root `dimensions:` dims —
 //     every label declared under its base, whether or not the base
-//     has a platform value (ADR-038 §11: `dimensions:` is the declaration);
+//     has a platform value (ADR-205 §11: `dimensions:` is the declaration);
 //   - a `<key>_critical` key: criticalRowRead — its base valued in the root
 //     `defaults:` (`optional_overrides:` declares no critical tier) — or, as
 //     the base phase reads it, the `<key>_critical` itself valued there;

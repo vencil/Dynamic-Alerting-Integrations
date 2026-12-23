@@ -472,7 +472,7 @@ def load_rule_packs(rule_packs_dir: str) -> Dict[str, List[Dict]]:
     # The rule packs are the one declaration's (#3471: `rule_pack_files`,
     # rule-pack-*.yaml|yml; an undeclared YAML beside them is named, not
     # passed over), read the way Prometheus' rule loader reads them (#3206,
-    # ADR-036 §12: `da-read prometheus-rules`, one run for all). A pack the
+    # ADR-203 §12: `da-read prometheus-rules`, one run for all). A pack the
     # loader refuses — or a missing da-read — stops the generator; it does
     # not document around it.
     try:

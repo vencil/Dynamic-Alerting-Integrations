@@ -1,4 +1,4 @@
-"""test_tenant_api_scope_switches_removed.py — ADR-027 §6, §7, §9 item 5.
+"""test_tenant_api_scope_switches_removed.py — ADR-305 §6, §7, §9 item 5.
 
 Every RBAC scope axis (metadata read, metadata write, org) is enforced and an
 empty or absent _rbac.yaml denies everything; the switches that used to turn
@@ -24,7 +24,7 @@ _CHART = _REPO / "helm" / "tenant-api"
 _HAS_HELM = shutil.which("helm") is not None
 _REQUIRE_HELM = helm_required()
 
-#: The chart keys ADR-027 §7 removed.
+#: The chart keys ADR-305 §7 removed.
 REMOVED_KEYS = (
     "rbac.metadataScopeEnforce",
     "rbac.metadataWriteScopeEnforce",
@@ -32,7 +32,7 @@ REMOVED_KEYS = (
     "rbac.emptyOpen",
 )
 
-#: The tenant-api variables ADR-027 §7 removed.
+#: The tenant-api variables ADR-305 §7 removed.
 REMOVED_ENV = (
     "TA_RBAC_EMPTY_OPEN",
     "TA_RBAC_METADATA_SCOPE_ENFORCE",
@@ -55,7 +55,7 @@ def _render(*set_args: str) -> subprocess.CompletedProcess:
                           errors="replace", timeout=60)
 
 
-# adr-check: ADR-027/9.5b ADR-027/9.6d
+# adr-check: ADR-305/9.5b ADR-305/9.6d
 def test_values_yaml_carries_no_removed_key() -> None:
     values = yaml.safe_load((_CHART / "values.yaml").read_text(encoding="utf-8"))
     rbac = values.get("rbac") or {}
@@ -65,7 +65,7 @@ def test_values_yaml_carries_no_removed_key() -> None:
     assert "_rbacYaml" in rbac
 
 
-# adr-check: ADR-027/9.5b ADR-027/9.6d
+# adr-check: ADR-305/9.5b ADR-305/9.6d
 @pytest.mark.parametrize("key", REMOVED_KEYS)
 def test_a_removed_key_fails_the_render(key: str) -> None:
     _helm_or_skip()
@@ -74,7 +74,7 @@ def test_a_removed_key_fails_the_render(key: str) -> None:
     assert key.split(".", 1)[1] in res.stderr, res.stderr
 
 
-# adr-check: ADR-027/9.6d
+# adr-check: ADR-305/9.6d
 def test_the_default_render_sets_no_removed_variable() -> None:
     _helm_or_skip()
     res = _render()

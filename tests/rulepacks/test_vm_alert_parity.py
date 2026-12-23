@@ -29,7 +29,7 @@ verified bit-identical to a live vmsingle (rate cold-start spot-check), but the 
 gap *timing* is not, so a storage-layer staleness / absence-over-real-gaps divergence can
 still pass here. That storage-layer axis is now characterized on-demand by the sibling
 ``test_vm_replay_staleness.py`` (``vmalert -replay`` over real gaps against a real vmsingle;
-#947 + ADR-025) — pinned as a divergence characterization, not yet promoted to a per-PR gate.
+#947 + ADR-106) — pinned as a divergence characterization, not yet promoted to a per-PR gate.
 
 vmalert-tool is located via $VMALERT_TOOL, then PATH (vmalert-tool / vmalert-tool-prod),
 then the dev-container default /tmp/vm/vmalert-tool-prod. If none is found the whole module

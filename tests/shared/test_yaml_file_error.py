@@ -353,7 +353,7 @@ _ROWS = [
      None, "alpha.yaml",
      lambda f: ["--config-dir", str(f["confd_ok"]), "--policy", str(f["files"] / "policy.yaml")],
      EXIT_OK),
-    # ADR-037: both renders refuse the file; the exporter's reason is carried
+    # ADR-204: both renders refuse the file; the exporter's reason is carried
     ("config_diff", OPS / "config_diff.py",
      lambda f: ["--old-dir", str(f["confd_ok"]), "--new-dir", str(f["confd_bad"])], None,
      "alpha.yaml",
@@ -365,10 +365,10 @@ _ROW_IDS = [r[0] for r in _ROWS]
 # #2115 0-B: policy_engine's tenants and policy_opa_bridge's whole tree too
 # (policy_engine's own `_policies` read of `_defaults.yaml` stays Python's).
 # #2116: threshold_recommend reads served-values too (#3990: `--schedules-only`).
-# ADR-036 step 4 (#2906): rows whose conf.d read is `da-guard parse-tree`'s.
+# ADR-203 step 4 (#2906): rows whose conf.d read is `da-guard parse-tree`'s.
 _PARSE_TREE_ROWS = {"check_routing_profiles", "policy_engine _defaults",
                     "gen_tenant_mapping mapping", "gen_tenant_mapping tenant"}
-#: #3206 (ADR-036 §12): the Alertmanager config is read by its consumer's
+#: #3206 (ADR-203 §12): the Alertmanager config is read by its consumer's
 #: loader (da-crdecode, then `da-read alertmanager`), not by Python: no Python
 #: cause class, but the reader's own reason — the byte that is not UTF-8 —
 #: reaches the operator.
@@ -436,7 +436,7 @@ def test_tool_names_the_unreadable_file_with_its_class_rc(fx, label, script, bad
         return
     assert "cannot read" in p.stderr or "cannot compare" in p.stderr, p.stderr[-500:]
     if label in _PARSE_TREE_ROWS:
-        # ADR-036 step 4 (#2906): read through `da-guard parse-tree`, whose
+        # ADR-203 step 4 (#2906): read through `da-guard parse-tree`, whose
         # kind tells bad bytes from bad syntax.
         assert "invalid_utf8" in p.stderr, p.stderr[-500:]
     elif label in _CONSUMER_READ_ROWS:
@@ -445,7 +445,7 @@ def test_tool_names_the_unreadable_file_with_its_class_rc(fx, label, script, bad
         # #2115: the verdict is the exporter's (da-guard served-values
         # parse_failed): no Python cause class, but the exporter's own parse
         # reason — here the byte that is not UTF-8 — is carried along. Since
-        # ADR-036 step 6 (#3206) that reason is parse-tree's invalid_utf8
+        # ADR-203 step 6 (#3206) that reason is parse-tree's invalid_utf8
         # (yaml.v3's "invalid leading UTF-8 octet" before).
         assert "the exporter's load skips" in p.stderr, p.stderr[-500:]
         assert "not valid UTF-8 at byte" in p.stderr, "the exporter's parse reason must reach the operator"
@@ -563,7 +563,7 @@ def test_validate_config_unchanged_rc_1_named(fx):
 # Regression tripwire (derivation): every lib load site is guarded or wrapped
 # ---------------------------------------------------------------------------
 # (`load_yaml_file_strict` and the #2114 exporter-key sibling, which raised
-# the same YamlFileError, were deleted in ADR-036 §7 step 13, #3206.)
+# the same YamlFileError, were deleted in ADR-203 §7 step 13, #3206.)
 _LIB_ROOTS = {"load_yaml_file",
               # #2115: raises YamlFileError for a file the exporter's load skips.
               "load_served_tree", "load_served_values",
@@ -714,11 +714,11 @@ def test_scan_sees_the_known_population():
     a new consumer is fine (it will be judged), a smaller count means the
     scanner went blind."""
     found = {p.name for p in _tool_modules() if _scan(p).sites}
-    # deprecate_rule.py left with ADR-036 §2 (#2906, step E2): its reads are
+    # deprecate_rule.py left with ADR-203 §2 (#2906, step E2): its reads are
     # parse-tree's (`_tree_read`, `_read_as`); PyYAML is left only for the
     # text of a rewrite, and `test_deprecate_rule_names_and_continues` above
     # still pins its handling of an unreadable file.
-    # check_routing_profiles.py left with ADR-036 step 4 (#2906): it reads
+    # check_routing_profiles.py left with ADR-203 step 4 (#2906): it reads
     # conf.d through `da-guard parse-tree` (`_lib_io.load_confd_file`); its
     # row above pins the refusal. validate_config.py's own reads moved the
     # same way, and its last guarded lib load sites (the defaults_wrapper and
@@ -730,7 +730,7 @@ def test_scan_sees_the_known_population():
         # metric dictionary; --tenant-config is read through `_lib_input`.
         "backtest_threshold.py",
         # migrate_to_operator.py, onboard_platform.py and operator_generate.py
-        # left with #3206 (ADR-036 §12): their rule files are read by
+        # left with #3206 (ADR-203 §12): their rule files are read by
         # `da-read prometheus-rules`, their manifests by da-crdecode.
         "policy_engine.py", "policy_opa_bridge.py",
         # blind_spot_discovery.py and policy_opa_bridge.py are seen through
@@ -739,7 +739,7 @@ def test_scan_sees_the_known_population():
         # threshold_recommend.py left with #3990: it reads served-values
         # through `load_served_schedules` and `da-guard effective`, neither a
         # root this scan names; its row above pins the refusal.
-        # config_diff.py left with ADR-037: it compares what da-guard and the
+        # config_diff.py left with ADR-204: it compares what da-guard and the
         # route generator render; its row above pins the refusal.
     }
     # ⛔ notification_tester.py left the population on purpose (#2752): it

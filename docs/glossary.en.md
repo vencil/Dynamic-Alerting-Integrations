@@ -125,7 +125,7 @@ This page lists common terms and abbreviations found throughout the Dynamic Aler
 :   The persona responsible for deploying and operating the platform infrastructure and routing. One of the three primary user roles alongside Domain Expert and Tenant; see the role guides.
 
 **Profile Builder**
-:   A retired customer-import Go library (2026-11-22, [#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228)) that clustered similar alert rules and proposed `_defaults.yaml` and tenant-override candidates (the rule in force today: [ADR-017 §12](adr/017-defaults-yaml-inheritance-dual-hash.en.md)). It was never wired to a CLI. To import customer rules, use the per-tenant [`migrate`](cli-reference.en.md#migrate).
+:   A retired customer-import Go library (2026-11-22, [#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228)) that clustered similar alert rules and proposed `_defaults.yaml` and tenant-override candidates (the rule in force today: [ADR-201 §12](adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)). It was never wired to a CLI. To import customer rules, use the per-tenant [`migrate`](cli-reference.en.md#migrate).
 
 **Projected Volume**
 :   A Kubernetes Volume type that mounts multiple ConfigMaps into a single directory. This platform uses it to mount every Rule Pack ConfigMap into Prometheus's rules directory, each set to `optional: true` except the required liveness, operational and platform packs.
@@ -216,7 +216,7 @@ This page lists common terms and abbreviations found throughout the Dynamic Aler
 | `Wave {N}` | Internal batch codename (Wave 3, etc.) | Batch description or schedule |
 | `v{N}.{N}.{N}-final` | Representative release-staging suffix (`-rc` / `-alpha` / `-beta` / `-preview` with digit tails are precisely hard-gated by Layer 1 `check_codename_leak.py`; this gate registers `-final` and lets the rest fall to shape discovery) | Plain semver (e.g. `v2.8.0`) |
 
-<!-- Note: TRK-{N} (the ADR-019 unified tracking namespace, cited openly in ADRs) / ADR-{N} /
+<!-- Note: TRK-{N} (the ADR-501 unified tracking namespace, cited openly in ADRs) / ADR-{N} /
      CVE-* / SHA-* / UTF-* / two-word capitalised product terms (Rule Pack / Tenant API, etc.)
      are "approved customer-facing" — covered by the **Term** entries in the alphabetical
      sections above plus the lint's built-in allowlist; not listed as internal (aligned with

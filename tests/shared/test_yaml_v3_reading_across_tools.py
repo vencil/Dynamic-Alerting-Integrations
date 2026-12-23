@@ -1,4 +1,4 @@
-"""每支讀 conf.d 的工具都以 yaml.v3 的讀法讀值（ADR-036 步驟 4，#2906）。
+"""每支讀 conf.d 的工具都以 yaml.v3 的讀法讀值（ADR-203 步驟 4，#2906）。
 
 判準（#2906 裁決 2026-10-17）：同一棵樹裡，一個值寫成未加引號的 `yes`，與寫成
 加引號的 `"yes"`，工具的輸出（結束碼、stdout、stderr、寫出的檔）必須完全相同——
@@ -172,7 +172,7 @@ _GO_KEYS = (_GO + "; Python reads only key names / truthiness from parse-tree, n
             "tests/shared/test_readonly_tools_read_parse_tree.py")
 #: Step E2 (#2906): the conf.d writers. Every decision is parse-tree's, PyYAML
 #: only produces the text of a write, and parse-tree reads that text back
-#: before it is written (ADR-036 §2). They take no conf.d argument a probe can
+#: before it is written (ADR-203 §2). They take no conf.d argument a probe can
 #: drive without a cluster or an API (da_assembler: a CR), or write what they
 #: generate rather than read a value (init_project, scaffold_tenant; and since
 #: step F1 onboard_platform, migrate_rule, generate_tenant_fixture, which read
@@ -187,7 +187,7 @@ _GO_WRITER = (_GO + "; a conf.d writer confirmed by parse-tree before it writes 
 #: its own, so nothing to probe apart from init, which is `_GO_WRITER`.
 _INIT_PART = "a part of ops/init_project.py, no CLI of its own: " + _GO_WRITER
 #: The tools that change an EXISTING conf.d file through `da-guard write`
-#: (ADR-036 §7 step 10, #3206): Go writes the text, so what is left to probe
+#: (ADR-203 §7 step 10, #3206): Go writes the text, so what is left to probe
 #: is their reading, which is parse-tree's (same rows).
 _GO_EDIT = (_GO + "; changes existing conf.d files through `da-guard write` (Go writes) — "
             "tests/shared/test_writers_confirm_parse_tree.py")
@@ -224,7 +224,7 @@ _NOT_PROBED: dict[str, str] = {
     "lint/check_cli_default_drift.py": _NAMES, "lint/check_doc_datools_cmds.py": _NAMES,
     "lint/check_structure.py": _NAMES,
     "lint/check_admin_config_schema.py": (_GO + "; one `_domain_policy.yaml` per file argument, "
-                                          "read in parse-tree's file mode (ADR-036 §12), no "
+                                          "read in parse-tree's file mode (ADR-203 §12), no "
                                           "conf.d tree to probe; `tenants: [010]` is the text "
                                           "\"010\" — tests/lint/test_check_admin_config_schema.py"),
     "_lib_doc_yaml_inventory.py": (_GO + "; the docs' YAML inventory (#3416): every example "
@@ -232,7 +232,7 @@ _NOT_PROBED: dict[str, str] = {
                                    "makes itself, no conf.d argument to probe — "
                                    "tests/lint/test_doc_yaml_inventory.py"),
     "lint/check_md_yaml_drift.py": (_GO + "; the conf.d examples quoted in docs/**/*.md, each "
-                                    "written into a scratch tree it makes itself (ADR-036 step "
+                                    "written into a scratch tree it makes itself (ADR-203 step "
                                     "11), no conf.d argument to probe — "
                                     "tests/lint/test_check_md_yaml_drift.py"),
     "ops/config_diff.py": ("renders both trees through da-guard and the route generator "
@@ -261,7 +261,7 @@ _NOT_PROBED: dict[str, str] = {
                                          "conf.d file"),
     "_lib_consumer_read.py": _PROSE_ONLY + ("; reads Kubernetes manifests, Alertmanager and "
                                             "Prometheus configs and Prometheus rule files "
-                                            "through da-crdecode / da-read (ADR-036 §12)"),
+                                            "through da-crdecode / da-read (ADR-203 §12)"),
     "ops/generate_rule_pack_split.py": _PROSE_ONLY + "; reads rule packs",
     "_lib_metric_sources.py": _PROSE_ONLY + ("; the metric family → source table and "
                                              "operator-generate's portability derivation "
@@ -318,7 +318,7 @@ _NOT_PROBED: dict[str, str] = {
     "ops/onboard_platform.py": _GO_WRITER, "ops/operator_generate.py": _GO_KEYS,
     "ops/patch_config.py": _GO_EDIT,
     "ops/scaffold_tenant.py": _GO_WRITER,
-    # Read-only since ADR-027 §4: it reads conf.d only through
+    # Read-only since ADR-305 §4: it reads conf.d only through
     # threshold_recommend.run_analysis (probed above as ops/threshold_recommend.py),
     # and has no --dry-run to keep a probe off Prometheus.
     "ops/threshold_govern.py": _GO + "; only through threshold_recommend.run_analysis",

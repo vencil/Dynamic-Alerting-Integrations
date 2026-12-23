@@ -322,7 +322,7 @@ func TestCustomAlert_OverflowDeterministic(t *testing.T) {
 
 // TestValidateTenantCustomAlerts covers the tenant-api write preflight: per-recipe
 // spec validity (reused from resolveOneCustomAlert) + within-tenant uniqueness +
-// own-recipe cap. (ADR-024 §5.)
+// own-recipe cap. (ADR-105 §5.)
 func TestValidateTenantCustomAlerts(t *testing.T) {
 	t.Parallel()
 
@@ -449,7 +449,7 @@ func findFixture(t *testing.T, name string) string {
 // TestValidationContract_GoldenVectors pins the Go preflight/exporter validation
 // decision to the validation vectors (custom_alert_validation_vectors.json):
 // the accept / reject verdict tenant-api's preflight, the exporter and the
-// compiler all take from resolveOneCustomAlert. (ADR-024 §5.)
+// compiler all take from resolveOneCustomAlert. (ADR-105 §5.)
 func TestValidationContract_GoldenVectors(t *testing.T) {
 	t.Parallel()
 
@@ -480,7 +480,7 @@ func TestValidationContract_GoldenVectors(t *testing.T) {
 	}
 }
 
-// --- slo_burn_rate (ADR-024 §11) ------------------------------------------------
+// --- slo_burn_rate (ADR-105 §11) ------------------------------------------------
 
 // TestSloBurnRate_FanOut pins the recipe's fixed severity fan-out: ONE
 // declaration resolves to TWO user_threshold rows sharing one recipe_id —
@@ -766,7 +766,7 @@ func TestSloBurnRate_MinEventsDefaultSlug(t *testing.T) {
 	}
 }
 
-// TestSloBurnRate_ObjectiveGaugeFollowsTruncation pins the ADR-024 §11 gauge/row
+// TestSloBurnRate_ObjectiveGaugeFollowsTruncation pins the ADR-105 §11 gauge/row
 // alignment: when the per-tenant cardinality cap truncates an slo shape's
 // user_threshold rows, its user_slo_objective entry must be dropped too (no
 // gauge for a rule that can never fire). Under the cap, the gauge stays.

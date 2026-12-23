@@ -1,5 +1,5 @@
 """YAML text as the exporter reads it, for tests that check what a tool wrote
-(ADR-036 §12, #3206).
+(ADR-203 §12, #3206).
 
 "What does the exporter read from this file" has one answer: its consumer's
 reading, `da-guard parse-tree` (yaml.v3). A test asks it through the shared

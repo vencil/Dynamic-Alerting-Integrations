@@ -91,7 +91,7 @@ func effectiveScanCorpus() map[string]map[string]string {
 		},
 		// Was a resolve error: a root `_defaults.yaml` the exporter's build
 		// read (its typed decode skips `extra`) and the merge's generic
-		// decode refused (the repeated key). Since ADR-036 step 6
+		// decode refused (the repeated key). Since ADR-203 step 6
 		// the build and the merge both ask parse-tree first, which refuses
 		// the repeated key (duplicate_key), so the build drops the file and
 		// the chain reads it as empty (chain parse failed): no file content
@@ -343,7 +343,7 @@ func TestResolveEffectiveFromScan_CorpusCoversEveryField(t *testing.T) {
 		}
 	}
 	// No "error": a resolve error came from a file the build read and the
-	// merge refused, and since ADR-036 step 6 both refuse exactly
+	// merge refused, and since ADR-203 step 6 both refuse exactly
 	// what parse-tree refuses — TestResolveEffective_NoFileTheBuildReadsFailsTheMerge.
 	for _, k := range []string{"404", "409", "chain_parse_failed", "platform_overlay", "profile_overlay",
 		NotServedParseFailed, NotServedRootDefaultsUnwrapped, NotServedValueRejected, NotServedValueUnparsed,

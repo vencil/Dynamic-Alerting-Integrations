@@ -110,7 +110,7 @@ jobs:
 
       # `make bench-e2e` builds .build/da-guard (go build): the synthetic
       # fixture generator confirms every file it writes through
-      # `da-guard parse-tree` (ADR-036 §2, #2906). Go comes from go.mod, as
+      # `da-guard parse-tree` (ADR-203 §2, #2906). Go comes from go.mod, as
       # in the other bench workflows, not from whatever the runner image has.
       - name: Set up Go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0

@@ -52,7 +52,7 @@ diagnosed (18 dead keys from four hand-copied surfaces drifting):
      is also a stale module until ``--regen``.
 
 ``--regen`` changes two conf.d files (the dev template and the try-local
-seed ``_defaults.yaml``), so it follows ADR-036 §2: only Go writes conf.d.
+seed ``_defaults.yaml``), so it follows ADR-203 §2: only Go writes conf.d.
 Each changed one is a ``replace`` (its whole spliced text) in one ``da-guard
 write`` batch per conf.d root (``_registry_lib.plan_surfaces``); every batch
 is first asked as a dry run, before anything is written, and a refusal is
@@ -447,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_CALLER_ERROR
         except _ParseTreeError as exc:
             print("ERROR: cannot write the generated conf.d surfaces through "
-                  f"`da-guard write` (ADR-036 §2): {safe_label(' '.join(str(exc).split()))}"
+                  f"`da-guard write` (ADR-203 §2): {safe_label(' '.join(str(exc).split()))}"
                   "; nothing was written", file=sys.stderr)
             return EXIT_CALLER_ERROR
         except Exception as exc:  # noqa: BLE001 — caller error, not a violation

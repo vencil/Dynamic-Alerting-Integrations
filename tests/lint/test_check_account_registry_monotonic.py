@@ -1,4 +1,4 @@
-"""Tests for check_account_registry_monotonic.py — #609 / ADR-021 monotonic guard.
+"""Tests for check_account_registry_monotonic.py — #609 / ADR-405 monotonic guard.
 
 Pinned contracts
 ----------------
@@ -28,7 +28,7 @@ import pytest
 
 import check_account_registry_monotonic as mono  # noqa: E402
 
-# Each present blob is read by `da-guard parse-tree` (ADR-036).
+# Each present blob is read by `da-guard parse-tree` (ADR-203).
 pytestmark = pytest.mark.usefixtures("da_guard_env")
 
 # The registry path the fixtures write/stage. Kept short; the module default

@@ -2,7 +2,7 @@
 """batch_diagnose.py — Post-cutover multi-tenant health report.
 
 Reads the ConfigMaps threshold-exporter's Deployment mounts as its conf.d —
-the volume `config`: one ConfigMap, or the immutable shards of ADR-042 —
+the volume `config`: one ConfigMap, or the immutable shards of ADR-207 —
 as one tree, takes its tenants and each one's inheritance chain from
 threshold-exporter's own reading of it (`da-guard`, #1525), and runs diagnose
 checks on each in parallel, producing a unified health report.
@@ -64,7 +64,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_consumer_read import binary_data_bytes  # noqa: E402  (#3461: the one binaryData decode)
 import _lib_parse_cache  # noqa: E402  (#1525: exit_on_parse_tree_error)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
-import _lib_parse_tree  # noqa: E402  (ADR-036 §7 step 9: Go classes the key names)
+import _lib_parse_tree  # noqa: E402  (ADR-203 §7 step 9: Go classes the key names)
 from _lib_io import safe_label  # noqa: E402
 from _lib_tenant_values import exit_on_served_values_error  # noqa: E402  (#1525)
 
@@ -124,7 +124,7 @@ def read_configmap_files(namespace="monitoring", configmap="threshold-config"):
 
 #: The volume of threshold-exporter's Deployment that holds conf.d — the
 #: chart's `threshold-exporter.configSource`: a `configMap` (one ConfigMap)
-#: or a `projected` volume of `configMap` sources (ADR-042's shards).
+#: or a `projected` volume of `configMap` sources (ADR-207's shards).
 #: tests/helm/test_batch_diagnose_reads_the_chart.py renders both.
 CONFIG_VOLUME = "config"
 
@@ -133,7 +133,7 @@ def mounted_config_maps(deployment, volume=CONFIG_VOLUME):
     """The names of the ConfigMaps *deployment* (an apps/v1 Deployment, as
     the API serves it) mounts as *volume*, in mount order.
 
-    #4477 (ADR-042 §Decision item 8): the shards' label lists every shard the garbage
+    #4477 (ADR-207 §Decision item 8): the shards' label lists every shard the garbage
     collector has not removed yet — those of up to `revisionHistoryLimit`
     old ReplicaSets too — so the tree is what the pod template mounts, not
     what the label lists. A shape this does not model (another source kind,

@@ -1,4 +1,4 @@
-# Vector unit tests — ADR-021 §平台副本與租戶副本 tenant-sanitized projection / #609
+# Vector unit tests — ADR-405 §平台副本與租戶副本 tenant-sanitized projection / #609
 #
 # These tests are MERGED with the Vector config at `vector test` time, so they
 # assert against the SAME transforms that ship (no VRL is duplicated here —
@@ -26,7 +26,7 @@
 # The fixture projects tenant-alpha→1000 and tenant-beta→1001 (an AccountID in
 # the ledger AND `_log_projection: enable`); the AccountIDs these tests
 # assert come from there. tenant-beta also carries a visibility
-# selection ([status, path]) and tenant-alpha none, so both sides of ADR-021's
+# selection ([status, path]) and tenant-alpha none, so both sides of ADR-405's
 # tenant-selected visibility run. tenant-gamma holds 1002 in the ledger but
 # leaves the flag off: it must not be projected.
 #
@@ -48,7 +48,7 @@
 #   - `tenant_eligible` / `tenant_project` (#1595) → where a non-audit row is
 #                               dropped: the filter, never the projection remap.
 #
-# The ADR-028 / #1234 evidence-channel cases at the bottom insert_at
+# The ADR-406 / #1234 evidence-channel cases at the bottom insert_at
 # `origin_split` instead — the whole point of that group is the ROUTING
 # decision, so they must run the route transform, not bypass it.
 
@@ -487,7 +487,7 @@ tests:
             source: |
               assert_eq!(.account_id, 1000)
 
-  # ── ADR-021 tenant-selected visibility: a selection only NARROWS ─────────
+  # ── ADR-405 tenant-selected visibility: a selection only NARROWS ─────────
   # tenant-beta selected [status, path]. Its copy keeps those plus the
   # always-visible fields and drops every other allowlisted field — from the
   # event AND from the re-serialized message. tenant-alpha (no selection)
@@ -560,7 +560,7 @@ tests:
               assert_eq!(.response_flags, "-")
               assert!(exists(.duration_ms))
 
-  # ══ ADR-028 §證據通道 / #1234 — federation revocation EVIDENCE channel ═══════════
+  # ══ ADR-406 §證據通道 / #1234 — federation revocation EVIDENCE channel ═══════════
   # These insert_at `origin_split` (NOT demux) because the routing decision is
   # what is under test. The pod label is the split key and it is read from the
   # PRISTINE `.kubernetes.*` blob — before any payload deep-merge — so a log
@@ -570,8 +570,8 @@ tests:
   # This is the assertion that would have caught the fatal first-draft omission:
   # without `parse_json(.message)` + deep merge, VictoriaLogs stores exactly one
   # `message` string, the reconciler's field query `event:"..."` matches nothing,
-  # and the ADR-028 detection plane returns zero rows while LOOKING wired up.
-  - name: "ADR-028: tenant-api revocation event reaches the evidence stream as TOP-LEVEL fields"
+  # and the ADR-406 detection plane returns zero rows while LOOKING wired up.
+  - name: "ADR-406: tenant-api revocation event reaches the evidence stream as TOP-LEVEL fields"
     inputs:
       - insert_at: origin_split
         type: log
@@ -615,7 +615,7 @@ tests:
       - tenant_fair
 
   # ── (E2) The liveness canary takes the same path ──────────────────────────
-  - name: "ADR-028: heartbeat canary reaches the evidence stream (channel_up depends on it)"
+  - name: "ADR-406: heartbeat canary reaches the evidence stream (channel_up depends on it)"
     inputs:
       - insert_at: origin_split
         type: log
@@ -633,7 +633,7 @@ tests:
             source: |
               assert_eq!(.event, "federation_revocation_channel_heartbeat")
               assert_eq!(.log_type, "federation_evidence")
-              # ADR-028 §事件不帶租戶識別碼: the canary carries NO tenant identifier. If one
+              # ADR-406 §事件不帶租戶識別碼: the canary carries NO tenant identifier. If one
               # ever appears here the PII boundary has regressed at the producer.
               assert!(!exists(.tenant_id), "heartbeat must not carry a tenant identifier")
     no_outputs_from:
@@ -643,11 +643,11 @@ tests:
   # ── (E3) PII filter: ordinary tenant-api request logs are DROPPED ─────────
   # tenant-api's request middleware logs `caller` (the operator's EMAIL) and
   # `remote` (client IP) on EVERY request. Shipping the pod's whole stderr into
-  # a 30-day audit store would violate the PII-minimisation rule ADR-028 sets
+  # a 30-day audit store would violate the PII-minimisation rule ADR-406 sets
   # for itself. Asserting the row DID enter the evidence BRANCH and then did NOT
   # come out of the remap proves the drop is the ALLOWLIST's doing — not an
   # accident of routing that a selector change could silently undo.
-  - name: "ADR-028 §事件不帶租戶識別碼: ordinary tenant-api request log (carries operator email) is dropped, never stored"
+  - name: "ADR-406 §事件不帶租戶識別碼: ordinary tenant-api request log (carries operator email) is dropped, never stored"
     inputs:
       - insert_at: origin_split
         type: log
@@ -675,7 +675,7 @@ tests:
   # Go runtime noise / panics are not evidence. Deliberately NOT reclassified
   # into an operational stream — that would re-open the E3 PII hole via a
   # different door (a panic can print request context).
-  - name: "ADR-028 §事件不帶租戶識別碼: non-JSON tenant-api stderr is dropped from the evidence stream"
+  - name: "ADR-406 §事件不帶租戶識別碼: non-JSON tenant-api stderr is dropped from the evidence stream"
     inputs:
       - insert_at: origin_split
         type: log
@@ -702,7 +702,7 @@ tests:
   # still reaches demux, is still classified federation_audit, and still
   # projects into its tenant partition. It must NOT appear on the evidence
   # stream (which would double-write it into 0:0).
-  - name: "ADR-028 regression: gateway rows still flow demux → 0:0 → tenant partition, and never onto the evidence stream"
+  - name: "ADR-406 regression: gateway rows still flow demux → 0:0 → tenant partition, and never onto the evidence stream"
     inputs:
       - insert_at: origin_split
         type: log
@@ -1191,7 +1191,7 @@ tests:
               assert_eq!(.account_id, 1000, "the AccountID header is rendered from this")
               assert_eq!(.token_id, "tok-ok")
 
-  # ══ ADR-021 §日誌進入端的契約 — the should-have-been-stamped counter ══════════
+  # ══ ADR-405 §日誌進入端的契約 — the should-have-been-stamped counter ══════════
   # tenant_stamp_check / tenant_stamp_missed feed
   # vector_tenant_projection_stamp_missed_events_total, which
   # TenantProjectionStampMissing alerts on. A row counts only when it carries a

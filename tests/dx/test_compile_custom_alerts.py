@@ -1,4 +1,4 @@
-"""Tests for the Custom Alerts vectorized compiler (ADR-024 §3).
+"""Tests for the Custom Alerts vectorized compiler (ADR-105 §3).
 
 The rules are da-guard compile-custom-alerts' (#3229); this file pins what the
 pack built through `compile_custom_alerts.py` holds and the script's own I/O
@@ -478,11 +478,11 @@ def test_a_tenants_list_is_the_one_the_exporter_serves_replaced_not_unioned(tmp_
 def test_example_fixture_compiles_to_seventeen_shapes():
     pack = cc.build_pack(_EXAMPLES)
     # shop-a: 15 own declarations (threshold/rate/ratio/p99/absence/forecast +
-    # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-024 §11
+    # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-105 §11
     # + gauge_ratio in both instance semantics ADR-100 + change: a delta, and a
     # percent in both instance semantics ADR-101);
     # pay-a: the `finance` profile's ratio (#3042 — a recipe shared by a group
-    # of tenants lives in a profile, ADR-024 §3); pay-b binds the profile too
+    # of tenants lives in a profile, ADR-105 §3); pay-b binds the profile too
     # but its own threshold replaces the profile's list. All served.
     assert pack.shapes == 17
     per_tenant: dict = {}
@@ -554,7 +554,7 @@ def test_every_rule_compiled_from_the_example_tree_joins_a_served_row():
     assert joins <= compiled, f"served rows with no rule: {sorted(joins - compiled)}"
 
 
-# --- 8. forecast recipe (ADR-024 §Forecast Recipe, #741) -------------------
+# --- 8. forecast recipe (ADR-105 §Forecast Recipe, #741) -------------------
 def test_forecast_ratio_mode_slug_and_records(tmp_path):
     # ratio mode: capacity_metric set → headroom ratio avail/capacity; horizon
     # (not window) enters the slug; lookback is platform-derived = max(2·4h,1h)
@@ -655,7 +655,7 @@ def test_forecast_raw_mode_threshold_not_bounded_by_band(tmp_path):
 # save, and refusing to compile a served entry would silence a live alert.
 
 
-# --- 10b. slo_burn_rate recipe (ADR-024 §11, #1092 stage 0) ----------------------
+# --- 10b. slo_burn_rate recipe (ADR-105 §11, #1092 stage 0) ----------------------
 _SLO_DECL = ('{recipe: slo_burn_rate, name: co_avail, metric: co_errors_total, '
              'denominator_metric: co_requests_total, objective: "99.9"}')
 
@@ -671,7 +671,7 @@ def test_slo_one_declaration_fans_out_both_severities(tmp_path):
     assert len(shapes) == 1
     assert shapes[0]["severities"] == ["critical", "warning"]
     assert shapes[0]["recipe_id"].endswith("__minev10__for1m")   # default materialised
-    # (the "counts 2 toward the cap" half of ADR-024 §11 is da-guard's
+    # (the "counts 2 toward the cap" half of ADR-105 §11 is da-guard's
     # and tenant-api's since #3042 — see section 9.)
 
 
@@ -690,7 +690,7 @@ def test_slo_duplicate_same_shape_is_the_exporters_duplicate(tmp_path):
 
 
 def test_slo_rule_count_ledger(tmp_path):
-    # ADR-024 §11 (about 12 rules per shape): the per-shape rule ledger. emit_shape
+    # ADR-105 §11 (about 12 rules per shape): the per-shape rule ledger. emit_shape
     # yields 9 recording (1 threshold + 4 SLI ratio windows + 2 bad-event windows
     # + 2 per-severity cores) + 2 alerts = 11; build_pack adds 1 custom_recipe_info
     # → 12 rules total for one slo shape (plus the global silent sentinel).
@@ -728,13 +728,13 @@ def test_slo_core_structure_and_measurement_never_suppressed(tmp_path):
     # fast burn: 1h & 5m ratio windows + bad:5m > min_events(10); maintenance unless tail
     assert f"custom:metric:{rid}:1h" in fast and f"custom:metric:{rid}:5m" in fast
     assert f"(custom:bad:{rid}:5m > 10)" in fast
-    # the three operands pair within ONE cluster (ADR-004): on(tenant) alone
+    # the three operands pair within ONE cluster (ADR-401): on(tenant) alone
     # would let one cluster's long window fire with another's short window
     assert fast.count("and on(tenant, da_cluster)\n") == 2 and "and on(tenant)\n" not in fast
     assert slow.count("and on(tenant, da_cluster)\n") == 2 and "and on(tenant)\n" not in slow
     assert 'user_state_filter{filter="maintenance"}' in fast
     # slow burn: 6h & 30m + bad:30m > min_events*6 (the ×6 linear window scaling
-    # is compiler-side, ADR-024 §11)
+    # is compiler-side, ADR-105 §11)
     assert f"custom:metric:{rid}:6h" in slow and f"custom:metric:{rid}:30m" in slow
     assert f"(custom:bad:{rid}:30m > 60)" in slow
     # threshold join: on(tenant) against the version="default" row + group_left(name, mode)
@@ -758,7 +758,7 @@ def test_slo_alert_labels_metric_group_and_slo_burn(tmp_path):
     assert {a["labels"]["severity"] for a in alerts} == {"critical", "warning"}
     for a in alerts:
         # Severity Dedup inhibit needs metric_group on BOTH severities; slo_burn
-        # is the storm-fan-out discriminator (ADR-024 §11).
+        # is the storm-fan-out discriminator (ADR-105 §11).
         assert a["labels"]["metric_group"] == "slo_{{ $labels.name }}"
         assert a["labels"]["slo_burn"] == "true"
         assert a["labels"]["component"] == "custom"
@@ -779,7 +779,7 @@ def test_slo_selectors_apply_to_both_sides(tmp_path):
         assert 'co_errors_total{service="checkout"}' in expr        # numerator
         assert 'co_requests_total{service="checkout"}' in expr      # denominator
         assert "> 0)" in expr                                        # div-by-zero guard
-        assert expr.count("sum by(tenant, da_cluster) (rate(") == 2  # both sides per cluster (ADR-004)
+        assert expr.count("sum by(tenant, da_cluster) (rate(") == 2  # both sides per cluster (ADR-401)
 
 
 def test_slo_objective_disable_still_compiles(tmp_path):
@@ -1507,7 +1507,7 @@ def test_the_same_source_writes_when_out_is_named(tmp_path, monkeypatch):
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
     write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
-    # ⛔ NOT `"cpu_hot" in out.read_text()`. ADR-024 rules are VECTORISED — one rule
+    # ⛔ NOT `"cpu_hot" in out.read_text()`. ADR-105 rules are VECTORISED — one rule
     # per shape, with the recipe name arriving at runtime through `group_left` on
     # `user_threshold` — so the declaration's name is deliberately absent from the
     # pack. Asserting on it passes only by accident and fails for the right code.
@@ -1690,7 +1690,7 @@ def test_the_gate_does_not_depend_on_config_dir(tmp_path, monkeypatch, capsys):
 # The exporter's scanner (`config_hierarchy.go`) accepts BOTH `.yaml` and `.yml` as
 # tenant carriers. This compiler accepted only `.yaml`, so a tenant declared in
 # `db-b.yml` had no custom alerts at all while the exporter was serving that tenant —
-# ADR-024 §3, shipped in v2.9.0. Measured on the two trees below before the
+# ADR-105 §3, shipped in v2.9.0. Measured on the two trees below before the
 # fix: `.yaml` -> 1 shape / 6 rules, `.yml` -> 0 shapes / 0 rules, rc=0 both times.
 _RECIPE_BODY = ('tenants:\n  db-b:\n    _custom_alerts:\n'
                 '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">",'
@@ -1931,7 +1931,7 @@ def test_the_pack_keeps_a_checkouts_mode(tmp_path, monkeypatch, existing):
 # ── #4097: an absence core is tenant-wide and the written pack says so ──────
 def test_the_written_pack_declares_its_absence_cores_tenant_wide(tmp_path, monkeypatch):
     """`absence` is the one recipe that reads a tenant's clusters together
-    (ADR-004 §Contract item 6). The compiler names its cores (`declarations`) and
+    (ADR-401 §Contract item 6). The compiler names its cores (`declarations`) and
     the pack as WRITTEN carries the comment directly above each — where
     check_cluster_identity.py reads it — and above no other rule; `--check`
     compares that same text, so a pack without the comment is drift."""

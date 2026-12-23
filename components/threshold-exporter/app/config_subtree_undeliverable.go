@@ -199,7 +199,7 @@ func (m *ConfigManager) auditSubtreeUndeliverable(
 // correct — a gauge is a level. The log is not: the state is persistent by
 // construction (the key stays subtree-only until someone moves it), while
 // commits are driven by unrelated fleet churn. Every tenant in a
-// self-service deployment who edits their own thresholds (ADR-024) triggers
+// self-service deployment who edits their own thresholds (ADR-105) triggers
 // detectChange → reload → commitConfig, and an unconditional line re-printed
 // the same ERROR naming the same unrelated tenant each time. The line's
 // repetition rate then measured how busy the fleet was, not how bad the

@@ -3,7 +3,7 @@ package handler
 import "net/http"
 
 // apiSecurityHeaders are the response headers every answer of the API
-// router carries (ADR-027 §5). The standalone portal's nginx added them to
+// router carries (ADR-305 §5). The standalone portal's nginx added them to
 // the API responses it forwarded; since the portal and the API are served
 // from tenant-api's pod and /api/ reaches tenant-api with nothing between it
 // and oauth2-proxy, tenant-api sets them itself. The API answers JSON, so the

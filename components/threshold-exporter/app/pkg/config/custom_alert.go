@@ -2,7 +2,7 @@
 
 package config
 
-// Custom Alerts data-plane emission (ADR-024 §3, #741).
+// Custom Alerts data-plane emission (ADR-105 §3, #741).
 //
 // A tenant declares `_custom_alerts` (a list) in conf.d; the directory scanner
 // stores the list re-serialised in ScheduledValue.Default, flagged structured
@@ -126,7 +126,7 @@ type CustomAlertSpec struct {
 	Mode              string            `yaml:"mode"`
 	For               string            `yaml:"for"`
 	GroupBy           []string          `yaml:"group_by"` // bounded per-dimension eval (e.g. per PVC)
-	// slo_burn_rate (ADR-024 §11): objective REPLACES threshold (the SLO target
+	// slo_burn_rate (ADR-105 §11): objective REPLACES threshold (the SLO target
 	// percentage in the open interval (0,100), or "disable" for the tri-state
 	// opt-out). objective is STRING-ONLY (schema type:string, the #1017
 	// quantile lesson) — taggedScalar defers the tag check to resolve time so
@@ -214,7 +214,7 @@ var (
 	// permitted threshold `reduce` values — enum-bounded: a non-instant one
 	// enters the recipe_id slug and is interpolated raw as <reduce>_over_time.
 	customAlertReduceValid = stringSet(contract.Reduce.Enum)
-	// permitted group_by dimensions (ADR-024 §10 disk recipes) — bounded so a
+	// permitted group_by dimensions (ADR-105 §10 disk recipes) — bounded so a
 	// per-PVC disk-fill alert can fire per volume without unbounding cardinality.
 	// Each entry enters the recipe_id slug.
 	customAlertGroupByValid = stringSet(contract.GroupBy.Enum)
@@ -230,12 +230,12 @@ var (
 	customAlertMinBaseRe = regexp.MustCompile(contract.Patterns.MinBase)
 	// permitted `mode` values: only these ride the data plane.
 	customAlertModeValid = stringSet(contract.Mode.Enum)
-	// permitted slo_burn_rate `slo_period` budget windows (ADR-024 §11). NOT a shape
+	// permitted slo_burn_rate `slo_period` budget windows (ADR-105 §11). NOT a shape
 	// component: the period only scales the burn-rate multipliers derived at
 	// resolve time (see sloBurnMultipliers) — it never enters the slug/hash/rule
 	// text, so changing it never re-slugs.
 	customAlertSloPeriodValid = stringSet(contract.SloBurnRate.SloPeriod.Enum)
-	// slo_burn_rate per-period burn multipliers (ADR-024 §11, LOCKED): fast = "1h
+	// slo_burn_rate per-period burn multipliers (ADR-105 §11, LOCKED): fast = "1h
 	// burns 2% of the budget", slow = "6h burns 5%"; M = consumption × period ÷
 	// detection window. The emitted user_threshold VALUE is
 	// M × (1 − objective/100) — critical uses fast, warning uses slow. Pinned by
@@ -249,7 +249,7 @@ var (
 	}()
 )
 
-// sloMinEventsDefault (ADR-024 §11, the `min_events` default): the fast-window bad-event absolute floor
+// sloMinEventsDefault (ADR-105 §11, the `min_events` default): the fast-window bad-event absolute floor
 // when min_events is omitted. The default IS materialised into the slug
 // (`minev10`) so a later default change can never silently re-slug existing
 // shapes.
@@ -325,7 +325,7 @@ func customAlertGroupBy(spec CustomAlertSpec) ([]string, error) {
 	for _, label := range spec.GroupBy {
 		if !customAlertGroupByValid[label] {
 			return nil, fmt.Errorf("group_by label %q must be one of [%s] "+
-				"(bounded whitelist, ADR-024 §10)", label, strings.Join(contract.GroupBy.Enum, ", "))
+				"(bounded whitelist, ADR-105 §10)", label, strings.Join(contract.GroupBy.Enum, ", "))
 		}
 		if !seen[label] {
 			seen[label] = true
@@ -666,7 +666,7 @@ func checkRecipeFields(spec CustomAlertSpec, op string, withDataPlane bool) erro
 	}
 	if len(spec.GroupBy) > 0 && !r.GroupBy {
 		return fmt.Errorf("group_by (per-dimension eval) is not supported for the %s recipe — "+
-			"it applies only to value-crossing recipes (ADR-024 §10)", r.Name)
+			"it applies only to value-crossing recipes (ADR-105 §10)", r.Name)
 	}
 	return nil
 }
@@ -757,7 +757,7 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 	if sh.For == "" {
 		sh.For = contract.For.Default
 	}
-	// group_by dimensions (ADR-024 §10): per-dimension eval (e.g. per PVC).
+	// group_by dimensions (ADR-105 §10): per-dimension eval (e.g. per PVC).
 	//   FORESIGHT: the "==" rejection is safe ONLY because the whitelist is PVC-only
 	//   (error codes aren't per-PVC). If a topology dim (e.g. pod) is whitelisted, a
 	//   tenant may legitimately want group_by:[pod] + op:"==" — then relax this AND
@@ -768,7 +768,7 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 	// Which recipes take group_by at all is the contract's (checkRecipeFields).
 	if len(sh.GroupBy) > 0 && op == "==" {
 		return sh, fmt.Errorf("group_by (per-dimension eval) is not supported for op \"==\" — " +
-			"it applies only to value-crossing recipes (ADR-024 §10)")
+			"it applies only to value-crossing recipes (ADR-105 §10)")
 	}
 	// #1008 / F3: recipe_id must be INJECTIVE over the shape identity, but the
 	// readable slug is not (customAlertSanitise is lossy, the `__` join is
@@ -834,7 +834,7 @@ func parseCustomAlertThreshold(threshold string) (value, severity string, err er
 
 // ResolvedSloObjective carries one slo_burn_rate declaration's raw objective
 // percentage out of resolve time so the collector can publish the
-// `user_slo_objective{tenant, recipe_id}` gauge (ADR-024 §11 — the data-plane echo
+// `user_slo_objective{tenant, recipe_id}` gauge (ADR-105 §11 — the data-plane echo
 // of the tenant's SLO target; the derived burn thresholds ride user_threshold).
 // objective:"disable" produces NO entry (data-plane opt-out, same as its
 // user_threshold rows).
@@ -847,7 +847,7 @@ type ResolvedSloObjective struct {
 // resolveOneCustomAlert validates one spec and builds its user_threshold-bearing
 // ResolvedThreshold rows (component="custom"). Every recipe yields exactly one
 // row except slo_burn_rate, which fans out to two (fast→critical, slow→warning;
-// ADR-024 §11). No version label is set: the rule's normalize layer fills empty
+// ADR-105 §11). No version label is set: the rule's normalize layer fills empty
 // version → "default" (no-version main path).
 func resolveOneCustomAlert(tenant string, spec CustomAlertSpec) ([]ResolvedThreshold, error) {
 	k, err := kindOf(spec.Recipe)
@@ -948,7 +948,7 @@ func resolveThresholdRows(tenant string, spec CustomAlertSpec, checkValue func(f
 	}}, nil
 }
 
-// resolveSloBurnRate validates one slo_burn_rate spec (ADR-024 §11) and fans it out
+// resolveSloBurnRate validates one slo_burn_rate spec (ADR-105 §11) and fans it out
 // to its TWO user_threshold rows sharing one recipe_id:
 //
 //	critical ← fast burn (1h & 5m):  value = M_fast × (1 − objective/100)
@@ -1041,7 +1041,7 @@ func resolveSloBurnRate(tenant string, spec CustomAlertSpec) ([]ResolvedThreshol
 
 // resolveTenantCustomAlertsLogf re-parses a tenant's _custom_alerts YAML
 // string and returns the resolved user_threshold rows, the slo_burn_rate
-// objectives for the user_slo_objective gauge (ADR-024 §11; nil when the tenant
+// objectives for the user_slo_objective gauge (ADR-105 §11; nil when the tenant
 // declares none), plus the count of malformed entries (for the
 // da_custom_alert_parse_errors gauge — fail-loud, never silent-skip). logf is
 // the rejected-alert ERROR sink (nil = silent); the returned error
@@ -1498,7 +1498,7 @@ func ValidateTenantCustomAlerts(tenant string, overrides map[string]ScheduledVal
 		}
 		// A declaration counts toward the cap per emitted user_threshold row —
 		// one for every recipe except slo_burn_rate, whose fixed critical+warning
-		// fan-out counts as 2 (ADR-024 §11: the cap tracks data-plane series budget).
+		// fan-out counts as 2 (ADR-105 §11: the cap tracks data-plane series budget).
 		ownCount += len(rts)
 	}
 	if ownCount > maxOwnRecipes {

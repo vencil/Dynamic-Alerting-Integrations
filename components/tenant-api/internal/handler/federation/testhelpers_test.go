@@ -102,7 +102,7 @@ func setRequestIdentity(req *http.Request, email string) *http.Request {
 // executeWithRBAC runs handler behind the identity-only RBAC middleware
 // (MiddlewareAuthenticated: no grant required), so the request's identity
 // reaches the handler's own authorization; there is no open mode to lean on
-// (ADR-027 §7).
+// (ADR-305 §7).
 func executeWithRBAC(t *testing.T, handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	mgr := newRBACManager(t, "")

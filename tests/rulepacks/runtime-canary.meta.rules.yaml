@@ -1,5 +1,5 @@
 # ============================================================
-# Runtime-Canary DEMO — the HAND-AUTHORED half (ADR-025 design-readiness;
+# Runtime-Canary DEMO — the HAND-AUTHORED half (ADR-106 design-readiness;
 # NOT the prod pack, NOT deployed: see docs/design/runtime-canary.md).
 #
 # The canary's custom-alert rules are NOT here: they are the compiler's output

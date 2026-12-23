@@ -65,7 +65,7 @@ VictoriaMetrics 是真實客戶 timeline 的需求（v2.8.0 落地）。但 VM �
 
 §3.1 是 rule **evaluator**（引擎數學）層；另有一條**儲存層**偏差：series 在**真實 gap 後何時被視為「消失」**——MetricsQL **由樣本間隔動態推導**（≈1–2 個 scrape interval，故**耦合於採樣頻率**），Prometheus 用固定 5m lookback。這條軸決定 (a) firing 值告警在 gap 後**何時 resolve**、(b) `absent()` 類 sentinel 在 gap 後**何時 fire**；`vmalert-tool unittest`（§3.1 的 gate A）與 dense-fixture anchor **都模型不出**（皆用密集固定序列，刻意避開此軸）。
 
-- **TC2 Staleness（值告警 resolve + `absent()` fire）**：某 metric 報完即停。VM 在最後樣本後**約 1–2 個 scrape interval**就 resolve 值告警並 fire `absent()`；Prometheus 撐約 5m。→ `absent()`-based sentinel（如 [ADR-025](../adr/025-alerting-plane-self-liveness.md) watchdog）在 VM 上比 Prom **早發**，soak 雙活會顯得「較吵」。
+- **TC2 Staleness（值告警 resolve + `absent()` fire）**：某 metric 報完即停。VM 在最後樣本後**約 1–2 個 scrape interval**就 resolve 值告警並 fire `absent()`；Prometheus 撐約 5m。→ `absent()`-based sentinel（如 [ADR-106](../adr/106-alerting-plane-self-liveness.md) watchdog）在 VM 上比 Prom **早發**，soak 雙活會顯得「較吵」。
   - ⚠️ **提早量耦合於 scrape interval、非固定值**：實測 VM `absent()` 首次觸發（最後樣本 +300s 後）**15s→+330、30s→+345、60s→+375**——採樣越密、比 Prom 早越多。Prometheus 側（3.x，lookback 窗 left-open）在最後樣本 +5m 整點翻面（實測 ~+600s）；以 **30s 為基準約早 240–270s**，但客戶實際提早量隨其採樣頻率**動態變化**，**別當成固定「早 4 分鐘」對客戶宣稱**。
   - ✅ **Mitigation（給嫌吵的客戶）**：要在 VM 上**完美複製 Prometheus 的 5m 跨-gap 容忍**，把 `absent(X)` 改寫為 **`absent_over_time(X[5m])`**——實測在 VM 上 ~+600s 才觸發（＝Prom 時序）；只需改**告警語法**、不必改引擎或忍受噪音。這是 VM 官方建議 idiom；bench 有對照 assertion（`ProbeAbsentOT`）釘住此行為。
 - **TC1 Threshold+Gap（`for:`-gated 值告警跨漏 scrape）**：值持續超標但中間漏了幾次 scrape。VM 序列 stale → `for:` 計時器 **reset** → 晚 fire（實測 ~+480s）；Prometheus 把最後值沿用 5m 跨過 gap → `for:` 持續累積 → ~+180s fire。→ **VM 晚 ~300s（under-fire）**：跨 gap 的 `for:`-gated 告警在 VM 上較晚觸發。
@@ -146,7 +146,7 @@ conf.d/ 樹（GitOps merge）
 | 項目 | 現況 | 路線圖 |
 |---|---|---|
 | **MetricsQL → PromQL 自動轉換工具** | 不存在 | 目前只做 dialect detection + portability 標識；轉換需手動。若客戶要求 v2.9 backlog 評估 |
-| **Tenant federation（拉自己的 metrics 回租戶側）** | ✅ 已交付（v2.9.0）| 見 [`tenant-federation.md`](tenant-federation.md) / [ADR-020](../adr/020-tenant-federation.md)。採 **prom-label-proxy** label-injection + 4h TTL RS256 token（非 vmauth —— vmauth 是 auth router、不注入 label，理由見 ADR §為什麼不用其他方案）；VM 單機走 prom-label-proxy，VM cluster 由 gateway URL-rewrite 到 `/select/<accountID>/` 路徑 |
+| **Tenant federation（拉自己的 metrics 回租戶側）** | ✅ 已交付（v2.9.0）| 見 [`tenant-federation.md`](tenant-federation.md) / [ADR-404](../adr/404-tenants-pull-their-own-metrics-back.md)。採 **prom-label-proxy** label-injection + 4h TTL RS256 token（非 vmauth —— vmauth 是 auth router、不注入 label，理由見 ADR §為什麼不用其他方案）；VM 單機走 prom-label-proxy，VM cluster 由 gateway URL-rewrite 到 `/select/<accountID>/` 路徑 |
 | **vmalert-specific shadow monitoring** | 用 [`shadow-monitoring-sop.md`](../shadow-monitoring-sop.md) 的 `migration_status: shadow` label 機制即可 | vmalert 對 `migration_status` matcher 同樣支援 → 無 vm-specific 文件需求 |
 | **VM-optimized rule pack variants** | 不存在 | 我們 Rule Pack 純 PromQL；理論上若需 metricsql performance optimization（如 `histogram_quantile_bucket`）可開新 pack；目前無此 customer signal |
 | **儲存層 staleness/gap 時序 parity** | ✅ 已刻畫（on-demand replay bench）| `vmalert -replay` 對真 vmsingle 跑 synthetic gap 歷史、pin VM staleness 時序並對 promtool 比對（見 §3.2 / [`test_vm_replay_staleness.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/test_vm_replay_staleness.py)）。剩餘：promote→required 待 ≥2 週 soak 零未解釋分歧 OR 首 VM 客戶切換（[#947](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/947)）|

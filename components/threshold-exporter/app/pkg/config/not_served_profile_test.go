@@ -226,7 +226,7 @@ func TestNotServedProfileNotFilled_IsMetricsDecision(t *testing.T) {
 }
 
 // TestValueNotServedAsWritten_NotProfileNotFilled: like unconsumed, how
-// severe a profile value the declared tier refuses is belongs to ADR-038's
+// severe a profile value the declared tier refuses is belongs to ADR-205's
 // shared verdict — not a uniform value_not_served error nor a
 // da_config_values_not_served count.
 func TestValueNotServedAsWritten_NotProfileNotFilled(t *testing.T) {

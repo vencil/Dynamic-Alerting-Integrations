@@ -67,7 +67,7 @@ The same compiler code builds the base of `forecast`'s ratio mode.
 
 ## Context
 
-Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) §10 used to say disk capacity could reuse `ratio`, which on gauges is an alert that never fires.
+Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". [ADR-105](105-custom-alert-engine.en.md) §10 used to say disk capacity could reuse `ratio`, which on gauges is an alert that never fires.
 
 A tenant usually has several instances (several PVCs, several pods' pools), and the two readings are both reasonable and answer the opposite way:
 
@@ -96,15 +96,15 @@ The recipe contract already declares one of these two semantics (`per_instance_a
 |---|---|
 | A mode field on `ratio` (e.g. `kind: gauge`) | An older tool skips the unknown field, still compiles `rate()/rate()` under a different recipe_id, and the alert is silent; a new recipe name is refused loudly by an older tool |
 | Per instance only | Every pair whose labels differ (`pg_stat_activity_count` over `pg_settings_max_connections`) pairs nothing, with no way around it |
-| The tenant's sums only | A large empty disk hides a small full one — exactly what the PVC alert must avoid (ADR-024 §10) |
+| The tenant's sums only | A large empty disk hides a small full one — exactly what the PVC alert must avoid (ADR-105 §10) |
 | A fixed `max` per instance | With `op: "<"` (e.g. the free fraction below a floor) every instance would have to be below before it fires, not "any instance"; choosing `max`/`min` by the op is what the declared semantic means |
-| Let the tenant write `on()`/`ignoring()` | Opens PromQL's matching syntax and widens the tenant's query expressiveness ([ADR-029](029-custom-alert-cross-tenant-query-scoping.md)); pairs whose labels differ are the platform rule packs' |
+| Let the tenant write `on()`/`ignoring()` | Opens PromQL's matching syntax and widens the tenant's query expressiveness ([ADR-108](108-cross-tenant-query-isolation-for-tenant-custom-alerts.md)); pairs whose labels differ are the platform rule packs' |
 | Offer `window`/`reduce` | The first version expresses persistence with `for`; smoothing comes when it is asked for, reusing `threshold`'s `reduce` |
 
 ## Related
 
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) — custom alerts, the recipe contract, §10 disk and PVC alerts
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) §11 — the same kind of decision for another recipe (a new recipe, its declaration, its guardrails)
+- [ADR-105](105-custom-alert-engine.en.md) — custom alerts, the recipe contract, §10 disk and PVC alerts
+- [ADR-105](105-custom-alert-engine.en.md) §11 — the same kind of decision for another recipe (a new recipe, its declaration, its guardrails)
 - [Custom rule governance §8](../custom-rule-governance.en.md) — instance semantics (`per_instance_any`/`tenant_total`)
 - [`rule-packs/recipes/gauge_ratio.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/gauge_ratio.yaml) — the recipe's human-readable contract
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) — feature tracking

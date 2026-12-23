@@ -31,11 +31,10 @@ Pinned contracts
    the `.en.md` `## Status` line name one status; a missing or disagreeing place
    is a mismatch, and both `--check` and `--write` exit 1 without writing.
 
-7. **Numbering conventions** (#5054, `_lib_adr_topics`): ADRs numbered 100+
-   sit in a topic range at or below its `issued`, are named after their
+7. **Numbering conventions** (#5054, `_lib_adr_topics`): ADRs sit in a topic range at or below its `issued`, are named after their
    English title and state their status on one line; `issued` reaches the
    highest number of its range and never drops below the base revision's.
-   The index groups ADRs by topic, the old numbers last.
+   The index groups ADRs by topic.
 
 8. **Real-corpus integration**:
    - The generator parses every shipped `docs/adr/[0-9]*-*.md` without error.
@@ -107,6 +106,21 @@ def _write_adr(
         "test body\n"
     )
     path.write_text(text, encoding="utf-8")
+
+
+def _write_topic_adr(adr_dir: Path, number: str, title: str, status: str,
+                     fm_status: str = "auto") -> None:
+    """An ADR in both languages that keeps the numbering conventions, and the
+    `topics.yaml` they are read from."""
+    root = adr_dir.parent
+    (root / topics_lib.TOPICS_FILE).parent.mkdir(parents=True, exist_ok=True)
+    for d in {adr_dir, (root / topics_lib.TOPICS_FILE).parent}:
+        (d / topics_lib.TOPICS_FILE.name).write_text(_TOPICS, encoding="utf-8")
+    _write_adr(adr_dir / f"{number}-{title.lower()}.md", title=f"ADR-{number}: {title}",
+               status_block=f"**{status}**（2026-12-20）", fm_status=fm_status)
+    (adr_dir / f"{number}-{title.lower()}.en.md").write_text(
+        f'---\ntitle: "ADR-{number}: {title}"\nlang: en\n---\n\n# ADR-{number}: {title}\n\n'
+        f"## Status\n\n**{status}** (2026-12-20)\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -233,10 +247,9 @@ class TestRenderTable:
             "| ADR-021 | [Baz](adr/021-baz.md) | 🟡 Proposed |\n"
         )
 
-    def test_grouped_by_topic_old_numbers_last(self):
+    def test_grouped_by_topic(self):
         topics = topics_lib.parse_topics(_TOPICS)
         entries = [
-            gai.AdrEntry("001", "舊", "Accepted", "adr/001-old.md"),
             gai.AdrEntry("100", "告警", "Accepted", "adr/100-a.md"),
             gai.AdrEntry("300", "API", "Proposed", "adr/300-b.md"),
         ]
@@ -247,10 +260,7 @@ class TestRenderTable:
             "| ADR-100 | [告警](./100-a.md) | ✅ Accepted |\n\n"
             "**API（300–399）**\n\n"
             "| ADR | 標題 | 狀態 |\n|-----|------|------|\n"
-            "| ADR-300 | [API](./300-b.md) | 🟡 Proposed |\n\n"
-            "**待重編（舊編號）**\n\n"
-            "| ADR | 標題 | 狀態 |\n|-----|------|------|\n"
-            "| ADR-001 | [舊](./001-old.md) | ✅ Accepted |\n"
+            "| ADR-300 | [API](./300-b.md) | 🟡 Proposed |\n"
         )
         assert "**Alerting (100–199)**" in gai.render_table(entries, "./", "en", topics)
 
@@ -319,16 +329,8 @@ class TestMainCli:
         """Stand up a tiny repo with 2 ADRs + a target doc with sentinels."""
         adr_dir = tmp_path / "adr"
         adr_dir.mkdir()
-        _write_adr(
-            adr_dir / "001-alpha.md",
-            title="ADR-001: Alpha",
-            status_block="✅ **Accepted** (v1.0.0)",
-        )
-        _write_adr(
-            adr_dir / "002-beta.md",
-            title="ADR-002: Beta",
-            status_block="🟡 **Proposed** (v2.0.0)",
-        )
+        _write_topic_adr(adr_dir, "100", "Alpha", "Accepted")
+        _write_topic_adr(adr_dir, "101", "Beta", "Proposed")
         target = tmp_path / "arch.md"
         target.write_text(
             "# Hub\n\n"
@@ -367,8 +369,8 @@ class TestMainCli:
         adr_dir, target = tiny_repo
         self._run("--write", "--adr-dir", str(adr_dir), "--target", str(target))
         body = target.read_text(encoding="utf-8")
-        assert "ADR-001" in body and "Alpha" in body
-        assert "ADR-002" in body and "🟡 Proposed" in body
+        assert "ADR-100" in body and "Alpha" in body
+        assert "ADR-101" in body and "🟡 Proposed" in body
         # --check on freshly written file should pass.
         proc = self._run(
             "--check", "--adr-dir", str(adr_dir), "--target", str(target),
@@ -528,8 +530,7 @@ class TestStatusMismatches:
     def test_cli_exits_1_and_writes_nothing(self, tmp_path, mode):
         adr_dir = tmp_path / "adr"
         adr_dir.mkdir()
-        _write_adr(adr_dir / "001-alpha.md", title="ADR-001: Alpha",
-                   status_block="✅ **Accepted**", fm_status="proposed")
+        _write_topic_adr(adr_dir, "100", "Alpha", "Accepted", fm_status="proposed")
         target = tmp_path / "arch.md"
         before = f"# Hub\n\n{gai.SENTINEL_START}\nstale\n{gai.SENTINEL_END}\n"
         target.write_text(before, encoding="utf-8")
@@ -540,7 +541,7 @@ class TestStatusMismatches:
             env={**os.environ, "PYTHONIOENCODING": "utf-8"},
         )
         assert proc.returncode == 1, proc.stderr
-        assert "STATUS MISMATCH: ADR-001" in proc.stderr
+        assert "STATUS MISMATCH: ADR-100" in proc.stderr
         assert target.read_text(encoding="utf-8") == before
 
 

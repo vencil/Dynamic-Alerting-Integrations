@@ -1,6 +1,6 @@
 package gitops
 
-// #2903 (ADR-036 §4 "驗的和寫的必須是同一份"): what the generator judged
+// #2903 (ADR-203 §4 "驗的和寫的必須是同一份"): what the generator judged
 // is what is committed —
 //
 //   - on the commit judged: a direct single-file write commits only while

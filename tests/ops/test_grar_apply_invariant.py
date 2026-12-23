@@ -3,7 +3,7 @@ break a platform invariant ends in a ``FAIL:`` verdict at rc 1, not a
 traceback — the same shape #2260 gave ``--output-configmap`` / ``--validate``.
 
 The merge keeps the cluster's own inhibit rules, so an existing rule that
-would suppress the always-firing Watchdog heartbeat (ADR-025) only surfaces
+would suppress the always-firing Watchdog heartbeat (ADR-106) only surfaces
 there. Before the fix ``_apply_mode`` caught ``AlertmanagerConfigRejected``
 alone and the merge's ``ValueError`` escaped.
 

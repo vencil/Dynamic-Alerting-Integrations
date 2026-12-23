@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn one night's PAIRED benchmark run into per-benchmark ratios (ADR-032).
+"""Turn one night's PAIRED benchmark run into per-benchmark ratios (ADR-502).
 
     python3 scripts/tools/dx/pair_bench_ratio.py \
         --reference .build/bench-ref.txt \
@@ -13,7 +13,7 @@ The nightly used to compare tonight's absolute numbers against a MEDIAN OF
 OLDER NIGHTS. That reference slides: a permanent regression ages into it and
 becomes the new normal, which is how a still-regressed issue gets auto-closed.
 
-ADR-032 replaces it with a ratio measured inside a single night, on a single
+ADR-502 replaces it with a ratio measured inside a single night, on a single
 machine:
 
     ratio = median(main side) / median(reference side)
@@ -25,7 +25,7 @@ that arithmetic — it does not decide anything. Deciding is the watchdog's job.
 THREE STATES, NOT TWO
 =====================
 A benchmark that could not be evaluated is NOT the same as a benchmark that was
-evaluated and found clean. Conflating them is the exact defect ADR-032's open
+evaluated and found clean. Conflating them is the exact defect ADR-502's open
 question 5
 exists to prevent: a missing denominator read as "no findings" makes a
 regression silent. So every benchmark lands in exactly one bucket:
@@ -50,7 +50,7 @@ night. A fixture change produces a PERMANENT STEP in the ratio, which is
 indistinguishable in shape from a real regression.
 
 This script cannot tell the two apart and does not try. It records what the
-caller measured so a human can, per ADR-032's decision to disclose rather than
+caller measured so a human can, per ADR-502's decision to disclose rather than
 either silence the benchmark (all four files drift, so silencing is a total
 outage of the detector) or auto-re-baseline it (that needs per-bench step state,
 which is what the reverted frozen-anchor prototype died of).
@@ -75,7 +75,7 @@ the ratio is suspect.
 
 ⛔ This script does NOT compute that comparison, and deliberately holds no
 cross-run state. It records tonight's digests; deriving the transition belongs
-to whoever reads the series. ADR-032 already recorded what happens when a
+to whoever reads the series. ADR-502 already recorded what happens when a
 nightly starts remembering per-benchmark state across runs (its frozen-baseline
 section, where the frozen-anchor prototype died of exactly that), and
 `bench-workload-effect.yaml` carries
@@ -119,7 +119,7 @@ _BENCH_RE = re.compile(
 _CPU_RE = re.compile(r"^cpu:\s*(\S.*?)\s*$")
 # The same rows also carry `-benchmem` columns (bench_interleave.sh always
 # passes it). B/op and allocs/op count work rather than time it, so they are
-# the metrics a cumulative budget can stand on (ADR-039 §Not yet decided). This
+# the metrics a cumulative budget can stand on (ADR-503 §Not yet decided). This
 # script only RECORDS them; nothing reads them as a verdict yet.
 _MEM_RE = re.compile(r"\s(\d+(?:\.\d+)?)\s+(B/op|allocs/op)\b")
 DETERMINISTIC_UNITS = ("B/op", "allocs/op")
@@ -220,7 +220,7 @@ def read_workload_drift(path: pathlib.Path | None) -> dict:
 
     "not checked" and "checked, nothing drifted" are different facts, and a
     consumer that cannot tell them apart will read a missing check as a clean
-    bill of health — the exact conflation ADR-032 exists to stop. So the field
+    bill of health — the exact conflation ADR-502 exists to stop. So the field
     always carries its own status:
 
         not-requested  the caller passed no --workload-drift
@@ -292,7 +292,7 @@ def read_workload_digest(path: pathlib.Path | None) -> dict:
     ⛔ Malformed input is `unreadable`, never a partial digest. A digest built
     from half the closure is worse than no digest: it renders as a normal-looking
     scalar and every downstream comparison against it is meaningless. This is the
-    same trade the drift reader makes, and the same one the whole ADR-032 line
+    same trade the drift reader makes, and the same one the whole ADR-502 line
     keeps re-learning — a wrong number that renders correctly is the failure mode.
     """
     if path is None:
@@ -461,7 +461,7 @@ def main() -> int:
         print(f"  {'INCONCLUSIVE':>12}  {bench}  ({why})")
     det = payload["deterministic"]
     print(f"[pair_bench_ratio] deterministic metrics recorded for {len(det)} "
-          f"benchmark(s) — not judged (ADR-039 §Not yet decided):")
+          f"benchmark(s) — not judged (ADR-503 §Not yet decided):")
     for bench, units in sorted(det.items()):
         cells = []
         for unit, d in units.items():

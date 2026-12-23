@@ -542,7 +542,7 @@ def compare_served(pack: str, scrape: Path) -> list[str]:
     return out
 
 
-#: The labels a row's database identity is served in (#4581, ADR-040): the
+#: The labels a row's database identity is served in (#4581, ADR-110): the
 #: partition-owner join keys on them, so an empty value or two values from one
 #: exporter (which serves one database) would move the wrong series.
 IDENTITY_LABELS = ("db_name", "dbid")

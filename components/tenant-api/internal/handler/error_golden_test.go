@@ -195,7 +195,7 @@ func errorGoldenCorpus(apiHash string) []goldenErr {
 	add("freshBaseScopeError{Op: 2}", &freshBaseScopeError{TenantID: goldenTenant, Op: 2})
 	add("freshBaseScopeError{Put, Labels}", &freshBaseScopeError{TenantID: goldenTenant, Put: true, Labels: true})
 	add("freshBaseScopeError{Op: 2, Labels, LabelsUnknown}", &freshBaseScopeError{TenantID: goldenTenant, Op: 2, Labels: true, LabelsUnknown: true})
-	// ADR-027 §7: the same verdicts under the writer lock in direct mode
+	// ADR-305 §7: the same verdicts under the writer lock in direct mode
 	// (tree_judge.go) — the gate's own text outside the lock.
 	add("freshBaseScopeError{Put, PreState, Direct}", &freshBaseScopeError{TenantID: goldenTenant, Put: true, PreState: true, Direct: true})
 	add("freshBaseScopeError{Put, Direct}", &freshBaseScopeError{TenantID: goldenTenant, Put: true, Direct: true})

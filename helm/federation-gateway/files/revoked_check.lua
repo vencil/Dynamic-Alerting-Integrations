@@ -1,4 +1,4 @@
--- federation-gateway Lua filter (ADR-020 §Gateway).
+-- federation-gateway Lua filter (ADR-404 §Gateway).
 -- Rendered from the Helm chart (helm/federation-gateway). Runs AFTER
 -- envoy.filters.http.jwt_authn, so by the time envoy_on_request fires the
 -- JWT signature / exp / aud / iss are already cryptographically verified.
@@ -24,7 +24,7 @@ local ON_MISSING = "{{ include "federation-gateway.revokedOnMissing" . }}"
 -- The revoked.txt line contract, templated from the chart
 -- (`revokedSet.tokenIdPattern`) — deliberately NOT hard-coded here.
 -- revoked.txt has two independently-implemented readers, this filter and
--- the ADR-028 reconciler; a copy of the contract living in each script is
+-- the ADR-406 reconciler; a copy of the contract living in each script is
 -- exactly the drift #1235 is about, so the chart owns the value and the
 -- scripts consume it. See values.yaml for the cross-language agreement
 -- check and its limits.
@@ -68,7 +68,7 @@ local revoked_ever_loaded = false
 -- Every non-empty line must match TOKEN_ID_PATTERN VERBATIM. There is no
 -- normalisation step any more: the previous version rewrote each line
 -- before comparing it, and that rewriting is what let this reader and the
--- ADR-028 reconciler derive DIFFERENT token sets from the SAME file (the
+-- ADR-406 reconciler derive DIFFERENT token sets from the SAME file (the
 -- two readers disagreed on where a line ends and on what counts as
 -- whitespace). The only tolerated deviation is a single trailing CR, so a
 -- CRLF-written file is still read identically by both — every other byte
@@ -103,7 +103,7 @@ local revoked_ever_loaded = false
 -- COLD START: if the very FIRST load hits a contract violation there is no
 -- previous set to keep, so `revoked` stays at its initial empty value —
 -- the same posture as a missing file on a worker that never loaded one
--- (fail OPEN, ADR-028 §相鄰破口), unless ON_MISSING is "deny", which refuses
+-- (fail OPEN, ADR-406 §相鄰破口), unless ON_MISSING is "deny", which refuses
 -- requests until this worker has loaded a set (see envoy_on_request).
 local function reload_revoked(handle, now)
   local rejected = false
@@ -111,7 +111,7 @@ local function reload_revoked(handle, now)
   local ok, err = pcall(function()
     local f = io.open(REVOKED_FILE, "rb")
     if not f then
-      -- The file is gone (or cannot be opened). ADR-028 §相鄰破口 names
+      -- The file is gone (or cannot be opened). ADR-406 §相鄰破口 names
       -- "delete/unmount the projected key" as the attack, so by default this
       -- branch does what the two error paths below do: it KEEPS the last set
       -- this worker loaded (last-known-good, #996) and revoked tokens stay
@@ -189,7 +189,7 @@ local function reload_revoked(handle, now)
     -- An IR that reads any two of them as the same signal draws the opposite
     -- conclusion about the current posture. The reconciler asserts all three
     -- literals are pairwise non-substrings, in both directions.
-    -- The offending line is NOT logged (ADR-028 §事件不帶租戶識別碼 + the private advisory).
+    -- The offending line is NOT logged (ADR-406 §事件不帶租戶識別碼 + the private advisory).
     handle:logWarn(
       "federation: revoked-set rejected: line does not match the token-id contract; " ..
       "keeping the previously loaded set")
@@ -337,7 +337,7 @@ function envoy_on_request(handle)
   end
 
   if MODE == "victorialogs" then
-    -- ADR-021 tenant log query: VictoriaLogs isolates by the native
+    -- ADR-405 tenant log query: VictoriaLogs isolates by the native
     -- (AccountID, ProjectID) header pair. This Lua is the PRIMARY
     -- fail-closed defence for the Null-Claim Trap.
     --
@@ -372,7 +372,7 @@ function envoy_on_request(handle)
     -- request_headers_to_remove for these two: that removal runs in the
     -- router AFTER this Lua and would delete the value we just set).
     --   AccountID — the verified numeric tenant partition (stringified).
-    --   ProjectID — pinned 0: ADR-021 §租戶分區隔離, the platform's
+    --   ProjectID — pinned 0: ADR-405 §租戶分區隔離, the platform's
     --               operational log about this tenant. Phase 2 capability
     --               (a) (the tenant's own application logs) will use 1;
     --               this PR is (b)-only and hard-codes 0 by design.

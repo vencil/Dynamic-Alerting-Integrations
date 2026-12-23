@@ -1,7 +1,7 @@
 """#2431：matcher 值（`routes[i].match.<label>`、`overrides[i].alertname` /
 `metric_group`）讀出來不是字串 → `--strict` 報 ERROR（blocking）。
 
-ADR-036 步驟 4（#2906）起產生器以 yaml.v3（`da-guard parse-tree`）讀：未加引號的
+ADR-203 步驟 4（#2906）起產生器以 yaml.v3（`da-guard parse-tree`）讀：未加引號的
 `yes`／`on`／`1:30` 是字串，不再報；不是字串的是 `8`、`1.5`、`true`、`~`、
 `2001-12-15`（timestamp）這類。
 

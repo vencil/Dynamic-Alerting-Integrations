@@ -295,7 +295,7 @@ def generate_crds(
 
     # PrometheusRule CRDs
     if components in ("all", "rules"):
-        # #3206 (ADR-036 §12): the packs are read the way Prometheus'
+        # #3206 (ADR-203 §12): the packs are read the way Prometheus'
         # rule loader reads them (`da-read prometheus-rules`, one run for
         # all). A pack the loader refuses raises `RuleFilesRefused` and
         # the generator stops (rc 2, naming it) — it used to be a WARNING

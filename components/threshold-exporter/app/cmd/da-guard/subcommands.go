@@ -178,7 +178,7 @@ func init() {
 			"prints every #1231 spelling of each tenant-config key of a JSON array on stdin, " +
 				"canonical first, as JSON", false, runKeySpellings},
 		{compileCustomAlertsCmd, "--config-dir <dir>",
-			"prints the tree's custom-alert rule pack (ADR-024), as JSON", false, runCompileCustomAlerts},
+			"prints the tree's custom-alert rule pack (ADR-105), as JSON", false, runCompileCustomAlerts},
 		{metricLabelsCmd, "--reader client-golang|exposition --root DIR [--skip NAME,...]",
 			"prints {labels, type} for every metric family a directory's Go files declare, as JSON", false, runMetricLabels},
 		{confdEncodeCmd, "< paths.json",

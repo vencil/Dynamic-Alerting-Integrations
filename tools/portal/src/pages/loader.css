@@ -40,7 +40,7 @@ body {
 /* The back link and the help / language / theme buttons are drawn by the
    tool's ToolShell (tools/portal/src/interactive/tools/_common/shell/),
    which calls window.__daChrome below. */
-/* Dark mode overrides: <html data-theme="dark"> (ADR-015) */
+/* Dark mode overrides: <html data-theme="dark"> (ADR-500) */
 html[data-theme="dark"] body { background: #0f172a; color: #e2e8f0; }
 html[data-theme="dark"] #loading .label { color: #94a3b8; }
 html[data-theme="dark"] #loading .spinner { border-color: #334155; border-top-color: #60a5fa; }

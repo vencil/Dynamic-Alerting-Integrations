@@ -27,11 +27,11 @@ da-tools 命令速查表。完整文件見 [cli-reference.md](cli-reference.md)�
 | `shadow-verify` | Shadow Monitoring 就緒度與收斂性三階段驗證 | --mapping <FILE>, --report-csv <FILE>, --readiness-json <FILE> | `da-tools shadow-verify --help` |
 | `byo-check` | 自動化 BYO Prometheus & Alertmanager 整合驗證（取代手動 curl +... | --prometheus <URL>, --alertmanager <URL>, --json | `da-tools byo-check --help` |
 | `federation-check` | 多叢集 Federation 整合驗證（自動化 federation-integration | --prometheus <URL>, --edge-urls <URLS>, --json | `da-tools federation-check --help` |
-| `fed-key` | 產生 / 輪替 federation JWT 簽章金鑰（ADR-020 §Token）：私鑰 Secret manifest + 公鑰 JWKS | --rotate, --existing-jwks <FILE>, --jwks-out <FILE>, --namespace <NS> | `da-tools fed-key --help` |
+| `fed-key` | 產生 / 輪替 federation JWT 簽章金鑰（ADR-404 §Token）：私鑰 Secret manifest + 公鑰 JWKS | --rotate, --existing-jwks <FILE>, --jwks-out <FILE>, --namespace <NS> | `da-tools fed-key --help` |
 | `grafana-import` | Grafana Dashboard 匯入工具（透過 ConfigMap sidecar 自動掛載） | --dashboard <FILE>, --dashboard-dir <DIR>, --name <NAME> | `da-tools grafana-import --help` |
 | `generate-routes` | 從 tenant YAML 產出 Alertmanager route + receiver + i... | --config-dir <PATH>, --output <FILE>, --output-configmap | `da-tools generate-routes --help` |
 | `patch-config` | 本機 conf.d 的單一閾值編輯，支援 preview（--diff）和直接寫入；不連叢集 | --config-dir <conf.d>, --diff, --json | `da-tools patch-config --help` |
-| `generator-service` | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d（ADR-036 §3） | --socket <PATH>, --repo <DIR>, --config-subdir <PATH>, --work-dir <DIR>, --policy <FILE> | `da-tools generator-service --help` |
+| `generator-service` | 產生器容器的服務：經 Unix socket 判定寫入後的 conf.d（ADR-203 §3） | --socket <PATH>, --repo <DIR>, --config-subdir <PATH>, --work-dir <DIR>, --policy <FILE> | `da-tools generator-service --help` |
 | `scaffold` | 產生新 tenant 配置（互動式或非互動式） | --non-interactive, --tenant <NAME>, --db <LIST> | `da-tools scaffold --help` |
 | `migrate` | 把一個租戶的傳統 Prometheus 規則原樣遷移成 migrated 規則（注入租戶隔離） | --tenant <ID>, --owner <OWNER>, --expiry <YYYY-MM-DD>, -o <DIR>, --dry-run | `da-tools migrate --help` |
 | `validate-config` | 一站式配置驗證：YAML 格式、schema、routing、policy、版本一致性 | --config-dir <PATH>, --policy <FILE>, --json | `da-tools validate-config --help` |
@@ -50,8 +50,8 @@ da-tools 命令速查表。完整文件見 [cli-reference.md](cli-reference.md)�
 | `test-notification` | 多通道通知連通性測試：驗證 receiver 可達性 | --config-dir <PATH>, --tenant <NAME>, --dry-run, --ci | `da-tools test-notification --help` |
 | `threshold-recommend` | 閾值推薦引擎：基於歷史 P50/P95/P99 數據 | --config-dir <PATH>, --prometheus <URL>, --lookback, --json | `da-tools threshold-recommend --help` |
 | `threshold-govern` | 閾值治理報告：推薦→過濾→列出該調的腐敗閾值（唯讀，不寫入；#656） | --config-dir <PATH>, --prometheus <URL>, --min-delta-pct, --json | `da-tools threshold-govern --help` |
-| `explain-route` | 路由合併管線除錯器：四層展開 + 設定檔擴展 (ADR-007) | --config-dir <PATH>, --tenant <NAME>, --show-profile-expansion, --trace, --alertname <NAME>, --severity <LEVEL>, --label <KEY=VALUE>, --base-config <PATH>, --json | `da-tools explain-route --help` |
-| `explain-keys` | 逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038) | --config-dir <PATH>, --tenant <NAME>, --at <RFC3339>, --assert <FILE>, --json, --da-guard-binary <PATH>, --timeout <SECONDS> | `da-tools explain-keys --help` |
+| `explain-route` | 路由合併管線除錯器：四層展開 + 設定檔擴展 (ADR-104) | --config-dir <PATH>, --tenant <NAME>, --show-profile-expansion, --trace, --alertname <NAME>, --severity <LEVEL>, --label <KEY=VALUE>, --base-config <PATH>, --json | `da-tools explain-route --help` |
+| `explain-keys` | 逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-205) | --config-dir <PATH>, --tenant <NAME>, --at <RFC3339>, --assert <FILE>, --json, --da-guard-binary <PATH>, --timeout <SECONDS> | `da-tools explain-keys --help` |
 | `init` | 專案骨架產生（CI/CD + conf.d + Kustomize overlays） | --ci <PLATFORM>, --tenants <LIST>, --non-interactive, --dry-run | `da-tools init --help` |
 | `config-history` | 配置快照與歷史追蹤（snapshot / log / show / diff） | --config-dir <PATH>, -m <MSG>, --limit <N> | `da-tools config-history --help` |
 | `gitops-check` | conf.d 本機結構檢查 | local --dir <PATH> | `da-tools gitops-check --help` |
@@ -68,7 +68,7 @@ da-tools 命令速查表。完整文件見 [cli-reference.md](cli-reference.md)�
 | `guard` | Dangling Defaults Guard（v2.8.0），shell-out 至 `da-guard` Go binary 驗 conf.d/ schema + cardinality（路由交給 `generate-routes`，樹上有路由時 exit 4） | defaults-impact 子命令 + --config-dir <PATH>, --scope, --required-fields, --cardinality-limit, --format md\|json | `da-tools guard --help` |
 | `parser` | PromRule parser（v2.8.0），shell-out 至 `da-parser` Go binary 解析 PrometheusRule YAML + dialect / VM-only / strict-PromQL 相容性分類 | import\|allowlist 子命令 + --input, --output, --validate-strict-prom, --fail-on-non-portable, --fail-on-ambiguous | `da-tools parser --help` |
 | `tenant-verify` | 印 tenant effective config + merged_hash（v2.8.0；incremental migration playbook rollback checklist item 6） | <tenant-id>, --conf-d <PATH>, --expect-merged-hash <H>, --all, --json | `da-tools tenant-verify --help` |
-| `compile-custom-alerts` | 把 conf.d 的 `_custom_alerts` 編譯成規則包（ADR-024 §3；見 [compile-custom-alerts](cli-reference.md#compile-custom-alerts)） | --config-dir <DIR>, --out <FILE>, --check, --allow-empty | `da-tools compile-custom-alerts --help` |
+| `compile-custom-alerts` | 把 conf.d 的 `_custom_alerts` 編譯成規則包（ADR-105 §3；見 [compile-custom-alerts](cli-reference.md#compile-custom-alerts)） | --config-dir <DIR>, --out <FILE>, --check, --allow-empty | `da-tools compile-custom-alerts --help` |
 
 ## 快速提示
 

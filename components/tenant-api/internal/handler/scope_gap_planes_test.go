@@ -1,6 +1,6 @@
 package handler
 
-// ADR-027 §9 item 7: `config check --kind scope` predicts what the server
+// ADR-305 §9 item 7: `config check --kind scope` predicts what the server
 // does. For every rule × tenant, the offline listing reports an environment,
 // domain or organization gap exactly when the server's scope axes deny that
 // rule's subject — on the list plane (filterTenantsByRBAC: ScopeAllowed, or
@@ -21,7 +21,7 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// adr-check: ADR-027/9.7b
+// adr-check: ADR-305/9.7b
 func TestScopeGapsMatchEveryPlane(t *testing.T) {
 	t.Parallel()
 	// Every rule's allow-lists include the labeled tenant's labels, so a

@@ -22,7 +22,7 @@ import (
 )
 
 // gateBatchOp runs the per-op access gate of a batch op: tenant-id
-// validation followed by the org-scoped write permission check (ADR-027 §7)
+// validation followed by the org-scoped write permission check (ADR-305 §7)
 // on the tenant's labels as meta reads them. It returns the error
 // BatchResult and true when the op is refused, or a zero BatchResult and
 // false when it passes.
@@ -81,7 +81,7 @@ func (g batchGates) judge(ops []BatchOperation) ([]batchOp, []BatchResult) {
 			refuse(i, res)
 			continue
 		}
-		// ADR-027 §7: only a platform administrator changes the labels
+		// ADR-305 §7: only a platform administrator changes the labels
 		// (label_guard.go); judged again under the lock.
 		if res, failed := gateBatchOpLabelsAt(g.rbacMgr, g.p, op, g.reads.labelsBefore(included[op.TenantID], op), post.pair); failed {
 			refuse(i, res)
@@ -272,7 +272,7 @@ func write202Pending(w http.ResponseWriter, task *async.Task) {
 // resolved or read is logged and read as empty: the pre-check then judges
 // the patch's own metadata, and the write itself refuses a tenant file it
 // cannot read before it merges anything (gitops: TargetUnreadableError /
-// ErrMergeBaseNotLoadable; ADR-036 §4).
+// ErrMergeBaseNotLoadable; ADR-203 §4).
 func scopeBlockOnDisk(configDir, tenantID string) map[string]any {
 	block := map[string]any{}
 	f := readTenantFile(configDir, tenantID)

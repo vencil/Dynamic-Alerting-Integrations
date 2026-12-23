@@ -355,18 +355,18 @@ COMMANDS = {
         'Threshold recommendation engine (historical P50/P95/P99)'),
     # #656 — governance gate over threshold-recommend: gate on rot magnitude +
     # confidence and report the rotten thresholds. Read-only: the write path
-    # (--apply, PRs via tenant-api) was removed by ADR-027 §4.
+    # (--apply, PRs via tenant-api) was removed by ADR-305 §4.
     'threshold-govern': Cmd('threshold_govern.py', 'tune',
         '閾值治理報告 — 推薦→過濾→列出該調的腐敗閾值（唯讀，不寫入；#656）',
         'Threshold governance report — recommend→gate→list rotten thresholds (read-only; #656)'),
     'explain-route': Cmd('explain_route.py', 'tune',
         '路由合併管線除錯器 (四層展開 + 設定檔擴展)',
         'Routing merge pipeline debugger (four-layer expansion + profile)'),
-    # #3016 — ADR-038 §9: per tenant and key, where it comes from,
+    # #3016 — ADR-205 §9: per tenant and key, where it comes from,
     # who reads it, the shared verdict and what a `disable` does; --assert.
     'explain-keys': Cmd('explain_keys.py', 'tune',
-        '逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 §9)',
-        'Per key: source, readers, verdict, what a disable does; --assert checks it (ADR-038 §9)'),
+        '逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-205 §9)',
+        'Per key: source, readers, verdict, what a disable does; --assert checks it (ADR-205 §9)'),
     # ── GitOps ──────────────────────────────────────────────────────
     'generate-routes': Cmd('generate_alertmanager_routes.py', 'gitops',
         '租戶 YAML → route/receiver/inhibit 合併進 Alertmanager 設定',
@@ -382,12 +382,12 @@ COMMANDS = {
     'state-reconcile': Cmd('state_reconcile.py', 'gitops',
         '遷移狀態目錄聲明式一致化 (.da/state/ schema 驗證 + .da/manifest.json 重建)',
         'Migration state directory declarative reconciliation (.da/state/ schema + .da/manifest.json rebuild)'),
-    # #2901 — ADR-036 §3 generator container: a long-running service that
+    # #2901 — ADR-203 §3 generator container: a long-running service that
     # judges conf.d writes for tenant-api over a Unix socket.
     'generator-service': Cmd('generator_service.py', 'gitops',
-        '產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 generate-routes --validate --strict (ADR-036 §3)',
-        'Generator container service: judge a conf.d plus writes with generate-routes --validate --strict over a Unix socket (ADR-036 §3)'),
-    # #4225 — ADR-024 §3: a conf.d's `_custom_alerts` compiled into
+        '產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 generate-routes --validate --strict (ADR-203 §3)',
+        'Generator container service: judge a conf.d plus writes with generate-routes --validate --strict over a Unix socket (ADR-203 §3)'),
+    # #4225 — ADR-105 §3: a conf.d's `_custom_alerts` compiled into
     # a rule pack through `da-guard compile-custom-alerts`. Outside this
     # repository --config-dir and --out are both required.
     'compile-custom-alerts': Cmd('compile_custom_alerts.py', 'gitops',
@@ -453,11 +453,11 @@ COMMANDS = {
     'federation-check': Cmd('federation_check.py', 'bridge',
         'Prometheus Federation 健康檢查',
         'Prometheus Federation health check'),
-    # Tenant federation (ADR-020 §Token) — RS256 signing-key generation /
+    # Tenant federation (ADR-404 §Token) — RS256 signing-key generation /
     # rotation; see scripts/tools/ops/federation_keygen.py.
     'fed-key': Cmd('federation_keygen.py', 'bridge',
-        '產生 / 輪替 federation JWT 簽章金鑰 (ADR-020 §Token)',
-        'Generate / rotate the federation JWT signing keypair (ADR-020 §Token)'),
+        '產生 / 輪替 federation JWT 簽章金鑰 (ADR-404 §Token)',
+        'Generate / rotate the federation JWT signing keypair (ADR-404 §Token)'),
 }
 
 # Subcommand → script filename, as the dispatcher runs it.

@@ -15,7 +15,7 @@ metadata:
     {{- end }}
   {{- if .Values.auditLog.enabled }}
   annotations:
-    # Scrape the audit-metrics sidecar's federation-audit metrics (ADR-020
+    # Scrape the audit-metrics sidecar's federation-audit metrics (ADR-404
     # §稽核日誌與指標): tenant_federation_requests_total and
     # tenant_log_query_requests_total. The port is the sidecar's container
     # port — the raw `platform-components` job (role: endpointslice) keeps the

@@ -42,7 +42,7 @@ func TestMergeTenantWithRootDefaults_PopulatesDefaults(t *testing.T) {
 // _defaults.yaml is tolerated: Defaults is the built-in layer alone
 // (a tree with no root carrier is a legal tree and gets the platform's
 // default-armed values), nothing else is fabricated. Whether a
-// key with no platform value is read is the shared key verdict's (ADR-038
+// key with no platform value is read is the shared key verdict's (ADR-205
 // §11), so ValidateTenantKeys says nothing about it.
 func TestMergeTenantWithRootDefaults_NoDefaultsFile(t *testing.T) {
 	t.Parallel()

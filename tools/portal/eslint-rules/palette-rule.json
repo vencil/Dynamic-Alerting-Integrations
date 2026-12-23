@@ -1,5 +1,5 @@
 {
-  "$comment": "The one definition of a raw Tailwind palette class (#4292, ADR-015): a utility below, a dash, then a family-shade pair or a singleton. Read by eslint-rules/no-tailwind-palette.js. Edit here only.",
+  "$comment": "The one definition of a raw Tailwind palette class (#4292, ADR-500): a utility below, a dash, then a family-shade pair or a singleton. Read by eslint-rules/no-tailwind-palette.js. Edit here only.",
   "utilities": [
     "bg", "text", "border", "border-t", "border-r", "border-b", "border-l",
     "border-x", "border-y", "border-s", "border-e", "ring", "ring-offset",

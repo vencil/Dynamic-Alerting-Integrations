@@ -36,7 +36,7 @@ import {
 /* ── i18n helper ───────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
 
-/* ── Custom Alert Recipe Builder (ADR-024 §3, #741) ─────────────────
+/* ── Custom Alert Recipe Builder (ADR-105 §3, #741) ─────────────────
  *
  * A no-PromQL "Smart Form, Dumb Handoff" component: it produces a valid
  * `_custom_alerts` recipe object and hands it off — it does NOT own the
@@ -64,7 +64,7 @@ function defaultFetchMetrics(tenantId, q, signal) {
 }
 
 /* ── default live would-fire fetcher (#657; overridable for tests) ────
- * ADR-027 §5: asks tenant-api, POST /api/v1/tenants/{id}/recipe-preview
+ * ADR-305 §5: asks tenant-api, POST /api/v1/tenants/{id}/recipe-preview
  * (same origin, behind the login). tenant-api authorizes the caller on the
  * path's tenant and only then asks the recipe-preview container of its pod;
  * the browser never reaches that container. Returns the verdict object
@@ -418,7 +418,7 @@ export default function RecipeBuilder(props) {
   const handoffObj = useMemo(
     () => (ready ? buildRecipeObject(recipe, f, initialValue) : null), [ready, recipe, f, initialValue]);
 
-  // Recipe lifecycle (ADR-024 §8): the existing instance's recipe (edit-flow) may
+  // Recipe lifecycle (ADR-105 §8): the existing instance's recipe (edit-flow) may
   // stay selectable even if eol, so its params remain editable (B2-wide); a NEW
   // alert can never pick an eol recipe.
   const status = recipeStatus(recipe);

@@ -9,7 +9,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./multi-domain-conf-layout.md)
 
-> **v2.9.0** | Related docs: [ADR-016 (Architecture Decision)](../adr/016-conf-d-directory-hierarchy-mixed-mode.md), [ADR-017 (Inheritance)](../adr/017-defaults-yaml-inheritance-dual-hash.md)
+> **v2.9.0** | Related docs: [ADR-200 (Architecture Decision)](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md), [ADR-201 (Inheritance)](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)
 
 ## Background and Problem
 
@@ -112,7 +112,7 @@ Effective config = merge(
 
 - **Object level** (dict): Recursive merge, child keys override parent keys
 - **Array level** (list): Child array replaces parent array (no appending)
-- **Null values**: **per-field, no blanket rule** — only the four `_routing` fields are an opt-out; for threshold keys use `"disable"` (see the note at the end of this section and [ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.en.md))
+- **Null values**: **per-field, no blanket rule** — only the four `_routing` fields are an opt-out; for threshold keys use `"disable"` (see the note at the end of this section and [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md))
 
 Example:
 
@@ -137,12 +137,12 @@ tenants:
 > ([#2326](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2326)):
 > `generate-routes` reads the whole tree, so a tenant at any depth gets a
 > route (da-guard no longer judges routing since [#2904](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2904); it exits 4 when the tree holds any). `_routing_defaults` at the **top level** of each level's `_defaults.yaml` merges
-> shallowly per top-level key (deeper level wins; `null` follows ADR-017's existing
+> shallowly per top-level key (deeper level wins; `null` follows ADR-201's existing
 > per-field rules, and a subdirectory writing `receiver` / `overrides` as `null` is a
 > blocking error); `_routing_enforced` at the root only; `_routing_profiles.yaml` and
 > `_domain_policy.yaml` allowed in subdirectories and scoped to their subtree; the same
 > tenant id declared in more than one file is a blocking error. Full semantics:
-> [ADR-017 §9](../adr/017-defaults-yaml-inheritance-dual-hash.en.md#9-routing-settings-are-inherited-level-by-level-along-directories).
+> [ADR-201 §9](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md#9-routing-settings-are-inherited-level-by-level-along-directories).
 > ⚠️ `_routing*` written **inside** a `defaults:` block is still read by nothing. The
 > v2.9.0 image's routing plane reads the top level only <!-- image-caveat: v2.9.0 -->
 >
@@ -154,7 +154,7 @@ tenants:
 > that are still flat are **no longer silent**: when they detect config files in
 > subdirectories they name the ones being skipped, so "zero tenants" can no longer
 > look like "no problems". For the support boundary see
-> [ADR-016 §Support boundary](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md).
+> [ADR-200 §Support boundary](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md).
 
 ### Null Value Opt-Out (Advanced)
 
@@ -183,7 +183,7 @@ tenants:
 > **For threshold keys always use `"disable"`**, never `null`:
 > `mysql_connection_usage_percent: ~` and a half-typed `mysql_connection_usage_percent:` are identical to
 > YAML, which is why the schema blocks it. See
-> [ADR-017 §4](../adr/017-defaults-yaml-inheritance-dual-hash.en.md#4-a-threshold-written-as-null-is-the-same-as-not-writing-it-at-that-level).
+> [ADR-201 §4](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md#4-a-threshold-written-as-null-is-the-same-as-not-writing-it-at-that-level).
 
 ## Operational Guide
 
@@ -379,8 +379,8 @@ This directory layout comes with no automatic checks. What catches mistakes is `
 
 | Resource | Relevance |
 |----------|-----------|
-| [ADR-016: Hierarchical conf.d Design Decision](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) | ⭐⭐⭐ |
-| [ADR-017: Inheritance & Dual-Hash](../adr/017-defaults-yaml-inheritance-dual-hash.md) | ⭐⭐⭐ |
+| [ADR-200: Hierarchical conf.d Design Decision](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) | ⭐⭐⭐ |
+| [ADR-201: Inheritance & Dual-Hash](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) | ⭐⭐⭐ |
 | [`da-tools` CLI Reference](../cli-reference.md) | ⭐⭐ |
 | ["Scenario: Complete Tenant Lifecycle Management"](tenant-lifecycle.md) | ⭐⭐ |
 | ["Scenario: Multi-Cluster Federation Architecture"](multi-cluster-federation.md) | ⭐ |

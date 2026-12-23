@@ -377,12 +377,12 @@ const repairRBACYAML = "groups:\n" +
 
 // A current file that cannot be parsed holds environment/domain labels no
 // one can read, so replacing it cannot be shown to leave them as they were:
-// only a platform administrator may (ADR-027 §7, label_guard.go) — repairs.
+// only a platform administrator may (ADR-305 §7, label_guard.go) — repairs.
 // Every other caller is refused 403 FORBIDDEN, file untouched:
 // scopeDenied, whose only write rule restricts environments, by the write
 // gate before any other step (such a file is unlabeled to it — the write
 // plane's environments/domains always bind); the others by the label gate
-// under the writer lock. (Until ADR-027 §7's label gate, #2405 let a caller
+// under the writer lock. (Until ADR-305 §7's label gate, #2405 let a caller
 // with write on all tenants replace it.)
 var repairCallers = []struct {
 	name        string
@@ -673,7 +673,7 @@ func TestPutTenant_BrokenSharedFileCoResident(t *testing.T) {
 	}
 }
 
-// #2903 (ADR-036 §4): a file threshold-exporter loads (GET reports no
+// #2903 (ADR-203 §4): a file threshold-exporter loads (GET reports no
 // config_error) whose re-encode would change content a partial write does
 // not edit (verifyPartialWrite) is refused by every partial write,
 // config_error not_round_trippable, and its bytes stay.

@@ -2,14 +2,14 @@
 """Guard: every group try-local's dev bypass injects is a platform admin in its _rbac.yaml (#3880).
 
 try-local runs tenant-api with the local-dev auth bypass on
-(`TA_DEV_BYPASS_AUTH`, ADR-022 / ADR-027 §3): oauth2-proxy lets every request
+(`TA_DEV_BYPASS_AUTH`, ADR-303 / ADR-305 §3): oauth2-proxy lets every request
 through without a session, and the bypass hands tenant-api an identity object
 on the socket plane, with the groups listed in `TA_DEV_BYPASS_GROUPS`. Those
 groups are then looked up, by exact string, in `try-local/seed/conf.d/_rbac.yaml`.
 
 The two files used to be tied together by a comment listing "three places that
 must say demo-admins" — one of which (`smoke.sh` sending the group as a header)
-stopped being true when ADR-027 made the API strip client identity headers.
+stopped being true when ADR-305 made the API strip client identity headers.
 A comment cannot go red. This module is the tie instead.
 
 What the demo needs from the bypass identity is the platform-admin gate

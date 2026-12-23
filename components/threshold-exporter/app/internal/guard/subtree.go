@@ -75,7 +75,7 @@ func checkSubtreeUndeliverable(input CheckInput) []Finding {
 // so undeliverableThresholds leaves them to subtree_default_reserved_key.
 //
 // A dimensional key (`<base>{…}`) is served only when every label its row
-// serves is declared for its base under the root `dimensions:` (ADR-038
+// serves is declared for its base under the root `dimensions:` (ADR-205
 // §11): declaring the key or its base fixes nothing, so its sentence
 // names `dimensions:` instead — except for a `_critical` tier as base
 // (config.DimensionBaseRefused), which no declaration serves.

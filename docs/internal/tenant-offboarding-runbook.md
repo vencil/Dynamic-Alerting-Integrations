@@ -12,7 +12,7 @@ updated_at: 2026-05-19
 
 # 租戶 Offboarding Runbook — Federation 清理
 
-> 移除一個租戶時，**federation 的三樣東西不會隨租戶設定檔 `conf.d/<tenant>.yaml`（或 `.yml`）一起消失**，必須手動清掉，否則留下殭屍憑證與孤兒 subset／日誌可見度紀錄。本 runbook 是 ADR-020 §Token 的 offboarding 收尾程序（issue [#521](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/521)）。
+> 移除一個租戶時，**federation 的三樣東西不會隨租戶設定檔 `conf.d/<tenant>.yaml`（或 `.yml`）一起消失**，必須手動清掉，否則留下殭屍憑證與孤兒 subset／日誌可見度紀錄。本 runbook 是 ADR-404 §Token 的 offboarding 收尾程序（issue [#521](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/521)）。
 
 ## 背景：為什麼 offboarding 不會自動清乾淨
 
@@ -20,9 +20,9 @@ updated_at: 2026-05-19
 
 | 殘留物 | 存放處 | 不清會怎樣 |
 |---|---|---|
-| **federation token records** | `tenant-federation-store` ConfigMap（runtime state，ADR-020 §Token）| token 在密碼學上仍合法、gateway 仍會驗過 —— 殭屍憑證，直到 4h TTL 到期 |
-| **federation subset 紀錄** | tenant-api state store 的 `_federation.<tenant>.yaml`（Kubernetes 上是 `tenant-api-state` ConfigMap 的 key；per-tenant 指標子集，ADR-020 §隔離與治理的分界；儲存方式見 [ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）| 孤兒紀錄永久殘留；若日後 tenant id 被重用，會變成意外的既存狀態 |
-| **日誌可見度選擇紀錄** | tenant-api state store 的 `_log_visibility.<tenant>.yaml`（per-tenant 日誌欄位選擇，ADR-021 §租戶自選的可見度子集）| 同上；孤兒偵測不涵蓋它。tenant id 被重用時，新租戶繼承的是一份只會縮小可見欄位的選擇 |
+| **federation token records** | `tenant-federation-store` ConfigMap（runtime state，ADR-404 §Token）| token 在密碼學上仍合法、gateway 仍會驗過 —— 殭屍憑證，直到 4h TTL 到期 |
+| **federation subset 紀錄** | tenant-api state store 的 `_federation.<tenant>.yaml`（Kubernetes 上是 `tenant-api-state` ConfigMap 的 key；per-tenant 指標子集，ADR-404 §隔離與治理的分界；儲存方式見 [ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）| 孤兒紀錄永久殘留；若日後 tenant id 被重用，會變成意外的既存狀態 |
+| **日誌可見度選擇紀錄** | tenant-api state store 的 `_log_visibility.<tenant>.yaml`（per-tenant 日誌欄位選擇，ADR-405 §租戶自選的可見度子集）| 同上；孤兒偵測不涵蓋它。tenant id 被重用時，新租戶繼承的是一份只會縮小可見欄位的選擇 |
 
 風險等級 **低**：殭屍 token 對已刪租戶注入 `{tenant="X"}` 只會回空集（無 live 資料外洩），且受 gateway per-token / per-tenant 限流約束 —— 屬 offboarding-completeness / 合規問題。但「低」不等於「可略過」：稽核（SOC 2 / ISO 27001）會檢查 offboarding 流程是否完整。
 
@@ -39,7 +39,7 @@ updated_at: 2026-05-19
 
 ### 1. 撤銷該租戶的 federation token
 
-由對該租戶有 admin 權限者在 portal 操作（tenant-api 的 API 只接受經登入進來的請求，[ADR-027 §4](../adr/027-tenant-api-caller-identity.md)）：Tenant Manager 勾選該租戶 → **Federation tokens**，對清單裡的每一個 token 按 **撤銷** → **確認撤銷**。
+由對該租戶有 admin 權限者在 portal 操作（tenant-api 的 API 只接受經登入進來的請求，[ADR-305 §4](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）：Tenant Manager 勾選該租戶 → **Federation tokens**，對清單裡的每一個 token 按 **撤銷** → **確認撤銷**。
 
 租戶**已經**從 conf.d 移除（例如 `tenant_api_federation_orphaned_tokens` 告訴你有殘留）時，Tenant Manager 沒有它的卡片可勾：不勾任何租戶，按 **Federation tokens（依租戶 ID）**，輸入租戶 ID 後同樣列出、撤銷。權限一樣看 `_rbac.yaml`——授予 admin 的規則要能套到這個 ID（例如 `tenants: ["*"]`）。
 
@@ -59,7 +59,7 @@ kubectl -n tenant-api patch configmap tenant-api-state --type=json \
 
 並非每個租戶都有 subset（只有曾經設定過 federation 指標子集的租戶才有）。第一行印不出內容就跳過——對不存在的 key 做 `remove`，patch 會失敗。單機（try-local，`TA_STATE_STORE=dir`）則是刪掉 state 目錄裡的 `_federation.<tenant>.yaml` 檔。
 
-日誌可見度選擇（ADR-021 [§租戶自選的可見度子集](../adr/021-tenant-log-query-federation.md)）同理存在 `_log_visibility.<tenant>.yaml`，用同樣兩行把 key 換成 `_log_visibility\.<tenant>\.yaml`（`get`）與 `/data/_log_visibility.<tenant>.yaml`（`remove`）；沒設定過選擇的租戶沒有這個 key。孤兒偵測（`tenant_api_federation_orphaned_*`）目前不涵蓋它。
+日誌可見度選擇（ADR-405 [§租戶自選的可見度子集](../adr/405-tenants-query-their-own-logs-on-the-platform.md)）同理存在 `_log_visibility.<tenant>.yaml`，用同樣兩行把 key 換成 `_log_visibility\.<tenant>\.yaml`（`get`）與 `/data/_log_visibility.<tenant>.yaml`（`remove`）；沒設定過選擇的租戶沒有這個 key。孤兒偵測（`tenant_api_federation_orphaned_*`）目前不涵蓋它。
 
 ⚠️ conf.d 若還留著搬遷前的 `conf.d/_federation/<tenant>.yaml`（或 `.yml`），也在步驟 3 的同一個 PR 裡 `git rm`：tenant-api 啟動時會把 conf.d 裡的舊 subset 檔匯入 state store 中**沒有**該紀錄的位置，所以只刪 key、不刪舊檔，下次重啟它會回來。
 
@@ -78,7 +78,7 @@ git rm <上一步列出的每個路徑>
 
 ### 3b. 有日誌投影的租戶：投影隨 conf.d 一起結束
 
-租戶若開了日誌投影（ADR-021：帳本有它的 AccountID，且 conf.d 寫了 `_log_projection: enable`），步驟 3 刪掉它的設定檔，旗標也跟著不見；log-projection 產生器（`<vector>-log-projection` Deployment）下一次讀取（預設每 30 秒）就不再投影它，寫出的新設定經 kubelet 同步後由 Vector 重新載入，不需要改 `helm/vector` 或升級 chart。AccountID 留在帳本 `_account_registry.yaml`、**永不回收**（ADR-021 §AccountID 配發規則）。⚠️ **順序：步驟 3 的 PR 要等步驟 1 的撤銷過了最終一致性窗口（見下）再合併**。撤銷還沒傳到 gateway 時，舊 logs token 的請求仍會被轉給日誌庫，它們的稽核列帶著 `account_id` 卻已沒有分區，會觸發 `TenantProjectionStampMissing`（`not_projected`）。撤銷生效後的請求由 gateway 直接回 403、沒有 upstream，不計入該告警（[`platform-log-aggregation-runbook.md`](platform-log-aggregation-runbook.md) §8.7）。
+租戶若開了日誌投影（ADR-405：帳本有它的 AccountID，且 conf.d 寫了 `_log_projection: enable`），步驟 3 刪掉它的設定檔，旗標也跟著不見；log-projection 產生器（`<vector>-log-projection` Deployment）下一次讀取（預設每 30 秒）就不再投影它，寫出的新設定經 kubelet 同步後由 Vector 重新載入，不需要改 `helm/vector` 或升級 chart。AccountID 留在帳本 `_account_registry.yaml`、**永不回收**（ADR-405 §AccountID 配發規則）。⚠️ **順序：步驟 3 的 PR 要等步驟 1 的撤銷過了最終一致性窗口（見下）再合併**。撤銷還沒傳到 gateway 時，舊 logs token 的請求仍會被轉給日誌庫，它們的稽核列帶著 `account_id` 卻已沒有分區，會觸發 `TenantProjectionStampMissing`（`not_projected`）。撤銷生效後的請求由 gateway 直接回 403、沒有 upstream，不計入該告警（[`platform-log-aggregation-runbook.md`](platform-log-aggregation-runbook.md) §8.7）。
 
 ### 4. 驗證
 
@@ -94,7 +94,7 @@ git rm <上一步列出的每個路徑>
 1. kubelet 把 ConfigMap 的更新同步進 gateway pod 的 projected volume —— 最長約 1 分鐘。
 2. gateway 的 Lua filter 以時間閘（預設 30s）重讀 `revoked.txt`。
 
-合計**最長約 1–2 分鐘**舊 token 仍可能通過。這是**最終一致（eventual consistency）**，是分散式系統的標準代價、被接受的設計取捨（ADR-020 放棄 server-side revocation list 的對價是 gateway 限流 + 4h TTL），**非漏洞**。稽核時可直接引用本段。對外的 UI / API 回應措辭**不可暗示撤銷即時生效**。
+合計**最長約 1–2 分鐘**舊 token 仍可能通過。這是**最終一致（eventual consistency）**，是分散式系統的標準代價、被接受的設計取捨（ADR-404 放棄 server-side revocation list 的對價是 gateway 限流 + 4h TTL），**非漏洞**。稽核時可直接引用本段。對外的 UI / API 回應措辭**不可暗示撤銷即時生效**。
 
 ## 殘留偵測（passive detector 安全網）
 
@@ -116,7 +116,7 @@ tenant-api 內建一個**被動偵測器**：週期性掃描，若發現 federat
 | 階段 | 時間 | gateway 回應 | 計入 `tenant_federation_requests_total`？ |
 |---|---|---|---|
 | 撤銷後、token 未到期 | 撤銷後 ≤ 4h（至 token 原 TTL 到期）| `403` —— 撤銷 token 仍是合法 JWT，claim 已注入 | **計入** `{status="auth_failed"}` |
-| token 到期後 | > 4h | `401` —— `jwt_authn` 在 claim 注入前就擋下 | **不計入** —— access log 無 `tenant_id`（ADR-020 §稽核日誌與指標）|
+| token 到期後 | > 4h | `401` —— `jwt_authn` 在 claim 注入前就擋下 | **不計入** —— access log 無 `tenant_id`（ADR-404 §稽核日誌與指標）|
 
 ### `FederationRejectionRateAnomaly` 不會對已退租租戶誤報
 

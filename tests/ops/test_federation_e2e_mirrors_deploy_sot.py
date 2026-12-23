@@ -13,7 +13,7 @@ looked:
 
 Every gate stayed green through both, because a working container at the WRONG
 version passes every scenario. That is the failure mode this module exists for:
-Federation E2E kept certifying ADR-020's request path against binaries we do not
+Federation E2E kept certifying ADR-404's request path against binaries we do not
 ship, and reported success while doing it.
 
 The compose refs carry the deployed digest as well (#4917): CI pulls them from

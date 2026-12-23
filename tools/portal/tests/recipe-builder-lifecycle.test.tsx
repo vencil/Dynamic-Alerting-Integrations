@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 // The committed recipe-status.json is all-active, so inject a deprecated + an eol
-// recipe to exercise the lifecycle UX (ADR-024 §8 / #741 #6 C1). Isolated to this
+// recipe to exercise the lifecycle UX (ADR-105 §8 / #741 #6 C1). Isolated to this
 // file so it never perturbs the main recipe-builder tests.
 vi.mock('../src/interactive/tools/_common/data/recipe-status.json', () => ({
   default: { statuses: { rate: 'deprecated', absence: 'eol' } },
@@ -12,7 +12,7 @@ import RecipeBuilder from '../src/interactive/tools/recipe-builder.jsx';
 
 const noFetch = () => Promise.resolve([]);
 
-describe('RecipeBuilder lifecycle UX (ADR-024 §8)', () => {
+describe('RecipeBuilder lifecycle UX (ADR-105 §8)', () => {
   it('shows a deprecated warning (still selectable/addable) when a deprecated recipe is picked', () => {
     render(<RecipeBuilder tenantId="db-a" fetchMetrics={noFetch} />);
     fireEvent.change(screen.getByTestId('field-recipe'), { target: { value: 'rate' } });

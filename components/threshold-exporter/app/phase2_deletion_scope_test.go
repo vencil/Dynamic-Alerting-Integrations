@@ -1,6 +1,6 @@
 package main
 
-// go/ast guard for the phase-2 deletion scope of ADR-036 §11:
+// go/ast guard for the phase-2 deletion scope of ADR-203 §11:
 // phase 2 deletes the Go code that imitates PyYAML, and what may be deleted
 // is decided by who still uses it. tests/shared/phase2_deletion_scope.json
 // declares those users; this test lists them from the source and goes red
@@ -10,7 +10,7 @@ package main
 //     <exporter module>/pkg/pyyamlcompat and <exporter module>/pkg/receiverspec,
 //     as (repo-relative directory, whether the importing file is a _test.go
 //     file) — a package the table calls deleted must be gone from disk and
-//     have none (ADR-036 step 3 deleted pyyamlcompat and
+//     have none (ADR-203 step 3 deleted pyyamlcompat and
 //     routingpolicy; a new import of either is red here before it fails to
 //     build);
 //   - the set of third_party/*.patch files on disk vs the table's patches.
@@ -171,7 +171,7 @@ func TestPhase2DeletionScopeMatchesTable(t *testing.T) {
 	}
 	problems = append(problems, comparePhase2Patches(table.Patches, onDisk)...)
 	if len(problems) > 0 {
-		t.Errorf("phase-2 deletion scope differs from %s (ADR-036 §11). The table is the reviewed "+
+		t.Errorf("phase-2 deletion scope differs from %s (ADR-203 §11). The table is the reviewed "+
 			"list of what phase 2 must rewrite before deleting; change it in the same PR as the code:\n  %s",
 			phase2TablePath, strings.Join(problems, "\n  "))
 	}
@@ -258,7 +258,7 @@ func validatePhase2Table(table *phase2Table) []string {
 		}
 		declared[p.Package] = true
 		if strings.TrimSpace(p.Category) == "" {
-			bad("packages[%s].category is empty: name the ADR-036 §11 item", p.Package)
+			bad("packages[%s].category is empty: name the ADR-203 §11 item", p.Package)
 		}
 		if !phase2PackageDispositions[p.Disposition] {
 			bad("packages[%s].disposition %q is not one of %v", p.Package, p.Disposition, phase2Keys(phase2PackageDispositions))

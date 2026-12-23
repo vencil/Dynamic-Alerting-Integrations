@@ -51,7 +51,7 @@ from _lib_paths import require_dir  # noqa: E402  (#3276 / #3392)
 import _lib_input  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_metric_sources import TENANT_EXPORTER_JOB  # noqa: E402  (#3720)
-# ADR-004 (#1200): the label that says which cluster a series came from.
+# ADR-401 (#1200): the label that says which cluster a series came from.
 from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402
 from _lib_kubectl import KubectlError, kubectl_list, kubectl_logs  # noqa: E402  (#3349)
 # #2526 / #2547: the tenant's resolution is threshold-exporter's own
@@ -67,7 +67,7 @@ from _lib_tenant_values import (  # noqa: E402
     load_served_tree,
 )
 from _lib_io import exit_on_yaml_file_error  # noqa: E402  (#1654)
-# ADR-036 step 4 (#2906): `optional_overrides` through `da-guard parse-tree`.
+# ADR-203 step 4 (#2906): `optional_overrides` through `da-guard parse-tree`.
 import _lib_parse_cache  # noqa: E402
 import _lib_parse_tree  # noqa: E402
 from _lib_parse_tree import FileUnreadable  # noqa: E402
@@ -229,7 +229,7 @@ NAMESPACE_ASSUMED = "tenant name (no namespace label on the exporter's series)"
 def rows_in_cluster(rows: "list | None", cluster: str) -> "tuple[list | None, list[dict]]":
     """*rows* (the answer of `up_query`) split by `da_cluster` (#4884): those
     of *cluster* — and those without one, which no Prometheus of another
-    cluster wrote (ADR-004 gives every Prometheus `da_cluster`) — and, of the
+    cluster wrote (ADR-401 gives every Prometheus `da_cluster`) — and, of the
     others, each (`da_cluster`, `namespace`) once, sorted: where the tenant's
     exporters are in clusters the current kubectl context is not (#4891).
     None stays None (not answered)."""
@@ -407,7 +407,7 @@ def expected_query(tenant: str) -> str:
 #: — since #3680 the tenant-exporters job keeps the real instance (<pod
 #: IP>:<port>), one series per pod, healthy when every pod is (`min`), and
 #: the job is the one name the rule packs select (#3720). By cluster
-#: (ADR-004, #1200): `min by(tenant)` let one cluster's 1 stand for a
+#: (ADR-401, #1200): `min by(tenant)` let one cluster's 1 stand for a
 #: cluster with no series at all, and named no cluster for a 0 (a
 #: Prometheus that scraped the exporters itself has no `da_cluster` on
 #: them: one row a Pod). And by `namespace` and `pod` (#4763): where the
@@ -710,7 +710,7 @@ def _declared_keys(base: Path, defaults_chain: list[str]) -> list[str]:
 
     ⛔ The one thing still read from a file here, because `da-guard
     effective` does not report it. Read through `da-guard parse-tree`
-    (ADR-036 step 4, #2906) as the exporter reads the list (`[]string`):
+    (ADR-203 step 4, #2906) as the exporter reads the list (`[]string`):
     each non-null entry's source text — nothing is interpreted, so `yes`
     is the name "yes" and `010` the name "010". Called only after `da-guard
     effective` loaded the tree, so the file decodes for the exporter; a file

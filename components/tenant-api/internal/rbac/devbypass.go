@@ -1,7 +1,7 @@
 package rbac
 
 // Dev-auth-bypass: a LOCAL-DEV-ONLY substitute for the oauth2-proxy identity
-// layer. See ADR-022 for the decision + the five-layer safety rationale.
+// layer. See ADR-303 for the decision + the five-layer safety rationale.
 //
 // Layers:
 //  1. Default OFF — the middleware is only mounted when --dev-bypass-auth is set.
@@ -21,7 +21,7 @@ package rbac
 // is still fully enforced against the injected group. It does NOT grant extra
 // permissions — the injected group's access comes from _rbac.yaml as usual.
 //
-// ADR-027 §2, §3: the bypass injects an identity OBJECT, never a header, and
+// ADR-305 §2, §3: the bypass injects an identity OBJECT, never a header, and
 // only on the UDS plane: it is mounted after ResolveIdentity on the router the
 // UDS listener serves, so the TCP listener (no identity at all) never sees it.
 

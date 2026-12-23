@@ -73,7 +73,7 @@ lang: zh
 
 ## 混合注意事項
 
-**同一叢集的 Alertmanager 不可同時使用兩種路徑管理路由**。兩條路徑的路由都由 `generate-routes` 渲染，差別在載入方式：ConfigMap 掛載，或 Alertmanager CR 的 `spec.configSecret`。Prometheus 端（Rule Pack 載入）可以混合使用，但一個 Alertmanager 只能從其中一種載入。詳見 [ADR-008](../adr/008-operator-native-integration-path.md)。
+**同一叢集的 Alertmanager 不可同時使用兩種路徑管理路由**。兩條路徑的路由都由 `generate-routes` 渲染，差別在載入方式：ConfigMap 掛載，或 Alertmanager CR 的 `spec.configSecret`。Prometheus 端（Rule Pack 載入）可以混合使用，但一個 Alertmanager 只能從其中一種載入。詳見 [ADR-403](../adr/403-operator-native-integration-path.md)。
 
 ---
 
@@ -82,5 +82,5 @@ lang: zh
 | 文件 | 說明 |
 |------|------|
 | [Platform Engineer 入門](for-platform-engineers.md) | 完整入門指南 |
-| [ADR-008](../adr/008-operator-native-integration-path.md) | 雙路徑架構決策 |
+| [ADR-403](../adr/403-operator-native-integration-path.md) | 雙路徑架構決策 |
 | [Operator 整合手冊（Hub）](../integration/prometheus-operator-integration.md) | Operator 路徑導航 |

@@ -63,7 +63,7 @@ import (
 // A `_`-prefixed platform file keeps both (see ParseTenantFile);
 // a file that DECLARES tenants must not.
 //
-// ⛔ parse-tree's verdict first (ADR-036 step 6, #3206; parse_verdict.go): a
+// ⛔ parse-tree's verdict first (ADR-203 step 6, #3206; parse_verdict.go): a
 // file parsetree.Parse refuses is refused here, before either decode, with an
 // *UnreadableFileError naming its kind — so its error text is parse-tree's,
 // also for what yaml.v3 refuses on its own (a syntax error, a repeated key).
@@ -297,7 +297,7 @@ func rootTakes(v float64) bool { return finiteThreshold(v) || RootDisabledDefaul
 // platform file instead dropped every tenant's defaults with it (#2266
 // blind review, F1).
 //
-// ⛔ parse-tree's verdict first, as in ParseConfigFile (ADR-036 step 6).
+// ⛔ parse-tree's verdict first, as in ParseConfigFile (ADR-203 step 6).
 // It refuses everything the generic decode refuses (parse-tree decodes
 // the whole document into `any` too) and more — a second document, a tag
 // outside its allowed set (`!custom` included, which both decodes read as a
@@ -604,7 +604,7 @@ func hasMergeKey(m *yaml.Node) bool {
 // which no parsed node reaches: yaml.v3 drops the non-specific tag when it
 // builds the node, so `! "<<"` is the literal key "<<" (Tag !!str) here as in
 // the typed decode. A file that writes `!` is refused by parse-tree before
-// any decode anyway (non_specific_tag; ADR-036 step 8).
+// any decode anyway (non_specific_tag; ADR-203 step 8).
 func isMergeKey(k *yaml.Node) bool {
 	return k.Kind == yaml.ScalarNode && k.Value == "<<" &&
 		(k.Tag == "" || k.Tag == "!!merge" || k.Tag == "tag:yaml.org,2002:merge")

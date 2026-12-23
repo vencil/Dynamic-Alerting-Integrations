@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-// TestWriterRejectsInvalidTenantID (ADR-035): guardTenantID is the one place
+// TestWriterRejectsInvalidTenantID (ADR-202): guardTenantID is the one place
 // every tenant write method enforces the tenant-id rule (a DNS-1123 label),
 // so a caller that skips the handler's confd.ValidateWritableTenantID still cannot
 // write such an id. Each method returns ErrInvalidTenantID and writes nothing.
-// Before ADR-035 the writer accepted `Team_A` / `UPPER` (#2341 R8 rule).
+// Before ADR-202 the writer accepted `Team_A` / `UPPER` (#2341 R8 rule).
 func TestWriterRejectsInvalidTenantID(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

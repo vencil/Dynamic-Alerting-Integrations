@@ -160,7 +160,7 @@ func ListGroups(d *Deps) http.HandlerFunc {
 }
 
 // hasAccessibleMember returns true if the user can access at least one member.
-// Org-aware read (ADR-027 §7): each member tenant is checked through
+// Org-aware read (ADR-305 §7): each member tenant is checked through
 // OrgAllowedRead, so a group with only other-org members is hidden from an
 // org-scoped caller (records on axis="org"). tenantOrg
 // may be nil (nil-receiver-safe → unlabeled).
@@ -663,7 +663,7 @@ func DeleteGroup(d *Deps) *BodyRoute {
 		// stored one, not one the request supplies. Checking the snapshot alone
 		// would authorize against a member list that no longer describes what
 		// gets removed — and the snapshot stays wrong until the next Reload or
-		// WatchLoop tick. Under org-scoped RBAC (ADR-027) that gap is a real
+		// WatchLoop tick. Under org-scoped RBAC (ADR-305) that gap is a real
 		// authorization bypass: the route gate only proves write on SOME tenant
 		// (#2520), while OrgAllowed can still deny individual member tenants.
 		var forbiddenOnDisk []string
@@ -783,7 +783,7 @@ func PutGroupMember(d *Deps) http.HandlerFunc {
 // nothing is written (#3123: no empty group) — delete the group instead.
 // The route takes {tenant} by the read rule, not the write rule PUT holds a
 // new member to (#4866): a stored member may be an existing tenant the write
-// rule refuses (ADR-035), and it must stay removable.
+// rule refuses (ADR-202), and it must stay removable.
 //
 // @Summary     Remove a member from a group
 // @Description Removes the tenant from the group (#4839); a tenant that is not a member is the same 200 with nothing

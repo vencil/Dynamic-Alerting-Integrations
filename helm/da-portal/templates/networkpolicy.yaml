@@ -24,6 +24,6 @@ spec:
         - port: {{ .Values.portal.listenPort }}
           protocol: TCP
   # No egress rule: a static file server opens no outbound connection
-  # (ADR-027 §5 — it forwards nothing to tenant-api or anything else).
+  # (ADR-305 §5 — it forwards nothing to tenant-api or anything else).
   egress: []
 {{- end }}

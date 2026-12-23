@@ -1,5 +1,5 @@
 """
-Golden parity test for ADR-017 inheritance, through describe_tenant.py.
+Golden parity test for ADR-201 inheritance, through describe_tenant.py.
 
 - Runs describe_tenant.py against every scenario captured in golden.json
 - Compares source_hash + merged_hash + effective_config against golden.json.
@@ -10,7 +10,7 @@ Golden parity test for ADR-017 inheritance, through describe_tenant.py.
 - If a value diverges, the Go merge changed (fix it, or regenerate the
   golden on purpose) or describe_tenant stopped showing Go's value as is.
 
-What the fixtures cover (NOT every ADR-017 clause; see "Known gaps" below):
+What the fixtures cover (NOT every ADR-201 clause; see "Known gaps" below):
 - flat:              no defaults chain
 - l0-only:           root _defaults + tenant override (scalar)
 - full-l0-l3:        4-level inheritance, array replace, tenant override
@@ -80,7 +80,7 @@ Known gaps (a mutation there leaves this oracle green):
   the exporter's one list; the per-element verdict beside it
   (`custom_alerts`, da-guard served-values) is pinned in
   tests/dx/test_describe_tenant.py, not here.
-- ADR-017's `_routing` null opt-out is enforced by the route generator
+- ADR-201's `_routing` null opt-out is enforced by the route generator
   (_grar_merge.py over `_routing_defaults` + the tenant file's `_routing`),
   which neither merge implementation runs; no golden row exercises
   `_routing` (#2417).
@@ -323,7 +323,7 @@ def test_fixture_trees_have_no_orphans():
 # only mention of it), no `dump-merged` subcommand exists in the Go
 # sources, and measured in the Dev Container — which does have Go — the
 # whole parametrized set reported `skipped`. It asserted nothing while
-# calling itself "the single most important test for ADR-017 conformance".
+# calling itself "the single most important test for ADR-201 conformance".
 #
 # The Go end of the parity contract is
 # components/threshold-exporter/app/config_golden_parity_test.go, which

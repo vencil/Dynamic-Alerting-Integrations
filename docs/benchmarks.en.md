@@ -89,7 +89,7 @@ The O(M) guarantee for platform rules covers **platform-authored** rules. **Tena
 - **For platform engineers**: total rule count = O(alert kinds), not O(tenants × alert kinds); capacity-plan against "number of custom-alert kinds", with the per-tenant cap + a global rule-count budget (planned) as guardrails.
 - **Recorded series follow the declarations**: each shape's metric-side recording rules (`custom:metric:*`, plus forecast's base and `slo_burn_rate`'s per-window ratios and bad-event counts) record **only the tenants that declared that shape**; a tenant that happens to emit the same metric without declaring it is not recorded. In steady state, recorded series = declaring tenants × (series per declaring tenant), independent of how many tenants emit the metric; the exception is forecast's base during a transition: after a tenant stops declaring, its base is still recorded for up to 1 hour (the contract's lookback floor). Measured: 50 tenants emit the metrics (2 instances each) and 2 of them declare three shapes — `threshold`, raw-mode `forecast`, `slo_burn_rate`; the metric side records **20** series (10 per declaring tenant: 6 `custom:metric`, 2 `custom:fcinst`, 2 `custom:bad`), where recording every emitting tenant would be 500. With 100 emitting tenants it is still 20.
 
-See [ADR-024 §Vectorized compilation](adr/024-version-aware-threshold-via-dimensional-label.md).
+See [ADR-105 §Vectorized compilation](adr/105-custom-alert-engine.md).
 
 ---
 
@@ -215,7 +215,7 @@ Key milestones in how performance evolved across versions — useful when assess
 |---|---|---|
 | **v2.2.0** | Flat `conf.d/` + per-file SHA-256 + mtime guard | 100-tenant cold start **3.2 ms** baseline |
 | **v2.5.0** | Multi-tenant grouping + Saved Views (API layer, per-tenant perf unchanged) | — |
-| **v2.7.0** | Hierarchical scan + dual-hash + hierarchy-state load ([ADR-016](adr/016-conf-d-directory-hierarchy-mixed-mode.md) / [ADR-017](adr/017-defaults-yaml-inheritance-dual-hash.md)) | **1000-tenant cold start 112 ms; steady reload 86× cheaper than cold** |
+| **v2.7.0** | Hierarchical scan + dual-hash + hierarchy-state load ([ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) / [ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md)) | **1000-tenant cold start 112 ms; steady reload 86× cheaper than cold** |
 | **v2.8.0** | End-to-end alert fire-through measurement + per-PR regression gate + 60-min readiness soak | 1000/5000-tenant SLO baseline; per-PR statistical regression gate |
 | **v2.9.0** | Custom-alert vectorized compilation + exporter/loader refactor (behavior-preserving) | Core scale no-regression (same-machine control); tenant custom alerts = O(alert kinds), not O(tenants) |
 
@@ -231,7 +231,7 @@ Key milestones in how performance evolved across versions — useful when assess
 | **Full 1000-tenant baseline per path** (incremental / scan-hash series) | [Benchmark Playbook §v2.8.0 1000-Tenant Hierarchical Baseline](internal/benchmark-playbook.md#v280-1000-tenant-hierarchical-baseline-phase-1-b-1) |
 | **Measurement gotchas & ops** (port-forward stability / output isolation / wrapper script) | [Benchmark Playbook §Lessons Learned](internal/benchmark-playbook.md#踩坑記錄-lessons-learned) |
 | **Regression-gate CI mechanism** (Tier 1 / override label / sharding) | `.github/workflows/bench-gate-pr.yaml` |
-| **Architecture & ADR references** | [Architecture & Design](architecture-and-design.en.md) · [ADR-016](adr/016-conf-d-directory-hierarchy-mixed-mode.md) · [ADR-017](adr/017-defaults-yaml-inheritance-dual-hash.md) |
+| **Architecture & ADR references** | [Architecture & Design](architecture-and-design.en.md) · [ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) · [ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md) |
 
 ### The numbers ↔ benchmark mapping (for re-runs)
 

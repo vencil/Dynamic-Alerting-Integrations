@@ -1,4 +1,4 @@
-"""Tests for explain_route.py (ADR-007 routing debugger)."""
+"""Tests for explain_route.py (ADR-104 routing debugger)."""
 from __future__ import annotations
 
 import json

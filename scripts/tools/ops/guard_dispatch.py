@@ -10,7 +10,7 @@ the actual guard logic lives in Go for two reasons:
   1. The guard library (components/.../internal/guard) operates on
      the same effective-config maps the threshold-exporter produces
      at runtime — duplicating in Python would invite drift.
-  2. ADR-017 merge semantics live in pkg/config/. The Python
+  2. ADR-201 merge semantics live in pkg/config/. The Python
      tools do not reproduce that merge: they read its result from
      `da-guard effective` (`_lib_tenant_values.load_effective`).
      Shelling out is one process boundary, not a contract.
@@ -20,7 +20,7 @@ Subcommands:
                     da-guard --config-dir ...). The subcommand name
                     is a Python-side organising layer; da-guard's
                     default mode takes flags directly. It judges no
-                    routing or domain policy (#2904, ADR-036 §9):
+                    routing or domain policy (#2904, ADR-203 §9):
                     exit 4 says the tree holds some, which
                     `da-tools generate-routes --config-dir <path> --validate --strict`
                     judges.
@@ -33,7 +33,7 @@ Subcommands:
                     binding and per-key sources (#2564; forwarded as
                     da-guard effective ...). Read by load_effective in
                     scripts/tools/_lib_tenant_values.py.
-  confd-split       Write the tree as ADR-042's immutable, content-named
+  confd-split       Write the tree as ADR-207's immutable, content-named
                     ConfigMaps (<out-dir>/configmaps.yaml) and the helm
                     values listing them (<out-dir>/values.yaml); forwarded
                     as da-guard confd-split ... --render-config <file>
@@ -99,7 +99,7 @@ _USAGE_EN = (
     "                    tenant-api's /effective resolves it, with profile\n"
     "                    binding and per-key sources (--config-dir).\n"
     "  confd-split       Write the tree as immutable ConfigMaps of at most\n"
-    "                    512 KiB each, named by their content (ADR-042), to\n"
+    "                    512 KiB each, named by their content (ADR-207), to\n"
     "                    <out-dir>/configmaps.yaml, and the helm values listing\n"
     "                    them to <out-dir>/values.yaml (--config-dir, --out-dir,\n"
     "                    optional --name, --namespace; or, instead of those\n"
@@ -156,7 +156,7 @@ _USAGE_ZH = (
     "  effective         以 JSON 印出每個租戶在 tenant-api /effective 的有效設定，\n"
     "                    含綁定的 profile 與每個 key 的來源 (--config-dir)。\n"
     "  confd-split       把整棵樹寫成多個不可變、名稱帶內容雜湊、每個不超過\n"
-    "                    512 KiB 的 ConfigMap（ADR-042）到 <out-dir>/configmaps.yaml，\n"
+    "                    512 KiB 的 ConfigMap（ADR-207）到 <out-dir>/configmaps.yaml，\n"
     "                    列出它們的 helm values 寫到 <out-dir>/values.yaml\n"
     "                    (--config-dir、--out-dir，可加 --name、--namespace；\n"
     "                    或改用 --render-config <file> 取代後三者：namespace 與\n"
@@ -200,7 +200,7 @@ _USAGE_ZH = (
 # `defaults-impact` is a Python-side organising layer — da-guard's
 # default mode takes flags directly — so it is stripped before
 # forwarding (pass_subcommand=False). `served-values`, `effective` (#2564)
-# and `confd-split` (ADR-042) are real da-guard subcommands and are
+# and `confd-split` (ADR-207) are real da-guard subcommands and are
 # forwarded.
 _DISPATCHER = dataclasses.replace(
     DA_GUARD,

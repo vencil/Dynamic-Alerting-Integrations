@@ -15,7 +15,7 @@ import (
 
 // TRK-318 — the in-lock base fetch that anchors each PR write on the freshest
 // origin/<base>, closing the stale-local-base window a long-lived pod opens
-// after a remote merge (ADR-023 §寫入前抓最新).
+// after a remote merge (ADR-304 §寫入前抓最新).
 
 // TestSetFetchTimeout: a non-positive deadline is ignored, so the fail-loud
 // safety net (an unbounded fetch would re-admit the stale-base hazard) cannot
@@ -40,7 +40,7 @@ func TestSetFetchTimeout(t *testing.T) {
 
 // TestFetchTimeoutIndependentFromGitTimeout proves the two knobs are separate
 // on a Writer: a custom git timeout must NOT bleed into the fetch timeout
-// (ADR-023 §寫入前抓最新: TA_GIT_FETCH_TIMEOUT is deliberately independent of
+// (ADR-304 §寫入前抓最新: TA_GIT_FETCH_TIMEOUT is deliberately independent of
 // TENANT_API_GIT_TIMEOUT).
 func TestFetchTimeoutIndependentFromGitTimeout(t *testing.T) {
 	t.Parallel()

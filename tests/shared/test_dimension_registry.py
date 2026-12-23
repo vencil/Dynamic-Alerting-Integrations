@@ -1,7 +1,7 @@
 """The threshold registry's `dimensions` ↔ what the rule packs read (#3475).
 
 A dimensional key `<base>{label="v"}` is served only when its label is
-declared under the runtime `dimensions:` (ADR-038 §11), and the shipped
+declared under the runtime `dimensions:` (ADR-205 §11), and the shipped
 declaration is generated from the registry's per-key `dimensions`. That
 declaration is only true if the rule packs actually keep the label through
 their threshold normalisation (`max by(tenant, <label>, …)(user_threshold{…})`)

@@ -739,7 +739,7 @@ def test_the_digest_names_the_table_content():
 
 # ── value_counterexample (#1176) ──────────────────────────────────────────
 #
-# The field records that ADR-030's reference library produced a case a shipped
+# The field records that ADR-109's reference library produced a case a shipped
 # value gets wrong, so every face that hands the number over can hand over what
 # we know about it. It is NOT a verdict — that library is a sampling probe, and
 # its README's anti-Goodhart clause forbids treating it as a spec.

@@ -24,7 +24,7 @@ renders an empty string.
 WHAT THIS CHECKS, per alert/recording rule of every rule pack and of the
 runtime canary's rule bundle (tests/rulepacks/runtime-canary.compiled.rules.yaml,
 the compiler's output, and its hand-authored runtime-canary.meta.rules.yaml) — read the way
-Prometheus' rule loader reads it, ADR-036 §12:
+Prometheus' rule loader reads it, ADR-203 §12:
   1. expr: `tenant_metadata_info` may appear only as the right-hand operand of
      `and` / `unless`, which match on presence and keep only left-hand labels,
      or under an aggregation to one row per tenant (`max by(tenant) (…)`: one
@@ -75,7 +75,7 @@ except Exception:  # pragma: no cover
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
-import _lib_consumer_read  # noqa: E402  (#3471 / ADR-036 §12: rule packs as Prometheus reads them)
+import _lib_consumer_read  # noqa: E402  (#3471 / ADR-203 §12: rule packs as Prometheus reads them)
 
 # The labels tenant_metadata_info carries besides `tenant` — the one place they
 # are spelled. Pinned to the exporter's NewDesc label list by the test suite.

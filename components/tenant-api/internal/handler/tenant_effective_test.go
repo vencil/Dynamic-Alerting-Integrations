@@ -284,7 +284,7 @@ func TestGetTenantEffective_HashChangesOnContentEdit(t *testing.T) {
 // be reported here.
 //
 // This test previously asserted the opposite (named
-// TestGetTenantEffective_NullDeletesInheritedKey, citing the blanket ADR-017
+// TestGetTenantEffective_NullDeletesInheritedKey, citing the blanket ADR-201
 // rule). That is precisely how the contradiction shipped: /effective claimed
 // the key was gone while /metrics carried it. To stop alerting on a
 // threshold key the tenant writes "disable", not null — and null is rejected
