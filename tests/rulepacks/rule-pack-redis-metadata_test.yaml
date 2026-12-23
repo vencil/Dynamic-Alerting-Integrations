@@ -5,7 +5,7 @@
 # generate_rulepack_derived.py writes the three metadata annotations into it.
 # This pins what that buys at evaluation time, on the shipped pack:
 #   - a tenant WITH tenant_metadata_info gets its runbook_url / owner / tier;
-#   - a tenant WITHOUT it still pages, the three annotations empty — the
+#   - a tenant WITHOUT it still alerts, the three annotations empty — the
 #     annotation reads metadata, it never gates the alert.
 # Tenant ids are fixture-local placeholders (t-meta / t-bare).
 # ============================================================
@@ -29,8 +29,9 @@ tests:
         exp_alerts:
           - exp_labels:
               alert_source: tenant
-              severity: critical
-              maintenance: page
+              severity: warning
+              maintenance: mute
+              metric_group: redis_liveness
               tenant: t-meta
               instance: redis-a:9121
             exp_annotations:
@@ -45,8 +46,9 @@ tests:
               tier: "gold"
           - exp_labels:
               alert_source: tenant
-              severity: critical
-              maintenance: page
+              severity: warning
+              maintenance: mute
+              metric_group: redis_liveness
               tenant: t-bare
               instance: redis-b:9121
             exp_annotations:

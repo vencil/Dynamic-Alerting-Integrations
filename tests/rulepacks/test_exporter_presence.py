@@ -534,6 +534,24 @@ def test_every_shipped_state_filter_copy_offers_the_unset_notice_off():
         assert f.get("default_state") == "disable", (where, f)
 
 
+def test_the_shipped_state_filter_copies_are_the_same():
+    copies = _shipped_state_filter_copies()
+    want = {name: {k: v for k, v in f.items() if k != "desc"}
+            for name, f in copies.pop("scaffold").items()}
+    for where, filters in copies.items():
+        assert filters == want, where
+
+
+def test_every_state_filter_a_rule_pack_reads_is_shipped():
+    """A filter no root declares is never served: the `unless` that reads it
+    can never hold, and the tenant's `_state_<name>` does nothing."""
+    read = {name for path in RULE_PACKS.files_under(ROOT)
+            for name in re.findall(r'user_state_filter\{[^}]*filter="([^"]+)"',
+                                   path.read_text(encoding="utf-8"))}
+    assert {"maintenance", "pg_primary_elsewhere"} <= read
+    assert read <= set(_shipped_state_filter_copies()["dev conf.d"])
+
+
 def _copy_registry(root: Path) -> None:
     """A tree a generator is pointed at with `--root` carries its own
     threshold registry and pack catalog: the presence table is read from the

@@ -11,7 +11,7 @@
 #   oliver006/redis_exporter v1.97.0
 #     映像：oliver006/redis_exporter@sha256:f5f903fbe77571d455ede0453b084d6840bc62fc105efac001034421cab83b99
 #     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
-#     核對對象：redis 7.4.11；狀態：primary、replica、cluster
+#     核對對象：redis 7.4.11；狀態：primary、replica、cluster、sentinel
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   redis_memory_used_bytes: 4294967296   # bytes (4GB) — Memory usage warning
@@ -181,13 +181,21 @@ groups:
   # -------------------------------------------------------
   - name: redis-alerts
     rules:
+      # One server down is a warning: what stops the service pages through
+      # RedisClusterDown, RedisClusterNotOk or, when a master is gone and nobody
+      # replaced it, RedisMasterLinkDown. Several independent servers in one
+      # cluster are not told apart: one of them down is a warning too.
       - alert: RedisDown
-        expr: redis_up == 0
+        expr: |
+          (redis_up == 0)
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
         for: 1m
         labels:
-          severity: critical
-          maintenance: page
+          severity: warning
+          maintenance: mute
           alert_source: tenant
+          metric_group: redis_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0) — clients of this instance fail"
@@ -196,6 +204,35 @@ groups:
           summary_zh: "Redis 實例 {{ $labels.instance }} 已停機"
           description: "redis_exporter has read redis_up=0 for {{ $labels.instance }}: it cannot connect to Redis. Check that the Redis process is running and listening, and the exporter's address and password settings."
           description_zh: "redis_exporter 對 {{ $labels.instance }} 讀到 redis_up=0：它連不上 Redis。請確認 Redis 程序在跑且有在監聽，以及 exporter 的位址與密碼設定。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
+      # Same `for` as RedisDown, so both fire in one evaluation and the critical
+      # inhibits the per-instance warnings. A Sentinel answers its exporter with
+      # redis_up=1 (measured on v1.97.0) but holds no data, so it is left out:
+      # it would hide that every data server is down.
+      - alert: RedisClusterDown
+        expr: |
+          max by(tenant, da_cluster) (
+            redis_up{job="tenant-exporters"}
+            unless on(tenant, da_cluster, instance)
+            redis_sentinel_masters
+          ) == 0
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          metric_group: redis_liveness
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: no Redis server answers (redis_up=0 on all of them) — every client fails"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：沒有任何 Redis 回應（全部 redis_up=0）— 所有用戶端都會失敗"
+          summary: "Redis: ALL instances down for tenant {{ $labels.tenant }}{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}"
+          summary_zh: "Redis：租戶 {{ $labels.tenant }} 的所有實例皆停機{{ with $labels.da_cluster }}（叢集 {{ . }}）{{ end }}"
+          description: "No Redis server of tenant {{ $labels.tenant }} in this cluster reports redis_up=1 — total outage. Fires during maintenance too: for planned work, create an Alertmanager silence."
+          description_zh: "租戶 {{ $labels.tenant }} 在這個叢集沒有任何 Redis 回報 redis_up=1 — 整體服務中斷。維護期間也會觸發：計畫性作業請建立 Alertmanager silence。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

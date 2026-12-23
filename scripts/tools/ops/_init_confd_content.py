@@ -17,6 +17,7 @@ for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
         sys.path.insert(0, _p)
 import _lib_confedit  # noqa: E402
 import _lib_pack_catalog  # noqa: E402  (rule-packs/pack-catalog.yaml)
+import scaffold_tenant  # noqa: E402  (the shipped state filters)
 from _registry_lib import shipped_dimensions_for_packs  # noqa: E402
 
 
@@ -58,28 +59,6 @@ def _defaults_file(rule_packs: list[str], namespace: str) -> "_lib_confedit.NewF
     served without this file declaring it.
     """
 
-    state_filters = {
-        'container_crashloop': {
-            'reasons': ['CrashLoopBackOff'],
-            'severity': 'critical',
-        },
-        'container_imagepull': {
-            'reasons': ['ImagePullBackOff', 'InvalidImageName'],
-            'severity': 'warning',
-        },
-        'maintenance': {
-            'reasons': [],
-            'severity': 'info',
-            'default_state': 'disable',
-        },
-        # #1200 D-A A3: <Pack>ThresholdNotConfigured, off until enabled.
-        'unset_thresholds': {
-            'reasons': [],
-            'severity': 'info',
-            'default_state': 'disable',
-        },
-    }
-
     routing_defaults = {
         'receiver': {
             'type': 'webhook',
@@ -97,7 +76,7 @@ def _defaults_file(rule_packs: list[str], namespace: str) -> "_lib_confedit.NewF
     dimensions = shipped_dimensions_for_packs(rule_packs)
     if dimensions:
         config['dimensions'] = dimensions
-    config['state_filters'] = state_filters
+    config['state_filters'] = scaffold_tenant.generate_defaults([])['state_filters']
     config['_routing_defaults'] = routing_defaults
 
     # The built-in paragraph names no key and no number (#3832 decision 7):

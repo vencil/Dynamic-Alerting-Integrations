@@ -9,9 +9,11 @@
 #   replica   the exporter on the replica, its link to the master up
 #   cluster   the exporter on a one-node Redis Cluster that serves every slot
 #             (redis_cluster_* exists only on a server started in cluster mode)
+#   sentinel  the exporter on a Sentinel that watches the primary
+#             (redis_sentinel_* exists only there)
 
 capture_states() {
-  printf '%s\n' primary replica cluster
+  printf '%s\n' primary replica cluster sentinel
 }
 
 capture_exporter_port() {
@@ -19,7 +21,7 @@ capture_exporter_port() {
 }
 
 capture_server_up() {
-  local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica" cluster="$CAP-srv-cluster"
+  local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica" cluster="$CAP-srv-cluster" sentinel="$CAP-srv-sentinel"
   run_container "$primary" "$image"
   wait_until 60 "the redis primary" docker exec "$primary" redis-cli ping
   run_container "$replica" "$image" redis-server --replicaof "$primary" 6379
@@ -41,6 +43,13 @@ capture_server_up() {
     || cannot_run "could not assign the slots to the redis cluster node"
   wait_until 30 "the redis cluster to be ok" \
     sh_in "$cluster" 'redis-cli cluster info | grep -q "^cluster_state:ok"'
+  # A Sentinel rewrites its own configuration file, so it needs one to start.
+  run_container "$sentinel" "$image" sh -c "printf '%s\n' \
+    'sentinel resolve-hostnames yes' \
+    'sentinel monitor capture $primary 6379 1' > /tmp/sentinel.conf &&
+    exec redis-server /tmp/sentinel.conf --sentinel"
+  wait_until 60 "the redis sentinel" \
+    sh_in "$sentinel" 'redis-cli -p 26379 info sentinel | grep -q "^sentinel_masters:1"'
 }
 
 # sh_in <container> <script>: a shell pipeline inside the container.
@@ -49,7 +58,9 @@ sh_in() {
 }
 
 capture_exporter_args() {
-  printf '%s\n' -e "REDIS_ADDR=redis://$CAP-srv-$1:6379"
+  local port=6379
+  [ "$1" = sentinel ] && port=26379
+  printf '%s\n' -e "REDIS_ADDR=redis://$CAP-srv-$1:$port"
 }
 
 capture_scrape_ready() {

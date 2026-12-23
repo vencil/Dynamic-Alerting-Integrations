@@ -39,6 +39,13 @@ state_filters:
     reasons: []
     severity: "info"
     default_state: "disable"
+  # The PostgreSQL primary runs outside this cluster, so PostgreSQLNoPrimary
+  # stays quiet. A tenant that needs it writes
+  # _state_pg_primary_elsewhere: "enable".
+  pg_primary_elsewhere:
+    reasons: []
+    severity: "info"
+    default_state: "disable"
 
 # v1.4.0 Routing Defaults: domain expert sets default notification config.
 # Tenants inherit these defaults unless they override with _routing in their YAML.

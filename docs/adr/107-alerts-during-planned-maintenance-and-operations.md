@@ -25,7 +25,7 @@ updated_at: 2026-12-23
 **不建「維護抑制子系統」，也不建給運維執行系統呼叫的即時靜音入口。** Kubernetes 節點維修、多叢集滾動升級、資料庫的計畫性作業（切換 primary、換版、還原）期間要擋的告警，由既有機制處理：
 
 1. **exporter 以 HA 部署為主。** 單實例 exporter 所在的節點被 drain、3 分鐘內沒有在別處起來時，租戶宣告的這一種 exporter 全部沒有回應，`TenantExporterAbsent` 會響，維護旗標擋不掉。exporter 跑兩個以上副本並分散到不同節點（anti-affinity），這條告警就不會在 drain 時響。這是根因解：不替單點故障掩蓋告警。
-2. **HA 叢集的 drain 噪音交給告警分級，不是維護抑制。** 單一 instance 掛掉是 warning、可在維護期間擋掉；叢集選不出 primary、租戶宣告的某一種 exporter 全部沒有回應這類「叢集存活」訊號是 critical，維護期間照樣叫。⚠️ 目前只有 MariaDB、MongoDB、Nginx、Elasticsearch 的規則包照這樣分級；PostgreSQL、Redis、Oracle、DB2 的「單一 instance 掛掉」仍是維護期間照樣叫人的 critical（見〈還沒做、各自的觸發條件〉）。
+2. **HA 叢集的 drain 噪音交給告警分級，不是維護抑制。** 單一 instance 掛掉是 warning、可在維護期間擋掉；叢集選不出 primary、租戶宣告的某一種 exporter 全部沒有回應這類「叢集存活」訊號是 critical，維護期間照樣叫。⚠️ 目前 MariaDB、MongoDB、PostgreSQL、Redis、Nginx、Elasticsearch 的規則包照這樣分級；Oracle、DB2 的「單一 instance 掛掉」仍是維護期間照樣叫人的 critical（見〈還沒做、各自的觸發條件〉）。
 3. **重用既有機制，不加常駐元件。** 每條租戶告警都標明維護期間擋不擋（`maintenance: mute` 或 `page`），租戶以 `_state_maintenance` 開啟維護；臨時靜音用 Alertmanager silence，sentinel／inhibit 照 [ADR-103](103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)。不引入 controller／operator，延續 [ADR-403](403-operator-native-integration-path.md)。
 4. **運維執行系統不經新入口靜音。** 負責執行運維動作的系統（例如替 MariaDB 切換 primary、刪 pod 的任務平面）不能在作業前呼叫一個 API 靜音告警；計畫性作業的靜音走既有的路，理由見下方〈不建機器呼叫的即時靜音入口〉。
 
@@ -102,15 +102,15 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 | 閾值類（例如連線數過高） | 看負載 | 依各條標籤 |
 | 租戶自訂告警 | 看宣告 | `mute`（編譯器一律寫入排除條件） |
 | `TenantExporterAbsent`（critical） | 單實例 exporter 的節點被 drain，3 分鐘內沒有在別處起來 → **會** | `page` |
-| `PostgreSQLDown`、`RedisDown`、`OracleDatabaseDown`、`DB2DatabaseDown`（critical） | 資料庫實例被 drain、它的 exporter 還在回報 → **會** | `page` |
+| `OracleDatabaseDown`、`DB2DatabaseDown`（critical） | 資料庫實例被 drain、它的 exporter 還在回報 → **會** | `page` |
 
 上表裡擋不掉的有兩類。最後一列是告警分級還沒改到的引擎，計畫性 drain 前要自己下 Alertmanager silence。另一類是 `TenantExporterAbsent` × 單實例 exporter。這條告警對租戶在 `_expected_exporters` 宣告的每一種 exporter 各判一次（宣告寫成 `種類@叢集` 時逐叢集判，但只在 exporter 的存在序列帶 `da_cluster` 時成立；不帶時，這一種的任一 exporter 回應就算所有宣告的叢集都在），某一種全部沒有回應就響。它刻意標成 `page`，因為「這一種 exporter 一台都沒在回應」在維護窗內也可能是真的停機。HA exporter 下，drain 一個節點還有別的副本在回應，這條告警不會響。
 
-表外還有各引擎標成 `page` 的叢集與複寫告警，例如 `RedisMasterLinkDown`、`MariaDBNoPrimary`、`MariaDBSemiSyncReplicasGone`：drain 到 primary 或唯一的 replica、又沒有及時接手時會響。drain 前查規則的 `maintenance` 標籤，需要的一併下 silence。
+表外還有各引擎標成 `page` 的叢集與複寫告警，例如 `RedisMasterLinkDown`、`MariaDBNoPrimary`、`PostgreSQLNoPrimary`、`MariaDBSemiSyncReplicasGone`：drain 到 primary 或唯一的 replica、又沒有及時接手時會響。drain 前查規則的 `maintenance` 標籤，需要的一併下 silence。
 
 另有一類平台自我監控告警會在升級時響，受眾是平台 SRE，多半是「升級期間本來就該看到」的。處置是寫進 runbook，不是抑制。
 
-客戶現場的資料支持這個方向：客戶的 mariadb／mongodb 都是 HA 叢集，上表最後兩列在他們的拓撲上不會響。他們 drain 時真正的噪音，是「單一 instance 的 `<db>_up == 0` 被定成 critical」，正常 failover 切一台 replica 就誤叫醒人。這是告警分級錯置，這兩種引擎已改為 instance 級 warning（例如 `MariaDBDown`）、叢集存活 critical（例如 `MariaDBClusterDown`）。
+客戶現場的資料支持這個方向：客戶的 mariadb／mongodb 都是 HA 叢集，上表最後兩列在他們的拓撲上不會響。他們 drain 時真正的噪音，是「單一 instance 的 `<db>_up == 0` 被定成 critical」，正常 failover 切一台 replica 就誤叫醒人。這是告警分級錯置，這兩種引擎連同 PostgreSQL、Redis 都改為 instance 級 warning（例如 `MariaDBDown`）、叢集存活 critical（例如 `MariaDBClusterDown`）。代價是同一叢集裡放了幾套互相獨立的 PostgreSQL 或 Redis 時，其中一套停機只是 warning，維護期間也不響：指標分不出獨立實例與 replica。
 
 資料庫的計畫性作業另有一個來源：同一個 MariaDB 領域裡有一個協同產品的任務平面，負責**執行**運維動作（切換 primary、blue-green 換版、邏輯還原、刪 pod）。本平台只負責告警，兩者互不認識。曾有提議讓任務平面在作業前呼叫一個受限的 API 靜音告警，下一段說明為什麼不建。
 
@@ -178,7 +178,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 
 - **讓 exporter 缺席告警在維護期間可擋**：見〈暫緩的設計〉。
 - **`MariaDBSemiSyncReplicasGone` 要不要在維護期間可擋**：只有一台 semi-sync replica 時，重啟那一台就會在維護期間叫人。觸發條件是第一個啟用 semi-sync 的客戶回報維護窗被叫醒。
-- **把 PostgreSQL、Redis、Oracle、DB2 的單一 instance 掛掉降成 warning**：要先有該引擎的「選不出 primary」告警，否則降級後 primary 掛掉就沒有 critical 會叫人。觸發條件是該引擎有這條告警可用。
+- **把 Oracle、DB2 的單一 instance 掛掉降成 warning**：要先有該引擎的「選不出 primary」告警，否則降級後 primary 掛掉就沒有 critical 會叫人（Redis 由 `RedisMasterLinkDown` 與 `RedisClusterNotOk` 擔任這個角色）。觸發條件是該引擎有這條告警可用。
 - **只靜音某一個叢集**（A 叢集維護、B／C／D 照常）：觸發條件是有租戶跨叢集部署、且需要逐叢集維護。
 - **跟著 taint／cordon 自動宣告維護**：手動開旗標在大規模下會累人，但要先有「節點 ↔ 租戶」的對應。觸發條件是手動旗標真的成為負擔。
 - **全 CRD 原生介面／operator**：維持 [ADR-403](403-operator-native-integration-path.md) 的 deferred。觸發條件是客戶 RFP 要 kubectl 原生介面。

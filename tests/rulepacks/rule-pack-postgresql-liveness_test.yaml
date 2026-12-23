@@ -1,0 +1,210 @@
+# promtool unit test — PostgreSQL liveness: one server down, all of them down,
+# and no primary left (#5089). Every change happens at 5m.
+rule_files:
+  - ../../rule-packs/rule-pack-postgresql.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # The standby is down: a warning, after 1m.
+  - interval: 15s
+    name: one-standby-down
+    input_series:
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="a"}', values: '1x60'}
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="b"}', values: '1x19 0x40'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", instance="a"}', values: '0x60'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", instance="b"}', values: '1x19 stale'}
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: PostgreSQLDown
+        exp_alerts:
+          - exp_labels:
+              severity: "warning"
+              maintenance: "mute"
+              alert_source: "tenant"
+              metric_group: "postgresql_liveness"
+              tenant: "t"
+              instance: "b"
+              job: "tenant-exporters"
+            exp_annotations:
+              summary: "PostgreSQL instance b is down (tenant t)"
+              summary_zh: "PostgreSQL 實例 b 停機（租戶 t）"
+              description: "pg_up=0 on b — postgres_exporter cannot query it. While another server of the cluster is up this is a warning; PostgreSQLClusterDown (critical) covers all of them down, PostgreSQLNoPrimary (critical) covers no primary left."
+              description_zh: "b 的 pg_up=0 — postgres_exporter 查不到它。同叢集還有別台在跑時是 warning；全部停機由 PostgreSQLClusterDown（critical）負責，沒有 primary 由 PostgreSQLNoPrimary（critical）負責。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 5m45s
+        exp_samples: []
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 6m15s
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLDown", severity="warning", maintenance="mute", metric_group="postgresql_liveness"}', value: 1}
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLDown", severity="warning", maintenance="mute", metric_group="postgresql_liveness"}', value: 1}
+  # The same during maintenance: silent.
+  - interval: 15s
+    name: one-standby-down-in-maintenance
+    input_series:
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '1x60'}
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="b"}', values: '1x19 0x40'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '0x60'}
+      - {series: 'user_state_filter{tenant="t", filter="maintenance"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 14m
+        exp_samples: []
+  # Every server is down, during maintenance: still pages. A down server serves no
+  # role, so NoPrimary has nothing to judge.
+  - interval: 15s
+    name: all-down-in-maintenance
+    input_series:
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '1x19 0x40'}
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="b"}', values: '1x19 0x40'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '0x19 stale'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c1", instance="b"}', values: '1x19 stale'}
+      - {series: 'user_state_filter{tenant="t", filter="maintenance"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 5m45s
+        exp_samples: []
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 6m15s
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLClusterDown", da_cluster="c1", severity="critical", maintenance="page", metric_group="postgresql_liveness"}', value: 1}
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLClusterDown", da_cluster="c1", severity="critical", maintenance="page", metric_group="postgresql_liveness"}', value: 1}
+  # The primary dies and the standby is not promoted: critical after 2m.
+  - interval: 15s
+    name: primary-lost
+    input_series:
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="a"}', values: '1x19 0x40'}
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="b"}', values: '1x60'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", instance="a"}', values: '0x19 stale'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", instance="b"}', values: '1x60'}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PostgreSQLNoPrimary
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "page"
+              alert_source: "tenant"
+              metric_group: "postgresql_liveness"
+              tenant: "t"
+            exp_annotations:
+              summary: "PostgreSQL: no primary for tenant t"
+              summary_zh: "PostgreSQL：租戶 t 沒有 primary"
+              description: "Every PostgreSQL server that answers for tenant t in this cluster is a standby — either the primary is gone and none was promoted, so writes fail, or the exporter of the primary stopped reporting. If the primary runs outside this cluster on purpose, set _state_pg_primary_elsewhere to enable in the tenant configuration."
+              description_zh: "租戶 t 在這個叢集還有回應的 PostgreSQL 全是 standby — 可能是 primary 不在了、也沒有 standby 被提升，這時無法寫入；也可能是 primary 的 exporter 沒有回報。如果 primary 本來就在這個叢集之外，請在租戶設定寫 _state_pg_primary_elsewhere: enable。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 6m15s
+        exp_samples: []
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 7m15s
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLDown", severity="warning", maintenance="mute", metric_group="postgresql_liveness"}', value: 1}
+          - {labels: '{alertname="PostgreSQLNoPrimary", severity="critical", maintenance="page", metric_group="postgresql_liveness"}', value: 1}
+  # Promoted one minute later: no critical.
+  - interval: 15s
+    name: failover-in-time
+    input_series:
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '1x19 0x40'}
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="b"}', values: '1x60'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '0x19 stale'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c1", instance="b"}', values: '1x23 0x36'}
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLNoPrimary"})'
+        eval_time: 6m15s
+        exp_samples: []
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLNoPrimary"})'
+        eval_time: 8m
+        exp_samples: []
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLNoPrimary"})'
+        eval_time: 14m
+        exp_samples: []
+  # c2 has only a standby. c1's primary does not answer for it: the two may be
+  # independent sets.
+  - interval: 15s
+    name: per-cluster
+    input_series:
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '0x60'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c2", instance="b"}', values: '1x60'}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PostgreSQLNoPrimary
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "page"
+              alert_source: "tenant"
+              metric_group: "postgresql_liveness"
+              tenant: "t"
+              da_cluster: "c2"
+            exp_annotations:
+              summary: "PostgreSQL: no primary for tenant t in cluster c2"
+              summary_zh: "PostgreSQL：租戶 t 沒有 primary（叢集 c2）"
+              description: "Every PostgreSQL server that answers for tenant t in this cluster is a standby — either the primary is gone and none was promoted, so writes fail, or the exporter of the primary stopped reporting. If the primary runs outside this cluster on purpose, set _state_pg_primary_elsewhere to enable in the tenant configuration."
+              description_zh: "租戶 t 在這個叢集還有回應的 PostgreSQL 全是 standby — 可能是 primary 不在了、也沒有 standby 被提升，這時無法寫入；也可能是 primary 的 exporter 沒有回報。如果 primary 本來就在這個叢集之外，請在租戶設定寫 _state_pg_primary_elsewhere: enable。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLNoPrimary"})'
+        eval_time: 3m
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLNoPrimary", da_cluster="c2", severity="critical", maintenance="page", metric_group="postgresql_liveness"}', value: 1}
+  # The tenant says its primary is elsewhere: silent. At 5m the switch goes to 0
+  # and the alert comes back.
+  - interval: 15s
+    name: primary-elsewhere
+    input_series:
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '0x60'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c2", instance="b"}', values: '1x60'}
+      - {series: 'user_state_filter{tenant="t", filter="pg_primary_elsewhere"}', values: '1x19 0x40'}
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLNoPrimary"})'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLNoPrimary"})'
+        eval_time: 8m
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLNoPrimary", da_cluster="c2", severity="critical", maintenance="page", metric_group="postgresql_liveness"}', value: 1}
+  # The switch of one tenant does nothing for another.
+  - interval: 15s
+    name: other-tenants-switch
+    input_series:
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", da_cluster="c2", instance="b"}', values: '1x60'}
+      - {series: 'user_state_filter{tenant="other", filter="pg_primary_elsewhere"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLNoPrimary"})'
+        eval_time: 3m
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLNoPrimary", da_cluster="c2", severity="critical", maintenance="page", metric_group="postgresql_liveness"}', value: 1}
+  # Only the tenant whose maintenance is on is silenced; a filter at 0 silences
+  # nobody; a server scraped by another job does not count as a cluster.
+  - interval: 15s
+    name: maintenance-of-another-tenant-and-another-job
+    input_series:
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="a"}', values: '1x60'}
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="b"}', values: '0x60'}
+      - {series: 'user_state_filter{tenant="t", filter="maintenance"}', values: '0x60'}
+      - {series: 'user_state_filter{tenant="u", filter="maintenance"}', values: '1x60'}
+      - {series: 'pg_up{job="other", tenant="v", instance="c"}', values: '0x60'}
+      - {series: 'pg_replication_is_replica{job="other", tenant="v", instance="c"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(tenant, alertname) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{tenant="t", alertname="PostgreSQLDown"}', value: 1}
+          - {labels: '{tenant="v", alertname="PostgreSQLDown"}', value: 1}

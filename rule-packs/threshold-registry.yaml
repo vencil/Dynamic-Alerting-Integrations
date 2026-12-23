@@ -187,11 +187,13 @@ packs:
         # primary: the exporter on the master of a master/replica pair (the
         # replica's lag is reported here); replica: the exporter on the replica.
         # cluster: a node of a Redis Cluster that serves every slot.
-        states: [primary, replica, cluster]
+        # sentinel: a Sentinel that watches the primary.
+        states: [primary, replica, cluster, sentinel]
         identity:
           cluster: {metric: redis_cluster_state, value: 1}
           primary: {metric: redis_connected_slaves, value: 1}
           replica: {metric: redis_master_link_up, value: 1}
+          sentinel: {metric: redis_sentinel_masters, value: 1}
   mongodb:
     exporter: percona/mongodb_exporter
     metric_prefixes: [mongodb_]

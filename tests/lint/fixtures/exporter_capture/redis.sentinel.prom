@@ -1,0 +1,30 @@
+# HELP redis_connected_clients connected_clients metric
+# TYPE redis_connected_clients gauge
+redis_connected_clients 1
+# HELP redis_evicted_keys_total evicted_keys_total metric
+# TYPE redis_evicted_keys_total counter
+redis_evicted_keys_total 0
+# HELP redis_exporter_build_info redis exporter build_info
+# TYPE redis_exporter_build_info gauge
+redis_exporter_build_info{build_date="<<< filled in by build >>>",commit_sha="<<< filled in by build >>>",golang_version="go1.27.5",version="<<< filled in by build >>>"} 1
+# HELP redis_instance_info instance_info metric
+# TYPE redis_instance_info gauge
+redis_instance_info{master_replid="",maxmemory_policy="",os="Linux 6.18.44-fc-v5705 x86_64",process_id="28917",redis_build_id="9d5b9ad0902a17d6",redis_mode="sentinel",redis_version="7.0.15",role="",run_id="37925cc89c603b0f455577cc7a401c4891530b7b",tcp_port="17002"} 1
+# HELP redis_keyspace_hits_total keyspace_hits_total metric
+# TYPE redis_keyspace_hits_total counter
+redis_keyspace_hits_total 0
+# HELP redis_keyspace_misses_total keyspace_misses_total metric
+# TYPE redis_keyspace_misses_total counter
+redis_keyspace_misses_total 0
+# HELP redis_max_clients max_clients metric
+# TYPE redis_max_clients gauge
+redis_max_clients 10000
+# HELP redis_rejected_connections_total rejected_connections_total metric
+# TYPE redis_rejected_connections_total counter
+redis_rejected_connections_total 0
+# HELP redis_sentinel_masters The number of masters this sentinel is watching
+# TYPE redis_sentinel_masters gauge
+redis_sentinel_masters 1
+# HELP redis_up Information about the Redis instance
+# TYPE redis_up gauge
+redis_up 1

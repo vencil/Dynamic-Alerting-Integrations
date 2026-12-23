@@ -19,7 +19,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 215,
+  "tenantAlertRules": 218,
   "declaredKeys": {
     "mariadb": [
       {
@@ -458,7 +458,7 @@
       "exporter": "postgres_exporter",
       "configMap": "prometheus-rules-postgresql",
       "recordingRules": 15,
-      "alertRules": 16,
+      "alertRules": 18,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -498,7 +498,7 @@
       "exporter": "redis_exporter",
       "configMap": "prometheus-rules-redis",
       "recordingRules": 17,
-      "alertRules": 19,
+      "alertRules": 20,
       "required": false,
       "defaultOn": false,
       "defaults": {},
