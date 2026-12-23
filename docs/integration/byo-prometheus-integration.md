@@ -620,7 +620,7 @@ curl -s http://localhost:9090/api/v1/query \
   --data-urlencode 'query=probe_success{job="tenant-exporters"}' | jq '.data.result[] | {tenant: .metric.tenant, endpoint: .metric.instance, value: .value[1]}'
 ```
 
-探測失敗時，用同一個模組手動打一次，`debug=true` 會列出每一步：`curl 'http://<blackbox_exporter>:9115/probe?module=http_2xx&debug=true&target=https://shop.example.com/healthz'`。
+探測失敗時，用同一個模組手動打一次，`debug=true` 會列出每一步：`curl -G 'http://<blackbox_exporter>:9115/probe' -d module=http_2xx -d debug=true --data-urlencode 'target=https://shop.example.com/healthz'`。
 
 ## 進階：與 Thanos / VictoriaMetrics 整合
 

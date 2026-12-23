@@ -621,7 +621,7 @@ curl -s http://localhost:9090/api/v1/query \
   --data-urlencode 'query=probe_success{job="tenant-exporters"}' | jq '.data.result[] | {tenant: .metric.tenant, endpoint: .metric.instance, value: .value[1]}'
 ```
 
-When a probe fails, run it once by hand with the same module; `debug=true` lists every step: `curl 'http://<blackbox_exporter>:9115/probe?module=http_2xx&debug=true&target=https://shop.example.com/healthz'`.
+When a probe fails, run it once by hand with the same module; `debug=true` lists every step: `curl -G 'http://<blackbox_exporter>:9115/probe' -d module=http_2xx -d debug=true --data-urlencode 'target=https://shop.example.com/healthz'`.
 
 ## Advanced: Integration with Thanos / VictoriaMetrics
 

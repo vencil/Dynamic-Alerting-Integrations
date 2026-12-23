@@ -47,6 +47,10 @@ groups:
   - name: blackbox-normalization
     interval: 15s
     rules:
+      # The three series of an endpoint below look back, and end with
+      # `and … probe_success`: an endpoint taken off the list, or a prober that
+      # stopped, has no probe now, and what its last probes said is not a finding.
+
       # Share of the last 5 minutes' probes that succeeded, the worst module of an
       # endpoint. One share, not "every probe failed": an endpoint that fails in
       # turns (a 503, then a timeout, then one success) is down for its users too.
@@ -55,6 +59,8 @@ groups:
           min by(tenant, da_cluster, instance) (
             avg_over_time(probe_success{job="tenant-exporters"}[5m])
           )
+          and on(tenant, da_cluster, instance)
+          probe_success{job="tenant-exporters"}
 
       # Probe duration, average of the last 5 minutes' successful probes: a failing
       # one lasts as long as its timeout and is BlackboxProbeFailed's.
@@ -67,24 +73,29 @@ groups:
               probe_success{job="tenant-exporters"} == 1
             )[5m:15s])
           )
+          and on(tenant, da_cluster, instance)
+          probe_success{job="tenant-exporters"}
 
       # Days until the served certificate chain expires. The verified chain where
       # there is one: `earliest` also counts a certificate the server sends but no
       # client needs, such as an old cross-signed root. A module that does not
       # verify certificates reports a date before 1970 for the verified chain, so
-      # `earliest` is read there. The lowest of 10 minutes: behind a load balancer
+      # `earliest` is read there. The lowest of 1 hour: behind a load balancer
       # the backend that missed the renewal is reached only now and then, and a
-      # failed probe reports no certificate at all.
+      # failed probe reports no certificate at all; the alerts wait 15 minutes, so
+      # a window near that would restart them between two visits.
       - record: tenant_instance:probe_cert_remaining_days:min
         expr: |
           min by(tenant, da_cluster, instance) (
             (
-              min_over_time(probe_ssl_last_chain_expiry_timestamp_seconds{job="tenant-exporters"}[10m]) > 0
+              min_over_time(probe_ssl_last_chain_expiry_timestamp_seconds{job="tenant-exporters"}[1h]) > 0
               or
-              min_over_time(probe_ssl_earliest_cert_expiry{job="tenant-exporters"}[10m])
+              min_over_time(probe_ssl_earliest_cert_expiry{job="tenant-exporters"}[1h])
             )
             - time()
           ) / 86400
+          and on(tenant, da_cluster, instance)
+          probe_success{job="tenant-exporters"}
 
       # Per tenant: its slowest endpoint and its first certificate to expire. The
       # alerts read the series above; threshold recommendation and backtest
@@ -120,14 +131,11 @@ groups:
       # stops answering fires after about 4 minutes, one lost probe does not. The probe
       # module decides what a success is, so a wrong HTTP status, a certificate that does
       # not verify and a refused connection all arrive here; the description gives the
-      # status of the failing probe, 0 when no HTTP response came. An endpoint taken off
-      # the list, or a prober that stopped, has no probe now: what its last probes said is
-      # not a failure (TenantExporterAbsent covers a prober that stopped).
+      # status of the failing probe, 0 when no HTTP response came. A prober that stopped
+      # is TenantExporterAbsent's.
       - alert: BlackboxProbeFailed
         expr: |
           tenant_instance:probe_success:avg5m < 0.6
-          and on(tenant, da_cluster, instance)
-          probe_success{job="tenant-exporters"}
         for: 2m
         labels:
           severity: critical

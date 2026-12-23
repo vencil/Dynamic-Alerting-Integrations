@@ -43,12 +43,12 @@ The rule that judges it:
           min by(tenant, da_cluster, instance) (
             avg_over_time(probe_success{job="tenant-exporters"}[5m])
           )
+          and on(tenant, da_cluster, instance)
+          probe_success{job="tenant-exporters"}
 # ...
       - alert: BlackboxProbeFailed
         expr: |
           tenant_instance:probe_success:avg5m < 0.6
-          and on(tenant, da_cluster, instance)
-          probe_success{job="tenant-exporters"}
         for: 2m
 ```
 
@@ -77,12 +77,12 @@ If you already run blackbox_exporter, your existing job has another name, so ins
 | Probe failed | `BlackboxProbeFailed` (critical) | More than 40% of the last 5 minutes' probes failed | Fixed |
 | Certificate expires soon | `BlackboxCertExpirySoon` (warning) | Days left are below the threshold and at least 3 | `blackbox_cert_expiry_days`, 14 by default |
 | Certificate about to be invalid | `BlackboxCertExpiryCritical` (critical) | Less than 3 days left, or below a threshold lower than that | 3 days; `blackbox_cert_expiry_days` when it is set lower |
-| Slow answer | `BlackboxSlowProbe`, `BlackboxSlowProbeCritical` | The 5-minute average duration is above the threshold | `blackbox_probe_duration_seconds`, no default |
+| Slow answer | `BlackboxSlowProbe`, `BlackboxSlowProbeCritical` | The 5-minute average duration is above the threshold | The warning reads `blackbox_probe_duration_seconds`, the critical `blackbox_probe_duration_seconds_critical`; neither has a default, each is on once set |
 
 - **No connection and a bad status code are one alert.** The probe module (a set of checks in the blackbox_exporter configuration) decides what a success is; when the status code does not match, `probe_success` is 0. With two alerts, an endpoint that sometimes answers 503 and sometimes times out would keep resetting both timers, and possibly neither would fire. The alert's description gives the status code of the failing probe.
 - **The rule reads the share of failures and does not require every probe to fail.** One lost probe does not fire; an endpoint that fails two of three does.
 - **One alert per endpoint.** Endpoints are separate services. With one alert per tenant, a second endpoint that breaks while the first is still down would send no new notification.
-- **The expiry date is read from the verified certificate chain.** Servers often also send an old root certificate that clients no longer need, and taking the earliest expiry of everything sent would raise a false alarm. A module that does not verify certificates has no verified chain; only then is the earliest date used. The rule takes the lowest value of the last 10 minutes: when one backend behind a load balancer missed the renewal, probes reach it only now and then. In exchange, the alert resolves about 10 minutes after a renewal.
+- **The expiry date is read from the verified certificate chain.** Servers often also send an old root certificate that clients no longer need, and taking the earliest expiry of everything sent would raise a false alarm. A module that does not verify certificates has no verified chain; only then is the earliest date used. The rule takes the lowest value of the last hour: when one backend behind a load balancer missed the renewal, probes reach it only now and then. In exchange, the alert resolves about an hour after a renewal.
 - **14 days and 3 days**: a 90-day certificate with automatic renewal is usually replaced with about 30 days left, a 45-day one with about 15, so one still in place at 14 days means renewal is broken. The 3-day level needs no tenant configuration, because clients refuse the connection as soon as a certificate expires; setting `blackbox_cert_expiry_days` to `disable` turns off only the warning.
 - **The slow-probe average counts successful probes only.** A failed probe lasts as long as its timeout, and counting it would report "cannot connect" as "slow".
 - **Slow probes have no default**: a normal duration depends on what the endpoint does and on network distance, and no single value fits every endpoint.
@@ -103,7 +103,7 @@ The `component="synthetic-probe"` route of [ADR-106](./106-alerting-plane-self-l
 - **While one endpoint of a tenant is critically slow, slow-probe warnings of its other endpoints are not sent.** Severity deduplication works per tenant; another endpoint that also becomes critical still notifies.
 - **A certificate that is already invalid shows up as `BlackboxProbeFailed`.** A module that verifies certificates fails during the handshake and no longer reports an expiry date.
 - **Keep the probe interval at 60 seconds or less.** Otherwise 5 minutes hold too few samples and one failure weighs too much.
-- **During maintenance** a failed probe and a certificate with less than 3 days left still notify; the certificate warning and slow probes do not, as in the other rule packs ([ADR-107](./107-alerts-during-planned-maintenance-and-operations.en.md)).
+- **During maintenance** `BlackboxProbeFailed` and `BlackboxCertExpiryCritical` still notify; the certificate warning and slow probes do not, as in the other rule packs ([ADR-107](./107-alerts-during-planned-maintenance-and-operations.en.md)).
 - **blackbox_exporter connects to any address it is given.** That is why tenants cannot fill in the endpoint list themselves, and why `/probe` must not be exposed publicly.
 
 ## Alternatives considered

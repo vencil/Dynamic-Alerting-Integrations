@@ -127,22 +127,34 @@ tests:
     input_series:
       - series: 'user_threshold{tenant="db-a", component="blackbox", metric="cert_expiry_days", severity="warning"}'
         values: '14x60'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://d20"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://d20"}'
         values: '1728000x60'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://d10"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://d10"}'
         values: '864000x60'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://d2"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://d2"}'
         values: '172800x60'
       # Expired, read by a module that does not verify certificates.
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://expired"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://expired"}'
         values: '-86400x60'
       - series: 'probe_ssl_last_chain_expiry_timestamp_seconds{job="tenant-exporters", tenant="db-a", instance="https://expired"}'
         values: '-62135596800x60'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://unverified"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://unverified"}'
         values: '864000x60'
       - series: 'probe_ssl_last_chain_expiry_timestamp_seconds{job="tenant-exporters", tenant="db-a", instance="https://unverified"}'
         values: '-62135596800x60'
       # The server also sends an old root that expires in a day; the chain clients verify lasts 60 days.
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://old-root"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://old-root"}'
         values: '86400x60'
       - series: 'probe_ssl_last_chain_expiry_timestamp_seconds{job="tenant-exporters", tenant="db-a", instance="https://old-root"}'
@@ -151,6 +163,8 @@ tests:
       - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="http://plain"}'
         values: '1x60'
       # Every third probe of this one fails and reports no certificate.
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://gaps"}'
+        values: '1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 '
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://gaps"}'
         values: '864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale 864000 864000 stale '
     promql_expr_test:
@@ -187,15 +201,21 @@ tests:
     interval: 1m
     input_series:
       - series: 'user_threshold{tenant="db-a", component="blackbox", metric="cert_expiry_days", severity="warning"}'
-        values: '14x60'
+        values: '14x100'
       - series: 'user_threshold{tenant="db-m", component="blackbox", metric="cert_expiry_days", severity="warning"}'
         values: '14x60'
       - series: 'user_state_filter{tenant="db-m", filter="maintenance"}'
         values: '1x60'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://renewed"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://renewed"}'
-        values: '432000x30 7776000x30'
+        values: '432000x30 7776000x70'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-m", instance="https://m10"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-m", instance="https://m10"}'
         values: '864000x60'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-m", instance="https://m1"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-m", instance="https://m1"}'
         values: '86400x60'
     promql_expr_test:
@@ -205,7 +225,12 @@ tests:
           - labels: '{alertname="BlackboxCertExpirySoon", tenant="db-a", instance="https://renewed"}'
             value: 1
       - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpirySoon"})
-        eval_time: 41m
+        eval_time: 85m
+        exp_samples:
+          - labels: '{alertname="BlackboxCertExpirySoon", tenant="db-a", instance="https://renewed"}'
+            value: 1
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpirySoon"})
+        eval_time: 92m
         exp_samples: []
       - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
         eval_time: 25m
@@ -308,8 +333,12 @@ tests:
         values: '1x40'
       - series: 'user_threshold{tenant="db-a", component="blackbox", metric="probe_duration_seconds", severity="critical"}'
         values: '3x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://soon"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://soon"}'
         values: '865800x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://critical"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://critical"}'
         values: '88200x40'
       - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://slow"}'
@@ -435,11 +464,84 @@ tests:
         eval_time: 18m
         exp_samples: []
 
+  - name: "an endpoint taken off the list while its certificate or slow-probe alert is pending does not fire later"
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://removed-cert"}'
+        values: '1x9 stale'
+      - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://removed-cert"}'
+        values: '172800x9 stale'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://removed-slow"}'
+        values: '1x3 stale'
+      - series: 'probe_duration_seconds{job="tenant-exporters", tenant="db-a", instance="https://removed-slow"}'
+        values: '9x3 stale'
+      - series: 'user_threshold{tenant="db-a", component="blackbox", metric="probe_duration_seconds", severity="warning"}'
+        values: '1x40'
+      - series: 'user_threshold{tenant="db-a", component="blackbox", metric="probe_duration_seconds", severity="critical"}'
+        values: '3x40'
+    promql_expr_test:
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
+        eval_time: 14m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
+        eval_time: 15m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
+        eval_time: 16m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
+        eval_time: 17m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
+        eval_time: 18m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
+        eval_time: 19m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbe"})
+        eval_time: 4m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbe"})
+        eval_time: 5m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbe"})
+        eval_time: 6m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbe"})
+        eval_time: 7m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbe"})
+        eval_time: 8m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbe"})
+        eval_time: 9m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbeCritical"})
+        eval_time: 4m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbeCritical"})
+        eval_time: 5m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbeCritical"})
+        eval_time: 6m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbeCritical"})
+        eval_time: 7m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbeCritical"})
+        eval_time: 8m
+        exp_samples: []
+      - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxSlowProbeCritical"})
+        eval_time: 9m
+        exp_samples: []
+
   - name: "the same endpoint in two clusters is two alerts"
     interval: 1m
     input_series:
       - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://a", da_cluster="one"}'
         values: '0x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://c", da_cluster="one"}'
+        values: '1x40'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://c", da_cluster="one"}'
         values: '86400x40'
       - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://s", da_cluster="one"}'
@@ -448,6 +550,8 @@ tests:
         values: '2x40'
       - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://a", da_cluster="two"}'
         values: '0x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://c", da_cluster="two"}'
+        values: '1x40'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://c", da_cluster="two"}'
         values: '86400x40'
       - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://s", da_cluster="two"}'
@@ -482,9 +586,11 @@ tests:
   - name: "behind a load balancer, the one backend that missed the renewal is enough"
     interval: 1m
     input_series:
-      # Every third probe reaches it; the others serve the new certificate.
+      # Every twelfth probe reaches it; the others serve the new certificate.
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://lb"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://lb"}'
-        values: '172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 172800 6912000 6912000 '
+        values: '172800 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 172800 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 172800 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 172800 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 172800 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 172800 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 6912000 '
     promql_expr_test:
       - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
         eval_time: 14m
@@ -495,7 +601,7 @@ tests:
           - labels: '{alertname="BlackboxCertExpiryCritical", tenant="db-a", instance="https://lb"}'
             value: 1
       - expr: count by(alertname, tenant, instance) (ALERTS{alertstate="firing", alertname="BlackboxCertExpiryCritical"})
-        eval_time: 40m
+        eval_time: 60m
         exp_samples:
           - labels: '{alertname="BlackboxCertExpiryCritical", tenant="db-a", instance="https://lb"}'
             value: 1
@@ -508,22 +614,40 @@ tests:
       - series: 'user_threshold{tenant="db-short", component="blackbox", metric="cert_expiry_days", severity="warning"}'
         values: '1x40'
       # db-off disabled the threshold: the critical stays at 3 days.
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://d2half"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://d2half"}'
         values: '216000x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://dhalf"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://dhalf"}'
         values: '43200x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-a", instance="https://d4"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-a", instance="https://d4"}'
         values: '345600x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-short", instance="https://d2half"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-short", instance="https://d2half"}'
         values: '216000x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-short", instance="https://dhalf"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-short", instance="https://dhalf"}'
         values: '43200x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-short", instance="https://d4"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-short", instance="https://d4"}'
         values: '345600x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-off", instance="https://d2half"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-off", instance="https://d2half"}'
         values: '216000x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-off", instance="https://dhalf"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-off", instance="https://dhalf"}'
         values: '43200x40'
+      - series: 'probe_success{job="tenant-exporters", tenant="db-off", instance="https://d4"}'
+        values: '1x100'
       - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-off", instance="https://d4"}'
         values: '345600x40'
     promql_expr_test:

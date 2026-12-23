@@ -49,12 +49,12 @@ relabel_configs:
           min by(tenant, da_cluster, instance) (
             avg_over_time(probe_success{job="tenant-exporters"}[5m])
           )
+          and on(tenant, da_cluster, instance)
+          probe_success{job="tenant-exporters"}
 # ...
       - alert: BlackboxProbeFailed
         expr: |
           tenant_instance:probe_success:avg5m < 0.6
-          and on(tenant, da_cluster, instance)
-          probe_success{job="tenant-exporters"}
         for: 2m
 ```
 
@@ -83,12 +83,12 @@ relabel_configs:
 | 探測失敗 | `BlackboxProbeFailed`（critical） | 最近 5 分鐘超過 40% 的探測失敗 | 固定 |
 | 憑證快到期 | `BlackboxCertExpirySoon`（warning） | 剩餘天數低於閾值、且還有 3 天以上 | `blackbox_cert_expiry_days`，預設 14 |
 | 憑證即將失效 | `BlackboxCertExpiryCritical`（critical） | 剩不到 3 天，或低於更小的閾值 | 3 天；`blackbox_cert_expiry_days` 設得更低時跟著它 |
-| 回應慢 | `BlackboxSlowProbe`、`BlackboxSlowProbeCritical` | 5 分鐘平均耗時超過閾值 | `blackbox_probe_duration_seconds`，沒有預設值 |
+| 回應慢 | `BlackboxSlowProbe`、`BlackboxSlowProbeCritical` | 5 分鐘平均耗時超過閾值 | warning 讀 `blackbox_probe_duration_seconds`，critical 讀 `blackbox_probe_duration_seconds_critical`；都沒有預設值，各自設定才啟用 |
 
 - **連不上與狀態碼不正常是同一條告警。** 什麼算成功由探測模組（blackbox_exporter 設定檔裡的一組檢查條件）決定，狀態碼不符時 `probe_success` 就是 0。拆成兩條的話，一個時而回 503、時而逾時的端點會讓兩邊的計時輪流歸零，可能都不響。告警的描述會寫出失敗那次的狀態碼。
 - **看失敗的比例，不要求每次都失敗。** 掉一次探測不會響；三次壞兩次的端點會響。
 - **每個端點一條告警。** 端點是各自獨立的服務；若每個租戶只有一條，第一個端點還沒修好時，第二個端點壞掉不會有新的通知。
-- **憑證到期日讀驗證過的憑證鏈。** 伺服器常會多送一張用戶端已經不需要的舊根憑證，直接取最早到期的那張會誤報。模組設定成不驗證憑證時沒有驗證過的鏈，才退回最早到期的那張。取最近 10 分鐘的最小值：負載平衡後面有一台漏換憑證時，探測只是偶爾連到它。代價是憑證更新後，告警要多等約 10 分鐘才解除。
+- **憑證到期日讀驗證過的憑證鏈。** 伺服器常會多送一張用戶端已經不需要的舊根憑證，直接取最早到期的那張會誤報。模組設定成不驗證憑證時沒有驗證過的鏈，才退回最早到期的那張。取最近 1 小時的最小值：負載平衡後面有一台漏換憑證時，探測只是偶爾連到它。代價是憑證更新後，告警要多等約 1 小時才解除。
 - **14 天與 3 天**：自動更新的 90 天憑證通常在剩約 30 天時就換掉，45 天的約剩 15 天，剩 14 天還沒換代表更新壞了。3 天這一級不需要租戶設定，因為憑證一過期用戶端就會拒絕連線；把 `blackbox_cert_expiry_days` 設成 `disable` 也只關掉 warning。
 - **慢探測只平均成功的那幾次。** 失敗的探測耗時就是逾時設定，算進來會把「連不上」誤報成「慢」。
 - **慢探測沒有預設值**：正常的耗時取決於端點做什麼與網路距離，沒有一個值適用所有端點。
@@ -109,7 +109,7 @@ relabel_configs:
 - **同租戶有一個端點慢到 critical 時，其他端點的慢探測 warning 不會送出。** 嚴重度去重以租戶為單位；其他端點也到 critical 時會照常通知。
 - **憑證已經無效時，看到的是 `BlackboxProbeFailed`。** 會驗證憑證的模組在交握時就失敗，不再回報到期日。
 - **探測間隔不要超過 60 秒**，否則 5 分鐘內的樣本太少，一次失敗的權重過大。
-- **維護期間**：探測失敗與憑證剩不到 3 天照常通知，憑證快到期與慢探測不會，與其他規則包相同（[ADR-107](./107-alerts-during-planned-maintenance-and-operations.md)）。
+- **維護期間**：`BlackboxProbeFailed` 與 `BlackboxCertExpiryCritical` 照常通知，憑證快到期與慢探測不會，與其他規則包相同（[ADR-107](./107-alerts-during-planned-maintenance-and-operations.md)）。
 - **blackbox_exporter 會連任何交給它的位址。** 端點清單因此不開放租戶自己填，`/probe` 也不要對外公開。
 
 ## 考慮過的替代方案
