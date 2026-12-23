@@ -153,7 +153,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 效能 | 開著的 cursor 或逾時的 cursor 過多 | **暫不補**：正常值隨應用寫法差很多，沒有可攜的門檻 |
 | 效能 | WiredTiger 讀寫 ticket 用完 | **暫不補**：MongoDB 7.0 起 ticket 數會自動調整，固定門檻會誤報 |
 
-另外出貨、不計入覆蓋率：`MongoDBHighOperations`, `MongoDBHighPageFaults`
+另外出貨、不計入覆蓋率：`MongoDBHighOperations`
 
 ### Elasticsearch
 

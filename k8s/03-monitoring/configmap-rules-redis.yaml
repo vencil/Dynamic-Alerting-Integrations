@@ -44,7 +44,9 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"connected_clients\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:redis_connected_clients_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"connected_clients\"\
-    , severity=\"critical\"})\n  - record: tenant:alert_threshold:redis_evicted_keys_rate\n\
+    , severity=\"critical\"})\n  - record: tenant:alert_threshold:redis_hit_ratio\n\
+    \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"hit_ratio\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:redis_evicted_keys_rate\n\
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"evicted_keys_rate\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:redis_replication_lag\n\
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"replication_lag\"\
@@ -301,18 +303,19 @@ data:
     \ }}\n      summary_zh: '{{ $labels.tenant }} 的 Redis 在 maxmemory 拒絕寫入'\n    \
     \  tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisLowHitRatio\n\
-    \    expr: 'tenant:redis_keyspace_hit_ratio:avg < 0.9\n\n      unless on(tenant)\n\
-    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
-    \ 10m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n    \
-    \  severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Hit ratio: {{ $value | printf \"%.2f\" }} — check cache strategy'\n\
-    \      description_zh: '命中率: {{ $value | printf \"%.2f\" }} — 請檢查快取策略'\n     \
-    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: low cache hit ratio — cache strategy review'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \    expr: \"(\\n  tenant:redis_keyspace_hit_ratio:avg\\n  < on(tenant) group_left\\\
+    n  tenant:alert_threshold:redis_hit_ratio\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 10m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'Hit ratio: {{ $value\
+    \ | printf \"%.2f\" }} — check cache strategy'\n      description_zh: '命中率: {{\
+    \ $value | printf \"%.2f\" }} — 請檢查快取策略'\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ low cache hit ratio — cache strategy review'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}: 快取命中率過低 — 請檢查快取策略'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\

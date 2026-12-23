@@ -48,7 +48,11 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"replication_lag\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:pg_replication_lag_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"replication_lag\"\
-    , severity=\"critical\"})\n  - record: tenant:alert_threshold:pg_long_transaction_seconds\n\
+    , severity=\"critical\"})\n  - record: tenant:alert_threshold:pg_deadlocks\n \
+    \   expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"deadlocks\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:pg_rollback_ratio\n\
+    \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"rollback_ratio\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:pg_long_transaction_seconds\n\
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"long_transaction_seconds\"\
     , severity=\"warning\"})\n"
   postgresql-alert.yml: "groups:\n- name: postgresql-alerts\n  rules:\n  - alert:\
@@ -146,28 +150,29 @@ data:
     \ }}\n      summary_zh: '{{ $labels.tenant }} 複寫延遲嚴重'\n      tier: '{{ with query\
     \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
     \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PostgreSQLHighDeadlocks\n\
-    \    expr: 'tenant:pg_deadlocks:increase5m > 30\n\n      unless on(tenant)\n\n\
-    \      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for: 1m\n\
-    \    labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
-    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ '{{ $value | printf \"%.0f\" }} deadlocks in the last 5 minutes'\n      description_zh:\
-    \ 過去 5 分鐘 {{ $value | printf \"%.0f\" }} 次死鎖\n      owner: '{{ with query (printf\
+    \    expr: \"(\\n  tenant:pg_deadlocks:increase5m\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:pg_deadlocks\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 1m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: '{{ $value | printf \"%.0f\" }} deadlocks\
+    \ in the last 5 minutes'\n      description_zh: 過去 5 分鐘 {{ $value | printf \"\
+    %.0f\" }} 次死鎖\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: deadlocks detected — application-level lock contention'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：偵測到死鎖 — 應用層鎖競爭'\n      runbook_url: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ deadlocks detected — application-level lock contention'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：偵測到死鎖 — 應用層鎖競爭'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: Deadlocks detected on {{ $labels.tenant }}\n      summary_zh:\
-    \ '{{ $labels.tenant }} 偵測到死鎖'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: PostgreSQLHighRollbackRatio\n    expr: 'tenant:pg_rollback_ratio:rate5m\
-    \ > 0.05\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
-    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Deadlocks detected\
+    \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 偵測到死鎖'\n  \
+    \    tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PostgreSQLHighRollbackRatio\n\
+    \    expr: \"(\\n  tenant:pg_rollback_ratio:rate5m\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:pg_rollback_ratio\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: '{{ $value | humanizePercentage }}\
     \ of transactions are rollbacks'\n      description_zh: '{{ $value | humanizePercentage\
     \ }} 的交易已回滾'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\

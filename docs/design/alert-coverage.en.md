@@ -153,7 +153,7 @@ Also shipped, not counted: `RedisHighKeyEvictions`, `RedisLowHitRatio`
 | Performance | Too many open or timed-out cursors | **Deferred**: the normal value depends on the application; no portable threshold |
 | Performance | WiredTiger read or write tickets exhausted | **Deferred**: MongoDB 7.0 and later size the tickets dynamically; a fixed threshold misfires |
 
-Also shipped, not counted: `MongoDBHighOperations`, `MongoDBHighPageFaults`
+Also shipped, not counted: `MongoDBHighOperations`
 
 ### Elasticsearch
 

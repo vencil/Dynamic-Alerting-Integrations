@@ -203,11 +203,11 @@ packs:
         tag: 0.54.0
         digest: sha256:934e9db87e85e0fa63654e73c3504845993a254e898783ca905e65a68848b5a4
         # With no collector flag the exporter serves mongodb_up and little
-        # else. diagnosticdata (serverStatus: connections, opcounters, page
-        # faults) and replicasetstatus (member states, lag) are the two the
+        # else. diagnosticdata (serverStatus: connections, opcounters) and
+        # replicasetstatus (member states, lag) are the two the
         # pack reads; --compatible-mode adds the pre-0.20 names the pack reads
         # (mongodb_connections, mongodb_mongod_replset_member_replication_lag,
-        # mongodb_extra_info_page_faults_total, mongodb_op_counters_total)
+        # mongodb_op_counters_total)
         # beside the current ones — Grafana Alloy's and PMM 2's default.
         flags: [--compatible-mode, --collector.diagnosticdata, --collector.replicasetstatus]
         server:
@@ -566,6 +566,26 @@ keys:
         quote: "warn: 30,  // seconds"
         value: 30
         tier: warning
+  pg_deadlocks:
+    pack: postgresql
+    value: 30
+    unit: count/5m
+    desc: Deadlocks in the last 5 minutes
+    metric_class: errors
+    arming: operator
+    portability: site_specific
+    portability_reason: "An application that retries on deadlock tolerates some; one that does not tolerates none"
+    portability_reason_zh: "會在死結後重試的應用可以容忍少量，不重試的一次都不行"
+  pg_rollback_ratio:
+    pack: postgresql
+    value: 0.05
+    unit: ratio
+    desc: Rollbacks as a share of all transactions
+    metric_class: errors
+    arming: operator
+    portability: site_specific
+    portability_reason: "Some frameworks and connection pools end every read with a rollback, so the normal share differs per application"
+    portability_reason_zh: "有些框架與連線池每次讀取都以 rollback 收尾，所以正常比例依應用而定"
   pg_long_transaction_seconds:
     pack: postgresql
     value: 300
@@ -650,6 +670,26 @@ keys:
         quote: "( (mysql_slave_status_seconds_behind_master - mysql_slave_status_sql_delay) and ON (instance) mysql_slave_status_master_server_id > 0 ) > 30"
         value: 30
         tier: critical
+  mysql_slow_queries_rate:
+    pack: mariadb
+    value: 1
+    unit: count/s
+    desc: Queries slower than long_query_time, summed across the cluster
+    metric_class: latency
+    arming: operator
+    portability: site_specific
+    portability_reason: "What counts as slow is the server's long_query_time, and how many are normal depends on the workload"
+    portability_reason_zh: "多慢才算慢由伺服器的 long_query_time 決定，正常的數量又取決於工作負載"
+  mysql_aborted_connections_rate:
+    pack: mariadb
+    value: 5
+    unit: count/s
+    desc: Failed connection attempts, summed across the cluster
+    metric_class: errors
+    arming: operator
+    portability: site_specific
+    portability_reason: "Health checks and port scans that connect without logging in are counted too, so the normal rate differs per site"
+    portability_reason_zh: "只連線、不登入的健康檢查與掃描也會被計入，所以每個環境的正常值不同"
   mysql_innodb_log_waits_rate:
     pack: mariadb
     value: 10
@@ -713,6 +753,16 @@ keys:
     portability: site_specific
     portability_reason: "A healthy client count depends on the client pools in front of the server. The share of maxclients is a separate alert that needs no value, RedisConnectionSaturation (90%)"
     portability_reason_zh: "正常的連線數取決於伺服器前面的客戶端連線池。佔 maxclients 的比例另有一條不必填值的告警 RedisConnectionSaturation（90%）"
+  redis_hit_ratio:
+    pack: redis
+    value: 0.9
+    unit: ratio
+    desc: Keyspace hit ratio warning (fires below it)
+    metric_class: efficiency
+    arming: operator
+    portability: site_specific
+    portability_reason: "A cache aims for a high ratio; a queue, a lock or a deduplication set misses by design"
+    portability_reason_zh: "當快取用時命中率要高；當佇列、鎖或去重集合用時，查不到是正常的"
   redis_evicted_keys_rate:
     pack: redis
     value: 100
@@ -1040,6 +1090,16 @@ keys:
       direction: over_fire
       observed: a peak-hour workload reaches 360 connections
       observed_zh: 尖峰時段的工作負載會到 360 個連線
+  db2_sort_overflow_ratio:
+    pack: db2
+    value: 0.05
+    unit: ratio
+    desc: Sorts that spilled to disk as a share of all sorts (needs at least 200 sorts in 5 minutes)
+    metric_class: efficiency
+    arming: operator
+    portability: site_specific
+    portability_reason: "Analytic queries sort more than memory holds by design; transactional ones should not"
+    portability_reason_zh: "分析型查詢的排序本來就會超過記憶體，交易型則不應該"
   db2_bufferpool_hit_ratio:
     pack: db2
     value: 0.95
@@ -1168,6 +1228,16 @@ keys:
     unit: s/s
     desc: Lock wait accumulation rate critical
     metric_class: latency
+  clickhouse_failed_queries_rate:
+    pack: clickhouse
+    value: 10
+    unit: count/s
+    desc: Failed queries per second, summed across the cluster
+    metric_class: errors
+    arming: operator
+    portability: site_specific
+    portability_reason: "Syntax errors and rejected ad-hoc queries are counted too, so the normal rate depends on who queries the server"
+    portability_reason_zh: "語法錯誤與被拒絕的臨時查詢也會被計入，所以正常值取決於誰在查詢"
   clickhouse_queries_rate:
     pack: clickhouse
     value: 500

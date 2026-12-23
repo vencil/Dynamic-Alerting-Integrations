@@ -18,7 +18,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 210,
+  "tenantAlertRules": 209,
   "declaredKeys": {
     "mariadb": [
       {
@@ -27,6 +27,20 @@
         "unit": "threads",
         "desc": "threads_running saturation, NOT host CPU% — running-threads 1m-avg warning; 30 = PMM/Nichter 'high' tier, a reference start to calibrate per host (a healthy count scales with CPU cores); renamed from mysql_cpu (2-release alias window, old spelling still resolves)",
         "metricClass": "saturation"
+      },
+      {
+        "key": "mysql_slow_queries_rate",
+        "value": 1,
+        "unit": "count/s",
+        "desc": "Queries slower than long_query_time, summed across the cluster",
+        "metricClass": "latency"
+      },
+      {
+        "key": "mysql_aborted_connections_rate",
+        "value": 5,
+        "unit": "count/s",
+        "desc": "Failed connection attempts, summed across the cluster",
+        "metricClass": "errors"
       },
       {
         "key": "mysql_innodb_log_waits_rate",
@@ -44,6 +58,20 @@
       }
     ],
     "postgresql": [
+      {
+        "key": "pg_deadlocks",
+        "value": 30,
+        "unit": "count/5m",
+        "desc": "Deadlocks in the last 5 minutes",
+        "metricClass": "errors"
+      },
+      {
+        "key": "pg_rollback_ratio",
+        "value": 0.05,
+        "unit": "ratio",
+        "desc": "Rollbacks as a share of all transactions",
+        "metricClass": "errors"
+      },
       {
         "key": "pg_long_transaction_seconds",
         "value": 300,
@@ -66,6 +94,13 @@
         "unit": "count",
         "desc": "Connected clients warning",
         "metricClass": "saturation"
+      },
+      {
+        "key": "redis_hit_ratio",
+        "value": 0.9,
+        "unit": "ratio",
+        "desc": "Keyspace hit ratio warning (fires below it)",
+        "metricClass": "efficiency"
       },
       {
         "key": "redis_evicted_keys_rate",
@@ -165,6 +200,13 @@
         }
       },
       {
+        "key": "db2_sort_overflow_ratio",
+        "value": 0.05,
+        "unit": "ratio",
+        "desc": "Sorts that spilled to disk as a share of all sorts (needs at least 200 sorts in 5 minutes)",
+        "metricClass": "efficiency"
+      },
+      {
         "key": "db2_bufferpool_hit_ratio",
         "value": 0.95,
         "unit": "ratio",
@@ -199,6 +241,13 @@
       }
     ],
     "clickhouse": [
+      {
+        "key": "clickhouse_failed_queries_rate",
+        "value": 10,
+        "unit": "count/s",
+        "desc": "Failed queries per second, summed across the cluster",
+        "metricClass": "errors"
+      },
       {
         "key": "clickhouse_queries_rate",
         "value": 500,
@@ -356,7 +405,7 @@
       "category": "database",
       "exporter": "mysqld_exporter",
       "configMap": "prometheus-rules-mariadb",
-      "recordingRules": 17,
+      "recordingRules": 19,
       "alertRules": 24,
       "required": false,
       "defaultOn": true,
@@ -378,6 +427,8 @@
         "mysql_connection_usage_percent",
         "mysql_threads_running",
         "mysql_replication_lag",
+        "mysql_slow_queries_rate",
+        "mysql_aborted_connections_rate",
         "mysql_innodb_log_waits_rate",
         "mysql_innodb_history_list_length"
       ],
@@ -396,7 +447,7 @@
       "category": "database",
       "exporter": "postgres_exporter",
       "configMap": "prometheus-rules-postgresql",
-      "recordingRules": 13,
+      "recordingRules": 15,
       "alertRules": 16,
       "required": false,
       "defaultOn": false,
@@ -417,6 +468,8 @@
       "metrics": [
         "pg_connections",
         "pg_replication_lag",
+        "pg_deadlocks",
+        "pg_rollback_ratio",
         "pg_long_transaction_seconds"
       ],
       "dependencies": {
@@ -434,7 +487,7 @@
       "category": "database",
       "exporter": "redis_exporter",
       "configMap": "prometheus-rules-redis",
-      "recordingRules": 16,
+      "recordingRules": 17,
       "alertRules": 19,
       "required": false,
       "defaultOn": false,
@@ -442,6 +495,7 @@
       "metrics": [
         "redis_memory_used_bytes",
         "redis_connected_clients",
+        "redis_hit_ratio",
         "redis_evicted_keys_rate",
         "redis_replication_lag"
       ],
@@ -460,8 +514,8 @@
       "category": "database",
       "exporter": "mongodb_exporter",
       "configMap": "prometheus-rules-mongodb",
-      "recordingRules": 12,
-      "alertRules": 14,
+      "recordingRules": 11,
+      "alertRules": 13,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -573,7 +627,7 @@
       "category": "database",
       "exporter": "query-exporter",
       "configMap": "prometheus-rules-db2",
-      "recordingRules": 17,
+      "recordingRules": 18,
       "alertRules": 13,
       "required": false,
       "defaultOn": false,
@@ -599,6 +653,7 @@
       },
       "metrics": [
         "db2_connections_active",
+        "db2_sort_overflow_ratio",
         "db2_bufferpool_hit_ratio",
         "db2_lock_wait_time",
         "db2_log_usage_percent",
@@ -621,12 +676,13 @@
       "category": "database",
       "exporter": "built-in /metrics",
       "configMap": "prometheus-rules-clickhouse",
-      "recordingRules": 19,
+      "recordingRules": 20,
       "alertRules": 15,
       "required": false,
       "defaultOn": false,
       "defaults": {},
       "metrics": [
+        "clickhouse_failed_queries_rate",
         "clickhouse_queries_rate",
         "clickhouse_active_connections",
         "clickhouse_max_part_count",

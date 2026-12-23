@@ -127,7 +127,7 @@
   "root_defaults_refused": [],
   "root_defaults_reserved": [],
   "builtin_defaults": {
-    "digest": "539bfbe24a03",
+    "digest": "a3f805117b13",
     "keys": {
       "container_cpu": {
         "value": 80,
@@ -236,6 +236,11 @@
         "state": "off",
         "configured": 0
       },
+      "clickhouse_failed_queries_rate": {
+        "pack": "clickhouse",
+        "state": "off",
+        "configured": 0
+      },
       "clickhouse_max_part_count": {
         "pack": "clickhouse",
         "state": "off",
@@ -267,6 +272,11 @@
         "configured": 0
       },
       "db2_lock_wait_time": {
+        "pack": "db2",
+        "state": "off",
+        "configured": 0
+      },
+      "db2_sort_overflow_ratio": {
         "pack": "db2",
         "state": "off",
         "configured": 0
@@ -316,12 +326,22 @@
         "state": "off",
         "configured": 0
       },
+      "mysql_aborted_connections_rate": {
+        "pack": "mariadb",
+        "state": "off",
+        "configured": 0
+      },
       "mysql_innodb_history_list_length": {
         "pack": "mariadb",
         "state": "off",
         "configured": 0
       },
       "mysql_innodb_log_waits_rate": {
+        "pack": "mariadb",
+        "state": "off",
+        "configured": 0
+      },
+      "mysql_slow_queries_rate": {
         "pack": "mariadb",
         "state": "off",
         "configured": 0
@@ -366,7 +386,17 @@
         "state": "off",
         "configured": 0
       },
+      "pg_deadlocks": {
+        "pack": "postgresql",
+        "state": "off",
+        "configured": 0
+      },
       "pg_long_transaction_seconds": {
+        "pack": "postgresql",
+        "state": "off",
+        "configured": 0
+      },
+      "pg_rollback_ratio": {
         "pack": "postgresql",
         "state": "off",
         "configured": 0
@@ -397,6 +427,11 @@
         "configured": 0
       },
       "redis_evicted_keys_rate": {
+        "pack": "redis",
+        "state": "off",
+        "configured": 0
+      },
+      "redis_hit_ratio": {
         "pack": "redis",
         "state": "off",
         "configured": 0

@@ -195,7 +195,14 @@ class TestSuggestThreshold:
             "p50": 50, "p90": 80, "p95": 83.3, "p99": 91.7,
         }
         assert (baseline_discovery.suggest_threshold(stats, "connections")
-                == baseline_discovery.suggest_threshold(stats, "slow_queries"))
+                == baseline_discovery.suggest_threshold(stats, "disk_io"))
+
+    def test_a_small_rate_is_never_rounded_to_a_zero_threshold(self):
+        """0 的門檻等於只要有一次就響。"""
+        stats = {"count": 100, "min": 0, "max": 0.004, "avg": 0.001,
+                 "p50": 0, "p90": 0.002, "p95": 0.003, "p99": 0.003}
+        result = baseline_discovery.suggest_threshold(stats, "slow_queries")
+        assert result["warning"] == 0.01
 
     def test_zero_p95_returns_none(self):
         """p95 == 0 means metric not active, warning should be None。"""
@@ -656,9 +663,8 @@ class TestReportOutput:
     def test_report_patch_suggestions(self, capsys, monkeypatch, tmp_path, cli_argv):
         """報告包含 patch 建議指令。
 
-        目前帶租戶 key 的三項（connections、cpu、memory）都是有上界的百分比，
-        只對照平台預設、不印 patch-config（issue 1196、#3778）。印 patch-config
-        的那條路仍在，這裡塞一個沒有上界、有 key 的指標來走它。
+        內建的指標不是有上界的百分比，就是只有 warning 的 slow_queries；這裡塞一個
+        沒有上界、critical 也有 key 的指標，走印兩行的那條路。
         """
         monkeypatch.setitem(baseline_discovery.DEFAULT_METRICS, "unbounded_probe", {
             "query": 'probe{{tenant="{tenant}"}}', "unit": "count",
@@ -693,6 +699,8 @@ class TestReportOutput:
 import re as _re  # noqa: E402
 from pathlib import Path as _Path  # noqa: E402
 
+import yaml  # noqa: E402
+
 import _threshold_alerts  # noqa: E402
 
 _REPO = _Path(__file__).resolve().parents[2]
@@ -702,7 +710,8 @@ def test_every_suggested_key_has_a_rule_pack_reader():
     keyed = {k: v["config_key"] for k, v in baseline_discovery.DEFAULT_METRICS.items()
              if v.get("config_key")}
     assert keyed == {"connections": "mysql_connection_usage_percent", "cpu": "container_cpu",
-                     "memory": "container_memory"}
+                     "memory": "container_memory",
+                     "slow_queries": "mysql_slow_queries_rate"}
     for metric, key in keyed.items():
         assert _threshold_alerts.alerts_for_key(key), (metric, key)
 
@@ -778,13 +787,13 @@ def test_report_prints_only_keys_a_rule_pack_reads(capsys, monkeypatch, tmp_path
                       {"connections": 50, "cpu": 50, "memory": 50,
                        "slow_queries": 1, "disk_io": 100})
     keys = set(_re.findall(r"da-tools patch-config db-a (\S+) ", out))
-    # 唯一有租戶 key 的三項都是有上界的百分比（#1196、#3778）：只對照平台預設，不給門檻
-    assert keys == set(), keys
+    # 有上界的百分比（#1196、#3778）只對照平台預設，不給門檻；慢查詢只有 warning
+    assert keys == {"mysql_slow_queries_rate"}, keys
     assert "mysql_connection_usage_percent 平台預設" in out
     for gone in ("mysql_cpu", "mysql_memory", "mysql_disk_io", "mysql_slow_queries"):
-        assert gone not in out
+        assert not _re.search(rf"{gone}\b", out), gone
     assert "# slow_queries:" in out and "# disk_io:" in out
-    assert out.count("沒有租戶閾值 key，僅供參考") == 2
+    assert out.count("沒有租戶閾值 key，僅供參考") == 1
 
 
 # ── 佔 limit 的 %：對照平台預設，不乘係數（issue 1196，owner 裁決）──
@@ -940,3 +949,23 @@ def test_an_empty_output_dir_writes_nothing_into_the_working_directory(tmp_path)
     assert "cannot create directory : No such file or directory" in r.stderr, r.stderr
     assert "check the value given to -o/--output-dir" in r.stderr
     assert list(tmp_path.iterdir()) == []
+
+
+def test_slow_queries_is_measured_as_the_rule_pack_computes_it():
+    """建議值要寫進 mysql_slow_queries_rate，單位與加總都要和 rule pack 相同。"""
+    pack = yaml.safe_load((_REPO / "rule-packs/rule-pack-mariadb.yaml").read_text(encoding="utf-8"))
+    expr = next(r["expr"] for g in pack["groups"] for r in g["rules"]
+                if r.get("record") == "tenant:mysql_slow_queries:rate5m")
+    query = baseline_discovery.DEFAULT_METRICS["slow_queries"]["query"].format(tenant="db-a")
+    assert query.replace('{tenant="db-a"}', "") == f"max({expr})"
+
+
+def test_slow_queries_gets_no_critical_suggestion(capsys, monkeypatch, tmp_path, cli_argv):
+    """rule pack 沒有 critical 這一級：報告與 CSV 都不得建議一個沒人讀的值。"""
+    out = _run_report(monkeypatch, tmp_path, cli_argv, capsys, {"slow_queries": 1})
+    assert "_critical" not in out
+    assert "建議 warning: 1.2  (" in out
+    rows = [r for f in tmp_path.rglob("*summary.csv")
+            for r in csv.DictReader(f.read_text(encoding="utf-8-sig").splitlines())]
+    row = next(r for r in rows if r["metric"] == "slow_queries")
+    assert (row["suggested_warning"], row["suggested_critical"]) == ("1.2", "")

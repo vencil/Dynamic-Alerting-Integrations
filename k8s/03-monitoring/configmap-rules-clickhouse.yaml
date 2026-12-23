@@ -66,21 +66,24 @@ data:
     \    expr: \"max by(tenant, da_cluster) (\\n  increase(ClickHouseProfileEvents_ReplicatedDataLoss{tenant!=\\\
     \"\\\"}[5m])\\n  and ClickHouseProfileEvents_ReplicatedDataLoss{tenant!=\\\"\\\
     \"} offset 5m\\n)\\n\"\n- name: clickhouse-threshold-normalization\n  rules:\n\
-    \  - record: tenant:alert_threshold:clickhouse_queries_rate\n    expr: \"max by(tenant)\
-    \ (\\n  user_threshold{component=\\\"clickhouse\\\", metric=\\\"queries_rate\\\
-    \", severity=\\\"warning\\\"}\\n)\\n\"\n  - record: tenant:alert_threshold:clickhouse_active_connections\n\
+    \  - record: tenant:alert_threshold:clickhouse_failed_queries_rate\n    expr:\
+    \ max by(tenant) (user_threshold{component=\"clickhouse\", metric=\"failed_queries_rate\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:clickhouse_queries_rate\n\
     \    expr: \"max by(tenant) (\\n  user_threshold{component=\\\"clickhouse\\\"\
-    , metric=\\\"active_connections\\\", severity=\\\"warning\\\"}\\n)\\n\"\n  - record:\
-    \ tenant:alert_threshold:clickhouse_active_connections_critical\n    expr: \"\
-    max by(tenant) (\\n  user_threshold{component=\\\"clickhouse\\\", metric=\\\"\
-    active_connections\\\", severity=\\\"critical\\\"}\\n)\\n\"\n  - record: tenant:alert_threshold:clickhouse_max_part_count\n\
+    , metric=\\\"queries_rate\\\", severity=\\\"warning\\\"}\\n)\\n\"\n  - record:\
+    \ tenant:alert_threshold:clickhouse_active_connections\n    expr: \"max by(tenant)\
+    \ (\\n  user_threshold{component=\\\"clickhouse\\\", metric=\\\"active_connections\\\
+    \", severity=\\\"warning\\\"}\\n)\\n\"\n  - record: tenant:alert_threshold:clickhouse_active_connections_critical\n\
     \    expr: \"max by(tenant) (\\n  user_threshold{component=\\\"clickhouse\\\"\
-    , metric=\\\"max_part_count\\\", severity=\\\"warning\\\"}\\n)\\n\"\n  - record:\
-    \ tenant:alert_threshold:clickhouse_replication_queue\n    expr: \"max by(tenant)\
-    \ (\\n  user_threshold{component=\\\"clickhouse\\\", metric=\\\"replication_queue\\\
-    \", severity=\\\"warning\\\"}\\n)\\n\"\n  - record: tenant:alert_threshold:clickhouse_disk_usage_percent\n\
-    \    expr: max by(tenant) (user_threshold{component=\"clickhouse\", metric=\"\
-    disk_usage_percent\", severity=\"warning\"})\n  - record: tenant:alert_threshold:clickhouse_disk_usage_percent_critical\n\
+    , metric=\\\"active_connections\\\", severity=\\\"critical\\\"}\\n)\\n\"\n  -\
+    \ record: tenant:alert_threshold:clickhouse_max_part_count\n    expr: \"max by(tenant)\
+    \ (\\n  user_threshold{component=\\\"clickhouse\\\", metric=\\\"max_part_count\\\
+    \", severity=\\\"warning\\\"}\\n)\\n\"\n  - record: tenant:alert_threshold:clickhouse_replication_queue\n\
+    \    expr: \"max by(tenant) (\\n  user_threshold{component=\\\"clickhouse\\\"\
+    , metric=\\\"replication_queue\\\", severity=\\\"warning\\\"}\\n)\\n\"\n  - record:\
+    \ tenant:alert_threshold:clickhouse_disk_usage_percent\n    expr: max by(tenant)\
+    \ (user_threshold{component=\"clickhouse\", metric=\"disk_usage_percent\", severity=\"\
+    warning\"})\n  - record: tenant:alert_threshold:clickhouse_disk_usage_percent_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"clickhouse\", metric=\"\
     disk_usage_percent\", severity=\"critical\"})\n"
   clickhouse-alert.yml: "groups:\n- name: clickhouse-alerts\n  rules:\n  - alert:\
@@ -185,18 +188,20 @@ data:
     \ }}'\n      summary: ClickHouse replication queue size exceeds threshold\n  \
     \    summary_zh: ClickHouse 複寫隊列大小超出閾值\n      tier: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}'\n  - alert: ClickHouseHighFailedQueryRate\n    expr: 'tenant:clickhouse_failed_queries:rate5m\
-    \ > 10\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
-    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: 'Failed query rate: {{ $value | printf\
-    \ \"%.1f\" }} queries/sec'\n      description_zh: 查詢失敗率：{{ $value | printf \"\
-    %.1f\" }} 次查詢/秒\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: ClickHouse failed query rate > 10/s\n      summary_zh: ClickHouse\
-    \ 查詢失敗率 > 10/秒\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}{{ end }}{{ end }}'\n  - alert: ClickHouseHighFailedQueryRate\n    expr: \"\
+    (\\n  tenant:clickhouse_failed_queries:rate5m\\n  > on(tenant) group_left\\n \
+    \ tenant:alert_threshold:clickhouse_failed_queries_rate\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Failed\
+    \ query rate: {{ $value | printf \"%.1f\" }} queries/sec'\n      description_zh:\
+    \ 查詢失敗率：{{ $value | printf \"%.1f\" }} 次查詢/秒\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: ClickHouse\
+    \ failed query rate high on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的 ClickHouse 查詢失敗率過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: ClickHouseRejectedConnections\n    expr: 'tenant:clickhouse_rejected_connections:increase5m\
     \ > 0\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\

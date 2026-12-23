@@ -30,6 +30,12 @@
 #       seconds — Async replication lag warning (seconds behind primary, sql_delay-adjusted); 30 =
 #       APA/mysqld-mixin consensus trigger (they page critical at 30s; demoted to warning — PMM's
 #       lag-template family default is 600s warning). Enabled by default
+#   mysql_slow_queries_rate: 1
+#       count/s — Queries slower than long_query_time, summed across the cluster
+#       未啟用（依部署而定）：多慢才算慢由伺服器的 long_query_time 決定，正常的數量又取決於工作負載
+#   mysql_aborted_connections_rate: 5
+#       count/s — Failed connection attempts, summed across the cluster
+#       未啟用（依部署而定）：只連線、不登入的健康檢查與掃描也會被計入，所以每個環境的正常值不同
 #   mysql_innodb_log_waits_rate: 10
 #       count/s — Waits for room in the InnoDB log buffer; 10/s is the trigger of mysqld-mixin and
 #       awesome-prometheus-alerts
@@ -192,6 +198,12 @@ groups:
 
       - record: tenant:alert_threshold:mysql_replication_lag_critical
         expr: max by(tenant) (user_threshold{component="mysql", metric="replication_lag", severity="critical"})
+
+      - record: tenant:alert_threshold:mysql_slow_queries_rate
+        expr: max by(tenant) (user_threshold{component="mysql", metric="slow_queries_rate", severity="warning"})
+
+      - record: tenant:alert_threshold:mysql_aborted_connections_rate
+        expr: max by(tenant) (user_threshold{component="mysql", metric="aborted_connections_rate", severity="warning"})
 
       - record: tenant:alert_threshold:mysql_innodb_log_waits_rate
         expr: max by(tenant) (user_threshold{component="mysql", metric="innodb_log_waits_rate", severity="warning"})
@@ -778,7 +790,11 @@ groups:
       # Percona-inspired: High slow queries rate
       - alert: MariaDBHighSlowQueries
         expr: |
-          tenant:mysql_slow_queries:rate5m > 1
+          (
+            tenant:mysql_slow_queries:rate5m
+            > on(tenant) group_left
+            tenant:alert_threshold:mysql_slow_queries_rate
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -801,7 +817,11 @@ groups:
       # Percona-inspired: High aborted connections
       - alert: MariaDBHighAbortedConnections
         expr: |
-          tenant:mysql_aborted_connections:rate5m > 5
+          (
+            tenant:mysql_aborted_connections:rate5m
+            > on(tenant) group_left
+            tenant:alert_threshold:mysql_aborted_connections_rate
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m

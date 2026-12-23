@@ -41,7 +41,9 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"db2\", metric=\"connections_active\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:db2_connections_active_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"db2\", metric=\"connections_active\"\
-    , severity=\"critical\"})\n  - record: tenant:alert_threshold:db2_bufferpool_hit_ratio\n\
+    , severity=\"critical\"})\n  - record: tenant:alert_threshold:db2_sort_overflow_ratio\n\
+    \    expr: max by(tenant) (user_threshold{component=\"db2\", metric=\"sort_overflow_ratio\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:db2_bufferpool_hit_ratio\n\
     \    expr: max by(tenant) (user_threshold{component=\"db2\", metric=\"bufferpool_hit_ratio\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:db2_log_usage_percent\n\
     \    expr: max by(tenant) (user_threshold{component=\"db2\", metric=\"log_usage_percent\"\
@@ -304,29 +306,30 @@ data:
     \    summary_zh: '{{ $labels.tenant }} 上 DB2 鎖等待時間嚴重過高'\n      tier: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
     \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: DB2HighSortOverflow\n\
-    \    expr: 'tenant:db2_sort_overflow_ratio:avg > 0.05\n\n      unless on(tenant)\n\
-    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
-    \ 10m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n    \
-    \  severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Sort overflow ratio: {{ $value | printf \"%.2f\" }} — consider\
-    \ increasing SORTHEAP'\n      description_zh: Sort overflow 比率：{{ $value | printf\
-    \ \"%.2f\" }} — 考慮增加 SORTHEAP\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: DB2 sort overflow ratio high — SORTHEAP tuning review'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：DB2 sort overflow 比率過高 — SORTHEAP 調優審查'\n      runbook_url:\
+    \    expr: \"(\\n  tenant:db2_sort_overflow_ratio:avg\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:db2_sort_overflow_ratio\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 10m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'Sort overflow ratio:\
+    \ {{ $value | printf \"%.2f\" }} — consider increasing SORTHEAP'\n      description_zh:\
+    \ Sort overflow 比率：{{ $value | printf \"%.2f\" }} — 考慮增加 SORTHEAP\n      owner:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ DB2 high sort overflow ratio on {{ $labels.tenant }}\n      summary_zh: '{{\
-    \ $labels.tenant }} 上 DB2 sort overflow 比率過高'\n      tier: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: db2-unset-thresholds\n  rules:\n\
-    \  - alert: DB2ThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"db2\\\"})\\n  and on(tenant)\\n  (query_interval{query=\\\
-    \"db2_liveness\\\", job=\\\"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: DB2 sort overflow ratio high — SORTHEAP tuning review'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：DB2 sort overflow 比率過高 — SORTHEAP 調優審查'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: DB2\
+    \ high sort overflow ratio on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 上 DB2 sort overflow 比率過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: db2-unset-thresholds\n  rules:\n  - alert: DB2ThresholdNotConfigured\n\
+    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
+    db2\\\"})\\n  and on(tenant)\\n  (query_interval{query=\\\"db2_liveness\\\", job=\\\
+    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
     \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\

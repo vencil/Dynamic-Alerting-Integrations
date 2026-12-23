@@ -42,9 +42,6 @@ unpinned:
     PostgreSQLHighConnectionsCritical:
     - description
     - description_zh
-    PostgreSQLHighRollbackRatio:
-    - description
-    - description_zh
   rule-pack-rabbitmq.yaml:
     RabbitMQHighMemory:
     - description

@@ -34,14 +34,11 @@ uncovered:
   rule-pack-kubernetes.yaml:
   - ContainerImagePullFailure
   rule-pack-mariadb.yaml:
-  - MariaDBHighAbortedConnections
   - MariaDBHighConnections
   - MariaDBHighConnectionsCritical
-  - MariaDBHighSlowQueries
   - MariaDBSystemBottleneck
   rule-pack-mongodb.yaml:
   - MongoDBHighConnections
-  - MongoDBHighPageFaults
   - MongoDBReplicationLag
   rule-pack-nginx.yaml:
   - NginxConnectionBacklog
@@ -68,7 +65,6 @@ uncovered:
   - PostgreSQLHighConnectionsCritical
   - PostgreSQLHighReplicationLag
   - PostgreSQLHighReplicationLagCritical
-  - PostgreSQLHighRollbackRatio
   rule-pack-rabbitmq.yaml:
   - RabbitMQHighConnections
   - RabbitMQHighMemory
@@ -80,5 +76,4 @@ uncovered:
   rule-pack-redis.yaml:
   - RedisHighKeyEvictions
   - RedisHighMemory
-  - RedisLowHitRatio
   - RedisReplicationLag

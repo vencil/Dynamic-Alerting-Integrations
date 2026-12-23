@@ -19,6 +19,8 @@
 #       RedisMemoryNearMaxmemory（90%）；有 eviction policy 的快取本來就貼著 maxmemory，maxmemory 為 0 則沒有比例
 #   redis_connected_clients: 200   # count — Connected clients warning
 #       未啟用（依部署而定）：正常的連線數取決於伺服器前面的客戶端連線池。佔 maxclients 的比例另有一條不必填值的告警 RedisConnectionSaturation（90%）
+#   redis_hit_ratio: 0.9   # ratio — Keyspace hit ratio warning (fires below it)
+#       未啟用（依部署而定）：當快取用時命中率要高；當佇列、鎖或去重集合用時，查不到是正常的
 #   redis_evicted_keys_rate: 100
 #       keys/s — Key eviction rate (the name the alert reads; redis_evicted_keys_total is not read)
 #       未啟用（依部署而定）：LRU 快取淘汰是常態，可容忍的速率取決於工作負載
@@ -161,6 +163,9 @@ groups:
 
       - record: tenant:alert_threshold:redis_connected_clients_critical
         expr: max by(tenant) (user_threshold{component="redis", metric="connected_clients", severity="critical"})
+
+      - record: tenant:alert_threshold:redis_hit_ratio
+        expr: max by(tenant) (user_threshold{component="redis", metric="hit_ratio", severity="warning"})
 
       - record: tenant:alert_threshold:redis_evicted_keys_rate
         expr: max by(tenant) (user_threshold{component="redis", metric="evicted_keys_rate", severity="warning"})
@@ -479,7 +484,11 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RedisLowHitRatio
         expr: |
-          tenant:redis_keyspace_hit_ratio:avg < 0.9
+          (
+            tenant:redis_keyspace_hit_ratio:avg
+            < on(tenant) group_left
+            tenant:alert_threshold:redis_hit_ratio
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 10m

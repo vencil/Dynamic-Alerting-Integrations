@@ -208,6 +208,7 @@ NOT_APPLICABLE_KEYS: dict[str, str] = {
 }
 LOWER_BOUND_RESOLVED: dict[str, str] = {
     "db2_bufferpool_hit_ratio": "tenant:db2_bufferpool_hit_ratio:min",
+    "redis_hit_ratio": "tenant:redis_keyspace_hit_ratio:avg",
 }
 
 # Reason marker for a by-design not-applicable ``<`` entry. MUST NOT contain the
