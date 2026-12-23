@@ -414,10 +414,10 @@ for f in files:
 
   # --- Measure with every pack loaded ---
   sleep 20  # ensure stable eval metrics
-  SC_ALL_PACKS=$(prom_scalar "${PACKS_QUERY}")
-  SC_ALL_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
-  SC_ALL_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
-  SC_ALL_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
+  SC_ALL_PACKS=$(prom_scalar "${PACKS_QUERY}" N/A)
+  SC_ALL_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)' N/A)
+  SC_ALL_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)' N/A)
+  SC_ALL_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)' N/A)
   SC_ALL_EVAL_MS=$(python3 -c "print(f'{float(${SC_ALL_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
   # --- Remove the first three → measure ---
@@ -431,10 +431,10 @@ for f in files:
   connect_prometheus || SC_CONNECTED=false
   sleep 45  # 2 eval cycles
 
-  SC_MID_PACKS=$(prom_scalar "${PACKS_QUERY}")
-  SC_MID_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
-  SC_MID_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
-  SC_MID_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
+  SC_MID_PACKS=$(prom_scalar "${PACKS_QUERY}" N/A)
+  SC_MID_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)' N/A)
+  SC_MID_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)' N/A)
+  SC_MID_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)' N/A)
   SC_MID_EVAL_MS=$(python3 -c "print(f'{float(${SC_MID_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
   # --- Remove three more → measure ---
@@ -446,10 +446,10 @@ for f in files:
   connect_prometheus || SC_CONNECTED=false
   sleep 45
 
-  SC_LOW_PACKS=$(prom_scalar "${PACKS_QUERY}")
-  SC_LOW_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
-  SC_LOW_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
-  SC_LOW_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
+  SC_LOW_PACKS=$(prom_scalar "${PACKS_QUERY}" N/A)
+  SC_LOW_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)' N/A)
+  SC_LOW_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)' N/A)
+  SC_LOW_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)' N/A)
   SC_LOW_EVAL_MS=$(python3 -c "print(f'{float(${SC_LOW_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
   # --- Restore all Rule Packs ---
@@ -477,6 +477,11 @@ print(json.dumps(data))
 
   if [[ "${SC_CONNECTED}" != true ]]; then
     warn "Prometheus did not come back after a restart: the scaling curve is not measured."
+    SC_STATUS="failed"
+    SC_DATA="[]"
+  elif [[ "${SC_DATA}" == "[]" || "${SC_DATA}" == *null* ]]; then
+    # A query with no answer is N/A (above), never 0.
+    warn "A Prometheus query had no answer: the scaling curve is not measured."
     SC_STATUS="failed"
     SC_DATA="[]"
   fi
