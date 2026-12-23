@@ -19,7 +19,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 218,
+  "tenantAlertRules": 217,
   "declaredKeys": {
     "mariadb": [
       {
@@ -315,13 +315,6 @@
         "unit": "count",
         "desc": "Connection count warning",
         "metricClass": "saturation"
-      },
-      {
-        "key": "rabbitmq_consumers",
-        "value": 5,
-        "unit": "count",
-        "desc": "Minimum consumer count warning",
-        "metricClass": "state"
       },
       {
         "key": "rabbitmq_unacked_messages",
@@ -747,8 +740,8 @@
       "category": "messaging",
       "exporter": "built-in rabbitmq_prometheus",
       "configMap": "prometheus-rules-rabbitmq",
-      "recordingRules": 18,
-      "alertRules": 14,
+      "recordingRules": 16,
+      "alertRules": 13,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -763,7 +756,6 @@
         "rabbitmq_queue_messages",
         "rabbitmq_node_mem_percent",
         "rabbitmq_connections",
-        "rabbitmq_consumers",
         "rabbitmq_unacked_messages"
       ],
       "dependencies": {

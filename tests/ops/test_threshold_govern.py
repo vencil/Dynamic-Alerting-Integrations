@@ -381,13 +381,13 @@ def test_collect_not_applicable_isolates_by_design():
                 reason="skipped: by-design not-applicable (#916) — no percentile recommendation"),
         ]),
         _report("db-b", [
-            _kr("rabbitmq_consumers", "2",
+            _kr("blackbox_cert_expiry_days", "14",
                 reason="skipped: by-design not-applicable (#916) — no percentile recommendation"),
         ]),
     ]
     na = tg.collect_not_applicable(reports)
     assert [(u.tenant, u.key) for u in na] == [
-        ("db-a", "kafka_broker_count"), ("db-b", "rabbitmq_consumers")]
+        ("db-a", "kafka_broker_count"), ("db-b", "blackbox_cert_expiry_days")]
     # and by-design N/A keys must NOT be caught by the ungoverned `<` detector
     assert tg.collect_ungoverned_lower_bound(reports) == []
 

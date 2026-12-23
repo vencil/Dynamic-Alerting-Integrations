@@ -460,19 +460,10 @@ class TestKafkaRabbitMQAlertCompleteness:
             "RabbitMQHighQueueDepth", "RabbitMQHighQueueDepthCritical",
             "RabbitMQHighMemory", "RabbitMQHighMemoryCritical",
             "RabbitMQHighConnections",
-            "RabbitMQLowConsumers",
             "RabbitMQHighUnackedMessages",
         ]
         for name in expected:
             assert name in alerts, f"Missing alert: {name}"
-
-    def test_rabbitmq_low_consumers_uses_less_than(self):
-        """RabbitMQLowConsumers 使用 < operator。"""
-        with open(os.path.join(RULE_PACKS_DIR, "rule-pack-rabbitmq.yaml"), encoding="utf-8") as f:
-            content = f.read()
-        idx = content.index("RabbitMQLowConsumers")
-        section = content[idx:idx + 300]
-        assert "< on(tenant)" in section
 
     def test_rabbitmq_unacked_uses_config_driven_threshold(self):
         """RabbitMQHighUnackedMessages 使用 config-driven threshold。"""

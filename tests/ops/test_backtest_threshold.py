@@ -935,7 +935,7 @@ class TestAlertComparison:
         assert r["message"].startswith("6 fewer firing points")
 
     def test_lower_bound_disable_counts_old_below(self, monkeypatch):
-        r, _ = self._run(monkeypatch, "rabbitmq_consumers", [0, 0, 1, 5], "1", None)
+        r, _ = self._run(monkeypatch, "kafka_broker_count", [0, 0, 1, 5], "1", None)
         assert (r["risk"], r["old_breach_count"]) == ("MEDIUM", 2)
 
     def test_lower_bound_enable_counts_new_below(self, monkeypatch):

@@ -247,7 +247,6 @@ lang: zh
 | RabbitMQHighMemoryCritical | critical | 2m | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體嚴重  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:rabbitmq_node_mem_percent:ratio |
 | RabbitMQHighConnections | warning | 2m | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 連線數過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:rabbitmq_connections:max |
 | RabbitMQHighConnectionsCritical | critical | 2m | 靜音 | [tier] {{ $labels.tenant }}: 連線數嚴重  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:rabbitmq_connections:max |
-| RabbitMQLowConsumers | warning | 2m | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 消費者數量過少  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_consumers:min |
 | RabbitMQHighUnackedMessages | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQHighUnackedMessagesCritical | critical | 5m | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQMemoryAlarm | critical | 1m | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體告警  | 釋放記憶體（消化佇列、增加 consumer）或調高 vm_memory_high_watermark；watermark 為 0 時本來就會擋住所有 publisher | tenant:rabbitmq_memory_alarm:max |

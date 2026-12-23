@@ -525,8 +525,7 @@ def test_without_the_registrys_config_the_queue_rules_have_no_series(da_read_env
         "prometheus.return_per_object_metrics = true"]
     out = cec.capture_findings("rabbitmq", DOC,
                                {"0:serving": _fixture("rabbitmq.serving.no-config.prom")})
-    families = ("rabbitmq_queue_messages_ready", "rabbitmq_queue_consumers",
-                "rabbitmq_queue_messages_unacked")
+    families = ("rabbitmq_queue_messages_ready", "rabbitmq_queue_messages_unacked")
     assert len(out) == len(families), out
     for family in families:
         assert any(f'{family}{{queue!=""}}' in f and "no series of" in f for f in out), (family, out)

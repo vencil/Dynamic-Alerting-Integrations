@@ -12,7 +12,7 @@
 | db2 | query-exporter | 18 | 13 |
 | clickhouse | built-in /metrics | 20 | 15 |
 | kafka | kafka_exporter | 12 | 8 |
-| rabbitmq | built-in rabbitmq_prometheus | 18 | 14 |
+| rabbitmq | built-in rabbitmq_prometheus | 16 | 13 |
 | jvm | Micrometer / client_java / jmx_exporter | 12 | 10 |
 | nginx | nginx-prometheus-exporter | 9 | 9 |
 | blackbox | blackbox_exporter | 8 | 6 |
@@ -20,4 +20,4 @@
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 69 |
-| **Total** | | **248** | **287** |
+| **Total** | | **246** | **286** |

@@ -236,7 +236,11 @@ packs:
       - {id: connections, class: capacity, zh: 連線數過高, en: Too many connections, alerts: [RabbitMQHighConnections]}
       - {id: queue-depth, class: capacity, zh: 佇列堆積, en: Queue backlog, alerts: [RabbitMQHighQueueDepth]}
       - {id: unacked, class: performance, zh: 未確認訊息過多, en: Too many unacknowledged messages, alerts: [RabbitMQHighUnackedMessages]}
-      - {id: no-consumer, class: errors, zh: 佇列沒有消費者, en: Queue without consumers, alerts: [RabbitMQLowConsumers]}
+      - id: no-consumer
+        class: errors
+        zh: 佇列沒有消費者
+        en: Queue without consumers
+        deferred: {zh: 有些佇列本來就沒有消費者（例如 dead-letter），要由租戶用自訂告警指名佇列, en: "some queues have no consumer on purpose (dead letters, for example); a tenant names the queue in a custom alert"}
       - id: unroutable
         class: errors
         zh: 訊息無法路由
