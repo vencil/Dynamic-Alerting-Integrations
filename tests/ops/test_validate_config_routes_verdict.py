@@ -3,7 +3,7 @@
 row is `generate-routes --validate` (#3788: both are `validate_tree`).
 
 Before #2311 the row ran only `blocking_generation_errors`, so a generation
-result `--validate` failed — an ADR-025 inhibit tripwire, an invariant
+result `--validate` failed — an ADR-106 inhibit tripwire, an invariant
 `assemble_configmap` refuses, an Alertmanager rejection — was a PASS row at
 exit 0. The contract pinned here:
 

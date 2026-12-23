@@ -145,7 +145,7 @@ var kindTable = []KindSpec{
 	// A deployment setting: no retry finds it configured, so no Retry-After.
 	{Kind: errkind.FederationNotConfigured, Status: http.StatusServiceUnavailable, Code: errcode.FederationNotConfigured},
 
-	// The recipe-preview container (ADR-027 §5). Busy is a 429 like the
+	// The recipe-preview container (ADR-305 §5). Busy is a 429 like the
 	// generator's: the container is fine, it gave no verdict this time.
 	{Kind: errkind.PreviewBusy, Status: http.StatusTooManyRequests, Code: errcode.PreviewBusy, Retryable: true, RetryAfterS: 5},
 	// 60: the container's per-tenant window is one minute.
@@ -408,7 +408,7 @@ func isWriteOutcomeUnknown(err error) bool {
 // The kind sets the entries are built from.
 var (
 	// kindsFreshBase: a write's refusal under the writer lock, on the tree it
-	// lands on (#2857; direct mode too, ADR-027 §7 — tree_judge.go).
+	// lands on (#2857; direct mode too, ADR-305 §7 — tree_judge.go).
 	kindsFreshBase = kindsOf(errkind.FreshBaseScope, errkind.FreshBaseOrgs)
 	// kindsGenerator: the generator container's three refusals (#2903).
 	kindsGenerator = kindsOf(errkind.GeneratorFindings, errkind.GeneratorRejectedRetryable,

@@ -50,7 +50,7 @@ func TestTenantsLackingPermission_EmptyInput(t *testing.T) {
 	}
 }
 
-// No rules (no _rbac.yaml) grant nothing — read included (ADR-027 §7:
+// No rules (no _rbac.yaml) grant nothing — read included (ADR-305 §7:
 // there is no open mode) — so every tenant is lacking, whatever the level.
 func TestTenantsLackingPermission_NoRulesRejectsAll(t *testing.T) {
 	t.Parallel()

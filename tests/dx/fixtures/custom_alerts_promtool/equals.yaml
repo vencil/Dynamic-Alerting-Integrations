@@ -1,4 +1,4 @@
-# promtool unit test — Custom Alerts (ADR-024 §3), EQUALS op (#810).
+# promtool unit test — Custom Alerts (ADR-105 §3), EQUALS op (#810).
 #
 # Proves `op: "=="` (threshold-recipe-only): exact status/error-code match on a
 # RAW gauge. Fire case: MariaDB semi-sync errno gauge sits at exactly 1236 →

@@ -1,4 +1,4 @@
-"""test_human_socket_guard.py — the API's Unix socket in the tenant-api chart (ADR-027 §2)
+"""test_human_socket_guard.py — the API's Unix socket in the tenant-api chart (ADR-305 §2)
 
 tenant-api serves its API only on a pod-internal Unix socket, the oauth2-proxy
 sidecar's upstream; port 8080 serves only /health, /ready and /metrics, and
@@ -6,7 +6,7 @@ tenant-api refuses to start without the socket or the oauth2-proxy config file.
 This test guards the Helm surface of that:
 
   * static (no helm needed) — the socket path is a chart constant
-    (tenant-api.humanSocketPath; ADR-027 §6 removed the humanSocket key, which
+    (tenant-api.humanSocketPath; ADR-305 §6 removed the humanSocket key, which
     test_tenant_api_machine_identity_removed.py guards), and the oauth2-proxy
     config's api upstream is the socket (the other is the portal container);
   * render (helm-gated) — the default render points oauth2-proxy at unix:// and
@@ -26,7 +26,7 @@ import _helm
 
 
 def _ta_env(out: str, name: str):
-    """The tenant-api container's env value *name* in a render (ADR-036 §12:
+    """The tenant-api container's env value *name* in a render (ADR-203 §12:
     settings with a TA_* variable are env, not args); None when absent."""
     for d in yaml.safe_load_all(out):
         if d and d.get("kind") == "Deployment":
@@ -49,16 +49,16 @@ def repo_root() -> Path:
 
 
 # ── static layer ────────────────────────────────────────────────────────────
-# adr-check: ADR-027/9.3d
+# adr-check: ADR-305/9.3d
 def test_socket_path_is_a_chart_constant(repo_root: Path):
-    """The socket path is fixed by the chart, not a value (ADR-027 §6)."""
+    """The socket path is fixed by the chart, not a value (ADR-305 §6)."""
     helpers = (repo_root / "helm/tenant-api/templates/_helpers.tpl").read_text(encoding="utf-8")
     assert '{{- define "tenant-api.humanSocketPath" -}}\n/run/ta-human/human.sock\n{{- end -}}' in helpers, (
         "_helpers.tpl must define tenant-api.humanSocketPath as /run/ta-human/human.sock"
     )
 
 
-# adr-check: ADR-027/9.3d
+# adr-check: ADR-305/9.3d
 def test_deployment_wires_the_socket(repo_root: Path):
     """tenant-api gets the socket as TA_HUMAN_SOCKET, the guard refuses a render
     without oauth2-proxy, and the oauth2-proxy upstream is the socket."""
@@ -67,9 +67,9 @@ def test_deployment_wires_the_socket(repo_root: Path):
         line for line in raw.splitlines() if not line.lstrip().startswith("#")
     )
     assert "TA_HUMAN_SOCKET" in directives and "--human-socket" not in directives, (
-        "deployment must pass TA_HUMAN_SOCKET (env, ADR-036 §12)"
+        "deployment must pass TA_HUMAN_SOCKET (env, ADR-203 §12)"
     )
-    # oauth2-proxy has no off switch (ADR-027 §6): no template branches on
+    # oauth2-proxy has no off switch (ADR-305 §6): no template branches on
     # one, so the sidecar, its config and the socket always render together.
     templates = "\n".join(p.read_text(encoding="utf-8")
                           for p in sorted((repo_root / _DEPLOYMENT).parent.iterdir())
@@ -77,7 +77,7 @@ def test_deployment_wires_the_socket(repo_root: Path):
     assert "oauth2Proxy.enabled" not in templates, (
         "a template still branches on the removed oauth2Proxy.enabled switch"
     )
-    # The upstream itself lives in the oauth2-proxy config file (ADR-027
+    # The upstream itself lives in the oauth2-proxy config file (ADR-305
     # §10, _helpers.tpl tenant-api.oauth2ProxyConfig); the render tests below
     # read it from there.
     helpers = (repo_root / "helm/tenant-api/templates/_helpers.tpl").read_text(encoding="utf-8")
@@ -85,7 +85,7 @@ def test_deployment_wires_the_socket(repo_root: Path):
         "the oauth2-proxy config's upstream must be the unix socket"
     )
     assert "http://localhost" not in helpers, (
-        "the oauth2-proxy config must not keep an http upstream: port 8080 has no API (ADR-027 §3)"
+        "the oauth2-proxy config must not keep an http upstream: port 8080 has no API (ADR-305 §3)"
     )
 
 
@@ -132,11 +132,11 @@ def _helm_template(repo_root: Path, *set_args: str, template: str | None = None)
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
 
 
-# adr-check: ADR-027/9.3d
+# adr-check: ADR-305/9.3d
 @_needs_helm
 def test_render_without_proxy_fails(repo_root: Path):
     """The socket and the oauth2-proxy that serves it are always rendered:
-    there is no switch to turn the proxy off (ADR-027 §6), so a values file
+    there is no switch to turn the proxy off (ADR-305 §6), so a values file
     that still sets one is refused rather than rendering a pod without it."""
     override = "oauth2Proxy.enabled=false"
     res = _helm_template(repo_root, override)
@@ -146,7 +146,7 @@ def test_render_without_proxy_fails(repo_root: Path):
     )
 
 
-# adr-check: ADR-027/9.3c ADR-027/9.3d
+# adr-check: ADR-305/9.3c ADR-305/9.3d
 @_needs_helm
 def test_render_default_points_upstream_at_socket(repo_root: Path):
     """Default render: unix:// upstream, TA_HUMAN_SOCKET, and the human-sock
@@ -154,7 +154,7 @@ def test_render_default_points_upstream_at_socket(repo_root: Path):
     res = _helm_template(repo_root)
     assert res.returncode == 0, f"enabled render must succeed: {res.stderr}"
     out = res.stdout
-    # ADR-027 §10: /api/ → the socket; / → the portal container on loopback
+    # ADR-305 §10: /api/ → the socket; / → the portal container on loopback
     # (test_tenant_api_portal_container.py).
     assert _upstream_uris(out) == ["unix:///run/ta-human/human.sock", "http://127.0.0.1:8081"], (
         "enabled render must point oauth2-proxy's api upstream at the unix socket"

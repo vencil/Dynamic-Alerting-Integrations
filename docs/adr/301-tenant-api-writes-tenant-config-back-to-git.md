@@ -1,0 +1,204 @@
+---
+title: "ADR-301: tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR"
+tags: [adr, architecture, api, gitops, tenant-management]
+audience: [platform-engineers, developers]
+version: v2.9.0
+lang: zh
+id: ADR-301
+tracking_kind: adr
+status: accepted
+domain: tenant-api
+created_at: 2026-04-05
+updated_at: 2026-12-22
+---
+# ADR-301: tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR
+
+> **Language / 語言：** **中文 (Current)** | [English](./301-tenant-api-writes-tenant-config-back-to-git.en.md)
+
+**決策摘要**：租戶設定由 tenant-api（獨立的 Go HTTP 服務，da-portal 的管理後端）代為寫進 Git，Git 仍是設定的唯一來源，不另設資料庫。寫回有兩種模式，部署時選定：**直接模式**每次寫入就在 tenant-api 自己的工作目錄 commit，不 push；**PR 模式**每次寫入從最新的 base 分支開一條分支，在 GitHub 開 PR 或在 GitLab 開 MR，合併後才生效。正式環境用 PR 模式；直接模式只適合 threshold-exporter 與 tenant-api 讀同一個目錄的環境，例如本機試用。
+
+## 狀態
+
+**Accepted**（2026-04-05）
+
+## 名詞
+
+- **GitOps**：以 Git repo 作為設定的唯一來源，所有變更都經由 Git 進到系統的運維方式。
+- **conf.d/**：存放租戶設定 YAML 的目錄，threshold-exporter 讀的設定由它而來。
+- **base**：PR 要合併進去的分支，通常是 `main`。
+- **PR／MR**：GitHub 的 Pull Request 與 GitLab 的 Merge Request。本文說 PR 時兩者都算。
+
+## 背景
+
+在這個決策之前，da-portal 只能顯示設定。租戶設定由領域專家手動編輯 YAML，再經 ConfigMap 或 GitOps 流程更新：格式容易寫錯，錯誤要等 exporter 載入才發現；手動 `kubectl apply` 或 `git push` 無法統一記錄操作者是誰；把 20 個租戶切到靜默要改 20 個檔；也沒辦法把某個團隊限制在它負責的租戶。
+
+所以需要一個受控的寫入通道，而它寫到哪裡，不同環境的要求不同：
+
+- 本機試用要「改了馬上看到結果」。
+- 受監管的環境（金融、醫療）要求變更至少經過另一個人審核才能生效（四眼原則），也希望先跑 CI、留下審核者與討論紀錄，再合併。
+
+## 決策
+
+新增 tenant-api，由它驗證、授權並寫入 conf.d/：
+
+- 以 Go 實作，直接使用 threshold-exporter 的設定解析與驗證程式，不另維護一份 schema。
+- 誰能讀寫哪些租戶，由 `_rbac.yaml` 決定：它把身分提供者的群組對應到租戶（完整 ID、`*`，或 `db-a-*` 這樣的前綴）與權限（`read`、`write`、`admin`）。呼叫者的身分怎麼取得，見 [ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)。
+- 每筆會改變 conf.d/ 的寫入，先判定「寫入後的整棵設定樹」是否合法（[ADR-203](203-conf-d-is-parsed-once.md)），不合法就拒絕，什麼都不寫。
+- commit 的 author 是操作者的 email，兩種模式都一樣。
+- 所有寫入依序執行，過載時主動拒絕，見 [ADR-304](304-tenant-api-has-exactly-one-writer.md)。
+- 只有租戶設定寫回 Git；群組、saved view 等執行期狀態不寫回，見 [ADR-300](300-runtime-state-lives-in-a-configmap-state-store.md)。
+
+### 兩種模式與選法
+
+| | 直接模式（`direct`） | PR 模式（`pr-github`／`pr-gitlab`） |
+|---|---|---|
+| 寫入的結果 | tenant-api 工作目錄裡的一個 commit，不 push | 推到遠端的一條分支，加一個待審的 PR |
+| 何時生效 | threshold-exporter 讀的是同一個目錄時，下次重新載入就生效 | PR 合併，且 GitOps 流程把設定送到 threshold-exporter 之後（[部署方式](../integration/gitops-deployment.md)） |
+| 審核 | 無 | 由 GitHub／GitLab 的審核與 CI 把關 |
+| 同時改同一個租戶 | 請求可帶 `X-DA-Base-Hash`（讀取時拿到的檔案雜湊）；檔案已被改過就回 409 | 同一個租戶已有待審 PR 就回 409；不支援 `X-DA-Base-Hash`，帶了回 501 |
+| 需要 | 一個 Git 工作目錄 | 遠端 repo 與 token |
+| 適用 | 本機試用 | 正式環境 |
+
+tenant-api 執行檔的預設是 `direct`，但 Helm chart 沒有預設值，`writeBack.mode` 不設就拒絕渲染。原因是用 chart 部署時，threshold-exporter 讀的是另外部署的 ConfigMap，不是 tenant-api 的工作目錄：直接模式的寫入永遠到不了它，工作目錄用預設的 emptyDir 時，pod 重建後連 commit 都會消失。要在 chart 裡用直接模式，得另外設 `writeBack.directAcknowledgeNotDelivered: true` 表明知情。
+
+`--write-mode`（環境變數 `TA_WRITE_MODE`）不是上述三個值之一時，tenant-api 拒絕啟動，不會退回直接模式。
+
+### PR 的生命週期
+
+1. **送出**：tenant-api 從最新的 base 開分支 `tenant-api/<租戶 ID>/<UTC 時間>-<亂數>`，commit、push、開 PR，回 `pending_review` 與 PR 連結。這些都在暫存的工作目錄進行，服務中的工作目錄一直留在 base。內容與 base 相同時不開 PR，回 `no_changes`。
+2. **待審**：tenant-api 在記憶體裡維護一份待審 PR 清單，定期向 GitHub／GitLab 同步，以 `GET /api/v1/prs` 提供（可加 `?tenant=<id>`）。
+3. **合併或關閉**：tenant-api 不介入。PR 不再是開啟狀態，下次同步就從清單消失，該租戶可以再送新的 PR。
+
+Tenant Manager 頁面顯示的設定值是 base 上的內容，不是待審的內容；待審的變更另外標示：頁面上方提示有幾個待審 PR，只涵蓋一個租戶的 PR 另在該租戶的卡片上顯示 `PR #N`。
+
+### 同一個租戶只允許一個待審 PR
+
+兩個 PR 都改同一個租戶時，最終狀態取決於誰後合併（一個開啟靜默、一個取消靜默），審核者無從判斷。所以單筆寫入（`PUT /api/v1/tenants/{id}`）遇到該租戶已有待審 PR 就回 409，附上那個 PR 的連結（呼叫者讀不到該 PR 涵蓋的所有租戶，或 PR 還在建立時，不附連結）。回 409 之前會先向平台重新同步一次清單，避免剛合併的 PR 造成誤擋。
+
+### 批量寫入合併成一個 PR
+
+一次批量寫入（`POST /api/v1/tenants/batch`）是一個 commit；在 PR 模式下就是一個 PR。審核者一次看完相關變更，不會被 20 個 PR 淹沒。
+
+批量全有全無：任何一項被拒，就回 422（`status: rejected`），所有租戶都不寫入，兩種模式皆然。直接模式可加 `?async=true` 在背景執行，以回傳的 `task_id` 查結果；PR 模式忽略這個參數，一律同步。
+
+### Token 權限
+
+PR 模式用同一個 token 做 clone、push 與開 PR。只給目標 repo 所需的最小權限：
+
+| 平台 | 權限 |
+|---|---|
+| GitHub | `contents: write` ＋ `pull_requests: write` |
+| GitLab | `api` scope |
+
+GitLab 的 `api` scope 等同該 token 範圍內的全部權限，所以用只涵蓋單一專案的 Project Access Token，不要用個人的 token。申請與設定步驟見 [VCS 整合指南](../vcs-integration-guide.md)。
+
+token 放在 Kubernetes Secret，由 chart 注入成環境變數，不寫進 repo URL、ConfigMap 或磁碟。缺 token 或目標 repo 時 tenant-api 拒絕啟動；token 無效則只在啟動時記一筆警告。
+
+### 範例：PR 模式下連續寫入同一個租戶
+
+Helm values：
+
+```yaml
+gitRepoUrl: https://github.com/org/repo.git
+writeBack:
+  mode: pr-github
+  baseBranch: main
+  github:
+    repo: org/repo
+    targetBranch: main
+  token:
+    secretName: tenant-api-forge-token   # 事先建立的 Secret，鍵名 token
+```
+
+`alice@example.com` 把 `db-a-prod` 改成靜默 critical：
+
+```text
+PUT /api/v1/tenants/db-a-prod
+
+tenants:
+  db-a-prod:
+    _silent_mode: "critical"
+```
+
+回 200，此時設定還沒生效：
+
+```json
+{
+  "status": "pending_review",
+  "tenant_id": "db-a-prod",
+  "pr_url": "https://github.com/org/repo/pull/42",
+  "pr_number": 42,
+  "message": "PR/MR created. Configuration will take effect after merge."
+}
+```
+
+PR #42 還沒合併就再送一次，回 409（另有請求 ID，此處省略）：
+
+```json
+{
+  "code": "PENDING_PR_EXISTS",
+  "error": "pending_pr_exists",
+  "existing_pr_url": "https://github.com/org/repo/pull/42",
+  "message": "A pending PR/MR for db-a-prod already exists or is being created. Merge or close it first.",
+  "pr_number": 42
+}
+```
+
+## 後果與已知限制
+
+**得到的**
+
+- 領域專家透過頁面管理租戶，設定錯誤在寫入前就被擋下。
+- 每筆變更都以操作者為 author 留在 Git 歷史；PR 模式再加上審核者、核准與討論紀錄。
+- 需要審核的環境直接沿用 GitHub／GitLab 的審核與 CI，不必另建核准流程。
+
+**PR 模式要承擔的**
+
+- **最終一致**：寫入成功不代表生效，介面必須區分「生效中」與「待審」。
+- **合併後頁面仍顯示舊值**：tenant-api 本地的 base 只在 pod 啟動時同步，合併後要等 pod 重建，讀取 API 才看得到新值。分支每次都從遠端最新的 base 開，但 `PUT` 會整檔取代租戶檔：以頁面上的舊值為底送出的 PR，會把已合併的變更改回去，審核時要看 diff。批量寫入只改指定的鍵，沒有這個問題。
+- **依賴外部平台**：GitHub／GitLab 不可用時租戶設定無法寫入，回 503 要求稍後重試。token 權限不足時重試沒有用，要換 token：不能 push 回 503 `GIT_PUSH_FAILED`（與連不上時同一個代碼），平台拒絕開 PR 回 403 `FORGE_FORBIDDEN`。
+- **遠端可能留下沒有 PR 的分支**：push 失敗時回 503 `GIT_PUSH_FAILED`，不開 PR。push 逾時但遠端其實已收下，或 push 成功但開 PR 失敗時，遠端會留下 `tenant-api/` 開頭的分支，tenant-api 不會清，要由維運刪除。
+- **「一個待審 PR」有兩個缺口**：
+  - 批量寫入（`/tenants/batch` 與 `/groups/{id}/batch`）不做這項檢查，可能替已有待審 PR 的租戶再開一個。
+  - 批量 PR 涵蓋哪些租戶只記在記憶體裡。tenant-api 重啟後，單筆寫入不再認得重啟前開出的批量 PR。
+- **不處理 API 以外造成的 Git 衝突**：例如有人手動推 commit 到 PR 分支。GitLab MR 的衝突會記進日誌與指標；GitHub 的 PR 清單不提供這項資訊，偵測不到。
+- **自訂告警不能從頁面編輯**：PR 模式下該端點回 501，要改走自己的 PR 流程。
+
+**直接模式要承擔的**
+
+- 沒有審核，寫入也不會離開 tenant-api 的工作目錄。
+- 有人在 tenant-api 之外同時對同一個工作目錄 commit 時，寫入回 409 `CONFLICT`，沒有寫入任何內容，重新整理後再試。例外是批量寫入：409 帶 `committed: true` 時表示已經 commit、只是收尾沒做完，不要直接重送，先重新讀取。
+- 不帶 `X-DA-Base-Hash` 的 `PUT` 會直接覆蓋別人在這之間的變更。
+
+**不涵蓋**
+
+- 只能寫一個租戶一個檔、放在 conf.d/ 根目錄的租戶。宣告在子目錄或共用檔裡的租戶可以讀，寫入回 409 `TENANT_GIT_MANAGED`，要直接在 Git 修改。
+- 權限以租戶為單位，沒有欄位層級的權限。
+
+## 考慮過的替代方案
+
+| 方案 | 不採用的原因 |
+|---|---|
+| 設定存進資料庫 | Git 已是唯一來源，再加資料庫就要處理兩邊同步。Git 歷史本來就能還原任何時間點的設定 |
+| 自建核准佇列，或以 Git hook 自動合併 | 重做 GitHub／GitLab 已有的審核、核准與 CI 整合，維護成本高 |
+| 只開分支，由操作者自己去 Git 開 PR | 操作者得離開頁面手動完成，容易漏掉 |
+| 先寫進預寫日誌（write-ahead log）再套用 | 租戶設定不需要資料庫等級的持久保證 |
+| 以 Python 實作 tenant-api | 要在 Go 與 Python 兩邊各維護一套設定驗證 |
+| 向瀏覽器即時推播設定變更 | 頁面需要時重新讀取即可；寫入衝突在寫入當下判定，不靠推播 |
+
+## 實作位置
+
+- `components/tenant-api/internal/gitops/` — 兩種模式的寫入、commit 與 push
+- `components/tenant-api/internal/platform/`、`internal/github/`、`internal/gitlab/` — 開 PR 與待審 PR 清單
+- `components/tenant-api/internal/handler/` — 寫入、批量與 `/prs` 端點
+- `components/tenant-api/internal/rbac/` — `_rbac.yaml` 的載入與權限判斷
+- `helm/tenant-api/values.yaml` 的 `writeBack` — 模式、目標 repo 與 token
+
+## 相關
+
+- [ADR-304](304-tenant-api-has-exactly-one-writer.md) — 寫入只能有一個寫者、寫入前抓最新 base、過載卸載
+- [ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) — 呼叫者的身分怎麼建立
+- [ADR-203](203-conf-d-is-parsed-once.md) — 寫入前由產生器判定整棵設定樹
+- [ADR-300](300-runtime-state-lives-in-a-configmap-state-store.md) — 不寫回 Git 的執行期狀態
+- [ADR-403](403-operator-native-integration-path.md) — Operator 路徑
+- [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) — 全部端點與環境變數

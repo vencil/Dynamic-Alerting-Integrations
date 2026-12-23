@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_patch_config.py — patch-config 是本機 conf.d 編輯器（#4477，ADR-042 §決策 第 8 項）。
+"""test_patch_config.py — patch-config 是本機 conf.d 編輯器（#4477，ADR-207 §決策 第 8 項）。
 
 驗證：
   1. 檔案的選定：宣告該租戶的那一個租戶檔（子目錄也算）；兩個檔宣告、或
@@ -61,7 +61,7 @@ def _json(root, *argv):
 
 @pytest.fixture(autouse=True)
 def _da_guard(da_guard_env):
-    """Every test here runs the real da-guard (ADR-036 §2: it writes)."""
+    """Every test here runs the real da-guard (ADR-203 §2: it writes)."""
 
 
 # ── 1. 哪個檔 ────────────────────────────────────────────────────────
@@ -131,7 +131,7 @@ class TestWhichFile:
                                         "a\nb", "x\\y", "../evil", ""])
     def test_a_new_file_for_a_name_that_is_not_a_tenant_id_is_refused(self, tmp_path,
                                                                        tenant):
-        """ADR-035: the route generator refuses any other id, and the name
+        """ADR-202: the route generator refuses any other id, and the name
         could carry a space, a newline or a path into the new file's name."""
         root = _tree(tmp_path, {})
         before = _snapshot(root)

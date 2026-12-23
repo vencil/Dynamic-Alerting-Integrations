@@ -1,4 +1,4 @@
-# Victorialogs-mode federation E2E stack — ADR-021 #609 PR-5. SEPARATE from the
+# Victorialogs-mode federation E2E stack — ADR-405 #609 PR-5. SEPARATE from the
 # metrics-plane docker-compose.yml so the existing federation E2E is untouched.
 # Launched by scripts/ops/federation_e2e_run.sh (victorialogs phase), which renders
 # the federation-gateway chart in `mode=victorialogs` into rendered/victorialogs/

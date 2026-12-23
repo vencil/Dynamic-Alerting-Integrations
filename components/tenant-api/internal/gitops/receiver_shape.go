@@ -9,7 +9,7 @@ package gitops
 // /tenants/{id}/validate (dryRunPreflight), so the two give the same verdict
 // on the same body.
 //
-// #2903 (ADR-036 §11): the receiver, matcher-value, group_by, `_routing`
+// #2903 (ADR-203 §11): the receiver, matcher-value, group_by, `_routing`
 // shape and unknown-routing-key checks this pre-flight used to run are gone.
 // Routing is judged by the route generator container alone, on the tree the
 // write produces (internal/generator).

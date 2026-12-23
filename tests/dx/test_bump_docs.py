@@ -718,7 +718,7 @@ class TestHelmTwoLinePin:
     (scripts/tools/lint/check_image_pin_capability.py) exempts that chart
     *because* the pinned tag lacks the reconciler script, and the exemption's
     exit condition is "the pin gets bumped". Nothing bumping the pin ⇒ the
-    exemption can never go stale ⇒ a severity:critical ADR-028 control stays
+    exemption can never go stale ⇒ a severity:critical ADR-406 control stays
     broken with every gate green. These tests pin the driver.
     """
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check_dev_bypass_manifest.py — ADR-022 Layer 4 (deploy-time guard).
+"""check_dev_bypass_manifest.py — ADR-303 Layer 4 (deploy-time guard).
 
 Forbids the tenant-api dev-auth-bypass switch (``TA_DEV_BYPASS_AUTH`` /
 ``--dev-bypass-auth``) from EVER appearing in a deploy manifest. The switch is
@@ -21,7 +21,7 @@ Forbid:  TA_DEV_BYPASS_AUTH | --dev-bypass-auth | dev-bypass-auth: (case-insensi
 Usage:   python3 scripts/tools/lint/check_dev_bypass_manifest.py [--ci]
 Exit:    0 clean | 1 findings (with --ci)
 
-Lint class: (b) negative pattern (docs/internal/lint-policy.md). #448 / ADR-022.
+Lint class: (b) negative pattern (docs/internal/lint-policy.md). #448 / ADR-303.
 A Vibe wrapper — no kube-linter/trivy rule exists for a project-specific
 forbidden env var name.
 """
@@ -43,7 +43,7 @@ SCAN_DIRS = ("helm", "k8s")
 # tenant-api's local-dev escape hatch is TA_DEV_BYPASS_AUTH / --dev-bypass-auth.
 # PREVIEW_DEV_BYPASS_AUTH is recipe-preview's old one: the service no longer reads
 # it (#1040), but an image from before that does, so it stays forbidden too.
-# None of them may appear in a deployable manifest (ADR-022 L4).
+# None of them may appear in a deployable manifest (ADR-303 L4).
 FORBIDDEN = re.compile(r"(?i)(TA_DEV_BYPASS_AUTH|PREVIEW_DEV_BYPASS_AUTH|dev-bypass-auth)")
 
 
@@ -87,7 +87,7 @@ def main() -> int:
         return EXIT_OK
 
     print(
-        "❌ ADR-022 Layer 4: tenant-api dev-auth-bypass switch found in deploy "
+        "❌ ADR-303 Layer 4: tenant-api dev-auth-bypass switch found in deploy "
         "manifest(s)."
     )
     print(

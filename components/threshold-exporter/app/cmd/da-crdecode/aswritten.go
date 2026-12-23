@@ -11,7 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The file as written, set against the conversion's reading of it (ADR-036
+// The file as written, set against the conversion's reading of it (ADR-203
 // §7 step 11).
 //
 // YAMLToJSON reads `010:` as the key "8" and `yes:` as "true": a consumer that

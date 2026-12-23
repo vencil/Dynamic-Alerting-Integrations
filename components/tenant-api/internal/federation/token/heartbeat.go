@@ -5,9 +5,9 @@ import (
 	"time"
 )
 
-// ── ADR-028 §證據通道 evidence-channel liveness canary (#1234) ───────────────────────
+// ── ADR-406 §證據通道 evidence-channel liveness canary (#1234) ───────────────────────
 //
-// WHY THIS EXISTS. ADR-028's un-revoke detection rests on a chain the reconciler
+// WHY THIS EXISTS. ADR-406's un-revoke detection rests on a chain the reconciler
 // cannot see the far end of: tenant-api logs `federation_token_revoked` → Vector
 // tails tenant-api → the `federation_evidence` transform → VictoriaLogs → the
 // reconciler's LogsQL query. Every link is silent when it breaks, and the
@@ -57,7 +57,7 @@ const heartbeatEvent = "federation_revocation_channel_heartbeat"
 // lowering it just adds log volume for no extra signal.
 const DefaultHeartbeatInterval = 5 * time.Minute
 
-// Heartbeater emits the ADR-028 evidence-channel liveness canary.
+// Heartbeater emits the ADR-406 evidence-channel liveness canary.
 //
 // It is deliberately dependency-free: it must exercise the LOG path only, and
 // must not touch the store, the API server, or anything that could make the
@@ -88,7 +88,7 @@ func (h *Heartbeater) log() *slog.Logger {
 //     `time`, and Vector's own event timestamp is what the sink uses as
 //     `_time`. A second, hand-rolled one would be a third clock to keep
 //     consistent.
-//   - NO tenant identifier, and nothing tenant-derived (ADR-028 §事件不帶租戶識別碼 PII
+//   - NO tenant identifier, and nothing tenant-derived (ADR-406 §事件不帶租戶識別碼 PII
 //     minimisation): this event lands in a 30-day audit store, so the canary
 //     must not be the thing that turns that store into a customer-identifier
 //     store. heartbeat_test.go pins the absence.

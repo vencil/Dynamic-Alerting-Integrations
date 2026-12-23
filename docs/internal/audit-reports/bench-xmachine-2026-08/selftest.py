@@ -3,7 +3,7 @@
 
     python3 docs/internal/audit-reports/bench-xmachine-2026-08/selftest.py
 
-Why this exists: the amplification ratio in ADR-032 is the whole basis for
+Why this exists: the amplification ratio in ADR-502 is the whole basis for
 accepting it, and an estimator that manufactures an amplification where none
 exists would produce exactly the number the ADR wanted to see. This planted a
 known machine effect and a known ABSENCE of one, and checks the estimator

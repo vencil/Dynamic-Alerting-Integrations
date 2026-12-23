@@ -1,7 +1,7 @@
 """test_federation_audit_metrics.py — the gateway's audit-metrics sidecar (#1278 D1).
 
 The federation-gateway turns its Envoy audit log (sink 2) into three metrics:
-``tenant_federation_requests_total{tenant,status}`` and the ADR-021 pair
+``tenant_federation_requests_total{tenant,status}`` and the ADR-405 pair
 ``tenant_log_query_requests_total`` / ``tenant_log_query_duration_ms``. That was
 an mtail program until #1278 D1 replaced it with upstream Vector running
 ``helm/federation-gateway/files/audit-metrics.vector.yaml``.

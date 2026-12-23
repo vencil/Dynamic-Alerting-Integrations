@@ -1,7 +1,7 @@
 package main
 
 // undetermined_test.go — the default check judges no routing or domain
-// policy (ADR-036 §9 step 2); a tree holding what only the route generator
+// policy (ADR-203 §9 step 2); a tree holding what only the route generator
 // judges is "undetermined", exit 4, below 3 and 1.
 
 import (
@@ -78,7 +78,7 @@ func runJudged(t *testing.T, files map[string]string, scope string, args ...stri
 }
 
 // retiredRoutingKinds are the routing and domain-policy finding kinds
-// da-guard registered until ADR-036 step 3 deleted its routing
+// da-guard registered until ADR-203 step 3 deleted its routing
 // checks with them. The expectations assertRoutingNotJudged takes
 // may name them; TestUndetermined_NoRoutingKindIsRegistered keeps them out
 // of the registry.
@@ -103,7 +103,7 @@ func routingPlaneKinds() map[string]bool {
 	return out
 }
 
-// ADR-036 §7: from step 3 on, no Go program makes a routing or domain-policy
+// ADR-203 §7: from step 3 on, no Go program makes a routing or domain-policy
 // finding. A retired kind registered again would be a second judge of
 // routing; that check belongs in the route generator.
 func TestUndetermined_NoRoutingKindIsRegistered(t *testing.T) {
@@ -111,7 +111,7 @@ func TestUndetermined_NoRoutingKindIsRegistered(t *testing.T) {
 	retired := routingPlaneKinds()
 	for _, e := range findingkind.All() {
 		if retired[e.Kind.String()] {
-			t.Errorf("%q is registered again: routing and domain policy are the route generator's to judge (ADR-036 §7, §9)", e.Kind)
+			t.Errorf("%q is registered again: routing and domain policy are the route generator's to judge (ADR-203 §7, §9)", e.Kind)
 		}
 	}
 }
@@ -344,7 +344,7 @@ func TestUndetermined_EveryReason(t *testing.T) {
 			[]string{"team/_noc.yaml domain_policies domain_policy"}},
 		{"routing profiles file", base(map[string]string{"team/_routing_profiles.yaml": "routing_profiles: {}\n"}),
 			[]string{"team/_routing_profiles.yaml  routing_profiles_file"}},
-		// A file parse-tree refuses is exit 3 since ADR-036 step 6,
+		// A file parse-tree refuses is exit 3 since ADR-203 step 6,
 		// not evidence: TestUndetermined_UnreadableOutsideRun.
 		{"an invalid tenant id", base(map[string]string{"tx.yaml": "tenants:\n  Tx_1:\n    mysql_connections: \"50\"\n"}),
 			[]string{"tx.yaml tenants.Tx_1 invalid_tenant_id"}},
@@ -426,7 +426,7 @@ func TestUndetermined_ScopeSeesTheWholeTree(t *testing.T) {
 	}
 }
 
-// ADR-036 step 6: a file parse-tree refuses is one the exporter
+// ADR-203 step 6: a file parse-tree refuses is one the exporter
 // drops, so a run it bears on names it under exit 3 and lists no evidence
 // for it (`generator_unreadable` is gone). Outside --scope exit 3 does not
 // name it while the route generator refuses the whole tree on it, so it is
@@ -717,7 +717,7 @@ func TestUndeterminedRemedy_CodeSpanSurvivesBackticks(t *testing.T) {
 	t.Parallel()
 	if got, want := undeterminedRemedy("conf.d"),
 		"run `da-tools generate-routes --config-dir conf.d --validate --strict` — "+
-			"da-guard no longer judges routing or domain policy (ADR-036 §9)"; got != want {
+			"da-guard no longer judges routing or domain policy (ADR-203 §9)"; got != want {
 		t.Errorf("remedy = %s\nwant %s", got, want)
 	}
 	got := undeterminedRemedy("a`b``c")

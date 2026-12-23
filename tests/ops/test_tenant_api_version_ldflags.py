@@ -1,4 +1,4 @@
-"""ADR-036 §12: `tenant-api state show` prints `tenant_api_version`, the version
+"""ADR-203 §12: `tenant-api state show` prints `tenant_api_version`, the version
 of the tenant-api that judged the records. It is only meaningful if the image
 build sets it: the Dockerfile's `ARG VERSION` reaches `-X main.version`, the
 release workflow passes the tenant-api/v* tag as that build-arg, and the

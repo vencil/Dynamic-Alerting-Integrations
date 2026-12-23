@@ -37,7 +37,7 @@ CONFIGMAP_OUTDIR := .build/threshold-config
 export CONFIGMAP_OUTDIR
 
 .PHONY: configmap-assemble
-configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片與 helm values 片段（.build/threshold-config/configmaps.yaml、values.yaml；使用: make configmap-assemble CONFDIR=/path/to/your/conf.d；產生器是 da-guard confd-split，DA_GUARD_BINARY 未設且 PATH 上沒有時從本 checkout 建；輸出目錄可用 CONFIGMAP_OUTDIR= 改）
+configmap-assemble: ## 從 conf.d/ 產生 ADR-207 的不可變 ConfigMap 切片與 helm values 片段（.build/threshold-config/configmaps.yaml、values.yaml；使用: make configmap-assemble CONFDIR=/path/to/your/conf.d；產生器是 da-guard confd-split，DA_GUARD_BINARY 未設且 PATH 上沒有時從本 checkout 建；輸出目錄可用 CONFIGMAP_OUTDIR= 改）
 	@# ⛔ Selection, refusals and quoting live in da-guard confd-split; the
 	@# shell never touches a file name here, and make pastes no value into
 	@# this command (CONFDIR is read as the exported shell variable). The
@@ -52,7 +52,7 @@ configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片�
 assembler-render: $(DA_GUARD_PREREQ) $(DA_CRDECODE_PREREQ) ## CRD Assembler: 離線渲染 CR → YAML (使用: make assembler-render [CR=<CR 檔>]；預設 CR=k8s/crd/examples/example-thresholdconfig.yaml)
 	@mkdir -p $(ASSEMBLER_OUTDIR)
 	@# #2476: --render-cr 以 da-crdecode（Kubernetes client 的 YAML→JSON）解碼 CR；
-	@# ADR-036 §2（#2906）：寫入前以 da-guard parse-tree 確認渲染結果。兩支都照
+	@# ADR-203 §2（#2906）：寫入前以 da-guard parse-tree 確認渲染結果。兩支都照
 	@# DA_*_BINARY 慣例：已設就用、不建（prerequisite 掛在上面的規則行）。
 	@$(DA_CRDECODE_ENV) $(DA_GUARD_ENV) \
 		python3 ./scripts/tools/ops/da_assembler.py \

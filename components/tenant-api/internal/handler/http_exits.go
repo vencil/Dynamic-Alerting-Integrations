@@ -39,7 +39,7 @@ const msgSimulateNotProvided = "simulate preview is not provided by this deploym
 // is threshold-exporter's endpoint, which this deployment does not offer
 // (#2125). The standalone portal's nginx answered it; since the portal is
 // served from tenant-api's pod and every /api/ request reaches tenant-api
-// (ADR-027 §5), tenant-api does — the same status and code, which is what the
+// (ADR-305 §5), tenant-api does — the same status and code, which is what the
 // widget keys on. POST only: GET, PUT and DELETE of /api/v1/tenants/simulate
 // still address a tenant named "simulate".
 //

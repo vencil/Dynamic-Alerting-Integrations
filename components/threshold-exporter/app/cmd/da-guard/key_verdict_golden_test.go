@@ -34,7 +34,7 @@ const kvgADRTenant = "tenants:\n  db-a:\n" +
 	"    _namespaces: [prod-ns]\n"
 
 var keyVerdictGoldenTrees = map[string]map[string]string{
-	// ADR-038's worked example: a misspelt key, a noop disable, a misspelt
+	// ADR-205's worked example: a misspelt key, a noop disable, a misspelt
 	// reserved key, a disable that switches its own critical tier off with
 	// it (disable_cascade), a retired key.
 	"adr-example": {"_defaults.yaml": kvgADRDefaults, "db-a.yaml": kvgADRTenant},

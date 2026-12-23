@@ -62,7 +62,7 @@ except ImportError:
     sys.exit(EXIT_CALLER_ERROR)
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 
-# ADR-036 §12 (#3206): an upstream CRD is a Kubernetes manifest, so it is read
+# ADR-203 §12 (#3206): an upstream CRD is a Kubernetes manifest, so it is read
 # the way kubectl reads it — `da-crdecode` (sigs.k8s.io/yaml), the text handed
 # over on stdin — not with PyYAML. That reading takes prometheus-operator's
 # literal `- =` as the string "=" (PyYAML needed a private `!!value`

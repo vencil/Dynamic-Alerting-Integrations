@@ -67,7 +67,7 @@ The nightly absolute-ns/op trend watchdog that used to live here (and the
 ``bench-baseline.rows`` completeness marker only it read) was removed. Its
 record: nine issues, eight auto-closed by flapping, none led to a fix. Drift
 that stays below the per-commit gate is to be caught by the deterministic
-cumulative budget in ADR-039 instead; paired ns/op (ADR-032) is informational.
+cumulative budget in ADR-503 instead; paired ns/op (ADR-502) is informational.
 """
 from __future__ import annotations
 

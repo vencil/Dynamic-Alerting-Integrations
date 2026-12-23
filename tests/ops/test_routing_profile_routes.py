@@ -1,4 +1,4 @@
-"""#2245：ADR-007 routing profile / tenant `_routing` 的 `routes:`（依 label 等值分流）。
+"""#2245：ADR-104 routing profile / tenant `_routing` 的 `routes:`（依 label 等值分流）。
 
 釘住的契約：
 

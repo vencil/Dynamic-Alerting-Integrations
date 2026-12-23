@@ -35,7 +35,7 @@ SCOPE:
   `<file>: … @ /tenants/<id>/…`. A nested platform file's block is read by no plane
   (#1576) and is not judged.
 
-READ (ADR-036 step 4, #2906): every file is read through `da-guard parse-tree`
+READ (ADR-203 step 4, #2906): every file is read through `da-guard parse-tree`
   (yaml.v3, the exporter's own reading; `$DA_GUARD_BINARY`, else `da-guard` on
   `$PATH`) — the values the schema judges are yaml.v3's. A file parse-tree
   cannot read (a syntax error, a repeated or null key, several documents, a
@@ -83,7 +83,7 @@ from _lib_io import misread_scalar_nodes  # noqa: E402  (#2695)
 from _lib_io import (  # noqa: E402  (#3647: one selection, one set of names)
     CONFD_PLATFORM_SCHEMA, CONFD_ROUTING_PROFILES_SCHEMA, CONFD_TENANT_SCHEMA,
     ROOT_PROFILES_DEFINITION, ROUTING_PROFILES_FILE_NAMES, confd_quoting_schemas)
-import _lib_parse_cache  # noqa: E402  (ADR-036 step 4: the conf.d reader)
+import _lib_parse_cache  # noqa: E402  (ADR-203 step 4: the conf.d reader)
 import _lib_parse_tree  # noqa: E402
 from _lib_parse_tree import FileUnreadable, ParseTreeError  # noqa: E402
 
@@ -401,7 +401,7 @@ def _iter_yaml_files(config_dir: str, reader=None) -> list:
     which `validate_dir` refuses (exit 2) instead of passing a tree it did
     not read.
 
-    #3206 (ADR-036 step 9): the entries of the tree-mode document
+    #3206 (ADR-203 step 9): the entries of the tree-mode document
     `validate_dir` reads the content from (*reader*, the run's by default) —
     not a second walk that may see another tree — and every name question
     (hidden, `_`, the `_defaults` document prefix) is da-guard's; until then
@@ -548,7 +548,7 @@ def validate_dir(config_dir: str, schema: dict, validator,
         listed = _iter_yaml_files(config_dir, reader)
     except ParseTreeError as exc:
         raise _CallerError(f"{config_dir}: cannot read the conf.d through "
-                           f"`da-guard parse-tree` (ADR-036): {' '.join(str(exc).split())}")
+                           f"`da-guard parse-tree` (ADR-203): {' '.join(str(exc).split())}")
     for entry in listed:
         rel = entry.path
         path = os.path.join(config_dir, rel)
@@ -628,7 +628,7 @@ def validate_dir(config_dir: str, schema: dict, validator,
             continue
         except ParseTreeError as exc:
             raise _CallerError(f"{rel}: cannot read the conf.d through "
-                               f"`da-guard parse-tree` (ADR-036): {' '.join(str(exc).split())}")
+                               f"`da-guard parse-tree` (ADR-203): {' '.join(str(exc).split())}")
         # #2164: quoting, judged on parse-tree's tags (yaml.v3's verdict).
         # Tenant files AND `_defaults*` — the latter is where
         # `_routing_defaults` lives.
@@ -645,7 +645,7 @@ def validate_dir(config_dir: str, schema: dict, validator,
                    if as_quoted else _lib_parse_tree.to_python(root))
         except ValueError as exc:
             raise _CallerError(f"{rel}: cannot read the conf.d through "
-                               f"`da-guard parse-tree` (ADR-036): {exc}")
+                               f"`da-guard parse-tree` (ADR-203): {exc}")
         # An empty / comment-only / null document is `{}` in parse-tree. For
         # `_defaults*` and `_routing_profiles` that is a placeholder (nothing
         # read from it), as before; a tenant file is judged by the schema.
@@ -813,13 +813,13 @@ def main() -> int:
     tenants_checked_all: list[str] = []
     multi = len(args.config_dir) > 1
     for config_dir in args.config_dir:
-        # ADR-036 step 4: no usable da-guard is rc 2 on every tree, an empty
+        # ADR-203 step 4: no usable da-guard is rc 2 on every tree, an empty
         # one too — not a pass because no file asked for a read.
         try:
             _lib_parse_cache.reader_for(config_dir).require()
         except ParseTreeError as exc:
             print(f"ERROR: {safe_label(config_dir)}: cannot read the conf.d through "
-                  f"`da-guard parse-tree` (ADR-036): {safe_label(' '.join(str(exc).split()))}",
+                  f"`da-guard parse-tree` (ADR-203): {safe_label(' '.join(str(exc).split()))}",
                   file=sys.stderr)
             return EXIT_CALLER_ERROR
         d_warnings: list[str] = []

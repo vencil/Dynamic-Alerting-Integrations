@@ -1,6 +1,6 @@
 package gitops
 
-// #2939, ADR-036 §4: every write path — and every preview of one — judges the
+// #2939, ADR-203 §4: every write path — and every preview of one — judges the
 // tree AFTER the write; a conf.d entry the walker cannot read refuses it
 // unless the write replaces that entry (refuseUnreadableTree). This file
 // holds the portable shapes (a dangling symlink); the special-file,
@@ -107,7 +107,7 @@ func TestTreeUnreadable_DanglingSymlinkElsewhereRefusesEveryPath(t *testing.T) {
 	}
 }
 
-// (a) ADR-036 §4's repair path: the write's OWN tenant file being a dangling
+// (a) ADR-203 §4's repair path: the write's OWN tenant file being a dangling
 // symlink does not refuse it — the write replaces the directory entry, and
 // the tree after it is readable. Every write path and preview agrees, the PR
 // modes included. The link points OUTSIDE conf.d, so a write that followed

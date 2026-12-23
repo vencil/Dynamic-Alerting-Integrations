@@ -84,7 +84,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: manifests read kubectl's way)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: manifests read kubectl's way)
 import _lib_engine  # noqa: E402
 from check_iac_helm import (  # noqa: E402
     SKIP_DIR_PARTS,
@@ -202,7 +202,7 @@ def pss_label_findings(doc: object, relpath: str) -> list[str]:
 def collect_pss_findings(files: list[Path] | None = None) -> list[str]:
     """PSS-label findings across raw manifests (default: the L4 file set).
 
-    Each file is read the way kubectl reads it (`da-crdecode`, ADR-036 §12,
+    Each file is read the way kubectl reads it (`da-crdecode`, ADR-203 §12,
     #3206). A file that reading refuses degrades to an EXPLICIT note in the
     returned list (still WARN-routed) — an informational rule must never
     silently skip, but must also never take the whole L4 run down. No

@@ -436,7 +436,7 @@ _routing:
 每一處都是產生器的 finding（kind `credential_plaintext`），行內只寫檔名、位置與類別（`needs_reference`、`userinfo`、`proxy_credential`），不印值。判定讀不了的 receiver 同樣擋下（kind `credential_unjudged`）：`type` 不是已知型別（`Slack`、空字串、沒寫、不是字串）、receiver 不是 mapping、`overrides`／`routes` 不是 list、其中一項不是 mapping，以及 routing 區塊（`_routing`、`_routing_defaults`、`_routing_enforced`、`routing_profiles`）裡任何 receiver 形狀的值（`receiver` 鍵的值，或 `type` 是已知型別的 mapping）不在走訪器讀的位置上（區塊寫成 list、巢狀 `routes`、產生器不讀的鍵；reason `not_walked`）。讀不了的檔本來就讓產生器拒收整棵樹。租戶自己 `_routing` 裡的這幾種形狀錯誤，render 也會另外報（`unknown_receiver_type`、`invalid_override_entry` 等），同一處可能有兩行：寧可兩行也不要零行（被另一個檔蓋掉的 `_routing` 不會被 render）。檔案頂層的 `_routing`（沒有任何 plane 讀）也判。
 
 - `generate-routes --validate` 結束碼 `1`；`validate-config` 的 routes 列 FAIL。只 render 的模式（`--output-configmap` 等）印出 `ERROR (credential)` 行、不改結束碼，所以 CI 要跑 `--validate`。
-- tenant-api 經產生器容器判定，回 422 `GENERATOR_FINDINGS`。擋不擋看**被寫入的那個檔**：這筆寫入改到的檔裡有明文就擋（包括這筆寫入沒碰到、原本就在那個檔裡的）；其他檔裡的明文只是 NOTICE，不擋這筆寫入，交給整棵樹的 CI 擋（與 [ADR-038](../adr/038-unread-keys-judged-by-readers.md) §5、6 對鍵名判決的分法相同）。
+- tenant-api 經產生器容器判定，回 422 `GENERATOR_FINDINGS`。擋不擋看**被寫入的那個檔**：這筆寫入改到的檔裡有明文就擋（包括這筆寫入沒碰到、原本就在那個檔裡的）；其他檔裡的明文只是 NOTICE，不擋這筆寫入，交給整棵樹的 CI 擋（與 [ADR-205](../adr/205-keys-no-reader-reads-are-judged-by-measurement.md) §5、6 對鍵名判決的分法相同）。
 
 **遷移步驟**
 
@@ -493,7 +493,7 @@ Email 和 Teams 使用相同的 Go template 語法，僅欄位名稱不同：
 
 ### 一個租戶跑在多個叢集時的通知
 
-同一個租戶可以跑在好幾個叢集（[ADR-004](../adr/004-federation-central-exporter-first.md) 的「多叢集同租戶」），送到 Alertmanager 的每條告警都帶 `da_cluster`。
+同一個租戶可以跑在好幾個叢集（[ADR-401](../adr/401-multi-cluster-deployment.md) 的「多叢集同租戶」），送到 Alertmanager 的每條告警都帶 `da_cluster`。
 
 **預設行為。** 分組（`group_by`）不含叢集：同一條告警在兩個叢集同時觸發時是**一則**通知，裡面有兩條告警。平台不附通知模板，沒寫 `title`／`text` 的 receiver 用的是 Alertmanager 內建模板：
 
@@ -805,7 +805,7 @@ match:
 
 **#1273 對租戶告警再做了一次同樣的擾動**：每一條租戶 rule pack 告警（含自訂告警）新增 `alert_source: tenant`，同樣是一次 fingerprint 改變（一輪假 resolved＋重新 page）與一次 `for:` 重新計時，而這次**租戶看得到**。另外要先改掉依賴「租戶告警沒有 `alert_source`」的 matcher，見上方〈兜底〉一節的升級提醒。
 
-> 相關：[告警平面自我存活性（Operator 指南）](alerting-plane-self-liveness.md)（`Watchdog` 與外部 dead-man's-switch）· [ADR-025](../adr/025-alerting-plane-self-liveness.md)（設計決策）· [故障排查](../troubleshooting.md#平台告警沒有收到通知)
+> 相關：[告警平面自我存活性（Operator 指南）](alerting-plane-self-liveness.md)（`Watchdog` 與外部 dead-man's-switch）· [ADR-106](../adr/106-alerting-plane-self-liveness.md)（設計決策）· [故障排查](../troubleshooting.md#平台告警沒有收到通知)
 
 ---
 

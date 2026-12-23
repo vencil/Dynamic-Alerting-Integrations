@@ -184,7 +184,7 @@ func TestValuesNotServed_FlatIncrementalReload(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	// ADR-038 §11: a flat tree has no carrier to name the base, so the
+	// ADR-205 §11: a flat tree has no carrier to name the base, so the
 	// dimensional key is unconsumed, not a dropped value.
 	writeTestYAML(t, path, "tenants:\n  tx:\n    'mysql_connections{db=\"x\"}': \"abc\"\n")
 	m.tickOnce()

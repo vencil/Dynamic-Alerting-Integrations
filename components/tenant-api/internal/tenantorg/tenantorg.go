@@ -1,5 +1,5 @@
 // Package tenantorg maps tenants to the organizations they belong to
-// (ADR-027 §7). It backs the org-scope authorization axis: an
+// (ADR-305 §7). It backs the org-scope authorization axis: an
 // org-scoped RBAC rule grants a tenant to a caller only when the caller's
 // verified org claim is one of the tenant's organizations.
 //
@@ -114,7 +114,7 @@ func emptyConfig() *Config {
 // comment-only file decodes to the empty config (the strict decoder surfaces
 // io.EOF where a lenient Unmarshal would return a zero struct).
 //
-// ⛔ parse-tree's verdict first (ADR-036 §7 step 7, #3206; confd.Judge): a
+// ⛔ parse-tree's verdict first (ADR-203 §7 step 7, #3206; confd.Judge): a
 // file it refuses — a second document, even an empty one, a `!!binary` or
 // `!` tag, a null key — is a load error like any other, never the empty
 // mapping. yaml.v3 alone reads the first document and ignores the rest, so a
@@ -132,7 +132,7 @@ func parseConfig(data []byte) (*Config, error) {
 
 // ParseConfig is the parse function the server reads _tenant_orgs.yaml with
 // (parseConfig), exported for `tenant-api config check --kind tenant-orgs`
-// (ADR-036 §12): a file it accepts is one the server loads, one it refuses
+// (ADR-203 §12): a file it accepts is one the server loads, one it refuses
 // the server refuses too.
 func ParseConfig(data []byte) (*Config, error) {
 	return parseConfig(data)

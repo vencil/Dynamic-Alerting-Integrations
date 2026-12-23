@@ -19,20 +19,20 @@ Fixture design (full-method fuzz):
     identity uses inline `-c user.name/email` fallback to the author,
     so no global git config is required — only the initial commit here
     needs the local repo config.
-  - ADR-027 §2, §3: the same topology as production and try-local. The API
+  - ADR-305 §2, §3: the same topology as production and try-local. The API
     is served only on tenant-api's Unix socket; an oauth2-proxy (the image and
     digest the tenant-api chart pins, `docker run`; or OAUTH2_PROXY_BIN) runs
     in front of it with every path exempt from login, from the structured
     config file try-local uses (try-local/oauth2-proxy/oauth2-proxy.yaml), and
     tenant-api reads the same file. No request carries an identity: the dev
-    bypass (ADR-022) injects the fuzz identity on the socket plane.
+    bypass (ADR-303) injects the fuzz identity on the socket plane.
     schemathesis talks to oauth2-proxy; the TCP port is only polled for
     /health.
   - `_rbac.yaml` grants the fuzz group wildcard read+write+admin so the
     authz layer passes and fuzzing exercises handler/validation logic,
     not just 401/403 short-circuits.
   - The generator container's service runs beside tenant-api (#2903,
-    ADR-036 §3): tenant-api refuses to start without --generator-socket, and
+    ADR-203 §3): tenant-api refuses to start without --generator-socket, and
     every write asks it before committing. It is the REAL service
     (scripts/tools/ops/generator_service.py, the da-tools image's code) over
     the same repo, as the same uid, with the reader binaries it runs built
@@ -42,7 +42,7 @@ Fixture design (full-method fuzz):
     caller identity would otherwise trip 429s unrelated to the spec.
   - `_domain_policy.yaml` lives INSIDE conf.d/ and binds the seed tenant
     to a domain that forbids one receiver type. tenant-api does not read
-    it (#2903, ADR-036 §4): the route generator judges every write on the
+    it (#2903, ADR-203 §4): the route generator judges every write on the
     tree it produces, the policy included, and refuses a violation with
     422 GENERATOR_FINDINGS. Because domain→tenant matching is an exact
     tenant list (no wildcard) and a fuzzed body rarely hits
@@ -151,14 +151,14 @@ def wait_for_health(url: str, timeout: float = 30.0) -> None:
 
 
 # IdP group granted wildcard access in the fuzz _rbac.yaml; the dev bypass
-# injects it on every request (ADR-027 §3).
+# injects it on every request (ADR-305 §3).
 FUZZ_GROUP = "contract-fuzz-admins"
 
 # Caller identity for every request (schemathesis AND the deterministic
 # policy smoke) — one identity, so TA_RATE_LIMIT_PER_MIN=0 stays required.
 FUZZ_EMAIL = "schemathesis@example.com"
 
-# ADR-027 §3: the structured oauth2-proxy config the dev topologies share.
+# ADR-305 §3: the structured oauth2-proxy config the dev topologies share.
 TRY_LOCAL_PROXY_CONFIG = REPO_ROOT / "try-local" / "oauth2-proxy" / "oauth2-proxy.yaml"
 # The oauth2-proxy image (repository, tag, digest) the tenant-api chart pins.
 TENANT_API_VALUES = REPO_ROOT / "helm" / "tenant-api" / "values.yaml"
@@ -248,7 +248,7 @@ def _tenant_body(receiver_yaml: str) -> bytes:
 
     Deliberately ONLY `_routing`: this fixture ships no defaults, so a
     plain metric key (cpu, ...) is one no reader reads, which the write
-    gate's shared key verdict refuses (ADR-038 §11) before proving anything
+    gate's shared key verdict refuses (ADR-205 §11) before proving anything
     about the policy gate.
     `_`-prefixed structural keys skip that resolution.
     """
@@ -354,7 +354,7 @@ def run_policy_gate_smoke(base_url: str) -> bool:
 
 def build_readers(workdir: Path) -> dict:
     """Every reader the generator service execs, as its environment: da-guard
-    (conf.d, ADR-036 step 4), da-crdecode and da-read (the shipped platform
+    (conf.d, ADR-203 step 4), da-crdecode and da-read (the shipped platform
     rules). Each is `$<VAR>` when set, else built from this checkout. The list
     and where each comes from is `_lib_consumer_read.READER_BUILD_SOURCES` —
     without one reader the service fails every write with exit 2
@@ -443,7 +443,7 @@ def write_proxy_config(workdir: Path, upstream_socket: str) -> Path:
     return path
 
 
-# oauth2-proxy flags of the dev topology (ADR-027 §3), the same as
+# oauth2-proxy flags of the dev topology (ADR-305 §3), the same as
 # try-local's: every request is exempt from login, so no session exists and
 # nothing is injected; client copies of the injected headers are still
 # stripped. Exempt by trusted source address (all of them), not by
@@ -563,7 +563,7 @@ def main() -> int:
         while proxy_port == port:
             proxy_port = find_free_port()
         base_url = f"http://127.0.0.1:{proxy_port}"
-        # ADR-027 §2: the API's socket. A short temp dir (a Unix socket path
+        # ADR-305 §2: the API's socket. A short temp dir (a Unix socket path
         # is limited to ~107 bytes); 0777 so a container running as this uid
         # under another mount namespace can still traverse it.
         human_sock_dir = Path(tempfile.mkdtemp(prefix="ch"))
@@ -583,7 +583,7 @@ def main() -> int:
             "TA_RATE_LIMIT_PER_MIN": "0",
             # #2903: every write asks the generator started above.
             "TA_GENERATOR_SOCKET": generator_sock,
-            # ADR-027 §2, §3: the API only on this socket, behind oauth2-proxy;
+            # ADR-305 §2, §3: the API only on this socket, behind oauth2-proxy;
             # identity headers named by the config file oauth2-proxy runs
             # with; the dev bypass injects the fuzz identity on the socket.
             "TA_HUMAN_SOCKET": str(human_sock_dir / "human.sock"),
@@ -640,7 +640,7 @@ def main() -> int:
             # CONTRACT_MAX_EXAMPLES=50 for deeper fuzz when investigating.
             # No identity header: oauth2-proxy (no login) injects none and
             # strips client copies; tenant-api's dev bypass injects
-            # FUZZ_EMAIL / FUZZ_GROUP on the socket plane (ADR-027 §3), the
+            # FUZZ_EMAIL / FUZZ_GROUP on the socket plane (ADR-305 §3), the
             # group mapping to the wildcard write fixture in _rbac.yaml.
             #
             # --exclude-path-regex: federation token ops need --federation-key

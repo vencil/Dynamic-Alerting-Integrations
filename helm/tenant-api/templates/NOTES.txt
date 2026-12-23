@@ -1,9 +1,9 @@
-tenant-api installed (ADR-009: tenant config is written back to Git).
+tenant-api installed (ADR-301: tenant config is written back to Git).
 
   Service   : {{ include "tenant-api.name" . }}.{{ .Release.Namespace }}.svc
   Write mode: single-writer (replicaCount={{ .Values.replicaCount }}, strategy Recreate)
 
-IDENTITY (ADR-027 §2, §3; GHSA-3g2h-rf85-5rrv) — the API is served only on a
+IDENTITY (ADR-305 §2, §3; GHSA-3g2h-rf85-5rrv) — the API is served only on a
   pod-internal Unix socket ({{ include "tenant-api.humanSocketPath" . }}) behind the oauth2-proxy
   sidecar, which reads the same config file tenant-api does. Port 8080 serves
   only /health, /ready and /metrics; a request there carrying an identity header
@@ -19,7 +19,7 @@ NetworkPolicy only works if your CNI ENFORCES it. Flannel (base) and some manage
   CNI-independent root-cause fix is L7 identity verification (roadmap #5); this
   policy is L4 defense-in-depth.
 
-GENERATOR CONTAINER (ADR-036 §3, required since #2903) — image {{ .Values.generator.image.repository }}:{{ .Values.generator.image.tag }}{{ with .Values.generator.image.digest }}@{{ . }}{{ end }}.
+GENERATOR CONTAINER (ADR-203 §3, required since #2903) — image {{ .Values.generator.image.repository }}:{{ .Values.generator.image.tag }}{{ with .Values.generator.image.digest }}@{{ . }}{{ end }}.
   tenant-api asks `da-tools generator-service` (pod-internal Unix socket,
   /conf.d read-only) before every write that changes a conf.d file; only a
   pass is committed. While it does not answer, every such write is refused
@@ -38,7 +38,7 @@ GENERATOR CONTAINER (ADR-036 §3, required since #2903) — image {{ .Values.gen
   {{- end }}
 {{- if .Values.recipePreview.enabled }}
 
-RECIPE-PREVIEW CONTAINER (ADR-027 §5, #1040) — image {{ .Values.recipePreview.image.repository }}:{{ include "tenant-api.recipePreviewTag" . }}{{ with .Values.recipePreview.image.digest }}@{{ . }}{{ end }}.
+RECIPE-PREVIEW CONTAINER (ADR-305 §5, #1040) — image {{ .Values.recipePreview.image.repository }}:{{ include "tenant-api.recipePreviewTag" . }}{{ with .Values.recipePreview.image.digest }}@{{ . }}{{ end }}.
   Answers POST /api/v1/tenants/{id}/recipe-preview for tenant-api over a
   pod-internal Unix socket; while the running service does not answer, that
   route returns 503 PREVIEW_UNAVAILABLE and nothing else is affected. While

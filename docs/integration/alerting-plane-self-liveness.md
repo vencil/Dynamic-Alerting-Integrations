@@ -12,7 +12,7 @@ lang: zh
 
 > **受眾**：**部署並維運本平台的 Operator / SRE**。本文是讓「Prometheus / Alertmanager 自己死掉也能被察覺」的設定與維運合約——你需要備妥一個平台**外部**的監測點、完成設定、並遵守靜音/抑制禁區。
 >
-> 設計依據見 [ADR-025 告警平面自我存活性](../adr/025-alerting-plane-self-liveness.md)（決策 1 心跳／決策 2 斷網被動探測／決策 3 高可用邊界）。租戶告警的 receiver / Secret / 抑制規則設定見 [Operator Alertmanager 整合指南](operator-alertmanager-integration.md)。
+> 設計依據見 [ADR-106 告警平面自我存活性](../adr/106-alerting-plane-self-liveness.md)（決策 1 心跳／決策 2 斷網被動探測／決策 3 高可用邊界）。租戶告警的 receiver / Secret / 抑制規則設定見 [Operator Alertmanager 整合指南](operator-alertmanager-integration.md)。
 
 ## 它解什麼
 
@@ -86,11 +86,11 @@ Alertmanager **沒有「inhibition 免疫」原語**；`severity: none` 只是�
 3. 等到超過外部 TTL（~5m）→ 外部 DMS 應發出「心跳停止」告警。
 4. 還原（`--replicas=1`），確認心跳恢復、DMS 告警 resolve。
 
-> 端到端合成探測（automated E2E：從外部送一條測試告警，驗證整條 Prometheus → Alertmanager → 外部）屬 ADR-025 **defer-with-trigger**；本文的手動驗證為 interim。
+> 端到端合成探測（automated E2E：從外部送一條測試告警，驗證整條 Prometheus → Alertmanager → 外部）屬 ADR-106 **defer-with-trigger**；本文的手動驗證為 interim。
 
 ## 相關
 
-- [ADR-025 告警平面自我存活性](../adr/025-alerting-plane-self-liveness.md)（設計決策）
+- [ADR-106 告警平面自我存活性](../adr/106-alerting-plane-self-liveness.md)（設計決策）
 - [BYO Alertmanager 整合指南 §11](byo-alertmanager-integration.md#11-平台自監控告警的投遞)（**其餘**平台自監控告警怎麼接上通知）
 - [Operator Alertmanager 整合指南](operator-alertmanager-integration.md)（租戶告警 receiver / Secret / 抑制規則）
 - [高可用性設計](../design/high-availability.md)（資料平面 HA，互補、不同平面）

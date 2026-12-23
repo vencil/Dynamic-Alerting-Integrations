@@ -1,7 +1,7 @@
 package main
 
 // undetermined: what in a conf.d tree only the route generator can judge
-// (ADR-036 §9 step 2). da-guard's default check does not judge
+// (ADR-203 §9 step 2). da-guard's default check does not judge
 // routing or domain policy; when the tree holds anything of that plane, the
 // report says so — "undetermined" — and the run ends in exit 4 unless 3 or 1
 // applies, so "not judged" is never read as "judged, nothing wrong".
@@ -60,7 +60,7 @@ const (
 	// exit 3 does not name. Field is the parse-tree kind; a tree the walk
 	// cannot scan at all is one item for "." with read_failure.
 	//
-	// ⚠️ NARROWER THAN `generator_unreadable`, which it replaces (ADR-036 §9,
+	// ⚠️ NARROWER THAN `generator_unreadable`, which it replaces (ADR-203 §9,
 	// step 6). That one named every such path, whether or not the
 	// exporter read it. Since step 6 the exporter refuses every file whose
 	// content parse-tree refuses (pkg/config parse_verdict.go), so such a file
@@ -184,7 +184,7 @@ func undeterminedRemedy(configDir string) string {
 		why = " with " + configDirPlaceholder + " this run's --config-dir (the path holds characters this report cannot show)"
 	}
 	return "run " + codeSpan(cmd) + why + " — " +
-		"da-guard no longer judges routing or domain policy (ADR-036 §9)"
+		"da-guard no longer judges routing or domain policy (ADR-203 §9)"
 }
 
 // undeterminedMarkdownLimit caps the Markdown list (a sticky PR comment);

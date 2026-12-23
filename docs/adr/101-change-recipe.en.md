@@ -135,7 +135,7 @@ With several instances both readings are reasonable, and they give opposite answ
 ## Related
 
 - [ADR-100](100-gauge-ratio-recipe.en.md) — the `instances` field, the counter check, and the same reasons for a new recipe name rather than a mode field
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) — custom alerts and the recipe contract
+- [ADR-105](105-custom-alert-engine.en.md) — custom alerts and the recipe contract
 - [Custom rule governance §8](../custom-rule-governance.en.md) — instance semantics (`per_instance_any` / `tenant_total`)
 - [`rule-packs/recipes/change.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/change.yaml) — the recipe's human-readable contract
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) — feature tracking

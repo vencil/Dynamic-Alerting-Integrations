@@ -28,7 +28,7 @@ lang: zh
 
 不適用的場景：單叢集部署（直接參考主 README）。
 
-> **方向別搞混**：本文件是**平台內部**跨叢集 federation（邊緣 → 中央，inbound）。若你要的是「**租戶把自己的 metrics 拉出平台邊界**」（cross-boundary、outbound、ADR-020），那是另一篇 —— 見 [`tenant-federation.md`](tenant-federation.md)。
+> **方向別搞混**：本文件是**平台內部**跨叢集 federation（邊緣 → 中央，inbound）。若你要的是「**租戶把自己的 metrics 拉出平台邊界**」（cross-boundary、outbound、ADR-404），那是另一篇 —— 見 [`tenant-federation.md`](tenant-federation.md)。
 
 ### 1.2 架構選擇：中央評估 vs 邊緣評估
 
@@ -82,7 +82,7 @@ global:
   scrape_interval: 15s
   external_labels:
     cluster: "edge-asia-1"     # 唯一叢集識別
-    da_cluster: "edge-asia-1"  # 平台用的叢集身分（ADR-004），與 cluster 同值；規則逐（租戶，叢集）計算
+    da_cluster: "edge-asia-1"  # 平台用的叢集身分（ADR-401），與 cluster 同值；規則逐（租戶，叢集）計算
     environment: "production"   # 選填：環境標籤
 ```
 
@@ -268,7 +268,7 @@ scrape_configs:
 注意事項：
 
 - `honor_labels: true` 確保邊緣的 `tenant`, `cluster` 標籤被保留
-- `match[]` 使用 `{tenant!=""}` 限縮只拉取有 tenant 標籤的指標，避免拉回邊緣的基礎設施指標。例外是第二條 selector：租戶 namespace 裡的 cAdvisor（`container_*`）與 kubelet（`kubelet_*`）序列。它們只以 `namespace` 標示租戶、不帶 `tenant`，而租戶的自訂磁碟與 IOPS recipe 在中央讀它們，租戶由編譯器從 `namespace` 推出（[ADR-006「基礎設施指標的租戶歸屬」](../adr/006-tenant-mapping-topologies.md)）。實際送上來的只有邊緣抓取設定保留的那幾個指標。這條 selector 的 `namespace=~"db-.+"` 是控制基數的預過濾（沿用範例的 namespace 命名），不是租戶範圍：`match[]` 不能 join 其他序列，Kubernetes pack 的規則自己以 conf.d 宣告的租戶集合限定範圍，所以這個樣式只要涵蓋所有已宣告租戶的 namespace。kube-state-metrics（`kube_*`）不送：序列多，中央的規則也不讀原始 KSM，所以讀 `kube_*` 的自訂 recipe 在中央評估架構下不會觸發。
+- `match[]` 使用 `{tenant!=""}` 限縮只拉取有 tenant 標籤的指標，避免拉回邊緣的基礎設施指標。例外是第二條 selector：租戶 namespace 裡的 cAdvisor（`container_*`）與 kubelet（`kubelet_*`）序列。它們只以 `namespace` 標示租戶、不帶 `tenant`，而租戶的自訂磁碟與 IOPS recipe 在中央讀它們，租戶由編譯器從 `namespace` 推出（[ADR-402「基礎設施指標的租戶歸屬」](../adr/402-tenant-mapping-topologies.md)）。實際送上來的只有邊緣抓取設定保留的那幾個指標。這條 selector 的 `namespace=~"db-.+"` 是控制基數的預過濾（沿用範例的 namespace 命名），不是租戶範圍：`match[]` 不能 join 其他序列，Kubernetes pack 的規則自己以 conf.d 宣告的租戶集合限定範圍，所以這個樣式只要涵蓋所有已宣告租戶的 namespace。kube-state-metrics（`kube_*`）不送：序列多，中央的規則也不讀原始 KSM，所以讀 `kube_*` 的自訂 recipe 在中央評估架構下不會觸發。
 - `scrape_interval` 建議設 30s，配合邊緣 15s 的 interval 確保資料一致性
 - Federation 端點不支援 TLS client cert by default，跨公網需額外設置 VPN 或 reverse proxy
 
@@ -364,7 +364,7 @@ prometheus:
   prometheusSpec:
     externalLabels:
       cluster: "central-prod"
-      da_cluster: "central-prod"   # ADR-004：與 cluster 同值
+      da_cluster: "central-prod"   # ADR-401：與 cluster 同值
       region: "us-east-1"
 ```
 
@@ -553,7 +553,7 @@ da-tools federation-check e2e \
 
 ### 8.4 邊緣要從中央拉的序列
 
-Kubernetes pack 的錄製規則只讀 conf.d 宣告的租戶的 namespace：它們以 `and on(namespace) tenant:namespace_declared:info` 限定範圍，這個租戶集合由 threshold-exporter 的 `tenant_metadata_info` 算出（[ADR-006「基礎設施指標的租戶歸屬」](../adr/006-tenant-mapping-topologies.md)）。拆分後這些錄製規則跑在邊緣，threshold-exporter 卻只在中央，所以每個邊緣 Prometheus 都要反向從中央拉這個序列；沒拉的邊緣，租戶集合是空的，該叢集所有租戶的 Kubernetes 告警都不會響。
+Kubernetes pack 的錄製規則只讀 conf.d 宣告的租戶的 namespace：它們以 `and on(namespace) tenant:namespace_declared:info` 限定範圍，這個租戶集合由 threshold-exporter 的 `tenant_metadata_info` 算出（[ADR-402「基礎設施指標的租戶歸屬」](../adr/402-tenant-mapping-topologies.md)）。拆分後這些錄製規則跑在邊緣，threshold-exporter 卻只在中央，所以每個邊緣 Prometheus 都要反向從中央拉這個序列；沒拉的邊緣，租戶集合是空的，該叢集所有租戶的 Kubernetes 告警都不會響。
 
 ```yaml
 # prometheus.yml (edge cluster)

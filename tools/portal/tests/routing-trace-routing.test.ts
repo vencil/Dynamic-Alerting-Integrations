@@ -74,7 +74,7 @@ describe('canAdvance', () => {
   it('step 0 requires a valid alert name', () => {
     expect(canAdvance(0, { alert: { alertname: 'HighCPU' } })).toBe(true);
     expect(canAdvance(0, { alert: { alertname: '123bad' } })).toBe(false);
-    // ADR-035: a `tenant` label, when set, must be a tenant id
+    // ADR-202: a `tenant` label, when set, must be a tenant id
     expect(canAdvance(0, { alert: { alertname: 'HighCPU', labels: { tenant: 'db-a' } } })).toBe(true);
     expect(canAdvance(0, { alert: { alertname: 'HighCPU', labels: { tenant: 'Db_A' } } })).toBe(false);
   });

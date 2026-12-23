@@ -33,7 +33,7 @@ purpose: |
 // tests/ops/test_generated_ci_artifacts.py holds the two equal, so changing it
 // here alone goes red.
 //
-// ⛔ A RELEASE TAG, not `:latest` (issue 2900, ADR-036 §6). The CLI now writes
+// ⛔ A RELEASE TAG, not `:latest` (issue 2900, ADR-203 §6). The CLI now writes
 // the tag of the da-tools release that generated the project, read from its
 // VERSION file. This side cannot read that file, so the tag is a literal that
 // `bump_docs.py --tools` rewrites at release together with VERSION (its
@@ -222,7 +222,7 @@ function cicdGeneratedPaths(config) {
     paths.push('da-render.yaml');
     paths.push('kustomize/base/kustomization.yaml');
     paths.push('kustomize/base/README.md');
-    // #4477 (ADR-042): conf.d's split, committed (`da-tools guard confd-split`).
+    // #4477 (ADR-207): conf.d's split, committed (`da-tools guard confd-split`).
     paths.push('kustomize/base/rendered/configmaps.yaml');
     paths.push('kustomize/base/rendered/values.yaml');
     paths.push('kustomize/overlays/dev/kustomization.yaml');
@@ -402,7 +402,7 @@ const _CICD_APPLY_BLOCKS = {
           fi
           echo "DA_RENDER_NAMESPACE=$ns" >> "$GITHUB_ENV"
           echo "DA_RENDERED_DIR=$rendered" >> "$GITHUB_ENV"
-      # issue 4477 (ADR-042): the shards are committed, split from conf.d
+      # issue 4477 (ADR-207): the shards are committed, split from conf.d
       # (the validate job refused any other content), so this job applies
       # what review saw; nothing is rendered here.
 ${_cicdGhSetupHelmAndProbe('DA_RENDER_NAMESPACE')}      - name: Apply the shards (dry-run first)
@@ -442,7 +442,7 @@ ${_cicdGhSetupHelmAndProbe('DA_RENDER_NAMESPACE')}      - name: Apply the shards
       # at generation time.
       group: dynamic-alerting-apply-monitoring
 `,
-    steps: `      # issue 4477 (ADR-042): CONFIG_DIR is what deploys. da-guard splits it into
+    steps: `      # issue 4477 (ADR-207): CONFIG_DIR is what deploys. da-guard splits it into
       # immutable ConfigMap shards plus a values file naming them; the
       # chart mounts exactly the names that file lists.
       - name: Split conf.d into ConfigMap shards

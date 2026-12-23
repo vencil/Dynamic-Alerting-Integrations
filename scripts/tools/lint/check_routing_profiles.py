@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-check_routing_profiles.py — Lint routing profiles and domain policies (ADR-007).
+check_routing_profiles.py — Lint routing profiles and domain policies (ADR-104).
 
 Validates:
   1. All _routing_profile references in tenant YAML point to existing profiles
@@ -26,7 +26,7 @@ from _lib_io import YamlFileError  # noqa: E402
 from _lib_i18n import detect_cli_lang  # noqa: E402
 # #2123: a key written twice in one mapping is a YamlFileError like bad syntax.
 # #2114: tenant ids as the exporter keys them (raw text), on that same strict read.
-# ADR-036 step 4 (#2906): conf.d content is `da-guard parse-tree`'s, as the
+# ADR-203 step 4 (#2906): conf.d content is `da-guard parse-tree`'s, as the
 # route generator reads it (this lint shares its tenant set, below).
 from _lib_io import load_confd_file  # noqa: E402
 import _lib_parse_cache  # noqa: E402
@@ -56,7 +56,7 @@ def _collect_data(config_dir: str) -> dict:
     """Scan config-dir and collect profiles, policies, tenant IDs, and refs.
 
     #2326: the WHOLE tree, as the route generator reads it since the
-    hierarchical routing plane (ADR-007 §Scope in a hierarchical conf.d / ADR-017 §9):
+    hierarchical routing plane (ADR-104 §Scope in a hierarchical conf.d / ADR-201 §9):
     profiles and policies may sit in a subdirectory and are scoped to it, a
     tenant may live at any depth. File names are relative to the root (a root
     file keeps its bare name).
@@ -154,7 +154,7 @@ def _collect_data(config_dir: str) -> dict:
         # loop (#1982): platform file first, tenant file wins, whatever
         # either is called; a platform file cannot create a tenant. The
         # `tenants:` block of a platform file BELOW the root is read by no
-        # plane (ADR-017 §5), so it is not collected either.
+        # plane (ADR-201 §5), so it is not collected either.
         if level != ROOT_LEVEL and fname in reserved:
             continue
         tenants_block = data.get("tenants", {})
@@ -369,7 +369,7 @@ def validate(data: dict, *, strict: bool = False) -> list[str]:
 # be unreachable and its "rc 2" promise false.
 def main() -> None:
     parser = ToolArgumentParser(
-        description="Lint routing profiles and domain policies (ADR-007)")
+        description="Lint routing profiles and domain policies (ADR-104)")
     parser.add_argument("--config-dir", required=True,
                         help="Config directory path")
     parser.add_argument("--strict", action="store_true",
@@ -388,7 +388,7 @@ def main() -> None:
             data = _collect_data(args.config_dir)
         except ParseTreeError as exc:
             print(f"ERROR: cannot read {safe_label(args.config_dir)} through `da-guard "
-                  f"parse-tree` (ADR-036): {safe_label(' '.join(str(exc).split()))}",
+                  f"parse-tree` (ADR-203): {safe_label(' '.join(str(exc).split()))}",
                   file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
     if data.get("not_read"):

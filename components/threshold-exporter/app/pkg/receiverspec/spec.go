@@ -3,10 +3,10 @@
 // `type` up here; it does not judge the receiver.
 //
 // Judging a receiver — which fields each type requires, which values
-// Alertmanager refuses — is the route generator's alone (ADR-036 §9,
+// Alertmanager refuses — is the route generator's alone (ADR-203 §9,
 // scripts/tools/_lib_validation.py over the RECEIVER_TYPES of
 // scripts/tools/_lib_constants.py). The Go copy of those rules (Check) and
-// its callers in da-guard and pkg/routingpolicy were deleted with ADR-036
+// its callers in da-guard and pkg/routingpolicy were deleted with ADR-203
 // step 3; tenant-api had stopped calling it in step 1.
 //
 // The hub of the contract is docs/schemas/tenant-config.schema.json;

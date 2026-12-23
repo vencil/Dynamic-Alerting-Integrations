@@ -886,7 +886,7 @@ def test_two_template_branches_writing_one_key_is_an_error(tmp_path, monkeypatch
     assert any("NO container could be parsed" in e for e in errors), errors
 
 
-# #3206 (ADR-036 §12, behaviour change): values files and manifests are read
+# #3206 (ADR-203 §12, behaviour change): values files and manifests are read
 # the way Helm / kubectl read them (da-crdecode), and both keep the LAST of
 # two equal keys (measured: helm 4.3.0 `helm template` renders the second
 # value; kubectl's YAMLOrJSONDecoder collapses to the second). The strict

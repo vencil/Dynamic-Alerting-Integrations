@@ -1,4 +1,4 @@
-"""#2504 → ADR-036 步驟 4（#2906）：null key（`~:` / `null:` / 空 key）讓整份檔讀不了。
+"""#2504 → ADR-203 步驟 4（#2906）：null key（`~:` / `null:` / 空 key）讓整份檔讀不了。
 
 #2504 當時的缺陷：PyYAML 讀法在每一層 mapping 都丟 null key，於是
 `routes[i].match: {~: x, severity: critical}` 在產生器眼中只剩
@@ -6,7 +6,7 @@
 結構路徑上把 null key 放回。
 
 步驟 4 起產生器改讀 `da-guard parse-tree`：null key 是 parse-tree 封閉清單裡的
-`null_key`（ADR-036 §2），檔案**整份**讀不了。釘住的契約：
+`null_key`（ADR-203 §2），檔案**整份**讀不了。釘住的契約：
 
 * 不論 null key 寫在哪裡（route match、`_metadata`、租戶層、routing profile），
   也不論哪一種拼法，產生器都把該檔列為讀不了、帶 `null_key`，並拒收整棵樹

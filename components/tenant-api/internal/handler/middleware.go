@@ -76,7 +76,7 @@ func SlogRequestLogger(next http.Handler) http.Handler {
 			"latency_ms", latencyMs,
 			"remote", r.RemoteAddr,
 		}
-		// The caller ResolveIdentity attached (UDS plane only; ADR-027 §2) —
+		// The caller ResolveIdentity attached (UDS plane only; ADR-305 §2) —
 		// never a header, which on the TCP plane anyone could set.
 		if p := rbac.RequestPrincipal(r); p != nil && p.Email != "" {
 			attrs = append(attrs, "caller", p.Email)

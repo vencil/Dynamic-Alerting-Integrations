@@ -1,6 +1,6 @@
 package main
 
-// Golden parity test — the TRUMP CARD for ADR-017 conformance.
+// Golden parity test — the TRUMP CARD for ADR-201 conformance.
 //
 // This test reads tests/golden/golden.json (captured with Python
 // describe_tenant.py, whose merged_hash is read from `da-guard effective`;
@@ -9,7 +9,7 @@ package main
 // config.ComputeSourceHash against the same fixtures. Byte-for-byte hash equality is required;
 // any divergence is a §8.11.2 semantic trap and a ship blocker.
 //
-// What the fixtures cover (NOT every ADR-017 clause; see "Known gaps"):
+// What the fixtures cover (NOT every ADR-201 clause; see "Known gaps"):
 //   flat              — no defaults chain
 //   l0-only           — root _defaults + tenant override (scalar)
 //   full-l0-l3        — 4-level inheritance, array replace, tenant override
@@ -86,14 +86,14 @@ package main
 // reader.
 //
 // Known gaps (a mutation there leaves this oracle green):
-//   - ADR-017's `_routing` null opt-out is enforced by the Python route
+//   - ADR-201's `_routing` null opt-out is enforced by the Python route
 //     generator (_grar_merge.py), which neither merge implementation runs;
 //     no golden row exercises `_routing`.
 //   - EffectiveConfig compares Go canonicalJSON with Go canonicalJSON, so it
 //     is blind to a Go-side escaping change; MergedHash / ResolveEffective
 //     catch that.
 //   - `_custom_alerts` is in no fixture: describe_tenant's effective config
-//     carries the compiler's ADR-024 UNION for it, this merge replaces the
+//     carries the compiler's ADR-105 UNION for it, this merge replaces the
 //     list, so the effective_config rows cannot hold it.
 // Orphan files in the fixture trees are guarded on the Python side
 // (tests/golden/test_merge_parity.py::test_fixture_trees_have_no_orphans).

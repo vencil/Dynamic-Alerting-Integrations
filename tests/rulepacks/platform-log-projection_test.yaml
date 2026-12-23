@@ -1,5 +1,5 @@
 # promtool behavioural test for the tenant log projection generator alerts
-# (ADR-021 §平台副本與租戶副本; helm/vector logProjection, tenant-api
+# (ADR-405 §平台副本與租戶副本; helm/vector logProjection, tenant-api
 # `log-projection run` as a Deployment). The expected annotations are the
 # rule's own text with the labels put in.
 #

@@ -257,7 +257,7 @@ func TestValidateTenant_DeprecatedKey_ChannelSplit(t *testing.T) {
 
 	// Case 2: deprecated key + unknown profile → invalid; the profile is in
 	// warnings, the rename notice stays in notices (no channel bleed). (An
-	// unknown key is the shared key verdict's since ADR-038 §11, which this
+	// unknown key is the shared key verdict's since ADR-205 §11, which this
 	// endpoint does not ask.)
 	body = bytes.NewBufferString("tenants:\n  db-a:\n    mysql_cpu: \"70\"\n    _profile: not_a_real_profile\n")
 	req = testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)

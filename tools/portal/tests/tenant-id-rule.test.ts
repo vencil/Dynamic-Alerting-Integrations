@@ -6,7 +6,7 @@ import RULE from '../src/interactive/tools/_common/data/tenant-id.json';
 import { isValidTenantId } from '../src/interactive/tools/_common/validation/tenant-id.js';
 
 /**
- * ADR-035: the portal's tenant-id.json is generated from
+ * ADR-202: the portal's tenant-id.json is generated from
  * docs/schemas/tenant-config.schema.json#/definitions/tenantId by
  * scripts/tools/dx/gen_tenant_id_json.py. This pins that the copy carries the
  * schema's rule and that ECMAScript's RegExp gives the same verdicts as Go

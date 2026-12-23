@@ -11,7 +11,7 @@ would then run on a parser the tool never uses in production.
 
 (The libyaml opt-in, `_lib_io.SAFE_LOADER` / `_lib_io.safe_load()` and
 `strict_safe_load(fast=True)`, lost its last caller when the readers of
-files with a Go consumer moved to that consumer's reading, ADR-036 §12; it
+files with a Go consumer moved to that consumer's reading, ADR-203 §12; it
 was deleted in #3206 together with the tests that pinned it. Nothing in
 `scripts/` uses libyaml any more, so "CI has libyaml" — what
 `test_libyaml_is_present_in_ci` guarded — is no longer a requirement, and

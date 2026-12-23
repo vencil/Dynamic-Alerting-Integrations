@@ -262,7 +262,7 @@ def test_the_shell_core_does_not_parse_benchstat_itself():
         assert parser_shape not in code, parser_shape
 
 
-# ── acceptance ledger (ADR-039) ─────────────────────────────────────────────
+# ── acceptance ledger (ADR-503) ─────────────────────────────────────────────
 
 LEDGER_OK = '''
 [[accepted]]

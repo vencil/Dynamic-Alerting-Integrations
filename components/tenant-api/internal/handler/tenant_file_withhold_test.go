@@ -299,7 +299,7 @@ func TestGetTenantEffective_SourceHashOnlyForAPIManaged(t *testing.T) {
 		}
 	}
 	// Several documents (git-managed, several_documents) was a row of the
-	// table above until ADR-036 step 6 (#3206): the exporter now refuses the
+	// table above until ADR-203 step 6 (#3206): the exporter now refuses the
 	// file whole (parse-tree's multiple_documents), so /effective has no
 	// tenant to answer for — 404, carrying nothing of the file, no hash.
 	for _, second := range []string{"---\nx: 1\n", "---\n", "---\n~\n", "---\n# note\n"} {
@@ -321,7 +321,7 @@ func TestGetTenantEffective_SourceHashOnlyForAPIManaged(t *testing.T) {
 // ParseTenantFile refuses it whole, so /effective answers 404 and carries
 // nothing of the file. The root `_defaults.yaml` used to be the file that got
 // there (a 500 with the decoder's text, withheld from the writer). Since
-// ADR-036 step 6 (#3206) parse-tree refuses `!!int <text>` (decode_error)
+// ADR-203 step 6 (#3206) parse-tree refuses `!!int <text>` (decode_error)
 // before either decode, so the exporter drops the root file and /effective
 // answers 200 with it in chain_parse_failed — and no decoder text at all.
 func TestGetTenantEffective_DecodeErrorWithheld(t *testing.T) {

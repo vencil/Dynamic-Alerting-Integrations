@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproduce every number quoted in ADR-032 §證據 3 from the committed CSVs.
+"""Reproduce every number quoted in ADR-502 §證據 3 from the committed CSVs.
 
     python3 docs/internal/audit-reports/bench-xmachine-2026-08/reproduce.py
 
@@ -18,7 +18,7 @@ checkable rather than assumed — the gate below refuses to report if it fails.
 
 THE TWO ESTIMATORS
 ==================
-    PAIRED   B_j / A_j          same machine     — what ADR-032 proposes
+    PAIRED   B_j / A_j          same machine     — what ADR-502 proposes
     CROSS    B_j / median(A_k)  k != j, same CPU — what the nightly does today,
                                                    post-#1396 stratification
 

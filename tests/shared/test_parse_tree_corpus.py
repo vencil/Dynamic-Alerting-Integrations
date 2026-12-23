@@ -1,8 +1,8 @@
-"""Python half of tests/shared/parse_tree_corpus.json (#2897, ADR-036 §2).
+"""Python half of tests/shared/parse_tree_corpus.json (#2897, ADR-203 §2).
 
 `da-guard parse-tree` refuses a CLOSED LIST of shapes — the ones whose
 meaning is ambiguous between YAML readers (the kinds of pkg/parsetree;
-owner decision on ADR-036 §2, option B). Everything else it reads as yaml.v3
+owner decision on ADR-203 §2, option B). Everything else it reads as yaml.v3
 reads it, including files today's route generator refuses only because
 PyYAML does (a TAB separator, a duplicate anchor, deep nesting, …). This
 corpus pins both directions, row by row, so neither drifts silently.
@@ -17,12 +17,12 @@ Every row carries a written `category`:
 
 ⛔ The `generator` column is a HISTORICAL verdict, frozen: the file alone in
 an empty conf.d, run through the reader `generate-routes --validate
---strict` had before ADR-036 step 4 (#2906) — PyYAML with keys as their
+--strict` had before ADR-203 step 4 (#2906) — PyYAML with keys as their
 source text; since step 4 the generator itself reads parse-tree, so "today"
 here means "before the switch". A file it dropped whole was booked in
 `files_skipped` and refused the run; `generator` is then "rejected", with
 the reason (`generator_reason`), else "read". That reader was deleted in
-ADR-036 §7 step 13 (#3206), so the column can no longer be recomputed: it
+ADR-203 §7 step 13 (#3206), so the column can no longer be recomputed: it
 is a fact about a reader that no longer exists, and the values committed
 then are pinned by digest (`FROZEN_GENERATOR`). A row added after the
 freeze writes `"generator": "n/a"` (and no `generator_reason`) — never a
@@ -91,7 +91,7 @@ GENERATOR_VERDICTS = frozenset({"rejected", "read"})
 NOT_MEASURED = "n/a"
 #: (number of rows, sha256 of their (id, generator, generator_reason)) of the
 #: rows that carry a frozen verdict, `rows` and `merge_key_rows` together, as
-#: committed when the reader that measured them was deleted (ADR-036 §7
+#: committed when the reader that measured them was deleted (ADR-203 §7
 #: step 13, #3206). A changed verdict, a verdict added to a new row, or a
 #: frozen row dropped turns this red.
 FROZEN_GENERATOR = (1659, "369275561eb3e66f109056656cc3d15b4da59f1caa8866e1ee7018b64669b54d")
@@ -119,17 +119,17 @@ def _bom_at(start: int) -> str:
 
 # (name, file, doc, encoding, category, note, source)
 _ROWS: tuple[tuple, ...] = (
-    # ── ADR-036 §2 and the values whose meaning changes ──
-    ("adr036-s2-example", "t010.yaml", _SECTION2, None, "both_read",
-     None, "ADR-036 §2"),
+    # ── ADR-203 §2 and the values whose meaning changes ──
+    ("adr203-s2-example", "t010.yaml", _SECTION2, None, "both_read",
+     None, "ADR-203 §2"),
     ("bool-words-are-strings", "t.yaml",
      "tenants:\n  t1:\n    _routing:\n      receiver: {type: slack, api_url: \"https://x\", "
      "send_resolved: on}\n    _severity_dedup: off\n    a: no\n    b: y\n", None, "both_read",
      None,
-     "ADR-036 §8"),
+     "ADR-203 §8"),
     ("octal-value-and-keys", "t.yaml", "tenants:\n  010:\n    cpu: 0777\n  0777: {cpu: 1e3}\n",
      None, "both_read",
-     None, "ADR-036 §2"),
+     None, "ADR-203 §2"),
     ("empty-file", "t.yaml", "", None, "both_read",
      None, None),
     ("comments-only", "t.yaml", "# nothing\n", None, "both_read",
@@ -140,7 +140,7 @@ _ROWS: tuple[tuple, ...] = (
      None, None),
     ("quoted-merge-key", "t.yaml", "x: {\"<<\": {a: 1}, b: 2}\n" + _TENANT, None, "both_read",
      None,
-     "ADR-036 §2"),
+     "ADR-203 §2"),
     ("merge-expanded", "t.yaml",
      "x-base: &b {type: webhook, url: \"https://x\"}\ntenants:\n  t1:\n    _routing:\n"
      "      receiver: {<<: *b, type: slack}\n", None, "both_read",
@@ -178,13 +178,13 @@ _ROWS: tuple[tuple, ...] = (
      "stricter than today: yaml.v3 refuses a %YAML 1.2 directive", "#2759 H"),
     ("escaped-slash", "t.yaml", "tenants:\n  t1:\n    a: \"x\\/y\"\n", None, "unreadable:syntax_error",
      "stricter than today: PyYAML reads `\\/` as `/`; yaml.v3 refuses the escape",
-     "ADR-036 table"),
+     "ADR-203 table"),
     ("tab-indentation", "t.yaml", "tenants:\n\tt1:\n\t\tcpu: 1\n", None, "unreadable:syntax_error",
      None,
      None),
     # ── multiple_documents ──
     ("two-documents", "_domain_policy.yaml", "x: 1\n---\n" + _POLICY, None, "unreadable:multiple_documents",
-     None, "ADR-036 §2"),
+     None, "ADR-203 §2"),
     ("empty-second-document", "t.yaml", _TENANT + "---\n", None, "unreadable:multiple_documents",
      None, None),
     # ── top_level_not_mapping ──
@@ -224,18 +224,18 @@ _ROWS: tuple[tuple, ...] = (
      None, None),
     # ── non_specific_tag ──
     ("nonspecific-plain", "t.yaml", "tenants:\n  t1:\n    a: ! 123\n", None, "unreadable:non_specific_tag",
-     "stricter than today: PyYAML and yaml.v3 both read the int 123", "ADR-036 §8"),
+     "stricter than today: PyYAML and yaml.v3 both read the int 123", "ADR-203 §8"),
     ("nonspecific-quoted", "t.yaml", "tenants:\n  t1:\n    a: ! \"x\"\n", None,
      "unreadable:non_specific_tag",
-     "stricter than today: PyYAML and yaml.v3 both read the string \"x\"", "ADR-036 §8"),
+     "stricter than today: PyYAML and yaml.v3 both read the string \"x\"", "ADR-203 §8"),
     ("nonspecific-merge-key-alias", "t.yaml",
      "x-b: &b {cpu: 1}\ntenants:\n  t1: {! \"<<\": *b}\n", None, "unreadable:non_specific_tag",
      "stricter than today: PyYAML merges, yaml.v3 reads a key \"<<\"",
-     "ADR-036 §8"),
+     "ADR-203 §8"),
     ("nonspecific-slo-objective", "t.yaml",
      "tenants:\n  t1:\n    _custom_alerts:\n    - name: x\n      slo:\n        objective: ! \"99.9\"\n",
      None, "unreadable:non_specific_tag",
-     "stricter than today: PyYAML reads the float 99.9, yaml.v3 the string \"99.9\"", "ADR-036 §8"),
+     "stricter than today: PyYAML reads the float 99.9, yaml.v3 the string \"99.9\"", "ADR-203 §8"),
     ("nonspecific-mapping", "t.yaml", "tenants: !\n  t1: {a: 1}\n", None, "unreadable:non_specific_tag",
      "stricter than today: `!` on a mapping", None),
     ("nonspecific-verbatim", "t.yaml", "tenants:\n  t1:\n    a: !<!> x\n", None,
@@ -270,19 +270,19 @@ _ROWS: tuple[tuple, ...] = (
      None, None),
     ("duplicate-alias-key", "t.yaml", "x: {&k a: 1, *k : 2}\n", None, "unreadable:duplicate_key",
      None,
-     "ADR-036 §2"),
+     "ADR-203 §2"),
     ("duplicate-quoted-key", "t.yaml", "tenants:\n  t1: {a: 1, \"a\": 2}\n", None,
      "unreadable:duplicate_key",
      None, None),
     # ── decode_error ──
     ("int-tag-mismatch", "t.yaml", "tenants:\n  t1:\n    cpu: !!int abc\n", None, "unreadable:decode_error",
-     None, "ADR-036 §2"),
+     None, "ADR-203 §2"),
     ("bool-tag-yes", "t.yaml", "tenants:\n  t1:\n    a: !!bool yes\n", None, "unreadable:decode_error",
      "stricter than today: PyYAML reads True; yaml.v3 refuses `!!bool yes`",
-     "ADR-036 §2"),
+     "ADR-203 §2"),
     ("merge-scalar", "t.yaml", "tenants:\n  t1:\n    <<: 1\n", None, "unreadable:decode_error",
      None,
-     "ADR-036 §2"),
+     "ADR-203 §2"),
     ("merge-anchored-scalar-sequence", "t.yaml", "<<: &y [a, b]\n", None, "unreadable:decode_error",
      None,
      None),
@@ -309,11 +309,11 @@ _ROWS: tuple[tuple, ...] = (
      None, "#2759 Q"),
     # ── PyYAML-only refusals: parse-tree reads them as yaml.v3 does ──
     ("tab-after-colon", "t.yaml", "tenants:\n  t1:\n    cpu:\t80\n", None, "pyyaml_only",
-     "yaml.v3 reads cpu = 80 (!!int); PyYAML refuses the TAB separator", "ADR-036 §2"),
+     "yaml.v3 reads cpu = 80 (!!int); PyYAML refuses the TAB separator", "ADR-203 §2"),
     ("tab-in-flow-policy", "_domain_policy.yaml",
      "domain_policies: {\n\tfin: {\n\t\ttenants: [t1],\n\t\tconstraints: "
      "{forbidden_receiver_types: [slack]}}}\n", None, "pyyaml_only",
-     "yaml.v3 reads the policy; PyYAML refuses TAB as white space in flow context", "ADR-036 §2"),
+     "yaml.v3 reads the policy; PyYAML refuses TAB as white space in flow context", "ADR-203 §2"),
     ("2759-a-depth-600", "_domain_policy.yaml", _POLICY + "x: " + "[" * 600 + "]" * 600 + "\n",
      None, "pyyaml_only",
      "yaml.v3 reads the 600-deep list (its limit is 10000); PyYAML raises RecursionError", "#2759 A"),
@@ -380,10 +380,10 @@ def _merge_key_rows(committed: dict) -> list[dict]:
 
 def _render(committed: dict) -> str:
     comment = [
-        "The route generator's reader before ADR-036 step 4 (PyYAML, keys as source text) on",
+        "The route generator's reader before ADR-203 step 4 (PyYAML, keys as source text) on",
         "each file, alone in a conf.d: `generator` is \"rejected\" when it drops the",
         "file whole (which refuses `generate-routes --validate --strict`), else",
-        "\"read\". ⛔ HISTORICAL and FROZEN: that reader was deleted in ADR-036 §7",
+        "\"read\". ⛔ HISTORICAL and FROZEN: that reader was deleted in ADR-203 §7",
         "step 13 (#3206); the values are pinned by digest, and a row added since",
         "writes \"n/a\" (its category then must be unreadable:<kind>).",
         "GENERATED by tests/shared/test_parse_tree_corpus.py — regenerate with",
@@ -391,7 +391,7 @@ def _render(committed: dict) -> str:
         "`doc` written as UTF-8 or in `encoding`; `category`: unreadable:<kind>",
         "(parse-tree refuses it with that kind), pyyaml_only (the generator refuses",
         "it today, parse-tree reads it) or both_read; `note`: what changes. Exactly",
-        "the kinds in `closed_list` are refused (ADR-036 §2, owner option B).",
+        "the kinds in `closed_list` are refused (ADR-203 §2, owner option B).",
         "`merge_key_rows`: every row of merge_key_policy_corpus.json by `id` (the",
         "file is that corpus's `doc`, as `_domain_policy.yaml`); their categories",
         "are in parse_tree_merge_key_categories.json. `id`: the first 16 hex",
@@ -670,7 +670,7 @@ def test_oracle_cap_fails_loudly(monkeypatch) -> None:
 
 # Files only PyYAML refuses (corpus category `pyyaml_only`), as a tenant file
 # of a tree with no routing key: the route generator reads conf.d through
-# da-guard parse-tree (ADR-036), so it must read each of them as yaml.v3
+# da-guard parse-tree (ADR-203), so it must read each of them as yaml.v3
 # does, not refuse it the way a PyYAML read would. The rows are defined by
 # the corpus, not by a hand-copied list: category pyyaml_only and a file
 # name not starting with `_` (an `_` file the generator reads is

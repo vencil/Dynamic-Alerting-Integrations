@@ -87,7 +87,7 @@ def test_config_diff_does_not_descend_into_a_credential_container():
 
 def test_a_receiver_from_a_platform_entry_is_redacted(tmp_path, da_guard_env):
     """根目錄平台檔 `tenants:` 條目帶的 receiver：經平台層改到租戶的憑證，同一條規則遮。
-    差異看租戶實際讀到什麼（ADR-037）。
+    差異看租戶實際讀到什麼（ADR-204）。
 
     #2914 之前這裡用閾值 profile 帶 receiver；profile 不准帶路由層的鍵之後，
     改由同樣不是租戶檔自己寫的平台層帶。profile 帶 receiver 的情形見下一支。"""

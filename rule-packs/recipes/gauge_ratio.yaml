@@ -7,7 +7,7 @@
 # The rule it compiles to: put the example in a tenant's _custom_alerts and run
 #   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
 recipe: gauge_ratio
-status: active   # lifecycle: active|deprecated|eol (ADR-024 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+status: active   # lifecycle: active|deprecated|eol (ADR-105 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
 instances: {"default": "per_instance_any", "instances": "tenant_total"}   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
 summary: The current value of one gauge over another crosses a fraction (division-by-zero safe), per instance or as the tenant's sums.
 summary_zh: 兩個 gauge 當下值的比值越過門檻（分數，除零安全），可逐實例判定或以租戶總和判定。

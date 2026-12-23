@@ -9,7 +9,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./multi-domain-conf-layout.en.md)
 
-> **v2.9.0** | 相關文件：[ADR-016（架構決策）](../adr/016-conf-d-directory-hierarchy-mixed-mode.md)、[ADR-017（繼承機制）](../adr/017-defaults-yaml-inheritance-dual-hash.md)
+> **v2.9.0** | 相關文件：[ADR-200（架構決策）](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)、[ADR-201（繼承機制）](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)
 
 ## 背景與問題
 
@@ -112,7 +112,7 @@ conf.d/
 
 - **物件級** (dict)：遞迴合併，子鍵覆蓋父鍵
 - **陣列級** (list)：子陣列替代父陣列（不是追加）
-- **null 值**：**依欄位而定，沒有通則**——只有 `_routing` 的四個欄位是 opt-out，閾值 key 請用 `"disable"`（見本節末的說明與 [ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.md)）
+- **null 值**：**依欄位而定，沒有通則**——只有 `_routing` 的四個欄位是 opt-out，閾值 key 請用 `"disable"`（見本節末的說明與 [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)）
   
 例：
 
@@ -134,18 +134,18 @@ tenants:
 
 > ✅ **路由面也走同一套目錄階層**（[#2326](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2326)）：
 > `generate-routes` 讀整棵樹，任何深度的租戶都有路由（da-guard 自 [#2904](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2904) 起不判路由，樹上有路由時回 exit 4）。各層 `_defaults.yaml`
-> **頂層**的 `_routing_defaults` 逐鍵淺合併（深層勝，`null` 沿用 ADR-017 既有的逐欄位規則；
+> **頂層**的 `_routing_defaults` 逐鍵淺合併（深層勝，`null` 沿用 ADR-201 既有的逐欄位規則；
 > 子目錄把 `receiver` / `overrides` 寫成 `null` 是阻擋錯誤）；`_routing_enforced` 只認根目錄；
 > `_routing_profiles.yaml` 與 `_domain_policy.yaml` 可放在子目錄、只作用於所在子樹；同一個
 > 租戶 id 在多個檔案宣告是阻擋錯誤。完整語意見
-> [ADR-017 §9](../adr/017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。
+> [ADR-201 §9](../adr/201-conf-d-defaults-are-inherited-level-by-level.md#9-路由設定沿目錄逐層繼承)。
 > ⚠️ 寫在 `defaults:` 區塊**裡**的 `_routing*` 仍不會被讀。v2.9.0 映像的路由面只讀頂層 <!-- image-caveat: v2.9.0 -->
 >
 > ✅ **`validate_config.py` 已於 [PR #1343](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1343)
 > 改為遞迴**（conf.d 家族票 [#1911](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1911)）——它先前對階層目錄回報 `PASS / exit 0` 卻掃到 **0 個租戶**（不是擋下來，
 > 是對從未讀過的目錄報綠燈）。其餘仍是平面的工具**不再靜默**：偵測到子目錄裡有設定檔時
 > 會列出被跳過的檔案，所以「零租戶」不會再看起來像「沒問題」。支援面邊界見
-> [ADR-016 §支援面邊界](../adr/016-conf-d-directory-hierarchy-mixed-mode.md)。
+> [ADR-200 §支援面邊界](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)。
 
 ### Null 值 Opt-Out（進階）
 
@@ -171,7 +171,7 @@ tenants:
 > **仍被拒絕**——它會讓該租戶整條 route 消失、告警落到 catch-all。
 > **閾值 key 一律用 `"disable"`**，不要用 `null`：`mysql_connection_usage_percent: ~` 與打到
 > 一半的 `mysql_connection_usage_percent:` 對 YAML 完全相同，所以 schema 擋掉它。詳見
-> [ADR-017 §4](../adr/017-defaults-yaml-inheritance-dual-hash.md#4-閾值寫-null-等於這一層沒寫)。
+> [ADR-201 §4](../adr/201-conf-d-defaults-are-inherited-level-by-level.md#4-閾值寫-null-等於這一層沒寫)。
 
 ## 操作指南
 
@@ -367,8 +367,8 @@ python scripts/tools/dx/describe_tenant.py --all --format json --output audit.js
 
 | 資源 | 相關性 |
 |------|--------|
-| [ADR-016：階層式 conf.d 設計決策](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) | ⭐⭐⭐ |
-| [ADR-017：繼承機制與雙重雜湊](../adr/017-defaults-yaml-inheritance-dual-hash.md) | ⭐⭐⭐ |
+| [ADR-200：階層式 conf.d 設計決策](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) | ⭐⭐⭐ |
+| [ADR-201：繼承機制與雙重雜湊](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) | ⭐⭐⭐ |
 | [`da-tools` CLI 參考](../cli-reference.md) | ⭐⭐ |
 | ["場景：租戶完整生命週期管理"](tenant-lifecycle.md) | ⭐⭐ |
 | ["場景：多叢集聯邦架構"](multi-cluster-federation.md) | ⭐ |

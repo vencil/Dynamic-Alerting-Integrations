@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run a command with the tenant-api binary check_admin_config_schema needs
-# (ADR-036 §12), beside the readers scripts/ops/with_da_binaries.sh provides:
+# (ADR-203 §12), beside the readers scripts/ops/with_da_binaries.sh provides:
 #
 #   $TENANT_API_BINARY   `tenant-api config check` judges _rbac / _tenant_orgs
 #   $DA_CRDECODE_BINARY  reads the Helm values (embedded RBAC, identity claims)

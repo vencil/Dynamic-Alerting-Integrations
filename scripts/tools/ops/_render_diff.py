@@ -1,4 +1,4 @@
-"""Render both sides of a config change and compare what they render to (ADR-037).
+"""Render both sides of a config change and compare what they render to (ADR-204).
 
 config-diff compares the rendered output of the base and PR conf.d trees, not
 the YAML: each side is rendered by the two programs that turn conf.d into what
@@ -11,7 +11,7 @@ configuration). Nothing here reads conf.d itself, beyond asking
 per view (`served` and `routes`), each `computed` (with its changes),
 `not_computed` (the PR side, or the tool, failed: no result) or `not_compared`
 (the base side's configuration is broken, so there is nothing sound to compare
-against). `RenderDiff.exit_code` maps that to 0 / 1 / 2 as ADR-037 §4
+against). `RenderDiff.exit_code` maps that to 0 / 1 / 2 as ADR-204 §4
 lays down:
 
 * a view that is `not_computed` → 2;
@@ -69,7 +69,7 @@ for _p in (_TOOLS, _TOOLS.parent):
         sys.path.insert(0, str(_p))
 
 import _lib_confd  # noqa: E402
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the generator's ConfigMap, read its consumers' way)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: the generator's ConfigMap, read its consumers' way)
 import _lib_tenant_values as tv  # noqa: E402
 from _lib_label import child_line, peer_text  # noqa: E402  (#4774: one line of a child's text)
 import _lib_key_verdict as kv  # noqa: E402  (#4600: what the base side has that this version refuses)
@@ -99,7 +99,7 @@ SERVED_FIELDS = ("values", "routing", "severities", "state_filters", "time_boxes
 _TENANT_MATCHER = re.compile(r'^\s*tenant\s*=\s*"?(.*?)"?\s*$')
 # One Alertmanager matcher: name, operator, value (quoted or not).
 _MATCHER = re.compile(r'^\s*([A-Za-z_][A-Za-z0-9_]*)\s*(=~|!~|!=|=)\s*(?:"((?:[^"\\]|\\.)*)"|(.*?))\s*$')
-# The route generator's refusal of a tree's shape (exit 2, ADR-017 §9).
+# The route generator's refusal of a tree's shape (exit 2, ADR-201 §9).
 GENERATOR_TREE_REFUSAL = "routing-tree error(s)"
 
 
@@ -198,7 +198,7 @@ def has_config(conf_d: str | os.PathLike[str]) -> bool:
 def render_served(conf_d: str | os.PathLike[str], at: str, *, binary: str | None = None,
                   timeout: float = DEFAULT_TIMEOUT) -> dict[str, tv.TenantValues]:
     """served-values for every tenant at `at`, with the whole day's schedules
-    and what each `disable` does (ADR-038 §8).
+    and what each `disable` does (ADR-205 §8).
     Raises `RenderError` classified as described in the module docstring."""
     try:
         return tv.load_served_tree(conf_d, at=at, binary=binary, timeout=timeout,
@@ -278,7 +278,7 @@ def base_verdict(conf_d: str | os.PathLike[str], at: str, *, binary: str | None 
         # Any other exit is no result: the tree's own refusals (a non-UTF-8
         # name, a tenant declared twice) stop served-values first, so on a
         # base it rendered there is nothing sound to name — when in doubt,
-        # block (ADR-037 §4).
+        # block (ADR-204 §4).
         return ViewResult("not_computed", _da_guard_failure(e, "key-verdict").reason)
     except InvalidPolicyRules as e:
         # The rules a whole-tree gate loads first do not read: it refuses the tree.
@@ -333,7 +333,7 @@ def render_routes(conf_d: str | os.PathLike[str], *,
             # is still written (the base and the platform routes), so this is
             # only reached if the generator stops writing one again.
             return dict(EMPTY_ROUTES)
-        # ADR-036 §12 (#3206): the ConfigMap as kubectl reads it (da-crdecode),
+        # ADR-203 §12 (#3206): the ConfigMap as kubectl reads it (da-crdecode),
         # its alertmanager.yml as Alertmanager loads it (da-read alertmanager).
         # The generator already put that text past Alertmanager's loader, so
         # any failure here is the tool's, never the configuration's.

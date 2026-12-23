@@ -1,6 +1,6 @@
 package handler
 
-// #3206 (ADR-036 §4, confedit.Verify): a batch unset that removes the last
+// #3206 (ADR-203 §4, confedit.Verify): a batch unset that removes the last
 // key of a tenant's block leaves the block empty, which the re-encode writes
 // `{}`. That mapping is the edit's own — before, the invariant compared its
 // style (block, now flow) and refused the write as not_round_trippable. It is

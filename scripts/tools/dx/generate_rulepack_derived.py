@@ -52,7 +52,7 @@ Checking (``--check``)
 ----------------------
   1. Nothing would be rewritten (a hand-edited or missing tail is drift).
   2. Read the way Prometheus' rule loader reads the files (``da-read
-     prometheus-rules``, ADR-036 §12), every tenant alert carries
+     prometheus-rules``, ADR-203 §12), every tenant alert carries
      ``alert_source: tenant``, its label is ``mute`` or ``page``, and the alert plus the recording rules it reads (transitively)
      hold at least one canonical clause for ``mute`` and none for ``page``.
      A record's clause is its last operator, like an alert's.

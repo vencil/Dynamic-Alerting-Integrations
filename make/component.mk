@@ -24,8 +24,8 @@ component-build: ## Build component image (使用: make component-build COMP=thr
 	@echo "✓ $(COMP):dev loaded"
 
 .PHONY: component-deploy
-component-deploy: ## Deploy threshold-exporter 到 kind（使用: make component-deploy COMP=threshold-exporter ENV=local）：組裝 CONFDIR（預設 dev 範例樹）成 ADR-042 切片、server-side apply，再 helm upgrade 帶 environments/$(ENV) 與切片的 values.yaml
-	@# ADR-042: the chart renders no ConfigMap; it mounts the assembler's
+component-deploy: ## Deploy threshold-exporter 到 kind（使用: make component-deploy COMP=threshold-exporter ENV=local）：組裝 CONFDIR（預設 dev 範例樹）成 ADR-207 切片、server-side apply，再 helm upgrade 帶 environments/$(ENV) 與切片的 values.yaml
+	@# ADR-207: the chart renders no ConfigMap; it mounts the assembler's
 	@# shards. Same three steps as a customer's deploy (gitops-deployment.md
 	@# section 3): assemble, apply the shards, install with their values.
 	@if [ "$(COMP)" != "threshold-exporter" ]; then \

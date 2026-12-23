@@ -1,6 +1,6 @@
 package rbac
 
-// Smoke tests for the reverse access report (ADR-027 §7) — basic happy
+// Smoke tests for the reverse access report (ADR-305 §7) — basic happy
 // path + LOCKED bar semantics. The full dogfood drift-invariant suite
 // (witness-positive rule-isolated replay, completeness property, adversarial
 // case table, redact golden) lives in reverse_dogfood_test.go.
@@ -147,7 +147,7 @@ func TestReverseAccessReport_SmokeHappyPath(t *testing.T) {
 
 func TestReverseAccessReport_ModesAndRedact(t *testing.T) {
 	// fail_closed_empty: an empty rule set (no --rbac path, or one with no
-	// rules) denies everything — there is no open_read mode (ADR-027 §7).
+	// rules) denies everything — there is no open_read mode (ADR-305 §7).
 	empty := NewCandidate(&RBACConfig{})
 	rep := empty.ReverseAccessReport("db-team-1", nil, false, "", ReverseReportOptions{DevBypassActive: true})
 	if rep.Mode != ReverseModeFailClosedEmpty || rep.Verdict != ReverseVerdictFailClosedEmpty {

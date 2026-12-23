@@ -1,8 +1,8 @@
-"""test_single_writer_guard.py — ADR-023 §設定守衛 Helm guard
+"""test_single_writer_guard.py — ADR-304 §設定守衛 Helm guard
 
 The tenant-api chart hard-`fail`s at render time if `replicaCount > 1`, because
 the write plane is a single writer with no cross-pod coordination (per-process
-lock + in-memory PR tracker). This is layer 1 of ADR-023's enforcement; the
+lock + in-memory PR tracker). This is layer 1 of ADR-304's enforcement; the
 commit-time static guard is check_single_writer_invariant.py (layer 2).
 
 Two layers, mirroring test_image_tag_derivation.py (#682):
@@ -57,7 +57,7 @@ def _helm_template(repo_root: Path, replica_count: int):
 def test_render_aborts_on_multi_replica(repo_root: Path):
     res = _helm_template(repo_root, 2)
     assert res.returncode != 0, "replicaCount=2 must abort the render"
-    assert "ADR-023" in res.stderr or "single-writer" in res.stderr.lower()
+    assert "ADR-304" in res.stderr or "single-writer" in res.stderr.lower()
 
 
 @_needs_helm

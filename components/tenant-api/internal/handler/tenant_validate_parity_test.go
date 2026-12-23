@@ -67,7 +67,7 @@ func TestValidateTenant_VerdictMatchesWrite(t *testing.T) {
 		{name: "missing_tenant_section", body: "tenants:\n  other-t:\n    container_cpu: \"70\"\n"},
 		{name: "second_document", body: body("    container_cpu: \"70\"\n") + "---\ntenants:\n  other-t:\n    container_cpu: \"1\"\n"},
 		{name: "adds_foreign_section", body: body("    container_cpu: \"70\"\n") + "  other-t:\n    container_cpu: \"1\"\n"},
-		// An unknown key is the shared key verdict's (ADR-038 §11), which
+		// An unknown key is the shared key verdict's (ADR-205 §11), which
 		// neither the dry-run nor this test's validator gives: an unknown
 		// profile is this gate's.
 		{name: "unknown_profile", body: body("    _profile: unknown_profile_xyz\n")},

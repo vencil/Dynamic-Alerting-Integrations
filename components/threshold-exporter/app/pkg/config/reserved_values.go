@@ -2,7 +2,7 @@
 
 package config
 
-// What the registry (reserved_keys.json, ADR-038 §2) says about a
+// What the registry (reserved_keys.json, ADR-205 §2) says about a
 // reserved key's VALUE: its shape, the exporter-side function that judges it,
 // and whether a tenant-api batch op may remove the key. The tables are
 // generated (reserved_keys_gen.go); this file is the lookup over them and the
@@ -51,7 +51,7 @@ type valueCheck struct {
 	effect string
 	// everyLayer reports whether a problem of this value is an error
 	// in whichever layer writes it — a root platform file's `tenants:` entry
-	// and a profile too, where a problem is otherwise a notice (ADR-038
+	// and a profile too, where a problem is otherwise a notice (ADR-205
 	// §10). nil = never. For a value whose unread form silently
 	// switches off alerts for every tenant the layer feeds.
 	everyLayer func(k string, sv ScheduledValue) bool

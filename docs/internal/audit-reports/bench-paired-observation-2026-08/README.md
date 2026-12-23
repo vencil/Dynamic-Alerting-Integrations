@@ -1,17 +1,17 @@
 ---
-title: "ADR-032 §待決 6 驗收指標：並行期逐夜觀察紀錄"
+title: "ADR-502 §待決 6 驗收指標：並行期逐夜觀察紀錄"
 tags: [adr, benchmark, measurement, observation]
 audience: [platform-engineers, contributors]
 version: v2.9.0
 lang: zh
 ---
 
-# 並行期逐夜觀察紀錄（ADR-032 §待決 6）
+# 並行期逐夜觀察紀錄（ADR-502 §待決 6）
 
-> 本檔收的是 [ADR-032](../../../adr/032-paired-interleaved-bench-measurement.md) §待決 6 驗收指標的**原始觀測**。
+> 本檔收的是 [ADR-502](../../../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) §待決 6 驗收指標的**原始觀測**。
 > ⛔ 它**不是**隔壁 [`bench-paired-2026-08/`](../bench-paired-2026-08/README.md) 那份錨點資料集，兩者不可混用（見下）。
 >
-> ⛔ **存檔，觀察已停止。** ADR-032 §待決 6 的「並行後切換」已於 2026-11-01 撤回，配對判定不會接手開關票，本檔的驗收指標因此不再結算。紀錄保留作為配對比值的歷史觀測。
+> ⛔ **存檔，觀察已停止。** ADR-502 §待決 6 的「並行後切換」已於 2026-11-01 撤回，配對判定不會接手開關票，本檔的驗收指標因此不再結算。紀錄保留作為配對比值的歷史觀測。
 
 ## 這裡收什麼、不收什麼
 
@@ -50,7 +50,7 @@ lang: zh
 
 ### `reference_sha` 全期唯一，可從 repo 判定（可複驗）
 
-記這一欄的理由是 **接受過的退化在 re-pin 之後是否失效，當時還沒裁決**（現在見 [ADR-039](../../../adr/039-bench-acceptance-ledger.md) §尚未決定）（⚠️ 前一版的理由是「第三個主指標唯一鍵的一半」，那個比率形式已撤回，見 ADR）。本觀察期的答案是**同一個 pin，零 re-pin**：
+記這一欄的理由是 **接受過的退化在 re-pin 之後是否失效，當時還沒裁決**（現在見 [ADR-503](../../../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md) §尚未決定）（⚠️ 前一版的理由是「第三個主指標唯一鍵的一半」，那個比率形式已撤回，見 ADR）。本觀察期的答案是**同一個 pin，零 re-pin**：
 
 ```shell
 $ git log --follow --format='%h %cs %s' -- .github/bench-reference.yaml

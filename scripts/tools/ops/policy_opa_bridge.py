@@ -68,7 +68,7 @@ segments (`KeySchedule.as_json`: `{from, to, value, severity}`; a segment
 with no row has `value: null` and da-guard's `reason`) — one segment
 `00:00`-`24:00` when the value does not change, never a bare number, so a
 policy reads one shape. The same tree gives the same `served` at any hour:
-only an `expires:` is judged at `--at` (default now; ADR-038), and a key
+only an `expires:` is judged at `--at` (default now; ADR-205), and a key
 time-boxed so is named on stderr with the instant its answer holds until.
 Which keys are there is da-guard's answer (served in some part of the day,
 or time-boxed). A part of the day /metrics cannot be gathered in is exit 2,
@@ -140,7 +140,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_label import peer_text  # noqa: E402  (#4626: what OPA's side says, cut)
 from _lib_validation import url_type  # noqa: E402  (#3528)
-# ADR-036 step 4 (#2906): the root defaults carrier is parse-tree's choice
+# ADR-203 step 4 (#2906): the root defaults carrier is parse-tree's choice
 # (`defaults_carriers`) and its content parse-tree's yaml.v3 reading.
 import _lib_input  # noqa: E402  (#3902)
 import _lib_parse_cache  # noqa: E402
@@ -252,7 +252,7 @@ def load_defaults(config_dir: str) -> dict[str, Any]:
     """Load the root defaults carrier.
 
     #1674: the carrier the exporter reads (any casing, `.yaml` over `.yml`),
-    not a hard-coded `_defaults.yaml`. ADR-036 step 4 (#2906): which file
+    not a hard-coded `_defaults.yaml`. ADR-203 step 4 (#2906): which file
     that is, and what it holds, is `da-guard parse-tree`'s answer
     (`defaults_carriers`, yaml.v3) — an unquoted `yes` is the string "yes"
     here as it is for the exporter, and a `!!timestamp` is its text (OPA's

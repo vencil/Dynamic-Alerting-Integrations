@@ -1,5 +1,5 @@
 /**
- * ADR-027 §5, §9 item 4: every request the portal makes to the backend goes
+ * ADR-305 §5, §9 item 4: every request the portal makes to the backend goes
  * through apiFetch, which refuses — before any request leaves — a path that
  * does not resolve, the way the browser will send it, to this origin under
  * /api/. oauth2-proxy routes /api/ to tenant-api and everything else to the
@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-// adr-check: ADR-027/9.4a
+// adr-check: ADR-305/9.4a
 describe('apiFetch: the path', () => {
   it.each([
     '/api/v1/me',

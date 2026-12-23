@@ -2,7 +2,7 @@
 // this `_defaults.yaml` change, will any tenant under it become invalid or
 // carry redundant overrides?" before the change reaches the WatchLoop.
 //
-// The guard exists to defend the conf.d contract (ADR-017 §12): shared
+// The guard exists to defend the conf.d contract (ADR-201 §12): shared
 // structure lives in directory-level `_defaults.yaml` files. That move only
 // stays safe if subsequent edits to those defaults can't (a) silently break
 // tenants by removing fields they rely on, or (b) leave tenants with
@@ -29,7 +29,7 @@
 // Routing and domain policy are not judged here: the route generator
 // (`da-tools generate-routes --config-dir <dir> --validate --strict`) is
 // their one judge, and the CLI names a tree that holds them as undetermined
-// (cmd/da-guard/undetermined.go, exit 4) (ADR-036 §7).
+// (cmd/da-guard/undetermined.go, exit 4) (ADR-203 §7).
 //
 // A programmatic caller merges defaults + tenant overrides itself, then
 // hands the merged maps to CheckDefaultsImpact.
@@ -166,7 +166,7 @@ type CheckInput struct {
 	// RequiredFields is the dotted-path list the schema validator
 	// asserts non-nil presence for in every tenant's effective
 	// config. Empty/nil disables the schema check. A path under a
-	// routing key is the CLI's caller error (exit 2, ADR-036 §9): the
+	// routing key is the CLI's caller error (exit 2, ADR-203 §9): the
 	// route generator judges routing, and the effective config is not
 	// what it renders. The list is caller-supplied; the guard has no
 	// built-in schema.

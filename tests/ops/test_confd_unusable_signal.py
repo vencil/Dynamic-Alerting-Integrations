@@ -109,8 +109,8 @@ def test_routing_parser_reads_the_tree(tmp_path: pathlib.Path):
 
     Until #2326 this pinned the opposite — `recursive=False` was
     load-bearing, and a tenant in `team-a/` got no route at rc 0 while
-    threshold-exporter served its thresholds. ADR-016 §Decision item 3
-    and ADR-017 §9 made the routing plane hierarchical; this pins that a nested
+    threshold-exporter served its thresholds. ADR-200 §Decision item 3
+    and ADR-201 §9 made the routing plane hierarchical; this pins that a nested
     tenant is read, where it lives is recorded (it decides which routing
     layers reach it), and the old "read FLAT … SKIPPED" warning is gone.
     """
@@ -354,7 +354,7 @@ def test_a_policy_file_that_is_a_directory_blocks_strict(tmp_path: pathlib.Path)
 
     `_domain_policy.yaml` as a DIRECTORY now reaches `_drop_unusable_policy`
     and lands in `policy_file_errors`, which `generate-routes --validate
-    --strict` treats as blocking (ADR-007). Untested, that cuts both ways:
+    --strict` treats as blocking (ADR-104). Untested, that cuts both ways:
     someone "simplifying" the pass into a bare `print` silently removes a
     gate, and nobody can tell whether an accidental `mkdir` failing a
     release pipeline is the design or a side effect. This test says it is

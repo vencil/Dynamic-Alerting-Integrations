@@ -1,6 +1,6 @@
 """Tests for sync_schema.py — the reserved `_` key lists generated from the one
 registry, components/threshold-exporter/app/pkg/config/reserved_keys.json
-(ADR-038 §2).
+(ADR-205 §2).
 
 `TestCommittedFilesAreGenerated` IS the CI gate: the Python constants, Go's
 reserved_keys_gen.go and the two schemas' `_` keys must be exactly what the

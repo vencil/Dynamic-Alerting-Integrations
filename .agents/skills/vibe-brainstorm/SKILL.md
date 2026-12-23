@@ -5,7 +5,7 @@ description: 設計階段的 Socratic ideation：用提問逼出 MVP 範圍、ex
 
 # vibe-brainstorm
 
-先發散提問、再收斂 locked decision、最後外審；不是一次給答案。錨例來自 [ADR-020](../../../docs/adr/020-tenant-federation.md)（四輪設計討論、兩輪外審）。
+先發散提問、再收斂 locked decision、最後外審；不是一次給答案。錨例來自 [ADR-404](../../../docs/adr/404-tenants-pull-their-own-metrics-back.md)（四輪設計討論、兩輪外審）。
 
 ## 回到根源（發散之前）
 
@@ -13,11 +13,11 @@ description: 設計階段的 Socratic ideation：用提問逼出 MVP 範圍、ex
 
 ## 五個提問（發散階段逐項問）
 
-1. **Reuse-over-build**：有沒有現成的開源／proven 方案？（ADR-020 用 prom-label-proxy 不自寫 endpoint；對齊 lint-adoption 的 adopt-then-wrap）
-2. **MVP 範圍 vs Future Work**：最小可行版是什麼？哪些明確 drop 到 Future Work？（ADR-020：2-tier policy 上、3-tier permission model 下放）
-3. **每個決策的 explicit trade-off**：換到什麼、犧牲什麼，寫出來。（ADR-020：「TTL 4h + 無 server-side revocation list，明寫換實作簡單」）
-4. **Defer-with-trigger，不是 defer-vaguely**：延後的項目給具體觸發條件。（ADR-020：「3-tier permission → 等 compliance 客戶觸發」；#442 `wontfix-without-signal`）
-5. **Blast-radius / failure mode**：新能力炸掉時影響多大、有沒有護欄？（ADR-020 三件組：concurrency cap / request timeout / series-count cap）
+1. **Reuse-over-build**：有沒有現成的開源／proven 方案？（ADR-404 用 prom-label-proxy 不自寫 endpoint；對齊 lint-adoption 的 adopt-then-wrap）
+2. **MVP 範圍 vs Future Work**：最小可行版是什麼？哪些明確 drop 到 Future Work？（ADR-404：2-tier policy 上、3-tier permission model 下放）
+3. **每個決策的 explicit trade-off**：換到什麼、犧牲什麼，寫出來。（ADR-404：「TTL 4h + 無 server-side revocation list，明寫換實作簡單」）
+4. **Defer-with-trigger，不是 defer-vaguely**：延後的項目給具體觸發條件。（ADR-404：「3-tier permission → 等 compliance 客戶觸發」；#442 `wontfix-without-signal`）
+5. **Blast-radius / failure mode**：新能力炸掉時影響多大、有沒有護欄？（ADR-404 三件組：concurrency cap / request timeout / series-count cap）
 
 ## 收斂：locked decision 清單
 

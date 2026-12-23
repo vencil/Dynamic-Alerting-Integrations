@@ -138,11 +138,11 @@ FAMILY_TABLE: list[tuple[str, str, object]] = [
     ("da_", "helm-service", THRESHOLD_EXPORTER_CHART),
     ("user_", "helm-service", THRESHOLD_EXPORTER_CHART),
     # NOTE `da_generator_` is NOT threshold-exporter's: it is the generator
-    # container's (`da-tools generator-service`, ADR-036 §3), which has only a
+    # container's (`da-tools generator-service`, ADR-203 §3), which has only a
     # Unix socket — tenant-api appends its /metrics to its own (#2903), so the
     # series come from the tenant-api target. Longest-prefix matching routes
     # it here before `da_` above; da_generator_build_info is the generator /
-    # da-guard version metric (ADR-036 §6).
+    # da-guard version metric (ADR-203 §6).
     ("da_generator_", "helm-service", TENANT_API_CHART),
     # NOTE `da_log_projection_` is NOT threshold-exporter's either: it is
     # tenant-api's `log-projection run`, run as the vector chart's generator

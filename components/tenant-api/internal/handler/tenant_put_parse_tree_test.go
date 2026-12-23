@@ -15,7 +15,7 @@ import (
 	"github.com/vencil/tenant-api/internal/testutil"
 )
 
-// ADR-036 §7 step 7 (#3206): a PUT body parse-tree refuses is the 400 every
+// ADR-203 §7 step 7 (#3206): a PUT body parse-tree refuses is the 400 every
 // other body validation failure is, naming the kind, and nothing is written.
 // Each row was accepted by tenant-api's own shape gate before this step (an
 // empty trailing document, `!!binary`, `!`) or refused with that gate's own

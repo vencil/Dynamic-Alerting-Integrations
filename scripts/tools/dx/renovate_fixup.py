@@ -229,7 +229,7 @@ def deployed_refs(repo: Path) -> dict[str, str]:
     with no digest).
 
     The deploy refs are read by check_image_refs_resolve.discover_refs(), as
-    kubectl / Helm read them (da-crdecode, ADR-036 §12) — the same reading
+    kubectl / Helm read them (da-crdecode, ADR-203 §12) — the same reading
     platform-data's wizard images and the nightly scan matrix are bound to.
     A repo deployed at two tags is refused: no mirror can follow both.
     """

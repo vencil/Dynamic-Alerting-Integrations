@@ -831,7 +831,7 @@ def test_compare_served_judges_the_identity_of_a_declared_metric(tree, tmp_path)
 
 @pytest.mark.parametrize("pack", ["oracle", "db2"])
 def test_identity_the_tablespace_metric_declares_db_name(pack):
-    """The partition-owner join (ADR-040) keys on db_name: the shipped queries
+    """The partition-owner join (ADR-110) keys on db_name: the shipped queries
     file's tablespace metric declares it, and Oracle's also dbid."""
     doc = yaml.safe_load((Path(ceq._REPO) / "rule-packs" / "exporters" / f"{pack}.yaml").read_text(encoding="utf-8"))
     name = {"oracle": "oracledb_tablespace_used_percent", "db2": "db2_tablespace_used_percent"}[pack]

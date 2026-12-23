@@ -22,7 +22,7 @@ package main
 // for invoking yaml.Unmarshal + that normalization pipe before calling
 // changedDefaultsKeys/tenantOverridesAll.
 //
-// See Issue #61 (RFC) and ADR-017 (defaults inheritance + dual-hash).
+// See Issue #61 (RFC) and ADR-201 (defaults inheritance + dual-hash).
 
 import (
 	"fmt"
@@ -234,7 +234,7 @@ func collectDefaultsDiff(prefix string, a, b any, out *[]string) {
 // change at that path is NOT shadowed.
 //
 // The old comment justified this with "the merge treats null as delete
-// key (ADR-017 trap #6)", which was backwards: deleting would have
+// key (ADR-201 trap #6)", which was backwards: deleting would have
 // removed the value, not left the default visible. #1339 narrowed the
 // delete to reserved (`_`-prefixed) keys, so on a threshold key null
 // really is "no override" and this behaviour is now correct for the

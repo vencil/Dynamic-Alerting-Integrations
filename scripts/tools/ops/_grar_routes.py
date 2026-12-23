@@ -10,7 +10,7 @@ Functions:
     _process_override_receiver / _build_override_route
     expand_routing_overrides
 
-  Label-match sub-routes (ADR-007 `routes`, #2245):
+  Label-match sub-routes (ADR-104 `routes`, #2245):
     expand_routing_routes (entry predicate: _grar_validate.route_entry_matchers)
 
   Platform enforced routing (v1.7.0 / v1.10.0 per-tenant {{tenant}} expansion):
@@ -601,7 +601,7 @@ def expand_routing_overrides(tenant: str, routing_config: dict, allowed_domains:
 
 
 # ============================================================
-# Label-match sub-routes (ADR-007 `routes`, #2245)
+# Label-match sub-routes (ADR-104 `routes`, #2245)
 # ============================================================
 
 def _route_receiver_name(tenant: str, idx: int) -> str:
@@ -615,7 +615,7 @@ def expand_routing_routes(tenant: str, routing_config: dict,
                           verdicts: list[SlotVerdict] | None = None,
                           secrets: SecretBinding | None = None,
                           ) -> tuple[list[dict], list[dict], list[str]]:
-    """Expand ADR-007 label-match ``routes`` into child routes (#2245).
+    """Expand ADR-104 label-match ``routes`` into child routes (#2245).
 
     Each valid entry becomes a CHILD of the tenant's main route, placed by
     ``_build_tenant_routes`` AFTER the override children, so the order is
@@ -921,7 +921,7 @@ def _build_tenant_routes(routing_configs: dict[str, dict], allowed_domains: list
       1. Validate receiver config (required, must have type)
       2. Build Alertmanager receiver config (webhook, email, slack, etc.)
       3. Apply domain policy constraints if allowed_domains is provided
-      4. Expand per-rule routing overrides, then the ADR-007 label-match
+      4. Expand per-rule routing overrides, then the ADR-104 label-match
          ``routes`` (#2245)
       5. Build tenant route with matchers, receiver name, timing, and group_by,
          carrying the override routes and then the ``routes`` children as its
@@ -996,7 +996,7 @@ def _build_tenant_routes(routing_configs: dict[str, dict], allowed_domains: list
         _record_sources(sources, override_receivers, tenant, "overrides",
                         f"{tenant_receiver_name(tenant)}-override-")
 
-        # #2245：ADR-007 的 label 等值子路由（profile 或 tenant 的 `routes`），
+        # #2245：ADR-104 的 label 等值子路由（profile 或 tenant 的 `routes`），
         # 同樣掛在主 route 底下，排在 overrides 之後。
         label_sub_routes, label_receivers, label_warnings = \
             expand_routing_routes(tenant, cfg, allowed_domains=allowed_domains,
@@ -1080,7 +1080,7 @@ def _build_custom_alert_routes(tenant_names: list[str] | None = None,
          so without an earlier `continue: false` custom route, tenant custom alerts
          would leak into the platform NOC receiver (defeating the isolation gate).
 
-    #1092 0-pre (ADR-024 §6): when *tenant_names* is provided,
+    #1092 0-pre (ADR-105 §6): when *tenant_names* is provided,
     the isolation route additionally carries per-tenant child routes — one per
     tenant, sorted — each pointing at the EXISTING ``tenant-<name>`` receiver
     (the compiled `_routing` product, defaults/profile inheritance included).
@@ -1101,7 +1101,7 @@ def _build_custom_alert_routes(tenant_names: list[str] | None = None,
     committed-base drift guard compares dicts exactly.
 
     Silent mode is NOT handled here — it rides the CustomRecipeSilent sentinel +
-    inhibit (ADR-001). The sentinel itself carries component="sentinel" (not
+    inhibit (ADR-103). The sentinel itself carries component="sentinel" (not
     "custom"), so it never enters this subtree — it is swallowed by the
     sentinel-sinkhole route instead (see _build_sentinel_sinkhole_route, #1095);
     the silent-mode target is suppressed by the route-INDEPENDENT inhibit
@@ -1263,7 +1263,7 @@ def _build_migrated_alert_routes(active_tenants: "Iterable[str]" = ()
 def _build_watchdog_route() -> tuple[list[dict], list[dict]]:
     """Build the platform-static Watchdog liveness route + heartbeat receiver.
 
-    ADR-025 §1 / #838. ALWAYS emitted (platform-global, tenant-independent) and
+    ADR-106 §1 / #838. ALWAYS emitted (platform-global, tenant-independent) and
     pinned at route index 0 — AHEAD of even the Custom Alerts isolation route —
     by _inject_custom_alert_isolation at ConfigMap assembly, for the same two
     reasons the custom route is injected (durability across the --apply route-
@@ -1304,7 +1304,7 @@ def _build_watchdog_route() -> tuple[list[dict], list[dict]]:
 
 
 def _build_synthetic_probe_route() -> tuple[list[dict], list[dict]]:
-    """Build the synthetic-probe sinkhole route + receiver (ADR-025 synthetic-probe
+    """Build the synthetic-probe sinkhole route + receiver (ADR-106 synthetic-probe
     interop contract).
 
     A customer's EXISTING blackbox / synthetic-monitoring probe can fire a test alert
@@ -1325,7 +1325,7 @@ def _build_synthetic_probe_route() -> tuple[list[dict], list[dict]]:
     own probe-ack sink, or leave it a no-op black hole — the contract guarantees
     ISOLATION (test alerts never page), not delivery. See the synthetic-probe interop
     guide. This is the interop SURFACE only; the platform does not itself emit probes
-    (that stays deferred — see ADR-025).
+    (that stays deferred — see ADR-106).
     """
     route = {
         "matchers": ['component="synthetic-probe"'],
@@ -1358,7 +1358,7 @@ def _build_sentinel_sinkhole_route() -> tuple[list[dict], list[dict]]:
     label and its own index-0 route, so the sinkhole neither depends on nor
     affects the heartbeat. Inhibit semantics are also unaffected — Alertmanager
     matches inhibit sources against all ACTIVE alerts regardless of routing, so a
-    sunk sentinel still suppresses its targets. AM-UI visibility (the ADR-001
+    sunk sentinel still suppresses its targets. AM-UI visibility (the ADR-103
     observability rationale) is likewise routing-independent.
 
     Pinned by _inject_custom_alert_isolation at index 3 (same durability +
@@ -1469,7 +1469,7 @@ def _matcher_quoted(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
-#: The label that says which cluster an alert is about (ADR-004): every
+#: The label that says which cluster an alert is about (ADR-401): every
 #: Prometheus sets it under ``global.external_labels``, so an alert carries it
 #: by the time it reaches Alertmanager.
 CLUSTER_LABEL = "da_cluster"
@@ -1502,7 +1502,7 @@ def pre4355_dedup_inhibit_rules(excluded: "Iterable[str]") -> list[dict]:
 
     A critical alert suppresses the warning alert of the SAME tenant, the
     SAME metric_group and the SAME cluster. A tenant may run in several
-    clusters (ADR-004); a critical in one of them says nothing about another
+    clusters (ADR-401); a critical in one of them says nothing about another
     cluster's warning, which is the only notification that cluster gets.
 
     The two rules differ only in how they read the cluster label

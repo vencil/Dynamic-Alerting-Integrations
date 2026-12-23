@@ -91,7 +91,7 @@ def test_each_mode_renders_verbatim(repo_root: Path, mode: str):
     lua = _rendered_lua(_render(repo_root, "--set", f"revokedSet.onMissing={mode}"))
     assert f'local ON_MISSING = "{mode}"' in lua
     # The alert's phrase is emitted whatever the mode: keeping the set does
-    # not make a vanished file any less the ADR-028 attack shape.
+    # not make a vanished file any less the ADR-406 attack shape.
     assert '"federation: revoked-set missing: "' in lua
 
 

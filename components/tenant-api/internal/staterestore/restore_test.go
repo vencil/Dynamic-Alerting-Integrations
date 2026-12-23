@@ -247,7 +247,7 @@ func TestLoad_RefusesNonStateBackups(t *testing.T) {
 	}
 }
 
-// A log visibility selection (ADR-021 §租戶自選的可見度子集) is a state record:
+// A log visibility selection (ADR-405 §租戶自選的可見度子集) is a state record:
 // a backup holding one loads, --keys may name it, it is restored whole, and
 // its change notification goes to that tenant's entity. Without ValidKey
 // knowing the key, a DR restore of any backup holding one is refused outright.

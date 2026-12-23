@@ -78,7 +78,7 @@ class TestParseAlertmanagerConfig:
         assert result is not None
         assert "route" in result
 
-    # #3206（ADR-036 §12）：讀不了就拋 AlertmanagerConfigError、點名原因，不回 None——
+    # #3206（ADR-203 §12）：讀不了就拋 AlertmanagerConfigError、點名原因，不回 None——
     # 「讀不了」不能變成「沒有租戶」。
 
     def test_invalid_file(self, config_dir):
@@ -1268,7 +1268,7 @@ class TestParseScrapeConfigs:
         path = write_yaml(config_dir, "empty.yaml", "")
         assert parse_scrape_configs(path) == []
 
-    # #3206（ADR-036 §12）：prometheus.yml 以 Prometheus 自己的 config.Load 讀
+    # #3206（ADR-203 §12）：prometheus.yml 以 Prometheus 自己的 config.Load 讀
     # （`da-read prometheus`）；讀不了就拋 PrometheusConfigError、點名原因，不回 []。
 
     def test_values_are_prometheus_reading_and_only_written_keys(self, config_dir):
@@ -1522,7 +1522,7 @@ class TestWriteOutputs:
 
 
 # ---------------------------------------------------------------------------
-# ADR-035 (blind review F1): tenant ids taken from an Alertmanager config
+# ADR-202 (blind review F1): tenant ids taken from an Alertmanager config
 # ---------------------------------------------------------------------------
 
 class TestInvalidTenantIdFromAlertmanager:
@@ -1806,12 +1806,12 @@ def test_rule_files_given_twice_adds_up(tmp_path, monkeypatch, capsys):
 
 # ============================================================
 # #4097: Phase 3 says whether the Prometheus config names its cluster
-# (`global.external_labels.da_cluster`, ADR-004 §Contract items 1 and 7)
+# (`global.external_labels.da_cluster`, ADR-401 §Contract items 1 and 7)
 # ============================================================
 
 _JOB = "scrape_configs:\n- job_name: a\n  static_configs: [{targets: [h]}]\n"
 _IDENTITY_UNSET = ("external_labels.da_cluster is not set — add it under "
-                   "global.external_labels with this cluster's id (ADR-004)")
+                   "global.external_labels with this cluster's id (ADR-401)")
 _IDENTITY_UNKNOWN = ("this file has no `global` section, so it cannot tell whether "
                      "external_labels.da_cluster is set — check the running Prometheus "
                      "with `da-tools byo-check prometheus --prometheus <url>`")

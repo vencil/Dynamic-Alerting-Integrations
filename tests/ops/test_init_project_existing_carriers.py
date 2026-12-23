@@ -193,7 +193,7 @@ def test_a_tree_with_a_file_the_exporter_cannot_serve_is_refused(
 
 
 def test_what_a_file_declares_is_yaml_v3_s_reading(tmp_path):
-    """ADR-036 §2：宣告取自 parse-tree——3000 層的巢狀 PyYAML 讀不了（先前因此
+    """ADR-203 §2：宣告取自 parse-tree——3000 層的巢狀 PyYAML 讀不了（先前因此
     「提及每一個」），yaml.v3 照讀：team.yaml 只宣告 db-c，db-d 照常產生。"""
     out = tmp_path / "repo"
     _place(out, "team.yaml",
@@ -311,7 +311,7 @@ def test_rewriting_an_own_path_that_declares_an_unrequested_tenant_cli(
 
 
 def test_the_tenants_an_own_path_declares_are_yaml_v3_s_reading(tmp_path):
-    """ADR-036 §2：自有檔宣告了哪些租戶取自 parse-tree。TAB 分隔 PyYAML 讀不了
+    """ADR-203 §2：自有檔宣告了哪些租戶取自 parse-tree。TAB 分隔 PyYAML 讀不了
     （先前因此「列不出所有 key」而拒絕），yaml.v3 照讀：只宣告 db-a 就照常
     重寫，另宣告 db-z 就是 'drops' 拒絕。"""
     out = tmp_path / "repo"

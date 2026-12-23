@@ -5,7 +5,7 @@
 # ⚠️ Deliberately MINIMAL. This chart had no .helmignore until #1597, so every
 # pattern added here CHANGES what ships in tenant-api-<version>.tgz. It has no
 # pattern now: the one file it excluded (a lint variant for the RBAC scope
-# switches) went away with the switches (ADR-027 §7). Do not extend it with
+# switches) went away with the switches (ADR-305 §7). Do not extend it with
 # the usual boilerplate (README.md, .git, *.swp …) without checking what that
 # would remove from the published artifact.
 #

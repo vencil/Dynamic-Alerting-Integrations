@@ -160,7 +160,7 @@ _BAD_TYPES = {
     "slak": "string 'slak'",
     "opsgenie": "string 'opsgenie'",   # in the schema enum until #3116
     "true": "boolean True",
-    "yes": "string 'yes'",             # a string to yaml.v3 (ADR-036 step 4)
+    "yes": "string 'yes'",             # a string to yaml.v3 (ADR-203 step 4)
     "1": "number 1",
     "~": "null",
     "{a: 1}": "a mapping",

@@ -201,22 +201,22 @@
  },
  "invalid_id/output-alertmanager": {
   "rc": 1,
-  "stderr": "FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rename the tenant(s):\n  Bad_Id.yaml: tenant id 'Bad_Id' is not a valid tenant id (Tenant id (ADR-035): a DNS-1123 label — 1-63 characters of lowercase letters, digits and '-', starting and ending with a letter or digit.) — no route, receiver or inhibit rule is rendered for it\n",
+  "stderr": "FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rename the tenant(s):\n  Bad_Id.yaml: tenant id 'Bad_Id' is not a valid tenant id (Tenant id (ADR-202): a DNS-1123 label — 1-63 characters of lowercase letters, digits and '-', starting and ending with a letter or digit.) — no route, receiver or inhibit rule is rendered for it\n",
   "stdout": "Config files: 3 read, 0 skipped\n"
  },
  "invalid_id/strict": {
   "rc": 1,
-  "stderr": "FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rename the tenant(s):\n  Bad_Id.yaml: tenant id 'Bad_Id' is not a valid tenant id (Tenant id (ADR-035): a DNS-1123 label — 1-63 characters of lowercase letters, digits and '-', starting and ending with a letter or digit.) — no route, receiver or inhibit rule is rendered for it\n",
+  "stderr": "FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rename the tenant(s):\n  Bad_Id.yaml: tenant id 'Bad_Id' is not a valid tenant id (Tenant id (ADR-202): a DNS-1123 label — 1-63 characters of lowercase letters, digits and '-', starting and ending with a letter or digit.) — no route, receiver or inhibit rule is rendered for it\n",
   "stdout": "Config files: 3 read, 0 skipped\n"
  },
  "invalid_id/validate": {
   "rc": 1,
-  "stderr": "FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rename the tenant(s):\n  Bad_Id.yaml: tenant id 'Bad_Id' is not a valid tenant id (Tenant id (ADR-035): a DNS-1123 label — 1-63 characters of lowercase letters, digits and '-', starting and ending with a letter or digit.) — no route, receiver or inhibit rule is rendered for it\n",
+  "stderr": "FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rename the tenant(s):\n  Bad_Id.yaml: tenant id 'Bad_Id' is not a valid tenant id (Tenant id (ADR-202): a DNS-1123 label — 1-63 characters of lowercase letters, digits and '-', starting and ending with a letter or digit.) — no route, receiver or inhibit rule is rendered for it\n",
   "stdout": "Config files: 3 read, 0 skipped\n"
  },
  "invalid_id/validate_strict": {
   "rc": 1,
-  "stderr": "FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rename the tenant(s):\n  Bad_Id.yaml: tenant id 'Bad_Id' is not a valid tenant id (Tenant id (ADR-035): a DNS-1123 label — 1-63 characters of lowercase letters, digits and '-', starting and ending with a letter or digit.) — no route, receiver or inhibit rule is rendered for it\n",
+  "stderr": "FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rename the tenant(s):\n  Bad_Id.yaml: tenant id 'Bad_Id' is not a valid tenant id (Tenant id (ADR-202): a DNS-1123 label — 1-63 characters of lowercase letters, digits and '-', starting and ending with a letter or digit.) — no route, receiver or inhibit rule is rendered for it\n",
   "stdout": "Config files: 3 read, 0 skipped\n"
  },
  "keys/output-alertmanager": {
@@ -361,22 +361,22 @@
  },
  "subtree_blocking/output-alertmanager": {
   "rc": 2,
-  "stderr": "ERROR: 2 routing-tree error(s) — nothing was generated, written or applied (ADR-017 §9):\n  team/_defaults.yaml: _routing_defaults.receiver is null — below the conf.d root that takes the receiver away from every tenant under team/ that does not set its own, and their alerts fall silently to the catch-all (ADR-017 §9); set a value or remove the key\n  routing profile 'p' is defined in both other/_routing_profiles.yaml and team/_routing_profiles.yaml — a profile name must be unique across the whole conf.d tree (ADR-007 §Scope in a hierarchical conf.d); rename or remove one of them\n",
+  "stderr": "ERROR: 2 routing-tree error(s) — nothing was generated, written or applied (ADR-201 §9):\n  team/_defaults.yaml: _routing_defaults.receiver is null — below the conf.d root that takes the receiver away from every tenant under team/ that does not set its own, and their alerts fall silently to the catch-all (ADR-201 §9); set a value or remove the key\n  routing profile 'p' is defined in both other/_routing_profiles.yaml and team/_routing_profiles.yaml — a profile name must be unique across the whole conf.d tree (ADR-104 §Scope in a hierarchical conf.d); rename or remove one of them\n",
   "stdout": "Config files: 6 read, 0 skipped\n"
  },
  "subtree_blocking/strict": {
   "rc": 2,
-  "stderr": "ERROR: 2 routing-tree error(s) — nothing was generated, written or applied (ADR-017 §9):\n  team/_defaults.yaml: _routing_defaults.receiver is null — below the conf.d root that takes the receiver away from every tenant under team/ that does not set its own, and their alerts fall silently to the catch-all (ADR-017 §9); set a value or remove the key\n  routing profile 'p' is defined in both other/_routing_profiles.yaml and team/_routing_profiles.yaml — a profile name must be unique across the whole conf.d tree (ADR-007 §Scope in a hierarchical conf.d); rename or remove one of them\n",
+  "stderr": "ERROR: 2 routing-tree error(s) — nothing was generated, written or applied (ADR-201 §9):\n  team/_defaults.yaml: _routing_defaults.receiver is null — below the conf.d root that takes the receiver away from every tenant under team/ that does not set its own, and their alerts fall silently to the catch-all (ADR-201 §9); set a value or remove the key\n  routing profile 'p' is defined in both other/_routing_profiles.yaml and team/_routing_profiles.yaml — a profile name must be unique across the whole conf.d tree (ADR-104 §Scope in a hierarchical conf.d); rename or remove one of them\n",
   "stdout": "Config files: 6 read, 0 skipped\n"
  },
  "subtree_blocking/validate": {
   "rc": 2,
-  "stderr": "ERROR: 2 routing-tree error(s) — nothing was generated, written or applied (ADR-017 §9):\n  team/_defaults.yaml: _routing_defaults.receiver is null — below the conf.d root that takes the receiver away from every tenant under team/ that does not set its own, and their alerts fall silently to the catch-all (ADR-017 §9); set a value or remove the key\n  routing profile 'p' is defined in both other/_routing_profiles.yaml and team/_routing_profiles.yaml — a profile name must be unique across the whole conf.d tree (ADR-007 §Scope in a hierarchical conf.d); rename or remove one of them\n",
+  "stderr": "ERROR: 2 routing-tree error(s) — nothing was generated, written or applied (ADR-201 §9):\n  team/_defaults.yaml: _routing_defaults.receiver is null — below the conf.d root that takes the receiver away from every tenant under team/ that does not set its own, and their alerts fall silently to the catch-all (ADR-201 §9); set a value or remove the key\n  routing profile 'p' is defined in both other/_routing_profiles.yaml and team/_routing_profiles.yaml — a profile name must be unique across the whole conf.d tree (ADR-104 §Scope in a hierarchical conf.d); rename or remove one of them\n",
   "stdout": "Config files: 6 read, 0 skipped\n"
  },
  "subtree_blocking/validate_strict": {
   "rc": 2,
-  "stderr": "ERROR: 2 routing-tree error(s) — nothing was generated, written or applied (ADR-017 §9):\n  team/_defaults.yaml: _routing_defaults.receiver is null — below the conf.d root that takes the receiver away from every tenant under team/ that does not set its own, and their alerts fall silently to the catch-all (ADR-017 §9); set a value or remove the key\n  routing profile 'p' is defined in both other/_routing_profiles.yaml and team/_routing_profiles.yaml — a profile name must be unique across the whole conf.d tree (ADR-007 §Scope in a hierarchical conf.d); rename or remove one of them\n",
+  "stderr": "ERROR: 2 routing-tree error(s) — nothing was generated, written or applied (ADR-201 §9):\n  team/_defaults.yaml: _routing_defaults.receiver is null — below the conf.d root that takes the receiver away from every tenant under team/ that does not set its own, and their alerts fall silently to the catch-all (ADR-201 §9); set a value or remove the key\n  routing profile 'p' is defined in both other/_routing_profiles.yaml and team/_routing_profiles.yaml — a profile name must be unique across the whole conf.d tree (ADR-104 §Scope in a hierarchical conf.d); rename or remove one of them\n",
   "stdout": "Config files: 6 read, 0 skipped\n"
  },
  "subtree_refused/output-alertmanager": {
@@ -421,22 +421,22 @@
  },
  "tree/output-alertmanager": {
   "rc": 2,
-  "stderr": "ERROR: 1 routing-tree error(s) — nothing was generated, written or applied (ADR-017 §9):\n  team/_defaults.yaml: _routing_enforced is read only at the conf.d root — a NOC route scoped to one subtree is not supported (ADR-017 §9); move it to a root platform file or delete it\n",
+  "stderr": "ERROR: 1 routing-tree error(s) — nothing was generated, written or applied (ADR-201 §9):\n  team/_defaults.yaml: _routing_enforced is read only at the conf.d root — a NOC route scoped to one subtree is not supported (ADR-201 §9); move it to a root platform file or delete it\n",
   "stdout": "Config files: 3 read, 0 skipped\n"
  },
  "tree/strict": {
   "rc": 2,
-  "stderr": "ERROR: 1 routing-tree error(s) — nothing was generated, written or applied (ADR-017 §9):\n  team/_defaults.yaml: _routing_enforced is read only at the conf.d root — a NOC route scoped to one subtree is not supported (ADR-017 §9); move it to a root platform file or delete it\n",
+  "stderr": "ERROR: 1 routing-tree error(s) — nothing was generated, written or applied (ADR-201 §9):\n  team/_defaults.yaml: _routing_enforced is read only at the conf.d root — a NOC route scoped to one subtree is not supported (ADR-201 §9); move it to a root platform file or delete it\n",
   "stdout": "Config files: 3 read, 0 skipped\n"
  },
  "tree/validate": {
   "rc": 2,
-  "stderr": "ERROR: 1 routing-tree error(s) — nothing was generated, written or applied (ADR-017 §9):\n  team/_defaults.yaml: _routing_enforced is read only at the conf.d root — a NOC route scoped to one subtree is not supported (ADR-017 §9); move it to a root platform file or delete it\n",
+  "stderr": "ERROR: 1 routing-tree error(s) — nothing was generated, written or applied (ADR-201 §9):\n  team/_defaults.yaml: _routing_enforced is read only at the conf.d root — a NOC route scoped to one subtree is not supported (ADR-201 §9); move it to a root platform file or delete it\n",
   "stdout": "Config files: 3 read, 0 skipped\n"
  },
  "tree/validate_strict": {
   "rc": 2,
-  "stderr": "ERROR: 1 routing-tree error(s) — nothing was generated, written or applied (ADR-017 §9):\n  team/_defaults.yaml: _routing_enforced is read only at the conf.d root — a NOC route scoped to one subtree is not supported (ADR-017 §9); move it to a root platform file or delete it\n",
+  "stderr": "ERROR: 1 routing-tree error(s) — nothing was generated, written or applied (ADR-201 §9):\n  team/_defaults.yaml: _routing_enforced is read only at the conf.d root — a NOC route scoped to one subtree is not supported (ADR-201 §9); move it to a root platform file or delete it\n",
   "stdout": "Config files: 3 read, 0 skipped\n"
  },
  "unreadable/output-alertmanager": {

@@ -35,7 +35,7 @@ before); any other path two sources hold with different bytes — a subdirectory
 assemble it with `make configmap-assemble CONFDIR=<output>`, which writes the
 subdirectory files under path-encoded keys.
 
-The files are put into `--output` by `da-guard write` (ADR-036 §2: only Go
+The files are put into `--output` by `da-guard write` (ADR-203 §2: only Go
 writes conf.d), one batch of `copy` entries judged once, all or nothing: each
 source file's bytes as they are. A new file is mode 0600 (it was 0644 before
 #3206): an exporter reading `--output` as another uid needs the mode widened
@@ -73,7 +73,7 @@ from _lib_validation import output_dir_type  # noqa: E402  (#3982)
 from _lib_paths import require_dir  # noqa: E402  (#3276)
 from _lib_io import claim_stdout, targets_stdout, write_operator_output  # noqa: E402  (#3107)
 import _lib_confedit  # noqa: E402  (#3206: da-guard write puts the files in place)
-import _lib_parse_cache  # noqa: E402  (ADR-036 step 4: the artifact's reader)
+import _lib_parse_cache  # noqa: E402  (ADR-203 step 4: the artifact's reader)
 import _lib_parse_tree  # noqa: E402  (scratch_root: --check's empty tree, #4492)
 import _lib_tenant_uniqueness as tu  # noqa: E402
 
@@ -441,7 +441,7 @@ def assemble(
     dry_run: bool = False,
 ) -> int:
     """Put every file of *file_map* into *output_dir* through `da-guard
-    write` (ADR-036 §2, #3206): one batch of `copy_entries`, judged once with
+    write` (ADR-203 §2, #3206): one batch of `copy_entries`, judged once with
     the whole batch in place, written all or nothing. A refusal, a write that
     stopped part-way or no usable da-guard is named on stderr and exits 2
     (`write_all_or_exit`); an `--output` this run created is removed again.

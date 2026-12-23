@@ -1,5 +1,5 @@
 // da-read reads a configuration file with the loader of the program that
-// consumes it, and prints that program's reading as JSON (ADR-036 §12,
+// consumes it, and prints that program's reading as JSON (ADR-203 §12,
 // #3206). The Python tools that need such a file ask this binary instead of
 // reading the YAML themselves, so the file means to them what it means to its
 // consumer.
@@ -142,7 +142,7 @@ const stdinName = "<stdin>"
 // reads a run that could not answer as an answer about the input.
 // da-crdecode prints the same document;
 // tests/shared/test_reader_refusal_document.py holds both binaries to the
-// caller's definition. ⛔ Constants only: no text of the input (ADR-036,
+// caller's definition. ⛔ Constants only: no text of the input (ADR-203,
 // #3703).
 const answerRefused = "refused"
 

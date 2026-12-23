@@ -1,6 +1,6 @@
 package rbac
 
-// Candidate-config seams for the P7 what-if dry-run (ADR-027 §7).
+// Candidate-config seams for the P7 what-if dry-run (ADR-305 §7).
 // A candidate is an operator-supplied _rbac.yaml that must be evaluated with
 // EXACTLY the live pipeline — same strict parse, same validation, same
 // ReverseAccessReport semantics — without ever being installed. Both seams
@@ -28,7 +28,7 @@ func ParseCandidateConfig(data []byte, declaredClaimKeys map[string]string) (*RB
 // AnchorUnanchored), and the snapshot never enters any live serving state.
 //
 // There are no evaluation-mode bits to carry over from the live manager: every
-// scope axis is enforced and an empty rule set denies everything (ADR-027 §7),
+// scope axis is enforced and an empty rule set denies everything (ADR-305 §7),
 // so the same bytes evaluate the same way in any deployment.
 func NewCandidate(cfg *RBACConfig) *Manager {
 	return &Manager{Watcher: configwatcher.NewStatic("rbac-candidate", cfg)}

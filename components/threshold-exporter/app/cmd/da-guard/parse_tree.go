@@ -1,6 +1,6 @@
 package main
 
-// parse-tree: the conf.d "parse result" of ADR-036 §2, as JSON —
+// parse-tree: the conf.d "parse result" of ADR-203 §2, as JSON —
 // one entry per path the exporter's walk records (what the path is, who
 // reads it, what stops a read), every readable file's content as yaml.v3
 // decodes it, and, for the platform files, which render a key there reaches.
@@ -269,7 +269,7 @@ func parseParseTreeFlags(args []string, errOut io.Writer) (*parseTreeFlags, erro
 		fmt.Fprintf(errOut, "       %s %s --list-only --names <file|->\n", programName, parseTreeCmd)
 		fmt.Fprintf(errOut, "Print, as JSON, every conf.d path the exporter's walk records — what it is, who\n"+
 			"reads it, what stops a read — and what each readable file holds, as yaml.v3\n"+
-			"decodes it (ADR-036 §2). The document's \"schema\" is "+parseTreeSchema+" in every\n"+
+			"decodes it (ADR-203 §2). The document's \"schema\" is "+parseTreeSchema+" in every\n"+
 			"mode; a reader refuses any other value.\n\n"+
 			"Document (one line on stdout):\n"+
 			"  {\"schema\", \"da_guard_version\", \"mode\": \"tree\"|\"file\"|\"list\"|\"names\",\n"+

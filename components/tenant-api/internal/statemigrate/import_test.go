@@ -255,7 +255,7 @@ func TestImportRefusesTwoSubsetFilesForOneTenant(t *testing.T) {
 
 func ptr(s string) *string { return &s }
 
-// The legacy conf.d registry is parse-tree's to judge first (ADR-036 §7 step
+// The legacy conf.d registry is parse-tree's to judge first (ADR-203 §7 step
 // 7, #3206; account.Parse): each text below decodes with yaml.v3 alone (the
 // first document; a `!!binary` or `!` value — account's
 // TestParse_ParseTreeRefusal holds that), and each is refused as one that

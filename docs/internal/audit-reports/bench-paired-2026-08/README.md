@@ -1,9 +1,9 @@
 # 成對交錯量測的夜跑比值序列（2026-08-16 .. 2026-08-21）
 
-> [ADR-032](../../../adr/032-paired-interleaved-bench-measurement.md) 第一段（量測管線）上線後的頭六夜。
+> [ADR-502](../../../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) 第一段（量測管線）上線後的頭六夜。
 > 主要消費者是 [#1439](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1439)（TRK-359）**第二段**的門檻決策與驗收 harness，
 > 以及 [#1497](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1497)（單一 benchmark 雙峰）。
-> ADR-032 §待決 6 的逐夜原始觀測是另一份：[`bench-paired-observation-2026-08/`](../bench-paired-observation-2026-08/README.md)（單位與用途不同，不可混用）。
+> ADR-502 §待決 6 的逐夜原始觀測是另一份：[`bench-paired-observation-2026-08/`](../bench-paired-observation-2026-08/README.md)（單位與用途不同，不可混用）。
 
 ## 為什麼這份資料要進 repo
 
@@ -22,7 +22,7 @@
 | 機器項 | 在比值裡相消（同一台 runner、同一個 job 內交錯） | **不相消**，是該序列最大的噪音來源 |
 | 用途 | 第二段門檻決策、配對版驗收 harness | 現行監測器的反事實驗證 |
 
-把兩者池化就是把 ADR-032 整個論證抹掉——它存在的理由正是「機器項在比值裡消失、在絕對序列裡不會」。
+把兩者池化就是把 ADR-502 整個論證抹掉——它存在的理由正是「機器項在比值裡消失、在絕對序列裡不會」。
 
 ## 檔案
 
@@ -142,7 +142,7 @@ threshold 1% / 2 nights -> 9 fire(s)
 2026-08-21  canary +0.02/+0.00   worst 25.02%  IncrementalLoad_1000_OneFileChanged
 ```
 
-六夜中有兩夜是「對照測試乾淨，而某一支擺了 20 個百分點以上」。已拍板的**對照測試閘門**（ADR-032 §待決 5）回答的是「成對量測這一夜有沒有壞掉」，**不是**「這支 bench 今晚穩不穩」——這兩件事在資料上是分開的。
+六夜中有兩夜是「對照測試乾淨，而某一支擺了 20 個百分點以上」。已拍板的**對照測試閘門**（ADR-502 §待決 5）回答的是「成對量測這一夜有沒有壞掉」，**不是**「這支 bench 今晚穩不穩」——這兩件事在資料上是分開的。
 
 ### 4. per-bench 門檻（rustc-perf 形）現在不能用，而且理由有兩層
 
@@ -165,7 +165,7 @@ MergePartialConfigs_1000   median +7.42%  -> threshold +9.57%
 ResolveSilentModes_1000    median +4.05%  -> threshold +12.83%
 ```
 
-rustc-perf 的歷史是 **commit 對 commit 的差值**（分布中心在 0），而這裡的歷史是**對釘死參考版本的水位**（中心在 +8%）。把水位餵進「歷史分布」，門檻就長在水位之上 ⇒ **這個形式的 per-bench 門檻是一台吸收機**，正是 ADR-032 存在要消滅的東西。
+rustc-perf 的歷史是 **commit 對 commit 的差值**（分布中心在 0），而這裡的歷史是**對釘死參考版本的水位**（中心在 +8%）。把水位餵進「歷史分布」，門檻就長在水位之上 ⇒ **這個形式的 per-bench 門檻是一台吸收機**，正是 ADR-502 存在要消滅的東西。
 
 ⇒ 若日後採用，必須是「**離散度**決定門檻寬度、**水位**另行判定（走 ACCEPTED 出口）」那一形，不是把水位混進歷史那一形。
 **Defer-with-trigger**：配對序列 ≥30 夜（1 筆/夜，自 08-16 起算 ≈ 2026-09-14）且屆時重跑本檔、確認門檻在增加樣本後收斂。
@@ -174,7 +174,7 @@ rustc-perf 的歷史是 **commit 對 commit 的差值**（分布中心在 0）�
 
 ⚠️ 上面那句 trigger 要的**不是**「拿 30 夜算一個新數字」，是**六夜與 30 夜的門檻要能對比**。
 任何讓兩者跑在不同程式碼上的做法，都會把「門檻變了」跟「腳本變了」混在一起——
-正是 ADR-032 要消滅的那種混淆。所以做法先釘死：
+正是 ADR-502 要消滅的那種混淆。所以做法先釘死：
 
 | | 到期時 | 做法 |
 |---|---|---|

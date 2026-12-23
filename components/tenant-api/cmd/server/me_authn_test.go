@@ -97,7 +97,7 @@ func TestMe_AuthenticatedOnly(t *testing.T) {
 	t.Run("no rbac path", func(t *testing.T) {
 		t.Parallel()
 		f := newGateFixture(t, "") // no --rbac path
-		// ADR-027 §7: no open mode. /me still answers (authentication-only)
+		// ADR-305 §7: no open mode. /me still answers (authentication-only)
 		// with no grants; every data route refuses — the platform admin's
 		// group included, since no rule exists to name it.
 		me := f.me(t, noRuleCaller)

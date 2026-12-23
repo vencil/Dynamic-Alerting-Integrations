@@ -14,7 +14,7 @@ parent: architecture-and-design.md
 
 > ← [返回主文件](../architecture-and-design.md)
 >
-> **相關**：[ADR-025 告警平面自我存活性](../adr/025-alerting-plane-self-liveness.md)。本文是該 ADR〈還沒做、各自的觸發條件〉表中 **runtime canary** 項的**設計就緒 (design-readiness)** 產出——常駐部署仍 defer，觸發條件見文末。
+> **相關**：[ADR-106 告警平面自我存活性](../adr/106-alerting-plane-self-liveness.md)。本文是該 ADR〈還沒做、各自的觸發條件〉表中 **runtime canary** 項的**設計就緒 (design-readiness)** 產出——常駐部署仍 defer，觸發條件見文末。
 
 ## 它補的盲點
 
@@ -22,7 +22,7 @@ parent: architecture-and-design.md
 
 | 既有防線 | 證明什麼 | 看**不到**什麼 |
 |---|---|---|
-| **Watchdog**（[ADR-025](../adr/025-alerting-plane-self-liveness.md)，`vector(1)` + 外部 dead-man's-switch） | Prometheus 引擎活著、且 Alertmanager → receiver 投遞鏈通 | 引擎活著、但租戶自訂告警的**資料側/規則側**悄悄斷了 |
+| **Watchdog**（[ADR-106](../adr/106-alerting-plane-self-liveness.md)，`vector(1)` + 外部 dead-man's-switch） | Prometheus 引擎活著、且 Alertmanager → receiver 投遞鏈通 | 引擎活著、但租戶自訂告警的**資料側/規則側**悄悄斷了 |
 | **pint**（CI 規則靜態檢查） | 規則在**作者時**語法/語意正確（如聚合不會砍掉 template 用到的 label） | 部署後的**執行期**——規則有沒有真的拿到資料、有沒有被載入 |
 
 兩者之間有一條**端到端的活性**沒有人守：
@@ -47,7 +47,7 @@ Watchdog 是平台的「心跳脈搏」，但它是一條 `vector(1)` 平台規�
 canary 不是新機制，而是把平台**既有**的自訂告警管線**拿來當探針**——這是它的價值所在：它走**完全相同**的那條鏈，所以鏈斷在哪都抓得到。
 
 1. **一個保留的假租戶**（如 `platform-canary`），在 conf.d 宣告一條**必觸發**的 `threshold` recipe：對一個恆定為 1 的 heartbeat gauge 設 `> 0`——`1 > 0` 永遠成立，所以 canary 的 `Custom_` 告警**持續觸發**。
-2. **`mode: silent`**：canary 永遠不 page 真人——它只是一條 dashboard-only 的 `ALERTS` series（經 ADR-001 sentinel + inhibit 抑制通知，不是 route-to-null）。**它的「存在」本身沒有意義；有意義的是它「消失」。**
+2. **`mode: silent`**：canary 永遠不 page 真人——它只是一條 dashboard-only 的 `ALERTS` series（經 ADR-103 sentinel + inhibit 抑制通知，不是 route-to-null）。**它的「存在」本身沒有意義；有意義的是它「消失」。**
 3. **dead-man's-switch meta-alert** `CustomAlertPipelineCanaryDown`：當這條必觸發告警**停止**時 page NOC。
 
 ```yaml
@@ -100,7 +100,7 @@ canary 由**同一個** single-replica Prometheus 評估——它守的是「引
 
 ## 「壞租戶隔離」——誠實的兩層說明
 
-ADR-025〈還沒做〉表原本把 canary 的信任資產寫成：「故意注入一個損壞的租戶設定，canary 仍**成功編譯**、繞過單點錯誤、正確送出」。這句話寫下當時對照程式碼是**錯**的（編譯彼時整批 fail-closed，一個壞租戶讓所有人一起紅）；[#1008](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1008) 把編譯器改為 per-recipe fail-soft 後，它才真的在**編譯層**成立（現在逐條判定的是 exporter，見第一層）。但單句敘述仍掩蓋了結構——本平台的「壞租戶不拖垮好租戶」其實是**兩個不同的層**達成的，不是「壞的還能編譯」（壞 recipe 從不編譯，是被 exporter 拒收）：
+ADR-106〈還沒做〉表原本把 canary 的信任資產寫成：「故意注入一個損壞的租戶設定，canary 仍**成功編譯**、繞過單點錯誤、正確送出」。這句話寫下當時對照程式碼是**錯**的（編譯彼時整批 fail-closed，一個壞租戶讓所有人一起紅）；[#1008](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1008) 把編譯器改為 per-recipe fail-soft 後，它才真的在**編譯層**成立（現在逐條判定的是 exporter，見第一層）。但單句敘述仍掩蓋了結構——本平台的「壞租戶不拖垮好租戶」其實是**兩個不同的層**達成的，不是「壞的還能編譯」（壞 recipe 從不編譯，是被 exporter 拒收）：
 
 **第一層 — exporter 逐條判定、編譯器只編 exporter 的判定 + 租戶可定位。** 編譯**不是**整批 fail-closed（舊行為：一個 schema 損壞的租戶設定讓**整個** `compile_custom_alerts.py` 回 exit 2——等於任一租戶的壞設定都能弄紅共用 CI gate、擋下**所有**租戶的 PR merge，一種跨租戶 availability DoS；[#1008](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1008) 起改為逐 recipe 處理）。判定一條 recipe 的是 **exporter**，不是編譯器（[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)）：exporter 的 resolver 逐條判定每個租戶 `_custom_alerts` 的每一條——收下（`served`）、停用（`disabled`：給了值就會收下的那種）、拒收（`rejected`：缺必要欄位、非法 shape 參數如非法 window 或非法的 threshold severity 標記），或因與前面某條同 shape 同 severity 而丟掉（`duplicate`）——`da-guard served-values` 的 `custom_alerts` 逐條列出這些判定。編譯器編的就是這份判定（`da-guard compile-custom-alerts`，與 exporter 是同一份 Go 程式，[#3229](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3229)）：只為 `served` 與 `disabled` 建規則；`rejected`／`duplicate` 不編，stderr 逐筆一行，**指名 tenant、第幾條、name 與原因**；exporter 整份讀不進來的檔，其餘照編、stderr 點名該檔（[`compile_custom_alerts.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/dx/compile_custom_alerts.py) 的 stderr 報告）——**其餘 recipe 照編**。每租戶自訂告警上限不在編譯器判，由 da-guard `custom_alert_over_cap`（validate-config 經 `guard_errors` 列報它）與 tenant-api 的寫入檢查擋。關鍵不變式：**exporter 不送出的 recipe 不進 pack、永不部署**。所以隔離靠的是**exporter 逐條拒收 + 可定位診斷**：壞的被指名、不進 pack，好的照編照部署。**canary 在此沒有特殊魔法**——鄰居租戶的壞 recipe 不會拖垮它的編譯，而租戶清單裡 exporter 不送的每一條，編譯器都在 CI log 留一行；寫在 exporter 根本不讀的位置（`_defaults.yaml` 的 `_custom_alerts`）的，由 da-guard 的 `subtree_default_reserved_key` 與 `defaults_toplevel_ignored` 報出（validate-config 經 `guard_errors` 列報）。編譯以 exit 2 整個拒絕的情形只剩：exporter 整棵樹都拒收或 `/metrics` 收集不了的情形（例如同一租戶跨檔重複宣告；此時 exporter 本身也一個租戶都不送）、兩個不同 shape 撞同一個 recipe_id，以及 config 層級錯誤（config dir 不存在、沒有 da-guard、emit-time template-safety invariant）。（租戶本來就**不寫 PromQL**，編譯器代寫，所以租戶無法注入會在執行期炸掉的表達式。）由此可知：一個**畸形的 recipe**（非法 window、非法的 threshold severity 標記）在這一層即被 exporter 拒收、編譯器不為它建規則、**永不進入執行期**——所以第二層的執行期隔離測試（demo case 2）餵的是壞**資料**（鄰居帶極端值），而非壞 recipe；「執行期還在跑的壞 recipe 鄰居」在這個架構裡**不存在**。
 
@@ -143,7 +143,7 @@ ADR-025〈還沒做〉表原本把 canary 的信任資產寫成：「故意注�
 - 一個**常駐的 heartbeat 來源**（發 `canary_pipeline_heartbeat=1`）。**首選做法是 threshold-exporter 的自我宣稱（self-metric）**——exporter 是我們 own 的 Go 原始碼，啟動時於 `/metrics` 直接吐 `canary_pipeline_heartbeat 1` 即可，stateless、零運維，免 Pushgateway / Cron 外部依賴（recipe 仍走 conf.d GitOps，故 conf.d→編譯路徑照樣被測）。這是 canary 唯一的小型常駐元件。
 - **把 meta-alert 接上真實 on-call**（`CustomAlertPipelineCanaryDown` → 真的 pager，而非 demo sink），**並把它納入 Watchdog 同款的 inhibit 免疫**——meta-alert 是 `severity:critical`，但現行 `assert_watchdog_inhibit_immunity` 只護 `WATCHDOG_IDENTITY_LABELS`（`alertname="Watchdog"` / `severity="none"`，[`_grar_validate.py:101`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/_grar_validate.py)），**不**涵蓋它。若不補，一條廣域 `ClusterDown → 抑制所有 critical` 的 inhibit 會在「基礎設施故障**同時**打斷自訂告警管線」這個最該收到訊號的相關性故障下，把管線死亡訊號在 Alertmanager 直接**窒息**。故常駐部署須把 `CustomAlertPipelineCanaryDown` 一併登記進該免疫檢查（或給它專屬防禦標籤並於廣域 inhibit 顯式排除）。
 
-**defer 軸**（與 ADR-025 其他項一致）：門檻是**被取代/整合的外部成熟 incumbent 的標準**，不是我們內部成熟度。runtime canary 的成熟監控產品對應物（如 synthetic monitoring / blackbox 自我探測）是 evaluation-time 要拿得出的可信度——**本設計 + CI demo 已滿足**；常駐部署 defer 到：
+**defer 軸**（與 ADR-106 其他項一致）：門檻是**被取代/整合的外部成熟 incumbent 的標準**，不是我們內部成熟度。runtime canary 的成熟監控產品對應物（如 synthetic monitoring / blackbox 自我探測）是 evaluation-time 要拿得出的可信度——**本設計 + CI demo 已滿足**；常駐部署 defer 到：
 
 - **觸發 A**：重大規則編譯重構 / 多租戶路由大改前——先佈署當安全網。
 - **觸發 B**：首個 production 自訂告警「規則評估悄悄失敗」事件——事後佈署防再犯。
@@ -151,6 +151,6 @@ ADR-025〈還沒做〉表原本把 canary 的信任資產寫成：「故意注�
 ## 範圍邊界
 
 - **不做** canary 自己的告警內容正確性測試（那是各 recipe 的 promtool golden 的事）；canary 只證**管線活性**。
-- **不做** HA——canary 由 single-replica Prometheus 評估；整個引擎死掉是 Watchdog + 外部 DMS 的職責（[ADR-025 §3](../adr/025-alerting-plane-self-liveness.md)）。
+- **不做** HA——canary 由 single-replica Prometheus 評估；整個引擎死掉是 Watchdog + 外部 DMS 的職責（[ADR-106 §3](../adr/106-alerting-plane-self-liveness.md)）。
 - **不取代** Watchdog 或 pint——三者互補（見上表）。
 - 保留租戶 id（`platform-canary`）須排除於 tenant-count / chargeback / quota / **maintenance window**（後者：maintenance 會讓 core 消失而誤觸 meta-alert，見上方誠實邊界）；命名前綴依 operator 慣例可調。

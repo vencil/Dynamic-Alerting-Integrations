@@ -3,7 +3,7 @@ package main
 // routing_source_test.go — the routing the route generator RENDERS, read
 // from where the generator reads it, against routing written anywhere else.
 //
-// The CLI judges no routing (ADR-036 §9 step 2): the route generator does.
+// The CLI judges no routing (ADR-203 §9 step 2): the route generator does.
 // Each case's wantCode / want is the expectation of a CLI that judges
 // routing, kept as the fixture corpus, and each run is held to the
 // no-routing contract by assertRoutingNotJudged (undetermined_test.go): no

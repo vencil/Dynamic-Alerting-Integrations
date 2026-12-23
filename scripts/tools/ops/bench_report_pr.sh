@@ -64,7 +64,7 @@ if [ "$is_regression" = "true" ]; then
     fi
     echo "Fix the perf and push again, or — if the cost is deliberate — declare it in"
     echo "\`.github/bench-accepted.toml\` in this PR (benchmark, metric, bound, reason; see"
-    echo "ADR-039). The \`$LABEL\` label clears automatically once nothing uncovered remains."
+    echo "ADR-503). The \`$LABEL\` label clears automatically once nothing uncovered remains."
   } > /tmp/perf_comment.md
   gh_try pr comment "$PR_NUMBER" --repo "$REPO" --body-file /tmp/perf_comment.md || true
   echo "::notice::Perf regression reported (informational). Merge is NOT blocked."

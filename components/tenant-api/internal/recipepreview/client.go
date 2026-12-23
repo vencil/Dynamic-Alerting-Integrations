@@ -1,7 +1,7 @@
 // Package recipepreview is tenant-api's side of the recipe-preview container
-// (ADR-027 §5): the would-fire preview service that runs in tenant-api's pod
+// (ADR-305 §5): the would-fire preview service that runs in tenant-api's pod
 // and answers only tenant-api, over HTTP/1.1 on a pod-internal Unix socket
-// (POST /v1/preview), like the generator container (ADR-036 §3).
+// (POST /v1/preview), like the generator container (ADR-203 §3).
 //
 // tenant-api authorizes the caller before it calls; the service reads no
 // identity. What crosses the socket is the recipe, the tenant it is previewed

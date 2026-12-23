@@ -1,6 +1,6 @@
 package fedpolicy
 
-// Federation policy — the 2-tier metric allowlist (ADR-020 §隔離與治理的分界).
+// Federation policy — the 2-tier metric allowlist (ADR-404 §隔離與治理的分界).
 //
 // Two tiers, deliberately in SEPARATE state-store records:
 //
@@ -17,7 +17,7 @@ package fedpolicy
 // so cross-tenant isolation holds regardless of the whitelist — a
 // tenant querying a non-whitelisted metric simply gets its own series
 // for it. The whitelist drives the UI catalogue, the admission
-// validator, and tenant-subset curation. See ADR-020 §隔離與治理的分界.
+// validator, and tenant-subset curation. See ADR-404 §隔離與治理的分界.
 //
 // Why one record per tenant and not a single shared document: a write is
 // a read-modify-write of one record, so a shared subsets record would make
@@ -102,7 +102,7 @@ func emptyPolicyConfig() *Config {
 
 // ParsePolicyConfig decodes the whitelist record.
 //
-// ⛔ parse-tree's verdict first (ADR-036 §7 step 7, #3206; confd.Judge): the
+// ⛔ parse-tree's verdict first (ADR-203 §7 step 7, #3206; confd.Judge): the
 // record came from conf.d/_federation_policy.yaml (statemigrate imports it
 // verbatim) or from tenant-api's own write, and a document parse-tree refuses
 // is a parse error (the watcher keeps its last good whitelist), never the
@@ -165,7 +165,7 @@ func ValidateWhitelist(cfg *Config) []PolicyViolation {
 }
 
 // EffectiveSubset returns subset filtered to metrics still present in
-// the platform whitelist — read-repair (ADR-020 §隔離與治理的分界).
+// the platform whitelist — read-repair (ADR-404 §隔離與治理的分界).
 //
 // The stored per-tenant subset file can go stale: a metric valid when
 // the tenant selected it may later be removed from the platform
@@ -176,7 +176,7 @@ func ValidateWhitelist(cfg *Config) []PolicyViolation {
 // re-validated against the current whitelist.
 //
 // The whitelist is a governance mechanism, not a query-time security
-// boundary (see ADR-020 §隔離與治理的分界 — cross-tenant isolation is enforced
+// boundary (see ADR-404 §隔離與治理的分界 — cross-tenant isolation is enforced
 // solely by the proxy's `tenant` label injection), so an over-broad
 // stored subset is a consistency wart, not a breach.
 func EffectiveSubset(subset *Subset, whitelist *Config) *Subset {

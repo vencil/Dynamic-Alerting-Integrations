@@ -7,7 +7,7 @@ the series can never exist, so the alert can never fire. #1203 found five such
 platform alerts: the tenant-api Service carried the full scrape annotation set
 (and its NetworkPolicy even admitted Prometheus) while NO job's SD face could
 select it, and the Alertmanager Service had no scrape annotation at all — the
-ADR-025 self-liveness guardian AlertmanagerWebhookNotificationsFailing was
+ADR-106 self-liveness guardian AlertmanagerWebhookNotificationsFailing was
 unfireable. Same declared-but-unwired disease as TRK-337, one contract to the
 left: scrape face instead of threshold face.
 
@@ -185,7 +185,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
 from _lib_validation import re2_fullmatch  # noqa: E402  (RE2 as Prometheus reads it)
 import _lib_metric_sources  # noqa: E402  (the family table, #1595 D1b)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: prometheus.yml / manifests as their consumers read them)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: prometheus.yml / manifests as their consumers read them)
 import _lib_delegated_metrics  # noqa: E402
 import _lib_cluster_identity  # noqa: E402  (the one reading of a Prometheus' cluster identity, #4097)
 # The repo's one content-based rule-tree scanner. Same directory, zero
@@ -331,7 +331,7 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
     __name__-level keep/drop rules plus other label keep/drops
     (metric_relabel_configs).
 
-    ADR-036 §12 (#3206): the text is read the way Prometheus reads it —
+    ADR-203 §12 (#3206): the text is read the way Prometheus reads it —
     ``da-read prometheus`` (Prometheus' own ``config.Load``) — which returns
     only the keys the text writes, each value Prometheus' reading (a relabel
     ``action`` lower-cased, a regex as Prometheus prints it). A key it leaves
@@ -653,7 +653,7 @@ def load_repo_jobs() -> list[dict]:
     return parse_scrape_jobs(load_repo_prometheus_text())
 
 
-#: ADR-004: the label that says which cluster a Prometheus is in — the
+#: ADR-401: the label that says which cluster a Prometheus is in — the
 #: tools' one spelling and one judgement (`_lib_cluster_identity`, #4097). The rule
 #: side's reading of it is check_cluster_identity.CLUSTER_LABEL, pinned equal
 #: by tests/lint/test_check_scrape_reachability.py.
@@ -662,7 +662,7 @@ CLUSTER_LABEL = _lib_cluster_identity.CLUSTER_IDENTITY_LABEL
 
 def external_label_errors(prom_yaml_text: str) -> list[str]:
     """Errors for a Prometheus configuration's ``global.external_labels``:
-    CLUSTER-IDENTITY when it does not say which cluster it is in (ADR-004
+    CLUSTER-IDENTITY when it does not say which cluster it is in (ADR-401
     §Contract items 1 and 7, #4097), EXTERNAL-TENANT when it writes ``tenant``
     (``_lib_metric_sources.external_tenant_problem``, #4434).
 
@@ -686,7 +686,7 @@ def external_label_errors(prom_yaml_text: str) -> list[str]:
             f"CLUSTER-IDENTITY: `global.external_labels.{CLUSTER_LABEL}` is not set — add it with "
             "this cluster's id (a single cluster sets one fixed value too). The rule packs "
             "evaluate per (tenant, cluster); without it, alerts from two clusters of one "
-            "tenant are indistinguishable downstream. (ADR-004, #4097)")
+            "tenant are indistinguishable downstream. (ADR-401, #4097)")
     tenant = _lib_metric_sources.external_tenant_problem(labels)
     if tenant:
         errors.append(f"EXTERNAL-TENANT: {tenant}")
@@ -709,7 +709,7 @@ def name_passes(metric: str, name_rules: list[tuple[str, str]]) -> bool:
 
 def parse_services(paths: list[Path]) -> list[dict]:
     """Every `kind: Service` doc found in *paths* → {name, namespace, annotations, labels},
-    each file read the way kubectl reads it (da-crdecode, ADR-036 §12, #3206).
+    each file read the way kubectl reads it (da-crdecode, ADR-203 §12, #3206).
     No da-crdecode raises ConsumerReadError; files kubectl's reading refuses
     raise InputRefused naming every one, with its reason (#3426) — both
     caller errors in `main`. A refused file used to be skipped: a Service in

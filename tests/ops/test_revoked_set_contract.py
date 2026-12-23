@@ -2,9 +2,9 @@
 (#1235 / TRK-349).
 
 `revoked.txt` is written by tenant-api and read by two independently
-implemented consumers — the gateway Lua filter and the ADR-028 reconciler.
+implemented consumers — the gateway Lua filter and the ADR-406 reconciler.
 They used to apply different line/whitespace semantics, so the same file
-could parse to different token sets on the two ends, and ADR-028's whole
+could parse to different token sets on the two ends, and ADR-406's whole
 detection argument assumes they see the same set.
 
 The fix put an explicit pattern on each side. That immediately creates the

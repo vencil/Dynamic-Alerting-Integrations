@@ -161,7 +161,7 @@ var shapeCases = []struct {
 	{"body the exporter rejects", "db-a", "tenants:\n  db-a: {x: !!int abc}\n", "", "!err"},
 }
 
-// ⚠️ Since ADR-036 step 6 (#3206) cfg.ParseTenantFile asks parse-tree first,
+// ⚠️ Since ADR-203 step 6 (#3206) cfg.ParseTenantFile asks parse-tree first,
 // so every row parse-tree refuses (a second document, `!!binary`, a local tag,
 // `!!merge`, a null key) reads "!err": the exporter serves no tenant of it.
 //

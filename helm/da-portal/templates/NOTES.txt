@@ -5,7 +5,7 @@ da-portal installed (static-only).
 
 The portal pages that need a login (tenant management, recipe preview,
 federation tokens) are served by the tenant-api chart, inside its pod behind
-its oauth2-proxy (ADR-027 §5). This chart forwards nothing to tenant-api.
+its oauth2-proxy (ADR-305 §5). This chart forwards nothing to tenant-api.
 
 {{- if .Values.networkPolicy.enabled }}
 

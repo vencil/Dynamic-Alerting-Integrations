@@ -12,7 +12,7 @@ lang: en
 > **Audience**: Platform Engineers, SREs
 > **Version**: v2.6.0
 > **Related Document**: [BYO Prometheus Integration Guide](byo-prometheus-integration.en.md) (ConfigMap Path)
-> **Related ADR**: [ADR-008 — Operator CRD Path](../adr/008-operator-native-integration-path.en.md)
+> **Related ADR**: [ADR-403 — Operator CRD Path](../adr/403-operator-native-integration-path.en.md)
 
 ---
 
@@ -333,4 +333,4 @@ kubectl get clusterrolebinding | grep prometheus
 | [Operator GitOps Deployment](operator-gitops-deployment.en.md) | ArgoCD / Flux integration |
 | [Operator Shadow Monitoring](operator-shadow-monitoring.en.md) | Dual-track observation strategy |
 | [BYO Prometheus Integration](byo-prometheus-integration.en.md) | ConfigMap path (Path A) |
-| [ADR-008](../adr/008-operator-native-integration-path.en.md) | Architecture Decision Record |
+| [ADR-403](../adr/403-operator-native-integration-path.en.md) | Architecture Decision Record |

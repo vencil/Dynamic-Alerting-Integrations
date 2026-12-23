@@ -1,6 +1,6 @@
 package gitops
 
-// #3267 (ADR-038 §12): a threshold value the exporter refuses is a
+// #3267 (ADR-205 §12): a threshold value the exporter refuses is a
 // value finding (cfg.ValidateTenantKeys) and goes through the same ratchet
 // as a reserved value (ratchetValues): a refusal when this write puts it
 // there, a notice when the file already holds it as the exporter reads it —

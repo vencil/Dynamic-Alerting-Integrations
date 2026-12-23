@@ -25,7 +25,7 @@ from hypothesis import given, assume, settings, HealthCheck
 from hypothesis import strategies as st
 
 # Import functions to test
-# #3572: migrate_to_operator reads no tenant ids any more; the one rule (ADR-035).
+# #3572: migrate_to_operator reads no tenant ids any more; the one rule (ADR-202).
 from _lib_validation import is_valid_tenant_id as validate_tenant_name  # noqa: E402
 from drift_detect import _file_sha256, compare_manifests, FileManifest  # noqa: E402
 from operator_generate import build_kustomization  # noqa: E402

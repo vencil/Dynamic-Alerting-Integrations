@@ -1,4 +1,4 @@
-"""Tests for check_routing_profiles.py (ADR-007 lint tool)."""
+"""Tests for check_routing_profiles.py (ADR-104 lint tool)."""
 from __future__ import annotations
 
 import os

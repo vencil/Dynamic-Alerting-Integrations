@@ -1,6 +1,6 @@
 // Package proxyconfig reads the identity headers out of the oauth2-proxy
 // structured config file (--alpha-config) that the same pod's oauth2-proxy
-// runs with (ADR-027 §2).
+// runs with (ADR-305 §2).
 //
 // tenant-api trusts a header as identity only because oauth2-proxy injects it
 // and strips any client-sent copy first. Which headers those are is decided by
@@ -8,7 +8,7 @@
 // instead of keeping a list of its own: the two cannot disagree.
 //
 // Only files whose meaning is unambiguous are accepted; anything else is an
-// error and tenant-api refuses to start (ADR-027 §2, §9 item 6):
+// error and tenant-api refuses to start (ADR-305 §2, §9 item 6):
 //
 //   - every entry of injectRequestHeaders carries exactly one value, a
 //     claimSource naming one session claim, with no prefix, no
@@ -124,7 +124,7 @@ var headerNameRe = regexp.MustCompile(`^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`)
 // request reaches tenant-api, so the identity would never arrive (every
 // request 401). The rest are sent by ordinary clients — the kubelet's probes
 // among them — and the TCP listener answers any request carrying an identity
-// header 400 (ADR-027 §2), so naming one of them would fail every probe.
+// header 400 (ADR-305 §2), so naming one of them would fail every probe.
 var reservedHeaders = map[string]string{
 	"Connection":          "a hop-by-hop header, removed by oauth2-proxy before the request reaches tenant-api",
 	"Keep-Alive":          "a hop-by-hop header, removed by oauth2-proxy before the request reaches tenant-api",

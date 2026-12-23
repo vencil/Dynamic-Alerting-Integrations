@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The one inventory of the YAML code blocks in docs/**/*.md (ADR-036 §12, #3416).
+"""The one inventory of the YAML code blocks in docs/**/*.md (ADR-203 §12, #3416).
 
 Every gate that judges a documented YAML example reads it from here, and only
 from here: `check_md_yaml_drift.py` (its three checks: fences, schema, crd),
@@ -116,7 +116,7 @@ Which consumer reads a unit:
 
 A `{.helm-values}` unit's `thresholdConfig` may hold only the keys the
 threshold-exporter chart's values schema declares (`helm_values_errors`;
-the chart renders no conf.d from values since ADR-042, so a threshold or a
+the chart renders no conf.d from values since ADR-207, so a threshold or a
 tenant written there is an example the chart refuses).
 
 CLI (`--json`) prints the inventory for a program that is not Python (the Go
@@ -718,7 +718,7 @@ def read_confd_texts(texts: "list[str]") -> "list[tuple[Any, Any, tuple[str, str
     ``(None, None, (kind, message))`` for one parse-tree refuses.
 
     One `da-guard parse-tree --inputs -` run over an empty scratch tree, each
-    text as its own tenant file there (ADR-036 §2: Go is the only YAML parser
+    text as its own tenant file there (ADR-203 §2: Go is the only YAML parser
     of conf.d). Raises `_lib_parse_tree.ParseTreeError` (BinaryMissing
     included) when da-guard cannot answer: the run is then unusable whole.
     """
@@ -846,7 +846,7 @@ def helm_values_errors(values: Any, keys: "frozenset[str]") -> "list[str]":
         return []
     return [f"thresholdConfig.{', thresholdConfig.'.join(gone)}: the chart's values schema "
             f"({CHART_VALUES_SCHEMA}) takes only {sorted(keys)}. Thresholds and tenants "
-            "live in conf.d and reach the chart as ConfigMap shards (ADR-042): write them "
+            "live in conf.d and reach the chart as ConfigMap shards (ADR-207): write them "
             "as a ```yaml {.confd} example instead"]
 
 

@@ -442,7 +442,7 @@ A proxy credential has no reference form (Alertmanager's `proxy_connect_header` 
 Each one is a generator finding (kind `credential_plaintext`); the line names the file, the place and the category (`needs_reference`, `userinfo`, `proxy_credential`), never the value. A receiver the judgement cannot read is refused too (kind `credential_unjudged`): a `type` that is no receiver type (`Slack`, empty, missing, not a string), a receiver that is not a mapping, an `overrides` / `routes` that is not a list or an item of one that is not a mapping, and any receiver-shaped value (the value of a `receiver` key, or a mapping whose `type` is a receiver type) inside a routing block (`_routing`, `_routing_defaults`, `_routing_enforced`, `routing_profiles`) at a place the walk does not read (a block written as a list, nested `routes`, a key the generator does not read; reason `not_walked`). A file that cannot be read already makes the generator refuse the whole tree. In a tenant's own `_routing` the render reports these shapes too (`unknown_receiver_type`, `invalid_override_entry`, …), so one place may get two lines: two beat none (a `_routing` another file overrides is never rendered). A `_routing` at a file's top level, which no plane reads, is judged too.
 
 - `generate-routes --validate` exits `1`; `validate-config`'s routes row FAILs. The render-only modes (`--output-configmap`, …) print the `ERROR (credential)` lines without changing the exit code, so CI must run `--validate`.
-- tenant-api, through the generator container, answers 422 `GENERATOR_FINDINGS`. Whether it refuses depends on **the file written**: a credential written out in a file this write changes refuses it (one already in that file, untouched by the write, included); one in another file is a NOTICE and does not refuse this write — the whole-tree CI refuses it (the same split as the key verdict's, [ADR-038](../adr/038-unread-keys-judged-by-readers.en.md) §5 and §6).
+- tenant-api, through the generator container, answers 422 `GENERATOR_FINDINGS`. Whether it refuses depends on **the file written**: a credential written out in a file this write changes refuses it (one already in that file, untouched by the write, included); one in another file is a NOTICE and does not refuse this write — the whole-tree CI refuses it (the same split as the key verdict's, [ADR-205](../adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md) §5 and §6).
 
 **Migration**
 
@@ -499,7 +499,7 @@ Email and Teams use the same Go template syntax, only field names differ:
 
 ### Notifications when a tenant runs in several clusters
 
-One tenant may run in several clusters ("One tenant in several clusters" in [ADR-004](../adr/004-federation-central-exporter-first.en.md)), and every alert that reaches Alertmanager carries `da_cluster`.
+One tenant may run in several clusters ("One tenant in several clusters" in [ADR-401](../adr/401-multi-cluster-deployment.en.md)), and every alert that reaches Alertmanager carries `da_cluster`.
 
 **Default behaviour.** Grouping (`group_by`) does not include the cluster: the same alert firing in two clusters at once is **one** notification holding two alerts. The platform ships no notification template, so a receiver without `title` / `text` uses Alertmanager's built-in templates:
 
@@ -809,7 +809,7 @@ Apply during a maintenance window, or at least outside a known incident.
 
 **#1273 makes the same disturbance once more, on tenant alerts**: every tenant rule pack alert (custom alerts included) gains `alert_source: tenant` — again one fingerprint change (a round of spurious resolved plus a re-page) and one `for:` restart, and this time **tenants see it**. First rewrite any matcher that relies on "tenant alerts carry no `alert_source`", see the upgrade warning in the Fallback section above.
 
-> Related: [Alerting-Plane Self-Liveness (Operator Guide)](alerting-plane-self-liveness.en.md) (`Watchdog` and the external dead-man's-switch) · [ADR-025](../adr/025-alerting-plane-self-liveness.en.md) (design decision) · [Troubleshooting](../troubleshooting.en.md#platform-alerts-never-reach-anyone)
+> Related: [Alerting-Plane Self-Liveness (Operator Guide)](alerting-plane-self-liveness.en.md) (`Watchdog` and the external dead-man's-switch) · [ADR-106](../adr/106-alerting-plane-self-liveness.en.md) (design decision) · [Troubleshooting](../troubleshooting.en.md#platform-alerts-never-reach-anyone)
 
 ---
 

@@ -36,7 +36,7 @@ afterEach(() => {
   (window as Window & { __t?: (zh: string, en: string) => string }).__t = enOnlyT;
 });
 
-// ADR-027 §9 item 4: a request path apiFetch / fetchPageData refuses fails
+// ADR-305 §9 item 4: a request path apiFetch / fetchPageData refuses fails
 // the test that made it, even when the caller catches the error and falls
 // back to "network error" or offline data (most do). A test that refuses on
 // purpose takes its refusals with takePathRefusals() before it ends.
@@ -56,6 +56,6 @@ beforeEach(() => {
 afterEach(() => {
   const left = refused.splice(0);
   if (left.length) {
-    throw new Error(`request path refused (ADR-027 §9 item 4):\n${left.map((e) => e.message).join('\n')}`);
+    throw new Error(`request path refused (ADR-305 §9 item 4):\n${left.map((e) => e.message).join('\n')}`);
   }
 });

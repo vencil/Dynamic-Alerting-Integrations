@@ -1,6 +1,6 @@
 // Package oauth2proxy loads oauth2-proxy structured config files with
 // oauth2-proxy's own code, at the version the tenant-api chart deploys
-// (ADR-027 §9 item 9).
+// (ADR-305 §9 item 9).
 package oauth2proxy
 
 import (

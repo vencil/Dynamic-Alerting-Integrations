@@ -59,7 +59,7 @@ except Exception:  # pragma: no cover
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: manifests read kubectl's way)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: manifests read kubectl's way)
 
 REQUIRED_LABEL = "app.kubernetes.io/version"
 _PODS_LIST = re.compile(r"pods=\[([^\]]*)\]")

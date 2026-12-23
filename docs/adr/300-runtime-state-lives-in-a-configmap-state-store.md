@@ -24,7 +24,7 @@ updated_at: 2026-12-22
 
 ## 背景
 
-tenant-api 把租戶設定寫回 Git：直接 commit，或開 PR 等人審核（見 [ADR-009](./009-tenant-manager-crud-api.md)）。但它還有另一類資料：使用者在畫面上建的群組與 saved view、平台允許租戶拉走的指標白名單、發給每個租戶的日誌分區編號。這些不是誰寫好交給平台執行的設定，而是 tenant-api 運作時累積的狀態。
+tenant-api 把租戶設定寫回 Git：直接 commit，或開 PR 等人審核（見 [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)）。但它還有另一類資料：使用者在畫面上建的群組與 saved view、平台允許租戶拉走的指標白名單、發給每個租戶的日誌分區編號。這些不是誰寫好交給平台執行的設定，而是 tenant-api 運作時累積的狀態。
 
 把這類資料也放進 `conf.d/` 的 git 樹有三個問題：
 
@@ -51,12 +51,12 @@ state store 裡的紀錄，每一筆是 ConfigMap 的一個 key，內容是 YAML
 
 | key | 內容 | 規則在哪 |
 |---|---|---|
-| `_groups.yaml` | 自訂租戶群組 | [ADR-010](./010-multi-tenant-grouping.md) |
+| `_groups.yaml` | 自訂租戶群組 | [ADR-302](./302-multi-tenant-grouping-architecture.md) |
 | `_views.yaml` | saved view（存下來的篩選條件） | — |
-| `_federation_policy.yaml` | 平台允許租戶拉走的指標白名單 | [ADR-020](./020-tenant-federation.md) |
-| `_federation.<tenant>.yaml` | 每個租戶從白名單挑的子集 | [ADR-020](./020-tenant-federation.md) |
-| `_log_visibility.<tenant>.yaml` | 每個租戶選擇保留的日誌欄位 | [ADR-021](./021-tenant-log-query-federation.md) |
-| `_account_registry.yaml` | AccountID 帳本：每個租戶的日誌分區編號，與下一個要發的號碼 | [ADR-021](./021-tenant-log-query-federation.md) |
+| `_federation_policy.yaml` | 平台允許租戶拉走的指標白名單 | [ADR-404](./404-tenants-pull-their-own-metrics-back.md) |
+| `_federation.<tenant>.yaml` | 每個租戶從白名單挑的子集 | [ADR-404](./404-tenants-pull-their-own-metrics-back.md) |
+| `_log_visibility.<tenant>.yaml` | 每個租戶選擇保留的日誌欄位 | [ADR-405](./405-tenants-query-their-own-logs-on-the-platform.md) |
+| `_account_registry.yaml` | AccountID 帳本：每個租戶的日誌分區編號，與下一個要發的號碼 | [ADR-405](./405-tenants-query-their-own-logs-on-the-platform.md) |
 
 聯邦 token 的紀錄用同一套做法（chart 預建的 ConfigMap、比對版本後寫入），但放在另外兩個 ConfigMap：
 
@@ -69,7 +69,7 @@ state store 裡的紀錄，每一筆是 ConfigMap 的一個 key，內容是 YAML
 
 **並行寫入不會互相蓋掉。** 每次寫入都是「讀出整個 ConfigMap → 改其中一筆 → 帶著讀到的 `resourceVersion`（Kubernetes 每次修改就會變的版本號）寫回」。版本已經被別人改過時 API server 拒收，tenant-api 重讀最新內容、重新套用這次修改再試。這種先比對版本、相同才寫入的做法叫 compare-and-swap。重試用盡時回 409，什麼都沒寫。內容沒變就不寫。
 
-這個保證不靠行程內的鎖，所以同時有別的行程在寫（例如 `state restore`）也不會掉資料。`conf.d` 的寫入則仍然只能有一個寫者（見 [ADR-023](./023-write-plane-single-writer-invariant.md)），所以部署維持單副本。
+這個保證不靠行程內的鎖，所以同時有別的行程在寫（例如 `state restore`）也不會掉資料。`conf.d` 的寫入則仍然只能有一個寫者（見 [ADR-304](./304-tenant-api-has-exactly-one-writer.md)），所以部署維持單副本。
 
 **寫入成功後，同一個 tenant-api 立刻讀得到。** 群組、saved view、白名單由記憶體裡的快照供讀，寫入後先重載快照才回應；其餘紀錄每次都直接讀 store。寫入已存好、快照卻重載失敗時回 503 `STATE_RELOAD_FAILED`（帶 `committed: true`），呼叫端才不會以為沒寫進去。繞過 tenant-api 的修改要等週期重載（預設 30 秒）才反映到快照。
 
@@ -84,7 +84,7 @@ state store 裡的紀錄，每一筆是 ConfigMap 的一個 key，內容是 YAML
 **compare-and-swap 保證不掉寫入，不保證使用者之間不互相覆蓋，也不保證數值只增不減**，這兩件事由各紀錄自己處理：
 
 - 群組的修改與刪除可帶 `X-DA-Base-Hash`（讀取時拿到的雜湊），名稱、說明或 `filters` 已被別人改過就回 409；雜湊不含成員，別人剛增刪過成員時，修改與刪除群組照樣通過。成員逐一增刪。saved view、白名單、租戶子集、可見度選擇的 `PUT` 是整份取代，後寫的蓋掉先寫的。
-- AccountID 帳本只能往前。把舊備份蓋回去是一次合法的寫入，store 擋不住，所以另有一個記在 `tenant-federation-store` 的高水位來比對（見 [ADR-021 §單調性靠什麼守](./021-tenant-log-query-federation.md)）。
+- AccountID 帳本只能往前。把舊備份蓋回去是一次合法的寫入，store 擋不住，所以另有一個記在 `tenant-federation-store` 的高水位來比對（見 [ADR-405 §單調性靠什麼守](./405-tenants-query-their-own-logs-on-the-platform.md)）。
 
 ### 控制面寫、資料面讀
 
@@ -97,7 +97,7 @@ tenant-api 是控制面，也是這些紀錄唯一的寫者。真正處理查詢
 
 資料面需要別種格式的設定時，由讀取端自己的產生器去轉，**tenant-api 不替別人寫衍生設定**：那會變成兩次寫入，中間失敗就不一致，還要把 tenant-api 的寫入權限擴大到別的物件。
 
-白名單與租戶子集沒有資料面的讀者，它們只用於治理，不在查詢路徑上擋任何東西（見 [ADR-020 §隔離與治理的分界](./020-tenant-federation.md)）。
+白名單與租戶子集沒有資料面的讀者，它們只用於治理，不在查詢路徑上擋任何東西（見 [ADR-404 §隔離與治理的分界](./404-tenants-pull-their-own-metrics-back.md)）。
 
 ### RBAC 邊界
 
@@ -141,7 +141,7 @@ kubectl -n tenant-api get configmap tenant-api-state -o yaml > tenant-api-state-
 
 **還原**一律用 `tenant-api state restore`，不要用 `kubectl apply` 蓋回去：備份之後配發過的 AccountID 不在備份裡，蓋回去會讓同一個號碼有機會發給另一個租戶，新租戶就讀得到前一個租戶的日誌。
 
-- **AccountID 帳本永遠是合併，不是覆蓋**，號碼只往前跳；來源之間互相矛盾時整次拒絕，什麼都不寫。合併規則見 [ADR-021 §單調性靠什麼守](./021-tenant-log-query-federation.md)。
+- **AccountID 帳本永遠是合併，不是覆蓋**，號碼只往前跳；來源之間互相矛盾時整次拒絕，什麼都不寫。合併規則見 [ADR-405 §單調性靠什麼守](./405-tenants-query-their-own-logs-on-the-platform.md)。
 - **其他紀錄只有列在 `--keys` 的才還原，而且是整筆取代**：備份之後對那一筆的修改會消失。
 - `--dry-run` 只印會改什麼。
 
@@ -256,9 +256,9 @@ _log_visibility.tenant-beta.yaml: replace
 
 ## 相關
 
-- [ADR-010](./010-multi-tenant-grouping.md)：群組的模型與 API。
-- [ADR-009](./009-tenant-manager-crud-api.md)：租戶設定寫回 Git 的兩種模式，不涵蓋本文的紀錄。
-- [ADR-020](./020-tenant-federation.md)：聯邦白名單、租戶子集與 token。
-- [ADR-021](./021-tenant-log-query-federation.md)：AccountID 帳本的單調性、日誌可見度、投影產生器。
-- [ADR-023](./023-write-plane-single-writer-invariant.md)：`conf.d` 寫入的單一寫者限制。
-- [ADR-028](./028-federation-revocation-tamper-evidence.md)：撤銷紀錄被竄改時怎麼發現。
+- [ADR-302](./302-multi-tenant-grouping-architecture.md)：群組的模型與 API。
+- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)：租戶設定寫回 Git 的兩種模式，不涵蓋本文的紀錄。
+- [ADR-404](./404-tenants-pull-their-own-metrics-back.md)：聯邦白名單、租戶子集與 token。
+- [ADR-405](./405-tenants-query-their-own-logs-on-the-platform.md)：AccountID 帳本的單調性、日誌可見度、投影產生器。
+- [ADR-304](./304-tenant-api-has-exactly-one-writer.md)：`conf.d` 寫入的單一寫者限制。
+- [ADR-406](./406-detecting-a-silently-undone-federation-token-revocation.md)：撤銷紀錄被竄改時怎麼發現。

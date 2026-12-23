@@ -1,4 +1,4 @@
--- federation-gateway audit-query extractor (ADR-020 §稽核日誌與指標).
+-- federation-gateway audit-query extractor (ADR-404 §稽核日誌與指標).
 -- Rendered from the Helm chart (helm/federation-gateway).
 --
 -- This is the SECOND Lua filter in the chain. It is placed AFTER the
@@ -39,7 +39,7 @@ end
 -- `key=value&...` string (a GET query-string or a POST form body): the
 -- `query=` param (/query, /query_range) or, failing that, `match[]=`
 -- (the metadata APIs — /series, /labels, /label/<name>/values, the
--- cross-tenant-leak surface ADR-020 calls out). Returns the URL-decoded
+-- cross-tenant-leak surface ADR-404 calls out). Returns the URL-decoded
 -- value, or "" when neither param is present.
 local function extract_audit_query(s)
   if not s or s == "" then return "" end

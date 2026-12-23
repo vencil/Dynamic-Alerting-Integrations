@@ -2,7 +2,7 @@
 
 package config
 
-// The `metadata` value check (ADR-038 §10): a `_metadata`
+// The `metadata` value check (ADR-205 §10): a `_metadata`
 // value as the exporter reads it — decodeTenantMetadata, the decode
 // tenantMetadataOf serves tenant_metadata_info from — and the part of it the
 // exporter does not read. TenantMetadata is the reader, so it is the

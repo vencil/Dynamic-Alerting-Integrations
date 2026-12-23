@@ -1,5 +1,5 @@
 """`_lib_consumer_read`'s rule files held as text and in manifests (#3206,
-ADR-036 §12): `prometheus_rule_text_results` (the one helper that hands
+ADR-203 §12): `prometheus_rule_text_results` (the one helper that hands
 several inner strings to `da-read prometheus-rules` in one run),
 `manifest_rule_file_results` (a ConfigMap / PrometheusRule read the way
 kubectl reads it, its rule files the way Prometheus' rule loader reads them)

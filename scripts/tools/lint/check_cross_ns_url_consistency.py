@@ -110,7 +110,7 @@ from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lint_exemptions import (  # noqa: E402  (#4941)
     ExemptionFileError, LintExemptions, stale_message,
 )
-# ADR-036 §12 (#3206): values files and manifests, read Helm's / kubectl's way.
+# ADR-203 §12 (#3206): values files and manifests, read Helm's / kubectl's way.
 import _lib_consumer_read  # noqa: E402
 
 SKIP_DIR_PARTS = {".claude", ".git", "node_modules", ".venv", "venv"}
@@ -353,7 +353,7 @@ def _scan_docs(text: str, docs: list, rel: str, context_for_doc,
 
 def _values_docs(path: Path, docs: Optional[list]) -> list:
     """*docs* when the caller already read *path*, else Helm's reading of the
-    values file (``da-crdecode --any-shape``, ADR-036 §12: a values file is
+    values file (``da-crdecode --any-shape``, ADR-203 §12: a values file is
     no Kubernetes manifest, #3426). Raises ConsumerReadError."""
     if docs is not None:
         return docs
@@ -362,7 +362,7 @@ def _values_docs(path: Path, docs: Optional[list]) -> list:
 
 def _manifest_docs(path: Path, docs: Optional[list]) -> list:
     """*docs* when the caller already read *path*, else kubectl's reading of
-    the manifest (da-crdecode, ADR-036 §12): every document a Kubernetes
+    the manifest (da-crdecode, ADR-203 §12): every document a Kubernetes
     object (#3426). Raises ConsumerReadError."""
     if docs is not None:
         return docs
@@ -453,7 +453,7 @@ def check_repo(repo: Path, exemptions: Optional[LintExemptions] = None,
     values = _targets(_VALUES_GLOBS, files_only=False)
     # 2. k8s/**/*.yaml — raw manifests, per-doc metadata.namespace context
     manifests = _targets(_MANIFEST_GLOBS, files_only=True)
-    # ADR-036 §12 (#3206): read as Helm / kubectl read them (da-crdecode), all
+    # ADR-203 §12 (#3206): read as Helm / kubectl read them (da-crdecode), all
     # files of a kind in one batch so the per-file runs overlap; a values
     # file with no object shape, a manifest as kubectl applies it (#3426).
     read = {**_lib_consumer_read.any_yaml_documents_of(p for p, _ in values),

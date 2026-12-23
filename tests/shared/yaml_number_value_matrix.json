@@ -10,7 +10,7 @@
     "built-in layer keys set aside — the text merged_hash is the",
     "SHA-256 of — and `go_type` the Go type yaml.v3 decoded; null `go_json` =",
     "the exporter refuses the file (no tenant t1; in `_defaults.yaml`, no merge at",
-    "all): yaml.v3 does, or — since ADR-036 step 6, #3206 — parse-tree does, as",
+    "all): yaml.v3 does, or — since ADR-203 step 6, #3206 — parse-tree does, as",
     "for `! 1e3` (non_specific_tag). The rows were measured with that same Go call. Go half:",
     "components/threshold-exporter/app/pkg/config/yaml_number_value_parity_test.go",
     "asserts both columns and the merged hash; Python half:",

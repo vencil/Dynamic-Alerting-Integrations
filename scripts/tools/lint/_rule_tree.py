@@ -46,7 +46,7 @@ if _THIS_DIR not in sys.path:
 _TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
-# ⛔ #3206 (ADR-036 §12): nothing here reads YAML itself. A manifest is read
+# ⛔ #3206 (ADR-203 §12): nothing here reads YAML itself. A manifest is read
 # the way kubectl reads it (da-crdecode) and every rule file — a rule pack, a
 # ConfigMap data value, a PrometheusRule's spec — the way Prometheus' rule
 # loader reads it (`da-read prometheus-rules`). Without either binary this

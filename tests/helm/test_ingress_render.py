@@ -2,7 +2,7 @@
 
 The chart carried a full `ingress:` block in values.yaml with NO template
 reading it: `helm install` exited 0 and no Ingress existed. (da-portal had the
-same defect; since ADR-027 §5 it has no Ingress at all — the deployment has one
+same defect; since ADR-305 §5 it has no Ingress at all — the deployment has one
 Ingress, tenant-api's — pinned by tests/helm/test_portal_static_tier_guard.py.)
 These tests pin:
 
@@ -151,7 +151,7 @@ def test_host_given_without_paths_serves_root(repo_root: Path, chart: str):
 @pytest.mark.parametrize("chart", _CHARTS)
 def test_the_ingress_always_has_oauth2_proxy_behind_it(repo_root: Path, chart: str):
     """The Ingress backend is the authenticated `http` port (oauth2-proxy
-    :4180). There is no switch to leave the proxy out (ADR-027 §6; the schema
+    :4180). There is no switch to leave the proxy out (ADR-305 §6; the schema
     refuses the removed oauth2Proxy.enabled), so with the Ingress on the pod
     always carries the oauth2-proxy container that answers it."""
     res = _helm_template(repo_root, chart, *_enable())

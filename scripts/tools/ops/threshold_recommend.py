@@ -255,7 +255,7 @@ class KeyRecommendation:
 
 @dataclass
 class ClusteredKeyRecommendation(KeyRecommendation):
-    """#1200 (ADR-004): the recommendation of a key whose series has a row in
+    """#1200 (ADR-401): the recommendation of a key whose series has a row in
     more than one cluster. `clusters` is every cluster's own statistic and
     recommendation (`_cluster_entry`), and the inherited fields are those of
     ONE cluster — `conservative_cluster`, the one `_most_conservative` took —
@@ -1522,7 +1522,7 @@ def _across_clusters(
     key: str, current_value: Any, direction: Any,
     groups: "dict[str, list[dict[str, Any]]]", min_samples: int,
 ) -> KeyRecommendation:
-    """#1200 (ADR-004 §Contract item 3): the ONE recommendation of a key whose
+    """#1200 (ADR-401 §Contract item 3): the ONE recommendation of a key whose
     series answered more than one row (`groups`: `rows_by_cluster`). A
     threshold is one value per tenant while its alert fires per cluster, so
     the value has to be safe in every cluster — and safe, as both engines

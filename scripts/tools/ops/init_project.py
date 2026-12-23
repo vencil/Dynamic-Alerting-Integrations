@@ -44,7 +44,7 @@ sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 from _lib_validation import output_dir_type  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906)
+import _lib_parse_cache  # noqa: E402  (ADR-203 §2, #2906)
 
 # The tool is split by concern into `_init_*` siblings; this file is the CLI:
 # argparse, turning flags (or the interactive answers) into one config dict,
@@ -541,7 +541,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-@_lib_parse_cache.exit_on_parse_tree_error  # ADR-036 §2: no usable da-guard → rc 2
+@_lib_parse_cache.exit_on_parse_tree_error  # ADR-203 §2: no usable da-guard → rc 2
 def main():
     try_utf8_stdout()
     parser = _build_parser()
@@ -593,7 +593,7 @@ def main():
                 print(f"WARN: init_project: could not remove {rel}: {why}",
                       file=sys.stderr)
     except _ConfdWriteRefused as exc:
-        # ADR-036 §2 (#3206 10c-3): a conf.d file that cannot be sent to
+        # ADR-203 §2 (#3206 10c-3): a conf.d file that cannot be sent to
         # `da-guard write` — rc 2, as every refusal of the batch; nothing
         # written.
         print(f"ERROR: {exc}", file=sys.stderr)

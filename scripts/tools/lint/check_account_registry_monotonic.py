@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """check_account_registry_monotonic.py — guard _account_registry.yaml's
-next_account_id against a cross-commit DECREASE (#609 / ADR-021).
+next_account_id against a cross-commit DECREASE (#609 / ADR-405).
 
 Why this exists
 ---------------
@@ -28,7 +28,7 @@ What it compares
 ----------------
 The registry file's ``next_account_id`` at two git revisions, as yaml.v3 —
 the parser tenant-api's ``account.Parse`` decodes it with — reads it: each
-blob is read by ``da-guard parse-tree`` in file mode (ADR-036; a count is a
+blob is read by ``da-guard parse-tree`` in file mode (ADR-203; a count is a
 structured claim, never grep). PyYAML's YAML 1.1 reading differs on spellings
 yaml.v3 decodes as an integer: ``0o2000`` is 1024 to tenant-api and was the
 string "0o2000" here (a false fail-closed); ``yes`` is the string "yes" to
@@ -296,7 +296,7 @@ def main() -> int:
     try_utf8_stdout()
     parser = ToolArgumentParser(
         description="Assert conf.d/_account_registry.yaml's next_account_id never "
-        "DECREASES across a commit (revert/edit guard; #609 / ADR-021 cross-tenant "
+        "DECREASES across a commit (revert/edit guard; #609 / ADR-405 cross-tenant "
         "leak prevention)."
     )
     parser.add_argument(

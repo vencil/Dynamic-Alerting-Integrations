@@ -1,4 +1,4 @@
-"""test_waveform_compile.py — fault-waveform 編譯器（ADR-030 決策層驗證）測試。
+"""test_waveform_compile.py — fault-waveform 編譯器（ADR-109 決策層驗證）測試。
 
 Covers（設計稿 §5）:
   * 決定性：同 seed 兩次 --compile bitwise 相同 + golden fixture 釘值（跨版守門）。
@@ -602,7 +602,7 @@ def test_jitter_over_cap_rejected(tmp_path):
 
 
 def test_staleness_tail_exceeding_series_fails_loud(tmp_path):
-    """MED-2: staleness_tail >= 整條序列 → fail-loud（ADR-030 §8 第 4 道），不靜默 no-op。"""
+    """MED-2: staleness_tail >= 整條序列 → fail-loud（ADR-109 §8 第 4 道），不靜默 no-op。"""
     def mut(pack):
         pack["signatures"][0].setdefault("time_axis", {})["staleness_tail"] = "10h"
     p = _mutate_fixture(tmp_path, _DISK, mut)

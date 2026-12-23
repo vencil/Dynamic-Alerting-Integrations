@@ -257,7 +257,7 @@ describe('cicdGenerateGitHubActionsPreview — writable mounts', () => {
   it('runs every container that mounts something writable as the runner', () => {
     // Derived, not enumerated: walk every `docker run` command of both
     // deploys and apply #1495's rule to each. The shard split step mounts its
-    // scratch output dir writable (ADR-042), so this rule is live, not a
+    // scratch output dir writable (ADR-207), so this rule is live, not a
     // tripwire waiting for a first writable mount; the test after this one
     // proves it can still fire.
     for (const deploy of ['kustomize', 'helm']) {
@@ -412,7 +412,7 @@ describe('cicdGenerateFileTree', () => {
   // issue 1454 B gave `--deploy helm` a values skeleton. The two trees it
   // still promises nothing for are named in the title now, because "no
   // deployment files" is the kind of claim that goes stale silently.
-  // ⛔ Renamed again from "… for deploy=helm only" (ADR-042, #4477): the
+  // ⛔ Renamed again from "… for deploy=helm only" (ADR-207, #4477): the
   // kustomize pipeline now upgrades the chart too, with this file and the
   // committed shard list, so both deploys write it.
   it('scaffolds the helm values skeleton under either deploy', () => {
@@ -456,7 +456,7 @@ describe('cicdGenerateGitHubActionsPreview', () => {
     // than a single string: helm's apply step reads
     // environments/prod/values.yaml, and kustomize's builds
     // kustomize/overlays/prod and then upgrades the chart with that same
-    // values file (ADR-042, #4477).
+    // values file (ADR-207, #4477).
     // The two legs are held equal by
     // tests/ops/test_generated_ci_artifacts.py, which compares this output
     // against a real `run_init()` run; this one keeps the wizard's own side
@@ -733,7 +733,7 @@ describe('helm apply step pins the chart version (issue 2932)', () => {
     expect(CICD_THRESHOLD_EXPORTER_CHART_VERSION).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/);
   });
 
-  // ⛔ Was "… and only the helm preview": since ADR-042 (#4477) the kustomize
+  // ⛔ Was "… and only the helm preview": since ADR-207 (#4477) the kustomize
   // pipeline upgrades the chart after applying the committed shards, so an
   // unpinned chart there is the same defect.
   it('reaches the helm command in both previews, always pinned', () => {

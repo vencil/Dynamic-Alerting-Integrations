@@ -1,4 +1,4 @@
-"""ADR-038 §4–7：共用判決（`da-guard key-verdict`，經 `_lib_key_verdict` 讀）。
+"""ADR-205 §4–7：共用判決（`da-guard key-verdict`，經 `_lib_key_verdict` 讀）。
 
 每棵樹都用真的 da-guard 跑：判決是 Go 的（`pkg/keyverdict`），這裡釘住它對
 真實的樹給出的答案；樹到不了的分支在 `pkg/keyverdict/keyverdict_test.go`。
@@ -40,7 +40,7 @@ _ADR_TENANT = ("tenants:\n  db-a:\n"
 
 
 def test_the_adr_example(tmp_path):
-    """ADR-038「範例」那張表：判決、等級、讀取端與 disable 欄位逐列相同。"""
+    """ADR-205「範例」那張表：判決、等級、讀取端與 disable 欄位逐列相同。"""
     t = kv.judge_tree(_tree(tmp_path, {"_defaults.yaml": _ADR_DEFAULTS, "db-a.yaml": _ADR_TENANT}))
     got = {k: (v.read_by, v.verdict, v.severity, v.disable) for k, v in _by_key(t, "db-a").items()}
     assert got == {
@@ -287,7 +287,7 @@ def test_an_inherited_undeclared_state_filter_is_the_root_files_notice(tmp_path)
     assert [f.file for f in t.findings if f.key == "_state_ghost"] == ["_defaults.yaml"]
 
 
-# ── 子集模式（ADR-038 §5：一筆寫入的租戶）────────────────────────────────
+# ── 子集模式（ADR-205 §5：一筆寫入的租戶）────────────────────────────────
 
 _TWO_TENANTS = {
     "_defaults.yaml": _ADR_DEFAULTS,
@@ -323,7 +323,7 @@ def test_a_bare_string_is_not_read_as_its_characters(tmp_path):
 
 
 def test_a_profile_finding_in_a_subset_is_judged_over_the_requested_tenants(tmp_path):
-    """profile 的 `_` 鍵逐 profile 判（ADR-038 §4）：有沒有 finding 與要求了
+    """profile 的 `_` 鍵逐 profile 判（ADR-205 §4）：有沒有 finding 與要求了
     哪些租戶無關，子集只把 finding 列出的綁定租戶縮到要求的那些。profile 裡的
     `_routing*` 不進租戶的視圖，所以規則點名它、排除 db-a 也讀不到它，全樹與子集
     都報同一條。"""

@@ -1,4 +1,4 @@
-"""Python reader of the tenant-id rule ↔ the schema and the Go / portal copies (ADR-035).
+"""Python reader of the tenant-id rule ↔ the schema and the Go / portal copies (ADR-202).
 
 The rule is written once, as ``definitions.tenantId`` of
 docs/schemas/tenant-config.schema.json. Python reads it at runtime through

@@ -86,7 +86,7 @@ package config
 //     (#3378 owner ruling): it is named here, in `da-guard effective`'s
 //     not_served, and not by da-guard's value_not_served or the exporter's
 //     da_config_values_not_served. How severe a key nobody reads is belongs
-//     to ADR-038's one shared verdict — an error in a tenant file, a notice
+//     to ADR-205's one shared verdict — an error in a tenant file, a notice
 //     in a profile or a platform file — and #3016 leaves the key-name
 //     judgement with that verdict alone; a second, uniform error here would
 //     contradict it for the profile and platform layers.
@@ -106,7 +106,7 @@ package config
 //
 //     ⛔ Like unconsumed, NOT one of the reasons ValueNotServedAsWritten
 //     selects: not da-guard's value_not_served, not the exporter's
-//     da_config_values_not_served. How severe it is belongs to ADR-038's
+//     da_config_values_not_served. How severe it is belongs to ADR-205's
 //     shared verdict, not a uniform error here
 //     (TestValueNotServedAsWritten_NotProfileNotFilled pins it).
 //
@@ -259,7 +259,7 @@ func RootDecodedKeys() map[string]bool {
 }
 
 // topLevelReadElsewhere (reserved_keys_gen.go, from the reserved-key
-// registry; ADR-038) are the `_`-prefixed keys another reader takes from the
+// registry; ADR-205) are the `_`-prefixed keys another reader takes from the
 // top level of a defaults file: the route generator's `_routing_defaults` /
 // `_routing_enforced`, the custom-alert compiler's `_custom_alerts`, and
 // Policy-as-Code's `_policies` (moved from internal/guard).
@@ -362,7 +362,7 @@ type rejectRecorder struct {
 	// that no row phase claimed: a `disable` of a key the resolver would not
 	// read anyway (a misspelt key). Not a NotServed reason — `disable` asks
 	// for no row — so it stays out of byTenant; ValuesNotServedAndDisabled
-	// hands it to the exporter's keys-unread line (ADR-038 §11).
+	// hands it to the exporter's keys-unread line (ADR-205 §11).
 	disabledUnclaimed map[string]map[string]bool
 }
 
@@ -467,7 +467,7 @@ func (r *rejectRecorder) noteUnclaimed(tenant string, overrides map[string]Sched
 // both select with it.
 //
 // ⛔ NOT unconsumed (owner ruling): a value no row phase reads is a
-// key nobody reads, and how severe that is belongs to ADR-038's one shared
+// key nobody reads, and how severe that is belongs to ADR-205's one shared
 // verdict — an error in a tenant file, a notice in a profile or a platform
 // file; #3016 keeps the key-name judgement in that verdict alone. Selecting
 // unconsumed here would make it a uniform error (value_not_served) and a
@@ -604,7 +604,7 @@ func (c *ThresholdConfig) ValuesNotServed(now time.Time) map[string]map[string]s
 // switched off in every window that no row phase reads (sorted canonical
 // keys): a `disable` that switches nothing off because nothing reads the
 // key, which ValuesNotServed leaves out (`disable` asks for no row). The
-// exporter states them in its keys-unread line (ADR-038 §11), the one place
+// exporter states them in its keys-unread line (ADR-205 §11), the one place
 // besides the shared key verdict's disable_noop that says so.
 func (c *ThresholdConfig) ValuesNotServedAndDisabled(now time.Time) (map[string]map[string]string, map[string][]string) {
 	rec := &rejectRecorder{}

@@ -719,8 +719,8 @@ class TestProfilesExtended:
 
     def test_profile_row_judges_no_key_names(self):
         """A `_` key in a profile is not this row's to judge (#3042): the
-        shared key verdict is (ADR-038 §11; the `routes` row). Neither
-        `_custom_alerts` — read in a profile (ADR-024 §3) — nor a key the
+        shared key verdict is (ADR-205 §11; the `routes` row). Neither
+        `_custom_alerts` — read in a profile (ADR-105 §3) — nor a key the
         registry does not list makes the row WARN."""
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "_profiles.yaml"), "w", encoding="utf-8") as f:
@@ -1674,7 +1674,7 @@ class TestUnreadableInputIsNeverOurBug:
         ("syntax-error", b"tenants:\n  db_a: [1\n"),
         # Past yaml.v3's 10,000-level limit (parse-tree's syntax_error,
         # "exceeded max depth"): the 520 levels PyYAML could not read are read
-        # since ADR-036 step 4. Flow style: 24 kB, not the ~144 MB a block
+        # since ADR-203 step 4. Flow style: 24 kB, not the ~144 MB a block
         # mapping that deep takes.
         ("deeply-nested",
          b"tenants:\n  db_a:\n    x: " + b"[" * 12000 + b"]" * 12000 + b"\n"),
@@ -2185,7 +2185,7 @@ class TestTheRoutesRowAdvisesOnWhatBlockedIt:
 
     def test_a_misspelt_key_is_named_by_the_key_verdict_only(self, tmp_path,
                                                              capsys, cli_argv):
-        """ADR-038 §11 (#3016): a misspelt key is the shared key verdict's.
+        """ADR-205 §11 (#3016): a misspelt key is the shared key verdict's.
         The retired `unknown key … not in defaults` wording does not come
         back; the routes row, which is `generate-routes --validate`, FAILs
         with the verdict's `unread … (no_row)` line (#3873: no other row
@@ -2447,7 +2447,7 @@ class TestTenantIdParity:
         assert 'tenant "db-m"' in " ".join(r["details"]), r
 
     def test_a_null_key_makes_the_file_unexamined_not_a_duplicate(self, tmp_path):
-        """ADR-036 step 4 (#2906): a null key is parse-tree's `null_key` —
+        """ADR-203 step 4 (#2906): a null key is parse-tree's `null_key` —
         the file cannot be read, so it declares nothing (never a duplicate
         `None`), and the row says which files it did not examine."""
         d = self._tree(tmp_path, {
@@ -2771,7 +2771,7 @@ _CARRIER_ORACLE = json.loads(pathlib.Path(
 
 #: Oracle rows where this row's verdict differs from the exporter's, each for
 #: a reason that is not the value rule (#1414) and predates it. None since
-#: ADR-036 step 6 (#3206): the rows that FAILed here while the exporter
+#: ADR-203 step 6 (#3206): the rows that FAILed here while the exporter
 #: accepted (a duplicate key anywhere, several documents — refused by `da-guard
 #: parse-tree`, through which conf.d is read since step 4, #2906) are refused
 #: by the exporter too, so the oracle says `dropped` for them.

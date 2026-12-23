@@ -88,12 +88,12 @@ type docYAMLBlock struct {
 // rewrite the record. That exclusion was reversed deliberately, for two
 // reasons:
 //
-//   - The concrete case that motivated it is gone: ADR-017's L0 sample does
+//   - The concrete case that motivated it is gone: ADR-201's L0 sample does
 //     not nest `_routing:` inside `defaults:`. Nothing in
 //     docs/adr/ is now knowingly broken, so keeping the exclusion buys no
 //     protection from churn — it only hides the next one.
 //   - The premise does not survive contact with what these samples are.
-//     ADR-017's block is not a sketch of a rejected alternative; it is
+//     ADR-201's block is not a sketch of a rejected alternative; it is
 //     labelled `# L0 _defaults.yaml` and shows the shipping inheritance
 //     model. A reader copies it exactly as they would copy the
 //     platform-engineer guide. "Historical record" protects the DECISION and

@@ -1,6 +1,6 @@
 package main
 
-// write.go — `da-guard write` (ADR-036 §2 "寫 conf.d 檔：只有 Go 一個寫者",
+// write.go — `da-guard write` (ADR-203 §2 "寫 conf.d 檔：只有 Go 一個寫者",
 // step 10): how a Python tool changes conf.d (tenant-api, the other Go
 // writer, shares pkg/confedit). A Python tool decides what to change from
 // the parse result and hands that intent here; da-guard edits the node trees
@@ -38,7 +38,7 @@ package main
 //     edited as an empty one, its comments written back first;
 //   - every op applies, on the node tree and on the parse result;
 //   - the re-encode keeps every node outside the edit as it was written
-//     (confedit.Verify, ADR-036 §4);
+//     (confedit.Verify, ADR-203 §4);
 //   - in the tree with the whole batch in place (a move: its source gone,
 //     its bytes at the target), the file's tree-mode entry has readers, role
 //     config, no problem and no verdict, and its content equals the
@@ -384,7 +384,7 @@ func parseWriteFlags(cmd string, args []string, errOut io.Writer) (*writeFlags, 
 
 func writeUsage(cmd string, fs *flag.FlagSet, errOut io.Writer) {
 	fmt.Fprintf(errOut, "Usage: %s %s --config-dir <dir> --input <file|-> [--dry-run] [--json]\n", programName, cmd)
-	fmt.Fprintf(errOut, "Change conf.d files in one batch, judged once; written only when every file passes (a write that stops part-way is partial_write) (ADR-036 §2, §4).\n\n"+
+	fmt.Fprintf(errOut, "Change conf.d files in one batch, judged once; written only when every file passes (a write that stops part-way is partial_write) (ADR-203 §2, §4).\n\n"+
 		"Input: {\"files\": [<entry>, ...]}, each path once (a move's source counts), each entry one of:\n"+
 		"  {\"path\": <rel>, \"ops\": [<op>, ...]}   edit an existing file: its ops applied in order\n"+
 		"  {\"path\": <rel>, \"create\": <value>, \"head_comment\": <text>, \"foot_comment\": <text>}\n"+

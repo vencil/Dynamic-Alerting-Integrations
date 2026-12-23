@@ -129,7 +129,7 @@ export async function runToolSmokeChecks(
   await expect(page.locator('#error'), 'the loader error banner is shown').toBeHidden();
 
   // A `dark:` class: Tailwind's darkMode never matches, so the class is
-  // silently inert — fail here instead (ADR-015). The build already fails on
+  // silently inert — fail here instead (ADR-500). The build already fails on
   // such a rule; this checks the CSS the page actually loaded.
   const { tailwindRan, neverMatching } = await tailwindGeneratedRules(page);
   // No `--tw-` rule means dist/tailwind.css never loaded: an empty list would
@@ -137,7 +137,7 @@ export async function runToolSmokeChecks(
   expect(tailwindRan, 'no Tailwind CSS on the page: the :not(*) scan measured nothing').toBe(true);
   expect(
     neverMatching,
-    'Tailwind generated `:not(*)` rules: a `dark:` class reached the page (ADR-015)'
+    'Tailwind generated `:not(*)` rules: a `dark:` class reached the page (ADR-500)'
   ).toEqual([]);
 
   if (skipA11y) return;

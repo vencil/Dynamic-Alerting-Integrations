@@ -241,7 +241,7 @@ hooks:
   evidence:
     workflow: .github/workflows/ci.yml
     job: lint-rule-packs
-    note: Runs `python scripts/tools/dx/gen_tenant_id_json.py --check` (HARD gate, ADR-035).
+    note: Runs `python scripts/tools/dx/gen_tenant_id_json.py --check` (HARD gate, ADR-202).
 - id: am-duration-json-check
   category: a
   evidence:

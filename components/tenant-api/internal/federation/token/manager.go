@@ -1,4 +1,4 @@
-// Package token implements federation-token issuance for ADR-020
+// Package token implements federation-token issuance for ADR-404
 // (Tenant Federation — Label-Injection Proxy over Self-Built Endpoint).
 //
 // A federation token is a short-lived (default 4h) RS256-signed JWT a
@@ -8,7 +8,7 @@
 // signature with the public half of the key and never call back here, so
 // verification is fully stateless.
 //
-// Storage (ADR-020 §Token):
+// Storage (ADR-404 §Token):
 //   - Token Records are operational state — machine-written on every
 //     issuance, high churn. The production store is a shared Kubernetes
 //     ConfigMap (configmap_store.go) so tenant-api stays stateless and
@@ -40,7 +40,7 @@ import (
 )
 
 // DefaultTTL is the federation-token lifetime when none is configured.
-// ADR-020 §Token fixes 4h as the balance point between "short
+// ADR-404 §Token fixes 4h as the balance point between "short
 // enough that the absence of a revocation list is acceptable" and
 // "long enough that re-signing is not operationally painful".
 const DefaultTTL = 4 * time.Hour
@@ -53,25 +53,25 @@ const issuer = "tenant-api"
 // single audience lets a verifier reject a token replayed against a
 // DIFFERENT plane that happens to trust the same signing key — so a
 // metrics-proxy token cannot be presented to the logs plane and vice
-// versa (cross-plane replay). ADR-020 §Token / ADR-021 §Token.
+// versa (cross-plane replay). ADR-404 §Token / ADR-405 §Token.
 type Capability string
 
 const (
-	// CapMetrics is the original metrics-federation plane (ADR-020). Its
+	// CapMetrics is the original metrics-federation plane (ADR-404). Its
 	// audience is unchanged and it carries NO account_id, so existing
 	// callers are entirely unaffected (full back-compat).
 	CapMetrics Capability = "metrics"
-	// CapLogs is the tenant log-federation plane (ADR-021). Its token
+	// CapLogs is the tenant log-federation plane (ADR-405). Its token
 	// embeds the tenant's numeric account_id and binds to a distinct
 	// audience so it is only ever accepted by the logs plane.
 	CapLogs Capability = "logs"
 )
 
 // audienceMetrics is the `aud` of a metrics-plane token. UNCHANGED from
-// ADR-020 — existing verifiers and callers keep working verbatim.
+// ADR-404 — existing verifiers and callers keep working verbatim.
 const audienceMetrics = "tenant-federation"
 
-// audienceLogs is the `aud` of a logs-plane token (ADR-021). A distinct
+// audienceLogs is the `aud` of a logs-plane token (ADR-405). A distinct
 // audience keeps a logs token from being replayed against the metrics
 // proxy (and the reverse).
 const audienceLogs = "tenant-federation-logs"
@@ -100,7 +100,7 @@ const tokenIDPrefix = "ftk_"
 // line of the derived revoked.txt (#1235 / TRK-349).
 //
 // revoked.txt is read by two independently-implemented consumers — the
-// gateway Lua filter and the ADR-028 reconciler — which previously used
+// gateway Lua filter and the ADR-406 reconciler — which previously used
 // different line/whitespace semantics and could therefore derive different
 // token sets from the same file. All three sides now hold the same
 // pattern; this constant is the writer's copy, and it is what keeps a
@@ -187,14 +187,14 @@ func (e *MintRateLimitedError) RetryAfter() time.Duration { return e.Wait }
 // Claims is the JWT payload of a federation token.
 //
 // TenantID and TokenID are the cross-component contract fixed by
-// ADR-020 §Token: the proxy reads TenantID to inject
+// ADR-404 §Token: the proxy reads TenantID to inject
 // {tenant_id="<X>"} into every selector, and the API gateway reads
 // TokenID as the per-token rate-limit key.
 //
-// AccountID is the ADR-021 addition: the tenant's numeric log-partition
+// AccountID is the ADR-405 addition: the tenant's numeric log-partition
 // id, embedded ONLY in a logs-plane token (Capability == CapLogs). It is
 // `omitempty` so a metrics-plane token serialises byte-identically to the
-// pre-ADR-021 shape — a metrics verifier never sees the field. The logs
+// pre-ADR-405 shape — a metrics verifier never sees the field. The logs
 // gateway reads it as the VictoriaLogs AccountID header.
 type Claims struct {
 	TenantID  string `json:"tenant_id"`
@@ -207,7 +207,7 @@ type Claims struct {
 // JWT itself is never stored — only what GET needs to list issued
 // tokens and DELETE needs to identify one. TokenID is the public handle.
 //
-// Capability and AccountID (ADR-021) are both `omitempty`: a metrics-plane
+// Capability and AccountID (ADR-405) are both `omitempty`: a metrics-plane
 // record serialises exactly as before, so records written by an older
 // binary round-trip unchanged. Capability defaults to metrics on read when
 // absent; AccountID is meaningful only on a logs-plane record.
@@ -269,19 +269,19 @@ func NewManagerWithKey(key *rsa.PrivateKey, store *ConfigMapStore, ttl time.Dura
 func (m *Manager) TTL() time.Duration { return m.ttl }
 
 // Issue mints a signed metrics-plane federation JWT for tenantID and
-// persists its Record (ADR-020). issuedBy is the operator email (audit
+// persists its Record (ADR-404). issuedBy is the operator email (audit
 // trail); description is an optional free-text label. The returned token
 // string is the compact-serialised JWT — tenant-api does not store it and
 // cannot re-display it, so the caller must surface it to the operator
 // once.
 //
-// This is the unchanged ADR-020 entry point: metrics audience, no
+// This is the unchanged ADR-404 entry point: metrics audience, no
 // account_id. Logs-plane issuance goes through IssueLogs.
 func (m *Manager) Issue(tenantID, issuedBy, description string) (string, Record, error) {
 	return m.issue(tenantID, issuedBy, description, CapMetrics, 0)
 }
 
-// IssueLogs mints a signed LOGS-plane federation JWT for tenantID (ADR-021)
+// IssueLogs mints a signed LOGS-plane federation JWT for tenantID (ADR-405)
 // with the tenant's numeric accountID embedded as the `account_id` claim
 // and the logs audience. The caller (the handler) resolves accountID via
 // the account.Allocator BEFORE calling this — keeping AccountID allocation
@@ -324,13 +324,13 @@ func (m *Manager) issue(tenantID, issuedBy, description string, capability Capab
 		},
 	}
 	// account_id is logs-plane only — omitempty keeps a metrics token's
-	// serialised payload byte-identical to the pre-ADR-021 shape.
+	// serialised payload byte-identical to the pre-ADR-405 shape.
 	if capability == CapLogs {
 		claims.AccountID = accountID
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	// Stamp the key id so the gateway verifier selects the right JWKS key
-	// by `kid` rather than trying every key (ADR-020 §Token).
+	// by `kid` rather than trying every key (ADR-404 §Token).
 	tok.Header["kid"] = m.kid
 	signed, err := tok.SignedString(m.key)
 	if err != nil {
@@ -381,7 +381,7 @@ func (m *Manager) Get(tokenID string) (Record, bool, error) {
 }
 
 // Delete revokes a token: it removes the bookkeeping Record and adds
-// the token id to the revoked set (ADR-020 §Token). expiresAt is
+// the token id to the revoked set (ADR-404 §Token). expiresAt is
 // the token's JWT expiry — the revoked entry self-prunes once past it.
 // Reports whether a record was present.
 func (m *Manager) Delete(tokenID string, expiresAt time.Time) (bool, error) {

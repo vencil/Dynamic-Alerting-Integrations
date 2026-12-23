@@ -15,7 +15,7 @@ purpose: |
     Lint a parsed tenant config (yaml-parser.js parseTenantYaml — ⛔ not
     parseYaml, see "Thresholds" below) against the validation constants
     (RECEIVER_TYPES / TIMING_GUARDRAILS) + DOMAIN_POLICIES; no key
-    name is judged here (ADR-038 §11). Returns
+    name is judged here (ADR-205 §11). Returns
     {issues: [{level, field, msg}]}.
 
   isFiring(current, threshold, inverted)
@@ -62,7 +62,7 @@ purpose: |
     the exporter does instead, which differs for a `_critical` key.
 
   resolveRoutingLayers(config)
-    Apply the four-layer routing model (ADR-007): L1 platform
+    Apply the four-layer routing model (ADR-104): L1 platform
     defaults → L2 routing profile → L3 tenant override → L4 platform-
     enforced. Returns {layers: [...], resolved: <final>}.
 
@@ -123,7 +123,7 @@ function generateSampleYaml(selectedPacks, withProfile) {
     // Declared keys belong in the starter template too — #1321 is about
     // discoverability, and a template that silently omits them teaches the
     // reader they do not exist. ⛔ Emitted COMMENTED, never with a live value:
-    // the platform asserts no number for these, and ADR-030's blind-write
+    // the platform asserts no number for these, and ADR-109's blind-write
     // library measured several of the reference figures false-alarming on
     // benign load (#1176). Same rule the `<tenant>.yaml` generators follow.
     if (declared.length > 0) {
@@ -217,7 +217,7 @@ function validateConfig(config, selectedPacks) {
           msg: t(`閾值 ${numVal} < 0，無效`, `Threshold ${numVal} < 0, invalid`) });
       }
     }
-    // ADR-038 §11: whether a key is read is the shared key verdict's (CI's
+    // ADR-205 §11: whether a key is read is the shared key verdict's (CI's
     // validate-config, `da-tools explain-keys`, tenant-api's write gate), not
     // this page's — it judges no key name. A declared key still gets its
     // calibration note: that is about the value, not about the name.

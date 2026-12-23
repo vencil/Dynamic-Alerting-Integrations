@@ -27,7 +27,7 @@
 {{- end -}}
 
 {{- /*
-  ADR-042: the assembler's ConfigMap list (`thresholdConfig.configMaps`,
+  ADR-207: the assembler's ConfigMap list (`thresholdConfig.configMaps`,
   written by `da-guard confd-split` as values.yaml), the only source of the
   conf.d tree: this chart renders no ConfigMap. Returned as a JSON array so
   every reader takes the list from ONE guard. Refused: an empty list (the
@@ -87,7 +87,7 @@ projected:
 {{- end -}}
 
 {{- /*
-  ADR-042 §Decision item 7: "true" when the shard-owner init container, its
+  ADR-207 §Decision item 7: "true" when the shard-owner init container, its
   ServiceAccount and Role render.
 */ -}}
 {{- define "threshold-exporter.shardOwner" -}}

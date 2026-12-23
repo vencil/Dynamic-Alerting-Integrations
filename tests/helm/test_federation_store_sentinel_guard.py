@@ -291,7 +291,7 @@ def test_the_rendered_sentinel_key_is_always_a_string(key: str) -> None:
 @_needs_helm
 def test_the_producer_refuses_a_sentinel_aimed_at_a_runtime_key() -> None:
     """The load-bearing guard. Setting the sentinel to a runtime key would make
-    every upgrade reset the live token store — the ADR-028 un-revoke, caused by
+    every upgrade reset the live token store — the ADR-406 un-revoke, caused by
     the upgrade itself. A comment is not a control, so the render aborts."""
     for key in ("store.json", "revoked.txt"):
         err = _render_fails(_PRODUCER, "federation.enabled=true", f"federation.store.sentinelKey={key}")

@@ -7,7 +7,7 @@ value, and the suite had no numeric or bool-looking tenant id anywhere — a
 key-only change passed the whole suite while policy exclusion regressed.
 Each test here names what it pins; what a written file holds is read back as
 the exporter reads it, through `da-guard parse-tree` (`tests/_exporter_reading.py`,
-ADR-036 §12); the Go half of the spelling table is
+ADR-203 §12); the Go half of the spelling table is
 components/threshold-exporter/app/pkg/config/tenant_id_spelling_parity_test.go, the platform overlay
 rows are in tests/shared/platform_tenant_overlay_matrix.json.
 """
@@ -29,7 +29,7 @@ TOOLS = REPO_ROOT / "scripts" / "tools"
 import _grar_parse  # noqa: E402
 import _lib_tenant_values  # noqa: E402
 from _exporter_reading import exporter_reading  # noqa: E402  (#3206)
-from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035)
+from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-202)
 import check_routing_profiles as crp  # noqa: E402
 import da_assembler  # noqa: E402
 import deprecate_rule  # noqa: E402
@@ -68,7 +68,7 @@ def test_route_generation_emits_the_ids_as_written(tmp_path):
          "--config-dir", str(d), "--output-alertmanager", "--dry-run"],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     assert p.returncode == 0, p.stderr[-2000:]
-    # ADR-035: a DNS-1123 id (`0x1F` would refuse the whole tree).
+    # ADR-202: a DNS-1123 id (`0x1F` would refuse the whole tree).
     for tid in ("010", "0x1f", "yes"):
         assert f'tenant="{tid}"' in p.stdout, (tid, p.stdout)
         assert f"https://hook.example/{tid}" in p.stdout, (tid, p.stdout)
@@ -221,7 +221,7 @@ def test_a_map_tag_on_a_sequence_keeps_policy_engine_at_rc_2(tmp_path, capsys):
     assert "(tag_not_allowed: " in err.getvalue(), err.getvalue()
 
 
-# A file `da-guard parse-tree` refuses (duplicate_key). Since ADR-036 step 4
+# A file `da-guard parse-tree` refuses (duplicate_key). Since ADR-203 step 4
 # (#2906) every reader here reads parse-tree; the trailing TAB the pure-Python
 # parser refused before is read by yaml.v3.
 _UNREADABLE_TENANT = "tenants:\n  tx:\n    cpu: 80\n    cpu: 90\n"
@@ -310,7 +310,7 @@ _ASSEMBLER_CTRL_ON_MAIN = (
 
 def _as_text(path: Path):
     """Re-read a written file the way the exporter reads it
-    (`da-guard parse-tree`, ADR-036 §12)."""
+    (`da-guard parse-tree`, ADR-203 §12)."""
     return exporter_reading(path.read_text(encoding="utf-8"), rel=path.name)
 
 
@@ -486,7 +486,7 @@ def _assemble(tmp_path: Path, name: str, keys, rc: int = 0) -> Path:
 def test_da_assembler_renders_the_tenant_ids_as_written(tmp_path):
     """Before #2216: `010:` in the CR rendered as `tenants:\\n  8:`. Quoted,
     each id is the same text to Kubernetes and to the CR, and is written
-    as written — each a valid tenant id (ADR-035)."""
+    as written — each a valid tenant id (ADR-202)."""
     ids = ("010", "yes", "0x1f")
     got = _as_text(_assemble(tmp_path, "t", tuple(f'"{t}"' for t in ids)))
     assert got == {"tenants": {t: {"mysql_connection_usage_percent": "70",
@@ -498,11 +498,11 @@ def test_da_assembler_renders_the_tenant_ids_as_written(tmp_path):
 @pytest.mark.parametrize("tid", ["0x1F", "1_000"])
 def test_da_assembler_refuses_a_quoted_id_that_is_no_tenant_id(tmp_path, caplog, tid):
     """#3206: quoted, `0x1F` / `1_000` read the same to Kubernetes and the CR,
-    but are no tenant id (ADR-035: a DNS-1123 label) — written, the route
+    but are no tenant id (ADR-202: a DNS-1123 label) — written, the route
     generator would refuse the whole tree. rc 2, nothing written."""
     out = _assemble(tmp_path, "t", (f'"{tid}"',), rc=2)
     assert not out.exists()
-    assert f"{tid!r} is not a valid tenant id (ADR-035" in caplog.text, caplog.text
+    assert f"{tid!r} is not a valid tenant id (ADR-202" in caplog.text, caplog.text
 
 
 @pytest.mark.usefixtures("da_crdecode_env")
@@ -534,7 +534,7 @@ def test_da_assembler_ctrl_output_is_what_main_wrote(tmp_path):
 def test_da_assembler_keeps_every_matrix_spelling(tmp_path, row):
     """Each spelling either renders as the exporter reads it (Kubernetes
     reads the same text, a valid tenant id), or — when Kubernetes reads
-    another id (da-crdecode, #2476), or the id is no tenant id (ADR-035,
+    another id (da-crdecode, #2476), or the id is no tenant id (ADR-202,
     #3206) — is refused, nothing written."""
     cr = tmp_path / "cr.yaml"
     cr.write_text(_cr("m", f'    {row["source"]}:\n      container_cpu: "2"\n'),
@@ -948,7 +948,7 @@ def test_md_yaml_drift_judges_each_tenant_body(tmp_path, capsys, variant):
 
 
 def _state_show_json(d: Path, records: dict) -> Path:
-    """The `tenant-api state show --from <dir>` JSON of *records* (ADR-036
+    """The `tenant-api state show --from <dir>` JSON of *records* (ADR-203
     §12: the tools read the state as tenant-api reads it). The binary is the
     `tenant_api_env` fixture's ($TENANT_API_BINARY)."""
     import subprocess
@@ -961,7 +961,7 @@ def _state_show_json(d: Path, records: dict) -> Path:
 
 
 def _ids_custom_groups(d, spell):
-    # #2883 / ADR-036 §12: groups are what tenant-api's `state show` makes of
+    # #2883 / ADR-203 §12: groups are what tenant-api's `state show` makes of
     # the state store's record.
     import generate_tenant_metadata as m
     import _lib_tenant_state as lts
@@ -991,7 +991,7 @@ def _retire_namespaces(d, spell):
 
 def test_retire_drift_reads_a_quoted_namespace_label_as_its_text(tmp_path):
     """The namespaces manifest is read as kubectl reads it (da-crdecode,
-    ADR-036 §12, #3206): a quoted `instance: '010'` is the tenant "010"."""
+    ADR-203 §12, #3206): a quoted `instance: '010'` is the tenant "010"."""
     assert _retire_namespaces(tmp_path, _ID_SPELLINGS["QUOTED"]) == {"010"}
 
 
@@ -1031,7 +1031,7 @@ def test_offboard_finds_a_reference_written_as_a_list_value(
 def test_offboard_finds_a_group_member_written_as_a_list_value(tmp_path, capsys, tenant_api_env, variant):
     """`members: [010]` in the state store's `_groups.yaml` names tenant
     "010" (#2216); groups are read from the state store since #2883, as
-    tenant-api reads them (`state show`, ADR-036 §12)."""
+    tenant-api reads them (`state show`, ADR-203 §12)."""
     import offboard_tenant as ot
     import _lib_tenant_state as lts
     st = lts.load_state_file(_state_show_json(tmp_path, {"_groups.yaml": "groups:\n  g1:\n    members: [{id}]\n".format(

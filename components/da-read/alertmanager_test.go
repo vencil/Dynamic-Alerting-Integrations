@@ -121,7 +121,7 @@ func TestKeepsOnlyTheWrittenKeys(t *testing.T) {
 	}
 }
 
-// ADR-036 §12's example: `match: {tenant: 010}` is the string "010" to
+// ADR-203 §12's example: `match: {tenant: 010}` is the string "010" to
 // Alertmanager's loader (the field is a string, and yaml.v2 takes the text);
 // read the Kubernetes way (sigs.k8s.io/yaml.YAMLToJSON, da-crdecode) the same
 // text is the number 8 — threshold-exporter's

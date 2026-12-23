@@ -110,7 +110,7 @@ func TestPartitionOwnersFollowAReload(t *testing.T) {
 	}
 }
 
-// ADR-040: `_partition_owners` is not read in a profile — every tenant bound
+// ADR-110: `_partition_owners` is not read in a profile — every tenant bound
 // to it would hand the same partitions away, each serving rows for a
 // database it may not scrape. A root platform file's `tenants:` entry for
 // one tenant is still read.

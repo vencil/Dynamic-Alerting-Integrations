@@ -59,7 +59,7 @@ def test_an_indented_version_heading_inside_groups_is_flagged():
     '#     expires: "2026-04-01T00:00:00Z"   # ISO 8601, optional',
     "# Rule Pack: Tenant Exporter Liveness (#869) — always-on",
     "# 相關：#1176（precision 校準）",
-    "# ADR-024 §8 lifecycle",
+    "# ADR-105 §8 lifecycle",
     "# Micrometer JvmThreadMetrics.java 在 v1.0.0／v1.0.11／v1.1.0 各 tag 的內容",
     "#   PRE-EDIT rule, and the process stays Up.",
     "# PRE: the value before the edit",

@@ -198,7 +198,7 @@ reason = "writes a TemporaryDirectory that `_served_written` removes after one `
 [[exemption]]
 lint = "threshold-reachability"
 path = "scripts/tools/ops/config_diff.py"
-reason = "READS `_` files (through `da-guard parse-tree`) and writes no conf.d; the census hit is RENDERED_CARRIERS, the table mapping the top-level key name `defaults` to the render that reads it (ADR-037 §3)"
+reason = "READS `_` files (through `da-guard parse-tree`) and writes no conf.d; the census hit is RENDERED_CARRIERS, the table mapping the top-level key name `defaults` to the render that reads it (ADR-204 §3)"
 
 [[exemption]]
 lint = "threshold-reachability"

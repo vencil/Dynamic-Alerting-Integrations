@@ -104,7 +104,7 @@ jobs:
 
       # ── Advisory checks (#5052): findings are rc 0 + annotations (see the
       # header). `!cancelled()` so a red step above does not hide them. ──────
-      # ADR-019 Layer 3: soft-warn by design (no `--strict`), not a rollout
+      # ADR-501 Layer 3: soft-warn by design (no `--strict`), not a rollout
       # phase. pyyaml: generate_planning_index, which the lint imports, reads
       # frontmatter.
       - name: Install dependencies (advisory planning check)

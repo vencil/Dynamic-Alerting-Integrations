@@ -114,7 +114,7 @@ func MarshalConfig(cfg *ViewsConfig) ([]byte, error) {
 
 // ParseConfig parses a _views.yaml document.
 //
-// ⛔ parse-tree's verdict first (ADR-036 §7 step 7, #3206; confd.Judge): the
+// ⛔ parse-tree's verdict first (ADR-203 §7 step 7, #3206; confd.Judge): the
 // record came from conf.d/_views.yaml (statemigrate imports it verbatim) or
 // from MarshalConfig, and a document parse-tree refuses — a second document,
 // even an empty one, a `!!binary` or `!` tag, a null key — is a parse error

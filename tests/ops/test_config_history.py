@@ -1843,7 +1843,7 @@ def test_size_is_the_files_bytes_not_its_characters(tmp_path):
 
 
 class TestHierarchicalConfD:
-    """ADR-016 allows a conf.d in sub-directories and the exporter reads the
+    """ADR-200 allows a conf.d in sub-directories and the exporter reads the
     whole tree. A snapshot holds every file, named by its path relative to
     --config-dir; its copy in `snap-N/` is kept at that same path, so a
     top-level file keeps the place every snapshot before gave it. Before, only the top level was kept: a change

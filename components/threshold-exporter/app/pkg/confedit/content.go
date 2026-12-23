@@ -1,6 +1,6 @@
 package confedit
 
-// The read-back's other side (ADR-036 §2): a file's parse result
+// The read-back's other side (ADR-203 §2): a file's parse result
 // (parsetree.Content) with an edit applied, computed without yaml.v3 — the
 // writer then reads the text it would write with parse-tree and requires the
 // two to be equal. An edit on the node tree that a `<<` merge or an alias

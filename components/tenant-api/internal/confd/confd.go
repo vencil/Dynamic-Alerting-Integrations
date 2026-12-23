@@ -12,7 +12,7 @@
 //
 // ⛔ THE NAME RULE IS NOT HERE. "Is this name a tenant file, and for which
 // id" is confdname.TenantNamedBy (threshold-exporter's pkg/confdname), the
-// one Go copy the exporter's walker and da-guard use too (ADR-036 §7 step 9,
+// one Go copy the exporter's walker and da-guard use too (ADR-203 §7 step 9,
 // #3206). This package composes it; it does not restate it. Its properties
 // that tenant-api relies on — the extension is matched in any case (#1537:
 // the exporter reads `upper.YAML`, and a tenant-api that rejected it left a

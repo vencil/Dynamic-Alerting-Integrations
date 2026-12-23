@@ -23,15 +23,15 @@ Pre-check 項目:
   3. 列出此 tenant 的所有已設定指標
   4. 檢查是否有 custom_ 前綴的規則引用此 tenant
   5. tenant-api state store 的引用（--state）：群組成員、views 的 filters、
-     federation 子集；AccountID 配發只列為資訊（永不回收，ADR-021）。
+     federation 子集；AccountID 配發只列為資訊（永不回收，ADR-405）。
      工具不寫 state store，只印出要呼叫的 tenant-api API。--state 收
-     `tenant-api state show` 印出的 JSON（ADR-036 §12：紀錄由 tenant-api 自己的
+     `tenant-api state show` 印出的 JSON（ADR-203 §12：紀錄由 tenant-api 自己的
      解析函式讀；舊的 ConfigMap／state 目錄輸入一律拒收並附取得 JSON 的指令）。
      沒給 --state，或用到的紀錄（groups、views、該租戶的 subset）帶 problem
      （tenant-api 無法使用）時標為「未判定」並點名，--execute 需另加
      --skip-state-check 才執行；帶 problem 的紀錄絕不當成空。
 
-讀取（ADR-036 §2，#2906）：哪些檔、每個檔的內容一律取自 `da-guard parse-tree`
+讀取（ADR-203 §2，#2906）：哪些檔、每個檔的內容一律取自 `da-guard parse-tree`
 （yaml.v3 的讀法），不經 PyYAML。要刪的檔是 parse-tree 選到的租戶檔裡（任何深度，exporter 遞迴讀整棵樹），`tenants:`
 宣告了這個 tenant 的每一個（檔名帶著它、卻沒宣告它的檔不算）（#3206：同一租戶由兩個
 檔宣告時兩個都刪，否則租戶仍被服務），而且每一個都恰好只宣告這個 tenant——另宣告了
@@ -39,14 +39,14 @@ Pre-check 項目:
 檔一律具名、擋下 --execute；沒有可用的 da-guard（`$DA_GUARD_BINARY`→`$PATH`）
 結束碼 2。
 
-刪除（ADR-036 §2，#3206 步驟 10）：只有 Go 寫 conf.d。--execute 不自己刪檔，而是把
+刪除（ADR-203 §2，#3206 步驟 10）：只有 Go 寫 conf.d。--execute 不自己刪檔，而是把
 每個要刪的檔各作一個刪除項目 `{path, delete: true}`，一批送給 `da-guard write`：它把
 每個檔當成搬移的來源判（一般檔、不是 symlink、有讀取端、parse-tree 讀得了），並以拿掉
 它們之後的整棵樹判一次（樹不能變壞：`worsens_tree`）。被拒時每個理由具名印在 stderr、
 結束碼 2，什麼都不刪。Pre-check（有沒有 --execute 都一樣）的判定包含同一批的 `--dry-run`：
 被拒同樣結束碼 2，「✅ Pre-check 通過」只在它也通過後才印。
 
-<tenant> 先經 ADR-035 的租戶 id 規則驗證：不合法時結束碼 2、點名規則，什麼都不讀不刪。
+<tenant> 先經 ADR-202 的租戶 id 規則驗證：不合法時結束碼 2、點名規則，什麼都不讀不刪。
 """
 
 import sys
@@ -65,11 +65,11 @@ from _lib_exitcodes import EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import exit_on_yaml_file_error  # noqa: E402  (#1654 unreadable YAML → rc 2, named)
-import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906: parse-tree's selection and content)
+import _lib_parse_cache  # noqa: E402  (ADR-203 §2, #2906: parse-tree's selection and content)
 import _lib_parse_tree  # noqa: E402
 import _lib_input  # noqa: E402  (#3902: --config-dir is a declared input)
-from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
-import _lib_confedit  # noqa: E402  (ADR-036 §2, #3206: only Go writes conf.d — the delete too)
+from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-202)
+import _lib_confedit  # noqa: E402  (ADR-203 §2, #3206: only Go writes conf.d — the delete too)
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 
 #: The tool name on every line `_lib_confedit.write_all_or_exit` prints.
@@ -119,7 +119,7 @@ def find_config_rel(tenant, config_dir):
 
     #1588: the carrier is found by comparing the id its NAME carries, never
     by pasting an extension onto the id (`alpha.YAML` is alpha's), and
-    exactly — not case-folded (`Alpha` is another tenant). ADR-036 §2: which
+    exactly — not case-folded (`Alpha` is another tenant). ADR-203 §2: which
     files there are, and the id each name carries (`tenant_named`), are
     parse-tree's answer (a directory named `<tenant>.yaml/` refuses the run,
     #3206).
@@ -173,7 +173,7 @@ def declared_by(path, config_dir):
 
 
 def load_all_configs(config_dir):
-    """載入 conf.d 的所有設定檔（parse-tree 選到的檔，任何深度，ADR-036 §2；鍵是
+    """載入 conf.d 的所有設定檔（parse-tree 選到的檔，任何深度，ADR-203 §2；鍵是
     root-relative 的 entry path）。
 
     Each entry is {"path", "data" (yaml.v3's values), "nodes" (parse-tree's
@@ -228,7 +228,7 @@ def _texts(nodes, *, values=False):
 
 def _mentions(tenant, texts):
     """Whether *tenant* appears in any of *texts* as a whole token: not
-    preceded or followed by a character a tenant id is made of (ADR-035:
+    preceded or followed by a character a tenant id is made of (ADR-202:
     letters, digits, ``-``). A substring test took ``t-1`` for a reference
     in a file that only names ``t-10`` (or ``t-1-replica``)."""
     pat = re.compile(r"(?<![A-Za-z0-9-])" + re.escape(tenant) + r"(?![A-Za-z0-9-])")
@@ -308,7 +308,7 @@ def _legacy_refs(tenant, state, config_dir):
 
 
 def state_keys_used(tenant):
-    """這個工具判定 tenant 的 state 引用時用到的紀錄（ADR-036 §12）：groups、
+    """這個工具判定 tenant 的 state 引用時用到的紀錄（ADR-203 §12）：groups、
     views 與該租戶的 federation 子集。federation 白名單與 AccountID 帳本不在
     其中——前者不含租戶引用，後者只列為資訊。"""
     return (KEY_GROUPS, KEY_VIEWS, subset_key(tenant))
@@ -316,7 +316,7 @@ def state_keys_used(tenant):
 
 def undetermined_state_records(tenant, state):
     """用到的紀錄中 tenant-api 無法使用的（帶 problem）：[(key, Problem)]。
-    這些紀錄的引用無法判定——絕不當成空（ADR-036 §12）。"""
+    這些紀錄的引用無法判定——絕不當成空（ADR-203 §12）。"""
     return [(k, state.problem(k)) for k in state_keys_used(tenant)
             if state.problem(k) is not None]
 
@@ -364,7 +364,7 @@ def check_state_references(tenant, state, config_dir=None):
     else:
         account = state.account_id(tenant)
         if account is not None:
-            info.append(f"AccountID 配發 {safe_label(account)}：永不回收（ADR-021），不需要也不可以清")
+            info.append(f"AccountID 配發 {safe_label(account)}：永不回收（ADR-405），不需要也不可以清")
     return refs, info
 
 
@@ -392,7 +392,7 @@ def run_precheck(tenant, config_dir, state=None, *, emit=None):
     for rel in carriers:
         config_file = str(Path(config_dir) / rel)
         report.append(f"✅ 設定檔案: {safe_label(config_file)}")
-        # ADR-036 §2: whether deleting this file offboards exactly this tenant
+        # ADR-203 §2: whether deleting this file offboards exactly this tenant
         # is parse-tree's answer — the tenants its `tenants:` declares.
         # (`find_carriers` keeps only the files that declare it.)
         declared = declared_by(config_file, config_dir)
@@ -517,7 +517,7 @@ def run_precheck(tenant, config_dir, state=None, *, emit=None):
 
 def execute_offboard(tenant, config_dir):
     """執行下架：刪除宣告 tenant 的每一個設定檔（`find_carriers`）——一批 `da-guard
-    write` 的刪除項目（ADR-036 §2），整批判一次，全部通過才刪。
+    write` 的刪除項目（ADR-203 §2），整批判一次，全部通過才刪。
 
     同一批的 `--dry-run` 是 Pre-check 的一部分（`run_precheck`）。
 
@@ -553,7 +553,7 @@ def execute_offboard(tenant, config_dir):
 
 
 @exit_on_yaml_file_error  # #1654: an unreadable YAML file → rc 2, named
-@_lib_parse_cache.exit_on_parse_tree_error  # ADR-036 §2: no usable da-guard → rc 2
+@_lib_parse_cache.exit_on_parse_tree_error  # ADR-203 §2: no usable da-guard → rc 2
 def main():
     """CLI entry point: 安全的 Tenant 下架工具。."""
     try_utf8_stdout()
@@ -580,7 +580,7 @@ def main():
                              "或用到的紀錄（groups、views、該租戶的 subset）tenant-api 無法使用")
 
     args = parser.parse_args()
-    # ADR-035: the id names a conf.d key and a file — refuse what the
+    # ADR-202: the id names a conf.d key and a file — refuse what the
     # tenant-id rule refuses before anything is read or deleted (#3206).
     if not is_valid_tenant_id(args.tenant):
         print(f"ERROR: 不合法的 tenant id {safe_label(repr(args.tenant))}"

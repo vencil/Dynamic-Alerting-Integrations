@@ -32,11 +32,11 @@ tests:
           namespace: monitoring
           deployment: tenant-api
         exp_annotations:
-          summary: tenant-api running >1 replica — single-writer invariant (ADR-023) breached at runtime
+          summary: tenant-api running >1 replica — single-writer invariant (ADR-304) breached at runtime
           description: |
             The tenant-api Deployment has more than one replica (2) by
             declared spec OR actually-running status. The write plane is a SINGLE
-            WRITER by design (ADR-023): a per-process write lock + in-memory PR
+            WRITER by design (ADR-304): a per-process write lock + in-memory PR
             tracker that do NOT coordinate across pods, so two replicas push to the
             same git working tree → tree corruption + silent data loss. The static
             guards (Helm `fail` + check_single_writer_invariant.py lint, `strategy:
@@ -48,7 +48,7 @@ tests:
             what set it — check `kubectl get events`, the GitOps app's sync history
             / an `ignoreDifferences` on replicas, and any HPA targeting tenant-api.
             This alert is ALSO the codified re-eval trigger for the deferred K8s
-            Lease (ADR-023 §Lease / #787): if multi-writer is now a real
+            Lease (ADR-304 §Lease / #787): if multi-writer is now a real
             operational need, build leader-election — do NOT raise replicaCount.
             Details: docs/api/tenant-api-hardening.md §5.7.
           runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md

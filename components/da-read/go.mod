@@ -1,4 +1,4 @@
-// da-read: reads a config file with its consumer's own loader (ADR-036 §12,
+// da-read: reads a config file with its consumer's own loader (ADR-203 §12,
 // #3206). Its own module, like tests/alertmanager-inhibit, so that the
 // prometheus/alertmanager dependency stays OUT of the two production Go
 // modules (threshold-exporter, tenant-api). Unlike that test module, this one

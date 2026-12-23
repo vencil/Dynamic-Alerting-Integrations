@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """explain_keys.py — `da-tools explain-keys`: per tenant, who reads each key and what it does.
 
-ADR-038 §9: let users check and test their own config. For each
+ADR-205 §9: let users check and test their own config. For each
 tenant of a conf.d, every key of its config is listed with
 
 * where it comes from: the layer and file of the tenant's effective config;
@@ -154,7 +154,7 @@ def _explain(conf_d: Path, tenants: list[str], at: Optional[str], binary: Option
     except (tv.DaGuardNotFoundError, tv.DaGuardError, tv.ParseFailedError) as e:
         raise ExplainError(f"da-guard: {e}") from e
     except ParseTreeError as e:
-        # The root `_policies` read (ADR-036 step 4): no usable parse-tree.
+        # The root `_policies` read (ADR-203 step 4): no usable parse-tree.
         raise ExplainError(f"da-guard parse-tree: {' '.join(str(e).split())}") from e
     except YamlFileError as e:
         raise ExplainError(str(e)) from e
@@ -257,10 +257,10 @@ def render_text(doc: dict[str, Any]) -> str:
 _HELP = {
     "description": {
         "zh": "對 conf.d 的每個租戶，逐鍵列出：來源層與檔案、哪些讀取端讀它、"
-              "依整天判的判決、`disable` 的作用與寫下的值（ADR-038 §9）。",
+              "依整天判的判決、`disable` 的作用與寫下的值（ADR-205 §9）。",
         "en": "For each tenant of a conf.d, list every key of its config: where it comes "
               "from, which readers read it, the verdict over the whole UTC day, what a "
-              "`disable` does and the value as written (ADR-038 §9).",
+              "`disable` does and the value as written (ADR-205 §9).",
     },
     "epilog": {
         "zh": "結束碼：0 完成（--assert 時結果相符）、1 --assert 不符、2 呼叫錯誤（--config-dir "

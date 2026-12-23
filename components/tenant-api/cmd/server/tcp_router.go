@@ -1,6 +1,6 @@
 package main
 
-// The TCP plane (ADR-027 §2, §3, §9 item 1).
+// The TCP plane (ADR-305 §2, §3, §9 item 1).
 //
 // The network listener carries no identity. It serves exactly three paths —
 // /health, /ready and /metrics, matched exactly (no trailing slash, nothing
@@ -56,7 +56,7 @@ func refuseIdentityHeaders(names []string) func(http.Handler) http.Handler {
 				if _, present := r.Header[h]; present {
 					handler.WriteJSONError(w, r, http.StatusBadRequest,
 						"identity header "+h+" is not accepted on the network listener: "+
-							"the API is served only behind the same pod's oauth2-proxy (ADR-027 §2)")
+							"the API is served only behind the same pod's oauth2-proxy (ADR-305 §2)")
 					return
 				}
 			}

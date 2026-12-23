@@ -1,4 +1,4 @@
--- federation-gateway LogsQL result cap (ADR-021 §查詢端點白名單).
+-- federation-gateway LogsQL result cap (ADR-405 §查詢端點白名單).
 -- Rendered from the Helm chart (helm/federation-gateway), victorialogs mode
 -- only. Placed AFTER envoy.filters.http.buffer (it must see a POST form body)
 -- and after the audit extractor (so a rejected query is still audited).

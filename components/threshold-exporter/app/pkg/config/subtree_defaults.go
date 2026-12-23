@@ -573,7 +573,7 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 		return criticalBaseValued(cfg, base)
 	}
 	if isDimensionalKey(key) {
-		// resolveDimensionalRows' entry condition (ADR-038 §11):
+		// resolveDimensionalRows' entry condition (ADR-205 §11):
 		// every label of the key declared under `dimensions:` for its base.
 		return dimensionDeclared(key, cfg.Dimensions)
 	}
@@ -616,7 +616,7 @@ func keyCanReachTheOutputPlane(cfg *ThresholdConfig, key string) bool {
 // (subtree_default_undeliverable, the exporter's ERROR and gauge), and keeps
 // the common case — the base IS a root default — delivered.
 //
-// ⛔ A DIMENSIONAL KEY IS NOT ANSWERED HERE EITHER (ADR-038 §11): its
+// ⛔ A DIMENSIONAL KEY IS NOT ANSWERED HERE EITHER (ADR-205 §11): its
 // resolver serves it only when the platform declares its labels for its
 // base (dimensionDeclared), and keyCanReachTheOutputPlane asks that before
 // this function. An unparseable label set still WARNs
@@ -1170,12 +1170,12 @@ func floatsInTheGrammar(raw any) any {
 //	                   the WHOLE FILE is dropped with an ERROR. Measured on all
 //	                   three shapes.
 //	hierarchy plane  — `parseDefaultsBytes` → `extractDefaultsBlock` reads the
-//	                   same block as an arbitrary nested document and ADR-017
+//	                   same block as an arbitrary nested document and ADR-201
 //	                   deep-merges it (dict merge, array replace, null-as-delete
 //	                   for `_`-reserved keys). This is not a leak: 9 of the
 //	                   repo's 17 `_defaults.yaml` files carry exactly that —
 //	                   `threshold: {cpu: 70}`, `alert_group: baseline`,
-//	                   `receivers: [...]` — and the ADR-017 golden fixtures are
+//	                   `receivers: [...]` — and the ADR-201 golden fixtures are
 //	                   built on it. (6 more are all-float; 2 have no `defaults:`
 //	                   block at all.) Those 9 files live in 6 trees, and
 //	                   measured, ALL SIX resolve to `defaults=0 rows=0` on the
@@ -1192,14 +1192,14 @@ func floatsInTheGrammar(raw any) any {
 //	                   the 9 at all. Both numbers here are now from a script
 //	                   over the repo, not from memory.
 //
-// ⛔ ADR-017 IS NOW THE AUTHORITY ON THE ABOVE, and it agrees. #1516/#1555
+// ⛔ ADR-201 IS NOW THE AUTHORITY ON THE ABOVE, and it agrees. #1516/#1555
 // rewrote it to state the same split independently: of a `_defaults.yaml`,
 // the keys inside `defaults:` enter `effective`, and so does the `tenants:`
 // block of a root platform file (Decision 5); a value inside `defaults:` that
 // will not parse as float64 (mapping / list / string / bool) makes
 // `parsePartialConfig` return ok=false and the WHOLE file is dropped
 // (Decision 6); and `_`-prefixed keys are consumed from the `tenants:` block,
-// not from `defaults:`. Read docs/adr/017-defaults-yaml-inheritance-dual-hash.md
+// not from `defaults:`. Read docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
 // (Decisions 5 and 6, and Consequences) before changing anything here — the measurements above were taken before
 // that rewrite landed and are kept only because they are what this code was
 // built against.
@@ -1210,7 +1210,7 @@ func floatsInTheGrammar(raw any) any {
 // `"disable"`, `"70:critical"` and a schedule — none of which `map[string]float64`
 // would accept. Judging the source by the destination's domain is the whole
 // point; judging it by `map[string]float64` instead would stop `"disable"`
-// inheriting, and ADR-017 §4 names `"disable"` as the sanctioned way for a
+// inheriting, and ADR-201 §4 names `"disable"` as the sanctioned way for a
 // threshold key to opt out of the chain.
 //
 // ⚠️ THE COST, STATED. Because the admitted domain is wider than the source
@@ -1220,7 +1220,7 @@ func floatsInTheGrammar(raw any) any {
 // overlay does not hand those down. Every "silent shape"
 // found by the #1569 sweeps is downstream of this coercion, not of any one
 // predicate. Narrowing the coercion is a real option and was considered; it was
-// not taken because it would break `"disable"` inheritance and the ADR-017
+// not taken because it would break `"disable"` inheritance and the ADR-201
 // semantics above. Anyone revisiting it should start here, not at the gate.
 func isThresholdShaped(sv ScheduledValue) bool {
 	if thresholdScalar(sv.Default) {

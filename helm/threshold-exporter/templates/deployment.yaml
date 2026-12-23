@@ -23,7 +23,7 @@ spec:
         prometheus.io/scrape: "true"
         prometheus.io/port: "{{ .Values.service.port }}"
         prometheus.io/path: "/metrics"
-        {{- /* ADR-042: no checksum/config. The ConfigMaps' names carry their */}}
+        {{- /* ADR-207: no checksum/config. The ConfigMaps' names carry their */}}
         {{- /* content hash, so a new list changes this pod template by itself. */}}
     spec:
       affinity:
@@ -43,7 +43,7 @@ spec:
           type: RuntimeDefault
       {{- if include "threshold-exporter.shardOwner" . }}
       {{- $so := .Values.shardOwner }}
-      # ADR-042 §Decision item 7: the shards are collected by the garbage collector once
+      # ADR-207 §Decision item 7: the shards are collected by the garbage collector once
       # no retained ReplicaSet owns them (values.yaml shardOwner). Only the
       # init container holds an API token (the shard-owner-token volume).
       serviceAccountName: threshold-exporter
@@ -115,7 +115,7 @@ spec:
           - "-reload-interval"
           - "{{ .Values.exporter.reloadInterval }}"
           {{- if include "threshold-exporter.shardOwner" . }}
-          # ADR-042 §Decision item 7: the init container's status, served as
+          # ADR-207 §Decision item 7: the init container's status, served as
           # da_shard_owner_unowned_shards.
           - "-shard-owner-status"
           - "/var/run/shard-owner/unowned"

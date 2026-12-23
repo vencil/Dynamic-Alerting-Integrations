@@ -31,7 +31,7 @@ const logProjCmdUsage = `usage: tenant-api log-projection render --config-dir DI
                                      [--confd-index NAME [--confd-namespace NS] | --config-dir DIR]
                                      [--state-store configmap|dir ...] [--interval 30s] [--metrics-addr :9599]
 
-Writes Vector's tenant log projection config (ADR-021, #4212): the template
+Writes Vector's tenant log projection config (ADR-405, #4212): the template
 (helm/vector renders it) with the projected tenants filled in. A tenant is
 projected when tenant-api's ledger holds an AccountID for it and its conf.d
 config sets _log_projection: enable.
@@ -43,7 +43,7 @@ input cannot be used (nothing is written); 2 usage.
 
 run keeps the ConfigMap --out-configmap (it must exist; Vector mounts it)
 equal to what the inputs say, every --interval: conf.d from the ConfigMaps
-the index ConfigMap --confd-index lists (ADR-042's shards; the
+the index ConfigMap --confd-index lists (ADR-207's shards; the
 threshold-exporter chart renders the index and grants the reads by name),
 read through the Kubernetes API, or from the directory --config-dir; the
 records from the state store (the server's --state-* flags). Each write replaces the ConfigMap's data only over the version read
@@ -244,7 +244,7 @@ func logProjIO(sf stateFlags, cmName, cmNS, outName, outNS string, newClient fun
 const ConfdIndexKey = "configmaps.json"
 
 // confdSource reads conf.d from the ConfigMaps the index ConfigMap indexName
-// lists (ADR-042's shards, or the one ConfigMap before them) or from dir.
+// lists (ADR-207's shards, or the one ConfigMap before them) or from dir.
 // Each read takes the index once and then every ConfigMap it names: the
 // shards are immutable, so one index read is one generation of conf.d.
 func confdSource(indexName, ns, dir string, newClient func() (kubernetes.Interface, error)) (func(context.Context) (*cfg.ThresholdConfig, error), error) {

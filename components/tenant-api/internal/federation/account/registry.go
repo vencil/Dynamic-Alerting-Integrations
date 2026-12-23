@@ -1,5 +1,5 @@
 // Package account implements monotonic per-tenant AccountID allocation
-// for tenant log federation (ADR-021 §AccountID 配發規則 / #609).
+// for tenant log federation (ADR-405 §AccountID 配發規則 / #609).
 //
 // Each tenant is assigned a stable, immutable uint32 AccountID. The id is
 // embedded in a tenant's *logs* federation JWT (audience
@@ -18,7 +18,7 @@
 //   - Explicit counter, never hashed. The mapping is an authoritative
 //     stored table, not hash(tenant_id) into a number space: a hash
 //     collides (two tenants → one AccountID → merged logs), and is
-//     impossible to evolve. ADR-021 forbids hash-derived ids.
+//     impossible to evolve. ADR-405 forbids hash-derived ids.
 //
 // This file is the PURE allocation core: an in-memory Registry plus the
 // allocation calculation, with no git and no I/O so it unit-tests without
@@ -90,7 +90,7 @@ func newRegistry() *Registry {
 // not fully trust — a wrong id is a cross-tenant data leak, not a
 // recoverable glitch.
 //
-// ⛔ parse-tree's verdict first (ADR-036 §7 step 7, #3206; confd.Judge): the
+// ⛔ parse-tree's verdict first (ADR-203 §7 step 7, #3206; confd.Judge): the
 // record came from conf.d/_account_registry.yaml (statemigrate imports it) or
 // from Marshal, and a document parse-tree refuses — a second document, even
 // an empty one, a `!!binary` or `!` tag, a null key — is a parse error,

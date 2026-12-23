@@ -3,7 +3,7 @@
 
 Renders ThresholdConfig custom resources into YAML files under --config-dir
 that threshold-exporter hot-reloads: one CR file offline (`--render-cr`), or
-every CR in the cluster once (`--once`). A local debugging tool (ADR-008):
+every CR in the cluster once (`--once`). A local debugging tool (ADR-403):
 it is not a deployment path, and it does not run as a controller.
 
 This is NOT a full Operator — it does not manage the exporter lifecycle, does
@@ -22,7 +22,7 @@ Prerequisites:
     named by $DA_CRDECODE_BINARY. Build it with
     `go build ./cmd/da-crdecode` in components/threshold-exporter/app
     (`make assembler-render` does).
-    Every mode also needs da-guard (ADR-036 §2, #2906, #3206): on $PATH, or
+    Every mode also needs da-guard (ADR-203 §2, #2906, #3206): on $PATH, or
     named by $DA_GUARD_BINARY. Only Go writes conf.d: the CR is sent to
     `da-guard write` as data (each value with its JSON type, the header a
     comment), which writes the files — replacing ones already there whole —
@@ -35,7 +35,7 @@ Prerequisites:
     `spec.stateFilters` (the exporter reads it from the root
     `_defaults.yaml` alone) or `spec.profile` (rendered nowhere) is refused.
     A CR whose name is not a Kubernetes object name, whose tenant id
-    is not one (ADR-035), whose `defaults` value is an int past float64's
+    is not one (ADR-202), whose `defaults` value is an int past float64's
     range, or that da-guard refuses (a path no reader reads, a default the
     exporter does not apply, a key the root does not declare) is not
     written — `--render-cr` exits 2 naming it; `--once` logs it, sets the
@@ -59,7 +59,7 @@ Prerequisites:
     The watch mode is gone (#3318): nothing runs this as a controller, and
     a controller that only reacts to events misses the ones it was not there
     for (a CR deleted while it was down, an event skipped on a refused
-    tree, a watch ended by 410 Gone). ADR-008 records what one would need.
+    tree, a watch ended by 410 Gone). ADR-403 records what one would need.
 """
 
 import argparse
@@ -90,10 +90,10 @@ from _lib_io import (  # noqa: E402  (#1789)
     output_write,
     safe_label,
 )
-from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035)
-import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d, #3206)
+from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-202)
+import _lib_confedit  # noqa: E402  (ADR-203 §2: Go writes conf.d, #3206)
 import _lib_parse_tree  # noqa: E402  (scratch_root: its preview's empty tree, #4492)
-import _lib_write_check  # noqa: E402  (ADR-036 §2, #2906)
+import _lib_write_check  # noqa: E402  (ADR-203 §2, #2906)
 
 try:
     from kubernetes import client, config
@@ -209,7 +209,7 @@ def _die_by_signal(signum: int) -> int:
     return EXIT_CALLER_ERROR
 
 
-# ── CR → conf.d file (ADR-036 §2: Go writes it) ─────────────────────
+# ── CR → conf.d file (ADR-203 §2: Go writes it) ─────────────────────
 
 #: The tool name on every line `_lib_confedit.write_all_or_exit` prints.
 _TOOL = "da_assembler"
@@ -217,7 +217,7 @@ _TOOL = "da_assembler"
 
 def render_cr_files(cr: dict) -> "dict[str, str]":
     """The files *cr* renders to, path → text, as `da-guard write` writes
-    them (ADR-036 §2, #3206): a preview — `write --dry-run` of
+    them (ADR-203 §2, #3206): a preview — `write --dry-run` of
     `render_entries(cr)` into an empty private directory, nothing written
     anywhere. The files `reconcile_one` writes are these texts, byte for
     byte (the same entries, the same Go). Always the tenant file
@@ -314,7 +314,7 @@ def _render_value(doc: Dict[str, Any]) -> dict:
     exporter applies it in the CR's subtree ``_defaults.yaml`` is the shared
     verdict's, and ``da-guard write`` refuses one it does not apply
     (``value_rejected``, #3671). An int past float64's range is ValueError
-    naming the key, as is a tenant id that is not one (ADR-035)."""
+    naming the key, as is a tenant id that is not one (ADR-202)."""
     entries = []
     for key, block in doc.items():
         if key == "tenants":
@@ -322,7 +322,7 @@ def _render_value(doc: Dict[str, Any]) -> dict:
                 if not is_valid_tenant_id(tenant):
                     raise ValueError(
                         f"spec.tenants.{tenant}: {tenant!r} is not a valid tenant id "
-                        "(ADR-035: a DNS-1123 label — lowercase a-z, 0-9 and '-', "
+                        "(ADR-202: a DNS-1123 label — lowercase a-z, 0-9 and '-', "
                         "starting and ending alphanumeric, at most 63 characters)")
             entries.append((key, _numbers_as_float64(block, (key,))))
             continue
@@ -359,7 +359,7 @@ def _numbers_as_float64(obj: Any, at: "tuple[str, ...]") -> dict:
 
 
 def render_entries(cr: dict) -> "list[dict]":
-    """*cr*'s rendered files as ONE `da-guard write` batch (ADR-036 §2), so
+    """*cr*'s rendered files as ONE `da-guard write` batch (ADR-203 §2), so
     the tree is judged once and the CR's files land, or are refused,
     together (#3671):
 
@@ -502,7 +502,7 @@ def _cr_object_name(cr: dict) -> str:
     """*cr*'s ``metadata.name``. ValueError when it is not a Kubernetes
     object name (DNS-1123 subdomain, as the API server checks it, #2396):
     the name is a path under --config-dir and goes into the header comment.
-    Not ADR-035's tenant-id rule: the files hold the CR's tenants, their
+    Not ADR-202's tenant-id rule: the files hold the CR's tenants, their
     names are the CR's (a subdomain may hold ``.`` and 253 characters, which
     a tenant id may not)."""
     name = (cr.get("metadata") or {}).get("name")
@@ -538,7 +538,7 @@ def write_rendered(
     cli: bool = False,
 ) -> "tuple[bool, str]":
     """Write *entries* (`render_entries`, one batch) under *config_dir*
-    through `da-guard write` (ADR-036 §2): ``(changed, _rendered_sha256 of
+    through `da-guard write` (ADR-203 §2): ``(changed, _rendered_sha256 of
     the files written)``. The same bytes as a file already there are not
     written, a delete of a file not there changes nothing (da-guard's
     `unchanged`: changed False when every entry is); under *dry_run*
@@ -685,14 +685,14 @@ def reconcile_one(
 
     Cost: each CR is one `da-guard write` run, the tree judged per run
     (O(N²) over N CRs in a sync). Accepted: direct-render is retired to
-    local debugging (ADR-008), and one batch per CR is what lets each CR's
+    local debugging (ADR-403), and one batch per CR is what lets each CR's
     refusal land on its own status.
     """
     name = cr["metadata"]["name"]
     namespace = cr["metadata"].get("namespace", "default")
 
     try:
-        # ADR-036 §2 (#3206): Go writes the file. The CR becomes one
+        # ADR-203 §2 (#3206): Go writes the file. The CR becomes one
         # `da-guard write` entry (typed values, the header a head comment;
         # ValueError for a name, a tenant id or a value this tool does not
         # render), which da-guard writes after reading it back in the tree,
@@ -745,7 +745,7 @@ def reconcile_one(
         # anything else was logged here and `render_cr_file` still returned
         # EXIT_OK with nothing written. `render_cr_file` turns it into rc 2.
         #
-        # ADR-036 §2 (#3206): the same split for `da-guard write`. The CLI
+        # ADR-203 §2 (#3206): the same split for `da-guard write`. The CLI
         # writes through `write_all_or_exit` (rc 2, every refused file named);
         # `--once` through `write_all`, whose refusal / caller error /
         # PartialWrite / no-da-guard land here as exceptions — never a

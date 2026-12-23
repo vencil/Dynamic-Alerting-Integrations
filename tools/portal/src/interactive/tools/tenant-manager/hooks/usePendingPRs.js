@@ -1,7 +1,7 @@
 ---
 title: "Tenant Manager — usePendingPRs"
 purpose: |
-  Open write-back PRs/MRs (ADR-009), polled from GET /api/v1/prs.
+  Open write-back PRs/MRs (ADR-301), polled from GET /api/v1/prs.
   /prs exists only when tenant-api runs PR-based write-back: a 404 means
   direct-write mode, and polling stops. A hidden tab skips its polls and
   catches up when it is shown again; a failed poll tries again next tick.

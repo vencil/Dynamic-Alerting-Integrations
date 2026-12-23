@@ -216,7 +216,7 @@ class TestLiveRouteTreeRouting:
         }, f"tenant-{tenant}")
 
     def test_watchdog_routes_to_heartbeat(self, live_etc):
-        """分支：routes[0]（ADR-025 §1 / #838 Watchdog liveness）。
+        """分支：routes[0]（ADR-106 §1 / #838 Watchdog liveness）。
 
         永遠 firing 的 Watchdog（無 tenant / component label）必須送達
         watchdog-heartbeat（外部 dead-man's-switch），不能落 default。
@@ -271,7 +271,7 @@ class TestLiveRouteTreeRouting:
         }, "custom-alerts-firehose")
 
     def test_synthetic_probe_is_sinkholed(self, live_etc):
-        """分支：routes[2] synthetic-probe sinkhole（ADR-025 interop 契約）。
+        """分支：routes[2] synthetic-probe sinkhole（ADR-106 interop 契約）。
 
         客戶 blackbox probe 的測試告警即使帶 tenant + critical，也必須被
         synthetic-receiver 接住（zero-risk：永不 page 人）。
@@ -494,7 +494,7 @@ class TestEnforcedRoutingGuardrails:
 
 
 # ============================================================
-# 3. ADR-007 routing profile `routes`（#2245；synthetic）
+# 3. ADR-104 routing profile `routes`（#2245；synthetic）
 # ============================================================
 
 _PROFILE_TENANT = "demo-apac"

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "title": "vector chart values — tenant-projection + evidence-channel trust roots",
-  "description": "Constrains the security-load-bearing blocks (logProjection = where the tenant log projection reads tenant identity from, evidenceChannel = the ADR-028 #1234 revocation-evidence PII gate); plus the type of the two tenant-projection sizes; all other values are left unconstrained (additionalProperties defaults true). The non-empty checks on evidenceChannel.events / .keepFields are render-time {{ fail }} guards in templates/configmap.yaml (deliberately NOT minItems here — the template's {{ fail }} explains WHY an empty list is a PII hole, and a bare schema error would replace that message); so are the required logProjection namespaces when it is enabled.",
+  "description": "Constrains the security-load-bearing blocks (logProjection = where the tenant log projection reads tenant identity from, evidenceChannel = the ADR-406 #1234 revocation-evidence PII gate); plus the type of the two tenant-projection sizes; all other values are left unconstrained (additionalProperties defaults true). The non-empty checks on evidenceChannel.events / .keepFields are render-time {{ fail }} guards in templates/configmap.yaml (deliberately NOT minItems here — the template's {{ fail }} explains WHY an empty list is a PII hole, and a bare schema error would replace that message); so are the required logProjection namespaces when it is enabled.",
   "type": "object",
   "properties": {
     "evidenceChannel": {
@@ -9,7 +9,7 @@
         "object",
         "null"
       ],
-      "description": "ADR-028 §證據通道 / #1234 federation revocation EVIDENCE channel — the pre-demux origin split plus the PII gate on the evidence branch. Constrained because a typo silently MISROUTES rather than failing: the split's two conditions are positive matches on a pod label, so a wrong podLabelValue matches nothing, every tenant-api row falls into the unconsumed origin_split._unmatched, and the channel is permanently empty and indistinguishable from 'no revocations happened'. A typo'd KEY (podLabelvalue, keepfields) is the case additionalProperties:false actually catches — the template would silently fall back to its shipped default. Nullable so `helm upgrade --reuse-values` / `--set evidenceChannel=null` (no such key in stored values) still renders; the template is nil-safe and defaults every field.",
+      "description": "ADR-406 §證據通道 / #1234 federation revocation EVIDENCE channel — the pre-demux origin split plus the PII gate on the evidence branch. Constrained because a typo silently MISROUTES rather than failing: the split's two conditions are positive matches on a pod label, so a wrong podLabelValue matches nothing, every tenant-api row falls into the unconsumed origin_split._unmatched, and the channel is permanently empty and indistinguishable from 'no revocations happened'. A typo'd KEY (podLabelvalue, keepfields) is the case additionalProperties:false actually catches — the template would silently fall back to its shipped default. Nullable so `helm upgrade --reuse-values` / `--set evidenceChannel=null` (no such key in stored values) still renders; the template is nil-safe and defaults every field.",
       "additionalProperties": false,
       "properties": {
         "podLabelKey": {
@@ -65,7 +65,7 @@
         "object",
         "null"
       ],
-      "description": "ADR-021 tenant log projection: the log-projection generator (tenant-api `log-projection run`, a Deployment) fills the Vector config template with the tenants that hold an AccountID in tenant-api's ledger AND set `_log_projection: enable` in conf.d. Constrained because a typo'd KEY would silently fall back to the chart default — a namespace or ConfigMap the generator then cannot read, which leaves every tenant partition without rows. Nullable for `--reuse-values` from a chart without the block (the templates read it as off).",
+      "description": "ADR-405 tenant log projection: the log-projection generator (tenant-api `log-projection run`, a Deployment) fills the Vector config template with the tenants that hold an AccountID in tenant-api's ledger AND set `_log_projection: enable` in conf.d. Constrained because a typo'd KEY would silently fall back to the chart default — a namespace or ConfigMap the generator then cannot read, which leaves every tenant partition without rows. Nullable for `--reuse-values` from a chart without the block (the templates read it as off).",
       "additionalProperties": false,
       "properties": {
         "enabled": {
@@ -96,7 +96,7 @@
               "type": "string",
               "minLength": 1,
               "pattern": "^[a-z0-9]([-.a-z0-9]*[a-z0-9])?$",
-              "description": "The threshold-exporter chart's index ConfigMap (its logProjectionReader.indexName), which lists the conf.d ConfigMaps the exporter mounts (ADR-042)."
+              "description": "The threshold-exporter chart's index ConfigMap (its logProjectionReader.indexName), which lists the conf.d ConfigMaps the exporter mounts (ADR-207)."
             },
             "namespace": {
               "type": "string",

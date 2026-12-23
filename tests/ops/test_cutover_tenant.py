@@ -560,7 +560,7 @@ class TestRoutingMigratedInConfd:
         # the root platform file (its tenants.t1._routing_migrated: shadow) is
         # not changed: the tenant's own file overrides it
         assert (confd / "_defaults.yaml").read_bytes() == platform
-        # da-guard's edit keeps what the edit does not touch (ADR-036 §4)
+        # da-guard's edit keeps what the edit does not touch (ADR-203 §4)
         assert "mysql_connections: \"70\"" in (confd / "team" / "t1.yaml").read_text()
         assert "# the tenant's own" in (confd / "team" / "t1.yaml").read_text()
         assert f"{confd}/team/t1.yaml: tenants.t1._routing_migrated: active written" in err

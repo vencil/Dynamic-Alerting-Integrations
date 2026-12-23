@@ -249,7 +249,7 @@ def test_profile_tenant_without_a_k8s_target_is_a_violation(tmp_path: Path) -> N
     assert len(result["violations"]) == 1 and "'alpha'" in result["violations"][0], result
 
 
-# ── #3206 (ADR-036 §12): the namespaces manifest, read as kubectl reads it ──
+# ── #3206 (ADR-203 §12): the namespaces manifest, read as kubectl reads it ──
 
 def _ns(name: str, instance: str) -> str:
     return (f"apiVersion: v1\nkind: Namespace\nmetadata:\n  name: {name}\n"

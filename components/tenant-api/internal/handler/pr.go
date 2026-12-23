@@ -66,7 +66,7 @@ func ListPRs(d *Deps) http.HandlerFunc {
 
 		var prs []platform.PRInfo
 		if filtered {
-			// Tenant-specific query: respect RBAC + org scope (ADR-027 §7
+			// Tenant-specific query: respect RBAC + org scope (ADR-305 §7
 			// P4c). If caller can't read the tenant, return empty (don't 403 —
 			// that would leak existence). If they can, surface the PR (or empty
 			// if there isn't one). OrgAllowedRead records on axis="org".

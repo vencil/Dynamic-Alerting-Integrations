@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bench_synth_tenants.py — deploy / remove `benchmark.sh --under-load` synthetic tenants.
 
-ADR-042: the exporter reads conf.d from immutable, content-named ConfigMap
+ADR-207: the exporter reads conf.d from immutable, content-named ConfigMap
 shards that `da-guard confd-split` produces and the chart mounts by the list
 in its values. No ConfigMap can be patched in place, so the synthetic tenants
 go in the way any configuration change does: into a conf.d tree, through the
@@ -62,7 +62,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry — `cleanup` reads it back)
     OutputWriteError, exit_on_output_write_error, write_repo_artifact)
 import _lib_engine  # noqa: E402  (#3611: helm runs through the engine layer)
-import _lib_parse_tree  # noqa: E402  (ADR-036 §2: who declares a tenant is parse-tree's)
+import _lib_parse_tree  # noqa: E402  (ADR-203 §2: who declares a tenant is parse-tree's)
 import guard_dispatch  # noqa: E402  (where da-guard is: the one resolution)
 from _lib_kubectl import KubectlError, kubectl_run  # noqa: E402  (#3539)
 
@@ -130,7 +130,7 @@ def mounted_shards(deployment: dict) -> list[str]:
                     and isinstance(s["configMap"].get("name"), str)]
     raise Refused(
         f"deployment/{DEPLOYMENT} in {NAMESPACE} has no projected `{CONFIG_VOLUME}` "
-        "volume: it was not deployed from ConfigMap shards (ADR-042); deploy it "
+        "volume: it was not deployed from ConfigMap shards (ADR-207); deploy it "
         "with `make component-deploy COMP=threshold-exporter ENV=local`", EXIT_CALLER_ERROR)
 
 
@@ -428,7 +428,7 @@ def cmd_cleanup(state_file: Path) -> int:
 @exit_on_output_write_error
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Deploy / remove benchmark synthetic tenants as ADR-042 "
+        description="Deploy / remove benchmark synthetic tenants as ADR-207 "
                     "ConfigMap shards (one synth-NNNN.yaml per tenant).")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_inj = sub.add_parser("inject", help="deploy --config-dir plus N synthetic tenants")

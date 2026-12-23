@@ -150,7 +150,7 @@ func (w *Writer) checkTenantFileCleanWith(filePath string, rootPaths func(top st
 // A resolution that does not finish — more than maxSymlinkHops links, a
 // loop — checks the links met so far. The file itself then has no content
 // a read could reach: the write treats it as an unresolvable tenant file,
-// the ADR-036 §4 repair path (it replaces the link, nothing is read or
+// the ADR-203 §4 repair path (it replaces the link, nothing is read or
 // lost), and an unresolvable entry elsewhere is the tree verdict's.
 func (w *Writer) cleanCheckPaths(filePath string) (top string, paths []string, err error) {
 	abs, err := filepath.Abs(filePath)

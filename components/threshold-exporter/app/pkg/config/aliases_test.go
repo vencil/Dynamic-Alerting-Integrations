@@ -207,7 +207,7 @@ func TestCriticalAliasMatrix(t *testing.T) {
 	cells := []struct {
 		base, crit  string
 		wantRows    []string
-		wantErrors  int // errors (none: no key name is judged here, ADR-038 §11)
+		wantErrors  int // errors (none: no key name is judged here, ADR-205 §11)
 		wantNotices int
 	}{
 		{"old", "absent", base71, 0, 0},
@@ -224,7 +224,7 @@ func TestCriticalAliasMatrix(t *testing.T) {
 		{"both", "both", merged(base72, crit92), 0, 2}, // defaults-conflict + conflict
 		{"absent", "absent", []string{}, 0, 0},
 		// A dangling `_critical` serves no row; whether that refuses it is the
-		// shared key verdict's (ADR-038 §11), not ValidateTenantKeys'.
+		// shared key verdict's (ADR-205 §11), not ValidateTenantKeys'.
 		{"absent", "old", []string{}, 0, 1}, // rename notice
 		{"absent", "new", []string{}, 0, 0},
 		{"absent", "both", []string{}, 0, 1}, // conflict notice
@@ -371,7 +371,7 @@ func TestAliasAdversarialPins(t *testing.T) {
 			},
 		}
 		// Whether a reader reads the typo is the shared key verdict's
-		// (ADR-038 §11); what is pinned here is that it is no alias.
+		// (ADR-205 §11); what is pinned here is that it is no alias.
 		kv := cfg.ValidateTenantKeys()
 		if len(kv.Errors) != 0 {
 			t.Errorf("a key name is judged here: %v", kv.Errors)
@@ -407,7 +407,7 @@ func TestAliasAdversarialPins(t *testing.T) {
 			},
 		}
 		// The dangling `_critical` is the shared key verdict's to refuse
-		// (ADR-038 §11); here it is a retired spelling like any other.
+		// (ADR-205 §11); here it is a retired spelling like any other.
 		kv := cfg.ValidateTenantKeys()
 		if len(kv.Errors) != 0 || len(kv.Notices) != 1 || !strings.Contains(kv.Notices[0], `"mysql_threads_running_critical"`) {
 			t.Errorf("errors=%v notices=%v, want the rename notice only", kv.Errors, kv.Notices)
@@ -549,7 +549,7 @@ func TestDualEmitContract_Dimensional(t *testing.T) {
 			t.Parallel()
 			cfg := &ThresholdConfig{
 				Dimensions: map[string][]string{"mysql_connections": {"env"}, "mysql_cpu": {"env"}, "mysql_threads_running": {"env"}, "mysql_threads_running_extra": {"env"}},
-				// ADR-038 §11: a dimensional key is served only with its base
+				// ADR-205 §11: a dimensional key is served only with its base
 				// named; declared, so the base adds no row of its own.
 				OptionalOverrides: []string{"mysql_threads_running", "mysql_connections", "mysql_threads_running_extra"},
 				Tenants: map[string]map[string]ScheduledValue{

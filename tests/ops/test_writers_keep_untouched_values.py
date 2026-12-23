@@ -10,7 +10,7 @@ value was retyped on the way: `010` → `8`, `12:30` → `750`, `0x1F` → `31`,
 the exporter's value moved with it (10 → 8, 12 → 750, a maintenance window
 closed). Since #3206 both send only the change to `da-guard write`, which
 edits the yaml.v3 node tree; the PyYAML rewrite layer that #2220 first fixed
-this in is deleted (ADR-036 step 11), and with it this file's tests of that
+this in is deleted (ADR-203 step 11), and with it this file's tests of that
 layer — what stays pins the tools.
 
 ⛔ The oracle is the exporter, not a Python reader: `da-guard served-values`
@@ -275,7 +275,7 @@ def test_deprecate_rule_does_not_rewrite_a_file_its_scan_cannot_read(
     p = subprocess.run([sys.executable, str(DEPRECATE), "mysql_slave_lag",
                         "--config-dir", str(d), "--execute"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-    # ADR-036 §2 (#2906): the scan is parse-tree's. yaml.v3 reads `=` as a
+    # ADR-203 §2 (#2906): the scan is parse-tree's. yaml.v3 reads `=` as a
     # string, and the rewrite is da-guard write's (#3206): the key goes, the
     # `=` stays as written (rc 0; it was rc 1 while PyYAML, which cannot
     # construct `=`, produced the text). A plain `<<` value is outside
@@ -304,7 +304,7 @@ def test_patch_config_refuses_a_file_its_reader_cannot_read(tmp_path, bad):
                         str(root), "t1", "mysql_slave_lag", "5"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=60)
-    # ADR-036 §2 (#2906): the read is parse-tree's. yaml.v3 reads `=` as a
+    # ADR-203 §2 (#2906): the read is parse-tree's. yaml.v3 reads `=` as a
     # string, and the rewrite is da-guard write's (#3206), so the key is
     # patched (it was refused while PyYAML, which cannot construct `=`,
     # produced the text). A plain `<<` value is outside parse-tree's closed
@@ -332,7 +332,7 @@ def test_patch_config_writes_a_typed_severity_value_as_a_string(tmp_path, da_gua
 
 def test_deprecate_rule_still_names_a_scalar_defaults_by_its_yaml_type(tmp_path):
     """The refusal names the type yaml.v3 gives it (`!!int`, from parse-tree,
-    ADR-036 §2), not `RawPlain`. A scalar `defaults:` is servable only in a
+    ADR-203 §2), not `RawPlain`. A scalar `defaults:` is servable only in a
     subtree carrier, so this is the `--subtree` reading: the subtree's
     reader cut from the root's index (#3206)."""
     (tmp_path / "_defaults.yaml").write_text("defaults:\n  cpu: 1\n", encoding="utf-8")

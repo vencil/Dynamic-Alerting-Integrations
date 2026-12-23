@@ -10,7 +10,7 @@ purpose: |
   MatchBlock) and docs/schemas/rbac.schema.json: a top-level `groups:` list of
   rules, each with `name` / `tenants` / `permissions` (a LIST) / flat
   `environments` / `domains`, plus the optional claims-aware `match:` block and
-  the `org-scope:` axis (ADR-027 §7). String values are written with the
+  the `org-scope:` axis (ADR-305 §7). String values are written with the
   shared _common/format/yaml-scalar.js rule.
 
   Emission rules that keep the output load-valid AND legacy-compatible:

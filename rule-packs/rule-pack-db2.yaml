@@ -70,7 +70,7 @@
 #   • 3 個「越高越糟」且平台不給值的 key（connections_active / lock_wait_time /
 #     deadlocks_per_5m）—— 忙碌 / 大型庫的正常水位常高於
 #     範例值，照抄會 over-fire。這是**方向性風險**，適用這三個；至於哪幾個已經被
-#     ADR-030 參考庫（tests/rulepacks/reference-validation/ 的 DB2 各檔）
+#     ADR-109 參考庫（tests/rulepacks/reference-validation/ 的 DB2 各檔）
 #     實際量到反例，**逐條標在上方生成區塊該 key 底下**——這裡刻意不再重述清單，
 #     手抄一份就是下一個漂移源。⚠️ 另外注意持續時間：那些良性高原動輒數小時，遠長於
 #     任何一條的 `for:`，所以 `for:` 擋不掉它們——這一點與數值無關，故留在這裡。
@@ -167,7 +167,7 @@ groups:
         expr: sum by(tenant, da_cluster) (increase(db2_deadlocks_total[5m]))
 
       # Tablespace usage percentage
-      # A shared database (ADR-040, #4391, #4581): a tablespace its owner hands
+      # A shared database (ADR-110, #4391, #4581): a tablespace its owner hands
       # to another tenant in `_partition_owners` (da_partition_owner, matched on
       # the db_name the exporter reads from the database) is counted for that
       # tenant, an undeclared one stays the owner's. The expr is
@@ -200,7 +200,7 @@ groups:
       # this one reads the file system itself, other data on it included.
       # Bytes come from the exporter and the share is taken here, so a rule
       # that wants the bytes can read them.
-      # `da_cluster` (ADR-004) is kept: a tenant in two clusters has two file
+      # `da_cluster` (ADR-401) is kept: a tenant in two clusters has two file
       # systems, and the full one must not be averaged or hidden by the other.
       - record: tenant:db2_storage_path_used_percent:max
         expr: |

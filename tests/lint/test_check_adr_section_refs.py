@@ -1,8 +1,7 @@
 """Self-test for check_adr_section_refs.py (ADR-027 §9 item 8).
 
 An ``ADR-NNN §<section>`` reference must name a heading of that ADR, by its
-number, code or name; ``ADR-027`` followed by a section code of the withdrawn
-2026-07 draft fails whatever follows.
+number, code or name; ``ADR-NNN`` alone must name an ADR that exists.
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 
 import check_adr_section_refs as lint  # noqa: E402
@@ -68,7 +68,7 @@ def _sections(adrs, line: str) -> list[str]:
         "ADR-027 §7",
     ],
 )
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_existing_sections_pass(adrs, line):
     assert _sections(adrs, line) == []
 
@@ -84,24 +84,43 @@ def test_existing_sections_pass(adrs, line):
         ("ADR-099 §1", ["1"]),  # no such ADR
     ],
 )
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_missing_sections_fail(adrs, line, want):
     assert _sections(adrs, line) == want
 
 
 @pytest.mark.parametrize(
-    ("line", "code"),
+    ("line", "want"),
     [
-        ("ADR-027 / LD-6 P4b): org scope", "LD-6 P4b"),
-        ("ADR-027 D2-B O1, GHSA", "D2-B"),
-        ("per ADR-027 MED-8, not open", "MED-8"),
-        ("(ADR-027 L7 identity)", "L7"),
-        ("ADR-027 / LD-6)", "LD-6"),
+        ("ADR-099 decided it", ["099"]),
+        ("a pre-ADR-099 record, see ADR-098", ["098", "099"]),
+        ("ADR-024 and ADR-027 exist", []),
+        ("ADR-0999 and XADR-099 are no ADR numbers", []),
+        ("ADR-099 §1", ["099"]),  # one finding, not two
+        ("ADR-024/099, ADR-027、098 and ADR-024～097", ["097", "098", "099"]),
+        ("ADR-024 / 027", []),
     ],
 )
-# adr-check: ADR-027/9.8b
-def test_withdrawn_draft_codes_fail(adrs, line, code):
-    assert _sections(adrs, line) == [code]
+# adr-check: ADR-305/9.8b
+def test_a_number_with_no_adr_fails(adrs, line, want):
+    assert [f.adr for f in lint.scan_text("x.go", line, adrs)] == want
+
+
+def test_a_required_check_name_is_no_reference(adrs, tmp_path):
+    name = "Federation E2E (ADR-099 IV)"
+    (tmp_path / ".github").mkdir()
+    (tmp_path / lint.REQUIRED_CHECKS).write_text(
+        f"required:\n  - {{name: {name}, kind: gate}}\n", encoding="utf-8")
+    names = lint.required_check_names(tmp_path)
+    assert names == [name]
+    assert lint.scan_text("ci.yml", f"name: {name} — run", adrs, not_refs=names) == []
+    assert [f.adr for f in lint.scan_text("ci.yml", f"{name}, see ADR-099", adrs, not_refs=names)] == ["099"]
+
+
+def test_the_real_required_check_names_are_read():
+    """The reader follows the shape the file really has: every entry gives a name."""
+    data = yaml.safe_load((lint.REPO_ROOT / lint.REQUIRED_CHECKS).read_text(encoding="utf-8"))
+    assert sorted(lint.required_check_names(lint.REPO_ROOT)) == sorted(c["name"] for c in data["required"])
 
 
 # A link to the ADR between ADR-NNN and §, and a reference broken onto the
@@ -126,7 +145,7 @@ def test_withdrawn_draft_codes_fail(adrs, line, code):
         ("see ADR-024\n[§Nonexistent](x.md)", ["Nonexistent"]),
     ],
 )
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_link_and_line_break_references_are_checked(adrs, text, want):
     assert _sections(adrs, text) == want
 
@@ -140,21 +159,15 @@ def test_link_and_line_break_references_are_checked(adrs, text, want):
         "ADR-024",  # the last line
     ],
 )
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_a_section_not_continuing_the_reference_is_not_its_section(adrs, text):
     assert _sections(adrs, text) == []
 
 
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_a_broken_reference_is_reported_on_the_line_with_the_adr(adrs):
     found = lint.scan_text("x.yaml", "a: 1\n# (ADR-024\n#  §4)\n", adrs)
     assert [(f.line, f.adr, f.section) for f in found] == [(2, "024", "4")]
-
-
-# adr-check: ADR-027/9.8b
-def test_draft_code_needs_adr_027_before_it(adrs):
-    # MED-8 alone is a security-finding ID, not an ADR reference.
-    assert _sections(adrs, "MED-8: an empty _rbac.yaml denies everyone") == []
 
 
 def test_find_findings_scans_tracked_files_and_skips_changelog(tmp_path: Path):
@@ -271,7 +284,7 @@ def _reasons(sections, line: str) -> list[str]:
         "// ADR-036 §2 is the JSON",  # nothing named inside the section
     ],
 )
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_names_inside_the_section_pass(sections, line):
     assert _reasons(sections, line) == []
 
@@ -285,7 +298,7 @@ def test_names_inside_the_section_pass(sections, line):
         ("// ADR-036 §2 item 1", "§2 has no item 1"),
     ],
 )
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_names_not_inside_the_section_fail(sections, line, want):
     assert _reasons(sections, line) == [want]
 
@@ -299,13 +312,13 @@ def test_names_not_inside_the_section_fail(sections, line, want):
          ['the quoted name "Go is the only reader" is not in §2']),
     ],
 )
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_a_quote_wrapped_onto_the_next_line_is_one_quote(sections, text, want):
     adrs, secs = sections
     assert [f.reason for f in lint.scan_text("x.go", text, adrs, secs)] == want
 
 
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_a_section_named_in_one_language_holds_the_other_files_text(tmp_path: Path):
     (tmp_path / "docs" / "adr").mkdir(parents=True)
     (tmp_path / "docs" / "adr" / "099-x.md").write_text(
@@ -327,28 +340,12 @@ def test_a_missing_section_is_one_finding_not_two(sections):
     ]
 
 
-@pytest.mark.parametrize(
-    "line, code",
-    [
-        ("// ADR-024 OQ-6 forbids it", "OQ-6"),
-        ("# (ADR-024 PR3b)", "PR3b"),
-        ("ADR-024 AC-7: the cap", "AC-7"),
-        ("ADR-024 Phase 1 expects", "Phase 1"),
-        ("(ADR-024 Pass-3)", "Pass-3"),
-        ("ADR-024 §3 Reef 1", "§3 Reef 1"),
-    ],
-)
-# adr-check: ADR-027/9.8b
-def test_adr_024_retired_codes_fail(adrs, line, code):
-    assert _sections(adrs, line) == [code]
-
-
 def test_a_section_number_with_a_letter_is_one_token(adrs):
     # ``§2b`` was read as ``§2`` and passed; ADR-024's example has no ``2b``.
     assert _sections(adrs, "// ADR-024 §2b slot") == ["2b"]
 
 
-# adr-check: ADR-027/9.8a
+# adr-check: ADR-305/9.8a
 def test_the_repository_is_clean():
     assert lint.find_findings() == []
 

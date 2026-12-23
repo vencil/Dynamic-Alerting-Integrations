@@ -140,7 +140,7 @@ label_replace(sum by(tenant, da_cluster) (worker_pool_ready)
 ## 相關
 
 - [ADR-100](100-gauge-ratio-recipe.md) —— `instances` 欄位、counter 檢查、新 recipe 名而非模式欄位的同一套理由
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.md) —— 自訂告警與 recipe 契約
+- [ADR-105](105-custom-alert-engine.md) —— 自訂告警與 recipe 契約
 - [自訂規則治理 §8](../custom-rule-governance.md) —— 多實例語意（`per_instance_any`／`tenant_total`）
 - [`rule-packs/recipes/change.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/change.yaml) —— recipe 的人讀契約
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) —— 功能追蹤

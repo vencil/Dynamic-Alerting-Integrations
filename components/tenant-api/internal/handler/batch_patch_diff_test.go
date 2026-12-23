@@ -1,6 +1,6 @@
 package handler
 
-// #2903 (ADR-036 §4, "批次 patch 的合併"): a batch patch is still merged by
+// #2903 (ADR-203 §4, "批次 patch 的合併"): a batch patch is still merged by
 // Go — mergePatchYAML decodes the tenant file into yaml.v3 nodes, sets /
 // removes keys under tenants.<id> and re-encodes it — and only the merged
 // file is shown to the generator. The generator's verdict on the merged file
@@ -88,7 +88,7 @@ var patchDiffCases = []patchDiffCase{
 			"    b_under: 1_000\n    b_date: 2001-12-14\n    b_ts: 2001-12-14t21:59:43.10-05:00\n    b_inf: .inf\n" +
 			"    b_sexa: 1:20\n    b_str: !!str 12\n    b_float: 1e3\n    b_null: ~\n" +
 			"    b_empty:\n    b_hex: 0x1F\n    b_folded: >\n      a\n      b\n    b_literal: |\n      a\n      b\n"},
-	// A `!!binary` sibling was in the row above. Since ADR-036 step 6 (#3206)
+	// A `!!binary` sibling was in the row above. Since ADR-203 step 6 (#3206)
 	// the exporter's decode (cfg.ParseTenantFile, which the merge loads the
 	// base with) refuses the file on parse-tree's tag_not_allowed first.
 	{name: "sibling-binary", tenant: "t1", patch: map[string]string{"redis_memory": "1"}, want: "base_refused",
@@ -107,7 +107,7 @@ var patchDiffCases = []patchDiffCase{
 	{name: "long-string", tenant: "t1", want: "merged",
 		patch: map[string]string{"_metadata_note": strings.Repeat("word ", 60) + "end"},
 		base:  "tenants:\n  t1:\n    redis_memory: \"1\"\n  t2:\n    note: " + strings.Repeat("long ", 60) + "end\n"},
-	// A null key: parse-tree's null_key since ADR-036 step 6 (#3206).
+	// A null key: parse-tree's null_key since ADR-203 step 6 (#3206).
 	{name: "routes-match-null-key", tenant: "t1", patch: map[string]string{"redis_memory": "3"}, want: "base_refused",
 		base: "tenants:\n  t1: {}\n  t2:\n    _routing:\n      receiver: {type: webhook, url: \"https://a.example/x\"}\n" +
 			"      routes:\n        - match: {~: x}\n          receiver: {type: webhook, url: \"https://b.example/x\"}\n"},
@@ -216,7 +216,7 @@ var patchDiffCases = []patchDiffCase{
 		base: "tenants:\n  t1: {}\nextra:\n  <<: {a: 1}\n  a: 2\n"},
 	{name: "same-number-other-text", tenant: "t1", patch: map[string]string{"redis_memory": "3"}, want: "merged",
 		base: "tenants:\n  t1: {}\nextra:\n  1: a\n  01: b\n"},
-	// Refused by the PyYAML generator, read by yaml.v3 (ADR-036 §2's closed
+	// Refused by the PyYAML generator, read by yaml.v3 (ADR-203 §2's closed
 	// list): since the generator reads parse-tree (step 4) these merge as
 	// any readable base does. A TAB after `k:` is k: null; 2001-13-45 is a
 	// string (no such date, so no !!timestamp).
@@ -252,7 +252,7 @@ var patchDiffCases = []patchDiffCase{
 
 	// --- unreadable to the generator: was "unreadable_kept" -------------
 	// Written back as they came, the generator refused the merged file too.
-	// Since ADR-036 step 6 (#3206) the exporter's decode the base is loaded
+	// Since ADR-203 step 6 (#3206) the exporter's decode the base is loaded
 	// with refuses each first (parse-tree: duplicate_key, tag_not_allowed),
 	// so no row of this table is "unreadable_kept" any more.
 	{name: "duplicate-via-alias-key", tenant: "t1", patch: map[string]string{"redis_memory": "3"}, want: "base_refused",

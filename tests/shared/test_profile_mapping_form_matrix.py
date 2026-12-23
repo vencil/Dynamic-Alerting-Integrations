@@ -56,7 +56,7 @@ SHAPES = [
     ("map-padded", "{default: ' 010 '}", 10),
     ("map-with-overrides", "{default: '010', overrides: []}", 10),
     ("map-with-expiry", "{default: '010', expires: '2099-01-01T00:00:00Z', reason: x}", 10),
-    # `{default: !!binary MDEw}` was a row (bound "010"): since ADR-036 step 6
+    # `{default: !!binary MDEw}` was a row (bound "010"): since ADR-203 step 6
     # (#3206) parse-tree refuses `!!binary` and the exporter drops the file.
     ("map-date-default", "{default: 2026-12-31}", 80),
     ("map-bool-default", "{default: true}", 80),
@@ -162,7 +162,7 @@ def test_config_diff_blast_radius_is_the_tenants_go_binds(tmp_path, name, profil
     """config_diff 對 profile 變更報出的租戶，要是 Go 綁到該 profile 的租戶（#2115、#2120）。
 
     修正前 config_diff 只認字串 `_profile`：`{default: '010'}` 這類 Go 綁 `010` 的寫法列成 `[]`；
-    根平台檔 `tenants:` 裡寫的 `_profile` 也完全看不到。ADR-037 起 config_diff 比的是
+    根平台檔 `tenants:` 裡寫的 `_profile` 也完全看不到。ADR-204 起 config_diff 比的是
     served-values 的值，oracle 是 da-guard effective 的值（10 = 綁到 `010`，80 = 沒綁）。"""
     (tmp_path / "old").mkdir()
     (tmp_path / "new").mkdir()
@@ -175,7 +175,7 @@ def test_config_diff_blast_radius_is_the_tenants_go_binds(tmp_path, name, profil
                         "--new-dir", str(new), "--at", "2026-10-10T00:00:00Z", "--format", "json"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
     if "!!binary" in profile:
-        # ADR-036 step 4 (#2906): the route generator reads parse-tree, which
+        # ADR-203 step 4 (#2906): the route generator reads parse-tree, which
         # cannot read a `!!binary` file (tag_not_allowed) — so config_diff's
         # render of that tree is refused and nothing is compared (rc 2).
         assert p.returncode == 2, (name, where, p.returncode, p.stderr[-1000:])

@@ -1,4 +1,4 @@
-"""test_tenant_api_machine_identity_removed.py — ADR-027 §4, §5, §6, §9 item 5.
+"""test_tenant_api_machine_identity_removed.py — ADR-305 §4, §5, §6, §9 item 5.
 
 There is no machine caller (§4) and no relay (§5), so the tenant-api chart no
 longer carries the machine-identity audit, the switch for the API's Unix socket,
@@ -39,7 +39,7 @@ REMOVED_SETS = (
     ("oauth2Proxy.enabled=false", "enabled"),
 )
 
-#: The tenant-api variables ADR-027 §6 removed.
+#: The tenant-api variables ADR-305 §6 removed.
 REMOVED_ENV = (
     "TA_MACHINE_IDENTITY_AUDIT",
     "TA_MACHINE_IDENTITY_AUDIENCE",
@@ -62,12 +62,12 @@ def _render(*set_args: str) -> subprocess.CompletedProcess:
                           errors="replace", timeout=60)
 
 
-# adr-check: ADR-027/9.5b
+# adr-check: ADR-305/9.5b
 def test_values_yaml_carries_no_removed_key() -> None:
     values = yaml.safe_load((_CHART / "values.yaml").read_text(encoding="utf-8"))
     assert "machineIdentity" not in values
     assert "humanSocket" not in values
-    assert "enabled" not in values["oauth2Proxy"], "oauth2Proxy.enabled was removed (ADR-027 §6)"
+    assert "enabled" not in values["oauth2Proxy"], "oauth2Proxy.enabled was removed (ADR-305 §6)"
     allow = values["networkPolicy"]["internalPortAllow"]
     assert sorted(allow) == ["prometheus", "prometheusOperator"], sorted(allow)
 
@@ -83,7 +83,7 @@ def test_the_machine_identity_template_is_gone() -> None:
         assert gone not in templates, gone
 
 
-# adr-check: ADR-027/9.5b
+# adr-check: ADR-305/9.5b
 @pytest.mark.parametrize("set_arg,name", REMOVED_SETS, ids=[s for s, _ in REMOVED_SETS])
 def test_a_removed_key_fails_the_render(set_arg: str, name: str) -> None:
     _helm_or_skip()

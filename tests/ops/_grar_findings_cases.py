@@ -56,7 +56,7 @@ FIXTURES: dict[str, dict[str, str]] = {
         "beta.yaml": _tenant("beta", _EMAIL)
         + "    _severity_dedup: disable\n",
     },
-    # ADR-007 domain policy: violations, an escalation miss and a leak.
+    # ADR-104 domain policy: violations, an escalation miss and a leak.
     # (#3116: the malformed constraints it also held refuse the whole tree
     # in every mode now — they moved to `policy_unusable`.)
     "policy": {
@@ -124,7 +124,7 @@ FIXTURES: dict[str, dict[str, str]] = {
         "team/_defaults.yaml": "_routing_enforced:\n  enabled: false\n",
         "team/alpha.yaml": _tenant("alpha"),
     },
-    # ADR-035 §3: a tenant id the rule refuses.
+    # ADR-202 §3: a tenant id the rule refuses.
     "invalid_id": {
         "_defaults.yaml": _DEFAULTS,
         "alpha.yaml": _tenant("alpha"),
@@ -147,7 +147,7 @@ FIXTURES: dict[str, dict[str, str]] = {
         ),
         "alpha.yaml": _tenant("alpha"),
     },
-    # ADR-007: a domain policy file nothing can be read from (#3116: refused
+    # ADR-104: a domain policy file nothing can be read from (#3116: refused
     # in every mode).
     "policy_file": {
         "_defaults.yaml": _DEFAULTS,
@@ -345,7 +345,7 @@ FIXTURES: dict[str, dict[str, str]] = {
         "alpha.yaml": _tenant("alpha"),
         "beta.yaml": "tenants: [a]\n",
     },
-    # ADR-038: the key verdict's kinds that name the file writing the key.
+    # ADR-205: the key verdict's kinds that name the file writing the key.
     "keys": {
         "_defaults.yaml": _DEFAULTS.replace(
             "  mysql_connection_usage_percent: 80\n",

@@ -179,7 +179,7 @@ func profileFill[V, O any](canonProfile map[string]V, own map[string]O, canonDec
 		if IsRoutingLayerKey(key) {
 			continue
 		}
-		// ADR-040: `_partition_owners` is the owner's own declaration about
+		// ADR-110: `_partition_owners` is the owner's own declaration about
 		// the instance it scrapes. A profile would hand the same partitions
 		// away for every tenant bound to it, so the exporter does not read it
 		// there (reserved_keys.json: no `profile` layer) and the key verdict

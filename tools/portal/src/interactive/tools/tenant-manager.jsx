@@ -126,9 +126,9 @@ export default function TenantManager() {
 
   // 'maintenance' | 'silent': the batch YAML dialog, over the selection.
   const [modalType, setModalType] = useState(null);
-  // ADR-024 §3: the live custom-alert editor, for one tenant.
+  // ADR-105 §3: the live custom-alert editor, for one tenant.
   const [customAlertsTenant, setCustomAlertsTenant] = useState(null);
-  // ADR-027 §4: federation tokens of one tenant. null = closed; '' = open,
+  // ADR-305 §4: federation tokens of one tenant. null = closed; '' = open,
   // asking for a tenant id (a tenant already removed from conf.d has no
   // card to select — the offboarding runbook's orphan case).
   const [federationTenant, setFederationTenant] = useState(null);

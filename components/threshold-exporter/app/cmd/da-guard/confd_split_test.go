@@ -16,7 +16,7 @@ import (
 )
 
 // wantShardAnnotations is spelled out, not built from the constants, so a
-// change to them shows here (ADR-042, GitOps tools).
+// change to them shows here (ADR-207, GitOps tools).
 var wantShardAnnotations = map[string]string{
 	"argocd.argoproj.io/sync-options":    "ServerSideApply=true,Prune=false",
 	"argocd.argoproj.io/compare-options": "IgnoreExtraneous",
@@ -372,7 +372,7 @@ func TestConfdSplit_NestedTreeEncodesPathsAndHeadsTheMarker(t *testing.T) {
 func TestIsShardBoundary_PinnedKeys(t *testing.T) {
 	t.Parallel()
 	// Worked out apart from this code: SHA-256 of the key, first two bytes
-	// big-endian, mod 64 (ADR-042). b00000..b00052 hold no boundary.
+	// big-endian, mod 64 (ADR-207). b00000..b00052 hold no boundary.
 	for _, k := range []string{"b00053.yaml", "b00063.yaml", "b00080.yaml"} {
 		if !isShardBoundary(k) {
 			t.Errorf("%s ends a group", k)

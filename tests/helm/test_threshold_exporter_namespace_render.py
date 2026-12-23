@@ -4,7 +4,7 @@ Every resource template used to write `namespace: monitoring` literally, so
 `helm install -n obs` (and the `--deploy helm` pipeline `init` generates,
 which passes `-n ${MONITORING_NS}`) put the Deployment, Service and PDB in
 `monitoring` while the release record sat in `obs`. The conf.d ConfigMaps are
-not the chart's (ADR-042: it mounts the assembler's list and renders none),
+not the chart's (ADR-207: it mounts the assembler's list and renders none),
 so no second writer of them can come back from here either.
 
 Static checks run everywhere; render checks need helm and carry their own
@@ -79,7 +79,7 @@ def test_every_resource_lands_in_the_release_namespace(mode):
 @_needs_helm
 @pytest.mark.parametrize("mode", ["configmap", "operator"])
 def test_the_chart_renders_no_conf_d_configmap_and_mounts_the_list(mode):
-    """ADR-042: the conf.d ConfigMaps are the assembler's; the chart mounts
+    """ADR-207: the conf.d ConfigMaps are the assembler's; the chart mounts
     the list it is given, in order, and writes none of them."""
     docs = _docs("-n", "obs", "--set", f"rules.mode={mode}")
     named = {d["metadata"]["name"] for d in docs if d["kind"] == "ConfigMap"}

@@ -1539,7 +1539,7 @@ da-tools guard defaults-impact --config-dir conf.d/
 **Cross-ref**：
 - [`docs/internal/dev-rules.md`](../internal/dev-rules.md) #4 Doc-as-Code（schema 變動須同步多個地方）
 - [Migration Toolkit Installation](../migration-toolkit-installation.md) — da-tools 安裝
-- [ADR-017 §12](../adr/017-defaults-yaml-inheritance-dual-hash.md) — 共用值寫在 `_defaults.yaml`、租戶檔只寫差異；多餘覆寫的判定
+- [ADR-201 §12](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) — 共用值寫在 `_defaults.yaml`、租戶檔只寫差異；多餘覆寫的判定
 
 ### 2.3 Migration state inconsistency（per-cluster state 檔不同步）
 
@@ -1684,7 +1684,7 @@ git commit -m "chore: split migration state to per-cluster files"
 | BYO Prometheus integration | [`integration/byo-prometheus-integration.md`](byo-prometheus-integration.md) |
 | BYO Alertmanager integration | [`integration/byo-alertmanager-integration.md`](byo-alertmanager-integration.md) |
 | VictoriaMetrics integration | [`integration/victoriametrics-integration.md`](victoriametrics-integration.md) |
-| ADR-017 conf.d 預設值逐層繼承 | [`adr/017-defaults-yaml-inheritance-dual-hash.md`](../adr/017-defaults-yaml-inheritance-dual-hash.md) |
+| ADR-201 conf.d 預設值逐層繼承 | [`adr/201-conf-d-defaults-are-inherited-level-by-level.md`](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) |
 
 ---
 

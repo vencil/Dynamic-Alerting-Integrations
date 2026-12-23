@@ -1,8 +1,8 @@
 {{- /*
-Tenant log projection generator (ADR-021 §平台副本與租戶副本): tenant-api's
+Tenant log projection generator (ADR-405 §平台副本與租戶副本): tenant-api's
 `log-projection run`, one replica for the whole install. Every `interval` it
 reads the ledger and the visibility records (the state ConfigMap) and conf.d
-(the ConfigMaps the threshold-exporter chart's index lists, ADR-042) through
+(the ConfigMaps the threshold-exporter chart's index lists, ADR-207) through
 the Kubernetes API, fills the template
 (configmap.yaml, key vector-template.yaml) and writes the result into the
 output ConfigMap (configmap-log-projection.yaml) — an Update over the version

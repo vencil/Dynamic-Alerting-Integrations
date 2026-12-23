@@ -162,9 +162,9 @@ cAdvisor（kubelet 內建的容器指標來源）的 CPU 指標不帶版本。ku
 
 ## 相關
 
-- [ADR-001: 通知層抑制](001-severity-dedup-via-inhibit.md) — 同一組 warning／critical 的去重
-- [ADR-017: `_defaults.yaml` 繼承](017-defaults-yaml-inheritance-dual-hash.md) — 閾值的目錄樹繼承
-- [ADR-024: 自訂告警引擎](024-version-aware-threshold-via-dimensional-label.md) — 自訂告警的閾值也走 `user_threshold`，但不帶 `version`
-- [ADR-038: 沒有讀取端讀的鍵](038-unread-keys-judged-by-readers.md) — `unread` 的判定
+- [ADR-103: 通知層抑制](103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md) — 同一組 warning／critical 的去重
+- [ADR-201: `_defaults.yaml` 繼承](201-conf-d-defaults-are-inherited-level-by-level.md) — 閾值的目錄樹繼承
+- [ADR-105: 自訂告警引擎](105-custom-alert-engine.md) — 自訂告警的閾值也走 `user_threshold`，但不帶 `version`
+- [ADR-205: 沒有讀取端讀的鍵](205-keys-no-reader-reads-are-judged-by-measurement.md) — `unread` 的判定
 - [版本感知閾值使用攻略](../scenarios/version-aware-thresholds.md) — 宣告、自查與 kube-state-metrics 的修復步驟
 - [#423](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/423) — 功能追蹤

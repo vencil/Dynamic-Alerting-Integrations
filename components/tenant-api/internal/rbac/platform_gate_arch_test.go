@@ -1,6 +1,6 @@
 package rbac
 
-// ADR-027 §7: which bar a handler sets for "platform administrator". The
+// ADR-305 §7: which bar a handler sets for "platform administrator". The
 // unrestricted bars (PlatformAdminUnrestricted / PlatformUnrestricted: a "*"
 // rule with no org-scope, environments or domains) are the default. The
 // non-org-scoped bars (PlatformAdminNonOrgScoped / PlatformNonOrgScoped)

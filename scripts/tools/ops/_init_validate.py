@@ -1,4 +1,4 @@
-"""Checks on the answers before anything is written: tenant names (ADR-035),
+"""Checks on the answers before anything is written: tenant names (ADR-202),
 the namespace, the rule packs, and the refused GitOps Native Mode.
 """
 from __future__ import annotations
@@ -52,7 +52,7 @@ def _namespace_problem(namespace: str) -> str:
 
 
 def _validate_tenant_name(name: str) -> bool:
-    """Validate tenant name against the one tenant-id rule (ADR-035)."""
+    """Validate tenant name against the one tenant-id rule (ADR-202)."""
     return is_valid_tenant_id(name)
 
 

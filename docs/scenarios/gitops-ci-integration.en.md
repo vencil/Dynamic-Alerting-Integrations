@@ -68,7 +68,7 @@ docker run --rm -it \
 
 The CLI guides you through: CI/CD platform, deployment method, Rule Pack selection, tenant names.
 
-**The generated configuration pins the da-tools version**: `DA_TOOLS_IMAGE` in the GitHub workflow `env`, the GitLab `variables` and `.pre-commit-config.da.yaml` defaults to the version tag of **the da-tools release that ran `init`** (`ghcr.io/vencil/da-tools:v<version>`), not `:latest` — so the same commit is always judged by the same generator in your CI, and that version can be aligned with the da-tools version the tenant-api chart pins ([ADR-036](../adr/036-single-parser-effective-config.en.md) §6). To upgrade only the image, edit that one `DA_TOOLS_IMAGE` line in the generated files (recommended); re-running `init` on an initialized project is refused unless you pass `--force`, and `--force` overwrites files you edited (it names them in the summary; preview which ones with `--dry-run`, which needs no `--force`; pass `--da-tools-image` at generation time to name a different image). ⚠️ The v2.9.0 image's `init` still writes `:latest`; the version pin starts with the next image. <!-- image-caveat: v2.9.0 -->
+**The generated configuration pins the da-tools version**: `DA_TOOLS_IMAGE` in the GitHub workflow `env`, the GitLab `variables` and `.pre-commit-config.da.yaml` defaults to the version tag of **the da-tools release that ran `init`** (`ghcr.io/vencil/da-tools:v<version>`), not `:latest` — so the same commit is always judged by the same generator in your CI, and that version can be aligned with the da-tools version the tenant-api chart pins ([ADR-203](../adr/203-conf-d-is-parsed-once.en.md) §6). To upgrade only the image, edit that one `DA_TOOLS_IMAGE` line in the generated files (recommended); re-running `init` on an initialized project is refused unless you pass `--force`, and `--force` overwrites files you edited (it names them in the summary; preview which ones with `--dry-run`, which needs no `--force`; pass `--da-tools-image` at generation time to name a different image). ⚠️ The v2.9.0 image's `init` still writes `:latest`; the version pin starts with the next image. <!-- image-caveat: v2.9.0 -->
 
 **Non-interactive mode (CI-friendly):**
 
@@ -189,7 +189,7 @@ The GitLab artifact has a blast-radius step too (the `blast-radius` job in the
 
 config-diff compares what each side renders to (the values the exporter
 serves and the Alertmanager configuration,
-[ADR-037](../adr/037-config-diff-compares-rendered-output.en.md)), so a change
+[ADR-204](../adr/204-config-diff-compares-rendered-output.en.md)), so a change
 to a platform file such as `conf.d/_defaults.yaml` is reported for the tenants
 it reaches. Each key of a `_`-prefixed file whose value changed is also listed
 under "Platform Settings"; one neither render reads, or whose renders show no
@@ -323,7 +323,7 @@ Manually triggered (`workflow_dispatch`), requires `production` environment appr
 
 ### 2.5 Bringing in the deployment policy file (`DA_TOOLS_POLICY`)
 
-The deployment policy file's `allowed_domains` limits which domains a webhook URL may point at. It is the SSRF control, and it lives outside the tenant repository on purpose ([ADR-036](../adr/036-single-parser-effective-config.en.md) §5), so the CI that `da-tools init` generates can only get it from a CI variable. Once it is set, Stage 1's `validate-config` and Stage 2's `generate-routes --validate --strict` both pass `--policy`, and your CI judges webhook domains by the same rules tenant-api does. A webhook domain outside the list makes `generate-routes` exit 1 and the PR goes red.
+The deployment policy file's `allowed_domains` limits which domains a webhook URL may point at. It is the SSRF control, and it lives outside the tenant repository on purpose ([ADR-203](../adr/203-conf-d-is-parsed-once.en.md) §5), so the CI that `da-tools init` generates can only get it from a CI variable. Once it is set, Stage 1's `validate-config` and Stage 2's `generate-routes --validate --strict` both pass `--policy`, and your CI judges webhook domains by the same rules tenant-api does. A webhook domain outside the list makes `generate-routes` exit 1 and the PR goes red.
 
 ⚠️ The CI side is **not** a security control: anyone with write access to the repository can edit the workflow anyway. What it buys is seeing tenant-api's answer early, on the PR.
 
@@ -349,7 +349,7 @@ The workflow reads it through the step's `env:` (the value is never expanded int
 
 ⚠️ Content that is empty, is not a mapping (for example a path string pasted into the GitHub variable by mistake), or has no `allowed_domains` key makes `generate-routes` exit 2 and fails the job. `allowed_domains: []` means "no restriction", not "block everything". Entries are fnmatch patterns, so `*.chat.example.com` works.
 
-**Minimum generator version (optional)**: a policy file may add `min_generator_version: "X.Y.Z"` (three numbers, quoted), the oldest da-tools generator that may judge under it ([ADR-036](../adr/036-single-parser-effective-config.en.md) §6, [#2901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2901)). When the da-tools that runs is older (or cannot read its own version), `generate-routes` exits 2 and says how to fix it: raise the da-tools image version to at least that one. A value that is not `X.Y.Z` makes the whole policy unusable (also exit 2). The key is read only from the deployment policy file passed as `--policy`; written in a policy file inside conf.d it has no effect — otherwise anyone who can write to the repo could make tenant-api's generator container refuse every write.
+**Minimum generator version (optional)**: a policy file may add `min_generator_version: "X.Y.Z"` (three numbers, quoted), the oldest da-tools generator that may judge under it ([ADR-203](../adr/203-conf-d-is-parsed-once.en.md) §6, [#2901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2901)). When the da-tools that runs is older (or cannot read its own version), `generate-routes` exits 2 and says how to fix it: raise the da-tools image version to at least that one. A value that is not `X.Y.Z` makes the whole policy unusable (also exit 2). The key is read only from the deployment policy file passed as `--policy`; written in a policy file inside conf.d it has no effect — otherwise anyone who can write to the repo could make tenant-api's generator container refuse every write.
 
 ## 3. Deployment Modes
 
@@ -357,7 +357,7 @@ The workflow reads it through the step's `env:` (the value is never expanded int
 
 Best for: teams already managing K8s resources with Kustomize, or syncing the repository with Argo CD or Flux.
 
-**Concept**: `conf.d/` is split into immutable ConfigMap shards named by a hash of their content ([ADR-042](../adr/042-immutable-configmap-shards.md)), and **the split is committed**: `kustomize/base/rendered/configmaps.yaml` holds the shards, `rendered/values.yaml` the list of their names (`thresholdConfig.configMaps`). The base's one resource is `rendered/configmaps.yaml`, so `kustomize build` needs no flag, and a GitOps controller syncs exactly what review saw.
+**Concept**: `conf.d/` is split into immutable ConfigMap shards named by a hash of their content ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)), and **the split is committed**: `kustomize/base/rendered/configmaps.yaml` holds the shards, `rendered/values.yaml` the list of their names (`thresholdConfig.configMaps`). The base's one resource is `rendered/configmaps.yaml`, so `kustomize build` needs no flag, and a GitOps controller syncs exactly what review saw.
 
 **Re-split after every conf.d change, and commit the result with it:**
 
@@ -413,7 +413,7 @@ The shards already carry what each controller needs, so the overlays add nothing
 
 Best for: teams already using the threshold-exporter Helm chart.
 
-**Concept**: tenant config lives in `conf.d/` only. The apply stage splits `conf.d/` into content-hash-named, `immutable: true` ConfigMap shards ([ADR-042](../adr/042-immutable-configmap-shards.en.md)), applies them, then runs `helm upgrade` with the list of shards; the chart mounts every listed shard and renders no ConfigMap of its own. `environments/prod/values.yaml` holds only your other chart settings (resources, replicas and so on) and is generated as an empty mapping:
+**Concept**: tenant config lives in `conf.d/` only. The apply stage splits `conf.d/` into content-hash-named, `immutable: true` ConfigMap shards ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md)), applies them, then runs `helm upgrade` with the list of shards; the chart mounts every listed shard and renders no ConfigMap of its own. `environments/prod/values.yaml` holds only your other chart settings (resources, replicas and so on) and is generated as an empty mapping:
 
 ```yaml
 # environments/prod/values.yaml
@@ -441,7 +441,7 @@ The PR (GitLab merge request) validation also runs the same `confd-split` once, 
 
 ⚠️ When the da-guard in `DA_TOOLS_IMAGE` has no `confd-split` (the v2.9.0 image has none), both the PR-stage dry run and the apply's split fail and name the image. <!-- image-caveat: v2.9.0 -->
 
-Replaced shards are removed by Kubernetes' garbage collector: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-042](../adr/042-immutable-configmap-shards.en.md) §Decision item 7 and its consequences.
+Replaced shards are removed by Kubernetes' garbage collector: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md) §Decision item 7 and its consequences.
 
 **The chart version is pinned**: in the GitHub workflow and GitLab pipeline that `--deploy helm` generates, `helm upgrade --install` always carries `--version`, set to the threshold-exporter chart version that belongs to **the release that ran `init`** (the chart's own `exporter/v*` release line, whose source of truth is `version` in `helm/threshold-exporter/Chart.yaml` — a different number from the da-tools image tag). Without `--version`, helm pulls whatever chart is newest in the registry when the job runs, so your deployment changes version without any change on your side. To upgrade the chart, edit the `--version` on that one line of the generated files (the same path as moving `DA_TOOLS_IMAGE`). ⚠️ The v2.9.0 image's `init` still writes the helm command without `--version`; the pin starts with the next image. For a project generated with it, add `--version` to that line yourself. <!-- image-caveat: v2.9.0 -->
 

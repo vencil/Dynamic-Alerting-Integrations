@@ -1,6 +1,6 @@
 package handler
 
-// #2983 / ADR-038 §11: a `_routing`-prefixed tenant key the route generator
+// #2983 / ADR-205 §11: a `_routing`-prefixed tenant key the route generator
 // does not read — a misspelling (`_routing_profle`) or the flat
 // `_routing_receiver_type` — is a key no reader reads, and the shared key
 // verdict is what refuses it (TestGeneratorGate_KeyVerdictErrorIs400). The

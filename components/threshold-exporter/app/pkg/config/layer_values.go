@@ -2,7 +2,7 @@
 
 package config
 
-// Reserved values judged where they are written (ADR-038 §10):
+// Reserved values judged where they are written (ADR-205 §10):
 // the shared key verdict's reading of the values the exporter does not
 // read.
 //
@@ -101,7 +101,7 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 			if canon, read := checkReaderReadsIn(layer, key, values); p == "" && read && canon == partitionOwnersKey {
 				// Each entry's tenant against the tree's tenants (the
 				// key is read in a tenant's own layers only — a profile is
-				// not_read_in_profile, ADR-040 — so owner is a tenant).
+				// not_read_in_profile, ADR-110 — so owner is a tenant).
 				if known == nil {
 					known = built.Config.tenantUniverse()
 				}

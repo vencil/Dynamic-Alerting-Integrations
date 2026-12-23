@@ -159,7 +159,7 @@ describe('alert-engine — a declared key must not be called unknown', () => {
   });
 
   it('judges no key name: an unknown key gets no "not found" line', async () => {
-    // ADR-038 §11: whether a key is read is the shared key verdict's (CI's
+    // ADR-205 §11: whether a key is read is the shared key verdict's (CI's
     // validate-config, `da-tools explain-keys`, tenant-api's write gate); this
     // page no longer guesses it from the Rule Pack defaults it ships.
     const { validateConfig } = await import(ENGINE_MOD);
@@ -188,7 +188,7 @@ describe('alert-engine — a declared key must not be called unknown', () => {
   it('never tells a tenant that <declared_base>_critical will take effect', async () => {
     // ⛔ resolveCriticalRows keys off defaults[base] and drops the row when the
     // base has no value, so this shape is refused on write (by the shared key
-    // verdict, ADR-038 §11). Stripping `_critical` and matching the declared
+    // verdict, ADR-205 §11). Stripping `_critical` and matching the declared
     // set would produce a confident "it takes effect once you set it" for a
     // write tenant-api refuses. The page judges no key name, so it says nothing.
     const { validateConfig } = await import(ENGINE_MOD);

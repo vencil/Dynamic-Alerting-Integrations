@@ -122,7 +122,7 @@ func submitTask(w http.ResponseWriter, r *http.Request, d *Deps, taskID string, 
 // caller (an empty rule set grants nothing, so it returns none of the
 // results that name a tenant; a result with an empty TenantID is kept, as
 // filterByRBAC keeps every such item). Org-aware
-// read (ADR-027 §7):
+// read (ADR-305 §7):
 // mirrors filterAccessibleMembers / filterAccessiblePRs via the shared
 // filterByRBAC generic. tenantOrg may be nil (nil-receiver-safe → unlabeled).
 func filterTaskResults(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, p *rbac.VerifiedPrincipal, results []async.TaskResult) []async.TaskResult {

@@ -517,7 +517,7 @@ def test_every_op_on_both_sides_of_the_threshold(op, value, want):
     assert rp.preview_recipe(recipe, "shop-a", {"value": value})["states"][0]["state"] == want
 
 
-# ── the caller's deadline bounds every run (ADR-027 §5: recipe-preview answers
+# ── the caller's deadline bounds every run (ADR-305 §5: recipe-preview answers
 # tenant-api, whose request has a deadline shorter than a worst-case eval) ──
 class TestDeadline:
     def test_timeout_left_is_capped_by_the_fixed_timeout_and_the_deadline(self, monkeypatch):

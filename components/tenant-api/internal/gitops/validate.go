@@ -27,7 +27,7 @@ import (
 const MsgPlatformWriteRepair = "replacing it through the API (a whole-file PUT /api/v1/tenants/{id}) " +
 	"requires write permission on all tenants (an RBAC rule with tenants: [\"*\"] and no org-scope, " +
 	"environments or domains) — and, when its environment/domain labels cannot be read either, a platform " +
-	"administrator (such a rule granting admin; ADR-027 §7); without that, ask a caller who has it to " +
+	"administrator (such a rule granting admin; ADR-305 §7); without that, ask a caller who has it to " +
 	"replace it, or repair the file in git"
 
 // MsgUnparseableBaseNeedsPlatformWrite is the validation text for a
@@ -75,7 +75,7 @@ var yamlErrorLine = regexp.MustCompile(`\bline (\d+)\b`)
 // (single-choke-point fragility is the exact bug class this change closes).
 //
 // It is also the one place every tenant write enforces the tenant-id rule
-// (ADR-035, ErrInvalidTenantID). The rule is NOT in confd.IsAddressableTenantID:
+// (ADR-202, ErrInvalidTenantID). The rule is NOT in confd.IsAddressableTenantID:
 // the read paths call that one too, and they keep accepting such ids.
 func guardTenantID(tenantID string) error {
 	if !confd.IsAddressableTenantID(tenantID) {
@@ -268,7 +268,7 @@ func validateShape(tenantID, yamlContent string) (cfg.ThresholdConfig, []string)
 	if errs := CheckTenantDocSize(yamlContent); len(errs) > 0 {
 		return tcfg, errs
 	}
-	// ⛔ PARSE-TREE'S VERDICT BEFORE ANY DECODE (ADR-036 §7 step 7, #3206;
+	// ⛔ PARSE-TREE'S VERDICT BEFORE ANY DECODE (ADR-203 §7 step 7, #3206;
 	// confd.Judge). Write commits yamlContent VERBATIM, and every check below
 	// reads less than that: the struct Unmarshal and CheckTenantRootKeys
 	// decode ONE document, the struct decode skips root keys
@@ -352,7 +352,7 @@ func validateBodyOnly(tenantID, yamlContent string) []string {
 	if len(errs) > 0 {
 		return errs
 	}
-	// ADR-024 §5 recipe validation is per-tenant and reads only the body, so it
+	// ADR-105 §5 recipe validation is per-tenant and reads only the body, so it
 	// belongs on this side of the line. So does a threshold written as a
 	// non-finite number (#3140): the exporter's own predicate, which da-guard's
 	// value_not_served refuses the tree over.
@@ -548,7 +548,7 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	if configDir != "" {
 		kv = ratchetValues(kv, baseRaw, baseErr)
 	}
-	// ADR-038 §11: whether any reader reads a key is the shared key verdict's
+	// ADR-205 §11: whether any reader reads a key is the shared key verdict's
 	// to judge (validateProposed refuses on it); kv holds the value checks only.
 	// #3039: the body may declare other tenants (a flat file, or the whole
 	// file a PATCH merges into); what is said about them depends on whether
@@ -559,7 +559,7 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 		// alone (an entry naming another tenant is refused above); say why.
 		keyErrs = append(keyErrs, walkErr.Error())
 	}
-	// S5 shift-left preflight (ADR-024 §5): validate the tenant's OWN `_custom_alerts`
+	// S5 shift-left preflight (ADR-105 §5): validate the tenant's OWN `_custom_alerts`
 	// recipes in-process (Go-native, no promtool/Python). Stateless per-tenant —
 	// cross-inheritance collisions + compiler template bugs stay the CI compiler's
 	// authority. Runs on the raw body (tcfg), not the merged config: the PUT body is
@@ -574,7 +574,7 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	// the pair there; a pair the file already holds stays a notice.
 	errs = append(errs, twinSpellingWrites(tenantID, yamlContent, baseRaw)...)
 
-	// B2-wide eol-expansion guard (ADR-024 §8) at the SHARED write choke point, so
+	// B2-wide eol-expansion guard (ADR-105 §8) at the SHARED write choke point, so
 	// PutTenant + batch full-config writes are covered, not just the /custom-alerts
 	// endpoint. Unlike the checks above this is STATEFUL: it reads the current
 	// on-disk tenant file — still the OLD state, since validateReplacing runs before the
@@ -598,7 +598,7 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	return errs, notices
 }
 
-// eolGuardErrs is validateReplacing's eol-expansion guard (ADR-024 §8): the write may
+// eolGuardErrs is validateReplacing's eol-expansion guard (ADR-105 §8): the write may
 // not grow any end-of-life recipe's instance count over what the file it
 // replaces already has. violations is customalerts.EolExpansionViolations in
 // production; it is a parameter only so a test can mark a recipe eol (the
@@ -635,7 +635,7 @@ func eolGuardErrs(baseRaw []byte, baseErr error, yamlContent, tenantID string, r
 	var oldAlerts []map[string]any
 	switch {
 	case baseErr == nil:
-		// #3206 (ADR-036 §7 step 7): a current file parse-tree refuses is one
+		// #3206 (ADR-203 §7 step 7): a current file parse-tree refuses is one
 		// that does not parse — the exporter serves none of it — even where
 		// Extract's one-document decode would read its first document (a
 		// second document, a `!!binary` value). Its baseline is unknown.
@@ -668,7 +668,7 @@ func eolGuardErrs(baseRaw []byte, baseErr error, yamlContent, tenantID string, r
 // yamlContent, whose plain decode is tcfg, merged over configDir's root
 // platform surface ("" — none).
 //
-// #3267 (ADR-038 §12: values are judged as the reader parses them):
+// #3267 (ADR-205 §12: values are judged as the reader parses them):
 // the body is judged as the exporter decodes it (cfg.DecodeTenantBody, GET's
 // tenant-layer decode too) — a threshold written as null is no write
 // (#2518), a dimensional key takes the exporter's canonical spelling

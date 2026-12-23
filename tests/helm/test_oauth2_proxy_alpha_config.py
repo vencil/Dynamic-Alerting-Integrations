@@ -1,4 +1,4 @@
-"""test_oauth2_proxy_alpha_config.py — ADR-027 §2, §6, §9 items 3 and 6, §10.
+"""test_oauth2_proxy_alpha_config.py — ADR-305 §2, §6, §9 items 3 and 6, §10.
 
 The tenant-api chart runs oauth2-proxy with a structured config file
 (--alpha-config) and hands the SAME file to tenant-api, which reads its
@@ -13,14 +13,14 @@ injectRequestHeaders to decide which identity headers it trusts. Pinned here:
     accepts (one claimSource each, no prefix, no fixed value, client copy
     stripped), with oauth2Proxy.claimHeaders as the extra claims;
   * the removed identity.claimHeaders key fails the render and
-    TA_IDENTITY_CLAIM_HEADERS is gone (ADR-027 §6);
+    TA_IDENTITY_CLAIM_HEADERS is gone (ADR-305 §6);
   * a '$' in a value the chart writes into the config file fails the render:
     oauth2-proxy expands environment references in the file and tenant-api
     refuses such a file (a value that becomes a flag, such as redirectUrl,
     is not in the file and is not checked).
 
 tests/oauth2-proxy/ loads the same render with oauth2-proxy's own code, and
-CI runs `--config-test` in the pinned image (ADR-027 §9 item 9).
+CI runs `--config-test` in the pinned image (ADR-305 §9 item 9).
 """
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def _mounts_of(container: dict, volume: str) -> list[dict]:
     return [m for m in container.get("volumeMounts") or [] if m["name"] == volume]
 
 
-# adr-check: ADR-027/9.3e
+# adr-check: ADR-305/9.3e
 def test_both_containers_read_the_same_file() -> None:
     _helm_or_skip()
     _, cm, ta, c = _parts()

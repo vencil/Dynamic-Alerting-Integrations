@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runner for the federation E2E harness — ADR-020 (#516).
+# Runner for the federation E2E harness — ADR-404 (#516).
 #
 # Renders the REAL federation-gateway Helm chart into tests/federation-e2e/
 # rendered/ (so the E2E exercises shipped config, no drift), generates a
@@ -47,7 +47,7 @@ _cleanup() {
         return
     fi
     (cd "$E2E_DIR" && docker compose down -v 2>/dev/null || true)
-    # The victorialogs-mode stack (ADR-021 #609 PR-5) is a SEPARATE compose
+    # The victorialogs-mode stack (ADR-405 #609 PR-5) is a SEPARATE compose
     # project file — tear it down too. -p keeps its containers/network
     # namespaced apart from the metrics stack so neither clobbers the other.
     # By project name only, no compose files: the rendered vmauth override
@@ -165,7 +165,7 @@ PYEOF
 : > "$RENDERED/vm-cluster/revoked.txt"
 
 # ---------------------------------------------------------------------------
-# Step 2b: render the gateway in VICTORIALOGS mode (ADR-021 #609 PR-5) into
+# Step 2b: render the gateway in VICTORIALOGS mode (ADR-405 #609 PR-5) into
 # rendered/victorialogs/. Same chart, mode=victorialogs + the logs audience
 # (the chart's _helpers guard requires jwt.audience=tenant-federation-logs in
 # this mode). upstream points at the mock log store. Generous rate limits —
@@ -276,7 +276,7 @@ fi
 docker compose "${METRICS_COMPOSE[@]}" down -v
 
 # ---------------------------------------------------------------------------
-# Step 6b: victorialogs-mode stack (ADR-021 #609 PR-5). Separate compose
+# Step 6b: victorialogs-mode stack (ADR-405 #609 PR-5). Separate compose
 # project (-p fedvl) + file so it is namespaced apart from the metrics stack.
 # Only runs if the metrics phase passed (a metrics-stack failure already fails
 # the run; no point bringing up the second stack). The mock-logstore image is

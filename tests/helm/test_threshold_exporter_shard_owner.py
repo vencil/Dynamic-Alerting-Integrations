@@ -1,6 +1,6 @@
-"""test_threshold_exporter_shard_owner.py — ADR-042: shards are owned by ReplicaSets
+"""test_threshold_exporter_shard_owner.py — ADR-207: shards are owned by ReplicaSets
 
-The chart mounts `thresholdConfig.configMaps` (ADR-042); an init container (`shard-owner`) adds
+The chart mounts `thresholdConfig.configMaps` (ADR-207); an init container (`shard-owner`) adds
 the pod's ReplicaSet to the ownerReferences of every listed shard; the
 garbage collector then removes a shard once no retained ReplicaSet owns it.
 

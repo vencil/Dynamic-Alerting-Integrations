@@ -1,6 +1,6 @@
 package config
 
-// ADR-038 §11: a dimensional key is served only when every label of
+// ADR-205 §11: a dimensional key is served only when every label of
 // its selector is declared under `dimensions:` for its base — whichever layer
 // writes it. Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 

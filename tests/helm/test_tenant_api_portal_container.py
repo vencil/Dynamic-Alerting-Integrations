@@ -1,4 +1,4 @@
-"""test_tenant_api_portal_container.py — the portal in tenant-api's pod (ADR-027 §5, §9 item 3)
+"""test_tenant_api_portal_container.py — the portal in tenant-api's pod (ADR-305 §5, §9 item 3)
 
 The tenant-api chart serves the portal's static files from a container in
 its own pod, behind oauth2-proxy's "/" upstream. This guards, on the render:
@@ -62,7 +62,7 @@ def _loaded_config(docs: list[dict]) -> str:
     return cm["data"][conf.name]
 
 
-# adr-check: ADR-027/9.3g
+# adr-check: ADR-305/9.3g
 @_needs_helm
 def test_portal_runs_the_charts_config_and_it_forwards_nothing(render):
     conf = _loaded_config(render)
@@ -74,12 +74,12 @@ def test_portal_runs_the_charts_config_and_it_forwards_nothing(render):
     assert listens == ["127.0.0.1:8081"], f"listen {listens}: the pod's loopback only"
 
 
-# adr-check: ADR-027/9.3c
+# adr-check: ADR-305/9.3c
 @_needs_helm
 def test_portal_container_mounts_no_identity_or_secret(render):
     c = _container(render, "portal")
     names = {m["name"] for m in c["volumeMounts"]}
-    assert "human-sock" not in names, "only tenant-api and oauth2-proxy mount the human socket (ADR-027 §2)"
+    assert "human-sock" not in names, "only tenant-api and oauth2-proxy mount the human socket (ADR-305 §2)"
     vols = {v["name"]: v for v in _pod(render)["volumes"]}
     for n in names:
         assert "secret" not in vols[n], f"portal mounts secret volume {n}"

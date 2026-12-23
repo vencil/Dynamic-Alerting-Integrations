@@ -10,7 +10,7 @@ WHY THIS FILE EXISTS
    機器標記 `# merge-mode: merge-items` 另有測試在釘，但**給人讀的那段**沒有——
    把它換成「整份 append」，標記照舊，一切照綠。
 2. `kustomize/base/README.md` 叫客戶在每次改 conf.d 後打的那條重切指令
-   （`_gen_kustomize_base_readme`；ADR-042，#4477）。指令寫錯輸出目錄或命名空間，
+   （`_gen_kustomize_base_readme`；ADR-207，#4477）。指令寫錯輸出目錄或命名空間，
    客戶照抄後提交的分片就不是 base 列的那份、或與 CI 重切的結果不同，而說明
    文字仍在，字串比對也仍綠。
 

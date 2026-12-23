@@ -158,7 +158,7 @@ def _generate_tenant_metadata(root):
 
 
 # Cells whose reader takes the tenants (or, for check_retire_drift, #2858, the
-# declared exporter kinds) from da-guard (#2115 0-B; config_diff renders through it, ADR-037).
+# declared exporter kinds) from da-guard (#2115 0-B; config_diff renders through it, ADR-204).
 # `tree_tenants` takes its tenant set from parse-tree (#2906). (#3572: the
 # operator-plane readers that used it read no conf.d any more.)
 _SERVED_VALUES_CELLS = frozenset({"generate_tenant_metadata", "check_retire_drift", "config_diff",
@@ -240,7 +240,7 @@ def _check_retire_drift(root):
 def _config_diff(root):
     import config_diff
     import _render_diff
-    # Both of config_diff's listings (ADR-037), against an empty old side (a
+    # Both of config_diff's listings (ADR-204), against an empty old side (a
     # first import): every tenant either render reports — da-guard's
     # served-values and the route generator, so the control comes from
     # here — and the changed `_` files, its own recursive walk that can

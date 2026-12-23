@@ -1,4 +1,4 @@
-"""test_threshold_exporter_configmaps_list.py — ADR-042: the chart mounts the assembler's list
+"""test_threshold_exporter_configmaps_list.py — ADR-207: the chart mounts the assembler's list
 
 `thresholdConfig.configMaps` is the list `da-guard confd-split` writes as
 values.yaml, and the only source of the conf.d tree: every reader of it (the
@@ -212,7 +212,7 @@ def test_the_empty_list_refusal_names_the_steps():
         f"{m.group(1)} has no heading {m.group(2)!r}")
 
 
-# The values that rendered the chart's own ConfigMap before ADR-042 are gone
+# The values that rendered the chart's own ConfigMap before ADR-207 are gone
 # from values.yaml and the schema: an upgrade that still sets one is refused
 # by name instead of rendering an exporter whose tree silently lacks it.
 _REMOVED_KEYS = ["defaults", "optional_overrides", "dimensions", "max_metrics_per_tenant",

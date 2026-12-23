@@ -1,7 +1,7 @@
 """Tests for scripts/tools/lint/check_metric_group_pairs.py (TRK-339 WS2a / #1200; bug #1199).
 
 The gate asserts every X/XCritical alert pair carries a shared `metric_group`
-label (ADR-001 severity-dedup key). The 4 kubernetes pairs grandfathered
+label (ADR-103 severity-dedup key). The 4 kubernetes pairs grandfathered
 when it landed were fixed by #1199 (TRK-338). Each test pins one branch:
   - the live repo is green (0 grandfathered, 0 new drift; the k8s and MariaDB
     pairs PASS)
@@ -477,7 +477,7 @@ def test_documented_scope_limits_are_still_limits(tmp_path, warning, critical,
     while Alertmanager sees a pair that does not match. This test pins the
     list, not the behaviour. If it goes red because the lint now judges one
     of them (SCOPE-MISMATCH / SCOPE-NOT-JUDGED), that is an improvement:
-    remove the shape from the docstring's list and from ADR-001, and move its
+    remove the shape from the docstring's list and from ADR-103, and move its
     case to the tests of what IS judged."""
     rows = _pack(tmp_path, warning, critical, above_critical=above_critical)
     assert gate.check_cluster_identity.findings(tmp_path) == {}

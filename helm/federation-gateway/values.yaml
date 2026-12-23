@@ -1,5 +1,5 @@
 # federation-gateway Helm values
-# Reference: ADR-020 §Gateway — Tenant Federation API gateway
+# Reference: ADR-404 §Gateway — Tenant Federation API gateway
 #
 # The gateway sits in front of the Layer 3 proxy (IV-2a federation-proxy)
 # and is the compensating control for not having a server-side token
@@ -18,11 +18,11 @@
 #                      and forward to the federation-proxy service (IV-2a).
 #   vm-cluster       — rewrite /api/v1/ to /select/<tenant_id>/prometheus/api/v1/
 #                      and forward to a VictoriaMetrics cluster vmselect
-#                      (ADR-020: VM-cluster isolation is accountID routing,
+#                      (ADR-404: VM-cluster isolation is accountID routing,
 #                      done here rather than by a Layer 3 proxy). Any other path
 #                      gets 403, and so does a tenant id that is not itself an
 #                      accountID (a decimal number 1..4294967295).
-#   victorialogs     — tenant LOG query (ADR-021). Inject the verified
+#   victorialogs     — tenant LOG query (ADR-405). Inject the verified
 #                      numeric AccountID + ProjectID header pair (VictoriaLogs
 #                      native tenancy) and forward to the VictoriaLogs store.
 #                      The Lua filter FAILS CLOSED if the token has no valid
@@ -61,7 +61,7 @@ image:
   digest: "sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
   pullPolicy: IfNotPresent
 
-# ── JWT verification (ADR-020 §Token) ──────────────────────────
+# ── JWT verification (ADR-404 §Token) ──────────────────────────
 # The gateway verifies the federation RS256 JWT with the PUBLIC half of
 # tenant-api's signing key, supplied as a JWKS document. issuer/audience
 # MUST match what tenant-api signs (internal/federation: iss=tenant-api,
@@ -94,7 +94,7 @@ upstream:
   host: federation-proxy.monitoring.svc
   port: 8080
 
-# ── victorialogs mode (ADR-021 — tenant log query) ───────────────────
+# ── victorialogs mode (ADR-405 — tenant log query) ───────────────────
 # Only consulted when mode=victorialogs. The gateway is the AUTHORIZATION
 # PLANE for tenant log queries: it injects the verified VictoriaLogs
 # (AccountID, ProjectID) tenant header pair and forwards to the VictoriaLogs
@@ -125,7 +125,7 @@ victorialogs:
   # `/select/logsql/tail`, `/insert/*`, and any unknown/future endpoint)
   # gets a catch-all 403. This is an allowlist, NOT a denylist: a new
   # VictoriaLogs endpoint stays denied until a maintainer adds it here on
-  # purpose (ADR-021 §查詢端點白名單). `/tail` is intentionally
+  # purpose (ADR-405 §查詢端點白名單). `/tail` is intentionally
   # ABSENT — a live long-lived connection bypasses -search.maxQueryDuration
   # and squats a concurrency slot; audit-log queries do not need it.
   # Matched exactly, with an optional trailing slash: a sub-path
@@ -146,7 +146,7 @@ victorialogs:
     - /select/logsql/field_names
     - /select/logsql/field_values
   # Upper bound on `limit` for the three endpoints whose result size
-  # VictoriaLogs leaves unbounded without one (ADR-021 §查詢端點白名單);
+  # VictoriaLogs leaves unbounded without one (ADR-405 §查詢端點白名單);
   # VictoriaLogs reads a missing / empty / 0 limit as "no limit". Enforced by
   # files/query_limit.lua, per endpoint (fixed in the Lua, not configurable):
   #
@@ -168,7 +168,7 @@ victorialogs:
   # endpoints are NOT capped by this value.
   maxQueryLimit: 1000
 
-# ── Revoked set (ADR-020 §Token) ──────────────────────────────────
+# ── Revoked set (ADR-404 §Token) ──────────────────────────────────
 # tenant-api writes revoked.txt into the tenant-federation-store ConfigMap
 # (#520). The gateway mounts that key as a (tmpfs-backed) projected volume
 # and the Lua filter checks token_id against it. Eventually consistent:
@@ -190,7 +190,7 @@ revokedSet:
   reloadIntervalSeconds: 30
   # What each Envoy worker does when the revoked file is ABSENT (#996) — a
   # deleted ConfigMap key, an unmounted volume, a ConfigMap that does not
-  # resolve. ADR-028 §相鄰破口 names "delete or unmount the projected key" as
+  # resolve. ADR-406 §相鄰破口 names "delete or unmount the projected key" as
   # the way to un-revoke tokens, so the default no longer clears the set.
   #   keep  (default) — a worker that has loaded a set keeps enforcing that
   #         last-known-good set (the same disposition as an unreadable or
@@ -219,7 +219,7 @@ revokedSet:
   # templated INTO revoked_check.lua (a Lua pattern) rather than
   # hard-coded there, so the chart carries the contract instead of the
   # script — `revoked.txt` has two independently-implemented readers
-  # (this gateway and the ADR-028 reconciler) and a hand-copied pattern
+  # (this gateway and the ADR-406 reconciler) and a hand-copied pattern
   # in each is precisely the shape of drift #1235 is about.
   #
   # It must stay equivalent to tenant-api's `tokenIDPattern`
@@ -326,7 +326,7 @@ preflight:
 # the effective ceiling is N x the value. This is deliberate — the rate
 # limit is a SOFT / approximate control; the HARD cap is Layer-1 storage
 # (--query.max-samples / -search.maxUniqueTimeseries). Keep defaults low
-# for multi-replica headroom (ADR-020 §Gateway).
+# for multi-replica headroom (ADR-404 §Gateway).
 rateLimit:
   # Coarse per-source-IP anti-flood, evaluated before JWT crypto so a
   # garbage-JWT flood is dropped without spending an RSA verify.
@@ -336,7 +336,7 @@ rateLimit:
     fillInterval: "1s"
     maxDynamicDescriptors: 10000
   # Per-token: the per-leaked-token abuse ceiling. Tuning corridor
-  # 15-60 r/m (ADR-020 §Gateway).
+  # 15-60 r/m (ADR-404 §Gateway).
   perToken:
     maxTokens: 10           # burst — opening a ~10-panel dashboard
     tokensPerFill: 15       # 15 r/m sustained
@@ -357,7 +357,7 @@ rateLimit:
     tokensPerFill: 60       # 60 r/m sustained
     fillInterval: "60s"
 
-# ── Per-token in-flight limit (ADR-020 §Gateway) ─────────────────────
+# ── Per-token in-flight limit (ADR-404 §Gateway) ─────────────────────
 # Caps how many queries one token has in flight AT ONCE on one Envoy
 # instance; over the cap gets 429 (audit status `rate_limited`, same as the
 # rate limiters). The rate limits above bound how many queries a token
@@ -489,14 +489,14 @@ podSecurityContext:
   # fsGroup so the audit-log emptyDir is group-writable by every
   # container: Envoy (uid 101) writes it, the audit-metrics / logrotate sidecars
   # read and rotate it. Without fsGroup the sidecars cannot touch a file
-  # Envoy created (ADR-020 §稽核日誌與指標).
+  # Envoy created (ADR-404 §稽核日誌與指標).
   fsGroup: 101
   seccompProfile:
     type: RuntimeDefault
 
 podAnnotations: {}
 
-# ── Audit log + anomaly metric (ADR-020 §稽核日誌與指標, #511) ─────────────────
+# ── Audit log + anomaly metric (ADR-404 §稽核日誌與指標, #511) ─────────────────
 # Envoy writes one JSON line per federation request to TWO sinks
 # (files/envoy.yaml access_log):
 #   * stdout         — the durable, collector-ready compliance trail.

@@ -229,7 +229,7 @@ func TestWritePRRefusesContentAfterTheFirstDocument(t *testing.T) {
 }
 
 // TestValidateShape_ParseTreeVerdict: the body gate is parse-tree's verdict
-// (ADR-036 §7 step 7, #3206), not a shape rule of tenant-api's own. want is
+// (ADR-203 §7 step 7, #3206), not a shape rule of tenant-api's own. want is
 // the parse-tree kind the refusal must name ("" = accepted; "!" = refused by
 // a later check of validateShape, not by parse-tree). The rows that the
 // removed tenant-api gate let through and parse-tree refuses are marked
@@ -266,7 +266,7 @@ func TestValidateShape_ParseTreeVerdict(t *testing.T) {
 		{"!!set value", "tenants:\n  db-a:\n    _metadata: !!set {a: null}\n", "tag_not_allowed"},
 		{"local tag", "tenants:\n  db-a:\n    _silent_mode: !foo warning\n", "tag_not_allowed"},
 		{"non-specific tag", "tenants:\n  db-a:\n    _silent_mode: ! \"warning\"\n", "non_specific_tag"},
-		// ADR-036 step 8: with the vendored yaml.v3 patch gone, `! "<<"` is a
+		// ADR-203 step 8: with the vendored yaml.v3 patch gone, `! "<<"` is a
 		// literal key to every decode below (TenantWritesStringMetadata's merge
 		// walk included); the verdict refuses it before any of them runs.
 		{"non-specific merge key bringing a string _metadata",
@@ -323,7 +323,7 @@ func TestValidateShape_RefusalNamesNoValue(t *testing.T) {
 
 // An empty trailing document was legal until #3206: tenant-api's own gate
 // counted content, not documents. parse-tree refuses the file (and so the
-// exporter, since ADR-036 step 6, serves none of it), so the write does too —
+// exporter, since ADR-203 step 6, serves none of it), so the write does too —
 // at the call site that reaches git, leaving disk and HEAD untouched.
 func TestWriteRefusesAnEmptyTrailingDocument(t *testing.T) {
 	dir := initRepoOnMain(t)

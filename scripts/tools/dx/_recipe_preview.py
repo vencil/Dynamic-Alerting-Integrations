@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """_recipe_preview.py — recipe would-fire preview core (#657).
 
-Given ONE ADR-024 custom-alert recipe + a scenario value, answer "would it
+Given ONE ADR-105 custom-alert recipe + a scenario value, answer "would it
 fire?" by going through the SAME authoritative engine the platform uses —
 the exporter's judgment and rules (da-guard served-values and
 compile-custom-alerts, over a one-tenant conf.d holding the recipe) +

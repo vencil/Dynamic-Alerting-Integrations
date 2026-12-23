@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// ADR-027 §9 item 7: `tenant-api config check --kind scope` lists, for each
+// ADR-305 §9 item 7: `tenant-api config check --kind scope` lists, for each
 // scope axis, the rules that restrict it × the tenants they apply to that
 // carry no label, and exits non-zero when there is any. The fixture tree is
 // testdata/scope-check/tree with testdata/scope-check/rbac.yaml; each file's
@@ -73,7 +73,7 @@ func runScope(t *testing.T, args ...string) (code int, stdout, stderr string) {
 // The whole document, byte for byte: every finding kind (an unlabeled tenant,
 // and a tenant whose metadata cannot be read under each rule restricting a
 // metadata axis), the order, the tenant problems and the summary.
-// adr-check: ADR-027/9.7a
+// adr-check: ADR-305/9.7a
 func TestConfigCheckScope_Fixture(t *testing.T) {
 	t.Parallel()
 	dir := scopeFixture(t, nil, map[string]string{

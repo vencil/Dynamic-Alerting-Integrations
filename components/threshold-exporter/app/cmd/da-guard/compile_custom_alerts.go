@@ -1,7 +1,7 @@
 package main
 
 // compile_custom_alerts.go — `da-guard compile-custom-alerts`:
-// the custom-alert rule pack (ADR-024 §3) as JSON, for
+// the custom-alert rule pack (ADR-105 §3) as JSON, for
 // scripts/tools/dx/compile_custom_alerts.py to serialise and recipe-preview to
 // evaluate. The entries are the exporter's (config.CustomAlertEntries, the
 // same function served-values lists them with); the rule text is
@@ -39,7 +39,7 @@ type notCompiledEntry struct {
 }
 
 // lifecycleUse: a recipe whose contract status is not active, and the
-// tenants a compiled entry declares it for (ADR-024 §8): such recipes keep
+// tenants a compiled entry declares it for (ADR-105 §8): such recipes keep
 // compiling (no silent alert loss); the caller says so.
 type lifecycleUse struct {
 	Recipe  string   `json:"recipe"`
@@ -85,7 +85,7 @@ func parseCompileCustomAlertsFlags(args []string, errOut io.Writer) (string, err
 	fs.StringVar(&configDir, "config-dir", "", "Path to the conf.d/ root. Required.")
 	fs.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s %s --config-dir <dir>\n", programName, compileCustomAlertsCmd)
-		fmt.Fprintf(errOut, "Print, as JSON, the custom-alert rule pack (ADR-024) for the tree: one vectorised\n"+
+		fmt.Fprintf(errOut, "Print, as JSON, the custom-alert rule pack (ADR-105) for the tree: one vectorised\n"+
 			"rule set per shape (recipe_id) over every tenant's _custom_alerts entry the exporter serves\n"+
 			"or has switched off, judged by the exporter (the entries served-values lists). Entries it\n"+
 			"does not serve are named in not_compiled; a list that does not decode in block_errors.\n\n")

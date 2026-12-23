@@ -185,7 +185,7 @@ def test_every_identity_label_is_one(label):
     ("time()", None), ("pi()", None),
     ("vector(1)", cid.FLAT),
     ('label_replace(vector(1), "tenant", "t", "__name__", ".*")', cid.FLAT),
-    # the two shapes that say what they carry themselves (ADR-004 §Contract item 6)
+    # the two shapes that say what they carry themselves (ADR-401 §Contract item 6)
     ('db_up{da_cluster=""}', cid.FLAT), ('up{job="tenant-exporters", da_cluster=""}', cid.FLAT),
     ('db_up{da_cluster="east"}', cid.CLUSTER), ('db_up{da_cluster!=""}', cid.CLUSTER),
     ('db_up{da_cluster=~""}', cid.CLUSTER),   # only the equality matcher is taken as "none"

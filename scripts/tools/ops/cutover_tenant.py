@@ -14,7 +14,7 @@
 
 第 3 步（#4227、#4277）：migrated 告警的切換是 conf.d 的 `_routing_migrated:
 active` 加上重新產生的路由——不再是 ConfigMap 上的 `migration_status` label。
-寫入走 `da-guard write`（`_lib_confedit`，ADR-036 §2：只有 Go 寫 conf.d），
+寫入走 `da-guard write`（`_lib_confedit`，ADR-203 §2：只有 Go 寫 conf.d），
 寫進宣告該租戶的那一個租戶檔（產生器先合併根目錄平台檔的 `tenants:`、再以租戶
 自己的檔覆蓋，所以寫租戶檔一定生效）。沒有任何租戶檔宣告它、有兩個以上的檔宣告
 它、或有 parse-tree 讀不了而可能宣告它的路徑時是呼叫端錯誤（rc 2，點名），在
@@ -68,7 +68,7 @@ import _lib_input  # noqa: E402  (#3445: --readiness-json is read by the lib)
 from _lib_shadow_report import READINESS_FIELDS  # noqa: E402  (#4227: the one definition)
 from _lib_kubectl import (  # noqa: E402  (#3539)
     KubectlError, environment_failure, environment_failure_text, kubectl_message, kubectl_run)
-import _lib_confedit  # noqa: E402  (ADR-036 §2: only Go writes conf.d)
+import _lib_confedit  # noqa: E402  (ADR-203 §2: only Go writes conf.d)
 from _grar_routes import MIGRATED_SHADOW_RECEIVER  # noqa: E402  (#4277: the one spelling)
 import _lib_exitcodes  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (#4227: --config-dir is a declared conf.d)
@@ -264,7 +264,7 @@ def _edit_failure(exc):
         return (f"the write stopped part-way: {exc.cause}; may have been written, not rolled "
                 f"back: {', '.join(printable_name(p) for p in (*exc.written, *exc.maybe_written)) or '(none)'}")
     if isinstance(exc, ParseTreeError):
-        return (f"cannot write the conf.d file through `da-guard write` (ADR-036 §2): {exc}; "
+        return (f"cannot write the conf.d file through `da-guard write` (ADR-203 §2): {exc}; "
                 "nothing was written")
     return f"{exc} — nothing was written"
 
@@ -295,7 +295,7 @@ def plan_routing_migrated(config_dir, tenant):
 
 def mark_routing_migrated(config_dir, rel, tenant, dry_run=False, planned=None):
     """Step 3: `tenants.<tenant>._routing_migrated: active` in the tenant file
-    *rel* of *config_dir*, through `da-guard write` (ADR-036 §2). A dry run
+    *rel* of *config_dir*, through `da-guard write` (ADR-203 §2). A dry run
     writes nothing: it names the file (*planned*: `plan_routing_migrated`'s
     judgement, else judged now). Already `active` (*planned* `unchanged`):
     nothing written, a success — once the tree is confirmed the one judged
@@ -536,7 +536,7 @@ def build_parser():
     return parser
 
 
-@_lib_parse_cache.exit_on_parse_tree_error  # ADR-036 §2: no usable da-guard → rc 2
+@_lib_parse_cache.exit_on_parse_tree_error  # ADR-203 §2: no usable da-guard → rc 2
 def main():
     """CLI entrypoint."""
     try_utf8_stdout()

@@ -45,7 +45,7 @@
 # <<< GENERATED:threshold-registry:pack-oracle
 #
 # ⚠️ 上列是「Day 0 起始 floor 範例」，不是通用安全值 —— 忙碌 / 大型庫的正常
-# 水位常高於這些數字，照抄到忙庫會 over-fire。ADR-030 盲寫良性參考庫實測
+# 水位常高於這些數字，照抄到忙庫會 over-fire。ADR-109 盲寫良性參考庫實測
 # (tests/rulepacks/reference-validation/negative-oracle.yaml，全部應不告警)
 # 就有數個 key 被這組範例值誤觸——**哪幾個、量到什麼，逐條標在上方生成區塊該
 # key 底下**（由 registry 的 value_counterexample 渲染）。這裡刻意不再重述那些
@@ -83,7 +83,7 @@ groups:
         expr: max by(tenant, da_cluster) (oracledb_sessions_active)
 
       # Tablespace usage percentage (key dimensional metric)
-      # A shared database (ADR-040, #4391, #4581): a tablespace its owner hands
+      # A shared database (ADR-110, #4391, #4581): a tablespace its owner hands
       # to another tenant in `_partition_owners` (da_partition_owner, matched on
       # the db_name the exporter reads from the database) is counted for that
       # tenant, an undeclared one stays the owner's. The expr is

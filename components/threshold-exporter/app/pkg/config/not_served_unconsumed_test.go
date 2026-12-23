@@ -60,7 +60,7 @@ var unconsumedCases = []struct {
 		"_defaults.yaml": "defaults:\n  redis_queue_length_critical: 9\n",
 		"tx.yaml":        "tenants:\n  tx:\n    redis_queue_length_critical: \"5\"\n",
 	}, want: map[string]NotServedKey{"redis_queue_length_critical": {Reason: NotServedUnconsumed, File: "tx.yaml"}}},
-	// ADR-038 §11: a dimensional key is served only when its label is
+	// ADR-205 §11: a dimensional key is served only when its label is
 	// declared under `dimensions:` for its base; valuing or declaring the base
 	// is not enough.
 	{name: "dimensional key, base valued, label undeclared: unconsumed", files: map[string]string{
@@ -229,7 +229,7 @@ func TestValuesNotServed_UnconsumedTable(t *testing.T) {
 		"redis_evicted_keys_critical": NotServedUnconsumed,
 		"redis_off_now":               NotServedUnconsumed,
 		"redis_on_now":                NotServedUnconsumed,
-		`redis_dim{env="prod"}`:       NotServedUnconsumed, // ADR-038 §11: base not named
+		`redis_dim{env="prod"}`:       NotServedUnconsumed, // ADR-205 §11: base not named
 	}}
 	for _, at := range []int{0, 5 * 60, 12 * 60} { // outside, inside, outside the window
 		now := fixedNow.Truncate(24 * time.Hour).Add(time.Duration(at) * time.Minute)
@@ -289,7 +289,7 @@ func writeUnconsumedTree(t *testing.T, files map[string]string) string {
 }
 
 // TestValueNotServedAsWritten_NotUnconsumed (owner ruling): unconsumed
-// is named in not_served only. How severe a key nobody reads is, is ADR-038's
+// is named in not_served only. How severe a key nobody reads is, is ADR-205's
 // shared verdict (an error in a tenant file, a notice in a profile or a
 // platform file), so neither da-guard's value_not_served nor the exporter's
 // da_config_values_not_served selects it.
@@ -305,7 +305,7 @@ func TestValueNotServedAsWritten_NotUnconsumed(t *testing.T) {
 	}
 }
 
-// ADR-038 §11: a root dimensional default whose label `dimensions:`
+// ADR-205 §11: a root dimensional default whose label `dimensions:`
 // declares is served to every tenant, though its base is neither valued nor
 // in optional_overrides — and a tenant's override of that key replaces the
 // root's row, not unconsumed.

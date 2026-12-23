@@ -826,7 +826,7 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 // count of tenants actually reloaded and the count of no-op defaults
 // changes (a defaults file changed but none of its dependent tenants'
 // merged_hash moved — the "quiet defaults edit" case described in
-// ADR-017 §7).
+// ADR-201 §7).
 //
 // The reload is four named steps:
 //
@@ -1253,7 +1253,7 @@ func emitParseFailureSignal(metrics *configMetrics, logger *log.Logger, tenantID
 }
 
 // incParseRefused adds the parse-tree kind of a merge error that is
-// parse-tree's refusal (config.UnreadableKindOf, ADR-036 step 6) to
+// parse-tree's refusal (config.UnreadableKindOf, ADR-203 step 6) to
 // da_config_parse_refused_total; any other error adds nothing.
 func incParseRefused(metrics *configMetrics, fileBasename string, mergeErr error) {
 	if kind, ok := config.UnreadableKindOf(mergeErr); ok {

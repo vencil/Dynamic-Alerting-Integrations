@@ -255,7 +255,7 @@ def parse_declared_rules(
 
     Returns a map keyed by ``(group_name, rule_name)`` → ``{"type": ...}``.
     ``rule_name`` is the ``alert:`` or ``record:`` value. The packs are read
-    the way Prometheus' rule loader reads them (#3206, ADR-036 §12:
+    the way Prometheus' rule loader reads them (#3206, ADR-203 §12:
     ``da-read prometheus-rules``, one run for all) — the same loader whose
     runtime answer this audit compares against. Raises ValueError naming a
     pack the loader refuses (or when da-read cannot be had) so the caller

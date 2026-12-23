@@ -1,6 +1,6 @@
 name: Nightly VM Replay Staleness
 
-# Nightly run of tests/rulepacks/test_vm_replay_staleness.py (#947, ADR-025):
+# Nightly run of tests/rulepacks/test_vm_replay_staleness.py (#947, ADR-106):
 # it needs a live vmsingle, vmalert and promtool, which Python Tests does not
 # provision. The signal is TEST HEALTH (the bench stays runnable; a drift inside
 # the same engine tag fails a pin). It does not replace the run on a VM-version

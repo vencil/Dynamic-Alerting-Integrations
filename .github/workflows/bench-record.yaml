@@ -20,7 +20,7 @@ jobs:
     name: 1000-tenant baseline (informational)
     runs-on: ubuntu-24.04
     if: github.ref == 'refs/heads/main'
-    # The paired run (ADR-032) measures two versions, so above the single-version budget.
+    # The paired run (ADR-502) measures two versions, so above the single-version budget.
     timeout-minutes: 55
 
     steps:
@@ -40,7 +40,7 @@ jobs:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
 
-      # ── ADR-032 paired measurement (segment 1: measure only) ──
+      # ── ADR-502 paired measurement (segment 1: measure only) ──
       #
       # ⚠️ ACCEPTED SECURITY FINDING — CodeQL "Cache Poisoning via execution of
       # untrusted code" (alert 390), dismissed in the GitHub UI; recorded here because
@@ -51,7 +51,7 @@ jobs:
       # (.github/bench-reference.yaml), and no shared Go module cache is touched.
       # WHY ACCEPTED: the rest needs a past release of our own code to be malicious —
       # the trust assumption it shipped under. Running both sides on one machine is
-      # the property ADR-032 depends on.
+      # the property ADR-502 depends on.
       # ⛔ RE-EXAMINE IF any of these change:
       #   - the reference ever points outside this repository
       #   - this job gains write permissions beyond `contents: read`
@@ -93,7 +93,7 @@ jobs:
 
       # The paired ratio assumes both sides run the SAME work; fixture edits on main
       # make permanent steps that look like regressions. Only this job has `.ref`, so
-      # it is compared here. DISCLOSED, NOT ACTED ON (ADR-032 §工作定義漂移): no
+      # it is compared here. DISCLOSED, NOT ACTED ON (ADR-502 §工作定義漂移): no
       # annotation (constant by construction, it would be wallpaper) — the JSON and
       # the step summary carry it.
       - name: Record workload drift between the two sides
@@ -170,7 +170,7 @@ jobs:
       # Main HEAD and the reference ALTERNATELY on one runner, so machine speed
       # divides out (the PR gate's harness). ROUNDS=6 / BENCHTIME=3s keep the
       # baseline's shape. ⛔ Never fails the job: a reference that no longer builds is
-      # expected (ADR-032 §待決 3); the paired side records INCONCLUSIVE instead.
+      # expected (ADR-502 §待決 3); the paired side records INCONCLUSIVE instead.
       - name: Paired interleaved measurement (main vs pinned reference)
         id: paired
         if: steps.ref.outputs.ok == 'true'
@@ -258,7 +258,7 @@ jobs:
           BASELINE_FROM: ${{ steps.paired.outputs.status == 'ok' && 'the paired main side' || 'the fallback path' }}
         run: |
           set -uo pipefail
-          echo "::error::paired measurement unusable (${REASON}) — tonight is INCONCLUSIVE for the paired series. The nightly baseline came from ${BASELINE_FROM} and is unaffected. See ADR-032 §待決 3."
+          echo "::error::paired measurement unusable (${REASON}) — tonight is INCONCLUSIVE for the paired series. The nightly baseline came from ${BASELINE_FROM} and is unaffected. See ADR-502 §待決 3."
           mkdir -p .build
           # ⛔ Same schema string, same shape as pair_bench_ratio.py's success path; this path
           # never ran the closure comparison, hence `unreadable`.
@@ -316,8 +316,8 @@ jobs:
           retention-days: 90
           if-no-files-found: warn
 
-  # ── ADR-032: the PAIRED verdict — summary only, INFORMATIONAL (the trend
-  # detector question is ADR-039 §Not yet decided) ──
+  # ── ADR-502: the PAIRED verdict — summary only, INFORMATIONAL (the trend
+  # detector question is ADR-503 §Not yet decided) ──
   # ⛔ `issues: write` is deliberately ABSENT: the token scope is the strongest of
   # the three assertions of summary-only (module comment, AST test, this).
   # ⚠️ One-night lag: tonight's numbers land in tomorrow's verdict.

@@ -3,7 +3,7 @@
 package config
 
 // ============================================================
-// Hierarchical config resolver (ADR-016 + ADR-017) — public API
+// Hierarchical config resolver (ADR-200 + ADR-201) — public API
 // ============================================================
 //
 // This file provides a standalone hierarchy resolver that does not depend on
@@ -941,7 +941,7 @@ type ChainDefaults struct {
 // the tenant's merge error (`parse defaults[i]: …`, i being the file's index
 // in THAT tenant's chain) only when a chain containing the file is merged.
 //
-// parse-tree's verdict first (ADR-036 step 6, #3206; parse_verdict.go): a file
+// parse-tree's verdict first (ADR-203 step 6, #3206; parse_verdict.go): a file
 // it refuses keeps the *UnreadableFileError as that syntax error is kept.
 func ParseChainDefaults(b []byte) ChainDefaults {
 	if err := judgeConfFile(b); err != nil {
@@ -998,7 +998,7 @@ func defaultsBlockNode(doc *yaml.Node) *yaml.Node {
 
 // ParseTenantDoc parses one tenant file's bytes for ComputeMergedHash.
 //
-// parse-tree's verdict first (ADR-036 step 6, #3206; parse_verdict.go): a file
+// parse-tree's verdict first (ADR-203 step 6, #3206; parse_verdict.go): a file
 // it refuses is a TenantDoc whose every tenant gets the *UnreadableFileError.
 func ParseTenantDoc(b []byte) *TenantDoc {
 	if err := judgeConfFile(b); err != nil {
@@ -1041,7 +1041,7 @@ func mergeInto(result, override map[string]any) {
 			continue
 		}
 		if v == nil {
-			// ADR-017's explicit-null opt-out applies to RESERVED
+			// ADR-201's explicit-null opt-out applies to RESERVED
 			// (`_`-prefixed) keys only.
 			//
 			// It must not apply to a threshold key, because the emitting

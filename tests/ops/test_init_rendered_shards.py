@@ -1,4 +1,4 @@
-"""`--deploy kustomize` ships the committed split of conf.d (ADR-042, #4477).
+"""`--deploy kustomize` ships the committed split of conf.d (ADR-207, #4477).
 
 The kustomize tree no longer builds a ConfigMap from conf.d itself: the PR
 author commits `kustomize/base/rendered/` — conf.d split into immutable

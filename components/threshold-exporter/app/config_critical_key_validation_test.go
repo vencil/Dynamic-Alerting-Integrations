@@ -4,7 +4,7 @@ package main
 //
 // A dangling `_critical` (its base has no platform value) produces NO row:
 // the tenant's critical alert silently never materialises. Whether that
-// refuses the key is the shared key verdict's (ADR-038 §11; it reads the
+// refuses the key is the shared key verdict's (ADR-205 §11; it reads the
 // exporter's own rows), not this function's, so these tests only pin that
 // the shipped, correct shapes stay silent here.
 

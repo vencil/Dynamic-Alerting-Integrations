@@ -433,7 +433,7 @@ func TestCompiledAggregationKeysOnTenantMetricsAreReserved(t *testing.T) {
 	}
 }
 
-// ADR-004 "one tenant in several clusters": every metric-side aggregation
+// ADR-401 "one tenant in several clusters": every metric-side aggregation
 // keeps da_cluster, and every pairing of two metric-side operands matches on
 // it — the exact text per recipe, so dropping the label from one recipe's
 // grouping (or from one side of a ratio) fails here by name. The threshold

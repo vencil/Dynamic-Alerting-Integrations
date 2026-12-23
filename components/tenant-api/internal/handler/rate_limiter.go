@@ -253,13 +253,13 @@ func (l *rateLimiter) allow(caller string, now time.Time) (bool, int) {
 // Order of precedence:
 //
 //  1. the email of the caller rbac.ResolveIdentity attached (UDS plane,
-//     ADR-027 §2) — never a header
+//     ADR-305 §2) — never a header
 //  2. the true TCP peer address (`r.RemoteAddr`) — fallback for
 //     unauthenticated probes / pre-auth requests
 //  3. literal `_anonymous` — last resort, shouldn't happen in
 //     production but keeps the bucket key non-empty
 //
-// ADR-027: the IP fallback deliberately uses the real peer, NOT the
+// ADR-305: the IP fallback deliberately uses the real peer, NOT the
 // client-supplied `X-Real-IP` / `X-Forwarded-For` headers — those are
 // forgeable and would let a caller evade or poison a rate-limit bucket.
 // middleware.RealIP is intentionally not mounted (see cmd/server/routes.go;

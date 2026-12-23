@@ -201,7 +201,7 @@ def parse(text: str) -> Reading:
 # compared entry by entry, so reformatting the file re-accepts nothing — and a
 # flagged row is "accepted" only when an added entry names that benchmark,
 # that unit, and a bound the measurement does not exceed. Over the bound it is
-# still a regression, reported with both numbers. Decision record: ADR-039.
+# still a regression, reported with both numbers. Decision record: ADR-503.
 LEDGER_PATH = ".github/bench-accepted.toml"
 _ENTRY_KEYS = {"benches", "metric", "max_delta_pct", "reason", "issue"}
 _REQUIRED_KEYS = _ENTRY_KEYS - {"issue"}

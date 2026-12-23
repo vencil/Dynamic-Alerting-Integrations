@@ -50,7 +50,7 @@ func TestGrantsSomeTenant_Cases(t *testing.T) {
 		{"anonymous", nil, nil, PermRead, false},
 		{"org-scoped with claim", []string{"org"}, map[string]string{"org": "ORG-A"}, PermRead, true},
 		// No claim value: the rule matches no labeled tenant, and an unlabeled
-		// tenant is denied under an org-scoped rule (ADR-027 §7).
+		// tenant is denied under an org-scoped rule (ADR-305 §7).
 		{"org-scoped without claim grants nothing", []string{"org"}, nil, PermRead, false},
 		{"metadata-restricted rule still counts", []string{"env"}, nil, PermRead, true},
 	}
@@ -65,7 +65,7 @@ func TestGrantsSomeTenant_Cases(t *testing.T) {
 	}
 }
 
-// An empty rule set grants nothing — no open mode (ADR-027 §7) — and agrees
+// An empty rule set grants nothing — no open mode (ADR-305 §7) — and agrees
 // with the "*" gate.
 func TestGrantsSomeTenant_ZeroGroups(t *testing.T) {
 	t.Parallel()

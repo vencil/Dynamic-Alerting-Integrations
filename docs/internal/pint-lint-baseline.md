@@ -31,8 +31,8 @@ updated_at: 2026-08-07
 ## Scope / engine
 
 - **掃描物**（`.pint.hcl` 的 `parser.include` 與 `check_pint.py` 的 `_PINT_ARGS` **兩邊都要有**——pint 只走 CLI 交給它的目錄，只加 include 是 dead config，見下方 tripwire）：
-  - `rule-packs/rule-pack-*.yaml` — 全部 rule-pack **canonical source**（含 `rule-pack-kubernetes.yaml`，5 處手寫 topology-trap 註解其中 3 處在此）。[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595) D1a 起平台自監控 pack 也在這裡（`rule-pack-platform.yaml`），**ADR-025 guardian**（`Watchdog` + `AlertmanagerWebhookNotificationsFailing`）與其餘平台告警都以來源形式納入 gate——「守護者不該裸奔在靜態分析網外」。
-  - `tests/rulepacks/*.rules.yaml` — 不是 rule pack 的 bare-rules promtool 目標（runtime canary、liveness eq1-vs-bare、ADR-030 reference-validation 候選）。平台告警的 extract 已隨 D1a 刪除（promtool 測試直接讀 pack 來源）。同目錄的 `*_test.yaml` promtool spec 非 rule 檔，被 `parser.include` 略過。
+  - `rule-packs/rule-pack-*.yaml` — 全部 rule-pack **canonical source**（含 `rule-pack-kubernetes.yaml`，5 處手寫 topology-trap 註解其中 3 處在此）。[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595) D1a 起平台自監控 pack 也在這裡（`rule-pack-platform.yaml`），**ADR-106 guardian**（`Watchdog` + `AlertmanagerWebhookNotificationsFailing`）與其餘平台告警都以來源形式納入 gate——「守護者不該裸奔在靜態分析網外」。
+  - `tests/rulepacks/*.rules.yaml` — 不是 rule pack 的 bare-rules promtool 目標（runtime canary、liveness eq1-vs-bare、ADR-109 reference-validation 候選）。平台告警的 extract 已隨 D1a 刪除（promtool 測試直接讀 pack 來源）。同目錄的 `*_test.yaml` promtool spec 非 rule 檔，被 `parser.include` 略過。
 - **不納任何 `configmap-rules-*.yaml`**。判準是機械的：它們全都由 `generate_rulepack_configmaps.py` 從已被掃的 `rule-packs/rule-pack-*.yaml` 生成並帶 `DO NOT EDIT` banner——平台那份也是（D1a 之前它是唯一手寫的一份，靠 `parser.relaxed` 讀 ConfigMap 內嵌規則；那個特例隨之移除）。當時實測全納 17 份 → **689 entries（vs 393，+75%）且每個 finding 報兩次**（同一條 `alerts/for` 同時落在 `rule-packs/rule-pack-mariadb.yaml` 與 `k8s/03-monitoring/configmap-rules-mariadb.yaml`），等於一半輸出把開發者指向「不准編輯」的生成檔。副本一致性照舊由 `generate_rulepack_configmaps.py --check` 守；PrometheusRule 副本不再提交（[#3427](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3427)，按需由 `operator-generate` 產生），無從納入。`tests/lint/test_check_pint.py` 從 `_lib_consumer_read.PLATFORM_PACKS` 讀出平台 pack，斷言其來源被納入、副本不被納入。pint 的 regexp **全部 auto-anchored**（`X` 當 `^X$`），無須自己寫 `^...$`。
 - **`--offline`**（CI 無需 Prometheus；跳過 `promql/series` / `promql/cost`）。引擎：CI 裝 pint binary（release tag `v0.86.0`），`check_pint.py` fallback docker tag `0.86.0`；兩者版本一致由 `tests/lint/test_check_pint.py` 守。
 - **供應鏈**：CI 的 pint binary 下載在 install 前先過 `scripts/ops/_verify_download.sh` 比對 pinned SHA-256（與 promtool / hadolint / kube-linter 同一把關），mismatch 即 fail，再落 docker fallback。docker fallback image 亦已 **digest-pin**（`check_pint.py` `PINT_IMAGE` = `…:0.86.0@sha256:…`，multi-arch index digest），與 kube-linter / helm / hadolint fallback 同步 pin（供應鏈 sweep Part 2，#849 follow-up）。
@@ -95,4 +95,4 @@ updated_at: 2026-08-07
 
 - `.pint.hcl`（repo root）— pint config（exemption 中央 registry）
 - [`lint-policy.md`](lint-policy.md) — lint class / bypass / allowlist 治理
-- ADR-025 deferred「規則靜態檢查」項；Watchdog / canary 同 epic 的姊妹項
+- ADR-106 deferred「規則靜態檢查」項；Watchdog / canary 同 epic 的姊妹項

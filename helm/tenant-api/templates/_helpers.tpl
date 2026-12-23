@@ -220,7 +220,7 @@ Call with (list "<values path for the error>" <value>).
 {{- end }}
 
 {{/*
-A TA_* env entry of the tenant-api container (ADR-036 §12): `- name: <NAME>`
+A TA_* env entry of the tenant-api container (ADR-203 §12): `- name: <NAME>`
 and `value: "<v>"`. Arguments: (list "<NAME>" <value> "<values path>").
 
 tenant-api reads an EMPTY TA_* variable as unset and silently uses its
@@ -243,7 +243,7 @@ deployment.yaml to be a literal constant, this helper or tenant-api.intEnv.
 {{- end }}
 
 {{/*
-Generator container (ADR-036 §3, #2902): fixed in-pod paths. Defined once
+Generator container (ADR-203 §3, #2902): fixed in-pod paths. Defined once
 here; deployment.yaml and the chart tests read them from the render, never
 from a second copy.
 
@@ -364,14 +364,14 @@ required since #2903, so this always applies.
 */}}
 {{- define "tenant-api.generatorGuard" -}}
 {{- $g := .Values.generator -}}
-{{- /* ADR-036 §3: git refuses a repository another uid owns ("dubious
+{{- /* ADR-203 §3: git refuses a repository another uid owns ("dubious
      ownership"), so tenant-api and the generator must run as ONE uid. Both
      inherit it from the pod; without a pod-level runAsUser each container
      runs as its image's USER (da-tools: 10001), and the two differ. */ -}}
 {{- if not (.Values.podSecurityContext | default dict).runAsUser -}}
-{{- fail "the generator container (required, #2903) needs podSecurityContext.runAsUser: tenant-api and the generator container must run as the same uid (git refuses a repository another uid owns, ADR-036 §3), and without a pod-level uid each runs as its own image's user (#2902)." -}}
+{{- fail "the generator container (required, #2903) needs podSecurityContext.runAsUser: tenant-api and the generator container must run as the same uid (git refuses a repository another uid owns, ADR-203 §3), and without a pod-level uid each runs as its own image's user (#2902)." -}}
 {{- end -}}
-{{- /* ADR-036 §3: the generator reads only git objects; "git 為必要". An
+{{- /* ADR-203 §3: the generator reads only git objects; "git 為必要". An
      emptyDir conf.d with no gitRepoUrl never holds a repository, so the
      container could only crash-loop (and keep the pod out of Ready). */ -}}
 {{- /* Before the repository check: a removed confDir.type=hostPath, or an
@@ -379,16 +379,16 @@ required since #2903, so this always applies.
      repository". */ -}}
 {{- include "tenant-api.confDirGuard" . -}}
 {{- if and (not .Values.gitRepoUrl) (ne .Values.confDir.type "pvc") -}}
-{{- fail "the generator container (required, #2903) needs a git repository in conf.d: set gitRepoUrl, or confDir.type=pvc (optionally confDir.pvc.existingClaim) holding an existing repository. An emptyDir conf.d without gitRepoUrl is never a repository, and the generator reads only git objects (ADR-036 §3, #2902)." -}}
+{{- fail "the generator container (required, #2903) needs a git repository in conf.d: set gitRepoUrl, or confDir.type=pvc (optionally confDir.pvc.existingClaim) holding an existing repository. An emptyDir conf.d without gitRepoUrl is never a repository, and the generator reads only git objects (ADR-203 §3, #2902)." -}}
 {{- end -}}
-{{- /* ADR-036 §3: the container's request equals its limit. */ -}}
+{{- /* ADR-203 §3: the container's request equals its limit. */ -}}
 {{- $req := ($g.resources | default dict).requests | default dict -}}
 {{- $lim := ($g.resources | default dict).limits | default dict -}}
 {{- if or (not $req.cpu) (not $req.memory) (not $lim.cpu) (not $lim.memory) -}}
-{{- fail "generator.resources must set requests and limits for both cpu and memory (ADR-036 §3: request = limit, 512Mi / 1 CPU by default) (#2902)." -}}
+{{- fail "generator.resources must set requests and limits for both cpu and memory (ADR-203 §3: request = limit, 512Mi / 1 CPU by default) (#2902)." -}}
 {{- end -}}
 {{- if or (ne (toString $req.cpu) (toString $lim.cpu)) (ne (toString $req.memory) (toString $lim.memory)) -}}
-{{- fail (printf "generator.resources.requests must equal generator.resources.limits (ADR-036 §3: request = limit), written the same way; got requests cpu=%v memory=%v, limits cpu=%v memory=%v (#2902)." $req.cpu $req.memory $lim.cpu $lim.memory) -}}
+{{- fail (printf "generator.resources.requests must equal generator.resources.limits (ADR-203 §3: request = limit), written the same way; got requests cpu=%v memory=%v, limits cpu=%v memory=%v (#2902)." $req.cpu $req.memory $lim.cpu $lim.memory) -}}
 {{- end -}}
 {{- if and $g.policy.existingConfigMap (not $g.policy.key) -}}
 {{- fail "generator.policy.existingConfigMap is set but generator.policy.key is empty: name the ConfigMap key that holds the deployment policy file (#2902)." -}}
@@ -415,7 +415,7 @@ exec:
 {{- end }}
 
 {{/*
-recipe-preview container (ADR-027 §5, #1040): fixed in-pod paths and image.
+recipe-preview container (ADR-305 §5, #1040): fixed in-pod paths and image.
 
   socketDir   the emptyDir holding preview.sock. Mounted ONLY by the
               recipe-preview container (which binds the socket) and tenant-api
@@ -480,7 +480,7 @@ every tenant-api target.
 {{- end }}
 
 {{/*
-ADR-027 §2, §10: where the oauth2-proxy structured config file lives. The
+ADR-305 §2, §10: where the oauth2-proxy structured config file lives. The
 same ConfigMap is mounted at the same path in the oauth2-proxy and the
 tenant-api containers, so "what the proxy injects" and "what tenant-api
 trusts" are one file. tests/helm/test_oauth2_proxy_alpha_config.py pins it.
@@ -502,8 +502,8 @@ oauth2-proxy.yaml
 /etc/oauth2-proxy/config
 {{- end -}}
 {{/*
-The Unix socket tenant-api serves its API on (ADR-027 §2), on the human-sock
-emptyDir shared with the oauth2-proxy sidecar. A constant: ADR-027 §6 removed
+The Unix socket tenant-api serves its API on (ADR-305 §2), on the human-sock
+emptyDir shared with the oauth2-proxy sidecar. A constant: ADR-305 §6 removed
 the humanSocket key, and nothing outside the pod names this path.
 */}}
 {{- define "tenant-api.humanSocketPath" -}}
@@ -521,9 +521,9 @@ the humanSocket key, and nothing outside the pod names this path.
 The oauth2-proxy structured config (--alpha-config). Built as a dict and
 rendered with toYaml, so every value is quoted as YAML needs.
 
-  upstreamConfig        two upstreams (ADR-027 §10): /api/ to tenant-api's
+  upstreamConfig        two upstreams (ADR-305 §10): /api/ to tenant-api's
                         Unix socket, the only place it serves its API
-                        (ADR-027 §2; port 8080 has only /health, /ready and
+                        (ADR-305 §2; port 8080 has only /health, /ready and
                         /metrics), and / to the portal container
                         (tenant-api.portalAddress)
   injectRequestHeaders  X-Forwarded-Email ← email, X-Forwarded-Groups ←
@@ -559,7 +559,7 @@ rendered with toYaml, so every value is quoted as YAML needs.
 {{- $provider := dict
       "id" $o.provider
       "provider" $o.provider
-      "clientID" (required "oauth2Proxy.clientID is required: with the structured config file the OAuth client ID is a value, not the OAUTH2_PROXY_CLIENT_ID Secret key (ADR-027 §10)" $o.clientID)
+      "clientID" (required "oauth2Proxy.clientID is required: with the structured config file the OAuth client ID is a value, not the OAUTH2_PROXY_CLIENT_ID Secret key (ADR-305 §10)" $o.clientID)
       "clientSecretFile" (printf "%s/client-secret" (include "tenant-api.oauth2ProxyClientSecretDir" .)) -}}
 {{- with $o.scope -}}
 {{- $_ := set $provider "scope" . -}}
@@ -576,7 +576,7 @@ rendered with toYaml, so every value is quoted as YAML needs.
 {{- with $o.claimHeaders -}}
 {{- $_ := set $provider "additionalClaims" (keys . | sortAlpha) -}}
 {{- end -}}
-{{- /* ADR-027 §5, §10: /api/ → tenant-api's Unix socket, everything else →
+{{- /* ADR-305 §5, §10: /api/ → tenant-api's Unix socket, everything else →
      the portal static-file container in this pod (loopback only). */ -}}
 {{- $portal := printf "http://%s" (include "tenant-api.portalAddress" .) -}}
 {{- $config := dict
@@ -590,7 +590,7 @@ rendered with toYaml, so every value is quoted as YAML needs.
 {{- end -}}
 
 {{/*
-The portal static-file container (ADR-027 §5): it listens on the pod's
+The portal static-file container (ADR-305 §5): it listens on the pod's
 loopback only, so nothing outside the pod reaches it but through
 oauth2-proxy's "/" upstream. A constant: nothing else names it.
 */}}
@@ -607,7 +607,7 @@ oauth2-proxy's "/" upstream. A constant: nothing else names it.
 {{/*
 The whole nginx configuration the portal container loads (`nginx -c`): it
 serves the image's static files and nothing else. ⛔ No proxy_pass or any
-other *_pass, no njs, no include but mime.types (ADR-027 §5, §9 item 3:
+other *_pass, no njs, no include but mime.types (ADR-305 §5, §9 item 3:
 tests/helm/test_tenant_api_portal_container.py). The image's own
 /etc/nginx/nginx.conf and conf.d are never read. Runs as the pod's non-root
 uid on a read-only root filesystem: pid and temp paths under /tmp.

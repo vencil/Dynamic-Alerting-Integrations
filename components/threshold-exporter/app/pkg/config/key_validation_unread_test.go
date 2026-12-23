@@ -1,6 +1,6 @@
 package config
 
-// key_validation_unread_test.go — ADR-038 §11: whether any reader reads a
+// key_validation_unread_test.go — ADR-205 §11: whether any reader reads a
 // key is the shared key verdict's, so ValidateTenantKeys judges no key name
 // and keeps every value check.
 //
@@ -63,7 +63,7 @@ func TestKeyValidation_JudgesNoKeyName(t *testing.T) {
 	}
 }
 
-// ADR-038 §2: the `version` label is a value check, so a dimensional key
+// ADR-205 §2: the `version` label is a value check, so a dimensional key
 // whose base has no platform value still has its label judged.
 func TestKeyValidation_VersionLabelIsJudgedWhateverTheBase(t *testing.T) {
 	t.Parallel()
@@ -79,7 +79,7 @@ func TestKeyValidation_VersionLabelIsJudgedWhateverTheBase(t *testing.T) {
 	}
 }
 
-// ADR-038 §6, §11: a platform file's or a profile's key no reader
+// ADR-205 §6, §11: a platform file's or a profile's key no reader
 // reads is reported by the shared key verdict, not as a notice here; its
 // value problems still are.
 func TestKeyValidation_PlatformAndProfileUnreadAreNoNotice(t *testing.T) {

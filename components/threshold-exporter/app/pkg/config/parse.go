@@ -67,7 +67,7 @@ func (sv *ScheduledValue) UnmarshalYAML(value *yaml.Node) error {
 		return nil
 	}
 	if value.Kind == yaml.SequenceNode {
-		// List value (e.g. _custom_alerts: [ {recipe: ...}, ... ], ADR-024).
+		// List value (e.g. _custom_alerts: [ {recipe: ...}, ... ], ADR-105).
 		// ScheduledValue.Default is a string, so we cannot hold the []interface{}
 		// directly — serialize the sequence back to a YAML string (mirrors the
 		// arbitrary-mapping passthrough above). customAlertSpecsOf re-parses it

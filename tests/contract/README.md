@@ -27,7 +27,7 @@ CONTRACT_MAX_EXAMPLES=50 make contract-test
 - `components/tenant-api/docs/swagger.json` 是最新的（如不確定先 `make api-docs`）
 - oauth2-proxy：預設以 `docker run` 跑 `helm/tenant-api/values.yaml` 釘的 image（同一個 digest）；沒有 docker 時設 `OAUTH2_PROXY_BIN` 指向同版 binary
 
-## 拓樸（ADR-027 §3）
+## 拓樸（ADR-305 §3）
 
 與 production、try-local 同一個拓樸：tenant-api 的 API 只在 Unix socket 上，前面是 oauth2-proxy，兩者讀同一份結構化設定檔（取自 `try-local/oauth2-proxy/oauth2-proxy.yaml`，只換 listener 與 socket 路徑）。oauth2-proxy 以 `--trusted-ip` 涵蓋所有來源位址、對所有請求免登入——不用 `--skip-auth-route`，因為 oauth2-proxy 對它認為不明確的路徑（控制字元、`;`、`//`，fuzz 會產生）拒絕套用路徑豁免、改回登入頁。沒有 session 就不注入身分 header，schemathesis 也不帶；tenant-api 的開發旁路在 socket 上注入 fuzz 身分（`schemathesis@example.com` / `contract-fuzz-admins`）。tenant-api 的 TCP port 只拿來輪詢 `/health`。
 

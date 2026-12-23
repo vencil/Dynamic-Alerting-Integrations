@@ -1,6 +1,6 @@
 package gitops
 
-// #2939, ADR-036 §4: a write is judged on the tree AFTER the write, and the
+// #2939, ADR-203 §4: a write is judged on the tree AFTER the write, and the
 // route generator (`--validate --strict`) refuses a tree with any entry it
 // cannot read — so does da-guard (exit 3). A conf.d entry the walker records
 // as unreadable (cfg.TreeScan.Unreadable: special_file, stat_error,
@@ -22,7 +22,7 @@ package gitops
 //
 // The written tenant file itself is judged apart (judgeTree's perTarget): an
 // unresolvable symlink there (a self-loop `t.yaml -> t.yaml` included) is
-// replaced by the write — it has no content to lose, ADR-036 §4's repair
+// replaced by the write — it has no content to lose, ADR-203 §4's repair
 // path; the Writer reads it as a file that does not exist yet
 // (readTenantFile) — while a target that is unreadable in any
 // other way (special_file, read_error, another stat failure) has content

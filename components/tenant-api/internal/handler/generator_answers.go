@@ -122,7 +122,7 @@ func generatorRejectedText(e *generator.RejectedError) string {
 }
 
 // keyVerdictRejectedTexts are the client texts of a write the generator
-// passed but whose key verdict did not complete (ADR-038 §5): fixed
+// passed but whose key verdict did not complete (ADR-205 §5): fixed
 // sentences per reason, never the generator's message.
 var keyVerdictRejectedTexts = map[string]string{
 	generator.ReasonKeyVerdictNoTime: "the route generator passed this write, but too little time was left to judge " +

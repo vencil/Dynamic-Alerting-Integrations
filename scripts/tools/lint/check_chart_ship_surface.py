@@ -154,7 +154,7 @@ DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
         ".helmignore": (SHIP, "helm's own packing control file"),
         "values.schema.json": (
             SHIP,
-            "ADR-027 §5: helm validates the customer's values against it at "
+            "ADR-305 §5: helm validates the customer's values against it at "
             "install — a values file still setting a removed key (oauth2Proxy, "
             "ingress, portal.tenantApiUrl, …) fails the render instead of being "
             "silently ignored. Useless unless it ships.",

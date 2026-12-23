@@ -18,10 +18,10 @@ import (
 
 // CreateFederationTokenRequest is the body of POST /api/v1/federation/tokens.
 //
-// Capability selects the federation plane (ADR-021): "metrics" (default,
-// the ADR-020 behaviour — metrics audience, no account_id) or "logs" (logs
+// Capability selects the federation plane (ADR-405): "metrics" (default,
+// the ADR-404 behaviour — metrics audience, no account_id) or "logs" (logs
 // audience + the tenant's account_id embedded). An ABSENT capability means
-// metrics, so a pre-ADR-021 client body issues exactly the token it always
+// metrics, so a pre-ADR-405 client body issues exactly the token it always
 // did — full back-compat.
 type CreateFederationTokenRequest struct {
 	TenantID    string `json:"tenant_id" validate:"required,min=1,max=128"`
@@ -33,8 +33,8 @@ type CreateFederationTokenRequest struct {
 // The signed JWT is never included — it is returned exactly once, by
 // CreateFederationToken, and is not stored server-side.
 //
-// Capability + AccountID (ADR-021) are omitempty: a metrics-plane record
-// renders exactly as the pre-ADR-021 shape, and AccountID surfaces only
+// Capability + AccountID (ADR-405) are omitempty: a metrics-plane record
+// renders exactly as the pre-ADR-405 shape, and AccountID surfaces only
 // on a logs-plane token.
 type FederationTokenRecord struct {
 	TokenID     string `json:"token_id"`
@@ -66,9 +66,9 @@ func toFederationTokenRecord(r token.Record) FederationTokenRecord {
 		ExpiresAt:   r.ExpiresAt.UTC().Format(time.RFC3339),
 	}
 	// Surface capability ONLY for a logs-plane record. A metrics record (the
-	// default / absent capability) keeps the pre-ADR-021 shape: with Capability
+	// default / absent capability) keeps the pre-ADR-405 shape: with Capability
 	// left empty, `omitempty` drops the field, so the metrics token response is
-	// byte-identical to what a pre-ADR-021 client received. Echoing
+	// byte-identical to what a pre-ADR-405 client received. Echoing
 	// Capability:"metrics" here would break that back-compat contract (struct
 	// docstring L34-36). AccountID is already 0 for metrics → omitempty drops it.
 	if r.Capability == token.CapLogs {
@@ -79,19 +79,19 @@ func toFederationTokenRecord(r token.Record) FederationTokenRecord {
 
 // CreateFederationToken handles POST /api/v1/federation/tokens.
 //
-// Issues a short-lived RS256 JWT (ADR-020) that the named tenant
+// Issues a short-lived RS256 JWT (ADR-404) that the named tenant
 // presents to the label-injection proxy to pull its own metrics. The
 // caller must hold `admin` on the target tenant — federation is data
 // egress, a higher bar than config write. The tenant ID is in the
 // body, so that check is here rather than in route middleware.
 //
-// capability=logs (ADR-021) issues a LOGS-plane token instead: it resolves
+// capability=logs (ADR-405) issues a LOGS-plane token instead: it resolves
 // (allocating if needed) the tenant's monotonic account_id, embeds it, and
 // binds the token to the logs audience. capability defaults to metrics, so
-// a body without the field issues the unchanged ADR-020 metrics token.
+// a body without the field issues the unchanged ADR-404 metrics token.
 //
 // @Summary     Issue a tenant federation token
-// @Description Mints a short-lived RS256 JWT for the named tenant. capability=metrics (default, ADR-020) → metrics audience, no account_id. capability=logs (ADR-021) → logs audience with the tenant's monotonic account_id embedded (allocated on first use). Requires admin permission on the tenant, and the tenant must be declared by exactly one conf.d file, at any depth (404 when none, 409 when two; checked after the permission, so a caller without admin cannot tell). The signed token is returned once and is not retrievable afterwards.
+// @Description Mints a short-lived RS256 JWT for the named tenant. capability=metrics (default, ADR-404) → metrics audience, no account_id. capability=logs (ADR-405) → logs audience with the tenant's monotonic account_id embedded (allocated on first use). Requires admin permission on the tenant, and the tenant must be declared by exactly one conf.d file, at any depth (404 when none, 409 when two; checked after the permission, so a caller without admin cannot tell). The signed token is returned once and is not retrievable afterwards.
 // @Tags        federation
 // @Produce     json
 // @Success     201  {object} CreateFederationTokenResponse
@@ -121,8 +121,8 @@ func CreateFederationToken(d *handler.Deps) *handler.BodyRoute {
 		}
 
 		// Federation token issuance is data egress — require admin on
-		// the target tenant (ADR-020). Org-scope-aware
-		// (ADR-027 §7): an org-scoped rule only grants admin on
+		// the target tenant (ADR-404). Org-scope-aware
+		// (ADR-305 §7): an org-scoped rule only grants admin on
 		// a tenant inside the caller's org.
 		if !handler.TenantAdmin(d, r, req.TenantID) {
 			handler.WriteKind(w, r, errkind.Forbidden,
@@ -143,7 +143,7 @@ func CreateFederationToken(d *handler.Deps) *handler.BodyRoute {
 		}
 
 		email := rbac.RequestEmail(r)
-		// capability defaults to metrics when absent — back-compat (ADR-021).
+		// capability defaults to metrics when absent — back-compat (ADR-405).
 		capability := token.Capability(req.Capability)
 		if capability == "" {
 			capability = token.CapMetrics
@@ -211,7 +211,7 @@ func ListFederationTokens(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenantID, _ := tokenTenantParam.From(handler.QueryValues(r)) // required: the route refused a request without it
 
-		// Org-scope-aware (ADR-027 §7) even though this is a GET:
+		// Org-scope-aware (ADR-305 §7) even though this is a GET:
 		// token records are an enumeration oracle for federation activity,
 		// so the list gate matches the issue/revoke gates.
 		if !handler.TenantAdmin(d, r, tenantID) {
@@ -243,13 +243,13 @@ func writeTokenNotFound(w http.ResponseWriter, r *http.Request, tokenID string) 
 
 // DeleteFederationToken handles DELETE /api/v1/federation/tokens/{id}.
 //
-// Revokes the token (ADR-020 §Token): the bookkeeping record is
+// Revokes the token (ADR-404 §Token): the bookkeeping record is
 // removed and the token id is added to the revoked set the API gateway
 // consults. Revocation is eventually consistent — it propagates to the
 // gateway within the ConfigMap projected-volume sync window (~1-2 min).
 //
 // @Summary     Revoke a federation token
-// @Description Revokes a federation token — removes its record and adds it to the gateway revoked set. NOTE: revocation is eventually consistent and propagates to the gateway within ~1-2 minutes (ADR-020 §Token). Requires admin permission on the token's tenant.
+// @Description Revokes a federation token — removes its record and adds it to the gateway revoked set. NOTE: revocation is eventually consistent and propagates to the gateway within ~1-2 minutes (ADR-404 §Token). Requires admin permission on the token's tenant.
 // @Description A caller without that permission gets the same 404 as for a token that does not exist, so a token id reveals nothing about its tenant.
 // @Tags        federation
 // @Produce     json
@@ -272,7 +272,7 @@ func DeleteFederationToken(d *handler.Deps) http.HandlerFunc {
 			return
 		}
 
-		// Org-scope-aware (ADR-027 §7) — same bar as issuance.
+		// Org-scope-aware (ADR-305 §7) — same bar as issuance.
 		// #3123: refused exactly like a missing token. The route only checks
 		// read on some tenant (#2520), so nearly any caller reaches this point; a 403
 		// naming rec.TenantID resolved any token id to its tenant, and even a
@@ -323,7 +323,7 @@ const maxIssuableTenantIDLen = 128
 //   - confd.ValidateTenantID: a bare, non-reserved file-name stem.
 //   - #3123: not the id reserved by the batch PR branch namespace. Only the
 //     reservation, not all of confd.ValidateWritableTenantID: its tenant-id rule
-//     (ADR-035) refuses ids an existing tenant may still carry, and
+//     (ADR-202) refuses ids an existing tenant may still carry, and
 //     reads/issuance keep accepting those. Revoking an existing token stays
 //     allowed.
 func issuableTenantID(tenantID string) string {

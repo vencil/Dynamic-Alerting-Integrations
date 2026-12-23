@@ -1,5 +1,5 @@
 """The tenant-key membership matrix (#1189 / TRK-337), asserted on the shared
-key verdict (ADR-038 §11).
+key verdict (ADR-205 §11).
 
 `tests/shared/optional_overrides_membership_matrix.json` was the parity table
 of two hand-copies of one rule — Go's `ValidateTenantKeys` and Python's
@@ -79,7 +79,7 @@ def test_the_shared_verdict_matches_the_matrix(tmp_path, case):
 
 class TestShippedDeclaredListIsSettable:
     """#1311 驗收，#3924 改寫：平台「認得但不主張值」的那批 registry 鍵，租戶
-    要寫得進去（ADR-038 §11 共用鍵判決的**放行**路徑）。
+    要寫得進去（ADR-205 §11 共用鍵判決的**放行**路徑）。
 
     #3924 前，讓它們設得進去的是出貨的 `optional_overrides:` 清單；現在它們全在
     讀取端的內建層裡，出貨清單是空的，**不列任何清單**也要放行。所以這裡改讀
@@ -124,7 +124,7 @@ class TestShippedDeclaredListIsSettable:
 
     def test_the_shipped_artifacts_carry_no_declared_list(self):
         """#3924：兩份 conf.d 產物都不列 registry 鍵——內建層已經涵蓋，列了不改變
-        任何事（chart 自 ADR-042 起不產生 conf.d，沒有這份）。而推導端不得為空，
+        任何事（chart 自 ADR-207 起不產生 conf.d，沒有這份）。而推導端不得為空，
         否則底下兩個迴圈會永遠綠。"""
         dev = self._shipped_from(
             self._DEV_DEFAULTS, lambda d: d.get("optional_overrides") or [])

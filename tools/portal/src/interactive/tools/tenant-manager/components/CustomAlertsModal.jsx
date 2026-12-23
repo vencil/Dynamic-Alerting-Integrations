@@ -10,7 +10,7 @@ import { useCapabilities, useConfirm } from '../../_common/shell/shell-context.j
 /* ── i18n ──────────────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
 
-/* ── CustomAlertsModal (ADR-024 §3, #741) ────────────────────────
+/* ── CustomAlertsModal (ADR-105 §3, #741) ────────────────────────
  *
  * The live editor for a tenant's `_custom_alerts`: lists existing recipes,
  * mounts <RecipeBuilder> to add/edit, and commits the whole array via

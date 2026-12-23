@@ -1,6 +1,6 @@
 """寫 conf.d 的工具跑進一棵服務中的樹，那棵樹服務的東西不變（#4014）。
 
-母體由 AST 的呼叫圖推導（ADR-036 §2：Python 寫 conf.d 只經 `_lib_confedit` 送給
+母體由 AST 的呼叫圖推導（ADR-203 §2：Python 寫 conf.d 只經 `_lib_confedit` 送給
 `da-guard write`，送出的只有它的 `_run`）：從 `_lib_confedit._run` 出發，凡是呼叫或引用到
 「寫入函式」的函式也是寫入函式（跨模組、經 alias／`from … import`、經包裝函式庫都算），
 做到不動點；有寫入函式的模組就是母體。每一支都要歸類，新增的寫入工具沒歸類就轉紅：

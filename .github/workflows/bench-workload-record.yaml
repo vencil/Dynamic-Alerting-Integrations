@@ -11,7 +11,7 @@ name: Bench Workload Record (PR-time, record-only)
 # 註解），代價是：只改 benchmark fixture 的 commit 兩邊都不跑，工作定義的改變
 # 第一次現形是在夜跑成對比值裡，那時它已經是一個與真退化同形的永久階梯
 # （實例：e9a7d92b 改名 map key，BenchmarkMergePartialConfigs_1000 三夜
-# +7~9%）。見 ADR-032 §工作定義漂移。
+# +7~9%）。見 ADR-502 §工作定義漂移。
 #
 # 而「產品碼沒動、只有測試碼變了」這個情境**本身就是 W/R**：同一份實作、兩份
 # 測試碼。既有的 bench_gate_compare.sh 交錯量測直接量得出這次改動讓工作量變了

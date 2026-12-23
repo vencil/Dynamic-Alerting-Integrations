@@ -1,7 +1,7 @@
 """test_portal_css_revalidated.py — the portal's tailwind.css is revalidated, not cached as immutable.
 
 `tools/portal/build.mjs` writes the Tailwind CSS to one fixed name,
-`/assets/dist/tailwind.css` (ADR-015). Every nginx that serves the portal
+`/assets/dist/tailwind.css` (ADR-500). Every nginx that serves the portal
 caches `*.css` for 7 days (the image's and tenant-api's as `immutable`), so
 without its own location an upgraded deployment would pair new tool bundles
 with a week-old stylesheet: classes the new bundles use would have no CSS.

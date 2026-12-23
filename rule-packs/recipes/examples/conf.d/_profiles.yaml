@@ -1,4 +1,4 @@
-# Custom Alerts example — a recipe shared by a group of tenants (ADR-024 §3).
+# Custom Alerts example — a recipe shared by a group of tenants (ADR-105 §3).
 # The exporter serves a profile's _custom_alerts to every tenant that binds the
 # profile (`_profile: finance`) and writes no _custom_alerts of its own; a tenant
 # that writes its own list gets that list instead, never both.

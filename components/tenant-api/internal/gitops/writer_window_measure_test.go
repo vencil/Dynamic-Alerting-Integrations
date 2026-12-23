@@ -218,7 +218,7 @@ func TestWindow_Control_OutsideCommitWhileJudged(t *testing.T) {
 
 // C2 (409 judgement): an outside commit of an UNRELATED tenant's file
 // after the judged base was sampled — after the read, or while the
-// generator judges: ErrConflict — by design (ADR-036 §4: the verdict is on
+// generator judges: ErrConflict — by design (ADR-203 §4: the verdict is on
 // the judged tree, and the tree changed), not a misjudgement of the
 // client's base: nothing is written, a retry succeeds. (Before the fix a
 // commit after the read became the judged base and the write went
@@ -772,7 +772,7 @@ func TestDirty_AbsoluteSymlinkIntoRepo(t *testing.T) {
 // A symlink LOOP (a tenant file linking to itself): resolution stops at
 // maxSymlinkHops instead of spinning, the link itself is still compared
 // (uncommitted → refused), and a committed one passes the check — the
-// write then takes the ADR-036 §4 repair path and replaces the link (no
+// write then takes the ADR-203 §4 repair path and replaces the link (no
 // content is read). Run with a deadline so a check that never returns
 // FAILS rather than hangs the package.
 func TestDirty_SymlinkLoopIsBounded(t *testing.T) {

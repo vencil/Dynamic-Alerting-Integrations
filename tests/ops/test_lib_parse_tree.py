@@ -1,11 +1,11 @@
 """`_lib_parse_tree`: the one reader of `da-guard parse-tree`'s document.
 
-ADR-036 makes Go the only YAML parser of conf.d; a Python tool reads a file's
+ADR-203 makes Go the only YAML parser of conf.d; a Python tool reads a file's
 content from parse-tree's JSON. This module holds the library's own contract,
 including what the document must look like and every way of refusing one
 (`test_refuses_a_da_guard_answer_it_cannot_read`,
 `test_refuses_a_parse_tree_document_of_the_wrong_shape` — held through the
-migration audit's CLI until that command was deleted in ADR-036 §7 step 13,
+migration audit's CLI until that command was deleted in ADR-203 §7 step 13,
 #3206).
 """
 from __future__ import annotations
@@ -150,7 +150,7 @@ def test_is_scalar(node, scalar) -> None:
     assert lpt.is_scalar(node) is scalar
 
 
-# ── refusing a da-guard answer: no partial document (ADR-036 §2) ────────
+# ── refusing a da-guard answer: no partial document (ADR-203 §2) ────────
 
 def _fake_da_guard(tmp_path: Path, body: str) -> str:
     p = tmp_path / "fake-da-guard"
@@ -251,7 +251,7 @@ def test_the_image_ships_the_module() -> None:
         "in the image would ImportError")
 
 
-# ── loader API: Tree / to_python (ADR-036 step 4, #2906) ─────────────
+# ── loader API: Tree / to_python (ADR-203 step 4, #2906) ─────────────
 
 def _s(text, tag, *value):
     """A scalar node; `value` omitted means the document has no "value" field."""
@@ -262,7 +262,7 @@ def _s(text, tag, *value):
 
 
 @pytest.mark.parametrize("node, want", [
-    (_s("yes", "!!str", "yes"), "yes"),            # a string, never True (ADR-036 §2)
+    (_s("yes", "!!str", "yes"), "yes"),            # a string, never True (ADR-203 §2)
     (_s("off", "!!str", "off"), "off"),
     (_s("true", "!!bool", True), True),
     (_s("False", "!!bool", False), False),
@@ -323,7 +323,7 @@ def test_a_timestamp_is_its_text_and_not_a_string() -> None:
     _s("nan", "!!float", "nan"),               # float() would take it
     _s("inf", "!!float"),                      # not a yaml.v3 spelling
     _s(".inf", "!!float", None),               # null is not "no value"
-    _s("yes", "!!bool", "yes"),                # no lenient conversion (ADR-036 §2)
+    _s("yes", "!!bool", "yes"),                # no lenient conversion (ADR-203 §2)
     _s("yes", "!!str", True),
     _s("~", "!!null"),
     _s("2001-12-14", "!!timestamp", "2001-12-14"),

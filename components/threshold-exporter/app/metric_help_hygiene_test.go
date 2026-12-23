@@ -250,14 +250,14 @@ func TestMetricHelpViolations(t *testing.T) {
 		help string
 		want int
 	}{
-		{"Duration of one conf.d tree scan (ADR-016). Read max_metrics_per_tenant and merged_hash.", 0},
+		{"Duration of one conf.d tree scan (ADR-200). Read max_metrics_per_tenant and merged_hash.", 0},
 		{"Count of reloads (v2.8.0 A-8d).", 2},
 		{"Flag. v1.2.0+", 1},
 		{"Feeds the Phase 2 SLO sign-off (B-3).", 2},
 		{"Count of failures (#1234, TRK-56).", 2},
 		{"Duration of diffAndReload.", 1},
 		{"Duration of tenantLookup.", 0}, // lowerCamel, but nothing here declares it
-		{"Custom alerts (ADR-024 能力 B).", 1},
+		{"Custom alerts (ADR-105 能力 B).", 1},
 		{"Merged in PR-3.", 1},
 	} {
 		if got := helpViolations(tc.help, declared); len(got) != tc.want {

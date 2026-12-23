@@ -1,4 +1,4 @@
-"""`_lib_consumer_read`'s Prometheus readings (#3206, ADR-036 §12):
+"""`_lib_consumer_read`'s Prometheus readings (#3206, ADR-203 §12):
 `prometheus_config` (`da-read prometheus`) and the rule-file batch
 (`da-read prometheus-rules`).
 

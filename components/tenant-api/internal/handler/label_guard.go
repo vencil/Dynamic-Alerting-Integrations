@@ -1,6 +1,6 @@
 package handler
 
-// ADR-027 §7 / §9 item 6 — the environment and domain labels a tenant carries
+// ADR-305 §7 / §9 item 6 — the environment and domain labels a tenant carries
 // (`_metadata.environment` / `_metadata.domain`, as the scope reading resolves
 // them) decide which RBAC rules' `environments:` / `domains:` cover it, so
 // only a platform administrator may change them. A write by anyone else that
@@ -81,9 +81,9 @@ func labelChangeDeniedText(tenantID string, beforeKnown bool) string {
 		return head + ", and the labels it currently resolves to cannot be read — its file, a root platform entry " +
 			"or its profile writes a _metadata that does not decode (e.g. the string form, #3638), or the root " +
 			"platform files cannot be read — so this write cannot be shown to leave them as they were and is " +
-			"refused (ADR-027)"
+			"refused (ADR-305)"
 	}
-	return head + ", so this write, which would change them, is refused (ADR-027)"
+	return head + ", so this write, which would change them, is refused (ADR-305)"
 }
 
 // mayChangeScopeLabels reports whether p may change a tenant's environment /

@@ -10,7 +10,7 @@ package config
 // the facts (TreeScan.Dirs, TreeScan.Unreadable, TreeScan.NotFiles,
 // TreeScan.RootWalkErr), these methods judge them, and `da-guard
 // parse-tree` writes the judgement into its document ("role") so that no
-// reader composes one of its own from the facts (ADR-036 §7).
+// reader composes one of its own from the facts (ADR-203 §7).
 //
 // ⛔ A WHITELIST. Only what shows the exporter's walk cannot reach a
 // regular file at a path makes it RoleNotAFile; every other failure — a

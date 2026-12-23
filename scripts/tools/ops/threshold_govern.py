@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""threshold_govern.py — 閾值治理報告（唯讀，#656；ADR-027 §4 移除寫入路徑）。
+"""threshold_govern.py — 閾值治理報告（唯讀，#656；ADR-305 §4 移除寫入路徑）。
 
 把現成的「閾值推薦引擎」(``threshold_recommend.py``) 的結果過一道治理閘門，列出
 **值得回頭調的腐敗閾值**（哪個租戶、哪個 key、現值、建議值、偏離幅度、信心等級）。
@@ -7,7 +7,7 @@
 
 Run the recommendation ENGINE, gate its output on rot magnitude + confidence, and
 report which thresholds are worth retuning. Read-only: it never calls tenant-api,
-opens no PR and writes no file (ADR-027 §4 removed the former ``--apply`` write
+opens no PR and writes no file (ADR-305 §4 removed the former ``--apply`` write
 path, its CronJob and its staleness alert). The operator applies a reported value
 to the tenant's own file by hand.
 

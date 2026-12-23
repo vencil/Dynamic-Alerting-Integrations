@@ -30,7 +30,7 @@ type TenantDetail struct {
 	// Warnings is the BLOCKING validation set (KeyValidation.Errors) — what a
 	// write of this exact file would be rejected on by tenant-api's own value
 	// checks. Whether any reader reads a key is not here: the shared key
-	// verdict (ADR-038 §5) judges that, on a write; GET does not ask
+	// verdict (ADR-205 §5) judges that, on a write; GET does not ask
 	// for it (decision 11: `da-tools explain-keys`, CI). It judges only the keys
 	// the tenant's own file writes: a problem in a root platform file's
 	// `tenants:` entry for this tenant (#2208), or in the profile the tenant
@@ -48,11 +48,11 @@ type TenantDetail struct {
 	Notices  []string `json:"validation_notices,omitempty"`
 	// SourceHash is SHA-256[:16] of the raw tenant file. Clients send it
 	// back in the X-DA-Base-Hash header of PUT /tenants/{id} (optional) and
-	// PUT .../custom-alerts (required) for optimistic concurrency (ADR-024
+	// PUT .../custom-alerts (required) for optimistic concurrency (ADR-105
 	// §3, #4800): the write 409s if the file changed underneath them.
 	SourceHash string `json:"source_hash"`
 	// CustomAlerts is the tenant's `_custom_alerts` recipes as structured
-	// JSON (ADR-024 §3). The portal recipe modal reads this directly so
+	// JSON (ADR-105 §3). The portal recipe modal reads this directly so
 	// the client never parses YAML — the backend owns the round-trip on both
 	// read and write. Empty slice when the tenant has none.
 	CustomAlerts []map[string]any `json:"custom_alerts"`
@@ -225,7 +225,7 @@ func rawYAMLFor(r *http.Request, d *Deps, tenantID string, data []byte) (raw str
 // @Description write and no org-scope, environments or domains; a prefix pattern does not count) and is otherwise refused
 // @Description with 400, file unchanged — fix it in git then. When the file's environment/domain labels cannot be read
 // @Description either (it does not parse, or its _metadata does not decode), only a platform administrator (such a rule
-// @Description granting admin) may replace it, others get 403 (ADR-027 §7); when allowed, its end-of-life recipe usage counts as none, so
+// @Description granting admin) may replace it, others get 403 (ADR-305 §7); when allowed, its end-of-life recipe usage counts as none, so
 // @Description a body with an end-of-life recipe is refused. A file that exists but cannot be read at all (permissions, I/O,
 // @Description a directory) refuses the write.
 // @Description A caller who may read the tenant but not write it gets raw_yaml with every receiver credential replaced by

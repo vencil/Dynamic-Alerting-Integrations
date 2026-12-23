@@ -19,8 +19,8 @@ func mustJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
-// TestADR036Section2Example is the example of ADR-036 §2, value for value.
-func TestADR036Section2Example(t *testing.T) {
+// TestADR203Section2Example is the example of ADR-203 §2, value for value.
+func TestADR203Section2Example(t *testing.T) {
 	t.Parallel()
 	got, bad := Parse([]byte("tenants:\n  010:\n    _routing:\n      receiver:\n        type: slack\n" +
 		"        api_url: \"https://hooks.slack.com/x\"\n        send_resolved: yes\n      group_wait: 30s\n"))

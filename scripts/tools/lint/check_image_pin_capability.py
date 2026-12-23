@@ -7,7 +7,7 @@ Two shipped workloads were pinned to `ghcr.io/vencil/da-tools:v2.9.0` — an
 image built from a tag whose tree does not contain the program they invoke:
 
   1. `k8s/03-monitoring/cronjob-threshold-govern.yaml` (removed since, with
-     the write path it ran — ADR-027 §4) ran the entrypoint
+     the write path it ran — ADR-305 §4) ran the entrypoint
      subcommand `threshold-govern`. `tools/v2.9.0`'s `entrypoint.py` has no
      such key in `COMMAND_MAP` (the subcommand landed after the tag), so the
      weekly Job dies with `Unknown command` + a non-zero exit (the code is
@@ -52,7 +52,7 @@ surface, resolve the workload's entry point and assert it exists in the
 Scan surface
 ------------
   k8s/**/*.yaml             literal `image:` strings, read the way kubectl
-                            reads them (`da-crdecode`, ADR-036 §12)
+                            reads them (`da-crdecode`, ADR-203 §12)
   helm/*/values*.yaml       image pins as a `repository:` + `tag:` PAIR, read
                             the way Helm reads them (`da-crdecode`)
   helm/*/templates/**/*.yaml container `command:` / `args:`, parsed after
@@ -213,7 +213,7 @@ from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import (  # noqa: E402  (#2123 shared strict loader)
     StrictSafeLoader, reject_equal_constructed_keys, strict_safe_load_all,
 )
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: manifests / values / renders read kubectl's way)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: manifests / values / renders read kubectl's way)
 # The `--set`s a chart refuses to render without — the same ones the Helm
 # SAST layer renders with, imported rather than copied.
 from check_iac_helm import render_args, render_variants  # noqa: E402
@@ -264,7 +264,7 @@ CAPABILITY_SOURCES = {
 # the fix is to delete the two lines.
 EXEMPTIONS: dict[tuple[str, str, str], str] = {
     ("helm/federation-reconciler", "_federation_revocation_reconciler.py", "v2.9.0"):
-        "#924 / ADR-028 added the reconciler to build.sh TOOL_FILES AFTER "
+        "#924 / ADR-406 added the reconciler to build.sh TOOL_FILES AFTER "
         "tools/v2.9.0 was cut, so the pinned image has no such file. Not "
         "disabled on purpose: FederationRevocationReconcileStale "
         "(configmap-rules-platform.yaml) is severity:critical / for:10m with "

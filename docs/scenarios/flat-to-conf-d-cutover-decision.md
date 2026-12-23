@@ -13,7 +13,7 @@ verified-at-version: v2.8.0
 > - **遷移逐步操作手冊** → [`incremental-migration-playbook.md`](incremental-migration-playbook.md)
 > - **退版程序** → `incremental-migration-playbook.md` §Emergency Rollback Procedures（[文件](incremental-migration-playbook.md)）
 > - **遷移工具** → `scripts/tools/dx/migrate_conf_d.py` (`--dry-run` / `--apply`)
-> - **架構設計理由** → [`docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md`](../adr/016-conf-d-directory-hierarchy-mixed-mode.md)
+> - **架構設計理由** → [`docs/adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md`](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)
 
 ---
 
@@ -92,7 +92,7 @@ verified-at-version: v2.8.0
 
 ❌ **`_metadata.{domain,region,environment}` 不從路徑推斷**
 
-`_metadata` 是這三個值的唯一來源（[ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md)），平面與分層的租戶都一樣要手填；目錄路徑不提供預設值。`migrate_conf_d.py` 是反方向：依已寫的 `_metadata` 決定目標目錄。分層之後，`check_path_metadata_consistency.py --ci` 會擋下與 `_metadata` 矛盾的目錄路徑。
+`_metadata` 是這三個值的唯一來源（[ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)），平面與分層的租戶都一樣要手填；目錄路徑不提供預設值。`migrate_conf_d.py` 是反方向：依已寫的 `_metadata` 決定目標目錄。分層之後，`check_path_metadata_consistency.py --ci` 會擋下與 `_metadata` 矛盾的目錄路徑。
 
 **做法**：cutover 期間，每個租戶的 `_metadata` 都要顯式維護。
 
@@ -154,14 +154,14 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 1. 含 `duplicate tenant ID` 的 reload ERROR 連續出現 > 1 hour（duplicate 沒被清掉，新設定一直進不來）
 2. `da_config_reload_duration_seconds` p99 持續 > 5s（顯著超出 mixed-mode 預期 degradation）
 3. `da_config_parse_failure_total` 任何 `_*` 前綴 file_basename 的 increment（_defaults.yaml 解析失敗會 silently drop 整個 block，cycle-6 RCA 已 codify 為 ERROR-level + metric，但客戶可能沒設 alert）
-4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄、而 exporter 的解碼被關掉：分層樹組出的 ConfigMap 帶標記，`thresholdConfig.pathEncoded=false` 的 exporter 會拒收它、停在上一份設定（log 點名 `.da-confd-encoding`，`da_config_scan_failures_total{reason="encoded_mount"}` 增加）。用 #4266 之前的版本組出、已經 apply 上去的 ConfigMap 則根本沒有子目錄租戶（見 [ADR-042](../adr/042-immutable-configmap-shards.md) §決策 第 9 點）
+4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄、而 exporter 的解碼被關掉：分層樹組出的 ConfigMap 帶標記，`thresholdConfig.pathEncoded=false` 的 exporter 會拒收它、停在上一份設定（log 點名 `.da-confd-encoding`，`da_config_scan_failures_total{reason="encoded_mount"}` 增加）。用 #4266 之前的版本組出、已經 apply 上去的 ConfigMap 則根本沒有子目錄租戶（見 [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md) §決策 第 9 點）
 
 ---
 
 ## 6. 相關文件
 
-- ADR-016：[`conf.d/` directory hierarchy + mixed mode 決策](../adr/016-conf-d-directory-hierarchy-mixed-mode.md)
-- ADR-017：[Defaults YAML inheritance + dual-hash hot-reload](../adr/017-defaults-yaml-inheritance-dual-hash.md)
+- ADR-200：[`conf.d/` directory hierarchy + mixed mode 決策](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)
+- ADR-201：[Defaults YAML inheritance + dual-hash hot-reload](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)
 - 遷移工具：`scripts/tools/dx/migrate_conf_d.py`
 - 遷移操作手冊：[`incremental-migration-playbook.md`](incremental-migration-playbook.md)
 - 1000-tenant hierarchical baseline 量測：[`benchmark-playbook.md` §v2.8.0 1000-Tenant Hierarchical Baseline](../internal/benchmark-playbook.md)（internal）

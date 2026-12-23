@@ -113,9 +113,9 @@ grep "ns/op" /tmp/bench.txt   # 僅看結果行
 
 ## Under-Load Bench 注意事項
 
-- 流程（ADR-042：切片 immutable，不能 patch）：複製 `CONFDIR` 一次（原切片與注入切片都出自這份快照）→ 每個合成 tenant 加一個 `synth-NNNN.yaml` → `confd-split` → server-side apply 切片 → `helm upgrade --reuse-values -f <切片>/values.yaml --wait` → 等本次的每個合成 tenant（`synth-0000`..，依名核對）都有注入開始之後抓到的 `user_threshold` 樣本（比對到小數秒，注入那一秒稍早的樣本不算；只算 exporter 自己的 job 與 namespace，別的 target 送出同名 tenant 不算；舊 target 在 stale marker 前殘留的樣本時間戳較早，也不算）→ 等 2 個 scrape cycle → 採樣
+- 流程（ADR-207：切片 immutable，不能 patch）：複製 `CONFDIR` 一次（原切片與注入切片都出自這份快照）→ 每個合成 tenant 加一個 `synth-NNNN.yaml` → `confd-split` → server-side apply 切片 → `helm upgrade --reuse-values -f <切片>/values.yaml --wait` → 等本次的每個合成 tenant（`synth-0000`..，依名核對）都有注入開始之後抓到的 `user_threshold` 樣本（比對到小數秒，注入那一秒稍早的樣本不算；只算 exporter 自己的 job 與 namespace，別的 target 送出同名 tenant 不算；舊 target 在 stale marker 前殘留的樣本時間戳較早，也不算）→ 等 2 個 scrape cycle → 採樣
 - **`CONFDIR` 必須就是叢集正在跑的樹**：`make benchmark` 匯出的 `CONFDIR` 與 `make component-deploy` 同一個；Deployment 掛的切片與 `CONFDIR` 切出來的不一致就拒跑（rc 1），叢集不動。上一輪清理失敗留下合成 tenant 時也是這個拒絕。`CONFDIR` 本身已宣告任何 `synth-*` tenant 也拒跑（rc 1）：起點已有合成負載，量到的就不是這次的 N 個
-- 報表的 `reload_latency_s` 現在量的是「inject 開始（含兩次切片與 helm rollout）→ 新 series 出現」，不是 hot-reload；與 ADR-042 之前的數字不可比。90s 內沒等到全部合成 tenant 的 series 時記為未量得（JSON 為 `null`），其餘指標照採
+- 報表的 `reload_latency_s` 現在量的是「inject 開始（含兩次切片與 helm rollout）→ 新 series 出現」，不是 hot-reload；與 ADR-207 之前的數字不可比。90s 內沒等到全部合成 tenant 的 series 時記為未量得（JSON 為 `null`），其餘指標照採
 - da-guard：`make benchmark` 指向 `.build/da-guard`（設了 `DA_GUARD_BINARY` 就用它），不會自動建；沒有就先 `make da-guard-build`
 - `CONFDIR` 裡有絕對 symlink、解析後離開樹的 symlink、或 FIFO／socket／裝置檔時拒跑（rc 2）：它們的內容不在快照裡，兩次切片之間可能改變。樹內的相對 symlink 照常複製成 link（刻意不解參照：目錄 symlink 解開後複本會多出 exporter 不讀的檔）
 - 中斷（Ctrl-C）在 `helm upgrade --wait` 期間會讓 release 停在 `pending-upgrade`，清理的 `helm upgrade` 會被擋；先 `helm rollback threshold-exporter -n monitoring` 再重跑清理
@@ -228,7 +228,7 @@ This run is not counted as a regression — push again or re-run the job.
 2. **這是真的 regression 嗎？**
    - **是真的** — 你的 diff 引入了 perf 問題：fix code（O(n²) 改 O(n log n)、減少 allocations、加 cache 等）後重 push
    - **看起來像 noise** — 只有 `sec/op` 的旗標已經由 gate 自己重現過一次（見上表「指標分級」），還留著的是兩輪都標到的。仍懷疑時：同 benchmark 在 nightly `bench-record.yaml` 沒這個趨勢？到 GitHub Actions UI 的 Checks panel 右上點 **"Re-run failed jobs"** 重跑。GH-hosted runner ~10% FP rate per design（hardware floor）。**不要**用 `git commit --allow-empty` 或 close+reopen PR 重跑 — 那會污染 git history + 觸發無關的 webhook noise（Slack / Jira / labels）
-   - **是 deliberate trade-off**（正確性修補 / 安全 patch / 演算法本質約束）→ 在**同一個 PR** 於 `.github/bench-accepted.toml` 新增一筆紀錄（benchmark 完整名稱、指標、上限、理由；見 [ADR-039](../adr/039-bench-acceptance-ledger.md)）。實測在上限內時 gate 判為「已接受」，不貼 label，合併後也不開票；超出上限仍是退化。只寫在 PR 說明裡的取捨，合併後的歸因讀不到，會照樣開票
+   - **是 deliberate trade-off**（正確性修補 / 安全 patch / 演算法本質約束）→ 在**同一個 PR** 於 `.github/bench-accepted.toml` 新增一筆紀錄（benchmark 完整名稱、指標、上限、理由；見 [ADR-503](../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md)）。實測在上限內時 gate 判為「已接受」，不貼 label，合併後也不開票；超出上限仍是退化。只寫在 PR 說明裡的取捨，合併後的歸因讀不到，會照樣開票
 
 3. **重跑後仍 flag** → 多半是真的 regression；不擋 merge，但請當作待辦處理
 
@@ -240,30 +240,30 @@ Phase 2 起 PR bench gate **不阻擋 merge**。真 regression（主 bench ≥5%
 2. 上 `perf-regression` label。
 3. job 仍 **exit 0**（綠燈）——merge 不被擋。
 
-regression 清掉後（下次 push 不再 flag）label 自動移除。**沒有 override 流程**——沒有 gate 要 override。若是 deliberate trade-off，在同一個 PR 寫進 `.github/bench-accepted.toml`（[ADR-039](../adr/039-bench-acceptance-ledger.md)），label 會因為沒有未涵蓋的退化而清掉；若需回收 perf，留著 label 當追蹤。
+regression 清掉後（下次 push 不再 flag）label 自動移除。**沒有 override 流程**——沒有 gate 要 override。若是 deliberate trade-off，在同一個 PR 寫進 `.github/bench-accepted.toml`（[ADR-503](../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md)），label 會因為沒有未涵蓋的退化而清掉；若需回收 perf，留著 label 當追蹤。
 
 > **Fork PR 限制**：`pull_request` event 對 fork 給 read-only token，comment/label 會失敗 → 降級成 `::warning::` + step summary（**不**用 `pull_request_target`，避免 pwn-request 洩 token）。
 
-⚠️ 逐 commit 都低於 5%、累積起來很大的漂移，目前**沒有逐夜的自動偵測**；只有發版時的 Tier 2 比對（`bench-gate-release.yaml`）仍會把相對前一個平台版本 ≥10% 的退化寫進報告。舊的絕對 ns/op 趨勢監測已退役（見下方「Nightly sustained-trend watchdog（已退役）」）；接手的是確定性指標（`B/op`、`allocs/op`）的累積預算，設計待資料累積後定案（[ADR-039 §尚未決定](../adr/039-bench-acceptance-ledger.md)）。
+⚠️ 逐 commit 都低於 5%、累積起來很大的漂移，目前**沒有逐夜的自動偵測**；只有發版時的 Tier 2 比對（`bench-gate-release.yaml`）仍會把相對前一個平台版本 ≥10% 的退化寫進報告。舊的絕對 ns/op 趨勢監測已退役（見下方「Nightly sustained-trend watchdog（已退役）」）；接手的是確定性指標（`B/op`、`allocs/op`）的累積預算，設計待資料累積後定案（[ADR-503 §尚未決定](../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md)）。
 
-### 夜跑成對交錯量測（[ADR-032](../adr/032-paired-interleaved-bench-measurement.md) 實作第一段）
+### 夜跑成對交錯量測（[ADR-502](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) 實作第一段）
 
 `bench-record.yaml` 的第一個 job 現在**每夜在同一台 runner、同一個 job 內交錯量測 main HEAD 與一個固定參考版本**，產出 per-bench 比值。機器速度在比值裡相消，所以不需要知道今晚拿到什麼機器。
 
 ⚠️ **本段只量測，不判定。** 比值寫進 artifact（`bench-paired.json`）；配對判定只寫 step summary（見下方「配對判斷引擎」），不開票。`bench-paired/v3` 起另記 `B/op`、`allocs/op` 的兩側中位數與比值（`deterministic` 欄位），供累積預算定案用。
 
-- **參考版本釘在 `.github/bench-reference.yaml`，不自動跟隨最新 tag。** ⛔ 換這個值 = 一次**吸收事件**：換版當下 main 上有什麼、新參考點就吸收什麼，包含一個已開票但決定暫不修的退化 ⇒ 之後比值回 1.00 ⇒ 監測器讀成「不再超標」（ADR-032 §待決 1）。自動跟隨會讓這件事在任何人打 tag 的瞬間悄悄發生，所以改它需要一個 PR——**這個摩擦是刻意的**。
+- **參考版本釘在 `.github/bench-reference.yaml`，不自動跟隨最新 tag。** ⛔ 換這個值 = 一次**吸收事件**：換版當下 main 上有什麼、新參考點就吸收什麼，包含一個已開票但決定暫不修的退化 ⇒ 之後比值回 1.00 ⇒ 監測器讀成「不再超標」（ADR-502 §待決 1）。自動跟隨會讓這件事在任何人打 tag 的瞬間悄悄發生，所以改它需要一個 PR——**這個摩擦是刻意的**。
 - **綁 `exporter/v*` 而非平台 `v*` 線。** 夜跑量的是 `components/threshold-exporter/app`；平台線會為了與 exporter 無關的發布多做一次吸收（`v2.8.1` 就是平台 tag only）。換版次數越少，吸收事件越少。
-- **參考版本建置失敗 → fail-loud 但不 fail-job。** 配對序列當夜記 `INCONCLUSIVE` + `::error::` annotation；`bench-baseline.txt` 走 fallback 路徑（等同 ADR-032 之前的行為）照常產出，因為它是 `release-attach-bench-baseline.yaml` 的 release 資產來源。⛔ **絕不降級為 warning**——「量不到」與「量了沒事」必須在資料上可區分，這正是本 ADR 要消滅的失效模式。
+- **參考版本建置失敗 → fail-loud 但不 fail-job。** 配對序列當夜記 `INCONCLUSIVE` + `::error::` annotation；`bench-baseline.txt` 走 fallback 路徑（等同 ADR-502 之前的行為）照常產出，因為它是 `release-attach-bench-baseline.yaml` 的 release 資產來源。⛔ **絕不降級為 warning**——「量不到」與「量了沒事」必須在資料上可區分，這正是本 ADR 要消滅的失效模式。
 - **新測試沒有分母是預期狀態，不是錯誤。** 參考版本裡不存在的 bench 由 `pair_bench_ratio.py` 記為 `missing-in-reference` 並放進 `inconclusive`，不會被算成乾淨。
 - **成本 2× 而非 3×。** 交錯量測的 main 側**直接當** `bench-baseline.txt`：樣本數（6 輪 × `count=1` vs 現行 `count=6`）、benchtime、bench 集合都相同，且 `bench_interleave.sh` 把單一 canary binary 跑進兩側故 canary 列本就在內。release 資產無需改動。
-- 交錯參數 `ROUNDS=6 BENCHTIME=3s`；job timeout 30 → 45 分鐘。⏱️ **已實測 1.92×**（2026-08-16 run 31924848480：1249s vs 前一夜 649s），與 ADR-032 §待決 4「翻倍」的估計相符；舊的 30 分其實夠用，45 是餘裕（之後依 `make workflow-timeouts` 的公式下限再提高，[#4999](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4999)）。
+- 交錯參數 `ROUNDS=6 BENCHTIME=3s`；job timeout 30 → 45 分鐘。⏱️ **已實測 1.92×**（2026-08-16 run 31924848480：1249s vs 前一夜 649s），與 ADR-502 §待決 4「翻倍」的估計相符；舊的 30 分其實夠用，45 是餘裕（之後依 `make workflow-timeouts` 的公式下限再提高，[#4999](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4999)）。
 
 ### 工作定義效應歸因（on-demand triage）
 
-夜跑的比值消掉了機器，**沒有消掉工作定義**：參考版本一釘就是數週到數月，而 main 的 benchmark fixture 會繼續被改，改動造成的是**永久性階梯**，形狀和真退化一模一樣（ADR-032 §工作定義漂移）。`bench-paired.json` 的 `workload_drift` 是那個揭露——但**揭露不是答案**：實測三夜（2026-08-16/17/18）該清單兩夜逐字相同的四行，四個 `*bench_test.go` **全部**漂移 ⇒ 映射到 20 支夜跑 benchmark 就是 20/20，而同期只有一支有持續階梯（`BenchmarkMergePartialConfigs_1000`，+7.11 / +8.75 / +7.37%，跨三種 CPU）。**清單指向所有人，等於沒有指向任何人。**
+夜跑的比值消掉了機器，**沒有消掉工作定義**：參考版本一釘就是數週到數月，而 main 的 benchmark fixture 會繼續被改，改動造成的是**永久性階梯**，形狀和真退化一模一樣（ADR-502 §工作定義漂移）。`bench-paired.json` 的 `workload_drift` 是那個揭露——但**揭露不是答案**：實測三夜（2026-08-16/17/18）該清單兩夜逐字相同的四行，四個 `*bench_test.go` **全部**漂移 ⇒ 映射到 20 支夜跑 benchmark 就是 20/20，而同期只有一支有持續階梯（`BenchmarkMergePartialConfigs_1000`，+7.11 / +8.75 / +7.37%，跨三種 CPU）。**清單指向所有人，等於沒有指向任何人。**
 
-**PR-A 的處置（ADR-032 §工作定義漂移 修訂）**：範圍從 4 支 `*bench_test.go` 補齊為 8 檔閉包（SSOT 在 [`.github/bench-reference.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/bench-reference.yaml) 的 `workload_closure`），並加 `workload_digest`——每側一個純量，內容改／新增／刪除／改名都會動。counterfactual（`3fd96b51`..main 兩棵真實的樹）：舊範圍涵蓋 4 檔、`config_test.go` 出現 **0 次**；新範圍涵蓋 8 檔、出現 **1 次**，`cmp` 與 sha256 獨立確認兩側確實不同。⚠️ 新範圍**沒有**更飽和：8 檔中只有 6 檔漂移。⛔ 夜跑**不做跨夜比較**——它只記錄今晚的 digest，轉變由讀序列的人導出；在夜跑裡記昨夜的值就是凍結基準值原型死掉的那種跨次狀態。`bench-paired.json` schema 因此 `v1` → `v2`。
+**PR-A 的處置（ADR-502 §工作定義漂移 修訂）**：範圍從 4 支 `*bench_test.go` 補齊為 8 檔閉包（SSOT 在 [`.github/bench-reference.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/bench-reference.yaml) 的 `workload_closure`），並加 `workload_digest`——每側一個純量，內容改／新增／刪除／改名都會動。counterfactual（`3fd96b51`..main 兩棵真實的樹）：舊範圍涵蓋 4 檔、`config_test.go` 出現 **0 次**；新範圍涵蓋 8 檔、出現 **1 次**，`cmp` 與 sha256 獨立確認兩側確實不同。⚠️ 新範圍**沒有**更飽和：8 檔中只有 6 檔漂移。⛔ 夜跑**不做跨夜比較**——它只記錄今晚的 digest，轉變由讀序列的人導出；在夜跑裡記昨夜的值就是凍結基準值原型死掉的那種跨次狀態。`bench-paired.json` schema 因此 `v1` → `v2`。
 
 `.github/workflows/bench-workload-effect.yaml`（`workflow_dispatch`）不猜，直接量。同一台 runner、同一個 job 內交錯三棵樹的兩兩配對：
 
@@ -322,7 +322,7 @@ gh workflow run bench-workload-effect.yaml --repo vencil/Dynamic-Alerting-Integr
 
 residue 完整清單留在 artifact 供稽核，但**不整份貼進 step summary**：首次 self-test 實測 44 個檔、其中真正被 overlay 過的檔引用到的只有 1 個（精確度 2.3%，比它要修的 `workload_drift` 清單 1/20 還差）。summary 印的是封閉性判定，因為那才是「residue 重不重要」的答案。
 
-⛔ **這是診斷，不是判定**：不開票、不關票、不寫任何跨次執行狀態、也不改夜跑。ADR-032 §工作定義漂移 的決定仍然是「揭露、不介入」。
+⛔ **這是診斷，不是判定**：不開票、不關票、不寫任何跨次執行狀態、也不改夜跑。ADR-502 §工作定義漂移 的決定仍然是「揭露、不介入」。
 
 ℹ️ 另有一個只匹配「這支 workflow 自己」的 `pull_request` 觸發做 **self-test**（`bench-gate-pr.yaml` 同一 pattern）——因為 `workflow_dispatch` 的 workflow 必須先在 default branch 上才跑得動，沒有 self-test 的話第一次執行就會是正式判讀那一次。self-test 的參數刻意調到最小（1 支 bench／2 輪／100ms／不量 `M/W`），summary 會掛一條橫幅講明**那些比值不是量測結果**。
 
@@ -340,16 +340,16 @@ residue 完整清單留在 artifact 供稽核，但**不整份貼進 step summar
 
 退役的理由是實績：它開過 9 張票，8 張被它自己在噪音裡反覆開關後自動關掉，1 張是誤判，沒有一張促成修正。絕對 ns/op 序列混了 runner 換機與時段噪音，分層、三態、帳本守衛修了七輪盲審仍收斂不了。
 
-- **取代者**：確定性指標（`B/op`、`allocs/op`）的累積預算。同一份輸入下幾乎不變，不受機器快慢影響。資料由 `bench-paired/v3` 的 `deterministic` 欄位每夜累積，至少四週後定預算（[ADR-039 §尚未決定](../adr/039-bench-acceptance-ledger.md)）。在那之前，低於逐 commit 門檻的累積漂移**沒有逐夜的自動偵測**，只有發版時的 Tier 2 比對（`bench-gate-release.yaml`）仍會把相對前一個平台版本 ≥10% 的退化寫進報告。
-- **配對 ns/op**（下節）維持 informational：只寫 step summary，不開票。[ADR-032](../adr/032-paired-interleaved-bench-measurement.md) 原訂的「並行後切換」協議（§待決 6）已撤回。
+- **取代者**：確定性指標（`B/op`、`allocs/op`）的累積預算。同一份輸入下幾乎不變，不受機器快慢影響。資料由 `bench-paired/v3` 的 `deterministic` 欄位每夜累積，至少四週後定預算（[ADR-503 §尚未決定](../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md)）。在那之前，低於逐 commit 門檻的累積漂移**沒有逐夜的自動偵測**，只有發版時的 Tier 2 比對（`bench-gate-release.yaml`）仍會把相對前一個平台版本 ≥10% 的退化寫進報告。
+- **配對 ns/op**（下節）維持 informational：只寫 step summary，不開票。[ADR-502](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) 原訂的「並行後切換」協議（§待決 6）已撤回。
 - **舊資料與分析**：[`audit-reports/bench-trend-2026-08/`](audit-reports/bench-trend-2026-08/README.md) 存檔保留；它的 harness import 的是已移除的程式碼，要重跑請 checkout 退役之前的 commit。
 - `analyze_bench_history.py` 仍保留 GO/NO-GO 變異表模式（`make bench-history`），以及 `paired_trend_watch.py` 匯入的 `list_recent_runs` / `download_artifact`。
 
-### 配對判斷引擎（ADR-032 第二段 PR-B1 — summary-only）
+### 配對判斷引擎（ADR-502 第二段 PR-B1 — summary-only）
 
 `paired-trend-watch` job 跑 [`paired_trend_watch.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/dx/paired_trend_watch.py)，把**配對版判定**寫進 step summary。
 
-⛔ **它不開票、不更新票、不關票。** 配對 ns/op 是 informational；ADR-032 原訂的「並行 2–4 週後切換」（§待決 6）已撤回，趨勢偵測改由確定性指標的累積預算接手（[ADR-039](../adr/039-bench-acceptance-ledger.md)）。
+⛔ **它不開票、不更新票、不關票。** 配對 ns/op 是 informational；ADR-502 原訂的「並行 2–4 週後切換」（§待決 6）已撤回，趨勢偵測改由確定性指標的累積預算接手（[ADR-503](../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md)）。
 
 三層保證，由弱到強：模組註解 → `tests/dx/test_paired_trend_watch.py` 走 AST 檢查禁用名稱與網路 import → **job 的 token 不含 `issues: write`**。最後一層在前兩層都寫錯時依然成立，這也是唯一值得在並行期依賴的一層。
 
@@ -359,7 +359,7 @@ residue 完整清單留在 artifact 供稽核，但**不整份貼進 step summar
 | `CLEAR` | ⛔ **規則跑得起來**（≥1 支確實湊得出連續 2 夜的答案）**且無人達成持續判準**。⚠️ 不等於「沒有任何一夜超標」——單夜超標但沒連續的讀數會列在「Over the threshold, but not sustained」 |
 | `INCONCLUSIVE` | 沒有夜被計數／沒有 bench 有分母／**沒有任何一支湊得出連續 2 夜** ⛔ **不是 CLEAR** |
 
-⛔ 第三個 `INCONCLUSIVE` 條件是外部 review 抓到的缺陷，而它牴觸 ADR-032 §待決 6 的明文：
+⛔ 第三個 `INCONCLUSIVE` 條件是外部 review 抓到的缺陷，而它牴觸 ADR-502 §待決 6 的明文：
 「比值序列從零開始時，持續判準需要幾夜才能發射——**那幾夜必須回報「無法評估」，不得回報「無發現」。**」
 實測形狀：六夜、某支**每夜都 +42%**、對照測試隔夜擋一次使得沒有兩個計數夜相鄰 ⇒ 規則算術上不可能發射 ⇒ 原本回報 `CLEAR`，而那支的名字與 +42% **整份報告一個字都沒提**。
 ⚠️ **這個 job 自己的頭幾夜就會踩到**：它跑 `--from-gh --limit 14`，而配對管線上線前的夜會載成 `unreadable`，所以一開始只有 1 個計數夜。
@@ -992,7 +992,7 @@ cat /tmp/b1_out/bench.out.txt
 
 ⚠️ `BenchmarkDiffAndReload_Hierarchical_{1000,2000,5000}_NoChange` 已固定在 Warm 模式（[#2048](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2048)）：載入前把共用 fixture 的 mtime 回溯到 `TreeScanMtimeGuard` 之外，所以單獨跑或窄 regex 下不再因執行順序與 `-benchtime` 在「全檔重讀」與「mtime fast-path」兩個模式間翻轉（改前 1000 單獨 1s 量到 42943 allocs/op，改後恆為約 33333）。PR gate 與 nightly 的完整 regex 下它本來就落在 Warm，數字不會出現斷層。冷路徑改看 `..._1000_NoChange_Reread`。
 
-⚠️ **同名不同模式**：平面的 `BenchmarkIncrementalLoad_1000_NoChange` 與 `..._OneFileChanged` 固定在 **Reread** 模式（[#2344](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2344)），和上面固定在 Warm 的階層 `..._NoChange` 相反：載入前把 fixture mtime 推到一小時後，`TreeScanMtimeGuard` 永遠不放行 fast-path，每個 tick 全檔重讀。改前兩者每次都從 `b.TempDir()` 新建 fixture，迴圈越過 2s 後才轉進 fast-path，所以 `-benchtime 3s` 量到的是兩個模式的混合（NoChange 單獨跑 1s 為 16107 allocs/op、3s 為約 10.2k–10.7k）。平面的 Warm 模式由 `..._NoChange_MtimeGuard` 量。⛔ **nightly 會出現一次階梯，那是工作定義改變、不是退化**：PR gate（`bench_gate_compare.sh`，1s）改前就落在 Reread，沒有斷層；但 nightly（`bench-record.yaml` 與 `make benchmark-report`，3s）改前量到的是混合值，main 側從 #2344 起跳到 Reread，而參考版本側仍是混合值，這兩支的配對比值會一次性上升（當夜 `workload_drift` 會列出 `config_bench_test.go`，見 ADR-032 §工作定義漂移）。
+⚠️ **同名不同模式**：平面的 `BenchmarkIncrementalLoad_1000_NoChange` 與 `..._OneFileChanged` 固定在 **Reread** 模式（[#2344](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2344)），和上面固定在 Warm 的階層 `..._NoChange` 相反：載入前把 fixture mtime 推到一小時後，`TreeScanMtimeGuard` 永遠不放行 fast-path，每個 tick 全檔重讀。改前兩者每次都從 `b.TempDir()` 新建 fixture，迴圈越過 2s 後才轉進 fast-path，所以 `-benchtime 3s` 量到的是兩個模式的混合（NoChange 單獨跑 1s 為 16107 allocs/op、3s 為約 10.2k–10.7k）。平面的 Warm 模式由 `..._NoChange_MtimeGuard` 量。⛔ **nightly 會出現一次階梯，那是工作定義改變、不是退化**：PR gate（`bench_gate_compare.sh`，1s）改前就落在 Reread，沒有斷層；但 nightly（`bench-record.yaml` 與 `make benchmark-report`，3s）改前量到的是混合值，main 側從 #2344 起跳到 Reread，而參考版本側仍是混合值，這兩支的配對比值會一次性上升（當夜 `workload_drift` 會列出 `config_bench_test.go`，見 ADR-502 §工作定義漂移）。
 
 ---
 
@@ -1041,11 +1041,11 @@ cat /tmp/b1_out/bench.out.txt
 - **Seed 可重現性已驗證**：同一 seed 兩次生成產出 byte-identical 輸出
 - ⚠️ 上表量於 [#3489](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3489) 之前：此後每棵樹都有一份根 `_defaults.yaml`，宣告每個產生的閾值鍵（`optional_overrides:`）與維度標籤（`dimensions:`），synthetic-v2 的 `extra_threshold_NN` 也會送出 row；表中 flat 的 `count + 1` 檔數已含根檔，加 `--with-defaults` 時檔數不變、大小比表中多，不加 `--with-defaults` 的產出則多一個根檔；exporter 的 series 數也比表中多，重量前不能直接拿來對照
 
-Fixture 供 §v2.8.0 1000-Tenant Hierarchical Baseline (上方) 與 §Phase 2 e2e harness 使用。**ADR-016 引用**：[`docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md`](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) flat vs hierarchical 效能對照即此表。
+Fixture 供 §v2.8.0 1000-Tenant Hierarchical Baseline (上方) 與 §Phase 2 e2e harness 使用。**ADR-200 引用**：[`docs/adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md`](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) flat vs hierarchical 效能對照即此表。
 
 ### Schema Validation — `validate_tenant_keys`（已移除）
 
-這支 Python 鍵名驗證已刪除（[ADR-038](../adr/038-unread-keys-judged-by-readers.md) §11）：一個 key 有沒有讀取端讀改由共用的鍵判決判，`version` label 與改名提示改由 da-guard served-values 的 `key_checks` 給。舊數據（1000 tenant 約 1 ms）不再對應任何現行程式，不再列出。
+這支 Python 鍵名驗證已刪除（[ADR-205](../adr/205-keys-no-reader-reads-are-judged-by-measurement.md) §11）：一個 key 有沒有讀取端讀改由共用的鍵判決判，`version` label 與改名提示改由 da-guard served-values 的 `key_checks` 給。舊數據（1000 tenant 約 1 ms）不再對應任何現行程式，不再列出。
 
 ### pytest-benchmark 微觀基線
 

@@ -200,7 +200,7 @@ spec:
             name: {{ .Values.store.configMapName }}
             # optional:true — a fresh store has no revoked.txt key yet (the
             # tenant-api creates it on the first revoke). A missing file is
-            # handled as a benign empty set by the reconciler (ADR-028 G-B); a
+            # handled as a benign empty set by the reconciler (ADR-406 G-B); a
             # genuinely down store/pod is caught by the `up` liveness instead.
             # ⛔ It stays optional; the #1316 preflight complements it rather
             # than replacing it — see helm/federation-gateway's deployment.yaml

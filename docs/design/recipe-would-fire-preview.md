@@ -14,9 +14,9 @@ parent: architecture-and-design.md
 
 > ← [返回主文件](../architecture-and-design.md)
 >
-> **相關**：[ADR-024 自訂告警](../adr/024-version-aware-threshold-via-dimensional-label.md)，追蹤 issue [#657](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/657)。recipe 是租戶在 portal 自助定義的告警規則；本文設計的是「填完當場確認它會不會觸發」的預覽。
+> **相關**：[ADR-105 自訂告警](../adr/105-custom-alert-engine.md)，追蹤 issue [#657](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/657)。recipe 是租戶在 portal 自助定義的告警規則；本文設計的是「填完當場確認它會不會觸發」的預覽。
 >
-> 本文的設計已實作：服務在 `components/recipe-preview/`。portal 原本經 da-portal 的反向代理（`portal.recipePreviewUrl`）呼叫它；那條路已隨 [ADR-027 §5](../adr/027-tenant-api-caller-identity.md) 移除。現在它是 tenant-api pod 裡的容器（tenant-api chart 的 `recipePreview`，預設開啟），portal 呼叫 `POST /api/v1/tenants/{id}/recipe-preview`，tenant-api 授權後經 pod 內 Unix socket 轉給它；獨立的 `helm/recipe-preview` chart 已刪除。映像隨 `tools/v*` 建置，下一個 tools release 才有第一個映像，在那之前 try-local 是唯一能跑的地方。本文聚焦兩個決策：**後端用獨立服務**、**合成輸入怎麼餵**。
+> 本文的設計已實作：服務在 `components/recipe-preview/`。portal 原本經 da-portal 的反向代理（`portal.recipePreviewUrl`）呼叫它；那條路已隨 [ADR-305 §5](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) 移除。現在它是 tenant-api pod 裡的容器（tenant-api chart 的 `recipePreview`，預設開啟），portal 呼叫 `POST /api/v1/tenants/{id}/recipe-preview`，tenant-api 授權後經 pod 內 Unix socket 轉給它；獨立的 `helm/recipe-preview` chart 已刪除。映像隨 `tools/v*` 建置，下一個 tools release 才有第一個映像，在那之前 try-local 是唯一能跑的地方。本文聚焦兩個決策：**後端用獨立服務**、**合成輸入怎麼餵**。
 > - **已定案**：後端形態（獨立 Python 服務、先上 try-local）、API 契約、生產護欄。
 > - **首版範圍**：threshold 類 recipe（`>` `>=` `<` `<=` `==`）+ absence（缺口偵測——合成序列「不發該指標」即缺口）。
 > - **延後**：其餘 recipe 型別、歷史回測（各項觸發條件見第 9 節）。正式環境部署原本也在這裡，已隨 #1040 落地。
@@ -60,7 +60,7 @@ parent: architecture-and-design.md
 
 ## 4. API 契約
 
-portal 呼叫的是 tenant-api 的端點（[ADR-027 §5](../adr/027-tenant-api-caller-identity.md)）；租戶在路徑上：
+portal 呼叫的是 tenant-api 的端點（[ADR-305 §5](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）；租戶在路徑上：
 
 ```http
 POST /api/v1/tenants/{id}/recipe-preview
@@ -70,7 +70,7 @@ POST /api/v1/tenants/{id}/recipe-preview
 
 ```json
 {
-  "recipe":   { "...": "ADR-024 recipe 物件（同 portal 表單產出）" },
+  "recipe":   { "...": "ADR-105 recipe 物件（同 portal 表單產出）" },
   "scenario": { "value": 1500 }
 }
 ```
@@ -99,7 +99,7 @@ tenant-api 授權後，經 pod 內 Unix socket 把 `{recipe, tenant, scenario, d
 
 ### 4.1 認證與租戶隔離
 
-授權在 tenant-api：路由的讀取權限檢查（對路徑上的租戶，含組織範圍）通過才問預覽服務，否則回 403——否則「評自己的 recipe」會退化成跨租戶的查詢面。預覽服務在 tenant-api 的 pod 裡、只在共用 volume 的 Unix socket 上服務（只回應同 uid 的程序），**不讀任何身分、不再自己查授權**（[ADR-027 §5](../adr/027-tenant-api-caller-identity.md)）。try-local 走同一拓撲，身分由 tenant-api 的 dev-bypass 注入（[ADR-022](../adr/022-dev-auth-bypass-four-layer-containment.md)）。`recipe` / `scenario` 是使用者輸入：服務要先做格式驗證（或捕捉編譯器拋出的設定錯誤），**驗過才編譯**（見 5.2）：body 型別不對（`recipe`／`scenario` 不是 object）回 400；內容缺欄位或編譯失敗回 `state: error`。
+授權在 tenant-api：路由的讀取權限檢查（對路徑上的租戶，含組織範圍）通過才問預覽服務，否則回 403——否則「評自己的 recipe」會退化成跨租戶的查詢面。預覽服務在 tenant-api 的 pod 裡、只在共用 volume 的 Unix socket 上服務（只回應同 uid 的程序），**不讀任何身分、不再自己查授權**（[ADR-305 §5](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）。try-local 走同一拓撲，身分由 tenant-api 的 dev-bypass 注入（[ADR-303](../adr/303-dev-auth-bypass.md)）。`recipe` / `scenario` 是使用者輸入：服務要先做格式驗證（或捕捉編譯器拋出的設定錯誤），**驗過才編譯**（見 5.2）：body 型別不對（`recipe`／`scenario` 不是 object）回 400；內容缺欄位或編譯失敗回 `state: error`。
 
 ## 5. 後端如何算出狀態
 
@@ -201,7 +201,7 @@ Prometheus 規則比對的是「序列」（series，帶標籤的時間序列）
 
 ## 相關文件
 
-- [ADR-024：自訂告警引擎](../adr/024-version-aware-threshold-via-dimensional-label.md) — recipe 引擎本身；本設計是它的「填完即確認」最後一哩。
-- [ADR-024 §5](../adr/024-version-aware-threshold-via-dimensional-label.md) — 正式環境核心 image 不打包 `promtool` 的決定，也是預覽走獨立服務的理由之一。
+- [ADR-105：自訂告警引擎](../adr/105-custom-alert-engine.md) — recipe 引擎本身；本設計是它的「填完即確認」最後一哩。
+- [ADR-105 §5](../adr/105-custom-alert-engine.md) — 正式環境核心 image 不打包 `promtool` 的決定，也是預覽走獨立服務的理由之一。
 - [Runtime Canary 設計](./runtime-canary.md) — 同樣是「設計就緒、部署延後」的姊妹設計。
 - `scripts/tools/ops/backtest_threshold.py` — 扁平閾值的評估引擎；本次補上遇 recipe 的明確提示。

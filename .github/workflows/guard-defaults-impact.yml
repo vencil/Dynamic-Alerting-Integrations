@@ -5,7 +5,7 @@
 # comment updated in place (as config-diff-advisory.yml).
 #
 # Exit codes: 0 → success; 1 / 2 / 3 → FAIL (errors / caller error /
-# undecodable files). 4 → NOT a failure (#2904, ADR-036 §9 step 2): da-guard
+# undecodable files). 4 → NOT a failure (#2904, ADR-203 §9 step 2): da-guard
 # leaves routing and domain policy to the route generator, which this step
 # runs (`generate_alertmanager_routes.py --validate --strict`, whole tree), and
 # its exit is the routing verdict. ⛔ Drop the generator run and 4 must count
@@ -199,7 +199,7 @@ jobs:
               components/threshold-exporter/app ./cmd/da-guard "$RUNNER_TEMP/da-guard"
           "$RUNNER_TEMP/da-guard" --version
 
-      # #3206 (ADR-036 §12): rule files and ConfigMaps are read as Prometheus and
+      # #3206 (ADR-203 §12): rule files and ConfigMaps are read as Prometheus and
       # kubectl read them; without these binaries a tool fails by name, never falls
       # back to PyYAML.
       - name: Build da-read / da-crdecode

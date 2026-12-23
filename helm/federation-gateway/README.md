@@ -1,6 +1,6 @@
 # federation-gateway Helm chart
 
-The gateway layer of the ADR-020 tenant-federation defence (ADR-020 §Gateway): the API gateway that
+The gateway layer of the ADR-404 tenant-federation defence (ADR-404 §Gateway): the API gateway that
 fronts the Layer 3 proxy. It is the **compensating control** for issuing
 federation tokens without a server-side revocation list — a leaked 4h
 token is contained here by rate limiting and the revoked-set check.
@@ -8,7 +8,7 @@ token is contained here by rate limiting and the revoked-set check.
 Built on **Envoy** (`envoyproxy/envoy`, distroless; the pinned tag and digest are `image.tag` / `image.digest` in `values.yaml`).
 
 Source issue: [#507](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/507) (IV-2b) ·
-Design: [ADR-020](../../docs/adr/020-tenant-federation.md) §Gateway 驗章、撤銷與限流.
+Design: [ADR-404](../../docs/adr/404-tenants-pull-their-own-metrics-back.md) §Gateway 驗章、撤銷與限流.
 
 Tenant-side usage — how a tenant gets a token and points its Prometheus /
 Grafana at this gateway — is [`docs/integration/tenant-federation.md`](../../docs/integration/tenant-federation.md).
@@ -42,11 +42,11 @@ A request reaches the upstream only if all checks pass.
 - **`vm-cluster`** — rewrite `/api/v1/…` to
   `/select/<tenant_id>/prometheus/api/v1/…` and forward to a VictoriaMetrics
   cluster vmselect; any other path gets `403`. VM-cluster isolation is
-  accountID-path routing, so no Layer 3 proxy is needed (ADR-020). The tenant
+  accountID-path routing, so no Layer 3 proxy is needed (ADR-404). The tenant
   id is used as the accountID as is, so it must be a decimal number
   1..4294967295 without a leading zero; a token for any other tenant id
   (`db-a`, `0`, `multitenant`) gets `403`.
-- **`victorialogs`** — tenant **log** query (ADR-021). The gateway is the
+- **`victorialogs`** — tenant **log** query (ADR-405). The gateway is the
   authorization plane: it injects the verified VictoriaLogs `AccountID` /
   `ProjectID` tenant header pair and forwards to the VictoriaLogs store, whose
   native `(AccountID, ProjectID)` tenancy enforces cross-tenant isolation. The
@@ -198,7 +198,7 @@ Which read APIs a tenant can call through the gateway depends on the mode:
   `configmap-rules-platform.yaml`). It would also turn the next rollout of every
   already-misconfigured deployment into an outage.
 - ⛔ **The invariant is a three-way equality, not a two-way one**:
-  `helm/federation-reconciler` mounts the *same* key for the ADR-028 detection
+  `helm/federation-reconciler` mounts the *same* key for the ADR-406 detection
   side, so **this chart, that chart, and the store ConfigMap must all be in one
   namespace** — and `federation.store.namespace` must name it. Satisfying only
   two of the three still breaks: gateway+store without the reconciler leaves the
@@ -212,7 +212,7 @@ All three limiters are `local_ratelimit` — **per-Envoy-instance**. With N
 replicas the effective ceiling is N × the configured value. This is
 deliberate: the gateway rate limit is an *approximate* control. The **hard**
 blast-radius cap is Layer 1 — the storage backend's `--query.max-samples` /
-`-search.maxUniqueTimeseries` (ADR-020 §三層資源防護). Keep the per-token
+`-search.maxUniqueTimeseries` (ADR-404 §三層資源防護). Keep the per-token
 default low (15 r/m; corridor 15–60) for multi-replica headroom.
 
 Each limiter keeps one token bucket per key value (IP, token id, tenant id)
@@ -290,7 +290,7 @@ cannot wait, `kubectl scale deploy/<release>-federation-gateway
 and is not recorded in Git — prefer the value flip, and reconcile the
 replica count afterwards.
 
-## Audit log & metrics (ADR-020 §稽核日誌與指標)
+## Audit log & metrics (ADR-404 §稽核日誌與指標)
 
 Envoy writes one JSON line per federation request to **two sinks** of
 identical shape (`ts` / `tenant_id` / `token_id` / `account_id` / `method` /
@@ -396,7 +396,7 @@ exposed, 1 = one ingress, …).
 | `revokedSet.sentinelKey` | `.chart-managed` | The one key the **tenant-api chart** writes into that ConfigMap at install time (#1316). The preflight looks for it to prove the volume resolved. ⛔ Must equal tenant-api's `federation.store.sentinelKey` and the reconciler's `store.sentinelKey` verbatim — three charts, three copies, pinned by `tests/helm/test_federation_store_sentinel_guard.py`. It cannot key on `revoked.txt` instead: that key is legitimately absent on a store nobody has revoked from yet, so its absence cannot tell a misconfiguration from a fresh install |
 | `preflight.mode` | `warn` | `off` renders no init-container. `warn` logs and starts anyway — the log line carries the phrase the revocation reconciler already counts into `federation_gateway_revoked_set_missing`, the gauge behind `FederationGatewayRevokedSetMissing`, so no new alert. `enforce` additionally exits non-zero, wedging the pod in `Init:CrashLoopBackOff` (a state this platform's KSM alerting *can* see, unlike `ContainerCreating`). ⛔ In **every** mode a store that carries data but no sentinel — an upgrade-transition or an orphan — starts and warns: the producer and consumer charts are separate releases on separate version lines, so blocking there would make the upgrade order itself an outage. ⚠️ **A never-written store is indistinguishable from an absent one** (a pre-2.9.20 tenant-api chart creates the ConfigMap with no `data`, and the runtime keys appear only on the first token write), so a correct fresh install with a lagging producer reads as MISSING: a false page under `warn`, a refusal to start under `enforce`. Quote the value in a values **file** — YAML 1.1 reads a bare `off` as a boolean and the chart refuses to render |
 | `preflight.image.*` | `busybox:1.38` (digest-pinned) | The check needs a shell and `ls`; the gateway's own image is distroless, so it cannot be reused. ⚠️ This is a **new image-pull dependency** on a pod that had none: an unreachable registry wedges the pod in `Init:ImagePullBackOff` in every mode, `warn` included. Air-gapped installs must mirror it or set `preflight.mode: "off"` |
-| `revokedSet.tokenIdPattern` | `^ftk_[0-9a-f]+$` | The strict shape a `revoked.txt` line must have, templated into `revoked_check.lua`. A non-conforming line makes the gateway **discard the whole reload and keep its previously loaded set** — widening this widens what the enforcement plane accepts. Must stay equivalent to tenant-api's `tokenIDPattern` and the ADR-028 reconciler's `TOKEN_ID_PATTERN` (#1235). ⛔ **The value must remain expressible as a LUA PATTERN, not a regex**, and three template-time guards abort the render otherwise: **empty** (Lua's match against `""` succeeds for every line), **unanchored** (a pattern without `^…$` matches a substring, so a line could carry arbitrary bytes around a valid id), and **syntax that cannot mean the same thing in all three dialects** — `{`, `}`, `\`, `\|` (regex-only, taken literally by Lua) and `%` (Lua-only, taken literally by Go and Python). The third is the operator foot-gun: pinning the id length with brace quantifiers is valid regex, passes the other two guards, and matches **nothing** under Lua pattern semantics, so the gateway would then refuse every reload and silently stay on the set it already had |
+| `revokedSet.tokenIdPattern` | `^ftk_[0-9a-f]+$` | The strict shape a `revoked.txt` line must have, templated into `revoked_check.lua`. A non-conforming line makes the gateway **discard the whole reload and keep its previously loaded set** — widening this widens what the enforcement plane accepts. Must stay equivalent to tenant-api's `tokenIDPattern` and the ADR-406 reconciler's `TOKEN_ID_PATTERN` (#1235). ⛔ **The value must remain expressible as a LUA PATTERN, not a regex**, and three template-time guards abort the render otherwise: **empty** (Lua's match against `""` succeeds for every line), **unanchored** (a pattern without `^…$` matches a substring, so a line could carry arbitrary bytes around a valid id), and **syntax that cannot mean the same thing in all three dialects** — `{`, `}`, `\`, `\|` (regex-only, taken literally by Lua) and `%` (Lua-only, taken literally by Go and Python). The third is the operator foot-gun: pinning the id length with brace quantifiers is valid regex, passes the other two guards, and matches **nothing** under Lua pattern semantics, so the gateway would then refuse every reload and silently stay on the set it already had |
 | `network.xffTrustedHops` | `0` | Trusted L7 proxy hops — see "Client IP behind a load balancer". No safe universal default |
 | `rateLimit.perToken.*` / `perTenant.*` / `perIp.*` | see values.yaml | Token-bucket params; tuning corridors in comments |
 | `inflightLimit.enabled` | `true` | Per-token in-flight limit (see "Per-token in-flight limit"). `false` renders neither the filter nor its script |

@@ -13,11 +13,11 @@ recipe-contract-check: ## 驗證 recipe 副本與 recipe_contract.json 同步（
 	@pre-commit run recipe-contract-check --all-files
 
 .PHONY: tenant-id-json
-tenant-id-json: ## 從 tenant-config schema 的 definitions.tenantId 生成 tenant-id.json（ADR-035 §2；committed artifact，Go go:embed 與 portal 各一份）
+tenant-id-json: ## 從 tenant-config schema 的 definitions.tenantId 生成 tenant-id.json（ADR-202 §2；committed artifact，Go go:embed 與 portal 各一份）
 	@python3 ./scripts/tools/dx/gen_tenant_id_json.py
 
 .PHONY: tenant-id-json-check
-tenant-id-json-check: ## 驗證兩份 committed tenant-id.json 與 schema 的 definitions.tenantId 同步（ADR-035 drift gate）
+tenant-id-json-check: ## 驗證兩份 committed tenant-id.json 與 schema 的 definitions.tenantId 同步（ADR-202 drift gate）
 	@pre-commit run tenant-id-json-check --all-files
 
 .PHONY: test-infra-table
@@ -25,7 +25,7 @@ test-infra-table: ## 從 tests/_*.py、tests/shared/_*.py 的模組 docstring �
 	@python3 ./scripts/tools/dx/gen_test_infra_table.py
 
 .PHONY: am-duration-json
-am-duration-json: ## 從 tenant-config schema 的 definitions.duration 生成 portal 的 am-duration.json（#2711；committed artifact，比照 ADR-035）
+am-duration-json: ## 從 tenant-config schema 的 definitions.duration 生成 portal 的 am-duration.json（#2711；committed artifact，比照 ADR-202）
 	@python3 ./scripts/tools/dx/gen_am_duration_json.py
 
 .PHONY: am-duration-json-check

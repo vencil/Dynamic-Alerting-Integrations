@@ -242,7 +242,7 @@ class TestWritersRefuseAnUnreadableTree:
 # ── Boundary: policy files keep their own gate ─────────────────────────
 class TestPolicyFilesKeepTheirOwnGate:
     """`_domain_policy.yaml` already had its record (policy_file_errors) and
-    its own gate (ADR-007); #1460 does not re-decide that. It IS counted as a
+    its own gate (ADR-104); #1460 does not re-decide that. It IS counted as a
     skipped file — the accounting line is about files, and a skipped file is
     a skipped file — but it is not a tenant_file_error.
 
@@ -264,4 +264,4 @@ class TestPolicyFilesKeepTheirOwnGate:
         assert r.returncode == EXIT_VIOLATION, (r.stdout, r.stderr)
         assert "Config files: 1 read, 1 skipped (_domain_policy.yaml)" in r.stdout
         r = _gar(["--config-dir", str(d), "--validate", "--strict"])
-        assert r.returncode == EXIT_VIOLATION, "the ADR-007 gate is unchanged"
+        assert r.returncode == EXIT_VIOLATION, "the ADR-104 gate is unchanged"

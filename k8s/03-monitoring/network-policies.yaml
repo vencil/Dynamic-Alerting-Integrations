@@ -231,7 +231,7 @@ spec:
     #
     # ⚠️ THIS RULE ENCODES A TOPOLOGY: "Alertmanager's notification destinations
     # are EXTERNAL HTTPS endpoints". True for internet-connected deployments on
-    # SaaS notifiers (and for the ADR-025 watchdog heartbeat, whose url_file
+    # SaaS notifiers (and for the ADR-106 watchdog heartbeat, whose url_file
     # Secret the operator supplies). NOT true for air-gapped / internal-NOC
     # deployments — see the block below before assuming this rule is enough.
     #

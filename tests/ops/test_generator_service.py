@@ -1,4 +1,4 @@
-"""#2901（ADR-036 §3、§5、§6）：產生器容器的服務程式，真的起服務、走 Unix
+"""#2901（ADR-203 §3、§5、§6）：產生器容器的服務程式，真的起服務、走 Unix
 socket 打請求。
 
 - 判定：寫入後的整棵樹以服務判出的 rc 與 findings，與 CLI
@@ -134,7 +134,7 @@ def test_verdict_equals_the_cli_on_the_written_tree(world, tmp_path, fixture):
     assert status == 200, doc
     tree = h.write_tree(tmp_path / "conf.d", cases.FIXTURES[fixture])
     rc, cli = h.run_cli(tree, world["bin"], tmp_path / "f.json")
-    # ADR-038 §5: the CLI's `--validate` also prints the shared key verdict
+    # ADR-205 §5: the CLI's `--validate` also prints the shared key verdict
     # (`key_*`); the container does not run it inside the generator — it
     # judges the keys itself, in `key_verdict`. So the generator's verdict
     # is the CLI's without it: when only `key_*` findings block (#3016),
@@ -413,7 +413,7 @@ def test_queue_expiry_and_busy(tmp_path, world):
 # ── memory, incomplete ───────────────────────────────────────────────────
 
 def test_memory_limit_rejects_that_write_only(tmp_path, world):
-    """ADR-036 step 4 (#2906): the file is read by `da-guard parse-tree`,
+    """ADR-203 step 4 (#2906): the file is read by `da-guard parse-tree`,
     which inherits the judgement's RLIMIT_DATA; the Go runtime's out of
     memory is the judgement's memory limit too. 192 MiB (the default) runs
     da-guard on the base tree; 64 MiB would not even start the Go runtime."""
@@ -597,7 +597,7 @@ def _unreadable(doc: dict) -> dict:
 
 
 def test_a_symlink_or_gitlink_entry_is_not_a_regular_file(tmp_path, world):
-    """#2981 (ADR-036 §3): read from git objects, a symlink (whatever its
+    """#2981 (ADR-203 §3): read from git objects, a symlink (whatever its
     link text — here one that would parse as a mapping, and one to a real
     file) and a gitlink are judged not_regular_file, blocking, with the fix;
     a filesystem read of the same tree follows the link and passes."""
@@ -641,7 +641,7 @@ def test_a_symlink_or_gitlink_entry_is_not_a_regular_file(tmp_path, world):
 
 
 def test_an_irregular_entry_occupies_its_path_for_writes(tmp_path, world):
-    """#2981 (ADR-036 §3): an entry that is not a regular file is still the
+    """#2981 (ADR-203 §3): an entry that is not a regular file is still the
     tree entry at its path. Writes see it in request order: below it is 400
     (however deep, a directory symlink too) until a write or delete of that
     path takes it out; the directory holding it is a directory, so writing
@@ -690,7 +690,7 @@ def test_an_irregular_entry_occupies_its_path_for_writes(tmp_path, world):
 
 
 def test_an_irregular_policy_file_is_an_unusable_policy(tmp_path, world):
-    """#2981 (ADR-036 §3): an irregular entry is classified as any other
+    """#2981 (ADR-203 §3): an irregular entry is classified as any other
     file that cannot be read — by its name. A `_domain_policy.yaml` symlink
     is domain_policy_unusable (not tenant_file_unreadable), and it refuses
     the write all the same."""
@@ -786,7 +786,7 @@ def test_illegal_names_on_the_service_path_print_their_stand_in(tmp_path):
 #: * a regular file (100644 / 100755) is judged as the CLI judges the same
 #:   tree on disk: the same rc and the same findings document;
 #: * an entry that is not a regular file (120000 / 160000) the service
-#:   refuses whatever its name (#2981, ADR-036 §3: `not_regular_file`), where
+#:   refuses whatever its name (#2981, ADR-203 §3: `not_regular_file`), where
 #:   the CLI follows a symlink or skips an empty directory — its oracle is the
 #:   service itself: the same entry at a UTF-8 name is refused as
 #:   `not_regular_file` (rc 1), the entry itself by da-guard refusing the tree
@@ -849,7 +849,7 @@ def _findings(doc: dict, conf: str) -> list:
 
 @pytest.mark.parametrize("cell", sorted(_NOT_UTF8_CELLS))
 def test_a_not_utf8_name_is_named_nowhere_in_the_reply(tmp_path, world, cell):
-    """#3961 (ADR-036 step 9): the oracles of `_NOT_UTF8_CELLS`."""
+    """#3961 (ADR-203 step 9): the oracles of `_NOT_UTF8_CELLS`."""
     rel, mode, body = _NOT_UTF8_CELLS[cell]
     files = dict(cases.FIXTURES["clean"])
     repo = h.init_repo(tmp_path / "r")
@@ -928,7 +928,7 @@ def test_sha256_repository(tmp_path, world):
 
 @pytest.mark.parametrize("how", ["missing", "not_executable"])
 def test_a_da_read_that_does_not_run_is_503(tmp_path, world, how):
-    """ADR-036 §3: whether Alertmanager accepts the rendered config is its
+    """ADR-203 §3: whether Alertmanager accepts the rendered config is its
     loader's answer (da-read). A judgement whose da-read — $DA_READ_BINARY,
     then PATH — did not run reached no verdict: 503 tool_fault naming it
     (#3862), and not ready until a judgement runs without one."""
@@ -1036,8 +1036,8 @@ def test_ready_without_amtool(world):
                                         ("not_executable", "not_executable"),
                                         ("does_not_run", "exec_failed")])
 def test_a_da_guard_that_does_not_run_is_503(tmp_path, world, how, reason):
-    """ADR-036 §3: the judgement reads conf.d through da-guard parse-tree, and
-    gives the key verdict (ADR-038 §5) with da-guard. A da-guard that did
+    """ADR-203 §3: the judgement reads conf.d through da-guard parse-tree, and
+    gives the key verdict (ADR-205 §5) with da-guard. A da-guard that did
     not run is 503 tool_fault naming it (#3862) — the first of its runs."""
     target = tmp_path / "da-guard"
     if how == "not_executable":
@@ -1590,7 +1590,7 @@ def _slow_parse(log: Path, delay: float, *, slow: str = "judgement",
     every warming run end at once, having parsed nothing."""
     return (
         "import time, _lib_parse_cache as _pc, _gsvc_child as _gc\n"
-        # ADR-036 step 4: a miss is read through parse-tree and stored once
+        # ADR-203 step 4: a miss is read through parse-tree and stored once
         # converted — the store is where one file's read ends.
         "_orig_store = _pc.ParseCache.store\n"
         "_SLOW = [False]\n"

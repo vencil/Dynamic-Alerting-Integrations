@@ -5,7 +5,7 @@ lang: en
 ---
 
 /**
- * Design Token Migration (ADR-015)
+ * Design Token Migration (ADR-500)
  * ==========================================
  * This component uses design tokens via arbitrary Tailwind values (--da-color-*)
  * instead of hardcoded Tailwind color palette classes. This ensures consistency

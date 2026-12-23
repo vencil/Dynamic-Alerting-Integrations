@@ -143,7 +143,7 @@ relabel_configs:
 
 > **⚠️ 重要**：`tenant` 標籤的值必須與 `threshold-exporter` ConfigMap 中的 tenant 名稱完全一致（例如 `db-a`、`db-b`）。請用 `scaffold_tenant.py` 產生的名稱作為基準。
 
-> **叢集身分 `da_cluster`**：出貨的規則逐（租戶，叢集）計算（[ADR-004](../adr/004-federation-central-exporter-first.md)）。在這台 Prometheus 的 `global.external_labels` 設一行即可，抓取 job 不必寫（唯一的例外在這段最後：中央 Prometheus 自己也直接抓租戶 exporter 時）：
+> **叢集身分 `da_cluster`**：出貨的規則逐（租戶，叢集）計算（[ADR-401](../adr/401-multi-cluster-deployment.md)）。在這台 Prometheus 的 `global.external_labels` 設一行即可，抓取 job 不必寫（唯一的例外在這段最後：中央 Prometheus 自己也直接抓租戶 exporter 時）：
 >
 > ```yaml
 > global:
@@ -151,7 +151,7 @@ relabel_configs:
 >     da_cluster: cluster-a   # 這個叢集的 ID；單一叢集也要設，值固定即可
 > ```
 >
-> prometheus-operator 寫在 Prometheus CR 的 `spec.externalLabels`。Prometheus 會把 external label 加在送往 Alertmanager 的告警、`/federate` 與 remote write 上，所以告警與中央 Prometheus 都分得出叢集。上線後用 `da-tools byo-check prometheus --prometheus <url>`（或 `da-tools federation-check edge --prometheus <url>`）檢查這一行有沒有設：兩者都讀實際那台 Prometheus 載入的設定，`external_labels.da_cluster` 沒有值就失敗。租戶若要逐叢集宣告預期的 exporter（`_expected_exporters: [mariadb@cluster-a, mariadb@cluster-b]`），`@` 後面寫的就是這個值；逐叢集的缺席判定在收了各叢集資料的中央 Prometheus 上才成立（[ADR-004](../adr/004-federation-central-exporter-first.md) 的已知限制）。中央 Prometheus 若**同時**自己直接抓租戶 exporter，`global.external_labels.da_cluster` 不會加在它本地抓到的序列上（external label 只在資料送出去時才加），要在那個抓取 job 上自己寫 `da_cluster`（`static_configs` 的 `labels` 或 `relabel_configs`）；否則那份沒有 `da_cluster` 的存在序列會讓該租戶這一種所宣告的每個叢集都算存在，缺席的叢集不會告警。只經 federation 收資料的部署不用改，沿用邊緣叢集的 external label。
+> prometheus-operator 寫在 Prometheus CR 的 `spec.externalLabels`。Prometheus 會把 external label 加在送往 Alertmanager 的告警、`/federate` 與 remote write 上，所以告警與中央 Prometheus 都分得出叢集。上線後用 `da-tools byo-check prometheus --prometheus <url>`（或 `da-tools federation-check edge --prometheus <url>`）檢查這一行有沒有設：兩者都讀實際那台 Prometheus 載入的設定，`external_labels.da_cluster` 沒有值就失敗。租戶若要逐叢集宣告預期的 exporter（`_expected_exporters: [mariadb@cluster-a, mariadb@cluster-b]`），`@` 後面寫的就是這個值；逐叢集的缺席判定在收了各叢集資料的中央 Prometheus 上才成立（[ADR-401](../adr/401-multi-cluster-deployment.md) 的已知限制）。中央 Prometheus 若**同時**自己直接抓租戶 exporter，`global.external_labels.da_cluster` 不會加在它本地抓到的序列上（external label 只在資料送出去時才加），要在那個抓取 job 上自己寫 `da_cluster`（`static_configs` 的 `labels` 或 `relabel_configs`）；否則那份沒有 `da_cluster` 的存在序列會讓該租戶這一種所宣告的每個叢集都算存在，缺席的叢集不會告警。只經 federation 收資料的部署不用改，沿用邊緣叢集的 external label。
 
 ### 驗證
 
@@ -176,9 +176,9 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{tenant!=""}' \
   ```
 
 - **共享 Namespace（一個 Namespace → 多個 Tenant，各有自己的 exporter）**：使用方案 B 的 Service label/annotation 區分 tenant。
-- **一個資料庫實例 → 多個 Tenant（1:N）**：目前不支援，規劃中（[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)）。在那之前於抓取時自己寫 `metric_relabel_configs`，見 [ADR-006](../adr/006-tenant-mapping-topologies.md)。
+- **一個資料庫實例 → 多個 Tenant（1:N）**：目前不支援，規劃中（[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)）。在那之前於抓取時自己寫 `metric_relabel_configs`，見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 
-**關鍵約束**：無論映射方式如何，`tenant` 標籤值必須與 `threshold-exporter` ConfigMap 中的 tenant key 精確匹配。詳見[設計文件 §2.3](../design/config-driven.md#23-tenant-namespace-映射模式-tenant-namespace-mapping)與 [ADR-006](../adr/006-tenant-mapping-topologies.md)。
+**關鍵約束**：無論映射方式如何，`tenant` 標籤值必須與 `threshold-exporter` ConfigMap 中的 tenant key 精確匹配。詳見[設計文件 §2.3](../design/config-driven.md#23-tenant-namespace-映射模式-tenant-namespace-mapping)與 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 
 ---
 
@@ -423,7 +423,7 @@ da-tools validate-config --config-dir /data/conf.d
 - ✅ 雲商 CSI（EBS / PD / Azure Disk…）或 `csi-driver-host-path` 等有實作 → 正常吐指標。
 - **如何確認**：查你的 Prometheus，若 `kubelet_volume_stats_available_bytes` 查不到**任何** series，代表你的儲存後端沒有 kubelet MetricsProvider。若想在配置 scrape 前就確認叢集能力，可參考內部 spike [`tests/manual/disk-stats-spike/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/tests/manual/disk-stats-spike)（部署一個 PVC + pod、直接驗 kubelet 是否吐 volume-stats）。
 
-> **為何只支援 1:1 tenant 歸屬**（disk / PVC / node 等基礎設施指標不支援 N:1）：見 [ADR-006 租戶映射拓撲](../adr/006-tenant-mapping-topologies.md)。
+> **為何只支援 1:1 tenant 歸屬**（disk / PVC / node 等基礎設施指標不支援 N:1）：見 [ADR-402 租戶映射拓撲](../adr/402-tenant-mapping-topologies.md)。
 
 ### 步驟 A：抓取 kubelet volume-stats
 
@@ -500,7 +500,7 @@ da-tools byo-check prometheus --prometheus http://<your-prometheus>:9090
 2. 缺 kubelet volume-stats scrape job，或它沒保留租戶的 namespace（步驟 A 漏做）；
 3. CSI 未實作 NodeGetVolumeStats（前提不滿足）。
 
-同一個租戶跑在好幾個叢集時，這條告警逐叢集判定（[ADR-004](../adr/004-federation-central-exporter-first.md)「多叢集同租戶」）：在收了各叢集資料的 Prometheus 上，租戶有 Running pod 卻沒有 volume-stats 的每個叢集各發一則，告警的 `da_cluster` 與 annotation 指出是哪一個；「沒有 volume-stats」指 `kubelet_volume_stats_available_bytes` 與 `kubelet_volume_stats_capacity_bytes` 兩者缺任何一個，只確認其中一個有資料不夠；別的叢集有 volume-stats 不會讓它不響。上面三個原因要在那個叢集查。
+同一個租戶跑在好幾個叢集時，這條告警逐叢集判定（[ADR-401](../adr/401-multi-cluster-deployment.md)「多叢集同租戶」）：在收了各叢集資料的 Prometheus 上，租戶有 Running pod 卻沒有 volume-stats 的每個叢集各發一則，告警的 `da_cluster` 與 annotation 指出是哪一個；「沒有 volume-stats」指 `kubelet_volume_stats_available_bytes` 與 `kubelet_volume_stats_capacity_bytes` 兩者缺任何一個，只確認其中一個有資料不夠；別的叢集有 volume-stats 不會讓它不響。上面三個原因要在那個叢集查。
 
 > **能力界線（誠實）**：volume-stats 反映租戶視角的**邏輯**配額。底層 thin-provisioning 的實體爆盤（`volume_stats` 仍顯示有空間、實際 I/O 已凍結）不在此告警範圍內，應由平台 SRE 以 `node_filesystem_*` / CSI controller 指標（基礎設施視角）防禦。
 

@@ -1,4 +1,4 @@
-# promtool behavioural test for TenantProjectionStampMissing (ADR-021
+# promtool behavioural test for TenantProjectionStampMissing (ADR-405
 # §日誌進入端的契約 — audit rows with a verified account_id that reached only 0:0).
 # Run: promtool test rules tests/rulepacks/platform-tenant-projection-stamp-missing_test.yaml
 #
@@ -87,7 +87,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
       - eval_time: 40m
@@ -155,7 +155,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
       - eval_time: 60m
@@ -214,7 +214,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
           - exp_labels:
@@ -244,7 +244,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
@@ -290,7 +290,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
           - exp_labels:
@@ -339,7 +339,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
@@ -389,7 +389,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
           - exp_labels:
@@ -419,7 +419,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
       - eval_time: 66m
@@ -498,7 +498,7 @@ tests:
                 tenant partition). Find the rows in 0:0 with
                 `log_type:federation_audit OR log_type:suspicious_audit`, a
                 non-empty account_id and upstream, grouped by tenant_id /
-                pod_name. Nothing is cut off automatically (ADR-021
+                pod_name. Nothing is cut off automatically (ADR-405
                 §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
       - eval_time: 125m

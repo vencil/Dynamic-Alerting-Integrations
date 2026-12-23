@@ -5,14 +5,14 @@
 # What you get (full stack):
 #   - da-portal      :8081  live Tenant Manager (2 demo tenants + a saved view)
 #   - oauth2-proxy   :8080  the API's front door: /api/ → tenant-api's Unix
-#                           socket, every path exempt from login (ADR-027 §3)
+#                           socket, every path exempt from login (ADR-305 §3)
 #   - tenant-api     :8083  file-based config API (commit-on-write, dev-bypass
 #                           auth); the API is only behind oauth2-proxy — this
 #                           port answers /health, /ready and /metrics only
 #   - generator             the generator container's service: tenant-api asks
 #                           it before every write (#2903; built from source)
 #   - recipe-preview        would-fire preview (#657), asked by tenant-api over
-#                           a shared Unix socket (ADR-027 §5; no port) —
+#                           a shared Unix socket (ADR-305 §5; no port) —
 #                           POST :8080/api/v1/tenants/<id>/recipe-preview
 #   - prometheus     :9090  /alerts shows the headline critical FIRING
 #   - alertmanager   :9093  the firing alert, routed to a null receiver
@@ -62,7 +62,7 @@ services:
     # Built from source. try-local users already clone the repo, so a one-time
     # local build is fine, and it builds for the host's native arch (no arm64
     # wait).
-    # ⛔ This comment used to say `--dev-bypass-auth` (#619 / ADR-022) was in no
+    # ⛔ This comment used to say `--dev-bypass-auth` (#619 / ADR-303) was in no
     # published image and to switch to `v2.9.0` once one shipped. Both halves were
     # wrong by the time anyone read them: the flag ships from tenant-api/v2.9.7
     # onward, and **v2.9.0 was never cut on this line** (it goes v2.8.0 → v2.9.7),
@@ -95,13 +95,13 @@ services:
       # volume keeps them across `docker compose down` / `up`.
       TA_STATE_STORE: dir
       TA_STATE_DIR: /state
-      # ADR-027 §2: the API is served only on this Unix socket, behind the
+      # ADR-305 §2: the API is served only on this Unix socket, behind the
       # oauth2-proxy service below (same socket volume); the TCP port answers
       # /health, /ready and /metrics only. tenant-api reads which headers
       # carry identity from the same config file oauth2-proxy runs with.
       TA_HUMAN_SOCKET: /run/ta-human/human.sock
       TA_OAUTH2_PROXY_CONFIG: /etc/oauth2-proxy/oauth2-proxy.yaml
-      # LOCAL-DEV-ONLY auth bypass (ADR-022, ADR-027 §3). oauth2-proxy runs
+      # LOCAL-DEV-ONLY auth bypass (ADR-303, ADR-305 §3). oauth2-proxy runs
       # with every path exempt from login, so no request carries an identity;
       # the bypass injects the demo identity on the socket plane. Panics if
       # ever run inside Kubernetes; SAST forbids this var in deploy manifests.
@@ -115,10 +115,10 @@ services:
       GIT_CONFIG_COUNT: "1"
       GIT_CONFIG_KEY_0: safe.directory
       GIT_CONFIG_VALUE_0: "*"
-      # #2903 (ADR-036 §3): every write that changes conf.d asks the generator
+      # #2903 (ADR-203 §3): every write that changes conf.d asks the generator
       # service below first; tenant-api refuses to start without its socket.
       TA_GENERATOR_SOCKET: /run/da-generator/generator.sock
-      # ADR-027 §5: the recipe-preview service below, on a socket in the
+      # ADR-305 §5: the recipe-preview service below, on a socket in the
       # shared `preview-sock` volume; asked only after tenant-api authorizes.
       TA_RECIPE_PREVIEW_SOCKET: /run/recipe-preview/preview.sock
     volumes:
@@ -132,12 +132,12 @@ services:
       # Demo state records + state-seed.sh (#2885). Directory mount, not
       # single-file (the WSL2 single-file bind-mount landmine).
       - ./seed:/seed:ro
-      # ADR-027 §2: the oauth2-proxy config (directory mount, not single-file:
+      # ADR-305 §2: the oauth2-proxy config (directory mount, not single-file:
       # the WSL2 single-file bind-mount landmine) and the API's socket.
       - ./oauth2-proxy:/etc/oauth2-proxy:ro
       - human-sock:/run/ta-human
     ports:
-      # Probes and metrics only (ADR-027 §3: /health, /ready, /metrics; any
+      # Probes and metrics only (ADR-305 §3: /health, /ready, /metrics; any
       # other path is 404, an identity header is 400). The API is :8080 on
       # the oauth2-proxy service.
       - "127.0.0.1:${EXPOSE_API_PROBE_PORT:-8083}:8080"
@@ -150,7 +150,7 @@ services:
     restart: unless-stopped
 
   oauth2-proxy:
-    # ADR-027 §2, §3: the only way to the API. Same image and the same kind of
+    # ADR-305 §2, §3: the only way to the API. Same image and the same kind of
     # structured config file (--alpha-config) as the tenant-api Helm chart; the
     # file routes /api/ to tenant-api's Unix socket (shared `human-sock`
     # volume). Dev topology: every path is exempt from login, so nothing is
@@ -185,7 +185,7 @@ services:
         condition: service_started
     networks:
       # ONLY the `api` network, shared with da-portal and nothing else: the
-      # dev bypass trusts a loopback Host (ADR-022 layer 5), and a service
+      # dev bypass trusts a loopback Host (ADR-303 layer 5), and a service
       # that can reach this proxy and forward a Host of its choosing (an
       # anonymous-Admin Grafana did, through a datasource with a custom Host
       # header) would hand any web page the dev identity.
@@ -193,14 +193,14 @@ services:
       api:
         # The PINNED PUBLISHED portal image (v2.8.0) has a baked-in upstream of
         # this exact FQDN, port 8080 (tenant-api lives in its dedicated
-        # `tenant-api` namespace, #1004). ⚠️ A portal image built after ADR-027
+        # `tenant-api` namespace, #1004). ⚠️ A portal image built after ADR-305
         # §5 forwards nothing (components/da-portal/nginx.conf), so bumping
         # PORTAL_TAG past it needs this topology changed first: oauth2-proxy
         # routing "/" to the portal, as the tenant-api chart does — otherwise
         # Tenant Manager silently shows demo data. The alias makes it resolve
         # to THIS proxy inside compose, so the published portal image runs
         # UNCHANGED (no file mount) and reaches the API the only way there is:
-        # through oauth2-proxy (ADR-027 §2).
+        # through oauth2-proxy (ADR-305 §2).
         # The old .monitoring alias is kept ONLY because the pinned PUBLISHED
         # v2.8.0 portal image still bakes the pre-#1004 upstream — nginx dies at
         # startup ("host not found in upstream") without it. Drop it when
@@ -211,7 +211,7 @@ services:
     restart: unless-stopped
 
   generator:
-    # #2903 (ADR-036 §3): the generator container's service. tenant-api asks it
+    # #2903 (ADR-203 §3): the generator container's service. tenant-api asks it
     # before every write that changes conf.d, over a Unix socket on the shared
     # `generator-sock` volume, and refuses to start without it. Built from
     # try-local/generator/Dockerfile (Python + PyYAML, git, da-guard,
@@ -285,7 +285,7 @@ services:
 
   recipe-preview:
     # Would-fire preview service (#657). Built from source like tenant-api.
-    # ADR-027 §5: no port and no identity — it listens only on a Unix socket
+    # ADR-305 §5: no port and no identity — it listens only on a Unix socket
     # in the `preview-sock` volume shared with tenant-api, answers only a
     # peer of its own uid (tenant-api's, 10001), and tenant-api authorizes
     # the caller before it asks. Reach it through the API:
@@ -501,14 +501,14 @@ volumes:
       type: tmpfs
       device: tmpfs
       o: "uid=10001,gid=10001,mode=0770"
-  # recipe-preview's socket directory (ADR-027 §5), shared with tenant-api;
+  # recipe-preview's socket directory (ADR-305 §5), shared with tenant-api;
   # owned by the uid both run as.
   preview-sock:
     driver_opts:
       type: tmpfs
       device: tmpfs
       o: "uid=10001,gid=10001,mode=0770"
-  # The API's Unix socket directory (ADR-027 §2), shared by tenant-api (binds
+  # The API's Unix socket directory (ADR-305 §2), shared by tenant-api (binds
   # the socket) and oauth2-proxy (dials it). tmpfs like the Helm chart's
   # memory emptyDir, owned by the uid both run as.
   human-sock:

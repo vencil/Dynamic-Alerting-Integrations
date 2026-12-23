@@ -1,7 +1,7 @@
 package handler
 
 // Shared fixtures of the batch and PUT handler tests. They lived beside the
-// Go-side domain-policy tests, which #2903 (ADR-036 §4) removed with the
+// Go-side domain-policy tests, which #2903 (ADR-203 §4) removed with the
 // judging they tested; routing and the domain policy are the route
 // generator's (generator_gate_test.go, generator_real_test.go).
 

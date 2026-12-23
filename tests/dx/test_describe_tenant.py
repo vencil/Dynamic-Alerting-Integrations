@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for describe_tenant.py — every value is `da-guard effective`'s (ADR-036).
+"""Tests for describe_tenant.py — every value is `da-guard effective`'s (ADR-203).
 
 The tool reads no conf.d file with a YAML parser of its own (#2906): the
 effective config, the chain, the overlays and the hashes are Go's, and
@@ -1150,7 +1150,7 @@ class TestPlatformOverlayCLI:
         conf_d = self._tree(tmp_path, tm__yaml="tenants:\n  tm: {}\n---\nfoo: 1\n",
                             tb__yaml="tenants:\n  tb: [\n")
         res = self._run("--all", "--conf-d", str(conf_d))
-        # tm: a second document — dropped since ADR-036 step 6; tb does not
+        # tm: a second document — dropped since ADR-203 step 6; tb does not
         # parse: both refuse the run, both named, no traceback (#3206).
         assert go_refused(conf_d) == ["tb.yaml", "tm.yaml"]
         assert_refused(res.returncode, res.stderr, ["tb.yaml", "tm.yaml"])
@@ -1496,7 +1496,7 @@ DEFAULTS_SHAPES = {
 DEFAULTS_DOCUMENTS = {
     'control': ('defaults:\n  mysql_connections: 80\n', '06b89c414ff5bc5f'),
     # The multi-document rows, and the `!!binary` one below, hashed the first
-    # document (664e2553…) until ADR-036 step 6 (#3206): parse-tree refuses
+    # document (664e2553…) until ADR-203 step 6 (#3206): parse-tree refuses
     # them (multiple_documents, tag_not_allowed), the exporter drops the
     # carrier, and the hash is the empty defaults' (dc8202df…).
     'multi-doc': ('defaults:\n  mysql_connections: 80\n---\ndefaults:\n  mysql_connections: 90\n', 'dc8202dfc4683b17'),
@@ -1643,7 +1643,7 @@ class TestShowsGoValuesVerbatim:
     @pytest.mark.parametrize("files", [
         {"_defaults.yaml": _DEFAULTS, "t1.yaml": "tenants:\n  t1:\n    _x:\n      at: 2026-12-31T10:20:30+08:00\n"},
         {"_defaults.yaml": "defaults:\n  _x:\n    2026-12-31: v\n", "t1.yaml": "tenants:\n  t1: {}\n"},
-        # A `!!binary` value was a row: since ADR-036 step 6 (#3206) the
+        # A `!!binary` value was a row: since ADR-203 step 6 (#3206) the
         # exporter drops such a file (parse-tree's tag_not_allowed).
         {"_defaults.yaml": _DEFAULTS, "t1.yaml": "tenants:\n  t1:\n    a: .inf\n    b: .nan\n"},
     ], ids=["datetime", "date-key", "non-finite"])
@@ -1764,7 +1764,7 @@ class TestTreesGoDoesNotResolve:
 
     def test_multi_document_what_if_is_a_draft_the_exporter_drops(self, tmp_path):
         """The draft is read as the exporter reads that path. It used to be its
-        first document; since ADR-036 step 6 (#3206) a second document makes
+        first document; since ADR-203 step 6 (#3206) a second document makes
         parse-tree refuse it, so the run says the exporter would skip it."""
         conf_d = _write(tmp_path, {"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
                                    "tx.yaml": 'tenants:\n  tx:\n    redis_memory: "50"\n'})
@@ -1777,7 +1777,7 @@ class TestTreesGoDoesNotResolve:
 
 
 class TestNoPythonYamlReadOfConfD:
-    """ADR-036 tool closure (#2906): one run reads conf.d one way. Every
+    """ADR-203 tool closure (#2906): one run reads conf.d one way. Every
     mode runs in-process here with PyYAML's parsers made to fail — the pure
     one (every Loader builds a `yaml.reader.Reader`) and libyaml's
     (`CParser`): any YAML parse in the run, of a conf.d file or anything

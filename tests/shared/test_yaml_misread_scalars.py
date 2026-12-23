@@ -1,4 +1,4 @@
-"""#2164 → ADR-036 step 4 (#2906): a value in a string-typed field that yaml.v3
+"""#2164 → ADR-203 step 4 (#2906): a value in a string-typed field that yaml.v3
 reads as something other than a string (`_lib_io.find_misread_scalars`).
 
 The verdict is yaml.v3's — the tag `da-guard parse-tree` gives the scalar —

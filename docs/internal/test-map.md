@@ -30,9 +30,9 @@ tests/
 └── oauth2-proxy/        # tenant-api chart 的 oauth2-proxy 設定檔 gate（獨立 Go module）
 ```
 
-`alertmanager-inhibit/` 是 Go 測試 module（自帶 `go.mod`，把 alertmanager 依賴隔離在兩個 production module 之外）。它用 Alertmanager 自己的 matcher 實作評估 `try-local/alertmanager.yml`、`k8s/03-monitoring/configmap-alertmanager.yaml`，以及產生器的 severity dedup 規則（`testdata/generated_dedup_inhibit.yaml`，由 `tests/ops/test_generated_dedup_inhibit_fixture.py` 產生並做 drift 檢查；重產跑 `python3 tests/ops/test_generated_dedup_inhibit_fixture.py`）的**實際抑制行為**——`amtool check-config` 只驗語法，對 #1132 那種「語法合法但語意錯、且靜默吃掉通知」的規則全綠。入口 `make test-am-inhibit`；CI 走 `Go Tests` 聚合閘。新增 sentinel／inhibit 規則時（ADR-001 Sentinel+Inhibit paradigm）應同步補一組斷言。
+`alertmanager-inhibit/` 是 Go 測試 module（自帶 `go.mod`，把 alertmanager 依賴隔離在兩個 production module 之外）。它用 Alertmanager 自己的 matcher 實作評估 `try-local/alertmanager.yml`、`k8s/03-monitoring/configmap-alertmanager.yaml`，以及產生器的 severity dedup 規則（`testdata/generated_dedup_inhibit.yaml`，由 `tests/ops/test_generated_dedup_inhibit_fixture.py` 產生並做 drift 檢查；重產跑 `python3 tests/ops/test_generated_dedup_inhibit_fixture.py`）的**實際抑制行為**——`amtool check-config` 只驗語法，對 #1132 那種「語法合法但語意錯、且靜默吃掉通知」的規則全綠。入口 `make test-am-inhibit`；CI 走 `Go Tests` 聚合閘。新增 sentinel／inhibit 規則時（ADR-103 Sentinel+Inhibit paradigm）應同步補一組斷言。
 
-`oauth2-proxy/` 同樣自帶 `go.mod`，把 oauth2-proxy 依賴隔離在 production module 之外，版本釘在 chart 部署的那一版（`TestLibraryVersionIsTheChartImage`）。它 render `helm/tenant-api`，以 oauth2-proxy 自己的 loader、header 注入與分流程式載入產生的設定檔，斷言 client 帶來的身分 header 被清掉、tenant-api 收到的是 session 的值，並以同一個 router 驗 ADR-027 §10 的分流範例（從 ADR 原文讀出）。CI 另以 chart 釘住的 image digest 對同一批檔案跑 `--config-test`（`image_config_test.sh`），再以 tenant-api 的 `config check --kind oauth2-proxy` 讀一次（ADR-027 §9 第 9 項）。入口 `make dc-go-test MOD=oauth2-proxy`；沒有 helm 時 chart 測試 skip，CI 設 `OAUTH2_PROXY_REQUIRE_HELM=1` 讓它變成失敗。
+`oauth2-proxy/` 同樣自帶 `go.mod`，把 oauth2-proxy 依賴隔離在 production module 之外，版本釘在 chart 部署的那一版（`TestLibraryVersionIsTheChartImage`）。它 render `helm/tenant-api`，以 oauth2-proxy 自己的 loader、header 注入與分流程式載入產生的設定檔，斷言 client 帶來的身分 header 被清掉、tenant-api 收到的是 session 的值，並以同一個 router 驗 ADR-305 §10 的分流範例（從 ADR 原文讀出）。CI 另以 chart 釘住的 image digest 對同一批檔案跑 `--config-test`（`image_config_test.sh`），再以 tenant-api 的 `config check --kind oauth2-proxy` 讀一次（ADR-305 §9 第 9 項）。入口 `make dc-go-test MOD=oauth2-proxy`；沒有 helm 時 chart 測試 skip，CI 設 `OAUTH2_PROXY_REQUIRE_HELM=1` 讓它變成失敗。
 
 v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lint/` / `shared/` 四個子目錄，與 `scripts/tools/` 的分類對齊。`conftest.py` 和 `factories.py` 留在根目錄，pytest 自動遞迴收集子目錄測試。
 
@@ -61,7 +61,7 @@ v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lin
 
 ### 依時點決定的設定：入口與時點
 
-決策與取捨見 [ADR-041](../adr/041-explicit-instant-for-time-dependent-config.md)；下表是 `pkg/config` 目前的入口。新增會決定 `expires:` 的入口時，在 `must_at_test.go` 的 `TestZeroInstantPanicsAtEveryEntry` 加一列。
+決策與取捨見 [ADR-206](../adr/206-configuration-decided-by-an-instant-takes-the-instant-from-its-caller.md)；下表是 `pkg/config` 目前的入口。新增會決定 `expires:` 的入口時，在 `must_at_test.go` 的 `TestZeroInstantPanicsAtEveryEntry` 加一列。
 
 | 入口 | 用途 | 時點給在哪 | 沒給時 |
 |---|---|---|---|
@@ -154,7 +154,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `tests/_confd_name_table.py` | The conf.d name table's facts a test needs, read from the table (#3206). |
 | `tests/_crash_exit_code.py` | A crash is not a named rc 2 (#3092): the test session moves the crash exit code off 2. |
 | `tests/_encoding_gate.py` | Runtime gate: product code must not open text files without an encoding. |
-| `tests/_exporter_reading.py` | YAML text as the exporter reads it, for tests that check what a tool wrote (ADR-036 §12, #3206). |
+| `tests/_exporter_reading.py` | YAML text as the exporter reads it, for tests that check what a tool wrote (ADR-203 §12, #3206). |
 | `tests/_git_isolation.py` | A git config for the test session: the host's, with signing off (#3896). |
 | `tests/_go_binaries.py` | The session's Go binaries (da-guard, da-crdecode, da-read), built once before any test runs. |
 | `tests/_go_build.py` | 測試自建 Go binary 的唯一入口（#3425）：組出呼叫 `scripts/ops/go_build.sh` 的 argv。 |
@@ -185,7 +185,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `tests/shared/_report_probe_runner.py` | Run a tool and log every Report it hands back to ``run()`` (#3558). |
 | `tests/shared/_stub_upstream.py` | An upstream that answers, for tests that measure something else. |
 | `tests/shared/_unfiltered_runner.py` | Run a tool with one of #4626's defences taken off, for the tests that show the tests of that defence are not green for want of a hazard (test_transport_errors_guard). |
-| `tests/shared/_yaml_reader_baseline.py` | The registered PyYAML reading points under `scripts/` — the baseline of `test_yaml_reader_boundary.py` (ADR-036 §12, step 12, #3206). |
+| `tests/shared/_yaml_reader_baseline.py` | The registered PyYAML reading points under `scripts/` — the baseline of `test_yaml_reader_boundary.py` (ADR-203 §12, step 12, #3206). |
 <!-- END GENERATED test-helpers -->
 
 ### Hypothesis deadline 慣例（property-based 測試）
@@ -261,10 +261,10 @@ crash 與具名的呼叫端錯誤同為 rc 2，只斷言 `returncode == 2` 的�
 
 ### ADR 檢查標記：`adr-check:`
 
-把決策寫成「以測試表達」的 ADR（目前是 ADR-027 §9），每個子句有固定編號；實作某個子句的測試、腳本或 CI 步驟，在它上一行加註解標記：
+把決策寫成「以測試表達」的 ADR（目前是 ADR-305 §9），每個子句有固定編號；實作某個子句的測試、腳本或 CI 步驟，在它上一行加註解標記：
 
 ```go
-// adr-check: ADR-027/9.3b
+// adr-check: ADR-305/9.3b
 func TestOAuth2ProxyAnswers401(t *testing.T) {
 ```
 
@@ -328,16 +328,16 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 | `ops/test_notification_tester.py` | notification_tester.py 通知測試 | |
 | `lint/test_snapshot_v2.py` | v2 snapshot 穩定性 | |
 | `ops/test_threshold_recommend.py` | threshold_recommend.py 閾值推薦 | |
-| `lint/test_check_routing_profiles.py` | check_routing_profiles.py 路由設定檔 lint | ADR-007 |
-| `ops/test_explain_route.py` | explain_route.py 路由偵錯 | ADR-007 |
-| `ops/test_e2e_routing_profile.py` | 路由設定檔 E2E 管線 | ADR-007 |
+| `lint/test_check_routing_profiles.py` | check_routing_profiles.py 路由設定檔 lint | ADR-104 |
+| `ops/test_explain_route.py` | explain_route.py 路由偵錯 | ADR-104 |
+| `ops/test_e2e_routing_profile.py` | 路由設定檔 E2E 管線 | ADR-104 |
 | `ops/test_parse_platform_config.py` | _parse_platform_config 解析器單元測試 | |
 | `lint/test_check_structure.py` | check_structure.py 目錄結構驗證 | |
 | `lint/test_lint_tool_consistency.py` | lint_tool_consistency.py 工具一致性驗證 | |
 | `lint/test_check_bilingual_annotations.py` | check_bilingual_annotations.py 雙語標註驗證 | |
 | `lint/test_check_includes_sync.py` | check_includes_sync.py 中英 include 同步 | |
 | `lint/test_check_doc_links.py` | check_doc_links.py 文件交叉引用一致性 | |
-| `ops/test_explain_route_trace.py` | explain_route.py --trace 路由追蹤模擬 | ADR-007 |
+| `ops/test_explain_route_trace.py` | explain_route.py --trace 路由追蹤模擬 | ADR-104 |
 | `ops/test_byo_check.py` | byo_check.py BYO 整合前檢驗證 | |
 | `ops/test_federation_check.py` | federation_check.py 聯邦式多叢集驗證 | |
 | `lint/test_check_repo_name.py` | check_repo_name.py 倉庫名稱一致性 | |

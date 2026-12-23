@@ -1,7 +1,7 @@
-# Rule-Pack 告警品質參考驗證（ADR-030）
+# Rule-Pack 告警品質參考驗證（ADR-109）
 
 可重複執行的**參考 fixture**，用來量測 Vibe 出貨的 rule-pack 對人造故障的偵測能力
-—— 也就是 [ADR-030](../../../docs/adr/030-decision-layer-migration-validation.md)
+—— 也就是 [ADR-109](../../../docs/adr/109-fault-injection-validation-of-alert-rules.md)
 「製造故障，而非觀察故障」的 catch-rate harness，套用在 Oracle、DB2 與 Linux-on-K8s 上。
 
 ## ⚠️ 這些是什麼（以及不是什麼）
@@ -165,4 +165,4 @@ python3 scripts/tools/dx/waveform_score.py /tmp/<lib>-inject.json --tolerances t
 - [#1177](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1177) —— Linux-on-K8s 覆蓋缺口（oomkill-restart、staleness、flapping）
 - [#4875](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4875) —— 時好時壞的故障（`shape_class: flap`）：每段都短於 `for:` 時計時器被重置；結果與漏接原因記在 `outcome-baseline.yaml`
 
-完整報告：[#948](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/948)（ADR-030 RFC SSOT）。
+完整報告：[#948](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/948)（ADR-109 RFC SSOT）。

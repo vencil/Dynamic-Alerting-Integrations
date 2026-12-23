@@ -1,6 +1,6 @@
 package rbac
 
-// Dogfood drift-invariant suite for the reverse access report (ADR-027 §7
+// Dogfood drift-invariant suite for the reverse access report (ADR-305 §7
 // P6, spec §5). The reverse report BORROWS the forward predicates; these tests
 // pin that the borrowing cannot drift:
 //
@@ -672,7 +672,7 @@ const goldenSeedReport = `{
     ],
     "not_covered": [
       {
-        "surface": "dev_bypass_auth (ADR-022)",
+        "surface": "dev_bypass_auth (ADR-303)",
         "status": "inactive"
       },
       {
@@ -771,7 +771,7 @@ const goldenRedactedReport = `{
     ],
     "not_covered": [
       {
-        "surface": "dev_bypass_auth (ADR-022)",
+        "surface": "dev_bypass_auth (ADR-303)",
         "status": "inactive"
       },
       {

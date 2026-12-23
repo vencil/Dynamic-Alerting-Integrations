@@ -1,4 +1,4 @@
-"""`da-read` links the Prometheus the platform deploys (#3206, ADR-036 §12).
+"""`da-read` links the Prometheus the platform deploys (#3206, ADR-203 §12).
 
 `da-read prometheus` reads a prometheus.yml with Prometheus' own `config.Load`
 and `da-read prometheus-rules` reads a rule file with its own `rulefmt.Parse`.

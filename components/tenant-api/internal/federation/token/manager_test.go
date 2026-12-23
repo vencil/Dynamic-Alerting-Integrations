@@ -285,7 +285,7 @@ func TestIssue_MetricsHasNoAccountIDAndMetricsAudience(t *testing.T) {
 	}
 
 	// Belt-and-braces: the raw payload must not even carry an account_id key
-	// (omitempty), so a metrics verifier sees the pre-ADR-021 shape exactly.
+	// (omitempty), so a metrics verifier sees the pre-ADR-405 shape exactly.
 	parts := strings.Split(signed, ".")
 	if len(parts) != 3 {
 		t.Fatalf("token has %d segments, want 3", len(parts))
