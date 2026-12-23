@@ -966,7 +966,7 @@ def _compiled_forecast_pack_text():
         with open(os.path.join(confdir, "a.yaml"), "w", encoding="utf-8") as f:
             f.write(conf)
         pack = cc.build_pack(confdir)
-    return cc._render(pack.groups)
+    return cc._render(pack.rules_yaml)
 
 
 @pytest.fixture
@@ -1063,7 +1063,7 @@ def test_override_keeps_other_checks_live(tmp_path):
 def test_committed_pack_carries_the_generated_marker():
     """The committed compiled pack carries the GENERATED marker its override
     needs."""
-    committed = os.path.join(_REPO_ROOT, _GENERATED_PACK_RELPATH)
+    committed = os.path.join(_REPO_ROOT, "rule-packs", "recipes", "examples", "rule-pack-custom-alerts.yaml")
     with open(committed, encoding="utf-8") as f:
         head = list(itertools.islice(f, lint_custom_rules.GENERATED_MARKER_SCAN_LINES))
     assert any(lint_custom_rules.GENERATED_MARKER in line for line in head)

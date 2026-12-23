@@ -406,7 +406,7 @@ def compiled(tmp_path_factory, da_guard_binary):
         mp.setenv("DA_GUARD_BINARY", da_guard_binary)
         pack = cc.build_pack(confd)
         served = tv.load_served_tree(confd).tenants
-    (root / "pack.yaml").write_text(cc._render(pack.groups), encoding="utf-8")
+    (root / "pack.yaml").write_text(cc._render(pack.rules_yaml), encoding="utf-8")
     return root, served
 
 

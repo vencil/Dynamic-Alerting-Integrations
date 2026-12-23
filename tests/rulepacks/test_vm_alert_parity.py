@@ -269,7 +269,7 @@ def xlate_dir(tmp_path_factory, da_guard_binary) -> Path:
         mp.setenv("DA_GUARD_BINARY", da_guard_binary)
         pack = compile_custom_alerts.build_pack(_RECIPE_EXAMPLES)
     (dst / _RECIPE_PACK).write_text(
-        compile_custom_alerts._render(pack.groups), encoding="utf-8")
+        compile_custom_alerts._render(pack.rules_yaml), encoding="utf-8")
     for fixture in dst.glob("*_test.yaml"):
         text = fixture.read_text(encoding="utf-8")
         text = text.replace("promql_expr_test", "metricsql_expr_test")

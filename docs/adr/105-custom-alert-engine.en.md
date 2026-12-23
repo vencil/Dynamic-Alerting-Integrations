@@ -45,20 +45,20 @@ The threshold series threshold-exporter serves:
 user_threshold{component="custom",metric="mysql_global_status_threads_connected",mode="page",name="mariadb_conns_high",recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m",severity="warning",tenant="db-b"} 150
 ```
 
-The alert rule `make custom-alerts-compile` generates from the same conf.d (excerpt):
+The alert rule the compiler generates for this shape (excerpt; `make configmap-assemble` writes the same rule for the conf.d it deploys):
 
-```yaml {.quote src="rule-packs/rule-pack-custom-alerts.yaml"}
-  - alert: Custom_threshold__mysql_global_status_threads_connected__gt__w5m__for1m
-    expr: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
-    for: 1m
-    labels:
-      severity: warning
-      maintenance: mute
-      alert_source: tenant
-      tenant: '{{ $labels.tenant }}'
-      recipe: threshold
-      component: custom
-      mode: '{{ $labels.mode }}'
+```yaml {.quote src="rule-packs/recipes/examples/rule-pack-custom-alerts.yaml"}
+      - alert: Custom_threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+        expr: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: threshold
+          component: custom
+          mode: '{{ $labels.mode }}'
 ```
 
 `recipe_id` identifies the alert's **shape**, made of the recipe, metric, operator, window, `for` (how long the condition must hold before firing) and so on. Tenants declaring the same shape share this rule; the threshold is not part of the shape.
@@ -220,7 +220,7 @@ The standard rule packs do not cover the alerts of every domain and application 
 
 ## Consequences and known limitations
 
-- ⚠️ **The deployer must load the compiled rules into Prometheus.** The repo's reference deployment does not mount the custom-alert rule pack; when it is not loaded, thresholds are served, the rules do not exist, and the alerts never fire. Compiling from anything but the conf.d the exporter actually loads gives shapes that do not match, with the same result. When either lasts 15 minutes, `CustomAlertRulesNotLoaded` in the platform pack fires and names the shape and severity that have no rule. It sees only the Prometheus that evaluates it: with rules split across clusters ([ADR-401](401-multi-cluster-deployment.en.md)), it does not notice an edge that did not load its part, nor, with recording and alerting rules in two files, that only the recording file was loaded.
+- ⚠️ **The deployer must load the compiled rules into Prometheus.** `make configmap-assemble` (`da-guard confd-split --custom-alert-rules configmap`) writes the rules and the config from one conf.d, and the reference deployment mounts that ConfigMap; your own Prometheus must mount it too. When the rules are not loaded, thresholds are served, the rules do not exist, and the alerts never fire. Compiling from anything but the conf.d the exporter actually loads gives shapes that do not match, with the same result. When either lasts 15 minutes, `CustomAlertRulesNotLoaded` in the platform pack fires and names the shape and severity that have no rule. It sees only the Prometheus that evaluates it: with rules split across clusters ([ADR-401](401-multi-cluster-deployment.en.md)), it does not notice an edge that did not load its part, nor, with recording and alerting rules in two files, that only the recording file was loaded.
 - **Changing `mode` or `name` pauses that one alert briefly.** Both are labels on the alert, and the rule uses them only once the exporter's replicas serve the same values. That normally takes a minute or two; if a replica is stuck on the old config the pause lasts, and `CustomAlertReplicasDisagree` fires after 10 minutes of disagreement (see section 3.1 of [VictoriaMetrics integration](../integration/victoriametrics-integration.en.md)).
 - **One tenant can have only one alert per shape and severity.** Of duplicates, the exporter serves the first only.
 

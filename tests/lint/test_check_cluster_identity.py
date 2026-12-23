@@ -627,17 +627,19 @@ def test_every_compiled_recipe_keeps_the_cluster_and_absence_says_it_does_not(tm
                            / "recipe_contract.json").read_text(encoding="utf-8"))
     assert recipes == {r["name"] for r in contract["recipes"]}
     name = _lib_consumer_read.RULE_PACKS.file_name("custom-alerts")
-    absence_cores = sorted(pack.declarations)
+    absence_cores = sorted(r["record"] for g in pack.groups for r in g["rules"]
+                           if r.get("record", "").startswith("custom:absence__") and r["record"].endswith(":core"))
     assert len(absence_cores) == 2 and all(":core" in c and "absence__" in c for c in absence_cores)
 
     declared = tmp_path / "declared"
     (declared / "rule-packs").mkdir(parents=True)
     (declared / "rule-packs" / name).write_text(
-        cc._render(pack.groups, declarations=pack.declarations), encoding="utf-8")
+        cc._render(pack.rules_yaml), encoding="utf-8")
     assert cid.findings(declared) == {} and cid.stale_declarations(declared) == []
 
     plain = tmp_path / "plain"
     (plain / "rule-packs").mkdir(parents=True)
-    (plain / "rule-packs" / name).write_text(cc._render(pack.groups), encoding="utf-8")
+    (plain / "rule-packs" / name).write_text(cc._render("".join(
+        line for line in pack.rules_yaml.splitlines(True) if "# da_cluster:" not in line)), encoding="utf-8")
     assert cid.findings(plain) == {name: [
         f"custom-alerts-normalization / {core}: by-drops-cluster (tenant)" for core in absence_cores]}

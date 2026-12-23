@@ -309,10 +309,13 @@ jobs:
       # Custom rule deny-list linting
       - name: Lint custom rules
         run: |
-          python scripts/tools/ops/lint_custom_rules.py \
-            --rule-pack-dir rule-packs/ \
-            --policy .github/custom-rule-policy.yaml \
-            --ci
+          # The second directory is the custom-alert compiler's example output.
+          for dir in rule-packs/ rule-packs/recipes/examples/; do
+            python scripts/tools/ops/lint_custom_rules.py \
+              --rule-pack-dir "$dir" \
+              --policy .github/custom-rule-policy.yaml \
+              --ci
+          done
 
   version-check:
     name: Version Consistency

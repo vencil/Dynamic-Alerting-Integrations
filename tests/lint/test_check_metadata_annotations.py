@@ -222,7 +222,7 @@ def test_go_compiler_uses_the_same_query_and_no_join():
 
 
 def test_the_compiled_custom_alert_pack_carries_the_canonical_templates():
-    pack = (_REPO / "rule-packs/rule-pack-custom-alerts.yaml").read_text(encoding="utf-8")
+    pack = (_REPO / "rule-packs/recipes/examples/rule-pack-custom-alerts.yaml").read_text(encoding="utf-8")
     for tpl in lint.METADATA_ANNOTATIONS.values():
         assert tpl in pack
 

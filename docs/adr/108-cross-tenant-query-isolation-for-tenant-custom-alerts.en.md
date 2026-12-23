@@ -43,23 +43,23 @@ tenants:
 
 The compiled rules contain no tenant id. The metric side reads every tenant that sends this metric and aggregates per tenant, then uses `and on(tenant)` to keep only the tenants for which threshold-exporter serves a threshold row (`user_threshold`) of this shape, so the number of recorded series follows the number of declarations, not the number of tenants sending the metric. The core rule then matches each tenant's threshold with `on(tenant)`. A tenant that does not declare this shape has no threshold series: the metric side does not record it, the core rule cannot match it, and it never fires:
 
-```text {.quote src="rule-packs/rule-pack-custom-alerts.yaml"}
-  - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
-    expr: |-
-      (
-      label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
-      )
-      and on(tenant)
-        user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
-  - record: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
-    expr: |-
-      (
-        custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
-        > on(tenant) group_left(name, mode)
-          custom:threshold:threshold__mysql_global_status_threads_connected__gt__w5m__for1m{version="default", severity="warning"}
-      )
-      unless on(tenant)
-      (user_state_filter{filter="maintenance"} == 1)
+```text {.quote src="rule-packs/recipes/examples/rule-pack-custom-alerts.yaml"}
+      - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+        expr: |-
+          (
+          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
+      - record: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
+        expr: |-
+          (
+            custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:threshold__mysql_global_status_threads_connected__gt__w5m__for1m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
 ```
 
 If the same tenant writes PromQL into the metric field (`app_queue_depth{tenant="db-a"}`), or pins another tenant with a selector (`selectors: {tenant: db-a}`), that declaration is rejected and produces no rule, while its other declarations compile as usual. Compiling a config tree that contains both with `scripts/tools/dx/compile_custom_alerts.py` prints (excerpt, path shortened):
@@ -87,7 +87,7 @@ The shared Prometheus and the vectorized rules stay. The interception sits on th
 - **One judgement, three entry points.** The validation logic is threshold-exporter's Go code (`components/threshold-exporter/app/pkg/config/custom_alert.go`); field enumerations, character sets and reserved labels are collected in the recipe contract file `components/threshold-exporter/app/pkg/config/recipe_contract.json`. tenant-api calls it before writing (`ValidateTenantCustomAlerts`; `PUT .../custom-alerts`, whole-tenant config writes and batch writes all pass through it). The exporter uses it when loading config to decide which declarations get threshold series; a rejected one is not served, logs one ERROR and counts in `da_custom_alert_parse_errors`. The compiler (`da-guard compile-custom-alerts`, run by `compile_custom_alerts.py`) produces rules only for declarations the exporter actually serves or that are switched off. So a declaration edited directly in conf.d, bypassing tenant-api, goes through the same judgement.
 - **Only templates the platform wrote pass.** Before output, the compiler checks every rule's labels and annotations: anything other than `{{ $value | printf "%.Nf" }}`, `{{ $labels.X }}` and the fixed templates that read the metadata of the alert's own tenant — any other template action or a backtick — is a hard failure.
 - **A contract file with missing fields refuses to start.** If the recipe contract file lacks the list of reserved labels or of forbidden template characters, or the list is empty, parsing fails and the program does not start; it does not degrade into "accept everything".
-- **`promtool check rules` is the last line of defence, not the main one.** CI runs `promtool check rules` on the generated `rule-packs/rule-pack-custom-alerts.yaml`. The main defence is the synchronous validation above; relying on asynchronous CI alone would leave an exposure window between write, compile and reload.
+- **`promtool check rules` is the last line of defence, not the main one.** CI runs `promtool check rules` on the generated `rule-packs/recipes/examples/rule-pack-custom-alerts.yaml`; for a deployer's own conf.d, `da-guard` parses every rule with Prometheus' PromQL parser before it writes them. The main defence is the synchronous validation above; relying on asynchronous CI alone would leave an exposure window between write, compile and reload.
 - **A selector value is confirmed loadable by Prometheus in the same judgement.** Two things: the value contains no character a PromQL string literal refuses (invalid UTF-8 and U+FFFD; when the JSON tenant-api receives itself contains invalid UTF-8, it is refused before decoding); and a `selectors_re` value compiles the way Prometheus loads a `=~` matcher (parsed with Perl syntax, then compiled with anchors at both ends). A declaration that fails is rejected like any other invalid field: tenant-api returns 400, the exporter does not serve it, the compiler skips it with a warning. This check exists for availability, not isolation: escaping already guarantees that a value cannot leave its string, but if a single selector in the rule pack fails to load, Prometheus's rule manager refuses every rule file of that load and keeps the previous rules, so no later rule change takes effect.
 
 **The cost in platform features.** This restriction blocks nothing the platform needs today, but the cost is not zero: the platform's own annotations use one query function, reading the metadata of the alert's tenant (`runbook_url`, `owner`, `tier`) through a fixed template, and it is allowed because the allowlist compares that template character by character. To add a new query to custom-alert templates, the platform has to change the allowlist and its tests, through code review. This is a deliberate trade-off. Prometheus has no server switch that turns off template query functions, so "never let unvalidated tenant input reach a template that can call a query" is the only form that can be achieved.

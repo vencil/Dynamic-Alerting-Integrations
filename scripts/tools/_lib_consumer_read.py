@@ -2520,10 +2520,34 @@ CONFIGMAP_RULES = RuleSource(
         "service-grafana.yaml",
         "service-prometheus.yaml",
     ))
-#: ⛔ Every place this repo ships rule files from. A rule file anywhere else
-#: is not read by the repo's rule contracts (``scripts/tools/lint/_rule_tree.py``);
+#: The custom-alert compiler's output for the example conf.d beside it
+#: (``make custom-alerts-compile``; #5097). Nothing deploys it: a deployment
+#: compiles its own conf.d (``da-guard confd-split``). It is a declared source
+#: so that the rule contracts judge what the compiler emits, which no shipped
+#: pack holds.
+COMPILED_EXAMPLES = RuleSource(
+    "rule-packs/recipes/examples", ("rule-pack-*.yaml", "rule-pack-*.yml"), ())
+#: ⛔ Every place this repo keeps rule files its contracts judge. A rule file
+#: anywhere else is not read by them (``scripts/tools/lint/_rule_tree.py``);
 #: add it here, or to ``CHART_VALUES_RULES``.
-RULE_SOURCES: "tuple[RuleSource, ...]" = (RULE_PACKS, CONFIGMAP_RULES)
+RULE_SOURCES: "tuple[RuleSource, ...]" = (RULE_PACKS, COMPILED_EXAMPLES, CONFIGMAP_RULES)
+
+
+def source_and_example_packs(repo_root: "str | os.PathLike[str]") -> "list[pathlib.Path]":
+    """The rule packs under *repo_root* and the compiled example
+    (``COMPILED_EXAMPLES``) — what a lint that judges rule text reads. A tree
+    without the example's directory (a fixture) has the packs alone; this
+    repo's own is held by ``repo_rule_files``, which refuses an empty source."""
+    packs = RULE_PACKS.files_under(repo_root)
+    if pathlib.Path(repo_root, COMPILED_EXAMPLES.directory).is_dir():
+        packs += COMPILED_EXAMPLES.files_under(repo_root)
+    return packs
+
+
+#: The ConfigMap ``da-guard confd-split --custom-alert-rules configmap`` writes
+#: (name, data key): the one the reference Prometheus mounts beside the packs'.
+#: tests/ops/test_configmap_assemble_make.py holds it to what da-guard writes.
+CUSTOM_ALERT_RULES_CONFIGMAP = ("prometheus-rules-custom-alerts", "custom-alerts.yml")
 
 
 #: ``ChartValuesRules.shape``: the value at the key path is a whole rule

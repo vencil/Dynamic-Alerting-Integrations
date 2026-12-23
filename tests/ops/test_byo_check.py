@@ -794,10 +794,12 @@ class TestJudgeStep3RulePacksLoaded:
 
     def test_group_set_is_the_shipped_packs_groups(self):
         """The exact-match set is the group names of the shipped packs: a
-        pack that adds or renames a group turns this red."""
+        pack that adds or renames a group turns this red. The compiled
+        custom-alert example is read too: a deployment's own compiled rules
+        carry its group names."""
         import _lib_consumer_read as cr
         shipped = {g["name"]
-                   for pack in cr.RULE_PACKS.files_under(Path(__file__).resolve().parents[2])
+                   for pack in cr.source_and_example_packs(Path(__file__).resolve().parents[2])
                    for doc in cr.any_yaml_documents(str(pack)) if isinstance(doc, dict)
                    for g in doc.get("groups", [])}
         assert bc.DA_RULE_GROUPS == shipped

@@ -22,7 +22,9 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 from _platform_fs import symlink_or_skip
+from _lib_consumer_read import CUSTOM_ALERT_RULES_CONFIGMAP  # noqa: E402
 import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO = Path(__file__).resolve().parents[2]
@@ -272,6 +274,17 @@ class TestTheSampleTreeBlockCannotBeWalkedAround:
         assert r.returncode == 1, r.stdout + r.stderr
         assert "SAMPLE" in r.stderr, r.stderr
 
+    def test_the_rules_can_be_left_out(self, tmp_path, monkeypatch):
+        """#5097: the shards of a tree whose rules one ConfigMap cannot hold."""
+        d = tmp_path / "conf.d"
+        d.mkdir()
+        (d / "t.yaml").write_text('tenants:\n  t:\n    cpu_pct: "80"\n', encoding="utf-8")
+        for value, written in (("none", False), ("configmap", True)):
+            monkeypatch.setenv("CUSTOM_ALERT_RULES", value)
+            r = _run(d, tmp_path / value)
+            assert r.returncode == 0, r.stderr
+            assert (tmp_path / value / "custom-alert-rules.yaml").is_file() is written
+
     def test_a_customers_own_tree_is_unaffected(self, tmp_path):
         """必響對照組: the block keys on that directory, not on a tree that
         happens to hold a tenant called db-a."""
@@ -352,3 +365,7 @@ class TestOnlyDaGuardIsNeeded:
                            errors="replace", env=env, timeout=300)
         assert r.returncode == 0, r.stdout + r.stderr
         assert (out / "configmaps.yaml").is_file(), r.stdout + r.stderr
+        # The rules ConfigMap the reference Prometheus mounts leaves the same
+        # command, under the name and key the mount lint holds it to (#5097).
+        rules = yaml.safe_load((out / "custom-alert-rules.yaml").read_text(encoding="utf-8"))
+        assert (rules["metadata"]["name"], *rules["data"]) == CUSTOM_ALERT_RULES_CONFIGMAP

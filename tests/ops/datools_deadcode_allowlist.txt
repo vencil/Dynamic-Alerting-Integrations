@@ -92,6 +92,7 @@ scripts/tools/ops/_registry_lib.py function presence_problems
 scripts/tools/ops/_registry_lib.py function prose_key_tokens
 scripts/tools/ops/_registry_lib.py function undeclared_notice_kinds
 scripts/tools/ops/_registry_lib.py function validate_registry
+scripts/tools/_lib_consumer_read.py variable CUSTOM_ALERT_RULES_CONFIGMAP
 
 [test-only] only tests call or read it (a seam kept for a test, or a helper whose production caller is gone)
 # Seams and closed sets: a test resets process state through it, or pins a

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # configmap_assemble.sh <conf.d> <out-dir> — what `make configmap-assemble`
 # runs: the conf.d tree as ADR-207's immutable, content-named ConfigMaps
-# (<out-dir>/configmaps.yaml) and the helm values listing them
-# (<out-dir>/values.yaml).
+# (<out-dir>/configmaps.yaml), the helm values listing them
+# (<out-dir>/values.yaml), and the rules of the tree's custom alerts
+# (<out-dir>/custom-alert-rules.yaml, the ConfigMap the reference Prometheus
+# mounts; #5097). CUSTOM_ALERT_RULES=none leaves the rules out: the way out
+# for a tree whose rules outgrow one ConfigMap.
 #
 # ⛔ ONE PRODUCER. Everything about the artifact — which files ship, the
 # refusals, the keys, the names, the manifest — is `da-guard confd-split`
@@ -90,4 +93,5 @@ if [ -z "${guard//[[:space:]]/}" ]; then
         guard="$repo_root/.build/da-guard"
     fi
 fi
-exec "$guard" confd-split --config-dir "$confdir" --out-dir "$outdir"
+exec "$guard" confd-split --config-dir "$confdir" --out-dir "$outdir" \
+    --custom-alert-rules "${CUSTOM_ALERT_RULES:-configmap}"

@@ -31,7 +31,7 @@ if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
     exit 1
 fi
 
-# Which files are rule packs is declared once, in _lib_consumer_read.RULE_PACKS
+# Which files are rule packs is declared once, in _lib_consumer_read.source_and_example_packs
 # (tests/shared/test_rule_source_globs_declared_once.py refuses a hand-spelled
 # glob here). files_under raises on an unlisted YAML file or a missing
 # directory, so a nonzero exit here is a real fault, not "no packs".
@@ -41,7 +41,7 @@ list="$(mktemp)"
 trap 'rm -f "$list"' EXIT
 PYTHONPATH=scripts/tools python3 -c '
 import sys, _lib_consumer_read as cr
-for p in cr.RULE_PACKS.files_under("."):
+for p in cr.source_and_example_packs("."):
     sys.stdout.write(str(p) + "\0")
 ' > "$list"
 mapfile -d '' -t packs < "$list"

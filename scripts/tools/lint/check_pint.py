@@ -126,7 +126,7 @@ _PINT_ARGS = ["--offline", "-c", ".pint.hcl", "lint",
 # #5089 F4 (the blackbox pack): 577 / 569.
 # Re-measure on every PINT_VERSION bump: a pint that stops
 # parsing a file is only visible as this count dropping.
-_MIN_PINT_ENTRIES = 569
+_MIN_PINT_ENTRIES = 662
 
 # The platform pack's share of the count, and the total measured at the same time.
 # Both are needed: the pair is what keeps the floor's DETECTION WINDOW open as the
@@ -139,7 +139,7 @@ _MIN_PINT_ENTRIES = 569
 # file's own convention is to read such values back out rather than repeat them, and
 # the lockstep test does exactly that for this constant.
 _PLATFORM_PACK_ENTRIES = 42
-_PINT_ENTRIES_AT_MEASURE = 577
+_PINT_ENTRIES_AT_MEASURE = 670
 
 
 def main() -> int:

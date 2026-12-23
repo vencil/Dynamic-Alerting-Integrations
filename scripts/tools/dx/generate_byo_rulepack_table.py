@@ -100,6 +100,10 @@ def read_projected_packs() -> list:
             # is not a Rule Pack and legitimately has no row.
             continue
         name = cm["name"]
+        if name == _lib_consumer_read.CUSTOM_ALERT_RULES_CONFIGMAP[0]:
+            # Compiled from each deployment's own conf.d (`da-guard confd-split`):
+            # no pack of this repo, so no counts and no row (#5097).
+            continue
         if not name.startswith(_CM_PREFIX):
             # ⚠️ Do NOT skip silently. A mounted pack that this loop drops never
             # enters `mounted`, so the mounted-vs-counted cross-check below stays

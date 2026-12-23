@@ -81,8 +81,9 @@ Scope is a separate question from reachability (#5089): the health of hosts and
 of the cluster's own components is delegated to kube-prometheus. A leaf in a
 delegated family (`_lib_delegated_metrics.DELEGATED_FAMILIES`) is OUT-OF-SCOPE, a
 hard error even when a scrape job admits it, unless `DELEGATED_READS` names it
-with a reason; that table is exit-locked too. Rules compiled from tenants'
-`_custom_alerts` are not held to it.
+with a reason; that table is exit-locked too. The compiled custom-alerts
+example is judged by neither: nothing deploys it, and its metrics are its
+example tenants' choice.
 
 Leaf metric = consumed metric minus recording-rule names (':' or produced by
 either tree) and the two series Prometheus itself manufactures (`up`,
@@ -1304,15 +1305,11 @@ def classify(metric: str, jobs: list[dict], services: list[dict]) -> tuple[str, 
 
 # ── the gate ────────────────────────────────────────────────────────────────
 
-def _is_tenant_compiled(consumer: str) -> bool:
-    """Whether a consumer id (``<file>…::<rule>``) sits in a file compiled from
-    tenants' ``_custom_alerts``: what a tenant alerts on is the tenant's choice,
-    so the scope of the shipped packs does not bind it (#5089)."""
-    # a ConfigMap's id also names the data key: <file>:<key>::<rule>
-    where = consumer.partition("::")[0].partition(":")[0]
-    member = (_lib_consumer_read.RULE_PACKS.member(where)
-              or _lib_consumer_read.CONFIGMAP_RULES.member(where))
-    return member in _lib_consumer_read.COMPILED_PACKS
+def _is_compiled_example(consumer: str) -> bool:
+    """Whether a consumer id (``<file>::<rule>``) sits in the compiled
+    custom-alerts example (``COMPILED_EXAMPLES``). A deployment compiles its own
+    conf.d, so this repo's scrape config owes that file's metrics nothing."""
+    return consumer.startswith(_lib_consumer_read.COMPILED_EXAMPLES.directory + "/")
 
 
 def run_check(
@@ -1345,7 +1342,8 @@ def run_check(
     if delegated_reads is None:
         delegated_reads = _lib_delegated_metrics.DELEGATED_READS
 
-    leaves = leaf_metrics(consumed, outputs)
+    leaves = {m: shipped for m, by in leaf_metrics(consumed, outputs).items()
+              if (shipped := {c for c in by if not _is_compiled_example(c)})}
     classes: dict[str, tuple[str, str]] = {
         m: classify(m, jobs, services) for m in sorted(leaves)}
     counts: dict[str, int] = defaultdict(int)
@@ -1359,9 +1357,7 @@ def run_check(
     for m, (cls, reason) in classes.items():
         consumers = ", ".join(sorted(leaves[m])[:3])
         group = _lib_delegated_metrics.delegated_group(m)
-        shipped = [c for c in leaves[m] if not _is_tenant_compiled(c)]
-        if group is not None and m not in delegated_reads and shipped:
-            consumers = ", ".join(sorted(shipped)[:3])
+        if group is not None and m not in delegated_reads:
             errors.append(
                 f"OUT-OF-SCOPE: {m!r} is consumed ({consumers}) but its family "
                 f"({group}) is delegated to kube-prometheus — the shipped packs "

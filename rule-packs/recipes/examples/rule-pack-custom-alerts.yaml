@@ -1,0 +1,985 @@
+# ============================================================
+# custom-alerts Rule Pack — Tenant-authored declarative alerts
+# GENERATED from _custom_alerts declarations by
+# scripts/tools/dx/compile_custom_alerts.py — DO NOT EDIT.
+# Run `make custom-alerts-compile` after editing the conf.d `_custom_alerts` it compiles.
+# Rule count = SHAPE count (vectorized, not per-tenant; ADR-105 §4).
+# Compiler: da-guard dev
+# Custom-alert semantics: 5 (recompile a pack below the compiler's level; its rules carry an older meaning)
+# ============================================================
+groups:
+  - name: custom-alerts-normalization
+    interval: 15s
+    rules:
+      - record: custom:threshold:absence__app_heartbeat_total__absent__w10m__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="app_heartbeat_total", recipe_id="absence__app_heartbeat_total__absent__w10m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="app_heartbeat_total", recipe_id="absence__app_heartbeat_total__absent__w10m__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:present:absence__app_heartbeat_total__absent__w10m__for1m
+        expr: count by(tenant, da_cluster) (count_over_time(app_heartbeat_total[10m]) > 0)
+      # da_cluster: tenant-wide by-drops-cluster (tenant) — an absence recipe declares no clusters to expect the metric in, so present in at least one of the tenant's clusters counts as present (ADR-401 §Contract item 6)
+      - record: custom:absence__app_heartbeat_total__absent__w10m__for1m:critical:core
+        expr: |-
+          (
+            custom:threshold:absence__app_heartbeat_total__absent__w10m__for1m{severity="critical"}
+            unless on(tenant)
+            count by(tenant) (custom:present:absence__app_heartbeat_total__absent__w10m__for1m)
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:absence__service_status_code__absent__w10m__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="service_status_code", recipe_id="absence__service_status_code__absent__w10m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="service_status_code", recipe_id="absence__service_status_code__absent__w10m__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:present:absence__service_status_code__absent__w10m__for1m
+        expr: count by(tenant, da_cluster) (count_over_time(service_status_code[10m]) > 0)
+      # da_cluster: tenant-wide by-drops-cluster (tenant) — an absence recipe declares no clusters to expect the metric in, so present in at least one of the tenant's clusters counts as present (ADR-401 §Contract item 6)
+      - record: custom:absence__service_status_code__absent__w10m__for1m:critical:core
+        expr: |-
+          (
+            custom:threshold:absence__service_status_code__absent__w10m__for1m{severity="critical"}
+            unless on(tenant)
+            count by(tenant) (custom:present:absence__service_status_code__absent__w10m__for1m)
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) ((label_replace(kube_deployment_status_replicas_available{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kube_deployment_status_replicas_available{tenant!=""}))
+            -
+          sum by(tenant, da_cluster) ((label_replace(kube_deployment_status_replicas_available{tenant=""} offset 1h, "tenant", "$1", "namespace", "(.+)") or kube_deployment_status_replicas_available{tenant!=""} offset 1h)), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m"}
+      - record: custom:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m:critical:core
+        expr: |-
+          (
+            custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+            < on(tenant) group_left(name, mode)
+              custom:threshold:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m{version="default", severity="critical"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (worker_pool_ready)
+            /
+          (sum by(tenant, da_cluster) (worker_pool_ready offset 30m) > 0)
+            - 1, "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m"}
+      - record: custom:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m:warning:core
+        expr: |-
+          (
+            custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+            < on(tenant) group_left(name, mode)
+              custom:threshold:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        expr: |-
+          (
+          label_replace(min by(tenant, version, da_cluster) (
+            worker_pool_ready
+            /
+            (worker_pool_ready offset 30m >= 10)
+            - 1
+          ), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m"}
+      - record: custom:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m:warning:core
+        expr: |-
+          (
+            custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+            < on(tenant) group_left(name, mode)
+              custom:threshold:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim"})) == 1), "version", "default", "version", "^$")
+      - record: custom:fcbase:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
+        expr: |-
+          (
+          sum by(tenant, da_cluster, persistentvolumeclaim) ((label_replace(kubelet_volume_stats_available_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_available_bytes{tenant!=""}))
+            /
+          (sum by(tenant, da_cluster, persistentvolumeclaim) ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""})) > 0)
+          )
+          and on(tenant)
+            count_over_time(user_threshold{component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim"}[1h])
+      - record: custom:metric:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
+        expr: |-
+          (
+          label_replace(clamp_min(predict_linear(custom:fcbase:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim[28800s], 14400), 0)
+            and
+          custom:fcbase:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim < 0.5
+            and
+          count_over_time(custom:fcbase:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim[28800s]) > 3, "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim"}
+      - record: custom:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim:warning:core
+        expr: |-
+          (
+            custom:metric:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
+            < on(tenant) group_left(name, mode)
+              custom:threshold:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="db_pool_active_connections", recipe_id="gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="db_pool_active_connections", recipe_id="gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
+            /
+          (sum by(tenant, da_cluster) (db_pool_max_connections) > 0), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="db_pool_active_connections", recipe_id="gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m"}
+      - record: custom:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m:warning:core
+        expr: |-
+          (
+            custom:metric:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="kubelet_volume_stats_used_bytes", recipe_id="gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="kubelet_volume_stats_used_bytes", recipe_id="gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim
+        expr: |-
+          (
+          label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
+            (label_replace(kubelet_volume_stats_used_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{tenant!=""})
+            /
+            ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
+          ), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="kubelet_volume_stats_used_bytes", recipe_id="gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim"}
+      - record: custom:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim:critical:core
+        expr: |-
+          (
+            custom:metric:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim
+            > on(tenant) group_left(name, mode)
+              custom:threshold:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim{version="default", severity="critical"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="http_request_duration_seconds", recipe_id="p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="http_request_duration_seconds", recipe_id="p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m
+        expr: |-
+          (
+          label_replace(histogram_quantile(0.99,
+            sum by(le, tenant, version, da_cluster) (rate(http_request_duration_seconds_bucket[5m]))), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="http_request_duration_seconds", recipe_id="p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m"}
+      - record: custom:p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m:warning:core
+        expr: |-
+          (
+            custom:metric:p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="http_requests_total", recipe_id="rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="http_requests_total", recipe_id="rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d
+        expr: |-
+          (
+          label_replace(sum by(tenant, version, da_cluster) (rate(http_requests_total{method="POST", status=~"5.."}[5m])), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="http_requests_total", recipe_id="rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d"}
+      - record: custom:rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d:warning:core
+        expr: |-
+          (
+            custom:metric:rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d
+            > on(tenant) group_left(name, mode)
+              custom:threshold:rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:rate__mysql_global_status_slow_queries__gt__w5m__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="mysql_global_status_slow_queries", recipe_id="rate__mysql_global_status_slow_queries__gt__w5m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="mysql_global_status_slow_queries", recipe_id="rate__mysql_global_status_slow_queries__gt__w5m__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:rate__mysql_global_status_slow_queries__gt__w5m__for1m
+        expr: |-
+          (
+          label_replace(sum by(tenant, version, da_cluster) (rate(mysql_global_status_slow_queries[5m])), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="mysql_global_status_slow_queries", recipe_id="rate__mysql_global_status_slow_queries__gt__w5m__for1m"}
+      - record: custom:rate__mysql_global_status_slow_queries__gt__w5m__for1m:warning:core
+        expr: |-
+          (
+            custom:metric:rate__mysql_global_status_slow_queries__gt__w5m__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:rate__mysql_global_status_slow_queries__gt__w5m__for1m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="http_errors_total", recipe_id="ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="http_errors_total", recipe_id="ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (rate(http_errors_total[5m]))
+            /
+          (sum by(tenant, da_cluster) (rate(http_requests_total[5m])) > 0), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="http_errors_total", recipe_id="ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m"}
+      - record: custom:ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m:critical:core
+        expr: |-
+          (
+            custom:metric:ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m{version="default", severity="critical"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="payment_failed_total", recipe_id="ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="payment_failed_total", recipe_id="ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (rate(payment_failed_total[5m]))
+            /
+          (sum by(tenant, da_cluster) (rate(payment_attempts_total[5m])) > 0), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="payment_failed_total", recipe_id="ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m"}
+      - record: custom:ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m:critical:core
+        expr: |-
+          (
+            custom:metric:ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m{version="default", severity="critical"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="checkout_requests_errors_total", recipe_id="slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="checkout_requests_errors_total", recipe_id="slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:1h
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (rate(checkout_requests_errors_total[1h]))
+            /
+          (sum by(tenant, da_cluster) (rate(checkout_requests_total[1h])) > 0), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="checkout_requests_errors_total", recipe_id="slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m"}
+      - record: custom:metric:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:5m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (rate(checkout_requests_errors_total[5m]))
+            /
+          (sum by(tenant, da_cluster) (rate(checkout_requests_total[5m])) > 0), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="checkout_requests_errors_total", recipe_id="slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m"}
+      - record: custom:metric:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:6h
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (rate(checkout_requests_errors_total[6h]))
+            /
+          (sum by(tenant, da_cluster) (rate(checkout_requests_total[6h])) > 0), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="checkout_requests_errors_total", recipe_id="slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m"}
+      - record: custom:metric:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:30m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (rate(checkout_requests_errors_total[30m]))
+            /
+          (sum by(tenant, da_cluster) (rate(checkout_requests_total[30m])) > 0), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="checkout_requests_errors_total", recipe_id="slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m"}
+      - record: custom:bad:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:5m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (increase(checkout_requests_errors_total[5m])), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="checkout_requests_errors_total", recipe_id="slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m"}
+      - record: custom:bad:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:30m
+        expr: |-
+          (
+          label_replace(sum by(tenant, da_cluster) (increase(checkout_requests_errors_total[30m])), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="checkout_requests_errors_total", recipe_id="slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m"}
+      - record: custom:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:critical:core
+        expr: |-
+          (
+            custom:metric:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:1h
+            > on(tenant) group_left(name, mode)
+              custom:threshold:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m{version="default", severity="critical"}
+          )
+          and on(tenant, da_cluster)
+          (
+            custom:metric:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:5m
+            > on(tenant) group_left
+              custom:threshold:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m{version="default", severity="critical"}
+          )
+          and on(tenant, da_cluster)
+          (custom:bad:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:5m > 10)
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:warning:core
+        expr: |-
+          (
+            custom:metric:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:6h
+            > on(tenant) group_left(name, mode)
+              custom:threshold:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m{version="default", severity="warning"}
+          )
+          and on(tenant, da_cluster)
+          (
+            custom:metric:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:30m
+            > on(tenant) group_left
+              custom:threshold:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m{version="default", severity="warning"}
+          )
+          and on(tenant, da_cluster)
+          (custom:bad:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:30m > 60)
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+        expr: |-
+          (
+          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
+      - record: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
+        expr: |-
+          (
+            custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:threshold__mysql_global_status_threads_connected__gt__w5m__for1m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:threshold__mysql_semisync_master_last_errno__eq__w5m__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="mysql_semisync_master_last_errno", recipe_id="threshold__mysql_semisync_master_last_errno__eq__w5m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="mysql_semisync_master_last_errno", recipe_id="threshold__mysql_semisync_master_last_errno__eq__w5m__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:threshold__mysql_semisync_master_last_errno__eq__w5m__for1m:critical:core
+        expr: |-
+          (
+            max by(tenant, version, da_cluster, name, mode) (
+              label_replace(mysql_semisync_master_last_errno, "version", "default", "version", "^$")
+              == on(tenant) group_left(name, mode)
+                custom:threshold:threshold__mysql_semisync_master_last_errno__eq__w5m__for1m{version="default", severity="critical"}
+            )
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:threshold__order_queue_depth__gt__w5m__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="order_queue_depth", recipe_id="threshold__order_queue_depth__gt__w5m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="order_queue_depth", recipe_id="threshold__order_queue_depth__gt__w5m__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:threshold__order_queue_depth__gt__w5m__for1m
+        expr: |-
+          (
+          label_replace(max by(tenant, version, da_cluster) (order_queue_depth), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="order_queue_depth", recipe_id="threshold__order_queue_depth__gt__w5m__for1m"}
+      - record: custom:threshold__order_queue_depth__gt__w5m__for1m:warning:core
+        expr: |-
+          (
+            custom:metric:threshold__order_queue_depth__gt__w5m__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:threshold__order_queue_depth__gt__w5m__for1m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:threshold__pending_settlements__gt__w5m__for1m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="pending_settlements", recipe_id="threshold__pending_settlements__gt__w5m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="pending_settlements", recipe_id="threshold__pending_settlements__gt__w5m__for1m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:metric:threshold__pending_settlements__gt__w5m__for1m
+        expr: |-
+          (
+          label_replace(max by(tenant, version, da_cluster) (pending_settlements), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="pending_settlements", recipe_id="threshold__pending_settlements__gt__w5m__for1m"}
+      - record: custom:threshold__pending_settlements__gt__w5m__for1m:critical:core
+        expr: |-
+          (
+            custom:metric:threshold__pending_settlements__gt__w5m__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:threshold__pending_settlements__gt__w5m__for1m{version="default", severity="critical"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: custom:threshold:threshold__service_status_code__eq__w5m__for5m
+        expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="service_status_code", recipe_id="threshold__service_status_code__eq__w5m__for5m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="service_status_code", recipe_id="threshold__service_status_code__eq__w5m__for5m"})) == 1), "version", "default", "version", "^$")
+      - record: custom:threshold__service_status_code__eq__w5m__for5m:critical:core
+        expr: |-
+          (
+            max by(tenant, version, da_cluster, name, mode) (
+              label_replace(service_status_code, "version", "default", "version", "^$")
+              == on(tenant) group_left(name, mode)
+                custom:threshold:threshold__service_status_code__eq__w5m__for5m{version="default", severity="critical"}
+            )
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+  - name: custom-alerts-info
+    interval: 1m
+    rules:
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: absence__app_heartbeat_total__absent__w10m__for1m
+          severity: critical
+          recipe: absence
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: absence__service_status_code__absent__w10m__for1m
+          severity: critical
+          recipe: absence
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+          severity: critical
+          recipe: change
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+          severity: warning
+          recipe: change
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+          severity: warning
+          recipe: change
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
+          severity: warning
+          recipe: forecast
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m
+          severity: warning
+          recipe: gauge_ratio
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim
+          severity: critical
+          recipe: gauge_ratio
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m
+          severity: warning
+          recipe: p99_latency
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d
+          severity: warning
+          recipe: rate
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: rate__mysql_global_status_slow_queries__gt__w5m__for1m
+          severity: warning
+          recipe: rate
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m
+          severity: critical
+          recipe: ratio
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m
+          severity: critical
+          recipe: ratio
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m
+          severity: critical
+          recipe: slo_burn_rate
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m
+          severity: warning
+          recipe: slo_burn_rate
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+          severity: warning
+          recipe: threshold
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: threshold__mysql_semisync_master_last_errno__eq__w5m__for1m
+          severity: critical
+          recipe: threshold
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: threshold__order_queue_depth__gt__w5m__for1m
+          severity: warning
+          recipe: threshold
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: threshold__pending_settlements__gt__w5m__for1m
+          severity: critical
+          recipe: threshold
+          status: active
+      - record: custom_recipe_info
+        expr: vector(1)
+        labels:
+          recipe_id: threshold__service_status_code__eq__w5m__for5m
+          severity: critical
+          recipe: threshold
+          status: active
+  - name: custom-alerts
+    rules:
+      - alert: CustomRecipeSilent
+        expr: max by(tenant, name) (user_threshold{component="custom", mode="silent"})
+        labels:
+          severity: none
+          maintenance: page
+          alert_source: tenant
+          component: sentinel
+          tenant: '{{ $labels.tenant }}'
+          name: '{{ $labels.name }}'
+        annotations:
+          summary: Custom recipe [{{ $labels.name }}] is silent for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 處於靜默模式'
+          description: The recipe is still evaluated and visible as an ALERTS series (dashboard-only); its notifications are suppressed via inhibit, not deleted.
+          description_zh: 此自訂告警仍會評估並可於監控面板（ALERTS series）查看，通知經 inhibit 抑制而非刪除。
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_absence__app_heartbeat_total__absent__w10m__for1m
+        expr: custom:absence__app_heartbeat_total__absent__w10m__for1m:critical:core
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: absence
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'absence on app_heartbeat_total: no sample in the last 10m'
+          description_zh: 'app_heartbeat_total 的 absence: 最近 10m 內沒有樣本'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_absence__service_status_code__absent__w10m__for1m
+        expr: custom:absence__service_status_code__absent__w10m__for1m:critical:core
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: absence
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'absence on service_status_code: no sample in the last 10m'
+          description_zh: 'service_status_code 的 absence: 最近 10m 內沒有樣本'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        expr: custom:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m:critical:core
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: change
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'change on kube_deployment_status_replicas_available: changed by {{ $value | printf "%.2f" }} over the last 1h, crossing the configured threshold'
+          description_zh: 'kube_deployment_status_replicas_available 的 change: 與 1h 前相比變化了 {{ $value | printf "%.2f" }}，已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        expr: custom:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m:warning:core
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: change
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'change on worker_pool_ready: changed by {{ $value | printf "%.2f" }} (a fraction of its value 30m ago), crossing the configured threshold'
+          description_zh: 'worker_pool_ready 的 change: 與 30m 前相比變化了 {{ $value | printf "%.2f" }}（相對於當時值的比例），已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        expr: custom:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m:warning:core
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: change
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'change on worker_pool_ready: changed by {{ $value | printf "%.2f" }} (a fraction of its value 30m ago), crossing the configured threshold'
+          description_zh: 'worker_pool_ready 的 change: 與 30m 前相比變化了 {{ $value | printf "%.2f" }}（相對於當時值的比例），已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
+        expr: custom:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim:warning:core
+        for: 30m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: forecast
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'forecast on kubelet_volume_stats_available_bytes: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'kubelet_volume_stats_available_bytes 的 forecast: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m
+        expr: custom:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: gauge_ratio
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'gauge_ratio on db_pool_active_connections: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'db_pool_active_connections 的 gauge_ratio: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim
+        expr: custom:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim:critical:core
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: gauge_ratio
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'gauge_ratio on kubelet_volume_stats_used_bytes: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'kubelet_volume_stats_used_bytes 的 gauge_ratio: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m
+        expr: custom:p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: p99_latency
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'p99_latency on http_request_duration_seconds: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'http_request_duration_seconds 的 p99_latency: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d
+        expr: custom:rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: rate
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'rate on http_requests_total{method="POST", status=~"5.."}: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'http_requests_total{method="POST", status=~"5.."} 的 rate: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_rate__mysql_global_status_slow_queries__gt__w5m__for1m
+        expr: custom:rate__mysql_global_status_slow_queries__gt__w5m__for1m:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: rate
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'rate on mysql_global_status_slow_queries: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'mysql_global_status_slow_queries 的 rate: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m
+        expr: custom:ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m:critical:core
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: ratio
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'ratio on http_errors_total: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'http_errors_total 的 ratio: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m
+        expr: custom:ratio__payment_failed_total__gt__w5m__den_payment_attempts_total__for1m:critical:core
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: ratio
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'ratio on payment_failed_total: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'payment_failed_total 的 ratio: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m
+        expr: custom:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:critical:core
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: slo_burn_rate
+          component: custom
+          mode: '{{ $labels.mode }}'
+          metric_group: slo_{{ $labels.name }}
+          slo_burn: "true"
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'slo_burn_rate on checkout_requests_errors_total: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'checkout_requests_errors_total 的 slo_burn_rate: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m
+        expr: custom:slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: slo_burn_rate
+          component: custom
+          mode: '{{ $labels.mode }}'
+          metric_group: slo_{{ $labels.name }}
+          slo_burn: "true"
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'slo_burn_rate on checkout_requests_errors_total: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'checkout_requests_errors_total 的 slo_burn_rate: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+        expr: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: threshold
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'threshold on mysql_global_status_threads_connected: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'mysql_global_status_threads_connected 的 threshold: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_threshold__mysql_semisync_master_last_errno__eq__w5m__for1m
+        expr: custom:threshold__mysql_semisync_master_last_errno__eq__w5m__for1m:critical:core
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: threshold
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'threshold on mysql_semisync_master_last_errno: value {{ $value | printf "%.0f" }} matched the configured code'
+          description_zh: 'mysql_semisync_master_last_errno 的 threshold: 值 {{ $value | printf "%.0f" }} 等於設定代碼'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_threshold__order_queue_depth__gt__w5m__for1m
+        expr: custom:threshold__order_queue_depth__gt__w5m__for1m:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: threshold
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 觸發'
+          description: 'threshold on order_queue_depth: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'order_queue_depth 的 threshold: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_threshold__pending_settlements__gt__w5m__for1m
+        expr: custom:threshold__pending_settlements__gt__w5m__for1m:critical:core
+        for: 1m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: threshold
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'threshold on pending_settlements: value {{ $value | printf "%.2f" }} crossed the configured threshold'
+          description_zh: 'pending_settlements 的 threshold: 值 {{ $value | printf "%.2f" }} 已越過設定閾值'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'
+      - alert: Custom_threshold__service_status_code__eq__w5m__for5m
+        expr: custom:threshold__service_status_code__eq__w5m__for5m:critical:core
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: threshold
+          component: custom
+          mode: '{{ $labels.mode }}'
+        annotations:
+          summary: CRITICAL Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}
+          summary_zh: '{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] 達臨界 觸發'
+          description: 'threshold on service_status_code: value {{ $value | printf "%.0f" }} matched the configured code'
+          description_zh: 'service_status_code 的 threshold: 值 {{ $value | printf "%.0f" }} 等於設定代碼'
+          runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'
+          owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'
+          tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'

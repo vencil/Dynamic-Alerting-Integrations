@@ -112,7 +112,9 @@ def _rule_pack_files() -> list[Path]:
     coverage check). Any other top-level YAML there that is not declared beside the packs
     (the registry) raises ``RuleFileSourcesRefused`` naming it, so a pack named another way
     cannot escape either. The platform pack is one of them since #1595 D1a, so
-    its alerts' firing coverage is baselined like any other pack's."""
+    its alerts' firing coverage is baselined like any other pack's. The compiled
+    custom-alert example is not: nothing deploys it, and what a recipe kind's
+    alert does is tested per kind (tests/rulepacks/test_vm_alert_parity.py)."""
     return _lib_consumer_read.rule_pack_files(_RULE_PACKS)
 
 

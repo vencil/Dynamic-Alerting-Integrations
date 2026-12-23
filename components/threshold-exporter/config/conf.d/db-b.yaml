@@ -27,7 +27,7 @@ tenants:
       repeat_interval: "4h"
     # v2.9.0 Custom Alerts (ADR-105 §3, #741): tenant-authored declarative
     # alerts via platform recipes — never write PromQL. The compiler vectorizes
-    # these into rule-pack-custom-alerts.yaml; the exporter emits the matching
+    # these into Prometheus rules (make configmap-assemble); the exporter emits the matching
     # user_threshold{component="custom",...} series so the rules join real data.
     _custom_alerts:
       # threshold (page): MariaDB connection count climbing toward the cap.

@@ -1280,8 +1280,7 @@ def test_an_unscraped_delegated_metric_is_told_as_scope_not_as_unknown_source():
 def test_the_scope_does_not_bind_rules_compiled_from_tenant_alerts():
     jobs, services = gate.load_repo_jobs(), gate.load_repo_services()
     metric = "kube_node_spec_unschedulable"
-    tenant = {"rule-packs/rule-pack-custom-alerts.yaml::custom:metric:x",
-              "k8s/03-monitoring/configmap-rules-custom-alerts.yaml::custom:metric:x"}
+    tenant = {"rule-packs/recipes/examples/rule-pack-custom-alerts.yaml::custom:metric:x"}
     for path in (c.partition("::")[0] for c in tenant):
         assert (Path(__file__).resolve().parents[2] / path).is_file(), path
     assert _check({metric: tenant}, jobs, services)["errors"] == []
@@ -1289,8 +1288,6 @@ def test_the_scope_does_not_bind_rules_compiled_from_tenant_alerts():
                     jobs, services)["errors"]
     assert len(errors) == 1 and errors[0].startswith("OUT-OF-SCOPE"), errors
     assert "rule-pack-kubernetes" in errors[0] and "custom-alerts" not in errors[0]
-    keyed = "k8s/03-monitoring/configmap-rules-custom-alerts.yaml:custom-alerts.yml::custom:metric:x"
-    assert _check({metric: {keyed}}, jobs, services)["errors"] == []
     alike = "rule-packs/rule-pack-foo-custom-alerts.yaml::A"
     assert _check({metric: {alike}}, jobs, services)["errors"], alike
 

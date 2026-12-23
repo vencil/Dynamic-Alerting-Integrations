@@ -25,6 +25,10 @@ Checks (per configmap-rules-*.yaml):
      MUST NOT be projected with `optional: true` — an optional source whose
      ConfigMap is missing projects nothing and Prometheus starts anyway, so
      Silent Mode or `TenantExporterAbsent` would vanish without an error.
+  5. every ConfigMap the volume projects MUST be one of these files', or the
+     compiled custom-alert rules' (`da-guard confd-split` writes it from the
+     deployment's own conf.d; checks 1-3 apply to it too, and its source MUST
+     be `optional: true`).
 
 Exit codes: 0 ok / 1 violation / 2 caller error (see _lib_exitcodes).
 
@@ -49,16 +53,6 @@ import _lib_pack_catalog  # noqa: E402  (which packs are required)
 MONITOR_DIR = Path(_lib_consumer_read.CONFIGMAP_RULES.directory)
 DEPLOYMENT = MONITOR_DIR / "deployment-prometheus.yaml"
 RULES_VOLUME_NAME = "rules"
-
-# `configmap-rules-custom-*.yaml` are tenant/customer-managed packs (the compiled
-# custom-alerts pack, a customer's own), NOT platform gold-standard packs — the
-# deployment projected volume is a hand-maintained list of platform packs only;
-# custom packs are mounted/applied by the customer or compiled dynamically (ADR-403).
-# migrate-rule's migrated rules are not a ConfigMap of this tree at all: the
-# customer's own Prometheus loads them (#4226). They are out of scope for the
-# "platform forgot to mount a new gold-standard pack" guard this lint enforces.
-# The pack-name prefix: the file name around it is the declaration's (#3471).
-CUSTOMER_MANAGED_PACK_PREFIX = "custom-"
 
 # Prometheus loads rules via `rule_files: /etc/prometheus/rules/*.yml`
 # (configmap-prometheus.yaml:33). A projected `path:` (or, for whole-ConfigMap
@@ -87,10 +81,7 @@ def configmap_rule_packs(monitor_dir: Path) -> Dict[str, Set[str]]:
     # (`CONFIGMAP_RULES`, configmap-rules-*.yaml|yml; an undeclared YAML in
     # the directory raises `SourcesUnlisted`, named).
     source = _lib_consumer_read.CONFIGMAP_RULES
-    paths = [path for path in source.files_in(monitor_dir)
-             # customer-managed, not in the platform gold-standard mount list
-             if not source.member(path).startswith(CUSTOMER_MANAGED_PACK_PREFIX)]
-    for path, docs in _lib_consumer_read.kubernetes_documents_of(paths).items():
+    for path, docs in _lib_consumer_read.kubernetes_documents_of(source.files_in(monitor_dir)).items():
         for i, doc in enumerate(docs, start=1):   # each a Kubernetes object (#3426)
             if doc["kind"] != "ConfigMap":
                 continue
@@ -170,6 +161,19 @@ def check_required_not_optional(required: Set[str], optional: Set[str]) -> List[
     ]
 
 
+def compiled_rules_problems(mounts: Dict[str, Dict[str, str]], optional: Set[str]) -> List[str]:
+    """The compiled custom-alert rules' ConfigMap (`CUSTOM_ALERT_RULES_CONFIGMAP`)
+    must be mounted `optional: true`: no file of this tree holds it (each
+    deployment writes its own), so a deployment before its first
+    `configmap-assemble` has none and Prometheus must still start."""
+    name, _key = _lib_consumer_read.CUSTOM_ALERT_RULES_CONFIGMAP
+    if name in mounts and name not in optional:
+        return [f"ConfigMap '{name}' is written by `da-guard confd-split`, not by this tree, but its "
+                f"source is not `optional: true` → Prometheus does not start until it exists. "
+                f"Add `optional: true`."]
+    return []
+
+
 def check(packs: Dict[str, Set[str]], mounts: Dict[str, Set[str]]) -> List[str]:
     """Return a list of human-readable violation strings (empty = ok).
 
@@ -178,6 +182,12 @@ def check(packs: Dict[str, Set[str]], mounts: Dict[str, Set[str]]) -> List[str]:
     """
     violations: List[str] = []
 
+    for name in sorted(set(mounts) - set(packs)):
+        violations.append(
+            f"'{RULES_VOLUME_NAME}' projects ConfigMap '{name}', which no configmap-rules-*.yaml "
+            f"defines → it projects nothing, or keeps the pod from starting. Remove the source or "
+            f"add the ConfigMap."
+        )
     for name, data_keys in sorted(packs.items()):
         if name not in mounts:
             violations.append(
@@ -241,7 +251,9 @@ def main(argv: List[str] | None = None) -> int:
     try:
         packs = configmap_rule_packs(monitor_dir)
         mounts = deployment_mounts(deployment)
-        violations = check(packs, mounts)
+        name, key = _lib_consumer_read.CUSTOM_ALERT_RULES_CONFIGMAP
+        violations = check({**packs, name: {key}}, mounts)
+        violations += compiled_rules_problems(mounts, optional_mounts(deployment))
         violations += check_required_not_optional(
             required_pack_configmaps(_lib_pack_catalog.load_pack_catalog()),
             optional_mounts(deployment))

@@ -48,7 +48,7 @@ def compiled_pack(tmp_path_factory, da_guard_binary):
         mp.setenv("DA_GUARD_BINARY", da_guard_binary)
         pack = cc.build_pack(_EXAMPLES)
     (workdir / "rule-pack-custom-alerts.yaml").write_text(
-        cc._render(pack.groups), encoding="utf-8"
+        cc._render(pack.rules_yaml), encoding="utf-8"
     )
     return workdir
 
@@ -85,7 +85,7 @@ def test_adversarial_selector_value_compiles_to_valid_promql(tmp_path, compiled_
         'selectors: {path: \'a"b\'}, op: ">", window: 5m, threshold: "1:warning"}\n',
         encoding="utf-8")
     pack = cc.build_pack(confd)
-    rendered = cc._render(pack.groups)
+    rendered = cc._render(pack.rules_yaml)
     assert 'path="a\\"b"' in rendered          # the " is escaped, stays inside the literal
     out = tmp_path / "rule-pack-custom-alerts.yaml"
     out.write_text(rendered, encoding="utf-8")
@@ -116,7 +116,7 @@ def test_one_tenants_two_alerts_of_one_shape_leave_the_shared_rule_working(tmp_p
         f"tenants:\n  tb:\n    _custom_alerts:\n      - {{{thr}, name: c, threshold: '5:warning'}}\n",
         encoding="utf-8")
     pack = cc.build_pack(confd)
-    (tmp_path / "pack.yaml").write_text(cc._render(pack.groups), encoding="utf-8")
+    (tmp_path / "pack.yaml").write_text(cc._render(pack.rules_yaml), encoding="utf-8")
 
     def label_set(labels: dict) -> str:
         return "{" + ",".join(f'{k}="{v}"' for k, v in sorted(labels.items())) + "}"
@@ -169,7 +169,7 @@ def test_forecast_raw_mode_is_judged_per_cluster(tmp_path, da_guard_env):
         "      - {recipe: forecast, name: backlog_will_overflow, metric: queue_backlog, "
         "op: '>', horizon: 1h, threshold: '1000:warning'}\n", encoding="utf-8")
     pack = cc.build_pack(confd)
-    (tmp_path / "pack.yaml").write_text(cc._render(pack.groups), encoding="utf-8")
+    (tmp_path / "pack.yaml").write_text(cc._render(pack.rules_yaml), encoding="utf-8")
     bases = [r["record"] for g in pack.groups for r in g["rules"]
              if r.get("record", "").startswith("custom:fcinst:")]
     assert len(bases) == 1, bases
@@ -229,7 +229,7 @@ def test_metric_side_series_grow_with_declarations_not_emitters(tmp_path, da_gua
             "      - {recipe: slo_burn_rate, name: c, metric: app_err_total, "
             "denominator_metric: app_req_total, objective: '99.9'}\n", encoding="utf-8")
     pack = cc.build_pack(confd)
-    (tmp_path / "pack.yaml").write_text(cc._render(pack.groups), encoding="utf-8")
+    (tmp_path / "pack.yaml").write_text(cc._render(pack.rules_yaml), encoding="utf-8")
     served = tv.load_served_tree(confd).tenants
 
     series = []
@@ -280,7 +280,7 @@ def test_a_split_absence_reads_every_cluster(tmp_path, da_guard_env):
     packs = tmp_path / "packs"
     packs.mkdir()
     (packs / "rule-pack-custom-alerts.yaml").write_text(
-        cc._render(cc.build_pack(_EXAMPLES).groups), encoding="utf-8")
+        cc._render(cc.build_pack(_EXAMPLES).rules_yaml), encoding="utf-8")
     assert split.process_rule_packs(str(packs), str(tmp_path))["status"] == "success"
     rid = "absence__app_heartbeat_total__absent__w10m__for1m"
     threshold = ('user_threshold{component="custom", metric="app_heartbeat_total", '

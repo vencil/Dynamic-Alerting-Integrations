@@ -367,6 +367,11 @@ NOT_IN_MATRIX: dict[str, str] = {
                                              "needs helm, and reads its tree through "
                                              "the generator and da-guard, which have their own rows"),
     "tools/ops/generate_rule_pack_split.py": "splits rule packs; reads no conf.d",
+    # These three name conf.d where they say who compiles the custom-alert rules (#5097).
+    "tools/dx/generate_byo_rulepack_table.py": "reads the Prometheus Deployment's mounts; reads no conf.d",
+    "tools/dx/generate_rule_pack_readme.py": "reads rule packs and the pack catalog; reads no conf.d",
+    "tools/lint/check_configmap_mount_completeness.py": ("reads the rule ConfigMaps and the Prometheus "
+                                                         "Deployment of k8s/03-monitoring; reads no conf.d"),
     # #3572: neither emits AlertmanagerConfig any more, so neither reads a
     # conf.d; their --config-dir is refused (rc 2) with the routing remedy
     # (tests/ops/test_operator_routing_single_renderer.py).

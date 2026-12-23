@@ -262,10 +262,13 @@ jobs:
 
       - name: Lint custom rules (deny-list + required labels)
         run: |
-          python scripts/tools/ops/lint_custom_rules.py \
-            --rule-pack-dir rule-packs/ \
-            --policy .github/custom-rule-policy.yaml \
-            --ci
+          # The second directory is the custom-alert compiler's example output.
+          for dir in rule-packs/ rule-packs/recipes/examples/; do
+            python scripts/tools/ops/lint_custom_rules.py \
+              --rule-pack-dir "$dir" \
+              --policy .github/custom-rule-policy.yaml \
+              --ci
+          done
 
       - name: RETIRE-ordering gate (#869 — no K8s-target delete with conf.d _metadata残留)
         # Unfiltered over HEAD (the pre-commit mirror's path filter can miss
@@ -518,10 +521,10 @@ jobs:
       - name: "ConfigMap mount completeness (#869 dead-rule guard)"
         run: bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_configmap_mount_completeness.py --ci
 
-      # #741 S3b: the pack is compiled from conf.d _custom_alerts (fix: `make
+      # #741 S3b: the example is compiled from the conf.d beside it (fix: `make
       # custom-alerts-compile`); the compiler reads da-guard served-values (#3042).
-      - name: "Custom-alert pack matches live conf.d source (HARD gate — #741 S3b)"
-        run: bash scripts/ops/with_da_binaries.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
+      - name: "Compiled custom-alerts example matches its conf.d (HARD gate — #741 S3b)"
+        run: bash scripts/ops/with_da_binaries.sh python scripts/tools/dx/compile_custom_alerts.py --check --config-dir rule-packs/recipes/examples/conf.d
 
       # #3679: the runtime canary's rules are the same compiler's output; fix:
       # `make runtime-canary-compile`.
@@ -532,7 +535,7 @@ jobs:
       # the generated pack so invalid tenant PromQL cannot reach the shared rule file.
       # The primary guard is custom_alert.go's charset validation.
       - name: "Custom-alert generated pack is valid PromQL (SEC-AUDIT #741 F1 backstop)"
-        run: promtool check rules rule-packs/rule-pack-custom-alerts.yaml
+        run: promtool check rules rule-packs/recipes/examples/rule-pack-custom-alerts.yaml
 
       # #3229: generated from pkg/config/recipe_contract.json; fix: `make recipe-contract`.
       - name: "recipe copies match recipe_contract.json (HARD gate — #3229)"

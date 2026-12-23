@@ -1553,7 +1553,7 @@ repos:
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/runtime-canary\.(compiled|meta)\.rules\.yaml|scripts/tools/lint/check_metadata_annotations\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/(?:recipes/examples/)?rule-pack-.*\.ya?ml|tests/rulepacks/runtime-canary\.(compiled|meta)\.rules\.yaml|scripts/tools/lint/check_metadata_annotations\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         # No rule may join tenant_metadata_info (arithmetic / comparison match,
         # either side, any label list): a join made runbook_url/owner/tier part
         # of the alert's identity, and threshold-exporter's replicas briefly
@@ -1643,7 +1643,7 @@ repos:
         files: '^components/tenant-api/.*\.go$|^scripts/tools/lint/(check_tenant_api_comment_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
 
       - id: custom-alerts-compile-check
-        name: "#741 S3b: rule-pack-custom-alerts.yaml must match the live conf.d _custom_alerts source"
+        name: "#741 S3b: the compiled custom-alerts example must match its conf.d"
         # #3229: the pack is da-guard compile-custom-alerts', so the wrapper
         # builds .build/da-guard as for retire-drift-check; the Go module, the
         # reader and the wrapper itself are in `files:` because they change
@@ -1652,11 +1652,11 @@ repos:
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/compile_custom_alerts.py --check --config-dir rule-packs/recipes/examples/conf.d
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-custom-alerts\.yaml|components/threshold-exporter/config/conf\.d/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^(rule-packs/recipes/examples/.*\.ya?ml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: runtime-canary-compile-check
         name: "#3679: runtime canary's compiled rules must match its recipe through the real compiler"
@@ -1693,10 +1693,6 @@ repos:
         # This blocks that order. Fix: remove the conf.d declaration first (or
         # in the same PR). NOTE the files: path filter can miss some PRs (e.g. a
         # delete-only diff) — the CI mirror in ci.yml runs unfiltered over HEAD.
-        # The deployed custom-alert pack is COMPILED from the live conf.d
-        # _custom_alerts (NOT hand-edited). Edit a tenant's _custom_alerts but
-        # forget to recompile → this fails locally before CI. Fix:
-        # `make custom-alerts-compile`, then commit pack + configmap + operator.
 
       - id: recipe-contract-check
         name: "#3229: recipe copies must match pkg/config/recipe_contract.json"
@@ -2070,7 +2066,7 @@ repos:
         # warns about — an edit that never runs the gate. (CI runs it with
         # `--all-files`, so the gap was local-only — and local is where it
         # is supposed to be cheap to find out.)
-        files: ^(k8s/.*\.ya?ml|rule-packs/rule-pack-.*\.ya?ml|scripts/tools/(ops/generate_rule_pack_split|lint/check_scrape_reachability|_lib_(consumer_read|delegated_metrics|metric_sources))\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/cmd/da-crdecode/.*)$
+        files: ^(k8s/.*\.ya?ml|rule-packs/(?:recipes/examples/)?rule-pack-.*\.ya?ml|scripts/tools/(ops/generate_rule_pack_split|lint/check_scrape_reachability|_lib_(consumer_read|delegated_metrics|metric_sources))\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/cmd/da-crdecode/.*)$
 
       - id: changelog-tag-parity
         name: "CHANGELOG + archive release headings match the v* platform tags and dates (#4294, #4396)"
@@ -2290,7 +2286,7 @@ repos:
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|scripts/tools/lint/check_cluster_identity\.py|scripts/tools/_lib_metric_sources\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^(rule-packs/(?:recipes/examples/)?rule-pack-.*\.ya?ml|scripts/tools/lint/check_cluster_identity\.py|scripts/tools/_lib_metric_sources\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: rulepack-derived-check
         name: "rule-pack maintenance label → clause (every tenant alert's `maintenance: mute|page` decides its PromQL clause; #3309)"
@@ -2304,7 +2300,7 @@ repos:
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|scripts/tools/dx/generate_rulepack_derived\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^(rule-packs/(?:recipes/examples/)?rule-pack-.*\.ya?ml|scripts/tools/dx/generate_rulepack_derived\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: orphan-recordings-check
         name: "orphan recording rules — every record must have a consumer across trees/dashboards/observed-map (TRK-339 WS2a / #1200)"
@@ -2324,7 +2320,7 @@ repos:
         # grandfathered orphans are INFO (dispositions tracked in #1204).
         # or-masking (WS2a S2) is deliberately NOT gated — heuristic, stays a
         # periodic script (see the lint docstring).
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|k8s/03-monitoring/(configmap-rules-.*\.ya?ml|configmap-grafana-.*\.ya?ml|.*\.json)|try-local/grafana/dashboards/.*\.json|scripts/tools/ops/metric_observed_map\.yaml|scripts/tools/lint/check_orphan_recordings\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/(?:recipes/examples/)?rule-pack-.*\.ya?ml|k8s/03-monitoring/(configmap-rules-.*\.ya?ml|configmap-grafana-.*\.ya?ml|.*\.json)|try-local/grafana/dashboards/.*\.json|scripts/tools/ops/metric_observed_map\.yaml|scripts/tools/lint/check_orphan_recordings\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
       - id: metric-group-pairs-check
         name: "metric_group upgrade pairs — X/XCritical must share the severity-dedup label (TRK-339 WS2a / #1200; bug #1199)"

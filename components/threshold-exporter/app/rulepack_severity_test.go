@@ -61,6 +61,7 @@ func TestRulePackSeveritySelectorsAreTheThresholdSeverities(t *testing.T) {
 	// globDeclared); a family that matches nothing is fatal.
 	for _, family := range [][]string{
 		{"rule-packs/rule-pack-*.yaml", "rule-packs/rule-pack-*.yml"},
+		{"rule-packs/recipes/examples/rule-pack-*.yaml", "rule-packs/recipes/examples/rule-pack-*.yml"},
 		{"k8s/03-monitoring/configmap-rules-*.yaml", "k8s/03-monitoring/configmap-rules-*.yml"},
 	} {
 		got := globDeclared(t, root, family...)

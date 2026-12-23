@@ -914,7 +914,7 @@ func TestConfdSplit_AFailedWriteLeavesNoDirectoryItMade(t *testing.T) {
 	failing(splitValuesFile)
 	out = filepath.Join(t.TempDir(), "made", "split")
 	rc, _, errOut = runCmd(t, "", confdSplitCmd, "--config-dir", root, "--out-dir", out)
-	if rc != exitCallerErr || !strings.Contains(errOut, "was written") {
+	if rc != exitCallerErr || !strings.Contains(errOut, "already written: "+filepath.Join(out, splitManifestFile)) {
 		t.Fatalf("values write failed: rc=%d %s", rc, errOut)
 	}
 	if _, err := os.Stat(filepath.Join(out, splitManifestFile)); err != nil {

@@ -64,9 +64,9 @@ defaults:
 # image 預設自動解析為 ghcr.io/vencil/threshold-exporter:v<appVersion>（published、可拉取）。
 # chart 不產生 conf.d 的 ConfigMap（ADR-207）：先把 conf.d 切成不可變的 ConfigMap 切片並套用，
 # 再把列出切片的 values.yaml 交給 helm；--out-dir 不能放在 conf.d 裡面。
-da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
 kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -   # 已存在也不報錯
-kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
+kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter ./helm/threshold-exporter/ \
   -n monitoring -f .build/threshold-config/values.yaml
 # 驗證副本運行
