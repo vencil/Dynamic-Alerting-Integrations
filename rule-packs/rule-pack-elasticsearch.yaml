@@ -169,7 +169,7 @@ groups:
       - alert: ElasticsearchClusterRed
         expr: |
           tenant:es_cluster_health:status == 2
-        for: 30s
+        for: 1m
         labels:
           severity: critical
           maintenance: page

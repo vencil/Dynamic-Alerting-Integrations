@@ -88,9 +88,9 @@ tests:
           - labels: 'tenant:mysql_connection_usage:percent{tenant="t-maint"}'
             value: 95
 
-      # for: 30s → firing by 2m. Only the tenants above their tier fire.
+      # for: 2m → firing by 3m. Only the tenants above their tier fire.
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"MariaDBHighConnections|MariaDBHighConnectionsCritical"})
-        eval_time: 2m
+        eval_time: 3m
         exp_samples:
           - labels: '{alertname="MariaDBHighConnections", tenant="t-skew"}'
             value: 1

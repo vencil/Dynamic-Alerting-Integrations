@@ -57,7 +57,7 @@ groups:
         labels: {severity: warning}
       - alert: DB2HighDeadlockRate
         expr: increase(db2_deadlocks_total[5m]) > 5
-        for: 1m
+        for: 2m
         labels: {severity: warning}
       - alert: DB2HighLockWaitTime
         expr: rate(db2_lock_wait_time_seconds_total[5m]) > 10

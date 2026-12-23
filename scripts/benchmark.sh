@@ -413,8 +413,8 @@ for f in files:
   PACKS_QUERY='count(count by(pack) (label_replace(prometheus_rule_group_rules, "pack", "$1", "rule_group", ".*/(.+)-(?:recording|alert)[.]yml;.*")))'
 
   # --- Measure with every pack loaded ---
-  SC_ALL_PACKS=$(prom_scalar "${PACKS_QUERY}")
   sleep 20  # ensure stable eval metrics
+  SC_ALL_PACKS=$(prom_scalar "${PACKS_QUERY}")
   SC_ALL_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
   SC_ALL_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
   SC_ALL_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
@@ -853,6 +853,7 @@ data = {
     'user_threshold_series': int('${UL_UT_SERIES_AFTER}'),
     'active_series': int(float('${UL_ACTIVE_SERIES_AFTER}')) if '${UL_ACTIVE_SERIES_AFTER}' != '0' else None
   } if '${UL_STATUS}' != 'skipped' else None,
+  'scaling_curve_status': '${SC_STATUS}',
   'scaling_curve': json.loads('${SC_DATA}') if '${SC_STATUS}' != 'skipped' else None,
   'routing_bench': json.loads('${RB_DATA}') if '${RB_STATUS}' != 'skipped' else None,
   'alertmanager_bench': {

@@ -20,6 +20,120 @@
 # on an entry that excused nothing.
 
 [[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-clickhouse.yaml"
+match = "- alert: ClickHouseRejectedConnections"
+reason = "the condition is a 5m or longer window over events that already happened: waiting only delays the notification"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-clickhouse.yaml"
+match = "- alert: ClickHouseRejectedInserts"
+reason = "the condition is a 5m or longer window over events that already happened: waiting only delays the notification"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-clickhouse.yaml"
+match = "- alert: ClickHouseReplicatedDataLoss"
+reason = "data is already lost and the condition holds for 1h (max_over_time): waiting only delays the notification"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-db2.yaml"
+match = "- alert: DB2DatabaseDown"
+reason = "the expression already requires 90s without a successful liveness query"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-kubernetes.yaml"
+match = "- alert: ContainerCrashLoop"
+reason = "before the third restart only the waiting state shows the loop, and only for part of each cycle: a longer wait would delay the first notification"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-kubernetes.yaml"
+match = "- alert: ContainerImagePullFailure"
+reason = "the reason alternates between ImagePullBackOff and ErrImagePull, which this alert does not read: a longer wait would restart with every retry"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-kubernetes.yaml"
+match = "- alert: ContainerOOMKilledCritical"
+reason = "the critical twin of ContainerOOMKilled: three kills within 1h already happened"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-kubernetes.yaml"
+match = "Container OOM-killed in"
+reason = "a kill counted over 1h already happened: waiting only delays the notification"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-mariadb.yaml"
+match = "- alert: MariaDBRecentRestart"
+reason = "an event: the uptime is below 5 minutes for 5 minutes only, severity info"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-mongodb.yaml"
+match = "- alert: MongoDBElection"
+reason = "an event: compares the election term with 10 minutes ago"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-operational.yaml"
+match = "- alert: TenantConfigEvent"
+reason = "an event: a timed setting has expired, which cannot flap"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-operational.yaml"
+match = "- alert: TenantSeverityDedupEnabled"
+reason = "shows a tenant setting and notifies nobody"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-operational.yaml"
+match = "- alert: TenantSilentCritical"
+reason = "an inhibition source that notifies nobody: a wait would let the notifications it mutes through"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-operational.yaml"
+match = "- alert: TenantSilentWarning"
+reason = "an inhibition source that notifies nobody: a wait would let the notifications it mutes through"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-oracle.yaml"
+match = "- alert: OracleDatabaseDown"
+reason = "the expression already requires 90s without a successful liveness query"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-postgresql.yaml"
+match = "- alert: PostgreSQLRecentRestart"
+reason = "an event: the uptime is below 5 minutes for 5 minutes only, severity info"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-postgresql.yaml"
+match = "- alert: PostgreSQLRoleChanged"
+reason = "an event: compares the role with 5 minutes ago"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-redis.yaml"
+match = "- alert: RedisOOMRejectingWrites"
+reason = "the condition is a 5m or longer window over events that already happened: waiting only delays the notification"
+
+[[exemption]]
+lint = "alert-for-floor"
+path = "rule-packs/rule-pack-redis.yaml"
+match = "- alert: RedisRejectedConnections"
+reason = "the condition is a 5m or longer window over events that already happened: waiting only delays the notification"
+
+[[exemption]]
 lint = "changelog-tag-parity"
 path = "CHANGELOG-archive.md"
 match = "## [v0.13.0]"

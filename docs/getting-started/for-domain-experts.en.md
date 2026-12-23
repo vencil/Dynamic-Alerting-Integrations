@@ -73,7 +73,7 @@ When threshold-exporter emits a tenant threshold, it splits the key at the first
     )
     unless on(tenant)
     (user_state_filter{filter="maintenance"} == 1)
-  for: 30s
+  for: 2m
   labels:
     severity: warning
     maintenance: mute

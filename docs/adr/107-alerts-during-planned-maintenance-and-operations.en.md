@@ -64,23 +64,23 @@ This label is the only place where "does maintenance hold it back" is decided; t
 
 ### Example: which alerts a planned MariaDB operation hits
 
-The table is taken from `rule-pack-mariadb.yaml` and `rule-pack-liveness.yaml`; "In maintenance" is each alert's `maintenance` label.
+The table is taken from `rule-pack-mariadb.yaml` and `rule-pack-liveness.yaml`; "In maintenance" is each alert's `maintenance` label. How long each alert waits before it fires is the `for` column of the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md).
 
-| Alert | Severity | `for` | In maintenance | Hit by |
-|---|---|---|---|---|
-| `MariaDBDown` | warning | 15s | mute | anything that stops mysqld |
-| `MariaDBRecentRestart` | info | 0s | mute | a restart |
-| `MariaDBSemiSyncDegraded` | warning | 2m | mute | touching a replica |
-| `MariaDBReplicationLag` | warning | 30s | mute | restore, resync |
-| `MariaDBReplicationLagCritical` | critical | 30s | mute | restore, resync |
-| `MariaDBClusterDown` | critical | 30s | page | all instances down |
-| `MariaDBNoPrimary` | critical | 2m | page | switching the primary |
-| `MariaDBSemiSyncReplicasGone` | critical | 1m | page | killing the only semi-sync replica |
-| `MariaDBReplicaIOThreadDown` | critical | 1m | page | `STOP SLAVE`, repointing |
-| `MariaDBReplicaSQLThreadDown` | critical | 1m | page | same as above |
-| `TenantExporterAbsent` | critical | 3m | page | every exporter of a declared kind absent for more than 3 minutes |
+| Alert | Severity | In maintenance | Hit by |
+|---|---|---|---|
+| `MariaDBDown` | warning | mute | anything that stops mysqld |
+| `MariaDBRecentRestart` | info | mute | a restart |
+| `MariaDBSemiSyncDegraded` | warning | mute | touching a replica |
+| `MariaDBReplicationLag` | warning | mute | restore, resync |
+| `MariaDBReplicationLagCritical` | critical | mute | restore, resync |
+| `MariaDBClusterDown` | critical | page | all instances down |
+| `MariaDBNoPrimary` | critical | page | switching the primary |
+| `MariaDBSemiSyncReplicasGone` | critical | page | killing the only semi-sync replica |
+| `MariaDBReplicaIOThreadDown` | critical | page | `STOP SLAVE`, repointing |
+| `MariaDBReplicaSQLThreadDown` | critical | page | same as above |
+| `TenantExporterAbsent` | critical | page | every exporter of a declared kind absent |
 
-So "killing one replica pod pages nobody" holds only without semi-sync: in a topology with a single semi-sync replica, killing it is, one minute later, a critical that pages during maintenance too. The two replica-thread criticals are deliberately not silenced by maintenance: the comment next to the rules says that a stopped replication thread erodes the durability of asynchronous replication, and a planned `STOP SLAVE` goes through an Alertmanager silence.
+So "killing one replica pod pages nobody" holds only without semi-sync: in a topology with a single semi-sync replica, killing it soon raises a critical that pages during maintenance too. The two replica-thread criticals are deliberately not silenced by maintenance: the comment next to the rules says that a stopped replication thread erodes the durability of asynchronous replication, and a planned `STOP SLAVE` goes through an Alertmanager silence.
 
 ## Context
 
@@ -96,7 +96,7 @@ So the first question: during a clean `kubectl drain`, which alerts actually fir
 | Threshold alerts (e.g. too many connections) | depends on load | per alert label |
 | Tenant custom alerts | depends on the declaration | `mute` (the compiler always writes the exclusion) |
 | `TenantExporterAbsent` (critical) | the node of a single-instance exporter is drained and the exporter is not up elsewhere within 3 minutes → **yes** | `page` |
-| `PostgreSQLDown`, `RedisDown`, `OracleDatabaseDown`, `DB2DatabaseDown` (critical, `for: 15s`) | the database instance is drained while its exporter still reports → **yes** | `page` |
+| `PostgreSQLDown`, `RedisDown`, `OracleDatabaseDown`, `DB2DatabaseDown` (critical) | the database instance is drained while its exporter still reports → **yes** | `page` |
 
 Two cases in the table cannot be held back. The last row is the engines whose severities have not been changed yet; before a planned drain, create an Alertmanager silence yourself. The other is `TenantExporterAbsent` × a single-instance exporter. That alert is evaluated once for every exporter kind the tenant declares in `_expected_exporters` (an entry written `kind@cluster` is evaluated per cluster, but only when the exporter's presence series carry `da_cluster`; without it, any exporter of that kind answering counts for every declared cluster), and fires when no exporter of a kind answers. It is deliberately `page`, because "not one exporter of this kind is answering" can be a real outage inside a maintenance window too. With HA exporters, draining one node leaves other replicas answering, and the alert does not fire.
 

@@ -150,6 +150,7 @@ lang: zh
 | `check_admin_config_schema.py` | validate tenant-api admin meta-config YAML against JSON Schemas. |
 | `check_adr_section_refs.py` | an ADR section reference must name a section that exists. |
 | `check_ai_file_refs.py` | AI-file reference gate — product docs cite no agent file, product code cites no agent-file rule (#5041). |
+| `check_alert_for_floor.py` | Alert `for` floor: a tenant alert waits at least 1m, one that reads a tenant threshold at least 2m (#5089). |
 | `check_aria_references.py` | Static JSX ARIA reference closure validator (Phase .a0 Day 5 verification). |
 | `check_bat_ascii_purity.py` | - L1 guard for pitfall #45 (CJK-in-.bat). |
 | `check_bilingual_annotations.py` | check_bilingual_annotations.py |

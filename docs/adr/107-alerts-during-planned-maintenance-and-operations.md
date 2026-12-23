@@ -70,23 +70,23 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 
 ### 範例：一次 MariaDB 計畫性作業會打中哪些告警
 
-下表取自 `rule-pack-mariadb.yaml` 與 `rule-pack-liveness.yaml`；「維護期間」是每條告警的 `maintenance` 標籤。
+下表取自 `rule-pack-mariadb.yaml` 與 `rule-pack-liveness.yaml`；「維護期間」是每條告警的 `maintenance` 標籤。每條告警要等多久才響，見[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)的 `for` 欄。
 
-| 告警 | 嚴重度 | `for` | 維護期間 | 會被哪類作業打中 |
-|---|---|---|---|---|
-| `MariaDBDown` | warning | 15s | mute | 任何讓 mysqld 停的動作 |
-| `MariaDBRecentRestart` | info | 0s | mute | 重啟 |
-| `MariaDBSemiSyncDegraded` | warning | 2m | mute | 動 replica |
-| `MariaDBReplicationLag` | warning | 30s | mute | 還原、重新同步 |
-| `MariaDBReplicationLagCritical` | critical | 30s | mute | 還原、重新同步 |
-| `MariaDBClusterDown` | critical | 30s | page | 全部實例停機 |
-| `MariaDBNoPrimary` | critical | 2m | page | 切換 primary |
-| `MariaDBSemiSyncReplicasGone` | critical | 1m | page | 殺掉唯一的 semi-sync replica |
-| `MariaDBReplicaIOThreadDown` | critical | 1m | page | `STOP SLAVE`、重新指向 |
-| `MariaDBReplicaSQLThreadDown` | critical | 1m | page | 同上 |
-| `TenantExporterAbsent` | critical | 3m | page | 租戶宣告的某一種 exporter 全部缺席超過 3 分鐘 |
+| 告警 | 嚴重度 | 維護期間 | 會被哪類作業打中 |
+|---|---|---|---|
+| `MariaDBDown` | warning | mute | 任何讓 mysqld 停的動作 |
+| `MariaDBRecentRestart` | info | mute | 重啟 |
+| `MariaDBSemiSyncDegraded` | warning | mute | 動 replica |
+| `MariaDBReplicationLag` | warning | mute | 還原、重新同步 |
+| `MariaDBReplicationLagCritical` | critical | mute | 還原、重新同步 |
+| `MariaDBClusterDown` | critical | page | 全部實例停機 |
+| `MariaDBNoPrimary` | critical | page | 切換 primary |
+| `MariaDBSemiSyncReplicasGone` | critical | page | 殺掉唯一的 semi-sync replica |
+| `MariaDBReplicaIOThreadDown` | critical | page | `STOP SLAVE`、重新指向 |
+| `MariaDBReplicaSQLThreadDown` | critical | page | 同上 |
+| `TenantExporterAbsent` | critical | page | 租戶宣告的某一種 exporter 全部缺席 |
 
-所以「殺掉一個 replica pod 不會叫人」只在沒有啟用 semi-sync 時成立：單一 semi-sync replica 的拓撲下，殺掉它 1 分鐘後就是一條維護期間也照常叫人的 critical。replica 執行緒停掉的兩條 critical 不給維護期間靜音是刻意的：規則旁的註解寫明，停掉的複寫執行緒會侵蝕非同步複寫的持久性，計畫性的 `STOP SLAVE` 要走 Alertmanager silence。
+所以「殺掉一個 replica pod 不會叫人」只在沒有啟用 semi-sync 時成立：單一 semi-sync replica 的拓撲下，殺掉它之後就是一條維護期間也照常叫人的 critical。replica 執行緒停掉的兩條 critical 不給維護期間靜音是刻意的：規則旁的註解寫明，停掉的複寫執行緒會侵蝕非同步複寫的持久性，計畫性的 `STOP SLAVE` 要走 Alertmanager silence。
 
 ## 背景
 
@@ -102,7 +102,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 | 閾值類（例如連線數過高） | 看負載 | 依各條標籤 |
 | 租戶自訂告警 | 看宣告 | `mute`（編譯器一律寫入排除條件） |
 | `TenantExporterAbsent`（critical） | 單實例 exporter 的節點被 drain，3 分鐘內沒有在別處起來 → **會** | `page` |
-| `PostgreSQLDown`、`RedisDown`、`OracleDatabaseDown`、`DB2DatabaseDown`（critical，`for: 15s`） | 資料庫實例被 drain、它的 exporter 還在回報 → **會** | `page` |
+| `PostgreSQLDown`、`RedisDown`、`OracleDatabaseDown`、`DB2DatabaseDown`（critical） | 資料庫實例被 drain、它的 exporter 還在回報 → **會** | `page` |
 
 上表裡擋不掉的有兩類。最後一列是告警分級還沒改到的引擎，計畫性 drain 前要自己下 Alertmanager silence。另一類是 `TenantExporterAbsent` × 單實例 exporter。這條告警對租戶在 `_expected_exporters` 宣告的每一種 exporter 各判一次（宣告寫成 `種類@叢集` 時逐叢集判，但只在 exporter 的存在序列帶 `da_cluster` 時成立；不帶時，這一種的任一 exporter 回應就算所有宣告的叢集都在），某一種全部沒有回應就響。它刻意標成 `page`，因為「這一種 exporter 一台都沒在回應」在維護窗內也可能是真的停機。HA exporter 下，drain 一個節點還有別的副本在回應，這條告警不會響。
 

@@ -78,10 +78,10 @@ tests:
             value: 50
           - labels: 'tenant:pg_connection_usage:ratio{tenant="t-old"}'
             value: 70
-      # 30s `for:` served well before 2m: t-spread is above its 80 %; t-pair
+      # 2m `for:` served before 3m: t-spread is above its 80 %; t-pair
       # (60 of 80), t-workers (50 of 70) and t-old (70 of 80) are not.
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLHighConnections"})
-        eval_time: 2m
+        eval_time: 3m
         exp_samples:
           - labels: '{alertname="PostgreSQLHighConnections", tenant="t-spread"}'
             value: 1

@@ -522,7 +522,7 @@ groups:
         # The expr already looks back 5m; `for:` only has to outlast one missed
         # scrape. With for: 5m a storm had to stay above the threshold for a
         # second full window before anyone heard of it (#1320).
-        for: 1m
+        for: 2m
         labels:
           severity: warning
           maintenance: mute
@@ -605,7 +605,7 @@ groups:
       # cumulative contention counter, and the rate5m window already absorbs short
       # lock convoys, so 5m means ~10m of sustained contention before anyone is paged.
       # (DB2HighDeadlockRate differs on purpose: it counts events with increase() and
-      # waits only for: 1m — a deadlock is an event, a lock wait is a level.)
+      # waits only the 2m floor — a deadlock is an event, a lock wait is a level.)
       - alert: DB2HighLockWaitTime
         expr: |
           (

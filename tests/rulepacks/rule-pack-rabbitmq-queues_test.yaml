@@ -75,7 +75,7 @@ tests:
           - labels: 'tenant:rabbitmq_queue_messages:max{tenant="t-spread"}'
             value: 300
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"RabbitMQLowConsumers|RabbitMQHighQueueDepth"})
-        eval_time: 2m
+        eval_time: 3m
         exp_samples:
           - labels: '{alertname="RabbitMQLowConsumers", tenant="t-starved"}'
             value: 1

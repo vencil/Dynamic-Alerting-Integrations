@@ -89,7 +89,7 @@ Saved View 與群組不在 conf.d：它們是 tenant-api 自己的紀錄，存�
 ## 看點
 
 - **紅燈在哪**：告警狀態看 Prometheus `:9090/alerts` 和 Alertmanager `:9093` —— **portal 不顯示 live 告警**（它管設定，不管告警路由）。
-- **為什麼會 fire**：seed 往 pushgateway 推了 `mysql_global_status_threads_connected{tenant="db-demo"}=190` 與 `mysql_global_variables_max_connections=200`，連線使用率 95% 超過 `db-demo` 設定的 critical 閾值 90% → DB rule pack 的 critical 規則 `for:30s` 後觸發。
+- **為什麼會 fire**：seed 往 pushgateway 推了 `mysql_global_status_threads_connected{tenant="db-demo"}=190` 與 `mysql_global_variables_max_connections=200`，連線使用率 95% 超過 `db-demo` 設定的 critical 閾值 90% → DB rule pack 的 critical 規則在 `for` 時間（約 2 分鐘）後觸發。
 - **設計概念展示**：第二個租戶 `cache-demo` 開了 silent_mode + severity dedup，會產生 v2.8.0 的 **Sentinel Alert**（`severity:none`）。兩支 sentinel 角色不同：`TenantSilentWarning` 是 Silent Mode 的 notification inhibit 來源；`TenantSeverityDedupEnabled` 只是**狀態面**（AM UI / Grafana 顯示該租戶已啟用 dedup），不參與抑制。
 - **Severity Dedup 在哪看**：在 `db-demo` 上——它的 warning（閾值 50%）與 critical（90%）被同一個 95% 同時點著、且同屬 `metric_group: mysql_connection_usage_percent`，故 `:9093` 可見 warning 被 critical 抑制（`Inhibited`）、critical 照常紅燈。這正是「TSDB 兩筆都留、只抑制通知」的設計（見 [`docs/design/config-driven.md` §2.8](../docs/design/config-driven.md)）。
 
@@ -170,7 +170,7 @@ make clean-local && docker compose up -d
 | 症狀 | 處理 |
 |---|---|
 | `docker compose up` 拉不到 image | image 在 `ghcr.io/vencil/*`；確認網路可達 ghcr.io。exporter/portal 目前是 amd64-only，Apple Silicon 會以 emulation 跑（較慢；原生多架構見 #463）。tenant-api 從源碼 build，為主機原生 arch。 |
-| `:9090/alerts` 一直沒紅燈 | 給它 ~1–2 分鐘（recording rule 15s interval + 規則 `for:30s`）。仍沒有就 `docker compose logs seed-metrics prometheus`。 |
+| `:9090/alerts` 一直沒紅燈 | 給它 ~3 分鐘（recording rule 的 `interval` 加規則的 `for`）。仍沒有就 `docker compose logs seed-metrics prometheus`。 |
 | 紅燈本來有、後來消失了 | pushgateway 是記憶體型（無持久化）—— 若單獨重啟它，seed 推的合成值會消失。重推：`docker compose up -d seed-metrics`。 |
 | portal 開了但 API 502 | tenant-api 還在起；稍等。確認 `docker compose ps` 中 tenant-api 是 running。 |
 | `make smoke-local` 說找不到 jq | 安裝 `jq`（smoke 需要 curl + jq）。 |

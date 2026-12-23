@@ -117,16 +117,16 @@ tests:
         exp_samples:
           - {labels: '{consumergroup="g1"}', value: 1}
       - expr: 'count by(consumergroup) (ALERTS{alertstate="firing", alertname="KafkaHighConsumerLag"})'
-        eval_time: 12m
+        eval_time: 13m
         exp_samples:
           - {labels: '{consumergroup="g1"}', value: 1}
           - {labels: '{consumergroup="g2"}', value: 1}
       - expr: 'count by(consumergroup) (ALERTS{alertstate="firing", alertname="KafkaHighConsumerLagCritical"})'
-        eval_time: 12m
+        eval_time: 13m
         exp_samples:
           - {labels: '{consumergroup="g2"}', value: 1}
       - expr: 'tenant:kafka_consumer_lag:max'
-        eval_time: 12m
+        eval_time: 13m
         exp_samples:
           - {labels: 'tenant:kafka_consumer_lag:max{tenant="t-two"}', value: 9000}
   # Falling behind, one sample a minute, messages produced from the start at the

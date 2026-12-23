@@ -204,7 +204,7 @@ data:
     \ }}{{ end }}{{ end }}'\n  - alert: DB2HighDeadlockRate\n    expr: \"(\\n  tenant:db2_deadlocks:increase5m\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:db2_deadlocks_per_5m\\n)\\\
     nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
-    \n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
     \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: '{{ $value | printf \"%.0f\" }} deadlocks in the last 5 minutes'\n\
     \      description_zh: 過去 5 分鐘 {{ $value | printf \"%.0f\" }} 個死鎖\n      owner:\
