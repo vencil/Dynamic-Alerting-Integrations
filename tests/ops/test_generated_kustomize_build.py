@@ -12,11 +12,11 @@ YAML、字串也在，每一條都成立，產物卻不能用。
 
 * 兩份 pipeline 裡的 `kustomize build`／`kubectl kustomize` 那一行是**從產物裡
   讀出來**再跑的，不是在這裡另寫一份。
-* ADR-207（#4477）：base 只列 `rendered/configmaps.yaml`——`conf.d/` 切成的
-  不可變分片，由 `da-tools guard confd-split` 寫出並提交。建出來的 ConfigMap
-  必須逐一等於那份檔（名稱、資料、`immutable`），名稱集合等於
-  `rendered/values.yaml` 要 chart 掛載的那張清單，資料鍵的聯集等於 `conf.d/`
-  的檔案集合——任一漂移都紅。
+* ADR-207（#4477）：base 列 `rendered/` 的兩份檔，都由 `da-tools guard
+  confd-split` 寫出並提交：`configmaps.yaml`（`conf.d/` 切成的不可變分片）與
+  `custom-alert-rules.yaml`（自訂告警的規則，固定名稱、可變）。建出來的
+  ConfigMap 必須逐一等於那兩份檔；分片的名稱集合等於 `rendered/values.yaml`
+  要 chart 掛載的那張清單，資料鍵的聯集等於 `conf.d/` 的檔案集合——任一漂移都紅。
 * 產物在 `-o alerting/` 子目錄、在真的 git repo 裡產生：non-repo 的 tmp 目錄會讓
   路徑 offset 為空，量到的是另一種產物。
 
@@ -223,19 +223,23 @@ def _assert_built(proc: subprocess.CompletedProcess, out: Path) -> None:
     built = {d["metadata"]["name"]: d for d in _docs(proc.stdout)}
     assert built and all(d.get("kind") == "ConfigMap" for d in built.values()), built
     rendered = _base(out) / "rendered"
-    committed = {d["metadata"]["name"]: d
-                 for d in _docs((rendered / "configmaps.yaml").read_text(encoding="utf-8"))}
+    shards, rules = ({d["metadata"]["name"]: d
+                      for d in _docs((rendered / name).read_text(encoding="utf-8"))}
+                     for name in ("configmaps.yaml", "custom-alert-rules.yaml"))
+    assert len(rules) == 1, rules
+    committed = {**shards, **rules}
     assert set(built) == set(committed), (
-        f"built {sorted(built)} != committed rendered/configmaps.yaml {sorted(committed)}")
+        f"built {sorted(built)} != committed rendered/ {sorted(committed)}")
     for name, cm in built.items():
         assert cm["data"] == committed[name]["data"], f"{name}: data differs from rendered/"
-        assert cm.get("immutable") is True, f"{name} is not immutable"
+        # The rules keep one name and are updated in place; a shard never is.
+        assert (cm.get("immutable") is True) == (name in shards), name
         assert cm["metadata"].get("namespace") == "monitoring", cm["metadata"]
     mounted = yaml.safe_load((rendered / "values.yaml").read_text(
         encoding="utf-8"))["thresholdConfig"]["configMaps"]
-    assert sorted(mounted) == sorted(built), (
-        f"values.yaml mounts {mounted}, the build has {sorted(built)}")
-    keys = set().union(*(cm["data"] for cm in built.values()))
+    assert sorted(mounted) == sorted(shards), (
+        f"values.yaml mounts {mounted}, the shards are {sorted(shards)}")
+    keys = set().union(*(cm["data"] for cm in (built[n] for n in shards)))
     want = _conf_keys(out)
     if any(".." in k for k in want):  # #4266: the decoder's marker beside them
         want |= {".da-confd-encoding"}
