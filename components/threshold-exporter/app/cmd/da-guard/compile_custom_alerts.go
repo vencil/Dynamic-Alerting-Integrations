@@ -15,7 +15,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/vencil/threshold-exporter/internal/parser"
+	promparser "github.com/prometheus/prometheus/promql/parser"
+
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -154,8 +155,9 @@ func compileServedCustomAlerts(cfg *config.ThresholdConfig, written map[string]m
 	// with it the platform's own rules on the next start. The entries are
 	// judged before they compile; this is the answer to one that passed and
 	// still compiles to no PromQL, and it names the rule.
+	promql := promparser.NewParser(promparser.Options{})
 	if err := pack.EachExpr(func(rule, expr string) error {
-		if err := parser.ValidateStrictPromQL(expr); err != nil {
+		if _, err := promql.ParseExpr(expr); err != nil {
 			return fmt.Errorf("compiled rule %q is no PromQL Prometheus parses: %w", rule, err)
 		}
 		return nil
