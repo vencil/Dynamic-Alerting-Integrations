@@ -3303,7 +3303,7 @@ split-output/
 
 group 名稱沒有 `-normalization`／`-threshold-normalization`／`-alerts` 後綴時，工具依資料位置逐條分配（recording rule 到 edge、alert 到 central），並印一行 WARN。
 
-edge 規則讀到只有中央才有的 threshold-exporter 序列時（例如 kubernetes pack 的租戶集合讀 `tenant_metadata_info`），每個檔印一行 `NOTE: edge must federate from central (<檔名>): <序列>`，`--json` 報告的 `validation.edge_central_inputs` 列同一份清單；這些序列要加進邊緣的 federation job（[Federation 整合指南](integration/federation-integration.md) §8.4）。
+edge 規則讀到只有中央才有的 threshold-exporter 序列時（例如 kubernetes pack 的租戶集合讀 `tenant_metadata_info`），每個檔印一行 `NOTE: edge must federate from central (<檔名>): <序列>`，`--json` 報告的 `validation.edge_central_inputs` 列同一份清單；最後再印一行涵蓋全部序列的 `match[]`；這些序列要加進邊緣的 federation job（[Federation 整合指南](integration/federation-integration.md) §8.4）。
 
 **範例**
 
@@ -3584,7 +3584,7 @@ da-tools byo-check <target> [options]
 
 | Target | 檢查 |
 |--------|------|
-| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-401](adr/401-multi-cluster-deployment.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching |
+| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-401](adr/401-multi-cluster-deployment.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching、有閾值的租戶都有 `tenant_metadata_info`（`step7_tenant_metadata`：缺了就失敗，那個租戶的 Kubernetes 告警不會響） |
 | `alertmanager` | 連線就緒、tenant routing、inhibit_rules、active alerts、silences |
 
 **範例**
@@ -3629,6 +3629,7 @@ da-tools federation-check <target> [options]
 |------|------|--------|
 | `--prometheus <URL>` | Prometheus URL（central 用於 e2e，或 edge/central 各自的端點） | `http://localhost:9090` |
 | `--edge-urls <URLS>` | 逗號分隔的邊緣 Prometheus URLs（e2e 模式必需） | （無） |
+| `--edge-rules <DIR>` | `rule-pack-split`（不加 `--operator`）產出的 `edge-rules/` 目錄（只用於 e2e）：每台邊緣都要載入其中全部的錄製規則且評估沒有錯誤，也不能殘留舊 pack 的 `absence` 判定，否則 `edge_rules_loaded` 判失敗 | （無） |
 | `--json` | JSON 結構化輸出（CI 用） | false |
 
 **三模式檢查內容**
@@ -3637,7 +3638,7 @@ da-tools federation-check <target> [options]
 |------|----------|
 | `edge` | Prometheus 健康、external_labels（含 cluster label）、tenant label、federate endpoint |
 | `central` | Prometheus 健康、edge metrics 接收、threshold-exporter、Recording rules、Alert rules |
-| `e2e` | 全部 edge 檢查 + central 檢查 + cross-cluster vector matching |
+| `e2e` | 全部 edge 檢查 + 每台邊緣的 `edge_central_inputs`（邊緣載入的錄製規則讀了哪些只有中央才有的序列，中央的每個租戶在邊緣是否都有；[Federation 整合指南](integration/federation-integration.md) §8.4）+ central 檢查 + cross-cluster vector matching |
 
 **範例**
 

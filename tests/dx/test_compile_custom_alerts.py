@@ -2038,7 +2038,7 @@ def test_the_written_pack_declares_its_absence_cores_tenant_wide(tmp_path, monke
     at = comments[0]
     assert lines[at].startswith("  # da_cluster: tenant-wide by-drops-cluster (tenant) — ")
     assert lines[at + 1] == "  - record: custom:absence__hb_total__absent__w10m__for1m:critical:core"
-    assert "count by(tenant) (count_over_time(hb_total[10m]) > 0)" in "\n".join(lines[at + 1:at + 8])
+    assert "count by(tenant) (custom:present:absence__hb_total__absent__w10m__for1m)" in "\n".join(lines[at + 1:at + 8])
     assert _compile_into(tmp_path / "conf.d", out, monkeypatch, extra=["--check"]) == 0
     out.write_text("\n".join(line for i, line in enumerate(lines) if i != at), encoding="utf-8")
     assert _compile_into(tmp_path / "conf.d", out, monkeypatch, extra=["--check"]) == 1

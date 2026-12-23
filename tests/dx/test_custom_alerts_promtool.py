@@ -268,3 +268,47 @@ def test_metric_side_series_grow_with_declarations_not_emitters(tmp_path, da_gua
         cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+
+
+def test_a_split_absence_reads_every_cluster(tmp_path, da_guard_env):
+    """rule-pack-split: the edges answer "is there a sample here", central judges.
+    A healthy tenant running in one of two clusters does not fire; one with no
+    sample in either does."""
+    import yaml
+    import generate_rule_pack_split as split
+
+    packs = tmp_path / "packs"
+    packs.mkdir()
+    (packs / "rule-pack-custom-alerts.yaml").write_text(
+        cc._render(cc.build_pack(_EXAMPLES).groups), encoding="utf-8")
+    assert split.process_rule_packs(str(packs), str(tmp_path))["status"] == "success"
+    rid = "absence__app_heartbeat_total__absent__w10m__for1m"
+    threshold = ('user_threshold{component="custom", metric="app_heartbeat_total", '
+                 f'recipe_id="{rid}", tenant="%s", severity="critical", name="heartbeat_gone"}}')
+
+    def run(name, plane, series, tests):
+        (tmp_path / name).write_text(yaml.safe_dump({
+            "rule_files": [f"{plane}/rule-pack-custom-alerts.yaml"], "evaluation_interval": "15s",
+            "tests": [{"interval": "15s", **tests,
+                       "input_series": [{"series": s, "values": v} for s, v in series]}],
+        }), encoding="utf-8")
+        r = subprocess.run([_PROMTOOL, "test", "rules", name], cwd=tmp_path, timeout=60,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, f"{plane}:\n{r.stdout}\n{r.stderr}"
+
+    # Each edge: the cluster with the heartbeat records it, the other nothing —
+    # with no threshold there either, so a broken federation from central does
+    # not read as "gone".
+    for beat, want in ((True, [{"labels": f'custom:present:{rid}{{tenant="shop-a"}}', "value": 1}]),
+                       (False, [])):
+        run("edge.yaml", "edge-rules",
+            [('app_heartbeat_total{tenant="shop-a", pod="p"}', "0+1x60")] if beat else [],
+            {"promql_expr_test": [
+                {"expr": f"custom:present:{rid}", "eval_time": "14m", "exp_samples": want},
+                {"expr": f'{{__name__=~"custom:{rid}:.*"}}', "eval_time": "14m", "exp_samples": []}]})
+    run("central.yaml", "central-rules",
+        [(threshold % "shop-a", "0x60"), (threshold % "shop-b", "0x60"),
+         (f'custom:present:{rid}{{tenant="shop-a", da_cluster="edge-a"}}', "1x60")],
+        {"promql_expr_test": [{
+            "expr": f'count by(tenant) (ALERTS{{alertname="Custom_{rid}", alertstate="firing"}})',
+            "eval_time": "14m", "exp_samples": [{"labels": '{tenant="shop-b"}', "value": 1}]}]})

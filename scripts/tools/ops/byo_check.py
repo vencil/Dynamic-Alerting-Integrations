@@ -617,6 +617,41 @@ def _judge_step6_infra_tenant_label(found, err):
     }
 
 
+#: Tenants threshold-exporter serves a threshold for and no metadata row.
+#: It serves one row per tenant whatever the tenant declares, so a tenant with
+#: thresholds and none lost it on the way (a relabel or a federation match).
+TENANTS_WITHOUT_METADATA_QUERY = (
+    'group by(tenant) (user_threshold{tenant!=""}) '
+    'unless on(tenant) group by(tenant) (tenant_metadata_info)'
+)
+
+
+def _judge_step7_tenant_metadata(found, err):
+    """Judge Step 7: every tenant with a threshold has its metadata row.
+
+    The kubernetes pack and the recipes over cAdvisor / kubelet metrics read
+    only the namespaces of `tenant_metadata_info`. A tenant without the row has
+    none of those alerts, and Steps 4 / 5 count it as not running — a pass."""
+    if err:
+        return _query_failed("step7_tenant_metadata", err)
+    tenants = sorted(r.get("metric", {}).get("tenant", "?") for r in (found or []))
+    if tenants:
+        return {
+            "check": "step7_tenant_metadata",
+            "status": "fail",
+            "detail": f"{len(tenants)} tenant(s) have thresholds and no tenant_metadata_info: "
+                      f"{', '.join(tenants[:10])}. The Kubernetes alerts and the custom recipes "
+                      "over cAdvisor / kubelet metrics never fire for them. threshold-exporter "
+                      "serves both series: look for a metric_relabel_configs or a federation "
+                      "match[] that drops tenant_metadata_info.",
+        }
+    return {
+        "check": "step7_tenant_metadata",
+        "status": "pass",
+        "detail": "every tenant with a threshold has tenant_metadata_info",
+    }
+
+
 def check_prometheus(args):
     """Verify BYO Prometheus integration (Steps 1-3 + E2E).
 
@@ -802,6 +837,10 @@ def check_prometheus(args):
     # Step 6 (#4178): a leftover namespace→tenant relabel on cAdvisor / kubelet.
     found, err = query_prometheus(prom_url, STALE_INFRA_TENANT_QUERY)
     checks.append(_judge_step6_infra_tenant_label(found, err))
+
+    # Step 7: a tenant with thresholds and no metadata row.
+    found, err = query_prometheus(prom_url, TENANTS_WITHOUT_METADATA_QUERY)
+    checks.append(_judge_step7_tenant_metadata(found, err))
 
     return checks
 

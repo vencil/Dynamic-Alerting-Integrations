@@ -45,11 +45,17 @@ from _lib_prometheus import (  # noqa: E402
 from _lib_cluster_identity import (  # noqa: E402
     CLUSTER_IDENTITY_LABEL, CLUSTER_IDENTITY_UNSET, NotAConfigRendering, cluster_identity,
     external_labels)
-from _lib_exitcodes import EXIT_CALLER_ERROR, partial_answer  # noqa: E402
+from _lib_exitcodes import EXIT_CALLER_ERROR, die_caller_error, partial_answer  # noqa: E402
 import _lib_checks  # noqa: E402  (the checklist's exit rule and rendering)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # #4434: the one judgement of `tenant` among the external labels.
 import _lib_metric_sources  # noqa: E402
+# Which series the edge's recording rules need from central: the split tool's
+# own answer, so the check and the split report name the same series.
+from generate_rule_pack_split import edge_central_inputs  # noqa: E402
+import _lib_consumer_read  # noqa: E402
+from _lib_label import safe_label  # noqa: E402
+import _lib_input  # noqa: E402  (--edge-rules: the split tool's edge-rules/)
 
 # The module's one query call: (rows, None) or (None, why).
 query_prometheus = instant_or_error
@@ -320,8 +326,179 @@ def check_central(prom_url):
     return checks
 
 
-def check_e2e(prom_url, edge_urls):
-    """End-to-end verification (§6.3)."""
+def _tenants_of(prom_url, metric):
+    """``(tenants that have a row of *metric* there, None)`` or ``(None, why)``."""
+    rows, err = query_prometheus(prom_url, f'group by(tenant) ({metric}{{tenant!=""}})')
+    if err:
+        return None, err
+    return {r.get("metric", {}).get("tenant", "") for r in rows or []}, None
+
+
+def _named(tenants):
+    listed = sorted(tenants)
+    return ", ".join(listed[:10]) + (f" (+{len(listed) - 10} more)" if len(listed) > 10 else "")
+
+
+#: The series threshold-exporter always serves, and what central having none is.
+#: tenant_metadata_info has a row per tenant whatever the tenant declares; no
+#: user_threshold means no tenant has a threshold yet, which a new platform is.
+#: The others are served only where a tenant declares them: none is an answer.
+_NONE_ON_CENTRAL = {"tenant_metadata_info": "fail", "user_threshold": "warn"}
+
+
+def _record_names(paths):
+    """The ``record:`` names of the rule files *paths*; an unreadable file is
+    the caller's error (ConsumerReadError)."""
+    return {rule["record"]
+            for rule_file in _lib_consumer_read.prometheus_rule_files(paths)
+            for doc in rule_file.documents
+            for group in doc.get("groups", [])
+            for rule in group.get("rules", []) if "record" in rule}
+
+
+#: What judges an `absence` custom alert, on central alone once the pack is
+#: split (generate_rule_pack_split.absence_judgement).
+_ABSENCE_JUDGEMENT = ("custom:absence__", "custom:threshold:absence__")
+
+
+def _judge_edge_rules_loaded(rules, expected):
+    """Every recording rule of ``--edge-rules`` is loaded on this edge and its
+    last evaluation succeeded. Without it, an edge whose rule files did not
+    load reads the same as one that evaluates nothing on purpose.
+
+    By name: Prometheus prints an expression its own way. An older pack's
+    absence verdict is the leftover that raises a false alert (this edge would
+    judge a tenant that runs elsewhere, and central reads the same name)."""
+    name = "edge_rules_loaded"
+    loaded = {r.get("name", "") for r in rules}
+    leftover = {n for n in loaded - expected if n.startswith(_ABSENCE_JUDGEMENT)}
+    if leftover:
+        return {"check": name, "status": "fail",
+                "detail": f"{len(leftover)} recording rule(s) of an older custom-alerts pack judge an "
+                          f"absence on this edge: {_named(leftover)}. Central judges it now, and "
+                          "would alert for every tenant this cluster does not run; remove the older pack"}
+    missing = expected - loaded
+    if missing:
+        return {"check": name, "status": "fail",
+                "detail": f"{len(missing)} of {len(expected)} recording rules of --edge-rules are "
+                          f"not loaded: {_named(missing)}. Check rule_files (or the "
+                          "PrometheusRule selector) on this edge"}
+    failing = {r.get("name", "") for r in rules
+               if r.get("name") in expected and r.get("health") == "err"}
+    if failing:
+        return {"check": name, "status": "fail",
+                "detail": f"{len(failing)} recording rule(s) fail to evaluate: {_named(failing)}. "
+                          "The edge's /rules page has the error"}
+    pending = {r.get("name", "") for r in rules
+               if r.get("name") in expected and r.get("health") == "unknown"}
+    if pending:
+        return {"check": name, "status": "warn",
+                "detail": f"{len(pending)} recording rule(s) are loaded and not evaluated yet: "
+                          f"{_named(pending)}. Run this again after an evaluation interval"}
+    return {"check": name, "status": "pass",
+            "detail": f"all {len(expected)} recording rules of --edge-rules are loaded and evaluate"}
+
+
+def _central_inputs_of(rules):
+    """``(series threshold-exporter serves that *rules* read, names of the rules
+    Prometheus' parser here refuses)``. The refused are looked for only when the
+    whole list is refused: an edge's own rule may use an experimental function
+    its Prometheus has enabled, and says nothing about the others."""
+    def inputs(some):
+        return edge_central_inputs([{"rules": [{"expr": r.get("query", "")} for r in some]}])
+    try:
+        return inputs(rules), []
+    except _lib_consumer_read.InputRefused:
+        answers = _lib_consumer_read.promql_metric_names([r.get("query", "") for r in rules])
+        refused = [isinstance(a, _lib_consumer_read.InputRefused) for a in answers]
+        return (inputs([r for r, bad in zip(rules, refused) if not bad]),
+                [r.get("name", "?") for r, bad in zip(rules, refused) if bad])
+
+
+def check_edge_central_inputs(prom_url, edge_url, expected_records=None):
+    """Edge evaluation (§8.4): the recording rules this edge loaded read series
+    threshold-exporter serves, and it runs on central only. For each such
+    series, every tenant that has a row on central has one on the edge.
+
+    A missing tenant is a silent loss: the edge's recordings come out empty
+    (or, for `da_partition_owner`, count a partition for its owner) and no
+    alert says so. Read per edge from the rules it loaded, so an edge being
+    prepared for the switch is judged before central depends on it.
+
+    The edge is to pull each series whole (the match[] rule-pack-split prints):
+    an edge that pulls only some tenants is named, since nothing here says
+    which tenants run in its cluster. Tenants are compared, not rows.
+
+    *expected_records*: the names ``--edge-rules`` holds, or None."""
+    name = "edge_central_inputs"
+    try:
+        groups = prometheus_rules(edge_url, rule_type="record", timeout=10)
+        rules = [r for g in groups for r in g.get("rules", [])]
+        metrics, unread = _central_inputs_of(rules)
+    except QueryError as exc:
+        return [_query_failed(name, f"rules API: {exc}")]
+    except _lib_consumer_read.ConsumerReadError as exc:
+        return [{"check": name, "status": "fail", "caller_error": True,
+                 "detail": f"The edge's recording rules could not be read: {str(exc)[:200]}"}]
+    checks = [] if expected_records is None else [_judge_edge_rules_loaded(rules, expected_records)]
+    if unread:
+        checks.append({"check": f"{name}/unread_rules", "status": "warn",
+                       "detail": f"{len(unread)} recording rule(s) not judged, this tool's PromQL "
+                                 f"parser refuses them: {_named(unread)}"})
+    if not metrics:
+        checks.append({"check": name, "status": "pass",
+                       "detail": "No recording rule here reads a series threshold-exporter serves"
+                       if rules else
+                       "This edge loaded no recording rule: central evaluates the whole pack. If it "
+                       "should run edge-rules/, name them with --edge-rules"})
+        return checks
+    for metric in metrics:
+        check = f"{name}/{metric}"
+        central, err = _tenants_of(prom_url, metric)
+        if err:
+            checks.append(_query_failed(check, f"central: {err}"))
+            continue
+        edge, err = _tenants_of(edge_url, metric)
+        if err:
+            checks.append(_query_failed(check, f"edge: {err}"))
+            continue
+        missing, extra = central - edge, edge - central
+        if missing:
+            checks.append({
+                "check": check,
+                "status": "fail",
+                "detail": f"{len(missing)} of central's {len(central)} tenant(s) have no {metric} "
+                          f"on this edge: {_named(missing)}. Its recording rules read it: add "
+                          f"'{{__name__=\"{metric}\"}}' to the job that federates from central "
+                          "(federation-integration.md §8.4)",
+            })
+        elif not central and metric in _NONE_ON_CENTRAL:
+            checks.append({
+                "check": check,
+                "status": _NONE_ON_CENTRAL[metric],
+                "detail": f"central has no {metric} at all, so neither has this edge. "
+                          "Look for a metric_relabel_configs on central that drops it",
+            })
+        elif extra:
+            checks.append({
+                "check": check,
+                "status": "warn",
+                "detail": f"{len(extra)} tenant(s) have {metric} on this edge and not on central: "
+                          f"{_named(extra)}. The edge does not read it from this central, or "
+                          "central lost them",
+            })
+        else:
+            checks.append({
+                "check": check,
+                "status": "pass",
+                "detail": f"{metric}: the same {len(central)} tenant(s) as central",
+            })
+    return checks
+
+
+def check_e2e(prom_url, edge_urls, expected_records=None):
+    """End-to-end verification (§6.3); *expected_records* as in
+    ``check_edge_central_inputs``."""
     checks = []
 
     # Check each edge
@@ -330,6 +507,9 @@ def check_e2e(prom_url, edge_urls):
         if not edge_url:
             continue
         edge_checks = check_edge(edge_url)
+        # An edge that does not answer is one finding, not one per question.
+        if edge_checks and edge_checks[0]["status"] == "pass":
+            edge_checks += check_edge_central_inputs(prom_url, edge_url, expected_records)
         for c in edge_checks:
             c["check"] = f"edge({edge_url.split('//')[1].split(':')[0]})/{c['check']}"
         checks.extend(edge_checks)
@@ -382,8 +562,15 @@ def main():
                                  "default: $PROMETHEUS_URL, else http://localhost:9090)")
     parser.add_argument("--edge-urls", type=url_list_type(empty="refuse"),
                         help="Comma-separated edge Prometheus URLs (for e2e mode)")
+    _lib_input.add_input(
+        parser, "--edge-rules", select=_lib_consumer_read.RULE_PACKS,
+        empty=_lib_input.EMPTY_REFUSED, metavar="DIR",
+        help="For e2e mode: the edge-rules/ directory rule-pack-split wrote; every edge must have "
+             "all its recording rules loaded and evaluating (not the --operator output)")
     add_json_arg(parser)
     args = parser.parse_args()
+    if args.edge_rules is not None and args.target != "e2e":
+        parser.error("--edge-rules is for e2e mode")
 
     if args.target == "edge":
         checks = check_edge(prometheus_url(args.prometheus))  # #3528: env judged here
@@ -397,7 +584,17 @@ def main():
         if not edge_urls:
             print("ERROR: --edge-urls required for e2e mode", file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
-        checks = check_e2e(prometheus_url(args.prometheus), edge_urls)
+        try:
+            files = _lib_input.selected(args, "edge_rules", lang="en")
+            expected = _record_names(files) if files else None
+        except _lib_consumer_read.ConsumerReadError as exc:
+            die_caller_error(f"ERROR: --edge-rules {safe_label(str(args.edge_rules))}: "
+                             f"{_lib_consumer_read.error_text(exc)}. It reads what rule-pack-split "
+                             "writes without --operator")
+        if expected is not None and not expected:
+            die_caller_error(f"ERROR: --edge-rules {safe_label(str(args.edge_rules))}: "
+                             "no recording rule in it")
+        checks = check_e2e(prometheus_url(args.prometheus), edge_urls, expected)
         section = "e2e"
     else:
         sys.exit(EXIT_CALLER_ERROR)

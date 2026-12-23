@@ -11,6 +11,7 @@ package config
 //
 //	recording  custom:threshold:{id}   normalise the threshold side (version→default)
 //	recording  custom:metric:{id}      the recipe's metric side (not for absence / ==)
+//	recording  custom:present:{id}     absence: the clusters with a sample in the window
 //	recording  custom:{id}:{sev}:core  per-severity on(tenant) threshold join + maint suppress
 //	alert      Custom_{id}             metadata annotations, bilingual, {{ $labels.name }} title
 //
@@ -35,7 +36,8 @@ package config
 //   - absence self-scopes off custom:threshold:{id} (only declaring tenants have it)
 //   - every metric-side record keeps only the tenants that declared the shape
 //     (declaredOnly), so the recorded series grow with the declarations, not
-//     with every tenant that happens to emit the metric
+//     with every tenant that happens to emit the metric; custom:present is the
+//     exception (absenceKind.metricSide says why)
 //
 // Which entries exist, whether each is served, its recipe_id and severities
 // are the exporter's (CustomAlertEntries); this file only emits rule text.
@@ -529,8 +531,12 @@ func declaredRows(id, metric string) string {
 // its name and expression, unfiltered, and history — the range another record
 // of the shape reads it over ("" when it is only read at the evaluation
 // instant), so declaredOnly keeps it recorded through that range.
+//
+// everyTenant: recorded for every tenant that has the metric, not only the
+// declaring ones (absence says why).
 type sideRecord struct {
 	name, expr, history string
+	everyTenant         bool
 }
 
 // declaredOnly is expr kept to the tenants that declared shape id. The core
@@ -878,7 +884,11 @@ func emitShape(id string, sh customAlertShape, sevs []string) ([]any, []any) {
 			panic(err) // forecast: the horizon enum is single-unit; a contract bug
 		}
 		for _, r := range ms {
-			recording = append(recording, record(r.name, declaredOnly(r.expr, id, sh.Metric, r.history)))
+			expr := r.expr
+			if !r.everyTenant {
+				expr = declaredOnly(expr, id, sh.Metric, r.history)
+			}
+			recording = append(recording, record(r.name, expr))
 		}
 	}
 	for _, sev := range sevs {

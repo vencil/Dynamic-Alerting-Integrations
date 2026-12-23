@@ -12,8 +12,8 @@ import (
 // declaredProbe has every recipe with a metric side, in every form the
 // compiler builds one differently: per_instance_any and tenant_total, a
 // reduce, a namespace-keyed metric (tenant derived from namespace), group_by,
-// both forecast modes, slo's per-window records, and threshold `==` and
-// absence, which have none.
+// both forecast modes, slo's per-window records, absence, and threshold
+// `==`, which has none.
 var declaredProbe = []string{
 	`- {recipe: threshold, name: a, metric: m_thr, op: ">", window: 5m, threshold: "1"}`,
 	`- {recipe: threshold, name: b, metric: m_thr_r, op: "<", window: 5m, reduce: avg, threshold: "1"}`,
@@ -83,7 +83,7 @@ func TestEveryMetricSideRecordKeepsOnlyTheDeclaringTenants(t *testing.T) {
 	sort.Slice(ids, func(i, j int) bool { return len(ids[i]) > len(ids[j]) })
 	owner := func(name string) string {
 		for _, id := range ids {
-			for _, pre := range []string{"custom:metric:", "custom:bad:", "custom:fcbase:", forecastInstanceBase} {
+			for _, pre := range []string{"custom:metric:", "custom:bad:", "custom:fcbase:", forecastInstanceBase, absencePresent} {
 				if name == pre+id || strings.HasPrefix(name, pre+id+":") {
 					return id
 				}
@@ -104,6 +104,14 @@ func TestEveryMetricSideRecordKeepsOnlyTheDeclaringTenants(t *testing.T) {
 			continue
 		}
 		sides[id]++
+		if name == absencePresent+id {
+			// Read by subtraction: filtered by user_threshold, it would vanish
+			// with that series and every healthy tenant would read as absent.
+			if expr := r.get("expr").(string); strings.Contains(expr, "user_threshold") {
+				t.Errorf("%s depends on user_threshold:\n%s", name, expr)
+			}
+			continue
+		}
 		set := declaredRows(id, metricOf[id])
 		if h, ok := history[name]; ok {
 			// The set is read over the range the record is read over, capped
@@ -131,7 +139,7 @@ func TestEveryMetricSideRecordKeepsOnlyTheDeclaringTenants(t *testing.T) {
 	for _, e := range entries {
 		n := 1
 		switch {
-		case e.Spec.Recipe == "absence", e.Spec.Recipe == "threshold" && e.Spec.Op == "==":
+		case e.Spec.Recipe == "threshold" && e.Spec.Op == "==":
 			n = 0
 		case e.Spec.Recipe == "forecast":
 			n = 2 // its base and custom:metric

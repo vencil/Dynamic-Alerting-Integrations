@@ -737,8 +737,12 @@ func TestAbsenceCoreIsDeclaredTenantWide(t *testing.T) {
 	}
 	core := coreName(abs.RecipeID, "critical")
 	expr := packRules(t, p)[core].get("expr").(string)
-	if !strings.Contains(expr, "unless on(tenant)\n  count by(tenant) (count_over_time(m_abs[5m]) > 0)") {
+	present := absencePresent + abs.RecipeID
+	if !strings.Contains(expr, "unless on(tenant)\n  count by(tenant) ("+present+")\n") {
 		t.Errorf("the absence core is not the tenant-wide one:\n%s", expr)
+	}
+	if got := packRules(t, p)[present].get("expr"); got != "count by(tenant, da_cluster) (count_over_time(m_abs[5m]) > 0)" {
+		t.Errorf("%s = %s", present, got)
 	}
 	if len(p.Declarations) != 1 || p.Declarations[core] != absenceTenantWide {
 		t.Errorf("declarations = %v, want only %s", p.Declarations, core)
@@ -812,8 +816,8 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 				`(label_replace(kubelet_volume_stats_available_bytes{persistentvolumeclaim="data", tenant=""}, "tenant", "$1", "namespace", "(.+)") or`}},
 		{"equals core", `- {recipe: threshold, name: a, metric: kube_pod_status_ready, op: "==", window: 5m, threshold: "1"}`,
 			":core", []string{derived(`kube_pod_status_readySEL`)}},
-		{"absence core", `- {recipe: absence, name: a, metric: kube_pod_info, window: 5m, threshold: "1"}`,
-			":core", []string{derived(`count_over_time(kube_pod_infoSEL[5m])`)}},
+		{"absence", `- {recipe: absence, name: a, metric: kube_pod_info, window: 5m, threshold: "1"}`,
+			absencePresent, []string{derived(`count_over_time(kube_pod_infoSEL[5m])`)}},
 		{"p99_latency", `- {recipe: p99_latency, name: a, metric: kubelet_http_requests_duration_seconds, window: 5m, threshold: "1"}`,
 			"custom:metric:", []string{derived(`rate(kubelet_http_requests_duration_seconds_bucketSEL[5m])`)}},
 		{"forecast raw mode", `- {recipe: forecast, name: a, metric: kubelet_volume_stats_used_bytes, op: ">", horizon: 4h, threshold: "10"}`,

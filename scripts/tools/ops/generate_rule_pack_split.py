@@ -279,7 +279,7 @@ KNOWN_CENTRAL_RAW_EXEMPTIONS: Dict[str, Dict[str, str]] = {}
 # The other direction of the same contract. An edge recording that reads a
 # series threshold-exporter serves (it runs on central only, ADR-401) gets
 # nothing on the edge unless the edge federates that series FROM central. The
-# kubernetes pack's tenant scope is the case today: its edge recordings keep
+# kubernetes pack's tenant scope is one case: its edge recordings keep
 # only the namespaces of the tenants declared in conf.d, read off
 # `tenant_metadata_info` (rule-pack-kubernetes.yaml,
 # kubernetes-tenant-scope-normalization). An edge without it evaluates every
@@ -344,6 +344,33 @@ def _group_follows_suffix(name: str) -> bool:
     return name.endswith(_CENTRAL_SUFFIXES) or name.endswith(_EDGE_SUFFIX)
 
 
+#: The compiler's record of which clusters have a sample of an `absence`
+#: custom alert's metric (custom_alert_compile.go absencePresent).
+_ABSENCE_PRESENT = "custom:present:"
+_ABSENCE_CORE_PREFIX = "custom:absence__"
+
+
+def absence_judgement(groups: List[Dict[str, Any]]) -> Set[str]:
+    """The recordings that judge an ``absence`` custom alert: its threshold and
+    its cores. They run on central.
+
+    "Present in any of the tenant's clusters" (ADR-401) is answered only where
+    every cluster's ``custom:present:<id>`` arrives. On an edge each cluster the
+    tenant does not run in would read as "gone" and fire."""
+    names = extract_recording_outputs([r for g in groups for r in g.get("rules", [])])
+    ids = {n[len(_ABSENCE_PRESENT):] for n in names if n.startswith(_ABSENCE_PRESENT)}
+    return {n for n in names for i in ids
+            if n == f"custom:threshold:{i}" or n.startswith(f"custom:{i}:")}
+
+
+def absence_judged_per_edge(edge_groups: List[Dict[str, Any]]) -> List[str]:
+    """Absence cores left on the edge: a pack compiled before the compiler
+    recorded ``custom:present:<id>``."""
+    return sorted(n for n in extract_recording_outputs(
+        [r for g in edge_groups for r in g.get("rules", [])])
+        if n.startswith(_ABSENCE_CORE_PREFIX))
+
+
 def split_rule_pack(groups: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Split groups into edge (Part 1) and central (Parts 2+3).
 
@@ -354,7 +381,8 @@ def split_rule_pack(groups: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]],
 
     - Groups ending ``-threshold-normalization`` / ``-alerts`` → central (whole).
     - Groups ending ``-normalization`` → edge (whole). (Checked first, since
-      ``-threshold-normalization`` also ends with ``-normalization``.)
+      ``-threshold-normalization`` also ends with ``-normalization``.) Less the
+      recordings that judge an absence (``absence_judgement``) → central.
     - Groups following NO suffix convention → routed PER RULE (defect iii): a
       recording rule reads raw exporter series → edge; an alerting rule reads its
       own group's federated ``:core`` recording → central. A MIXED group
@@ -366,6 +394,7 @@ def split_rule_pack(groups: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]],
     """
     edge_groups: List[Dict[str, Any]] = []
     central_groups: List[Dict[str, Any]] = []
+    judged_on_central = absence_judgement(groups)
 
     for group in groups:
         name = group.get("name", "")
@@ -373,7 +402,12 @@ def split_rule_pack(groups: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]],
         if name.endswith(_CENTRAL_SUFFIXES):
             central_groups.append(group)
         elif name.endswith(_EDGE_SUFFIX):
-            edge_groups.append(group)
+            moved = [r for r in rules if r.get("record") in judged_on_central]
+            if moved:
+                central_groups.append({**group, "rules": moved})
+                rules = [r for r in rules if r.get("record") not in judged_on_central]
+            if rules or not moved:
+                edge_groups.append({**group, "rules": rules})
         else:
             # Non-suffix: per-rule data-locality. Alerts → central; everything
             # else (recording rules; also any malformed rule, so nothing drops)
@@ -506,6 +540,8 @@ def process_rule_packs(
             # file → series the edge must federate from central (see
             # edge_central_inputs)
             "edge_central_inputs": [],
+            # packs this tool leaves out: they stay on central as they are
+            "platform_packs": [],
         },
     }
 
@@ -516,10 +552,13 @@ def process_rule_packs(
     # stack, has no edge normalization part, and is not split.
     try:
         if rule_pack_files is None:
-            rule_files = _lib_consumer_read.tenant_rule_pack_files(rule_packs_path)
-        else:
-            rule_files = [f for f in rule_pack_files if not _lib_consumer_read.is_platform_pack(
-                _lib_consumer_read.RULE_PACKS.member(f))]
+            rule_pack_files = _lib_consumer_read.rule_pack_files(rule_packs_path)
+        rule_files = []
+        for f in rule_pack_files:
+            if _lib_consumer_read.is_platform_pack(_lib_consumer_read.RULE_PACKS.member(f)):
+                report["validation"]["platform_packs"].append(f.name)
+            else:
+                rule_files.append(f)
     except _lib_consumer_read.ConsumerReadError as e:
         report["errors"].append(f"rule packs: {_lib_consumer_read.error_text(e)}")
         report["status"] = "error"
@@ -630,6 +669,15 @@ def process_rule_packs(
                 report["warnings"].append(
                     f"{filename}: {t('中央規則缺少邊緣輸出', 'central rules reference missing edge outputs')}: {real_missing}"
                 )
+
+            old = absence_judged_per_edge(edge_groups)
+            if old:
+                report["warnings"].append(f"{filename}: " + t(
+                    f"{', '.join(old)} 會在每台邊緣各自判定，沒有這個租戶的叢集會誤報缺席；"
+                    "請用這一版的 da-tools compile-custom-alerts 重編 pack 後再拆分",
+                    f"{', '.join(old)} would be judged on each edge, and a cluster the tenant does "
+                    "not run in would fire; recompile the pack with this da-tools "
+                    "(compile-custom-alerts) and split again"))
 
             needs = edge_central_inputs(edge_groups)
             if needs:
@@ -828,6 +876,20 @@ def main():
     for need in report["validation"].get("edge_central_inputs", []):
         print(f"  NOTE: {t('邊緣須從中央 federate', 'edge must federate from central')} "
               f"({need['file']}): {', '.join(need['metrics'])}")
+    needed = sorted({m for need in report["validation"].get("edge_central_inputs", [])
+                     for m in need["metrics"]})
+    if needed:
+        names = "|".join(needed)
+        print("  NOTE: " + t(
+            f"邊緣的 match[]：'{{__name__=~\"{names}\"}}'；中央拉邊緣時排除同一組名字",
+            f"match[] on the edge: '{{__name__=~\"{names}\"}}'; central excludes the same names "
+            "when it pulls from the edges"))
+
+    platform = report["validation"].get("platform_packs", [])
+    if platform:
+        print("  NOTE: " + t(
+            f"不拆分、不在輸出裡，中央照原樣保留：{', '.join(platform)}",
+            f"not split and not in the output, keep on central as is: {', '.join(platform)}"))
 
     if report["validation"]["metric_mismatches"]:
         print(t("\n⚠ 指標不匹配:", "\n⚠ Metric mismatches:"))

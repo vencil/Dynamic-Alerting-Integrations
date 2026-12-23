@@ -499,6 +499,32 @@ class TestSplitRulePack:
                                 "rule_pack_x:node_not_ready:core"]
         assert central_alerts == ["NodeNotReady"]
 
+    def test_an_absence_is_judged_on_central(self):
+        """Each edge records whether its cluster has a sample; the threshold and
+        the verdict go to central, where every cluster's answer arrives."""
+        rid, other = "absence__hb__absent__w10m__for1m", "rate__m__gt__w5m__for1m"
+
+        def rec(name):
+            return {"record": name, "expr": "vector(1)"}
+        kept = [f"custom:present:{rid}", f"custom:threshold:{other}", f"custom:{other}:warning:core"]
+        moved = [f"custom:threshold:{rid}", f"custom:{rid}:warning:core", f"custom:{rid}:critical:core"]
+        edge, central = grps.split_rule_pack([
+            {"name": "custom-alerts-normalization", "interval": "15s",
+             "rules": [rec(n) for n in (moved[0], kept[0], *moved[1:], *kept[1:])]}])
+        assert [r["record"] for g in edge for r in g["rules"]] == kept
+        assert [r["record"] for g in central for r in g["rules"]] == moved
+        assert central[0]["interval"] == "15s"
+
+    def test_an_absence_compiled_before_the_split_record_is_warned_about(self, tmp_path):
+        packs = tmp_path / "packs"
+        packs.mkdir()
+        core = "custom:absence__hb__absent__w10m__for1m:critical:core"
+        (packs / "rule-pack-custom-alerts.yaml").write_text(
+            "groups:\n- name: custom-alerts-normalization\n  rules:\n"
+            f"  - {{record: '{core}', expr: 'vector(1)'}}\n", encoding="utf-8")
+        report = grps.process_rule_packs(str(packs), str(tmp_path / "out"), dry_run=True)
+        assert any(core in w for w in report["warnings"]), report["warnings"]
+
     def test_group_follows_suffix_predicate(self):
         # Drives the fail-loud routing WARN.
         assert grps._group_follows_suffix("x-alerts") is True
@@ -840,6 +866,28 @@ class TestMain:
         assert "WARN: wrong-name: no groups" in out
         assert "y.yaml" in out
         assert "foo" in out
+
+    def test_text_output_prints_the_edge_match_selector(self, monkeypatch, capsys, cli_argv, tmp_path):
+        """What the operator pastes: every series an edge rule needs from central."""
+        packs = tmp_path / "packs"
+        packs.mkdir()
+        (packs / "rule-pack-x.yaml").write_text(
+            "groups:\n- name: x-normalization\n  rules:\n"
+            "  - {record: 'tenant:x:sum', expr: 'x and on(tenant) (user_threshold or tenant_metadata_info)'}\n",
+            encoding="utf-8")
+        cli_argv("generate_rule_pack_split.py", "--rule-packs-dir", str(packs),
+                 "--output-dir", str(tmp_path / "out"))
+        with pytest.raises(SystemExit) as exc:
+            grps.main()
+        assert exc.value.code == 0
+        assert """'{__name__=~"tenant_metadata_info|user_threshold"}'""" in capsys.readouterr().out
+
+    def test_text_output_names_the_pack_that_stays_on_central(self, capsys, cli_argv, tmp_path):
+        cli_argv("generate_rule_pack_split.py", "--output-dir", str(tmp_path / "out"))
+        with pytest.raises(SystemExit) as exc:
+            grps.main()
+        assert exc.value.code == 0
+        assert "rule-pack-platform.yaml" in capsys.readouterr().out
 
     def test_text_output_error_branch(self, monkeypatch, capsys, cli_argv):
         monkeypatch.setattr(grps, "process_rule_packs", lambda **kw: {
