@@ -356,6 +356,11 @@ def _group_follows_suffix(name: str) -> bool:
 _ABSENCE_PRESENT = "custom:present:"
 _ABSENCE_CORE_PREFIX = "custom:absence__"
 
+#: The compiler's record of each (recipe_id, severity) it wrote a rule for. It
+#: reads no series; central's CustomAlertRulesNotLoaded reads it, and without a
+#: `tenant` label the `{tenant!=""}` federation never brings an edge's copy.
+_COMPILED_INFO = "custom_recipe_info"
+
 
 def absence_judgement(groups: List[Dict[str, Any]]) -> Set[str]:
     """The recordings that judge an ``absence`` custom alert: its threshold and
@@ -378,6 +383,14 @@ def absence_judged_per_edge(edge_groups: List[Dict[str, Any]]) -> List[str]:
         if n.startswith(_ABSENCE_CORE_PREFIX))
 
 
+def compiled_info_without_severity(central_groups: List[Dict[str, Any]]) -> bool:
+    """Whether central gets a ``custom_recipe_info`` with no ``severity``: a pack
+    compiled before the compiler recorded it, every shape of which central's
+    CustomAlertRulesNotLoaded reads as not loaded."""
+    return any(r.get("record") == _COMPILED_INFO and not (r.get("labels") or {}).get("severity")
+               for g in central_groups for r in g.get("rules", []))
+
+
 def split_rule_pack(groups: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Split groups into edge (Part 1) and central (Parts 2+3).
 
@@ -394,7 +407,8 @@ def split_rule_pack(groups: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]],
       recording rule reads raw exporter series → edge; an alerting rule reads its
       own group's federated ``:core`` recording → central. A MIXED group
       (kubernetes-node-health / -ha-replicas: raw-reading recordings + an alert
-      over their ``:core`` output) is thus split across BOTH planes. Nothing is
+      over their ``:core`` output) is thus split across BOTH planes. The compiled
+      pack's ``custom_recipe_info`` goes to central, where it is read. Nothing is
       dropped — the old ``# else: skip`` discarded whole groups (state-matching's
       ``tenant:container_waiting_reason:count`` recording, the node-health /
       ha-replicas / sentinel groups, and the ENTIRE liveness + operational packs).
@@ -419,8 +433,11 @@ def split_rule_pack(groups: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]],
             # Non-suffix: per-rule data-locality. Alerts → central; everything
             # else (recording rules; also any malformed rule, so nothing drops)
             # → edge. A mixed group emits a subset-copy on each plane.
-            central_rules = [r for r in rules if "alert" in r]
-            edge_rules = [r for r in rules if "alert" not in r]
+            # The compiled pack's info series is read on central (_COMPILED_INFO).
+            def on_central(rule: Dict[str, Any]) -> bool:
+                return "alert" in rule or rule.get("record") == _COMPILED_INFO
+            central_rules = [r for r in rules if on_central(r)]
+            edge_rules = [r for r in rules if not on_central(r)]
             if central_rules:
                 central_groups.append({**group, "rules": central_rules})
             # ``or not rules``: an EMPTY non-suffix group has nothing to route,
@@ -685,6 +702,14 @@ def process_rule_packs(
                     f"{', '.join(old)} would be judged on each edge, and a cluster the tenant does "
                     "not run in would fire; recompile the pack with this da-tools "
                     "(compile-custom-alerts) and split again"))
+            if compiled_info_without_severity(central_groups):
+                report["warnings"].append(f"{filename}: " + t(
+                    f"{_COMPILED_INFO} 沒有 severity 標籤，中央的 CustomAlertRulesNotLoaded 會把"
+                    "每條自訂告警都報成未載入；請用這一版的 da-tools compile-custom-alerts "
+                    "重編 pack 後再拆分",
+                    f"{_COMPILED_INFO} has no severity label, so central's CustomAlertRulesNotLoaded "
+                    "would report every custom alert as not loaded; recompile the pack with this "
+                    "da-tools (compile-custom-alerts) and split again"))
 
             needs = edge_central_inputs(edge_groups)
             if needs:

@@ -142,7 +142,25 @@ data:
     \ and ConfigReloadStuck,\n\n        and restart the stale replica.\n\n       \
     \ '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
     \      summary: threshold-exporter replicas disagree on custom alert {{ $labels.recipe_id\
-    \ }} ({{ $labels.threshold_severity }}) for {{ $labels.tenant }}\n  - alert: ConfigBlastRadiusHighImpact\n\
+    \ }} ({{ $labels.threshold_severity }}) for {{ $labels.tenant }}\n  - alert: CustomAlertRulesNotLoaded\n\
+    \    expr: \"count by (recipe_id, threshold_severity) (\\n  label_replace(\\n\
+    \    max by (tenant, recipe_id, severity) (user_threshold{component=\\\"custom\\\
+    \", recipe_id!=\\\"\\\"})\\n    unless on (recipe_id, severity) custom_recipe_info,\\\
+    n    \\\"threshold_severity\\\", \\\"$1\\\", \\\"severity\\\", \\\"(.*)\\\"\\\
+    n  )\\n)\\n\"\n    for: 15m\n    labels:\n      alert_source: platform\n     \
+    \ severity: warning\n    annotations:\n      description: '{{ $value | printf\
+    \ \"%.0f\" }} tenant(s) declare custom alert\n\n        {{ $labels.recipe_id }}\
+    \ (severity {{ $labels.threshold_severity }}) and\n\n        threshold-exporter\
+    \ serves its threshold, but this Prometheus has had no\n\n        compiled rule\
+    \ for it for over 15 minutes, so it cannot fire. Compile the\n\n        rules\
+    \ from the conf.d that is deployed (`da-tools compile-custom-alerts`),\n\n   \
+    \     load them into Prometheus and reload it (rules split per cluster: split\
+    \ the\n\n        new pack again and replace central''s rules). If every custom\
+    \ alert is listed\n\n        right after an upgrade, the loaded pack was compiled\
+    \ by a da-tools that\n\n        did not record severity: recompile it with the\
+    \ current version.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#compile-custom-alerts\n\
+    \      summary: custom alert {{ $labels.recipe_id }} ({{ $labels.threshold_severity\
+    \ }}) is declared but its rule is not loaded\n  - alert: ConfigBlastRadiusHighImpact\n\
     \    expr: \"histogram_quantile(\\n  0.99,\\n  sum by (le) (\\n    rate(da_config_blast_radius_tenants_affected_bucket{effect=\\\
     \"applied\\\"}[5m])\\n  )\\n) > 500\\n\"\n    for: 10m\n    labels:\n      alert_source:\
     \ platform\n      severity: warning\n    annotations:\n      description: 'A defaults\

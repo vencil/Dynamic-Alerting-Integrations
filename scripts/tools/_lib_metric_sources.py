@@ -118,6 +118,10 @@ def _declared_family_labels(chart: str, metric: str) -> "list[str] | None":
 #   service          repo-pinned Service manifest (value = (namespace, name))
 #   helm-service     helm chart Service in Release.Namespace (value = chart path)
 #   name-filtered    node-role job with a __name__ allowlist (value = job name)
+#   compiled         not scraped: recorded by the rules the deployer compiles
+#                    from their own conf.d (value = the command). Whether they
+#                    are loaded is what the reading alert judges, on every
+#                    install, so its absence is no missing source
 # Families not listed here fall through to the tenant-exporter face (the
 # is_federated_exporter_metric SSOT) and then UNKNOWN-SOURCE (scrape gate) /
 # "no modelled source" (operator_split).
@@ -185,6 +189,8 @@ FAMILY_EXACT: dict[str, tuple[str, object]] = {
     "federation_gateway_revocation_load_errors": ("helm-service", FEDERATION_RECONCILER_CHART),
     "federation_gateway_revoked_set_reload_rejected": ("helm-service", FEDERATION_RECONCILER_CHART),
     "federation_gateway_revoked_set_missing": ("helm-service", FEDERATION_RECONCILER_CHART),
+    # custom_alert_compile.go, one per (recipe_id, severity) it compiles a rule for.
+    "custom_recipe_info": ("compiled", "da-tools compile-custom-alerts"),
 }
 
 
@@ -339,7 +345,7 @@ def tenant_presence(metric: str) -> "str | None":
     if metric in PER_TARGET_EXACT or metric.startswith(PER_TARGET_PREFIXES):
         return "by-job"
     fam = resolve_family(metric)
-    if fam is not None and fam[1] in ("static", "service", "name-filtered"):
+    if fam is not None and fam[1] in ("static", "service", "name-filtered", "compiled"):
         return "without"
     if fam is not None and fam[1] == "helm-service":
         labels = _declared_family_labels(fam[2], metric)
@@ -532,6 +538,8 @@ def operator_unportable(tree: dict, produced: "dict[str, list[str]] | None" = No
             reasons.append(f"{metric}: no modelled source (FAMILY_TABLE / FAMILY_EXACT)")
             continue
         _key, kind, spec = fam
+        if kind == "compiled":
+            continue
         if kind == "helm-service":
             chart_jobs = CHART_SERVICEMONITOR_JOBS.get(spec)
             if chart_jobs is None:

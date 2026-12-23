@@ -80,12 +80,7 @@ KNOWN_ORPHANS: dict[str, str] = {
 # ad-hoc PromQL), not being read by a shipped rule or dashboard. They are
 # existence-checked (deleting the record without dropping the exemption is a
 # STALE-EXEMPTION error) but never reported as orphans.
-#   custom_recipe_info: ADR-105 custom-alerts inventory series — one labelled
-#   sample per compiled recipe, exists so operators/federation can enumerate
-#   deployed recipes; by design nothing in the rule trees consumes it. (Also
-#   the only colon-less record name — see the token-extraction STOP list.)
 EXEMPT_ORPHANS: dict[str, str] = {
-    "custom_recipe_info": "ADR-105 inventory series — enumeration surface, intentionally consumer-less",
 }
 
 # ── rule-tree + dashboard + observed-map collection ─────────────────────────

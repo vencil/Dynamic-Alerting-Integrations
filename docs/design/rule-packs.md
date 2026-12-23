@@ -41,8 +41,8 @@ parent: architecture-and-design.md
 | Kubernetes | `prometheus-rules-kubernetes` | 56 | 27 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
-| Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **總計** | | **248** | **283** (= **531** rules) |
+| Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 69 |
+| **總計** | | **248** | **284** (= **532** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）
