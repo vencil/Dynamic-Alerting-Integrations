@@ -45,6 +45,9 @@ func TestGuard_EveryUnservedCustomAlertIsAFinding(t *testing.T) {
 		"bad for":                  {[]string{"{" + thr + ", window: 5m, for: 5x, threshold: \"80\"}"}, []string{rejected}},
 		"no name":                  {[]string{"{recipe: threshold, metric: qd, op: \">\", window: 5m, threshold: \"80\"}"}, []string{rejected}},
 		"unknown recipe":           {[]string{"{recipe: nope, metric: qd, name: q, window: 5m, threshold: \"80\"}"}, []string{rejected}},
+		"unknown field":            {[]string{"{" + thr + ", window: 5m, threshold: \"80\", wnidow: 5m}"}, []string{rejected}},
+		"field of a wrong kind":    {[]string{"{" + thr + ", window: [5m], threshold: \"80\"}", "{recipe: threshold, metric: qd2, op: \">\", name: q2, window: 5m, threshold: \"80\"}"}, []string{rejected, ""}},
+		"no mapping":               {[]string{"just-a-string"}, []string{rejected}},
 		"quantile 1.5":             {[]string{p99("1.5")}, []string{rejected}},
 		"quantile served":          {[]string{p99("0.99")}, []string{""}},
 		"objective 100":            {[]string{slo("100")}, []string{rejected}},
@@ -138,9 +141,10 @@ func TestGuard_ACustomAlertsBlockThatDoesNotDecodeIsAFinding(t *testing.T) {
 		block string
 		want  string
 	}{
-		"not a list":  {"    _custom_alerts: 'not: [a list'\n", findingkind.FindingCustomAlertRejected.String()},
-		"a bad field": {"    _custom_alerts:\n      - {recipe: threshold, metric: qd, op: \">\", name: [a, b], window: 5m, threshold: \"80\"}\n", findingkind.FindingCustomAlertRejected.String()},
-		"decodes":     {"    _custom_alerts:\n      - {recipe: threshold, metric: qd, op: \">\", name: q, window: 5m, threshold: \"80\"}\n", ""},
+		"not a list": {"    _custom_alerts: 'not: [a list'\n", findingkind.FindingCustomAlertRejected.String()},
+		"a mapping":  {"    _custom_alerts: {not: a list}\n", findingkind.FindingCustomAlertRejected.String()},
+		// a bad field is its entry's finding, not the block's.
+		"decodes": {"    _custom_alerts:\n      - {recipe: threshold, metric: qd, op: \">\", name: q, window: 5m, threshold: \"80\"}\n", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

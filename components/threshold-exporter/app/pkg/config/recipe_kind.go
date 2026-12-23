@@ -253,13 +253,6 @@ func (thresholdKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 		return fmt.Errorf("reduce %q is not supported for op \"==\": an exact code match compares the raw value "+
 			"(reduce %s); a value reduced over the window compared for equality is float-fragile", r, reduceInstant)
 	}
-	// With a reduce the window becomes a PromQL range, which the window
-	// pattern (a Go duration) does not bound: Prometheus reads it with
-	// model.ParseDuration (no ns/us) and refuses a zero range.
-	if d, err := model.ParseDuration(spec.Window); err != nil || d <= 0 {
-		return fmt.Errorf("window %q is not a positive PromQL range duration (units y/w/d/h/m/s/ms), "+
-			"which reduce %q reads the window as", spec.Window, r)
-	}
 	sh.Reduce = r
 	return nil
 }
@@ -764,7 +757,7 @@ func (changeKind) alertText(sh customAlertShape) (en, zh string) {
 func kindOf(recipe string) (recipeKind, error) {
 	k, ok := recipeKinds[recipe]
 	if !ok {
-		return nil, fmt.Errorf("unknown recipe %q", recipe)
+		return nil, errUnknownRecipe(recipe)
 	}
 	return k, nil
 }

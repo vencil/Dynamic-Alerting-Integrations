@@ -42,8 +42,8 @@ func CustomAlertFindingKind(e config.CustomAlertEntry) findingkind.Kind {
 }
 
 // CustomAlertBlockFindingKind is the finding da-guard reports for a
-// tenant's `_custom_alerts` block that does not decode (blockErr from
-// config.CustomAlertEntries; "" when it decodes): the exporter serves none of
+// tenant's `_custom_alerts` block that is no list (blockErr from
+// config.CustomAlertEntries; "" when it is one): the exporter serves none of
 // it and counts it once on da_custom_alert_parse_errors, so it is
 // custom_alert_rejected, on Field `_custom_alerts`. The zero Kind for none.
 func CustomAlertBlockFindingKind(blockErr string) findingkind.Kind {

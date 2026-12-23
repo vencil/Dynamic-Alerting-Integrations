@@ -338,20 +338,111 @@ def test_ratio_missing_denominator_is_rejected_and_the_rest_compiles(tmp_path):
     assert [(e.name, e.status) for e in not_compiled] == [("bad", "rejected")]
 
 
-def test_a_non_mapping_entry_makes_the_whole_list_unserved(tmp_path):
-    # F-B: a scalar list item does not crash the compile. ⚠️ It is NOT one entry
-    # dropped, as the old per-recipe quarantine had it: the exporter's decode of the
-    # list fails as a whole, so it serves NONE of the tenant's custom alerts — and
-    # the compiler, building what is served, compiles none, and says why.
-    write_tree(tmp_path, {
-        "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
-            '      - just_a_bare_string\n'
-            '      - {recipe: threshold, name: ok, metric: m, op: ">", window: 5m, threshold: "1:warning"}\n',
+@pytest.mark.parametrize("bad,why", [
+    ("just_a_bare_string", "not a mapping"),
+    ('{recipe: rate, name: bad, metric: [a, b], op: ">", window: 5m, threshold: "1"}', "metric must be a single value"),
+    ('{recipe: rate, name: bad, metric: m, op: ">", window: 0s, threshold: "1"}', "not a positive Prometheus duration"),
+    ('{recipe: rate, name: bad, metric: m, op: ">", window: 1ns, threshold: "1"}', "not a positive Prometheus duration"),
+    ('{recipe: rate, name: bad, metric: m, op: ">", window: 5m1h, threshold: "1"}', "not a positive Prometheus duration"),
+    ('{recipe: rate, name: bad, metric: m, op: ">", window: 5m, threshold: "1", redcue: avg}', 'unknown field "redcue"'),
+    ('{recipe: p99_latency, name: bad, metric: m_bucket, window: 5m, threshold: "1", quantile: [0.5]}', "quantile"),
+])
+def test_one_bad_entry_costs_only_itself(tmp_path, monkeypatch, bad, why):
+    """The entry is named with its reason; its siblings and the other tenants
+    compile, into a pack Prometheus loads (one `[0s]` in it and it loads none)."""
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    ok = '{recipe: rate, name: ok, metric: %s, op: ">", window: 5m, threshold: "1:warning"}'
+    write_tree(src, {
+        "a.yaml": f"tenants:\n  ta:\n    _custom_alerts:\n      - {bad}\n      - {ok % 'm1'}\n",
+        "b.yaml": f"tenants:\n  tb:\n    _custom_alerts:\n      - {ok % 'm2'}\n",
     })
-    pack = cc.build_pack(tmp_path)
-    assert pack.shapes == 0 and pack.groups == [] and pack.not_compiled == []
-    assert list(pack.block_errors) == ["ta"]
-    assert "cannot parse _custom_alerts" in pack.block_errors["ta"]
+    pack = cc.build_pack(src)
+    assert pack.shapes == 2 and pack.block_errors == {}
+    [e] = pack.not_compiled
+    assert (e.tenant, e.index, e.status) == ("ta", 0, "rejected") and why in e.reason, e
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+
+
+# --- 5b2. a declaration this da-tools does not know --------------------------
+_KNOWN = '      - {recipe: rate, name: known, metric: m1, op: ">", window: 5m, threshold: "1:warning"}\n'
+_NEWER = '      - {recipe: rate, name: newer, metric: m2, op: ">", window: 5m, threshold: "1:warning"%s}\n'
+
+
+def _pack_of_a_newer_da_tools(tmp_path, monkeypatch) -> "tuple[Path, Path]":
+    """A tree one of whose declarations has a field this da-tools lacks, and
+    the pack a da-tools that has it compiled (the field stands for any)."""
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN + _NEWER % ""})
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN + _NEWER % ", from_the_future: x"})
+    return src, out
+
+
+@pytest.mark.parametrize("extra", [(), ("--allow-empty",)])
+def test_rules_of_a_declaration_this_da_tools_does_not_know_are_not_overwritten(
+        tmp_path, monkeypatch, capsys, extra):
+    src, out = _pack_of_a_newer_da_tools(tmp_path, monkeypatch)
+    before = out.read_bytes()
+    capsys.readouterr()
+    assert _compile_into(src, out, monkeypatch, extra=extra) == cc.EXIT_VIOLATION
+    err = capsys.readouterr().err
+    assert "refusing to write" in err and 'unknown field "from_the_future"' in err, err
+    assert out.read_bytes() == before
+
+
+def test_check_does_not_advise_regenerating_what_this_da_tools_does_not_know(tmp_path, monkeypatch, capsys):
+    src, out = _pack_of_a_newer_da_tools(tmp_path, monkeypatch)
+    capsys.readouterr()
+    assert _compile_into(src, out, monkeypatch, extra=("--check",)) == cc.EXIT_VIOLATION
+    err = capsys.readouterr().err
+    assert "do not regenerate" in err and "Run `" not in err and "from_the_future" in err, err
+
+
+def test_an_unknown_declaration_the_pack_has_no_rules_for_blocks_nobody(tmp_path, monkeypatch, capsys):
+    """A new entry with a misspelt recipe is named; the others still compile,
+    a retired rule of another shape included."""
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN + _NEWER % ""})
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN
+                               + '      - {recipe: rat, name: typo, metric: m3, op: ">", window: 5m, threshold: "1"}\n'})
+    capsys.readouterr()
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+    assert 'unknown recipe "rat"' in capsys.readouterr().err
+    assert "rate__m2__" not in out.read_text(encoding="utf-8")
+
+
+_RETIRED = '      - {recipe: rate, name: retired, metric: %s, op: ">", window: 5m, threshold: "1:warning"}\n'
+_BAD = '      - {recipe: rate, name: bad, metric: %s, op: ">", window: 5m, threshold: "1:warning"%s}\n'
+
+
+@pytest.mark.parametrize("retired,bad,extra,rc", [
+    # The entry's own recipe and metric decide, not the recipe alone nor a tail of the name.
+    ("m2", "m3", ", zz: 1", cc.EXIT_OK),
+    ("rate__m3", "m3", ", zz: 1", cc.EXIT_OK),
+    ("Custom_rate__m3", "m3", ", zz: 1", cc.EXIT_OK),
+    # A value outside its enum is as unknown as a field.
+    ("m2", "m2", ", for: 2h", cc.EXIT_VIOLATION),
+    ("m2", "m2", ", group_by: [pod]", cc.EXIT_VIOLATION),
+    # ... also beside a fault that is refused first.
+    ("m2", "m2", ", mode: loud, selectors: [a]", cc.EXIT_VIOLATION),
+    # It cannot be told whose the retired rules were: refused, and they are listed.
+    ("m2", "m2", ", zz: 1", cc.EXIT_VIOLATION),
+    ("m2__total", "m2", ", zz: 1", cc.EXIT_VIOLATION),
+])
+def test_an_unknown_declaration_is_tied_to_rules_by_recipe_and_metric(
+        tmp_path, monkeypatch, capsys, retired, bad, extra, rc):
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN,
+                     "b.yaml": "tenants:\n  tb:\n    _custom_alerts:\n" + _RETIRED % retired})
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN + _BAD % (bad, extra),
+                     "b.yaml": "tenants:\n  tb: {}\n"})
+    capsys.readouterr()
+    assert _compile_into(src, out, monkeypatch) == rc
+    if rc:
+        err = capsys.readouterr().err
+        assert "may have rules for" in err and f"rate__{retired}__gt__w5m" in err, err
 
 
 _BAD_FILE_TREE = {

@@ -114,7 +114,7 @@ user_threshold{component="custom",metric="mysql_global_status_threads_connected"
 
 ### 5. 驗證雙層：同一份 Go 程式，寫入時看單一租戶、CI 看整棵樹
 
-寫入時，tenant-api 驗這個租戶的 `_custom_alerts`（格式、列舉、保留標籤、值域、每租戶上限），無效回 400 並列出違規，壞的輸入進不了 repo。CI 以 `da-guard compile-custom-alerts` 對整棵樹產生規則，再跑 §4 的測試。
+寫入時，tenant-api 驗這個租戶的 `_custom_alerts`（格式、列舉、保留標籤、值域、每租戶上限），無效回 400 並列出違規，壞的輸入進不了 repo。recipe 契約沒有的欄位也算無效：略過它，送出的就是少了那個設定的另一條告警。exporter 逐筆判定同一份規則，一筆寫錯只有那一筆不送出。CI 以 `da-guard compile-custom-alerts` 對整棵樹產生規則，再跑 §4 的測試。編譯器不認得某筆宣告的 recipe、欄位或列舉值，而覆寫會刪掉同 recipe、同 metric 的現有規則時，拒絕覆寫並列出那些規則：那通常是工具版本較舊，不是規則包過期。代價是一筆這樣寫錯的宣告會擋住整棵樹重編，直到它被修正；經 tenant-api 寫入的不會走到這一步。
 
 *取捨*：tenant-api 與 exporter 的映像不帶 promtool。租戶不寫 PromQL，promtool 能多抓到的只有樣板本身的錯，那是平台的問題，留給 CI。需要整棵樹的檢查也只在 CI 做：tenant-api 本機的樹在 GitOps 同步前不是最新的，拿它判斷會誤放。
 

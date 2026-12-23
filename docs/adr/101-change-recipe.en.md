@@ -124,7 +124,7 @@ With several instances both readings are reasonable, and they give opposite answ
 
 | Option | Why not |
 |---|---|
-| A mode field on `threshold` | An older tool skips the field it does not know, compiles a current-value threshold with another recipe_id, and says nothing; a new recipe name is refused outright by an older tool |
+| A mode field on `threshold` | An older tool that does not check for unknown fields skips it, compiles a current-value threshold with another recipe_id, and says nothing; a new recipe name is refused outright by an older tool |
 | PromQL's `delta()` | It extrapolates linearly over the range, so it is not "now minus then"; per series only, so no difference of sums; a long window reads every sample in it |
 | `increase` (a counter's growth) in the first version | Counters have `rate`; `increase` is extrapolated too, and behaves differently from a gauge's difference across resets, easy to misread in one recipe |
 | An absolute-value mode (rise or drop) | The threshold's sign and the `op` already say the direction; when both are wanted, two declarations, which often want different thresholds anyway |

@@ -8,7 +8,7 @@ package config
 // yaml.v3 writes a string holding a line break as a literal block (`|`). When
 // the string's first character is a tab, the block it writes is one its own
 // reader refuses ("found a tab character where an indentation space is
-// expected"), so the whole `_custom_alerts` block would fail to decode and
+// expected"), so the whole `_custom_alerts` block would not be read and
 // every entry of the tenant would be refused. A leading line break,
 // `"\n.*"`, reads back (the vendored yaml.v3 writes the indentation
 // indicator); it is pinned here with the rest.
@@ -48,14 +48,14 @@ func TestCustomAlertSelector_MultilineValueReadsBack(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: parse: %v", v, err)
 		}
-		specs, err := customAlertSpecsOf(cfg.Tenants["t1"])
+		items, err := customAlertItemsOf(cfg.Tenants["t1"])
 		if err != nil {
 			t.Errorf("%q: _custom_alerts does not decode: %v\nDefault:\n%s",
 				v, err, cfg.Tenants["t1"]["_custom_alerts"].Default)
 			continue
 		}
-		if len(specs) != 1 || specs[0].SelectorsRe["k"] != v {
-			t.Errorf("%q: read back as %+v", v, specs)
+		if len(items) != 1 || items[0].err != nil || items[0].spec.SelectorsRe["k"] != v {
+			t.Errorf("%q: read back as %+v", v, items)
 			continue
 		}
 		rows, _, errs := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])

@@ -15,7 +15,7 @@ params:
   metric:             {required: true, desc: "numerator counter metric name"}
   denominator_metric: {required: true, desc: "denominator counter metric name"}
   op:                 {required: false, default: ">", enum: [">", ">=", "<", "<="]}
-  window:             {required: true, desc: "rate window (Go duration, e.g. 5m)"}
+  window:             {required: true, desc: "rate window (Prometheus duration, e.g. 5m)"}
   threshold:          {required: true, desc: "value[:severity] — e.g. 0.05:critical"}
   selectors:          {required: false, desc: "exact label filters (=), applied to BOTH metrics"}
   selectors_re:       {required: false, desc: "regex label filters (=~)"}

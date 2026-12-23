@@ -294,8 +294,8 @@ type CheckInput struct {
 	// tenant in EffectiveConfigs; nil skips.
 	CustomAlertsRejected map[string][]RejectedCustomAlert `json:"-"`
 
-	// CustomAlertBlockErrors maps tenant ID → why its `_custom_alerts` does
-	// not decode (config.CustomAlertEntries' blockErr): the exporter serves
+	// CustomAlertBlockErrors maps tenant ID → why its `_custom_alerts` is
+	// no list (config.CustomAlertEntries' blockErr): the exporter serves
 	// none of it. Each becomes one custom_alert_rejected error on Field
 	// `_custom_alerts` (CustomAlertBlockFindingKind), for a tenant in
 	// EffectiveConfigs; nil skips.

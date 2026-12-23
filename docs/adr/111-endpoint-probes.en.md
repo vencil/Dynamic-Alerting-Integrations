@@ -76,7 +76,7 @@ If you already run blackbox_exporter, your existing job has another name, so ins
 |---|---|---|---|
 | Probe failed | `BlackboxProbeFailed` (critical) | More than 40% of the last 5 minutes' probes failed | Fixed |
 | Certificate expires soon | `BlackboxCertExpirySoon` (warning) | Days left are below the threshold and at least 3 | `blackbox_cert_expiry_days`, 14 by default |
-| Certificate about to be invalid | `BlackboxCertExpiryCritical` (critical) | Less than 3 days left, or below a threshold lower than that | 3 days; `blackbox_cert_expiry_days` when it is set lower |
+| Certificate about to be invalid | `BlackboxCertExpiryCritical` (critical) | Fewer days left than the threshold | 3 days; `blackbox_cert_expiry_days` when it is set lower |
 | Slow answer | `BlackboxSlowProbe`, `BlackboxSlowProbeCritical` | The 5-minute average duration is above the threshold | The warning reads `blackbox_probe_duration_seconds`, the critical `blackbox_probe_duration_seconds_critical`; neither has a default, each is on once set |
 
 - **No connection and a bad status code are one alert.** The probe module (a set of checks in the blackbox_exporter configuration) decides what a success is; when the status code does not match, `probe_success` is 0. With two alerts, an endpoint that sometimes answers 503 and sometimes times out would keep resetting both timers, and possibly neither would fire. The alert's description gives the status code of the failing probe.

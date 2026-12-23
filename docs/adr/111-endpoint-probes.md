@@ -82,7 +82,7 @@ relabel_configs:
 |---|---|---|---|
 | 探測失敗 | `BlackboxProbeFailed`（critical） | 最近 5 分鐘超過 40% 的探測失敗 | 固定 |
 | 憑證快到期 | `BlackboxCertExpirySoon`（warning） | 剩餘天數低於閾值、且還有 3 天以上 | `blackbox_cert_expiry_days`，預設 14 |
-| 憑證即將失效 | `BlackboxCertExpiryCritical`（critical） | 剩不到 3 天，或低於更小的閾值 | 3 天；`blackbox_cert_expiry_days` 設得更低時跟著它 |
+| 憑證即將失效 | `BlackboxCertExpiryCritical`（critical） | 剩餘天數低於閾值 | 3 天；`blackbox_cert_expiry_days` 設得更低時跟著它 |
 | 回應慢 | `BlackboxSlowProbe`、`BlackboxSlowProbeCritical` | 5 分鐘平均耗時超過閾值 | warning 讀 `blackbox_probe_duration_seconds`，critical 讀 `blackbox_probe_duration_seconds_critical`；都沒有預設值，各自設定才啟用 |
 
 - **連不上與狀態碼不正常是同一條告警。** 什麼算成功由探測模組（blackbox_exporter 設定檔裡的一組檢查條件）決定，狀態碼不符時 `probe_success` 就是 0。拆成兩條的話，一個時而回 503、時而逾時的端點會讓兩邊的計時輪流歸零，可能都不響。告警的描述會寫出失敗那次的狀態碼。

@@ -984,7 +984,12 @@ _PACK_DOC = {"schema": tv.CUSTOM_ALERT_PACK_SCHEMA, "config_hash": None, "groups
     ("block_errors", ["t"]),                                              # not a mapping
     ("lifecycle", [{"recipe": "rate", "status": "eol", "tenants": "ab"}]),  # a string, not a list
     ("shapes", "1"),
-    ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "served", "reason": ""}]),
+    ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "served", "reason": "",
+                       "unsupported": False, "recipe": "", "metric": ""}]),
+    ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "rejected", "reason": "",
+                       "unsupported": "yes", "recipe": "", "metric": ""}]),
+    ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "rejected", "reason": "",
+                       "unsupported": True, "recipe": None, "metric": ""}]),
     ("declarations", ["custom:x:warning:core"]),                          # not a mapping
     ("declarations", {"custom:x:warning:core": "two\nlines"}),            # would break out of its comment line
     ("compiler_version", "v2.9.0\n# injected"),                           # would break out of its header line
@@ -1011,6 +1016,13 @@ def test_a_pack_document_without_a_field_this_tool_reads_names_the_binary_as_old
     writes; a document without one is an older binary, said so — not broken
     output."""
     doc = {k: v for k, v in _PACK_DOC.items() if k != field}
+    with pytest.raises(tv.CustomAlertPackError) as ei:
+        tv.load_custom_alert_pack(tmp_path, binary=_fake_pack_binary(tmp_path, doc))
+    assert ei.value.stale and not ei.value.broken, ei.value
+
+
+def test_a_pack_document_of_the_schema_before_names_the_binary_as_older(tmp_path):
+    doc = dict(_PACK_DOC, schema="da-guard.compile-custom-alerts/v1")
     with pytest.raises(tv.CustomAlertPackError) as ei:
         tv.load_custom_alert_pack(tmp_path, binary=_fake_pack_binary(tmp_path, doc))
     assert ei.value.stale and not ei.value.broken, ei.value
