@@ -701,7 +701,7 @@ def pytest_sessionstart(session):
 
 class _FileTimings:
     """Sum each test file's setup + call + teardown seconds and write them,
-    with this shard's fingerprint, as JSON at session end (#5052: the input
+    with this shard's number and fingerprint, as JSON at session end (#5052: the input
     of the next run's --shard-timings, and of the gate's cross-shard check).
 
     Registered only in the controlling process: under xdist the workers'
@@ -741,7 +741,9 @@ class _FileTimings:
             fingerprint = {"inconsistent": sorted(distinct)}
         else:
             fingerprint = None
-        doc = {"fingerprint": fingerprint,
+        plan = session.config.stash.get(_SHARD_PLAN, None)
+        doc = {"shard": plan[0] if plan else None,    # K; N is in the fingerprint
+               "fingerprint": fingerprint,
                "seconds": {f: round(s, 3) for f, s in sorted(self.seconds.items())}}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
