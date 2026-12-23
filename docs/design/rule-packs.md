@@ -34,7 +34,7 @@ parent: architecture-and-design.md
 | IBM DB2 | `prometheus-rules-db2` | 18 | 13 |
 | ClickHouse | `prometheus-rules-clickhouse` | 20 | 15 |
 | Apache Kafka | `prometheus-rules-kafka` | 12 | 8 |
-| RabbitMQ | `prometheus-rules-rabbitmq` | 18 | 14 |
+| RabbitMQ | `prometheus-rules-rabbitmq` | 16 | 13 |
 | JVM | `prometheus-rules-jvm` | 12 | 10 |
 | Nginx | `prometheus-rules-nginx` | 9 | 9 |
 | Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
@@ -42,7 +42,7 @@ parent: architecture-and-design.md
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 69 |
-| **總計** | | **248** | **287** (= **535** rules) |
+| **總計** | | **246** | **286** (= **532** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）

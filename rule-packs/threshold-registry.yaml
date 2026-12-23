@@ -1428,16 +1428,6 @@ keys:
     portability: site_specific
     portability_reason: "A healthy connection count depends on the client count. /metrics exports no connection ceiling (neither connection_max nor the vhost and user limits are served), so there is no share to alert on"
     portability_reason_zh: "正常的連線數取決於客戶端數量。/metrics 不匯出連線上限（connection_max、vhost 與 user 上限都不輸出），沒有比例可以告警"
-  rabbitmq_consumers:
-    pack: rabbitmq
-    value: 5
-    unit: count
-    desc: Minimum consumer count warning
-    metric_class: state
-    arming: operator
-    portability: site_specific
-    portability_reason: "The expected consumer count is the deployment's topology"
-    portability_reason_zh: "預期的 consumer 數是各部署的拓撲"
   rabbitmq_unacked_messages:
     pack: rabbitmq
     value: 10000
@@ -1635,6 +1625,10 @@ keys:
 deprecated_aliases:
   mysql_cpu: mysql_threads_running
 retired_keys:
+  rabbitmq_consumers:
+    replaced_by: null
+    tracking: 5089
+    hint: "The alert compared one number for the whole tenant, so it could not tell a queue that must have consumers from one that has none on purpose (dead letters, for example). Name the queue in a custom alert instead: recipe threshold on rabbitmq_queue_consumers with selectors {vhost: <vhost>, queue: <name>}."
   clickhouse_memory_tracking_bytes:
     replaced_by: container_memory
     tracking: 1320

@@ -81,7 +81,7 @@ _ALERT_COUNT = re.compile(
 #: pack loaded, central records the tenant set itself and the guard stays
 #: silent; it fires only on the split's central half
 #: (test_kubernetes_tenant_scope.py).
-UNREACHED_CEILING = 41
+UNREACHED_CEILING = 39
 
 #: Alerts whose annotations name the cluster the alert is for. Read off the
 #: rule packs (`_cluster_naming`) and held equal to this, so one cannot be

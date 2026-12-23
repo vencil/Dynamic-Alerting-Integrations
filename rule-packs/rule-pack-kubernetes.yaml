@@ -183,9 +183,7 @@ groups:
           )
 
       # Container memory usage as % of limit.
-      # ADR-102 §2 version injection: join kube_pod_labels at the outermost
-      # level to attach `version` (from app.kubernetes.io/version) — mirrors the
-      # CPU rule above (same KSM deployment prerequisite applies).
+      # The version is joined once, after the division, as in the CPU rule above.
       - record: tenant:container_memory_percent:by_container
         expr: |
           label_replace(
@@ -244,9 +242,9 @@ groups:
       # This record is the RAW per-container signal (dashboards / drill-down see
       # everything); the low-signal filtering happens one step down in pod_weakest.
       # Only containers WITH a cpu limit emit the cfs pair (scrape keep-list, #974).
-      # ⚠️ Known limitation (shared with the CPU%/memory family): the kube_pod_labels
-      # version join drops a pod when KSM is down/lagging → series absent, alert blind;
-      # correlated with the usage family (same join), not a new failure mode.
+      # ⚠️ Known limitation (shared with the CPU%/memory family): the version join
+      # needs a row per pod from kube-state-metrics (kube_pod_labels or
+      # kube_pod_info), so while it is down there is no series and no alert.
       - record: tenant:container_cpu_throttle_percent:by_container
         expr: |
           label_replace(

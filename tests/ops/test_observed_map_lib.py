@@ -397,10 +397,10 @@ class TestLookupAndPolicies:
             L.LookupKind.KNOWN_DEFERRED, None)
 
     def test_backtest_policy_on_committed_lower_bound_keys(self):
-        """#3017 的下界 key（#3783 後剩 3 個）全都能回測，且方向是 below。"""
+        """#3017 的下界 key（DB2 命中率與 Kafka broker 數）全都能回測，且方向是 below。"""
         m = L.load_observed_map()
         for k in ("db2_bufferpool_hit_ratio",
-                  "kafka_broker_count", "rabbitmq_consumers"):
+                  "kafka_broker_count"):
             series, direction, why = L.usable_for_backtest(m[k])
             assert (direction, why) == ("below", None) and series, k
 
@@ -1024,18 +1024,17 @@ class TestLowerBoundClassification:
         assert any("NOT_APPLICABLE_KEYS but recommendation_mode" in x for x in errs), errs
 
     def test_committed_map_classification_pin(self):
-        # DATA-PIN: the committed map's three `<` entries carry exactly the #916
+        # DATA-PIN: the committed map's `<` entries carry exactly the #916
         # classification (regen output pinned so a silent drift fails here).
         m = L.load_observed_map()  # raises when absent (#3017): never a skip
         db2 = m["db2_bufferpool_hit_ratio"]
         assert db2[L.MODE_FIELD] == "percentile-lower"
         assert db2["observed_series"] == "tenant:db2_bufferpool_hit_ratio:min"
         assert not db2.get("needs_review")
-        for na in ("kafka_broker_count", "rabbitmq_consumers"):
-            e = m[na]
-            assert e[L.MODE_FIELD] == "not-applicable", na
-            assert not e.get("needs_review"), na
-            assert L._NOT_APPLICABLE_MARKER in e["reason"], na
+        e = m["kafka_broker_count"]
+        assert e[L.MODE_FIELD] == "not-applicable"
+        assert not e.get("needs_review")
+        assert L._NOT_APPLICABLE_MARKER in e["reason"]
 
     def test_regen_idempotent_over_committed_lower_bound(self):
         # merge_maps(committed, build_map(real)) == committed for the `<` entries
@@ -1045,7 +1044,7 @@ class TestLowerBoundClassification:
         fresh = L.build_map(L.default_pack_paths())
         merged, _w, _s = L.merge_maps(committed, fresh)
         for k in ("db2_bufferpool_hit_ratio",
-                  "kafka_broker_count", "rabbitmq_consumers"):
+                  "kafka_broker_count"):
             assert merged[k] == committed[k], f"{k} not idempotent"
 
 

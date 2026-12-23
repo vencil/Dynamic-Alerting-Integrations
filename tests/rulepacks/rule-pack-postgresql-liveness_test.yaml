@@ -115,6 +115,20 @@ tests:
         exp_samples:
           - {labels: '{alertname="PostgreSQLDown", severity="warning", maintenance="mute", metric_group="postgresql_liveness"}', value: 1}
           - {labels: '{alertname="PostgreSQLNoPrimary", severity="critical", maintenance="page", metric_group="postgresql_liveness"}', value: 1}
+  # The same during maintenance: only the critical, which still pages.
+  - interval: 15s
+    name: primary-lost-in-maintenance
+    input_series:
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="a"}', values: '1x19 0x40'}
+      - {series: 'pg_up{job="tenant-exporters", tenant="t", instance="b"}', values: '1x60'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", instance="a"}', values: '0x19 stale'}
+      - {series: 'pg_replication_is_replica{job="tenant-exporters", tenant="t", instance="b"}', values: '1x60'}
+      - {series: 'user_state_filter{tenant="t", filter="maintenance"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"PostgreSQLDown|PostgreSQLClusterDown|PostgreSQLNoPrimary"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{alertname="PostgreSQLNoPrimary", severity="critical", maintenance="page", metric_group="postgresql_liveness"}', value: 1}
   # Promoted one minute later: no critical.
   - interval: 15s
     name: failover-in-time

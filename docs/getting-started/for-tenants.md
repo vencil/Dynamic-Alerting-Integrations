@@ -43,7 +43,7 @@ tenants:
 
 ⚠️ **「預設閾值」不等於「全部閾值」；而「設得動」也不等於「告警活了」。** 平台給值的 key 只有少數，由讀取端內建（根層 `_defaults.yaml` 不必另寫這些值）。其餘 key 分**兩類**，都不需要平台 operator 先動手：
 
-- **平台不給值的 key**（目前 45 個）— 讀取端的內建層以 off 宣告它們：你直接在自己的 `conf.d/<tenant>.yaml` 填值就生效，根層 `_defaults.yaml` 不必寫進 `defaults:` 或列在 `optional_overrides:`（[#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)）。但平台刻意不給它們預設值，所以**你不填就是靜默，預設也不會有任何錯誤訊息**（可以訂閱提醒，見下方的 `<Pack>ThresholdNotConfigured`）——那是設計，不是漏掉的預設：這些閾值（例如 Oracle PGA 佔 `PGA_AGGREGATE_LIMIT` 的比例、DB2 每 5 分鐘的 deadlock 次數、MariaDB 的 `mysql_threads_running`——健康的 running threads 數隨主機 CPU 核數而定，#3778）只有你自己的 baseline 校準得出來，平台替你選一個數字，**兩個方向都可能出錯**——可能對你的正常運作誤警，也可能寬到接不到真的故障。⚠️ 別把它讀成「平台的數字一律偏低」：目前量到的反例都是誤警方向，但沒量到漏抓不代表不會漏抓。平台自家參考庫實際量到反例的 key，會逐條標在該規則包標頭（`rule-packs/rule-pack-<pack>.yaml`）該 key 底下（`⚠ 參考庫實測反例`），沒有標的就是沒測過。
+- **平台不給值的 key**（目前 44 個）— 讀取端的內建層以 off 宣告它們：你直接在自己的 `conf.d/<tenant>.yaml` 填值就生效，根層 `_defaults.yaml` 不必寫進 `defaults:` 或列在 `optional_overrides:`（[#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)）。但平台刻意不給它們預設值，所以**你不填就是靜默，預設也不會有任何錯誤訊息**（可以訂閱提醒，見下方的 `<Pack>ThresholdNotConfigured`）——那是設計，不是漏掉的預設：這些閾值（例如 Oracle PGA 佔 `PGA_AGGREGATE_LIMIT` 的比例、DB2 每 5 分鐘的 deadlock 次數、MariaDB 的 `mysql_threads_running`——健康的 running threads 數隨主機 CPU 核數而定，#3778）只有你自己的 baseline 校準得出來，平台替你選一個數字，**兩個方向都可能出錯**——可能對你的正常運作誤警，也可能寬到接不到真的故障。⚠️ 別把它讀成「平台的數字一律偏低」：目前量到的反例都是誤警方向，但沒量到漏抓不代表不會漏抓。平台自家參考庫實際量到反例的 key，會逐條標在該規則包標頭（`rule-packs/rule-pack-<pack>.yaml`）該 key 底下（`⚠ 參考庫實測反例`），沒有標的就是沒測過。
 - **`<base>_critical`**（目前 37 個）— **你今天就設得動**，不必先寫 base：base 由內建層給平台值或 off，只寫 `<base>_critical` 也送出 critical 告警列。透過 Portal / Tenant API 寫入不會被擋，直接推 GitOps 也一樣。
 
 第一類你沒填時：沒有閾值 series ⇒ 規則配不到 ⇒ 回空，這是 config-driven join 的機制本身。
@@ -92,6 +92,35 @@ tenants:
 > 3. `threshold` / `rate` 以 `max`/`sum` 聚合成每個租戶一個值（租戶跨多個叢集時是每個叢集一個值），會**吃掉 `device` / `instance` 等子 label**（alert 只說「最差的」、不說是哪一個）。
 
 > **你的租戶跨多個叢集時**：每個叢集各自計算、各自比對閾值，告警帶 `da_cluster` 指出是哪個叢集。`rate`、`ratio`、`slo_burn_rate` 這類加總或算比值的 recipe 因此**不再把各叢集合在一起算**（行為變更：兩個叢集加起來才超過閾值的情況不再告警）。只有 `absence` 例外：任一個叢集有該指標就算存在。閾值仍是整個租戶一組。詳見 [ADR-401「多叢集同租戶」](../adr/401-multi-cluster-deployment.md)。
+
+#### 範例：某個 RabbitMQ 佇列沒有消費者
+
+平台沒有內建這條告警：有些佇列本來就沒有消費者（例如 dead-letter 佇列），只有你知道哪些佇列一定要有。指名佇列來宣告：
+
+```yaml
+tenants:
+  my-tenant:
+    _custom_alerts:
+      - recipe: threshold
+        name: orders_queue_no_consumer
+        metric: rabbitmq_queue_consumers
+        selectors: {vhost: "/", queue: orders}
+        op: "<"
+        window: 5m
+        threshold: "1:critical"
+        for: 5m
+      - recipe: absence
+        name: orders_queue_gone
+        metric: rabbitmq_queue_consumers
+        selectors: {vhost: "/", queue: orders}
+        window: 5m
+        threshold: "1:critical"
+```
+
+- 需要 RabbitMQ 開啟 `prometheus.return_per_object_metrics = true`，否則指標沒有 `queue` label。
+- `vhost` 與 `queue` 要一起寫：不同 vhost 可以有同名的佇列，只寫 `queue` 會把它們混在一起，其中一個不見時也不會響。
+- 名稱打錯，或佇列被刪掉時，第一條不會響，由第二條 `absence` 抓；整個指標停止回報時它也會響。`absence` 的 `threshold` 只用來帶嚴重度。
+- 要設好 `_routing`（見下一節）才會通知到你。
 
 ### 設定 Alert 通知路由
 
