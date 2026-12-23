@@ -1138,15 +1138,18 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
     return errors
 
 
-def _tenant_exporter_face_exists(jobs: list[dict]) -> bool:
-    """A job that would admit an annotated Service in a tenant (db-*) namespace.
+def _tenant_exporter_face_exists(jobs: list[dict], metric: str | None = None) -> bool:
+    """A job that would admit an annotated Service in a tenant (db-*) namespace
+    and, when `metric` is given, whose __name__ filters keep that metric.
 
     Probed with a synthetic namespace string — NOT a tenant id (dev-rule #2);
     any name matching the job's ns keep regex works, targets are runtime.
     """
     probe = {"name": "exporter", "namespace": "db-probe",
              "annotations": {SCRAPE_ANNOTATION: "true"}}
-    return any(_service_admitted(probe, j) for j in jobs)
+    return any(_service_admitted(probe, j)
+               and (metric is None or name_passes(metric, j["name_rules"]))
+               for j in jobs)
 
 
 # ── rule-tree collection ────────────────────────────────────────────────────
@@ -1287,11 +1290,12 @@ def classify(metric: str, jobs: list[dict], services: list[dict]) -> tuple[str, 
             # what the client library registers in every process: the tenants'
             # exporters serve it as well as the platform's own targets
             or metric.startswith(_lib_metric_sources.PER_TARGET_PREFIXES)):
-        if _tenant_exporter_face_exists(jobs):
+        if _tenant_exporter_face_exists(jobs, metric):
             return REACHABLE_IF_EXPORTED, (
                 "tenant-exporters face (annotated db-* ns Service); whether the "
                 "exporter exposes this exact name is a runtime fact")
-        return DEAD, "no job admits an annotated tenant-namespace Service"
+        return DEAD, ("no job admits an annotated tenant-namespace Service, or its "
+                      "__name__ filter rejects this metric")
     return UNKNOWN_SOURCE, ("no pinned family/manifest matches — helm-only or "
                             "unmodelled source")
 

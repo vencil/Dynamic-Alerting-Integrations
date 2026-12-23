@@ -163,7 +163,7 @@ Also shipped, not counted: `MongoDBHighOperations`, `MongoDBHighPageFaults`
 |---|---|---|
 | Availability | Cluster unreachable | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | Availability | Cluster status red | `ElasticsearchClusterRed` |
-| Availability | Fewer data nodes than expected | `ElasticsearchDataNodeLost` |
+| Availability | Fewer data nodes than one to two hours ago (ends about two hours into a lasting loss) | `ElasticsearchDataNodeLost` |
 | Capacity exhaustion | High heap usage | `ElasticsearchHighHeapUsage` |
 | Capacity exhaustion | Low disk space | `ElasticsearchHighDiskUsage` |
 | Data safety | Replica shards unassigned (cluster status yellow) | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |
@@ -218,7 +218,7 @@ Also shipped, not counted: `DB2QueryStalled`, `DB2HighSortOverflow`
 | Availability | Server down | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
 | Availability | Replica is read-only | `ClickHouseReadonlyReplica` |
 | Availability | Keeper or ZooKeeper session lost | `ClickHouseKeeperErrors` |
-| Capacity exhaustion | Low disk space | `ClickHouseHighDiskUsage` |
+| Capacity exhaustion | Low disk space (only the disk named default) | `ClickHouseHighDiskUsage` |
 | Capacity exhaustion | Too many connections | `ClickHouseHighConnections`, `ClickHouseRejectedConnections` |
 | Capacity exhaustion | Too many parts in a partition | `ClickHouseHighPartCount` |
 | Data safety | Replication queue backlog | `ClickHouseReplicationLag` |
@@ -265,10 +265,10 @@ Also shipped, not counted: `ClickHouseHighQueryRate`, `ClickHouseHighFailedQuery
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Application down | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| Availability | Threads deadlocked | `JVMThreadsDeadlocked` |
+| Availability | Threads deadlocked (Micrometer needs JvmThreadDeadlockMetrics registered) | `JVMThreadsDeadlocked` |
 | Capacity exhaustion | High heap usage | `JVMMemoryPressure` |
 | Capacity exhaustion | High non-heap or metaspace usage | `JVMNonHeapNearLimit` |
-| Capacity exhaustion | File descriptors near the limit | `JVMFileDescriptorsNearLimit` |
+| Capacity exhaustion | File descriptors near the limit (Micrometer needs FileDescriptorMetrics registered) | `JVMFileDescriptorsNearLimit` |
 | Capacity exhaustion | Too many threads | `JVMThreadPoolExhaustion` |
 | Performance | Too much time in GC | `JVMHighGCPause` |
 | Performance | Many blocked threads | **Deferred**: the normal value depends on the application; no portable threshold |

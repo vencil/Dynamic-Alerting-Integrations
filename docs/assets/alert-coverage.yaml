@@ -150,7 +150,7 @@ packs:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Cluster unreachable, alerts: [ElasticsearchDown, ElasticsearchAllDown]}
       - {id: red, class: availability, zh: 叢集狀態 red, en: Cluster status red, alerts: [ElasticsearchClusterRed]}
-      - {id: data-nodes, class: availability, zh: data node 少於期望, en: Fewer data nodes than expected, alerts: [ElasticsearchDataNodeLost]}
+      - {id: data-nodes, class: availability, zh: data node 比一到兩小時前少（一直缺席約兩小時後不再告警）, en: Fewer data nodes than one to two hours ago (ends about two hours into a lasting loss), alerts: [ElasticsearchDataNodeLost]}
       - {id: heap, class: capacity, zh: heap 使用率高, en: High heap usage, alerts: [ElasticsearchHighHeapUsage]}
       - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, alerts: [ElasticsearchHighDiskUsage]}
       - {id: replicas, class: data-safety, zh: 複本分片未配置（叢集狀態 yellow）, en: Replica shards unassigned (cluster status yellow), alerts: [ElasticsearchClusterYellow, ElasticsearchUnassignedShards]}
@@ -203,7 +203,7 @@ packs:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [TenantExporterAbsent, TenantExporterReplicaDown]}
       - {id: readonly-replica, class: availability, zh: 複本變成唯讀, en: Replica is read-only, alerts: [ClickHouseReadonlyReplica]}
       - {id: keeper, class: availability, zh: 與 Keeper／ZooKeeper 斷線, en: Keeper or ZooKeeper session lost, alerts: [ClickHouseKeeperErrors]}
-      - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, alerts: [ClickHouseHighDiskUsage]}
+      - {id: disk, class: capacity, zh: 磁碟空間不足（只看名為 default 的磁碟）, en: Low disk space (only the disk named default), alerts: [ClickHouseHighDiskUsage]}
       - {id: connections, class: capacity, zh: 連線數過高, en: Too many connections, alerts: [ClickHouseHighConnections, ClickHouseRejectedConnections]}
       - {id: parts, class: capacity, zh: 分割區的 part 過多, en: Too many parts in a partition, alerts: [ClickHouseHighPartCount]}
       - {id: replication-lag, class: data-safety, zh: 複寫佇列堆積, en: Replication queue backlog, alerts: [ClickHouseReplicationLag]}
@@ -245,10 +245,10 @@ packs:
   jvm:
     modes:
       - {id: down, class: availability, zh: 應用連不上, en: Application down, alerts: [TenantExporterAbsent, TenantExporterReplicaDown]}
-      - {id: deadlock, class: availability, zh: 執行緒死結, en: Threads deadlocked, alerts: [JVMThreadsDeadlocked]}
+      - {id: deadlock, class: availability, zh: 執行緒死結（Micrometer 要註冊 JvmThreadDeadlockMetrics）, en: Threads deadlocked (Micrometer needs JvmThreadDeadlockMetrics registered), alerts: [JVMThreadsDeadlocked]}
       - {id: heap, class: capacity, zh: heap 使用率高, en: High heap usage, alerts: [JVMMemoryPressure]}
       - {id: non-heap, class: capacity, zh: non-heap／metaspace 使用率高, en: High non-heap or metaspace usage, alerts: [JVMNonHeapNearLimit]}
-      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限, en: File descriptors near the limit, alerts: [JVMFileDescriptorsNearLimit]}
+      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限（Micrometer 要註冊 FileDescriptorMetrics）, en: File descriptors near the limit (Micrometer needs FileDescriptorMetrics registered), alerts: [JVMFileDescriptorsNearLimit]}
       - {id: threads, class: capacity, zh: 執行緒數過高, en: Too many threads, alerts: [JVMThreadPoolExhaustion]}
       - {id: gc, class: performance, zh: GC 佔用時間高, en: Too much time in GC, alerts: [JVMHighGCPause]}
       - id: blocked-threads

@@ -195,8 +195,8 @@ tests:
               severity: "warning"
               tenant: "t-hidden"
             exp_annotations:
-              description: "About 3h 20m 0s behind the producers on one topic, and not caught up once in the last hour. Ends when the lag stops growing, also when the producers stop"
-              description_zh: "在某個 topic 上落後生產者約 3h 20m 0s，過去一小時內從未追上。落後不再增加時告警就結束，生產者停止時也一樣"
+              description: "About 3h 20m 0s behind the producers on one topic, and not caught up once in the last hour. Ends once the lag is no larger than an hour before: up to an hour after it stops growing, also when the producers stop"
+              description_zh: "在某個 topic 上落後生產者約 3h 20m 0s，過去一小時內從未追上。落後量不再高於一小時前時告警才結束，所以停止增加後最多還會響一小時，生產者停止時也一樣"
               owner: ""
               platform_summary: "[] t-hidden: consumer group g does not keep up — add consumers or look for a stuck one"
               platform_summary_zh: "[] t-hidden：consumer group g 跟不上生產者 — 請增加 consumer，或檢查有沒有卡住的"
@@ -211,8 +211,8 @@ tests:
               severity: "warning"
               tenant: "t-slow"
             exp_annotations:
-              description: "About 40m 0s behind the producers on one topic, and not caught up once in the last hour. Ends when the lag stops growing, also when the producers stop"
-              description_zh: "在某個 topic 上落後生產者約 40m 0s，過去一小時內從未追上。落後不再增加時告警就結束，生產者停止時也一樣"
+              description: "About 40m 0s behind the producers on one topic, and not caught up once in the last hour. Ends once the lag is no larger than an hour before: up to an hour after it stops growing, also when the producers stop"
+              description_zh: "在某個 topic 上落後生產者約 40m 0s，過去一小時內從未追上。落後量不再高於一小時前時告警才結束，所以停止增加後最多還會響一小時，生產者停止時也一樣"
               owner: ""
               platform_summary: "[] t-slow: consumer group g does not keep up — add consumers or look for a stuck one"
               platform_summary_zh: "[] t-slow：consumer group g 跟不上生產者 — 請增加 consumer，或檢查有沒有卡住的"

@@ -179,10 +179,11 @@ data:
     \ consumergroup) (kafka_consumergroup_members) > 0\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source:\
     \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: About {{ $value | humanizeDuration\
-    \ }} behind the producers on one topic, and not caught up once in the last hour.\
-    \ Ends when the lag stops growing, also when the producers stop\n      description_zh:\
-    \ 在某個 topic 上落後生產者約 {{ $value | humanizeDuration }}，過去一小時內從未追上。落後不再增加時告警就結束，生產者停止時也一樣\n\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'About {{ $value |\
+    \ humanizeDuration }} behind the producers on one topic, and not caught up once\
+    \ in the last hour. Ends once the lag is no larger than an hour before: up to\
+    \ an hour after it stops growing, also when the producers stop'\n      description_zh:\
+    \ 在某個 topic 上落後生產者約 {{ $value | humanizeDuration }}，過去一小時內從未追上。落後量不再高於一小時前時告警才結束，所以停止增加後最多還會響一小時，生產者停止時也一樣\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\

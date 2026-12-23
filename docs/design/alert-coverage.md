@@ -163,7 +163,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 |---|---|---|
 | 可用性 | 服務連不上 | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | 可用性 | 叢集狀態 red | `ElasticsearchClusterRed` |
-| 可用性 | data node 少於期望 | `ElasticsearchDataNodeLost` |
+| 可用性 | data node 比一到兩小時前少（一直缺席約兩小時後不再告警） | `ElasticsearchDataNodeLost` |
 | 容量耗盡 | heap 使用率高 | `ElasticsearchHighHeapUsage` |
 | 容量耗盡 | 磁碟空間不足 | `ElasticsearchHighDiskUsage` |
 | 資料安全 | 複本分片未配置（叢集狀態 yellow） | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |
@@ -218,7 +218,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 可用性 | 服務連不上 | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
 | 可用性 | 複本變成唯讀 | `ClickHouseReadonlyReplica` |
 | 可用性 | 與 Keeper／ZooKeeper 斷線 | `ClickHouseKeeperErrors` |
-| 容量耗盡 | 磁碟空間不足 | `ClickHouseHighDiskUsage` |
+| 容量耗盡 | 磁碟空間不足（只看名為 default 的磁碟） | `ClickHouseHighDiskUsage` |
 | 容量耗盡 | 連線數過高 | `ClickHouseHighConnections`, `ClickHouseRejectedConnections` |
 | 容量耗盡 | 分割區的 part 過多 | `ClickHouseHighPartCount` |
 | 資料安全 | 複寫佇列堆積 | `ClickHouseReplicationLag` |
@@ -265,10 +265,10 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 應用連不上 | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| 可用性 | 執行緒死結 | `JVMThreadsDeadlocked` |
+| 可用性 | 執行緒死結（Micrometer 要註冊 JvmThreadDeadlockMetrics） | `JVMThreadsDeadlocked` |
 | 容量耗盡 | heap 使用率高 | `JVMMemoryPressure` |
 | 容量耗盡 | non-heap／metaspace 使用率高 | `JVMNonHeapNearLimit` |
-| 容量耗盡 | 檔案描述元接近上限 | `JVMFileDescriptorsNearLimit` |
+| 容量耗盡 | 檔案描述元接近上限（Micrometer 要註冊 FileDescriptorMetrics） | `JVMFileDescriptorsNearLimit` |
 | 容量耗盡 | 執行緒數過高 | `JVMThreadPoolExhaustion` |
 | 效能 | GC 佔用時間高 | `JVMHighGCPause` |
 | 效能 | 執行緒大量阻塞 | **暫不補**：正常值隨應用差很多，沒有可攜的門檻 |
