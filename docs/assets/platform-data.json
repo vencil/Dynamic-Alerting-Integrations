@@ -468,14 +468,16 @@
       "category": "infrastructure",
       "exporter": "cAdvisor + kube-state-metrics",
       "configMap": "prometheus-rules-kubernetes",
-      "recordingRules": 40,
-      "alertRules": 18,
+      "recordingRules": 55,
+      "alertRules": 27,
       "required": false,
       "defaultOn": true,
       "metrics": [
         "container_cpu",
         "container_cpu_throttle",
-        "container_memory"
+        "container_memory",
+        "volume_usage_percent",
+        "quota_usage_percent"
       ],
       "display": "Kubernetes (cAdvisor + kube-state-metrics)",
       "exporterFull": "cAdvisor + kube-state-metrics",
@@ -497,6 +499,18 @@
           "unit": "%",
           "desc": "Container memory % of limit (weakest link)",
           "metricClass": "saturation"
+        },
+        "volume_usage_percent": {
+          "value": 85,
+          "unit": "%",
+          "desc": "Used share of the fullest volume, space or inodes",
+          "metricClass": "capacity"
+        },
+        "quota_usage_percent": {
+          "value": 90,
+          "unit": "%",
+          "desc": "Used share of the fullest ResourceQuota limit",
+          "metricClass": "capacity"
         }
       }
     },
@@ -867,10 +881,10 @@
   },
   "totals": {
     "packs": 16,
-    "recordingRules": 218,
-    "alertRules": 269,
-    "tenantAlertRules": 201,
-    "total": 487
+    "recordingRules": 233,
+    "alertRules": 278,
+    "tenantAlertRules": 210,
+    "total": 511
   },
   "tenant_groups": {},
   "tenant_metadata": {
@@ -884,7 +898,7 @@
       ],
       "owner": "",
       "routing_channel": "",
-      "metric_count": 17,
+      "metric_count": 19,
       "tags": [],
       "groups": []
     },
@@ -898,7 +912,7 @@
       ],
       "owner": "",
       "routing_channel": "webhook:https://webhook.db-b.example.com/alerts",
-      "metric_count": 18,
+      "metric_count": 20,
       "tags": [],
       "groups": []
     },
@@ -910,7 +924,7 @@
       "expected_exporters": [],
       "owner": "",
       "routing_channel": "",
-      "metric_count": 19,
+      "metric_count": 21,
       "tags": [],
       "groups": []
     },
@@ -922,7 +936,7 @@
       "expected_exporters": [],
       "owner": "",
       "routing_channel": "",
-      "metric_count": 21,
+      "metric_count": 23,
       "tags": [],
       "groups": []
     },
@@ -934,7 +948,7 @@
       "expected_exporters": [],
       "owner": "",
       "routing_channel": "",
-      "metric_count": 22,
+      "metric_count": 24,
       "tags": [],
       "groups": []
     }

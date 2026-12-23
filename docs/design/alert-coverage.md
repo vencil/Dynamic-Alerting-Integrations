@@ -57,12 +57,12 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 31 / 42 | 73% | 95% |
-| 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 32 / 35 | 91% | 95% |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 36 / 42 | 85% | 95% |
+| 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 35 / 35 | 100% | 95% |
 | 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 13 / 17 | 76% | 95% |
 | 效能 | 還能服務但變慢 | 1 | 16 / 28 | 57% | — |
-| 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 10 / 15 | 66% | — |
-| **加權總計** | | | | **78%** | **80%** |
+| 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 11 / 15 | 73% | — |
+| **加權總計** | | | | **85%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 這個分數用來排優先序，不是 CI 的門檻。它只說「這種失效有沒有告警」，不說門檻設得準不準：需要租戶自己給門檻的告警，在門檻設定之前不會響；ClickHouse、RabbitMQ 與 JVM 的「連不上」要租戶宣告 `_expected_exporters` 才會響。
@@ -288,25 +288,25 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### Kubernetes
 
-已涵蓋 6 / 17。
+已涵蓋 15 / 17。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 容器反覆重啟 | `ContainerCrashLoop` |
 | 可用性 | 映像拉不下來 | `ContainerImagePullFailure` |
-| 可用性 | 容器卡在等待（設定錯誤等其他原因） | **待補**：`kube_pod_container_status_waiting_reason` |
-| 可用性 | Pod 長時間未就緒 | **待補**：`kube_pod_status_ready` |
+| 可用性 | 容器卡在等待（設定錯誤等其他原因） | `ContainerStuckWaiting` |
+| 可用性 | Pod 長時間未就緒 | `PodNotReady` |
 | 可用性 | 多副本工作負載的就緒副本少於期望 | `TenantHAReplicasDegraded` |
-| 可用性 | 單副本工作負載沒有就緒，或 Pod 建不出來 | **待補**：`kube_deployment_status_replicas_unavailable, kube_statefulset_replicas` |
-| 可用性 | 更新卡住 | **待補**：`kube_deployment_status_condition` |
+| 可用性 | 單副本工作負載沒有就緒，或 Pod 建不出來 | `PodNotReady`, `WorkloadRolloutStuck` |
+| 可用性 | 更新卡住 | `WorkloadRolloutStuck` |
 | 可用性 | 租戶 Pod 所在的節點失聯 | `NodeNotReady`, `NodeReadinessFlapping` |
-| 可用性 | PVC 一直是 Pending | **待補**：`kube_persistentvolumeclaim_status_phase` |
+| 可用性 | PVC 一直是 Pending | `PersistentVolumeClaimPending` |
 | 容量耗盡 | CPU 接近上限或被節流 | `PodContainerHighCPU`, `PodContainerCPUThrottled` |
 | 容量耗盡 | 記憶體接近上限或 OOM | `PodContainerHighMemory`, `ContainerOOMKilled` |
-| 容量耗盡 | 磁碟區空間或 inode 不足 | **待補**：`kubelet_volume_stats_available_bytes, kubelet_volume_stats_inodes_free` |
-| 容量耗盡 | ResourceQuota 用完 | **待補**：`kube_resourcequota` |
-| 容量耗盡 | HPA 停在副本上限 | **待補**：`kube_horizontalpodautoscaler_status_current_replicas` |
-| 錯誤與異常 | Job 失敗 | **待補**：`kube_job_failed` |
+| 容量耗盡 | 磁碟區空間或 inode 不足 | `PersistentVolumeFilling`, `PersistentVolumeFillingCritical` |
+| 容量耗盡 | ResourceQuota 用完 | `ResourceQuotaNearLimit` |
+| 容量耗盡 | HPA 停在副本上限 | `HorizontalAutoscalerAtMax` |
+| 錯誤與異常 | Job 失敗 | `TenantJobFailed` |
 | 效能 | Job 跑太久 | **暫不補**：正常時間隨工作差很多，沒有可攜的門檻 |
 | 可用性 | 健康 Pod 少於 PodDisruptionBudget 的要求 | **暫不補**：與就緒副本不足同時發生，另發一條只是重複通知 |
 

@@ -575,7 +575,9 @@ def test_real_registry_chart_default_set():
     blocker, the key is a candidate again and still operator-supplied.
     #3929 then made the RabbitMQ memory rule
     divide per node, moved rabbitmq_node_mem_percent from 80 to the 90 its
-    source uses, and promoted it: 10 -> 11."""
+    source uses, and promoted it: 10 -> 11.
+    volume_usage_percent and quota_usage_percent (#5089) are new and shipped:
+    17 -> 19."""
     doc = lib.build_registry_doc()
     tagged = {k for k, e in doc["keys"].items() if lib.is_chart_armed(e)}
     # Pin the DECISION, not just the mechanism: the owner-approved pg
@@ -603,7 +605,7 @@ def test_real_registry_chart_default_set():
     # stays operator (15 -> 17).
     assert {"kafka_under_replicated_partitions", "mongodb_replication_lag"} <= tagged
     assert "jvm_gc_time_percent" not in tagged
-    assert len(tagged) == 17
+    assert len(tagged) == 19
 
 
 def test_every_real_key_states_its_arming():

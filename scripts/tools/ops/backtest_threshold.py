@@ -12,6 +12,9 @@ the alert compares it (`>` / `<`), as metric_observed_map.yaml records it
 backtested. That series is recorded once per cluster and the alert fires per
 cluster, so each cluster's row is replayed on its own and a change is as bad
 as its worst cluster (#1200, ADR-004): rows are never added up.
+An alert that fires per label below the tenant (Kafka consumer lag, per
+consumer group) is replayed from the tenant's maximum: the report shows when
+the first such alert fires, not how many groups newly cross the threshold.
 
 Usage:
   # A PR's conf.d against its base's (both trees read by the exporter,

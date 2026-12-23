@@ -1,0 +1,155 @@
+# promtool unit test — failed Jobs and CronJobs (#5089). Evaluated every 2
+# minutes: the cases run for more than a day, and vmalert reads a rule of the same
+# group one round late, which 5 minutes would put out of its lookback.
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 2m
+
+group_eval_order:
+  - kubernetes-tenant-scope-normalization
+  - kubernetes-container-normalization
+  - kubernetes-oom-normalization
+  - kubernetes-restart-normalization
+  - kubernetes-state-matching
+  - kubernetes-threshold-normalization
+  - kubernetes-tenant-scope-alerts
+  - kubernetes-container-alerts
+  - kubernetes-pod-state-alerts
+  - kubernetes-version-aware-sentinel
+  - kubernetes-metric-source-sentinels
+  - kubernetes-custom-disk-recipe-sentinel
+  - kubernetes-node-health
+  - kubernetes-ha-replicas
+  - kubernetes-workload-state
+  - kubernetes-workload-alerts
+
+tests:
+  # One sample every 5 minutes. j-last's newest run failed at 30m; j-old kept a
+  # failed run and then had a good one; j-now runs again while the last finished
+  # run is a failure. j-susp is suspended. j-solo is a Job without a CronJob that
+  # failed at 30m; a day later it no longer counts. j-again's is created anew at
+  # 1500m and fails again. j-hist keeps no good run: only the CronJob knows of
+  # the one at 100m.
+  - interval: 5m
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="j-last"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="j-old"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="j-now"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="j-susp"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="j-solo"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="j-again"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="j-hist"}', values: '1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-last", job_name="a"}', values: '100x2000'}
+      - {series: 'kube_job_owner{namespace="j-last", job_name="a", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
+      - {series: 'kube_job_complete{namespace="j-last", job_name="a", condition="true"}', values: '1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-last", job_name="b"}', values: '_x5 200x2000'}
+      - {series: 'kube_job_owner{namespace="j-last", job_name="b", owner_kind="CronJob", owner_name="cj"}', values: '_x5 1x2000'}
+      - {series: 'kube_job_failed{namespace="j-last", job_name="b", condition="true"}', values: '_x5 1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-old", job_name="a"}', values: '100x2000'}
+      - {series: 'kube_job_owner{namespace="j-old", job_name="a", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
+      - {series: 'kube_job_failed{namespace="j-old", job_name="a", condition="true"}', values: '1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-old", job_name="b"}', values: '200x2000'}
+      - {series: 'kube_job_owner{namespace="j-old", job_name="b", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
+      - {series: 'kube_job_complete{namespace="j-old", job_name="b", condition="true"}', values: '1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-now", job_name="a"}', values: '100x2000'}
+      - {series: 'kube_job_owner{namespace="j-now", job_name="a", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
+      - {series: 'kube_job_failed{namespace="j-now", job_name="a", condition="true"}', values: '1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-now", job_name="b"}', values: '_x5 300x2000'}
+      - {series: 'kube_job_owner{namespace="j-now", job_name="b", owner_kind="CronJob", owner_name="cj"}', values: '_x5 1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-susp", job_name="a"}', values: '100x2000'}
+      - {series: 'kube_job_owner{namespace="j-susp", job_name="a", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
+      - {series: 'kube_job_failed{namespace="j-susp", job_name="a", condition="true"}', values: '1x2000'}
+      - {series: 'kube_cronjob_spec_suspend{namespace="j-susp", cronjob="cj"}', values: '1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-solo", job_name="m"}', values: '_x5 200x2000'}
+      - {series: 'kube_job_owner{namespace="j-solo", job_name="m", owner_kind="", owner_name=""}', values: '_x5 1x2000'}
+      - {series: 'kube_job_failed{namespace="j-solo", job_name="m", condition="true"}', values: '_x5 1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-again", job_name="m"}', values: '200x299 90000x2000'}
+      - {series: 'kube_job_owner{namespace="j-again", job_name="m", owner_kind="", owner_name=""}', values: '200x299 1x2000'}
+      - {series: 'kube_job_failed{namespace="j-again", job_name="m", condition="true"}', values: '1x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-hist", job_name="a"}', values: '100x2000'}
+      - {series: 'kube_job_owner{namespace="j-hist", job_name="a", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
+      - {series: 'kube_job_failed{namespace="j-hist", job_name="a", condition="true"}', values: '1x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="j-hist", cronjob="cj"}', values: '_x19 6000x2000'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{tenant="j-again"}', value: 1}
+          - {labels: '{tenant="j-hist"}', value: 1}
+          - {labels: '{tenant="j-now"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
+        eval_time: 45m
+        exp_samples:
+          - {labels: '{tenant="j-again"}', value: 1}
+          - {labels: '{tenant="j-hist"}', value: 1}
+          - {labels: '{tenant="j-last"}', value: 1}
+          - {labels: '{tenant="j-now"}', value: 1}
+          - {labels: '{tenant="j-solo"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
+        eval_time: 1400m
+        exp_samples:
+          - {labels: '{tenant="j-again"}', value: 1}
+          - {labels: '{tenant="j-last"}', value: 1}
+          - {labels: '{tenant="j-now"}', value: 1}
+          - {labels: '{tenant="j-solo"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
+        eval_time: 1490m
+        exp_samples:
+          - {labels: '{tenant="j-last"}', value: 1}
+          - {labels: '{tenant="j-now"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
+        eval_time: 1520m
+        exp_samples:
+          - {labels: '{tenant="j-again"}', value: 1}
+          - {labels: '{tenant="j-last"}', value: 1}
+          - {labels: '{tenant="j-now"}', value: 1}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TenantJobFailed
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "j-again"
+            exp_annotations:
+              description: "1 failed: job/m. A CronJob clears with its next good run, a single Job after a day or when it is deleted."
+              description_zh: "1 個失敗：job/m。CronJob 下次執行成功後解除；單獨的 Job 在一天後或刪除後解除。"
+              owner: ""
+              platform_summary: "[] j-again: a Job failed, or a CronJob's last run did — read the failed pod's log"
+              platform_summary_zh: "[] j-again：Job 失敗，或 CronJob 最近一次執行失敗 — 請看失敗 Pod 的 log"
+              runbook_url: ""
+              summary: "A job of j-again failed"
+              summary_zh: "j-again 的工作執行失敗"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "j-hist"
+            exp_annotations:
+              description: "1 failed: cronjob/cj. A CronJob clears with its next good run, a single Job after a day or when it is deleted."
+              description_zh: "1 個失敗：cronjob/cj。CronJob 下次執行成功後解除；單獨的 Job 在一天後或刪除後解除。"
+              owner: ""
+              platform_summary: "[] j-hist: a Job failed, or a CronJob's last run did — read the failed pod's log"
+              platform_summary_zh: "[] j-hist：Job 失敗，或 CronJob 最近一次執行失敗 — 請看失敗 Pod 的 log"
+              runbook_url: ""
+              summary: "A job of j-hist failed"
+              summary_zh: "j-hist 的工作執行失敗"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "j-now"
+            exp_annotations:
+              description: "1 failed: cronjob/cj. A CronJob clears with its next good run, a single Job after a day or when it is deleted."
+              description_zh: "1 個失敗：cronjob/cj。CronJob 下次執行成功後解除；單獨的 Job 在一天後或刪除後解除。"
+              owner: ""
+              platform_summary: "[] j-now: a Job failed, or a CronJob's last run did — read the failed pod's log"
+              platform_summary_zh: "[] j-now：Job 失敗，或 CronJob 最近一次執行失敗 — 請看失敗 Pod 的 log"
+              runbook_url: ""
+              summary: "A job of j-now failed"
+              summary_zh: "j-now 的工作執行失敗"
+              tier: ""

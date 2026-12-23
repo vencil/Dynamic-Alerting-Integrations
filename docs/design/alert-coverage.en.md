@@ -57,12 +57,12 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 31 / 42 | 73% | 95% |
-| Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 32 / 35 | 91% | 95% |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 36 / 42 | 85% | 95% |
+| Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 35 / 35 | 100% | 95% |
 | Data safety | replication stopped or behind, backup failed, data lost | 3 | 13 / 17 | 76% | 95% |
 | Performance | still serving but slow | 1 | 16 / 28 | 57% | — |
-| Errors | failed requests, unexpected restarts, unsafe settings | 1 | 10 / 15 | 66% | — |
-| **Weighted total** | | | | **78%** | **80%** |
+| Errors | failed requests, unexpected restarts, unsafe settings | 1 | 11 / 15 | 73% | — |
+| **Weighted total** | | | | **85%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 The score sets priorities; it is not a CI gate. It says whether a failure has an alert, not whether the threshold is right: an alert that needs a threshold from the tenant does not fire until one is set, and "unreachable" for ClickHouse, RabbitMQ and JVM fires only for a tenant that declares `_expected_exporters`.
@@ -288,25 +288,25 @@ Also shipped, not counted: `NginxRequestRateSpike`
 
 ### Kubernetes
 
-6 of 17 covered.
+15 of 17 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Container crash loop | `ContainerCrashLoop` |
 | Availability | Image pull failure | `ContainerImagePullFailure` |
-| Availability | Container stuck waiting for another reason | **To add**: `kube_pod_container_status_waiting_reason` |
-| Availability | Pod not ready for long | **To add**: `kube_pod_status_ready` |
+| Availability | Container stuck waiting for another reason | `ContainerStuckWaiting` |
+| Availability | Pod not ready for long | `PodNotReady` |
 | Availability | Multi-replica workload short of ready replicas | `TenantHAReplicasDegraded` |
-| Availability | Single-replica workload not ready or pods never created | **To add**: `kube_deployment_status_replicas_unavailable, kube_statefulset_replicas` |
-| Availability | Rollout stuck | **To add**: `kube_deployment_status_condition` |
+| Availability | Single-replica workload not ready or pods never created | `PodNotReady`, `WorkloadRolloutStuck` |
+| Availability | Rollout stuck | `WorkloadRolloutStuck` |
 | Availability | The node running the tenant's pods is down | `NodeNotReady`, `NodeReadinessFlapping` |
-| Availability | PVC stays pending | **To add**: `kube_persistentvolumeclaim_status_phase` |
+| Availability | PVC stays pending | `PersistentVolumeClaimPending` |
 | Capacity exhaustion | CPU near the limit or throttled | `PodContainerHighCPU`, `PodContainerCPUThrottled` |
 | Capacity exhaustion | Memory near the limit or OOM-killed | `PodContainerHighMemory`, `ContainerOOMKilled` |
-| Capacity exhaustion | Volume space or inodes nearly full | **To add**: `kubelet_volume_stats_available_bytes, kubelet_volume_stats_inodes_free` |
-| Capacity exhaustion | ResourceQuota used up | **To add**: `kube_resourcequota` |
-| Capacity exhaustion | HPA at its maximum | **To add**: `kube_horizontalpodautoscaler_status_current_replicas` |
-| Errors | Job failed | **To add**: `kube_job_failed` |
+| Capacity exhaustion | Volume space or inodes nearly full | `PersistentVolumeFilling`, `PersistentVolumeFillingCritical` |
+| Capacity exhaustion | ResourceQuota used up | `ResourceQuotaNearLimit` |
+| Capacity exhaustion | HPA at its maximum | `HorizontalAutoscalerAtMax` |
+| Errors | Job failed | `TenantJobFailed` |
 | Performance | Job runs too long | **Deferred**: the normal duration depends on the job; no portable threshold |
 | Availability | Fewer healthy pods than the PodDisruptionBudget asks for | **Deferred**: happens together with fewer ready replicas; a second alert would only repeat it |
 

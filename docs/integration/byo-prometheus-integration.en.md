@@ -263,7 +263,7 @@ Load pre-written Recording Rules + Alert Rules into your Prometheus to enable dy
 | ConfigMap Name | Contents | Rules |
 |---|---|---|
 | `prometheus-rules-mariadb` | `mariadb-recording.yml`, `mariadb-alert.yml` | 17R + 24A |
-| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 40R + 18A |
+| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 55R + 27A |
 | `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 16R + 19A |
 | `prometheus-rules-mongodb` | `mongodb-recording.yml`, `mongodb-alert.yml` | 12R + 14A |
 | `prometheus-rules-elasticsearch` | `elasticsearch-recording.yml`, `elasticsearch-alert.yml` | 16R + 17A |

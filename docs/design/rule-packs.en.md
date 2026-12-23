@@ -33,11 +33,11 @@ parent: architecture-and-design.en.md
 | RabbitMQ | `prometheus-rules-rabbitmq` | 18 | 14 |
 | JVM | `prometheus-rules-jvm` | 12 | 10 |
 | Nginx | `prometheus-rules-nginx` | 9 | 9 |
-| Kubernetes | `prometheus-rules-kubernetes` | 40 | 18 |
+| Kubernetes | `prometheus-rules-kubernetes` | 55 | 27 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **Total** | | **218** | **269** (= **487** rules) |
+| **Total** | | **233** | **278** (= **511** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### Team split (illustrative — **not** an ownership declaration)
