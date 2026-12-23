@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-21
-updated_at: 2026-12-21
+updated_at: 2026-12-23
 ---
 # ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定
 
@@ -21,7 +21,7 @@ updated_at: 2026-12-21
 
 ## 決策
 
-**新增平台自撰的 recipe `change`：把一個 gauge 現在的值與它 `window` 之前的值相比，變化量與一個帶正負號的門檻比較。租戶用 `measure` 選差值（`delta`，預設）或比例（`percent`），用與 `gauge_ratio` 同一個 `instances` 欄位選多實例時怎麼比：`tenant_total`（預設，先加總再相減）或 `per_instance_any`（每條序列與自己的過去相比，任一越線就觸發）。** 典型用途是可用副本數一小時內少了兩個以上、工作池的就緒數三十分鐘內掉了三成。
+**新增平台自撰的 recipe（自訂告警的形狀，租戶填參數、平台編成規則，見 [ADR-105](105-custom-alert-engine.md)）`change`：把一個 gauge 現在的值與它 `window` 之前的值相比，變化量與一個帶正負號的門檻比較。租戶用 `measure` 選差值（`delta`，預設）或比例（`percent`），用與 `gauge_ratio` 同一個 `instances` 欄位選多實例時怎麼比：`tenant_total`（預設，先加總再相減）或 `per_instance_any`（每條序列與自己的過去相比，任一越線就觸發）。** 典型用途是可用副本數一小時內少了兩個以上、工作池的就緒數三十分鐘內掉了三成。
 
 - **`measure: delta`**：現在減 `window` 前，單位同指標。**`measure: percent`**：(現在 − 當時) ÷ 當時，門檻寫分數（`-0.3` 是掉了 30%、`0.5` 是漲了 50%），與 `gauge_ratio` 的門檻同一種寫法。非負的 gauge 最多掉到 0，也就是 −1，所以比例門檻低於 −1、或 −1 配 `<`／`>=`（永遠越不過或永遠越過）會被拒收；「掉到 0」寫 `op: "<="` 配 `-1`。`measure` 一定進 recipe_id（預設值也寫出）。
 - **方向由門檻的正負號與 `op` 表達**：下降寫 `op: "<"` 配負門檻，上升寫 `op: ">"` 配正門檻。沒有取絕對值的模式。
@@ -115,7 +115,7 @@ label_replace(sum by(tenant, da_cluster) (worker_pool_ready)
 - **`per_instance_any` 看不到 `window` 內換了名字的序列。** 新序列要等有了 `window` 前的值才會被判定；換名同時發生的下降，在這段時間內不會觸發。換名本身也算：版本升級若改了 `version` 標籤，逐實例模式在 `window` 內同樣看不到。`tenant_total` 不以 `version` 分組，升級前後的總和照樣相減。
 - **冷啟動：`window` 前沒有樣本就沒有結果，不會觸發。** 新上線的指標在第一個 `window` 內是靜默的。這只看原始指標，與宣告的時間無關：對一個早已存在的指標新加的宣告，馬上就能比較。
 - **`window` 前的值為 0 或負數時，`percent` 沒有結果。** 從 0 長起來的指標要用 `delta`。
-- **`window` 只有五個值，最長 24 小時。** 規則評估端要保留至少 `window` 加上 5 分鐘的資料；Prometheus 的預設保留期是 15 天。週對週（`7d`）延後：現行的 window 格式不收 `d`，也要先確認多叢集部署裡評估端的保留期。
+- **`window` 只有五個值，最長 24 小時。** 規則評估端要保留至少 `window` 加上 5 分鐘的資料；Prometheus 的預設保留期是 15 天，本專案隨附的部署設為 7 天，撐不起 `7d` 的窗。週對週（`7d`）延後：現行的 window 格式不收 `d`，也要先確認多叢集部署裡評估端的保留期。
 - **`for` 必須比 `window` 短。** `for` 等於 `window` 時，告警觸發的那一刻，「`window` 前」已經落在變化之後，比的不再是變化本身。
 - **兩端平滑延後，第一版兩端都讀當下值，寫 `reduce` 會被拒收。** 只出現一個樣本的尖峰由 `for` 擋下：自訂告警的 group 沒有自己設評估間隔，照評估端的全域間隔跑（隨附的 Prometheus 設定是 15 秒，抓取也是 15 秒一次）；一端的單一樣本只在下一次抓取取代它之前被讀到，而 `for` 預設 1m 要條件連續成立一分鐘的評估。只要指標抓取得比 `for` 頻繁，就擋得住。擋不住的是 `for: 0s`、很久才抓一次的指標，以及持續上下震盪的 gauge（例如佇列長度）。
   - **日後的形狀**：比照 [Datadog 的 change 告警](https://docs.datadoghq.com/monitors/types/change-alert/)（`pct_change(avg(last_5m),last_30m)`），取值區間與往回比的時間分開設：`reduce` 選聚合方式，另加一個取值長度欄位，值是契約列舉、進 recipe_id，兩端用同一個長度。沒寫時照現在讀當下值，既有 recipe_id 不變，所以之後加不是 breaking change。
@@ -123,7 +123,7 @@ label_replace(sum by(tenant, da_cluster) (worker_pool_ready)
   - **重開條件**：租戶回報 `for` 仍擋不住的誤報，或擴充常見監控項目時遇到要對持續震盪的 gauge 做 change 告警。
 - **counter 的檢查只看名稱字尾**，與 `gauge_ratio` 相同：不照命名慣例的 counter 擋不到。counter 請用 `rate`；第一版沒有 `increase` 模式。
 - **portal 的 recipe-builder 沒有 `measure`、`min_base`、`instances` 欄位**：新建的宣告用預設的 `delta`、`tenant_total`；編輯既有宣告時原值會保留，摘要依原值的 `measure` 描述。`window` 只提供列舉值，`for` 不短於 `window` 時表單不送出。would-fire 預覽對 `change` 回 `supported: false`，與 `ratio` 相同。
-- **規則的意義等級不變**：新 recipe 的 recipe_id 前綴不與既有的任何 ID 相同，既有 recipe 編出的規則一字未變。
+- **既有規則不受影響**：新 recipe 的 recipe_id 前綴不與既有的任何 ID 相同，既有 recipe 編出的規則一字未變。
 
 ## 考慮過的替代方案
 

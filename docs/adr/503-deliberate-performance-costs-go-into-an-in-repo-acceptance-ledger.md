@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: dx
 created_at: 2026-10-31
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 
 # ADR-503: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測
@@ -22,9 +22,9 @@ updated_at: 2026-12-22
 
 ## 決策
 
-**刻意付出的效能成本，在引入它的同一個 PR 裡，寫進 `.github/bench-accepted.toml`。bench 閘門只採用「這次變更新增的紀錄」，並拿實測值核對紀錄宣告的上限。**
+**刻意付出的效能成本，在引入它的同一個 PR 裡，寫進 `.github/bench-accepted.toml`。兩道效能閘門（PR 上與合併後，見〈背景〉）只採用「這次變更新增的紀錄」，並拿實測值核對紀錄宣告的上限。**
 
-一筆紀錄寫四件事：哪幾支 benchmark（完整名稱，不接受正則）、哪個指標（`sec/op`、`B/op` 或 `allocs/op`）、允許的上限（百分比）、一句理由。選填的 `issue` 放退化票的號碼，事後補宣告時用。現行帳本裡的一筆：
+一筆紀錄寫四件事：哪幾支 benchmark（完整名稱，不接受正則）、哪個指標（`sec/op`、`B/op` 或 `allocs/op`）、允許的上限（百分比）、一句理由。選填的 `issue` 放退化票的號碼，事後補宣告時用。現行帳本裡的一筆（理由說的是：寫入檢查做的合併現在也包含內建層，多了 11 個鍵）：
 
 ```toml {.quote src=".github/bench-accepted.toml"}
 [[accepted]]

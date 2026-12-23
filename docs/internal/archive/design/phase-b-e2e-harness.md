@@ -6,13 +6,13 @@ version: v2.9.0
 status: archived
 archived-at: 2026-04-26
 archived-reason: "Implementation shipped (PR #78/#79/#80/#85/#86/#88/#90/#105/#112). First synthetic-v2 baselines landed (1000-tenant run 24951460457 + 5000-tenant run 24955478536, n=30 each, 2026-04-26). See benchmark-playbook.md §v2.8.0 Phase 2 e2e for live ops content + numbers."
-superseded-by: "../../benchmark-playbook.md#v280-phase-2-e2e-alert-fire-through-b-1-phase-2"
+superseded-by: "../../benchmark-playbook.md#端到端告警延遲"
 lang: zh
 ---
 
 > ⚠️ **ARCHIVED 2026-04-26** — design doc for the e2e harness is archived
 > after implementation completed and first baselines landed. See
-> `docs/internal/benchmark-playbook.md` §v2.8.0 Phase 2 e2e for the
+> `docs/internal/benchmark-playbook.md` §端到端告警延遲 for the
 > living ops content (including the 1000-tenant + 5000-tenant baseline
 > numbers). The design rationale, decision log, and rejected
 > alternatives below are preserved for historical reference only — do
@@ -45,7 +45,7 @@ Phase 1（B-1 Phase 1 + B-8，PR #59）量測的是 threshold-exporter **reload 
 | `BenchmarkDiffAndReload_Hierarchical_NoChange` | 每 tick reload（quiet path） | 189 ms |
 | `BenchmarkBlastRadius_DefaultsChange_Hierarchical` | defaults 改變 → affected count（21） | 212 ms |
 
-詳見 [`benchmark-playbook.md` § v2.8.0 1000-Tenant Hierarchical Baseline](../../benchmark-playbook.md)。
+詳見 [`benchmark-playbook.md` § 1000 租戶合成基線](../../benchmark-playbook.md)。
 
 ### 1.2 Phase 1 缺口
 

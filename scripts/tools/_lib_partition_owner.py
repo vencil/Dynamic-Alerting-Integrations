@@ -136,7 +136,7 @@ EXPECTED_METRIC = "tenant_expected_exporter"
 
 LIVENESS_PACK = Path(RULE_PACKS.directory) / RULE_PACKS.file_name("liveness")
 
-#: The maintenance clause all three alerts end in (they are `maintenance: mute`),
+#: The maintenance clause all the alerts end in (they are `maintenance: mute`),
 #: spelled as dx/generate_rulepack_derived.py MAINTENANCE_TAIL spells it —
 #: tests/rulepacks/test_partition_owner.py holds the two equal.
 _MAINTENANCE_TAIL = 'unless on(tenant)\n(user_state_filter{filter="maintenance"} == 1)'

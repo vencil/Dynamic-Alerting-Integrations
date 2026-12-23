@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-16
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 
 # ADR-205: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告
@@ -60,7 +60,7 @@ tenants:
 | `mysql_slave_lagg` | `unread` | warning，`disable_noop` | 拼錯；`mysql_slave_lag` 照樣以 30 送出 |
 | `_routng` | `unread` | error，`unregistered` | 登錄表沒有這個 `_` 鍵 |
 | `redis_memory` | `read` | — | `disable` 有作用 |
-| `redis_memory_critical` | `read` | warning，`disable_cascade` | 跟著 `redis_memory` 一起關掉，不送出 |
+| `redis_memory_critical` | `read` | warning，`base_disabled` | 跟著 `redis_memory` 一起關掉，不送出 |
 | `_namespaces` | `unread` | error，`retired` | 已退役；附的提示說刪掉它 |
 
 這棵樹的完整輸出由測試逐位元組釘住：`components/threshold-exporter/app/cmd/da-guard/testdata/key_verdict/adr-example.json`。

@@ -39,7 +39,7 @@ lang: zh
 ## 波形包資料治理
 
 - **Engagement 波形包不進 repo**。SME 擷取的真實故障簽章屬 engagement 資料；工具吃外部路徑（`waveform_compile.py --check /path/to/pack.yaml`），repo 只收工具、schema、範本與 self-test seed。
-- **Seed 治理**：`source: self-test-seed` 的 pack（`tests/dx/fixtures/waveform/`）只供工具自測——編譯器對它 exit 1，除非帶 `--allow-selftest`；報告器（PR-3）強制把它排除出 catch-rate 分子分母；seed 一律用 `selftest_*` 假 metric 名，不得與任何 rule-pack metric 重名。
+- **Seed 治理**：`source: self-test-seed` 的 pack（`tests/dx/fixtures/waveform/`）只供工具自測——編譯器對它 exit 1，除非帶 `--allow-selftest`。計分的 `waveform_score.py` 不看 `source`，所以用 `--allow-selftest` 編出來的產物不要拿去計分；seed 一律用 `selftest_*` 假 metric 名，不得與任何 rule-pack metric 重名。
 - **source enum 是反循環的一部分**：real-incident / vendor-doc / expert-experience 三值記錄簽章的真實根據；沒有「從規則推導」這個選項是刻意的。
 
 ## 判定權威與兩物化

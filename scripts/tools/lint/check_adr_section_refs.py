@@ -51,7 +51,11 @@ What is checked, in every git-tracked text file:
        one quote;
      - an item number right after it (``ADR-305 §9 item 8``, or its Chinese form)
        must be one of the numbered list items at the start of a line in the
-       section (its subsections included).
+       section (its subsections included);
+     - a bare number right after a section's name (``ADR-502 §待決 5``) must be
+       a numbered subsection of it (``### 5. …``). A section without numbered
+       subsections is not checked: there the number is prose. Only the first
+       number after a one-word name is read (not ``§待決 1、5``, ``§待決 3-5``).
 
 4. A part of an ADR cited in a form other than § — ``ADR-NNN Decision 9``,
    ``decisions 3, 4``, ``contract 6``, ``point 7``, ``item 8``, ``section 9``,

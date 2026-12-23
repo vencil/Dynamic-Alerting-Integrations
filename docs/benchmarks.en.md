@@ -71,11 +71,11 @@ A 51× tenant increase moves eval time from 59.1 ms to 60.6 ms (**+2.5%**) — e
 | Path | 100 tenants | **1000 tenants** | Meaning |
 |---|---:|---:|---|
 | **Cold full load** | 3.2 ms | **112 ms** (~112 µs/tenant, linear) | Pod start / full rebuild once |
-| **Steady-state reload (no change)** | ~129 µs | **1.30 ms** | reload-ticker per-tick cost (default 15 s) |
+| **Steady-state reload (no change)** | ~129 µs | **1.30 ms** | reload-ticker per-tick cost (default 30 s) |
 | **Single-file change reload** | 628 µs | ~6.3 ms (linear extrapolation) | Customer commits one tenant.yaml |
 | **Directory scan hashing** | 128 µs | 1.30 ms | mtime guard gives 4.6× speedup |
 
-**Steady-state reload is 86× cheaper than cold start** — the combined effect of hierarchical scan + dual-hash + mtime guard. Default production reload interval is 15 s, so each tick costs ≈ 0.0087% of the interval.
+**Steady-state reload is 86× cheaper than cold start** — the combined effect of hierarchical scan + dual-hash + mtime guard. Default production reload interval is 30 s, so each tick costs ≈ 0.0043% of the interval.
 
 > The absolute numbers above are a baseline measured on a fixed reference machine; absolute times drift ~1.5× across measurement machines. The platform verifies no regression between versions via **same-machine relative comparison** (details and the latest comparison in [§5](#5-measurement-method-and-trust)), not by comparing absolute numbers across environments.
 
@@ -113,7 +113,7 @@ The end-to-end measurement covers the full chain: write to `conf.d/` → exporte
 
 **1000 → 5000 tenants, P95 near-flat (+0.4%)** — confirming the dominant latency is **Prometheus's 5 s scrape quantization**, not exporter scan time. Scaling the platform from 1000 to 5000 tenants **does not increase customer-visible alert latency**.
 
-> For an SLA-contract latency number on customer onboarding, recalibrate against the customer's actual fixture shape (±30% gate), then promote to a contract number. Calibration flow: [Benchmark Playbook](internal/benchmark-playbook.md#v280-phase-2-e2e-alert-fire-through-b-1-phase-2).
+> For an SLA-contract latency number on customer onboarding, recalibrate against the customer's actual fixture shape (±30% gate), then promote to a contract number. Calibration flow: [Benchmark Playbook](internal/benchmark-playbook.md#端到端告警延遲).
 
 ---
 
@@ -180,7 +180,7 @@ The table below is a deeper four-metric baseline (production default GC mode). I
 
 ## 5. Measurement method and trust
 
-**Automated regression gate**: every PR measures performance against its merge-base; a statistically significant regression **blocks merge** (a Tier 1 required check). This keeps every number above continuously guarded, not a one-off snapshot.
+**Automated regression gate**: every PR measures performance against its merge-base; a statistically significant regression gets a PR comment and the `perf-regression` label, and a tracking issue if it is still there after merging; it does not block the merge.
 
 **Version provenance of absolute numbers**: the headline absolutes (e.g. cold start 112 ms) are a historical baseline measured on a fixed **reference environment**; the same code drifts ~1.5× in absolute time across measurement machines. So "is there a regression" between versions is decided by **same-machine relative comparison**, not by comparing absolutes across environments. The latest comparison (after the v2.9.0 exporter/loader refactor), same-machine cold start: previous code **172 ms** vs this version **169 ms** — flat, no regression.
 
@@ -227,8 +227,8 @@ Key milestones in how performance evolved across versions — useful when assess
 
 | Topic | Document |
 |---|---|
-| **Full micro-bench numbers / synthetic fixture gen / schema validation / pytest-benchmark** | [Benchmark Playbook §Engineering Reference Benchmarks](internal/benchmark-playbook.md#engineering-reference-benchmarks) |
-| **Full 1000-tenant baseline per path** (incremental / scan-hash series) | [Benchmark Playbook §v2.8.0 1000-Tenant Hierarchical Baseline](internal/benchmark-playbook.md#v280-1000-tenant-hierarchical-baseline-phase-1-b-1) |
+| **Full micro-bench numbers / synthetic fixture gen / pytest-benchmark** | [Benchmark Playbook §Engineering Reference Benchmarks](internal/benchmark-playbook.md#engineering-reference-benchmarks) |
+| **Full 1000-tenant baseline per path** (incremental / scan-hash series) | [Benchmark Playbook §1000 租戶合成基線](internal/benchmark-playbook.md#1000-租戶合成基線) |
 | **Measurement gotchas & ops** (port-forward stability / output isolation / wrapper script) | [Benchmark Playbook §Lessons Learned](internal/benchmark-playbook.md#踩坑記錄-lessons-learned) |
 | **Regression-gate CI mechanism** (Tier 1 / override label / sharding) | `.github/workflows/bench-gate-pr.yaml` |
 | **Architecture & ADR references** | [Architecture & Design](architecture-and-design.en.md) · [ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) · [ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md) |
@@ -241,7 +241,7 @@ Key milestones in how performance evolved across versions — useful when assess
 | Steady-state reload, no change (§1) | `IncrementalLoad_NoChange` + mtime guard |
 | Single-file change reload (§1) | `IncrementalLoad_OneFileChanged` |
 | Directory scan (§1) | `ScanDirTree_*_Cold` (read + hash + tenant-declaration parse) / `ScanDirTree_*_Warm` (mtime fast-path, stat-only) |
-| End-to-end alert fire (§2) | `make bench-e2e` (5-anchor harness, nightly `bench-record.yaml`) |
+| End-to-end alert fire (§2) | `make bench-e2e` (5-anchor harness, `bench-e2e-record.yaml`) |
 | Soak drift (§4) | `run_chaos_soak.py` (dual-track GOGC=20 / GOGC=100) |
 | Custom-alert metric-side recorded series (§1.2) | `tests/dx/test_custom_alerts_promtool.py::test_metric_side_series_grow_with_declarations_not_emitters` (promtool) |
 | Regression gate | `bench-gate-pr.yaml` (Tier 1) |

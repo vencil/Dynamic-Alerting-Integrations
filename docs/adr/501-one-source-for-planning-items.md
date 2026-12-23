@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: docs
 created_at: 2026-05-10
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 
 # ADR-501: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生
@@ -172,7 +172,7 @@ CI 的 checkout 要拿完整歷史（`fetch-depth: 0`），才算得出 PR 範�
 - 「PR 解決了某項目、frontmatter 沒改成 `done`」合得進去，所以索引上的狀態可能落後於 issue。
 - 三位數 TRK 不是 issue 號，無法從編號找到 issue 對照。它們的狀態過期時，只有 commit 寫了 trailer 才會被發現。
 - 欄位值不合格或 YAML 解析失敗的條目會被靜默略過。commit 宣告解決它時，回報的是 `missing-entry`，不會指出欄位寫錯。
-- `pr_ref` 填成清單時，與 PR 號碼比對一定不符，回報 `pr-ref-mismatch`。
+- `pr_ref` 填成兩個以上號碼的清單時，與 PR 號碼比對一定不符，回報 `pr-ref-mismatch`。
 - 只認 commit trailer，PR 標題或說明裡的「Resolves …」不檢查。
 
 ## 考慮過的替代方案

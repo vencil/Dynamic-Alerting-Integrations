@@ -11,7 +11,7 @@ lang: zh
 > **受眾**：Maintainers + business / sales（內部對外溝通協作）
 > **版本**：v2.9.0（current canonical；Phase 1 baseline 量測於 `v2.8.0` 開發中）
 >
-> **相關文件**：[Benchmark Playbook §v2.8.0 1000-Tenant Hierarchical Baseline](./benchmark-playbook.md#v280-1000-tenant-hierarchical-baseline-phase-1-b-1) · [ADR-201: dual-hash hot-reload](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) · [`config_debounce.go`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/config_debounce.go)
+> **相關文件**：[Benchmark Playbook §1000 租戶合成基線](./benchmark-playbook.md#1000-租戶合成基線) · [ADR-201: dual-hash hot-reload](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) · [`config_debounce.go`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/config_debounce.go)
 
 本文件整理 v2.8.0 Phase 1 baseline（PR #59 / merge commit `f1f14e7`, merged 2026-04-25）對應的客戶對話 talking points。每個 section 提供（a）一段技術錨點 + 客戶語言版本，（b）明確的「**不要這樣講**」清單以防 overclaim。**請先讀完本文件結尾的 Honest baseline disclaimer 再引用任何數字到對外材料**。
 
@@ -62,7 +62,7 @@ PR #59 BlastRadius bench 初版用 `container_memory` 這個 key 變更 region-l
 
 ### 技術錨點
 
-PR #59 baseline（[benchmark-playbook.md §Resource Baseline](./benchmark-playbook.md#v280-1000-tenant-hierarchical-baseline-phase-1-b-1)）：
+PR #59 baseline（[benchmark-playbook.md §1000 租戶合成基線](./benchmark-playbook.md#1000-租戶合成基線)）：
 
 | Metric | 1000-tenant 量測 | Notes |
 |---|---|---|
@@ -98,7 +98,7 @@ PR #59 baseline（[benchmark-playbook.md §Resource Baseline](./benchmark-playbo
 
 ### 技術錨點
 
-PR #59 三點實測（3-run median ms，[benchmark-playbook.md §Scaling Characterization](./benchmark-playbook.md#v280-1000-tenant-hierarchical-baseline-phase-1-b-1)）：
+PR #59 三點實測（3-run median ms，[benchmark-playbook.md §1000 租戶合成基線](./benchmark-playbook.md#1000-租戶合成基線)）：
 
 | Operation | 1000 | 2000 | 5000 | 1000→5000 ratio | Linearity |
 |---|---|---|---|---|---|
@@ -170,7 +170,7 @@ PR #59 三點實測（3-run median ms，[benchmark-playbook.md §Scaling Charact
 
 | 資源 | 說明 |
 |------|------|
-| [Benchmark Playbook §v2.8.0 1000-Tenant Hierarchical Baseline](./benchmark-playbook.md#v280-1000-tenant-hierarchical-baseline-phase-1-b-1) | 完整方法論、fixture spec、量測指令 — talking points 的 Phase 1 數字 SOT |
+| [Benchmark Playbook §1000 租戶合成基線](./benchmark-playbook.md#1000-租戶合成基線) | 完整方法論、fixture spec、量測指令 — talking points 的 Phase 1 數字 SOT |
 | [docs/benchmarks.md §1 規模](../benchmarks.md#1-規模能撐多少租戶) + [§2 速度 e2e fire-through](../benchmarks.md#2-速度告警多久-fire) | 公開 perf doc（platform-engineer / sre 受眾，雙語）。v2.8.0 rewrite 後 1000/5000-tenant baseline + 60-min soak verdict 已 promote；customer calibration disclaimer 留在 §4。 |
 | [ADR-201: _defaults.yaml 繼承語意 + dual-hash hot-reload](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) | dual-hash 架構決策原文（source_hash + merged_hash 定義、merge 語意） |
 | [`config_debounce.go` 的 `classifyTenant`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/config_debounce.go) | quiet defaults edit noOp detection 實作（`prev == mh` 判定） |

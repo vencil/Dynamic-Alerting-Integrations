@@ -254,6 +254,10 @@ ADR_036 = """# ADR-036
 #### 3.1 細節
 
 3. 子節的第三項
+
+## 待決題
+
+### 5. 判定的參數
 """
 
 
@@ -282,6 +286,11 @@ def _reasons(sections, line: str) -> list[str]:
         "// ADR-036 §3 item 2",
         "// ADR-036 §3 第 3 項",  # an item of a subsection counts for the section
         "// ADR-036 §2 is the JSON",  # nothing named inside the section
+        "// ADR-036 §待決 5",  # a numbered subsection of the section
+        "// ADR-036 §待決 5：how it runs",
+        "// ADR-036 §待決 2026-08 量到",  # a date
+        "// ADR-036 §待決 16 台機器",  # a count
+        "// ADR-036 §細節 9 of them",  # no numbered subsections: the number is prose
     ],
 )
 # adr-check: ADR-305/9.8a
@@ -296,6 +305,8 @@ def test_names_inside_the_section_pass(sections, line):
         ('// ADR-036 §3 "Go 是唯一的寫者"', 'the quoted name "Go 是唯一的寫者" is not in §3'),
         ("// ADR-036 §3 item 4", "§3 has no item 4"),
         ("// ADR-036 §2 item 1", "§2 has no item 1"),
+        ("// ADR-036 §待決 9", "§待決 has no subsection 9"),
+        ("// ADR-036 §待決 4）", "§待決 has no subsection 4"),
     ],
 )
 # adr-check: ADR-305/9.8a

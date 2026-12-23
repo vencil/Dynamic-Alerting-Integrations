@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-20
-updated_at: 2026-12-20
+updated_at: 2026-12-23
 ---
 # ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定
 
@@ -21,7 +21,7 @@ updated_at: 2026-12-20
 
 ## 決策
 
-**新增平台自撰的 recipe `gauge_ratio`：把一個 gauge 的當下值除以另一個 gauge 的當下值，與一個分數門檻比較。租戶用 `instances` 欄位選擇多實例時怎麼判定：`per_instance_any`（預設，逐實例相除、任一越線就觸發）或 `tenant_total`（租戶的分子總和除以分母總和）。** 典型用途是 PVC 已用／容量、連線池 active／max。
+**新增平台自撰的 recipe（自訂告警的形狀，租戶填參數、平台編成規則，見 [ADR-105](105-custom-alert-engine.md)）`gauge_ratio`：把一個 gauge 的當下值除以另一個 gauge 的當下值，與一個分數門檻比較。租戶用 `instances` 欄位選擇多實例時怎麼判定：`per_instance_any`（預設，逐實例相除、任一越線就觸發）或 `tenant_total`（租戶的分子總和除以分母總和）。** 典型用途是 PVC 已用／容量、連線池 active／max。
 
 - **是新的 recipe 名，不是 `ratio` 的模式。** `ratio` 除的是兩個 counter 的增率（`rate()/rate()`），對 gauge 會算出兩個幾乎不變的值的變化率，分母被 `> 0` 守衛擋掉，靜默不響。若改成在 `ratio` 加一個模式欄位，舊版工具解碼時會略過不認得的欄位（Go 的 YAML 解碼不擋未知欄位），照樣編成 rate 比值、算出另一個 recipe_id，而且不出聲；新的 recipe 名在舊工具上會被當成未知 recipe 直接拒收。
 - **`instances` 的值就是平台既有的兩種實例語意**（recipe 契約 `recipe_contract.json` 裡 `instances` 的列舉），進 recipe_id（`inst_<值>`），預設值也寫進去：同一對指標的兩種判定是兩條規則，日後改預設值也不會讓既有規則改名。這個欄位名刻意通用，之後的 recipe 要讓租戶選語意時沿用同一個欄位。
@@ -72,7 +72,7 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 
 ## 背景
 
-容量與飽和度的告警，信號多半是兩個 gauge 的比：PVC 的已用與容量、連線池的使用中與上限。平台原本的 recipe 都不合用：`threshold` 只讀一個指標；`ratio` 除的是 counter 的增率；`forecast` 的比值模式預測未來何時越線，不回答「現在是不是已經 90%」。[ADR-105](105-custom-alert-engine.md) §10 原先說磁碟容量可以沿用 `ratio`，那對 gauge 是不會響的告警。
+容量與飽和度的告警，信號多半是兩個 gauge 的比：PVC 的已用與容量、連線池的使用中與上限。平台原本的 recipe 都不合用：`threshold` 只讀一個指標；`ratio` 除的是 counter 的增率；`forecast` 的比值模式預測未來何時越線，不回答「現在是不是已經 90%」。拿 `ratio` 算磁碟容量，得到的是永遠不響的告警。
 
 一個租戶通常有好幾個實例（好幾顆 PVC、好幾個 Pod 的連線池），兩種讀法都合理，而且答案相反：
 
@@ -93,7 +93,7 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 - **分母為 0 時沒有值，也就不會觸發**，包括 `op: "<"`。分母消失要另外用 `absence` 告警。
 - **recipe_id 比其他 recipe 長一段**（`inst_per_instance_any` 或 `inst_tenant_total`），換來兩種判定不會共用一個 ID。
 - **portal 的 recipe-builder 沒有 `instances` 欄位**：新建的宣告用預設的 `per_instance_any`；編輯既有宣告時原值會保留。would-fire 預覽目前只支援 `threshold` 與 `absence`，對 `gauge_ratio` 回 `supported: false`，與 `ratio` 相同。
-- **規則的意義等級不變**：新的 recipe_id 前綴不與既有的任何 ID 相同，既有 recipe 編出的規則一字未變。
+- **既有規則不受影響**：新的 recipe_id 前綴不與既有的任何 ID 相同，既有 recipe 編出的規則一字未變。
 
 ## 考慮過的替代方案
 

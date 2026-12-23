@@ -172,7 +172,7 @@ The **data** in the rules (each recipe's fields, enums, defaults, formats, range
 | Free bytes below some value | `threshold` |
 | IOPS, throughput | `rate` |
 
-⚠️ **Do not compute utilization with `ratio`.** It divides the growth rates of two counters (cumulative values that only go up); on gauges such as disk capacity the result is not utilization.
+⚠️ **Do not compute utilization with `ratio`.** It divides the growth rates of two counters (cumulative values that only go up); on gauges such as disk capacity the denominator's rate is about 0 and is filtered out, so the alert never fires, without an error.
 
 - **Granularity**: the capacity metrics `kubelet_volume_stats_*` have one set of series per PVC (a Kubernetes persistent disk); the I/O metrics `container_fs_*` have one per container, cannot be traced to a specific PVC, and stay 0 on network storage such as NFS (see [BYO Prometheus integration](../integration/byo-prometheus-integration.en.md)).
 - **Prerequisite**: the PVC's CSI driver (the storage driver) must implement `NodeGetVolumeStats`, or the kubelet sends no capacity metrics.

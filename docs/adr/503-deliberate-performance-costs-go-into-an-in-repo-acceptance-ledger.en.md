@@ -16,7 +16,7 @@ lang: en
 
 ## Decision
 
-**A deliberate performance cost is written into `.github/bench-accepted.toml` in the same PR that introduces it. The bench gates use only the entries that the change being judged added, and check the measurement against the bound each entry declares.**
+**A deliberate performance cost is written into `.github/bench-accepted.toml` in the same PR that introduces it. The two performance gates (on PRs and after merging, see Context) use only the entries that the change being judged added, and check the measurement against the bound each entry declares.**
 
 An entry states four things: which benchmarks (full names, no regular expressions), which metric (`sec/op`, `B/op` or `allocs/op`), the allowed bound (a percentage), and a one-line reason. The optional `issue` holds the number of the regression issue, for costs declared after the fact. One entry from the current ledger (the reason says that the merge done by the write check now also includes the built-in layer, which adds 11 keys):
 

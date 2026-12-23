@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-03-16
-updated_at: 2026-12-21
+updated_at: 2026-12-23
 ---
 # ADR-402: 租戶映射拓撲 (1:1, N:1)
 
@@ -28,7 +28,7 @@ updated_at: 2026-12-21
 
 同一個 namespace 裡有好幾個租戶、各有自己的 exporter 時，抓取設定從 Service 的 label 或 annotation 寫 `tenant`（[設計文件 §2.3](../design/config-driven.md#23-tenant-namespace-映射模式-tenant-namespace-mapping)）；每個 exporter 仍只屬於一個租戶，等同 1:1。
 
-N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 Prometheus 另外標出自己在哪個叢集，規則逐（租戶、叢集）計算，見 [ADR-401](./401-multi-cluster-deployment.md)「多叢集同租戶」。
+N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 Prometheus 另外標出自己在哪個叢集，規則逐（租戶、叢集）計算，見 [ADR-401](./401-multi-cluster-deployment.md)「多叢集同租戶」。各叢集的 namespace 都與租戶 id 同名時，下面說的基礎設施告警照常逐叢集判定。
 
 **一個實例裡有好幾個租戶（1:N，例如一台 Oracle 的多個 schema）時，分區層級的指標由實例擁有者宣告歸屬，在規則評估時移轉租戶，見 [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)。** 共用實例的指標分兩種：帶分區 label（`tablespace`、`schema` 這類）的可以分給各租戶，實例層級的（連線數、記憶體、等待事件、存活判定）屬於整台實例，歸給實例的擁有者，也就是 namespace 那個租戶。目前支援的是 Oracle 與 DB2 的 tablespace 使用率：擁有者在自己的 `_partition_owners` 寫「哪個資料庫（`db_name`）的哪個 tablespace 交給哪個租戶」，threshold-exporter 送出 `da_partition_owner`，tablespace 的 recording rule 以 join 把序列移給該租戶，沒宣告的留給擁有者。
 
@@ -88,7 +88,7 @@ query_interval{instance="oracle-prod-01:9161", namespace="db-shared", query="ora
 - 自助告警的編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才從 `namespace` 補上。哪些指標屬於這類，由 `rule-packs/threshold-registry.yaml` 裡沒有 `presence` 的 pack（kubernetes）的 `metric_prefixes` 決定：`container_`、`kube_`、`kubelet_`。
 - 租戶自己寫的規則以 `namespace="<租戶>", tenant=""` 選這類序列；寫成 `tenant="<租戶>"` 會被自訂規則 lint 擋下，因為那樣選不到任何序列。
 
-**哪些 namespace 算租戶，由 conf.d 宣告的租戶決定，不由 namespace 的名稱決定。** threshold-exporter 為每個宣告的租戶輸出一條 `tenant_metadata_info{tenant="<租戶>"}`；Kubernetes 規則包先把它整理成租戶集合 `tenant:namespace_declared:info`（`namespace` 等於租戶 id，不帶 `da_cluster`），每條把 `namespace` 寫成 `tenant` 的規則都以 `and on(namespace)` 與這個集合相交。平台附的抓取設定仍只保留 `db-` 開頭的 namespace，但那只是為了少抓一些序列，不決定租戶身分：宣告了、namespace 卻不是 `db-` 開頭的租戶，在平台附的設定下抓不到它的資料，看門告警 `CustomRecipeDiskInert` 會指出來；沒宣告的 namespace，即使是 `db-` 開頭，Kubernetes 規則包也不判定。這也代表：租戶 id 與 namespace 不同名的租戶，收不到基礎設施告警；N:1 宣告的 namespace（例如 `ns-prod`）規則包不讀。
+**哪些 namespace 算租戶，由 conf.d（租戶設定目錄）宣告的租戶決定，不由 namespace 的名稱決定。** threshold-exporter 為每個宣告的租戶輸出一條 `tenant_metadata_info{tenant="<租戶>"}`；Kubernetes 規則包先把它整理成租戶集合 `tenant:namespace_declared:info`（`namespace` 等於租戶 id，不帶 `da_cluster`），每條把 `namespace` 寫成 `tenant` 的規則都以 `and on(namespace)` 與這個集合相交。平台附的抓取設定仍只保留 `db-` 開頭的 namespace，但那只是為了少抓一些序列，不決定租戶身分：宣告了、namespace 卻不是 `db-` 開頭的租戶，在平台附的設定下抓不到它的資料，看門告警 `CustomRecipeDiskInert` 會指出來；沒宣告的 namespace，即使是 `db-` 開頭，Kubernetes 規則包也不判定。這也代表：租戶 id 與 namespace 不同名的租戶，收不到基礎設施告警；N:1 宣告的 namespace（例如 `ns-prod`）規則包不讀。
 
 集合的來源只在 threshold-exporter 所在的那台 Prometheus。多叢集分層評估時（[ADR-401](./401-multi-cluster-deployment.md)、[Federation 整合指南](../integration/federation-integration.md) §8），threshold-exporter 在中央，而 Kubernetes 規則包的 recording rule 在邊緣算，所以邊緣要多一個 federation job 從中央拉 `tenant_metadata_info`（§8.4）；中央從邊緣拉資料時則要排除它，否則同一個租戶會有兩條。`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出邊緣規則讀的中央序列。邊緣沒拉到時，Kubernetes 規則包在那個叢集沒有任何租戶，告警全部靜默；中央的 `KubernetesTenantScopeMissing` 會指出「這個叢集有租戶 exporter 在回報，卻沒有送回租戶集合」。
 
@@ -112,7 +112,7 @@ query_interval{instance="oracle-prod-01:9161", namespace="db-shared", query="ora
 
 **基礎設施指標。** 本 ADR 的 N:1 靠抓取設定把幾個 namespace 標成同一個 `tenant`，而基礎設施指標直接以 `namespace` 當租戶，拿不到那層映射：
 
-- **N:1 會靜默漏告警。** 指標被標成 `tenant="db-a-read"`，但租戶的設定用的是 `db-a` 這個名字，兩者對不上，告警永遠不觸發。
+- **名稱不同的 namespace 會靜默漏告警。** 租戶 `db-a` 的 Pod 跑在 `db-a-read` 與 `db-a-write` 時，規則包以租戶 id 找 namespace，找不到 `db-a` 這個 namespace 的序列，告警永遠不觸發。
 - **1:N 本質上做不到。** 一顆 PVC 無法按 schema／tablespace 拆給不同租戶。
 
 ## 後果與已知限制
@@ -128,9 +128,8 @@ query_interval{instance="oracle-prod-01:9161", namespace="db-shared", query="ora
 
 ### 基礎設施指標
 
-- **N:1 客戶在遷移當天就會收到訊號。** [ADR-105](105-custom-alert-engine.md) 的看門告警 `CustomRecipeDiskInert`：租戶設了磁碟告警、它的 Pod 也在跑，但歸屬後的磁碟指標一直沒出現，它就會響。N:1 客戶因此收到「這條告警沒生效」的明確訊號，而不是無聲漏報。
-- **N:1 不支援。** 等真有 N:1 客戶（例如讀寫分離的資料庫）需要基礎設施告警，再把映射補上。
-- **租戶 id 必須等於 namespace。** 租戶集合以租戶 id 當 namespace 比對，不同名的租戶收不到基礎設施告警，也沒有訊號指出這件事。
+- **租戶 id 必須等於 namespace，N:1 的多個不同名 namespace 不支援。** 租戶集合以租戶 id 當 namespace 比對，不同名的 namespace 不判定。等真有這樣的客戶（例如讀寫分離的資料庫）需要基礎設施告警，再把映射補上。
+- **不同名時沒有訊號。** [ADR-105](105-custom-alert-engine.md) 的看門告警 `CustomRecipeDiskInert` 也只看與租戶 id 同名的 namespace 裡有沒有 Pod 在跑，所以它不會指出這種情形；導入時要自己確認 namespace 與租戶 id 同名。
 - **分層評估多一份部署契約。** 邊緣要從中央拉 `tenant_metadata_info`；漏設時中央的 `KubernetesTenantScopeMissing` 會響，但在它 `for: 10m` 之前，那個叢集的 Kubernetes 告警是靜默的。threshold-exporter 停止回報超過 5 分鐘時集合也會清空，這段期間由 `ThresholdExporterAbsent` 告警。
 - **查詢成本。** 租戶範圍以相交決定，Prometheus 要先選出全部 namespace 的序列再相交，無法在選擇器裡就濾掉；大叢集上規則評估讀的序列較多，抓取端的 `db-` 篩選仍在時差異有限。
 

@@ -125,184 +125,105 @@ tenants:
 
 #### SHA-256 Hot-Reload
 
-Does not rely on file modification time (ModTime), but rather on **SHA-256 content hash**:
+**When deployed with the chart, a configuration change is a rolling restart, not a hot reload.** `da-guard confd-split` splits conf.d into several immutable ConfigMaps named after a hash of their content; when the content changes the names change, the Deployment rolls to new pods, and each new pod loads the configuration at start. For the shards, the deployment order and how old shards are removed, see [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md).
 
-```bash
-# On each ConfigMap update
-$ sha256sum conf.d/_defaults.yaml conf.d/db-a.yaml conf.d/db-b.yaml
-abc123... conf.d/_defaults.yaml
-def456... conf.d/db-a.yaml
-ghi789... conf.d/db-b.yaml
-
-# Kubernetes ConfigMap symlink mounted will rotate
-# Old hash → new hash
-# threshold-exporter detects change, reloads configuration
-```
+In-place hot reload is for deployments where the directory the exporter reads changes in place, such as a directory you mount yourself or a mutable ConfigMap:
 
 ```mermaid
 flowchart LR
-    A["kubectl patch<br/>ConfigMap"] --> B["K8s updates<br/>symlink"]
-    B --> C{"SHA-256<br/>compare"}
-    C -->|"hash changed"| D["Reload<br/>affected tenant"]
-    C -->|"hash same"| E["Skip<br/>no action"]
-    D --> F["Update Prometheus<br/>metrics"]
-    F --> G["da_config_reload_total<br/>+1"]
+    A["Scan conf.d<br/>every 30 seconds"] --> B{"Hash same as the<br/>current config?"}
+    B -->|same| C["No reload"]
+    B -->|different| D["Wait 300 ms"]
+    D --> E["Scan again and<br/>rebuild the config"]
+    E --> F["Swap in the new<br/>config at once"]
+    A -->|scan failed| G["Keep the<br/>current config"]
 ```
 
-**Why SHA-256 instead of ModTime?**
-- Kubernetes ConfigMap creates a symlink layer, ModTime is unreliable
-- Same content = same hash, avoid unnecessary reloads
+- **The SHA-256 of the content decides whether something changed.** Files with the same content cause no reload. The mtime and size only decide whether a file is read again: a file where neither moved, and whose mtime was already more than 2 seconds old when it was last read, keeps its previous hash; a tenant file that fails to parse is the exception and is read on every scan. For a symlink, both the link itself and the file it points to must be unchanged, so the `..data` switch of a mutable ConfigMap update is seen.
+- **Scan interval and debounce**: `--reload-interval` (default 30 seconds) sets how often conf.d is scanned; after a change is found, the reload waits `--scan-debounce` (default 300 milliseconds, 0 for no wait). The reload scans again, so files written during the wait are loaded together. ⚠️ Keep `--scan-debounce` shorter than `--reload-interval`: every scan that sees the change during the wait restarts the timer, so with a longer value the reload never runs.
+- **The swap happens at once**: the new config is built outside the lock and replaced whole under the write lock, so `/metrics` never reads a mix of old and new.
+- **A failed scan applies nothing**: the exporter keeps serving the previous config; the reasons are under `da_config_scan_failures_total` in the metrics table below.
+- **Single-file mode** (`--config`) reads the whole file every time and reloads as soon as its hash changes, with no debounce.
 
-#### Incremental Reload Internal Mechanism (v2.1.0)
+A reload can also happen with no content change: when a threshold reaches its `expires:`, the exporter merges again ([ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) §7).
 
-Incremental reload is implemented by the package-internal `ConfigManager.incrementalLoadFrom()`, in four phases, to avoid full parsing on every reload. Its only entry is the watch loop's `diffAndReload`: it walks the tree once with `scanDirTree` (Phase 1 below), rejects a tenant declared in two files, and hands the scan over only when the tree has **no** `_defaults` carrier at all; a tree with a carrier takes the hierarchical reload (a full flat rebuild every time). The former public entry `IncrementalLoad()` skipped the duplicate-tenant check and was removed in [#1577](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1577).
+#### Incremental Reload Internal Mechanism
 
-```
-Phase 1: Mtime Guard — Quick Filtering
-  ├─ stat() each file for mtime + size
-  ├─ If (mtime+size unchanged) AND (file age > 2s) → reuse cached SHA-256
-  ├─ Else → read file + compute SHA-256
-  └─ One record per file (path + hash), unreadable entry and non-file config name → composite hash (the walk's identity)
-     └─ composite hash == previous → return immediately (zero cost)
+A directory-mode reload takes one of two routes, depending on whether the tree has a `_defaults.yaml` (at any level):
 
-Phase 2: Per-File Hash Diff
-  ├─ New hash not in old table → ADDED
-  ├─ hash value different → CHANGED
-  └─ Old hash not in new table → REMOVED
+| Tree content | How it reloads |
+|----------|---------|
+| Has a `_defaults.yaml` | Rebuilds the whole config and judges how each tenant is affected (counted in the reload metrics below). Once one has been read, this route is used until the exporter restarts |
+| Has none, and only tenant files at the root changed | Parses only the added and changed files and replaces the affected tenants in the previous config; when the tree holds a value with `expires:`, everything is merged again instead |
+| Has none, but a root file starting with `_` changed (such as `_profiles.yaml`) | Parses only the added and changed files, then merges everything again |
+| Has none, but a file in a subdirectory changed | Rebuilds the whole config |
 
-Phase 3: Selective Re-Parse
-  ├─ Re-parse only ADDED + CHANGED files (YAML unmarshal)
-  ├─ Clear cache for REMOVED files
-  └─ Boundary enforcement (tenant files cannot have state_filters, etc.)
+**A broken tenant file**: a tenant file that fails to parse or cannot be read is treated as declaring no tenant. Its tenants leave the new config (unless another file that parses declares them too) and no last good value is kept; a restart gives the same result. For a file that fails to parse, every scan logs `WARN: skip unparseable file "<path>": <error>` and increments `da_config_parse_failure_total{file_basename}`; for a file that cannot be read, the scan logs `WARN: cannot read <path>: <error>` and counts it in `da_config_unreadable_files`.
 
-Phase 4: Incremental Merge
-  ├─ If only tenant files changed (not _defaults/_profiles)
-  │   → shallow-copy previous config + patch affected tenants (fast path)
-  └─ Else → full merge all partial configs
-```
+For how long each path takes, see [Benchmarks §1](../benchmarks.en.md#1-scale-how-many-tenants).
 
-**A broken tenant file** ([#1980](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1980)): a CHANGED file that fails to parse (a syntax error, a tenant body of the wrong type, a failing generic decode such as a scalar whose explicit tag its text does not satisfy like `!!int abc` or a duplicate key under an unknown top-level key, since [#3063](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3063); `_`-prefixed platform files are exempt, see [#3131](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3131)) or cannot be read is treated as declaring no tenant — its tenants leave this version (unless another file that parses declares them too), the same result as a full load, a hierarchical reload and a restart. No "last good values" are kept; earlier versions kept them, and kept serving the tenants even after the broken file was deleted ([#2022](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2022)). Signals: for a file that fails to parse, every scan logs `WARN: skip unparseable file "<path>": <error>` and increments `da_config_parse_failure_total{file_basename}`; for a file that cannot be read, the log shows `WARN: cannot read <path>: <error>` and `da_config_unreadable_files{reason="read_error"}` is non-zero.
+#### Hierarchical conf.d/ + Inheritance Engine
 
-**Atomic Swap**: `RWMutex` protects atomic updates of config/hash/cache. Read side (Prometheus scrape) uses `RLock()`, reload uses `Lock()`, ensuring scrape never reads half-updated state.
+`conf.d/` can sit flat in the root directory, be split into subdirectories of any depth, or mix the two; for the suggested levels and how to migrate, see [ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md). Every directory level may hold one `_defaults.yaml`; they are laid from the root down, then the tenant's side on top, and the closer to the tenant, the higher the priority. For the merge rules, what `null` means and which keys are not inherited from a subdirectory, see [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) §2 and §4.
 
-**Performance characteristics** (benchmark data see [§1 Scale](../benchmarks.en.md#1-scale-how-many-tenants)):
+**Dual-Hash**: each tenant has two hashes, `source_hash` of the tenant file itself and `merged_hash` of the result once all levels are laid. A reload always rebuilds the whole config; the two hashes only decide what the change is recorded as for each tenant (applied, shadowed or cosmetic). For how they are computed and judged, see [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) §7.
 
-| Scenario | Latency | Code Path |
-|----------|---------|-----------|
-| 1000 tenants, no change (mtime guard hit) | ~1.5ms | stat-only + hash compare |
-| 1000 tenants, 1 file changed | ~6.9ms | scan 6.2ms + re-parse 0.2ms + merge 0.5ms |
-| 100 tenants, no change | ~129µs | per-file stat |
+**Prometheus Metrics**
 
-**Fallback**: If cache is empty or corrupted, automatically fall back to `fullDirLoad()` (full load).
-
-#### Hierarchical conf.d/ + Inheritance Engine (v2.7.0, ADR-200 / ADR-201)
-
-v2.7.0 upgrades `conf.d/` from a flat layout to a four-level hierarchical directory, introducing `_defaults.yaml` inheritance semantics, dual-hash hot-reload, and 300ms debounce. The flat mode (v2.1.0) remains fully compatible; hierarchical and flat layouts can be mixed freely.
-
-**Four-Level Hierarchy (L0 → L3)**
-
-```
-conf.d/
-├── _defaults.yaml                         # L0 — platform-wide defaults (Platform Team owned)
-├── db-legacy.yaml                         # flat mode (L3 single file, backward compatible)
-└── mariadb/                               # L1 — domain group
-    ├── _defaults.yaml                     # L1 domain defaults
-    ├── prod/                              # L2 — environment cohort
-    │   ├── _defaults.yaml                 # L2 environment defaults
-    │   ├── db-a.yaml                      # L3 — tenant override (deep merge)
-    │   └── db-b.yaml
-    └── staging/
-        └── db-c.yaml
-```
-
-**Inheritance Semantics (deep merge, L0 → L1 → L2 → L3, later overrides earlier)**
-
-| Rule | Behavior | Typical Use |
-|------|----------|-------------|
-| Scalar / Map deep merge | Same-key deep merge; child overrides parent | Most defaults override cases |
-| Array full replace (non-merge) | Child array fully replaces parent (no concat) | `state_filters.reasons` / `_routing.group_by` |
-| `null` opts out of inheritance (**per-field**) | Only the four `_routing` fields `group_by` / `group_wait` / `group_interval` / `repeat_interval`: a child `key: null` makes the generated route omit that field. **Not threshold keys** — null does not opt out there and the schema rejects it (indistinguishable from a half-typed line) | Drop an inherited notification cadence; **to disable a threshold use `"disable"`** (#1339) |
-| `_` prefix preserved | Meta fields `_silent_mode` / `_state_maintenance` / `_routing` / `_severity_dedup` pass through untouched | Tenant lifecycle metadata |
-
-**Dual-Hash Hot-Reload**
-
-v2.7.0 upgrades from a single SHA-256 to dual hashes distinguishing "source change" from "merged change":
-
-| Hash | Input | Purpose |
-|------|-------|---------|
-| `source_hash` | Raw YAML contents of a single file | Detect actual user write operations |
-| `merged_hash` | The levels' written values laid into one (one value per threshold, from the winning level, in the type written), canonical-JSON-normalized; rules in [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) §7 | Detect "changes with real impact on this tenant" (filters formatter noise) |
-
-**Merge-noop detection**: when `_defaults.yaml` changes but a tenant's merged_hash stays identical, the exporter still rebuilds the whole config and only records the change as a no-op for that tenant, split by effect: changed keys fully covered on the tenant's side → `da_config_defaults_shadowed_total` (shadowed); everything else (comment/whitespace/reorder edits, a key already covered by a deeper `_defaults.yaml`, and so on) → `da_config_defaults_change_noop_total` (cosmetic).
-
-**300ms Debounce**
-
-`_defaults.yaml`-level changes typically trigger merged_hash recomputation for every tenant. To avoid repeated full reloads from batch edits (e.g. `kubectl apply` over multiple files), the Go engine aggregates events within a 300ms debounce window:
-
-```
-t0    _defaults.yaml written → timer started 300ms
-t+50  db-a.yaml written      → timer reset
-t+120 db-b.yaml written      → timer reset
-t+420 timer fires             → one reload handles all three changes
-```
-
-Debounce is tunable via `--scan-debounce=<duration>`; recommended 100ms-500ms under load.
-
-**New Prometheus Metrics (v2.7.0)**
+`da_config_reload_trigger_total`, `da_config_defaults_change_noop_total`, `da_config_defaults_shadowed_total` and `da_config_blast_radius_tenants_affected` only count in-place hot reloads of a tree that has a `_defaults.yaml`. The load at startup is not counted, so when the chart changes configuration by a rolling restart, they do not reflect that change.
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `da_config_scan_duration_seconds` | histogram | Latency distribution of one directory scan + merge (`le={0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5}`; `10, 30, 60, 120` appended since [#2153](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2153)) |
-| `da_config_reload_trigger_total{reason}` | counter | Reload trigger attribution, `reason ∈ {source, defaults, new_tenant, delete, forced}` |
-| `da_config_scan_failures_total{reason}` | counter | **[#2452](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2452)** — scans that failed on the watch path (the per-tick change check and the debounced reload's own scan; directory mode only). `reason` is a closed set: `duplicate_tenant` (one tenant id declared in two files; in both directory modes, with or without a `_defaults.yaml`), `walk_error` (the config directory is missing or not a directory), `root_unreadable` (the config directory exists but cannot be listed; [#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592)), `empty_tree` (no usable config file is left; #2592), `mount_decode` (`-config-decode-dir` failed to decode the path-encoded ConfigMap mount — the mount itself missing or unlistable is still `walk_error` / `root_unreadable`; [#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)) and `encoded_mount` (a mount carrying the encoding marker without `-config-decode-dir`; #4477); all start at 0. A failed scan applies nothing, `da_config_reload_trigger_total` does not move, `da_config_last_scan_complete_unixtime_seconds` is not updated and `/ready` stays 200 — the exporter keeps serving the last good config; while the failure lasts it rises by one per tick (in both modes the change check rejects it and schedules no reload, whatever `--scan-debounce` is), plus one for each debounced reload that was already scheduled, and had not yet run, when the failure appeared. Alert `ConfigScanFailing`: the config has been unscannable for more than 5 minutes (scans are failing and that gauge is more than 5 minutes old); measured to fire within 10 minutes of the failure appearing for every `--reload-interval` from 30s to 420s; it resolves on the first successful tick after the fix |
-| `da_config_valid_until_unixtime_seconds` | gauge | **[#4263](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4263)** — the committed config's next threshold `expires:` (unix seconds), set at every commit in all three config modes; 0 when none lies ahead. From that instant the exporter merges the tree again; a merge that never commits leaves the value in the past. Alert `ConfigExpiryRebuildOverdue`: more than 5 minutes past it without a new merge (the previous answer, expired values included, is served meanwhile) |
-| `da_config_unreadable_files{reason}` | gauge | **[#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592)** — config files / subdirectories the most recent scan dropped because it could not read them. `reason` is the walker's closed set: `stat_error`, `read_error`, `walk_error` (a directory below the root cannot be listed), `special_file` (not a regular file: a FIFO, a socket, a device, or a symlink to one; the scan never opens it — reading a FIFO would block the whole scan, [#2939](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2939)); all start at 0 and are re-set by every scan that completes; a scan that itself fails (the config directory is missing or not a directory) keeps the previous values, and `ConfigScanFailing` fires for that state. A dropped file is not a scan failure: every other tenant keeps reloading, only the tenants in those files are no longer on `/metrics`. Alert `ConfigFilesUnreadable` (critical): `> 0` for 10 minutes. Critical rather than warning: an unreadable tenant file drops that tenant from `/metrics` entirely, so every threshold alert of it stops; an unlistable subdirectory (`walk_error`) drops every tenant under it at once. ⚠️ Limitation ([#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)): a file the scan has already read (so its prior result can be reused; the exception is a tenant file the scan marked as failing to parse, which is re-read on every scan and is not affected; `_`-prefixed reserved files such as `_defaults.yaml` are not parsed by the scan, so they are affected even when their content fails to parse) whose permissions alone then change (chmod / chown; content, mtime and size untouched) is not re-read by any scan that runs more than the 2 s mtime guard after its mtime — what counts is how old the mtime is at scan time, not when the chmod happened; with the default 30 s scan interval that is almost always the case — the scan reuses its prior result, so it is not counted and no `cannot read` is logged, and its tenants keep being served until its mtime or size changes or a cold scan at restart fails to read it (for a symlink, the newer of the link's and the target's mtime). A file an earlier scan already skipped as unreadable has no prior result to reuse, so it is read on the next scan once its permissions are fixed |
-| `da_config_defaults_unusable{reason}` | gauge | **[#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592)** — `_defaults.yaml` files (any level) the current config cannot use, `reason ∈ {parse_failure, unreadable}`. Per ADR-201 the whole defaults block is dropped; for the root file every tenant loses the thresholds it inherits. A `_defaults.yaml` inside a subdirectory that cannot be listed (`walk_error`) is not counted here (the scan never sees it); the tenants lost with that directory are covered by `da_config_unreadable_files{reason="walk_error"}` and `ConfigFilesUnreadable` (critical). State-coded: `parse_failure` is re-set on every config commit and `unreadable` by every scan that completes (an unreadable file is not a change-detection input, so adding or removing one triggers no commit), so it holds for as long as the file is unusable and returns to 0 once fixed — `da_config_parse_failure_total` moves only when a reload reads the broken file, so `ConfigDefaultsParseFailure` resolves on its own after about 5 minutes. Alert `ConfigDefaultsUnusable`: `> 0` for 10 minutes |
-| `da_config_platform_files_unusable` | gauge | **[#4415](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4415)** — root platform files other than `_defaults.yaml` (root `_*.yaml` such as `_profiles.yaml`) the current config cannot parse. Such a file may carry `profiles:` and `tenants:`; a broken one is dropped whole, and every tenant electing one of its profiles loses the thresholds the profile gives. A nested `_*.yaml` is never merged and is not counted. State-coded: re-set on every config commit and back to 0 once fixed (`da_config_parse_failure_total` moves only when a reload reads the broken file, and `ConfigParseFailure` needs more than 5 an hour). Alert `ConfigPlatformFilesUnusable`: `> 0` for 10 minutes |
-| `da_config_last_reload_successful` | gauge | **[#4414](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4414)** — whether the last config load or reload attempt succeeded, in every mode (single-file mode had no signal before). 0 on a failure, while the exporter keeps serving the last good config; back to 1 once a reload succeeds or the source is put back as committed. In directory mode a failing scan also reads 0, and `ConfigScanFailing` names its cause; a single file that does not parse while the rest reloads is not a failed reload. Alert `ConfigReloadFailing` (warning): `== 0` for 10 minutes |
-| `da_config_defaults_change_noop_total` | counter | Count of `_defaults.yaml` changes where merged_hash is unchanged. **v2.8.0 (Issue #61) narrows the semantics to cosmetic-only** (comment / reorder / whitespace, or a changed key already covered by a deeper `_defaults.yaml`) |
-| `da_config_defaults_shadowed_total` | counter | **v2.8.0 (Issue #61)** — defaults change blocked by a tenant override (split out from `noop_total`) |
-| `da_config_blast_radius_tenants_affected` | histogram | **v2.8.0 (Issue #61)** — per-tick affected-tenants distribution, labels = `reason / scope / effect`, buckets `[1, 5, 25, 100, 500, 1000, 2500, 5000, 10000]` |
+| `da_config_scan_duration_seconds` | histogram | Duration of one conf.d scan, observed at every scan tick and every load (`le={0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 120}`) |
+| `da_config_reload_trigger_total{reason}` | counter | Tenants a reload judged changed, one increment per tenant, `reason ∈ {source, defaults, new, delete}` |
+| `da_config_scan_failures_total{reason}` | counter | scans that failed on the watch path (the per-tick change check and the debounced reload's own scan; directory mode only). `reason` is a closed set: `duplicate_tenant` (one tenant id declared in two files; in both directory modes, with or without a `_defaults.yaml`), `walk_error` (the config directory is missing or not a directory), `root_unreadable` (the config directory exists but cannot be listed), `empty_tree` (no usable config file is left), `mount_decode` (`-config-decode-dir` failed to decode the path-encoded ConfigMap mount — the mount itself missing or unlistable is still `walk_error` / `root_unreadable`) and `encoded_mount` (a mount carrying the encoding marker without `-config-decode-dir`); all start at 0. A failed scan applies nothing, `da_config_reload_trigger_total` does not move, `da_config_last_scan_complete_unixtime_seconds` is not updated and `/ready` stays 200 — the exporter keeps serving the last good config; while the failure lasts it rises by one per tick (in both modes the change check rejects it and schedules no reload, whatever `--scan-debounce` is), plus one for each debounced reload that was already scheduled, and had not yet run, when the failure appeared. Alert `ConfigScanFailing`: the config has been unscannable for more than 5 minutes (scans are failing and that gauge is more than 5 minutes old); measured to fire within 10 minutes of the failure appearing for every `--reload-interval` from 30s to 420s; it resolves on the first successful tick after the fix |
+| `da_config_valid_until_unixtime_seconds` | gauge | the committed config's next threshold `expires:` (unix seconds), set at every commit, in single-file and directory mode; 0 when none lies ahead. From that instant the exporter merges the tree again; a merge that never commits leaves the value in the past. Alert `ConfigExpiryRebuildOverdue`: more than 5 minutes past it without a new merge (the previous answer, expired values included, is served meanwhile) |
+| `da_config_unreadable_files{reason}` | gauge | config files / subdirectories the most recent scan dropped because it could not read them. `reason` is the walker's closed set: `stat_error`, `read_error`, `walk_error` (a directory below the root cannot be listed), `special_file` (not a regular file: a FIFO, a socket, a device, or a symlink to one; the scan never opens it — reading a FIFO would block the whole scan); all start at 0 and are re-set by every scan that completes; a scan that itself fails (the config directory is missing or not a directory) keeps the previous values, and `ConfigScanFailing` fires for that state. A dropped file is not a scan failure: every other tenant keeps reloading, only the tenants in those files are no longer on `/metrics`. Alert `ConfigFilesUnreadable` (critical): `> 0` for 10 minutes. Critical rather than warning: an unreadable tenant file drops that tenant from `/metrics` entirely, so every threshold alert of it stops; an unlistable subdirectory (`walk_error`) drops every tenant under it at once. ⚠️ Limitation: a file the scan has already read (so its prior result can be reused; the exception is a tenant file the scan marked as failing to parse, which is re-read on every scan and is not affected; `_`-prefixed reserved files such as `_defaults.yaml` are not parsed by the scan, so they are affected even when their content fails to parse) whose permissions alone then change (chmod / chown; content, mtime and size untouched) is not re-read by any scan that runs more than the 2 s mtime guard after its mtime — what counts is how old the mtime is at scan time, not when the chmod happened; with the default 30 s scan interval that is almost always the case — the scan reuses its prior result, so it is not counted and no `cannot read` is logged, and its tenants keep being served until its mtime or size changes or a cold scan at restart fails to read it (for a symlink, the newer of the link's and the target's mtime). A file an earlier scan already skipped as unreadable has no prior result to reuse, so it is read on the next scan once its permissions are fixed |
+| `da_config_defaults_unusable{reason}` | gauge | `_defaults.yaml` files (any level) the current config cannot use, `reason ∈ {parse_failure, unreadable}`. Per ADR-201 the whole defaults block is dropped; for the root file every tenant loses the thresholds it inherits. A `_defaults.yaml` inside a subdirectory that cannot be listed (`walk_error`) is not counted here (the scan never sees it); the tenants lost with that directory are covered by `da_config_unreadable_files{reason="walk_error"}` and `ConfigFilesUnreadable` (critical). State-coded: `parse_failure` is re-set on every config commit and `unreadable` by every scan that completes, so it holds for as long as the file is unusable and returns to 0 once fixed — `da_config_parse_failure_total` moves only when a reload reads the broken file, so `ConfigDefaultsParseFailure` resolves on its own after about 5 minutes. Alert `ConfigDefaultsUnusable`: `> 0` for 10 minutes |
+| `da_config_platform_files_unusable` | gauge | root platform files other than `_defaults.yaml` (root `_*.yaml` such as `_profiles.yaml`) the current config cannot parse. Such a file may carry `profiles:` and `tenants:`; a broken one is dropped whole, and every tenant electing one of its profiles loses the thresholds the profile gives. A nested `_*.yaml` is never merged and is not counted. State-coded: re-set on every config commit and back to 0 once fixed (`da_config_parse_failure_total` moves only when a reload reads the broken file, and `ConfigParseFailure` needs more than 5 an hour). Alert `ConfigPlatformFilesUnusable`: `> 0` for 10 minutes |
+| `da_config_last_reload_successful` | gauge | whether the last config load or reload attempt succeeded, in single-file and directory mode. 0 on a failure, while the exporter keeps serving the last good config; back to 1 once a reload succeeds or the source is put back as committed. In directory mode a failing scan also reads 0, and `ConfigScanFailing` names its cause; a single file that does not parse while the rest reloads is not a failed reload. Alert `ConfigReloadFailing` (warning): `== 0` for 10 minutes |
+| `da_config_defaults_change_noop_total` | counter | Times a defaults change did not reach a tenant (cosmetic): only comments, order or whitespace changed, or the changed key is already covered by a deeper `_defaults.yaml` |
+| `da_config_defaults_shadowed_total` | counter | Times every key a defaults change touched was overridden on a tenant's side (shadowed) |
+| `da_config_blast_radius_tenants_affected` | histogram | Number of tenants affected per reload, one observation per label group, labels = `reason / scope / effect`, buckets `[1, 5, 25, 100, 500, 1000, 2500, 5000, 10000]` |
 
-**Tenant API `/effective` Endpoint (v2.7.0 delivery)**
+**Tenant API `/effective` Endpoint**
 
 ```
 GET /api/v1/tenants/{id}/effective
-→ 200 OK
+→ 200 OK (excerpt)
 {
   "tenant_id": "db-a",
-  "merged": { /* full L0 + L1 + L2 + L3 merged config */ },
-  "source_chain": [
-    "conf.d/_defaults.yaml",
-    "conf.d/mariadb/_defaults.yaml",
-    "conf.d/mariadb/prod/_defaults.yaml",
-    "conf.d/mariadb/prod/db-a.yaml"
+  "source_file": "mariadb/prod/db-a.yaml",
+  "source_hash": "a549e6d4100f1bd6",
+  "merged_hash": "e8af5b7aa413b328",
+  "defaults_chain": [
+    "_defaults.yaml",
+    "mariadb/_defaults.yaml"
   ],
-  "source_hash": "abc123...",
-  "merged_hash": "def456..."
+  "effective_config": { /* the config once all levels are laid, built-in platform values included */ }
 }
 ```
 
-- `404 ErrTenantNotFound` — tenant does not exist
-- `400` — tenant_id validation failure (length, charset)
-- A `.inf` / `-.inf` / `.nan` in the tenant YAML is sent in `effective_config` as the string `"Infinity"` / `"-Infinity"` / `"NaN"` (JSON has no such numbers; the spelling is Python `json.dumps`'s), and `/simulate` does the same; `merged_hash` is still computed from the original number and matches `describe_tenant`. ⚠️ So the string `"Infinity"` cannot tell the original float apart from a tenant that wrote that string
-- Each request walks conf.d once with the exporter's own walker (`ScanDirTree`, #1677), on the last completed walk as its prior (a file whose mtime has not moved and is past the exporter's mtime guard is not read again; the walk has a timeout and a stuck-walk breaker, so a stuck walk fails reads only, never writes), and hands it to `pkg/config.ResolveEffectiveFromScan`: it reads only the tenant's file, the `_` files at the root and the defaults carriers of each directory from the root down to the tenant's, and answers byte for byte what a cold walk of the whole tree answers (#1977). The merge core is the exporter's too, so a symlinked `--config-dir`, hidden directories and null-body tenants are judged exactly as the exporter judges them. The defaults chain is the same rule too (#1674): `_defaults.yaml` / `.yml` in any casing is a carrier, but **each directory reads exactly one** — a `.yaml` spelling beats a `.yml` one; among case variants of one extension, `.yaml` takes the last in walk order and `.yml` the first — and a directory with more than one carrier is WARNed about by both the exporter and `describe_tenant`, the others being read by no plane (the root `Defaults` on `/metrics` also come from the root's one carrier only). Whether a tenant exists is the same verdict too (#1957): the walker and `/metrics` use one full parse, so a file whose tenant body has the wrong shape (e.g. a scalar) declares no tenant — the tenant is absent from `/metrics` and returns 404 from `/effective`
+- `404`: the tenant does not exist; `400`: the tenant id breaks the id rule; `409`: the tenant is declared in more than one file.
+- A caller who may read the tenant but not write it sees notification credentials replaced by a mask text; the response carries `masked: true` and both hashes are empty strings. When the tenant's file is not managed by the API (it also holds another tenant, for example), `source_hash` is an empty string for everyone, with `source_hash_withheld: true`.
+- A `.inf` / `-.inf` / `.nan` in the tenant YAML is sent in `effective_config` as the string `"Infinity"` / `"-Infinity"` / `"NaN"` (JSON has no such numbers), and `/simulate` does the same; `merged_hash` is still computed from the original number. ⚠️ So the string `"Infinity"` cannot tell the original float apart from a tenant that wrote that string.
+- Each request scans conf.d again with the exporter's own scan and merge code, so whether a tenant exists and which `_defaults.yaml` is read are judged exactly as the exporter judges them ([ADR-203](../adr/203-conf-d-is-parsed-once.en.md)).
 
-**Debug / Migration CLI (da-tools)**
 **Debug CLI (da-tools)**
 
 ```bash
-# View a tenant's merged config + merged_hash after inheritance (drift audit / rollback verification)
+# Print a tenant's source_hash and merged_hash (rollback verification); see the config itself with da-guard effective
 da-tools tenant-verify db-a --conf-d conf.d/
 
-# Snapshot all tenants' pre-base state for post-rollback diff
+# List every tenant's two hashes (save one before a change, compare after a rollback)
 da-tools tenant-verify --all --json
 ```
 
 **ADR References**
 
-- [ADR-200: `conf.d/` hierarchical directory + mixed-mode migration](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md)
-- [ADR-201: `_defaults.yaml` inheritance + dual-hash hot-reload](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)
+- [ADR-200: `conf.d/` directory hierarchy, mixed mode and migration](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md)
+- [ADR-201: defaults inherited level by level, and two hashes](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)
+- [ADR-207: configuration split into immutable ConfigMaps, changed by a rolling restart](../adr/207-configuration-split-into-immutable-configmaps.en.md)
 
 ### 2.3 Tenant-Namespace Mapping
 
@@ -554,9 +475,10 @@ Prometheus alert rule (rule-pack-operational.yaml):
     ↓
 Alertmanager inhibit_rules:
     source: alertname="TenantSilentWarning"
-    target: severity="warning", equal: ["tenant"]
+    target: severity="warning", alert_source!="platform"
+    equal: ["tenant"]
     ↓
-Result: db-a warning alerts fire normally (TSDB record exists), but notifications are intercepted
+Result: db-a warning alerts fire normally (TSDB record exists), but notifications are intercepted (platform self-monitoring alerts excepted)
 ```
 
 **Tenant Configuration**
@@ -650,17 +572,23 @@ inhibit_rules:
   # Silent Mode: suppress warning notifications
   - source_matchers:
       - alertname="TenantSilentWarning"
+      - tenant=~".+"
       - da_migrated=""
     target_matchers:
       - severity="warning"
+      - tenant=~".+"
+      - alert_source!="platform"   # a tenant's silence never reaches platform self-monitoring alerts
     equal: ["tenant"]
 
   # Silent Mode: suppress critical notifications
   - source_matchers:
       - alertname="TenantSilentCritical"
+      - tenant=~".+"
       - da_migrated=""
     target_matchers:
       - severity="critical"
+      - tenant=~".+"
+      - alert_source!="platform"   # a tenant's silence never reaches platform self-monitoring alerts
     equal: ["tenant"]
 
   # Infra-outage → SLO burn notification-storm suppression (opt-in pattern, NOT
@@ -671,6 +599,7 @@ inhibit_rules:
   # so error-budget burn stays fully recorded in the TSDB.
   - source_matchers:
       - alertname="MassExporterOutage"   # substitute your environment's infra-outage alert/sentinel
+      - da_migrated=""                  # every source must exclude migrated alerts, or the generator refuses it with --strict
     target_matchers:
       - slo_burn="true"                  # discriminator label emitted by the slo_burn_rate recipe
     # deliberately NO equal: a global infra incident suppresses burn notifications for ALL tenants
@@ -776,7 +705,7 @@ Durations are written the way Alertmanager reads them (`definitions.duration` of
 
 **Interaction with Silent Mode**
 
-Silent Mode naturally bypasses routing: Alertmanager's `inhibit_rules` intercept notifications before route evaluation. Therefore, even if a tenant configures custom routing, silent alerts will not send notifications.
+Alertmanager's inhibition does not look at routing: whichever route a tenant's alert takes, an alert Silent Mode inhibits sends no notification. So Silent Mode works the same when a tenant configures custom routing.
 
 **Tool Chain**
 

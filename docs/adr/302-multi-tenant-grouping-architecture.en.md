@@ -27,7 +27,7 @@ The API that lists tenants returns one flat list. With many tenants, the people 
 **`_metadata` describes one tenant.** Besides the existing owner, tier and runbook_url, it gains environment, region, domain, tags and groups, all optional.
 
 - Tenant search can filter by environment, tier, domain and tags; region is currently only shown in responses and cannot be filtered on.
-- environment and domain are also permission conditions: rules in `_rbac.yaml` can use `environments` and `domains` to limit which tenants they cover.
+- environment and domain are also permission conditions: rules in `_rbac.yaml` can use `environments` and `domains` to limit which tenants they cover. They do not limit reading a tenant directly by its id; to limit reads, use `tenants` ([ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)).
 - The added fields do not become labels of `tenant_metadata_info` (the info metric threshold-exporter emits for every tenant, always valued 1). The more values labels take, the more time series Prometheus has to store, and these fields serve the API, the UI and the tenant data file the UI reads; alert rules do not need them.
 - Which exporters a tenant runs does not go here; it is declared in the tenant's top-level `_expected_exporters`, because that turns on the "an expected exporter is missing" alert and is not just classification (see [ADR-401](./401-multi-cluster-deployment.en.md)).
 
