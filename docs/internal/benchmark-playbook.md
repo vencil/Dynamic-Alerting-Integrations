@@ -89,7 +89,7 @@ docker exec vibe-dev-container rm -f /workspaces/vibe-k8s-lab/_run_bench.sh /wor
 make benchmark                                          # 閒置狀態
 make benchmark ARGS="--under-load --tenants 100"        # 注入合成租戶
 make benchmark ARGS="--routing-bench --alertmanager-bench --reload-bench --json"
-make benchmark ARGS="--scaling-curve"                   # 3／6／9 個規則包的評估時間
+make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 3 個、少 6 個時的評估時間
 ```
 
 每一種模式開頭都會做同一組檢查：設定 kubeconfig、找 Prometheus pod、開 port-forward。所以沒有叢集時，連只算 routing 的模式也跑不起來。

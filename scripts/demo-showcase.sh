@@ -1,9 +1,9 @@
 #!/bin/bash
-# demo-showcase.sh — 5-Tenant showcase demonstrating full platform capabilities
+# demo-showcase.sh — Multi-tenant showcase demonstrating full platform capabilities
 # Usage: make demo-showcase
 #        bash scripts/demo-showcase.sh [--quick]
 #
-# Showcases v2.2.0 capabilities with 5 realistic tenants:
+# Showcases the platform with one realistic tenant per line:
 #   1. prod-mariadb  — E-Commerce DB (MariaDB + Kubernetes, direct routing)
 #   2. prod-redis    — Session Cache (Redis + Kubernetes, routing profile)
 #   3. prod-kafka    — Event Pipeline (Kafka + JVM, PagerDuty)
@@ -71,11 +71,11 @@ trap cleanup EXIT
 
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}║  Dynamic Alerting Platform — Showcase (5 Tenants)                ║${NC}"
+echo -e "${BOLD}║  Dynamic Alerting Platform — Showcase                            ║${NC}"
 echo -e "${BOLD}╚══════════════════════════════════════════════════════════════════╝${NC}"
 
 # ─────────────────────────────────────────────
-step "Scaffold 5-tenant config directory"
+step "Scaffold the config directory"
 # ─────────────────────────────────────────────
 
 CONF_DIR="$SHOWCASE_DIR/conf.d"
@@ -201,7 +201,8 @@ _metadata:
   runbook_url: https://runbooks.example.com/finance-db
 TENANT5
 
-info "5 tenants created in $CONF_DIR"
+TENANT_COUNT=$(find "$CONF_DIR" -maxdepth 1 -name '*.yaml' ! -name '_*' | wc -l | tr -d ' ')
+info "$TENANT_COUNT tenants created in $CONF_DIR"
 echo ""
 ls -la "$CONF_DIR/"
 
@@ -318,7 +319,7 @@ echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════════════════════╗${NC}"
 echo -e "${BOLD}║  Showcase Complete — Platform Capabilities Demonstrated:        ║${NC}"
 echo -e "${BOLD}╠══════════════════════════════════════════════════════════════════╣${NC}"
-echo -e "${BOLD}║${NC}  ✓ 5 tenants across these Rule Packs:                         ${BOLD}║${NC}"
+echo -e "${BOLD}║${NC}  ✓ ${TENANT_COUNT} tenants across these Rule Packs:                         ${BOLD}║${NC}"
 echo -e "${BOLD}║${NC}    (MariaDB, Redis, Kafka, JVM, PostgreSQL, Oracle, DB2, K8s)  ${BOLD}║${NC}"
 echo -e "${BOLD}║${NC}  ✓ Direct routing + Routing Profile (ADR-104)                  ${BOLD}║${NC}"
 echo -e "${BOLD}║${NC}  ✓ Domain policy enforcement (Finance: PagerDuty only)         ${BOLD}║${NC}"

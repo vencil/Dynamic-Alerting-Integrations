@@ -174,6 +174,13 @@ def _is_platform_config_metric(metric: str) -> bool:
                 _lib_metric_sources.THRESHOLD_EXPORTER_CHART, metric) is not None
             and _lib_metric_sources.tenant_presence(metric) is None)
 
+
+def served_with_tenant() -> List[str]:
+    """Every family ``_is_platform_config_metric`` holds for."""
+    families = _lib_metric_sources.declared_labels()[_lib_metric_sources.THRESHOLD_EXPORTER_CHART]
+    return sorted(f for f in families if _is_platform_config_metric(f))
+
+
 # Per-tenant exporter families (tenant-labeled → federated → legal on central).
 # Deliberately EXCLUDES kube_/kubelet_ (namespace-labeled → not federated): the
 # kubernetes pack has no `presence:`, so it is no exporter kind. A new per-tenant

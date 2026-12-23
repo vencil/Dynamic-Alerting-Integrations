@@ -52,7 +52,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_metric_sources  # noqa: E402
 # Which series the edge's recording rules need from central: the split tool's
 # own answer, so the check and the split report name the same series.
-from generate_rule_pack_split import edge_central_inputs  # noqa: E402
+from generate_rule_pack_split import edge_central_inputs, served_with_tenant  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 from _lib_label import safe_label  # noqa: E402
 import _lib_input  # noqa: E402  (--edge-rules: the split tool's edge-rules/)
@@ -371,12 +371,13 @@ def _judge_edge_rules_loaded(rules, expected):
     judge a tenant that runs elsewhere, and central reads the same name)."""
     name = "edge_rules_loaded"
     loaded = {r.get("name", "") for r in rules}
-    leftover = {n for n in loaded - expected if n.startswith(_ABSENCE_JUDGEMENT)}
+    leftover = {n for n in loaded if n.startswith(_ABSENCE_JUDGEMENT)}
     if leftover:
         return {"check": name, "status": "fail",
                 "detail": f"{len(leftover)} recording rule(s) of an older custom-alerts pack judge an "
                           f"absence on this edge: {_named(leftover)}. Central judges it now, and "
-                          "would alert for every tenant this cluster does not run; remove the older pack"}
+                          "would alert for every tenant this cluster does not run; recompile the pack, "
+                          "split it again and replace the older one"}
     missing = expected - loaded
     if missing:
         return {"check": name, "status": "fail",
@@ -401,18 +402,31 @@ def _judge_edge_rules_loaded(rules, expected):
 
 def _central_inputs_of(rules):
     """``(series threshold-exporter serves that *rules* read, names of the rules
-    Prometheus' parser here refuses)``. The refused are looked for only when the
-    whole list is refused: an edge's own rule may use an experimental function
-    its Prometheus has enabled, and says nothing about the others."""
+    not judged)``. Not judged: a rule Prometheus' parser here refuses (an edge's
+    own rule may use an experimental function its Prometheus has enabled), and
+    one that selects such a series by a ``__name__`` pattern: a count over every
+    series selects it without needing it, so that is no missing input either."""
     def inputs(some):
         return edge_central_inputs([{"rules": [{"expr": r.get("query", "")} for r in some]}])
+    unread = []
     try:
-        return inputs(rules), []
+        named = inputs(rules)
     except _lib_consumer_read.InputRefused:
         answers = _lib_consumer_read.promql_metric_names([r.get("query", "") for r in rules])
         refused = [isinstance(a, _lib_consumer_read.InputRefused) for a in answers]
-        return (inputs([r for r, bad in zip(rules, refused) if not bad]),
-                [r.get("name", "?") for r, bad in zip(rules, refused) if bad])
+        unread = [r.get("name", "?") for r, bad in zip(rules, refused) if bad]
+        rules = [r for r, bad in zip(rules, refused) if not bad]
+        named = inputs(rules)
+    patterned = [r for r in rules if "__name__" in r.get("query", "")]
+    if patterned:
+        exprs = [r["query"] for r in patterned]
+        hit = [False] * len(exprs)
+        for family in served_with_tenant():
+            if family not in named:
+                for i, found in enumerate(_lib_consumer_read.promql_selectors(family, exprs)):
+                    hit[i] = hit[i] or bool(found)
+        unread += [r.get("name", "?") for r, by_pattern in zip(patterned, hit) if by_pattern]
+    return named, unread
 
 
 def check_edge_central_inputs(prom_url, edge_url, expected_records=None):
@@ -443,8 +457,10 @@ def check_edge_central_inputs(prom_url, edge_url, expected_records=None):
     checks = [] if expected_records is None else [_judge_edge_rules_loaded(rules, expected_records)]
     if unread:
         checks.append({"check": f"{name}/unread_rules", "status": "warn",
-                       "detail": f"{len(unread)} recording rule(s) not judged, this tool's PromQL "
-                                 f"parser refuses them: {_named(unread)}"})
+                       "detail": f"{len(unread)} recording rule(s) not judged: this tool's PromQL parser "
+                                 "refuses them, or they select series by a __name__ pattern: "
+                                 f"{_named(unread)}. Check by hand whether they need a series "
+                                 "of central"})
     if not metrics:
         checks.append({"check": name, "status": "pass",
                        "detail": "No recording rule here reads a series threshold-exporter serves"
@@ -591,6 +607,11 @@ def main():
             die_caller_error(f"ERROR: --edge-rules {safe_label(str(args.edge_rules))}: "
                              f"{_lib_consumer_read.error_text(exc)}. It reads what rule-pack-split "
                              "writes without --operator")
+        old = {n for n in expected or () if n.startswith(_ABSENCE_JUDGEMENT)}
+        if old:
+            die_caller_error(f"ERROR: --edge-rules {safe_label(str(args.edge_rules))}: split from a "
+                             f"custom-alerts pack an older da-tools compiled ({_named(old)}); "
+                             "recompile it and split again")
         if expected is not None and not expected:
             die_caller_error(f"ERROR: --edge-rules {safe_label(str(args.edge_rules))}: "
                              "no recording rule in it")

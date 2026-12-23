@@ -13,7 +13,7 @@
 # 換版空窗內兩個副本送出不同的 runbook_url，join 右側每次評估可能挑到不同的那筆
 # （MetricsQL 的 topk 平手時就會），label 一變告警身分就變、`for:` 重來，該租戶在
 # 空窗內永遠不觸發。現在規則不 join metadata，annotation 以唯一的查詢樣板
-# （check_leftouterjoin_enrichment.py 的 METADATA_ANNOTATIONS）讀出來。
+# （check_metadata_annotations.py 的 METADATA_ANNOTATIONS）讀出來。
 #
 #   - t1（以及 kubernetes pack 的 db-t1）：兩個副本 metadata 相同；
 #   - t2：換版空窗——一個副本已換上新的 runbook_url，另一個還是舊的。

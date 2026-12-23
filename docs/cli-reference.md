@@ -3629,7 +3629,7 @@ da-tools federation-check <target> [options]
 |------|------|--------|
 | `--prometheus <URL>` | Prometheus URL（central 用於 e2e，或 edge/central 各自的端點） | `http://localhost:9090` |
 | `--edge-urls <URLS>` | 逗號分隔的邊緣 Prometheus URLs（e2e 模式必需） | （無） |
-| `--edge-rules <DIR>` | `rule-pack-split`（不加 `--operator`）產出的 `edge-rules/` 目錄（只用於 e2e）：每台邊緣都要載入其中全部的錄製規則且評估沒有錯誤，也不能殘留舊 pack 的 `absence` 判定，否則 `edge_rules_loaded` 判失敗 | （無） |
+| `--edge-rules <DIR>` | `rule-pack-split`（不加 `--operator`）產出的 `edge-rules/` 目錄（只用於 e2e）：每台邊緣都要載入其中全部的錄製規則且評估沒有錯誤，也不能殘留舊 pack 的 `absence` 判定，否則 `edge_rules_loaded` 判失敗。以規則名稱比對，不比對運算式 | （無） |
 | `--json` | JSON 結構化輸出（CI 用） | false |
 
 **三模式檢查內容**
@@ -3653,7 +3653,7 @@ da-tools federation-check central --prometheus http://central:9090 --json
 
 | 代碼 | 說明 |
 |------|------|
-| `0` | 所有檢查通過 |
+| `0` | 沒有檢查失敗；`warn`（例如規則還沒評估過、或有規則無法判定）不影響結束碼，自動化切換請確認 `--json` 的 `checks[].status` 都是 `pass` |
 | `1` | 一項或多項檢查失敗 |
 | `2` | 呼叫端錯誤：`e2e` 沒帶 `--edge-urls`、target 不是 edge／central／e2e；edge／central Prometheus 連不上、config／query／rules API 失敗、查詢回應格式不對或計數不是有限數字（該項檢查同樣列為 FAIL，但結束碼是 2 不是 1）。每一項查詢都算：central 沒有 cluster label 時的備援查詢失敗先前被當成「找不到」、結束碼 1；recording rules 與 e2e 跨叢集比對的查詢失敗先前不產生檢查項；edge 的 config API 回 `status: error` 或 `data` 缺 `yaml` 先前被報成「沒設 external_labels」、結束碼 1；central 的 alert rules 回 `status: error` 或缺 `groups` 先前被報成「0 條 alert rule」（warn、結束碼 0）（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)）。`/federate` 是探測：連不上仍是 warn，不改結束碼 |
 

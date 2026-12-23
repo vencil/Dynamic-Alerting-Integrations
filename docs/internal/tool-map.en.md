@@ -211,12 +211,12 @@ lang: en
 | `check_jsx_loader_compat.py` | Detect JSX-loader-incompatible module syntax (named exports / non-allowlist imports / require() calls). |
 | `check_k8s_manifests.py` | Container/k8s IaC SAST, Layer 4 (raw k8s manifests). |
 | `check_ksm_version_allowlist.py` | KSM version-allowlist invariant lint (ADR-102 partial-misconfig defense). |
-| `check_leftouterjoin_enrichment.py` | Tenant metadata reaches alerts through annotations only, never a join (#3483). |
 | `check_lint_exemptions.py` | every entry of lint-exemptions.toml still means something (#4887). |
 | `check_lint_toolchain_fit.py` | meta-lint: stop reinventing ESLint/stylelint. |
 | `check_log_egress_policy.py` | #566 batch D (T4-1/T4-2) egress allowlist gate. |
 | `check_makefile_targets.py` | 自動化入口與 DX 工具聯動檢查 |
 | `check_md_yaml_drift.py` | Markdown 內 YAML 範例與 Schema 漂移偵測 |
+| `check_metadata_annotations.py` | Tenant metadata reaches alerts through annotations only, never a join (#3483). |
 | `check_metric_group_pairs.py` | Metric-group upgrade-pair gate — every X/XCritical alert pair must carry a shared `metric_group` label (TRK-339 WS2a / #1200; bug #1199). |
 | `check_open_encoding.py` | text-I/O hygiene: encoding= on open()/subprocess, newline= on text writes. |
 | `check_orphan_docs.py` | 孤兒文件偵測 |

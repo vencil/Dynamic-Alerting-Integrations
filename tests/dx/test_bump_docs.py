@@ -1777,7 +1777,7 @@ class TestRulePackCountSharedWithChecker:
         return packs, k8s
 
     @staticmethod
-    def _point_counter_at(monkeypatch, packs, k8s):
+    def _point_counter_at(monkeypatch, packs):
         """Patch the module the WRITER holds, not `sys.modules[...]`.
 
         ⚠️ Another test file loads `validate_docs_versions` afresh, so by the
@@ -1793,7 +1793,7 @@ class TestRulePackCountSharedWithChecker:
         """只有 `platform`、沒有 `custom-alerts`：舊 fallback 在這裡少算 1。"""
         packs, k8s = self._tree(tmp_path, ["platform", "redis"])
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        self._point_counter_at(monkeypatch, packs, k8s)
+        self._point_counter_at(monkeypatch, packs)
         assert bump_docs.count_rule_packs()["pack_count"] == 2
         assert bump_docs._count_rule_packs() == 2
 
@@ -1801,14 +1801,14 @@ class TestRulePackCountSharedWithChecker:
                                                          monkeypatch):
         packs, k8s = self._tree(tmp_path, ["custom-alerts", "redis"])
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        self._point_counter_at(monkeypatch, packs, k8s)
+        self._point_counter_at(monkeypatch, packs)
         assert bump_docs._count_rule_packs() == 1
 
     def test_no_rule_pack_source_is_no_source(self, tmp_path, monkeypatch):
         """沒有 fallback 可以把數字補上：讀不到就是 NO-SOURCE。"""
         packs, k8s = self._tree(tmp_path, [])
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        self._point_counter_at(monkeypatch, packs, k8s)
+        self._point_counter_at(monkeypatch, packs)
         rules = {r["id"]: r for r in bump_docs._build_count_rules()}
         assert rules["readme-rule-pack-badge"]["source_ok"] is False
 

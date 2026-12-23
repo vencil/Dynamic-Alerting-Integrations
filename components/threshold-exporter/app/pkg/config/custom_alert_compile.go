@@ -753,8 +753,8 @@ const alertSourceTenant = "tenant"
 // threshold-exporter replicas briefly serve different metadata during a config
 // reload, so the identity flipped and `for:` restarted. `topk(1, …)`: any one
 // replica's copy is fine for display. Pinned to METADATA_QUERY in
-// scripts/tools/lint/check_leftouterjoin_enrichment.py by
-// tests/lint/test_check_leftouterjoin_enrichment.py — change both together.
+// scripts/tools/lint/check_metadata_annotations.py by
+// tests/lint/test_check_metadata_annotations.py — change both together.
 const metadataQuery = "topk(1, tenant_metadata_info{tenant=%q})"
 
 // metadataAnnotation is the canonical annotation template showing one

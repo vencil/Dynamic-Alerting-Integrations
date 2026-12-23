@@ -629,9 +629,10 @@ TENANTS_WITHOUT_METADATA_QUERY = (
 def _judge_step7_tenant_metadata(found, err):
     """Judge Step 7: every tenant with a threshold has its metadata row.
 
-    The kubernetes pack and the recipes over cAdvisor / kubelet metrics read
-    only the namespaces of `tenant_metadata_info`. A tenant without the row has
-    none of those alerts, and Steps 4 / 5 count it as not running — a pass."""
+    The kubernetes pack reads only the namespaces of `tenant_metadata_info`. A
+    tenant without the row has none of its alerts, and Steps 4 / 5 count it as
+    not running — a pass. Every other alert loses the metadata annotations
+    (runbook, owner, tier) for that tenant."""
     if err:
         return _query_failed("step7_tenant_metadata", err)
     tenants = sorted(r.get("metric", {}).get("tenant", "?") for r in (found or []))
@@ -640,8 +641,8 @@ def _judge_step7_tenant_metadata(found, err):
             "check": "step7_tenant_metadata",
             "status": "fail",
             "detail": f"{len(tenants)} tenant(s) have thresholds and no tenant_metadata_info: "
-                      f"{', '.join(tenants[:10])}. The Kubernetes alerts and the custom recipes "
-                      "over cAdvisor / kubelet metrics never fire for them. threshold-exporter "
+                      f"{', '.join(tenants[:10])}. The Kubernetes pack's alerts never fire "
+                      "for them, and other alerts lack their owner and runbook. threshold-exporter "
                       "serves both series: look for a metric_relabel_configs or a federation "
                       "match[] that drops tenant_metadata_info.",
         }

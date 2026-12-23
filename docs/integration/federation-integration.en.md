@@ -165,17 +165,7 @@ scrape_configs:
 
 Edge clusters only need to deploy the corresponding exporter; threshold-exporter is not needed:
 
-| Type | Exporter | Key Metric Prefix |
-|------|----------|-------------------|
-| PostgreSQL | postgres_exporter | `pg_*` |
-| MariaDB/MySQL | mysqld_exporter | `mysql_*` |
-| Redis | redis_exporter | `redis_*` |
-| MongoDB | mongodb_exporter | `mongodb_*` |
-| Oracle | query-exporter (`rule-packs/exporters/oracle.yaml`) | `oracledb_*`, `query_interval` / `query_timestamp` / `queries_total` |
-| DB2 | query-exporter (`rule-packs/exporters/db2.yaml`) | `db2_*`, `query_interval` / `query_timestamp` / `queries_total` |
-| ClickHouse | built-in /metrics | `ClickHouse*` |
-| Kafka | kafka_exporter | `kafka_*` |
-| RabbitMQ | built-in rabbitmq_prometheus plugin | `rabbitmq_*` |
+Which exporter each pack uses, and where its documentation is: the [exporter table of the Rule Packs](../rule-packs/README.md#exporter-文件連結). Oracle and DB2 use query-exporter with the queries in `rule-packs/exporters/oracle.yaml` and `rule-packs/exporters/db2.yaml`.
 
 > RabbitMQ also needs `prometheus.return_per_object_metrics = true` in `rabbitmq.conf`: without it the plugin sums the queue metrics per node and the queue-level rules have no data.
 
@@ -557,7 +547,7 @@ Three more packs need the same; pull the series of each pack the edge loads:
 | Pack loaded on the edge | Pull from central | Without it |
 |---|---|---|
 | kubernetes | `tenant_metadata_info` | No Kubernetes alert of that cluster fires |
-| custom-alerts | `user_threshold`, `user_state_filter` | Custom alerts have no threshold to compare with and never fire; with only `user_state_filter` missing, a tenant in maintenance still gets its custom alerts |
+| custom-alerts | `user_threshold`, `user_state_filter` | Custom alerts have no threshold to compare with and never fire; with only `user_state_filter` missing, a tenant in maintenance still gets its custom alerts. `absence` is the exception: central judges it, so it is unaffected |
 | oracle, db2 | `da_partition_owner` | In a shared database, a tablespace handed to another tenant still counts for its owner (no effect when no tenant declares `_partition_owners`) |
 
 ```yaml
@@ -593,7 +583,7 @@ When central pulls from the edges, exclude the same names; otherwise the edge's 
 
 1. **Split**: Run `da-tools rule-pack-split` to generate edge/central YAML
 2. **Edge deployment**: Deploy `edge-rules/*.yaml` to each edge cluster's Prometheus (ConfigMap or PrometheusRule CRD)
-3. **Federation/Remote-Write**: Ensure edge recording rule results are received by the central cluster; every edge pulls the series of §8.4 from central, and central excludes them when pulling from the edges
+3. **Federation/Remote-Write**: Ensure edge recording rule results are received by the central cluster; every edge pulls the series of §8.4 from central, and central excludes them when pulling from the edges; with remote-write, drop the same names in the edge's `write_relabel_configs` (`action: drop`)
 4. **Central deployment**: Deploy `central-rules/*.yaml` to central Prometheus alongside threshold-exporter; the platform pack (`rule-pack-platform.yaml`) is not split and stays on central as is
 5. **Verify**: Run `da-tools federation-check e2e` to confirm end-to-end alerting pipeline
 
@@ -606,9 +596,9 @@ Edges can be prepared one at a time; central's rules switch once. With the full 
 3. Run `da-tools federation-check e2e --edge-rules split-output/edge-rules/ …` and confirm that `edge_rules_loaded` and every `edge_central_inputs` item of every edge pass
 4. When all edges are ready, switch central:
    - With federation: in one change, replace central's Rule Packs with `central-rules/` (Parts 2+3; keep the platform pack) and switch the `match[]` to the one in §8.4
-   - With remote-write: first remove the exclusion of the recording results edge by edge, and replace central's Rule Packs once all are done. In between, the same alert may fire twice; in the opposite order, a cluster whose exclusion is still in place has no alerts
+   - With remote-write: first remove the exclusion of the recording results edge by edge (keep excluding the series of §8.4). On central, query `count by(cluster) ({__name__=~"tenant:.+|custom:present:.+", cluster!=""})` and replace central's Rule Packs once the `cluster` of every edge is listed; replacing them before an edge's results arrive gives false `absence` alerts for tenants that run only in that cluster, and no other alerts for it. In between, the same alert may fire twice; in the opposite order, a cluster whose exclusion is still in place has no alerts
 
-After the switch the recording results come from the edges, with labels that differ from the ones central computed (for example the `job` of the federation job), so a firing alert resolves and waits out its `for:` again (5 minutes for most built-in alerts) before it fires. Switch when no incident is in progress. To go back, restore central's Rule Packs and the exclusion of step 1 together; restoring only the Rule Packs makes alerts fire twice.
+After the switch the recording results come from the edges, with labels that differ from the ones central computed (for example the `job` of the federation job), so a firing alert resolves and waits out its `for:` again (5 minutes for most built-in alerts) before it fires. Switch when no incident is in progress and nobody is changing `_partition_owners`. To go back, restore central's Rule Packs and the exclusion of step 1 together; restoring only the Rule Packs makes alerts fire twice.
 
 ## Related Resources
 

@@ -105,7 +105,7 @@ import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads 
 import _lib_metric_sources  # noqa: E402  (#4137: what the scrape says about tenant)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # The metadata annotation templates have one spelling (#3483).
-from check_leftouterjoin_enrichment import METADATA_ANNOTATIONS  # noqa: E402
+from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
 
 # sync_metadata writes each template between double quotes, unescaped.
 assert not any('"' in v or "\\" in v for v in METADATA_ANNOTATIONS.values())
@@ -676,7 +676,7 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
             if shown != METADATA_ANNOTATIONS:
                 problems.append(f"{path}: alert {name}: declares a tenant label, so it shows the "
                                 f"tenant's metadata: annotations {', '.join(METADATA_ANNOTATIONS)} "
-                                f"exactly as check_leftouterjoin_enrichment.METADATA_ANNOTATIONS "
+                                f"exactly as check_metadata_annotations.METADATA_ANNOTATIONS "
                                 f"spells them (missing or different: "
                                 f"{sorted(k for k in METADATA_ANNOTATIONS if shown.get(k) != METADATA_ANNOTATIONS[k])})")
         elif shown:

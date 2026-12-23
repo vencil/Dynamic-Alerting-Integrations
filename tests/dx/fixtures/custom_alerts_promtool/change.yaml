@@ -122,11 +122,12 @@ tests:
         exp_samples:
           - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m{tenant="shop-a", version="default"}'
             value: -0.4
-      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+      # rounded: 32/40 - 1 differs in the last digits between Prometheus and VictoriaMetrics
+      - expr: round(custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m * 1, 0.0001)
         eval_time: 60m
         exp_samples:
-          - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m{tenant="shop-a", version="default"}'
-            value: -0.19999999999999996   # 32/40 - 1 in float64
+          - labels: '{tenant="shop-a", version="default"}'
+            value: -0.2
 
   # ── (3) min_base: a pool at 5 → 1 (-80%) is below min_base 10 30m ago ──
   - interval: 1m

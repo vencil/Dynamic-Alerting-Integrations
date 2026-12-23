@@ -270,17 +270,24 @@ describe('the form covers the recipe contract', () => {
     }
   });
 
-  it('every reduce, instances and measure value has its own words, in both languages', () => {
+  it('every reduce, instances and measure value has its own words, in both languages', async () => {
     for (const lang of ['en', 'zh']) {
+      // The engine binds window.__t when it loads, so each language loads its own.
       vi.stubGlobal('__t', (zh: string, en: string) => (lang === 'zh' ? zh : en));
+      vi.resetModules();
+      const { recipeSummary: summary } = await import('../src/interactive/tools/recipe-builder/engine.js');
       for (const [recipe, field] of [['threshold', 'reduce'], ['change', 'instances'], ['change', 'measure']]) {
         const values: string[] = (ENUMS as any)[field];
-        const said = values.map((v) => recipeSummary(recipe, { ...filled, instances: 'tenant_total', [field]: v }) || '');
+        const said = values.map((v) => summary(recipe, { ...filled, instances: 'tenant_total', [field]: v }) || '');
         expect(new Set(said).size, `${field}: ${said}`).toBe(values.length);
-        for (const text of said) expect(text).not.toMatch(/undefined|^$/);
+        for (const text of said) {
+          expect(text).not.toMatch(/undefined|^$/);
+          expect(/[\u4e00-\u9fff]/.test(text), `${lang}: ${text}`).toBe(lang === 'zh');
+        }
       }
     }
     vi.unstubAllGlobals();
+    vi.resetModules();
   });
 });
 

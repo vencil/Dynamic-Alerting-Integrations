@@ -177,11 +177,11 @@ hooks:
     pytest:
     - tests/lint/test_check_single_writer_invariant.py
     - tests/helm/test_single_writer_guard.py
-- id: leftouterjoin-enrichment
+- id: metadata-annotations
   category: b
   evidence:
     pytest:
-    - tests/lint/test_check_leftouterjoin_enrichment.py
+    - tests/lint/test_check_metadata_annotations.py
 - id: pipestatus-errexit
   category: b
   evidence:

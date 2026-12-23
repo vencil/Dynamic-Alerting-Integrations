@@ -137,11 +137,12 @@ tests:
         alertname: Custom_gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m
         exp_alerts: []
     promql_expr_test:
-      - expr: custom:metric:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m
+      # rounded: the ratio's last digits differ between Prometheus and VictoriaMetrics
+      - expr: round(custom:metric:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m * 1, 0.0001)
         eval_time: 10m
         exp_samples:
-          - labels: 'custom:metric:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m{tenant="shop-a", version="default"}'
-            value: 0.17272727272727273
+          - labels: '{tenant="shop-a", version="default"}'
+            value: 0.1727
 
   # ── (4b) tenant_total: both pools busy — (9+85)/(10+100) = 0.85 fires ──
   - interval: 1m

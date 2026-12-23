@@ -103,7 +103,7 @@ Each severity has one core rule, shaped "exact match, or fall back to default":
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
 ```
 
-The reason is a stable alert identity: the exporter's replicas reload config on their own, so for a minute or two after a tenant changes its metadata they can serve different values. Joined into labels, the alert's labels would flip between the two and `for:` (how long the condition must hold before firing) would restart. In an annotation the worst case is showing one replica's value; a tenant without metadata shows an empty string and the alert still fires. `check_leftouterjoin_enrichment.py` pins the form; details are in section 4.3 of the [HA design](../design/high-availability.en.md).
+The reason is a stable alert identity: the exporter's replicas reload config on their own, so for a minute or two after a tenant changes its metadata they can serve different values. Joined into labels, the alert's labels would flip between the two and `for:` (how long the condition must hold before firing) would restart. In an annotation the worst case is showing one replica's value; a tenant without metadata shows an empty string and the alert still fires. `check_metadata_annotations.py` pins the form; details are in section 4.3 of the [HA design](../design/high-availability.en.md).
 
 ### 3. Deployment prerequisite: kube-state-metrics must expose pod labels
 

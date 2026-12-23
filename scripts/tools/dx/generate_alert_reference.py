@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # The metadata annotation templates (#3483): shown as the bare label name, so a
 # summary reads `[tier] {{ $labels.tenant }}: …` — nothing that could pass for a
 # valid Go template (or an HTML tag in the rendered Markdown table).
-from check_leftouterjoin_enrichment import METADATA_ANNOTATIONS  # noqa: E402
+from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
 from _lib_versions import read_platform_version  # noqa: E402  (#4251: frontmatter version)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "ops"))
 # The registry's projection (#3833): which real exporter a pack was checked

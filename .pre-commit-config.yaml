@@ -1544,16 +1544,16 @@ repos:
         # (--base) compares PR-vs-base. No-ops when the registry is absent/
         # untracked (the live file is runtime conf.d state, not committed here).
 
-      - id: leftouterjoin-enrichment
+      - id: metadata-annotations
         name: "#3483: tenant metadata reaches alerts through annotations only (no metadata join)"
         # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`); the wrappers build the
         # readers when unset. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_leftouterjoin_enrichment.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_metadata_annotations.py --ci
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/runtime-canary\.(compiled|meta)\.rules\.yaml|scripts/tools/lint/check_leftouterjoin_enrichment\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/runtime-canary\.(compiled|meta)\.rules\.yaml|scripts/tools/lint/check_metadata_annotations\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         # No rule may join tenant_metadata_info (arithmetic / comparison match,
         # either side, any label list): a join made runbook_url/owner/tier part
         # of the alert's identity, and threshold-exporter's replicas briefly
