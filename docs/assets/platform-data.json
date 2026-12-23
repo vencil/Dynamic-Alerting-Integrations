@@ -182,8 +182,8 @@
       "category": "database",
       "exporter": "elasticsearch_exporter",
       "configMap": "prometheus-rules-elasticsearch",
-      "recordingRules": 14,
-      "alertRules": 12,
+      "recordingRules": 16,
+      "alertRules": 17,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -317,14 +317,15 @@
       "category": "database",
       "exporter": "built-in /metrics",
       "configMap": "prometheus-rules-clickhouse",
-      "recordingRules": 12,
-      "alertRules": 9,
+      "recordingRules": 19,
+      "alertRules": 15,
       "required": false,
       "defaultOn": false,
       "metrics": [
         "clickhouse_queries_rate",
         "clickhouse_active_connections",
         "clickhouse_max_part_count",
+        "clickhouse_disk_usage_percent",
         "clickhouse_replication_queue"
       ],
       "display": "ClickHouse (built-in /metrics)",
@@ -344,8 +345,8 @@
       "category": "messaging",
       "exporter": "kafka_exporter",
       "configMap": "prometheus-rules-kafka",
-      "recordingRules": 8,
-      "alertRules": 6,
+      "recordingRules": 12,
+      "alertRules": 8,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -379,8 +380,8 @@
       "category": "messaging",
       "exporter": "built-in rabbitmq_prometheus",
       "configMap": "prometheus-rules-rabbitmq",
-      "recordingRules": 16,
-      "alertRules": 12,
+      "recordingRules": 18,
+      "alertRules": 14,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -415,8 +416,8 @@
       "category": "runtime",
       "exporter": "Micrometer / client_java / jmx_exporter",
       "configMap": "prometheus-rules-jvm",
-      "recordingRules": 9,
-      "alertRules": 7,
+      "recordingRules": 12,
+      "alertRules": 10,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -442,7 +443,7 @@
       "exporter": "nginx-prometheus-exporter",
       "configMap": "prometheus-rules-nginx",
       "recordingRules": 9,
-      "alertRules": 7,
+      "alertRules": 9,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -735,6 +736,13 @@
         "metricClass": "capacity"
       },
       {
+        "key": "clickhouse_disk_usage_percent",
+        "value": 80,
+        "unit": "%",
+        "desc": "Used share of the disk named \"default\" on the fullest server",
+        "metricClass": "capacity"
+      },
+      {
         "key": "clickhouse_replication_queue",
         "value": 50,
         "unit": "count",
@@ -859,10 +867,10 @@
   },
   "totals": {
     "packs": 16,
-    "recordingRules": 200,
-    "alertRules": 249,
-    "tenantAlertRules": 181,
-    "total": 449
+    "recordingRules": 218,
+    "alertRules": 269,
+    "tenantAlertRules": 201,
+    "total": 487
   },
   "tenant_groups": {},
   "tenant_metadata": {

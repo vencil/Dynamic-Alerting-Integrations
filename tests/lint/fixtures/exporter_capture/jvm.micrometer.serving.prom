@@ -37,3 +37,12 @@ jvm_memory_used_bytes{area="nonheap",id="Metaspace"} 1.4376656E7
 # HELP jvm_threads_live_threads The current number of live threads including both daemon and non-daemon threads
 # TYPE jvm_threads_live_threads gauge
 jvm_threads_live_threads 8.0
+# HELP jvm_threads_deadlocked_threads The current number of threads that are deadlocked
+# TYPE jvm_threads_deadlocked_threads gauge
+jvm_threads_deadlocked_threads 0.0
+# HELP process_files_open_files The open file descriptor count
+# TYPE process_files_open_files gauge
+process_files_open_files 25.0
+# HELP process_files_max_files The maximum file descriptor count
+# TYPE process_files_max_files gauge
+process_files_max_files 20000.0

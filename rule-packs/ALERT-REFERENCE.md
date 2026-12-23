@@ -143,6 +143,11 @@ lang: zh
 | ElasticsearchUnassignedShards | warning | 靜音 | [tier] {{ $labels.tenant }}: Elasticsearch 未分配分片  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_unassigned_shards:count |
 | ElasticsearchPendingTasks | warning | 靜音 | [tier] {{ $labels.tenant }}: Elasticsearch 待處理叢集工作  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_pending_tasks:max |
 | ElasticsearchPendingTasksCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Elasticsearch master 工作嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_pending_tasks:max |
+| ElasticsearchDown | warning | 靜音 | [tier] {{ $labels.tenant }}：exporter {{ $labels.instance }} 後面的 Elasticsearch 沒有回應，或有回應但沒有選出 master  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | elasticsearch_scrape_success |
+| ElasticsearchAllDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}：Elasticsearch 沒有回應，或有回應但沒有選出 master  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | elasticsearch_scrape_success |
+| ElasticsearchDataNodeLost | warning | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch data node 變少了  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | elasticsearch_cluster_health_number_of_data_nodes |
+| ElasticsearchThreadPoolRejections | warning | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch 拒絕搜尋或寫入  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_thread_pool_rejections:increase5m |
+| ElasticsearchCircuitBreakerTripped | warning | 靜音 | [tier] {{ $labels.tenant }}：為了保護 heap 而拒絕請求  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_breakers_tripped:increase5m |
 | ElasticsearchThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -201,6 +206,12 @@ lang: zh
 | ClickHouseHighFailedQueryRate | warning | 靜音 | 查詢失敗率：{{ $value \| printf "%.1f" }} 次查詢/秒 | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_failed_queries:rate5m |
 | ClickHouseRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 拒絕了連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_connections:increase5m |
 | ClickHouseRejectedInserts | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 以 Too many parts 拒絕了 INSERT  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_inserts:increase5m |
+| ClickHouseHighDiskUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 磁碟快滿  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_disk_usage_percent:max |
+| ClickHouseHighDiskUsageCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 磁碟即將用盡  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_disk_usage_percent:max |
+| ClickHouseReadonlyReplica | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫資料表拒絕 INSERT  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_readonly_replica:max |
+| ClickHouseKeeperErrors | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 與 Keeper／ZooKeeper 的通訊持續失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_keeper_errors:increase5m |
+| ClickHouseDelayedInserts | warning | 靜音 | [tier] {{ $labels.tenant }}：part 過多，INSERT 被延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_delayed_inserts:increase5m |
+| ClickHouseReplicatedDataLoss | critical | 照常觸發 | [tier] {{ $labels.tenant }}：有 data part 已不在任何複本上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_replicated_data_loss:increase5m |
 | ClickHouseThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -211,11 +222,13 @@ lang: zh
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
-| KafkaHighConsumerLag | warning | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_consumer_lag:max |
-| KafkaHighConsumerLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_consumer_lag:max |
+| KafkaHighConsumerLag | warning | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_consumergroup:kafka_consumer_lag:max |
+| KafkaHighConsumerLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_consumergroup:kafka_consumer_lag:max |
 | KafkaUnderReplicatedPartitions | warning | 靜音 | [tier] {{ $labels.tenant }}: 複製不足分割區  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_under_replicated_partitions:sum |
 | KafkaUnderReplicatedPartitionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 複製不足情況嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_under_replicated_partitions:sum |
 | KafkaLowBrokerCount | warning | 靜音 | [tier] {{ $labels.tenant }}: broker 數量低於最小值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_broker_count:max |
+| KafkaOfflinePartitions | critical | 靜音 | [tier] {{ $labels.tenant }}：沒有 leader 的 partition 無法讀寫  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_offline_partitions:sum |
+| KafkaConsumerLagGrowing | warning | 靜音 | [tier] {{ $labels.tenant }}：consumer group {{ $labels.consumergroup }} 跟不上生產者  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_consumergroup_topic:kafka_consumer_behind_seconds:max |
 | KafkaThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -237,6 +250,8 @@ lang: zh
 | RabbitMQHighUnackedMessagesCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQMemoryAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體告警  | 釋放記憶體（消化佇列、增加 consumer）或調高 vm_memory_high_watermark；watermark 為 0 時本來就會擋住所有 publisher | tenant:rabbitmq_memory_alarm:max |
 | RabbitMQDiskAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 磁碟告警  | 釋放該節點的磁碟空間（清除或搬移資料、擴充磁碟）；調低 disk_free_limit 只會縮小磁碟寫滿前的安全邊際 | tenant:rabbitmq_disk_alarm:max |
+| RabbitMQPeerUnreachable | critical | 靜音 | [tier] {{ $labels.tenant }}：有 RabbitMQ 叢集成員停止，或被網路分裂隔開  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unreachable_peers:max |
+| RabbitMQFileDescriptorsNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：到上限後 RabbitMQ 不再接受新連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_fd_usage:ratio |
 | RabbitMQThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -255,6 +270,9 @@ lang: zh
 | JVMMemoryPressureCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 heap 記憶體壓力  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_memory_used:percent |
 | JVMThreadPoolExhaustion | warning | 靜音 | [tier] {{ $labels.tenant }}：thread pool 飽和  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_threads:current |
 | JVMThreadPoolExhaustionCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 thread 耗盡  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_threads:current |
+| JVMThreadsDeadlocked | warning | 靜音 | [tier] {{ $labels.tenant }}：死結的執行緒不會自己恢復  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_threads_deadlocked:max |
+| JVMNonHeapNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：metaspace、class space 或 code cache 快滿  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_nonheap_used:percent |
+| JVMFileDescriptorsNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：到上限後應用程式開不了檔案或連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_fd_usage:ratio |
 | JVMThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -271,6 +289,8 @@ lang: zh
 | NginxRequestRateSpikeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 request 速率  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_requests:rate5m |
 | NginxConnectionBacklog | warning | 靜音 | [tier] {{ $labels.tenant }}：連線積壓正在累積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
 | NginxConnectionBacklogCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重連線積壓  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
+| NginxDown | warning | 靜音 | [tier] {{ $labels.tenant }}：有 Nginx 實例的狀態頁沒有回應  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | nginx_up |
+| NginxAllDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}：所有 Nginx 實例都停了  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | nginx_up |
 | NginxThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---

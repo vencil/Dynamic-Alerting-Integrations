@@ -148,9 +148,9 @@ packs:
 
   elasticsearch:
     modes:
-      - {id: down, class: availability, zh: 服務連不上, en: Cluster unreachable, planned: "elasticsearch_scrape_success{collector=\"cluster-info\"}"}
+      - {id: down, class: availability, zh: 服務連不上, en: Cluster unreachable, alerts: [ElasticsearchDown, ElasticsearchAllDown]}
       - {id: red, class: availability, zh: 叢集狀態 red, en: Cluster status red, alerts: [ElasticsearchClusterRed]}
-      - {id: data-nodes, class: availability, zh: data node 少於期望, en: Fewer data nodes than expected, planned: "elasticsearch_cluster_health_number_of_data_nodes"}
+      - {id: data-nodes, class: availability, zh: data node 比一到兩小時前的平均少（一直缺席約兩小時後不再告警；開始監控前就缺席的看不到）, en: Fewer data nodes than on average one to two hours ago (ends about two hours into a lasting loss; a node missing since before monitoring began is not seen), alerts: [ElasticsearchDataNodeLost]}
       - {id: heap, class: capacity, zh: heap 使用率高, en: High heap usage, alerts: [ElasticsearchHighHeapUsage]}
       - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, alerts: [ElasticsearchHighDiskUsage]}
       - {id: replicas, class: data-safety, zh: 複本分片未配置（叢集狀態 yellow）, en: Replica shards unassigned (cluster status yellow), alerts: [ElasticsearchClusterYellow, ElasticsearchUnassignedShards]}
@@ -161,8 +161,8 @@ packs:
         en: High indexing latency
         deferred: {zh: 正常值隨文件大小差很多，沒有可攜的門檻, en: the normal value depends on document size; no portable threshold}
       - {id: pending-tasks, class: performance, zh: 叢集任務堆積, en: Cluster tasks pile up, alerts: [ElasticsearchPendingTasks]}
-      - {id: thread-pool, class: errors, zh: thread pool 拒絕請求, en: Thread pool rejections, planned: "elasticsearch_thread_pool_rejected_count"}
-      - {id: circuit-breaker, class: errors, zh: circuit breaker 跳開, en: Circuit breaker tripped, planned: "elasticsearch_breakers_tripped"}
+      - {id: thread-pool, class: errors, zh: thread pool 拒絕請求, en: Thread pool rejections, alerts: [ElasticsearchThreadPoolRejections]}
+      - {id: circuit-breaker, class: errors, zh: circuit breaker 跳開, en: Circuit breaker tripped, alerts: [ElasticsearchCircuitBreakerTripped]}
 
   oracle:
     modes:
@@ -201,21 +201,21 @@ packs:
   clickhouse:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [TenantExporterAbsent, TenantExporterReplicaDown]}
-      - {id: readonly-replica, class: availability, zh: 複本變成唯讀, en: Replica is read-only, planned: "ClickHouseMetrics_ReadonlyReplica"}
-      - {id: keeper, class: availability, zh: 與 Keeper／ZooKeeper 斷線, en: Keeper or ZooKeeper session lost, planned: "ClickHouseMetrics_ZooKeeperSession"}
-      - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, planned: "ClickHouseAsyncMetrics_DiskAvailable_default"}
+      - {id: readonly-replica, class: availability, zh: 複本變成唯讀, en: Replica is read-only, alerts: [ClickHouseReadonlyReplica]}
+      - {id: keeper, class: availability, zh: 與 Keeper／ZooKeeper 斷線, en: Keeper or ZooKeeper session lost, alerts: [ClickHouseKeeperErrors]}
+      - {id: disk, class: capacity, zh: 磁碟空間不足（只看名為 default 的磁碟）, en: Low disk space (only the disk named default), alerts: [ClickHouseHighDiskUsage]}
       - {id: connections, class: capacity, zh: 連線數過高, en: Too many connections, alerts: [ClickHouseHighConnections, ClickHouseRejectedConnections]}
       - {id: parts, class: capacity, zh: 分割區的 part 過多, en: Too many parts in a partition, alerts: [ClickHouseHighPartCount]}
       - {id: replication-lag, class: data-safety, zh: 複寫佇列堆積, en: Replication queue backlog, alerts: [ClickHouseReplicationLag]}
-      - {id: data-loss, class: data-safety, zh: 複寫資料遺失, en: Replicated data loss, planned: "ClickHouseProfileEvents_ReplicatedDataLoss"}
-      - {id: delayed-inserts, class: performance, zh: 寫入被延遲, en: Inserts delayed, planned: "ClickHouseProfileEvents_DelayedInserts"}
+      - {id: data-loss, class: data-safety, zh: 複寫資料遺失, en: Replicated data loss, alerts: [ClickHouseReplicatedDataLoss]}
+      - {id: delayed-inserts, class: performance, zh: 寫入被延遲, en: Inserts delayed, alerts: [ClickHouseDelayedInserts]}
       - {id: rejected-inserts, class: errors, zh: 寫入被拒, en: Inserts rejected, alerts: [ClickHouseRejectedInserts]}
     extra: [ClickHouseHighQueryRate, ClickHouseHighFailedQueryRate]
 
   kafka:
     modes:
       - {id: brokers, class: availability, zh: broker 少於期望, en: Fewer brokers than expected, alerts: [KafkaLowBrokerCount]}
-      - {id: offline-partitions, class: availability, zh: partition 沒有 leader, en: Partitions without a leader, planned: "kafka_topic_partitions, kafka_topic_partition_leader"}
+      - {id: offline-partitions, class: availability, zh: partition 沒有 leader, en: Partitions without a leader, alerts: [KafkaOfflinePartitions]}
       - id: controller
         class: availability
         zh: 沒有作用中的 controller
@@ -223,15 +223,15 @@ packs:
         deferred: {zh: 指標要從 broker 的 JMX 取得，本 pack 的 exporter 沒有, en: the metrics come from the broker's JMX; this pack's exporter has none}
       - {id: under-replicated, class: data-safety, zh: 同步複本不足, en: Too few in-sync replicas, alerts: [KafkaUnderReplicatedPartitions]}
       - {id: consumer-lag, class: performance, zh: 消費落後, en: Consumer lag, alerts: [KafkaHighConsumerLag]}
-      - {id: lag-growing, class: performance, zh: 消費落後持續增加, en: Consumer lag keeps growing, planned: "kafka_consumergroup_lag_sum"}
+      - {id: lag-growing, class: performance, zh: 消費落後持續增加, en: Consumer lag keeps growing, alerts: [KafkaConsumerLagGrowing]}
 
   rabbitmq:
     modes:
       - {id: down, class: availability, zh: 節點連不上, en: Node down, alerts: [TenantExporterAbsent, TenantExporterReplicaDown]}
-      - {id: partition, class: availability, zh: 叢集網路分裂, en: Cluster network partition, planned: "erlang_vm_dist_node_state"}
+      - {id: partition, class: availability, zh: 叢集網路分裂, en: Cluster network partition, alerts: [RabbitMQPeerUnreachable]}
       - {id: memory, class: capacity, zh: 記憶體接近上限, en: Memory near the limit, alerts: [RabbitMQHighMemory, RabbitMQMemoryAlarm]}
       - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, alerts: [RabbitMQDiskAlarm]}
-      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限, en: File descriptors near the limit, planned: "rabbitmq_process_open_fds"}
+      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限, en: File descriptors near the limit, alerts: [RabbitMQFileDescriptorsNearLimit]}
       - {id: connections, class: capacity, zh: 連線數過高, en: Too many connections, alerts: [RabbitMQHighConnections]}
       - {id: queue-depth, class: capacity, zh: 佇列堆積, en: Queue backlog, alerts: [RabbitMQHighQueueDepth]}
       - {id: unacked, class: performance, zh: 未確認訊息過多, en: Too many unacknowledged messages, alerts: [RabbitMQHighUnackedMessages]}
@@ -245,10 +245,10 @@ packs:
   jvm:
     modes:
       - {id: down, class: availability, zh: 應用連不上, en: Application down, alerts: [TenantExporterAbsent, TenantExporterReplicaDown]}
-      - {id: deadlock, class: availability, zh: 執行緒死結, en: Threads deadlocked, planned: "jvm_threads_deadlocked"}
+      - {id: deadlock, class: availability, zh: 執行緒死結（Micrometer 要註冊 JvmThreadDeadlockMetrics）, en: Threads deadlocked (Micrometer needs JvmThreadDeadlockMetrics registered), alerts: [JVMThreadsDeadlocked]}
       - {id: heap, class: capacity, zh: heap 使用率高, en: High heap usage, alerts: [JVMMemoryPressure]}
-      - {id: non-heap, class: capacity, zh: non-heap／metaspace 使用率高, en: High non-heap or metaspace usage, planned: "jvm_memory_used_bytes{area=\"nonheap\"}"}
-      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限, en: File descriptors near the limit, planned: "process_open_fds, process_files_open_files"}
+      - {id: non-heap, class: capacity, zh: non-heap／metaspace 使用率高, en: High non-heap or metaspace usage, alerts: [JVMNonHeapNearLimit]}
+      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限（Micrometer 要註冊 FileDescriptorMetrics）, en: File descriptors near the limit (Micrometer needs FileDescriptorMetrics registered), alerts: [JVMFileDescriptorsNearLimit]}
       - {id: threads, class: capacity, zh: 執行緒數過高, en: Too many threads, alerts: [JVMThreadPoolExhaustion]}
       - {id: gc, class: performance, zh: GC 佔用時間高, en: Too much time in GC, alerts: [JVMHighGCPause]}
       - id: blocked-threads
@@ -259,7 +259,7 @@ packs:
 
   nginx:
     modes:
-      - {id: down, class: availability, zh: 服務連不上, en: Server down, planned: "nginx_up"}
+      - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [NginxDown, NginxAllDown]}
       - {id: connections, class: capacity, zh: 連線數過高, en: Too many connections, alerts: [NginxHighConnections, NginxConnectionBacklog]}
       - id: http-errors
         class: errors

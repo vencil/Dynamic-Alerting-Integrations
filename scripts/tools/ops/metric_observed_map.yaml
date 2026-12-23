@@ -35,6 +35,16 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:clickhouse_active_connections:max
+  clickhouse_disk_usage_percent:
+    pack: rule-pack-clickhouse.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:clickhouse_disk_usage_percent:max
+  clickhouse_disk_usage_percent_critical:
+    pack: rule-pack-clickhouse.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:clickhouse_disk_usage_percent:max
   clickhouse_max_part_count:
     pack: rule-pack-clickhouse.yaml
     scope: tenant

@@ -605,6 +605,17 @@ def test_threshold_exporter_series_die_if_a_name_filter_rejects_them():
         assert result["classes"][m][0] == want, (m, result["classes"][m])
 
 
+@pytest.mark.parametrize("metric", ["process_open_fds", "mysql_up"])
+def test_a_tenant_exporter_series_dies_if_the_job_drops_its_name(metric):
+    """Admitting the exporter's Service is not enough: a `__name__` filter of
+    the same job can still drop the series (#5089)."""
+    jobs = _face_jobs()
+    assert gate.classify(metric, jobs, [])[0] == gate.REACHABLE_IF_EXPORTED
+    for job in jobs:
+        job["name_rules"].append(("drop", metric))
+    assert gate.classify(metric, jobs, [])[0] == gate.DEAD
+
+
 @pytest.mark.parametrize("drift", ["namespace-listed", "label-keep-lost"])
 def test_threshold_exporter_series_are_dead_if_the_platform_job_drifts(drift):
     """#1425: the family's premise is a job keeping the platform label in EVERY

@@ -18,7 +18,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 181,
+  "tenantAlertRules": 201,
   "declaredKeys": {
     "mariadb": [
       {
@@ -218,6 +218,13 @@
         "value": 300,
         "unit": "count",
         "desc": "Max part count per partition",
+        "metricClass": "capacity"
+      },
+      {
+        "key": "clickhouse_disk_usage_percent",
+        "value": 80,
+        "unit": "%",
+        "desc": "Used share of the disk named \"default\" on the fullest server",
         "metricClass": "capacity"
       },
       {
@@ -485,8 +492,8 @@
       "category": "database",
       "exporter": "elasticsearch_exporter",
       "configMap": "prometheus-rules-elasticsearch",
-      "recordingRules": 14,
-      "alertRules": 12,
+      "recordingRules": 16,
+      "alertRules": 17,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -614,8 +621,8 @@
       "category": "database",
       "exporter": "built-in /metrics",
       "configMap": "prometheus-rules-clickhouse",
-      "recordingRules": 12,
-      "alertRules": 9,
+      "recordingRules": 19,
+      "alertRules": 15,
       "required": false,
       "defaultOn": false,
       "defaults": {},
@@ -623,6 +630,7 @@
         "clickhouse_queries_rate",
         "clickhouse_active_connections",
         "clickhouse_max_part_count",
+        "clickhouse_disk_usage_percent",
         "clickhouse_replication_queue"
       ],
       "dependencies": {
@@ -640,8 +648,8 @@
       "category": "messaging",
       "exporter": "kafka_exporter",
       "configMap": "prometheus-rules-kafka",
-      "recordingRules": 8,
-      "alertRules": 6,
+      "recordingRules": 12,
+      "alertRules": 8,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -673,8 +681,8 @@
       "category": "messaging",
       "exporter": "built-in rabbitmq_prometheus",
       "configMap": "prometheus-rules-rabbitmq",
-      "recordingRules": 16,
-      "alertRules": 12,
+      "recordingRules": 18,
+      "alertRules": 14,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -707,8 +715,8 @@
       "category": "runtime",
       "exporter": "Micrometer / client_java / jmx_exporter",
       "configMap": "prometheus-rules-jvm",
-      "recordingRules": 9,
-      "alertRules": 7,
+      "recordingRules": 12,
+      "alertRules": 10,
       "required": false,
       "defaultOn": false,
       "defaults": {},
@@ -733,7 +741,7 @@
       "exporter": "nginx-prometheus-exporter",
       "configMap": "prometheus-rules-nginx",
       "recordingRules": 9,
-      "alertRules": 7,
+      "alertRules": 9,
       "required": false,
       "defaultOn": false,
       "defaults": {},

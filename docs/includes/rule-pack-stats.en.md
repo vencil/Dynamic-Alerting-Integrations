@@ -7,16 +7,16 @@
 | postgresql | postgres_exporter | 13 | 16 |
 | redis | redis_exporter | 16 | 19 |
 | mongodb | mongodb_exporter | 12 | 14 |
-| elasticsearch | elasticsearch_exporter | 14 | 12 |
+| elasticsearch | elasticsearch_exporter | 16 | 17 |
 | oracle | query-exporter | 15 | 13 |
 | db2 | query-exporter | 17 | 13 |
-| clickhouse | built-in /metrics | 12 | 9 |
-| kafka | kafka_exporter | 8 | 6 |
-| rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
-| jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
-| nginx | nginx-prometheus-exporter | 9 | 7 |
+| clickhouse | built-in /metrics | 19 | 15 |
+| kafka | kafka_exporter | 12 | 8 |
+| rabbitmq | built-in rabbitmq_prometheus | 18 | 14 |
+| jvm | Micrometer / client_java / jmx_exporter | 12 | 10 |
+| nginx | nginx-prometheus-exporter | 9 | 9 |
 | kubernetes | cAdvisor + kube-state-metrics | 40 | 18 |
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 68 |
-| **Total** | | **200** | **249** |
+| **Total** | | **218** | **269** |

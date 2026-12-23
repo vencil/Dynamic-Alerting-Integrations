@@ -1,0 +1,81 @@
+# promtool unit test — RabbitMQ cluster members out of reach and file
+# descriptors (#5089).
+rule_files:
+  - ../../rule-packs/rule-pack-rabbitmq.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - rabbitmq-normalization
+  - rabbitmq-threshold-normalization
+  - rabbitmq-alerts
+  - rabbitmq-unset-thresholds
+
+tests:
+  # t-cut loses a peer at 10m, t-roll for two minutes. t-fd is at 85 % on one
+  # node, t-nolimit reports no limit.
+  - interval: 15s
+    input_series:
+      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-cut", instance="a"}', values: '0x40 1x80'}
+      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-cut", instance="b"}', values: '0x120'}
+      - {series: 'rabbitmq_unreachable_cluster_peers_count{tenant="t-roll", instance="a"}', values: '0x40 1x8 0x80'}
+      - {series: 'rabbitmq_process_open_fds{tenant="t-fd", instance="a"}', values: '850x120'}
+      - {series: 'rabbitmq_process_max_fds{tenant="t-fd", instance="a"}', values: '1000x120'}
+      - {series: 'rabbitmq_process_open_fds{tenant="t-fd", instance="b"}', values: '10x120'}
+      - {series: 'rabbitmq_process_max_fds{tenant="t-fd", instance="b"}', values: '1000x120'}
+      - {series: 'rabbitmq_process_open_fds{tenant="t-low", instance="a"}', values: '700x120'}
+      - {series: 'rabbitmq_process_max_fds{tenant="t-low", instance="a"}', values: '1000x120'}
+      - {series: 'rabbitmq_process_open_fds{tenant="t-nolimit", instance="a"}', values: '5x120'}
+      - {series: 'rabbitmq_process_max_fds{tenant="t-nolimit", instance="a"}', values: '0x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RabbitMQPeerUnreachable"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RabbitMQPeerUnreachable"})'
+        eval_time: 16m
+        exp_samples:
+          - {labels: '{tenant="t-cut"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RabbitMQFileDescriptorsNearLimit"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RabbitMQFileDescriptorsNearLimit"})'
+        eval_time: 6m
+        exp_samples:
+          - {labels: '{tenant="t-fd"}', value: 1}
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: RabbitMQPeerUnreachable
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
+              tenant: "t-cut"
+            exp_annotations:
+              description: "1 cluster members are out of reach. A node removed for good stays counted until rabbitmqctl forget_cluster_node."
+              description_zh: "連不到 1 個叢集成員。永久移除的節點要執行 rabbitmqctl forget_cluster_node 之後才不再計入。"
+              owner: ""
+              platform_summary: "[] t-cut: a RabbitMQ cluster member is down or cut off by a network partition — run rabbitmqctl cluster_status on both sides before restarting anything"
+              platform_summary_zh: "[] t-cut：有 RabbitMQ 叢集成員停止，或被網路分裂隔開 — 重啟任何節點之前，請先在兩邊執行 rabbitmqctl cluster_status"
+              runbook_url: ""
+              summary: "A RabbitMQ node cannot reach its cluster on t-cut"
+              summary_zh: "t-cut 有 RabbitMQ 節點連不到叢集成員"
+              tier: ""
+      - eval_time: 6m
+        alertname: RabbitMQFileDescriptorsNearLimit
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-fd"
+            exp_annotations:
+              description: "85% of the file descriptor limit in use on the busiest node"
+              description_zh: "最忙的節點已用檔案描述元上限的 85%"
+              owner: ""
+              platform_summary: "[] t-fd: at the limit RabbitMQ accepts no new connection — look for clients that leak connections or raise the limit"
+              platform_summary_zh: "[] t-fd：到上限後 RabbitMQ 不再接受新連線 — 請找出洩漏連線的客戶端，或調高上限"
+              runbook_url: ""
+              summary: "RabbitMQ file descriptors near the limit on t-fd"
+              summary_zh: "t-fd 的 RabbitMQ 檔案描述元接近上限"
+              tier: ""

@@ -643,10 +643,11 @@ def test_real_validation_candidates_are_derived():
     one by default is a separate decision: #4719 shipped Kafka URP and MongoDB
     replication lag and kept jvm_gc_time_percent operator (none of the
     monitoring products checked alerts on GC time by default). jvm_memory
-    rejoined on 2026-12-13: #3976 lifted its aggregation_bug blocker."""
+    rejoined on 2026-12-13: #3976 lifted its aggregation_bug blocker.
+    clickhouse_disk_usage_percent (#5089) is new and portable (percent)."""
     doc = lib.build_registry_doc()
     assert lib.validation_candidates(doc) == frozenset(
-        {"jvm_gc_time_percent", "jvm_memory"})
+        {"clickhouse_disk_usage_percent", "jvm_gc_time_percent", "jvm_memory"})
 
 
 def test_the_old_jvm_gc_key_is_retired_not_aliased():

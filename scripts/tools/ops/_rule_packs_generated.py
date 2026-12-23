@@ -672,6 +672,17 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                              'unit': 'count',
                                                              'desc': 'Max part count per partition',
                                                              'metric_class': 'capacity'},
+                               'clickhouse_disk_usage_percent': {'value': 80,
+                                                                 'unit': '%',
+                                                                 'desc': 'Used share of the disk '
+                                                                         'named "default" on the '
+                                                                         'fullest server',
+                                                                 'metric_class': 'capacity'},
+                               'clickhouse_disk_usage_percent_critical': {'value': 90,
+                                                                          'unit': '%',
+                                                                          'desc': 'Disk usage '
+                                                                                  'critical',
+                                                                          'metric_class': 'capacity'},
                                'clickhouse_replication_queue': {'value': 50,
                                                                 'unit': 'count',
                                                                 'desc': 'Replication queue size',
@@ -938,12 +949,15 @@ JOB_KIND_MAP = {
 
 SHIPPED_METRIC_GROUPS = frozenset({
     'clickhouse_active_connections',
+    'clickhouse_disk_usage_percent',
+    'clickhouse_keeper',
     'container_cpu',
     'container_cpu_throttle',
     'container_memory',
     'container_oom_killed',
     'db2_connections_active',
     'db2_lock_wait_time',
+    'elasticsearch_liveness',
     'es_disk_usage_percent',
     'es_heap_usage_percent',
     'es_pending_tasks',
@@ -962,6 +976,7 @@ SHIPPED_METRIC_GROUPS = frozenset({
     'mysql_replication_lag',
     'mysql_threads_running',
     'nginx_connections',
+    'nginx_liveness',
     'nginx_request_rate',
     'nginx_waiting',
     'oracle_sessions_active',

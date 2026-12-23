@@ -118,9 +118,11 @@ _PINT_ARGS = ["--offline", "-c", ".pint.hcl", "lint",
 # tenant set and guard, and the tests' tenant-set inputs): CI's pint step logged
 # entries=460, so the pair moved to 460 / 452. #5089 F1 (21 database alerts and
 # their recording rules): 494 / 486.
+# #5089 F1 (20 messaging, search, web and JVM alerts and
+# their recording rules): 533 / 525.
 # Re-measure on every PINT_VERSION bump: a pint that stops
 # parsing a file is only visible as this count dropping.
-_MIN_PINT_ENTRIES = 486
+_MIN_PINT_ENTRIES = 525
 
 # The platform pack's share of the count, and the total measured at the same time.
 # Both are needed: the pair is what keeps the floor's DETECTION WINDOW open as the
@@ -133,7 +135,7 @@ _MIN_PINT_ENTRIES = 486
 # file's own convention is to read such values back out rather than repeat them, and
 # the lockstep test does exactly that for this constant.
 _PLATFORM_PACK_ENTRIES = 42
-_PINT_ENTRIES_AT_MEASURE = 494
+_PINT_ENTRIES_AT_MEASURE = 533
 
 
 def main() -> int:

@@ -29,19 +29,19 @@ parent: architecture-and-design.md
 | PostgreSQL | `prometheus-rules-postgresql` | 13 | 16 |
 | Redis | `prometheus-rules-redis` | 16 | 19 |
 | MongoDB | `prometheus-rules-mongodb` | 12 | 14 |
-| Elasticsearch | `prometheus-rules-elasticsearch` | 14 | 12 |
+| Elasticsearch | `prometheus-rules-elasticsearch` | 16 | 17 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
 | IBM DB2 | `prometheus-rules-db2` | 17 | 13 |
-| ClickHouse | `prometheus-rules-clickhouse` | 12 | 9 |
-| Apache Kafka | `prometheus-rules-kafka` | 8 | 6 |
-| RabbitMQ | `prometheus-rules-rabbitmq` | 16 | 12 |
-| JVM | `prometheus-rules-jvm` | 9 | 7 |
-| Nginx | `prometheus-rules-nginx` | 9 | 7 |
+| ClickHouse | `prometheus-rules-clickhouse` | 19 | 15 |
+| Apache Kafka | `prometheus-rules-kafka` | 12 | 8 |
+| RabbitMQ | `prometheus-rules-rabbitmq` | 18 | 14 |
+| JVM | `prometheus-rules-jvm` | 12 | 10 |
+| Nginx | `prometheus-rules-nginx` | 9 | 9 |
 | Kubernetes | `prometheus-rules-kubernetes` | 40 | 18 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **總計** | | **200** | **249** (= **449** rules) |
+| **總計** | | **218** | **269** (= **487** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）

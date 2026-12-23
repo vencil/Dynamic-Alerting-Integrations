@@ -1155,6 +1155,20 @@ keys:
     portability: site_specific
     portability_reason: "The safe part count depends on the ClickHouse version: older releases rejected inserts at 300 parts, current ones only at 3000 (parts_to_throw_insert)"
     portability_reason_zh: "安全的 part 數依 ClickHouse 版本而定：舊版在 300 個 part 就拒絕寫入，現行版本要到 3000（parts_to_throw_insert）"
+  clickhouse_disk_usage_percent:
+    pack: clickhouse
+    value: 80
+    unit: '%'
+    desc: Used share of the disk named "default" on the fullest server
+    metric_class: capacity
+    arming: operator
+    portability: portable
+  clickhouse_disk_usage_percent_critical:
+    pack: clickhouse
+    value: 90
+    unit: '%'
+    desc: Disk usage critical
+    metric_class: capacity
   clickhouse_replication_queue:
     pack: clickhouse
     value: 50

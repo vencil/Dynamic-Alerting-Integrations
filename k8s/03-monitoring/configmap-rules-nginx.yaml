@@ -152,17 +152,56 @@ data:
     \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 Nginx 連線積壓嚴重'\n\
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    - name: nginx-unset-thresholds\n  rules:\n  - alert: NginxThresholdNotConfigured\n\
-    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
-    nginx\\\"})\\n  and on(tenant)\\n  (nginx_up{job=\\\"tenant-exporters\\\"})\\\
-    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
-    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
-    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
-    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \  - alert: NginxDown\n    expr: 'nginx_up{job=\"tenant-exporters\"} == 0\n\n\
+    \      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} ==\
+    \ 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: nginx_liveness\n      severity: warning\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: Exporter {{ $labels.instance\
+    \ }} runs but cannot read stub_status from its Nginx\n      description_zh: exporter\
+    \ {{ $labels.instance }} 有在跑，但讀不到它的 Nginx 的 stub_status\n      owner: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: an Nginx instance does not answer its status page — check the process and\
+    \ its configuration'\n      platform_summary_zh: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}：有 Nginx 實例的狀態頁沒有回應 — 請檢查行程與設定'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: An Nginx instance does not answer on {{ $labels.tenant }}\n\
+    \      summary_zh: '{{ $labels.tenant }} 有 Nginx 實例沒有回應'\n      tier: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: NginxAllDown\n\
+    \    expr: 'max by(tenant, da_cluster) (nginx_up{job=\"tenant-exporters\"}) ==\
+    \ 0\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      metric_group: nginx_liveness\n      severity: critical\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: No exporter of\
+    \ {{ $labels.tenant }} can read stub_status from its Nginx\n      description_zh:\
+    \ '{{ $labels.tenant }} 的每個 exporter 都讀不到 Nginx 的 stub_status'\n      owner: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: every Nginx instance is down — traffic through it fails'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：所有 Nginx 實例都停了 — 經過它的流量都會失敗'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: No Nginx instance answers on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 沒有任何 Nginx 實例回應'\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: nginx-unset-thresholds\n\
+    \  rules:\n  - alert: NginxThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
+    \ pod) (user_threshold_unset{pack=\\\"nginx\\\"})\\n  and on(tenant)\\n  (nginx_up{job=\\\
+    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
+    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
+    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
+    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
+    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

@@ -119,7 +119,7 @@
   "root_defaults_refused": [],
   "root_defaults_reserved": [],
   "builtin_defaults": {
-    "digest": "66034a811ce2",
+    "digest": "03e100d65ea5",
     "keys": {
       "container_cpu": {
         "value": 80,
@@ -209,6 +209,11 @@
     },
     "off": {
       "clickhouse_active_connections": {
+        "pack": "clickhouse",
+        "state": "off",
+        "configured": 0
+      },
+      "clickhouse_disk_usage_percent": {
         "pack": "clickhouse",
         "state": "off",
         "configured": 0
