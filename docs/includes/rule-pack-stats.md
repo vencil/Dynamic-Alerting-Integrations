@@ -4,8 +4,8 @@
 | 規則包 | Exporter | Recording | Alert |
 |--------|----------|-----------|-------|
 | mariadb | mysqld_exporter | 19 | 24 |
-| postgresql | postgres_exporter | 15 | 16 |
-| redis | redis_exporter | 17 | 19 |
+| postgresql | postgres_exporter | 15 | 18 |
+| redis | redis_exporter | 17 | 20 |
 | mongodb | mongodb_exporter | 11 | 13 |
 | elasticsearch | elasticsearch_exporter | 16 | 17 |
 | oracle | query-exporter | 15 | 13 |
@@ -20,4 +20,4 @@
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 69 |
-| **合計** | | **248** | **284** |
+| **合計** | | **248** | **287** |

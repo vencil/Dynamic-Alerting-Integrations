@@ -54,15 +54,16 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"redis\", metric=\"replication_lag\"\
     , severity=\"critical\"})\n"
   redis-alert.yml: "groups:\n- name: redis-alerts\n  rules:\n  - alert: RedisDown\n\
-    \    expr: redis_up == 0\n    for: 1m\n    labels:\n      alert_source: tenant\n\
-    \      maintenance: page\n      severity: critical\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: 'redis_exporter has read redis_up=0\
-    \ for {{ $labels.instance }}: it cannot connect to Redis. Check that the Redis\
-    \ process is running and listening, and the exporter''s address and password settings.'\n\
-    \      description_zh: redis_exporter 對 {{ $labels.instance }} 讀到 redis_up=0：它連不上\
-    \ Redis。請確認 Redis 程序在跑且有在監聽，以及 exporter 的位址與密碼設定。\n      owner: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \    expr: '(redis_up == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"\
+    maintenance\"} == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      metric_group: redis_liveness\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'redis_exporter has read redis_up=0 for {{ $labels.instance }}: it cannot connect\
+    \ to Redis. Check that the Redis process is running and listening, and the exporter''s\
+    \ address and password settings.'\n      description_zh: redis_exporter 對 {{ $labels.instance\
+    \ }} 讀到 redis_up=0：它連不上 Redis。請確認 Redis 程序在跑且有在監聽，以及 exporter 的位址與密碼設定。\n    \
+    \  owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0) —\
@@ -75,41 +76,64 @@ data:
     \ instance {{ $labels.instance }} is DOWN\n      summary_zh: Redis 實例 {{ $labels.instance\
     \ }} 已停機\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: RedisHighMemory\n    expr: \"(\\n  tenant:redis_memory_used_bytes:max\\\
-    n  > on(tenant) group_left\\n  tenant:alert_threshold:redis_memory_used_bytes\\\
-    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ mute\n      metric_group: redis_memory_used_bytes\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Memory\
-    \ usage: {{ $value | humanize1024 }}B'\n      description_zh: '記憶體使用量: {{ $value\
-    \ | humanize1024 }}B'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: Redis memory threshold breached — evaluate maxmemory policy'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: Redis 記憶體閾值超過 — 請評估 maxmemory 政策'\n      runbook_url:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ Redis high memory usage on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 的 Redis 記憶體使用率過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: RedisHighMemoryCritical\n    expr: \"(\\n  tenant:redis_memory_used_bytes:max\\\
-    n  > on(tenant) group_left\\n  tenant:alert_threshold:redis_memory_used_bytes_critical\\\
-    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ mute\n      metric_group: redis_memory_used_bytes\n      severity: critical\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Memory\
-    \ usage: {{ $value | humanize1024 }}B (critical threshold exceeded)'\n      description_zh:\
-    \ '記憶體使用量: {{ $value | humanize1024 }}B（超過嚴重閾值）'\n      owner: '{{ with query\
+    \  - alert: RedisClusterDown\n    expr: \"max by(tenant, da_cluster) (\\n  redis_up{job=\\\
+    \"tenant-exporters\\\"}\\n  unless on(tenant, da_cluster, instance)\\n  redis_sentinel_masters\\\
+    n) == 0\\n\"\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      metric_group: redis_liveness\n      severity: critical\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'No Redis server\
+    \ of tenant {{ $labels.tenant }} in this cluster reports redis_up=1 — total outage.\
+    \ Fires during maintenance too: for planned work, create an Alertmanager silence.'\n\
+    \      description_zh: 租戶 {{ $labels.tenant }} 在這個叢集沒有任何 Redis 回報 redis_up=1 —\
+    \ 整體服務中斷。維護期間也會觸發：計畫性作業請建立 Alertmanager silence。\n      owner: '{{ with query\
     \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
     \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: Redis memory at critical level — check headroom to maxmemory (eviction /\
-    \ OOM risk); free memory or raise maxmemory'\n      platform_summary_zh: '[{{\
+    \ }}: no Redis server answers (redis_up=0 on all of them) — every client fails'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：沒有任何 Redis 回應（全部 redis_up=0）— 所有用戶端都會失敗'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ 'Redis: ALL instances down for tenant {{ $labels.tenant }}{{ with $labels.da_cluster\
+    \ }} in cluster {{ . }}{{ end }}'\n      summary_zh: Redis：租戶 {{ $labels.tenant\
+    \ }} 的所有實例皆停機{{ with $labels.da_cluster }}（叢集 {{ . }}）{{ end }}\n      tier: '{{\
     \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisHighMemory\n\
+    \    expr: \"(\\n  tenant:redis_memory_used_bytes:max\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:redis_memory_used_bytes\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: redis_memory_used_bytes\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'Memory usage: {{ $value | humanize1024 }}B'\n      description_zh: '記憶體使用量:\
+    \ {{ $value | humanize1024 }}B'\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis memory threshold breached\
+    \ — evaluate maxmemory policy'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis 記憶體閾值超過\
+    \ — 請評估 maxmemory 政策'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Redis high memory usage on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的 Redis 記憶體使用率過高'\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RedisHighMemoryCritical\n\
+    \    expr: \"(\\n  tenant:redis_memory_used_bytes:max\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:redis_memory_used_bytes_critical\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      metric_group: redis_memory_used_bytes\n\
+    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Memory usage: {{ $value | humanize1024 }}B (critical threshold\
+    \ exceeded)'\n      description_zh: '記憶體使用量: {{ $value | humanize1024 }}B（超過嚴重閾值）'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Redis memory at critical level — check headroom to maxmemory\
+    \ (eviction / OOM risk); free memory or raise maxmemory'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}: Redis 記憶體達嚴重水位 — 請確認距 maxmemory 的餘裕（有驅逐／OOM 風險）；釋放記憶體或調高 maxmemory'\n  \
     \    runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\

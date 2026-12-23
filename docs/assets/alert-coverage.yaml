@@ -70,7 +70,8 @@ packs:
 
   postgresql:
     modes:
-      - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [PostgreSQLDown]}
+      - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [PostgreSQLDown, PostgreSQLClusterDown]}
+      - {id: no-primary, class: availability, zh: 沒有主節點, en: No primary, alerts: [PostgreSQLNoPrimary]}
       - {id: role-changed, class: availability, zh: 主從角色改變, en: Replication role changed, alerts: [PostgreSQLRoleChanged]}
       - {id: xid-wraparound, class: availability, zh: 交易 ID 即將用完（用完後拒絕寫入）, en: Transaction IDs running out (writes stop at the end), alerts: [PostgreSQLXIDWraparound, PostgreSQLXIDWraparoundCritical]}
       - {id: connections, class: capacity, zh: 連線數接近上限, en: Connections near the limit, alerts: [PostgreSQLHighConnections]}
@@ -110,7 +111,7 @@ packs:
 
   redis:
     modes:
-      - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [RedisDown]}
+      - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [RedisDown, RedisClusterDown]}
       - id: master-count
         class: availability
         zh: 同時有多個主節點

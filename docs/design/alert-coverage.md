@@ -57,12 +57,12 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 39 / 42 | 92% | 95% |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 40 / 43 | 93% | 95% |
 | 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 35 / 35 | 100% | 95% |
 | 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 13 / 17 | 76% | 95% |
 | 效能 | 還能服務但變慢 | 1 | 17 / 28 | 60% | — |
 | 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 11 / 15 | 73% | — |
-| **加權總計** | | | | **88%** | **80%** |
+| **加權總計** | | | | **89%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 這個分數用來排優先序，不是 CI 的門檻。它只說「這種失效有沒有告警」，不說門檻設得準不準：需要租戶自己給門檻的告警，在門檻設定之前不會響；ClickHouse、RabbitMQ 與 JVM 的「連不上」要租戶宣告 `_expected_exporters` 才會響。
@@ -97,11 +97,12 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### PostgreSQL
 
-已涵蓋 12 / 17。
+已涵蓋 13 / 18。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
-| 可用性 | 服務連不上 | `PostgreSQLDown` |
+| 可用性 | 服務連不上 | `PostgreSQLDown`, `PostgreSQLClusterDown` |
+| 可用性 | 沒有主節點 | `PostgreSQLNoPrimary` |
 | 可用性 | 主從角色改變 | `PostgreSQLRoleChanged` |
 | 可用性 | 交易 ID 即將用完（用完後拒絕寫入） | `PostgreSQLXIDWraparound`, `PostgreSQLXIDWraparoundCritical` |
 | 容量耗盡 | 連線數接近上限 | `PostgreSQLHighConnections` |
@@ -125,7 +126,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
-| 可用性 | 服務連不上 | `RedisDown` |
+| 可用性 | 服務連不上 | `RedisDown`, `RedisClusterDown` |
 | 可用性 | 同時有多個主節點 | **暫不補**：一個租戶可以有好幾套獨立的 Redis，指標分不出這和腦裂的差別 |
 | 可用性 | Redis Cluster 狀態不正常 | `RedisClusterNotOk`, `RedisClusterNodeNotOk` |
 | 容量耗盡 | 記憶體接近或到達 maxmemory | `RedisMemoryNearMaxmemory`, `RedisHighMemory`, `RedisOOMRejectingWrites` |
