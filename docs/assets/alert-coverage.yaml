@@ -144,7 +144,7 @@ packs:
         zh: WiredTiger 讀寫 ticket 用完
         en: WiredTiger read or write tickets exhausted
         deferred: {zh: MongoDB 7.0 起 ticket 數會自動調整，固定門檻會誤報, en: MongoDB 7.0 and later size the tickets dynamically; a fixed threshold misfires}
-    extra: [MongoDBHighOperations, MongoDBHighPageFaults]
+    extra: [MongoDBHighOperations]
 
   elasticsearch:
     modes:

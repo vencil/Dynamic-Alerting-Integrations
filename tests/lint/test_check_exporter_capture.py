@@ -566,7 +566,7 @@ def test_without_compatible_mode_the_pre_0_20_names_have_no_series(da_read_env) 
     assert DOC["packs"]["mongodb"]["exporters"][0]["flags"][0] == "--compatible-mode"
     out = cec.capture_findings("mongodb", DOC, _mongodb(".no-compat"))
     for family in ("mongodb_connections", "mongodb_mongod_replset_member_replication_lag",
-                   "mongodb_op_counters_total", "mongodb_extra_info_page_faults_total"):
+                   "mongodb_op_counters_total"):
         assert any(f"the family {family} is in no capture" in f for f in out), (family, out)
     # the replica-set state the NoPrimary rule reads is the collector's own name
     assert not any("mongodb_rs_members_state" in f for f in out), out

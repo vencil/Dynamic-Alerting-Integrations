@@ -84,6 +84,8 @@ tests:
   - interval: 1m
     name: M5-clickhouse-failed-queries-fire-without-maintenance
     input_series:
+      - series: 'user_threshold{tenant="t1", component="clickhouse", metric="failed_queries_rate", severity="warning"}'
+        values: '10x20'
       - series: 'ClickHouseProfileEvents_FailedQuery{job="tenant-exporters", tenant="t1"}'
         values: '0+1200x20'
     alert_rule_test:
@@ -94,8 +96,8 @@ tests:
             exp_annotations:
               description: "Failed query rate: 20.0 queries/sec"
               description_zh: "查詢失敗率：20.0 次查詢/秒"
-              summary: "ClickHouse failed query rate > 10/s"
-              summary_zh: "ClickHouse 查詢失敗率 > 10/秒"
+              summary: "ClickHouse failed query rate high on t1"
+              summary_zh: "t1 的 ClickHouse 查詢失敗率過高"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -103,6 +105,8 @@ tests:
   - interval: 1m
     name: M6-clickhouse-failed-queries-silent-in-maintenance
     input_series:
+      - series: 'user_threshold{tenant="t1", component="clickhouse", metric="failed_queries_rate", severity="warning"}'
+        values: '10x20'
       - series: 'ClickHouseProfileEvents_FailedQuery{job="tenant-exporters", tenant="t1"}'
         values: '0+1200x20'
       - series: 'user_state_filter{filter="maintenance", tenant="t1"}'

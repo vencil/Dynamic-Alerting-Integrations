@@ -21,14 +21,14 @@ parent: architecture-and-design.en.md
 <!-- RULE_PACK_INVENTORY_START -->
 | Rule Pack | ConfigMap Name | Recording Rules | Alert Rules |
 |-----------|----------------|-----------------|-------------|
-| MariaDB / MySQL | `prometheus-rules-mariadb` | 17 | 24 |
-| PostgreSQL | `prometheus-rules-postgresql` | 13 | 16 |
-| Redis | `prometheus-rules-redis` | 16 | 19 |
-| MongoDB | `prometheus-rules-mongodb` | 12 | 14 |
+| MariaDB / MySQL | `prometheus-rules-mariadb` | 19 | 24 |
+| PostgreSQL | `prometheus-rules-postgresql` | 15 | 16 |
+| Redis | `prometheus-rules-redis` | 17 | 19 |
+| MongoDB | `prometheus-rules-mongodb` | 11 | 13 |
 | Elasticsearch | `prometheus-rules-elasticsearch` | 16 | 17 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
-| IBM DB2 | `prometheus-rules-db2` | 17 | 13 |
-| ClickHouse | `prometheus-rules-clickhouse` | 19 | 15 |
+| IBM DB2 | `prometheus-rules-db2` | 18 | 13 |
+| ClickHouse | `prometheus-rules-clickhouse` | 20 | 15 |
 | Apache Kafka | `prometheus-rules-kafka` | 12 | 8 |
 | RabbitMQ | `prometheus-rules-rabbitmq` | 18 | 14 |
 | JVM | `prometheus-rules-jvm` | 12 | 10 |
@@ -37,7 +37,7 @@ parent: architecture-and-design.en.md
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **Total** | | **234** | **278** (= **512** rules) |
+| **Total** | | **240** | **277** (= **517** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### Team split (illustrative — **not** an ownership declaration)

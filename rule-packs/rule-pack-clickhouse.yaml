@@ -25,6 +25,9 @@
 #       不輸出（#4660）
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
+#   clickhouse_failed_queries_rate: 10
+#       count/s — Failed queries per second, summed across the cluster
+#       未啟用（依部署而定）：語法錯誤與被拒絕的臨時查詢也會被計入，所以正常值取決於誰在查詢
 #   clickhouse_queries_rate: 500   # qps — Query rate warning (5m)
 #       未啟用（依部署而定）：查詢量是工作負載而非故障，任何數字都只適用於特定部署
 #   clickhouse_active_connections: 200   # count — Active TCP connections warning
@@ -217,6 +220,9 @@ groups:
   # ─────────────────────────────────────────────
   - name: clickhouse-threshold-normalization
     rules:
+      - record: tenant:alert_threshold:clickhouse_failed_queries_rate
+        expr: max by(tenant) (user_threshold{component="clickhouse", metric="failed_queries_rate", severity="warning"})
+
       - record: tenant:alert_threshold:clickhouse_queries_rate
         expr: |
           max by(tenant) (
@@ -407,10 +413,14 @@ groups:
       # ClickHouse pod has no memory alert.
       # (retired-key-mention: clickhouse_memory_tracking_bytes)
       # clickhouse_memory_tracking_bytes is in the registry's retired_keys.
-      # --- Failed Queries (fixed threshold, no user override) ---
+      # --- Failed Queries ---
       - alert: ClickHouseHighFailedQueryRate
         expr: |
-          tenant:clickhouse_failed_queries:rate5m > 10
+          (
+            tenant:clickhouse_failed_queries:rate5m
+            > on(tenant) group_left
+            tenant:alert_threshold:clickhouse_failed_queries_rate
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -420,8 +430,8 @@ groups:
           alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "ClickHouse failed query rate > 10/s"
-          summary_zh: "ClickHouse 查詢失敗率 > 10/秒"
+          summary: "ClickHouse failed query rate high on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 查詢失敗率過高"
           description: "Failed query rate: {{ $value | printf \"%.1f\" }} queries/sec"
           description_zh: "查詢失敗率：{{ $value | printf \"%.1f\" }} 次查詢/秒"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"

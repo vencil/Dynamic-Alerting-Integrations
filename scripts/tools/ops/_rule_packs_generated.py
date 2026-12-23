@@ -105,6 +105,15 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                       'unit': 'seconds',
                                                       'desc': 'Replication lag warning',
                                                       'metric_class': 'replication'},
+                               'pg_deadlocks': {'value': 30,
+                                                'unit': 'count/5m',
+                                                'desc': 'Deadlocks in the last 5 minutes',
+                                                'metric_class': 'errors'},
+                               'pg_rollback_ratio': {'value': 0.05,
+                                                     'unit': 'ratio',
+                                                     'desc': 'Rollbacks as a share of all '
+                                                             'transactions',
+                                                     'metric_class': 'errors'},
                                'pg_long_transaction_seconds': {'value': 300,
                                                                'unit': 'seconds',
                                                                'desc': 'Age of the oldest open '
@@ -180,6 +189,18 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                               'family default is 600s warning). '
                                                               'Enabled by default',
                                                       'metric_class': 'replication'},
+                            'mysql_slow_queries_rate': {'value': 1,
+                                                        'unit': 'count/s',
+                                                        'desc': 'Queries slower than '
+                                                                'long_query_time, summed across '
+                                                                'the cluster',
+                                                        'metric_class': 'latency'},
+                            'mysql_aborted_connections_rate': {'value': 5,
+                                                               'unit': 'count/s',
+                                                               'desc': 'Failed connection '
+                                                                       'attempts, summed across '
+                                                                       'the cluster',
+                                                               'metric_class': 'errors'},
                             'mysql_innodb_log_waits_rate': {'value': 10,
                                                             'unit': 'count/s',
                                                             'desc': 'Waits for room in the InnoDB '
@@ -253,6 +274,10 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                       'unit': 'count',
                                                       'desc': 'Connected clients warning',
                                                       'metric_class': 'saturation'},
+                          'redis_hit_ratio': {'value': 0.9,
+                                              'unit': 'ratio',
+                                              'desc': 'Keyspace hit ratio warning (fires below it)',
+                                              'metric_class': 'efficiency'},
                           'redis_evicted_keys_rate': {'value': 100,
                                                       'unit': 'keys/s',
                                                       'desc': 'Key eviction rate (the name the '
@@ -523,6 +548,12 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                                             'observed_zh': '尖峰時段的工作負載會到 '
                                                                                            '360 '
                                                                                            '個連線'}},
+                        'db2_sort_overflow_ratio': {'value': 0.05,
+                                                    'unit': 'ratio',
+                                                    'desc': 'Sorts that spilled to disk as a share '
+                                                            'of all sorts (needs at least 200 '
+                                                            'sorts in 5 minutes)',
+                                                    'metric_class': 'efficiency'},
                         'db2_bufferpool_hit_ratio': {'value': 0.95,
                                                      'unit': 'ratio',
                                                      'desc': 'Bufferpool hit ratio warning',
@@ -673,7 +704,13 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                             'reason': 'TLS 埠（interserver_https_port）的被拒數；25.8.33.6 '
                                                       '的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics '
                                                       '不輸出（#4660）'}],
-                'thresholds': {'clickhouse_queries_rate': {'value': 500,
+                'thresholds': {'clickhouse_failed_queries_rate': {'value': 10,
+                                                                  'unit': 'count/s',
+                                                                  'desc': 'Failed queries per '
+                                                                          'second, summed across '
+                                                                          'the cluster',
+                                                                  'metric_class': 'errors'},
+                               'clickhouse_queries_rate': {'value': 500,
                                                            'unit': 'qps',
                                                            'desc': 'Query rate warning (5m)',
                                                            'metric_class': 'throughput'},

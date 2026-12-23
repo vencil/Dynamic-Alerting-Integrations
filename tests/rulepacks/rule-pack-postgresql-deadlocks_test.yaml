@@ -45,6 +45,8 @@ tests:
   - interval: 15s
     name: deadlocks-short-burst-fires
     input_series:
+      - series: 'user_threshold{tenant="t-burst", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
       - series: 'pg_stat_database_deadlocks{tenant="t-burst", datname="app"}'
         values: '0x24 25 60x60'
     alert_rule_test:
@@ -91,6 +93,8 @@ tests:
   - interval: 20s
     name: deadlocks-benign-trickle-silent
     input_series:
+      - series: 'user_threshold{tenant="t-trickle", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
       - series: 'pg_stat_database_deadlocks{tenant="t-trickle", datname="app"}'
         values: '500+1x90'
     alert_rule_test:
@@ -111,6 +115,8 @@ tests:
   - interval: 15s
     name: deadlocks-sustained-storm-keeps-firing
     input_series:
+      - series: 'user_threshold{tenant="t-storm", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
       - series: 'pg_stat_database_deadlocks{tenant="t-storm", datname="app"}'
         values: '100x23 100+3x80'
     alert_rule_test:
@@ -143,6 +149,8 @@ tests:
   - interval: 15s
     name: deadlocks-burst-below-threshold-silent
     input_series:
+      - series: 'user_threshold{tenant="t-small", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
       - series: 'pg_stat_database_deadlocks{tenant="t-small", datname="app"}'
         values: '1000x24 1008 1020x60'
     alert_rule_test:
@@ -163,6 +171,8 @@ tests:
   - interval: 15s
     name: deadlocks-counter-reset-silent
     input_series:
+      - series: 'user_threshold{tenant="t-reset", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
       - series: 'pg_stat_database_deadlocks{tenant="t-reset", datname="app"}'
         values: '5000x24 5008 5016 0 4 8x60'
     alert_rule_test:
@@ -186,6 +196,10 @@ tests:
   - interval: 15s
     name: deadlocks-per-cluster-and-maintenance
     input_series:
+      - series: 'user_threshold{tenant="t-multi", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
+      - series: 'user_threshold{tenant="t-maint", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
       - series: 'pg_stat_database_deadlocks{tenant="t-multi", da_cluster="east", datname="app"}'
         values: '700x84'
       - series: 'pg_stat_database_deadlocks{tenant="t-multi", da_cluster="west", datname="app"}'
@@ -219,6 +233,10 @@ tests:
   - interval: 15s
     name: deadlocks-threshold-is-30-per-5m
     input_series:
+      - series: 'user_threshold{tenant="t-under", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
+      - series: 'user_threshold{tenant="t-over", component="pg", metric="deadlocks", severity="warning"}'
+        values: '30x400'
       - series: 'pg_stat_database_deadlocks{tenant="t-under", datname="app"}'
         values: '100+1.48x120'
       - series: 'pg_stat_database_deadlocks{tenant="t-over", datname="app"}'

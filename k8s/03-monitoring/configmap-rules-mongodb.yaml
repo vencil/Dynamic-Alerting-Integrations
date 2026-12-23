@@ -22,13 +22,11 @@ data:
     n  )\\n)\\n\"\n  - record: tenant:mongodb_replication_lag:max\n    expr: max by(tenant,\
     \ da_cluster) (mongodb_mongod_replset_member_replication_lag)\n  - record: tenant:mongodb_opcounters:rate5m\n\
     \    expr: sum by(tenant, da_cluster) (rate(mongodb_op_counters_total[5m]))\n\
-    \  - record: tenant:mongodb_page_faults:rate5m\n    expr: sum by(tenant, da_cluster)\
-    \ (rate(mongodb_extra_info_page_faults_total[5m]))\n  - record: tenant:mongodb_primary_lag:by_replicaset\n\
-    \    expr: \"max by(tenant, da_cluster, cl_id) (\\n  max by(tenant, da_cluster,\
-    \ instance) (mongodb_mongod_replset_member_replication_lag)\\n  * on(tenant, da_cluster,\
-    \ instance) group_right()\\n  max by(tenant, da_cluster, instance, cl_id) (mongodb_rs_myState\
-    \ == 1)\\n)\\n\"\n  - record: tenant:mongodb_oplog_lag:by_replicaset\n    expr:\
-    \ \"max by(tenant, da_cluster, cl_id) (\\n  (\\n    max by(tenant, da_cluster,\
+    \  - record: tenant:mongodb_primary_lag:by_replicaset\n    expr: \"max by(tenant,\
+    \ da_cluster, cl_id) (\\n  max by(tenant, da_cluster, instance) (mongodb_mongod_replset_member_replication_lag)\\\
+    n  * on(tenant, da_cluster, instance) group_right()\\n  max by(tenant, da_cluster,\
+    \ instance, cl_id) (mongodb_rs_myState == 1)\\n)\\n\"\n  - record: tenant:mongodb_oplog_lag:by_replicaset\n\
+    \    expr: \"max by(tenant, da_cluster, cl_id) (\\n  (\\n    max by(tenant, da_cluster,\
     \ instance) (mongodb_mongod_replset_member_replication_lag)\\n    / on(tenant,\
     \ da_cluster, instance)\\n    max by(tenant, da_cluster, instance) (\\n      (mongodb_mongod_replset_oplog_head_timestamp\
     \ - mongodb_mongod_replset_oplog_tail_timestamp) > 0\\n    )\\n  )\\n  * on(tenant,\
@@ -202,38 +200,19 @@ data:
     \ }}{{ end }}{{ end }}'\n      summary: MongoDB high operation rate on {{ $labels.tenant\
     \ }}\n      summary_zh: '{{ $labels.tenant }} 的 MongoDB 作業率過高'\n      tier: '{{\
     \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBHighPageFaults\n\
-    \    expr: 'tenant:mongodb_page_faults:rate5m > 100\n\n      unless on(tenant)\n\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MongoDBConnectionSaturation\n\
+    \    expr: 'tenant:mongodb_connection_usage:ratio > 0.8\n\n      unless on(tenant)\n\
     \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
     \ 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n     \
     \ severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: '{{ $value | printf \"%.1f\" }} page faults/sec — check memory'\n\
-    \      description_zh: '{{ $value | printf \"%.1f\" }} Page Fault/秒 — 請檢查記憶體'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: MongoDB page fault rate high — memory sizing review'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: MongoDB Page Fault 率過高 — 請檢查記憶體大小'\n      runbook_url:\
+    \      description: '{{ $value | humanizePercentage }} of connections used'\n\
+    \      description_zh: 已使用 {{ $value | humanizePercentage }} 的連線\n      owner:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ MongoDB high page faults on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 的 MongoDB Page Fault 過多'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: MongoDBConnectionSaturation\n    expr: 'tenant:mongodb_connection_usage:ratio\
-    \ > 0.8\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
-    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: '{{ $value | humanizePercentage }}\
-    \ of connections used'\n      description_zh: 已使用 {{ $value | humanizePercentage\
-    \ }} 的連線\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: MongoDB connection pool near saturation — capacity action\
-    \ needed'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: MongoDB connection pool near saturation — capacity action needed'\n    \
+    \  platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
     \ {{ $labels.tenant }}: MongoDB 連線池接近飽和 — 需要容量擴展'\n      runbook_url: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\

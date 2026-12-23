@@ -909,6 +909,8 @@ groups:
       # the CronJob's own last success is read as well — but only when no completed
       # run still kept accounts for it: a run that overlapped the failed one started
       # earlier, and its success says nothing about the later run.
+      # Once that overlapping good run is deleted too, nothing tells the two cases
+      # apart, and the later failure stays hidden until the next run finishes.
       # A Job of its own has no next run to clear it, so it counts for a day after
       # it failed, not for as long as someone leaves it in the namespace. A Job
       # created anew under the same name (a Helm hook) starts its own day.

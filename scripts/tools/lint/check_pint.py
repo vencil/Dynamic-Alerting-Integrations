@@ -122,9 +122,10 @@ _PINT_ARGS = ["--offline", "-c", ".pint.hcl", "lint",
 # their recording rules): 533 / 525.
 # #5089 F2 (9 Kubernetes tenant alerts and their recording rules): 557 / 549.
 # #5089 F2 review: 558, one recording rule for overlapping CronJob runs.
+# #5089 F3a: 558 -> 563: seven threshold records in, one record and one alert out.
 # Re-measure on every PINT_VERSION bump: a pint that stops
 # parsing a file is only visible as this count dropping.
-_MIN_PINT_ENTRIES = 550
+_MIN_PINT_ENTRIES = 555
 
 # The platform pack's share of the count, and the total measured at the same time.
 # Both are needed: the pair is what keeps the floor's DETECTION WINDOW open as the
@@ -137,7 +138,7 @@ _MIN_PINT_ENTRIES = 550
 # file's own convention is to read such values back out rather than repeat them, and
 # the lockstep test does exactly that for this constant.
 _PLATFORM_PACK_ENTRIES = 42
-_PINT_ENTRIES_AT_MEASURE = 558
+_PINT_ENTRIES_AT_MEASURE = 563
 
 
 def main() -> int:

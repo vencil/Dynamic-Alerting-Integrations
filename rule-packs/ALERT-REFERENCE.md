@@ -117,7 +117,6 @@ lang: zh
 | MongoDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
 | MongoDBReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB secondary 嚴重落後 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
 | MongoDBHighOperations | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 作業率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_opcounters:rate5m |
-| MongoDBHighPageFaults | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB Page Fault 率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_page_faults:rate5m |
 | MongoDBConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線池接近飽和  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_connection_usage:ratio |
 | MongoDBMemberUnhealthy | warning | 靜音 | [tier] {{ $labels.tenant }}：有 replica set 成員連不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_health |
 | MongoDBElection | warning | 靜音 | [tier] {{ $labels.tenant }}：replica set 重新選出 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_term |

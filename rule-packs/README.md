@@ -17,23 +17,23 @@ lang: zh
 
 | Rule Pack | File | Recording Rules | Alert Rules | Total |
 |-----------|------|-----------------|-------------|-------|
-| Clickhouse | rule-pack-clickhouse.yaml | 19 | 15 | 34 |
-| DB2 | rule-pack-db2.yaml | 17 | 13 | 30 |
+| Clickhouse | rule-pack-clickhouse.yaml | 20 | 15 | 35 |
+| DB2 | rule-pack-db2.yaml | 18 | 13 | 31 |
 | Elasticsearch | rule-pack-elasticsearch.yaml | 16 | 17 | 33 |
 | JVM | rule-pack-jvm.yaml | 12 | 10 | 22 |
 | Kafka | rule-pack-kafka.yaml | 12 | 8 | 20 |
 | Kubernetes | rule-pack-kubernetes.yaml | 56 | 27 | 83 |
 | Liveness | rule-pack-liveness.yaml | 1 | 7 | 8 |
-| Mariadb | rule-pack-mariadb.yaml | 17 | 24 | 41 |
-| Mongodb | rule-pack-mongodb.yaml | 12 | 14 | 26 |
+| Mariadb | rule-pack-mariadb.yaml | 19 | 24 | 43 |
+| Mongodb | rule-pack-mongodb.yaml | 11 | 13 | 24 |
 | Nginx | rule-pack-nginx.yaml | 9 | 9 | 18 |
 | Operational | rule-pack-operational.yaml | 0 | 4 | 4 |
 | Oracle | rule-pack-oracle.yaml | 15 | 13 | 28 |
 | Platform | rule-pack-platform.yaml | 1 | 68 | 69 |
-| Postgresql | rule-pack-postgresql.yaml | 13 | 16 | 29 |
+| Postgresql | rule-pack-postgresql.yaml | 15 | 16 | 31 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 18 | 14 | 32 |
-| Redis | rule-pack-redis.yaml | 16 | 19 | 35 |
-| **TOTAL** | | **234** | **278** | **512** |
+| Redis | rule-pack-redis.yaml | 17 | 19 | 36 |
+| **TOTAL** | | **240** | **277** | **517** |
 
 ## 交付到 Prometheus
 

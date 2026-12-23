@@ -3,14 +3,14 @@
 
 | 規則包 | Exporter | Recording | Alert |
 |--------|----------|-----------|-------|
-| mariadb | mysqld_exporter | 17 | 24 |
-| postgresql | postgres_exporter | 13 | 16 |
-| redis | redis_exporter | 16 | 19 |
-| mongodb | mongodb_exporter | 12 | 14 |
+| mariadb | mysqld_exporter | 19 | 24 |
+| postgresql | postgres_exporter | 15 | 16 |
+| redis | redis_exporter | 17 | 19 |
+| mongodb | mongodb_exporter | 11 | 13 |
 | elasticsearch | elasticsearch_exporter | 16 | 17 |
 | oracle | query-exporter | 15 | 13 |
-| db2 | query-exporter | 17 | 13 |
-| clickhouse | built-in /metrics | 19 | 15 |
+| db2 | query-exporter | 18 | 13 |
+| clickhouse | built-in /metrics | 20 | 15 |
 | kafka | kafka_exporter | 12 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 18 | 14 |
 | jvm | Micrometer / client_java / jmx_exporter | 12 | 10 |
@@ -19,4 +19,4 @@
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 68 |
-| **合計** | | **234** | **278** |
+| **合計** | | **240** | **277** |
