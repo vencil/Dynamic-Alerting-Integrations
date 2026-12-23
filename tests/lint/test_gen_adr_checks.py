@@ -81,7 +81,7 @@ def test_a_duplicate_clause_id_is_an_error() -> None:
 def test_a_marker_names_the_test_that_follows(tmp_path, rel, body, want) -> None:
     root = _tree(tmp_path, {rel: body})
     (m,) = gen.collect_markers(root, [rel])
-    assert (m.adr, m.section, m.clause, m.path, m.name) == ("042", "9", "1a", rel, want)
+    assert (m.adr, m.section, m.clause, m.path, m.name) == ("207", "9", "1a", rel, want)
 
 
 def test_a_marker_in_markdown_is_an_example_not_a_marker(tmp_path) -> None:
@@ -97,10 +97,10 @@ def test_one_marker_line_can_name_several_clauses(tmp_path) -> None:
 
 def test_render_lists_marked_clauses_and_names_the_gaps() -> None:
     markers = [
-        gen.Marker("042", "9", "1a", "b/x_test.go", "TestB"),
-        gen.Marker("042", "9", "1a", "a/y.py", "test_a"),
-        gen.Marker("042", "9", "1a", "a/y.py", "test_b"),
-        gen.Marker("042", "9", "2a", "run.sh", None),
+        gen.Marker("207", "9", "1a", "b/x_test.go", "TestB"),
+        gen.Marker("207", "9", "1a", "a/y.py", "test_a"),
+        gen.Marker("207", "9", "1a", "a/y.py", "test_b"),
+        gen.Marker("207", "9", "2a", "run.sh", None),
     ]
     zh = gen.render(["1a", "1b", "2a"], markers, "zh")
     assert zh.splitlines() == [
@@ -114,8 +114,8 @@ def test_render_lists_marked_clauses_and_names_the_gaps() -> None:
 
 
 def _adr_tree(tmp_path: Path, extra: dict[str, str]) -> Path:
-    files = {"docs/adr/042-example.md": ADR_ZH,
-             "docs/adr/042-example.en.md": ADR_ZH.replace("決定以測試表達", "Decisions as tests")}
+    files = {"docs/adr/207-example.md": ADR_ZH,
+             "docs/adr/207-example.en.md": ADR_ZH.replace("決定以測試表達", "Decisions as tests")}
     files.update(extra)
     return _tree(tmp_path, files)
 
@@ -124,12 +124,12 @@ def test_write_then_check_is_clean(tmp_path) -> None:
     root = _adr_tree(tmp_path, {"t_test.go": "// adr-check: ADR-207/9.1a\nfunc TestRoutes() {}\n"})
     paths = ["t_test.go"]
     changed = gen.run(root, paths, write=True)
-    assert sorted(changed) == ["docs/adr/042-example.en.md", "docs/adr/042-example.md"]
-    zh = (root / "docs/adr/042-example.md").read_text(encoding="utf-8")
+    assert sorted(changed) == ["docs/adr/207-example.en.md", "docs/adr/207-example.md"]
+    zh = (root / "docs/adr/207-example.md").read_text(encoding="utf-8")
     assert "- **1a**：`t_test.go`（`TestRoutes`）" in zh
     assert "- **1b**：尚無檢查" in zh
     assert "(stale)" not in zh
-    assert "- **1b**: no check yet" in (root / "docs/adr/042-example.en.md").read_text(encoding="utf-8")
+    assert "- **1b**: no check yet" in (root / "docs/adr/207-example.en.md").read_text(encoding="utf-8")
     assert gen.run(root, paths, write=False) == []
 
 
@@ -138,7 +138,7 @@ def test_check_reports_drift(tmp_path) -> None:
     files = sorted((root / "docs/adr").glob("*.md"))
     before = [f.read_bytes() for f in files]
     assert sorted(gen.run(root, ["t_test.go"], write=False)) == [
-        "docs/adr/042-example.en.md", "docs/adr/042-example.md"]
+        "docs/adr/207-example.en.md", "docs/adr/207-example.md"]
     # #3981 (independent review): --check reports, it never writes.
     assert [f.read_bytes() for f in files] == before
 
@@ -156,9 +156,9 @@ def test_a_marker_naming_nothing_is_an_error(tmp_path, marker, needle) -> None:
 
 def test_a_marked_adr_without_a_block_is_an_error(tmp_path) -> None:
     root = _adr_tree(tmp_path, {"t_test.go": "// adr-check: ADR-207/9.1a\nfunc TestX() {}\n"})
-    p = root / "docs/adr/042-example.en.md"
+    p = root / "docs/adr/207-example.en.md"
     p.write_text(p.read_text(encoding="utf-8").replace(BEGIN, "").replace(END, ""), encoding="utf-8")
-    with pytest.raises(gen.AdrChecksError, match="042-example.en.md"):
+    with pytest.raises(gen.AdrChecksError, match="207-example.en.md"):
         gen.run(root, ["t_test.go"], write=False)
 
 
@@ -191,7 +191,7 @@ def test_a_code_fence_inside_the_section_neither_ends_it_nor_adds_clauses() -> N
 
 def test_the_languages_must_declare_the_same_clauses(tmp_path) -> None:
     root = _adr_tree(tmp_path, {})
-    p = root / "docs/adr/042-example.en.md"
+    p = root / "docs/adr/207-example.en.md"
     p.write_text(p.read_text(encoding="utf-8").replace("   - **1b** 其餘回 404。\n", ""), encoding="utf-8")
     with pytest.raises(gen.AdrChecksError, match="1b"):
         gen.run(root, [], write=False)
@@ -199,7 +199,7 @@ def test_the_languages_must_declare_the_same_clauses(tmp_path) -> None:
 
 def test_two_blocks_for_one_section_are_an_error(tmp_path) -> None:
     root = _adr_tree(tmp_path, {})
-    p = root / "docs/adr/042-example.md"
+    p = root / "docs/adr/207-example.md"
     p.write_text(p.read_text(encoding="utf-8") + f"\n{BEGIN}\n{END}\n", encoding="utf-8")
     with pytest.raises(gen.AdrChecksError, match="twice"):
         gen.run(root, [], write=False)
@@ -261,7 +261,7 @@ def test_a_refused_adr_leaves_the_other_language_alone(tmp_path, monkeypatch, ca
     if not hasattr(os, "mkfifo"):
         pytest.skip("no FIFO on this platform")
     root = _adr_tree(tmp_path, {"t_test.go": "// adr-check: ADR-207/9.1a\nfunc TestRoutes() {}\n"})
-    en, zh = root / "docs/adr/042-example.en.md", root / "docs/adr/042-example.md"
+    en, zh = root / "docs/adr/207-example.en.md", root / "docs/adr/207-example.md"
     before = en.read_bytes()
     zh.unlink()
     os.mkfifo(zh)
@@ -281,7 +281,7 @@ def test_a_violation_found_later_leaves_every_adr_unwritten(tmp_path) -> None:
     rewritten the stale files by then; nothing is written now."""
     root = _adr_tree(tmp_path, {"t_test.go": "// adr-check: ADR-207/9.1a\nfunc TestRoutes() {}\n"
                                               "// adr-check: ADR-207/10.1a\nfunc TestX() {}\n"})
-    files = [root / "docs/adr/042-example.md", root / "docs/adr/042-example.en.md"]
+    files = [root / "docs/adr/207-example.md", root / "docs/adr/207-example.en.md"]
     before = [f.read_bytes() for f in files]
     with pytest.raises(gen.AdrChecksError, match="section 10"):
         gen.run(root, ["t_test.go"], write=True)
@@ -295,7 +295,7 @@ def test_a_stdin_target_leaves_the_other_language_alone(tmp_path, monkeypatch, c
     write. (The FIFO case above stops at the read and never gets here.)"""
     import os
     root = _adr_tree(tmp_path, {"t_test.go": "// adr-check: ADR-207/9.1a\nfunc TestRoutes() {}\n"})
-    en, zh = root / "docs/adr/042-example.en.md", root / "docs/adr/042-example.md"
+    en, zh = root / "docs/adr/207-example.en.md", root / "docs/adr/207-example.md"
     before = en.read_bytes(), zh.read_bytes()
     monkeypatch.setattr(gen, "REPO_ROOT", root)
     monkeypatch.setattr(gen, "_tracked", lambda r: ["t_test.go"])
