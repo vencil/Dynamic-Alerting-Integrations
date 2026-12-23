@@ -290,6 +290,8 @@ def _reasons(sections, line: str) -> list[str]:
         "// ADR-036 §待決 5：how it runs",
         "// ADR-036 §待決 2026-08 量到",  # a date
         "// ADR-036 §待決 16 台機器",  # a count
+        "// ADR-036 §待決 30 秒",
+        "// ADR-036 §待決 25s",
         "// ADR-036 §細節 9 of them",  # no numbered subsections: the number is prose
     ],
 )

@@ -66,7 +66,7 @@ _ITEM = re.compile(r"\s+(?:item\s?(\d+)|第\s?(\d+)\s?[項项条條點点])")
 # A number of one or two digits right after a section's name: a numbered
 # subsection of it. Not one: a date, a range, a decimal, a percentage, a count
 # with its measure word.
-_SUBSECTION = re.compile(r"\s(\d{1,2})(?![\d%]|[.\-/–]\d|\s*[個台次夜天筆條組輪支])")
+_SUBSECTION = re.compile(r"\s(\d{1,2})(?![\d%]|[.\-/–]\d|\s*[個台次夜天筆條組輪支秒分時小週月年倍萬]|[A-Za-z])")
 _LIST_ITEM = re.compile(r"^(\d+)\.\s")
 _SPACES = re.compile(r"\s+")
 
