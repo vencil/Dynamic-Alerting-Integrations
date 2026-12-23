@@ -126,10 +126,9 @@ describe('rule-packs offline fallback — drift gate vs platform-data.json', () 
     expect(PACK_ORDER).toEqual(PD_ORDER);
   });
 
-  it('carries 16 packs offline (matches platform-data.json totals.packs)', async () => {
+  it('carries as many packs offline as platform-data.json totals.packs says', async () => {
     const { RULE_PACK_DATA } = await import(MOD);
-    expect(Object.keys(RULE_PACK_DATA)).toHaveLength(16);
-    expect(platformData.totals.packs).toBe(16);
+    expect(Object.keys(RULE_PACK_DATA)).toHaveLength(platformData.totals.packs);
   });
 
   it('derives CATEGORY_LABELS offline from the catalog categories in platform-data.json', async () => {
