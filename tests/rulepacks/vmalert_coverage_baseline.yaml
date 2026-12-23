@@ -72,7 +72,6 @@ uncovered:
   - RabbitMQHighQueueDepth
   - RabbitMQHighQueueDepthCritical
   - RabbitMQHighUnackedMessages
-  - RabbitMQLowConsumers
   rule-pack-redis.yaml:
   - RedisHighKeyEvictions
   - RedisHighMemory

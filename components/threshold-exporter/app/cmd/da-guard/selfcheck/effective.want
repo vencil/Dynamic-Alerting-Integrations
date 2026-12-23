@@ -131,7 +131,7 @@
   "root_defaults_refused": [],
   "root_defaults_reserved": [],
   "builtin_defaults": {
-    "digest": "17f24b50c14b",
+    "digest": "2be51b7de5d9",
     "keys": {
       "blackbox_cert_expiry_days": {
         "value": 14,
@@ -416,11 +416,6 @@
         "configured": 0
       },
       "rabbitmq_connections": {
-        "pack": "rabbitmq",
-        "state": "off",
-        "configured": 0
-      },
-      "rabbitmq_consumers": {
         "pack": "rabbitmq",
         "state": "off",
         "configured": 0

@@ -32,9 +32,9 @@ lang: zh
 | Oracle | rule-pack-oracle.yaml | 15 | 13 | 28 |
 | Platform | rule-pack-platform.yaml | 1 | 69 | 70 |
 | Postgresql | rule-pack-postgresql.yaml | 15 | 18 | 33 |
-| Rabbitmq | rule-pack-rabbitmq.yaml | 18 | 14 | 32 |
+| Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 13 | 29 |
 | Redis | rule-pack-redis.yaml | 17 | 20 | 37 |
-| **TOTAL** | | **248** | **287** | **535** |
+| **TOTAL** | | **246** | **286** | **532** |
 
 ## 交付到 Prometheus
 

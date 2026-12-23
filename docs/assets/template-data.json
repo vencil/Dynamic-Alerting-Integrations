@@ -53,7 +53,7 @@
       "category": "scenario",
       "packs": ["rabbitmq", "postgresql", "jvm", "kubernetes"],
       "desc": { "zh": "事件驅動架構：RabbitMQ 訊息佇列、PostgreSQL 事件溯源、JVM 微服務", "en": "Event-driven architecture: RabbitMQ message queue, PostgreSQL event sourcing, JVM microservices." },
-      "yaml": "# Event-Driven Microservices — RabbitMQ + PostgreSQL + JVM + K8s\nrabbitmq_queue_messages: \"50000\"\nrabbitmq_queue_messages_critical: \"100000\"\nrabbitmq_node_mem_percent: \"75\"\nrabbitmq_connections: \"800\"\nrabbitmq_consumers: \"10\"\nrabbitmq_unacked_messages: \"5000\"\n\n# pg_connections is a PERCENTAGE of max_connections (0-100), not a raw count\npg_connections: \"75\"\npg_replication_lag: \"5\"\n\njvm_memory: \"75\"\njvm_gc_time_percent: \"10\"\njvm_threads: \"300\"\n\ncontainer_cpu: \"70\"\ncontainer_memory: \"80\"\n\n_routing:\n  receiver:\n    type: slack\n    api_url: https://hooks.slack.com/services/xxx/yyy/zzz\n  group_wait: \"30s\"\n  repeat_interval: \"4h\"\n\n_metadata:\n  owner: microservices-team\n  tier: production"
+      "yaml": "# Event-Driven Microservices — RabbitMQ + PostgreSQL + JVM + K8s\nrabbitmq_queue_messages: \"50000\"\nrabbitmq_queue_messages_critical: \"100000\"\nrabbitmq_node_mem_percent: \"75\"\nrabbitmq_connections: \"800\"\nrabbitmq_unacked_messages: \"5000\"\n\n# pg_connections is a PERCENTAGE of max_connections (0-100), not a raw count\npg_connections: \"75\"\npg_replication_lag: \"5\"\n\njvm_memory: \"75\"\njvm_gc_time_percent: \"10\"\njvm_threads: \"300\"\n\ncontainer_cpu: \"70\"\ncontainer_memory: \"80\"\n\n_routing:\n  receiver:\n    type: slack\n    api_url: https://hooks.slack.com/services/xxx/yyy/zzz\n  group_wait: \"30s\"\n  repeat_interval: \"4h\"\n\n_metadata:\n  owner: microservices-team\n  tier: production"
     },
     {
       "id": "search-platform",
@@ -134,7 +134,7 @@
       "category": "quickstart",
       "packs": ["rabbitmq"],
       "desc": { "zh": "最小 RabbitMQ 監控配置", "en": "Minimal RabbitMQ monitoring config." },
-      "yaml": "# RabbitMQ Quick Start\nrabbitmq_queue_messages: \"100000\"\nrabbitmq_node_mem_percent: \"90\"\nrabbitmq_connections: \"1000\"\nrabbitmq_consumers: \"5\"\nrabbitmq_unacked_messages: \"10000\"\n\n_routing:\n  receiver:\n    type: webhook\n    url: https://hooks.example.com/alerts\n  group_wait: \"30s\"\n  repeat_interval: \"4h\""
+      "yaml": "# RabbitMQ Quick Start\nrabbitmq_queue_messages: \"100000\"\nrabbitmq_node_mem_percent: \"90\"\nrabbitmq_connections: \"1000\"\nrabbitmq_unacked_messages: \"10000\"\n\n_routing:\n  receiver:\n    type: webhook\n    url: https://hooks.example.com/alerts\n  group_wait: \"30s\"\n  repeat_interval: \"4h\""
     },
     {
       "id": "quick-clickhouse",

@@ -43,7 +43,7 @@ This gives your tenant **whatever default thresholds the platform currently supp
 
 ⚠️ **"Default thresholds" is not "all thresholds" — and "you can set it" is not "the alert is live."** The platform gives a value for only a handful of keys, built into the readers (the root `_defaults.yaml` need not write them again). Every other key falls into one of **two** groups, and neither needs the platform operator to act first:
 
-- **Keys the platform ships no value for** (45 today) — the readers' built-in layer declares them, valued off: put a value in your own `conf.d/<tenant>.yaml` and it takes effect, with no entry under `defaults:` or `optional_overrides:` in the root `_defaults.yaml` ([#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)). But the platform deliberately asserts no default for them, so **leaving one unset is silent, and by default there is no error message either** (you can subscribe to a notice: see `<Pack>ThresholdNotConfigured` below) — that is the design, not a missing default: thresholds like Oracle's PGA share of `PGA_AGGREGATE_LIMIT`, DB2 deadlocks per 5 minutes or MariaDB's `mysql_threads_running` (a healthy running-thread count depends on the host's CPU core count, #3778) can only be calibrated against your own baseline, and a platform-chosen number can be wrong in **either direction** — it may fire on your normal operation, or sit so loose that a real fault never trips it. ⚠️ Do not read this as "the platform's numbers run low": every counter-example measured so far is a false alarm, but no measured miss is not the same as no miss. Keys the platform's own reference library has actually measured a counter-example for are annotated per key in that rule pack's header (`rule-packs/rule-pack-<pack>.yaml`) (`⚠ 參考庫實測反例`); no annotation means nothing was measured.
+- **Keys the platform ships no value for** (44 today) — the readers' built-in layer declares them, valued off: put a value in your own `conf.d/<tenant>.yaml` and it takes effect, with no entry under `defaults:` or `optional_overrides:` in the root `_defaults.yaml` ([#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)). But the platform deliberately asserts no default for them, so **leaving one unset is silent, and by default there is no error message either** (you can subscribe to a notice: see `<Pack>ThresholdNotConfigured` below) — that is the design, not a missing default: thresholds like Oracle's PGA share of `PGA_AGGREGATE_LIMIT`, DB2 deadlocks per 5 minutes or MariaDB's `mysql_threads_running` (a healthy running-thread count depends on the host's CPU core count, #3778) can only be calibrated against your own baseline, and a platform-chosen number can be wrong in **either direction** — it may fire on your normal operation, or sit so loose that a real fault never trips it. ⚠️ Do not read this as "the platform's numbers run low": every counter-example measured so far is a false alarm, but no measured miss is not the same as no miss. Keys the platform's own reference library has actually measured a counter-example for are annotated per key in that rule pack's header (`rule-packs/rule-pack-<pack>.yaml`) (`⚠ 參考庫實測反例`); no annotation means nothing was measured.
 - **`<base>_critical` keys** (37 today) — **you can set these today**, without writing the base first: the built-in layer gives the base the platform's value or off, and a `<base>_critical` written alone is served as a critical alert row. A write through the Portal / Tenant API is not rejected, and a direct GitOps push works too.
 
 When you leave a key of the first group unset: no threshold series ⇒ the rule matches nothing ⇒ empty result — that is the config-driven join itself.
@@ -92,6 +92,34 @@ Advanced users can also declare them directly under `_custom_alerts` in `conf.d/
 > 3. `threshold` / `rate` aggregate with `max`/`sum` into one value per tenant (one per cluster when the tenant spans several clusters), which **drops sub-labels** like `device` / `instance` (the alert says "the worst one", not which one).
 
 > **When your tenant spans several clusters**: each cluster is computed and compared against the threshold on its own, and the alert carries `da_cluster` to say which cluster it is. Recipes that sum or divide — `rate`, `ratio`, `slo_burn_rate` — therefore **no longer combine the clusters** (behaviour change: a case where only the clusters added together exceed the threshold no longer alerts). `absence` is the one exception: the metric counts as present when any cluster has it. Thresholds are still one set for the whole tenant. See [ADR-401 "One tenant in several clusters"](../adr/401-multi-cluster-deployment.en.md).
+
+#### Example: a RabbitMQ Queue Without Consumers
+
+The platform ships no alert for this: some queues have no consumer on purpose (dead-letter queues, for example), and only you know which ones must have one. Name the queue:
+
+```yaml
+tenants:
+  my-tenant:
+    _custom_alerts:
+      - recipe: threshold
+        name: orders_queue_no_consumer
+        metric: rabbitmq_queue_consumers
+        selectors: {queue: orders}
+        op: "<"
+        window: 5m
+        threshold: "1:critical"
+        for: 5m
+      - recipe: absence
+        name: orders_queue_gone
+        metric: rabbitmq_queue_consumers
+        selectors: {queue: orders}
+        window: 5m
+        threshold: "1:critical"
+```
+
+- RabbitMQ must run with `prometheus.return_per_object_metrics = true`; without it the metric has no `queue` label.
+- The first alert does not fire when the queue name is misspelled or the queue is deleted; the second one, `absence`, catches that. Its `threshold` only carries the severity.
+- You are notified only once `_routing` is set (next section).
 
 ### Setting Up Alert Notification Routing
 

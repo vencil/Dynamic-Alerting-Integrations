@@ -46,7 +46,6 @@ var unsetThresholdKeys = []unsetThresholdKey{
 	{"pg_long_transaction_seconds", "postgresql"},
 	{"pg_rollback_ratio", "postgresql"},
 	{"rabbitmq_connections", "rabbitmq"},
-	{"rabbitmq_consumers", "rabbitmq"},
 	{"rabbitmq_queue_messages", "rabbitmq"},
 	{"rabbitmq_unacked_messages", "rabbitmq"},
 	{"redis_connected_clients", "redis"},

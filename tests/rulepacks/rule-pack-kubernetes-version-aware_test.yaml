@@ -123,7 +123,8 @@ tests:
   # the v1 threshold matches nothing. db-b has its labels and no kube_pod_info
   # is needed; a pod with both gets one row, with its version. db-c's pod has
   # two versions at once (two kube-state-metrics disagree): one row is kept, or
-  # the joins would fail for every tenant.
+  # the joins would fail for every tenant. db-d's pod has a CPU limit and is
+  # throttled; db-e's has none and is measured against its node (2 CPUs).
   - interval: 15s
     input_series:
       - {series: 'tenant_metadata_info{tenant="db-a"}', values: '1x48'}
@@ -141,12 +142,24 @@ tests:
       - {series: 'user_threshold{tenant="db-a", component="container", metric="memory", severity="warning"}', values: '85x48'}
       - {series: 'kube_pod_info{namespace="db-b", pod="app-y", uid="2", node="n1"}', values: '1x48'}
       - {series: 'kube_pod_labels{namespace="db-b", pod="app-y", uid="2", label_app_kubernetes_io_version="v1"}', values: '1x48'}
+      - {series: 'tenant_metadata_info{tenant="db-d"}', values: '1x48'}
+      - {series: 'kube_pod_info{namespace="db-d", pod="app-t", uid="3", node="n1"}', values: '1x48'}
+      - {series: 'container_cpu_usage_seconds_total{namespace="db-d", pod="app-t", container="app"}', values: '0+7.5x48'}
+      - {series: 'kube_pod_container_resource_limits{resource="cpu", namespace="db-d", pod="app-t", container="app"}', values: '1x48'}
+      - {series: 'container_cpu_cfs_throttled_periods_total{namespace="db-d", pod="app-t", container="app"}', values: '0+75x48'}
+      - {series: 'container_cpu_cfs_periods_total{namespace="db-d", pod="app-t", container="app"}', values: '0+150x48'}
+      - {series: 'user_threshold{tenant="db-d", component="container", metric="cpu_throttle", severity="warning"}', values: '25x48'}
+      - {series: 'tenant_metadata_info{tenant="db-e"}', values: '1x48'}
+      - {series: 'kube_pod_info{namespace="db-e", pod="app-u", uid="4", node="n1"}', values: '1x48'}
+      - {series: 'container_cpu_usage_seconds_total{namespace="db-e", pod="app-u", container="app"}', values: '0+27x48'}
+      - {series: 'kube_node_status_allocatable{resource="cpu", node="n1"}', values: '2x48'}
+      - {series: 'user_threshold{tenant="db-e", component="container", metric="cpu", severity="warning"}', values: '80x48'}
     promql_expr_test:
       - expr: 'count by(namespace) (namespace_pod:app_version:info{namespace="db-c"})'
         eval_time: 11m
         exp_samples:
           - {labels: '{namespace="db-c"}', value: 1}
-      - expr: 'namespace_pod:app_version:info{namespace!="db-c"}'
+      - expr: 'namespace_pod:app_version:info{namespace=~"db-a|db-b"}'
         eval_time: 11m
         exp_samples:
           - {labels: 'namespace_pod:app_version:info{namespace="db-a", pod="app-x"}', value: 1}
@@ -156,3 +169,13 @@ tests:
         exp_samples:
           - {labels: '{alertname="PodContainerHighCPU", tenant="db-a", version="default"}', value: 1}
           - {labels: '{alertname="PodContainerHighMemory", tenant="db-a", version="default"}', value: 1}
+          - {labels: '{alertname="PodContainerHighCPU", tenant="db-e", version="default"}', value: 1}
+      - expr: 'max by(tenant, pod) (round(tenant:pod_weakest_cpu_throttle_percent:max{tenant="db-d"}))'
+        eval_time: 11m
+        exp_samples:
+          - {labels: '{tenant="db-d", pod="app-t"}', value: 50}
+      # `for: 15m`, so pending here.
+      - expr: 'count by(tenant, version) (ALERTS{alertstate="pending", alertname="PodContainerCPUThrottled"})'
+        eval_time: 11m
+        exp_samples:
+          - {labels: '{tenant="db-d", version="default"}', value: 1}

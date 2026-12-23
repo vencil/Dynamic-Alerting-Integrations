@@ -823,10 +823,6 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                       'unit': 'count',
                                                       'desc': 'Connection count warning',
                                                       'metric_class': 'saturation'},
-                             'rabbitmq_consumers': {'value': 5,
-                                                    'unit': 'count',
-                                                    'desc': 'Minimum consumer count warning',
-                                                    'metric_class': 'state'},
                              'rabbitmq_unacked_messages': {'value': 10000,
                                                            'unit': 'messages',
                                                            'desc': 'Unacknowledged messages '

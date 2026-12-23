@@ -27,8 +27,6 @@
 #       (#3929: 80 → 90, measured per node)
 #   rabbitmq_connections: 1000   # count — Connection count warning
 #       未啟用（依部署而定）：正常的連線數取決於客戶端數量。/metrics 不匯出連線上限（connection_max、vhost 與 user 上限都不輸出），沒有比例可以告警
-#   rabbitmq_consumers: 5   # count — Minimum consumer count warning
-#       未啟用（依部署而定）：預期的 consumer 數是各部署的拓撲
 #   rabbitmq_unacked_messages: 10000   # messages — Unacknowledged messages warning
 #       未啟用（依部署而定）：正常的未 ack 量取決於 consumer 的 prefetch 與處理時間
 #
@@ -69,12 +67,6 @@ groups:
       # Queue depth: messages ready for delivery, deepest queue
       - record: tenant:rabbitmq_queue_messages:max
         expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_ready{queue!=""})
-
-      # Consumers of the queue with the fewest (#3833): the alert asks whether
-      # any queue is short of consumers; the queue with the most hid one with
-      # none.
-      - record: tenant:rabbitmq_consumers:min
-        expr: min by(tenant, da_cluster) (rabbitmq_queue_consumers{queue!=""})
 
       # Total connections to the broker
       - record: tenant:rabbitmq_connections:max
@@ -145,9 +137,6 @@ groups:
 
       - record: tenant:alert_threshold:rabbitmq_connections_critical
         expr: max by(tenant) (user_threshold{component="rabbitmq", metric="connections", severity="critical"})
-
-      - record: tenant:alert_threshold:rabbitmq_consumers
-        expr: max by(tenant) (user_threshold{component="rabbitmq", metric="consumers", severity="warning"})
 
       - record: tenant:alert_threshold:rabbitmq_unacked_messages
         expr: max by(tenant) (user_threshold{component="rabbitmq", metric="unacked_messages", severity="warning"})
@@ -325,32 +314,6 @@ groups:
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: 連線數嚴重 — 請確認距 file descriptor 與記憶體上限的餘裕；找出不斷建立連線的客戶端"
           description: "Active connections: {{ $value | printf \"%.0f\" }} (critical threshold exceeded)"
           description_zh: "活躍連線: {{ $value | printf \"%.0f\" }} (超過嚴重閾值)"
-
-          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
-          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
-          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-      - alert: RabbitMQLowConsumers
-        expr: |
-          (
-            tenant:rabbitmq_consumers:min
-            < on(tenant) group_left
-            tenant:alert_threshold:rabbitmq_consumers
-          )
-          unless on(tenant)
-          (user_state_filter{filter="maintenance"} == 1)
-        for: 2m
-        labels:
-          severity: warning
-          maintenance: mute
-          alert_source: tenant
-          tenant: "{{ $labels.tenant }}"
-        annotations:
-          summary: "Low RabbitMQ consumer count on {{ $labels.tenant }}"
-          summary_zh: "{{ $labels.tenant }} 的 RabbitMQ 消費者數量過少"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: RabbitMQ consumer count low — consumer health check"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: RabbitMQ 消費者數量過少 — 請檢查消費者狀態"
-          description: "Active consumers: {{ $value | printf \"%.0f\" }} (below minimum threshold)"
-          description_zh: "活躍的消費者: {{ $value | printf \"%.0f\" }} (低於最小閾值)"
 
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"

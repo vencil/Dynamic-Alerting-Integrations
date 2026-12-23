@@ -242,7 +242,7 @@ tenants:
 | `ratio` | 兩個 counter 增率的比值超過閾值（需 `denominator_metric`） |
 | `gauge_ratio` | 兩個 gauge 當下值的比值越過分數門檻，例如 PVC 已用／容量（需 `denominator_metric`；`instances` 選逐實例或租戶總和；[ADR-100](../../docs/adr/100-gauge-ratio-recipe.md)） |
 | `change` | gauge 現在的值與 `window` 前相比的變化量越過帶正負號的閾值，例如可用副本一小時內少了兩個（`measure` 選差值或比例；`instances` 預設租戶總和；[ADR-101](../../docs/adr/101-change-recipe.md)） |
-| `absence` | metric 在窗口內消失（不需 threshold） |
+| `absence` | metric 在窗口內消失（`threshold` 仍必填：數值不參與判斷，只用來帶嚴重度，例如 `"1:critical"`） |
 | `p99_latency` | p99 延遲超過閾值 |
 | `forecast` | 線性預測在 `horizon` 內會跨過閾值（容量耗盡預警） |
 | `slo_burn_rate` | SLO burn-rate：宣告 `objective` 即編譯出 fast(critical)/slow(warning) 雙檔多窗告警（需 `denominator_metric`；[ADR-105](../../docs/adr/105-custom-alert-engine.md) §11） |
