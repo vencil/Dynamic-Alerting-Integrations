@@ -1,8 +1,8 @@
-# ADR-024 §2 kind e2e (deployment prerequisite) — kube-state-metrics + version-labelled pods.
+# ADR-102 §3 kind e2e (deployment prerequisite) — kube-state-metrics + version-labelled pods.
 # Purpose: validate against a REAL cluster the one thing promtool cannot —
 # that real kube-state-metrics emits `kube_pod_labels{label_app_kubernetes_io_version="vN"}`
-# (the EXACT sanitised label name the (0a) relabel in rule-pack-kubernetes.yaml
-# depends on). If KSM names it differently, (0a) silently yields version="default"
+# (the EXACT sanitised label name the version relabel in rule-pack-kubernetes.yaml
+# depends on). If KSM names it differently, the join silently yields version="default"
 # in prod and the whole feature is inert. promtool used a synthetic series; this
 # proves the real KSM output shape.
 #

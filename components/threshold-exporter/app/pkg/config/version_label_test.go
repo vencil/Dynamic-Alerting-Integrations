@@ -1,6 +1,6 @@
 package config
 
-// version_label_test.go — the dimensional `version` label guard (ADR-024 §1).
+// version_label_test.go — the dimensional `version` label guard (ADR-102 §1).
 //
 // validateVersionLabel (surfaced through ValidateTenantKeys) enforces:
 //   - charset: versionLabelPattern (baseline, pilot-calibratable)

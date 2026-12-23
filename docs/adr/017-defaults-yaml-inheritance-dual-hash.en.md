@@ -443,6 +443,6 @@ This is the most direct way to make the changes of §8 visible; three reasons ru
 
 - [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md): conf.d/ directory hierarchy
 - [ADR-042](042-immutable-configmap-shards.en.md): how conf.d/ is delivered to Kubernetes
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md): `_custom_alerts` and dimensional thresholds
+- [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md): `_custom_alerts`; [ADR-102](102-version-aware-thresholds-via-a-version-label.en.md): thresholds per version
 - [ADR-038](038-unread-keys-judged-by-readers.en.md): how a key no reader reads is judged, and what `disable` switches off
 - [CLI reference: da-guard](../cli-reference.en.md#guard): the list of findings and `not_served` reasons

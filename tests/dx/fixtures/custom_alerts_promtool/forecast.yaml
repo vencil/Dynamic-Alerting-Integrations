@@ -17,7 +17,7 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
-  # ── shop-a (per-PVC, ADR-024 §Addendum): TWO PVCs prove group_by isolates each.
+  # ── shop-a (per-PVC, ADR-024 §10): TWO PVCs prove group_by isolates each.
   #    data-shop-0:   avail falling -1.2/min, cap flat 1000 → current ratio ~0.18; the
   #      8h slope predicts < 0.15 within 4h → FIRES (lead time, for:30m satisfied).
   #      W1: predict_linear overshoots negative → clamped to 0; current ratio 0.18 is

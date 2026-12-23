@@ -212,7 +212,7 @@ O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volu
 ### 租戶自助與跨叢集
 
 - **Custom Alerts — 租戶自助定義整個告警、免 PromQL**：平台團隊退出日常告警迴路，又不失控（recipe 列管 + 向量化單規則 + per-tenant cap）。→ [試玩](#在本機試用) · [租戶指南](docs/getting-started/for-tenants.md) · [ADR-024](docs/adr/024-version-aware-threshold-via-dimensional-label.md)
-- **Version-Aware Threshold — 部署 / 回滾期間消除假告警**：閾值隨執行版本自動切換（[ADR-024](docs/adr/024-version-aware-threshold-via-dimensional-label.md) 能力 A）。
+- **Version-Aware Threshold — 部署 / 回滾期間消除假告警**：閾值隨執行版本自動切換（[ADR-102](docs/adr/102-version-aware-thresholds-via-a-version-label.md)）。
 - **Tenant Federation — 多叢集統一治理租戶查詢、不需合併資料平面**（可部署基礎、非 GA；[ADR-020](docs/adr/020-tenant-federation.md)）。
 - **寫入平面韌性 — 自助寫入 production-safe**：高並發 / forge outage 下不丟資料、不卡死（[ADR-023](docs/adr/023-write-plane-single-writer-invariant.md)）。
 

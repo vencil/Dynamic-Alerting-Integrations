@@ -201,7 +201,7 @@ The preview only evaluates the user's **own** recipe + **synthetic** input, so: 
 
 ## Related docs
 
-- [ADR-024: version-aware thresholds + custom alerts](../adr/024-version-aware-threshold-via-dimensional-label.en.md) — the recipe engine itself; this design is its "confirm as you write" last mile.
+- [ADR-024: custom alert engine](../adr/024-version-aware-threshold-via-dimensional-label.en.md) — the recipe engine itself; this design is its "confirm as you write" last mile.
 - [ADR-024 §5](../adr/024-version-aware-threshold-via-dimensional-label.en.md) — the decision to keep `promtool` out of the production core image, also a reason the preview is a standalone service.
 - [Runtime Canary Design](./runtime-canary.en.md) — likewise a "design-ready, deployment-deferred" sibling design.
 - `scripts/tools/ops/backtest_threshold.py` — the flat-threshold eval engine; this change adds the explicit notice when it meets a recipe.

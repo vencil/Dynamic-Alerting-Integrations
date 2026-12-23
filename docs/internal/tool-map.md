@@ -186,7 +186,7 @@ lang: zh
 | `check_doc_quotes.py` | a declared quote in docs/ must match its source line for line (#1558). |
 | `check_docs_site_loads.py` | the built docs site loads no third-party file unpinned (#4918). |
 | `check_engagement_disclosure.py` | Engagement-disclosure gate — block "active engagement" assertions in the PUBLIC repo. |
-| `check_env_bool_parsers.py` | ADR-034 mechanical enforcement (narrow). |
+| `check_env_bool_parsers.py` | mechanical part of dev-rules §14 (narrow). |
 | `check_eslint_suppressions.py` | the portal ESLint ratchets may only go down (#4292, #4404, #4887). |
 | `check_exporter_capture.py` | check_exporter_capture — a rule pack reads only what its real, pinned exporter serves. |
 | `check_exporter_queries.py` | check_exporter_queries — a rule pack reads only what its query-exporter config serves. |
@@ -210,7 +210,7 @@ lang: zh
 | `check_jsx_linecount.py` | Flag portal JSX files grown too large to audit (issue #152). |
 | `check_jsx_loader_compat.py` | Detect JSX-loader-incompatible module syntax (named exports / non-allowlist imports / require() calls). |
 | `check_k8s_manifests.py` | Container/k8s IaC SAST, Layer 4 (raw k8s manifests). |
-| `check_ksm_version_allowlist.py` | KSM version-allowlist invariant lint (ADR-024 partial-misconfig defense). |
+| `check_ksm_version_allowlist.py` | KSM version-allowlist invariant lint (ADR-102 partial-misconfig defense). |
 | `check_leftouterjoin_enrichment.py` | Tenant metadata reaches alerts through annotations only, never a join (#3483). |
 | `check_lint_exemptions.py` | every entry of lint-exemptions.toml still means something (#4887). |
 | `check_lint_toolchain_fit.py` | meta-lint: stop reinventing ESLint/stylelint. |

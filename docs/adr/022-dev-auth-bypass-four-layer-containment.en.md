@@ -83,7 +83,7 @@ The second request is what a page sends after DNS rebinding.
 
 | Layer | How | What it stops |
 |---|---|---|
-| Layer 1: off by default | Unless it is explicitly turned on, the bypass is not mounted on the router. When the value of `TA_DEV_BYPASS_AUTH` is not a valid boolean (such as `yes`), tenant-api refuses to start instead of silently treating it as off ([ADR-034](./034-legal-value-as-fallback.md)) | Turning it on by accident |
+| Layer 1: off by default | Unless it is explicitly turned on, the bypass is not mounted on the router. When the value of `TA_DEV_BYPASS_AUTH` is not a valid boolean (such as `yes`), tenant-api refuses to start instead of silently treating it as off ([development rules §14](../internal/dev-rules.md), in Chinese) | Turning it on by accident |
 | Layer 2: visible while on | Every response on the socket carries `X-Dev-Auth-Bypass: active`; `tenant_api_dev_auth_bypass_active` in `/metrics` is `1`; startup logs a WARN line; the tenant access report marks the bypass as on | Stops no request; lets people notice in any environment that the bypass is on, including environments layer 3 does not recognize |
 | Layer 3: refuses to start inside Kubernetes | If the bypass is on and the environment variable `KUBERNETES_SERVICE_HOST` is non-empty or `/var/run/secrets/kubernetes.io` exists, the process aborts | Running the bypass in a Kubernetes cluster, including manual settings that never pass through this repo's manifests |
 | Layer 4: static check before deployment | Scans the YAML files under this repo's `helm/` and `k8s/` and fails if the bypass flag or environment variable appears, with no exemption marker; runs in pre-commit and in CI on every PR | A PR that writes the bypass into this repo's manifests |
@@ -137,5 +137,5 @@ Go paths are relative to `components/tenant-api/`.
 ## Related
 
 - [ADR-027](./027-tenant-api-caller-identity.en.md): where the caller's identity comes from
-- [ADR-034](./034-legal-value-as-fallback.md): refuse to start on an invalid switch value
+- [Development rules §14](../internal/dev-rules.md) (in Chinese): refuse to start on an invalid switch value
 - [Local trial guide](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)

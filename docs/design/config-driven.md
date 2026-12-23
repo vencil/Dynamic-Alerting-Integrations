@@ -431,7 +431,7 @@ tenants:
 2. **Recording Rule 層**：PromQL 使用 `label_replace` + `=~` 在查詢時完成實際匹配
 3. **設計原則**：Exporter 保持為純 config→metric 轉換器，匹配邏輯完全由 Prometheus 原生向量運算執行
 
-> ⚠️ **出貨的 Rule Pack 大多不依維度判斷**：多數門檻正規化寫的是 `max by(tenant)(user_threshold{…})`，維度 label 在這一步就丟掉了，觀測序列也只依 `tenant` 聚合。這類規則若讀到維度鍵（精確或 regex），改到的是**整個租戶**的門檻：各維度值與 base 值合成單一個值（取最大；沒有 base 列時就是維度值本身），不會依維度分開生效——告警方向是 `>` 的指標因此被放寬，方向是 `<` 的（例如 hit ratio）反而變嚴。例外是規則包依該 label 分組、且 `dimensions:` 宣告了的維度：目前只有 kubernetes pack 的 `version`（`container_cpu`、`container_memory`；[ADR-024](../adr/024-version-aware-threshold-via-dimensional-label.md)），它的值依版本分開生效。因此維度鍵只有在它送出的每個 label 都在根 `_defaults.yaml` 的 `dimensions:` 為該 base 宣告過時才送出（[ADR-038](../adr/038-unread-keys-judged-by-readers.md) §11）。其餘不送出列，判決通常讀成 `unread`（`no_row`）；兩個例外同樣沒有列：值寫 `disable` 的報 `disable_noop`（警告），Policy-as-Code 規則指名的鍵讀成 `read`。regex 選擇器送出的 label 名稱帶 `_re` 後綴（`version=~"v3.*"` 送出 `version_re`），所以要宣告的是 `version_re`；只宣告 `version` 不涵蓋它。出貨的 `dimensions:` 只有精確比對的 `version`，`container_cpu{version=~"v3.*"}` 因此不送出。出貨的 `dimensions:` 由門檻登錄表生成，只列規則包真的保留的 label；自訂規則依某個 label 讀時，平台自行在 `dimensions:` 加上該 base 與 label。出貨範例因此不放維度鍵。
+> ⚠️ **出貨的 Rule Pack 大多不依維度判斷**：多數門檻正規化寫的是 `max by(tenant)(user_threshold{…})`，維度 label 在這一步就丟掉了，觀測序列也只依 `tenant` 聚合。這類規則若讀到維度鍵（精確或 regex），改到的是**整個租戶**的門檻：各維度值與 base 值合成單一個值（取最大；沒有 base 列時就是維度值本身），不會依維度分開生效——告警方向是 `>` 的指標因此被放寬，方向是 `<` 的（例如 hit ratio）反而變嚴。例外是規則包依該 label 分組、且 `dimensions:` 宣告了的維度：目前只有 kubernetes pack 的 `version`（`container_cpu`、`container_memory`；[ADR-102](../adr/102-version-aware-thresholds-via-a-version-label.md)），它的值依版本分開生效。因此維度鍵只有在它送出的每個 label 都在根 `_defaults.yaml` 的 `dimensions:` 為該 base 宣告過時才送出（[ADR-038](../adr/038-unread-keys-judged-by-readers.md) §11）。其餘不送出列，判決通常讀成 `unread`（`dimension_undeclared`）；兩個例外同樣沒有列：值寫 `disable` 的報 `disable_noop`（警告），Policy-as-Code 規則指名的鍵讀成 `read`。regex 選擇器送出的 label 名稱帶 `_re` 後綴（`version=~"v3.*"` 送出 `version_re`），所以要宣告的是 `version_re`；只宣告 `version` 不涵蓋它。出貨的 `dimensions:` 只有精確比對的 `version`，`container_cpu{version=~"v3.*"}` 因此不送出。出貨的 `dimensions:` 由門檻登錄表生成，只列規則包真的保留的 label；自訂規則依某個 label 讀時，平台自行在 `dimensions:` 加上該 base 與 label。出貨範例因此不放維度鍵。
 
 ### 2.6 排程式閾值 (Scheduled Thresholds)
 
@@ -623,7 +623,7 @@ inhibit_rules:
       - severity="critical"
     equal: ["tenant"]
 
-  # Infra-outage → SLO burn 通知風暴抑制（選用 pattern，平台不預設出貨；ADR-031 護欄 3）
+  # Infra-outage → SLO burn 通知風暴抑制（選用 pattern，平台不預設出貨；ADR-024 §11）
   # infra 全局事故時，per-tenant 的 SLO burn 告警是「症狀」——以 infra 告警為 source
   # 抑制它們的通知 fan-out。量測不受影響：inhibit 只擋通知，recording rules 與
   # ALERTS 評估照常，錯誤預算燒蝕在 TSDB 全程留痕。
@@ -634,7 +634,7 @@ inhibit_rules:
     # 刻意不設 equal：infra 全局事故抑制「所有租戶」的 burn 通知
 ```
 
-> **為什麼 infra-outage 抑制不預設出貨**：infra 事故期間 SLO page 該不該靜音是**組織決策**——有的團隊要它照響（SLO 是使用者視角，infra 修好前使用者仍在受害）；有的團隊視它為重複噪音。平台的立場是把 pattern 文件化、把 `slo_burn="true"` discriminator 標籤結構化備好（[ADR-031](../adr/031-slo-burn-rate-recipe.md) 護欄 3），由 operator 依組織政策自行掛載。source 告警不必是 sentinel——任何「infra 全局事故」語意的告警（如 `MassExporterOutage`）都可當 source。
+> **為什麼 infra-outage 抑制不預設出貨**：infra 事故期間 SLO page 該不該靜音是**組織決策**——有的團隊要它照響（SLO 是使用者視角，infra 修好前使用者仍在受害）；有的團隊視它為重複噪音。平台的立場是把 pattern 文件化、把 `slo_burn="true"` discriminator 標籤結構化備好（[ADR-024](../adr/024-version-aware-threshold-via-dimensional-label.md) §11），由 operator 依組織政策自行掛載。source 告警不必是 sentinel——任何「infra 全局事故」語意的告警（如 `MassExporterOutage`）都可當 source。
 >
 > ⚠️ **與抑制語意 gate 的交互**：本 repo 內兩份被 gate 的 AM config（try-local 與 k8s configmap），以及產生器的 dedup 規則（`tests/alertmanager-inhibit/testdata/generated_dedup_inhibit.yaml`），由 `tests/alertmanager-inhibit` 強制「每條 inhibit rule 必須 tenant-scoped」（`tenant` 入 `equal:`，或兩側釘同一租戶）。本 pattern 刻意全域、且 source 為平台級告警**沒有 `tenant` label**——`equal: ["tenant"]` 會因 source 缺該 label 而永不成立（Alertmanager 的 equal 語意）、兩側同租戶 pin 亦不可能——故它**結構上無法以 tenant-scoped 形式表達**。在你自己的 Alertmanager 部署照用即可；要掛進本 repo 的 gated config，須先為此 pattern 在該 gate 加上顯式（audited）豁免——這正是「不預設出貨、組織拍板後才掛」的另一層機械強制。
 
@@ -957,7 +957,7 @@ portal 的 tenant-manager.jsx 在載入時探測 tenant-api 可用性。API 回 
 
 > 完整決策脈絡與替代方案分析見 [ADR-009](../adr/009-tenant-manager-crud-api.md)。
 
-### 2.15 Custom Alerts（租戶自訂告警，ADR-024 能力 B）
+### 2.15 Custom Alerts（租戶自訂告警，ADR-024 §3）
 
 平台與租戶可用平台 authored 的**參數化 recipe**自訂告警，**永不寫 PromQL**（守住宣告式地基）。在 `_custom_alerts` 區塊填表即可，可以寫在三處：租戶自己的條目、根目錄平台檔（例如 `_platform.yaml`）裡該租戶的 `tenants:` 條目、profile。exporter 為每個租戶依這個順序取第一處，**不合併**；一組租戶共用的告警寫在 profile、讓它們綁定。`_defaults.yaml`（任何一層的頂層或 `defaults:`）裡的 `_custom_alerts` 不會送出，不做子樹繼承。編譯器編的就是 exporter 的這份讀法（`da-guard served-values`），所以 exporter 送出的 recipe 都有規則，不論寫在三處的哪一處（[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)）——規則與範例見 [ADR-024 §3「宣告位置」](../adr/024-version-aware-threshold-via-dimensional-label.md)。
 

@@ -42,10 +42,10 @@ _EXPORTER_LABELS = frozenset({"tenant", "severity"})
 # kept by the pack and still be undeclared, so it cannot go stale silently.
 _KEPT_BUT_NOT_SERVED = {
     ("container_cpu_throttle", "version"):
-        "ADR-024 §2 scopes version-aware thresholds to container cpu/memory; "
+        "ADR-102 scopes version-aware thresholds to container cpu/memory; "
         "the throttle rule keeps the exact-or-fallback shape so a later expansion is a "
         "RULE_PACKS `dimensions` edit + --regen + dropping this entry, not a "
-        "rule rewrite (rule-pack-kubernetes.yaml, ADR-024)",
+        "rule rewrite (rule-pack-kubernetes.yaml, ADR-102)",
 }
 
 _AGG = re.compile(

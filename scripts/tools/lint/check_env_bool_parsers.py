@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""check_env_bool_parsers.py — ADR-034 mechanical enforcement (narrow).
+"""check_env_bool_parsers.py — mechanical part of dev-rules §14 (narrow).
 
 Forbids hand-rolled "truthy string -> bool" parsers in Go production code.
 
 Why this exists
 ---------------
-ADR-034 says a legal value must not double as the fallback for an
+dev-rules §14 says a legal value must not double as the fallback for an
 unrecognized one, when that value decides whether a CHECK RUNS. Its second
 case study is `envBool` (#1599 / #1624): a 6-line switch that accepted
 "true"/"1"/"yes"/"on" and returned false for everything else, used as the
@@ -31,8 +31,7 @@ oversight. It matches two single-line shapes:
 It does NOT catch a parser split across lines in a shape neither rule sees,
 nor one written in Python, nor one that spells its literals differently. It
 is a tripwire for the known shape, not proof that no hand-rolled parser
-exists. ADR-034 §機械檢查只抓已知形狀 states
-this limit.
+exists. dev-rules §14 states this limit.
 
 `_test.go` files are excluded: test helpers legitimately compare env vars to
 string literals for subprocess re-exec sentinels (see
@@ -185,7 +184,7 @@ def main() -> int:
     if not findings:
         return EXIT_OK
 
-    print("❌ Hand-rolled env-var boolean parser(s) found (ADR-034):", file=sys.stderr)
+    print("❌ Hand-rolled env-var boolean parser(s) found (dev-rules §14):", file=sys.stderr)
     for rel, line_no, content, reason in findings:
         print(f"   {rel}:{line_no}: {reason}", file=sys.stderr)
         print(f"       {content.strip()}", file=sys.stderr)
@@ -194,7 +193,7 @@ def main() -> int:
         "   unparseable value fatal instead of silently falling back to false.\n"
         "   An unset value may keep the flag's own default; see envBool in\n"
         "   components/tenant-api/cmd/server/main.go for the reference shape.\n"
-        "   Rationale: docs/adr/034-legal-value-as-fallback.md\n",
+        "   Rationale: docs/internal/dev-rules.md §14\n",
         file=sys.stderr,
     )
 

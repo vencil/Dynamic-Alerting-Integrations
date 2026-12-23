@@ -1,7 +1,7 @@
-# promtool unit test — ADR-024 version-aware threshold (kubernetes pilot).
+# promtool unit test — ADR-102 version-aware threshold (kubernetes pilot).
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-version-aware_test.yaml
 #
-# Proves the core ADR-024 assertions on the kubernetes pilot pack:
+# Proves the core ADR-102 assertions on the kubernetes pilot pack:
 #   - AC-2: a tenant declaring v1 AND v2 thresholds — each version's pod joins
 #     ITS OWN threshold (v1 pod vs 80, v2 pod vs the tightened 60).
 #   - AC-3: v1 and v2 pods COEXIST (rolling update) with DIFFERENT pod names
@@ -11,7 +11,7 @@
 #     `version="default"` threshold, and the alert PRESERVES the real version=v3
 #     (group_left), so on-call sees which version is actually running.
 #
-# kube_pod_labels carries app.kubernetes.io/version → the (0a) join injects it.
+# kube_pod_labels carries app.kubernetes.io/version → the version join injects it.
 rule_files:
   - ../../rule-packs/rule-pack-kubernetes.yaml
 

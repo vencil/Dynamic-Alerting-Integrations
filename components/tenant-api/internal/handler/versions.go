@@ -1,7 +1,7 @@
 package handler
 
 // ============================================================
-// GET /api/v1/tenants/{id}/versions — ADR-024 §1–§2 (#716)
+// GET /api/v1/tenants/{id}/versions — ADR-102 §3 (#716)
 // ============================================================
 //
 // Version reconciliation for one tenant: which version thresholds the
@@ -65,7 +65,7 @@ type TenantVersionsResponse struct {
 // TenantVersions handles GET /api/v1/tenants/{id}/versions.
 //
 // @Summary     Reconcile a tenant's version-aware thresholds with its running versions
-// @Description Read-only (ADR-024, #716). Reports the version thresholds the
+// @Description Read-only (ADR-102, #716). Reports the version thresholds the
 // @Description exporter serves for the tenant (declared), the versions its
 // @Description pods run (observed), declared versions no pod runs (orphaned)
 // @Description and running versions without a threshold of their own

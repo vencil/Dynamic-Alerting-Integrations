@@ -39,7 +39,7 @@ func TestSettings_RowsAreWellFormed(t *testing.T) {
 		case !isNumeric(s.Type) && (s.Range != 0 || s.Max != 0):
 			t.Errorf("%s: a range on a non-numeric setting", name)
 		case s.Type == typeBool && s.Default != "false":
-			// Every switch defaults to the fail-closed false (ADR-034): an
+			// Every switch defaults to the fail-closed false (dev-rules §14): an
 			// unset or blank variable keeps it.
 			t.Errorf("%s: a bool setting must default to false", name)
 		}

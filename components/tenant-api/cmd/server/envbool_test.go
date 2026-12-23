@@ -11,7 +11,7 @@ import (
 
 // envBoolCase is one row of the parse contract. want/wantErr describe
 // parseEnvBool; flagRejects records what the command line does with the SAME
-// string, so the two columns can be compared row by row (#1599 / ADR-034).
+// string, so the two columns can be compared row by row (#1599 / dev-rules §14).
 type envBoolCase struct {
 	raw          string
 	want         bool
@@ -67,7 +67,7 @@ func TestParseEnvBoolContract(t *testing.T) {
 			got, err := parseEnvBool(tc.raw)
 			if tc.wantErr {
 				if err == nil {
-					t.Fatalf("parseEnvBool(%q) = (%v, nil); want an error — an unrecognized value must not resolve to a legal one (ADR-034)", tc.raw, got)
+					t.Fatalf("parseEnvBool(%q) = (%v, nil); want an error — an unrecognized value must not resolve to a legal one", tc.raw, got)
 				}
 				if got {
 					t.Fatalf("parseEnvBool(%q) returned true alongside its error; the bool must stay false on the error path", tc.raw)
@@ -149,9 +149,9 @@ func TestEnvBoolFatalOnUnparseable(t *testing.T) {
 	if err == nil {
 		t.Fatalf("TA_DEV_BYPASS_AUTH=ture exited 0; it must be fatal, not a silent false. Output:\n%s", out)
 	}
-	for _, want := range []string{"TA_DEV_BYPASS_AUTH", "ture", "ADR-034"} {
+	for _, want := range []string{"TA_DEV_BYPASS_AUTH", "ture", "decides whether a check runs"} {
 		if !strings.Contains(string(out), want) {
-			t.Errorf("fatal message does not mention %q — the operator needs the var name, the rejected value and the rule. Got:\n%s", want, out)
+			t.Errorf("fatal message does not mention %q — the operator needs the var name, the rejected value and the reason. Got:\n%s", want, out)
 		}
 	}
 }

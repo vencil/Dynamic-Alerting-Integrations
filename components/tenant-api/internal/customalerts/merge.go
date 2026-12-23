@@ -153,7 +153,7 @@ func valueNode(v any) *yaml.Node {
 // stringTypedContractFields are the recipe fields whose authored TEXT is
 // read as written and therefore MUST arrive as JSON strings (schema type:
 // string): quantile (#1017, enters the recipe_id slug) and objective
-// (ADR-031, read by the exporter's resolver and the custom-alert compiler,
+// (ADR-024 §11, read by the exporter's resolver and the custom-alert compiler,
 // both pkg/config, #3229). The map value is the example quoted in the violation message;
 // both come from the recipe contract (config.RecipeQuotedTextFields, #3229).
 var stringTypedContractFields, stringTypedContractFieldNames = config.RecipeQuotedTextFields()

@@ -449,6 +449,6 @@ tenants:
 
 - [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md)：conf.d/ 的目錄分層
 - [ADR-042](042-immutable-configmap-shards.md)：conf.d/ 怎麼交付到 Kubernetes
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.md)：`_custom_alerts` 與維度閾值
+- [ADR-024](024-version-aware-threshold-via-dimensional-label.md)：`_custom_alerts`；[ADR-102](102-version-aware-thresholds-via-a-version-label.md)：依版本分開的閾值
 - [ADR-038](038-unread-keys-judged-by-readers.md)：沒有讀取端讀的鍵怎麼判、`disable` 關掉什麼
 - [CLI 參考：da-guard](../cli-reference.md#guard)：finding 與 `not_served` 原因清單

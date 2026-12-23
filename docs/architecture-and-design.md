@@ -326,7 +326,7 @@ spec:
 
 > 版本歷史（v2.7.0 → v2.9.0 各版交付了什麼）見 [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md)；本節只談現況與前瞻。
 
-**現況（v2.9.0 已交付的能力骨幹）**：租戶自助告警（Custom Alerts、不寫 PromQL；平台 authored recipe，含宣告式 SLO burn-rate，[ADR-031](adr/031-slo-burn-rate-recipe.md)）+ 租戶聯邦（讀路徑 proxy + 2-tier policy + 金鑰輪替 + offboarding）+ 寫入平面單寫者韌性 + 平台日誌彙整。
+**現況（v2.9.0 已交付的能力骨幹）**：租戶自助告警（Custom Alerts、不寫 PromQL；平台 authored recipe，含宣告式 SLO burn-rate，[ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) §11）+ 租戶聯邦（讀路徑 proxy + 2-tier policy + 金鑰輪替 + offboarding）+ 寫入平面單寫者韌性 + 平台日誌彙整。
 
 **v2.10.0 規劃中**：租戶聯邦深化 × 反應式硬化延續。方向見 live milestone [v2.10.0](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/3)。
 
@@ -352,6 +352,7 @@ spec:
 |-----|------|------|
 | ADR-100 | [gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定](adr/100-gauge-ratio-recipe.md) | ✅ Accepted |
 | ADR-101 | [change recipe — gauge 在一段時間內的變化量，以差值或比例判定](adr/101-change-recipe.md) | ✅ Accepted |
+| ADR-102 | [版本感知閾值——同一個閾值以 version 標籤依版本分開，沒宣告的版本退回 default](adr/102-version-aware-thresholds-via-a-version-label.md) | ✅ Accepted |
 
 **tenant-api（300–399）**
 
@@ -379,16 +380,14 @@ spec:
 | ADR-021 | [租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束](adr/021-tenant-log-query-federation.md) | ✅ Accepted |
 | ADR-022 | [開發用驗證旁路的五層防線](adr/022-dev-auth-bypass-four-layer-containment.md) | ✅ Accepted |
 | ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](adr/023-write-plane-single-writer-invariant.md) | ✅ Accepted |
-| ADR-024 | [宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.md) | ✅ Accepted |
+| ADR-024 | [自訂告警引擎——租戶選 recipe、填參數，平台編成告警規則](adr/024-version-aware-threshold-via-dimensional-label.md) | ✅ Accepted |
 | ADR-025 | [告警平面自我存活性 — 讓告警系統能偵測自己的死亡](adr/025-alerting-plane-self-liveness.md) | ✅ Accepted |
 | ADR-026 | [計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口](adr/026-node-maintenance-liveness-suppression.md) | ✅ Accepted |
 | ADR-027 | [tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分](adr/027-tenant-api-caller-identity.md) | ✅ Accepted |
 | ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](adr/028-federation-revocation-tamper-evidence.md) | ✅ Accepted |
 | ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](adr/029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
 | ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](adr/030-decision-layer-migration-validation.md) | ✅ Accepted |
-| ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](adr/031-slo-burn-rate-recipe.md) | ✅ Accepted |
 | ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](adr/032-paired-interleaved-bench-measurement.md) | ✅ Accepted |
-| ADR-034 | [合法值不得同時當作無法辨識時的 fallback](adr/034-legal-value-as-fallback.md) | ✅ Accepted |
 | ADR-035 | [tenant id 合法字元集的單一來源](adr/035-tenant-id-single-source.md) | ✅ Accepted |
 | ADR-036 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](adr/036-single-parser-effective-config.md) | ✅ Accepted |
 | ADR-037 | [config-diff 改為比較渲染結果](adr/037-config-diff-compares-rendered-output.md) | ✅ Accepted |

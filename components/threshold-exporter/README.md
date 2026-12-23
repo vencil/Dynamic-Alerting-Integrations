@@ -98,7 +98,7 @@
 | `user_state_filter` | Gauge | 狀態型告警 filter 旗標（label: tenant / filter / severity） |
 | `user_silent_mode` | Gauge | silent mode 生效中（告警仍進 TSDB，只抑制通知；label: tenant / target_severity） |
 | `user_severity_dedup` | Gauge | 租戶開著 severity dedup（critical 觸發時抑制同租戶、同 `metric_group`、同叢集的 warning 通知）；只送 `mode="enable"`，設 `disable` 的租戶沒有序列（label: tenant / mode）。抑制本身是 route generator 產生的兩條 inhibit rule（告警帶 `da_cluster` 與不帶各一條），不讀這個指標 |
-| `user_slo_objective` | Gauge | 租戶在 `slo_burn_rate` 自訂告警宣告的 SLO 目標百分比；`objective: "disable"` 不發（labels: tenant / recipe_id；ADR-031） |
+| `user_slo_objective` | Gauge | 租戶在 `slo_burn_rate` 自訂告警宣告的 SLO 目標百分比；`objective: "disable"` 不發（labels: tenant / recipe_id；ADR-024 §11） |
 | `tenant_metadata_info` | Gauge | 租戶 `_metadata` 的資訊指標，值恆 1（labels: tenant / runbook_url / owner / tier）；Rule Pack 不 join 它，告警的 annotation 以固定的查詢樣板讀出（#3483） |
 | `tenant_expected_exporter` | Gauge | per-tenant exporter liveness 期望，值恆 1（labels: tenant / pack；逐叢集的條目 `kind@cluster` 多一個 `expected_cluster`，只寫 kind 的條目沒有這個 label；**僅對在 `_expected_exporters` 宣告 exporter kind 的租戶 emit**，每個條目一條）。`TenantExporterAbsent` anti-join 的左手邊（#869、#4097） |
 | `da_partition_owner` | Gauge | 共用資料庫的分區歸屬，值恆 1（labels: tenant（資料庫擁有者）/ db_name / tablespace / partition_tenant；**僅對在 `_partition_owners` 宣告分區、且整個值都被讀取的擁有者 emit**，每個條目一條）。Oracle、DB2 tablespace 規則以 `on(tenant, db_name, tablespace)` join 它，把該資料庫每台 instance 的序列移給 `partition_tenant`（#4391、#4581、[ADR-040](../../docs/adr/040-partition-owner-join.md)） |
@@ -245,7 +245,7 @@ tenants:
 | `absence` | metric 在窗口內消失（不需 threshold） |
 | `p99_latency` | p99 延遲超過閾值 |
 | `forecast` | 線性預測在 `horizon` 內會跨過閾值（容量耗盡預警） |
-| `slo_burn_rate` | SLO burn-rate：宣告 `objective` 即編譯出 fast(critical)/slow(warning) 雙檔多窗告警（需 `denominator_metric`；[ADR-031](../../docs/adr/031-slo-burn-rate-recipe.md)） |
+| `slo_burn_rate` | SLO burn-rate：宣告 `objective` 即編譯出 fast(critical)/slow(warning) 雙檔多窗告警（需 `denominator_metric`；[ADR-024](../../docs/adr/024-version-aware-threshold-via-dimensional-label.md) §11） |
 
 要點：
 
@@ -258,7 +258,7 @@ tenants:
 - 每租戶有 recipe 數量上限（成本護欄；`slo_burn_rate` 一條宣告展開 critical+warning 兩個 severity、計 2）。
 - 租戶跨多個叢集時，每個 recipe 逐叢集計算與比對，告警帶 `da_cluster`：`rate`、`ratio`、`slo_burn_rate` 的加總與比值只用各叢集自己的序列，不跨叢集合算。`absence` 例外，任一個叢集有該指標就算存在。閾值是整個租戶一組（[ADR-004](../../docs/adr/004-federation-central-exporter-first.md)）。
 
-> 用 portal 的 Recipe Builder 可用表單產生上面這段 YAML，不必手寫（`slo_burn_rate` 表單精靈規劃中，目前走 YAML）。完整 recipe 參數與生命週期見 [架構與設計](../../docs/architecture-and-design.md)、[ADR-024](../../docs/adr/024-version-aware-threshold-via-dimensional-label.md) 及 [ADR-031](../../docs/adr/031-slo-burn-rate-recipe.md)（slo_burn_rate）。
+> 用 portal 的 Recipe Builder 可用表單產生上面這段 YAML，不必手寫（`slo_burn_rate` 表單精靈規劃中，目前走 YAML）。完整 recipe 參數與生命週期見 [架構與設計](../../docs/architecture-and-design.md)、[ADR-024](../../docs/adr/024-version-aware-threshold-via-dimensional-label.md)（`slo_burn_rate` 見 §11）。
 
 ---
 

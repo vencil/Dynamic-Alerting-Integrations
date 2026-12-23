@@ -213,20 +213,20 @@ repos:
         # No `files:` filter on purpose: a marker can be added, moved or
         # deleted in any tracked file, and the check takes well under a second.
 
-      # --- ADR-034 mechanical enforcement: no hand-rolled env-to-bool parsers ---
-      # ADR-034 forbids a legal value from doubling as the fallback for an
+      # --- dev-rules §14, mechanical part: no hand-rolled env-to-bool parsers ---
+      # dev-rules §14 forbids a legal value from doubling as the fallback for an
       # unrecognized one WHEN that value decides whether a check runs. Its
       # second case study is envBool (#1599 / #1624): a homegrown truthy switch
       # that made a typo byte-identical to a deliberate opt-out on three
       # authorization/audit switches. This keeps that shape from coming back.
       # (b) class per lint-policy.md: diff-only scan, exemptions in lint-exemptions.toml.
       # ⚠️ Narrow by construction — it matches two single-line shapes, not every
-      # possible hand-rolled parser; ADR-034 records that limit rather than
+      # possible hand-rolled parser; dev-rules §14 records that limit rather than
       # claiming the rule is now mechanically guaranteed. Baseline at
       # introduction: ZERO matches (#1624 removed the only one), so its
       # self-test carries an anti-noop witness.
       - id: env-bool-parser-guard
-        name: "ADR-034: forbid hand-rolled env-to-bool parsers in Go"
+        name: "Forbid hand-rolled env-to-bool parsers in Go (dev-rules §14)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_env_bool_parsers.py --ci
         language: python
         files: '\.go$'
@@ -1486,7 +1486,7 @@ repos:
         # default HA topology (replicaCount=2, no leader-election) → alert never
         # fires. Checks the OPERATOR only (must be max); does NOT constrain by()
         # labels so dimensional thresholds (env/version/tablespace_re) keep their
-        # dimensions. Caught a ~2-month silent prod drift in 4 packs (ADR-024).
+        # dimensions. Caught a ~2-month silent prod drift in 4 packs.
 
       - id: single-writer-invariant
         name: "ADR-023: tenant-api write plane must stay single-writer (replicaCount=1 + strategy Recreate)"
@@ -1602,7 +1602,7 @@ repos:
         files: '^k8s/03-monitoring/(configmap-rules-.*\.ya?ml|deployment-prometheus\.yaml)$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
 
       - id: rulepack-configmap-drift
-        name: "ADR-024: configmap-rules-*.yaml must match rule-packs/ source (hard gate)"
+        name: "configmap-rules-*.yaml must match rule-packs/ source (hard gate)"
         # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
@@ -1829,7 +1829,7 @@ repos:
         # a bare metric="cpu" pattern would false-positive on it.
 
       - id: ksm-version-allowlist
-        name: "ADR-024: kube-state-metrics must allowlist app.kubernetes.io/version (tests/manual/rulepack-e2e)"
+        name: "ADR-102 §3: kube-state-metrics must allowlist app.kubernetes.io/version (tests/manual/rulepack-e2e)"
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ksm_version_allowlist.py --ci
@@ -1837,7 +1837,7 @@ repos:
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: '^k8s/.*kube-state-metrics.*\.ya?ml$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
-        # The kubernetes rule pack's (0a) version join needs
+        # The kubernetes rule pack's version join needs
         # kube_pod_labels{label_app_kubernetes_io_version}, which KSM emits only
         # with --metric-labels-allowlist=pods=[app.kubernetes.io/version]. Static
         # guard for the partial-misconfig (allowlist set to a DIFFERENT label) that
