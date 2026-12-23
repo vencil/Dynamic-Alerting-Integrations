@@ -430,7 +430,7 @@ func (forecastKind) metricSide(id string, sh customAlertShape, sel string) ([]si
 	return forecastRecords(id, sh, sel)
 }
 
-// sloBurnRateKind (ADR-031): the burn windows (1h/5m fast, 6h/30m slow) are
+// sloBurnRateKind (ADR-024 §11): the burn windows (1h/5m fast, 6h/30m slow) are
 // fixed recipe semantics — no window (a stray authored `window` is ignored,
 // like forecast). `objective` replaces `threshold`, and the severity fans out
 // per burn tier.
@@ -486,8 +486,8 @@ func (sloBurnRateKind) core(id string, sh customAlertShape, sev, _ string) (orde
 }
 
 // alertLabels: metric_group (so Severity Dedup's inhibit matches fast+slow
-// firing together) and slo_burn (the storm fan-out discriminator, ADR-031
-// guardrail #3).
+// firing together) and slo_burn (the storm fan-out discriminator, ADR-024 §11
+// infrastructure-wide outages).
 func (sloBurnRateKind) alertLabels() []orderedKV {
 	return []orderedKV{{"metric_group", "slo_{{ $labels.name }}"}, {"slo_burn", "true"}}
 }

@@ -1,11 +1,11 @@
 package config
 
-// truncation_test.go — deterministic cardinality-cap truncation (ADR-024 §Consequences).
+// truncation_test.go — deterministic cardinality-cap truncation (ADR-102 §Consequences).
 //
 // The per-tenant cardinality cap in Resolve truncates a tenant's
 // resolved-threshold slice when it exceeds max_metrics_per_tenant. The slice
 // is built by iterating Go maps (Defaults + tenant overrides), whose order is
-// randomized per process. Before ADR-024 the truncation kept whatever subset
+// randomized per process. Before ADR-102 the truncation kept whatever subset
 // happened to be appended first → an over-cap tenant lost a DIFFERENT subset
 // on every scrape → surviving alert series flapped (Prometheus alert flapping
 // + PagerDuty repeat-fire). These tests pin the fix: truncation now sorts the

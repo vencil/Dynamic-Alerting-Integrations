@@ -109,7 +109,7 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 ## 相關
 
 - [ADR-024](024-version-aware-threshold-via-dimensional-label.md) —— 自訂告警、recipe 契約、§10 磁碟與 PVC 告警
-- [ADR-031](031-slo-burn-rate-recipe.md) —— 另一個 recipe 的同類決策（新 recipe、宣告形狀、護欄）
+- [ADR-024](024-version-aware-threshold-via-dimensional-label.md) §11 —— 另一個 recipe 的同類決策（新 recipe、宣告形狀、護欄）
 - [自訂規則治理 §8](../custom-rule-governance.md) —— 多實例語意（`per_instance_any`／`tenant_total`）
 - [`rule-packs/recipes/gauge_ratio.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/gauge_ratio.yaml) —— recipe 的人讀契約
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) —— 功能追蹤

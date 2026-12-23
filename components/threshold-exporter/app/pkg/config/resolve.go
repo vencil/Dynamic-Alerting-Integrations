@@ -13,7 +13,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/receiverspec"
 )
 
-// --- ADR-024 Version-Aware Threshold: dimensional `version` label guard ---
+// --- ADR-102 Version-Aware Threshold: dimensional `version` label guard ---
 //
 // versionLabelPattern is the baseline charset for a `version` dimensional
 // label value. It is INTENTIONALLY pilot-calibratable: real
@@ -49,7 +49,7 @@ type ResolveStats struct {
 	// gauge simply doesn't emit for them, mirroring the ConstMetric
 	// per-scrape pattern of da_custom_alert_parse_errors).
 	PerTenantDeprecatedKeys map[string]int
-	// ADR-031: raw slo_burn_rate objectives (percentage) carried out of resolve
+	// ADR-024 §11: raw slo_burn_rate objectives (percentage) carried out of resolve
 	// time for the user_slo_objective{tenant, recipe_id} gauge. One entry per
 	// valid slo declaration; objective:"disable" contributes none (data-plane
 	// opt-out, matching its absent user_threshold rows).
@@ -203,7 +203,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 	// da_custom_alert_parse_errors gauge (fail-loud — a bad declaration is
 	// dropped but never silent: the gauge surfaces it for an operational alert).
 	perTenantCustomAlertErrors := make(map[string]int, len(c.Tenants))
-	// ADR-031: slo_burn_rate objectives for the user_slo_objective gauge.
+	// ADR-024 §11: slo_burn_rate objectives for the user_slo_objective gauge.
 	var sloObjectives []ResolvedSloObjective
 	// per-tenant deprecated-spelling counts for the
 	// da_config_deprecated_keys gauge (only tenants with >=1 entry appear).
@@ -307,7 +307,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 		overflow := 0
 		if limit > 0 && count > limit {
 			overflow = count - limit
-			// Deterministic truncation (ADR-024 §Consequences: series-cap
+			// Deterministic truncation (ADR-102 §Consequences: series-cap
 			// truncation must be stable). The slice order above
 			// reflects Go map iteration over Defaults/overrides, which is
 			// randomized per process — so without sorting, an over-cap tenant
@@ -333,7 +333,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 			*keyed = pairs.finish(*keyed, result[startIdx:])
 		}
 
-		// ADR-031: keep the user_slo_objective gauge aligned with the
+		// ADR-024 §11: keep the user_slo_objective gauge aligned with the
 		// truncated threshold rows. caObjs was collected BEFORE the
 		// cardinality cut above, so for an over-cap tenant an slo shape whose
 		// user_threshold rows were just truncated away would still publish
@@ -1191,7 +1191,7 @@ func (c *ThresholdConfig) appendDimensionalRow(rows []ResolvedThreshold, tenant,
 
 // truncationSortKey produces a deterministic ordering key for one tenant's
 // resolved thresholds, used to make the per-tenant cardinality-cap truncation
-// in Resolve stable across scrapes (ADR-024 §Consequences).
+// in Resolve stable across scrapes (ADR-102 §Consequences).
 //
 // Two-tier contract:
 //   - Tier "0" (sorts first → protected, kept under the cap): thresholds with
@@ -1785,7 +1785,7 @@ type KeyValidation struct {
 	Notices []string       // advisory channel: #1231 deprecation notices, ratcheted reserved values; MUST never block a write
 	Values  []ValueFinding // the Errors entries about a reserved or threshold value, for Ratchet
 	// KeyChecks is, one record each, the Errors entries about a dimensional
-	// key's `version` label (ADR-024 §1) and the Notices about a retired
+	// key's `version` label (ADR-102 §1) and the Notices about a retired
 	// key spelling — each entry is its record's Message: the two key
 	// checks da-guard served-values hands the CI readers (key_checks), which
 	// no longer judge keys themselves (ADR-038 §11).
@@ -2113,7 +2113,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 				}
 			}
 
-			// A dimensional key's `version` label (ADR-024 §1) is a value
+			// A dimensional key's `version` label (ADR-102 §1) is a value
 			// check, judged whatever the base.
 			if shape == shapeDimensional {
 				_, customLabels, regexLabels := parseKeyWithLabels(canonKey)
@@ -2152,7 +2152,7 @@ const unknownProfileSentence = "references a profile that is not defined under t
 
 // validateVersionLabel enforces the rules on a dimensional `version` label
 // found in a tenant key: a documented charset, no reserved values (empty /
-// literal "default", reserved for the fallback by ADR-024 §1), and exact
+// literal "default", reserved for the fallback by ADR-102 §1), and exact
 // (non-regex) selectors. key is the key as written, canon its canonical
 // spelling, which custom / regex were parsed from. It returns one KeyCheck
 // per violation, whose Message rides KeyValidation.Errors; the actual

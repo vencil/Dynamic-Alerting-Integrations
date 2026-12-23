@@ -1080,7 +1080,7 @@ def _build_custom_alert_routes(tenant_names: list[str] | None = None,
          so without an earlier `continue: false` custom route, tenant custom alerts
          would leak into the platform NOC receiver (defeating the isolation gate).
 
-    #1092 0-pre (ADR-031 hard prerequisite): when *tenant_names* is provided,
+    #1092 0-pre (ADR-024 §6): when *tenant_names* is provided,
     the isolation route additionally carries per-tenant child routes — one per
     tenant, sorted — each pointing at the EXISTING ``tenant-<name>`` receiver
     (the compiled `_routing` product, defaults/profile inheritance included).

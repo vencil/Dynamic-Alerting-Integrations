@@ -111,7 +111,7 @@ function recipeSpec(recipe) {
 }
 
 /* A recipe the form cannot fully render (one of its required fields is not a
- * form field — e.g. slo_burn_rate's objective, ADR-031) has no form support:
+ * form field — e.g. slo_burn_rate's objective, ADR-024 §11) has no form support:
  * rendering the generic skeleton for it would be a dead end, so the builder
  * disables the option for NEW alerts and shows a YAML-only callout (an
  * existing declaration loaded via initialValue keeps its option selectable so

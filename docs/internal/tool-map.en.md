@@ -210,7 +210,7 @@ lang: en
 | `check_jsx_linecount.py` | Flag portal JSX files grown too large to audit (issue #152). |
 | `check_jsx_loader_compat.py` | Detect JSX-loader-incompatible module syntax (named exports / non-allowlist imports / require() calls). |
 | `check_k8s_manifests.py` | Container/k8s IaC SAST, Layer 4 (raw k8s manifests). |
-| `check_ksm_version_allowlist.py` | KSM version-allowlist invariant lint (ADR-024 partial-misconfig defense). |
+| `check_ksm_version_allowlist.py` | KSM version-allowlist invariant lint (ADR-102 partial-misconfig defense). |
 | `check_leftouterjoin_enrichment.py` | Tenant metadata reaches alerts through annotations only, never a join (#3483). |
 | `check_lint_exemptions.py` | every entry of lint-exemptions.toml still means something (#4887). |
 | `check_lint_toolchain_fit.py` | meta-lint: stop reinventing ESLint/stylelint. |

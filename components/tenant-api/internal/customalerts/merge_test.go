@@ -262,7 +262,7 @@ func TestStringTypedFieldViolations(t *testing.T) {
 		{"only the offending recipe flagged, with its index", []map[string]any{
 			{"recipe": "p99_latency", "name": "fine", "quantile": "0.95"},
 			{"recipe": "p99_latency", "name": "oops", "quantile": float64(0.95)}}, 1},
-		// ADR-031: objective joins the string-typed contract fields — same
+		// ADR-024 §11: objective joins the string-typed contract fields — same
 		// #1017 class (its text is parsed independently by Go + Python).
 		{"string objective passes", []map[string]any{
 			{"recipe": "slo_burn_rate", "name": "ok", "objective": "99.9"}}, 0},

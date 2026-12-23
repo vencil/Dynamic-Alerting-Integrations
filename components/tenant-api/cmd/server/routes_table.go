@@ -169,7 +169,7 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// ADR-024 §3: metric discovery catalog for recipe authoring; a
 		// read-only Prometheus proxy.
 		{Method: http.MethodGet, Mount: tenant, Path: "/metrics", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(handler.DiscoverQuery, handler.DiscoverMetrics(deps))},
-		// ADR-024 §1–§2: version reconciliation — are this tenant's version
+		// ADR-102 §3: version reconciliation — are this tenant's version
 		// thresholds in effect, which are orphaned / missing. A read-only
 		// Prometheus probe on its own route, so /effective's disk read gains
 		// no external dependency.

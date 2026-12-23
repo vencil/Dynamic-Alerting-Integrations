@@ -201,7 +201,7 @@ Prometheus 規則比對的是「序列」（series，帶標籤的時間序列）
 
 ## 相關文件
 
-- [ADR-024：版本感知閾值 + 自訂告警](../adr/024-version-aware-threshold-via-dimensional-label.md) — recipe 引擎本身；本設計是它的「填完即確認」最後一哩。
+- [ADR-024：自訂告警引擎](../adr/024-version-aware-threshold-via-dimensional-label.md) — recipe 引擎本身；本設計是它的「填完即確認」最後一哩。
 - [ADR-024 §5](../adr/024-version-aware-threshold-via-dimensional-label.md) — 正式環境核心 image 不打包 `promtool` 的決定，也是預覽走獨立服務的理由之一。
 - [Runtime Canary 設計](./runtime-canary.md) — 同樣是「設計就緒、部署延後」的姊妹設計。
 - `scripts/tools/ops/backtest_threshold.py` — 扁平閾值的評估引擎；本次補上遇 recipe 的明確提示。

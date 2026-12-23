@@ -143,7 +143,7 @@ def test_check_compares_a_yml_pack_and_names_an_undeclared_yaml(tmp_path, monkey
 
 
 def test_pack_filter_scopes_to_one(tmp_path, monkeypatch):
-    """--pack restricts (re)generation to named pack(s) — ADR-024 pilot scoping.
+    """--pack restricts (re)generation to named pack(s).
 
     A pilot must regenerate ONLY its pack without disturbing deferred packs.
     """

@@ -108,7 +108,7 @@ tenants:
       # lookback = max(2·horizon, 1h). `for: 30m` requires the prediction to
       # persist, smoothing transient slope flips.
       # group_by: [persistentvolumeclaim] evaluates EACH PVC separately (ADR-024
-      # §Addendum), so a small nearly-full volume fires even when a large empty one
+      # §10), so a small nearly-full volume fires even when a large empty one
       # would hide it in a by(tenant) sum. Disk-fill REQUIRES PVCs backed by a CSI
       # driver that implements NodeGetVolumeStats (most cloud CSI do; kind's default
       # local-path does not) — see the recipe catalog / BYO integration precondition.
@@ -122,7 +122,7 @@ tenants:
         for: 30m
         group_by: [persistentvolumeclaim]
 
-      # slo_burn_rate (ADR-031): ONE declaration → multi-window burn-rate pair.
+      # slo_burn_rate (ADR-024 §11): ONE declaration → multi-window burn-rate pair.
       # `objective` REPLACES `threshold` (severity is fixed by the recipe:
       # fast burn → critical page, slow burn → warning ticket — this single
       # declaration counts as 2 toward the own-recipe cap because it IS two

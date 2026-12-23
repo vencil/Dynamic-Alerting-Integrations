@@ -321,7 +321,7 @@ func (c *Collector) collectDeprecatedKeys(ch chan<- prometheus.Metric, deprecate
 	}
 }
 
-// collectSloObjectives emits user_slo_objective (ADR-031): the raw SLO target
+// collectSloObjectives emits user_slo_objective (ADR-024 §11): the raw SLO target
 // percentage a tenant declared on each slo_burn_rate custom alert. The derived
 // per-severity burn thresholds ride user_threshold{component="custom"}; this
 // gauge echoes the tenant's INPUT so dashboards/rules can display or join the
@@ -331,7 +331,7 @@ func (c *Collector) collectDeprecatedKeys(ch chan<- prometheus.Metric, deprecate
 func (c *Collector) collectSloObjectives(ch chan<- prometheus.Metric, objectives []config.ResolvedSloObjective) {
 	sloDesc := prometheus.NewDesc(
 		"user_slo_objective",
-		"Tenant-declared SLO objective percentage for a slo_burn_rate custom alert (ADR-031). One series per active declaration; objective:\"disable\" emits none.",
+		"Tenant-declared SLO objective percentage for a slo_burn_rate custom alert (ADR-024 §11). One series per active declaration; objective:\"disable\" emits none.",
 		[]string{"tenant", "recipe_id"},
 		nil,
 	)
