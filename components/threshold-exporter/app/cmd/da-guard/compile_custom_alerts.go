@@ -12,16 +12,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"reflect"
 	"sort"
 	"time"
 
+	"github.com/vencil/threshold-exporter/internal/parser"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
 const (
 	compileCustomAlertsCmd    = "compile-custom-alerts"
-	compileCustomAlertsSchema = "da-guard.compile-custom-alerts/v2"
+	compileCustomAlertsSchema = "da-guard.compile-custom-alerts/v3"
 )
 
 // recipeStatus is config.RecipeStatus; a test swaps it to see a contract
@@ -66,11 +66,11 @@ type compileCustomAlertsDoc struct {
 	Semantics       int    `json:"semantics"`
 	// Groups: the pack's `groups:` list, in pack order.
 	Groups any `json:"groups"`
-	Shapes int `json:"shapes"`
-	// Declarations: {recorded name: comment text} — the comment the
-	// serialiser writes directly above that rule
-	// (config.CustomAlertPack.Declarations).
-	Declarations map[string]string `json:"declarations"`
+	// RulesYAML: the same groups as the rule file Prometheus loads
+	// (config.CustomAlertPack.RulesYAML), the one serialisation: the caller
+	// writes it below its own header and never dumps Groups itself.
+	RulesYAML string `json:"rules_yaml"`
+	Shapes    int    `json:"shapes"`
 	// NotCompiled: entries the exporter does not serve (rejected,
 	// duplicate) — no rule, and the caller names each.
 	NotCompiled []notCompiledEntry `json:"not_compiled"`
@@ -83,6 +83,105 @@ type compileCustomAlertsDoc struct {
 	ParseFailed []string      `json:"parse_failed"`
 	Skipped     []skippedFile `json:"skipped"`
 	Unreadable  []skippedFile `json:"unreadable"`
+}
+
+// compiledCustomAlerts is a tree's rule pack and what the caller must say
+// beside it: the entries that got no rule, and the lifecycle notices.
+type compiledCustomAlerts struct {
+	pack        config.CustomAlertPack
+	notCompiled []notCompiledEntry
+	blockErrors map[string]string
+	lifecycle   []lifecycleUse
+}
+
+// compileServedCustomAlerts compiles the pack of a loaded tree: what
+// compile-custom-alerts prints and confd-split writes beside the shards.
+func compileServedCustomAlerts(cfg *config.ThresholdConfig, written map[string]map[string]string,
+	at time.Time) (compiledCustomAlerts, error) {
+	out := compiledCustomAlerts{
+		notCompiled: []notCompiledEntry{},
+		blockErrors: map[string]string{},
+		lifecycle:   []lifecycleUse{},
+	}
+	// A tree /metrics cannot be gathered for serves no tenant anything —
+	// the same verdict the guard's metrics_not_gatherable finding and
+	// served-values give (over every schedule cut, so it does not depend
+	// on when this runs). A pack compiled from it would describe rows the
+	// exporter never serves.
+	name := func(tenant, key string) string { return config.WrittenKey(written[tenant], key) }
+	if v := gatherVerdict(cfg, at, name); v != "" {
+		return out, fmt.Errorf("/metrics cannot be gathered for this tree, so the exporter serves "+
+			"none of its custom alerts: %s", v)
+	}
+	names := make([]string, 0, len(cfg.Tenants))
+	for t := range cfg.Tenants {
+		names = append(names, t)
+	}
+	sort.Strings(names)
+	var tenants []config.TenantCustomAlerts
+	lifecycle := map[[2]string]map[string]bool{}
+	for _, t := range names {
+		entries, blockErr := config.CustomAlertEntries(t, cfg.Tenants[t])
+		if blockErr != "" {
+			out.blockErrors[t] = blockErr
+		}
+		for _, e := range entries {
+			switch e.Status {
+			case config.CustomAlertServed, config.CustomAlertDisabled:
+				if st := recipeStatus(e.Spec.Recipe); st != "" && st != "active" {
+					k := [2]string{st, e.Spec.Recipe}
+					if lifecycle[k] == nil {
+						lifecycle[k] = map[string]bool{}
+					}
+					lifecycle[k][t] = true
+				}
+			default:
+				nc := notCompiledEntry{
+					Tenant: t, Index: e.Index, Name: e.Spec.Name, Status: e.Status, Reason: e.Reason}
+				if e.Unsupported {
+					nc.Unsupported, nc.Recipe, nc.Metric = true, e.Spec.Recipe, e.Spec.Metric
+				}
+				out.notCompiled = append(out.notCompiled, nc)
+			}
+		}
+		tenants = append(tenants, config.TenantCustomAlerts{Tenant: t, Entries: entries})
+	}
+	pack, err := config.CompileCustomAlertPack(tenants)
+	if err != nil {
+		return out, err
+	}
+	// Prometheus refuses a whole rule file for one expr it cannot parse, and
+	// with it the platform's own rules on the next start. The entries are
+	// judged before they compile; this is the answer to one that passed and
+	// still compiles to no PromQL, and it names the rule.
+	if err := pack.EachExpr(func(rule, expr string) error {
+		if err := parser.ValidateStrictPromQL(expr); err != nil {
+			return fmt.Errorf("compiled rule %q is no PromQL Prometheus parses: %w", rule, err)
+		}
+		return nil
+	}); err != nil {
+		return out, err
+	}
+	out.pack = pack
+	keys := make([][2]string, 0, len(lifecycle))
+	for k := range lifecycle {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i][0] != keys[j][0] {
+			return keys[i][0] < keys[j][0]
+		}
+		return keys[i][1] < keys[j][1]
+	})
+	for _, k := range keys {
+		ts := make([]string, 0, len(lifecycle[k]))
+		for t := range lifecycle[k] {
+			ts = append(ts, t)
+		}
+		sort.Strings(ts)
+		out.lifecycle = append(out.lifecycle, lifecycleUse{Recipe: k[1], Status: k[0], Tenants: ts})
+	}
+	return out, nil
 }
 
 func parseCompileCustomAlertsFlags(args []string, errOut io.Writer) (string, error) {
@@ -145,7 +244,7 @@ func compileCustomAlertsAt(c *cmdCtx, args []string, at time.Time) int {
 		CompilerVersion: Version,
 		Semantics:       config.CustomAlertSemantics,
 		Groups:          []any{},
-		Declarations:    map[string]string{},
+		RulesYAML:       config.EmptyRulesYAML,
 		NotCompiled:     []notCompiledEntry{},
 		BlockErrors:     map[string]string{},
 		Lifecycle:       []lifecycleUse{},
@@ -161,78 +260,19 @@ func compileCustomAlertsAt(c *cmdCtx, args []string, at time.Time) int {
 	}
 
 	if !allUnreadable {
-		// A tree /metrics cannot be gathered for serves no tenant anything —
-		// the same verdict the guard's metrics_not_gatherable finding and
-		// served-values give (over every schedule cut, so it does not depend
-		// on when this runs). A pack compiled from it would describe rows the
-		// exporter never serves.
-		name := func(tenant, key string) string { return config.WrittenKey(written[tenant], key) }
-		if v := gatherVerdict(cfg, at, name); v != "" {
-			return fail(fmt.Errorf("/metrics cannot be gathered for this tree, so the exporter serves "+
-				"none of its custom alerts: %s", v))
-		}
-		names := make([]string, 0, len(cfg.Tenants))
-		for t := range cfg.Tenants {
-			names = append(names, t)
-		}
-		sort.Strings(names)
-		var tenants []config.TenantCustomAlerts
-		lifecycle := map[[2]string]map[string]bool{}
-		for _, t := range names {
-			entries, blockErr := config.CustomAlertEntries(t, cfg.Tenants[t])
-			if blockErr != "" {
-				doc.BlockErrors[t] = blockErr
-			}
-			for _, e := range entries {
-				switch e.Status {
-				case config.CustomAlertServed, config.CustomAlertDisabled:
-					if st := recipeStatus(e.Spec.Recipe); st != "" && st != "active" {
-						k := [2]string{st, e.Spec.Recipe}
-						if lifecycle[k] == nil {
-							lifecycle[k] = map[string]bool{}
-						}
-						lifecycle[k][t] = true
-					}
-				default:
-					nc := notCompiledEntry{
-						Tenant: t, Index: e.Index, Name: e.Spec.Name, Status: e.Status, Reason: e.Reason}
-					if e.Unsupported {
-						nc.Unsupported, nc.Recipe, nc.Metric = true, e.Spec.Recipe, e.Spec.Metric
-					}
-					doc.NotCompiled = append(doc.NotCompiled, nc)
-				}
-			}
-			tenants = append(tenants, config.TenantCustomAlerts{Tenant: t, Entries: entries})
-		}
-		pack, err := config.CompileCustomAlertPack(tenants)
+		got, err := compileServedCustomAlerts(cfg, written, at)
 		if err != nil {
 			return fail(err)
 		}
-		doc.Groups, doc.Shapes = pack.Groups, pack.Shapes
-		for name, text := range pack.Declarations {
-			doc.Declarations[name] = text
+		rules, err := got.pack.RulesYAML()
+		if err != nil {
+			return fail(err)
 		}
-		if doc.Groups == nil || reflect.ValueOf(pack.Groups).Len() == 0 {
-			doc.Groups = []any{}
+		doc.RulesYAML, doc.Shapes = string(rules), got.pack.Shapes
+		if len(got.pack.Groups) > 0 {
+			doc.Groups = got.pack.Groups
 		}
-		keys := make([][2]string, 0, len(lifecycle))
-		for k := range lifecycle {
-			keys = append(keys, k)
-		}
-		sort.Slice(keys, func(i, j int) bool {
-			if keys[i][0] != keys[j][0] {
-				return keys[i][0] < keys[j][0]
-			}
-			return keys[i][1] < keys[j][1]
-		})
-		for _, k := range keys {
-			ts := make([]string, 0, len(lifecycle[k]))
-			for t := range lifecycle[k] {
-				ts = append(ts, t)
-			}
-			sort.Strings(ts)
-			doc.Lifecycle = append(doc.Lifecycle, lifecycleUse{Recipe: k[1], Status: k[0], Tenants: ts})
-		}
+		doc.NotCompiled, doc.BlockErrors, doc.Lifecycle = got.notCompiled, got.blockErrors, got.lifecycle
 	}
 
 	// Not HTML-escaped: `<`, `>`, `&` in every expr would be escaped, which a

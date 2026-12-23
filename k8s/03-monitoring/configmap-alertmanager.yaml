@@ -281,7 +281,7 @@ data:
 
       # v2.9.0 #741 S7/S8: per-recipe Custom Alert silent mode.
       # The CustomRecipeSilent sentinel (severity=none, emitted once per silent
-      # (tenant,name) by rule-pack-custom-alerts.yaml) suppresses THAT recipe's
+      # (tenant,name) by the compiled custom-alert rules) suppresses THAT recipe's
       # notification while Prometheus keeps evaluating it — a dashboard-only
       # ALERTS series. equal:[tenant,name] scopes suppression to the exact recipe,
       # so a page-mode recipe of the same vectorized shape still notifies.

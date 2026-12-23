@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile Custom Alert recipes → rule-packs/rule-pack-custom-alerts.yaml.
+"""Compile Custom Alert recipes → rule-packs/recipes/examples/rule-pack-custom-alerts.yaml.
 
 ADR-105 §3 (#741). ONE vectorised `group_left` rule set per
 shape (rule count = shape count, NOT per-tenant fan-out — preserves the
@@ -8,30 +8,29 @@ rule-pack O(M) invariant). Tenants never write PromQL.
 The pack is the exporter's, not this script's (#3229): `da-guard
 compile-custom-alerts` judges every tenant's `_custom_alerts` as the exporter
 serves it (the entries served-values lists), computes each recipe_id, and
-emits the rules — the served entries plus the switched-off ones (a rule ready
-for when the tenant switches one back on). This script runs it
-(`_lib_tenant_values.load_custom_alert_pack`), serialises the pack, and owns
-the I/O guards below. An entry the exporter does not serve gets no rule and a
+emits the rules, as the rule file's text — the served entries plus the
+switched-off ones (a rule ready for when the tenant switches one back on).
+This script runs it (`_lib_tenant_values.load_custom_alert_pack`), writes that
+text below a header, and owns the I/O guards below. An entry the exporter does not serve gets no rule and a
 stderr line. da-guard is required (`$DA_GUARD_BINARY`, or `da-guard` on PATH;
 `scripts/ops/with_da_binaries.sh` builds one); without it, exit 2.
 
-The generated pack flows through the EXISTING fan-out unchanged (both glob
-`rule-pack-*.yaml`): generate_rulepack_configmaps.py → configmap, and
-operator_generate.py → PrometheusRule CRD.
+A pack named `rule-pack-*.yaml` in the directory operator_generate.py reads
+becomes a PrometheusRule. A ConfigMap deployment does not need this script:
+`da-guard confd-split --custom-alert-rules configmap` (`make configmap-assemble`)
+writes the rules of the conf.d it splits.
 
-Source of declarations (`--config-dir`): defaults to the LIVE exporter tree
-`components/threshold-exporter/config/conf.d` — the same canonical source every
-gate (Makefile `custom-alerts-compile*` / pre-commit / CI) pins explicitly, and
-the tree the committed pack is compiled from. The source MUST be the
-conf.d the exporter serves, or recipe_id will not match emit. The docs example
-tree (`rule-packs/recipes/examples/conf.d/`) stays reachable via `--config-dir`.
+Source of declarations (`--config-dir`): defaults to the example tree
+`rule-packs/recipes/examples/conf.d`, whose compiled pack beside it is what the
+rule lints and promtool tests of this repo read (nothing deploys it; #5097). For
+a deployment the source MUST be the conf.d the exporter serves, or recipe_id
+will not match emit.
 
 Destination (`--out`): **required to write** (#1582). It is NOT derived from
 `--config-dir` — the default below is anchored on the repository — so a compile of
-some other tree used to land on this repo's shipped pack. Measured on the example
-tree named above: 7016 -> 42302 bytes, 11 rules -> 65, at rc=0. It is not silent —
-the write prints `_net_rule_change_note`, which names all 8 rules it removed — but
-nothing about it is blocking, and `cwd` isolation does not help either because the
+some other tree used to land on this repo's committed pack at rc=0. The write
+prints `_net_rule_change_note`, which names every rule it removed, but nothing
+about it is blocking, and `cwd` isolation does not help either because the
 default is `__file__`-anchored. `--check` still defaults: it compares, not writes.
 
 `--check` regenerates in memory and SEMANTICALLY compares against the committed
@@ -76,8 +75,6 @@ import sys
 from pathlib import Path
 from typing import List
 
-import yaml
-
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
@@ -100,8 +97,8 @@ except Exception:  # pragma: no cover
 import _lib_tenant_values as tv  # noqa: E402
 
 
-DEFAULT_CONFIG_REL = "components/threshold-exporter/config/conf.d"
-OUT_REL = "rule-packs/rule-pack-custom-alerts.yaml"
+DEFAULT_CONFIG_REL = "rule-packs/recipes/examples/conf.d"
+OUT_REL = "rule-packs/recipes/examples/rule-pack-custom-alerts.yaml"
 
 
 #: #4225: outside a scripts/tools tree — the da-tools image — the command a
@@ -119,18 +116,6 @@ def _repo_root() -> "Path | None":
     ``build_pack`` / ``_render`` and never ``main``.
     """
     return find_project_root(_THIS_DIR)
-
-
-class _BlockDumper(yaml.SafeDumper):
-    """Emit multiline strings as `|` block scalars for readable PromQL exprs."""
-
-
-def _str_representer(dumper: yaml.Dumper, data: str):
-    style = "|" if "\n" in data else None
-    return dumper.represent_scalar("tag:yaml.org,2002:str", data, style=style)
-
-
-_BlockDumper.add_representer(str, _str_representer)
 
 
 def build_pack(config_dir, binary=None, timeout=tv.DEFAULT_TIMEOUT) -> "tv.CustomAlertPack":
@@ -181,30 +166,6 @@ def lifecycle_notices(lifecycle) -> List[str]:
     return notices
 
 
-_RECORD_LINE = re.compile(r"^(?P<indent>\s*)- record: (?P<name>\S+)$")
-
-
-def _with_declarations(body: str, declarations: "dict[str, str]") -> str:
-    """*body* with each declaration as a comment line directly above the rule
-    it names — where check_cluster_identity.py reads a
-    `# da_cluster: tenant-wide …` declaration (a rule has no field for one).
-    A declaration naming a rule the pack does not record is an error: it
-    would otherwise be dropped without a word."""
-    if not declarations:
-        return body
-    out, placed = [], set()
-    for line in body.split("\n"):
-        m = _RECORD_LINE.match(line)
-        if m and m["name"] in declarations:
-            out.append(f"{m['indent']}# {declarations[m['name']]}")
-            placed.add(m["name"])
-        out.append(line)
-    missing = sorted(set(declarations) - placed)
-    if missing:
-        raise ValueError(f"declaration(s) for rule(s) the pack does not record: {missing}")
-    return "\n".join(out)
-
-
 # The pack's header records what compiled it (#4276 follow-up): a recipe_id
 # names a shape, not the rules compiled from it, so a pack an older da-tools
 # compiled keeps that compiler's meaning with nothing else in it to say so.
@@ -216,13 +177,12 @@ _COMPILER_LINE = re.compile(r"# Compiler: da-guard (?P<version>\S+)")
 _SEMANTICS_LINE = re.compile(r"# Custom-alert semantics: (?P<level>\d+)(?: .*)?")
 
 
-def _render(groups: List[dict], regenerate: str = "make custom-alerts-compile",
-            declarations: "dict[str, str] | None" = None,
+def _render(rules_yaml: str, regenerate: str = "make custom-alerts-compile",
             compiler: "tuple[str, int] | None" = None) -> str:
-    """The pack as written: header + groups. *regenerate* is the command the
-    header tells a reader to run (`_regenerate_command`): the shipped pack's
+    """The pack as written: header + *rules_yaml*, da-guard's own text of the
+    groups (`tv.CustomAlertPack.rules_yaml`). *regenerate* is the command the
+    header tells a reader to run (`_regenerate_command`): the committed pack's
     make target by default, another file's own command otherwise (#3679).
-    *declarations* is the pack's `declarations` (`_with_declarations`).
     *compiler* is (da-guard version, semantics level) as da-guard reported
     them; None (a preview's scratch pack) writes no such lines."""
     header = (
@@ -241,12 +201,7 @@ def _render(groups: List[dict], regenerate: str = "make custom-alerts-compile",
             f"compiler's level; its rules carry an older meaning)\n"
         )
     header += "# ============================================================\n"
-    body = yaml.dump(
-        {"groups": groups},
-        Dumper=_BlockDumper,
-        sort_keys=False, default_flow_style=False, allow_unicode=True, width=10_000,
-    )
-    return header + _with_declarations(body, declarations or {})
+    return header + rules_yaml
 
 
 def _committed_rules(out_path: Path) -> dict:
@@ -476,7 +431,7 @@ def _rerun_command(args) -> str:
     # ⚠️ Measured, and it is why this branch exists: an earlier version of this change
     # filled the third case in with the repo default "so the reader can see which pack
     # they are about to empty". Blind review pasted the resulting line verbatim —
-    # rc=0, shipped pack 7016 -> 447 bytes. Before that version the line carried no
+    # rc=0, committed pack 7016 -> 447 bytes. Before that version the line carried no
     # `--out` at all and the new write gate refused it; naming the default converted a
     # command the gate would have BLOCKED into one that works and destroys.
     if args.out:
@@ -508,7 +463,7 @@ def _regenerate_command(out_path: Path, config_dir: Path, repo: "Path | None") -
     ⛔ THE COMPARED FILE DECIDES, NOT THE SHIPPED ONE. `--check --out X` compares
     against X (the runtime canary's compiled bundle is one), and telling that
     reader to run `make custom-alerts-compile` rewrites a different file and
-    leaves X red. The shipped pack keeps its documented make target.
+    leaves X red. The committed pack keeps its documented make target.
 
     ⛔ DERIVED FROM THE RESOLVED PATHS, NEVER FROM HOW THEY WERE SPELLED. The
     header is part of the file `--check` compares byte for byte, and the writer
@@ -537,7 +492,7 @@ def _regenerate_command(out_path: Path, config_dir: Path, repo: "Path | None") -
 
 def _header_command(out_path: Path, config_dir: Path, repo: "Path | None") -> str:
     """The command the pack's header names: `_regenerate_command` when both
-    paths are in the repo (the shipped pack, the runtime canary), else a
+    paths are in the repo (the committed pack, the runtime canary), else a
     placeholder. ⛔ The header is OUTPUT: a temp tree's path in it would make
     two compiles of the same declarations differ by where they were written,
     which is what tests/shared/test_reserved_key_probes.py compares."""
@@ -625,10 +580,10 @@ def _deliberate_empty_offer(args, not_served: int) -> str:
     if not command:
         # ⛔ NO TARGET, NO OFFER (#1582). `_rerun_command` withholds a command when the
         # reader redirected `--config-dir` and named no `--out`: what they compared
-        # against was THIS repo's shipped pack, not an output of the tree they named,
+        # against was THIS repo's committed pack, not an output of the tree they named,
         # so there is no empty pack for them to write on purpose. Saying that is the
         # honest answer; printing a command that fills the target in for them was
-        # measured writing 447 bytes over a 7016-byte shipped pack at rc=0.
+        # measured writing 447 bytes over a 7016-byte committed pack at rc=0.
         return ("\n   ⚠ No paste-able command here, on purpose: --config-dir pointed at "
                 "another tree while --out did not, so this comparison was against THIS "
                 "repo's pack. If you meant to compile that tree, name where it goes with "
@@ -708,7 +663,7 @@ def main() -> int:
 
     # ⛔ A WRITE MUST NAME ITS TARGET (#1582). `out_path` above is anchored on the
     # REPO, not on `config_dir` — so pointing `--config-dir` at another tree and
-    # omitting `--out` compiles THAT tree over THIS repo's shipped pack. Measured on
+    # omitting `--out` compiles THAT tree over THIS repo's committed pack. Measured on
     # `rule-packs/recipes/examples/conf.d`, a tree this module's own docstring says
     # stays reachable via `--config-dir`: 7016 -> 42302 bytes, 11 rules -> 65, at
     # rc=0. ⚠️ NOT silent — the casualty note below names all 8 removed rules — but
@@ -728,7 +683,7 @@ def main() -> int:
         print(f"ERROR: {OUT_REQUIRED}. The default output "
               f"({OUT_REL}) is anchored on the repository, NOT on --config-dir, so "
               f"omitting it while --config-dir points elsewhere overwrites this "
-              f"repo's shipped pack with a compile of that other tree (#1582).\n"
+              f"repo's committed pack with a compile of that other tree (#1582).\n"
               f"   To regenerate this repo's pack:  make custom-alerts-compile\n"
               f"   To compile another tree:         --out <path>\n"
               f"   To compare without writing:      --check", file=sys.stderr)
@@ -840,7 +795,7 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     regenerate = _regenerate_command(out_path, config_dir, repo)
-    rendered = _render(groups, _header_command(out_path, config_dir, repo), pack.declarations,
+    rendered = _render(pack.rules_yaml, _header_command(out_path, config_dir, repo),
                        (pack.compiler_version, pack.semantics))
     committed_text = _committed_text(out_path)
     semantics = (semantics_verdict(committed_text, pack.semantics)
@@ -886,7 +841,7 @@ def main() -> int:
             # compiled to nothing — regenerating is then what deletes the pack.
             # Measured: renaming one tenant file to `.yml` turns this gate red, and
             # following the instruction this line used to print unconditionally
-            # emptied the shipped pack (7016 -> 447 bytes) and turned the gate green.
+            # emptied the committed pack (7016 -> 447 bytes) and turned the gate green.
             if _erases_committed_rules(produced, committed):
                 print(f"\n❌ custom-alerts rule pack out of sync — and the source now "
                       f"compiles to NOTHING while the committed pack has "

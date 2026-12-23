@@ -296,7 +296,7 @@ def test_a_file_prometheus_refuses_is_named_not_skipped(tmp_path):
 
 
 def test_main_names_a_refused_file_rc2(tmp_path, monkeypatch, capsys):
-    for d in ("rule-packs", "k8s/03-monitoring"):
+    for d in ("rule-packs/recipes/examples", "k8s/03-monitoring"):
         (tmp_path / d).mkdir(parents=True)
     (tmp_path / "rule-packs" / "rule-pack-t.yaml").write_text(
         "groups:\n  - name: g\n    rulez: []\n", encoding="utf-8")
@@ -313,7 +313,7 @@ def test_main_judges_a_file_by_its_readers_not_its_directory(tmp_path, monkeypat
     """#3426 F7: main reads every target through `rule_files_in`. A
     ConfigMap under rule-packs/ (or a raw pack among the manifests) used to
     go to the wrong reader by its directory: refused, or read as no rules."""
-    for d in ("rule-packs", "k8s/03-monitoring"):
+    for d in ("rule-packs/recipes/examples", "k8s/03-monitoring"):
         (tmp_path / d).mkdir(parents=True, exist_ok=True)
     (tmp_path / where).write_text(_CM.format(op="sum"), encoding="utf-8")
     monkeypatch.setattr(lint, "_repo_root", lambda: tmp_path)
@@ -325,7 +325,7 @@ def test_main_judges_a_file_by_its_readers_not_its_directory(tmp_path, monkeypat
 
 def test_main_exit_codes(tmp_path, monkeypatch):
     """main(--ci) returns 1 on a violation, 0 when clean."""
-    (tmp_path / "rule-packs").mkdir()
+    (tmp_path / "rule-packs" / "recipes" / "examples").mkdir(parents=True)
     (tmp_path / "k8s" / "03-monitoring").mkdir(parents=True)
     pack = tmp_path / "rule-packs" / "rule-pack-t.yaml"
     monkeypatch.setattr(lint, "_repo_root", lambda: tmp_path)
@@ -339,7 +339,7 @@ def test_main_exit_codes(tmp_path, monkeypatch):
 
 
 def _ha_tree(tmp_path, monkeypatch):
-    for d in ("rule-packs", "k8s/03-monitoring"):
+    for d in ("rule-packs/recipes/examples", "k8s/03-monitoring"):
         (tmp_path / d).mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(lint, "_repo_root", lambda: tmp_path)
     monkeypatch.setattr(sys, "argv", ["check_ha_threshold_aggregation.py", "--ci"])

@@ -1,10 +1,10 @@
-# promtool unit test — Custom Alerts DEPLOYED pack (ADR-105 §3, #741 S3b).
-# Exercises the COMMITTED rule-packs/rule-pack-custom-alerts.yaml (compiled from
-# the LIVE conf.d db-b _custom_alerts), unlike the tests/dx compiler goldens which
+# promtool unit test — the committed compiled example (ADR-105 §3, #741 S3b).
+# Exercises the COMMITTED rule-packs/recipes/examples/rule-pack-custom-alerts.yaml (compiled from
+# the example conf.d beside it, tenant shop-b), unlike the tests/dx compiler goldens which
 # compile the example tree to test the compiler. Run by `make rulepack-promtool-test`
 # and scanned by the Go guard TestRulePackFixturesCarryComponent.
 rule_files:
-  - ../../rule-packs/rule-pack-custom-alerts.yaml
+  - ../../rule-packs/recipes/examples/rule-pack-custom-alerts.yaml
 
 evaluation_interval: 15s
 

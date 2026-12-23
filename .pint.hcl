@@ -18,6 +18,8 @@ parser {
   #     (rule-packs/rule-pack-platform.yaml), so the ADR-106 guardian (`Watchdog`
   #     + `AlertmanagerWebhookNotificationsFailing`) and every other platform
   #     alert sit under the gate in their source form.
+  #   - rule-packs/recipes/examples/rule-pack-*.yaml : what the custom-alert
+  #     compiler writes for the example conf.d (#5097).
   #   - tests/rulepacks/*.rules.yaml  : the bare-rules promtool targets that are
   #     not rule packs (runtime canary, liveness eq1-vs-bare, the ADR-109
   #     reference-validation candidates). The `*_test.yaml` promtool specs in that
@@ -32,13 +34,14 @@ parser {
   # 393, the same alerts/for on rule-packs/rule-pack-mariadb.yaml and
   # k8s/03-monitoring/configmap-rules-mariadb.yaml), half of them on a file
   # developers must not edit. Copy-sync is guarded by generate_rulepack_configmaps.py --check.
-  # The PrometheusRule copies are not committed (#3427); recipes/ + conf.d are
-  # not rule files.
+  # The PrometheusRule copies are not committed (#3427); The recipe
+  # definitions and conf.d are not rule files.
   #
   # NB: pint AUTO-ANCHORS every regexp here (it parses `X` as `^X$`), so no explicit
   # `^...$` is needed.
   include = [
     "rule-packs/rule-pack-.*\\.yaml",
+    "rule-packs/recipes/examples/rule-pack-.*\\.yaml",
     "tests/rulepacks/.*\\.rules\\.yaml",
   ]
 }

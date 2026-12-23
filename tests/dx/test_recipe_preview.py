@@ -274,7 +274,7 @@ class TestJudgedByTheExporter:
         r = dict(_THRESHOLD, selectors={"flag": True})
         judged = rp.judge(r, "shop-a", tmp_path)
         doc = rp.build_preview_test(r, "shop-a", 1500, judged)
-        rules = rp.cc._render(judged.pack.groups)
+        rules = rp.cc._render(judged.pack.rules_yaml)
         assert 'flag=\\"true\\"' in rules or 'flag="true"' in rules, rules
         series = [x["series"] for x in yaml.safe_load(doc)["tests"][0]["input_series"]]
         assert any('flag="true"' in x for x in series), series
@@ -490,9 +490,9 @@ class TestEngineCannotEvaluate:
     def test_a_rule_that_errors_when_evaluated_is_error(self, monkeypatch, value):
         """A many-to-many match: promtool records it as a group <failure>."""
         real = rp.cc._render
-        broken = {"name": "boom", "rules": [{
-            "record": "boom", "expr": 'vector(1) * on() group_left {__name__=~"user_threshold|tenant_metadata_info"}'}]}
-        monkeypatch.setattr(rp.cc, "_render", lambda groups, *a, **k: real([*groups, broken], *a, **k))
+        broken = ("  - name: boom\n    rules:\n      - record: boom\n        expr: "
+                  "'vector(1) * on() group_left {__name__=~\"user_threshold|tenant_metadata_info\"}'\n")
+        monkeypatch.setattr(rp.cc, "_render", lambda text, *a, **k: real(text + broken, *a, **k))
         state = rp.preview_recipe(_THRESHOLD, "shop-a", {"value": value})["states"][0]
         assert state["state"] == "error", state
 

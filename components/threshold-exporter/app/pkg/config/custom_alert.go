@@ -319,10 +319,23 @@ func customAlertGroupBy(spec CustomAlertSpec) ([]string, error) {
 	return out, nil
 }
 
+// promqlReservedNames are the PromQL keywords, lower-cased (the lexer ignores
+// their case), that the grammar does not take where a metric name stands.
+// TestPromQLReservedNames_MatchPrometheusParser holds the set equal to the
+// parser's.
+var promqlReservedNames = map[string]bool{
+	"atan2": true, "bool": true, "group_left": true, "group_right": true,
+	"ignoring": true, "inf": true, "nan": true, "on": true,
+}
+
 func validateCustomAlertMetric(metric, field string) error {
 	if !customAlertMetricRe.MatchString(metric) {
 		return fmt.Errorf("%s %q is not a bare metric name (%s); "+
 			"label filtering must use selectors/selectors_re, never inline PromQL", field, metric, contract.Patterns.Metric)
+	}
+	if promqlReservedNames[strings.ToLower(metric)] {
+		return fmt.Errorf("%s %q is a PromQL keyword: a rule that names it as a metric does not parse, "+
+			"and one such rule makes Prometheus refuse the whole rule file", field, metric)
 	}
 	return nil
 }

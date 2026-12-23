@@ -141,8 +141,10 @@ _TENANT_FILE = "tenant.yaml"
 _PACK_FILE = "rule-pack-custom-alerts.yaml"
 _TEST_FILE = "preview_test.yaml"
 _LOADED_RECORD = "da_preview_loaded"
-_LOADED_GROUP = {"name": "da-preview-loaded",
-                 "rules": [{"record": _LOADED_RECORD, "expr": "vector(1)"}]}
+#: One more group, as text at the end of the pack da-guard wrote (which ends in
+#: its last `groups:` item): the pack is not dumped a second time here.
+_LOADED_GROUP = ("  - name: da-preview-loaded\n    rules:\n"
+                 f"      - record: {_LOADED_RECORD}\n        expr: vector(1)\n")
 _FIRES, _QUIET = "fires", "quiet"
 
 #: (fires passed, quiet passed) → state. Every other combination — both
@@ -452,7 +454,7 @@ def preview_recipe(recipe, tenant, scenario, deadline=None):
         # console text — #3611 Q2); anything else is state:error, never a
         # firing / inactive guess. `except OSError`: an unwritable temp dir. ──
         try:
-            pack_path.write_text(cc._render([*judged.pack.groups, _LOADED_GROUP]),
+            pack_path.write_text(cc._render(judged.pack.rules_yaml + _LOADED_GROUP),
                                  encoding="utf-8", newline="\n")
             chk = engine.run(_PROMTOOL, "check-rules", ["check", "rules", pack_path.name],
                              cwd=str(work), timeout=_timeout_left(deadline))

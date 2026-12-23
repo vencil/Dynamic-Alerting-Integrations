@@ -112,6 +112,7 @@ GitOps sync requires converting the `conf.d/` directory into a K8s ConfigMap.
 make configmap-assemble CONFDIR=/path/to/your/conf.d DA_GUARD_BINARY=/path/to/da-guard
 # Output: .build/threshold-config/configmaps.yaml (immutable ConfigMap shards)
 #         .build/threshold-config/values.yaml     (helm values listing them)
+#         .build/threshold-config/custom-alert-rules.yaml (the custom alerts' rules ConfigMap)
 ```
 
 The target runs `da-guard confd-split`
@@ -132,7 +133,7 @@ the output is:
 
 ```text
 $ make configmap-assemble CONFDIR=tenants/conf.d
-{"configmaps":["threshold-config-dad84ec911"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml"}
+{"configmaps":["threshold-config-dad84ec911"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml","rules":".build/threshold-config/custom-alert-rules.yaml"}
 ```
 
 ```yaml
@@ -141,6 +142,18 @@ thresholdConfig:
   configMaps:
     - "threshold-config-dad84ec911"
 ```
+
+`custom-alert-rules.yaml` holds the rules compiled from the same tree's
+`_custom_alerts` ([ADR-105](../adr/105-custom-alert-engine.en.md)), in the ConfigMap
+`prometheus-rules-custom-alerts`. The exporter only serves thresholds; a custom alert
+fires once Prometheus loads these rules, so both come from one read of the tree and
+are applied together. This ConfigMap keeps its name and is updated in place; a tree
+with no custom alert gives an empty rule file, which removes the previous rules when
+applied. An entry the exporter does not serve gets no rule and is named on stderr
+without failing the run; rules over 1 MiB are refused (exit 1).
+`k8s/03-monitoring/deployment-prometheus.yaml` mounts it; mount it yourself in your own
+Prometheus. When calling `da-guard confd-split` directly, pass
+`--custom-alert-rules configmap`: by default no rules are written.
 
 Each shard is named `threshold-config-<content hash>` and carries the label
 `dynamic-alerting.io/config-shard: threshold-config` and these annotations:
@@ -223,7 +236,7 @@ steps:
   - run: make da-guard-build
   # ⛔ CONFDIR points at YOUR config repo's conf.d/, not the sample default
   - run: make configmap-assemble CONFDIR=tenants/conf.d DA_GUARD_BINARY=$PWD/.build/da-guard
-  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
+  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
   - run: helm get values threshold-exporter -n monitoring -o yaml > current.yaml
   - run: >-
       helm upgrade threshold-exporter helm/threshold-exporter -n monitoring
@@ -256,6 +269,8 @@ file:
 | One tenant id declared in two files | 1 | The exporter hard-rejects the whole dir, so **every** tenant loses alerting. The verdict is the exporter's own tree scan |
 | A file name or path that cannot be a ConfigMap key | 1 | Subdirectory files ship keyed by their relative path with `/` written as `..` (see below), and the exporter decodes the key back into a path; a key that does not decode back to one path would serve another tree. `db b.yaml` can **never** be a valid key (k8s `IsConfigMapKey`); rename it |
 | A single file over 512 KiB | 1 | A shard carries at most 512 KiB, so no split fits it; split the file, or move what it repeats into a `_defaults.yaml` |
+| A tree `/metrics` cannot be gathered for (e.g. one key written both as `70:critical` and `_critical`) | 1 | The exporter answers 500 for it, so no tenant's threshold is served. Judged only when the custom-alert rules are written; it reads `expires:`, so the same tree may ship once an entry expires |
+| Custom-alert rules over 1 MiB | 1 | One ConfigMap cannot hold them. Rules are per shape (recipe, metric, selectors, `window`, `for`), not per tenant, about 3 KB each, so about 340 shapes fill it. Merge alerts that differ only in a parameter; if they still do not fit, `CUSTOM_ALERT_RULES=none make configmap-assemble` writes the shards alone, and `da-tools compile-custom-alerts` writes the rules as a file to load |
 | No config file in the directory | 1 | "Assembled zero tenants" is indistinguishable from "the platform truly has none", and usually means `CONFDIR` is mis-pointed (a tree with only `_defaults.yaml` is allowed) |
 
 ⛔ **Which exit code you see depends on which layer you call.**
@@ -297,14 +312,14 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   `db-b.YML` **do** ship. ⚠️ Side effect: if you have both `db-a.yaml` and
   `DB-A.YAML` declaring the same tenant, this step refuses it.
 - **A failed run does not delete the previous artifacts**: if
-  `.build/threshold-config/` holds the two files from an earlier run, they
+  `.build/threshold-config/` holds the files from an earlier run, they
   are **left exactly as they were**. ⛔ So the apply step must run only
   after assemble **succeeds** — a pipeline that is not fail-fast pushes the
-  **old** configuration. Both files are replaced atomically (temp file plus
+  **old** configuration. Each file is replaced atomically (temp file plus
   rename) at mode `0600`; `configmaps.yaml` is written first, so a
   successful run never leaves a `values.yaml` listing a name the manifest
-  lacks. ⚠️ When writing `values.yaml` fails (exit 2, the message says the
-  manifest was written), the old `values.yaml` is still there, listing old
+  lacks. ⚠️ When writing `values.yaml` fails (exit 2, the message lists what
+  was already written: the shards, and the custom-alert rules), the old `values.yaml` is still there, listing old
   names: do not deploy with it.
 - **⛔ The shards support server-side apply only**
   ([#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)):

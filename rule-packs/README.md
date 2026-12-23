@@ -49,11 +49,11 @@ lang: zh
 
 產生器把一個 pack 的 group 分進 ConfigMap 的兩個 key：不含告警的 group 進 `<pack>-recording.yml`，含告警的 group 進 `<pack>-alert.yml`。每個 group 都含告警的 pack（例如 `platform`）只有 `<pack>-alert.yml`。
 
-`k8s/03-monitoring/deployment-prometheus.yaml` 用一個名為 `rules` 的 projected volume（Kubernetes 把多個 ConfigMap 合併掛到同一個目錄的 volume）逐一列出這些 ConfigMap 與它們的 key，掛在 `/etc/prometheus/rules/`；Prometheus 以 `rule_files: ["/etc/prometheus/rules/*.yml"]` 讀取。新增 pack 時要在這個 volume 裡加一個來源。`check_configmap_mount_completeness.py`（pre-commit）守住：每個 `configmap-rules-*.yaml`（`custom-` 開頭的除外）都在 volume 裡、它的每個 key 都有投影、投影的 key 都存在、必載的 pack 沒設 `optional: true`。
+`k8s/03-monitoring/deployment-prometheus.yaml` 用一個名為 `rules` 的 projected volume（Kubernetes 把多個 ConfigMap 合併掛到同一個目錄的 volume）逐一列出這些 ConfigMap 與它們的 key，掛在 `/etc/prometheus/rules/`；Prometheus 以 `rule_files: ["/etc/prometheus/rules/*.yml"]` 讀取。新增 pack 時要在這個 volume 裡加一個來源。`check_configmap_mount_completeness.py`（pre-commit）守住：每個 `configmap-rules-*.yaml` 都在 volume 裡、volume 裡沒有多的來源、它的每個 key 都有投影、投影的 key 都存在、必載的 pack 沒設 `optional: true`。
 
 同一個 Pod 裡的 config-reloader sidecar 監看規則目錄，檔案內容一變就呼叫 Prometheus 的 `/-/reload`，所以套用或刪除 rule ConfigMap 不必重啟 Prometheus。主設定 `prometheus.yml` 以 `subPath` 掛載，Kubernetes 不會把 ConfigMap 的更新傳進以 `subPath` 掛載的檔案，改它仍要重啟 Pod。
 
-租戶自訂告警編譯出的 `prometheus-rules-custom-alerts`（`configmap-rules-custom-alerts.yaml`）不在這個 volume 裡，要由部署者自己載入。
+租戶自訂告警的規則不在本 repo 出貨：`make configmap-assemble` 從部署的 conf.d 編譯出 ConfigMap `prometheus-rules-custom-alerts`（`custom-alert-rules.yaml`），這個 volume 以 `optional: true` 掛載它。
 
 ### 為什麼全部預載？
 

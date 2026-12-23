@@ -37,6 +37,11 @@ spec:
               name: prometheus-rules-demo
               items:
               - {key: demo.yml, path: demo.yml}
+          - configMap:
+              name: prometheus-rules-custom-alerts
+              optional: true
+              items:
+              - {key: custom-alerts.yml, path: custom-alerts.yml}
 """
 
 
@@ -127,4 +132,24 @@ def test_optional_mounts_reads_the_optional_flag(tmp_path):
         "              name: prometheus-rules-demo\n",
         "              name: prometheus-rules-demo\n              optional: true\n"),
         encoding="utf-8")
-    assert lint.optional_mounts(deployment) == {"prometheus-rules-demo"}
+    assert lint.optional_mounts(deployment) == {"prometheus-rules-demo", "prometheus-rules-custom-alerts"}
+
+
+def test_the_compiled_rules_must_be_mounted_and_optional(tmp_path, capsys):
+    # No file of the tree holds them (`da-guard confd-split` writes them), so
+    # the lint knows their ConfigMap by name (#5097).
+    d = _tree(tmp_path, _PACK, _DEPLOYMENT.replace("              optional: true\n", ""))
+    assert lint.main(["--monitor-dir", str(d)]) == lint.EXIT_VIOLATION
+    err = capsys.readouterr()
+    assert "prometheus-rules-custom-alerts" in err.out + err.err and "optional: true" in err.out + err.err
+    (d / "deployment-prometheus.yaml").write_text(
+        _DEPLOYMENT[:_DEPLOYMENT.index("          - configMap:\n              name: prometheus-rules-custom")],
+        encoding="utf-8")
+    assert lint.main(["--monitor-dir", str(d)]) == lint.EXIT_VIOLATION
+    err = capsys.readouterr()
+    assert "prometheus-rules-custom-alerts" in err.out + err.err
+
+
+def test_a_mounted_configmap_no_file_defines_is_a_violation():
+    found = lint.check({"a": {"a.yml"}}, {"a": {"a.yml": "a.yml"}, "gone": {"g.yml": "g.yml"}})
+    assert len(found) == 1 and "'gone'" in found[0]

@@ -49,23 +49,23 @@ tenants:
 
 編譯出的規則不含任何租戶 id。指標端讀所有送出這個指標的租戶、依租戶聚合，再以 `and on(tenant)` 只留下 threshold-exporter 為這個形狀送出閾值列（`user_threshold`）的租戶，所以錄下來的序列數跟著宣告數走，不跟著送出指標的租戶數走。核心規則再以 `on(tenant)` 配對各租戶的閾值；沒有宣告這個形狀的租戶沒有閾值序列：指標端不錄它，核心規則也配不到它，不會觸發：
 
-```text {.quote src="rule-packs/rule-pack-custom-alerts.yaml"}
-  - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
-    expr: |-
-      (
-      label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
-      )
-      and on(tenant)
-        user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
-  - record: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
-    expr: |-
-      (
-        custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
-        > on(tenant) group_left(name, mode)
-          custom:threshold:threshold__mysql_global_status_threads_connected__gt__w5m__for1m{version="default", severity="warning"}
-      )
-      unless on(tenant)
-      (user_state_filter{filter="maintenance"} == 1)
+```text {.quote src="rule-packs/recipes/examples/rule-pack-custom-alerts.yaml"}
+      - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+        expr: |-
+          (
+          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
+          )
+          and on(tenant)
+            user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
+      - record: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
+        expr: |-
+          (
+            custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+            > on(tenant) group_left(name, mode)
+              custom:threshold:threshold__mysql_global_status_threads_connected__gt__w5m__for1m{version="default", severity="warning"}
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
 ```
 
 同一個租戶若在 metric 欄位寫進 PromQL（`app_queue_depth{tenant="db-a"}`），或用 selector 釘別的租戶（`selectors: {tenant: db-a}`），該條宣告會被拒絕、不產生規則，其餘宣告照常編譯。以 `scripts/tools/dx/compile_custom_alerts.py` 編譯一棵含這兩條的設定樹，輸出節錄（路徑已截短）：
@@ -93,7 +93,7 @@ tenants:
 - **一份判斷，三個入口。** 驗證邏輯是 threshold-exporter 的 Go 程式（`components/threshold-exporter/app/pkg/config/custom_alert.go`），欄位的列舉、字元集與保留標籤集中在 recipe 契約檔 `components/threshold-exporter/app/pkg/config/recipe_contract.json`。tenant-api 寫入前呼叫它（`ValidateTenantCustomAlerts`，`PUT .../custom-alerts`、整份租戶設定寫入與批次寫入都經過）；exporter 載入設定時用它決定哪些宣告送出閾值序列，被拒的宣告不送、記一筆 ERROR log 並計入 `da_custom_alert_parse_errors`；編譯器（`da-guard compile-custom-alerts`，由 `compile_custom_alerts.py` 執行）只為 exporter 實際送出或已關閉的宣告產生規則。所以不經 tenant-api、直接改 conf.d 的宣告也走同一份判斷。
 - **只放行平台寫的模板。** 編譯器在輸出前檢查每條規則的標籤與 annotation：除了 `{{ $value | printf "%.Nf" }}`、`{{ $labels.X }}`，以及讀取該告警所屬租戶 metadata 的固定模板之外，出現任何模板動作或反引號都直接失敗。
 - **契約檔缺欄位時拒絕啟動。** recipe 契約檔若少了保留標籤或禁用模板字元的清單、或清單為空，解析失敗、程式無法啟動，不會退化成「什麼都接受」。
-- **`promtool check rules` 是最後一道防線，不是主防線。** CI 對產生的 `rule-packs/rule-pack-custom-alerts.yaml` 跑 `promtool check rules`；主防線是上面的同步驗證，若只靠非同步的 CI，寫入、編譯、重新載入之間會有暴露窗。
+- **`promtool check rules` 是最後一道防線，不是主防線。** CI 對產生的 `rule-packs/recipes/examples/rule-pack-custom-alerts.yaml` 跑 `promtool check rules`；部署者自己的 conf.d 則由 `da-guard` 在寫出規則前，以 Prometheus 的 PromQL parser 逐條解析。主防線是上面的同步驗證，若只靠非同步的 CI，寫入、編譯、重新載入之間會有暴露窗。
 - **selector 的值在同一份判斷裡先確認 Prometheus 載入得了。** 兩件事：值不含 PromQL 字串常值拒收的字元（無效 UTF-8 與 U+FFFD；tenant-api 收到的 JSON 本身含無效 UTF-8 時，解碼前就拒絕）；`selectors_re` 的值以 Prometheus 載入 `=~` 比對器的方式編得過（以 Perl 語法解析、再加頭尾錨點編譯）。不符合的宣告和其他無效欄位一樣被拒：tenant-api 回 400、exporter 不送、編譯器略過並警告。這道檢查存在的理由是可用性而非隔離：跳脫已保證值不會跳出字串，但只要規則包裡有一個 selector 載入失敗，Prometheus 的規則管理器會拒收這次所有規則檔、沿用上一份規則，之後的規則變更都上不去。
 
 **平台功能的代價。** 這道限制沒有擋掉平台目前需要的任何東西，但不是「零」：平台自己的 annotation 就用了一個查詢函式，以固定模板讀取該告警所屬租戶的 metadata（`runbook_url`、`owner`、`tier`），它被允許是因為放行清單逐字比對這個模板。平台要在自訂告警的模板裡加入新的查詢，就得改放行清單與它的測試，經過程式審查。這是刻意接受的取捨。Prometheus 沒有關閉模板查詢函式的伺服器開關，「絕不讓未驗證的租戶輸入抵達能呼叫查詢的模板」是唯一做得到的形式。

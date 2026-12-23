@@ -313,7 +313,7 @@ curl -s http://prometheus:9090/api/v1/rules | \
   jq '.data.groups[] | select(.name | contains("custom-"))'
 ```
 
-參考 stack（`k8s/03-monitoring`）的 Prometheus 只從 projected volume 讀平台 Rule Pack 的 `prometheus-rules-<pack>` ConfigMap，自訂規則檔不在裡面——與 [ADR-403](../adr/403-operator-native-integration-path.md) 對租戶自訂告警 `prometheus-rules-custom-alerts` 的處理相同，也與 [`migrate`](../cli-reference.md#migrate) 產出的 migrated 規則檔同一個載入方式。
+參考 stack（`k8s/03-monitoring`）的 Prometheus 只從 projected volume 讀平台 Rule Pack 的 `prometheus-rules-<pack>` ConfigMap 與租戶 `_custom_alerts` 編譯出的 `prometheus-rules-custom-alerts`，自訂規則檔不在裡面——與 [`migrate`](../cli-reference.md#migrate) 產出的 migrated 規則檔同一個載入方式。
 
 ### 3.2 多命名空間租戶
 

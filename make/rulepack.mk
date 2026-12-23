@@ -46,11 +46,11 @@ rulepack-pint: ## pint 規則靜態檢查（alerts/template label-flow gate；CI
 	@python3 ./scripts/tools/lint/check_pint.py
 
 .PHONY: custom-alerts-compile
-custom-alerts-compile: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 從 LIVE conf.d 的 _custom_alerts 編譯部署 pack（ADR-105 §3，#741 S3b；照 exporter 送出的編譯，#3042；需要 da-guard：DA_GUARD_BINARY，未設就建 .build/da-guard）
-	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/compile_custom_alerts.py --config-dir components/threshold-exporter/config/conf.d --out $(CURDIR)/rule-packs/rule-pack-custom-alerts.yaml
+custom-alerts-compile: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 從範例 conf.d（rule-packs/recipes/examples/conf.d）編譯自訂告警範例 pack，供規則 lint 與 promtool 測試讀（ADR-105 §3，#741 S3b；照 exporter 送出的編譯，#3042；需要 da-guard：DA_GUARD_BINARY，未設就建 .build/da-guard）
+	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/compile_custom_alerts.py --config-dir rule-packs/recipes/examples/conf.d --out $(CURDIR)/rule-packs/recipes/examples/rule-pack-custom-alerts.yaml
 
 .PHONY: custom-alerts-compile-check
-custom-alerts-compile-check: ## 驗證 committed rule-pack-custom-alerts.yaml 與 LIVE conf.d 源同步（#741 S3b drift gate；需要 da-guard）
+custom-alerts-compile-check: ## 驗證提交的自訂告警範例 pack 與範例 conf.d 同步（#741 S3b drift gate；需要 da-guard）
 	@pre-commit run custom-alerts-compile-check --all-files
 
 .PHONY: runtime-canary-compile

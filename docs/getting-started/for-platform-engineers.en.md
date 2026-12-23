@@ -64,9 +64,9 @@ defaults:
 # The image default resolves to ghcr.io/vencil/threshold-exporter:v<appVersion> (published & pullable).
 # The chart renders no conf.d ConfigMap (ADR-207): split conf.d into immutable ConfigMap shards and
 # apply them, then hand helm the values.yaml listing them; --out-dir must not be inside conf.d.
-da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
 kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -   # no error if it exists
-kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
+kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter ./helm/threshold-exporter/ \
   -n monitoring -f .build/threshold-config/values.yaml
 # Verify replicas are running

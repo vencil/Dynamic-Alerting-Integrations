@@ -567,7 +567,7 @@ def test_a_tenants_list_is_the_one_the_exporter_serves_replaced_not_unioned(tmp_
 
 
 # --- 7. example fixture + --check ------------------------------------------
-def test_example_fixture_compiles_to_seventeen_shapes():
+def test_example_fixture_compiles_every_declaration():
     pack = cc.build_pack(_EXAMPLES)
     # shop-a: 15 own declarations (threshold/rate/ratio/p99/absence/forecast +
     # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-105 §11
@@ -575,12 +575,13 @@ def test_example_fixture_compiles_to_seventeen_shapes():
     # percent in both instance semantics ADR-101);
     # pay-a: the `finance` profile's ratio (#3042 — a recipe shared by a group
     # of tenants lives in a profile, ADR-105 §3); pay-b binds the profile too
-    # but its own threshold replaces the profile's list. All served.
-    assert pack.shapes == 17
+    # but its own threshold replaces the profile's list; shop-b: one alert that
+    # pages, one silent. All served, no two of one shape.
+    assert pack.shapes == 19
     per_tenant: dict = {}
     for t, e in _served_entries(_EXAMPLES):
         per_tenant.setdefault(t, set()).add(e.spec["name"])
-    assert sorted(per_tenant) == ["pay-a", "pay-b", "shop-a"]
+    assert sorted(per_tenant) == ["pay-a", "pay-b", "shop-a", "shop-b"]
     assert per_tenant["pay-a"] == {"payment_failure_ratio"}
     assert per_tenant["pay-b"] == {"pending_settlements_high"}
     assert len(per_tenant["shop-a"]) == 15
@@ -655,7 +656,7 @@ def test_forecast_ratio_mode_slug_and_records(tmp_path):
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: forecast, name: disk, metric: avail, capacity_metric: cap, op: "<", horizon: 4h, threshold: "0.15:warning"}\n',
     })
-    txt = cc._render(cc.build_pack(tmp_path).groups)
+    txt = cc._render(cc.build_pack(tmp_path).rules_yaml)
     rid = "forecast__avail__lt__h4h__den_cap__for1m"
     assert rid in txt
     assert "sum by(tenant, da_cluster) (avail)" in txt and "sum by(tenant, da_cluster) (cap) > 0" in txt
@@ -675,7 +676,7 @@ def test_forecast_raw_mode_no_capacity(tmp_path):
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: forecast, name: q, metric: queue_depth, op: ">", horizon: 12h, threshold: "10000:warning"}\n',
     })
-    txt = cc._render(cc.build_pack(tmp_path).groups)
+    txt = cc._render(cc.build_pack(tmp_path).rules_yaml)
     assert "forecast__queue_depth__gt__h12h__for1m" in txt
     assert "den_" not in txt
     assert "max by(tenant, version, da_cluster) (queue_depth)" not in txt
@@ -1017,11 +1018,11 @@ def test_prereq_notices_go_by_the_metric_read_not_the_text(tmp_path, capsys):
 
 
 # --- E. CLI default ↔ CI canonical source (drift gate) ----------------------
-# The committed pack is compiled from the LIVE conf.d, so a bare
+# The committed pack is compiled from the example conf.d, so a bare
 # `--check` must scan that same tree — a diverged default makes every
 # no-argument local run report phantom drift against the committed pack.
 def test_cli_default_config_dir_matches_canonical_callers():
-    canonical = "components/threshold-exporter/config/conf.d"
+    canonical = "rule-packs/recipes/examples/conf.d"
     assert cc.DEFAULT_CONFIG_REL == canonical
     assert (_REPO / canonical).is_dir()
     # Every repo caller pins the canonical tree explicitly; if the tree ever
@@ -1567,7 +1568,7 @@ def test_a_write_without_out_is_refused(tmp_path, monkeypatch, capsys):
     # that exercises the unguarded path, so the default `out_path` it computes is the
     # SHIPPED pack. Measured: during mutation verification, the two mutants that
     # remove the guard turned this very test into a writer and it overwrote
-    # `rule-packs/rule-pack-custom-alerts.yaml` with this fixture's single recipe —
+    # `rule-packs/recipes/examples/rule-pack-custom-alerts.yaml` with this fixture's single recipe —
     # the exact defect #1582 is about, produced by its own regression test. Pointing
     # the root at tmp keeps the blast radius inside tmp no matter what main() does.
     src, fake_repo = tmp_path / "src", tmp_path / "repo"
@@ -1642,7 +1643,7 @@ def test_the_offer_echoes_a_target_and_never_invents_one(config_dir, out, expect
     # was destroyed by an earlier version of THIS change. That version filled the
     # missing `--out` in with the repo default "so the reader can see which pack they
     # are about to empty"; blind review pasted the resulting line verbatim and got
-    # rc=0 with `rule-packs/rule-pack-custom-alerts.yaml` at 447 bytes, down from 7016.
+    # rc=0 with `rule-packs/recipes/examples/rule-pack-custom-alerts.yaml` at 447 bytes, down from 7016.
     # Before that version the line carried no `--out` and the write gate refused it —
     # so naming the default converted a BLOCKED command into a working destructive one.
     #
@@ -2037,19 +2038,12 @@ def test_the_written_pack_declares_its_absence_cores_tenant_wide(tmp_path, monke
     comments = [i for i, line in enumerate(lines) if "da_cluster: tenant-wide" in line]
     assert len(comments) == 1, comments
     at = comments[0]
-    assert lines[at].startswith("  # da_cluster: tenant-wide by-drops-cluster (tenant) — ")
-    assert lines[at + 1] == "  - record: custom:absence__hb_total__absent__w10m__for1m:critical:core"
+    assert lines[at].startswith("      # da_cluster: tenant-wide by-drops-cluster (tenant) — ")
+    assert lines[at + 1] == "      - record: custom:absence__hb_total__absent__w10m__for1m:critical:core"
     assert "count by(tenant) (custom:present:absence__hb_total__absent__w10m__for1m)" in "\n".join(lines[at + 1:at + 8])
     assert _compile_into(tmp_path / "conf.d", out, monkeypatch, extra=["--check"]) == 0
     out.write_text("\n".join(line for i, line in enumerate(lines) if i != at), encoding="utf-8")
     assert _compile_into(tmp_path / "conf.d", out, monkeypatch, extra=["--check"]) == 1
-
-
-def test_a_declaration_for_a_rule_the_pack_lacks_is_an_error():
-    groups = [{"name": "g", "rules": [{"record": "a:b", "expr": "vector(1)"}]}]
-    assert "  # why\n  - record: a:b\n" in cc._render(groups, declarations={"a:b": "why"})
-    with pytest.raises(ValueError, match="does not record"):
-        cc._render(groups, declarations={"a:c": "why"})
 
 
 # --- 7a. the header records what compiled the pack (#4276 follow-up) --------

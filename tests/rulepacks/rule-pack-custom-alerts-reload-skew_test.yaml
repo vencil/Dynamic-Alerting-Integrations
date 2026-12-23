@@ -23,7 +23,7 @@
 #     一致，6 分 30 秒時（stale 後 5m + for 1m）已以新的 mode／name 觸發——守門只在
 #     不一致的期間暫停，不會多壓。改回 topk，promtool 上前段就會觸發。
 rule_files:
-  - ../../rule-packs/rule-pack-custom-alerts.yaml
+  - ../../rule-packs/recipes/examples/rule-pack-custom-alerts.yaml
 
 evaluation_interval: 15s
 

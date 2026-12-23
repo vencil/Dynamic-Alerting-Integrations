@@ -11,8 +11,9 @@ fire (which looks "extra correct"). This gate makes the pairing contract
 mechanical.
 
 WHAT THIS CHECKS: across the two rule trees (T1 `rule-packs/rule-pack-*.yaml`
-incl. custom-alerts; T2 `k8s/03-monitoring/configmap-rules-*.yaml` with
-ConfigMap `data` re-parsed; the platform pack is in both), every alert pair
+and
+the compiled custom-alerts example; T2
+`k8s/03-monitoring/configmap-rules-*.yaml` with ConfigMap `data` re-parsed; the platform pack is in both), every alert pair
 `X` / `XCritical` (exact full-name equality, `Critical` suffix; corroborated
 by the severity convention: the Critical side labelled `critical`, the base
 side `warning`/`info`) must have `labels.metric_group` present on BOTH sides
@@ -171,7 +172,7 @@ def collect_alerts(root: Path = PROJECT_ROOT) -> dict[str, dict]:
                 if name not in alerts or prefer:
                     alerts[name] = labels
 
-    t1 = _lib_consumer_read.prometheus_rule_file_results(T1_SOURCE.files_under(root))
+    t1 = _lib_consumer_read.prometheus_rule_file_results(_lib_consumer_read.source_and_example_packs(root))
     t2 = [rf for rf in _lib_consumer_read.manifest_rule_file_results(
         T2_SOURCE.files_under(root)) if rf.kind == "ConfigMap"]
     _lib_consumer_read.require_read(t1 + t2)
@@ -188,7 +189,7 @@ def collect_groups_by_pack(root: Path = PROJECT_ROOT) -> dict[str, dict[str, lis
     way Prometheus' rule loader reads it (#3206). The compiler's templated
     `slo_{{…}}` is left out (see GROUP NAMESPACE)."""
     out: dict[str, dict[str, list[str]]] = {}
-    files = T1_SOURCE.files_under(root)
+    files = _lib_consumer_read.source_and_example_packs(root)
     results = _lib_consumer_read.prometheus_rule_file_results(files)
     _lib_consumer_read.require_read(results)
     for path, rf in zip(files, results):
@@ -258,7 +259,7 @@ def collect_group_scopes(
     with no row there, or a row of another name, gets `{None}` — not judged.
     An alert whose own `labels:` name `da_cluster` gets `{LABELS_SET_CLUSTER}`:
     the rule overwrites what its expression computed."""
-    files = T1_SOURCE.files_under(root)
+    files = _lib_consumer_read.source_and_example_packs(root)
     results = _lib_consumer_read.prometheus_rule_file_results(files)
     _lib_consumer_read.require_read(results)
     judged = {(file, nth): (name, scopes) for file, nth, name, scopes
