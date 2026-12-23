@@ -116,3 +116,43 @@ tests:
       - eval_time: 11m
         alertname: PodContainerHighCPUCritical
         exp_alerts: []
+
+  # kube-state-metrics without --metric-labels-allowlist: no kube_pod_labels at
+  # all (#5089). The pods are taken from kube_pod_info, without a version, so
+  # the CPU and memory alerts still fire against the threshold without one;
+  # the v1 threshold matches nothing. db-b has its labels and no kube_pod_info
+  # is needed; a pod with both gets one row, with its version. db-c's pod has
+  # two versions at once (two kube-state-metrics disagree): one row is kept, or
+  # the joins would fail for every tenant.
+  - interval: 15s
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="db-a"}', values: '1x48'}
+      - {series: 'tenant_metadata_info{tenant="db-b"}', values: '1x48'}
+      - {series: 'tenant_metadata_info{tenant="db-c"}', values: '1x48'}
+      - {series: 'kube_pod_labels{namespace="db-c", pod="web-0", instance="a", label_app_kubernetes_io_version="v1"}', values: '1x48'}
+      - {series: 'kube_pod_labels{namespace="db-c", pod="web-0", instance="b", label_app_kubernetes_io_version="v2"}', values: '1x48'}
+      - {series: 'kube_pod_info{namespace="db-a", pod="app-x", uid="1", node="n1"}', values: '1x48'}
+      - {series: 'container_cpu_usage_seconds_total{namespace="db-a", pod="app-x", container="app"}', values: '0+13.5x48'}
+      - {series: 'kube_pod_container_resource_limits{resource="cpu", namespace="db-a", pod="app-x", container="app"}', values: '1x48'}
+      - {series: 'container_memory_working_set_bytes{namespace="db-a", pod="app-x", container="app"}', values: '95x48'}
+      - {series: 'kube_pod_container_resource_limits{resource="memory", namespace="db-a", pod="app-x", container="app"}', values: '100x48'}
+      - {series: 'user_threshold{tenant="db-a", component="container", metric="cpu", severity="warning"}', values: '80x48'}
+      - {series: 'user_threshold{tenant="db-a", component="container", metric="cpu", severity="warning", version="v1"}', values: '99x48'}
+      - {series: 'user_threshold{tenant="db-a", component="container", metric="memory", severity="warning"}', values: '85x48'}
+      - {series: 'kube_pod_info{namespace="db-b", pod="app-y", uid="2", node="n1"}', values: '1x48'}
+      - {series: 'kube_pod_labels{namespace="db-b", pod="app-y", uid="2", label_app_kubernetes_io_version="v1"}', values: '1x48'}
+    promql_expr_test:
+      - expr: 'count by(namespace) (namespace_pod:app_version:info{namespace="db-c"})'
+        eval_time: 11m
+        exp_samples:
+          - {labels: '{namespace="db-c"}', value: 1}
+      - expr: 'namespace_pod:app_version:info{namespace!="db-c"}'
+        eval_time: 11m
+        exp_samples:
+          - {labels: 'namespace_pod:app_version:info{namespace="db-a", pod="app-x"}', value: 1}
+          - {labels: 'namespace_pod:app_version:info{namespace="db-b", pod="app-y", version="v1"}', value: 1}
+      - expr: 'count by(alertname, tenant, version) (ALERTS{alertstate="firing", alertname=~"PodContainerHigh.*|VersionAwareThresholdInert"})'
+        eval_time: 11m
+        exp_samples:
+          - {labels: '{alertname="PodContainerHighCPU", tenant="db-a", version="default"}', value: 1}
+          - {labels: '{alertname="PodContainerHighMemory", tenant="db-a", version="default"}', value: 1}

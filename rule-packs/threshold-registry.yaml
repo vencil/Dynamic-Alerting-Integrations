@@ -463,6 +463,49 @@ keys:
         tier: warning
     dimensions:
     - version
+  volume_usage_percent:
+    pack: kubernetes
+    value: 85
+    unit: '%'
+    desc: Used share of the fullest volume, space or inodes
+    metric_class: capacity
+    arming: default
+    portability: portable
+    validation:
+      basis: consensus
+      sources:
+      - org: "Zabbix"
+        url: https://raw.githubusercontent.com/zabbix/zabbix/release/7.0/templates/os/linux/README.md
+        quote: "|{$VFS.FS.PUSED.MAX.WARN}|<p>The warning threshold of the filesystem utilization.</p>|`80`|"
+        value: 80
+        tier: warning
+      - org: "Netdata"
+        url: https://raw.githubusercontent.com/netdata/netdata/master/src/health/health.d/disks.conf
+        quote: "warn: $this > (($status >= $WARNING ) ? (80) : (90))"
+        value: 90
+        tier: warning
+  quota_usage_percent:
+    pack: kubernetes
+    value: 90
+    unit: '%'
+    desc: Used share of the fullest ResourceQuota limit
+    metric_class: capacity
+    arming: default
+    portability: portable
+    validation:
+      basis: vendor
+      sources:
+      - org: "kubernetes-mixin"
+        url: https://raw.githubusercontent.com/kubernetes-monitoring/kubernetes-mixin/master/alerts/resource_alerts.libsonnet
+        quote: "> 0.9 < 1"
+        value: 90
+        tier: info
+  volume_usage_percent_critical:
+    pack: kubernetes
+    value: 97
+    unit: '%'
+    desc: Volume usage critical
+    metric_class: capacity
   container_cpu_critical:
     pack: kubernetes
     value: 95

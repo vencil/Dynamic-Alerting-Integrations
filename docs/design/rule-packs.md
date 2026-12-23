@@ -37,11 +37,11 @@ parent: architecture-and-design.md
 | RabbitMQ | `prometheus-rules-rabbitmq` | 18 | 14 |
 | JVM | `prometheus-rules-jvm` | 12 | 10 |
 | Nginx | `prometheus-rules-nginx` | 9 | 9 |
-| Kubernetes | `prometheus-rules-kubernetes` | 40 | 18 |
+| Kubernetes | `prometheus-rules-kubernetes` | 56 | 27 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **總計** | | **218** | **269** (= **487** rules) |
+| **總計** | | **234** | **278** (= **512** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）

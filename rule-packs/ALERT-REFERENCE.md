@@ -310,13 +310,22 @@ lang: zh
 | ContainerOOMKilledCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 單一容器 1 小時內遭 OOM 終止 >=3 次  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:container_oom_killed_critical:core |
 | ContainerCrashLoop | critical | 靜音 | [tier] {{ $labels.tenant }}: 偵測到崩潰迴圈  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_crashloop_waiting:by_container |
 | ContainerImagePullFailure | warning | 靜音 | [tier] {{ $labels.tenant }}: 映像檔案拉取失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_waiting_reason:count |
-| VersionAwareThresholdInert | warning | 照常觸發 | kube-state-metrics 沒有暴露 pod 標籤，容器 CPU、記憶體與 throttle 告警對所有租戶都不觸發  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_threshold |
+| VersionAwareThresholdInert | warning | 照常觸發 | kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_threshold |
 | ContainerMetricsMissing | warning | 靜音 | [tier] {{ $labels.tenant }}：{{ $value }} 個運行中的容器已 5 分鐘沒有 cAdvisor 樣本  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:containers_without_metrics:count |
 | PodStateMetricsMissing | warning | 靜音 | [tier] {{ $labels.tenant }}：{{ $value }} 個容器在跑，但 kube-state-metrics 沒有這個租戶的任何 Pod  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_metrics:count |
 | CustomRecipeDiskInert | warning | 靜音 | [SRE] 租戶 {{ $labels.tenant }} disk recipe inert  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kube_pods_running:count |
 | NodeNotReady | warning | 靜音 | [tier] {{ $labels.tenant }}: 節點 {{ $labels.node }} NotReady  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:node_not_ready:core |
 | NodeReadinessFlapping | warning | 靜音 | [tier] {{ $labels.tenant }}: 節點 {{ $labels.node }} 就緒狀態反覆變動（15 分鐘內超過 2 次） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:node_readiness_flapping:core |
 | TenantHAReplicasDegraded | warning | 靜音 | [tier] {{ $labels.tenant }}: HA 工作負載（≥2）就緒副本數 < 期望數  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:ha_replicas_degraded:by_kind |
+| PodNotReady | warning | 靜音 | [tier] {{ $labels.tenant }}：Pod 超過 15 分鐘沒有就緒  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:pod_not_ready:by_pod |
+| ContainerStuckWaiting | warning | 靜音 | [tier] {{ $labels.tenant }}：容器無法啟動  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:container_stuck_waiting:by_container |
+| WorkloadRolloutStuck | warning | 靜音 | [tier] {{ $labels.tenant }}：更新沒有進展  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:rollout_stuck:by_workload |
+| TenantJobFailed | warning | 靜音 | [tier] {{ $labels.tenant }}：Job 失敗，或 CronJob 最近一次執行失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:job_failed:by_job |
+| HorizontalAutoscalerAtMax | warning | 靜音 | [tier] {{ $labels.tenant }}：負載可能超過 maxReplicas 的承受範圍  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:hpa_at_max:by_hpa |
+| PersistentVolumeClaimPending | warning | 靜音 | [tier] {{ $labels.tenant }}：使用中的 PVC 沒有磁碟區  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:pvc_pending:by_claim |
+| ResourceQuotaNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：到上限後新的 Pod 會被拒絕  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:quota_usage_percent:max |
+| PersistentVolumeFilling | warning | 靜音 | [tier] {{ $labels.tenant }}：磁碟區的空間或 inode 快用完  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:volume_usage_percent:max |
+| PersistentVolumeFillingCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：磁碟區的空間或 inode 即將用盡  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:volume_usage_percent:max |
 
 ---
 

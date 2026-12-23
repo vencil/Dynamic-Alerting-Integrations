@@ -24,10 +24,12 @@ var builtinDefaultEntries = []builtinDefaultEntry{
 	{"oracle_tablespace_used_percent", 85},
 	{"pg_connections", 80},
 	{"pg_replication_lag", 30},
+	{"quota_usage_percent", 90},
 	{"rabbitmq_node_mem_percent", 90},
+	{"volume_usage_percent", 85},
 }
 
 // builtinDefaultsDigest names the built-in layer: the first 12 hex digits
 // of the SHA-256 of this table's `key=value` lines and a `key=off` line per
 // key of unsetThresholdKeys (#4163), sorted by key.
-const builtinDefaultsDigest = "03e100d65ea5"
+const builtinDefaultsDigest = "539bfbe24a03"

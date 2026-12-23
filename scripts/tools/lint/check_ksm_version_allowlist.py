@@ -8,10 +8,9 @@ WHY: the kubernetes rule pack's version join reads
 `kube_pod_labels{label_app_kubernetes_io_version=...}`. kube-state-metrics emits
 that label ONLY when started with
 `--metric-labels-allowlist=pods=[app.kubernetes.io/version]` (proven on a real
-kind cluster — tests/manual/rulepack-e2e/). With no allowlist at all the join
-has no right-hand side, and the container CPU / memory / throttle alerts fire for
-no tenant, plain thresholds included. With an allowlist that leaves the label
-out, every pod resolves to `version="default"` and version thresholds never apply.
+kind cluster — tests/manual/rulepack-e2e/). With no allowlist at all, or one that
+leaves the label out, every pod resolves to `version="default"`: version
+thresholds never apply, plain thresholds still do.
 
 The runtime sentinel detects "KSM emits NO pod labels at all" (allowlist fully
 off). But if an operator sets the allowlist to a DIFFERENT label
@@ -180,8 +179,7 @@ def main() -> int:
     if violations:
         print(f"\n❌ {violations} kube-state-metrics Deployment(s) do not allowlist "
               f"{REQUIRED_LABEL!r}. The kubernetes rule pack's version join needs "
-              f"it; without it version thresholds never apply, and with no allowlist at all "
-              f"the container CPU / memory alerts do not fire. Add "
+              f"it; without it version thresholds never apply. Add "
               f"`--metric-labels-allowlist=pods=[{REQUIRED_LABEL}]`. "
               f"See tests/manual/rulepack-e2e/ + ADR-102 §3.", file=sys.stderr)
         return EXIT_VIOLATION if args.ci else EXIT_OK

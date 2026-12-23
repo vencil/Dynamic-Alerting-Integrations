@@ -1269,12 +1269,14 @@ class TestGenerateTenantInteractiveMetrics:
     def test_value_variants_empty_disable_skip(self):
         """空白→沿用平台值（不寫，#3924）、'disable'→保留、'skip'→省略。"""
         # kubernetes defaults 序：container_cpu(80), container_cpu_throttle(25),
-        # container_memory(85)——三個都是平台內建值。
+        # container_memory(85)、volume_usage_percent(85)、quota_usage_percent(90)
+        # ——都是平台內建值。
         res = _gen_tenant_interactive("db-c", ["kubernetes"], [
             "",         # container_cpu → 沿用平台值，不寫
             "disable",  # container_cpu_throttle → "disable"（保留）
             "skip",     # container_memory → None（省略）
-            "skip", "skip", "skip",   # k8s optional_overrides(3: container_cpu_critical, container_cpu_throttle_critical, container_memory_critical)
+            "skip", "skip",           # volume_usage_percent、quota_usage_percent → 省略
+            "skip", "skip", "skip", "skip",   # k8s optional_overrides(4: volume_usage_percent_critical, container_{cpu,cpu_throttle,memory}_critical)
             _NEUTRAL_MAINT, _NEUTRAL_SILENT, _NEUTRAL_DEDUP, *_NEUTRAL_ROUTING,
         ])
         assert res == {"tenants": {"db-c": {
@@ -1285,7 +1287,8 @@ class TestGenerateTenantInteractiveMetrics:
         """自訂數值以字串保留。"""
         res = _gen_tenant_interactive("db-c", ["kubernetes"], [
             "75", "30", "90",
-            "skip", "skip", "skip",   # k8s optional_overrides(3: container_cpu_critical, container_cpu_throttle_critical, container_memory_critical)
+            "skip", "skip",           # volume_usage_percent、quota_usage_percent → 省略
+            "skip", "skip", "skip", "skip",   # k8s optional_overrides(4: volume_usage_percent_critical, container_{cpu,cpu_throttle,memory}_critical)
             _NEUTRAL_MAINT, _NEUTRAL_SILENT, _NEUTRAL_DEDUP, *_NEUTRAL_ROUTING,
         ])
         assert res == {"tenants": {"db-c": {
@@ -1296,7 +1299,7 @@ class TestGenerateTenantInteractiveMetrics:
 
     def test_optional_overrides_prompted_after_defaults(self):
         """defaults 問完才問 optional_overrides（mariadb 的 _critical tiers）。"""
-        # 次序：k8s defaults(3) → k8s optional_overrides(3: container_*_critical)
+        # 次序：k8s defaults(5) → k8s optional_overrides(4: volume_usage_percent_critical、container_*_critical)
         #       → mariadb defaults(2: mysql_connection_usage_percent, mysql_replication_lag)
         #       → mariadb optional_overrides(6: mysql_threads_running,
         #         mysql_innodb_log_waits_rate, mysql_innodb_history_list_length,
@@ -1304,8 +1307,8 @@ class TestGenerateTenantInteractiveMetrics:
         #         mysql_replication_lag_critical)。#3924：每個 base 都內建（平台值或
         #       off），所以 mysql_threads_running_critical 也問。
         res = _gen_tenant_interactive("db-c", ["kubernetes", "mariadb"], [
-            "skip", "skip", "skip",   # k8s 3 defaults
-            "skip", "skip", "skip",   # k8s 3 optional_overrides (container_*_critical)
+            "skip", "skip", "skip", "skip", "skip",   # k8s 5 defaults
+            "skip", "skip", "skip", "skip",   # k8s 4 optional_overrides (*_critical)
             "skip", "skip",           # mariadb 2 defaults
             "skip", "skip", "skip",   # mysql_threads_running、innodb 兩個 key → 省略
             "100",                    # mysql_connection_usage_percent_critical → 保留
@@ -1540,7 +1543,8 @@ class TestGenerateTenantInteractiveOrder:
             "75",        # container_cpu
             "",          # container_cpu_throttle → 沿用平台值，不寫（#3924）
             "skip",      # container_memory → 省略
-            "skip", "skip", "skip",   # k8s optional_overrides(3: container_cpu_critical, container_cpu_throttle_critical, container_memory_critical)
+            "skip", "skip",           # volume_usage_percent、quota_usage_percent → 省略
+            "skip", "skip", "skip", "skip",   # k8s optional_overrides(4: volume_usage_percent_critical, container_{cpu,cpu_throttle,memory}_critical)
             "y", "2026-06-01T00:00:00Z", "",   # 維護 enable+expires,noreason
             "2", "",     # 靜音 warning 純字串（空 expires）
             "2",         # dedup disable

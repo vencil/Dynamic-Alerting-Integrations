@@ -56,7 +56,7 @@ The switch happens by itself: once a pod is upgraded its metrics carry the new `
 
 ### 2. What the rule pack does: attach the version, fall back to default, one rule per severity
 
-CPU metrics from cAdvisor (the container metrics source built into the kubelet) carry no version. The kubernetes rule pack's recording rules (queries Prometheus computes ahead of time and stores as new series) join kube-state-metrics' `kube_pod_labels` to bring the pod's version label in as `version`, and every aggregation after that keeps it. Then both the threshold side and the metric side fill an empty `version` with `default`:
+CPU metrics from cAdvisor (the container metrics source built into the kubelet) carry no version. The kubernetes rule pack's recording rules (queries Prometheus computes ahead of time and stores as new series) join kube-state-metrics' `kube_pod_labels` to bring the pod's version label in as `version`; a pod without label data gets its row from `kube_pod_info`, without a version. Every aggregation after that keeps it. Then both the threshold side and the metric side fill an empty `version` with `default`:
 
 ```yaml {.quote src="rule-packs/rule-pack-kubernetes.yaml"}
       - record: tenant_version:alert_threshold:container_cpu
@@ -107,10 +107,10 @@ The reason is a stable alert identity: the exporter's replicas reload config on 
 
 ### 3. Deployment prerequisite: kube-state-metrics must expose pod labels
 
-**kube-state-metrics must run with `--metric-labels-allowlist=pods=[app.kubernetes.io/version]`.** By default it sends no pod label at all. The two ways to get it wrong differ:
+**kube-state-metrics must run with `--metric-labels-allowlist=pods=[app.kubernetes.io/version]`.** By default it sends no pod label at all. The two ways to get it wrong have the same effect but are detected differently:
 
-- ⚠️ **Not set at all**: there is no `kube_pod_labels` row, so the join has no right-hand side and container CPU, memory and CPU throttle usage cannot be computed. **Those alerts fire for no tenant, thresholds without a version included.**
-- **Set, but without the version label**: no pod has a version, so all are compared with `default`; version thresholds have no effect, thresholds without a version work as usual.
+- **Not set at all**: there is no `kube_pod_labels` row, so the pods come from `kube_pod_info`; none has a version and all are compared with `default`. Version thresholds have no effect, thresholds without a version work as usual.
+- **Set, but without the version label**: same effect, but `kube_pod_labels` has data, so the runtime alert does not see it.
 
 Three safeguards:
 

@@ -9,7 +9,7 @@
       "tenant_id": "t1",
       "source_file": "team/t1.yaml",
       "source_hash": "dbaf121294522b16",
-      "merged_hash": "91438ea67e7fd6ae",
+      "merged_hash": "7c290ecf7cbb53f2",
       "defaults_chain": [
         "_defaults.yaml"
       ],
@@ -42,7 +42,9 @@
         "oracle_tablespace_used_percent": 85,
         "pg_connections": 80,
         "pg_replication_lag": 30,
-        "rabbitmq_node_mem_percent": 90
+        "quota_usage_percent": 90,
+        "rabbitmq_node_mem_percent": 90,
+        "volume_usage_percent": 85
       },
       "profile": null,
       "key_sources": {
@@ -107,7 +109,13 @@
         "pg_replication_lag": {
           "layer": "builtin"
         },
+        "quota_usage_percent": {
+          "layer": "builtin"
+        },
         "rabbitmq_node_mem_percent": {
+          "layer": "builtin"
+        },
+        "volume_usage_percent": {
           "layer": "builtin"
         }
       },
@@ -119,7 +127,7 @@
   "root_defaults_refused": [],
   "root_defaults_reserved": [],
   "builtin_defaults": {
-    "digest": "03e100d65ea5",
+    "digest": "539bfbe24a03",
     "keys": {
       "container_cpu": {
         "value": 80,
@@ -201,8 +209,18 @@
         "state": "builtin",
         "tenants": 1
       },
+      "quota_usage_percent": {
+        "value": 90,
+        "state": "builtin",
+        "tenants": 1
+      },
       "rabbitmq_node_mem_percent": {
         "value": 90,
+        "state": "builtin",
+        "tenants": 1
+      },
+      "volume_usage_percent": {
+        "value": 85,
         "state": "builtin",
         "tenants": 1
       }

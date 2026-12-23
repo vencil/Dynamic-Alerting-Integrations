@@ -253,11 +253,11 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 | rabbitmq | built-in rabbitmq_prometheus | 18 | 14 |
 | jvm | Micrometer / client_java / jmx_exporter | 12 | 10 |
 | nginx | nginx-prometheus-exporter | 9 | 9 |
-| kubernetes | cAdvisor + kube-state-metrics | 40 | 18 |
+| kubernetes | cAdvisor + kube-state-metrics | 56 | 27 |
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 68 |
-| **合計** | | **218** | **269** |
+| **合計** | | **234** | **278** |
 <!-- RULE_PACK_STATS_END -->
 
 

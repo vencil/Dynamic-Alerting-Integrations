@@ -129,6 +129,34 @@ absent_from_candidate:
         邊緣評估的部署契約守衛（#4990）：某叢集的租戶 exporter 有送到中央、卻沒送租戶集合
         時發出，讀的是 federation 拓樸而不是故障波形；harness 不建模多叢集。出貨規則由
         test_kubernetes_tenant_scope.py 對拆分後的中央規則測。
+    - alert: PodNotReady
+      reason: >-
+        波形庫沒有它讀的 KSM 指標（#5089），harness 不建模；出貨規則由 rule-pack-kubernetes-pods-stuck_test.yaml 對真規則測。
+    - alert: ContainerStuckWaiting
+      reason: >-
+        讀的是拉取映像與重啟迴圈以外的等待原因（#5089），波形庫沒有這些 reason 的
+        signature；出貨規則由 rule-pack-kubernetes-pods-stuck_test.yaml 對真規則測。
+    - alert: WorkloadRolloutStuck
+      reason: >-
+        波形庫沒有它讀的 KSM 指標（#5089），harness 不建模；出貨規則由 rule-pack-kubernetes-rollout-hpa_test.yaml 對真規則測。
+    - alert: HorizontalAutoscalerAtMax
+      reason: >-
+        波形庫沒有它讀的 KSM 指標（#5089），harness 不建模；出貨規則由 rule-pack-kubernetes-rollout-hpa_test.yaml 對真規則測。
+    - alert: TenantJobFailed
+      reason: >-
+        波形庫沒有它讀的 KSM 指標（#5089），harness 不建模；出貨規則由 rule-pack-kubernetes-jobs_test.yaml 對真規則測。
+    - alert: PersistentVolumeClaimPending
+      reason: >-
+        波形庫沒有它讀的 KSM 指標（#5089），harness 不建模；出貨規則由 rule-pack-kubernetes-storage-quota_test.yaml 對真規則測。
+    - alert: ResourceQuotaNearLimit
+      reason: >-
+        波形庫沒有它讀的 KSM 指標（#5089），harness 不建模；出貨規則由 rule-pack-kubernetes-storage-quota_test.yaml 對真規則測。
+    - alert: PersistentVolumeFilling
+      reason: >-
+        波形庫沒有 kubelet_volume_stats_* 的 signature（#5089），harness 不建模；出貨規則由
+        rule-pack-kubernetes-storage-quota_test.yaml 對真規則測。
+    - alert: PersistentVolumeFillingCritical
+      reason: 同 PersistentVolumeFilling。
 
 # ---------------------------------------------------------------------
 # 單條 alert 的欄位級分歧（field: for / keep_firing_for / severity / predicate_structure）

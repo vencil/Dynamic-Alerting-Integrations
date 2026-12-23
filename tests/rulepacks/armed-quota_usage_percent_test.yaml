@@ -1,0 +1,43 @@
+# promtool unit test — the shipped default of quota_usage_percent.
+# One tenant, the registry's value as its warning threshold: silent below it,
+# pending once above it, firing when `for:` has passed.
+# tests/rulepacks/test_armed_key_binding.py holds the shape of this file and
+# replays it with the threshold moved to both extremes.
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-armed"}'
+        values: '1x91'
+      # 85 of 100 pods in the quota for 40m, then 95.
+      - series: 'kube_resourcequota{namespace="db-armed", resourcequota="q", resource="pods", type="used"}'
+        values: '85x40 95x50'
+      - series: 'kube_resourcequota{namespace="db-armed", resourcequota="q", resource="pods", type="hard"}'
+        values: '100x91'
+      - series: 'user_threshold{tenant="db-armed", component="quota", metric="usage_percent", severity="warning"}'
+        values: '90x91'
+    promql_expr_test:
+      # Below the threshold, long past `for:` — silent.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="ResourceQuotaNearLimit"})
+        eval_time: 39m
+        exp_samples: []
+      # Above it, `for:` not yet served — pending, not firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="pending", alertname="ResourceQuotaNearLimit"})
+        eval_time: 50m
+        exp_samples:
+          - labels: '{alertname="ResourceQuotaNearLimit", tenant="db-armed"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="ResourceQuotaNearLimit"})
+        eval_time: 50m
+        exp_samples: []
+      # `for:` served — firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="ResourceQuotaNearLimit"})
+        eval_time: 65m
+        exp_samples:
+          - labels: '{alertname="ResourceQuotaNearLimit", tenant="db-armed"}'
+            value: 1

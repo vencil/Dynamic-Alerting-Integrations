@@ -1,0 +1,325 @@
+# promtool unit test — claims without a volume, resource quotas and filling
+# volumes (#5089).
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - kubernetes-tenant-scope-normalization
+  - kubernetes-container-normalization
+  - kubernetes-oom-normalization
+  - kubernetes-restart-normalization
+  - kubernetes-state-matching
+  - kubernetes-threshold-normalization
+  - kubernetes-tenant-scope-alerts
+  - kubernetes-container-alerts
+  - kubernetes-pod-state-alerts
+  - kubernetes-version-aware-sentinel
+  - kubernetes-metric-source-sentinels
+  - kubernetes-custom-disk-recipe-sentinel
+  - kubernetes-node-health
+  - kubernetes-ha-replicas
+  - kubernetes-workload-state
+  - kubernetes-workload-alerts
+
+tests:
+  # One sample a minute. c-pend's claim gets no volume, c-lost loses it, c-idle's
+  # is used by no pod yet, c-ok is bound.
+  - interval: 1m
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="c-pend"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="c-lost"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="c-idle"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="c-ok"}', values: '1x2000'}
+      - {series: 'kube_persistentvolumeclaim_status_phase{namespace="c-pend", persistentvolumeclaim="data", phase="Pending"}', values: '1x100'}
+      - {series: 'kube_pod_spec_volumes_persistentvolumeclaims_info{namespace="c-pend", pod="a", uid="u", volume="v", persistentvolumeclaim="data"}', values: '1x2000'}
+      - {series: 'kube_persistentvolumeclaim_status_phase{namespace="c-lost", persistentvolumeclaim="data", phase="Lost"}', values: '1x100'}
+      - {series: 'kube_pod_spec_volumes_persistentvolumeclaims_info{namespace="c-lost", pod="a", uid="u", volume="v", persistentvolumeclaim="data"}', values: '1x2000'}
+      - {series: 'kube_persistentvolumeclaim_status_phase{namespace="c-idle", persistentvolumeclaim="data", phase="Pending"}', values: '1x100'}
+      - {series: 'kube_persistentvolumeclaim_status_phase{namespace="c-ok", persistentvolumeclaim="data", phase="Pending"}', values: '0x100'}
+      - {series: 'kube_pod_spec_volumes_persistentvolumeclaims_info{namespace="c-ok", pod="a", uid="u", volume="v", persistentvolumeclaim="data"}', values: '1x2000'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeClaimPending"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeClaimPending"})'
+        eval_time: 16m
+        exp_samples:
+          - {labels: '{tenant="c-lost"}', value: 1}
+          - {labels: '{tenant="c-pend"}', value: 1}
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: PersistentVolumeClaimPending
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "c-lost"
+            exp_annotations:
+              description: "1 claim(s) without a volume, so their pods cannot start: data"
+              description_zh: "1 個 PVC 沒有磁碟區，使用它們的 Pod 無法啟動：data"
+              owner: ""
+              platform_summary: "[] c-lost: a claim in use has no volume — check its StorageClass, the provisioner and the storage quota"
+              platform_summary_zh: "[] c-lost：使用中的 PVC 沒有磁碟區 — 請檢查 StorageClass、provisioner 與儲存 quota"
+              runbook_url: ""
+              summary: "A volume claim of c-lost has no volume"
+              summary_zh: "c-lost 的 PVC 沒有取得磁碟區"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "c-pend"
+            exp_annotations:
+              description: "1 claim(s) without a volume, so their pods cannot start: data"
+              description_zh: "1 個 PVC 沒有磁碟區，使用它們的 Pod 無法啟動：data"
+              owner: ""
+              platform_summary: "[] c-pend: a claim in use has no volume — check its StorageClass, the provisioner and the storage quota"
+              platform_summary_zh: "[] c-pend：使用中的 PVC 沒有磁碟區 — 請檢查 StorageClass、provisioner 與儲存 quota"
+              runbook_url: ""
+              summary: "A volume claim of c-pend has no volume"
+              summary_zh: "c-pend 的 PVC 沒有取得磁碟區"
+              tier: ""
+  # q-full uses 95 of 100, q-ok 80; q-zero forbids Jobs with a limit of 0;
+  # q-none has no threshold set.
+  - interval: 1m
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="q-full"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="q-ok"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="q-zero"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="q-none"}', values: '1x2000'}
+      - {series: 'user_threshold{tenant="q-full", component="quota", metric="usage_percent", severity="warning"}', values: '90x2000'}
+      - {series: 'user_threshold{tenant="q-ok", component="quota", metric="usage_percent", severity="warning"}', values: '90x2000'}
+      - {series: 'user_threshold{tenant="q-zero", component="quota", metric="usage_percent", severity="warning"}', values: '90x2000'}
+      - {series: 'kube_resourcequota{namespace="q-full", resourcequota="q", resource="pods", type="used"}', values: '95x100'}
+      - {series: 'kube_resourcequota{namespace="q-full", resourcequota="q", resource="pods", type="hard"}', values: '100x2000'}
+      - {series: 'kube_resourcequota{namespace="q-full", resourcequota="q", resource="requests.cpu", type="used"}', values: '1x100'}
+      - {series: 'kube_resourcequota{namespace="q-full", resourcequota="q", resource="requests.cpu", type="hard"}', values: '10x2000'}
+      - {series: 'kube_resourcequota{namespace="q-ok", resourcequota="q", resource="pods", type="used"}', values: '80x100'}
+      - {series: 'kube_resourcequota{namespace="q-ok", resourcequota="q", resource="pods", type="hard"}', values: '100x2000'}
+      - {series: 'kube_resourcequota{namespace="q-zero", resourcequota="q", resource="count/jobs.batch", type="used"}', values: '0x100'}
+      - {series: 'kube_resourcequota{namespace="q-zero", resourcequota="q", resource="count/jobs.batch", type="hard"}', values: '0x2000'}
+      - {series: 'kube_resourcequota{namespace="q-none", resourcequota="q", resource="pods", type="used"}', values: '100x100'}
+      - {series: 'kube_resourcequota{namespace="q-none", resourcequota="q", resource="pods", type="hard"}', values: '100x2000'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ResourceQuotaNearLimit"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ResourceQuotaNearLimit"})'
+        eval_time: 16m
+        exp_samples:
+          - {labels: '{tenant="q-full"}', value: 1}
+      - expr: 'tenant:quota_usage_percent:by_resource{tenant="q-full"}'
+        eval_time: 16m
+        exp_samples:
+          - {labels: 'tenant:quota_usage_percent:by_resource{tenant="q-full", resourcequota="q", resource="pods"}', value: 95}
+          - {labels: 'tenant:quota_usage_percent:by_resource{tenant="q-full", resourcequota="q", resource="requests.cpu"}', value: 10}
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: ResourceQuotaNearLimit
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "q-full"
+            exp_annotations:
+              description: "Highest use 95.0%: q pods 95%, q requests.cpu 10%"
+              description_zh: "最高使用率 95.0%：q pods 95%, q requests.cpu 10%"
+              owner: ""
+              platform_summary: "[] q-full: at the limit new pods are refused — raise the quota or lower requests"
+              platform_summary_zh: "[] q-full：到上限後新的 Pod 會被拒絕 — 請調高 quota，或降低 requests"
+              runbook_url: ""
+              summary: "A resource quota of q-full is nearly used up"
+              summary_zh: "q-full 的 ResourceQuota 快用完了"
+              tier: ""
+  # v-space has 8% left, v-crit 2%, v-inode no inode left with space to spare.
+  # v-ro is only ever read, v-both can be written too. v-noinode's filesystem reports no inodes.
+  - interval: 1m
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="v-space"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="v-crit"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="v-inode"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="v-ro"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="v-noinode"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="v-both"}', values: '1x2000'}
+      - {series: 'user_threshold{tenant="v-space", component="volume", metric="usage_percent", severity="warning"}', values: '85x2000'}
+      - {series: 'user_threshold{tenant="v-space", component="volume", metric="usage_percent", severity="critical"}', values: '97x2000'}
+      - {series: 'user_threshold{tenant="v-crit", component="volume", metric="usage_percent", severity="warning"}', values: '85x2000'}
+      - {series: 'user_threshold{tenant="v-crit", component="volume", metric="usage_percent", severity="critical"}', values: '97x2000'}
+      - {series: 'user_threshold{tenant="v-inode", component="volume", metric="usage_percent", severity="warning"}', values: '85x2000'}
+      - {series: 'user_threshold{tenant="v-inode", component="volume", metric="usage_percent", severity="critical"}', values: '97x2000'}
+      - {series: 'user_threshold{tenant="v-ro", component="volume", metric="usage_percent", severity="warning"}', values: '85x2000'}
+      - {series: 'user_threshold{tenant="v-ro", component="volume", metric="usage_percent", severity="critical"}', values: '97x2000'}
+      - {series: 'user_threshold{tenant="v-noinode", component="volume", metric="usage_percent", severity="warning"}', values: '85x2000'}
+      - {series: 'user_threshold{tenant="v-noinode", component="volume", metric="usage_percent", severity="critical"}', values: '97x2000'}
+      - {series: 'user_threshold{tenant="v-both", component="volume", metric="usage_percent", severity="warning"}', values: '85x2000'}
+      - {series: 'user_threshold{tenant="v-both", component="volume", metric="usage_percent", severity="critical"}', values: '97x2000'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="v-space", persistentvolumeclaim="data", node="n1"}', values: '8x100'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="v-space", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_inodes_used{namespace="v-space", persistentvolumeclaim="data", node="n1"}', values: '10x2000'}
+      - {series: 'kubelet_volume_stats_inodes{namespace="v-space", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="v-crit", persistentvolumeclaim="data", node="n1"}', values: '2x100'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="v-crit", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_inodes_used{namespace="v-crit", persistentvolumeclaim="data", node="n1"}', values: '10x2000'}
+      - {series: 'kubelet_volume_stats_inodes{namespace="v-crit", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="v-inode", persistentvolumeclaim="data", node="n1"}', values: '50x100'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="v-inode", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_inodes_used{namespace="v-inode", persistentvolumeclaim="data", node="n1"}', values: '100x100'}
+      - {series: 'kubelet_volume_stats_inodes{namespace="v-inode", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="v-ro", persistentvolumeclaim="data", node="n1"}', values: '0x100'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="v-ro", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_inodes_used{namespace="v-ro", persistentvolumeclaim="data", node="n1"}', values: '10x2000'}
+      - {series: 'kubelet_volume_stats_inodes{namespace="v-ro", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="v-both", persistentvolumeclaim="data", node="n1"}', values: '2x100'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="v-both", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_inodes_used{namespace="v-both", persistentvolumeclaim="data", node="n1"}', values: '10x2000'}
+      - {series: 'kubelet_volume_stats_inodes{namespace="v-both", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kube_persistentvolumeclaim_access_mode{namespace="v-both", persistentvolumeclaim="data", access_mode="ReadOnlyMany"}', values: '1x100'}
+      - {series: 'kube_persistentvolumeclaim_access_mode{namespace="v-both", persistentvolumeclaim="data", access_mode="ReadWriteOnce"}', values: '1x100'}
+      - {series: 'kubelet_volume_stats_available_bytes{namespace="v-noinode", persistentvolumeclaim="data", node="n1"}', values: '50x100'}
+      - {series: 'kubelet_volume_stats_capacity_bytes{namespace="v-noinode", persistentvolumeclaim="data", node="n1"}', values: '100x2000'}
+      - {series: 'kubelet_volume_stats_inodes_used{namespace="v-noinode", persistentvolumeclaim="data", node="n1"}', values: '0x100'}
+      - {series: 'kubelet_volume_stats_inodes{namespace="v-noinode", persistentvolumeclaim="data", node="n1"}', values: '0x100'}
+      - {series: 'kube_persistentvolumeclaim_access_mode{namespace="v-ro", persistentvolumeclaim="data", access_mode="ReadOnlyMany"}', values: '1x100'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeFillingCritical"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeFillingCritical"})'
+        eval_time: 6m
+        exp_samples:
+          - {labels: '{tenant="v-both"}', value: 1}
+          - {labels: '{tenant="v-crit"}', value: 1}
+          - {labels: '{tenant="v-inode"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeFilling"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeFilling"})'
+        eval_time: 6m
+        exp_samples:
+          - {labels: '{tenant="v-both"}', value: 1}
+          - {labels: '{tenant="v-crit"}', value: 1}
+          - {labels: '{tenant="v-inode"}', value: 1}
+          - {labels: '{tenant="v-space"}', value: 1}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: PersistentVolumeFillingCritical
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "volume_usage_percent"
+              severity: "critical"
+              tenant: "v-both"
+            exp_annotations:
+              description: "Highest use 98.0% (critical threshold exceeded): data space 98%, data inodes 10%"
+              description_zh: "最高使用率 98.0%（超過嚴重閾值）：data space 98%, data inodes 10%"
+              owner: ""
+              platform_summary: "[] v-both: a volume is almost out of space or inodes — writes fail when it is; act now"
+              platform_summary_zh: "[] v-both：磁碟區的空間或 inode 即將用盡 — 用盡時寫入會失敗；請立刻處理"
+              runbook_url: ""
+              summary: "A volume of v-both is almost full"
+              summary_zh: "v-both 的磁碟區即將用盡"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "volume_usage_percent"
+              severity: "critical"
+              tenant: "v-crit"
+            exp_annotations:
+              description: "Highest use 98.0% (critical threshold exceeded): data space 98%, data inodes 10%"
+              description_zh: "最高使用率 98.0%（超過嚴重閾值）：data space 98%, data inodes 10%"
+              owner: ""
+              platform_summary: "[] v-crit: a volume is almost out of space or inodes — writes fail when it is; act now"
+              platform_summary_zh: "[] v-crit：磁碟區的空間或 inode 即將用盡 — 用盡時寫入會失敗；請立刻處理"
+              runbook_url: ""
+              summary: "A volume of v-crit is almost full"
+              summary_zh: "v-crit 的磁碟區即將用盡"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "volume_usage_percent"
+              severity: "critical"
+              tenant: "v-inode"
+            exp_annotations:
+              description: "Highest use 100.0% (critical threshold exceeded): data inodes 100%, data space 50%"
+              description_zh: "最高使用率 100.0%（超過嚴重閾值）：data inodes 100%, data space 50%"
+              owner: ""
+              platform_summary: "[] v-inode: a volume is almost out of space or inodes — writes fail when it is; act now"
+              platform_summary_zh: "[] v-inode：磁碟區的空間或 inode 即將用盡 — 用盡時寫入會失敗；請立刻處理"
+              runbook_url: ""
+              summary: "A volume of v-inode is almost full"
+              summary_zh: "v-inode 的磁碟區即將用盡"
+              tier: ""
+      - eval_time: 16m
+        alertname: PersistentVolumeFilling
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "volume_usage_percent"
+              severity: "warning"
+              tenant: "v-both"
+            exp_annotations:
+              description: "Highest use 98.0% (warning threshold exceeded): data space 98%, data inodes 10%"
+              description_zh: "最高使用率 98.0%（超過警告閾值）：data space 98%, data inodes 10%"
+              owner: ""
+              platform_summary: "[] v-both: a volume runs out of space or inodes — free some or grow the volume"
+              platform_summary_zh: "[] v-both：磁碟區的空間或 inode 快用完 — 請清理或加大磁碟區"
+              runbook_url: ""
+              summary: "A volume of v-both is filling up"
+              summary_zh: "v-both 的磁碟區快滿了"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "volume_usage_percent"
+              severity: "warning"
+              tenant: "v-crit"
+            exp_annotations:
+              description: "Highest use 98.0% (warning threshold exceeded): data space 98%, data inodes 10%"
+              description_zh: "最高使用率 98.0%（超過警告閾值）：data space 98%, data inodes 10%"
+              owner: ""
+              platform_summary: "[] v-crit: a volume runs out of space or inodes — free some or grow the volume"
+              platform_summary_zh: "[] v-crit：磁碟區的空間或 inode 快用完 — 請清理或加大磁碟區"
+              runbook_url: ""
+              summary: "A volume of v-crit is filling up"
+              summary_zh: "v-crit 的磁碟區快滿了"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "volume_usage_percent"
+              severity: "warning"
+              tenant: "v-inode"
+            exp_annotations:
+              description: "Highest use 100.0% (warning threshold exceeded): data inodes 100%, data space 50%"
+              description_zh: "最高使用率 100.0%（超過警告閾值）：data inodes 100%, data space 50%"
+              owner: ""
+              platform_summary: "[] v-inode: a volume runs out of space or inodes — free some or grow the volume"
+              platform_summary_zh: "[] v-inode：磁碟區的空間或 inode 快用完 — 請清理或加大磁碟區"
+              runbook_url: ""
+              summary: "A volume of v-inode is filling up"
+              summary_zh: "v-inode 的磁碟區快滿了"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "volume_usage_percent"
+              severity: "warning"
+              tenant: "v-space"
+            exp_annotations:
+              description: "Highest use 92.0% (warning threshold exceeded): data space 92%, data inodes 10%"
+              description_zh: "最高使用率 92.0%（超過警告閾值）：data space 92%, data inodes 10%"
+              owner: ""
+              platform_summary: "[] v-space: a volume runs out of space or inodes — free some or grow the volume"
+              platform_summary_zh: "[] v-space：磁碟區的空間或 inode 快用完 — 請清理或加大磁碟區"
+              runbook_url: ""
+              summary: "A volume of v-space is filling up"
+              summary_zh: "v-space 的磁碟區快滿了"
+              tier: ""

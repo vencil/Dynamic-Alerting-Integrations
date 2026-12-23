@@ -273,19 +273,19 @@ packs:
     modes:
       - {id: crash-loop, class: availability, zh: 容器反覆重啟, en: Container crash loop, alerts: [ContainerCrashLoop]}
       - {id: image-pull, class: availability, zh: 映像拉不下來, en: Image pull failure, alerts: [ContainerImagePullFailure]}
-      - {id: container-waiting, class: availability, zh: 容器卡在等待（設定錯誤等其他原因）, en: Container stuck waiting for another reason, planned: "kube_pod_container_status_waiting_reason"}
-      - {id: pod-not-ready, class: availability, zh: Pod 長時間未就緒, en: Pod not ready for long, planned: "kube_pod_status_ready"}
+      - {id: container-waiting, class: availability, zh: 容器卡在等待（設定錯誤等其他原因）, en: Container stuck waiting for another reason, alerts: [ContainerStuckWaiting]}
+      - {id: pod-not-ready, class: availability, zh: Pod 長時間未就緒, en: Pod not ready for long, alerts: [PodNotReady]}
       - {id: replicas, class: availability, zh: 多副本工作負載的就緒副本少於期望, en: Multi-replica workload short of ready replicas, alerts: [TenantHAReplicasDegraded]}
-      - {id: single-replica, class: availability, zh: 單副本工作負載沒有就緒，或 Pod 建不出來, en: Single-replica workload not ready or pods never created, planned: "kube_deployment_status_replicas_unavailable, kube_statefulset_replicas"}
-      - {id: rollout, class: availability, zh: 更新卡住, en: Rollout stuck, planned: "kube_deployment_status_condition"}
+      - {id: single-replica, class: availability, zh: 單副本工作負載沒有就緒，或 Pod 建不出來, en: Single-replica workload not ready or pods never created, alerts: [PodNotReady, WorkloadRolloutStuck]}
+      - {id: rollout, class: availability, zh: 更新卡住, en: Rollout stuck, alerts: [WorkloadRolloutStuck]}
       - {id: node, class: availability, zh: 租戶 Pod 所在的節點失聯, en: The node running the tenant's pods is down, alerts: [NodeNotReady, NodeReadinessFlapping]}
-      - {id: pvc-pending, class: availability, zh: PVC 一直是 Pending, en: PVC stays pending, planned: "kube_persistentvolumeclaim_status_phase"}
+      - {id: pvc-pending, class: availability, zh: PVC 一直是 Pending, en: PVC stays pending, alerts: [PersistentVolumeClaimPending]}
       - {id: cpu, class: capacity, zh: CPU 接近上限或被節流, en: CPU near the limit or throttled, alerts: [PodContainerHighCPU, PodContainerCPUThrottled]}
       - {id: memory, class: capacity, zh: 記憶體接近上限或 OOM, en: Memory near the limit or OOM-killed, alerts: [PodContainerHighMemory, ContainerOOMKilled]}
-      - {id: volume, class: capacity, zh: 磁碟區空間或 inode 不足, en: Volume space or inodes nearly full, planned: "kubelet_volume_stats_available_bytes, kubelet_volume_stats_inodes_free"}
-      - {id: quota, class: capacity, zh: ResourceQuota 用完, en: ResourceQuota used up, planned: "kube_resourcequota"}
-      - {id: hpa, class: capacity, zh: HPA 停在副本上限, en: HPA at its maximum, planned: "kube_horizontalpodautoscaler_status_current_replicas"}
-      - {id: job-failed, class: errors, zh: Job 失敗, en: Job failed, planned: "kube_job_failed"}
+      - {id: volume, class: capacity, zh: 磁碟區空間或 inode 不足, en: Volume space or inodes nearly full, alerts: [PersistentVolumeFilling, PersistentVolumeFillingCritical]}
+      - {id: quota, class: capacity, zh: ResourceQuota 用完, en: ResourceQuota used up, alerts: [ResourceQuotaNearLimit]}
+      - {id: hpa, class: capacity, zh: HPA 停在副本上限, en: HPA at its maximum, alerts: [HorizontalAutoscalerAtMax]}
+      - {id: job-failed, class: errors, zh: Job 失敗, en: Job failed, alerts: [TenantJobFailed]}
       - id: job-slow
         class: performance
         zh: Job 跑太久

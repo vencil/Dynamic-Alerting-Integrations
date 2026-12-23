@@ -62,7 +62,7 @@ user_threshold{component="container",metric="cpu",severity="warning",tenant="db-
 
 ### 2. Rule pack 的處理：注入版本、退回 default、依嚴重度拆規則
 
-cAdvisor（kubelet 內建的容器指標來源）的 CPU 指標不帶版本。kubernetes rule pack 在 recording rule（Prometheus 預先計算並存成新序列的查詢）裡 join kube-state-metrics 的 `kube_pod_labels`，把 Pod 的版本標籤帶成 `version`，之後每一層聚合都保留它。接著閾值與指標兩邊都把空的 `version` 補成 `default`：
+cAdvisor（kubelet 內建的容器指標來源）的 CPU 指標不帶版本。kubernetes rule pack 在 recording rule（Prometheus 預先計算並存成新序列的查詢）裡 join kube-state-metrics 的 `kube_pod_labels`，把 Pod 的版本標籤帶成 `version`；沒有標籤資料的 Pod 改由 `kube_pod_info` 補一列、不帶版本，之後每一層聚合都保留它。接著閾值與指標兩邊都把空的 `version` 補成 `default`：
 
 ```yaml {.quote src="rule-packs/rule-pack-kubernetes.yaml"}
       - record: tenant_version:alert_threshold:container_cpu
@@ -113,10 +113,10 @@ cAdvisor（kubelet 內建的容器指標來源）的 CPU 指標不帶版本。ku
 
 ### 3. 部署前提：kube-state-metrics 要開 Pod 標籤
 
-**kube-state-metrics 必須設 `--metric-labels-allowlist=pods=[app.kubernetes.io/version]`。** 它預設不送任何 Pod 標籤，兩種設錯的後果不同：
+**kube-state-metrics 必須設 `--metric-labels-allowlist=pods=[app.kubernetes.io/version]`。** 它預設不送任何 Pod 標籤。兩種設錯的後果相同，但偵測的方式不同：
 
-- ⚠️ **完全沒設**：`kube_pod_labels` 一列都沒有，join 沒有右邊，容器 CPU、記憶體與 CPU throttle（被限流）的使用率算不出來。**這幾種告警對所有租戶都不會觸發，不帶版本的閾值也一樣。**
-- **設了，但沒列版本標籤**：Pod 都沒有版本，全部比 `default`，版本閾值不生效，不帶版本的閾值照常。
+- **完全沒設**：`kube_pod_labels` 一列都沒有，Pod 由 `kube_pod_info` 取得，都沒有版本，全部比 `default`。版本閾值不生效，不帶版本的閾值照常。
+- **設了，但沒列版本標籤**：後果一樣，但 `kube_pod_labels` 有資料，執行期告警看不出來。
 
 三道防護：
 

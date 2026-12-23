@@ -50,7 +50,9 @@
         "oracle_tablespace_used_percent": 85,
         "pg_connections": 80,
         "pg_replication_lag": 30,
-        "rabbitmq_node_mem_percent": 90
+        "quota_usage_percent": 90,
+        "rabbitmq_node_mem_percent": 90,
+        "volume_usage_percent": 85
       },
       "severities": {
         "container_cpu": "warning",
@@ -69,7 +71,9 @@
         "oracle_tablespace_used_percent": "warning",
         "pg_connections": "warning",
         "pg_replication_lag": "warning",
-        "rabbitmq_node_mem_percent": "warning"
+        "quota_usage_percent": "warning",
+        "rabbitmq_node_mem_percent": "warning",
+        "volume_usage_percent": "warning"
       },
       "series": {
         "container_cpu": [
@@ -312,6 +316,21 @@
             "dimensions_regex": {}
           }
         ],
+        "quota_usage_percent": [
+          {
+            "name": "user_threshold",
+            "labels": {
+              "component": "quota",
+              "metric": "usage_percent",
+              "severity": "warning",
+              "tenant": "t1"
+            },
+            "metric_key": "quota_usage_percent",
+            "legacy_twin": false,
+            "dimensions": {},
+            "dimensions_regex": {}
+          }
+        ],
         "rabbitmq_node_mem_percent": [
           {
             "name": "user_threshold",
@@ -322,6 +341,21 @@
               "tenant": "t1"
             },
             "metric_key": "rabbitmq_node_mem_percent",
+            "legacy_twin": false,
+            "dimensions": {},
+            "dimensions_regex": {}
+          }
+        ],
+        "volume_usage_percent": [
+          {
+            "name": "user_threshold",
+            "labels": {
+              "component": "volume",
+              "metric": "usage_percent",
+              "severity": "warning",
+              "tenant": "t1"
+            },
+            "metric_key": "volume_usage_percent",
             "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}

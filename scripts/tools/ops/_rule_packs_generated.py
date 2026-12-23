@@ -45,6 +45,20 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                             'link)',
                                                     'metric_class': 'saturation',
                                                     'dimensions': ['version']},
+                               'volume_usage_percent': {'value': 85,
+                                                        'unit': '%',
+                                                        'desc': 'Used share of the fullest volume, '
+                                                                'space or inodes',
+                                                        'metric_class': 'capacity'},
+                               'quota_usage_percent': {'value': 90,
+                                                       'unit': '%',
+                                                       'desc': 'Used share of the fullest '
+                                                               'ResourceQuota limit',
+                                                       'metric_class': 'capacity'},
+                               'volume_usage_percent_critical': {'value': 97,
+                                                                 'unit': '%',
+                                                                 'desc': 'Volume usage critical',
+                                                                 'metric_class': 'capacity'},
                                'container_cpu_critical': {'value': 95,
                                                           'unit': '%',
                                                           'desc': 'Container CPU critical',
@@ -914,7 +928,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                      'desc': 'Waiting connections critical',
                                                      'metric_class': 'saturation'}}}}
 
-BUILTIN_DEFAULT_KEYS = frozenset({'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'kafka_under_replicated_partitions', 'mongodb_replication_lag', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'rabbitmq_node_mem_percent'})
+BUILTIN_DEFAULT_KEYS = frozenset({'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'kafka_under_replicated_partitions', 'mongodb_replication_lag', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'quota_usage_percent', 'rabbitmq_node_mem_percent', 'volume_usage_percent'})
 
 EXPECTED_EXPORTER_KINDS = ('clickhouse', 'db2', 'elasticsearch', 'jvm', 'kafka', 'mariadb', 'mongodb', 'nginx', 'oracle', 'postgresql', 'rabbitmq', 'redis',)
 
@@ -992,6 +1006,7 @@ SHIPPED_METRIC_GROUPS = frozenset({
     'redis_connected_clients',
     'redis_memory_used_bytes',
     'redis_replication_lag',
+    'volume_usage_percent',
 })
 
 SHIPPED_RULE_GROUPS = frozenset({
@@ -1034,6 +1049,8 @@ SHIPPED_RULE_GROUPS = frozenset({
     'kubernetes-tenant-scope-normalization',
     'kubernetes-threshold-normalization',
     'kubernetes-version-aware-sentinel',
+    'kubernetes-workload-alerts',
+    'kubernetes-workload-state',
     'mariadb-alerts',
     'mariadb-normalization',
     'mariadb-threshold-normalization',

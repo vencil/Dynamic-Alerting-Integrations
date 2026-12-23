@@ -52,7 +52,7 @@ Which metrics accept a `version` label is declared by the platform under `dimens
 - ✅ `container_cpu`, `container_memory`
 - ❌ any other metric with `{version="..."}` is **not served**. Most (`redis_*`, `pg_*`, `mysql_*`, …) have rules that do not group by `version`, so the value would never apply per version; `container_cpu_throttle`'s rules do group and match by `version`, but it declares no `version` dimension, so it serves no version rows either and always takes the `version="default"` threshold. The shared verdict reads it as `unread` (`dimension_undeclared`; `no_row` when the metric is misspelt or the platform does not declare it), and the tenant-api refuses the write — except a key written `disable`, reported `disable_noop` (a warning), and a key a Policy-as-Code rule names, which reads `read`; neither is served either.
 
-> **Silent-inert risk (you must know this)**: version-awareness relies on kube-state-metrics exposing the pod's version label. **If the platform's KSM has no allowlist at all, container CPU, memory and CPU-throttle alerts do not fire** (plain thresholds included); **if it has one that leaves out the version label, the version thresholds you declare silently do nothing** (every pod is treated as `default`). In both cases **nothing notifies you, the tenant** (check it yourself with the endpoint in §5). So:
+> **Silent-inert risk (you must know this)**: version-awareness relies on kube-state-metrics exposing the pod's version label. **If the platform's KSM has no allowlist at all, or has one that leaves out the version label, the version thresholds you declare silently do nothing** (every pod is treated as `default`; plain thresholds work as usual). In both cases **nothing notifies you, the tenant** (check it yourself with the endpoint in §5). So:
 >
 > 1. Before adopting version thresholds for the first time, **confirm with the platform team that KSM is configured** (see the platform section below).
 > 2. The platform side has a runtime safety net — the `VersionAwareThresholdInert` alert notifies the platform team on misconfiguration. It reads the container CPU version thresholds only: with a version threshold set for memory alone, a misconfiguration raises no such alert.
@@ -82,7 +82,7 @@ Which metrics accept a `version` label is declared by the platform under `dimens
 |---|---|---|
 | `present` | at least one pod carries a version label | read `orphaned` / `missing` |
 | `no_pods` | no pod series for this tenant right now | check the workload runs and its namespace matches |
-| `pod_labels_absent` | pods run, but kube-state-metrics sends no pod labels (allowlist off) | ask the platform team, see the platform section below; container CPU, memory and CPU-throttle alerts **do not fire at all**, plain thresholds included |
+| `pod_labels_absent` | pods run, but kube-state-metrics sends no pod labels (allowlist off) | ask the platform team, see the platform section below; **none** of your version thresholds apply, and the CPU and memory alerts use the threshold without a version |
 | `pods_unversioned` | pod labels arrive, but no pod carries `app.kubernetes.io/version` (or the allowlist leaves that label out) | add `app.kubernetes.io/version` to the pod template; if it stays, ask the platform to check the allowlist |
 | `prometheus_unavailable` | a Prometheus query failed | retry later; every list is then empty and means nothing |
 
@@ -98,7 +98,7 @@ Which metrics accept a `version` label is declared by the platform under `dimens
 
 ### Root cause
 
-ADR-102 §2's version injection reads `kube_pod_labels{label_app_kubernetes_io_version="..."}`. But **kube-state-metrics exposes no pod labels by default** (`kube_pod_labels` emits no series at all); they appear only with `--metric-labels-allowlist`. Proven on a real cluster: default KSM → `kube_pod_labels` has no series → the rule pack's join has no right-hand side → container CPU, memory and CPU-throttle usage cannot be computed. ⚠️ So **these alerts fire for no tenant in that cluster, plain thresholds included**; treat it as an alerting outage.
+ADR-102 §2's version injection reads `kube_pod_labels{label_app_kubernetes_io_version="..."}`. But **kube-state-metrics exposes no pod labels by default** (`kube_pod_labels` emits no series at all); they appear only with `--metric-labels-allowlist`. Proven on a real cluster: default KSM → zero version labels. The rules then take the pods from `kube_pod_info`, which KSM always sends, and treat every one as having no version (`default`): the CPU and memory alerts still compare against the threshold without a version, and only the version thresholds do not apply.
 
 ### Remediation (k8s)
 

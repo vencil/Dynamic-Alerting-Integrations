@@ -2,9 +2,10 @@
 # ADR-102 §3 kind e2e (deployment prerequisite) — reproduces the version-join prerequisite proof.
 #
 # What it proves (the one thing promtool's synthetic kube_pod_labels CANNOT):
-#   1. DEFAULT kube-state-metrics emits ZERO kube_pod_labels samples → the rule
-#      pack's version join has no right-hand side → container CPU / memory
-#      alerts fire for no tenant, plain thresholds included.
+#   1. DEFAULT kube-state-metrics emits ZERO kube_pod_labels samples →
+#      version-aware thresholds are INERT, and emits kube_pod_info for every pod
+#      → the rule pack's CPU and memory alerts still have a row per pod
+#      (namespace_pod:app_version:info falls back to it).
 #   2. With --metric-labels-allowlist=pods=[app.kubernetes.io/version], KSM emits
 #      kube_pod_labels{...,label_app_kubernetes_io_version="vN"} — the EXACT label
 #      name the join relabels into `version`. This is why
@@ -44,6 +45,15 @@ echo "== ASSERT 1: default KSM exposes NO version labels (feature would be inert
 if scrape | grep -q 'label_app_kubernetes_io_version='; then
   echo "UNEXPECTED: default KSM exposed version labels — assumption changed"; exit 1
 fi
+default_metrics="$(scrape)"
+if grep -q '^kube_pod_labels{' <<<"$default_metrics"; then
+  echo "UNEXPECTED: default KSM exposed kube_pod_labels — assumption changed"; exit 1
+fi
+for pod in app-v1-x app-v2-y app-noversion; do
+  grep -qE "^kube_pod_info\{namespace=\"db-a\",pod=\"${pod}\"" <<<"$default_metrics" \
+    || { echo "FAIL: default KSM has no kube_pod_info for ${pod}: its CPU and memory alerts would be silent"; exit 1; }
+done
+echo "  ✓ default KSM: kube_pod_info for every pod (the version-less fallback)"
 echo "  ✓ default KSM: zero version labels (confirms the silent-inert risk)"
 
 echo "== apply the fix: $ALLOWLIST =="

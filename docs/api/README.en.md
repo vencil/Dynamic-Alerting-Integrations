@@ -133,7 +133,7 @@ Last reload:   2026-03-12T10:05:30Z
 Config mode:   directory
 Resolve at:    2026-03-12T03:30:00Z (overridden)
 
-Defaults (17 metrics):
+Defaults (19 metrics):
   container_cpu: 80
   container_cpu_throttle: 25
   container_memory: 85
@@ -150,7 +150,9 @@ Defaults (17 metrics):
   oracle_tablespace_used_percent: 85
   pg_connections: 80
   pg_replication_lag: 30
+  quota_usage_percent: 90
   rabbitmq_node_mem_percent: 90
+  volume_usage_percent: 85
 
 Tenants (1):
   tenant-a:
@@ -174,7 +176,9 @@ Resolved thresholds:
   tenant=tenant-a metric=under_replicated_partitions value=0 severity=warning component=kafka
   tenant=tenant-a metric=connections value=80 severity=warning component=pg
   tenant=tenant-a metric=replication_lag value=30 severity=warning component=pg
+  tenant=tenant-a metric=usage_percent value=90 severity=warning component=quota
   tenant=tenant-a metric=node_mem_percent value=90 severity=warning component=rabbitmq
+  tenant=tenant-a metric=usage_percent value=85 severity=warning component=volume
 ```
 
 `_defaults.yaml` writes two keys, yet `Defaults` lists more: every platform default-armed threshold the tree does not write gets the platform's value built into the exporter (the built-in layer, [#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)), and every tenant is served those rows.

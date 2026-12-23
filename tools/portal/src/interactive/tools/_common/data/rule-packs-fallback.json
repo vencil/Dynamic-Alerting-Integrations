@@ -18,7 +18,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 201,
+  "tenantAlertRules": 210,
   "declaredKeys": {
     "mariadb": [
       {
@@ -765,8 +765,8 @@
       "category": "infrastructure",
       "exporter": "cAdvisor + kube-state-metrics",
       "configMap": "prometheus-rules-kubernetes",
-      "recordingRules": 40,
-      "alertRules": 18,
+      "recordingRules": 56,
+      "alertRules": 27,
       "required": false,
       "defaultOn": true,
       "defaults": {
@@ -787,12 +787,26 @@
           "unit": "%",
           "desc": "Container memory % of limit (weakest link)",
           "metricClass": "saturation"
+        },
+        "volume_usage_percent": {
+          "value": 85,
+          "unit": "%",
+          "desc": "Used share of the fullest volume, space or inodes",
+          "metricClass": "capacity"
+        },
+        "quota_usage_percent": {
+          "value": 90,
+          "unit": "%",
+          "desc": "Used share of the fullest ResourceQuota limit",
+          "metricClass": "capacity"
         }
       },
       "metrics": [
         "container_cpu",
         "container_cpu_throttle",
-        "container_memory"
+        "container_memory",
+        "volume_usage_percent",
+        "quota_usage_percent"
       ],
       "dependencies": null
     },

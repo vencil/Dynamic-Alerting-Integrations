@@ -365,6 +365,11 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:pg_replication_lag:max
+  quota_usage_percent:
+    pack: rule-pack-kubernetes.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:quota_usage_percent:max
   rabbitmq_connections:
     pack: rule-pack-rabbitmq.yaml
     scope: tenant
@@ -447,3 +452,13 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:redis_replication_lag:max
+  volume_usage_percent:
+    pack: rule-pack-kubernetes.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:volume_usage_percent:max
+  volume_usage_percent_critical:
+    pack: rule-pack-kubernetes.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:volume_usage_percent:max

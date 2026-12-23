@@ -1,0 +1,252 @@
+# promtool unit test — pods not ready for 15 minutes and containers that cannot
+# start (#5089). One sample a minute.
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - kubernetes-tenant-scope-normalization
+  - kubernetes-container-normalization
+  - kubernetes-oom-normalization
+  - kubernetes-restart-normalization
+  - kubernetes-state-matching
+  - kubernetes-threshold-normalization
+  - kubernetes-tenant-scope-alerts
+  - kubernetes-container-alerts
+  - kubernetes-pod-state-alerts
+  - kubernetes-version-aware-sentinel
+  - kubernetes-metric-source-sentinels
+  - kubernetes-custom-disk-recipe-sentinel
+  - kubernetes-node-health
+  - kubernetes-ha-replicas
+  - kubernetes-workload-state
+  - kubernetes-workload-alerts
+
+tests:
+  # p-unready stops being ready at 30m; p-pending is created at 30m and no node
+  # takes it (no readiness series). p-relay: a new pod every 10 minutes, each
+  # ready after 9. p-job is a Job's pod, p-done has finished, p-crash is
+  # ContainerCrashLoop's, p-maint is in maintenance, p-nobody is no tenant's. p-ksm turns unready at
+  # 36m, together with a new kube-state-metrics (`instance`).
+  - interval: 1m
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="p-unready"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="p-pending"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="p-relay"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="p-job"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="p-done"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="p-crash"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="p-maint"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="p-ksm"}', values: '1x2000'}
+      - {series: 'user_state_filter{tenant="p-maint", filter="maintenance"}', values: '1x120'}
+      - {series: 'kube_pod_status_phase{namespace="p-ksm", phase="Running", pod="a", uid="u", instance="old"}', values: '1x35 stale'}
+      - {series: 'kube_pod_status_ready{namespace="p-ksm", condition="true", pod="a", uid="u", instance="old"}', values: '1x35 stale'}
+      - {series: 'kube_pod_status_phase{namespace="p-ksm", phase="Running", pod="a", uid="u", instance="new"}', values: '_x36 1x200'}
+      - {series: 'kube_pod_status_ready{namespace="p-ksm", condition="true", pod="a", uid="u", instance="new"}', values: '_x36 0x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-unready", phase="Running", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="p-unready", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="p-unready", condition="true", pod="a", uid="u-a"}', values: '1x29 0x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-pending", phase="Pending", pod="a", uid="u-a"}', values: '_x29 1x200'}
+      - {series: 'kube_pod_owner{namespace="p-pending", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '_x29 1x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-relay", phase="Running", pod="r0", uid="u-r0"}', values: '_x1 1x200'}
+      - {series: 'kube_pod_owner{namespace="p-relay", owner_kind="ReplicaSet", pod="r0", uid="u-r0"}', values: '_x1 1x200'}
+      - {series: 'kube_pod_status_ready{namespace="p-relay", condition="true", pod="r0", uid="u-r0"}', values: '_x1 0x8 1x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-relay", phase="Running", pod="r1", uid="u-r1"}', values: '_x11 1x200'}
+      - {series: 'kube_pod_owner{namespace="p-relay", owner_kind="ReplicaSet", pod="r1", uid="u-r1"}', values: '_x11 1x200'}
+      - {series: 'kube_pod_status_ready{namespace="p-relay", condition="true", pod="r1", uid="u-r1"}', values: '_x11 0x8 1x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-relay", phase="Running", pod="r2", uid="u-r2"}', values: '_x21 1x200'}
+      - {series: 'kube_pod_owner{namespace="p-relay", owner_kind="ReplicaSet", pod="r2", uid="u-r2"}', values: '_x21 1x200'}
+      - {series: 'kube_pod_status_ready{namespace="p-relay", condition="true", pod="r2", uid="u-r2"}', values: '_x21 0x8 1x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-relay", phase="Running", pod="r3", uid="u-r3"}', values: '_x31 1x200'}
+      - {series: 'kube_pod_owner{namespace="p-relay", owner_kind="ReplicaSet", pod="r3", uid="u-r3"}', values: '_x31 1x200'}
+      - {series: 'kube_pod_status_ready{namespace="p-relay", condition="true", pod="r3", uid="u-r3"}', values: '_x31 0x8 1x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-relay", phase="Running", pod="r4", uid="u-r4"}', values: '_x41 1x200'}
+      - {series: 'kube_pod_owner{namespace="p-relay", owner_kind="ReplicaSet", pod="r4", uid="u-r4"}', values: '_x41 1x200'}
+      - {series: 'kube_pod_status_ready{namespace="p-relay", condition="true", pod="r4", uid="u-r4"}', values: '_x41 0x8 1x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-relay", phase="Running", pod="r5", uid="u-r5"}', values: '_x51 1x200'}
+      - {series: 'kube_pod_owner{namespace="p-relay", owner_kind="ReplicaSet", pod="r5", uid="u-r5"}', values: '_x51 1x200'}
+      - {series: 'kube_pod_status_ready{namespace="p-relay", condition="true", pod="r5", uid="u-r5"}', values: '_x51 0x8 1x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-job", phase="Running", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="p-job", owner_kind="Job", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="p-job", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-done", phase="Succeeded", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="p-done", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="p-done", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-crash", phase="Running", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="p-crash", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="p-crash", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_container_status_waiting_reason{namespace="p-crash", pod="a", uid="u-a", container="c", reason="CrashLoopBackOff"}', values: '1x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-maint", phase="Running", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="p-maint", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="p-maint", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_status_phase{namespace="p-nobody", phase="Running", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="p-nobody", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="p-nobody", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PodNotReady"})'
+        eval_time: 40m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PodNotReady"})'
+        eval_time: 50m
+        exp_samples:
+          - {labels: '{tenant="p-pending"}', value: 1}
+          - {labels: '{tenant="p-unready"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PodNotReady"})'
+        eval_time: 56m
+        exp_samples:
+          - {labels: '{tenant="p-ksm"}', value: 1}
+          - {labels: '{tenant="p-pending"}', value: 1}
+          - {labels: '{tenant="p-unready"}', value: 1}
+      - expr: 'rule_pack_kubernetes:pod_not_ready:by_pod'
+        eval_time: 50m
+        exp_samples:
+          - {labels: 'rule_pack_kubernetes:pod_not_ready:by_pod{tenant="p-ksm", pod="a"}', value: 1}
+          - {labels: 'rule_pack_kubernetes:pod_not_ready:by_pod{tenant="p-maint", pod="a"}', value: 1}
+          - {labels: 'rule_pack_kubernetes:pod_not_ready:by_pod{tenant="p-pending", pod="a"}', value: 1}
+          - {labels: 'rule_pack_kubernetes:pod_not_ready:by_pod{tenant="p-unready", pod="a"}', value: 1}
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: PodNotReady
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "p-pending"
+            exp_annotations:
+              description: "1 pod(s) not ready for 15 minutes: a"
+              description_zh: "1 個 Pod 超過 15 分鐘沒有就緒：a"
+              owner: ""
+              platform_summary: "[] p-pending: pods not ready for 15 minutes — check events (scheduling, volumes) and the readiness probe"
+              platform_summary_zh: "[] p-pending：Pod 超過 15 分鐘沒有就緒 — 請檢查事件（排程、磁碟區）與 readiness probe"
+              runbook_url: ""
+              summary: "Pods of p-pending have not been ready for 15 minutes"
+              summary_zh: "p-pending 有 Pod 超過 15 分鐘沒有就緒"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "p-unready"
+            exp_annotations:
+              description: "1 pod(s) not ready for 15 minutes: a"
+              description_zh: "1 個 Pod 超過 15 分鐘沒有就緒：a"
+              owner: ""
+              platform_summary: "[] p-unready: pods not ready for 15 minutes — check events (scheduling, volumes) and the readiness probe"
+              platform_summary_zh: "[] p-unready：Pod 超過 15 分鐘沒有就緒 — 請檢查事件（排程、磁碟區）與 readiness probe"
+              runbook_url: ""
+              summary: "Pods of p-unready have not been ready for 15 minutes"
+              summary_zh: "p-unready 有 Pod 超過 15 分鐘沒有就緒"
+              tier: ""
+  # w-cfg misses a Secret from 30m on. w-init's init container crash-loops:
+  # waiting 3 minutes, then a run of 2. w-dep's fails twice and then succeeds.
+  # w-create is still pulling, w-image and w-crash have alerts of their own.
+  # w-two changes its reason and is one container.
+  - interval: 1m
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="w-cfg"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="w-init"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="w-dep"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="w-create"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="w-image"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="w-crash"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="w-two"}', values: '1x2000'}
+      - {series: 'kube_pod_status_phase{namespace="w-cfg", phase="Pending", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="w-cfg", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="w-cfg", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_status_phase{namespace="w-init", phase="Pending", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="w-init", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="w-init", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_status_phase{namespace="w-create", phase="Pending", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="w-create", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="w-create", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_status_phase{namespace="w-image", phase="Pending", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="w-image", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="w-image", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_status_phase{namespace="w-crash", phase="Pending", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="w-crash", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="w-crash", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_status_phase{namespace="w-two", phase="Pending", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="w-two", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="w-two", condition="true", pod="a", uid="u-a"}', values: '0x200'}
+      - {series: 'kube_pod_init_container_status_waiting_reason{namespace="w-two", pod="a", uid="u-a", container="i", reason="CrashLoopBackOff"}', values: '_x29 1x200'}
+      - {series: 'kube_pod_init_container_status_waiting_reason{namespace="w-two", pod="a", uid="u-a", container="i", reason="RunContainerError"}', values: '_x29 1x200'}
+      - {series: 'kube_pod_container_status_waiting_reason{namespace="w-cfg", pod="a", uid="u-a", container="c", reason="CreateContainerConfigError"}', values: '_x29 1x200'}
+      - {series: 'kube_pod_init_container_status_waiting_reason{namespace="w-init", pod="a", uid="u-a", container="i", reason="CrashLoopBackOff"}', values: '_x29 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2 1x2 _x2'}
+      - {series: 'kube_pod_status_phase{namespace="w-dep", phase="Running", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_owner{namespace="w-dep", owner_kind="ReplicaSet", pod="a", uid="u-a"}', values: '1x2000'}
+      - {series: 'kube_pod_status_ready{namespace="w-dep", condition="true", pod="a", uid="u-a"}', values: '0x35 1x100'}
+      - {series: 'kube_pod_init_container_status_waiting_reason{namespace="w-dep", pod="a", uid="u-a", container="i", reason="CrashLoopBackOff"}', values: '_x29 1x2 _x1 1x1 stale'}
+      - {series: 'kube_pod_container_status_waiting_reason{namespace="w-create", pod="a", uid="u-a", container="c", reason="ContainerCreating"}', values: '1x200'}
+      - {series: 'kube_pod_container_status_waiting_reason{namespace="w-image", pod="a", uid="u-a", container="c", reason="ImagePullBackOff"}', values: '1x200'}
+      - {series: 'kube_pod_container_status_waiting_reason{namespace="w-crash", pod="a", uid="u-a", container="c", reason="CrashLoopBackOff"}', values: '1x200'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ContainerStuckWaiting"})'
+        eval_time: 39m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ContainerStuckWaiting"})'
+        eval_time: 45m
+        exp_samples:
+          - {labels: '{tenant="w-cfg"}', value: 1}
+          - {labels: '{tenant="w-init"}', value: 1}
+          - {labels: '{tenant="w-two"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ContainerStuckWaiting"})'
+        eval_time: 71m
+        exp_samples:
+          - {labels: '{tenant="w-cfg"}', value: 1}
+          - {labels: '{tenant="w-init"}', value: 1}
+          - {labels: '{tenant="w-two"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PodNotReady"})'
+        eval_time: 71m
+        exp_samples:
+          - {labels: '{tenant="w-create"}', value: 1}
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ContainerStuckWaiting
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "w-cfg"
+            exp_annotations:
+              description: "1 container(s) cannot start: a/c (CreateContainerConfigError)"
+              description_zh: "1 個容器無法啟動：a/c (CreateContainerConfigError)"
+              owner: ""
+              platform_summary: "[] w-cfg: containers cannot start — a missing Secret or ConfigMap, a bad command, or a failing init container"
+              platform_summary_zh: "[] w-cfg：容器無法啟動 — 缺少 Secret 或 ConfigMap、指令錯誤，或 init container 失敗"
+              runbook_url: ""
+              summary: "Containers of w-cfg cannot start"
+              summary_zh: "w-cfg 有容器無法啟動"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "w-init"
+            exp_annotations:
+              description: "1 container(s) cannot start: a/i (CrashLoopBackOff)"
+              description_zh: "1 個容器無法啟動：a/i (CrashLoopBackOff)"
+              owner: ""
+              platform_summary: "[] w-init: containers cannot start — a missing Secret or ConfigMap, a bad command, or a failing init container"
+              platform_summary_zh: "[] w-init：容器無法啟動 — 缺少 Secret 或 ConfigMap、指令錯誤，或 init container 失敗"
+              runbook_url: ""
+              summary: "Containers of w-init cannot start"
+              summary_zh: "w-init 有容器無法啟動"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "w-two"
+            exp_annotations:
+              description: "1 container(s) cannot start: a/i (CrashLoopBackOff), a/i (RunContainerError)"
+              description_zh: "1 個容器無法啟動：a/i (CrashLoopBackOff), a/i (RunContainerError)"
+              owner: ""
+              platform_summary: "[] w-two: containers cannot start — a missing Secret or ConfigMap, a bad command, or a failing init container"
+              platform_summary_zh: "[] w-two：容器無法啟動 — 缺少 Secret 或 ConfigMap、指令錯誤，或 init container 失敗"
+              runbook_url: ""
+              summary: "Containers of w-two cannot start"
+              summary_zh: "w-two 有容器無法啟動"
+              tier: ""
