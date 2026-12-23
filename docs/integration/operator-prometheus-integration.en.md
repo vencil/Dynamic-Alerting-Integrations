@@ -134,6 +134,31 @@ spec:
 
 > **NetworkPolicy**: the chart creates a NetworkPolicy for the exporter that, by default, restricts ingress to the metrics port **without restricting the source** (`networkPolicy.allowExternal: true`) — the chart cannot know your Prometheus's pod labels, and a wrong guess silently cuts the scrape. To admit only your Prometheus, set `networkPolicy.allowExternal: false` and fill in `networkPolicy.prometheusNamespace` (the namespace it runs in) and `networkPolicy.prometheusPodLabels` (its pod labels; kube-prometheus-stack's carry `app.kubernetes.io/name: prometheus`); both must be non-empty, or the chart refuses to render.
 
+### 1c. Optional: Probe Tenant Endpoints
+
+The `prometheus-rules-blackbox` rule pack reads the probe results of blackbox_exporter. Create one `Probe` per tenant; the endpoint becomes the `instance` label. For the endpoint list, the modules and the tenant settings, see "Endpoint Probes" in [BYO Prometheus Integration](byo-prometheus-integration.en.md).
+
+```yaml
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: tenant-probes-db-a
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: tenant-exporters           # ⛔ the rules read only this job
+  module: http_2xx
+  interval: 30s
+  prober:
+    url: blackbox-exporter.monitoring:9115
+  targets:
+    staticConfig:
+      static: ["https://shop.example.com/healthz"]
+      labels:
+        tenant: db-a
+```
+
 ### Verify ServiceMonitor
 
 ```bash

@@ -253,11 +253,12 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 | rabbitmq | built-in rabbitmq_prometheus | 18 | 14 |
 | jvm | Micrometer / client_java / jmx_exporter | 12 | 10 |
 | nginx | nginx-prometheus-exporter | 9 | 9 |
+| blackbox | blackbox_exporter | 8 | 6 |
 | kubernetes | cAdvisor + kube-state-metrics | 56 | 27 |
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 68 |
-| **合計** | | **240** | **277** |
+| **合計** | | **248** | **283** |
 <!-- RULE_PACK_STATS_END -->
 
 
@@ -361,6 +362,7 @@ spec:
 | ADR-108 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](adr/108-cross-tenant-query-isolation-for-tenant-custom-alerts.md) | ✅ Accepted |
 | ADR-109 | [告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測](adr/109-fault-injection-validation-of-alert-rules.md) | ✅ Accepted |
 | ADR-110 | [共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶](adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md) | ✅ Accepted |
+| ADR-111 | [端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定](adr/111-endpoint-probes.md) | ✅ Accepted |
 
 **設定樹與交付（200–299）**
 

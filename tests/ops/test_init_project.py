@@ -204,7 +204,7 @@ class TestRulePackCatalog:
         expected = [
             'mariadb', 'postgresql', 'redis', 'mongodb', 'elasticsearch',
             'oracle', 'db2', 'clickhouse', 'kafka', 'rabbitmq', 'jvm',
-            'nginx', 'kubernetes', 'liveness', 'operational', 'platform',
+            'nginx', 'blackbox', 'kubernetes', 'liveness', 'operational', 'platform',
         ]
         for pack in expected:
             assert pack in _init_confd_content.RULE_PACK_CATALOG, f"{pack} not in catalog"
@@ -224,9 +224,9 @@ class TestRulePackPartitioning:
     """Tests for _selectable_rule_packs / _auto_enabled_rule_packs."""
 
     def test_selectable_rule_packs_count(self):
-        """Should return 13 selectable packs."""
+        """Should return 14 selectable packs."""
         selectable = _init_confd_content._selectable_rule_packs()
-        assert len(selectable) == 13
+        assert len(selectable) == 14
 
     def test_auto_enabled_rule_packs_count(self):
         """Should return 3 auto-enabled packs (liveness, operational, platform)."""

@@ -50,7 +50,7 @@ lang: zh
 15 個獨立 ConfigMap 透過 `projected` volume 投射至 `/etc/prometheus/rules/`：
 
 ```
-configmap-rules-{mariadb,kubernetes,redis,mongodb,elasticsearch,oracle,db2,clickhouse,postgresql,kafka,rabbitmq,jvm,nginx,custom,platform}.yaml
+configmap-rules-{mariadb,kubernetes,redis,mongodb,elasticsearch,oracle,db2,clickhouse,postgresql,kafka,rabbitmq,jvm,nginx,blackbox,custom,platform}.yaml
 ```
 
 每個 DB Rule Pack 含 `*-recording.yml` + `*-alert.yml`；Platform 含 `platform-alert.yml`。除了必載的 liveness、operational、platform，全部設定 `optional: true`（Zero-Crash Opt-Out）。

@@ -2253,6 +2253,7 @@ groups:
                     or label_replace(rabbitmq_identity_info{job="tenant-exporters"}, "pack", "rabbitmq", "", "")
                     or label_replace(jvm_memory_used_bytes{job="tenant-exporters"}, "pack", "jvm", "", "")
                     or label_replace(nginx_up{job="tenant-exporters"}, "pack", "nginx", "", "")
+                    or label_replace(probe_success{job="tenant-exporters"}, "pack", "blackbox", "", "")
                   )
                   unless on(tenant, pack) (
                     label_replace(pg_up{job="tenant-exporters", da_cluster=""}, "pack", "postgresql", "", "")
@@ -2267,6 +2268,7 @@ groups:
                     or label_replace(rabbitmq_identity_info{job="tenant-exporters", da_cluster=""}, "pack", "rabbitmq", "", "")
                     or label_replace(jvm_memory_used_bytes{job="tenant-exporters", da_cluster=""}, "pack", "jvm", "", "")
                     or label_replace(nginx_up{job="tenant-exporters", da_cluster=""}, "pack", "nginx", "", "")
+                    or label_replace(probe_success{job="tenant-exporters", da_cluster=""}, "pack", "blackbox", "", "")
                   )
                 )
                 or
@@ -2285,6 +2287,7 @@ groups:
                     or label_replace(rabbitmq_identity_info{job="tenant-exporters"}, "pack", "rabbitmq", "", "")
                     or label_replace(jvm_memory_used_bytes{job="tenant-exporters"}, "pack", "jvm", "", "")
                     or label_replace(nginx_up{job="tenant-exporters"}, "pack", "nginx", "", "")
+                    or label_replace(probe_success{job="tenant-exporters"}, "pack", "blackbox", "", "")
                   )
                 )
               )
@@ -2311,6 +2314,7 @@ groups:
                       or label_replace(rabbitmq_identity_info{job="tenant-exporters"}, "pack", "rabbitmq", "", "")
                       or label_replace(jvm_memory_used_bytes{job="tenant-exporters"}, "pack", "jvm", "", "")
                       or label_replace(nginx_up{job="tenant-exporters"}, "pack", "nginx", "", "")
+                      or label_replace(probe_success{job="tenant-exporters"}, "pack", "blackbox", "", "")
                     )
                     unless on(tenant, pack) (
                       label_replace(pg_up{job="tenant-exporters", da_cluster=""}, "pack", "postgresql", "", "")
@@ -2325,6 +2329,7 @@ groups:
                       or label_replace(rabbitmq_identity_info{job="tenant-exporters", da_cluster=""}, "pack", "rabbitmq", "", "")
                       or label_replace(jvm_memory_used_bytes{job="tenant-exporters", da_cluster=""}, "pack", "jvm", "", "")
                       or label_replace(nginx_up{job="tenant-exporters", da_cluster=""}, "pack", "nginx", "", "")
+                      or label_replace(probe_success{job="tenant-exporters", da_cluster=""}, "pack", "blackbox", "", "")
                     )
                   )
                   or
@@ -2343,6 +2348,7 @@ groups:
                       or label_replace(rabbitmq_identity_info{job="tenant-exporters"}, "pack", "rabbitmq", "", "")
                       or label_replace(jvm_memory_used_bytes{job="tenant-exporters"}, "pack", "jvm", "", "")
                       or label_replace(nginx_up{job="tenant-exporters"}, "pack", "nginx", "", "")
+                      or label_replace(probe_success{job="tenant-exporters"}, "pack", "blackbox", "", "")
                     )
                   )
                 )
@@ -3326,7 +3332,7 @@ groups:
       - record: rule_pack_builtin_defaults_info
         expr: vector(1)
         labels:
-          rulepack_digest: "a3f805117b13"
+          rulepack_digest: "17f24b50c14b"
       # <<< GENERATED:threshold-registry:platform-builtin-digest
       # A component that serves no digest series is a release older than the
       # built-in layer (#3832): it has no built-in value at all, so it counts

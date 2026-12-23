@@ -15,6 +15,7 @@
     "rabbitmq",
     "jvm",
     "nginx",
+    "blackbox",
     "kubernetes",
     "liveness",
     "operational",
@@ -462,11 +463,36 @@
       "exporterFull": "nginx/nginx-prometheus-exporter",
       "dependencies": {
         "suggests": [
-          "kubernetes"
+          "kubernetes",
+          "blackbox"
         ],
         "reason": {
-          "en": "Ingress/proxy pods benefit from K8s resource alerts",
-          "zh": "Ingress/proxy Pod 受益於 K8s 資源告警"
+          "en": "K8s resource alerts watch the pods; endpoint probes see what users get",
+          "zh": "K8s 資源告警看 Pod，端點探測看使用者實際得到的回應"
+        }
+      }
+    },
+    "blackbox": {
+      "label": "Blackbox",
+      "category": "infrastructure",
+      "exporter": "blackbox_exporter",
+      "configMap": "prometheus-rules-blackbox",
+      "recordingRules": 8,
+      "alertRules": 6,
+      "required": false,
+      "defaultOn": false,
+      "metrics": [
+        "blackbox_cert_expiry_days",
+        "blackbox_probe_duration_seconds"
+      ],
+      "display": "Blackbox (blackbox_exporter)",
+      "exporterFull": "prometheus/blackbox_exporter",
+      "defaults": {
+        "blackbox_cert_expiry_days": {
+          "value": 14,
+          "unit": "days",
+          "desc": "Days before the served certificate chain expires (fires below it)",
+          "metricClass": "capacity"
         }
       }
     },
@@ -911,6 +937,15 @@
         "desc": "Waiting connections (backlog) warning",
         "metricClass": "saturation"
       }
+    ],
+    "blackbox": [
+      {
+        "key": "blackbox_probe_duration_seconds",
+        "value": 1,
+        "unit": "seconds",
+        "desc": "Average probe duration warning",
+        "metricClass": "latency"
+      }
     ]
   },
   "categories": {
@@ -936,11 +971,11 @@
     }
   },
   "totals": {
-    "packs": 16,
-    "recordingRules": 240,
-    "alertRules": 277,
-    "tenantAlertRules": 209,
-    "total": 517
+    "packs": 17,
+    "recordingRules": 248,
+    "alertRules": 283,
+    "tenantAlertRules": 215,
+    "total": 531
   },
   "tenant_groups": {},
   "tenant_metadata": {
@@ -954,7 +989,7 @@
       ],
       "owner": "",
       "routing_channel": "",
-      "metric_count": 19,
+      "metric_count": 20,
       "tags": [],
       "groups": []
     },
@@ -968,7 +1003,7 @@
       ],
       "owner": "",
       "routing_channel": "webhook:https://webhook.db-b.example.com/alerts",
-      "metric_count": 20,
+      "metric_count": 21,
       "tags": [],
       "groups": []
     },
@@ -980,7 +1015,7 @@
       "expected_exporters": [],
       "owner": "",
       "routing_channel": "",
-      "metric_count": 21,
+      "metric_count": 22,
       "tags": [],
       "groups": []
     },
@@ -992,7 +1027,7 @@
       "expected_exporters": [],
       "owner": "",
       "routing_channel": "",
-      "metric_count": 23,
+      "metric_count": 24,
       "tags": [],
       "groups": []
     },
@@ -1004,7 +1039,7 @@
       "expected_exporters": [],
       "owner": "",
       "routing_channel": "",
-      "metric_count": 24,
+      "metric_count": 25,
       "tags": [],
       "groups": []
     }

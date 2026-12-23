@@ -8,6 +8,7 @@ package config
 // builtinDefaultEntries are the thresholds the platform ships armed, each
 // with the platform's value. Read through builtin_defaults.go.
 var builtinDefaultEntries = []builtinDefaultEntry{
+	{"blackbox_cert_expiry_days", 14},
 	{"container_cpu", 80},
 	{"container_cpu_throttle", 25},
 	{"container_memory", 85},
@@ -32,4 +33,4 @@ var builtinDefaultEntries = []builtinDefaultEntry{
 // builtinDefaultsDigest names the built-in layer: the first 12 hex digits
 // of the SHA-256 of this table's `key=value` lines and a `key=off` line per
 // key of unsetThresholdKeys (#4163), sorted by key.
-const builtinDefaultsDigest = "a3f805117b13"
+const builtinDefaultsDigest = "17f24b50c14b"

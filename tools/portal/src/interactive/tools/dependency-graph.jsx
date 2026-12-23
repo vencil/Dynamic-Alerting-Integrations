@@ -18,7 +18,6 @@ const CONCEPTUAL_NODES = [
   { id: 'node', label: 'Node Exporter', category: 'infra', exporter: 'node_exporter', metrics: 25, alerts: 12 },
   { id: 'etcd', label: 'etcd', category: 'infra', exporter: 'etcd', metrics: 10, alerts: 6 },
   { id: 'coredns', label: 'CoreDNS', category: 'infra', exporter: 'coredns', metrics: 8, alerts: 5 },
-  { id: 'blackbox', label: 'Blackbox', category: 'infra', exporter: 'blackbox_exporter', metrics: 6, alerts: 4 },
   { id: 'custom', label: 'Custom', category: 'custom', exporter: 'user-defined', metrics: 10, alerts: 5 },
 ];
 
@@ -57,14 +56,13 @@ const PACK_EDGES = Object.entries(RULE_PACK_DATA).flatMap(([from, p]) => {
 });
 
 // ⛔ CONCEPTUAL edges only: each touches a node the platform does not ship as a
-// Rule Pack (CONCEPTUAL_NODES above — node, etcd, coredns, blackbox), so no
+// Rule Pack (CONCEPTUAL_NODES above — node, etcd, coredns), so no
 // catalog can derive them. Hand-written on purpose; never put a pack -> pack
 // edge here (write `suggests` in the catalog instead).
 const CONCEPTUAL_EDGES = [
   { from: 'kubernetes', to: 'node', type: 'suggests', reason: t('節點層監控補充 Pod 監控', 'Node-level monitoring complements pod monitoring') },
   { from: 'etcd', to: 'kubernetes', type: 'requires', reason: t('etcd 是 K8s 核心元件', 'etcd is a core K8s component') },
   { from: 'coredns', to: 'kubernetes', type: 'requires', reason: t('CoreDNS 是 K8s DNS 服務', 'CoreDNS is K8s DNS service') },
-  { from: 'nginx', to: 'blackbox', type: 'suggests', reason: t('HTTP 端點探測補充內部 metrics', 'HTTP endpoint probing complements internal metrics') },
 ];
 
 const EDGES = [...PACK_EDGES, ...CONCEPTUAL_EDGES];

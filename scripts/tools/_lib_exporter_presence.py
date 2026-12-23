@@ -83,6 +83,10 @@ Why each metric (read from the exporter's own source):
                 declare it.
 * nginx         ``nginx_up`` — nginx/nginx-prometheus-exporter, written on
                 every scrape.
+* blackbox      ``probe_success`` — prometheus/blackbox_exporter, prober/
+                handler.go: set on every /probe it answers, 0 when the endpoint
+                fails. One series per probed endpoint, so "absent" means no
+                endpoint of the tenant is being probed.
 
 Every series is read under ``job="tenant-exporters"`` — the scrape contract
 liveness is written for — so a same-named series from elsewhere does not count.

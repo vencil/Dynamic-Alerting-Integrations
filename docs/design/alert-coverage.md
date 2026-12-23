@@ -57,12 +57,12 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 36 / 42 | 85% | 95% |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 39 / 42 | 92% | 95% |
 | 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 35 / 35 | 100% | 95% |
 | 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 13 / 17 | 76% | 95% |
-| 效能 | 還能服務但變慢 | 1 | 16 / 28 | 57% | — |
+| 效能 | 還能服務但變慢 | 1 | 17 / 28 | 60% | — |
 | 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 11 / 15 | 73% | — |
-| **加權總計** | | | | **85%** | **80%** |
+| **加權總計** | | | | **88%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 這個分數用來排優先序，不是 CI 的門檻。它只說「這種失效有沒有告警」，不說門檻設得準不準：需要租戶自己給門檻的告警，在門檻設定之前不會響；ClickHouse、RabbitMQ 與 JVM 的「連不上」要租戶宣告 `_expected_exporters` 才會響。
@@ -312,16 +312,16 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 另外出貨、不計入覆蓋率：`KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`
 
-### 端點探測（尚無規則包）
+### Blackbox
 
-已涵蓋 0 / 4。
+已涵蓋 4 / 4。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
-| 可用性 | 探測失敗 | **待補**：`probe_success` |
-| 可用性 | HTTP 狀態碼不正常 | **待補**：`probe_http_status_code` |
-| 可用性 | TLS 憑證即將到期 | **待補**：`probe_ssl_earliest_cert_expiry` |
-| 效能 | 探測回應慢 | **待補**：`probe_duration_seconds` |
+| 可用性 | 探測失敗（連不上、逾時、憑證驗不過） | `BlackboxProbeFailed` |
+| 可用性 | HTTP 狀態碼不正常 | `BlackboxProbeFailed` |
+| 可用性 | TLS 憑證即將到期 | `BlackboxCertExpirySoon`, `BlackboxCertExpiryCritical` |
+| 效能 | 探測回應慢 | `BlackboxSlowProbe`, `BlackboxSlowProbeCritical` |
 <!-- ALERT_COVERAGE_MODES_END -->
 
 表格由 [`docs/assets/alert-coverage.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/assets/alert-coverage.yaml) 產生。新增、改名或移除告警時要一起改這個檔，再跑 `make alert-coverage`。

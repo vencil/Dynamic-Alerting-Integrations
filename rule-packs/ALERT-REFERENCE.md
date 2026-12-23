@@ -294,6 +294,21 @@ lang: zh
 
 ---
 
+## Blackbox Rule Pack
+
+> 本 pack 的告警以 `prometheus/blackbox_exporter` v0.30.0 的實際輸出核對過。
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| BlackboxProbeFailed | critical | 照常觸發 | [tier] {{ $labels.tenant }}：端點 {{ $labels.instance }} 探測失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_success:avg5m |
+| BlackboxCertExpirySoon | warning | 靜音 | [tier] {{ $labels.tenant }}：{{ $labels.instance }} 的憑證即將到期  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_cert_remaining_days:min |
+| BlackboxCertExpiryCritical | critical | 照常觸發 | [tier] {{ $labels.tenant }}：{{ $labels.instance }} 的憑證 3 天內到期  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_cert_remaining_days:min |
+| BlackboxSlowProbe | warning | 靜音 | [tier] {{ $labels.tenant }}：端點 {{ $labels.instance }} 回應慢  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_duration_seconds:avg5m |
+| BlackboxSlowProbeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：端點 {{ $labels.instance }} 回應慢  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_duration_seconds:avg5m |
+| BlackboxThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+
+---
+
 ## Kubernetes Rule Pack
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |

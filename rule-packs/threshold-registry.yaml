@@ -395,6 +395,25 @@ packs:
           digest: sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703
         # serving: nginx with a stub_status location.
         states: [serving]
+  blackbox:
+    exporter: prometheus/blackbox_exporter
+    metric_prefixes: [probe_]
+    presence:
+      - probe_success
+    exporters:
+      - name: prometheus/blackbox_exporter
+        image: prom/blackbox-exporter
+        tag: v0.30.0
+        digest: sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+        # The probe metrics depend on the module and the endpoint, not on flags.
+        flags: []
+        # The probed endpoint: nginx serving HTTPS.
+        server:
+          image: nginx
+          tag: "1.30.6"
+          digest: sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703
+        # serving: an HTTPS endpoint that answers 200.
+        states: [serving]
 keys:
   container_cpu:
     pack: kubernetes
@@ -1574,6 +1593,43 @@ keys:
     unit: count
     desc: Waiting connections critical
     metric_class: saturation
+  blackbox_cert_expiry_days:
+    pack: blackbox
+    value: 14
+    unit: days
+    desc: Days before the served certificate chain expires (fires below it)
+    metric_class: capacity
+    arming: default
+    portability: portable
+    validation:
+      basis: consensus
+      sources:
+      - org: "Netdata"
+        url: https://raw.githubusercontent.com/netdata/netdata/master/src/health/health.d/x509check.conf
+        quote: "warn: $this < 14"
+        value: 14
+        tier: warning
+      - org: "Zabbix"
+        url: https://raw.githubusercontent.com/zabbix/zabbix/release/7.0/templates/app/certificate_agent2/README.md
+        quote: "|{$CERT.EXPIRY.WARN}|<p>Number of days until the certificate expires.</p>|`7`|"
+        value: 7
+        tier: warning
+  blackbox_probe_duration_seconds:
+    pack: blackbox
+    value: 1
+    unit: seconds
+    desc: Average probe duration warning
+    metric_class: latency
+    arming: operator
+    portability: site_specific
+    portability_reason: "A normal duration depends on what the endpoint does and on the network between it and the prober"
+    portability_reason_zh: "正常的耗時取決於端點做什麼，以及它和探測器之間的網路"
+  blackbox_probe_duration_seconds_critical:
+    pack: blackbox
+    value: 3
+    unit: seconds
+    desc: Average probe duration critical
+    metric_class: latency
 deprecated_aliases:
   mysql_cpu: mysql_threads_running
 retired_keys:

@@ -648,6 +648,12 @@ def test_the_nginx_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     assert cec.capture_findings("nginx", DOC, {"0:serving": _fixture("nginx.serving.prom")}) == []
 
 
+def test_the_blackbox_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
+    """blackbox_exporter v0.30.0 serves every name the pack reads on /probe of
+    an HTTPS endpoint (fixture: see its README)."""
+    assert cec.capture_findings("blackbox", DOC, {"0:serving": _fixture("blackbox.serving.prom")}) == []
+
+
 def test_the_elasticsearch_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     """elasticsearch_exporter v1.11.0 with its defaults serves every name the
     pack reads, the `color` and `area` matchers included (fixture: see its

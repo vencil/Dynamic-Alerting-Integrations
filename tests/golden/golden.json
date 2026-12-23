@@ -3,6 +3,7 @@
     "defaults_chain": [],
     "effective_config": {
       "alert_group": "default",
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -28,7 +29,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "flat",
-    "merged_hash": "4c8522285238012a",
+    "merged_hash": "a41a84f8e2d4eb30",
     "scenario": "flat",
     "source_file": "tenants.yaml",
     "source_hash": "a2621e73f61c64b5",
@@ -82,6 +83,7 @@
   {
     "defaults_chain": [],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -106,7 +108,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "mixed-mode",
-    "merged_hash": "b27fb1ae98186abc",
+    "merged_hash": "f8cba1a4c2a05f2c",
     "scenario": "mixed-mode-flat",
     "source_file": "flat-tenant.yaml",
     "source_hash": "ff75f9a2c8e2ae09",
@@ -117,6 +119,7 @@
       "db/_defaults.yaml"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -142,7 +145,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "mixed-mode",
-    "merged_hash": "68a36f9933de9912",
+    "merged_hash": "7b0a654ee267541d",
     "scenario": "mixed-mode-hier",
     "source_file": "db/hier-tenant.yaml",
     "source_hash": "07eca3196845365e",
@@ -191,6 +194,7 @@
       "_defaults.yaml"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": "disable",
@@ -214,7 +218,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "opt-out-null-threshold",
-    "merged_hash": "2639e66207845a04",
+    "merged_hash": "21facf3071e7c610",
     "scenario": "opt-out-null-threshold",
     "source_file": "tenants.yaml",
     "source_hash": "b9f1aec55934fb1c",
@@ -225,6 +229,7 @@
       "_defaults.yaml"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -248,7 +253,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "opt-out-null-threshold",
-    "merged_hash": "c4fc94e10cd0bada",
+    "merged_hash": "9bf2254670115c38",
     "scenario": "null-body",
     "source_file": "null-body.yaml",
     "source_hash": "10c3b8b6cda54452",
@@ -275,6 +280,7 @@
       "_defaults.yaml"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -297,7 +303,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "wrapper-siblings",
-    "merged_hash": "8587c8266bf8283e",
+    "merged_hash": "c14c6e54f98d8edc",
     "scenario": "wrapper-siblings",
     "source_file": "tenants.yaml",
     "source_hash": "12125e7113d19eee",
@@ -308,6 +314,7 @@
       "carrier/_defaults.yaml"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -330,7 +337,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "mixed-mode",
-    "merged_hash": "b0b20eb08532da64",
+    "merged_hash": "85ce6228029c911f",
     "scenario": "carrier-selection-pair",
     "source_file": "carrier/tenants.yaml",
     "source_hash": "379658e2755990b4",
@@ -342,6 +349,7 @@
       "carrier/sub2/_DEFAULTS.YML"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -364,7 +372,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "mixed-mode",
-    "merged_hash": "dac59db76c146086",
+    "merged_hash": "eb6d0f5fcc9b30ef",
     "scenario": "carrier-selection-sub",
     "source_file": "carrier/sub2/tenants.yaml",
     "source_hash": "5b7cedf58a0f498a",
@@ -377,6 +385,7 @@
         "reason": "\u7dad\u8b77\u7a97\u53e3\uff1a\u4e3b\u5eab <primary> & \u5099\u5eab <replica> \u5207\u63db",
         "target": "warning"
       },
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -398,7 +407,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "mixed-mode",
-    "merged_hash": "d8efb725268511ee",
+    "merged_hash": "c8741eca921c623a",
     "scenario": "canonical-json-escaping",
     "source_file": "escaping/tenants.yaml",
     "source_hash": "950305aa4b20c106",
@@ -456,6 +465,7 @@
       "db/mariadb/_defaults.yaml"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 90,
@@ -479,7 +489,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "served-chain",
-    "merged_hash": "acc7d357101c25a0",
+    "merged_hash": "1b9e71993bc42428",
     "scenario": "served-chain",
     "source_file": "db/mariadb/tenants.yaml",
     "source_hash": "b43803fe0ebbcf63",
@@ -490,6 +500,7 @@
       "_defaults.yaml"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -513,7 +524,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "served-chain",
-    "merged_hash": "c4fc94e10cd0bada",
+    "merged_hash": "9bf2254670115c38",
     "scenario": "served-root",
     "source_file": "tenants.yaml",
     "source_hash": "853389b0336836a8",
@@ -525,6 +536,7 @@
       "db/_defaults.yaml"
     ],
     "effective_config": {
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 90,
@@ -547,7 +559,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "served-disable",
-    "merged_hash": "d3f6506c1f26eee3",
+    "merged_hash": "a9b937b2d1c96e56",
     "scenario": "served-disable",
     "source_file": "db/tenants.yaml",
     "source_hash": "6535ce02046e4a4b",
@@ -565,6 +577,7 @@
         "expires": "2026-12-31T23:59:59.5+08:00",
         "target": "enable"
       },
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -586,7 +599,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "mixed-mode",
-    "merged_hash": "c2977db9c2b39fa3",
+    "merged_hash": "0dd8d169973b6045",
     "scenario": "yaml-date",
     "source_file": "yaml-date/tenants.yaml",
     "source_hash": "4c73eeadb45cbc3a",
@@ -606,6 +619,7 @@
         "2026-12-31 10:20:30.5 +0800 +0800": "zoned",
         "true": "bool"
       },
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -627,7 +641,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "mixed-mode",
-    "merged_hash": "be6de2acf6f9b320",
+    "merged_hash": "a8b16a0c168798db",
     "scenario": "yaml-keys",
     "source_file": "yaml-keys/tenants.yaml",
     "source_hash": "82c34cb35bb62008",
@@ -651,6 +665,7 @@
         "small": 1.5e-05,
         "whole_float": 1
       },
+      "blackbox_cert_expiry_days": 14,
       "container_cpu": 80,
       "container_cpu_throttle": 25,
       "container_memory": 85,
@@ -672,7 +687,7 @@
       "volume_usage_percent": 85
     },
     "fixture_dir": "mixed-mode",
-    "merged_hash": "61bb305cc4710608",
+    "merged_hash": "4577c7199eb16e80",
     "scenario": "yaml-numbers",
     "source_file": "yaml-numbers/tenants.yaml",
     "source_hash": "2b64f7b0c6332503",

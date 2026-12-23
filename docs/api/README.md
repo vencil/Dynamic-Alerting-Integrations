@@ -133,7 +133,8 @@ Last reload:   2026-03-12T10:05:30Z
 Config mode:   directory
 Resolve at:    2026-03-12T03:30:00Z (overridden)
 
-Defaults (19 metrics):
+Defaults (20 metrics):
+  blackbox_cert_expiry_days: 14
   container_cpu: 80
   container_cpu_throttle: 25
   container_memory: 85
@@ -162,6 +163,7 @@ Tenants (1):
 Resolved thresholds:
   tenant=tenant-a metric=cpu value=95 severity=warning component=container
   tenant=tenant-a metric=connection_usage_percent value=70 severity=warning component=mysql
+  tenant=tenant-a metric=cert_expiry_days value=14 severity=warning component=blackbox
   tenant=tenant-a metric=cpu_throttle value=25 severity=warning component=container
   tenant=tenant-a metric=memory value=85 severity=warning component=container
   tenant=tenant-a metric=log_usage_percent value=75 severity=warning component=db2

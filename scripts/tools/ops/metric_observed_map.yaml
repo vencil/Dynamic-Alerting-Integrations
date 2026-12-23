@@ -25,6 +25,23 @@
 version: 1
 _generated_by: threshold-recommend --generate-observed-map (#719)
 keys:
+  blackbox_cert_expiry_days:
+    pack: rule-pack-blackbox.yaml
+    scope: tenant
+    direction: <
+    observed_series: tenant:probe_cert_remaining_days:min
+    recommendation_mode: not-applicable
+    reason: by-design not-applicable — 剩餘天數由憑證的更新時程決定 (#916)
+  blackbox_probe_duration_seconds:
+    pack: rule-pack-blackbox.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:probe_duration_seconds:max
+  blackbox_probe_duration_seconds_critical:
+    pack: rule-pack-blackbox.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:probe_duration_seconds:max
   clickhouse_active_connections:
     pack: rule-pack-clickhouse.yaml
     scope: tenant

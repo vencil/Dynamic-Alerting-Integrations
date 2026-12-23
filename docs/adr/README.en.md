@@ -63,6 +63,7 @@ The `adr-index-check` pre-commit hook checks:
 | ADR-108 | [Cross-tenant query isolation for tenant custom alerts: neutralized at the compile-time boundary, evaluation-time ruler isolation deferred](./108-cross-tenant-query-isolation-for-tenant-custom-alerts.en.md) | ✅ Accepted |
 | ADR-109 | [Fault-injection validation of alert rules: for migrations, and as the regression measurement of the shipped rule packs](./109-fault-injection-validation-of-alert-rules.en.md) | ✅ Accepted |
 | ADR-110 | [The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md) | ✅ Accepted |
+| ADR-111 | [Endpoint probes: tenants' endpoints are probed by blackbox_exporter and judged by a shipped rule pack](./111-endpoint-probes.en.md) | ✅ Accepted |
 
 **Config tree and delivery (200–299)**
 

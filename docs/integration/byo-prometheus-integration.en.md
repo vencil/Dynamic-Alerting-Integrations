@@ -275,6 +275,7 @@ Load pre-written Recording Rules + Alert Rules into your Prometheus to enable dy
 | `prometheus-rules-rabbitmq` | `rabbitmq-recording.yml`, `rabbitmq-alert.yml` | 18R + 14A |
 | `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 12R + 10A |
 | `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 9A |
+| `prometheus-rules-blackbox` | `blackbox-recording.yml`, `blackbox-alert.yml` | 8R + 6A |
 | `prometheus-rules-platform` | `platform-alert.yml` | 1R + 68A |
 | `prometheus-rules-liveness` | `liveness-alert.yml` | 1R + 7A |
 | `prometheus-rules-operational` | `operational-alert.yml` | 0R + 4A |
@@ -562,6 +563,65 @@ Check in order: (1) is `container_fs_*` in the cadvisor scrape keep, and is the 
 > **Node-level saturation is platform-SRE scope**: true "disk saturated" (%util, await/latency) is node/device-level and can't be split per tenant — the platform SRE monitors it with `node_disk_*`. It is out of scope for this tenant recipe (same as disk-fill's thin-provisioning boundary).
 
 ---
+
+## Advanced: Endpoint Probes (blackbox_exporter)
+
+The `prometheus-rules-blackbox` rule pack asks whether an endpoint can be reached from outside: failed probes, certificates about to expire, slow answers. It needs a [blackbox_exporter](https://github.com/prometheus/blackbox_exporter) that you deploy, and a job that hands it the endpoints. For the design and its trade-offs see [ADR-111](../adr/111-endpoint-probes.en.md).
+
+### Step A: Add the Probe Job
+
+```yaml
+scrape_configs:
+  - job_name: "tenant-probes"
+    metrics_path: /probe
+    params:
+      module: [http_2xx]              # a module name in blackbox.yml
+    scrape_interval: 30s              # at most 60s: the rules read the share of the last 5 minutes that succeeded
+    scrape_timeout: 10s
+    static_configs:
+      - targets: ["https://shop.example.com/healthz"]
+        labels:
+          tenant: db-a                # ★ the tenant this endpoint belongs to
+    relabel_configs:
+      # the endpoint becomes /probe?target=…, and the instance label
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      # what is actually connected to is blackbox_exporter: write your address
+      - target_label: __address__
+        replacement: "blackbox-exporter.monitoring:9115"
+      # ⛔ the rules read only the probes with job="tenant-exporters"
+      - target_label: job
+        replacement: tenant-exporters
+```
+
+- One `targets` entry per endpoint; the endpoints of one tenant can share a group.
+- When several modules or several blackbox_exporters probe one endpoint, give each job a label that tells them apart (`module`, for example); otherwise their results land in one series. The endpoint fails when any of them fails.
+- Whoever maintains the Prometheus configuration maintains the endpoint list. Do not let tenants fill in `target`: blackbox_exporter connects to any address it is given, services inside the cluster included. Do not expose its `/probe` publicly either.
+- Only a module that verifies certificates (the default) can tell that a certificate is not valid. For certificates signed by an internal CA, name that CA in the module's `tls_config.ca_file`.
+
+With Prometheus Operator, use a `Probe` resource instead; see [Prometheus Operator Integration](operator-prometheus-integration.en.md).
+
+### Step B: Declare the Tenant and Its Thresholds
+
+```yaml
+tenants:
+  db-a:
+    _expected_exporters: [blackbox]          # alerts when probing stops altogether; add it to the list you already have
+    blackbox_cert_expiry_days: "21"          # optional, 14 days by default; lower it for certificates that live only days
+    blackbox_probe_duration_seconds: "2"     # no default; without it there is no slow-probe alert
+```
+
+### Step C: Verify
+
+```bash
+# One row per endpoint, value 1
+curl -s http://localhost:9090/api/v1/query \
+  --data-urlencode 'query=probe_success{job="tenant-exporters"}' | jq '.data.result[] | {tenant: .metric.tenant, endpoint: .metric.instance, value: .value[1]}'
+```
+
+When a probe fails, run it once by hand with the same module; `debug=true` lists every step: `curl 'http://<blackbox_exporter>:9115/probe?module=http_2xx&debug=true&target=https://shop.example.com/healthz'`.
 
 ## Advanced: Integration with Thanos / VictoriaMetrics
 

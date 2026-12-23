@@ -13,12 +13,13 @@
     "rabbitmq",
     "jvm",
     "nginx",
+    "blackbox",
     "kubernetes",
     "liveness",
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 209,
+  "tenantAlertRules": 215,
   "declaredKeys": {
     "mariadb": [
       {
@@ -374,6 +375,15 @@
         "unit": "count",
         "desc": "Waiting connections (backlog) warning",
         "metricClass": "saturation"
+      }
+    ],
+    "blackbox": [
+      {
+        "key": "blackbox_probe_duration_seconds",
+        "value": 1,
+        "unit": "seconds",
+        "desc": "Average probe duration warning",
+        "metricClass": "latency"
       }
     ]
   },
@@ -808,13 +818,37 @@
       ],
       "dependencies": {
         "suggests": [
-          "kubernetes"
+          "kubernetes",
+          "blackbox"
         ],
         "reason": {
-          "en": "Ingress/proxy pods benefit from K8s resource alerts",
-          "zh": "Ingress/proxy Pod 受益於 K8s 資源告警"
+          "en": "K8s resource alerts watch the pods; endpoint probes see what users get",
+          "zh": "K8s 資源告警看 Pod，端點探測看使用者實際得到的回應"
         }
       }
+    },
+    "blackbox": {
+      "label": "Blackbox",
+      "category": "infrastructure",
+      "exporter": "blackbox_exporter",
+      "configMap": "prometheus-rules-blackbox",
+      "recordingRules": 8,
+      "alertRules": 6,
+      "required": false,
+      "defaultOn": false,
+      "defaults": {
+        "blackbox_cert_expiry_days": {
+          "value": 14,
+          "unit": "days",
+          "desc": "Days before the served certificate chain expires (fires below it)",
+          "metricClass": "capacity"
+        }
+      },
+      "metrics": [
+        "blackbox_cert_expiry_days",
+        "blackbox_probe_duration_seconds"
+      ],
+      "dependencies": null
     },
     "kubernetes": {
       "label": "Kubernetes",

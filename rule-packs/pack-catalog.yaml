@@ -151,10 +151,15 @@ packs:
     category: webserver
     exporter_short: nginx-prometheus-exporter
     alert_prefix: Nginx
-    suggests: [kubernetes]
+    suggests: [kubernetes, blackbox]
     suggest_reason:
-      en: Ingress/proxy pods benefit from K8s resource alerts
-      zh: Ingress/proxy Pod 受益於 K8s 資源告警
+      en: K8s resource alerts watch the pods; endpoint probes see what users get
+      zh: K8s 資源告警看 Pod，端點探測看使用者實際得到的回應
+  blackbox:
+    label: Blackbox
+    category: infrastructure
+    exporter_short: blackbox_exporter
+    alert_prefix: Blackbox
   kubernetes:
     label: Kubernetes
     category: infrastructure

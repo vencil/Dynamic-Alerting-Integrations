@@ -293,7 +293,7 @@ func TestComputeMergedHash_NoDefaults(t *testing.T) {
 	// under the tenant even with no chain, so the hash is that of the
 	// tenant body plus the built-in table: Python's json.dumps(sort_keys=True,
 	// separators=(",", ":"), ensure_ascii=False) of that dict, first 16 hex.
-	want := "4c8522285238012a"
+	want := "a41a84f8e2d4eb30"
 	if got != want {
 		t.Errorf("got %q, want %q (flat scenario)", got, want)
 	}

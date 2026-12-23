@@ -1,0 +1,300 @@
+# ============================================================
+# Rule Pack: Blackbox（端點探測，經 blackbox_exporter）
+# 涵蓋端點探測失敗（含 HTTP 狀態碼不正常）、TLS 憑證到期、探測變慢
+#
+# 需要的 exporter:
+#   - https://github.com/prometheus/blackbox_exporter
+#
+# 抓取方式和其他 exporter 不同：Prometheus 對每個端點打一次 blackbox_exporter 的
+# /probe，端點放在 instance。設定範例見 docs/integration/byo-prometheus-integration.md
+# 的「端點探測」一節；設計見 docs/adr/111-endpoint-probes.md。
+# 規則依賴的三個 label：
+#   job="tenant-exporters"  沒有它就不判：你原有的 blackbox job 不會因為裝了本 pack 而告警
+#   tenant                  這個端點屬於哪個租戶
+#   instance                被探測的端點（不是 blackbox_exporter 的位址）
+#
+# >>> GENERATED:threshold-registry:pack-blackbox — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
+# 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
+# scripts/ops/exporter_capture_runtime.sh blackbox）。其他版本或旗標組合沒有核對過。
+#   prometheus/blackbox_exporter v0.30.0
+#     映像：prom/blackbox-exporter@sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+#     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
+#     核對對象：nginx 1.30.6；狀態：serving
+#
+# 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
+#   blackbox_cert_expiry_days: 14   [chart-default]
+#       days — Days before the served certificate chain expires (fires below it)
+#   blackbox_probe_duration_seconds: 1   # seconds — Average probe duration warning
+#       未啟用（依部署而定）：正常的耗時取決於端點做什麼，以及它和探測器之間的網路
+#
+# <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
+# severity=critical 的列，根目錄寫的是每個租戶的 critical 預設值（#4173）；
+# base 整族關掉（`<base>: "disable"`）時不送。
+# ⚠️ 下列數字是「參考起點」不是背書——正式採用前必須以該租戶實際 baseline 校準。
+#   blackbox_probe_duration_seconds_critical: 3   # seconds — Average probe duration critical
+# <<< GENERATED:threshold-registry:pack-blackbox
+#
+# Tenant config 範例 (conf.d/db-a.yaml):
+#   tenants:
+#     db-a:
+#       _expected_exporters: [blackbox]
+#       blackbox_cert_expiry_days: "21"
+#       blackbox_probe_duration_seconds: "2"
+# ============================================================
+
+groups:
+  # --- Part 1: Normalization Recording Rules ---
+  - name: blackbox-normalization
+    interval: 15s
+    rules:
+      # Share of the last 5 minutes' probes that succeeded, the worst module of an
+      # endpoint. One share, not "every probe failed": an endpoint that fails in
+      # turns (a 503, then a timeout, then one success) is down for its users too.
+      - record: tenant_instance:probe_success:avg5m
+        expr: |
+          min by(tenant, da_cluster, instance) (
+            avg_over_time(probe_success{job="tenant-exporters"}[5m])
+          )
+
+      # Probe duration, average of the last 5 minutes' successful probes: a failing
+      # one lasts as long as its timeout and is BlackboxProbeFailed's.
+      - record: tenant_instance:probe_duration_seconds:avg5m
+        expr: |
+          max by(tenant, da_cluster, instance) (
+            avg_over_time((
+              probe_duration_seconds{job="tenant-exporters"}
+              and
+              probe_success{job="tenant-exporters"} == 1
+            )[5m:15s])
+          )
+
+      # Days until the served certificate chain expires. The verified chain where
+      # there is one: `earliest` also counts a certificate the server sends but no
+      # client needs, such as an old cross-signed root. A module that does not
+      # verify certificates reports a date before 1970 for the verified chain, so
+      # `earliest` is read there. The lowest of 10 minutes: behind a load balancer
+      # the backend that missed the renewal is reached only now and then, and a
+      # failed probe reports no certificate at all.
+      - record: tenant_instance:probe_cert_remaining_days:min
+        expr: |
+          min by(tenant, da_cluster, instance) (
+            (
+              min_over_time(probe_ssl_last_chain_expiry_timestamp_seconds{job="tenant-exporters"}[10m]) > 0
+              or
+              min_over_time(probe_ssl_earliest_cert_expiry{job="tenant-exporters"}[10m])
+            )
+            - time()
+          ) / 86400
+
+      # Per tenant: its slowest endpoint and its first certificate to expire. The
+      # alerts read the series above; threshold recommendation and backtest
+      # read these.
+      - record: tenant:probe_duration_seconds:max
+        expr: |
+          max by(tenant, da_cluster) (tenant_instance:probe_duration_seconds:avg5m)
+      - record: tenant:probe_cert_remaining_days:min
+        expr: |
+          min by(tenant, da_cluster) (tenant_instance:probe_cert_remaining_days:min)
+
+  # --- Part 2: Threshold Normalization ---
+  - name: blackbox-threshold-normalization
+    interval: 15s
+    rules:
+      # Certificate expiry — warning
+      - record: tenant:alert_threshold:blackbox_cert_expiry_days
+        expr: max by(tenant) (user_threshold{component="blackbox", metric="cert_expiry_days", severity="warning"})
+
+      # Probe duration — warning
+      - record: tenant:alert_threshold:blackbox_probe_duration_seconds
+        expr: max by(tenant) (user_threshold{component="blackbox", metric="probe_duration_seconds", severity="warning"})
+      # Probe duration — critical
+      - record: tenant:alert_threshold:blackbox_probe_duration_seconds_critical
+        expr: max by(tenant) (user_threshold{component="blackbox", metric="probe_duration_seconds", severity="critical"})
+
+  # --- Part 3: Alert Rules ---
+  # One alert per endpoint: endpoints are separate services, and an alert per
+  # tenant would stay silent when a second endpoint fails while the first is down.
+  - name: blackbox-alerts
+    rules:
+      # More than 40% of an endpoint's probes failed over 5 minutes: an endpoint that
+      # stops answering fires after about 4 minutes, one lost probe does not. The probe
+      # module decides what a success is, so a wrong HTTP status, a certificate that does
+      # not verify and a refused connection all arrive here; the description gives the
+      # status of the failing probe, 0 when no HTTP response came. An endpoint taken off
+      # the list, or a prober that stopped, has no probe now: what its last probes said is
+      # not a failure (TenantExporterAbsent covers a prober that stopped).
+      - alert: BlackboxProbeFailed
+        expr: |
+          tenant_instance:probe_success:avg5m < 0.6
+          and on(tenant, da_cluster, instance)
+          probe_success{job="tenant-exporters"}
+        for: 2m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Probes of {{ $labels.instance }} fail on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的端點 {{ $labels.instance }} 探測失敗"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: endpoint {{ $labels.instance }} fails its probes — check the service, its DNS and its certificate"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：端點 {{ $labels.instance }} 探測失敗 — 請檢查服務、DNS 與憑證"
+          description: "{{ $value | humanizePercentage }} of the probes in the last 5 minutes succeeded{{ range query (printf `max by(tenant) (probe_http_status_code{job=\"tenant-exporters\", tenant=%q, instance=%q, da_cluster=%q} and probe_success{job=\"tenant-exporters\", tenant=%q, instance=%q, da_cluster=%q} == 0)` $labels.tenant $labels.instance $labels.da_cluster $labels.tenant $labels.instance $labels.da_cluster) }}; last HTTP status {{ .Value | printf \"%.0f\" }} (0 means no HTTP response){{ end }}"
+          description_zh: "最近 5 分鐘的探測只有 {{ $value | humanizePercentage }} 成功{{ range query (printf `max by(tenant) (probe_http_status_code{job=\"tenant-exporters\", tenant=%q, instance=%q, da_cluster=%q} and probe_success{job=\"tenant-exporters\", tenant=%q, instance=%q, da_cluster=%q} == 0)` $labels.tenant $labels.instance $labels.da_cluster $labels.tenant $labels.instance $labels.da_cluster) }}；最近一次 HTTP 狀態碼 {{ .Value | printf \"%.0f\" }}（0 表示沒有收到 HTTP 回應）{{ end }}"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # From the threshold down to 3 days, where the critical alert takes over. No
+      # metric_group: deduplication works per tenant, and the critical of one endpoint
+      # would hide the warning of another.
+      - alert: BlackboxCertExpirySoon
+        expr: |
+          (
+            tenant_instance:probe_cert_remaining_days:min
+            < on(tenant) group_left
+            tenant:alert_threshold:blackbox_cert_expiry_days
+          ) >= 3
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "The certificate of {{ $labels.instance }} on {{ $labels.tenant }} expires soon"
+          summary_zh: "{{ $labels.tenant }} 的端點 {{ $labels.instance }} 憑證即將到期"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: the certificate of {{ $labels.instance }} expires soon — check why it was not renewed"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：{{ $labels.instance }} 的憑證即將到期 — 請檢查為什麼沒有自動更新"
+          description: "The certificate chain expires in {{ $value | printf \"%.1f\" }} days (warning threshold exceeded)"
+          description_zh: "憑證鏈還有 {{ $value | printf \"%.1f\" }} 天到期（低於警告閾值）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # 3 days, also for a tenant without the threshold: once the certificate expires,
+      # clients refuse the connection. A tenant whose certificates live only days, and are
+      # renewed with less than 3 left, sets the threshold below 3 and this alert follows.
+      - alert: BlackboxCertExpiryCritical
+        expr: |
+          (
+            tenant_instance:probe_cert_remaining_days:min
+            < on(tenant) group_left
+            tenant:alert_threshold:blackbox_cert_expiry_days
+          ) < 3
+          or
+          (
+            tenant_instance:probe_cert_remaining_days:min < 3
+            unless on(tenant)
+            tenant:alert_threshold:blackbox_cert_expiry_days
+          )
+        for: 15m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "The certificate of {{ $labels.instance }} on {{ $labels.tenant }} expires within 3 days"
+          summary_zh: "{{ $labels.tenant }} 的端點 {{ $labels.instance }} 憑證 3 天內到期"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: the certificate of {{ $labels.instance }} expires within 3 days — renew it now"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：{{ $labels.instance }} 的憑證 3 天內到期 — 請立即更新"
+          description: "The certificate chain expires in {{ $value | printf \"%.1f\" }} days (negative means it has expired); clients then refuse the connection"
+          description_zh: "憑證鏈還有 {{ $value | printf \"%.1f\" }} 天到期（負數表示已過期）；過期後用戶端會拒絕連線"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # metric_group holds a warning back while another endpoint of the tenant is
+      # critical: deduplication works per tenant.
+      - alert: BlackboxSlowProbe
+        expr: |
+          (
+            tenant_instance:probe_duration_seconds:avg5m
+            > on(tenant) group_left
+            tenant:alert_threshold:blackbox_probe_duration_seconds
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "blackbox_probe_duration_seconds"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Probes of {{ $labels.instance }} are slow on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的端點 {{ $labels.instance }} 探測回應慢"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: endpoint {{ $labels.instance }} answers slowly — check the service behind it"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：端點 {{ $labels.instance }} 回應慢 — 請檢查後方服務"
+          description: "A probe takes {{ $value | printf \"%.2f\" }}s on average (warning threshold exceeded)"
+          description_zh: "每次探測平均 {{ $value | printf \"%.2f\" }} 秒（超過警告閾值）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: BlackboxSlowProbeCritical
+        expr: |
+          (
+            tenant_instance:probe_duration_seconds:avg5m
+            > on(tenant) group_left
+            tenant:alert_threshold:blackbox_probe_duration_seconds_critical
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "blackbox_probe_duration_seconds"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Probes of {{ $labels.instance }} are critically slow on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的端點 {{ $labels.instance }} 探測回應嚴重變慢"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: endpoint {{ $labels.instance }} answers slowly — check the service behind it"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：端點 {{ $labels.instance }} 回應慢 — 請檢查後方服務"
+          description: "A probe takes {{ $value | printf \"%.2f\" }}s on average (critical threshold exceeded)"
+          description_zh: "每次探測平均 {{ $value | printf \"%.2f\" }} 秒（超過嚴重閾值）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
+  # -------------------------------------------------------
+  # Unconfigured thresholds
+  # -------------------------------------------------------
+  # The platform ships no value for some keys this pack reads; until the
+  # tenant (or the platform's conf.d) writes one, the alert comparing against
+  # it never fires. threshold-exporter serves user_threshold_unset{tenant,
+  # pack, key} for each such key that serves no threshold and is not
+  # disabled, for tenants whose state filter unset_thresholds is on (off by
+  # default); this names them for a tenant whose blackbox exporter is answering.
+  # The expr is generated from scripts/tools/_lib_exporter_presence.py —
+  # run `python3 scripts/tools/_lib_exporter_presence.py --write`, do not
+  # edit it by hand.
+  - name: blackbox-unset-thresholds
+    rules:
+      - alert: BlackboxThresholdNotConfigured
+        expr: |
+          (
+            max without(instance, pod) (user_threshold_unset{pack="blackbox"})
+            and on(tenant)
+            (probe_success{job="tenant-exporters"})
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 30m
+        labels:
+          severity: info
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"
+          summary_zh: "{{ $labels.tenant }} 沒有設定 {{ $labels.key }}：讀它的告警不會響"
+          platform_summary: "{{ $labels.key }}: no threshold, so its alert never fires"
+          platform_summary_zh: "{{ $labels.key }}：沒有門檻值，讀它的告警不會響"
+          description: "No threshold is served for {{ $labels.key }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold to arm it, or \"disable\" to keep it off and end this notice."
+          description_zh: "{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
