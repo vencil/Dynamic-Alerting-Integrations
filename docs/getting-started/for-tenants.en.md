@@ -104,7 +104,7 @@ tenants:
       - recipe: threshold
         name: orders_queue_no_consumer
         metric: rabbitmq_queue_consumers
-        selectors: {queue: orders}
+        selectors: {vhost: "/", queue: orders}
         op: "<"
         window: 5m
         threshold: "1:critical"
@@ -112,13 +112,14 @@ tenants:
       - recipe: absence
         name: orders_queue_gone
         metric: rabbitmq_queue_consumers
-        selectors: {queue: orders}
+        selectors: {vhost: "/", queue: orders}
         window: 5m
         threshold: "1:critical"
 ```
 
 - RabbitMQ must run with `prometheus.return_per_object_metrics = true`; without it the metric has no `queue` label.
-- The first alert does not fire when the queue name is misspelled or the queue is deleted; the second one, `absence`, catches that. Its `threshold` only carries the severity.
+- Give both `vhost` and `queue`: queues in different vhosts can share a name, and with `queue` alone they are judged as one, so losing one of them goes unnoticed.
+- The first alert does not fire when a name is misspelled or the queue is deleted; the second one, `absence`, catches that, and also fires when the metric stops being reported. Its `threshold` only carries the severity.
 - You are notified only once `_routing` is set (next section).
 
 ### Setting Up Alert Notification Routing

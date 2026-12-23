@@ -20,5 +20,5 @@ var retiredThresholdKeys = []retiredThresholdKey{
 	{"oracle_pga_allocated_bytes_critical", "", 1320, "The PGA alert has no critical tier: oracle_pga_usage_percent (a percentage of PGA_AGGREGATE_LIMIT) is a warning only."},
 	{"oracle_process_count", "oracle_process_usage_percent", 1320, "The unit changed from an absolute process count to a percentage of the PROCESSES parameter; convert the value, do not copy it."},
 	{"oracle_process_count_critical", "", 1320, "The process alert has no critical tier: oracle_process_usage_percent (a percentage of the PROCESSES parameter) is a warning only."},
-	{"rabbitmq_consumers", "", 5089, "The alert compared one number for the whole tenant, so it could not tell a queue that must have consumers from one that has none on purpose (dead letters, for example). Name the queue in a custom alert instead: recipe threshold on rabbitmq_queue_consumers with selectors {queue: <name>}."},
+	{"rabbitmq_consumers", "", 5089, "The alert compared one number for the whole tenant, so it could not tell a queue that must have consumers from one that has none on purpose (dead letters, for example). Name the queue in a custom alert instead: recipe threshold on rabbitmq_queue_consumers with selectors {vhost: <vhost>, queue: <name>}."},
 }

@@ -104,7 +104,7 @@ tenants:
       - recipe: threshold
         name: orders_queue_no_consumer
         metric: rabbitmq_queue_consumers
-        selectors: {queue: orders}
+        selectors: {vhost: "/", queue: orders}
         op: "<"
         window: 5m
         threshold: "1:critical"
@@ -112,13 +112,14 @@ tenants:
       - recipe: absence
         name: orders_queue_gone
         metric: rabbitmq_queue_consumers
-        selectors: {queue: orders}
+        selectors: {vhost: "/", queue: orders}
         window: 5m
         threshold: "1:critical"
 ```
 
 - 需要 RabbitMQ 開啟 `prometheus.return_per_object_metrics = true`，否則指標沒有 `queue` label。
-- 佇列名稱打錯，或佇列被刪掉時，第一條不會響，由第二條 `absence` 抓。`absence` 的 `threshold` 只用來帶嚴重度。
+- `vhost` 與 `queue` 要一起寫：不同 vhost 可以有同名的佇列，只寫 `queue` 會把它們混在一起，其中一個不見時也不會響。
+- 名稱打錯，或佇列被刪掉時，第一條不會響，由第二條 `absence` 抓；整個指標停止回報時它也會響。`absence` 的 `threshold` 只用來帶嚴重度。
 - 要設好 `_routing`（見下一節）才會通知到你。
 
 ### 設定 Alert 通知路由

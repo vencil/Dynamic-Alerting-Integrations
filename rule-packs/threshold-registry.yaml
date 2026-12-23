@@ -1628,7 +1628,7 @@ retired_keys:
   rabbitmq_consumers:
     replaced_by: null
     tracking: 5089
-    hint: "The alert compared one number for the whole tenant, so it could not tell a queue that must have consumers from one that has none on purpose (dead letters, for example). Name the queue in a custom alert instead: recipe threshold on rabbitmq_queue_consumers with selectors {queue: <name>}."
+    hint: "The alert compared one number for the whole tenant, so it could not tell a queue that must have consumers from one that has none on purpose (dead letters, for example). Name the queue in a custom alert instead: recipe threshold on rabbitmq_queue_consumers with selectors {vhost: <vhost>, queue: <name>}."
   clickhouse_memory_tracking_bytes:
     replaced_by: container_memory
     tracking: 1320
