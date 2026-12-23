@@ -23,7 +23,7 @@ updated_at: 2026-12-23
 
 **新增平台自撰的 recipe（自訂告警的形狀，租戶填參數、平台編成規則，見 [ADR-105](105-custom-alert-engine.md)）`gauge_ratio`：把一個 gauge 的當下值除以另一個 gauge 的當下值，與一個分數門檻比較。租戶用 `instances` 欄位選擇多實例時怎麼判定：`per_instance_any`（預設，逐實例相除、任一越線就觸發）或 `tenant_total`（租戶的分子總和除以分母總和）。** 典型用途是 PVC 已用／容量、連線池 active／max。
 
-- **是新的 recipe 名，不是 `ratio` 的模式。** `ratio` 除的是兩個 counter 的增率（`rate()/rate()`），對 gauge 會算出兩個幾乎不變的值的變化率，分母被 `> 0` 守衛擋掉，靜默不響。若改成在 `ratio` 加一個模式欄位，舊版工具解碼時會略過不認得的欄位（Go 的 YAML 解碼不擋未知欄位），照樣編成 rate 比值、算出另一個 recipe_id，而且不出聲；新的 recipe 名在舊工具上會被當成未知 recipe 直接拒收。
+- **是新的 recipe 名，不是 `ratio` 的模式。** `ratio` 除的是兩個 counter 的增率（`rate()/rate()`），對 gauge 會算出兩個幾乎不變的值的變化率，分母被 `> 0` 守衛擋掉，靜默不響。若改成在 `ratio` 加一個模式欄位，不檢查未知欄位的舊版工具會略過它，照樣編成 rate 比值、算出另一個 recipe_id，而且不出聲；新的 recipe 名在每一版工具上都會被當成未知 recipe 直接拒收。
 - **`instances` 的值就是平台既有的兩種實例語意**（recipe 契約 `recipe_contract.json` 裡 `instances` 的列舉），進 recipe_id（`inst_<值>`），預設值也寫進去：同一對指標的兩種判定是兩條規則，日後改預設值也不會讓既有規則改名。這個欄位名刻意通用，之後的 recipe 要讓租戶選語意時沿用同一個欄位。
 - **門檻是分數，只要求大於 0，不設上限 1**：有些分子可以超過分母（例如超賣的資源用量對配額）。
 - **分母守衛**：分母那一側帶 `> 0`，分母為 0 或負數時沒有結果，不會算出 `+Inf`。
@@ -99,7 +99,7 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 
 | 方案 | 為什麼不採用 |
 |---|---|
-| 在 `ratio` 加模式欄位（例如 `kind: gauge`） | 舊版工具略過不認得的欄位，照樣編成 `rate()/rate()`、算出不同的 recipe_id，告警靜默不響；新 recipe 名在舊工具上會被大聲拒收 |
+| 在 `ratio` 加模式欄位（例如 `kind: gauge`） | 不檢查未知欄位的舊版工具會略過它，照樣編成 `rate()/rate()`、算出不同的 recipe_id，告警靜默不響；新 recipe 名在舊工具上會被大聲拒收 |
 | 只給逐實例 | `pg_stat_activity_count` 對 `pg_settings_max_connections` 這類標籤不同的組合全部配不到，又沒有替代寫法 |
 | 只給租戶總和 | 大的空碟掩蓋小的滿碟，正是 PVC 告警要避免的情況（ADR-105 §10） |
 | 逐實例時寫死 `max` | `op: "<"`（例如可用比例低於門檻）時要全部實例都低於才響，不是「任一實例」；依 op 選 `max`／`min` 才符合宣告的語意 |

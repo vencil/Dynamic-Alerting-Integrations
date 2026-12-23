@@ -247,18 +247,11 @@ func (thresholdKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 		return nil
 	}
 	if !customAlertReduceValid[r] {
-		return fmt.Errorf("reduce %q must be one of %s", r, oneOf(contract.Reduce.Enum))
+		return errNotInContract("reduce %q must be one of %s", r, oneOf(contract.Reduce.Enum))
 	}
 	if sh.Op == "==" {
 		return fmt.Errorf("reduce %q is not supported for op \"==\": an exact code match compares the raw value "+
 			"(reduce %s); a value reduced over the window compared for equality is float-fragile", r, reduceInstant)
-	}
-	// With a reduce the window becomes a PromQL range, which the window
-	// pattern (a Go duration) does not bound: Prometheus reads it with
-	// model.ParseDuration (no ns/us) and refuses a zero range.
-	if d, err := model.ParseDuration(spec.Window); err != nil || d <= 0 {
-		return fmt.Errorf("window %q is not a positive PromQL range duration (units y/w/d/h/m/s/ms), "+
-			"which reduce %q reads the window as", spec.Window, r)
 	}
 	sh.Reduce = r
 	return nil
@@ -387,7 +380,7 @@ type forecastKind struct {
 func (forecastKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 	h := spec.Horizon // required by the contract (checkRecipeFields)
 	if !customAlertHorizonValid[h] {
-		return fmt.Errorf("horizon %q must be one of %s", h, oneOf(contract.Horizon.Enum))
+		return errNotInContract("horizon %q must be one of %s", h, oneOf(contract.Horizon.Enum))
 	}
 	sh.Horizon = h
 	if spec.CapacityMetric != "" {
@@ -549,7 +542,7 @@ func chosenInstances(spec CustomAlertSpec, sh *customAlertShape) error {
 		inst = r.Instances["default"]
 	}
 	if !customAlertInstancesValid[inst] {
-		return fmt.Errorf("instances %q must be one of %s", inst, oneOf(contract.Instances.Enum))
+		return errNotInContract("instances %q must be one of %s", inst, oneOf(contract.Instances.Enum))
 	}
 	sh.Instances = inst
 	return nil
@@ -635,7 +628,7 @@ func (changeKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 	}
 	r, _ := contractRecipe(spec.Recipe)
 	if !contains(r.WindowEnum, spec.Window) {
-		return fmt.Errorf("window %q must be one of %s (change reads the value window ago)", spec.Window, oneOf(r.WindowEnum))
+		return errNotInContract("window %q must be one of %s (change reads the value window ago)", spec.Window, oneOf(r.WindowEnum))
 	}
 	sh.Window = spec.Window
 	// `for` holds the change for a while before it fires; a `for` as long as
@@ -656,7 +649,7 @@ func (changeKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 		m = contract.Measure.Default
 	}
 	if !customAlertMeasureValid[m] {
-		return fmt.Errorf("measure %q must be one of %s", m, oneOf(contract.Measure.Enum))
+		return errNotInContract("measure %q must be one of %s", m, oneOf(contract.Measure.Enum))
 	}
 	sh.Measure = m
 	if b := string(spec.MinBase); b != "" {
@@ -764,7 +757,7 @@ func (changeKind) alertText(sh customAlertShape) (en, zh string) {
 func kindOf(recipe string) (recipeKind, error) {
 	k, ok := recipeKinds[recipe]
 	if !ok {
-		return nil, fmt.Errorf("unknown recipe %q", recipe)
+		return nil, errUnknownRecipe(recipe)
 	}
 	return k, nil
 }

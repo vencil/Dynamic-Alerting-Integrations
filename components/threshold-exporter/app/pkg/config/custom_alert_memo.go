@@ -29,7 +29,7 @@ func NewCustomAlertMemo() *CustomAlertMemo {
 }
 
 // customAlertResolved is one tenant's entry: the value it was taken from
-// (present: the key was there; text and structured: what customAlertSpecsOf
+// (present: the key was there; text and structured: what customAlertItemsOf
 // reads of it) and what the resolve gave. Never written after it is stored.
 type customAlertResolved struct {
 	present    bool

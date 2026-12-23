@@ -21,7 +21,7 @@ import (
 
 const (
 	compileCustomAlertsCmd    = "compile-custom-alerts"
-	compileCustomAlertsSchema = "da-guard.compile-custom-alerts/v1"
+	compileCustomAlertsSchema = "da-guard.compile-custom-alerts/v2"
 )
 
 // recipeStatus is config.RecipeStatus; a test swaps it to see a contract
@@ -36,6 +36,13 @@ type notCompiledEntry struct {
 	// config.CustomAlertDuplicated).
 	Status string `json:"status"`
 	Reason string `json:"reason"`
+	// Unsupported: this build's recipe contract does not have the entry's
+	// recipe, one of its fields or an enum value it writes (config.CustomAlertEntry.Unsupported).
+	// Recipe and Metric are then what the caller finds the entry's rules by
+	// in a pack a newer build compiled; both empty otherwise.
+	Unsupported bool   `json:"unsupported"`
+	Recipe      string `json:"recipe"`
+	Metric      string `json:"metric"`
 }
 
 // lifecycleUse: a recipe whose contract status is not active, and the
@@ -67,7 +74,7 @@ type compileCustomAlertsDoc struct {
 	// NotCompiled: entries the exporter does not serve (rejected,
 	// duplicate) — no rule, and the caller names each.
 	NotCompiled []notCompiledEntry `json:"not_compiled"`
-	// BlockErrors: tenant → why its `_custom_alerts` does not decode (the
+	// BlockErrors: tenant → why its `_custom_alerts` is no list (the
 	// exporter serves none of it).
 	BlockErrors map[string]string `json:"block_errors"`
 	Lifecycle   []lifecycleUse    `json:"lifecycle"`
@@ -88,7 +95,7 @@ func parseCompileCustomAlertsFlags(args []string, errOut io.Writer) (string, err
 		fmt.Fprintf(errOut, "Print, as JSON, the custom-alert rule pack (ADR-105) for the tree: one vectorised\n"+
 			"rule set per shape (recipe_id) over every tenant's _custom_alerts entry the exporter serves\n"+
 			"or has switched off, judged by the exporter (the entries served-values lists). Entries it\n"+
-			"does not serve are named in not_compiled; a list that does not decode in block_errors.\n\n")
+			"does not serve are named in not_compiled; a _custom_alerts that is no list in block_errors.\n\n")
 		fs.PrintDefaults()
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  ok\n  2  caller error, a tree the exporter rejects (e.g. a tenant declared twice,\n"+
 			"     no .yaml file at all), a tree whose /metrics cannot be gathered, a conf.d path or\n"+
@@ -187,8 +194,12 @@ func compileCustomAlertsAt(c *cmdCtx, args []string, at time.Time) int {
 						lifecycle[k][t] = true
 					}
 				default:
-					doc.NotCompiled = append(doc.NotCompiled, notCompiledEntry{
-						Tenant: t, Index: e.Index, Name: e.Spec.Name, Status: e.Status, Reason: e.Reason})
+					nc := notCompiledEntry{
+						Tenant: t, Index: e.Index, Name: e.Spec.Name, Status: e.Status, Reason: e.Reason}
+					if e.Unsupported {
+						nc.Unsupported, nc.Recipe, nc.Metric = true, e.Spec.Recipe, e.Spec.Metric
+					}
+					doc.NotCompiled = append(doc.NotCompiled, nc)
 				}
 			}
 			tenants = append(tenants, config.TenantCustomAlerts{Tenant: t, Entries: entries})

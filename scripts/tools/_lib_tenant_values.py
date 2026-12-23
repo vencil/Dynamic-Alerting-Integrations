@@ -225,7 +225,7 @@ raise theirs.
 compile-custom-alerts` compiles from the entries the exporter serves or has
 switched off — `groups` as the pack's `groups:` list, `shapes`, the entries
 it does not serve (`not_compiled`, each a `NotCompiledEntry`), the tenants
-whose `_custom_alerts` does not decode (`block_errors`), the non-active
+whose `_custom_alerts` is no list (`block_errors`), the non-active
 recipes in use (`lifecycle`), and the load's `skipped`, `parse_failed`,
 `unreadable` and `stderr_lines`. Like `load_key_refs` a file the load drops
 is an answer, not `ParseFailedError`. A tree whose /metrics cannot be
@@ -381,7 +381,9 @@ KEY_REFS_SUBCOMMAND = "key-refs"
 KEY_REFS_SCHEMA = "da-guard.key-refs/v1"
 CUSTOM_ALERT_PACK_SUBCOMMAND = "compile-custom-alerts"
 # The `schema` value load_custom_alert_pack reads; any other is refused.
-CUSTOM_ALERT_PACK_SCHEMA = "da-guard.compile-custom-alerts/v1"
+CUSTOM_ALERT_PACK_SCHEMA = "da-guard.compile-custom-alerts/v2"
+#: v1 judged a block whole and read past fields it did not know.
+CUSTOM_ALERT_PACK_OLDER_SCHEMAS = ("da-guard.compile-custom-alerts/v1",)
 _SEVERITY_DEDUP_MODES = frozenset({"enable", "disable"})
 _SEVERITY_DEDUP_LAYERS = frozenset({"tenant", "platform_tenants", "profile"})
 _SEVERITY_DEDUP_SECTIONS = frozenset({"tenants", "profiles"})
@@ -989,6 +991,11 @@ class NotCompiledEntry(NamedTuple):
     name: str
     status: str  # "rejected" | "duplicate"
     reason: str
+    # da-guard's recipe contract does not have the entry's recipe or one of its
+    # fields; recipe and metric are the entry's then, "" otherwise.
+    unsupported: bool = False
+    recipe: str = ""
+    metric: str = ""
 
 
 class LifecycleUse(NamedTuple):
@@ -1003,7 +1010,7 @@ class CustomAlertPack(NamedTuple):
     groups: list[dict[str, Any]]           # the pack's `groups:` list, in pack order
     shapes: int
     not_compiled: list[NotCompiledEntry]
-    block_errors: dict[str, str]           # tenant -> why its `_custom_alerts` does not decode
+    block_errors: dict[str, str]           # tenant -> why its `_custom_alerts` is no list
     lifecycle: list[LifecycleUse]
     skipped: list[SkippedFile]
     parse_failed: list[str]
@@ -2385,8 +2392,10 @@ def load_custom_alert_pack(
             raise _ShapeError(f"shapes is {shown_value(shapes)}")
         not_compiled = []
         for e in doc["not_compiled"]:
-            nc = NotCompiledEntry(e["tenant"], e["index"], e["name"], e["status"], e["reason"])
-            if (type(nc.index) is not int or not all(isinstance(v, str) for v in (nc.tenant, nc.name, nc.reason))
+            nc = NotCompiledEntry(e["tenant"], e["index"], e["name"], e["status"], e["reason"],
+                                  e["unsupported"], e["recipe"], e["metric"])
+            if (type(nc.index) is not int or type(nc.unsupported) is not bool
+                    or not all(isinstance(v, str) for v in (nc.tenant, nc.name, nc.reason, nc.recipe, nc.metric))
                     or nc.status not in ("rejected", "duplicate")):
                 raise _ShapeError(f"not_compiled entry {shown_value(e)} is not of its shape")
             not_compiled.append(nc)
@@ -2419,7 +2428,8 @@ def load_custom_alert_pack(
 
     pack, _returncode, stderr = _run_da_guard(
         CUSTOM_ALERT_PACK_SUBCOMMAND, [], conf_d, binary, timeout, CustomAlertPackError,
-        schema=CUSTOM_ALERT_PACK_SCHEMA, read=read, reads_unreadable=True, dropped_ok=True)
+        schema=CUSTOM_ALERT_PACK_SCHEMA, read=read, reads_unreadable=True, dropped_ok=True,
+        older_schemas=CUSTOM_ALERT_PACK_OLDER_SCHEMAS)
     return pack._replace(stderr_lines=child_lines(stderr))
 
 

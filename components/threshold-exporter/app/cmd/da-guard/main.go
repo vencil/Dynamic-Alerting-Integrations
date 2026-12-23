@@ -892,7 +892,7 @@ func customAlertDuplicates(scoped *config.ScopedTenants) map[string][]config.Cus
 // CustomAlertsRejected: for each in-scope tenant, the `_custom_alerts`
 // entries of the exporter's own build guard.CustomAlertFindingKind reports
 // as value_not_served (a refused `threshold:`) or as
-// custom_alert_rejected, and why each tenant's block does not decode
+// custom_alert_rejected, and why a tenant's block is no list
 // (guard.CustomAlertBlockFindingKind). nil when none. No file is named:
 // ScopeEffective attributes no key to a layer (EffectiveConfig.KeySources is
 // nil there), and a profile or a root platform file may supply the list.

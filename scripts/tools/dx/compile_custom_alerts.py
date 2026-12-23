@@ -43,7 +43,11 @@ file the compiler stops seeing — renamed, moved, or a name its discovery does 
 match — is indistinguishable from "the last recipe was removed" at this layer, and
 the write is irreversible in the working tree. See `_erases_committed_rules`.
 
-⚠️ What that guard does NOT cover, measured rather than assumed:
+⛔ Nor will a compile overwrite rules it cannot produce because this da-tools
+does not know the declaration behind them (an unknown recipe or field):
+`_unsupported_losses`. `--check` says so instead of advising a regenerate.
+
+⚠️ What those guards do NOT cover, measured rather than assumed:
   * **Partial loss.** Three tenants, rename one file: rc=0 and that tenant's rules
     are simply absent. `--check` still catches it as drift, and now names what
     regenerating would remove (`_rules_regenerating_would_drop`) — but nothing
@@ -57,7 +61,8 @@ the write is irreversible in the working tree. See `_erases_committed_rules`.
 
 Exit codes:
     0  wrote file / in sync (--check)
-    1  drift detected (--check) / refused to erase the committed pack (write)
+    1  drift detected (--check) / refused to erase the committed pack, or rules
+       this da-tools does not know the declarations of (write)
     2  error (no --out on a write, missing source, no da-guard, a tree the
        exporter rejects as a whole or whose /metrics cannot be gathered, two
        shapes on one recipe_id, …)
@@ -373,6 +378,41 @@ def _rules_regenerating_would_drop(produced: dict, committed: dict) -> set:
     gate green. Naming the casualties costs nothing and is always true.
     """
     return set(committed) - set(produced)
+
+
+def _unsupported_losses(pack: "tv.CustomAlertPack", produced: dict, committed: dict) -> list:
+    """`(entry, its rules)` for each declaration this da-tools does not know
+    (an unknown recipe, field or enum value) that may be what the pack on disk
+    has rules for, rules this compile would remove.
+
+    Such an entry is a misspelling or was written for a newer da-tools, and the
+    rules in the pack say which is likelier: a newer one compiled them. Dropping
+    them is a limit of this compiler, not drift of the pack, so it is refused
+    where an ordinary partial loss is only disclosed. A compiled rule is found by
+    the `<recipe>__<metric>__` its recipe_id starts with: the rest depends on
+    what this build does not know, and a rule names no tenant. So an entry the
+    pack has no such rule for (a misspelt recipe, a new metric) blocks nobody
+    else's compile, and one that shares both with a rule retired in the same
+    change does; the refusal lists the rules, so the reader can tell."""
+    dropped = _rules_regenerating_would_drop(produced, committed)
+    out = []
+    for e in pack.not_compiled:
+        if not (e.unsupported and e.recipe and e.metric):
+            continue
+        prefix = re.compile(rf"(?:^|[^A-Za-z0-9_]|Custom_){re.escape(e.recipe)}__{re.escape(e.metric)}__")
+        rules = sorted(ident for ident in dropped if prefix.search(ident))
+        if rules:
+            out.append((e, rules))
+    return out
+
+
+def _unsupported_losses_text(losses: list) -> str:
+    return "".join(
+        f"     tenant={safe_label(e.tenant)} _custom_alerts[{e.index}] "
+        f"name={safe_label(e.name)!r}: {safe_label(e.reason)}\n"
+        + "".join(f"       −{ident}\n" for ident in rules) for e, rules in losses) + (
+        "   Correct the declaration, or compile with the da-tools it was written for. "
+        "To retire the rules listed, delete the declaration first.")
 
 
 def _net_rule_change_note(produced: dict, committed: dict) -> str:
@@ -802,6 +842,7 @@ def main() -> int:
     committed_text = _committed_text(out_path)
     semantics = (semantics_verdict(committed_text, pack.semantics)
                  if committed and committed_text is not None else None)
+    unsupported = _unsupported_losses(pack, produced, committed)
     if args.check:
         if semantics is not None and semantics[0] == "newer":
             # ⛔ NOT "regenerate": that is this older compiler writing its older
@@ -831,6 +872,12 @@ def main() -> int:
             print(f"  ❌ {_shown_path(out_path, repo)} drifted from custom-alert source:")
             for f in findings:
                 print(f"       {f}")
+            if unsupported:
+                print(f"\n❌ this da-tools ({pack.compiler_version}) does not know declaration(s) "
+                      f"the pack may have rules for, so this is not drift it can repair: do not "
+                      f"regenerate with it, that removes the rules listed.\n"
+                      f"{_unsupported_losses_text(unsupported)}", file=sys.stderr)
+                return EXIT_VIOLATION
             # ⛔ THE REMEDY LINE IS BRANCHED, AND THAT IS THE POINT. "Regenerate" is
             # the right answer to ordinary drift and the WRONG answer when the source
             # compiled to nothing — regenerating is then what deletes the pack.
@@ -862,6 +909,12 @@ def main() -> int:
     # the success line does. A refusal that prints an absolute path while every other
     # line prints a repo-relative one reads like it is talking about a different file.
     shown = _shown_path(out_path, repo)
+
+    if unsupported:
+        print(f"❌ refusing to write: this da-tools ({pack.compiler_version}) does not know "
+              f"declaration(s) {shown} may have rules for, and writing would remove the rules listed.\n"
+              f"{_unsupported_losses_text(unsupported)}", file=sys.stderr)
+        return EXIT_VIOLATION
 
     if _erases_committed_rules(produced, committed) and not args.allow_empty:
         print(f"❌ refusing to write: this compile produced no rules, and "

@@ -298,14 +298,14 @@ type servedTenantValues struct {
 	// (config.CustomAlertEntries): what the custom-alert compiler builds its
 	// rules from. Not truncated: truncation is per scrape and depends
 	// on the tenant's other keys. Always present ([] when none, and when the
-	// block does not decode — CustomAlertsError then says why).
+	// block is no list — CustomAlertsError then says why).
 	CustomAlerts []servedCustomAlert `json:"custom_alerts"`
-	// CustomAlertsError: why the tenant's `_custom_alerts` does not decode
-	// (the exporter serves none of it); absent when it does.
+	// CustomAlertsError: why the tenant's `_custom_alerts` is no list
+	// (the exporter serves none of it); absent when it is one.
 	CustomAlertsError string `json:"custom_alerts_error,omitempty"`
 	// CustomAlertsFinding: the kind of the error da-guard reports for
-	// a block that does not decode (guard.CustomAlertBlockFindingKind,
-	// custom_alert_rejected on Field `_custom_alerts`); null when it decodes.
+	// a block that is no list (guard.CustomAlertBlockFindingKind,
+	// custom_alert_rejected on Field `_custom_alerts`); null when it is one.
 	// Always present, like custom_alerts[].finding.
 	CustomAlertsFinding *string `json:"custom_alerts_finding"`
 }

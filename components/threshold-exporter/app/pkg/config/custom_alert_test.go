@@ -7,10 +7,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/prometheus/common/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -124,7 +126,7 @@ func TestRecipeID_SelectorOrderIndependent(t *testing.T) {
 
 // customAlertsConfig builds a ThresholdConfig whose tenant carries a
 // _custom_alerts list — exercising the parse.go SequenceNode passthrough
-// (list → ScheduledValue.Default YAML string) + customAlertSpecsOf.
+// (list → ScheduledValue.Default YAML string) + customAlertItemsOf.
 func customAlertsConfig(t *testing.T, tenant, listYAML string) *ThresholdConfig {
 	t.Helper()
 	doc := fmt.Sprintf("tenants:\n  %s:\n    _custom_alerts:\n%s", tenant, listYAML)
@@ -591,8 +593,7 @@ func TestSloBurnRate_MultiplierVectors(t *testing.T) {
 // TestSloBurnRate_ValidationNegatives covers the slo-specific reject set beyond
 // the shared contract fixture. Each entry must drop exactly the one declaration
 // (errs=1, no rows). The `min_events` bool/float/string cases reject via the
-// strictInt deferred tag check at resolve time (never at unmarshal time — a
-// whole-block decode error would silently drop sibling declarations too).
+// strictInt deferred tag check at resolve time.
 func TestSloBurnRate_ValidationNegatives(t *testing.T) {
 	t.Parallel()
 
@@ -929,8 +930,93 @@ func TestCustomAlertEntries(t *testing.T) {
 	}
 }
 
-// A block that does not decode (a mapping, not a list) has no entry, and
-// says why.
+// One malformed entry is refused with its reason, by the exporter's walk and
+// the write gate alike; the entries around it are served.
+func TestCustomAlertEntries_AMalformedEntryCostsOnlyItself(t *testing.T) {
+	t.Parallel()
+
+	const ok1 = "      - {recipe: rate, name: ok1, metric: m1, window: 5m, threshold: \"1\"}\n"
+	const ok2 = "      - {recipe: rate, name: ok2, metric: m2, window: 5m, threshold: \"1\"}\n"
+	for _, tc := range []struct {
+		entry, name, reason string
+		unsupported         bool
+	}{
+		{"{recipe: rate, name: bad, metric: [a, b], window: 5m, threshold: \"1\"}", "bad", "metric must be a single value", false},
+		{"{recipe: rate, name: bad, metric: m, window: {a: b}, threshold: \"1\"}", "bad", "window must be a single value", false},
+		{"{recipe: rate, name: bad, metric: m, window: 5m, threshold: \"1\", selectors: [a]}", "bad", "selectors must be a mapping of label to value", false},
+		{"{recipe: threshold, name: bad, metric: m, window: 5m, threshold: \"1\", group_by: {a: b}}", "bad", "group_by must be a list of single values", false},
+		{"{recipe: p99_latency, name: bad, metric: m_bucket, window: 5m, threshold: \"1\", quantile: [0.5]}", "bad", "quantile", false},
+		{"just-a-string", "", "not a mapping", false},
+		{"[a, b]", "", "not a mapping", false},
+		{"{recipe: rate, name: bad, metric: m, window: 5m, threshold: \"1\", redcue: avg}", "bad", "unknown field \"redcue\"", true},
+		{"{recipe: from_the_future, name: bad, metric: m, new_field: 1}", "bad", "unknown recipe \"from_the_future\"", true},
+		{"{recipe: rate, name: bad, metric: [m], window: 5m, threshold: \"1\", zz: 1}", "bad", "unknown field \"zz\"", true},
+		{"{Recipe: rate, name: bad, metric: m, window: 5m, threshold: \"1\"}", "bad", "unknown field \"Recipe\"", true},
+		{"{}", "", "recipe is required", false},
+		{"{recipe: rate, name: bad, metric: m, op: \"!=\", window: 5m, threshold: \"1\"}", "bad", "op", true},
+		{"{recipe: rate, name: bad, metric: m, window: 5m, threshold: \"1\", for: 2h}", "bad", "for", true},
+		{"{recipe: rate, name: bad, metric: m, window: 5m, threshold: \"1\", mode: loud}", "bad", "mode", true},
+		{"{recipe: threshold, name: bad, metric: m, window: 5m, threshold: \"1\", reduce: p95}", "bad", "reduce", true},
+		{"{recipe: change, name: bad, metric: m, window: 45m, threshold: \"1\"}", "bad", "window", true},
+		{"{recipe: change, name: bad, metric: m, window: 1h, threshold: \"1\", measure: pct}", "bad", "measure", true},
+		{"{recipe: change, name: bad, metric: m, window: 1h, threshold: \"1\", instances: each}", "bad", "instances", true},
+		{"{recipe: forecast, name: bad, metric: m, window: 1h, horizon: 5h, threshold: \"1\"}", "bad", "horizon", true},
+		{"{recipe: rate, name: bad, metric: m, window: 0s, threshold: \"1\"}", "bad", "window", false},
+	} {
+		overrides := customAlertsConfig(t, "t1", ok1+"      - "+tc.entry+"\n"+ok2).Tenants["t1"]
+		entries, blockErr := CustomAlertEntries("t1", overrides)
+		if blockErr != "" || len(entries) != 3 {
+			t.Errorf("%s: entries %+v, blockErr %q", tc.entry, entries, blockErr)
+			continue
+		}
+		if e := entries[1]; e.Status != CustomAlertRejected || e.Spec.Name != tc.name ||
+			e.Unsupported != tc.unsupported || !strings.Contains(e.Reason, tc.reason) {
+			t.Errorf("%s: %+v, want rejected with %q (unsupported %v)", tc.entry, e, tc.reason, tc.unsupported)
+		}
+		rows, _, errCount := resolveTenantCustomAlerts("t1", overrides)
+		if len(rows) != 2 || errCount != 1 {
+			t.Errorf("%s: %d rows, %d errors, want 2 and 1", tc.entry, len(rows), errCount)
+		}
+		if v := ValidateTenantCustomAlerts("t1", overrides, 20); len(v) != 1 ||
+			!strings.HasPrefix(v[0], "_custom_alerts[1]") || !strings.Contains(v[0], tc.reason) {
+			t.Errorf("%s: write gate says %q", tc.entry, v)
+		}
+	}
+}
+
+// A window is refused exactly when Prometheus does not read it as a positive
+// range: one it refuses fails the whole pack. The contract's pattern (what the
+// schema, the portal and the preview read) says the same but for a number too
+// large to hold.
+func TestValidateWindow_MatchesPrometheus(t *testing.T) {
+	t.Parallel()
+
+	windows := []string{"", "5", "m", "-5m", "5m ", "1.5h", "5m]) or vector(1", "1ns", "500us", "500µs", "1d", "1w", "05m", "1h0m0s", "0h5m", "00s1ms"}
+	parts := []string{"", "0h", "1h", "0m", "30m", "0s", "15s", "0ms", "500ms"}
+	for _, a := range parts {
+		for _, b := range parts {
+			for _, c := range parts {
+				windows = append(windows, a+b+c)
+			}
+		}
+	}
+	units := regexp.MustCompile(`^([0-9]+(h|m|s|ms))+$`)
+	for _, w := range windows {
+		d, err := model.ParseDuration(w)
+		want := err == nil && d > 0 && units.MatchString(w) // d/w/y are Prometheus', not the contract's
+		if got := validateWindow(w) == nil; got != want {
+			t.Errorf("window %q accepted %v, Prometheus reads it as %v (%v)", w, got, d, err)
+		}
+		if got := customAlertWindowRe.MatchString(w); got != want {
+			t.Errorf("window %q: the pattern says %v, want %v", w, got, want)
+		}
+	}
+	if validateWindow("99999999999999h") == nil {
+		t.Error("a window past what Prometheus holds is accepted")
+	}
+}
+
+// A block that is no list (a mapping) has no entry, and says why.
 func TestCustomAlertEntries_BlockError(t *testing.T) {
 	t.Parallel()
 

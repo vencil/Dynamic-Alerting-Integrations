@@ -8,7 +8,7 @@
      "param_desc": {
        "metric": "bare Prometheus gauge metric name (^[a-zA-Z_][a-zA-Z0-9_]*$)",
        "op": "`==` is threshold-recipe-only (#810): exact match for an integer status/error code on a raw gauge; computed-value recipes reject it as float-fragile. `==` uses ANY-MATCH semantics — it compares each replica's raw value to the code BEFORE aggregating, so the alert fires if ANY instance equals the code (divergent codes across replicas do NOT mask each other; #819). Caveat: one recipe matches ONE code — tracking many codes via many `==` recipes grows shapes linearly (eats the per-tenant cap); prefer the label-form workaround (emit the code as a label + `selectors`, #810 option 1) for several codes.",
-       "window": "Go duration, e.g. 5m; enters the recipe_id. With reduce `last` (the default) it only identifies the rule: the value is read instantly. With reduce avg/max/min it is the window the reduction runs over",
+       "window": "Prometheus duration, e.g. 5m; enters the recipe_id. With reduce `last` (the default) it only identifies the rule: the value is read instantly. With reduce avg/max/min it is the window the reduction runs over",
        "threshold": "value[:severity] — severity ∈ {warning,critical}, default warning"}},
     {"name": "rate", "status": "active", "group_by": true, "instances": {"default": "tenant_total"},
      "params": ["metric", "op", "window", "threshold", "selectors", "selectors_re", "mode", "for"],
@@ -28,14 +28,14 @@
      "required": ["window", "threshold"],
      "param_desc": {
        "metric": "bare metric name expected to be present",
-       "window": "absence window (Go duration, e.g. 10m)",
+       "window": "absence window (Prometheus duration, e.g. 10m)",
        "threshold": "value[:severity] — value is a presence flag (e.g. 0:critical)"}},
     {"name": "p99_latency", "status": "active", "group_by": true, "instances": {"default": "tenant_total"},
      "params": ["metric", "quantile", "op", "window", "threshold", "selectors", "selectors_re", "mode", "for"],
      "required": ["window", "threshold"],
      "param_desc": {
        "metric": "histogram base name; the recipe queries <metric>_bucket",
-       "window": "rate window over buckets (Go duration, e.g. 5m)",
+       "window": "rate window over buckets (Prometheus duration, e.g. 5m)",
        "threshold": "value[:severity] — seconds, e.g. 2:warning",
        "selectors": "exact label filters (=) applied to the _bucket series"}},
     {"name": "forecast", "status": "active", "group_by": true, "instances": {"default": "per_instance_any", "capacity_metric": "tenant_total"},
@@ -107,7 +107,7 @@
     {"name": "op"},
     {"name": "instances", "desc": "which instance semantics the recipe judges a group of several series on, where the recipe takes it: per_instance_any = each series is computed on its own and the alert fires when ANY one crosses (max for >/>=, min for </<=); tenant_total = the tenant's sums are computed and compared. The default is the recipe's instances.default. It enters the recipe_id as inst_<value>, so the two are different rules"},
     {"name": "measure", "desc": "what the change recipe compares: delta (default) = value now minus value window ago, in the metric's unit; percent = (now - then) / then, a fraction. Always in the recipe_id"},
-    {"name": "window", "desc": "rate window (Go duration, e.g. 5m)"},
+    {"name": "window", "desc": "rate window (Prometheus duration, e.g. 5m)"},
     {"name": "reduce", "desc": "how each instance's series is read before the instance aggregation and the comparison. `last` (default): the instant value — window then only identifies the rule. `avg`/`max`/`min`: <reduce>_over_time over window — window is the evaluation window. A value other than `last` adds `reduce_<value>` to the recipe_id; `==` takes `last` only (an average compared for equality is float-fragile)"},
     {"name": "horizon", "desc": "how far ahead to predict. The platform derives lookback = max(2*horizon, 1h) — the tenant never sets the lookback (an expert foot-gun)"},
     {"name": "quantile", "quoted_example": "\"0.99\"", "desc": "quantile in the open interval the recipe contract gives, e.g. 0.99"},
@@ -126,7 +126,7 @@
     "name": "^[a-z][a-z0-9_]*$",
     "metric": "^[a-zA-Z_][a-zA-Z0-9_]*$",
     "label": "^[a-zA-Z_][a-zA-Z0-9_]*$",
-    "window": "^([0-9]+(ns|us|µs|ms|s|m|h))+$",
+    "window": "^(0*[1-9][0-9]*h([0-9]+m)?([0-9]+s)?([0-9]+ms)?|(0+h)?0*[1-9][0-9]*m([0-9]+s)?([0-9]+ms)?|(0+h)?(0+m)?0*[1-9][0-9]*s([0-9]+ms)?|(0+h)?(0+m)?(0+s)?0*[1-9][0-9]*ms)$",
     "decimal": "^[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$",
     "minBase": "^(?:[1-9][0-9]{0,14}(?:\\.[0-9]{0,5}[1-9])?|0\\.[0-9]{0,5}[1-9])$",
     "thresholdNumber": "^(?:\\+|-)?(?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:\\.)?|\\.[0-9]{0,1})?|\\.[0-9]{0,2})?|\\.[0-9]{0,3})?|\\.[0-9]{0,4})?|\\.[0-9]{0,5})?|\\.[0-9]{0,6})?|\\.[0-9]{0,7})?|\\.[0-9]{0,8})?|\\.[0-9]{0,9})?|\\.[0-9]{0,10})?|\\.[0-9]{0,11})?|\\.[0-9]{0,12})?|\\.[0-9]{0,13})?|\\.[0-9]{0,14})?|\\.[0-9]{0,15})?|\\.[0-9]{0,16})?|\\.[0-9]{0,17})?|\\.[0-9]{0,18})?|\\.[0-9]{0,19})?|\\.[0-9]{1,20})(?:[eE](?:\\+|-)?[0-9]+)?$"

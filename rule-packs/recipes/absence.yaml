@@ -13,7 +13,7 @@ summary: A metric is absent over a window (per-tenant, self-scoped).
 summary_zh: 一個指標在時間窗內缺席（per-tenant、自我圈定）。
 params:
   metric:       {required: true, desc: "bare metric name expected to be present"}
-  window:       {required: true, desc: "absence window (Go duration, e.g. 10m)"}
+  window:       {required: true, desc: "absence window (Prometheus duration, e.g. 10m)"}
   threshold:    {required: true, desc: "value[:severity] — value is a presence flag (e.g. 0:critical)"}
   selectors:    {required: false, desc: "exact label filters (=)"}
   selectors_re: {required: false, desc: "regex label filters (=~)"}

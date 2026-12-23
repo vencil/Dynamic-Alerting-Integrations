@@ -129,7 +129,7 @@ label_replace(sum by(tenant, da_cluster) (worker_pool_ready)
 
 | 方案 | 為什麼不採用 |
 |---|---|
-| 在 `threshold` 加模式欄位 | 舊版工具解碼時略過不認得的欄位，照樣編成當下值的門檻、算出另一個 recipe_id，而且不出聲；新 recipe 名在舊工具上會被直接拒收 |
+| 在 `threshold` 加模式欄位 | 不檢查未知欄位的舊版工具會略過它，照樣編成當下值的門檻、算出另一個 recipe_id，而且不出聲；新 recipe 名在舊工具上會被直接拒收 |
 | 用 PromQL 的 `delta()` | 區間內線性外插，算出的不是「現在減當時」；只能逐序列，做不出總和相減；長窗要讀區間內每個樣本 |
 | 第一版就給 `increase`（counter 的增量） | counter 已有 `rate`；`increase` 也是外插值，重設時的行為與 gauge 的差值不同，混在同一個 recipe 裡容易讀錯 |
 | 取絕對值的模式（漲跌都觸發） | 方向由門檻正負號與 `op` 就能表達；兩個方向都要時宣告兩條，各自的門檻也常常不同 |
