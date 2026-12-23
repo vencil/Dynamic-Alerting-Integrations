@@ -239,7 +239,7 @@ groups:
           (mysql_up == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 15s
+        for: 1m
         labels:
           severity: warning
           maintenance: mute
@@ -262,12 +262,12 @@ groups:
       # TenantExporterAbsent misses). NOT quorum/primary-loss (that is
       # MariaDBNoPrimary). NO maintenance opt-out. tenant-only annotation
       # (max by(tenant) strips instance → pint alerts/template).
-      # for:30s outlasts a scrape gap; total-down needs no election debounce
-      # (that is MariaDBNoPrimary's for:2m) — keeps time-to-critical near the
-      # pre-#875 15s rather than regressing it to 1m.
+      # Same `for` as MariaDBDown, so both fire in one evaluation and the
+      # critical inhibits the per-instance warnings; total-down needs no
+      # election debounce (that is MariaDBNoPrimary's longer `for`).
       - alert: MariaDBClusterDown
         expr: max by(tenant, da_cluster) (mysql_up{job="tenant-exporters"}) == 0
-        for: 30s
+        for: 1m
         labels:
           severity: critical
           maintenance: page
@@ -538,9 +538,9 @@ groups:
       # 20× looser — paging critical on a bare 30s breach over-fires).
       # critical=120 (opt-in suggested value) — minutes-level sustained lag =
       # a real failover data-loss window; 4× the corpus trigger point, 5×
-      # below the PMM family default. for:30s matches this file's other
-      # threshold alerts + PostgreSQLHighReplicationLag (platform parity;
-      # corpus uses 1m — the tenant-tunable threshold is the primary knob).
+      # below the PMM family default. `for` is the floor every threshold alert
+      # keeps (check_alert_for_floor.py); the corpus uses 1m — the
+      # tenant-tunable threshold is the primary knob.
       - alert: MariaDBReplicationLag
         expr: |
           (
@@ -550,7 +550,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: warning
           maintenance: mute
@@ -578,7 +578,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: critical
           maintenance: mute
@@ -605,7 +605,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: warning
           maintenance: mute
@@ -633,7 +633,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: critical
           maintenance: mute
@@ -680,10 +680,10 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        # for:30s: the metric is already 1m-smoothed (avg_over_time, see recording rule),
-        # which removes the spiky-gauge `for` reset-trap — so a long `for:` is unnecessary
-        # and a 30s debounce both suffices and responds faster than the raw+for:1m would.
-        for: 30s
+        # The metric is already 1m-smoothed (avg_over_time, see recording rule), which
+        # removes the spiky-gauge `for` reset-trap, so the floor for threshold alerts
+        # (check_alert_for_floor.py) is enough.
+        for: 2m
         labels:
           severity: warning
           maintenance: mute
@@ -711,8 +711,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        # for:30s — metric is 1m-smoothed (see warning tier); 30s debounce suffices.
-        for: 30s
+        for: 2m
         labels:
           severity: critical
           maintenance: mute
@@ -750,7 +749,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 60s
+        for: 2m
         labels:
           severity: critical
           maintenance: mute

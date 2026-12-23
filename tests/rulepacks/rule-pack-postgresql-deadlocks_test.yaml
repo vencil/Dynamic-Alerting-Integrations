@@ -1,7 +1,7 @@
 # promtool unit test — PostgreSQLHighDeadlocks counts deadlocks over 5 minutes (#4033).
 # Run: promtool test rules tests/rulepacks/rule-pack-postgresql-deadlocks_test.yaml
 #
-# The alert is `tenant:pg_deadlocks:increase5m > 30` with `for: 1m`. It used to
+# The alert is `tenant:pg_deadlocks:increase5m > 30` with `for: 2m`. It used to
 # be a per-second rate (`rate5m > 0.1`) with `for: 5m`, which a short burst
 # could not satisfy: the burst leaves the 5m window after ~4m45s, before the
 # 5m `for:` is over. 30 per 5 minutes is the same number as 0.1/s × 300 s.
@@ -9,9 +9,9 @@
 # Every series is warm (24 flat samples = 6m) before anything happens, so
 # Prometheus and vmalert read the same samples.
 #   - t-burst: 60 deadlocks between 6m and 6m30s, quiet before and after. The
-#     count is above 30 from 6m30s through 11m (under 5m). Pending at 7m15s,
-#     firing at 8m and still at 10m, gone at 13m30s. This is the regression
-#     test: on the old rule (or with `for: 5m` alone) nothing fires at 8m or
+#     count is above 30 from 6m30s through 11m (under 5m). Pending at 8m15s,
+#     firing at 9m and still at 10m, gone at 13m30s. This is the regression
+#     test: on the old rule (or with `for: 5m` alone) nothing fires at 9m or
 #     at 10m. (Not asserted at 11m: by then the first half of the burst has
 #     left the window and the two engines no longer count the same number.)
 #   - t-trickle: one deadlock every 20s = 15 per 5m, for 30m → never fires.
@@ -50,15 +50,15 @@ tests:
       - series: 'pg_stat_database_deadlocks{tenant="t-burst", datname="app"}'
         values: '0x24 25 60x60'
     alert_rule_test:
-      # 45s after the count crossed 30: the expr is true, `for: 1m` not yet served.
-      - eval_time: 7m15s
+      # 1m45s after the count crossed 30: the expr is true, `for: 2m` not yet served.
+      - eval_time: 8m15s
         alertname: PostgreSQLHighDeadlocks
         exp_alerts: []
-      # `for: 1m` served. Not asserted at 7m30s: the alert reads a recording rule
+      # `for: 2m` served. Not asserted at 8m30s: the alert reads a recording rule
       # in another group, and which group is evaluated first at 6m30s is not
       # fixed, so the alert sees the count at 6m30s or one evaluation later. At
-      # 7m45s it fires either way; with `for: 1m30s` it would not.
-      - eval_time: 7m45s
+      # 8m45s it fires either way; with `for: 2m30s` it would not.
+      - eval_time: 8m45s
         alertname: PostgreSQLHighDeadlocks
         exp_alerts: &burst_alert
           - exp_labels:
@@ -76,8 +76,8 @@ tests:
               runbook_url: ""
               owner: ""
               tier: ""
-      # Burst ended at 6m30s; +1m30s.
-      - eval_time: 8m
+      # Burst ended at 6m30s; +2m30s.
+      - eval_time: 9m
         alertname: PostgreSQLHighDeadlocks
         exp_alerts: *burst_alert
       # The whole burst is still inside the 5m window.
@@ -209,7 +209,7 @@ tests:
       - series: 'user_state_filter{tenant="t-maint", filter="maintenance"}'
         values: '1x84'
     alert_rule_test:
-      - eval_time: 8m
+      - eval_time: 9m
         alertname: PostgreSQLHighDeadlocks
         exp_alerts:
           - exp_labels:

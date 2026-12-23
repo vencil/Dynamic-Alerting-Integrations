@@ -29,11 +29,11 @@ groups:
     rules:
       - alert: PodContainerHighCPU
         expr: rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m]) / ignoring(resource) kube_pod_container_resource_limits{resource="cpu"} * 100 > 80
-        for: 60s
+        for: 2m
         labels: {severity: warning}
       - alert: PodContainerHighMemory
         expr: container_memory_working_set_bytes{container!="", container!="POD"} / ignoring(resource) kube_pod_container_resource_limits{resource="memory"} * 100 > 85
-        for: 60s
+        for: 2m
         labels: {severity: warning}
       # Shipped denominator guard `> 0` reproduced (frozen counters → NaN, throttled-
       # while-frozen → +Inf; the filter drops those series instead of poisoning max()).

@@ -58,10 +58,10 @@ tests:
             value: 70
           - labels: 'tenant:pg_replication_lag:max{tenant="t-multi"}'
             value: 90
-      # 30s `for:` served: every tenant is above the threshold by one name or
+      # 2m `for:` served: every tenant is above the threshold by one name or
       # the other, and each fires once.
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLHighReplicationLag"})
-        eval_time: 2m
+        eval_time: 3m
         exp_samples:
           - labels: '{alertname="PostgreSQLHighReplicationLag", tenant="t-new"}'
             value: 1

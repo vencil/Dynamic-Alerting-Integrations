@@ -329,7 +329,7 @@ data:
     \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: kubernetes-container-alerts\n\
     \  rules:\n  - alert: PodContainerHighCPU\n    expr: 'rule_pack_kubernetes:pod_container_high_cpu_warning:core\n\
     \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
-    \ == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \ == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n   \
     \   maintenance: mute\n      metric_group: container_cpu\n      severity: warning\n\
     \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Max\
     \ container CPU usage: {{ $value | printf \"%.1f\" }}% (threshold exceeded)'\n\
@@ -349,7 +349,7 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PodContainerHighCPUCritical\n    expr: 'rule_pack_kubernetes:pod_container_high_cpu_critical:core\n\
     \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
-    \ == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \ == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n   \
     \   maintenance: mute\n      metric_group: container_cpu\n      severity: critical\n\
     \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Max\
     \ container CPU usage: {{ $value | printf \"%.1f\" }}% (critical threshold exceeded)'\n\
@@ -369,7 +369,7 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PodContainerHighMemory\n    expr: 'rule_pack_kubernetes:pod_container_high_memory_warning:core\n\
     \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
-    \ == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \ == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n   \
     \   maintenance: mute\n      metric_group: container_memory\n      severity: warning\n\
     \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Max\
     \ container memory usage: {{ $value | printf \"%.1f\" }}% (threshold exceeded)'\n\
@@ -389,7 +389,7 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PodContainerHighMemoryCritical\n    expr: 'rule_pack_kubernetes:pod_container_high_memory_critical:core\n\
     \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
-    \ == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n   \
+    \ == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source: tenant\n   \
     \   maintenance: mute\n      metric_group: container_memory\n      severity: critical\n\
     \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Max\
     \ container memory usage: {{ $value | printf \"%.1f\" }}% (critical threshold\

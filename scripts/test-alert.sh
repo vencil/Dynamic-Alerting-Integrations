@@ -148,7 +148,7 @@ import sys, json
 data = json.load(sys.stdin)
 alerts = data.get('data',{}).get('alerts',[])
 if not alerts:
-    print('  No alerts yet — may need more time (rule for: 15s)')
+    print('  No alerts yet — may need more time (kubelet usually restarts MariaDB before MariaDBDown has waited its 1m; expect MariaDBRecentRestart)')
 for a in alerts:
     name = a['labels'].get('alertname','?')
     state = a.get('state','?')

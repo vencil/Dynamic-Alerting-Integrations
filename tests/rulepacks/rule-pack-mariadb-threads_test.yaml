@@ -70,7 +70,7 @@ tests:
       # transition per fixture is test bloat). The 0-value release deliberately pins the
       # `== 1` VALUE contract: a bare presence-based `unless user_state_filter{...}`
       # (dropped `== 1`) would keep suppressing on the 0-valued series forever
-      # (silent-FN trap) → the 8m firing assertion below turns red.
+      # (silent-FN trap) → the 9m firing assertion below turns red.
       - series: 'mysql_global_status_threads_running{tenant="db-e"}'
         values: '82x40'
       - series: 'user_threshold{tenant="db-e", component="mysql", metric="threads_running", severity="warning"}'
@@ -120,11 +120,11 @@ tests:
         # STILL ON at 6m, BARE arm — no metadata) produce NO MariaDBHighThreadsRunning alert.
 
       # Maintenance-window RELEASE (state transition): db-e's flag goes to 0 at ~6m30s →
-      # the `== 1` filter drops the series → unless stops suppressing → for: 30s → db-e
-      # fires BARE by 7m15s. Asserting at 8m proves (a) suppression actually RELEASES
+      # the `== 1` filter drops the series → unless stops suppressing → for: 2m → db-e
+      # fires BARE by 8m45s. Asserting at 9m proves (a) suppression actually RELEASES
       # (a broken lookback/offset that never un-suppresses fails here) and (b) the
       # 0-value semantics of the `== 1` contract (see the input-series note).
-      - eval_time: 8m
+      - eval_time: 9m
         alertname: MariaDBHighThreadsRunning
         exp_alerts:
           # db-a: still firing enriched (unchanged steady breach).

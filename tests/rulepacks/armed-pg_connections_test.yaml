@@ -34,7 +34,7 @@ tests:
         exp_samples: []
       # `for:` served — firing.
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLHighConnections"})
-        eval_time: 7m
+        eval_time: 8m
         exp_samples:
           - labels: '{alertname="PostgreSQLHighConnections", tenant="t-armed"}'
             value: 1

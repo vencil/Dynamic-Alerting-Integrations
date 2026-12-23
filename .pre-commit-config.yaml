@@ -2364,6 +2364,16 @@ repos:
         pass_filenames: false
         files: ^(?:rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|scripts/tools/lint/check_critical_tier_twins\.py|scripts/tools/ops/_registry_lib\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
+      - id: alert-for-floor
+        name: "Alert `for` floor — tenant alerts wait >= 1m, threshold alerts >= 2m (#5089)"
+        # Rule and exemptions: the lint docstring. Which alerts read a
+        # threshold is decided by check_critical_tier_twins, imported.
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_alert_for_floor.py --ci
+        language: python
+        additional_dependencies: ['pyyaml==6.0.3']
+        pass_filenames: false
+        files: ^(?:rule-packs/rule-pack-.*\.ya?ml|lint-exemptions\.toml|scripts/tools/lint/(check_alert_for_floor|check_critical_tier_twins|_lint_exemptions)\.py|scripts/tools/ops/_registry_lib\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+
       - id: undefined-tokens-check
         name: Detect JSX/CSS/HTML references to --da-* tokens not defined in design-tokens.css
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_undefined_tokens.py --ci

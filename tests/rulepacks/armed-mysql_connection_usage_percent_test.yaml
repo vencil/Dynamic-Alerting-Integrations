@@ -33,7 +33,7 @@ tests:
         exp_samples: []
       # `for:` served — firing.
       - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="MariaDBHighConnections"})
-        eval_time: 7m
+        eval_time: 8m
         exp_samples:
           - labels: '{alertname="MariaDBHighConnections", tenant="t-armed"}'
             value: 1

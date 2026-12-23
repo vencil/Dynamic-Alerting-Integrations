@@ -599,9 +599,9 @@ scrape_configs:
 3. 執行 `da-tools federation-check e2e --edge-rules split-output/edge-rules/ …`，確認每台邊緣的 `edge_rules_loaded` 與 `edge_central_inputs` 各項都是 pass
 4. 全部邊緣就緒後切換中央：
    - 走 federation：同一次變更裡把中央的 Rule Pack 換成 `central-rules/`（Part 2+3，平台 pack 照舊保留），並把 `match[]` 換成 §8.4 的版本
-   - 走 remote-write：先逐台邊緣解除錄製結果的排除（§8.4 的序列繼續排除）。在中央查 `count by(cluster) ({__name__=~"tenant:.+|custom:present:.+", cluster!=""})`，每台邊緣的 `cluster` 都出現後再換中央的 Rule Pack；還沒送到就換，只在那個叢集執行的租戶會收到 `absence` 誤報，其他告警則不會響。解除到換完之間同一條告警可能響兩次；順序相反時，還沒解除的叢集沒有告警
+   - 走 remote-write：先逐台邊緣解除錄製結果的排除（§8.4 的序列繼續排除）。在中央查 `count by(cluster) (count by(cluster, tenant, __name__) ({__name__=~".+:.+", __name__!~"tenant:container_loop(_unmuted)?:by_container", tenant!="", cluster!=""}))`，每個 `cluster` 的數字與那台邊緣自己查 `count(count by(tenant, __name__) ({__name__=~".+:.+", tenant!=""}))` 的結果相同後（排除的兩個名稱是中央自己算的），再換中央的 Rule Pack；還沒送到就換，只在那個叢集執行的租戶會收到 `absence` 誤報，其他告警則不會響。解除到換完之間同一條告警可能響兩次；順序相反時，還沒解除的叢集沒有告警
 
-切換時錄製結果改由邊緣送來，標籤與中央自己算的不同（例如多了 federation job 的 `job`），正在觸發的告警因此會先解除，再重新等一次 `for:`（內建告警多數是 5 分鐘）才觸發。請在沒有進行中事故、也沒有人正在改 `_partition_owners` 的時段切換。要退回時，把中央的 Rule Pack 與第 1 步的排除一起換回；只換回 Rule Pack 會響兩次。
+切換時錄製結果改由邊緣送來，標籤與中央自己算的不同（例如多了 federation job 的 `job`），正在觸發的告警因此會先解除，再重新等一次 `for:`（多久見[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)的 `for` 欄）才觸發。請在沒有進行中事故、也沒有人正在改 `_partition_owners` 的時段切換。要退回時，把中央的 Rule Pack 與第 1 步的排除一起換回；只換回 Rule Pack 會響兩次。
 
 ## 相關資源
 

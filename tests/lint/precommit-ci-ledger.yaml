@@ -319,6 +319,11 @@ hooks:
   evidence:
     pytest:
     - tests/lint/test_check_critical_tier_twins.py
+- id: alert-for-floor
+  category: b
+  evidence:
+    pytest:
+    - tests/lint/test_check_alert_for_floor.py
 - id: playwright-rtl-drift-check
   category: b
   evidence:
