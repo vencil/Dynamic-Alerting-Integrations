@@ -286,6 +286,19 @@ def test_timings_out_records_every_file_that_ran_and_the_fingerprint(tmp_path, x
     assert (doc["shard"], fp["shards"]) == (1, 1)
 
 
+def test_timings_out_says_which_shard_wrote_it(tmp_path):
+    """K and N differ here, so writing one for the other shows: the gate tells
+    the shards apart by nothing else. The hash split may leave shard 1 of 2
+    empty for one file, so a timing for SIBLING puts it there."""
+    timings = _write(tmp_path, "t.json", {SIBLING: 1})
+    out = tmp_path / "out.json"
+    proc = _pytest("-q", "-p", "no:xdist", SIBLING, "-k", "spec_parses", "--shard=1/2",
+                   f"--shard-timings={timings}", f"--shard-timings-out={out}")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    doc = json.loads(out.read_text(encoding="utf-8"))
+    assert (doc["shard"], doc["fingerprint"]["shards"]) == (1, 2)
+
+
 def test_serial_and_xdist_record_the_same_fingerprint(tmp_path):
     assert (_shard_out(tmp_path / "a", ["-p", "no:xdist"])["fingerprint"]
             == _shard_out(tmp_path / "b", ["-n", "2"])["fingerprint"])
