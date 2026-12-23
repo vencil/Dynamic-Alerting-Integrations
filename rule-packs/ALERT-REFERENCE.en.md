@@ -56,7 +56,9 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
-| PostgreSQLDown | critical | 1m | fires | pg_up=0 on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | pg_up |
+| PostgreSQLDown | warning | 1m | muted | pg_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | pg_up |
+| PostgreSQLClusterDown | critical | 1m | fires | No PostgreSQL server of tenant {{ $labels.tenant }} in this cluster reports pg_up=1  | Immediately check server status and network connectivity; review system logs | pg_up |
+| PostgreSQLNoPrimary | critical | 2m | fires | Every PostgreSQL server that answers for tenant {{ $labels.tenant }} in this cluster is a standby  | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_replication_is_replica |
 | PostgreSQLHighConnections | warning | 2m | muted | [tier] {{ $labels.tenant }}: connection usage high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:pg_connection_usage:ratio |
 | PostgreSQLHighConnectionsCritical | critical | 2m | muted | [tier] {{ $labels.tenant }}: critical connection saturation  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:pg_connection_usage:ratio |
 | PostgreSQLHighReplicationLag | warning | 2m | muted | [tier] {{ $labels.tenant }}: replication lag elevated  | Check replication status and network connectivity; inspect queue buildup | tenant:pg_replication_lag:max |
@@ -81,7 +83,8 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
-| RedisDown | critical | 1m | fires | [tier] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0)  | Immediately check server status and network connectivity; review system logs | redis_up |
+| RedisDown | warning | 1m | muted | [tier] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0)  | Immediately check server status and network connectivity; review system logs | redis_up |
+| RedisClusterDown | critical | 1m | fires | [tier] {{ $labels.tenant }}: no Redis server answers (redis_up=0 on all of them)  | Immediately check server status and network connectivity; review system logs | redis_up |
 | RedisHighMemory | warning | 5m | muted | [tier] {{ $labels.tenant }}: Redis memory threshold breached  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
 | RedisHighMemoryCritical | critical | 5m | muted | [tier] {{ $labels.tenant }}: Redis memory at critical level  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
 | RedisHighConnections | warning | 5m | muted | [tier] {{ $labels.tenant }}: Redis connection count high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:redis_connected_clients:max |

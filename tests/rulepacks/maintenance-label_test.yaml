@@ -6,8 +6,7 @@
 #   M1-M2  PostgreSQLRecentRestart        mute   (new: no clause before #3309)
 #   M3-M4  MariaDBRecentRestart           mute   (new)
 #   M5-M6  ClickHouseHighFailedQueryRate  mute   (new)
-#   P1     PostgreSQLDown                 page   (single-instance critical stays
-#                                                 critical and pages; #1200 D-B (i))
+#   P1     PostgreSQLClusterDown          page   (the whole cluster is down)
 # Each `mute` pair: fires without maintenance, silent with it. Revert an alert's
 # label to `page` and regenerate, and its "silent with maintenance" case fails.
 # Run: promtool test rules tests/rulepacks/maintenance-label_test.yaml
@@ -125,14 +124,14 @@ tests:
         values: '1x5'
     alert_rule_test:
       - eval_time: 2m
-        alertname: PostgreSQLDown
+        alertname: PostgreSQLClusterDown
         exp_alerts:
-          - exp_labels: {alert_source: tenant, severity: critical, maintenance: page, tenant: t1, job: tenant-exporters}
+          - exp_labels: {alert_source: tenant, severity: critical, maintenance: page, metric_group: postgresql_liveness, tenant: t1}
             exp_annotations:
-              description: "pg_up=0 on "
-              description_zh: "pg_up=0，實例："
-              summary: "PostgreSQL instance  is DOWN"
-              summary_zh: "PostgreSQL 實例  已關閉"
+              description: "No PostgreSQL server of tenant t1 in this cluster reports pg_up=1 — total outage. Fires during maintenance too: for planned work, create an Alertmanager silence."
+              description_zh: "租戶 t1 在這個叢集沒有任何 PostgreSQL 回報 pg_up=1 — 整體服務中斷。維護期間也會觸發：計畫性作業請建立 Alertmanager silence。"
+              summary: "PostgreSQL: ALL instances down for tenant t1"
+              summary_zh: "PostgreSQL：租戶 t1 的所有實例皆停機"
               runbook_url: ""
               owner: ""
               tier: ""

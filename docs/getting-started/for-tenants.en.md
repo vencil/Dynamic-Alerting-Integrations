@@ -148,11 +148,23 @@ tenants:
       reason: "Planned DB migration"
 ```
 
-In maintenance mode, alerts labelled `maintenance: mute` don't fire (PromQL-level suppression; threshold and custom alerts are all `mute`); cluster-survival, exporter-absent and single-instance critical down alerts (such as `PostgreSQLDown`) are `page` and keep firing — per alert see the *In maintenance* column of the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md); for the scope see [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes). Automatically resumes after expiry.
+In maintenance mode, alerts labelled `maintenance: mute` don't fire (PromQL-level suppression; threshold and custom alerts are all `mute`); cluster-survival, exporter-absent and single-instance critical down alerts (such as `OracleDatabaseDown`) are `page` and keep firing — per alert see the *In maintenance* column of the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md); for the scope see [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes). Automatically resumes after expiry.
 
 The switch is `enabled: true` (a YAML boolean) or `target: enable`; to turn it off write `enabled: false` / `target: disable`, or `disable` as the whole value. A scalar is read only as `enable` or `disable` (and its aliases) — values such as `"yes"`, `"true"` or `"1"` do **not** turn maintenance mode on: the exporter logs a WARN and tenant-api refuses them. An object with `recurring:` and no switch turns maintenance mode on inside each window only (the threshold-exporter evaluates the windows; `mute` alerts do not fire inside them, [#3639](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3639)). With no switch but an `expires`, maintenance mode is on from now until `expires`, and inside the windows too (`expires` does not limit them). A window is written `- weekdays: [sun]` plus `window: "02:00-06:00"`; the old `cron` + `duration` form is refused: the whole value is not read and maintenance is **not on**. The full reading is in [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes) ([#3620](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3620)).
 
 > **Timezone:** The `expires` field uses RFC 3339 format (with timezone). Scheduled thresholds' `window` and recurring maintenance's `weekdays` / `window` both use **UTC timezone**; a recurring window that crosses midnight belongs to the day it starts on.
+
+### The PostgreSQL Primary Is Not in This Cluster
+
+`PostgreSQLNoPrimary` (critical) fires when every PostgreSQL server that answers in a cluster is a standby. If that is your design (the primary is in another cluster, or somewhere the platform does not monitor), turn on this switch:
+
+```yaml
+tenants:
+  my-tenant:
+    _state_pg_primary_elsewhere: "enable"
+```
+
+The switch covers the whole tenant: with it on, none of your clusters is checked for a primary. The root `_defaults.yaml` must list `pg_primary_elsewhere` under `state_filters:`; a conf.d written by `scaffold-tenant` or `da-tools init` has it, and for an existing one ask the platform team to add it. The alert needs postgres_exporter v0.13.0 or later (older versions do not serve the replication role).
 
 ### Silencing Specific Severities
 

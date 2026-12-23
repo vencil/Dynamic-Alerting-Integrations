@@ -56,16 +56,63 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"long_transaction_seconds\"\
     , severity=\"warning\"})\n"
   postgresql-alert.yml: "groups:\n- name: postgresql-alerts\n  rules:\n  - alert:\
-    \ PostgreSQLDown\n    expr: pg_up == 0\n    for: 1m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: page\n      severity: critical\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: pg_up=0 on {{ $labels.instance\
-    \ }}\n      description_zh: pg_up=0，實例：{{ $labels.instance }}\n      owner: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ PostgreSQL instance {{ $labels.instance }} is DOWN\n      summary_zh: PostgreSQL\
-    \ 實例 {{ $labels.instance }} 已關閉\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ PostgreSQLDown\n    expr: '(pg_up == 0)\n\n      unless on(tenant)\n\n     \
+    \ (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for: 1m\n \
+    \   labels:\n      alert_source: tenant\n      maintenance: mute\n      metric_group:\
+    \ postgresql_liveness\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: pg_up=0 on {{ $labels.instance }}\
+    \ — postgres_exporter cannot query it. While another server of the cluster is\
+    \ up this is a warning; PostgreSQLClusterDown (critical) covers all of them down,\
+    \ PostgreSQLNoPrimary (critical) covers no primary left.\n      description_zh:\
+    \ '{{ $labels.instance }} 的 pg_up=0 — postgres_exporter 查不到它。同叢集還有別台在跑時是 warning；全部停機由\
+    \ PostgreSQLClusterDown（critical）負責，沒有 primary 由 PostgreSQLNoPrimary（critical）負責。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: PostgreSQL instance {{ $labels.instance }} is down (tenant\
+    \ {{ $labels.tenant }})\n      summary_zh: PostgreSQL 實例 {{ $labels.instance }}\
+    \ 停機（租戶 {{ $labels.tenant }}）\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: PostgreSQLClusterDown\n    expr: 'max by(tenant, da_cluster) (pg_up{job=\"\
+    tenant-exporters\"}) == 0\n\n      '\n    for: 1m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: page\n      metric_group: postgresql_liveness\n \
+    \     severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'No PostgreSQL server of tenant {{ $labels.tenant }} in this\
+    \ cluster reports pg_up=1 — total outage. Fires during maintenance too: for planned\
+    \ work, create an Alertmanager silence.'\n      description_zh: 租戶 {{ $labels.tenant\
+    \ }} 在這個叢集沒有任何 PostgreSQL 回報 pg_up=1 — 整體服務中斷。維護期間也會觸發：計畫性作業請建立 Alertmanager silence。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: 'PostgreSQL: ALL instances down for tenant {{ $labels.tenant\
+    \ }}{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}'\n      summary_zh:\
+    \ PostgreSQL：租戶 {{ $labels.tenant }} 的所有實例皆停機{{ with $labels.da_cluster }}（叢集\
+    \ {{ . }}）{{ end }}\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: PostgreSQLNoPrimary\n    expr: \"(\\n  count by(tenant, da_cluster)\
+    \ (pg_replication_is_replica{job=\\\"tenant-exporters\\\"})\\n  unless\\n  count\
+    \ by(tenant, da_cluster) (pg_replication_is_replica{job=\\\"tenant-exporters\\\
+    \"} == 0)\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"pg_primary_elsewhere\\\
+    \"} == 1)\\n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      metric_group: postgresql_liveness\n      severity: critical\n  \
+    \    tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Every\
+    \ PostgreSQL server that answers for tenant {{ $labels.tenant }} in this cluster\
+    \ is a standby — either the primary is gone and none was promoted, so writes fail,\
+    \ or the exporter of the primary stopped reporting. If the primary runs outside\
+    \ this cluster on purpose, set _state_pg_primary_elsewhere to enable in the tenant\
+    \ configuration.\n      description_zh: '租戶 {{ $labels.tenant }} 在這個叢集還有回應的 PostgreSQL\
+    \ 全是 standby — 可能是 primary 不在了、也沒有 standby 被提升，這時無法寫入；也可能是 primary 的 exporter\
+    \ 沒有回報。如果 primary 本來就在這個叢集之外，請在租戶設定寫 _state_pg_primary_elsewhere: enable。'\n \
+    \     owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: 'PostgreSQL: no primary for tenant {{ $labels.tenant }}{{\
+    \ with $labels.da_cluster }} in cluster {{ . }}{{ end }}'\n      summary_zh: PostgreSQL：租戶\
+    \ {{ $labels.tenant }} 沒有 primary{{ with $labels.da_cluster }}（叢集 {{ . }}）{{ end\
+    \ }}\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PostgreSQLHighConnections\n    expr: \"(\\n  tenant:pg_connection_usage:ratio\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:pg_connections\\n)\\nunless\

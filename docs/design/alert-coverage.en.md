@@ -57,12 +57,12 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 39 / 42 | 92% | 95% |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 40 / 43 | 93% | 95% |
 | Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 35 / 35 | 100% | 95% |
 | Data safety | replication stopped or behind, backup failed, data lost | 3 | 13 / 17 | 76% | 95% |
 | Performance | still serving but slow | 1 | 17 / 28 | 60% | — |
 | Errors | failed requests, unexpected restarts, unsafe settings | 1 | 11 / 15 | 73% | — |
-| **Weighted total** | | | | **88%** | **80%** |
+| **Weighted total** | | | | **89%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 The score sets priorities; it is not a CI gate. It says whether a failure has an alert, not whether the threshold is right: an alert that needs a threshold from the tenant does not fire until one is set, and "unreachable" for ClickHouse, RabbitMQ and JVM fires only for a tenant that declares `_expected_exporters`.
@@ -97,11 +97,12 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 
 ### PostgreSQL
 
-12 of 17 covered.
+13 of 18 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
-| Availability | Server down | `PostgreSQLDown` |
+| Availability | Server down | `PostgreSQLDown`, `PostgreSQLClusterDown` |
+| Availability | No primary | `PostgreSQLNoPrimary` |
 | Availability | Replication role changed | `PostgreSQLRoleChanged` |
 | Availability | Transaction IDs running out (writes stop at the end) | `PostgreSQLXIDWraparound`, `PostgreSQLXIDWraparoundCritical` |
 | Capacity exhaustion | Connections near the limit | `PostgreSQLHighConnections` |
@@ -125,7 +126,7 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
-| Availability | Server down | `RedisDown` |
+| Availability | Server down | `RedisDown`, `RedisClusterDown` |
 | Availability | Several masters at once | **Deferred**: a tenant may run several independent Redis servers, and the metrics cannot tell that from a split brain |
 | Availability | Redis Cluster state not ok | `RedisClusterNotOk`, `RedisClusterNodeNotOk` |
 | Capacity exhaustion | Memory near or at maxmemory | `RedisMemoryNearMaxmemory`, `RedisHighMemory`, `RedisOOMRejectingWrites` |

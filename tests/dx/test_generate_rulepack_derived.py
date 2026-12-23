@@ -316,17 +316,24 @@ _STRAY_SELECTORS = [
 ]
 
 
+_REDIS_CLUSTER_DOWN = (
+    '      - alert: RedisClusterDown\n        expr: |\n'
+    '          max by(tenant, da_cluster) (\n'
+    '            redis_up{job="tenant-exporters"}\n'
+    '            unless on(tenant, da_cluster, instance)\n'
+    '            redis_sentinel_masters\n'
+    '          ) == 0\n')
+
+
 def _page_alert_muted_by(tmp_path, selector: str) -> Path:
     rp = tmp_path / "rule-packs"
     shutil.copytree(_REPO / "rule-packs", rp)
     p = rp / "rule-pack-redis.yaml"
     text = p.read_text(encoding="utf-8")
-    old = '      - alert: RedisDown\n        expr: redis_up == 0\n'
-    assert old in text, "fixture anchor moved: RedisDown's expr"
-    p.write_text(text.replace(old, (
-        '      - alert: RedisDown\n        expr: |\n'
-        '          redis_up == 0\n'
-        f'          unless on(tenant) ({selector} == 1)\n'), 1), encoding="utf-8")
+    old = _REDIS_CLUSTER_DOWN
+    assert old in text, "fixture anchor moved: RedisClusterDown's expr"
+    p.write_text(text.replace(
+        old, f'{old}          unless on(tenant) ({selector} == 1)\n', 1), encoding="utf-8")
     return rp
 
 
@@ -575,9 +582,9 @@ def _page_alert_reading(tmp_path, tail: str) -> Path:
     shutil.copytree(_REPO / "rule-packs", rp)
     p = rp / "rule-pack-redis.yaml"
     text = p.read_text(encoding="utf-8")
-    old = '      - alert: RedisDown\n        expr: redis_up == 0\n'
-    assert old in text, "fixture anchor moved: RedisDown's expr"
-    p.write_text(text.replace(old, f'      - alert: RedisDown\n        expr: redis_up == 0 {tail}\n', 1),
+    old = _REDIS_CLUSTER_DOWN
+    assert old in text, "fixture anchor moved: RedisClusterDown's expr"
+    p.write_text(text.replace(old, f'{old.rstrip()} {tail}\n', 1),
                  encoding="utf-8")
     return rp
 

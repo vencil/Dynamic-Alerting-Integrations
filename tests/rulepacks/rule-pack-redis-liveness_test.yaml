@@ -1,0 +1,111 @@
+# promtool unit test — Redis liveness: one server down, all of them down
+# (#5089). Every change happens at 5m.
+rule_files:
+  - ../../rule-packs/rule-pack-redis.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # c1 loses one of two servers, c2 its only one: both alerts fire for c2, and
+  # Alertmanager lets the critical inhibit the warning (metric_group).
+  - interval: 15s
+    name: one-down-and-all-down
+    input_series:
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '1x60'}
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="b"}', values: '1x19 0x40'}
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", da_cluster="c2", instance="c"}', values: '1x19 0x40'}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: RedisClusterDown
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "page"
+              alert_source: "tenant"
+              metric_group: "redis_liveness"
+              tenant: "t"
+              da_cluster: "c2"
+            exp_annotations:
+              platform_summary: "[] t: no Redis server answers (redis_up=0 on all of them) — every client fails"
+              platform_summary_zh: "[] t：沒有任何 Redis 回應（全部 redis_up=0）— 所有用戶端都會失敗"
+              summary: "Redis: ALL instances down for tenant t in cluster c2"
+              summary_zh: "Redis：租戶 t 的所有實例皆停機（叢集 c2）"
+              description: "No Redis server of tenant t in this cluster reports redis_up=1 — total outage. Fires during maintenance too: for planned work, create an Alertmanager silence."
+              description_zh: "租戶 t 在這個叢集沒有任何 Redis 回報 redis_up=1 — 整體服務中斷。維護期間也會觸發：計畫性作業請建立 Alertmanager silence。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"RedisDown|RedisClusterDown"})'
+        eval_time: 5m45s
+        exp_samples: []
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"RedisDown|RedisClusterDown"})'
+        eval_time: 6m15s
+        exp_samples:
+          - {labels: '{alertname="RedisDown", da_cluster="c1", severity="warning", maintenance="mute", metric_group="redis_liveness"}', value: 1}
+          - {labels: '{alertname="RedisClusterDown", da_cluster="c2", severity="critical", maintenance="page", metric_group="redis_liveness"}', value: 1}
+          - {labels: '{alertname="RedisDown", da_cluster="c2", severity="warning", maintenance="mute", metric_group="redis_liveness"}', value: 1}
+  # During maintenance only the cluster that is entirely down pages.
+  - interval: 15s
+    name: in-maintenance
+    input_series:
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="a"}', values: '1x60'}
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", da_cluster="c1", instance="b"}', values: '1x19 0x40'}
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", da_cluster="c2", instance="c"}', values: '1x19 0x40'}
+      - {series: 'user_state_filter{tenant="t", filter="maintenance"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"RedisDown|RedisClusterDown"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{alertname="RedisClusterDown", da_cluster="c2", severity="critical", maintenance="page", metric_group="redis_liveness"}', value: 1}
+  # A Sentinel answers its exporter with redis_up=1 and holds no data: with
+  # both data servers down the cluster is down.
+  - interval: 15s
+    name: only-the-sentinel-answers
+    input_series:
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", instance="a"}', values: '1x19 0x40'}
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", instance="b"}', values: '1x19 0x40'}
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", instance="s"}', values: '1x60'}
+      - {series: 'redis_sentinel_masters{job="tenant-exporters", tenant="t", instance="s"}', values: '1x60'}
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: RedisClusterDown
+        exp_alerts:
+          - exp_labels:
+              severity: "critical"
+              maintenance: "page"
+              alert_source: "tenant"
+              metric_group: "redis_liveness"
+              tenant: "t"
+            exp_annotations:
+              platform_summary: "[] t: no Redis server answers (redis_up=0 on all of them) — every client fails"
+              platform_summary_zh: "[] t：沒有任何 Redis 回應（全部 redis_up=0）— 所有用戶端都會失敗"
+              summary: "Redis: ALL instances down for tenant t"
+              summary_zh: "Redis：租戶 t 的所有實例皆停機"
+              description: "No Redis server of tenant t in this cluster reports redis_up=1 — total outage. Fires during maintenance too: for planned work, create an Alertmanager silence."
+              description_zh: "租戶 t 在這個叢集沒有任何 Redis 回報 redis_up=1 — 整體服務中斷。維護期間也會觸發：計畫性作業請建立 Alertmanager silence。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster, severity, maintenance, metric_group) (ALERTS{alertstate="firing", alertname=~"RedisDown|RedisClusterDown"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{alertname="RedisDown", severity="warning", maintenance="mute", metric_group="redis_liveness"}', value: 2}
+          - {labels: '{alertname="RedisClusterDown", severity="critical", maintenance="page", metric_group="redis_liveness"}', value: 1}
+  # Only the tenant whose maintenance is on is silenced; a filter at 0 silences
+  # nobody; a server scraped by another job does not count as a cluster.
+  - interval: 15s
+    name: maintenance-of-another-tenant-and-another-job
+    input_series:
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", instance="a"}', values: '1x60'}
+      - {series: 'redis_up{job="tenant-exporters", tenant="t", instance="b"}', values: '0x60'}
+      - {series: 'user_state_filter{tenant="t", filter="maintenance"}', values: '0x60'}
+      - {series: 'user_state_filter{tenant="u", filter="maintenance"}', values: '1x60'}
+      - {series: 'redis_up{job="other", tenant="v", instance="c"}', values: '0x60'}
+    promql_expr_test:
+      - expr: 'count by(tenant, alertname) (ALERTS{alertstate="firing", alertname=~"RedisDown|RedisClusterDown"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{tenant="t", alertname="RedisDown"}', value: 1}
+          - {labels: '{tenant="v", alertname="RedisDown"}', value: 1}

@@ -408,6 +408,9 @@ from _rule_packs_generated import BUILTIN_DEFAULT_KEYS as _BUILTIN_DEFAULT_KEYS 
 # definitions, a dimensional example for the generated tenant YAML). The
 # threshold half lives in rule-packs/threshold-registry.yaml, the SoT, and
 # reaches this module generated (`_rule_packs_generated`).
+# `state_filters` is the platform's one list: `da-tools init` writes it too, and
+# tests/rulepacks/test_exporter_presence.py holds the example conf.d and the
+# rule packs to it.
 _SCAFFOLD_PACK_EXTRAS = {'kubernetes': {'state_filters': {'container_crashloop': {'reasons': ['CrashLoopBackOff'],
                                                           'severity': 'critical',
                                                           'desc': 'Detect CrashLoopBackOff '
@@ -426,7 +429,13 @@ _SCAFFOLD_PACK_EXTRAS = {'kubernetes': {'state_filters': {'container_crashloop':
                                                        'severity': 'info',
                                                        'default_state': 'disable',
                                                        'desc': 'Name the threshold keys that serve '
-                                                               'no threshold (#1200 D-A A3)'}}},
+                                                               'no threshold (#1200 D-A A3)'},
+                                  'pg_primary_elsewhere': {'reasons': [],
+                                                           'severity': 'info',
+                                                           'default_state': 'disable',
+                                                           'desc': 'The PostgreSQL primary runs '
+                                                                   'outside this cluster '
+                                                                   '(PostgreSQLNoPrimary)'}}},
  'postgresql': {'dimensional_example': {'pg_connections{datname="orders"}': '70'}},
  'redis': {'dimensional_example': {'redis_connected_clients{instance="redis-orders:6379"}': '500',
                                    'redis_evicted_keys_rate{instance="redis-cache:6379"}': '500'}},
@@ -601,7 +610,7 @@ def generate_defaults(selected_dbs: list[str]) -> dict:
       * ``dimensions``     — the labels a dimensional key may carry and still
         be served (#3475); this file is the only declaration a GitOps
         deployment has.
-      * ``state_filters``  — kubernetes state monitoring.
+      * ``state_filters``  — the switches the rule packs read.
     """
     k8s = RULE_PACKS["kubernetes"]
     state_filters = {

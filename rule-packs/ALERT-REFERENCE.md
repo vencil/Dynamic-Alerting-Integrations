@@ -56,7 +56,9 @@ lang: zh
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
-| PostgreSQLDown | critical | 1m | 照常觸發 | pg_up=0，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | pg_up |
+| PostgreSQLDown | warning | 1m | 靜音 | {{ $labels.instance }} 的 pg_up=0  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | pg_up |
+| PostgreSQLClusterDown | critical | 1m | 照常觸發 | 租戶 {{ $labels.tenant }} 在這個叢集沒有任何 PostgreSQL 回報 pg_up=1  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | pg_up |
+| PostgreSQLNoPrimary | critical | 2m | 照常觸發 | 租戶 {{ $labels.tenant }} 在這個叢集還有回應的 PostgreSQL 全是 standby  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_replication_is_replica |
 | PostgreSQLHighConnections | warning | 2m | 靜音 | [tier] {{ $labels.tenant }}：連線使用率過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:pg_connection_usage:ratio |
 | PostgreSQLHighConnectionsCritical | critical | 2m | 靜音 | [tier] {{ $labels.tenant }}：連線飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:pg_connection_usage:ratio |
 | PostgreSQLHighReplicationLag | warning | 2m | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲升高  | 檢查複寫狀態、網路連線；檢查複寫隊列堆積情況 | tenant:pg_replication_lag:max |
@@ -81,7 +83,8 @@ lang: zh
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
-| RedisDown | critical | 1m | 照常觸發 | [tier] {{ $labels.tenant }}：Redis {{ $labels.instance }} 沒有回應 exporter（redis_up=0） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_up |
+| RedisDown | warning | 1m | 靜音 | [tier] {{ $labels.tenant }}：Redis {{ $labels.instance }} 沒有回應 exporter（redis_up=0） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_up |
+| RedisClusterDown | critical | 1m | 照常觸發 | [tier] {{ $labels.tenant }}：沒有任何 Redis 回應（全部 redis_up=0） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_up |
 | RedisHighMemory | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體閾值超過  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
 | RedisHighMemoryCritical | critical | 5m | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體達嚴重水位  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
 | RedisHighConnections | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:redis_connected_clients:max |

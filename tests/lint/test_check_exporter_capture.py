@@ -481,7 +481,7 @@ def test_the_redis_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     reads (fixtures: see their README), its liveness rule's
     `redis_up{job="tenant-exporters"}` included — the job is the scrape's."""
     captures = {"0:primary": _fixture("redis.primary.prom"), "0:replica": _fixture("redis.replica.prom"),
-                "0:cluster": _fixture("redis.cluster.prom")}
+                "0:cluster": _fixture("redis.cluster.prom"), "0:sentinel": _fixture("redis.sentinel.prom")}
     assert cec.capture_findings("redis", DOC, captures) == []
     swapped = {**captures, "0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
     out = cec.capture_findings("redis", DOC, swapped)

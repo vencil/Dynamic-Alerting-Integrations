@@ -26,8 +26,8 @@ parent: architecture-and-design.md
 | Rule Pack | ConfigMap 名稱 | Recording Rules | Alert Rules |
 |-----------|-----------------|-----------------|-------------|
 | MariaDB / MySQL | `prometheus-rules-mariadb` | 19 | 24 |
-| PostgreSQL | `prometheus-rules-postgresql` | 15 | 16 |
-| Redis | `prometheus-rules-redis` | 17 | 19 |
+| PostgreSQL | `prometheus-rules-postgresql` | 15 | 18 |
+| Redis | `prometheus-rules-redis` | 17 | 20 |
 | MongoDB | `prometheus-rules-mongodb` | 11 | 13 |
 | Elasticsearch | `prometheus-rules-elasticsearch` | 16 | 17 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
@@ -42,7 +42,7 @@ parent: architecture-and-design.md
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 69 |
-| **總計** | | **248** | **284** (= **532** rules) |
+| **總計** | | **248** | **287** (= **535** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）
