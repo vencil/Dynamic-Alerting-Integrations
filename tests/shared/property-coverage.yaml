@@ -390,6 +390,8 @@ modules:
       _is_platform_config_metric: "#4533 two-call composition of _lib_metric_sources.declared_family and tenant_presence over the generated metric_labels.json; example-covered over every declared family (with and without tenant) by tests/ops/test_generate_rule_pack_split.py::TestIsExternalPipelineInput::test_platform_config_metrics_are_read_off_the_exporters_source"
       _group_follows_suffix: "Boolean suffix-convention predicate driving the fail-loud routing WARN; covered by tests/ops/test_generate_rule_pack_split.py"
       edge_central_inputs: "#4990 composition of metrics_read (parse tree via da-read, not pure) and _is_platform_config_metric; example-covered by tests/ops/test_generate_rule_pack_split.py::TestEdgeCentralInputs and over the real kubernetes pack by tests/rulepacks/test_kubernetes_tenant_scope.py"
+      absence_judgement: "#5089 name selection over the compiler's absence recordings (which move to central); example-covered by tests/ops/test_generate_rule_pack_split.py::TestSplitRulePack::test_an_absence_is_judged_on_central and over the example pack by tests/dx/test_custom_alerts_promtool.py::test_a_split_absence_reads_every_cluster"
+      absence_judged_per_edge: "#5089 the absence cores left on the edge by a pack compiled without custom:present; example-covered by tests/ops/test_generate_rule_pack_split.py::TestSplitRulePack::test_an_absence_compiled_before_the_split_record_is_warned_about"
       split_rule_pack: "Orchestrator routing groups to edge / central by suffix and data-locality"
       process_rule_packs: "Top-level orchestrator over directory walk + split_rule_pack"
       main: "CLI entry point"

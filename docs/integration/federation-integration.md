@@ -34,7 +34,7 @@ lang: zh
 
 | 面向 | 中央評估 | 邊緣評估 |
 |------|---------|---------|
-| threshold-exporter 位置 | 中央叢集 | 中央叢集（邊緣從中央拉 `tenant_metadata_info`，§8.4） |
+| threshold-exporter 位置 | 中央叢集 | 中央叢集（邊緣評估時，邊緣從中央拉 §8.4 的序列） |
 | Rule Pack 評估位置 | 中央 Prometheus | 邊緣 Prometheus |
 | 資料傳輸 | federation / remote-write 原始指標 | federation / remote-write recording rule 結果 |
 | 延遲 | 受 scrape interval × 2 影響 | 接近即時 |
@@ -483,7 +483,7 @@ Federation 的 scrape interval 疊加在邊緣的 scrape interval 之上。最�
 | Edge | 邊緣 Prometheus | Data Normalization（recording rules） | Part 1: `*-normalization` groups |
 | Central | 中央 Prometheus | Threshold Normalization + Alert Rules | Part 2+3: `*-threshold-normalization` + `*-alerts` groups |
 
-邊緣 Prometheus 運行 Part 1 後，透過 federation/remote-write 只推送 recording rule 結果（如 `tenant:mysql_connection_usage:percent`），大幅降低跨叢集資料量。中央在接收到 normalized 指標後，搭配 threshold-exporter 的閾值做比對和告警。threshold-exporter 只在中央；Kubernetes pack 的邊緣錄製規則需要它的租戶清單，所以邊緣反向從中央拉 `tenant_metadata_info`（§8.4）。
+邊緣 Prometheus 運行 Part 1 後，透過 federation/remote-write 只推送 recording rule 結果（如 `tenant:mysql_connection_usage:percent`），大幅降低跨叢集資料量。中央在接收到 normalized 指標後，搭配 threshold-exporter 的閾值做比對和告警。threshold-exporter 只在中央；部分 pack 的邊緣錄製規則需要它的租戶清單或閾值，所以邊緣反向從中央拉這些序列（§8.4）。
 
 ```mermaid
 graph TB
@@ -500,7 +500,7 @@ graph TB
         CP -->|alert rules| AM
     end
     EP -->|"federation / remote-write<br/>recording rule 結果"| CP
-    CP -->|"federation<br/>tenant_metadata_info"| EP
+    CP -->|"federation<br/>§8.4 的序列"| EP
 ```
 
 ### 8.2 Using da-tools rule-pack-split
@@ -555,29 +555,40 @@ da-tools federation-check e2e \
 
 Kubernetes pack 的錄製規則只讀 conf.d 宣告的租戶的 namespace：它們以 `and on(namespace) tenant:namespace_declared:info` 限定範圍，這個租戶集合由 threshold-exporter 的 `tenant_metadata_info` 算出（[ADR-402「基礎設施指標的租戶歸屬」](../adr/402-tenant-mapping-topologies.md)）。拆分後這些錄製規則跑在邊緣，threshold-exporter 卻只在中央，所以每個邊緣 Prometheus 都要反向從中央拉這個序列；沒拉的邊緣，租戶集合是空的，該叢集所有租戶的 Kubernetes 告警都不會響。
 
+另外三個 pack 也一樣，邊緣載入哪個就要拉哪個的序列：
+
+| 邊緣載入的 pack | 要從中央拉 | 沒拉的後果 |
+|---|---|---|
+| kubernetes | `tenant_metadata_info` | 該叢集的 Kubernetes 告警都不會響 |
+| custom-alerts | `user_threshold`、`user_state_filter` | 自訂告警沒有閾值可比，都不會響；只缺 `user_state_filter` 時，維護中的租戶仍會收到自訂告警 |
+| oracle、db2 | `da_partition_owner` | 共用資料庫裡已交給別的租戶的 tablespace，仍算在擁有者頭上（沒有租戶宣告 `_partition_owners` 時不受影響） |
+
 ```yaml
 # prometheus.yml (edge cluster)
 scrape_configs:
-  - job_name: "federation-central-tenant-set"
+  - job_name: "federation-central-inputs"
     honor_labels: true
     metrics_path: "/federate"
     params:
       "match[]":
-        - '{__name__="tenant_metadata_info"}'
+        - '{__name__=~"da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'
     static_configs:
       - targets: ["prometheus-central.example.com:9090"]
     scrape_interval: 30s
     scrape_timeout: 25s
 ```
 
-中央拉邊緣時要排除同一個名字，否則邊緣的副本會帶著邊緣的叢集標籤被送回中央，與中央自己抓的序列並存：
+中央拉邊緣時要排除同一組名字，否則邊緣的副本會帶著邊緣的叢集標籤被送回中央，與中央自己抓的序列並存：
 
 ```yaml
       "match[]":
-        - '{tenant!="", __name__!="tenant_metadata_info"}'
+        - '{tenant!="", __name__!~"da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'
 ```
 
-- `da-tools rule-pack-split` 在輸出的 NOTE 行與 `validation-report.json` 的 `validation.edge_central_inputs` 列出每個 pack 的邊緣規則讀了哪些只在中央的序列；上面的 `match[]` 要涵蓋全部。
+- `da-tools rule-pack-split` 在輸出的 NOTE 行與 `validation-report.json` 的 `validation.edge_central_inputs` 列出每個 pack 的邊緣規則讀了哪些只在中央的序列，並印出涵蓋全部的 `match[]`。
+- `da-tools federation-check e2e` 從每台邊緣實際載入的錄製規則找出它需要的中央序列，逐一比對兩邊的租戶；中央有、邊緣沒有的租戶會列名並判失敗。整個序列都要拉，不要在 `match[]` 加 `tenant=~` 只拉一部分：工具不知道哪些租戶在那個叢集，會判失敗。加上 `--edge-rules split-output/edge-rules/` 時，另外確認目錄裡的錄製規則每台邊緣都已載入、評估沒有錯誤。
+- 自訂告警的 `absence` 問的是「租戶的任何一個叢集有沒有樣本」，只有中央看得到全部叢集。拆分後，邊緣只錄製自己這個叢集有沒有樣本（`custom:present:*`），判定留在中央。舊版 da-tools 編譯的 custom-alerts pack 沒有這條錄製規則，拆分工具會印 WARN，請先重編。之後每次重編或新增 `absence`，都先更新全部邊緣再更新中央：中央先換會對所有租戶誤報，邊緣先換則只是換完前不會響。
+- 邊緣評估的 `absence` 只容忍邊緣到中央斷線約 5 分鐘，不論 `window` 寫多長；斷得更久時，只在那個叢集執行的租戶會收到告警。
 - 租戶集合讀的是 5 分鐘內最後一個值，中央的 threshold-exporter 短暫重啟或 federation 漏抓一兩次不影響範圍；threshold-exporter 停掉超過 5 分鐘時，各邊緣的集合一起清空，由平台 pack 的 `ThresholdExporterAbsent` 告警。
 - 中央的 `KubernetesTenantScopeMissing`（Kubernetes pack）在某個叢集的租戶 exporter 有送到中央、卻沒有送 `tenant:namespace_declared:info` 時，對那個叢集告警。中央自己評估整份 pack（沒有拆分）時它不會響。
 
@@ -585,18 +596,22 @@ scrape_configs:
 
 1. **拆分**：`da-tools rule-pack-split` 產出 edge/central YAML
 2. **邊緣部署**：將 `edge-rules/*.yaml` 部署到各邊緣叢集的 Prometheus（ConfigMap 或 PrometheusRule CRD）
-3. **Federation/Remote-Write**：確保邊緣 recording rule 結果可被中央叢集接收；每個邊緣從中央拉 `tenant_metadata_info`，中央拉邊緣時排除它（§8.4）
-4. **中央部署**：將 `central-rules/*.yaml` 部署到中央 Prometheus，搭配 threshold-exporter
+3. **Federation/Remote-Write**：確保邊緣 recording rule 結果可被中央叢集接收；每個邊緣從中央拉 §8.4 的序列，中央拉邊緣時排除它們
+4. **中央部署**：將 `central-rules/*.yaml` 部署到中央 Prometheus，搭配 threshold-exporter；平台 pack（`rule-pack-platform.yaml`）不拆分，照原樣留在中央
 5. **驗證**：`da-tools federation-check e2e` 確認端對端告警流程
 
 ### 8.6 從中央評估遷移到邊緣評估
 
-中央評估架構可無痛升級到邊緣評估架構：
+邊緣可以一台一台準備，中央的規則則一次切換。中央載入完整 Rule Pack 時，會自己從邊緣的原始指標算出錄製結果；這時若也收邊緣算好的同名結果，同一條告警會響兩次。
 
-1. 中央叢集原有的完整 Rule Pack 替換為 `central-rules/` 內容（Part 2+3）
-2. 邊緣叢集新增 `edge-rules/` 內容（Part 1），並加上從中央拉 `tenant_metadata_info` 的 federation job（§8.4）
-3. 確認 federation/remote-write 傳輸的指標從原始指標轉為 recording rule 結果
-4. 逐叢集切換，過程中兩種架構可並存（不同邊緣叢集各自選擇）
+1. 先讓中央收不到邊緣的錄製結果與 §8.4 的序列：中央拉邊緣的第一條 `match[]` 改成 `'{tenant!="", __name__!~".+:.+|da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'`（錄製規則的名稱帶冒號，原始指標沒有）。§4.1 的第二條（`container`／`kubelet`）留著，否則讀它們的自訂告警會誤報或不響。走 remote-write 的，在每台邊緣的 `write_relabel_configs` 排除同一組名字。邊緣若原本就有自己的錄製規則、中央也有告警讀它們，改為只排除 `edge-rules/` 裡的名稱
+2. 逐台邊緣部署 `edge-rules/`（Part 1），並加上從中央拉序列的 federation job（§8.4）。這段期間告警仍由中央的完整 Rule Pack 判定
+3. 執行 `da-tools federation-check e2e --edge-rules split-output/edge-rules/ …`，確認每台邊緣的 `edge_rules_loaded` 與 `edge_central_inputs` 各項都是 pass
+4. 全部邊緣就緒後切換中央：
+   - 走 federation：同一次變更裡把中央的 Rule Pack 換成 `central-rules/`（Part 2+3，平台 pack 照舊保留），並把 `match[]` 換成 §8.4 的版本
+   - 走 remote-write：先逐台邊緣解除錄製結果的排除，全部完成後再換中央的 Rule Pack。解除到換完之間同一條告警可能響兩次；順序相反時，還沒解除的叢集沒有告警
+
+切換時錄製結果改由邊緣送來，標籤與中央自己算的不同（例如多了 federation job 的 `job`），正在觸發的告警因此會先解除，再重新等一次 `for:`（內建告警多數是 5 分鐘）才觸發。請在沒有進行中事故的時段切換。要退回時，把中央的 Rule Pack 與第 1 步的排除一起換回；只換回 Rule Pack 會響兩次。
 
 ## 相關資源
 

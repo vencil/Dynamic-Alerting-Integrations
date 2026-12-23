@@ -660,3 +660,158 @@ class TestBatch4AnswersReadByTheLib:
                     by = {c["check"]: c for c in fc.check_edge("http://p:9090")}
         c = by["edge_federate_endpoint"]
         assert c["status"] == "warn" and "caller_error" not in c, c
+
+
+# ---------------------------------------------------------------------------
+# #5089: the central series the edge's recording rules read (§8.4)
+# ---------------------------------------------------------------------------
+class TestEdgeCentralInputs:
+    SCOPED = "sum by(namespace) (kube_pod_info and on(namespace) tenant:namespace_declared:info)"
+    SCOPE = "max by(tenant) (last_over_time(tenant_metadata_info[5m]))"
+    PARTITION = 'max by(tenant) (da_partition_owner{tablespace!=""})'
+
+    @staticmethod
+    def _run(exprs, rows, rules=None, expected=None, health="ok"):
+        """*rows*: {(url, metric): [tenant, ...] | "error text"}."""
+        def query(url, q):
+            for (u, metric), answer in rows.items():
+                if u == url and q == f'group by(tenant) ({metric}{{tenant!=""}})':
+                    if isinstance(answer, str):
+                        return None, answer
+                    return [{"metric": {"tenant": t}, "value": [1, "1"]} for t in answer], None
+            raise AssertionError(f"unexpected query {q} at {url}")
+        groups = [{"name": "g", "rules": [{"type": "recording", "name": f"r{i}", "query": e,
+                                           "health": health} for i, e in enumerate(exprs)]}]
+        with patch.object(fc, "query_prometheus", side_effect=query), \
+                patch.object(fc, "prometheus_rules", side_effect=rules, return_value=groups) as asked:
+            checks = fc.check_edge_central_inputs("central", "edge", expected)
+        assert asked.call_args.kwargs["rule_type"] == "record"  # the recordings, not the alerts
+        return checks
+
+    def test_an_edge_that_evaluates_nothing_needs_nothing(self):
+        for exprs in ([], [self.SCOPED], ["sum by(tenant) (mysql_up)"]):
+            [c] = self._run(exprs, {})
+            assert (c["check"], c["status"]) == ("edge_central_inputs", "pass")
+
+    def test_a_tenant_the_edge_lacks_is_named(self):
+        [c] = self._run([self.SCOPE, self.SCOPED], {
+            ("central", "tenant_metadata_info"): ["db-a", "db-b"],
+            ("edge", "tenant_metadata_info"): ["db-a"]})
+        assert (c["check"], c["status"]) == ("edge_central_inputs/tenant_metadata_info", "fail")
+        assert "caller_error" not in c
+        assert "db-b" in c["detail"] and "db-a" not in c["detail"]
+
+    def test_an_edge_with_no_row_at_all_fails(self):
+        [c] = self._run([self.SCOPE], {
+            ("central", "tenant_metadata_info"): ["db-a"], ("edge", "tenant_metadata_info"): []})
+        assert c["status"] == "fail"
+
+    def test_each_series_the_rules_read_is_judged(self):
+        checks = self._run([self.SCOPE, self.PARTITION], {
+            ("central", "tenant_metadata_info"): ["db-a"], ("edge", "tenant_metadata_info"): ["db-a"],
+            ("central", "da_partition_owner"): ["db-a"], ("edge", "da_partition_owner"): []})
+        assert {c["check"]: c["status"] for c in checks} == {
+            "edge_central_inputs/tenant_metadata_info": "pass",
+            "edge_central_inputs/da_partition_owner": "fail"}
+
+    def test_a_series_nobody_declares_passes(self):
+        [c] = self._run([self.PARTITION], {
+            ("central", "da_partition_owner"): [], ("edge", "da_partition_owner"): []})
+        assert c["status"] == "pass"
+
+    def test_a_tenant_central_no_longer_has_is_a_warn(self):
+        [c] = self._run([self.SCOPE], {
+            ("central", "tenant_metadata_info"): ["db-a"],
+            ("edge", "tenant_metadata_info"): ["db-a", "db-old"]})
+        assert c["status"] == "warn" and "db-old" in c["detail"]
+
+    @pytest.mark.parametrize("side", ["central", "edge"])
+    def test_a_query_not_answered_is_a_caller_error(self, side):
+        rows = {("central", "tenant_metadata_info"): ["db-a"], ("edge", "tenant_metadata_info"): ["db-a"]}
+        rows[(side, "tenant_metadata_info")] = "HTTP 503"
+        [c] = self._run([self.SCOPE], rows)
+        assert (c["status"], c.get("caller_error")) == ("fail", True)
+        assert side in c["detail"]
+
+    def test_rules_not_read_are_a_caller_error(self):
+        [c] = self._run([], {}, rules=_lib_prometheus.QueryError("HTTP 503"))
+        assert (c["status"], c.get("caller_error")) == ("fail", True)
+
+    def test_an_edge_without_recording_rules_says_so(self):
+        [none] = self._run([], {})
+        [other] = self._run(["sum by(tenant) (mysql_up)"], {})
+        assert "loaded no recording rule" in none["detail"] and "--edge-rules" in none["detail"]
+        assert "loaded no recording rule" not in other["detail"]
+
+    @pytest.mark.parametrize("metric, expr, status", [
+        ("tenant_metadata_info", SCOPE, "fail"),
+        ("user_threshold", 'max by(tenant) (user_threshold{component="custom"})', "warn"),
+    ])
+    def test_a_series_central_lost_is_not_the_same_zero_tenants(self, metric, expr, status):
+        [c] = self._run([expr], {("central", metric): [], ("edge", metric): []})
+        assert c["status"] == status and "central has no" in c["detail"], c
+
+    def test_a_rule_the_parser_refuses_is_named_and_the_rest_judged(self):
+        checks = self._run(["limitk(3, up)", self.SCOPE], {
+            ("central", "tenant_metadata_info"): ["db-a"], ("edge", "tenant_metadata_info"): []})
+        by = {c["check"]: c for c in checks}
+        assert by["edge_central_inputs/unread_rules"]["status"] == "warn"
+        assert "r0" in by["edge_central_inputs/unread_rules"]["detail"]
+        assert by["edge_central_inputs/tenant_metadata_info"]["status"] == "fail"
+
+    def test_edge_rules_not_loaded_are_named(self):
+        rows = {("central", "tenant_metadata_info"): ["db-a"], ("edge", "tenant_metadata_info"): ["db-a"]}
+
+        def loaded(exprs, expected, **kw):
+            return next(c for c in self._run(exprs, rows, expected=expected, **kw)
+                        if c["check"] == "edge_rules_loaded")
+        assert loaded([self.SCOPE], {"r0"})["status"] == "pass"
+        missing = loaded([self.SCOPE], {"r0", "tenant:x:y"})
+        assert missing["status"] == "fail" and "tenant:x:y" in missing["detail"]
+        assert loaded([], {"r0"})["status"] == "fail"
+        err = loaded([self.SCOPE], {"r0"}, health="err")
+        assert err["status"] == "fail" and "r0" in err["detail"]
+        assert loaded([self.SCOPE], {"r0"}, health="unknown")["status"] == "warn"
+
+    def test_an_absence_verdict_left_on_the_edge_is_named(self):
+        old = "custom:absence__hb__absent__w10m__for1m:critical:core"
+        c = fc._judge_edge_rules_loaded([{"name": n, "health": "ok"} for n in ("r0", old)], {"r0"})
+        assert c["status"] == "fail" and old in c["detail"]
+
+    def test_edge_rules_without_a_recording_rule_is_refused(self, tmp_path, capsys):
+        (tmp_path / "rule-pack-x.yaml").write_text("groups: []\n", encoding="utf-8")
+        with patch("sys.argv", ["federation_check.py", "e2e", "--edge-urls", "http://e:9090",
+                                "--edge-rules", str(tmp_path)]), pytest.raises(SystemExit) as exc:
+            fc.main()
+        assert exc.value.code == 2 and "no recording rule" in capsys.readouterr().err
+
+    def test_edge_rules_reads_the_split_directory(self, tmp_path):
+        (tmp_path / "rule-pack-x.yaml").write_text(
+            "groups:\n- name: x-normalization\n  rules:\n  - {record: 'tenant:x:sum', expr: x}\n",
+            encoding="utf-8")
+        for argv, want in ((["e2e", "--edge-urls", "http://e:9090"], {"tenant:x:sum"}),):
+            with patch("sys.argv", ["federation_check.py", *argv, "--edge-rules", str(tmp_path)]), \
+                    patch.object(fc, "check_e2e", return_value=[
+                        {"check": "c", "status": "pass", "detail": ""}]) as e2e, \
+                    pytest.raises(SystemExit) as exc:
+                fc.main()
+            assert (exc.value.code, e2e.call_args.args[2]) == (0, want)
+
+    def test_edge_rules_is_refused_outside_e2e(self, tmp_path):
+        with patch("sys.argv", ["federation_check.py", "edge", "--edge-rules", str(tmp_path)]), \
+                pytest.raises(SystemExit) as exc:
+            fc.main()
+        assert exc.value.code == 2
+
+    def test_e2e_asks_a_reachable_edge_only(self):
+        def edge(status):
+            return [{"check": "edge_prometheus_reachable", "status": status, "detail": ""}]
+        for status, asked in (("pass", 1), ("fail", 0)):
+            with patch.object(fc, "check_edge", return_value=edge(status)), \
+                    patch.object(fc, "check_central", return_value=[]), \
+                    patch.object(fc, "query_prometheus", return_value=([], None)), \
+                    patch.object(fc, "check_edge_central_inputs", return_value=[]) as inputs:
+                fc.check_e2e("http://central:9090", ["http://edge:9090"])
+            assert inputs.call_count == asked
+            if asked:
+                assert inputs.call_args.args == ("http://central:9090", "http://edge:9090", None)

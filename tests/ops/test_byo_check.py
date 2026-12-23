@@ -1,6 +1,9 @@
 """Tests for byo_check.py — BYO Prometheus & Alertmanager integration verification."""
 from __future__ import annotations
 
+import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -1669,6 +1672,8 @@ class TestClusterIdentityInTheRun:
             # no disk / IOPS recipe declared, no MariaDB: those steps skip
             if "kubelet_volume_stats" in q or "container_fs" in q or "mysql_global" in q:
                 return _vector()
+            if q == bc.TENANTS_WITHOUT_METADATA_QUERY:  # every tenant has its row
+                return _vector()
             return {"status": "success", "data": {"resultType": "vector", "result": [
                 {"metric": {"tenant": "t1"}, "value": [1, "1"]}]}}, None
         return _get
@@ -1855,6 +1860,47 @@ class TestStep6InfraTenantLabel:
         q = bc.STALE_INFRA_TENANT_QUERY
         assert 'container_cpu_usage_seconds_total{tenant!=""}' in q
         assert 'kubelet_volume_stats_capacity_bytes{tenant!=""}' in q
+
+
+class TestStep7TenantMetadata:
+    """#5089: a tenant with thresholds and no tenant_metadata_info has no
+    Kubernetes alert, and Steps 4 / 5 read it as "not running"."""
+
+    def test_the_tenants_are_named(self):
+        c = bc._judge_step7_tenant_metadata([{"metric": {"tenant": "db-b"}, "value": [1, "1"]}], None)
+        assert c["status"] == "fail" and "caller_error" not in c
+        assert "db-b" in c["detail"] and "tenant_metadata_info" in c["detail"]
+
+    def test_none_missing_passes(self):
+        assert bc._judge_step7_tenant_metadata([], None)["status"] == "pass"
+
+    def test_a_query_error_is_a_caller_error(self):
+        c = bc._judge_step7_tenant_metadata(None, "boom")
+        assert (c["status"], c.get("caller_error")) == ("fail", True)
+
+    def test_the_run_asks_it(self):
+        with patch.object(bc, "query_prometheus", return_value=([], None)) as asked, \
+                patch("urllib.request.urlopen", return_value=_healthy()), \
+                _patch_http(TestClusterIdentityInTheRun._get(_config_answer(_CONFIG_SET))):
+            checks = bc.check_prometheus(_args())
+        assert "step7_tenant_metadata" in [c["check"] for c in checks]
+        assert bc.TENANTS_WITHOUT_METADATA_QUERY in [c.args[1] for c in asked.call_args_list]
+
+    @pytest.mark.skipif(shutil.which("promtool") is None, reason="promtool not on PATH")
+    def test_the_query_answers_the_tenants_without_the_row(self, tmp_path):
+        (tmp_path / "t.yaml").write_text(json.dumps({"evaluation_interval": "1m", "tests": [{
+            "interval": "1m",
+            "input_series": [
+                {"series": 'user_threshold{tenant="db-a", metric="m"}', "values": "1x5"},
+                {"series": 'user_threshold{tenant="db-b", metric="m"}', "values": "1x5"},
+                {"series": 'tenant_metadata_info{tenant="db-a"}', "values": "1x5"},
+                {"series": 'tenant_metadata_info{tenant="db-c"}', "values": "1x5"}],
+            "promql_expr_test": [{"expr": bc.TENANTS_WITHOUT_METADATA_QUERY, "eval_time": "3m",
+                                  "exp_samples": [{"labels": '{tenant="db-b"}', "value": 1}]}],
+        }]}), encoding="utf-8")
+        r = subprocess.run(["promtool", "test", "rules", "t.yaml"], cwd=tmp_path, timeout=60,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_steps_4_and_5_read_the_tenant_as_the_recipe_compiler_does():

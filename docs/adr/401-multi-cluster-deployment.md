@@ -182,7 +182,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 ### 中央 Exporter 架構
 
 - 閾值只有一份部署要管：exporter 以多副本做高可用，邊緣的 Prometheus 之間沒有相依，也不需要協調邏輯。
-- 邊緣評估時，邊緣的 recording rule 若讀 threshold-exporter 送出的序列，邊緣要從中央聯邦拉這些序列；`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出來。目前的例子是 Kubernetes 規則包的租戶集合，見 [ADR-402](./402-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」。
+- 邊緣評估時，邊緣的 recording rule 若讀 threshold-exporter 送出的序列，邊緣要從中央聯邦拉這些序列；`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出來。例如 Kubernetes 規則包的租戶集合（[ADR-402](./402-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」）與租戶自助告警的閾值；每個規則包要拉哪些，見[聯邦整合指南](../integration/federation-integration.md) §8.4。
 - 若之後「每個邊緣叢集各放一個 exporter」的需求很大，要面對部分重新設計。
 
 ### 多叢集同租戶的已知限制
@@ -195,7 +195,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 - **各叢集的閾值要一致。** 每個叢集各有一份 threshold-exporter 並 federate 到中央時，中央以 `by(tenant)` 把它們收成一份，取其中較大的值；內容不一致時，中央用的不是任何一個叢集自己的那組。
 - **加總是逐叢集的。** 「該租戶所有實例加總」的規則（例如鎖等待、deadlock 次數）在每個叢集各自加總、各自比對閾值。
 - **租戶自助告警（`Custom_*`）逐叢集判定。** 除了 `absence`，每一種 recipe 都以（租戶、叢集）為單位計算與比對：取最大值的（`threshold`）用該叢集自己的值；加總的（`rate`）只加該叢集的序列；算比值的（`ratio`、`forecast` 的比值模式、`slo_burn_rate`）分子與分母都只用該叢集的；分位數（`p99_latency`）與趨勢預測（`forecast`）也各叢集各算。`slo_burn_rate` 的長窗、短窗與壞事件下限要在同一個叢集同時成立，一個叢集的長窗不會與另一個叢集的短窗湊成一則告警。「等於某個代碼」的寫法（`op: "=="`）每個符合的叢集各發一則。告警帶 `da_cluster`，值是那個叢集自己的；閾值與維護狀態仍是租戶一份（第 3 點）。所以在收了多個叢集資料的 Prometheus 上，要兩個叢集相加才越過閾值的告警不觸發（兩個叢集各 40/s、閾值 50/s：不告警），被另一個叢集流量沖淡的比值照樣觸發（`east` 沒有錯誤、流量是 `west` 的一百倍，`west` 的錯誤率是 10%、閾值 5%：合算約 0.1%，逐叢集則 `west` 告警，值是 10%）。在序列沒有 `da_cluster` 的單一 Prometheus 上，結果與不分叢集時相同。這些情形由 `tests/dx/fixtures/custom_alerts_promtool/per_cluster.yaml` 守住。
-- **`absence` recipe 維持「任一個叢集有就算有」。** recipe 沒有地方宣告指標該出現在哪些叢集，依第 6 點，沒宣告時在至少一個叢集出現就算存在。所以租戶的所有叢集都沒有這個指標時才告警；只有某個叢集缺、別的叢集還有時不告警。這則告警講的是整個租戶，規則算出來時不帶叢集（送出時補上的是評估它的那台 Prometheus 的叢集，同第 5 點後半）。編譯出來的規則檔在這條規則正上方寫 `# da_cluster: tenant-wide by-drops-cluster (tenant) — …`，註明它是刻意跨叢集判定的。
+- **`absence` recipe 維持「任一個叢集有就算有」。** recipe 沒有地方宣告指標該出現在哪些叢集，依第 6 點，沒宣告時在至少一個叢集出現就算存在。所以租戶的所有叢集都沒有這個指標時才告警；只有某個叢集缺、別的叢集還有時不告警。邊緣評估時，邊緣只錄製自己這個叢集有沒有樣本，由中央判定。這則告警講的是整個租戶，規則算出來時不帶叢集（送出時補上的是評估它的那台 Prometheus 的叢集，同第 5 點後半）。編譯出來的規則檔在這條規則正上方寫 `# da_cluster: tenant-wide by-drops-cluster (tenant) — …`，註明它是刻意跨叢集判定的。
 - **自訂告警不能只針對某一個叢集。** recipe 的 `selectors` 與 `selectors_re` 不接受 `da_cluster`，這一條自訂告警在載入時被拒，租戶的其他自訂告警照常載入。原因是序列只有在各叢集資料相遇的地方才帶這個 label：同一份設定在中央 Prometheus 上會只看指定的叢集，在各叢集自己評估規則的部署上卻沒有任何序列符合，告警不會響，也沒有提示。
 - **逐叢集的存在判定要在序列帶 `da_cluster` 的地方評估。** 也就是收了各叢集資料的中央 Prometheus；規則分層部署時告警規則本來就放在那裡。各叢集拿同一份租戶設定、各自評估告警規則的部署，本地序列沒有 `da_cluster`，`種類@叢集` 在那裡等同只寫種類：本地有這一種 exporter 就全部算存在，本地沒有時則對該種類每一個宣告的叢集各發一則，告警上的叢集是本地 Prometheus 看不到的那些。這種部署請只寫種類，各叢集用各自的租戶設定。邊緣 Prometheus 若在抓取 job 上自己寫了 `da_cluster`、又拿共用的租戶設定自行評估，情況更糟：本地序列只帶本地那個叢集，其他宣告的叢集即使全部健康也會一直告警。
 - **沒有 `da_cluster` 的存在序列，對每個宣告的叢集都算存在。** 上一項的另一面：中央 Prometheus 若自己也直接抓租戶 exporter，那份本地序列會讓所有宣告的叢集都不告警。要逐叢集判定，就在那個抓取 job 上寫 `da_cluster`。

@@ -3319,7 +3319,7 @@ split-output/
 
 When a group name lacks a `-normalization` / `-threshold-normalization` / `-alerts` suffix, the tool routes its rules one by one by data locality (recording rules to edge, alerts to central) and prints a WARN line.
 
-When edge rules read a threshold-exporter series that exists only on central (for example the kubernetes pack's tenant set reads `tenant_metadata_info`), the tool prints one `NOTE: edge must federate from central (<file>): <series>` line per file, and the `--json` report lists the same in `validation.edge_central_inputs`; add these series to the edge's federation job ([Federation Integration Guide](integration/federation-integration.en.md) §8.4).
+When edge rules read a threshold-exporter series that exists only on central (for example the kubernetes pack's tenant set reads `tenant_metadata_info`), the tool prints one `NOTE: edge must federate from central (<file>): <series>` line per file, and the `--json` report lists the same in `validation.edge_central_inputs`; a last line prints a `match[]` that covers all of them; add these series to the edge's federation job ([Federation Integration Guide](integration/federation-integration.en.md) §8.4).
 
 **Examples**
 
@@ -3600,7 +3600,7 @@ da-tools byo-check <target> [options]
 
 | Target | Checks |
 |--------|--------|
-| `prometheus` | Connection health, cluster identity (`cluster_identity`: `global.external_labels.da_cluster` has a value in the configuration this Prometheus loaded, [ADR-401](adr/401-multi-cluster-deployment.en.md); no value fails, a configuration that cannot be read is a caller error; an endpoint that answers HTTP 404 — a query layer such as Thanos Querier / VictoriaMetrics — is a skip: check each Prometheus behind it with `federation-check edge`; not measured against a real Thanos / VictoriaMetrics), no `tenant` among the external labels (`external_labels_tenant`, [#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434): a value fails; not listed when the configuration cannot be read), tenant label injection (Step 1), threshold-exporter scrape (Step 2), Rule Pack loading (Step 3), recording rules output, vector matching |
+| `prometheus` | Connection health, cluster identity (`cluster_identity`: `global.external_labels.da_cluster` has a value in the configuration this Prometheus loaded, [ADR-401](adr/401-multi-cluster-deployment.en.md); no value fails, a configuration that cannot be read is a caller error; an endpoint that answers HTTP 404 — a query layer such as Thanos Querier / VictoriaMetrics — is a skip: check each Prometheus behind it with `federation-check edge`; not measured against a real Thanos / VictoriaMetrics), no `tenant` among the external labels (`external_labels_tenant`, [#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434): a value fails; not listed when the configuration cannot be read), tenant label injection (Step 1), threshold-exporter scrape (Step 2), Rule Pack loading (Step 3), recording rules output, vector matching, every tenant with a threshold has `tenant_metadata_info` (`step7_tenant_metadata`: fails when one is missing; no Kubernetes alert of that tenant fires) |
 | `alertmanager` | Connection ready, tenant routing, inhibit_rules, active alerts, silences |
 
 **Examples**
@@ -3645,6 +3645,7 @@ da-tools federation-check <target> [options]
 |--------|-------------|---------|
 | `--prometheus <URL>` | Prometheus URL (central for e2e, or target for edge/central) | `http://localhost:9090` |
 | `--edge-urls <URLS>` | Comma-separated edge Prometheus URLs (required for e2e mode) | (none) |
+| `--edge-rules <DIR>` | The `edge-rules/` directory `rule-pack-split` wrote without `--operator` (e2e mode only): every edge must have all its recording rules loaded and evaluating without error, and no `absence` verdict of an older pack, else `edge_rules_loaded` fails | (none) |
 | `--json` | JSON structured output (for CI) | false |
 
 **Three-Mode Checks**
@@ -3653,7 +3654,7 @@ da-tools federation-check <target> [options]
 |------|--------|
 | `edge` | Prometheus health, external_labels (with cluster label), tenant label, federate endpoint |
 | `central` | Prometheus health, edge metrics reception, threshold-exporter, recording rules, alert rules |
-| `e2e` | All edge checks + central checks + cross-cluster vector matching |
+| `e2e` | All edge checks + `edge_central_inputs` per edge (which series that exist only on central the recording rules loaded on that edge read, and whether every tenant central has for them is on the edge; [Federation Integration Guide](integration/federation-integration.en.md) §8.4) + central checks + cross-cluster vector matching |
 
 **Examples**
 

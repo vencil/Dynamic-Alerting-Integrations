@@ -331,6 +331,10 @@ func (p99LatencyKind) metricExpr(sh customAlertShape, sel, g string) string {
 		"  sum by(le, tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric+"_bucket", sh.Window)) + "))"
 }
 
+// absencePresent prefixes the record of an absence shape's metric side: one row
+// per tenant and cluster with a sample in the window.
+const absencePresent = "custom:present:"
+
 // absenceKind: a presence check. The op is in neither its shape, slug, hash
 // nor rules — or two entries on one recipe_id, one with a stray `op:`, would
 // be refused as a collision (CompileCustomAlertPack compares shapes whole).
@@ -344,18 +348,30 @@ func (absenceKind) comparesValue() bool       { return false }
 func (absenceKind) metricSideOnEveryOp() bool { return false }
 func (absenceKind) alertLabels() []orderedKV  { return nil }
 
-func (absenceKind) metricSide(string, customAlertShape, string) ([]sideRecord, error) {
-	return nil, nil
+// metricSide: which of the tenant's clusters have a sample. A record of its
+// own, so that a split pack (rule-pack-split) can compute it on every edge and
+// judge the tenant once on central: judged on an edge, a cluster the tenant
+// does not run in would read as "gone".
+// everyTenant: the core subtracts this record, so a tenant it lacks reads as
+// absent. Kept to the declaring tenants, it would vanish where user_threshold
+// does not arrive, and the alert would fire for every healthy tenant.
+func (absenceKind) metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
+	return []sideRecord{{
+		name: absencePresent + id,
+		expr: "count by(tenant, " + clusterLabel + ") (" +
+			tenantRead(sh.Metric, sel, overRange("count_over_time", sh.Metric, sh.Window)) + " > 0)",
+		everyTenant: true,
+	}}, nil
 }
 
 func (absenceKind) core(id string, sh customAlertShape, sev, sel string) (orderedMap, error) {
 	thr := `custom:threshold:` + id + `{severity="` + sev + `"}`
 	// Tenant-wide on purpose (absenceTenantWide): count by(tenant), not
-	// by(tenant, da_cluster).
+	// by(tenant, da_cluster), so a sample in any of the clusters counts.
 	core := "(\n" +
 		"  " + thr + "\n" +
 		"  unless on(tenant)\n" +
-		"  count by(tenant) (" + tenantRead(sh.Metric, sel, overRange("count_over_time", sh.Metric, sh.Window)) + " > 0)\n" +
+		"  count by(tenant) (" + absencePresent + id + ")\n" +
 		")"
 	return record(coreName(id, sev), core+"\n"+maintenanceTail), nil
 }

@@ -647,6 +647,9 @@ A: No. If you enable `--web.enable-lifecycle`, `curl -X POST /-/reload` performs
 **Q: Can I mount only some rule packs?**
 A: Yes, add only the ones you need; optional rule packs use `optional: true`, and an unmounted one has no impact on Prometheus. The liveness, operational and platform packs are required: always mount them, without `optional`, or Silent Mode and the tenant-exporter liveness alerts disappear without a trace.
 
+**Q: kube-state-metrics and cAdvisor are scraped for the whole cluster; must I narrow them to the tenants' namespaces first?**
+A: The verdicts are the same; the query cost is not. The Kubernetes rule pack keeps only the tenants' namespaces, but Prometheus has to read every series before it can drop the rest. Measured on one machine with 50 tenants and two containers per pod, one evaluation of all its recording rules (every 15 seconds by default) takes 0.04 s with only the tenants scraped, 0.26 s with 1,000 other pods, 1.7 s with 5,000 and 3.5 s with 10,000. With thousands of other pods, keep only the tenants' namespaces at scrape time (`keep`).
+
 **Q: Will my existing alerting rules conflict?**
 A: No. Dynamic threshold rule packs use independent metric namespaces (`user_threshold`, `user_state_filter`, `tenant:*` recording rules) and won't conflict with your existing rules. However, we recommend running both in parallel during the Shadow Monitoring phase (see [Shadow Monitoring SOP](../shadow-monitoring-sop.md)) before switching.
 
