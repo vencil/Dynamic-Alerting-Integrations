@@ -434,6 +434,7 @@ def _make_self_signed(tmp_path):
     if proc.returncode != 0:
         pytest.skip(f"openssl req failed: {proc.stderr.strip()[:200]}")
     server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     server_ctx.load_cert_chain(str(cert), str(key))
     return server_ctx, cert
 
