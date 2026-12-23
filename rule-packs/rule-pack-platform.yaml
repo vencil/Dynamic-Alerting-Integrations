@@ -429,6 +429,51 @@ groups:
             and restart the stale replica.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md"
 
+      # ── Declared custom alert, no rule loaded ────────────────────────────
+      # The exporter serves a tenant's `_custom_alerts` as user_threshold rows;
+      # the rules that read them are compiled from the same conf.d and loaded
+      # into Prometheus separately. A pack that was never compiled, is older than
+      # the declaration, or is not loaded leaves the threshold with no rule: the
+      # custom alert never fires and nothing else says so. The compiled pack
+      # records custom_recipe_info per (recipe_id, severity) it holds a rule for;
+      # this alert names the served pairs without one.
+      # `threshold_severity` carries the custom alert's own severity: the
+      # rule-level `severity: warning` overwrites an expr `severity`, and a
+      # recipe served at two severities would then give two series with one label
+      # set and fail the rule. Inner max collapses the replicas' copies, so the
+      # value is the number of tenants. `for: 15m` covers a deploy that applies
+      # the config before the rules. No `tenant`: one missing rule is one fact,
+      # however many tenants declare the shape. `recipe_id!=""`: a plain threshold
+      # key spelled `custom_…` is served with component="custom" too, and no
+      # custom alert is behind it.
+      # promtool: tests/rulepacks/platform-custom-alert-rules-not-loaded_test.yaml.
+      - alert: CustomAlertRulesNotLoaded
+        expr: |
+          count by (recipe_id, threshold_severity) (
+            label_replace(
+              max by (tenant, recipe_id, severity) (user_threshold{component="custom", recipe_id!=""})
+              unless on (recipe_id, severity) custom_recipe_info,
+              "threshold_severity", "$1", "severity", "(.*)"
+            )
+          )
+        for: 15m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "custom alert {{ $labels.recipe_id }} ({{ $labels.threshold_severity }}) is declared but its rule is not loaded"
+          description: |
+            {{ $value | printf "%.0f" }} tenant(s) declare custom alert
+            {{ $labels.recipe_id }} (severity {{ $labels.threshold_severity }}) and
+            threshold-exporter serves its threshold, but this Prometheus has had no
+            compiled rule for it for over 15 minutes, so it cannot fire. Compile the
+            rules from the conf.d that is deployed (`da-tools compile-custom-alerts`),
+            load them into Prometheus and reload it (rules split per cluster: split the
+            new pack again and replace central's rules). If every custom alert is listed
+            right after an upgrade, the loaded pack was compiled by a da-tools that
+            did not record severity: recompile it with the current version.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#compile-custom-alerts"
+
       # ── Replica collapse ─────────────────────────────────────────────────
       # Every exporter POD is a scrape target, so each da_* /
       # tenant_* series below arrives once per replica (helm replicaCount

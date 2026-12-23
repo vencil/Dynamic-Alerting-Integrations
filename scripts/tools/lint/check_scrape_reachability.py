@@ -1229,6 +1229,8 @@ def classify(metric: str, jobs: list[dict], services: list[dict]) -> tuple[str, 
     fam = _resolve_family(metric)
     if fam is not None:
         _prefix, kind, spec = fam
+        if kind == "compiled":
+            return REACHABLE, f"recorded by the rules `{spec}` compiles, not scraped"
         if kind == "static":
             job = next((j for j in jobs if j["job"] == spec and j["static"]), None)
             if job is not None and name_passes(metric, job["name_rules"]):

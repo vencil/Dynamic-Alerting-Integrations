@@ -94,14 +94,14 @@ tests:
               owner: "team-db"
               tier: "silver"
 
-  # ── D1 (ADR-105 §8): recipe lifecycle info metric — a static vector(1) per shape,
+  # ── D1 (ADR-105 §8): recipe lifecycle info metric — a static vector(1) per shape and severity,
   # supplying recipe + status keyed by recipe_id for the usage-vs-status burn-down. ──
   - interval: 1m
     input_series:
       - series: 'up{job="dummy"}'
         values: '1x5'
     promql_expr_test:
-      # one info series per shape (db-b declares 2 recipes)
+      # one info series per (shape, severity): db-b declares 2 recipes, one severity each
       - expr: count(custom_recipe_info)
         eval_time: 2m
         exp_samples:
@@ -112,7 +112,7 @@ tests:
       - expr: 'custom_recipe_info{recipe="threshold"}'
         eval_time: 2m
         exp_samples:
-          - labels: 'custom_recipe_info{recipe="threshold", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", status="active"}'
+          - labels: 'custom_recipe_info{recipe="threshold", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", severity="warning", status="active"}'
             value: 1
 
   # ── D1: prove the burn-down JOIN counts DISTINCT TENANTS, not series. recipe_id
@@ -129,7 +129,7 @@ tests:
       - series: 'user_threshold{component="custom", tenant="t2", metric="mysql_global_status_threads_connected", severity="warning", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", name="b", mode="page"}'
         values: '150x5'
     promql_expr_test:
-      - expr: 'count by(recipe_id)(count by(recipe_id, tenant)(user_threshold{component="custom"})) * on(recipe_id) group_left(recipe, status) custom_recipe_info'
+      - expr: 'count by(recipe_id)(count by(recipe_id, tenant)(user_threshold{component="custom"})) * on(recipe_id) group_left(recipe, status) max by(recipe_id, recipe, status) (custom_recipe_info)'
         eval_time: 2m
         exp_samples:
           - labels: '{recipe="threshold", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m", status="active"}'

@@ -5,7 +5,7 @@
 # Run `make custom-alerts-compile` after editing the conf.d `_custom_alerts` it compiles.
 # Rule count = SHAPE count (vectorized, not per-tenant; ADR-105 §4).
 # Compiler: da-guard dev
-# Custom-alert semantics: 4 (recompile a pack below the compiler's level; its rules carry an older meaning)
+# Custom-alert semantics: 5 (recompile a pack below the compiler's level; its rules carry an older meaning)
 # ============================================================
 groups:
 - name: custom-alerts-normalization
@@ -54,12 +54,14 @@ groups:
     expr: vector(1)
     labels:
       recipe_id: rate__mysql_global_status_slow_queries__gt__w5m__for1m
+      severity: warning
       recipe: rate
       status: active
   - record: custom_recipe_info
     expr: vector(1)
     labels:
       recipe_id: threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+      severity: warning
       recipe: threshold
       status: active
 - name: custom-alerts

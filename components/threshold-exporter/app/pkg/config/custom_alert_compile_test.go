@@ -44,7 +44,8 @@ func packRules(t *testing.T, p CustomAlertPack) map[string]orderedMap {
 				key += "/" + l.get("severity").(string)
 			}
 			if rule.get("record") == "custom_recipe_info" {
-				key += "/" + rule.get("labels").(orderedMap).get("recipe_id").(string)
+				l := rule.get("labels").(orderedMap)
+				key += "/" + l.get("recipe_id").(string) + "/" + l.get("severity").(string)
 			}
 			out[key] = rule
 		}
@@ -670,6 +671,9 @@ func TestSloSeverityPairSharesGroupAndClusterScope(t *testing.T) {
 		alert := rules["Custom_"+e.RecipeID+"/"+sev]
 		if alert == nil {
 			t.Fatalf("no %s alert in the pack: %v", sev, keys(rules))
+		}
+		if rules["custom_recipe_info/"+e.RecipeID+"/"+sev] == nil {
+			t.Errorf("no custom_recipe_info for the %s rule: CustomAlertRulesNotLoaded would fire for it", sev)
 		}
 		if got := alert.get("expr"); got != coreName(e.RecipeID, sev) {
 			t.Fatalf("%s alert reads %v, want its core %s", sev, got, coreName(e.RecipeID, sev))

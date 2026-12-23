@@ -23,6 +23,7 @@ CopyFS                          # stdlib (os.CopyFS)
 CronJob                         # k8s kind
 customAlertInstance             # JSON schema definition (tenant-config.schema.json)
 CustomAlertReplicasDisagree     # alert name in rule-packs
+CustomAlertRulesNotLoaded       # alert name in rule-packs
 decodeList                      # third-party (apimachinery struct in an error text)
 decodeToList                    # k8s apimachinery internal
 DefaultRegisterer               # client_golang
