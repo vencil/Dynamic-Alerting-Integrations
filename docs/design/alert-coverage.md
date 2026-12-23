@@ -163,7 +163,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 |---|---|---|
 | 可用性 | 服務連不上 | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | 可用性 | 叢集狀態 red | `ElasticsearchClusterRed` |
-| 可用性 | data node 比一到兩小時前少（一直缺席約兩小時後不再告警） | `ElasticsearchDataNodeLost` |
+| 可用性 | data node 比一到兩小時前的平均少（一直缺席約兩小時後不再告警；開始監控前就缺席的看不到） | `ElasticsearchDataNodeLost` |
 | 容量耗盡 | heap 使用率高 | `ElasticsearchHighHeapUsage` |
 | 容量耗盡 | 磁碟空間不足 | `ElasticsearchHighDiskUsage` |
 | 資料安全 | 複本分片未配置（叢集狀態 yellow） | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |

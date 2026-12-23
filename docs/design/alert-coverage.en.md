@@ -163,7 +163,7 @@ Also shipped, not counted: `MongoDBHighOperations`, `MongoDBHighPageFaults`
 |---|---|---|
 | Availability | Cluster unreachable | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | Availability | Cluster status red | `ElasticsearchClusterRed` |
-| Availability | Fewer data nodes than one to two hours ago (ends about two hours into a lasting loss) | `ElasticsearchDataNodeLost` |
+| Availability | Fewer data nodes than on average one to two hours ago (ends about two hours into a lasting loss; a node missing since before monitoring began is not seen) | `ElasticsearchDataNodeLost` |
 | Capacity exhaustion | High heap usage | `ElasticsearchHighHeapUsage` |
 | Capacity exhaustion | Low disk space | `ElasticsearchHighDiskUsage` |
 | Data safety | Replica shards unassigned (cluster status yellow) | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |
