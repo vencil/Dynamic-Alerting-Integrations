@@ -310,7 +310,7 @@ lang: zh
 | ContainerOOMKilledCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 單一容器 1 小時內遭 OOM 終止 >=3 次  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:container_oom_killed_critical:core |
 | ContainerCrashLoop | critical | 靜音 | [tier] {{ $labels.tenant }}: 偵測到崩潰迴圈  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_crashloop_waiting:by_container |
 | ContainerImagePullFailure | warning | 靜音 | [tier] {{ $labels.tenant }}: 映像檔案拉取失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_waiting_reason:count |
-| VersionAwareThresholdInert | warning | 照常觸發 | kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_threshold |
+| VersionAwareThresholdInert | warning | 照常觸發 | kube-state-metrics 沒有暴露 pod 標籤，容器 CPU、記憶體與 throttle 告警對所有租戶都不觸發  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_threshold |
 | ContainerMetricsMissing | warning | 靜音 | [tier] {{ $labels.tenant }}：{{ $value }} 個運行中的容器已 5 分鐘沒有 cAdvisor 樣本  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:containers_without_metrics:count |
 | PodStateMetricsMissing | warning | 靜音 | [tier] {{ $labels.tenant }}：{{ $value }} 個容器在跑，但 kube-state-metrics 沒有這個租戶的任何 Pod  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_metrics:count |
 | CustomRecipeDiskInert | warning | 靜音 | [SRE] 租戶 {{ $labels.tenant }} disk recipe inert  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kube_pods_running:count |

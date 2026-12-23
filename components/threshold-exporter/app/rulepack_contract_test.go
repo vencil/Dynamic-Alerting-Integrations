@@ -45,7 +45,7 @@ var promParser = promqlparser.NewParser(promqlparser.Options{})
 
 // thresholdRecordRe matches a threshold-normalization recording rule name and
 // captures the conf.d key suffix <K>. Both the tenant-scoped (`tenant:`) and the
-// ADR-024 version-aware (`tenant_version:`) forms are in scope.
+// ADR-102 version-aware (`tenant_version:`) forms are in scope.
 var thresholdRecordRe = regexp.MustCompile(`^tenant(?:_version)?:alert_threshold:(.+)$`)
 
 // alertThresholdRefRe matches a reference to a threshold-normalization record
@@ -55,7 +55,7 @@ var thresholdRecordRe = regexp.MustCompile(`^tenant(?:_version)?:alert_threshold
 // `{severity="warning"}` are stripped by stopping at a non-identifier char).
 var alertThresholdRefRe = regexp.MustCompile(`tenant(?:_version)?:alert_threshold:[A-Za-z0-9_]+`)
 
-// versionAwareAllowlist is the ADR-024 set of (component/metric) identities
+// versionAwareAllowlist is the ADR-102 set of (component/metric) identities
 // that carry a dimensional version (the threshold registry's `dimensions`,
 // rule-packs/threshold-registry.yaml). Only these may legitimately have a
 // digit-leading or otherwise version-shaped metric in the future; everything
@@ -67,7 +67,7 @@ var versionAwareAllowlist = map[string]bool{
 
 // permittedThresholdLabels is the closed set of label matchers a user_threshold
 // selector may carry. The exporter only emits {tenant, component, metric,
-// severity} (+ ADR-024 version, + dimensional custom labels which the
+// severity} (+ ADR-102 version, + dimensional custom labels which the
 // threshold-normalization rules do not query). ANY other narrowing matcher
 // (e.g. a stray `instance="x"`) selects an empty set in prod — the exact
 // silent-alert empty-set failure class — yet would otherwise pass the
@@ -83,7 +83,7 @@ var permittedThresholdLabels = map[string]bool{
 }
 
 // customAlertPermittedLabels are the extra labels the exporter emits ONLY for
-// custom-alert user_threshold series (ADR-024 能力 B). They are
+// custom-alert user_threshold series (ADR-024 §3). They are
 // permitted as selector matchers ONLY when the selector also pins
 // component="custom" (see assertComponentMetric) — the global closed set above
 // stays intact for platform packs. recipe_id disambiguates shapes sharing a
@@ -252,14 +252,14 @@ func assertComponentMetric(t *testing.T, where string, vs *promqlparser.VectorSe
 			where, m.Name, vs.String())
 		ok = false
 	}
-	// Forward-looking naming guard (ADR-024): a version belongs in a `version=`
+	// Forward-looking naming guard (ADR-102): a version belongs in a `version=`
 	// label, never baked into the metric key. A digit-leading stripped metric
 	// (e.g. conf.d key `redis_6_connected_clients` → metric `6_connected_clients`)
 	// is almost certainly such a leak. Allow only the piloted version-aware pair.
 	if hasMetric && metric != "" && metric[0] >= '0' && metric[0] <= '9' &&
 		!versionAwareAllowlist[component+"/"+metric] {
 		t.Errorf("%s: metric %q is digit-leading — a version must live in a `version=` label, "+
-			"not in the conf.d key/metric (ADR-024); selector %s", where, metric, vs.String())
+			"not in the conf.d key/metric (ADR-102); selector %s", where, metric, vs.String())
 		ok = false
 	}
 	return component, metric, ok
@@ -341,7 +341,7 @@ func TestRulePackExporterContract(t *testing.T) {
 						} else if sev != "" && sev != "warning" {
 							// review M1: a warning-tier record that PINS a severity must pin
 							// "warning" (else it reads the wrong tier's threshold). A missing
-							// severity matcher is allowed — ADR-024 version-aware normalize
+							// severity matcher is allowed — ADR-102 version-aware normalize
 							// aggregates `by(..., severity)` and pins severity in the alert.
 							t.Errorf("%s: warning-tier record selector pins severity=%q (expected \"warning\" or no severity matcher)",
 								where, sev)
@@ -489,7 +489,7 @@ const minThresholdRecords = 50
 // The load-bearing invariant that catches a typo'd record name: every
 // `tenant[_version]:alert_threshold:<K>` recording rule must be CONSUMED by at
 // least one other expression in the same pack — an alert that compares it, or a
-// downstream recording rule (ADR-024 version-aware `:core` rules consume the
+// downstream recording rule (ADR-102 version-aware `:core` rules consume the
 // `tenant_version:alert_threshold:*` records this way). A typo'd record is an
 // orphan: hand-written alerts/cores reference real keys, never the typo, so it
 // appears ONLY on its own `record:` line. This is cheaper and zero-false-positive

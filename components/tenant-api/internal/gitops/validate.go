@@ -461,7 +461,7 @@ func twinSpellingWrites(tenantID, yamlContent string, prior []byte) []string {
 //     not in defaults", blocking the write — even though GET /{id}, GET
 //     /{id}/effective and POST /{id}/validate all merge defaults and accept
 //     the same body (#704 write-vs-read asymmetry). It also
-//     makes ADR-024 version declarations (e.g. container_cpu{version="v2"})
+//     makes ADR-102 version declarations (e.g. container_cpu{version="v2"})
 //     pass without the tenant having to inline `defaults:` into the body.
 //     The merge also carries the root platform files' `tenants:` entries for
 //     the tenant (#2208) and the profiles those files define, expanded for

@@ -228,7 +228,7 @@ The standard rule packs do not cover the alerts of every domain and application 
 
 | Option | Why not |
 |---|---|
-| Tenants write PromQL, or get a restricted query language | Breaks the declarative-only constraint and would reopen cross-tenant isolation ([ADR-029](029-custom-alert-cross-tenant-query-scoping.md)) |
+| Tenants write PromQL, or get a restricted query language | Breaks the declarative-only constraint and would reopen cross-tenant isolation ([ADR-029](029-custom-alert-cross-tenant-query-scoping.en.md)) |
 | A declaration in `_defaults.yaml` applies to the whole subtree | One recipe would take effect on the whole subtree at once, and how a tenant opts out is undefined |
 | The compiler has its own copy of the judgment, or the Python compiler stays and is aligned by comparison tests | Two implementations drift apart, and a comparison can only sample |
 | The contract file is a JSON Schema that Go reads | The Go module has no JSON Schema library; the schema is generated, so letting it drive the code reverses the direction |

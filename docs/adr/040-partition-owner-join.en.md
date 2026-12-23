@@ -12,13 +12,7 @@ lang: en
 
 ## Status
 
-✅ **Accepted** (2026-12-03). The first version covers Oracle and DB2 tablespace usage.
-
-Revised (2026-12-06): one owner declares at most 500 entries; a longer value is not served at all.
-
-Revised (2026-12-06): a DB2 tablespace with no maximum is served too, and can be handed over (see "Consequences and known limitations").
-
-Revised (2026-12-14): partitions are declared per database. A declaration names the database `db_name` (which the exporter's queries read from the database itself), no longer the scrape address `instance`; the alerts on declarations that match nothing are now four (decision 4).
+**Accepted** (2026-12-03)
 
 ## Decision
 
@@ -27,7 +21,7 @@ Revised (2026-12-14): partitions are declared per database. A declaration names 
 Terms used here:
 
 - **Database owner**: the tenant the exporter's series of this database already belong to — the one the scrape config writes into `tenant` from the namespace ([ADR-006](./006-tenant-mapping-topologies.en.md) 1:1 / N:1).
-- **Partition**: a range of data carried in a metric label that can belong to different tenants. Only `tablespace` today.
+- **Partition**: a range of data carried in a metric label that can belong to different tenants. Only `tablespace` today, covering Oracle and DB2 tablespace usage.
 - **Partition tenant**: the tenant whose data lives in a partition and who should get that partition's alerts.
 - **Database name (`db_name`)**: the value the platform's exporter query configs (`rule-packs/exporters/oracle.yaml`, `db2.yaml`) read in the tablespace query's SQL and serve as a label. Oracle: `v$database.name`, the database's `DB_NAME` (inside a PDB, an Oracle pluggable database, the name of the container database holding it), followed by `/` and the PDB name when connected to a PDB, for example `FREE/FREEPDB1`; not `SYS_CONTEXT('USERENV','DB_NAME')`, which inside a PDB returns the PDB's own name; DB2: `CURRENT SERVER` (the database's actual name, not the alias a connection string uses). Every instance of one RAC or pureScale database reports the same value.
 
@@ -123,7 +117,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 - **On a conflict, which tenant gets the partition is not defined.** The rule still evaluates, but which row `topk` keeps is not guaranteed; `PartitionOwnerConflict` names the partition. The same value written twice is refused when the config is read, so a conflict only comes from exporter replicas reading different versions or clusters whose configs differ.
 - **Declarations must agree across clusters; one name in two clusters means one database.** The declaration is one per tenant; clusters sending different contents are the conflict above. If the owner has a database of one name in each of two clusters, one declaration moves both; for Oracle, the two DBIDs fire `PartitionOwnerDatabaseAmbiguous`.
 - **The declarations must be visible where the recording rules are evaluated.** With tiered rule evaluation, a Prometheus evaluating recording rules at the edge must also scrape (or receive by federation) `da_partition_owner`, the same requirement as for threshold series.
-- **Not to be combined with the interim `metric_relabel_configs`.** A series whose `tenant` was already rewritten to the partition tenant at scrape time no longer belongs to the owner, the declaration does not match it, and `PartitionOwnerUnmatched` fires. Remove that relabelling when switching to declarations.
+- **Not to be combined with a `metric_relabel_configs` that rewrites `tenant`.** A series whose `tenant` was already rewritten to the partition tenant at scrape time no longer belongs to the owner, the declaration does not match it, and `PartitionOwnerUnmatched` fires. Remove that relabelling when switching to declarations.
 - **The rules do not pin where `da_partition_owner` comes from.** Like the other threshold-exporter series (`user_threshold`, `user_state_filter`), it is selected by name only, not by scrape job: the platform cannot control which job threshold-exporter is scraped under in every installation. A tenant's own exporter serving a series of that name can, because `tenant` is in the join key, move only its own series, but to any label value, bypassing the "target tenant must be declared" check. This is left for later.
 - **Every partition-level rule carries one more join.** The right side has as many series as there are declarations (at most 500 per owner) times exporter replicas; the evaluation cost grows with the number of declarations, and the raw series are not doubled.
 
@@ -144,9 +138,9 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 - **Regex partition values.** Whether two regexes overlap cannot be decided when the config is read, and an overlap is many-to-many: the rule stops evaluating. A duplicated exact value is refused when the config is read.
 - **`group_left` without reducing the right side.** A duplicated declaration or two replicas briefly disagreeing makes the rule fail to evaluate, and every tenant's tablespace alerts stop together. The cost of the reduction is an undefined result during a conflict, which `PartitionOwnerConflict` signals.
 - **A recording rule producing a parallel series that carries `tenant`.** The rule packs read `tenant` on the raw series; a parallel series does not change which tenant an alert lands on ([ADR-006](./006-tenant-mapping-topologies.en.md), "Alternatives considered").
-- **Writing `tenant` at scrape time.** Holds only if every installation path (the platform's Prometheus, a self-managed one, Prometheus Operator) does it, and the platform cannot verify the config in effect; it remains the interim approach (ADR-006, "Shared instances").
+- **Writing `tenant` at scrape time.** Holds only if every installation path (the platform's Prometheus, a self-managed one, Prometheus Operator) does it, and the platform cannot verify the config in effect; it remains the approach for metrics the partition declarations do not cover (ADR-006, "Shared instances").
 - **One exporter per schema.** The platform's exporter configs read whole-instance views, so every exporter would serve the same numbers: duplicate alerts, multiplied connections.
-- **Judging that a declared database exists by "seen in the last N days".** The platform's Prometheus keeps 7 days on an `emptyDir`, emptied when it is recreated, so the verdict would change with restarts; only the current series are read, and "every database answers" rules an outage out.
+- **Judging that a declared database exists by "seen in the last N days".** The platform's Prometheus keeps 7 days on an `emptyDir`, emptied when it is recreated, so the verdict would change with restarts; only the current series are read, and an exporter or database that is down is excluded by what was seen within the last hour (decision 4).
 
 ## Where it is implemented
 

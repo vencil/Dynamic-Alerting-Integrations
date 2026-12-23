@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-03
-updated_at: 2026-12-14
+updated_at: 2026-12-22
 ---
 
 # ADR-040: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶
@@ -18,13 +18,7 @@ updated_at: 2026-12-14
 
 ## 狀態
 
-✅ **Accepted**（2026-12-03）。第一版涵蓋 Oracle 與 DB2 的 tablespace 使用率。
-
-修訂（2026-12-06）：每個擁有者最多宣告 500 筆，超過時整個值不送出。
-
-修訂（2026-12-06）：DB2 沒有上限的 tablespace 也送出使用率，可以交出去（見「後果與已知限制」）。
-
-修訂（2026-12-14）：分區改以資料庫為單位。宣告寫資料庫名稱 `db_name`（由 exporter 的查詢從資料庫本身讀出），不再寫抓取位址 `instance`；宣告對不上的告警改為四條（決策 4）。
+**Accepted**（2026-12-03）
 
 ## 決策
 
@@ -33,7 +27,7 @@ updated_at: 2026-12-14
 這裡的用語：
 
 - **資料庫擁有者**：抓這個資料庫的 exporter 序列原本就歸屬的租戶，也就是抓取設定依 namespace 寫進 `tenant` 的那一個（[ADR-006](./006-tenant-mapping-topologies.md) 的 1:1／N:1）。
-- **分區**：帶在指標 label 上、能分給不同租戶的資料範圍。目前只有 `tablespace`。
+- **分區**：帶在指標 label 上、能分給不同租戶的資料範圍。目前只有 `tablespace`，涵蓋 Oracle 與 DB2 的 tablespace 使用率。
 - **分區租戶**：資料放在某個分區裡、要收到這個分區告警的租戶。
 - **資料庫名稱（`db_name`）**：平台附的 exporter 查詢設定（`rule-packs/exporters/oracle.yaml`、`db2.yaml`）在 tablespace 查詢的 SQL 裡讀出、送成 label 的值。Oracle 是 `v$database.name`，即資料庫的 `DB_NAME`（在 PDB，也就是 Oracle 的可插拔資料庫裡，是裝著它的容器資料庫的名稱），連到 PDB 時再接上 `/` 與 PDB 名稱，例如 `FREE/FREEPDB1`；不用 `SYS_CONTEXT('USERENV','DB_NAME')`，它在 PDB 裡回的是 PDB 自己的名字；DB2 是 `CURRENT SERVER`（實際的資料庫名，不是連線字串用的別名）。同一個 RAC 或 pureScale 資料庫的每台 instance 回報同一個值。
 
@@ -129,7 +123,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 - **衝突時哪個租戶拿到分區沒有定義。** 規則照樣評估，`topk` 選中哪一列不保證；`PartitionOwnerConflict` 會點名這個分區。同一個值寫兩次在讀設定時就被擋，所以衝突只會來自 exporter 副本讀到不同版本，或各叢集的設定內容不同。
 - **各叢集的宣告要一致；同一個名稱在兩個叢集指的是同一個資料庫。** 宣告是租戶一份，各叢集送上來的內容不同時就是上一項的衝突。擁有者在兩個叢集各有一個同名資料庫時，一筆宣告兩邊都會移轉；Oracle 的兩個 DBID 會讓 `PartitionOwnerDatabaseAmbiguous` 響。
 - **宣告要在 recording rule 評估的地方看得到。** 規則分層部署、在邊緣叢集評估 recording rule 時，那台 Prometheus 必須也抓得到（或 federate 到）`da_partition_owner`，條件與閾值序列相同。
-- **與暫行的 `metric_relabel_configs` 不並用。** 已經在抓取時把 `tenant` 改成分區租戶的序列不再屬於擁有者，宣告對不上，`PartitionOwnerUnmatched` 會響。改用宣告時，先拿掉那段 relabel。
+- **不與改寫 `tenant` 的 `metric_relabel_configs` 並用。** 已經在抓取時把 `tenant` 改成分區租戶的序列不再屬於擁有者，宣告對不上，`PartitionOwnerUnmatched` 會響。改用宣告時，先拿掉那段 relabel。
 - **規則不限定 `da_partition_owner` 的來源。** 與 `user_threshold`、`user_state_filter` 這些 threshold-exporter 序列一樣，規則只以名稱選它，不限定抓取 job：平台無法控制每一種安裝方式下 threshold-exporter 用什麼 job 被抓。租戶自己的 exporter 若送出同名序列，因為 join 的鍵含 `tenant`，它只能移動自己名下的序列，但可以移給任意的 label 值，繞過「目標租戶必須已宣告」的檢查。這點留待之後處理。
 - **每條分區層級的規則多一段 join。** 右側的序列數等於宣告的筆數（每個擁有者最多 500 筆）乘上 exporter 副本數，評估成本隨宣告數成長，不隨原始序列數加倍。
 
@@ -150,9 +144,9 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 - **分區值用正則。** 兩筆正則是否重疊，讀設定時判斷不了，重疊就是多對多，規則停止評估。精確值的重複在讀設定時就能擋下。
 - **右側不收斂，直接 `group_left`。** 宣告重複或兩個副本短暫不一致時，規則評估失敗，所有租戶的 tablespace 告警一起停掉。收斂的代價是衝突時結果不確定，由 `PartitionOwnerConflict` 補上訊號。
 - **用 recording rule 產生帶 `tenant` 的平行序列。** 規則包讀的是原始序列上的 `tenant`，平行序列不會改變告警落在哪個租戶（[ADR-006](./006-tenant-mapping-topologies.md)「考慮過的替代方案」）。
-- **在抓取時寫 `tenant`。** 要每一種安裝方式（平台附的 Prometheus、自建的、Prometheus Operator）都照做才成立，平台也驗不到實際生效的設定；仍是支援之前的暫行做法（ADR-006「共用實例」）。
+- **在抓取時寫 `tenant`。** 要每一種安裝方式（平台附的 Prometheus、自建的、Prometheus Operator）都照做才成立，平台也驗不到實際生效的設定；分區宣告不涵蓋的指標仍用這個做法（ADR-006「共用實例」）。
 - **每個 schema 各跑一個 exporter。** 平台附的 exporter 設定讀整台實例的視圖，每個 exporter 都送同一份數字：告警重複、連線倍增。
-- **以「最近 N 天內出現過」判斷宣告的資料庫存在。** 平台附的 Prometheus 保留 7 天、資料放在 `emptyDir`，重建就清空，判斷結果會隨重啟改變；改成只看當下序列，再以「資料庫都在回應」排除停機。
+- **以「最近 N 天內出現過」判斷宣告的資料庫存在。** 平台附的 Prometheus 保留 7 天、資料放在 `emptyDir`，重建就清空，判斷結果會隨重啟改變；所以只看當下序列，停機的 exporter 或資料庫再以一小時內的紀錄排除（決策 4）。
 
 ## 實作位置
 

@@ -3,7 +3,7 @@
 #
 # Alerts join no metadata (#3483): runbook/owner/tier are annotations read with
 # the canonical query template, so a tenant without tenant_metadata_info (an
-# onboarding tenant) can never be dropped by a join (the ADR-024 "onboarding
+# onboarding tenant) can never be dropped by a join (the ADR-102 "onboarding
 # vacuum" this file was written for). Representative of all packs:
 #   - redis-a: metadata present  → fires, annotations carry runbook/owner/tier.
 #   - redis-b: NO metadata (onboarding) → still fires, those annotations empty.

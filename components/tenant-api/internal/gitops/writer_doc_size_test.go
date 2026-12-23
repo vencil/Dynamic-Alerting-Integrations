@@ -34,7 +34,7 @@ import (
 // (duplicate mapping key) — so every test using it would have failed for a
 // reason that was not the size gate, and a counterfactual that moved the gate
 // after the parse looked like it killed four tests when it should kill one.
-// Version-labelled metric keys (ADR-024) are the natural way to get many
+// Version-labelled metric keys (ADR-102) are the natural way to get many
 // distinct keys that all resolve against the platform defaults, so a document
 // built here is one the validator would ACCEPT if the gate were removed.
 func oversizeDoc(t *testing.T, tenantID string) string {

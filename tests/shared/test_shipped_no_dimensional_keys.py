@@ -7,7 +7,7 @@ and `disable` on it only stops that one row from being served, never silencing
 the one dimension. Which (base, label) pairs a pack does read per label is
 the threshold registry's `dimensions` (pinned to the packs by
 test_dimension_registry.py, #3475) — today `version` on container cpu/memory
-(ADR-024). A shipped example of any other dimensional key teaches a behaviour
+(ADR-102). A shipped example of any other dimensional key teaches a behaviour
 the platform does not have, so the shipped conf.d trees and the rule-pack
 headers carry none. When a pack starts reading a dimension, the registry
 declares it and this test follows — nothing to edit here.
