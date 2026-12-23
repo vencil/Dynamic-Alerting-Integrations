@@ -310,7 +310,7 @@ groups:
       # da_cluster 的 (tenant, pack)，所以左手邊沒有 da_cluster 的列（Prometheus 自己
       # 抓的，說不出是哪個叢集）只要該 kind 有任何一個叢集的宣告就算宣告過。於是
       # 「宣告 mariadb@east、mariadb 卻在 west 回應」對 west 指名（promtool L9）。
-      # 守門 `and on(tenant) tenant_metadata_info`（leftouterjoin-enrichment 只准它出現在
+      # 守門 `and on(tenant) tenant_metadata_info`（metadata-annotations 只准它出現在
       # and／unless 的右側）：threshold-exporter 自己掛了時 tenant_expected_exporter 整個
       # 消失，若不守門每個租戶都會被當成「沒宣告」齊響（promtool U3）；以 tenant 配對，
       # 退租租戶（conf.d 與 exporter 一起移除，左手邊的回看還記得它）也被濾掉（promtool

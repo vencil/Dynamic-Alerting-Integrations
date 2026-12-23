@@ -3645,7 +3645,7 @@ da-tools federation-check <target> [options]
 |--------|-------------|---------|
 | `--prometheus <URL>` | Prometheus URL (central for e2e, or target for edge/central) | `http://localhost:9090` |
 | `--edge-urls <URLS>` | Comma-separated edge Prometheus URLs (required for e2e mode) | (none) |
-| `--edge-rules <DIR>` | The `edge-rules/` directory `rule-pack-split` wrote without `--operator` (e2e mode only): every edge must have all its recording rules loaded and evaluating without error, and no `absence` verdict of an older pack, else `edge_rules_loaded` fails | (none) |
+| `--edge-rules <DIR>` | The `edge-rules/` directory `rule-pack-split` wrote without `--operator` (e2e mode only): every edge must have all its recording rules loaded and evaluating without error, and no `absence` verdict of an older pack, else `edge_rules_loaded` fails. Rules are compared by name, not by expression | (none) |
 | `--json` | JSON structured output (for CI) | false |
 
 **Three-Mode Checks**
@@ -3669,7 +3669,7 @@ da-tools federation-check central --prometheus http://central:9090 --json
 
 | Code | Description |
 |------|-------------|
-| `0` | All checks passed |
+| `0` | No check failed; a `warn` (a rule not evaluated yet, or one that could not be judged) does not change the exit code, so automation that switches central should require every `checks[].status` in `--json` to be `pass` |
 | `1` | One or more checks failed |
 | `2` | Caller error: `e2e` without `--edge-urls`, a target other than edge / central / e2e; edge / central Prometheus unreachable, a config / query / rules API call failed, a query answered in the wrong shape, or a count that is not a finite number (the check is still listed as FAIL, but the exit code is 2, not 1). Every query counts: the central fallback query (no cluster label) used to read a failure as "none found", exit code 1; a failed recording-rules or e2e cross-cluster query used to produce no check; an edge config API answer with `status: error` or no `data.yaml` used to read as "no external_labels", exit code 1; a central alert-rules answer with `status: error` or no `groups` used to read as "0 alert rules" (warn, exit code 0) ([#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)). `/federate` is a probe: not reaching it stays a warn and does not change the exit code |
 

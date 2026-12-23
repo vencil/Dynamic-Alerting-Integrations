@@ -169,17 +169,7 @@ scrape_configs:
 
 邊緣叢集只需部署對應的 exporter，不需要 threshold-exporter：
 
-| 類型 | Exporter | 關鍵指標前綴 |
-|------|----------|-------------|
-| PostgreSQL | postgres_exporter | `pg_*` |
-| MariaDB/MySQL | mysqld_exporter | `mysql_*` |
-| Redis | redis_exporter | `redis_*` |
-| MongoDB | mongodb_exporter | `mongodb_*` |
-| Oracle | query-exporter（`rule-packs/exporters/oracle.yaml`） | `oracledb_*`、`query_interval`／`query_timestamp`／`queries_total` |
-| DB2 | query-exporter（`rule-packs/exporters/db2.yaml`） | `db2_*`、`query_interval`／`query_timestamp`／`queries_total` |
-| ClickHouse | 內建 /metrics | `ClickHouse*` |
-| Kafka | kafka_exporter | `kafka_*` |
-| RabbitMQ | 內建 rabbitmq_prometheus plugin | `rabbitmq_*` |
+每個 pack 用哪個 exporter、它的文件在哪，見 [Rule Packs 的 exporter 表](../rule-packs/README.md#exporter-文件連結)。Oracle 與 DB2 用 query-exporter，查詢在 `rule-packs/exporters/oracle.yaml`、`rule-packs/exporters/db2.yaml`。
 
 > RabbitMQ 另外要在 `rabbitmq.conf` 開 `prometheus.return_per_object_metrics = true`：沒開時 plugin 把佇列指標加總成節點一條，佇列類規則沒有資料。
 
@@ -560,7 +550,7 @@ Kubernetes pack 的錄製規則只讀 conf.d 宣告的租戶的 namespace：它�
 | 邊緣載入的 pack | 要從中央拉 | 沒拉的後果 |
 |---|---|---|
 | kubernetes | `tenant_metadata_info` | 該叢集的 Kubernetes 告警都不會響 |
-| custom-alerts | `user_threshold`、`user_state_filter` | 自訂告警沒有閾值可比，都不會響；只缺 `user_state_filter` 時，維護中的租戶仍會收到自訂告警 |
+| custom-alerts | `user_threshold`、`user_state_filter` | 自訂告警沒有閾值可比，都不會響；只缺 `user_state_filter` 時，維護中的租戶仍會收到自訂告警。`absence` 除外：它由中央判定，不受影響 |
 | oracle、db2 | `da_partition_owner` | 共用資料庫裡已交給別的租戶的 tablespace，仍算在擁有者頭上（沒有租戶宣告 `_partition_owners` 時不受影響） |
 
 ```yaml
@@ -596,7 +586,7 @@ scrape_configs:
 
 1. **拆分**：`da-tools rule-pack-split` 產出 edge/central YAML
 2. **邊緣部署**：將 `edge-rules/*.yaml` 部署到各邊緣叢集的 Prometheus（ConfigMap 或 PrometheusRule CRD）
-3. **Federation/Remote-Write**：確保邊緣 recording rule 結果可被中央叢集接收；每個邊緣從中央拉 §8.4 的序列，中央拉邊緣時排除它們
+3. **Federation/Remote-Write**：確保邊緣 recording rule 結果可被中央叢集接收；每個邊緣從中央拉 §8.4 的序列，中央拉邊緣時排除它們；走 remote-write 的，在邊緣的 `write_relabel_configs` 以 `action: drop` 排除同一組名字
 4. **中央部署**：將 `central-rules/*.yaml` 部署到中央 Prometheus，搭配 threshold-exporter；平台 pack（`rule-pack-platform.yaml`）不拆分，照原樣留在中央
 5. **驗證**：`da-tools federation-check e2e` 確認端對端告警流程
 
@@ -609,9 +599,9 @@ scrape_configs:
 3. 執行 `da-tools federation-check e2e --edge-rules split-output/edge-rules/ …`，確認每台邊緣的 `edge_rules_loaded` 與 `edge_central_inputs` 各項都是 pass
 4. 全部邊緣就緒後切換中央：
    - 走 federation：同一次變更裡把中央的 Rule Pack 換成 `central-rules/`（Part 2+3，平台 pack 照舊保留），並把 `match[]` 換成 §8.4 的版本
-   - 走 remote-write：先逐台邊緣解除錄製結果的排除，全部完成後再換中央的 Rule Pack。解除到換完之間同一條告警可能響兩次；順序相反時，還沒解除的叢集沒有告警
+   - 走 remote-write：先逐台邊緣解除錄製結果的排除（§8.4 的序列繼續排除）。在中央查 `count by(cluster) ({__name__=~"tenant:.+|custom:present:.+", cluster!=""})`，每台邊緣的 `cluster` 都出現後再換中央的 Rule Pack；還沒送到就換，只在那個叢集執行的租戶會收到 `absence` 誤報，其他告警則不會響。解除到換完之間同一條告警可能響兩次；順序相反時，還沒解除的叢集沒有告警
 
-切換時錄製結果改由邊緣送來，標籤與中央自己算的不同（例如多了 federation job 的 `job`），正在觸發的告警因此會先解除，再重新等一次 `for:`（內建告警多數是 5 分鐘）才觸發。請在沒有進行中事故的時段切換。要退回時，把中央的 Rule Pack 與第 1 步的排除一起換回；只換回 Rule Pack 會響兩次。
+切換時錄製結果改由邊緣送來，標籤與中央自己算的不同（例如多了 federation job 的 `job`），正在觸發的告警因此會先解除，再重新等一次 `for:`（內建告警多數是 5 分鐘）才觸發。請在沒有進行中事故、也沒有人正在改 `_partition_owners` 的時段切換。要退回時，把中央的 Rule Pack 與第 1 步的排除一起換回；只換回 Rule Pack 會響兩次。
 
 ## 相關資源
 

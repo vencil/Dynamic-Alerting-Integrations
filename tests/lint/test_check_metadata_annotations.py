@@ -1,4 +1,4 @@
-"""Tests for check_leftouterjoin_enrichment.py — metadata through annotations only (#3483).
+"""Tests for check_metadata_annotations.py — metadata through annotations only (#3483).
 
 Pinned contracts
 ----------------
@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 
 
-import check_leftouterjoin_enrichment as lint  # noqa: E402
+import check_metadata_annotations as lint  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[2]
 _OLD_RHS = "topk by(tenant) (1, max by(tenant, runbook_url, owner, tier) (tenant_metadata_info))"
@@ -230,5 +230,5 @@ def test_the_compiled_custom_alert_pack_carries_the_canonical_templates():
 # --- 4. live -----------------------------------------------------------------
 
 def test_live_repo_rule_packs_are_clean(da_read_env, capsys, monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["check_leftouterjoin_enrichment.py", "--ci"])
+    monkeypatch.setattr(sys, "argv", ["check_metadata_annotations.py", "--ci"])
     assert lint.main() == 0, capsys.readouterr()

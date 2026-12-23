@@ -759,6 +759,18 @@ class TestEdgeCentralInputs:
         assert "r0" in by["edge_central_inputs/unread_rules"]["detail"]
         assert by["edge_central_inputs/tenant_metadata_info"]["status"] == "fail"
 
+    @pytest.mark.parametrize("expr", [
+        'max by(tenant) ({__name__=~"tenant_metadata_info|user_threshold"})',
+        'count by(__name__) ({__name__=~".+"})'])
+    def test_a_series_selected_by_a_name_pattern_is_not_read_as_none_needed(self, expr):
+        by = {c["check"]: c for c in self._run([expr], {})}
+        assert by["edge_central_inputs/unread_rules"]["status"] == "warn"
+        assert "r0" in by["edge_central_inputs/unread_rules"]["detail"]
+
+    def test_a_name_pattern_that_selects_no_central_series_is_judged(self):
+        [c] = self._run(['sum by(tenant) ({__name__=~"mysql_.+"})'], {})
+        assert (c["check"], c["status"]) == ("edge_central_inputs", "pass")
+
     def test_edge_rules_not_loaded_are_named(self):
         rows = {("central", "tenant_metadata_info"): ["db-a"], ("edge", "tenant_metadata_info"): ["db-a"]}
 
@@ -777,6 +789,18 @@ class TestEdgeCentralInputs:
         old = "custom:absence__hb__absent__w10m__for1m:critical:core"
         c = fc._judge_edge_rules_loaded([{"name": n, "health": "ok"} for n in ("r0", old)], {"r0"})
         assert c["status"] == "fail" and old in c["detail"]
+        c = fc._judge_edge_rules_loaded([{"name": old, "health": "ok"}], {old})
+        assert c["status"] == "fail", "a directory split from the older pack excuses nothing"
+
+    def test_edge_rules_of_an_older_pack_are_refused(self, tmp_path, capsys):
+        (tmp_path / "rule-pack-custom-alerts.yaml").write_text(
+            "groups:\n- name: x\n  rules:\n"
+            "  - {record: 'custom:absence__hb__absent__w10m__for1m:critical:core', expr: x}\n",
+            encoding="utf-8")
+        with patch("sys.argv", ["federation_check.py", "e2e", "--edge-urls", "http://e:9090",
+                                "--edge-rules", str(tmp_path)]), pytest.raises(SystemExit) as exc:
+            fc.main()
+        assert exc.value.code == 2 and "recompile" in capsys.readouterr().err
 
     def test_edge_rules_without_a_recording_rule_is_refused(self, tmp_path, capsys):
         (tmp_path / "rule-pack-x.yaml").write_text("groups: []\n", encoding="utf-8")

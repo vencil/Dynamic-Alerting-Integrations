@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """Tenant metadata reaches alerts through annotations only, never a join (#3483).
 
-The file keeps its historical name (it was introduced as the left-outer-join
-enrichment lint); its contract changed with #3483.
-
 WHY: tenant metadata (runbook_url, owner, tier — `tenant_metadata_info`, served
 by every threshold-exporter replica) used to be joined into each alert with
 `* on(tenant) group_left(runbook_url, owner, tier) …`, which made the metadata
@@ -49,13 +46,13 @@ Prometheus' rule loader reads it, ADR-203 §12:
 
 METADATA_LABELS is pinned to the exporter's own label list, and
 METADATA_QUERY to the Go custom-alert compiler's `metadataQuery`, by
-tests/lint/test_check_leftouterjoin_enrichment.py.
+tests/lint/test_check_metadata_annotations.py.
 
 Exit codes: 0 ok / 1 violation (--ci) / 2 caller error.
 
 Usage:
-    python scripts/tools/lint/check_leftouterjoin_enrichment.py        # report
-    python scripts/tools/lint/check_leftouterjoin_enrichment.py --ci   # exit 1
+    python scripts/tools/lint/check_metadata_annotations.py        # report
+    python scripts/tools/lint/check_metadata_annotations.py --ci   # exit 1
 """
 from __future__ import annotations
 

@@ -647,7 +647,7 @@ A: 不需要。如果你啟用了 `--web.enable-lifecycle`，`curl -X POST /-/re
 A: 可以，你只需加入你需要的；選用的規則包設 `optional: true`，未掛載不會影響 Prometheus。liveness、operational、platform 三個是必載的，請一律掛上且不設 `optional`：少了它們，Silent Mode 與租戶 exporter 存活告警會無聲消失。
 
 **Q: kube-state-metrics 與 cAdvisor 抓了整個叢集，要先限縮到租戶的 namespace 嗎？**
-A: 判定結果一樣，差別在查詢成本。Kubernetes 規則包只取租戶的 namespace，但 Prometheus 要先讀出全部序列才能篩。以 50 個租戶、每 Pod 兩個容器、單機量測，整包錄製規則評估一輪（預設每 15 秒一次）的時間是：只抓租戶 0.04 秒；多 1,000 個其他 Pod 0.26 秒；5,000 個 1.7 秒；10,000 個 3.5 秒。其他 Pod 有數千個時，建議在抓取端以 `keep` 只留租戶的 namespace。
+A: 判定結果一樣，差別在查詢成本。Kubernetes 規則包只取租戶的 namespace，但 Prometheus 要先讀出全部序列才能篩。以 50 個租戶、每 Pod 兩個容器、單機量測，整包錄製規則評估一輪（預設每 15 秒一次）的時間是：只抓租戶 0.04 秒；多 1,000 個其他 Pod 0.26 秒；5,000 個 1.7 秒；10,000 個 3.5 秒。其他 Pod 有數千個時，建議在抓取端只留租戶的 namespace。沒有 `namespace` 標籤的序列（`kube_node_*` 等）要保留：規則包用它們當 CPU 分母與判斷節點狀態，單純以 `keep` 比對 `namespace` 會把它們一起丟掉。
 
 **Q: 我現有的 alerting rule 會衝突嗎？**
 A: 不會。動態閾值規則包使用獨立的指標命名空間（`user_threshold`、`user_state_filter`、`tenant:*` recording rules），不會與你現有的規則衝突。但建議在 Shadow Monitoring 階段（參考 [Shadow Monitoring SOP](../shadow-monitoring-sop.md)）雙軌並行一段時間再切換。

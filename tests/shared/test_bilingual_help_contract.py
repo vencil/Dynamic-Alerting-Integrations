@@ -237,7 +237,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_jsx_loader_compat.py": _R_LINT,
     "check_k8s_manifests.py": _R_LINT,
     "check_ksm_version_allowlist.py": _R_LINT,
-    "check_leftouterjoin_enrichment.py": _R_LINT,
+    "check_metadata_annotations.py": _R_LINT,
     "check_lint_toolchain_fit.py": _R_LINT,
     "check_log_egress_policy.py": _R_LINT,
     "check_md_yaml_drift.py": _R_LINT,

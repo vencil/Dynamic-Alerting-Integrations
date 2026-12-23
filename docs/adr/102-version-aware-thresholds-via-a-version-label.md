@@ -109,7 +109,7 @@ cAdvisor（kubelet 內建的容器指標來源）的 CPU 指標不帶版本。ku
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
 ```
 
-理由是告警身分要穩定：exporter 的幾個副本各自重新載入設定，租戶改 metadata 後的一兩分鐘內送出的值可能不同。join 進 label 的話，告警的 label 會在兩個值之間跳動，`for:`（條件要持續多久才觸發）就重新計時。放在 annotation，最多只是顯示到其中一個副本的值；租戶沒有 metadata 時顯示空字串，告警照常觸發。寫法由 `check_leftouterjoin_enrichment.py` 鎖定，細節見 [HA 設計](../design/high-availability.md) 的 4.3 節。
+理由是告警身分要穩定：exporter 的幾個副本各自重新載入設定，租戶改 metadata 後的一兩分鐘內送出的值可能不同。join 進 label 的話，告警的 label 會在兩個值之間跳動，`for:`（條件要持續多久才觸發）就重新計時。放在 annotation，最多只是顯示到其中一個副本的值；租戶沒有 metadata 時顯示空字串，告警照常觸發。寫法由 `check_metadata_annotations.py` 鎖定，細節見 [HA 設計](../design/high-availability.md) 的 4.3 節。
 
 ### 3. 部署前提：kube-state-metrics 要開 Pod 標籤
 

@@ -30,8 +30,8 @@ import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads 
 import _lib_pack_catalog  # noqa: E402  (required packs are not optional)
 from validate_docs_versions import count_rule_packs  # noqa: E402
 # The metadata annotation templates' one spelling (#3483): the example below must
-# match what check_leftouterjoin_enrichment enforces on the real packs.
-from check_leftouterjoin_enrichment import METADATA_ANNOTATIONS  # noqa: E402
+# match what check_metadata_annotations enforces on the real packs.
+from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
 from _lib_versions import read_platform_version  # noqa: E402  (#4251: frontmatter version)
 
 # Repo root = FOUR parents up (scripts/tools/dx/<file> → dx → tools → scripts →
@@ -237,7 +237,7 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     lines.append("")
     lines.append("### Dynamic Runbook Injection")
     lines.append("")
-    lines.append("租戶 metadata（runbook_url、owner、tier）來自 threshold-exporter 依租戶 `_metadata` 輸出的 `tenant_metadata_info`（值永遠為 1）。告警**不 join** 這個指標，而是在 annotations 裡用上面那個查詢樣板讀出來（`check_leftouterjoin_enrichment.py` 鎖定唯一寫法，並擋下任何 metadata join）。租戶沒有 `_metadata` 時樣板輸出空字串，告警照常觸發。")
+    lines.append("租戶 metadata（runbook_url、owner、tier）來自 threshold-exporter 依租戶 `_metadata` 輸出的 `tenant_metadata_info`（值永遠為 1）。告警**不 join** 這個指標，而是在 annotations 裡用上面那個查詢樣板讀出來（`check_metadata_annotations.py` 鎖定唯一寫法，並擋下任何 metadata join）。租戶沒有 `_metadata` 時樣板輸出空字串，告警照常觸發。")
     lines.append("")
     lines.append("為什麼不 join（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)）：join 會把 metadata 變成告警 label、也就是告警身分的一部分。threshold-exporter 跑多個副本、各自 reload（每隔 reloadInterval 檢查、ConfigMap 由各節點 kubelet 各自同步），改 metadata 後一兩分鐘內兩個副本會送出不同的值；join 每次評估可能挑到不同的那筆（VictoriaMetrics 的 `topk` 平手時就會），label 一變告警身分就變、`for:` 重來，該租戶在空窗內不觸發。放在 annotation 裡，空窗內頂多顯示其中一個副本的值，告警身分與觸發都不受影響。")
     lines.append("")
@@ -245,15 +245,16 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     lines.append("")
     lines.append("## Exporter 文件連結")
     lines.append("")
-    lines.append("- **mysqld_exporter**: https://github.com/prometheus/mysqld_exporter")
-    lines.append("- **redis_exporter**: https://github.com/oliver006/redis_exporter")
-    lines.append("- **mongodb_exporter**: https://github.com/percona/mongodb_exporter")
-    lines.append("- **elasticsearch_exporter**: https://github.com/prometheus-community/elasticsearch_exporter")
-    lines.append("- **query-exporter** (Oracle, DB2; queries in `exporters/oracle.yaml`, `exporters/db2.yaml`): https://github.com/albertodonato/query-exporter")
-    lines.append("- **ClickHouse 內建 /metrics**：沒有獨立 exporter（本 pack 讀的指標名不是 clickhouse_exporter 的）")
-    lines.append("- **kafka_exporter**: https://github.com/danielqsj/kafka-exporter")
-    lines.append("- **RabbitMQ 內建 rabbitmq_prometheus plugin**：沒有獨立 exporter，需開 `prometheus.return_per_object_metrics = true`（kbudde/rabbitmq_exporter 已 EOL，不支援）")
-    lines.append("- **kube-state-metrics**: https://github.com/kubernetes/kube-state-metrics")
+    lines.append("| Rule Pack | Exporter |")
+    lines.append("|-----------|----------|")
+    for pack in _lib_pack_catalog.load_pack_catalog()["packs"].values():
+        if pack["exporter_docs"]:
+            links = "、".join(f"[{name}]({url})" for name, url in pack["exporter_docs"].items())
+            lines.append(f"| {pack['label']} | {links} |")
+    lines.append("")
+    lines.append("- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。")
+    lines.append("- **ClickHouse**：內建 /metrics，沒有獨立 exporter（本 pack 讀的指標名不是 clickhouse_exporter 的）。")
+    lines.append("- **RabbitMQ**：內建 plugin，沒有獨立 exporter，需開 `prometheus.return_per_object_metrics = true`（kbudde/rabbitmq_exporter 已 EOL，不支援）。")
 
     return "\n".join(lines) + "\n"
 

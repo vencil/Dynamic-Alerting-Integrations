@@ -226,8 +226,8 @@ function initialFormState(initialValue) {
   for (const field of ['reduce', 'measure', 'instances']) {
     if (!base[field]) base[field] = contractDefault(recipe, field);
   }
-  // Stored unquoted (min_base: 100) it is a number, which the exporter reads;
-  // the field and what is written back are text.
+  // Stored unquoted (min_base: 100) it is a number here, as it is in the
+  // exporter before it takes the text; the field and what is written back are text.
   if (typeof base.min_base === 'number') base.min_base = String(base.min_base);
   const text = thresholdScalarText(base.threshold);
   if (text === null) return base;

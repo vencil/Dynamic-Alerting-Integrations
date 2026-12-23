@@ -477,8 +477,8 @@ export default function RecipeBuilder(props) {
 
   // What a choice changes, under the select that makes it.
   const NOTES = {
-    instances: t('per_instance_any：任一個實例越過門檻就觸發；tenant_total：先把整個租戶加總再比較。',
-      'per_instance_any: fires when any one instance crosses; tenant_total: the tenant is summed, then compared.'),
+    instances: t('per_instance_any：任一個實例越過門檻就觸發；tenant_total：先加總再比較，有 group_by 時各組分開加總，沒有就是整個租戶。',
+      'per_instance_any: fires when any one instance crosses; tenant_total: summed, then compared - per group when group_by is set, otherwise over the whole tenant.'),
     measure: t('delta：與視窗前相差多少，單位同指標；percent：變化的比例，門檻寫分數（-0.3 為下降 30%）。',
       'delta: the difference from the value a window ago, in the metric\'s unit; percent: the change as a fraction (-0.3 = dropped 30%).'),
     reduce: t('last：讀當下的值，視窗不影響判斷；avg／max／min：取視窗內的平均、最大、最小值。',

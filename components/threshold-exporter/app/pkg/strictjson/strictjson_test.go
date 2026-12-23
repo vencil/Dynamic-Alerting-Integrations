@@ -241,15 +241,11 @@ type embT struct {
 	embA
 	embC
 }
-type embTwin1 struct {
-	Z string `json:"z"`
-}
-type embTwin2 struct {
-	Z string `json:"z"`
-}
+type embTwin1 struct{ Z string }
+type embTwin2 struct{ Z string }
 type embAmbiguous struct {
 	embTwin1
-	embTwin2 //nolint:govet // the repeated "z" is the ambiguity under test
+	embTwin2 // Z a second time, at the same depth: the ambiguity under test
 }
 
 // Field names resolve as encoding/json's do: the shallower embedded field
@@ -265,9 +261,9 @@ func TestDecode_EmbeddedPrecedence(t *testing.T) {
 		t.Errorf("shallower field: Decode = %v, want a refusal at $.X.Y", err)
 	}
 	var amb embAmbiguous
-	err = Decode([]byte(`{"z":"v"}`), &amb)
-	if !errors.As(err, &se) || se.Path != "$.z" {
-		t.Errorf("ambiguous name: Decode = %v, want a refusal at $.z", err)
+	err = Decode([]byte(`{"Z":"v"}`), &amb)
+	if !errors.As(err, &se) || se.Path != "$.Z" {
+		t.Errorf("ambiguous name: Decode = %v, want a refusal at $.Z", err)
 	}
 }
 

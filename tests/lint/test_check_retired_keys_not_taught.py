@@ -64,6 +64,7 @@ packs:
     label: ZZ
     category: database
     exporter_short: zz_exporter
+    exporter_docs: {zz_exporter: 'https://example.com/zz'}
 """
 
 
