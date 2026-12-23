@@ -117,7 +117,7 @@ With several instances both readings are reasonable, and they give opposite answ
   - **Not taken**: a range equal to `window` compares "this period's average against the last", a different alert; a fixed fraction of `window` is a hard-coded number with no precedent.
   - **Reopen when**: tenants report false alarms `for` does not hold off, or extending coverage meets a change alert on a gauge that keeps oscillating.
 - **The counter check reads only the name suffix**, as in `gauge_ratio`: a counter that does not follow the naming convention is not caught. Counters use `rate`; there is no `increase` mode in the first version.
-- **The portal's recipe-builder has no `measure`, `min_base` or `instances` field**: a new declaration takes the defaults `delta` and `tenant_total`; editing an existing one keeps the stored values, and the summary describes the stored `measure`. `window` offers only the enum, and the form does not submit while `for` is not shorter than `window`. The would-fire preview answers `supported: false` for `change`, as for `ratio`.
+- **No would-fire preview yet**: the portal's recipe-builder takes every parameter of this recipe but `selectors`, `selectors_re` and `group_by`; the preview answers `supported: false` for `change`, as for `ratio`.
 - **Existing rules are unaffected**: the new recipe's recipe_id prefix matches no existing ID, and every existing recipe compiles to the same rules as before.
 
 ## Alternatives considered

@@ -390,7 +390,9 @@ def render_portal_enums(c, g):
         "op": c["op"]["enum"],
         "opDefault": c["op"]["default"],
         "eqRecipes": c["op"]["eq_recipes"],
+        "reduce": c["reduce"]["enum"],
         "reduceDefault": c["reduce"]["default"],
+        "instances": c["instances"]["enum"],
         "horizon": c["horizon"]["enum"],
         "for": c["for"]["enum"],
         "forDefault": c["for"]["default"],
@@ -412,6 +414,7 @@ def render_portal_enums(c, g):
         "baseRequired": c["base_required"],
         "recipeSpecs": {r["name"]: {"params": r["params"], "required": r["required"],
                                     "groupBy": r["group_by"], "fixedOp": r.get("fixed_op", ""),
+                                    "instancesDefault": r["instances"]["default"],
                                     "refusedMetricSuffixes": r.get("refused_metric_suffixes", [])}
                         for r in c["recipes"]},
         # The windows a recipe with a window_enum takes (change), per recipe.

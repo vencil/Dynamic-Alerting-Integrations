@@ -11,7 +11,8 @@
  *
  * recipeSummary / yamlSnippet read window.__t (English via test-setup.ts).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import ENUMS from '../src/interactive/tools/_common/data/recipe-enums.json';
 import {
   recipeStatus,
   formSupported,
@@ -26,7 +27,8 @@ import {
   recipeRuleError,
   windowOptions,
   windowError,
-  windowFor,
+  formForRecipe, withField,
+  recipeFields,
   FIELDS_BY_RECIPE,
   allRequiredValid,
   recipeSummary,
@@ -156,30 +158,171 @@ describe('opFor', () => {
   });
 });
 
-describe('windowFor (recipe change)', () => {
+describe('formForRecipe (recipe change)', () => {
+  const start = initialFormState();
   it('moves a new change form off the default 5m onto a window it takes', () => {
-    expect(windowFor('change', initialFormState().window)).toBe('15m');
-    expect(windowFor('change', '1h')).toBe('1h');
-    expect(windowFor('threshold', '5m')).toBe('5m');
+    expect(formForRecipe('change', 'threshold', start).window).toBe('15m');
+    expect(formForRecipe('change', 'threshold', { ...start, window: '1h' }).window).toBe('1h');
+    expect(formForRecipe('threshold', 'change', { ...start, window: '30m' }).window).toBe('30m');
+  });
+
+  it('keeps the instance semantic in effect when the two defaults differ, and writes it out', () => {
+    // gauge_ratio without `instances` judges each instance; change's default is the total.
+    const stored = { recipe: 'gauge_ratio', name: 'g', metric: 'used', denominator_metric: 'cap', threshold: '0.9:warning' };
+    const f = initialFormState(stored);
+    expect(f.instances).toBe('per_instance_any');
+    const next = formForRecipe('change', 'gauge_ratio', f, stored);
+    expect(next.instances).toBe('per_instance_any');
+    expect(buildRecipeObject('change', next, stored)).toMatchObject({ recipe: 'change', instances: 'per_instance_any' });
+    const back = initialFormState({ recipe: 'change', name: 'c', metric: 'm', window: '1h', threshold: '1:warning' });
+    expect(formForRecipe('gauge_ratio', 'change', back).instances).toBe('tenant_total');
+  });
+
+  it('opens on the recipe default where the recipe before left nothing chosen', () => {
+    expect(formForRecipe('gauge_ratio', 'threshold', start).instances).toBe('per_instance_any');
+    expect(formForRecipe('change', 'threshold', start).instances).toBe('tenant_total');
+  });
+
+  it('returns to the stored semantic on the way back to the stored recipe', () => {
+    const stored = { recipe: 'gauge_ratio', name: 'g', metric: 'used', denominator_metric: 'cap', threshold: '0.9', instances: 'tenant_total' };
+    const away = formForRecipe('rate', 'gauge_ratio', initialFormState(stored), stored);
+    expect(formForRecipe('gauge_ratio', 'rate', away, stored).instances).toBe('tenant_total');
+  });
+
+  it('a choice survives a detour through recipes that do not take it', () => {
+    const walk = (stored: any, path: string[], edit = (f: any) => f) => {
+      let f = edit(initialFormState(stored)); let at = stored.recipe;
+      for (const next of path) { f = formForRecipe(next, at, f, stored); at = next; }
+      return f;
+    };
+    const ratio = { recipe: 'gauge_ratio', name: 'g', metric: 'u', denominator_metric: 'c', threshold: '0.9' };
+    expect(walk(ratio, ['rate', 'change']).instances).toBe('per_instance_any');
+    expect(walk(ratio, ['rate', 'threshold', 'change']).instances).toBe('per_instance_any');
+    const change = { recipe: 'change', name: 'c', metric: 'm', window: '1h', threshold: '1' };
+    expect(walk(change, ['rate', 'change'], (f) => withField(f, 'instances', 'per_instance_any')).instances).toBe('per_instance_any');
+    // picked by hand over the stored one
+    expect(walk({ ...ratio, instances: 'tenant_total' }, ['threshold', 'gauge_ratio'],
+      (f) => withField(f, 'instances', 'per_instance_any')).instances).toBe('per_instance_any');
+    const threshold = { recipe: 'threshold', name: 't', metric: 'm', window: '5m', threshold: '3', op: '==' };
+    expect({ ...walk(threshold, ['change', 'rate', 'threshold']), kept: undefined }).toEqual(initialFormState(threshold));
+    expect(walk(threshold, ['change'])).toMatchObject({ window: '15m', op: '>' });
+  });
+
+  it('a value set by hand after the detour is not replaced by the one put aside', () => {
+    const threshold = { recipe: 'threshold', name: 't', metric: 'm', window: '5m', threshold: '3' };
+    const onChange = withField(formForRecipe('change', 'threshold', initialFormState(threshold), threshold), 'window', '1h');
+    expect(formForRecipe('threshold', 'change', onChange, threshold).window).toBe('1h');
+  });
+});
+
+describe('reduce, instances, measure and min_base', () => {
+  const change = { name: 'c', metric: 'm', window: '1h', threshold: '-0.3', severity: 'warning', op: '<', for: '1m' };
+  it('are shown where the recipe takes them, min_base with percent only', () => {
+    expect(recipeFields('threshold', initialFormState())).toContain('reduce');
+    expect(recipeFields('rate', initialFormState())).not.toContain('reduce');
+    expect(recipeFields('gauge_ratio', initialFormState())).toContain('instances');
+    expect(recipeFields('change', { measure: 'delta' })).not.toContain('min_base');
+    expect(recipeFields('change', { measure: 'percent' })).toContain('min_base');
+  });
+  it('a min_base typed under percent is not written once measure is delta', () => {
+    const f = { ...initialFormState(), ...change, instances: 'tenant_total', min_base: '100' };
+    expect(buildRecipeObject('change', { ...f, measure: 'percent' }).min_base).toBe('100');
+    const delta = buildRecipeObject('change', { ...f, measure: 'delta' });
+    expect(delta).not.toHaveProperty('min_base');
+    expect(delta.measure).toBe('delta');
+    const stored = { recipe: 'change', ...change, threshold: '-0.3:warning', measure: 'percent', min_base: '100' };
+    expect(buildRecipeObject('change', { ...initialFormState(stored), measure: 'delta' }, stored)).not.toHaveProperty('min_base');
+  });
+  it('gates a min_base the exporter refuses and a value outside its enum', () => {
+    const f = { ...initialFormState(), ...change, measure: 'percent', instances: 'tenant_total' };
+    expect(allRequiredValid('change', { ...f, min_base: '100' })).toBe(true);
+    for (const bad of ['0', '-1', '1e3', '0100']) expect(allRequiredValid('change', { ...f, min_base: bad })).toBe(false);
+    expect(allRequiredValid('change', { ...f, measure: 'rate' })).toBe(false);
+    expect(allRequiredValid('threshold', { ...validThreshold, reduce: 'median' })).toBe(false);
+  });
+  it('an untouched edit of a declaration without them writes none of them', () => {
+    for (const stored of [
+      { recipe: 'threshold', name: 't', metric: 'm', window: '5m', threshold: '1:warning' },
+      { recipe: 'gauge_ratio', name: 'g', metric: 'u', denominator_metric: 'c', threshold: '0.9:warning' },
+      { recipe: 'change', name: 'c', metric: 'm', window: '1h', threshold: '-2:warning', op: '<' },
+    ]) expect(buildRecipeObject(stored.recipe, initialFormState(stored), stored)).toEqual(stored);
+  });
+});
+
+describe('the form covers the recipe contract', () => {
+  // What the form deliberately leaves to the YAML. A field the contract gains
+  // goes into the form or here: left out of both, the user is not told it exists.
+  const YAML_ONLY = ['objective', 'slo_period', 'min_events', 'selectors', 'selectors_re', 'group_by'];
+  const filled: any = {
+    ...initialFormState(), name: 'n', metric: 'm', denominator_metric: 'd', threshold: '0.5', window: '1h', for: '1m',
+  };
+  const formRecipes = ENUMS.recipe.filter(formSupported);
+
+  it('every contract field is in the form or listed as YAML-only', () => {
+    const inForm = new Set(Object.values(FIELDS_BY_RECIPE).flat().filter((f) => f !== 'severity'));
+    expect([...inForm, 'recipe', 'name', ...YAML_ONLY].sort()).toEqual([...ENUMS.fields].sort());
+  });
+
+  it('every form recipe has a summary once it is complete', () => {
+    for (const recipe of formRecipes) {
+      const f = { ...filled, instances: (ENUMS.recipeSpecs as any)[recipe].instancesDefault };
+      expect(recipeSummary(recipe, f), recipe).toBeTruthy();
+    }
+  });
+
+  it('every reduce, instances and measure value has its own words, in both languages', () => {
+    for (const lang of ['en', 'zh']) {
+      vi.stubGlobal('__t', (zh: string, en: string) => (lang === 'zh' ? zh : en));
+      for (const [recipe, field] of [['threshold', 'reduce'], ['change', 'instances'], ['change', 'measure']]) {
+        const values: string[] = (ENUMS as any)[field];
+        const said = values.map((v) => recipeSummary(recipe, { ...filled, instances: 'tenant_total', [field]: v }) || '');
+        expect(new Set(said).size, `${field}: ${said}`).toBe(values.length);
+        for (const text of said) expect(text).not.toMatch(/undefined|^$/);
+      }
+    }
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a typed-in value that is refused says why', () => {
+  const change = { recipe: 'change', name: 'c', metric: 'm', window: '1h', threshold: '-0.3', measure: 'percent' };
+  it('min_base, quantile and window', () => {
+    const f: any = initialFormState(change);
+    for (const bad of ['1.50', '0100', '1e3']) expect(recipeRuleError('change', { ...f, min_base: bad })).toMatch(/smallest earlier value/);
+    expect(recipeRuleError('change', { ...f, min_base: '1.5' })).toBeNull();
+    expect(recipeRuleError('change', { ...f, measure: 'delta', min_base: '1.50' })).toBeNull(); // not shown, not written
+    expect(recipeRuleError('p99_latency', { ...f, quantile: '99' })).toMatch(/quantile/);
+    expect(recipeRuleError('rate', { ...f, window: '0s' })).toMatch(/window/);
+  });
+  it('a stored unquoted min_base is taken and written back as text', () => {
+    const stored = { ...change, min_base: 100 };
+    const f = initialFormState(stored);
+    expect(allRequiredValid('change', f, stored)).toBe(true);
+    expect(buildRecipeObject('change', f, stored).min_base).toBe('100');
+  });
+});
+
+describe('the summary of a record that keeps a group_by', () => {
+  it('says the total is per label value', () => {
+    const stored = { recipe: 'change', name: 'c', metric: 'm', window: '1h', threshold: '1', group_by: ['persistentvolumeclaim'] };
+    expect(recipeSummary('change', initialFormState(stored), stored)).toContain('(total per persistentvolumeclaim)');
   });
 });
 
 describe('recipeRuleError (change percent threshold)', () => {
-  const pct = { recipe: 'change', measure: 'percent' };
-  const f = { metric: 'ready', window: '30m', op: '<' };
+  const f = { metric: 'ready', window: '30m', op: '<', measure: 'percent' };
   it('refuses a threshold no gauge can cross, as the exporter does', () => {
-    expect(recipeRuleError('change', { ...f, threshold: '-1.5' }, pct)).not.toBeNull();
-    expect(recipeRuleError('change', { ...f, threshold: '-1' }, pct)).not.toBeNull();
-    expect(recipeRuleError('change', { ...f, op: '>=', threshold: '-1' }, pct)).not.toBeNull();
-    expect(recipeRuleError('change', { ...f, op: '>', threshold: '-1.5' }, pct)).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, threshold: '-1.5' })).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, threshold: '-1' })).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '>=', threshold: '-1' })).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '>', threshold: '-1.5' })).not.toBeNull();
   });
   it('takes a fraction above -1 and -1 with <= (fell to 0)', () => {
-    expect(recipeRuleError('change', { ...f, threshold: '-0.3' }, pct)).toBeNull();
-    expect(recipeRuleError('change', { ...f, op: '<=', threshold: '-1' }, pct)).toBeNull();
+    expect(recipeRuleError('change', { ...f, threshold: '-0.3' })).toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '<=', threshold: '-1' })).toBeNull();
   });
   it('leaves a delta alone, whatever its size', () => {
-    expect(recipeRuleError('change', { ...f, threshold: '-50' })).toBeNull();
-    expect(recipeRuleError('change', { ...f, threshold: '-50' }, { recipe: 'change', measure: 'delta' })).toBeNull();
+    expect(recipeRuleError('change', { ...f, measure: 'delta', threshold: '-50' })).toBeNull();
   });
 });
 
@@ -293,7 +436,10 @@ describe('recipeSummary', () => {
   });
   it('renders a plain-English summary for a valid threshold recipe', () => {
     expect(recipeSummary('threshold', validThreshold)).toBe(
-      'fires critical when cpu_usage > 80 over 5m',
+      'fires critical when the current value of cpu_usage > 80',
+    );
+    expect(recipeSummary('threshold', { ...validThreshold, reduce: 'avg' })).toBe(
+      'fires critical when the avg of cpu_usage over 5m > 80',
     );
   });
   it('renders the correct summary for every non-threshold branch (CodeRabbit PR #1160)', () => {
@@ -306,15 +452,13 @@ describe('recipeSummary', () => {
     ).toBe('fires critical when err / total > 0.1 over 10m');
     expect(
       recipeSummary('gauge_ratio', { name: 'gr', metric: 'used', denominator_metric: 'cap', threshold: '0.9', severity: 'critical', op: '>' }),
-    ).toBe('fires critical when used / cap > 0.9');
+    ).toBe('fires critical when used / cap (any instance) > 0.9');
     expect(
       recipeSummary('change', { name: 'c', metric: 'replicas', threshold: '-2', severity: 'critical', op: '<', window: '1h' }),
-    ).toBe('fires critical when replicas changed by < -2 since 1h ago');
-    // measure is not a form field: an edit summarises the stored one.
+    ).toBe('fires critical when replicas (tenant total) changed by < -2 since 1h ago');
     expect(
-      recipeSummary('change', { name: 'c', metric: 'replicas', threshold: '-0.3', severity: 'warning', op: '<', window: '30m' },
-        { recipe: 'change', name: 'c', metric: 'replicas', measure: 'percent', window: '30m', threshold: '-0.3:warning' }),
-    ).toBe('fires warning when replicas changed by < -0.3 of its value 30m ago (-0.3 = dropped 30%)');
+      recipeSummary('change', { name: 'c', metric: 'replicas', threshold: '-0.3', severity: 'warning', op: '<', window: '30m', measure: 'percent', instances: 'per_instance_any', min_base: '100' }),
+    ).toBe('fires warning when replicas (any instance) changed by < -0.3 of its value 30m ago (-0.3 = dropped 30%); not judged where the value 30m ago is below 100');
     expect(
       recipeSummary('absence', { name: 'ab', metric: 'heartbeat', threshold: '1', severity: 'warning', window: '15m' }),
     ).toBe('fires warning when heartbeat has no data for 15m');

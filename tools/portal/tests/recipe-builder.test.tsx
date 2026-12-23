@@ -51,7 +51,7 @@ describe('RecipeBuilder', () => {
     fill('field-window', '5m');
     fill('field-threshold', '100:warning');
 
-    expect(screen.getByTestId('summary').textContent).toMatch(/fires warning when queue_depth > 100 over 5m/);
+    expect(screen.getByTestId('summary').textContent).toMatch(/fires warning when the current value of queue_depth > 100/);
   });
 
   it('ghost soft-warn: a metric absent from discovery warns on blur (decoupled validation)', async () => {

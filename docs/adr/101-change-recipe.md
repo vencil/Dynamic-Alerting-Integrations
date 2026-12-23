@@ -122,7 +122,7 @@ label_replace(sum by(tenant, da_cluster) (worker_pool_ready)
   - **不採的做法**：取值長度等於 `window`，比的會變成「這一段平均對上一段平均」，是另一種告警；取 `window` 的固定比例，是一個寫死、沒有業界依據的數字。
   - **重開條件**：租戶回報 `for` 仍擋不住的誤報，或擴充常見監控項目時遇到要對持續震盪的 gauge 做 change 告警。
 - **counter 的檢查只看名稱字尾**，與 `gauge_ratio` 相同：不照命名慣例的 counter 擋不到。counter 請用 `rate`；第一版沒有 `increase` 模式。
-- **portal 的 recipe-builder 沒有 `measure`、`min_base`、`instances` 欄位**：新建的宣告用預設的 `delta`、`tenant_total`；編輯既有宣告時原值會保留，摘要依原值的 `measure` 描述。`window` 只提供列舉值，`for` 不短於 `window` 時表單不送出。would-fire 預覽對 `change` 回 `supported: false`，與 `ratio` 相同。
+- **would-fire 預覽還不支援**：portal 的 recipe-builder 可以填這個 recipe 的每個參數（`selectors`、`selectors_re`、`group_by` 除外），但預覽對 `change` 回 `supported: false`，與 `ratio` 相同。
 - **既有規則不受影響**：新 recipe 的 recipe_id 前綴不與既有的任何 ID 相同，既有 recipe 編出的規則一字未變。
 
 ## 考慮過的替代方案

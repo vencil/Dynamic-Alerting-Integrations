@@ -19,17 +19,16 @@ import {
   opOptions,
   eqBlockedByGroupBy,
   eqBlockedByReduce,
-  opFor,
+  formForRecipe, withField,
+  recipeFields,
   recipeRuleError,
   windowOptions,
   windowError,
-  windowFor,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,
   initialFormState,
   yamlSnippet,
-  FIELDS_BY_RECIPE,
   METRIC_FIELDS,
 } from './recipe-builder/engine.js';
 
@@ -392,7 +391,7 @@ export default function RecipeBuilder(props) {
 
   const [recipe, setRecipe] = useState((initialValue && initialValue.recipe) || 'threshold');
   const [f, setF] = useState(() => initialFormState(initialValue));
-  const set = (k, v) => setF((prev) => ({ ...prev, [k]: v }));
+  const set = (k, v) => setF((prev) => withField(prev, k, v));
 
   // The draft lives only on this page: once it differs from what it opened
   // with, a 401 (metrics discovery, the preview) must not send the browser
@@ -403,7 +402,7 @@ export default function RecipeBuilder(props) {
   const draftChanged = JSON.stringify([recipe, f]) !== initial.current;
   useEffect(() => (draftChanged ? holdSignIn() : undefined), [draftChanged]);
 
-  const fields = FIELDS_BY_RECIPE[recipe] || [];
+  const fields = recipeFields(recipe, f);
   // An edit judges the op against the record it hands off: one that keeps a
   // stored group_by is not offered `==` (#3958).
   const summary = useMemo(() => recipeSummary(recipe, f, initialValue), [recipe, f, initialValue]);
@@ -468,8 +467,22 @@ export default function RecipeBuilder(props) {
     horizon: t('預測範圍 (horizon)', 'Horizon'), window: t('視窗 (window)', 'Window'),
     quantile: t('分位數 (quantile)', 'Quantile'),
     threshold: t('閾值（數值，嚴重程度由下拉選）', 'Threshold value (severity from the dropdown)'),
+    instances: t('多個實例怎麼判斷 (instances)', 'Several instances (instances)'),
+    measure: t('變化的算法 (measure)', 'Measure'),
+    reduce: t('視窗內取值 (reduce)', 'Reduce over the window'),
+    min_base: t('基準值下限（選填，min_base）', 'Smallest earlier value judged (optional, min_base)'),
     metric: t('指標', 'Metric'), denominator_metric: t('分母指標', 'Denominator metric'),
     capacity_metric: t('容量指標（選填，比例模式）', 'Capacity metric (optional, ratio mode)'),
+  };
+
+  // What a choice changes, under the select that makes it.
+  const NOTES = {
+    instances: t('per_instance_any：任一個實例越過門檻就觸發；tenant_total：先把整個租戶加總再比較。',
+      'per_instance_any: fires when any one instance crosses; tenant_total: the tenant is summed, then compared.'),
+    measure: t('delta：與視窗前相差多少，單位同指標；percent：變化的比例，門檻寫分數（-0.3 為下降 30%）。',
+      'delta: the difference from the value a window ago, in the metric\'s unit; percent: the change as a fraction (-0.3 = dropped 30%).'),
+    reduce: t('last：讀當下的值，視窗不影響判斷；avg／max／min：取視窗內的平均、最大、最小值。',
+      'last: reads the current value, the window changes nothing; avg / max / min: taken over the window.'),
   };
 
   function renderField(field) {
@@ -477,16 +490,19 @@ export default function RecipeBuilder(props) {
       const note = eqBlockedByGroupBy(recipe, initialValue)
         ? t(`這筆 recipe 帶 group_by（${JSON.stringify(initialValue.group_by)}），exporter 不接受 group_by 與 == 並用，所以這裡不提供 ==。要用 ==，請先在租戶 YAML 拿掉 group_by。`,
           `This recipe has a group_by (${JSON.stringify(initialValue.group_by)}), and the exporter does not accept group_by with ==, so == is not offered here. To use ==, remove the group_by in the tenant YAML first.`)
-        : eqBlockedByReduce(recipe, initialValue)
-          ? t(`這筆 recipe 帶 reduce: ${initialValue.reduce}，exporter 只接受 == 搭配 reduce: ${ENUMS.reduceDefault}（逐筆比對原始值），所以這裡不提供 ==。要用 ==，請先在租戶 YAML 拿掉 reduce。`,
-            `This recipe has reduce: ${initialValue.reduce}, and the exporter accepts == only with reduce: ${ENUMS.reduceDefault} (it compares the raw value), so == is not offered here. To use ==, remove the reduce in the tenant YAML first.`)
+        : eqBlockedByReduce(recipe, f.reduce)
+          ? t(`reduce 為 ${f.reduce} 時不提供 ==：它只能逐筆比對當下值。要用 ==，請把 reduce 改成 ${ENUMS.reduceDefault}。`,
+            `== is not offered with reduce ${f.reduce}: it compares current values one by one. To use ==, set reduce to ${ENUMS.reduceDefault}.`)
           : null;
-      return select(field, LABELS[field], opOptions(recipe, initialValue), { held: true, note });
+      return select(field, LABELS[field], opOptions(recipe, initialValue, f.reduce), { held: true, note });
     }
     // A recipe whose windows the contract bounds (change) picks from them;
     // the note says why a held value, or a `for` not shorter, is refused.
     if (field === 'window' && windowOptions(recipe)) {
       return select(field, LABELS[field], windowOptions(recipe), { held: true, note: windowError(recipe, f) });
+    }
+    if (NOTES[field]) {
+      return select(field, LABELS[field], ENUMS[field], { held: true, note: NOTES[field] });
     }
     if (['severity', 'mode', 'for', 'horizon'].includes(field)) {
       return select(field, LABELS[field], ENUMS[field]);
@@ -523,7 +539,7 @@ export default function RecipeBuilder(props) {
           onChange={(e) => {
             const next = e.target.value;
             setRecipe(next);
-            setF((prev) => ({ ...prev, op: opFor(next, prev.op, initialValue), window: windowFor(next, prev.window) }));
+            setF((prev) => formForRecipe(next, recipe, prev, initialValue));
           }}>
           {ENUMS.recipe.map((r) => {
             const st = recipeStatus(r);
@@ -577,9 +593,9 @@ export default function RecipeBuilder(props) {
           </div>
 
           {fields.map((field) => renderField(field))}
-          {recipeRuleError(recipe, f, initialValue) && (
+          {recipeRuleError(recipe, f) && (
             <p className="text-xs mt-1 pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]" data-testid="recipe-rule-error">
-              {recipeRuleError(recipe, f, initialValue)}
+              {recipeRuleError(recipe, f)}
             </p>
           )}
 

@@ -30,15 +30,19 @@ purpose: |
                                     "value:severity" into the two fields
     requiredFields(recipe)          required-field list for the state gate
     isFieldValid(field, value)      per-field validity
-    opOptions(recipe[, original])   the operators the op select offers; no `==`
+    opOptions(recipe[, original, reduce])
+                                    the operators the op select offers; no `==`
                                     when the record keeps a stored group_by (#3958)
-                                    or a stored non-instant reduce
+                                    or the form's reduce is not the instant read
     eqBlockedByGroupBy(recipe, original)
                                     whether `==` is withheld for that reason
-    eqBlockedByReduce(recipe, original)
-                                    the same for a stored non-instant reduce
-    opFor(recipe, op[, original])   the op to keep when the recipe changes
-    thresholdError(recipe, f)       the recipe-specific threshold refusal, or null
+    eqBlockedByReduce(recipe, reduce)
+                                    the same for a non-instant reduce
+    formForRecipe(next, recipe, f[, original])
+                                    the form's state after a recipe change
+    withField(f, key, value)        the form's state after a field is set by hand
+    recipeFields(recipe, f)         the fields the form shows now, in order
+    recipeRuleError(recipe, f)      the recipe-specific refusal, or null
     windowOptions(recipe)           the windows a recipe takes when the contract
                                     bounds them (change), else null
     windowError(recipe, f)          why a bounded window (or a `for` not shorter
@@ -83,8 +87,8 @@ function recipeStatus(r) {
  * recipe that has them keeps them: buildRecipeObject carries every member the
  * form does not own back from the original (#3920). */
 const FORM_FIELDS = [
-  'metric', 'denominator_metric', 'capacity_metric', 'op', 'window', 'horizon',
-  'quantile', 'threshold', 'mode', 'for',
+  'metric', 'denominator_metric', 'capacity_metric', 'op', 'instances', 'measure',
+  'window', 'reduce', 'horizon', 'quantile', 'threshold', 'min_base', 'mode', 'for',
 ];
 
 /* The members of a stored recipe the form owns: what it renders (FORM_FIELDS),
@@ -97,10 +101,12 @@ const FORM_FIELDS = [
 const FORM_OWNED_KEYS = ['recipe', 'name', 'severity', ...FORM_FIELDS];
 
 /* The form fields the exporter fills in when a declaration leaves them out,
- * with the value it fills in (the recipe contract's defaults). */
+ * with the value it fills in (the recipe contract's defaults). `instances`
+ * has one per recipe: see contractDefault. */
 const CONTRACT_DEFAULTS = {
   op: ENUMS.opDefault, quantile: ENUMS.quantileDefault,
   mode: ENUMS.modeDefault, for: ENUMS.forDefault,
+  reduce: ENUMS.reduceDefault, measure: ENUMS.measureDefault,
 };
 
 const METRIC_FIELDS = ['metric', 'denominator_metric', 'capacity_metric'];
@@ -108,6 +114,18 @@ const METRIC_FIELDS = ['metric', 'denominator_metric', 'capacity_metric'];
 function recipeSpec(recipe) {
   return Object.prototype.hasOwnProperty.call(ENUMS.recipeSpecs, recipe)
     ? ENUMS.recipeSpecs[recipe] : null;
+}
+
+function contractDefault(recipe, field) {
+  if (field !== 'instances') return CONTRACT_DEFAULTS[field];
+  const spec = recipeSpec(recipe);
+  return spec ? spec.instancesDefault : undefined;
+}
+
+/* Whether the declaration picks `field` for this recipe (its param). */
+function takes(recipe, field) {
+  const spec = recipeSpec(recipe);
+  return !!spec && spec.params.includes(field);
 }
 
 /* A recipe the form cannot fully render (one of its required fields is not a
@@ -132,10 +150,18 @@ const FIELDS_BY_RECIPE = Object.fromEntries(
   }),
 );
 
+/* The fields the form shows now: min_base is a floor on a percent change
+ * only, and the exporter refuses it beside `measure: delta`. */
+function recipeFields(recipe, f) {
+  const fields = FIELDS_BY_RECIPE[recipe] || [];
+  return f.measure === 'percent' ? fields : fields.filter((field) => field !== 'min_base');
+}
+
 const NAME_RE = new RegExp(ENUMS.patterns.name);
 const METRIC_RE = new RegExp(ENUMS.patterns.metric);
 const WINDOW_RE = new RegExp(ENUMS.patterns.window);
 const DECIMAL_RE = new RegExp(ENUMS.patterns.decimal);
+const MIN_BASE_RE = new RegExp(ENUMS.patterns.minBase);
 
 /* ── validation (pure UX fast-feedback; the S5 Go preflight + CI are the
  * authority). Every enum, pattern and bound comes from recipe-enums.json,
@@ -191,8 +217,18 @@ function initialFormState(initialValue) {
     op: ENUMS.opDefault, window: '5m', horizon: '4h', quantile: ENUMS.quantileDefault,
     threshold: '', severity: ENUMS.severityDefault,
     mode: ENUMS.modeDefault, for: ENUMS.forDefault,
+    min_base: '',
     ...(initialValue || {}),
   };
+  // Empty reads as not written, which is the contract's default: the selects
+  // show the value the alert runs with.
+  const recipe = (initialValue && initialValue.recipe) || ENUMS.recipe[0];
+  for (const field of ['reduce', 'measure', 'instances']) {
+    if (!base[field]) base[field] = contractDefault(recipe, field);
+  }
+  // Stored unquoted (min_base: 100) it is a number, which the exporter reads;
+  // the field and what is written back are text.
+  if (typeof base.min_base === 'number') base.min_base = String(base.min_base);
   const text = thresholdScalarText(base.threshold);
   if (text === null) return base;
   base.threshold = text;
@@ -230,32 +266,30 @@ function eqBlockedByGroupBy(recipe, original) {
   return !(g === null || g === undefined || (Array.isArray(g) && g.length === 0));
 }
 
-/* eqBlockedByReduce: the same for a stored reduce. The form has no reduce
- * field and an edit carries the stored one over, and the exporter refuses
- * `==` with any reduce but the instant read (the contract default). */
-function eqBlockedByReduce(recipe, original) {
-  if (!original || !ownsKey(original, 'reduce') || !ENUMS.eqRecipes.includes(recipe)) return false;
-  const r = original.reduce;
-  return !(r === null || r === undefined || r === '' || r === ENUMS.reduceDefault);
+/* eqBlockedByReduce: the same for the form's reduce. The exporter refuses `==`
+ * with any reduce but the instant read (the contract default). */
+function eqBlockedByReduce(recipe, reduce) {
+  return ENUMS.eqRecipes.includes(recipe) && takes(recipe, 'reduce')
+    && !!reduce && reduce !== ENUMS.reduceDefault;
 }
 
 /* The operators a recipe accepts: `==` only on the contract's eq recipes
  * (#810 — exact match on a raw gauge; computed floats reject it), and not
- * when an edit keeps a stored group_by (eqBlockedByGroupBy) or a stored
- * non-instant reduce (eqBlockedByReduce). */
-function opOptions(recipe, original) {
+ * when an edit keeps a stored group_by (eqBlockedByGroupBy) or the form reads
+ * a reduction (eqBlockedByReduce). */
+function opOptions(recipe, original, reduce) {
   const spec = recipeSpec(recipe);
   if (spec && spec.fixedOp) return [spec.fixedOp];
   const eq = ENUMS.eqRecipes.includes(recipe) && !eqBlockedByGroupBy(recipe, original)
-    && !eqBlockedByReduce(recipe, original);
+    && !eqBlockedByReduce(recipe, reduce);
   return ENUMS.op.filter((op) => op !== '==' || eq);
 }
 
 /* The op to keep when the recipe changes: the current one if the new recipe
  * takes it, else the default — so a `==` picked on threshold does not stay in
  * state (invisible behind a select showing ">") after switching to rate. */
-function opFor(recipe, op, original) {
-  const options = opOptions(recipe, original);
+function opFor(recipe, op, original, reduce) {
+  const options = opOptions(recipe, original, reduce);
   if (options.includes(op)) return op;
   return options.includes(ENUMS.opDefault) ? ENUMS.opDefault : options[0];
 }
@@ -336,12 +370,9 @@ function windowError(recipe, f) {
 
 /* Why a change percent threshold is refused, or null: a gauge falls at most
  * to 0, a change of -1, so the exporter refuses a threshold under -1 and -1
- * with `<` or `>=` (never or always crossed). measure is not a form field:
- * it is the stored one an edit opened with, else the default. */
-function changePercentThresholdError(recipe, f, original) {
-  if (recipe !== 'change' || !f.threshold) return null;
-  const measure = (original && original.recipe === 'change' && original.measure) || ENUMS.measureDefault;
-  if (measure !== 'percent') return null;
+ * with `<` or `>=` (never or always crossed). */
+function changePercentThresholdError(recipe, f) {
+  if (recipe !== 'change' || !f.threshold || f.measure !== 'percent') return null;
   const v = parseThresholdValue(f.threshold);
   const op = f.op || ENUMS.opDefault;
   if (Number.isNaN(v) || (v > -1 || (v === -1 && (op === '<=' || op === '>')))) return null;
@@ -349,20 +380,75 @@ function changePercentThresholdError(recipe, f, original) {
     'a percent threshold cannot go below -1 (falling to 0 is -1, write <= -1): such a threshold is never or always crossed');
 }
 
-/* The recipe-specific refusal the form shows (one that spans fields or reads
- * the contract beyond a field's format), or null. `original` is the stored
- * recipe an edit opened with (it holds the fields the form does not own). */
-function recipeRuleError(recipe, f, original) {
-  return metricSuffixError(recipe, f) || forecastFloorError(recipe, f) || gaugeRatioThresholdError(recipe, f)
-    || changePercentThresholdError(recipe, f, original);
+/* Why a typed-in value is refused, or null: these fields are plain text, so
+ * without a word the submit button would be grey for no visible reason. */
+function formatError(recipe, f) {
+  const messages = {
+    window: t('視窗須為正的時間長度，單位 h、m、s、ms，由大到小（例如 5m、1h30m）',
+      'the window must be a positive duration in h, m, s, ms, largest unit first (e.g. 5m, 1h30m)'),
+    quantile: t(`分位數須在 ${ENUMS.quantileRange.join(' 與 ')} 之間，例如 0.99`,
+      `the quantile must be between ${ENUMS.quantileRange.join(' and ')}, e.g. 0.99`),
+    min_base: t('基準值下限須為大於 0 的數字，寫法不帶多餘的 0（例如 100、1.5）',
+      'the smallest earlier value must be a number above 0 without extra zeros (e.g. 100, 1.5)'),
+  };
+  const shown = recipeFields(recipe, f);
+  for (const field of Object.keys(messages)) {
+    if (field === 'window' && windowOptions(recipe)) continue; // windowError says it
+    if (shown.includes(field) && f[field] && !isFieldValid(field, f[field])) return messages[field];
+  }
+  return null;
 }
 
-/* The window to keep when the recipe changes: the current one if the new
- * recipe takes it, else the first of its bounded windows (a new change form
- * would otherwise open on the default 5m, which change refuses). */
+/* The recipe-specific refusal the form shows (one that spans fields or reads
+ * the contract beyond a field's format), or null. */
+function recipeRuleError(recipe, f) {
+  return formatError(recipe, f) || metricSuffixError(recipe, f) || forecastFloorError(recipe, f) || gaugeRatioThresholdError(recipe, f)
+    || changePercentThresholdError(recipe, f);
+}
+
+/* The window for a recipe: the wanted one if the recipe takes it, else the
+ * first of its bounded windows (a new change form would otherwise open on the
+ * default 5m, which change refuses). */
 function windowFor(recipe, window) {
   const options = windowOptions(recipe);
   return !options || options.includes(window) ? window : options[0];
+}
+
+/* The form's state after a recipe change. What the user (or the stored recipe)
+ * chose stays chosen: a value the new recipe does not take is put aside in
+ * `kept`, not lost, and comes back with the next recipe that takes it — going
+ * through another recipe and back changes nothing. The form shows the value in
+ * effect; picking one by hand ends the keeping (withField).
+ *
+ * `instances` counts as chosen where the recipe lets the declaration pick it,
+ * its default included: gauge_ratio judges each instance by default and change
+ * the tenant's total, so the one in effect is carried, and buildRecipeObject
+ * writes it out where it is not the new recipe's default. A recipe that fixes
+ * its semantic chooses nothing. */
+function formForRecipe(next, recipe, f, original) {
+  const kept = f.kept || {};
+  const wanted = {
+    op: ownsKey(kept, 'op') ? kept.op : f.op,
+    window: ownsKey(kept, 'window') ? kept.window : f.window,
+    instances: takes(recipe, 'instances') ? f.instances : kept.instances,
+  };
+  const now = {
+    op: opFor(next, wanted.op, original, f.reduce),
+    window: windowFor(next, wanted.window),
+    instances: (takes(next, 'instances') && wanted.instances) || contractDefault(next, 'instances'),
+  };
+  const aside = Object.keys(wanted).filter((key) => wanted[key] !== undefined
+    && (wanted[key] !== now[key] || (key === 'instances' && !takes(next, key))));
+  return {
+    ...f, ...now,
+    kept: aside.length ? Object.fromEntries(aside.map((key) => [key, wanted[key]])) : undefined,
+  };
+}
+
+/* The form's state after a field is set by hand. */
+function withField(f, key, value) {
+  const { [key]: _dropped, ...kept } = f.kept || {};
+  return { ...f, [key]: value, kept: Object.keys(kept).length ? kept : undefined };
 }
 
 /* A decimal strictly inside the open interval (lo, hi). */
@@ -381,6 +467,10 @@ function isFieldValid(field, value) {
     case 'window': return isValidWindow(value);
     case 'horizon': return ENUMS.horizon.includes(value);
     case 'quantile': return inOpenRange(value, ENUMS.quantileRange);
+    case 'min_base': return typeof value === 'string' && MIN_BASE_RE.test(value);
+    case 'reduce':
+    case 'measure':
+    case 'instances': return ENUMS[field].includes(value);
     case 'threshold': return !Number.isNaN(parseThresholdValue(value));
     default: return true;
   }
@@ -401,11 +491,11 @@ function allRequiredValid(recipe, f, original) {
   // a YAML the S5 Go preflight then rejects, breaking the "validate up
   // front" promise. (name is checked via `required` above; it is rendered
   // outside FIELDS_BY_RECIPE, so iterating only the map would skip it.)
-  for (const field of (FIELDS_BY_RECIPE[recipe] || [])) {
+  for (const field of recipeFields(recipe, f)) {
     if (!required.includes(field) && f[field] && !isFieldValid(field, f[field])) return false;
   }
-  if (f.op && !opOptions(recipe, original).includes(f.op)) return false;
-  if (recipeRuleError(recipe, f, original)) return false;
+  if (f.op && !opOptions(recipe, original, f.reduce).includes(f.op)) return false;
+  if (recipeRuleError(recipe, f)) return false;
   if (windowError(recipe, f)) return false;
   return true;
 }
@@ -414,13 +504,27 @@ function allRequiredValid(recipe, f, original) {
  * series / labels). null until allRequiredValid. ───────────────────── */
 function recipeSummary(recipe, f, original) {
   if (!allRequiredValid(recipe, f, original)) return null;
+  // Said only where the declaration picks it; elsewhere the recipe fixes it.
+  const eachInstance = (f.instances || contractDefault(recipe, 'instances')) === 'per_instance_any';
+  // A stored group_by the record keeps splits the total: one per label value.
+  const groups = original && Array.isArray(original.group_by) && carriesOver(recipe, original, 'group_by')
+    ? original.group_by : [];
+  const totalZh = groups.length ? `每個 ${groups.join('、')} 合計的 ` : '整個租戶合計的 ';
+  const totalEn = groups.length ? `(total per ${groups.join(', ')})` : '(tenant total)';
+  const whoZh = eachInstance ? '任一實例的 ' : totalZh;
+  const whoEn = eachInstance ? '(any instance)' : totalEn;
   const value = thresholdValuePart(f.threshold);
   const sev = f.severity || ENUMS.severityDefault; // dropdown is the SoT
   const op = f.op || ENUMS.opDefault;
   switch (recipe) {
     case 'threshold':
-      return t(`當 ${f.metric} 在 ${f.window} 內 ${op} ${value} 時，觸發 ${sev} 告警`,
-        `fires ${sev} when ${f.metric} ${op} ${value} over ${f.window}`);
+      if (f.reduce && f.reduce !== ENUMS.reduceDefault) {
+        const zh = { avg: '平均值', max: '最大值', min: '最小值' }[f.reduce];
+        return t(`當 ${f.metric} 在 ${f.window} 內的${zh} ${op} ${value} 時，觸發 ${sev} 告警`,
+          `fires ${sev} when the ${f.reduce} of ${f.metric} over ${f.window} ${op} ${value}`);
+      }
+      return t(`當 ${f.metric} 的當下值 ${op} ${value} 時，觸發 ${sev} 告警`,
+        `fires ${sev} when the current value of ${f.metric} ${op} ${value}`);
     case 'rate':
       return t(`當 ${f.metric} 的每秒速率在 ${f.window} 內 ${op} ${value} 時，觸發 ${sev} 告警`,
         `fires ${sev} when the per-second rate of ${f.metric} ${op} ${value} over ${f.window}`);
@@ -428,18 +532,17 @@ function recipeSummary(recipe, f, original) {
       return t(`當 ${f.metric} / ${f.denominator_metric} 的比例在 ${f.window} 內 ${op} ${value} 時，觸發 ${sev} 告警`,
         `fires ${sev} when ${f.metric} / ${f.denominator_metric} ${op} ${value} over ${f.window}`);
     case 'gauge_ratio':
-      return t(`當 ${f.metric} / ${f.denominator_metric} 的當下比值 ${op} ${value} 時，觸發 ${sev} 告警`,
-        `fires ${sev} when ${f.metric} / ${f.denominator_metric} ${op} ${value}`);
+      return t(`當${whoZh}${f.metric} / ${f.denominator_metric} 的當下比值 ${op} ${value} 時，觸發 ${sev} 告警`,
+        `fires ${sev} when ${f.metric} / ${f.denominator_metric} ${whoEn} ${op} ${value}`);
     case 'change': {
-      // measure is not a form field: an edit keeps the stored one
-      // (buildRecipeObject), so the summary reads it from there.
-      const measure = (original && original.recipe === 'change' && original.measure) || ENUMS.measureDefault;
-      if (measure === 'percent') {
-        return t(`當 ${f.metric} 相對於 ${f.window} 前的變化比例 ${op} ${value} 時（-0.3 為下降 30%），觸發 ${sev} 告警`,
-          `fires ${sev} when ${f.metric} changed by ${op} ${value} of its value ${f.window} ago (-0.3 = dropped 30%)`);
+      if (f.measure === 'percent') {
+        const floorZh = f.min_base ? `；${f.window} 前的值低於 ${f.min_base} 時不判斷` : '';
+        const floorEn = f.min_base ? `; not judged where the value ${f.window} ago is below ${f.min_base}` : '';
+        return t(`當${whoZh}${f.metric} 相對於 ${f.window} 前的變化比例 ${op} ${value} 時（-0.3 為下降 30%），觸發 ${sev} 告警${floorZh}`,
+          `fires ${sev} when ${f.metric} ${whoEn} changed by ${op} ${value} of its value ${f.window} ago (-0.3 = dropped 30%)${floorEn}`);
       }
-      return t(`當 ${f.metric} 與 ${f.window} 前相比的變化量 ${op} ${value} 時，觸發 ${sev} 告警`,
-        `fires ${sev} when ${f.metric} changed by ${op} ${value} since ${f.window} ago`);
+      return t(`當${whoZh}${f.metric} 與 ${f.window} 前相比的變化量 ${op} ${value} 時，觸發 ${sev} 告警`,
+        `fires ${sev} when ${f.metric} ${whoEn} changed by ${op} ${value} since ${f.window} ago`);
     }
     case 'absence':
       return t(`當 ${f.metric} 連續 ${f.window} 無數據時，觸發 ${sev} 告警`,
@@ -503,10 +606,11 @@ function carriesOver(recipe, original, key) {
  *   - members keep `original`'s order; what the form adds comes after. */
 function buildRecipeObject(recipe, f, original) {
   const obj = { recipe, name: f.name, metric: f.metric, threshold: composeThreshold(f) };
-  const fields = FIELDS_BY_RECIPE[recipe] || [];
-  for (const k of ['op', 'window', 'horizon', 'quantile', 'denominator_metric', 'capacity_metric', 'mode', 'for']) {
+  const fields = recipeFields(recipe, f);
+  for (const k of ['op', 'instances', 'measure', 'window', 'reduce', 'horizon', 'quantile', 'min_base',
+    'denominator_metric', 'capacity_metric', 'mode', 'for']) {
     if (!fields.includes(k) || !f[k]) continue;
-    if (original && !ownsKey(original, k) && f[k] === CONTRACT_DEFAULTS[k]) continue;
+    if (original && !ownsKey(original, k) && f[k] === contractDefault(recipe, k)) continue;
     obj[k] = f[k];
   }
   if (!original) return obj;
@@ -551,10 +655,11 @@ export {
   eqBlockedByGroupBy,
   eqBlockedByReduce,
   opFor,
+  formForRecipe, withField,
+  recipeFields,
   recipeRuleError,
   windowOptions,
   windowError,
-  windowFor,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,
