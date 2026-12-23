@@ -42,7 +42,7 @@ def test_p95_nearest_rank() -> None:
 @pytest.mark.parametrize("job_id,job,name,matches", [
     ("lint", {"name": "Lint"}, "Lint", True),
     ("lint", {"name": "Lint"}, "Lint Documentation", False),
-    ("run", {"name": "Python Tests — run (${{ matrix.shard }}/4)"},
+    ("run", {"name": "Python Tests — run (${{ matrix.shard }}/${{ strategy.job-total }})"},
      "Python Tests — run (3/4)", True),
     ("race", {"name": "Race Detector (${{ matrix.module }} ${{ matrix.shard }}/${{ matrix.shards }})"},
      "Race Detector (components/tenant-api 2/3)", True),

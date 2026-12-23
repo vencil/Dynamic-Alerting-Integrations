@@ -2,7 +2,7 @@
   "schema": "da-guard.compile-custom-alerts/v2",
   "config_hash": "52288814bb386bd985ea1713ac5b51d1e5c4ff7ada90fa3bf2d45f08e309bcb8",
   "compiler_version": "{version}",
-  "semantics": 4,
+  "semantics": 5,
   "groups": [
     {
       "name": "custom-alerts-normalization",
@@ -31,6 +31,7 @@
           "expr": "vector(1)",
           "labels": {
             "recipe_id": "threshold__qd__gt__w5m__for1m",
+            "severity": "warning",
             "recipe": "threshold",
             "status": "active"
           }

@@ -457,6 +457,16 @@ class TestSplitRulePack:
         assert alert_group in central
         assert record_group in edge
 
+    def test_the_compiled_info_series_goes_to_central_where_it_is_read(self):
+        """#5097: CustomAlertRulesNotLoaded (platform pack, central) reads
+        custom_recipe_info, which carries no `tenant`: recorded on an edge it
+        never reaches central and every custom alert reads as not loaded."""
+        info = {"name": "custom-alerts-info",
+                "rules": [{"record": "custom_recipe_info", "expr": "vector(1)"}]}
+        edge, central = grps.split_rule_pack([info])
+        assert edge == []
+        assert central == [info]
+
     def test_empty_non_suffix_group_preserved_not_dropped(self):
         # CodeRabbit #1171: an EMPTY non-suffix group has no rules to route, but
         # suffix groups preserve empty groups whole — so the per-rule branch must
@@ -524,6 +534,19 @@ class TestSplitRulePack:
             f"  - {{record: '{core}', expr: 'vector(1)'}}\n", encoding="utf-8")
         report = grps.process_rule_packs(str(packs), str(tmp_path / "out"), dry_run=True)
         assert any(core in w for w in report["warnings"]), report["warnings"]
+
+    @pytest.mark.parametrize("severity, warned", [("", True), (", severity: warning", False)])
+    def test_an_info_series_without_severity_is_warned_about(self, tmp_path, severity, warned):
+        """#5097: central's alert matches on severity, so a pack compiled
+        before it was recorded reads as not loaded, every shape of it."""
+        packs = tmp_path / "packs"
+        packs.mkdir()
+        (packs / "rule-pack-custom-alerts.yaml").write_text(
+            "groups:\n- name: custom-alerts-info\n  rules:\n"
+            "  - {record: custom_recipe_info, expr: 'vector(1)', "
+            f"labels: {{recipe_id: r{severity}}}}}\n", encoding="utf-8")
+        report = grps.process_rule_packs(str(packs), str(tmp_path / "out"), dry_run=True)
+        assert any("CustomAlertRulesNotLoaded" in w for w in report["warnings"]) is warned, report["warnings"]
 
     def test_group_follows_suffix_predicate(self):
         # Drives the fail-loud routing WARN.

@@ -146,11 +146,11 @@ recipe 的狀態決定租戶能不能繼續用：
 
 **eol 只擋擴張。** 一次寫入裡，使用某個 eol recipe 的條目數不得超過檔案現況：擋新增與換成另一個 eol recipe，放行改參數、改名與刪除。刻意不擋「任何含 eol recipe 的寫入」，否則一個兩年前留下的 eol recipe 會擋住租戶在事故中新增救急告警。擋在寫入端，因為只有 tenant-api 同時看得到現況與將寫入的內容；CI 分不出哪些是新宣告，只能警告。
 
-編譯器為每個使用中的 shape 產生 `custom_recipe_info{recipe_id, recipe, status}`，接上用量就看得到退役的進度：
+編譯器為每個使用中的 shape 與嚴重度產生 `custom_recipe_info{recipe_id, severity, recipe, status}`，接上用量就看得到退役的進度：
 
 ```promql
 count by(recipe_id)(count by(recipe_id, tenant)(user_threshold{component="custom"}))
-  * on(recipe_id) group_left(recipe, status) custom_recipe_info
+  * on(recipe_id) group_left(recipe, status) max by(recipe_id, recipe, status) (custom_recipe_info)
 ```
 
 **eol 不是緊急下線。** 有害的 recipe 要立即停用，就從 recipe 契約檔（§9）刪掉它：使用它的條目會被當成未知 recipe，閾值不再送出、規則不再產生，新的寫入也被拒收。
@@ -226,7 +226,7 @@ SLO（服務水準目標）burn rate 是錯誤預算的消耗速度：1 代表�
 
 ## 後果與已知限制
 
-- ⚠️ **編出的規則要由部署者載入 Prometheus。** repo 的參考部署沒有掛載自訂告警規則包；沒載入時閾值照送、規則不存在，告警永遠不觸發，目前也沒有告警會提醒（[#5097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5097)）。編譯的來源不是 exporter 實際載入的 conf.d 時，shape 對不上，結果相同。
+- ⚠️ **編出的規則要由部署者載入 Prometheus。** repo 的參考部署沒有掛載自訂告警規則包；沒載入時閾值照送、規則不存在，告警永遠不觸發；編譯的來源不是 exporter 實際載入的 conf.d 時，shape 對不上，結果相同。這兩種情況持續 15 分鐘，平台 pack 的 `CustomAlertRulesNotLoaded` 會觸發，指出缺哪個 shape 的哪個嚴重度。它只看評估它的那個 Prometheus：規則拆到各叢集時（[ADR-401](401-multi-cluster-deployment.md)），邊緣漏載入不會被它發現；錄製規則與告警規則分成兩個檔時，只載入前者也不會。
 - **改 `mode` 或 `name` 時，那一條告警會短暫暫停。** 這兩個值是告警的標籤，exporter 的幾個副本要送出一致的值，規則才採用。正常約一兩分鐘；有副本卡在舊設定時會一直暫停，`CustomAlertReplicasDisagree` 在不一致持續 10 分鐘後觸發（見 [VictoriaMetrics 整合](../integration/victoriametrics-integration.md) 的 3.1 節）。
 - **同一個租戶、同一個 shape、同一個嚴重度只能有一條。** 重複時 exporter 只送第一條。
 

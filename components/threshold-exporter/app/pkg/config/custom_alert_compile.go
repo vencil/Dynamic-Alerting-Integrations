@@ -88,7 +88,12 @@ const forecastMinSamples = 3
 // recorded while the tenant declared it: a tenant newly declaring a forecast
 // shape another tenant already uses starts with no base history and waits on
 // the cold-start gate, where at level 3 the base already held its samples.
-const CustomAlertSemantics = 4
+//
+// Level 5: custom_recipe_info records the severity of each compiled rule. The
+// alerts fire as before, but the platform pack's CustomAlertRulesNotLoaded
+// matches on that severity: a level-4 pack reads as not loaded, every shape of
+// it, so a pack below this level is named stale.
+const CustomAlertSemantics = 5
 
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
@@ -222,17 +227,24 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 		}
 		recording = append(recording, rec...)
 		alerts = append(alerts, alr...)
-		// ADR-105 §8: a static lifecycle-info series per shape, so SRE can
-		// join recipe usage to recipe status for a tech-debt burn-down.
-		info = append(info, orderedMap{
-			{"record", "custom_recipe_info"},
-			{"expr", "vector(1)"},
-			{"labels", orderedMap{
-				{"recipe_id", id},
-				{"recipe", shapes[id].Recipe},
-				{"status", RecipeStatus(shapes[id].Recipe)},
-			}},
-		})
+		// ADR-105 §8: a static info series per shape and severity a rule was
+		// compiled for. CustomAlertRulesNotLoaded (rule-pack-platform.yaml)
+		// matches it against the exporter's user_threshold on (recipe_id,
+		// severity): a shape's rules are emitted per severity, so a severity
+		// added to a compiled shape has no rule until the pack is recompiled.
+		// SRE also joins it to recipe usage for a retirement's progress.
+		for _, sev := range sevs {
+			info = append(info, orderedMap{
+				{"record", "custom_recipe_info"},
+				{"expr", "vector(1)"},
+				{"labels", orderedMap{
+					{"recipe_id", id},
+					{"severity", sev},
+					{"recipe", shapes[id].Recipe},
+					{"status", RecipeStatus(shapes[id].Recipe)},
+				}},
+			})
+		}
 	}
 
 	var groups []orderedMap

@@ -804,7 +804,7 @@ jobs:
   python-tests-run:
     # Not the required check: "Python Tests" is the aggregate below, which needs
     # every shard to succeed.
-    name: Python Tests — run (${{ matrix.shard }}/4)
+    name: Python Tests — run (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: [image-mirror, python-tests-plan]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -813,11 +813,11 @@ jobs:
       contents: read
       packages: read   # the CI image mirror (#4917)
     strategy:
-      # ⛔ The list, the `/4` in the pytest command and the count the combine step
-      # expects must name the same N (tests/ops/test_ci_pytest_shards.py). The split
-      # is tests/_shard.py; the gate verifies every shard split the same way.
+      # ⛔ This list is the only place the shard count is written: 1..N, no other
+      # axis. The rest reads strategy.job-total (tests/ops/test_ci_pytest_shards.py).
+      # The split is tests/_shard.py; the gate verifies every shard split the same way.
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
       fail-fast: false
     env:
       # pytest builds the Go binaries up front (tests/conftest.py;
@@ -998,7 +998,7 @@ jobs:
         # workers take queued tests (#5052).
         env:
           COVERAGE_CORE: sysmon
-        run: pytest tests/ -m "not slow" --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --dist worksteal --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/4 --shard-timings=shard-plan/pytest-shard-timings.json --shard-timings-out=pytest-timings-shard${{ matrix.shard }}.json
+        run: pytest tests/ -m "not slow" --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --dist worksteal --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/${{ strategy.job-total }} --shard-timings=shard-plan/pytest-shard-timings.json --shard-timings-out=pytest-timings-shard${{ matrix.shard }}.json
 
       - name: Upload per-file timings (this shard)
         # Only reached when pytest succeeded: the gate merges them only then.
@@ -1145,6 +1145,22 @@ jobs:
       - name: Install coverage
         run: pip install pytest-cov -c requirements/ci-constraints.txt
 
+      - name: Download shard timings
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pytest-timings-shard*
+          path: timings-shards
+
+      - name: Merge shard timings
+        # Every event. Also checks that shards 1..N are all here (each file says
+        # which K/N it is) and split the SAME collection by the SAME timings:
+        # shards that disagree may run a test twice or never, each green.
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(timings-shards/*/pytest-timings-shard*.json)
+          python3 scripts/ops/plan_pytest_shards.py merge "${files[@]}" > pytest-timings.json
+
       - name: Download shard coverage data
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -1153,7 +1169,8 @@ jobs:
 
       - name: Combine shards, write coverage.xml, apply the floor
         # Anything but one file per shard is a broken pipeline: a missing shard
-        # under-reports coverage. `coverage report` exits non-zero below fail_under.
+        # under-reports coverage. The merge step above has checked that the
+        # timings files are every shard. `coverage report` exits non-zero below fail_under.
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -1162,8 +1179,9 @@ jobs:
             n=$((n + 1))
             cp "$f" ".coverage.shard$n"
           done
-          if [ "$n" -ne 4 ]; then
-            echo "::error::expected 4 shard coverage files, found $n"
+          timings=(timings-shards/*/pytest-timings-shard*.json)
+          if [ "$n" -eq 0 ] || [ "$n" -ne "${#timings[@]}" ]; then
+            echo "::error::expected ${#timings[@]} shard coverage files, found $n"
             exit 1
           fi
           python -m coverage combine .coverage.shard*
@@ -1179,21 +1197,6 @@ jobs:
           path: coverage.xml
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Download shard timings
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: pytest-timings-shard*
-          path: timings-shards
-
-      - name: Merge shard timings
-        # Every event. Also checks every shard split the SAME collection by the SAME
-        # timings: shards that disagree may run a test twice or never, each green.
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          files=(timings-shards/*/pytest-timings-shard*.json)
-          python3 scripts/ops/plan_pytest_shards.py merge --expect 4 "${files[@]}" > pytest-timings.json
 
       - name: Upload the timings for the next runs
         # Only a push to main publishes: the plan job reads nothing else.

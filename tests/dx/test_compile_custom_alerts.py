@@ -57,8 +57,9 @@ def _shapes(tree: Path):
     pack = cc.build_pack(tree)
     rules = [r for g in pack.groups for r in g.get("rules", [])]
     shapes = []
-    for info in (r for r in rules if r.get("record") == "custom_recipe_info"):
-        rid = info["labels"]["recipe_id"]
+    # one info series per severity; a shape once
+    infos = {r["labels"]["recipe_id"]: r for r in rules if r.get("record") == "custom_recipe_info"}
+    for rid, info in infos.items():
         alerts = [r for r in rules if r.get("alert") == f"Custom_{rid}"]
         declared = next(r for r in rules if r.get("record") == f"custom:threshold:{rid}")
         shapes.append({
@@ -783,8 +784,8 @@ def test_slo_duplicate_same_shape_is_the_exporters_duplicate(tmp_path):
 def test_slo_rule_count_ledger(tmp_path):
     # ADR-105 §11 (about 12 rules per shape): the per-shape rule ledger. emit_shape
     # yields 9 recording (1 threshold + 4 SLI ratio windows + 2 bad-event windows
-    # + 2 per-severity cores) + 2 alerts = 11; build_pack adds 1 custom_recipe_info
-    # → 12 rules total for one slo shape (plus the global silent sentinel).
+    # + 2 per-severity cores) + 2 alerts = 11; build_pack adds a custom_recipe_info
+    # per severity (2) → 13 rules total for one slo shape (plus the global silent sentinel).
     write_tree(tmp_path, {
         "a.yaml": f'tenants:\n  ta:\n    _custom_alerts:\n      - {_SLO_DECL}\n',
     })
@@ -794,7 +795,7 @@ def test_slo_rule_count_ledger(tmp_path):
     info = [r for r in rules if r.get("record") == "custom_recipe_info"]
     alerts = [r for r in rules if r.get("alert", "").startswith("Custom_")]
     assert len(recording) == 9
-    assert len(info) == 1
+    assert sorted(r["labels"]["severity"] for r in info) == ["critical", "warning"]
     assert len(alerts) == 2
     rid = "slo_burn_rate__co_errors_total__gt__den_co_requests_total__minev10__for1m"
     assert {r["record"] for r in recording} == {

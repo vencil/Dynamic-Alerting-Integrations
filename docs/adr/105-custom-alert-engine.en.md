@@ -140,11 +140,11 @@ A recipe's status decides whether tenants may keep using it:
 
 **eol blocks expansion only.** In one write, the number of entries using an eol recipe may not exceed what the file has now: adding one or switching to another eol recipe is blocked; changing parameters, renaming and deleting are allowed. It deliberately does not block "any write containing an eol recipe": an eol recipe left over from two years ago would then stop a tenant from adding an emergency alert during an incident. The check is on the write side because only tenant-api sees both the current and the new content; CI cannot tell which declarations are new and can only warn.
 
-The compiler generates `custom_recipe_info{recipe_id, recipe, status}` for each shape in use; joined with usage, it shows how a retirement is progressing:
+The compiler generates `custom_recipe_info{recipe_id, severity, recipe, status}` for each shape and severity in use; joined with usage, it shows how a retirement is progressing:
 
 ```promql
 count by(recipe_id)(count by(recipe_id, tenant)(user_threshold{component="custom"}))
-  * on(recipe_id) group_left(recipe, status) custom_recipe_info
+  * on(recipe_id) group_left(recipe, status) max by(recipe_id, recipe, status) (custom_recipe_info)
 ```
 
 **eol is not an emergency stop.** To stop a harmful recipe at once, delete it from the recipe contract file (§9): entries using it become an unknown recipe, their thresholds are no longer served, their rules no longer generated, and new writes are refused too.
@@ -220,7 +220,7 @@ The standard rule packs do not cover the alerts of every domain and application 
 
 ## Consequences and known limitations
 
-- ⚠️ **The deployer must load the compiled rules into Prometheus.** The repo's reference deployment does not mount the custom-alert rule pack; when it is not loaded, thresholds are served, the rules do not exist, the alerts never fire, and no alert points this out today ([#5097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5097)). Compiling from anything but the conf.d the exporter actually loads gives shapes that do not match, with the same result.
+- ⚠️ **The deployer must load the compiled rules into Prometheus.** The repo's reference deployment does not mount the custom-alert rule pack; when it is not loaded, thresholds are served, the rules do not exist, and the alerts never fire. Compiling from anything but the conf.d the exporter actually loads gives shapes that do not match, with the same result. When either lasts 15 minutes, `CustomAlertRulesNotLoaded` in the platform pack fires and names the shape and severity that have no rule. It sees only the Prometheus that evaluates it: with rules split across clusters ([ADR-401](401-multi-cluster-deployment.en.md)), it does not notice an edge that did not load its part, nor, with recording and alerting rules in two files, that only the recording file was loaded.
 - **Changing `mode` or `name` pauses that one alert briefly.** Both are labels on the alert, and the rule uses them only once the exporter's replicas serve the same values. That normally takes a minute or two; if a replica is stuck on the old config the pause lasts, and `CustomAlertReplicasDisagree` fires after 10 minutes of disagreement (see section 3.1 of [VictoriaMetrics integration](../integration/victoriametrics-integration.en.md)).
 - **One tenant can have only one alert per shape and severity.** Of duplicates, the exporter serves the first only.
 

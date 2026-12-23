@@ -1515,8 +1515,8 @@ def test_families_told_without_tenant_are_scraped_by_jobs_that_cannot_write_it()
         if kind == "helm-service" and ms.declared_family(spec, sample) is not None:
             continue  # its chart's source answers: the next test judges it (#4387)
         told_without = ms.tenant_presence(sample) == "without"
-        assert told_without == (kind in ("static", "service", "name-filtered")), (key, kind)
-        if not told_without:
+        assert told_without == (kind in ("static", "service", "name-filtered", "compiled")), (key, kind)
+        if not told_without or kind == "compiled":  # recorded, no job to judge
             continue
         if kind == "static":
             admitting = [j for j in jobs if j["job"] == spec and j["static"]]
