@@ -87,7 +87,7 @@ The recipe contract already declares one of these two semantics (`per_instance_a
 - **The counter check reads the name's suffix only.** A counter that does not follow the naming convention (no `_total`) passes, and compiles to a ratio that moves with process uptime. `_count` and `_sum` are neither refused nor warned about: the exporter has no "warn but accept" validation channel, and one is not worth adding for this.
 - **A denominator of 0 yields no value, so nothing fires**, `op: "<"` included. A vanished denominator needs its own `absence` alert.
 - **The recipe_id is one segment longer** than other recipes' (`inst_per_instance_any` or `inst_tenant_total`), so that the two judgements never share an ID.
-- **The portal's recipe-builder has no `instances` field**: a new declaration takes the default `per_instance_any`, and an edited one keeps its stored value. The would-fire preview supports only `threshold` and `absence` and answers `supported: false` for `gauge_ratio`, as for `ratio`.
+- **No would-fire preview yet**: the portal's recipe-builder offers `instances`, but the preview supports only `threshold` and `absence` and answers `supported: false` for `gauge_ratio`, as for `ratio`.
 - **Existing rules are unaffected**: the new recipe_id prefix matches no existing ID, and the rules the existing recipes compile to are unchanged to the character.
 
 ## Alternatives considered

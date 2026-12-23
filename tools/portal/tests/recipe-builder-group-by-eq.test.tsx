@@ -108,29 +108,64 @@ describe('form: the op select on an edit with a stored group_by', () => {
   });
 });
 
-describe('engine: no == while the record keeps a stored non-instant reduce', () => {
-  const reduced = { recipe: 'threshold', name: 'a1', metric: 'm', threshold: '80:warning', window: '5m', reduce: 'avg' };
+describe('no == with a reduction of the window', () => {
+  const plain = { recipe: 'threshold', name: 'a1', metric: 'm', threshold: '80:warning', window: '5m' };
 
   it('avg / max / min withhold == and the gate refuses it', () => {
     for (const reduce of ['avg', 'max', 'min']) {
-      const rec = { ...reduced, reduce };
-      expect(eqBlockedByReduce('threshold', rec)).toBe(true);
-      expect(opOptions('threshold', rec)).not.toContain('==');
-      const f = { ...initialFormState(rec), op: '==' };
-      expect(allRequiredValid('threshold', f, rec)).toBe(false);
-      expect(opFor('threshold', '==', rec)).toBe('>');
+      expect(eqBlockedByReduce('threshold', reduce)).toBe(true);
+      expect(opOptions('threshold', null, reduce)).not.toContain('==');
+      expect(allRequiredValid('threshold', { ...initialFormState(plain), op: '==', reduce }, plain)).toBe(false);
+      expect(opFor('threshold', '==', null, reduce)).toBe('>');
     }
   });
 
   it('the instant read keeps == (omitted, empty, or the contract default)', () => {
-    const { reduce: _r, ...none } = reduced;
-    for (const rec of [none, { ...reduced, reduce: '' }, { ...reduced, reduce: ENUMS.reduceDefault }]) {
-      expect(eqBlockedByReduce('threshold', rec)).toBe(false);
-      expect(opOptions('threshold', rec)).toContain('==');
+    for (const rec of [plain, { ...plain, reduce: '' }, { ...plain, reduce: ENUMS.reduceDefault }]) {
+      const f = { ...initialFormState(rec), op: '==' };
+      expect(f.reduce).toBe(ENUMS.reduceDefault);
+      expect(allRequiredValid('threshold', f, rec)).toBe(true);
     }
-    const rec = { ...reduced, reduce: ENUMS.reduceDefault };
-    const f = { ...initialFormState(rec), op: '==' };
-    expect(allRequiredValid('threshold', f, rec)).toBe(true);
-    expect(buildRecipeObject('threshold', f, rec).reduce).toBe(ENUMS.reduceDefault);
+  });
+
+  it('the form: picking a reduction over a held == says why, and going back frees it', () => {
+    render(<RecipeBuilder tenantId="db-a" fetchMetrics={vi.fn().mockResolvedValue([])}
+      onSubmit={vi.fn()} initialValue={{ ...plain, op: '==' }} />);
+    const submit = () => screen.getByTestId('submit') as HTMLButtonElement;
+    expect(submit().disabled).toBe(false);
+    fireEvent.change(screen.getByTestId('field-reduce'), { target: { value: 'avg' } });
+    expect(submit().disabled).toBe(true);
+    expect(screen.getByTestId('note-op').textContent).toMatch(/reduce avg/);
+    fireEvent.change(screen.getByTestId('field-reduce'), { target: { value: 'last' } });
+    expect(submit().disabled).toBe(false);
+  });
+});
+
+describe('the form writes the instance semantic a recipe change would otherwise swap', () => {
+  it('gauge_ratio without instances → change', () => {
+    const onSubmit = vi.fn();
+    render(<RecipeBuilder tenantId="db-a" fetchMetrics={vi.fn().mockResolvedValue([])} onSubmit={onSubmit}
+      initialValue={{ recipe: 'gauge_ratio', name: 'g', metric: 'used', denominator_metric: 'cap', threshold: '0.9:warning' }} />);
+    fireEvent.change(screen.getByTestId('field-recipe'), { target: { value: 'change' } });
+    expect((screen.getByTestId('field-instances') as HTMLSelectElement).value).toBe('per_instance_any');
+    fireEvent.click(screen.getByTestId('submit'));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ recipe: 'change', instances: 'per_instance_any' });
+  });
+});
+
+describe('the form offers what a change alert can choose', () => {
+  it('measure percent shows min_base, which is written; delta hides it and drops it', () => {
+    const onSubmit = vi.fn();
+    render(<RecipeBuilder tenantId="tenant-fixture" fetchMetrics={vi.fn().mockResolvedValue([])} onSubmit={onSubmit}
+      initialValue={{ recipe: 'change', name: 'c', metric: 'm', window: '1h', threshold: '-0.3:warning', op: '<' }} />);
+    expect(screen.queryByTestId('field-min_base')).toBeNull();
+    fireEvent.change(screen.getByTestId('field-measure'), { target: { value: 'percent' } });
+    fireEvent.change(screen.getByTestId('field-min_base'), { target: { value: '100' } });
+    fireEvent.click(screen.getByTestId('submit'));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ measure: 'percent', min_base: '100' });
+    fireEvent.change(screen.getByTestId('field-measure'), { target: { value: 'delta' } });
+    expect(screen.queryByTestId('field-min_base')).toBeNull();
+    fireEvent.click(screen.getByTestId('submit'));
+    expect(onSubmit.mock.calls[1][0]).not.toHaveProperty('min_base');
   });
 });

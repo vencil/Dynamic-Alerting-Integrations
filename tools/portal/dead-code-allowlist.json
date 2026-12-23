@@ -300,6 +300,18 @@
       "file": "src/interactive/tools/_common/data/charts.js",
       "name": "PLATFORM_CHARTS",
       "reason": "knip 的盲點：charts-fallback-drift.test.ts 以 `await import(MOD)`（變數路徑）動態載入後解構它，knip 追不到；它是該 drift gate 比對離線 fallback 與 platform-data.json 的觀測點。"
+    },
+    {
+      "kind": "test-only-export",
+      "file": "src/interactive/tools/recipe-builder/engine.js",
+      "name": "FIELDS_BY_RECIPE",
+      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
+    },
+    {
+      "kind": "test-only-export",
+      "file": "src/interactive/tools/recipe-builder/engine.js",
+      "name": "opFor",
+      "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
     }
   ]
 }

@@ -22,7 +22,17 @@
   "eqRecipes": [
     "threshold"
   ],
+  "reduce": [
+    "last",
+    "avg",
+    "max",
+    "min"
+  ],
   "reduceDefault": "last",
+  "instances": [
+    "per_instance_any",
+    "tenant_total"
+  ],
   "horizon": [
     "1h",
     "2h",
@@ -182,6 +192,7 @@
       ],
       "groupBy": true,
       "fixedOp": "",
+      "instancesDefault": "per_instance_any",
       "refusedMetricSuffixes": []
     },
     "rate": {
@@ -201,6 +212,7 @@
       ],
       "groupBy": true,
       "fixedOp": "",
+      "instancesDefault": "tenant_total",
       "refusedMetricSuffixes": []
     },
     "ratio": {
@@ -222,6 +234,7 @@
       ],
       "groupBy": true,
       "fixedOp": "",
+      "instancesDefault": "tenant_total",
       "refusedMetricSuffixes": []
     },
     "absence": {
@@ -240,6 +253,7 @@
       ],
       "groupBy": false,
       "fixedOp": "",
+      "instancesDefault": "tenant_total",
       "refusedMetricSuffixes": []
     },
     "p99_latency": {
@@ -260,6 +274,7 @@
       ],
       "groupBy": true,
       "fixedOp": "",
+      "instancesDefault": "tenant_total",
       "refusedMetricSuffixes": []
     },
     "forecast": {
@@ -280,6 +295,7 @@
       ],
       "groupBy": true,
       "fixedOp": "",
+      "instancesDefault": "per_instance_any",
       "refusedMetricSuffixes": []
     },
     "slo_burn_rate": {
@@ -300,6 +316,7 @@
       ],
       "groupBy": false,
       "fixedOp": ">",
+      "instancesDefault": "tenant_total",
       "refusedMetricSuffixes": []
     },
     "gauge_ratio": {
@@ -320,6 +337,7 @@
       ],
       "groupBy": true,
       "fixedOp": "",
+      "instancesDefault": "per_instance_any",
       "refusedMetricSuffixes": [
         "_total",
         "_bucket",
@@ -346,6 +364,7 @@
       ],
       "groupBy": true,
       "fixedOp": "",
+      "instancesDefault": "tenant_total",
       "refusedMetricSuffixes": [
         "_total",
         "_bucket",

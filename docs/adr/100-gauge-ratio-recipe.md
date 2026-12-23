@@ -92,7 +92,7 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 - **counter 的檢查只看名稱字尾。** 不照命名慣例的 counter（不以 `_total` 結尾）擋不到，會編成一個比值隨程序運行時間變動的告警。`_count`、`_sum` 不擋也不警告：exporter 端沒有「警告但接受」的驗證通道，為此另開一條不划算。
 - **分母為 0 時沒有值，也就不會觸發**，包括 `op: "<"`。分母消失要另外用 `absence` 告警。
 - **recipe_id 比其他 recipe 長一段**（`inst_per_instance_any` 或 `inst_tenant_total`），換來兩種判定不會共用一個 ID。
-- **portal 的 recipe-builder 沒有 `instances` 欄位**：新建的宣告用預設的 `per_instance_any`；編輯既有宣告時原值會保留。would-fire 預覽目前只支援 `threshold` 與 `absence`，對 `gauge_ratio` 回 `supported: false`，與 `ratio` 相同。
+- **would-fire 預覽還不支援**：portal 的 recipe-builder 可以選 `instances`，但預覽目前只支援 `threshold` 與 `absence`，對 `gauge_ratio` 回 `supported: false`，與 `ratio` 相同。
 - **既有規則不受影響**：新的 recipe_id 前綴不與既有的任何 ID 相同，既有 recipe 編出的規則一字未變。
 
 ## 考慮過的替代方案

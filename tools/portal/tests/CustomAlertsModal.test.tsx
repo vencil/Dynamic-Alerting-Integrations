@@ -144,7 +144,7 @@ describe('CustomAlertsModal', () => {
       fillRecipeForm('new_one', 'queue_depth');
       const sent = await submitAndSave(save, 'new_one');
       expect(sent[0]).toEqual(stored());
-      expect(sent[1]).toEqual({ recipe: 'threshold', name: 'new_one', metric: 'queue_depth', threshold: '100:warning', op: '>', window: '5m', mode: 'page', for: '1m' });
+      expect(sent[1]).toEqual({ recipe: 'threshold', name: 'new_one', metric: 'queue_depth', threshold: '100:warning', op: '>', window: '5m', reduce: 'last', mode: 'page', for: '1m' });
     });
   });
 
