@@ -396,15 +396,15 @@ flowchart TD
 | 階段 | 平台 Rule Pack | 租戶閾值（Tier 1） | Tier 3 Custom | how-to |
 |---|---|---|---|---|
 | **生** 訂定 | 平台寫 PromQL pack | `tenant.yaml` 填純數字 | Domain Expert 代寫 + deny-list lint | [Domain Expert 入門](getting-started/for-domain-experts.md) · 本文 §2 |
-| **老** 切版（V2） | 改 pack（CI gate） | **version-aware 閾值**：同租戶多版本並存、升版 emergent cutover、動態降級 | 隨 pack 演進 | [Version-Aware 使用攻略](scenarios/version-aware-thresholds.md) · [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) |
+| **老** 切版（V2） | 改 pack（CI gate） | **version-aware 閾值**：同租戶多版本並存、升版 emergent cutover、動態降級 | 隨 pack 演進 | [Version-Aware 使用攻略](scenarios/version-aware-thresholds.md) · [ADR-102](adr/102-version-aware-thresholds-via-a-version-label.md) |
 | **病** 修錯 | 改 pack + promtool | 改數字 + shadow 數值 diff 驗證 | 改 PromQL + lint | [故障排查](troubleshooting.md) · [Shadow Monitoring 切換](scenarios/shadow-monitoring-cutover.md) |
-| **死** 退役 | 移除 pack rule（Projected Volume `optional`，零 PR 衝突） | 移除 key → series 消失；宣告了但沒有 Pod 在跑的版本 = 孤兒，由 tenant-api `GET /api/v1/tenants/{id}/versions` 的 `orphaned` 列出（[版本感知閾值 §5](scenarios/version-aware-thresholds.md)） | deprecate + expiry + 14d 未回應自動停用 + 30d 強制下架（見本文 §5） | 本文 §5 · [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) |
+| **死** 退役 | 移除 pack rule（Projected Volume `optional`，零 PR 衝突） | 移除 key → series 消失；宣告了但沒有 Pod 在跑的版本 = 孤兒，由 tenant-api `GET /api/v1/tenants/{id}/versions` 的 `orphaned` 列出（[版本感知閾值 §5](scenarios/version-aware-thresholds.md)） | deprecate + expiry + 14d 未回應自動停用 + 30d 強制下架（見本文 §5） | 本文 §5 · [ADR-102](adr/102-version-aware-thresholds-via-a-version-label.md) |
 
 **⚠️ 誠實的成熟度與限制（遷入評估前必讀）**：
 
 - **切版**：version-aware 閾值目前僅 **kubernetes pilot（container_cpu / memory）**；其餘 pack 寫 `version` key 會被 da-guard 拒（非-k8s 版本對齊列 future）。
 - **退役**：租戶閾值 / 版本的退役今天是 **detect-only**（tenant-api `/versions` 端點按需列出孤兒版本，沒有常駐的告警或儀表板訊號），**auto-GC PR bot 尚未實作**（需人工清）；只有 Tier 3 custom 有 expiry-based 自動下架（§5）。
-- **租戶自訂告警**：參數化 recipe（threshold / rate / ratio / absence / p99_latency / forecast **已隨 v2.9.0 落地**，epic #741，[ADR-024 §Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.md)；slo_burn_rate 依 [ADR-031](adr/031-slo-burn-rate-recipe.md)、gauge_ratio 依 [ADR-100](adr/100-gauge-ratio-recipe.md)、change 依 [ADR-101](adr/101-change-recipe.md) 新增）+ 生命週期（`status: active / deprecated / eol`）。**仍為 future**：Level 2 bounded-DSL / Level 3 raw-PromQL 逃生門、全域 rule-count budget（規劃中）。
+- **租戶自訂告警**：參數化 recipe（threshold / rate / ratio / absence / p99_latency / forecast **已隨 v2.9.0 落地**，epic #741，[ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) §3；slo_burn_rate 依 [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) §11、gauge_ratio 依 [ADR-100](adr/100-gauge-ratio-recipe.md)、change 依 [ADR-101](adr/101-change-recipe.md) 新增）+ 生命週期（`status: active / deprecated / eol`）。**仍為 future**：Level 2 bounded-DSL / Level 3 raw-PromQL 逃生門、全域 rule-count budget（規劃中）。
 - **爆炸半徑**：平台規則靠 O(M) 向量化（一條規則蓋全租戶，改一處影響全部）→ CI promtool gate + shadow 數值 diff 為安全網；per-tenant / version 維度受 Cardinality Guard（per-tenant 500）封頂。
 
 **存取治理**（誰能在各階段改什麼、稽核、break-glass）見 [governance-security.md](governance-security.md)；**Tier 模型與晉升機制**見本文 §2 / §5。

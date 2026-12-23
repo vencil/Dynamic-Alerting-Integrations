@@ -10,7 +10,7 @@ lang: zh
 
 > **這份在講什麼**：app 做滾動升版時，新舊版本會同時在跑，但你想給 **v2 設更嚴的閾值**、v1 維持原樣，且升版完成後 cutover 自動發生。本攻略教租戶怎麼宣告、教平台維運怎麼確保它真的生效。
 >
-> 設計決策與取捨見 [ADR-024](../adr/024-version-aware-threshold-via-dimensional-label.md)。
+> 設計決策與取捨見 [ADR-102](../adr/102-version-aware-thresholds-via-a-version-label.md)。
 
 ## 這份是寫給誰的？（先對號入座）
 
@@ -52,7 +52,7 @@ cutover 不是你按一個鈕，而是 **emergent**：pod 升到 v2 後，它的
 - ✅ `container_cpu`、`container_memory`
 - ❌ 其他任何 metric 寫 `{version="..."}` **不會送出**。多數（`redis_*`、`pg_*`、`mysql_*`…）的 rule 不依 `version` 分組，寫了也不會依版本生效；`container_cpu_throttle` 的 rule 雖然依 `version` 分組與比對，但它沒有宣告 `version` 維度，所以同樣不送出版本列，一律走 `version="default"` 的門檻。共用判決把它讀成 `unread`（`dimension_undeclared`；metric 拼錯或平台沒宣告時是 `no_row`），tenant-api 寫入時擋下；例外是值寫 `disable` 的報 `disable_noop`（警告），Policy-as-Code 規則指名的讀成 `read`，兩者同樣不送出。
 
-> **silent-inert 風險（務必知道）**：版本感知靠 kube-state-metrics 暴露 pod 的版號 label。**若平台的 KSM 沒開對應 allowlist，你宣告的版本閾值會靜默失效**（所有 pod 被當成 `default`、你的 v2 嚴閾值不生效），而**告警本身不會提醒你**（可用 §5 的端點自查）。所以：
+> **silent-inert 風險（務必知道）**：版本感知靠 kube-state-metrics 暴露 pod 的版號 label。**若平台的 KSM 完全沒開 allowlist，容器 CPU、記憶體與 CPU throttle 告警全部不觸發**（不帶版本的閾值也一樣）；**開了但漏列版本 label，你宣告的版本閾值會靜默失效**（所有 pod 被當成 `default`）。兩種情況都**不會通知你這個租戶**（可用 §5 的端點自查）。所以：
 >
 > 1. 第一次採用版本閾值前，**先與平台團隊確認 KSM 已設定**（見下方平台段）。
 > 2. 平台側有 runtime 安全網 `VersionAwareThresholdInert` 告警會在誤配時通知平台團隊。它只看容器 CPU 的版本閾值：只對 memory 設版本閾值時，誤配不會有這條告警。
@@ -82,7 +82,7 @@ cutover 不是你按一個鈕，而是 **emergent**：pod 升到 v2 後，它的
 |---|---|---|
 | `present` | 至少一個 Pod 帶版本 label | 看 `orphaned`／`missing` |
 | `no_pods` | 這個租戶目前沒有任何 Pod 序列 | 確認工作負載在跑、namespace 對得上 |
-| `pod_labels_absent` | Pod 在跑，但 kube-state-metrics 沒送任何 Pod label（allowlist 沒開） | 找平台團隊，見下方平台段；這時版本閾值**全部不生效** |
+| `pod_labels_absent` | Pod 在跑，但 kube-state-metrics 沒送任何 Pod label（allowlist 沒開） | 找平台團隊，見下方平台段；這時容器 CPU、記憶體與 CPU throttle 告警**全部不觸發**，不帶版本的閾值也一樣 |
 | `pods_unversioned` | 有 Pod label，但沒有 Pod 帶 `app.kubernetes.io/version`（或 allowlist 沒列這個 label） | 在 Pod template 加上 `app.kubernetes.io/version`；仍是這個值就找平台確認 allowlist |
 | `prometheus_unavailable` | 查詢 Prometheus 失敗 | 稍後重試；這時所有清單都是空的、不代表任何結論 |
 
@@ -98,7 +98,7 @@ cutover 不是你按一個鈕，而是 **emergent**：pod 升到 v2 後，它的
 
 ### 根因
 
-ADR-024 (0a) 的版號注入靠 `kube_pod_labels{label_app_kubernetes_io_version="..."}`。但 **kube-state-metrics 預設不暴露任何 pod label**（`kube_pod_labels` 連 series 都沒有），必須用 `--metric-labels-allowlist` 顯式開啟。真叢集實證：預設 KSM → 零 version label → (0a) join 匹配空集 → 每個 pod 靜默 fallback `default`。
+ADR-102 §2 的版號注入靠 `kube_pod_labels{label_app_kubernetes_io_version="..."}`。但 **kube-state-metrics 預設不暴露任何 pod label**（`kube_pod_labels` 連 series 都沒有），必須用 `--metric-labels-allowlist` 顯式開啟。真叢集實證：預設 KSM → `kube_pod_labels` 一列都沒有 → rule pack 的 join 沒有右邊 → 容器 CPU、記憶體與 CPU throttle 的使用率算不出來。⚠️ 所以**這幾種告警在該叢集對所有租戶都不會觸發，不帶版本的閾值也一樣**，要當成告警中斷處理。
 
 ### 搶修（k8s）
 

@@ -81,9 +81,9 @@ _EPSILON = 1e-6
 _CASES = [
     # `and on(node)` topology fan-out + group_left enrichment + Running filter (#809)
     ("rule-pack-kubernetes-node-health_test.yaml", "NodeNotReady"),
-    # version exact-match join + group_left + rate() counter + default fallback (ADR-024)
+    # version exact-match join + group_left + rate() counter + default fallback (ADR-102)
     ("rule-pack-kubernetes-version-aware_test.yaml", "PodContainerHighCPU"),
-    # per-severity split must NOT cross-fire (no-fire assertion; ADR-024 §2)
+    # per-severity split must NOT cross-fire (no-fire assertion; ADR-102 §2)
     ("rule-pack-kubernetes-version-aware_test.yaml", "PodContainerHighCPUCritical"),
 ]
 

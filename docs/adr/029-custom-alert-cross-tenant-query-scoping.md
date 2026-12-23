@@ -169,6 +169,6 @@ selector 值含模板字元時被拒（`rejectTemplateMetachars`），目前沒�
 
 - [ADR-024](024-version-aware-threshold-via-dimensional-label.md) — 自訂告警與向量化編譯
 - [ADR-004](004-federation-central-exporter-first.md) — 一個租戶跑在多個叢集
-- [ADR-031](031-slo-burn-rate-recipe.md) — SLO burn rate recipe，不擴大租戶查詢表達力
+- [ADR-024 §11](024-version-aware-threshold-via-dimensional-label.md) — SLO burn rate recipe，不擴大租戶查詢表達力
 - [BYO Prometheus 整合指南](../integration/byo-prometheus-integration.md)
 - [#1013](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1013) — 評估期隔離的完整架構評估（拓撲、各做法深入分析、整合成本）

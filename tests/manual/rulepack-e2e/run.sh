@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# ADR-024 §2 kind e2e (deployment prerequisite) — reproduces the (0a) version-injection prerequisite proof.
+# ADR-102 §3 kind e2e (deployment prerequisite) — reproduces the version-join prerequisite proof.
 #
 # What it proves (the one thing promtool's synthetic kube_pod_labels CANNOT):
 #   1. DEFAULT kube-state-metrics emits ZERO kube_pod_labels samples → the rule
-#      pack's (0a) join matches nothing → version-aware thresholds are INERT.
+#      pack's version join has no right-hand side → container CPU / memory
+#      alerts fire for no tenant, plain thresholds included.
 #   2. With --metric-labels-allowlist=pods=[app.kubernetes.io/version], KSM emits
 #      kube_pod_labels{...,label_app_kubernetes_io_version="vN"} — the EXACT label
-#      name (0a) relabels into `version`. This is why
+#      name the join relabels into `version`. This is why
 #      k8s/03-monitoring/deployment-kube-state-metrics.yaml carries that arg.
 #
 # Requires: kind + kubectl + a reachable docker daemon. ~2 min.
@@ -55,7 +56,7 @@ got="$(scrape | grep -oE 'label_app_kubernetes_io_version="[^"]*"' | sort -u | t
 echo "  got: $got"
 echo "$got" | grep -q 'v1' && echo "$got" | grep -q 'v2' \
   || { echo "FAIL: expected v1 AND v2 version labels"; exit 1; }
-echo "  ✓ allowlisted KSM: (0a) relabel source present with exact key name"
+echo "  ✓ allowlisted KSM: version relabel source present with exact key name"
 
 echo "== ASSERT 3: allowlist-ON KSM emits a BASE kube_pod_labels series for the =="
 echo "==           version-LESS pod (sentinel scale-to-zero discriminator basis)  =="
@@ -66,4 +67,4 @@ else
   echo "FAIL: expected a base kube_pod_labels series for app-noversion"; exit 1
 fi
 
-echo "== PASS: (0a) prerequisite + sentinel discriminator validated end-to-end =="
+echo "== PASS: version-join prerequisite + sentinel discriminator validated end-to-end =="

@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""KSM version-allowlist invariant lint (ADR-024 partial-misconfig defense).
+"""KSM version-allowlist invariant lint (ADR-102 partial-misconfig defense).
 
 Codifies a cross-component invariant the runtime VersionAwareThresholdInert
 sentinel CANNOT catch:
 
-WHY: the kubernetes rule pack's (0a) version-injection join reads
+WHY: the kubernetes rule pack's version join reads
 `kube_pod_labels{label_app_kubernetes_io_version=...}`. kube-state-metrics emits
 that label ONLY when started with
 `--metric-labels-allowlist=pods=[app.kubernetes.io/version]` (proven on a real
-kind cluster — tests/manual/rulepack-e2e/). Without it, every pod silently resolves to
-`version="default"` and version-aware thresholds never apply.
+kind cluster — tests/manual/rulepack-e2e/). With no allowlist at all the join
+has no right-hand side, and the container CPU / memory / throttle alerts fire for
+no tenant, plain thresholds included. With an allowlist that leaves the label
+out, every pod resolves to `version="default"` and version thresholds never apply.
 
 The runtime sentinel detects "KSM emits NO pod labels at all" (allowlist fully
 off). But if an operator sets the allowlist to a DIFFERENT label
@@ -144,7 +146,7 @@ class ReadRefused(Exception):
 def main() -> int:
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="KSM version-allowlist invariant lint (ADR-024)")
+        description="KSM version-allowlist invariant lint (ADR-102)")
     parser.add_argument("--ci", action="store_true", help="exit 1 on violation")
     args = parser.parse_args()
 
@@ -177,10 +179,11 @@ def main() -> int:
 
     if violations:
         print(f"\n❌ {violations} kube-state-metrics Deployment(s) do not allowlist "
-              f"{REQUIRED_LABEL!r}. The kubernetes rule pack's (0a) version join needs "
-              f"it; without it version-aware thresholds are silently inert. Add "
+              f"{REQUIRED_LABEL!r}. The kubernetes rule pack's version join needs "
+              f"it; without it version thresholds never apply, and with no allowlist at all "
+              f"the container CPU / memory alerts do not fire. Add "
               f"`--metric-labels-allowlist=pods=[{REQUIRED_LABEL}]`. "
-              f"See tests/manual/rulepack-e2e/ + ADR-024.", file=sys.stderr)
+              f"See tests/manual/rulepack-e2e/ + ADR-102 §3.", file=sys.stderr)
         return EXIT_VIOLATION if args.ci else EXIT_OK
     print(f"✅ All {len(targets)} kube-state-metrics Deployment(s) allowlist "
           f"{REQUIRED_LABEL}.")

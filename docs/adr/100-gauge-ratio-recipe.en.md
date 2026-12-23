@@ -104,7 +104,7 @@ The recipe contract already declares one of these two semantics (`per_instance_a
 ## Related
 
 - [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) — custom alerts, the recipe contract, §10 disk and PVC alerts
-- [ADR-031](031-slo-burn-rate-recipe.md) — the same kind of decision for another recipe (a new recipe, its declaration, its guardrails)
+- [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) §11 — the same kind of decision for another recipe (a new recipe, its declaration, its guardrails)
 - [Custom rule governance §8](../custom-rule-governance.en.md) — instance semantics (`per_instance_any`/`tenant_total`)
 - [`rule-packs/recipes/gauge_ratio.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/gauge_ratio.yaml) — the recipe's human-readable contract
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) — feature tracking

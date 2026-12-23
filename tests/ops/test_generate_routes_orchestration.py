@@ -1286,7 +1286,7 @@ def _build_inhibit_for_test():
 
 
 # ============================================================
-# #1092 0-pre (ADR-031 hard prerequisite): custom subtree per-tenant delivery
+# #1092 0-pre (ADR-024 §6): custom subtree per-tenant delivery
 # ============================================================
 class TestCustomSubtreeTenantDelivery:
     """The injected Custom Alerts isolation route (index 1) carries per-tenant

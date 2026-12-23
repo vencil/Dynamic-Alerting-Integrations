@@ -3992,7 +3992,7 @@ paths:
   /api/v1/tenants/{id}/versions:
     get:
       description: |-
-        Read-only (ADR-024, #716). Reports the version thresholds the
+        Read-only (ADR-102, #716). Reports the version thresholds the
         exporter serves for the tenant (declared), the versions its
         pods run (observed), declared versions no pod runs (orphaned)
         and running versions without a threshold of their own

@@ -3,7 +3,7 @@
 package config
 
 // custom_alert_compile.go — the custom-alert rule compiler (ADR-024 §3,
-// #741; ADR-031 slo_burn_rate; #3229 step 2).
+// #741; ADR-024 §11 slo_burn_rate; #3229 step 2).
 //
 // It compiles the entries the exporter judged (CustomAlertEntries) into ONE
 // vectorised rule set per shape (recipe_id), structured like the version-aware
@@ -345,7 +345,7 @@ const clusterLabel = "da_cluster"
 // gbSuffix is ", da_cluster, l1, l2": the cluster identity and the bounded
 // group_by dimensions, appended inside a by() label list so the metric-side
 // aggregation is per cluster and keeps each dimension (per-PVC disk fill: fire
-// if ANY PVC crosses; ADR-024 §Addendum). The threshold record and the
+// if ANY PVC crosses; ADR-024 §10). The threshold record and the
 // on()/group_left join keys are unchanged: the thresholds are one per tenant,
 // and the cluster and the extra dimensions ride the many side of the join to
 // the alert label.
@@ -682,7 +682,7 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]sideRecord, 
 }
 
 // sloTier is the contract's (long window, short window, bad-event factor) for
-// a severity (ADR-031 §2).
+// a severity (ADR-024 §11).
 func sloTier(sev string) (long, short string, factor int, err error) {
 	for _, t := range contract.SloBurnRate.Tiers {
 		if t.Severity == sev {
@@ -692,7 +692,7 @@ func sloTier(sev string) (long, short string, factor int, err error) {
 	return "", "", 0, fmt.Errorf("slo_burn_rate has no tier for severity %q", sev)
 }
 
-// sloBurnRecords (ADR-031 §2): the SLI error ratio per burn window and the
+// sloBurnRecords (ADR-024 §11): the SLI error ratio per burn window and the
 // absolute bad-event count per short window, each per cluster (numerator and
 // denominator alike, so a ratio is one cluster's own). No maintenance `unless`
 // — measurement is never suppressed (guardrail #4), only the core is.
@@ -758,7 +758,7 @@ func metadataAnnotation(label string) string {
 		"{{ with index . 0 }}{{ .Labels." + label + " }}{{ end }}{{ end }}"
 }
 
-// sloCoreRecord (ADR-031 §2): the multi-window AND — long and short ratio
+// sloCoreRecord (ADR-024 §11): the multi-window AND — long and short ratio
 // above the exporter-resolved threshold, and the bad-event floor (min_events ×
 // the tier factor, a compile-time literal). Only the long-window gate carries
 // group_left(name, mode); `and on(tenant, da_cluster)` keeps left-hand labels

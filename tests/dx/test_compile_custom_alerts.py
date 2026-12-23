@@ -478,7 +478,7 @@ def test_a_tenants_list_is_the_one_the_exporter_serves_replaced_not_unioned(tmp_
 def test_example_fixture_compiles_to_seventeen_shapes():
     pack = cc.build_pack(_EXAMPLES)
     # shop-a: 15 own declarations (threshold/rate/ratio/p99/absence/forecast +
-    # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-031
+    # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-024 §11
     # + gauge_ratio in both instance semantics ADR-100 + change: a delta, and a
     # percent in both instance semantics ADR-101);
     # pay-a: the `finance` profile's ratio (#3042 — a recipe shared by a group
@@ -655,7 +655,7 @@ def test_forecast_raw_mode_threshold_not_bounded_by_band(tmp_path):
 # save, and refusing to compile a served entry would silence a live alert.
 
 
-# --- 10b. slo_burn_rate recipe (ADR-031, #1092 stage 0) ----------------------
+# --- 10b. slo_burn_rate recipe (ADR-024 §11, #1092 stage 0) ----------------------
 _SLO_DECL = ('{recipe: slo_burn_rate, name: co_avail, metric: co_errors_total, '
              'denominator_metric: co_requests_total, objective: "99.9"}')
 
@@ -671,7 +671,7 @@ def test_slo_one_declaration_fans_out_both_severities(tmp_path):
     assert len(shapes) == 1
     assert shapes[0]["severities"] == ["critical", "warning"]
     assert shapes[0]["recipe_id"].endswith("__minev10__for1m")   # default materialised
-    # (the "counts 2 toward the cap" half of ADR-031 §3 (guardrail 1) is da-guard's
+    # (the "counts 2 toward the cap" half of ADR-024 §11 is da-guard's
     # and tenant-api's since #3042 — see section 9.)
 
 
@@ -690,7 +690,7 @@ def test_slo_duplicate_same_shape_is_the_exporters_duplicate(tmp_path):
 
 
 def test_slo_rule_count_ledger(tmp_path):
-    # ADR-031 §2 / Consequences (about 12 rules per shape): the per-shape rule ledger. emit_shape
+    # ADR-024 §11 (about 12 rules per shape): the per-shape rule ledger. emit_shape
     # yields 9 recording (1 threshold + 4 SLI ratio windows + 2 bad-event windows
     # + 2 per-severity cores) + 2 alerts = 11; build_pack adds 1 custom_recipe_info
     # → 12 rules total for one slo shape (plus the global silent sentinel).
@@ -734,7 +734,7 @@ def test_slo_core_structure_and_measurement_never_suppressed(tmp_path):
     assert slow.count("and on(tenant, da_cluster)\n") == 2 and "and on(tenant)\n" not in slow
     assert 'user_state_filter{filter="maintenance"}' in fast
     # slow burn: 6h & 30m + bad:30m > min_events*6 (the ×6 linear window scaling
-    # is compiler-side, ADR-031 §1)
+    # is compiler-side, ADR-024 §11)
     assert f"custom:metric:{rid}:6h" in slow and f"custom:metric:{rid}:30m" in slow
     assert f"(custom:bad:{rid}:30m > 60)" in slow
     # threshold join: on(tenant) against the version="default" row + group_left(name, mode)
@@ -758,7 +758,7 @@ def test_slo_alert_labels_metric_group_and_slo_burn(tmp_path):
     assert {a["labels"]["severity"] for a in alerts} == {"critical", "warning"}
     for a in alerts:
         # Severity Dedup inhibit needs metric_group on BOTH severities; slo_burn
-        # is the storm-fan-out discriminator (ADR-031 §2).
+        # is the storm-fan-out discriminator (ADR-024 §11).
         assert a["labels"]["metric_group"] == "slo_{{ $labels.name }}"
         assert a["labels"]["slo_burn"] == "true"
         assert a["labels"]["component"] == "custom"

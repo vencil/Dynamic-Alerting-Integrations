@@ -12,7 +12,7 @@ The map is GENERATED from the rule-pack alert rules, but is committed (so it
 can carry human-resolved ``observed_series`` for composite alerts). That makes
 it driftable: a domain expert can rename a recording rule or add an alert and
 forget to regenerate the map. This guard is the codified防腐 gate — same
-"generate → commit → CI drift-gate" pattern as the ADR-024 configmap/operator
+"generate → commit → CI drift-gate" pattern as the configmap/operator
 hard gates.
 
 What it checks (via _observed_map_lib.check_consistency)

@@ -52,6 +52,7 @@ ADRs with an old number below 100 are checked for the first and the last item on
 |-----|------|------|
 | ADR-100 | [Gauge ratio recipe](./100-gauge-ratio-recipe.en.md) | ✅ Accepted |
 | ADR-101 | [Change recipe](./101-change-recipe.en.md) | ✅ Accepted |
+| ADR-102 | [Version-aware thresholds via a version label](./102-version-aware-thresholds-via-a-version-label.en.md) | ✅ Accepted |
 
 **tenant-api (300–399)**
 
@@ -79,14 +80,13 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-021 | [Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract](./021-tenant-log-query-federation.en.md) | ✅ Accepted |
 | ADR-022 | [Dev Auth Bypass: Five-Layer Containment](./022-dev-auth-bypass-four-layer-containment.en.md) | ✅ Accepted |
 | ADR-023 | [tenant-api Has Exactly One Writer; Reads Can Scale Horizontally](./023-write-plane-single-writer-invariant.en.md) | ✅ Accepted |
-| ADR-024 | [Declarative Dimensional Alerting Engine — Version-Aware Thresholds + Custom Alerts](./024-version-aware-threshold-via-dimensional-label.en.md) | ✅ Accepted |
+| ADR-024 | [Custom alert engine — tenants pick a recipe and fill in parameters, the platform compiles the rules](./024-version-aware-threshold-via-dimensional-label.en.md) | ✅ Accepted |
 | ADR-025 | [Alerting-Plane Self-Liveness — Detecting When the Alerting System Itself Dies](./025-alerting-plane-self-liveness.en.md) | ✅ Accepted |
 | ADR-026 | [Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint](./026-node-maintenance-liveness-suppression.en.md) | ✅ Accepted |
 | ADR-027 | [tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network](./027-tenant-api-caller-identity.en.md) | ✅ Accepted |
 | ADR-028 | [Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log](./028-federation-revocation-tamper-evidence.en.md) | ✅ Accepted |
 | ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
 | ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | ✅ Accepted |
-| ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](./031-slo-burn-rate-recipe.md) | ✅ Accepted |
 | ADR-032 | [Nightly performance monitoring uses paired interleaved measurement instead of a sliding cross-night anchor](./032-paired-interleaved-bench-measurement.en.md) | ✅ Accepted |
 | ADR-035 | [Single Source for the Legal Tenant-ID Character Set](./035-tenant-id-single-source.en.md) | ✅ Accepted |
 | ADR-036 | [conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy](./036-single-parser-effective-config.en.md) | ✅ Accepted |

@@ -480,7 +480,7 @@ func TestValidationContract_GoldenVectors(t *testing.T) {
 	}
 }
 
-// --- slo_burn_rate (ADR-031) ------------------------------------------------
+// --- slo_burn_rate (ADR-024 §11) ------------------------------------------------
 
 // TestSloBurnRate_FanOut pins the recipe's fixed severity fan-out: ONE
 // declaration resolves to TWO user_threshold rows sharing one recipe_id —
@@ -766,7 +766,7 @@ func TestSloBurnRate_MinEventsDefaultSlug(t *testing.T) {
 	}
 }
 
-// TestSloBurnRate_ObjectiveGaugeFollowsTruncation pins the ADR-031 gauge/row
+// TestSloBurnRate_ObjectiveGaugeFollowsTruncation pins the ADR-024 §11 gauge/row
 // alignment: when the per-tenant cardinality cap truncates an slo shape's
 // user_threshold rows, its user_slo_objective entry must be dropped too (no
 // gauge for a rule that can never fire). Under the cap, the gauge stays.
