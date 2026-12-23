@@ -456,12 +456,26 @@ data:
     \        --values the chart''s defaults), before the tree reaches that size.\n\
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md\n\
     \      summary: 'generator container: the conf.d tree is over 80% of the size\
-    \ its defaults are supported for'\n  - alert: TenantApiAsyncTaskPanicked\n   \
-    \ expr: increase(tenant_api_async_task_panics_total{job=\"tenant-api\"}[15m])\
-    \ > 0\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
-    \ warning\n    annotations:\n      description: 'A tenant-api async batch task\
-    \ (`?async=true`) panicked in the last\n\n        15m. The worker recovered it:\
-    \ that task is `failed` (its `error`\n\n        says the work stopped unexpectedly\
+    \ its defaults are supported for'\n  - alert: GeneratorJudgementNearDeadline\n\
+    \    expr: (max without (tenant) (da_generator_judgement_deadline_ratio{job=\"\
+    tenant-api\"}) > 0.5) and (max without (tenant) (changes(da_generator_judgement_deadline_ratio{job=\"\
+    tenant-api\"}[1h])) >= 2)\n    for: 5m\n    labels:\n      alert_source: platform\n\
+    \      severity: warning\n    annotations:\n      description: 'The latest judgement\
+    \ in the generator container (tenant-api''s\n\n        write check) took {{ $value\
+    \ | humanizePercentage }} of its time\n\n        budget, time spent queued included,\
+    \ and it is not the only one in\n\n        the last hour. Near 100% the key verdict\
+    \ runs out of time and\n\n        tenant-api refuses the write. The time grows\
+    \ with the number of\n\n        tenants and with writes arriving together. Give\
+    \ the container more\n\n        CPU (generator.resources). da_generator_queue_depth\
+    \ shows whether\n\n        writes are queueing, da_generator_key_verdict_seconds\
+    \ how long\n\n        the key verdict takes.\n\n        '\n      runbook_url:\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \      summary: 'generator container: a write judgement used over half of its\
+    \ time budget'\n  - alert: TenantApiAsyncTaskPanicked\n    expr: increase(tenant_api_async_task_panics_total{job=\"\
+    tenant-api\"}[15m]) > 0\n    for: 5m\n    labels:\n      alert_source: platform\n\
+    \      severity: warning\n    annotations:\n      description: 'A tenant-api async\
+    \ batch task (`?async=true`) panicked in the last\n\n        15m. The worker recovered\
+    \ it: that task is `failed` (its `error`\n\n        says the work stopped unexpectedly\
     \ and carries no panic detail) and\n\n        the worker went on with later tasks.\
     \ This counter should stay 0, so\n\n        any increase is a tenant-api bug,\
     \ not a config or load problem.\n\n        Find the ERROR log \"async task panicked;\

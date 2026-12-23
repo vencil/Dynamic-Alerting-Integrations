@@ -30,11 +30,11 @@ lang: zh
 | Nginx | rule-pack-nginx.yaml | 9 | 9 | 18 |
 | Operational | rule-pack-operational.yaml | 0 | 4 | 4 |
 | Oracle | rule-pack-oracle.yaml | 15 | 13 | 28 |
-| Platform | rule-pack-platform.yaml | 1 | 69 | 70 |
+| Platform | rule-pack-platform.yaml | 1 | 70 | 71 |
 | Postgresql | rule-pack-postgresql.yaml | 15 | 18 | 33 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 13 | 29 |
 | Redis | rule-pack-redis.yaml | 17 | 20 | 37 |
-| **TOTAL** | | **246** | **286** | **532** |
+| **TOTAL** | | **246** | **287** | **533** |
 
 ## 交付到 Prometheus
 

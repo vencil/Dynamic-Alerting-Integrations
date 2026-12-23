@@ -625,8 +625,8 @@ groups:
       #   - LHS `sum without (reason) (increase(...trigger_total[10m])) > 0`
       #     gates on EXPECTED reload activity. The `without (reason)`
       #     is load-bearing — `da_config_reload_trigger_total` has
-      #     a `reason` label (source / defaults / new / delete /
-      #     forced) and Prometheus auto-attaches K8s scrape labels
+      #     a `reason` label (source / defaults / new / delete)
+      #     and Prometheus auto-attaches K8s scrape labels
       #     (instance / job / namespace / pod) to every series.
       #     `sum without (reason)` collapses the reason fan-out
       #     while PRESERVING the topology labels so:
@@ -1297,6 +1297,37 @@ groups:
             values>` (without --tree it measures a generated fixture, without
             --values the chart's defaults), before the tree reaches that size.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md"
+
+      # --- generator container: judgements use over half their time (#5123) ---
+      # 0.5 is the generator's own support criterion (SUPPORTED_TENANTS in
+      # generator_service.py): with the parse cache warm a judgement needs at
+      # most half its deadline, because writes queue one at a time and the
+      # next one must still fit. GeneratorTreeNearSupportedSize watches the
+      # tree; this one also sees a slow CPU and a queue.
+      # `changes(...[1h]) >= 2`: the gauge holds the LATEST judgement until
+      # the next one, and the first after a restart has no cache and may
+      # rightly take over half. Alone it moves the gauge once (0 -> x), so it
+      # cannot fire; the alert also resolves within an hour of the last write.
+      # Not covered: a deployment judging fewer than two writes an hour.
+      - alert: GeneratorJudgementNearDeadline
+        expr: (max without (tenant) (da_generator_judgement_deadline_ratio{job="tenant-api"}) > 0.5) and (max without (tenant) (changes(da_generator_judgement_deadline_ratio{job="tenant-api"}[1h])) >= 2)
+        for: 5m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "generator container: a write judgement used over half of its time budget"
+          description: |
+            The latest judgement in the generator container (tenant-api's
+            write check) took {{ $value | humanizePercentage }} of its time
+            budget, time spent queued included, and it is not the only one in
+            the last hour. Near 100% the key verdict runs out of time and
+            tenant-api refuses the write. The time grows with the number of
+            tenants and with writes arriving together. Give the container more
+            CPU (generator.resources). da_generator_queue_depth shows whether
+            writes are queueing, da_generator_key_verdict_seconds how long
+            the key verdict takes.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
 
       # --- tenant-api async task PANICKED (#2913) ---
       # The async batch worker (`?async=true`) recovers a panicking task
