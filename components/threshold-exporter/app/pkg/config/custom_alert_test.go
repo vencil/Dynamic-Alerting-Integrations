@@ -1173,15 +1173,17 @@ func TestCustomAlertEnumsAreTheContracts(t *testing.T) {
 	if len(enums) == 0 || !reflect.DeepEqual(enums, listed) {
 		t.Errorf("the contract's enums are %v, customAlertEnums lists %v", enums, listed)
 	}
+	values := map[string]string{"group_by, empty member": `[""]`}
 	for field := range listed {
-		value := "zz"
-		if field == "group_by" {
-			value = "[zz]"
-		}
+		values[field] = "zz"
+	}
+	values["group_by"] = "[zz]"
+	for name, value := range values {
+		field, _, _ := strings.Cut(name, ",")
 		entry := "      - {recipe: rate, name: bad, metric: m, window: 5m, threshold: [1], " + field + ": " + value + "}\n"
 		entries, _ := CustomAlertEntries("t1", customAlertsConfig(t, "t1", entry).Tenants["t1"])
 		if len(entries) != 1 || entries[0].Status != CustomAlertRejected || !entries[0].Unsupported {
-			t.Errorf("%s: zz: %+v, want rejected and unsupported", field, entries)
+			t.Errorf("%s: %s: %+v, want rejected and unsupported", field, value, entries)
 		}
 	}
 }

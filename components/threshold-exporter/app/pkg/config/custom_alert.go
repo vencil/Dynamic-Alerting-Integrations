@@ -1288,7 +1288,7 @@ func customAlertUnsupported(spec CustomAlertSpec, unknownKey bool) bool {
 	}
 	for _, e := range customAlertEnums {
 		for _, v := range e.written(spec) {
-			if v != "" && !contains(e.enum, v) {
+			if !contains(e.enum, v) {
 				return true
 			}
 		}
@@ -1305,15 +1305,23 @@ var customAlertEnums = []struct {
 	enum    []string
 	written func(CustomAlertSpec) []string
 }{
-	{"op", contract.Op.Enum, func(s CustomAlertSpec) []string { return []string{s.Op} }},
-	{"for", contract.For.Enum, func(s CustomAlertSpec) []string { return []string{s.For} }},
-	{"mode", contract.Mode.Enum, func(s CustomAlertSpec) []string { return []string{s.Mode} }},
-	{"reduce", contract.Reduce.Enum, func(s CustomAlertSpec) []string { return []string{s.Reduce} }},
-	{"instances", contract.Instances.Enum, func(s CustomAlertSpec) []string { return []string{s.Instances} }},
-	{"measure", contract.Measure.Enum, func(s CustomAlertSpec) []string { return []string{s.Measure} }},
-	{"horizon", contract.Horizon.Enum, func(s CustomAlertSpec) []string { return []string{s.Horizon} }},
+	{"op", contract.Op.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Op) }},
+	{"for", contract.For.Enum, func(s CustomAlertSpec) []string { return ifSet(s.For) }},
+	{"mode", contract.Mode.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Mode) }},
+	{"reduce", contract.Reduce.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Reduce) }},
+	{"instances", contract.Instances.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Instances) }},
+	{"measure", contract.Measure.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Measure) }},
+	{"horizon", contract.Horizon.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Horizon) }},
 	{"group_by", contract.GroupBy.Enum, func(s CustomAlertSpec) []string { return s.GroupBy }},
-	{"slo_period", contract.SloBurnRate.SloPeriod.Enum, func(s CustomAlertSpec) []string { return []string{s.SloPeriod} }},
+	{"slo_period", contract.SloBurnRate.SloPeriod.Enum, func(s CustomAlertSpec) []string { return ifSet(s.SloPeriod) }},
+}
+
+// ifSet: an empty scalar is one left unset; an empty group_by member was written.
+func ifSet(v string) []string {
+	if v == "" {
+		return nil
+	}
+	return []string{v}
 }
 
 func errUnknownRecipe(recipe string) error {
@@ -1355,6 +1363,10 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 	}
 	for i, item := range items {
 		spec := item.spec
+		label := spec.Name
+		if label == "" { // nothing to call it by: say where it is written
+			label = fmt.Sprintf("_custom_alerts[%d]", i)
+		}
 		w := walkedCustomAlert{entry: CustomAlertEntry{Index: i, Spec: spec}}
 		rts, err := item.resolve(tenant)
 		if errors.Is(err, errCustomAlertDisabled) {
@@ -1373,7 +1385,7 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 			continue
 		}
 		if err != nil {
-			logCustomAlertError(logf, tenant, spec.Name, err)
+			logCustomAlertError(logf, tenant, label, err)
 			w.entry.Status, w.entry.Reason = CustomAlertRejected, err.Error()
 			var refusal *customAlertThresholdRefusal
 			if errors.As(err, &refusal) {
@@ -1396,7 +1408,7 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 			if d, dup := customAlertSeriesCollision(rts, w.objective, owner); dup {
 				d.Index, d.Name, d.OfName = i, spec.Name, items[d.Of].spec.Name
 				reason := fmt.Sprintf("its series %s is of the shape and severity _custom_alerts[%d] (%q) already serves; only the first is served", d.Series, d.Of, d.OfName)
-				logCustomAlertError(logf, tenant, spec.Name, errors.New(reason))
+				logCustomAlertError(logf, tenant, label, errors.New(reason))
 				w.entry.Status, w.entry.Reason, w.dup = CustomAlertDuplicated, reason, d
 				w.entry.RecipeID, w.entry.Severities = "", nil
 				w.objective = nil
