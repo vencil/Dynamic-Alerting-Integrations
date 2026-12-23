@@ -43,3 +43,12 @@ redis_rejected_connections_total 0
 # HELP redis_up Information about the Redis instance
 # TYPE redis_up gauge
 redis_up 1
+# HELP redis_aof_last_bgrewrite_status aof_last_bgrewrite_status metric
+# TYPE redis_aof_last_bgrewrite_status gauge
+redis_aof_last_bgrewrite_status 1
+# HELP redis_aof_last_write_status aof_last_write_status metric
+# TYPE redis_aof_last_write_status gauge
+redis_aof_last_write_status 1
+# HELP redis_rdb_last_bgsave_status rdb_last_bgsave_status metric
+# TYPE redis_rdb_last_bgsave_status gauge
+redis_rdb_last_bgsave_status 1

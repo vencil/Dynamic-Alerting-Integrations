@@ -49,3 +49,30 @@ mysql_up 1
 # HELP mysqld_exporter_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which mysqld_exporter was built, and the goos and goarch for the build.
 # TYPE mysqld_exporter_build_info gauge
 mysqld_exporter_build_info{branch="HEAD",goarch="amd64",goos="linux",goversion="go1.27.3",revision="8feed91b970d346a15c12f164957c8f9a0e3291e",tags="unknown",version="0.21.0"} 1
+# HELP mysql_global_status_innodb_history_list_length Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_innodb_history_list_length untyped
+mysql_global_status_innodb_history_list_length 0
+# HELP mysql_global_status_innodb_log_waits Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_innodb_log_waits untyped
+mysql_global_status_innodb_log_waits 0
+# HELP mysql_global_status_innodb_num_open_files Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_innodb_num_open_files untyped
+mysql_global_status_innodb_num_open_files 9
+# HELP mysql_global_status_open_files Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_open_files untyped
+mysql_global_status_open_files 34
+# HELP mysql_global_status_prepared_stmt_count Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_prepared_stmt_count untyped
+mysql_global_status_prepared_stmt_count 0
+# HELP mysql_global_status_wsrep_ready Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_wsrep_ready untyped
+mysql_global_status_wsrep_ready 0
+# HELP mysql_global_variables_max_prepared_stmt_count Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_max_prepared_stmt_count gauge
+mysql_global_variables_max_prepared_stmt_count 16382
+# HELP mysql_global_variables_open_files_limit Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_open_files_limit gauge
+mysql_global_variables_open_files_limit 20000
+# HELP mysql_global_variables_wsrep_on Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_wsrep_on gauge
+mysql_global_variables_wsrep_on 0

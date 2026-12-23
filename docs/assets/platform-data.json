@@ -39,14 +39,16 @@
       "category": "database",
       "exporter": "mysqld_exporter",
       "configMap": "prometheus-rules-mariadb",
-      "recordingRules": 11,
-      "alertRules": 18,
+      "recordingRules": 17,
+      "alertRules": 24,
       "required": false,
       "defaultOn": true,
       "metrics": [
         "mysql_connection_usage_percent",
         "mysql_threads_running",
-        "mysql_replication_lag"
+        "mysql_replication_lag",
+        "mysql_innodb_log_waits_rate",
+        "mysql_innodb_history_list_length"
       ],
       "display": "MariaDB / MySQL (mysqld_exporter)",
       "exporterFull": "prometheus/mysqld_exporter",
@@ -79,13 +81,14 @@
       "category": "database",
       "exporter": "postgres_exporter",
       "configMap": "prometheus-rules-postgresql",
-      "recordingRules": 8,
-      "alertRules": 8,
+      "recordingRules": 13,
+      "alertRules": 16,
       "required": false,
       "defaultOn": false,
       "metrics": [
         "pg_connections",
-        "pg_replication_lag"
+        "pg_replication_lag",
+        "pg_long_transaction_seconds"
       ],
       "display": "PostgreSQL (postgres_exporter)",
       "exporterFull": "prometheus-community/postgres_exporter",
@@ -119,7 +122,7 @@
       "exporter": "redis_exporter",
       "configMap": "prometheus-rules-redis",
       "recordingRules": 16,
-      "alertRules": 14,
+      "alertRules": 19,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -145,8 +148,8 @@
       "category": "database",
       "exporter": "mongodb_exporter",
       "configMap": "prometheus-rules-mongodb",
-      "recordingRules": 10,
-      "alertRules": 11,
+      "recordingRules": 12,
+      "alertRules": 14,
       "required": false,
       "defaultOn": false,
       "metrics": [
@@ -538,6 +541,29 @@
         "unit": "threads",
         "desc": "threads_running saturation, NOT host CPU% — running-threads 1m-avg warning; 30 = PMM/Nichter 'high' tier, a reference start to calibrate per host (a healthy count scales with CPU cores); renamed from mysql_cpu (2-release alias window, old spelling still resolves)",
         "metricClass": "saturation"
+      },
+      {
+        "key": "mysql_innodb_log_waits_rate",
+        "value": 10,
+        "unit": "count/s",
+        "desc": "Waits for room in the InnoDB log buffer; 10/s is the trigger of mysqld-mixin and awesome-prometheus-alerts",
+        "metricClass": "latency"
+      },
+      {
+        "key": "mysql_innodb_history_list_length",
+        "value": 50000,
+        "unit": "count",
+        "desc": "InnoDB history list length (undo log entries purge has not removed); 50000 is awesome-prometheus-alerts' trigger. Not served by MySQL",
+        "metricClass": "capacity"
+      }
+    ],
+    "postgresql": [
+      {
+        "key": "pg_long_transaction_seconds",
+        "value": 300,
+        "unit": "seconds",
+        "desc": "Age of the oldest open client transaction (autovacuum and walsenders left out)",
+        "metricClass": "latency"
       }
     ],
     "redis": [
@@ -833,10 +859,10 @@
   },
   "totals": {
     "packs": 16,
-    "recordingRules": 187,
-    "alertRules": 227,
-    "tenantAlertRules": 159,
-    "total": 414
+    "recordingRules": 200,
+    "alertRules": 249,
+    "tenantAlertRules": 181,
+    "total": 449
   },
   "tenant_groups": {},
   "tenant_metadata": {

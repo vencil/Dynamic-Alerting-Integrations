@@ -51,6 +51,7 @@ packs:
     label: PostgreSQL
     category: database
     exporter_short: postgres_exporter
+    alert_prefix: PostgreSQL
     job_names: [postgres, postgresql, pg, postgres_exporter]
     suggests: [kubernetes]
     suggest_reason:

@@ -40,3 +40,16 @@ mongodb_up{cluster_role="mongod"} 1
 # HELP mongodb_version_info The server version
 # TYPE mongodb_version_info gauge
 mongodb_version_info{edition="Community",mongodb="9.0.8",vendor="MongoDB"} 1
+# HELP mongodb_mongod_replset_oplog_head_timestamp The timestamp of the newest change in the oplog
+# TYPE mongodb_mongod_replset_oplog_head_timestamp gauge
+mongodb_mongod_replset_oplog_head_timestamp 1.797958441e+09
+# HELP mongodb_mongod_replset_oplog_tail_timestamp The timestamp of the oldest change in the oplog
+# TYPE mongodb_mongod_replset_oplog_tail_timestamp gauge
+mongodb_mongod_replset_oplog_tail_timestamp 1.79795843e+09
+# HELP mongodb_rs_members_health replSetGetStatus.members.health
+# TYPE mongodb_rs_members_health untyped
+mongodb_rs_members_health{cl_id="6b2aab1d9e64d7652207655f",cl_role="",member_idx="cap-23360-srv-primary:27017",member_state="PRIMARY",rs_nm="rs0",rs_state="2"} 1
+mongodb_rs_members_health{cl_id="6b2aab1d9e64d7652207655f",cl_role="",member_idx="cap-23360-srv-secondary:27017",member_state="SECONDARY",rs_nm="rs0",rs_state="2"} 1
+# HELP mongodb_rs_term replSetGetStatus.term
+# TYPE mongodb_rs_term untyped
+mongodb_rs_term{cl_id="6b2aab1d9e64d7652207655f",cl_role="",rs_nm="rs0",rs_state="2"} 1

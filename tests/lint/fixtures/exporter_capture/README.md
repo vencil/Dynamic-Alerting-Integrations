@@ -3,7 +3,8 @@
 `check_exporter_capture.py` 的邏輯測試用的 `/metrics` 抓取結果（`tests/lint/test_check_exporter_capture.py`）。
 
 - PostgreSQL 的來源：postgres_exporter v0.21.1 的上游 release binary（`postgres_exporter-0.21.1.linux-amd64.tar.gz`，sha256 與上游 `sha256sums.txt` 相符）對本機 PostgreSQL 16.15 的一組 streaming replication（primary＋hot standby），以只持有 `pg_monitor` 的 `monitor` 使用者連線。
-- `postgresql.<state>.prom`：帶 registry 宣告的旗標（`--collector.postmaster`）。
+- `postgresql.<state>.prom`：帶 registry 宣告的旗標（`--collector.postmaster --collector.database_wraparound`）。
+- 2026-12-22 為新告警（#5089）在 PostgreSQL、MariaDB、Redis、MongoDB 的夾具補的 family（鎖、replication slot、交易 ID、`mysql_global_status_wsrep_ready`、`redis_aof_*`、`mongodb_rs_term` 等），以及整份 `redis.cluster.prom`，取自本機 docker 以 `exporter_capture_runtime.sh <pack>` 跑 registry 釘住的映像的抓取（與 CI 同一條路徑），補的行沒有改；原有的行沒有重抓。`postgresql.<state>.no-flags.prom` 補的是同一份抓取扣掉 `pg_database_wraparound_*`。`redis.cluster.prom` 是一個服務全部 slot 的單節點 Redis Cluster。
 - `postgresql.<state>.no-flags.prom`：同一支 exporter 不帶任何旗標。
 - 只留 pack 讀的 family，加上 `pg_replication_*` 與 `postgres_exporter_build_info`；其餘行刪掉了，留下的行沒有改。
 - `elasticsearch.serving.prom`：elasticsearch_exporter v1.11.0 的上游 release binary（`elasticsearch_exporter-1.11.0.linux-amd64.tar.gz`，sha256 與上游 `sha256sums.txt` 相符），不帶任何旗標，對本機 Elasticsearch 8.19.23 官方 tarball（sha512 與上游相符）的單節點叢集（security 關閉、狀態 green、有一個 index 並做過一次搜尋）。只留 pack 讀的 family 與 `elasticsearch_exporter_build_info`。
