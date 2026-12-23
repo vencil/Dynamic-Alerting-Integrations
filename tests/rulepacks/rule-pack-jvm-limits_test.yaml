@@ -1,0 +1,179 @@
+# promtool unit test — JVM deadlocks, memory outside the heap and file
+# descriptors, under client_java's and Micrometer's names (#5089).
+rule_files:
+  - ../../rule-packs/rule-pack-jvm.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - jvm-normalization
+  - jvm-threshold-normalization
+  - jvm-alerts
+  - jvm-unset-thresholds
+
+tests:
+  # Deadlocks from 10m on, one tenant per library.
+  - interval: 15s
+    input_series:
+      - {series: 'jvm_threads_deadlocked{tenant="t-java", instance="a"}', values: '0x40 2x80'}
+      - {series: 'jvm_threads_deadlocked_threads{tenant="t-micro", instance="a"}', values: '0x40 2x80'}
+      - {series: 'jvm_threads_deadlocked{tenant="t-ok", instance="a"}', values: '0x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="JVMThreadsDeadlocked"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="JVMThreadsDeadlocked"})'
+        eval_time: 16m
+        exp_samples:
+          - {labels: '{tenant="t-java"}', value: 1}
+          - {labels: '{tenant="t-micro"}', value: 1}
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: JVMThreadsDeadlocked
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-java"
+            exp_annotations:
+              description: "2 threads of one JVM wait for each other"
+              description_zh: "有一個 JVM 的 2 個執行緒互相等待"
+              owner: ""
+              platform_summary: "[] t-java: deadlocked threads never recover on their own — take a thread dump, then restart the application"
+              platform_summary_zh: "[] t-java：死結的執行緒不會自己恢復 — 請先取得 thread dump，再重啟應用程式"
+              runbook_url: ""
+              summary: "Threads are deadlocked in a JVM on t-java"
+              summary_zh: "t-java 有 JVM 發生執行緒死結"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-micro"
+            exp_annotations:
+              description: "2 threads of one JVM wait for each other"
+              description_zh: "有一個 JVM 的 2 個執行緒互相等待"
+              owner: ""
+              platform_summary: "[] t-micro: deadlocked threads never recover on their own — take a thread dump, then restart the application"
+              platform_summary_zh: "[] t-micro：死結的執行緒不會自己恢復 — 請先取得 thread dump，再重啟應用程式"
+              runbook_url: ""
+              summary: "Threads are deadlocked in a JVM on t-micro"
+              summary_zh: "t-micro 有 JVM 發生執行緒死結"
+              tier: ""
+  # Pools at 95 of 100. A full heap pool (t-heap) is the heap alert's business;
+  # -1 is no limit (t-meta). t-ok's area total has no id and no limit.
+  - interval: 15s
+    input_series:
+      - {series: 'jvm_memory_pool_used_bytes{tenant="t-java", instance="a", pool="Metaspace"}', values: '95x120'}
+      - {series: 'jvm_memory_pool_max_bytes{tenant="t-java", instance="a", pool="Metaspace"}', values: '100x120'}
+      - {series: 'jvm_memory_used_bytes{tenant="t-micro", instance="a", area="nonheap", id="CodeHeap non-nmethods"}', values: '95x120'}
+      - {series: 'jvm_memory_max_bytes{tenant="t-micro", instance="a", area="nonheap", id="CodeHeap non-nmethods"}', values: '100x120'}
+      - {series: 'jvm_memory_pool_used_bytes{tenant="t-heap", instance="a", pool="G1 Old Gen"}', values: '95x120'}
+      - {series: 'jvm_memory_pool_max_bytes{tenant="t-heap", instance="a", pool="G1 Old Gen"}', values: '100x120'}
+      - {series: 'jvm_memory_pool_used_bytes{tenant="t-meta", instance="a", pool="Metaspace"}', values: '95x120'}
+      - {series: 'jvm_memory_pool_max_bytes{tenant="t-meta", instance="a", pool="Metaspace"}', values: '-1x120'}
+      - {series: 'jvm_memory_pool_used_bytes{tenant="t-ok", instance="a", pool="Compressed Class Space"}', values: '50x120'}
+      - {series: 'jvm_memory_pool_max_bytes{tenant="t-ok", instance="a", pool="Compressed Class Space"}', values: '100x120'}
+      - {series: 'jvm_memory_used_bytes{tenant="t-ok", instance="a", area="nonheap"}', values: '95x120'}
+      - {series: 'jvm_memory_max_bytes{tenant="t-ok", instance="a", area="nonheap"}', values: '-1x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="JVMNonHeapNearLimit"})'
+        eval_time: 9m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="JVMNonHeapNearLimit"})'
+        eval_time: 11m
+        exp_samples:
+          - {labels: '{tenant="t-java"}', value: 1}
+          - {labels: '{tenant="t-micro"}', value: 1}
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: JVMNonHeapNearLimit
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-java"
+            exp_annotations:
+              description: "The fullest pool outside the heap is at 95.0% of its limit"
+              description_zh: "heap 以外最滿的記憶體區已用到上限的 95.0%"
+              owner: ""
+              platform_summary: "[] t-java: metaspace, class space or code cache almost full — a full metaspace ends in OutOfMemoryError, a full code cache in slow code; look for a class loader leak or raise the limit"
+              platform_summary_zh: "[] t-java：metaspace、class space 或 code cache 快滿 — metaspace 用盡會 OutOfMemoryError，code cache 用盡會讓程式變慢；請檢查 class loader 洩漏，或調高上限"
+              runbook_url: ""
+              summary: "JVM memory outside the heap near its limit on t-java"
+              summary_zh: "t-java 的 JVM heap 以外記憶體接近上限"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-micro"
+            exp_annotations:
+              description: "The fullest pool outside the heap is at 95.0% of its limit"
+              description_zh: "heap 以外最滿的記憶體區已用到上限的 95.0%"
+              owner: ""
+              platform_summary: "[] t-micro: metaspace, class space or code cache almost full — a full metaspace ends in OutOfMemoryError, a full code cache in slow code; look for a class loader leak or raise the limit"
+              platform_summary_zh: "[] t-micro：metaspace、class space 或 code cache 快滿 — metaspace 用盡會 OutOfMemoryError，code cache 用盡會讓程式變慢；請檢查 class loader 洩漏，或調高上限"
+              runbook_url: ""
+              summary: "JVM memory outside the heap near its limit on t-micro"
+              summary_zh: "t-micro 的 JVM heap 以外記憶體接近上限"
+              tier: ""
+  # Descriptors at 90 of 100. t-go is another Prometheus client in the same
+  # tenant job: it serves no JVM metric.
+  - interval: 15s
+    input_series:
+      - {series: 'process_open_fds{tenant="t-java", instance="a", job="tenant-exporters"}', values: '90x120'}
+      - {series: 'process_max_fds{tenant="t-java", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'jvm_threads_current{tenant="t-java", instance="a", job="tenant-exporters"}', values: '20x120'}
+      - {series: 'process_open_fds{tenant="t-go", instance="a", job="tenant-exporters"}', values: '90x120'}
+      - {series: 'process_max_fds{tenant="t-go", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'process_files_open_files{tenant="t-micro", instance="a", job="tenant-exporters"}', values: '90x120'}
+      - {series: 'process_files_max_files{tenant="t-micro", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'process_open_fds{tenant="t-ok", instance="a", job="tenant-exporters"}', values: '10x120'}
+      - {series: 'process_max_fds{tenant="t-ok", instance="a", job="tenant-exporters"}', values: '100x120'}
+      - {series: 'jvm_threads_current{tenant="t-ok", instance="a", job="tenant-exporters"}', values: '20x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="JVMFileDescriptorsNearLimit"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="JVMFileDescriptorsNearLimit"})'
+        eval_time: 6m
+        exp_samples:
+          - {labels: '{tenant="t-java"}', value: 1}
+          - {labels: '{tenant="t-micro"}', value: 1}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: JVMFileDescriptorsNearLimit
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-java"
+            exp_annotations:
+              description: "90% of the file descriptor limit in use in the busiest JVM"
+              description_zh: "最忙的 JVM 已用檔案描述元上限的 90%"
+              owner: ""
+              platform_summary: "[] t-java: at the limit the application can open no file or connection — look for a leak or raise the limit"
+              platform_summary_zh: "[] t-java：到上限後應用程式開不了檔案或連線 — 請檢查有沒有洩漏，或調高上限"
+              runbook_url: ""
+              summary: "JVM file descriptors near the limit on t-java"
+              summary_zh: "t-java 的 JVM 檔案描述元接近上限"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-micro"
+            exp_annotations:
+              description: "90% of the file descriptor limit in use in the busiest JVM"
+              description_zh: "最忙的 JVM 已用檔案描述元上限的 90%"
+              owner: ""
+              platform_summary: "[] t-micro: at the limit the application can open no file or connection — look for a leak or raise the limit"
+              platform_summary_zh: "[] t-micro：到上限後應用程式開不了檔案或連線 — 請檢查有沒有洩漏，或調高上限"
+              runbook_url: ""
+              summary: "JVM file descriptors near the limit on t-micro"
+              summary_zh: "t-micro 的 JVM 檔案描述元接近上限"
+              tier: ""

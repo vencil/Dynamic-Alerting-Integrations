@@ -1,0 +1,76 @@
+# promtool unit test — Nginx not answering its status page (#5089).
+rule_files:
+  - ../../rule-packs/rule-pack-nginx.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - nginx-normalization
+  - nginx-threshold-normalization
+  - nginx-alerts
+  - nginx-unset-thresholds
+
+tests:
+  # t-one loses one of two instances at 10m, t-all both. The last series is not
+  # a tenant exporter's.
+  - interval: 15s
+    input_series:
+      - {series: 'nginx_up{tenant="t-one", instance="a", job="tenant-exporters"}', values: '1x40 0x80'}
+      - {series: 'nginx_up{tenant="t-one", instance="b", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'nginx_up{tenant="t-all", instance="a", job="tenant-exporters"}', values: '1x40 0x80'}
+      - {series: 'nginx_up{tenant="t-all", instance="b", job="tenant-exporters"}', values: '1x40 0x80'}
+      - {series: 'nginx_up{tenant="t-other", instance="a", job="other"}', values: '0x120'}
+      - {series: 'user_state_filter{tenant="t-all", filter="maintenance"}', values: '1x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="NginxDown"})'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="NginxDown"})'
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{tenant="t-one"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="NginxAllDown"})'
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{tenant="t-all"}', value: 1}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: NginxDown
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              job: "tenant-exporters"
+              maintenance: "mute"
+              metric_group: "nginx_liveness"
+              severity: "warning"
+              tenant: "t-one"
+            exp_annotations:
+              description: "Exporter a runs but cannot read stub_status from its Nginx"
+              description_zh: "exporter a 有在跑，但讀不到它的 Nginx 的 stub_status"
+              owner: ""
+              platform_summary: "[] t-one: an Nginx instance does not answer its status page — check the process and its configuration"
+              platform_summary_zh: "[] t-one：有 Nginx 實例的狀態頁沒有回應 — 請檢查行程與設定"
+              runbook_url: ""
+              summary: "An Nginx instance does not answer on t-one"
+              summary_zh: "t-one 有 Nginx 實例沒有回應"
+              tier: ""
+      - eval_time: 12m
+        alertname: NginxAllDown
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "nginx_liveness"
+              severity: "critical"
+              tenant: "t-all"
+            exp_annotations:
+              description: "No exporter of t-all can read stub_status from its Nginx"
+              description_zh: "t-all 的每個 exporter 都讀不到 Nginx 的 stub_status"
+              owner: ""
+              platform_summary: "[] t-all: every Nginx instance is down — traffic through it fails"
+              platform_summary_zh: "[] t-all：所有 Nginx 實例都停了 — 經過它的流量都會失敗"
+              runbook_url: ""
+              summary: "No Nginx instance answers on t-all"
+              summary_zh: "t-all 沒有任何 Nginx 實例回應"
+              tier: ""

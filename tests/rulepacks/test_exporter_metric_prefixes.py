@@ -10,8 +10,10 @@ hand copies of it used to disagree; every one wrote ClickHouse as
 A hand-written prefix holds only if it is pinned both ways, here:
 
 * every raw metric a registry pack's own rules read is under one of its
-  prefixes, a query-exporter built-in (a pack with ``queries:``), or a
-  platform family (``_lib_metric_sources.FAMILY_TABLE``) — a pack reading
+  prefixes, a query-exporter built-in (a pack with ``queries:``), a
+  platform family (``_lib_metric_sources.FAMILY_TABLE``), or a series every
+  process exposes about itself (``PER_TARGET_PREFIXES``: the jvm pack's file
+  descriptors; the rule says whose process it is) — a pack reading
   another exporter's metric, or one no prefix covers, turns this red;
 * every prefix is read by the pack's own rules or presence — a prefix no
   metric of the pack is named under (``clickhouse_``) turns this red;
@@ -89,7 +91,8 @@ def test_every_raw_read_of_a_pack_is_under_its_own_namespace(raw_reads):
     for name, meta in _packs().items():
         own = meta.get("metric_prefixes") or ()
         for m in sorted(raw_reads[name]):
-            if not (_under(m, own) or m in _builtins(meta) or ms.resolve_family(m)):
+            if not (_under(m, own) or m in _builtins(meta) or ms.resolve_family(m)
+                    or _under(m, ms.PER_TARGET_PREFIXES)):
                 stray.append(f"{name}: {m}")
     assert not stray, (
         "a registry pack reads a raw metric outside its own metric_prefixes "

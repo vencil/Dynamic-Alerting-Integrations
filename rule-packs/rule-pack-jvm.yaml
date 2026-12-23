@@ -224,6 +224,39 @@ groups:
             jvm_threads_live_threads or jvm_threads_current
           )
 
+      # Threads in a deadlock, worst JVM. client_java serves it by default;
+      # Micrometer only when the application registers JvmThreadDeadlockMetrics.
+      - record: tenant:jvm_threads_deadlocked:max
+        expr: max by(tenant, da_cluster) (jvm_threads_deadlocked_threads or jvm_threads_deadlocked)
+
+      # Fullest memory pool outside the heap that has a limit: code cache,
+      # compressed class space, and metaspace when -XX:MaxMetaspaceSize is set (no
+      # limit reads as -1 and is dropped).
+      - record: tenant:jvm_nonheap_used:percent
+        expr: |
+          max by(tenant, da_cluster) (
+            100 * jvm_memory_used_bytes{area="nonheap", id!=""}
+              / (jvm_memory_max_bytes{area="nonheap", id!=""} > 0)
+            or
+            100 * jvm_memory_pool_used_bytes{pool=~"(?i).*(metaspace|class|code).*"}
+              / (jvm_memory_pool_max_bytes{pool=~"(?i).*(metaspace|class|code).*"} > 0)
+          )
+
+      # Open file descriptors as a share of the limit, busiest JVM. client_java's
+      # names are the ones every Prometheus client uses, so only a target that also
+      # serves a JVM metric counts.
+      - record: tenant:jvm_fd_usage:ratio
+        expr: |
+          max by(tenant, da_cluster) (
+            process_files_open_files{job="tenant-exporters"} / (process_files_max_files{job="tenant-exporters"} > 0)
+            or
+            (
+              process_open_fds{job="tenant-exporters"} / (process_max_fds{job="tenant-exporters"} > 0)
+              and on(tenant, da_cluster, instance, pod)
+              jvm_threads_current
+            )
+          )
+
   # --- Part 2: Threshold Normalization ---
   - name: jvm-threshold-normalization
     interval: 15s
@@ -414,6 +447,69 @@ groups:
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：嚴重 thread 耗盡 — 服務降級可能性高"
           description: "Active threads {{ $value }} exceeds critical threshold"
           description_zh: "活動 thread 數 {{ $value }} 超出嚴重閾值"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: JVMThreadsDeadlocked
+        expr: |
+          tenant:jvm_threads_deadlocked:max > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Threads are deadlocked in a JVM on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 有 JVM 發生執行緒死結"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: deadlocked threads never recover on their own — take a thread dump, then restart the application"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：死結的執行緒不會自己恢復 — 請先取得 thread dump，再重啟應用程式"
+          description: "{{ $value | printf \"%.0f\" }} threads of one JVM wait for each other"
+          description_zh: "有一個 JVM 的 {{ $value | printf \"%.0f\" }} 個執行緒互相等待"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: JVMNonHeapNearLimit
+        expr: |
+          tenant:jvm_nonheap_used:percent > 90
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 10m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "JVM memory outside the heap near its limit on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 JVM heap 以外記憶體接近上限"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: metaspace, class space or code cache almost full — a full metaspace ends in OutOfMemoryError, a full code cache in slow code; look for a class loader leak or raise the limit"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：metaspace、class space 或 code cache 快滿 — metaspace 用盡會 OutOfMemoryError，code cache 用盡會讓程式變慢；請檢查 class loader 洩漏，或調高上限"
+          description: "The fullest pool outside the heap is at {{ $value | printf \"%.1f\" }}% of its limit"
+          description_zh: "heap 以外最滿的記憶體區已用到上限的 {{ $value | printf \"%.1f\" }}%"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: JVMFileDescriptorsNearLimit
+        expr: |
+          tenant:jvm_fd_usage:ratio > 0.8
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "JVM file descriptors near the limit on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 JVM 檔案描述元接近上限"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: at the limit the application can open no file or connection — look for a leak or raise the limit"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：到上限後應用程式開不了檔案或連線 — 請檢查有沒有洩漏，或調高上限"
+          description: "{{ $value | humanizePercentage }} of the file descriptor limit in use in the busiest JVM"
+          description_zh: "最忙的 JVM 已用檔案描述元上限的 {{ $value | humanizePercentage }}"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

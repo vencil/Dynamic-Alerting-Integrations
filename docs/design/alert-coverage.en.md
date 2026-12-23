@@ -57,12 +57,12 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 23 / 42 | 54% | 95% |
-| Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 28 / 35 | 80% | 95% |
-| Data safety | replication stopped or behind, backup failed, data lost | 3 | 12 / 17 | 70% | 95% |
-| Performance | still serving but slow | 1 | 14 / 28 | 50% | — |
-| Errors | failed requests, unexpected restarts, unsafe settings | 1 | 8 / 15 | 53% | — |
-| **Weighted total** | | | | **64%** | **80%** |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 31 / 42 | 73% | 95% |
+| Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 32 / 35 | 91% | 95% |
+| Data safety | replication stopped or behind, backup failed, data lost | 3 | 13 / 17 | 76% | 95% |
+| Performance | still serving but slow | 1 | 16 / 28 | 57% | — |
+| Errors | failed requests, unexpected restarts, unsafe settings | 1 | 10 / 15 | 66% | — |
+| **Weighted total** | | | | **78%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 The score sets priorities; it is not a CI gate. It says whether a failure has an alert, not whether the threshold is right: an alert that needs a threshold from the tenant does not fire until one is set, and "unreachable" for ClickHouse, RabbitMQ and JVM fires only for a tenant that declares `_expected_exporters`.
@@ -157,21 +157,21 @@ Also shipped, not counted: `MongoDBHighOperations`, `MongoDBHighPageFaults`
 
 ### Elasticsearch
 
-6 of 11 covered.
+10 of 11 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
-| Availability | Cluster unreachable | **To add**: `elasticsearch_scrape_success{collector="cluster-info"}` |
+| Availability | Cluster unreachable | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | Availability | Cluster status red | `ElasticsearchClusterRed` |
-| Availability | Fewer data nodes than expected | **To add**: `elasticsearch_cluster_health_number_of_data_nodes` |
+| Availability | Fewer data nodes than on average one to two hours ago (ends about two hours into a lasting loss; a node missing since before monitoring began is not seen) | `ElasticsearchDataNodeLost` |
 | Capacity exhaustion | High heap usage | `ElasticsearchHighHeapUsage` |
 | Capacity exhaustion | Low disk space | `ElasticsearchHighDiskUsage` |
 | Data safety | Replica shards unassigned (cluster status yellow) | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |
 | Performance | High search latency | `ElasticsearchHighSearchLatency` |
 | Performance | High indexing latency | **Deferred**: the normal value depends on document size; no portable threshold |
 | Performance | Cluster tasks pile up | `ElasticsearchPendingTasks` |
-| Errors | Thread pool rejections | **To add**: `elasticsearch_thread_pool_rejected_count` |
-| Errors | Circuit breaker tripped | **To add**: `elasticsearch_breakers_tripped` |
+| Errors | Thread pool rejections | `ElasticsearchThreadPoolRejections` |
+| Errors | Circuit breaker tripped | `ElasticsearchCircuitBreakerTripped` |
 
 ### Oracle Database
 
@@ -211,47 +211,47 @@ Also shipped, not counted: `DB2QueryStalled`, `DB2HighSortOverflow`
 
 ### ClickHouse
 
-5 of 10 covered.
+10 of 10 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| Availability | Replica is read-only | **To add**: `ClickHouseMetrics_ReadonlyReplica` |
-| Availability | Keeper or ZooKeeper session lost | **To add**: `ClickHouseMetrics_ZooKeeperSession` |
-| Capacity exhaustion | Low disk space | **To add**: `ClickHouseAsyncMetrics_DiskAvailable_default` |
+| Availability | Replica is read-only | `ClickHouseReadonlyReplica` |
+| Availability | Keeper or ZooKeeper session lost | `ClickHouseKeeperErrors` |
+| Capacity exhaustion | Low disk space (only the disk named default) | `ClickHouseHighDiskUsage` |
 | Capacity exhaustion | Too many connections | `ClickHouseHighConnections`, `ClickHouseRejectedConnections` |
 | Capacity exhaustion | Too many parts in a partition | `ClickHouseHighPartCount` |
 | Data safety | Replication queue backlog | `ClickHouseReplicationLag` |
-| Data safety | Replicated data loss | **To add**: `ClickHouseProfileEvents_ReplicatedDataLoss` |
-| Performance | Inserts delayed | **To add**: `ClickHouseProfileEvents_DelayedInserts` |
+| Data safety | Replicated data loss | `ClickHouseReplicatedDataLoss` |
+| Performance | Inserts delayed | `ClickHouseDelayedInserts` |
 | Errors | Inserts rejected | `ClickHouseRejectedInserts` |
 
 Also shipped, not counted: `ClickHouseHighQueryRate`, `ClickHouseHighFailedQueryRate`
 
 ### Apache Kafka
 
-3 of 6 covered.
+5 of 6 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Fewer brokers than expected | `KafkaLowBrokerCount` |
-| Availability | Partitions without a leader | **To add**: `kafka_topic_partitions, kafka_topic_partition_leader` |
+| Availability | Partitions without a leader | `KafkaOfflinePartitions` |
 | Availability | No active controller | **Deferred**: the metrics come from the broker's JMX; this pack's exporter has none |
 | Data safety | Too few in-sync replicas | `KafkaUnderReplicatedPartitions` |
 | Performance | Consumer lag | `KafkaHighConsumerLag` |
-| Performance | Consumer lag keeps growing | **To add**: `kafka_consumergroup_lag_sum` |
+| Performance | Consumer lag keeps growing | `KafkaConsumerLagGrowing` |
 
 ### RabbitMQ
 
-7 of 10 covered.
+9 of 10 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Node down | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| Availability | Cluster network partition | **To add**: `erlang_vm_dist_node_state` |
+| Availability | Cluster network partition | `RabbitMQPeerUnreachable` |
 | Capacity exhaustion | Memory near the limit | `RabbitMQHighMemory`, `RabbitMQMemoryAlarm` |
 | Capacity exhaustion | Low disk space | `RabbitMQDiskAlarm` |
-| Capacity exhaustion | File descriptors near the limit | **To add**: `rabbitmq_process_open_fds` |
+| Capacity exhaustion | File descriptors near the limit | `RabbitMQFileDescriptorsNearLimit` |
 | Capacity exhaustion | Too many connections | `RabbitMQHighConnections` |
 | Capacity exhaustion | Queue backlog | `RabbitMQHighQueueDepth` |
 | Performance | Too many unacknowledged messages | `RabbitMQHighUnackedMessages` |
@@ -260,26 +260,26 @@ Also shipped, not counted: `ClickHouseHighQueryRate`, `ClickHouseHighFailedQuery
 
 ### JVM
 
-4 of 8 covered.
+7 of 8 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Application down | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| Availability | Threads deadlocked | **To add**: `jvm_threads_deadlocked` |
+| Availability | Threads deadlocked (Micrometer needs JvmThreadDeadlockMetrics registered) | `JVMThreadsDeadlocked` |
 | Capacity exhaustion | High heap usage | `JVMMemoryPressure` |
-| Capacity exhaustion | High non-heap or metaspace usage | **To add**: `jvm_memory_used_bytes{area="nonheap"}` |
-| Capacity exhaustion | File descriptors near the limit | **To add**: `process_open_fds, process_files_open_files` |
+| Capacity exhaustion | High non-heap or metaspace usage | `JVMNonHeapNearLimit` |
+| Capacity exhaustion | File descriptors near the limit (Micrometer needs FileDescriptorMetrics registered) | `JVMFileDescriptorsNearLimit` |
 | Capacity exhaustion | Too many threads | `JVMThreadPoolExhaustion` |
 | Performance | Too much time in GC | `JVMHighGCPause` |
 | Performance | Many blocked threads | **Deferred**: the normal value depends on the application; no portable threshold |
 
 ### Nginx
 
-1 of 4 covered.
+2 of 4 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
-| Availability | Server down | **To add**: `nginx_up` |
+| Availability | Server down | `NginxDown`, `NginxAllDown` |
 | Capacity exhaustion | Too many connections | `NginxHighConnections`, `NginxConnectionBacklog` |
 | Errors | High 4xx or 5xx ratio | **Deferred**: this pack's exporter reads stub_status, which has neither status codes nor latency; it takes another module |
 | Performance | High latency | **Deferred**: this pack's exporter reads stub_status, which has neither status codes nor latency; it takes another module |

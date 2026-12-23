@@ -31,3 +31,21 @@ ClickHouseAsyncMetrics_InterserverRejectedConnections 0
 # HELP ClickHouseProfileEvents_RejectedInserts Number of times the INSERT of a block to a MergeTree table was rejected with 'Too many parts' exception due to high number of active data parts for partition.
 # TYPE ClickHouseProfileEvents_RejectedInserts counter
 ClickHouseProfileEvents_RejectedInserts 0
+# HELP ClickHouseAsyncMetrics_DiskAvailable_default Available bytes on the disk (virtual filesystem). Remote filesystems may not provide this information.
+# TYPE ClickHouseAsyncMetrics_DiskAvailable_default gauge
+ClickHouseAsyncMetrics_DiskAvailable_default 45130702848
+# HELP ClickHouseAsyncMetrics_DiskTotal_default The total size in bytes of the disk (virtual filesystem). Remote filesystems may not provide this information.
+# TYPE ClickHouseAsyncMetrics_DiskTotal_default gauge
+ClickHouseAsyncMetrics_DiskTotal_default 270553174016
+# HELP ClickHouseMetrics_ReadonlyReplica Number of Replicated tables that are currently in readonly state due to re-initialization after ZooKeeper session loss or due to startup without ZooKeeper configured.
+# TYPE ClickHouseMetrics_ReadonlyReplica gauge
+ClickHouseMetrics_ReadonlyReplica 0
+# HELP ClickHouseProfileEvents_ZooKeeperHardwareExceptions Number of exceptions while working with ZooKeeper related to network (connection loss or similar).
+# TYPE ClickHouseProfileEvents_ZooKeeperHardwareExceptions counter
+ClickHouseProfileEvents_ZooKeeperHardwareExceptions 0
+# HELP ClickHouseProfileEvents_DelayedInserts Number of times the INSERT of a block to a MergeTree table was throttled due to high number of active data parts for partition.
+# TYPE ClickHouseProfileEvents_DelayedInserts counter
+ClickHouseProfileEvents_DelayedInserts 0
+# HELP ClickHouseProfileEvents_ReplicatedDataLoss Number of times a data part that we wanted doesn't exist on any replica (even on replicas that are offline right now). That data parts are definitely lost. This is normal due to asynchronous replication (if quorum inserts were not enabled), when the replica on which the data part was written was failed and when it became online after fail it doesn't contain that data part.
+# TYPE ClickHouseProfileEvents_ReplicatedDataLoss counter
+ClickHouseProfileEvents_ReplicatedDataLoss 0

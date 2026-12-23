@@ -45,16 +45,25 @@ class TestImportPerformance:
 
     @staticmethod
     def _measure_import(module_name):
-        """量測模組 import 時間，確保低於門檻。"""
+        """量測模組 import 時間，確保低於門檻。
+
+        量完把原本的模組物件放回 sys.modules：留下新的那一份，同一個
+        worker 之後 import 的工具會綁到與別的測試不同的函式物件。
+        """
         import importlib
-        # 先移除快取
-        import sys
-        if module_name in sys.modules:
-            del sys.modules[module_name]
-        start = time.monotonic()
-        importlib.import_module(module_name)
-        elapsed_ms = (time.monotonic() - start) * 1000
-        return elapsed_ms
+        cached = sys.modules.pop(module_name, None)
+        try:
+            start = time.monotonic()
+            importlib.import_module(module_name)
+            return (time.monotonic() - start) * 1000
+        finally:
+            if cached is not None:
+                sys.modules[module_name] = cached
+
+    def test_measuring_leaves_the_cached_module_in_place(self):
+        import _lib_io
+        self._measure_import("_lib_io")
+        assert sys.modules["_lib_io"] is _lib_io
 
     def test_lib_io_import(self):
         """_lib_io import < 500ms（#5021 前量的是共用庫門面，它 import 的就是 _lib_io 等子模組）。"""

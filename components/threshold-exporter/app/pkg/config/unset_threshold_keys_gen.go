@@ -10,6 +10,7 @@ package config
 // unset_thresholds.go.
 var unsetThresholdKeys = []unsetThresholdKey{
 	{"clickhouse_active_connections", "clickhouse"},
+	{"clickhouse_disk_usage_percent", "clickhouse"},
 	{"clickhouse_max_part_count", "clickhouse"},
 	{"clickhouse_queries_rate", "clickhouse"},
 	{"clickhouse_replication_queue", "clickhouse"},

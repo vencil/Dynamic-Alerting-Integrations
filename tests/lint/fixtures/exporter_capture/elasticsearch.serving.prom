@@ -31,3 +31,58 @@ elasticsearch_jvm_memory_max_bytes{area="heap",cluster="elasticsearch",es_client
 # TYPE elasticsearch_jvm_memory_used_bytes gauge
 elasticsearch_jvm_memory_used_bytes{area="heap",cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",name="vm"} 2.2036268e+08
 elasticsearch_jvm_memory_used_bytes{area="non-heap",cluster="elasticsearch",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="127.0.0.1",name="vm"} 2.1840612e+08
+# HELP elasticsearch_scrape_success elasticsearch_exporter: Whether a collector succeeded.
+# TYPE elasticsearch_scrape_success gauge
+elasticsearch_scrape_success{collector="cluster-info"} 1
+# HELP elasticsearch_cluster_health_number_of_data_nodes Number of data nodes in the cluster.
+# TYPE elasticsearch_cluster_health_number_of_data_nodes gauge
+elasticsearch_cluster_health_number_of_data_nodes{cluster="docker-cluster"} 1
+# HELP elasticsearch_thread_pool_rejected_count Thread Pool operations rejected
+# TYPE elasticsearch_thread_pool_rejected_count counter
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="analyze"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="auto_complete"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="azure_event_loop"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="ccr"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="cluster_coordination"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="downsample_indexing"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="esql_worker"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="fetch_shard_started"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="fetch_shard_store"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="flush"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="force_merge"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="generic"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="get"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="inference_utility"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="management"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="merge"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="ml_datafeed"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="ml_job_comms"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="ml_native_inference_comms"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="ml_utility"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="model_download"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="profiling"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="refresh"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="repository_azure"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="rollup_indexing"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="search"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="search_coordination"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="search_throttled"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="searchable_snapshots_cache_fetch_async"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="searchable_snapshots_cache_prewarming"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="snapshot"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="snapshot_meta"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="system_critical_read"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="system_critical_write"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="system_read"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="system_write"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="warmer"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="watcher"} 0
+elasticsearch_thread_pool_rejected_count{cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63",type="write"} 0
+# HELP elasticsearch_breakers_tripped tripped for breaker
+# TYPE elasticsearch_breakers_tripped counter
+elasticsearch_breakers_tripped{breaker="eql_sequence",cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63"} 0
+elasticsearch_breakers_tripped{breaker="fielddata",cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63"} 0
+elasticsearch_breakers_tripped{breaker="inflight_requests",cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63"} 0
+elasticsearch_breakers_tripped{breaker="model_inference",cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63"} 0
+elasticsearch_breakers_tripped{breaker="parent",cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63"} 0
+elasticsearch_breakers_tripped{breaker="request",cluster="docker-cluster",es_client_node="true",es_data_node="true",es_ingest_node="true",es_master_node="true",host="172.18.0.2",name="18df51712d63"} 0
