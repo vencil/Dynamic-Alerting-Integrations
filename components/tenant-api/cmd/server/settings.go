@@ -42,11 +42,11 @@ type settingType int
 
 const (
 	typeString settingType = iota + 1
-	// typeOpenString is a string whose default is the MORE OPEN side (direct
-	// write, no RBAC file): unset keeps the default, set to "" or whitespace
-	// only refuses the start (#2491). An unrendered Helm/Kustomize/Compose
-	// variable produces exactly that, and landing on the open default from it
-	// is indistinguishable from choosing it (ADR-034's failure shape).
+	// typeOpenString is a string whose "" must not read as unset (--write-mode,
+	// whose default commits without review; --rbac): unset keeps the default,
+	// set to "" or whitespace only refuses the start (#2491). An unrendered
+	// Helm/Kustomize/Compose variable produces exactly that, and landing on
+	// the default from it is indistinguishable from choosing it (the failure shape dev-rules §14 forbids).
 	typeOpenString
 	typeBool
 	typeDuration
@@ -263,7 +263,7 @@ func resolveNonEmptyEnv(raw string, set bool, def string) (string, error) {
 // parser flag.Bool uses for the command line: a value the command line would
 // reject is rejected here too, instead of being silently downgraded.
 //
-// ADR-034: these switches decide whether a check RUNS (e.g. the dev auth
+// dev-rules §14: these switches decide whether a check RUNS (e.g. the dev auth
 // bypass), so "false" must not double as the value an unrecognized input lands
 // on — a typo would then be byte-identical to a deliberate opt-out. "yes"/"on"
 // and mixed case like "tRuE" are refused (the command line never took them).
@@ -345,7 +345,8 @@ func (e envSource) text(s *setting) string {
 		v, err := resolveNonEmptyEnv(raw, set, s.Default)
 		if err != nil {
 			e.fail(fmt.Errorf("%s is %v (%q). Refusing to start: unset it for the default, or give it a value. "+
-				"An empty value is not read as unset because the default here is the more open choice (#2491, ADR-034)",
+				"An empty value is not read as unset: it is what a template variable that did not render leaves behind, "+
+				"and starting on the default would hide that (#2491)",
 				s.Env, err, raw))
 		}
 		return v
@@ -390,8 +391,8 @@ func (e envSource) boolean(s *setting) bool {
 	v, err := parseEnvBool(raw)
 	if err != nil {
 		e.fail(fmt.Errorf("%s=%q is %v — accepted: 1, t, T, TRUE, true, True, 0, f, F, FALSE, false, False "+
-			"(and unset for the flag default). Refusing to start rather than silently treating it as false, "+
-			"because this switch decides whether a check runs (ADR-034)", s.Env, raw, err))
+			"(and unset for the flag default). Refusing to start rather than silently treating it as false: "+
+			"this switch decides whether a check runs, and a typo would look the same as a deliberate false", s.Env, raw, err))
 	}
 	return v
 }

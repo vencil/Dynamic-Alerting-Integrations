@@ -1257,7 +1257,7 @@ def check_profiles(config_dir: str) -> dict[str, object]:
         if not p_data:
             warnings.append(f"profile={p_name}: empty profile (no metric keys)")
             continue
-        # ⛔ No key-name judgment here (#3042, ADR-038 §3): whether a
+        # ⛔ No key-name judgment here (#3042, ADR-038 §11): whether a
         # `_` key in a profile is read is the shared key verdict (`routes` row),
         # from the registry's layers — `_custom_alerts`, for one, is read in
         # a profile (ADR-024 §3).

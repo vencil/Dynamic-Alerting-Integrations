@@ -68,7 +68,7 @@ func TestParseWriteModeContract(t *testing.T) {
 				}
 				if got == handler.WriteModeDirect {
 					t.Fatalf("parseWriteMode(%q) rejected the value but still returned %q; "+
-						"returning the fallback alongside the error is the ADR-034 shape this fixes",
+						"returning the fallback alongside the error is the shape this fixes",
 						tc.raw, handler.WriteModeDirect)
 				}
 				return
@@ -122,8 +122,8 @@ func TestWirePRBackendFatalOnUnknownMode(t *testing.T) {
 	if err == nil {
 		t.Fatalf("wirePRBackend(Mode: \"pr-guthub\") exited 0; it must be fatal, not a silent direct commit. Output:\n%s", out)
 	}
-	// The operator needs the rejected value, the legal set, and the rule.
-	for _, want := range []string{"pr-guthub", "direct, pr-github, pr-gitlab", "ADR-034"} {
+	// The operator needs the rejected value, the legal set, and the reason.
+	for _, want := range []string{"pr-guthub", "direct, pr-github, pr-gitlab", "indistinguishable from a deliberate --write-mode=direct"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("fatal message does not mention %q. Got:\n%s", want, out)
 		}

@@ -131,7 +131,7 @@ RENDERED_CARRIERS = {
 
 # Read by no renderer, deferred with a trigger (ADR-037 §3's table).
 DEFERRED_CARRIERS = {
-    "_custom_alerts": "a platform recipe is read by the custom-alert compiler, not by either render",
+    "_custom_alerts": "no reader: the exporter does not serve a platform recipe, so the compiler does not compile it",
     "max_metrics_per_tenant": "served-values does not serve the cap itself",
 }
 

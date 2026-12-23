@@ -190,6 +190,30 @@ Status 處理 / hotfix 例外 / A vs B CI 分類細節見 [`github-release-playb
 - **認可例外**：0/1/2 以外的結束碼只能出現在 [`_lib_exitcodes.EXTENDED_EXIT_CODES`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/_lib_exitcodes.py) 為該入口登記的那一列——這是唯一一份清單：`run()` 在執行時把未登記的結束碼改成 `2` 並印一行 ERROR，閘門（`tests/shared/test_single_exit_path.py`）在靜態時要求 `scripts/{tools,ops,dx,session-guards}` 底下每個 0..2 以外的結束碼字面量都在該入口的那一列裡（in-process 呼叫 `main()` 的測試繞過 `run()`，所以兩道都要）。新增一列是 owner 決策（[#3611](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3611)）。包裝器 `dx_run --run` 與 `commit_helper` 的 `git commit` 登記為 `PASSTHROUGH`：結束碼是被包裝命令自己的；包裝器自己的失敗仍是 `2`（[#3577](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3577)）。目前各列：`diag_pr_ci.py`（0/1/2/3，exit 3 = network-blocked，runbook 載明）、`guard`（da-guard 0/1/2/3/4，exit 3 = exporter 無法 decode 的設定檔，#2123；exit 4 = 樹上有路由或 domain policy、da-guard 不判定，要再跑 `da-tools generate-routes --config-dir <conf.d> --validate --strict`，#2904、ADR-036 §9；優先序 3 > 1 > 4 > 0；對照表在 [cli-reference](../cli-reference.md) §guard）、`init_project.py`（`--ci` 同名異義：`choices=['github','gitlab','both']` 選 CI config 產出對象，非 fail-on-finding）——改動須連帶遷移文件 + CHANGELOG breaking note。
 - ✅ **Codified**：exit code → `tests/shared/test_tool_exit_codes.py`（驗 `--help`=0 + bad-flag=2 + SSOT 常數）；**`--json` stdout 契約 → [`tests/shared/test_json_stdout_contract.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/shared/test_json_stdout_contract.py)**（`(tool, mode)` recipe 涵蓋 `--json`/`--json-output` 工具，斷言「stdout 非空 ⇔ 工具交回 Report」且非空時 `json.loads(全 stdout)`；每個 recipe 釘住該路徑帶不帶文件；meta-test 硬斷言 scope，新工具無法靜默逃脫）；**交付失敗 → `tests/shared/test_stdout_delivery_matrix.py`**（Report／純文字／Go 透傳 × 各種 stdout × 兩種緩衝 × 大小輸出，失敗時永不為 0）；**`--ci` fail-on-finding 契約 → `tests/shared/test_ci_flag_contract.py`**（每支一份保證產 finding 的 fixture、同 argv ± `--ci` 跑兩次斷言 exit-code 翻轉——no-op 即 fail-open 直接紅；同名異義 `init_project` 走 meta-asserted allowlist）；**會影響裁決的旗標 → `tests/shared/test_verdict_flag_contract.py`**（[#2908](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2908)：AST 列舉 ops 工具名稱符合 pattern 的旗標，每個 `(tool, flag)` 同一份 fixture 跑「不帶／帶旗標／帶旗標但不該改變結果」三次；新出現的這類旗標須在同一個 PR 補 recipe，待補清單 `PENDING` 只准變短）。exit-code 章節見 [`testing-playbook.md`](testing-playbook.md)。**新增 `--json` 子命令或新增次要模式（`--dry-run` / `--skip-*` 等早退路徑）時，須在該 gate 補 recipe**——最陰險的違規都藏在次要模式。
 
+### 14. 合法值不得同時當作無法辨識時的 fallback
+
+**規則**：決定「某道檢查跑不跑」的列舉型設定，先對照合法值集合；認不得就報錯（啟動期設定＝拒絕啟動），不得落到任何一個合法值上。只多印一行警告、照舊用某個合法值，不算遵守。
+
+**為什麼**：fallback 指輸入認不得時退回去用的值。合法值兼作 fallback 時，打錯的字與刻意選它走同一段程式、印同一行日誌；少跑的那道檢查不會留下任何訊號。代價是多一段驗證，以及打錯字的部署會開不起來，這是要的結果。
+
+**適用範圍**：兩個條件都要成立，其餘的靜默 fallback 本條不管（不代表它們都好）。
+- **列舉型**：有明確、有限的合法值清單可對照。檔案路徑、端點位址不是。
+- **決定檢查跑不跑**：選錯會讓驗證、授權、稽核或審核（含**人工**審核）整段不執行。`--log-level` 打錯退成 `info`、重試次數寫錯不是。
+
+**套用時**：
+- **空值**：只有預設值是較保守的那一側，才能把空字串當成沒設；預設是較開放的那一側就拒絕（模板沒渲染到值最常留下空字串）。例：`TA_WRITE_MODE=""` 拒絕啟動，`TA_DEV_BYPASS_AUTH=""` 等於沒設（`false`）。
+- **前後空白可以 trim，大小寫不折疊**：trim 不會讓認不得的值變合法，折疊大小寫是在猜意圖。布林值直接用 `strconv.ParseBool`，沿用它接受的 `TRUE`／`True`。
+- **`default` 分支不當任何合法值的家**：合法值各有分支，`default` 當程式錯誤中止，新增合法值忘了接線時才會大聲失敗。
+
+```go
+// ❌ 打錯的 "pr-guthub" 與刻意選的 "direct" 無法區分：審核被關掉，沒有訊號
+switch mode { case "pr-github", "pr-gitlab": openPR(); default: commitDirectly() }
+// ✅ 先驗證再分派（tenant-api 的 parseWriteMode，components/tenant-api/cmd/server/wire.go）
+wm, err := parseWriteMode(raw) // "pr-guthub"、"PR"、"" 都回 error，由呼叫端 log.Fatalf
+```
+
+**檢查方式**：主要靠 review。pre-commit hook `env-bool-parser-guard` 只抓一種已知形狀：變更的 Go 檔（不含 `_test.go`）裡自製的「字串轉布林」，也就是同一行列兩個以上布林字面值的 `case`，或同一行讀環境變數又拿它比布林字面值。跨行寫法、Python，以及上例 `switch` 那種沒對照合法值集合的形狀都抓不到。
+
 ## §E Engagement 去識別化（public repo 前提）
 
 repo 與 issues 皆 **PUBLIC**、公開寫入**不可逆**（索引/fork/存檔，事後塗改不可靠）。**合取規則**：`{案量, 產品組合, 被退役的來源平台, air-gap 姿態, 時程}` **任兩項不得同時出現在同一公開處**（單項皆通用，合取在小市場可能 k=1）；**踩線的不是詞彙，是「斷言存在一個進行中的特定案子」**。私有素材放 repo 樹**外**、不版控（保留＝決策+30d／1Q 兜底）。完整政策＋為何刻意不做關鍵字 denylist見 [engagement-deid-policy.md](engagement-deid-policy.md)。✅ **Codified**：`check_engagement_disclosure.py`（窄 backstop；主控制是發布前人工語意檢查），行級 opt-out `<!-- deid-ok: 理由 -->`。

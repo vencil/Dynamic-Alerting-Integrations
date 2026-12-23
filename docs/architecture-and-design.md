@@ -388,7 +388,6 @@ spec:
 | ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](adr/030-decision-layer-migration-validation.md) | ✅ Accepted |
 | ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](adr/031-slo-burn-rate-recipe.md) | ✅ Accepted |
 | ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](adr/032-paired-interleaved-bench-measurement.md) | ✅ Accepted |
-| ADR-034 | [合法值不得同時當作無法辨識時的 fallback](adr/034-legal-value-as-fallback.md) | ✅ Accepted |
 | ADR-035 | [tenant id 合法字元集的單一來源](adr/035-tenant-id-single-source.md) | ✅ Accepted |
 | ADR-036 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](adr/036-single-parser-effective-config.md) | ✅ Accepted |
 | ADR-037 | [config-diff 改為比較渲染結果](adr/037-config-diff-compares-rendered-output.md) | ✅ Accepted |

@@ -89,7 +89,7 @@ X-Dev-Auth-Bypass: active
 
 | 層 | 做法 | 擋什麼 |
 |---|---|---|
-| 第 1 層：預設關閉 | 沒有明確開啟，旁路就不掛上路由。`TA_DEV_BYPASS_AUTH` 的值不是合法布林值（例如 `yes`）時拒絕啟動，不會默默當成關閉（[ADR-034](./034-legal-value-as-fallback.md)） | 不小心開啟 |
+| 第 1 層：預設關閉 | 沒有明確開啟，旁路就不掛上路由。`TA_DEV_BYPASS_AUTH` 的值不是合法布林值（例如 `yes`）時拒絕啟動，不會默默當成關閉（[開發規範 §14](../internal/dev-rules.md)） | 不小心開啟 |
 | 第 2 層：開著就看得見 | socket 上的每個回應帶 `X-Dev-Auth-Bypass: active`；`/metrics` 的 `tenant_api_dev_auth_bypass_active` 是 `1`；啟動時印一行 WARN；租戶存取報告標出旁路開著 | 不擋請求，讓人在任何環境都能發現旁路開著，包括第 3 層認不出的環境 |
 | 第 3 層：在 Kubernetes 內拒絕啟動 | 旁路開著，而且環境變數 `KUBERNETES_SERVICE_HOST` 非空，或 `/var/run/secrets/kubernetes.io` 存在，程序就直接中止 | 在 Kubernetes 叢集裡跑旁路，包括不經本 repo 部署檔的手動設定 |
 | 第 4 層：部署前的靜態檢查 | 掃本 repo `helm/` 與 `k8s/` 的 YAML 檔，出現旁路的旗標或環境變數就失敗，沒有豁免標記；pre-commit 與每個 PR 的 CI 都跑 | 把旁路寫進本 repo 部署檔的 PR |
@@ -143,5 +143,5 @@ Go 路徑相對於 `components/tenant-api/`。
 ## 相關
 
 - [ADR-027](./027-tenant-api-caller-identity.md)：呼叫者身分從哪裡來
-- [ADR-034](./034-legal-value-as-fallback.md)：開關的值不合法時拒絕啟動
+- [開發規範 §14](../internal/dev-rules.md)：開關的值不合法時拒絕啟動
 - [本機試用說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)
