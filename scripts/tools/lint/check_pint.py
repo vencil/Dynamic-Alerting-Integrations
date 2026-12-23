@@ -116,9 +116,11 @@ _PINT_ARGS = ["--offline", "-c", ".pint.hcl", "lint",
 # TenantProjectionStampMissing landed: CI's pint step logged entries=425, so the pair
 # moved to 425 / 417. #4990 E1 (tenant-scope join on the Kubernetes pack, its
 # tenant set and guard, and the tests' tenant-set inputs): CI's pint step logged
-# entries=460, so the pair moved to 460 / 452. Re-measure on every PINT_VERSION bump: a pint that stops
+# entries=460, so the pair moved to 460 / 452. #5089 F1 (21 database alerts and
+# their recording rules): 494 / 486.
+# Re-measure on every PINT_VERSION bump: a pint that stops
 # parsing a file is only visible as this count dropping.
-_MIN_PINT_ENTRIES = 452
+_MIN_PINT_ENTRIES = 486
 
 # The platform pack's share of the count, and the total measured at the same time.
 # Both are needed: the pair is what keeps the floor's DETECTION WINDOW open as the
@@ -131,7 +133,7 @@ _MIN_PINT_ENTRIES = 452
 # file's own convention is to read such values back out rather than repeat them, and
 # the lockstep test does exactly that for this constant.
 _PLATFORM_PACK_ENTRIES = 42
-_PINT_ENTRIES_AT_MEASURE = 460
+_PINT_ENTRIES_AT_MEASURE = 494
 
 
 def main() -> int:

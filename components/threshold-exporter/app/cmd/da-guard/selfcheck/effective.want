@@ -119,7 +119,7 @@
   "root_defaults_refused": [],
   "root_defaults_reserved": [],
   "builtin_defaults": {
-    "digest": "14cb7cef7df9",
+    "digest": "66034a811ce2",
     "keys": {
       "container_cpu": {
         "value": 80,
@@ -293,6 +293,16 @@
         "state": "off",
         "configured": 0
       },
+      "mysql_innodb_history_list_length": {
+        "pack": "mariadb",
+        "state": "off",
+        "configured": 0
+      },
+      "mysql_innodb_log_waits_rate": {
+        "pack": "mariadb",
+        "state": "off",
+        "configured": 0
+      },
       "mysql_threads_running": {
         "pack": "mariadb",
         "state": "off",
@@ -330,6 +340,11 @@
       },
       "oracle_wait_time_rate": {
         "pack": "oracle",
+        "state": "off",
+        "configured": 0
+      },
+      "pg_long_transaction_seconds": {
+        "pack": "postgresql",
         "state": "off",
         "configured": 0
       },

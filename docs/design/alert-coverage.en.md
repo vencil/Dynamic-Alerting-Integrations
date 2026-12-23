@@ -57,12 +57,12 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 17 / 42 | 40% | 95% |
-| Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 24 / 35 | 68% | 95% |
-| Data safety | replication stopped or behind, backup failed, data lost | 3 | 8 / 17 | 47% | 95% |
-| Performance | still serving but slow | 1 | 11 / 28 | 39% | — |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 23 / 42 | 54% | 95% |
+| Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 28 / 35 | 80% | 95% |
+| Data safety | replication stopped or behind, backup failed, data lost | 3 | 12 / 17 | 70% | 95% |
+| Performance | still serving but slow | 1 | 14 / 28 | 50% | — |
 | Errors | failed requests, unexpected restarts, unsafe settings | 1 | 8 / 15 | 53% | — |
-| **Weighted total** | | | | **51%** | **80%** |
+| **Weighted total** | | | | **64%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 The score sets priorities; it is not a CI gate. It says whether a failure has an alert, not whether the threshold is right: an alert that needs a threshold from the tenant does not fire until one is set, and "unreachable" for ClickHouse, RabbitMQ and JVM fires only for a tenant that declares `_expected_exporters`.
@@ -74,22 +74,22 @@ The score sets priorities; it is not a CI gate. It says whether a failure has an
 <!-- ALERT_COVERAGE_MODES_START -->
 ### MariaDB / MySQL
 
-8 of 14 covered.
+13 of 14 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `MariaDBDown`, `MariaDBClusterDown` |
 | Availability | No writable primary | `MariaDBNoPrimary` |
-| Availability | Galera node not ready or out of sync | **To add**: `mysql_global_status_wsrep_ready, mysql_global_status_wsrep_local_state` |
+| Availability | Galera node not ready | `MariaDBGaleraNodeNotReady`, `MariaDBGaleraClusterNotReady` |
 | Capacity exhaustion | Connections near the limit | `MariaDBHighConnections` |
-| Capacity exhaustion | Open files near the limit | **To add**: `mysql_global_status_innodb_num_open_files` |
-| Capacity exhaustion | Prepared statements near the limit | **To add**: `mysql_global_status_prepared_stmt_count` |
+| Capacity exhaustion | Open files near the limit | `MariaDBOpenFilesNearLimit` |
+| Capacity exhaustion | Prepared statements near the limit | `MariaDBPreparedStatementsNearLimit` |
 | Data safety | Replica IO or SQL thread stopped | `MariaDBReplicaIOThreadDown`, `MariaDBReplicaSQLThreadDown` |
 | Data safety | Replication lag | `MariaDBReplicationLag` |
 | Performance | Too many running threads | `MariaDBHighThreadsRunning`, `MariaDBSystemBottleneck` |
 | Performance | Slow queries | `MariaDBHighSlowQueries` |
-| Performance | InnoDB log waits | **To add**: `mysql_global_status_innodb_log_waits` |
-| Performance | InnoDB history list too long | **To add**: `mysql_global_status_innodb_history_list_length` |
+| Performance | InnoDB log waits | `MariaDBHighInnoDBLogWaits` |
+| Performance | InnoDB history list too long | `MariaDBHighHistoryListLength` |
 | Errors | Recently restarted | `MariaDBRecentRestart` |
 | Errors | innodb_force_recovery is on | **Deferred**: only set by hand during a rescue by someone who already knows |
 
@@ -97,19 +97,19 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 
 ### PostgreSQL
 
-6 of 17 covered.
+12 of 17 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `PostgreSQLDown` |
-| Availability | Replication role changed | **To add**: `pg_replication_is_replica` |
-| Availability | Transaction IDs running out (writes stop at the end) | **To add**: `pg_database_wraparound_age_datfrozenxid` |
+| Availability | Replication role changed | `PostgreSQLRoleChanged` |
+| Availability | Transaction IDs running out (writes stop at the end) | `PostgreSQLXIDWraparound`, `PostgreSQLXIDWraparoundCritical` |
 | Capacity exhaustion | Connections near the limit | `PostgreSQLHighConnections` |
-| Capacity exhaustion | An unused replication slot keeps WAL piling up | **To add**: `pg_replication_slots_active` |
-| Capacity exhaustion | Locks near the limit | **To add**: `pg_locks_count, pg_settings_max_locks_per_transaction` |
+| Capacity exhaustion | An unused replication slot keeps WAL piling up | `PostgreSQLUnusedReplicationSlot` |
+| Capacity exhaustion | Locks near the limit | `PostgreSQLHighLockUsage` |
 | Data safety | Replication lag | `PostgreSQLHighReplicationLag` |
-| Data safety | Standby lost its primary (its lag then reads 0) | **To add**: `pg_stat_replication_pg_wal_lsn_diff` |
-| Performance | Long-running transaction | **To add**: `pg_stat_activity_max_tx_duration` |
+| Data safety | Standby lost its primary in the same cluster (its lag then reads 0) | `PostgreSQLStandbyDisconnected` |
+| Performance | Long-running transaction | `PostgreSQLLongRunningTransaction` |
 | Performance | Slow queries | **Deferred**: needs pg_stat_statements and a custom query |
 | Performance | Low cache hit ratio | **Deferred**: the normal value depends on the workload; no portable threshold |
 | Performance | Dead tuples pile up, autovacuum falls behind | **Deferred**: one series per table; too many for a tenant with many tables |
@@ -121,35 +121,35 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 
 ### Redis
 
-5 of 9 covered.
+8 of 9 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `RedisDown` |
-| Availability | No master or several masters | **To add**: `redis_instance_info{role="master"}` |
-| Availability | Redis Cluster state not ok | **To add**: `redis_cluster_state, redis_cluster_slots_fail` |
+| Availability | Several masters at once | **Deferred**: a tenant may run several independent Redis servers, and the metrics cannot tell that from a split brain |
+| Availability | Redis Cluster state not ok | `RedisClusterNotOk`, `RedisClusterNodeNotOk` |
 | Capacity exhaustion | Memory near or at maxmemory | `RedisMemoryNearMaxmemory`, `RedisHighMemory`, `RedisOOMRejectingWrites` |
 | Capacity exhaustion | Connections near the limit | `RedisConnectionSaturation`, `RedisHighConnections` |
-| Data safety | Replica lost its master | **To add**: `redis_master_link_up` |
+| Data safety | Replica lost its master (also when nobody replaced it) | `RedisMasterLinkDown` |
 | Data safety | Replication lag | `RedisReplicationLag` |
-| Data safety | No successful RDB or AOF write for too long | **To add**: `redis_rdb_last_save_timestamp_seconds, redis_aof_last_write_status` |
+| Data safety | RDB or AOF writes fail | `RedisPersistenceFailing`, `RedisAOFRewriteFailing` |
 | Errors | Rejected connections | `RedisRejectedConnections` |
 
 Also shipped, not counted: `RedisHighKeyEvictions`, `RedisLowHitRatio`
 
 ### MongoDB
 
-4 of 9 covered.
+7 of 9 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `MongoDBDown`, `MongoDBClusterDown` |
 | Availability | Replica set has no primary | `MongoDBNoPrimary` |
-| Availability | Replica set member unhealthy | **To add**: `mongodb_rs_members_health` |
-| Availability | Primary changed | **To add**: `mongodb_rs_myState` |
+| Availability | Replica set member unhealthy | `MongoDBMemberUnhealthy` |
+| Availability | Primary changed | `MongoDBElection` |
 | Capacity exhaustion | Connections near the limit | `MongoDBConnectionSaturation`, `MongoDBHighConnections` |
 | Data safety | Replication lag | `MongoDBReplicationLag` |
-| Data safety | Oplog window too short for a lagging member to catch up | **To add**: `mongodb_mongod_replset_oplog_head_timestamp, mongodb_mongod_replset_oplog_tail_timestamp` |
+| Data safety | Oplog window too short for a lagging member to catch up | `MongoDBOplogWindowShort` |
 | Performance | Too many open or timed-out cursors | **Deferred**: the normal value depends on the application; no portable threshold |
 | Performance | WiredTiger read or write tickets exhausted | **Deferred**: MongoDB 7.0 and later size the tickets dynamically; a fixed threshold misfires |
 

@@ -1,0 +1,223 @@
+# promtool unit test — MongoDB member health, elections, oplog window (#5089).
+# Run: promtool test rules tests/rulepacks/rule-pack-mongodb-replicaset_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-mongodb.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - mongodb-normalization
+  - mongodb-threshold-normalization
+  - mongodb-alerts
+  - mongodb-unset-thresholds
+
+tests:
+  # t-rs: member c has no exporter; a and b both see it down, one alert. The
+  # member's state label changes with it, as the exporter sends it.
+  - interval: 15s
+    input_series:
+      - {series: 'mongodb_rs_members_health{tenant="t-rs", instance="a", member_idx="a:27017", member_state="PRIMARY", rs_nm="rs0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mongodb_rs_members_health{tenant="t-rs", instance="a", member_idx="b:27017", member_state="SECONDARY", rs_nm="rs0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mongodb_rs_members_health{tenant="t-rs", instance="a", member_idx="c:27017", member_state="(not reachable/healthy)", rs_nm="rs0", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mongodb_rs_members_health{tenant="t-rs", instance="b", member_idx="a:27017", member_state="PRIMARY", rs_nm="rs0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mongodb_rs_members_health{tenant="t-rs", instance="b", member_idx="b:27017", member_state="SECONDARY", rs_nm="rs0", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mongodb_rs_members_health{tenant="t-rs", instance="b", member_idx="c:27017", member_state="(not reachable/healthy)", rs_nm="rs0", job="tenant-exporters"}', values: '0x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBMemberUnhealthy"})'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBMemberUnhealthy"})'
+        eval_time: 4m
+        exp_samples:
+          - {labels: '{tenant="t-rs"}', value: 1}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MongoDBMemberUnhealthy
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              member_idx: "c:27017"
+              metric_group: "mongodb_liveness"
+              rs_nm: "rs0"
+              severity: "warning"
+              tenant: "t-rs"
+            exp_annotations:
+              description: "At least one member of rs0 gets no heartbeat from c:27017: it is down, or the network between them is; it also covers a member that has no exporter"
+              description_zh: "rs0 至少有一個成員收不到 c:27017 的心跳：它停了，或兩者之間的網路斷了；沒有 exporter 的成員也看得到"
+              owner: ""
+              platform_summary: "[] t-rs: a replica-set member is unreachable — fewer members are left to elect a primary"
+              platform_summary_zh: "[] t-rs：有 replica set 成員連不上 — 能選出 primary 的成員變少了"
+              runbook_url: ""
+              summary: "MongoDB member c:27017 is unreachable on t-rs"
+              summary_zh: "t-rs 的 MongoDB 成員 c:27017 連不上"
+              tier: ""
+  # Elections: t-vote's term rises at 12m, and rs_state changes with the role.
+  # t-new starts at 12m with a high term: nothing to compare with.
+  # t-two has two sets named rs0; the one with the higher term is away until 12m.
+  - interval: 15s
+    input_series:
+      - {series: 'mongodb_rs_term{tenant="t-vote", instance="a", rs_state="1", rs_nm="rs0", job="tenant-exporters"}', values: '4x47 stale'}
+      - {series: 'mongodb_rs_term{tenant="t-vote", instance="a", rs_state="2", rs_nm="rs0", job="tenant-exporters"}', values: '_x48 5x72'}
+      - {series: 'mongodb_rs_term{tenant="t-new", instance="a", rs_state="1", rs_nm="rs0", job="tenant-exporters"}', values: '_x48 9x72'}
+      - {series: 'mongodb_rs_term{tenant="t-two", instance="a", cl_id="x", rs_nm="rs0", job="tenant-exporters"}', values: '4x120'}
+      - {series: 'mongodb_rs_term{tenant="t-two", instance="b", cl_id="y", rs_nm="rs0", job="tenant-exporters"}', values: '_x48 9x72'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBElection"})'
+        eval_time: 11m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBElection"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{tenant="t-vote"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBElection"})'
+        eval_time: 25m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: MongoDBElection
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              rs_nm: "rs0"
+              severity: "warning"
+              tenant: "t-vote"
+            exp_annotations:
+              description: "The election term rose to 5 in the last 10 minutes; writes fail while an election runs"
+              description_zh: "過去 10 分鐘內 election term 升到 5；選舉期間寫入會失敗"
+              owner: ""
+              platform_summary: "[] t-vote: the replica set elected a primary — confirm the failover was expected"
+              platform_summary_zh: "[] t-vote：replica set 重新選出 primary — 確認這次切換是預期的"
+              runbook_url: ""
+              summary: "MongoDB held an election in rs0 on t-vote"
+              summary_zh: "t-vote 的 rs0 重新選舉 primary"
+              tier: ""
+  # Oplog: a window of 2000s on the primary. t-far's lag grows from 0 at one
+  # second a second; t-near's reaches 100s; t-delay is 1500s behind on purpose.
+  # t-short: the secondary's own oplog is short, the primary's is not. t-empty's
+  # oplog holds one entry. t-far's exporter is selected by two Services. t-maint
+  # is t-far in maintenance.
+  - interval: 15s
+    input_series:
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-far", instance="a", name="b:27017", set="rs0"}', values: '0+15x160 2400x80'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-far", instance="a"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-far", instance="a"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-far", instance="a", rs_state="1"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-near", instance="a", name="b:27017", set="rs0"}', values: '0+1x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-near", instance="a"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-near", instance="a"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-near", instance="a", rs_state="1"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-delay", instance="a", name="b:27017", set="rs0"}', values: '1500x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-delay", instance="a"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-delay", instance="a"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-delay", instance="a", rs_state="1"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-maint", instance="a", name="b:27017", set="rs0"}', values: '0+15x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-maint", instance="a"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-maint", instance="a"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-maint", instance="a", rs_state="1"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-short", instance="a", name="b:27017", set="rs0"}', values: '0+3x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-short", instance="a"}', values: '97000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-short", instance="a"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-short", instance="a", rs_state="1"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-short", instance="b", name="b:27017", set="rs0"}', values: '0+3x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-short", instance="b"}', values: '1100x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-short", instance="b"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-short", instance="b", rs_state="2"}', values: '2x240'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-empty", instance="a", name="b:27017", set="rs0"}', values: '0+15x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-empty", instance="a"}', values: '1000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-empty", instance="a"}', values: '1000x240'}
+      - {series: 'mongodb_rs_myState{tenant="t-empty", instance="a", rs_state="1"}', values: '1x240'}
+      - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x240'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-far", instance="a", service="headless"}', values: '3000x240'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-far", instance="a", service="headless"}', values: '1000x240'}
+    promql_expr_test:
+      - expr: 'tenant:mongodb_oplog_lag:by_replicaset'
+        eval_time: 10m
+        exp_samples:
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-far"}', value: 0.3}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-maint"}', value: 0.3}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-near"}', value: 0.02}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-delay"}', value: 0.75}
+          - {labels: 'tenant:mongodb_oplog_lag:by_replicaset{tenant="t-short"}', value: 0.00125}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
+        eval_time: 15m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
+        eval_time: 45m
+        exp_samples:
+          - {labels: '{tenant="t-far"}', value: 1}
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: MongoDBOplogWindowShort
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
+              tenant: "t-far"
+            exp_annotations:
+              description: "The slowest member is behind by 120% of the primary's oplog window"
+              description_zh: "最慢的成員落後 primary oplog 保留時間的 120%"
+              owner: ""
+              platform_summary: "[] t-far: a member lags by over half the oplog window — past the window it needs a full resync; relieve it or enlarge the oplog"
+              platform_summary_zh: "[] t-far：有成員落後超過 oplog 保留時間的一半 — 超過保留時間就要完整重新同步；請減輕它的負載或加大 oplog"
+              runbook_url: ""
+              summary: "A MongoDB member is about to fall off the oplog on t-far"
+              summary_zh: "t-far 有 MongoDB 成員快要追不上 oplog"
+              tier: ""
+  # Two replica sets in one tenant. t-two: rsA's lag grows to 0.72 of its 2000s
+  # window while rsB, delayed 24h in a 48h window, has the larger lag. t-calm: rsA
+  # is delayed to 0.6 of its window on purpose, and rsB's lag grows far inside its own.
+  - interval: 1m
+    input_series:
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-two", instance="a", name="m:27017", set="rs0"}', values: '0+36x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-two", instance="a"}', values: '3000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-two", instance="a"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-two", instance="a", rs_nm="rs0", cl_id="A", rs_state="1"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-two", instance="b", name="m:27017", set="rs0"}', values: '86400x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-two", instance="b"}', values: '173800x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-two", instance="b"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-two", instance="b", rs_nm="rs0", cl_id="B", rs_state="1"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-calm", instance="a", name="m:27017", set="rs0"}', values: '1200x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-calm", instance="a"}', values: '3000x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-calm", instance="a"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-calm", instance="a", rs_nm="rs0", cl_id="A", rs_state="1"}', values: '1x60'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-calm", instance="b", name="m:27017", set="rs0"}', values: '0+60x60'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-calm", instance="b"}', values: '173800x60'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-calm", instance="b"}', values: '1000x60'}
+      - {series: 'mongodb_rs_myState{tenant="t-calm", instance="b", rs_nm="rs0", cl_id="B", rs_state="1"}', values: '1x60'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
+        eval_time: 40m
+        exp_samples:
+          - {labels: '{tenant="t-two"}', value: 1}
+  # A steady lag. t-shrink is 10h behind while writes shorten the window from 40h
+  # to under 12h: above 80% from 471m on. t-young is delayed 24h on purpose and
+  # the oplog, 23h old at the start, is still filling: 81% at 400m, from 101%.
+  # t-new is delayed 1h and its oplog is 1h old at the start.
+  - interval: 1m
+    input_series:
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-shrink", instance="a", name="b:27017", set="rs0"}', values: '36000x560'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-shrink", instance="a"}', values: '145000-210x560'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-shrink", instance="a"}', values: '1000x560'}
+      - {series: 'mongodb_rs_myState{tenant="t-shrink", instance="a", rs_state="1"}', values: '1x560'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-young", instance="a", name="b:27017", set="rs0"}', values: '86400x560'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-young", instance="a"}', values: '83800+60x560'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-young", instance="a"}', values: '1000x560'}
+      - {series: 'mongodb_rs_myState{tenant="t-young", instance="a", rs_state="1"}', values: '1x560'}
+      - {series: 'mongodb_mongod_replset_member_replication_lag{tenant="t-new", instance="a", name="b:27017", set="rs0"}', values: '3600x560'}
+      - {series: 'mongodb_mongod_replset_oplog_head_timestamp{tenant="t-new", instance="a"}', values: '4600+60x560'}
+      - {series: 'mongodb_mongod_replset_oplog_tail_timestamp{tenant="t-new", instance="a"}', values: '1000x560'}
+      - {series: 'mongodb_rs_myState{tenant="t-new", instance="a", rs_state="1"}', values: '1x560'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
+        eval_time: 400m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MongoDBOplogWindowShort"})'
+        eval_time: 500m
+        exp_samples:
+          - {labels: '{tenant="t-shrink"}', value: 1}

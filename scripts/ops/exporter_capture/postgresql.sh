@@ -24,7 +24,8 @@ capture_exporter_port() {
 
 capture_server_up() {
   local image=$1 primary="$CAP-srv-primary" replica="$CAP-srv-replica"
-  run_container "$primary" -e POSTGRES_PASSWORD="$PG_SUPER_PW" "$image"
+  # A logical slot needs wal_level=logical.
+  run_container "$primary" -e POSTGRES_PASSWORD="$PG_SUPER_PW" "$image" postgres -c wal_level=logical
   # Over TCP: the image's first-run setup server listens on the socket only.
   wait_until 90 "the postgres primary" docker exec "$primary" pg_isready -q -h 127.0.0.1 -U postgres
   {
@@ -42,6 +43,11 @@ capture_server_up() {
     'pg_basebackup -h "$0" -U postgres -D "$PGDATA" -R -X stream && chmod 700 "$PGDATA" && exec postgres' \
     "$primary"
   wait_until 90 "the postgres replica" docker exec "$replica" pg_isready -q -h 127.0.0.1 -U postgres
+  # Two slots nobody uses, for pg_replication_slots_* (one series per slot;
+  # the standby above streams without one): a physical one that reserves WAL,
+  # and a logical one, whose `database` label is not empty.
+  docker exec "$primary" psql -q -U postgres -c "SELECT pg_create_physical_replication_slot('capture_physical', true), pg_create_logical_replication_slot('capture_logical', 'pgoutput')" >/dev/null \
+    || cannot_run "could not create the replication slots on the postgres primary"
   # A transaction for the standby to replay: until it has replayed one,
   # pg_last_xact_replay_timestamp() is NULL and the replication collector fails.
   docker exec "$primary" psql -q -U postgres -c "CREATE TABLE capture_probe AS SELECT 1 AS i" >/dev/null \

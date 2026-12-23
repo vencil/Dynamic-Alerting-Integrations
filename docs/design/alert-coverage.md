@@ -57,12 +57,12 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 17 / 42 | 40% | 95% |
-| 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 24 / 35 | 68% | 95% |
-| 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 8 / 17 | 47% | 95% |
-| 效能 | 還能服務但變慢 | 1 | 11 / 28 | 39% | — |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 23 / 42 | 54% | 95% |
+| 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 28 / 35 | 80% | 95% |
+| 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 12 / 17 | 70% | 95% |
+| 效能 | 還能服務但變慢 | 1 | 14 / 28 | 50% | — |
 | 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 8 / 15 | 53% | — |
-| **加權總計** | | | | **51%** | **80%** |
+| **加權總計** | | | | **64%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 這個分數用來排優先序，不是 CI 的門檻。它只說「這種失效有沒有告警」，不說門檻設得準不準：需要租戶自己給門檻的告警，在門檻設定之前不會響；ClickHouse、RabbitMQ 與 JVM 的「連不上」要租戶宣告 `_expected_exporters` 才會響。
@@ -74,22 +74,22 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_MODES_START -->
 ### MariaDB / MySQL
 
-已涵蓋 8 / 14。
+已涵蓋 13 / 14。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `MariaDBDown`, `MariaDBClusterDown` |
 | 可用性 | 沒有可寫入的主節點 | `MariaDBNoPrimary` |
-| 可用性 | Galera 節點未就緒或未同步 | **待補**：`mysql_global_status_wsrep_ready, mysql_global_status_wsrep_local_state` |
+| 可用性 | Galera 節點未就緒 | `MariaDBGaleraNodeNotReady`, `MariaDBGaleraClusterNotReady` |
 | 容量耗盡 | 連線數接近上限 | `MariaDBHighConnections` |
-| 容量耗盡 | 開啟檔案數接近上限 | **待補**：`mysql_global_status_innodb_num_open_files` |
-| 容量耗盡 | prepared statement 數接近上限 | **待補**：`mysql_global_status_prepared_stmt_count` |
+| 容量耗盡 | 開啟檔案數接近上限 | `MariaDBOpenFilesNearLimit` |
+| 容量耗盡 | prepared statement 數接近上限 | `MariaDBPreparedStatementsNearLimit` |
 | 資料安全 | 複本的 IO／SQL 執行緒停止 | `MariaDBReplicaIOThreadDown`, `MariaDBReplicaSQLThreadDown` |
 | 資料安全 | 複寫落後 | `MariaDBReplicationLag` |
 | 效能 | 同時執行的查詢過多 | `MariaDBHighThreadsRunning`, `MariaDBSystemBottleneck` |
 | 效能 | 慢查詢 | `MariaDBHighSlowQueries` |
-| 效能 | InnoDB 等待 log buffer | **待補**：`mysql_global_status_innodb_log_waits` |
-| 效能 | InnoDB history list 過長 | **待補**：`mysql_global_status_innodb_history_list_length` |
+| 效能 | InnoDB 等待 log buffer | `MariaDBHighInnoDBLogWaits` |
+| 效能 | InnoDB history list 過長 | `MariaDBHighHistoryListLength` |
 | 錯誤與異常 | 剛重啟過 | `MariaDBRecentRestart` |
 | 錯誤與異常 | 開著 innodb_force_recovery | **暫不補**：只在人工救援時才會設，救援的人已經知道 |
 
@@ -97,19 +97,19 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### PostgreSQL
 
-已涵蓋 6 / 17。
+已涵蓋 12 / 17。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `PostgreSQLDown` |
-| 可用性 | 主從角色改變 | **待補**：`pg_replication_is_replica` |
-| 可用性 | 交易 ID 即將用完（用完後拒絕寫入） | **待補**：`pg_database_wraparound_age_datfrozenxid` |
+| 可用性 | 主從角色改變 | `PostgreSQLRoleChanged` |
+| 可用性 | 交易 ID 即將用完（用完後拒絕寫入） | `PostgreSQLXIDWraparound`, `PostgreSQLXIDWraparoundCritical` |
 | 容量耗盡 | 連線數接近上限 | `PostgreSQLHighConnections` |
-| 容量耗盡 | 沒人用的 replication slot 讓 WAL 一直堆積 | **待補**：`pg_replication_slots_active` |
-| 容量耗盡 | 鎖的數量接近上限 | **待補**：`pg_locks_count, pg_settings_max_locks_per_transaction` |
+| 容量耗盡 | 沒人用的 replication slot 讓 WAL 一直堆積 | `PostgreSQLUnusedReplicationSlot` |
+| 容量耗盡 | 鎖的數量接近上限 | `PostgreSQLHighLockUsage` |
 | 資料安全 | 複寫落後 | `PostgreSQLHighReplicationLag` |
-| 資料安全 | 複本與主節點斷線（落後量會讀成 0） | **待補**：`pg_stat_replication_pg_wal_lsn_diff` |
-| 效能 | 交易開著太久 | **待補**：`pg_stat_activity_max_tx_duration` |
+| 資料安全 | 複本與同叢集的主節點斷線（落後量會讀成 0） | `PostgreSQLStandbyDisconnected` |
+| 效能 | 交易開著太久 | `PostgreSQLLongRunningTransaction` |
 | 效能 | 慢查詢 | **暫不補**：要裝 pg_stat_statements 並自訂查詢 |
 | 效能 | 快取命中率低 | **暫不補**：正常值隨工作負載差很多，沒有可攜的門檻 |
 | 效能 | 死亡資料列過多、autovacuum 跟不上 | **暫不補**：指標逐表一條，資料表多的租戶序列數過高 |
@@ -121,35 +121,35 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### Redis
 
-已涵蓋 5 / 9。
+已涵蓋 8 / 9。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `RedisDown` |
-| 可用性 | 沒有主節點或有多個主節點 | **待補**：`redis_instance_info{role="master"}` |
-| 可用性 | Redis Cluster 狀態不正常 | **待補**：`redis_cluster_state, redis_cluster_slots_fail` |
+| 可用性 | 同時有多個主節點 | **暫不補**：一個租戶可以有好幾套獨立的 Redis，指標分不出這和腦裂的差別 |
+| 可用性 | Redis Cluster 狀態不正常 | `RedisClusterNotOk`, `RedisClusterNodeNotOk` |
 | 容量耗盡 | 記憶體接近或到達 maxmemory | `RedisMemoryNearMaxmemory`, `RedisHighMemory`, `RedisOOMRejectingWrites` |
 | 容量耗盡 | 連線數接近上限 | `RedisConnectionSaturation`, `RedisHighConnections` |
-| 資料安全 | 複本與主節點斷線 | **待補**：`redis_master_link_up` |
+| 資料安全 | 複本與主節點斷線（包括主節點消失、沒有人接手） | `RedisMasterLinkDown` |
 | 資料安全 | 複寫落後 | `RedisReplicationLag` |
-| 資料安全 | RDB／AOF 太久沒寫成功 | **待補**：`redis_rdb_last_save_timestamp_seconds, redis_aof_last_write_status` |
+| 資料安全 | RDB／AOF 寫入失敗 | `RedisPersistenceFailing`, `RedisAOFRewriteFailing` |
 | 錯誤與異常 | 連線被拒 | `RedisRejectedConnections` |
 
 另外出貨、不計入覆蓋率：`RedisHighKeyEvictions`, `RedisLowHitRatio`
 
 ### MongoDB
 
-已涵蓋 4 / 9。
+已涵蓋 7 / 9。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `MongoDBDown`, `MongoDBClusterDown` |
 | 可用性 | replica set 沒有 primary | `MongoDBNoPrimary` |
-| 可用性 | replica set 成員不健康 | **待補**：`mongodb_rs_members_health` |
-| 可用性 | primary 換人 | **待補**：`mongodb_rs_myState` |
+| 可用性 | replica set 成員不健康 | `MongoDBMemberUnhealthy` |
+| 可用性 | primary 換人 | `MongoDBElection` |
 | 容量耗盡 | 連線數接近上限 | `MongoDBConnectionSaturation`, `MongoDBHighConnections` |
 | 資料安全 | 複寫落後 | `MongoDBReplicationLag` |
-| 資料安全 | oplog 保留時間不足以讓落後的成員追上 | **待補**：`mongodb_mongod_replset_oplog_head_timestamp, mongodb_mongod_replset_oplog_tail_timestamp` |
+| 資料安全 | oplog 保留時間不足以讓落後的成員追上 | `MongoDBOplogWindowShort` |
 | 效能 | 開著的 cursor 或逾時的 cursor 過多 | **暫不補**：正常值隨應用寫法差很多，沒有可攜的門檻 |
 | 效能 | WiredTiger 讀寫 ticket 用完 | **暫不補**：MongoDB 7.0 起 ticket 數會自動調整，固定門檻會誤報 |
 
