@@ -85,8 +85,8 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-026 | [Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint](./026-node-maintenance-liveness-suppression.en.md) | ✅ Accepted |
 | ADR-027 | [tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network](./027-tenant-api-caller-identity.en.md) | ✅ Accepted |
 | ADR-028 | [Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log](./028-federation-revocation-tamper-evidence.en.md) | ✅ Accepted |
-| ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
-| ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | ✅ Accepted |
+| ADR-029 | [Cross-tenant query isolation for tenant custom alerts: neutralized at the compile-time boundary, evaluation-time ruler isolation deferred](./029-custom-alert-cross-tenant-query-scoping.en.md) | ✅ Accepted |
+| ADR-030 | [Fault-injection validation of alert rules: for migrations, and as the regression measurement of the shipped rule packs](./030-decision-layer-migration-validation.en.md) | ✅ Accepted |
 | ADR-032 | [Nightly performance monitoring uses paired interleaved measurement instead of a sliding cross-night anchor](./032-paired-interleaved-bench-measurement.en.md) | ✅ Accepted |
 | ADR-035 | [Single Source for the Legal Tenant-ID Character Set](./035-tenant-id-single-source.en.md) | ✅ Accepted |
 | ADR-036 | [conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy](./036-single-parser-effective-config.en.md) | ✅ Accepted |

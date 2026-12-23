@@ -86,7 +86,7 @@ pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 | ADR-027 | [tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分](./027-tenant-api-caller-identity.md) | ✅ Accepted |
 | ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](./028-federation-revocation-tamper-evidence.md) | ✅ Accepted |
 | ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
-| ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](./030-decision-layer-migration-validation.md) | ✅ Accepted |
+| ADR-030 | [告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測](./030-decision-layer-migration-validation.md) | ✅ Accepted |
 | ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](./032-paired-interleaved-bench-measurement.md) | ✅ Accepted |
 | ADR-035 | [tenant id 合法字元集的單一來源](./035-tenant-id-single-source.md) | ✅ Accepted |
 | ADR-036 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](./036-single-parser-effective-config.md) | ✅ Accepted |

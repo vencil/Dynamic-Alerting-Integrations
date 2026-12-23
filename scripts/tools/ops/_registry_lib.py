@@ -323,7 +323,7 @@ def build_registry_doc(
                 entry["metric_class"] = info["metric_class"]
             if "dimensions" in info:
                 # #3475: the labels a rule pack reads this key per value of
-                # (ADR-024's `version`). Authored, never derived; a test pins
+                # (ADR-102's `version`). Authored, never derived; a test pins
                 # it both ways to the packs' normalisation grouping, and it is
                 # rendered into the runtime `dimensions:` declaration.
                 entry["dimensions"] = sorted(info["dimensions"])

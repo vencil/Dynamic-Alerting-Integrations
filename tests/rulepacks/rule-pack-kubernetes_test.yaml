@@ -56,7 +56,7 @@ tests:
       - series: 'user_state_filter{tenant="db-d", filter="maintenance"}'
         values: '1x48'
       # kube_pod_labels WITHOUT app.kubernetes.io/version (unversioned apps) —
-      # ADR-024 (0a) join attaches version="" → normalize layer maps to
+      # ADR-102 §2 join attaches version="" → normalize layer maps to
       # "default" (inert-by-design: unversioned behaves exactly as before).
       - series: 'kube_pod_labels{namespace="db-a", pod="app-1"}'
         values: '1x48'

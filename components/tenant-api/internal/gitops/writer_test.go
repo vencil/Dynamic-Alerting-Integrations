@@ -64,7 +64,7 @@ func TestValidate(t *testing.T) {
 }
 
 // pilotDefaultsDir creates a configDir containing a root _defaults.yaml with the
-// ADR-024 pilot metrics, so validate()/Write resolve a *tenant-only* body's
+// ADR-102 pilot metrics, so validate()/Write resolve a *tenant-only* body's
 // metric keys against the inherited platform defaults — the production shape
 // (conf.d/{id}.yaml carries "Only 'tenants' block"; defaults live in
 // _defaults.yaml). Returns the directory path.
@@ -79,7 +79,7 @@ func pilotDefaultsDir(t *testing.T) string {
 }
 
 // TestValidateVersionThreshold locks in the tenant-api boundary enforcement of
-// the ADR-024 version label rules (the validate() path that Writer.Put blocks
+// the ADR-102 version label rules (the validate() path that Writer.Put blocks
 // on). The threshold-exporter owns validateVersionLabel's unit tests; this proves
 // those rules actually flow through the tenant-api's validate() so a bad version
 // threshold is rejected at write time even if CI's da-guard is bypassed.
@@ -130,7 +130,7 @@ func TestValidateVersionThreshold(t *testing.T) {
 	}
 }
 
-// TestValidateMultiVersionCoexistence covers the core ADR-024 rolling scenario:
+// TestValidateMultiVersionCoexistence covers the core ADR-102 rolling scenario:
 // a tenant declares DIFFERENT thresholds for two coexisting versions of the same
 // metric (v1 baseline + v2 tightened). Both must validate cleanly from a
 // tenant-only body — the per-version dimension is the whole point of the feature.

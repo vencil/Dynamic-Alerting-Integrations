@@ -929,7 +929,7 @@ def test_collect_single_file():
 #
 # Regression for the latent CI conflict found while reviewing #819: the policy
 # denies predict_linear + ranges >1h for tenant raw rules, but the forecast
-# recipe (ADR-024 能力 B) legitimately compiles to predict_linear with a
+# recipe (ADR-024 §3) legitimately compiles to predict_linear with a
 # platform-derived lookback of up to FORECAST_MAX_LOOKBACK (the compiled-pack override's max_range_duration) inside the GENERATED
 # rule-packs/rule-pack-custom-alerts.yaml. The `file_overrides` exemption must
 # let the compiled forecast shape through while keeping every other check live.
