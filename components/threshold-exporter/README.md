@@ -343,9 +343,9 @@ da-parser allowlist                 # 印出 VM-only allowlist（introspection�
 
 ```bash
 # --out-dir 不能放在 conf.d 裡面
-da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
 kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -   # 已存在也不報錯
-kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
+kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml   # 後者是自訂告警的規則，你的 Prometheus 要掛載它
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -n monitoring -f values-override.yaml -f .build/threshold-config/values.yaml

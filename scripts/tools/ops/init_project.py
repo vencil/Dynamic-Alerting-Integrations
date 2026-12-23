@@ -64,6 +64,7 @@ import _init_lang  # noqa: E402
 from _init_pins import (  # noqa: E402
     DA_TOOLS_IMAGE, _DA_TOOLS_REPOSITORY, _DA_TOOLS_VERSION_PROBLEMS,
 )
+from _init_ci_common import RULES_CONFIGMAP, RULES_NONE  # noqa: E402
 from _init_validate import _GIT_MODE_REFUSAL, _validate_config  # noqa: E402
 from _init_prompts import _interactive_flow, _prompt_missing_tenants  # noqa: E402
 from _init_confd_tree import _refuse_conflicts, _report_plan  # noqa: E402
@@ -128,6 +129,18 @@ _HELP = {
                'apply stage. Both deploy the shards, and tenant config lives '
                'in conf.d only; when conf.d cannot be split, init refuses '
                '(rc 1) and writes nothing'),
+    },
+    'custom_alert_rules': {
+        'zh': ('管線要不要產出 conf.d 自訂告警（_custom_alerts）的 Prometheus 規則 '
+               '(預設: configmap，寫成 ConfigMap prometheus-rules-custom-alerts)。'
+               'none 不產出，給用 Prometheus Operator、或規則超過一個 '
+               'ConfigMap 上限而改走 da-tools compile-custom-alerts 的環境'),
+        'en': ('Whether the pipeline ships the Prometheus rules of conf.d\'s '
+               'custom alerts (_custom_alerts) (default: configmap, as the '
+               'ConfigMap prometheus-rules-custom-alerts). none ships no '
+               'rules: for the Prometheus Operator, or rules over what one '
+               'ConfigMap holds; load what da-tools compile-custom-alerts '
+               'writes instead'),
     },
     'output_dir': {
         'zh': '輸出根目錄 (預設: 當前目錄)',
@@ -391,6 +404,7 @@ def _build_config_from_args(args, parser: argparse.ArgumentParser) -> dict:
         return {
             'ci': args.ci or 'both',
             'deploy': args.deploy or 'kustomize',
+            'custom_alert_rules': args.custom_alert_rules,
             'rule_packs': [r.strip() for r in (args.rule_packs or 'mariadb,kubernetes').split(',')],
             'tenants': tenants,
             'namespace': args.namespace,
@@ -400,6 +414,7 @@ def _build_config_from_args(args, parser: argparse.ArgumentParser) -> dict:
         config = _interactive_flow(_parser_choices('--ci'),
                                    _parser_choices('--deploy'))
         config['da_tools_image'] = args.da_tools_image
+        config['custom_alert_rules'] = args.custom_alert_rules
         return config
 
 
@@ -446,6 +461,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--rule-packs', default=None, help=_h('rule_packs'))
     parser.add_argument('--deploy', choices=['kustomize', 'helm'],
                         default=None, help=_h('deploy'))
+    parser.add_argument('--custom-alert-rules', choices=[RULES_CONFIGMAP, RULES_NONE],
+                        default=RULES_CONFIGMAP, help=_h('custom_alert_rules'))
     parser.add_argument('-o', '--output-dir', default='.', type=output_dir_type(),
                         help=_h('output_dir'))
     parser.add_argument('--non-interactive', action='store_true',

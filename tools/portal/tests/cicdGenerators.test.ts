@@ -362,6 +362,7 @@ describe('cicdGenerateFileTree', () => {
         'kustomize/base/kustomization.yaml',
         'kustomize/base/README.md',
         'kustomize/base/rendered/configmaps.yaml',
+        'kustomize/base/rendered/custom-alert-rules.yaml',
         'kustomize/base/rendered/values.yaml',
         'kustomize/overlays/dev/kustomization.yaml',
         'kustomize/overlays/prod/kustomization.yaml',

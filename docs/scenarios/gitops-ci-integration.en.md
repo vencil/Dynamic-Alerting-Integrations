@@ -98,10 +98,11 @@ your-repo/
 │   └── values.yaml              # your other chart values (no tenant config)
 ├── kustomize/
 │   ├── base/
-│   │   ├── kustomization.yaml   # one resource: rendered/configmaps.yaml
+│   │   ├── kustomization.yaml   # resources: the shards and custom-alert rules in rendered/
 │   │   ├── README.md
 │   │   └── rendered/            # conf.d split into ConfigMap shards, committed (§3.1)
 │   │       ├── configmaps.yaml
+│   │       ├── custom-alert-rules.yaml  # the custom alerts' Prometheus rules (§3.1)
 │   │       └── values.yaml      # the shard names, for the chart's thresholdConfig.configMaps
 │   └── overlays/
 │       ├── dev/
@@ -357,7 +358,7 @@ The workflow reads it through the step's `env:` (the value is never expanded int
 
 Best for: teams already managing K8s resources with Kustomize, or syncing the repository with Argo CD or Flux.
 
-**Concept**: `conf.d/` is split into immutable ConfigMap shards named by a hash of their content ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)), and **the split is committed**: `kustomize/base/rendered/configmaps.yaml` holds the shards, `rendered/values.yaml` the list of their names (`thresholdConfig.configMaps`). The base's one resource is `rendered/configmaps.yaml`, so `kustomize build` needs no flag, and a GitOps controller syncs exactly what review saw.
+**Concept**: `conf.d/` is split into immutable ConfigMap shards named by a hash of their content ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)), and **the split is committed**: `kustomize/base/rendered/configmaps.yaml` holds the shards, `rendered/custom-alert-rules.yaml` the rules of the same conf.d's custom alerts, `rendered/values.yaml` the list of the shard names (`thresholdConfig.configMaps`). The base's resources are the first two files, so `kustomize build` needs no flag, and a GitOps controller syncs exactly what review saw.
 
 **Re-split after every conf.d change, and commit the result with it:**
 
@@ -365,14 +366,15 @@ Best for: teams already managing K8s resources with Kustomize, or syncing the re
 da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
 ```
 
-The namespace the shards carry (`namespace`) and their name prefix (`name`) are written in `da-render.yaml` in the `init` output directory, beside `conf.d/` (the subdirectory itself when `-o` points into one inside a repository) ([#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)). The pre-commit hook, the CI comparison and the apply stage all read that file, and the generated workflow, pipeline and hook write neither value. Where the split goes is **not a setting**: da-guard always writes it to `kustomize/base/rendered/` under the file's directory, a fixed convention (`--print out_dir` prints it), so the `rendered/configmaps.yaml` that `kustomize/base/kustomization.yaml` lists cannot drift from it:
+The namespace the shards carry (`namespace`), their name prefix (`name`) and whether the custom alerts' rules are written (`custom_alert_rules`) are set in `da-render.yaml` in the `init` output directory, beside `conf.d/` (the subdirectory itself when `-o` points into one inside a repository) ([#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)). The pre-commit hook, the CI comparison and the apply stage all read that file, and the generated workflow, pipeline and hook write none of these values. Where the split goes is **not a setting**: da-guard always writes it to `kustomize/base/rendered/` under the file's directory, a fixed convention (`--print out_dir` prints it), so the `rendered/` files that `kustomize/base/kustomization.yaml` lists cannot drift from it:
 
 ```yaml
 namespace: monitoring
 name: threshold-config
+custom_alert_rules: configmap
 ```
 
-Both keys are required and no other key is accepted; a missing, unknown or repeated key, or a value that is not a string, is refused by `confd-split` with exit 2, naming the file and the key. An `out_dir` key is refused the same way, the message saying the output directory is a fixed convention. `--render-config` cannot be combined with `--out-dir`, `--namespace` or `--name`.
+`namespace` and `name` are required; `custom_alert_rules` is optional, `configmap` or `none` (absent means `none`); no other key is accepted; a missing, unknown or repeated key, or a value that is not a string, is refused by `confd-split` with exit 2, naming the file and the key. An `out_dir` key is refused the same way, the message saying the output directory is a fixed convention. `--render-config` cannot be combined with `--out-dir`, `--namespace`, `--name` or `--custom-alert-rules`.
 
 - The split is deterministic: the same `conf.d/` always gives byte-identical files (a CRLF `conf.d/` splits as its LF copy does); changing one tenant usually replaces only the shard it is in.
 - The pre-commit hook `da-render-shards` that `init` writes re-splits on every commit (one that only deletes a conf.d file too: pre-commit's `files:` filter does not see deletions); when the files change, the commit stops — `git add` them and commit again. The split is always written with LF: a clone with both `core.autocrlf=true` and `core.safecrlf=true` refuses to `git add` any LF file (`LF would be replaced by CRLF`) — the split and the other files `init` writes alike — so such a clone turns `core.safecrlf` off (to let only the split through, the `.gitattributes` in `init`'s output directory (beside `da-render.yaml`) gets `/kustomize/base/rendered/** -text` — the leading `/` is relative to the directory that `.gitattributes` is in; a directory pattern ending in `/` does not apply to the files in it).
@@ -400,7 +402,7 @@ helm upgrade --install threshold-exporter \
   -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m
 ```
 
-`--print KEY` (`namespace`, `out_dir`, `name`) works only with `--render-config`; it prints that one value on a line and writes nothing; `out_dir` is the fixed `kustomize/base/rendered` joined to the file's directory, resolved against the working directory. The GitHub apply job's `concurrency.group` cannot read a value at run time, so it is now the fixed `dynamic-alerting-apply`, with no namespace in it (one repository has one `da-render.yaml`, so one namespace).
+`--print KEY` (`namespace`, `out_dir`, `name`, `custom_alert_rules`) works only with `--render-config`; it prints that one value on a line and writes nothing; `out_dir` is the fixed `kustomize/base/rendered` joined to the file's directory, resolved against the working directory. The GitHub apply job's `concurrency.group` cannot read a value at run time, so it is now the fixed `dynamic-alerting-apply`, with no namespace in it (one repository has one `da-render.yaml`, so one namespace).
 
 ⛔ **The shard names follow their content, so every conf.d change upgrades the chart** to mount the new shards. That is why the kustomize mode now writes `environments/prod/values.yaml` too, and its apply runs `helm upgrade`; the chart renders no ConfigMap of its own, and `thresholdConfig.tenants`, `defaults`, `existingConfigMap` and the other old keys are gone and refused by the schema (migrating old values: the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)). A GitOps controller does the same in two parts:
 
@@ -408,6 +410,18 @@ helm upgrade --install threshold-exporter \
 - **Flux**: a Kustomization for `kustomize/overlays/prod`, and a HelmRelease whose values carry the same two files.
 
 The shards already carry what each controller needs, so the overlays add nothing: server-side apply (a shard can reach 512 KiB, past client-side apply's 256 KiB annotation), Argo CD `Prune=false` and Flux `prune: disabled` (a pod still running the previous release mounts the previous shards; Kubernetes garbage collection removes them once no ReplicaSet references them — see the end of §3.2), and Argo CD sync-wave `-1`. Ordering is not load-bearing: a pod waits for a ConfigMap it mounts until it exists, and the previous pods keep serving.
+
+#### Custom-alert rules
+
+The exporter only serves the thresholds of `_custom_alerts`; an alert fires once Prometheus has loaded its rules. With `custom_alert_rules: configmap` every re-split also compiles the rules from the same conf.d into the ConfigMap `prometheus-rules-custom-alerts` (key `custom-alerts.yml`; one name, updated in place, an empty rule file when there are no custom alerts), so thresholds and rules always change together. ([#5097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5097))
+
+- **What you set up once**: mount this ConfigMap in your Prometheus and have `rule_files` read it. init cannot see your Prometheus and does not do it for you; while the rules are not loaded, the platform pack's `CustomAlertRulesNotLoaded` fires after 15 minutes.
+- **Prometheus in another namespace or cluster**: drop `rendered/custom-alert-rules.yaml` from `kustomize/base/kustomization.yaml` and apply that file where Prometheus mounts it (its `metadata.namespace` is the shards' namespace; change it before you apply).
+- **With Prometheus Operator**: the Operator reads `PrometheusRule`, not this ConfigMap. Give init `--custom-alert-rules none` (for kustomize and helm alike), and ship the rules with `da-tools compile-custom-alerts` and `da-tools operator-generate`.
+- **Switching to `none` later**: change the key and drop the file from the base's `resources` in the same change; with the key alone, CI's comparison passes and `kustomize build` is what fails. An apply does not delete the old ConfigMap from the cluster: remove the mount from Prometheus first, then delete it (Argo CD or Flux with pruning deletes it by itself, so the mount has to go first).
+- **When the rules cannot be compiled, the split writes nothing**: CI turns red, and tenant-api refuses every tenant's write (`unshippable`). There are two causes: rules over the 1 MiB one ConfigMap holds (about 360 shapes; a shape is a combination of recipe, metric, comparison, window and so on, and tenants that differ only in the threshold share one), or a tree on which the exporter's `/metrics` fails to collect. The second can happen with no file changed, for example when an override's `expires` passes. A single entry the exporter rejects only loses its own rule, with a warning.
+- **Keep the versions the same**: da-guard writes the rule text, and a new version may change it. The hook, CI's `DA_TOOLS_IMAGE` and tenant-api's generator container must be the same version; after an upgrade re-split once and commit, or the comparison turns red.
+- **A repository an earlier init wrote**: without the key no rules are written and nothing changes. To turn them on, first upgrade all three to a version that knows the key, then add that line, add `rendered/custom-alert-rules.yaml` to the base's `resources`, re-split, and `git add` the new file before you commit (pre-commit does not stop an untracked file).
 
 ### 3.2 Helm
 
@@ -423,15 +437,17 @@ Best for: teams already using the threshold-exporter Helm chart.
 The generated apply does this, in order (shown with the default `CONFIG_DIR: conf.d` and `MONITORING_NS: monitoring`):
 
 ```bash
-da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
 # the pinned chart must mount thresholdConfig.configMaps; see the ⛔ below
-kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
+kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -f environments/prod/values.yaml \
   -f .build/threshold-config/values.yaml \
   -n monitoring --wait --timeout 5m
 ```
+
+`custom-alert-rules.yaml` holds the Prometheus rules of `_custom_alerts`; how to mount it and its limits are in [Custom-alert rules, §3.1](#custom-alert-rules). Helm mode has no `da-render.yaml`: with Prometheus in another namespace, edit the pipeline step that applies this file; to ship no rules, use `init --deploy helm --custom-alert-rules none`.
 
 The second `-f` is the `thresholdConfig.configMaps` the split wrote. The GitHub workflow does all of it in one apply job (the split step runs `DA_TOOLS_IMAGE` with `docker run`). The GitLab pipeline uses four jobs, because no one image carries da-tools, kubectl and helm: `split-config` (`DA_TOOLS_IMAGE`, no cluster access, runs on its own on the default branch) and `check-chart` (`DA_HELM_IMAGE`, only renders the chart, no cluster access; see the ⛔ below) → `apply-shards` (`DA_KUBECTL_IMAGE`, the one you start by hand, once both have passed) → `apply` (`DA_HELM_IMAGE`, runs once `apply-shards` has). The shards are `split-config`'s artifacts, with `expire_in` set to one week (when the project keeps artifacts from the most recent successful jobs, the latest pipeline on each ref is exempt). `apply-shards` started after they expired does not start: GitLab shows `could not retrieve the needed artifacts`. Run the pipeline again on the default branch and start it from the new one.
 

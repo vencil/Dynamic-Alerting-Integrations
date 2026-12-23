@@ -382,8 +382,10 @@ def _run(args: list[str], binary: Optional[str], timeout: Optional[float],
 
 def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float],
                 stdin: Optional[bytes] = None, *, what: str = SUBCOMMAND,
-                accept: "frozenset[int]" = frozenset({0})) -> bytes:
-    """`_run` up to the document: da-guard's stdout, or raises as `_run`."""
+                accept: "frozenset[int]" = frozenset({0}),
+                said: "list[str] | None" = None) -> bytes:
+    """`_run` up to the document: da-guard's stdout, or raises as `_run`.
+    *said* receives the stderr lines of a run that answered."""
     binary, timeout = _resolve(binary, timeout)  # ⛔ the one place (#3206)
     dispatcher = DA_GUARD
     exe = dispatcher.resolve_binary(binary)
@@ -452,6 +454,8 @@ def _run_stdout(args: list[str], binary: Optional[str], timeout: Optional[float]
         if proc.returncode == 1:
             raise InputRefused(msg, stderr)
         raise ParseTreeError(msg)
+    if said is not None:
+        said.extend(ln for ln in printable_stderr(stderr).splitlines() if ln.strip())
     return proc.stdout
 
 
@@ -1577,16 +1581,22 @@ CONFD_SPLIT = "confd-split"
 
 
 def confd_split(config_dir: "Path | str", out_dir: "Path | str", namespace: str,
-                binary: Optional[str] = None, timeout: Optional[float] = None) -> None:
+                binary: Optional[str] = None, timeout: Optional[float] = None,
+                *, rules: str = "configmap") -> list[str]:
     """Write *config_dir* as ADR-207's ConfigMap shards into *out_dir*
-    (`configmaps.yaml`, `values.yaml`): one `da-guard confd-split` run.
+    (`configmaps.yaml`, `values.yaml`) and the rules of its custom alerts
+    (`custom-alert-rules.yaml`, #5097; *rules* `none`: not that file): one
+    `da-guard confd-split` run. Returns the lines it said on the way, e.g. a
+    custom alert the exporter rejects, which has no rule.
     Raises as `run` does (`BinaryMissing`, `NotThisDocument` for a da-guard
     older than this tool, `TreeRefused` for a tree it cannot read whole) and
     `InputRefused` when the tree cannot ship (exit 1, da-guard's reasons in
     its `reasons`)."""
+    said: list[str] = []
     _run_stdout([CONFD_SPLIT, "--config-dir", str(config_dir), "--out-dir", str(out_dir),
-                 "--namespace", namespace], binary, timeout, what=CONFD_SPLIT,
-                accept=frozenset({0, 1}))
+                 "--namespace", namespace, "--custom-alert-rules", rules],
+                binary, timeout, what=CONFD_SPLIT, accept=frozenset({0, 1}), said=said)
+    return said
 
 
 def render_out_dir(render_config: "Path | str", binary: Optional[str] = None,
@@ -1613,13 +1623,15 @@ def render_out_dir(render_config: "Path | str", binary: Optional[str] = None,
 
 
 def confd_split_render(config_dir: "Path | str", render_config: "Path | str",
-                       binary: Optional[str] = None, timeout: Optional[float] = None) -> None:
+                       binary: Optional[str] = None, timeout: Optional[float] = None) -> list[str]:
     """#4570: `confd_split` with the namespace, the name prefix and the
     out-dir taken from *render_config* (`--render-config`), as the
-    repository's pre-commit hook and CI check run it. Raises as
+    repository's pre-commit hook and CI check run it. Returns and raises as
     `confd_split` does (`InputRefused`: the tree cannot ship)."""
+    said: list[str] = []
     _run_stdout([CONFD_SPLIT, "--config-dir", str(config_dir), "--render-config", str(render_config)],
-                binary, timeout, what=CONFD_SPLIT, accept=frozenset({0, 1}))
+                binary, timeout, what=CONFD_SPLIT, accept=frozenset({0, 1}), said=said)
+    return said
 
 
 def is_encoded_mount(config_dir: "Path | str") -> bool:

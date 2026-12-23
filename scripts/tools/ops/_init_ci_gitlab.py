@@ -22,6 +22,7 @@ from _init_layout import (  # noqa: E402
     _RENDER_NS_VAR, _SHARD_OUT_REL, _offset_path,
 )
 from _init_ci_common import (  # noqa: E402
+    RULES_CONFIGMAP,
     _POLICY_DOCS_URL, _POLICY_VAR, _chart_probe_lines, _ci_trigger_files,
     _ci_trigger_paths_block, _ci_trigger_trees, _monitoring_ns_entry,
     _render_config_too_old_lines, _render_copy_lines,
@@ -60,7 +61,8 @@ def _gitlab_policy_prelude(indent: str) -> str:
     return '\n'.join(indent + line for line in lines)
 
 
-def _gitlab_split_check_line(deploy_method: str, indent: str, render_config: str = '') -> str:
+def _gitlab_split_check_line(deploy_method: str, indent: str, render_config: str = '',
+                             *, rules: str = RULES_CONFIGMAP) -> str:
     """#4570: the GitLab twin of `_github_split_check_step` — one more
     `script:` item of `validate-config`, or '' for a deploy that ships no
     shards; for `--deploy kustomize` it splits a copy with
@@ -90,6 +92,7 @@ def _gitlab_split_check_line(deploy_method: str, indent: str, render_config: str
         return '\n' + '\n'.join(indent + line for line in lines)
     if deploy_method != 'helm':
         return ''
+    ships_rules = rules == RULES_CONFIGMAP
     lines = [
         '# The apply stage ships conf.d as ConfigMap shards (issue 4477): refuse a',
         '# path that cannot be a ConfigMap key, or one file over 512 KiB, before merge.',
@@ -98,11 +101,12 @@ def _gitlab_split_check_line(deploy_method: str, indent: str, render_config: str
         '  err="$(mktemp)"',
         '  set +e',
         '  # DA_LANG=en: the too-old check below matches da-tools\' English message.',
-        '  DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "$out" 2>"$err"',
+        '  DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "$out"'
+        + (' --custom-alert-rules configmap' if ships_rules else '') + ' 2>"$err"',
         '  rc=$?',
         '  set -e',
         '  cat "$err" >&2',
-        *('  ' + line for line in _split_too_old_lines('ERROR: ')),
+        *('  ' + line for line in _split_too_old_lines('ERROR: ', rules=ships_rules)),
         '  exit "$rc"',
     ]
     return '\n' + '\n'.join(indent + line for line in lines)
@@ -156,6 +160,7 @@ def _gitlab_require_render_lines(indent: str, render_config: str,
 
 def _build_gitlab_apply_stage(
     deploy_method: str, namespace: str, offset: str = '',
+    *, rules: str = RULES_CONFIGMAP,
 ) -> str:
     """Build GitLab CI apply stage based on deployment method.
 
@@ -174,6 +179,7 @@ def _build_gitlab_apply_stage(
     # longer declares, which `_GL_STAGES` already exists to prevent.
     stage_no = len(_GL_STAGES)
 
+    ships_rules = rules == RULES_CONFIGMAP
     if deploy_method == 'kustomize':
         kubectl_var, _ = _GITLAB_HELM_SHARD_IMAGE
         return textwrap.dedent("""\
@@ -330,7 +336,7 @@ def _build_gitlab_apply_stage(
     # mounts that list BEFORE any shard is written, so a refused chart leaves
     # nothing behind. Four jobs because no one image carries da-tools, kubectl
     # and helm. `apply-shards` is the one you start by hand; `apply` follows it.
-    split-config:
+    {rules_note}split-config:
       stage: apply
       image:
         name: $DA_TOOLS_IMAGE
@@ -345,7 +351,7 @@ def _build_gitlab_apply_stage(
           err="$(mktemp)"
           set +e
           # DA_LANG=en: the too-old check below matches da-tools' English message.
-          DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "{shard_out}" --namespace "$MONITORING_NS" 2>"$err"
+          DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir "{shard_out}" --namespace "$MONITORING_NS"{rules_flag} 2>"$err"
           rc=$?
           set -e
           cat "$err" >&2
@@ -400,8 +406,8 @@ def _build_gitlab_apply_stage(
       script:
         # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
         # client-side apply can copy into its annotation.
-        - kubectl apply --server-side --force-conflicts --dry-run=server -f "{shard_out}/configmaps.yaml"
-        - kubectl apply --server-side --force-conflicts -f "{shard_out}/configmaps.yaml"
+        - kubectl apply --server-side --force-conflicts --dry-run=server -f "{shard_out}/configmaps.yaml"{rules_file}
+        - kubectl apply --server-side --force-conflicts -f "{shard_out}/configmaps.yaml"{rules_file}
 
     apply:
       stage: apply
@@ -439,7 +445,13 @@ def _build_gitlab_apply_stage(
                       offset, _HELM_VALUES_REL.as_posix()),
                   shard_out=_SHARD_OUT_REL,
                   too_old='\n'.join(' ' * 6 + line for line in
-                                     _split_too_old_lines('ERROR: ')),
+                                     _split_too_old_lines('ERROR: ', rules=ships_rules)),
+                  rules_note=("# issue 5097: the split also compiles CONFIG_DIR's _custom_alerts into the rules\n"
+                              "# ConfigMap your Prometheus mounts (prometheus-rules-custom-alerts).\n"
+                              if ships_rules else ''),
+                  rules_flag=' --custom-alert-rules configmap' if ships_rules else '',
+                  rules_file=(f' -f "{_SHARD_OUT_REL}/custom-alert-rules.yaml"'
+                              if ships_rules else ''),
                   chart_probe=_chart_probe_lines(' ' * 6, github=False))
 
     else:
@@ -553,6 +565,7 @@ def _gen_gitlab_ci(
     deploy_method: str,
     *,
     offset: str = '',
+    rules: str = RULES_CONFIGMAP,
 ) -> str:
     """Generate GitLab CI pipeline for Dynamic Alerting CI/CD.
 
@@ -566,7 +579,7 @@ def _gen_gitlab_ci(
     prefix creates no job and the merge request is green having validated
     nothing.
     """
-    apply_stage = _build_gitlab_apply_stage(deploy_method, namespace, offset)
+    apply_stage = _build_gitlab_apply_stage(deploy_method, namespace, offset, rules=rules)
     apply_image_var, apply_image_ref = _gitlab_apply_image(deploy_method)
     # ⛔ Eight spaces: this template's common margin is 4, so `validate-config:`
     # lands at column 0 after `dedent`, `rules:` at 2, `- changes:` at 4 and its
@@ -856,7 +869,7 @@ def _gen_gitlab_ci(
         policy_prelude=_gitlab_policy_prelude(' ' * 6),
         # #4570: `script:` items sit at column 4 after dedent.
         split_check_line=_gitlab_split_check_line(
-            deploy_method, ' ' * 4, _offset_path(offset, _RENDER_CONFIG_REL)),
+            deploy_method, ' ' * 4, _offset_path(offset, _RENDER_CONFIG_REL), rules=rules),
     )
 
 

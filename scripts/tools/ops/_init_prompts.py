@@ -21,6 +21,7 @@ from _init_pins import DA_TOOLS_IMAGE  # noqa: E402
 from _init_confd_content import (  # noqa: E402
     RULE_PACK_CATALOG, _auto_enabled_rule_packs, _selectable_rule_packs,
 )
+from _init_ci_common import RULES_CONFIGMAP  # noqa: E402
 from _init_validate import _validate_tenant_name  # noqa: E402
 
 
@@ -136,6 +137,7 @@ def _interactive_flow(ci_choices: list[str], deploy_choices: list[str]) -> dict:
     return {
         'ci': ci,
         'deploy': deploy,
+        'custom_alert_rules': RULES_CONFIGMAP,
         'rule_packs': rule_packs,
         'tenants': tenants,
         'namespace': namespace,

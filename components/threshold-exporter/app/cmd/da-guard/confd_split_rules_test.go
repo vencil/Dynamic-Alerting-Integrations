@@ -168,3 +168,48 @@ func TestConfdSplitRules_AKeywordMetricDoesNotBreakTheFile(t *testing.T) {
 		t.Fatalf("rules:\n%s", raw)
 	}
 }
+
+// The render config asks for the rules with a key of its own; the out-dir then
+// holds exactly the split it asks for, so turning it off removes the file.
+func TestConfdSplitRules_TheRenderConfigDecides(t *testing.T) {
+	repo := t.TempDir()
+	conf := filepath.Join(repo, "conf.d")
+	if err := os.Mkdir(conf, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(conf, "t1.yaml"), []byte(splitRulesTenant), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(repo, "da-render.yaml")
+	rules := filepath.Join(repo, filepath.FromSlash(renderOutDirRel), splitRulesFile)
+	run := func(key string, extra ...string) (int, string, string) {
+		t.Helper()
+		if err := os.WriteFile(cfg, []byte("namespace: mon\nname: shards\n"+key), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		args := append([]string{confdSplitCmd, "--render-config", cfg}, extra...)
+		return runCmd(t, "", args...)
+	}
+	for _, tc := range []struct {
+		key  string
+		want bool
+	}{{"custom_alert_rules: configmap\n", true}, {"", false}, {"custom_alert_rules: configmap\n", true}, {"custom_alert_rules: none\n", false}} {
+		if rc, _, errOut := run(tc.key, "--config-dir", conf); rc != exitOK {
+			t.Fatalf("%q: rc=%d stderr=%q", tc.key, rc, errOut)
+		}
+		if _, err := os.Stat(rules); (err == nil) != tc.want {
+			t.Fatalf("%q: rules file: %v", tc.key, err)
+		}
+	}
+	if rc, out, _ := run("custom_alert_rules: configmap\n", "--print", "custom_alert_rules"); rc != exitOK || out != "configmap\n" {
+		t.Fatalf("--print: rc=%d %q", rc, out)
+	}
+	for _, bad := range []string{"custom_alert_rules: yes please\n", "custom_alert_rules: true\n"} {
+		if rc, _, errOut := run(bad, "--config-dir", conf); rc != exitCallerErr || !strings.Contains(errOut, "custom_alert_rules") {
+			t.Fatalf("%q: rc=%d stderr=%q", bad, rc, errOut)
+		}
+	}
+	if rc, _, errOut := run("", append([]string{"--config-dir", conf}, withRules...)...); rc != exitCallerErr {
+		t.Fatalf("flag beside the render config: rc=%d stderr=%q", rc, errOut)
+	}
+}

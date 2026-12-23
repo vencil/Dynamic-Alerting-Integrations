@@ -33,6 +33,15 @@ const (
 	rulesConfigMapKey  = "custom-alerts.yml"
 )
 
+// rulesModeProblem is why mode is no value of what (the flag or the render
+// config's key), or "".
+func rulesModeProblem(what, mode string) string {
+	if mode == customAlertRulesNone || mode == customAlertRulesCM {
+		return ""
+	}
+	return fmt.Sprintf("%s %q: must be %s or %s", what, mode, customAlertRulesNone, customAlertRulesCM)
+}
+
 // rulesConfigMap is the rules object: not immutable (splitRulesFile). Only
 // ServerSideApply of a shard's annotations: a client-side apply cannot store
 // an object over 256 KiB, and the rest is about superseded shards.
@@ -49,7 +58,8 @@ type errRulesTooBig struct{ size, shapes int }
 func (e errRulesTooBig) Error() string {
 	return fmt.Sprintf("the custom-alert rules are %d bytes (%d shapes), over the %d one ConfigMap holds; "+
 		"rules are per shape, not per tenant, so give alerts that differ only in a parameter such as "+
-		"`window` or `for` the same value, or write no rules here (--custom-alert-rules none) and load "+
+		"`window` or `for` the same value, or write no rules here (--custom-alert-rules none; with --render-config, "+
+		"custom_alert_rules: none in that file, and drop "+splitRulesFile+" from the kustomize base) and load "+
 		"what da-tools compile-custom-alerts writes as a file", e.size, e.shapes, configMapDataLimitBytes)
 }
 

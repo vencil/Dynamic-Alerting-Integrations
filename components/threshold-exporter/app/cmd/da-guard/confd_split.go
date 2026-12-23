@@ -276,6 +276,9 @@ func shardNameProblem(what, prefix string) string {
 const (
 	renderNamespaceKey = "namespace"
 	renderNameKey      = "name"
+	// renderRulesKey is --custom-alert-rules, and optional: a file without
+	// it asks for no rules.
+	renderRulesKey = "custom_alert_rules"
 	// renderOutDirPrint is not a key of the file: `--print out_dir` answers
 	// where the split goes, which is fixed (renderOutDirRel).
 	renderOutDirPrint = "out_dir"
@@ -289,12 +292,12 @@ const (
 // read by everyone else through `--print out_dir`.
 const renderOutDirRel = "kustomize/base/rendered"
 
-// renderConfigKeys is every key the file holds, each required, in the order
-// messages list them.
-var renderConfigKeys = []string{renderNamespaceKey, renderNameKey}
+// renderConfigKeys is every key the file holds, in the order messages list
+// them; all but renderRulesKey are required.
+var renderConfigKeys = []string{renderNamespaceKey, renderNameKey, renderRulesKey}
 
 // renderPrintKeys is what `--print` answers: the file's keys, and out_dir.
-var renderPrintKeys = []string{renderOutDirPrint, renderNamespaceKey, renderNameKey}
+var renderPrintKeys = []string{renderOutDirPrint, renderNamespaceKey, renderNameKey, renderRulesKey}
 
 // renderConfig is a read render config. OutDir is resolved: renderOutDirRel
 // joined to the directory the file is in, as a path the caller can open.
@@ -302,6 +305,7 @@ type renderConfig struct {
 	OutDir    string
 	Namespace string
 	Name      string
+	Rules     string // --custom-alert-rules
 }
 
 // emptyYAMLDocument: a document holding nothing — what `---` with no
@@ -316,8 +320,8 @@ func emptyYAMLDocument(n *yamlv3.Node) bool {
 }
 
 // readRenderConfig reads the render config at p. Strict: one YAML document
-// holding one mapping of exactly the two keys, each once, each a string,
-// judged by the rules --namespace and --name are; `out_dir` is refused as
+// holding one mapping of renderConfigKeys and no other, each once, each a
+// string, judged by the rules the flags of the same meaning are; `out_dir` is refused as
 // an unknown key, with a word on why. The error names p and, where one is
 // at fault, the key.
 func readRenderConfig(p string) (renderConfig, error) {
@@ -336,7 +340,7 @@ func readRenderConfig(p string) (renderConfig, error) {
 		doc = yamlv3.Node{}
 		if err := dec.Decode(&doc); err != nil {
 			if errors.Is(err, io.EOF) {
-				return bad("is empty; it must set %s", strings.Join(renderConfigKeys, ", "))
+				return bad("is empty; it must set %s and %s", renderNamespaceKey, renderNameKey)
 			}
 			return bad("does not parse as YAML: %v", err)
 		}
@@ -388,14 +392,20 @@ func readRenderConfig(p string) (renderConfig, error) {
 		got[k.Value] = v.Value
 	}
 	var missing []string
-	for _, want := range renderConfigKeys {
+	for _, want := range []string{renderNamespaceKey, renderNameKey} {
 		if _, ok := got[want]; !ok {
 			missing = append(missing, want)
 		}
 	}
 	if len(missing) > 0 {
-		return bad("missing key(s) %s; every one of %s is required", strings.Join(missing, ", "),
-			strings.Join(renderConfigKeys, ", "))
+		return bad("missing key(s) %s; %s and %s are required", strings.Join(missing, ", "),
+			renderNamespaceKey, renderNameKey)
+	}
+	if _, ok := got[renderRulesKey]; !ok {
+		got[renderRulesKey] = customAlertRulesNone
+	}
+	if prob := rulesModeProblem(renderRulesKey, got[renderRulesKey]); prob != "" {
+		return bad("%s", prob)
 	}
 	if prob := shardNameProblem(renderNameKey, got[renderNameKey]); prob != "" {
 		return bad("%s", prob)
@@ -407,6 +417,7 @@ func readRenderConfig(p string) (renderConfig, error) {
 		OutDir:    filepath.Join(filepath.Dir(p), filepath.FromSlash(renderOutDirRel)),
 		Namespace: got[renderNamespaceKey],
 		Name:      got[renderNameKey],
+		Rules:     got[renderRulesKey],
 	}, nil
 }
 
@@ -570,10 +581,10 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	outDirFlag := flags.String("out-dir", "", "directory to write "+splitManifestFile+" and "+splitValuesFile+" to (required without --render-config)")
 	prefixFlag := flags.String("name", defaultSplitName, "shard name prefix, also the "+shardLabel+" label value")
 	namespaceFlag := flags.String("namespace", defaultSplitNamespace, "namespace of the ConfigMaps")
-	rulesFlag := flags.String(customAlertRulesFlag, customAlertRulesNone, "also write the tree's custom-alert rules: "+
+	rulesFlag := flags.String("custom-alert-rules", customAlertRulesNone, "also write the tree's custom-alert rules: "+
 		customAlertRulesCM+" writes the ConfigMap "+rulesConfigMapName+" to "+splitRulesFile+" (one name per namespace: a second tree split into the same namespace replaces it); "+customAlertRulesNone+" writes nothing")
 	renderConfigPath := flags.String("render-config", "", "YAML file setting "+
-		renderNamespaceKey+" and "+renderNameKey+"; the out-dir is "+renderOutDirRel+" beside it. Replaces --out-dir, --namespace and --name")
+		strings.Join(renderConfigKeys, ", ")+"; the out-dir is "+renderOutDirRel+" beside it. Replaces --out-dir, --namespace, --name and --"+customAlertRulesFlag)
 	printKey := flags.String("print", "", "with --render-config only: print the value of one key ("+
 		strings.Join(renderPrintKeys, ", ")+"; "+renderOutDirPrint+" is the out-dir, resolved against the working directory) and write nothing")
 	flags.Usage = func() {
@@ -584,9 +595,10 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 			"<name>-<content hash>, to <dir>/%s, and the helm values listing them\n"+
 			"(thresholdConfig.configMaps) to <dir>/%s (ADR-207). Prints\n"+
 			"{configmaps, files, manifest, values, rules} on stdout (rules only when written).\n\n"+
-			"--render-config takes the namespace and the name from one file instead\n"+
-			"(exactly the keys %s, each a string), and <dir> is always %s\n"+
-			"beside that file; it cannot be combined with --out-dir, --namespace or --name.\n"+
+			"--render-config takes them from one file instead (the keys %s,\n"+
+			"each a string, the last optional), and <dir> is always %s\n"+
+			"beside that file; it cannot be combined with --out-dir, --namespace, --name or\n"+
+			"--custom-alert-rules.\n"+
 			"--print KEY prints that one value (%s: <dir>), for a pipeline to read,\n"+
 			"and writes nothing.\n\n",
 			shardDataLimitBytes, splitManifestFile, splitValuesFile, strings.Join(renderConfigKeys, ", "),
@@ -603,7 +615,7 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	}
 	given := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	outDir, prefix, namespace := *outDirFlag, *prefixFlag, *namespaceFlag
+	outDir, prefix, namespace, rulesMode := *outDirFlag, *prefixFlag, *namespaceFlag, *rulesFlag
 	// Where the out-dir came from, for the messages that name it.
 	outDirLabel := func() string { return fmt.Sprintf("--out-dir %q", outDir) }
 	if given["print"] {
@@ -619,10 +631,10 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	}
 	if given["render-config"] {
 		// Both would leave which one counts to a rule nobody reads: refused.
-		for _, f := range []string{"out-dir", "name", "namespace"} {
+		for _, f := range []string{"out-dir", "name", "namespace", customAlertRulesFlag} {
 			if given[f] {
-				return fail(exitCallerErr, "--render-config sets the out-dir (%s beside it), %s and %s; do not also pass --%s",
-					renderOutDirRel, renderNamespaceKey, renderNameKey, f)
+				return fail(exitCallerErr, "--render-config sets the out-dir (%s beside it), %s, %s and %s; do not also pass --%s",
+					renderOutDirRel, renderNamespaceKey, renderNameKey, renderRulesKey, f)
 			}
 		}
 		rc, err := readRenderConfig(*renderConfigPath)
@@ -638,6 +650,8 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 				v = rc.Namespace
 			case renderNameKey:
 				v = rc.Name
+			case renderRulesKey:
+				v = rc.Rules
 			default:
 				return fail(exitCallerErr, "--print %q: the keys are %s", *printKey, strings.Join(renderPrintKeys, ", "))
 			}
@@ -646,14 +660,13 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 			}
 			return exitOK
 		}
-		outDir, prefix, namespace = rc.OutDir, rc.Name, rc.Namespace
+		outDir, prefix, namespace, rulesMode = rc.OutDir, rc.Name, rc.Namespace, rc.Rules
 		outDirLabel = func() string {
 			return fmt.Sprintf("--render-config %s's out-dir %q (%s beside it)", *renderConfigPath, outDir, renderOutDirRel)
 		}
 	}
-	if *rulesFlag != customAlertRulesNone && *rulesFlag != customAlertRulesCM {
-		return fail(exitCallerErr, "--%s %q: must be %s or %s", customAlertRulesFlag, *rulesFlag,
-			customAlertRulesNone, customAlertRulesCM)
+	if p := rulesModeProblem("--"+customAlertRulesFlag, rulesMode); p != "" {
+		return fail(exitCallerErr, "%s", p)
 	}
 	if *configDir == "" || outDir == "" {
 		return fail(exitCallerErr, "--config-dir and --out-dir (or --render-config) are required")
@@ -808,7 +821,7 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	}
 
 	var rules []byte
-	if *rulesFlag == customAlertRulesCM {
+	if rulesMode == customAlertRulesCM {
 		if rules, err = customAlertRulesManifest(scan, *configDir, namespace, time.Now().UTC(), errOut); err != nil {
 			return fail(exitFindings, "cannot compile the custom-alert rules, so nothing was written: %v", err)
 		}
@@ -858,6 +871,15 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 			written += " and " + rulesPath
 		}
 		return fail(exitCallerErr, "cannot write %s (already written: %s): %v", valuesPath, written, err)
+	}
+	if rules == nil && given["render-config"] {
+		// The render config's out-dir holds this split and nothing else, and
+		// a repository compares it whole: rules of an earlier setting go.
+		if err := os.Remove(rulesPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			atomicfile.SyncCreated(created)
+			return fail(exitCallerErr, "cannot remove %s (%s asks for no rules; %s and %s were written): %v",
+				rulesPath, renderRulesKey, manifestPath, valuesPath, err)
+		}
 	}
 	atomicfile.SyncCreated(created)
 	if rules == nil {

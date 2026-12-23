@@ -94,10 +94,11 @@ your-repo/
 │   └── values.yaml              # 其他 chart 設定（不放租戶設定）
 ├── kustomize/
 │   ├── base/
-│   │   ├── kustomization.yaml   # 唯一的 resource：rendered/configmaps.yaml
+│   │   ├── kustomization.yaml   # resources：rendered/ 的分片與自訂告警規則
 │   │   ├── README.md
 │   │   └── rendered/            # conf.d 切成的 ConfigMap 分片，提交進 repo（§3.1）
 │   │       ├── configmaps.yaml
+│   │       ├── custom-alert-rules.yaml  # 自訂告警的 Prometheus 規則（§3.1）
 │   │       └── values.yaml      # 分片名稱清單，給 chart 的 thresholdConfig.configMaps
 │   └── overlays/
 │       ├── dev/
@@ -323,7 +324,7 @@ workflow 經由 step 的 `env:` 讀它（不會把值直接展開進 `run:` 腳�
 
 適合：已經使用 Kustomize 管理 K8s 資源、或以 Argo CD／Flux 同步 repo 的團隊。
 
-**概念**：`conf.d/` 切成內容雜湊命名、`immutable: true` 的 ConfigMap 分片（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)），**切好的結果提交進 repo**：`kustomize/base/rendered/configmaps.yaml` 是分片，`rendered/values.yaml` 是分片名稱清單（`thresholdConfig.configMaps`）。base 唯一的 resource 就是 `rendered/configmaps.yaml`，所以 `kustomize build` 不需要任何旗標，GitOps 控制器同步的也正是 review 看過的內容。
+**概念**：`conf.d/` 切成內容雜湊命名、`immutable: true` 的 ConfigMap 分片（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)），**切好的結果提交進 repo**：`kustomize/base/rendered/configmaps.yaml` 是分片，`rendered/custom-alert-rules.yaml` 是同一棵 conf.d 的自訂告警規則，`rendered/values.yaml` 是分片名稱清單（`thresholdConfig.configMaps`）。base 的 resource 就是前兩個檔，所以 `kustomize build` 不需要任何旗標，GitOps 控制器同步的也正是 review 看過的內容。
 
 **每次改完 conf.d 都要重切並一起提交：**
 
@@ -331,14 +332,15 @@ workflow 經由 step 的 `env:` 讀它（不會把值直接展開進 `run:` 腳�
 da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
 ```
 
-切片帶哪個 namespace（`namespace`）與名稱前綴（`name`）兩個值寫在 `init` 輸出目錄（與 `conf.d/` 同層；`-o` 指向 repo 內子目錄時就在該子目錄）的 `da-render.yaml`（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)）。pre-commit hook、CI 的比對、apply 階段都從這個檔讀，產生的 workflow、pipeline 與 hook 都不寫這兩個值。切到哪裡**不是設定**：da-guard 一律寫進該檔所在目錄下的 `kustomize/base/rendered/`，這是固定慣例（`--print out_dir` 印出它），所以 `kustomize/base/kustomization.yaml` 列出的 `rendered/configmaps.yaml` 也不會與它分歧：
+切片帶哪個 namespace（`namespace`）、名稱前綴（`name`）與要不要產出自訂告警規則（`custom_alert_rules`）寫在 `init` 輸出目錄（與 `conf.d/` 同層；`-o` 指向 repo 內子目錄時就在該子目錄）的 `da-render.yaml`（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)）。pre-commit hook、CI 的比對、apply 階段都從這個檔讀，產生的 workflow、pipeline 與 hook 都不寫這些值。切到哪裡**不是設定**：da-guard 一律寫進該檔所在目錄下的 `kustomize/base/rendered/`，這是固定慣例（`--print out_dir` 印出它），所以 `kustomize/base/kustomization.yaml` 列出的 `rendered/` 檔案也不會與它分歧：
 
 ```yaml
 namespace: monitoring
 name: threshold-config
+custom_alert_rules: configmap
 ```
 
-兩個鍵都必填、不接受其他鍵；缺鍵、多鍵、重複鍵、型別不是字串時 `confd-split` 以 exit 2 拒絕並點名檔案與鍵。寫了 `out_dir` 鍵也一樣以 exit 2 拒絕，訊息說明輸出目錄是固定慣例。`--render-config` 不能與 `--out-dir`／`--namespace`／`--name` 同時給。
+`namespace` 與 `name` 必填；`custom_alert_rules` 選填，值是 `configmap` 或 `none`（沒寫等於 `none`）；不接受其他鍵。缺鍵、多鍵、重複鍵、型別不是字串時 `confd-split` 以 exit 2 拒絕並點名檔案與鍵。寫了 `out_dir` 鍵也一樣以 exit 2 拒絕，訊息說明輸出目錄是固定慣例。`--render-config` 不能與 `--out-dir`／`--namespace`／`--name`／`--custom-alert-rules` 同時給。
 
 - 切法是決定性的：同一份 `conf.d/` 永遠切出逐位元組相同的檔案（CRLF 與 LF 的 `conf.d/` 切出相同結果）；改一個租戶通常只換掉它所在的那一片。
 - `init` 產出的 pre-commit hook `da-render-shards` 每個 commit 都會重切（只刪掉 conf.d 檔的 commit 也是：pre-commit 的 `files:` 篩選看不到刪除）；檔案有變時 commit 會停下，把變更 `git add` 後再 commit 一次。切片一律寫成 LF：同時設了 `core.autocrlf=true` 與 `core.safecrlf=true` 的 clone 會拒絕 `git add` 任何 LF 檔（`LF would be replaced by CRLF`），包括切片與 `init` 產出的其他檔，所以這種 clone 要把 `core.safecrlf` 關掉（只想放行切片時，在 `init` 的輸出目錄（`da-render.yaml` 旁）的 `.gitattributes` 寫 `/kustomize/base/rendered/** -text`——開頭的 `/` 相對於該 `.gitattributes` 所在的目錄；結尾是 `/` 的目錄樣式不會套到其中的檔案）。
@@ -366,7 +368,7 @@ helm upgrade --install threshold-exporter \
   -n "$DA_RENDER_NAMESPACE" --wait --timeout 5m
 ```
 
-`--print KEY`（`namespace`、`out_dir`、`name`）只能與 `--render-config` 並用，印出該值一行就結束、不寫任何檔；`out_dir` 印的是固定慣例 `kustomize/base/rendered` 接在該檔所在目錄之後、以目前工作目錄解析的路徑。GitHub apply job 的 `concurrency.group` 因為不能在執行時取值，改成不含 namespace 的固定值 `dynamic-alerting-apply`（一個 repo 只有一份 `da-render.yaml`，也就只有一個 namespace）。
+`--print KEY`（`namespace`、`out_dir`、`name`、`custom_alert_rules`）只能與 `--render-config` 並用，印出該值一行就結束、不寫任何檔；`out_dir` 印的是固定慣例 `kustomize/base/rendered` 接在該檔所在目錄之後、以目前工作目錄解析的路徑。GitHub apply job 的 `concurrency.group` 因為不能在執行時取值，改成不含 namespace 的固定值 `dynamic-alerting-apply`（一個 repo 只有一份 `da-render.yaml`，也就只有一個 namespace）。
 
 ⛔ **分片名稱跟著內容變，所以每次改 conf.d 都要升級 chart**，讓 chart 改掛新的那幾片。這也是 kustomize 模式現在也寫 `environments/prod/values.yaml`、apply 也跑 `helm upgrade` 的原因；chart 不再渲染自己的 ConfigMap，`thresholdConfig` 的 `tenants`、`defaults`、`existingConfigMap` 等鍵已移除、schema 拒收（從舊 values 遷移見[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)）。以 GitOps 控制器部署時同理，分兩部分：
 
@@ -374,6 +376,18 @@ helm upgrade --install threshold-exporter \
 - **Flux**：一個 Kustomization 指向 `kustomize/overlays/prod`，一個 HelmRelease 帶同樣兩個 values 檔。
 
 分片已帶好控制器需要的設定，不必在 overlay 另加：server-side apply（分片可達 512 KiB，超過 client-side apply 的 256 KiB annotation 上限）、Argo CD `Prune=false` 與 Flux `prune: disabled`（還在跑舊版的 Pod 仍掛著舊分片；舊分片由 Kubernetes 垃圾回收在沒有 ReplicaSet 參照時移除，見 §3.2 末段）、Argo CD sync-wave `-1`。先後順序不是必要條件：Pod 會等到它掛載的 ConfigMap 存在才啟動，舊的 Pod 照常服務。
+
+#### 自訂告警規則
+
+Exporter 只送出 `_custom_alerts` 的閾值，告警要等 Prometheus 載入規則才會響。`custom_alert_rules: configmap` 讓每次重切同時從同一棵 conf.d 編出規則，寫成 ConfigMap `prometheus-rules-custom-alerts`（鍵 `custom-alerts.yml`；名稱固定、原地更新，沒有自訂告警時是空的規則檔），所以閾值與規則一定一起變。（[#5097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5097)）
+
+- **你要做的一次性設定**：在 Prometheus 掛載這個 ConfigMap 並讓 `rule_files` 讀到它。init 看不到你的 Prometheus，不會替你做；沒載入時，平台 pack 的 `CustomAlertRulesNotLoaded` 會在 15 分鐘後告警。
+- **Prometheus 在別的 namespace 或叢集**：從 `kustomize/base/kustomization.yaml` 拿掉 `rendered/custom-alert-rules.yaml`，把該檔另外套用到 Prometheus 掛載它的地方（檔裡的 `metadata.namespace` 是切片的 namespace，套用前要改）。
+- **用 Prometheus Operator**：Operator 讀 `PrometheusRule`，不讀這個 ConfigMap。init 時給 `--custom-alert-rules none`（kustomize 與 helm 都適用），規則改走 `da-tools compile-custom-alerts` 與 `da-tools operator-generate`。
+- **之後才改成 `none`**：同一個變更裡改鍵、並從 base 的 `resources` 拿掉該檔；只改鍵時 CI 的比對會過，`kustomize build` 才失敗。apply 不會刪除叢集上舊的 ConfigMap：先從 Prometheus 拿掉掛載，再刪它（Argo CD／Flux 開了 prune 會自己刪，所以掛載要先拿掉）。
+- **規則編不出來時整次切分都不寫檔**，CI 轉紅，tenant-api 也拒絕所有租戶的寫入（`unshippable`）。原因有兩種：規則超過一個 ConfigMap 的 1 MiB（約 360 種 shape；shape 是配方、指標、比較、視窗等的組合，只有閾值不同的租戶共用同一種），或這棵樹會讓 exporter 的 `/metrics` 收集失敗。後者可能沒人改檔也發生，例如某個覆寫的 `expires` 到期。單一條目被 exporter 拒收則只少那條規則並印出警告。
+- **版本要一致**：規則文字由 da-guard 產生，換版可能改變它。hook、CI 的 `DA_TOOLS_IMAGE` 與 tenant-api 的產生器容器要用同一版；升版後重切一次並提交，否則比對會轉紅。
+- **舊版 init 產生的 repo**：沒有這個鍵就不產出，行為不變。要啟用時先把三處升到支援的版本，加上這一行、把 `rendered/custom-alert-rules.yaml` 加進 base 的 `resources`，再重切，並把新檔 `git add` 後提交（pre-commit 不會攔下未追蹤的新檔）。
 
 ### 3.2 Helm
 
@@ -389,15 +403,17 @@ helm upgrade --install threshold-exporter \
 產生出來的 apply 依序做這幾件事（以預設的 `CONFIG_DIR: conf.d`、`MONITORING_NS: monitoring` 為例）：
 
 ```bash
-da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
 # 釘住的 chart 必須認得 thresholdConfig.configMaps，見下方 ⛔
-kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
+kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -f environments/prod/values.yaml \
   -f .build/threshold-config/values.yaml \
   -n monitoring --wait --timeout 5m
 ```
+
+`custom-alert-rules.yaml` 是 `_custom_alerts` 的 Prometheus 規則，掛載方式與限制同 [§3.1 的自訂告警規則](#自訂告警規則)。helm 模式沒有 `da-render.yaml`：Prometheus 在別的 namespace 時直接改管線裡套用該檔的那一步；不要產出時用 `init --deploy helm --custom-alert-rules none`。
 
 第二個 `-f` 是切分片時寫出的 `thresholdConfig.configMaps`。GitHub workflow 在同一個 apply job 裡做完（切分片那一步以 `docker run` 執行 `DA_TOOLS_IMAGE`）。GitLab pipeline 拆成四個 job，因為沒有一個映像同時帶 da-tools、kubectl 與 helm：`split-config`（`DA_TOOLS_IMAGE`，不碰叢集，預設分支上自動跑）與 `check-chart`（`DA_HELM_IMAGE`，只渲染 chart、不碰叢集，見下方 ⛔）→ `apply-shards`（`DA_KUBECTL_IMAGE`，你手動按的那一個，兩者都過了才能按）→ `apply`（`DA_HELM_IMAGE`，接在 `apply-shards` 之後自動跑）。切片是 `split-config` 的 artifacts，`expire_in` 設一週（專案開著「保留最近一次成功 job 的 artifacts」時，每個分支最新那輪不受此限）。artifacts 過期後才按 `apply-shards`，GitLab 會讓它無法啟動並顯示 `could not retrieve the needed artifacts`：在預設分支重跑 pipeline，再從新的那輪按。
 

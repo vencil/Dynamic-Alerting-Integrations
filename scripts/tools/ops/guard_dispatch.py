@@ -36,10 +36,12 @@ Subcommands:
   confd-split       Write the tree as ADR-207's immutable, content-named
                     ConfigMaps (<out-dir>/configmaps.yaml) and the helm
                     values listing them (<out-dir>/values.yaml); forwarded
-                    as da-guard confd-split ... --render-config <file>
-                    takes the namespace and name from a file and writes to
-                    kustomize/base/rendered beside it (not with --out-dir,
-                    --name or --namespace); --render-config <file> --print
+                    as da-guard confd-split ... --custom-alert-rules
+                    configmap adds the custom alerts' Prometheus rules
+                    (<out-dir>/custom-alert-rules.yaml). --render-config <file>
+                    takes the namespace, name and that option from a file and
+                    writes to kustomize/base/rendered beside it (not with
+                    --out-dir, --name, --namespace or --custom-alert-rules); --render-config <file> --print
                     KEY, without --config-dir, prints one value and writes
                     nothing. Exit 1: the tree cannot
                     ship; 2: caller error or a tree not read whole.
@@ -102,9 +104,11 @@ _USAGE_EN = (
     "                    512 KiB each, named by their content (ADR-207), to\n"
     "                    <out-dir>/configmaps.yaml, and the helm values listing\n"
     "                    them to <out-dir>/values.yaml (--config-dir, --out-dir,\n"
-    "                    optional --name, --namespace; or, instead of those\n"
-    "                    three, --render-config <file>, which sets namespace and\n"
-    "                    name and writes to kustomize/base/rendered beside the\n"
+    "                    optional --name, --namespace, and --custom-alert-rules\n"
+    "                    configmap for the custom alerts' Prometheus rules in\n"
+    "                    <out-dir>/custom-alert-rules.yaml; or, instead of all but\n"
+    "                    the first, --render-config <file>, which sets the last\n"
+    "                    three and writes to kustomize/base/rendered beside the\n"
     "                    file; exit 1: the tree cannot ship, nothing written).\n"
     "                    --render-config <file> --print KEY (no --config-dir)\n"
     "                    prints one value and writes nothing.\n"
@@ -158,9 +162,11 @@ _USAGE_ZH = (
     "  confd-split       把整棵樹寫成多個不可變、名稱帶內容雜湊、每個不超過\n"
     "                    512 KiB 的 ConfigMap（ADR-207）到 <out-dir>/configmaps.yaml，\n"
     "                    列出它們的 helm values 寫到 <out-dir>/values.yaml\n"
-    "                    (--config-dir、--out-dir，可加 --name、--namespace；\n"
-    "                    或改用 --render-config <file> 取代後三者：namespace 與\n"
-    "                    name 取自該檔，輸出固定寫到該檔旁的 kustomize/base/rendered；\n"
+    "                    (--config-dir、--out-dir，可加 --name、--namespace，\n"
+    "                    以及 --custom-alert-rules configmap：自訂告警的 Prometheus\n"
+    "                    規則寫到 <out-dir>/custom-alert-rules.yaml；或改用\n"
+    "                    --render-config <file> 取代 --config-dir 以外的各項：值\n"
+    "                    取自該檔，輸出固定寫到該檔旁的 kustomize/base/rendered；\n"
     "                    結束碼 1：這棵樹無法出貨，什麼都不寫)。\n"
     "                    --render-config <file> --print KEY（不帶 --config-dir）\n"
     "                    只印出一個值、什麼都不寫。\n"

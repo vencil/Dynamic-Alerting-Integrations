@@ -158,12 +158,12 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 2.9.0 之後的 chart 不再從 values 產生 `threshold-config` ConfigMap（[ADR-207](adr/207-configuration-split-into-immutable-configmaps.md)，BREAKING）。`thresholdConfig.defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`、`tenants` 與 `existingConfigMap` 都已移除，values schema 會點名拒絕（`additional properties 'tenants' ... not allowed`）；`thresholdConfig.configMaps` 改為必填，空的時候 render 失敗並列出下面三步。設定一律來自 conf.d：
 
 ```bash
-da-tools guard confd-split --config-dir conf.d --out-dir shards
-kubectl apply --server-side -n monitoring -f shards/configmaps.yaml
+da-tools guard confd-split --config-dir conf.d --out-dir shards --custom-alert-rules configmap
+kubectl apply --server-side -n monitoring -f shards/configmaps.yaml -f shards/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f values-override.yaml -f shards/values.yaml
 ```
 
-切片的名字帶內容雜湊，所以改 conf.d 之後重跑這三步，Deployment 掛上新名字、滾動重啟；舊切片由 exporter 寫上的 ownerReferences 交給 Kubernetes 回收。v2.9.0 的 da-tools 映像沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或在本 repo 跑 `make da-guard-build`，第一步改成直接執行 `./.build/da-guard confd-split --config-dir conf.d --out-dir shards`（`da-tools` 是包 `docker run` 的函式，主機上的 `DA_GUARD_BINARY` 傳不進容器）。
+切片的名字帶內容雜湊，所以改 conf.d 之後重跑這三步，Deployment 掛上新名字、滾動重啟；舊切片由 exporter 寫上的 ownerReferences 交給 Kubernetes 回收。v2.9.0 的 da-tools 映像沒有 `confd-split` <!-- image-caveat: v2.9.0 -->，要用下一版的映像，或在本 repo 跑 `make da-guard-build`，第一步改成直接執行 `./.build/da-guard confd-split --config-dir conf.d --out-dir shards --custom-alert-rules configmap`（`da-tools` 是包 `docker run` 的函式，主機上的 `DA_GUARD_BINARY` 傳不進容器）。
 
 從舊 chart 搬過來：
 

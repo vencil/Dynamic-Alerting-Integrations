@@ -25,6 +25,8 @@ from _init_layout import (  # noqa: E402
     _GH_WORKFLOW_REL, _GL_PIPELINE_REL, _GL_ROOT_SHELL_REL, _PRECOMMIT_SNIPPET_REL,
     _RENDERED_REL, _RENDER_CONFIG_REL, _enclosing_repo_root, _offset_path,
 )
+from _init_ci_common import RULES_NONE  # noqa: E402
+from _init_plan import _rules  # noqa: E402
 from _init_ci_gitlab import _gl_block_for, _gl_example_for  # noqa: E402
 from _init_gitlab_root import (  # noqa: E402
     _GL_INCLUDE_KEY_RE, _GL_ROOT_ALREADY_WIRED, _GL_ROOT_CREATE,
@@ -359,6 +361,23 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
               f"{shlex.quote(_as_typed_here(output_dir, 'conf.d'))} --render-config "
               f"{shlex.quote(_as_typed_here(output_dir, _RENDER_CONFIG_REL))}")
         step += 1
+
+    # #5097: the pipeline ships the rules; which Prometheus loads them is not
+    # something init can see.
+    if _rules(config) == RULES_NONE:
+        if is_zh:
+            print(f"  {step}. 管線不產出自訂告警的規則（--custom-alert-rules none）：用 `da-tools compile-custom-alerts` 產生並自行載入 Prometheus；沒載入時自訂告警不會響")
+        else:
+            print(f"  {step}. The pipeline ships no custom-alert rules (--custom-alert-rules none): write them with `da-tools compile-custom-alerts` and load them into your Prometheus; until then, no custom alert fires")
+    elif is_zh:
+        print(f"  {step}. 在你的 Prometheus 掛載 ConfigMap `prometheus-rules-custom-alerts`"
+              f"（管線從 conf.d 的 _custom_alerts 產出並套用），放進它的 rule_files；"
+              f"沒載入時自訂告警不會響")
+    else:
+        print(f"  {step}. Mount the ConfigMap `prometheus-rules-custom-alerts` (the "
+              f"pipeline writes and applies it from conf.d's _custom_alerts) among your "
+              f"Prometheus' rule_files; until it is loaded, no custom alert fires")
+    step += 1
 
     # ⛔ Point at the file that carries the defaults. When the run skipped
     # `_defaults.yaml` (#1942) that is the customer's own carrier; naming the

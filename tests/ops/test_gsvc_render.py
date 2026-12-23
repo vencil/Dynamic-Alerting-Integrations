@@ -141,6 +141,26 @@ def test_the_split_is_the_one_da_guard_writes_for_the_same_tree(world, tmp_path)
     assert b"shard-base" in dict(got)[next(p for p, _ in got if p.endswith("values.yaml"))]
 
 
+# 1b
+def test_the_rules_the_render_config_asks_for_are_in_the_split(world, tmp_path):
+    """#5097: the base commit's `custom_alert_rules: configmap` puts the
+    compiled rules among the files tenant-api commits with the write."""
+    render = RENDER + "custom_alert_rules: configmap\n"
+    base = _commit(world["repo"], BASE_FILES, render)
+    t_a = ("tenants:\n  t-a:\n    mysql_connections: \"55\"\n    _custom_alerts:\n"
+           "      - {recipe: threshold, name: high, metric: app_conns, op: \">\", window: 5m,"
+           " threshold: \"150:warning\"}\n")
+    try:
+        status, doc = world["svc"].validate(base, [_write("t-a.yaml", t_a)], render=True)
+        assert status == 200 and doc["result"] == "pass", doc
+        got = _files(doc)
+        assert got == _local_split(tmp_path, {**BASE_FILES, "t-a.yaml": t_a}, render)[1]
+        rules = next(b for p, b in got if p.endswith("/custom-alert-rules.yaml"))
+        assert b"Custom_threshold__app_conns" in rules
+    finally:
+        _commit(world["repo"], BASE_FILES, RENDER)
+
+
 # 2
 @pytest.mark.parametrize("render", [False, None], ids=["false", "absent"])
 def test_no_render_asked_is_null_and_runs_no_split(world, render):

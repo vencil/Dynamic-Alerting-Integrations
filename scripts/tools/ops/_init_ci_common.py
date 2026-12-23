@@ -131,17 +131,29 @@ _SPLIT_UNKNOWN = "unknown guard subcommand 'confd-split'"
 #: `--render-config` (not translated: the flag package has no locale).
 _RENDER_CONFIG_UNKNOWN = 'flag provided but not defined: -render-config'
 
+#: The same for one that predates `--custom-alert-rules` (#5097), and da-guard's
+#: words for the render config key it reads for that flag.
+_RULES_FLAG_UNKNOWN = 'flag provided but not defined: -custom-alert-rules'
+_RULES_KEY_UNKNOWN = 'unknown key "custom_alert_rules"'
+
+#: `da-tools init --custom-alert-rules` (#5097): whether the pipelines ship the
+#: rules of conf.d's custom alerts. `none` is for a Prometheus that gets them
+#: another way (the Operator reads PrometheusRule, not this ConfigMap).
+RULES_CONFIGMAP = 'configmap'
+RULES_NONE = 'none'
+
 #: A name rendered into the chart to ask it whether it mounts
 #: `thresholdConfig.configMaps`. Never applied, so it never names a real shard.
 _CHART_PROBE_SHARD = 'da-probe-shard'
 
 
-def _split_too_old_lines(prefix: str) -> list[str]:
+def _split_too_old_lines(prefix: str, *, rules: bool = False) -> list[str]:
     """The split step's answer to a DA_TOOLS_IMAGE whose da-guard has no
     `confd-split` — the dispatcher's rc 2 naming it — at column 0 of the
-    step's script body.
+    step's script body; with *rules* (#5097), for a step that passes
+    `--custom-alert-rules`, to one that does not know the flag too.
 
-    ⛔ Fail-closed, as `_drift_too_old_lines`: only that exact refusal is
+    ⛔ Fail-closed, as `_drift_too_old_lines`: only those exact refusals are
     re-worded; every other exit, 2 included, passes through unchanged.
     """
     stderr = '' if prefix.startswith('::') else ' >&2'
@@ -154,6 +166,16 @@ def _split_too_old_lines(prefix: str) -> list[str]:
         f'same da-tools version as the image."{stderr}',
         '  exit 1',
         'fi',
+        *([
+            f'if [ "$rc" -eq 2 ] && grep -q -F -- "{_RULES_FLAG_UNKNOWN}" "$err"; then',
+            f'  echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this '
+            'deploy: its da-guard has no confd-split --custom-alert-rules, so the rules of '
+            'the custom alerts in CONFIG_DIR would not ship (issue 5097). Pin a da-tools '
+            'release that includes issue 5097 in DA_TOOLS_IMAGE, or re-run da-tools init '
+            f'with the same da-tools version as the image."{stderr}',
+            '  exit 1',
+            'fi',
+        ] if rules else []),
     ]
 
 
@@ -161,7 +183,8 @@ def _render_config_too_old_lines(prefix: str, render_config: str) -> list[str]:
     """#4570: the answer to a DA_TOOLS_IMAGE whose da-guard has `confd-split`
     but no `--render-config` — Go's flag error, rc 2 — at column 0 of a
     script body that captured stderr in `$err` and the exit in `$rc`.
-    Fail-closed as `_split_too_old_lines`: only that refusal is re-worded."""
+    #5097: the same for one that does not know the file's `custom_alert_rules`.
+    Fail-closed as `_split_too_old_lines`: only those refusals are re-worded."""
     stderr = '' if prefix.startswith('::') else ' >&2'
     return [
         f'if [ "$rc" -eq 2 ] && grep -q -F -- "{_RENDER_CONFIG_UNKNOWN}" "$err"; then',
@@ -170,6 +193,14 @@ def _render_config_too_old_lines(prefix: str, render_config: str) -> list[str]:
         f'read {render_config} (issue 4570). Pin a da-tools release that includes '
         'issue 4570 in DA_TOOLS_IMAGE, or re-run da-tools init with the same '
         f'da-tools version as the image."{stderr}',
+        '  exit 1',
+        'fi',
+        f"if [ \"$rc\" -eq 2 ] && grep -q -F -- '{_RULES_KEY_UNKNOWN}' \"$err\"; then",
+        f'  echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this '
+        f'repository: its da-guard does not know custom_alert_rules, which {render_config} '
+        'sets (issue 5097). Pin a da-tools release that includes issue 5097 in '
+        'DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as '
+        f'the image."{stderr}',
         '  exit 1',
         'fi',
     ]
@@ -340,5 +371,7 @@ __all__ = [
     '_render_copy_lines',
     '_render_ns_conflict_lines',
     '_rendered_diff_lines',
+    'RULES_CONFIGMAP',
+    'RULES_NONE',
     '_split_too_old_lines',
 ]

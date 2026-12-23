@@ -166,6 +166,7 @@ commands:
     "--ci": not_path
     "--config-source": not_path
     "--da-tools-image": not_path
+    "--custom-alert-rules": not_path
     "--deploy": not_path
     "--git-branch": not_path
     "--git-path": not_path

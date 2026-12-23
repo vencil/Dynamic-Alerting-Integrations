@@ -20,6 +20,7 @@ from _init_pins import THRESHOLD_EXPORTER_CHART, THRESHOLD_EXPORTER_CHART_VERSIO
 from _init_layout import (  # noqa: E402
     _RENDERED_IN_BASE, _RENDERED_REL, _RENDER_CONFIG_REL, _RENDER_NAME,
 )
+from _init_ci_common import RULES_CONFIGMAP  # noqa: E402
 from _init_confd_tree import _PARSE_TREE_TIMEOUT_S  # noqa: E402
 
 
@@ -63,11 +64,11 @@ def _gen_helm_values() -> str:
 # Configuration File Generators (YAML templates & Kustomize)
 # ============================================================
 
-def _gen_kustomize_base() -> str:
+def _gen_kustomize_base(rules: str = RULES_CONFIGMAP) -> str:
     """Generate kustomize/base/kustomization.yaml (#4477, ADR-207).
 
-    The base lists one resource, the ConfigMap shards `da-guard confd-split`
-    wrote into `rendered/` beside it — committed, so Argo CD or Flux syncs
+    The base lists the ConfigMap shards and, unless *rules* is none (#5097),
+    the custom alerts' rules, both of which `da-guard confd-split` wrote into `rendered/` beside it — committed, so Argo CD or Flux syncs
     exactly what review saw. No `configMapGenerator`: the split names every
     conf.d file itself (subdirectories included), so there is no file list
     here to fall behind conf.d, no symlink and no load-restrictor flag.
@@ -96,6 +97,10 @@ def _gen_kustomize_base() -> str:
         "\n"
         "resources:\n"
         f"  - {_RENDERED_IN_BASE}/configmaps.yaml\n"
+    ) + ("" if rules != RULES_CONFIGMAP else
+        "  # The rules of conf.d's _custom_alerts. Prometheus outside this namespace\n"
+        "  # or cluster: drop this line and apply the file where Prometheus mounts it.\n"
+        f"  - {_RENDERED_IN_BASE}/{_RULES_FILE}\n"
     )
 
 
@@ -112,9 +117,18 @@ def _gen_kustomize_base_readme() -> str:
     `{render_config}`.
 
     - `configmaps.yaml` — the shards, each named `<name>-<content hash>`, at
-      most 512 KiB of values each. This base lists it as its one resource.
+      most 512 KiB of values each.
+    - `custom-alert-rules.yaml` — the Prometheus rules of `conf.d/`'s
+      `_custom_alerts`, in the ConfigMap `prometheus-rules-custom-alerts`
+      (one name, updated in place). The exporter only serves the thresholds:
+      a custom alert fires once your Prometheus loads these rules, so mount
+      this ConfigMap among its rule files. `custom_alert_rules: none` in
+      `{render_config}` leaves the file out; remove or add its line in
+      `kustomization.yaml` in the same change. Going to `none`, unmount the
+      ConfigMap from Prometheus first, then delete it: an apply does not.
     - `values.yaml` — the helm values naming those shards
-      (`thresholdConfig.configMaps`), for the threshold-exporter chart.
+      (`thresholdConfig.configMaps`), for the threshold-exporter chart: not a
+      Kubernetes object, so never a resource of this base.
 
     The namespace every shard carries (`namespace`) and the name prefix
     (`name`) are set in `{render_config}`. The pre-commit hook, the CI
@@ -166,26 +180,30 @@ def _gen_kustomize_base_readme() -> str:
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION)
 
 
-#: The files `da-guard confd-split` writes, by name (#4477): ConfigMap shards
-#: and the Helm values that point the chart at them.
-_SHARD_FILES = ("configmaps.yaml", "values.yaml")
+#: The files `da-guard confd-split` writes, by name (#4477): ConfigMap shards,
+#: the custom alerts' rules (#5097) and the Helm values that point the chart at
+#: the shards.
+_RULES_FILE = "custom-alert-rules.yaml"
+_SHARD_FILES = ("configmaps.yaml", _RULES_FILE, "values.yaml")
 
 
-def _render_kustomize_shards(confd: Path, namespace: str
+def _render_kustomize_shards(confd: Path, namespace: str, rules: str = RULES_CONFIGMAP
                              ) -> "tuple[dict[str, str], str | None]":
     """#4477: split *confd* as the pre-commit hook and the CI check do, into
-    a scratch directory. Returns ({file name: text} of `configmaps.yaml` and
-    `values.yaml}, None), or ({}, the reason in da-guard's words: the tree
-    cannot ship as shards, or no da-guard). The caller writes the texts
+    a scratch directory. Returns ({file name: text} of the `_SHARD_FILES`
+    written, None), or ({}, the reason in da-guard's words: the tree cannot ship as shards, or no da-guard). The caller writes the texts
     through `_write_file`, so they enter the ledger as every file init
     writes. Called after conf.d is written — a refusal is a notice, never a
     different exit code (the rest of the tree is already written; the CI
     validate job fails on the same tree, naming it)."""
     try:
         with _lib_parse_tree.scratch_dir("da-init-shards-", _lib_parse_tree.CONFD_SPLIT) as tmp:
-            _lib_parse_tree.confd_split(confd, tmp, namespace, None, _PARSE_TREE_TIMEOUT_S)
+            said = _lib_parse_tree.confd_split(confd, tmp, namespace, None, _PARSE_TREE_TIMEOUT_S,
+                                               rules=rules)
+            for line in said:
+                print(f"WARN: init_project: {line}", file=sys.stderr)
             return ({n: (Path(tmp) / n).read_text(encoding="utf-8")
-                     for n in _SHARD_FILES}, None)
+                     for n in _SHARD_FILES if n != _RULES_FILE or rules == RULES_CONFIGMAP}, None)
     except _lib_parse_tree.ParseTreeError as exc:
         return {}, str(exc)
     except OSError as exc:
@@ -212,9 +230,10 @@ def _gen_kustomize_overlay(env_name: str) -> str:
     )
 
 
-def _gen_render_config(namespace: str) -> str:
+def _gen_render_config(namespace: str, rules: str = RULES_CONFIGMAP) -> str:
     """#4570: `da-render.yaml`, beside conf.d — the namespace the shards
-    carry and their name prefix, each said once here. No out-dir: da-guard
+    carry, their name prefix, and that the custom alerts' rules are written
+    beside them (#5097), each said once here. No out-dir: da-guard
     fixes it (`_RENDERED_REL`).
     Values go through `yaml.safe_dump`, which quotes a namespace spelled
     like a YAML number or boolean (`123`, `true`): it stays a string, which
@@ -223,17 +242,21 @@ def _gen_render_config(namespace: str) -> str:
         f"# {_RENDER_CONFIG_REL} — where conf.d's ConfigMap shards go, and what they are\n"
         "# Generated by: da-tools init\n"
         "#\n"
-        "# The one place this repository names these two values (ADR-207, issue\n"
+        "# The one place this repository names these values (ADR-207, issue\n"
         "# 4570). The pre-commit hook da-render-shards, the CI validate job and the\n"
         "# apply stage all read them from here, through\n"
         f"#   da-tools guard confd-split --config-dir conf.d --render-config {_RENDER_CONFIG_REL}\n"
         "# so changing one is an edit here and a re-split (the hook does it).\n"
-        "# Both keys are required and no other key is accepted.\n"
+        "# namespace and name are required; no other key is accepted.\n"
         "#\n"
         "# namespace: the namespace every shard carries (and the chart release's;\n"
         "#            the apply stage applies with -n set to it).\n"
         "# name:      the shard name prefix, also the dynamic-alerting.io/config-shard\n"
         "#            label value.\n"
+        "# custom_alert_rules: configmap writes the Prometheus rules of conf.d's\n"
+        "#            _custom_alerts beside the shards (the ConfigMap\n"
+        "#            prometheus-rules-custom-alerts, which your Prometheus mounts);\n"
+        "#            none, or no such key, writes none.\n"
         "#\n"
         "# Where the split goes is not a key: da-guard always writes it to\n"
         f"# {_RENDERED_REL}/ beside this file, a fixed convention\n"
@@ -243,13 +266,14 @@ def _gen_render_config(namespace: str) -> str:
         # safe_dump quotes whatever YAML would read as something other than a
         # string (`123`, `true`, `null`), so every value stays a string, the
         # one type the reader accepts.
-        {'namespace': namespace, 'name': _RENDER_NAME},
+        {'namespace': namespace, 'name': _RENDER_NAME, 'custom_alert_rules': rules},
         default_flow_style=False,
         sort_keys=False,
     )
 
 
 __all__ = [
+    '_RULES_FILE',
     '_SHARD_FILES',
     '_gen_helm_values',
     '_gen_kustomize_base',

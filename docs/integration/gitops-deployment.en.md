@@ -343,8 +343,8 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   `--deploy kustomize` commits the split into `kustomize/base/rendered/`,
   CI re-splits and compares, and apply applies the committed copy (§3.1 of
   the same page), so a GitOps controller syncs exactly what review saw;
-  the namespace and the name prefix are written in the `da-render.yaml` of
-  init's output directory, which the hook, CI and the apply read with
+  the namespace, the name prefix and whether the custom alerts' rules are
+  written are set in the `da-render.yaml` of init's output directory, which the hook, CI and the apply read with
   `--render-config`, and the output directory is da-guard's fixed
   convention `kustomize/base/rendered/`; the apply passes that namespace as
   `-n` after a server-side dry run of every object, so a namespace that
