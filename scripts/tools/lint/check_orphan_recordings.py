@@ -80,12 +80,12 @@ KNOWN_ORPHANS: dict[str, str] = {
 # ad-hoc PromQL), not being read by a shipped rule or dashboard. They are
 # existence-checked (deleting the record without dropping the exemption is a
 # STALE-EXEMPTION error) but never reported as orphans.
-#   custom_recipe_info: ADR-024 custom-alerts inventory series — one labelled
+#   custom_recipe_info: ADR-105 custom-alerts inventory series — one labelled
 #   sample per compiled recipe, exists so operators/federation can enumerate
 #   deployed recipes; by design nothing in the rule trees consumes it. (Also
 #   the only colon-less record name — see the token-extraction STOP list.)
 EXEMPT_ORPHANS: dict[str, str] = {
-    "custom_recipe_info": "ADR-024 inventory series — enumeration surface, intentionally consumer-less",
+    "custom_recipe_info": "ADR-105 inventory series — enumeration surface, intentionally consumer-less",
 }
 
 # ── rule-tree + dashboard + observed-map collection ─────────────────────────
@@ -158,7 +158,7 @@ _RULE_FILES: "dict[Path, list]" = {}
 
 def _rule_files(root: Path) -> list:
     """[(source, RuleFile)] for both trees, read the way Prometheus' rule
-    loader reads them (#3206, ADR-036 §12: `da-read prometheus-rules`; a T2
+    loader reads them (#3206, ADR-203 §12: `da-read prometheus-rules`; a T2
     ConfigMap's outer layer the way kubectl reads it) — once per root. A
     rule file the loader refuses raises `RuleFilesRefused` naming it."""
     if root not in _RULE_FILES:

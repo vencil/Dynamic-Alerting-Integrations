@@ -1,4 +1,4 @@
-# Federation E2E harness (ADR-020, #516)
+# Federation E2E harness (ADR-404, #516)
 
 End-to-end integration test for the tenant-federation request path:
 **gateway → proxy → storage backend**. A federation JWT is minted and
@@ -43,7 +43,7 @@ divergence itself is therefore not covered here** — it is the same
 orchestration-layer boundary as the projected-volume swap above.
 
 `tenant-api` is **not** in the stack. Its federation token store is
-K8s-ConfigMap-coupled (ADR-020 §Token), so running it here would
+K8s-ConfigMap-coupled (ADR-404 §Token), so running it here would
 re-introduce the K8s coupling this harness avoids. The driver instead
 RS256-signs tokens with the federation key and tenant-api's exact claim
 shape (`iss=tenant-api`, `aud=tenant-federation`, `tenant_id`,
@@ -88,9 +88,9 @@ an echo server (`mock-vmselect <─ federation-gateway-vm`, port
 ### Cross-language revoked-set contract (S10 / S11, #1235 · TRK-349)
 
 `revoked.txt` has two **independently implemented** readers — the gateway
-Lua filter (enforcement) and the ADR-028 reconciler (detection). They must
+Lua filter (enforcement) and the ADR-406 reconciler (detection). They must
 accept exactly the same lines as token ids; otherwise the same file can
-resolve to different token sets on the two ends and ADR-028's detection
+resolve to different token sets on the two ends and ADR-406's detection
 argument no longer holds.
 
 ⛔ **Four guards, and no part of this substitutes for another:**
@@ -165,7 +165,7 @@ pull (three attempts, with backoff). Exit codes: `0` every scenario passed;
 `2` a stack's images could not be pulled — a registry/network failure, no
 scenario of that stack ran, re-run it; anything else is pytest's exit code.
 
-## Victorialogs-mode stack (ADR-021 #609 — tenant log query)
+## Victorialogs-mode stack (ADR-405 #609 — tenant log query)
 
 A **second, separate** stack exercises the gateway's `victorialogs` mode
 (tenant log-query authorization plane). It is namespaced apart from the
@@ -195,10 +195,10 @@ mock-logstore <── federation-gateway (mode=victorialogs) <── pytest driv
 | VL5 | **Fail-closed claim** | a logs-audience token with a missing / empty / `<1000` / `0` / non-integer / non-numeric / overflow `account_id` claim → 403 before injection (never reaches the store → never lands in partition 0) |
 | VL5b | Valid-floor control | `account_id=1000` (the reserved floor) is accepted — so VL5's 403s are malformed-claim rejection, not a blanket deny |
 | VL6 | Endpoint default-deny | `/tail`, `/insert/*`, a cross-tenant enumeration, an unknown path, and a sub-path of an allowed endpoint → 403; an allowlisted metadata endpoint → 200 |
-| VL11 | Per-token in-flight limit (ADR-020) | `cap` slow queries in flight on one token (`query=e2e-hold:<s>` makes the mock store sit on them) → the next query on that token is 429, a forbidden path (`/select/logsql/tail`) on that token is still its own 403, another token of the same tenant is 200, the 429 is in the gateway's stdout audit log with the token id, and after the slow queries complete the token is 200 again |
+| VL11 | Per-token in-flight limit (ADR-404) | `cap` slow queries in flight on one token (`query=e2e-hold:<s>` makes the mock store sit on them) → the next query on that token is 429, a forbidden path (`/select/logsql/tail`) on that token is still its own 403, another token of the same tenant is 200, the 429 is in the gateway's stdout audit log with the token id, and after the slow queries complete the token is 200 again |
 | VL12 | In-flight slot after a client reset | `cap` slow queries whose client closes the connection mid-query → still 429 right after (Envoy's Lua filter gets no callback for a client reset), then 200 again only once the lease TTL has passed — never before it, never not at all |
-| VL13 | `/select/logsql/query` limit (ADR-021) | missing / empty / `0` / negative / signed / non-numeric / over-max / duplicate (incl. a percent-encoded key) `limit` → the gateway's own 400 (never reaches the store); trailing-slash path checked too; `1`, the max and a zero-padded value forwarded unchanged; a POST form-body limit is counted with the URL (URL + body = 400); multipart / text body or a `Content-Encoding` → 415; a `\| limit` pipe is forwarded; `hits` is not gated |
-| VL14 | `field_values` / `stream_field_values` limit (ADR-021) | missing / `0` / encoded-key zero → the store receives exactly one `limit=<max>` with the other params intact; a valid limit forwarded; over-max / duplicate / empty / negative / non-numeric → 400; POST: body limit honoured, body without one gets the URL injection, body `limit=0` → 400, multipart → 415; the Grafana data source's shape (POST, params in the URL, no body) gets the injection |
+| VL13 | `/select/logsql/query` limit (ADR-405) | missing / empty / `0` / negative / signed / non-numeric / over-max / duplicate (incl. a percent-encoded key) `limit` → the gateway's own 400 (never reaches the store); trailing-slash path checked too; `1`, the max and a zero-padded value forwarded unchanged; a POST form-body limit is counted with the URL (URL + body = 400); multipart / text body or a `Content-Encoding` → 415; a `\| limit` pipe is forwarded; `hits` is not gated |
+| VL14 | `field_values` / `stream_field_values` limit (ADR-405) | missing / `0` / encoded-key zero → the store receives exactly one `limit=<max>` with the other params intact; a valid limit forwarded; over-max / duplicate / empty / negative / non-numeric → 400; POST: body limit honoured, body without one gets the URL injection, body `limit=0` → 400, multipart → 415; the Grafana data source's shape (POST, params in the URL, no body) gets the injection |
 
 The in-flight limit is mode-agnostic Lua; it is tested in this stack because
 only here can the driver make the upstream slow. The runner renders both

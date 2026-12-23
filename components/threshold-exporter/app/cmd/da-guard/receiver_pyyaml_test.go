@@ -2,7 +2,7 @@ package main
 
 // receiver_pyyaml_test.go — the receivers as PyYAML
 // reads them. The route generator judges the receivers on its own PyYAML
-// reading (ADR-036 §9 step 2), and the CLI judges no routing. Each tree below
+// reading (ADR-203 §9 step 2), and the CLI judges no routing. Each tree below
 // is a receiver shape that probes that reading, and each test's comment says
 // what it probes; the CLI run must be undetermined (exit 4), with no finding
 // at all.
@@ -120,7 +120,7 @@ func TestRun_ReceiverReadBesideNonStringKeys(t *testing.T) {
 				map[string]string{"_defaults.yaml": rsDefaults, "tx.yaml": s.tenant(tc.token)})
 		}
 	}
-	// A `~:` key beside the receiver was a shape here too. Since ADR-036
+	// A `~:` key beside the receiver was a shape here too. Since ADR-203
 	// step 6 parse-tree refuses a null key (null_key), so the
 	// exporter drops tx.yaml: exit 3 naming it, whatever the token.
 	for _, tok := range []string{"on", `"on"`} {

@@ -415,7 +415,7 @@ def _remove_stale_outside_confd(out: Path, rels: list,
                                 failed: Optional[dict] = None) -> list[str]:
     """Unlink init-owned, unchanged files outside conf.d/ and the directories
     that empties, never at or above `out`. conf.d/ deletions go through the
-    da-guard batch instead (ADR-036 §2). Returns the removed paths.
+    da-guard batch instead (ADR-203 §2). Returns the removed paths.
 
     Never raises: a file that cannot be removed goes into `failed` ({rel:
     reason}) and the run goes on to write the marker — stopping here would

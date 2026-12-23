@@ -45,7 +45,7 @@ EXPECTED_REEXPORTS: dict[str, tuple[str, ...]] = {
         "PLATFORM_DEFAULTS",
     ),
     "_grar_validate": (
-        "POLICY_ERROR_PREFIX",  # ADR-007 --strict blocking-prefix SSOT
+        "POLICY_ERROR_PREFIX",  # ADR-104 --strict blocking-prefix SSOT
         # #3142: the deployment --policy's words, read by the four tools
         "POLICY_HELP",
         "POLICY_NOT_APPLIED_NOTICE",
@@ -95,7 +95,7 @@ EXPECTED_REEXPORTS: dict[str, tuple[str, ...]] = {
         "_build_sentinel_sinkhole_route",
         "_build_tenant_routes",
         "expand_routing_overrides",
-        "expand_routing_routes",  # #2245 ADR-007 label-match sub-routes
+        "expand_routing_routes",  # #2245 ADR-104 label-match sub-routes
         "generate_inhibit_rules",
         "generate_routes",
         "tenant_slot_verdicts",  # #3076, for notification_tester (gar.*)

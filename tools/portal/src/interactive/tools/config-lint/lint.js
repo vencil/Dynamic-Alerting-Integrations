@@ -27,7 +27,7 @@ purpose: |
   to English).
 ---
 
-// ⚠️ PREVIEW ONLY (ADR-036 §2, §12): what this engine reports is a
+// ⚠️ PREVIEW ONLY (ADR-203 §2, §12): what this engine reports is a
 // browser-side preview — no write and no CI check is gated on it. How a
 // conf.d file is read is decided by da-tools (`da-guard parse-tree`, the
 // exporter's yaml.v3 reading); where the two disagree, da-tools is right.
@@ -165,7 +165,7 @@ const LINT_RULES = [
     },
   },
   {
-    // ADR-035: a tenant id is a DNS-1123 label, judged by the rule the
+    // ADR-202: a tenant id is a DNS-1123 label, judged by the rule the
     // tenant-config schema writes once (_common/validation/tenant-id.js). The
     // exporter loads such a tenant with a WARN, but the route generator and
     // tenant-api refuse it, so it is an error here as well. Keys as the YAML

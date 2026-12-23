@@ -10,7 +10,7 @@ lang: en
 
 > **Language / 語言：** [中文](./gitlab-ce-sso.md) | **English (Current)**
 
-> Use **self-hosted GitLab Community Edition** as the platform SSO — to sign in to the portal and tenant-api (both in one pod, behind one oauth2-proxy — [ADR-027 §5](../adr/027-tenant-api-caller-identity.en.md)). No GitLab Enterprise (EE) features are required. How it works: oauth2-proxy's `gitlab` provider authenticates the user, resolves group membership from `/oauth/userinfo`, and injects `X-Forwarded-Groups`; tenant-api authorizes via [`_rbac.yaml`](../governance-security.en.md).
+> Use **self-hosted GitLab Community Edition** as the platform SSO — to sign in to the portal and tenant-api (both in one pod, behind one oauth2-proxy — [ADR-305 §5](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)). No GitLab Enterprise (EE) features are required. How it works: oauth2-proxy's `gitlab` provider authenticates the user, resolves group membership from `/oauth/userinfo`, and injects `X-Forwarded-Groups`; tenant-api authorizes via [`_rbac.yaml`](../governance-security.en.md).
 
 ## Prerequisites
 
@@ -30,7 +30,7 @@ In GitLab **User Settings → Applications** (or Group / Admin, per scope), crea
 
 Put GitLab's client credentials into the existing `oauth2-proxy-secrets` (keys `OAUTH2_PROXY_CLIENT_SECRET` / `OAUTH2_PROXY_COOKIE_SECRET`). The chart reads the existing secret; no new channel is added.
 
-The tenant-api chart runs oauth2-proxy with a structured config file ([ADR-027](../adr/027-tenant-api-caller-identity.en.md) §10), so **the Application ID goes in the `oauth2Proxy.clientID` value**; the secret's `OAUTH2_PROXY_CLIENT_ID` is not read. GitLab's extra claims (an organization, say) are declared with `oauth2Proxy.claimHeaders` (which header carries each), and tenant-api learns them from the same file (see the [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md), "身分 header 由 oauth2-proxy 設定檔決定").
+The tenant-api chart runs oauth2-proxy with a structured config file ([ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md) §10), so **the Application ID goes in the `oauth2Proxy.clientID` value**; the secret's `OAUTH2_PROXY_CLIENT_ID` is not read. GitLab's extra claims (an organization, say) are declared with `oauth2Proxy.claimHeaders` (which header carries each), and tenant-api learns them from the same file (see the [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md), "身分 header 由 oauth2-proxy 設定檔決定").
 
 Configure the `oauth2Proxy` block in the tenant-api chart (the deployment's only oauth2-proxy; the da-portal chart is a static, no-login deployment now):
 
@@ -89,7 +89,7 @@ Groups are resolved **at login** and cached in the session cookie. The following
 - **Without `cookieRefresh`** (the chart default): there is no refresh. The groups are frozen as of login, and the cookie expires at `cookieExpire`, after which the user signs in again.
 - **With `cookieRefresh`**: every interval, the session redeems its refresh token with GitLab. A successful refresh resets the session's creation time and re-issues the cookie, so the cookie's lifetime moves forward with every successful refresh. When the response carries a new ID token, the groups are replaced from its `groups` claim; **when it does not, the groups stay as they were** (the gitlab provider's `RefreshSession` uses the OIDC refresh and does not re-read userinfo). Only a fatal error such as a revoked refresh token (GitLab answers `invalid_grant`) clears the session; transient failures such as network errors or timeouts do not.
 
-This is inherent to oauth2-proxy sessions, and the platform lists it as an **accepted limitation** ([ADR-027](../adr/027-tenant-api-caller-identity.en.md) §8); it is not instant revocation:
+This is inherent to oauth2-proxy sessions, and the platform lists it as an **accepted limitation** ([ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md) §8); it is not instant revocation:
 
 - Without `cookieRefresh`: access from a removed group lasts at most until `cookieExpire`.
 - With `cookieRefresh`, and GitLab's refresh responses carry a new ID token: at most one `cookieRefresh`.
@@ -99,11 +99,11 @@ So before setting `cookieRefresh`, remove a test account from a group in staging
 
 ## Identity trust and the production prerequisite
 
-tenant-api trusts only the identity oauth2-proxy sends: the API is only on a Unix socket inside the pod, behind oauth2-proxy, and oauth2-proxy strips any same-named header the client sends; TCP 8080 serves only `/health`, `/ready` and `/metrics`, and any request carrying an identity header gets 400 ([ADR-027](../adr/027-tenant-api-caller-identity.en.md) §2, §3).
+tenant-api trusts only the identity oauth2-proxy sends: the API is only on a Unix socket inside the pod, behind oauth2-proxy, and oauth2-proxy strips any same-named header the client sends; TCP 8080 serves only `/health`, `/ready` and `/metrics`, and any request carrying an identity header gets 400 ([ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md) §2, §3).
 
-**Production requires a tenant-api release that includes ADR-027** (the version is filled in when that release ships). Older tenant-api releases trust the `X-Forwarded-Groups` a request carries: anyone who can reach it without going through oauth2-proxy can claim any group. The chart's NetworkPolicy lets only Prometheus (older charts: also threshold-govern) reach 8080, but **only where the CNI enforces NetworkPolicy**: where it does not, 8080 is open to the whole cluster, and with an older tenant-api any pod in the cluster can claim any group. Before upgrading, confirm that your CNI enforces it, as the chart's `NOTES.txt` describes.
+**Production requires a tenant-api release that includes ADR-305** (the version is filled in when that release ships). Older tenant-api releases trust the `X-Forwarded-Groups` a request carries: anyone who can reach it without going through oauth2-proxy can claim any group. The chart's NetworkPolicy lets only Prometheus (older charts: also threshold-govern) reach 8080, but **only where the CNI enforces NetworkPolicy**: where it does not, 8080 is open to the whole cluster, and with an older tenant-api any pod in the cluster can claim any group. Before upgrading, confirm that your CNI enforces it, as the chart's `NOTES.txt` describes.
 
-To check which one your cluster runs, go through `kubectl port-forward` (not subject to NetworkPolicy) and call it locally. The chart pins a single replica updated with `Recreate` (ADR-023), so once the rollout completes there is one pod, and that is the one you reach.
+To check which one your cluster runs, go through `kubectl port-forward` (not subject to NetworkPolicy) and call it locally. The chart pins a single replica updated with `Recreate` (ADR-304), so once the rollout completes there is one pod, and that is the one you reach.
 
 ```bash
 # Let the system pick the local port (:8080) and probe only once kubectl prints the port it bound; if nothing
@@ -113,7 +113,7 @@ kubectl -n <namespace> port-forward --address 127.0.0.1 svc/<tenant-api service>
 for i in $(seq 10); do
   PORT=$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9]*\) .*/\1/p' "$LOG"); [ -n "$PORT" ] && break; sleep 1
 done
-# /health with an identity header: 400 = includes ADR-027; 200 = older release; 000 = no connection
+# /health with an identity header: 400 = includes ADR-305; 200 = older release; 000 = no connection
 [ -n "$PORT" ] && curl -s --max-time 5 -o /dev/null -w '%{http_code}\n' \
   -H 'X-Forwarded-Email: probe@example.com' "http://127.0.0.1:$PORT/health" || cat "$LOG"
 kill $PF 2>/dev/null

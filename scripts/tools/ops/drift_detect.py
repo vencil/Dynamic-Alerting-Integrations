@@ -161,7 +161,7 @@ def compute_dir_manifest(dir_path: str, label: str = "") -> FileManifest:
         path=str(p.resolve()),
     )
 
-    # The whole tree, as the exporter reads it (ADR-016 mixed mode). #3206:
+    # The whole tree, as the exporter reads it (ADR-200 mixed mode). #3206:
     # which files there are is da-guard's listing, one reader per
     # directory — a tree Go names paths on ends the run there, every such
     # path named, exit 2.

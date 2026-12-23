@@ -1,6 +1,6 @@
 package main
 
-// ADR-027 §5: the portal's simulate-preview widget is answered by tenant-api
+// ADR-305 §5: the portal's simulate-preview widget is answered by tenant-api
 // (POST only), with the code the widget keys on; the other methods on the
 // same path still address a tenant named "simulate".
 
@@ -13,7 +13,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 )
 
-// adr-check: ADR-027/9.4b
+// adr-check: ADR-305/9.4b
 func TestSimulateNotProvided(t *testing.T) {
 	t.Parallel()
 	f := newGateFixture(t, "groups:\n  - name: ops\n    tenants: [\"*\"]\n    permissions: [read, write]\n")
@@ -43,7 +43,7 @@ func TestSimulateNotProvided(t *testing.T) {
 	}
 }
 
-// ADR-027 §5: every answer of the API router carries the security headers,
+// ADR-305 §5: every answer of the API router carries the security headers,
 // the authentication refusal and a 404 included.
 func TestAPISecurityHeaders(t *testing.T) {
 	t.Parallel()

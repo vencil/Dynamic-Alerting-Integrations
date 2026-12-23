@@ -1,6 +1,6 @@
 package main
 
-// config_nested_unconsumed_probe_test.go — under ADR-036 step 6, a nested
+// config_nested_unconsumed_probe_test.go — under ADR-203 step 6, a nested
 // `_` file is judged by parse-tree's verdict.
 //
 // The route generator reads every nested `_` file through
@@ -138,7 +138,7 @@ func TestNestedDefaults_DimensionsIsWarnedAndIgnored(t *testing.T) {
 // TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings: the two WARNs
 // that read a nested non-carrier's top-level keys fire for a file parse-tree
 // reads. One it refuses (here a `!!null x` beside them) is a parse failure
-// under ADR-036 step 6: ERROR, counted with its kind,
+// under ADR-203 step 6: ERROR, counted with its kind,
 // and no WARN about content that is not read.
 func TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings(t *testing.T) {
 	t.Parallel()

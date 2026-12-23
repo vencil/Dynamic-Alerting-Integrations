@@ -408,7 +408,7 @@ def da_read_env(monkeypatch, da_read_binary, da_crdecode_binary):
 
 @pytest.fixture(scope="session")
 def tenant_api_binary(tmp_path_factory):
-    """從本 repo 的 Go 原始碼建出的 tenant-api（ADR-036 §12）。
+    """從本 repo 的 Go 原始碼建出的 tenant-api（ADR-203 §12）。
 
     `_lib_tenant_state` 讀 `tenant-api state show` 的 JSON，`check_admin_config_schema`
     經 `tenant-api config check` 判定；建不起來（含沒有 go）一律 fail、不 skip，

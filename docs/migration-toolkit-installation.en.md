@@ -15,7 +15,7 @@ lang: en
 
 ## Why a Migration Toolkit
 
-Importing a customer's existing Prometheus alerting rule corpus (PromRule CRDs / Alertmanager YAML) into the Dynamic Alerting Platform's conf.d/ (defaults inherited level by level, tenant files holding only differences, [ADR-017](adr/017-defaults-yaml-inheritance-dual-hash.en.md)) requires a chain of tools:
+Importing a customer's existing Prometheus alerting rule corpus (PromRule CRDs / Alertmanager YAML) into the Dynamic Alerting Platform's conf.d/ (defaults inherited level by level, tenant files holding only differences, [ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)) requires a chain of tools:
 
 ```
 PromRule corpus → da-parser (triage) → da-tools migrate (per tenant) → da-guard validation → conf.d/
@@ -343,5 +343,5 @@ For further issues, open a [GitHub issue](https://github.com/vencil/Dynamic-Aler
 
 - [`migration-guide.en.md`](migration-guide.en.md) — Overall migration flow
 - [`scenarios/incremental-migration-playbook.en.md`](scenarios/incremental-migration-playbook.en.md) — Incremental migration playbook (incl. Emergency Rollback Procedures)
-- [ADR-017 §12](adr/017-defaults-yaml-inheritance-dual-hash.en.md) — why a tenant file holds only differences
+- [ADR-201 §12](adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) — why a tenant file holds only differences
 - [`cli-reference.en.md` § guard](cli-reference.en.md#guard) — Full `da-tools guard defaults-impact` flag reference

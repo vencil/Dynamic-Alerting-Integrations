@@ -19,14 +19,14 @@ import (
 
 // ServiceReserve is the service's --deadline-reserve-seconds default: of
 // the `deadline_ms` it is given, it keeps this much back for the caller
-// (tenant-api's reconciliation and commit, ADR-036 §3). The chart does not
+// (tenant-api's reconciliation and commit, ADR-203 §3). The chart does not
 // override it.
 const ServiceReserve = 5 * time.Second
 
 // MinJudgeTime is the least time left at which a judgement is asked for:
 // the service's reserve plus one second to judge in. With less, the write is
 // refused as retryable (ReasonNoTime) without asking — the service would
-// only answer `deadline` (ADR-036 §3 "剩餘時間不夠判定或不夠重驗").
+// only answer `deadline` (ADR-203 §3 "剩餘時間不夠判定或不夠重驗").
 const MinJudgeTime = ServiceReserve + time.Second
 
 // FallbackDeadline is the request time assumed for a ctx that carries no
@@ -36,7 +36,7 @@ const FallbackDeadline = 30 * time.Second
 
 // Gate is the gitops.WriteValidator of the generator container: it asks the
 // service about every content-changing write and turns the answer into the
-// write's fate (ADR-036 §4, §5).
+// write's fate (ADR-203 §4, §5).
 type Gate struct {
 	client *Client
 	// policyPath is tenant-api's read-only copy of the deployment policy
@@ -100,7 +100,7 @@ func (g *Gate) RefuseNormalized(paths []string) error {
 
 // ValidateWrites asks the service about files over base and returns a nil
 // error only for a `pass` whose `validated` names exactly base, every file's
-// bytes and the deployment policy file tenant-api reads (ADR-036 §4 "驗的和
+// bytes and the deployment policy file tenant-api reads (ADR-203 §4 "驗的和
 // 寫的必須是同一份"), with that pass's key verdict (keyVerdict) and split
 // (renderedSplit). A pass that does not match is judged once more; a second
 // mismatch, or too little time to ask again, is a retryable refusal.
@@ -174,9 +174,9 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 }
 
 // refuseUnjudged refuses a pass whose key verdict is missing or did not
-// complete (ADR-038 §5: no fallback — neither taken unjudged nor
+// complete (ADR-205 §5: no fallback — neither taken unjudged nor
 // judged by another key check). No verdict at all is a generator image
-// older than that decision: the container is unavailable (ADR-036 §3). A
+// older than that decision: the container is unavailable (ADR-203 §3). A
 // verdict that did not complete refuses this write (keyVerdictReasons):
 // retryable when time ran out, otherwise not. The service's message is
 // neither passed on nor logged (#1560 ⑤-b: the log keeps structured fields
@@ -185,7 +185,7 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 func (g *Gate) refuseUnjudged(ctx context.Context, kv *KeyVerdict, base string, files int) error {
 	if kv == nil {
 		return unavailable(ReasonGeneratorTooOld, "the generator passed the write without a key "+
-			"verdict: its image predates ADR-038 §5, so whether every key of the write is read "+
+			"verdict: its image predates ADR-205 §5, so whether every key of the write is read "+
 			"cannot be judged")
 	}
 	if kv.Status == gitops.KeyVerdictComplete {
@@ -227,7 +227,7 @@ var keyVerdictReasons = map[string]struct{ reason, message string }{
 		"verdict; retry"},
 	"deadline": {ReasonKeyVerdictDeadline, "the judgement's time ran out before the key verdict " +
 		"completed; retry"},
-	// An image before ADR-038's 2026-10-30 revision yielded to a waiting
+	// An image before ADR-205's 2026-10-30 revision yielded to a waiting
 	// write: time, for the caller — a retry may complete.
 	"preempted": {ReasonKeyVerdictDeadline, "the key verdict yielded to another write; retry"},
 	"memory":    {ReasonKeyVerdictMemory, "the key verdict ran out of memory"},
@@ -236,7 +236,7 @@ var keyVerdictReasons = map[string]struct{ reason, message string }{
 		"only a whole-tree verdict judges"},
 }
 
-// keyVerdict is a pass's complete key verdict as gitops has it (ADR-038
+// keyVerdict is a pass's complete key verdict as gitops has it (ADR-205
 // §5): refuseUnjudged has refused every other. The service's
 // message is not passed on.
 func keyVerdict(kv *KeyVerdict) *gitops.KeyVerdict {
@@ -277,7 +277,7 @@ func deref(s *string) string {
 // fromCallError is ValidateWrites' answer to a failed call: an
 // *UnavailableError or *RejectedError as it came (a rejection is counted),
 // a ctx that ended while waiting — deadline: the service did not answer in
-// the time it was given, which only a wedged service does (ADR-036 §3), so
+// the time it was given, which only a wedged service does (ADR-203 §3), so
 // VALIDATOR_UNAVAILABLE; cancelled: ctx's error, as every write path
 // returns it.
 func (g *Gate) fromCallError(ctx context.Context, err error) error {
@@ -398,7 +398,7 @@ const (
 // that name a file or a tenant of this write are marked related and put
 // first; then, if the time left allows another judgement, base is judged
 // without the write and every finding it also reports is marked
-// pre-existing (ADR-036 §4). The order and the marks only shape the message.
+// pre-existing (ADR-203 §4). The order and the marks only shape the message.
 func (g *Gate) findings(ctx context.Context, deadline time.Time, base string, files []gitops.ProposedFile, v *Verdict) error {
 	out := &FindingsError{}
 	if v.RC != nil {

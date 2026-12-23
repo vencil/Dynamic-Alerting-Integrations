@@ -1,7 +1,7 @@
 ---
 title: "Custom Alert Recipe Builder — pure recipe/validation/YAML engine"
 purpose: |
-  Pure functions extracted from recipe-builder.jsx (ADR-024 §3, #741):
+  Pure functions extracted from recipe-builder.jsx (ADR-105 §3, #741):
   recipe lifecycle status, field-layout model, per-field + whole-recipe
   validation, plain-English summary, and the `_custom_alerts` recipe object
   + copy-paste YAML snippet (the "Dumb Handoff" payload).
@@ -19,7 +19,7 @@ purpose: |
   live-global-with-fallback idiom as the rest of the portal).
 
   Public API:
-    recipeStatus(r)                 ADR-024 §8 lifecycle status (advisory)
+    recipeStatus(r)                 ADR-105 §8 lifecycle status (advisory)
     formSupported(recipe)           does the recipe have a form (vs YAML-only)
     isValidName/Metric(s)           per-field structural validators (the
                                     window one is internal: isFieldValid)
@@ -63,7 +63,7 @@ import { yamlScalar } from '../_common/format/yaml-scalar.js';
 /* ── i18n helper ───────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
 
-/* Recipe lifecycle status (ADR-024 §8), generated from the exporter's recipe
+/* Recipe lifecycle status (ADR-105 §8), generated from the exporter's recipe
  * contract (pkg/config/recipe_contract.json) into recipe-status.json. Unknown → active. This is ADVISORY UX only: the tenant-api
  * writer is the eol-expansion authority (B2-wide). */
 function recipeStatus(r) {
@@ -111,7 +111,7 @@ function recipeSpec(recipe) {
 }
 
 /* A recipe the form cannot fully render (one of its required fields is not a
- * form field — e.g. slo_burn_rate's objective, ADR-024 §11) has no form support:
+ * form field — e.g. slo_burn_rate's objective, ADR-105 §11) has no form support:
  * rendering the generic skeleton for it would be a dead end, so the builder
  * disables the option for NEW alerts and shows a YAML-only callout (an
  * existing declaration loaded via initialValue keeps its option selectable so

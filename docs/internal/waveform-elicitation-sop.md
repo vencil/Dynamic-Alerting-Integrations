@@ -1,5 +1,5 @@
 ---
-title: "Fault-Waveform 擷取與轉譯 SOP（ADR-030 決策層驗證）"
+title: "Fault-Waveform 擷取與轉譯 SOP（ADR-109 決策層驗證）"
 tags: [internal, sop, migration, validation, rule-packs]
 audience: [platform-engineer, maintainers]
 version: v2.9.0
@@ -8,11 +8,11 @@ lang: zh
 
 # Fault-Waveform 擷取與轉譯 SOP
 
-[ADR-030](../adr/030-decision-layer-migration-validation.md) 決策層遷移驗證（製造 oracle）PR-1 的操作手冊：如何從領域專家（SME）擷取故障簽章、轉譯成 waveform pack、通過盲寫治理三閘、物化成注入素材。工具本體為 `scripts/tools/dx/waveform_compile.py`（單工具三模式：`--check` / `--render-readback` / `--compile`），spec 為 `docs/schemas/waveform-pack.schema.json`，SME 填空範本（即 R2-5 問卷本體）為 `scripts/tools/dx/waveform_pack_template.yaml`。
+[ADR-109](../adr/109-fault-injection-validation-of-alert-rules.md) 決策層遷移驗證（製造 oracle）PR-1 的操作手冊：如何從領域專家（SME）擷取故障簽章、轉譯成 waveform pack、通過盲寫治理三閘、物化成注入素材。工具本體為 `scripts/tools/dx/waveform_compile.py`（單工具三模式：`--check` / `--render-readback` / `--compile`），spec 為 `docs/schemas/waveform-pack.schema.json`，SME 填空範本（即 R2-5 問卷本體）為 `scripts/tools/dx/waveform_pack_template.yaml`。
 
 ## 為什麼要這套流程（30 秒版）
 
-遷移驗證的 ground truth 用「製造」不用「觀測」（ADR-030 §對照答案用製造的）：對新 VM 規則集注入已知故障的 metric 波形、看接不接得住。這件事最大的失效模式是**同義反覆**——如果波形是從規則閾值反推出來的，「規則踩了自己造的閾值波形」對「接不接得住真故障」零資訊。本 SOP 的全部治理設計都在防這一條。
+遷移驗證的 ground truth 用「製造」不用「觀測」（ADR-109 §對照答案用製造的）：對新 VM 規則集注入已知故障的 metric 波形、看接不接得住。這件事最大的失效模式是**同義反覆**——如果波形是從規則閾值反推出來的，「規則踩了自己造的閾值波形」對「接不接得住真故障」零資訊。本 SOP 的全部治理設計都在防這一條。
 
 ## SME 擷取：雙軌
 

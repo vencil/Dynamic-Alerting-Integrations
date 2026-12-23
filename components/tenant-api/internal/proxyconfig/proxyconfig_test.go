@@ -1,6 +1,6 @@
 package proxyconfig
 
-// ADR-027 §9 item 6: an oauth2-proxy config whose identity headers do not
+// ADR-305 §9 item 6: an oauth2-proxy config whose identity headers do not
 // have the §2 shape keeps tenant-api from starting. Each testdata file is one
 // of the shapes §9 item 6 lists; tests/oauth2-proxy/fixtures_test.go loads
 // the same files with oauth2-proxy's own loader, to show what the proxy does
@@ -29,7 +29,7 @@ func TestLoad_ChartShape(t *testing.T) {
 	}
 }
 
-// adr-check: ADR-027/9.6b
+// adr-check: ADR-305/9.6b
 func TestLoad_RefusesAmbiguousShapes(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
@@ -73,7 +73,7 @@ func headersDoc(extra string) string {
 ` + extra
 }
 
-// adr-check: ADR-027/9.6b
+// adr-check: ADR-305/9.6b
 func TestParse_Refusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -138,7 +138,7 @@ func TestDefault(t *testing.T) {
 }
 
 // TestParse_HeaderNamesFollowTheFile: email and groups are read from whatever
-// header the file injects them as (ADR-027 §2) — the claim decides, not the
+// header the file injects them as (ADR-305 §2) — the claim decides, not the
 // name. The rate limiter and the request log read the resolved principal, so
 // nothing else depends on the conventional names.
 func TestParse_HeaderNamesFollowTheFile(t *testing.T) {
@@ -163,7 +163,7 @@ func TestParse_HeaderNamesFollowTheFile(t *testing.T) {
 }
 
 // TestLoad_TryLocalConfig: try-local and the contract test run oauth2-proxy
-// and tenant-api from try-local/oauth2-proxy/oauth2-proxy.yaml (ADR-027 §3).
+// and tenant-api from try-local/oauth2-proxy/oauth2-proxy.yaml (ADR-305 §3).
 // A file tenant-api refuses would leave the demo stack without an API.
 func TestLoad_TryLocalConfig(t *testing.T) {
 	t.Parallel()

@@ -1,5 +1,5 @@
 /**
- * A 401 must not take away work that exists only on the page (ADR-027 §5;
+ * A 401 must not take away work that exists only on the page (ADR-305 §5;
  * #3809 review). Every request goes through apiFetch, which sends the browser
  * to sign in on a 401 — including a background poll the user never sees. So
  * a component holding unsaved edits holds sign-in (holdSignIn) for as long as

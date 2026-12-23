@@ -1,4 +1,4 @@
-# Recipe: rate — platform-authored (ADR-024 §3, #741).
+# Recipe: rate — platform-authored (ADR-105 §3, #741).
 # The governance contract of this recipe; the executable form is the exporter's
 # compiler in components/threshold-exporter/app/pkg/config/. The status:, instances:
 # and params: lines are generated from the recipe contract
@@ -7,7 +7,7 @@
 # The rule it compiles to: put the example in a tenant's _custom_alerts and run
 #   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
 recipe: rate
-status: active   # lifecycle: active|deprecated|eol (ADR-024 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+status: active   # lifecycle: active|deprecated|eol (ADR-105 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
 instances: tenant_total   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
 summary: The per-second rate of a counter crosses a threshold.
 summary_zh: 一個 counter 的每秒增率越過閾值。

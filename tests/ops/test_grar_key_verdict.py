@@ -1,4 +1,4 @@
-"""ADR-038 §5：路由產生器 `--validate` 報出共用判決（`_lib_key_verdict`）。
+"""ADR-205 §5：路由產生器 `--validate` 報出共用判決（`_lib_key_verdict`）。
 
 - 判到的鍵印在 stderr（validate-config 的 `routes` 列就是這次執行），各是一筆
   `blocks: never` 的 finding；結束碼不變（#3016 之前只報不擋）。
@@ -138,7 +138,7 @@ def test_a_refused_tree_is_not_judged(tmp_path):
 
 
 def test_a_tree_with_no_root_platform_file_is_judged(tmp_path):
-    """#3832 (ADR-038 §7): a tree with no root platform file is
+    """#3832 (ADR-205 §7): a tree with no root platform file is
     judged as any other — the thresholds the platform ships armed are built
     into the readers, so a tenant writing one is read and `--validate`
     passes; no `key_undecidable` line."""
@@ -188,7 +188,7 @@ def test_a_routing_only_root_defaults_file_passes(tmp_path):
 
 
 def test_a_tree_with_only_routing_and_no_root_platform_file_passes(tmp_path):
-    """ADR-038 §7: a tree with only routing settings and no root
+    """ADR-205 §7: a tree with only routing settings and no root
     platform file passes, rc 0, with no key verdict line."""
     files = {"t-a.yaml": "tenants:\n  t-a:\n    _routing:\n      receiver:\n        type: webhook\n"
                          "        url: https://hooks.example.com/t-a\n"}
@@ -287,7 +287,7 @@ def test_the_generator_container_does_not_judge_keys_inside_the_generator(
     assert calls == [], "the generator judged the keys inside the container"
 
 
-# ── ADR-038 §11: the exporter's key checks, printed as it words them ──────
+# ── ADR-205 §11: the exporter's key checks, printed as it words them ──────
 
 KEY_CHECKS = {
     "_defaults.yaml": "defaults:\n  container_cpu: 80\n  mysql_threads_running: 30\n",

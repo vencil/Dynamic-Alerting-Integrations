@@ -105,7 +105,7 @@ _TOOLS = {
                                  _TDP, False),
     # #2231 — readers that give no pass/fail on the file but whose output,
     # exit code or write followed PyYAML's last value.
-    # ADR-037: renders the whole tree (da-guard and the route generator), so
+    # ADR-204: renders the whole tree (da-guard and the route generator), so
     # `_defaults.yaml` is a target too.
     "config_diff": ("ops/config_diff.py", ["--old-dir", "{old}", "--new-dir", "{d}"],
                     _TDP, False),

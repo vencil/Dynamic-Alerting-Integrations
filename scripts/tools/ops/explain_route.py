@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""explain_route.py — Routing merge pipeline debugger (ADR-007).
+"""explain_route.py — Routing merge pipeline debugger (ADR-104).
 
 Shows the four-layer merge expansion for each tenant's routing config:
   1. _routing_defaults  → global defaults
@@ -135,7 +135,7 @@ def rendered_tenant_routes(tenant: str, merged: dict,
 
     Computed by the generator itself (``_build_tenant_routes``) from the
     merged config, so this is what Alertmanager receives, in match order:
-    overrides first, then the ADR-007 label-match ``routes`` (#2245). Each
+    overrides first, then the ADR-104 label-match ``routes`` (#2245). Each
     entry is the rendered child route plus ``source`` (``overrides[i]`` /
     ``routes[i]``) and ``receiver_type``. Returns (sub_routes, skipped) —
     ``skipped`` is, per override / ``routes`` slot the generator drops, the
@@ -834,7 +834,7 @@ def build_trace_tree(parsed: dict, base: dict | None = None,
         # receiver without `name`, `receivers` not a list). Only this call:
         # the trace's own bugs must surface, not read as a bad base.
         raise UnassemblableBase(f"{type(exc).__name__}: {exc}") from exc
-    # ADR-036 §12 (#3206): the ConfigMap as kubectl reads it, the config as
+    # ADR-203 §12 (#3206): the ConfigMap as kubectl reads it, the config as
     # Alertmanager loads it — the tree below is Alertmanager's reading (its
     # durations, its matcher spelling), not this process's dict. No reader is
     # rc 2 (CallerError); a refusal is AssemblyRefusedByAlertmanager.
@@ -1069,7 +1069,7 @@ def trace_alert_routing(
     assembled = False
     # The generator refuses these trees before building anything (unreadable
     # tenant file #1460, duplicate tenant #2315, routing-tree error #2326,
-    # invalid tenant id ADR-035 §3, field type #2906): same judgment, same
+    # invalid tenant id ADR-202 §3, field type #2906): same judgment, same
     # words, same order.
     refusal_rc, refusal = tree_refusal(
         parsed.get("files_read", 0),
@@ -1398,7 +1398,7 @@ def main(argv: list[str] | None = None) -> int | Report:
         return lookup(_HELP, key, lang)
 
     parser = ToolArgumentParser(
-        description="Routing merge pipeline debugger (ADR-007)",
+        description="Routing merge pipeline debugger (ADR-104)",
     )
     # #3751: a conf.d with no config file is explained as one with no
     # tenant (rc 0), as before; the path and a root da-guard cannot list are
@@ -1489,7 +1489,7 @@ def main(argv: list[str] | None = None) -> int | Report:
                   file=sys.stderr)
         # #2341 R8: a tenant id generate-routes renders nothing for (it is
         # not in all_tenants, so it is not explained below either) — and,
-        # ADR-035 §3, refuses the whole tree for, in every mode.
+        # ADR-202 §3, refuses the whole tree for, in every mode.
         id_files = parsed.get("invalid_tenant_id_files", {})
         for tenant in sorted(set(parsed.get("invalid_tenant_ids", [])), key=str):
             print(f"  WARN: {safe_label(invalid_tenant_id_text(tenant, id_files.get(tenant, ())))} — "

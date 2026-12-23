@@ -1,4 +1,4 @@
-"""#2901（ADR-036 §6）：部署端 policy 檔的 `min_generator_version`。
+"""#2901（ADR-203 §6）：部署端 policy 檔的 `min_generator_version`。
 
 - 與 `allowed_domains` 同一份解析（`load_policy_document`），值必須是字串
   ``X.Y.Z``；其他寫法是 policy 不可用（`PolicyInputError`，CLI exit 2）。

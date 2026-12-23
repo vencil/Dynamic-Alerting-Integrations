@@ -1,7 +1,7 @@
 package gitops
 
 // #2518: a threshold written as YAML null is no write. Whether a key is read
-// is the shared key verdict's to judge since ADR-038 §11, not the write
+// is the shared key verdict's to judge since ADR-205 §11, not the write
 // gate's key validation, which is silent about both cases below:
 //
 //   - a tenant value for a key the ROOT `_defaults.yaml` writes as null

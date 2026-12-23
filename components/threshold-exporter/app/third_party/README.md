@@ -13,15 +13,15 @@
 
 過去還有三份 patch，都已刪除：
 
-- 「只認空格」（`Decoder.SpacesOnly`，讓 scanner 照 PyYAML 只認空格為分隔字元），只有 Go 端讀 `_domain_policy.y*ml` 的程式會打開；ADR-036 第 3 步刪除那段程式時一併刪除，`yaml.go`、`yamlh.go`、`scannerc.go` 回到上游原樣。
-- 「非特定 tag」（#2730 §6，`(*parser).scalar` 對非 plain 且寫了 `!` 的 scalar 保留 `Node.Tag == "!"`，讓 `! "<<"` 成為 merge key）；ADR-036 第 8 步刪除：exporter、da-guard、tenant-api 都先經 `da-guard parse-tree` 的判定，它從原文找出 `!` 並判為讀不了（`non_specific_tag`），帶 `!` 的 conf.d 檔與 tenant-api 自己讀的管理設定到不了解碼。`decode.go` 的那一段回到上游原樣：`! "<<"` 是字面上的 key `<<`，`! "true"` 是字串 `"true"`。
-- 「不可雜湊 key 的 merge」（#2913，見下方）：當時基底是 v3.0.1，從上游 v3.0.2 逐字移植；基底升到 v3.0.5 後由上游提供，patch 刪除（ADR-036 §11，#3206）。
+- 「只認空格」（`Decoder.SpacesOnly`，讓 scanner 照 PyYAML 只認空格為分隔字元），只有 Go 端讀 `_domain_policy.y*ml` 的程式會打開；ADR-203 第 3 步刪除那段程式時一併刪除，`yaml.go`、`yamlh.go`、`scannerc.go` 回到上游原樣。
+- 「非特定 tag」（#2730 §6，`(*parser).scalar` 對非 plain 且寫了 `!` 的 scalar 保留 `Node.Tag == "!"`，讓 `! "<<"` 成為 merge key）；ADR-203 第 8 步刪除：exporter、da-guard、tenant-api 都先經 `da-guard parse-tree` 的判定，它從原文找出 `!` 並判為讀不了（`non_specific_tag`），帶 `!` 的 conf.d 檔與 tenant-api 自己讀的管理設定到不了解碼。`decode.go` 的那一段回到上游原樣：`! "<<"` 是字面上的 key `<<`，`! "true"` 是字串 `"true"`。
+- 「不可雜湊 key 的 merge」（#2913，見下方）：當時基底是 v3.0.1，從上游 v3.0.2 逐字移植；基底升到 v3.0.5 後由上游提供，patch 刪除（ADR-203 §11，#3206）。
 
 ### 為什麼（#2681）
 
 v3.0.1 解碼 mapping 時，重複 key 的檢查是兩兩比對（`decode.go` 的 `(*decoder).mapping`），
 key 數 n 的成本是 O(n²)；v3.0.5 仍是如此。一份頂層 32000 個 key、約 300KB 的 `_domain_policy.yaml`，
-當時 Go 端的 policy 讀取（`pkg/routingpolicy`，已於 ADR-036 第 3 步刪除）要約 3–4 秒；tenant-api 啟動、每次熱重載、PR 模式下的每個
+當時 Go 端的 policy 讀取（`pkg/routingpolicy`，已於 ADR-203 第 3 步刪除）要約 3–4 秒；tenant-api 啟動、每次熱重載、PR 模式下的每個
 PUT 都會重新解析，da-guard 與 exporter 也走同一段 decode。
 
 patch 讓超過 48 個 key 的 mapping 改用 hash map 判重，錯誤訊息與排列順序與兩兩比對相同；

@@ -5,7 +5,7 @@
 RFC 8259 把重複名字的處理留給讀者，而 Python 的 ``json.loads`` 與 Go 的
 ``encoding/json`` 都是「留最後一個、一聲不吭」。``tenant-config.schema.json``
 的 ``metadata`` 曾經同時有兩段 ``$comment``：任何讀者都只看得到後一段，前一段
-（ADR-016 的路徑推導說明）等於不存在，而沒有任何東西會說出來。
+（ADR-200 的路徑推導說明）等於不存在，而沒有任何東西會說出來。
 
 工具讀**呼叫端**給的 JSON 早就拒收重複名（#4064，``_lib_input.decode_bytes``
 的 ``object_pairs_hook``）；本檔把同一個判定套到 repo **自己**的 JSON 上，

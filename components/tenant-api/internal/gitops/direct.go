@@ -34,7 +34,7 @@ import (
 //
 // Check, when not nil, is the caller's TreeCheck, run under the writer lock
 // after the tenant's file is resolved — and after the precondition — before
-// the body is validated and written (ADR-027 §7: PUT's scope and label
+// the body is validated and written (ADR-305 §7: PUT's scope and label
 // verdict; its gates outside the lock read a tree an earlier queued write may
 // still change).
 //
@@ -191,7 +191,7 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 		return notices, nil
 	}
 
-	// #2903 (ADR-036 §4): the generator judges the judged base with this
+	// #2903 (ADR-203 §4): the generator judges the judged base with this
 	// content written over the file, still under the lock — nothing is
 	// written before it passes. Its key verdict joins the notices.
 	verdict, split, err := w.validateTenantFile(ctx, judgedBase, filePath, tenantID, []byte(content))
@@ -325,7 +325,7 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 	committed, err := w.gitCommitOnto(filePath, commitTag, authorEmail, content, split, judgedBase, trailer...)
 	if err != nil {
 		// A judged write that did not commit leaves nothing in the serving
-		// worktree (ADR-036 §4: only a pass is written) — whatever stopped
+		// worktree (ADR-203 §4: only a pass is written) — whatever stopped
 		// it: the refusals below, or git failing (index.lock, a timeout,
 		// update-ref).
 		if w.stagedRefusal(err) || errors.Is(err, ErrConflict) {

@@ -97,7 +97,7 @@ perf-datools-baseline: $(DA_GUARD_PREREQ) ## da-tools 容量基線（預設 2500
 	@$(DA_GUARD_ENV) python3 tests/perf/datools_capacity_baseline.py $(ARGS)
 
 .PHONY: federation-e2e
-federation-e2e: ## ADR-020 (#516) federation request-path E2E — docker-compose gateway/proxy/storage, renders the real chart config, runs the pytest scenarios. NOT part of `make test`.
+federation-e2e: ## ADR-404 (#516) federation request-path E2E — docker-compose gateway/proxy/storage, renders the real chart config, runs the pytest scenarios. NOT part of `make test`.
 	@bash ./scripts/ops/federation_e2e_run.sh
 
 .PHONY: test-alert

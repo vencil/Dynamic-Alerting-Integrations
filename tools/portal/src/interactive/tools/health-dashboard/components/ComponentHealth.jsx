@@ -6,7 +6,7 @@ purpose: |
   key/value detail list. Extracted from the former platform-health.jsx (da-portal
   ROI refactor Wave 5b).
 
-  Design-token migration (ADR-015): Tailwind palette classes →
+  Design-token migration (ADR-500): Tailwind palette classes →
   `--da-color-*` arbitrary values (threshold-heatmap pattern). Status
   badge: healthy → success, degraded → warning, else → error, each on a
   `-soft` background. Badge TEXT uses the AA-verified `-warning-text` /

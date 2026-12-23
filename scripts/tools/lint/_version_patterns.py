@@ -181,7 +181,7 @@ BILINGUAL_PAIR_PATTERN = r"bilingual-(\d+)%20pairs"
 #                 from memory (an earlier revision of this comment named
 #                 four fragments that map onto only three of them):
 #                   cli-reference          zh `v2 alert` vs en `122 alerts`
-#                   synthetic-probe        en-only `ADR-025 Alerting-Plane`
+#                   synthetic-probe        en-only `ADR-106 Alerting-Plane`
 #                   troubleshooting-check  zh-only `v1 alertname`
 #                   multi-system-playbook  en-only `7 alerts`
 #                 ⚠️ `### 1.2 Alert` matched BOTH halves and so drove no
@@ -227,7 +227,7 @@ BILINGUAL_PAIR_PATTERN = r"bilingual-(\d+)%20pairs"
 #     ⛔ A `告警` (the Chinese noun) branch was implemented and then
 #     REMOVED. Measured over the whole corpus it added exactly ONE hit,
 #     and that hit was an ORDINAL: `第 4 條告警 FederationRevo…` in
-#     `docs/adr/028-…` names the 4th rule, it does not count four of
+#     `docs/adr/406-…` names the 4th rule, it does not count four of
 #     them. There is no test for that branch that is not also a test for
 #     that false positive — which is the same shape as the `[個條筆則項]`
 #     widening rejected earlier on this ticket.

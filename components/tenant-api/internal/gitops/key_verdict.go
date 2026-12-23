@@ -1,6 +1,6 @@
 package gitops
 
-// The shared key verdict on a write the generator passed (ADR-038 §5):
+// The shared key verdict on a write the generator passed (ADR-205 §5):
 // which of the keys of the tenants the write touches no reader reads.
 // An error finding about a tenant the write is for refuses the write
 // (keyVerdictRefusal, 400 as the key check that came before it); one the
@@ -58,7 +58,7 @@ type KeyVerdict struct {
 // spells it) written in File (relative to conf.d; "" when no single file
 // applies) that reaches Tenants. Kind is unread, disable_noop,
 // disable_cascade, value_unread, dead_entry, schedule_unread or
-// profile_not_judged; Severity the one ADR-038
+// profile_not_judged; Severity the one ADR-205
 // §4 gives the gates once they block; Reason the verdict's reason
 // for an unread key — judged over the whole UTC day, never about a
 // threshold's value (#3835: no value_non_finite / value_unparsed; the value
@@ -85,7 +85,7 @@ const (
 	KeyVerdictComplete     = "complete"
 	KeyVerdictNotCompleted = "not_completed"
 	// KeyVerdictNotReported: the generator passed the write without a key
-	// verdict (an image older than ADR-038 §5).
+	// verdict (an image older than ADR-205 §5).
 	KeyVerdictNotReported = "not_reported"
 )
 
@@ -123,11 +123,11 @@ const (
 var verdictReasons = map[string]string{
 	"no_time":             "too little of the judgement's time was left for it",
 	"deadline":            "the judgement's time ran out",
-	"preempted":           "it yielded to another write waiting for the generator", // a generator before ADR-038's 2026-10-30 revision
+	"preempted":           "it yielded to another write waiting for the generator", // a generator before ADR-205's 2026-10-30 revision
 	"memory":              "it ran out of memory",
 	"error":               "it failed",
 	"platform_file":       "the write changes a platform file, which only a whole-tree verdict judges",
-	KeyVerdictNotReported: "the generator container did not report one; it predates ADR-038 §5",
+	KeyVerdictNotReported: "the generator container did not report one; it predates ADR-205 §5",
 }
 
 // KindValueUnread is the verdict's kind for a reserved value the exporter
@@ -144,7 +144,7 @@ const KindDeadEntry = "dead_entry"
 const KindScheduleUnread = "schedule_unread"
 
 // keyValidationKinds are the verdict's kinds a tenant's own write already
-// judges through KeyValidation, with its ratchet (ADR-038 §12; an
+// judges through KeyValidation, with its ratchet (ADR-205 §12; an
 // entry already on disk that the write leaves as it is is a notice): the
 // verdict judges the tree after the write alone, so refusing them again —
 // or repeating them as the written tenant's advice — would refuse every
@@ -155,8 +155,8 @@ var keyValidationKinds = map[string]bool{KindValueUnread: true, KindDeadEntry: t
 var verdictKinds = map[string]string{
 	"unread":          "is read by no reader",
 	"disable_noop":    "is a disable that switches nothing off",
-	"disable_cascade": "is switched off with its base's disable (ADR-038 §8)",
-	KindValueUnread:   "has a value its reader does not read (ADR-038 §10)",
+	"disable_cascade": "is switched off with its base's disable (ADR-205 §8)",
+	KindValueUnread:   "has a value its reader does not read (ADR-205 §10)",
 	KindDeadEntry:     "has a schedule entry /metrics serves at no minute of the day",
 	// #3834: its readers read the `default` alone.
 	KindScheduleUnread: "is written with a time window or expires its readers ignore",
@@ -273,7 +273,7 @@ func adviseKeyVerdict(ctx context.Context, files []ProposedFile, kv *KeyVerdict)
 }
 
 // KeyVerdictError refuses a write whose key verdict has error findings about
-// a tenant the write is for (ADR-038 §5): ByTenant is, per such
+// a tenant the write is for (ADR-205 §5): ByTenant is, per such
 // tenant, its findings' lines. Those are the caller's own (its write for the
 // tenant was admitted), so they are shown in full. It unwraps to
 // ErrValidation: the answer is the key check's, 400 BAD_REQUEST.
@@ -312,13 +312,13 @@ func (e *KeyVerdictError) lines() []string {
 // keyVerdictRefusal is the *KeyVerdictError of kv on files, nil when kv
 // refuses nothing: an error finding in a file this write changes, about a
 // tenant that file is written for. Another tenant the file declares, a
-// platform file or a profile refuses nothing (ADR-038 §6) — their
+// platform file or a profile refuses nothing (ADR-205 §6) — their
 // findings are reported as before (adviseKeyVerdict).
 //
 // A value_unread, dead_entry or schedule_unread finding refuses nothing here either
 // (keyValidationKinds): a tenant's own value is already this write's to
 // refuse through KeyValidation,
-// which compares it with the value on disk first (ADR-038 §12: an
+// which compares it with the value on disk first (ADR-205 §12: an
 // unread value the write leaves as the exporter reads it is a notice, not a
 // refusal). Refusing it again from the verdict, which judges the tree after
 // the write alone, would refuse every write to a tenant whose untouched

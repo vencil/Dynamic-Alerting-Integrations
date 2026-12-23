@@ -12,7 +12,7 @@ conf.d，於是 PyYAML 與 yaml.v3 讀法不同的地方都分歧。修正前（
   None；Go 認得 tx、綁 gold。帶值的 `!!set {tx: {...}}` 同樣。
 - `_defaults.yaml` 的鍵 `~: 5`：diagnose 印 `null`，Go 是 `<nil>`；`1: 5`、`true: 5` 同類。
 
-ADR-036 步驟 6（#3206）起，`!foo`、`!!str [5]`、`!!set`、`~:` 這幾格的檔 exporter 整份不服務
+ADR-203 步驟 6（#3206）起，`!foo`、`!!str [5]`、`!!set`、`~:` 這幾格的檔 exporter 整份不服務
 （`parse-tree` 判為讀不了），移到 REFUSED：diagnose 不描述它們，回 rc 2。
 - 對照組（合法值、`tenants: {tx: {}}`、一般字串鍵）兩邊本來就一致。
 
@@ -86,7 +86,7 @@ SHAPES = [
 ]
 
 
-# Shapes the exporter read until ADR-036 step 6 (#3206) and drops whole since:
+# Shapes the exporter read until ADR-203 step 6 (#3206) and drops whole since:
 # `da-guard parse-tree` refuses each (a local tag, `!!str` on a sequence,
 # `!!set`, a null key), so served-values names the file in parse_failed and
 # diagnose refuses to answer (rc 2, served_values_unavailable) rather than

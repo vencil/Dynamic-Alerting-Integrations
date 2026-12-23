@@ -1,4 +1,4 @@
-"""Behavioural tests for paired_trend_watch.py (ADR-032 phase 2, PR-B1).
+"""Behavioural tests for paired_trend_watch.py (ADR-502 phase 2, PR-B1).
 
 The module decides whether main has a sustained regression against the pinned
 reference. Everything it can get wrong renders as a perfectly ordinary table —
@@ -275,7 +275,7 @@ def test_render_never_labels_an_unknown_transition_as_unchanged():
 # ── 2. THE INPUT BOUNDARY ─────────────────────────────────────────────────
 
 def test_guard_unknown_schema_is_unreadable_not_clean():
-    # v3 became real with ADR-039's deterministic block; the unknown version
+    # v3 became real with ADR-503's deterministic block; the unknown version
     # this guard is about is whichever one comes next.
     night = _night(schema="bench-paired/v4")
     assert night.outcome == ptw.NIGHT_UNREADABLE
@@ -746,7 +746,7 @@ def test_ratio_to_percent_round_trip_is_not_exact_at_the_boundary():
 
 
 def test_uncounted_night_breaks_the_run_by_default_and_is_skipped_on_request():
-    """The open question ADR-032 did not settle, pinned in both directions.
+    """The open question ADR-502 did not settle, pinned in both directions.
 
     ⚠️ This is the ONLY place either behaviour is observable — the frozen
     six-night dataset never gates a night out, so the anchor above cannot
@@ -788,7 +788,7 @@ def test_counted_and_quiet_is_clear():
 
 
 def test_benchmark_missing_from_the_reference_is_reported_never_clean():
-    """ADR-032 §待決 2: a benchmark added to main after the reference was cut."""
+    """ADR-502 §待決 2: a benchmark added to main after the reference was cut."""
     payload = _payload()
     payload["inconclusive"] = {
         "BenchmarkBrandNew": {"reason": "missing-in-reference"}}
@@ -820,7 +820,7 @@ def test_transition_is_unknown_when_either_end_is_unreadable():
 
 
 def test_transition_flags_a_changed_reference_pin_as_its_own_event():
-    """⛔ An absorption event (ADR-032 §待決 1), not a fixture edit. Ratios
+    """⛔ An absorption event (ADR-502 §待決 1), not a fixture edit. Ratios
     either side of it are measured against different baselines."""
     before = _night("2026-08-23", 1)
     after = _night("2026-08-24", 2, reference_sha="0" * 40)
@@ -957,7 +957,7 @@ def test_never_writes_the_workflow_job_has_no_issue_token():
     assert "issues" not in job["permissions"]
     assert job["permissions"] == {"contents": "read", "actions": "read"}
     # And no job in the nightly holds an issue token any more: the absolute
-    # watchdog that did was retired (ADR-032 §6 withdrawn), so a job that
+    # watchdog that did was retired (ADR-502 §6 withdrawn), so a job that
     # regains `issues: write` is a new decision, not a leftover. The one
     # exception is report-failure (#5052 PR-3): it files the bench-record
     # job's own red, waits on that job alone — never on this one — and runs
@@ -1581,14 +1581,14 @@ def test_partial_canary_failure_fails_closed():
 # and is dogfooded by intentional break like everything above.
 
 def test_rule_that_cannot_complete_reports_inconclusive_not_clear():
-    """⛔ The worst defect this change had, and ADR-032 pinned the requirement.
+    """⛔ The worst defect this change had, and ADR-502 pinned the requirement.
 
     Six nights, one benchmark at +42% EVERY night, canary gating out alternate
     nights so no two counted nights are adjacent. `fires()` cannot return
     anything, and "nothing fired" rendered as CLEAR with the benchmark's name
     and its +42% appearing NOWHERE on the page.
 
-    ADR-032 §待決 6, verbatim: 比值序列從零開始時，持續判準需要幾夜才能發射
+    ADR-502 §待決 6, verbatim: 比值序列從零開始時，持續判準需要幾夜才能發射
     ——那幾夜必須回報「無法評估」，不得回報「無發現」。
     """
     nights = []
@@ -1800,7 +1800,7 @@ def test_undated_nights_do_not_swallow_a_work_definition_move():
     transitions: two MOVES gone, from the one table whose entire job is to say
     the two sides stopped measuring the same thing.
 
-    ⚠️ That is worse than a wrong number. ADR-032 §工作定義漂移 rests on this
+    ⚠️ That is worse than a wrong number. ADR-502 §工作定義漂移 rests on this
     table — a ratio only means anything while both sides do the same work.
     """
     sha = {"a": "a" * 64, "b": "b" * 64, "c": "c" * 64}
@@ -1985,7 +1985,7 @@ def test_the_gate_counterfactual_uses_the_same_predicate_as_the_verdict():
     """⛔ The counterfactual table had its own copy of the gate, and the
     partial-canary fix landed in only one of them: the Nights table said
     `not-counted` while the gate table reported `0 nights rejected` at the same
-    value. That table is the data ADR-032 §待決 5 says will pick the real
+    value. That table is the data ADR-502 §待決 5 says will pick the real
     threshold."""
     good = _run("2026-08-20", 1, 1.0)
     half = _run("2026-08-21", 2, 1.0)
@@ -2114,7 +2114,7 @@ def test_over_not_sustained_counts_calendar_nights_not_runs():
 
 
 def test_the_gate_counterfactual_counts_calendar_nights_not_runs():
-    """⛔ This table is the data ADR-032 §待決 5 says will pick the real
+    """⛔ This table is the data ADR-502 §待決 5 says will pick the real
     threshold, so a re-run inflating its rejection count biases the very
     decision it exists to feed."""
     nights = [_run("2026-08-21", 1, 1.0), _run("2026-08-21", 2, 1.0)]

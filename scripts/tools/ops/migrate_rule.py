@@ -80,8 +80,8 @@ import _lib_metric_sources  # noqa: E402  (#4226: how each metric is pinned)
 import _lib_shadow_report as msr  # noqa: E402  (#4227: the mapping's one definition)
 import _lib_write_check  # noqa: E402  (the shared refusal of an existing -o, #3206)
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
-from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
-# ADR-004: the one spelling of the cluster label (shipped flat in da-tools).
+from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-202)
+# ADR-401: the one spelling of the cluster label (shipped flat in da-tools).
 from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402
 
 # #1641: every path this tool writes descends from -o/--output-dir, so every
@@ -325,7 +325,7 @@ def report_rel(tenant):
 
 
 def migrated_record_name(tenant, record):
-    """migrated recording rule 的名稱：``migrated:<租戶>:<原名>``。租戶 id（ADR-035：
+    """migrated recording rule 的名稱：``migrated:<租戶>:<原名>``。租戶 id（ADR-202：
     小寫、數字、``-``）的 ``-`` 寫成 ``_``——id 裡沒有 ``_``，所以一對一。"""
     return f"migrated:{tenant.replace('-', '_')}:{record}"
 _EXPIRY_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
@@ -756,7 +756,7 @@ def _require_output_tree(output_dir):
         _lib_write_check.require_output_tree(output_dir)
     except _lib_parse_tree.ParseTreeError as exc:
         print(f"ERROR: cannot judge the existing output directory through "
-              f"`da-guard parse-tree` (ADR-036): {exc}; nothing was written",
+              f"`da-guard parse-tree` (ADR-203): {exc}; nothing was written",
               file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
@@ -842,7 +842,7 @@ def main():
     # before any rule is judged
     policy_doc = _lib_input.document(args, "policy", lang="en")
 
-    # #3206（ADR-036 §12）：輸入的規則檔以 Prometheus 的 rule loader 讀
+    # #3206（ADR-203 §12）：輸入的規則檔以 Prometheus 的 rule loader 讀
     # （da-read prometheus-rules）；它拒收的檔、或找不到 da-read，都以 rc 2 結束。
     source = _lib_input.named(args, "input_file")
     text = _lib_input.document(args, "input_file", lang="en")

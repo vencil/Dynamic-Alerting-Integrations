@@ -15,13 +15,13 @@ lang: zh
 > log（query-in-place）。資料流向與隔離原語不同，但**授權平面複用同一套 federation-gateway**。
 >
 > **EN mirror**：依平台語言政策（中文為主 SSOT、不執行 ZH→EN 遷移），本指南為 ZH-only
-> （同 [ADR-021](../adr/021-tenant-log-query-federation.md) §狀態、姊妹件 `tenant-federation.md`）。
+> （同 [ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md) §狀態、姊妹件 `tenant-federation.md`）。
 
 ## 0. 這版你能查什麼（先設定預期）
 
 MVP（Phase 1）只開放 **(b) 平台營運 log**——「平台**關於你這個租戶**」的營運可觀測性：
 你的 federation 查詢行為、告警 eval、federation audit 等。**不是**你 workload 的應用 log
-（那是 (a)，列 [Phase 2 defer-with-trigger](../adr/021-tenant-log-query-federation.md)）。
+（那是 (a)，列 [Phase 2 defer-with-trigger](../adr/405-tenants-query-their-own-logs-on-the-platform.md)）。
 
 - ✅ **可查**：你自己的 `federation_audit` 列（你查了什麼、結果碼、延遲…），且**已淨化**
   （看不到平台基礎設施拓樸、看不到他租戶）。
@@ -125,7 +125,7 @@ conf.d 由那張 chart 授權讀取——它建一份列出自己所掛 ConfigMa
 
 federation token 由 **tenant-api** 簽發，對目標租戶具 **admin** 權限者才能簽（資料域外持出，
 門檻高於一般 config write）。**查 log 要用 `capability=logs` 的 token**，在 portal 簽發
-（[ADR-027 §4](../adr/027-tenant-api-caller-identity.md)；tenant-api 沒有可以直接用 curl 打的入口）：
+（[ADR-305 §4](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)；tenant-api 沒有可以直接用 curl 打的入口）：
 Tenant Manager 勾選你的租戶 → **Federation tokens** → 類型選 **`logs`** → **簽發**。
 
 畫面顯示簽好的 JWT，**只顯示這一次**，當下複製保存。logs token 與 metrics token 的關鍵差別：
@@ -332,7 +332,7 @@ PUT /api/v1/tenants/<你的租戶>/federation/log-visibility
 
 | 資源 | 相關性 |
 |------|--------|
-| [ADR-021 — Tenant Log Query Federation](../adr/021-tenant-log-query-federation.md) | ⭐⭐⭐ 架構決策與取捨 |
+| [ADR-405 — Tenant Log Query Federation](../adr/405-tenants-query-their-own-logs-on-the-platform.md) | ⭐⭐⭐ 架構決策與取捨 |
 | [Tenant Federation 整合指南](tenant-federation.md) | ⭐⭐⭐ 姊妹件（metrics 拉回；token 機制同源）|
 | [2-Tier 日誌可見度 Catalogue](../internal/log-visibility-2tier-catalogue.md) | ⭐⭐ 你看得到哪些 stream / field 的完整策展對照 |
 | [平台日誌彙整 runbook §8](../internal/platform-log-aggregation-runbook.md) | ⭐⭐ 平台端 (b) 投影運作（給平台工程師）|

@@ -30,7 +30,7 @@ func (t TenantScopeLabels) MetadataUnknown() bool {
 // root tenant files and the exporter's tenant set (#4623), the one
 // tenant-file classifier and the /metrics metadata resolution), for
 // `tenant-api config check --kind scope`
-// (ADR-027 §7). A broken tenant file is a row with ConfigError, never
+// (ADR-305 §7). A broken tenant file is a row with ConfigError, never
 // dropped. The error is loadAllTenants': the directory cannot be read, or it
 // holds more than one file for one tenant (the listing the server refuses).
 func LoadTenantScopeLabels(configDir string) ([]TenantScopeLabels, error) {

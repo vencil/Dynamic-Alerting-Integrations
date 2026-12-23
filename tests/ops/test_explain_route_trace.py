@@ -29,7 +29,7 @@ def _main(argv):
 needs_amtool = pytest.mark.usefixtures("amtool_required")
 
 
-# Structured receivers (ADR-007 schema). #2293: the flat `receiver_type` key
+# Structured receivers (ADR-104 schema). #2293: the flat `receiver_type` key
 # these fixtures used to carry is not read by the generator; the old trace read
 # it directly (G1), so they passed without describing a routable tenant.
 _WEBHOOK = {"type": "webhook", "url": "https://hook.example.com/a"}
@@ -1142,7 +1142,7 @@ class TestSubdirectoryTenantTrace:
         assert am.stdout.strip().split(",") == _delivered(trace) \
             == [f"tenant-{tenant}"]
         # `team/_defaults.yaml` replaces the root's receiver for its subtree
-        # only (ADR-017 §9: deeper wins, per top-level key).
+        # only (ADR-201 §9: deeper wins, per top-level key).
         assert trace["steps"][1]["receiver_type"] == rtype
         assert trace["timing"]["group_wait"] == "30s"
 

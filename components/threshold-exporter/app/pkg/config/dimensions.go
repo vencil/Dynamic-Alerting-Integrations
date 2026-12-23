@@ -2,7 +2,7 @@
 
 package config
 
-// The `dimensions:` declaration (ADR-038 §11): which labels a
+// The `dimensions:` declaration (ADR-205 §11): which labels a
 // dimensional key of a base threshold may carry and still be served.
 //
 // The shipped rule packs normalise thresholds `max by(tenant)` and drop every

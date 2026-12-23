@@ -75,7 +75,7 @@ func ListFederationTokenHistory(d *handler.Deps) http.HandlerFunc {
 		tenantID, _ := tokenTenantParam.From(handler.QueryValues(r)) // required: the route refused a request without it
 
 		// The same bar as the live listing (ListFederationTokens): admin on
-		// the tenant, org-scope-aware (ADR-027 §7). The history names who
+		// the tenant, org-scope-aware (ADR-305 §7). The history names who
 		// issued and who revoked each token.
 		if !handler.TenantAdmin(d, r, tenantID) {
 			handler.WriteKind(w, r, errkind.Forbidden,

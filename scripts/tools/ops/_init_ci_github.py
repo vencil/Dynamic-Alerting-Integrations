@@ -78,7 +78,7 @@ def _github_split_check_step(deploy_method: str, indent: str, render_config: str
     only once it had landed. This step asks the same command on every PR, so
     the refusal comes before merge.
 
-    #4477 (ADR-042): `--deploy kustomize` commits the split's output and Argo
+    #4477 (ADR-207): `--deploy kustomize` commits the split's output and Argo
     CD or Flux syncs that, so here the step also compares a fresh split with
     the committed one and fails on any difference: conf.d stays the one
     source, the committed shards only its image. The split is deterministic
@@ -244,7 +244,7 @@ def _build_github_apply_stage(
         steps:
           - uses: actions/checkout@v6
       {read_render}
-          # issue 4477 (ADR-042): the shards are committed, split from conf.d
+          # issue 4477 (ADR-207): the shards are committed, split from conf.d
           # (the validate job refused any other content), so this job applies
           # what review saw; nothing is rendered here.
           # Pins helm: the runner's own helm follows the runner image, which
@@ -322,7 +322,7 @@ def _build_github_apply_stage(
           cancel-in-progress: false
         steps:
           - uses: actions/checkout@v6
-          # issue 4477 (ADR-042): CONFIG_DIR is what deploys. da-guard splits it into
+          # issue 4477 (ADR-207): CONFIG_DIR is what deploys. da-guard splits it into
           # immutable ConfigMap shards plus a values file naming them; the
           # chart mounts exactly the names that file lists.
           - name: Split conf.d into ConfigMap shards

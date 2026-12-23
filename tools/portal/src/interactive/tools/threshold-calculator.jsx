@@ -55,7 +55,7 @@ export default function ThresholdCalculator() {
 
   const copyYAML = () => copy(yaml);
 
-  // Colours are design tokens (ADR-015), so the page follows the light and
+  // Colours are design tokens (ADR-500), so the page follows the light and
   // dark themes; Tailwind classes are for layout only. Each text colour is
   // the token meant for the background it sits on (e.g. warning-text on
   // warning-soft), which keeps every pair at AA contrast in both themes.

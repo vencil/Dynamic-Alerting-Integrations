@@ -20,7 +20,7 @@ da-guard 的 `key-refs` 答不出來時印「未體檢」與原因，行為與 r
 體檢是附加的。da-guard 的 exit 2 一律算「答不出來」（未體檢），不當成 exporter
 拒絕整棵樹：它也可能只是 da-guard 寫不出 JSON（例如非 UTF-8 檔名）。
 
-讀取與寫入（ADR-036 §2，#2906／#3206）：哪些檔、每個檔的內容、要刪哪些 key，
+讀取與寫入（ADR-203 §2，#2906／#3206）：哪些檔、每個檔的內容、要刪哪些 key，
 一律取自 `da-guard parse-tree`（yaml.v3 的讀法）；寫入也是 Go 的——本工具只把
 「刪掉哪些 key」交給 `da-guard write`，它在 yaml.v3 的節點樹上刪、驗證、原子寫入。
 `--execute` 要寫的每一個檔（所有 metric 合併、每檔一次）一次全部交給同一次
@@ -40,7 +40,7 @@ parse-tree 的 `rendered_by`（`readers_of`），本工具不另寫一份規則�
 
 NOT GUARDED（da-guard 也沒回答的）:
   * 本工具依 parse-tree 讀出的型別判載體（`_node_verdicts`）；parse-tree 讀不了、
-    exporter 其實收的檔（封閉清單以外的差異，ADR-036 §2）仍擋。
+    exporter 其實收的檔（封閉清單以外的差異，ADR-203 §2）仍擋。
 
 下架＝刪 key，不是把值寫成 `disable`（#1787）: `disable` 是租戶 opt-out 的
 語意，而 root `defaults:` 的型別是 `map[string]float64`，一個字串會讓
@@ -80,12 +80,12 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
-# ADR-036 §2 (#2906): which files there are, what each one holds and what to
+# ADR-203 §2 (#2906): which files there are, what each one holds and what to
 # delete are read from `da-guard parse-tree` (yaml.v3's reading: tenant ids
 # and keys are their source text, `yes` is the string "yes"). The writes are
 # Go's too (#3206): the keys to delete go to `da-guard write` (`_edit_files`).
-import _lib_confedit  # noqa: E402  (ADR-036 §2, #3206: only Go writes conf.d)
-import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906: parse-tree's selection and reading)
+import _lib_confedit  # noqa: E402  (ADR-203 §2, #3206: only Go writes conf.d)
+import _lib_parse_cache  # noqa: E402  (ADR-203 §2, #2906: parse-tree's selection and reading)
 import _lib_parse_tree  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 import _lib_input  # noqa: E402  (#3751: --config-dir is a declared input)
@@ -181,7 +181,7 @@ def _node_verdicts(node):
     """root 層載體（parse-tree 讀得了的）的 `defaults:` exporter 讀不讀得進去:
     `[(key, 原文, kind), ...]`。
 
-    ADR-036 §2（#2906）：值是 yaml.v3 讀出的節點，只看結構——`!!null` 是「沒宣告」
+    ADR-203 §2（#2906）：值是 yaml.v3 讀出的節點，只看結構——`!!null` 是「沒宣告」
     （#2518）；mapping、list 讓 exporter 整份丟掉這個載體。純量不在這裡判：#3250
     起 exporter 以原文經 parseThresholdNumber 讀，讀不了的只拒收那一個 key，載體
     照樣載入，不是本工具要擋的「整份丟掉」。真值表照舊是
@@ -487,9 +487,9 @@ def defaults_carriers(config_dir):
     """conf.d 這一層所有 defaults 載體（`_defaults.yaml`／`.yml`，任意大小寫）。
 
     exporter 每個目錄只讀一個載體（#1674：`.yaml` 拼法勝過 `.yml`）；哪一個由
-    parse-tree 的選檔說（ADR-036 §2）。沒被選的拼法（`not_read`）照樣列出：它
+    parse-tree 的選檔說（ADR-203 §2）。沒被選的拼法（`not_read`）照樣列出：它
     若持有該 metric 的 key 是殘留（`remove_from_all_defaults` 不寫它——沒有讀取
-    端的路徑不寫，ADR-036 §2——而是具名、rc 1），否則一旦被選的那個被刪掉就會
+    端的路徑不寫，ADR-203 §2——而是具名、rc 1），否則一旦被選的那個被刪掉就會
     變成載體，埋一個會復活的閾值。平面讀取，`warn_nested` 具名子目錄。
     """
     base = Path(config_dir)
@@ -576,7 +576,7 @@ _EDIT_ROOTS = {}
 
 
 def _edit_files(config_dir, items):
-    """ADR-036 §2（#3206）：`[(path, ops), ...]` 交給 `da-guard write`，全部或一個
+    """ADR-203 §2（#3206）：`[(path, ops), ...]` 交給 `da-guard write`，全部或一個
     都不寫（`_lib_confedit.edit_all`：一次 da-guard、整批判定，任一被拒就
     `EditsRefused`、一個位元組都不寫；全部通過才寫，寫到一半失敗是
     `PartialWrite`，列出已寫入的檔）。*config_dir* 是 `--subtree` 的子樹時
@@ -613,7 +613,7 @@ def _remove_in_carrier(metric_key, defaults_path, execute=False, spellings=(), *
 
     回傳 `(ok, msg, removed)`，`removed` 為 `[(平面, key, 原值), ...]`，平面是
     `"defaults"` 或 `"optional_overrides"`。要刪的 key 來自 `metric_pattern_keys`
-    ——掃描用的同一份；讀法是 parse-tree 的（ADR-036 §2）。沒有相關 key 的載體
+    ——掃描用的同一份；讀法是 parse-tree 的（ADR-203 §2）。沒有相關 key 的載體
     是具名 no-op，一個位元組都不寫。沒有讀取端讀的拼法不寫：有 key 就是殘留
     （ok=False，手動移除）。
     """
@@ -862,7 +862,7 @@ def _health_reason(key, raw, kind):
             f"`--subtree <相對它的路徑>`")
 
 
-@_lib_parse_cache.exit_on_parse_tree_error  # ADR-036 §2: no usable da-guard → rc 2
+@_lib_parse_cache.exit_on_parse_tree_error  # ADR-203 §2: no usable da-guard → rc 2
 def main():
     """CLI entry point: 規則/指標下架工具。."""
     with _lib_parse_cache.session():  # one parse-tree document for the run
@@ -1059,7 +1059,7 @@ def _deprecate(args, work, root, rel):
                else "exporter 或本工具讀不進去")
         print(f"\n  ⛔ 本輪降級為預覽：{safe_label('、'.join(sorted(blocked)))} "
               f"{who}，一個位元組都不寫；請先修掉結尾具名的殘留再重跑")
-    # ADR-036 §2 (#2906, #3206): every file this run rewrites — all metrics
+    # ADR-203 §2 (#2906, #3206): every file this run rewrites — all metrics
     # merged, one write per file — goes to ONE `da-guard write` call, judged as
     # a batch; one refusal (or an edit that cannot be sent) and nothing is
     # written: the run is a preview, rc 1, each refusal named at the end.

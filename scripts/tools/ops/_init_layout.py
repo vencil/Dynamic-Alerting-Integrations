@@ -47,7 +47,7 @@ def _offset_path(offset: str, path: str) -> str:
     return f'{offset}/{path}' if offset else path
 
 
-# ── `--deploy helm`: conf.d/ ships as ConfigMap shards (#4477, ADR-042) ──
+# ── `--deploy helm`: conf.d/ ships as ConfigMap shards (#4477, ADR-207) ──
 #
 # The apply stage splits conf.d/ with `da-tools guard confd-split`, applies the
 # shards server-side, then runs `helm upgrade` with the values file the split
@@ -60,7 +60,7 @@ def _offset_path(offset: str, path: str) -> str:
 #: CONFIG_DIR: confd-split refuses an out-dir its own walk would read.
 _SHARD_OUT_REL = '.build/threshold-config'
 
-#: #4477 (ADR-042): where `--deploy kustomize` keeps conf.d's split, committed,
+#: #4477 (ADR-207): where `--deploy kustomize` keeps conf.d's split, committed,
 #: relative to the render config's directory. Inside the kustomize base, so
 #: the base lists it as a resource with no symlink and kustomize's default
 #: load restrictor builds it. ⛔ Not a choice of init's: da-guard fixes it

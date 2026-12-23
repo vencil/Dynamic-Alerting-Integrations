@@ -42,7 +42,7 @@ package main
 //
 //   da_config_defaults_change_noop_total   (Counter)
 //     incremented when a defaults file changed but no dependent tenant's
-//     merged_hash moved (ADR-017 "quiet defaults edit") and the edit is
+//     merged_hash moved (ADR-201 "quiet defaults edit") and the edit is
 //     cosmetic only — shadowed cases count in
 //     da_config_defaults_shadowed_total below.
 //
@@ -315,7 +315,7 @@ func (cm *configMetrics) IncParseFailure(fileBasename string) {
 }
 
 // IncParseRefused bumps da_config_parse_refused_total for a parse failure
-// that is parse-tree's refusal (ADR-036 step 6), labelled by the file
+// that is parse-tree's refusal (ADR-203 step 6), labelled by the file
 // basename and the parsetree.Kind. Every caller has just called
 // IncParseFailure for the same file, so the unit is that counter's.
 // Nil-receiver safe (see IncParseFailure).

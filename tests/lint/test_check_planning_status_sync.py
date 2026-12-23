@@ -128,10 +128,10 @@ class TestExtractTrailers:
     def test_multiple_trailer_keys_per_commit(self, tmp_git_repo):
         _commit(
             tmp_git_repo,
-            "feat: thing\n\nbody\n\nResolves: TRK-1\nFixes: ADR-019\n",
+            "feat: thing\n\nbody\n\nResolves: TRK-1\nFixes: ADR-501\n",
         )
         ids = {h.id for h in cps.extract_trailers("origin/main", repo_root=tmp_git_repo)}
-        assert ids == {"TRK-1", "ADR-019"}
+        assert ids == {"TRK-1", "ADR-501"}
 
     def test_trailer_without_blank_line_above_not_matched(self, tmp_git_repo):
         """git treats the trailer block as starting only AFTER a blank line below the body."""
@@ -381,7 +381,7 @@ class TestJsonGoesToStdout:
         assert "::warning" not in done.stdout
 
     def test_the_human_report_is_where_it_was(self):
-        """Not this change's: an issue's prose on stderr (ADR-019), its
+        """Not this change's: an issue's prose on stderr (ADR-501), its
         annotations on stdout, a clean run's line on stdout."""
         clean = _sync("none")
         assert clean.returncode == 0 and clean.stdout and clean.stderr == ""
@@ -395,7 +395,7 @@ class TestJsonGoesToStdout:
 class TestIdRegex:
     @pytest.mark.parametrize(
         "candidate",
-        ["TRK-001", "TRK-228", "TRK-230c", "ADR-019", "S#74"],
+        ["TRK-001", "TRK-228", "TRK-230c", "ADR-501", "S#74"],
     )
     def test_live_namespaces_match(self, candidate):
         assert cps.ID_RE.match(candidate) is not None

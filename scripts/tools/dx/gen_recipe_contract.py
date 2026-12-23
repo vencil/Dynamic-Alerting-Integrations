@@ -622,7 +622,7 @@ def render_recipe_yaml(text, c, rel):
         raise ContractError(f"{rel}: {name!r} is not a recipe in the contract")
     _check_descs(c, recipe)
     status = (f"status: {recipe['status']}   # lifecycle: {'|'.join(c['lifecycle'])} "
-              f"(ADR-024 §8; SSOT = {CONTRACT_REL})")
+              f"(ADR-105 §8; SSOT = {CONTRACT_REL})")
     if len(_STATUS_LINE.findall(text)) != 1:
         raise ContractError(f"{rel}: expected exactly one top-level status: line")
     text = _STATUS_LINE.sub(lambda _m: status, text, count=1)

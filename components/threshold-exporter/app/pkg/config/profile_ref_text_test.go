@@ -55,7 +55,7 @@ func TestProfileRefIsReadAsTextLikeTheFlatPlane(t *testing.T) {
 		{name: "bare-octal", profile: "010", wantName: "010", want: 11},
 		{name: "platform-bare-octal", profile: "010", platform: true, wantName: "010", want: 11},
 		// `!!binary MDEw` (text "MDEw", decoded "010") was a row here, in the
-		// tenant file and in the platform file. Since ADR-036 step 6
+		// tenant file and in the platform file. Since ADR-203 step 6
 		// parse-tree refuses `!!binary` (tag_not_allowed), so the file is
 		// dropped whole on every plane and the election never runs
 		// (parse_verdict_test.go pins the refusal).

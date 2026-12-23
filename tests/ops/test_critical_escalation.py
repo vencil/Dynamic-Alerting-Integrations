@@ -17,7 +17,7 @@
   check_domain_policies 報：產生器讀檔時記下，所有模式拒收整棵樹（rc 1）；
   先前是 strict ERROR、非 strict 靜默不執行。沒有主 receiver 的 tenant 略過。
 
-Fixture 取自 ADR-007 範例（profiles 用 ``conf.d/examples/_routing_profiles.yaml``），
+Fixture 取自 ADR-104 範例（profiles 用 ``conf.d/examples/_routing_profiles.yaml``），
 tenant 名是 demo 名（tenant-agnostic）。policy 只放本鍵，讓訊息不被其他
 constraint 混雜。
 """
@@ -49,7 +49,7 @@ _EMAIL = {"type": "email", "to": ["dba@example.com"],
 _SLACK = {"type": "slack", "api_url": "https://hooks.slack.com/services/T/B/x"}
 _PD = {"type": "pagerduty", "service_key": "k"}
 
-# ADR-007 範例的五個 tenant（第 0 步 fixture）。
+# ADR-104 範例的五個 tenant（第 0 步 fixture）。
 _TENANTS = {
     "t-sre": {"_routing_profile": "team-sre-apac"},
     "t-dba": {"_routing_profile": "team-dba-global"},
@@ -119,9 +119,9 @@ def test_escalation_types_is_pagerduty_only():
 
 
 # ============================================================
-# ADR-007 範例 fixture：逐 tenant 判定
+# ADR-104 範例 fixture：逐 tenant 判定
 # ============================================================
-class TestAdr007Fixture:
+class TestAdr104Fixture:
 
     @pytest.mark.parametrize("tenant,target,leaks", [
         ("t-fin", "the main receiver", []),

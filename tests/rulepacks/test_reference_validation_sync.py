@@ -1,6 +1,6 @@
 """reference-validation candidate rules must stay aligned with the shipped packs.
 
-WHY this exists (TRK-339 WS4a-1, ADR-030 harness fidelity):
+WHY this exists (TRK-339 WS4a-1, ADR-109 harness fidelity):
   The catch-rate harness measures the DIRECT-PREDICATE candidates under
   tests/rulepacks/reference-validation/candidate-*.rules.yaml, not the shipped
   rule packs. run#1 shipped with silent fidelity drift — candidate `for:` values

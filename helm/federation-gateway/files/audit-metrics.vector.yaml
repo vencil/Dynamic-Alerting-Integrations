@@ -1,4 +1,4 @@
-# federation-gateway audit metrics (ADR-020 §稽核日誌與指標; ADR-021 PR-4).
+# federation-gateway audit metrics (ADR-404 §稽核日誌與指標; ADR-405 PR-4).
 #
 # Tails the gateway's audit-log mirror (Envoy access-log sink 2, JSON lines —
 # files/envoy.yaml `json_format: &audit_json`) and exposes three metrics on
@@ -69,13 +69,13 @@ transforms:
       . = {}
       # tenant_id is required and must be a JSON string. Envoy writes `null` when
       # the JWT carried no tenant (a forged/expired token rejected before the
-      # claim is read); those requests have no tenant to bucket (ADR-020
+      # claim is read); those requests have no tenant to bucket (ADR-404
       # §稽核日誌與指標).
       if is_string(p.tenant_id) && bucket != null {
         .fed_tenant = p.tenant_id
         .fed_status = bucket
       }
-      # account_id: the verified numeric VictoriaLogs partition (ADR-021).
+      # account_id: the verified numeric VictoriaLogs partition (ADR-405).
       # Empty / null in the other federation modes — only digits count.
       acct = to_string(p.account_id) ?? ""
       if match(acct, r'^\d+$') {
@@ -122,7 +122,7 @@ transforms:
         name: tenant_log_query_requests_total
         tags:
           account_id: "{{ lq_account }}"
-          # Reserved for per-project partitioning; always "0" today (ADR-021).
+          # Reserved for per-project partitioning; always "0" today (ADR-405).
           project_id: "0"
           status: "{{ lq_status }}"
 

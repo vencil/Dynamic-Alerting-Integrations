@@ -16,7 +16,7 @@ type Snapshot map[string][]byte
 // ReadDirSnapshot reads every record of the directory store at dir the way
 // the server reads them, without opening it as a Store: NewDir creates a
 // missing directory, and a reader that only looks (`tenant-api state show`,
-// ADR-036 §12) must not. A directory that does not exist, or is not a
+// ADR-203 §12) must not. A directory that does not exist, or is not a
 // directory, cannot be read — it is not an empty store.
 //
 // The records are read through the server's own dirStore methods, so the

@@ -1,4 +1,4 @@
-"""Federation E2E scenarios — ADR-020 (#516).
+"""Federation E2E scenarios — ADR-404 (#516).
 
 Each test walks a real request through the gateway -> proxy -> storage
 chain. See README for the design and the fidelity boundary.
@@ -309,9 +309,9 @@ def test_s10_contract_violating_revoked_set_is_refused(gateway_url, signer):
     """S10 — revoked.txt line contract, negative half (#1235 / TRK-349).
 
     revoked.txt has two independently-implemented readers: the gateway Lua
-    filter (enforcement) and the ADR-028 reconciler (detection). They must
+    filter (enforcement) and the ADR-406 reconciler (detection). They must
     accept exactly the same lines as token ids, or the same file can mean
-    different things to each end and ADR-028's detection argument collapses.
+    different things to each end and ADR-406's detection argument collapses.
     This scenario feeds the SAME bytes to both — the real LuaJIT filter
     running in Envoy, and the real reconciler parser.
 
@@ -437,7 +437,7 @@ def test_s11_legal_revoked_set_parses_identically_on_both_ends(gateway_url,
 
 def test_s12_missing_revoked_file_keeps_the_last_loaded_set(gateway_url,
                                                             signer):
-    """S12 — the revoked file disappears (#996, ADR-028 §相鄰破口).
+    """S12 — the revoked file disappears (#996, ADR-406 §相鄰破口).
 
     Deleting or unmounting the projected key is the documented way to
     un-revoke tokens. Under the chart default `revokedSet.onMissing: keep` the

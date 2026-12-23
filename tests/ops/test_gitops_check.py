@@ -795,7 +795,7 @@ class TestMainLocal:
 
     @patch("gitops_check.check_local")
     def test_no_parse_tree_under_json_is_rc_2_with_the_report(self, mock_check_local, capsys, listed_dir):
-        """ADR-036 step 4: no usable parse-tree is a caller error — the exit
+        """ADR-203 step 4: no usable parse-tree is a caller error — the exit
         is 2. #3617: under --json stdout stays empty (it used to be a report
         whose one check said `da_guard_failed`); the cause is on stderr."""
         mock_check_local.side_effect = gc.ParseTreeError("no da-guard")
@@ -946,7 +946,7 @@ class TestErrorRecovery:
         assert result.status == "pass"
 
     def test_local_names_a_file_parse_tree_cannot_read(self, config_dir):
-        """ADR-036 step 4 (#2906): the tree is listed and read by `da-guard
+        """ADR-203 step 4 (#2906): the tree is listed and read by `da-guard
         parse-tree`, so a file it cannot read — at any depth, here one that
         is not UTF-8 — is named (by the shared refusal, #3206), never skipped."""
         with open(os.path.join(config_dir, "_defaults.yaml"), "w", encoding="utf-8") as f:

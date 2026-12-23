@@ -1,5 +1,5 @@
 /**
- * Build-time Tailwind CSS for the portal (ADR-015).
+ * Build-time Tailwind CSS for the portal (ADR-500).
  *
  * The CSS is generated from exactly the files esbuild bundled (the metafile
  * inputs), run through autoprefixer, and checked before it is written:
@@ -64,7 +64,7 @@ export function noCssReason(cls) {
   // baseline is regenerated -- where classAttributeTokens() reads it: a class
   // attribute's literal or a variable it follows. It does not read
   // createElement props, spread props, DOM writes or other-named props
-  // (ADR-015, known limits).
+  // (ADR-500, known limits).
   return null;
 }
 
@@ -373,7 +373,7 @@ export function measure(css, sources, { shellCss = '', root = '' } = {}) {
   if (css.includes(':not(*)')) {
     const rules = [];
     postcss.parse(css).walkRules((r) => { if (r.selector.includes(':not(*)')) rules.push(r.selector); });
-    errors.push(`the CSS has ${rules.length} :not(*) rule(s): a dark: class reached the source (ADR-015): ${rules.slice(0, 5).join(', ')}`);
+    errors.push(`the CSS has ${rules.length} :not(*) rule(s): a dark: class reached the source (ADR-500): ${rules.slice(0, 5).join(', ')}`);
   }
   const generated = cssClasses(css);
   if (generated.size === 0) errors.push('the generated CSS defines no class at all');
@@ -450,7 +450,7 @@ export function compareBaseline(m, baseline) {
 export function baselineOf(m) {
   const sortObj = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
   return {
-    _comment: 'Written by `node build.mjs --tailwind-baseline` (tools/portal). Per bundled file: classes in className with no CSS (each needs a reason in tailwind-build.mjs noCssReason()), and className expressions the check cannot follow. Counts may only go down. ADR-015.',
+    _comment: 'Written by `node build.mjs --tailwind-baseline` (tools/portal). Per bundled file: classes in className with no CSS (each needs a reason in tailwind-build.mjs noCssReason()), and className expressions the check cannot follow. Counts may only go down. ADR-500.',
     noCss: sortObj(Object.fromEntries(Object.entries(m.noCss).map(([f, c]) => [f, sortObj(c)]))),
     unresolved: sortObj(m.unresolved),
   };

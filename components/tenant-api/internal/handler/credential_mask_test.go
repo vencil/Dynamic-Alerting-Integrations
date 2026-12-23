@@ -316,7 +316,7 @@ func TestCredentialMask_HTTPConfigMaskedWhole(t *testing.T) {
 
 // A yaml.v3 type error quotes the value it could not decode, and that value
 // can be a credential: the viewer got a fixed text instead of the 500's
-// message. Since ADR-036 step 6 (#3206) parse-tree refuses `!!int <text>`
+// message. Since ADR-203 step 6 (#3206) parse-tree refuses `!!int <text>`
 // (decode_error) before either decode, so the root file is dropped and
 // /effective answers 200 for both readers, quoting the value to neither.
 func TestCredentialMask_EffectiveDecodeErrorText(t *testing.T) {

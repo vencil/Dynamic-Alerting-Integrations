@@ -37,7 +37,7 @@ global:
   scrape_interval: 15s
   external_labels:
     cluster: "edge-asia-prod"    # 唯一識別
-    da_cluster: "edge-asia-prod" # 平台用的叢集身分（ADR-004），與 cluster 同值
+    da_cluster: "edge-asia-prod" # 平台用的叢集身分（ADR-401），與 cluster 同值
 ```
 
 **1.2 Tenant 標籤注入**（選擇一種模式）
@@ -121,6 +121,6 @@ da-tools diagnose db-a --prometheus http://central-prometheus:9090
 | 資源 | 相關性 |
 |------|--------|
 | [Federation Integration Guide](../integration/federation-integration.md) | ⭐⭐⭐ |
-| [ADR-004 Federation 中央 Exporter 優先](../adr/004-federation-central-exporter-first.md) | ⭐⭐ |
+| [ADR-401 Federation 中央 Exporter 優先](../adr/401-multi-cluster-deployment.md) | ⭐⭐ |
 | [驗證場景與平台行為](verified-scenarios.md) | ⭐⭐ |
 | [Shadow Monitoring 切換工作流](shadow-monitoring-cutover.md) | ⭐⭐ |

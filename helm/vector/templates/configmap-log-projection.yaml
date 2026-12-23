@@ -1,5 +1,5 @@
 {{- /*
-The tenant projection config (ADR-021 §平台副本與租戶副本): written by the
+The tenant projection config (ADR-405 §平台副本與租戶副本): written by the
 log-projection generator (deployment-log-projection.yaml), mounted by every
 Vector pod as a directory (daemonset.yaml).
 

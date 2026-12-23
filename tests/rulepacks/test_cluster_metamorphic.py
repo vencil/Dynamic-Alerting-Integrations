@@ -1,4 +1,4 @@
-"""Every rule-pack promtool test, replayed with a cluster label (#4097, ADR-004).
+"""Every rule-pack promtool test, replayed with a cluster label (#4097, ADR-401).
 
 The rule packs keep `da_cluster` wherever they keep an identity label
 (scripts/tools/lint/check_cluster_identity.py reads that off the expressions).

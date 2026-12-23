@@ -37,7 +37,7 @@ FILES = [REPO / "scripts" / "tools" / "_lib_validation.py",
 
 _ARGV = "a command-line argument of the tool, not a conf.d value"
 _POLICY = ("the deployment --policy file (kept outside the tenant repository, "
-           "ADR-036 §5), not a conf.d value")
+           "ADR-203 §5), not a conf.d value")
 _SCHEMA = "the tenant-config schema shipped with the tool, not a conf.d value"
 
 #: (file name, enclosing function, kind, expression) → why it may be quoted.
@@ -87,7 +87,7 @@ ALLOWED: dict[tuple[str, str, str, str], str] = {
     ("_grar_render.py", "stale_alert_source_findings", "!r", "safe_label(receiver)"):
         "a receiver name (generated, or the operator's --base-config), never a field value",
     ("_grar_render.py", "custom_firehose_findings", "!r", "safe_label(u.tenant)"):
-        "a tenant id, a key (ADR-035 DNS-1123 label)",
+        "a tenant id, a key (ADR-202 DNS-1123 label)",
     ("_grar_render.py", "custom_firehose_findings", "!r", "CUSTOM_FIREHOSE_RECEIVER"):
         "a constant of the generator",
     ("_grar_render.py", "watchdog_receiver_findings", "!r", "WATCHDOG_RECEIVER"):

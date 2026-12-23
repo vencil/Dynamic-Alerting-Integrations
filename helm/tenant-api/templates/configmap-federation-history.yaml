@@ -17,7 +17,7 @@
 #
 # It is not evidence of a revocation — the same writer owns the revoked set —
 # and it lives apart from the token store so its size can never push
-# store.json toward the ConfigMap ceiling (ADR-028).
+# store.json toward the ConfigMap ceiling (ADR-406).
 apiVersion: v1
 kind: ConfigMap
 metadata:

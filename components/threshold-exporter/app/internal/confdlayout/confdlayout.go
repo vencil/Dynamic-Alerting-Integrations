@@ -3,7 +3,7 @@
 // policy file (IsDomainPolicyFile).
 //
 // It reads no file. It was in pkg/routingpolicy and moved
-// out before ADR-036 step 3 deleted that package with its PyYAML
+// out before ADR-203 step 3 deleted that package with its PyYAML
 // imitation, so it outlived it.
 //
 // Why not pkg/confdname: that package is restricted to the

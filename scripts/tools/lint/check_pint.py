@@ -25,7 +25,7 @@ widening the include alone is a no-op):
 
 * ``rule-packs/rule-pack-*.yaml`` — every rule-pack source, the platform
   self-monitoring pack (``rule-pack-platform.yaml``, #1595 D1a) included: the
-  ADR-025 guardian (``Watchdog`` + ``AlertmanagerWebhookNotificationsFailing``)
+  ADR-106 guardian (``Watchdog`` + ``AlertmanagerWebhookNotificationsFailing``)
   is linted in its source form.
 * ``tests/rulepacks/*.rules.yaml`` — the bare-rules promtool targets that are
   not rule packs.

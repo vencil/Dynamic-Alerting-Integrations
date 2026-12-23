@@ -31,7 +31,7 @@ func parseForwardedGroups(raw string) []string {
 }
 
 // withPrincipal stores the caller in ctx. Only ResolveIdentity and the dev
-// bypass call it (ADR-027 §2).
+// bypass call it (ADR-305 §2).
 func withPrincipal(ctx context.Context, p *VerifiedPrincipal) context.Context {
 	return context.WithValue(ctx, keyPrincipal, p)
 }
@@ -48,7 +48,7 @@ func RequestEmail(r interface{ Context() context.Context }) string {
 // RequestPrincipal returns the caller ResolveIdentity (or the dev bypass)
 // attached, or nil when there is none — on the TCP listener there never is.
 // It is set before the RBAC gate runs, so the rate limiter and the request
-// log read it too (ADR-027 §2).
+// log read it too (ADR-305 §2).
 func RequestPrincipal(r interface{ Context() context.Context }) *VerifiedPrincipal {
 	v, _ := r.Context().Value(keyPrincipal).(*VerifiedPrincipal)
 	return v

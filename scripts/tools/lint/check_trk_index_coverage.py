@@ -4,7 +4,7 @@
 Why this exists
 ---------------
 `docs/internal/planning-id-mapping.md` 是 `AGENTS.md` 指定的 Planning / Tracking
-ID **對照 SSOT**，[ADR-019](../../../docs/adr/019-planning-ssot.md) 把 `TRK-NNN`
+ID **對照 SSOT**，[ADR-501](../../../docs/adr/501-one-source-for-planning-items.md) 把 `TRK-NNN`
 定為唯一新進入點。但表上有洞而號碼在外面被用，會有三個直接後果
 （[#1627](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1627)）：
 
@@ -53,7 +53,7 @@ GitHub 的 search API 對本 token 回 403 ⇒ 改用列 issue 再本地過濾�
 出現在 issue／PR 標題上——那一面才是偵測器。
 
 ⛔ 只認**三位數**號碼是刻意的，不是遺漏：表凍結在 TRK-392，新條目改用
-``TRK-<issue 號>``（ADR-019，#2106），那些號碼本身就指向 issue、不需要登記。所以
+``TRK-<issue 號>``（ADR-501，#2106），那些號碼本身就指向 issue、不需要登記。所以
 表上沒有的三位數新號＝有人照舊看表手配號，正是要擋的東西；表上出現凍結時
 沒有的號碼（TRK-392 以後、四位數、或補 legacy 區段的洞）同樣算違規（手配號的
 人會順手補列，讓自己的引用「在表上」）。
@@ -125,7 +125,7 @@ class TitlesTruncated(RuntimeError):
 
 
 _MAX_PAGES = 40
-# 表凍結時的號碼（ADR-019，#2106）：之後只許少、不許多。新條目用 TRK-<issue 號>，
+# 表凍結時的號碼（ADR-501，#2106）：之後只許少、不許多。新條目用 TRK-<issue 號>，
 # 不再登記。⛔ 用集合不用上限：legacy 區段有洞，「補洞」一樣是照舊手配號。
 _FROZEN = "001-018,101,103-104,201-203,205-212,216-222,224,226,228-240,242,300-392"
 _FROZEN_SET = frozenset(

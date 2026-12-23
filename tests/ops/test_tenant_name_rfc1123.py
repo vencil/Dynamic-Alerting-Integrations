@@ -23,7 +23,7 @@ disagreement someone has to bisect. `test_the_three_copies_agree_on_every_probe`
 is the same fact stated once more as an equality so a probe added to only one
 face is still checked across copies.
 
-ADR-035: the three are no longer copies. Each calls
+ADR-202: the three are no longer copies. Each calls
 `_lib_validation.is_valid_tenant_id`, which reads the one rule (the
 tenant-config schema's `definitions.tenantId`, a DNS-1123 label); the matrix
 now pins that every face still answers by that rule, the shared function

@@ -92,7 +92,7 @@ class TestReceiverSlots:
         assert [r.receiver_type for r in report.receivers] == ["webhook", "slack", "pagerduty"]
 
     def test_routes_receivers_follow_overrides(self):
-        """ADR-007 `routes` 排在 overrides 之後（#2245）；產生器不產出的項目照列、不測。"""
+        """ADR-104 `routes` 排在 overrides 之後（#2245）；產生器不產出的項目照列、不測。"""
         config = {
             "_routing": {
                 "receiver": {"type": "webhook", "url": "https://main.example.com"},

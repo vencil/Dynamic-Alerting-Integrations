@@ -1,6 +1,6 @@
 """Request checks, result frames and the parse-cache store of generator_service.
 
-``generator_service`` (#2901, ADR-036 §3): the validate request's checks, the
+``generator_service`` (#2901, ADR-203 §3): the validate request's checks, the
 frames the judgement process sends back, and the store of parse results.
 
 Standard library only. Nothing here parses conf.d content: the request
@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 #: The reasons a judgement can be refused for — "reject this one write", never
-#: "the container is unusable" (ADR-036 §3).
+#: "the container is unusable" (ADR-203 §3).
 REJECT_REASONS = ("deadline", "memory", "incomplete", "git_read", "busy",
                   # #4570: a pass asked to render (``render: true``) whose
                   # render config the split refuses, or whose tree cannot ship
@@ -372,7 +372,7 @@ def judgement_seconds(deadline_ms: int, max_seconds: float,
                       reserve_seconds: float) -> float:
     """min(*max_seconds*, *deadline_ms* − *reserve_seconds*), in seconds:
     the time the container may spend on one request, queueing included
-    (ADR-036 §3). ≤ 0 means refuse at once."""
+    (ADR-203 §3). ≤ 0 means refuse at once."""
     return min(max_seconds, deadline_ms / 1000.0 - reserve_seconds)
 
 
@@ -520,7 +520,7 @@ class CacheStore:
 
     Every entry whose content is in the latest base tree (:meth:`set_pinned`) is
     kept; the others together may use at most *unpinned_limit* bytes, the
-    least recently used going first (ADR-036 §3 淘汰).
+    least recently used going first (ADR-203 §3 淘汰).
     """
 
     def __init__(self, unpinned_limit: int) -> None:

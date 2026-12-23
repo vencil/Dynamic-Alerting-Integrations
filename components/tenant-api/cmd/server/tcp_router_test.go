@@ -1,6 +1,6 @@
 package main
 
-// ADR-027 §9 item 1: the TCP listener registers only /health, /ready and
+// ADR-305 §9 item 1: the TCP listener registers only /health, /ready and
 // /metrics (matched exactly), answers every other path 404, and answers a
 // request carrying any identity header 400.
 
@@ -49,7 +49,7 @@ func serveTCP(t *testing.T, r http.Handler, method, path string, hdr map[string]
 	return w.Code
 }
 
-// adr-check: ADR-027/9.1a
+// adr-check: ADR-305/9.1a
 func TestTCPRouter_RegistersOnlyTheProbeRoutes(t *testing.T) {
 	t.Parallel()
 	var got []string
@@ -62,11 +62,11 @@ func TestTCPRouter_RegistersOnlyTheProbeRoutes(t *testing.T) {
 	sort.Strings(got)
 	want := []string{"GET /health", "GET /metrics", "GET /ready"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("TCP routes = %v, want exactly %v (ADR-027 §3)", got, want)
+		t.Errorf("TCP routes = %v, want exactly %v (ADR-305 §3)", got, want)
 	}
 }
 
-// adr-check: ADR-027/9.1b
+// adr-check: ADR-305/9.1b
 func TestTCPRouter_EverythingElseIs404(t *testing.T) {
 	t.Parallel()
 	r := newTCPRouter(t)
@@ -83,7 +83,7 @@ func TestTCPRouter_EverythingElseIs404(t *testing.T) {
 	}
 }
 
-// adr-check: ADR-027/9.1c
+// adr-check: ADR-305/9.1c
 func TestTCPRouter_IdentityHeaderIs400(t *testing.T) {
 	t.Parallel()
 	r := newTCPRouter(t)
@@ -114,7 +114,7 @@ func TestIdentityHeaderNames(t *testing.T) {
 	}
 }
 
-// adr-check: ADR-027/9.3d
+// adr-check: ADR-305/9.3d
 func TestCheckIdentityPlaneFlags(t *testing.T) {
 	t.Parallel()
 	if err := checkIdentityPlaneFlags("/run/ta-human/human.sock", "/etc/oauth2-proxy/oauth2-proxy.yaml"); err != nil {

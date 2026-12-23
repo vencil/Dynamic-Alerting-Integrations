@@ -154,7 +154,7 @@ def test_load_glossary_internal_regex_works(glossary):
 # ============================================================
 
 @pytest.mark.parametrize("token,safe", [
-    ("ADR-024", True),
+    ("ADR-105", True),
     ("TRK-301", True),
     ("CVE-2024-1234", True),
     ("SHA-256", True),
@@ -195,7 +195,7 @@ def test_scan_line_approved_passes():
 
 def test_scan_line_safe_token_not_unregistered():
     internal = _internal(["TD-{N}"])
-    hits, unreg = mod.scan_line("see ADR-019 and TRK-301 and CVE-2024-1", internal, set())
+    hits, unreg = mod.scan_line("see ADR-501 and TRK-301 and CVE-2024-1", internal, set())
     assert hits == []
     assert unreg == []  # all three are built-in safe identifiers
 

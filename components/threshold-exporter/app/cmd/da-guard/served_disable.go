@@ -1,6 +1,6 @@
 package main
 
-// served_disable.go — served-values --disable-effects (ADR-038 §8):
+// served_disable.go — served-values --disable-effects (ADR-205 §8):
 // for every key a tenant switches off (`disable`, in any part of the day),
 // whether switching it off changes the user_threshold rows /metrics serves.
 // A `_` key the reserved-key registry lists is left out (registeredReserved).
@@ -338,7 +338,7 @@ func withoutDisables(cfg *config.ThresholdConfig, set []tenantKey) *config.Thres
 }
 
 // cutReading is what /metrics serves in one part of the day: per tenant, the
-// rows it keeps (a row the collector drops is not served: ADR-038 §8
+// rows it keeps (a row the collector drops is not served: ADR-205 §8
 // compares what is served), and the series of each kept key. failed: the
 // Gather fails, nothing is served for anyone.
 type cutReading struct {

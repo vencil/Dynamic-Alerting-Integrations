@@ -929,7 +929,7 @@ def test_collect_single_file():
 #
 # Regression for the latent CI conflict found while reviewing #819: the policy
 # denies predict_linear + ranges >1h for tenant raw rules, but the forecast
-# recipe (ADR-024 §3) legitimately compiles to predict_linear with a
+# recipe (ADR-105 §3) legitimately compiles to predict_linear with a
 # platform-derived lookback of up to FORECAST_MAX_LOOKBACK (the compiled-pack override's max_range_duration) inside the GENERATED
 # rule-packs/rule-pack-custom-alerts.yaml. The `file_overrides` exemption must
 # let the compiled forecast shape through while keeping every other check live.
@@ -1835,7 +1835,7 @@ def _alert(expr, tenant="db-a"):
      "writes namespace"),
     ('mysql_up{tenant="db-a"} * on(tenant) group_left(namespace) kube_pod_info{namespace="db-a", tenant=""}',
      "writes namespace"),
-    # partition_tenant (ADR-040) is a label-flow alias, not a pin alias: the
+    # partition_tenant (ADR-110) is a label-flow alias, not a pin alias: the
     # platform pack copies it into tenant, so a tenant's rule writing it is
     # guarded the same way
     ('label_replace(mysql_up{tenant="db-a"}, "partition_tenant", "db-b", "", "")',

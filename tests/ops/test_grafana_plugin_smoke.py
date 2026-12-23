@@ -33,7 +33,7 @@ SCRIPT = "scripts/ops/grafana_plugin_smoke.py"
 
 @pytest.fixture(autouse=True)
 def _crdecode(da_crdecode_env):
-    """Discovery reads k8s/ through da-crdecode (ADR-036 §12)."""
+    """Discovery reads k8s/ through da-crdecode (ADR-203 §12)."""
 
 
 def _manifest(tmp: Path, env: list[dict], image: str = "grafana/grafana:12.4.16@sha256:" + "0" * 64) -> Path:

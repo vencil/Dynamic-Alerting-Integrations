@@ -513,7 +513,7 @@ func (f *flowReader) binaryCarries(n *parser.BinaryExpr) flow {
 // whose every "one" series carries it. Then the copied value is a series' of
 // the same <label> value as the series it lands on — no series of another
 // tenant can be the match, the #4098 concern — so what the alias holds is
-// the "one" side's to judge (ADR-040: the owner's own declaration hands its
+// the "one" side's to judge (ADR-110: the owner's own declaration hands its
 // partition to partition_tenant, matched on(tenant, db_name, tablespace)).
 //
 // Only partitionTenantLabel: the rows declare it and nothing else (a
@@ -522,7 +522,7 @@ func (f *flowReader) binaryCarries(n *parser.BinaryExpr) flow {
 // declarations (partitionOwnerMetric): matched on(tenant) alone, a series of
 // the same tenant could still carry any value in the alias — a tenant
 // exporter's own `partition_tenant` label would re-address its alerts to
-// another tenant (the #4098 pattern, ADR-040 review).
+// another tenant (the #4098 pattern, ADR-110 review).
 func (f *flowReader) sameRootMatch(m *parser.VectorMatching, one parser.Expr) bool {
 	r := f.root()
 	if !f.declares() || !m.On || !slices.Contains(m.MatchingLabels, r.label) {
@@ -535,13 +535,13 @@ func (f *flowReader) sameRootMatch(m *parser.VectorMatching, one parser.Expr) bo
 }
 
 // partitionOwnerMetric is the series threshold-exporter serves per
-// `_partition_owners` entry (ADR-040): the only "one" side whose alias
+// `_partition_owners` entry (ADR-110): the only "one" side whose alias
 // sameRootMatch takes as the request's label.
 const partitionOwnerMetric = "da_partition_owner"
 
 // partitionTenantLabel is the label of partitionOwnerMetric holding the
 // tenant a declaration hands its partition to. It is the one alias trusted
-// only through the declaration (ADR-040 review): the reader judging it
+// only through the declaration (ADR-110 review): the reader judging it
 // takes no raw metric but partitionOwnerMetric to carry it (a tenant
 // exporter's own partition_tenant is whatever that exporter writes), no
 // synthesised series (absent, a label_replace / label_join into it), and

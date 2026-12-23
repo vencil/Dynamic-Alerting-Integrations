@@ -13,7 +13,7 @@ saved views, recipe preview, federation tokens) show their offline state.
 **The portal that needs a login is not this chart.** It runs inside the
 tenant-api pod, behind tenant-api's oauth2-proxy, which routes `/api/` to
 tenant-api and everything else to the portal container
-([ADR-027 §5](../../docs/adr/027-tenant-api-caller-identity.md)). Install
+([ADR-305 §5](../../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)). Install
 [`helm/tenant-api`](../tenant-api/) for that, with its `ingress.enabled=true`
 (its oauth2-proxy is always on): its Ingress is the only way in. That
 deployment then has one oauth2-proxy, one Ingress and one session cookie.
@@ -144,7 +144,7 @@ live tenants.
 
 ## Reference
 
-- [ADR-027: tenant-api caller identity](../../docs/adr/027-tenant-api-caller-identity.md)
+- [ADR-305: tenant-api caller identity](../../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)
 - [nginx Documentation](https://nginx.org/en/docs/)
 - [Dynamic Alerting Architecture](../../docs/architecture-and-design.md)
 

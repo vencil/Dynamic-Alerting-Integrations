@@ -17,7 +17,7 @@ import (
 )
 
 // `da-read alertmanager`: the config as Alertmanager loads it, keeping only
-// the keys the text writes (ADR-036 §12).
+// the keys the text writes (ADR-203 §12).
 //
 // The file goes to config.Load — Alertmanager's own loader: a strict yaml.v2
 // decode into typed structs, defaults filled in, the checks — and the

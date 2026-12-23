@@ -1,6 +1,6 @@
 package gitops
 
-// The generator's verdict on a write (ADR-036 §4, #2903).
+// The generator's verdict on a write (ADR-203 §4, #2903).
 //
 // Every Writer path that changes a conf.d file's content asks a
 // WriteValidator before it commits: under the writer lock, with the full
@@ -54,7 +54,7 @@ type ProposedFile struct {
 // WriteValidator judges the conf.d tree at base with files written over it.
 // A nil error lets the write commit those exact bytes; any error refuses it,
 // and is returned to the Writer's caller unchanged. With a nil error it may
-// return a Judgement: the key verdict on the write (ADR-038 §5,
+// return a Judgement: the key verdict on the write (ADR-205 §5,
 // key_verdict.go), on which the Writer may still refuse it
 // (keyVerdictRefusal), and the split of the judged tree the write commits
 // with it (#4570, rendered_split.go). A nil Judgement, or nil fields, is
@@ -210,7 +210,7 @@ func (w *Writer) validateStaging(ctx context.Context, st *stagingTree, base stri
 // ErrContentNormalized is what a write is refused with (errors.Is) when git
 // would commit other bytes than the ones the generator judged: a
 // .gitattributes rule (eol, text, a clean filter…) rewrote a file as it was
-// staged (ADR-036 §4 "驗的和寫的必須是同一份"). Nothing is committed. A
+// staged (ADR-203 §4 "驗的和寫的必須是同一份"). Nothing is committed. A
 // validator that implements NormalizationRefuser answers it in its own
 // terms instead; this is the fallback.
 var ErrContentNormalized = errors.New("git attributes would commit other bytes than the ones the generator judged")

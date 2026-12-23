@@ -14,7 +14,7 @@
 # Run:  bash tests/manual/rulepack-e2e/run.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CLUSTER="${KIND_CLUSTER:-adr024-e2e}"
+CLUSTER="${KIND_CLUSTER:-adr102-e2e}"
 PF_PORT="${PF_PORT:-18080}"
 ALLOWLIST='--metric-labels-allowlist=pods=[app.kubernetes.io/version]'
 

@@ -26,7 +26,7 @@ make portal-build-watch
 make test-portal
 ```
 
-`make portal-build` 也產生 `docs/assets/dist/tailwind.css`，並檢查交給 `className` 的 class 都有 CSS（[ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。追不到的值與沒有 CSS 的 class 逐檔記在 `tailwind-baseline.json`、只能減少；計數降了、build 要你調低 baseline 時，跑 `cd tools/portal && node build.mjs --tailwind-baseline`。watch 模式下檢查失敗只印錯誤，dist 裡留著上一次的 CSS。元件旁同名的 `.css`（`Foo.jsx` → `Foo.css`）會接在 `tailwind.css` 後面；它不是 import，watch 模式不會因為只改它而重建，改了要重 build。
+`make portal-build` 也產生 `docs/assets/dist/tailwind.css`，並檢查交給 `className` 的 class 都有 CSS（[ADR-500](../../docs/adr/500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md)）。追不到的值與沒有 CSS 的 class 逐檔記在 `tailwind-baseline.json`、只能減少；計數降了、build 要你調低 baseline 時，跑 `cd tools/portal && node build.mjs --tailwind-baseline`。watch 模式下檢查失敗只印錯誤，dist 裡留著上一次的 CSS。元件旁同名的 `.css`（`Foo.jsx` → `Foo.css`）會接在 `tailwind.css` 後面；它不是 import，watch 模式不會因為只改它而重建，改了要重 build。
 
 source map（`*.js.map`）只有 watch 模式與 `node build.mjs --sourcemap` 會產生。da-portal 映像與 Pages 部署出貨的是 `npm run build`（`make portal-build` 跑的也是它），不寫 map，也會清掉 watch 留下的舊 map。要除錯某個已出貨的版本，checkout 它的 tag 後跑 `cd tools/portal && npm ci && node build.mjs --sourcemap`（這個旗標從 #4868 起才有；更早的版本出貨時本來就附 map）：map 另存、不在 bundle 裡留 `sourceMappingURL`，.js 除了 chunk 檔名的 8 碼雜湊外與出貨版相同，出貨版堆疊的行列號可直接對照，map 要在 DevTools 手動載入。Portal Tests 在 build 後以 `tests/shared/test_portal_no_source_maps.py` 檢查產物裡沒有 map 檔、也沒有 `sourceMappingURL`（[#4868](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4868)）。
 

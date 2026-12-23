@@ -11,7 +11,7 @@ merge-tagged `tenants` items (the generator reads those as source text),
 refused `require_critical_escalation` values wherever written (in place
 under constraints included: hub #2486 PR-7c round 2, B1), and repeated keys
 where no policy reader looks. Rows with nothing enforced are thinned to one
-in four. Each row holds what the route generator's reader before ADR-036 step 4
+in four. Each row holds what the route generator's reader before ADR-203 step 4
 (`_parse_config_files` over PyYAML with keys as their source text; the
 generator itself reads `da-guard parse-tree` since then) made of it — ⛔ a
 HISTORICAL verdict, FROZEN (see "The `pyyaml` column" below): `unusable` (the file or its
@@ -48,7 +48,7 @@ read and yaml.v3 can. Their verdicts were measured
 like any other row's, and Go skips none of them (`nonspecific_tag` marks
 the rows that carry the non-specific tag `!` on a quoted scalar, which PyYAML
 reads as if plain and yaml.v3 drops — #2730 §6). The shapes also
-hold the divergences #2759 lists as Go-looser that no row measured before (ADR-036
+hold the divergences #2759 lists as Go-looser that no row measured before (ADR-203
 step 2): a nesting depth of 600 (A), `!!set` at domain_policies / a domain
 / constraints (F), a merge value holding a mapping with a collection key, in
 each spelling (K1), and a UTF-8 BOM in a comment straddling byte 512 (N),
@@ -62,7 +62,7 @@ findings for the file (kind, policy, field), taken from the structured
 findings load_tenant_tree returns — the verdict alone (what it enforces)
 cannot tell a blocked file from one that enforces nothing.
 
-No Go reader's verdict on these rows is recorded any more (ADR-036 step 3
+No Go reader's verdict on these rows is recorded any more (ADR-203 step 3
 deleted that half with the reader-divergence catalog). The rows are still
 read by parse-tree's fixed corpus: tests/shared/parse_tree_corpus.json lists
 every row by `id` under `merge_key_rows`, and
@@ -70,7 +70,7 @@ components/threshold-exporter/app/pkg/parsetree/corpus_test.go
 categorises each one.
 
 The `pyyaml` column (and `pyyaml_strict_blocks`). The reader that measured
-it was deleted in ADR-036 §7 step 13 (#3206), so the column can no longer
+it was deleted in ADR-203 §7 step 13 (#3206), so the column can no longer
 be recomputed: it is a fact about a reader that no longer exists. The
 values committed then are pinned by digest (`FROZEN_PYYAML`). Allowed
 values: `"unusable"`, a mapping of enforced domains (the shape above), or
@@ -106,7 +106,7 @@ DOCS = 500
 NOT_MEASURED = "n/a"
 #: (number of rows, sha256 of their (id, pyyaml, pyyaml_strict_blocks)) of the
 #: rows that carry a frozen verdict, as committed when the reader that
-#: measured them was deleted (ADR-036 §7 step 13, #3206). A changed verdict,
+#: measured them was deleted (ADR-203 §7 step 13, #3206). A changed verdict,
 #: a verdict given to a new row, or a frozen row dropped turns this red.
 FROZEN_PYYAML = (1586, "1719e221bc743d132d8fc4a8738f4bcc5d3bb4ddf930eaa1749e6045dce93835")
 
@@ -116,7 +116,7 @@ LEVEL_KEYS = (("domain_policies",), ("fin", "ops"), ("tenants", "constraints"),
               ("forbidden_receiver_types",))
 RECEIVER_LISTS = ("[slack]", "[email]", "[slack, email]")
 # Tenant ids a `tenants:` list may hold besides t1 / t2 ("full" documents):
-# the generator's reader before ADR-036 step 4 read a `tenants` list's scalar
+# the generator's reader before ADR-203 step 4 read a `tenants` list's scalar
 # items as their source text (a loader deleted in step 13), so a merge-tagged
 # item is a tenant id there — unless the list is also built as a value
 # elsewhere (written in x-lists, aliased from x-use), where PyYAML has no
@@ -688,7 +688,7 @@ def _e_reader_stricter() -> list[str]:
 def _known_stricter_2759() -> list[str]:
     """Known stricter (#2759): the generator reads these.
 
-    The Go reader that refused them was deleted (ADR-036 step 3, #2905):
+    The Go reader that refused them was deleted (ADR-203 step 3, #2905):
     hand-modelling how PyYAML builds `!!omap` / `!!pairs` items kept opening
     new divergences, so these rows pin what the generator reads (#2759).
     """
@@ -1016,7 +1016,7 @@ def _fuzz_looser_only() -> list[str]:
     return out
 
 
-# --- #2759's Go-looser classes (ADR-036 step 2) -------------------------------
+# --- #2759's Go-looser classes (ADR-203 step 2) -------------------------------
 #
 # Measured on main (2026-10-09) and listed in #2759 as Go reading what the
 # generator drops or missing what it enforces; no row held them before. Each
@@ -1189,10 +1189,10 @@ def _rows(committed: dict) -> list[dict]:
 
 def _render(rows: list[dict], committed: dict) -> str:
     comment = [
-        "What the route generator's reader before ADR-036 step 4 (_parse_config_files,",
+        "What the route generator's reader before ADR-203 step 4 (_parse_config_files,",
         "PyYAML) made of `_domain_policy.yaml` documents built around YAML merge",
         "keys (#2677). ⛔ `pyyaml` / `pyyaml_strict_blocks` are HISTORICAL and",
-        "FROZEN: that reader was deleted in ADR-036 §7 step 13 (#3206); the values",
+        "FROZEN: that reader was deleted in ADR-203 §7 step 13 (#3206); the values",
         "are pinned by digest, and a row added since writes `pyyaml: \"n/a\"`.",
         "GENERATED by tests/shared/test_merge_key_policy_corpus.py",
         "from a fixed seed — regenerate with REGEN_MERGE_KEY_CORPUS=1; never",

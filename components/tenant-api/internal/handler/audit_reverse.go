@@ -1,6 +1,6 @@
 package handler
 
-// Reverse access-report endpoint (ADR-027 §7):
+// Reverse access-report endpoint (ADR-305 §7):
 //
 //	GET /api/v1/audit/tenants/{id}/access-report?include=org_values&view=redacted
 //
@@ -120,7 +120,7 @@ func GetTenantAccessReport(d *Deps) http.HandlerFunc {
 		orgs, known, tenantOrgsHash := d.TenantOrg.OrgsForTenantAnchored(id)
 
 		// 5. Build → project → meta-audit → serialize. DevBypassActive is the
-		// live ADR-022 runtime gauge (this package's atomic, set at startup),
+		// live ADR-303 runtime gauge (this package's atomic, set at startup),
 		// injected per call so the report's completeness section stays
 		// runtime-fresh (round-1 C7).
 		rep := d.RBAC.ReverseAccessReport(id, orgs, known, tenantOrgsHash, rbac.ReverseReportOptions{

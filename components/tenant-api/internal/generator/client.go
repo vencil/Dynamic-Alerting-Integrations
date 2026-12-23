@@ -1,5 +1,5 @@
 // Package generator is tenant-api's side of the generator container
-// (ADR-036 §3–§6, #2903): the `da-tools generator-service` that judges every
+// (ADR-203 §3–§6, #2903): the `da-tools generator-service` that judges every
 // content-changing conf.d write with `generate-routes --validate --strict`,
 // over HTTP/1.1 on a pod-internal Unix socket.
 //
@@ -121,7 +121,7 @@ type Verdict struct {
 	RC        *int         `json:"rc"`
 	Findings  *FindingsDoc `json:"findings"`
 	Validated *Validated   `json:"validated"`
-	// KeyVerdict is the key verdict on a pass (ADR-038 §5); nil
+	// KeyVerdict is the key verdict on a pass (ADR-205 §5); nil
 	// from a service that predates it.
 	KeyVerdict *KeyVerdict `json:"key_verdict"`
 	// Rendered is the split of the judged tree (#4570) on a pass asked to
@@ -319,7 +319,7 @@ type Status struct {
 	// marks an image that gives the key verdict (ReadyForVerdicts).
 	ToolFault json.RawMessage `json:"tool_fault"`
 	// DAGuardAvailable is what an image from the shared key verdict
-	// (ADR-038 §5) up to #3862 sends instead of ToolFault; nil from
+	// (ADR-205 §5) up to #3862 sends instead of ToolFault; nil from
 	// an image older than the key verdict, or from one that sends ToolFault.
 	DAGuardAvailable *bool `json:"da_guard_available"`
 	Ready            bool  `json:"ready"`

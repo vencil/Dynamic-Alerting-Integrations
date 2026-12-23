@@ -9,7 +9,7 @@ After: a non-boolean `enabled` is a configuration error. It is NOT enabled,
 and validate-config's routes row is FAIL. #2906: the generator refuses the
 WHOLE tree on it in every mode (rc 1, nothing written) — it used to print a
 `WARN … skipping` line and render without the NOC route at rc 0 — and a
-quoted `'true'` is refused like any other string (judged by type, ADR-036
+quoted `'true'` is refused like any other string (judged by type, ADR-203
 §2). `true` / `false` (and YAML 1.1's unquoted `yes` / `no`, which PyYAML
 reads as booleans) are unchanged.
 """
@@ -62,7 +62,7 @@ def _gen(config_dir: str, *extra: str) -> subprocess.CompletedProcess:
         capture_output=True, text=True, encoding="utf-8")
 
 
-# ADR-036 step 4 (#2906): an unquoted `yes` / `no` is a string to yaml.v3.
+# ADR-203 step 4 (#2906): an unquoted `yes` / `no` is a string to yaml.v3.
 _NOT_BOOL = ["n", "y", "yes", "no", "'yes'", "'no'", "'true'", "1", "~"]
 _BOOL = [("true", True), ("false", False), ("True", True), ("FALSE", False)]
 

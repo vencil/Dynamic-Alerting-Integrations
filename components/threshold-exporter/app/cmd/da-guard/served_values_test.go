@@ -1172,7 +1172,7 @@ func TestServedValues_DroppedIsAnEmptyObjectWhenNothingIsDropped(t *testing.T) {
 // --- strings JSON cannot carry ----------------------------------------------------
 
 // A tenant id or key that is not valid UTF-8 would reach JSON as U+FFFD, so
-// two distinct keys could come out as one. Since ADR-036 step 6 the
+// two distinct keys could come out as one. Since ADR-203 step 6 the
 // only way to spell such a string inside a file is `!!binary`, which makes
 // parse-tree refuse that file (tag_not_allowed): the exporter drops the file
 // before any string of it is read, so it is exit 3 naming the file, not the
@@ -1303,7 +1303,7 @@ func TestServedValues_SameEventReasonText_Serves(t *testing.T) {
 }
 
 // A non-UTF-8 name in optional_overrides reached no output string while no
-// tenant set it, and /metrics served the tree. Since ADR-036 step 6
+// tenant set it, and /metrics served the tree. Since ADR-203 step 6
 // the `!!binary` that spells it makes parse-tree refuse `_defaults.yaml`, so
 // the exporter drops the file (exit 3) — still with no U+FFFD in the output.
 func TestServedValues_NonUTF8DeclaredKeyNobodySets_DropsTheFile(t *testing.T) {
@@ -1360,7 +1360,7 @@ func TestServedValues_NonUTF8ConfigDir_Serves(t *testing.T) {
 }
 
 // TestServedValues_SchemaIsNamed: the document names its shape, so a reader
-// can refuse one it does not know (ADR-037).
+// can refuse one it does not know (ADR-204).
 func TestServedValues_SchemaIsNamed(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := served(t, map[string]string{"t.yaml": "tenants:\n  t:\n    x: 1\n"}, "")
@@ -1370,7 +1370,7 @@ func TestServedValues_SchemaIsNamed(t *testing.T) {
 	}
 }
 
-// TestServedValues_StateFilterSeverityChangeIsVisible is ADR-037's case: a
+// TestServedValues_StateFilterSeverityChangeIsVisible is ADR-204's case: a
 // platform change of nothing but a state filter's severity changes what
 // /metrics serves (user_state_filter{severity}), so it changes this document
 // too — the `_state_<filter>` true/false reading alone stays the same.

@@ -71,7 +71,7 @@ func uniqSorted(in []string) []string {
 
 // listViaHTTP runs GET /api/v1/tenants through the real handler (behind the
 // list route's read gate) as a caller granted read on every tenant — with no
-// rules nothing is visible (ADR-027 §7: there is no open mode).
+// rules nothing is visible (ADR-305 §7: there is no open mode).
 func listViaHTTP(t *testing.T, configDir string) []string {
 	t.Helper()
 	mgr := rbac.NewCandidate(&rbac.RBACConfig{Groups: []rbac.GroupRule{{

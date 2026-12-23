@@ -1,6 +1,6 @@
 package main
 
-// Router construction (ADR-027 §7).
+// Router construction (ADR-305 §7).
 //
 // main() shows the wiring shape (flag-parse → managers → middleware config →
 // buildRouter → servers); the router lives here, where the route-manifest
@@ -28,11 +28,11 @@ type routerDeps struct {
 	RBAC *rbac.Manager // route-level RBAC middleware factory
 
 	// Identity resolves the caller from the identity headers the same pod's
-	// oauth2-proxy injects (ADR-027 §2). This router is served only on the
+	// oauth2-proxy injects (ADR-305 §2). This router is served only on the
 	// UDS listener; the TCP listener has buildTCPRouter.
 	Identity rbac.HeaderResolver
 
-	// dev-auth-bypass (ADR-022, Layer 1 = default off): injects an identity
+	// dev-auth-bypass (ADR-303, Layer 1 = default off): injects an identity
 	// object on this (UDS) router when the request carried none.
 	DevBypass       bool
 	DevBypassEmail  string
@@ -60,20 +60,20 @@ const apiV1Prefix = "/api/v1"
 // Tracker, federation token routes only with a token signer.
 func buildRouter(rd routerDeps) *chi.Mux {
 	r := chi.NewRouter()
-	// ADR-027 §5: every answer — error envelopes included — carries the
+	// ADR-305 §5: every answer — error envelopes included — carries the
 	// security headers the standalone portal's nginx used to add. First, so a
 	// middleware added above the others later cannot answer without them.
 	r.Use(handler.SecurityHeaders)
 	r.Use(handler.RequestID) // #4798: a fresh id, never the caller's
-	// ADR-027 §2: the caller is resolved once, here, from the oauth2-proxy
+	// ADR-305 §2: the caller is resolved once, here, from the oauth2-proxy
 	// headers; everything below — request log, rate limiter, RBAC gate —
-	// reads the principal from the context. The dev bypass (ADR-022) comes
+	// reads the principal from the context. The dev bypass (ADR-303) comes
 	// right after, so its identity is the one they all see.
 	r.Use(rbac.ResolveIdentity(rd.Identity))
 	if rd.DevBypass {
 		r.Use(rbac.DevBypassMiddleware(rd.DevBypassEmail, rd.DevBypassGroups))
 	}
-	// ADR-027: middleware.RealIP is deliberately NOT used. It unconditionally
+	// ADR-305: middleware.RealIP is deliberately NOT used. It unconditionally
 	// overwrites r.RemoteAddr from the client-supplied X-Forwarded-For /
 	// X-Real-IP headers, so anything keyed on RemoteAddr (rate limiting,
 	// audit logs) would be forgeable by any caller. This router is served on

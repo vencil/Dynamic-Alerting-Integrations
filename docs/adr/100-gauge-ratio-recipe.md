@@ -72,7 +72,7 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 
 ## 背景
 
-容量與飽和度的告警，信號多半是兩個 gauge 的比：PVC 的已用與容量、連線池的使用中與上限。平台原本的 recipe 都不合用：`threshold` 只讀一個指標；`ratio` 除的是 counter 的增率；`forecast` 的比值模式預測未來何時越線，不回答「現在是不是已經 90%」。[ADR-024](024-version-aware-threshold-via-dimensional-label.md) §10 原先說磁碟容量可以沿用 `ratio`，那對 gauge 是不會響的告警。
+容量與飽和度的告警，信號多半是兩個 gauge 的比：PVC 的已用與容量、連線池的使用中與上限。平台原本的 recipe 都不合用：`threshold` 只讀一個指標；`ratio` 除的是 counter 的增率；`forecast` 的比值模式預測未來何時越線，不回答「現在是不是已經 90%」。[ADR-105](105-custom-alert-engine.md) §10 原先說磁碟容量可以沿用 `ratio`，那對 gauge 是不會響的告警。
 
 一個租戶通常有好幾個實例（好幾顆 PVC、好幾個 Pod 的連線池），兩種讀法都合理，而且答案相反：
 
@@ -101,15 +101,15 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 |---|---|
 | 在 `ratio` 加模式欄位（例如 `kind: gauge`） | 舊版工具略過不認得的欄位，照樣編成 `rate()/rate()`、算出不同的 recipe_id，告警靜默不響；新 recipe 名在舊工具上會被大聲拒收 |
 | 只給逐實例 | `pg_stat_activity_count` 對 `pg_settings_max_connections` 這類標籤不同的組合全部配不到，又沒有替代寫法 |
-| 只給租戶總和 | 大的空碟掩蓋小的滿碟，正是 PVC 告警要避免的情況（ADR-024 §10） |
+| 只給租戶總和 | 大的空碟掩蓋小的滿碟，正是 PVC 告警要避免的情況（ADR-105 §10） |
 | 逐實例時寫死 `max` | `op: "<"`（例如可用比例低於門檻）時要全部實例都低於才響，不是「任一實例」；依 op 選 `max`／`min` 才符合宣告的語意 |
-| 讓租戶寫 `on()`／`ignoring()` | 等於開放 PromQL 的配對語法，擴大租戶查詢的表達力（[ADR-029](029-custom-alert-cross-tenant-query-scoping.md)）；標籤不同的組合交給平台 rule pack |
+| 讓租戶寫 `on()`／`ignoring()` | 等於開放 PromQL 的配對語法，擴大租戶查詢的表達力（[ADR-108](108-cross-tenant-query-isolation-for-tenant-custom-alerts.md)）；標籤不同的組合交給平台 rule pack |
 | 提供 `window`／`reduce` | 第一版用 `for` 表達持續；平滑需求出現時再加，屆時沿用 `threshold` 的 `reduce` |
 
 ## 相關
 
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.md) —— 自訂告警、recipe 契約、§10 磁碟與 PVC 告警
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.md) §11 —— 另一個 recipe 的同類決策（新 recipe、宣告形狀、護欄）
+- [ADR-105](105-custom-alert-engine.md) —— 自訂告警、recipe 契約、§10 磁碟與 PVC 告警
+- [ADR-105](105-custom-alert-engine.md) §11 —— 另一個 recipe 的同類決策（新 recipe、宣告形狀、護欄）
 - [自訂規則治理 §8](../custom-rule-governance.md) —— 多實例語意（`per_instance_any`／`tenant_total`）
 - [`rule-packs/recipes/gauge_ratio.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/gauge_ratio.yaml) —— recipe 的人讀契約
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) —— 功能追蹤

@@ -72,7 +72,7 @@
 #            （閘門檢查 quote 裡有 value，或把百分比寫成比值的那個數，例如 80 對 0.8）；
 #            value 換成本 key 的單位。
 # 來源比本檔嚴或鬆不手寫：那是來源的值對本檔的值，改了值規則就自己不成立。兩個組織是否
-# 互相獨立由審查的人判斷。語料（ADR-030）不當依據，只當否決：帶 value_counterexample
+# 互相獨立由審查的人判斷。語料（ADR-109）不當依據，只當否決：帶 value_counterexample
 # 的 key 不得 arming: default。
 # 每個 arming: default 的 key 另外綁一支 promtool 測試 tests/rulepacks/armed-<key>_test.yaml
 # （載入真 pack、同一個 tenant 門檻下不響、門檻上先 pending、過了 for: 才響、fixture 的門檻

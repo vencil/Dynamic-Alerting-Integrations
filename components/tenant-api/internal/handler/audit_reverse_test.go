@@ -1,6 +1,6 @@
 package handler
 
-// GET /api/v1/audit/tenants/{id}/access-report handler tests (ADR-027 §7
+// GET /api/v1/audit/tenants/{id}/access-report handler tests (ADR-305 §7
 // P6, spec §5.4/§5.5):
 //
 //   - opt-in gate double assertion: the DEFAULT response must carry NEITHER
@@ -18,7 +18,7 @@ package handler
 //     fire (proving the constant 403 above really is the bar, not a shared
 //     error path).
 //   - dev-bypass runtime wiring: the report's completeness gap reflects the
-//     LIVE ADR-022 gauge (this package's devBypassActive atomic), not a
+//     LIVE ADR-303 gauge (this package's devBypassActive atomic), not a
 //     compile-time constant (round-1 C7).
 //
 // The report's CONTENT semantics (enumeration, dual-mode org gates, witness
@@ -275,7 +275,7 @@ func TestAuditReverse_AuthorizedCaller400s(t *testing.T) {
 // TestAuditReverse_DevBypassRuntimeStatus pins the runtime wiring of the
 // completeness gap (round-1 C7): the handler injects the LIVE devBypassActive
 // gauge per request. Deliberately NOT parallel — it toggles the package-global
-// ADR-022 gauge and restores it before any paused parallel test resumes.
+// ADR-303 gauge and restores it before any paused parallel test resumes.
 func TestAuditReverse_DevBypassRuntimeStatus(t *testing.T) {
 	d := newAuditReverseFixture(t)
 

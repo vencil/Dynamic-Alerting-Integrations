@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """check_cluster_identity.py — rules keep `da_cluster` wherever they keep an identity label (#4097).
 
-ADR-004 "one tenant in several clusters": every series from a tenant
+ADR-401 "one tenant in several clusters": every series from a tenant
 exporter (and from the Kubernetes state / container jobs) carries the
 platform's cluster label `da_cluster`, and a rule that reads such series
 aggregates and joins per cluster. Two shapes break that without any test
@@ -41,7 +41,7 @@ Each rule's expression is read as Prometheus' parser builds it
 
 A selector's scope is its metric's source: a platform family
 (`_lib_metric_sources.resolve_family`) is flat unless it is one of the
-Kubernetes jobs ADR-004 names; a name a rule of the same tree records has
+Kubernetes jobs ADR-401 names; a name a rule of the same tree records has
 the scope of that rule's expression; anything else is an exporter's series
 and is cluster — so a metric nobody classified is held to the contract, not
 excused from it. `up` and `scrape_*` are every target's: they are flat
@@ -55,14 +55,14 @@ series WITH it and is cluster (KubernetesTenantScopeMissing reads the copies
 of the tenant set that edges send this way, while the set the same name
 records is flat); `label_replace(v, "da_cluster", "<text>", …)`
 with a non-empty replacement writes the label and is cluster. They are how
-"expected in this cluster" is written (ADR-004 §Contract item 6): the declared
+"expected in this cluster" is written (ADR-401 §Contract item 6): the declared
 cluster is copied from `tenant_expected_exporter{expected_cluster}` into
 `da_cluster` and matched `on (tenant, pack, da_cluster)` against presence,
 and presence with no cluster at all is read separately, `on (tenant, pack)`.
 
 Not judged (say so rather than look covered)
 --------------------------------------------
-  * "expected but absent" per cluster (ADR-004 §Contract item 6): `expected unless
+  * "expected but absent" per cluster (ADR-401 §Contract item 6): `expected unless
     on (tenant, pack) present` has a flat left side, so one reporting
     cluster hides a silent one and nothing here says so. That is closed by
     declaring the expected clusters (`kind@cluster` in `_expected_exporters`,
@@ -133,7 +133,7 @@ Declared today: MariaDBNoPrimary ("the tenant has a writable node somewhere"),
 TenantExporterReplicaDown ("another target of the tenant is up") and, in a
 compiled custom-alert pack, the core of every `absence` recipe ("the metric
 is present in at least one of the tenant's clusters" — a recipe declares no
-clusters to expect it in, ADR-004 §Contract item 6). The last one is written by
+clusters to expect it in, ADR-401 §Contract item 6). The last one is written by
 the compiler (custom_alert_compile.go `absenceTenantWide`), since nobody
 edits that pack by hand.
 
@@ -176,7 +176,7 @@ IDENTITY_LABELS = frozenset({"tenant", "instance", "pod", "namespace", "node"})
 
 CLUSTER, FLAT = "cluster", "flat"
 
-#: The scrape jobs whose series are per cluster (ADR-004): the tenant-exporter
+#: The scrape jobs whose series are per cluster (ADR-401): the tenant-exporter
 #: job and the Kubernetes state / container jobs the kubernetes rules read.
 #: Their series carry `da_cluster` wherever two clusters' data meet — the
 #: label is the external label of the Prometheus they came through.
@@ -629,7 +629,7 @@ def check() -> int:
               "tenant-wide read.")
         return EXIT_OK
     print("check_cluster_identity: rule(s) that drop the cluster label — with one tenant "
-          "in two clusters these merge or mask each other (ADR-004). Add `da_cluster` to the "
+          "in two clusters these merge or mask each other (ADR-401). Add `da_cluster` to the "
           "grouping / matching named below, or — when the rule means to read the tenant's "
           "clusters together — declare it in the comment block directly above the rule "
           "(`# da_cluster: tenant-wide <kind> (<labels>) — <why>`):")

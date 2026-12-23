@@ -43,7 +43,7 @@
      先在本機量過，訊號與 rc 2 兩種都要出現）⇒ **不是**
      503、``pass``、``findings``：200 ``rejected`` reason ``memory``，且
      ``/v1/status`` 的 ``ready`` 與 ``tool_fault`` 不變。例外是判定在 key
-     verdict 階段被打到：ADR-038 §5 規定 key verdict 記憶體用完回「判決
+     verdict 階段被打到：ADR-205 §5 規定 key verdict 記憶體用完回「判決
      未完成」與原因，所以那幾格回 200 ``pass`` 加 ``key_verdict``
      ``not_completed``／``memory``（tenant-api 拒收該筆），仍不是一個判定結果。
    「不存在」「不可執行（Exec format error）」「沒設定也不在 PATH 上」是整支
@@ -349,7 +349,7 @@ def _assert_memory(rig, where: str) -> None:
     assert status == 200, (where, doc)
     assert st["ready"] is True and st["tool_fault"] is None, (where, st)
     if doc["result"] == "pass":
-        # ADR-038 §5: the key verdict's own memory is reported as
+        # ADR-205 §5: the key verdict's own memory is reported as
         # a verdict not completed (tenant-api refuses the write on it).
         kv = doc.get("key_verdict") or {}
         assert (kv.get("status"), kv.get("reason")) == ("not_completed", "memory"), \

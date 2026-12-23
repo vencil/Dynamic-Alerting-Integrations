@@ -280,7 +280,7 @@ func writeScopeMetaWith(src *platformMetadataSource, declaring *declaringLookup)
 }
 
 // OrgAllowed is the single composition point of tenantorg.OrgsForTenant and
-// rbac.AllowedInOrg (ADR-027 §7): it resolves the target tenant's
+// rbac.AllowedInOrg (ADR-305 §7): it resolves the target tenant's
 // organization list AT DECISION TIME and feeds it to the org-scope-aware
 // write-plane permission check. Every per-tenant write/admin authorization
 // decision in the handler tree goes through here (or through the
@@ -309,7 +309,7 @@ func TenantAdmin(d *Deps, r *http.Request, tenantID string) bool {
 	return OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, WriteScopeMeta(d))
 }
 
-// OrgAllowedRead is the READ/VISIBILITY-plane sibling of OrgAllowed (ADR-027 /
+// OrgAllowedRead is the READ/VISIBILITY-plane sibling of OrgAllowed (ADR-305 /
 // LD-6 P4c): it resolves the tenant's org list and routes through
 // rbac.AllowedInOrgRead, which records a scope denial on axis="org" (the same
 // series the list-plane ScopeAllowed uses) rather than the write plane's
@@ -350,7 +350,7 @@ func requireOrgWriteAt(w http.ResponseWriter, r *http.Request, d *Deps, tenantID
 // orgWriteDeniedText is requireOrgWriteAt's refusal text.
 func orgWriteDeniedText(tenantID string) string {
 	return "insufficient permissions for tenant " + tenantID +
-		" (permission and organization-scope checks, ADR-027)"
+		" (permission and organization-scope checks, ADR-305)"
 }
 
 // orgWriteAt is requireOrgWriteAt for PermWrite without the answer: what it
@@ -535,13 +535,13 @@ func mayReplaceUnparseable(r *http.Request, d *Deps) bool {
 // it produces a forbidden list equal to `tenantIDs` (anonymous →
 // cannot write anything).
 //
-// The check is org-scope-aware (ADR-027 §7): each tenant is
+// The check is org-scope-aware (ADR-305 §7): each tenant is
 // evaluated through OrgAllowed, so an org-scoped rule only grants a
 // member tenant it covers. tenantOrg may be nil (test literals) —
 // see OrgAllowed.
 //
 // No rules (no `_rbac.yaml`, or one without rules): every tenant is
-// denied, so this helper returns the full input list (ADR-027 §7).
+// denied, so this helper returns the full input list (ADR-305 §7).
 //
 // Edge cases:
 //   - tenantIDs is nil/empty → empty result (nothing to check)
@@ -575,7 +575,7 @@ func tenantsLackingPermission(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manage
 // Empty / nil input → returned as-is. No rules (no _rbac.yaml) →
 // OrgAllowedRead denies every tenant, so the result is empty.
 //
-// Org-aware read filter (ADR-027 §7): each item's tenant is checked
+// Org-aware read filter (ADR-305 §7): each item's tenant is checked
 // through OrgAllowedRead, so a group-member / PR / task entry belonging to a
 // tenant outside the caller's org is filtered out — the read plane closes in
 // lockstep with read-by-id (P4c converted this from the pre-P4c org-blind

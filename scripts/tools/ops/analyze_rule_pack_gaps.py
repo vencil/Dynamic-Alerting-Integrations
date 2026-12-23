@@ -117,7 +117,7 @@ def load_tenant_configs(config_dir=None, tenant_config=None, tenant_text=None, a
       `KeySchedule` (``da-guard served-values --schedules-only``), never the
       value of the one instant the tool runs at — the same tree answers the
       same at any hour. *at* (RFC3339; None = now) is the instant an
-      ``expires:`` is judged at, the one input that depends on it (ADR-038).
+      ``expires:`` is judged at, the one input that depends on it (ADR-205).
       Which keys count is da-guard's answer, taken as given: a key served
       in some part of the day, or time-boxed by an ``expires:`` (served
       once it expires, perhaps — the answer holds until then). A value inherited from ``defaults:``, a

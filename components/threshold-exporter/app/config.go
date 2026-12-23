@@ -70,7 +70,7 @@ type flatScanState struct {
 	rejected map[string]map[string]string
 }
 
-// hierarchyState bundles the ADR-016/017 hierarchical-mode caches.
+// hierarchyState bundles the ADR-200/ADR-201 hierarchical-mode caches.
 // `enabled` is auto-detected on first load: if the tree walk finds at
 // least one `_defaults.yaml` at any depth AND the top-level scan path is a
 // directory, we keep hierarchical state populated alongside the flat
@@ -265,7 +265,7 @@ type ConfigManager struct {
 	// the log; see config_values_not_served.go.
 	valuesNotServed valuesNotServedLogState
 	// keysUnread is the same memory for the line naming the keys no row of
-	// this exporter reads (ADR-038 §11); see config_values_not_served.go.
+	// this exporter reads (ADR-205 §11); see config_values_not_served.go.
 	keysUnread valuesNotServedLogState
 	// valuesNotServedCache keeps the audit's per-tenant verdicts between
 	// commits; see config_values_not_served.go.
@@ -1681,7 +1681,7 @@ func logConfigStats(logger *log.Logger, cfg *ThresholdConfig, prefix string) {
 
 	// Errors (blocking channel — same set the tenant-api write
 	// gate rejects on) first, then Notices (advisory deprecation channel).
-	// Whether any reader reads a key is not judged here (ADR-038 §11): the
+	// Whether any reader reads a key is not judged here (ADR-205 §11): the
 	// shared key verdict does; this exporter states what it reads itself
 	// (auditValuesNotServed's keys-unread line).
 	kv := cfg.ValidateTenantKeys()
@@ -1694,7 +1694,7 @@ func logConfigStats(logger *log.Logger, cfg *ThresholdConfig, prefix string) {
 }
 
 // warnInvalidTenantIDs logs one WARN per tenant id of cfg that breaks the
-// tenant-id rule (ADR-035 §4), citing the rule's own wording.
+// tenant-id rule (ADR-202 §4), citing the rule's own wording.
 //
 // The exporter does NOT reject such a tenant: it stays loaded and its series
 // are still exported, because the gate is CI and the write side, and dropping

@@ -1,5 +1,5 @@
 # promtool unit test — one tenant in two clusters, one of them healthy (#4097,
-# ADR-004). test_cluster_metamorphic.py replays every shipped test with a
+# ADR-401). test_cluster_metamorphic.py replays every shipped test with a
 # cluster label; what it cannot make up is a HEALTHY second cluster, and that
 # is the case #4097 was opened for: the healthy cluster hiding the broken one.
 #

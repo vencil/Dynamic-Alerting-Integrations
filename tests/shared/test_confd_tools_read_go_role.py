@@ -1,6 +1,6 @@
 """The Python conf.d readers read Go's per-path verdict and list once (#3206).
 
-ADR-036 §7 step 9: which paths a conf.d holds and what each one is — a
+ADR-203 §7 step 9: which paths a conf.d holds and what each one is — a
 config file (`role: config`, read and failing loudly), provably no file
 (`not_a_file`), a directory that cannot be listed (`unlistable_dir`) — is
 `da-guard parse-tree`'s `entries`, Go's verdict. A Python reader:

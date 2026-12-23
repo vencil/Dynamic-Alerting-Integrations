@@ -6,7 +6,7 @@
 #
 # Modes:
 #   (default)          Idle-state benchmark — collect current cluster metrics
-#   --under-load       Roll out CONFDIR plus N synthetic tenants (ADR-042
+#   --under-load       Roll out CONFDIR plus N synthetic tenants (ADR-207
 #                      shards, helm upgrade), measure perf, roll CONFDIR back.
 #                      Includes scrape duration, inject-to-series latency
 #                      (JSON: reload_latency_s), memory delta
@@ -278,7 +278,7 @@ if [[ "${UNDER_LOAD}" == true ]]; then
 
   # --- Inject synthetic tenants: one `synth-NNNN.yaml` per tenant, added to a
   # copy of CONFDIR (the tree the cluster runs: make exports the one
-  # `make component-deploy` deployed), split into ADR-042 shards and rolled
+  # `make component-deploy` deployed), split into ADR-207 shards and rolled
   # out with helm. Refused unless the live Deployment mounts exactly CONFDIR's
   # shards. Cleanup redeploys CONFDIR's shards.
   BENCH_SYNTH="${SCRIPT_DIR}/ops/bench_synth_tenants.py"
@@ -466,7 +466,7 @@ if [[ "${ROUTING_BENCH}" == true ]]; then
   CONF_DIR="${SCRIPT_DIR}/../components/threshold-exporter/config/conf.d"
   TOOLS_DIR="${SCRIPT_DIR}/tools"
   # The route generator exits 2 without any of its Go readers: da-guard
-  # (parse-tree, ADR-036), da-read and da-crdecode (the shipped platform
+  # (parse-tree, ADR-203), da-read and da-crdecode (the shipped platform
   # rules). Each is built from this checkout unless its DA_*_BINARY is set;
   # a failed build stops here by name.
   # shellcheck source=ops/_da_binaries.sh

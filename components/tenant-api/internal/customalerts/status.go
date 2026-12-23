@@ -17,7 +17,7 @@ func RecipeStatus(recipe string) string {
 	return config.RecipeStatus(recipe)
 }
 
-// EolExpansionViolations enforces the inclusive eol write guard (ADR-024 §8,
+// EolExpansionViolations enforces the inclusive eol write guard (ADR-105 §8,
 // "B2-wide"): a write may keep, edit, rename, or remove existing alerts that use
 // an end-of-life recipe, but must not GROW usage of one. For each eol recipe, the
 // instance count in next must not exceed the count in current.

@@ -170,7 +170,7 @@ func (m *ConfigManager) auditValuesNotServed(cfg *ThresholdConfig, flatScan *fla
 }
 
 // collectKeysUnread is what this exporter itself records as read by none of
-// its rows (ADR-038 §11): a tenant key the resolver records unconsumed;
+// its rows (ADR-205 §11): a tenant key the resolver records unconsumed;
 // one switched off in every window that no row phase reads
 // (disabled_unread: the `disable` switches nothing off — a misspelt key
 // written as `disable`); and a `_` key the reserved-key registry lists no
@@ -220,7 +220,7 @@ const keysUnreadLogPrefix = "config keys no row of this exporter reads"
 const keysUnreadDisabled = "disabled_unread"
 
 // formatKeysUnreadLog is collectKeysUnread's line: no severity word, since
-// how severe an unread key is depends on where it is written (ADR-038
+// how severe an unread key is depends on where it is written (ADR-205
 // §4), which the shared key verdict judges.
 func formatKeysUnreadLog(ku []valueNotServed, context string) string {
 	var b strings.Builder

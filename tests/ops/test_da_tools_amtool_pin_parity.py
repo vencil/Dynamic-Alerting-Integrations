@@ -146,7 +146,7 @@ def _da_read_alertmanager_version() -> str:
 
 
 def test_da_read_builds_with_the_amtool_alertmanager_version() -> None:
-    """#3206 (ADR-036 §12): `da-read alertmanager` prints the config as
+    """#3206 (ADR-203 §12): `da-read alertmanager` prints the config as
     Alertmanager's own loader reads it, for onboard_platform. It ships in the
     same image as amtool, so it must link the Alertmanager amtool is: a
     different loader version can read a key differently, or refuse a config

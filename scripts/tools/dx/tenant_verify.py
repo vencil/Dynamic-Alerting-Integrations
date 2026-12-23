@@ -34,7 +34,7 @@ since #3393; before it, 1 and 2 were swapped here):
 Design note: this tool reuses describe_tenant.ConfDScanner, whose every
 field — the inheritance chain, source_hash and merged_hash — is
 `da-guard effective`'s (the exporter's and tenant-api's value, #1549,
-ADR-036), never one computed in Python. The wrapping here is purposely
+ADR-203), never one computed in Python. The wrapping here is purposely
 thin — verify is a CLI ergonomics layer (terse output + exit codes) on
 top of the existing describe primitives, NOT a re-implementation.
 """

@@ -119,7 +119,7 @@ func MarshalConfig(cfg *GroupsConfig) ([]byte, error) {
 
 // ParseConfig parses a _groups.yaml document.
 //
-// ⛔ parse-tree's verdict first (ADR-036 §7 step 7, #3206; confd.Judge): the
+// ⛔ parse-tree's verdict first (ADR-203 §7 step 7, #3206; confd.Judge): the
 // record came from conf.d/_groups.yaml (statemigrate imports it verbatim) or
 // from MarshalConfig, and a document parse-tree refuses — a second document,
 // even an empty one, a `!!binary` or `!` tag, a null key — is a parse error
@@ -159,7 +159,7 @@ func parseConfig(data []byte, log *slog.Logger) (*GroupsConfig, error) {
 //
 // ⛔ The read rule, not the write rule (confd.ValidateWritableTenantID). The
 // write rule also refuses ids a tenant that already exists may carry — one
-// outside the DNS-1123 grammar (ADR-035: `Team_A`) and the reserved `batch`
+// outside the DNS-1123 grammar (ADR-202: `Team_A`) and the reserved `batch`
 // — and those tenants are still read and still members: dropping them here
 // would hide the group from their readers, loosen DELETE of the group (it no
 // longer asks for write on them), and, since the next write stores this

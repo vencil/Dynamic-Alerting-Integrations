@@ -52,7 +52,7 @@ func realGeneratorScript(t *testing.T) string {
 }
 
 // generatorTool is one Go binary the Python generator execs. The generator
-// reads conf.d through `da-guard parse-tree` (ADR-036 step 4) and the shipped
+// reads conf.d through `da-guard parse-tree` (ADR-203 step 4) and the shipped
 // platform rules through da-crdecode and `da-read prometheus-rules`; a missing
 // reader is a generator exit 2, which the handler reports as `run_failed` — a
 // misleading assertion failure, not a clear "binary missing".

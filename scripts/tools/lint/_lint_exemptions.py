@@ -7,7 +7,7 @@ literal piece of text::
 
     [[exemption]]
     lint = "codename-gate"
-    path = "docs/adr/015-data-theme-single-track-dark-mode.md"
+    path = "docs/adr/500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md"
     match = "TRK-123"           # optional: omit to excuse the whole file
     reason = "why this finding is legitimate, in one line"
     tracking = 4887             # optional: the OPEN issue that will remove it

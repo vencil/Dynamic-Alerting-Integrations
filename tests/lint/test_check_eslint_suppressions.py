@@ -1,4 +1,4 @@
-"""Tests for check_eslint_suppressions.py (#4292, #4404, #4887, ADR-015).
+"""Tests for check_eslint_suppressions.py (#4292, #4404, #4887, ADR-500).
 
 The ESLint bulk suppressions may not rise against the diff base, each
 ratcheted rule (tools/portal/eslint-rules/ratchet-rules.json) on its own: a
@@ -709,7 +709,7 @@ def test_the_message_names_the_new_value(repo, capsys):
 
 @needs_eslint
 def test_the_same_value_moved_within_the_file_passes(repo, capsys):
-    """Known limit (ADR-015): a report keeps its message when it moves."""
+    """Known limit (ADR-500): a report keeps its message when it moves."""
     line = OFFENDERS["da/no-hardcoded-hex"]
     base = _base(repo, {"src/a.jsx": {"da/no-hardcoded-hex": {"count": 1}}},
                  {"tools/portal/src/a.jsx": line + BODY})

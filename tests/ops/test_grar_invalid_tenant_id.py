@@ -1,4 +1,4 @@
-"""ADR-035 §3（#2341 R8 之後）：tenant id 不合法時，產生器整棵樹拒收。
+"""ADR-202 §3（#2341 R8 之後）：tenant id 不合法時，產生器整棵樹拒收。
 
 判定函式 `_lib_validation.is_valid_tenant_id`（Go：tenantid.Valid）
 讀 schema 的 `definitions.tenantId`（DNS-1123 label），由
@@ -41,7 +41,7 @@ _REFUSAL = "invalid tenant id(s) — nothing was generated, written or applied"
 
 # Refused by the #2341 R8 rule already, and refused now.
 _ALWAYS_INVALID = ["", " ", "bad tenant", "Bad_Tenant!", "a.b"]
-# ADR-035: accepted (rendered, rc 0) by the #2341 R8 rule, refused now.
+# ADR-202: accepted (rendered, rc 0) by the #2341 R8 rule, refused now.
 _NEWLY_INVALID = ["UPPER", "Mixed_Case-1", "Team_A", "_x", "x_", "-x", "a" * 64]
 
 

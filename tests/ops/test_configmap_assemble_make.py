@@ -1,4 +1,4 @@
-"""test_configmap_assemble_make.py — `make configmap-assemble` (ADR-042)
+"""test_configmap_assemble_make.py — `make configmap-assemble` (ADR-207)
 
 The target runs scripts/ops/configmap_assemble.sh, which refuses this repo's
 development sample tree (#1797) and execs `da-guard confd-split`. What the

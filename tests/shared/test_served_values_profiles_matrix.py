@@ -282,7 +282,7 @@ def test_da_guard_older_than_this_tool_is_a_caller_error(tmp_path, monkeypatch):
     p = subprocess.run([sys.executable, str(OPS / "validate_config.py"), "--config-dir", str(conf_d),
                         "--json"], capture_output=True, text=True, encoding="utf-8",
                        errors="replace", timeout=300)
-    # ADR-036 step 4 (#2906): the CLI reads the tree through `da-guard
+    # ADR-203 step 4 (#2906): the CLI reads the tree through `da-guard
     # parse-tree` first; this fake answers it with effective's document, so
     # no row runs — rc 2. #3617: nothing was answered, so stdout stays empty
     # (it used to be one caller-error row naming the binary); stderr names it.
@@ -308,7 +308,7 @@ def test_dropped_file_reason_comes_from_effective_alone(tmp_path, monkeypatch, f
     """`_with_exporter_reasons` 曾在 effective 失敗後補跑 served-values 借原因文字；
     `da-guard effective` 的 stderr 自 #2115 C 起就帶原因，補跑已拿掉。量測：profiles
     列 FAIL、明細有 exporter 的原因行，而 da-guard 只被呼叫 `effective`（以計數 wrapper
-    記錄子命令；ADR-036 步驟 4 起另有讀樹的一次 `parse-tree`，#3387 起另有 guard_errors
+    記錄子命令；ADR-203 步驟 4 起另有讀樹的一次 `parse-tree`，#3387 起另有 guard_errors
     的一次 da-guard 檢查）——profiles 列沒有補跑 served-values（routes 列就是
     `generate-routes --validate`，它載入路由樹時跑一次 `served-values --config-facts`
     （`_severity_dedup` 與 custom alert 投遞檢查共用這一次，#4535）、判未讀鍵時跑
@@ -337,7 +337,7 @@ def test_dropped_file_reason_comes_from_effective_alone(tmp_path, monkeypatch, f
     row = rows["guard_errors"]
     assert row["status"] == vc.FAIL and row["caller_error"] is False, row
     assert any(d.startswith("da-guard (exit 3): ") for d in row["details"]), row
-    # ADR-036 step 4 (#2906): one parse-tree read of the tree, then the routes
+    # ADR-203 step 4 (#2906): one parse-tree read of the tree, then the routes
     # row's `served-values` and `key-verdict` (#3788: the row is
     # `generate-routes --validate`, which reports the shared key verdict and
     # reads the served custom alerts), then effective

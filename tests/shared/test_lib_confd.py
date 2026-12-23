@@ -36,7 +36,7 @@ from _lib_confd import (  # noqa: E402
 
 @pytest.fixture()
 def hierarchical(tmp_path: pathlib.Path) -> pathlib.Path:
-    """The shape ADR-016 describes and the exporter actually walks."""
+    """The shape ADR-200 describes and the exporter actually walks."""
     root = tmp_path / "conf.d"
     (root / "finance" / "us-east" / "prod").mkdir(parents=True)
     (root / "_defaults.yaml").write_text("defaults:\n  mysql_connections: 80\n", encoding="utf-8")
@@ -108,7 +108,7 @@ def test_warning_names_the_skipped_files(hierarchical: pathlib.Path):
     assert "2 config file(s)" in msg
     assert "finance/us-east/prod/tenant-a.yaml" in msg
     # #1714: the sentence must stand on its own. It used to end "See issue
-    # #1339", which is an unrelated ticket (ADR-017 explicit-null
+    # #1339", which is an unrelated ticket (ADR-201 explicit-null
     # inheritance), so an operator following the pointer landed on the
     # wrong topic. What to do has to be IN the message: the exporter
     # reads recursively, this tool did not, here is the way to reconcile.
@@ -615,7 +615,7 @@ def test_an_untraversable_subdir_is_named_not_silently_dropped(
 
         status: pass / "1 files parsed successfully" / unusable_files: []
 
-    which is ADR-016's own description of the #1911 defect ("a green light
+    which is ADR-200's own description of the #1911 defect ("a green light
     for a directory it never read") reproduced one level down, inside the
     list whose entire job is to make such things audible.
     """

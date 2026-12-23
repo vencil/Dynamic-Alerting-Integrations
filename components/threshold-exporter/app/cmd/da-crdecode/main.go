@@ -12,7 +12,7 @@
 // caller makes its own checks on the decoded JSON.
 //
 // It also says where that reading is not the text the file was written with
-// (ADR-036 §7 step 11; aswritten.go): a key `010:` the conversion
+// (ADR-203 §7 step 11; aswritten.go): a key `010:` the conversion
 // reads as "8", a string it reads as other text. A caller that takes names
 // from the JSON reads that report; it does not read the YAML a second time.
 //
@@ -88,7 +88,7 @@
 // caller that relies on the manifest reading's guarantee can tell that it
 // was given (an older da-crdecode prints no `reading` and checks no shape).
 //
-// A file may hold several documents (ADR-036 §12). They are split the
+// A file may hold several documents (ADR-203 §12). They are split the
 // way `kubectl apply -f` splits a file (k8s.io/apimachinery's YAMLReader,
 // read by cli-runtime's StreamVisitor; splitDocuments): at every line that
 // starts with `---`, which may be followed only by spaces or a comment —
@@ -169,7 +169,7 @@ type output struct {
 // takes exit 2 as a refusal only with this document. da-read prints the
 // same document; tests/shared/test_reader_refusal_document.py holds both
 // binaries to the caller's definition. ⛔ Constants only: no text of the
-// input (ADR-036).
+// input (ADR-203).
 const answerRefused = "refused"
 
 // refusal is the refusal document.

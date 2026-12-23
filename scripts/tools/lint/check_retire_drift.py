@@ -55,7 +55,7 @@ A tenant counts as "has a K8s target" if EITHER is present. (Customers running
 their own GitOps may declare targets elsewhere → both dirs are overridable.)
 
 The namespaces file is a Kubernetes manifest, so it is read the way kubectl
-reads it (ADR-036 §12, #3206): by `da-crdecode`, every document `kubectl
+reads it (ADR-203 §12, #3206): by `da-crdecode`, every document `kubectl
 apply -f` would apply. A label value Kubernetes does not read as a string —
 `instance: 010` is the number 8, `instance: yes` is true — is refused by
 kubectl (a label takes only strings), so the Namespace never exists:
@@ -113,8 +113,8 @@ from _lib_io import exit_on_yaml_file_error  # noqa: E402
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_io import YamlFileError, safe_label  # noqa: E402
 # The namespaces manifest is Kubernetes YAML, not conf.d: PyYAML.
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: manifests as kubectl reads them)
-# ADR-036 step 4 (#2906): conf.d's tenant files and their `tenants:` keys are
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: manifests as kubectl reads them)
+# ADR-203 step 4 (#2906): conf.d's tenant files and their `tenants:` keys are
 # `da-guard parse-tree`'s, as the declared kinds are `da-guard served-values`'.
 import _lib_parse_cache  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402
@@ -137,7 +137,7 @@ def conf_d_declared_exporter_tenants(config_dir: Path,
     [mariadb, redis] reads "mariadb,redis").
 
     WHICH TENANTS: the keys of the `tenants:` mapping of every tenant file
-    `da-guard parse-tree` selects (ADR-036 step 4, #2906: the exporter's own
+    `da-guard parse-tree` selects (ADR-203 step 4, #2906: the exporter's own
     walk — `.yaml` / `.yml` in any case, `.`-prefixed entries skipped, a
     `_`-prefixed platform file never a tenant file, #1603 / #2360), read by
     yaml.v3 (keys as source text, #2216), except the examples/ subtree (dev
@@ -206,7 +206,7 @@ def namespace_declared_targets(namespaces_file: Path) -> Set[str]:
     """Tenant ids from db-* Namespace `instance` labels (secondary cross-check).
 
     The file is read as kubectl reads it (`da-crdecode`, every document;
-    ADR-036 §12). Raises :class:`NamespacesFileError` when it cannot be —
+    ADR-203 §12). Raises :class:`NamespacesFileError` when it cannot be —
     among others when a label is not a string in that reading (`instance:
     010` is 8): kubectl refuses such a label, and so does the reading
     (#3490), whose guarantee is that `metadata` is a mapping or null and

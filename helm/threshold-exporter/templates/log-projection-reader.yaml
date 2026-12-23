@@ -1,5 +1,5 @@
 {{- /*
-ADR-021 / ADR-042: what the Vector chart's log-projection generator needs to
+ADR-405 / ADR-207: what the Vector chart's log-projection generator needs to
 read this release's conf.d from its own namespace. The generator reads
 through the Kubernetes API (a projected volume cannot reach across
 namespaces), and the ConfigMaps' names change with their content, so a Role

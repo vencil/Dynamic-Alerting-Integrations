@@ -5,8 +5,8 @@ config tree, each hand-rolling its own enumeration, giving different
 answers about what the tree contains — and the flat ones reporting
 "nothing" in a way indistinguishable from "nothing to find".
 
-ADR-016 introduced a hierarchical `conf.d/` (L0 global → L1 domain → L2
-region → L3 env → tenant) and ADR-017 defined how the levels merge. The
+ADR-200 introduced a hierarchical `conf.d/` (L0 global → L1 domain → L2
+region → L3 env → tenant) and ADR-201 defined how the levels merge. The
 shipping exporter implements it: `pkg/config/hierarchy.go` walks the tree
 with `filepath.WalkDir`.
 
@@ -20,7 +20,7 @@ green light for a directory it never read.
 
 This module exists so that question has ONE answer, and so a flat reader
 has to say so out loud instead of silently reporting nothing. Since #3206
-(ADR-036 §7 step 9) that answer is not computed here: which paths a conf.d
+(ADR-203 §7 step 9) that answer is not computed here: which paths a conf.d
 holds and what each one is (Go's `role`) are `da-guard parse-tree`'s
 entries — the reader's tree-mode document, or a `--list-only` run — and
 this module only projects them (see "the walk" below).
@@ -91,7 +91,7 @@ __all__ = [
     "warn_nested",
 ]
 
-# ⛔ NO NAME RULE HERE (#3206, ADR-036 §7 step 9). Which names are config
+# ⛔ NO NAME RULE HERE (#3206, ADR-203 §7 step 9). Which names are config
 # files, hidden, reserved (`_`), the defaults carrier, a platform-defaults
 # document, which carrier a directory selects and the tenant id a file name
 # carries are Go's answers (`pkg/confdname`, `da-guard parse-tree`): an
@@ -105,7 +105,7 @@ __all__ = [
 # pkg/confdname's matrix test).
 
 
-# ── the walk: da-guard's per-path index (ADR-036 §7 step 9, #3206) ─────
+# ── the walk: da-guard's per-path index (ADR-203 §7 step 9, #3206) ─────
 #
 # ⛔ NO WALK OF ITS OWN, AND NO VERDICT OF ITS OWN. Which entries a conf.d
 # holds and what each one IS — a config file (role `config`: read, and a
@@ -197,7 +197,7 @@ def resolve_defaults_file(
 
     `observed=False` neither records nor prints: for a caller whose verdict
     does not rest on the nested carriers this lookup skips (`_lib_key_verdict`,
-    ADR-038). A caller that judges files with what it finds here keeps the
+    ADR-205). A caller that judges files with what it finds here keeps the
     default.
 
     Raises `_lib_parse_tree.ParseTreeError` (no usable da-guard).
@@ -207,7 +207,7 @@ def resolve_defaults_file(
     if held is None:
         return root / "_defaults.yaml"
     # #1652: what `observe_flat_reads` records here is what THIS lookup
-    # skipped — the nested carriers (the exporter merges those, ADR-017) —
+    # skipped — the nested carriers (the exporter merges those, ADR-201) —
     # not the whole nested set `warn_nested` would record.
     if observed and _FLAT_READ_SINKS.get():
         _record_flat_read(root, _nested_carriers(held))
@@ -532,7 +532,7 @@ def nested_yaml_warning(
         f"{tool}: read {config_dir} FLAT (top level only), but {len(missed)} "
         f"config file(s) live in subdirectories and were SKIPPED: "
         f"{', '.join(shown)}{more}. "
-        f"threshold-exporter reads this tree recursively (ADR-016/017). "
+        f"threshold-exporter reads this tree recursively (ADR-200/ADR-201). "
         f"Whatever {tool} derived from THIS read covers the top-level files "
         f"only and says nothing about the skipped ones; flatten the tree if "
         f"every reader must see the same files."
@@ -739,7 +739,7 @@ def tree_tenants(
     """Every tenant id the conf.d at *config_dir* declares, as the exporter
     keys it: the keys of the `tenants:` mapping of each tenant file
     `da-guard parse-tree` selects, at any depth, as source text
-    (`_lib_parse_cache.declared_tenants`; ADR-036 step 4, #2906).
+    (`_lib_parse_cache.declared_tenants`; ADR-203 step 4, #2906).
 
     ⛔ Not a file STEM. `team-a.yaml` holding `tenants: {db-a: …}` declares
     `db-a`; `sub/x.yaml` declares its tenants too; a file with no
@@ -802,7 +802,7 @@ def tree_tenants(
 
 def _reader_of(config_dir: "str | os.PathLike[str]", reader: Any) -> Any:
     # Imported here: `_lib_parse_cache` runs da-guard through modules that
-    # import this one (ADR-036 step 4, #2906).
+    # import this one (ADR-203 step 4, #2906).
     if reader is not None:
         return reader
     from _lib_parse_cache import reader_for
@@ -865,7 +865,7 @@ def tenant_declarations(config_dir: "str | os.PathLike[str]", reader: Any = None
             data = reader.read(path)
         except FileUnreadable as e:  # `yaml_syntax` owns naming the reason
             # A top level that is not a mapping is known content: it
-            # declares no tenant (as before ADR-036 step 4). Any other kind
+            # declares no tenant (as before ADR-203 step 4). Any other kind
             # leaves what the file declares unknown.
             if e.kind != "top_level_not_mapping":
                 unreadable.append(label)

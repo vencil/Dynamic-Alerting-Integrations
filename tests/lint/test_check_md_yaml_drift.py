@@ -116,7 +116,7 @@ def test_composite_fence_is_split_per_documented_file(tmp_path: Path) -> None:
     ("```yaml\ntenants:\n  t1: !!binary YQ==\n```\n", "tag_not_allowed"),
 ])
 def test_an_unreadable_confd_example_fails(tmp_path: Path, body: str, kind: str) -> None:
-    """ADR-036 step 11 (#3206): an example is read as conf.d is read (da-guard
+    """ADR-203 step 11 (#3206): an example is read as conf.d is read (da-guard
     parse-tree). One the exporter refuses whole is a violation — a reader who
     copies it gets a file that is not served. Before, PyYAML read it
     leniently (each document, the last of a repeated key) and judged that.
@@ -163,7 +163,7 @@ def test_an_unreadable_block_that_is_no_confd_example_is_declared(tmp_path: Path
 
 
 def test_values_are_read_as_conf_d_reads_them(tmp_path: Path) -> None:
-    """ADR-036 step 11 (#3206): `send_resolved: yes` is the string "yes" to
+    """ADR-203 step 11 (#3206): `send_resolved: yes` is the string "yes" to
     yaml.v3 (the exporter, and the route generator through parse-tree), so a
     documented receiver with it does not meet the schema's boolean. PyYAML
     read True, and this gate passed an example the platform reads otherwise."""
@@ -429,7 +429,7 @@ def _with_chart_schema(root: Path) -> Path:
 
 
 def test_helm_values_writing_conf_d_is_refused_by_the_charts_schema(tmp_path: Path) -> None:
-    """ADR-042: the chart renders no conf.d from values. A `{.helm-values}`
+    """ADR-207: the chart renders no conf.d from values. A `{.helm-values}`
     example that writes thresholds or tenants under `thresholdConfig` is an
     example the chart's schema refuses; it is reported by the keys, never by
     what they hold."""

@@ -1,5 +1,5 @@
 // Package confdname is the ONE copy of "what does this conf.d name mean" in
-// Go (ADR-036 §2, §7 step 9). The exporter's walker
+// Go (ADR-203 §2, §7 step 9). The exporter's walker
 // (pkg/config.ScanDirTree), the in-memory source behind /simulate
 // (pkg/config.ScanFromConfigSource), da-guard (parse-tree and the routing
 // evidence) and tenant-api (its

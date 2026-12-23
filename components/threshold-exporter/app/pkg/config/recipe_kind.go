@@ -376,7 +376,7 @@ func (absenceKind) alertText(sh customAlertShape) (en, zh string) {
 	return "no sample in the last " + sh.Window, "最近 " + sh.Window + " 內沒有樣本"
 }
 
-// forecastKind (ADR-024 §Forecast Recipe): the lookback derives from
+// forecastKind (ADR-105 §Forecast Recipe): the lookback derives from
 // `horizon` (forecastLookbackSeconds), so the tenant supplies `horizon`
 // (enum), not a window; capacity_metric present → ratio mode.
 type forecastKind struct {
@@ -430,7 +430,7 @@ func (forecastKind) metricSide(id string, sh customAlertShape, sel string) ([]si
 	return forecastRecords(id, sh, sel)
 }
 
-// sloBurnRateKind (ADR-024 §11): the burn windows (1h/5m fast, 6h/30m slow) are
+// sloBurnRateKind (ADR-105 §11): the burn windows (1h/5m fast, 6h/30m slow) are
 // fixed recipe semantics — no window (a stray authored `window` is ignored,
 // like forecast). `objective` replaces `threshold`, and the severity fans out
 // per burn tier.
@@ -439,7 +439,7 @@ type sloBurnRateKind struct {
 	valueCrossing
 }
 
-// shape: objective and slo_period are validated here (ADR-029: tenant input
+// shape: objective and slo_period are validated here (ADR-108: tenant input
 // is validated before it reaches the served thresholds or the rules) but
 // never enter the slug.
 func (sloBurnRateKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
@@ -486,7 +486,7 @@ func (sloBurnRateKind) core(id string, sh customAlertShape, sev, _ string) (orde
 }
 
 // alertLabels: metric_group (so Severity Dedup's inhibit matches fast+slow
-// firing together) and slo_burn (the storm fan-out discriminator, ADR-024 §11
+// firing together) and slo_burn (the storm fan-out discriminator, ADR-105 §11
 // infrastructure-wide outages).
 func (sloBurnRateKind) alertLabels() []orderedKV {
 	return []orderedKV{{"metric_group", "slo_{{ $labels.name }}"}, {"slo_burn", "true"}}

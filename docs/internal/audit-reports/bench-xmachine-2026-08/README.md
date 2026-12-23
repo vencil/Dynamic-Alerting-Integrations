@@ -1,5 +1,5 @@
 ---
-title: "跨機 A/A 稽核資料集（2026-08）—— ADR-032 的接受依據"
+title: "跨機 A/A 稽核資料集（2026-08）—— ADR-502 的接受依據"
 tags: [audit-report, benchmark, perf-trend, measurement, adr]
 audience: [platform-engineers, contributors]
 version: v2.9.0
@@ -8,7 +8,7 @@ lang: zh
 
 # 跨機 A/A 稽核資料集（2026-08）
 
-[ADR-032](../../../adr/032-paired-interleaved-bench-measurement.md) §證據 3 引用的每一個數字，都由這個目錄重現。**ADR 裡出現、這裡跑不出來的數字，就是沒有依據的數字。**
+[ADR-502](../../../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) §證據 3 引用的每一個數字，都由這個目錄重現。**ADR 裡出現、這裡跑不出來的數字，就是沒有依據的數字。**
 
 ## 一行重現
 
@@ -30,7 +30,7 @@ python3 docs/internal/audit-reports/bench-xmachine-2026-08/reproduce.py
 | **輸入（fixtures）** | 無外部 fixture。四支 bench 皆來自 `components/threshold-exporter/app`，各 shard **自行編譯同一份原始碼**；`shard_meta.csv` 的 `binary_sha256` 是各機實測值 |
 | **原始資料取件** | 從 collect job 的 log 還原（見下「從原始 log 重建」）；208 筆記錄逐筆 SHA-256 驗證通過 |
 | **negative validation** | `python3 .../selftest.py` —— 植入已知效應與已知**無**效應各一，驗估計量兩者都認得；外加 digest 分歧必須被拒 |
-| **逐項輸出與解讀** | ADR-032 §證據 3；本檔以下各節 |
+| **逐項輸出與解讀** | ADR-502 §證據 3；本檔以下各節 |
 
 ## 檔案
 
@@ -48,7 +48,7 @@ python3 docs/internal/audit-reports/bench-xmachine-2026-08/reproduce.py
 ## 兩個估計量與「同母體」這件事
 
 ```text
-PAIRED   B_j / A_j              同機          —— ADR-032 提議的做法
+PAIRED   B_j / A_j              同機          —— ADR-502 提議的做法
 CROSS    B_j / median(A_k)      k≠j、同 CPU 型號 —— 夜跑現在的做法（#1396 後）
 ```
 
@@ -89,6 +89,6 @@ awk '{ print $3"  "$2".txt" }' records.txt | sha256sum -c -
 
 ## 相關
 
-- [ADR-032](../../../adr/032-paired-interleaved-bench-measurement.md) —— 決策本體
+- [ADR-502](../../../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) —— 決策本體
 - [`bench-trend-2026-08/`](../bench-trend-2026-08/README.md) —— 前情：30 夜真實序列與誤關率 counterfactual
 - [`benchmark-playbook.md`](../../benchmark-playbook.md) —— 夜跑 watchdog 現行行為

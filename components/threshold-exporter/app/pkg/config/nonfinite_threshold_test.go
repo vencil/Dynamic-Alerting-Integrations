@@ -266,7 +266,7 @@ func TestRefusedThresholdWrites_IsRefusedValueAt(t *testing.T) {
 	}
 }
 
-// ADR-038 §12: "unchanged" is the resolver's reading, not the text.
+// ADR-205 §12: "unchanged" is the resolver's reading, not the text.
 func TestThresholdReadAlike(t *testing.T) {
 	t.Parallel()
 	w := func(d, win, v string) ScheduledValue {

@@ -35,7 +35,7 @@ var platformLayerCases = []struct {
 	// bodyBlocks: whether the same block in the tenant body is refused
 	// (false for the deprecated alias, which is itself a notice, and for a
 	// key no reader reads: unread — the shared key verdict refuses that,
-	// not this gate, ADR-038 §11).
+	// not this gate, ADR-205 §11).
 	bodyBlocks bool
 	// unread: the block only says no reader reads a key.
 	unread bool
@@ -74,7 +74,7 @@ func TestPlatformLayerProblemsNeverBlockTheTenant(t *testing.T) {
 				t.Errorf("a platform-file problem blocks the tenant's dry-run: %q", errs)
 			}
 			// An unread key in a platform file is the shared key verdict's
-			// to report (ADR-038 §6, §11): no notice here.
+			// to report (ADR-205 §6, §11): no notice here.
 			check := func(where string, notices []string) {
 				if tc.unread {
 					if strings.Contains(strings.Join(notices, "\n"), tc.wantNotice) {
@@ -112,7 +112,7 @@ func TestPlatformLayerControlSameKeyInTheTenantBodyIsRefused(t *testing.T) {
 			}
 			if tc.unread {
 				if len(errs) != 0 || strings.Contains(strings.Join(notices, "\n"), tc.wantNotice) {
-					t.Fatalf("errs = %q, notices = %q: whether any reader reads %q is the key verdict's (ADR-038 §11), not this gate's", errs, notices, tc.wantNotice)
+					t.Fatalf("errs = %q, notices = %q: whether any reader reads %q is the key verdict's (ADR-205 §11), not this gate's", errs, notices, tc.wantNotice)
 				}
 				return
 			}
@@ -143,7 +143,7 @@ func TestPlatformLayerControlSameKeyInTheTenantBodyIsRefused(t *testing.T) {
 // TestPlatformLayerKeyTheTenantWritesIsJudgedAsTheTenants: a key the tenant
 // body writes is the tenant's, whatever the platform file says about it; a
 // platform value the tenant overrides produces no notice at all. (An unknown
-// key is the key verdict's now, ADR-038 §11: the case is a value problem.)
+// key is the key verdict's now, ADR-205 §11: the case is a value problem.)
 func TestPlatformLayerKeyTheTenantWritesIsJudgedAsTheTenants(t *testing.T) {
 	w, _ := platformLayerRepo(t, "tenants:\n  tx:\n    _profile: nope\n")
 	body := "tenants:\n  tx:\n    _profile: nope2\n"

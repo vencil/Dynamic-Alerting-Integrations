@@ -1,4 +1,4 @@
-"""The route generator reads Alertmanager configs its consumers' way (ADR-036 §12, #3206).
+"""The route generator reads Alertmanager configs its consumers' way (ADR-203 §12, #3206).
 
 The ConfigMap it emits is read back the way kubectl reads it (`da-crdecode`)
 and the config in it the way Alertmanager loads it (`da-read alertmanager`);

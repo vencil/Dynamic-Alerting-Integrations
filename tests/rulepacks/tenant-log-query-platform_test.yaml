@@ -1,5 +1,5 @@
 # promtool behavioural test for the tenant log-query plane alerts
-# (ADR-021 / #609 PR-4). Run: promtool test rules tests/rulepacks/tenant-log-query-platform_test.yaml
+# (ADR-405 / #609 PR-4). Run: promtool test rules tests/rulepacks/tenant-log-query-platform_test.yaml
 #
 # Validates:
 #   1) TenantLogQueryRejectionRateAnomaly FIRES for an account whose log-query
@@ -61,7 +61,7 @@ tests:
                 POST-JWT rejections only — an EXPIRED / bad-signature / wrong-
                 audience token 401s at jwt_authn BEFORE account_id is stamped,
                 so it is NOT counted here (attack noise; see jwt_authn stats,
-                per ADR-020).
+                per ADR-404).
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
               summary: "Log-query requests for account 1000 are mostly rejected"
 
@@ -131,7 +131,7 @@ tests:
                 POST-JWT rejections only — an EXPIRED / bad-signature / wrong-
                 audience token 401s at jwt_authn BEFORE account_id is stamped,
                 so it is NOT counted here (attack noise; see jwt_authn stats,
-                per ADR-020).
+                per ADR-404).
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
               summary: "Log-query requests for account 1000 are mostly rejected"
 

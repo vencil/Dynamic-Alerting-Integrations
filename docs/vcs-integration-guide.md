@@ -7,7 +7,7 @@ lang: zh
 ---
 # VCS 整合指南 — GitHub / GitLab / 自託管實例
 
-> **v2.9.0** | 相關文件：[ADR-009 租戶設定寫回 Git](adr/009-tenant-manager-crud-api.md) · [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) · [GitOps 部署指南](integration/gitops-deployment.md)
+> **v2.9.0** | 相關文件：[ADR-301 租戶設定寫回 Git](adr/301-tenant-api-writes-tenant-config-back-to-git.md) · [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) · [GitOps 部署指南](integration/gitops-deployment.md)
 
 ## 概覽
 
@@ -143,6 +143,6 @@ writeBack:
 
 | 資源 | 相關性 |
 |------|--------|
-| [ADR-009 租戶設定寫回 Git](adr/009-tenant-manager-crud-api.md) | ⭐⭐⭐ |
+| [ADR-301 租戶設定寫回 Git](adr/301-tenant-api-writes-tenant-config-back-to-git.md) | ⭐⭐⭐ |
 | [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) | ⭐⭐⭐ |
 | [GitOps 部署指南](integration/gitops-deployment.md) | ⭐⭐ |

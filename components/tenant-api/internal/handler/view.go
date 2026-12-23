@@ -274,7 +274,7 @@ func readsViews(m *rbac.Manager, p *rbac.VerifiedPrincipal) bool {
 }
 
 // readsPlatform is the shape every platform-level READ bar shares: bar at
-// read level. With no rules the bar finds no rule and denies (ADR-027 §7:
+// read level. With no rules the bar finds no rule and denies (ADR-305 §7:
 // there is no open mode).
 func readsPlatform(_ *rbac.Manager, p *rbac.VerifiedPrincipal,
 	bar func(*rbac.VerifiedPrincipal, rbac.Permission) bool) bool {

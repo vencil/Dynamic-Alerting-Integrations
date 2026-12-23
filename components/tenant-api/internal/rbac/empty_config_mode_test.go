@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Empty rule set semantics (ADR-027 §7): there is NO open mode. Whether the
+// Empty rule set semantics (ADR-305 §7): there is NO open mode. Whether the
 // manager has no --rbac path at all or a configured _rbac.yaml that parses to
 // zero groups, every evaluation entry point denies — no identity, whatever
 // groups or claims it carries, gets any access. The pre-§7 path-less
@@ -39,7 +39,7 @@ func emptyRuleSetManagers(t *testing.T) map[string]*Manager {
 
 // Every entry point denies on an empty rule set, for every caller shape —
 // including the nil (anonymous) principal and one carrying groups + claims.
-// adr-check: ADR-027/9.6c
+// adr-check: ADR-305/9.6c
 func TestEmptyRuleSet_EveryEntryPointDenies(t *testing.T) {
 	t.Parallel()
 	callers := map[string]*VerifiedPrincipal{
@@ -119,7 +119,7 @@ func TestEmptyRuleSet_EveryEntryPointDenies(t *testing.T) {
 
 // The legacy groups-slice shims follow the production core on an empty rule
 // set (the historical HasPermission/HasMetadataAccess call sites deny too).
-// adr-check: ADR-027/9.6c
+// adr-check: ADR-305/9.6c
 func TestEmptyRuleSet_LegacyShimsDeny(t *testing.T) {
 	t.Parallel()
 	for mName, m := range emptyRuleSetManagers(t) {

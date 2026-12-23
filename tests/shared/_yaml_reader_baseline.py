@@ -1,5 +1,5 @@
 """The registered PyYAML reading points under `scripts/` — the baseline of
-`test_yaml_reader_boundary.py` (ADR-036 §12, step 12, #3206).
+`test_yaml_reader_boundary.py` (ADR-203 §12, step 12, #3206).
 
 ⛔ DEBT ONLY SHRINKS. A new row in `DEBT` is refused in review: a new reader of
 a file with a Go consumer asks that consumer's reading instead. Nothing
@@ -30,7 +30,7 @@ import enum
 
 
 class Reading(enum.Enum):
-    """Where a DEBT point moves (ADR-036 §12)."""
+    """Where a DEBT point moves (ADR-203 §12)."""
 
     A = "da-read prometheus-rules"   # Prometheus rule files (rulefmt)
     B = "da-read prometheus"         # prometheus.yml (config.Load)

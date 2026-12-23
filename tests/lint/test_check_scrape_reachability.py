@@ -1020,7 +1020,7 @@ _RENDER_NAMESPACE = "da-render-probe"
 # chosen (#2855) and needs a git repository in conf.d (#2903); the shared test
 # baseline picks acknowledged direct mode + a pvc conf.d, adding no
 # Service or annotation of its own; threshold-exporter refuses until
-# thresholdConfig.configMaps names its shards (#4477, ADR-042). The minimum is
+# thresholdConfig.configMaps names its shards (#4477, ADR-207). The minimum is
 # the shared render baseline (tests/helm/_render_baseline.py).
 sys.path.insert(0, str(REPO_ROOT / "tests" / "helm"))
 from _render_baseline import baseline_args  # noqa: E402
@@ -1399,7 +1399,7 @@ def test_a_crashed_da_crdecode_is_raised_not_a_skipped_file(tmp_path, monkeypatc
     assert not isinstance(exc.value, gate._lib_consumer_read.InputRefused)
 
 
-# ── ADR-004 / #4097: which cluster a Prometheus is in ────────────────────────
+# ── ADR-401 / #4097: which cluster a Prometheus is in ────────────────────────
 @pytest.mark.parametrize("text, ok", [
     ("global:\n  external_labels:\n    da_cluster: c1\n", True),
     ("global:\n  external_labels:\n    cluster: c1\n    da_cluster: c1\n", True),

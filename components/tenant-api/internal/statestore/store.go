@@ -59,7 +59,7 @@ func SubsetTenant(key string) (string, bool) {
 const SubsetPrefix = subsetPrefix
 
 // LogVisibilityPrefix + tenant id + ".yaml" is a tenant's log visibility
-// selection (ADR-021 §租戶自選的可見度子集): the fields of its tenant log
+// selection (ADR-405 §租戶自選的可見度子集): the fields of its tenant log
 // copy it chose to keep. Same key shape as a federation subset, a different
 // prefix, so neither key family can be mistaken for the other.
 const LogVisibilityPrefix = "_log_visibility."

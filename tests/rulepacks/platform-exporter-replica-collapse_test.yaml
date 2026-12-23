@@ -41,7 +41,7 @@ tests:
             global defaults are diverging from how tenants actually
             consume them — investigate which defaults are being touched
             without effect.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
 
   # ConfigDefaultsShadowedSurge, replicas DIFFER (mid config rollout): one at 15
   # shadowed edits/h, the other at 0. The threshold is 10/h, so only `max` fires
@@ -69,7 +69,7 @@ tests:
             global defaults are diverging from how tenants actually
             consume them — investigate which defaults are being touched
             without effect.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
 
   # ConfigDefaultsShadowedSurge, each replica at 6/h: the threshold is per replica
   # (10/h); their SUM (12/h) would cross it. Swapping max for sum makes this red.
@@ -146,12 +146,12 @@ tests:
           summary: _defaults.yaml parse failure — defaults chain dropped
           description: |
             A `_defaults.yaml` parse failure occurred in the last
-            5m. Per the inheritance design (ADR-017) this silently
+            5m. Per the inheritance design (ADR-201) this silently
             drops the ENTIRE defaults block for every tenant that
             depends on this chain — those tenants quietly lose any
             rule pulled from defaults. Fix the YAML immediately
             (see the exporter ERROR logs).
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
 
   # ConfigScanFailing: the shared tree has a duplicate tenant; both replicas fail every tick.
   - interval: 1m
@@ -296,7 +296,7 @@ tests:
           description: |
             1 `_defaults.yaml` file(s) under the threshold-exporter's
             conf.d tree have been unusable for more than
-            10 minutes (parse_failure). Per ADR-017 the whole
+            10 minutes (parse_failure). Per ADR-201 the whole
             defaults block of such a file is dropped: every tenant below
             it loses the thresholds it inherits from it (for the ROOT
             file, every tenant — those user_threshold series are gone).
@@ -305,7 +305,7 @@ tests:
             unreadable = it cannot be statted or read (log: "WARN:
             cannot read ..." / "WARN: cannot stat ..."). Fix the file;
             the next tick reloads and the alert resolves.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
 
   # TenantMetricsOverLimit: one tenant 3 over the cap, reported by both replicas.
   - interval: 1m
@@ -337,7 +337,7 @@ tests:
             If `DefaultsTruncationStorm` is firing simultaneously
             treat this as a symptom — root cause is a
             `_defaults.yaml` change adding metric keys across the
-            ADR-017 inheritance chain, not single-tenant
+            ADR-201 inheritance chain, not single-tenant
             overgrowth.
           runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#cardinality-forecast
 
@@ -564,12 +564,12 @@ tests:
             More than 50 tenants are simultaneously over the
             per-tenant metric cap. The likely cause is a
             `_defaults.yaml` change that added metric keys across
-            the ADR-017 inheritance chain, pushing dependent
+            the ADR-201 inheritance chain, pushing dependent
             tenants past the limit. Roll back or trim the defaults
             change FIRST — remediating individual tenants without
             addressing the defaults change will just re-fire the
             same storm next reload.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
 
   # DefaultsTruncationStorm during a stuck rollout: each replica has 30 tenants over
   # the cap, different ones (union 60). No replica sees > 50, so no storm: tenants
@@ -843,12 +843,12 @@ tests:
             More than 50 tenants are simultaneously over the
             per-tenant metric cap. The likely cause is a
             `_defaults.yaml` change that added metric keys across
-            the ADR-017 inheritance chain, pushing dependent
+            the ADR-201 inheritance chain, pushing dependent
             tenants past the limit. Roll back or trim the defaults
             change FIRST — remediating individual tenants without
             addressing the defaults change will just re-fire the
             same storm next reload.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
 
   # MassExporterOutage: 10 expected exporters (emitted by both replicas), 6 down.
   - interval: 1m

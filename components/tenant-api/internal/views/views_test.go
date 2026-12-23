@@ -405,7 +405,7 @@ func TestManager_Reload_HashCaching(t *testing.T) {
 }
 
 // parseTreeRefused are views records yaml.v3 alone reads (the first document;
-// a `!!binary` or `!` value as a string) and parse-tree refuses (ADR-036 §7
+// a `!!binary` or `!` value as a string) and parse-tree refuses (ADR-203 §7
 // step 7, #3206): ParseConfig errors on each, and a reload onto one keeps the
 // last good snapshot — never the empty config, never the first document.
 var parseTreeRefused = []struct{ name, yaml, kind string }{

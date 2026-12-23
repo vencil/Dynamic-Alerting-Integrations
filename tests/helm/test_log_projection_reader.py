@@ -1,4 +1,4 @@
-"""test_log_projection_reader.py — ADR-042: the generator reads conf.d through the exporter's index
+"""test_log_projection_reader.py — ADR-207: the generator reads conf.d through the exporter's index
 
 The log-projection generator (helm/vector) cannot list ConfigMaps by label,
 and RBAC `resourceNames` cannot follow names that change with every content

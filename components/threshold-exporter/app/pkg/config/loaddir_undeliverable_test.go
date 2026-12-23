@@ -356,7 +356,7 @@ func TestLoadDirReport_UndeliverableValueShape(t *testing.T) {
 	}
 }
 
-// ADR-038 §11: a dimensional key a subtree `_defaults.yaml` writes
+// ADR-205 §11: a dimensional key a subtree `_defaults.yaml` writes
 // reaches the output plane only when its label is declared under
 // `dimensions:` for its base, as the resolver asks (dimensionDeclared) —
 // else it is undeliverable like a flat key, not overlaid into a map whose

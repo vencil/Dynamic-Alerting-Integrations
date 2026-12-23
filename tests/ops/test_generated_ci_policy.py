@@ -2,7 +2,7 @@
 """The deployment policy (`--policy`) in the CI `da-tools init` ships (#2900).
 
 The policy file (`allowed_domains`) is the SSRF control and lives outside the
-tenant repository (ADR-036 §5), so the generated CI can bring it in only from
+tenant repository (ADR-203 §5), so the generated CI can bring it in only from
 a CI variable, `DA_TOOLS_POLICY`. Unset is announced, not failed (owner ruling
 on #2900). What is held here:
 

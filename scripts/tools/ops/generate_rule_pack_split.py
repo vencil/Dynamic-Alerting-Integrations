@@ -125,7 +125,7 @@ def extract_recording_outputs(rules: List[Dict[str, Any]]) -> Set[str]:
 # central inputs against edge recording outputs ONLY, flagging every
 # self-produced / federated-external input).
 #
-# ⚠ FEDERATION-ALIGNED SCOPE (ADR-004 pull-aggregate). The federation match[]
+# ⚠ FEDERATION-ALIGNED SCOPE (ADR-401 pull-aggregate). The federation match[]
 # selector is `{tenant!=""}` (docs/…/federation-integration.md §fed) — the central
 # cluster federates ONLY series that CARRY A TENANT LABEL. That draws the decisive
 # line for "may a central rule read this raw series":
@@ -147,7 +147,7 @@ def extract_recording_outputs(rules: List[Dict[str, Any]]) -> Set[str]:
 #
 # External inputs recognised:
 #   1. Platform-synthesised config — threshold-exporter / conf.d injection
-#      (ADR-024), never a rule-pack recording: every tenant-labelled family
+#      (ADR-105), never a rule-pack recording: every tenant-labelled family
 #      threshold-exporter serves (user_threshold, tenant_metadata_info,
 #      da_config_event, da_partition_owner, … — read off its source, below).
 #   2. Bare `up` — the scrape-synthesised per-target liveness series (tenant-labeled
@@ -212,7 +212,7 @@ def is_federated_exporter_metric(metric: str) -> bool:
 def _is_external_pipeline_input(metric: str) -> bool:
     """True if *metric* is a federated external input a central rule may read.
 
-    Federation-aligned (ADR-004, match[]=`{tenant!=""}`): recording-namespace
+    Federation-aligned (ADR-401, match[]=`{tenant!=""}`): recording-namespace
     (excused elsewhere as pipeline-produced), platform-injected config, bare `up`
     scrape liveness, and per-tenant db-exporter raw — each family's own `*_up`
     gauge included, admitted by its family prefix. All tenant-labeled and
@@ -277,7 +277,7 @@ KNOWN_CENTRAL_RAW_EXEMPTIONS: Dict[str, Dict[str, str]] = {}
 # ─ Inputs the EDGE needs from central ──────────────────────────────────────
 #
 # The other direction of the same contract. An edge recording that reads a
-# series threshold-exporter serves (it runs on central only, ADR-004) gets
+# series threshold-exporter serves (it runs on central only, ADR-401) gets
 # nothing on the edge unless the edge federates that series FROM central. The
 # kubernetes pack's tenant scope is the case today: its edge recordings keep
 # only the namespaces of the tenants declared in conf.d, read off
@@ -347,7 +347,7 @@ def _group_follows_suffix(name: str) -> bool:
 def split_rule_pack(groups: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Split groups into edge (Part 1) and central (Parts 2+3).
 
-    Data-locality rule (ADR-004): every rule runs on the plane where its inputs
+    Data-locality rule (ADR-401): every rule runs on the plane where its inputs
     live. edge = recording rules that normalise RAW exporter series; central =
     threshold + alert rules over FEDERATED ``tenant:*`` / ``:core`` / ``up`` /
     injected series.
@@ -432,7 +432,7 @@ def to_prometheus_rule_crd(
 
 def load_rule_pack(path: str, rule_file: Any = None) -> Dict[str, Any]:
     """The rule pack at *path* as Prometheus' rule loader reads it (#3206,
-    ADR-036 §12: ``da-read prometheus-rules``); *rule_file* is its reading
+    ADR-203 §12: ``da-read prometheus-rules``); *rule_file* is its reading
     from a batch run (``process_rule_packs`` reads every pack in one run),
     read here when not given. A pack the loader refuses, or no da-read, is a
     ``RuntimeError`` naming the pack and the reason — never read another way.

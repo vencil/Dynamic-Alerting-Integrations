@@ -29,7 +29,7 @@ const stateCmdUsage = `usage: tenant-api state restore --from FILE|DIR|- [--keys
        tenant-api state show [--from FILE|DIR|-]
 
 state show prints every record of the state store as tenant-api reads it,
-as one JSON document (schema tenant-api.state-show/v1, ADR-036 §12): each
+as one JSON document (schema tenant-api.state-show/v1, ADR-203 §12): each
 record the store holds goes through the server's own parse function and is
 printed decoded ("record") or with why it cannot be used ("problem": kind
 "unreadable" or "rejected"). Without --from it reads the configured store
@@ -247,7 +247,7 @@ func toTokenAllocations(recs []token.Record) []account.TokenAllocation {
 // stateShowSchema names the JSON document `tenant-api state show` prints.
 const stateShowSchema = "tenant-api.state-show/v1"
 
-// Problem kinds of a record or config that cannot be used (ADR-036 §12).
+// Problem kinds of a record or config that cannot be used (ADR-203 §12).
 const (
 	// problemUnreadable: parse-tree judged the bytes unreadable (confd.Judge
 	// returned a *cfg.UnreadableFileError).

@@ -4,7 +4,7 @@
  * The other axe checks run the light theme at 1280×720. Here the Hub and a
  * set of tools are scanned again:
  *
- * - dark: `<html data-theme="dark">` (ADR-015), set the way a user sets it —
+ * - dark: `<html data-theme="dark">` (ADR-500), set the way a user sets it —
  *   the stored preference `__da_theme_pref` the page reads before it
  *   renders — with the OS in dark mode too;
  * - 200% zoom: the viewport is halved (640×360 CSS px) with a device scale

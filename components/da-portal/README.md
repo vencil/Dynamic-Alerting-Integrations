@@ -29,7 +29,7 @@ da-portal 把告警/維運能力封成瀏覽器工具，給三種角色。**各�
 ## 1. What & Why
 
 - **Source（輸入）** — `docs/assets/tool-registry.yaml` 是唯一的工具清單：每筆的 `file:` 指向 `tools/portal/src/` 下的工具 JSX，build 為每筆產生一個 entry，Hub 與 loader 讀它的 metadata（title / audience / journey_phase），Hub 另讀它的 `icons:`（卡片圖示）與 `roles:`（首屏角色入口與各角色的主任務）
-- **Build** — `make portal-build` 跑 [esbuild](../../tools/portal/build.mjs)，把 registry 的每個工具 bundle 成 ESM 檔輸出到 `docs/assets/dist/<key>.js`，寫出頁面讀的 `docs/assets/dist/tool-registry.json`，並以同一批原始檔產生 Tailwind CSS `docs/assets/dist/tailwind.css`（建置時產生，不再由瀏覽器載入 Tailwind，見 [ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。**每個消費端自己 build**：image 的 `portal-build` stage、Pages 部署、Smoke／visual baseline 都從 `tools/portal/` 現場 build；dist 是 build 產物，不在 git 裡（[#3738](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3738)）。測試走 `make test-portal`（Vitest）
+- **Build** — `make portal-build` 跑 [esbuild](../../tools/portal/build.mjs)，把 registry 的每個工具 bundle 成 ESM 檔輸出到 `docs/assets/dist/<key>.js`，寫出頁面讀的 `docs/assets/dist/tool-registry.json`，並以同一批原始檔產生 Tailwind CSS `docs/assets/dist/tailwind.css`（建置時產生，不再由瀏覽器載入 Tailwind，見 [ADR-500](../../docs/adr/500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md)）。**每個消費端自己 build**：image 的 `portal-build` stage、Pages 部署、Smoke／visual baseline 都從 `tools/portal/` 現場 build；dist 是 build 產物，不在 git 裡（[#3738](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3738)）。測試走 `make test-portal`（Vitest）
 - **Image（輸出）** — 一顆 nginx-alpine，COPY 進 Hub（`docs/interactive/`）+ `portal-build` stage 建出的 bundle（落在 `/assets/dist/`）+ 共享 assets；瀏覽器直接載入 ESM bundle，**runtime 不做 build / transpile**
 - **為什麼是「預先 build + 靜態服務」** — 1) 內網 / air-gapped 場景不能在 runtime 跑 npm；2) build 在 image build／部署流程裡完成，跑起來的 image 與部署端零 Node 依賴；3) image 純靜態 → 不需 secret、不需 runtime config
 - **不載入任何 CDN** — React、ReactDOM 與 lucide 圖示都打包在工具 bundle 裡（esbuild，版本取自 `tools/portal` 的 lockfile），image 照原樣就能在 air-gapped 環境跑，不需要額外下載任何前端檔案
@@ -70,7 +70,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 
 ### 需要登入的 portal（Tenant Manager 等打 API 的工具）
 
-用 tenant-api chart：同一顆 image 以 portal 容器跑在 tenant-api 的 pod 裡，前面是 tenant-api 的 oauth2-proxy，`/api/` 送 tenant-api、其餘送 portal（[ADR-027 §5](../../docs/adr/027-tenant-api-caller-identity.md)）。整個部署只有一個 oauth2-proxy、一個 Ingress。
+用 tenant-api chart：同一顆 image 以 portal 容器跑在 tenant-api 的 pod 裡，前面是 tenant-api 的 oauth2-proxy，`/api/` 送 tenant-api、其餘送 portal（[ADR-305 §5](../../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）。整個部署只有一個 oauth2-proxy、一個 Ingress。
 
 詳 [helm/da-portal/README.md](../../helm/da-portal/README.md)。
 
@@ -115,7 +115,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 - **最終 image 不含 build 工具** — bundle 在 `portal-build` stage（node）建好，最終 nginx stage 只 `COPY --from=portal-build` 成品 + `apk del nginx-module-image-filter nginx-module-xslt`（移掉靜態 server 用不到的模組與它們拉進來的依賴）+ libavif 殘留檢查（CVE-2025-48174 mitigation）
 - **工具是 esbuild ESM bundle** — source 在 `tools/portal/src/`，`make portal-build` 產 `docs/assets/dist/`；瀏覽器直接 import，**不在瀏覽器端 transpile**
 - **全部同源** — `jsx-loader.html` 只載入同源檔案：`platform-data.json`、`dist/tailwind.css` 與工具 bundle；React／ReactDOM／lucide 圖示都在 bundle 裡，CSP 的 `script-src` 不放行任何第三方來源
-- **不轉送** — `nginx.conf` 沒有任何 `proxy_pass`、不讀身分 header（ADR-027 §5；`tests/shared/test_portal_image_nginx_conf.py` 守）
+- **不轉送** — `nginx.conf` 沒有任何 `proxy_pass`、不讀身分 header（ADR-305 §5；`tests/shared/test_portal_image_nginx_conf.py` 守）
 - **三種部署一份設定** — 安全標頭只寫在 [`security-headers.conf`](security-headers.conf)（image 把它放在 `/etc/nginx/da-portal/`，`nginx.conf` 以 `include` 載入）；快取規則、未知路徑轉回 Hub、`/healthz`、敏感檔阻擋與 simulate 501 只寫在 [`nginx.conf`](nginx.conf) 的 `# >>> portal-shared:` 區塊。`helm/da-portal` 與 `helm/tenant-api` 的 portal 容器帶的是生成副本，改了來源要照檔頭指令重生（`tests/shared/test_portal_nginx_single_source.py` 在副本不一致時紅）
 - **網址一律落在 Hub** — `/` 與 `/interactive/` 回 Hub；其他沒有檔案的網址（含 `/assets/dist/` 這類目錄）以 `302` 轉到 `/` 並保留查詢字串，不就地回 Hub 的 HTML（頁面以相對路徑載入自己的檔案，三層以上的網址或資源目錄下會全部 404，[#4984](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4984)）。轉址的 `Location` 是相對網址（`absolute_redirect off`）
 - **頁面檔案沒載入會提示** — Hub 與 `jsx-loader.html` 最先載入的守衛 script 看到自己頁面的檔案載入失敗（例如滾動更新時請求落到另一版的 Pod），就顯示「入口網站可能剛更新」與重新整理連結，不自行重新載入；守衛本身沒載入時由 `design-tokens.css` 延遲顯示；提示固定在頁底（`tests/e2e/portal-asset-notice.spec.ts`）
@@ -150,7 +150,7 @@ docker run -p 8080:80 \
   ghcr.io/vencil/da-portal:v2.9.0
 ```
 
-範本見 [`nginx.conf`](nginx.conf)。要沿用 image 的安全標頭，在 `server` 區塊裡寫 `include /etc/nginx/da-portal/security-headers.conf;`（範本就是這樣寫）。⚠️ 這個檔只在 v2.9.0 之後的 image 裡；搭配 v2.9.0（含）以前的 image 時 nginx 會因找不到檔案而啟動失敗，請改用該版 tag 的 `nginx.conf` 當範本。⚠️ location 裡不要加 `add_header`：nginx 會因此不送 server 層的整組安全標頭（CSP、nosniff 等）。⚠️ 自行加 `proxy_pass` 把請求轉給 tenant-api 不會帶身分：tenant-api 只在自己 pod 內的 Unix socket 上接受身分（ADR-027 §1）。
+範本見 [`nginx.conf`](nginx.conf)。要沿用 image 的安全標頭，在 `server` 區塊裡寫 `include /etc/nginx/da-portal/security-headers.conf;`（範本就是這樣寫）。⚠️ 這個檔只在 v2.9.0 之後的 image 裡；搭配 v2.9.0（含）以前的 image 時 nginx 會因找不到檔案而啟動失敗，請改用該版 tag 的 `nginx.conf` 當範本。⚠️ location 裡不要加 `add_header`：nginx 會因此不送 server 層的整組安全標頭（CSP、nosniff 等）。⚠️ 自行加 `proxy_pass` 把請求轉給 tenant-api 不會帶身分：tenant-api 只在自己 pod 內的 Unix socket 上接受身分（ADR-305 §1）。
 
 ---
 

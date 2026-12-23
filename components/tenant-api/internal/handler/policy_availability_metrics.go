@@ -1,10 +1,10 @@
 package handler
 
-// The generator container on /metrics (ADR-036 §5, §6, #2903). The container
+// The generator container on /metrics (ADR-203 §5, §6, #2903). The container
 // has only a Unix socket, so tenant-api is its scrape path.
 // famPolicyAvailable is Status.ReadyForVerdicts, read live at scrape time
 // within generator.ScrapeTimeout; its name is kept (an alert reads it), its
-// meaning is ADR-036 §5's, no longer "a usable or last good
+// meaning is ADR-203 §5's, no longer "a usable or last good
 // _domain_policy.yaml".
 
 import (

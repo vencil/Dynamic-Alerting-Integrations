@@ -1,6 +1,6 @@
 """Tests for threshold_govern.py — the read-only threshold governance report.
 
-ADR-027 §4 removed the former ``--apply`` write path (tenant-api PUT, its
+ADR-305 §4 removed the former ``--apply`` write path (tenant-api PUT, its
 identity / token flags, dedup, throttle, ``--max-prs``, the circuit breaker
 and the systemic-failure exit). What stays, and is pinned here:
   1. governance gate: rot-magnitude + confidence filtering.
@@ -151,7 +151,7 @@ def test_run_sends_no_request_beyond_the_recommender(monkeypatch):
 
 
 def test_the_write_path_is_gone():
-    # ADR-027 §4: no tenant-api client, no write-source header, no PR outcome.
+    # ADR-305 §4: no tenant-api client, no write-source header, no PR outcome.
     for name in ("open_governance_pr", "edit_live_yaml", "TenantOutcome",
                  "WRITE_SOURCE", "_is_systemic_failure", "DEFAULT_MAX_PRS"):
         assert not hasattr(tg, name), name

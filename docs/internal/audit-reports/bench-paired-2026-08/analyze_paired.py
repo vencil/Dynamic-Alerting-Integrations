@@ -10,7 +10,7 @@ committed `nights.json` sitting next to it.
 ⛔ THE UNIT IS A RATIO, NOT ns/op. `bench-trend-2026-08/per_night_stats.csv`
 holds absolute medians; this file holds `(main / pinned reference - 1) * 100`
 measured on ONE runner per night. The two are not interchangeable and must never
-be pooled: the whole point of ADR-032 is that the machine term cancels in the
+be pooled: the whole point of ADR-502 is that the machine term cancels in the
 ratio and does not cancel in the absolute series.
 """
 from __future__ import annotations
@@ -156,7 +156,7 @@ def load():
 def fires(nights, benches, thr: float, k: int) -> dict[str, str]:
     """First night on which a bench has been over `thr` for `k` nights running.
 
-    This is the pinned second-stage rule (ADR-032 §待決 5: fixed threshold,
+    This is the pinned second-stage rule (ADR-502 §待決 5: fixed threshold,
     K consecutive nights) replayed over the real series — NOT a model of it.
     A night with no reading for that bench breaks the run rather than being
     skipped: "not measured" is not "under the threshold".

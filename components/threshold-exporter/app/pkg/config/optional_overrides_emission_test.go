@@ -248,7 +248,7 @@ func TestDeclaredEmission_DoesNotDoubleEmitShapesOtherPhasesOwn(t *testing.T) {
 		rows := cfg.ResolveAt(fixedNow)
 
 		// Neither phase emits it: resolveDimensionalRows serves a dimensional
-		// key only when the platform names its BASE (ADR-038 §11), and the
+		// key only when the platform names its BASE (ADR-205 §11), and the
 		// declared loop must skip the `{` shape — keyed on the whole string it
 		// would produce a series with braces inside the metric label.
 		if len(rows) != 0 {

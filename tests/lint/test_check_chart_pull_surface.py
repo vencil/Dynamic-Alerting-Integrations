@@ -33,7 +33,7 @@ gate = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
 _spec.loader.exec_module(gate)
 
-# chart_names reads Chart.yaml through da-crdecode (ADR-036 §12); check()
+# chart_names reads Chart.yaml through da-crdecode (ADR-203 §12); check()
 # reaches it, so every test here needs the binary.
 pytestmark = pytest.mark.usefixtures("da_crdecode_env")
 

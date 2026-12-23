@@ -20,7 +20,7 @@ the report `validate` writes and `shadow-verify` reads, and the readiness
 
 A report row is a selector count (``Kind`` ``selector``) or one alert series
 of one side (``Kind`` ``alert``) (#4227). ``Tenant`` holds the tenant, and for
-a row whose series carried ``da_cluster`` (ADR-004, #1200) it holds
+a row whose series carried ``da_cluster`` (ADR-401, #1200) it holds
 :func:`tenant_cell` — ``<tenant> (da_cluster=<cluster>)``, the cluster escaped —
 which :func:`split_tenant_cell` reads back.
 
@@ -101,7 +101,7 @@ def read_mapping(doc: dict, tenant_valid) -> "tuple[MigrationMapping | None, lis
     path (``rules[3].selectors[0].pinned``), *expected* one of ``str``
     (a non-empty string), ``list``, ``dict``, ``bool``, ``alert_or_record``
     (exactly one of the two), ``tenant_id`` (*tenant_valid* says no: the
-    caller's ADR-035 rule, ``_lib_validation.is_valid_tenant_id``),
+    caller's ADR-202 rule, ``_lib_validation.is_valid_tenant_id``),
     ``unique`` (an alert both compared and ``added``), ``added_alert``
     (``added`` on an alert other than :data:`ADDED_ALERT`). All of them are
     named, none skipped (#4210 / #4221: an entry that cannot be read is not
@@ -266,7 +266,7 @@ READINESS_FIELDS = (
 )
 
 
-# ── The Tenant cell (ADR-004, #1200) ────────────────────────────────────────
+# ── The Tenant cell (ADR-401, #1200) ────────────────────────────────────────
 
 #: The cluster as the cell holds it: `\`, `(`, `)` and line ends escaped, so
 #: the suffix is the one place of the cell an unescaped `(`…`)` pair closes at
@@ -291,7 +291,7 @@ def split_tenant_cell(cell: str) -> "tuple[str, str | None]":
     reads back as written. ⚠️ A row WITHOUT a cluster holds the tenant as it
     is (the file such a run writes is what it always was), so a tenant whose
     own name ends in `` (da_cluster=…)`` reads back as a cluster row; no
-    tenant id is spelled that way (ADR-035)."""
+    tenant id is spelled that way (ADR-202)."""
     m = _CLUSTER_SUFFIX.match(cell)
     if not m:
         return cell, None

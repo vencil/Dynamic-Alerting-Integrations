@@ -1,5 +1,5 @@
 """Who under `scripts/` and `helm/` (SCAN_ROOTS; helm/ since #4111) reads
-YAML with PyYAML — an AST ratchet on the boundary of ADR-036 §12 (step 12,
+YAML with PyYAML — an AST ratchet on the boundary of ADR-203 §12 (step 12,
 #3206).
 
 WHAT IT GUARDS. A YAML file means what the program that reads it and acts on
@@ -254,7 +254,7 @@ def test_every_point_is_registered_with_its_count(found: Scan) -> None:
     msg = []
     if new or more:
         msg.append(
-            "PyYAML reads YAML at a point not in the baseline (ADR-036 §12):\n"
+            "PyYAML reads YAML at a point not in the baseline (ADR-203 §12):\n"
             + "".join(f"  {p} :: {q}  ({n} point(s))\n" for (p, q), n in sorted(new.items()))
             + "".join(f"  {p} :: {q}  registered {a}, found {b}\n"
                       for (p, q), (a, b) in sorted(more.items()))
@@ -319,7 +319,7 @@ REMAINING: "dict[Reading, frozenset[tuple[str, str]]]" = {}
 
 
 def test_cleared_readings_have_no_debt() -> None:
-    """ADR-036 §12 step 12: a reading whose migration is done keeps no DEBT
+    """ADR-203 §12 step 12: a reading whose migration is done keeps no DEBT
     row, and a class held back by an owner decision keeps only those rows."""
     by = debt_by_class()
     left = {cls.name: by[cls] for cls in CLEARED if by[cls]}

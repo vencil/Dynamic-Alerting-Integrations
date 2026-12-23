@@ -7,7 +7,7 @@ package rbac
 // grants here only if it places no restriction on either metadata axis, and
 // the metadata axis records nothing (a broken file is an incident state, not a
 // labeling gap). The org axis is evaluated and recorded exactly as
-// ScopeAllowed does (ADR-027 §7: enforced, no shadow mode).
+// ScopeAllowed does (ADR-305 §7: enforced, no shadow mode).
 
 import "testing"
 

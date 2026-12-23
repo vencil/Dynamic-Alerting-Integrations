@@ -1,10 +1,10 @@
 package config
 
-// parse_verdict_test.go — ADR-036 step 6: every decode entry asks
+// parse_verdict_test.go — ADR-203 step 6: every decode entry asks
 // parse-tree first (parse_verdict.go), so a conf.d file parsetree.Parse
 // refuses is refused by the exporter's load too, with the same kind.
 //
-// The matrix is the nine shapes ADR-036 measured on main (2026-10-20): seven
+// The matrix is the nine shapes ADR-203 measured on main (2026-10-20): seven
 // the exporter read before this step and two both sides already refused, each
 // in a tenant file and in the root `_defaults.yaml`, beside a control row.
 // The metric half (da_config_parse_refused_total through the configMetrics

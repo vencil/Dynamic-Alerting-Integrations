@@ -1,4 +1,4 @@
-"""test_portal_static_tier_guard.py — da-portal chart 只剩純靜態部署（ADR-027 §5）
+"""test_portal_static_tier_guard.py — da-portal chart 只剩純靜態部署（ADR-305 §5）
 
 需要登入的 portal 在 tenant-api 的 pod 裡；da-portal chart 只服務靜態檔：
 

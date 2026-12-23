@@ -12,7 +12,7 @@ YAML、字串也在，每一條都成立，產物卻不能用。
 
 * 兩份 pipeline 裡的 `kustomize build`／`kubectl kustomize` 那一行是**從產物裡
   讀出來**再跑的，不是在這裡另寫一份。
-* ADR-042（#4477）：base 只列 `rendered/configmaps.yaml`——`conf.d/` 切成的
+* ADR-207（#4477）：base 只列 `rendered/configmaps.yaml`——`conf.d/` 切成的
   不可變分片，由 `da-tools guard confd-split` 寫出並提交。建出來的 ConfigMap
   必須逐一等於那份檔（名稱、資料、`immutable`），名稱集合等於
   `rendered/values.yaml` 要 chart 掛載的那張清單，資料鍵的聯集等於 `conf.d/`

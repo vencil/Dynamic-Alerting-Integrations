@@ -1,4 +1,4 @@
-"""pytest fixtures for the federation E2E driver (ADR-020, #516).
+"""pytest fixtures for the federation E2E driver (ADR-404, #516).
 
 The driver runs on the host; the stack is the docker-compose harness
 brought up by scripts/ops/federation_e2e_run.sh. Service URLs come from
@@ -65,7 +65,7 @@ def _stack_ready(signer):
     db-a bucket S1/S2/S7/S8 share.
 
     Skipped when E2E_METRICS_STACK=0 (the runner's victorialogs-only phase,
-    ADR-021 #609 PR-5): this conftest is in the shared harness dir, so its
+    ADR-405 #609 PR-5): this conftest is in the shared harness dir, so its
     autouse probe would otherwise fire against the metrics gateway (a
     different, not-up stack) and time out the victorialogs run. The
     victorialogs driver has its own inline readiness probe — the

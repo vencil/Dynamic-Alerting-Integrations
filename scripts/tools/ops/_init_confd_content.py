@@ -47,7 +47,7 @@ def _gen_defaults_yaml(rule_packs: list[str], namespace: str) -> str:
 
 def _defaults_file(rule_packs: list[str], namespace: str) -> "_lib_confedit.NewFile":
     """Generate _defaults.yaml for the selected rule packs, as data and its
-    comments; `da-guard write` writes the text (ADR-036 §2, #3206 10c-3).
+    comments; `da-guard write` writes the text (ADR-203 §2, #3206 10c-3).
 
     #3924: no threshold key of the registry — no value under `defaults:`, no
     name under `optional_overrides:`. Every one is built into the readers
@@ -143,7 +143,7 @@ def _gen_tenant_yaml(tenant: str, rule_packs: list[str]) -> str:
 
 def _tenant_file(tenant: str, rule_packs: list[str]) -> "_lib_confedit.NewFile":
     """Generate a tenant stub, as data and its comments; `da-guard write`
-    writes the text (ADR-036 §2, #3206 10c-3).
+    writes the text (ADR-203 §2, #3206 10c-3).
 
     #3924: one rule for every threshold key — each is built into the readers
     (#3832, #4163), with the platform's number or off — so the header needs no

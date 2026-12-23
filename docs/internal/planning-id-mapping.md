@@ -8,7 +8,7 @@ lang: zh
 
 # Planning ID Mapping — Legacy → TRK Redirect
 
-> **本文件用途**：[ADR-019](../adr/019-planning-ssot.md) 把舊的 `TECH-DEBT-NNN` / `TD-NN` / `HA-NN` / `REG-NNN` 四個 namespace 統一為單一 `TRK-NNN`。本文是 **redirect 表**：當你在 commit / PR / 文件 / external citation 看到舊 ID，到這裡查對應的現代 `TRK-NNN`。
+> **本文件用途**：[ADR-501](../adr/501-one-source-for-planning-items.md) 把舊的 `TECH-DEBT-NNN` / `TD-NN` / `HA-NN` / `REG-NNN` 四個 namespace 統一為單一 `TRK-NNN`。本文是 **redirect 表**：當你在 commit / PR / 文件 / external citation 看到舊 ID，到這裡查對應的現代 `TRK-NNN`。
 >
 > **這不是 backlog**，只是 ID 翻譯表。Backlog 本體（current status / pr_ref / owner）放在各自 source frontmatter，最終透過 `scripts/tools/dx/generate_planning_index.py`（issue [#379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) chunk 2a）匯出 `planning-index.md`。
 
@@ -34,7 +34,7 @@ lang: zh
 | **TRK-100 ~ TRK-199** | `REG-NNN` 序列 | `REG-004` → `TRK-104` |
 | **TRK-200 ~ TRK-299** | `TECH-DEBT-NNN` / `TD-NN` 序列 | `TECH-DEBT-005` → `TRK-205`、`TD-022` → `TRK-222` |
 | **TRK-300 ~ TRK-392** | post-migration 手工配號（已凍結，見下方 TRK-300+ 區段） | — |
-| **TRK-1000 +** | **新條目：追蹤 issue 的號碼**（[ADR-019](../adr/019-planning-ssot.md)，#2106） | issue #2150 → `TRK-2150` |
+| **TRK-1000 +** | **新條目：追蹤 issue 的號碼**（[ADR-501](../adr/501-one-source-for-planning-items.md)，#2106） | issue #2150 → `TRK-2150` |
 
 > ⛔ TRK-001～392 的各區段全部凍結：區段裡的空號不是「下一個可用號」，不要補洞配號。
 
@@ -86,7 +86,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | TECH-DEBT-001 | TRK-201 | (early-era debt tracking) |
 | TECH-DEBT-002 | TRK-202 | (early-era) |
 | TECH-DEBT-003 | TRK-203 | (early-era) |
-| TECH-DEBT-005 | TRK-205 | palette 殘留導致 dark mode 斷層（ADR-015 cited）|
+| TECH-DEBT-005 | TRK-205 | palette 殘留導致 dark mode 斷層（ADR-500 cited）|
 | TECH-DEBT-006 | TRK-206 | scrollable container axe-core a11y |
 | TECH-DEBT-007 | TRK-207 | design-system token canonical 值校正（次要文字 `#475569`）|
 | TECH-DEBT-008 | TRK-208 | form element accessible name CRITICAL violation |
@@ -133,7 +133,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 
 > 此區段**不是 redirect**（無舊 ID 來源），而是 v2.8.1+ 直接以 `TRK-NNN` 新登錄的 tracking entry 索引。backlog 本體（status / owner / pr_ref）在各 issue body + frontmatter；本表給 `TRK ↔ GitHub issue` 快查。
 >
-> ⛔ **本表凍結在 TRK-392，不再新增列。** 新條目一律 `TRK-<issue 號>`（issue #2150 → `TRK-2150`），號碼本身就指向 issue，不需要登記，也不會撞號（[ADR-019](../adr/019-planning-ssot.md) §編號政策）。**不要**再看本表取「下一號」，也不要再加列：表上沒有的三位數新號、以及凍結時表上沒有的任何列（含補 legacy 區段的洞），都會被 `check_trk_index_coverage.py` 擋下。
+> ⛔ **本表凍結在 TRK-392，不再新增列。** 新條目一律 `TRK-<issue 號>`（issue #2150 → `TRK-2150`），號碼本身就指向 issue，不需要登記，也不會撞號（[ADR-501](../adr/501-one-source-for-planning-items.md) §編號政策）。**不要**再看本表取「下一號」，也不要再加列：表上沒有的三位數新號、以及凍結時表上沒有的任何列（含補 legacy 區段的洞），都會被 `check_trk_index_coverage.py` 擋下。
 
 | TRK | Issue | 主題 | Epic |
 |---|---|---|---|
@@ -145,7 +145,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | TRK-305 | [#575](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/575) | `vibe-subagent-review` skill — IaC-aware blast radius（complements #448） | TRK-300 |
 | TRK-306 | [#576](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/576) | `vibe-release` skill — extends #474 Layer 3 | TRK-300 |
 | TRK-307 | [#577](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/577) | `audit_rules_drift.py` + 季度 cron（rule compaction） | TRK-300 |
-| TRK-308 | [#578](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/578) | `vibe-brainstorm` skill（deferred → post-ADR-020） | TRK-300 |
+| TRK-308 | [#578](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/578) | `vibe-brainstorm` skill（deferred → post-ADR-404） | TRK-300 |
 | TRK-309 | [#579](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/579) | Upstream skill-system FR tracker（Anthropic / Cowork；backlog，無 milestone） | TRK-300 |
 | TRK-310 | [#581](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/581) | epic #570 收尾 — CLAUDE.md 瘦身 + 淨 token 核算 | TRK-300 |
 | TRK-311 | [#592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/592) | Container SAST Layer 1 — Dockerfile（hadolint + Vibe wrapper + .dockerignore） | [#448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/448) |
@@ -153,8 +153,8 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | TRK-313 | [#594](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/594) | Container SAST Layer 3 — Helm values secret-shape lint | [#448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/448) |
 | TRK-314 | [#595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/595) | Container SAST Layer 4 stub + CI integration + branch protection | [#448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/448) |
 | TRK-315 | [#596](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/596) | Container SAST — hybrid-policy codify + consolidated baseline + epic closure | [#448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/448) |
-| TRK-316 | [#609](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/609) | Tenant Log Query Federation — authz-plane-only, ingestion-decoupled（[ADR-021](../adr/021-tenant-log-query-federation.md) 實作 epic, Phase 1 b → v2.10.0） | — |
-| TRK-317 | [#670](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/670) | [Epic] GitOps 寫入平面 resilience hardening（ADR-023，PR [#669](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/669)） | — |
+| TRK-316 | [#609](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/609) | Tenant Log Query Federation — authz-plane-only, ingestion-decoupled（[ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md) 實作 epic, Phase 1 b → v2.10.0） | — |
+| TRK-317 | [#670](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/670) | [Epic] GitOps 寫入平面 resilience hardening（ADR-304，PR [#669](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/669)） | — |
 | TRK-318 | [#671](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/671) | WritePR 本地 base stale → 共享檔 silent data loss（鎖內 fetch 方案甲） | TRK-317 |
 | TRK-319 | [#672](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/672) | Circuit Breaker GitHub secondary-rate-limit 403 盲點（`isForgeDegradation` 只判 5xx） | TRK-317 |
 | TRK-320 | [#673](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/673) | 寫入鎖 load-shedding semaphore + context-aware 取得（消孤兒寫入） | TRK-317 |
@@ -162,7 +162,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | TRK-322 | [#675](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/675) | SIGTERM 優雅關機 SSE shutdown 廣播（reconnect storm；Portal track, deferred；SSE 事件流已移除，[#4967](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4967)，前提不再存在） | — |
 | TRK-323 | [#676](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/676) | （wontfix / not planned）special-file 左移驗證 — da-guard CI gate + handler 已覆蓋 | — |
 | TRK-324 | [#677](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/677) | 幽靈副本：滾動更新交疊多寫者（Recreate now-fix / Lease deferred） | TRK-317 |
-| TRK-325 | [#678](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/678) | 讀寫拆分部署（CQRS）+ read-only enforcement 模式（deferred、**已關閉**；RFC dup [#788](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/788)；re-trigger codify 成 alert `TenantApiReadHANeeded`（訊號為同時呼叫者數 `tenant_api_rate_limit_active_callers`，#4967），見 ADR-023 §讀寫拆分部署） | TRK-317 |
+| TRK-325 | [#678](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/678) | 讀寫拆分部署（CQRS）+ read-only enforcement 模式（deferred、**已關閉**；RFC dup [#788](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/788)；re-trigger codify 成 alert `TenantApiReadHANeeded`（訊號為同時呼叫者數 `tenant_api_rate_limit_active_callers`，#4967），見 ADR-304 §讀寫拆分部署） | TRK-317 |
 | TRK-326 | [#751](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/751) | Custom-alert `for` divergence：`for` 納 recipe_id slug + schema enum（向量化靜默覆蓋 P0） | [#741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/741) |
 | TRK-327 | [#936](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/936) | Raw-mode forecast 缺現值防抖動地板（anti-flap floor）— defer-with-trigger（Gemini Day-2 review；ratio 模式已有 `_FORECAST_CURRENT_BAND`，raw 模式 out-of-scope at GA） | [#741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/741) |
 | TRK-328 | [#964](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/964) | VM parity gate count/time masking — rogue-check 只比 `(alert,direction)` 集合、漏既有分歧惡化成更多 failing assertion（gate-hardening；count-vs-time-vs-tolerance 設計取捨；defer-with-trigger 提議；#958 Gemini ext-review ①） | [#947](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/947) |
@@ -170,12 +170,12 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | TRK-330 | [#985](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/985) | `TenantHAReplicasDegraded` or-LHS masking — 兩臂 `max by(tenant)` label set 相同、SS+Deploy 同時降級只見 StatefulSet（不漏 page、傷 triage 可見度；修法＝`or` 前注入 `workload_kind` label + mutation 回歸案；#982 Gemini ext-review 點 B） | [#875](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/875) |
 | TRK-331 | [#916](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/916) | threshold_recommend 覆蓋缺口：下界 metric 語意分流 + observed-map merge-preserve | [#721](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/721) |
 | TRK-332 | [#1070](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1070) | SIGKILL 孤兒 `.tmp` 於 PVC 上累積 — boot-time stale-temp GC（defer-with-trigger；#1069 原子替換 review 揪出；emptyDir 部署自癒、PVC 才會累積；trigger＝conf.d 改用 PVC） | [#670](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/670) |
-| TRK-333 | [#1092](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1092) | `slo_burn_rate` recipe — 宣告式 SLO burn-rate 告警編譯 feature 線（ADR-024 §11；延後項的觸發條件也在該節） | — |
-| TRK-334 | [#1098](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1098) | routes generator tenant 名無 charset 驗證 — parse 期 allowlist fail-loud（matcher 拼接 hardening；**已關閉**，剩餘範圍併入 [#2655](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2655)，由 [ADR-035](../adr/035-tenant-id-single-source.md) 收斂：DNS-1123 單一規則、產生器所有模式非零退出） | — |
+| TRK-333 | [#1092](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1092) | `slo_burn_rate` recipe — 宣告式 SLO burn-rate 告警編譯 feature 線（ADR-105 §11；延後項的觸發條件也在該節） | — |
+| TRK-334 | [#1098](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1098) | routes generator tenant 名無 charset 驗證 — parse 期 allowlist fail-loud（matcher 拼接 hardening；**已關閉**，剩餘範圍併入 [#2655](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2655)，由 [ADR-202](../adr/202-single-source-for-the-legal-tenant-id-character-set.md) 收斂：DNS-1123 單一規則、產生器所有模式非零退出） | — |
 | TRK-335 | [#1127](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1127) | da-portal modal 關閉時未還原鍵盤焦點（WCAG 2.4.3 Focus Order）— 共用 `useModalFocusTrap` return-focus-on-close（**無 issue，直接以 PR 落地**；#1121 P7b review defer 出） | [#962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/962) |
 | TRK-336 | [#1185](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1185) | 補齊本地 gate 覆蓋：CI-only 與單邊 gate 的執行點判準 + 四類確證缺口 | — |
 | TRK-337 | [#1189](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1189) | 13 個閾值 key 結構上無法啟用 — `optional_overrides` 到不了 `Defaults`（gate＝`check_threshold_reachability.py`，KNOWN_UNWIRED exit-locked） | — |
-| TRK-338 | [#1199](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1199) | ADR-001 severity-dedup 對 kubernetes pack 升級對失效 — 4 對 warning/critical 缺 `metric_group` → 雙發通知（gate＝`check_metric_group_pairs.py`，KNOWN_UNGROUPED exit-locked） | [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) |
+| TRK-338 | [#1199](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1199) | ADR-103 severity-dedup 對 kubernetes pack 升級對失效 — 4 對 warning/critical 缺 `metric_group` → 雙發通知（gate＝`check_metric_group_pairs.py`，KNOWN_UNGROUPED exit-locked） | [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) |
 | TRK-339 | [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) | [Epic] Rule-Pack 統整治理 — 契約 SSOT × 可達性 × 閾值體質 × 驗證體質（WS1a registry gate、WS2a 孤兒/配對 gate 等 workstreams） | — |
 | TRK-340 | [#1203](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1203) | scrape 面選不到 target：tenant-api ×4 + Alertmanager 守護者告警結構性 inert | [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) |
 | TRK-341 | [#1204](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1204) | 12 個孤兒 recording rule — series 有值、無人消費（gate＝`check_orphan_recordings.py`，KNOWN_ORPHANS exit-locked；逐條 disposition 追修） | [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) |
@@ -184,7 +184,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | TRK-344 | [#1218](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1218) | `init_project` 產生的 `_defaults.yaml` 把 16 個 `*_critical` key 放進 `defaults:` — critical 層只認租戶 override，故該層告警全數不可開火＋每租戶 16 條無人消費的 series | [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) |
 | TRK-345 | [#1219](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1219) | Defaults Impact Guard 從未檢查觸發它的檔案 — shallow clone 使 `git diff` fatal 被 `\|\| true` 吞掉、scope 靜默退回未改動目錄後貼綠（fail-open） | [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) |
 | TRK-346 | [#1231](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1231) | `mysql_cpu` → `mysql_threads_running` 底層 key 改名 — owner 終審推翻 #992 ACCEPTED AS-IS（名字非病灶、但雙 series 並發／`_critical` 防線需實修） | [#1200](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1200) |
-| TRK-347 | [#1233](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1233) | [Epic] ADR-028 federation 撤銷 tamper-evidence 偵測面 revalidation — 偵測鏈路從未端到端驗證（vibe-security-audit re-audit 收斂，5 子項） | — |
+| TRK-347 | [#1233](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1233) | [Epic] ADR-406 federation 撤銷 tamper-evidence 偵測面 revalidation — 偵測鏈路從未端到端驗證（vibe-security-audit re-audit 收斂，5 子項） | — |
 | TRK-348 | [#1234](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1234) | 撤銷事件從未進入 VictoriaLogs — Vector 不 tail tenant-api，reconciler 恆對帳空集合、三告警恆綠（主控失效） | [#1233](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1233) |
 | TRK-349 | [#1235](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1235) | revoked-set 解析契約：gateway（Lua）與 reconciler（Python）需 byte-exact 一致 + `token_id` charset 驗證（技術細節走私密 advisory） | [#1233](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1233) |
 | TRK-350 | [#1236](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1236) | `revoked.txt` missing 時 gateway fail-open 不發 log — `FederationGatewayRevocationLoadFailure` 抓不到 ADR 自己點名的攻擊（文件↔碼矛盾） | [#1233](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1233) |
@@ -196,20 +196,20 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | TRK-356 | [#1292](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1292) | 目錄層繼承的 `_custom_alerts` 在 exporter 端沒有資料平面 — Python 編譯器做 UNION 繼承、Go 兩個讀取點只吃 `Tenants[tenant]` ⇒ 整棵子樹的 custom 告警 `on(tenant) group_left` 永遠 join 空集合 | — |
 | TRK-357 | [#1322](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1322) | 週期輪詢的 reconciler 抓不到短於一輪（300s）的 un-revoke — TRK-352 的鎖存讓「已取樣到的偵測」抵達人，但不改變是否取樣到；事件驅動偵測需同時放寬三道刻意收緊的權限（`defer-with-trigger`） | [#1238](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1238) |
 | TRK-358 | [#1366](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1366) | 行尾政策守衛只是 pytest、不是 pre-commit hook — 忘記 `newline=` 本地全綠、要 push 後才從 CI 得知；併進結構相同的 `check_open_encoding.py`（pre-commit `open-encoding-audit` 加 `--strict-line-ending`，commit 當下擋；#1363 review defer 出，Trigger 1／2 成立後動工） | — |
-| TRK-359 | [#1439](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1439) | [ADR-032](../adr/032-paired-interleaved-bench-measurement.md) 實作 — 夜跑效能監測改成對交錯量測（三段：量測管線 → 監測器改寫 → 遷移與驗收）；票內收斂六題待決與三個 ADR 未寫的阻塞點 | — |
+| TRK-359 | [#1439](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1439) | [ADR-502](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) 實作 — 夜跑效能監測改成對交錯量測（三段：量測管線 → 監測器改寫 → 遷移與驗收）；票內收斂六題待決與三個 ADR 未寫的阻塞點 | — |
 | TRK-360 | [#1478](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1478) | 多輪修正收斂協議 —— `vibe-converge` skill + `dev/<scope>/ROUNDS.jsonl` 帳本 + `make converge-status`（decidability gate / 跨輪交接契約 / 面積預算 / 輪數上限 5；⚠️ **2026-08-26 修訂**：`CONVERGED` 已刪除且無替代，見 `references/derivation.md` §4.1／§4.2；由 #1411→#1457 六輪鏈的實測導出：三版述詞對同一個資訊上不可判的問題全掛、每輪插入:刪除 43:1〜53:1、作者自審 0 條）（**無 issue，直接以 PR 落地**） | — |
 | TRK-361 | [#1481](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1481) | 跨 AI agent 中性 SSOT — `agents/{skills,roles}/` + `AGENTS.md`（AAIF 標準）成為單一真相源，`.claude/**` 降為 `gen_agent_adapters.py` 的生成物 + drift gate；用複製而非 symlink（Windows host 實測 symlink 壞，#1457）（**無 issue，直接以 PR 落地**） | — |
 | TRK-362 | [#1485](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1485) | 吸收 superpowers 兩項缺口能力 —— 完成宣稱鐵律升為 always-on 規則（`AGENTS.md` / `CLAUDE.md`）、收 review 紀律進 `vibe-subagent-review`（take/reframe/reject + 修→回覆→resolve 三件套）；刻意不新增第 9 支 skill（**無 issue，直接以 PR 落地**） | — |
-| TRK-363 | [#1545](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1545) | `flat_scanner.go` mtime guard 的 2 秒安全窗：批次寫入後每次 `IncrementalLoad` 重算**全部**檔案雜湊，實測 2.6×。⚠️ 開票當日已就地更正一句宣稱過頭的話——本票**不**解釋 #1497 的雙峰方向（補量的資料反駁它：污染更重的 `NoChange` 反而是全集最穩的一群）。缺陷仍在 | ADR-032 / #1497 |
+| TRK-363 | [#1545](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1545) | `flat_scanner.go` mtime guard 的 2 秒安全窗：批次寫入後每次 `IncrementalLoad` 重算**全部**檔案雜湊，實測 2.6×。⚠️ 開票當日已就地更正一句宣稱過頭的話——本票**不**解釋 #1497 的雙峰方向（補量的資料反駁它：污染更重的 `NoChange` 反而是全集最穩的一群）。缺陷仍在 | ADR-502 / #1497 |
 | TRK-364 | [#1557](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1557) | `bench-canary/canary_test.go` 說 sleep canary 是 INFORMATIONAL ONLY 的那一句被多處散文引用，而該引用在 #1439 / TRK-359 的五輪盲審裡漂掉兩次（未標省略又改標點；修一處漏第三處）。修法是把每一處引用逐字釘回 Go 原始碼——去註解前綴扁平化後逐字 `in` 比對，⛔ **只釘這一句**，通用的「所有引用都要對得上來源」是 TRK-365。⚠️ **票內寫的「三處」在開工當下已經過期**：機械枚舉發現 #1536 併入後 `paired_trend_watch.py` 自己就有數處，另有中文改寫式引用從未被計入 ⇒ 站點清單由 `CITATIONS` 明列，每一處各自釘住。⛔ **最後一輪三份獨立盲審（機制／覆蓋稽核／爆炸半徑）導致把「巡邏」那一半整個刪掉**：原本另有一道掃全 repo 的枚舉守衛負責攔「沒登記的新引用站點」，但這個模組**所有**的環境缺陷都來自它（它要 shell out 到 git，分辨「沒有 checkout」與「git 因別的理由失敗」改了三次、每次都新開一個靜默 skip 的洞），它會對一般英文誤觸（往常改的 playbook 加一條無關條目就紅），而覆蓋稽核逐行突變顯示它幾乎沒有被驗到（拿掉命中掃描的任一迴圈、或任一觸發字串，整套仍綠）。失去的是「發現全新且從未登記的站點」，改為人工步驟（`git grep -inE "informational[ -]only" \| grep -i canary`）；票本身要修的「引用從原文漂走」仍然被守住。⛔ **本項最後一輪的結論是「散文才是主要缺陷來源」**：帳本 25 條 finding 有 15 條是散文，其中絕大多數是沒有機械 SSOT、靠記憶重述的數字，已一律從測試檔／CHANGELOG／PR body 刪除，改為可查的程式碼或可自己跑的重現指令。⚠️ **本列同時是補登**：TRK-364 這個號碼此前只活在 #1557 的標題裡，登記表在 TRK-362 與 TRK-369 之間是空的（TRK-363 / 365–368 仍是洞，屬 #1627 範圍） | TRK-359 |
-| TRK-365 | [#1558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1558) | 通用「引用必須逐位元對得上來源」守衛：#1439 / TRK-359 的五輪盲審裡**九條修正有五條是同一類**——散文裡被反引號括起來、看起來像原文的字串與來源不符（引用不存在的輸出、漏尾綴、把 stderr 併進 stdout 的表、省略未標、同一句修一處漏另一處）。⛔ **需先 brainstorm 標註慣例，不可直接開工** | ADR-032 |
+| TRK-365 | [#1558](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1558) | 通用「引用必須逐位元對得上來源」守衛：#1439 / TRK-359 的五輪盲審裡**九條修正有五條是同一類**——散文裡被反引號括起來、看起來像原文的字串與來源不符（引用不存在的輸出、漏尾綴、把 stderr 併進 stdout 的表、省略未標、同一句修一處漏另一處）。⛔ **需先 brainstorm 標註慣例，不可直接開工** | ADR-502 |
 | TRK-366 | [#1564](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1564) | `converge_status.py` 的 `CONVERGED` 規則會在「什麼都沒審的記帳列」上誤判收斂，4 行帳本可重現。**已隨 [#1573](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1573) 刪除 `CONVERGED` 而消滅**（該票三個缺陷分別消滅／失去承重／被否決）| TRK-360 |
-| TRK-367 | [#1571](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1571) | `bench-paired/v1` 是分裂版本：`pair_bench_ratio.py` ↔ `paired_trend_watch.py` 已知六個月沒跟到底，而唯一覆蓋它的測試是假綠的。⛔ 這不是「發現了沒人知道的 bug」——分裂本身早就寫在 `paired_trend_watch.py` 的註解裡，票追的是**沒有機制**這件事 | ADR-032 / TRK-359 |
+| TRK-367 | [#1571](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1571) | `bench-paired/v1` 是分裂版本：`pair_bench_ratio.py` ↔ `paired_trend_watch.py` 已知六個月沒跟到底，而唯一覆蓋它的測試是假綠的。⛔ 這不是「發現了沒人知道的 bug」——分裂本身早就寫在 `paired_trend_watch.py` 的註解裡，票追的是**沒有機制**這件事 | ADR-502 / TRK-359 |
 | TRK-368 | [#1574](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1574) | 沒審任何東西的記帳列會燒掉 `ROUND-CAP` 的預算——**誠實記帳的人受罰**。#1564 的衍生問題，在該票三缺陷消滅後成為唯一沒消失且變 blocking 的一項。⇒ 已落地：只帶 `question` 的記帳列不再花預算 | TRK-360 |
 | TRK-369 | [#1593](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1593) | 語言邊界：繁中規範管的是 AI 對人的輸出，repo 工具印給 operator 的字串沿用該工具既有慣例（`dev-rules.md` §9c + `CLAUDE.md` / `AGENTS.md` 措辭對齊）——#1244 的裁決解決了「不要只翻一半」卻沒寫下涵蓋範圍，於是同一條 finding 在每支動到 operator-visible 字串的 PR 上復發（最近一次 #1580）；⚠️ 觸發它的 path instruction 在 CodeRabbit **UI** 側，repo 改不到，故本條不宣稱能單獨終結（**無 issue，直接以 PR 落地**） | — |
-| TRK-370 | [#1379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1379) | 客戶文件 ↔ da-tools CLI 契約閘門：產給客戶與教客戶抄的命令，沒有任何機制在驗它們符不符合 da-tools 自己的 argparse 宣告（旗標存在性、預設值、結束碼）。子票 #1380 / #1381 / #1513 / #1619 為內容修正，本條是守衛。⚠️ 本票標題原本掛 `TRK-359`，而那個號碼屬 ADR-032 夜跑對交錯量測（#1439）——本列即為改正 | — |
-| TRK-371 | [#1635](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1635) | `bench-baseline.txt` 說不出自己完不完整，所以舊 watchdog 仍會因任何 job 失敗丟掉那一夜（ADR-032 / TRK-359 線；#1626 明白留下的 open gap）。⚠️ **本列是補登**：#1635 開票時把 ID 標為「Proposed，待 maintainer 對 planning SSOT 確認」，而該確認一直沒發生 —— 於是編號只活在 issue body 與交接文件裡，登記表最高停在 TRK-370。⛔ **本列的初稿有一句當場可證偽**：寫的是「#1623 沒有 TRK 編號」，而 #1623 的標題當時就寫著 `TRK-370:`。經盲審查 GitHub API 打掉，改記為下方 TRK-372 那條號碼衝突的處理 | — |
-| TRK-372 | [#1623](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1623) | 一個消費者 job 崩掉，會把那一夜的資料從 watchdog 的未來視窗裡刪掉（ADR-032 / TRK-359 線；由 [#1626](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1626) 修一側、其 open gap 由 TRK-371 收尾）。⛔ **本列是一次號碼衝突的裁決紀錄，不只是補登**：#1623 建立於 2026-08-29T12:42Z、標題自掛 `TRK-370`（票內註明「Proposed ID，待 maintainer 對 planning SSOT 確認」，而該確認從未發生）；#1379 則在 **2h22m 後**（15:05Z，PR [#1628](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1628)）由 `TRK-359` 改名為 `TRK-370` 並登記進本表 ⇒ 兩張票同時自稱 TRK-370。⚠️ **裁決讓 #1623 改號而非 #1379，理由是「不讓已 merge 的歷史變假」**：TRK-370 在 #1379 意義下的引用包含**本表**與**已 merge 的 `63d9b03a`**（該 commit 存在的目的就是記錄那次指派）；在 #1623 意義下的引用則全在**未發布的 CHANGELOG `## [Unreleased]`** 內、可直接改。改 #1379 會讓一顆 merged commit 變成假話，改 #1623 不會。⇒ **只改 #1623 的標題，刻意不動它的 body**（GitHub API 取回的 body 帶 HTML entity，原樣寫回會打壞整張票的引號）。**TRK-372 因此已被佔用，新項目自 TRK-373 起** | — |
+| TRK-370 | [#1379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1379) | 客戶文件 ↔ da-tools CLI 契約閘門：產給客戶與教客戶抄的命令，沒有任何機制在驗它們符不符合 da-tools 自己的 argparse 宣告（旗標存在性、預設值、結束碼）。子票 #1380 / #1381 / #1513 / #1619 為內容修正，本條是守衛。⚠️ 本票標題原本掛 `TRK-359`，而那個號碼屬 ADR-502 夜跑對交錯量測（#1439）——本列即為改正 | — |
+| TRK-371 | [#1635](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1635) | `bench-baseline.txt` 說不出自己完不完整，所以舊 watchdog 仍會因任何 job 失敗丟掉那一夜（ADR-502 / TRK-359 線；#1626 明白留下的 open gap）。⚠️ **本列是補登**：#1635 開票時把 ID 標為「Proposed，待 maintainer 對 planning SSOT 確認」，而該確認一直沒發生 —— 於是編號只活在 issue body 與交接文件裡，登記表最高停在 TRK-370。⛔ **本列的初稿有一句當場可證偽**：寫的是「#1623 沒有 TRK 編號」，而 #1623 的標題當時就寫著 `TRK-370:`。經盲審查 GitHub API 打掉，改記為下方 TRK-372 那條號碼衝突的處理 | — |
+| TRK-372 | [#1623](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1623) | 一個消費者 job 崩掉，會把那一夜的資料從 watchdog 的未來視窗裡刪掉（ADR-502 / TRK-359 線；由 [#1626](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1626) 修一側、其 open gap 由 TRK-371 收尾）。⛔ **本列是一次號碼衝突的裁決紀錄，不只是補登**：#1623 建立於 2026-08-29T12:42Z、標題自掛 `TRK-370`（票內註明「Proposed ID，待 maintainer 對 planning SSOT 確認」，而該確認從未發生）；#1379 則在 **2h22m 後**（15:05Z，PR [#1628](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1628)）由 `TRK-359` 改名為 `TRK-370` 並登記進本表 ⇒ 兩張票同時自稱 TRK-370。⚠️ **裁決讓 #1623 改號而非 #1379，理由是「不讓已 merge 的歷史變假」**：TRK-370 在 #1379 意義下的引用包含**本表**與**已 merge 的 `63d9b03a`**（該 commit 存在的目的就是記錄那次指派）；在 #1623 意義下的引用則全在**未發布的 CHANGELOG `## [Unreleased]`** 內、可直接改。改 #1379 會讓一顆 merged commit 變成假話，改 #1623 不會。⇒ **只改 #1623 的標題，刻意不動它的 body**（GitHub API 取回的 body 帶 HTML entity，原樣寫回會打壞整張票的引號）。**TRK-372 因此已被佔用，新項目自 TRK-373 起** | — |
 | TRK-373 | [#1731](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1731) | `bench-probe-write-latency.yaml` 的 Summarize inline python 與 `analyze_probe.py` 是同一份計算的**兩份拷貝**，無任何一致性機制。已知 4 處分歧（校準輪**歧義時的報告方式**——⚠️ 兩邊留下的列等價，早期把它寫成「辨識」差異不準；記錄比對錨定；相關係數最低輪數；NaN 字面呈現），由 [#1716](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1716) 的盲審找到。⭐ 四條的重現指令與兩邊各自的輸出寫在票內；其中前三條是跑出來的，第四條是讀格式化字串比對（票內已分開標注強度）。⚠️ 修法方向是**去重**不是加差分測試——測試只會把重複鎖死 | — |
 | TRK-374 | [#1732](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1732) | [`bench-probe-2026-09/README.md`](audit-reports/bench-probe-2026-09/README.md) §四 的反事實 harness 從未被 commit、現已不存在 ⇒ 該節數字無法用該目錄的〈重算〉指令重現。房規先例是 `bench-trend-2026-08/counterfactual.py`。**依賴 TRK-373**：兩份拷貝分歧時「驗的是哪一份」才有答案。#1716 只收窄了宣稱，未補回驗證。⇒ **已落地**：`bench-probe-2026-09/counterfactual.py`，照先例形制、驅動真模組（`load` → `reject` → `render_ci` / `render_archive`），數字從工具**印出來的表**刮回來、不自己算相關係數。最關鍵的一項檢查是 §三 第二欄的直接證據：純 episode 下兩個分量的相關係數**都是約 +1.000**，sd 佔比卻一個只有幾個百分點、一個接近全部。⛔ **舊數字未重現、也沒有試**；新參數另選並印在輸出最前面，舊值與差異說明留在 README §四。⛔ **每一輪修法本身也盲審，每一輪都被打穿（含修法自己帶進來的新洞），最後再補一次整份檔案的盲審**——逐條 finding 與重現指令在 PR [#1795](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1795) 與 CHANGELOG，**本列刻意不重述**（本表的職責是 ID 翻譯，而同一段歷史寫三份已經對不上過一次）。⚠️ **兩個已知盲點不修只寫**：三種形狀都對 round total 單調 ⇒ `corr()` 換成別的保序統計量會整份全過；`level()` / `above()` 的加法偏移**補不了**——原始值從不被印出，而相關係數與 sd 都平移不變 ⇒ 對任何消費者都不可觀測。⇒ owner 裁決後**已接上 `tests/dx/test_counterfactual_harness.py`**：不只斷言跑得過（那會是沒東西能弄紅的綠），同時釘住判別式改壞 ⇒ rc 1、報表讀不出來 ⇒ rc 3 兩種紅分得開，各有對照格；`verify_diff` 在工具或 harness 任一被改時都會選到它。⚠️ 先例 `bench-trend-2026-08/` 仍無任何東西在跑 | — |
 | TRK-375 | [#1733](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1733) | probe summary 對格式壞掉的輸入是裸 traceback 而非明確拒收；⛔ 其中一種發生在部分內容已 `tee` 進 `$GITHUB_STEP_SUMMARY` 之後 ⇒ Summary 頁顯示一份印到一半、外觀正常的表，**失敗看起來像成功**。併收跨列 `iters` 不一致不警告、`PROBETAIL` 死碼。⇒ **前兩項已落地**：`load()` 改容錯把壞記錄帶到 `reject()` 裁決、渲染改原子輸出（崩潰只印一行 `::error::`，不留半份）、`iters` 不一致改拒收並涵蓋 `--archive` 的跨檔池化路徑。⇒ **第三小項（`PROBETAIL` 死碼）亦已落地**：解析整段刪除，判準是四種輸入 × 兩種輸出模式逐位元相同；記錄本身仍由 Go 探針產生、仍在存檔裡，只是沒人讀，原處留註解說明下一個人該先加的是**消費者不是解析器**。⚠️ 票給的刪除理由（「會誤導後人」）在 #1731 留下 `DEAD as of writing` 註解後已不成立，改用「死碼要花維護成本」。⚠️ **票寫的行號（`yaml:278`、`py:65-67/127/232`）在 #1731 去重後全部過期**，且 workflow 的 inline python 已不存在——重新定位過。⚠️ **票寫「失敗看起來像成功」需要限定**：job 本來就是紅的（`set -o pipefail`），被騙的是只看 Summary 頁的讀者。⛔ **修正本身引入過兩個缺陷、由盲審逐輪抓到**：校準列缺陷誤拒（回歸）→ 豁免；豁免又造成靜默丟棄 → 具名說出；而那則警告一度印在 Markdown 圍籬內、自己不會渲染成 callout。⭐ 過程中砍掉一個純詞形變化的死分支（單複數）而不是為它養 fixture，並把一個被寫兩遍、分歧結構上觀測不到的述詞改成單一分流 | — |
@@ -233,7 +233,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 
 ## 不在 mapping 範圍
 
-- **`ADR-NNN`** — 架構決策 ID，永不重編號（ADR-019 namespace policy）
+- **`ADR-NNN`** — 架構決策 ID，依主題分段編號，號碼發出後不重用（規則見 [ADR 索引](../adr/README.md)），不改成 TRK
 - **`S#NNN`** — sprint planning ledger，保留原 namespace（時序語意不同於 TRK）
 - **`Trap #N`**（[`windows-mcp-playbook.md`](windows-mcp-playbook.md)）— 環境 trap catalogue，獨立 namespace
 - **`pitfall #N`**（[`windows-mcp-playbook.md`](windows-mcp-playbook.md)）— 同上
@@ -241,7 +241,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 
 ```
 ✅ commit trailer： Resolves: TRK-228（冒號不可省；內文與 PR 說明裡的字樣不檢查）
-✅ 引用歷史記載: 依 source 原文保留（如 ADR-019 內的 TD-NN / HA-NN / REG-NN 字樣若是政策論述引用則照原樣）
+✅ 引用歷史記載: 依 source 原文保留（如 ADR-501 內的 TD-NN / HA-NN / REG-NN 字樣若是政策論述引用則照原樣）
 ⚠️ commit trailer 寫 `Resolves: TD-028` 不會被檢查：CI 直接忽略舊編號，沒有翻譯也沒有警告，請改寫成 `TRK-228`
 ```
 
@@ -249,7 +249,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 
 | 工具 | 狀態 |
 |---|---|
-| ~~`scripts/tools/lint/check_techdebt_drift.py`~~ | **已移除** — `known-regressions.md` 撤除後成 phantom no-op；繼任者 `check_planning_status_sync.py`（ADR-019 §第三層）已上線 |
+| ~~`scripts/tools/lint/check_techdebt_drift.py`~~ | **已移除** — `known-regressions.md` 撤除後成 phantom no-op；繼任者 `check_planning_status_sync.py`（ADR-501 §第三層）已上線 |
 | `scripts/tools/dx/generate_planning_index.py` | chunk 2a 新增，掃 frontmatter 產 `planning-index.md` |
 | Pre-commit hooks | 暫不擋舊 ID（過渡期）；chunk 5 收編後正式 deprecate |
 
@@ -262,13 +262,13 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 本文件落地（chunk 1）之後：
 
 - chunk 2a — `generate_planning_index.py`（產 `planning-index.md`）
-- chunk 3 — 既有 backlog frontmatter migration（一律 TRK-NNN；TRK-392 之後改用追蹤 issue 號，見 ADR-019）
+- chunk 3 — 既有 backlog frontmatter migration（一律 TRK-NNN；TRK-392 之後改用追蹤 issue 號，見 ADR-501）
 - chunk 2b — `check_planning_status_sync.py` + CI wire（讀 commit trailer `Resolves: TRK-NNN`，驗 frontmatter status）
 - chunk 5 — CLAUDE.md 起手式收編 + dev-rules.md / commit-convention.md 強制 TRK
 
 ## 關聯
 
-- [ADR-019](../adr/019-planning-ssot.md) — 本 mapping 的政策依據
+- [ADR-501](../adr/501-one-source-for-planning-items.md) — 本 mapping 的政策依據
 - [issue #379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) — 本 mapping 是 chunk 1 deliverable
 - [dev-rules.md §P1](dev-rules.md) — commit trailer 規範
 - [dx-tooling-backlog.md](dx-tooling-backlog.md) — TRK-001~018 的 source

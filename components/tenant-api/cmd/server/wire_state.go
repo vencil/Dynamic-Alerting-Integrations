@@ -126,7 +126,7 @@ func within(path, dir string) bool {
 }
 
 // readStateSnapshot reads every record of the store f selects, read-only, for
-// `tenant-api state show` (ADR-036 §12). The settings are judged as
+// `tenant-api state show` (ADR-203 §12). The settings are judged as
 // wireStateStore judges them, but the store is never opened for writing: a
 // state directory is not created and a missing one — like a missing
 // ConfigMap — is an error, never an empty store.
@@ -159,7 +159,7 @@ func stateSnapshotReader(f stateFlags, newClient func() (kubernetes.Interface, e
 }
 
 // registerOAuth2ProxyConfigFlag registers --oauth2-proxy-config on fs for
-// `tenant-api config check` (ADR-036 §12), from the same row the server's flag
+// `tenant-api config check` (ADR-203 §12), from the same row the server's flag
 // is: an RBAC file is checked against the claims the deployment's oauth2-proxy
 // injects, read from the same flag or TA_OAUTH2_PROXY_CONFIG.
 func registerOAuth2ProxyConfigFlag(fs *flag.FlagSet, env envSource) *string {

@@ -8,30 +8,30 @@
 #    的 merge base）小的 `issued`、整個主題或本檔被刪、比該區段現存 ADR
 #    編號小的 `issued`，以及 base 上已無 ADR 持有、卻不大於 base `issued`
 #    的編號（重新發出合併或退役過的號碼）。
-# 區段之間不得重疊，且都在 100–999 內；100 以下的舊編號不再發出。
+# 區段之間不得重疊，且都在 100–999 內；100 以下是停用的舊編號，不再發出。
 topics:
   - id: alerting
     range: [100, 199]
     zh: 告警規則與通知
     en: Alerting rules and notification
-    issued: 102
+    issued: 110
   - id: config
     range: [200, 299]
     zh: 設定樹與交付
     en: Config tree and delivery
-    issued: 199
+    issued: 207
   - id: tenant-api
     range: [300, 399]
     zh: tenant-api
     en: tenant-api
-    issued: 300
+    issued: 305
   - id: deployment
     range: [400, 499]
     zh: 部署、多叢集與租戶聯邦
     en: Deployment, multi-cluster and tenant federation
-    issued: 399
+    issued: 406
   - id: engineering
     range: [500, 599]
     zh: Portal 與工程流程
     en: Portal and engineering flow
-    issued: 499
+    issued: 503

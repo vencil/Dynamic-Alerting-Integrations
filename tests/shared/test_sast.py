@@ -330,7 +330,7 @@ class TestNoShellTrue:
 #    它的安全性質由**行為級**測試釘住（`tests/shared/test_yaml_strict_loader.py::
 #    test_the_loader_cannot_construct_python_objects`，對兩個入口都餵真的
 #    `!!python/object/apply` payload）。⛔ 刪那支測試等於讓它完全無人看守。
-#    （#2114 的 `_lib_yaml_keys` 那組入口已於 ADR-036 §7 步驟 13 刪除，#3206。）
+#    （#2114 的 `_lib_yaml_keys` 那組入口已於 ADR-203 §7 步驟 13 刪除，#3206。）
 #
 #    ⛔ 不要在本檔重新長出第二份 AST 實作——同一個判定兩份實作正是 #1643。
 # ============================================================

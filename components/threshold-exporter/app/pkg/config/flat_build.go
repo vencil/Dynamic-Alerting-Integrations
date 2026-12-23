@@ -579,7 +579,7 @@ func reportUnparseableNestedPlatformFile(fullPath string, data []byte, metrics S
 // only "can this file be read at all" answers the right question — the same
 // one `ERROR:` has always meant here.
 //
-// ⛔ "BROKEN" IS parse-tree's VERDICT (ADR-036 step 6), for a nested
+// ⛔ "BROKEN" IS parse-tree's VERDICT (ADR-203 step 6), for a nested
 // carrier and every other nested `_` file alike. The route generator reads
 // every `_` file below the root (`_domain_policy.yaml`,
 // `_routing_profiles.yaml`, `_profiles.yaml`, a notes file) through

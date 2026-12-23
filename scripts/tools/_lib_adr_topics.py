@@ -5,17 +5,16 @@ per topic, the highest number issued so far (``issued``). Two tools read it
 and must agree on what it says:
 
 * ``dx/generate_adr_index.py`` — groups the index by topic and checks every
-  ADR numbered 100 or above against these conventions;
+  ADR against these conventions;
 * ``dx/adr_refs.py new`` (``make adr-new``) — issues the next number of a
   topic, writes the two skeleton files and raises ``issued``.
 
-The conventions an ADR numbered 100 or above keeps (the older numbers are
-exempt until they are renumbered):
+The conventions an ADR keeps:
 
 * its number lies inside one topic's range and is not above that topic's
   ``issued``;
-* its file name is ``<number>-<slugify(English title)>.md``, so the name
-  changes only when the title does;
+* its file name is ``<number>-<slugify(English title)>.md``, the slug of the
+  title's main clause, so the name changes only when that clause does;
 * its status section is one line: ``**Accepted**（YYYY-MM-DD）`` in Chinese,
   ``**Accepted** (YYYY-MM-DD)`` in English, optionally followed by
   ``→ ADR-NNN`` (the successor). No emoji: the index derives it from the
@@ -34,8 +33,8 @@ from _lib_yaml_strict import strict_safe_load
 
 TOPICS_FILE = Path("docs/adr/topics.yaml")
 
-#: The lowest number a topic may own. Numbers below it are the old,
-#: un-grouped numbering, no longer issued.
+#: The lowest number a topic may own. Numbers below it are the retired,
+#: un-grouped numbering: no ADR has one any more and none is issued.
 FIRST_TOPIC_NUMBER = 100
 LAST_NUMBER = 999
 
@@ -52,7 +51,7 @@ STATUS_EMOJI = {
 
 _TOPIC_ID = re.compile(r"^[a-z][a-z0-9-]*$")
 
-#: A one-line status section of an ADR numbered 100 or above, in either
+#: A one-line status section of an ADR, in either
 #: language: the name in bold, an optional date in full- or half-width
 #: parentheses, an optional successor.
 STATUS_LINE = re.compile(
@@ -156,10 +155,19 @@ def topic_for(topics: list[Topic], number: int) -> "Topic | None":
     return next((t for t in topics if t.owns(number)), None)
 
 
+#: Where a title's main clause ends: a colon, comma or semicolon followed by
+#: a space, a spaced dash, or an opening parenthesis.
+_CLAUSE_END = re.compile(r"[:,;：，；](?=\s)|\s[—–-]\s|\s?[(（]")
+
+
 def slugify(title: str) -> str:
-    """The file-name slug of an English title: lower case, every run of
-    characters other than ASCII letters and digits turned into one ``-``."""
-    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    """The file-name slug of an English title: its main clause (a title that
+    states the whole decision would make a 150-character file name) in lower
+    case, every run of characters other than ASCII letters and digits turned
+    into one ``-``. A title that opens with a parenthesis is taken whole."""
+    whole = title.strip()
+    clause = _CLAUSE_END.split(whole, maxsplit=1)[0]
+    return re.sub(r"[^a-z0-9]+", "-", (clause or whole).lower()).strip("-")
 
 
 _FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)

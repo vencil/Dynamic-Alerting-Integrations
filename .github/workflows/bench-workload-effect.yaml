@@ -1,6 +1,6 @@
 name: Bench Workload Effect (on-demand triage)
 
-# ADR-032 §工作定義漂移 的量測工具：把「真退化」與「工作變了」分開。夜跑的
+# ADR-502 §工作定義漂移 的量測工具：把「真退化」與「工作變了」分開。夜跑的
 # 成對比值消掉了機器，沒有消掉工作定義——參考版本釘住數週，main 的 benchmark
 # fixture 繼續被改，造成的永久階梯和真退化同形；`workload_drift` 只揭露、
 # 不指出是哪一支。本 workflow 直接量。
@@ -17,7 +17,7 @@ name: Bench Workload Effect (on-demand triage)
 #   (a) canary（同一執行檔，真值 1.000）夠不夠接近 0%；
 #   (b) 兩個比值相乘應對得上當夜 bench-paired.json 的 M/R（夜跑的 M 是那夜的
 #       main，故不機械化比較，會出假失敗）。對不上就別採信。
-# ⛔ 診斷工具不是判定器：不開票、不寫跨次狀態、不改夜跑（ADR-032「揭露、不介入」）。
+# ⛔ 診斷工具不是判定器：不開票、不寫跨次狀態、不改夜跑（ADR-502「揭露、不介入」）。
 # ⛔ 失敗策略與 bench-record.yaml 相反：一律 fail loud，算不出來的診斷必須是紅的。
 #
 # ⚠️ OVERLAY 的弱點：`*bench_test.go` 由 find 推導，helper 是列舉，列舉錯了會
@@ -332,7 +332,7 @@ jobs:
 
       # ⛔ 編不過就紅。訊息依**編譯器點名的檔案**分流（#2348）：錯在 `*bench_test.go`
       # （永遠會疊上去）時縮小 helper 修不了，唯一出路是換參考版本（吸收事件，
-      # `.github/bench-reference.yaml` 檔頭、ADR-032 §待決 1）。`-gcflags=-e` 關掉
+      # `.github/bench-reference.yaml` 檔頭、ADR-502 §待決 1）。`-gcflags=-e` 關掉
       # 10 個錯就截斷的預設。
       - name: Verify the overlay tree builds
         env:
@@ -571,7 +571,7 @@ jobs:
         run: |
           set -uo pipefail
           {
-            echo "## Workload-definition effect (ADR-032 §工作定義漂移)"
+            echo "## Workload-definition effect (ADR-502 §工作定義漂移)"
             echo
             # ⛔ self-test 只證明機制會動，不是比值；沒有橫幅就和正式判讀的 summary 分不出來。
             if [ "${SELF_TEST}" = "true" ]; then

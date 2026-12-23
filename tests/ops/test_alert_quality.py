@@ -566,7 +566,7 @@ class TestTenantWhitelistRejectsTrailingNewline:
             "http://prom", "ALERTS", 3600, tenant=t), tenant)
         assert ran is accepted and bool(seen) is accepted, seen
 
-    # ADR-035: the whitelist is the one tenant-id rule now. `Team_A` passed
+    # ADR-202: the whitelist is the one tenant-id rule now. `Team_A` passed
     # the tool's own `^[a-zA-Z0-9_-]+$`; the shared DNS-1123 rule refuses it.
     @pytest.mark.parametrize("tenant", ["Team_A", "UPPER", "a" * 64])
     def test_gates_follow_the_shared_tenant_id_rule(self, monkeypatch, capsys, tenant):

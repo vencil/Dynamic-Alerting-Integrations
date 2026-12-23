@@ -1,6 +1,6 @@
 """_lib_parse_cache.py — the conf.d reader of the routing tools, with a cache.
 
-ADR-036 step 4 (#2906): the route generator, and every tool that reads a
+ADR-203 step 4 (#2906): the route generator, and every tool that reads a
 conf.d through it, reads a conf.d file's content from `da-guard parse-tree`
 (`_lib_parse_tree`) — yaml.v3 is the only YAML parser of conf.d — never with
 PyYAML. This module is that read, by path and by tree:
@@ -23,7 +23,7 @@ PyYAML. This module is that read, by path and by tree:
 ⛔ The older PyYAML stream readers (``_lib_yaml_strict.strict_safe_load`` and
 friends) read only files that are not conf.d; nothing on the routing
 tools' conf.d path calls them. (The exporter-key readers that imitated
-yaml.v3 were deleted in ADR-036 §7 step 13, #3206.)
+yaml.v3 were deleted in ADR-203 §7 step 13, #3206.)
 
 The generator container (``ops/generator_service``) installs a
 :class:`ParseCache` in each judgement process. Then a read is: the file's
@@ -39,7 +39,7 @@ in the key because one content read two ways gives two results.
 A reader that is about to read many files calls :meth:`ConfdReader.prefetch`
 first: every file that would miss gets its file-mode document from ONE
 batch run (``--inputs``, one walk of the tree; file mode walks the whole
-tree per call, so a cold cache filled per file was O(N²), ADR-036 §3). The
+tree per call, so a cold cache filled per file was O(N²), ADR-203 §3). The
 document of each file is the same either way, and the miss path above —
 key, conversion, store — is unchanged.
 
@@ -59,7 +59,7 @@ it would without a cache. A ``MemoryError`` is recorded on the cache
 (:attr:`ParseCache.memory_error`) before it propagates, because the
 generator's own read loop turns a file's failure into a finding — the
 judgement process still has to know that the reason was the memory limit
-(ADR-036 §3 "拒收該筆").
+(ADR-203 §3 "拒收該筆").
 """
 from __future__ import annotations
 
@@ -561,7 +561,7 @@ class ConfdReader:
         *reads* — ``(path, mode)``, each a `read` the caller is about to
         make — whose read would miss the cache, instead of one file-mode run
         per miss, each of which walks the whole tree (O(N²) on a cold cache,
-        #3206, ADR-036 §3). The caller names only reads it will make (a read
+        #3206, ADR-203 §3). The caller names only reads it will make (a read
         it never makes would miss on every call, and its line would stay
         stashed).
 
@@ -1073,7 +1073,7 @@ def judged(root: "str | os.PathLike[str]") -> bool:
 # A tool that asks "which files are there" asks the same document it reads
 # the content from: parse-tree's `selected`, `defaults_carriers` and
 # `not_read` — never a Python walk of the directory, which is a second
-# answer to the exporter's own (ADR-036 §2).
+# answer to the exporter's own (ADR-203 §2).
 
 def defaults_carriers(tree: Tree) -> "Mapping[str, str]":
     """Directory ("." for the root) → the one defaults carrier its chain
@@ -1184,7 +1184,7 @@ def parse_tree_error_line(exc: BaseException) -> str:
     a failing one, one older than this tool): its reason on one line, every
     character a terminal could act on escaped."""
     from _lib_io import safe_label  # lazy: _lib_io imports this module lazily too
-    return (f"ERROR: cannot read the conf.d through `da-guard parse-tree` (ADR-036): "
+    return (f"ERROR: cannot read the conf.d through `da-guard parse-tree` (ADR-203): "
             f"{safe_label(' '.join(str(exc).split()))}")
 
 

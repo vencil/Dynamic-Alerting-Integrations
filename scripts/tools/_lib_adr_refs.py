@@ -11,12 +11,12 @@ Two tools read ADR references and must agree on what one is:
 A reference has these shapes (the lint's docstring has the full rules):
 
 * ``ADR-NNN`` alone, or with a section: ``ADR-NNN §<section>``, sections
-  chained after it (``ADR-036 §2, §3``), a link between the two
-  (``[ADR-020](../adr/020-….md) §Gateway``), or the section opening the next
+  chained after it (``ADR-203 §2, §3``), a link between the two
+  (``[ADR-404](../adr/404-….md) §Gateway``), or the section opening the next
   line of a comment or a paragraph;
 * inside a section, a quoted name or an item number after the last section
-  (``ADR-027 §9 item 8``);
-* the markers of ``gen_adr_checks.py`` (``ADR-027/9.3b`` after ``adr-check``);
+  (``ADR-305 §9 item 8``);
+* the markers of ``gen_adr_checks.py`` (``ADR-305/9.3b`` after ``adr-check``);
 * the ADR's file: ``docs/adr/NNN-<slug>.md`` and its ``.en.md``, by any
   relative path.
 
@@ -42,7 +42,7 @@ ADR_FILE = re.compile(r"^(\d{3})-([a-z0-9][a-z0-9-]*?)(\.en)?\.md$")
 # name running to the next space or punctuation.
 _TOKEN = r"(?:\d+(?:\.\d+)*[a-z]?(?![A-Za-z])|[A-Za-z]{1,4}\d[\w-]*|[^\s,;:()（）、。，；：/\\\[\]{}\"'`*|<>]+)"
 # ADR-NNN, then an optional 's, or the target of a markdown link whose text
-# it is (``[ADR-020](../adr/020-….md)``), an optional space, then the first
+# it is (``[ADR-404](../adr/404-….md)``), an optional space, then the first
 # §section, which may open a link's text (``[§section](…)``).
 LINK_TARGET = r"(?:'s|\]\([^)\s]*\))?"
 REF = re.compile(r"ADR-(\d{3})" + LINK_TARGET + r"\s?\[?§\s?(" + _TOKEN + r")")
@@ -54,7 +54,7 @@ COMMENT_PREFIX = re.compile(r"^\s*(?:#+|//+|--+|\*+|;+|>+)?\s*")
 CHAIN = re.compile(r"\s*(?:[、,，/]|\band\b|與|和|及)\s*§\s?(" + _TOKEN + r")")
 # The section that opens a continuation line, after its comment prefix.
 _LEADING_SECTION = re.compile(r"\[?§\s?(" + _TOKEN + r")")
-# An adr-check marker: ADR-027/9.3b names section 9.
+# An adr-check marker: ADR-305/9.3b names section 9.
 CHECK_MARKER = re.compile(r"ADR-(\d{3})/(\d+)(?=\.)")
 
 # What a reference names inside its section: a quoted name, or an item
@@ -82,7 +82,7 @@ _LEAD_SYMBOLS = re.compile(r"^[^\w(（\[]+")
 # same line or across a line break. A § before the word does not make it
 # one (``§決策 9`` names the whole 決策 section, not its item 9: that is
 # ``§決策 第 9 點``). Not yet: ``step N`` / ``第 N 步``, the
-# rollout steps of ADR-036 §7 (``ADR-036 step 4 (#2906)``), cited a few
+# rollout steps of ADR-203 §7 (``ADR-203 step 4 (#2906)``), cited a few
 # hundred times; what replaces them is decided with that ADR's rewrite.
 _PART_WORDS = (
     r"[Dd]ecisions?|[Cc]ontracts?|[Pp]oints?|[Ii]tems?|[Ss]ections?"

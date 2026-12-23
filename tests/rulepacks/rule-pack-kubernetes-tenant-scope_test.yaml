@@ -3,7 +3,7 @@
 #
 # The pack reads only the namespaces of the tenants declared in conf.d:
 # tenant:namespace_declared:info is threshold-exporter's tenant_metadata_info
-# folded to one row per tenant, with `namespace` = the tenant id (ADR-006).
+# folded to one row per tenant, with `namespace` = the tenant id (ADR-402).
 #   A) SHAPE       → one row per tenant whatever the replicas, their metadata or a
 #                    federation hop add; the name of a namespace plays no part.
 #   B) GAP         → a missed scrape inside 5m does not drop the tenant from the set.

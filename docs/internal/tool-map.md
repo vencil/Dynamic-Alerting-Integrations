@@ -26,7 +26,7 @@ lang: zh
 | `byo_check.py` | BYO Prometheus & Alertmanager integration verification. |
 | `cardinality_forecasting.py` | 基數預測工具（§5.8）。 |
 | `check_alert.py` | Check Prometheus alert state for a specific tenant. |
-| `config_diff.py` | What a conf.d change does, for GitOps PR review (ADR-037). |
+| `config_diff.py` | What a conf.d change does, for GitOps PR review (ADR-204). |
 | `config_history.py` | Config Snapshot & History tracker. |
 | `cutover_tenant.py` | Shadow Monitoring 一鍵切換工具。 |
 | `da_assembler.py` | da-assembler — Lightweight ThresholdConfig CRD → YAML renderer. |
@@ -34,12 +34,12 @@ lang: zh
 | `diagnose.py` | Quick health check for a tenant's MariaDB and monitoring stack. |
 | `drift_detect.py` | Cross-Cluster Configuration Drift Detection |
 | `explain_keys.py` | `da-tools explain-keys`: per tenant, who reads each key and what it does. |
-| `explain_route.py` | Routing merge pipeline debugger (ADR-007). |
+| `explain_route.py` | Routing merge pipeline debugger (ADR-104). |
 | `federation_check.py` | Multi-cluster federation integration verification. |
 | `federation_keygen.py` | federation JWT 簽章金鑰的生成 / 輪替工具。 |
 | `generate_alertmanager_routes.py` | Generate Alertmanager route + receiver + inhibit config from tenant YAML. |
 | `generate_rule_pack_split.py` | Split Rule Packs into edge (Part 1) and central (Parts 2+3) YAML files. |
-| `generator_service.py` | `da-tools generator-service`: judges conf.d writes for tenant-api (ADR-036 §3). |
+| `generator_service.py` | `da-tools generator-service`: judges conf.d writes for tenant-api (ADR-203 §3). |
 | `gitops_check.py` | local conf.d structure check. |
 | `grafana_import.py` | Grafana dashboard import via ConfigMap sidecar. |
 | `guard_dispatch.py` | `da-tools guard` Python entrypoint. |
@@ -64,7 +64,7 @@ lang: zh
 | `shadow_verify.py` | Shadow Monitoring readiness and convergence verification. |
 | `silencer_drift_check.py` | Alertmanager silence drift auditor. |
 | `state_reconcile.py` | Migration State directory reconciliation. |
-| `threshold_govern.py` | 閾值治理報告（唯讀，#656；ADR-027 §4 移除寫入路徑）。 |
+| `threshold_govern.py` | 閾值治理報告（唯讀，#656；ADR-305 §4 移除寫入路徑）。 |
 | `threshold_recommend.py` | 閾值推薦引擎。 |
 | `validate_config.py` | One-stop configuration validation. |
 | `validate_migration.py` | Shadow Monitoring 驗證工具：比對 legacy 與 migrated 的告警集合。 |
@@ -95,7 +95,7 @@ lang: zh
 | `gen_agent_adapters.py` | Generate the per-vendor agent adapters from the neutral .agents/ SSOT (TRK-361). |
 | `gen_am_duration_json.py` | Generate am-duration.json from the tenant-config schema (#2711). |
 | `gen_recipe_contract.py` | Generate the recipe copies from the one contract. |
-| `gen_tenant_id_json.py` | Generate tenant-id.json from the tenant-config schema (ADR-035 §2). |
+| `gen_tenant_id_json.py` | Generate tenant-id.json from the tenant-config schema (ADR-202 §2). |
 | `gen_test_infra_table.py` | Generate the test-helper table of docs/internal/test-map.md from the helpers' docstrings. |
 | `generate_adr_index.py` | Auto-render the ADR index tables. |
 | `generate_alert_coverage.py` | 告警覆蓋率基準與監控範圍的文件表格產生器 |
@@ -116,13 +116,13 @@ lang: zh
 | `generate_tenant_fixture.py` | Synthetic tenant fixture generator — produce N-tenant conf.d/ for benchmark & integration testing. |
 | `generate_tenant_metadata.py` | 租戶元資料產生器 — 讀 exporter 整天實際發出的值（da-guard served-values），推斷 owner、tier、routing_channel；expected_exporters 只取 `_expected_exporters` 宣告值。 |
 | `generate_tool_map.py` | 工具導覽自動生成 |
-| `inject_waveform.py` | fault-waveform 注入執行器（ADR-030 決策層驗證） |
+| `inject_waveform.py` | fault-waveform 注入執行器（ADR-109 決策層驗證） |
 | `list_subprocess_only_modules.py` | 每個模組被哪一種進入點執行到（以 coverage 實測為準）。 |
-| `measure_judgement_budget.py` | Measure generator-container judgements against ADR-036 §3's budget or the supported size (#3206, #3354). |
+| `measure_judgement_budget.py` | Measure generator-container judgements against ADR-203 §3's budget or the supported size (#3206, #3354). |
 | `migrate_conf_d.py` | Migrate flat conf.d/ to hierarchical domain/region/env/ layout. |
 | `migrate_ssot_language.py` | SSOT 語言切換遷移工具 (DORMANT, S#101 policy lock) |
-| `pair_bench_ratio.py` | Turn one night's PAIRED benchmark run into per-benchmark ratios (ADR-032). |
-| `paired_trend_watch.py` | Judge a series of PAIRED nightly runs for a sustained regression (ADR-032). |
+| `pair_bench_ratio.py` | Turn one night's PAIRED benchmark run into per-benchmark ratios (ADR-502). |
+| `paired_trend_watch.py` | Judge a series of PAIRED nightly runs for a sustained regression (ADR-502). |
 | `pr_preflight.py` | PR Preflight Check — branch 收尾前的自動化檢查。 |
 | `release_publish.py` | the only way release.yaml writes to a registry or a GitHub Release (#3848). |
 | `render_soak_diff.py` | v2.8.0 readiness harness: chaos soak result renderer. |
@@ -137,8 +137,8 @@ lang: zh
 | `tenant_verify.py` | Verify a tenant's effective config — print merged_hash and source_hash. |
 | `toolchain_fixup.py` | Finish a Renovate toolchain PR: recompute each bumped pin's sha256 and its mirrors (#5052). |
 | `verify_diff.py` | diff-scoped Python test selector (rule mapping + fail-closed; testing-ROI W6-E MVP) |
-| `waveform_compile.py` | fault-waveform pack 驗證 / 回讀 / 物化編譯器（ADR-030 決策層驗證） |
-| `waveform_score.py` | temporal-match + episode 對帳 + catch-rate 報告器（ADR-030） |
+| `waveform_compile.py` | fault-waveform pack 驗證 / 回讀 / 物化編譯器（ADR-109 決策層驗證） |
+| `waveform_score.py` | temporal-match + episode 對帳 + catch-rate 報告器（ADR-109） |
 | `workflow_timeouts.py` | Compare each CI job's timeout-minutes with how long it really runs. |
 
 ## 文件 Lint / CI 工具
@@ -176,7 +176,7 @@ lang: zh
 | `check_critical_tier_twins.py` | Critical-tier twin gate — every declared `<base>_critical` tier has exactly one critical alert, and it is the warning alert's twin (#3658). |
 | `check_cross_ns_url_consistency.py` | cross-namespace service-URL consistency lint (#1004) |
 | `check_datools_version_literals.py` | no hardcoded ``vX.Y.Z`` in what da-tools ships. |
-| `check_dev_bypass_manifest.py` | ADR-022 Layer 4 (deploy-time guard). |
+| `check_dev_bypass_manifest.py` | ADR-303 Layer 4 (deploy-time guard). |
 | `check_dev_rules_enforcement.py` | detect doc-drift in dev-rules.md. |
 | `check_devcontainer_dep_parity.py` | one list per Python package set, and the dev container has CI's. |
 | `check_devrules_size.py` | Dev-rules 尺寸上限檢查。 |
@@ -237,12 +237,12 @@ lang: zh
 | `check_repo_name.py` | Prevent wrong repository name in source files. |
 | `check_retire_drift.py` | RETIRE-ordering hard gate (#869 design item 7; matrix Gap #2). |
 | `check_retired_keys_not_taught.py` | a retired threshold key is not taught anywhere (#1200). |
-| `check_routing_profiles.py` | Lint routing profiles and domain policies (ADR-007). |
+| `check_routing_profiles.py` | Lint routing profiles and domain policies (ADR-104). |
 | `check_rulepack_header_history.py` | Rule-pack comment gate: no delivery history in pack, registry and recipe comments. |
 | `check_scheduled_failure_report.py` | a scheduled workflow that fails says so. |
 | `check_scrape_reachability.py` | Scrape-face reachability gate — every rule-consumed leaf metric must be admitted by at least one scrape job (TRK-340 / #1203, epic #1200 WS2b S6). |
 | `check_session_guard_liveness.py` | PreToolUse session-guard 可執行性 gate（#824 方案 B）。 |
-| `check_single_writer_invariant.py` | Single-writer invariant lint for the tenant-api write plane (ADR-023). |
+| `check_single_writer_invariant.py` | Single-writer invariant lint for the tenant-api write plane (ADR-304). |
 | `check_skip_a11y_justification.py` | Require ticket-justification for `skipA11y: true` in E2E specs (testing-playbook §LL §5, TD-039). |
 | `check_structure.py` | Project structure enforcement. |
 | `check_subprocess_timeout.py` | flag subprocess calls without explicit timeout. |
@@ -277,11 +277,11 @@ lang: zh
 - `scripts/tools/_lib_cluster_identity.py`：Which cluster a Prometheus says it is in — `global.external_labels.da_cluster`.
 - `scripts/tools/_lib_compat.py`：Cross-platform compatibility helpers for Dynamic Alerting CLI tools.
 - `scripts/tools/_lib_confd.py`：Single answer to "what is in a conf.d/ directory".
-- `scripts/tools/_lib_confedit.py`：a Python tool's change to conf.d files, made by Go (ADR-036 §2).
+- `scripts/tools/_lib_confedit.py`：a Python tool's change to conf.d files, made by Go (ADR-203 §2).
 - `scripts/tools/_lib_constants.py`：Domain constants for Dynamic Alerting platform.
-- `scripts/tools/_lib_consumer_read.py`：A file outside conf.d, read the way its consumer reads it (ADR-036 §12, #3206).
+- `scripts/tools/_lib_consumer_read.py`：A file outside conf.d, read the way its consumer reads it (ADR-203 §12, #3206).
 - `scripts/tools/_lib_delegated_metrics.py`：What the shipped rule packs do not watch: the metric families whose alerts
-- `scripts/tools/_lib_doc_yaml_inventory.py`：The one inventory of the YAML code blocks in docs/**/*.md (ADR-036 §12, #3416).
+- `scripts/tools/_lib_doc_yaml_inventory.py`：The one inventory of the YAML code blocks in docs/**/*.md (ADR-203 §12, #3416).
 - `scripts/tools/_lib_engine.py`：Engine detection layer: did the external engine actually give a verdict? (#3611)
 - `scripts/tools/_lib_exitcodes.py`：Canonical exit-code contract for da-tools CLI tools (#452).
 - `scripts/tools/_lib_exporter_presence.py`：Exporter kind → presence metric, read from the threshold registry, and the rules made from it (#3771, #4097).
@@ -289,7 +289,7 @@ lang: zh
 - `scripts/tools/_lib_i18n.py`：The CLI language and the one way a tool picks its text by it.
 - `scripts/tools/_lib_input.py`：Which files a value the caller gave selects, and the bytes read from them (#3446).
 - `scripts/tools/_lib_io.py`：File I/O and YAML helpers for Dynamic Alerting platform.
-- `scripts/tools/_lib_key_verdict.py`：The shared verdict on "does any reader read this key" (ADR-038), as
+- `scripts/tools/_lib_key_verdict.py`：The shared verdict on "does any reader read this key" (ADR-205), as
 - `scripts/tools/_lib_kubectl.py`：Run kubectl: the one place that starts it, for reads and writes (#3207, #3210, #3539).
 - `scripts/tools/_lib_label.py`：`safe_label`: neutralise control characters in a value before it is printed.
 - `scripts/tools/_lib_makefile.py`：The one reader of this repo's Makefile: the files make reads, their text, and make's rule database.
@@ -297,8 +297,8 @@ lang: zh
 - `scripts/tools/_lib_output.py`：The output entry points: every write to an output path goes through here.
 - `scripts/tools/_lib_pack_catalog.py`：The rule-pack catalog (rule-packs/pack-catalog.yaml), read and checked.
 - `scripts/tools/_lib_parse_cache.py`：the conf.d reader of the routing tools, with a cache.
-- `scripts/tools/_lib_parse_tree.py`：read `da-guard parse-tree`'s document (ADR-036 §2).
-- `scripts/tools/_lib_partition_owner.py`：Partition ownership of a shared database: the join the rule packs are written with (#4391, #4581, ADR-040).
+- `scripts/tools/_lib_parse_tree.py`：read `da-guard parse-tree`'s document (ADR-203 §2).
+- `scripts/tools/_lib_partition_owner.py`：Partition ownership of a shared database: the join the rule packs are written with (#4391, #4581, ADR-110).
 - `scripts/tools/_lib_paths.py`：The one judgement of a path the caller gave (#3276).
 - `scripts/tools/_lib_policy_rules.py`：Policy-as-Code rules as written: read, checked, and refused when unreadable.
 - `scripts/tools/_lib_portal_bundle.py`：The repo files the portal's production bundle ships, as esbuild reports them (#4402).
@@ -309,7 +309,7 @@ lang: zh
 - `scripts/tools/_lib_registry.py`：Does an image ref resolve? Asked of its registry through the distribution v2 API (#3611).
 - `scripts/tools/_lib_shadow_report.py`：The shadow-monitoring documents: the migration mapping migrate-rule writes,
 - `scripts/tools/_lib_site_pages.py`：The site pages that live outside ``docs/`` (#4251).
-- `scripts/tools/_lib_tenant_state.py`：Read tenant-api's state records as tenant-api reads them (#2883, ADR-036 §12).
+- `scripts/tools/_lib_tenant_state.py`：Read tenant-api's state records as tenant-api reads them (#2883, ADR-203 §12).
 - `scripts/tools/_lib_tenant_uniqueness.py`：Does this ARTIFACT declare one tenant twice? The measurement.
 - `scripts/tools/_lib_tenant_values.py`：Per-tenant values from Go: /metrics via da-guard served-values, /effective via da-guard effective.
 - `scripts/tools/_lib_tool_fault.py`：The one record of "an external program of this process did not run" (#3862).
@@ -319,13 +319,13 @@ lang: zh
 - `scripts/tools/_lib_versions.py`：Version SSOT readers for the dx doc-generation tools.
 - `scripts/tools/_lib_write_check.py`：a writer's check of the tree it writes into (#3206).
 - `scripts/tools/_lib_yaml_strict.py`：Strict YAML reading: a duplicate mapping key is an error (#2123).
-- `scripts/tools/ops/_federation_revocation_reconciler.py`：Federation revocation reconciler — ADR-028 §偵測主體 detective control (#924).
+- `scripts/tools/ops/_federation_revocation_reconciler.py`：Federation revocation reconciler — ADR-406 §偵測主體 detective control (#924).
 - `scripts/tools/ops/_grar_merge.py`：Routing-config merging + tenant substitution + receiver building.
 - `scripts/tools/ops/_grar_parse.py`：Configuration loading + parsing for generate_alertmanager_routes.
 - `scripts/tools/ops/_grar_render.py`：Output rendering + Alertmanager ConfigMap operations.
 - `scripts/tools/ops/_grar_routes.py`：Route generation: tenant routes, override expansion, enforced routes, inhibit rules.
 - `scripts/tools/ops/_grar_validate.py`：URL / domain / schema validation for generate_alertmanager_routes.
-- `scripts/tools/ops/_gsvc_child.py`：The judgement process of ``generator_service`` (#2901, ADR-036 §3).
+- `scripts/tools/ops/_gsvc_child.py`：The judgement process of ``generator_service`` (#2901, ADR-203 §3).
 - `scripts/tools/ops/_gsvc_proto.py`：Request checks, result frames and the parse-cache store of generator_service.
 - `scripts/tools/ops/_init_ci_common.py`：Pieces both generated CI pipelines share: which paths trigger them, the
 - `scripts/tools/ops/_init_ci_github.py`：The GitHub Actions workflow `da-tools init --ci github|both` writes
@@ -345,15 +345,15 @@ lang: zh
 - `scripts/tools/ops/_init_precommit.py`：The `.pre-commit-config.da.yaml` snippet `da-tools init` writes.
 - `scripts/tools/ops/_init_prompts.py`：The interactive questions `da-tools init` asks. Every read goes through
 - `scripts/tools/ops/_init_summary.py`：The summary printed after a run: what was written, what was skipped, and
-- `scripts/tools/ops/_init_validate.py`：Checks on the answers before anything is written: tenant names (ADR-035),
+- `scripts/tools/ops/_init_validate.py`：Checks on the answers before anything is written: tenant names (ADR-202),
 - `scripts/tools/ops/_observed_map_lib.py`：Shared SoT extractor for the threshold observed-map (#719).
 - `scripts/tools/ops/_registry_lib.py`：threshold-registry SoT loader / validator / query lib (TRK-339 WS1a / #1200).
-- `scripts/tools/ops/_render_diff.py`：Render both sides of a config change and compare what they render to (ADR-037).
+- `scripts/tools/ops/_render_diff.py`：Render both sides of a config change and compare what they render to (ADR-204).
 - `scripts/tools/ops/_rule_packs_generated.py`：GENERATED from rule-packs/threshold-registry.yaml and pack-catalog.yaml — DO NOT EDIT.
 - `scripts/tools/ops/_threshold_alerts.py`：Which alerts read a threshold key — looked up in the rule packs, not guessed.
 - `scripts/tools/dx/_github_repo.py`：This repository on GitHub (#5079).
 - `scripts/tools/dx/_recipe_preview.py`：recipe would-fire preview core (#657).
-- `scripts/tools/dx/_waveform_lib.py`：fault-waveform pack 合成核心（ADR-030 決策層驗證，純函式庫）
+- `scripts/tools/dx/_waveform_lib.py`：fault-waveform pack 合成核心（ADR-109 決策層驗證，純函式庫）
 - `scripts/tools/lint/_iac_warn_baseline.py`：the Layer 1 WARN register and its generated table (#3863).
 - `scripts/tools/lint/_lint_exemptions.py`：the one in-repo place a lint finding is excused (#4887).
 - `scripts/tools/lint/_lint_helpers.py`：Shared utilities for lint tools.

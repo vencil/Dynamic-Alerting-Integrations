@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Refuse (with --ci) a conf.d/ hierarchical path that contradicts `_metadata`.
 
-ADR-016: `_metadata.{domain,region,environment}` is the one source of these
+ADR-200: `_metadata.{domain,region,environment}` is the one source of these
 values — the directory path supplies none (path inference was withdrawn);
 domain and environment feed tenant-api's RBAC scope. A tree that files a tenant under
 `finance/…/prod/` while its `_metadata` says another domain or environment
 misleads every reader of the layout, so the contradiction is an error under
 `--ci` (exit 1). Without `--ci` the findings are reported and the exit code
 is 0. A field `_metadata` does not set is not judged. It reads the tree
-through `da-guard parse-tree` (ADR-036 step 4, #2906): no usable da-guard
+through `da-guard parse-tree` (ADR-203 step 4, #2906): no usable da-guard
 is a caller error, exit 2 — nothing was checked.
 
 Rules:
@@ -46,7 +46,7 @@ from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
 from _lib_label import safe_label  # noqa: E402  (#1583)
-# ADR-036 step 4 (#2906): the tenant files, and what each holds, are
+# ADR-203 step 4 (#2906): the tenant files, and what each holds, are
 # `da-guard parse-tree`'s — the exporter's walk, yaml.v3's reading (tenant
 # ids as source text, #2216).
 import _lib_parse_cache  # noqa: E402

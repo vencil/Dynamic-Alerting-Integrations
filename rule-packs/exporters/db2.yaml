@@ -73,7 +73,7 @@
 # they belong to as the database itself reports it (the CURRENT SERVER special
 # register: the database's actual name, not the alias a DSN uses), so every
 # member of a pureScale / DPF database serves the same value and a partition
-# can be declared once per database (ADR-040). Reading a special register needs
+# can be declared once per database (ADR-110). Reading a special register needs
 # no grant. Db2 has no DBID: two databases with one name (SAMPLE, a default)
 # cannot be told apart. The label is not called `database`: query-exporter
 # reserves that name.

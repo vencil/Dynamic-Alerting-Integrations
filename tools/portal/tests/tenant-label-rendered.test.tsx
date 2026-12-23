@@ -1,5 +1,5 @@
 /**
- * ADR-035: Alert Builder and Routing Trace judge the `tenant` label with the
+ * ADR-202: Alert Builder and Routing Trace judge the `tenant` label with the
  * shared tenant-id rule. A Tenant Manager deep link (`?tenant_id=`) seeds that
  * label, so a bad id arrives without being typed; the page must say so.
  * (Alert Builder shows labels on a later step; its gate is pinned in

@@ -125,7 +125,7 @@ lang: zh
 :   負責部署、維運平台基礎設施與路由的角色 persona。與 Domain Expert、Tenant 並列三大使用者角色，見角色指南。
 
 **Profile Builder**
-:   已退役的客戶導入 Go library（2026-11-22，[#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228)）：曾把相似的告警規則聚類，提出 `_defaults.yaml` 與租戶 override 的候選（現行的寫法規則見 [ADR-017 §12](adr/017-defaults-yaml-inheritance-dual-hash.md)）。從未接到任何 CLI。導入客戶規則請用逐租戶的 [`migrate`](cli-reference.md#migrate)。
+:   已退役的客戶導入 Go library（2026-11-22，[#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228)）：曾把相似的告警規則聚類，提出 `_defaults.yaml` 與租戶 override 的候選（現行的寫法規則見 [ADR-201 §12](adr/201-conf-d-defaults-are-inherited-level-by-level.md)）。從未接到任何 CLI。導入客戶規則請用逐租戶的 [`migrate`](cli-reference.md#migrate)。
 
 **Projected Volume**
 :   Kubernetes Volume 類型，可將多個 ConfigMap 掛載至同一目錄。本平台用於將所有 Rule Pack ConfigMap 掛載至 Prometheus 的 rules 目錄，除了必載的 liveness、operational、platform 之外，每個設定 `optional: true`。
@@ -216,7 +216,7 @@ lang: zh
 | `Wave {N}` | 內部分批代號（Wave 3 等） | 批次說明或時程 |
 | `v{N}.{N}.{N}-final` | release 暫存後綴代表式（`-rc` / `-alpha` / `-beta` / `-preview` 等含數字尾綴由 Layer 1 `check_codename_leak.py` 精準 hard-gate；本 gate 收 `-final` 代表式、其餘走 shape 發現） | 純 semver（如 `v2.8.0`） |
 
-<!-- 註：TRK-{N}（ADR-019 統一 tracking namespace，ADR 中公開引用）/ ADR-{N} / CVE-* / SHA-* /
+<!-- 註：TRK-{N}（ADR-501 統一 tracking namespace，ADR 中公開引用）/ ADR-{N} / CVE-* / SHA-* /
      UTF-* / 兩字大寫產品詞（Rule Pack / Tenant API 等）屬「對外核可」，由上方字母表 **Term** 條目與
      lint 內建 allowlist 涵蓋，不列為內部代號（與 Layer 1 check_codename_leak.py 的 PATTERNS 對齊）。 -->
 

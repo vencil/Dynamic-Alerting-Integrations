@@ -16,7 +16,7 @@ const (
 )
 
 // The service's 503 codes, passed through to the HTTP client as they are
-// (ADR-036 §5). The strings are internal/errcode's (#3202): the service and
+// (ADR-203 §5). The strings are internal/errcode's (#3202): the service and
 // tenant-api name these two failures alike, so they are not a second copy.
 const (
 	CodeValidatorUnavailable = string(errcode.ValidatorUnavailable)
@@ -42,13 +42,13 @@ const (
 	// whose parent is a file in the base tree).
 	ReasonInvalidRequest = "invalid_request"
 	// ReasonMismatch: what the service judged is still not what would be
-	// written after one re-judgement (ADR-036 §4 "驗的和寫的必須是同一份").
+	// written after one re-judgement (ADR-203 §4 "驗的和寫的必須是同一份").
 	ReasonMismatch = "mismatch"
 	// ReasonNoTime: too little of the request's time is left to (re)judge.
 	ReasonNoTime = "no_time"
 	// ReasonNormalized: git would commit other bytes than the ones judged —
 	// a .gitattributes rule (eol, text, a clean filter…) rewrote a file as
-	// it was staged (ADR-036 §4 "驗的和寫的必須是同一份"). Not retryable:
+	// it was staged (ADR-203 §4 "驗的和寫的必須是同一份"). Not retryable:
 	// the same body is rewritten the same way.
 	ReasonNormalized = "normalized"
 )
@@ -66,7 +66,7 @@ const (
 )
 
 // Reasons of a *RejectedError for a write the generator passed but whose
-// key verdict did not complete (ADR-038 §5): the write is refused,
+// key verdict did not complete (ADR-205 §5): the write is refused,
 // since whether every key of it is read was not judged. Retryable only when
 // time ran out (key_verdict_no_time, key_verdict_deadline).
 const (
@@ -87,7 +87,7 @@ var RejectionReasons = []string{
 	ReasonRenderConfig, ReasonUnshippable,
 }
 
-// Reasons of an *UnavailableError the service gives (its 503s, ADR-036 §5).
+// Reasons of an *UnavailableError the service gives (its 503s, ADR-203 §5).
 const (
 	// ReasonToolFault: an external program the judgement runs (da-guard,
 	// da-read, da-crdecode) did not run, so no verdict was reached (#3862);
@@ -123,7 +123,7 @@ func Retryable(reason string) bool {
 }
 
 // FindingsError refuses a write the generator judged and found problems
-// with (`result: findings`, ADR-036 §4). Findings lists them: the ones
+// with (`result: findings`, ADR-203 §4). Findings lists them: the ones
 // related to this write first.
 type FindingsError struct {
 	Findings []Finding
@@ -157,7 +157,7 @@ func (e *RejectedError) Error() string {
 	return fmt.Sprintf("the generator gave no verdict (%s)", e.Reason)
 }
 
-// UnavailableError: the generator container cannot judge at all (ADR-036
+// UnavailableError: the generator container cannot judge at all (ADR-203
 // §5). Code is CodeValidatorUnavailable or CodePolicyUnavailable. Message
 // is tenant-api's own text; the service's 503 carries none (#3961).
 type UnavailableError struct {

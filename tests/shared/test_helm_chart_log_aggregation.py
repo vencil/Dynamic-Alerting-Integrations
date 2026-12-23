@@ -258,7 +258,7 @@ class TestVector:
     def test_evidence_transform_exists_and_is_wired_to_the_store(
         self, repo_root: Path
     ) -> None:
-        """ADR-028 §證據通道 / #1234. Every other test in this class inspects
+        """ADR-406 §證據通道 / #1234. Every other test in this class inspects
         `transforms.demux.source` only, so the whole second ingest path is
         outside their field of view — a change that deleted it would leave this
         class green. Pin the two structural facts that make the federation
@@ -270,7 +270,7 @@ class TestVector:
         cm = [d for d in docs if d.get("kind") == "ConfigMap" and "vector-config" in d["metadata"]["name"]][0]
         cfg = yaml.safe_load(cm["data"]["vector.yaml"])
         assert "federation_evidence" in cfg["transforms"], (
-            "the ADR-028 evidence transform must render — without it tenant-api's "
+            "the ADR-406 evidence transform must render — without it tenant-api's "
             "revocation events never reach the store and the reconciler is a no-op"
         )
         assert "federation_evidence" in cfg["sinks"]["victorialogs"]["inputs"], (

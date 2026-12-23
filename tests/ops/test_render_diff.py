@@ -1,4 +1,4 @@
-"""_render_diff：兩側各渲染一次、比較渲染結果（ADR-037）。
+"""_render_diff：兩側各渲染一次、比較渲染結果（ADR-204）。
 
 用真的 da-guard（conftest 的 `da_guard_binary`，從本 repo 原始碼 build）與真的路由產生器，
 在 repo 出貨的範例 conf.d 副本上每次只改一處。每個「會響」的情境都配一個「只改註解」或
@@ -65,7 +65,7 @@ def _routes(d: rd.RenderDiff, cls=rd.RouteChange) -> list:
     return [c for c in d.routes.changes if isinstance(c, cls)]
 
 
-# ── ADR-037 決策段的兩個範例 ──────────────────────────────────────
+# ── ADR-204 決策段的兩個範例 ──────────────────────────────────────
 
 
 def test_adr_example_group_wait_reaches_the_two_inheriting_tenants(tmp_path, da_guard):
@@ -157,7 +157,7 @@ def test_receiver_credential_change_is_reported_masked(tmp_path, da_guard):
     assert url not in repr(d.routes.changes)
 
 
-# ── 渲染失敗的處理表（ADR-037 §4） ────────────────────────────────
+# ── 渲染失敗的處理表（ADR-204 §4） ────────────────────────────────
 
 _BROKEN = "tenants:\n  broken:\n    x: [1\n"
 

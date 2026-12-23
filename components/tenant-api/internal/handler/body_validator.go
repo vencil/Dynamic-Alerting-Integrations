@@ -18,7 +18,7 @@ package handler
 //   - Both feed the same `Violation` shape. One JSON response format,
 //     one client-side parser.
 //   - What a patch KEY may be comes from the exporter's reserved-key
-//     registry (reserved_keys.json, ADR-038): a `_` key it does not list
+//     registry (reserved_keys.json, ADR-205): a `_` key it does not list
 //     is refused (nothing reads it), and a key whose value is a mapping or
 //     a list cannot be set from a string (cfg.PatchableAsString). What a
 //     reserved VALUE may be is not judged here: the write gate judges it
@@ -189,7 +189,7 @@ func lengthCapViolation(fieldPrefix, k, v string, maxValueLen int) (Violation, b
 // validatePatchMap walks every key/value pair in a patch map and
 // returns Violations for generic length-cap failures and for keys a patch
 // cannot set: a reserved key whose value is a mapping or a list. (Whether
-// any reader reads a key is the shared key verdict's, ADR-038 §11.) Returns the FULL
+// any reader reads a key is the shared key verdict's, ADR-205 §11.) Returns the FULL
 // list, not first-only — caller can render once for the whole batch.
 //
 // ⚠️ A reserved key's VALUE is not judged here (#3227): the write gate does,
@@ -209,7 +209,7 @@ func validatePatchMap(patch map[string]string, fieldPrefix string) []Violation {
 		}
 		// Whether any reader reads k (an unregistered `_` key, a `_routing`
 		// key the generator does not read) is not judged here: the shared
-		// key verdict refuses it (ADR-038 §11).
+		// key verdict refuses it (ADR-205 §11).
 		//
 		// A mapping or a list cannot be written from a string (`_metadata`,
 		// #2859; `_custom_alerts`, `_expected_exporters`).

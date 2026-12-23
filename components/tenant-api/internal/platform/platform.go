@@ -4,7 +4,7 @@
 // interfaces. Handlers depend only on these interfaces, not on provider-specific
 // types. This enables seamless switching between providers via --write-mode flag.
 //
-// Design: ADR-009 — PR-based write-back supports multiple Git hosting platforms.
+// Design: ADR-301 — PR-based write-back supports multiple Git hosting platforms.
 package platform
 
 import (

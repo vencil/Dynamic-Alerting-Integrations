@@ -51,7 +51,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
+from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-202)
 from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402  (#3528)
 
 #: #3528: optional since the dispatcher stopped appending it.

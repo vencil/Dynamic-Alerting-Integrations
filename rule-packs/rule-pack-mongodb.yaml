@@ -138,7 +138,7 @@ groups:
   # -------------------------------------------------------
   - name: mongodb-alerts
     rules:
-      # ── HA-aware liveness tiering (#875 / ADR-026) ───────────────────────
+      # ── HA-aware liveness tiering (#875 / ADR-107) ───────────────────────
       # SCOPE (#875 review): all three rules are VALUE-based (up / member_state) →
       # they catch process-death with the pod ALIVE. A pod/replica VANISHING in an
       # HA set makes the series ABSENT (not 0), masked by surviving nodes at every
@@ -212,7 +212,7 @@ groups:
       # (state code 1). This is the case max(up)==0 MISSES — e.g. 3 nodes, 2
       # down → max(mongodb_up)=1 (a secondary is up) yet no PRIMARY → writes
       # rejected = service effectively down. This is the quorum-aware signal
-      # #875/ADR-026 require (NOT sum(up)==0).
+      # #875/ADR-107 require (NOT sum(up)==0).
       #
       # mongodb_rs_members_state (#3833, #4354): the replicasetstatus collector
       # writes one series per member of the set, as the scraped member sees it

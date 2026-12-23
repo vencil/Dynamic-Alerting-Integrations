@@ -1,6 +1,6 @@
 package gitops
 
-// Single-commit batches (#2900, ADR-036 §4 "批次"): one request, one commit,
+// Single-commit batches (#2900, ADR-203 §4 "批次"): one request, one commit,
 // all or nothing — in a STAGING worktree.
 //
 // Every batch gets its own git worktree under <git-common-dir>/batch-worktrees,
@@ -48,7 +48,7 @@ import (
 // LockedMerge, when set, replaces Merge: it gets configDir, the conf.d of the
 // staging tree the batch is merged in (a copy of the serving tree with the
 // batch's earlier ops written), so the caller's tree-dependent verdicts — the
-// write scope and the label gate (ADR-027 §7) — are taken under the writer
+// write scope and the label gate (ADR-305 §7) — are taken under the writer
 // lock on the tree the batch lands on, as PRBatchOp.FreshMerge takes them on
 // the fresh base. An error from it refuses its op, which rejects the batch.
 type BatchOp struct {
@@ -138,7 +138,7 @@ func (e *BatchCommittedError) Unwrap() error { return ErrConflict }
 // The file is replaced by rename (writeFileAtomic) in both modes, as every
 // tenant write: the directory entry itself is replaced, so a tenant file
 // that is a symlink — dangling, or pointing outside conf.d — becomes a
-// regular file and nothing is written where it pointed (#2939: ADR-036 §4's
+// regular file and nothing is written where it pointed (#2939: ADR-203 §4's
 // repair path). PR mode used to write in place, through the link.
 //
 // target is the op's tenant file, conf.d-relative ("" when it was not
@@ -230,7 +230,7 @@ func (w *Writer) checkServingFileClean(st *stagingTree, filePath string) error {
 // after one is refused, so a caller can report every refusal. ctx is checked
 // before each op: a cancelled batch stops there and is not written.
 //
-// Then the whole tree (#2939, ADR-036 §4; judgeTree with st.targets): judge
+// Then the whole tree (#2939, ADR-203 §4; judgeTree with st.targets): judge
 // is the walk of the tree the batch lands on.
 //   - A store fault (ErrTenantStoreFault) fails the batch WHOLE: it is about
 //     tenant-api's copy, not about any op, so no op could be fixed or dropped
@@ -351,7 +351,7 @@ func (w *Writer) WriteBatch(ctx context.Context, ops []BatchOp, authorEmail stri
 	if err != nil {
 		return nil, err
 	}
-	// #2903 (ADR-036 §4): the generator judges HEAD with every file the
+	// #2903 (ADR-203 §4): the generator judges HEAD with every file the
 	// batch changed written over it, once for the whole batch; the staging
 	// tree is thrown away on a refusal.
 	verdict, err := w.validateStaging(ctx, st, headBefore)

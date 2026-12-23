@@ -1,6 +1,6 @@
 """Behaviour matrix: every conf.d tool against every tree Go can flag (#3206).
 
-ADR-036 §7 step 9 makes "which paths a conf.d holds and whether the tree can
+ADR-203 §7 step 9 makes "which paths a conf.d holds and whether the tree can
 be served" Go's verdict. An AST gate can forbid the Python name predicates;
 it cannot tell whether a tool judges paths some other way (a `stat`, an
 `is_file()`, a prefix) and so disagrees with Go. That is a behaviour
@@ -381,7 +381,7 @@ NOT_IN_MATRIX: dict[str, str] = {
     "tools/lint/check_cli_default_drift.py": "checks documented defaults against argparse; reads no conf.d",
     "tools/lint/check_doc_datools_cmds.py": "checks documented commands; reads no conf.d",
     "tools/lint/check_admin_config_schema.py": ("takes single admin files (`_domain_policy.yaml` read in "
-                                                "parse-tree's file mode, ADR-036 §12), not a conf.d tree"),
+                                                "parse-tree's file mode, ADR-203 §12), not a conf.d tree"),
     "tools/lint/check_md_yaml_drift.py": "checks YAML examples in docs against the schema; "
                                          "reads no conf.d tree",
     "tools/_lib_doc_yaml_inventory.py": "the docs' YAML inventory (#3416): reads docs/**/*.md "

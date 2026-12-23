@@ -12,7 +12,7 @@ package handler
 //     shape, and a masked /diff caller asking for one; the body (read here
 //     for all three, as PUT reads it: #4768); the write scope on {id} as
 //     the body proposes it; the body changing {id}'s environment/domain
-//     labels without platform admin (ADR-027 §7, label_guard.go); a
+//     labels without platform admin (ADR-305 §7, label_guard.go); a
 //     masked-credential placeholder (#1560); a base hash in PR mode (501).
 //     The precondition itself is judged in step 2, after the git-managed
 //     refusal — for the previews too.
@@ -105,7 +105,7 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 	tenantID := PathID(r)
 	p := &putPlan{tenantID: tenantID}
 
-	// ADR-027 §7: org-scope-aware write gate, BEFORE the body is
+	// ADR-305 §7: org-scope-aware write gate, BEFORE the body is
 	// read, so a denied caller triggers no side effect and learns nothing
 	// from policy-violation details. Judged once (a second OrgAllowed would
 	// count a second scope denial).
@@ -156,7 +156,7 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 		if p.gatePost, ok = requireOrgWriteProposedAt(verdict, r, d, tenantID, rbac.PermWrite, body); !ok {
 			return nil, false
 		}
-		// ADR-027 §7: the environment/domain labels decide the scope gates
+		// ADR-305 §7: the environment/domain labels decide the scope gates
 		// above, so only a platform administrator changes them
 		// (label_guard.go). After the scope gates: a caller they refuse
 		// learns nothing more here. An early refusal only: the verdict that

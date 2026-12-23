@@ -8,7 +8,7 @@ data:
     global:
       scrape_interval: 15s
       evaluation_interval: 15s
-      # Which cluster this Prometheus is in (ADR-004). The rule packs group and
+      # Which cluster this Prometheus is in (ADR-401). The rule packs group and
       # match per (tenant, da_cluster); the label is not written at scrape
       # time. Prometheus attaches external labels to what leaves it — alerts
       # sent to Alertmanager, /federate, remote write — so a central
@@ -333,7 +333,7 @@ data:
           # ⛔ NO `tenant` is written here (#4178): cAdvisor's series name the tenant
           # only as `namespace`, as kube-state-metrics' do, on every install (this
           # config, BYO, kube-prometheus-stack's kubelet ServiceMonitor). Whatever
-          # needs `tenant` derives it from `namespace` (ADR-006 §"Tenant attribution of infrastructure metrics"): the
+          # needs `tenant` derives it from `namespace` (ADR-402 §"Tenant attribution of infrastructure metrics"): the
           # kubernetes pack's label_replace, the recipe compiler. Pinned by
           # tests/lint/test_check_scrape_reachability.py.
           # ⚠ container_fs = cgroup blkio: NETWORK storage (NFS/EFS) bypasses blkio →

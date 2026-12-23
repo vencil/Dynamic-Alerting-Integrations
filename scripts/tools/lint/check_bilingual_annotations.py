@@ -83,7 +83,7 @@ class BilingualAnnotationChecker:
 
     def read_rule_packs(self, packs: List[Path]) -> None:
         """Read every pack of *packs* the way Prometheus' rule loader reads
-        it (#3206, ADR-036 §12: `da-read prometheus-rules`, one run for
+        it (#3206, ADR-203 §12: `da-read prometheus-rules`, one run for
         all), for `check_rule_pack`. Raises ConsumerReadError when da-read
         cannot be had."""
         self._read = dict(zip(packs, _lib_consumer_read.prometheus_rule_file_results(packs)))

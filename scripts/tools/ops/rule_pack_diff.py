@@ -101,7 +101,7 @@ import _lib_input  # noqa: E402  (#4040: --from / --to are read once, here)
 def load_rule_pack_texts(texts: "list[tuple[str, str]]") -> "list[dict | None]":
     """Every pack of *texts* — ``(label, text)``, the text read once by
     ``_lib_input`` (#4040) — as Prometheus' rule loader reads it (#3206,
-    ADR-036 §12: ``da-read prometheus-rules``, one run for all), in order;
+    ADR-203 §12: ``da-read prometheus-rules``, one run for all), in order;
     None for one it refuses (the reason is printed, naming the label: the
     flag and the path). The file is never opened again. Raises
     ``_lib_consumer_read.ConsumerReadError`` when da-read cannot be had."""

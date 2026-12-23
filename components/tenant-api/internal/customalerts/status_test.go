@@ -16,7 +16,7 @@ func TestRecipeStatus_EmbeddedAllActive(t *testing.T) {
 	}
 }
 
-// The inclusive eol guard (ADR-024 §8): freeze GROWTH of eol usage, never
+// The inclusive eol guard (ADR-105 §8): freeze GROWTH of eol usage, never
 // collateral-block edits to existing/unrelated recipes.
 func TestEolExpansionViolations(t *testing.T) {
 	statusOf := func(r string) string {

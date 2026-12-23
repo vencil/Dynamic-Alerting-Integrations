@@ -1,9 +1,9 @@
 package rbac
 
-// Candidate-config seam tests (ADR-027 §7): the dry-run's value rests
+// Candidate-config seam tests (ADR-305 §7): the dry-run's value rests
 // on two invariants — a candidate report is indistinguishable from a
 // path-loaded report except for the anchor (fidelity), and an empty candidate
-// reports fail_closed_empty exactly as a live manager does (ADR-027 §7).
+// reports fail_closed_empty exactly as a live manager does (ADR-305 §7).
 // The parse table pins that ParseCandidateConfig keeps the full live
 // pipeline (strict decode / null-match detection / claim-key validation).
 
@@ -71,7 +71,7 @@ func TestNewCandidate_FidelityWithPathLoad(t *testing.T) {
 }
 
 // Empty candidate: a candidate with zero groups reports fail_closed_empty —
-// there is no open_read state any more (ADR-027 §7), and no live mode bit can
+// there is no open_read state any more (ADR-305 §7), and no live mode bit can
 // change that. Pinned against both a path-less live manager and a configured
 // path that parses to zero groups, so a candidate can never claim a verdict
 // the same bytes would not produce once deployed.

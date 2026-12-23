@@ -864,7 +864,7 @@ describe('TenantManager — group write errors follow the code\'s remedy (#3202)
 });
 
 /**
- * ADR-027 §4 (#1040 S6): federation tokens are reached from the batch bar,
+ * ADR-305 §4 (#1040 S6): federation tokens are reached from the batch bar,
  * for exactly one selected tenant, over live data with a signed-in user —
  * never over demo data, where there is no tenant to issue for.
  */

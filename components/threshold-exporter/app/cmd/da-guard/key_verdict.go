@@ -1,6 +1,6 @@
 package main
 
-// key_verdict.go — the shared key verdict (ADR-038 §4–§7) over a
+// key_verdict.go — the shared key verdict (ADR-205 §4–§7) over a
 // tree: da-guard reads the tree, pkg/keyverdict judges.
 // `da-guard key-verdict` prints it; `da-guard write` refuses a batch that
 // leaves a tenant a key no reader reads at ERROR (write_worsen.go).
@@ -91,7 +91,7 @@ type keyVerdictDoc struct {
 	Tenants map[string][]keyverdict.KeyVerdict `json:"tenants"`
 	// Findings: what a report prints, error first.
 	Findings []keyverdict.Finding `json:"findings"`
-	// KeyChecks (ADR-038 §11): per tenant, the exporter's own checks on
+	// KeyChecks (ADR-205 §11): per tenant, the exporter's own checks on
 	// its keys' `version` labels and retired spellings, as records
 	// (served-values' key_checks, servedKeyCheck). Not part of the verdict
 	// on whether a key is read.
@@ -268,7 +268,7 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 		Effective: make(map[string]keyverdict.EffectiveTenant, len(tree.Tenants)),
 		Heads:     heads,
 		// A tree with no root platform file gets the built-in layer,
-		// so every threshold key is judged as in any other tree (ADR-038
+		// so every threshold key is judged as in any other tree (ADR-205
 		// §7).
 	}
 	for _, ec := range tree.Tenants {
@@ -616,7 +616,7 @@ func runKeyVerdict(c *cmdCtx, args []string) int {
 			"A profile's finding is judged over the requested tenants only.")
 	fs.Usage = func() {
 		fmt.Fprintf(errOut, "Usage: %s %s --config-dir <dir> [--at <RFC3339>] [--tenant <id> ...]\n", programName, keyVerdictCmd)
-		fmt.Fprintf(errOut, "Print, as JSON, the shared key verdict (ADR-038): for every key of every tenant whether\n"+
+		fmt.Fprintf(errOut, "Print, as JSON, the shared key verdict (ADR-205): for every key of every tenant whether\n"+
 			"some reader reads it in some part of the UTC day, and the findings a report prints:\n"+
 			"{\"schema\": %q, \"at\", \"blocks\", \"tenants\": {<tenant>: [{key, layer, file, read_by,\n"+
 			"verdict, severity, reason, disable, hint, switched_off_with, dead_entries, value, gate_kind}]},\n"+

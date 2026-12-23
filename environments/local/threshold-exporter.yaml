@@ -28,7 +28,7 @@ exporter:
   reloadInterval: "15s"    # Faster reload for local dev
 
 # 閾值、state_filters 與測試租戶不在這裡：chart 不再從 values 產生 ConfigMap
-# （ADR-042）。`make component-deploy COMP=threshold-exporter ENV=local` 把
+# （ADR-207）。`make component-deploy COMP=threshold-exporter ENV=local` 把
 # components/threshold-exporter/config/conf.d 組裝成切片、apply，再以切片的
 # values.yaml 一起 helm upgrade。
 

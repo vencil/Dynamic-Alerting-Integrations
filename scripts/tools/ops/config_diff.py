@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-config_diff.py — What a conf.d change does, for GitOps PR review (ADR-037).
+config_diff.py — What a conf.d change does, for GitOps PR review (ADR-204).
 
 Renders both conf.d trees — the base and the PR — with the two programs that
 turn conf.d into what runs, and compares what they render to:
@@ -14,7 +14,7 @@ So a platform change (`_defaults.yaml`, `_profiles.yaml`, a root
 `_platform.yaml`, routing defaults) is reported for the tenants it reaches.
 The top-level keys of `_`-prefixed files are also compared one by one, as
 `da-guard parse-tree` reads them, and each changed one is listed with what
-the renders can say about it (ADR-037 §3). Nothing here reads the
+the renders can say about it (ADR-204 §3). Nothing here reads the
 YAML itself; `_render_diff` renders and compares.
 
 The time-dependent settings (schedules, silences, maintenance windows) are
@@ -29,7 +29,7 @@ live exporter. It does not change the exit code.
 
 Exit codes: 0 no change; 1 a change, or something not compared (a changed
 `_`-prefixed file, a base side that does not render); 2 no result (the PR side
-or a tool failed, or bad arguments). See ADR-037 §4.
+or a tool failed, or bad arguments). See ADR-204 §4.
 
 Usage:
   python3 scripts/tools/ops/config_diff.py --old-dir conf.d.base --new-dir conf.d/
@@ -87,10 +87,10 @@ _RFC3339 = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
 
 
-# ── platform settings: the top-level keys of `_` files (ADR-037 §3) ──
+# ── platform settings: the top-level keys of `_` files (ADR-204 §3) ──
 #
 # A "carrier" is one top-level key of a `_`-prefixed file. Both sides are read
-# as `da-guard parse-tree` reads them (ADR-036: Python never parses conf.d
+# as `da-guard parse-tree` reads them (ADR-203: Python never parses conf.d
 # YAML itself), and each key whose value differs is listed with what the
 # report can say about it. Values are compared as yaml.v3 reads them (tag and
 # value), so a comment, a re-indent or another quoting of the same string is
@@ -129,7 +129,7 @@ RENDERED_CARRIERS = {
     "routing_profiles": ((rd.VIEW_ROUTES,), "full"),
 }
 
-# Read by no renderer, deferred with a trigger (ADR-037 §3's table).
+# Read by no renderer, deferred with a trigger (ADR-204 §3's table).
 DEFERRED_CARRIERS = {
     "_custom_alerts": "no reader: the exporter does not serve a platform recipe, so the compiler does not compile it",
     "max_metrics_per_tenant": "served-values does not serve the cap itself",
@@ -172,7 +172,7 @@ OTHER_SERVICE_FILES = {
 
 # Row statuses, and which of them raise the exit code to 1.
 SETTING_RENDERED = "rendered"            # a view that covers it shows changes
-# #2962 (ADR-037 §3): a fully covered carrier, read by its
+# #2962 (ADR-204 §3): a fully covered carrier, read by its
 # render right where it is written, whose renders show no difference — the
 # change has no effect on them. A note; the exit code is not raised.
 SETTING_NO_EFFECT = "no_effect"
@@ -348,7 +348,7 @@ def _read_bytes(root, rel, present):
     """The file's bytes, or None when it is not there — *present*: whether
     that side's document lists *rel* as a config file (Go's role, #3206; not
     `is_file()`, which answers False for a file whose stat is refused).
-    Bytes only: nothing here parses it (ADR-036). A read that fails raises
+    Bytes only: nothing here parses it (ADR-203). A read that fails raises
     OSError: the caller compares nothing it could not read."""
     return (Path(root) / rel).read_bytes() if present else None
 
@@ -398,7 +398,7 @@ def _classify(rel, key, change, stem, doc, changed_views, view_status):
 def _platform_view(old_dir, new_dir, timeout, *, old_absent=False):
     """(ViewResult, old_doc, new_doc) for the platform settings. A PR side
     parse-tree cannot read, or a tool failure on either side, is no result
-    (ADR-037 §4). `old_absent`: `_lib_input.absent` of the base side
+    (ADR-204 §4). `old_absent`: `_lib_input.absent` of the base side
     (#3721) — a library caller with no parser reads both sides."""
     try:
         new_doc = _read_tree(new_dir, timeout, "--new-dir")
@@ -664,7 +664,7 @@ def compute_custom_alert_diff(old_alerts, new_alerts):
     return result
 
 
-# ── The same three sections, read from served-values (ADR-037) ─────────────
+# ── The same three sections, read from served-values (ADR-204) ─────────────
 #
 # config-diff compares what the exporter serves on each side (`da-guard
 # served-values`), not each tenant file's own YAML. These readers turn one
@@ -1021,7 +1021,7 @@ def served_sections(old_tenants, new_tenants):
     }
 
 
-#: What a `disable` does that the report warns about (ADR-038 §8).
+#: What a `disable` does that the report warns about (ADR-205 §8).
 DISABLE_WARNED = ("noop",)
 
 
@@ -1409,7 +1409,7 @@ def _render_routing(report, lines):
 
 
 def _render_custom_alerts(custom_alert_diffs, lines):
-    # Custom alert changes (ADR-024 §3, #741): real alerting
+    # Custom alert changes (ADR-105 §3, #741): real alerting
     # changes (add/remove/retune a paging rule), not format-only.
     lines.append("## Custom Alert Changes")
     lines.append("")

@@ -6,12 +6,12 @@ import RecipeBuilder from '../src/interactive/tools/recipe-builder.jsx';
 const noFetch = () => Promise.resolve([]);
 
 // A recipe present in the schema enum but WITHOUT a FIELDS_BY_RECIPE entry
-// (slo_burn_rate, ADR-024 §11) must never render the generic name/threshold/window
+// (slo_burn_rate, ADR-105 §11) must never render the generic name/threshold/window
 // skeleton — threshold is REJECTED by that recipe and window is ignored, so the
 // form could only be a dead end. Add-flow: option disabled + YAML-only tag.
 // Edit-flow (existing declaration): option stays selectable, a callout renders
 // instead of the wrong required fields.
-describe('RecipeBuilder YAML-only recipe gate (ADR-024 §11 slo_burn_rate)', () => {
+describe('RecipeBuilder YAML-only recipe gate (ADR-105 §11 slo_burn_rate)', () => {
   it('disables a form-unsupported recipe option in the add-flow and labels it YAML-only', () => {
     render(<RecipeBuilder tenantId="db-a" fetchMetrics={noFetch} />);
     const opt = screen.getByRole('option', { name: /slo_burn_rate \(YAML-only/ }) as HTMLOptionElement;

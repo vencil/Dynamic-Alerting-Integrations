@@ -1,14 +1,14 @@
 ---
-title: "2-Tier 日誌可見度 Catalogue（ADR-021 / #609）"
+title: "2-Tier 日誌可見度 Catalogue（ADR-405 / #609）"
 tags: [internal, governance, federation, logs, multi-tenant, visibility]
 audience: [platform-engineers, sre]
 version: v2.9.0
 lang: zh
 ---
 
-# 2-Tier 日誌可見度 Catalogue（ADR-021 / #609）
+# 2-Tier 日誌可見度 Catalogue（ADR-405 / #609）
 
-> 本文件是 ADR-021 [§寫入時只留白名單欄位](../adr/021-tenant-log-query-federation.md)
+> 本文件是 ADR-405 [§寫入時只留白名單欄位](../adr/405-tenants-query-their-own-logs-on-the-platform.md)
 > 「2-tier log visibility policy schema + 可見度 catalogue」的落地，與
 > [平台日誌彙整 runbook §8](platform-log-aggregation-runbook.md) 互為一體（runbook
 > 講 (b) 投影**怎麼運作**；本文件講「**哪些 stream / field 對租戶可見**」的策展邊界）。
@@ -18,7 +18,7 @@ lang: zh
 
 ## ⛔ 先讀：這是「控制平面策展」、不是「查詢期硬阻擋」
 
-ADR-021 [§寫入時只留白名單欄位](../adr/021-tenant-log-query-federation.md) 把**安全邊界**與**治理邊界**刻意分開，本 catalogue 屬於後者：
+ADR-405 [§寫入時只留白名單欄位](../adr/405-tenants-query-their-own-logs-on-the-platform.md) 把**安全邊界**與**治理邊界**刻意分開，本 catalogue 屬於後者：
 
 | | 機制 | 在哪強制 |
 |---|---|---|
@@ -72,7 +72,7 @@ enforced（runbook §8.1 / §8.3）。
 | `gateway_operational` | ⛔ platform-only | Envoy 操作層錯誤，非租戶可歸屬；落 `0:0` |
 | `suspicious_audit` | ⛔ platform-only | demux 的 origin spoof guard 判定 `pod_owner` 不符 gateway workload 名前綴時的落點（#566 T2-1），平台資安自用。⚠️ **只有一部分會被通知**：帶合法 `account_id`（logs token 已驗章的 claim）、且被 gateway 轉給日誌庫的列由 `TenantProjectionStampMissing`（`reason="origin_rejected"`）告警，見 runbook §8.7；沒有 `account_id` 的列（指標 token、JWT 驗證失敗、偽造者沒填）**沒有任何告警或 dashboard panel**，只是留在 `0:0` 可查詢，不要據此以為那種偽造會被通知。（`TenantProjectionFanoutDiscardSpike` 看不到它：自 [#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595) 起，非 `federation_audit` 的列——本 class 在內——在 `tenant_eligible` filter 就被丟掉，根本不進 `tenant_project`，所以不計入那條告警讀的 discard counter；filter 自己的丟棄數只反映流量，沒有任何告警。）⛔ 另見 [#1293](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1293)：guard 曾因比對錯 `pod_owner` 形狀而把**全部**合法 audit 列丟進這裡，因為本 class 無人消費而完全靜默 |
 | `prometheus_query_log` | ⛔ platform-only | 平台查詢成本資料（#552 chargeback），非租戶可見 |
-| `federation_evidence` | ⛔ platform-only | 聯邦 token 撤銷的 tamper-evidence audit trail（ADR-028 §證據通道 / #1234）。⛔ 它**不經過 `demux`**——`origin_split` 在 demux **之前**就把它分出去，所以它連 `tenant_project` 的入口都到不了，是**結構性**不可投影（非靠 runtime 判斷）。**實際欄位集＝keep-list 重建的結果**（`evidenceChannel.keepFields` 預設 `event` / `token_id` / `expires_at`，加上平台注入的 `timestamp` / `log_type` / `app` / `k8s_namespace` / `pod_name` / `pod_node` / `log_event_id` 與由這些欄位 re-serialize 的 `message`）——注意它**帶平台拓樸欄位**（`app` / `k8s_namespace` / `pod_name` / `pod_node`，stream field 與值班定位需要），這正是它 platform-only 的理由之一。⚠️ **「不帶租戶識別碼」不是 channel 本身的性質**，而是 producer（tenant-api 在這兩個事件裡只寫 token 層欄位）＋ keep-list 未列任何租戶 id 兩者合成的結果：keep-list 是 operator 可調的 SSOT，`evidenceChannel.keepFields` 加一個 `tenant_id`（或 producer 把租戶 id 塞進 `token_id` 語意）就會帶進來，而 `token_id` 本身即可經 token registry 回推到單一租戶（**間接**可歸屬）。ADR-028 §事件不帶租戶識別碼 是對 producer 與 keep-list 的**要求**，改動任一側都要重新檢視 |
+| `federation_evidence` | ⛔ platform-only | 聯邦 token 撤銷的 tamper-evidence audit trail（ADR-406 §證據通道 / #1234）。⛔ 它**不經過 `demux`**——`origin_split` 在 demux **之前**就把它分出去，所以它連 `tenant_project` 的入口都到不了，是**結構性**不可投影（非靠 runtime 判斷）。**實際欄位集＝keep-list 重建的結果**（`evidenceChannel.keepFields` 預設 `event` / `token_id` / `expires_at`，加上平台注入的 `timestamp` / `log_type` / `app` / `k8s_namespace` / `pod_name` / `pod_node` / `log_event_id` 與由這些欄位 re-serialize 的 `message`）——注意它**帶平台拓樸欄位**（`app` / `k8s_namespace` / `pod_name` / `pod_node`，stream field 與值班定位需要），這正是它 platform-only 的理由之一。⚠️ **「不帶租戶識別碼」不是 channel 本身的性質**，而是 producer（tenant-api 在這兩個事件裡只寫 token 層欄位）＋ keep-list 未列任何租戶 id 兩者合成的結果：keep-list 是 operator 可調的 SSOT，`evidenceChannel.keepFields` 加一個 `tenant_id`（或 producer 把租戶 id 塞進 `token_id` 語意）就會帶進來，而 `token_id` 本身即可經 token registry 回推到單一租戶（**間接**可歸屬）。ADR-406 §事件不帶租戶識別碼 是對 producer 與 keep-list 的**要求**，改動任一側都要重新檢視 |
 | JWT-fail / 未帶有效 `tenant_id` 的列 | ⛔ platform-only | 無法歸屬到租戶 → fail-closed 落 `0:0`（runbook §8.3）|
 
 > tier-1 的「只投影 `federation_audit` 且帶有效 `tenant_id`」由 Vector `tenant_eligible`
@@ -116,9 +116,9 @@ enforced（runbook §8.1 / §8.3）。
 
 ## 租戶自選子集（在 Tier-2 之內再縮小）
 
-> 用詞：本文件的 **Tier-1 / Tier-2** 指平台策展的兩個維度（類別、欄位），兩者都歸平台。ADR-021 說的「可見度分兩層」是另一個切法：**平台策展**（本文件 Tier-1 + Tier-2）與**租戶自選**（本節）。
+> 用詞：本文件的 **Tier-1 / Tier-2** 指平台策展的兩個維度（類別、欄位），兩者都歸平台。ADR-405 說的「可見度分兩層」是另一個切法：**平台策展**（本文件 Tier-1 + Tier-2）與**租戶自選**（本節）。
 
-ADR-021 [§租戶自選的可見度子集](../adr/021-tenant-log-query-federation.md)：租戶可以從上面的 Tier-2 欄位中選自己的副本保留哪些。它**只會縮小、不會擴大** Tier-2：
+ADR-405 [§租戶自選的可見度子集](../adr/405-tenants-query-their-own-logs-on-the-platform.md)：租戶可以從上面的 Tier-2 欄位中選自己的副本保留哪些。它**只會縮小、不會擴大** Tier-2：
 
 | | 在哪 | 誰改 |
 |---|---|---|
@@ -140,7 +140,7 @@ ADR-021 [§租戶自選的可見度子集](../adr/021-tenant-log-query-federatio
   / `federation_evidence` / JWT-fail）：tier-1 不投影，永遠 `0:0`。`federation_evidence`
   更強一級——它走 `origin_split` 的獨立分支、**根本不進 `demux`**，因此連進入
   `tenant_project` 的物理路徑都沒有（`vector test` 的 `no_outputs_from: [demux, ...]` 釘住）。
-- **`(a)` 應用 log（`ProjectID=1`）**：延後（ADR-021 §後果與已知限制）；
+- **`(a)` 應用 log（`ProjectID=1`）**：延後（ADR-405 §後果與已知限制）；
   Phase 1 只有 `(b)` 平台營運 log（`ProjectID=0`）。
 
 ## 變更 SOP（誰改、改哪、怎麼驗）
@@ -153,11 +153,11 @@ ADR-021 [§租戶自選的可見度子集](../adr/021-tenant-log-query-federatio
 | 套用某租戶的可見度選擇 | 無需平台動作：租戶 `PUT .../federation/log-visibility`，產生器下一次讀取套用 | — | `logvis.Validate`（可選清單以外的欄位整筆拒收）+ `vector test`（projection_tests.yaml 在產生器輸出上跑的可見度案例）|
 | 改永遠保留的欄位 | `tenantProjectionAlwaysVisibleFields` + `templates/configmap.yaml` 裡寫死的 `$alwaysWant` 與 `$always`（chart 拒絕任何其他集合）+ tenant-api `logvis.AlwaysVisibleFields`，同一個 PR，chart 要升版 | 本文件 §租戶自選子集 | `TestVocabularyMatchesVectorChart`（只比對 values 與 Go）**加上** `helm template`／`test_vector_projection_vrl.py` 的渲染測試：只改 values 與 Go 時詞彙測試會過，但 chart 渲染會失敗 |
 
-> 所有變更走 GitOps commit 歷史（控制平面 audit；ADR-021 §稽核）。
+> 所有變更走 GitOps commit 歷史（控制平面 audit；ADR-405 §稽核）。
 
 ## 關聯
 
-- [ADR-021 §寫入時只留白名單欄位](../adr/021-tenant-log-query-federation.md) — 2-tier policy 的決策依據（安全 vs 治理邊界分離）
+- [ADR-405 §寫入時只留白名單欄位](../adr/405-tenants-query-their-own-logs-on-the-platform.md) — 2-tier policy 的決策依據（安全 vs 治理邊界分離）
 - [平台日誌彙整 runbook §8](platform-log-aggregation-runbook.md) — (b) 投影資料平面運作 + `vector test` 自證
 - [租戶日誌查詢 onboarding 指南](../integration/tenant-log-query.md) — 租戶端視角（看得到哪些 stream / field）
 - `helm/vector/values.yaml` `tenantProjectionKeepFields` / `tenantProjectionStreamFields` — tier-2 enforced SSOT

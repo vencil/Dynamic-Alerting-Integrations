@@ -86,7 +86,7 @@ def test_an_undeclared_subtree_key_exits_1_end_to_end(tmp_path, cli_argv, capsys
     rc, rows = _run_main(cli_argv, capsys, _tree(tmp_path, _FINANCE))
     assert rc == 1, rows
     assert rows["guard_errors"]["status"] == vc.FAIL, rows["guard_errors"]
-    # ADR-038 的共用判決也擋：子目錄 _defaults.yaml 沒人讀的鍵是 error，
+    # ADR-205 的共用判決也擋：子目錄 _defaults.yaml 沒人讀的鍵是 error，
     # 各閘門判到就擋（#3394、#3016）；routes 列就是 `generate-routes --validate`，
     # 報的就是這份判決（#3788、#3873）。
     assert [r for r, v in rows.items() if v["status"] == vc.FAIL] == [

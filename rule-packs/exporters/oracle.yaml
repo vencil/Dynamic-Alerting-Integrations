@@ -56,7 +56,7 @@
 # Database identity (#4581): the tablespace rows carry `db_name`, the database
 # they belong to as the database itself reports it, so every instance of a RAC
 # database serves the same value and a partition can be declared once per
-# database (ADR-040). It is v$database.name, the DB_NAME of the database (of
+# database (ADR-110). It is v$database.name, the DB_NAME of the database (of
 # the CDB, in a PDB) — not DB_UNIQUE_NAME, which differs between Data Guard
 # sites, and not SYS_CONTEXT('USERENV','DB_NAME'), which in a PDB is the PDB's
 # own name — and, connected to a PDB (CON_ID 2 and up), that followed by '/'

@@ -7,7 +7,7 @@ that define tenant-api authorization / policy boundaries — `_rbac.yaml`,
 `_domain_policy.yaml`, `_tenant_orgs.yaml` — and the production RBAC embedded in
 the Helm values.
 
-WHO READS EACH FILE DECIDES WHAT IT MEANS (ADR-036 §12). This lint does not read
+WHO READS EACH FILE DECIDES WHAT IT MEANS (ADR-203 §12). This lint does not read
 any of them with PyYAML:
   * `_rbac.yaml` / `_tenant_orgs.yaml` go to `tenant-api config check`, which
     judges them with the parse function the server reads them with (parse-tree's
@@ -24,7 +24,7 @@ any of them with PyYAML:
     embedded block) is a violation. The parser reads it (`config check` exits
     0), but a server started with `--rbac` (the Helm chart always passes it)
     fails CLOSED on it (MED-8): every request is denied, reads included. There
-    is no open mode to fall back to (ADR-027 §7 deleted --rbac-empty-open).
+    is no open mode to fall back to (ADR-305 §7 deleted --rbac-empty-open).
     A bad permission VALUE (`permissions: [readonly]`) is not a load error
     (Permission is an unconstrained string) and silently grants nothing; the
     schema's enum can only reject a typo, never a real permission.
@@ -42,7 +42,7 @@ any of them with PyYAML:
     is not selected by the hook (its rendered RBAC is the values `_rbacYaml`).
   * The identity claims an RBAC config is checked against come from the Helm
     values' `oauth2Proxy.claimHeaders` (read with `da-crdecode`). tenant-api
-    learns them from the oauth2-proxy config file the chart renders (ADR-027
+    learns them from the oauth2-proxy config file the chart renders (ADR-305
     §2), so the check writes the injectRequestHeaders the chart renders from
     them (email, groups, then each claim, keys sorted —
     helm/tenant-api/templates/_helpers.tpl tenant-api.oauth2ProxyConfig) to a
@@ -100,8 +100,8 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_label import printable_stderr  # noqa: E402  (#4774: the one cut of a child's text)
-import _lib_parse_tree  # noqa: E402  (ADR-036 §12: _domain_policy.yaml is a conf.d file)
-from _lib_consumer_read import (  # noqa: E402  (ADR-036 §12: the one way to run da-crdecode)
+import _lib_parse_tree  # noqa: E402  (ADR-203 §12: _domain_policy.yaml is a conf.d file)
+from _lib_consumer_read import (  # noqa: E402  (ADR-203 §12: the one way to run da-crdecode)
     ConsumerReadError,
     any_yaml_documents,
     resolve_binary,
@@ -110,7 +110,7 @@ from _lib_consumer_read import (  # noqa: E402  (ADR-036 §12: the one way to ru
 _REPO_ROOT = os.path.normpath(os.path.join(_THIS_DIR, "..", "..", ".."))
 # Repo-root-relative default: lint -> tools -> scripts -> <root>/docs/schemas/...
 _DEFAULT_SCHEMA_DIR = os.path.join(_REPO_ROOT, "docs", "schemas")
-#: The Helm values the declared identity claims are read from (ADR-036 §12).
+#: The Helm values the declared identity claims are read from (ADR-203 §12).
 _DEFAULT_HELM_VALUES = os.path.join(_REPO_ROOT, "helm", "tenant-api", "values.yaml")
 #: Where in those values the claims are declared (_helpers.tpl renders them
 #: into the oauth2-proxy config file).
@@ -207,7 +207,7 @@ def _resolve_tenant_api(explicit: str | None) -> str:
     if not binary:
         raise _CallerError(
             "tenant-api was not found: _rbac / _tenant_orgs are judged by "
-            "`tenant-api config check` (ADR-036 §12). Pass --tenant-api-binary, set "
+            "`tenant-api config check` (ADR-203 §12). Pass --tenant-api-binary, set "
             f"${TENANT_API_ENV}, put tenant-api on $PATH, or in a checkout run this "
             "through scripts/ops/with_admin_config_tools.sh (make tenant-api-build)")
     return binary
@@ -227,7 +227,7 @@ def crdecode_documents(path: str) -> list:
         reason = exc.reason()
         raise _CallerError(
             f"{path}: {exc}{': ' + reason if reason else ''} — the Helm values are read with "
-            "da-crdecode, as Helm reads them (ADR-036 §12); in a checkout run this through "
+            "da-crdecode, as Helm reads them (ADR-203 §12); in a checkout run this through "
             "scripts/ops/with_da_binaries.sh (make da-crdecode-build)") from exc
 
 
@@ -390,7 +390,7 @@ def _zero_groups(config: dict | None, path: str, where: str = "") -> list[str]:
     return [f"ERROR: {path}: {where}the RBAC config has zero groups: tenant-api reads it, but a "
             "server started with --rbac (the Helm chart always passes it) fails closed on it "
             "and denies every request, reads included (MED-8; there is no open mode, "
-            "ADR-027 §7). Add the groups: a missing file denies every request too."]
+            "ADR-305 §7). Add the groups: a missing file denies every request too."]
 
 
 def validate_file(path: str, schema: dict, validator, readers: _Readers) -> list[str]:

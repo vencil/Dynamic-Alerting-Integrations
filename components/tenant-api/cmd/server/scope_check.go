@@ -14,7 +14,7 @@ import (
 	"github.com/vencil/tenant-api/internal/tenantorg"
 )
 
-// `tenant-api config check --kind scope` (ADR-027 §7, §9 item 7): the
+// `tenant-api config check --kind scope` (ADR-305 §7, §9 item 7): the
 // offline list of tenants the enforced scope axes stop granting because they
 // carry no label, or because their metadata cannot be read. Every input is read with the function the server reads it
 // with — the RBAC config with rbac.ParseCandidateConfig, the organization

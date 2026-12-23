@@ -97,7 +97,7 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 
 ### 代號 lint 的 Markdown 範圍：預設全掃、只列例外類別（#4457）
 
-兩支代號 lint 對 Markdown 的範圍**不是**手寫的檔案清單：repo 內所有受追蹤的 Markdown 檔（`git ls-files`，含 `.en.md`）預設都掃，只有 `check_codename_leak.py` 的 `MARKDOWN_EXCLUDES` 列的類別不掃，每條都附理由：`docs/internal/**`、`changelog.d/`、檔名 `CHANGELOG*`（含 `docs/CHANGELOG.md`）、`.github/`、`.agents/`、`.claude/`、`.cursor/`、任何目錄下的 `CLAUDE` 與 `AGENTS`、`tests/`、`third_party` 目錄。另外 `CODENAME_SUBJECT_FILES` 列的檔不掃（ADR-019 與 glossary 兩版，它們本來就在講代號），每筆附理由、須是 tracked 檔，由測試守；這是範圍規則，不是豁免，第二層 gate 也只讀 `iter_files` 給的檔，不另列一份（#4941）。
+兩支代號 lint 對 Markdown 的範圍**不是**手寫的檔案清單：repo 內所有受追蹤的 Markdown 檔（`git ls-files`，含 `.en.md`）預設都掃，只有 `check_codename_leak.py` 的 `MARKDOWN_EXCLUDES` 列的類別不掃，每條都附理由：`docs/internal/**`、`changelog.d/`、檔名 `CHANGELOG*`（含 `docs/CHANGELOG.md`）、`.github/`、`.agents/`、`.claude/`、`.cursor/`、任何目錄下的 `CLAUDE` 與 `AGENTS`、`tests/`、`third_party` 目錄。另外 `CODENAME_SUBJECT_FILES` 列的檔不掃（ADR-501 與 glossary 兩版，它們本來就在講代號），每筆附理由、須是 tracked 檔，由測試守；這是範圍規則，不是豁免，第二層 gate 也只讀 `iter_files` 給的檔，不另列一份（#4941）。
 
 - **什麼算 Markdown**：mkdocs 自己的副檔名清單（`mkdocs.utils.markdown_extensions`：`.md`、`.markdown`、`.mdown`、`.mkdn`、`.mkd`），而且**不分大小寫**——`README.MD` 在 GitHub 上一樣會被渲染。程式裡的 `MARKDOWN_SUFFIXES` 由測試釘住與已安裝的 mkdocs 相同；`git ls-files` 用 `:(icase)` pathspec，目錄走訪跳過 Markdown 的條件與它同一套。
 - **`docs/internal/**` 排除的前提**：internal 頁面照樣會被 mkdocs 建置（連到它的連結仍可用），但**不在公開 nav 裡**，不會被當成網站內容提供給讀者。這個前提由 `tests/lint/test_mkdocs_nav_no_internal.py` 把關：`mkdocs.yml` 的 nav 只要有任何項目指向 `internal/` 就紅（`not_in_nav` 不會把頁面移出 nav，mkdocs 也不會警告兩者重疊）。要讓某份 internal 文件進公開 nav，先把它移出 `docs/internal/` 並清掉代號。
@@ -148,7 +148,7 @@ lint 擋下的發現若是合法用法、且能以「一個檔＋該檔中唯一
 ```toml
 [[exemption]]
 lint = "codename-gate"            # 讀這份檔的 lint 名稱
-path = "docs/adr/019-planning-ssot.md"      # 確切的一個檔，repo 相對路徑，不收 glob
+path = "docs/adr/501-one-source-for-planning-items.md"      # 確切的一個檔，repo 相對路徑，不收 glob
 match = "TD-42"                   # 選填：發現的文字要含這段字面字串；省略＝整個檔
 reason = "為什麼這筆發現是合法的，一行"
 tracking = 1234                   # 選填：暫時性的豁免，負責拿掉它的那張開著的票
@@ -259,10 +259,10 @@ JS lint。偵測刻意**窄**（只認目錄 content-scanning、排除
 
 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token`
 （`tools/portal/eslint-rules/design-tokens.js`，與色票規則 `da/no-tailwind-palette` 同一套
-每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-015](../adr/015-data-theme-single-track-dark-mode.md)）
+每檔每規則計數 ratchet，見 [dev-rules S1](dev-rules.md) 與 [ADR-500](../adr/500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md)）
 擋 portal 原始碼新增的硬編碼 hex／px，以及**飽和 error/warning token 當文字色**
 （`text-[…--da-color-error)]` → 改 AA 版 `-error-text`/`-warning-text`，WCAG 1.4.3）。
-既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。px 規則認得 `style`／`…Style` 變數、`styles`／`…Styles` 樣式表、同檔宣告後經名稱傳進 `style` 的物件、`px(12)` 與字串裡 `{ … }` 區塊的 CSS；hex 規則把不在樣式語境、只由數字組成的 `#123` 當票號（Tailwind 方括號 `bg-[#333]`、`[background:#333]`、CSS 函式引數、顏色屬性與 `x.style.y =` 的值算樣式語境；JSX 文字不算；連結豁免只給 JSX 屬性 `href`／`to`／`id`／`src` 等與 markup 字串裡的 `href`／`xlink:href`，物件屬性、`data:` URI 與 SVG 動畫元素的 `to` 不吃豁免）。規則看不到的寫法（跨檔 import 或函式參數傳入的樣式物件、經變數傳入的值、名稱不是 `px` 的 helper、`{ … }` 與 `style="…"` 以外的 CSS 字串、巢狀 CSS 的外層、Tailwind 任意值 `p-[42px]`、`el.style.padding =`、`` `${h}px` `` 與 `34 + 'px'`、大寫 `PX`、解構或 `useMemo` 取得的樣式物件、沒在同檔傳進 `style` 的屬性 key 樣式表；hex 的單獨值字串與大寫屬性名宣告、CSS 變數任意屬性 `[--brand:#333]`；反向誤報 `see [issue:#123]`）以這裡的清單為準，主要幾類另見 ADR-015「後果與已知限制」，遷移時一併人工檢查。
+既有違規記在 `tools/portal/eslint-suppressions.json`，只准減少。px 規則認得 `style`／`…Style` 變數、`styles`／`…Styles` 樣式表、同檔宣告後經名稱傳進 `style` 的物件、`px(12)` 與字串裡 `{ … }` 區塊的 CSS；hex 規則把不在樣式語境、只由數字組成的 `#123` 當票號（Tailwind 方括號 `bg-[#333]`、`[background:#333]`、CSS 函式引數、顏色屬性與 `x.style.y =` 的值算樣式語境；JSX 文字不算；連結豁免只給 JSX 屬性 `href`／`to`／`id`／`src` 等與 markup 字串裡的 `href`／`xlink:href`，物件屬性、`data:` URI 與 SVG 動畫元素的 `to` 不吃豁免）。規則看不到的寫法（跨檔 import 或函式參數傳入的樣式物件、經變數傳入的值、名稱不是 `px` 的 helper、`{ … }` 與 `style="…"` 以外的 CSS 字串、巢狀 CSS 的外層、Tailwind 任意值 `p-[42px]`、`el.style.padding =`、`` `${h}px` `` 與 `34 + 'px'`、大寫 `PX`、解構或 `useMemo` 取得的樣式物件、沒在同檔傳進 `style` 的屬性 key 樣式表；hex 的單獨值字串與大寫屬性名宣告、CSS 變數任意屬性 `[--brand:#333]`；反向誤報 `see [issue:#123]`）以這裡的清單為準，主要幾類另見 ADR-500「後果與已知限制」，遷移時一併人工檢查。
 **遇到既有違規要遷移成 `var(--da-*)` token 時，依下列耐久準則**
 （原 `token-migration-cheatsheet.md` 的決策核心，Phase 1 遷移完成後上抬至此；該
 cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移除）：
@@ -289,7 +289,7 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 > suppressions）。diff-only 只看新增的行，改到一行就把該行既有的違規算成新增；計數上限
 > 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。改動過的檔另外
 > 逐則比對報告訊息：同檔同規則刪一個舊的、加一個不同值的，計數不變也擋；同一個值換位置擋不到，
-> 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-015）。
+> 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-500）。
 > 豁免指令壓住的每一則報告，依檔案、規則與訊息記在 `tools/portal/eslint-directive-baseline.json`
 > （`make eslint-suppressions` 重寫）；整棵樹要與它完全一致，多一則、少一則、換了值都擋（#4887）。
 
@@ -314,6 +314,6 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 
 ## 關聯
 
-- 本文件與 [ADR-019](../adr/019-planning-ssot.md) 同 PR ship；ADR-019 的 `check_planning_status_sync.py` 是新 (b) class lint
+- 本文件與 [ADR-501](../adr/501-one-source-for-planning-items.md) 同 PR ship；ADR-501 的 `check_planning_status_sync.py` 是新 (b) class lint
 - 與 [dev-rules.md #4 Doc-as-Code](dev-rules.md) 配合：dev-rules 規範作者該做什麼，本文件規範自動化該擋什麼
 - 豁免機制的起點是 PR #375 對 lint hard-block + full-file scan 的 collateral damage 識別

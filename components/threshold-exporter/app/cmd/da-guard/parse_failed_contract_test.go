@@ -8,7 +8,7 @@ package main
 // parseFailed — plus the files da-guard itself cannot decode, restricted to
 // the files that bear on --scope. A file only the route generator refuses (a
 // key it counts twice that yaml.v3 lets through) is no longer in it:
-// since ADR-036 step 3 that file is undetermined evidence (exit 4,
+// since ADR-203 step 3 that file is undetermined evidence (exit 4,
 // generator_duplicates_test.go), not exit 3. Both halves are derived here independently
 // of da-guard's output (LoadDirAt; the untyped yaml decode its chain merge
 // uses), so a guard that starts judging "broken" on its own (another decode,
@@ -107,7 +107,7 @@ func contractCases() map[string]map[string]string {
 		"G6_domain_policy_alias_dupkey":    base(map[string]string{"_domain_policy.yaml": "domain_policies:\n  &d d1 :\n    tenants: [tenant-a]\n  *d :\n    tenants: [tenant-a]\n"}),
 		"G7_tenant_merge_override_control": base(map[string]string{"tenant-a.yaml": "base: &b\n  cpu: \"70\"\ntenants:\n  tenant-a:\n    <<: *b\n    cpu: \"80\"\n"}),
 	}
-	// ADR-036 step 6: the shapes the exporter read before it and
+	// ADR-203 step 6: the shapes the exporter read before it and
 	// drops since, because parse-tree refuses them (parseTreeDropped pins
 	// which file each one drops, independently of LoadDirAt).
 	for name, c := range parseTreeDropped {

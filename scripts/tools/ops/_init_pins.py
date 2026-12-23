@@ -196,9 +196,9 @@ SETUP_HELM_ACTION = 'azure/setup-helm@v5'
 # block, AND in `.pre-commit-config.da.yaml` as a `language: docker_image` entry,
 # so it executes on developer workstations as well as in the customer's CI.
 #
-# ⛔ PINNED TO THE RELEASE THAT GENERATED THE PROJECT (ADR-036 §6, issue 2900).
+# ⛔ PINNED TO THE RELEASE THAT GENERATED THE PROJECT (ADR-203 §6, issue 2900).
 # This used to be the floating `:latest`, on the theory that a customer should
-# get the current tool without re-generating. ADR-036 §6 reversed that: what the
+# get the current tool without re-generating. ADR-203 §6 reversed that: what the
 # customer's CI accepts or rejects has to be reproducible, and has to be
 # alignable with the da-tools version the tenant-api chart pins — two sides
 # judging the same tree with different generator versions disagree, and a
@@ -217,7 +217,7 @@ SETUP_HELM_ACTION = 'azure/setup-helm@v5'
 # the same floating-shape guard in the init-project suite instead of being
 # exempt from it.
 #
-# ⛔ A TAG, NOT A DIGEST (#902 rejected first-party digest pinning; ADR-036 §6
+# ⛔ A TAG, NOT A DIGEST (#902 rejected first-party digest pinning; ADR-203 §6
 # asks for a fixed version, not an immutable reference). `--da-tools-image`
 # still overrides it, digest included.
 #
@@ -273,7 +273,7 @@ THRESHOLD_EXPORTER_CHART_VERSION = '2.9.0'
 # deploy method -> (GitLab CI variable name, pinned ref). Single source for
 # BOTH the `variables:` block and the apply stage's `image:` line, so the two
 # cannot drift apart.
-# #4477 (ADR-042): both deploys end in `helm upgrade` (the chart mounts the
+# #4477 (ADR-207): both deploys end in `helm upgrade` (the chart mounts the
 # shards a values file names), so both apply with the helm image.
 _GITLAB_APPLY_IMAGES = {
     'kustomize': ('DA_HELM_IMAGE', GITLAB_HELM_IMAGE),

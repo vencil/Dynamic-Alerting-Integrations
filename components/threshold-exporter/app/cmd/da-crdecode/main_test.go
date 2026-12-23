@@ -329,7 +329,7 @@ func TestCallerErrors(t *testing.T) {
 	}
 }
 
-// ADR-036 §12: a file of several documents is split as `kubectl
+// ADR-203 §12: a file of several documents is split as `kubectl
 // apply -f` splits it (YAMLReader + StreamVisitor): one entry per document
 // kubectl applies, in file order. A piece that converts to nothing or to null
 // — only `---`, blank lines, comments, an explicit null — is skipped, as

@@ -465,8 +465,8 @@ func newMapStore(t *testing.T, recs map[string][]byte) statestore.Store {
 	return s
 }
 
-// The worked example in ADR-021 ("單調性靠什麼守"), number for number.
-func TestADR021Example(t *testing.T) {
+// The worked example in ADR-405 ("單調性靠什麼守"), number for number.
+func TestADR405Example(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	backup := regBytes(t, 1001, map[string]uint32{"t-a": 1000})

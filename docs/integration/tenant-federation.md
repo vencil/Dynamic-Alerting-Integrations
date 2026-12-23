@@ -10,7 +10,7 @@ lang: zh
 
 > 租戶把**屬於自己**的 metrics 子集，從平台拉回租戶側自管的 Prometheus / VictoriaMetrics / Grafana。
 >
-> **本指南寫給租戶端的操作者（SRE / NOC）** —— 你要拿 token、設定自己的 Prometheus / Grafana 拉取。你若是**平台工程師**要部署 federation（gateway / proxy / storage cap、策展 whitelist），看 `helm/federation-gateway` 與 `helm/federation-proxy` 的 chart README + [ADR-020](../adr/020-tenant-federation.md)，不是這篇。
+> **本指南寫給租戶端的操作者（SRE / NOC）** —— 你要拿 token、設定自己的 Prometheus / Grafana 拉取。你若是**平台工程師**要部署 federation（gateway / proxy / storage cap、策展 whitelist），看 `helm/federation-gateway` 與 `helm/federation-proxy` 的 chart README + [ADR-404](../adr/404-tenants-pull-their-own-metrics-back.md)，不是這篇。
 
 ## 0. 快速開始
 
@@ -38,11 +38,11 @@ Tenant federation 讓一個租戶用短效 token，向平台的 federation gatew
 
 平台**不自寫** federation endpoint —— 用既有開源 proxy（`prom-label-proxy`）強制把 `{tenant="<你>"}` 注入每一個查詢。跨租戶隔離 100% 來自這個 label 注入。
 
-### 1.2 與平台內部 federation（ADR-004）的區別
+### 1.2 與平台內部 federation（ADR-401）的區別
 
-本文件**不是** [`federation-integration.md`](federation-integration.md)（ADR-004）。兩者方向相反、信任邊界不同：
+本文件**不是** [`federation-integration.md`](federation-integration.md)（ADR-401）。兩者方向相反、信任邊界不同：
 
-| | ADR-004 平台內部 federation | **ADR-020 tenant federation（本文件）** |
+| | ADR-401 平台內部 federation | **ADR-404 tenant federation（本文件）** |
 |---|---|---|
 | 資料流向 | 邊緣叢集 → 平台中央（inbound）| 平台 → 租戶側（outbound）|
 | 場景 | 平台聚合自己 N 個叢集 | 客戶把自己的資料拉出平台邊界 |
@@ -81,7 +81,7 @@ flowchart LR
 
 ### 3.1 簽發
 
-federation token 由 **tenant-api** 簽發 —— 對目標租戶具 **admin** 權限者才能簽（資料域外持出，門檻高於一般 config write）。簽發是人的操作，經 portal 進行（[ADR-027 §4](../adr/027-tenant-api-caller-identity.md)）：tenant-api 的 API 只接受經登入進來的請求，沒有可以直接用 curl 打的入口。
+federation token 由 **tenant-api** 簽發 —— 對目標租戶具 **admin** 權限者才能簽（資料域外持出，門檻高於一般 config write）。簽發是人的操作，經 portal 進行（[ADR-305 §4](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）：tenant-api 的 API 只接受經登入進來的請求，沒有可以直接用 curl 打的入口。
 
 1. 登入 portal，開 **Tenant Manager**，勾選你的租戶（只選一個）。
 2. 按 **Federation tokens**，類型選 `metrics`，說明填用途（例如 `grafana-prod`，選填、最多 256 字元），按 **簽發**。
@@ -103,7 +103,7 @@ token：
 
 token TTL 4h、**無 sliding refresh** —— 持續性的拉取要在過期前換一把新的，否則每 4h 斷一次。
 
-⚠️ **目前沒有自動換發的方式。** 定期自動簽發的程式是「機器呼叫端」，tenant-api 目前不接受機器身分；在出現第一個需要它、且能實際執行的機器呼叫端之前，不提供非瀏覽器的簽發方式（[ADR-027 §4](../adr/027-tenant-api-caller-identity.md)）。所以現在的換發是在 portal 重新簽發一把、更新你的 Prometheus / Grafana 設定後 reload：Prometheus 送 `SIGHUP`（`kill -HUP <pid>`），或在啟用 `--web.enable-lifecycle` 時以 `POST /-/reload`（預設不開放）。設定 reload 之前，拉取仍用舊 token。需要長時間無人值守的拉取，請平台把 TTL 調長，並告訴平台你需要自動換發——這正是 ADR-027 §4 等待的觸發條件。
+⚠️ **目前沒有自動換發的方式。** 定期自動簽發的程式是「機器呼叫端」，tenant-api 目前不接受機器身分；在出現第一個需要它、且能實際執行的機器呼叫端之前，不提供非瀏覽器的簽發方式（[ADR-305 §4](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）。所以現在的換發是在 portal 重新簽發一把、更新你的 Prometheus / Grafana 設定後 reload：Prometheus 送 `SIGHUP`（`kill -HUP <pid>`），或在啟用 `--web.enable-lifecycle` 時以 `POST /-/reload`（預設不開放）。設定 reload 之前，拉取仍用舊 token。需要長時間無人值守的拉取，請平台把 TTL 調長，並告訴平台你需要自動換發——這正是 ADR-305 §4 等待的觸發條件。
 
 注意每租戶同時最多 **16 把**有效 token —— 換發時把上一把撤銷掉、或讓它自然過期（4h），別讓舊 token 累積撞 16 上限（簽發會被拒，回 `409`）。
 
@@ -165,7 +165,7 @@ Tenant subset（你自選的子集，經 API 自助管理）
 ```
 
 - **Platform whitelist**（tenant-api state store 的 `_federation_policy.yaml` 紀錄）：平台決定「哪些 metric 開放給 federation」的目錄。
-- **Tenant subset**（state store 的 `_federation.<你>.yaml` 紀錄）：你從 whitelist 中挑自己要的子集，經 `PUT /api/v1/tenants/{id}/federation` 自助管理（需該租戶 admin；租戶 id 不是 DNS-1123 label 時回 `400`、不寫入，見 [ADR-035](../adr/035-tenant-id-single-source.md)，`GET` 不受影響）。沒有紀錄時 `GET` 回空子集。
+- **Tenant subset**（state store 的 `_federation.<你>.yaml` 紀錄）：你從 whitelist 中挑自己要的子集，經 `PUT /api/v1/tenants/{id}/federation` 自助管理（需該租戶 admin；租戶 id 不是 DNS-1123 label 時回 `400`、不寫入，見 [ADR-202](../adr/202-single-source-for-the-legal-tenant-id-character-set.md)，`GET` 不受影響）。沒有紀錄時 `GET` 回空子集。
 
 兩者都是 tenant-api 自己的紀錄，存在 state store（Kubernetes 上是 `tenant-api-state` ConfigMap），不在 conf.d git 樹，也不走 PR review（[ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）。
 
@@ -239,7 +239,7 @@ curl -H "Authorization: Bearer <jwt>" \
 
 | 資源 | 相關性 |
 |------|--------|
-| [ADR-020 — Tenant Federation](../adr/020-tenant-federation.md) | ⭐⭐⭐ 架構決策與取捨 |
+| [ADR-404 — Tenant Federation](../adr/404-tenants-pull-their-own-metrics-back.md) | ⭐⭐⭐ 架構決策與取捨 |
 | `helm/federation-gateway` chart README | ⭐⭐ 平台端 gateway 部署 |
 | `helm/federation-proxy` chart README | ⭐⭐ 平台端 proxy 部署 |
-| [Federation Integration Guide (ADR-004)](federation-integration.md) | ⭐ 平台內部多叢集 federation（方向相反，勿混淆）|
+| [Federation Integration Guide (ADR-401)](federation-integration.md) | ⭐ 平台內部多叢集 federation（方向相反，勿混淆）|

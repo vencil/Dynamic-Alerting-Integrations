@@ -79,7 +79,7 @@ const (
 	// granted lets the request through.
 	CrossOriginRefused Code = "CROSS_ORIGIN_REFUSED"
 	// CandidateInvalid marks a 400 whose candidate _rbac.yaml failed the
-	// live parse/validation pipeline (POST …/access-report/dry-run, ADR-027 /
+	// live parse/validation pipeline (POST …/access-report/dry-run, ADR-305 /
 	// LD-6 P7). Distinct from BAD_REQUEST so a client can render the echoed
 	// parse detail inline against the submitted document.
 	CandidateInvalid Code = "CANDIDATE_INVALID"
@@ -131,7 +131,7 @@ const (
 	// SimulateNotProvided marks the 501 for POST /api/v1/tenants/simulate:
 	// simulate preview is threshold-exporter's endpoint, which this
 	// deployment does not offer (#2125). tenant-api answers it since the
-	// portal is served from its pod (ADR-027 §5); the standalone portal's
+	// portal is served from its pod (ADR-305 §5); the standalone portal's
 	// nginx answers the same code (tests/shared/test_portal_simulate_not_provided.py
 	// pins the value between them and the widget).
 	SimulateNotProvided Code = "SIMULATE_NOT_PROVIDED"
@@ -197,7 +197,7 @@ const (
 	// TenantTreeUnreadable marks a write refused because conf.d holds a
 	// symlink that cannot be resolved — a dangling target, a loop, a path
 	// through a non-directory (a stat_error of ENOENT / ELOOP / ENOTDIR) —
-	// other than the file(s) the write itself replaces (#2939, ADR-036 §4:
+	// other than the file(s) the write itself replaces (#2939, ADR-203 §4:
 	// the tree after the write is judged, and the route generator refuses
 	// such a tree whole). The link is content git holds, so the client
 	// repairs it in git. 409 on a single write (PUT /tenants/{id},
@@ -256,7 +256,7 @@ const (
 	// carried per op on a direct-mode batch.
 	TenantFileDirty Code = "TENANT_FILE_DIRTY"
 	// GeneratorFindings marks a 422 from a write the generator container
-	// judged and refused (#2903, ADR-036 §4): the conf.d tree at the commit
+	// judged and refused (#2903, ADR-203 §4): the conf.d tree at the commit
 	// the write lands on, with the write applied, does not pass
 	// `generate-routes --validate --strict`. The envelope carries findings[]
 	// — the generator's --findings-json entries, the ones naming a file or a
@@ -272,7 +272,7 @@ const (
 	GeneratorFindings Code = "GENERATOR_FINDINGS"
 	// GeneratorRejected marks the 422 of a write the generator container
 	// gave no verdict on, for a reason a resend of the same write does not
-	// get past (#2903, ADR-036 §3 "拒收該筆"); reason says which: memory,
+	// get past (#2903, ADR-203 §3 "拒收該筆"); reason says which: memory,
 	// incomplete, too_large (the files the write produces are too large for
 	// one judgement: split the batch), invalid_request and normalized (git
 	// attributes would commit other bytes than the ones judged:
@@ -291,7 +291,7 @@ const (
 	GeneratorBusy Code = "GENERATOR_BUSY"
 	// ValidatorUnavailable marks an HTTP 503 from a content-changing
 	// write while the generator container cannot judge at all (#2903,
-	// ADR-036 §5): no answer (unreachable — not running, or no answer within
+	// ADR-203 §5): no answer (unreachable — not running, or no answer within
 	// the request's time), an unreadable answer (bad_response), an external
 	// program of the judgement — da-guard, da-read, da-crdecode — that did
 	// not run (tool_fault, #3862), a generator older than the deployment
@@ -336,7 +336,7 @@ const (
 	// Retry-After (#3202: was UPSTREAM_ERROR).
 	FederationNotConfigured Code = "FEDERATION_NOT_CONFIGURED"
 	// PreviewBusy marks the 429 of POST /tenants/{id}/recipe-preview when the
-	// recipe-preview container gave no verdict this time (ADR-027 §5): every
+	// recipe-preview container gave no verdict this time (ADR-305 §5): every
 	// evaluation slot stayed taken (reason busy), the request's deadline
 	// passed while waiting or evaluating (deadline), or too little of it was
 	// left to ask (no_time). Retry-After.

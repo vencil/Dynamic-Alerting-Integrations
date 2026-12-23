@@ -2,7 +2,7 @@
 
 package config
 
-// `_partition_owners` (ADR-040): the partitions of a shared database its
+// `_partition_owners` (ADR-110): the partitions of a shared database its
 // owner hands to other tenants.
 //
 // A top-level reserved key of the tenant that OWNS the exporter (the

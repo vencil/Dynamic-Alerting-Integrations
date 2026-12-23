@@ -43,8 +43,8 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --from-onboard is read by the lib)
 from _lib_prompt import prompt_line  # noqa: E402  (#3822: an unreadable stdin is rc 2, named)
 import _lib_prompt  # noqa: E402  (the multi-pick question)
-from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
-import _lib_confedit  # noqa: E402  (ADR-036 §2: the conf.d files go to da-guard write)
+from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-202)
+import _lib_confedit  # noqa: E402  (ADR-203 §2: the conf.d files go to da-guard write)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
 import _lib_metric_sources  # noqa: E402  (the shared tenant scrape job's name and the standard tail, #4890)
 
@@ -264,8 +264,8 @@ _TEXT = {
         'en': '{what} — nothing was written',
     },
     'cannot_judge_tree': {
-        'zh': '無法透過 `da-guard parse-tree` 判讀 {out}（ADR-036 §2）：{exc}；未寫入任何檔案',
-        'en': 'cannot judge {out} through `da-guard parse-tree` (ADR-036 §2): {exc}; '
+        'zh': '無法透過 `da-guard parse-tree` 判讀 {out}（ADR-203 §2）：{exc}；未寫入任何檔案',
+        'en': 'cannot judge {out} through `da-guard parse-tree` (ADR-203 §2): {exc}; '
               'nothing was written',
     },
     'cannot_judge_names': {
@@ -367,12 +367,12 @@ _HELP = {
         'en': 'Tenant profile name (e.g., standard-mariadb-prod). When set, tenant YAML will reference the named profile and only contain explicit overrides.'
     },
     'routing_profile': {
-        'zh': '路由設定檔名稱 (ADR-007)，例如 team-sre-apac。設定時，租戶 YAML 將包含 _routing_profile 引用',
-        'en': 'Routing profile name (ADR-007), e.g., team-sre-apac. When set, tenant YAML will include _routing_profile reference'
+        'zh': '路由設定檔名稱 (ADR-104)，例如 team-sre-apac。設定時，租戶 YAML 將包含 _routing_profile 引用',
+        'en': 'Routing profile name (ADR-104), e.g., team-sre-apac. When set, tenant YAML will include _routing_profile reference'
     },
     'topology': {
-        'zh': '租戶映射拓撲 (ADR-006): 1:1 (預設), N:1 (需要 --namespaces)',
-        'en': 'Tenant mapping topology (ADR-006): 1:1 (default), N:1 (requires --namespaces)'
+        'zh': '租戶映射拓撲 (ADR-402): 1:1 (預設), N:1 (需要 --namespaces)',
+        'en': 'Tenant mapping topology (ADR-402): 1:1 (default), N:1 (requires --namespaces)'
     },
     'from_onboard': {
         'zh': 'onboard-hints.json 的路徑 (自動從上船結果生成)',
@@ -481,7 +481,7 @@ def saturation_critical_head(at: tuple, value: object) -> str | None:
 
     - base key 以 RULE_PACKS 的 ``metric_class == "saturation"`` set 判定
     - 任何深度的 mapping 鍵都算（租戶檔、`_profiles.yaml`）；序列項目不算
-    - 註解由 da-guard 寫在該鍵上方、同縮排（ADR-036 §2：寫 conf.d 的只有 Go）
+    - 註解由 da-guard 寫在該鍵上方、同縮排（ADR-203 §2：寫 conf.d 的只有 Go）
     """
     if not at or at[-1].startswith("["):
         return None
@@ -829,7 +829,7 @@ def generate_report(tenant_name: str, selected_dbs: list[str], output_dir: str, 
 
     lines.append("```bash")
     lines.append("# 部署/更新 threshold-exporter (Rule Packs 已內建，無需額外 -f)")
-    lines.append("# 上面兩個檔放進你的 conf.d 後：組裝成不可變的 ConfigMap 切片（ADR-042），")
+    lines.append("# 上面兩個檔放進你的 conf.d 後：組裝成不可變的 ConfigMap 切片（ADR-207），")
     lines.append("# 先套用切片，再以切片清單安裝。chart 的版本釘法與 CI 寫法見")
     lines.append(f"#    {DOCS_SITE_BASE}scenarios/gitops-ci-integration/")
     lines.append("da-tools guard confd-split --config-dir <你的 conf.d> --out-dir shards")
@@ -914,7 +914,7 @@ CONFD_DIR = _lib_write_check.draft_confd_rel("scaffold_tenant")
 
 
 def _write_confd_files(out: Path, files: list) -> None:
-    """Every conf.d file of the run through ONE `da-guard write` batch (ADR-036
+    """Every conf.d file of the run through ONE `da-guard write` batch (ADR-203
     §2: only Go writes conf.d; #3206 step 10c-3) into the draft conf.d under
     *out* (`CONFD_DIR`, #4014): each as typed values (key
     order as generated) with its comments, every file replacing what is at
@@ -1058,7 +1058,7 @@ def _perform_writes(out: Path, confd: list, writes: list) -> None:
 
 def write_outputs(output_dir: str, tenant_name: str, defaults_data: dict, tenant_data: dict, report: str, relabel_snippet: str | None = None) -> None:
     """Write all output files: the conf.d ones through one `da-guard write`
-    batch (ADR-036 §2, #3206 10c-3: Go writes the text, judges the tree once,
+    batch (ADR-203 §2, #3206 10c-3: Go writes the text, judges the tree once,
     writes all or none; otherwise rc 2 and nothing written), then the rest."""
     _refuse_invalid_tenant_id(tenant_name)
     confd, writes = _plan_outputs(output_dir, tenant_name, defaults_data, tenant_data,
@@ -1214,7 +1214,7 @@ def run_interactive(output_dir: str) -> None:
 
 
 def _refuse_invalid_tenant_id(*tenant_names: object) -> None:
-    """ADR-035: the id becomes a conf.d key and a file name — refuse what the
+    """ADR-202: the id becomes a conf.d key and a file name — refuse what the
     tenant-id rule refuses (rc 2, the caller's input), before writing ANY
     file: every invalid id is named, and nothing is written for the valid
     ones either (a partial conf.d is not what the caller asked for)."""
@@ -1284,7 +1284,7 @@ def run_non_interactive(args: argparse.Namespace) -> None:
 
         tenant_data["tenants"][tenant_name]["_routing"] = routing
 
-    # v2.1.0 ADR-007: Apply --routing-profile if specified
+    # v2.1.0 ADR-104: Apply --routing-profile if specified
     routing_profile = getattr(args, "routing_profile", None)
     if routing_profile:
         tenant_data["tenants"][tenant_name]["_routing_profile"] = routing_profile
@@ -1331,7 +1331,7 @@ def run_from_onboard(args: argparse.Namespace) -> None:
         print(_t('onboard_no_tenants'), file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    # ADR-035: judged before the first file is written — and before the
+    # ADR-202: judged before the first file is written — and before the
     # de-duplication below, which hashes each id (a list there is named
     # here, not a TypeError).
     _refuse_invalid_tenant_id(*tenants)
@@ -1389,7 +1389,7 @@ def run_from_onboard(args: argparse.Namespace) -> None:
         reports.append(report)
     all_writes.append((report_path, "\n".join(reports)))
 
-    # ADR-036 §2 (#2906, #3206 10c-3): every tenant's conf.d files go in one
+    # ADR-203 §2 (#2906, #3206 10c-3): every tenant's conf.d files go in one
     # `da-guard write` batch — all or nothing.
     _perform_writes(Path(output_dir), all_confd, all_writes)
     print(_t('onboard_done', n=len(tenants), dir=output_dir))

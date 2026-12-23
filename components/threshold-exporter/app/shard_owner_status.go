@@ -1,6 +1,6 @@
 package main
 
-// ADR-042 §Decision item 7: the chart's shard-owner init container adds this
+// ADR-207 §Decision item 7: the chart's shard-owner init container adds this
 // pod's ReplicaSet to the ownerReferences of every shard it mounts, and
 // never fails the pod. What it could not do it writes, as `<N> <ReplicaSet>`, to a
 // file on a volume the exporter container mounts too (the chart's
@@ -57,7 +57,7 @@ func readShardOwnerStatus(path string) (int, string, error) {
 func newShardOwnerGauge(path string, logger *log.Logger) prometheus.Collector {
 	g := prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "da_shard_owner_unowned_shards", // a literal: da-guard metric-labels reads it
-		Help: "Shards (ADR-042) the shard-owner init container could not add this pod's ReplicaSet (label replicaset) to as an owner: 0 when it owns every one; -1, replicaset empty, when the init container's status file could not be read. A shard no pod of a ReplicaSet made it an owner of can be garbage-collected while that ReplicaSet is still retained, and a rollback to it, or a new pod of it after older ReplicaSets are pruned, finds the shard missing.",
+		Help: "Shards (ADR-207) the shard-owner init container could not add this pod's ReplicaSet (label replicaset) to as an owner: 0 when it owns every one; -1, replicaset empty, when the init container's status file could not be read. A shard no pod of a ReplicaSet made it an owner of can be garbage-collected while that ReplicaSet is still retained, and a rollback to it, or a new pod of it after older ReplicaSets are pruned, finds the shard missing.",
 	}, []string{"replicaset"})
 	n, rs, err := readShardOwnerStatus(path)
 	if err != nil {

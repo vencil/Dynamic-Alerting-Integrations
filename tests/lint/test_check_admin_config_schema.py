@@ -1,5 +1,5 @@
 """Tests for check_admin_config_schema.py (Gemini #1056 disposition 3b —
-admin meta-config pre-merge gate; ADR-036 §12: each file read by its consumer).
+admin meta-config pre-merge gate; ADR-203 §12: each file read by its consumer).
 
 `_rbac.yaml` / `_tenant_orgs.yaml` and the Helm-embedded RBAC are judged by
 `tenant-api config check` (the server's parse functions), `_domain_policy.yaml`
@@ -527,7 +527,7 @@ class TestGateIntegrity:
             assert not pattern.search(rel), f"hook regex unexpectedly selects {rel}"
 
     def test_hook_runs_with_the_go_readers(self):
-        # ADR-036 §12: the hook's entry provides da-crdecode / da-guard
+        # ADR-203 §12: the hook's entry provides da-crdecode / da-guard
         # (with_da_binaries.sh, #4422) and tenant-api (with_admin_config_tools.sh),
         # built when unset, so it never runs without them.
         assert self._hook()["entry"].startswith(

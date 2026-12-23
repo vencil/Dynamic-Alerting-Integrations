@@ -2,7 +2,7 @@
 # Static-only Interactive Tools portal (Tier 1): nginx serves the bundled
 # tools and data files, with no login, no API and no reverse proxy.
 #
-# ADR-027 §5: the portal that needs a login (tenant management, recipe
+# ADR-305 §5: the portal that needs a login (tenant management, recipe
 # preview, federation tokens) runs inside the tenant-api pod, behind its
 # oauth2-proxy — install the tenant-api chart for that. This chart cannot
 # forward anything to tenant-api: values.schema.json rejects the removed

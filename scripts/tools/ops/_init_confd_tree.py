@@ -50,7 +50,7 @@ import _init_lang  # noqa: E402
 # ⛔ init does NOT decide in Python how a YAML file reads. Two rounds tried a
 # mirror of the exporter's decode and then a strict whitelist around it, and
 # each blind review found new inputs where PyYAML and yaml.v3 disagree; a text
-# search for the id over every decoding replaced them. Since ADR-036 §2
+# search for the id over every decoding replaced them. Since ADR-203 §2
 # (#2906) the question "which tenants does this file declare" is `da-guard
 # parse-tree`'s (`_ConfdTree`, `_mentions`): yaml.v3 itself reads the file,
 # so the answer is the exporter's reading, not an approximation of it. A tree
@@ -66,7 +66,7 @@ import _init_lang  # noqa: E402
 
 
 class _ConfdTree:
-    """conf.d as `da-guard parse-tree` reads it (ADR-036 §2, #2906): which
+    """conf.d as `da-guard parse-tree` reads it (ADR-203 §2, #2906): which
     files a reader selects, and each one's content as yaml.v3 reads it —
     the only source of "who declares which tenant" for init. An absent
     conf.d is an empty tree (nothing to read, no da-guard asked)."""
@@ -129,7 +129,7 @@ def _mentions(path: Path, requested: list[str],
               root: Optional[Path] = None) -> tuple[set[str], str]:
     """(the requested tenants `path` declares, why it is (d)).
 
-    ADR-036 §2 (#2906): what a file declares is `da-guard parse-tree`'s
+    ADR-203 §2 (#2906): what a file declares is `da-guard parse-tree`'s
     answer — the keys of its `tenants:` mapping as yaml.v3 reads them, the
     very reading the exporter's tenant scan makes — never a PyYAML parse or
     a text search. The file's bytes are read in parse-tree's file mode as

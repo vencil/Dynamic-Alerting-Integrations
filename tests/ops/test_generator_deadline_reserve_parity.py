@@ -1,4 +1,4 @@
-"""#2903（ADR-036 §3）：tenant-api 對產生器保留時間的假設，與產生器服務的預設值對帳。
+"""#2903（ADR-203 §3）：tenant-api 對產生器保留時間的假設，與產生器服務的預設值對帳。
 
 產生器服務從 ``deadline_ms`` 裡保留一段時間（``--deadline-reserve-seconds``，
 預設 ``DEFAULT_DEADLINE_RESERVE_SECONDS``）給 tenant-api 核對與 commit。

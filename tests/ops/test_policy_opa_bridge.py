@@ -116,7 +116,7 @@ class TestLoadDefaults:
         assert pob.load_defaults(str(tmp_path)) == {}
 
     def test_loads_dict(self, tmp_path):
-        """ADR-036 step 4 (#2906): read by `da-guard parse-tree` — yaml.v3's
+        """ADR-203 step 4 (#2906): read by `da-guard parse-tree` — yaml.v3's
         values: `yes` is the string, `0o17` the int 15, a timestamp its text
         (OPA's input is JSON). PyYAML read True, "0o17" and a `date`."""
         (tmp_path / "_defaults.yaml").write_text(

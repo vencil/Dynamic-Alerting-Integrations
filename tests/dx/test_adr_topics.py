@@ -7,10 +7,10 @@ Pinned contracts
    repeated id, and an ``issued`` outside ``lo-1..hi``.
 2. ``slugify`` turns an English title into the file-name slug; ``set_issued``
    rewrites one topic's ``issued`` and keeps every other byte.
-3. ``generate_adr_index.convention_problems`` checks every ADR numbered 100+:
+3. ``generate_adr_index.convention_problems`` checks every ADR:
    a topic owns it, it is not above ``issued``, it has an ``.en.md`` whose
    title gives its file name, its status is one line in both files. It
-   exempts the old numbers, and refuses an ``issued`` below an existing ADR.
+   also refuses an ``issued`` below an existing ADR.
 4. ``issued_regressions`` refuses an ``issued`` lower than at the base
    revision, or a topic (or the whole file) removed since; a base without
    topics.yaml passes; a base that does not resolve raises. No number is
@@ -92,7 +92,14 @@ class TestParseTopics:
 class TestSlugAndIssued:
     @pytest.mark.parametrize("title,slug", [
         ("Caller identity", "caller-identity"),
-        ("Config diff: compare rendered output!", "config-diff-compare-rendered-output"),
+        ("Config diff compares rendered output!", "config-diff-compares-rendered-output"),
+        # Only the main clause: up to a colon, comma, semicolon, dash or parenthesis.
+        ("conf.d is parsed once — Go reads the YAML", "conf-d-is-parsed-once"),
+        ("Dev auth bypass: five layers", "dev-auth-bypass"),
+        ("Split into ConfigMaps, changed by a restart", "split-into-configmaps"),
+        ("Tenant topologies (1:1, N:1)", "tenant-topologies"),
+        ("A 1:1 mapping, single-writer", "a-1-1-mapping"),
+        ("(Draft) caller identity", "draft-caller-identity"),
         ("  ConfigMap   v2 / shards ", "configmap-v2-shards"),
         ("中文", ""),
     ])
@@ -152,10 +159,6 @@ class TestConventions:
         e = _entry("300", "caller-identity", en_title="Caller identity")
         assert gai.convention_problems([e], _topics()) == []
 
-    def test_old_numbers_are_exempt(self):
-        e = _entry("017", "anything", en=False, block="✅ **Accepted**\n修訂一\n修訂二")
-        assert gai.convention_problems([e], _topics()) == []
-
     def test_successor_tail_is_allowed(self):
         e = _entry("300", "x", en_title="X", block="**Superseded**（2026-12-20）→ ADR-301",
                    en_block="**Superseded** (2026-12-20) → ADR-301")
@@ -163,6 +166,7 @@ class TestConventions:
 
     @pytest.mark.parametrize("kwargs,match", [
         (dict(number="250", slug="x", en_title="X"), "in no topic range"),
+        (dict(number="017", slug="x", en_title="X"), "in no topic range"),
         (dict(number="301", slug="x", en_title="X"), "above topic 'api'"),
         (dict(number="300", slug="x", en=False), "has no `.en.md`"),
         (dict(number="300", slug="old-name", en_title="New name"), "300-new-name.md"),
@@ -399,7 +403,7 @@ class TestMoveSlug:
 
 class TestDuplicateNumber:
     def test_two_adrs_with_one_number(self):
-        a = _entry("017", "alpha", en=False)
-        b = _entry("017", "beta", en=False)
+        a = _entry("300", "alpha", en_title="Alpha")
+        b = _entry("300", "beta", en_title="Beta")
         [line] = gai.convention_problems([a, b], _topics())
-        assert "both 017-alpha.md and 017-beta.md" in line
+        assert "both 300-alpha.md and 300-beta.md" in line

@@ -9,7 +9,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./manage-at-scale.md)
 
-> **v2.9.0** | Related docs: [multi-domain-conf-layout](multi-domain-conf-layout.en.md), [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md), [ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.en.md), [tenant-lifecycle](tenant-lifecycle.en.md)
+> **v2.9.0** | Related docs: [multi-domain-conf-layout](multi-domain-conf-layout.en.md), [ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md), [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md), [tenant-lifecycle](tenant-lifecycle.en.md)
 
 ## Overview
 
@@ -23,7 +23,7 @@ As the platform grows from dozens to hundreds or even thousands of tenants, oper
 ## Prerequisites
 
 - Completed `conf.d/` hierarchical structure migration (see [multi-domain-conf-layout](multi-domain-conf-layout.en.md)) or at least partial domain hierarchy (mixed mode)
-- Tools installed: `da-tools config-diff` (`scripts/tools/ops/config_diff.py`), `scripts/tools/dx/describe_tenant.py`, `scripts/tools/dx/migrate_conf_d.py`. Both read `da-guard` (`$DA_GUARD_BINARY` or `da-guard` on PATH; the da-tools image ships it, and `make da-guard-build` builds it to `.build/da-guard` in this repo): every value `describe_tenant.py` writes (the effective config, the chain, `merged_hash`) is read from `da-guard effective`, and without da-guard it exits 2 with no output ([#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)); `config-diff` compares the two trees as `da-guard served-values` and the route generator render them ([ADR-037](../adr/037-config-diff-compares-rendered-output.en.md))
+- Tools installed: `da-tools config-diff` (`scripts/tools/ops/config_diff.py`), `scripts/tools/dx/describe_tenant.py`, `scripts/tools/dx/migrate_conf_d.py`. Both read `da-guard` (`$DA_GUARD_BINARY` or `da-guard` on PATH; the da-tools image ships it, and `make da-guard-build` builds it to `.build/da-guard` in this repo): every value `describe_tenant.py` writes (the effective config, the chain, `merged_hash`) is read from `da-guard effective`, and without da-guard it exits 2 with no output ([#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)); `config-diff` compares the two trees as `da-guard served-values` and the route generator render them ([ADR-204](../adr/204-config-diff-compares-rendered-output.en.md))
 - Reports on PRs: the CI `da-tools init` generates runs config-diff on a PR and posts the report (see [GitOps CI integration](gitops-ci-integration.en.md))
 
 ## Scenario 1: Assess the Impact Before Changing Domain Defaults
@@ -197,7 +197,7 @@ PR submitted → CI runs the config-diff step
   └── 3. exit 0 or 1: post the report; 2: the step fails, and the GitHub version posts a "NOT COMPUTED" comment over the old report
 ```
 
-The report reads like the example output in Scenario 1: sections for changed platform settings, thresholds, routes, receivers and so on, each change with the tenants it affects. The comparison rules are in [ADR-037](../adr/037-config-diff-compares-rendered-output.en.md).
+The report reads like the example output in Scenario 1: sections for changed platform settings, thresholds, routes, receivers and so on, each change with the tenants it affects. The comparison rules are in [ADR-204](../adr/204-config-diff-compares-rendered-output.en.md).
 
 ## Scenario 5: Post-Migration Verification at Scale
 
@@ -238,7 +238,7 @@ Expected result: exit code 0 and the report `No changes detected.`. config-diff 
 | Resource | Relevance |
 |----------|-----------|
 | [Scenario: Multi-Domain Hierarchical Configuration](multi-domain-conf-layout.en.md) | ⭐⭐⭐ |
-| [ADR-016: Hierarchical conf.d Design Decision](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md) | ⭐⭐⭐ |
-| [ADR-017: Inheritance & Dual-Hash](../adr/017-defaults-yaml-inheritance-dual-hash.en.md) | ⭐⭐⭐ |
+| [ADR-200: Hierarchical conf.d Design Decision](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md) | ⭐⭐⭐ |
+| [ADR-201: Inheritance & Dual-Hash](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) | ⭐⭐⭐ |
 | [Scenario: Complete Tenant Lifecycle Management](tenant-lifecycle.en.md) | ⭐⭐ |
 | [`da-tools` CLI Reference](../cli-reference.en.md) | ⭐⭐ |

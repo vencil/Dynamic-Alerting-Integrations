@@ -890,7 +890,7 @@ def test_surface_specs_cover_dev_seed_and_threshold_packs():
     ids = [s["id"] for s in specs]
     # #3924: no surface carries a threshold key's value or name — only the
     # `dimensions:` blocks (#3475), one per conf.d carrier (the chart renders
-    # no conf.d since ADR-042), then the platform pack's digest (#3831), then
+    # no conf.d since ADR-207), then the platform pack's digest (#3831), then
     # one header per threshold pack.
     assert ids[:2] == ["dev-dimensions", "try-local-dimensions"]
     assert ids[2] == "platform-builtin-digest"

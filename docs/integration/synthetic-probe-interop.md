@@ -10,7 +10,7 @@ lang: zh
 > **Language / 語言：** **中文 (Current)** | [English](./synthetic-probe-interop.en.md)
 
 > **受眾**：已有 blackbox_exporter / synthetic monitoring 的 Platform Engineers、SREs
-> **相關**：[ADR-025 告警平面自我存活性](../adr/025-alerting-plane-self-liveness.md)
+> **相關**：[ADR-106 告警平面自我存活性](../adr/106-alerting-plane-self-liveness.md)
 
 ## 這是什麼
 
@@ -18,7 +18,7 @@ lang: zh
 
 這讓你用**自己現有的探測器**(blackbox_exporter、自寫 synthetic monitoring、CI smoke…)送一個假告警「穿過」平台的 Alertmanager,**端到端**驗證投遞鏈活著——而且**零風險**:這條測試告警**永遠不會**落到任何人類頻道 / 吵醒 on-call。
 
-> **設計邊界(誠實說明)**:平台**不主動**發合成探測——這是給**你的**探測器用的**對接介面 (surface)**,不是平台自帶的探針(後者仍 deferred,見 ADR-025)。`synthetic-receiver` 預設 name-only(no-op black hole);你可指向自己的「探測 ack」端點,也可留空——契約保證的是**隔離**(測試告警絕不 page),不是投遞。
+> **設計邊界(誠實說明)**:平台**不主動**發合成探測——這是給**你的**探測器用的**對接介面 (surface)**,不是平台自帶的探針(後者仍 deferred,見 ADR-106)。`synthetic-receiver` 預設 name-only(no-op black hole);你可指向自己的「探測 ack」端點,也可留空——契約保證的是**隔離**(測試告警絕不 page),不是投遞。
 
 ## 契約(平台側已保證)
 

@@ -16,7 +16,7 @@ A field renamed on one side turns the refusal rows red.
 
 * every reading's refusal: exit 2, the refusal document, ``InputRefused``;
   for every reading but ``prometheus-rules`` the document is the constants
-  alone, with no text of the input (ADR-036, #3703);
+  alone, with no text of the input (ADR-203, #3703);
 * no answer — usage, a promql-selectors <series> or a JSON framing of
   standard input the subcommand does not take, a file that cannot be
   opened, standard input that cannot be read, stdout that cannot be
@@ -85,7 +85,7 @@ def test_a_refusal_prints_the_refusal_document(row) -> None:
     proc = _run(env, args, text.encode("utf-8"))
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert cr._refusal(proc) is not None, proc.stdout
-    # The constants alone: nothing of the input (ADR-036, #3703).
+    # The constants alone: nothing of the input (ADR-203, #3703).
     assert json.loads(proc.stdout) == {cr.REFUSAL_KEY: cr.REFUSED}, proc.stdout
     assert MARKER.encode() not in proc.stdout
     assert proc.stderr.strip(), "the reason is on stderr"

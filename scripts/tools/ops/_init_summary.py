@@ -344,7 +344,7 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
 
     step = 1
     if config['deploy'] == 'kustomize':
-        # #4477 (ADR-042): rendered/ is conf.d's split, committed; the CI
+        # #4477 (ADR-207): rendered/ is conf.d's split, committed; the CI
         # validate job fails when it is not.
         rendered_rel = _as_typed_here(output_dir, _RENDERED_REL + '/')
         if is_zh:

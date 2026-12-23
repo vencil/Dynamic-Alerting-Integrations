@@ -1,4 +1,4 @@
-// Package parsetree reads one conf.d file the way ADR-036 §2 defines the
+// Package parsetree reads one conf.d file the way ADR-203 §2 defines the
 // "parse result": yaml.v3's decoded structure as plain data, or a fixed
 // reason the file cannot be read. It is the YAML layer of
 // `da-guard parse-tree`; which files a reader selects is the caller's
@@ -92,7 +92,7 @@ const (
 )
 
 // Kinds is every Kind, in the order the checks run (the first that applies
-// is the one reported). It is a CLOSED LIST (ADR-036 §2, owner option B):
+// is the one reported). It is a CLOSED LIST (ADR-203 §2, owner option B):
 // the shapes whose meaning is ambiguous between YAML readers. Anything else
 // is read as yaml.v3 reads it, even where today's route generator refuses
 // the file only because PyYAML does — tests/shared/parse_tree_corpus.json
@@ -235,7 +235,7 @@ func Parse(data []byte) (Content, *Unreadable) {
 
 // Judge is Parse's verdict alone — nil exactly when Parse reads data, else
 // the same Kind — without building the content: the readers that only need
-// to know whether a file can be read (pkg/config's decode entries, ADR-036
+// to know whether a file can be read (pkg/config's decode entries, ADR-203
 // step 6) pay for the checks and the content's byte bound, not for the
 // content. TestJudgeIsParsesVerdict holds the two together over the corpora.
 func Judge(data []byte) *Unreadable {

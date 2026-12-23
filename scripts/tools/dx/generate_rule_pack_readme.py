@@ -62,7 +62,7 @@ def generate_table_rows(rule_packs_dir: Path) -> Tuple[List[Dict], int, int]:
     total_records = 0
     total_alerts = 0
 
-    # #3206 (ADR-036 §12): the packs are read the way Prometheus' rule loader
+    # #3206 (ADR-203 §12): the packs are read the way Prometheus' rule loader
     # reads them (`da-read prometheus-rules`, one run for all). A pack the
     # loader refuses raises `RuleFilesRefused` — it used to be a warning and
     # a row of zeros.
@@ -143,14 +143,14 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     lines.append("")
 
     # Delivery section: how a pack reaches Prometheus on each path. The WHY
-    # (path split, per-pack ConfigMaps, optional) is ADR-008's; this README
+    # (path split, per-pack ConfigMaps, optional) is ADR-403's; this README
     # keeps the operational side (#5054).
     required = [name for name, entry in _lib_pack_catalog.load_pack_catalog()["packs"].items()
                 if entry["required"]]
     required_list = "、".join(f"`{n}`" for n in required)
     lines.append("## 交付到 Prometheus")
     lines.append("")
-    lines.append("此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-008](../adr/008-operator-native-integration-path.md)。")
+    lines.append("此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-403](../adr/403-operator-native-integration-path.md)。")
     lines.append("")
     lines.append("| 部署方式 | 交付物 | 怎麼產生 |")
     lines.append("|---|---|---|")

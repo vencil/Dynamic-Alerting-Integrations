@@ -207,7 +207,7 @@ def load_alerts(rule_pack_files: "list[Path | str]") -> tuple[list[dict], list[s
     errors: list[str] = []
     files = [Path(f) for f in rule_pack_files]
 
-    # #3206 (ADR-036 §12) / #3426: which rule files a file holds is
+    # #3206 (ADR-203 §12) / #3426: which rule files a file holds is
     # `_lib_consumer_read.rule_files_in`'s answer — a plain rule file, a
     # ConfigMap's or PrometheusRule's rule files (a `kind: List` read as its
     # items); a manifest of other kinds holds none. Every file not excluded

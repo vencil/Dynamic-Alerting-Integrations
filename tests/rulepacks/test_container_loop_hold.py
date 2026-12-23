@@ -20,7 +20,7 @@ pinned in rule-pack-kubernetes-loop-hold_test.yaml.
 The hold reads the loop record less the canonical maintenance clause, so
 events in a maintenance window are not held and do not fire once it ends
 (#5014); those two records run on the central Prometheus, where the
-threshold-exporter serves the maintenance series (ADR-004), as the split tool
+threshold-exporter serves the maintenance series (ADR-401), as the split tool
 routes groups.
 """
 from __future__ import annotations
@@ -126,7 +126,7 @@ def test_both_alerts_read_the_held_record():
 
 def test_the_maintenance_gate_and_the_hold_run_on_central():
     """The threshold-exporter serves the maintenance series on the central
-    Prometheus (ADR-004): on an edge without it the gate would match nothing
+    Prometheus (ADR-401): on an edge without it the gate would match nothing
     and hold the window's events."""
     doc = yaml.safe_load(PACK.read_text(encoding="utf-8"))
     _, central = split_rule_pack(doc["groups"])

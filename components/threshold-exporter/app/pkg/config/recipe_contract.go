@@ -2,7 +2,7 @@
 
 package config
 
-// The custom-alert recipe contract (ADR-024): recipe_contract.json is
+// The custom-alert recipe contract (ADR-105): recipe_contract.json is
 // the one place the recipe enums, patterns, bands, per-recipe fields,
 // lifecycle and SLO windows/multipliers are written. The exporter reads it here; tenant-api
 // reads it through the exported accessors below; every other copy (schema,
@@ -179,7 +179,7 @@ type recipeContract struct {
 		// threshold; current_band is its (exclusive) upper bound.
 		RatioFloorExclusiveMinimum float64 `json:"ratio_floor_exclusive_minimum"`
 		// The lookback is max(LookbackFactor·horizon, LookbackFloor):
-		// platform-derived, never tenant-set (ADR-024 §Forecast Recipe).
+		// platform-derived, never tenant-set (ADR-105 §Forecast Recipe).
 		LookbackFactor int    `json:"lookback_factor"`
 		LookbackFloor  string `json:"lookback_floor"`
 	} `json:"forecast"`

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile Custom Alert recipes → rule-packs/rule-pack-custom-alerts.yaml.
 
-ADR-024 §3 (#741). ONE vectorised `group_left` rule set per
+ADR-105 §3 (#741). ONE vectorised `group_left` rule set per
 shape (rule count = shape count, NOT per-tenant fan-out — preserves the
 rule-pack O(M) invariant). Tenants never write PromQL.
 
@@ -162,7 +162,7 @@ def _summarize_tenants(tenants) -> str:
 
 
 def lifecycle_notices(lifecycle) -> List[str]:
-    """One notice per non-active recipe in use (ADR-024 §8), naming its
+    """One notice per non-active recipe in use (ADR-105 §8), naming its
     tenants (`tv.LifecycleUse`, da-guard's). Deprecated / eol recipes keep
     compiling (no silent alert loss); the write-side eol rejection lives in
     tenant-api."""
@@ -226,7 +226,7 @@ def _render(groups: List[dict], regenerate: str = "make custom-alerts-compile",
         "# GENERATED from _custom_alerts declarations by\n"
         "# scripts/tools/dx/compile_custom_alerts.py — DO NOT EDIT.\n"
         f"# Run `{regenerate}` after editing the conf.d `_custom_alerts` it compiles.\n"
-        "# Rule count = SHAPE count (vectorized, not per-tenant; ADR-024 §4).\n"
+        "# Rule count = SHAPE count (vectorized, not per-tenant; ADR-105 §4).\n"
     )
     if compiler is not None:
         version, level = compiler
@@ -741,7 +741,7 @@ def main() -> int:
               f"{safe_label(e.reason)}", file=sys.stderr)
     not_served = _not_served_count(pack)
 
-    # Non-fatal recipe-lifecycle notices (ADR-024 §8): deprecated/eol recipes in
+    # Non-fatal recipe-lifecycle notices (ADR-105 §8): deprecated/eol recipes in
     # use still compile (no silent alert loss); surface them to stderr so a GitOps
     # PR / CI log flags the migration debt without breaking the build.
     for notice in lifecycle_notices(pack.lifecycle):

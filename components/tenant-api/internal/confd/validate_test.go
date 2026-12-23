@@ -141,13 +141,13 @@ func TestValidateTenantIDAgreesWithTheSharedPredicate(t *testing.T) {
 	}
 }
 
-// #2341 R8 / ADR-035: a write to a tenant id the tenant-id rule refuses
+// #2341 R8 / ADR-202: a write to a tenant id the tenant-id rule refuses
 // (tenantid.Valid: a DNS-1123 label) is refused; reads keep ValidateTenantID.
 func TestValidateWritableTenantID(t *testing.T) {
 	t.Parallel()
 	for id, wantErr := range map[string]bool{
 		"tenant-a": false, "a": false, "010": false, strings.Repeat("a", 63): false,
-		// ADR-035: accepted by the #2341 R8 rule, refused by DNS-1123.
+		// ADR-202: accepted by the #2341 R8 rule, refused by DNS-1123.
 		"UPPER": true, "tenant_123": true, "-x": true, "x-": true, strings.Repeat("a", 64): true,
 		"": true, "bad tenant": true, "Bad_Tenant!": true, "a.b": true, "tenänt": true,
 		"_rbac": true, // ValidateTenantID's own refusal still applies

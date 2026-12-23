@@ -228,7 +228,7 @@ Next steps:
   },
   'explain-route': {
     label: 'explain-route',
-    description: t('路由合併管線除錯器：四層展開 + 設定檔擴展 (ADR-007)', 'Routing merge pipeline debugger: four-layer expansion + profile (ADR-007)'),
+    description: t('路由合併管線除錯器：四層展開 + 設定檔擴展 (ADR-104)', 'Routing merge pipeline debugger: four-layer expansion + profile (ADR-104)'),
     category: t('文件系統工具', 'Filesystem Tools'),
     popular: true,
     preview: `$ da-tools explain-route --config-dir conf.d/ --tenant db-a

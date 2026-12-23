@@ -14,7 +14,7 @@ Upstream's own fix for a merge beside a non-scalar key (#2913: the
 decoder's merged-field set goes through ``setPossiblyUnhashableKey`` /
 ``getPossiblyUnhashableKey``, so a slice or map key is a decode error, not
 the runtime panic "hash of unhashable type") is in the base since v3.0.2;
-it was a second patch while the base was v3.0.1 (ADR-036 §11, #3206).
+it was a second patch while the base was v3.0.1 (ADR-203 §11, #3206).
 
 How this is checked, without the network and without Go:
 
@@ -67,10 +67,10 @@ _UPSTREAM_H1 = "h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw="
 _PATCH_SHA256 = "32fd9b238124d4eb520292c97119b2eaed76b983b9d1bc2f16e6d0f429451b9a"
 # Three more were deleted: the scanner switch Decoder.SpacesOnly (hub #2486
 # PR-7c round 6) with its only caller, the domain-policy reader of
-# pkg/routingpolicy (ADR-036 step 3, #2905); the non-specific-tag patch
+# pkg/routingpolicy (ADR-203 step 3, #2905); the non-specific-tag patch
 # (#2730 §6: (*parser).scalar kept the tag "!" on a non-plain scalar) once
 # every Go reader asks parse-tree first, which refuses `!` from the source
-# text (ADR-036 step 8, #3206); and the unhashable-merge-key backport (#2913)
+# text (ADR-203 step 8, #3206); and the unhashable-merge-key backport (#2913)
 # once the base moved to v3.0.5, which carries it (#3206).
 # Every allowed change, applied in this order on upstream v3.0.5: its pinned
 # sha256, and the hunks it may hold per file.

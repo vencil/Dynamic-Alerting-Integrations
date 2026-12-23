@@ -1,6 +1,6 @@
 package handler
 
-// ADR-027 §7 — 403 harness for the write-plane
+// ADR-305 §7 — 403 harness for the write-plane
 // org-scope gates in the handler package (sites #1-#5, #10, #11; the
 // federation sites #6-#9 live in federation/org_write_enforce_test.go).
 //
@@ -10,7 +10,7 @@ package handler
 //     passes validateConfig (org claim key declared via claim headers) and
 //     the middleware resolves the caller's X-Auth-Request-Org header into
 //     the principal claim the rule keys off.
-//   - The org axis is fail-closed (ADR-027 §7: always enforced).
+//   - The org axis is fail-closed (ADR-305 §7: always enforced).
 //   - A REAL tenantorg manager labeling orgEnfTenantIn with the caller's org
 //     and orgEnfTenantOut with a different org.
 //   - A git-backed gitops.Writer and a counted state store: a denied request
@@ -308,7 +308,7 @@ func TestOrgWriteEnforce_PutTenant_GateRunsBeforeHeaderParsing(t *testing.T) {
 	if code != string(errcode.Forbidden) {
 		t.Errorf("code = %q, want %q", code, errcode.Forbidden)
 	}
-	if want := "(permission and organization-scope checks, ADR-027)"; !strings.Contains(errText, want) {
+	if want := "(permission and organization-scope checks, ADR-305)"; !strings.Contains(errText, want) {
 		t.Errorf("error = %q, want it to contain %q — that suffix is what separates the\n"+
 			"pre-state gate from the middleware and the post-state gate", errText, want)
 	}
@@ -850,7 +850,7 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 	const own = "tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"warning\"\n"
 	// The bad expires is an error, the bad silent mode a value notice on GET,
 	// mysql_cpu a renamed-key notice. (An unread key is the shared key
-	// verdict's, which GET does not ask for: ADR-038 §11.)
+	// verdict's, which GET does not ask for: ADR-205 §11.)
 	hidden := []string{orgEnfTenantOut, "secret_mode_b", "secret_expiry_b", "mysql_cpu"}
 	files := map[string]string{
 		"_defaults.yaml":         "defaults:\n  mysql_threads_running: 5\n",

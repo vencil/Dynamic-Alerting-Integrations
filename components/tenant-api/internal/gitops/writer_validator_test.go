@@ -1,6 +1,6 @@
 package gitops
 
-// #2903 (ADR-036 §4): the Writer asks its WriteValidator under the lock,
+// #2903 (ADR-203 §4): the Writer asks its WriteValidator under the lock,
 // with the bytes it is about to commit, on the commit it lands on — and a
 // refusal commits nothing. The handler tests (internal/handler
 // generator_gate_test.go) walk every HTTP write path; these cover the Writer

@@ -521,7 +521,7 @@ class TestThePortalOfflineFallbackIsGenerated:
 
 
 class TestChartAppVersionIsHelmsReading:
-    """#3206 (ADR-036 §12): Chart.yaml is read the way Helm reads it
+    """#3206 (ADR-203 §12): Chart.yaml is read the way Helm reads it
     (da-crdecode), not with PyYAML."""
 
     def _chart(self, tmp_path, monkeypatch, app_version_line):

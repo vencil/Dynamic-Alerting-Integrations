@@ -18,7 +18,7 @@ const configCmdUsage = `usage: tenant-api config check --kind rbac|tenant-orgs [
        tenant-api config check --kind scope --config-dir DIR [--rbac PATH] [--tenant-orgs PATH] [--oauth2-proxy-config PATH]
 
 --kind rbac|tenant-orgs judges an admin config file with the parse function
-the server reads it with (ADR-036 §12) and prints one JSON document (schema
+the server reads it with (ADR-203 §12) and prints one JSON document (schema
 tenant-api.config-check/v1): "config" is the decoded config, with the field
 names of the YAML, or "problem" says why the server would refuse it (kind
 "unreadable": parse-tree refuses the bytes; "rejected": the decode or the
@@ -31,14 +31,14 @@ injects (--oauth2-proxy-config or TA_OAUTH2_PROXY_CONFIG, as the server takes
 it; none given = no claims). A config file the server would refuse is a usage
 error (exit 2): the server would not start with it.
 
---kind oauth2-proxy judges an oauth2-proxy structured config file (ADR-027
+--kind oauth2-proxy judges an oauth2-proxy structured config file (ADR-305
 §2) as the server reads it: "config" is {email_header, groups_header,
 claim_headers} (claim name -> header), or "problem" says why the server
 refuses the file.
 
 Exit codes: 0 can be read, 1 refused, 2 usage or the input cannot be opened.
 
---kind scope (ADR-027 §7) reads the RBAC config (--rbac, default
+--kind scope (ADR-305 §7) reads the RBAC config (--rbac, default
 DIR/_rbac.yaml), the tenant-to-organization mapping (--tenant-orgs, default
 DIR/_tenant_orgs.yaml; when that default file does not exist no tenant has an
 organization, as in the server) and the tenants in DIR as GET

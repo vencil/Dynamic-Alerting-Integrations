@@ -569,7 +569,7 @@ def test_the_json_document_is_the_one_encoders_text(tmp_path):
     assert proc.stdout == encode_json(json.loads(proc.stdout)) + "\n", proc.stdout[:500]
 
 
-# ── ADR-042: a `{.helm-values}` example writes no conf.d ───────────────────
+# ── ADR-207: a `{.helm-values}` example writes no conf.d ───────────────────
 
 def test_the_chart_keys_are_the_values_schemas():
     """The keys a `{.helm-values}` example may put under `thresholdConfig`

@@ -12,42 +12,42 @@ lang: zh
 
 | 文件 | 受眾 | 內容 |
 |------|------|------|
-| `docs/adr/001-severity-dedup-via-inhibit.md` (.en.md) | Platform Engineers | ADR-001: 通知層抑制——嚴重度去重與租戶靜默 |
-| `docs/adr/002-oci-registry-over-chartmuseum.md` (.en.md) | Platform Engineers | ADR-002: OCI Registry 替代 ChartMuseum |
-| `docs/adr/004-federation-central-exporter-first.md` (.en.md) | Platform Engineers | ADR-004: 多叢集部署 |
-| `docs/adr/006-tenant-mapping-topologies.md` (.en.md) | Platform Engineers | ADR-006: 租戶映射拓撲 (1:1, N:1) |
-| `docs/adr/007-cross-domain-routing-profiles.md` (.en.md) | Platform Engineers | ADR-007: 跨域路由設定檔與域策略 |
-| `docs/adr/008-operator-native-integration-path.md` (.en.md) | Platform Engineers | ADR-008: Operator-Native 整合路徑 |
-| `docs/adr/009-tenant-manager-crud-api.md` (.en.md) | Platform Engineers, developers | ADR-009: tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR |
-| `docs/adr/010-multi-tenant-grouping.md` (.en.md) | Platform Engineers, developers | ADR-010: Multi-Tenant Grouping Architecture |
-| `docs/adr/015-data-theme-single-track-dark-mode.md` (.en.md) | frontend-developers, designers, maintainers | ADR-015: Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增 |
-| `docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略 |
-| `docs/adr/017-defaults-yaml-inheritance-dual-hash.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-017: conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰 |
-| `docs/adr/019-planning-ssot.md` (.en.md) | Platform Engineers, contributors, ai-agents | ADR-019: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生 |
-| `docs/adr/020-tenant-federation.md` (.en.md) | Platform Engineers, contributors | ADR-020: 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點 |
-| `docs/adr/021-tenant-log-query-federation.md` (.en.md) | Platform Engineers, contributors | ADR-021: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束 |
-| `docs/adr/022-dev-auth-bypass-four-layer-containment.md` (.en.md) | Platform Engineers, contributors | ADR-022: 開發用驗證旁路的五層防線 |
-| `docs/adr/023-write-plane-single-writer-invariant.md` (.en.md) | Platform Engineers, contributors | ADR-023: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展 |
-| `docs/adr/024-version-aware-threshold-via-dimensional-label.md` (.en.md) | Platform Engineers, contributors, SREs | ADR-024: 自訂告警引擎——租戶選 recipe、填參數，平台編成告警規則 |
-| `docs/adr/025-alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-025: 告警平面自我存活性 — 讓告警系統能偵測自己的死亡 |
-| `docs/adr/026-node-maintenance-liveness-suppression.md` (.en.md) | Platform Engineers, SREs | ADR-026: 計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口 |
-| `docs/adr/027-tenant-api-caller-identity.md` (.en.md) | Platform Engineers, contributors | ADR-027: tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分 |
-| `docs/adr/028-federation-revocation-tamper-evidence.md` (.en.md) | Platform Engineers, 安全合規, SREs | ADR-028: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主 |
-| `docs/adr/029-custom-alert-cross-tenant-query-scoping.md` (.en.md) | Platform Engineers, 安全合規, SREs | ADR-029: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後 |
-| `docs/adr/030-decision-layer-migration-validation.md` (.en.md) | Platform Engineers, contributors | ADR-030: 告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測 |
-| `docs/adr/032-paired-interleaved-bench-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-032: 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點 |
-| `docs/adr/035-tenant-id-single-source.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-035: tenant id 合法字元集的單一來源 |
-| `docs/adr/036-single-parser-effective-config.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-036: conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判 |
-| `docs/adr/037-config-diff-compares-rendered-output.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-037: config-diff 改為比較渲染結果 |
-| `docs/adr/038-unread-keys-judged-by-readers.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-038: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告 |
-| `docs/adr/039-bench-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-039: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 |
-| `docs/adr/040-partition-owner-join.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-040: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶 |
-| `docs/adr/041-explicit-instant-for-time-dependent-config.md` (.en.md) | Platform Engineers, contributors | ADR-041: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘 |
-| `docs/adr/042-immutable-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定 |
 | `docs/adr/100-gauge-ratio-recipe.md` (.en.md) | Platform Engineers, SREs, domain-experts | ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定 |
 | `docs/adr/101-change-recipe.md` (.en.md) | Platform Engineers, SREs, domain-experts | ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定 |
 | `docs/adr/102-version-aware-thresholds-via-a-version-label.md` (.en.md) | Platform Engineers, contributors, SREs | ADR-102: 版本感知閾值——同一個閾值以 version 標籤依版本分開，沒宣告的版本退回 default |
+| `docs/adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md` (.en.md) | Platform Engineers | ADR-103: 通知層抑制——嚴重度去重與租戶靜默 |
+| `docs/adr/104-cross-domain-routing-profiles-and-domain-policies.md` (.en.md) | Platform Engineers | ADR-104: 跨域路由設定檔與域策略 |
+| `docs/adr/105-custom-alert-engine.md` (.en.md) | Platform Engineers, contributors, SREs | ADR-105: 自訂告警引擎——租戶選 recipe、填參數，平台編成告警規則 |
+| `docs/adr/106-alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-106: 告警平面自我存活性 — 讓告警系統能偵測自己的死亡 |
+| `docs/adr/107-alerts-during-planned-maintenance-and-operations.md` (.en.md) | Platform Engineers, SREs | ADR-107: 計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口 |
+| `docs/adr/108-cross-tenant-query-isolation-for-tenant-custom-alerts.md` (.en.md) | Platform Engineers, 安全合規, SREs | ADR-108: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後 |
+| `docs/adr/109-fault-injection-validation-of-alert-rules.md` (.en.md) | Platform Engineers, contributors | ADR-109: 告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測 |
+| `docs/adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-110: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶 |
+| `docs/adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-200: conf.d/ 目錄分層 + 混合模式 + 遷移策略 |
+| `docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-201: conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰 |
+| `docs/adr/202-single-source-for-the-legal-tenant-id-character-set.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-202: tenant id 合法字元集的單一來源 |
+| `docs/adr/203-conf-d-is-parsed-once.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-203: conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判 |
+| `docs/adr/204-config-diff-compares-rendered-output.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-204: config-diff 改為比較渲染結果 |
+| `docs/adr/205-keys-no-reader-reads-are-judged-by-measurement.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-205: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告 |
+| `docs/adr/206-configuration-decided-by-an-instant-takes-the-instant-from-its-caller.md` (.en.md) | Platform Engineers, contributors | ADR-206: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘 |
+| `docs/adr/207-configuration-split-into-immutable-configmaps.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-207: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定 |
 | `docs/adr/300-runtime-state-lives-in-a-configmap-state-store.md` (.en.md) | Platform Engineers | ADR-300: 執行期狀態放在 ConfigMap state store，不寫回 Git |
+| `docs/adr/301-tenant-api-writes-tenant-config-back-to-git.md` (.en.md) | Platform Engineers, developers | ADR-301: tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR |
+| `docs/adr/302-multi-tenant-grouping-architecture.md` (.en.md) | Platform Engineers, developers | ADR-302: Multi-Tenant Grouping Architecture |
+| `docs/adr/303-dev-auth-bypass.md` (.en.md) | Platform Engineers, contributors | ADR-303: 開發用驗證旁路的五層防線 |
+| `docs/adr/304-tenant-api-has-exactly-one-writer.md` (.en.md) | Platform Engineers, contributors | ADR-304: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展 |
+| `docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md` (.en.md) | Platform Engineers, contributors | ADR-305: tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分 |
+| `docs/adr/400-oci-registry-over-chartmuseum.md` (.en.md) | Platform Engineers | ADR-400: OCI Registry 替代 ChartMuseum |
+| `docs/adr/401-multi-cluster-deployment.md` (.en.md) | Platform Engineers | ADR-401: 多叢集部署 |
+| `docs/adr/402-tenant-mapping-topologies.md` (.en.md) | Platform Engineers | ADR-402: 租戶映射拓撲 (1:1, N:1) |
+| `docs/adr/403-operator-native-integration-path.md` (.en.md) | Platform Engineers | ADR-403: Operator-Native 整合路徑 |
+| `docs/adr/404-tenants-pull-their-own-metrics-back.md` (.en.md) | Platform Engineers, contributors | ADR-404: 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點 |
+| `docs/adr/405-tenants-query-their-own-logs-on-the-platform.md` (.en.md) | Platform Engineers, contributors | ADR-405: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束 |
+| `docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md` (.en.md) | Platform Engineers, 安全合規, SREs | ADR-406: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主 |
+| `docs/adr/500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md` (.en.md) | frontend-developers, designers, maintainers | ADR-500: Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增 |
+| `docs/adr/501-one-source-for-planning-items.md` (.en.md) | Platform Engineers, contributors, ai-agents | ADR-501: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生 |
+| `docs/adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-502: 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點 |
+| `docs/adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-503: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Actionable 之後：從告警決策到自動化動作的冪等光譜 |
 | `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | 告警該響之前：從資源飽和到症狀導向的告警設計 |
 | `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | 多嚴才算嚴：用 SLO 與錯誤預算決定告警門檻 |

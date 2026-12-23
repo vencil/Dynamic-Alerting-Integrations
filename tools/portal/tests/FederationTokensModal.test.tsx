@@ -1,5 +1,5 @@
 /**
- * ADR-027 §4 / #1040 S6: federation tokens are issued, listed and revoked
+ * ADR-305 §4 / #1040 S6: federation tokens are issued, listed and revoked
  * from the portal (a tenant admin's human operation), against tenant-api's
  * /api/v1/federation/tokens. Every API body below goes through apiFixture
  * (#2833), so it can only carry what the generated spec says the API sends.

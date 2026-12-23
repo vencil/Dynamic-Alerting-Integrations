@@ -1,4 +1,4 @@
--- federation-gateway per-token in-flight limit (ADR-020 §Gateway 驗章、撤銷與限流).
+-- federation-gateway per-token in-flight limit (ADR-404 §Gateway 驗章、撤銷與限流).
 -- Rendered from the Helm chart (helm/federation-gateway); only rendered and
 -- wired into the filter chain while inflightLimit.enabled is true.
 --

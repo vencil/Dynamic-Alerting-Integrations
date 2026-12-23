@@ -2,7 +2,7 @@
 // production Go modules, whose go.mod feeds image builds, Trivy scans and
 // release provenance. Nothing here is built into an artifact — it loads the
 // tenant-api chart's oauth2-proxy config file with oauth2-proxy's own loader,
-// header injector and upstream router (ADR-027 §9 item 9).
+// header injector and upstream router (ADR-305 §9 item 9).
 //
 // The oauth2-proxy dependency is pinned to the version the tenant-api chart
 // deploys (helm/tenant-api/values.yaml oauth2Proxy.image.tag);

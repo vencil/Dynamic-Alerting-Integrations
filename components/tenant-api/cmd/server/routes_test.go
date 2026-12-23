@@ -1,6 +1,6 @@
 package main
 
-// Route-manifest tripwire (ADR-027 §7).
+// Route-manifest tripwire (ADR-305 §7).
 //
 // Every route that can MUTATE state (method ∈ {PUT, POST, DELETE, PATCH})
 // must carry an entry in writeRouteManifest naming its org-scope gate
@@ -69,7 +69,7 @@ const (
 	// constant 403 — the write-method mirror of gateReadPlatformAdmin.
 	// Deliberately NOT gateReadOp: that label claims the route middleware
 	// enforces PermRead on {id}; here the route mounts the "*" read gate as a
-	// coarse first layer and the real bar lives in the handler (ADR-027 /
+	// coarse first layer and the real bar lives in the handler (ADR-305 /
 	// LD-6 P7).
 	gateWriteOpPlatformAdmin = "read-op semantics; platform-admin bar in handler (non-org-scoped, constant 403)"
 )
@@ -89,11 +89,11 @@ var writeRouteManifest = map[string]string{
 	"POST /api/v1/tenants/batch": gateHelperFunnel +
 		" — sites #3/#4: PR-mode pre-validation inline OrgAllowed + executeBatchOps (sync/async, orgs resolved at execution time)",
 	"POST /api/v1/tenants/simulate": gateReadOp +
-		" — answers a fixed 501 SIMULATE_NOT_PROVIDED to any signed-in caller (ADR-027 §5); reads and writes nothing",
+		" — answers a fixed 501 SIMULATE_NOT_PROVIDED to any signed-in caller (ADR-305 §5); reads and writes nothing",
 	"POST /api/v1/tenants/{id}/diff": gateReadOp +
 		" — diff preview only; route middleware enforces PermRead on {id}; commits nothing",
 	"POST /api/v1/tenants/{id}/recipe-preview": gateReadOp +
-		" — would-fire preview; route read middleware on {id} (org-aware) decides before the recipe-preview container is asked (ADR-027 §5)",
+		" — would-fire preview; route read middleware on {id} (org-aware) decides before the recipe-preview container is asked (ADR-305 §5)",
 	"POST /api/v1/tenants/{id}/validate": gateReadOp +
 		" — validation preview only; route middleware enforces PermRead on {id}; commits nothing",
 	"PUT /api/v1/groups/{id}/": gateHelperFunnel +
@@ -122,14 +122,14 @@ var writeRouteManifest = map[string]string{
 		" — what-if dry-run over a candidate _rbac.yaml; 403 byte-identical to the GET access-report bar (P7)",
 }
 
-// Read-plane gate-mechanism labels (ADR-027 §7). Reads gate in the
+// Read-plane gate-mechanism labels (ADR-305 §7). Reads gate in the
 // rbac middleware chokepoint, so — unlike the distributed write gates —
 // the manifest records which middleware path a GET route takes.
 const (
 	// gateReadByIDOrg — per-tenant read (PermRead middleware + PathID):
 	// the middleware resolves the tenant's orgs and routes through
 	// AllowedInOrgRead, closing the read-by-id IDOR. The same org axis binds
-	// list and write (ADR-027 §7: always enforced).
+	// list and write (ADR-305 §7: always enforced).
 	gateReadByIDOrg = "read-by-id org gate (middleware AllowedInOrgRead)"
 	// gateReadAnyTenant — collection read behind MiddlewareAnyTenant (#2520):
 	// the route admits any caller who may read SOME tenant
@@ -153,7 +153,7 @@ const (
 	gateReadAuthenticated = "authenticated-only gate (MiddlewareAuthenticated) — caller's own principal, no grant required"
 	// gateReadPlatformAdmin — route middleware checks read on "*" (PermRead,
 	// nil); the LOCKED authorization bar (rbac.PlatformAdminNonOrgScoped) runs
-	// at the top of the handler with a constant 403 (ADR-027 §7).
+	// at the top of the handler with a constant 403 (ADR-305 §7).
 	// An org-scoped wildcard admin fails this bar — the same bar as the
 	// platform-wide writes (gateWritePlatformAdmin; #3160).
 	gateReadPlatformAdmin = "platform-admin bar in handler (non-org-scoped, constant 403)"
@@ -273,7 +273,7 @@ func TestWriteRoutesMatchOrgGateManifest(t *testing.T) {
 	if len(unregistered) > 0 {
 		t.Errorf("write-method route(s) not in writeRouteManifest — every mutating endpoint "+
 			"must declare its org-scope gate mechanism (or a reasoned exemption) in "+
-			"cmd/server/routes_test.go before it ships (ADR-027 §7):\n  %s",
+			"cmd/server/routes_test.go before it ships (ADR-305 §7):\n  %s",
 			strings.Join(unregistered, "\n  "))
 	}
 
@@ -294,7 +294,7 @@ func TestWriteRoutesMatchOrgGateManifest(t *testing.T) {
 }
 
 // TestReadRoutesMatchOrgGateManifest is the read-plane sibling of the write
-// manifest (ADR-027 §7): every GET route must declare, in
+// manifest (ADR-305 §7): every GET route must declare, in
 // readRouteManifest, whether it is org-gated by the read-by-id middleware path
 // (gateReadByIDOrg), behind the any-tenant gate with a named handler filter
 // (gateReadAnyTenant), on the identity-only gate (gateReadAuthenticated), or
@@ -330,7 +330,7 @@ func TestReadRoutesMatchOrgGateManifest(t *testing.T) {
 	if len(unregistered) > 0 {
 		t.Errorf("GET route(s) not in readRouteManifest — every read endpoint must declare its "+
 			"org-gate story (read-by-id org gate vs org-blind list/wildcard) in cmd/server/routes_test.go "+
-			"before it ships (ADR-027 §7):\n  %s", strings.Join(unregistered, "\n  "))
+			"before it ships (ADR-305 §7):\n  %s", strings.Join(unregistered, "\n  "))
 	}
 
 	var stale []string

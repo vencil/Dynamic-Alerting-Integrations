@@ -135,7 +135,7 @@ def _consumer_read():
 def targets(root: Path = REPO) -> list[dict]:
     """Grafana containers under root/k8s that pin plugins:
     {file, image, env (the PASSED_ENVS it sets literally), pins [(id, ver)]}.
-    The manifests are read as kubectl reads them (da-crdecode, ADR-036 §12;
+    The manifests are read as kubectl reads them (da-crdecode, ADR-203 §12;
     $DA_CRDECODE_BINARY or .build/da-crdecode): a file it refuses, or no
     da-crdecode, raises ConsumerReadError, never a PyYAML reading."""
     out = []

@@ -22,11 +22,11 @@
     "{effective_config, platform_overlay}; platform_overlay null = the field is omitted;",
     "walker null = tenant not found. Go asserts metric/exporter_dedup/silent_mode and",
     "walker (and that walker agrees with those three); Python dedup/group_wait and walker.",
-    "A tenant file with a second document declares nothing on either side since ADR-036 step 6",
+    "A tenant file with a second document declares nothing on either side since ADR-203 step 6",
     "(#3206: parse-tree's multiple_documents; before, the exporter read the first document).",
     "A tenant file whose FIRST document does not parse declares nothing on either",
     "side (Go: walker parse failure; Python: the existence set, _lib_parse_cache.declared_tenants, skips it).",
-    "#2326: the routing plane reads the whole tree (ADR-017 §9), so a tenant",
+    "#2326: the routing plane reads the whole tree (ADR-201 §9), so a tenant",
     "declared only in a subdirectory has its dedup there too; a nested platform file still adds none.",
     "Measured on main 19dc4c76 before the fix: c1 rows served tx on /metrics;",
     "c3 TX.yaml / 0tx.yaml served 60 (tx.yaml 70); c2-c5 tx.yaml gave dedup",
@@ -89,7 +89,7 @@
     "null on every layer, a subtree `_defaults.yaml` included: the layer below shows through.",
     "n10-n13: the same with `expires:` / `reason:` beside the null default (no window).",
     "#2914 row: a threshold profile's `_routing` / `_severity_dedup` are applied by no plane (config.IsRoutingLayerKey): dedup, exporter_dedup and walker all agree.",
-    "ADR-036 step 4 (#2906): the routing plane (`dedup`, `group_wait`) reads parse-tree, which refuses a file of several documents (multiple_documents): such a tenant file declares nothing there, and the generator refuses the tree (tenant_file_unreadable)."
+    "ADR-203 step 4 (#2906): the routing plane (`dedup`, `group_wait`) reads parse-tree, which refuses a file of several documents (multiple_documents): such a tenant file declares nothing there, and the generator refuses the tree (tenant_file_unreadable)."
   ],
   "trees": [
     {

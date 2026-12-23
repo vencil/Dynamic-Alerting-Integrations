@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Single-writer invariant lint for the tenant-api write plane (ADR-023).
+"""Single-writer invariant lint for the tenant-api write plane (ADR-304).
 
-Codifies the first of ADR-023's three defences as a commit/CI-time STATIC
-guard (ADR-023 §設定守衛). The other half is the Helm `fail` guard inside the chart template, which
+Codifies the first of ADR-304's three defences as a commit/CI-time STATIC
+guard (ADR-304 §設定守衛). The other half is the Helm `fail` guard inside the chart template, which
 only fires when helm actually renders; this lint catches the same breach
 earlier, at commit time, so a drift is a red CI rather than a latent production
 foot-gun. The Helm chart (`helm/tenant-api`) is tenant-api's only deployment
@@ -23,7 +23,7 @@ WHAT THIS CHECKS (the two halves of the runtime invariant):
   2. `strategy.type: Recreate` is present — replicaCount=1 ALONE is not enough:
      the default RollingUpdate surges a second Ready pod during a rollout, a
      phantom-writer window where two pods each hold their own write lock
-     (ADR-023 §滾動更新期間的交疊). The Helm template must pin it.
+     (ADR-304 §滾動更新期間的交疊). The Helm template must pin it.
   3. The Helm template still carries the config-guard `fail` check (so removing the
      guard, not just bumping the value, is also caught).
   4. No autoscaler manifest (native HPA or KEDA ScaledObject/ScaledJob) is
@@ -36,17 +36,17 @@ WHAT THIS DOES **NOT** CHECK (deliberately):
     ScaledObject, a GitOps controller reconciling such a patch, or a Kustomize
     overlay applied by Argo/Flux — all mutate replicas at RUNTIME, outside any
     static/render-time guard. Their only defense is the deferred K8s Lease
-    (ADR-023 §Lease). This lint + the Helm `fail` guard close the
+    (ADR-304 §Lease). This lint + the Helm `fail` guard close the
     *config-authoring* vector, not the runtime one.
   - Generic Deployments. This is a NAMED invariant about ONE component
     (tenant-api, the sole stateful write plane). Other services scale freely;
     flagging their replica counts would be noise. The target set is an explicit
     allow-list (`_TARGETS`), not a glob.
-  - `writeMode`. ADR-023's original config-guard spec gated the guard on
+  - `writeMode`. ADR-304's original config-guard spec gated the guard on
     `writeMode != read-only`, but the binary has NO read-only mode
     (`--write-mode` ∈ {direct, pr-github, pr-gitlab}) and values.yaml has no
     such field — writes are ALWAYS on, so the guard is unconditional on
-    replicaCount. (This lint codifies the corrected invariant; ADR-023
+    replicaCount. (This lint codifies the corrected invariant; ADR-304
     §設定守衛 records the same.)
 
 Exit codes:
@@ -72,7 +72,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: Helm values read Helm's way)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: Helm values read Helm's way)
 try:
     from _lib_compat import try_utf8_stdout  # noqa: E402
 except Exception:  # pragma: no cover
@@ -126,7 +126,7 @@ def check_helm_values(values: dict) -> List[str]:
     if rc != 1:
         return [
             f"replicaCount={rc!r} (MUST be 1 — single-writer; horizontal write "
-            f"scaling needs a K8s Lease, ADR-023 §Lease, not a bump)"
+            f"scaling needs a K8s Lease, ADR-304 §Lease, not a bump)"
         ]
     return []
 
@@ -163,7 +163,7 @@ def find_autoscaler(repo: Path) -> List[str]:
                 out.append(
                     f"{f.relative_to(repo).as_posix()}: autoscaler "
                     f"(HPA/ScaledObject) present — tenant-api is single-writer; "
-                    f"it would drive replicas>1 and bypass the guard (ADR-023)"
+                    f"it would drive replicas>1 and bypass the guard (ADR-304)"
                 )
     return out
 
@@ -175,7 +175,7 @@ def check_targets(repo: Path) -> List[str]:
     findings: List[str] = []
 
     # 1. Helm values — replicaCount == 1
-    # ADR-036 §12 (#3206): values.yaml as Helm reads it (da-crdecode
+    # ADR-203 §12 (#3206): values.yaml as Helm reads it (da-crdecode
     # --any-shape: a values file is no Kubernetes manifest, #3426).
     vpath = repo / _HELM_VALUES
     docs = _lib_consumer_read.any_yaml_documents(str(vpath))
@@ -203,7 +203,7 @@ def check_targets(repo: Path) -> List[str]:
 def main() -> int:
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="Single-writer invariant lint for tenant-api (ADR-023)")
+        description="Single-writer invariant lint for tenant-api (ADR-304)")
     parser.add_argument("--ci", action="store_true", help="exit 1 on violation")
     args = parser.parse_args()
 
@@ -225,7 +225,7 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     if findings:
-        print("❌ tenant-api single-writer invariant (ADR-023) violated:",
+        print("❌ tenant-api single-writer invariant (ADR-304) violated:",
               file=sys.stderr)
         for f in findings:
             print(f"  ❌ {f}", file=sys.stderr)
@@ -233,7 +233,7 @@ def main() -> int:
               "coordination. Keep replicaCount=1 in values.yaml and strategy: "
               "Recreate in the Deployment template. To scale writes, implement "
               "a K8s Lease "
-              "(ADR-023 §Lease).", file=sys.stderr)
+              "(ADR-304 §Lease).", file=sys.stderr)
         return EXIT_VIOLATION if args.ci else EXIT_OK
     print(f"✅ tenant-api single-writer invariant holds across {len(_TARGETS)} "
           f"chart file(s) (replicaCount=1 + strategy: Recreate + guard).")

@@ -1,4 +1,4 @@
-"""#2766（ADR-036 §4）：路由產生器輸出結構化 finding。
+"""#2766（ADR-203 §4）：路由產生器輸出結構化 finding。
 
 釘住的契約：
 
@@ -255,7 +255,7 @@ def test_skipped_entry_document(tmp_path):
     got = {(r["kind"], r["tenant"], r["field"]) for r in doc["findings"]
            if r["kind"] != "unclassified"}
     assert got == {
-        ("key_unread", "alpha", "unknown_threshold_key"),  # the shared key verdict (ADR-038)
+        ("key_unread", "alpha", "unknown_threshold_key"),  # the shared key verdict (ADR-205)
         ("routing_not_mapping", "gamma", "_routing"),
         ("conflicting_override_matcher", "alpha", "overrides[0]"),
         ("missing_receiver_field", "alpha", "overrides[1].receiver"),

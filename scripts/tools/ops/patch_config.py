@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """patch_config.py — Patch one tenant's threshold in a local conf.d.
 
-⚠️ #4477 (ADR-042 §Decision item 8): this tool edits the conf.d tree in a checkout
+⚠️ #4477 (ADR-207 §Decision item 8): this tool edits the conf.d tree in a checkout
 (`--config-dir`), not the cluster. The change reaches the exporter the way
 every other conf.d change does — committed, reviewed, assembled into the
 ConfigMap(s) and deployed (docs/integration/gitops-deployment.md). The
-live-cluster editor it replaces patched one ConfigMap: with ADR-042's
+live-cluster editor it replaces patched one ConfigMap: with ADR-207's
 immutable shards there is no one ConfigMap to patch, and a cluster-side edit
 is overwritten by the next deployment of the tree anyway.
 
 The tenant's file is the one tenant file whose `tenants:` declares it, as
-`da-guard parse-tree` reads the tree (ADR-036 §2, #2906; subdirectories
-included). The new text is Go's too (ADR-036 §2: only Go writes conf.d):
+`da-guard parse-tree` reads the tree (ADR-203 §2, #2906; subdirectories
+included). The new text is Go's too (ADR-203 §2: only Go writes conf.d):
 the change goes to `da-guard write` as an edit of that file (a new
 `<tenant>.yaml` at the root as a create when no file declares the tenant),
 judged with the whole tree in place. Everything outside the change — other
@@ -48,7 +48,7 @@ Dimensional metrics (Phase 2B):
   Note: Shell quoting is important — wrap the metric key in single quotes.
   Every label must be declared for its base (the part before `{`) under
   the root _defaults.yaml `dimensions:`; otherwise the key serves no row
-  (ADR-038 §11) and da-guard refuses the write.
+  (ADR-205 §11) and da-guard refuses the write.
 """
 import argparse
 import os
@@ -60,14 +60,14 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, CallerError, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-import _lib_confedit  # noqa: E402  (ADR-036 §2, #3206: Go writes the file's text)
+import _lib_confedit  # noqa: E402  (ADR-203 §2, #3206: Go writes the file's text)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_confd import printable_name  # noqa: E402
 import _lib_input  # noqa: E402  (--config-dir is a declared conf.d)
-import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906: parse-tree's selection)
+import _lib_parse_cache  # noqa: E402  (ADR-203 §2, #2906: parse-tree's selection)
 import _lib_parse_tree  # noqa: E402
 from _threshold_alerts import alerts_for_key  # noqa: E402
-from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
+from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-202)
 
 HELP_EPILOG = """\
 where the change goes: the tenant's file in --config-dir, as a checkout of
@@ -198,7 +198,7 @@ def tenant_file(config_dir, tenant):
 
 def new_file_name(tenant):
     """The file created for a tenant no file declares: `<tenant>.yaml` at
-    the root, refused unless the tenant is a valid tenant id (ADR-035: the
+    the root, refused unless the tenant is a valid tenant id (ADR-202: the
     route generator refuses any other, and the name could hold a space, a
     newline or a path) and Go classes that name a tenant file."""
     if not is_valid_tenant_id(tenant):

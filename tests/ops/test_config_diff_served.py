@@ -1,4 +1,4 @@
-"""config_diff 的三個報告區段改從 served-values 讀（ADR-037）。
+"""config_diff 的三個報告區段改從 served-values 讀（ADR-204）。
 
 現有 test_config_diff 的每種情境，在這裡用真的 da-guard 各跑一次：同樣的變更，
 從 served-values 讀出來的區段要報出同一件事。刻意改變的三處（#1516 拍板）各有

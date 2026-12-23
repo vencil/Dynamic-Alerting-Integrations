@@ -59,7 +59,7 @@ tests:
           severity: critical
           alert_source: platform
         exp_annotations:
-          summary: Federation revocation reconciler stale or down — un-revoke detection is not operational (ADR-028)
+          summary: Federation revocation reconciler stale or down — un-revoke detection is not operational (ADR-406)
           description: |
             The federation-reconciler has not SUCCESSFULLY reconciled in over 30
             minutes, or its metrics are absent (pod down / never scraped). A
@@ -70,8 +70,8 @@ tests:
             check the reconciler Deployment (`kubectl get deploy -A -l
             app.kubernetes.io/name=federation-reconciler`), its recent logs for fail-closed messages,
             and VictoriaLogs reachability. Details:
-            docs/adr/028-federation-revocation-tamper-evidence.md.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md
+            docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md
 
   # FederationRevocationReconcileStale: deployed, scraped and reconciling → silent.
   - interval: 1m
@@ -135,7 +135,7 @@ tests:
             Prometheus scrape target. If both gateway + sidecar are
             healthy the silence may indicate genuine zero traffic
             (suppress the alert during planned maintenance).
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/020-tenant-federation.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md
 
   # FederationAuditPipelineSilent: audit sidecar scraped and counting → silent.
   - interval: 1m

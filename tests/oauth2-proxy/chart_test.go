@@ -1,11 +1,11 @@
 package oauth2proxy
 
-// ADR-027 §9 item 9, first half (the library side; CI runs the pinned image's
+// ADR-305 §9 item 9, first half (the library side; CI runs the pinned image's
 // --config-test on the same files): the oauth2-proxy config the tenant-api
 // chart renders loads under oauth2-proxy's strict loader, every request
 // reaches tenant-api, and the identity headers tenant-api receives are the
 // session's — a client's own copy of each, however it spells the name, is
-// gone (ADR-027 §2).
+// gone (ADR-305 §2).
 //
 // The chart is rendered with helm. Without helm the test skips, unless
 // OAUTH2_PROXY_REQUIRE_HELM=1 (CI) makes that a failure. With
@@ -39,7 +39,7 @@ type chartVariant struct {
 }
 
 var chartVariants = []chartVariant{
-	// ADR-027 §2, §10: the api upstream is tenant-api's Unix socket, at a
+	// ADR-305 §2, §10: the api upstream is tenant-api's Unix socket, at a
 	// path the chart fixes (there is no humanSocket key).
 	{Name: "default"},
 	{
@@ -183,7 +183,7 @@ func writeRenderOut(t *testing.T, dir string, r rendered) {
 	}
 }
 
-// adr-check: ADR-027/9.3f ADR-027/9.9b
+// adr-check: ADR-305/9.3f ADR-305/9.9b
 func TestChartConfig(t *testing.T) {
 	t.Parallel()
 	for _, v := range chartVariants {
@@ -226,7 +226,7 @@ func TestChartConfig(t *testing.T) {
 					t.Errorf("claim %q has a header but the provider's additionalClaims %v do not list it: the header would be empty", claim, opts.Providers[0].AdditionalClaims)
 				}
 			}
-			// ADR-027 §5, §10: /api/ → tenant-api's Unix socket, / → the
+			// ADR-305 §5, §10: /api/ → tenant-api's Unix socket, / → the
 			// portal container on the pod's loopback; nothing else.
 			ups := opts.UpstreamServers.Upstreams
 			if len(ups) != 2 ||
@@ -234,7 +234,7 @@ func TestChartConfig(t *testing.T) {
 				ups[1].ID != "portal" || ups[1].Path != "/" || ups[1].URI != "http://127.0.0.1:8081" {
 				t.Fatalf("upstreams = %+v, want api /api/ → unix:///run/ta-human/human.sock and portal / → http://127.0.0.1:8081", ups)
 			}
-			// ADR-027 §9 item 3: /api/ answers 401, not a redirect, without a
+			// ADR-305 §9 item 3: /api/ answers 401, not a redirect, without a
 			// session — and only /api/: the portal paths still redirect.
 			apiRoute := ""
 			for _, a := range r.Args {
@@ -246,7 +246,7 @@ func TestChartConfig(t *testing.T) {
 				}
 				if strings.HasPrefix(a, "--skip-auth-route") || strings.HasPrefix(a, "--trusted-ip") ||
 					strings.HasPrefix(a, "--skip-auth-preflight") || strings.HasPrefix(a, "--skip-auth-regex") {
-					t.Errorf("oauth2-proxy arg %q: no request may skip login in the production chart (ADR-027 §2)", a)
+					t.Errorf("oauth2-proxy arg %q: no request may skip login in the production chart (ADR-305 §2)", a)
 				}
 			}
 			apiRE, err := regexp.Compile(apiRoute)
@@ -263,7 +263,7 @@ func TestChartConfig(t *testing.T) {
 			}
 			h := proxyFor(t, opts, session)
 
-			// The chart routes every path of ADR-027 §10's table where the
+			// The chart routes every path of ADR-305 §10's table where the
 			// ADR says, and --api-route covers exactly the api ones.
 			_, routes := section10(t)
 			for _, rt := range routes {
@@ -329,7 +329,7 @@ func TestChartConfig(t *testing.T) {
 // args check in TestChartConfig never looks. A new entry here is a decision.
 var oauth2ProxyEnvAllowed = []string{"OAUTH2_PROXY_COOKIE_SECRET"}
 
-// adr-check: ADR-027/9.3f
+// adr-check: ADR-305/9.3f
 func TestChartOAuth2ProxyEnvIsAllowlisted(t *testing.T) {
 	t.Parallel()
 	for _, v := range chartVariants {
@@ -340,7 +340,7 @@ func TestChartOAuth2ProxyEnvIsAllowlisted(t *testing.T) {
 				t.Errorf("oauth2-proxy container has %d envFrom source(s): every variable it gets must be named here", r.EnvFrom)
 			}
 			if !reflect.DeepEqual(r.EnvNames, oauth2ProxyEnvAllowed) {
-				t.Errorf("oauth2-proxy container env = %v, want exactly %v (ADR-027 §2: nothing may skip login)", r.EnvNames, oauth2ProxyEnvAllowed)
+				t.Errorf("oauth2-proxy container env = %v, want exactly %v (ADR-305 §2: nothing may skip login)", r.EnvNames, oauth2ProxyEnvAllowed)
 			}
 		})
 	}
@@ -350,7 +350,7 @@ func TestChartOAuth2ProxyEnvIsAllowlisted(t *testing.T) {
 // provider needs no IdP discovery; this is what lets its 401 stand for every
 // variant: --api-route does not depend on the provider.
 //
-// adr-check: ADR-027/9.3b
+// adr-check: ADR-305/9.3b
 func TestChartAPIRouteIsTheSameInEveryVariant(t *testing.T) {
 	t.Parallel()
 	routes := map[string]string{}

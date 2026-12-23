@@ -1,16 +1,16 @@
 {{- /*
-  ADR-023 single-writer invariant — LAYER 1 (static enforcement).
+  ADR-304 single-writer invariant — LAYER 1 (static enforcement).
   The write plane is a single writer: a per-process write lock + an in-memory
   pending-PR tracker (internal/platform/tracker.go) that do NOT coordinate
   across pods. Two replicas push to the same git working tree → tree corruption
   + silent data loss; two PR-mode replicas open duplicate PRs for one tenant.
   replicaCount MUST stay 1. Horizontal write scaling needs a K8s Lease
-  (leader-election) — ADR-023 §Lease, not a replicaCount bump.
+  (leader-election) — ADR-304 §Lease, not a replicaCount bump.
 */ -}}
 {{- include "tenant-api.writeBackGuard" . }}
 {{- include "tenant-api.generatorGuard" . }}
 {{- if gt (int .Values.replicaCount) 1 }}
-{{- fail (printf "ADR-023 single-writer invariant violated: tenant-api replicaCount=%d but MUST be 1. The write plane has no cross-pod coordination; multi-replica writes corrupt the shared git tree. To scale writes, implement a K8s Lease (ADR-023 §Lease) — do not raise replicaCount." (int .Values.replicaCount)) }}
+{{- fail (printf "ADR-304 single-writer invariant violated: tenant-api replicaCount=%d but MUST be 1. The write plane has no cross-pod coordination; multi-replica writes corrupt the shared git tree. To scale writes, implement a K8s Lease (ADR-304 §Lease) — do not raise replicaCount." (int .Values.replicaCount)) }}
 {{- end }}
 apiVersion: apps/v1
 kind: Deployment
@@ -90,7 +90,7 @@ spec:
               else
                 git clone "$GIT_REPO_URL" /conf.d
               fi
-              # ADR-036 §3 (#2902): the generator reads git objects of this
+              # ADR-203 §3 (#2902): the generator reads git objects of this
               # repository while tenant-api commits to it; automatic gc could
               # prune or repack them under its reads. The clone/pull status is
               # kept: a failed pull must still fail this init container.
@@ -111,7 +111,7 @@ spec:
             {{- toYaml .Values.resources.gitClone | nindent 12 }}
       {{- end }}
       {{- if $gcOffInit }}
-        # ADR-036 §3 (#2902): gc.auto=0 on a repository that is already in a
+        # ADR-203 §3 (#2902): gc.auto=0 on a repository that is already in a
         # pvc conf.d (no gitRepoUrl, so git-clone above does not run
         # and cannot set it). No repository yet = nothing to set: skipped, not
         # failed. Same gitInit.image as git-clone — tools/v2.9.0's
@@ -132,7 +132,7 @@ spec:
               if [ -e /conf.d/.git ]; then
                 git -C /conf.d config gc.auto 0
               else
-                echo "git-gc-off: /conf.d holds no git repository; gc.auto not set (the generator container needs one, ADR-036 §3)"
+                echo "git-gc-off: /conf.d holds no git repository; gc.auto not set (the generator container needs one, ADR-203 §3)"
               fi
           volumeMounts:
             - name: conf-dir
@@ -151,7 +151,7 @@ spec:
             readOnlyRootFilesystem: false
             capabilities:
               drop: ["ALL"]
-          # ADR-036 §12: every setting tenant-api reads from a TA_* variable
+          # ADR-203 §12: every setting tenant-api reads from a TA_* variable
           # (the settings table, cmd/server/settings.go) is
           # passed in `env:` below, never as an arg, so a subcommand run in
           # this container with `kubectl exec ... tenant-api state show|restore`
@@ -200,7 +200,7 @@ spec:
             {{- include "tenant-api.taEnv" (list "TA_GITLAB_PROJECT" (ternary (toString ($project | int64)) (toString $project) (kindIs "float64" $project)) "writeBack.gitlab.project") | nindent 12 }}
             {{- include "tenant-api.taEnv" (list "TA_GITLAB_TARGET_BRANCH" .Values.writeBack.gitlab.targetBranch "writeBack.gitlab.targetBranch") | nindent 12 }}
             {{- end }}
-            # ADR-036 §3–§5 (#2903): every content-changing write asks the
+            # ADR-203 §3–§5 (#2903): every content-changing write asks the
             # generator container on this socket before it commits; with a
             # deployment policy file, tenant-api reads the same file (same
             # path in both containers) to check that the generator judged
@@ -210,7 +210,7 @@ spec:
             {{- include "tenant-api.taEnv" (list "TA_DEPLOY_POLICY" (include "tenant-api.generatorPolicyPath" .) "generator.policy (tenant-api.generatorPolicyPath)") | nindent 12 }}
             {{- end }}
             {{- if .Values.recipePreview.enabled }}
-            # ADR-027 §5 (#1040): POST /api/v1/tenants/{id}/recipe-preview is
+            # ADR-305 §5 (#1040): POST /api/v1/tenants/{id}/recipe-preview is
             # answered by the recipe-preview container on this socket, after
             # tenant-api authorizes the caller on {id}. Unset, the route
             # answers 503 PREVIEW_NOT_CONFIGURED.
@@ -244,7 +244,7 @@ spec:
             - name: TA_FEDERATION_HISTORY_MAX_EXPIRED
               value: {{ include "tenant-api.intEnv" (list "federation.history.maxExpired" .Values.federation.history.maxExpired) }}
             {{- end }}
-            # ADR-027 §2: the API is served only on this pod-internal Unix
+            # ADR-305 §2: the API is served only on this pod-internal Unix
             # socket, the oauth2-proxy sidecar's upstream (below); port 8080
             # serves only /health, /ready and /metrics. The socket lives on the
             # human-sock emptyDir mounted into both containers.
@@ -252,7 +252,7 @@ spec:
             - name: TA_STATE_STORE
               value: "configmap"
             {{- include "tenant-api.taEnv" (list "TA_STATE_CONFIGMAP" .Values.state.configMapName "state.configMapName") | nindent 12 }}
-            # ADR-027 §2: the oauth2-proxy sidecar's own config file, mounted
+            # ADR-305 §2: the oauth2-proxy sidecar's own config file, mounted
             # at the same path here. tenant-api reads its injectRequestHeaders
             # to know which header carries email, groups and each extra claim,
             # and refuses to start on a file whose shape is ambiguous.
@@ -357,17 +357,17 @@ spec:
             - name: oauth2-proxy-config
               mountPath: {{ include "tenant-api.oauth2ProxyConfigDir" . }}
               readOnly: true
-            # ADR-027 §2: shared dir for the API's Unix socket. tenant-api
+            # ADR-305 §2: shared dir for the API's Unix socket. tenant-api
             # binds+owns the socket here; the oauth2-proxy sidecar dials it.
             - name: human-sock
               mountPath: {{ include "tenant-api.humanSocketPath" . | dir }}
-            # ADR-036 §3 (#2902): the generator's socket directory. tenant-api
+            # ADR-203 §3 (#2902): the generator's socket directory. tenant-api
             # only dials the socket (--generator-socket, #2903), so read-only.
             - name: generator-sock
               mountPath: {{ include "tenant-api.generatorSocketDir" . }}
               readOnly: true
             {{- if .Values.generator.policy.existingConfigMap }}
-            # ADR-036 §4/§5: the same deployment policy file the generator
+            # ADR-203 §4/§5: the same deployment policy file the generator
             # judges with, at the same path; tenant-api hashes it
             # (--deploy-policy, #2903).
             - name: generator-policy
@@ -375,7 +375,7 @@ spec:
               readOnly: true
             {{- end }}
             {{- if .Values.recipePreview.enabled }}
-            # ADR-027 §5 (#1040): the recipe-preview socket directory.
+            # ADR-305 §5 (#1040): the recipe-preview socket directory.
             # tenant-api only dials the socket, so read-only.
             - name: recipe-preview-sock
               mountPath: {{ include "tenant-api.recipePreviewSocketDir" . }}
@@ -398,7 +398,7 @@ spec:
             periodSeconds: 15
             failureThreshold: 3
 
-        # ── Sidecar: generator (ADR-036 §3, #2902; required since #2903) ─────
+        # ── Sidecar: generator (ADR-203 §3, #2902; required since #2903) ─────
         # `da-tools generator-service` judges conf.d writes with
         # generate-routes --validate --strict over a Unix socket. No network
         # port. Runs as the pod's uid (no runAsUser here): git refuses a
@@ -465,8 +465,8 @@ spec:
           # asks GET /v1/status over the socket and passes on a 200. It runs as
           # the container's uid, which the service's SO_PEERCRED check admits.
           # ⚠️ 200 means the service is up and answering; it does NOT require
-          # status.ready (its conditions: ADR-036 §3): an
-          # unusable policy must reject writes with 503 (ADR-036 §5), not take
+          # status.ready (its conditions: ADR-203 §3): an
+          # unusable policy must reject writes with 503 (ADR-203 §5), not take
           # the whole pod — reads included — out of the Service.
           startupProbe:
             {{- include "tenant-api.generatorProbe" . | nindent 12 }}
@@ -485,7 +485,7 @@ spec:
             failureThreshold: 3
 
         {{- if .Values.recipePreview.enabled }}
-        # ── Sidecar: recipe-preview (ADR-027 §5, #1040) ────────────────────────
+        # ── Sidecar: recipe-preview (ADR-305 §5, #1040) ────────────────────────
         # Answers "would this recipe fire?" for tenant-api over a Unix socket.
         # No network port, no identity of its own, no Kubernetes API access.
         # Runs as the pod's uid (no runAsUser here): the service answers only a
@@ -561,7 +561,7 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
-          # ADR-027 §10: provider, request-header injection and the listener
+          # ADR-305 §10: provider, request-header injection and the listener
           # (with the upstream: tenant-api's Unix socket, tenant-api.humanSocketPath) are
           # in the structured config file; oauth2-proxy refuses the legacy
           # flags for them alongside it. Session, cookie and route flags stay.
@@ -569,7 +569,7 @@ spec:
             - --alpha-config={{ include "tenant-api.oauth2ProxyConfigPath" . }}
             - --redirect-url={{ .Values.oauth2Proxy.redirectUrl }}
             - --email-domain={{ .Values.oauth2Proxy.emailDomain }}
-            # ADR-027 §5, §9 item 3: an unauthenticated request under /api/
+            # ADR-305 §5, §9 item 3: an unauthenticated request under /api/
             # gets 401, not a redirect to the IdP; the portal turns it into
             # a sign-in. No route skips login: /api/ never may (§2), and the
             # rest is the portal, which needs a session too. Health checks
@@ -604,7 +604,7 @@ spec:
             - name: oauth2-proxy-client-secret
               mountPath: {{ include "tenant-api.oauth2ProxyClientSecretDir" . }}
               readOnly: true
-            # ADR-027 §2: mount the shared human-sock dir so oauth2-proxy can dial
+            # ADR-305 §2: mount the shared human-sock dir so oauth2-proxy can dial
             # the Unix socket tenant-api serves its API on. readOnly: the proxy only connects to
             # the socket, never creates files here (its rootfs stays read-only).
             - name: human-sock
@@ -619,7 +619,7 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 5
 
-        # ── Sidecar: portal static files (ADR-027 §5) ─────────────────────────
+        # ── Sidecar: portal static files (ADR-305 §5) ─────────────────────────
         # Serves the portal behind oauth2-proxy's "/" upstream. It listens on
         # the pod's loopback only (tenant-api.portalAddress), reads no
         # identity header and forwards nothing: it runs the chart's nginx
@@ -669,7 +669,7 @@ spec:
             medium: Memory
             sizeLimit: 16Mi
 
-        # ADR-027 §2: the oauth2-proxy structured config, mounted into both
+        # ADR-305 §2: the oauth2-proxy structured config, mounted into both
         # the oauth2-proxy and the tenant-api containers.
         - name: oauth2-proxy-config
           configMap:
@@ -689,7 +689,7 @@ spec:
             items:
               - key: OAUTH2_PROXY_CLIENT_SECRET
                 path: client-secret
-        # ADR-027 §2: pod-internal dir for the API's Unix socket. Memory-
+        # ADR-305 §2: pod-internal dir for the API's Unix socket. Memory-
         # backed (tmpfs) — the socket is an ephemeral pod-local rendezvous, never
         # persisted. Tiny: it holds one socket inode. Shared by tenant-api (binds)
         # and oauth2-proxy (dials); pod-level fsGroup 65534 makes it group-writable
@@ -699,7 +699,7 @@ spec:
             medium: Memory
             sizeLimit: 1Mi
 
-        # ADR-036 §3 (#2902): the generator's socket directory. Memory-backed
+        # ADR-203 §3 (#2902): the generator's socket directory. Memory-backed
         # and tiny (one socket inode). Mounted ONLY by the generator and
         # tenant-api — that mount is part of the service's trust boundary,
         # pinned by tests/helm/test_generator_container.py.
@@ -709,7 +709,7 @@ spec:
             sizeLimit: 1Mi
         # The generator's --work-dir: the tree being judged and
         # the generated config. DISK, not Memory — a tmpfs counts against the
-        # container's memory limit, which ADR-036 §3 budgets for processes.
+        # container's memory limit, which ADR-203 §3 budgets for processes.
         - name: generator-work
           emptyDir:
             sizeLimit: {{ .Values.generator.workDir.sizeLimit }}
@@ -722,7 +722,7 @@ spec:
             medium: Memory
             sizeLimit: 1Mi
         {{- if .Values.recipePreview.enabled }}
-        # ADR-027 §5 (#1040): the recipe-preview socket directory. Mounted
+        # ADR-305 §5 (#1040): the recipe-preview socket directory. Mounted
         # ONLY by recipe-preview and tenant-api (the service's trust boundary,
         # pinned by tests/helm/test_recipe_preview_container.py).
         - name: recipe-preview-sock
@@ -741,7 +741,7 @@ spec:
             sizeLimit: 1Mi
         {{- end }}
         {{- if .Values.generator.policy.existingConfigMap }}
-        # ADR-036 §5: the deployment policy file, from a ConfigMap the operator
+        # ADR-203 §5: the deployment policy file, from a ConfigMap the operator
         # owns (the chart ships no policy content). Not optional: a missing
         # ConfigMap keeps the pod from starting rather than judging without
         # the allowlist.

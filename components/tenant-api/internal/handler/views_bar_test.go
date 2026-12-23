@@ -211,7 +211,7 @@ func TestViewsBar_OrgScopedStarRefused(t *testing.T) {
 }
 
 // No _rbac.yaml reads nothing and writes nothing — through the route gate
-// and, called bare, through the handler's own bar (ADR-027 §7: there is no
+// and, called bare, through the handler's own bar (ADR-305 §7: there is no
 // open mode). A configured _rbac.yaml with zero groups is the same.
 func TestViewsBar_ZeroGroupStates(t *testing.T) {
 	t.Parallel()

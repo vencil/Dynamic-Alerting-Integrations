@@ -125,7 +125,7 @@ def short_dir() -> Path:
 def provide_da_guard(bin_dir: Path) -> None:
     """Put the test session's da-guard (``$DA_GUARD_BINARY``, set for every
     test by tests/conftest.py) on *bin_dir* as ``da-guard``: the generator
-    reads conf.d through ``da-guard parse-tree`` (ADR-036 step 4), and the
+    reads conf.d through ``da-guard parse-tree`` (ADR-203 step 4), and the
     service finds it on $PATH as in the image."""
     src = os.environ.get("DA_GUARD_BINARY", "").strip()
     if not src:

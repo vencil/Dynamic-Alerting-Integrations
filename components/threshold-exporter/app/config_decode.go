@@ -1,7 +1,7 @@
 package main
 
 // ============================================================
-// Path-encoded ConfigMap mount → real conf.d tree (ADR-042)
+// Path-encoded ConfigMap mount → real conf.d tree (ADR-207)
 // ============================================================
 //
 // A ConfigMap is flat, so the assembly encodes each file's conf.d-relative

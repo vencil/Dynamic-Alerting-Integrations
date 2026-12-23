@@ -4,7 +4,7 @@ name: TRK Index Coverage
 # commit-history surface and its pre-commit hook were removed: they read main's
 # squash-mangled trailers and could not see the commit being made — see the
 # tool's docstring). New tracking items are numbered
-# TRK-<issue number> (ADR-019) and never need a table row; the tool only reads
+# TRK-<issue number> (ADR-501) and never need a table row; the tool only reads
 # three-digit numbers, so a red here means someone hand-allocated a new
 # three-digit TRK instead.
 #

@@ -1,5 +1,5 @@
 /**
- * Sign-in redirect for an API answer of 401 (ADR-027 §5).
+ * Sign-in redirect for an API answer of 401 (ADR-305 §5).
  *
  * The portal and the API are served behind the same oauth2-proxy; with
  * `--api-route=^/api/` an unauthenticated request under /api/ gets 401

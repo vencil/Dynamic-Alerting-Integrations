@@ -127,7 +127,7 @@ func SubsetTenants(s statestore.Store) func() ([]string, error) {
 // Detector periodically reports federation artifacts left behind
 // by an incomplete tenant offboarding — live token Records and
 // federation subset records whose owning tenant is no longer in conf.d
-// (ADR-020 #521).
+// (ADR-404 #521).
 //
 // It only OBSERVES: it emits a WARN log and updates the orphan gauges
 // (OrphanCounts). It never revokes a token or deletes a file — cleanup

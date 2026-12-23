@@ -10,9 +10,9 @@ test pins that:
     (backward-compat regression guard).
 
 oauth2-proxy takes them from its structured config file instead of flags
-(ADR-027 §10): the provider entry's ``oidcConfig.issuerURL``, ``scope`` and
+(ADR-305 §10): the provider entry's ``oidcConfig.issuerURL``, ``scope`` and
 ``gitlabConfig.group``, asserted on the rendered file below. (da-portal had a
-second oauth2-proxy with the same flags; ADR-027 §5 removed it.)
+second oauth2-proxy with the same flags; ADR-305 §5 removed it.)
 """
 from __future__ import annotations
 

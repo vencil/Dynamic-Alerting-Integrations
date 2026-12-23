@@ -1,4 +1,4 @@
-"""Recipe lifecycle status tests (ADR-024 §Custom Alerts governance, #741 item #6).
+"""Recipe lifecycle status tests (ADR-105 §Custom Alerts governance, #741 item #6).
 
 `status: [active|deprecated|eol]` is platform-authored recipe versioning (distinct
 from capability-A APP versioning). It is written once, in the exporter's recipe

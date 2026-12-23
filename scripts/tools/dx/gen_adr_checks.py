@@ -11,8 +11,8 @@ block for that section:
 A test, script or CI step that implements a clause carries a marker comment
 on the line above it (several clauses may share one line):
 
-    // adr-check: ADR-027/9.3b
-    # adr-check: ADR-027/9.6c ADR-027/9.6d
+    // adr-check: ADR-305/9.3b
+    # adr-check: ADR-305/9.6c ADR-305/9.6d
 
 The block lists, per clause, the files carrying its marker and the test (or
 CI step) right below each marker, and says "no check yet" for a clause no

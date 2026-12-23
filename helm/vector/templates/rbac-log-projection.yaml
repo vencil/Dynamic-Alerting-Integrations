@@ -1,6 +1,6 @@
 {{- /*
 The log-projection generator's identity (deployment-log-projection.yaml),
-ADR-021 §平台副本與租戶副本. Its own service account, held by no other pod — the
+ADR-405 §平台副本與租戶副本. Its own service account, held by no other pod — the
 Vector DaemonSet's account reads no ConfigMap at all:
   - `get` on tenant-api's state ConfigMap (the AccountID ledger and the
     visibility records), bound by name in tenant-api's namespace;
@@ -8,7 +8,7 @@ Vector DaemonSet's account reads no ConfigMap at all:
 No list, no watch, no create, no delete.
 
 conf.d (the `_log_projection` flags) is NOT granted here: its ConfigMaps
-(ADR-042) are named by their content, so a Role in this chart could not name
+(ADR-207) are named by their content, so a Role in this chart could not name
 them. The threshold-exporter chart grants `get` on its index and on exactly
 the ConfigMaps it mounts, to this account, when its logProjectionReader is
 enabled (helm/threshold-exporter/templates/log-projection-reader.yaml).

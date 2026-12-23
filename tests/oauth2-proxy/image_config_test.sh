@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ADR-027 §9 item 9: run `oauth2-proxy --config-test` in the image the
+# ADR-305 §9 item 9: run `oauth2-proxy --config-test` in the image the
 # tenant-api chart deploys (by digest), with the args and config file the
 # chart renders, for every variant TestChartConfig wrote.
 #
@@ -10,7 +10,7 @@
 # is mounted at the path --alpha-config names, a placeholder client secret at
 # the path the config's clientSecretFile names; nothing contacts an IdP.
 #
-# ADR-027 §9 item 3 (the 401): a variant whose provider needs no IdP discovery
+# ADR-305 §9 item 3 (the 401): a variant whose provider needs no IdP discovery
 # at start (github) is then STARTED, the same image, args and files, and asked
 # without a session: GET /api/v1/me must answer 401 (--api-route), and GET /
 # must not reach an upstream (no session: the sign-in page or a redirect to
@@ -19,7 +19,7 @@
 # --api-route to the started one's.
 # Needs docker, curl and python3 with PyYAML. Exit 0 all valid, 1 any invalid,
 # 2 usage or no variant.
-# adr-check: ADR-027/9.9a
+# adr-check: ADR-305/9.9a
 set -euo pipefail
 
 dir="${1:-}"
@@ -50,7 +50,7 @@ checked_images=""
 
 # probe_unauthenticated IMAGE CFG_HOST CFG_PATH SECRET_PATH ARGS...: start the
 # proxy, then the two requests above. 1 on any wrong answer.
-# adr-check: ADR-027/9.3b
+# adr-check: ADR-305/9.3b
 probe_unauthenticated() {
   local image="$1" cfg_host="$2" cfg_path="$3" secret_path="$4"
   shift 4
@@ -93,7 +93,7 @@ probe_unauthenticated() {
   docker rm -f "$cid" >/dev/null 2>&1 || true
   echo "   unauthenticated: GET /api/v1/me -> $code_api, GET / -> $code_root"
   if [ "$code_api" != "401" ]; then
-    echo "::error::GET /api/v1/me without a session answered $code_api, want 401 (ADR-027 §5, §9 item 3)" >&2
+    echo "::error::GET /api/v1/me without a session answered $code_api, want 401 (ADR-305 §5, §9 item 3)" >&2
     rc=1
   fi
   # 403 = oauth2-proxy's sign-in page, 302 = a redirect to sign in; anything
@@ -165,7 +165,7 @@ if [ "$n" -eq 0 ]; then
   exit 2
 fi
 if [ "$started" -eq 0 ]; then
-  echo "::error::no github variant was started: the unauthenticated 401 (ADR-027 §9 item 3) went unchecked" >&2
+  echo "::error::no github variant was started: the unauthenticated 401 (ADR-305 §9 item 3) went unchecked" >&2
   fail=1
 fi
 echo "checked $n variant(s), started $started"

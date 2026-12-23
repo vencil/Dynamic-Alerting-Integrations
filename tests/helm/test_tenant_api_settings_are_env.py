@@ -1,4 +1,4 @@
-"""ADR-036 §12: the tenant-api container gets every setting that has a TA_*
+"""ADR-203 §12: the tenant-api container gets every setting that has a TA_*
 variable as env, never as a container arg.
 
 `kubectl exec deploy/tenant-api -c tenant-api -- tenant-api state show` (and

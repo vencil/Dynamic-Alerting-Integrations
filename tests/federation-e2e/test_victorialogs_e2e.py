@@ -1,4 +1,4 @@
-"""Victorialogs-mode gateway E2E — tenant log-query isolation (ADR-021 #609 PR-5).
+"""Victorialogs-mode gateway E2E — tenant log-query isolation (ADR-405 #609 PR-5).
 
 The epic finale's isolation proof. Each scenario walks a real request through the
 federation-gateway running in `victorialogs` mode (rendered from the shipped Helm
@@ -469,7 +469,7 @@ def test_vl10_gateway_rereads_a_rotated_password(vl_gateway_url, logs_signer):
 
 
 # ── VL13 — mandatory, bounded `limit` on /select/logsql/query ─────────────────
-# query_limit.lua (ADR-021 §查詢端點白名單): exactly one `limit`, 1..max, in the
+# query_limit.lua (ADR-405 §查詢端點白名單): exactly one `limit`, 1..max, in the
 # query string or a form-urlencoded POST body; anything else is answered by the
 # gateway (400/415) and never reaches the store. The harness renders the chart
 # default max (victorialogs.maxQueryLimit).
@@ -711,7 +711,7 @@ def test_vl14c_value_endpoints_post(vl_gateway_url, logs_signer, endpoint):
     _assert_gateway_rejected(resp, 415, "multipart/form-data", endpoint)
 
 
-# ── VL11 / VL12 — per-token in-flight limit (ADR-020 §Gateway 驗章、撤銷與限流) ──
+# ── VL11 / VL12 — per-token in-flight limit (ADR-404 §Gateway 驗章、撤銷與限流) ──
 # The limit is mode-agnostic Lua; it is exercised here because only this stack
 # has an upstream the driver can make SLOW (mock_logstore.py `e2e-hold:<s>`),
 # and a query has to stay in flight for the limit to have anything to count.

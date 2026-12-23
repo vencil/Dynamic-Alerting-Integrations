@@ -5,19 +5,19 @@ import "context"
 // Listener identifies which server socket accepted a connection. It is a
 // CONNECTION-derived trust signal (set by each http.Server's ConnContext at
 // accept time), NOT anything the request can carry or influence — unlike a
-// header, a caller cannot forge or strip it. ADR-027 §2 uses it to decide the
+// header, a caller cannot forge or strip it. ADR-305 §2 uses it to decide the
 // identity source: headers are read as identity only on the UDS listener.
 type Listener int
 
 const (
 	// ListenerTCP is the network :8080 listener (probes and metrics only,
-	// ADR-027 §3). It is the ZERO value; ListenerFromContext's bool tells a
+	// ADR-305 §3). It is the ZERO value; ListenerFromContext's bool tells a
 	// context with no stamp apart from an explicit TCP one (ResolveIdentity
 	// resolves an unstamped request — see there).
 	ListenerTCP Listener = iota
 	// ListenerUDS is the pod-internal Unix-domain-socket listener (human plane,
 	// fronted by the same-pod oauth2-proxy), the only plane identity is read
-	// on (ADR-027 §2).
+	// on (ADR-305 §2).
 	ListenerUDS
 )
 

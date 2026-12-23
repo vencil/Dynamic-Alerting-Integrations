@@ -1,6 +1,6 @@
 package handler
 
-// ADR-027 §7 scope-denied metric.
+// ADR-305 §7 scope-denied metric.
 //
 // Every scope axis is enforced. The rbac package's Manager records, through
 // the rbac.ScopeAuditRecorder interface, each decision a scope axis denied: a

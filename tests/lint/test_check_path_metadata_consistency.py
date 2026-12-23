@@ -263,7 +263,7 @@ class TestCLI:
             monkeypatch, capsys, tmp_path,
             "--config-dir", str(config_dir), "--ci",
         )
-        # ADR-016: _metadata is the one source; a path contradicting it
+        # ADR-200: _metadata is the one source; a path contradicting it
         # fails CI.
         assert exit_code == 1
         assert ":0: error: path/metadata mismatch" in stdout

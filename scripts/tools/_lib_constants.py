@@ -93,7 +93,7 @@ OPERATOR_ROUTING_REMEDY_ZH: Final[str] = (
 # Reserved Tenant Config Keys
 # ============================================================
 # The top-level `_` keys are listed once, in
-# components/threshold-exporter/app/pkg/config/reserved_keys.json (ADR-038);
+# components/threshold-exporter/app/pkg/config/reserved_keys.json (ADR-205);
 # the block below is generated from it, as are Go's copies
 # (pkg/config/reserved_keys_gen.go) and the two schemas' `_` keys.
 #
@@ -245,7 +245,7 @@ PLATFORM_DEFAULTS: Final[dict[str, Any]] = {
 # The presence contract (required + exactly_one_of) is shared with
 # docs/schemas/tenant-config.schema.json, the hub:
 # tests/shared/test_receiver_spec_parity.py pins this dict to it (including the
-# accepted field set). No Go copy judges receivers (ADR-036 §9).
+# accepted field set). No Go copy judges receivers (ADR-203 §9).
 # Optional values (#2295) are read from the schema at run time
 # (_lib_validation.receiver_optional_problem): a property referencing
 # definitions.yamlBool takes a boolean or null (#2906: the schema's YAML 1.1

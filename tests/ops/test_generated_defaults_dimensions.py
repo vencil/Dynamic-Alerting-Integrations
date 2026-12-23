@@ -1,7 +1,7 @@
 """The onboarding generators write the `dimensions:` declaration (#3475).
 
 `da-tools init` and `scaffold_tenant` write the customer-side root
-`_defaults.yaml`. The chart carries no conf.d values (#4477, ADR-042), so on
+`_defaults.yaml`. The chart carries no conf.d values (#4477, ADR-207), so on
 every deployment that file is the only `dimensions:` the exporter and the
 write gate see, and without it a `container_cpu{version="v2"}` a tenant
 writes is unread.

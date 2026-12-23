@@ -5,12 +5,12 @@
 
   ⛔ The backend is HARD-WIRED to the Service's `http` port (80 → oauth2-proxy
   :4180) and is deliberately not configurable. The API is reachable only
-  through oauth2-proxy, on the pod-internal Unix socket (ADR-027 §2, §3). The
+  through oauth2-proxy, on the pod-internal Unix socket (ADR-305 §2, §3). The
   other Service port, `api-internal` (8080), serves only /health, /ready and
   /metrics and answers any identity header with 400; an Ingress pointed there
   would expose the probes and metrics to the internet and nothing else useful.
 
-  The oauth2-proxy sidecar is always rendered (ADR-027 §5, §6: there is no
+  The oauth2-proxy sidecar is always rendered (ADR-305 §5, §6: there is no
   switch to turn it off), so the `http` port always has a listener.
 */ -}}
 {{- if .Values.ingress.enabled }}

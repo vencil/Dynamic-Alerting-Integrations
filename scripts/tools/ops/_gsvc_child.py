@@ -1,4 +1,4 @@
-"""The judgement process of ``generator_service`` (#2901, ADR-036 §3).
+"""The judgement process of ``generator_service`` (#2901, ADR-203 §3).
 
 ``run_child`` is called in the process the long-running service has just
 forked, and never returns. In order:
@@ -13,14 +13,14 @@ forked, and never returns. In order:
 3. Write them under the job directory, at ``repo/<--config-subdir>`` — the
    regular files (mode 100644 / 100755) only. Every other entry (a symlink, a gitlink, any other mode)
    is not written: it is handed to the generator as not_regular_file
-   (#2981, ADR-036 §3), unless it is hidden (no reader reads those) or the
+   (#2981, ADR-203 §3), unless it is hidden (no reader reads those) or the
    request writes or deletes that path; its parent directories are made,
    so it still occupies its path. Then apply the request's writes, in
    order.
 4. Run the generator in this process — ``generate_alertmanager_routes.main``
    with ``--validate --strict --findings-json`` — with the service's parse
    cache installed (``_lib_parse_cache``), so an unchanged file is not read
-   through ``da-guard parse-tree`` again (ADR-036 step 4: the generator reads
+   through ``da-guard parse-tree`` again (ADR-203 step 4: the generator reads
    conf.d from parse-tree; da-guard is on the image's $PATH). On a pass
    whose key verdict completed, a request that asks to render (#4570) also
    gets the tree's ``da-guard confd-split`` with the base commit's render
@@ -34,7 +34,7 @@ forked, and never returns. In order:
    crash signals, or exit 2 with its own out-of-memory line) while the
    judgement ran is that write's ``memory`` instead — never ``ran``, whatever the
    generator concluded without it; a fault in the same judgement wins. In
-   the key verdict that end is the verdict's own ``memory`` (ADR-038
+   the key verdict that end is the verdict's own ``memory`` (ADR-205
    §5: a verdict not completed, with its reason).
 6. Report over one pipe (``_gsvc_proto`` frames): the content hashes of the
    base tree's files as soon as the tree is read, each new parse-cache entry the moment its
@@ -70,7 +70,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 
 # ⛔ Imported here, at the service's start: the judgement process is a fork,
-# so it finds every generator module already loaded (ADR-036 §3).
+# so it finds every generator module already loaded (ADR-203 §3).
 import generate_alertmanager_routes as gar  # noqa: E402
 import _grar_parse  # noqa: E402
 import _lib_confd  # noqa: E402
@@ -218,7 +218,7 @@ def tree_entries(git: str, repo: str, commit: str, sub: str) -> list[tuple[str, 
         # tree as its bytes (surrogateescape, which the filesystem calls
         # encode back to them),
         # and da-guard refuses the tree naming it escaped, as for the CLI —
-        # the one exception of `_lib_validation.shown_file` (ADR-036 step 9,
+        # the one exception of `_lib_validation.shown_file` (ADR-203 step 9,
         # #3703); no second place names it (#3961).
         path = raw_path.decode("utf-8", "surrogateescape")
         if sub:
@@ -309,7 +309,7 @@ def materialise(root: str, tree: list[tuple[str, str, str, bytes]]) -> dict[str,
     """Write the regular files of *tree* below *root* (created when the tree
     has entries); return the other entries as {path: mode}.
 
-    #2981 (ADR-036 §3): read from git objects, a symlink is its link text
+    #2981 (ADR-203 §3): read from git objects, a symlink is its link text
     and a gitlink is nothing — neither is the file a filesystem reader
     would follow to. Writing the link back as a symlink made the verdict
     depend on what the text happened to point at (or parse as), so every
@@ -336,7 +336,7 @@ def materialise(root: str, tree: list[tuple[str, str, str, bytes]]) -> dict[str,
     # checkout makes of it at that name — here an empty directory, the
     # gitlink's checkout; a symlink's text is never written (#2981) — and
     # da-guard judges the tree as for the CLI: it refuses it naming the
-    # path escaped (ADR-036 step 9), or skips it below a hidden directory.
+    # path escaped (ADR-203 step 9), or skips it below a hidden directory.
     # Nothing in Python names it, and names mode (JSON) cannot carry it.
     not_text = [(rel, mode) for rel, mode in others if not _is_text(rel)]
     others = [(rel, mode) for rel, mode in others if _is_text(rel)]
@@ -480,7 +480,7 @@ def _judge(job: ChildJob, stream: _Stream) -> dict:
     # #2901 E2: the base tree's files, as soon as they are known — the
     # long-running process pins them even if this process is killed. By the
     # cache's own key (SHA-256 of the path below conf.d and the content,
-    # ADR-036 step 4), not the git blob id.
+    # ADR-203 step 4), not the git blob id.
     stream.send(frame(b"B", json.dumps(sorted(
         {_lib_parse_cache.content_key(p, c) for mode, _o, p, c in tree
          if mode != "160000"})).encode("utf-8")))
@@ -505,7 +505,7 @@ def _judge(job: ChildJob, stream: _Stream) -> dict:
     return out
 
 
-# ── the key verdict (ADR-038 §5) ─────────────────────────────────
+# ── the key verdict (ADR-205 §5) ─────────────────────────────────
 #
 # After a write the generator passes, the shared verdict on the keys of the
 # tenants the write touches (_lib_key_verdict.judge_tree, `--tenant`), in
@@ -527,7 +527,7 @@ VERDICT_RESERVE_SECONDS = 2.0
 VERDICT_MIN_SECONDS = 0.5
 #: Findings that do not block sent at most (the rest counted in
 #: ``truncated``). Blocking findings are never dropped: the write is refused
-#: on them (ADR-038 §5), so a refusal must list every one.
+#: on them (ADR-205 §5), so a refusal must list every one.
 VERDICT_MAX_FINDINGS = 1000
 
 
@@ -542,7 +542,7 @@ def _on_alarm(_signum, _frame) -> None:
 
 def written_scope(job: ChildJob, tree_dir: str, base: "dict[str, bytes]",
                   reader: "_lib_parse_cache.ConfdReader") -> "tuple[list[str], list[str]]":
-    """``(platform paths, tenants)`` of the write (ADR-038 §5).
+    """``(platform paths, tenants)`` of the write (ADR-205 §5).
 
     *tenants*: those the written files declare, before and after the write
     (a tenant file's ``tenants:``, and a root platform file's — its
@@ -633,11 +633,11 @@ def run_judgement(job: ChildJob, tree_dir: str, irregular: "dict[str, str]",
     _grar_parse.forget_tree_tenants()
     rc, memory = 1, False
     try:
-        # ADR-038 §5: not the CLI's key verdict — this process judges the
+        # ADR-205 §5: not the CLI's key verdict — this process judges the
         # keys itself below (key_verdict()), after a pass and within this
         # judgement's deadline; the CLI's would judge every write a second time.
         # #1560 ⑤-b: a credential written out refuses the write only in a
-        # file the write changes (ADR-038 §5: tenant-api refuses by
+        # file the write changes (ADR-205 §5: tenant-api refuses by
         # what the files it writes hold); elsewhere it is a NOTICE. A deleted
         # file holds nothing.
         gar.main(argv, key_verdict=False,
@@ -684,7 +684,7 @@ def run_judgement(job: ChildJob, tree_dir: str, irregular: "dict[str, str]",
     out = {"outcome": "ran", "rc": rc, "findings": doc, **common}
     if rc == 0:
         # A write the generator refuses is refused whatever the verdict
-        # says; one it passes gets the verdict (ADR-038 §5).
+        # says; one it passes gets the verdict (ADR-205 §5).
         out["key_verdict"] = key_verdict(job, tree_dir, base, cache)
         out["hit_keys"] = [list(k) for k in cache.hits]  # the verdict's hits keep their entries too
     return out

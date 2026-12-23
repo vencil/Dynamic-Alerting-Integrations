@@ -52,7 +52,7 @@ victorialogs:
 # non-goals — "not a general platform log roll-up"). Empty selector =
 # tail every pod on the node; only use that for chart smoke-tests.
 #
-# ⛔ ADR-028 / #1234 widened this to a SET selector so tenant-api is tailed too.
+# ⛔ ADR-406 / #1234 widened this to a SET selector so tenant-api is tailed too.
 # tenant-api is the producer of the federation revocation evidence events
 # (`federation_token_revoked` / `federation_revocation_channel_heartbeat`) that
 # the federation-reconciler queries. Before #1234 the design assumed those reached
@@ -109,7 +109,7 @@ source:
 # or its field keep-list (`evidenceChannel.keepFields`). Its rows land, whole
 # and unfiltered, in the 30-day 0:0 store — for tenant-api that means `caller`
 # (the operator's EMAIL) and `remote` (client IP) on EVERY request, exactly
-# what ADR-028 §事件不帶租戶識別碼 exists to exclude — and, worse, they become reachable from
+# what ADR-406 §事件不帶租戶識別碼 exists to exclude — and, worse, they become reachable from
 # `tenant_project`, i.e. eligible for a TENANT partition.
 # ⚠️ The paragraph above ("use this to tail pods whose labels don't unify
 # with the primary selector") is the trap: a differing label key is precisely
@@ -168,10 +168,10 @@ additionalSources: []
 # drops page as a log-store failure.
 #
 # ⛔ `inputs:` MUST be `[demux, federation_evidence]`, not `[demux]`
-# (ADR-028 / #1234). `demux` alone carries the gateway stream only; the
+# (ADR-406 / #1234). `demux` alone carries the gateway stream only; the
 # federation revocation audit trail (`log_type=federation_evidence`) arrives on
 # the second input. A SIEM wired to `[demux]` silently misses the ENTIRE
-# revocation chain-of-custody — and the SIEM is precisely the component ADR-028
+# revocation chain-of-custody — and the SIEM is precisely the component ADR-406
 # designates as the tamper-evident custodian, so that omission defeats the
 # control it is deployed for.
 additionalSinks: []
@@ -243,7 +243,7 @@ additionalSinks: []
 audit:
   gatewayPodOwnerPrefix: "federation-gateway-"
 
-# ── Federation revocation EVIDENCE channel (ADR-028 §證據通道 / #1234) ─────────────
+# ── Federation revocation EVIDENCE channel (ADR-406 §證據通道 / #1234) ─────────────
 # The `origin_split` route splits the source stream BEFORE `demux`, and this
 # block is the SSOT for that split plus the PII filter on the evidence branch.
 #
@@ -259,7 +259,7 @@ audit:
 # tenant-api's request middleware logs `caller` (the operator's EMAIL address)
 # and `remote` (client IP) on EVERY request. Everything on the evidence branch
 # that is not one of these events is DROPPED, so the 30-day audit store never
-# becomes a store of operator identities (ADR-028 §事件不帶租戶識別碼 PII minimisation).
+# becomes a store of operator identities (ADR-406 §事件不帶租戶識別碼 PII minimisation).
 # Adding an entry here is a SECURITY-REVIEWED action: confirm the event's field
 # set carries no operator/tenant identifier before listing it. An empty list is
 # a render-time {{ fail }}.
@@ -325,7 +325,7 @@ evidenceChannel:
   # docs/internal/log-visibility-2tier-catalogue.md (platform-only — it is
   # NEVER projected to a tenant partition).
   logType: "federation_evidence"
-  # The two ADR-028 evidence events. `federation_token_revoked` is emitted by
+  # The two ADR-406 evidence events. `federation_token_revoked` is emitted by
   # the tenant-api revocation path; `federation_revocation_channel_heartbeat`
   # is the liveness canary that makes an empty channel detectable instead of
   # indistinguishable from "no revocations happened".
@@ -362,7 +362,7 @@ evidenceChannel:
     - token_id
     - expires_at
 
-# ── (b) Tenant-sanitized log projection — ADR-021 §平台副本與租戶副本 ─────────────────────────
+# ── (b) Tenant-sanitized log projection — ADR-405 §平台副本與租戶副本 ─────────────────────────
 # Fan-out (NOT a move): the platform full copy keeps flowing to the primary
 # `victorialogs` sink at (AccountID, ProjectID) = (victorialogs.accountId,
 # victorialogs.projectId) — by default (0, 0). With this on, a SECOND,
@@ -376,7 +376,7 @@ evidenceChannel:
 # ConfigMap) holds an AccountID for it AND its conf.d config sets
 # `_log_projection: enable`. The ledger gives every tenant an id and never
 # takes one back, so holding an id is not a request to be projected; the conf.d
-# flag is. A tenant's own visibility selection (ADR-021 §租戶自選的可見度子集) is
+# flag is. A tenant's own visibility selection (ADR-405 §租戶自選的可見度子集) is
 # read from the same state ConfigMap.
 #
 # HOW: with `enabled`, this chart renders the Vector config as a TEMPLATE
@@ -424,7 +424,7 @@ logProjection:
     # grants the generator's service account `get` on `configMapName` only.
     namespace: ""
   # conf.d, read from the threshold-exporter release: its index ConfigMap
-  # lists the ConfigMaps the exporter mounts (ADR-042's shards, named by their
+  # lists the ConfigMaps the exporter mounts (ADR-207's shards, named by their
   # content), and that chart's Role grants this generator `get` on the index
   # and on exactly those names. Enable it there, in the same install:
   #   --set logProjectionReader.enabled=true \
@@ -486,7 +486,7 @@ logProjection:
         cpu: 200m
         memory: 256Mi
 
-# ⛔ ALLOWLIST of the ONLY fields projected into a tenant partition (ADR-021
+# ⛔ ALLOWLIST of the ONLY fields projected into a tenant partition (ADR-405
 # §寫入時只留白名單欄位; fail-CLOSED sanitization). The tenant copy is rebuilt from scratch
 # containing ONLY these fields (+ the trusted `account_id`) — everything else
 # is structurally absent. This is a DENYLIST→ALLOWLIST inversion (adversarial
@@ -519,7 +519,7 @@ tenantProjectionKeepFields:
 
 # Fields of tenantProjectionKeepFields a tenant's visibility selection
 # (tenant-api's `_log_visibility.<id>.yaml`, read by the logProjection generator)
-# cannot drop (ADR-021 §租戶自選的可見度子集): the partition's identity
+# cannot drop (ADR-405 §租戶自選的可見度子集): the partition's identity
 # (tenant_id, log_type — also stream fields), the event time, and the
 # log_event_id join key the platform needs to find the full row in 0:0.
 # Mirrored by tenant-api's selectable vocabulary (internal/federation/logvis,
@@ -602,11 +602,11 @@ tenantProjectionBufferTotalEvents: 10000
 # spiking Vector RAM (encode_json) or exceeding VictoriaLogs' per-line limit.
 tenantProjectionMaxQueryBytes: 8192
 
-# ProjectID for the (b) platform-operational tenant projection. ADR-021
+# ProjectID for the (b) platform-operational tenant projection. ADR-405
 # reserves ProjectID=0 for (b) and ProjectID=1 for the future (a) tenant
 # application logs — both isolated under the same AccountID in one store.
 # Stringified into the VictoriaLogs header. Do not change without revisiting
-# the (a)/(b) ProjectID split in ADR-021.
+# the (a)/(b) ProjectID split in ADR-405.
 tenantProjectionProjectId: 0
 
 # Stream fields VictoriaLogs splits on. Per #539 §3 load-bearing schema:

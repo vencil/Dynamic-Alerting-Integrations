@@ -1,5 +1,5 @@
 """VictoriaMetrics ``vmalert -replay`` STORAGE-STALENESS characterization bench
-(#947; ADR-025 backend-compatibility, Part 2 — on-demand).
+(#947; ADR-106 backend-compatibility, Part 2 — on-demand).
 
 Role (read first)
 -----------------
@@ -34,7 +34,7 @@ Cases (materialization parity: one logical history -> vmsingle import AND promto
                      fires ``absent()`` ≈1–2 scrape intervals after the last sample (~+360s
                      at 30s); Prometheus holds ~5m (~+600s — the 3.x left-open lookback
                      drops the +300s last sample exactly at +600). => VM ~240-270s EARLIER
-                     at 30s (absence sentinels like the ADR-025 watchdog are "noisier" on VM).
+                     at 30s (absence sentinels like the ADR-106 watchdog are "noisier" on VM).
                      MITIGATION control: ``absent_over_time(X[5m])`` fires ~+600s on VM too —
                      i.e. a customer who finds ``absent(X)`` too noisy on VM can restore
                      Prometheus-parity by changing the alert syntax (Gemini #968; documented).

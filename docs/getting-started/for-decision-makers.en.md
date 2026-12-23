@@ -25,7 +25,7 @@ Scaling multi-tenant monitoring the traditional way means "hand-writing a rule s
 |---|---|---|
 | **Cost** | Rules 5,000 → 237 (~95% reduction); Prometheus memory ~4× lower | [Benchmarks](../benchmarks.en.md) |
 | **Speed** | New-tenant onboarding 1–3 days → minutes; changes take effect in seconds | [Benchmarks](../benchmarks.en.md) |
-| **De-bottleneck** | Tenants define their own alerts (no PromQL); the platform team steps out of the everyday-alert loop | [Tenant guide](for-tenants.en.md) · [ADR-024](../adr/024-version-aware-threshold-via-dimensional-label.en.md) |
+| **De-bottleneck** | Tenants define their own alerts (no PromQL); the platform team steps out of the everyday-alert loop | [Tenant guide](for-tenants.en.md) · [ADR-105](../adr/105-custom-alert-engine.en.md) |
 | **Reliability** | 1000-tenant proof + readiness soak (no memory leak); end-to-end alert latency near-flat from 1000→5000 tenants | [Benchmarks](../benchmarks.en.md) |
 | **Trust** | Every delivery path is cosign keyless signed + SBOM, offline-verifiable (finance / government / defense) | [Migration Toolkit](../migration-toolkit-installation.en.md) |
 

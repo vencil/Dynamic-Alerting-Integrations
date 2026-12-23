@@ -1,7 +1,7 @@
 ---
 title: "_common — tenant-id rule"
 purpose: |
-  The portal's one reader of the tenant-id rule (ADR-035). The rule is
+  The portal's one reader of the tenant-id rule (ADR-202). The rule is
   written once, as definitions.tenantId in docs/schemas/tenant-config.schema.json;
   ../data/tenant-id.json is the copy gen_tenant_id_json.py generates from it
   (`make tenant-id-json`; the tenant-id-json-check hook refuses a stale copy).
@@ -26,7 +26,7 @@ function isValidTenantId(id) {
   return typeof id === 'string' && TENANT_ID_RE.test(id);
 }
 
-// A `tenant` label names a tenant (ADR-035): if set, its value must be a
+// A `tenant` label names a tenant (ADR-202): if set, its value must be a
 // tenant id. An empty value is a row still being typed, not an error.
 function isValidTenantLabel(labels) {
   const v = (labels || {}).tenant;

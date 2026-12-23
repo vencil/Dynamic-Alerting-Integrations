@@ -5,7 +5,7 @@ package config
 //
 // Two claims, over one variant corpus:
 //
-//  1. ParseConfigFile is parse-tree's verdict (ADR-036 step 6: a file
+//  1. ParseConfigFile is parse-tree's verdict (ADR-203 step 6: a file
 //     parsetree.Parse refuses is refused with its kind, whatever yaml.v3
 //     would answer), then a plain yaml.Unmarshal into ThresholdConfig — the
 //     flat plane's historical decode — for accept/reject AND for the decoded
@@ -93,7 +93,7 @@ var configFileCorpus = map[string]string{
 	"defaults null alone":          "defaults:\n  cpu: ~\n  mem: 80\ntenants:\n  tx: {}\n",
 	"tenant threshold null":        "tenants:\n  tx:\n    cpu: null\n    cpu{env=\"a\"}: ~\n    cpu_critical:\n    mem: \"80\"\n",
 	"profile threshold null":       "profiles:\n  std:\n    cpu: null\n    mem: \"70\"\ntenants:\n  tx: {}\n",
-	// A reserved key's null deletes an inherited value (ADR-017): kept, as
+	// A reserved key's null deletes an inherited value (ADR-201): kept, as
 	// reservedNullMarker (decodeNullMarks). Not an exception: an
 	// empty string is a written value.
 	"tenant reserved key null":   "tenants:\n  tx:\n    _state_maintenance: null\n    cpu: \"80\"\n",
@@ -164,7 +164,7 @@ var lighterDecodeWouldAccept = []string{
 	"defaults value is a mapping (M5)",
 	"duplicate metric key",
 	"max_metrics_per_tenant non-int",
-	"multi-document", // parse-tree's multiple_documents, since ADR-036 step 6
+	"multi-document", // parse-tree's multiple_documents, since ADR-203 step 6
 	"optional_overrides is a mapping",
 	"optional_overrides is a scalar",
 	"profiles is a list",
@@ -180,7 +180,7 @@ var lighterDecodeWouldAccept = []string{
 // oracleDecode is the flat plane's historical decode, spelled out, plus the
 // listed drops (decodeDrops) for corpus row name.
 func oracleDecode(name string, data []byte) (ThresholdConfig, error) {
-	// ADR-036 step 6: parse-tree's verdict comes first — the
+	// ADR-203 step 6: parse-tree's verdict comes first — the
 	// package that defines it, called directly, not ParseConfigFile.
 	if _, bad := parsetree.Parse(data); bad != nil {
 		return ThresholdConfig{}, &UnreadableFileError{Kind: bad.Kind, Message: bad.Message()}
@@ -376,7 +376,7 @@ func TestParseTenantFile_OnlyAddsTheUTF8Rejection(t *testing.T) {
 			t.Errorf("%s: ParseTenantFile = (%#v, %v), ParseConfigFile = (%#v, %v)", name, got, gotErr, want, wantErr)
 		}
 	}
-	// Since ADR-036 step 6 both public entries refuse a `!!binary`
+	// Since ADR-203 step 6 both public entries refuse a `!!binary`
 	// key first (parse-tree's tag_not_allowed), so the split is the
 	// decode alone: parseConfigFile, with and without the generic decode.
 	data := []byte("tenants:\n  !!binary dP8=:\n    cpu: \"80\"\n  tx:\n    cpu: \"80\"\n")

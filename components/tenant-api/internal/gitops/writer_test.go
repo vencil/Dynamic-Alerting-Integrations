@@ -163,7 +163,7 @@ func TestValidate_TenantOnlyMetricBody(t *testing.T) {
 
 	// Negative: validation is NOT neutered — a key the merged defaults
 	// declare, with an `expires:` that is no time, still warns. (An unknown
-	// key is the shared key verdict's since ADR-038 §11, not validate's.)
+	// key is the shared key verdict's since ADR-205 §11, not validate's.)
 	bad := "tenants:\n  db-a:\n    mysql_threads_running:\n      default: \"70\"\n      expires: \"not_a_real_time\"\n"
 	errs, _ := validate(dir, "db-a", tenantPathFor(t, dir, "db-a"), bad)
 	if len(errs) == 0 {

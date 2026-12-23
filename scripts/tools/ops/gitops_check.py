@@ -11,7 +11,7 @@ chart deploys no git-sync container, so ``sidecar`` could only fail, and
 ``repo`` could not verify a path on GitHub (``git archive --remote`` is not
 supported there). Bring them back with the mode, not before.
 
-``--kustomize-base`` was removed (#4477, ADR-042): the kustomize base
+``--kustomize-base`` was removed (#4477, ADR-207): the kustomize base
 `da-tools init --deploy kustomize` writes now lists conf.d's committed split
 (`da-guard confd-split`), not a file list of its own, and the pipeline
 compares that split with conf.d directly.
@@ -35,7 +35,7 @@ from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-# ADR-036 step 4 (#2906): the conf.d is read through `da-guard parse-tree`.
+# ADR-203 step 4 (#2906): the conf.d is read through `da-guard parse-tree`.
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
@@ -99,7 +99,7 @@ def check_local(dir_path: str) -> CheckResult:
     details = {"directory": dir_path}
     base = Path(dir_path)
 
-    # ADR-036 step 4 (#2906): which files there are and what each holds is
+    # ADR-203 step 4 (#2906): which files there are and what each holds is
     # `da-guard parse-tree`'s answer — the files the exporter selects, read
     # by yaml.v3 — never a Python walk or a PyYAML parse of the tree. No
     # usable da-guard raises ParseTreeError (exit 2 in `main`).
@@ -208,7 +208,7 @@ def _local(args: argparse.Namespace, timestamp: str) -> "Report | None":
         check = check_local(str(args.dir))  # the value judged, as the caller wrote it
         checks = [check]
     except ParseTreeError as exc:
-        # ADR-036 step 4: no usable `da-guard parse-tree` — the tree was
+        # ADR-203 step 4: no usable `da-guard parse-tree` — the tree was
         # not read, so there is no verdict: a caller error, not a fail.
         text = " ".join(str(exc).split())
         print(f"ERROR: cannot read {args.dir} through `da-guard parse-tree`: {text}",

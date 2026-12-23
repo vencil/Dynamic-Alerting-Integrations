@@ -25,7 +25,7 @@ DX 工具改善追蹤見 [dx-tooling-backlog.md](../internal/dx-tooling-backlog.
 
 ## v2.8.0 已交付
 
-v2.7.0 奠定的 Scale Foundation I（`conf.d/` 階層 + `_defaults.yaml` 繼承 + dual-hash + `/effective`）+ 元件健壯化（Design Token 9 支 JSX + Component Health + dark mode ADR-015）+ 測試基礎設施（1000-tenant fixture + Blast Radius CI bot），在 v2.8.0 進化為**客戶導入 pipeline（部分出貨，見下）+ Scale 生產驗證 + 自動化收斂**。
+v2.7.0 奠定的 Scale Foundation I（`conf.d/` 階層 + `_defaults.yaml` 繼承 + dual-hash + `/effective`）+ 元件健壯化（Design Token 9 支 JSX + Component Health + dark mode ADR-500）+ 測試基礎設施（1000-tenant fixture + Blast Radius CI bot），在 v2.8.0 進化為**客戶導入 pipeline（部分出貨，見下）+ Scale 生產驗證 + 自動化收斂**。
 
 ### 客戶導入管線 ⚠️ 部分出貨
 
@@ -86,9 +86,9 @@ v2.9.0 的開發節奏由「功能堆疊」轉向「實戰硬化」，依首批�
 
 **v2.10.0 核心聚焦領域：**
 
-- **租戶日誌聯邦** — Tenant Log Query 只在授權面整合、與日誌收集解耦（ADR-021）
+- **租戶日誌聯邦** — Tenant Log Query 只在授權面整合、與日誌收集解耦（ADR-405）
 - **HA 感知告警** — instance／cluster／quorum 分級，取代多副本 drain 造成的告警噪音
-- **告警平面自我監控** — alerting-plane Watchdog 與外部 dead-man's switch（ADR-025），以及單一租戶 exporter 靜默時的偵測
+- **告警平面自我監控** — alerting-plane Watchdog 與外部 dead-man's switch（ADR-106），以及單一租戶 exporter 靜默時的偵測
 - **租戶範圍的節點告警** — 節點 NotReady 時，通知在該節點上有 Pod 的租戶（pod → node → tenant）。節點與叢集元件本身的健康不在範圍內，委派給 kube-prometheus（見[告警涵蓋範圍](alert-coverage.md)）
 - **既有能力兌現** — 租戶設定 schema 接上編輯器、would-fire 評估、門檻建議與分佈儀表板
 
@@ -101,7 +101,7 @@ v2.9.0 的開發節奏由「功能堆疊」轉向「實戰硬化」，依首批�
 | **Anomaly-Aware Dynamic Threshold** | ML 基礎設施（時序分析、季節性偵測） | 閾值從「人工設定」進化為「自動調適」。`_threshold_mode: adaptive` + `quantile_over_time`。靜態閾值作為安全下限（floor） |
 | **Log-to-Metric Bridge** | Loki / Elasticsearch 整合 | 統一 log + metric 告警管理。推薦生態系解法：`Vector log_to_metric → Prometheus → 本平台`（平台自身的 gateway audit metrics 即用此法，#1278 D1；grok_exporter 與 mtail 上游皆已停擺） |
 | **Multi-Format Export** | threshold registry 與 rule pack 的指標對照 | `da-tools export --format datadog/terraform` — 平台成為告警策略的抽象層 <!-- datools-cmd-ignore: roadmap 願景，尚未出貨 --> |
-| **DynamicAlertTenant CRD** | Operator SDK + CRD versioning | 取代 ConfigMap + Directory Scanner（需重新評估 ADR-008 架構邊界） |
+| **DynamicAlertTenant CRD** | Operator SDK + CRD versioning | 取代 ConfigMap + Directory Scanner（需重新評估 ADR-403 架構邊界） |
 | **ChatOps 深度整合** | Slack/Teams Bot SDK | 雙向操作（查詢 tenant 狀態、觸發靜默模式） |
 | **CI/CD Pipeline 狀態透傳** | PR write-back 穩定化 | PR/MR CI Status Check 回傳 Portal UI |
 | **SRE Alert Tracker** | 告警生命週期模型設計 | 觸發 → 認領 → 調查 → 解決 → 事後分析 |
@@ -115,11 +115,11 @@ v2.9.0 的開發節奏由「功能堆疊」轉向「實戰硬化」，依首批�
 | v2.9.0 | 租戶自助告警 (Custom Alerts) × 租戶聯邦 × 寫入平面韌性 | 完整內容見 CHANGELOG |
 | v2.8.0 | 客戶導入管線 × 千租戶 Scale 驗證 × 自動化收斂 | `da-parser`／`da-guard`、1000-tenant baseline、Server-side Search、cosign 簽章與 SBOM |
 | v2.7.0 | Scale Foundation × 元件健壯化 × 測試基礎設施 | 6 份新 ADR、`conf.d/` 階層 + `_defaults.yaml` 繼承、dual-hash hot-reload、`/effective` endpoint、Component Health 5-dim、Design Token 9 支 JSX |
-| v2.6.0 | Operator × PR Write-back × Design System | ADR-009、GitLab MR、axe-core WCAG |
+| v2.6.0 | Operator × PR Write-back × Design System | ADR-301、GitLab MR、axe-core WCAG |
 | v2.5.0 | Multi-Tenant Grouping × E2E Testing | Playwright 基礎、Saved Views |
 | v2.4.0 | Tenant Management API × pkg/config | REST API RBAC、Portal UI |
-| v2.3.0 | Operator Native Path × Rule Pack Split | ADR-008、federation-check、rule-pack-split |
+| v2.3.0 | Operator Native Path × Rule Pack Split | ADR-403、federation-check、rule-pack-split |
 | v2.2.0 | Adoption Pipeline × CLI 擴展 | init、config-history、gitops-check |
-| v2.1.0 | Routing Profiles × Domain Policy | ADR-007、四層路由合併 |
+| v2.1.0 | Routing Profiles × Domain Policy | ADR-104、四層路由合併 |
 
 完整版本歷程見 [CHANGELOG.md](../CHANGELOG.md)。

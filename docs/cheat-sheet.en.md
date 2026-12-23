@@ -27,7 +27,7 @@ da-tools command quick reference. Full docs at [cli-reference.en.md](cli-referen
 | `shadow-verify` | Shadow Monitoring readiness & convergence 3-phase verification | --mapping <FILE>, --report-csv <FILE>, --readiness-json <FILE> | `da-tools shadow-verify --help` |
 | `byo-check` | Automated BYO Prometheus & Alertmanager integration verification | --prometheus <URL>, --alertmanager <URL>, --json | `da-tools byo-check --help` |
 | `federation-check` | Multi-cluster Federation integration verification | --prometheus <URL>, --edge-urls <URLS>, --json | `da-tools federation-check --help` |
-| `fed-key` | Generate / rotate the federation JWT signing keypair (ADR-020 §Token): private-key Secret manifest + public JWKS | --rotate, --existing-jwks <FILE>, --jwks-out <FILE>, --namespace <NS> | `da-tools fed-key --help` |
+| `fed-key` | Generate / rotate the federation JWT signing keypair (ADR-404 §Token): private-key Secret manifest + public JWKS | --rotate, --existing-jwks <FILE>, --jwks-out <FILE>, --namespace <NS> | `da-tools fed-key --help` |
 | `grafana-import` | Grafana Dashboard import via ConfigMap sidecar auto-mount | --dashboard <FILE>, --dashboard-dir <DIR>, --name <NAME> | `da-tools grafana-import --help` |
 | `alert-quality` | Alert quality scoring: Noise / Stale / Latency, 3 grades, CI gate | --prometheus <URL>, --tenant <NAME>, --ci --min-score <N> | `da-tools alert-quality --help` |
 | `alert-correlate` | Alert correlation analysis: time-window clustering + root cause inference | --prometheus <URL>, --input <FILE>, --window <MIN>, --min-score <N> | `da-tools alert-correlate --help` |
@@ -36,7 +36,7 @@ da-tools command quick reference. Full docs at [cli-reference.en.md](cli-referen
 | `evaluate-policy` | Policy-as-Code evaluation: declarative DSL policy checks | --config-dir <PATH>, --policy <FILE>, --ci | `da-tools evaluate-policy --help` |
 | `generate-routes` | Generate Alertmanager route + receiver + inhibit from tenant YAML | --config-dir <PATH>, --output <FILE>, --output-configmap | `da-tools generate-routes --help` |
 | `patch-config` | Edit one threshold in a local conf.d, with preview (--diff) or a direct write; no cluster access | --config-dir <conf.d>, --diff, --json | `da-tools patch-config --help` |
-| `generator-service` | Generator container service: judge conf.d writes over a Unix socket (ADR-036 §3) | --socket <PATH>, --repo <DIR>, --config-subdir <PATH>, --work-dir <DIR>, --policy <FILE> | `da-tools generator-service --help` |
+| `generator-service` | Generator container service: judge conf.d writes over a Unix socket (ADR-203 §3) | --socket <PATH>, --repo <DIR>, --config-subdir <PATH>, --work-dir <DIR>, --policy <FILE> | `da-tools generator-service --help` |
 | `scaffold` | Generate new tenant config (interactive or non-interactive) | --non-interactive, --tenant <NAME>, --db <LIST> | `da-tools scaffold --help` |
 | `migrate` | Migrate one tenant's legacy Prometheus rules verbatim into migrated rules (tenant isolation injected) | --tenant <ID>, --owner <OWNER>, --expiry <YYYY-MM-DD>, -o <DIR>, --dry-run | `da-tools migrate --help` |
 | `validate-config` | One-stop config validation: YAML, schema, routing, policy, version | --config-dir <PATH>, --policy <FILE>, --json | `da-tools validate-config --help` |
@@ -50,8 +50,8 @@ da-tools command quick reference. Full docs at [cli-reference.en.md](cli-referen
 | `test-notification` | Multi-channel notification connectivity testing | --config-dir <PATH>, --tenant <NAME>, --dry-run, --ci | `da-tools test-notification --help` |
 | `threshold-recommend` | Threshold recommendation engine (historical P50/P95/P99) | --config-dir <PATH>, --prometheus <URL>, --lookback, --json | `da-tools threshold-recommend --help` |
 | `threshold-govern` | Threshold governance report: recommend→gate→list rotten thresholds (read-only, writes nothing; #656) | --config-dir <PATH>, --prometheus <URL>, --min-delta-pct, --json | `da-tools threshold-govern --help` |
-| `explain-route` | Routing merge pipeline debugger: four-layer expansion + profile (ADR-007) | --config-dir <PATH>, --tenant <NAME>, --show-profile-expansion, --trace, --alertname <NAME>, --severity <LEVEL>, --label <KEY=VALUE>, --base-config <PATH>, --json | `da-tools explain-route --help` |
-| `explain-keys` | Per key: source, readers, verdict and what a disable does; --assert checks it (ADR-038) | --config-dir <PATH>, --tenant <NAME>, --at <RFC3339>, --assert <FILE>, --json, --da-guard-binary <PATH>, --timeout <SECONDS> | `da-tools explain-keys --help` |
+| `explain-route` | Routing merge pipeline debugger: four-layer expansion + profile (ADR-104) | --config-dir <PATH>, --tenant <NAME>, --show-profile-expansion, --trace, --alertname <NAME>, --severity <LEVEL>, --label <KEY=VALUE>, --base-config <PATH>, --json | `da-tools explain-route --help` |
+| `explain-keys` | Per key: source, readers, verdict and what a disable does; --assert checks it (ADR-205) | --config-dir <PATH>, --tenant <NAME>, --at <RFC3339>, --assert <FILE>, --json, --da-guard-binary <PATH>, --timeout <SECONDS> | `da-tools explain-keys --help` |
 | `init` | Project skeleton generation (CI/CD + conf.d + Kustomize overlays) | --ci <PLATFORM>, --tenants <LIST>, --non-interactive, --dry-run | `da-tools init --help` |
 | `config-history` | Config snapshot & history tracking (snapshot / log / show / diff) | --config-dir <PATH>, -m <MSG>, --limit <N> | `da-tools config-history --help` |
 | `gitops-check` | Local conf.d structure check | local --dir <PATH> | `da-tools gitops-check --help` |
@@ -68,7 +68,7 @@ da-tools command quick reference. Full docs at [cli-reference.en.md](cli-referen
 | `guard` | Dangling Defaults Guard (v2.8.0); shells out to the `da-guard` Go binary to validate conf.d/ schema + cardinality (routing: `generate-routes`; exit 4 when the tree has routing) | defaults-impact subcommand + --config-dir <PATH>, --scope, --required-fields, --cardinality-limit, --format md\|json | `da-tools guard --help` |
 | `parser` | PromRule parser (v2.8.0); shells out to the `da-parser` Go binary for PrometheusRule YAML parsing + dialect / VM-only / strict-PromQL portability classification | import\|allowlist subcommands + --input, --output, --validate-strict-prom, --fail-on-non-portable, --fail-on-ambiguous | `da-tools parser --help` |
 | `tenant-verify` | Print tenant effective config + merged_hash (v2.8.0; incremental migration playbook rollback checklist item 6) | <tenant-id>, --conf-d <PATH>, --expect-merged-hash <H>, --all, --json | `da-tools tenant-verify --help` |
-| `compile-custom-alerts` | Compile a conf.d's `_custom_alerts` into a rule pack (ADR-024 §3; see [compile-custom-alerts](cli-reference.en.md#compile-custom-alerts)) | --config-dir <DIR>, --out <FILE>, --check, --allow-empty | `da-tools compile-custom-alerts --help` |
+| `compile-custom-alerts` | Compile a conf.d's `_custom_alerts` into a rule pack (ADR-105 §3; see [compile-custom-alerts](cli-reference.en.md#compile-custom-alerts)) | --config-dir <DIR>, --out <FILE>, --check, --allow-empty | `da-tools compile-custom-alerts --help` |
 
 ## Quick Tips
 

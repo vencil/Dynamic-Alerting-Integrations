@@ -1,4 +1,4 @@
-"""Reference validation (ADR-030): every library's outcome, pinned whole (#1182).
+"""Reference validation (ADR-109): every library's outcome, pinned whole (#1182).
 
 Each waveform library under ``tests/rulepacks/reference-validation/`` is
 injected into a real vmsingle and its engine's candidate rules replayed over
