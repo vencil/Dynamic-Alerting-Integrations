@@ -287,7 +287,8 @@ func globDeclared(t *testing.T, root string, patterns ...string) []string {
 
 func TestRulePackExporterContract(t *testing.T) {
 	root := findRepoRoot(t)
-	packs := globDeclared(t, root, "rule-packs/rule-pack-*.yaml", "rule-packs/rule-pack-*.yml")
+	packs := globDeclared(t, root, "rule-packs/rule-pack-*.yaml", "rule-packs/rule-pack-*.yml",
+		"rule-packs/recipes/examples/rule-pack-*.yaml", "rule-packs/recipes/examples/rule-pack-*.yml")
 
 	packCount := 0
 	thresholdSelectorCount := 0
@@ -498,7 +499,8 @@ const minThresholdRecords = 50
 // dozens of legit records).
 func TestThresholdRecordsAreConsumed(t *testing.T) {
 	root := findRepoRoot(t)
-	packs := globDeclared(t, root, "rule-packs/rule-pack-*.yaml", "rule-packs/rule-pack-*.yml")
+	packs := globDeclared(t, root, "rule-packs/rule-pack-*.yaml", "rule-packs/rule-pack-*.yml",
+		"rule-packs/recipes/examples/rule-pack-*.yaml", "rule-packs/recipes/examples/rule-pack-*.yml")
 
 	recordCount := 0
 	for _, packPath := range packs {

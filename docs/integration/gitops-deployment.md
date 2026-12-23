@@ -108,6 +108,7 @@ GitOps sync 需要將 `conf.d/` 目錄轉為 K8s ConfigMap。
 make configmap-assemble CONFDIR=/path/to/your/conf.d DA_GUARD_BINARY=/path/to/da-guard
 # 產出: .build/threshold-config/configmaps.yaml（不可變的 ConfigMap 切片）
 #       .build/threshold-config/values.yaml   （列出那些切片的 helm values）
+#       .build/threshold-config/custom-alert-rules.yaml（自訂告警的規則 ConfigMap）
 ```
 
 這個 target 跑的是 `da-guard confd-split`（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)）：用 exporter 自己的讀法讀整棵樹，寫成多個 `immutable: true`、每個不超過 512 KiB 的 ConfigMap，另寫一份列出這些名稱的 helm values（`thresholdConfig.configMaps`）。一棵只有下面這個 `t1.yaml` 的樹：
@@ -123,7 +124,7 @@ tenants:
 
 ```text
 $ make configmap-assemble CONFDIR=tenants/conf.d
-{"configmaps":["threshold-config-dad84ec911"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml"}
+{"configmaps":["threshold-config-dad84ec911"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml","rules":".build/threshold-config/custom-alert-rules.yaml"}
 ```
 
 ```yaml
@@ -132,6 +133,8 @@ thresholdConfig:
   configMaps:
     - "threshold-config-dad84ec911"
 ```
+
+`custom-alert-rules.yaml` 是同一棵樹的 `_custom_alerts` 編譯出的規則（[ADR-105](../adr/105-custom-alert-engine.md)），裝在 ConfigMap `prometheus-rules-custom-alerts` 裡。exporter 只送閾值，Prometheus 載入這些規則後自訂告警才會響，所以兩者由同一次讀取產出、一起套用。這個 ConfigMap 名稱固定、可以更新；樹裡沒有自訂告警時內容是空的規則，套用後會清掉先前的規則。exporter 不送出的條目不產生規則，在 stderr 點名，不擋下這次輸出；規則超過 1 MiB 時拒絕（結束碼 1）。`k8s/03-monitoring/deployment-prometheus.yaml` 已掛載它；自己的 Prometheus 要自行掛載。直接呼叫 `da-guard confd-split` 時要帶 `--custom-alert-rules configmap`，預設不產出。
 
 每個切片的名稱是 `threshold-config-<內容雜湊>`，帶 label `dynamic-alerting.io/config-shard: threshold-config` 與下列 annotation：
 
@@ -169,7 +172,7 @@ steps:
   - run: make da-guard-build
   # ⛔ CONFDIR 指向你自己 config repo 的 conf.d/，不是預設那棵範例樹
   - run: make configmap-assemble CONFDIR=tenants/conf.d DA_GUARD_BINARY=$PWD/.build/da-guard
-  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml
+  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
   - run: helm get values threshold-exporter -n monitoring -o yaml > current.yaml
   - run: >-
       helm upgrade threshold-exporter helm/threshold-exporter -n monitoring
@@ -186,6 +189,8 @@ steps:
 | 同一個租戶 id 出現在兩個檔 | 1 | exporter 對整棵 dir 是 hard reject，**每一個**租戶都會失去告警。判定用的就是 exporter 自己的讀樹結果 |
 | 檔名或路徑做不成 ConfigMap key | 1 | 子目錄的檔以「相對路徑、`/` 寫成 `..`」當 key 出貨（見下方），exporter 再把 key 解碼回路徑；解不回唯一路徑的 key 會讓線上讀到另一棵樹。`db b.yaml` 這種**永遠**不可能成為合法 key（k8s `IsConfigMapKey`），只能改名 |
 | 單一檔案超過 512 KiB | 1 | 一個切片最多 512 KiB，沒有任何切法能裝下它；把檔拆開，或把重複的部分移進 `_defaults.yaml` |
+| `/metrics` 收集不了的樹（例如同一個鍵同時寫 `70:critical` 與 `_critical`） | 1 | exporter 對這棵樹回 500，誰的閾值都送不出去。只在產出自訂告警規則時判定；判定含 `expires:`，所以同一棵樹到期後可能轉為可出貨 |
+| 自訂告警規則超過 1 MiB | 1 | 一個 ConfigMap 裝不下。規則依「形狀」（recipe、指標、選擇器、`window`、`for`）計，不依租戶計，每個約 3 KB，約 340 個形狀到頂。合併只差參數的告警；仍放不下時以 `CUSTOM_ALERT_RULES=none make configmap-assemble` 只產出切片，規則改用 `da-tools compile-custom-alerts` 寫成檔案載入 |
 | 目錄裡沒有任何設定檔 | 1 | 「組出零個租戶」與「平台真的沒有租戶」無法區分，通常是 `CONFDIR` 指錯（只有 `_defaults.yaml` 的樹可以） |
 
 ⛔ **退出碼要看你呼叫的是哪一層。** `da-guard confd-split` 回 `0 = 寫出`、`1 = 這棵樹不能出貨`、`2 = 呼叫端錯誤或樹沒有整棵讀到`；make 呼叫的 script 另外對範例樹回 1。但 **`make` 對任何 recipe 失敗一律 exit 2**，所以經由 `make configmap-assemble` 跑時這個區分**在 make 這一層整個塌掉**——CI 要那個區分就直接呼叫 `da-tools guard confd-split`（或 `bash scripts/ops/configmap_assemble.sh <conf.d> <out-dir>`）。
@@ -194,7 +199,7 @@ steps:
 
 - **子目錄的檔以路徑編碼的 key 出貨**（[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）：ConfigMap 的 key 是平的、不能含 `/`，所以 `CONFDIR` 子目錄裡 exporter 會讀的檔（子目錄租戶、子目錄 `_defaults.yaml`，以及只有路由產生器讀的子目錄檔）以相對路徑當 key，`/` 寫成 `..`：`finance/us/_defaults.yaml` 的 key 是 `finance..us.._defaults.yaml`，另加標記 key `.da-confd-encoding`（內容 `path-v1`，在第一個切片裡）。**這樣的 ConfigMap 由 exporter 解碼**：chart 值 `thresholdConfig.pathEncoded` 預設開啟（exporter 帶 `-config-decode-dir`，把掛載點複製進 emptyDir——帶標記就解碼、沒有就原樣——再載入，繼承與熱重載和直接讀那棵樹相同）。⚠️ 把它關掉的 exporter 遇到帶標記的掛載會具名拒收、繼續服務上一份設定（告警 `ConfigScanFailing`，`reason="encoded_mount"`；解碼本身失敗則是 `reason="mount_decode"`）；chart 的 config-validation CronJob 也會先解碼再驗證。平的 `CONFDIR` 組出來的切片沒有標記。`.` 開頭的目錄 exporter 不讀，也不出貨。`make sharded-assemble` 的輸出是一個目錄（不是 ConfigMap）：來源的子目錄檔放在相同的相對路徑，要部署成 ConfigMap 時再對它跑 `make configmap-assemble`。`da-tools init --deploy kustomize` 產生的 kustomize base 提交的就是這一步的輸出（`kustomize/base/rendered/`），子目錄檔照樣以它的 key 進切片。
 - **副檔名大小寫與 exporter 一致**：`DB-A.YAML`、`db-b.YML` 這類載體**會**出貨。⚠️ 連帶效果：如果你同時有 `db-a.yaml` 與 `DB-A.YAML` 且兩者宣告同一個租戶，這一步會擋下來。
-- **這一步失敗時不會刪掉舊產物**：`.build/threshold-config/` 裡若是前一次跑出來的兩個檔，它們會**原封不動留著**。⛔ 所以套用那一步一定要接在 assemble **成功**之後——非 fail-fast 的 pipeline 會把**舊**設定推上去。兩個檔都以暫存檔加改名原子取代，寫出來是 `0600`；`configmaps.yaml` 先寫，所以成功的一次不會留下列出 manifest 裡沒有的名稱的 `values.yaml`。⚠️ `values.yaml` 寫入失敗時（結束碼 2，訊息說 manifest 已寫入），舊的 `values.yaml` 還在、列的是舊名稱，不要拿它部署。
+- **這一步失敗時不會刪掉舊產物**：`.build/threshold-config/` 裡若是前一次跑出來的檔案，它們會**原封不動留著**。⛔ 所以套用那一步一定要接在 assemble **成功**之後——非 fail-fast 的 pipeline 會把**舊**設定推上去。每個檔都以暫存檔加改名原子取代，寫出來是 `0600`；`configmaps.yaml` 先寫，所以成功的一次不會留下列出 manifest 裡沒有的名稱的 `values.yaml`。⚠️ `values.yaml` 寫入失敗時（結束碼 2，訊息列出已寫入的檔：切片，以及自訂告警規則），舊的 `values.yaml` 還在、列的是舊名稱，不要拿它部署。
 - **⛔ 切片只支援 server-side apply**（[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）：`kubectl apply --server-side --force-conflicts`，不是 `kubectl apply -f`。client-side apply 會把**整個物件**寫進 `kubectl.kubernetes.io/last-applied-configuration` 這個 annotation，而 k8s 對一個物件的 annotation 總量上限是 **256 KiB**——切片上限的一半，超過時回 `metadata.annotations: Too long`、**不點名任何檔**。為此每個切片的 `argocd.argoproj.io/sync-options` annotation 含 `ServerSideApply=true`，Argo CD 對這些物件就走 server-side，不必改 Application 的 sync options。`da-tools init` 產生的 pipeline 不論 `--deploy helm` 或 `--deploy kustomize` 都以同一條指令套用（kustomize 是 `kustomize build kustomize/overlays/prod` 的輸出）。`--force-conflicts` 讓 git 照舊蓋過其他管理者改的欄位。
 - **`da-tools init` 產生的管線都以切片部署**（與 portal 精靈的 GitHub 預覽）：`--deploy helm` 在 apply 階段跑 `confd-split`（見 [GitOps CI 整合 §3.2](../scenarios/gitops-ci-integration.md#32-helm)）；`--deploy kustomize` 把切好的結果提交進 `kustomize/base/rendered/`，CI 重切比對、apply 套用提交的那份（同一頁 §3.1），GitOps 控制器同步的就是 review 看過的內容；namespace 與名稱前綴寫在 init 輸出目錄的 `da-render.yaml`，hook、CI 與 apply 都以 `--render-config` 讀它，輸出目錄是 da-guard 定義的固定慣例 `kustomize/base/rendered/`；apply 以 `-n` 帶該 namespace，並先對全部物件做 server-side dry-run，namespace 不符就什麼都不套用（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)）。Vector 的 log-projection 經 exporter chart 的索引讀切片：在 `helm/threshold-exporter` 開 `logProjectionReader.enabled` 並設 `logProjectionReader.namespace`（vector release 的 namespace）。
 - **舊切片由垃圾回收移除**：exporter chart（`shardOwner.enabled`，預設開）把每片掛在掛載它的 ReplicaSet 下，最後一個這樣的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit` 清掉時切片跟著消失。保留多久（與 `helm rollback` 的 release 歷史不同）、刪除或重建 Deployment 時怎麼處理切片、哪些切片不會被回收，以及怎麼安全地手動清理，見 [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md) §決策 第 7 點與「後果與已知限制」。

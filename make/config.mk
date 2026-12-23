@@ -31,13 +31,13 @@ ASSEMBLER_OUTDIR := .build/assembler-config-dir
 # of handing --render-cr an empty string. The help line names the same path
 # (tests/ops/test_assemble_config_dir.py::TestAssemblerRenderDefaultCr).
 CR ?= k8s/crd/examples/example-thresholdconfig.yaml
-# Where configmap-assemble writes configmaps.yaml and values.yaml. Exported
+# Where configmap-assemble writes its three files. Exported
 # for the same reason as CONFDIR: the recipe reads it as a shell variable.
 CONFIGMAP_OUTDIR := .build/threshold-config
 export CONFIGMAP_OUTDIR
 
 .PHONY: configmap-assemble
-configmap-assemble: ## 從 conf.d/ 產生 ADR-207 的不可變 ConfigMap 切片與 helm values 片段（.build/threshold-config/configmaps.yaml、values.yaml；使用: make configmap-assemble CONFDIR=/path/to/your/conf.d；產生器是 da-guard confd-split，DA_GUARD_BINARY 未設且 PATH 上沒有時從本 checkout 建；輸出目錄可用 CONFIGMAP_OUTDIR= 改）
+configmap-assemble: ## 從 conf.d/ 產生 ADR-207 的不可變 ConfigMap 切片、helm values 片段與自訂告警規則（.build/threshold-config/configmaps.yaml、values.yaml、custom-alert-rules.yaml；使用: make configmap-assemble CONFDIR=/path/to/your/conf.d；產生器是 da-guard confd-split，DA_GUARD_BINARY 未設且 PATH 上沒有時從本 checkout 建；輸出目錄可用 CONFIGMAP_OUTDIR= 改）
 	@# ⛔ Selection, refusals and quoting live in da-guard confd-split; the
 	@# shell never touches a file name here, and make pastes no value into
 	@# this command (CONFDIR is read as the exported shell variable). The

@@ -1,0 +1,20 @@
+# Example tenant: a MariaDB service. One alert that pages and one kept
+# silent (`mode: silent`: it fires for dashboards, nobody is notified).
+tenants:
+  shop-b:
+    _custom_alerts:
+      - recipe: threshold
+        name: mariadb_conns_high
+        metric: mysql_global_status_threads_connected
+        op: ">"
+        window: 5m
+        threshold: "150:warning"
+        mode: page
+
+      - recipe: rate
+        name: mariadb_slow_query_rate
+        metric: mysql_global_status_slow_queries
+        op: ">"
+        window: 5m
+        threshold: "1:warning"
+        mode: silent

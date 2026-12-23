@@ -35,7 +35,7 @@ max_evaluation_interval: 60s  # Custom Rule Group interval 上限
 file_overrides:
   - path: rule-packs/rule-pack-custom-alerts.yaml
     require_generated_marker: true
-    policy:
+    policy: &compiled_pack
       # forecast recipe（ADR-105 §3）合法產出 predict_linear——
       # 「大範圍回溯」的 deny 理由已被編譯期緩解（lookback 平台導出、
       # cold-start 樣本 gate + 現狀 band，見 pkg/config/custom_alert_compile.go），不適用於 compiled pack。
@@ -46,3 +46,7 @@ file_overrides:
         - quantile_over_time
       # 下一行的值由 scripts/tools/dx/gen_recipe_contract.py 依 recipe 契約寫入，勿手改。
       max_range_duration: 96h   # forecast lookback 上限 = max(lookback_factor·最大 horizon, lookback_floor)
+  # 本 repo 的編譯範例（compile_custom_alerts --check 守 drift）；豁免與上一筆同一份。
+  - path: rule-packs/recipes/examples/rule-pack-custom-alerts.yaml
+    require_generated_marker: true
+    policy: *compiled_pack

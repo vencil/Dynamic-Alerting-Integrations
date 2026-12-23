@@ -263,6 +263,10 @@ _NOT_PROBED: dict[str, str] = {
                                             "Prometheus configs and Prometheus rule files "
                                             "through da-crdecode / da-read (ADR-203 §12)"),
     "ops/generate_rule_pack_split.py": _PROSE_ONLY + "; reads rule packs",
+    "dx/generate_byo_rulepack_table.py": _PROSE_ONLY + "; reads the Prometheus Deployment's mounts",
+    "dx/generate_rule_pack_readme.py": _PROSE_ONLY + "; reads rule packs and the pack catalog",
+    "lint/check_configmap_mount_completeness.py": (_PROSE_ONLY + "; reads the rule ConfigMaps and "
+                                                   "the Prometheus Deployment"),
     "_lib_metric_sources.py": _PROSE_ONLY + ("; the metric family → source table and "
                                              "operator-generate's portability derivation "
                                              "(#1595 D1b): reads PromQL strings handed to it"),

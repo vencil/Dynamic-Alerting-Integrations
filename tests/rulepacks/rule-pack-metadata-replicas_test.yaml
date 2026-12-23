@@ -29,7 +29,7 @@
 # promtool 上第二條斷言（不帶 metadata label）失敗。
 rule_files:
   - ../../rule-packs/rule-pack-clickhouse.yaml
-  - ../../rule-packs/rule-pack-custom-alerts.yaml
+  - ../../rule-packs/recipes/examples/rule-pack-custom-alerts.yaml
   - ../../rule-packs/rule-pack-db2.yaml
   - ../../rule-packs/rule-pack-elasticsearch.yaml
   - ../../rule-packs/rule-pack-jvm.yaml

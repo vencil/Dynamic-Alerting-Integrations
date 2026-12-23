@@ -161,8 +161,8 @@ spec:
         # required: true 的 liveness／operational／platform）刻意不設 optional：
         # 它們缺席時 Pod 起不來，而不是靜默少掉 Silent Mode 與 exporter 存活告警
         # （check_configmap_mount_completeness.py 守住）。
-        # 自訂規則包 (configmap-rules-custom-*.yaml) 與 migrate-rule 的
-        # migrated 規則不在這裡掛載：由客戶自己的 Prometheus 載入（ADR-403、#4226）。
+        # migrate-rule 的 migrated 規則不在這裡掛載：由客戶自己的 Prometheus
+        # 載入（ADR-403、#4226）。
         # ============================================================
         - name: rules
           projected:
@@ -294,5 +294,13 @@ spec:
                   items:
                     - key: operational-alert.yml
                       path: operational-alert.yml
+              # 自訂告警的規則：由部署者自己的 conf.d 編譯（make configmap-assemble 的
+              # custom-alert-rules.yaml），不在本目錄裡，所以是 optional。
+              - configMap:
+                  name: prometheus-rules-custom-alerts
+                  optional: true
+                  items:
+                    - key: custom-alerts.yml
+                      path: custom-alerts.yml
         - name: data
           emptyDir: {}

@@ -933,15 +933,16 @@ def scaffold_packs(doc: dict, catalog: Optional[dict] = None) -> dict:
 def shipped_rule_groups(root: Optional[str] = None) -> "tuple[frozenset[str], frozenset[str]]":
     """(every ``metric_group`` label an alert of the shipped rule packs
     carries, every rule group name of them), read from the rule packs of the
-    checkout at *root* (default: this one) — ``_lib_consumer_read.RULE_PACKS``,
-    compiled packs included — as Prometheus' rule loader reads them
+    checkout at *root* (default: this one) and of the compiled custom-alerts
+    example, whose groups every deployment's own compile carries
+    (``_lib_consumer_read.source_and_example_packs``) — as Prometheus' rule loader reads them
     (``da-read prometheus-rules``, ADR-203 §12). The custom-alert compiler's
     templated ``slo_{{…}}`` group is left out (no route can name it). Raises
     ValueError when *root* holds no rule pack: an empty answer would render
     as "no group ships". Repo-only: the generated module carries the answer
     into the image."""
     base = root or _repo_path_or_raise(_REPO_ROOT, "rule-packs/")
-    files = _lib_consumer_read.RULE_PACKS.files_under(base)
+    files = _lib_consumer_read.source_and_example_packs(base)
     if not files:
         raise ValueError(f"no rule pack under {base}: the shipped rule groups "
                          "cannot be read")

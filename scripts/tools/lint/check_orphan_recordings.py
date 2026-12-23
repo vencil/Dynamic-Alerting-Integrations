@@ -10,8 +10,8 @@ tracks their per-record disposition (rewire vs delete). This gate freezes the
 count: NEW orphans fail loud at commit time.
 
 WHAT THIS CHECKS: the set of `record:` names defined across the two rule
-trees (T1 `rule-packs/rule-pack-*.yaml` incl. custom-alerts; T2
-`k8s/03-monitoring/configmap-rules-*.yaml` with ConfigMap `data` values
+trees (T1 `rule-packs/rule-pack-*.yaml` and the compiled
+custom-alerts example; T2 `k8s/03-monitoring/configmap-rules-*.yaml` with ConfigMap `data` values
 re-parsed as YAML — the platform pack is T2-only) must each be consumed by at
 least one of:
   - another alert/recording expr in either tree (self-reference not counted);
@@ -88,7 +88,6 @@ EXEMPT_ORPHANS: dict[str, str] = {
 # #3471: the two trees are the rule-source declaration's entries — their
 # directories and which files there are rule files (.yaml|yml; an undeclared
 # YAML there is named, `SourcesUnlisted`) — not globs of this lint's own.
-T1_SOURCE = _lib_consumer_read.RULE_PACKS
 T2_SOURCE = _lib_consumer_read.CONFIGMAP_RULES
 DASHBOARD_DIRS = ("k8s/03-monitoring",)
 EXTRA_DASHBOARDS = ("try-local/grafana/dashboards/trylocal-home.json",)
@@ -157,7 +156,7 @@ def _rule_files(root: Path) -> list:
     ConfigMap's outer layer the way kubectl reads it) — once per root. A
     rule file the loader refuses raises `RuleFilesRefused` naming it."""
     if root not in _RULE_FILES:
-        t1_files = T1_SOURCE.files_under(root)
+        t1_files = _lib_consumer_read.source_and_example_packs(root)
         t1 = list(zip((f.name for f in t1_files),
                       _lib_consumer_read.prometheus_rule_file_results(t1_files)))
         t2 = [(f"{Path(rf.manifest).name}#{rf.key}", rf)

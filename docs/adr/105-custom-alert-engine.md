@@ -51,20 +51,20 @@ threshold-exporter 送出的閾值序列：
 user_threshold{component="custom",metric="mysql_global_status_threads_connected",mode="page",name="mariadb_conns_high",recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m",severity="warning",tenant="db-b"} 150
 ```
 
-`make custom-alerts-compile` 從同一份 conf.d 產生的告警規則（節錄）：
+編譯器為這個形狀產生的告警規則（節錄；`make configmap-assemble` 對部署的 conf.d 產出同樣的規則）：
 
-```yaml {.quote src="rule-packs/rule-pack-custom-alerts.yaml"}
-  - alert: Custom_threshold__mysql_global_status_threads_connected__gt__w5m__for1m
-    expr: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
-    for: 1m
-    labels:
-      severity: warning
-      maintenance: mute
-      alert_source: tenant
-      tenant: '{{ $labels.tenant }}'
-      recipe: threshold
-      component: custom
-      mode: '{{ $labels.mode }}'
+```yaml {.quote src="rule-packs/recipes/examples/rule-pack-custom-alerts.yaml"}
+      - alert: Custom_threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+        expr: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
+        for: 1m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: '{{ $labels.tenant }}'
+          recipe: threshold
+          component: custom
+          mode: '{{ $labels.mode }}'
 ```
 
 `recipe_id` 是這條告警的 **shape**（形狀）的識別，由 recipe、metric、運算子、窗口、`for`（條件要持續多久才觸發）等組成。宣告同一個 shape 的租戶共用這條規則，閾值不在 shape 裡。
@@ -226,7 +226,7 @@ SLO（服務水準目標）burn rate 是錯誤預算的消耗速度：1 代表�
 
 ## 後果與已知限制
 
-- ⚠️ **編出的規則要由部署者載入 Prometheus。** repo 的參考部署沒有掛載自訂告警規則包；沒載入時閾值照送、規則不存在，告警永遠不觸發；編譯的來源不是 exporter 實際載入的 conf.d 時，shape 對不上，結果相同。這兩種情況持續 15 分鐘，平台 pack 的 `CustomAlertRulesNotLoaded` 會觸發，指出缺哪個 shape 的哪個嚴重度。它只看評估它的那個 Prometheus：規則拆到各叢集時（[ADR-401](401-multi-cluster-deployment.md)），邊緣漏載入不會被它發現；錄製規則與告警規則分成兩個檔時，只載入前者也不會。
+- ⚠️ **編出的規則要由部署者載入 Prometheus。** `make configmap-assemble`（`da-guard confd-split --custom-alert-rules configmap`）把規則與設定從同一棵 conf.d 一起產出，參考部署已掛載這個 ConfigMap；自己的 Prometheus 要自行掛載。沒載入時閾值照送、規則不存在，告警永遠不觸發；編譯的來源不是 exporter 實際載入的 conf.d 時，shape 對不上，結果相同。這兩種情況持續 15 分鐘，平台 pack 的 `CustomAlertRulesNotLoaded` 會觸發，指出缺哪個 shape 的哪個嚴重度。它只看評估它的那個 Prometheus：規則拆到各叢集時（[ADR-401](401-multi-cluster-deployment.md)），邊緣漏載入不會被它發現；錄製規則與告警規則分成兩個檔時，只載入前者也不會。
 - **改 `mode` 或 `name` 時，那一條告警會短暫暫停。** 這兩個值是告警的標籤，exporter 的幾個副本要送出一致的值，規則才採用。正常約一兩分鐘；有副本卡在舊設定時會一直暫停，`CustomAlertReplicasDisagree` 在不一致持續 10 分鐘後觸發（見 [VictoriaMetrics 整合](../integration/victoriametrics-integration.md) 的 3.1 節）。
 - **同一個租戶、同一個 shape、同一個嚴重度只能有一條。** 重複時 exporter 只送第一條。
 

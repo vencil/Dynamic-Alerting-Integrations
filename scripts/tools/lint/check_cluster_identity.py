@@ -389,7 +389,7 @@ def judge(node: dict, records: "dict[str, str]", found: "list[tuple[str, str]]")
 def _rules(root: Path) -> "list[tuple[str, str, str, str, bool]]":
     """Every rule of the rule-pack tree: (file, group, name, expr, is a
     recording rule), in file order."""
-    files = _lib_consumer_read.RULE_PACKS.files_under(root)
+    files = _lib_consumer_read.source_and_example_packs(root)
     results = _lib_consumer_read.prometheus_rule_file_results(files)
     _lib_consumer_read.require_read(results)
     out = []
@@ -501,7 +501,7 @@ def declarations(root: "Path | None" = None) -> "tuple[dict[tuple[str, int], Cou
     what the rule loader returns."""
     declared: "dict[tuple[str, int], Counter]" = {}
     malformed: "list[str]" = []
-    for path in _lib_consumer_read.RULE_PACKS.files_under(root or PROJECT_ROOT):
+    for path in _lib_consumer_read.source_and_example_packs(root or PROJECT_ROOT):
         file, nth, pending = Path(path).name, -1, []
         for n, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), 1):
             if _DECLARATION_START.match(line):

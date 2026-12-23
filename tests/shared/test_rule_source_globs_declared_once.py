@@ -260,7 +260,7 @@ def _stray_repo(tmp_path):
     import shutil
     for source in cr.RULE_SOURCES:
         shutil.copytree(REPO / source.directory, tmp_path / source.directory,
-                        ignore=shutil.ignore_patterns("README*", "*.md"))
+                        ignore=shutil.ignore_patterns("README*", "*.md"), dirs_exist_ok=True)
     (tmp_path / cr.RULE_PACKS.directory / "stray.yaml").write_text("x: 1\n", encoding="utf-8")
     return tmp_path
 
@@ -431,7 +431,7 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
      "packs.<p>.rule_pack_file) names each pack's own source file, one per pack"),
     ("scripts/tools/dx/_recipe_preview.py", r"rule-pack-custom-alerts\.yaml",
      "the one generated custom-alerts pack, by name"),
-    ("scripts/tools/dx/compile_custom_alerts.py", r"rule-packs/rule-pack-custom-alerts\.yaml",
+    ("scripts/tools/dx/compile_custom_alerts.py", r"rule-packs/recipes/examples/rule-pack-custom-alerts\.yaml",
      "the file this compiler writes, by name"),
     ("scripts/tools/ops/_grar_validate.py", r"(k8s/03-monitoring/)?configmap-rules-platform\.yaml",
      "the platform rules ConfigMap (generated from the platform pack since #1595), by name; "
@@ -446,7 +446,7 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
      "pins .pint.hcl's include pattern, a file this repo's Python cannot feed"),
     ("scripts/tools/dx/generate_rule_pack_readme.py",
      r"k8s/03-monitoring/configmap-rules-((\*|mongodb)\.yaml)?|configmap-rules-\*\.yaml"
-     r"|configmap-rules-custom-alerts\.yaml|(da-)?rule-pack-",
+     r"|(da-)?rule-pack-",
      "README prose for people (the generated rule-packs/README.md)"),
     ("scripts/tools/lint/check_configmap_mount_completeness.py", r"configmap-rules-\*(\.yaml)?",
      "messages to a person"),

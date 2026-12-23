@@ -105,7 +105,7 @@ def test_the_check_reads_the_floor_instead_of_writing_its_own():
         "toolchain/prometheus-floor.env"
     )
     # Which files are rule packs comes from the one declaration (#4929 review).
-    assert "cr.RULE_PACKS.files_under(" in script
+    assert "cr.source_and_example_packs(" in script
 
 
 def test_ci_runs_the_check_in_lint_rule_packs_with_a_cache_keyed_on_the_floor():

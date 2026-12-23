@@ -39,6 +39,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	yamlv3 "gopkg.in/yaml.v3"
@@ -118,10 +119,11 @@ type splitConfigMap struct {
 
 // confdSplitOut is what confd-split prints on stdout when it wrote both files.
 type confdSplitOut struct {
-	ConfigMaps []string `json:"configmaps"` // shard names, in order
-	Files      int      `json:"files"`      // config files shipped
-	Manifest   string   `json:"manifest"`   // path written
-	Values     string   `json:"values"`     // path written
+	ConfigMaps []string `json:"configmaps"`      // shard names, in order
+	Files      int      `json:"files"`           // config files shipped
+	Manifest   string   `json:"manifest"`        // path written
+	Values     string   `json:"values"`          // path written
+	Rules      string   `json:"rules,omitempty"` // path written (--custom-alert-rules)
 }
 
 // isShardBoundary reports whether a group of keys ends after key.
@@ -550,7 +552,7 @@ func writeFileAtomic(p string, b []byte) error {
 	return atomicfile.WriteFile(p, b, 0o600, "."+filepath.Base(p)+".tmp-")
 }
 
-// writeSplitFile is the write runConfdSplit puts each of its two files
+// writeSplitFile is the write runConfdSplit puts each of its files
 // with: writeFileAtomic outside tests. A test that makes a write fail sets
 // it and resets it to writeFileAtomic in t.Cleanup; set only by
 // non-parallel tests.
@@ -568,6 +570,8 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 	outDirFlag := flags.String("out-dir", "", "directory to write "+splitManifestFile+" and "+splitValuesFile+" to (required without --render-config)")
 	prefixFlag := flags.String("name", defaultSplitName, "shard name prefix, also the "+shardLabel+" label value")
 	namespaceFlag := flags.String("namespace", defaultSplitNamespace, "namespace of the ConfigMaps")
+	rulesFlag := flags.String(customAlertRulesFlag, customAlertRulesNone, "also write the tree's custom-alert rules: "+
+		customAlertRulesCM+" writes the ConfigMap "+rulesConfigMapName+" to "+splitRulesFile+" (one name per namespace: a second tree split into the same namespace replaces it); "+customAlertRulesNone+" writes nothing")
 	renderConfigPath := flags.String("render-config", "", "YAML file setting "+
 		renderNamespaceKey+" and "+renderNameKey+"; the out-dir is "+renderOutDirRel+" beside it. Replaces --out-dir, --namespace and --name")
 	printKey := flags.String("print", "", "with --render-config only: print the value of one key ("+
@@ -579,7 +583,7 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		fmt.Fprintf(errOut, "Write the tree as immutable ConfigMaps of at most %d bytes each, named\n"+
 			"<name>-<content hash>, to <dir>/%s, and the helm values listing them\n"+
 			"(thresholdConfig.configMaps) to <dir>/%s (ADR-207). Prints\n"+
-			"{configmaps, files, manifest, values} on stdout.\n\n"+
+			"{configmaps, files, manifest, values, rules} on stdout (rules only when written).\n\n"+
 			"--render-config takes the namespace and the name from one file instead\n"+
 			"(exactly the keys %s, each a string), and <dir> is always %s\n"+
 			"beside that file; it cannot be combined with --out-dir, --namespace or --name.\n"+
@@ -607,7 +611,7 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		if !given["render-config"] {
 			return fail(exitCallerErr, "--print needs --render-config: it prints a value of that file")
 		}
-		for _, f := range []string{"config-dir", "out-dir", "name", "namespace"} {
+		for _, f := range []string{"config-dir", "out-dir", "name", "namespace", customAlertRulesFlag} {
 			if given[f] {
 				return fail(exitCallerErr, "--print writes nothing, so --%s has no use with it", f)
 			}
@@ -646,6 +650,10 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		outDirLabel = func() string {
 			return fmt.Sprintf("--render-config %s's out-dir %q (%s beside it)", *renderConfigPath, outDir, renderOutDirRel)
 		}
+	}
+	if *rulesFlag != customAlertRulesNone && *rulesFlag != customAlertRulesCM {
+		return fail(exitCallerErr, "--%s %q: must be %s or %s", customAlertRulesFlag, *rulesFlag,
+			customAlertRulesNone, customAlertRulesCM)
 	}
 	if *configDir == "" || outDir == "" {
 		return fail(exitCallerErr, "--config-dir and --out-dir (or --render-config) are required")
@@ -799,12 +807,24 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		names = append(names, name)
 	}
 
+	var rules []byte
+	if *rulesFlag == customAlertRulesCM {
+		if rules, err = customAlertRulesManifest(scan, *configDir, namespace, time.Now().UTC(), errOut); err != nil {
+			return fail(exitFindings, "cannot compile the custom-alert rules, so nothing was written: %v", err)
+		}
+	}
+
 	manifestPath := filepath.Join(outDir, splitManifestFile)
 	valuesPath := filepath.Join(outDir, splitValuesFile)
-	// Both targets judged before either is written: a fresh manifest beside
+	rulesPath := filepath.Join(outDir, splitRulesFile)
+	targets := []string{manifestPath, valuesPath}
+	if rules != nil {
+		targets = append(targets, rulesPath)
+	}
+	// Every target judged before any is written: a fresh manifest beside
 	// stale values (or the reverse) deploys a list that does not match the
 	// objects applied.
-	for _, p := range []string{manifestPath, valuesPath} {
+	for _, p := range targets {
 		if st, err := os.Lstat(p); err == nil && !st.Mode().IsRegular() {
 			return fail(exitCallerErr, "cannot write %s: not a regular file; check %s", p, outDirLabel())
 		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -825,13 +845,34 @@ func runConfdSplit(c *cmdCtx, args []string) int {
 		atomicfile.RemoveCreated(created)
 		return fail(exitCallerErr, "cannot write %s: %v", manifestPath, err)
 	}
+	if rules != nil {
+		if err := writeSplitFile(rulesPath, rules); err != nil {
+			atomicfile.SyncCreated(created)
+			return fail(exitCallerErr, "cannot write %s (%s was written): %v", rulesPath, manifestPath, err)
+		}
+	}
 	if err := writeSplitFile(valuesPath, []byte(valuesFragment(names))); err != nil {
 		atomicfile.SyncCreated(created)
-		return fail(exitCallerErr, "cannot write %s (%s was written): %v", valuesPath, manifestPath, err)
+		written := manifestPath
+		if rules != nil {
+			written += " and " + rulesPath
+		}
+		return fail(exitCallerErr, "cannot write %s (already written: %s): %v", valuesPath, written, err)
 	}
 	atomicfile.SyncCreated(created)
-	if err := writeJSON(stdout, confdSplitOut{ConfigMaps: names, Files: len(rels),
-		Manifest: manifestPath, Values: valuesPath}); err != nil {
+	if rules == nil {
+		// Not removed: the caller's directory. `kubectl apply -f <dir>` would
+		// ship it, so it is said.
+		if _, err := os.Lstat(rulesPath); err == nil {
+			fmt.Fprintf(errOut, "%s %s: warning: %s is from an earlier run and was not rewritten (--%s %s); do not apply it\n",
+				programName, confdSplitCmd, rulesPath, customAlertRulesFlag, customAlertRulesNone)
+		}
+	}
+	out := confdSplitOut{ConfigMaps: names, Files: len(rels), Manifest: manifestPath, Values: valuesPath}
+	if rules != nil {
+		out.Rules = rulesPath
+	}
+	if err := writeJSON(stdout, out); err != nil {
 		return fail(exitCallerErr, "stdout: %v", err)
 	}
 	return exitOK

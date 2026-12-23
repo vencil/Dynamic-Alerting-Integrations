@@ -286,7 +286,13 @@ def _fired_in_replayable_tests(alerts: dict) -> "set[str]":
 
 def test_what_the_replay_reaches(scopes):
     _records, alerts = scopes
-    cluster = {name for name, sc in alerts.items() if sc == {cci.CLUSTER}}
+    # The compiled custom-alert example is no shipped pack: what each recipe's
+    # rules do is tested on the compiler (tests/dx/test_custom_alerts_promtool.py).
+    example = {rule["alert"]
+               for path in _lib_consumer_read.COMPILED_EXAMPLES.files_under(ROOT)
+               for group in yaml.safe_load(path.read_text(encoding="utf-8"))["groups"]
+               for rule in group["rules"] if "alert" in rule}
+    cluster = {name for name, sc in alerts.items() if sc == {cci.CLUSTER}} - example
     unreached = sorted(cluster - _fired_in_replayable_tests(alerts))
     assert len(unreached) == UNREACHED_CEILING, (
         f"{len(unreached)} cluster-scoped alert(s) fire in no replayable test (ceiling "

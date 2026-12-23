@@ -97,10 +97,10 @@ def _edited_copy(tmp_path: Path, edit) -> Path:
 
 
 _DUPLICATE = (
-    "- name: custom-alerts\n  rules:\n"
-    "  - alert: Custom_threshold__canary_pipeline_heartbeat__gt__w5m__for1m\n"
-    "    expr: up{job=\"nonexistent\"} == 0\n"
-    "    labels:\n      severity: critical\n")
+    "  - name: custom-alerts\n    rules:\n"
+    "      - alert: Custom_threshold__canary_pipeline_heartbeat__gt__w5m__for1m\n"
+    "        expr: up{job=\"nonexistent\"} == 0\n"
+    "        labels:\n          severity: critical\n")
 
 
 @pytest.mark.parametrize("label,edit", [
@@ -108,10 +108,10 @@ _DUPLICATE = (
     # comparison alone (a duplicate overwrites the first in its map; group
     # fields are not in it).
     ("duplicate rule under an existing name",
-     lambda t: t.replace("- name: custom-alerts\n  rules:\n", _DUPLICATE, 1)),
+     lambda t: t.replace("  - name: custom-alerts\n    rules:\n", _DUPLICATE, 1)),
     ("group field",
-     lambda t: t.replace("- name: custom-alerts\n  rules:\n",
-                         "- name: custom-alerts\n  limit: 1\n  rules:\n", 1)),
+     lambda t: t.replace("  - name: custom-alerts\n    rules:\n",
+                         "  - name: custom-alerts\n    limit: 1\n    rules:\n", 1)),
     ("header", lambda t: t.replace("DO NOT EDIT", "edit freely", 1)),
 ])
 def test_an_edit_the_rule_comparison_does_not_key_on_is_refused(label, edit, tmp_path, monkeypatch, capsys):

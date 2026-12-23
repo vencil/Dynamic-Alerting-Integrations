@@ -228,8 +228,7 @@ def main() -> int:
     try:
         # #3471: the rule packs are the one declaration's (rule-pack-*.yaml|yml;
         # an undeclared YAML beside them is named).
-        targets: List[Path] = _lib_consumer_read.rule_pack_files(
-            repo / _lib_consumer_read.RULE_PACKS.directory)
+        targets: List[Path] = _lib_consumer_read.source_and_example_packs(repo)
         targets += [repo / f for f in EXTRA_RULE_FILES]
         found = _lib_consumer_read.rule_files_in(targets, keep_refusals=True)
     except _lib_consumer_read.ConsumerReadError as exc:

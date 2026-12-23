@@ -24,7 +24,7 @@ alert's clause mutes the alert, but only the record's keeps what happened in the
 window out of the hold, so the alert does not fire on it once the window ends
 (#5014). The writer neither adds nor removes a record's clause — it only puts
 it in the canonical spelling — and the check refuses one that a ``page`` alert
-reads. (The compiled custom-alert pack, rule-pack-custom-alerts.yaml, is the Go
+reads. (The compiled custom-alert example, rule-packs/recipes/examples/rule-pack-custom-alerts.yaml, is the Go
 compiler's output: its ``:core`` records carry the tail, its alerts do not, and
 every alert is ``mute``. It is checked here, never written.)
 
@@ -791,6 +791,8 @@ def main(argv: list[str] | None = None) -> int:
         rp_dir = require_project_root(_THIS_DIR) / _lib_consumer_read.RULE_PACKS.directory
     try:
         packs = _lib_consumer_read.tenant_rule_pack_files(rp_dir)
+        if not args.rule_packs_dir:
+            packs += _lib_consumer_read.COMPILED_EXAMPLES.files_under(rp_dir.parent)
     except _lib_consumer_read.ConsumerReadError as exc:
         print(f"ERROR: {_lib_consumer_read.error_text(exc)}", file=sys.stderr)
         return EXIT_CALLER_ERROR

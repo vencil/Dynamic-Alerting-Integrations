@@ -179,7 +179,7 @@ SOURCE_DIR_TOOLS = {"migrate_to_operator.py"}
 # ⚠️ This comment used to end "⛔ Load-bearing: without this, `compile_custom_alerts`
 # rewrites the shipped rule-pack on every CI run." That stopped being true at #1582:
 # that tool now REFUSES to write without `--out` (exit 2), so dropping its entry here
-# fails loudly instead of silently rewriting `rule-packs/rule-pack-custom-alerts.yaml`.
+# fails loudly instead of silently rewriting `rule-packs/recipes/examples/rule-pack-custom-alerts.yaml`.
 # The map is still required — it is what supplies the `--out` — and it is still the
 # right home for any tool that has NOT been through #1582, for which the original
 # sentence remains exactly true.
@@ -638,7 +638,7 @@ def _repo_anchored_artifact_digests() -> dict[str, str]:
     """Digest the artifacts a tool can reach WITHOUT cwd containment.
 
     `compile_custom_alerts` resolves its default output from ``__file__``
-    (``repo / "rule-packs/rule-pack-custom-alerts.yaml"``), so running it from a
+    (``repo / "rule-packs/recipes/examples/rule-pack-custom-alerts.yaml"``), so running it from a
     tmp cwd does NOT stop it rewriting the shipped pack — measured: it did, on
     every run, until REPO_ANCHORED_OUTPUT redirected it.
 
@@ -647,7 +647,7 @@ def _repo_anchored_artifact_digests() -> dict[str, str]:
     unrelated scratch file cannot make it fire.
     """
     out = {}
-    for rel in ("rule-packs/rule-pack-custom-alerts.yaml",):
+    for rel in ("rule-packs/recipes/examples/rule-pack-custom-alerts.yaml",):
         f = REPO_ROOT / rel
         out[rel] = hashlib.sha256(f.read_bytes()).hexdigest() if f.is_file() else "<absent>"
     return out
