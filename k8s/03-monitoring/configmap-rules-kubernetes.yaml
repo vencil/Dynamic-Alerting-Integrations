@@ -224,7 +224,12 @@ data:
     , \\\"complete\\\", \\\"\\\", \\\"\\\"\\n    )\\n  )\\n  * on(namespace, job_name,\
     \ da_cluster) group_left(owner_name)\\n  max by(namespace, job_name, owner_name,\
     \ da_cluster) (\\n    kube_job_owner{owner_kind=\\\"CronJob\\\"} and on(namespace)\
-    \ tenant:namespace_declared:info\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:job_failed:by_job\n\
+    \ tenant:namespace_declared:info\\n  )\\n)\\n\"\n  - record: namespace_job:cronjob_completion_time:max\n\
+    \    expr: \"max by(namespace, owner_name, da_cluster) (\\n  max by(namespace,\
+    \ job_name, da_cluster) (kube_job_status_completion_time)\\n  * on(namespace,\
+    \ job_name, da_cluster) group_left(owner_name)\\n  max by(namespace, job_name,\
+    \ owner_name, da_cluster) (\\n    kube_job_owner{owner_kind=\\\"CronJob\\\"} and\
+    \ on(namespace) tenant:namespace_declared:info\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:job_failed:by_job\n\
     \    expr: \"max by(tenant, job_kind, job, da_cluster) (\\n  label_replace(\\\
     n    label_replace(\\n      label_replace(\\n        (\\n          max by(namespace,\
     \ owner_name, da_cluster) (\\n            namespace_job:cronjob_start_time:max{result=\\\
@@ -238,7 +243,12 @@ data:
     owner_name\\\", \\\"$1\\\", \\\"cronjob\\\", \\\"(.+)\\\")\\n          )\\n  \
     \        > on(namespace, owner_name, da_cluster)\\n          max by(namespace,\
     \ owner_name, da_cluster) (\\n            namespace_job:cronjob_start_time:max{result=\\\
-    \"failed\\\"}\\n          )\\n        )\\n        and on(namespace) tenant:namespace_declared:info,\\\
+    \"failed\\\"}\\n          )\\n          unless on(namespace, owner_name, da_cluster)\\\
+    n          (\\n            max by(namespace, owner_name, da_cluster) (\\n    \
+    \          label_replace(kube_cronjob_status_last_successful_time, \\\"owner_name\\\
+    \", \\\"$1\\\", \\\"cronjob\\\", \\\"(.+)\\\")\\n            )\\n            <=\
+    \ on(namespace, owner_name, da_cluster)\\n            namespace_job:cronjob_completion_time:max\\\
+    n          )\\n        )\\n        and on(namespace) tenant:namespace_declared:info,\\\
     n        \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.+)\\\"\\n      ),\\\
     n      \\\"job_kind\\\", \\\"cronjob\\\", \\\"\\\", \\\"\\\"\\n    ),\\n    \\\
     \"job\\\", \\\"$1\\\", \\\"owner_name\\\", \\\"(.+)\\\"\\n  )\\n  or\\n  label_replace(\\\
@@ -911,12 +921,12 @@ data:
     \  (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for: 15m\n\
     \    labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
     \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ '{{ $value | printf \"%.0f\" }} autoscaler(s) at the maximum for 15 minutes:\
-    \ {{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q,\
+    \ '{{ $value | printf \"%.0f\" }} autoscaler(s) at the maximum: {{ range $i, $s\
+    \ := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q,\
     \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `horizontalpodautoscaler`\
     \ }}{{ if $i }}, {{ end }}{{ $s.Labels.horizontalpodautoscaler }}{{ end }}'\n\
-    \      description_zh: '{{ $value | printf \"%.0f\" }} 個自動擴充停在上限 15 分鐘：{{ range\
-    \ $i, $s := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q,\
+    \      description_zh: '{{ $value | printf \"%.0f\" }} 個自動擴充停在上限：{{ range $i,\
+    \ $s := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q,\
     \ da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `horizontalpodautoscaler`\
     \ }}{{ if $i }}, {{ end }}{{ $s.Labels.horizontalpodautoscaler }}{{ end }}'\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\

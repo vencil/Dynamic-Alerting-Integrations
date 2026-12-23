@@ -155,8 +155,8 @@ tests:
               severity: "warning"
               tenant: "h-max"
             exp_annotations:
-              description: "1 autoscaler(s) at the maximum for 15 minutes: h"
-              description_zh: "1 個自動擴充停在上限 15 分鐘：h"
+              description: "1 autoscaler(s) at the maximum: h"
+              description_zh: "1 個自動擴充停在上限：h"
               owner: ""
               platform_summary: "[] h-max: likely more load than maxReplicas can take — raise it or find what grew; if scale-down is disabled, check that"
               platform_summary_zh: "[] h-max：負載可能超過 maxReplicas 的承受範圍 — 請調高上限，或找出負載成長的原因；若停用了縮減，請先檢查該設定"

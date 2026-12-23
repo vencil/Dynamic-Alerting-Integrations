@@ -30,7 +30,8 @@ tests:
   # run is a failure. j-susp is suspended. j-solo is a Job without a CronJob that
   # failed at 30m; a day later it no longer counts. j-again's is created anew at
   # 1500m and fails again. j-hist keeps no good run: only the CronJob knows of
-  # the one at 100m.
+  # the one at 100m. j-over's runs overlap: the one that started first ended well
+  # after the later one had started, and the later one failed.
   - interval: 5m
     input_series:
       - {series: 'tenant_metadata_info{tenant="j-last"}', values: '1x2000'}
@@ -40,6 +41,7 @@ tests:
       - {series: 'tenant_metadata_info{tenant="j-solo"}', values: '1x2000'}
       - {series: 'tenant_metadata_info{tenant="j-again"}', values: '1x2000'}
       - {series: 'tenant_metadata_info{tenant="j-hist"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="j-over"}', values: '1x2000'}
       - {series: 'kube_job_status_start_time{namespace="j-last", job_name="a"}', values: '100x2000'}
       - {series: 'kube_job_owner{namespace="j-last", job_name="a", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
       - {series: 'kube_job_complete{namespace="j-last", job_name="a", condition="true"}', values: '1x2000'}
@@ -71,6 +73,14 @@ tests:
       - {series: 'kube_job_owner{namespace="j-hist", job_name="a", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
       - {series: 'kube_job_failed{namespace="j-hist", job_name="a", condition="true"}', values: '1x2000'}
       - {series: 'kube_cronjob_status_last_successful_time{namespace="j-hist", cronjob="cj"}', values: '_x19 6000x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-over", job_name="a"}', values: '100x2000'}
+      - {series: 'kube_job_owner{namespace="j-over", job_name="a", owner_kind="CronJob", owner_name="cj"}', values: '1x2000'}
+      - {series: 'kube_job_complete{namespace="j-over", job_name="a", condition="true"}', values: '_x4 1x2000'}
+      - {series: 'kube_job_status_completion_time{namespace="j-over", job_name="a"}', values: '_x4 1500x2000'}
+      - {series: 'kube_cronjob_status_last_successful_time{namespace="j-over", cronjob="cj"}', values: '_x4 1500x2000'}
+      - {series: 'kube_job_status_start_time{namespace="j-over", job_name="b"}', values: '_x2 900x2000'}
+      - {series: 'kube_job_owner{namespace="j-over", job_name="b", owner_kind="CronJob", owner_name="cj"}', values: '_x2 1x2000'}
+      - {series: 'kube_job_failed{namespace="j-over", job_name="b", condition="true"}', values: '_x5 1x2000'}
     promql_expr_test:
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
         eval_time: 20m
@@ -85,6 +95,7 @@ tests:
           - {labels: '{tenant="j-hist"}', value: 1}
           - {labels: '{tenant="j-last"}', value: 1}
           - {labels: '{tenant="j-now"}', value: 1}
+          - {labels: '{tenant="j-over"}', value: 1}
           - {labels: '{tenant="j-solo"}', value: 1}
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
         eval_time: 1400m
@@ -92,18 +103,21 @@ tests:
           - {labels: '{tenant="j-again"}', value: 1}
           - {labels: '{tenant="j-last"}', value: 1}
           - {labels: '{tenant="j-now"}', value: 1}
+          - {labels: '{tenant="j-over"}', value: 1}
           - {labels: '{tenant="j-solo"}', value: 1}
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
         eval_time: 1490m
         exp_samples:
           - {labels: '{tenant="j-last"}', value: 1}
           - {labels: '{tenant="j-now"}', value: 1}
+          - {labels: '{tenant="j-over"}', value: 1}
       - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="TenantJobFailed"})'
         eval_time: 1520m
         exp_samples:
           - {labels: '{tenant="j-again"}', value: 1}
           - {labels: '{tenant="j-last"}', value: 1}
           - {labels: '{tenant="j-now"}', value: 1}
+          - {labels: '{tenant="j-over"}', value: 1}
     alert_rule_test:
       - eval_time: 20m
         alertname: TenantJobFailed

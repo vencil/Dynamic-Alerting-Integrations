@@ -892,10 +892,23 @@ groups:
             )
           )
 
+      # When the last completed run that is still kept ended.
+      - record: namespace_job:cronjob_completion_time:max
+        expr: |
+          max by(namespace, owner_name, da_cluster) (
+            max by(namespace, job_name, da_cluster) (kube_job_status_completion_time)
+            * on(namespace, job_name, da_cluster) group_left(owner_name)
+            max by(namespace, job_name, owner_name, da_cluster) (
+              kube_job_owner{owner_kind="CronJob"} and on(namespace) tenant:namespace_declared:info
+            )
+          )
+
       # A CronJob whose LAST finished run failed: an older failed run that is still
       # kept (failedJobsHistoryLimit) does not count, nor does a suspended CronJob.
       # A good run may already be deleted (successfulJobsHistoryLimit: 0, a TTL), so
-      # the CronJob's own last success is read as well.
+      # the CronJob's own last success is read as well — but only when no completed
+      # run still kept accounts for it: a run that overlapped the failed one started
+      # earlier, and its success says nothing about the later run.
       # A Job of its own has no next run to clear it, so it counts for a day after
       # it failed, not for as long as someone leaves it in the namespace. A Job
       # created anew under the same name (a Helm hook) starts its own day.
@@ -924,6 +937,14 @@ groups:
                     > on(namespace, owner_name, da_cluster)
                     max by(namespace, owner_name, da_cluster) (
                       namespace_job:cronjob_start_time:max{result="failed"}
+                    )
+                    unless on(namespace, owner_name, da_cluster)
+                    (
+                      max by(namespace, owner_name, da_cluster) (
+                        label_replace(kube_cronjob_status_last_successful_time, "owner_name", "$1", "cronjob", "(.+)")
+                      )
+                      <= on(namespace, owner_name, da_cluster)
+                      namespace_job:cronjob_completion_time:max
                     )
                   )
                   and on(namespace) tenant:namespace_declared:info,
@@ -2279,8 +2300,8 @@ groups:
           summary_zh: "{{ $labels.tenant }} 的自動擴充停在上限"
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: likely more load than maxReplicas can take — raise it or find what grew; if scale-down is disabled, check that"
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：負載可能超過 maxReplicas 的承受範圍 — 請調高上限，或找出負載成長的原因；若停用了縮減，請先檢查該設定"
-          description: "{{ $value | printf \"%.0f\" }} autoscaler(s) at the maximum for 15 minutes: {{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q, da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `horizontalpodautoscaler` }}{{ if $i }}, {{ end }}{{ $s.Labels.horizontalpodautoscaler }}{{ end }}"
-          description_zh: "{{ $value | printf \"%.0f\" }} 個自動擴充停在上限 15 分鐘：{{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q, da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `horizontalpodautoscaler` }}{{ if $i }}, {{ end }}{{ $s.Labels.horizontalpodautoscaler }}{{ end }}"
+          description: "{{ $value | printf \"%.0f\" }} autoscaler(s) at the maximum: {{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q, da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `horizontalpodautoscaler` }}{{ if $i }}, {{ end }}{{ $s.Labels.horizontalpodautoscaler }}{{ end }}"
+          description_zh: "{{ $value | printf \"%.0f\" }} 個自動擴充停在上限：{{ range $i, $s := query (printf `topk(5, rule_pack_kubernetes:hpa_at_max:by_hpa{tenant=%q, da_cluster=%q})` $labels.tenant $labels.da_cluster) | sortByLabel `horizontalpodautoscaler` }}{{ if $i }}, {{ end }}{{ $s.Labels.horizontalpodautoscaler }}{{ end }}"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
