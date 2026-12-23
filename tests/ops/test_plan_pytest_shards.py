@@ -283,7 +283,7 @@ def test_timings_out_records_every_file_that_ran_and_the_fingerprint(tmp_path, x
     assert fp["untimed_files_sha256"] == collection_fingerprint([SIBLING + "::x"])
     import hashlib
     assert fp["timings_sha256"] == hashlib.sha256(timings.read_bytes()).hexdigest()
-    assert fp["shards"] == 1
+    assert (doc["shard"], fp["shards"]) == (1, 1)
 
 
 def test_serial_and_xdist_record_the_same_fingerprint(tmp_path):
@@ -402,14 +402,14 @@ def _write(tmp_path: Path, name: str, doc) -> Path:
     return p
 
 
-def _shard_file(tmp_path: Path, name: str, seconds, fp=None) -> Path:
-    return _write(tmp_path, name, {"fingerprint": FP if fp is None else fp, "seconds": seconds})
+def _shard_file(tmp_path: Path, name: str, seconds, fp=None, shard=1) -> Path:
+    return _write(tmp_path, name, {"shard": shard, "fingerprint": FP if fp is None else fp, "seconds": seconds})
 
 
 def test_merge_sums_a_file_split_across_shards(tmp_path, capsys):
     a = _shard_file(tmp_path, "a.json", {"x.py": 1.25, "y.py": 2})
-    b = _shard_file(tmp_path, "b.json", {"x.py": 0.75})
-    assert pps.main(["merge", "--expect", "2", str(a), str(b)]) == 0
+    b = _shard_file(tmp_path, "b.json", {"x.py": 0.75}, shard=2)
+    assert pps.main(["merge", str(a), str(b)]) == 0
     assert json.loads(capsys.readouterr().out) == {"x.py": 2.0, "y.py": 2.0}
 
 
@@ -418,9 +418,9 @@ def test_merge_refuses_shards_that_split_differently(tmp_path, field, capsys):
     """One shard collected another file set, or split by other timings: its
     partition is not its siblings', and the run may have skipped tests."""
     odd = {**FP, field: "c" * 64 if field != "shards" else 3}
-    files = [_shard_file(tmp_path, f"s{k}.json", {"x.py": 1}) for k in (1, 2)]
-    files.append(_shard_file(tmp_path, "s3.json", {"y.py": 1}, fp=odd))
-    assert pps.main(["merge", "--expect", "3", *map(str, files)]) == 1
+    files = [_shard_file(tmp_path, f"s{k}.json", {"x.py": 1}, shard=k) for k in (1, 2)]
+    files.append(_shard_file(tmp_path, "s3.json", {"y.py": 1}, fp=odd, shard=3))
+    assert pps.main(["merge", *map(str, files)]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     err = captured.err
@@ -432,31 +432,28 @@ def test_merge_refuses_shards_that_split_differently(tmp_path, field, capsys):
                          ids=["absent", "empty", "workers-disagreed"])
 def test_merge_refuses_a_shard_without_one_fingerprint(tmp_path, fp, capsys):
     good = _shard_file(tmp_path, "g.json", {"x.py": 1})
-    bad = _write(tmp_path, "bad.json", {"fingerprint": fp, "seconds": {"x.py": 1}})
-    assert pps.main(["merge", "--expect", "2", str(good), str(bad)]) == 1
+    bad = _write(tmp_path, "bad.json", {"shard": 2, "fingerprint": fp, "seconds": {"x.py": 1}})
+    assert pps.main(["merge", str(good), str(bad)]) == 1
     assert "bad.json" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("case", ["count", "shape", "seconds", "missing", "plain"])
+@pytest.mark.parametrize("case", ["none", "absent", "twice", "beyond", "unnumbered",
+                                  "shape", "seconds", "missing", "plain"])
 def test_merge_is_fail_closed(tmp_path, case, capsys):
     good = _shard_file(tmp_path, "g.json", {"x.py": 1})
     files = {
-        "count": [good],
+        "none": [],
+        "absent": [good],
+        "twice": [good, _shard_file(tmp_path, "b.json", {"y.py": 1})],
+        "beyond": [good, _shard_file(tmp_path, "b.json", {"y.py": 1}, shard=3)],
+        "unnumbered": [good, _shard_file(tmp_path, "b.json", {"y.py": 1}, shard=None)],
         "shape": [good, _write(tmp_path, "bad.json", "[]")],
-        "seconds": [good, _shard_file(tmp_path, "bad.json", {"x.py": -2})],
+        "seconds": [good, _shard_file(tmp_path, "bad.json", {"x.py": -2}, shard=2)],
         "missing": [good, tmp_path / "absent.json"],
         # the pre-fingerprint format: no way to check the partition
         "plain": [good, _write(tmp_path, "bad.json", {"x.py": 1})],
     }[case]
-    assert pps.main(["merge", "--expect", "2", *map(str, files)]) == 1
+    assert pps.main(["merge", *map(str, files)]) == 1
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "::error" in captured.err
-
-
-@pytest.mark.parametrize("expect", ["0", "-1"])
-def test_merge_refuses_an_expectation_of_no_shards(expect, capsys):
-    """`--expect 0` with no files must not pass as 'every shard agreed'."""
-    assert pps.main(["merge", "--expect", expect]) == 1
-    captured = capsys.readouterr()
-    assert captured.out == "" and "--expect must be at least 1" in captured.err

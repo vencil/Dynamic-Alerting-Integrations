@@ -16,7 +16,8 @@ Subcommands (both print JSON on stdout, warnings on stderr)
   merge           check that the N shards split by the same timings and the
                   same untimed files (their fingerprints agree), then sum their
                   seconds into one {file: seconds}; fails if a file is
-                  unusable, the count is not --expect, or a fingerprint differs
+                  unusable, a fingerprint differs, or the files are not
+                  shards 1..N, each once (every file names its K and N)
 
 Fail-open vs fail-closed
 ------------------------
@@ -159,8 +160,8 @@ def _fetch(repo, workflow, branch, runner, deadline, clock):
     return {}, None
 
 
-def _read_shard(p: Path) -> tuple[dict, dict[str, float]]:
-    """(fingerprint, seconds) of one shard's --shard-timings-out file."""
+def _read_shard(p: Path) -> tuple[int, dict, dict[str, float]]:
+    """(K, fingerprint, seconds) of one shard's --shard-timings-out file."""
     try:
         if p.stat().st_size > MAX_TIMINGS_BYTES:
             raise ValueError(f"{p} exceeds {MAX_TIMINGS_BYTES} bytes")
@@ -169,8 +170,8 @@ def _read_shard(p: Path) -> tuple[dict, dict[str, float]]:
         raise ValueError(f"cannot read {p}: {exc.strerror or exc}") from None
     except ValueError as exc:
         raise ValueError(f"{p} is not JSON: {exc}") from None
-    if not isinstance(doc, dict) or set(doc) != {"fingerprint", "seconds"}:
-        raise ValueError(f"{p} is not a shard timings file ({{fingerprint, seconds}})")
+    if not isinstance(doc, dict) or set(doc) != {"shard", "fingerprint", "seconds"}:
+        raise ValueError(f"{p} is not a shard timings file ({{shard, fingerprint, seconds}})")
     seconds = validate_timings(doc["seconds"])
     if seconds is None:
         raise ValueError(f"{p}: `seconds` is not a {{file: seconds}} object")
@@ -178,28 +179,31 @@ def _read_shard(p: Path) -> tuple[dict, dict[str, float]]:
     if not isinstance(fp, dict) or not fp or "inconsistent" in fp:
         raise ValueError(f"{p}: no single fingerprint (its xdist workers disagreed, "
                          f"or it ran without --shard): {fp!r}")
-    return fp, seconds
+    if type(doc["shard"]) is not int or type(fp.get("shards")) is not int:
+        raise ValueError(f"{p} does not say which shard of how many it is")
+    return doc["shard"], fp, seconds
 
 
-def merge(paths: list[Path], expect: int) -> dict[str, float]:
-    """Sum the shards' seconds; ValueError if any file is unusable, the count
-    is off, or the shards did not split by the same timings and
-    untimed files (the message names the odd ones out)."""
-    if expect < 1:
-        raise ValueError(f"--expect must be at least 1, not {expect}")
-    if len(paths) != expect:
-        raise ValueError(f"expected {expect} shard timings files, found {len(paths)}")
+def merge(paths: list[Path]) -> dict[str, float]:
+    """Sum the shards' seconds; ValueError if any file is unusable, they are
+    not shards 1..N, or the shards did not split by the same timings
+    and untimed files (the message names the odd ones out)."""
+    if not paths:
+        raise ValueError("no shard timings files")
     read = [(p, *_read_shard(p)) for p in paths]
-    keys = [json.dumps(fp, sort_keys=True) for _, fp, _ in read]
+    keys = [json.dumps(fp, sort_keys=True) for _, _, fp, _ in read]
     if len(set(keys)) != 1:
         common, _ = Counter(keys).most_common(1)[0]
-        odd = ", ".join(f"{p} {fp}" for (p, fp, _), k in zip(read, keys) if k != common)
+        odd = ", ".join(f"{p} {fp}" for (p, _, fp, _), k in zip(read, keys) if k != common)
         raise ValueError(
             "the shards did not split by the same timings and untimed files, so "
             "some tests may have run twice or nowhere while every shard was green; "
             f"most shards had {common}; different: {odd}")
+    n, present = read[0][2]["shards"], sorted(k for _, k, _, _ in read)
+    if present != list(range(1, n + 1)):
+        raise ValueError(f"expected shards 1..{n}, each once, found {present}")
     total: dict[str, float] = {}
-    for _, _, doc in read:
+    for _, _, _, doc in read:
         for f, s in doc.items():
             total[f] = total.get(f, 0.0) + s
     return {f: round(s, 3) for f, s in sorted(total.items())}
@@ -217,7 +221,6 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--workflow", required=True, help="workflow file name, e.g. ci.yml")
     f.add_argument("--branch", default="main")
     m = sub.add_parser("merge", help="sum the shards' timings files")
-    m.add_argument("--expect", type=int, required=True, help="number of shard files")
     m.add_argument("files", nargs="*", type=Path)
     args = ap.parse_args(argv)
 
@@ -228,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
         _dump(timings)
         return 0
     try:
-        doc = merge(args.files, args.expect)
+        doc = merge(args.files)
     except ValueError as exc:
         workflow_command("error", str(exc), title="Python Tests timings", file=sys.stderr)
         return 1

@@ -9,8 +9,8 @@ These tests pin what keeps the N jobs covering the tree exactly once:
    salted per process),
 2. the real conftest hook partitions a real collection — disjoint, and the
    union is the unsharded collection,
-3. each sharded ci.yml job's matrix is exactly ``1..N`` for the ``N`` its
-   pytest command divides by,
+3. each sharded ci.yml job's matrix is exactly ``1..N``, and everything else
+   that needs ``N`` reads it from there (``strategy.job-total``),
 4. with per-file timings (#5052), every shard splits by the one file the
    plan job uploads, and the gate's merge — which compares the shards'
    fingerprints of the timings and untimed files they split by — expects all N (the
@@ -42,7 +42,8 @@ _BASH = shutil.which("bash")
 # test_every_sharded_job_is_pinned below.
 SHARDED_JOBS = ("python-tests-run",)
 
-_SHARD_ARG_RE = re.compile(r"--shard=\$\{\{\s*matrix\.shard\s*\}\}/(\d+)")
+_TOTAL = "${{ strategy.job-total }}"
+_SHARD_ARG_RE = re.compile(r"--shard=(\$\{\{.*?\}\}|\S*?)/(\$\{\{.*?\}\}|\S+)")
 
 SAMPLE_IDS = [f"tests/pkg/test_m{i % 17}.py::test_case[{i}]" for i in range(600)]
 
@@ -142,17 +143,17 @@ def test_every_sharded_job_is_pinned():
 
 
 @pytest.mark.parametrize("job_id", SHARDED_JOBS)
-def test_matrix_and_command_name_the_same_shard_count(job_id):
+def test_the_matrix_is_the_only_place_the_shard_count_is_written(job_id):
+    """A number written a second time would stay behind when the list changes,
+    and then a slice of the tree runs nowhere while every job stays green.
+    `strategy.job-total` counts the whole matrix, so another axis would break it."""
     job = _ci_jobs()[job_id]
-    ns = {int(m) for r in _pytest_runs(job) for m in _SHARD_ARG_RE.findall(r)}
-    assert len(ns) == 1, f"{job_id}: expected one --shard=${{{{ matrix.shard }}}}/N, got {ns}"
-    (n,) = ns
-    shards = job["strategy"]["matrix"]["shard"]
-    assert shards == list(range(1, n + 1)), (
-        f"{job_id}: matrix.shard is {shards} but the pytest command divides "
-        f"by {n}; any shard missing from the matrix is a slice of the tree "
-        "that runs nowhere while every job stays green"
-    )
+    matrix = job["strategy"]["matrix"]
+    assert set(matrix) == {"shard"}, f"{job_id}: job-total is N only for a one-axis matrix"
+    assert matrix["shard"] == list(range(1, len(matrix["shard"]) + 1))
+    args = [m for r in _pytest_runs(job) for m in _SHARD_ARG_RE.findall(r)]
+    assert args == [("${{ matrix.shard }}", _TOTAL)]
+    assert job["name"].endswith("(${{ matrix.shard }}/%s)" % _TOTAL)
 
 
 def test_every_required_shard_runs_this_contract_unsharded():
@@ -168,51 +169,25 @@ def test_every_required_shard_runs_this_contract_unsharded():
 
 
 def _combine_script() -> str:
-    job = _ci_jobs()["python-tests"]
-    runs = [s["run"] for s in job["steps"]
+    runs = [s["run"] for s in _ci_jobs()["python-tests"]["steps"]
             if s.get("name", "").startswith("Combine shards")]
     assert len(runs) == 1, "the combine step moved or was renamed"
     return runs[0]
 
 
-def _matrix_n() -> int:
-    """The N every sharded pytest command divides by (one value, asserted)."""
-    ns = {int(m) for r in _pytest_runs(_ci_jobs()["python-tests-run"])
-          for m in _SHARD_ARG_RE.findall(r)}
-    assert len(ns) == 1, f"python-tests-run divides by {sorted(ns)}"
-    return ns.pop()
-
-
-def combine_expected_count(script: str) -> int:
-    """The shard-file count the combine step demands. PURE."""
-    m = re.search(r'\[ "\$n" -ne (\d+) \]', script)
-    assert m, "the combine step no longer checks its file count"
-    return int(m.group(1))
-
-
-def test_the_combine_step_expects_every_shard():
-    """The combine's file count is a second copy of N. Left behind when N
-    changes, it either fails every green run (N grew) or accepts a report
-    over fewer shards (N shrank) — the under-reported coverage
-    test_the_combine_step_fails_on_missing_shards exists to stop."""
-    assert combine_expected_count(_combine_script()) == _matrix_n()
-
-
-def test_the_combine_count_reading_can_fail():
-    assert combine_expected_count('if [ "$n" -ne 3 ]; then') == 3
-    with pytest.raises(AssertionError):
-        combine_expected_count("python -m coverage combine")
-
-
 @pytest.mark.skipif(_BASH is None, reason="needs bash on PATH")
-@pytest.mark.parametrize("present", [0, 2])
-def test_the_combine_step_fails_on_missing_shards(tmp_path, present):
+@pytest.mark.parametrize("present,shards", [(0, 3), (2, 3), (4, 3), (0, 0)])
+def test_the_combine_step_fails_on_missing_shards(tmp_path, present, shards):
     """The combine runs in the python-tests gate AFTER its verdict step, so it
     only ever runs once every shard succeeded — and each shard uploads with
     `if-no-files-found: error`. A missing file there is a broken pipeline,
     and a report over fewer shards would under-report coverage (a smaller
     denominator) on a REQUIRED check. Run the real step script: zero files
-    must not reach `cp` as a literal glob, and any count but N fails."""
+    must not reach `cp` as a literal glob, and any count but that of the timings files fails."""
+    for k in range(1, shards + 1):
+        d = tmp_path / "timings-shards" / f"pytest-timings-shard{k}"
+        d.mkdir(parents=True)
+        (d / f"pytest-timings-shard{k}.json").write_text("{}", encoding="utf-8")
     for k in range(1, present + 1):
         d = tmp_path / "coverage-shards" / f"coverage-data-shard{k}"
         d.mkdir(parents=True)
@@ -253,19 +228,15 @@ def test_every_shard_measures_through_sysmon():
 # ── timings-weighted split (#5052) ──────────────────────────────────────────
 
 
-def _merge_script() -> str:
-    runs = [s["run"] for s in _ci_jobs()["python-tests"]["steps"]
-            if s.get("name") == "Merge shard timings"]
-    assert len(runs) == 1, "the timings merge step moved or was renamed"
-    return runs[0]
-
-
-def test_the_timings_merge_expects_every_shard():
-    """A third copy of N: left behind when N changes, the merge either fails
-    every green run or publishes timings for part of the tree."""
-    m = re.search(r"--expect (\d+)", _merge_script())
-    assert m, "the merge step no longer passes --expect"
-    assert int(m.group(1)) == _matrix_n()
+def test_the_merge_checks_the_shards_before_the_combine_counts_them():
+    """The combine counts coverage files against the timings files, which are
+    every shard only once the merge has read their K/N."""
+    steps = _ci_jobs()["python-tests"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    merge = names.index("Merge shard timings")
+    assert merge < next(i for i, n in enumerate(names) if n.startswith("Combine shards"))
+    assert "if" not in steps[merge] and "continue-on-error" not in steps[merge]
+    assert "plan_pytest_shards.py merge" in steps[merge]["run"]
 
 
 def test_every_shard_splits_by_the_one_file_the_plan_job_uploads():
