@@ -22,14 +22,14 @@ type Kind string
 const (
 	// FreshBaseScope: a write the write scope or the label gate refuses under
 	// the writer lock, on the tree it would land on — a PR-mode write's fresh
-	// base (#2857), a direct-mode write's serving tree (ADR-027 §7).
+	// base (#2857), a direct-mode write's serving tree (ADR-305 §7).
 	FreshBaseScope Kind = "fresh_base_scope"
 	// FreshBaseOrgs: the fresh base's _tenant_orgs.yaml cannot be read, so a
 	// PR-mode write's organization scope cannot be judged (#2857).
 	FreshBaseOrgs Kind = "fresh_base_orgs"
 
 	// GeneratorFindings: the generator container judged the write and found
-	// problems with it (#2903, ADR-036 §4).
+	// problems with it (#2903, ADR-203 §4).
 	GeneratorFindings Kind = "generator_findings"
 	// GeneratorRejectedRetryable: the generator gave no verdict this time,
 	// for a reason a resend may get past (busy, deadline, …).
@@ -38,7 +38,7 @@ const (
 	// of the same write does not get past (memory, too_large, …).
 	GeneratorRejected Kind = "generator_rejected"
 	// ValidatorUnavailable: the generator container cannot judge at all
-	// (ADR-036 §5).
+	// (ADR-203 §5).
 	ValidatorUnavailable Kind = "validator_unavailable"
 	// PolicyUnavailable: the deployment policy the generator judges with is
 	// unusable.
@@ -115,14 +115,14 @@ const (
 
 	// Validation: the request body fails validation.
 	Validation Kind = "validation"
-	// InvalidTenantID: the tenant id breaks the id rule (ADR-035).
+	// InvalidTenantID: the tenant id breaks the id rule (ADR-202).
 	InvalidTenantID Kind = "invalid_tenant_id"
 	// ReservedTenantID: the tenant id names a conf.d control file.
 	ReservedTenantID Kind = "reserved_tenant_id"
 	// MergeFailed: the patch cannot be merged into the tenant file.
 	MergeFailed Kind = "merge_failed"
 	// Forbidden: the caller's permissions do not admit the write of this
-	// tenant (ADR-027) — a batch op's per-op gate.
+	// tenant (ADR-305) — a batch op's per-op gate.
 	Forbidden Kind = "forbidden"
 	// BadRequest: a refusal about the request that the entry answering it has
 	// no more specific answer for.
@@ -171,7 +171,7 @@ const (
 	FederationNotConfigured Kind = "federation_not_configured"
 
 	// PreviewBusy: the recipe-preview container gave no verdict this time
-	// (busy, deadline, no_time; ADR-027 §5).
+	// (busy, deadline, no_time; ADR-305 §5).
 	PreviewBusy Kind = "preview_busy"
 	// PreviewRateLimited: the tenant's recipe-preview rate limit is used up.
 	PreviewRateLimited Kind = "preview_rate_limited"

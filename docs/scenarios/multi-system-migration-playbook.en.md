@@ -610,7 +610,7 @@ kubectl scale deployment prometheus-server --replicas=0 -n monitoring
 
 #### Why `_defaults.yaml` metric-split waits until after Phase 4
 
-Metric-split means moving the thresholds a group of tenants shares into the `_defaults.yaml` of their common parent directory, so the tenants inherit them along the directory tree ([ADR-017 §12](../adr/017-defaults-yaml-inheritance-dual-hash.en.md)). **Deliberately not enabled in Phase 2/3**:
+Metric-split means moving the thresholds a group of tenants shares into the `_defaults.yaml` of their common parent directory, so the tenants inherit them along the directory tree ([ADR-201 §12](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)). **Deliberately not enabled in Phase 2/3**:
 
 - **Phase 2 shadow**: the customer is distinguishing "is this new-system noise or a `_defaults` design oversight?" — too many variables in flight
 - **Phase 3 cutover**: cutover is already a high-risk window; layering metric-split activation on top makes incident root-cause analysis hard

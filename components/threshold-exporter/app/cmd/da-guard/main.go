@@ -36,7 +36,7 @@
 //	   pkg/config parse_verdict.go), so those files are exit 3 here exactly
 //	   when they bear on --scope — the same files the route generator
 //	   refuses.
-//	4  undetermined (ADR-036 §9 step 2): the tree — the whole of
+//	4  undetermined (ADR-203 §9 step 2): the tree — the whole of
 //	   --config-dir, whatever --scope says — holds what only the route
 //	   generator judges (undetermined.go: a routing key at any depth, a
 //	   domain policy or routing profiles file, a tenant id the tenant-id rule
@@ -95,12 +95,12 @@
 // Subcommand `parse-tree` (parse_tree.go) prints, as JSON, which
 // conf.d files the exporter and the route generator read, every readable
 // file's content as yaml.v3 decodes it, and the files that cannot be read,
-// each with a fixed kind (ADR-036 §2); with --path / --input, the same for
+// each with a fixed kind (ADR-203 §2); with --path / --input, the same for
 // one text meant for one path. Exit codes: 0 ok (an unreadable file is data,
 // not a verdict), 2 caller error.
 //
 // Subcommand `compile-custom-alerts` (compile_custom_alerts.go)
-// prints, as JSON, the custom-alert rule pack (ADR-024 §3) compiled
+// prints, as JSON, the custom-alert rule pack (ADR-105 §3) compiled
 // from the entries served-values lists, beside the entries it does not serve,
 // the non-active recipes in use and the load's parse_failed / skipped /
 // unreadable. Same exit codes as served-values; a tree whose /metrics cannot
@@ -120,7 +120,7 @@
 // codes: 0 ok, 2 caller error.
 //
 // Subcommand `key-verdict` (key_verdict.go) prints, as JSON, the shared key
-// verdict (ADR-038) over the tree: for every key of every tenant whether some
+// verdict (ADR-205) over the tree: for every key of every tenant whether some
 // reader reads it in some part of the UTC day, and the findings a report
 // prints. Exit codes: 0 ok, 2 caller error or a tree the verdict cannot
 // judge, 3 files the load skips or cannot read (named as served-values names
@@ -142,7 +142,7 @@
 // cannot carry, 2 caller error.
 //
 // Subcommand `confd-split` (confd_split.go) writes the tree as size-bounded
-// immutable ConfigMaps plus the helm values listing them (ADR-042). Exit
+// immutable ConfigMaps plus the helm values listing them (ADR-207). Exit
 // codes: 0 written, 1 the tree cannot ship (nothing written), 2 caller error
 // or a tree not read whole.
 //
@@ -194,7 +194,7 @@ const (
 	exitParseFailed = 3
 	// exitUndetermined: the tree holds what only the route generator judges
 	// (routing, domain policy; undetermined.go), which this check does not
-	// (ADR-036 §9). Below 3 and 1, above 0.
+	// (ADR-203 §9). Below 3 and 1, above 0.
 	exitUndetermined = 4
 )
 
@@ -702,7 +702,7 @@ func redundantThresholds(scoped *config.ScopedTenants, f *flags, overrides map[s
 //   - TenantOverrides[id]       ← ec.TenantOverridesRaw
 //   - NewDefaultsByTenant[id]   ← ec.MergedDefaults
 //
-// ⛔ No routing input (ADR-036 §9 step 2): the CLI reports no routing
+// ⛔ No routing input (ADR-203 §9 step 2): the CLI reports no routing
 // or domain-policy finding. What only the route generator judges
 // is named as undetermined instead (undetermined.go, exit 4); guard.CheckInput
 // has no routing fields.
@@ -892,7 +892,7 @@ func customAlertDuplicates(scoped *config.ScopedTenants) map[string][]config.Cus
 // CustomAlertsRejected: for each in-scope tenant, the `_custom_alerts`
 // entries of the exporter's own build guard.CustomAlertFindingKind reports
 // as value_not_served (a refused `threshold:`) or as
-// custom_alert_rejected, and why each tenant's block does not decode
+// custom_alert_rejected, and why a tenant's block is no list
 // (guard.CustomAlertBlockFindingKind). nil when none. No file is named:
 // ScopeEffective attributes no key to a layer (EffectiveConfig.KeySources is
 // nil there), and a profile or a root platform file may supply the list.

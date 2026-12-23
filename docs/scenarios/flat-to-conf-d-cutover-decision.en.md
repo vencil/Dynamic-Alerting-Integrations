@@ -13,7 +13,7 @@ verified-at-version: v2.8.0
 > - **Step-by-step migration** → [`incremental-migration-playbook.en.md`](incremental-migration-playbook.en.md)
 > - **Rollback procedures** → [`incremental-migration-playbook.en.md` §Emergency Rollback Procedures](incremental-migration-playbook.en.md#emergency-rollback-procedures)
 > - **Migration tool** → `scripts/tools/dx/migrate_conf_d.py` (`--dry-run` / `--apply`)
-> - **Architecture rationale** → [`docs/adr/016-conf-d-directory-hierarchy-mixed-mode.en.md`](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md)
+> - **Architecture rationale** → [`docs/adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md`](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md)
 
 ---
 
@@ -92,7 +92,7 @@ Both are locked by `TestMixedMode_DuplicateAcrossModes_RejectedAtLoad` and `Test
 
 ❌ **`_metadata.{domain,region,environment}` is NOT inferred from the path**
 
-`_metadata` is the one source of these values ([ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md)); flat and hierarchical tenants alike fill them in by hand, and the directory path supplies no defaults. `migrate_conf_d.py` goes the other way: it plans target directories from the `_metadata` already written. Once hierarchical, `check_path_metadata_consistency.py --ci` refuses a directory path that contradicts `_metadata`.
+`_metadata` is the one source of these values ([ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md)); flat and hierarchical tenants alike fill them in by hand, and the directory path supplies no defaults. `migrate_conf_d.py` goes the other way: it plans target directories from the `_metadata` already written. Once hierarchical, `check_path_metadata_consistency.py --ci` refuses a directory path that contradicts `_metadata`.
 
 **What to do**: during cutover, keep every tenant's `_metadata` explicit.
 
@@ -154,14 +154,14 @@ Any of the following warrants paging vencil on-call:
 1. A reload ERROR containing `duplicate tenant ID` persists > 1 hour (duplicate not cleaned up, so no new config is taking effect)
 2. `da_config_reload_duration_seconds` p99 sustained > 5s (significantly exceeds expected mixed-mode degradation)
 3. `da_config_parse_failure_total` increments for any `_*` prefix file_basename (`_defaults.yaml` parse failure silently drops the entire block — cycle-6 RCA was codified as ERROR-level + metric; customers may not have set up an alert)
-4. Alert firing behavior change during cutover (e.g. previously-firing alert suddenly silent) — first check whether tenant files moved into subdirectories while the exporter's decoding is turned off: a hierarchical tree assembles to a ConfigMap carrying the marker, and an exporter with `thresholdConfig.pathEncoded=false` refuses it and stays on its previous config (the log names `.da-confd-encoding`, `da_config_scan_failures_total{reason="encoded_mount"}` rises). A ConfigMap built before #4266 and already applied lacks the subdirectory tenants altogether (see [ADR-042](../adr/042-immutable-configmap-shards.en.md) §Decision item 9)
+4. Alert firing behavior change during cutover (e.g. previously-firing alert suddenly silent) — first check whether tenant files moved into subdirectories while the exporter's decoding is turned off: a hierarchical tree assembles to a ConfigMap carrying the marker, and an exporter with `thresholdConfig.pathEncoded=false` refuses it and stays on its previous config (the log names `.da-confd-encoding`, `da_config_scan_failures_total{reason="encoded_mount"}` rises). A ConfigMap built before #4266 and already applied lacks the subdirectory tenants altogether (see [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md) §Decision item 9)
 
 ---
 
 ## 6. Related docs
 
-- ADR-016: [`conf.d/` directory hierarchy + mixed mode decision](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md)
-- ADR-017: [Defaults YAML inheritance + dual-hash hot-reload](../adr/017-defaults-yaml-inheritance-dual-hash.en.md)
+- ADR-200: [`conf.d/` directory hierarchy + mixed mode decision](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md)
+- ADR-201: [Defaults YAML inheritance + dual-hash hot-reload](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)
 - Migration tool: `scripts/tools/dx/migrate_conf_d.py`
 - Migration playbook: [`incremental-migration-playbook.en.md`](incremental-migration-playbook.en.md)
-- 1000-tenant hierarchical baseline measurement: [`benchmark-playbook.md` §v2.8.0 1000-Tenant Hierarchical Baseline](../internal/benchmark-playbook.md) (internal)
+- 1000-tenant hierarchical baseline measurement: [`benchmark-playbook.md` §1000 租戶合成基線](../internal/benchmark-playbook.md#1000-租戶合成基線) (internal)

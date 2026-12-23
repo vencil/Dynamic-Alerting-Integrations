@@ -1,0 +1,43 @@
+# promtool unit test — the shipped default of volume_usage_percent.
+# One tenant, the registry's value as its warning threshold: silent below it,
+# pending once above it, firing when `for:` has passed.
+# tests/rulepacks/test_armed_key_binding.py holds the shape of this file and
+# replays it with the threshold moved to both extremes.
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-armed"}'
+        values: '1x91'
+      # A volume 80 % full for 40m, then 90 %.
+      - series: 'kubelet_volume_stats_available_bytes{namespace="db-armed", persistentvolumeclaim="data"}'
+        values: '200x40 100x50'
+      - series: 'kubelet_volume_stats_capacity_bytes{namespace="db-armed", persistentvolumeclaim="data"}'
+        values: '1000x91'
+      - series: 'user_threshold{tenant="db-armed", component="volume", metric="usage_percent", severity="warning"}'
+        values: '85x91'
+    promql_expr_test:
+      # Below the threshold, long past `for:` — silent.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeFilling"})
+        eval_time: 39m
+        exp_samples: []
+      # Above it, `for:` not yet served — pending, not firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="pending", alertname="PersistentVolumeFilling"})
+        eval_time: 43m
+        exp_samples:
+          - labels: '{alertname="PersistentVolumeFilling", tenant="db-armed"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeFilling"})
+        eval_time: 43m
+        exp_samples: []
+      # `for:` served — firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="PersistentVolumeFilling"})
+        eval_time: 50m
+        exp_samples:
+          - labels: '{alertname="PersistentVolumeFilling", tenant="db-armed"}'
+            value: 1

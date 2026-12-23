@@ -32,7 +32,7 @@
 #
 # DB2HighSortOverflow (ratio): the db2_sorts_total companion inherits the injection
 # identity labels with no extra label, so the rate/rate division matches one-to-one
-# and keeps attribution. Threshold 0.05 is HARD-CODED in the shipped rule.
+# and keeps attribution. Threshold 0.05 is the registry value of db2_sort_overflow_ratio (built in as off).
 # NB the sort-overflow signature is must_detect:false — this alert firing on it = an
 # OVER-FIRE finding (rule pages on a benign daily-tuning signal).
 groups:

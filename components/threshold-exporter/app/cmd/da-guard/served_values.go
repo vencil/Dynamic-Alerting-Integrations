@@ -44,7 +44,7 @@ const servedValuesCmd = "served-values"
 
 // servedValuesSchema names this document's shape. A reader refuses any other
 // value (and a document without one), so a change to the shape a reader
-// relies on is a new value here (ADR-037), and a reader names an earlier
+// relies on is a new value here (ADR-204), and a reader names an earlier
 // value as a da-guard older than itself. v1 wrote each tenant's key_checks
 // as sentences that quoted the key; v2 writes records; v3 adds
 // `ungathered` beside the schedules; v4 adds each --schedules-only
@@ -244,7 +244,7 @@ type servedTenantValues struct {
 	// exporter's own resolver, not from the schedule as written: see
 	// addSchedules. `_custom_alerts` is not included.
 	Schedules *map[string]servedSchedule `json:"schedules,omitempty"`
-	// StateFilters (ADR-037): every state filter on for the tenant at `at`
+	// StateFilters (ADR-204): every state filter on for the tenant at `at`
 	// — exactly the user_state_filter rows /metrics serves for it — with the
 	// severity label of its row (config.ResolvedStateFilter). A filter that
 	// is off has no entry; Values' `_state_<filter>` stays the true/false
@@ -272,7 +272,7 @@ type servedTenantValues struct {
 	// resolver accepts no `_routing` for the tenant; a `_routing` it
 	// rejects is in Unserved, as written.
 	Routing map[string]any `json:"routing,omitempty"`
-	// Keys (ADR-038 §5): for every key of the tenant's merged
+	// Keys (ADR-205 §5): for every key of the tenant's merged
 	// config and every key of Unserved, whether the exporter reads it, why
 	// not, and what the reserved-key registry declares for a `_` key — and
 	// for every threshold key the root `defaults:` writes as a
@@ -280,7 +280,7 @@ type servedTenantValues struct {
 	// root_default_refused). Facts only: no verdict on keys another
 	// reader owns. Always present.
 	Keys map[string]servedKey `json:"keys"`
-	// KeyChecks (ADR-038 §11): the two checks on the tenant's keys as
+	// KeyChecks (ADR-205 §11): the two checks on the tenant's keys as
 	// written that the CI readers print and no longer judge themselves —
 	// ValidateTenantKeys' records about a `version` label and about a
 	// retired spelling, as structured fields with a constant reason.
@@ -298,14 +298,14 @@ type servedTenantValues struct {
 	// (config.CustomAlertEntries): what the custom-alert compiler builds its
 	// rules from. Not truncated: truncation is per scrape and depends
 	// on the tenant's other keys. Always present ([] when none, and when the
-	// block does not decode — CustomAlertsError then says why).
+	// block is no list — CustomAlertsError then says why).
 	CustomAlerts []servedCustomAlert `json:"custom_alerts"`
-	// CustomAlertsError: why the tenant's `_custom_alerts` does not decode
-	// (the exporter serves none of it); absent when it does.
+	// CustomAlertsError: why the tenant's `_custom_alerts` is no list
+	// (the exporter serves none of it); absent when it is one.
 	CustomAlertsError string `json:"custom_alerts_error,omitempty"`
 	// CustomAlertsFinding: the kind of the error da-guard reports for
-	// a block that does not decode (guard.CustomAlertBlockFindingKind,
-	// custom_alert_rejected on Field `_custom_alerts`); null when it decodes.
+	// a block that is no list (guard.CustomAlertBlockFindingKind,
+	// custom_alert_rejected on Field `_custom_alerts`); null when it is one.
 	// Always present, like custom_alerts[].finding.
 	CustomAlertsFinding *string `json:"custom_alerts_finding"`
 }
@@ -1261,7 +1261,7 @@ func servedValuesFilled(cfg *config.ThresholdConfig, at time.Time,
 	for _, d := range res.SeverityDedup {
 		dedup[d.Tenant] = d.Mode
 	}
-	// The entries (ADR-040) da_partition_owner is served from, per
+	// The entries (ADR-110) da_partition_owner is served from, per
 	// owner (ResolvePartitionOwners logs nothing, so it is read here).
 	partitionOwners := map[string][]config.PartitionOwner{}
 	for _, o := range cfg.ResolvePartitionOwners() {
@@ -1639,7 +1639,7 @@ func servedKeys(tv servedTenantValues,
 			e.Reason = keyReasonStateFilterUndeclared
 		default:
 			// Registered for the exporter: read, whether or not its value
-			// is one the resolver accepts (ADR-038 §10 judges that).
+			// is one the resolver accepts (ADR-205 §10 judges that).
 			e.Exporter = true
 		}
 		out[k] = e

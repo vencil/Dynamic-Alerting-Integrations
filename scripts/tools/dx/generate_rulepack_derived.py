@@ -52,7 +52,7 @@ Checking (``--check``)
 ----------------------
   1. Nothing would be rewritten (a hand-edited or missing tail is drift).
   2. Read the way Prometheus' rule loader reads the files (``da-read
-     prometheus-rules``, ADR-036 §12), every tenant alert carries
+     prometheus-rules``, ADR-203 §12), every tenant alert carries
      ``alert_source: tenant``, its label is ``mute`` or ``page``, and the alert plus the recording rules it reads (transitively)
      hold at least one canonical clause for ``mute`` and none for ``page``.
      A record's clause is its last operator, like an alert's.
@@ -105,7 +105,7 @@ import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads 
 import _lib_metric_sources  # noqa: E402  (#4137: what the scrape says about tenant)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # The metadata annotation templates have one spelling (#3483).
-from check_leftouterjoin_enrichment import METADATA_ANNOTATIONS  # noqa: E402
+from check_metadata_annotations import METADATA_ANNOTATIONS  # noqa: E402
 
 # sync_metadata writes each template between double quotes, unescaped.
 assert not any('"' in v or "\\" in v for v in METADATA_ANNOTATIONS.values())
@@ -676,7 +676,7 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
             if shown != METADATA_ANNOTATIONS:
                 problems.append(f"{path}: alert {name}: declares a tenant label, so it shows the "
                                 f"tenant's metadata: annotations {', '.join(METADATA_ANNOTATIONS)} "
-                                f"exactly as check_leftouterjoin_enrichment.METADATA_ANNOTATIONS "
+                                f"exactly as check_metadata_annotations.METADATA_ANNOTATIONS "
                                 f"spells them (missing or different: "
                                 f"{sorted(k for k in METADATA_ANNOTATIONS if shown.get(k) != METADATA_ANNOTATIONS[k])})")
         elif shown:

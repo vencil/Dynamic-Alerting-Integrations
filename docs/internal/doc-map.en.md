@@ -12,43 +12,43 @@ lang: en
 
 | File | Audience | Description |
 |------|----------|-------------|
-| `docs/adr/001-severity-dedup-via-inhibit.md` (.en.md) | Platform Engineers | ADR-001: Notification-Layer Inhibition for Severity Dedup and Tenant Silence |
-| `docs/adr/002-oci-registry-over-chartmuseum.md` (.en.md) | Platform Engineers | ADR-002: OCI Registry over ChartMuseum |
-| `docs/adr/004-federation-central-exporter-first.md` (.en.md) | Platform Engineers | ADR-004: Multi-Cluster Deployment |
-| `docs/adr/006-tenant-mapping-topologies.md` (.en.md) | Platform Engineers | ADR-006: Tenant Mapping Topologies (1:1, N:1) |
-| `docs/adr/007-cross-domain-routing-profiles.md` (.en.md) | Platform Engineers | ADR-007: Cross-Domain Routing Profiles and Domain Policies |
-| `docs/adr/008-operator-native-integration-path.md` (.en.md) | Platform Engineers | ADR-008: Operator-Native Integration Path |
-| `docs/adr/009-tenant-manager-crud-api.md` (.en.md) | Platform Engineers, developers | ADR-009: tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR |
-| `docs/adr/010-multi-tenant-grouping.md` (.en.md) | Platform Engineers, developers | ADR-010: Multi-Tenant Grouping Architecture |
-| `docs/adr/015-data-theme-single-track-dark-mode.md` (.en.md) | frontend-developers, designers, maintainers | ADR-015: Portal styles use only design tokens and only `[data-theme]` themes, and ESLint lets existing violations only shrink |
-| `docs/adr/016-conf-d-directory-hierarchy-mixed-mode.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-016: conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy |
-| `docs/adr/017-defaults-yaml-inheritance-dual-hash.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-017: conf.d Defaults Are Inherited Level by Level, Tenant Files Hold Only Differences, and Two Hashes Tell Whom a Change Affects |
-| `docs/adr/019-planning-ssot.md` (.en.md) | Platform Engineers, contributors, ai-agents | ADR-019: One source for planning items: each item carries its own frontmatter, the index is generated |
-| `docs/adr/020-tenant-federation.md` (.en.md) | Platform Engineers, contributors | ADR-020: Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint |
-| `docs/adr/021-tenant-log-query-federation.md` (.en.md) | Platform Engineers, contributors | ADR-021: Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract |
-| `docs/adr/022-dev-auth-bypass-four-layer-containment.md` (.en.md) | Platform Engineers, contributors | ADR-022: Dev Auth Bypass: Five-Layer Containment |
-| `docs/adr/023-write-plane-single-writer-invariant.md` (.en.md) | Platform Engineers, contributors | ADR-023: tenant-api Has Exactly One Writer; Reads Can Scale Horizontally |
-| `docs/adr/024-version-aware-threshold-via-dimensional-label.md` (.en.md) | Platform Engineers, contributors, SREs | ADR-024: Declarative Dimensional Alerting Engine — Version-Aware Thresholds + Custom Alerts |
-| `docs/adr/025-alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-025: Alerting-Plane Self-Liveness — Detecting When the Alerting System Itself Dies |
-| `docs/adr/026-node-maintenance-liveness-suppression.md` (.en.md) | Platform Engineers, SREs | ADR-026: Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint |
-| `docs/adr/027-tenant-api-caller-identity.md` (.en.md) | Platform Engineers, contributors | ADR-027: tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network |
-| `docs/adr/028-federation-revocation-tamper-evidence.md` (.en.md) | Platform Engineers, Security & Compliance, SREs | ADR-028: Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log |
-| `docs/adr/029-custom-alert-cross-tenant-query-scoping.md` | Platform Engineers, Security & Compliance, SREs | ADR-029: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後 |
-| `docs/adr/030-decision-layer-migration-validation.md` | Platform Engineers, contributors | ADR-030: 告警遷移驗證：注入人造故障，量新規則接住多少 |
-| `docs/adr/031-slo-burn-rate-recipe.md` | Platform Engineers, SREs, domain-experts | ADR-031: slo_burn_rate recipe — 宣告式 SLO 告警編譯 |
-| `docs/adr/032-paired-interleaved-bench-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-032: Nightly performance monitoring uses paired interleaved measurement instead of a sliding cross-night anchor |
-| `docs/adr/034-legal-value-as-fallback.md` | Platform Engineers, SREs, contributors | ADR-034: 合法值不得同時當作無法辨識時的 fallback |
-| `docs/adr/035-tenant-id-single-source.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-035: Single Source for the Legal Tenant-ID Character Set |
-| `docs/adr/036-single-parser-effective-config.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-036: conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy |
-| `docs/adr/037-config-diff-compares-rendered-output.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-037: config-diff Compares Rendered Output |
-| `docs/adr/038-unread-keys-judged-by-readers.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-038: Keys No Reader Reads Are Judged by Measurement; Reserved Keys Are Declared in One Registry |
-| `docs/adr/039-bench-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-039: Deliberate performance costs go into an in-repo acceptance ledger that the bench gates check against measurements |
-| `docs/adr/040-partition-owner-join.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-040: The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time |
-| `docs/adr/041-explicit-instant-for-time-dependent-config.md` (.en.md) | Platform Engineers, contributors | ADR-041: Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock |
-| `docs/adr/042-immutable-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-042: Configuration split into immutable ConfigMaps, changed by a rolling restart |
 | `docs/adr/100-gauge-ratio-recipe.md` (.en.md) | Platform Engineers, SREs, domain-experts | ADR-100: Gauge ratio recipe |
 | `docs/adr/101-change-recipe.md` (.en.md) | Platform Engineers, SREs, domain-experts | ADR-101: Change recipe |
+| `docs/adr/102-version-aware-thresholds-via-a-version-label.md` (.en.md) | Platform Engineers, contributors, SREs | ADR-102: Version-aware thresholds via a version label |
+| `docs/adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md` (.en.md) | Platform Engineers | ADR-103: Notification-Layer Inhibition for Severity Dedup and Tenant Silence |
+| `docs/adr/104-cross-domain-routing-profiles-and-domain-policies.md` (.en.md) | Platform Engineers | ADR-104: Cross-Domain Routing Profiles and Domain Policies |
+| `docs/adr/105-custom-alert-engine.md` (.en.md) | Platform Engineers, contributors, SREs | ADR-105: Custom alert engine — tenants pick a recipe and fill in parameters, the platform compiles the rules |
+| `docs/adr/106-alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-106: Alerting-Plane Self-Liveness — Detecting When the Alerting System Itself Dies |
+| `docs/adr/107-alerts-during-planned-maintenance-and-operations.md` (.en.md) | Platform Engineers, SREs | ADR-107: Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint |
+| `docs/adr/108-cross-tenant-query-isolation-for-tenant-custom-alerts.md` (.en.md) | Platform Engineers, Security & Compliance, SREs | ADR-108: Cross-tenant query isolation for tenant custom alerts: neutralized at the compile-time boundary, evaluation-time ruler isolation deferred |
+| `docs/adr/109-fault-injection-validation-of-alert-rules.md` (.en.md) | Platform Engineers, contributors | ADR-109: Fault-injection validation of alert rules: for migrations, and as the regression measurement of the shipped rule packs |
+| `docs/adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-110: The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time |
+| `docs/adr/111-endpoint-probes.md` (.en.md) | Platform Engineers, SREs | ADR-111: Endpoint probes: tenants' endpoints are probed by blackbox_exporter and judged by a shipped rule pack |
+| `docs/adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-200: conf.d/ Directory Hierarchy + Mixed Mode + Migration Strategy |
+| `docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-201: conf.d Defaults Are Inherited Level by Level, Tenant Files Hold Only Differences, and Two Hashes Tell Whom a Change Affects |
+| `docs/adr/202-single-source-for-the-legal-tenant-id-character-set.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-202: Single Source for the Legal Tenant-ID Character Set |
+| `docs/adr/203-conf-d-is-parsed-once.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-203: conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy |
+| `docs/adr/204-config-diff-compares-rendered-output.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-204: config-diff Compares Rendered Output |
+| `docs/adr/205-keys-no-reader-reads-are-judged-by-measurement.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-205: Keys No Reader Reads Are Judged by Measurement; Reserved Keys Are Declared in One Registry |
+| `docs/adr/206-configuration-decided-by-an-instant-takes-the-instant-from-its-caller.md` (.en.md) | Platform Engineers, contributors | ADR-206: Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock |
+| `docs/adr/207-configuration-split-into-immutable-configmaps.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-207: Configuration split into immutable ConfigMaps, changed by a rolling restart |
 | `docs/adr/300-runtime-state-lives-in-a-configmap-state-store.md` (.en.md) | Platform Engineers | ADR-300: Runtime state lives in a ConfigMap state store |
+| `docs/adr/301-tenant-api-writes-tenant-config-back-to-git.md` (.en.md) | Platform Engineers, developers | ADR-301: tenant-api Writes Tenant Config Back to Git, by Direct Commit or by PR |
+| `docs/adr/302-multi-tenant-grouping-architecture.md` (.en.md) | Platform Engineers, developers | ADR-302: Multi-Tenant Grouping Architecture |
+| `docs/adr/303-dev-auth-bypass.md` (.en.md) | Platform Engineers, contributors | ADR-303: Dev Auth Bypass: Five-Layer Containment |
+| `docs/adr/304-tenant-api-has-exactly-one-writer.md` (.en.md) | Platform Engineers, contributors | ADR-304: tenant-api Has Exactly One Writer; Reads Can Scale Horizontally |
+| `docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md` (.en.md) | Platform Engineers, contributors | ADR-305: tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network |
+| `docs/adr/400-oci-registry-over-chartmuseum.md` (.en.md) | Platform Engineers | ADR-400: OCI Registry over ChartMuseum |
+| `docs/adr/401-multi-cluster-deployment.md` (.en.md) | Platform Engineers | ADR-401: Multi-Cluster Deployment |
+| `docs/adr/402-tenant-mapping-topologies.md` (.en.md) | Platform Engineers | ADR-402: Tenant Mapping Topologies (1:1, N:1) |
+| `docs/adr/403-operator-native-integration-path.md` (.en.md) | Platform Engineers | ADR-403: Operator-Native Integration Path |
+| `docs/adr/404-tenants-pull-their-own-metrics-back.md` (.en.md) | Platform Engineers, contributors | ADR-404: Tenants Pull Their Own Metrics Back — An Off-the-Shelf Label-Injecting Proxy, Not a Custom Endpoint |
+| `docs/adr/405-tenants-query-their-own-logs-on-the-platform.md` (.en.md) | Platform Engineers, contributors | ADR-405: Tenants Query Their Own Logs on the Platform — The Platform Owns Query Authorization; Log Ingestion Is Bound by a Contract |
+| `docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md` (.en.md) | Platform Engineers, Security & Compliance, SREs | ADR-406: Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log |
+| `docs/adr/500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md` (.en.md) | frontend-developers, designers, maintainers | ADR-500: Portal styles use only design tokens and only `[data-theme]` themes, and ESLint lets existing violations only shrink |
+| `docs/adr/501-one-source-for-planning-items.md` (.en.md) | Platform Engineers, contributors, ai-agents | ADR-501: One source for planning items: each item carries its own frontmatter, the index is generated |
+| `docs/adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-502: Nightly performance monitoring uses paired interleaved measurement, not a sliding cross-night anchor |
+| `docs/adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-503: Deliberate performance costs go into an in-repo acceptance ledger, which the bench gates check against measurements |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of Automated Actions |
 | `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting |
 | `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | How Strict Is Strict Enough: Setting Alert Thresholds with SLOs and Error Budgets |

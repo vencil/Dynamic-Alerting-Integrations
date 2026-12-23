@@ -96,7 +96,7 @@ def _external_label_maps(path) -> list[dict]:
 
 @pytest.mark.parametrize("path", _IDENTITY_DOCS, ids=[p.name for p in _IDENTITY_DOCS])
 def test_every_documented_external_labels_block_names_the_cluster(path):
-    """ADR-004: a reader who copies a documented `external_labels` block gets
+    """ADR-401: a reader who copies a documented `external_labels` block gets
     the platform's cluster identity with it."""
     maps = _external_label_maps(path)
     assert maps, f"{path.name}: no external_labels block found — did the snippet move?"

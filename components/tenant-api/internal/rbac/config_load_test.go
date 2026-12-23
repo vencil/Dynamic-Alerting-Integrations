@@ -1,6 +1,6 @@
 package rbac
 
-// Initial-load semantics of the rbac config (ADR-027 §7):
+// Initial-load semantics of the rbac config (ADR-305 §7):
 //
 //  1. validateConfig, every branch (match block + tenant-pattern allowlist).
 //  2. Strict YAML parsing (KnownFields): a `mach:` typo, an unknown
@@ -84,7 +84,7 @@ var invalidConfigTable = []struct {
 	{"permissions: one unknown among known", "groups:\n  - name: r\n    tenants: [\"*\"]\n    permissions: [read, wirte]\n", `unknown permission "wirte"`},
 	// Unparseable YAML.
 	{"malformed YAML", "{{not valid yaml", ""},
-	// parse-tree's verdict (ADR-036 §7 step 7, #3206): yaml.v3 alone reads
+	// parse-tree's verdict (ADR-203 §7 step 7, #3206): yaml.v3 alone reads
 	// each of these — the first document, a `!!binary` or `!` value as a
 	// string — so before the verdict they loaded, the rules after a `---`
 	// silently gone. Now each is a load error like the rows above.

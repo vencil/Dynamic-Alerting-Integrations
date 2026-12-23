@@ -1,6 +1,6 @@
 // Package gitops implements commit-on-write operations for tenant config files.
 //
-// Design (ADR-009):
+// Design (ADR-301):
 //   - Writes are admitted through a bounded queue (admission.go) and run one
 //     at a time under the single-writer lock.
 //   - A direct write commits onto the base the generator judged and advances

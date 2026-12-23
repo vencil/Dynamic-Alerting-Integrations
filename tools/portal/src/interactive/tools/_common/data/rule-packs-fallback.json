@@ -13,12 +13,13 @@
     "rabbitmq",
     "jvm",
     "nginx",
+    "blackbox",
     "kubernetes",
     "liveness",
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 159,
+  "tenantAlertRules": 215,
   "declaredKeys": {
     "mariadb": [
       {
@@ -27,6 +28,57 @@
         "unit": "threads",
         "desc": "threads_running saturation, NOT host CPU% — running-threads 1m-avg warning; 30 = PMM/Nichter 'high' tier, a reference start to calibrate per host (a healthy count scales with CPU cores); renamed from mysql_cpu (2-release alias window, old spelling still resolves)",
         "metricClass": "saturation"
+      },
+      {
+        "key": "mysql_slow_queries_rate",
+        "value": 1,
+        "unit": "count/s",
+        "desc": "Queries slower than long_query_time, summed across the cluster",
+        "metricClass": "latency"
+      },
+      {
+        "key": "mysql_aborted_connections_rate",
+        "value": 5,
+        "unit": "count/s",
+        "desc": "Failed connection attempts, summed across the cluster",
+        "metricClass": "errors"
+      },
+      {
+        "key": "mysql_innodb_log_waits_rate",
+        "value": 10,
+        "unit": "count/s",
+        "desc": "Waits for room in the InnoDB log buffer; 10/s is the trigger of mysqld-mixin and awesome-prometheus-alerts",
+        "metricClass": "latency"
+      },
+      {
+        "key": "mysql_innodb_history_list_length",
+        "value": 50000,
+        "unit": "count",
+        "desc": "InnoDB history list length (undo log entries purge has not removed); 50000 is awesome-prometheus-alerts' trigger. Not served by MySQL",
+        "metricClass": "capacity"
+      }
+    ],
+    "postgresql": [
+      {
+        "key": "pg_deadlocks",
+        "value": 30,
+        "unit": "count/5m",
+        "desc": "Deadlocks in the last 5 minutes",
+        "metricClass": "errors"
+      },
+      {
+        "key": "pg_rollback_ratio",
+        "value": 0.05,
+        "unit": "ratio",
+        "desc": "Rollbacks as a share of all transactions",
+        "metricClass": "errors"
+      },
+      {
+        "key": "pg_long_transaction_seconds",
+        "value": 300,
+        "unit": "seconds",
+        "desc": "Age of the oldest open client transaction (autovacuum and walsenders left out)",
+        "metricClass": "latency"
       }
     ],
     "redis": [
@@ -43,6 +95,13 @@
         "unit": "count",
         "desc": "Connected clients warning",
         "metricClass": "saturation"
+      },
+      {
+        "key": "redis_hit_ratio",
+        "value": 0.9,
+        "unit": "ratio",
+        "desc": "Keyspace hit ratio warning (fires below it)",
+        "metricClass": "efficiency"
       },
       {
         "key": "redis_evicted_keys_rate",
@@ -142,6 +201,13 @@
         }
       },
       {
+        "key": "db2_sort_overflow_ratio",
+        "value": 0.05,
+        "unit": "ratio",
+        "desc": "Sorts that spilled to disk as a share of all sorts (needs at least 200 sorts in 5 minutes)",
+        "metricClass": "efficiency"
+      },
+      {
         "key": "db2_bufferpool_hit_ratio",
         "value": 0.95,
         "unit": "ratio",
@@ -177,6 +243,13 @@
     ],
     "clickhouse": [
       {
+        "key": "clickhouse_failed_queries_rate",
+        "value": 10,
+        "unit": "count/s",
+        "desc": "Failed queries per second, summed across the cluster",
+        "metricClass": "errors"
+      },
+      {
         "key": "clickhouse_queries_rate",
         "value": 500,
         "unit": "qps",
@@ -195,6 +268,13 @@
         "value": 300,
         "unit": "count",
         "desc": "Max part count per partition",
+        "metricClass": "capacity"
+      },
+      {
+        "key": "clickhouse_disk_usage_percent",
+        "value": 80,
+        "unit": "%",
+        "desc": "Used share of the disk named \"default\" on the fullest server",
         "metricClass": "capacity"
       },
       {
@@ -296,6 +376,15 @@
         "desc": "Waiting connections (backlog) warning",
         "metricClass": "saturation"
       }
+    ],
+    "blackbox": [
+      {
+        "key": "blackbox_probe_duration_seconds",
+        "value": 1,
+        "unit": "seconds",
+        "desc": "Average probe duration warning",
+        "metricClass": "latency"
+      }
     ]
   },
   "categories": {
@@ -326,8 +415,8 @@
       "category": "database",
       "exporter": "mysqld_exporter",
       "configMap": "prometheus-rules-mariadb",
-      "recordingRules": 11,
-      "alertRules": 18,
+      "recordingRules": 19,
+      "alertRules": 24,
       "required": false,
       "defaultOn": true,
       "defaults": {
@@ -347,7 +436,11 @@
       "metrics": [
         "mysql_connection_usage_percent",
         "mysql_threads_running",
-        "mysql_replication_lag"
+        "mysql_replication_lag",
+        "mysql_slow_queries_rate",
+        "mysql_aborted_connections_rate",
+        "mysql_innodb_log_waits_rate",
+        "mysql_innodb_history_list_length"
       ],
       "dependencies": {
         "suggests": [
@@ -364,8 +457,8 @@
       "category": "database",
       "exporter": "postgres_exporter",
       "configMap": "prometheus-rules-postgresql",
-      "recordingRules": 8,
-      "alertRules": 8,
+      "recordingRules": 15,
+      "alertRules": 16,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -384,7 +477,10 @@
       },
       "metrics": [
         "pg_connections",
-        "pg_replication_lag"
+        "pg_replication_lag",
+        "pg_deadlocks",
+        "pg_rollback_ratio",
+        "pg_long_transaction_seconds"
       ],
       "dependencies": {
         "suggests": [
@@ -401,14 +497,15 @@
       "category": "database",
       "exporter": "redis_exporter",
       "configMap": "prometheus-rules-redis",
-      "recordingRules": 16,
-      "alertRules": 14,
+      "recordingRules": 17,
+      "alertRules": 19,
       "required": false,
       "defaultOn": false,
       "defaults": {},
       "metrics": [
         "redis_memory_used_bytes",
         "redis_connected_clients",
+        "redis_hit_ratio",
         "redis_evicted_keys_rate",
         "redis_replication_lag"
       ],
@@ -427,8 +524,8 @@
       "category": "database",
       "exporter": "mongodb_exporter",
       "configMap": "prometheus-rules-mongodb",
-      "recordingRules": 10,
-      "alertRules": 11,
+      "recordingRules": 11,
+      "alertRules": 13,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -459,8 +556,8 @@
       "category": "database",
       "exporter": "elasticsearch_exporter",
       "configMap": "prometheus-rules-elasticsearch",
-      "recordingRules": 14,
-      "alertRules": 12,
+      "recordingRules": 16,
+      "alertRules": 17,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -540,7 +637,7 @@
       "category": "database",
       "exporter": "query-exporter",
       "configMap": "prometheus-rules-db2",
-      "recordingRules": 17,
+      "recordingRules": 18,
       "alertRules": 13,
       "required": false,
       "defaultOn": false,
@@ -566,6 +663,7 @@
       },
       "metrics": [
         "db2_connections_active",
+        "db2_sort_overflow_ratio",
         "db2_bufferpool_hit_ratio",
         "db2_lock_wait_time",
         "db2_log_usage_percent",
@@ -588,15 +686,17 @@
       "category": "database",
       "exporter": "built-in /metrics",
       "configMap": "prometheus-rules-clickhouse",
-      "recordingRules": 12,
-      "alertRules": 9,
+      "recordingRules": 20,
+      "alertRules": 15,
       "required": false,
       "defaultOn": false,
       "defaults": {},
       "metrics": [
+        "clickhouse_failed_queries_rate",
         "clickhouse_queries_rate",
         "clickhouse_active_connections",
         "clickhouse_max_part_count",
+        "clickhouse_disk_usage_percent",
         "clickhouse_replication_queue"
       ],
       "dependencies": {
@@ -614,8 +714,8 @@
       "category": "messaging",
       "exporter": "kafka_exporter",
       "configMap": "prometheus-rules-kafka",
-      "recordingRules": 8,
-      "alertRules": 6,
+      "recordingRules": 12,
+      "alertRules": 8,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -647,8 +747,8 @@
       "category": "messaging",
       "exporter": "built-in rabbitmq_prometheus",
       "configMap": "prometheus-rules-rabbitmq",
-      "recordingRules": 16,
-      "alertRules": 12,
+      "recordingRules": 18,
+      "alertRules": 14,
       "required": false,
       "defaultOn": false,
       "defaults": {
@@ -681,8 +781,8 @@
       "category": "runtime",
       "exporter": "Micrometer / client_java / jmx_exporter",
       "configMap": "prometheus-rules-jvm",
-      "recordingRules": 9,
-      "alertRules": 7,
+      "recordingRules": 12,
+      "alertRules": 10,
       "required": false,
       "defaultOn": false,
       "defaults": {},
@@ -707,7 +807,7 @@
       "exporter": "nginx-prometheus-exporter",
       "configMap": "prometheus-rules-nginx",
       "recordingRules": 9,
-      "alertRules": 7,
+      "alertRules": 9,
       "required": false,
       "defaultOn": false,
       "defaults": {},
@@ -718,21 +818,45 @@
       ],
       "dependencies": {
         "suggests": [
-          "kubernetes"
+          "kubernetes",
+          "blackbox"
         ],
         "reason": {
-          "en": "Ingress/proxy pods benefit from K8s resource alerts",
-          "zh": "Ingress/proxy Pod 受益於 K8s 資源告警"
+          "en": "K8s resource alerts watch the pods; endpoint probes see what users get",
+          "zh": "K8s 資源告警看 Pod，端點探測看使用者實際得到的回應"
         }
       }
+    },
+    "blackbox": {
+      "label": "Blackbox",
+      "category": "infrastructure",
+      "exporter": "blackbox_exporter",
+      "configMap": "prometheus-rules-blackbox",
+      "recordingRules": 8,
+      "alertRules": 6,
+      "required": false,
+      "defaultOn": false,
+      "defaults": {
+        "blackbox_cert_expiry_days": {
+          "value": 14,
+          "unit": "days",
+          "desc": "Days before the served certificate chain expires (fires below it)",
+          "metricClass": "capacity"
+        }
+      },
+      "metrics": [
+        "blackbox_cert_expiry_days",
+        "blackbox_probe_duration_seconds"
+      ],
+      "dependencies": null
     },
     "kubernetes": {
       "label": "Kubernetes",
       "category": "infrastructure",
       "exporter": "cAdvisor + kube-state-metrics",
       "configMap": "prometheus-rules-kubernetes",
-      "recordingRules": 40,
-      "alertRules": 18,
+      "recordingRules": 56,
+      "alertRules": 27,
       "required": false,
       "defaultOn": true,
       "defaults": {
@@ -753,12 +877,26 @@
           "unit": "%",
           "desc": "Container memory % of limit (weakest link)",
           "metricClass": "saturation"
+        },
+        "volume_usage_percent": {
+          "value": 85,
+          "unit": "%",
+          "desc": "Used share of the fullest volume, space or inodes",
+          "metricClass": "capacity"
+        },
+        "quota_usage_percent": {
+          "value": 90,
+          "unit": "%",
+          "desc": "Used share of the fullest ResourceQuota limit",
+          "metricClass": "capacity"
         }
       },
       "metrics": [
         "container_cpu",
         "container_cpu_throttle",
-        "container_memory"
+        "container_memory",
+        "volume_usage_percent",
+        "quota_usage_percent"
       ],
       "dependencies": null
     },

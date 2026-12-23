@@ -6,7 +6,7 @@ metadata:
   labels:
     {{- include "da-portal.labels" . | nindent 4 }}
 data:
-  # Static-only server block (ADR-027 §5): no forwarding, no identity header —
+  # Static-only server block (ADR-305 §5): no forwarding, no identity header —
   # this portal forwards nothing anywhere. Pinned by
   # tests/helm/test_portal_static_tier_guard.py.
   #

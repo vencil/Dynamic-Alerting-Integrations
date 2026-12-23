@@ -121,7 +121,7 @@ The system auto-expands to individual `platform-enforced-<tenant>` receivers per
 
 ### Option A: Via `_metadata` mechanism
 
-`_metadata` sets only three values, `runbook_url`, `owner` and `tier`, which the exporter serves as `tenant_metadata_info`; alerts carry none of these labels, and annotations read them with the fixed query template (`METADATA_ANNOTATIONS` in `check_leftouterjoin_enrichment.py`). The `tier` in `platform_summary` comes from here:
+`_metadata` sets only three values, `runbook_url`, `owner` and `tier`, which the exporter serves as `tenant_metadata_info`; alerts carry none of these labels, and annotations read them with the fixed query template (`METADATA_ANNOTATIONS` in `check_metadata_annotations.py`). The `tier` in `platform_summary` comes from here:
 
 ```yaml
 tenants:

@@ -1,7 +1,7 @@
 package parsetree
 
 // Judge is Parse's verdict without the content (pkg/config asks it before
-// every decode of a conf.d file, ADR-036 step 6): over every corpus row and
+// every decode of a conf.d file, ADR-203 step 6): over every corpus row and
 // the shapes Judge takes a shortcut on — no alias, so no whole-document
 // decode; no content built, so the byte bound counted on the same walk — it
 // refuses exactly what Parse refuses, with the same kind and message.

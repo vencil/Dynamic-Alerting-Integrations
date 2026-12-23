@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Federation revocation reconciler — ADR-028 §偵測主體 detective control (#924).
+"""Federation revocation reconciler — ADR-406 §偵測主體 detective control (#924).
 
 Reconciles the off-store, append-only revocation event log (in VictoriaLogs)
 against the live revoked set (the ``tenant-federation-store`` ConfigMap's
 ``revoked.txt`` key, mounted as a file), and exposes the result as Prometheus
 metrics for alerting.
 
-Threat (ADR-028): a write-capable attacker (stolen tenant-api SA token / pod
+Threat (ADR-406): a write-capable attacker (stolen tenant-api SA token / pod
 RCE) drops a still-valid ``token_id`` from the revoked set — an un-revoke that
 carries the *legitimate* SA identity, so identity controls (RBAC / VAP / the
 #926 out-of-band audit) can't see it. The attacker can drop it from the
@@ -17,7 +17,7 @@ temporal ordering: the anchor predates the attack).
 Detection: a ``token_id`` the log says was revoked, still comfortably before its
 ``expires_at``, but ABSENT from the live set → a suspected un-revoke.
 
-Design notes (ADR-028 §考慮過的替代方案):
+Design notes (ADR-406 §考慮過的替代方案):
   * Long-running Deployment + ``/metrics`` (not a CronJob): the platform has no
     Pushgateway / textfile-collector / vmalert, so a short-lived job can't be
     scraped; an exporter with ``up``-based liveness is the Prometheus-native
@@ -116,7 +116,7 @@ DEFAULT_HEARTBEAT_LOOKBACK_S = 1800  # evidence-channel canary window (30m): ten
 #     (heartbeat.go Run) — that covers COLD START / fresh deploy, where the window is
 #     genuinely empty. It is NOT what protects the `for: 15m` budget across a producer
 #     restart: the previous pod's ~5 heartbeats are still inside this window, so
-#     `channel_up` never dips. (tenant-api is `strategy: Recreate` per ADR-023, so there
+#     `channel_up` never dips. (tenant-api is `strategy: Recreate` per ADR-304, so there
 #     is no rolling surge either.) If someone ever shrinks this window to ≈ the interval,
 #     that immediate emit becomes load-bearing for restart survival too — which is the
 #     real reason the three numbers must move together.
@@ -152,7 +152,7 @@ GATEWAY_APP = "envoy"
 # The revoked.txt line contract (#1235 / TRK-349). revoked.txt has two
 # independently-implemented readers — this one and the gateway Lua filter —
 # and they used to apply different line/whitespace semantics, so the same
-# file could parse to different token sets on the two ends. ADR-028's whole
+# file could parse to different token sets on the two ends. ADR-406's whole
 # detection argument assumes both ends see the SAME set, so the contract is
 # now explicit and identical on both sides.
 #
@@ -206,10 +206,10 @@ def parse_revoked_file(text: str) -> tuple[set[str], int]:
     live set — that absence is precisely what makes ``reconcile`` raise
     TamperSuspected. Making the two ends behave the same way here would
     remove the detection while leaving every component looking healthy,
-    i.e. it would re-create, in a new place, the failure ADR-028 is about.
+    i.e. it would re-create, in a new place, the failure ADR-406 is about.
 
     Rejected lines are counted only; their content is never returned or
-    logged (ADR-028 §事件不帶租戶識別碼).
+    logged (ADR-406 §事件不帶租戶識別碼).
 
     Dialect note: ``fullmatch``, not ``match`` — Python's bare ``$`` also
     matches just before a trailing newline, while Lua's and Go's anchor at
@@ -277,7 +277,7 @@ def reconcile(
     now: float,
     skew_margin_s: float = DEFAULT_SKEW_MARGIN_S,
 ) -> ReconcileResult:
-    """Pure reconciliation (ADR-028 §偵測主體).
+    """Pure reconciliation (ADR-406 §偵測主體).
 
     For each logged revocation still comfortably before expiry
     (``now < expires_at - skew_margin``), assert its ``token_id`` is in the live
@@ -315,7 +315,7 @@ def event_settle_s(settle_s: int, projection_grace_s: int) -> int:
       ``revoked.txt`` still predates it, so a token that was revoked correctly
       reads as absent from the live set — i.e. a LEGITIMATE revocation is
       reported as tamper. tenant-api commits the ConfigMap BEFORE emitting the
-      event (ADR-028 §後果與已知限制 dual-write ordering), so projection starts no later
+      event (ADR-406 §後果與已知限制 dual-write ordering), so projection starts no later
       than the event timestamp and measuring the grace from the event is the
       conservative direction.
 
@@ -365,7 +365,7 @@ def build_logsql_query(lookback_s: int, settle_s: int) -> str:
 
 
 def build_heartbeat_query(lookback_s: int, settle_s: int) -> str:
-    """LogsQL for the evidence-channel liveness canary (ADR-028 §證據通道 / #1234).
+    """LogsQL for the evidence-channel liveness canary (ADR-406 §證據通道 / #1234).
 
     tenant-api emits ``federation_revocation_channel_heartbeat`` every ~5m down
     the SAME Vector transform and sink path as real revocation events, so its
@@ -429,7 +429,7 @@ def build_failopen_query(lookback_s: int, settle_s: int) -> str:
 #
 #   reload failed → could not read it;  the PREVIOUS set is still enforced
 #   rejected      → read and refused it; the PREVIOUS set is still enforced
-#   missing       → the file is gone;    the ADR-028 attack shape. Posture per
+#   missing       → the file is gone;    the ADR-406 attack shape. Posture per
 #                   the gateway's revokedSet.onMissing (#996): the last loaded
 #                   set is kept (default `keep`, and `deny` once loaded), the
 #                   set is EMPTY (`allow`, or a worker that never loaded one),
@@ -463,7 +463,7 @@ GATEWAY_PREFLIGHT_APP = "federation-store-preflight"
 def build_missing_query(lookback_s: int, settle_s: int) -> str:
     """LogsQL for the gateway reporting the revoked-set file is ABSENT (#1236).
 
-    ADR-028 §相鄰破口 names deleting/unmounting the projected key as the attack,
+    ADR-406 §相鄰破口 names deleting/unmounting the projected key as the attack,
     and until #1236 the gateway said nothing at all when it happened (the
     missing branch returns normally from inside the pcall, so neither existing
     warning fires). Until #996 this was also the one path that CLEARED the
@@ -547,7 +547,7 @@ class Metrics:
         self.events_dropped = 0              # gauge: event-filtered rows that failed to parse (schema-drift signal)
         self.reconcile_errors_total = 0      # counter: failed reconcile passes (fail-closed)
         self.gateway_load_errors = 0         # gauge: gateway fail-open warns in window
-        # ADR-028 §證據通道 / #1234 evidence-channel canary. channel_up starts at 0:
+        # ADR-406 §證據通道 / #1234 evidence-channel canary. channel_up starts at 0:
         # before the first SUCCESSFUL pass the reconciler has no evidence the
         # channel works, and claiming 1 would be exactly the optimistic default
         # this control exists to remove. The alert's `for: 15m` (≈3 heartbeat
@@ -746,7 +746,7 @@ def reconcile_once(cfg: "Config", metrics: Metrics, now: float) -> None:
     # time) → tenant-api event-schema drift silently narrowing coverage. Exposed
     # as a gauge so the drift is visible, even though any single drop is benign:
     # a fully-drifted feed would otherwise reconcile to a clean, healthy zero
-    # while a real un-revoke went unseen (ADR-028 §後果與已知限制 honest-boundary).
+    # while a real un-revoke went unseen (ADR-406 §後果與已知限制 honest-boundary).
     metrics.events_dropped = len(ev_rows) - len(parsed)
     metrics.gateway_load_errors = len(fo_rows)
     # Evidence-channel liveness (#1234). Only reached on a SUCCESSFUL pass, so a
@@ -759,7 +759,7 @@ def reconcile_once(cfg: "Config", metrics: Metrics, now: float) -> None:
     metrics.gateway_revoked_set_missing = len(ms_rows)
     metrics.last_reconcile_ts = now
     if live_rejected:
-        # Count only — never the line itself (ADR-028 §事件不帶租戶識別碼; the content is the
+        # Count only — never the line itself (ADR-406 §事件不帶租戶識別碼; the content is the
         # sensitive part).
         #
         # ⚠️ An earlier revision of this fix deliberately shipped NO metric
@@ -832,7 +832,7 @@ def _serve_forever(cfg: Config, metrics: Metrics, clock=time.time) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
-    p = ToolArgumentParser(description="Federation revocation reconciler (ADR-028 detection design, #924).")
+    p = ToolArgumentParser(description="Federation revocation reconciler (ADR-406 detection design, #924).")
     # #3528: judged at parse time, so an unusable URL is exit 2 at start —
     # not a reconcile loop that fails every interval.
     p.add_argument("--victorialogs-url", type=url_type(empty="refuse"),

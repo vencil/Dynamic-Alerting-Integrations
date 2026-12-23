@@ -86,7 +86,7 @@ RUN chmod +x /usr/local/bin/da-guard
 COPY da-parser.${TARGETARCH} /usr/local/bin/da-parser
 RUN chmod +x /usr/local/bin/da-parser
 
-# #3206 (ADR-036 §12): onboard_platform reads an Alertmanager config the way
+# #3206 (ADR-203 §12): onboard_platform reads an Alertmanager config the way
 # its consumers do. da-crdecode reads a Kubernetes manifest (the ConfigMap
 # holding alertmanager.yml) as kubectl does; da-read reads the config itself
 # with Alertmanager's loader, built from components/da-read at the amtool

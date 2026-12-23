@@ -31,7 +31,7 @@
 # critical。改成 `on(tenant, service)` 也不行：tenant_expected_exporter 沒有
 # service，兩條都不響。所以期望集合帶 pack，存在判定也帶 pack。
 #
-# === 逐叢集的宣告：`kind@cluster`（ADR-004 契約第 6 點，#4097）===
+# === 逐叢集的宣告：`kind@cluster`（ADR-401 契約第 6 點，#4097）===
 # 上面的 anti-join 只問「這個租戶有沒有這一種 exporter 在回應」。同一個租戶在 east、
 # west 兩個叢集各跑一套 mariadb 時，west 的 exporter 消失、east 還在，右手邊仍有
 # east 的序列 → 不 fire。要逐叢集看，租戶把條目寫成 `kind@cluster`：
@@ -65,7 +65,7 @@
 #   叢集）。這種部署請只寫 kind、各叢集用自己的 conf.d（promtool L4 釘住這個行為）。
 #   同理，中央 Prometheus 若自己也直接抓租戶 exporter（序列沒有 da_cluster），那份
 #   本地序列會替所有宣告的叢集擋掉 Rule A；要逐叢集，就在那個抓取 job 上寫
-#   da_cluster（ADR-004「一台 Prometheus 直接抓好幾個叢集」，promtool L5b）。
+#   da_cluster（ADR-401「一台 Prometheus 直接抓好幾個叢集」，promtool L5b）。
 # Rule C 同樣逐叢集：宣告 mariadb@east、mariadb 卻在 west 回應 → 對 west 指名。
 # Rule B 刻意維持整個租戶（見該規則上方）。MassExporterOutage 仍以 (tenant, pack)
 # 為單位計數，一對宣告了三個叢集仍算一對。
@@ -182,6 +182,7 @@ groups:
               or label_replace(rabbitmq_identity_info{job="tenant-exporters"}, "pack", "rabbitmq", "", "")
               or label_replace(jvm_memory_used_bytes{job="tenant-exporters"}, "pack", "jvm", "", "")
               or label_replace(nginx_up{job="tenant-exporters"}, "pack", "nginx", "", "")
+              or label_replace(probe_success{job="tenant-exporters"}, "pack", "blackbox", "", "")
             )
             unless on(tenant, pack) (
               label_replace(pg_up{job="tenant-exporters", da_cluster=""}, "pack", "postgresql", "", "")
@@ -196,6 +197,7 @@ groups:
               or label_replace(rabbitmq_identity_info{job="tenant-exporters", da_cluster=""}, "pack", "rabbitmq", "", "")
               or label_replace(jvm_memory_used_bytes{job="tenant-exporters", da_cluster=""}, "pack", "jvm", "", "")
               or label_replace(nginx_up{job="tenant-exporters", da_cluster=""}, "pack", "nginx", "", "")
+              or label_replace(probe_success{job="tenant-exporters", da_cluster=""}, "pack", "blackbox", "", "")
             )
           )
           or
@@ -214,6 +216,7 @@ groups:
               or label_replace(rabbitmq_identity_info{job="tenant-exporters"}, "pack", "rabbitmq", "", "")
               or label_replace(jvm_memory_used_bytes{job="tenant-exporters"}, "pack", "jvm", "", "")
               or label_replace(nginx_up{job="tenant-exporters"}, "pack", "nginx", "", "")
+              or label_replace(probe_success{job="tenant-exporters"}, "pack", "blackbox", "", "")
             )
           )
         for: 3m
@@ -307,7 +310,7 @@ groups:
       # da_cluster 的 (tenant, pack)，所以左手邊沒有 da_cluster 的列（Prometheus 自己
       # 抓的，說不出是哪個叢集）只要該 kind 有任何一個叢集的宣告就算宣告過。於是
       # 「宣告 mariadb@east、mariadb 卻在 west 回應」對 west 指名（promtool L9）。
-      # 守門 `and on(tenant) tenant_metadata_info`（leftouterjoin-enrichment 只准它出現在
+      # 守門 `and on(tenant) tenant_metadata_info`（metadata-annotations 只准它出現在
       # and／unless 的右側）：threshold-exporter 自己掛了時 tenant_expected_exporter 整個
       # 消失，若不守門每個租戶都會被當成「沒宣告」齊響（promtool U3）；以 tenant 配對，
       # 退租租戶（conf.d 與 exporter 一起移除，左手邊的回看還記得它）也被濾掉（promtool
@@ -332,6 +335,7 @@ groups:
             or label_replace(max_over_time(kafka_brokers{job="tenant-exporters"}[1h]), "pack", "kafka", "", "")
             or label_replace(max_over_time(rabbitmq_identity_info{job="tenant-exporters"}[1h]), "pack", "rabbitmq", "", "")
             or label_replace(max_over_time(nginx_up{job="tenant-exporters"}[1h]), "pack", "nginx", "", "")
+            or label_replace(max_over_time(probe_success{job="tenant-exporters"}[1h]), "pack", "blackbox", "", "")
           )
           unless on(tenant, pack) tenant_expected_exporter{expected_cluster=""}
           unless on(tenant, pack, da_cluster) (
@@ -359,7 +363,7 @@ groups:
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
-  # === 共用資料庫的分區歸屬（ADR-040，#4391、#4581）===
+  # === 共用資料庫的分區歸屬（ADR-110，#4391、#4581）===
   # 資料庫擁有者（namespace 那個租戶）在自己的 `_partition_owners` 把分區交給其他租戶；
   # threshold-exporter 每個條目送一條 da_partition_owner{tenant=<擁有者>,
   # db_name, tablespace, partition_tenant}。db_name 是資料庫自己回報的名稱（exporter
@@ -408,7 +412,7 @@ groups:
       # tablespace 序列在 exporter 設定裡 10 分鐘才過期，exporter 重啟、資料庫短暫不可用
       # 不應該觸發。資料庫上一條擁有者的 tablespace 序列都沒有，是
       # PartitionOwnerDatabaseUnseen 的事。擁有者維護中時不響。
-      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — 宣告是租戶的、不分叢集（ADR-040）：宣告的資料庫在任一叢集送著擁有者的 tablespace 序列，都算這個資料庫在
+      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — 宣告是租戶的、不分叢集（ADR-110）：宣告的資料庫在任一叢集送著擁有者的 tablespace 序列，都算這個資料庫在
       - alert: PartitionOwnerUnmatched
         expr: |
           (
@@ -452,7 +456,7 @@ groups:
       # Alertmanager inhibit，理由同 Rule B。抓取目標整個被移除（連 up 都沒有）時照響；
       # 停超過一小時的，在最後一筆樣本後 1 小時 30 分照響。30 分鐘同 PartitionOwnerUnmatched。
       # 擁有者維護中時不響。
-      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — 宣告是租戶的、不分叢集（ADR-040）：任一叢集送著擁有者帶這個 db_name 的序列，都算這個資料庫在
+      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name) — 宣告是租戶的、不分叢集（ADR-110）：任一叢集送著擁有者帶這個 db_name 的序列，都算這個資料庫在
       # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 抓取目標 up==0 也不分叢集：任一叢集抓這個位址失敗，就交給 exporter 告警
       # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 一小時內在任一叢集看過這個位址的 liveness 序列，就算位址是那種 exporter 的
       # da_cluster: tenant-wide by-drops-cluster (tenant,instance) — 資料庫沒有回應也不分叢集：任一叢集上那台 exporter 的 liveness 查詢沒動，就交給 DatabaseDown
@@ -510,7 +514,7 @@ groups:
       # 同一個擁有者底下兩個資料庫同名（預設名稱 FREE、ORCL 並不少見）：一筆宣告會把兩邊的
       # 分區一起移走。只有 Oracle 有資料庫 id（DBID）；從 clone 複製出來的庫 DBID 相同，看不到；
       # 兩台要同時在線才看得到兩個值。15 分鐘：避開 exporter 重啟。擁有者維護中時不響。
-      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name,dbid) — 宣告是租戶的、不分叢集（ADR-040）：兩個 DBID 在不同叢集出現也是同名碰撞
+      # da_cluster: tenant-wide by-drops-cluster (tenant,db_name,dbid) — 宣告是租戶的、不分叢集（ADR-110）：兩個 DBID 在不同叢集出現也是同名碰撞
       - alert: PartitionOwnerDatabaseAmbiguous
         expr: |
           count by(tenant, db_name) (

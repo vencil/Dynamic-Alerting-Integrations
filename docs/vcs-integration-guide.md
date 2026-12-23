@@ -7,7 +7,7 @@ lang: zh
 ---
 # VCS 整合指南 — GitHub / GitLab / 自託管實例
 
-> **v2.9.0** | 相關文件：[ADR-009 租戶設定寫回 Git](adr/009-tenant-manager-crud-api.md) · [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) · [GitOps 部署指南](integration/gitops-deployment.md)
+> **v2.9.0** | 相關文件：[ADR-301 租戶設定寫回 Git](adr/301-tenant-api-writes-tenant-config-back-to-git.md) · [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) · [GitOps 部署指南](integration/gitops-deployment.md)
 
 ## 概覽
 
@@ -35,7 +35,7 @@ threshold-exporter (hot-reload)
 | `pr-github` | `TA_WRITE_MODE=pr-github` | GitHub.com 或 GitHub Enterprise Server |
 | `pr-gitlab` | `TA_WRITE_MODE=pr-gitlab` | GitLab.com 或自託管 GitLab |
 
-⛔ **這三個值是完整清單，且大小寫敏感。**`pr`（舊的 `pr-github` 別名）自 [#1594](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1594) 起不再接受，會拒絕啟動。不在清單內的值（打錯字、`DIRECT` 這類大小寫變體、`--write-mode=` 明確傳入的空值）會讓 tenant-api **拒絕啟動**，而不是退回 `direct`——因為退回 `direct` 與「刻意選了 `direct`」在執行路徑與啟動日誌上完全相同，一個以為所有寫入都經過審核的部署將收不到任何訊號。判準見 [ADR-034](adr/034-legal-value-as-fallback.md)。環境變數也一樣：`TA_WRITE_MODE=""`（空字串或只有空白）會拒絕啟動；只有完全不設才照預設走 `direct`（[#2491](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2491)）。
+⛔ **這三個值是完整清單，且大小寫敏感。**`pr`（舊的 `pr-github` 別名）自 [#1594](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1594) 起不再接受，會拒絕啟動。不在清單內的值（打錯字、`DIRECT` 這類大小寫變體、`--write-mode=` 明確傳入的空值）會讓 tenant-api **拒絕啟動**，而不是退回 `direct`——因為退回 `direct` 與「刻意選了 `direct`」在執行路徑與啟動日誌上完全相同，一個以為所有寫入都經過審核的部署將收不到任何訊號。判準見[開發規範 §14](internal/dev-rules.md)。環境變數也一樣：`TA_WRITE_MODE=""`（空字串或只有空白）會拒絕啟動；只有完全不設才照預設走 `direct`（[#2491](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2491)）。
 
 前後空白會**先被 trim**（YAML 常見的載體雜訊），trim 之後的結果仍必須逐字等於上表三個值之一——`" pr-github "` 因此被接受，`" pr "` 與 `" pr-guthub "` 則照樣拒絕。⇒ trim 只吸收載體雜訊，不放寬合法值集合本身。
 
@@ -143,6 +143,6 @@ writeBack:
 
 | 資源 | 相關性 |
 |------|--------|
-| [ADR-009 租戶設定寫回 Git](adr/009-tenant-manager-crud-api.md) | ⭐⭐⭐ |
+| [ADR-301 租戶設定寫回 Git](adr/301-tenant-api-writes-tenant-config-back-to-git.md) | ⭐⭐⭐ |
 | [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) | ⭐⭐⭐ |
 | [GitOps 部署指南](integration/gitops-deployment.md) | ⭐⭐ |

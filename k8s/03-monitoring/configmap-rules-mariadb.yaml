@@ -23,7 +23,15 @@ data:
     \    expr: sum by(tenant, da_cluster) (rate(mysql_global_status_aborted_connects[5m]))\n\
     \  - record: tenant:mysql_replication_lag:max\n    expr: \"max by(tenant, da_cluster)\
     \ (\\n  mysql_slave_status_seconds_behind_master\\n  - (mysql_slave_status_sql_delay\
-    \ or 0 * mysql_slave_status_seconds_behind_master)\\n)\\n\"\n- name: mariadb-threshold-normalization\n\
+    \ or 0 * mysql_slave_status_seconds_behind_master)\\n)\\n\"\n  - record: tenant:mysql_open_files_usage:ratio\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  (mysql_global_status_open_files\
+    \ + mysql_global_status_innodb_num_open_files)\\n  / (mysql_global_variables_open_files_limit\
+    \ > 0)\\n)\\n\"\n  - record: tenant:mysql_prepared_statement_usage:ratio\n   \
+    \ expr: \"max by(tenant, da_cluster) (\\n  mysql_global_status_prepared_stmt_count\\\
+    n  / (mysql_global_variables_max_prepared_stmt_count > 0)\\n)\\n\"\n  - record:\
+    \ tenant:mysql_innodb_log_waits:rate5m\n    expr: max by(tenant, da_cluster) (rate(mysql_global_status_innodb_log_waits[5m]))\n\
+    \  - record: tenant:mysql_innodb_history_list_length:max\n    expr: max by(tenant,\
+    \ da_cluster) (mysql_global_status_innodb_history_list_length)\n- name: mariadb-threshold-normalization\n\
     \  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:mysql_connection_usage_percent\n\
     \    expr: max by(tenant) (user_threshold{component=\"mysql\", metric=\"connection_usage_percent\"\
     , severity=\"warning\"})\n  - record: tenant:alert_threshold:mysql_threads_running\n\
@@ -36,7 +44,15 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"mysql\", metric=\"threads_running\"\
     , severity=\"critical\"})\n  - record: tenant:alert_threshold:mysql_replication_lag_critical\n\
     \    expr: max by(tenant) (user_threshold{component=\"mysql\", metric=\"replication_lag\"\
-    , severity=\"critical\"})\n"
+    , severity=\"critical\"})\n  - record: tenant:alert_threshold:mysql_slow_queries_rate\n\
+    \    expr: max by(tenant) (user_threshold{component=\"mysql\", metric=\"slow_queries_rate\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:mysql_aborted_connections_rate\n\
+    \    expr: max by(tenant) (user_threshold{component=\"mysql\", metric=\"aborted_connections_rate\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:mysql_innodb_log_waits_rate\n\
+    \    expr: max by(tenant) (user_threshold{component=\"mysql\", metric=\"innodb_log_waits_rate\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:mysql_innodb_history_list_length\n\
+    \    expr: max by(tenant) (user_threshold{component=\"mysql\", metric=\"innodb_history_list_length\"\
+    , severity=\"warning\"})\n"
   mariadb-alert.yml: "groups:\n- name: mariadb-alerts\n  rules:\n  - alert: MariaDBDown\n\
     \    expr: '(mysql_up == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"\
     maintenance\"} == 1)\n\n      '\n    for: 15s\n    labels:\n      alert_source:\
@@ -361,55 +377,193 @@ data:
     \ '{{ $labels.instance }} restarted recently'\n      summary_zh: '{{ $labels.instance\
     \ }} 最近已重新啟動'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: MariaDBHighSlowQueries\n    expr: 'tenant:mysql_slow_queries:rate5m\
-    \ > 1\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
-    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: '{{ $value | printf \"%.2f\" }} slow\
-    \ queries/sec'\n      description_zh: '{{ $value | printf \"%.2f\" }} 次慢查詢／秒'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: slow query rate elevated — query optimization review'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：慢查詢率升高 — 需進行查詢最佳化檢查'\n      runbook_url: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: High\
-    \ slow query rate on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 慢查詢率過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: MariaDBHighAbortedConnections\n    expr: 'tenant:mysql_aborted_connections:rate5m\
-    \ > 5\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
-    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: '{{ $value | printf \"%.2f\" }} aborted\
-    \ connections/sec'\n      description_zh: '{{ $value | printf \"%.2f\" }} 次中止連線／秒'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: aborted connection rate elevated — check client connectivity'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：中止連線率升高 — 檢查客戶端連線狀態'\n      runbook_url: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: High\
-    \ aborted connections on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 中止的連線數過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    - name: mariadb-unset-thresholds\n  rules:\n  - alert: MariaDBThresholdNotConfigured\n\
-    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
-    mariadb\\\"})\\n  and on(tenant)\\n  (mysql_up{job=\\\"tenant-exporters\\\"})\\\
+    \  - alert: MariaDBHighSlowQueries\n    expr: \"(\\n  tenant:mysql_slow_queries:rate5m\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:mysql_slow_queries_rate\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
-    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
-    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
-    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
-    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | printf \"%.2f\" }} slow queries/sec'\n      description_zh:\
+    \ '{{ $value | printf \"%.2f\" }} 次慢查詢／秒'\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ slow query rate elevated — query optimization review'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：慢查詢率升高 — 需進行查詢最佳化檢查'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: High slow query rate on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 慢查詢率過高'\n      tier: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBHighAbortedConnections\n\
+    \    expr: \"(\\n  tenant:mysql_aborted_connections:rate5m\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:mysql_aborted_connections_rate\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value | printf \"%.2f\" }} aborted connections/sec'\n      description_zh:\
+    \ '{{ $value | printf \"%.2f\" }} 次中止連線／秒'\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ aborted connection rate elevated — check client connectivity'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：中止連線率升高 — 檢查客戶端連線狀態'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: High aborted connections on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 中止的連線數過高'\n      tier: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBGaleraNodeNotReady\n\
+    \    expr: \"(\\n  mysql_global_status_wsrep_ready{job=\\\"tenant-exporters\\\"\
+    } == 0\\n  and on(tenant, da_cluster, instance)\\n  mysql_global_variables_wsrep_on{job=\\\
+    \"tenant-exporters\\\"} == 1\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: mysql_galera_ready\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'wsrep_ready is OFF: {{ $labels.instance }} answers most queries with \"WSREP\
+    \ has not yet prepared node for application use\". It is out of the primary component\
+    \ or still receiving a state transfer.'\n      description_zh: wsrep_ready 為 OFF：{{\
+    \ $labels.instance }} 對多數查詢回「WSREP has not yet prepared node for application use」。它不在\
+    \ primary component 裡，或還在接收狀態傳輸。\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: a Galera node refuses queries —\
+    \ check its cluster membership and state transfer'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：Galera 節點拒絕查詢 — 檢查它的叢集成員狀態與狀態傳輸'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Galera node\
+    \ {{ $labels.instance }} is not ready on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的 Galera 節點 {{ $labels.instance }} 未就緒'\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBGaleraClusterNotReady\n\
+    \    expr: \"max by(tenant, da_cluster) (\\n  mysql_global_status_wsrep_ready{job=\\\
+    \"tenant-exporters\\\"}\\n  and on(tenant, da_cluster, instance)\\n  mysql_global_variables_wsrep_on{job=\\\
+    \"tenant-exporters\\\"} == 1\\n) == 0\\n\"\n    for: 1m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: page\n      metric_group: mysql_galera_ready\n  \
+    \    severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'wsrep_ready is OFF on every reachable Galera node of {{ $labels.tenant\
+    \ }}: the cluster has no primary component, so reads and writes are refused while\
+    \ mysql_up stays 1. Before bootstrapping, check that no node outside this alert\
+    \ is still in a primary component: a second one is a split brain.'\n      description_zh:\
+    \ '{{ $labels.tenant }} 每個連得到的 Galera 節點 wsrep_ready 都是 OFF：叢集沒有 primary component，讀寫都被拒絕，而\
+    \ mysql_up 仍為 1。bootstrap 之前先確認這則告警以外的節點沒有還在 primary component 裡的：有兩個 primary\
+    \ component 就是腦裂。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: every Galera node refuses queries — quorum lost; if no\
+    \ node in another cluster is ready either, bootstrap the primary component'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：所有 Galera 節點都拒絕查詢 — 失去 quorum；確認其他叢集裡也沒有就緒的節點後，再重新 bootstrap\
+    \ primary component'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: No Galera node is ready on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 沒有任何 Galera 節點就緒'\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBOpenFilesNearLimit\n\
+    \    expr: 'tenant:mysql_open_files_usage:ratio > 0.75\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
+    \ 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n     \
+    \ severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | humanizePercentage }} of open_files_limit in\
+    \ use on the busiest instance'\n      description_zh: 最忙的實例已用 open_files_limit\
+    \ 的 {{ $value | humanizePercentage }}\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: open files near open_files_limit\
+    \ — at the limit tables cannot be opened; raise it or lower table_open_cache'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：開啟檔案數接近 open_files_limit — 到上限後會開不了資料表；請調高上限或降低 table_open_cache'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Open files near open_files_limit on {{ $labels.tenant }}\n\
+    \      summary_zh: '{{ $labels.tenant }} 的開啟檔案數接近 open_files_limit'\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBPreparedStatementsNearLimit\n\
+    \    expr: 'tenant:mysql_prepared_statement_usage:ratio > 0.8\n\n      unless\
+    \ on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n   \
+    \   '\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | humanizePercentage }} of max_prepared_stmt_count\
+    \ in use on the busiest instance'\n      description_zh: 最忙的實例已用 max_prepared_stmt_count\
+    \ 的 {{ $value | humanizePercentage }}\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: prepared statements near max_prepared_stmt_count\
+    \ — at the limit PREPARE fails; find the client that does not close them'\n  \
+    \    platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：prepared statement 數接近 max_prepared_stmt_count — 到上限後 PREPARE\
+    \ 會失敗；請找出沒有關閉它們的客戶端'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: Prepared statements near max_prepared_stmt_count on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 prepared statement 數接近 max_prepared_stmt_count'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: MariaDBHighInnoDBLogWaits\n    expr: \"(\\n  tenant:mysql_innodb_log_waits:rate5m\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:mysql_innodb_log_waits_rate\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | printf \"%.1f\" }} waits/sec for the InnoDB log\
+    \ buffer (warning threshold exceeded)'\n      description_zh: 每秒 {{ $value | printf\
+    \ \"%.1f\" }} 次等待 InnoDB log buffer（超過警告閾值）\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ transactions wait for the InnoDB log buffer — raise innodb_log_buffer_size or\
+    \ check log disk latency'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：交易在等 InnoDB log\
+    \ buffer — 請調高 innodb_log_buffer_size 或檢查 log 所在磁碟的延遲'\n      runbook_url: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ InnoDB log waits on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 的 InnoDB 在等待 log buffer'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: MariaDBHighHistoryListLength\n    expr: \"(\\n  tenant:mysql_innodb_history_list_length:max\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:mysql_innodb_history_list_length\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | printf \"%.0f\" }} undo log entries wait for\
+    \ purge (warning threshold exceeded); reads slow down and the undo space grows'\n\
+    \      description_zh: 有 {{ $value | printf \"%.0f\" }} 筆 undo log 等待 purge（超過警告閾值）；讀取會變慢，undo\
+    \ 空間會持續長大\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: InnoDB purge is falling behind — look for a long-open\
+    \ transaction'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：InnoDB purge 跟不上 — 請找出開著太久的交易'\n      runbook_url: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ InnoDB history list too long on {{ $labels.tenant }}\n      summary_zh: '{{\
+    \ $labels.tenant }} 的 InnoDB history list 過長'\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: mariadb-unset-thresholds\n\
+    \  rules:\n  - alert: MariaDBThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
+    \ pod) (user_threshold_unset{pack=\\\"mariadb\\\"})\\n  and on(tenant)\\n  (mysql_up{job=\\\
+    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
+    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
+    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
+    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
+    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """_recipe_preview.py — recipe would-fire preview core (#657).
 
-Given ONE ADR-024 custom-alert recipe + a scenario value, answer "would it
+Given ONE ADR-105 custom-alert recipe + a scenario value, answer "would it
 fire?" by going through the SAME authoritative engine the platform uses —
 the exporter's judgment and rules (da-guard served-values and
 compile-custom-alerts, over a one-tenant conf.d holding the recipe) +
@@ -59,7 +59,7 @@ import _lib_engine as engine  # noqa: E402  (#3611: a promtool run counts only o
 # a recipe of the contract (tests/dx/test_recipe_preview.py pins it).
 SUPPORTED_RECIPES_MVP = frozenset({"threshold", "absence"})
 
-# `window` and the compiled rule's `for:` are Prometheus/Go durations — PARSE them
+# `window` and the compiled rule's `for:` are Prometheus durations — PARSE them
 # (not a fixed map: the allowed `for:` values are the recipe contract's) to size
 # the series and the eval_time. It can be COMPOUND ("1h30m") and
 # carry sub-second units ("500ms"), per the contract's patterns.window (read
@@ -71,39 +71,37 @@ SUPPORTED_RECIPES_MVP = frozenset({"threshold", "absence"})
 _DUR_FULL_RE = re.compile(RECIPE_WINDOW_PATTERN)
 # The units below must be exactly the pattern's (the test pins it): a unit the
 # pattern takes and this table lacks would read as zero and fail closed.
-_DUR_TOKEN_RE = re.compile(r"(\d+)(ns|us|µs|ms|s|m|h)")
-# nanoseconds per unit — INTEGER, so a pathological 400-digit window stays in
+_DUR_TOKEN_RE = re.compile(r"(\d+)(ms|s|m|h)")
+_DUR_ANY_RE = re.compile(rf"(?:{_DUR_TOKEN_RE.pattern})+")
+# milliseconds per unit — INTEGER, so a pathological 400-digit window stays in
 # Python's arbitrary-precision int and NEVER hits an int→float OverflowError (the
-# earlier `math.ceil(secs / 60)` form crashed on a huge window — CodeRabbit). µs==us.
-_DUR_UNIT_NS = {"ns": 1, "us": 1000, "µs": 1000, "ms": 1_000_000,
-                "s": 1_000_000_000, "m": 60_000_000_000, "h": 3_600_000_000_000}
-_NS_PER_MIN = 60_000_000_000
+# earlier `math.ceil(secs / 60)` form crashed on a huge window — CodeRabbit).
+_DUR_UNIT_MS = {"ms": 1, "s": 1000, "m": 60_000, "h": 3_600_000}
+_MS_PER_MIN = 60_000
 # the preview synthesizes a 1-sample-PER-MINUTE series, so a window beyond ~a day
 # is impractical to preview — cap it. This also bounds the series length so an
 # absurd window fails fast as state:error instead of OOM-ing/timing-out promtool.
 _MAX_WINDOW_MIN = 1440  # 24h
 
 
-def _duration_minutes(d, allow_zero=False):
-    """Prometheus duration (compound + sub-second ok) → whole minutes (ceil).
-    INTEGER arithmetic throughout. None on a malformed / absurdly large
-    (> _MAX_WINDOW_MIN) duration, and on a zero one unless *allow_zero* (a
-    `for: 0s` rule fires at once; a zero window is no window) — the preview
-    can't synthesize a series that long, and a recipe with such a window still
-    deploys (the preview just abstains)."""
+def _duration_minutes(d):
+    """Prometheus duration (compound + sub-second ok, `0s` included: a rule with
+    `for: 0s` fires at once) → whole minutes (ceil). INTEGER arithmetic
+    throughout. None on a malformed / absurdly large (> _MAX_WINDOW_MIN)
+    duration — the preview can't synthesize a series that long, and a recipe
+    with such a window still deploys (the preview just abstains)."""
     w = str(d or "").strip()
-    if not _DUR_FULL_RE.match(w):
+    if not _DUR_ANY_RE.fullmatch(w):
         return None
-    ns = sum(int(n) * _DUR_UNIT_NS[u] for n, u in _DUR_TOKEN_RE.findall(w))
-    if ns <= 0 and not allow_zero:
-        return None
-    minutes = -(-ns // _NS_PER_MIN)   # integer ceil-div: no float → no overflow
+    ms = sum(int(n) * _DUR_UNIT_MS[u] for n, u in _DUR_TOKEN_RE.findall(w))
+    minutes = -(-ms // _MS_PER_MIN)   # integer ceil-div: no float → no overflow
     return minutes if minutes <= _MAX_WINDOW_MIN else None
 
 
 def _window_minutes(window):
-    """`_duration_minutes` of an absence `window` (never zero)."""
-    return _duration_minutes(window)
+    """`_duration_minutes` of an absence `window`, None unless it is one the
+    recipe contract takes (never zero)."""
+    return _duration_minutes(window) if _DUR_FULL_RE.match(str(window or "").strip()) else None
 
 
 #: Located, or the NoVerdict naming why not: promtool is this service's
@@ -233,7 +231,7 @@ def judge(recipe, tenant, confd, deadline=None):
                  and (r.get("labels") or {}).get("severity") == row["severity"]), None)
     if rule is None:
         return f"the compiled pack has no {alertname} rule for severity {row['severity']}"
-    for_min = _duration_minutes(rule.get("for", "0s"), allow_zero=True)
+    for_min = _duration_minutes(rule.get("for", "0s"))
     if for_min is None:
         return f"preview cannot size the series for for-window {rule.get('for')!r}"
     return Judged(pack, row, for_min, entry.spec)

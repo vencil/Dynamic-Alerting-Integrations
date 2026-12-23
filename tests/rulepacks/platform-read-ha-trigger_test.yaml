@@ -1,4 +1,4 @@
-# promtool behavioural test for TenantApiReadHANeeded (ADR-023 §讀寫拆分部署 /
+# promtool behavioural test for TenantApiReadHANeeded (ADR-304 §讀寫拆分部署 /
 # #678 / #788). Validates the codified read-HA re-trigger contract on its signal,
 # tenant_api_rate_limit_active_callers (callers with a request in the rate
 # limiter's rolling minute):
@@ -52,16 +52,16 @@ tests:
                 (tenant_api_rate_limit_active_callers: distinct callers with a
                 request in the last minute) has exceeded 2 — the Tenant-Manager
                 read path is now a sustained multi-user surface, not the
-                single-operator admin UI ADR-023 assumed when it accepted a brief
+                single-operator admin UI ADR-304 assumed when it accepted a brief
                 read outage on every `strategy: Recreate` deploy. This is the
                 codified RE-TRIGGER for the deferred read/write split (#678 / #788,
-                closed deferred; see ADR-023 §讀寫拆分部署). NOT an outage. Action:
+                closed deferred; see ADR-304 §讀寫拆分部署). NOT an outage. Action:
                 reopen the CQRS split, and sequence it WITH the write-plane K8s
-                Lease (ADR-023 §Lease) — the split alone leaves writes (Save)
+                Lease (ADR-304 §Lease) — the split alone leaves writes (Save)
                 dropping on deploy. Details: docs/api/tenant-api-hardening.md §5.6.
                 Dashboard: tenant_api_rate_limit_active_callers.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
-              summary: "tenant-api read load sustained — revisit read/write CQRS split (ADR-023 §讀寫拆分部署)"
+              summary: "tenant-api read load sustained — revisit read/write CQRS split (ADR-304 §讀寫拆分部署)"
 
   # 2) Sustained but BELOW threshold: a single caller all week. 7d avg = 1 → no fire.
   - interval: 1h

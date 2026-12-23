@@ -605,6 +605,17 @@ def test_threshold_exporter_series_die_if_a_name_filter_rejects_them():
         assert result["classes"][m][0] == want, (m, result["classes"][m])
 
 
+@pytest.mark.parametrize("metric", ["process_open_fds", "mysql_up"])
+def test_a_tenant_exporter_series_dies_if_the_job_drops_its_name(metric):
+    """Admitting the exporter's Service is not enough: a `__name__` filter of
+    the same job can still drop the series (#5089)."""
+    jobs = _face_jobs()
+    assert gate.classify(metric, jobs, [])[0] == gate.REACHABLE_IF_EXPORTED
+    for job in jobs:
+        job["name_rules"].append(("drop", metric))
+    assert gate.classify(metric, jobs, [])[0] == gate.DEAD
+
+
 @pytest.mark.parametrize("drift", ["namespace-listed", "label-keep-lost"])
 def test_threshold_exporter_series_are_dead_if_the_platform_job_drifts(drift):
     """#1425: the family's premise is a job keeping the platform label in EVERY
@@ -1020,7 +1031,7 @@ _RENDER_NAMESPACE = "da-render-probe"
 # chosen (#2855) and needs a git repository in conf.d (#2903); the shared test
 # baseline picks acknowledged direct mode + a pvc conf.d, adding no
 # Service or annotation of its own; threshold-exporter refuses until
-# thresholdConfig.configMaps names its shards (#4477, ADR-042). The minimum is
+# thresholdConfig.configMaps names its shards (#4477, ADR-207). The minimum is
 # the shared render baseline (tests/helm/_render_baseline.py).
 sys.path.insert(0, str(REPO_ROOT / "tests" / "helm"))
 from _render_baseline import baseline_args  # noqa: E402
@@ -1399,7 +1410,7 @@ def test_a_crashed_da_crdecode_is_raised_not_a_skipped_file(tmp_path, monkeypatc
     assert not isinstance(exc.value, gate._lib_consumer_read.InputRefused)
 
 
-# ── ADR-004 / #4097: which cluster a Prometheus is in ────────────────────────
+# ── ADR-401 / #4097: which cluster a Prometheus is in ────────────────────────
 @pytest.mark.parametrize("text, ok", [
     ("global:\n  external_labels:\n    da_cluster: c1\n", True),
     ("global:\n  external_labels:\n    cluster: c1\n    da_cluster: c1\n", True),

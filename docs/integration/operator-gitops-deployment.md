@@ -257,4 +257,4 @@ kubectl delete -f prometheusrule/
 | [Operator Prometheus 整合](operator-prometheus-integration.md) | ServiceMonitor + PrometheusRule |
 | [Operator Alertmanager 整合](operator-alertmanager-integration.md) | `generate-routes` → Secret → `configSecret` |
 | [GitOps 部署指南](gitops-deployment.md) | ConfigMap 路徑 GitOps |
-| [ADR-008](../adr/008-operator-native-integration-path.md) | 架構決策記錄 |
+| [ADR-403](../adr/403-operator-native-integration-path.md) | 架構決策記錄 |

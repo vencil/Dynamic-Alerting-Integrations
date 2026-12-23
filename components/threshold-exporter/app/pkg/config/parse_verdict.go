@@ -13,7 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ⛔ ONE VERDICT ON WHICH conf.d FILES CAN BE READ (ADR-036 §2 "Go 端的讀取者也
+// ⛔ ONE VERDICT ON WHICH conf.d FILES CAN BE READ (ADR-203 §2 "Go 端的讀取者也
 // 照這份判定", step 6 of §7). parsetree.Parse — the judgement
 // `da-guard parse-tree` prints and the route generator reads — runs before
 // any decode of a conf.d file's bytes, and a file it refuses fails that
@@ -26,7 +26,7 @@ import (
 // ParseChainDefaults, decodeTenantFile (ParseTenantDoc) and the nested
 // platform-file probe (reportUnparseableNestedPlatformFile). Not at the read
 // (ReadConfFile): a read hands its bytes to the decode entry of the plane that
-// asked, and that decode's failure path is the handling ADR-036 asks for — a
+// asked, and that decode's failure path is the handling ADR-203 asks for — a
 // tenant file declares no tenant (WARN, da_config_parse_failure_total), a `_`
 // platform file is dropped whole (ERROR "entire block dropped", the same
 // counter) and a defaults carrier joins chain_parse_failed. Every other decode
@@ -102,7 +102,7 @@ func unreadableFileError(bad *parsetree.Unreadable) *UnreadableFileError {
 // A process that meets more distinct contents than max between two drops
 // (a tree of more than max files, or one rewritten that often) keeps
 // dropping it, and every judgement then costs what it costs uncached (the
-// 109 ms above per 1000 files); nothing else changes. ADR-036 "已知限制".
+// 109 ms above per 1000 files); nothing else changes. ADR-203 "已知限制".
 // The *UnreadableFileError values are shared and never written.
 type verdictCache struct {
 	max  int

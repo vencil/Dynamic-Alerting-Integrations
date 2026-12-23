@@ -247,7 +247,7 @@ func TestOrgsForTenantAnchored_PairsOrgsWithTheirBytes(t *testing.T) {
 
 // parseTreeRefused are _tenant_orgs.yaml texts yaml.v3's strict decode reads
 // (the first document; a `!!binary` or `!` value as a string) and parse-tree
-// refuses (ADR-036 §7 step 7, #3206). The org boundary is not read from them:
+// refuses (ADR-203 §7 step 7, #3206). The org boundary is not read from them:
 // each is a load error, never a mapping that lost or changed orgs.
 var parseTreeRefused = []struct{ name, yaml, kind string }{
 	{"second document", "tenant_orgs:\n  t1: [ORG-1]\n---\ntenant_orgs:\n  t2: [ORG-2]\n", "multiple_documents"},

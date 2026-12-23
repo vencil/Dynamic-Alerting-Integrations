@@ -49,7 +49,7 @@ var (
 	famDevAuthBypassActive = metricFamily{"# TYPE tenant_api_dev_auth_bypass_active gauge\n",
 		"1 if --dev-bypass-auth is enabled (LOCAL DEV ONLY; must be 0 in production)."}
 	famHumanSocketUp = metricFamily{"# TYPE tenant_api_human_socket_up gauge\n",
-		"1 if the human-plane Unix socket answered the readiness self-dial (ADR-027 §2; only present when --human-socket is set)."}
+		"1 if the human-plane Unix socket answered the readiness self-dial (ADR-305 §2; only present when --human-socket is set)."}
 	famForgeCircuitState = metricFamily{"# TYPE tenant_api_forge_circuit_state gauge\n",
 		"Forge circuit breaker state (0=closed, 1=half-open, 2=open)."}
 	famForgePrConflicts = metricFamily{"# TYPE tenant_api_forge_pr_conflicts gauge\n",
@@ -65,7 +65,7 @@ var (
 	famFederationTokenHistoryDroppedTotal = metricFamily{"# TYPE tenant_api_federation_token_history_dropped_total counter\n",
 		"Federation token history entries evicted by their kind's cap (revoked and expired are capped separately) or trimmed to keep the document within a ConfigMap's size limit (oldest expired first); entries ageing out of the retention are not counted."}
 	famScopeDeniedTotal = metricFamily{"# TYPE tenant_api_scope_denied_total counter\n",
-		"Decisions a scope axis denied, by axis: a rule matched the caller and the tenant but its environments/domains or org-scope did not pass, and no other rule granted (an unlabeled tenant fails every restricting rule; ADR-027 §7). The list plane counts each hidden tenant per list request."}
+		"Decisions a scope axis denied, by axis: a rule matched the caller and the tenant but its environments/domains or org-scope did not pass, and no other rule granted (an unlabeled tenant fails every restricting rule; ADR-305 §7). The list plane counts each hidden tenant per list request."}
 	famConfigReloadFailuresTotal = metricFamily{"# TYPE tenant_api_config_reload_failures_total counter\n",
 		"Config reload failures by manager, from either reload path (periodic WatchLoop tick or post-write Reload). On failure the manager keeps serving the LAST-GOOD snapshot, so the edited config silently does not take effect — alert on a sustained increase() (monotonic counter)."}
 	famConfigLastReloadSuccessful = metricFamily{"# TYPE tenant_api_config_last_reload_successful gauge\n",

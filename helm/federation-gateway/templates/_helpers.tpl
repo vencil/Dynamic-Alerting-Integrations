@@ -30,7 +30,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{/*
 Fail-loud guard for the proxy mode.
 
-victorialogs mode (ADR-021): the gateway is the authorization plane for
+victorialogs mode (ADR-405): the gateway is the authorization plane for
 tenant log queries. The cross-tenant isolation boundary is the
 `tenant-federation-logs` audience — a metrics-pull token (aud
 `tenant-federation`) MUST NOT be accepted here, or capability model B
@@ -131,7 +131,7 @@ useless silently, both closed here:
     empty value would accept any line at all while still looking configured.
   * unanchored — a pattern without ^...$ matches a SUBSTRING, so a line
     could carry arbitrary bytes around a valid-looking id. Unambiguous whole
-    lines are the entire point: the detection plane (the ADR-028 reconciler)
+    lines are the entire point: the detection plane (the ADR-406 reconciler)
     reads the same file with its own parser, and the two ends can only agree
     if each line means exactly one thing.
 
@@ -281,7 +281,7 @@ response, body included), so a lease older than this is never a live query.
 {{- end }}
 
 {{/*
-Per-token in-flight limit (ADR-020 §Gateway 驗章、撤銷與限流), read null-safe:
+Per-token in-flight limit (ADR-404 §Gateway 驗章、撤銷與限流), read null-safe:
 a release upgraded with --reuse-values from a chart without `inflightLimit`
 gets the ADR default (on, 4), not a missing-key render error.
 `inflightEnabled` renders "true" or "".

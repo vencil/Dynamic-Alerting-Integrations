@@ -71,11 +71,11 @@ A 51× tenant increase moves eval time from 59.1 ms to 60.6 ms (**+2.5%**) — e
 | Path | 100 tenants | **1000 tenants** | Meaning |
 |---|---:|---:|---|
 | **Cold full load** | 3.2 ms | **112 ms** (~112 µs/tenant, linear) | Pod start / full rebuild once |
-| **Steady-state reload (no change)** | ~129 µs | **1.30 ms** | reload-ticker per-tick cost (default 15 s) |
+| **Steady-state reload (no change)** | ~129 µs | **1.30 ms** | reload-ticker per-tick cost (default 30 s) |
 | **Single-file change reload** | 628 µs | ~6.3 ms (linear extrapolation) | Customer commits one tenant.yaml |
 | **Directory scan hashing** | 128 µs | 1.30 ms | mtime guard gives 4.6× speedup |
 
-**Steady-state reload is 86× cheaper than cold start** — the combined effect of hierarchical scan + dual-hash + mtime guard. Default production reload interval is 15 s, so each tick costs ≈ 0.0087% of the interval.
+**Steady-state reload is 86× cheaper than cold start** — the combined effect of hierarchical scan + dual-hash + mtime guard. Default production reload interval is 30 s, so each tick costs ≈ 0.0043% of the interval.
 
 > The absolute numbers above are a baseline measured on a fixed reference machine; absolute times drift ~1.5× across measurement machines. The platform verifies no regression between versions via **same-machine relative comparison** (details and the latest comparison in [§5](#5-measurement-method-and-trust)), not by comparing absolute numbers across environments.
 
@@ -89,7 +89,7 @@ The O(M) guarantee for platform rules covers **platform-authored** rules. **Tena
 - **For platform engineers**: total rule count = O(alert kinds), not O(tenants × alert kinds); capacity-plan against "number of custom-alert kinds", with the per-tenant cap + a global rule-count budget (planned) as guardrails.
 - **Recorded series follow the declarations**: each shape's metric-side recording rules (`custom:metric:*`, plus forecast's base and `slo_burn_rate`'s per-window ratios and bad-event counts) record **only the tenants that declared that shape**; a tenant that happens to emit the same metric without declaring it is not recorded. In steady state, recorded series = declaring tenants × (series per declaring tenant), independent of how many tenants emit the metric; the exception is forecast's base during a transition: after a tenant stops declaring, its base is still recorded for up to 1 hour (the contract's lookback floor). Measured: 50 tenants emit the metrics (2 instances each) and 2 of them declare three shapes — `threshold`, raw-mode `forecast`, `slo_burn_rate`; the metric side records **20** series (10 per declaring tenant: 6 `custom:metric`, 2 `custom:fcinst`, 2 `custom:bad`), where recording every emitting tenant would be 500. With 100 emitting tenants it is still 20.
 
-See [ADR-024 §Vectorized compilation](adr/024-version-aware-threshold-via-dimensional-label.md).
+See [ADR-105 §Vectorized compilation](adr/105-custom-alert-engine.md).
 
 ---
 
@@ -113,7 +113,7 @@ The end-to-end measurement covers the full chain: write to `conf.d/` → exporte
 
 **1000 → 5000 tenants, P95 near-flat (+0.4%)** — confirming the dominant latency is **Prometheus's 5 s scrape quantization**, not exporter scan time. Scaling the platform from 1000 to 5000 tenants **does not increase customer-visible alert latency**.
 
-> For an SLA-contract latency number on customer onboarding, recalibrate against the customer's actual fixture shape (±30% gate), then promote to a contract number. Calibration flow: [Benchmark Playbook](internal/benchmark-playbook.md#v280-phase-2-e2e-alert-fire-through-b-1-phase-2).
+> For an SLA-contract latency number on customer onboarding, recalibrate against the customer's actual fixture shape (±30% gate), then promote to a contract number. Calibration flow: [Benchmark Playbook](internal/benchmark-playbook.md#端到端告警延遲).
 
 ---
 
@@ -180,7 +180,7 @@ The table below is a deeper four-metric baseline (production default GC mode). I
 
 ## 5. Measurement method and trust
 
-**Automated regression gate**: every PR measures performance against its merge-base; a statistically significant regression **blocks merge** (a Tier 1 required check). This keeps every number above continuously guarded, not a one-off snapshot.
+**Automated regression gate**: every PR measures performance against its merge-base; a statistically significant regression gets a PR comment and the `perf-regression` label, and a tracking issue if it is still there after merging; it does not block the merge.
 
 **Version provenance of absolute numbers**: the headline absolutes (e.g. cold start 112 ms) are a historical baseline measured on a fixed **reference environment**; the same code drifts ~1.5× in absolute time across measurement machines. So "is there a regression" between versions is decided by **same-machine relative comparison**, not by comparing absolutes across environments. The latest comparison (after the v2.9.0 exporter/loader refactor), same-machine cold start: previous code **172 ms** vs this version **169 ms** — flat, no regression.
 
@@ -215,7 +215,7 @@ Key milestones in how performance evolved across versions — useful when assess
 |---|---|---|
 | **v2.2.0** | Flat `conf.d/` + per-file SHA-256 + mtime guard | 100-tenant cold start **3.2 ms** baseline |
 | **v2.5.0** | Multi-tenant grouping + Saved Views (API layer, per-tenant perf unchanged) | — |
-| **v2.7.0** | Hierarchical scan + dual-hash + hierarchy-state load ([ADR-016](adr/016-conf-d-directory-hierarchy-mixed-mode.md) / [ADR-017](adr/017-defaults-yaml-inheritance-dual-hash.md)) | **1000-tenant cold start 112 ms; steady reload 86× cheaper than cold** |
+| **v2.7.0** | Hierarchical scan + dual-hash + hierarchy-state load ([ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) / [ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md)) | **1000-tenant cold start 112 ms; steady reload 86× cheaper than cold** |
 | **v2.8.0** | End-to-end alert fire-through measurement + per-PR regression gate + 60-min readiness soak | 1000/5000-tenant SLO baseline; per-PR statistical regression gate |
 | **v2.9.0** | Custom-alert vectorized compilation + exporter/loader refactor (behavior-preserving) | Core scale no-regression (same-machine control); tenant custom alerts = O(alert kinds), not O(tenants) |
 
@@ -227,11 +227,11 @@ Key milestones in how performance evolved across versions — useful when assess
 
 | Topic | Document |
 |---|---|
-| **Full micro-bench numbers / synthetic fixture gen / schema validation / pytest-benchmark** | [Benchmark Playbook §Engineering Reference Benchmarks](internal/benchmark-playbook.md#engineering-reference-benchmarks) |
-| **Full 1000-tenant baseline per path** (incremental / scan-hash series) | [Benchmark Playbook §v2.8.0 1000-Tenant Hierarchical Baseline](internal/benchmark-playbook.md#v280-1000-tenant-hierarchical-baseline-phase-1-b-1) |
+| **Full micro-bench numbers / synthetic fixture gen / pytest-benchmark** | [Benchmark Playbook §Engineering Reference Benchmarks](internal/benchmark-playbook.md#engineering-reference-benchmarks) |
+| **Full 1000-tenant baseline per path** (incremental / scan-hash series) | [Benchmark Playbook §1000 租戶合成基線](internal/benchmark-playbook.md#1000-租戶合成基線) |
 | **Measurement gotchas & ops** (port-forward stability / output isolation / wrapper script) | [Benchmark Playbook §Lessons Learned](internal/benchmark-playbook.md#踩坑記錄-lessons-learned) |
 | **Regression-gate CI mechanism** (Tier 1 / override label / sharding) | `.github/workflows/bench-gate-pr.yaml` |
-| **Architecture & ADR references** | [Architecture & Design](architecture-and-design.en.md) · [ADR-016](adr/016-conf-d-directory-hierarchy-mixed-mode.md) · [ADR-017](adr/017-defaults-yaml-inheritance-dual-hash.md) |
+| **Architecture & ADR references** | [Architecture & Design](architecture-and-design.en.md) · [ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) · [ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md) |
 
 ### The numbers ↔ benchmark mapping (for re-runs)
 
@@ -241,7 +241,7 @@ Key milestones in how performance evolved across versions — useful when assess
 | Steady-state reload, no change (§1) | `IncrementalLoad_NoChange` + mtime guard |
 | Single-file change reload (§1) | `IncrementalLoad_OneFileChanged` |
 | Directory scan (§1) | `ScanDirTree_*_Cold` (read + hash + tenant-declaration parse) / `ScanDirTree_*_Warm` (mtime fast-path, stat-only) |
-| End-to-end alert fire (§2) | `make bench-e2e` (5-anchor harness, nightly `bench-record.yaml`) |
+| End-to-end alert fire (§2) | `make bench-e2e` (5-anchor harness, `bench-e2e-record.yaml`) |
 | Soak drift (§4) | `run_chaos_soak.py` (dual-track GOGC=20 / GOGC=100) |
 | Custom-alert metric-side recorded series (§1.2) | `tests/dx/test_custom_alerts_promtool.py::test_metric_side_series_grow_with_declarations_not_emitters` (promtool) |
 | Regression gate | `bench-gate-pr.yaml` (Tier 1) |

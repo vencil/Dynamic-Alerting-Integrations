@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// ADR-027 §9 item 7: the judgement behind `tenant-api config check --kind
+// ADR-305 §9 item 7: the judgement behind `tenant-api config check --kind
 // scope`. The command's end-to-end fixture is cmd/server/scope_check_test.go.
 
 func TestUnlabeledScopeGaps(t *testing.T) {

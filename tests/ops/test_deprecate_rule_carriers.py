@@ -109,7 +109,7 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
 def test_execute_writes_the_read_carrier_and_names_the_unread_one(tmp_path):
     """(a) The ticket fixture: the key is gone from the carrier the exporter
     reads (`_defaults.yaml`); the `_defaults.yml` beside it no reader reads,
-    so ADR-036 §2 (#2906) forbids writing it — it still holding the key is a
+    so ADR-203 §2 (#2906) forbids writing it — it still holding the key is a
     named residue, rc 1 (it would come back the day `_defaults.yaml` goes)."""
     root = _ticket_fixture(tmp_path / "conf.d")
     yml_before = (root / "_defaults.yml").read_bytes()
@@ -553,11 +553,11 @@ _ORACLE_BY_NAME = {c["name"]: c for c in _ORACLE}
 assert len(_ORACLE_BY_NAME) == len(_ORACLE), "duplicate case name in the oracle"
 
 
-#: ADR-036 §2 (#2906): the verdict reads parse-tree's nodes. These rows are
+#: ADR-203 §2 (#2906): the verdict reads parse-tree's nodes. These rows are
 #: outside its closed list (a duplicate key anywhere, a second document, a tag
 #: it does not read, a tag yaml.v3's decode refuses, a plain `<<` value):
 #: parse-tree cannot read the file, so the tool refuses the carrier WHOLE, with
-#: the key unnamed. Since ADR-036 step 6 (#3206) the exporter drops each of
+#: the key unnamed. Since ADR-203 step 6 (#3206) the exporter drops each of
 #: these files whole too (the oracle's `dropped`); the rows where the oracle
 #: still names a key are the ones the exporter's own decode refuses at that
 #: key. Pinned as a set, so a row that leaves or joins it is a decision, not
@@ -797,7 +797,7 @@ def test_a_tenant_file_the_exporter_cannot_decode_is_left_alone(tmp_path):
     for mode in ((), ("--execute",)):
         _assert_refused_unchanged(root, ["team/alpha.yaml"], "--subtree", "team", *mode)
 
-    # A repeated key is outside parse-tree's closed list (ADR-036 §2): the
+    # A repeated key is outside parse-tree's closed list (ADR-203 §2): the
     # tool cannot read the file at all — named unreadable, never written.
     root = tmp_path / "conf.d-dup"
     root.mkdir()
@@ -817,7 +817,7 @@ def test_a_tenant_file_the_exporter_cannot_decode_is_left_alone(tmp_path):
 
 
 def test_a_tenant_file_only_yaml_v3_reads_is_written(tmp_path):
-    """租戶檔 PyYAML 讀不了、yaml.v3 讀得了（tab）: 掃描照讀（parse-tree，ADR-036 §2），
+    """租戶檔 PyYAML 讀不了、yaml.v3 讀得了（tab）: 掃描照讀（parse-tree，ADR-203 §2），
     寫回也是 Go 的（da-guard write，#3206）——照常刪、rc 0。（先前寫回的文字由 PyYAML
     產生，這個形狀整輪不寫、rc 1。）"""
     root = tmp_path / "conf.d"

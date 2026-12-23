@@ -70,7 +70,7 @@ from _lib_exitcodes import (  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import YamlFileError, safe_label  # noqa: E402
 from _lib_i18n import detect_cli_lang  # noqa: E402
-# ADR-036 step 4 (#2906): every policy file is read by `da-guard parse-tree`
+# ADR-203 step 4 (#2906): every policy file is read by `da-guard parse-tree`
 # (yaml.v3), as the tenants the rules compare with are read by Go — a conf.d
 # file (`_defaults.yaml`'s `_policies`) from the tree's one document, as the
 # route generator this tool asks for `_routing` reads it; a standalone policy
@@ -870,7 +870,7 @@ def _load_error_exit(exc: Exception, args, rules_evaluated: int) -> "int | Repor
             print(safe_label(line), file=sys.stderr)
         reason = "routing_tree_refused"
     elif isinstance(exc, ParseTreeError):
-        # ADR-036 step 4: no usable `da-guard parse-tree` — nothing of the
+        # ADR-203 step 4: no usable `da-guard parse-tree` — nothing of the
         # conf.d was read.
         print(f"ERROR: cannot read the conf.d through `da-guard parse-tree`: "
               f"{safe_label(' '.join(str(exc).split()))}", file=sys.stderr)
@@ -883,7 +883,7 @@ def _load_error_exit(exc: Exception, args, rules_evaluated: int) -> "int | Repor
 
 
 def main(argv: Optional[list[str]] = None) -> "int | Report":
-    """CLI 進入點。One parse-tree reading of the conf.d per run (ADR-036
+    """CLI 進入點。One parse-tree reading of the conf.d per run (ADR-203
     step 4): `_defaults.yaml` here and the route generator's read below
     share it."""
     with _lib_parse_cache.session():
@@ -933,7 +933,7 @@ def _main(argv: Optional[list[str]] = None) -> "int | Report":
     # this lookup skips; tenants in subdirectories ARE evaluated (their values
     # come from the exporter's own load), so the generic FLAT/SKIPPED warning
     # would contradict the report.
-    # ADR-036 step 4 (#2906): the root carrier is parse-tree's choice
+    # ADR-203 step 4 (#2906): the root carrier is parse-tree's choice
     # (`defaults_carriers`), and the nested ones it names are parse-tree's.
     try:
         pt_tree = _lib_parse_cache.reader_for(args.config_dir).tree()
@@ -968,7 +968,7 @@ def _main(argv: Optional[list[str]] = None) -> "int | Report":
         # CallerError: stdout empty, #3558).
         problem: Optional[tuple[str, str, str]] = None   # (reason, en, zh)
         try:
-            # ADR-036 step 4 (#2906): yaml.v3, as the tenants it is compared
+            # ADR-203 step 4 (#2906): yaml.v3, as the tenants it is compared
             # with — parse-tree's file mode; #2114 `exclude_tenants` items as
             # source text, see `load_policies`.
             policy_data = policy_text_data(policy_text, str(args.policy))

@@ -45,6 +45,20 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                             'link)',
                                                     'metric_class': 'saturation',
                                                     'dimensions': ['version']},
+                               'volume_usage_percent': {'value': 85,
+                                                        'unit': '%',
+                                                        'desc': 'Used share of the fullest volume, '
+                                                                'space or inodes',
+                                                        'metric_class': 'capacity'},
+                               'quota_usage_percent': {'value': 90,
+                                                       'unit': '%',
+                                                       'desc': 'Used share of the fullest '
+                                                               'ResourceQuota limit',
+                                                       'metric_class': 'capacity'},
+                               'volume_usage_percent_critical': {'value': 97,
+                                                                 'unit': '%',
+                                                                 'desc': 'Volume usage critical',
+                                                                 'metric_class': 'capacity'},
                                'container_cpu_critical': {'value': 95,
                                                           'unit': '%',
                                                           'desc': 'Container CPU critical',
@@ -67,7 +81,8 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                'image': 'quay.io/prometheuscommunity/postgres-exporter',
                                'tag': 'v0.21.1',
                                'digest': 'sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615',
-                               'flags': ['--collector.postmaster'],
+                               'flags': ['--collector.postmaster',
+                                         '--collector.database_wraparound'],
                                'server': {'image': 'postgres',
                                           'tag': '16.15',
                                           'digest': 'sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657'},
@@ -90,6 +105,22 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                       'unit': 'seconds',
                                                       'desc': 'Replication lag warning',
                                                       'metric_class': 'replication'},
+                               'pg_deadlocks': {'value': 30,
+                                                'unit': 'count/5m',
+                                                'desc': 'Deadlocks in the last 5 minutes',
+                                                'metric_class': 'errors'},
+                               'pg_rollback_ratio': {'value': 0.05,
+                                                     'unit': 'ratio',
+                                                     'desc': 'Rollbacks as a share of all '
+                                                             'transactions',
+                                                     'metric_class': 'errors'},
+                               'pg_long_transaction_seconds': {'value': 300,
+                                                               'unit': 'seconds',
+                                                               'desc': 'Age of the oldest open '
+                                                                       'client transaction '
+                                                                       '(autovacuum and walsenders '
+                                                                       'left out)',
+                                                               'metric_class': 'latency'},
                                'pg_connections_critical': {'value': 90,
                                                            'unit': '% of max_connections',
                                                            'desc': 'Critical tier connections',
@@ -158,6 +189,35 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                               'family default is 600s warning). '
                                                               'Enabled by default',
                                                       'metric_class': 'replication'},
+                            'mysql_slow_queries_rate': {'value': 1,
+                                                        'unit': 'count/s',
+                                                        'desc': 'Queries slower than '
+                                                                'long_query_time, summed across '
+                                                                'the cluster',
+                                                        'metric_class': 'latency'},
+                            'mysql_aborted_connections_rate': {'value': 5,
+                                                               'unit': 'count/s',
+                                                               'desc': 'Failed connection '
+                                                                       'attempts, summed across '
+                                                                       'the cluster',
+                                                               'metric_class': 'errors'},
+                            'mysql_innodb_log_waits_rate': {'value': 10,
+                                                            'unit': 'count/s',
+                                                            'desc': 'Waits for room in the InnoDB '
+                                                                    'log buffer; 10/s is the '
+                                                                    'trigger of mysqld-mixin and '
+                                                                    'awesome-prometheus-alerts',
+                                                            'metric_class': 'latency'},
+                            'mysql_innodb_history_list_length': {'value': 50000,
+                                                                 'unit': 'count',
+                                                                 'desc': 'InnoDB history list '
+                                                                         'length (undo log entries '
+                                                                         'purge has not removed); '
+                                                                         '50000 is '
+                                                                         "awesome-prometheus-alerts' "
+                                                                         'trigger. Not served by '
+                                                                         'MySQL',
+                                                                 'metric_class': 'capacity'},
                             'mysql_connection_usage_percent_critical': {'value': 90,
                                                                         'unit': '% of '
                                                                                 'max_connections',
@@ -202,8 +262,9 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                           'server': {'image': 'redis',
                                      'tag': '7.4.11',
                                      'digest': 'sha256:44960b3100c48159a66d28c18b0588c193492e25f7551d60e51dd464fc3eca5b'},
-                          'states': ['primary', 'replica'],
-                          'identity': {'primary': {'metric': 'redis_connected_slaves', 'value': 1},
+                          'states': ['primary', 'replica', 'cluster'],
+                          'identity': {'cluster': {'metric': 'redis_cluster_state', 'value': 1},
+                                       'primary': {'metric': 'redis_connected_slaves', 'value': 1},
                                        'replica': {'metric': 'redis_master_link_up', 'value': 1}}}],
            'thresholds': {'redis_memory_used_bytes': {'value': 4294967296,
                                                       'unit': 'bytes (4GB)',
@@ -213,6 +274,10 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                       'unit': 'count',
                                                       'desc': 'Connected clients warning',
                                                       'metric_class': 'saturation'},
+                          'redis_hit_ratio': {'value': 0.9,
+                                              'unit': 'ratio',
+                                              'desc': 'Keyspace hit ratio warning (fires below it)',
+                                              'metric_class': 'efficiency'},
                           'redis_evicted_keys_rate': {'value': 100,
                                                       'unit': 'keys/s',
                                                       'desc': 'Key eviction rate (the name the '
@@ -483,6 +548,12 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                                             'observed_zh': '尖峰時段的工作負載會到 '
                                                                                            '360 '
                                                                                            '個連線'}},
+                        'db2_sort_overflow_ratio': {'value': 0.05,
+                                                    'unit': 'ratio',
+                                                    'desc': 'Sorts that spilled to disk as a share '
+                                                            'of all sorts (needs at least 200 '
+                                                            'sorts in 5 minutes)',
+                                                    'metric_class': 'efficiency'},
                         'db2_bufferpool_hit_ratio': {'value': 0.95,
                                                      'unit': 'ratio',
                                                      'desc': 'Bufferpool hit ratio warning',
@@ -633,7 +704,13 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                             'reason': 'TLS 埠（interserver_https_port）的被拒數；25.8.33.6 '
                                                       '的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics '
                                                       '不輸出（#4660）'}],
-                'thresholds': {'clickhouse_queries_rate': {'value': 500,
+                'thresholds': {'clickhouse_failed_queries_rate': {'value': 10,
+                                                                  'unit': 'count/s',
+                                                                  'desc': 'Failed queries per '
+                                                                          'second, summed across '
+                                                                          'the cluster',
+                                                                  'metric_class': 'errors'},
+                               'clickhouse_queries_rate': {'value': 500,
                                                            'unit': 'qps',
                                                            'desc': 'Query rate warning (5m)',
                                                            'metric_class': 'throughput'},
@@ -646,6 +723,17 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                              'unit': 'count',
                                                              'desc': 'Max part count per partition',
                                                              'metric_class': 'capacity'},
+                               'clickhouse_disk_usage_percent': {'value': 80,
+                                                                 'unit': '%',
+                                                                 'desc': 'Used share of the disk '
+                                                                         'named "default" on the '
+                                                                         'fullest server',
+                                                                 'metric_class': 'capacity'},
+                               'clickhouse_disk_usage_percent_critical': {'value': 90,
+                                                                          'unit': '%',
+                                                                          'desc': 'Disk usage '
+                                                                                  'critical',
+                                                                          'metric_class': 'capacity'},
                                'clickhouse_replication_queue': {'value': 50,
                                                                 'unit': 'count',
                                                                 'desc': 'Replication queue size',
@@ -875,11 +963,43 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                           'nginx_waiting_critical': {'value': 500,
                                                      'unit': 'count',
                                                      'desc': 'Waiting connections critical',
-                                                     'metric_class': 'saturation'}}}}
+                                                     'metric_class': 'saturation'}}},
+ 'blackbox': {'display': 'Blackbox (blackbox_exporter)',
+              'exporter': 'prometheus/blackbox_exporter',
+              'default_on': False,
+              'rule_pack_file': 'rule-packs/rule-pack-blackbox.yaml',
+              'presence': ['probe_success'],
+              'metric_prefixes': ['probe_'],
+              'exporters': [{'name': 'prometheus/blackbox_exporter',
+                             'image': 'prom/blackbox-exporter',
+                             'tag': 'v0.30.0',
+                             'digest': 'sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e',
+                             'flags': [],
+                             'server': {'image': 'nginx',
+                                        'tag': '1.30.6',
+                                        'digest': 'sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703'},
+                             'states': ['serving']}],
+              'thresholds': {'blackbox_cert_expiry_days': {'value': 14,
+                                                           'unit': 'days',
+                                                           'desc': 'Days before the served '
+                                                                   'certificate chain expires '
+                                                                   '(fires below it)',
+                                                           'metric_class': 'capacity'},
+                             'blackbox_probe_duration_seconds': {'value': 1,
+                                                                 'unit': 'seconds',
+                                                                 'desc': 'Average probe duration '
+                                                                         'warning',
+                                                                 'metric_class': 'latency'},
+                             'blackbox_probe_duration_seconds_critical': {'value': 3,
+                                                                          'unit': 'seconds',
+                                                                          'desc': 'Average probe '
+                                                                                  'duration '
+                                                                                  'critical',
+                                                                          'metric_class': 'latency'}}}}
 
-BUILTIN_DEFAULT_KEYS = frozenset({'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'kafka_under_replicated_partitions', 'mongodb_replication_lag', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'rabbitmq_node_mem_percent'})
+BUILTIN_DEFAULT_KEYS = frozenset({'blackbox_cert_expiry_days', 'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'kafka_under_replicated_partitions', 'mongodb_replication_lag', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'quota_usage_percent', 'rabbitmq_node_mem_percent', 'volume_usage_percent'})
 
-EXPECTED_EXPORTER_KINDS = ('clickhouse', 'db2', 'elasticsearch', 'jvm', 'kafka', 'mariadb', 'mongodb', 'nginx', 'oracle', 'postgresql', 'rabbitmq', 'redis',)
+EXPECTED_EXPORTER_KINDS = ('blackbox', 'clickhouse', 'db2', 'elasticsearch', 'jvm', 'kafka', 'mariadb', 'mongodb', 'nginx', 'oracle', 'postgresql', 'rabbitmq', 'redis',)
 
 JOB_KIND_MAP = {
     'mysql': 'mariadb',
@@ -911,13 +1031,17 @@ JOB_KIND_MAP = {
 }
 
 SHIPPED_METRIC_GROUPS = frozenset({
+    'blackbox_probe_duration_seconds',
     'clickhouse_active_connections',
+    'clickhouse_disk_usage_percent',
+    'clickhouse_keeper',
     'container_cpu',
     'container_cpu_throttle',
     'container_memory',
     'container_oom_killed',
     'db2_connections_active',
     'db2_lock_wait_time',
+    'elasticsearch_liveness',
     'es_disk_usage_percent',
     'es_heap_usage_percent',
     'es_pending_tasks',
@@ -932,25 +1056,34 @@ SHIPPED_METRIC_GROUPS = frozenset({
     'mongodb_liveness',
     'mongodb_replication_lag',
     'mysql_connection_usage_percent',
+    'mysql_galera_ready',
     'mysql_replication_lag',
     'mysql_threads_running',
     'nginx_connections',
+    'nginx_liveness',
     'nginx_request_rate',
     'nginx_waiting',
     'oracle_sessions_active',
     'oracle_tablespace_used_percent',
     'pg_connections',
     'pg_replication_lag',
+    'pg_xid_age',
     'rabbitmq_connections',
     'rabbitmq_node_mem_percent',
     'rabbitmq_queue_messages',
     'rabbitmq_unacked_messages',
+    'redis_cluster_state',
     'redis_connected_clients',
     'redis_memory_used_bytes',
     'redis_replication_lag',
+    'volume_usage_percent',
 })
 
 SHIPPED_RULE_GROUPS = frozenset({
+    'blackbox-alerts',
+    'blackbox-normalization',
+    'blackbox-threshold-normalization',
+    'blackbox-unset-thresholds',
     'builtin-defaults-alignment',
     'clickhouse-alerts',
     'clickhouse-normalization',
@@ -990,6 +1123,8 @@ SHIPPED_RULE_GROUPS = frozenset({
     'kubernetes-tenant-scope-normalization',
     'kubernetes-threshold-normalization',
     'kubernetes-version-aware-sentinel',
+    'kubernetes-workload-alerts',
+    'kubernetes-workload-state',
     'mariadb-alerts',
     'mariadb-normalization',
     'mariadb-threshold-normalization',
@@ -1012,6 +1147,7 @@ SHIPPED_RULE_GROUPS = frozenset({
     'postgresql-alerts',
     'postgresql-normalization',
     'postgresql-threshold-normalization',
+    'postgresql-unset-thresholds',
     'rabbitmq-alerts',
     'rabbitmq-normalization',
     'rabbitmq-threshold-normalization',
@@ -1024,6 +1160,7 @@ SHIPPED_RULE_GROUPS = frozenset({
 })
 
 SHIPS_WITH = (
+    'rule-packs/rule-pack-blackbox.yaml',
     'rule-packs/rule-pack-clickhouse.yaml',
     'rule-packs/rule-pack-db2.yaml',
     'rule-packs/rule-pack-elasticsearch.yaml',

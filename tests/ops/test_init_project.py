@@ -204,7 +204,7 @@ class TestRulePackCatalog:
         expected = [
             'mariadb', 'postgresql', 'redis', 'mongodb', 'elasticsearch',
             'oracle', 'db2', 'clickhouse', 'kafka', 'rabbitmq', 'jvm',
-            'nginx', 'kubernetes', 'liveness', 'operational', 'platform',
+            'nginx', 'blackbox', 'kubernetes', 'liveness', 'operational', 'platform',
         ]
         for pack in expected:
             assert pack in _init_confd_content.RULE_PACK_CATALOG, f"{pack} not in catalog"
@@ -224,9 +224,9 @@ class TestRulePackPartitioning:
     """Tests for _selectable_rule_packs / _auto_enabled_rule_packs."""
 
     def test_selectable_rule_packs_count(self):
-        """Should return 13 selectable packs."""
+        """Should return 14 selectable packs."""
         selectable = _init_confd_content._selectable_rule_packs()
-        assert len(selectable) == 13
+        assert len(selectable) == 14
 
     def test_auto_enabled_rule_packs_count(self):
         """Should return 3 auto-enabled packs (liveness, operational, platform)."""
@@ -663,7 +663,7 @@ class TestGenGitlabCi:
 
 class TestGenKustomizeBase:
     """Tests for _gen_kustomize_base — the base lists the committed shards
-    (#4477, ADR-042)."""
+    (#4477, ADR-207)."""
 
     def test_valid_kustomization_yaml(self):
         config = yaml.safe_load(_init_deploy._gen_kustomize_base())
@@ -2638,9 +2638,9 @@ class TestGitOpsNativeModeIsRefused:
         assert '#1349' not in _init_validate._GIT_MODE_REFUSAL
 
 class TestDaToolsImagePinnedToThisRelease:
-    """#2900 / ADR-036 §6：產生的設定固定在「產生專案時那一版」的 da-tools tag。
+    """#2900 / ADR-203 §6：產生的設定固定在「產生專案時那一版」的 da-tools tag。
 
-    原本預設是 `ghcr.io/vencil/da-tools:latest`（刻意浮動）。ADR-036 §6 改判：
+    原本預設是 `ghcr.io/vencil/da-tools:latest`（刻意浮動）。ADR-203 §6 改判：
     客戶 CI 的判定要可重現，且要能和 tenant-api chart 固定的 da-tools 版本
     對齊，所以預設改為 `ghcr.io/vencil/da-tools:v<VERSION>`；仍是 tag、不是
     digest（#902 否決 first-party digest 釘選，這裡沒有推翻它）。
@@ -2915,7 +2915,7 @@ class TestCustomerDeliveredImagePins:
 
     ⛔ Scope: the pin-table checks are THIRD-PARTY refs, but the floating
     walk (`test_no_generated_ref_floats`) covers first-party too since #2900:
-    ADR-036 §6 pins the delivered da-tools image to the generating release's
+    ADR-203 §6 pins the delivered da-tools image to the generating release's
     tag. That is a TAG requirement only — #902 rejected first-party DIGEST
     pinning and nothing here asks for a digest; first-party currency stays the
     release flow's job (`bump_docs.py --tools` moves VERSION, and the tag
@@ -3002,7 +3002,7 @@ class TestCustomerDeliveredImagePins:
     # passes. Capability cannot be checked offline at all — see
     # `_MEASURED_UNUSABLE` for the one thing that CAN be pinned about it.
     #
-    # #4477 (ADR-042): under either deploy the `apply` job is the chart's
+    # #4477 (ADR-207): under either deploy the `apply` job is the chart's
     # `helm upgrade` (kustomize too: the shard names change with conf.d, so
     # the chart must be told them). The shards are written by `apply-shards`
     # in the kubectl image, held by
@@ -3235,7 +3235,7 @@ class TestCustomerDeliveredImagePins:
         images, so a NEW image added to any of these generators is caught
         without anyone remembering to update this test.
 
-        ⛔ No first-party exemption any more (#2900, ADR-036 §6). This test was
+        ⛔ No first-party exemption any more (#2900, ADR-203 §6). This test was
         `test_only_first_party_refs_may_float` and skipped `ghcr.io/vencil/`,
         because the da-tools image floated ON PURPOSE. It is now pinned to the
         generating release, so the exemption would only hide a regression back
@@ -6004,7 +6004,7 @@ class TestStaleFiles:
         assert '.gitlab-ci.yml' not in ledger                           # the rest removed
 
     def test_conf_d_removal_goes_through_the_da_guard_batch(self, tmp_path, monkeypatch):
-        """ADR-036 §2: conf.d is written by Go. The stale tenant file is a
+        """ADR-203 §2: conf.d is written by Go. The stale tenant file is a
         `delete` entry in the same batch, with its tenant as precondition, and
         never reaches the Python unlink path."""
         out = tmp_path / 'repo'

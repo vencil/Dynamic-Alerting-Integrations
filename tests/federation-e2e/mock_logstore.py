@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mock VictoriaLogs upstream for the victorialogs-mode gateway E2E (ADR-021 #609 PR-5).
+"""Mock VictoriaLogs upstream for the victorialogs-mode gateway E2E (ADR-405 #609 PR-5).
 
 This stands in for VictoriaLogs in the gateway-focused isolation E2E. It does NOT
 reimplement VictoriaLogs' native (AccountID, ProjectID) partitioning — that is an

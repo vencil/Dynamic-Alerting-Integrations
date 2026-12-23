@@ -29,7 +29,7 @@ verified bit-identical to a live vmsingle (rate cold-start spot-check), but the 
 gap *timing* is not, so a storage-layer staleness / absence-over-real-gaps divergence can
 still pass here. That storage-layer axis is now characterized on-demand by the sibling
 ``test_vm_replay_staleness.py`` (``vmalert -replay`` over real gaps against a real vmsingle;
-#947 + ADR-025) — pinned as a divergence characterization, not yet promoted to a per-PR gate.
+#947 + ADR-106) — pinned as a divergence characterization, not yet promoted to a per-PR gate.
 
 vmalert-tool is located via $VMALERT_TOOL, then PATH (vmalert-tool / vmalert-tool-prod),
 then the dev-container default /tmp/vm/vmalert-tool-prod. If none is found the whole module
@@ -48,6 +48,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import compile_custom_alerts  # (scripts/tools/dx on sys.path: conftest)
 from vm_harness import find_vmalert_tool  # shared #968 harness (binary discovery only)
 
 _HERE = Path(__file__).resolve().parent          # <repo>/tests/rulepacks
@@ -222,12 +223,37 @@ def _assert_exact_points(fixture: str, pinned: Counter, failures: list[dict], ou
     )
 
 
+#: The custom-alert recipes' goldens (one per recipe and mode, run on promtool by
+#: tests/dx/test_custom_alerts_promtool.py against the compiled example tree). A
+#: tenant's own alerts are evaluated by vmalert as much as the shipped packs, so they
+#: are judged here too, under the name ``recipe-<golden>_test.yaml``.
+_RECIPE_GOLDENS = _REPO / "tests" / "dx" / "fixtures" / "custom_alerts_promtool"
+_RECIPE_EXAMPLES = _REPO / "rule-packs" / "recipes" / "examples" / "conf.d"
+_RECIPE_PACK = "rule-pack-custom-alerts.yaml"      # what each golden's rule_files names
+
+
+def _recipe_fixture(golden: Path) -> str:
+    return f"recipe-{golden.stem}_test.yaml"
+
+
 def _fixtures() -> list[str]:
-    return sorted(p.name for p in _HERE.glob("*_test.yaml"))
+    return sorted([p.name for p in _HERE.glob("*_test.yaml")]
+                  + [_recipe_fixture(p) for p in _RECIPE_GOLDENS.glob("*.yaml")])
+
+
+def test_every_recipe_is_judged_on_vmalert() -> None:
+    """Each recipe kind of the contract has a golden among the fixtures: a new recipe
+    without one would run on VictoriaMetrics for the first time at a tenant's."""
+    contract = json.loads((_REPO / "components/threshold-exporter/app/pkg/config"
+                           / "recipe_contract.json").read_text(encoding="utf-8"))
+    rules = "".join(p.read_text(encoding="utf-8") for p in _RECIPE_GOLDENS.glob("*.yaml"))
+    kinds = [r["name"] for r in contract["recipes"] if r["status"] == "active"]
+    missing = [k for k in kinds if f"alertname: Custom_{k}__" not in rules]
+    assert kinds and not missing, missing
 
 
 @pytest.fixture(scope="session")
-def xlate_dir(tmp_path_factory) -> Path:
+def xlate_dir(tmp_path_factory, da_guard_binary) -> Path:
     """Copy tests/rulepacks/*.yaml into a tmp dir, transforming each ``*_test.yaml`` so it
     is consumable by vmalert-tool: rename ``promql_expr_test`` -> ``metricsql_expr_test``
     (VM uses the latter key) and resolve ``../../rule-packs/`` to an absolute path. Sibling
@@ -237,6 +263,13 @@ def xlate_dir(tmp_path_factory) -> Path:
     dst = tmp_path_factory.mktemp("rulepacks_vm")
     for src in _HERE.glob("*.yaml"):
         shutil.copy2(src, dst / src.name)
+    for golden in _RECIPE_GOLDENS.glob("*.yaml"):
+        shutil.copy2(golden, dst / _recipe_fixture(golden))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("DA_GUARD_BINARY", da_guard_binary)
+        pack = compile_custom_alerts.build_pack(_RECIPE_EXAMPLES)
+    (dst / _RECIPE_PACK).write_text(
+        compile_custom_alerts._render(pack.groups), encoding="utf-8")
     for fixture in dst.glob("*_test.yaml"):
         text = fixture.read_text(encoding="utf-8")
         text = text.replace("promql_expr_test", "metricsql_expr_test")

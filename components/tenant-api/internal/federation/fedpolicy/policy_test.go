@@ -230,7 +230,7 @@ func TestParseSubset(t *testing.T) {
 	}
 }
 
-// TestParse_ParseTreeRefusal (ADR-036 §7 step 7, #3206): whitelist and subset
+// TestParse_ParseTreeRefusal (ADR-203 §7 step 7, #3206): whitelist and subset
 // records yaml.v3 alone reads (the first document; a `!!binary` or `!` value
 // as a string) are parse errors — the whitelist watcher keeps its last good
 // list, the subset read errors — never the first document's metrics.

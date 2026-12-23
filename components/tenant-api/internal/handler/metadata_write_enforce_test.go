@@ -72,7 +72,7 @@ const (
 	// path that never reaches the handler — emits that exact prefix with the
 	// same FORBIDDEN code, so a Contains() on it passes for either path and
 	// characterizes neither.
-	metaEnfHandlerPreStateFrag = "(permission and organization-scope checks, ADR-027)"
+	metaEnfHandlerPreStateFrag = "(permission and organization-scope checks, ADR-305)"
 )
 
 // The rule the whole file turns on: write is granted on every tenant, but only
@@ -114,7 +114,7 @@ func (f *metaEnfFixture) written(t *testing.T) int32 {
 	return commitsSince(t, f.configDir, f.base)
 }
 
-// newMetaEnfFixture builds the harness. The axis is fail-closed (ADR-027 §7:
+// newMetaEnfFixture builds the harness. The axis is fail-closed (ADR-305 §7:
 // always enforced).
 func newMetaEnfFixture(t *testing.T) *metaEnfFixture {
 	t.Helper()

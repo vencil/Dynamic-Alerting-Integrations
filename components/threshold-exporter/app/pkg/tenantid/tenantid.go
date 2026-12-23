@@ -1,4 +1,4 @@
-// Package tenantid is the Go reader of the tenant-id rule (ADR-035).
+// Package tenantid is the Go reader of the tenant-id rule (ADR-202).
 //
 // The rule is written once, as definitions.tenantId of
 // docs/schemas/tenant-config.schema.json. A Go binary cannot read the repo's

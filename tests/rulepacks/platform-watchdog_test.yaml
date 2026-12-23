@@ -1,5 +1,5 @@
 # promtool behavioural test for the alerting-plane self-liveness alerts
-# (ADR-025 §1 / #838). Validates:
+# (ADR-106 §1 / #838). Validates:
 #   1) Watchdog is ALWAYS firing (expr: vector(1), no `for`, no input needed) —
 #      it fires immediately and stays firing at any later eval. This is the whole
 #      point: a stopped beat (Prometheus/Alertmanager dead) is what the EXTERNAL
@@ -32,7 +32,7 @@ tests:
                 egress) is functional. An external dead-man's-switch expects it on
                 a fixed cadence and alarms when it STOPS. Do NOT Silence this
                 alert, and do NOT add an inhibit rule whose target_matchers match
-                alertname="Watchdog" (ADR-025).
+                alertname="Watchdog" (ADR-106).
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/alerting-plane-self-liveness.md"
               summary: "Alerting pipeline heartbeat — if this stops reaching the external monitor, Prometheus/Alertmanager is down"
       - eval_time: 30m
@@ -47,7 +47,7 @@ tests:
                 egress) is functional. An external dead-man's-switch expects it on
                 a fixed cadence and alarms when it STOPS. Do NOT Silence this
                 alert, and do NOT add an inhibit rule whose target_matchers match
-                alertname="Watchdog" (ADR-025).
+                alertname="Watchdog" (ADR-106).
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/alerting-plane-self-liveness.md"
               summary: "Alerting pipeline heartbeat — if this stops reaching the external monitor, Prometheus/Alertmanager is down"
 

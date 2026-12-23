@@ -281,7 +281,7 @@ export default function TemplateGallery() {
               <span
                 key={p.id}
                 className={`text-xs px-2 py-0.5 rounded ${
-                  coveredPacks.has(p.id) ? PACK_COLORS[p.id] || 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-400'
+                  coveredPacks.has(p.id) ? PACK_COLORS[p.id] || 'bg-green-100 text-green-700' : 'bg-[color:var(--da-color-tag-bg)] text-[color:var(--da-color-tag-fg)]'
                 }`}
               >
                 {coveredPacks.has(p.id) ? <span aria-hidden="true">✓</span> : <span aria-hidden="true">✗</span>} {p.label}

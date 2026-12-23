@@ -315,7 +315,7 @@ curl -s http://prometheus:9090/api/v1/rules | \
   jq '.data.groups[] | select(.name | contains("custom-"))'
 ```
 
-The reference stack's Prometheus (`k8s/03-monitoring`) reads only the platform Rule Packs' `prometheus-rules-<pack>` ConfigMaps from its projected volume; a custom rule file is not among them. This is the same as [ADR-008](../adr/008-operator-native-integration-path.en.md)'s handling of the tenant custom-alert ConfigMap `prometheus-rules-custom-alerts`, and the same way the migrated rule file from [`migrate`](../cli-reference.en.md#migrate) is loaded.
+The reference stack's Prometheus (`k8s/03-monitoring`) reads only the platform Rule Packs' `prometheus-rules-<pack>` ConfigMaps from its projected volume; a custom rule file is not among them. This is the same as [ADR-403](../adr/403-operator-native-integration-path.en.md)'s handling of the tenant custom-alert ConfigMap `prometheus-rules-custom-alerts`, and the same way the migrated rule file from [`migrate`](../cli-reference.en.md#migrate) is loaded.
 
 ### 3.2 Multi-Namespace Tenants
 

@@ -50,7 +50,7 @@ def _gar(d: Path, *args: str) -> subprocess.CompletedProcess:
         timeout=300)
 
 
-# ADR-036 step 4 (#2906): an unquoted `off` is the string "off" to yaml.v3 —
+# ADR-203 step 4 (#2906): an unquoted `off` is the string "off" to yaml.v3 —
 # a disabling string (below) —, `no` the string "no", refused.
 _REFUSED = ["slack", "'slack'", "[x]", "~", "false", "no", "0", "''"]
 _LINE = "t-x: _routing must be a mapping or a disabling string"

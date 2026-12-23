@@ -204,7 +204,7 @@ def chart_names(repo_root: Path = REPO_ROOT) -> Dict[str, str]:
     Tracked files only (same surface as the pull rule): an untracked chart a
     developer is still writing does not block an unrelated commit. Read as
     helm reads Chart.yaml (sigs.k8s.io/yaml via da-crdecode --any-shape,
-    ADR-036 §12), so the name compared here is the one `helm package` uses.
+    ADR-203 §12), so the name compared here is the one `helm package` uses.
     """
     rels = sorted(r for r in _tracked_files(repo_root) if _CHART_YAML_RE.match(r))
     try:

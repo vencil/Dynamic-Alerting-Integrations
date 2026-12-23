@@ -39,7 +39,7 @@ ROOT_FNS = [
     ("generate_rulepack_configmaps", "dx"),
     ("check_ha_threshold_aggregation", "lint"),
     ("check_ksm_version_allowlist", "lint"),
-    ("check_leftouterjoin_enrichment", "lint"),
+    ("check_metadata_annotations", "lint"),
     ("check_retire_drift", "lint"),
     ("check_unpinned_deps", "lint"),
     ("check_workflow_git_push_permissions", "lint"),

@@ -7,7 +7,7 @@
 # The rule it compiles to: put the example in a tenant's _custom_alerts and run
 #   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
 recipe: change
-status: active   # lifecycle: active|deprecated|eol (ADR-024 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+status: active   # lifecycle: active|deprecated|eol (ADR-105 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
 instances: {"default": "tenant_total", "instances": "per_instance_any"}   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
 summary: How far a gauge moved over a window (its value now against its value window ago), as a delta or a fraction of the value window ago, as the tenant's sums or per instance.
 summary_zh: 一個 gauge 在一段時間內變了多少（現在的值對照 window 前的值），以差值或相對於 window 前的比例判定，可用租戶總和或逐實例比較。

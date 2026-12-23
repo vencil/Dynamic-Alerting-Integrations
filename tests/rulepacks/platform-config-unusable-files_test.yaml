@@ -49,7 +49,7 @@ tests:
               description: |
                 1 `_defaults.yaml` file(s) under the threshold-exporter's
                 conf.d tree have been unusable for more than
-                10 minutes (parse_failure). Per ADR-017 the whole
+                10 minutes (parse_failure). Per ADR-201 the whole
                 defaults block of such a file is dropped: every tenant below
                 it loses the thresholds it inherits from it (for the ROOT
                 file, every tenant — those user_threshold series are gone).
@@ -58,7 +58,7 @@ tests:
                 unreadable = it cannot be statted or read (log: "WARN:
                 cannot read ..." / "WARN: cannot stat ..."). Fix the file;
                 the next tick reloads and the alert resolves.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
               summary: "Threshold-exporter cannot use a _defaults.yaml (parse_failure) — inherited thresholds dropped"
       - eval_time: 20m
         alertname: ConfigDefaultsUnusable
@@ -92,7 +92,7 @@ tests:
               description: |
                 1 `_defaults.yaml` file(s) under the threshold-exporter's
                 conf.d tree have been unusable for more than
-                10 minutes (unreadable). Per ADR-017 the whole
+                10 minutes (unreadable). Per ADR-201 the whole
                 defaults block of such a file is dropped: every tenant below
                 it loses the thresholds it inherits from it (for the ROOT
                 file, every tenant — those user_threshold series are gone).
@@ -101,7 +101,7 @@ tests:
                 unreadable = it cannot be statted or read (log: "WARN:
                 cannot read ..." / "WARN: cannot stat ..."). Fix the file;
                 the next tick reloads and the alert resolves.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
               summary: "Threshold-exporter cannot use a _defaults.yaml (unreadable) — inherited thresholds dropped"
 
   # 4) A subdirectory that cannot be listed from 1m to 20m30s: fires from

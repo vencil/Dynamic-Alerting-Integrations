@@ -1,10 +1,10 @@
-"""_lib_confedit.py — a Python tool's change to conf.d files, made by Go (ADR-036 §2).
+"""_lib_confedit.py — a Python tool's change to conf.d files, made by Go (ADR-203 §2).
 
-ADR-036 §2: only Go writes conf.d. A Python tool that changes conf.d
+ADR-203 §2: only Go writes conf.d. A Python tool that changes conf.d
 (#3206) does not produce a file's text itself: it says what to change, and
 `da-guard write` does it — an EDIT of an existing file (`set` / `unset` /
 `ensure-map` operations on key paths, each value with its type, applied on
-yaml.v3's node tree; ADR-036 §4: no node outside the edit changes), a
+yaml.v3's node tree; ADR-203 §4: no node outside the edit changes), a
 CREATE of a new file from a typed value (its comments are layout:
 `comments()` on a map entry or a sequence item, `head_comment`,
 `foot_comment`), a REPLACE of a file's whole text with a typed value (a
@@ -900,5 +900,5 @@ def write_all_or_exit(root: "Path | str", entries: "Sequence[dict]", *, tool: st
             f"{len(exc.written)} file(s) written, {len(exc.maybe_written)} may have "
             f"been written, not rolled back: {', '.join(left) or '(none)'}")
     except _lib_parse_tree.ParseTreeError as exc:
-        die(f"cannot write the conf.d files through `da-guard write` (ADR-036 §2): "
+        die(f"cannot write the conf.d files through `da-guard write` (ADR-203 §2): "
             f"{exc}; nothing was written")

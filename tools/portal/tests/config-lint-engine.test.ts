@@ -608,7 +608,7 @@ describe('reserved `_` keys come from the registry, not from startsWith("_")', (
   });
 });
 
-describe('tenant ids are judged by the ADR-035 rule (invalid-tenant-id)', () => {
+describe('tenant ids are judged by the ADR-202 rule (invalid-tenant-id)', () => {
   const bad = (yaml: string) => lintConfig(yaml).findings
     .filter((f: any) => f.ruleId === 'invalid-tenant-id').map((f: any) => f.tenant);
 

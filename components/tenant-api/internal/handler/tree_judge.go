@@ -1,6 +1,6 @@
 package handler
 
-// The authoritative verdict on a tenant write's scope and labels (ADR-027 §7),
+// The authoritative verdict on a tenant write's scope and labels (ADR-305 §7),
 // taken under the writer lock on the tree the write lands on — the fresh base
 // in PR write-back mode, the serving tree in direct mode. The gates a handler
 // runs before it calls the Writer read a tree that another write, queued

@@ -81,7 +81,7 @@ func assertGeneratorRefusedIsDropped(t *testing.T, name string, r dupRun, file, 
 // generator's StrictLoader counts as written twice — here an alias key beside
 // its anchor, which yaml.v3 does not count — makes the generator refuse the
 // WHOLE file, wherever the repeat sits and whichever copy is the bad one.
-// parse-tree names the file duplicate_key; since ADR-036 step 6 the exporter
+// parse-tree names the file duplicate_key; since ADR-203 step 6 the exporter
 // refuses it on that verdict too, so the run is exit 3 naming it. Positions:
 // every place the repeat can sit.
 func TestRun_GeneratorRefusedFileIsDropped(t *testing.T) {

@@ -1,6 +1,6 @@
 """#2906：產生器的布林與列舉欄位只依型別與值判斷，型別不對或值不認得時整棵樹拒收。
 
-ADR-036 步驟 4 讓產生器改讀 yaml.v3（`da-guard parse-tree`）之後，未加引號的
+ADR-203 步驟 4 讓產生器改讀 yaml.v3（`da-guard parse-tree`）之後，未加引號的
 `yes`／`no`／`on`／`off` 從布林變成字串。規則只依型別與值，所以這個切換不會靜默改變
 語意，只會讓那些寫法被拒收：
 
@@ -316,7 +316,7 @@ def test_unquoted_dedup_words_keep_their_meaning(tmp_path, value, dedup):
 
 def test_bool_word_is_no_longer_written_as_a_boolean(tmp_path):
     """Before #2906 `send_resolved: "yes"` was rendered as `send_resolved:
-    true`; since ADR-036 step 4 an unquoted `yes` is the string "yes" too,
+    true`; since ADR-203 step 4 an unquoted `yes` is the string "yes" too,
     and the tree is refused."""
     d = _write(tmp_path, _send_resolved("yes"))
     p = _gar(d, "--output-alertmanager", "--dry-run")

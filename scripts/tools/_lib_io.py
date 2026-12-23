@@ -58,7 +58,7 @@ class YamlFileError(yaml.YAMLError):
 # contract (`validate_config` / `_grar_parse` route RecursionError as
 # "unreadable file, exit 1"). The libyaml opt-in (`SAFE_LOADER` /
 # `safe_load`, `strict_safe_load(fast=True)`) lost its last caller in
-# ADR-036 §12 and was deleted (#3206); `tests/shared/test_yaml_loader_is_libyaml.py`
+# ADR-203 §12 and was deleted (#3206); `tests/shared/test_yaml_loader_is_libyaml.py`
 # pins that `load_yaml_file` stays on the pure parser.
 
 
@@ -122,7 +122,7 @@ from _lib_yaml_strict import (  # noqa: E402,F401  (re-export)
 
 def load_confd_file(config_dir: "str | os.PathLike[str]", path: Optional[str],
                     default: Any = None, *, mode: Any = None, reader: Any = None) -> Any:
-    """A conf.d file's content as `da-guard parse-tree` reads it (ADR-036
+    """A conf.d file's content as `da-guard parse-tree` reads it (ADR-203
     step 4, #2906) — the by-path read of the routing tools, which do not
     parse conf.d with PyYAML. *config_dir* is the conf.d root *path* belongs
     to (the session's reader of it, `_lib_parse_cache.reader_for`); *mode* a
@@ -155,7 +155,7 @@ def load_confd_file(config_dir: "str | os.PathLike[str]", path: Optional[str],
         raise YamlFileError(str(path), exc) from exc
 
 
-# ── #2164 → ADR-036 step 4 (#2906): a scalar in a STRING field that yaml.v3
+# ── #2164 → ADR-203 step 4 (#2906): a scalar in a STRING field that yaml.v3
 # reads as something else
 #
 # Every reader of conf.d reads it the way yaml.v3 does (`da-guard

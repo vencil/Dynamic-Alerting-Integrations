@@ -31,7 +31,7 @@ type FleetSize func() (int, error)
 
 // ErrRegistryReset refuses an allocation against a blank or missing registry
 // while tenants exist: their ids were allocated from a ledger that is now
-// gone, and allocating from the floor would re-issue them (ADR-021
+// gone, and allocating from the floor would re-issue them (ADR-405
 // cross-tenant log leak). The startup check (VerifyRegistryNotResetWithFleet)
 // catches this at boot; this catches the record vanishing while running.
 var ErrRegistryReset = errors.New("account: AccountID registry is blank or missing while tenants exist — refusing to allocate (restore the registry)")

@@ -133,7 +133,7 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 	}
 
 	// rbacYAML == "" is no --rbac path at all (not an empty file); both deny
-	// every request (ADR-027 §7: there is no open mode).
+	// every request (ADR-305 §7: there is no open mode).
 	rbacPath := ""
 	if rbacYAML != "" {
 		rbacDir := t.TempDir()
@@ -285,7 +285,7 @@ func TestAnyTenantGate_TenantListAndSearch(t *testing.T) {
 		{adminCaller, []string{"alpha-one", "alpha-two", "beta-one"}},
 		{ghostCaller, nil},
 		// org axis: its own org's tenant only — the unlabeled beta-one is
-		// hidden (ADR-027 §7: an org-scoped rule grants nothing on it)
+		// hidden (ADR-305 §7: an org-scoped rule grants nothing on it)
 		{caller{group: "orgs", org: "ORG-A"}, []string{"alpha-one"}},
 	}
 	for _, tc := range cases {

@@ -57,12 +57,12 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 17 / 42 | 40% | 95% |
-| 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 24 / 35 | 68% | 95% |
-| 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 8 / 17 | 47% | 95% |
-| 效能 | 還能服務但變慢 | 1 | 11 / 28 | 39% | — |
-| 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 8 / 15 | 53% | — |
-| **加權總計** | | | | **51%** | **80%** |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 39 / 42 | 92% | 95% |
+| 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 35 / 35 | 100% | 95% |
+| 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 13 / 17 | 76% | 95% |
+| 效能 | 還能服務但變慢 | 1 | 17 / 28 | 60% | — |
+| 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 11 / 15 | 73% | — |
+| **加權總計** | | | | **88%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 這個分數用來排優先序，不是 CI 的門檻。它只說「這種失效有沒有告警」，不說門檻設得準不準：需要租戶自己給門檻的告警，在門檻設定之前不會響；ClickHouse、RabbitMQ 與 JVM 的「連不上」要租戶宣告 `_expected_exporters` 才會響。
@@ -74,22 +74,22 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_MODES_START -->
 ### MariaDB / MySQL
 
-已涵蓋 8 / 14。
+已涵蓋 13 / 14。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `MariaDBDown`, `MariaDBClusterDown` |
 | 可用性 | 沒有可寫入的主節點 | `MariaDBNoPrimary` |
-| 可用性 | Galera 節點未就緒或未同步 | **待補**：`mysql_global_status_wsrep_ready, mysql_global_status_wsrep_local_state` |
+| 可用性 | Galera 節點未就緒 | `MariaDBGaleraNodeNotReady`, `MariaDBGaleraClusterNotReady` |
 | 容量耗盡 | 連線數接近上限 | `MariaDBHighConnections` |
-| 容量耗盡 | 開啟檔案數接近上限 | **待補**：`mysql_global_status_innodb_num_open_files` |
-| 容量耗盡 | prepared statement 數接近上限 | **待補**：`mysql_global_status_prepared_stmt_count` |
+| 容量耗盡 | 開啟檔案數接近上限 | `MariaDBOpenFilesNearLimit` |
+| 容量耗盡 | prepared statement 數接近上限 | `MariaDBPreparedStatementsNearLimit` |
 | 資料安全 | 複本的 IO／SQL 執行緒停止 | `MariaDBReplicaIOThreadDown`, `MariaDBReplicaSQLThreadDown` |
 | 資料安全 | 複寫落後 | `MariaDBReplicationLag` |
 | 效能 | 同時執行的查詢過多 | `MariaDBHighThreadsRunning`, `MariaDBSystemBottleneck` |
 | 效能 | 慢查詢 | `MariaDBHighSlowQueries` |
-| 效能 | InnoDB 等待 log buffer | **待補**：`mysql_global_status_innodb_log_waits` |
-| 效能 | InnoDB history list 過長 | **待補**：`mysql_global_status_innodb_history_list_length` |
+| 效能 | InnoDB 等待 log buffer | `MariaDBHighInnoDBLogWaits` |
+| 效能 | InnoDB history list 過長 | `MariaDBHighHistoryListLength` |
 | 錯誤與異常 | 剛重啟過 | `MariaDBRecentRestart` |
 | 錯誤與異常 | 開著 innodb_force_recovery | **暫不補**：只在人工救援時才會設，救援的人已經知道 |
 
@@ -97,19 +97,19 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### PostgreSQL
 
-已涵蓋 6 / 17。
+已涵蓋 12 / 17。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `PostgreSQLDown` |
-| 可用性 | 主從角色改變 | **待補**：`pg_replication_is_replica` |
-| 可用性 | 交易 ID 即將用完（用完後拒絕寫入） | **待補**：`pg_database_wraparound_age_datfrozenxid` |
+| 可用性 | 主從角色改變 | `PostgreSQLRoleChanged` |
+| 可用性 | 交易 ID 即將用完（用完後拒絕寫入） | `PostgreSQLXIDWraparound`, `PostgreSQLXIDWraparoundCritical` |
 | 容量耗盡 | 連線數接近上限 | `PostgreSQLHighConnections` |
-| 容量耗盡 | 沒人用的 replication slot 讓 WAL 一直堆積 | **待補**：`pg_replication_slots_active` |
-| 容量耗盡 | 鎖的數量接近上限 | **待補**：`pg_locks_count, pg_settings_max_locks_per_transaction` |
+| 容量耗盡 | 沒人用的 replication slot 讓 WAL 一直堆積 | `PostgreSQLUnusedReplicationSlot` |
+| 容量耗盡 | 鎖的數量接近上限 | `PostgreSQLHighLockUsage` |
 | 資料安全 | 複寫落後 | `PostgreSQLHighReplicationLag` |
-| 資料安全 | 複本與主節點斷線（落後量會讀成 0） | **待補**：`pg_stat_replication_pg_wal_lsn_diff` |
-| 效能 | 交易開著太久 | **待補**：`pg_stat_activity_max_tx_duration` |
+| 資料安全 | 複本與同叢集的主節點斷線（落後量會讀成 0） | `PostgreSQLStandbyDisconnected` |
+| 效能 | 交易開著太久 | `PostgreSQLLongRunningTransaction` |
 | 效能 | 慢查詢 | **暫不補**：要裝 pg_stat_statements 並自訂查詢 |
 | 效能 | 快取命中率低 | **暫不補**：正常值隨工作負載差很多，沒有可攜的門檻 |
 | 效能 | 死亡資料列過多、autovacuum 跟不上 | **暫不補**：指標逐表一條，資料表多的租戶序列數過高 |
@@ -121,57 +121,57 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### Redis
 
-已涵蓋 5 / 9。
+已涵蓋 8 / 9。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `RedisDown` |
-| 可用性 | 沒有主節點或有多個主節點 | **待補**：`redis_instance_info{role="master"}` |
-| 可用性 | Redis Cluster 狀態不正常 | **待補**：`redis_cluster_state, redis_cluster_slots_fail` |
+| 可用性 | 同時有多個主節點 | **暫不補**：一個租戶可以有好幾套獨立的 Redis，指標分不出這和腦裂的差別 |
+| 可用性 | Redis Cluster 狀態不正常 | `RedisClusterNotOk`, `RedisClusterNodeNotOk` |
 | 容量耗盡 | 記憶體接近或到達 maxmemory | `RedisMemoryNearMaxmemory`, `RedisHighMemory`, `RedisOOMRejectingWrites` |
 | 容量耗盡 | 連線數接近上限 | `RedisConnectionSaturation`, `RedisHighConnections` |
-| 資料安全 | 複本與主節點斷線 | **待補**：`redis_master_link_up` |
+| 資料安全 | 複本與主節點斷線（包括主節點消失、沒有人接手） | `RedisMasterLinkDown` |
 | 資料安全 | 複寫落後 | `RedisReplicationLag` |
-| 資料安全 | RDB／AOF 太久沒寫成功 | **待補**：`redis_rdb_last_save_timestamp_seconds, redis_aof_last_write_status` |
+| 資料安全 | RDB／AOF 寫入失敗 | `RedisPersistenceFailing`, `RedisAOFRewriteFailing` |
 | 錯誤與異常 | 連線被拒 | `RedisRejectedConnections` |
 
 另外出貨、不計入覆蓋率：`RedisHighKeyEvictions`, `RedisLowHitRatio`
 
 ### MongoDB
 
-已涵蓋 4 / 9。
+已涵蓋 7 / 9。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `MongoDBDown`, `MongoDBClusterDown` |
 | 可用性 | replica set 沒有 primary | `MongoDBNoPrimary` |
-| 可用性 | replica set 成員不健康 | **待補**：`mongodb_rs_members_health` |
-| 可用性 | primary 換人 | **待補**：`mongodb_rs_myState` |
+| 可用性 | replica set 成員不健康 | `MongoDBMemberUnhealthy` |
+| 可用性 | primary 換人 | `MongoDBElection` |
 | 容量耗盡 | 連線數接近上限 | `MongoDBConnectionSaturation`, `MongoDBHighConnections` |
 | 資料安全 | 複寫落後 | `MongoDBReplicationLag` |
-| 資料安全 | oplog 保留時間不足以讓落後的成員追上 | **待補**：`mongodb_mongod_replset_oplog_head_timestamp, mongodb_mongod_replset_oplog_tail_timestamp` |
+| 資料安全 | oplog 保留時間不足以讓落後的成員追上 | `MongoDBOplogWindowShort` |
 | 效能 | 開著的 cursor 或逾時的 cursor 過多 | **暫不補**：正常值隨應用寫法差很多，沒有可攜的門檻 |
 | 效能 | WiredTiger 讀寫 ticket 用完 | **暫不補**：MongoDB 7.0 起 ticket 數會自動調整，固定門檻會誤報 |
 
-另外出貨、不計入覆蓋率：`MongoDBHighOperations`, `MongoDBHighPageFaults`
+另外出貨、不計入覆蓋率：`MongoDBHighOperations`
 
 ### Elasticsearch
 
-已涵蓋 6 / 11。
+已涵蓋 10 / 11。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
-| 可用性 | 服務連不上 | **待補**：`elasticsearch_scrape_success{collector="cluster-info"}` |
+| 可用性 | 服務連不上 | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | 可用性 | 叢集狀態 red | `ElasticsearchClusterRed` |
-| 可用性 | data node 少於期望 | **待補**：`elasticsearch_cluster_health_number_of_data_nodes` |
+| 可用性 | data node 比一到兩小時前的平均少（一直缺席約兩小時後不再告警；開始監控前就缺席的看不到） | `ElasticsearchDataNodeLost` |
 | 容量耗盡 | heap 使用率高 | `ElasticsearchHighHeapUsage` |
 | 容量耗盡 | 磁碟空間不足 | `ElasticsearchHighDiskUsage` |
 | 資料安全 | 複本分片未配置（叢集狀態 yellow） | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |
 | 效能 | 查詢延遲高 | `ElasticsearchHighSearchLatency` |
 | 效能 | 寫入延遲高 | **暫不補**：正常值隨文件大小差很多，沒有可攜的門檻 |
 | 效能 | 叢集任務堆積 | `ElasticsearchPendingTasks` |
-| 錯誤與異常 | thread pool 拒絕請求 | **待補**：`elasticsearch_thread_pool_rejected_count` |
-| 錯誤與異常 | circuit breaker 跳開 | **待補**：`elasticsearch_breakers_tripped` |
+| 錯誤與異常 | thread pool 拒絕請求 | `ElasticsearchThreadPoolRejections` |
+| 錯誤與異常 | circuit breaker 跳開 | `ElasticsearchCircuitBreakerTripped` |
 
 ### Oracle Database
 
@@ -211,47 +211,47 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### ClickHouse
 
-已涵蓋 5 / 10。
+已涵蓋 10 / 10。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| 可用性 | 複本變成唯讀 | **待補**：`ClickHouseMetrics_ReadonlyReplica` |
-| 可用性 | 與 Keeper／ZooKeeper 斷線 | **待補**：`ClickHouseMetrics_ZooKeeperSession` |
-| 容量耗盡 | 磁碟空間不足 | **待補**：`ClickHouseAsyncMetrics_DiskAvailable_default` |
+| 可用性 | 複本變成唯讀 | `ClickHouseReadonlyReplica` |
+| 可用性 | 與 Keeper／ZooKeeper 斷線 | `ClickHouseKeeperErrors` |
+| 容量耗盡 | 磁碟空間不足（只看名為 default 的磁碟） | `ClickHouseHighDiskUsage` |
 | 容量耗盡 | 連線數過高 | `ClickHouseHighConnections`, `ClickHouseRejectedConnections` |
 | 容量耗盡 | 分割區的 part 過多 | `ClickHouseHighPartCount` |
 | 資料安全 | 複寫佇列堆積 | `ClickHouseReplicationLag` |
-| 資料安全 | 複寫資料遺失 | **待補**：`ClickHouseProfileEvents_ReplicatedDataLoss` |
-| 效能 | 寫入被延遲 | **待補**：`ClickHouseProfileEvents_DelayedInserts` |
+| 資料安全 | 複寫資料遺失 | `ClickHouseReplicatedDataLoss` |
+| 效能 | 寫入被延遲 | `ClickHouseDelayedInserts` |
 | 錯誤與異常 | 寫入被拒 | `ClickHouseRejectedInserts` |
 
 另外出貨、不計入覆蓋率：`ClickHouseHighQueryRate`, `ClickHouseHighFailedQueryRate`
 
 ### Apache Kafka
 
-已涵蓋 3 / 6。
+已涵蓋 5 / 6。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | broker 少於期望 | `KafkaLowBrokerCount` |
-| 可用性 | partition 沒有 leader | **待補**：`kafka_topic_partitions, kafka_topic_partition_leader` |
+| 可用性 | partition 沒有 leader | `KafkaOfflinePartitions` |
 | 可用性 | 沒有作用中的 controller | **暫不補**：指標要從 broker 的 JMX 取得，本 pack 的 exporter 沒有 |
 | 資料安全 | 同步複本不足 | `KafkaUnderReplicatedPartitions` |
 | 效能 | 消費落後 | `KafkaHighConsumerLag` |
-| 效能 | 消費落後持續增加 | **待補**：`kafka_consumergroup_lag_sum` |
+| 效能 | 消費落後持續增加 | `KafkaConsumerLagGrowing` |
 
 ### RabbitMQ
 
-已涵蓋 7 / 10。
+已涵蓋 9 / 10。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 節點連不上 | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| 可用性 | 叢集網路分裂 | **待補**：`erlang_vm_dist_node_state` |
+| 可用性 | 叢集網路分裂 | `RabbitMQPeerUnreachable` |
 | 容量耗盡 | 記憶體接近上限 | `RabbitMQHighMemory`, `RabbitMQMemoryAlarm` |
 | 容量耗盡 | 磁碟空間不足 | `RabbitMQDiskAlarm` |
-| 容量耗盡 | 檔案描述元接近上限 | **待補**：`rabbitmq_process_open_fds` |
+| 容量耗盡 | 檔案描述元接近上限 | `RabbitMQFileDescriptorsNearLimit` |
 | 容量耗盡 | 連線數過高 | `RabbitMQHighConnections` |
 | 容量耗盡 | 佇列堆積 | `RabbitMQHighQueueDepth` |
 | 效能 | 未確認訊息過多 | `RabbitMQHighUnackedMessages` |
@@ -260,26 +260,26 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### JVM
 
-已涵蓋 4 / 8。
+已涵蓋 7 / 8。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 應用連不上 | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| 可用性 | 執行緒死結 | **待補**：`jvm_threads_deadlocked` |
+| 可用性 | 執行緒死結（Micrometer 要註冊 JvmThreadDeadlockMetrics） | `JVMThreadsDeadlocked` |
 | 容量耗盡 | heap 使用率高 | `JVMMemoryPressure` |
-| 容量耗盡 | non-heap／metaspace 使用率高 | **待補**：`jvm_memory_used_bytes{area="nonheap"}` |
-| 容量耗盡 | 檔案描述元接近上限 | **待補**：`process_open_fds, process_files_open_files` |
+| 容量耗盡 | non-heap／metaspace 使用率高 | `JVMNonHeapNearLimit` |
+| 容量耗盡 | 檔案描述元接近上限（Micrometer 要註冊 FileDescriptorMetrics） | `JVMFileDescriptorsNearLimit` |
 | 容量耗盡 | 執行緒數過高 | `JVMThreadPoolExhaustion` |
 | 效能 | GC 佔用時間高 | `JVMHighGCPause` |
 | 效能 | 執行緒大量阻塞 | **暫不補**：正常值隨應用差很多，沒有可攜的門檻 |
 
 ### Nginx
 
-已涵蓋 1 / 4。
+已涵蓋 2 / 4。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
-| 可用性 | 服務連不上 | **待補**：`nginx_up` |
+| 可用性 | 服務連不上 | `NginxDown`, `NginxAllDown` |
 | 容量耗盡 | 連線數過高 | `NginxHighConnections`, `NginxConnectionBacklog` |
 | 錯誤與異常 | 4xx／5xx 比例高 | **暫不補**：本 pack 的 exporter 讀 stub_status，沒有狀態碼與延遲；要另裝模組 |
 | 效能 | 回應延遲高 | **暫不補**：本 pack 的 exporter 讀 stub_status，沒有狀態碼與延遲；要另裝模組 |
@@ -288,40 +288,40 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### Kubernetes
 
-已涵蓋 6 / 17。
+已涵蓋 15 / 17。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 容器反覆重啟 | `ContainerCrashLoop` |
 | 可用性 | 映像拉不下來 | `ContainerImagePullFailure` |
-| 可用性 | 容器卡在等待（設定錯誤等其他原因） | **待補**：`kube_pod_container_status_waiting_reason` |
-| 可用性 | Pod 長時間未就緒 | **待補**：`kube_pod_status_ready` |
+| 可用性 | 容器卡在等待（設定錯誤等其他原因） | `ContainerStuckWaiting` |
+| 可用性 | Pod 長時間未就緒 | `PodNotReady` |
 | 可用性 | 多副本工作負載的就緒副本少於期望 | `TenantHAReplicasDegraded` |
-| 可用性 | 單副本工作負載沒有就緒，或 Pod 建不出來 | **待補**：`kube_deployment_status_replicas_unavailable, kube_statefulset_replicas` |
-| 可用性 | 更新卡住 | **待補**：`kube_deployment_status_condition` |
+| 可用性 | 單副本工作負載沒有就緒，或 Pod 建不出來 | `PodNotReady`, `WorkloadRolloutStuck` |
+| 可用性 | 更新卡住 | `WorkloadRolloutStuck` |
 | 可用性 | 租戶 Pod 所在的節點失聯 | `NodeNotReady`, `NodeReadinessFlapping` |
-| 可用性 | PVC 一直是 Pending | **待補**：`kube_persistentvolumeclaim_status_phase` |
+| 可用性 | PVC 一直是 Pending | `PersistentVolumeClaimPending` |
 | 容量耗盡 | CPU 接近上限或被節流 | `PodContainerHighCPU`, `PodContainerCPUThrottled` |
 | 容量耗盡 | 記憶體接近上限或 OOM | `PodContainerHighMemory`, `ContainerOOMKilled` |
-| 容量耗盡 | 磁碟區空間或 inode 不足 | **待補**：`kubelet_volume_stats_available_bytes, kubelet_volume_stats_inodes_free` |
-| 容量耗盡 | ResourceQuota 用完 | **待補**：`kube_resourcequota` |
-| 容量耗盡 | HPA 停在副本上限 | **待補**：`kube_horizontalpodautoscaler_status_current_replicas` |
-| 錯誤與異常 | Job 失敗 | **待補**：`kube_job_failed` |
+| 容量耗盡 | 磁碟區空間或 inode 不足 | `PersistentVolumeFilling`, `PersistentVolumeFillingCritical` |
+| 容量耗盡 | ResourceQuota 用完 | `ResourceQuotaNearLimit` |
+| 容量耗盡 | HPA 停在副本上限 | `HorizontalAutoscalerAtMax` |
+| 錯誤與異常 | Job 失敗 | `TenantJobFailed` |
 | 效能 | Job 跑太久 | **暫不補**：正常時間隨工作差很多，沒有可攜的門檻 |
 | 可用性 | 健康 Pod 少於 PodDisruptionBudget 的要求 | **暫不補**：與就緒副本不足同時發生，另發一條只是重複通知 |
 
 另外出貨、不計入覆蓋率：`KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`
 
-### 端點探測（尚無規則包）
+### Blackbox
 
-已涵蓋 0 / 4。
+已涵蓋 4 / 4。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
-| 可用性 | 探測失敗 | **待補**：`probe_success` |
-| 可用性 | HTTP 狀態碼不正常 | **待補**：`probe_http_status_code` |
-| 可用性 | TLS 憑證即將到期 | **待補**：`probe_ssl_earliest_cert_expiry` |
-| 效能 | 探測回應慢 | **待補**：`probe_duration_seconds` |
+| 可用性 | 探測失敗（連不上、逾時、憑證驗不過） | `BlackboxProbeFailed` |
+| 可用性 | HTTP 狀態碼不正常 | `BlackboxProbeFailed` |
+| 可用性 | TLS 憑證即將到期 | `BlackboxCertExpirySoon`, `BlackboxCertExpiryCritical` |
+| 效能 | 探測回應慢 | `BlackboxSlowProbe`, `BlackboxSlowProbeCritical` |
 <!-- ALERT_COVERAGE_MODES_END -->
 
 表格由 [`docs/assets/alert-coverage.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/assets/alert-coverage.yaml) 產生。新增、改名或移除告警時要一起改這個檔，再跑 `make alert-coverage`。

@@ -330,7 +330,33 @@ LIVE.update({
 })
 
 # ── group B: rule packs / dashboards / runtime ──
+#: Two files of recording rules: what an edge is asked to have loaded.
+_EDGE_RULES = {f"rule-pack-{part}.yaml": f"groups:\n  - name: {part}\n    rules:\n"
+                                         f"      - record: tenant:{part}:max\n        expr: max by(tenant) ({part})\n"
+               for part in ("alpha", "beta")}
+
+
+def _edge_with_its_rules(path: str, params: dict) -> dict:
+    """An edge that loaded every rule of ``_EDGE_RULES``; no series anywhere."""
+    if path == "/api/v1/status/config":
+        return {"status": "success", "data": {
+            "yaml": "global:\n  external_labels:\n    cluster: edge-1\n"}}
+    if path != "/api/v1/rules":
+        return _targets(("mysql-exporter", "mysql-0:9104"))(path, params)
+    return {"status": "success", "data": {"groups": [{"name": "edge", "rules": [
+        {"type": "recording", "name": f"tenant:{part}:max", "health": "ok",
+         "query": f"max by(tenant) ({part})"} for part in ("alpha", "beta")]}]}}
+
+
 LIVE.update({
+    # The answer counts the recording rules the directory asks for.
+    "federation-check --edge-rules": {
+        "argv": ["e2e", "--prometheus", "{PROM}", "--edge-urls", "{PROM}",
+                 "--edge-rules", "{D}", "--json"],
+        "live": _files(_EDGE_RULES),
+        "minimal": _files(dict([next(iter(_EDGE_RULES.items()))])),
+        "prometheus": _edge_with_its_rules,
+    },
     # The expected PrometheusRule count is the number of packs selected:
     # three packs against one that holds no group.
     "operator-check --rule-packs-dir": {

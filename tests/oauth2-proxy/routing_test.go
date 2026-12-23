@@ -1,6 +1,6 @@
 package oauth2proxy
 
-// ADR-027 §9 item 9, second half: the routing ADR-027 §10 documents is what
+// ADR-305 §9 item 9, second half: the routing ADR-305 §10 documents is what
 // oauth2-proxy's own router does with the §10 config. The test reads the
 // YAML block and the routing table out of the ADR itself, so the ADR cannot
 // drift from what the library does without this test failing.
@@ -16,7 +16,7 @@ import (
 	"testing"
 )
 
-const adrPath = "docs/adr/027-tenant-api-caller-identity.md"
+const adrPath = "docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md"
 
 // adrRoute is one row of the §10 routing table: a request path and the
 // upstream id ("api" or "portal") the ADR says it reaches.
@@ -24,7 +24,7 @@ type adrRoute struct {
 	Path, Upstream string
 }
 
-// section10 returns the YAML block and the routing table of ADR-027 §10.
+// section10 returns the YAML block and the routing table of ADR-305 §10.
 func section10(t *testing.T) (yamlBlock string, routes []adrRoute) {
 	t.Helper()
 	f, err := os.Open(filepath.Join(repoRoot(t), adrPath))
@@ -98,7 +98,7 @@ func section10(t *testing.T) (yamlBlock string, routes []adrRoute) {
 	return block.String(), routes
 }
 
-// adr-check: ADR-027/9.9b
+// adr-check: ADR-305/9.9b
 func TestADRSection10Routing(t *testing.T) {
 	t.Parallel()
 	block, routes := section10(t)

@@ -38,7 +38,7 @@ MODULE "exporter" — `pkg/config/parse.go`
                         model.ParseDuration (#2490; 2 muts)
 
 MODULE "exporter" — `pkg/config/hierarchy.go`
-  - mergeInto         — ADR-017 inheritance, _metadata skip, nil-delete (3 muts)
+  - mergeInto         — ADR-201 inheritance, _metadata skip, nil-delete (3 muts)
   - extractDefaultsBlock — pulls `defaults:` sub-tree, falls back to root (1 mut)
 
 MODULE "tenant-api" — `internal/rbac/rbac.go` (LD-6 permission core)
@@ -53,10 +53,10 @@ MODULE "tenant-api" — `internal/rbac/context.go`
   - parseForwardedGroups — X-Forwarded-Groups splitter, empty-entry drop (1 mut)
 
 MODULE "tenant-api" — `internal/rbac/identity.go`
-  - ResolveIdentity   — headers become identity only on the UDS listener (ADR-027 §2) (1 mut)
+  - ResolveIdentity   — headers become identity only on the UDS listener (ADR-305 §2) (1 mut)
 
 MODULE "tenant-api" — `internal/proxyconfig/proxyconfig.go`
-  - parseHeader       — oauth2-proxy injectRequestHeaders entry (ADR-027 §2) (2 muts)
+  - parseHeader       — oauth2-proxy injectRequestHeaders entry (ADR-305 §2) (2 muts)
 
 MODULE "tenant-api" — `internal/federation/token/manager.go`
   - audienceFor       — capability→JWT audience (cross-plane replay guard) (1 mut)
@@ -470,7 +470,7 @@ MUTATIONS: list[Mutation] = [
         kill_test="TestValidateConfig_TenantPatterns",
     ),
 
-    # ── scopeSetPasses (rbac.go) — org-axis set membership (ADR-027 §7) ──
+    # ── scopeSetPasses (rbac.go) — org-axis set membership (ADR-305 §7) ──
     Mutation(
         target_file="internal/rbac/rbac.go",
         test_target="./internal/rbac/...",
@@ -563,7 +563,7 @@ MUTATIONS: list[Mutation] = [
         kill_test="TestHeaderResolver_NoGroups",
     ),
 
-    # ── ResolveIdentity (identity.go) — ADR-027 §2 listener decides ───────
+    # ── ResolveIdentity (identity.go) — ADR-305 §2 listener decides ───────
     Mutation(
         target_file="internal/rbac/identity.go",
         test_target="./internal/rbac/...",
@@ -578,7 +578,7 @@ MUTATIONS: list[Mutation] = [
         kill_test="TestResolveIdentity_IgnoresHeadersOnTCP",
     ),
 
-    # ── parseHeader (proxyconfig.go) — ADR-027 §2 identity-header shape ──
+    # ── parseHeader (proxyconfig.go) — ADR-305 §2 identity-header shape ──
     Mutation(
         target_file="internal/proxyconfig/proxyconfig.go",
         test_target="./internal/proxyconfig/...",

@@ -283,7 +283,7 @@ def describe(located) -> str:
 #                git repository (#2903): the acknowledged direct mode on a pvc
 #                that already holds the repository (git-gc-off, no clone).
 #   threshold-exporter: mounts the assembler's ConfigMaps and renders none of
-#                its own (ADR-042), so the file names two stand-ins.
+#                its own (ADR-207), so the file names two stand-ins.
 #   victorialogs: auth.mode=enforce needs a Secret per consumer (#1295);
 #                tests/helm/test_victorialogs_vmauth.py holds the file's keys
 #                equal to the registry.

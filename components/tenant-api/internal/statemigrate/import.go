@@ -45,7 +45,7 @@ type Report struct {
 //
 // The AccountID registry's next_account_id is raised to the highest value
 // the file ever held in git history, so ids handed out before a revert or a
-// hand edit are never handed out again (ADR-021). A registry file that does
+// hand edit are never handed out again (ADR-405). A registry file that does
 // not parse is an error, and a blank or missing one is not imported while
 // tenants exist: importing a ledger we cannot read, or an empty one, would
 // be the silent reset the startup check exists to prevent.

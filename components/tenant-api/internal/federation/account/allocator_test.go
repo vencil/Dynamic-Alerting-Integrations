@@ -71,7 +71,7 @@ func TestAllocator_RerunReportsTheLastRun(t *testing.T) {
 }
 
 // A blank registry while tenants exist is a lost ledger: allocating from the
-// floor would re-issue ids (ADR-021). Refused at runtime, not only at boot.
+// floor would re-issue ids (ADR-405). Refused at runtime, not only at boot.
 func TestAllocator_RefusesBlankRegistryWithFleet(t *testing.T) {
 	t.Parallel()
 	fleet := func() (int, error) { return 3, nil }

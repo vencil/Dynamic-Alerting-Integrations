@@ -1,6 +1,6 @@
 package federation
 
-// AccountID backfill endpoint (ADR-021 / #609).
+// AccountID backfill endpoint (ADR-405 / #609).
 //
 // Lazy allocation (CreateFederationToken with capability=logs) assigns an
 // account_id the first time a tenant mints a logs token. Backfill is the
@@ -61,7 +61,7 @@ type BackfillAccountsResponse struct {
 // bar as editing the platform federation whitelist.
 //
 // @Summary     Backfill account IDs for all existing tenants
-// @Description Assigns a monotonic account_id (ADR-021) to every conf.d tenant lacking one, in one registry write: the tenants conf.d's files declare, at any depth and several to a file, as threshold-exporter reads them. A file that cannot be read for its tenants allocates nothing and is listed in unread; a declared id no federation token could be issued for is listed in skipped. Idempotent. Requires a non-org-scoped platform admin (an org-scoped "*" admin rule is refused).
+// @Description Assigns a monotonic account_id (ADR-405) to every conf.d tenant lacking one, in one registry write: the tenants conf.d's files declare, at any depth and several to a file, as threshold-exporter reads them. A file that cannot be read for its tenants allocates nothing and is listed in unread; a declared id no federation token could be issued for is listed in skipped. Idempotent. Requires a non-org-scoped platform admin (an org-scoped "*" admin rule is refused).
 // @Tags        federation
 // @Produce     json
 // @Success     200 {object} BackfillAccountsResponse

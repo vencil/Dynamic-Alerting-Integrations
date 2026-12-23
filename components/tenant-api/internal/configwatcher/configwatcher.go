@@ -370,7 +370,7 @@ func (w *Watcher[T]) load() error {
 //
 // Empty path or missing file → store empty(). A missing file is NOT
 // an error: for rbac that empty snapshot is what makes a deleted
-// _rbac.yaml deny everything (ADR-027 §7: an empty rule set grants nothing),
+// _rbac.yaml deny everything (ADR-305 §7: an empty rule set grants nothing),
 // and for every manager it is how a GitOps `git rm` of the config
 // takes effect. Do not "harden" this into an error — see
 // config_reload_test.go TestLoad_DeletedFile (internal/rbac).

@@ -21,7 +21,7 @@ purpose: |
   Closure deps: window.__t for bilingual reason lines (falls back to English).
 ---
 
-// ADR-035: a `tenant` label, if set, must be a tenant id (one copy in _common).
+// ADR-202: a `tenant` label, if set, must be a tenant id (one copy in _common).
 import { isValidTenantLabel } from '../_common/validation/tenant-id.js';
 
 // i18n fallback (moved with the cluster from routing-trace.jsx).

@@ -1,8 +1,8 @@
 package main
 
-// ADR-038 §11: served-values hands the CI readers, per tenant, the two key
+// ADR-205 §11: served-values hands the CI readers, per tenant, the two key
 // checks they print and no longer judge themselves — ValidateTenantKeys'
-// records on a `version` label (ADR-024 §1) and on a retired spelling
+// records on a `version` label (ADR-102 §1) and on a retired spelling
 // — and nothing else of that judgement (whether a key is read is the
 // shared key verdict's). As structured records whose only fields
 // carrying the author's text are key and head. Tenant ids are fixture names

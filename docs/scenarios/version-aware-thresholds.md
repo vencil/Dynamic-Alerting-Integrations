@@ -10,7 +10,7 @@ lang: zh
 
 > **這份在講什麼**：app 做滾動升版時，新舊版本會同時在跑，但你想給 **v2 設更嚴的閾值**、v1 維持原樣，且升版完成後 cutover 自動發生。本攻略教租戶怎麼宣告、教平台維運怎麼確保它真的生效。
 >
-> 設計決策與取捨見 [ADR-024](../adr/024-version-aware-threshold-via-dimensional-label.md)。
+> 設計決策與取捨見 [ADR-102](../adr/102-version-aware-thresholds-via-a-version-label.md)。
 
 ## 這份是寫給誰的？（先對號入座）
 
@@ -50,9 +50,9 @@ cutover 不是你按一個鈕，而是 **emergent**：pod 升到 v2 後，它的
 哪些 metric 吃 `version` label，由平台在根 `_defaults.yaml` 的 `dimensions:` 宣告（清單由門檻登錄表生成，測試對照 rule pack 是否真的依 `version` 分組）。出貨時**只有兩個**：
 
 - ✅ `container_cpu`、`container_memory`
-- ❌ 其他任何 metric 寫 `{version="..."}` **不會送出**。多數（`redis_*`、`pg_*`、`mysql_*`…）的 rule 不依 `version` 分組，寫了也不會依版本生效；`container_cpu_throttle` 的 rule 雖然依 `version` 分組與比對，但它沒有宣告 `version` 維度，所以同樣不送出版本列，一律走 `version="default"` 的門檻。共用判決把它讀成 `unread`（`no_row`），tenant-api 寫入時擋下；例外是值寫 `disable` 的報 `disable_noop`（警告），Policy-as-Code 規則指名的讀成 `read`，兩者同樣不送出。
+- ❌ 其他任何 metric 寫 `{version="..."}` **不會送出**。多數（`redis_*`、`pg_*`、`mysql_*`…）的 rule 不依 `version` 分組，寫了也不會依版本生效；`container_cpu_throttle` 的 rule 雖然依 `version` 分組與比對，但它沒有宣告 `version` 維度，所以同樣不送出版本列，一律走 `version="default"` 的門檻。共用判決把它讀成 `unread`（`dimension_undeclared`；metric 拼錯或平台沒宣告時是 `no_row`），tenant-api 寫入時擋下；例外是值寫 `disable` 的報 `disable_noop`（警告），Policy-as-Code 規則指名的讀成 `read`，兩者同樣不送出。
 
-> **silent-inert 風險（務必知道）**：版本感知靠 kube-state-metrics 暴露 pod 的版號 label。**若平台的 KSM 沒開對應 allowlist，你宣告的版本閾值會靜默失效**（所有 pod 被當成 `default`、你的 v2 嚴閾值不生效），而**告警本身不會提醒你**（可用 §5 的端點自查）。所以：
+> **silent-inert 風險（務必知道）**：版本感知靠 kube-state-metrics 暴露 pod 的版號 label。**若平台的 KSM 完全沒開 allowlist，或開了但漏列版本 label，你宣告的版本閾值會靜默失效**（所有 pod 被當成 `default`，不帶版本的閾值照常）。兩種情況都**不會通知你這個租戶**（可用 §5 的端點自查）。所以：
 >
 > 1. 第一次採用版本閾值前，**先與平台團隊確認 KSM 已設定**（見下方平台段）。
 > 2. 平台側有 runtime 安全網 `VersionAwareThresholdInert` 告警會在誤配時通知平台團隊。它只看容器 CPU 的版本閾值：只對 memory 設版本閾值時，誤配不會有這條告警。
@@ -82,7 +82,7 @@ cutover 不是你按一個鈕，而是 **emergent**：pod 升到 v2 後，它的
 |---|---|---|
 | `present` | 至少一個 Pod 帶版本 label | 看 `orphaned`／`missing` |
 | `no_pods` | 這個租戶目前沒有任何 Pod 序列 | 確認工作負載在跑、namespace 對得上 |
-| `pod_labels_absent` | Pod 在跑，但 kube-state-metrics 沒送任何 Pod label（allowlist 沒開） | 找平台團隊，見下方平台段；這時版本閾值**全部不生效** |
+| `pod_labels_absent` | Pod 在跑，但 kube-state-metrics 沒送任何 Pod label（allowlist 沒開） | 找平台團隊，見下方平台段；這時版本閾值**全部不生效**，CPU／記憶體告警改用沒有指定版本的閾值 |
 | `pods_unversioned` | 有 Pod label，但沒有 Pod 帶 `app.kubernetes.io/version`（或 allowlist 沒列這個 label） | 在 Pod template 加上 `app.kubernetes.io/version`；仍是這個值就找平台確認 allowlist |
 | `prometheus_unavailable` | 查詢 Prometheus 失敗 | 稍後重試；這時所有清單都是空的、不代表任何結論 |
 
@@ -92,13 +92,13 @@ cutover 不是你按一個鈕，而是 **emergent**：pod 升到 v2 後，它的
 
 > **此段為平台維運 / SRE。** 若你是被 `VersionAwareThresholdInert` 告警導到這裡：**這不是租戶的 YAML 寫錯，是 kube-state-metrics 沒暴露 pod 版號 label**，導致那個 kube-state-metrics 所在叢集的版本感知閾值靜默失效（只有一個叢集時，就是整個平台）。以下是搶修步驟。標題保持英文 + 穩定，因為告警的 `runbook_url` 直連此 anchor（勿改名）。
 >
-> **多個叢集時**：每個叢集有自己的 kube-state-metrics。在收了各叢集資料的 Prometheus 上，這條告警對「設了版本閾值的租戶有 Pod、卻完全沒有 Pod label 資料」的每個叢集各發一則，告警的 `da_cluster` 與 annotation 指出要修的是哪個叢集的 KSM；別的叢集設好了不會讓它不響，只跑其他租戶的叢集不會響（[ADR-004](../adr/004-federation-central-exporter-first.md)「多叢集同租戶」）。
+> **多個叢集時**：每個叢集有自己的 kube-state-metrics。在收了各叢集資料的 Prometheus 上，這條告警對「設了版本閾值的租戶有 Pod、卻完全沒有 Pod label 資料」的每個叢集各發一則，告警的 `da_cluster` 與 annotation 指出要修的是哪個叢集的 KSM；別的叢集設好了不會讓它不響，只跑其他租戶的叢集不會響（[ADR-401](../adr/401-multi-cluster-deployment.md)「多叢集同租戶」）。
 >
 > **它不響的一種情況**：設了版本閾值的租戶全都沒有任何 Pod（沒有 `kube_pod_info` 序列；不分 phase，Pending 或已結束但還沒刪掉的 Pod 也算有）。即使別的租戶有 Pod、KSM 也沒暴露 pod label，告警也不響（以前會響）；那個租戶的第一個 Pod 出現後才會響。
 
 ### 根因
 
-ADR-024 (0a) 的版號注入靠 `kube_pod_labels{label_app_kubernetes_io_version="..."}`。但 **kube-state-metrics 預設不暴露任何 pod label**（`kube_pod_labels` 連 series 都沒有），必須用 `--metric-labels-allowlist` 顯式開啟。真叢集實證：預設 KSM → 零 version label → (0a) join 匹配空集 → 每個 pod 靜默 fallback `default`。
+ADR-102 §2 的版號注入靠 `kube_pod_labels{label_app_kubernetes_io_version="..."}`。但 **kube-state-metrics 預設不暴露任何 pod label**（`kube_pod_labels` 連 series 都沒有），必須用 `--metric-labels-allowlist` 顯式開啟。真叢集實證：預設 KSM → 零 version label。這時規則改從 KSM 一定會送的 `kube_pod_info` 取得 Pod，一律當成沒有版本（`default`）：CPU／記憶體告警仍以沒有指定版本的閾值判斷，只有版本閾值不生效。
 
 ### 搶修（k8s）
 

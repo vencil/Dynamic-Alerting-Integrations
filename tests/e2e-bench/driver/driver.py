@@ -2,7 +2,7 @@
 """Driver for v2.8.0 B-1 Phase 2 e2e alert fire-through harness.
 
 Implements the 5-anchor measurement protocol from
-docs/internal/design/phase-b-e2e-harness.md §5.2:
+docs/internal/archive/design/phase-b-e2e-harness.md §5.2:
 
     T0 ← write fixture/active/conf.d/bench-run-{i}.yaml + push actual
     T1 ← exporter da_config_last_scan_complete_unixtime_seconds gauge

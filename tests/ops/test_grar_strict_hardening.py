@@ -1,4 +1,4 @@
-"""ADR-007 --strict 盲審收口測試（F1/F2/F3/F4）。
+"""ADR-104 --strict 盲審收口測試（F1/F2/F3/F4）。
 
 盲審抓到的六個 strict 繞過情境（0s / 1h30m / -1h / banana / group_by 非
 list / 壞 YAML policy 檔）在 strict 下必須 fail-loud ERROR；非 strict 行為
@@ -969,7 +969,7 @@ class TestTheSharedReaderNamesWhatItCannotRead:
     """
 
     def test_a_third_kind_of_unreadable_file_is_recorded_not_raised(self):
-        """ADR-036 step 4 (#2906): the file is read by yaml.v3 (parse-tree),
+        """ADR-203 step 4 (#2906): the file is read by yaml.v3 (parse-tree),
         whose limit is 10,000 levels — 700 is read; past the limit it is
         parse-tree's `syntax_error`, recorded like any other."""
         with tempfile.TemporaryDirectory() as d:

@@ -14,7 +14,7 @@ Config-driven 多租戶告警平台，基於 Prometheus `group_left` 向量匹�
 > **100 租戶的監控管理：從 5,000 條手寫規則 → 237 條固定規則。**
 > 租戶只寫 YAML、不碰 PromQL —— 連自訂告警都用參數化 recipe 自助產出（v2.9.0 **Custom Alerts**）。新租戶**設定**分鐘級（rule-pack 已涵蓋的指標）、變更秒級生效；遷移既有複雜告警（自訂 exporter / 拓樸指標）視形態而定，見[遷移指南](docs/migration-guide.md)。
 
-![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.9.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-16-orange) ![Alerts](https://img.shields.io/badge/alerts-227-red) ![Bilingual](https://img.shields.io/badge/bilingual-104%20pairs-blue)
+![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.9.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-283-red) ![Bilingual](https://img.shields.io/badge/bilingual-104%20pairs-blue)
 
 ---
 
@@ -56,7 +56,7 @@ graph TD
     end
 
     subgraph PL["Platform Layer"]
-        TE["threshold-exporter ×2 HA<br/>conf.d/ 階層目錄 / Dual-Hash 熱重載<br/>(ADR-016/017, v2.7.0)"]
+        TE["threshold-exporter ×2 HA<br/>conf.d/ 階層目錄 / Dual-Hash 熱重載<br/>(ADR-200/ADR-201, v2.7.0)"]
         RP["Projected Volume<br/>Rule Packs"]
     end
 
@@ -203,18 +203,18 @@ make setup && make verify && make test-alert
 
 ### 規則引擎
 
-O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volume 獨立部署 · Severity Dedup via Alertmanager Inhibit（[ADR-001](docs/adr/001-severity-dedup-via-inhibit.md)）· Sentinel Alert 三態控制（[ADR-001](docs/adr/001-severity-dedup-via-inhibit.md)）
+O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volume 獨立部署 · Severity Dedup via Alertmanager Inhibit（[ADR-103](docs/adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)）· Sentinel Alert 三態控制（[ADR-103](docs/adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)）
 
 ### 租戶管理
 
-三態模式（Normal / Silent / Maintenance，支援 `expires` 自動失效）· 四層路由合併：`_routing_defaults` → profile → tenant → enforced（[ADR-007](docs/adr/007-cross-domain-routing-profiles.md)）· 排程式閾值與維護窗口 · Schema Validation 雙端驗證 · Cardinality Guard（per-tenant 500 上限） · receiver 憑證可放在 Kubernetes Secret（`secretRef`，名稱由租戶 id 推導為 `da-<tenant>`，共用 Secret 由部署端 policy `shared_secrets` 列管，寫出來的憑證值何時被拒收見 [cli-reference](docs/cli-reference.md#generate-routes)；[BYO 整合指南 §5](docs/integration/byo-alertmanager-integration.md#憑證放在-secretsecretref)）
+三態模式（Normal / Silent / Maintenance，支援 `expires` 自動失效）· 四層路由合併：`_routing_defaults` → profile → tenant → enforced（[ADR-104](docs/adr/104-cross-domain-routing-profiles-and-domain-policies.md)）· 排程式閾值與維護窗口 · Schema Validation 雙端驗證 · Cardinality Guard（per-tenant 500 上限） · receiver 憑證可放在 Kubernetes Secret（`secretRef`，名稱由租戶 id 推導為 `da-<tenant>`，共用 Secret 由部署端 policy `shared_secrets` 列管，寫出來的憑證值何時被拒收見 [cli-reference](docs/cli-reference.md#generate-routes)；[BYO 整合指南 §5](docs/integration/byo-alertmanager-integration.md#憑證放在-secretsecretref)）
 
 ### 租戶自助與跨叢集
 
-- **Custom Alerts — 租戶自助定義整個告警、免 PromQL**：平台團隊退出日常告警迴路，又不失控（recipe 列管 + 向量化單規則 + per-tenant cap）。→ [試玩](#在本機試用) · [租戶指南](docs/getting-started/for-tenants.md) · [ADR-024](docs/adr/024-version-aware-threshold-via-dimensional-label.md)
-- **Version-Aware Threshold — 部署 / 回滾期間消除假告警**：閾值隨執行版本自動切換（[ADR-024](docs/adr/024-version-aware-threshold-via-dimensional-label.md) 能力 A）。
-- **Tenant Federation — 多叢集統一治理租戶查詢、不需合併資料平面**（可部署基礎、非 GA；[ADR-020](docs/adr/020-tenant-federation.md)）。
-- **寫入平面韌性 — 自助寫入 production-safe**：高並發 / forge outage 下不丟資料、不卡死（[ADR-023](docs/adr/023-write-plane-single-writer-invariant.md)）。
+- **Custom Alerts — 租戶自助定義整個告警、免 PromQL**：平台團隊退出日常告警迴路，又不失控（recipe 列管 + 向量化單規則 + per-tenant cap）。→ [試玩](#在本機試用) · [租戶指南](docs/getting-started/for-tenants.md) · [ADR-105](docs/adr/105-custom-alert-engine.md)
+- **Version-Aware Threshold — 部署 / 回滾期間消除假告警**：閾值隨執行版本自動切換（[ADR-102](docs/adr/102-version-aware-thresholds-via-a-version-label.md)）。
+- **Tenant Federation — 多叢集統一治理租戶查詢、不需合併資料平面**（可部署基礎、非 GA；[ADR-404](docs/adr/404-tenants-pull-their-own-metrics-back.md)）。
+- **寫入平面韌性 — 自助寫入 production-safe**：高並發 / forge outage 下不丟資料、不卡死（[ADR-304](docs/adr/304-tenant-api-has-exactly-one-writer.md)）。
 
 ### 工具鏈（da-tools CLI）
 

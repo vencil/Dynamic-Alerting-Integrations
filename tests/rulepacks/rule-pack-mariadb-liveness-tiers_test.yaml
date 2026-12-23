@@ -1,4 +1,4 @@
-# promtool unit test — MariaDB HA-aware liveness tiers (#875 / ADR-026).
+# promtool unit test — MariaDB HA-aware liveness tiers (#875 / ADR-107).
 # Customer topology: primary-replica SEMI-SYNC (no Galera/wsrep quorum), so the
 # cluster-survival signal is primary-EXISTENCE, not quorum.
 #   MariaDBDown        instance  warning   mysql_up==0                 (opt-out-able)

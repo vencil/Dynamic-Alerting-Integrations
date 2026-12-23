@@ -9,7 +9,7 @@ need EXACTLY ONE field set — is declared in:
                  (`required` + `exactly_one_of`)
 
 The schema is the hub. This test pins the Python copy to it, reading the
-schema as JSON and the copy as a value. Until ADR-036 step 3 (#2905) a Go copy
+schema as JSON and the copy as a value. Until ADR-203 step 3 (#2905) a Go copy
 (pkg/receiverspec Check, used by da-guard) was pinned to the same schema; it
 was deleted with da-guard's routing checks, and pkg/receiverspec keeps only
 the list of receiver types the exporter looks up (TestKnown_MatchesSchema).
@@ -44,7 +44,7 @@ tests/shared/routing_policy_parity_matrix.json does. What is nested inside
 http_config (tls_config, oauth2, authorization, basic_auth, the header
 mappings; #2984) only the schema and Alertmanager judge: those rows carry
 `python_differs` too. No row carries a Go verdict: the Go copy that judged
-receivers was deleted in ADR-036 step 3 (#2905), and `valid` / `am` /
+receivers was deleted in ADR-203 step 3 (#2905), and `valid` / `am` /
 `python_differs` are the only verdict columns. A row may carry its receiver as
 YAML text (`yaml`) instead of JSON: it is read with PyYAML here (plain `on` a boolean, quoted
 `"on"` a string; see the plain-scalar candidates below). `schema_valid`
@@ -308,7 +308,7 @@ def test_no_row_carries_a_go_verdict():
 def test_pipeline_refuses_yaml_bool_words_given_as_strings(receiver):
     """#2906 (was #2295's rewrite): a boolean word given as a STRING is not
     turned into the boolean it spells — the receiver is refused
-    (invalid_receiver_field), the generator judges by type (ADR-036 §2)."""
+    (invalid_receiver_field), the generator judges by type (ADR-203 §2)."""
     cfg, warnings = build_receiver_config(
         {"type": "webhook", "url": "https://h.example/a", **receiver}, "t1")
     assert cfg is None

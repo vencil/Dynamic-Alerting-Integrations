@@ -42,11 +42,11 @@ type settingType int
 
 const (
 	typeString settingType = iota + 1
-	// typeOpenString is a string whose default is the MORE OPEN side (direct
-	// write, no RBAC file): unset keeps the default, set to "" or whitespace
-	// only refuses the start (#2491). An unrendered Helm/Kustomize/Compose
-	// variable produces exactly that, and landing on the open default from it
-	// is indistinguishable from choosing it (ADR-034's failure shape).
+	// typeOpenString is a string whose "" must not read as unset (--write-mode,
+	// whose default commits without review; --rbac): unset keeps the default,
+	// set to "" or whitespace only refuses the start (#2491). An unrendered
+	// Helm/Kustomize/Compose variable produces exactly that, and landing on
+	// the default from it is indistinguishable from choosing it (the failure shape dev-rules §14 forbids).
 	typeOpenString
 	typeBool
 	typeDuration
@@ -91,19 +91,19 @@ var settings = []setting{
 	{Env: "TA_STATE_DIR", Flag: "state-dir", Type: typeString,
 		Usage: "State directory (--state-store=dir). Must be outside --config-dir."},
 	{Env: "TA_RBAC_PATH", Flag: "rbac", Type: typeOpenString,
-		Usage: "Path to _rbac.yaml. Without one — or with one that has no rules — every request is denied (ADR-027 §7: no open mode). An empty value is refused (#2491)"},
+		Usage: "Path to _rbac.yaml. Without one — or with one that has no rules — every request is denied (ADR-305 §7: no open mode). An empty value is refused (#2491)"},
 	{Env: "TA_ADDR", Flag: "addr", Type: typeString, Default: ":8080",
 		Usage: "HTTP listen address"},
 	{Env: "", Flag: "reload-interval", Type: typeDuration, Default: "30s", Range: rangePositive,
 		Usage: "How often to check for RBAC config changes"},
 	{Env: "TA_RECIPE_PREVIEW_SOCKET", Flag: "recipe-preview-socket", Type: typeString,
-		Usage: "ADR-027 §5: Unix socket of the recipe-preview container in this pod, which answers would-fire previews (POST /api/v1/tenants/{id}/recipe-preview) after tenant-api has authorized the caller. Empty = that route answers 503 PREVIEW_NOT_CONFIGURED"},
+		Usage: "ADR-305 §5: Unix socket of the recipe-preview container in this pod, which answers would-fire previews (POST /api/v1/tenants/{id}/recipe-preview) after tenant-api has authorized the caller. Empty = that route answers 503 PREVIEW_NOT_CONFIGURED"},
 	{Env: "TA_GENERATOR_SOCKET", Flag: "generator-socket", Type: typeString,
-		Usage: "#2903 (ADR-036 §3): Unix socket of the generator container (`da-tools generator-service`), which judges every content-changing conf.d write before it is committed. Required: tenant-api refuses to start without it"},
+		Usage: "#2903 (ADR-203 §3): Unix socket of the generator container (`da-tools generator-service`), which judges every content-changing conf.d write before it is committed. Required: tenant-api refuses to start without it"},
 	{Env: "TA_DEPLOY_POLICY", Flag: "deploy-policy", Type: typeString,
-		Usage: "#2903 (ADR-036 §4/§5): read-only path of the deployment policy file the generator container judges with (its --policy). tenant-api hashes it to check that the generator judged with the same file. Empty = the generator runs without one (both sides must agree)"},
+		Usage: "#2903 (ADR-203 §4/§5): read-only path of the deployment policy file the generator container judges with (its --policy). tenant-api hashes it to check that the generator judged with the same file. Empty = the generator runs without one (both sides must agree)"},
 	{Env: "TA_HUMAN_SOCKET", Flag: "human-socket", Type: typeString,
-		Usage: "ADR-027 §2: path of the pod-internal Unix domain socket the API is served on, behind the same pod's oauth2-proxy. Required: tenant-api refuses to start without it. The TCP --addr listener serves only /health, /ready and /metrics"},
+		Usage: "ADR-305 §2: path of the pod-internal Unix domain socket the API is served on, behind the same pod's oauth2-proxy. Required: tenant-api refuses to start without it. The TCP --addr listener serves only /health, /ready and /metrics"},
 	{Env: "TA_LOG_LEVEL", Flag: "", Type: typeString, Default: "info",
 		Usage: "debug / info / warn / error; any other value is info"},
 
@@ -159,11 +159,11 @@ var settings = []setting{
 	{Env: "TA_FEDERATION_KEY", Flag: "federation-key", Type: typeString,
 		Usage: "Path to the RS256 private key (PEM) for signing federation tokens. Empty disables the federation endpoint."},
 	{Env: "TA_FEDERATION_STORE", Flag: "federation-store", Type: typeString, Default: "tenant-federation-store",
-		Usage: "Name of the ConfigMap holding the federation token record store (ADR-020 §Token). The Helm chart pre-creates it."},
+		Usage: "Name of the ConfigMap holding the federation token record store (ADR-404 §Token). The Helm chart pre-creates it."},
 	{Env: "TA_FEDERATION_NAMESPACE", Flag: "federation-namespace", Type: typeString,
 		Usage: "Namespace of the federation store ConfigMap. Empty uses the pod's own namespace."},
 	{Env: "TA_FEDERATION_TOKEN_TTL", Flag: "federation-token-ttl", Type: typeDuration, Default: token.DefaultTTL.String(), Range: rangeNonNegative,
-		Usage: "Federation token lifetime (ADR-020 §Token); 0 = the default"},
+		Usage: "Federation token lifetime (ADR-404 §Token); 0 = the default"},
 	{Env: "TA_FEDERATION_HISTORY_STORE", Flag: "federation-history-store", Type: typeString, Default: "tenant-federation-history",
 		Usage: "Name of the ConfigMap holding the best-effort federation token history (revoked / expired tokens), in the federation store's namespace. The Helm chart pre-creates it; when it is missing the history is off and everything else works."},
 	{Env: "TA_FEDERATION_HISTORY_RETENTION", Flag: "federation-history-retention", Type: typeDuration, Default: history.DefaultRetention.String(), Range: rangeNonNegative,
@@ -175,13 +175,13 @@ var settings = []setting{
 	{Env: "TA_FEDERATION_PROMETHEUS_URL", Flag: "federation-prometheus-url", Type: typeString,
 		Usage: "Base URL of the Prometheus/VictoriaMetrics backend the federation admission validator queries (Series API). Empty disables admission."},
 	{Env: "TA_FEDERATION_HEARTBEAT_INTERVAL", Flag: "federation-heartbeat-interval", Type: typeDuration, Default: token.DefaultHeartbeatInterval.String(), Range: rangeNonNegative,
-		Usage: "ADR-028 evidence channel: cadence of the federation revocation evidence-channel liveness canary (must stay well below the reconciler's 30m heartbeat window); 0 = the default"},
+		Usage: "ADR-406 evidence channel: cadence of the federation revocation evidence-channel liveness canary (must stay well below the reconciler's 30m heartbeat window); 0 = the default"},
 
 	// ── identity and RBAC ──
 	{Env: "TA_OAUTH2_PROXY_CONFIG", Flag: "oauth2-proxy-config", Type: typeString,
-		Usage: "ADR-027 §2: path of the oauth2-proxy structured config file (--alpha-config) the same pod's oauth2-proxy runs with. Its injectRequestHeaders decide which headers carry email, groups and each extra claim; a file whose shape is ambiguous stops tenant-api. Required by the server; for `config check` it is optional (empty = no extra claims)."},
+		Usage: "ADR-305 §2: path of the oauth2-proxy structured config file (--alpha-config) the same pod's oauth2-proxy runs with. Its injectRequestHeaders decide which headers carry email, groups and each extra claim; a file whose shape is ambiguous stops tenant-api. Required by the server; for `config check` it is optional (empty = no extra claims)."},
 
-	// ── local development only (ADR-022) ──
+	// ── local development only (ADR-303) ──
 	{Env: "TA_DEV_BYPASS_AUTH", Flag: "dev-bypass-auth", Type: typeBool, Default: "false",
 		Usage: "LOCAL DEV ONLY: inject a dev identity when no oauth2-proxy header is present (default off; panics if run in Kubernetes)"},
 	{Env: "TA_DEV_BYPASS_EMAIL", Flag: "dev-bypass-email", Type: typeString, Default: "dev@local",
@@ -263,7 +263,7 @@ func resolveNonEmptyEnv(raw string, set bool, def string) (string, error) {
 // parser flag.Bool uses for the command line: a value the command line would
 // reject is rejected here too, instead of being silently downgraded.
 //
-// ADR-034: these switches decide whether a check RUNS (e.g. the dev auth
+// dev-rules §14: these switches decide whether a check RUNS (e.g. the dev auth
 // bypass), so "false" must not double as the value an unrecognized input lands
 // on — a typo would then be byte-identical to a deliberate opt-out. "yes"/"on"
 // and mixed case like "tRuE" are refused (the command line never took them).
@@ -345,7 +345,8 @@ func (e envSource) text(s *setting) string {
 		v, err := resolveNonEmptyEnv(raw, set, s.Default)
 		if err != nil {
 			e.fail(fmt.Errorf("%s is %v (%q). Refusing to start: unset it for the default, or give it a value. "+
-				"An empty value is not read as unset because the default here is the more open choice (#2491, ADR-034)",
+				"An empty value is not read as unset: it is what a template variable that did not render leaves behind, "+
+				"and starting on the default would hide that (#2491)",
 				s.Env, err, raw))
 		}
 		return v
@@ -390,8 +391,8 @@ func (e envSource) boolean(s *setting) bool {
 	v, err := parseEnvBool(raw)
 	if err != nil {
 		e.fail(fmt.Errorf("%s=%q is %v — accepted: 1, t, T, TRUE, true, True, 0, f, F, FALSE, false, False "+
-			"(and unset for the flag default). Refusing to start rather than silently treating it as false, "+
-			"because this switch decides whether a check runs (ADR-034)", s.Env, raw, err))
+			"(and unset for the flag default). Refusing to start rather than silently treating it as false: "+
+			"this switch decides whether a check runs, and a typo would look the same as a deliberate false", s.Env, raw, err))
 	}
 	return v
 }
@@ -473,14 +474,14 @@ type serverFlags struct {
 	Addr           string
 	ReloadInterval time.Duration
 
-	// dev-auth-bypass (ADR-022): default off; a runtime poison pill panics in
+	// dev-auth-bypass (ADR-303): default off; a runtime poison pill panics in
 	// Kubernetes, a /metrics tripwire shows it, and SAST forbids the variable
 	// in manifests (#448).
 	DevBypassAuth   bool
 	DevBypassEmail  string
 	DevBypassGroups string
 
-	// Write-back (ADR-009). "pr" is not a mode (#1594).
+	// Write-back (ADR-301). "pr" is not a mode (#1594).
 	WriteMode          string
 	GitHubRepo         string
 	GitHubBaseBranch   string
@@ -496,9 +497,9 @@ type serverFlags struct {
 	FederationPrometheusURL     string
 	FederationHeartbeatInterval time.Duration
 
-	HumanSocket         string // ADR-027 §2: the API's only listener; required
-	GeneratorSocket     string // #2903 (ADR-036 §3): required
-	RecipePreviewSocket string // ADR-027 §5: optional
+	HumanSocket         string // ADR-305 §2: the API's only listener; required
+	GeneratorSocket     string // #2903 (ADR-203 §3): required
+	RecipePreviewSocket string // ADR-305 §5: optional
 	DeployPolicy        string
 }
 
@@ -506,7 +507,7 @@ type serverFlags struct {
 // default from env.
 func registerServerFlags(fs *flag.FlagSet, env envSource) *serverFlags {
 	f := &serverFlags{
-		// Shared with `tenant-api state` (#2884) and `config check` (ADR-036 §12).
+		// Shared with `tenant-api state` (#2884) and `config check` (ADR-203 §12).
 		State:      registerStateFlags(fs, env),
 		Federation: registerFederationStoreFlags(fs, env),
 	}

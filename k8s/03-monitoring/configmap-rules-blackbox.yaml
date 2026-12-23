@@ -1,0 +1,177 @@
+# ============================================================
+# blackbox Rule Pack — Recording & Alert Rules (ConfigMap)
+# GENERATED from rule-packs/rule-pack-blackbox.yaml by
+# scripts/tools/dx/generate_rulepack_configmaps.py — DO NOT EDIT.
+# Run `make rulepack-configmaps` after editing the rule pack.
+# ============================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-rules-blackbox
+  namespace: monitoring
+  labels:
+    app: prometheus
+    rule-pack: blackbox
+data:
+  blackbox-recording.yml: "groups:\n- name: blackbox-normalization\n  interval: 15s\n\
+    \  rules:\n  - record: tenant_instance:probe_success:avg5m\n    expr: \"min by(tenant,\
+    \ da_cluster, instance) (\\n  avg_over_time(probe_success{job=\\\"tenant-exporters\\\
+    \"}[5m])\\n)\\nand on(tenant, da_cluster, instance)\\nprobe_success{job=\\\"tenant-exporters\\\
+    \"}\\n\"\n  - record: tenant_instance:probe_duration_seconds:avg5m\n    expr:\
+    \ \"max by(tenant, da_cluster, instance) (\\n  avg_over_time((\\n    probe_duration_seconds{job=\\\
+    \"tenant-exporters\\\"}\\n    and\\n    probe_success{job=\\\"tenant-exporters\\\
+    \"} == 1\\n  )[5m:15s])\\n)\\nand on(tenant, da_cluster, instance)\\nprobe_success{job=\\\
+    \"tenant-exporters\\\"}\\n\"\n  - record: tenant_instance:probe_cert_remaining_days:min\n\
+    \    expr: \"min by(tenant, da_cluster, instance) (\\n  (\\n    min_over_time(probe_ssl_last_chain_expiry_timestamp_seconds{job=\\\
+    \"tenant-exporters\\\"}[1h]) > 0\\n    or\\n    min_over_time(probe_ssl_earliest_cert_expiry{job=\\\
+    \"tenant-exporters\\\"}[1h])\\n  )\\n  - time()\\n) / 86400\\nand on(tenant, da_cluster,\
+    \ instance)\\nprobe_success{job=\\\"tenant-exporters\\\"}\\n\"\n  - record: tenant:probe_duration_seconds:max\n\
+    \    expr: 'max by(tenant, da_cluster) (tenant_instance:probe_duration_seconds:avg5m)\n\
+    \n      '\n  - record: tenant:probe_cert_remaining_days:min\n    expr: 'min by(tenant,\
+    \ da_cluster) (tenant_instance:probe_cert_remaining_days:min)\n\n      '\n- name:\
+    \ blackbox-threshold-normalization\n  interval: 15s\n  rules:\n  - record: tenant:alert_threshold:blackbox_cert_expiry_days\n\
+    \    expr: max by(tenant) (user_threshold{component=\"blackbox\", metric=\"cert_expiry_days\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:blackbox_probe_duration_seconds\n\
+    \    expr: max by(tenant) (user_threshold{component=\"blackbox\", metric=\"probe_duration_seconds\"\
+    , severity=\"warning\"})\n  - record: tenant:alert_threshold:blackbox_probe_duration_seconds_critical\n\
+    \    expr: max by(tenant) (user_threshold{component=\"blackbox\", metric=\"probe_duration_seconds\"\
+    , severity=\"critical\"})\n"
+  blackbox-alert.yml: "groups:\n- name: blackbox-alerts\n  rules:\n  - alert: BlackboxProbeFailed\n\
+    \    expr: 'tenant_instance:probe_success:avg5m < 0.6\n\n      '\n    for: 2m\n\
+    \    labels:\n      alert_source: tenant\n      maintenance: page\n      severity:\
+    \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ '{{ $value | humanizePercentage }} of the probes in the last 5 minutes succeeded{{\
+    \ range query (printf `max by(tenant) (probe_http_status_code{job=\"tenant-exporters\"\
+    , tenant=%q, instance=%q, da_cluster=%q} and probe_success{job=\"tenant-exporters\"\
+    , tenant=%q, instance=%q, da_cluster=%q} == 0)` $labels.tenant $labels.instance\
+    \ $labels.da_cluster $labels.tenant $labels.instance $labels.da_cluster) }}; last\
+    \ HTTP status {{ .Value | printf \"%.0f\" }} (0 means no HTTP response){{ end\
+    \ }}'\n      description_zh: 最近 5 分鐘的探測只有 {{ $value | humanizePercentage }} 成功{{\
+    \ range query (printf `max by(tenant) (probe_http_status_code{job=\"tenant-exporters\"\
+    , tenant=%q, instance=%q, da_cluster=%q} and probe_success{job=\"tenant-exporters\"\
+    , tenant=%q, instance=%q, da_cluster=%q} == 0)` $labels.tenant $labels.instance\
+    \ $labels.da_cluster $labels.tenant $labels.instance $labels.da_cluster) }}；最近一次\
+    \ HTTP 狀態碼 {{ .Value | printf \"%.0f\" }}（0 表示沒有收到 HTTP 回應）{{ end }}\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: endpoint {{ $labels.instance }} fails its probes — check the service, its\
+    \ DNS and its certificate'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：端點 {{ $labels.instance\
+    \ }} 探測失敗 — 請檢查服務、DNS 與憑證'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: Probes of {{ $labels.instance }} fail\
+    \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 的端點 {{ $labels.instance\
+    \ }} 探測失敗'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: BlackboxCertExpirySoon\n    expr: \"(\\n  tenant_instance:probe_cert_remaining_days:min\\\
+    n  < on(tenant) group_left\\n  tenant:alert_threshold:blackbox_cert_expiry_days\\\
+    n) >= 3\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
+    \ 1)\\n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The certificate chain expires in {{ $value | printf \"%.1f\"\
+    \ }} days (warning threshold exceeded)\n      description_zh: 憑證鏈還有 {{ $value\
+    \ | printf \"%.1f\" }} 天到期（低於警告閾值）\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: the certificate of {{ $labels.instance\
+    \ }} expires soon — check why it was not renewed'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：{{ $labels.instance }} 的憑證即將到期 — 請檢查為什麼沒有自動更新'\n      runbook_url: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ The certificate of {{ $labels.instance }} on {{ $labels.tenant }} expires soon\n\
+    \      summary_zh: '{{ $labels.tenant }} 的端點 {{ $labels.instance }} 憑證即將到期'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: BlackboxCertExpiryCritical\n    expr: \"(\\n  tenant_instance:probe_cert_remaining_days:min\\\
+    n  < on(tenant) group_left\\n  tenant:alert_threshold:blackbox_cert_expiry_days\\\
+    n) < 3\\nor\\n(\\n  tenant_instance:probe_cert_remaining_days:min < 3\\n  unless\
+    \ on(tenant)\\n  tenant:alert_threshold:blackbox_cert_expiry_days\\n)\\n\"\n \
+    \   for: 15m\n    labels:\n      alert_source: tenant\n      maintenance: page\n\
+    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The certificate chain expires in {{ $value | printf \"%.1f\"\
+    \ }} days (negative means it has expired); clients then refuse the connection\n\
+    \      description_zh: 憑證鏈還有 {{ $value | printf \"%.1f\" }} 天到期（負數表示已過期）；過期後用戶端會拒絕連線\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: the certificate of {{ $labels.instance }} expires within\
+    \ 3 days — renew it now'\n      platform_summary_zh: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}：{{ $labels.instance }} 的憑證 3 天內到期\
+    \ — 請立即更新'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: The certificate of {{ $labels.instance }} on {{ $labels.tenant\
+    \ }} expires within 3 days\n      summary_zh: '{{ $labels.tenant }} 的端點 {{ $labels.instance\
+    \ }} 憑證 3 天內到期'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: BlackboxSlowProbe\n    expr: \"(\\n  tenant_instance:probe_duration_seconds:avg5m\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:blackbox_probe_duration_seconds\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: blackbox_probe_duration_seconds\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: A\
+    \ probe takes {{ $value | printf \"%.2f\" }}s on average (warning threshold exceeded)\n\
+    \      description_zh: 每次探測平均 {{ $value | printf \"%.2f\" }} 秒（超過警告閾值）\n     \
+    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: endpoint {{ $labels.instance }} answers slowly — check the service behind\
+    \ it'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：端點 {{ $labels.instance }} 回應慢 — 請檢查後方服務'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Probes of {{ $labels.instance }} are slow on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的端點 {{ $labels.instance }} 探測回應慢'\n      tier: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: BlackboxSlowProbeCritical\n\
+    \    expr: \"(\\n  tenant_instance:probe_duration_seconds:avg5m\\n  > on(tenant)\
+    \ group_left\\n  tenant:alert_threshold:blackbox_probe_duration_seconds_critical\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: blackbox_probe_duration_seconds\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: A\
+    \ probe takes {{ $value | printf \"%.2f\" }}s on average (critical threshold exceeded)\n\
+    \      description_zh: 每次探測平均 {{ $value | printf \"%.2f\" }} 秒（超過嚴重閾值）\n     \
+    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: endpoint {{ $labels.instance }} answers slowly — check the service behind\
+    \ it'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：端點 {{ $labels.instance }} 回應慢 — 請檢查後方服務'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Probes of {{ $labels.instance }} are critically slow on {{ $labels.tenant }}\n\
+    \      summary_zh: '{{ $labels.tenant }} 的端點 {{ $labels.instance }} 探測回應嚴重變慢'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: blackbox-unset-thresholds\n  rules:\n  - alert: BlackboxThresholdNotConfigured\n\
+    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
+    blackbox\\\"})\\n  and on(tenant)\\n  (probe_success{job=\\\"tenant-exporters\\\
+    \"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"}\
+    \ == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
+    \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \
+    \  runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: '{{ $labels.key }} has no threshold for {{ $labels.tenant\
+    \ }}: the alert on it stays silent'\n      summary_zh: '{{ $labels.tenant }} 沒有設定\
+    \ {{ $labels.key }}：讀它的告警不會響'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"

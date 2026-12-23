@@ -25,6 +25,23 @@
 version: 1
 _generated_by: threshold-recommend --generate-observed-map (#719)
 keys:
+  blackbox_cert_expiry_days:
+    pack: rule-pack-blackbox.yaml
+    scope: tenant
+    direction: <
+    observed_series: tenant:probe_cert_remaining_days:min
+    recommendation_mode: not-applicable
+    reason: by-design not-applicable — 剩餘天數由憑證的更新時程決定 (#916)
+  blackbox_probe_duration_seconds:
+    pack: rule-pack-blackbox.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:probe_duration_seconds:max
+  blackbox_probe_duration_seconds_critical:
+    pack: rule-pack-blackbox.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:probe_duration_seconds:max
   clickhouse_active_connections:
     pack: rule-pack-clickhouse.yaml
     scope: tenant
@@ -35,6 +52,21 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:clickhouse_active_connections:max
+  clickhouse_disk_usage_percent:
+    pack: rule-pack-clickhouse.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:clickhouse_disk_usage_percent:max
+  clickhouse_disk_usage_percent_critical:
+    pack: rule-pack-clickhouse.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:clickhouse_disk_usage_percent:max
+  clickhouse_failed_queries_rate:
+    pack: rule-pack-clickhouse.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:clickhouse_failed_queries:rate5m
   clickhouse_max_part_count:
     pack: rule-pack-clickhouse.yaml
     scope: tenant
@@ -86,16 +118,21 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:db2_log_usage_percent:max
-  db2_tablespace_used_percent:
+  db2_sort_overflow_ratio:
     pack: rule-pack-db2.yaml
     scope: tenant
     direction: '>'
-    observed_series: tenant:db2_tablespace_used_percent:max
+    observed_series: tenant:db2_sort_overflow_ratio:avg
   db2_storage_path_used_percent:
     pack: rule-pack-db2.yaml
     scope: tenant
     direction: '>'
     observed_series: tenant:db2_storage_path_used_percent:max
+  db2_tablespace_used_percent:
+    pack: rule-pack-db2.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:db2_tablespace_used_percent:max
   es_disk_usage_percent:
     pack: rule-pack-elasticsearch.yaml
     scope: tenant
@@ -218,6 +255,11 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:mongodb_replication_lag:max
+  mysql_aborted_connections_rate:
+    pack: rule-pack-mariadb.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:mysql_aborted_connections:rate5m
   mysql_connection_usage_percent:
     pack: rule-pack-mariadb.yaml
     scope: tenant
@@ -229,6 +271,16 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:mysql_connection_usage:percent
+  mysql_innodb_history_list_length:
+    pack: rule-pack-mariadb.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:mysql_innodb_history_list_length:max
+  mysql_innodb_log_waits_rate:
+    pack: rule-pack-mariadb.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:mysql_innodb_log_waits:rate5m
   mysql_replication_lag:
     pack: rule-pack-mariadb.yaml
     scope: tenant
@@ -239,6 +291,11 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:mysql_replication_lag:max
+  mysql_slow_queries_rate:
+    pack: rule-pack-mariadb.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:mysql_slow_queries:rate5m
   mysql_threads_running:
     pack: rule-pack-mariadb.yaml
     scope: tenant
@@ -330,6 +387,16 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:pg_connection_usage:ratio
+  pg_deadlocks:
+    pack: rule-pack-postgresql.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:pg_deadlocks:increase5m
+  pg_long_transaction_seconds:
+    pack: rule-pack-postgresql.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:pg_long_transaction_seconds:max
   pg_replication_lag:
     pack: rule-pack-postgresql.yaml
     scope: tenant
@@ -340,6 +407,16 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:pg_replication_lag:max
+  pg_rollback_ratio:
+    pack: rule-pack-postgresql.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:pg_rollback_ratio:rate5m
+  quota_usage_percent:
+    pack: rule-pack-kubernetes.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:quota_usage_percent:max
   rabbitmq_connections:
     pack: rule-pack-rabbitmq.yaml
     scope: tenant
@@ -402,6 +479,12 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:redis_evicted_keys:rate5m
+  redis_hit_ratio:
+    pack: rule-pack-redis.yaml
+    scope: tenant
+    direction: <
+    observed_series: tenant:redis_keyspace_hit_ratio:avg
+    recommendation_mode: percentile-lower
   redis_memory_used_bytes:
     pack: rule-pack-redis.yaml
     scope: tenant
@@ -422,3 +505,13 @@ keys:
     scope: tenant
     direction: '>'
     observed_series: tenant:redis_replication_lag:max
+  volume_usage_percent:
+    pack: rule-pack-kubernetes.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:volume_usage_percent:max
+  volume_usage_percent_critical:
+    pack: rule-pack-kubernetes.yaml
+    scope: tenant
+    direction: '>'
+    observed_series: tenant:volume_usage_percent:max

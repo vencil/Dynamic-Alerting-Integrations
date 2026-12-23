@@ -1,0 +1,241 @@
+# promtool unit test — Kafka partitions without a leader and consumer lag per
+# group (#5089).
+rule_files:
+  - ../../rule-packs/rule-pack-kafka.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - kafka-normalization
+  - kafka-threshold-normalization
+  - kafka-alerts
+  - kafka-unset-thresholds
+
+tests:
+  # A partition without a leader has no leader series (measured on v1.11.0).
+  # t-some loses 2 of 3 at 10m, t-all every one; t-two has two exporters.
+  # t-both has two clusters with a topic of one name, and one loses its leader.
+  - interval: 15s
+    input_series:
+      - {series: 'kafka_topic_partitions{tenant="t-ok", instance="a", topic="a"}', values: '2x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-ok", instance="a", topic="a", partition="0"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-ok", instance="a", topic="a", partition="1"}', values: '2x120'}
+      - {series: 'kafka_topic_partitions{tenant="t-some", instance="a", topic="a"}', values: '3x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="0"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="1"}', values: '2x40 stale'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-some", instance="a", topic="a", partition="2"}', values: '2x40 stale'}
+      - {series: 'kafka_topic_partitions{tenant="t-all", instance="a", topic="a"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-all", instance="a", topic="a", partition="0"}', values: '2x40 stale'}
+      - {series: 'kafka_topic_partitions{tenant="t-two", instance="a", topic="a"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-two", instance="a", topic="a", partition="0"}', values: '1x120'}
+      - {series: 'kafka_topic_partitions{tenant="t-two", instance="b", topic="a"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-two", instance="b", topic="a", partition="0"}', values: '1x120'}
+      - {series: 'kafka_topic_partitions{tenant="t-both", instance="a", topic="a"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-both", instance="a", topic="a", partition="0"}', values: '1x120'}
+      - {series: 'kafka_topic_partitions{tenant="t-both", instance="b", topic="a"}', values: '1x120'}
+      - {series: 'kafka_topic_partition_leader{tenant="t-both", instance="b", topic="a", partition="0"}', values: '1x40 stale'}
+    promql_expr_test:
+      - expr: 'tenant:kafka_offline_partitions:sum'
+        eval_time: 9m
+        exp_samples:
+          - {labels: 'tenant:kafka_offline_partitions:sum{tenant="t-ok"}', value: 0}
+          - {labels: 'tenant:kafka_offline_partitions:sum{tenant="t-some"}', value: 0}
+          - {labels: 'tenant:kafka_offline_partitions:sum{tenant="t-all"}', value: 0}
+          - {labels: 'tenant:kafka_offline_partitions:sum{tenant="t-two"}', value: 0}
+          - {labels: 'tenant:kafka_offline_partitions:sum{tenant="t-both"}', value: 0}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaOfflinePartitions"})'
+        eval_time: 12m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaOfflinePartitions"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{tenant="t-all"}', value: 1}
+          - {labels: '{tenant="t-both"}', value: 1}
+          - {labels: '{tenant="t-some"}', value: 1}
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: KafkaOfflinePartitions
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
+              tenant: "t-all"
+            exp_annotations:
+              description: "1 partitions have no leader: no replica in sync is on a running broker"
+              description_zh: "1 個 partition 沒有 leader：沒有任何同步中的複本在運作中的 broker 上"
+              owner: ""
+              platform_summary: "[] t-all: partitions without a leader accept no reads or writes — bring back the brokers that hold their replicas"
+              platform_summary_zh: "[] t-all：沒有 leader 的 partition 無法讀寫 — 請恢復持有這些複本的 broker"
+              runbook_url: ""
+              summary: "Kafka partitions have no leader on t-all"
+              summary_zh: "t-all 有 Kafka partition 沒有 leader"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
+              tenant: "t-both"
+            exp_annotations:
+              description: "1 partitions have no leader: no replica in sync is on a running broker"
+              description_zh: "1 個 partition 沒有 leader：沒有任何同步中的複本在運作中的 broker 上"
+              owner: ""
+              platform_summary: "[] t-both: partitions without a leader accept no reads or writes — bring back the brokers that hold their replicas"
+              platform_summary_zh: "[] t-both：沒有 leader 的 partition 無法讀寫 — 請恢復持有這些複本的 broker"
+              runbook_url: ""
+              summary: "Kafka partitions have no leader on t-both"
+              summary_zh: "t-both 有 Kafka partition 沒有 leader"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
+              tenant: "t-some"
+            exp_annotations:
+              description: "2 partitions have no leader: no replica in sync is on a running broker"
+              description_zh: "2 個 partition 沒有 leader：沒有任何同步中的複本在運作中的 broker 上"
+              owner: ""
+              platform_summary: "[] t-some: partitions without a leader accept no reads or writes — bring back the brokers that hold their replicas"
+              platform_summary_zh: "[] t-some：沒有 leader 的 partition 無法讀寫 — 請恢復持有這些複本的 broker"
+              runbook_url: ""
+              summary: "Kafka partitions have no leader on t-some"
+              summary_zh: "t-some 有 Kafka partition 沒有 leader"
+              tier: ""
+  # One alert per group: g1 has been over the threshold from the start, g2
+  # crosses it at 10m. The tenant's series is the maximum of the groups.
+  - interval: 15s
+    input_series:
+      - {series: 'user_threshold{tenant="t-two", component="kafka", metric="consumer_lag", severity="warning"}', values: '1000x120'}
+      - {series: 'user_threshold{tenant="t-two", component="kafka", metric="consumer_lag", severity="critical"}', values: '5000x120'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g1", topic="a"}', values: '2000x120'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g1", topic="b"}', values: '10x120'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g2", topic="a"}', values: '5x40 9000x80'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-two", instance="a", consumergroup="g3", topic="a"}', values: '5x120'}
+    promql_expr_test:
+      - expr: 'count by(consumergroup) (ALERTS{alertstate="firing", alertname="KafkaHighConsumerLag"})'
+        eval_time: 8m
+        exp_samples:
+          - {labels: '{consumergroup="g1"}', value: 1}
+      - expr: 'count by(consumergroup) (ALERTS{alertstate="firing", alertname="KafkaHighConsumerLag"})'
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{consumergroup="g1"}', value: 1}
+          - {labels: '{consumergroup="g2"}', value: 1}
+      - expr: 'count by(consumergroup) (ALERTS{alertstate="firing", alertname="KafkaHighConsumerLagCritical"})'
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{consumergroup="g2"}', value: 1}
+      - expr: 'tenant:kafka_consumer_lag:max'
+        eval_time: 12m
+        exp_samples:
+          - {labels: 'tenant:kafka_consumer_lag:max{tenant="t-two"}', value: 9000}
+  # Falling behind, one sample a minute, messages produced from the start at the
+  # rate given. t-slow reads 80 of 100 a minute. Silent: t-ramp, whose lag follows traffic that doubles; t-steady,
+  # 20 minutes behind all along; t-batch, with no member running; t-idle, an old
+  # lag on a topic that gets nothing new; t-commit, which commits every 45 minutes;
+  # t-mix, an old lag on a quiet topic beside a busy one that goes up and down.
+  # t-hidden is stuck on topic a from the start; its larger lag on b shrinks.
+  - interval: 1m
+    input_series:
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-slow", instance="a", topic="a", partition="0"}', values: '0+100x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-slow", instance="a", consumergroup="g", topic="a"}', values: '0+20x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-slow", instance="a", consumergroup="g"}', values: '2x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-ramp", instance="a", topic="a", partition="0"}', values: '0+100x100 10000+200x200'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-ramp", instance="a", consumergroup="g", topic="a"}', values: '100+1x100 200x200'}
+      - {series: 'kafka_consumergroup_members{tenant="t-ramp", instance="a", consumergroup="g"}', values: '2x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-steady", instance="a", topic="a", partition="0"}', values: '0+100x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-steady", instance="a", consumergroup="g", topic="a"}', values: '2000x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-steady", instance="a", consumergroup="g"}', values: '2x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-batch", instance="a", topic="a", partition="0"}', values: '0+100x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-batch", instance="a", consumergroup="g", topic="a"}', values: '0+100x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-batch", instance="a", consumergroup="g"}', values: '0x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-idle", instance="a", topic="a", partition="0"}', values: '500x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-idle", instance="a", consumergroup="g", topic="a"}', values: '500x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-idle", instance="a", consumergroup="g"}', values: '1x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-commit", instance="a", topic="a", partition="0"}', values: '0+100x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-mix", instance="a", topic="a", partition="0"}', values: '500x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-mix", instance="a", topic="b", partition="0"}', values: '0+100x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-hidden", instance="a", topic="a", partition="0"}', values: '0+1x300'}
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-hidden", instance="a", topic="b", partition="0"}', values: '0+1000x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-commit", instance="a", consumergroup="g", topic="a"}', values: '0+100x44 0+100x44 0+100x44 0+100x44 0+100x44 0+100x44 0+100x44'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-mix", instance="a", consumergroup="g", topic="a"}', values: '5x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-mix", instance="a", consumergroup="g", topic="b"}', values: '300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20 300+5x20 400-5x20'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-hidden", instance="a", consumergroup="g", topic="a"}', values: '0+1x300'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-hidden", instance="a", consumergroup="g", topic="b"}', values: '9000-10x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-commit", instance="a", consumergroup="g"}', values: '2x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-mix", instance="a", consumergroup="g"}', values: '2x300'}
+      - {series: 'kafka_consumergroup_members{tenant="t-hidden", instance="a", consumergroup="g"}', values: '2x300'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
+        eval_time: 60m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
+        eval_time: 200m
+        exp_samples:
+          - {labels: '{tenant="t-hidden"}', value: 1}
+          - {labels: '{tenant="t-slow"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
+        eval_time: 230m
+        exp_samples:
+          - {labels: '{tenant="t-hidden"}', value: 1}
+          - {labels: '{tenant="t-slow"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
+        eval_time: 290m
+        exp_samples:
+          - {labels: '{tenant="t-hidden"}', value: 1}
+          - {labels: '{tenant="t-slow"}', value: 1}
+    alert_rule_test:
+      - eval_time: 200m
+        alertname: KafkaConsumerLagGrowing
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              consumergroup: "g"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-hidden"
+            exp_annotations:
+              description: "About 3h 20m 0s behind the producers on one topic, and not caught up once in the last hour. Ends once the lag is no larger than an hour before: up to an hour after it stops growing, also when the producers stop"
+              description_zh: "在某個 topic 上落後生產者約 3h 20m 0s，過去一小時內從未追上。落後量不再高於一小時前時告警才結束，所以停止增加後最多還會響一小時，生產者停止時也一樣"
+              owner: ""
+              platform_summary: "[] t-hidden: consumer group g does not keep up — add consumers or look for a stuck one"
+              platform_summary_zh: "[] t-hidden：consumer group g 跟不上生產者 — 請增加 consumer，或檢查有沒有卡住的"
+              runbook_url: ""
+              summary: "Consumer group g falls further behind on t-hidden"
+              summary_zh: "t-hidden 的 consumer group g 越落越後面"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              consumergroup: "g"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-slow"
+            exp_annotations:
+              description: "About 40m 0s behind the producers on one topic, and not caught up once in the last hour. Ends once the lag is no larger than an hour before: up to an hour after it stops growing, also when the producers stop"
+              description_zh: "在某個 topic 上落後生產者約 40m 0s，過去一小時內從未追上。落後量不再高於一小時前時告警才結束，所以停止增加後最多還會響一小時，生產者停止時也一樣"
+              owner: ""
+              platform_summary: "[] t-slow: consumer group g does not keep up — add consumers or look for a stuck one"
+              platform_summary_zh: "[] t-slow：consumer group g 跟不上生產者 — 請增加 consumer，或檢查有沒有卡住的"
+              runbook_url: ""
+              summary: "Consumer group g falls further behind on t-slow"
+              summary_zh: "t-slow 的 consumer group g 越落越後面"
+              tier: ""
+  # A quiet topic, one message every 12 minutes, none read. Apart from the group
+  # above: Prometheus and MetricsQL give its rate, so the text, a few % apart.
+  - interval: 1m
+    input_series:
+      - {series: 'kafka_topic_partition_current_offset{tenant="t-stuck", instance="a", topic="a", partition="0"}', values: '0x11 1x11 2x11 3x11 4x11 5x11 6x11 7x11 8x11 9x11 10x11 11x11 12x11 13x11 14x11 15x11 16x11 17x11 18x11 19x11 20x11 21x11 22x11 23x11 24x11'}
+      - {series: 'kafka_consumergroup_lag_sum{tenant="t-stuck", instance="a", consumergroup="g", topic="a"}', values: '0x11 1x11 2x11 3x11 4x11 5x11 6x11 7x11 8x11 9x11 10x11 11x11 12x11 13x11 14x11 15x11 16x11 17x11 18x11 19x11 20x11 21x11 22x11 23x11 24x11'}
+      - {series: 'kafka_consumergroup_members{tenant="t-stuck", instance="a", consumergroup="g"}', values: '1x300'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
+        eval_time: 60m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
+        eval_time: 200m
+        exp_samples:
+          - {labels: '{tenant="t-stuck"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="KafkaConsumerLagGrowing"})'
+        eval_time: 290m
+        exp_samples:
+          - {labels: '{tenant="t-stuck"}', value: 1}

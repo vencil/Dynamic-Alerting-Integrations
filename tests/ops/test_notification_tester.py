@@ -92,7 +92,7 @@ class TestReceiverSlots:
         assert [r.receiver_type for r in report.receivers] == ["webhook", "slack", "pagerduty"]
 
     def test_routes_receivers_follow_overrides(self):
-        """ADR-007 `routes` 排在 overrides 之後（#2245）；產生器不產出的項目照列、不測。"""
+        """ADR-104 `routes` 排在 overrides 之後（#2245）；產生器不產出的項目照列、不測。"""
         config = {
             "_routing": {
                 "receiver": {"type": "webhook", "url": "https://main.example.com"},
@@ -434,6 +434,7 @@ def _make_self_signed(tmp_path):
     if proc.returncode != 0:
         pytest.skip(f"openssl req failed: {proc.stderr.strip()[:200]}")
     server_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     server_ctx.load_cert_chain(str(cert), str(key))
     return server_ctx, cert
 

@@ -1,4 +1,4 @@
-// Package confedit is the one writer of conf.d (ADR-036 §2 "寫 conf.d 檔：只有 Go
+// Package confedit is the one writer of conf.d (ADR-203 §2 "寫 conf.d 檔：只有 Go
 // 一個寫者", §4 "批次 patch 的合併"): edits on a file's yaml.v3 node tree, the
 // re-encode, and the invariant every such write is held to — outside what
 // the edit replaces, the result is the same written YAML as the file it
@@ -6,7 +6,7 @@
 //
 // Its users: tenant-api's batch patch and PUT .../custom-alerts merges, and
 // `da-guard write`, which every Python tool that writes
-// conf.d hands its intent to (ADR-036 step 10).
+// conf.d hands its intent to (ADR-203 step 10).
 //
 // ⛔ EDITS ARE NODE SURGERY, never a struct round trip. A file is decoded into
 // yaml.v3 nodes, only the edited value nodes are replaced (or a key added /
@@ -15,7 +15,7 @@
 // Verify then proves it on the bytes: anything else is refused before the
 // write.
 //
-// ⛔ VALUE ENCODING (ADR-036 §4): a string the writer writes is double-quoted,
+// ⛔ VALUE ENCODING (ADR-203 §4): a string the writer writes is double-quoted,
 // whatever it holds, so no reader takes it for a timestamp, a number or a
 // boolean; a string with a line break under `_custom_alerts` is a literal
 // block (`|`) when that block reads back as the same string. Before the
@@ -37,7 +37,7 @@ import (
 )
 
 // CustomAlertsKey is the tenant key whose multi-line strings are written as
-// literal blocks (ADR-036 §4), so a diff shows a rule's lines.
+// literal blocks (ADR-203 §4), so a diff shows a rule's lines.
 const CustomAlertsKey = "_custom_alerts"
 
 // MergeKey is the YAML merge key. An edit never names it: written plain it

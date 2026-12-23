@@ -76,8 +76,9 @@ function parsePromQLExpr(expr) {
 // (#1189), so an invented key here generates config that looks migrated but
 // never fires.
 // Drift-gated by tests/migration-simulator-metric-map.test.ts.
-// Deliberately unmapped (no live threshold key today — rules flow to Manual Review):
-//   mysql_global_status_slow_queries — no slow-query threshold key exists
+// Deliberately unmapped (rules flow to Manual Review):
+//   mysql_global_status_slow_queries — mysql_slow_queries_rate is compared with
+//     the sum over a cluster, an old rule mostly with one instance
 //   redis_evicted_keys_total — not remapped yet: the registry key is the rate
 //     redis_evicted_keys_rate (#1196), and this map does no counter→rate step
 const METRIC_MAP = {

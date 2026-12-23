@@ -1,4 +1,4 @@
-"""Every rule-pack promtool test, replayed with a cluster label (#4097, ADR-004).
+"""Every rule-pack promtool test, replayed with a cluster label (#4097, ADR-401).
 
 The rule packs keep `da_cluster` wherever they keep an identity label
 (scripts/tools/lint/check_cluster_identity.py reads that off the expressions).
@@ -81,7 +81,7 @@ _ALERT_COUNT = re.compile(
 #: pack loaded, central records the tenant set itself and the guard stays
 #: silent; it fires only on the split's central half
 #: (test_kubernetes_tenant_scope.py).
-UNREACHED_CEILING = 44
+UNREACHED_CEILING = 41
 
 #: Alerts whose annotations name the cluster the alert is for. Read off the
 #: rule packs (`_cluster_naming`) and held equal to this, so one cannot be

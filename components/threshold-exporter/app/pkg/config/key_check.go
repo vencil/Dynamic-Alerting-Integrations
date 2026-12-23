@@ -2,9 +2,9 @@
 
 package config
 
-// Key checks (ADR-038 §11): the two checks on a tenant's keys as written
+// Key checks (ADR-205 §11): the two checks on a tenant's keys as written
 // that the CI readers print and no longer judge themselves — a dimensional
-// key's `version` label (ADR-024 §1) and a key in a retired spelling.
+// key's `version` label (ADR-102 §1) and a key in a retired spelling.
 // One record per finding (KeyCheck), from which both of its
 // renderings come:
 //
@@ -80,7 +80,7 @@ var keyCheckReasons = map[KeyCheckKind]string{
 	KeyCheckVersionEmpty: "an empty `version` label: forbidden — it collides with the " +
 		"unversioned baseline",
 	KeyCheckVersionDefault: "the literal `version` label \"default\" is reserved for the normalize-layer " +
-		"fallback (ADR-024 §1)",
+		"fallback (ADR-102 §1)",
 	KeyCheckVersionCharset: "the `version` label violates " + versionLabelPattern +
 		" (pilot-calibratable)",
 	KeyCheckRenamedShadowed: "a retired spelling (#1231), ignored because its replacement is also " +
@@ -152,7 +152,7 @@ func (c KeyCheck) Message() string {
 	case KeyCheckVersionDefault:
 		return fmt.Sprintf(
 			"WARN: tenant=%s: literal version=\"default\" in key %q is reserved "+
-				"for the normalize-layer fallback (ADR-024 §1)", c.Tenant, c.judged)
+				"for the normalize-layer fallback (ADR-102 §1)", c.Tenant, c.judged)
 	case KeyCheckVersionCharset:
 		return fmt.Sprintf(
 			"WARN: tenant=%s: version %q in key %q violates %s "+

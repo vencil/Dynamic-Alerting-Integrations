@@ -1,7 +1,7 @@
 """Python half of tests/shared/init_declaration_parity_matrix.json (#1942).
 
 `da-tools init` skips any requested tenant another conf.d file POSSIBLY
-mentions (`_init_confd_tree._possible_mentions`; since ADR-036 §2 the tenants a
+mentions (`_init_confd_tree._possible_mentions`; since ADR-203 §2 the tenants a
 file declares as da-guard parse-tree reads it, every requested tenant for a
 file parse-tree cannot read). The Go half
 (components/threshold-exporter/app/pkg/config/init_declaration_parity_test.go)
@@ -85,7 +85,7 @@ def test_init_covers_every_tenant_the_exporter_reads(tree, tmp_path) -> None:
 #: pinned separately: dropping the UTF-16 decodings or the escaped-line-break
 #: handling turned those rows into (d) and the table stayed green (round-5
 #: review F3, mutants M4/M6).
-#: ADR-036 §2 (#2906): what a file declares is da-guard parse-tree's answer.
+#: ADR-203 §2 (#2906): what a file declares is da-guard parse-tree's answer.
 #: A UTF-16 file is outside its closed list (invalid_utf8): (d) is now the
 #: designed answer for it, pinned by `test_a_utf16_file_is_a_blanket_by_design`
 #: instead of being required concrete here.
@@ -114,7 +114,7 @@ def test_the_coverage_of_these_rows_is_concrete_not_a_blanket(tree, tmp_path):
     "tree", [t for t in MATRIX["trees"] if t["name"] == "R2-utf16le-with-bom"],
     ids=lambda t: t["name"])
 def test_a_utf16_file_is_a_blanket_by_design(tree, tmp_path):
-    """Since ADR-036 step 6 (#3206) the exporter rejects a UTF-16 file too
+    """Since ADR-203 step 6 (#3206) the exporter rejects a UTF-16 file too
     (parse-tree's invalid_utf8), so the row declares nothing; init still
     treats it as possibly naming every tenant asked about."""
     conf = _build(tree, tmp_path)

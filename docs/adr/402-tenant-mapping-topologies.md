@@ -1,0 +1,167 @@
+---
+title: "ADR-402: 租戶映射拓撲 (1:1, N:1)"
+tags: [adr, architecture]
+audience: [platform-engineers]
+version: v2.9.0
+lang: zh
+id: ADR-402
+tracking_kind: adr
+status: accepted
+domain: exporter
+created_at: 2026-03-16
+updated_at: 2026-12-23
+---
+# ADR-402: 租戶映射拓撲 (1:1, N:1)
+
+> **Language / 語言：** **中文 (Current)** | [English](./402-tenant-mapping-topologies.en.md)
+
+## 狀態
+
+**Accepted**（2026-03-16）
+
+## 決策
+
+**租戶與實例的對應關係在抓取時處理：抓取設定把序列標上 `tenant`。threshold-exporter 不處理映射。** 支援兩種拓撲：
+
+1. **1:1（預設）**：一個 namespace 是一個租戶。抓取時把 `namespace` 寫成 `tenant`，不需要額外設定。
+2. **N:1**：多個 namespace 屬於同一個租戶。抓取設定用 `relabel_configs` 的 regex 把這幾個 namespace 都標成同一個 `tenant`；`scaffold_tenant.py --namespaces ns1,ns2` 產生這段設定。
+
+同一個 namespace 裡有好幾個租戶、各有自己的 exporter 時，抓取設定從 Service 的 label 或 annotation 寫 `tenant`（[設計文件 §2.3](../design/config-driven.md#23-tenant-namespace-映射模式-tenant-namespace-mapping)）；每個 exporter 仍只屬於一個租戶，等同 1:1。
+
+N:1 的一個常見情形是同一個租戶跑在好幾個叢集。這時每台 Prometheus 另外標出自己在哪個叢集，規則逐（租戶、叢集）計算，見 [ADR-401](./401-multi-cluster-deployment.md)「多叢集同租戶」。各叢集的 namespace 都與租戶 id 同名時，下面說的基礎設施告警照常逐叢集判定。
+
+**一個實例裡有好幾個租戶（1:N，例如一台 Oracle 的多個 schema）時，分區層級的指標由實例擁有者宣告歸屬，在規則評估時移轉租戶，見 [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)。** 共用實例的指標分兩種：帶分區 label（`tablespace`、`schema` 這類）的可以分給各租戶，實例層級的（連線數、記憶體、等待事件、存活判定）屬於整台實例，歸給實例的擁有者，也就是 namespace 那個租戶。目前支援的是 Oracle 與 DB2 的 tablespace 使用率：擁有者在自己的 `_partition_owners` 寫「哪個資料庫（`db_name`）的哪個 tablespace 交給哪個租戶」，threshold-exporter 送出 `da_partition_owner`，tablespace 的 recording rule 以 join 把序列移給該租戶，沒宣告的留給擁有者。
+
+規則包讀的是抓到的序列上的 `tenant`，所以另外產生一條帶 `tenant` 的平行序列不會改變告警落在哪個租戶（見「考慮過的替代方案」）。也不能讓每個 schema 各跑一個 exporter：平台附的 Oracle 與 DB2 exporter 設定（`rule-packs/exporters/`）讀的是整台實例的視圖（Oracle 的 `v$session`、`dba_tablespace_usage_metrics`，DB2 的 `MON_GET_DATABASE`），每個 exporter 都會送出同一份數字，告警重複、連線倍增。
+
+其他帶分區 label 的指標，**在抓取時自己寫 `metric_relabel_configs`**（Prometheus 在每條抓到的序列存進資料庫前套用的 relabel 規則）：依序列上區分租戶的 label 改寫 `tenant`。平台不產生也不檢查這段設定。
+
+### 範例：共用實例的 `metric_relabel_configs`
+
+加在抓共用實例的那個 scrape job 下。`metric_relabel_configs` 在 `relabel_configs` 之後套用，所以會蓋過從 namespace 寫進去的 `tenant`。
+
+範例沿用 tablespace 序列只為示範寫法。Oracle 與 DB2 的 tablespace 使用率請改用 `_partition_owners`，**兩者不能用在同一批序列上**：relabel 在抓取時就改掉 `tenant`，宣告的鍵（擁有者、`db_name`、tablespace）對不上任何序列，分區不會移轉；擁有者在那個資料庫上還有其他 tablespace 序列時（例如下面留給擁有者的 `SYSTEM`），`PartitionOwnerUnmatched` 會對擁有者告警。
+
+
+```yaml
+metric_relabel_configs:
+  # 一台共用的 Oracle：APP_A_* 這些 tablespace 屬於 db-a，APP_B_* 屬於 db-b
+  - source_labels: [tablespace]
+    regex: "APP_A_.*"
+    target_label: tenant
+    replacement: db-a
+  - source_labels: [tablespace]
+    regex: "APP_B_.*"
+    target_label: tenant
+    replacement: db-b
+```
+
+抓到的序列（指標與 label 是平台附的 Oracle exporter 設定 `rule-packs/exporters/oracle.yaml` 定義的）：
+
+```text
+oracledb_tablespace_used_percent{instance="oracle-prod-01:9161", namespace="db-shared", tenant="db-shared", tablespace="APP_A_DATA", type="PERMANENT", db_name="ORCL", dbid="1234567890"}
+oracledb_tablespace_used_percent{instance="oracle-prod-01:9161", namespace="db-shared", tenant="db-shared", tablespace="APP_B_DATA", type="PERMANENT", db_name="ORCL", dbid="1234567890"}
+oracledb_tablespace_used_percent{instance="oracle-prod-01:9161", namespace="db-shared", tenant="db-shared", tablespace="SYSTEM", type="PERMANENT", db_name="ORCL", dbid="1234567890"}
+query_interval{instance="oracle-prod-01:9161", namespace="db-shared", tenant="db-shared", query="oracle_liveness"}
+```
+
+存進 Prometheus 的序列：
+
+```text
+oracledb_tablespace_used_percent{db_name="ORCL", dbid="1234567890", instance="oracle-prod-01:9161", namespace="db-shared", tablespace="APP_A_DATA", tenant="db-a", type="PERMANENT"}
+oracledb_tablespace_used_percent{db_name="ORCL", dbid="1234567890", instance="oracle-prod-01:9161", namespace="db-shared", tablespace="APP_B_DATA", tenant="db-b", type="PERMANENT"}
+oracledb_tablespace_used_percent{db_name="ORCL", dbid="1234567890", instance="oracle-prod-01:9161", namespace="db-shared", tablespace="SYSTEM", tenant="db-shared", type="PERMANENT"}
+query_interval{instance="oracle-prod-01:9161", namespace="db-shared", query="oracle_liveness", tenant="db-shared"}
+```
+
+沒配中的 tablespace（`SYSTEM`）與沒有 `tablespace` 的序列（存活判定讀的 `query_interval{query="oracle_liveness"}`）留在原本的 `tenant`：實例層級的指標分不給任何一個 schema 租戶。
+
+### 基礎設施指標的租戶歸屬
+
+**磁碟、PVC、節點這類基礎設施指標，只支援 1:1 的租戶歸屬（一個 namespace 是一個租戶）。**
+
+[ADR-105](105-custom-alert-engine.md) 的自助告警讓租戶對平台的基礎設施指標（例如 kubelet 的 `kubelet_volume_stats_*`）設條件。這些指標來自 cAdvisor、kubelet 與 kube-state-metrics，原生只帶 `namespace`、不帶 `tenant`。
+
+**抓取時不寫 `tenant`；需要租戶的地方從 `namespace` 推出來，一個 namespace 就是一個租戶。** 平台附的 Prometheus 設定（`k8s/03-monitoring/configmap-prometheus.yaml`）的 kubelet 抓取 job 只保留 `db-` 開頭的 namespace，不寫 `tenant`；自建的 Prometheus 與 Prometheus Operator 的 kubelet ServiceMonitor 也不必寫。推導發生在三處：
+
+- 平台規則包的 recording rule（Prometheus 預先計算並存成新序列的查詢）以 `label_replace` 把 `namespace` 複製成 `tenant`。
+- 自助告警的編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才從 `namespace` 補上。哪些指標屬於這類，由 `rule-packs/threshold-registry.yaml` 裡沒有 `presence` 的 pack（kubernetes）的 `metric_prefixes` 決定：`container_`、`kube_`、`kubelet_`。
+- 租戶自己寫的規則以 `namespace="<租戶>", tenant=""` 選這類序列；寫成 `tenant="<租戶>"` 會被自訂規則 lint 擋下，因為那樣選不到任何序列。
+
+**哪些 namespace 算租戶，由 conf.d（租戶設定目錄）宣告的租戶決定，不由 namespace 的名稱決定。** threshold-exporter 為每個宣告的租戶輸出一條 `tenant_metadata_info{tenant="<租戶>"}`；Kubernetes 規則包先把它整理成租戶集合 `tenant:namespace_declared:info`（`namespace` 等於租戶 id，不帶 `da_cluster`），每條把 `namespace` 寫成 `tenant` 的規則都以 `and on(namespace)` 與這個集合相交。平台附的抓取設定仍只保留 `db-` 開頭的 namespace，但那只是為了少抓一些序列，不決定租戶身分：宣告了、namespace 卻不是 `db-` 開頭的租戶，在平台附的設定下抓不到它的資料，看門告警 `CustomRecipeDiskInert` 會指出來；沒宣告的 namespace，即使是 `db-` 開頭，Kubernetes 規則包也不判定。這也代表：租戶 id 與 namespace 不同名的租戶，收不到基礎設施告警；N:1 宣告的 namespace（例如 `ns-prod`）規則包不讀。
+
+集合的來源只在 threshold-exporter 所在的那台 Prometheus。多叢集分層評估時（[ADR-401](./401-multi-cluster-deployment.md)、[Federation 整合指南](../integration/federation-integration.md) §8），threshold-exporter 在中央，而 Kubernetes 規則包的 recording rule 在邊緣算，所以邊緣要多一個 federation job 從中央拉 `tenant_metadata_info`（§8.4）；中央從邊緣拉資料時則要排除它，否則同一個租戶會有兩條。`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出邊緣規則讀的中央序列。邊緣沒拉到時，Kubernetes 規則包在那個叢集沒有任何租戶，告警全部靜默；中央的 `KubernetesTenantScopeMissing` 會指出「這個叢集有租戶 exporter 在回報，卻沒有送回租戶集合」。
+
+多叢集集中評估時，邊緣只送帶 `tenant` 的序列，外加租戶 namespace 裡的 cAdvisor（`container_*`）與 kubelet（`kubelet_*`）序列，自訂告警在中央從 `namespace` 推出租戶（[Federation 整合指南](../integration/federation-integration.md) §4）。kube-state-metrics 的原始序列不送，讀 `kube_*` 的自訂告警在這種部署不會觸發。
+
+例：kubelet 送出 `kubelet_volume_stats_available_bytes{namespace="db-a", persistentvolumeclaim="data"}` 與同名的 `_capacity_bytes` 時，看門告警讀的 recording rule 得到 `tenant:kubelet_volume_stats:count{tenant="db-a"}`；只帶 `tenant`、沒有 `namespace` 的序列不算任何租戶的（`tests/rulepacks/rule-pack-kubernetes-custom-disk-inert_test.yaml` 的 B 與 B2 兩個案例）。
+
+例：conf.d 宣告了 `db-a` 與 `shop-a`，叢集裡另有沒宣告的 `db-x`。`tenant:namespace_declared:info` 只有 `{namespace="db-a"}` 與 `{namespace="shop-a"}`；`db-x` 的 Pod 不進任何租戶的計數。`shop-a` 設了磁碟告警、Pod 在跑，但平台附的抓取設定濾掉了它的 kubelet 指標，於是 `CustomRecipeDiskInert{tenant="shop-a"}` 響起；同樣情形的未宣告 namespace 不響（同一個測試檔的 K 與 L 兩個案例，以及 `tests/rulepacks/rule-pack-kubernetes-tenant-scope_test.yaml`）。
+
+## 背景
+
+企業環境中，資料庫實例與租戶的對應並非總是一對一：
+
+| 拓撲 | 說明 | 典型場景 |
+|:-----|:-----|:---------|
+| **1:1** | 一個 namespace／實例對應一個租戶 | 獨立部署的微服務、專用 DB |
+| **N:1** | 多個 namespace／實例聚合為一個租戶 | 多叢集同租戶、DR 對、讀寫分離 |
+| **1:N** | 單一實例內含多個邏輯租戶 | Oracle 多 schema、DB2 多 tablespace、共享 RDS |
+
+**1:N。** 共享實例的指標只帶 `instance`，不帶租戶；租戶藏在 `schema`、`tablespace` 這類 label 裡，或根本不在指標上。exporter 不知道實例內部怎麼劃分給租戶。要讓規則包對同一個實例上的不同租戶套用不同的閾值，`tenant` 必須寫在規則包讀的那條序列上。
+
+**基礎設施指標。** 本 ADR 的 N:1 靠抓取設定把幾個 namespace 標成同一個 `tenant`，而基礎設施指標直接以 `namespace` 當租戶，拿不到那層映射：
+
+- **名稱不同的 namespace 會靜默漏告警。** 租戶 `db-a` 的 Pod 跑在 `db-a-read` 與 `db-a-write` 時，規則包以租戶 id 找 namespace，找不到 `db-a` 這個 namespace 的序列，告警永遠不觸發。
+- **1:N 本質上做不到。** 一顆 PVC 無法按 schema／tablespace 拆給不同租戶。
+
+## 後果與已知限制
+
+### 共用實例
+
+以下是那段 `metric_relabel_configs` 的限制；前兩項（實例層級的指標分不開、只有擁有者宣告 exporter）對 [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md) 的分區宣告也一樣，它的其他限制寫在那篇。
+
+- **`metric_relabel_configs` 只分得開帶租戶 label 的序列。** 實例層級的指標（存活判定、整個實例的連線數）留在 namespace 那個租戶，讀它們的告警不會分到 schema 租戶。
+- **只有 namespace 那個租戶宣告這個 exporter。** exporter 存活判定讀的序列（Oracle 是 `query_interval{query="oracle_liveness"}`）沒有 tablespace label，留在 namespace 租戶。schema 租戶若在 `_expected_exporters` 宣告 `oracle`，`TenantExporterAbsent` 找不到它的存活序列，會一直觸發。
+- **這段設定由使用者自己維護。** 平台不產生也不檢查；regex 沒配中時序列留在原本的 `tenant`，不會報錯。寫的人得知道 schema 怎麼對應到 exporter 的 label。
+- **設定目錄裡的 `_instance_mapping.yaml` 沒有任何東西讀。** threshold-exporter 本來就不讀它，產生與探索它的工具也已移除。留著不會報錯，也不生效，可以刪掉。
+
+### 基礎設施指標
+
+- **租戶 id 必須等於 namespace，N:1 的多個不同名 namespace 不支援。** 租戶集合以租戶 id 當 namespace 比對，不同名的 namespace 不判定。等真有這樣的客戶（例如讀寫分離的資料庫）需要基礎設施告警，再把映射補上。
+- **不同名時沒有訊號。** [ADR-105](105-custom-alert-engine.md) 的看門告警 `CustomRecipeDiskInert` 也只看與租戶 id 同名的 namespace 裡有沒有 Pod 在跑，所以它不會指出這種情形；導入時要自己確認 namespace 與租戶 id 同名。
+- **分層評估多一份部署契約。** 邊緣要從中央拉 `tenant_metadata_info`；漏設時中央的 `KubernetesTenantScopeMissing` 會響，但在它 `for: 10m` 之前，那個叢集的 Kubernetes 告警是靜默的。threshold-exporter 停止回報超過 5 分鐘時集合也會清空，這段期間由 `ThresholdExporterAbsent` 告警。
+- **查詢成本。** 租戶範圍以相交決定，Prometheus 要先選出全部 namespace 的序列再相交，無法在選擇器裡就濾掉；大叢集上規則評估讀的序列較多，抓取端的 `db-` 篩選仍在時差異有限。
+
+## 考慮過的替代方案
+
+### 共用實例的租戶在哪一層切開
+
+- **用 recording rule 產生帶 `tenant` 的平行序列**：不必動 exporter 與抓取設定。但規則包讀的是原始序列上的 `tenant`，平行序列另有名字，告警仍落在 namespace 那個租戶；要接上，每個規則包都得改讀平行序列，而被切開的那部分序列數還會加倍。
+- **在 exporter 內建映射**：單一元件處理，但 exporter 的職責是把 YAML 設定轉成指標，映射屬於資料正規化，放進去就越界；映射一改就要重啟 exporter，影響所有租戶的指標；HA 部署下兩個 exporter 還得維持一致的映射。
+- **在 Alertmanager 映射**：只影響通知路徑，但太晚：Alertmanager 只處理已觸發的告警，無法在指標層級拆分；Grafana 這類工具直接查 Prometheus，看不到映射。
+- **外部 proxy**：完全解耦，但多一個元件、多一段延遲、運維更複雜。
+- **每個 schema 各跑一個 exporter**：不需要映射。但平台附的 exporter 設定讀的是整台實例的視圖，每個 exporter 送出同一份數字：告警重複、連線倍增。
+- **在抓取時寫 `tenant`**（分區宣告不涵蓋的指標仍用這個做法）：規則包不必改，序列數也不加倍。但與基礎設施指標的取捨相同：要每一種安裝方式（平台附的 Prometheus、自建的、Prometheus Operator 的 ServiceMonitor）都照做才成立，改了要重新載入，regex 沒配中不會報錯，平台也驗不到實際生效的設定。代價見「後果與已知限制」的「共用實例」。
+- **規則評估時依分區歸屬接上租戶**（採用，[ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)）：宣告寫在 conf.d，由 threshold-exporter 送出、熱重載，不必動 Prometheus 設定，與安裝方式無關，和基礎設施指標「在規則裡推導」的選擇一致。宣告用精確值，同一個分區宣告兩次可以在讀設定時擋下。代價是每條分區層級的規則多一段 join，由產生規則包的工具生成。
+
+### 基礎設施指標的租戶在哪裡寫
+
+- **抓取時把 `namespace` 寫成 `tenant`**：規則可以直接讀 `tenant`。但這要每一種安裝方式都照做才成立，平台只控制得了自己附的 Prometheus 設定。Prometheus Operator 的安裝裡，kubelet 的 ServiceMonitor 來自上游 chart（kube-prometheus-stack）；Helm 覆寫 list 時整份取代，客戶加一條 relabel 就得連同上游預設的那幾條 drop 一起抄，而那些預設會隨 chart 版本改變，平台的文件守不住。漏做的安裝上，讀這些指標的規則選不到序列、不會告警。kube-state-metrics 的指標本來就只以 `namespace` 讀，兩種做法並存也讓「這類指標帶不帶 `tenant`」沒有單一答案。
+- **在規則裡從 `namespace` 推導**（採用）：與安裝方式無關，也與 kube-state-metrics 的讀法一致。代價是每條讀這類指標的規則都要推導一次，由規則包的 recording rule 與自助告警的編譯器負責，租戶自己寫的規則則由 lint 檢查寫法。
+
+### 哪些 namespace 算租戶
+
+- **以 namespace 名稱的正規表示式認定（例如 `db-.+`）**：寫法簡單，選擇器裡就能濾掉。但租戶的清單就有了兩份：conf.d 一份、正規表示式一份，兩份不一致時規則包判定的租戶與平台認得的租戶不同；而把租戶命名慣例寫進規則，違反規則不得寫死租戶的原則。
+- **在中央相交**：邊緣不必拉租戶清單。但邊緣得把所有 namespace 的序列都送到中央，federation 的流量與中央的序列數隨叢集裡的 namespace 數成長，而不是隨租戶數。
+- **讓每個邊緣設定自己的正規表示式**：不必聯邦。但每個叢集各一份租戶清單，與第一項同樣的問題，只是份數更多。
+- **與 conf.d 宣告的租戶集合相交**（採用）：租戶清單只有一份，與其他規則包一致。代價是分層評估時邊緣要從中央聯邦一條序列，以及上面列的查詢成本。
+
+## 相關
+
+- [ADR-401](./401-multi-cluster-deployment.md) — 多叢集部署：同一個租戶跨叢集時的叢集身分 `da_cluster`
+- [ADR-403](./403-operator-native-integration-path.md) — 規則包以 projected volume 分發
+- [ADR-105](105-custom-alert-engine.md) — 自助告警與基礎設施指標
+- [Federation 整合指南](../integration/federation-integration.md)
+- [Prometheus Recording Rules](https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/)
+- [Prometheus `metric_relabel_configs`](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#metric_relabel_configs)

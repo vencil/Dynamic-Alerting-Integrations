@@ -1,10 +1,10 @@
 /**
- * The portal's only way to make a request (ADR-027 §5, §9 item 4).
+ * The portal's only way to make a request (ADR-305 §5, §9 item 4).
  *
  * The portal and tenant-api sit behind one oauth2-proxy, which routes /api/
  * to tenant-api and everything else to the portal's static files. A backend
  * path outside /api/ would therefore reach the static file server, never a
- * backend — and before ADR-027 such a path was a reverse proxy that carried
+ * backend — and before ADR-305 such a path was a reverse proxy that carried
  * the caller's identity across the network. So:
  *
  *   - apiFetch(path, init): a backend request. `path` must be a string

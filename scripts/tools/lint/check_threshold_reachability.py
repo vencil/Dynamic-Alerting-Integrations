@@ -72,9 +72,9 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
 from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402
-# ADR-036 step 4 (#2906): the tracked defaults artifacts (conf.d files) are
+# ADR-203 step 4 (#2906): the tracked defaults artifacts (conf.d files) are
 # read by `da-guard parse-tree`; so is the `_defaults.yaml` a generator writes
-# (ADR-036 §12, #3206: it is a conf.d file once written). The chart values are
+# (ADR-203 §12, #3206: it is a conf.d file once written). The chart values are
 # read as Helm reads them (da-crdecode). This module reads no YAML itself.
 from _lib_parse_tree import FileUnreadable as _FileUnreadable  # noqa: E402
 from _lib_parse_tree import ParseTreeError as _ParseTreeError  # noqa: E402
@@ -308,7 +308,7 @@ def _assert_defaults_artifacts_match_schema(
         read: "Callable[[str], str] | None" = None) -> int:
     """Every TRACKED defaults artifact must satisfy platform-defaults.schema.json.
 
-    Each artifact is read by `da-guard parse-tree` (`_parse_artifact`, ADR-036
+    Each artifact is read by `da-guard parse-tree` (`_parse_artifact`, ADR-203
     step 4, #2906): one document per file, an empty or comment-only file the
     empty mapping (judged, and clean), several documents a file it cannot
     read (a problem, as any other parse failure). The judgement is the sibling
@@ -647,7 +647,7 @@ def _walk_defaults_keys(node: object, prefix: str = "",
 
 def _parse_artifact(rel: str, data: bytes) -> dict:
     """A tracked defaults artifact's content as `da-guard parse-tree` reads it
-    (ADR-036 step 4, #2906): yaml.v3 — the exporter's parser — in parse-tree's
+    (ADR-203 step 4, #2906): yaml.v3 — the exporter's parser — in parse-tree's
     file mode. *rel* is repo-relative; the bytes are read as the file at its
     path under its conf.d root (the whole of *rel* when it has none), judged
     in an empty directory: WHICH artifacts are read is this gate's own
@@ -666,7 +666,7 @@ def _read_defaults_text(text: str) -> dict:
     """A `_defaults.yaml` a generator writes (`_init_confd_content._gen_defaults_yaml`,
     `da-tools init`'s),
     read as the exporter and tenant-api read that file in the customer's
-    conf.d (ADR-036 §12, #3206): `da-guard parse-tree`'s file mode, as the
+    conf.d (ADR-203 §12, #3206): `da-guard parse-tree`'s file mode, as the
     root `_defaults.yaml` of an empty tree. Raises FileUnreadable (``file``
     is `_defaults.yaml`; the caller names the generator) and ParseTreeError."""
     return _parse_artifact("_defaults.yaml", text.encode("utf-8"))
@@ -683,7 +683,7 @@ def _generated_defaults(producer: str, text: str) -> dict:
         raise _GateViolation(
             f"{producer} writes a `_defaults.yaml` the exporter refuses whole "
             f"({exc.kind}: {exc.message}); `da-guard parse-tree` reads it as the "
-            "exporter does (ADR-036 §12, #3206). Fix the generator.") from exc
+            "exporter does (ADR-203 §12, #3206). Fix the generator.") from exc
 
 
 def _platform_section(doc: dict) -> tuple[dict[str, KeyInfo], list[str]]:

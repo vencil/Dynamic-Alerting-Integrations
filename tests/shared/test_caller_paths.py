@@ -193,6 +193,9 @@ OPS_SITES = [
     ("rule-pack-split --rule-packs-dir", "generate_rule_pack_split.py",
      ["--rule-packs-dir", "{D}", "--output-dir", "{BOX}/rps-out", "--json"], "--rule-packs-dir",
      "dir_not_accessible"),
+    ("federation-check --edge-rules", "federation_check.py",
+     ["e2e", "--prometheus", "http://127.0.0.1:9", "--edge-urls", "http://127.0.0.1:9",
+      "--edge-rules", "{D}", "--json"], "--edge-rules", "dir_not_accessible"),
     ("runtime-audit --runtime-json", "runtime_audit.py",
      ["--rule-packs-dir", "{RP}", "--runtime-json", "{F}", "--json"], "--runtime-json", None),
     # #3392 (#3572: the two --config-dir rows left — that flag is refused
@@ -1420,6 +1423,7 @@ JUDGED_DECLARATIONS = {
     # (rule-pack-split had made its output directories by then).
     "lint --rule-pack-dir": ("allowed", None, "refused"),
     "rule-pack-split --rule-packs-dir": ("refused", "refused", "refused"),
+    "federation-check --edge-rules": ("refused", None, "refused"),
     "silencer-drift-check --rule-pack-dir": ("refused", None, "refused"),
     # #3755: the root it cannot list was rc 1 (a finding); empty, rc 2 with a
     # partial report — now one line naming the flag, no report.

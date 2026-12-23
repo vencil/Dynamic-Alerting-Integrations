@@ -1,6 +1,6 @@
 package main
 
-// ADR-038 §11: the exporter states what it reads itself — the keys no row of
+// ADR-205 §11: the exporter states what it reads itself — the keys no row of
 // it reads (the resolver's unconsumed record; a `_` key the registry
 // lists no reader for) — in one line with no severity word, and no
 // longer logs pkg/config's second judgement of them (`unknown key … not in

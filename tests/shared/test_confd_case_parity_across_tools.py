@@ -217,7 +217,7 @@ def _write_tree(root: pathlib.Path, *, upper: bool, tenants: bool) -> None:
         "    operator: lte\n"
         "    value: 100\n",
         encoding="utf-8")
-    # #1679: the two ADR-007 control files, in EVERY tree and always spelled
+    # #1679: the two ADR-104 control files, in EVERY tree and always spelled
     # lower-case. They are what `check_routing_profiles` exists to read, and
     # without them it printed the same `OK: 0 profile(s)` with or without
     # tenants — parked in KNOWN_INSENSITIVE while its case-sensitive
@@ -721,7 +721,7 @@ KNOWN_UNMEASURABLE: dict[str, str] = {
 #
 # ⛔ `check_routing_profiles.py` LEFT this set in #1679. Its recorded reason
 # ("needs `_routing_profiles.yaml`") was true and nobody built the file; the
-# fixture now carries both ADR-007 control files, and the tool measured
+# fixture now carries both ADR-104 control files, and the tool measured
 # DIVERGENT on the day it became visible (`Upper.YAML` invisible to its
 # hand-written extension test — rc=0 on a dangling profile reference).
 #
@@ -1310,7 +1310,7 @@ def test_path_metadata_lists_the_tree_once_through_parse_tree(
         tmp_path: pathlib.Path, monkeypatch) -> None:
     """⛔ Two listings can describe two DIFFERENT trees (see below).
     `check_path_metadata_consistency` no longer walks the tree in Python
-    (ADR-036 step 4, #2906): its warnings, findings and tail all come from
+    (ADR-203 step 4, #2906): its warnings, findings and tail all come from
     ONE `da-guard parse-tree` document, and it walks nothing itself."""
     tree = _unusable_tree(tmp_path / "conf.d")
     import importlib  # noqa: PLC0415

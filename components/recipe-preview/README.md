@@ -4,9 +4,9 @@
 
 > **誰會讀這份 README？** 是**部署 / 維運**這支服務的人。終端使用者（租戶 / 領域專家）走的是 portal 表單，portal 呼叫的是 tenant-api 的 `POST /api/v1/tenants/{id}/recipe-preview`。設計全文見 [recipe-would-fire-preview.md](../../docs/design/recipe-would-fire-preview.md)。
 
-## 位置與信任（[ADR-027 §5](../../docs/adr/027-tenant-api-caller-identity.md)）
+## 位置與信任（[ADR-305 §5](../../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）
 
-本服務是 tenant-api pod 裡的一個容器，**只**在兩個容器共用的 volume 裡的 Unix socket 上服務，比照產生器容器（[ADR-036 §3](../../docs/adr/036-single-parser-effective-config.md)）：
+本服務是 tenant-api pod 裡的一個容器，**只**在兩個容器共用的 volume 裡的 Unix socket 上服務，比照產生器容器（[ADR-203 §3](../../docs/adr/203-conf-d-is-parsed-once.md)）：
 
 - socket 權限 `0600`，每條連線以 `SO_PEERCRED` 檢查對方 uid 必須與本程序相同（tenant-api 以同一 uid 執行）；其他程序的連線不回應直接關閉。
 - **沒有網路埠**。tenant-api 先依呼叫者身分授權（對該租戶的讀取權限）才呼叫本服務；本服務**不讀任何身分 header、不向任何人查授權**。
@@ -19,7 +19,7 @@
 | `GET` | `/v1/status` | `200 {status, promtool, git_sha}`（`promtool` 版本 + image build 的 `GIT_SHA`，供 drift 觀測）|
 
 ```json
-{ "recipe": { "...": "ADR-024 recipe（同 portal 表單產出）" }, "tenant": "shop-a", "scenario": { "value": 1500 }, "deadline_ms": 25000 }
+{ "recipe": { "...": "ADR-105 recipe（同 portal 表單產出）" }, "tenant": "shop-a", "scenario": { "value": 1500 }, "deadline_ms": 25000 }
 ```
 
 ## 期限與佇列

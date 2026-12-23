@@ -1,5 +1,5 @@
 /**
- * Design-token rules for the portal source (#4404, ADR-015). Each one reads
+ * Design-token rules for the portal source (#4404, ADR-500). Each one reads
  * only what the parser says is a string the code holds — string literals
  * (JSX attribute values included, entities decoded), each static chunk of a
  * template literal, JSX text — or, for the property-shaped checks, the
@@ -238,7 +238,7 @@ export const noHardcodedHex = {
     docs: { description: 'A hardcoded hex color bypasses the theme; use a --da-color-* token' },
     schema: [],
     messages: {
-      hex: "hardcoded hex color '{{hex}}' — use a --da-color-* token (ADR-015)",
+      hex: "hardcoded hex color '{{hex}}' — use a --da-color-* token (ADR-500)",
     },
   },
   create(context) {
@@ -381,7 +381,7 @@ export const noHardcodedPx = {
     docs: { description: 'A hardcoded px length in an inline style; use a --da-space-* / --da-font-size-* token' },
     schema: [],
     messages: {
-      px: "hardcoded px '{{px}}' in {{prop}} — use a --da-space-* or --da-font-size-* token (ADR-015)",
+      px: "hardcoded px '{{px}}' in {{prop}} — use a --da-space-* or --da-font-size-* token (ADR-500)",
     },
   },
   create(context) {

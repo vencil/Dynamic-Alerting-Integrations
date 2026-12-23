@@ -2,8 +2,8 @@
 
 package config
 
-// custom_alert_compile.go — the custom-alert rule compiler (ADR-024 §3,
-// #741; ADR-031 slo_burn_rate; #3229 step 2).
+// custom_alert_compile.go — the custom-alert rule compiler (ADR-105 §3,
+// #741; ADR-105 §11 slo_burn_rate; #3229 step 2).
 //
 // It compiles the entries the exporter judged (CustomAlertEntries) into ONE
 // vectorised rule set per shape (recipe_id), structured like the version-aware
@@ -11,12 +11,13 @@ package config
 //
 //	recording  custom:threshold:{id}   normalise the threshold side (version→default)
 //	recording  custom:metric:{id}      the recipe's metric side (not for absence / ==)
+//	recording  custom:present:{id}     absence: the clusters with a sample in the window
 //	recording  custom:{id}:{sev}:core  per-severity on(tenant) threshold join + maint suppress
 //	alert      Custom_{id}             metadata annotations, bilingual, {{ $labels.name }} title
 //
 // Invariants:
 //   - vectorised on(tenant) — no per-tenant fan-out (O(M))
-//   - per cluster (ADR-004 "one tenant in several clusters"): every metric-side
+//   - per cluster (ADR-401 "one tenant in several clusters"): every metric-side
 //     aggregation keeps `da_cluster` (clusterLabel) and every pairing of two
 //     metric-side operands matches on it, so two clusters of one tenant are
 //     neither merged nor paired with each other. Thresholds and maintenance
@@ -35,7 +36,8 @@ package config
 //   - absence self-scopes off custom:threshold:{id} (only declaring tenants have it)
 //   - every metric-side record keeps only the tenants that declared the shape
 //     (declaredOnly), so the recorded series grow with the declarations, not
-//     with every tenant that happens to emit the metric
+//     with every tenant that happens to emit the metric; custom:present is the
+//     exception (absenceKind.metricSide says why)
 //
 // Which entries exist, whether each is served, its recipe_id and severities
 // are the exporter's (CustomAlertEntries); this file only emits rule text.
@@ -53,7 +55,7 @@ import (
 
 // forecastMinSamples is the forecast cold-start data-sufficiency gate: a fresh
 // base series with too few samples in the lookback yields wild slopes, so
-// predict_linear is gated until at least this many exist (ADR-024 §Forecast).
+// predict_linear is gated until at least this many exist (ADR-105 §Forecast).
 const forecastMinSamples = 3
 
 // CustomAlertSemantics is the meaning level of the rules this compiler emits
@@ -220,7 +222,7 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 		}
 		recording = append(recording, rec...)
 		alerts = append(alerts, alr...)
-		// ADR-024 §8: a static lifecycle-info series per shape, so SRE can
+		// ADR-105 §8: a static lifecycle-info series per shape, so SRE can
 		// join recipe usage to recipe status for a tech-debt burn-down.
 		info = append(info, orderedMap{
 			{"record", "custom_recipe_info"},
@@ -256,7 +258,7 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 // mode=silent, straight from the exporter's user_threshold series, so it is
 // injected once regardless of shape count. Alertmanager uses it as an inhibit
 // SOURCE (equal:[tenant,name]) to suppress that recipe's notification while
-// Prometheus keeps evaluating it (ADR-001 sentinel+inhibit). It carries the
+// Prometheus keeps evaluating it (ADR-103 sentinel+inhibit). It carries the
 // static component="sentinel" routing discriminator so the platform's
 // sentinel-sinkhole route swallows it instead of notifying humans.
 func silentSentinel() orderedMap {
@@ -337,7 +339,7 @@ func normVersion(expr string) string {
 	return `label_replace(` + expr + `, "version", "default", "version", "^$")`
 }
 
-// clusterLabel is the platform's cluster identity (ADR-004 "one tenant in
+// clusterLabel is the platform's cluster identity (ADR-401 "one tenant in
 // several clusters"): the external label of the Prometheus a series came
 // through, present only where two clusters' series meet.
 const clusterLabel = "da_cluster"
@@ -345,7 +347,7 @@ const clusterLabel = "da_cluster"
 // gbSuffix is ", da_cluster, l1, l2": the cluster identity and the bounded
 // group_by dimensions, appended inside a by() label list so the metric-side
 // aggregation is per cluster and keeps each dimension (per-PVC disk fill: fire
-// if ANY PVC crosses; ADR-024 §Addendum). The threshold record and the
+// if ANY PVC crosses; ADR-105 §10). The threshold record and the
 // on()/group_left join keys are unchanged: the thresholds are one per tenant,
 // and the cluster and the extra dimensions ride the many side of the join to
 // the alert label.
@@ -361,13 +363,13 @@ func gbSuffix(gb []string) string {
 // absenceTenantWide is the declaration an absence core carries in the pack
 // (CustomAlertPack.Declarations): "the metric is missing" is asked of all the
 // tenant's clusters together — a tenant declares no clusters to expect it in,
-// so present in at least one cluster counts as present (ADR-004 §Contract item 6).
+// so present in at least one cluster counts as present (ADR-401 §Contract item 6).
 // The text is the form scripts/tools/lint/check_cluster_identity.py reads
 // (`# da_cluster: tenant-wide <kind> (<labels>) — <why>`), naming the one
 // grouping of the core that drops the cluster.
 const absenceTenantWide = "da_cluster: tenant-wide by-drops-cluster (tenant) — " +
 	"an absence recipe declares no clusters to expect the metric in, so present in " +
-	"at least one of the tenant's clusters counts as present (ADR-004 §Contract item 6)"
+	"at least one of the tenant's clusters counts as present (ADR-401 §Contract item 6)"
 
 // coreName is the per-severity core record of a shape.
 func coreName(id, sev string) string {
@@ -418,7 +420,7 @@ func withMatcher(sel, m string) string {
 
 // tenantRead is read(sel), the expression a recipe reads metric with, so that
 // its series carry `tenant`. For a namespace-keyed metric the series
-// without a `tenant` take it from `namespace` (ADR-006: infrastructure metrics
+// without a `tenant` take it from `namespace` (ADR-402: infrastructure metrics
 // are attributed one namespace, one tenant), and those that carry one keep it.
 // The derived side is the left operand of `or`, so it wins where both sides
 // yield the same labels: a series written with `tenant` until a scrape stopped
@@ -529,8 +531,12 @@ func declaredRows(id, metric string) string {
 // its name and expression, unfiltered, and history — the range another record
 // of the shape reads it over ("" when it is only read at the evaluation
 // instant), so declaredOnly keeps it recorded through that range.
+//
+// everyTenant: recorded for every tenant that has the metric, not only the
+// declaring ones (absence says why).
 type sideRecord struct {
 	name, expr, history string
+	everyTenant         bool
 }
 
 // declaredOnly is expr kept to the tenants that declared shape id. The core
@@ -615,7 +621,7 @@ func metricRecord(id string, sh customAlertShape, sel string) sideRecord {
 // per_instance_any forecast (forecastRecords).
 const forecastInstanceBase = "custom:fcinst:"
 
-// forecastRecords (ADR-024 §Forecast Recipe): a base record and
+// forecastRecords (ADR-105 §Forecast Recipe): a base record and
 // custom:metric:{id}, predict_linear over the base plus a cold-start gate.
 // The lookback is forecastLookbackSeconds, platform-derived (not
 // tenant-settable), and every duration is integer seconds so `[lookback]` is
@@ -682,7 +688,7 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]sideRecord, 
 }
 
 // sloTier is the contract's (long window, short window, bad-event factor) for
-// a severity (ADR-031 §2).
+// a severity (ADR-105 §11).
 func sloTier(sev string) (long, short string, factor int, err error) {
 	for _, t := range contract.SloBurnRate.Tiers {
 		if t.Severity == sev {
@@ -692,7 +698,7 @@ func sloTier(sev string) (long, short string, factor int, err error) {
 	return "", "", 0, fmt.Errorf("slo_burn_rate has no tier for severity %q", sev)
 }
 
-// sloBurnRecords (ADR-031 §2): the SLI error ratio per burn window and the
+// sloBurnRecords (ADR-105 §11): the SLI error ratio per burn window and the
 // absolute bad-event count per short window, each per cluster (numerator and
 // denominator alike, so a ratio is one cluster's own). No maintenance `unless`
 // — measurement is never suppressed (guardrail #4), only the core is.
@@ -747,8 +753,8 @@ const alertSourceTenant = "tenant"
 // threshold-exporter replicas briefly serve different metadata during a config
 // reload, so the identity flipped and `for:` restarted. `topk(1, …)`: any one
 // replica's copy is fine for display. Pinned to METADATA_QUERY in
-// scripts/tools/lint/check_leftouterjoin_enrichment.py by
-// tests/lint/test_check_leftouterjoin_enrichment.py — change both together.
+// scripts/tools/lint/check_metadata_annotations.py by
+// tests/lint/test_check_metadata_annotations.py — change both together.
 const metadataQuery = "topk(1, tenant_metadata_info{tenant=%q})"
 
 // metadataAnnotation is the canonical annotation template showing one
@@ -758,7 +764,7 @@ func metadataAnnotation(label string) string {
 		"{{ with index . 0 }}{{ .Labels." + label + " }}{{ end }}{{ end }}"
 }
 
-// sloCoreRecord (ADR-031 §2): the multi-window AND — long and short ratio
+// sloCoreRecord (ADR-105 §11): the multi-window AND — long and short ratio
 // above the exporter-resolved threshold, and the bad-event floor (min_events ×
 // the tier factor, a compile-time literal). Only the long-window gate carries
 // group_left(name, mode); `and on(tenant, da_cluster)` keeps left-hand labels
@@ -878,7 +884,11 @@ func emitShape(id string, sh customAlertShape, sevs []string) ([]any, []any) {
 			panic(err) // forecast: the horizon enum is single-unit; a contract bug
 		}
 		for _, r := range ms {
-			recording = append(recording, record(r.name, declaredOnly(r.expr, id, sh.Metric, r.history)))
+			expr := r.expr
+			if !r.everyTenant {
+				expr = declaredOnly(expr, id, sh.Metric, r.history)
+			}
+			recording = append(recording, record(r.name, expr))
 		}
 	}
 	for _, sev := range sevs {

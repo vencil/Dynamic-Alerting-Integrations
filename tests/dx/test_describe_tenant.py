@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for describe_tenant.py — every value is `da-guard effective`'s (ADR-036).
+"""Tests for describe_tenant.py — every value is `da-guard effective`'s (ADR-203).
 
 The tool reads no conf.d file with a YAML parser of its own (#2906): the
 effective config, the chain, the overlays and the hashes are Go's, and
@@ -1150,7 +1150,7 @@ class TestPlatformOverlayCLI:
         conf_d = self._tree(tmp_path, tm__yaml="tenants:\n  tm: {}\n---\nfoo: 1\n",
                             tb__yaml="tenants:\n  tb: [\n")
         res = self._run("--all", "--conf-d", str(conf_d))
-        # tm: a second document — dropped since ADR-036 step 6; tb does not
+        # tm: a second document — dropped since ADR-203 step 6; tb does not
         # parse: both refuse the run, both named, no traceback (#3206).
         assert go_refused(conf_d) == ["tb.yaml", "tm.yaml"]
         assert_refused(res.returncode, res.stderr, ["tb.yaml", "tm.yaml"])
@@ -1494,22 +1494,22 @@ DEFAULTS_SHAPES = {
 # 10df64d4… / 409d2d72…). A carrier the exporter drops withholds the layer
 # too, so those rows keep dc8202df….
 DEFAULTS_DOCUMENTS = {
-    'control': ('defaults:\n  mysql_connections: 80\n', 'c7859d3a783e2f95'),
+    'control': ('defaults:\n  mysql_connections: 80\n', 'e9a7015e28bf57dd'),
     # The multi-document rows, and the `!!binary` one below, hashed the first
-    # document (664e2553…) until ADR-036 step 6 (#3206): parse-tree refuses
+    # document (664e2553…) until ADR-203 step 6 (#3206): parse-tree refuses
     # them (multiple_documents, tag_not_allowed), the exporter drops the
     # carrier, and the hash is the empty defaults' (dc8202df…).
     'multi-doc': ('defaults:\n  mysql_connections: 80\n---\ndefaults:\n  mysql_connections: 90\n', 'dc8202dfc4683b17'),
     'multi-doc-later-unparseable': ('defaults:\n  mysql_connections: 80\n---\n: : [\n', 'dc8202dfc4683b17'),
     'multi-doc-later-bad-shape': ('defaults:\n  mysql_connections: 80\n---\ndefaults: [1]\n', 'dc8202dfc4683b17'),
     'multi-doc-empty-first': ('---\n---\ndefaults:\n  mysql_connections: 80\n', 'dc8202dfc4683b17'),
-    'defaults-null': ('defaults: ~\n', '2131172953a442b4'),
-    'defaults-null-with-sibling': ('defaults: ~\nmysql_connections: 80\n', 'c7859d3a783e2f95'),
+    'defaults-null': ('defaults: ~\n', '0b1d4568787b48a8'),
+    'defaults-null-with-sibling': ('defaults: ~\nmysql_connections: 80\n', 'e9a7015e28bf57dd'),
     # #3250: a threshold YAML types as a bool is its text in the merge (the
     # exporter reads the text and refuses it), so the two spellings, one
     # hash before, are two now.
-    'tagged-bool-true': ('defaults:\n  mysql_connections: 80\n  x: !!bool TRUE\n', 'd09865441f5bdc8b'),
-    'tagged-bool-quoted': ('defaults:\n  mysql_connections: 80\n  x: !!bool "true"\n', 'd6283160b783fcee'),
+    'tagged-bool-true': ('defaults:\n  mysql_connections: 80\n  x: !!bool TRUE\n', 'bfbe8cb57f01b84a'),
+    'tagged-bool-quoted': ('defaults:\n  mysql_connections: 80\n  x: !!bool "true"\n', '1d0c4bfcbf754044'),
     'tagged-binary-block': ('defaults:\n  mysql_connections: 80\n  x: !!binary |\n    aGVs\n    bG8=\n', 'dc8202dfc4683b17'),
 }
 NOT_A_MAPPING = {'list': '- 1\n- 2\n', 'scalar': 'hello\n', 'false': 'false\n'}
@@ -1628,7 +1628,7 @@ class TestShowsGoValuesVerbatim:
     def test_a_subdirectory_defaults_not_a_mapping_is_served_as_go_serves_it(self, tmp_path):
         """In a sub-directory the exporter serves `defaults: [1]` beside
         `mysql_connections: 81` (both planes take the whole document;
-        merged_hash 7aad7bd6… since #4719 armed kafka_under_replicated_partitions and mongodb_replication_lag; 15be108b… since #4093 armed db2_storage_path_used_percent; 6994983e… since #1320 armed the two DB2 % keys; c94eb444… since it armed oracle_process_usage_percent; d4033b70… before that, cef3dbb6… before the built-in layer, #3832). This tool used to refuse it (rc 2, "an
+        merged_hash 1c0a51ef… since #5089 armed blackbox_cert_expiry_days; 8e9f30b7… since #5089 armed volume_usage_percent and quota_usage_percent; 7aad7bd6… since #4719 armed kafka_under_replicated_partitions and mongodb_replication_lag; 15be108b… since #4093 armed db2_storage_path_used_percent; 6994983e… since #1320 armed the two DB2 % keys; c94eb444… since it armed oracle_process_usage_percent; d4033b70… before that, cef3dbb6… before the built-in layer, #3832). This tool used to refuse it (rc 2, "an
         unsupported shape"); it now shows Go's answer."""
         conf_d = _write(tmp_path, {"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
                                    "team/_defaults.yaml": "defaults: [1]\nmysql_connections: 81\n",
@@ -1638,12 +1638,12 @@ class TestShowsGoValuesVerbatim:
         assert res.returncode == 0, res.stderr
         out = json.loads(res.stdout)
         assert out["effective_config"]["mysql_connections"] == 81
-        assert out["merged_hash"].startswith("7aad7bd6"), out["merged_hash"]
+        assert out["merged_hash"].startswith("1c0a51ef"), out["merged_hash"]
 
     @pytest.mark.parametrize("files", [
         {"_defaults.yaml": _DEFAULTS, "t1.yaml": "tenants:\n  t1:\n    _x:\n      at: 2026-12-31T10:20:30+08:00\n"},
         {"_defaults.yaml": "defaults:\n  _x:\n    2026-12-31: v\n", "t1.yaml": "tenants:\n  t1: {}\n"},
-        # A `!!binary` value was a row: since ADR-036 step 6 (#3206) the
+        # A `!!binary` value was a row: since ADR-203 step 6 (#3206) the
         # exporter drops such a file (parse-tree's tag_not_allowed).
         {"_defaults.yaml": _DEFAULTS, "t1.yaml": "tenants:\n  t1:\n    a: .inf\n    b: .nan\n"},
     ], ids=["datetime", "date-key", "non-finite"])
@@ -1764,7 +1764,7 @@ class TestTreesGoDoesNotResolve:
 
     def test_multi_document_what_if_is_a_draft_the_exporter_drops(self, tmp_path):
         """The draft is read as the exporter reads that path. It used to be its
-        first document; since ADR-036 step 6 (#3206) a second document makes
+        first document; since ADR-203 step 6 (#3206) a second document makes
         parse-tree refuse it, so the run says the exporter would skip it."""
         conf_d = _write(tmp_path, {"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
                                    "tx.yaml": 'tenants:\n  tx:\n    redis_memory: "50"\n'})
@@ -1777,7 +1777,7 @@ class TestTreesGoDoesNotResolve:
 
 
 class TestNoPythonYamlReadOfConfD:
-    """ADR-036 tool closure (#2906): one run reads conf.d one way. Every
+    """ADR-203 tool closure (#2906): one run reads conf.d one way. Every
     mode runs in-process here with PyYAML's parsers made to fail — the pure
     one (every Loader builds a `yaml.reader.Reader`) and libyaml's
     (`CParser`): any YAML parse in the run, of a conf.d file or anything

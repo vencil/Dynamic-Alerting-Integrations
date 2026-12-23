@@ -40,13 +40,19 @@ lang: zh
 | MariaDBRecentRestart | info | 靜音 | 運行時間僅 {{ $value }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_uptime |
 | MariaDBHighSlowQueries | warning | 靜音 | [tier] {{ $labels.tenant }}：慢查詢率升高  | 檢查慢查詢日誌，找出優化候選；考慮調整相關參數 | tenant:mysql_slow_queries:rate5m |
 | MariaDBHighAbortedConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：中止連線率升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_aborted_connections:rate5m |
+| MariaDBGaleraNodeNotReady | warning | 靜音 | [tier] {{ $labels.tenant }}：Galera 節點拒絕查詢  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_wsrep_ready |
+| MariaDBGaleraClusterNotReady | critical | 照常觸發 | [tier] {{ $labels.tenant }}：所有 Galera 節點都拒絕查詢  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_wsrep_ready |
+| MariaDBOpenFilesNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：開啟檔案數接近 open_files_limit  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_open_files_usage:ratio |
+| MariaDBPreparedStatementsNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：prepared statement 數接近 max_prepared_stmt_count  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_prepared_statement_usage:ratio |
+| MariaDBHighInnoDBLogWaits | warning | 靜音 | [tier] {{ $labels.tenant }}：交易在等 InnoDB log buffer  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_innodb_log_waits:rate5m |
+| MariaDBHighHistoryListLength | warning | 靜音 | [tier] {{ $labels.tenant }}：InnoDB purge 跟不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_innodb_history_list_length:max |
 | MariaDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
 
 ## PostgreSQL Rule Pack
 
-> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster`。
+> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster --collector.database_wraparound`。
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
@@ -58,6 +64,14 @@ lang: zh
 | PostgreSQLHighDeadlocks | warning | 靜音 | [tier] {{ $labels.tenant }}：偵測到死鎖  | 分析死鎖查詢日誌、調整應用邏輯減少衝突；考慮增加鎖定超時時間 | tenant:pg_deadlocks:increase5m |
 | PostgreSQLHighRollbackRatio | warning | 靜音 | [tier] {{ $labels.tenant }}：回滾比率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_rollback_ratio:rate5m |
 | PostgreSQLRecentRestart | info | 靜音 | PostgreSQL 運行時間僅 {{ $value \| printf "%.0f" }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_postmaster_start_time_seconds |
+| PostgreSQLRoleChanged | warning | 靜音 | [tier] {{ $labels.tenant }}：有 PostgreSQL 換了角色  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_replication_is_replica |
+| PostgreSQLStandbyDisconnected | critical | 靜音 | [tier] {{ $labels.tenant }}：standby 與 primary 斷線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_connected_standbys:count |
+| PostgreSQLUnusedReplicationSlot | warning | 靜音 | [tier] {{ $labels.tenant }}：沒人用的 replication slot 會讓 WAL 一直保留到磁碟滿  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_replication_slots_active |
+| PostgreSQLHighLockUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：持有的鎖很多  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_lock_usage:ratio |
+| PostgreSQLLongRunningTransaction | warning | 靜音 | [tier] {{ $labels.tenant }}：有交易一直開著  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_long_transaction_seconds:max |
+| PostgreSQLXIDWraparound | warning | 靜音 | [tier] {{ $labels.tenant }}：交易 ID 即將用完  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_xid_age:ratio |
+| PostgreSQLXIDWraparoundCritical | critical | 照常觸發 | [tier] {{ $labels.tenant }}：交易 ID 即將用完  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_xid_age:ratio |
+| PostgreSQLThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
 
@@ -80,6 +94,11 @@ lang: zh
 | RedisRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 在 maxclients 拒絕了連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_rejected_connections:increase5m |
 | RedisOOMRejectingWrites | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 對寫入回 OOM  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_oom_errors:increase5m |
 | RedisLowHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}: 快取命中率過低  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_keyspace_hit_ratio:avg |
+| RedisMasterLinkDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}：Redis 複本連不到 master  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_master_link_up |
+| RedisClusterNotOk | critical | 照常觸發 | [tier] {{ $labels.tenant }}：有 hash slot 沒有節點服務  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | redis_cluster_state |
+| RedisClusterNodeNotOk | warning | 靜音 | [tier] {{ $labels.tenant }}：有 Redis 節點看不到可用的叢集  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | redis_cluster_state |
+| RedisPersistenceFailing | critical | 照常觸發 | [tier] {{ $labels.tenant }}：RDB 或 AOF 寫入失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | redis_rdb_last_bgsave_status |
+| RedisAOFRewriteFailing | warning | 靜音 | [tier] {{ $labels.tenant }}：AOF 重寫失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | redis_aof_last_bgrewrite_status |
 | RedisThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -98,8 +117,10 @@ lang: zh
 | MongoDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
 | MongoDBReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB secondary 嚴重落後 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
 | MongoDBHighOperations | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 作業率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_opcounters:rate5m |
-| MongoDBHighPageFaults | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB Page Fault 率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_page_faults:rate5m |
 | MongoDBConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線池接近飽和  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_connection_usage:ratio |
+| MongoDBMemberUnhealthy | warning | 靜音 | [tier] {{ $labels.tenant }}：有 replica set 成員連不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_health |
+| MongoDBElection | warning | 靜音 | [tier] {{ $labels.tenant }}：replica set 重新選出 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_term |
+| MongoDBOplogWindowShort | critical | 靜音 | [tier] {{ $labels.tenant }}：有成員落後超過 oplog 保留時間的一半  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_oplog_lag:by_replicaset |
 | MongoDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -121,6 +142,11 @@ lang: zh
 | ElasticsearchUnassignedShards | warning | 靜音 | [tier] {{ $labels.tenant }}: Elasticsearch 未分配分片  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_unassigned_shards:count |
 | ElasticsearchPendingTasks | warning | 靜音 | [tier] {{ $labels.tenant }}: Elasticsearch 待處理叢集工作  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_pending_tasks:max |
 | ElasticsearchPendingTasksCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Elasticsearch master 工作嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_pending_tasks:max |
+| ElasticsearchDown | warning | 靜音 | [tier] {{ $labels.tenant }}：exporter {{ $labels.instance }} 後面的 Elasticsearch 沒有回應，或有回應但沒有選出 master  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | elasticsearch_scrape_success |
+| ElasticsearchAllDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}：Elasticsearch 沒有回應，或有回應但沒有選出 master  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | elasticsearch_scrape_success |
+| ElasticsearchDataNodeLost | warning | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch data node 變少了  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | elasticsearch_cluster_health_number_of_data_nodes |
+| ElasticsearchThreadPoolRejections | warning | 靜音 | [tier] {{ $labels.tenant }}：Elasticsearch 拒絕搜尋或寫入  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_thread_pool_rejections:increase5m |
+| ElasticsearchCircuitBreakerTripped | warning | 靜音 | [tier] {{ $labels.tenant }}：為了保護 heap 而拒絕請求  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:es_breakers_tripped:increase5m |
 | ElasticsearchThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -179,6 +205,12 @@ lang: zh
 | ClickHouseHighFailedQueryRate | warning | 靜音 | 查詢失敗率：{{ $value \| printf "%.1f" }} 次查詢/秒 | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_failed_queries:rate5m |
 | ClickHouseRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 拒絕了連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_connections:increase5m |
 | ClickHouseRejectedInserts | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 以 Too many parts 拒絕了 INSERT  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_inserts:increase5m |
+| ClickHouseHighDiskUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 磁碟快滿  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_disk_usage_percent:max |
+| ClickHouseHighDiskUsageCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 磁碟即將用盡  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_disk_usage_percent:max |
+| ClickHouseReadonlyReplica | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫資料表拒絕 INSERT  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_readonly_replica:max |
+| ClickHouseKeeperErrors | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 與 Keeper／ZooKeeper 的通訊持續失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_keeper_errors:increase5m |
+| ClickHouseDelayedInserts | warning | 靜音 | [tier] {{ $labels.tenant }}：part 過多，INSERT 被延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_delayed_inserts:increase5m |
+| ClickHouseReplicatedDataLoss | critical | 照常觸發 | [tier] {{ $labels.tenant }}：有 data part 已不在任何複本上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_replicated_data_loss:increase5m |
 | ClickHouseThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -189,11 +221,13 @@ lang: zh
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
-| KafkaHighConsumerLag | warning | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_consumer_lag:max |
-| KafkaHighConsumerLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_consumer_lag:max |
+| KafkaHighConsumerLag | warning | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_consumergroup:kafka_consumer_lag:max |
+| KafkaHighConsumerLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_consumergroup:kafka_consumer_lag:max |
 | KafkaUnderReplicatedPartitions | warning | 靜音 | [tier] {{ $labels.tenant }}: 複製不足分割區  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_under_replicated_partitions:sum |
 | KafkaUnderReplicatedPartitionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 複製不足情況嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_under_replicated_partitions:sum |
 | KafkaLowBrokerCount | warning | 靜音 | [tier] {{ $labels.tenant }}: broker 數量低於最小值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_broker_count:max |
+| KafkaOfflinePartitions | critical | 靜音 | [tier] {{ $labels.tenant }}：沒有 leader 的 partition 無法讀寫  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_offline_partitions:sum |
+| KafkaConsumerLagGrowing | warning | 靜音 | [tier] {{ $labels.tenant }}：consumer group {{ $labels.consumergroup }} 跟不上生產者  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_consumergroup_topic:kafka_consumer_behind_seconds:max |
 | KafkaThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -215,6 +249,8 @@ lang: zh
 | RabbitMQHighUnackedMessagesCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQMemoryAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體告警  | 釋放記憶體（消化佇列、增加 consumer）或調高 vm_memory_high_watermark；watermark 為 0 時本來就會擋住所有 publisher | tenant:rabbitmq_memory_alarm:max |
 | RabbitMQDiskAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 磁碟告警  | 釋放該節點的磁碟空間（清除或搬移資料、擴充磁碟）；調低 disk_free_limit 只會縮小磁碟寫滿前的安全邊際 | tenant:rabbitmq_disk_alarm:max |
+| RabbitMQPeerUnreachable | critical | 靜音 | [tier] {{ $labels.tenant }}：有 RabbitMQ 叢集成員停止，或被網路分裂隔開  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unreachable_peers:max |
+| RabbitMQFileDescriptorsNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：到上限後 RabbitMQ 不再接受新連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_fd_usage:ratio |
 | RabbitMQThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -233,6 +269,9 @@ lang: zh
 | JVMMemoryPressureCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 heap 記憶體壓力  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_memory_used:percent |
 | JVMThreadPoolExhaustion | warning | 靜音 | [tier] {{ $labels.tenant }}：thread pool 飽和  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_threads:current |
 | JVMThreadPoolExhaustionCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 thread 耗盡  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_threads:current |
+| JVMThreadsDeadlocked | warning | 靜音 | [tier] {{ $labels.tenant }}：死結的執行緒不會自己恢復  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_threads_deadlocked:max |
+| JVMNonHeapNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：metaspace、class space 或 code cache 快滿  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_nonheap_used:percent |
+| JVMFileDescriptorsNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：到上限後應用程式開不了檔案或連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:jvm_fd_usage:ratio |
 | JVMThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
@@ -249,7 +288,24 @@ lang: zh
 | NginxRequestRateSpikeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 request 速率  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_requests:rate5m |
 | NginxConnectionBacklog | warning | 靜音 | [tier] {{ $labels.tenant }}：連線積壓正在累積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
 | NginxConnectionBacklogCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重連線積壓  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
+| NginxDown | warning | 靜音 | [tier] {{ $labels.tenant }}：有 Nginx 實例的狀態頁沒有回應  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | nginx_up |
+| NginxAllDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}：所有 Nginx 實例都停了  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | nginx_up |
 | NginxThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+
+---
+
+## Blackbox Rule Pack
+
+> 本 pack 的告警以 `prometheus/blackbox_exporter` v0.30.0 的實際輸出核對過。
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| BlackboxProbeFailed | critical | 照常觸發 | [tier] {{ $labels.tenant }}：端點 {{ $labels.instance }} 探測失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_success:avg5m |
+| BlackboxCertExpirySoon | warning | 靜音 | [tier] {{ $labels.tenant }}：{{ $labels.instance }} 的憑證即將到期  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_cert_remaining_days:min |
+| BlackboxCertExpiryCritical | critical | 照常觸發 | [tier] {{ $labels.tenant }}：{{ $labels.instance }} 的憑證 3 天內到期  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_cert_remaining_days:min |
+| BlackboxSlowProbe | warning | 靜音 | [tier] {{ $labels.tenant }}：端點 {{ $labels.instance }} 回應慢  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_duration_seconds:avg5m |
+| BlackboxSlowProbeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：端點 {{ $labels.instance }} 回應慢  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant_instance:probe_duration_seconds:avg5m |
+| BlackboxThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
 
@@ -275,6 +331,15 @@ lang: zh
 | NodeNotReady | warning | 靜音 | [tier] {{ $labels.tenant }}: 節點 {{ $labels.node }} NotReady  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:node_not_ready:core |
 | NodeReadinessFlapping | warning | 靜音 | [tier] {{ $labels.tenant }}: 節點 {{ $labels.node }} 就緒狀態反覆變動（15 分鐘內超過 2 次） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:node_readiness_flapping:core |
 | TenantHAReplicasDegraded | warning | 靜音 | [tier] {{ $labels.tenant }}: HA 工作負載（≥2）就緒副本數 < 期望數  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:ha_replicas_degraded:by_kind |
+| PodNotReady | warning | 靜音 | [tier] {{ $labels.tenant }}：Pod 超過 15 分鐘沒有就緒  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:pod_not_ready:by_pod |
+| ContainerStuckWaiting | warning | 靜音 | [tier] {{ $labels.tenant }}：容器無法啟動  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:container_stuck_waiting:by_container |
+| WorkloadRolloutStuck | warning | 靜音 | [tier] {{ $labels.tenant }}：更新沒有進展  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:rollout_stuck:by_workload |
+| TenantJobFailed | warning | 靜音 | [tier] {{ $labels.tenant }}：Job 失敗，或 CronJob 最近一次執行失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:job_failed:by_job |
+| HorizontalAutoscalerAtMax | warning | 靜音 | [tier] {{ $labels.tenant }}：負載可能超過 maxReplicas 的承受範圍  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:hpa_at_max:by_hpa |
+| PersistentVolumeClaimPending | warning | 靜音 | [tier] {{ $labels.tenant }}：使用中的 PVC 沒有磁碟區  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:pvc_pending:by_claim |
+| ResourceQuotaNearLimit | warning | 靜音 | [tier] {{ $labels.tenant }}：到上限後新的 Pod 會被拒絕  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:quota_usage_percent:max |
+| PersistentVolumeFilling | warning | 靜音 | [tier] {{ $labels.tenant }}：磁碟區的空間或 inode 快用完  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:volume_usage_percent:max |
+| PersistentVolumeFillingCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：磁碟區的空間或 inode 即將用盡  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:volume_usage_percent:max |
 
 ---
 

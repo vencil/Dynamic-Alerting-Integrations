@@ -1,6 +1,6 @@
 """The sticky-comment report workflows: one run per PR, stamped comments.
 
-#1518. `config-diff-advisory.yml` (the ADR-037 advisory run) and
+#1518. `config-diff-advisory.yml` (the ADR-204 advisory run) and
 `guard-defaults-impact.yml` each edit ONE sticky PR comment in place
 (`blast-radius.yml` was one until #3230 retired it, `config-diff.yaml` until
 #3258).

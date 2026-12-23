@@ -141,7 +141,7 @@ def test_acknowledged_direct_is_explicit_and_carries_no_forge_wiring():
     assert res.returncode == 0, res.stderr
     cs = _containers(res.stdout)
     assert "git-clone" not in cs  # no gitRepoUrl
-    # ADR-036 §12: settings with a TA_* variable are env, not args.
+    # ADR-203 §12: settings with a TA_* variable are env, not args.
     args = cs["tenant-api"].get("args") or []
     assert not [a for a in args if a.startswith(("--write-mode", "--github-", "--gitlab-", "--git-base-branch"))]
     env = _env(cs["tenant-api"])
@@ -160,7 +160,7 @@ def test_pr_mode_is_wired_end_to_end(args, mode, flags, token_env, user):
     res = _render(*args)
     assert res.returncode == 0, res.stderr
     cs = _containers(res.stdout)
-    # ADR-036 §12: the forge settings are TA_* env, not args.
+    # ADR-203 §12: the forge settings are TA_* env, not args.
     env = _env(cs["tenant-api"])
     assert env["TA_WRITE_MODE"]["value"] == mode
     assert env["TA_GIT_BASE_BRANCH"]["value"] == "main"

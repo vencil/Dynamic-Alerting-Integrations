@@ -48,9 +48,17 @@ groups:
   - name: kafka-normalization
     interval: 15s
     rules:
-      # Consumer lag: maximum lag across all consumer groups
+      # Consumer lag per consumer group: the group's topic with the most. The
+      # alerts read this, so a second group that falls behind is announced
+      # although the first is already firing (#5089) — except a warning while
+      # another group is critical: severity dedup works per tenant.
+      - record: tenant_consumergroup:kafka_consumer_lag:max
+        expr: max by(tenant, da_cluster, consumergroup) (kafka_consumergroup_lag_sum)
+
+      # Consumer lag: maximum lag across all consumer groups. No alert reads
+      # it: threshold-recommend and backtest want one series per tenant.
       - record: tenant:kafka_consumer_lag:max
-        expr: max by(tenant, da_cluster) (kafka_consumergroup_lag_sum)
+        expr: max by(tenant, da_cluster) (tenant_consumergroup:kafka_consumer_lag:max)
 
       # Under-replicated partitions: number of partitions without all in-sync replicas.
       # The source metric is a per-partition 0/1 flag ("1 if Topic/Partition is
@@ -76,6 +84,44 @@ groups:
       # Total broker count in cluster
       - record: tenant:kafka_broker_count:max
         expr: max by(tenant, da_cluster) (kafka_brokers)
+
+      # Partitions without a leader. The exporter serves no leader series for
+      # such a partition (measured on v1.11.0: the broker holding it stopped), so
+      # they are what is missing from the topic's partition count. Per exporter
+      # first: two clusters of a tenant both have __consumer_offsets.
+      - record: tenant:kafka_offline_partitions:sum
+        expr: |
+          max by(tenant, da_cluster) (
+            sum by(tenant, da_cluster, instance, pod) (
+              max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions)
+              - (
+                count by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partition_leader)
+                or
+                0 * max by(tenant, topic, da_cluster, instance, pod) (kafka_topic_partitions)
+              )
+            )
+          )
+
+      # How long the topic took to receive as many messages as the group has yet to
+      # read: its lag in seconds, whatever the size of the topic.
+      # At least one message an hour, so an idle topic gives a number and not +Inf
+      # or NaN.
+      - record: tenant_consumergroup_topic:kafka_consumer_behind_seconds:max
+        expr: |
+          max by(tenant, da_cluster, consumergroup, topic) (
+            kafka_consumergroup_lag_sum
+            / on(tenant, topic, da_cluster, instance, pod) group_left
+            clamp_min(
+              sum by(tenant, topic, da_cluster, instance, pod) (rate(kafka_topic_partition_current_offset[1h])),
+              1 / 3600
+            )
+          )
+
+      # Per topic, for KafkaConsumerLagGrowing: a group's largest lag may be on
+      # another topic than the one it is stuck on.
+      - record: tenant_consumergroup_topic:kafka_consumer_lag:max
+        expr: |
+          max by(tenant, da_cluster, consumergroup, topic) (kafka_consumergroup_lag_sum)
 
   # -------------------------------------------------------
   # Threshold normalization: Kafka
@@ -106,7 +152,7 @@ groups:
       - alert: KafkaHighConsumerLag
         expr: |
           (
-            tenant:kafka_consumer_lag:max
+            tenant_consumergroup:kafka_consumer_lag:max
             > on(tenant) group_left
             tenant:alert_threshold:kafka_consumer_lag
           )
@@ -120,8 +166,8 @@ groups:
           metric_group: "kafka_consumer_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "High Kafka consumer lag on {{ $labels.tenant }}"
-          summary_zh: "{{ $labels.tenant }} 的 Kafka 消費者延遲過高"
+          summary: "High Kafka consumer lag on {{ $labels.tenant }} (group {{ $labels.consumergroup }})"
+          summary_zh: "{{ $labels.tenant }} 的 Kafka 消費者延遲過高（group {{ $labels.consumergroup }}）"
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: consumer lag elevated — consumer capacity review"
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: 消費者延遲提升 — 請檢查消費者容量"
           description: "Consumer lag: {{ $value | printf \"%.0f\" }} (warning threshold exceeded)"
@@ -134,7 +180,7 @@ groups:
       - alert: KafkaHighConsumerLagCritical
         expr: |
           (
-            tenant:kafka_consumer_lag:max
+            tenant_consumergroup:kafka_consumer_lag:max
             > on(tenant) group_left
             tenant:alert_threshold:kafka_consumer_lag_critical
           )
@@ -148,8 +194,8 @@ groups:
           metric_group: "kafka_consumer_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "Critical Kafka consumer lag on {{ $labels.tenant }}"
-          summary_zh: "{{ $labels.tenant }} 的 Kafka 消費者延遲嚴重"
+          summary: "Critical Kafka consumer lag on {{ $labels.tenant }} (group {{ $labels.consumergroup }})"
+          summary_zh: "{{ $labels.tenant }} 的 Kafka 消費者延遲嚴重（group {{ $labels.consumergroup }}）"
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: critical consumer lag — immediate consumer scaling needed"
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: 消費者延遲嚴重 — 需要立即擴展消費者"
           description: "Consumer lag: {{ $value | printf \"%.0f\" }} (critical threshold exceeded)"
@@ -242,6 +288,63 @@ groups:
           description: "Active brokers: {{ $value | printf \"%.0f\" }} (below minimum threshold)"
           description_zh: "活躍的 broker: {{ $value | printf \"%.0f\" }} (低於最小閾值)"
 
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: KafkaOfflinePartitions
+        expr: |
+          tenant:kafka_offline_partitions:sum > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 3m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Kafka partitions have no leader on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 有 Kafka partition 沒有 leader"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: partitions without a leader accept no reads or writes — bring back the brokers that hold their replicas"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：沒有 leader 的 partition 無法讀寫 — 請恢復持有這些複本的 broker"
+          description: "{{ $value | printf \"%.0f\" }} partitions have no leader: no replica in sync is on a running broker"
+          description_zh: "{{ $value | printf \"%.0f\" }} 個 partition 沒有 leader：沒有任何同步中的複本在運作中的 broker 上"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Behind in time, not in messages, so one number fits every topic: a lag that
+      # grows with the traffic of a group that keeps up stays a few seconds. Behind
+      # for the whole hour, so a group that commits every 45 minutes or drains a
+      # burst stays silent. Only for a group with members: a batch job that is not
+      # running grows a lag it will read on its next run.
+      # Known limit: kafka_exporter names no cluster, so of two clusters of a tenant
+      # with the same group and topic names only the larger lag is seen.
+      - alert: KafkaConsumerLagGrowing
+        expr: |
+          max by(tenant, da_cluster, consumergroup) (
+            tenant_consumergroup_topic:kafka_consumer_behind_seconds:max
+            and
+            min_over_time(tenant_consumergroup_topic:kafka_consumer_behind_seconds:max[1h]) > 900
+            and
+            tenant_consumergroup_topic:kafka_consumer_lag:max > tenant_consumergroup_topic:kafka_consumer_lag:max offset 1h
+          )
+          and on(tenant, da_cluster, consumergroup)
+          max by(tenant, da_cluster, consumergroup) (kafka_consumergroup_members) > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Consumer group {{ $labels.consumergroup }} falls further behind on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 consumer group {{ $labels.consumergroup }} 越落越後面"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: consumer group {{ $labels.consumergroup }} does not keep up — add consumers or look for a stuck one"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：consumer group {{ $labels.consumergroup }} 跟不上生產者 — 請增加 consumer，或檢查有沒有卡住的"
+          description: "About {{ $value | humanizeDuration }} behind the producers on one topic, and not caught up once in the last hour. Ends once the lag is no larger than an hour before: up to an hour after it stops growing, also when the producers stop"
+          description_zh: "在某個 topic 上落後生產者約 {{ $value | humanizeDuration }}，過去一小時內從未追上。落後量不再高於一小時前時告警才結束，所以停止增加後最多還會響一小時，生產者停止時也一樣"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

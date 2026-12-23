@@ -1,6 +1,6 @@
 package keyverdict
 
-// blocks.go — what the gates refuse (ADR-038 §4, §6, §7): the
+// blocks.go — what the gates refuse (ADR-205 §4, §6, §7): the
 // one place that says which severity blocks, which keys a whole-tree gate
 // refuses, and when a write makes something new. validate-config, the route
 // generator's `--validate` (through `da-guard key-verdict`'s `blocks`) and

@@ -143,7 +143,7 @@ relabel_configs:
 
 > **⚠️ 重要**：`tenant` 標籤的值必須與 `threshold-exporter` ConfigMap 中的 tenant 名稱完全一致（例如 `db-a`、`db-b`）。請用 `scaffold_tenant.py` 產生的名稱作為基準。
 
-> **叢集身分 `da_cluster`**：出貨的規則逐（租戶，叢集）計算（[ADR-004](../adr/004-federation-central-exporter-first.md)）。在這台 Prometheus 的 `global.external_labels` 設一行即可，抓取 job 不必寫（唯一的例外在這段最後：中央 Prometheus 自己也直接抓租戶 exporter 時）：
+> **叢集身分 `da_cluster`**：出貨的規則逐（租戶，叢集）計算（[ADR-401](../adr/401-multi-cluster-deployment.md)）。在這台 Prometheus 的 `global.external_labels` 設一行即可，抓取 job 不必寫（唯一的例外在這段最後：中央 Prometheus 自己也直接抓租戶 exporter 時）：
 >
 > ```yaml
 > global:
@@ -151,7 +151,7 @@ relabel_configs:
 >     da_cluster: cluster-a   # 這個叢集的 ID；單一叢集也要設，值固定即可
 > ```
 >
-> prometheus-operator 寫在 Prometheus CR 的 `spec.externalLabels`。Prometheus 會把 external label 加在送往 Alertmanager 的告警、`/federate` 與 remote write 上，所以告警與中央 Prometheus 都分得出叢集。上線後用 `da-tools byo-check prometheus --prometheus <url>`（或 `da-tools federation-check edge --prometheus <url>`）檢查這一行有沒有設：兩者都讀實際那台 Prometheus 載入的設定，`external_labels.da_cluster` 沒有值就失敗。租戶若要逐叢集宣告預期的 exporter（`_expected_exporters: [mariadb@cluster-a, mariadb@cluster-b]`），`@` 後面寫的就是這個值；逐叢集的缺席判定在收了各叢集資料的中央 Prometheus 上才成立（[ADR-004](../adr/004-federation-central-exporter-first.md) 的已知限制）。中央 Prometheus 若**同時**自己直接抓租戶 exporter，`global.external_labels.da_cluster` 不會加在它本地抓到的序列上（external label 只在資料送出去時才加），要在那個抓取 job 上自己寫 `da_cluster`（`static_configs` 的 `labels` 或 `relabel_configs`）；否則那份沒有 `da_cluster` 的存在序列會讓該租戶這一種所宣告的每個叢集都算存在，缺席的叢集不會告警。只經 federation 收資料的部署不用改，沿用邊緣叢集的 external label。
+> prometheus-operator 寫在 Prometheus CR 的 `spec.externalLabels`。Prometheus 會把 external label 加在送往 Alertmanager 的告警、`/federate` 與 remote write 上，所以告警與中央 Prometheus 都分得出叢集。上線後用 `da-tools byo-check prometheus --prometheus <url>`（或 `da-tools federation-check edge --prometheus <url>`）檢查這一行有沒有設：兩者都讀實際那台 Prometheus 載入的設定，`external_labels.da_cluster` 沒有值就失敗。租戶若要逐叢集宣告預期的 exporter（`_expected_exporters: [mariadb@cluster-a, mariadb@cluster-b]`），`@` 後面寫的就是這個值；逐叢集的缺席判定在收了各叢集資料的中央 Prometheus 上才成立（[ADR-401](../adr/401-multi-cluster-deployment.md) 的已知限制）。中央 Prometheus 若**同時**自己直接抓租戶 exporter，`global.external_labels.da_cluster` 不會加在它本地抓到的序列上（external label 只在資料送出去時才加），要在那個抓取 job 上自己寫 `da_cluster`（`static_configs` 的 `labels` 或 `relabel_configs`）；否則那份沒有 `da_cluster` 的存在序列會讓該租戶這一種所宣告的每個叢集都算存在，缺席的叢集不會告警。只經 federation 收資料的部署不用改，沿用邊緣叢集的 external label。
 
 ### 驗證
 
@@ -176,9 +176,9 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=up{tenant!=""}' \
   ```
 
 - **共享 Namespace（一個 Namespace → 多個 Tenant，各有自己的 exporter）**：使用方案 B 的 Service label/annotation 區分 tenant。
-- **一個資料庫實例 → 多個 Tenant（1:N）**：目前不支援，規劃中（[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)）。在那之前於抓取時自己寫 `metric_relabel_configs`，見 [ADR-006](../adr/006-tenant-mapping-topologies.md)。
+- **一個資料庫實例 → 多個 Tenant（1:N）**：目前不支援，規劃中（[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)）。在那之前於抓取時自己寫 `metric_relabel_configs`，見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 
-**關鍵約束**：無論映射方式如何，`tenant` 標籤值必須與 `threshold-exporter` ConfigMap 中的 tenant key 精確匹配。詳見[設計文件 §2.3](../design/config-driven.md#23-tenant-namespace-映射模式-tenant-namespace-mapping)與 [ADR-006](../adr/006-tenant-mapping-topologies.md)。
+**關鍵約束**：無論映射方式如何，`tenant` 標籤值必須與 `threshold-exporter` ConfigMap 中的 tenant key 精確匹配。詳見[設計文件 §2.3](../design/config-driven.md#23-tenant-namespace-映射模式-tenant-namespace-mapping)與 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 
 ---
 
@@ -261,19 +261,20 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{compone
 <!-- BYO_RULEPACK_TABLE_START -->
 | ConfigMap 名稱 | 內容 | 規則數 |
 |----------------|------|--------|
-| `prometheus-rules-mariadb` | `mariadb-recording.yml`, `mariadb-alert.yml` | 11R + 18A |
-| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 40R + 18A |
-| `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 16R + 14A |
-| `prometheus-rules-mongodb` | `mongodb-recording.yml`, `mongodb-alert.yml` | 10R + 11A |
-| `prometheus-rules-elasticsearch` | `elasticsearch-recording.yml`, `elasticsearch-alert.yml` | 14R + 12A |
+| `prometheus-rules-mariadb` | `mariadb-recording.yml`, `mariadb-alert.yml` | 19R + 24A |
+| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 56R + 27A |
+| `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 17R + 19A |
+| `prometheus-rules-mongodb` | `mongodb-recording.yml`, `mongodb-alert.yml` | 11R + 13A |
+| `prometheus-rules-elasticsearch` | `elasticsearch-recording.yml`, `elasticsearch-alert.yml` | 16R + 17A |
 | `prometheus-rules-oracle` | `oracle-recording.yml`, `oracle-alert.yml` | 15R + 13A |
-| `prometheus-rules-db2` | `db2-recording.yml`, `db2-alert.yml` | 17R + 13A |
-| `prometheus-rules-clickhouse` | `clickhouse-recording.yml`, `clickhouse-alert.yml` | 12R + 9A |
-| `prometheus-rules-postgresql` | `postgresql-recording.yml`, `postgresql-alert.yml` | 8R + 8A |
-| `prometheus-rules-kafka` | `kafka-recording.yml`, `kafka-alert.yml` | 8R + 6A |
-| `prometheus-rules-rabbitmq` | `rabbitmq-recording.yml`, `rabbitmq-alert.yml` | 16R + 12A |
-| `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 9R + 7A |
-| `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 7A |
+| `prometheus-rules-db2` | `db2-recording.yml`, `db2-alert.yml` | 18R + 13A |
+| `prometheus-rules-clickhouse` | `clickhouse-recording.yml`, `clickhouse-alert.yml` | 20R + 15A |
+| `prometheus-rules-postgresql` | `postgresql-recording.yml`, `postgresql-alert.yml` | 15R + 16A |
+| `prometheus-rules-kafka` | `kafka-recording.yml`, `kafka-alert.yml` | 12R + 8A |
+| `prometheus-rules-rabbitmq` | `rabbitmq-recording.yml`, `rabbitmq-alert.yml` | 18R + 14A |
+| `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 12R + 10A |
+| `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 9A |
+| `prometheus-rules-blackbox` | `blackbox-recording.yml`, `blackbox-alert.yml` | 8R + 6A |
 | `prometheus-rules-platform` | `platform-alert.yml` | 1R + 68A |
 | `prometheus-rules-liveness` | `liveness-alert.yml` | 1R + 7A |
 | `prometheus-rules-operational` | `operational-alert.yml` | 0R + 4A |
@@ -423,7 +424,7 @@ da-tools validate-config --config-dir /data/conf.d
 - ✅ 雲商 CSI（EBS / PD / Azure Disk…）或 `csi-driver-host-path` 等有實作 → 正常吐指標。
 - **如何確認**：查你的 Prometheus，若 `kubelet_volume_stats_available_bytes` 查不到**任何** series，代表你的儲存後端沒有 kubelet MetricsProvider。若想在配置 scrape 前就確認叢集能力，可參考內部 spike [`tests/manual/disk-stats-spike/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/tests/manual/disk-stats-spike)（部署一個 PVC + pod、直接驗 kubelet 是否吐 volume-stats）。
 
-> **為何只支援 1:1 tenant 歸屬**（disk / PVC / node 等基礎設施指標不支援 N:1）：見 [ADR-006 租戶映射拓撲](../adr/006-tenant-mapping-topologies.md)。
+> **為何只支援 1:1 tenant 歸屬**（disk / PVC / node 等基礎設施指標不支援 N:1）：見 [ADR-402 租戶映射拓撲](../adr/402-tenant-mapping-topologies.md)。
 
 ### 步驟 A：抓取 kubelet volume-stats
 
@@ -500,7 +501,7 @@ da-tools byo-check prometheus --prometheus http://<your-prometheus>:9090
 2. 缺 kubelet volume-stats scrape job，或它沒保留租戶的 namespace（步驟 A 漏做）；
 3. CSI 未實作 NodeGetVolumeStats（前提不滿足）。
 
-同一個租戶跑在好幾個叢集時，這條告警逐叢集判定（[ADR-004](../adr/004-federation-central-exporter-first.md)「多叢集同租戶」）：在收了各叢集資料的 Prometheus 上，租戶有 Running pod 卻沒有 volume-stats 的每個叢集各發一則，告警的 `da_cluster` 與 annotation 指出是哪一個；「沒有 volume-stats」指 `kubelet_volume_stats_available_bytes` 與 `kubelet_volume_stats_capacity_bytes` 兩者缺任何一個，只確認其中一個有資料不夠；別的叢集有 volume-stats 不會讓它不響。上面三個原因要在那個叢集查。
+同一個租戶跑在好幾個叢集時，這條告警逐叢集判定（[ADR-401](../adr/401-multi-cluster-deployment.md)「多叢集同租戶」）：在收了各叢集資料的 Prometheus 上，租戶有 Running pod 卻沒有 volume-stats 的每個叢集各發一則，告警的 `da_cluster` 與 annotation 指出是哪一個；「沒有 volume-stats」指 `kubelet_volume_stats_available_bytes` 與 `kubelet_volume_stats_capacity_bytes` 兩者缺任何一個，只確認其中一個有資料不夠；別的叢集有 volume-stats 不會讓它不響。上面三個原因要在那個叢集查。
 
 > **能力界線（誠實）**：volume-stats 反映租戶視角的**邏輯**配額。底層 thin-provisioning 的實體爆盤（`volume_stats` 仍顯示有空間、實際 I/O 已凍結）不在此告警範圍內，應由平台 SRE 以 `node_filesystem_*` / CSI controller 指標（基礎設施視角）防禦。
 
@@ -562,6 +563,65 @@ da-tools byo-check prometheus --prometheus http://<your-prometheus>:9090
 
 ---
 
+## 進階：端點探測（blackbox_exporter）
+
+`prometheus-rules-blackbox` 規則包看的是「從外面連得到嗎」：端點探測失敗、憑證快到期、回應變慢。它需要你自己部署的 [blackbox_exporter](https://github.com/prometheus/blackbox_exporter)，以及一個把端點交給它探測的 job。設計與取捨見 [ADR-111](../adr/111-endpoint-probes.md)。
+
+### 步驟 A：加上探測 job
+
+```yaml
+scrape_configs:
+  - job_name: "tenant-probes"
+    metrics_path: /probe
+    params:
+      module: [http_2xx]              # blackbox.yml 裡的模組名稱
+    scrape_interval: 30s              # 不要超過 60 秒：規則看最近 5 分鐘的成功比例
+    scrape_timeout: 10s
+    static_configs:
+      - targets: ["https://shop.example.com/healthz"]
+        labels:
+          tenant: db-a                # ★ 這個端點屬於哪個租戶
+    relabel_configs:
+      # 端點變成 /probe?target=…，並寫進 instance
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      # 實際連線的對象是 blackbox_exporter，改成你的位址
+      - target_label: __address__
+        replacement: "blackbox-exporter.monitoring:9115"
+      # ⛔ 規則只讀 job="tenant-exporters" 的探測
+      - target_label: job
+        replacement: tenant-exporters
+```
+
+- 每個端點一條 `targets`；同一個租戶的端點可以放在同一組。
+- 同一個端點用多個模組或多個 blackbox_exporter 探測時，每個 job 各加一個能區分的標籤（例如 `module`），否則結果會寫進同一條序列。任一個失敗就算這個端點失敗。
+- 端點清單由管理 Prometheus 設定的人維護，不要讓租戶自己填 `target`：blackbox_exporter 會去連它收到的任何位址，包含叢集內部的服務。也不要把它的 `/probe` 對外公開。
+- 會驗證憑證的模組（預設）才測得出「憑證無效」。內部 CA 簽的憑證，在模組的 `tls_config.ca_file` 指定那個 CA。
+
+用 Prometheus Operator 時，改用 `Probe` 資源，見 [Prometheus Operator 整合](operator-prometheus-integration.md)。
+
+### 步驟 B：租戶宣告並設定門檻
+
+```yaml
+tenants:
+  db-a:
+    _expected_exporters: [blackbox]          # 探測整個停掉時告警；已有其他種類就加在同一個列表
+    blackbox_cert_expiry_days: "21"          # 選填，預設 14 天；憑證效期只有幾天時要調低
+    blackbox_probe_duration_seconds: "2"     # 沒有預設值；不寫就沒有慢探測告警
+```
+
+### 步驟 C：驗證
+
+```bash
+# 每個端點一列，值是 1
+curl -s http://localhost:9090/api/v1/query \
+  --data-urlencode 'query=probe_success{job="tenant-exporters"}' | jq '.data.result[] | {tenant: .metric.tenant, endpoint: .metric.instance, value: .value[1]}'
+```
+
+探測失敗時，用同一個模組手動打一次，`debug=true` 會列出每一步：`curl -G 'http://<blackbox_exporter>:9115/probe' -d module=http_2xx -d debug=true --data-urlencode 'target=https://shop.example.com/healthz'`。
+
 ## 進階：與 Thanos / VictoriaMetrics 整合
 
 本平台的規則包只用標準 PromQL，可以直接載入 Thanos Ruler 與 vmalert。VictoriaMetrics 的評估結果在少數情況與 Prometheus 不同（已登記的差異見 [VictoriaMetrics 整合指南](victoriametrics-integration.md) §3.1、§3.2）：
@@ -585,6 +645,9 @@ A: 不需要。如果你啟用了 `--web.enable-lifecycle`，`curl -X POST /-/re
 
 **Q: 我可以只掛載部分規則包嗎？**
 A: 可以，你只需加入你需要的；選用的規則包設 `optional: true`，未掛載不會影響 Prometheus。liveness、operational、platform 三個是必載的，請一律掛上且不設 `optional`：少了它們，Silent Mode 與租戶 exporter 存活告警會無聲消失。
+
+**Q: kube-state-metrics 與 cAdvisor 抓了整個叢集，要先限縮到租戶的 namespace 嗎？**
+A: 判定結果一樣，差別在查詢成本。Kubernetes 規則包只取租戶的 namespace，但 Prometheus 要先讀出全部序列才能篩。以 50 個租戶、每 Pod 兩個容器、單機量測，整包錄製規則評估一輪（預設每 15 秒一次）的時間是：只抓租戶 0.04 秒；多 1,000 個其他 Pod 0.26 秒；5,000 個 1.7 秒；10,000 個 3.5 秒。其他 Pod 有數千個時，建議在抓取端只留租戶的 namespace。沒有 `namespace` 標籤的序列（`kube_node_*` 等）要保留：規則包用它們當 CPU 分母與判斷節點狀態，單純以 `keep` 比對 `namespace` 會把它們一起丟掉。
 
 **Q: 我現有的 alerting rule 會衝突嗎？**
 A: 不會。動態閾值規則包使用獨立的指標命名空間（`user_threshold`、`user_state_filter`、`tenant:*` recording rules），不會與你現有的規則衝突。但建議在 Shadow Monitoring 階段（參考 [Shadow Monitoring SOP](../shadow-monitoring-sop.md)）雙軌並行一段時間再切換。

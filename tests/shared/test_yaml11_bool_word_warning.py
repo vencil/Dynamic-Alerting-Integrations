@@ -1,4 +1,4 @@
-"""#2509 → ADR-036 步驟 4（#2906）：允許布林的欄位寫了 YAML 1.1 布林字眼（不論加不加引號）給 WARN。
+"""#2509 → ADR-203 步驟 4（#2906）：允許布林的欄位寫了 YAML 1.1 布林字眼（不論加不加引號）給 WARN。
 
 `send_resolved: on`、`_routing_enforced: {enabled: yes}`、`_state_maintenance: {enabled: off}`：
 yaml.v3 讀到的是字串 "on" / "yes" / "off"——#2906 起 conf.d 的每個讀取端都是這種讀法

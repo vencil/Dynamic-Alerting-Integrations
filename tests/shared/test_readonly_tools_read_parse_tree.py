@@ -1,4 +1,4 @@
-"""唯讀工具的 conf.d 讀取改走 `da-guard parse-tree`（ADR-036 步驟 4，#2906 E1）。
+"""唯讀工具的 conf.d 讀取改走 `da-guard parse-tree`（ADR-203 步驟 4，#2906 E1）。
 
 每支工具四件事，各一列：
 
@@ -165,7 +165,7 @@ def test_diagnose_parses_no_yaml(tmp_path, no_yaml_parse):
 
 def test_diagnose_names_a_carrier_parse_tree_refuses(tmp_path):
     """The exporter used to read a `!!set` mapping that parse-tree refuses
-    (the declared list was then left empty, the reason named). Since ADR-036
+    (the declared list was then left empty, the reason named). Since ADR-203
     step 6 (#3206) the exporter drops that carrier too, so diagnose fails
     closed on the exporter's own verdict, naming the file."""
     dg = _tool("diagnose")
@@ -361,7 +361,7 @@ def _pm_main(monkeypatch, d):
 
 def test_path_metadata_reads_the_yaml_v3_way(tmp_path, monkeypatch, capsys):
     """`environment: yes` is "yes" and disagrees with `prod/` (PyYAML: True,
-    not a string, so no finding). Under --ci the finding is exit 1 (ADR-016:
+    not a string, so no finding). Under --ci the finding is exit 1 (ADR-200:
     _metadata is the one source, a contradicting path fails)."""
     assert _pm_main(monkeypatch, _write(tmp_path, _PM)) == 1
     assert "field=environment path=prod metadata=yes" in capsys.readouterr().out

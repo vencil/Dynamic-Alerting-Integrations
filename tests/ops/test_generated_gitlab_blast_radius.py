@@ -20,7 +20,7 @@ How the job is stood in for:
 * The predefined variables the job reads (`CI_MERGE_REQUEST_DIFF_BASE_SHA`,
   `CI_PROJECT_DIR`) are supplied here; `CONFIG_DIR` and `DA_TOOLS_IMAGE` are
   read from the generated pipeline's own `variables:`. config_diff.py renders
-  through da-guard (ADR-037), which the image ships; here it is the one
+  through da-guard (ADR-204), which the image ships; here it is the one
   conftest builds from this checkout (`$DA_GUARD_BINARY`). Its routes view
   reads the generator's ConfigMap through da-crdecode and da-read (#3206),
   which the image ships too; here `$DA_CRDECODE_BINARY` / `$DA_READ_BINARY`.
@@ -299,7 +299,7 @@ def test_gitlab_blast_radius_honours_the_config_diff_exit_contract(
 def test_gitlab_blast_radius_reads_time_dependent_settings_at_the_base_commit(
     pipeline, tmp_path,
 ) -> None:
-    """`--at` is the base commit's time (ADR-037): schedules, silences and
+    """`--at` is the base commit's time (ADR-204): schedules, silences and
     maintenance windows are read at one instant on both sides, and a re-run of
     the job gives the same answer. Without it config-diff reads them at the
     time of the run."""

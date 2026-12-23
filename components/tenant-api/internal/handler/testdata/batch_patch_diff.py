@@ -1,4 +1,4 @@
-"""The generator's side of batch_patch_diff_test.go (#2903, ADR-036 §4).
+"""The generator's side of batch_patch_diff_test.go (#2903, ADR-203 §4).
 
 Reads a JSON list of cases on stdin — {base, merged, tenant, patch, unset}
 (merged is null when tenant-api refused the merge) — and writes one result
@@ -9,7 +9,7 @@ per case to stdout as JSON:
    "equal": bool, "want": str, "got": str}
 
 Both files are read exactly as the route generator reads a conf.d file:
-`da-guard parse-tree` (ADR-036 step 4), converted by _grar_parse.ROUTING_READ.
+`da-guard parse-tree` (ADR-203 step 4), converted by _grar_parse.ROUTING_READ.
 da-guard comes from $DA_GUARD_BINARY (batch_patch_diff_test.go builds it) or
 $PATH. `want` is the
 base as the generator reads it with the same patch laid over

@@ -51,7 +51,7 @@ package config
 // and where they still diverge, so neither side can move silently.
 //
 // The hierarchy products are the Go port of the Python reference
-// implementation (ADR-016; scripts/tools/dx/describe_tenant.py):
+// implementation (ADR-200; scripts/tools/dx/describe_tenant.py):
 //
 //	ConfDScanner._scan()          → ScanDirTree (this file)
 //	ConfDScanner.effective_config → ComputeMergedHash (hierarchy.go)
@@ -161,7 +161,7 @@ type ScanObserver interface {
 	// by file basename.
 	IncParseFailure(fileBasename string)
 	// IncParseRefused counts one parse failure that is parse-tree's refusal
-	// (ADR-036 step 6), by file basename and parsetree.Kind; it is
+	// (ADR-203 step 6), by file basename and parsetree.Kind; it is
 	// always called right after IncParseFailure for the same file.
 	IncParseRefused(fileBasename, kind string)
 }
@@ -527,7 +527,7 @@ type ScanOptions struct {
 	// The scan ignores it.
 	SkipDuplicated bool
 	// Tenants, when non-nil, is the only tenants EffectiveTree resolves
-	// (`da-guard effective --tenant`, ADR-038 §5): the walk, the platform
+	// (`da-guard effective --tenant`, ADR-205 §5): the walk, the platform
 	// files and every file's verdict are the whole tree's as always; a
 	// tenant outside it is not resolved. The scan ignores it.
 	Tenants map[string]bool

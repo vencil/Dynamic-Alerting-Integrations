@@ -1,4 +1,4 @@
-# promtool unit test — ADR-024 VersionAwareThresholdInert sentinel.
+# promtool unit test — ADR-102 VersionAwareThresholdInert sentinel.
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-sentinel_test.yaml
 #
 # Proves the silent-failure detector the kind e2e (tests/manual/rulepack-e2e/) showed is

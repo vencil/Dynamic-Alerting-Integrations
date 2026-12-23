@@ -8,7 +8,7 @@ Python readers below each disagreed with the exporter on the same tree:
 skipped the int (a reference to a profile that does not exist passed),
 `config_diff`'s profile refs and `diagnose`'s lookup / inheritance chain
 lost the tenant's profile. config_diff now compares what da-guard serves
-(ADR-037), so it is checked here through its CLI, by what it reports.
+(ADR-204), so it is checked here through its CLI, by what it reports.
 
 The oracle is the exporter's EFFECTIVE value (`da-guard served-values`:
 `container_cpu` 55 from the profile, 80 from the defaults), not a profile

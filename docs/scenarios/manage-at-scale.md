@@ -9,7 +9,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./manage-at-scale.en.md)
 
-> **v2.9.0** | 相關文件：[multi-domain-conf-layout](multi-domain-conf-layout.md)、[ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md)、[ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.md)、[tenant-lifecycle](tenant-lifecycle.md)
+> **v2.9.0** | 相關文件：[multi-domain-conf-layout](multi-domain-conf-layout.md)、[ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)、[ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)、[tenant-lifecycle](tenant-lifecycle.md)
 
 ## 概述
 
@@ -23,7 +23,7 @@ lang: zh
 ## 前置條件
 
 - 已完成 `conf.d/` 階層式結構遷移（參考 [multi-domain-conf-layout](multi-domain-conf-layout.md)）或至少部分域名使用階層式結構（混合模式）
-- 已安裝工具：`da-tools config-diff`（`scripts/tools/ops/config_diff.py`）、`scripts/tools/dx/describe_tenant.py`、`scripts/tools/dx/migrate_conf_d.py`。兩支都讀 `da-guard`（`$DA_GUARD_BINARY` 或 PATH 上的 `da-guard`，da-tools 映像已內建；repo 內 `make da-guard-build` 建到 `.build/da-guard`）：`describe_tenant.py` 輸出的每個值（有效設定、繼承鏈、`merged_hash`）都讀自 `da-guard effective`，沒有 da-guard 時結束碼 2、不輸出（[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）；`config-diff` 比較兩棵樹經 `da-guard served-values` 與路由產生器渲染後的結果（[ADR-037](../adr/037-config-diff-compares-rendered-output.md)）
+- 已安裝工具：`da-tools config-diff`（`scripts/tools/ops/config_diff.py`）、`scripts/tools/dx/describe_tenant.py`、`scripts/tools/dx/migrate_conf_d.py`。兩支都讀 `da-guard`（`$DA_GUARD_BINARY` 或 PATH 上的 `da-guard`，da-tools 映像已內建；repo 內 `make da-guard-build` 建到 `.build/da-guard`）：`describe_tenant.py` 輸出的每個值（有效設定、繼承鏈、`merged_hash`）都讀自 `da-guard effective`，沒有 da-guard 時結束碼 2、不輸出（[#2906](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2906)）；`config-diff` 比較兩棵樹經 `da-guard served-values` 與路由產生器渲染後的結果（[ADR-204](../adr/204-config-diff-compares-rendered-output.md)）
 - PR 上的自動報告：`da-tools init` 產生的 CI 會在 PR 上跑 config-diff 並貼出報告（見 [GitOps CI 整合](gitops-ci-integration.md)）
 
 ## 情景 1：變更域預設值前評估影響範圍
@@ -194,7 +194,7 @@ PR 提交 → CI 執行 config-diff 那一步
   └── 3. 結束碼 0 或 1：貼出報告；2：該步驟失敗，GitHub 版另貼一則「NOT COMPUTED」留言蓋掉舊報告
 ```
 
-報告的內容與情景 1 的輸出範例相同：平台設定的變更、閾值、路由、receiver 等區段，每一筆變更帶它影響的租戶清單。比較規則見 [ADR-037](../adr/037-config-diff-compares-rendered-output.md)。
+報告的內容與情景 1 的輸出範例相同：平台設定的變更、閾值、路由、receiver 等區段，每一筆變更帶它影響的租戶清單。比較規則見 [ADR-204](../adr/204-config-diff-compares-rendered-output.md)。
 
 ## 情景 5：大規模遷移後驗證
 
@@ -235,7 +235,7 @@ da-tools config-diff --old-dir conf.d.pre-migration/ --new-dir conf.d/
 | 資源 | 相關性 |
 |------|--------|
 | [場景：多域名階層式配置](multi-domain-conf-layout.md) | ⭐⭐⭐ |
-| [ADR-016：階層式 conf.d 設計決策](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) | ⭐⭐⭐ |
-| [ADR-017：繼承機制與雙重雜湊](../adr/017-defaults-yaml-inheritance-dual-hash.md) | ⭐⭐⭐ |
+| [ADR-200：階層式 conf.d 設計決策](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) | ⭐⭐⭐ |
+| [ADR-201：繼承機制與雙重雜湊](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) | ⭐⭐⭐ |
 | [場景：租戶完整生命週期管理](tenant-lifecycle.md) | ⭐⭐ |
 | [`da-tools` CLI 參考](../cli-reference.md) | ⭐⭐ |

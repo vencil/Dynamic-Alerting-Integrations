@@ -3,7 +3,7 @@ package config
 // Unit tests for the leaf merge (mergeInto) + canonicalJSON + ComputeMergedHash isolated
 // from the golden fixtures. The golden parity test (app/config_golden_parity_test.go)
 // drives the full Python-parity path; these tests cover individual semantic
-// rules from ADR-017 so that a regression can be localized quickly.
+// rules from ADR-201 so that a regression can be localized quickly.
 
 import (
 	"reflect"
@@ -101,7 +101,7 @@ func TestMergeInto_NilOptOutIsReservedKeysOnly(t *testing.T) {
 	}
 	got := leafMerge(base, over)
 
-	// Reserved (`_`-prefixed) key: the ADR-017 opt-out still applies.
+	// Reserved (`_`-prefixed) key: the ADR-201 opt-out still applies.
 	if _, has := got["_silent_mode"]; has {
 		t.Errorf("_silent_mode should have been deleted, got %v", got["_silent_mode"])
 	}
@@ -293,7 +293,7 @@ func TestComputeMergedHash_NoDefaults(t *testing.T) {
 	// under the tenant even with no chain, so the hash is that of the
 	// tenant body plus the built-in table: Python's json.dumps(sort_keys=True,
 	// separators=(",", ":"), ensure_ascii=False) of that dict, first 16 hex.
-	want := "39bd7fae26029b03"
+	want := "a41a84f8e2d4eb30"
 	if got != want {
 		t.Errorf("got %q, want %q (flat scenario)", got, want)
 	}

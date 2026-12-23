@@ -1,4 +1,4 @@
-"""#2901（ADR-036 §3）：`generator_service` 不需要起服務就能驗的部分。
+"""#2901（ADR-203 §3）：`generator_service` 不需要起服務就能驗的部分。
 
 期限計算、請求格式（路徑、commit id、base64）、結果 frame 的上限、快取的
 LRU 加 pinned 淘汰，以及排隊：到期移出、佇列滿回 busy（以不 fork 的假判定
@@ -906,7 +906,7 @@ def test_the_self_check_document_is_closed(doc, ok):
 
 
 def test_a_self_check_never_overlaps_a_judgement():
-    """ADR-036 §3's memory budget holds one judgement (and its Go program)
+    """ADR-203 §3's memory budget holds one judgement (and its Go program)
     at a time; a self-check round is one more Go program. It waits for the
     running judgement, and while it runs no queued request starts — they
     wait in the queue, then run once it is done."""

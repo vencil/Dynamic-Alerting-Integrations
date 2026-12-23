@@ -416,10 +416,10 @@ describe('validateConfig — routing timing values (#2711)', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────
-// validateConfig — judges no key name (ADR-038 §11)
+// validateConfig — judges no key name (ADR-205 §11)
 // ─────────────────────────────────────────────────────────────────────
 
-describe('validateConfig — judges no key name (ADR-038 §11)', () => {
+describe('validateConfig — judges no key name (ADR-205 §11)', () => {
   type Issue = { level: string; field: string; msg: string };
 
   it('a `_` key the registry does not list gets no line here', () => {

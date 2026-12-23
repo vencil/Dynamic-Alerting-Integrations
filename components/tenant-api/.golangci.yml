@@ -71,11 +71,11 @@ linters:
           msg: 'package-level http.Get/Post/Head/PostForm use the shared DefaultClient; build a platform.NewHTTPClient instance (#932).'
         # #4798: chi's RequestID adopts the caller's X-Request-ID as the
         # request's id (and its own ids carry the pod's hostname); RealIP
-        # takes the peer address from X-Forwarded-For / X-Real-IP (ADR-027).
+        # takes the peer address from X-Forwarded-For / X-Real-IP (ADR-305).
         # Both let a caller write what the logs say about it. Everywhere,
         # tests excluded: handler.RequestID is the one id source.
         - pattern: '^middleware\.(RequestID|RealIP)$'
-          msg: 'chi middleware.RequestID / RealIP read caller-supplied headers into the request log; mount handler.RequestID (a fresh id) and keep RemoteAddr (#4798, ADR-027).'
+          msg: 'chi middleware.RequestID / RealIP read caller-supplied headers into the request log; mount handler.RequestID (a fresh id) and keep RemoteAddr (#4798, ADR-305).'
         # #1279, made mechanical. TestMetricsHandler_Golden reads orphan's
         # gauges, a process-global with NO reset seam (written only by
         # Detector.scanOnce, reachable solely through a Detector built by

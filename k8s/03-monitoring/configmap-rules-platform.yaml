@@ -20,7 +20,7 @@ data:
     \      egress) is functional. An external dead-man''s-switch expects it on\n\n\
     \        a fixed cadence and alarms when it STOPS. Do NOT Silence this\n\n   \
     \     alert, and do NOT add an inhibit rule whose target_matchers match\n\n  \
-    \      alertname=\"Watchdog\" (ADR-025).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/alerting-plane-self-liveness.md\n\
+    \      alertname=\"Watchdog\" (ADR-106).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/alerting-plane-self-liveness.md\n\
     \      summary: Alerting pipeline heartbeat — if this stops reaching the external\
     \ monitor, Prometheus/Alertmanager is down\n  - alert: AlertmanagerWebhookNotificationsFailing\n\
     \    expr: increase(alertmanager_notifications_failed_total{integration=\"webhook\"\
@@ -122,7 +122,7 @@ data:
     \ logs <pod> -c shard-owner`): usually the Role, the\n\n        egress NetworkPolicy\
     \ to the API server (shardOwner.apiServerEgress)\n\n        or an admission controller\
     \ refused it. After fixing, restart the\n\n        Deployment so its pods add\
-    \ the owner again.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/042-immutable-configmap-shards.md\n\
+    \ the owner again.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/207-configuration-split-into-immutable-configmaps.md\n\
     \      summary: Config shards not owned by ReplicaSet {{ $labels.replicaset }}\n\
     \  - alert: CustomAlertReplicasDisagree\n    expr: \"count by (tenant, recipe_id,\
     \ threshold_severity) (\\n  label_replace(\\n    max by (tenant, recipe_id, severity,\
@@ -150,7 +150,7 @@ data:
     \ Investigate whether this is intentional\n\n        (planned global rollout)\
     \ or accidental (operator pushed\n\n        wrong-scope edit). Dashboard: blast-radius\
     \ heatmap by\n\n        (reason, scope, effect).\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
     \      summary: Config change rippled to >500 tenants (p99, 5m)\n  - alert: ConfigDefaultsShadowedSurge\n\
     \    expr: max without (instance, pod) (rate(da_config_defaults_shadowed_total[1h]))\
     \ > (10 / 3600)\n    for: 30m\n    labels:\n      alert_source: platform\n   \
@@ -158,7 +158,7 @@ data:
     \ >10 defaults changes per hour over\n\n        the last 30m. Not an outage, but\
     \ suggests the platform''s\n\n        global defaults are diverging from how tenants\
     \ actually\n\n        consume them — investigate which defaults are being touched\n\
-    \n        without effect.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md\n\
+    \n        without effect.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
     \      summary: High rate of override-shadowed defaults edits\n  - alert: ConfigParseFailure\n\
     \    expr: max without (instance, pod) (increase(da_config_parse_failure_total{file_basename!=\"\
     _defaults.yaml\"}[1h])) > 5\n    for: 5m\n    labels:\n      alert_source: platform\n\
@@ -184,11 +184,11 @@ data:
     \ (increase(da_config_parse_failure_total{file_basename=\"_defaults.yaml\"}[5m]))\
     \ > 0.5\n    labels:\n      alert_source: platform\n      severity: critical\n\
     \    annotations:\n      description: 'A `_defaults.yaml` parse failure occurred\
-    \ in the last\n\n        5m. Per the inheritance design (ADR-017) this silently\n\
+    \ in the last\n\n        5m. Per the inheritance design (ADR-201) this silently\n\
     \n        drops the ENTIRE defaults block for every tenant that\n\n        depends\
     \ on this chain — those tenants quietly lose any\n\n        rule pulled from defaults.\
     \ Fix the YAML immediately\n\n        (see the exporter ERROR logs).\n\n     \
-    \   '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md\n\
+    \   '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
     \      summary: _defaults.yaml parse failure — defaults chain dropped\n  - alert:\
     \ ConfigReloadStuck\n    expr: '(sum without (reason) (increase(da_config_reload_trigger_total[10m]))\
     \ > 0)\n\n      and\n\n      ((time() - da_config_last_reload_complete_unixtime_seconds)\
@@ -270,7 +270,7 @@ data:
     \ 10m\n    labels:\n      alert_source: platform\n      severity: critical\n \
     \   annotations:\n      description: '{{ $value }} `_defaults.yaml` file(s) under\
     \ the threshold-exporter''s\n\n        conf.d tree have been unusable for more\
-    \ than\n\n        10 minutes ({{ $labels.reason }}). Per ADR-017 the whole\n\n\
+    \ than\n\n        10 minutes ({{ $labels.reason }}). Per ADR-201 the whole\n\n\
     \        defaults block of such a file is dropped: every tenant below\n\n    \
     \    it loses the thresholds it inherits from it (for the ROOT\n\n        file,\
     \ every tenant — those user_threshold series are gone).\n\n        parse_failure\
@@ -278,7 +278,7 @@ data:
     \ defaults/profiles file ...\");\n\n        unreadable = it cannot be statted\
     \ or read (log: \"WARN:\n\n        cannot read ...\" / \"WARN: cannot stat ...\"\
     ). Fix the file;\n\n        the next tick reloads and the alert resolves.\n\n\
-    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md\n\
+    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
     \      summary: Threshold-exporter cannot use a _defaults.yaml ({{ $labels.reason\
     \ }}) — inherited thresholds dropped\n  - alert: ConfigPlatformFilesUnusable\n\
     \    expr: max without (instance, pod) (da_config_platform_files_unusable) > 0\n\
@@ -319,7 +319,7 @@ data:
     \ raises the\n\n        per-tenant limit.\n\n        If `DefaultsTruncationStorm`\
     \ is firing simultaneously\n\n        treat this as a symptom — root cause is\
     \ a\n\n        `_defaults.yaml` change adding metric keys across the\n\n     \
-    \   ADR-017 inheritance chain, not single-tenant\n\n        overgrowth.\n\n  \
+    \   ADR-201 inheritance chain, not single-tenant\n\n        overgrowth.\n\n  \
     \      '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#cardinality-forecast\n\
     \      summary: Tenant {{ $labels.tenant }} exceeded max metrics limit (truncated)\n\
     \  - alert: DefaultsTruncationStorm\n    expr: max without (instance, pod) (count\
@@ -327,11 +327,11 @@ data:
     \ labels:\n      alert_source: platform\n      severity: critical\n    annotations:\n\
     \      description: 'More than 50 tenants are simultaneously over the\n\n    \
     \    per-tenant metric cap. The likely cause is a\n\n        `_defaults.yaml`\
-    \ change that added metric keys across\n\n        the ADR-017 inheritance chain,\
+    \ change that added metric keys across\n\n        the ADR-201 inheritance chain,\
     \ pushing dependent\n\n        tenants past the limit. Roll back or trim the defaults\n\
     \n        change FIRST — remediating individual tenants without\n\n        addressing\
     \ the defaults change will just re-fire the\n\n        same storm next reload.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
     \      summary: Massive tenant metrics truncation ({{ $value }} tenants) — _defaults.yaml\
     \ suspected\n  - alert: PrometheusRuleEvaluationFailing\n    expr: increase(prometheus_rule_evaluation_failures_total[10m])\
     \ > 0\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
@@ -339,10 +339,10 @@ data:
     \ }} has had evaluation\n\n        failures for 15m. Recording rules then serve\
     \ stale data,\n\n        and alerts built on them silently stop firing — the\n\
     \n        platform goes blind. A likely cause is a rule query\n\n        exceeding\
-    \ the global --query.max-samples cap (ADR-020\n\n        §儲存後端的查詢上限); inspect\
+    \ the global --query.max-samples cap (ADR-404\n\n        §儲存後端的查詢上限); inspect\
     \ the failing rule on /rules and either\n\n        optimise it or raise the cap\
     \ + the Prometheus memory\n\n        limit together.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/020-tenant-federation.md\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md\n\
     \      summary: Prometheus rule evaluation failing in group {{ $labels.rule_group\
     \ }}\n  - alert: TenantApiConfigReloadFailing\n    expr: increase(tenant_api_config_reload_failures_total{job=\"\
     tenant-api\"}[15m]) > 2\n    for: 5m\n    labels:\n      alert_source: platform\n\
@@ -401,7 +401,7 @@ data:
     \ socket (the container''s probe) shows the\n\n        policy error. Repair the\
     \ policy ConfigMap, or fix the container\n\n        (image with generator-service,\
     \ da-read, da-guard), and the alert clears on\n\n        the next scrape. There\
-    \ is no escape hatch (ADR-036 §5): the\n\n        previous --policy-unavailable-open\
+    \ is no escape hatch (ADR-203 §5): the\n\n        previous --policy-unavailable-open\
     \ is removed, and this gauge no\n\n        longer reflects a _domain_policy.yaml\
     \ in conf.d or \"its last good\n\n        version\".\n\n        '\n      runbook_url:\
     \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/governance-security.md\n\
@@ -419,7 +419,7 @@ data:
     \n        Raise the judgement memory limit (`--memory-limit-bytes`) together\n\
     \n        with the container''s memory limit (generator.resources), before\n\n\
     \        writes start failing. da_generator_cache_bytes shows how much of\n\n\
-    \        it is the cache.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/036-single-parser-effective-config.md\n\
+    \        it is the cache.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/203-conf-d-is-parsed-once.md\n\
     \      summary: 'generator container: a write judgement used over 80% of its memory\
     \ limit'\n  - alert: GeneratorTreeNearSupportedSize\n    expr: max without (tenant)\
     \ (da_generator_tree_tenants{job=\"tenant-api\"} / da_generator_supported_tenants{job=\"\
@@ -576,24 +576,24 @@ data:
     \ callers active at the same time\n\n        (tenant_api_rate_limit_active_callers:\
     \ distinct callers with a\n\n        request in the last minute) has exceeded\
     \ 2 — the Tenant-Manager\n\n        read path is now a sustained multi-user surface,\
-    \ not the\n\n        single-operator admin UI ADR-023 assumed when it accepted\
+    \ not the\n\n        single-operator admin UI ADR-304 assumed when it accepted\
     \ a brief\n\n        read outage on every `strategy: Recreate` deploy. This is\
     \ the\n\n        codified RE-TRIGGER for the deferred read/write split (#678 /\
-    \ #788,\n\n        closed deferred; see ADR-023 §讀寫拆分部署). NOT an outage. Action:\n\
+    \ #788,\n\n        closed deferred; see ADR-304 §讀寫拆分部署). NOT an outage. Action:\n\
     \n        reopen the CQRS split, and sequence it WITH the write-plane K8s\n\n\
-    \        Lease (ADR-023 §Lease) — the split alone leaves writes (Save)\n\n   \
+    \        Lease (ADR-304 §Lease) — the split alone leaves writes (Save)\n\n   \
     \     dropping on deploy. Details: docs/api/tenant-api-hardening.md §5.6.\n\n\
     \        Dashboard: tenant_api_rate_limit_active_callers.\n\n        '\n     \
     \ runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
     \      summary: tenant-api read load sustained — revisit read/write CQRS split\
-    \ (ADR-023 §讀寫拆分部署)\n  - alert: TenantApiSingleWriterBreach\n    expr: \"max by\
+    \ (ADR-304 §讀寫拆分部署)\n  - alert: TenantApiSingleWriterBreach\n    expr: \"max by\
     \ (namespace, deployment, da_cluster) (\\n  kube_deployment_spec_replicas{deployment=\\\
     \"tenant-api\\\"}\\n) > 1\\nor\\nmax by (namespace, deployment, da_cluster) (\\\
     n  kube_deployment_status_replicas{deployment=\\\"tenant-api\\\"}\\n) > 1\\n\"\
     \n    for: 2m\n    labels:\n      alert_source: platform\n      severity: critical\n\
     \    annotations:\n      description: 'The tenant-api Deployment has more than\
     \ one replica ({{ $value }}) by\n\n        declared spec OR actually-running status.\
-    \ The write plane is a SINGLE\n\n        WRITER by design (ADR-023): a per-process\
+    \ The write plane is a SINGLE\n\n        WRITER by design (ADR-304): a per-process\
     \ write lock + in-memory PR\n\n        tracker that do NOT coordinate across pods,\
     \ so two replicas push to the\n\n        same git working tree → tree corruption\
     \ + silent data loss. The static\n\n        guards (Helm `fail` + check_single_writer_invariant.py\
@@ -605,29 +605,29 @@ data:
     \ and find\n\n        what set it — check `kubectl get events`, the GitOps app''s\
     \ sync history\n\n        / an `ignoreDifferences` on replicas, and any HPA targeting\
     \ tenant-api.\n\n        This alert is ALSO the codified re-eval trigger for the\
-    \ deferred K8s\n\n        Lease (ADR-023 §Lease / #787): if multi-writer is now\
+    \ deferred K8s\n\n        Lease (ADR-304 §Lease / #787): if multi-writer is now\
     \ a real\n\n        operational need, build leader-election — do NOT raise replicaCount.\n\
     \n        Details: docs/api/tenant-api-hardening.md §5.7.\n\n        '\n     \
     \ runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
-    \      summary: tenant-api running >1 replica — single-writer invariant (ADR-023)\
+    \      summary: tenant-api running >1 replica — single-writer invariant (ADR-304)\
     \ breached at runtime\n  - alert: FederationRevocationTamperSuspected\n    expr:\
     \ max without (tenant) (max_over_time(federation_revocation_tamper_suspected[1h]))\
     \ > 0\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
     \ critical\n    annotations:\n      description: 'The revocation reconciler found\
     \ {{ $value }} token(s) that the\n\n        off-store revocation log says are\
     \ revoked and NOT yet expired, but\n\n        that are absent from the live revoked\
-    \ set (tenant-federation-store\n\n        revoked.txt). This is the ADR-028 un-revoke\
+    \ set (tenant-federation-store\n\n        revoked.txt). This is the ADR-406 un-revoke\
     \ signal: a write-capable\n\n        actor (stolen tenant-api SA token / pod RCE)\
     \ may have dropped a\n\n        revocation while carrying the legitimate SA identity,\
     \ which the\n\n        identity-based controls (#926 audit) cannot see. ACTION:\
     \ query\n\n        VictoriaLogs for `event:\"federation_token_revoked\"` for the\
     \ opaque\n\n        token_id(s) (resolve the tenant from the store''s records\
-    \ at IR time,\n\n        ADR-028 §事件不帶租戶識別碼), diff against the live store, and\
+    \ at IR time,\n\n        ADR-406 §事件不帶租戶識別碼), diff against the live store, and\
     \ if malicious restore\n\n        the revocation from git. Details:\n\n      \
-    \  docs/adr/028-federation-revocation-tamper-evidence.md.\n\n        '\n     \
-    \ runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
+    \  docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.\n\n\
+    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md\n\
     \      summary: Federation token un-revoke suspected — reconciler found a revoked-but-live\
-    \ token absent from the live set (ADR-028)\n  - alert: FederationRevocationReconcileStale\n\
+    \ token absent from the live set (ADR-406)\n  - alert: FederationRevocationReconcileStale\n\
     \    expr: \"(time() - max without (tenant) (federation_revocation_last_reconcile_timestamp_seconds)\
     \ > 1800)\\nor\\n(\\n  absent(federation_revocation_last_reconcile_timestamp_seconds)\\\
     n  and on() count(kube_deployment_spec_replicas{deployment=\\\"federation-reconciler\\\
@@ -641,10 +641,10 @@ data:
     \ is BLIND. ACTION:\n\n        check the reconciler Deployment (`kubectl get deploy\
     \ -A -l\n\n        app.kubernetes.io/name=federation-reconciler`), its recent\
     \ logs for fail-closed messages,\n\n        and VictoriaLogs reachability. Details:\n\
-    \n        docs/adr/028-federation-revocation-tamper-evidence.md.\n\n        '\n\
-    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
+    \n        docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md\n\
     \      summary: Federation revocation reconciler stale or down — un-revoke detection\
-    \ is not operational (ADR-028)\n  - alert: FederationRevocationEvidenceChannelDown\n\
+    \ is not operational (ADR-406)\n  - alert: FederationRevocationEvidenceChannelDown\n\
     \    expr: min without (tenant) (federation_revocation_channel_up) == 0\n    for:\
     \ 15m\n    labels:\n      alert_source: platform\n      severity: critical\n \
     \   annotations:\n      description: 'The reconciler saw NO tenant-api heartbeat\
@@ -664,10 +664,10 @@ data:
     \n        rename presents exactly like this). (3) Query the store directly:\n\n\
     \        `log_type:federation_evidence` — an empty result confirms the\n\n   \
     \     channel, a populated one points at the reconciler''s query.\n\n        Details:\
-    \ docs/internal/federation-revocation-reconciler-runbook.md\n\n        and docs/adr/028-federation-revocation-tamper-evidence.md.\n\
+    \ docs/internal/federation-revocation-reconciler-runbook.md\n\n        and docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.\n\
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: 'Federation revocation evidence channel is DEAD — un-revoke detection\
-    \ is silently blind (ADR-028 / #1234)'\n  - alert: FederationGatewayRevocationLoadFailure\n\
+    \ is silently blind (ADR-406 / #1234)'\n  - alert: FederationGatewayRevocationLoadFailure\n\
     \    expr: max without (tenant) (federation_gateway_revocation_load_errors) >\
     \ 0\n    for: 2m\n    labels:\n      alert_source: platform\n      severity: warning\n\
     \    annotations:\n      description: 'The federation-gateway is failing to read\
@@ -678,22 +678,22 @@ data:
     \n        request-driven, so on a quiet worker that load can predate the\n\n \
     \       failure by a long way).\n\n        ⛔ COLD START: a worker whose FIRST\
     \ load failed has no previous set\n\n        and is enforcing NOTHING — revoked\
-    \ tokens are honoured there until\n\n        their TTL (≤4h). This is the ADR-028\
+    \ tokens are honoured there until\n\n        their TTL (≤4h). This is the ADR-406\
     \ named Risk Acceptance (a\n\n        deliberate availability trade-off: the gateway\
     \ fails open rather\n\n        than erroring the request) made visible; `revokedSet.onMissing:\n\
     \n        deny` (#996) makes such a worker refuse requests instead. ACTION: check\n\
     \n        the gateway''s revoked.txt projected-volume mount and the\n\n      \
     \  tenant-federation-store ConfigMap; a persistent failure (vs a\n\n        pod-start\
     \ / remount blip) may indicate mount tampering (a DoS of the\n\n        defence).\
-    \ Details:\n\n        docs/adr/028-federation-revocation-tamper-evidence.md.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
+    \ Details:\n\n        docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md\n\
     \      summary: Federation gateway cannot read the revoked-set — it keeps enforcing\
-    \ the last set it loaded, so revocations made since are NOT in force (ADR-028\
+    \ the last set it loaded, so revocations made since are NOT in force (ADR-406\
     \ §fail-open)\n  - alert: FederationGatewayRevokedSetMissing\n    expr: max without\
     \ (tenant) (max_over_time(federation_gateway_revoked_set_missing[1h])) > 0\n \
     \   for: 5m\n    labels:\n      alert_source: platform\n      severity: critical\n\
     \    annotations:\n      description: 'The federation-gateway reports that its\
-    \ revoked-set file is\n\n        ABSENT. This is the ADR-028 §相鄰破口 attack shape\
+    \ revoked-set file is\n\n        ABSENT. This is the ADR-406 §相鄰破口 attack shape\
     \ (delete / unmount\n\n        the projected key) and it is also what a namespace\
     \ misconfiguration\n\n        looks like (#1313). What the gateway enforces meanwhile\
     \ depends on\n\n        its `revokedSet.onMissing` (#996). Default `keep`: a worker\
@@ -714,7 +714,7 @@ data:
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: Federation gateway revoked-set file is ABSENT — revocations since\
     \ its last load are NOT in force, and a worker with no loaded set honours every\
-    \ revoked token (ADR-028 §fail-open)\n  - alert: FederationRevocationLiveSetRejected\n\
+    \ revoked token (ADR-406 §fail-open)\n  - alert: FederationRevocationLiveSetRejected\n\
     \    expr: max without (tenant) (federation_revocation_live_set_rejected_lines)\
     \ > 0\n    for: 10m\n    labels:\n      alert_source: platform\n      severity:\
     \ critical\n    annotations:\n      description: 'The reconciler read {{ $value\
@@ -738,7 +738,7 @@ data:
     \      audit for writes to tenant-federation-store. Details:\n\n        docs/internal/federation-revocation-reconciler-runbook.md.\n\
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: 'Federation revoked set violates its line contract — the gateway\
-    \ is refusing to load it, so revocations made since are NOT enforced (ADR-028\
+    \ is refusing to load it, so revocations made since are NOT enforced (ADR-406\
     \ / #1235)'\n  - alert: FederationGatewayRevokedSetReloadRejected\n    expr: max\
     \ without (tenant) (max_over_time(federation_gateway_revoked_set_reload_rejected[1h]))\
     \ > 0\n    for: 10m\n    labels:\n      alert_source: platform\n      severity:\
@@ -763,7 +763,7 @@ data:
     \   docs/internal/federation-revocation-reconciler-runbook.md.\n\n        '\n\
     \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: 'Federation gateway REFUSED its revoked-set reload — it is enforcing\
-    \ a stale set, so revocations made since are NOT in force (ADR-028 / #1235)'\n\
+    \ a stale set, so revocations made since are NOT in force (ADR-406 / #1235)'\n\
     \  - alert: TenantExporterJobAbsent\n    expr: absent(up{job=\"tenant-exporters\"\
     })\n    for: 3m\n    labels:\n      alert_source: platform\n      severity: critical\n\
     \    annotations:\n      description: 'No `up{job=\"tenant-exporters\"}` series\
@@ -800,19 +800,21 @@ data:
     n          or label_replace(jvm_memory_used_bytes{job=\\\"tenant-exporters\\\"\
     }, \\\"pack\\\", \\\"jvm\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(nginx_up{job=\\\
     \"tenant-exporters\\\"}, \\\"pack\\\", \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n \
-    \       )\\n        unless on(tenant, pack) (\\n          label_replace(pg_up{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"postgresql\\\"\
-    , \\\"\\\", \\\"\\\")\\n          or label_replace(mysql_up{job=\\\"tenant-exporters\\\
-    \", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"mariadb\\\", \\\"\\\", \\\"\\\")\\\
-    n          or label_replace(redis_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}, \\\"pack\\\", \\\"redis\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(mongodb_up{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"mongodb\\\", \\\
-    \"\\\", \\\"\\\")\\n          or label_replace(elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"elasticsearch\\\
+    \         or label_replace(probe_success{job=\\\"tenant-exporters\\\"}, \\\"pack\\\
+    \", \\\"blackbox\\\", \\\"\\\", \\\"\\\")\\n        )\\n        unless on(tenant,\
+    \ pack) (\\n          label_replace(pg_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
+    \"\\\"}, \\\"pack\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\")\\n          or\
+    \ label_replace(mysql_up{job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\
+    \"pack\\\", \\\"mariadb\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(redis_up{job=\\\
+    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"redis\\\", \\\"\
+    \\\", \\\"\\\")\\n          or label_replace(mongodb_up{job=\\\"tenant-exporters\\\
+    \", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"mongodb\\\", \\\"\\\", \\\"\\\")\\\
+    n          or label_replace(elasticsearch_exporter_build_info{job=\\\"tenant-exporters\\\
+    \", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"elasticsearch\\\", \\\"\\\", \\\"\\\
+    \")\\n          or label_replace(query_interval{query=\\\"oracle_liveness\\\"\
+    , job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"oracle\\\
     \", \\\"\\\", \\\"\\\")\\n          or label_replace(query_interval{query=\\\"\
-    oracle_liveness\\\", job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"\
-    pack\\\", \\\"oracle\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(query_interval{query=\\\
-    \"db2_liveness\\\", job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\
+    db2_liveness\\\", job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\
     \", \\\"db2\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(ClickHouseMetrics_TCPConnection{job=\\\
     \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"clickhouse\\\"\
     , \\\"\\\", \\\"\\\")\\n          or label_replace(kafka_brokers{job=\\\"tenant-exporters\\\
@@ -822,29 +824,32 @@ data:
     n          or label_replace(jvm_memory_used_bytes{job=\\\"tenant-exporters\\\"\
     , da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"jvm\\\", \\\"\\\", \\\"\\\")\\n    \
     \      or label_replace(nginx_up{job=\\\"tenant-exporters\\\", da_cluster=\\\"\
-    \\\"}, \\\"pack\\\", \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n        )\\n      )\\\
-    n      or\\n      (\\n        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
-    \"\\\"})\\n        unless on(tenant, pack) (\\n          label_replace(pg_up{job=\\\
-    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\"\
-    )\\n          or label_replace(mysql_up{job=\\\"tenant-exporters\\\"}, \\\"pack\\\
-    \", \\\"mariadb\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(redis_up{job=\\\
-    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"redis\\\", \\\"\\\", \\\"\\\")\\n \
-    \         or label_replace(mongodb_up{job=\\\"tenant-exporters\\\"}, \\\"pack\\\
-    \", \\\"mongodb\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(elasticsearch_exporter_build_info{job=\\\
-    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"elasticsearch\\\", \\\"\\\", \\\"\\\
-    \")\\n          or label_replace(query_interval{query=\\\"oracle_liveness\\\"\
-    , job=\\\"tenant-exporters\\\"}, \\\"pack\\\", \\\"oracle\\\", \\\"\\\", \\\"\\\
-    \")\\n          or label_replace(query_interval{query=\\\"db2_liveness\\\", job=\\\
-    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"db2\\\", \\\"\\\", \\\"\\\")\\n   \
-    \       or label_replace(ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\
-    \"}, \\\"pack\\\", \\\"clickhouse\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(kafka_brokers{job=\\\
-    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"kafka\\\", \\\"\\\", \\\"\\\")\\n \
-    \         or label_replace(rabbitmq_identity_info{job=\\\"tenant-exporters\\\"\
-    }, \\\"pack\\\", \\\"rabbitmq\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(jvm_memory_used_bytes{job=\\\
-    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"jvm\\\", \\\"\\\", \\\"\\\")\\n   \
-    \       or label_replace(nginx_up{job=\\\"tenant-exporters\\\"}, \\\"pack\\\"\
-    , \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n        )\\n      )\\n    )\\n  )) > 5\\\
-    n  and\\n  (\\n    count without (tenant, pack) (\\n      max without (instance,\
+    \\\"}, \\\"pack\\\", \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(probe_success{job=\\\
+    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"blackbox\\\",\
+    \ \\\"\\\", \\\"\\\")\\n        )\\n      )\\n      or\\n      (\\n        max\
+    \ without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\"\\\"})\\\
+    n        unless on(tenant, pack) (\\n          label_replace(pg_up{job=\\\"tenant-exporters\\\
+    \"}, \\\"pack\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(mysql_up{job=\\\
+    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"mariadb\\\", \\\"\\\", \\\"\\\")\\\
+    n          or label_replace(redis_up{job=\\\"tenant-exporters\\\"}, \\\"pack\\\
+    \", \\\"redis\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(mongodb_up{job=\\\
+    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"mongodb\\\", \\\"\\\", \\\"\\\")\\\
+    n          or label_replace(elasticsearch_exporter_build_info{job=\\\"tenant-exporters\\\
+    \"}, \\\"pack\\\", \\\"elasticsearch\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(query_interval{query=\\\
+    \"oracle_liveness\\\", job=\\\"tenant-exporters\\\"}, \\\"pack\\\", \\\"oracle\\\
+    \", \\\"\\\", \\\"\\\")\\n          or label_replace(query_interval{query=\\\"\
+    db2_liveness\\\", job=\\\"tenant-exporters\\\"}, \\\"pack\\\", \\\"db2\\\", \\\
+    \"\\\", \\\"\\\")\\n          or label_replace(ClickHouseMetrics_TCPConnection{job=\\\
+    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"clickhouse\\\", \\\"\\\", \\\"\\\"\
+    )\\n          or label_replace(kafka_brokers{job=\\\"tenant-exporters\\\"}, \\\
+    \"pack\\\", \\\"kafka\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(rabbitmq_identity_info{job=\\\
+    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"rabbitmq\\\", \\\"\\\", \\\"\\\")\\\
+    n          or label_replace(jvm_memory_used_bytes{job=\\\"tenant-exporters\\\"\
+    }, \\\"pack\\\", \\\"jvm\\\", \\\"\\\", \\\"\\\")\\n          or label_replace(nginx_up{job=\\\
+    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n \
+    \         or label_replace(probe_success{job=\\\"tenant-exporters\\\"}, \\\"pack\\\
+    \", \\\"blackbox\\\", \\\"\\\", \\\"\\\")\\n        )\\n      )\\n    )\\n  ))\
+    \ > 5\\n  and\\n  (\\n    count without (tenant, pack) (\\n      max without (instance,\
     \ pod, expected_cluster, da_cluster) (tenant_expected_exporter)\\n      and on(tenant,\
     \ pack) (\\n        (\\n          label_replace(\\n            max without(instance,\
     \ pod, da_cluster) (tenant_expected_exporter{expected_cluster!=\\\"\\\"}),\\n\
@@ -868,19 +873,20 @@ data:
     \"}, \\\"pack\\\", \\\"rabbitmq\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(jvm_memory_used_bytes{job=\\\
     \"tenant-exporters\\\"}, \\\"pack\\\", \\\"jvm\\\", \\\"\\\", \\\"\\\")\\n   \
     \         or label_replace(nginx_up{job=\\\"tenant-exporters\\\"}, \\\"pack\\\"\
-    , \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n          )\\n          unless on(tenant,\
-    \ pack) (\\n            label_replace(pg_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}, \\\"pack\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\")\\n            or\
-    \ label_replace(mysql_up{job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\
-    \"pack\\\", \\\"mariadb\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(redis_up{job=\\\
-    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"redis\\\", \\\"\
-    \\\", \\\"\\\")\\n            or label_replace(mongodb_up{job=\\\"tenant-exporters\\\
-    \", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"mongodb\\\", \\\"\\\", \\\"\\\")\\\
-    n            or label_replace(elasticsearch_exporter_build_info{job=\\\"tenant-exporters\\\
-    \", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"elasticsearch\\\", \\\"\\\", \\\"\\\
-    \")\\n            or label_replace(query_interval{query=\\\"oracle_liveness\\\"\
-    , job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"oracle\\\
+    , \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(probe_success{job=\\\
+    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"blackbox\\\", \\\"\\\", \\\"\\\")\\\
+    n          )\\n          unless on(tenant, pack) (\\n            label_replace(pg_up{job=\\\
+    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"postgresql\\\"\
+    , \\\"\\\", \\\"\\\")\\n            or label_replace(mysql_up{job=\\\"tenant-exporters\\\
+    \", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"mariadb\\\", \\\"\\\", \\\"\\\")\\\
+    n            or label_replace(redis_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
+    \"\\\"}, \\\"pack\\\", \\\"redis\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(mongodb_up{job=\\\
+    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"mongodb\\\", \\\
+    \"\\\", \\\"\\\")\\n            or label_replace(elasticsearch_exporter_build_info{job=\\\
+    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"elasticsearch\\\
     \", \\\"\\\", \\\"\\\")\\n            or label_replace(query_interval{query=\\\
+    \"oracle_liveness\\\", job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"\
+    pack\\\", \\\"oracle\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(query_interval{query=\\\
     \"db2_liveness\\\", job=\\\"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\
     \", \\\"db2\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(ClickHouseMetrics_TCPConnection{job=\\\
     \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"clickhouse\\\"\
@@ -891,8 +897,10 @@ data:
     n            or label_replace(jvm_memory_used_bytes{job=\\\"tenant-exporters\\\
     \", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"jvm\\\", \\\"\\\", \\\"\\\")\\n  \
     \          or label_replace(nginx_up{job=\\\"tenant-exporters\\\", da_cluster=\\\
-    \"\\\"}, \\\"pack\\\", \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n          )\\n   \
-    \     )\\n        or\\n        (\\n          max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
+    \"\\\"}, \\\"pack\\\", \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(probe_success{job=\\\
+    \"tenant-exporters\\\", da_cluster=\\\"\\\"}, \\\"pack\\\", \\\"blackbox\\\",\
+    \ \\\"\\\", \\\"\\\")\\n          )\\n        )\\n        or\\n        (\\n  \
+    \        max without(instance, pod) (tenant_expected_exporter{expected_cluster=\\\
     \"\\\"})\\n          unless on(tenant, pack) (\\n            label_replace(pg_up{job=\\\
     \"tenant-exporters\\\"}, \\\"pack\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\"\
     )\\n            or label_replace(mysql_up{job=\\\"tenant-exporters\\\"}, \\\"\
@@ -908,29 +916,31 @@ data:
     )\\n            or label_replace(ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\
     \"}, \\\"pack\\\", \\\"clickhouse\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(kafka_brokers{job=\\\
     \"tenant-exporters\\\"}, \\\"pack\\\", \\\"kafka\\\", \\\"\\\", \\\"\\\")\\n \
-    \           or label_replace(rabbitmq_identity_info{job=\\\"tenant-exporters\\\
+    \       \\\n      \\    or label_replace(rabbitmq_identity_info{job=\\\"tenant-exporters\\\
     \"}, \\\"pack\\\", \\\"rabbitmq\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(jvm_memory_used_bytes{job=\\\
     \"tenant-exporters\\\"}, \\\"pack\\\", \\\"jvm\\\", \\\"\\\", \\\"\\\")\\n   \
     \         or label_replace(nginx_up{job=\\\"tenant-exporters\\\"}, \\\"pack\\\"\
-    , \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n          )\\n        )\\n      )\\n  \
-    \  )\\n    /\\n    count without (tenant, pack) (max without (instance, pod, expected_cluster,\
-    \ da_cluster) (tenant_expected_exporter))\\n  ) > 0.1\\n)\\nunless on() absent(up{job=\\\
-    \"tenant-exporters\\\"})\\n\"\n    for: 3m\n    labels:\n      alert_source: platform\n\
-    \      severity: critical\n    annotations:\n      description: 'More than 5 tenants\
-    \ AND over 10% of the declared (tenant, pack)\n\n        pairs (the kinds tenants\
-    \ list in _expected_exporters)\n\n        simultaneously have no exporter of that\
-    \ kind answering under\n\n        job=\"tenant-exporters\" (that kind''s presence\
-    \ metric absent). A\n\n        kind declared per cluster (kind@cluster) is one\
-    \ pair however many\n\n        clusters it names, absent when any of them has\
-    \ none answering.\n\n        Both conditions together mean this is almost certainly\
-    \ a SHARED\n\n        failure (node pool drained, network partition, image-pull\
-    \ outage on a\n\n        rolling restart) rather than N independent exporter deaths\
-    \ or a\n\n        routine single-node blip. Treat as ONE incident: inspect node\
-    \ health\n\n        / network / recent cluster-wide changes FIRST — remediating\
-    \ tenants\n\n        one by one will not address the common cause. Per-tenant\
-    \ detail is in\n\n        the fanned-out TenantExporterAbsent alerts. If instead\
-    \ the WHOLE\n\n        tenant-exporters job is gone, TenantExporterJobAbsent fires\
-    \ instead.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#172-massexporteroutage\n\
+    , \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n            or label_replace(probe_success{job=\\\
+    \"tenant-exporters\\\"}, \\\"pack\\\", \\\"blackbox\\\", \\\"\\\", \\\"\\\")\\\
+    n          )\\n        )\\n      )\\n    )\\n    /\\n    count without (tenant,\
+    \ pack) (max without (instance, pod, expected_cluster, da_cluster) (tenant_expected_exporter))\\\
+    n  ) > 0.1\\n)\\nunless on() absent(up{job=\\\"tenant-exporters\\\"})\\n\"\n \
+    \   for: 3m\n    labels:\n      alert_source: platform\n      severity: critical\n\
+    \    annotations:\n      description: 'More than 5 tenants AND over 10% of the\
+    \ declared (tenant, pack)\n\n        pairs (the kinds tenants list in _expected_exporters)\n\
+    \n        simultaneously have no exporter of that kind answering under\n\n   \
+    \     job=\"tenant-exporters\" (that kind''s presence metric absent). A\n\n  \
+    \      kind declared per cluster (kind@cluster) is one pair however many\n\n \
+    \       clusters it names, absent when any of them has none answering.\n\n   \
+    \     Both conditions together mean this is almost certainly a SHARED\n\n    \
+    \    failure (node pool drained, network partition, image-pull outage on a\n\n\
+    \        rolling restart) rather than N independent exporter deaths or a\n\n \
+    \       routine single-node blip. Treat as ONE incident: inspect node health\n\
+    \n        / network / recent cluster-wide changes FIRST — remediating tenants\n\
+    \n        one by one will not address the common cause. Per-tenant detail is in\n\
+    \n        the fanned-out TenantExporterAbsent alerts. If instead the WHOLE\n\n\
+    \        tenant-exporters job is gone, TenantExporterJobAbsent fires instead.\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#172-massexporteroutage\n\
     \      summary: Mass exporter outage ({{ $value }} tenants) — shared-dependency\
     \ failure suspected\n- name: federation-audit\n  rules:\n  - alert: FederationRejectionRateAnomaly\n\
     \    expr: \"(\\n  sum by (tenant) (\\n    rate(tenant_federation_requests_total{status=~\\\
@@ -953,7 +963,7 @@ data:
     \      description: 'The federation storage backend is returning 5xx for tenant\n\
     \n        {{ $labels.tenant }} (>3/min for 10m). This is a platform\n\n      \
     \  fault, not a tenant rejection — check the Layer 3 proxy and\n\n        the\
-    \ storage backend.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/020-tenant-federation.md\n\
+    \ storage backend.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md\n\
     \      summary: Federation backend errors for {{ $labels.tenant }}\n  - alert:\
     \ FederationAuditPipelineSilent\n    expr: 'absent_over_time(tenant_federation_requests_total[10m])\n\
     \n      and on() count(kube_pod_container_info{container=\"audit-metrics\"}) >\
@@ -963,7 +973,7 @@ data:
     \ Check\n\n        (a) gateway pods Running, (b) audit-metrics sidecar logs, (c)\
     \ the\n\n        Prometheus scrape target. If both gateway + sidecar are\n\n \
     \       healthy the silence may indicate genuine zero traffic\n\n        (suppress\
-    \ the alert during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/020-tenant-federation.md\n\
+    \ the alert during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md\n\
     \      summary: Federation audit pipeline has produced zero rows for 10m\n  -\
     \ alert: VectorBufferEventsDropped\n    expr: \"sum by (component_id) (\\n  rate(vector_buffer_discarded_events_total[5m])\\\
     n) > 0\\n\"\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
@@ -1014,7 +1024,7 @@ data:
     \n        POST-JWT rejections only — an EXPIRED / bad-signature / wrong-\n\n \
     \       audience token 401s at jwt_authn BEFORE account_id is stamped,\n\n   \
     \     so it is NOT counted here (attack noise; see jwt_authn stats,\n\n      \
-    \  per ADR-020).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md\n\
+    \  per ADR-404).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md\n\
     \      summary: Log-query requests for account {{ $labels.account_id }} are mostly\
     \ rejected\n  - alert: TenantProjectionMappingErrors\n    expr: \"sum without\
     \ (instance, pod, host, tenant) (\\n  (\\n    vector_component_discarded_events_total{component_id=\\\
@@ -1100,7 +1110,7 @@ data:
     \ every\n\n        tenant partition). Find the rows in 0:0 with\n\n        `log_type:federation_audit\
     \ OR log_type:suspicious_audit`, a\n\n        non-empty account_id and upstream,\
     \ grouped by tenant_id /\n\n        pod_name. Nothing is cut off automatically\
-    \ (ADR-021\n\n        §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.\n\
+    \ (ADR-405\n\n        §日誌進入端的契約). See platform-log-aggregation-runbook §8.7.\n\
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Tenant audit rows with a verified account_id reached only the\
     \ platform 0:0 store ({{ $labels.reason }})\n  - alert: LogProjectionInputUnreadable\n\
@@ -1237,7 +1247,7 @@ data:
     \      summary: Vector pod {{ $labels.pod }} cannot start ({{ $labels.namespace\
     \ }}) — logs on its node are not collected\n- name: builtin-defaults-alignment\n\
     \  rules:\n  - record: rule_pack_builtin_defaults_info\n    expr: vector(1)\n\
-    \    labels:\n      rulepack_digest: 14cb7cef7df9\n  - alert: BuiltinDefaultsDigestMismatch\n\
+    \    labels:\n      rulepack_digest: 17f24b50c14b\n  - alert: BuiltinDefaultsDigestMismatch\n\
     \    expr: \"(\\n  max by (job, digest) (da_config_builtin_defaults_info{job=\\\
     \"threshold-exporter\\\"})\\n  or max by (job, digest) (tenant_api_builtin_defaults_info{job=\\\
     \"tenant-api\\\"})\\n  or label_replace(\\n    max by (job) (\\n      (up{job=\\\
@@ -1268,7 +1278,7 @@ data:
     \ effective` (da-tools)\n\n        prints the digest of the table it was built\
     \ with. Do not remove\n\n        the copies of the platform values from conf.d\
     \ (the migration\n\n        command) while this fires.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
     \      summary: '{{ $labels.job }} built-in defaults table {{ $labels.digest }}\
     \ differs from the platform rule pack''s {{ with query \"rule_pack_builtin_defaults_info\"\
     \ }}{{ range . }}{{ .Labels.rulepack_digest }} {{ end }}{{ end }}'\n  - alert:\
@@ -1282,6 +1292,6 @@ data:
     \ are default-armed and\n\n        at what value, and BuiltinDefaultsDigestMismatch\
     \ stays silent for\n\n        a component that matches either copy. Remove the\
     \ stale copy\n\n        (an old configmap-rules-platform ConfigMap or PrometheusRule).\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/017-defaults-yaml-inheritance-dual-hash.md\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
     \      summary: '{{ $value }} platform rule pack versions with different built-in\
     \ defaults tables are loaded'\n"

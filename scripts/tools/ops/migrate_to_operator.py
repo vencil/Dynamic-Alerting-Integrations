@@ -235,7 +235,7 @@ def parse_configmap_rules(source_dir: Path,
             loader refuses (RuleFilesRefused, naming each), or no
             da-read / da-crdecode — each stops the run at rc 2 in `main`
     """
-    # #3206 (ADR-036 §12) / #3426: which rule files a file holds is
+    # #3206 (ADR-203 §12) / #3426: which rule files a file holds is
     # `_lib_consumer_read.rule_files_in`'s answer — the one classifier: the
     # manifest kubectl reads (a `kind: List`, which `kubectl get … -o yaml`
     # writes, is its items; a ConfigMap's data values that set out to be rule

@@ -36,7 +36,7 @@ file_overrides:
   - path: rule-packs/rule-pack-custom-alerts.yaml
     require_generated_marker: true
     policy:
-      # forecast recipe（ADR-024 能力 B）合法產出 predict_linear——
+      # forecast recipe（ADR-105 §3）合法產出 predict_linear——
       # 「大範圍回溯」的 deny 理由已被編譯期緩解（lookback 平台導出、
       # cold-start 樣本 gate + 現狀 band，見 pkg/config/custom_alert_compile.go），不適用於 compiled pack。
       # 成本註（#837 per-PVC）：predict_linear 在 group_by:[persistentvolumeclaim]

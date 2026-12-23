@@ -1,0 +1,288 @@
+# promtool unit test — MariaDB Galera readiness, the shares of a limit the
+# server reports, and the two InnoDB alerts with a threshold (#5089).
+# Run: promtool test rules tests/rulepacks/rule-pack-mariadb-limits-galera_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-mariadb.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - mariadb-normalization
+  - mariadb-threshold-normalization
+  - mariadb-alerts
+  - mariadb-unset-thresholds
+
+tests:
+  # t-one: one of two nodes not ready. t-all: both. t-plain: a server built with
+  # wsrep but not in a cluster (wsrep_on 0) reports ready 0 all the time. t-maint:
+  # like t-all, in maintenance: the page is kept, the warning is not.
+  - interval: 15s
+    input_series:
+      - {series: 'mysql_global_status_wsrep_ready{tenant="t-one", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_wsrep_on{tenant="t-one", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mysql_global_status_wsrep_ready{tenant="t-one", instance="b", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mysql_global_variables_wsrep_on{tenant="t-one", instance="b", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mysql_global_status_wsrep_ready{tenant="t-all", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_wsrep_on{tenant="t-all", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mysql_global_status_wsrep_ready{tenant="t-all", instance="b", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_wsrep_on{tenant="t-all", instance="b", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'mysql_global_status_wsrep_ready{tenant="t-plain", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_wsrep_on{tenant="t-plain", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_status_wsrep_ready{tenant="t-maint", instance="a", job="tenant-exporters"}', values: '0x120'}
+      - {series: 'mysql_global_variables_wsrep_on{tenant="t-maint", instance="a", job="tenant-exporters"}', values: '1x120'}
+      - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBGaleraNodeNotReady"})'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBGaleraNodeNotReady"})'
+        eval_time: 4m
+        exp_samples:
+          - {labels: '{tenant="t-one"}', value: 1}
+          - {labels: '{tenant="t-all"}', value: 2}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBGaleraClusterNotReady"})'
+        eval_time: 4m
+        exp_samples:
+          - {labels: '{tenant="t-all"}', value: 1}
+          - {labels: '{tenant="t-maint"}', value: 1}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: MariaDBGaleraNodeNotReady
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              job: "tenant-exporters"
+              maintenance: "mute"
+              metric_group: "mysql_galera_ready"
+              severity: "warning"
+              tenant: "t-all"
+            exp_annotations:
+              description: "wsrep_ready is OFF: a answers most queries with \"WSREP has not yet prepared node for application use\". It is out of the primary component or still receiving a state transfer."
+              description_zh: "wsrep_ready 為 OFF：a 對多數查詢回「WSREP has not yet prepared node for application use」。它不在 primary component 裡，或還在接收狀態傳輸。"
+              owner: ""
+              platform_summary: "[] t-all: a Galera node refuses queries — check its cluster membership and state transfer"
+              platform_summary_zh: "[] t-all：Galera 節點拒絕查詢 — 檢查它的叢集成員狀態與狀態傳輸"
+              runbook_url: ""
+              summary: "Galera node a is not ready on t-all"
+              summary_zh: "t-all 的 Galera 節點 a 未就緒"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              job: "tenant-exporters"
+              maintenance: "mute"
+              metric_group: "mysql_galera_ready"
+              severity: "warning"
+              tenant: "t-one"
+            exp_annotations:
+              description: "wsrep_ready is OFF: a answers most queries with \"WSREP has not yet prepared node for application use\". It is out of the primary component or still receiving a state transfer."
+              description_zh: "wsrep_ready 為 OFF：a 對多數查詢回「WSREP has not yet prepared node for application use」。它不在 primary component 裡，或還在接收狀態傳輸。"
+              owner: ""
+              platform_summary: "[] t-one: a Galera node refuses queries — check its cluster membership and state transfer"
+              platform_summary_zh: "[] t-one：Galera 節點拒絕查詢 — 檢查它的叢集成員狀態與狀態傳輸"
+              runbook_url: ""
+              summary: "Galera node a is not ready on t-one"
+              summary_zh: "t-one 的 Galera 節點 a 未就緒"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "b"
+              job: "tenant-exporters"
+              maintenance: "mute"
+              metric_group: "mysql_galera_ready"
+              severity: "warning"
+              tenant: "t-all"
+            exp_annotations:
+              description: "wsrep_ready is OFF: b answers most queries with \"WSREP has not yet prepared node for application use\". It is out of the primary component or still receiving a state transfer."
+              description_zh: "wsrep_ready 為 OFF：b 對多數查詢回「WSREP has not yet prepared node for application use」。它不在 primary component 裡，或還在接收狀態傳輸。"
+              owner: ""
+              platform_summary: "[] t-all: a Galera node refuses queries — check its cluster membership and state transfer"
+              platform_summary_zh: "[] t-all：Galera 節點拒絕查詢 — 檢查它的叢集成員狀態與狀態傳輸"
+              runbook_url: ""
+              summary: "Galera node b is not ready on t-all"
+              summary_zh: "t-all 的 Galera 節點 b 未就緒"
+              tier: ""
+      - eval_time: 4m
+        alertname: MariaDBGaleraClusterNotReady
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "mysql_galera_ready"
+              severity: "critical"
+              tenant: "t-all"
+            exp_annotations:
+              description: "wsrep_ready is OFF on every reachable Galera node of t-all: the cluster has no primary component, so reads and writes are refused while mysql_up stays 1. Before bootstrapping, check that no node outside this alert is still in a primary component: a second one is a split brain."
+              description_zh: "t-all 每個連得到的 Galera 節點 wsrep_ready 都是 OFF：叢集沒有 primary component，讀寫都被拒絕，而 mysql_up 仍為 1。bootstrap 之前先確認這則告警以外的節點沒有還在 primary component 裡的：有兩個 primary component 就是腦裂。"
+              owner: ""
+              platform_summary: "[] t-all: every Galera node refuses queries — quorum lost; if no node in another cluster is ready either, bootstrap the primary component"
+              platform_summary_zh: "[] t-all：所有 Galera 節點都拒絕查詢 — 失去 quorum；確認其他叢集裡也沒有就緒的節點後，再重新 bootstrap primary component"
+              runbook_url: ""
+              summary: "No Galera node is ready on t-all"
+              summary_zh: "t-all 沒有任何 Galera 節點就緒"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "mysql_galera_ready"
+              severity: "critical"
+              tenant: "t-maint"
+            exp_annotations:
+              description: "wsrep_ready is OFF on every reachable Galera node of t-maint: the cluster has no primary component, so reads and writes are refused while mysql_up stays 1. Before bootstrapping, check that no node outside this alert is still in a primary component: a second one is a split brain."
+              description_zh: "t-maint 每個連得到的 Galera 節點 wsrep_ready 都是 OFF：叢集沒有 primary component，讀寫都被拒絕，而 mysql_up 仍為 1。bootstrap 之前先確認這則告警以外的節點沒有還在 primary component 裡的：有兩個 primary component 就是腦裂。"
+              owner: ""
+              platform_summary: "[] t-maint: every Galera node refuses queries — quorum lost; if no node in another cluster is ready either, bootstrap the primary component"
+              platform_summary_zh: "[] t-maint：所有 Galera 節點都拒絕查詢 — 失去 quorum；確認其他叢集裡也沒有就緒的節點後，再重新 bootstrap primary component"
+              runbook_url: ""
+              summary: "No Galera node is ready on t-maint"
+              summary_zh: "t-maint 沒有任何 Galera 節點就緒"
+              tier: ""
+  # Open files: InnoDB's files are added (40 + 40 of 100). t-mix has 80 open on a
+  # server allowing 1000 and 10 on one allowing 100: mixed up they read 80%.
+  # t-zero reports a limit of 0.
+  - interval: 15s
+    input_series:
+      - {series: 'mysql_global_status_open_files{tenant="t-fire", instance="a"}', values: '40x120'}
+      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-fire", instance="a"}', values: '40x120'}
+      - {series: 'mysql_global_variables_open_files_limit{tenant="t-fire", instance="a"}', values: '100x120'}
+      - {series: 'mysql_global_status_open_files{tenant="t-mix", instance="a"}', values: '80x120'}
+      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-mix", instance="a"}', values: '0x120'}
+      - {series: 'mysql_global_variables_open_files_limit{tenant="t-mix", instance="a"}', values: '1000x120'}
+      - {series: 'mysql_global_status_open_files{tenant="t-mix", instance="b"}', values: '10x120'}
+      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-mix", instance="b"}', values: '0x120'}
+      - {series: 'mysql_global_variables_open_files_limit{tenant="t-mix", instance="b"}', values: '100x120'}
+      - {series: 'mysql_global_status_open_files{tenant="t-zero", instance="a"}', values: '80x120'}
+      - {series: 'mysql_global_status_innodb_num_open_files{tenant="t-zero", instance="a"}', values: '0x120'}
+      - {series: 'mysql_global_variables_open_files_limit{tenant="t-zero", instance="a"}', values: '0x120'}
+    promql_expr_test:
+      - expr: 'tenant:mysql_open_files_usage:ratio'
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'tenant:mysql_open_files_usage:ratio{tenant="t-fire"}', value: 0.8}
+          - {labels: 'tenant:mysql_open_files_usage:ratio{tenant="t-mix"}', value: 0.1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBOpenFilesNearLimit"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBOpenFilesNearLimit"})'
+        eval_time: 8m
+        exp_samples:
+          - {labels: '{tenant="t-fire"}', value: 1}
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MariaDBOpenFilesNearLimit
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-fire"
+            exp_annotations:
+              description: "80% of open_files_limit in use on the busiest instance"
+              description_zh: "最忙的實例已用 open_files_limit 的 80%"
+              owner: ""
+              platform_summary: "[] t-fire: open files near open_files_limit — at the limit tables cannot be opened; raise it or lower table_open_cache"
+              platform_summary_zh: "[] t-fire：開啟檔案數接近 open_files_limit — 到上限後會開不了資料表；請調高上限或降低 table_open_cache"
+              runbook_url: ""
+              summary: "Open files near open_files_limit on t-fire"
+              summary_zh: "t-fire 的開啟檔案數接近 open_files_limit"
+              tier: ""
+  # Prepared statements: 85% fires, 80% does not. max_prepared_stmt_count 0 forbids them and is left out.
+  - interval: 15s
+    input_series:
+      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-fire", instance="a"}', values: '85x120'}
+      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-fire", instance="a"}', values: '100x120'}
+      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-edge", instance="a"}', values: '80x120'}
+      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-edge", instance="a"}', values: '100x120'}
+      - {series: 'mysql_global_status_prepared_stmt_count{tenant="t-off", instance="a"}', values: '0x120'}
+      - {series: 'mysql_global_variables_max_prepared_stmt_count{tenant="t-off", instance="a"}', values: '0x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBPreparedStatementsNearLimit"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBPreparedStatementsNearLimit"})'
+        eval_time: 8m
+        exp_samples:
+          - {labels: '{tenant="t-fire"}', value: 1}
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: MariaDBPreparedStatementsNearLimit
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-fire"
+            exp_annotations:
+              description: "85% of max_prepared_stmt_count in use on the busiest instance"
+              description_zh: "最忙的實例已用 max_prepared_stmt_count 的 85%"
+              owner: ""
+              platform_summary: "[] t-fire: prepared statements near max_prepared_stmt_count — at the limit PREPARE fails; find the client that does not close them"
+              platform_summary_zh: "[] t-fire：prepared statement 數接近 max_prepared_stmt_count — 到上限後 PREPARE 會失敗；請找出沒有關閉它們的客戶端"
+              runbook_url: ""
+              summary: "Prepared statements near max_prepared_stmt_count on t-fire"
+              summary_zh: "t-fire 的 prepared statement 數接近 max_prepared_stmt_count"
+              tier: ""
+  # Log waits (threshold 10/s) and history list (threshold 50000): t-high above,
+  # t-low below, t-unset high but with no threshold.
+  - interval: 15s
+    input_series:
+      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-high", instance="a"}', values: '0+300x120'}
+      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-low", instance="a"}', values: '0+75x120'}
+      - {series: 'mysql_global_status_innodb_log_waits{tenant="t-unset", instance="a"}', values: '0+300x120'}
+      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-high", instance="a"}', values: '60000x120'}
+      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-low", instance="a"}', values: '40000x120'}
+      - {series: 'mysql_global_status_innodb_history_list_length{tenant="t-unset", instance="a"}', values: '60000x120'}
+      - {series: 'user_threshold{tenant="t-high", component="mysql", metric="innodb_log_waits_rate", severity="warning"}', values: '10x120'}
+      - {series: 'user_threshold{tenant="t-high", component="mysql", metric="innodb_history_list_length", severity="warning"}', values: '50000x120'}
+      - {series: 'user_threshold{tenant="t-low", component="mysql", metric="innodb_log_waits_rate", severity="warning"}', values: '10x120'}
+      - {series: 'user_threshold{tenant="t-low", component="mysql", metric="innodb_history_list_length", severity="warning"}', values: '50000x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBHighInnoDBLogWaits"})'
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{tenant="t-high"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBHighHistoryListLength"})'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="MariaDBHighHistoryListLength"})'
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{tenant="t-high"}', value: 1}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MariaDBHighInnoDBLogWaits
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-high"
+            exp_annotations:
+              description: "20.0 waits/sec for the InnoDB log buffer (warning threshold exceeded)"
+              description_zh: "每秒 20.0 次等待 InnoDB log buffer（超過警告閾值）"
+              owner: ""
+              platform_summary: "[] t-high: transactions wait for the InnoDB log buffer — raise innodb_log_buffer_size or check log disk latency"
+              platform_summary_zh: "[] t-high：交易在等 InnoDB log buffer — 請調高 innodb_log_buffer_size 或檢查 log 所在磁碟的延遲"
+              runbook_url: ""
+              summary: "InnoDB log waits on t-high"
+              summary_zh: "t-high 的 InnoDB 在等待 log buffer"
+              tier: ""
+      - eval_time: 20m
+        alertname: MariaDBHighHistoryListLength
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-high"
+            exp_annotations:
+              description: "60000 undo log entries wait for purge (warning threshold exceeded); reads slow down and the undo space grows"
+              description_zh: "有 60000 筆 undo log 等待 purge（超過警告閾值）；讀取會變慢，undo 空間會持續長大"
+              owner: ""
+              platform_summary: "[] t-high: InnoDB purge is falling behind — look for a long-open transaction"
+              platform_summary_zh: "[] t-high：InnoDB purge 跟不上 — 請找出開著太久的交易"
+              runbook_url: ""
+              summary: "InnoDB history list too long on t-high"
+              summary_zh: "t-high 的 InnoDB history list 過長"
+              tier: ""

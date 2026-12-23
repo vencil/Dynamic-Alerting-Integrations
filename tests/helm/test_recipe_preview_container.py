@@ -1,6 +1,6 @@
 """test_recipe_preview_container.py — tenant-api chart's recipe-preview container (#1040)
 
-ADR-027 §5: the would-fire preview is answered by tenant-api, which authorizes
+ADR-305 §5: the would-fire preview is answered by tenant-api, which authorizes
 the caller on the tenant and then asks the recipe-preview service over a Unix
 socket inside its own pod. The standalone recipe-preview chart is gone; this
 container is the only way the service runs. Its trust boundary and its wiring

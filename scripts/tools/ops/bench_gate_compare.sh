@@ -176,7 +176,7 @@ run_pass() {  # $1 = output dir; writes $1/benchstat.txt
 # deterministic rows never need it, is in bench_verdict.py's header.
 # REPLICATE_TIMING_ONLY=0 skips the second pass and reports the first as-is.
 VERDICT="$PWD/scripts/tools/dx/bench_verdict.py"
-# ACCEPTANCE LEDGER (.github/bench-accepted.toml, ADR-039): entries ADDED
+# ACCEPTANCE LEDGER (.github/bench-accepted.toml, ADR-503): entries ADDED
 # between LEDGER_BASE_SHA and LEDGER_HEAD_SHA turn a flagged row within its
 # declared bound into "accepted". Defaults to this comparison's own range; the
 # post-merge workflow widens the base to the push's `before` for a

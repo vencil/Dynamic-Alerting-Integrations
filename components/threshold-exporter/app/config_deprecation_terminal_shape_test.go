@@ -29,7 +29,7 @@ package main
 // loads with `cpu_usage` refused: the same series as the delete-key
 // arm, the deprecated key still written and reported. If `cpu_usage` ever
 // resolves to a row, or the whole carrier is dropped, the root `defaults:`
-// reading moved — ADR-017's defaults/tenants type boundary, not this test, is
+// reading moved — ADR-201's defaults/tenants type boundary, not this test, is
 // the thing to revisit.
 
 import (

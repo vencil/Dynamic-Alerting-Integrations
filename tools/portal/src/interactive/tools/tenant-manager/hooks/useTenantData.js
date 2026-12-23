@@ -2,8 +2,8 @@
 title: "Tenant Manager — useTenantData hook"
 purpose: |
   Owns the data-loading state machine: priority chain
-  /api/v1/tenants/search → platform-data.json → DEMO_TENANTS (ADR-009).
-  A 401 from the API sends the browser to sign in instead (ADR-027 §5);
+  /api/v1/tenants/search → platform-data.json → DEMO_TENANTS (ADR-301).
+  A 401 from the API sends the browser to sign in instead (ADR-305 §5);
   the offline and demo sources are never mixed (#3306), and the page marks
   any source but the API as offline and read-only.
 
@@ -97,7 +97,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
         const apiData = await fetchTenantsFromAPI();
         if (signal.aborted) return;
         if (apiData && apiData.unauthenticated) {
-          // ADR-027 §5: signed out — sign in, never fall back to the
+          // ADR-305 §5: signed out — sign in, never fall back to the
           // offline or demo data (#3306). loading stays true while the page
           // leaves (apiFetch sent it to sign in); when it does not (a 401
           // right after signing in, see redirectToSignIn) it shows no
@@ -206,7 +206,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
         // network error / aborted: no live API answer
         if (r.reason === 'network' || r.reason === 'aborted') return null;
         if (r.unauthorized) {
-          // ADR-027 §5: oauth2-proxy answers /api/ without a session with
+          // ADR-305 §5: oauth2-proxy answers /api/ without a session with
           // 401 (--api-route); apiFetch has sent the browser to sign in.
           return { unauthenticated: true, leftForSignIn: r.leftForSignIn };
         }
@@ -337,7 +337,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
           label: g.label || g.id,
           description: g.description || '',
           members: Array.isArray(g.members) ? g.members : [],
-          // Preserve filters if present (ADR-010); the current UI
+          // Preserve filters if present (ADR-302); the current UI
           // doesn't consume them but round-tripping avoids silently
           // dropping server state on a later create/delete merge.
           ...(g.filters ? { filters: g.filters } : {}),

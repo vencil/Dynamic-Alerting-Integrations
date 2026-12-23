@@ -12,7 +12,7 @@ lang: zh
 > **受眾**：Platform Engineers、SREs
 > **版本**：v2.6.0
 > **對應文件**：[BYO Prometheus 整合指南](byo-prometheus-integration.md)（ConfigMap 路徑）
-> **相關 ADR**：[ADR-008 — Operator CRD 路徑](../adr/008-operator-native-integration-path.md)
+> **相關 ADR**：[ADR-403 — Operator CRD 路徑](../adr/403-operator-native-integration-path.md)
 
 ---
 
@@ -133,6 +133,31 @@ spec:
 > **Helm 捷徑**：設定 `rules.mode: operator` 時，threshold-exporter chart 會自動產出 ServiceMonitor（見 `values.yaml` 的 `rules.operator.serviceMonitor`）。
 
 > **NetworkPolicy**：chart 預設替 exporter 建 NetworkPolicy，入站**只限 metrics port、不限來源**（`networkPolicy.allowExternal: true`）——chart 無從得知你的 Prometheus 帶什麼 pod label，猜錯會讓 scrape 靜默斷掉。要把入站收到只放 Prometheus，設 `networkPolicy.allowExternal: false`，並填 `networkPolicy.prometheusNamespace`（它所在的 namespace）與 `networkPolicy.prometheusPodLabels`（它 pod 上的 label，kube-prometheus-stack 是 `app.kubernetes.io/name: prometheus`）；兩者都不可為空，否則 chart 拒絕 render。
+
+### 1c. 選用：以 Probe 探測租戶端點
+
+`prometheus-rules-blackbox` 規則包讀 blackbox_exporter 的探測結果。每個租戶一個 `Probe`，端點會寫進 `instance`。端點清單、模組與租戶設定的注意事項見 [BYO Prometheus 整合](byo-prometheus-integration.md)的「端點探測」一節。
+
+```yaml
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: tenant-probes-db-a
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: tenant-exporters           # ⛔ 規則只讀這個 job
+  module: http_2xx
+  interval: 30s
+  prober:
+    url: blackbox-exporter.monitoring:9115
+  targets:
+    staticConfig:
+      static: ["https://shop.example.com/healthz"]
+      labels:
+        tenant: db-a
+```
 
 ### 驗證 ServiceMonitor
 
@@ -333,4 +358,4 @@ kubectl get clusterrolebinding | grep prometheus
 | [Operator GitOps 部署](operator-gitops-deployment.md) | ArgoCD / Flux 整合 |
 | [Operator Shadow Monitoring](operator-shadow-monitoring.md) | 雙軌觀察策略 |
 | [BYO Prometheus 整合](byo-prometheus-integration.md) | ConfigMap 路徑（Path A） |
-| [ADR-008](../adr/008-operator-native-integration-path.md) | 架構決策記錄 |
+| [ADR-403](../adr/403-operator-native-integration-path.md) | 架構決策記錄 |

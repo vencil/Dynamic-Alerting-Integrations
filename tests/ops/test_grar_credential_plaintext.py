@@ -6,7 +6,7 @@
 （`CredentialRefusal`，`--validate` 下擋）；判定讀不了的 receiver 是
 `credential_unjudged`（第 5 輪審查 N-A）。行內只有檔名、位置、類別，⛔ 不印值。
 
-擋不擋看被寫入的那個檔（ADR-038 §5）：產生器容器把這筆寫入改到的檔交給
+擋不擋看被寫入的那個檔（ADR-205 §5）：產生器容器把這筆寫入改到的檔交給
 `credential_scope`，其他檔裡的只是 NOTICE。
 
 租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
@@ -273,7 +273,7 @@ def test_the_finding_is_its_own_blocking_type(tmp_path):
     assert gar.blocking_generation_errors(found) == found
 
 
-# ── 5. 產生器容器：擋不擋看被寫入的那個檔（ADR-038 §5）───────────────
+# ── 5. 產生器容器：擋不擋看被寫入的那個檔（ADR-205 §5）───────────────
 
 def _scoped(d: Path, scope: frozenset[str]) -> tuple[int, list[dict]]:
     out = d.parent / "scoped.json"

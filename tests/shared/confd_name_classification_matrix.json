@@ -156,7 +156,7 @@
       "hidden": false,
       "defaults_file": true,
       "stem": "",
-      "why": "The inheritance chain's carrier (ADR-016/017). Reserved, so no plane may address it as a tenant, yet the exporter must still hash it and route it into the defaults chain."
+      "why": "The inheritance chain's carrier (ADR-200/ADR-201). Reserved, so no plane may address it as a tenant, yet the exporter must still hash it and route it into the defaults chain."
     },
     {
       "name": "_DEFAULTS.YAML",

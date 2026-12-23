@@ -1,5 +1,5 @@
 /**
- * Build-time Tailwind CSS (ADR-015): tailwind-build.mjs's reading of class
+ * Build-time Tailwind CSS (ADR-500): tailwind-build.mjs's reading of class
  * attributes, its checks and per-file baseline, the pinned Tailwind's darkMode
  * behaviour, and the real bundle end to end — including that dropping one
  * bundled file from the content makes the check fail, which is what keeps

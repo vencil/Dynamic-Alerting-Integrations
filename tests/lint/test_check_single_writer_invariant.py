@@ -1,10 +1,10 @@
-"""Tests for check_single_writer_invariant.py — ADR-023 single-writer lint.
+"""Tests for check_single_writer_invariant.py — ADR-304 single-writer lint.
 
 Pinned contracts
 ----------------
 1. **strategy**: a chart template without `strategy.type: Recreate` is flagged
    (replicaCount=1 alone does NOT satisfy the invariant — phantom-writer window,
-   ADR-023 §滾動更新期間的交疊).
+   ADR-304 §滾動更新期間的交疊).
 2. **helm values**: replicaCount != 1 is flagged.
 3. **template guard**: the layer-1 `fail` guard must be present in the chart
    template; removing it (not just the value) is caught.

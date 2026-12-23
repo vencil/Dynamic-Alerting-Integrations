@@ -323,13 +323,13 @@ def build_registry_doc(
                 entry["metric_class"] = info["metric_class"]
             if "dimensions" in info:
                 # #3475: the labels a rule pack reads this key per value of
-                # (ADR-024's `version`). Authored, never derived; a test pins
+                # (ADR-102's `version`). Authored, never derived; a test pins
                 # it both ways to the packs' normalisation grouping, and it is
                 # rendered into the runtime `dimensions:` declaration.
                 entry["dimensions"] = sorted(info["dimensions"])
             if "value_counterexample" in info:
                 # Passed through verbatim, never derived: it records that the
-                # ADR-030 reference library produced a case THIS value gets
+                # ADR-109 reference library produced a case THIS value gets
                 # wrong. Deliberately not a verdict — that library is a
                 # sampling probe, not a spec (its README's anti-Goodhart
                 # clause), so the registry states the measurement and lets the
@@ -935,7 +935,7 @@ def shipped_rule_groups(root: Optional[str] = None) -> "tuple[frozenset[str], fr
     carries, every rule group name of them), read from the rule packs of the
     checkout at *root* (default: this one) — ``_lib_consumer_read.RULE_PACKS``,
     compiled packs included — as Prometheus' rule loader reads them
-    (``da-read prometheus-rules``, ADR-036 §12). The custom-alert compiler's
+    (``da-read prometheus-rules``, ADR-203 §12). The custom-alert compiler's
     templated ``slo_{{…}}`` group is left out (no route can name it). Raises
     ValueError when *root* holds no rule pack: an empty answer would render
     as "no group ships". Repo-only: the generated module carries the answer
@@ -2127,7 +2127,7 @@ def shipped_dimensions_for_packs(
     """The ``dimensions:`` declaration for a SELECTION of packs (#3475).
 
     The onboarding generators write the customer-side root ``_defaults.yaml``, and on the
-    deployment (the chart mounts only the shards split from conf.d, ADR-042)
+    deployment (the chart mounts only the shards split from conf.d, ADR-207)
     that file is the only ``dimensions:`` the exporter and the write gate
     see. Without it a ``container_cpu{version="v2"}`` a tenant writes is
     unread there.
@@ -2313,7 +2313,7 @@ def dimension_entries(doc: dict) -> "list[tuple[str, list[str]]]":
 
 def render_dimensions_lines(doc: dict, indent: int) -> list[str]:
     """The shipped ``dimensions:`` MAPPING body: one ``<base>: [labels]`` per
-    registry key that declares ``dimensions`` (#3475, ADR-038 §11). The
+    registry key that declares ``dimensions`` (#3475, ADR-205 §11). The
     exporter serves a dimensional key only when every label of its selector
     is listed here for its base."""
     ind = " " * indent
@@ -2337,7 +2337,7 @@ def surface_specs(doc: dict) -> list[dict]:
     """Every generated surface: id, absolute path, indent, rendered block.
 
     Order: the two ``dimensions`` blocks (dev template, try-local seed;
-    the chart carries none since ADR-042: it renders no conf.d), the
+    the chart carries none since ADR-207: it renders no conf.d), the
     platform pack's built-in digest, then one per
     threshold pack (packs without threshold keys —
     liveness/operational/custom-alerts — carry no generated block).
@@ -2350,7 +2350,7 @@ def surface_specs(doc: dict) -> list[dict]:
     also carries ``confd``: the top-level key its block belongs under
     (``carrier``), that key's shape, and the keys the block holds.
     ``regen_surfaces`` hands its spliced text to ``da-guard write`` instead
-    of writing it (ADR-036 §2), and refuses a block that does not read as
+    of writing it (ADR-203 §2), and refuses a block that does not read as
     sitting under its carrier (`_check_carriers`).
     """
     root = _repo_path_or_raise(_REPO_ROOT, "the generated surfaces")
@@ -2448,7 +2448,7 @@ def splice_surface(text: str, spec: dict) -> str:
 
 
 class ConfdWriteRefused(Exception):
-    """``da-guard write`` refuses a generated conf.d surface (ADR-036 §2):
+    """``da-guard write`` refuses a generated conf.d surface (ADR-203 §2):
     the message names every refused file and why; nothing was written —
     neither a conf.d file nor any other surface nor the registry."""
 
@@ -2605,11 +2605,11 @@ def plan_surfaces(doc: dict) -> "list[tuple[str, str, bool]]":
     """[(path, new text, is conf.d), …] for every generated surface the
     registry *doc* changes, written nowhere. Every surface is spliced in
     memory. The conf.d surfaces (``confd`` in their spec — the dev template,
-    the try-local seed) are judged by ``da-guard write --dry-run`` (ADR-036
+    the try-local seed) are judged by ``da-guard write --dry-run`` (ADR-203
     §2: only Go writes conf.d): one batch per conf.d root, each spliced file
     a ``replace`` of its whole text (`_confd_batches`), the very batches
     `write_planned` sends; every rule pack is checked to still be read by
-    Prometheus' rule loader (#3206, ADR-036 §12: `da-read prometheus-rules`,
+    Prometheus' rule loader (#3206, ADR-203 §12: `da-read prometheus-rules`,
     all of them in one run). Any other surface is refused (ValueError): no
     reader judges it. Raises ConfdWriteRefused, ValueError (a spliced file
     its consumer refuses), `_lib_parse_tree.ParseTreeError` when a conf.d

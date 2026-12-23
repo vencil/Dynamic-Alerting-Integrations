@@ -526,7 +526,7 @@ def _report_baseline(drift: List[str]) -> None:
     print(f"\n✗ {len(drift)} directive exemption(s) out of step with {BASELINE_REL}.\n"
           "A deliberate `// eslint-disable-next-line da/<rule> -- <reason>` is recorded there:\n"
           "run `make eslint-suppressions` and commit the baseline with the directive, so the\n"
-          "exemption is reviewed in the diff (#4887; ADR-015). Untracked files that git\n"
+          "exemption is reviewed in the diff (#4887; ADR-500). Untracked files that git\n"
           "does not ignore count too: commit them with the baseline, or the check fails in CI.\n")
 
 

@@ -130,7 +130,7 @@ describe('every emitted key is declared by the target chart (structural, all con
     ]) {
       expect(isDeclared('threshold-exporter', fictional), fictional).toBe(false);
     }
-    // da-portal's values.yaml declared these until #2532 / ADR-027 §5 removed
+    // da-portal's values.yaml declared these until #2532 / ADR-305 §5 removed
     // them; they stay here as negative controls.
     expect(isDeclared('da-portal', 'serviceAccount.create')).toBe(false);
     expect(isDeclared('da-portal', 'oauth2Proxy.oidcIssuerUrl')).toBe(false);
@@ -175,7 +175,7 @@ describe('releases — tier gating and install commands', () => {
     expect(releases.map((r: { chart: string }) => r.chart)).toEqual(['threshold-exporter']);
   });
 
-  it('tier2 → + tenant-api (its own namespace, #1004), which carries the portal (ADR-027 §5)', () => {
+  it('tier2 → + tenant-api (its own namespace, #1004), which carries the portal (ADR-305 §5)', () => {
     const { releases } = deployGenerateHelmReleases(config({ tier: 'tier2' }));
     expect(releases.map((r: { chart: string; namespace: string }) => `${r.chart}@${r.namespace}`))
       .toEqual(['threshold-exporter@monitoring', 'tenant-api@tenant-api']);
@@ -291,7 +291,7 @@ describe('notes — features that are not Helm values are explained, not emitted
 
 describe('tenant-api values render with the chart (#2855)', () => {
   // The chart refuses a values file without writeBack.mode, or with
-  // replicaCount > 1 (ADR-023). The wizard used to emit neither writeBack nor
+  // replicaCount > 1 (ADR-304). The wizard used to emit neither writeBack nor
   // replicaCount 1, so its staging / production files could not install.
   const tier2 = (environment: string) =>
     releaseOf(config({ tier: 'tier2', environment }), 'tenant-api').yaml;

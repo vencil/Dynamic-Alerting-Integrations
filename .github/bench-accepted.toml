@@ -1,4 +1,4 @@
-# 效能退化的接受帳本（ADR-039）
+# 效能退化的接受帳本（ADR-503）
 #
 # 一個 PR 刻意付出效能成本時，在「同一個 PR」裡於本檔新增一筆紀錄。
 # bench gate（PR 上）與 post-merge 歸因（main 上）只看「這次變更新增的紀錄」：
@@ -88,6 +88,14 @@ benches = ["BenchmarkFullDirLoad_MixedMode_100flat_900hier"]
 metric = "sec/op"
 max_delta_pct = 10
 reason = "內建層多兩個預設啟用鍵（#4719），每個租戶多解析兩列；省掉就是不出貨這兩個預設值"
+
+# #5089：內建層多兩個預設啟用鍵（quota_usage_percent、volume_usage_percent），
+# 每個租戶多兩列閾值與最終設定的兩個鍵，形狀與 #4719 相同。
+[[accepted]]
+benches = ["BenchmarkFullDirLoad_MixedMode_500flat_500hier", "BenchmarkFullDirLoad_MixedMode_100flat_900hier"]
+metric = "B/op"
+max_delta_pct = 10
+reason = "內建層多兩個預設啟用鍵（#5089），每個租戶多送兩列；省掉就是不出貨這兩個預設值"
 
 # #4742 步驟 4.2：租戶檔的 typed decode 順手留下 generic 文件與來源 SHA-256
 # 當紀錄（ThresholdConfig.written），merged_hash 讀紀錄、不再對同一份位元組重解析。

@@ -1,4 +1,4 @@
-"""test_vector_projection_vrl.py — ADR-021 §平台副本與租戶副本 projection / #609
+"""test_vector_projection_vrl.py — ADR-405 §平台副本與租戶副本 projection / #609
 
 Pins the Vector tenant-sanitized projection: the fan-out that writes each
 tenant's federation_audit rows, SANITIZED, into its own VictoriaLogs
@@ -20,7 +20,7 @@ Two tiers (each independently gated on a binary being on PATH):
     copies, gateway_operational stays 0:0). Mirrors the runbook §4.4 manual
     `vector validate` step, now codified.
 
-Maps to ADR-021 §寫入時只留白名單欄位 and §平台副本與租戶副本.
+Maps to ADR-405 §寫入時只留白名單欄位 and §平台副本與租戶副本.
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def test_vector_present_when_required() -> None:
     the mtail twin it mirrored retired with mtail in #1278 D1).
 
     ``TestVectorValidateAndTest`` is the ONLY place the shipped VRL is executed
-    rather than string-matched — tenant fail-closed routing, the ADR-028 §事件不帶租戶識別碼 PII
+    rather than string-matched — tenant fail-closed routing, the ADR-406 §事件不帶租戶識別碼 PII
     drop, and the #1293 origin-spoof truth table are all proven there and nowhere
     else. Those tests are ``skipif``-gated on the binary, so if the CI ``Install
     Vector`` step is deleted or breaks, they SKIP, the job stays green, and the
@@ -210,7 +210,7 @@ class TestProjectionDisabledByDefault:
         assert not any(k.startswith("vl_tenant") for k in cfg["sinks"])
         # The primary 0:0 sink is still there and still reads demux.
         #
-        # ⛔ CONTRACT CHANGE (ADR-028 §證據通道 / #1234), not a test dodge: the 0:0
+        # ⛔ CONTRACT CHANGE (ADR-406 §證據通道 / #1234), not a test dodge: the 0:0
         # store now has TWO ingest paths, and the exact-list form is kept
         # deliberately so that dropping either one goes red. `demux` alone was
         # the bug — tenant-api's revocation events never reached the store, so
@@ -233,7 +233,7 @@ class TestProjectionDisabledByDefault:
         assert cfg["sources"].get("internal_metrics", {}).get("type") == "internal_metrics"
         prom = cfg["sinks"].get("prometheus") or {}
         assert prom.get("type") == "prometheus_exporter", sorted(cfg["sinks"])
-        # internal_metrics + the ADR-021 stamp-miss counter and its zero
+        # internal_metrics + the ADR-405 stamp-miss counter and its zero
         # initialiser (TenantProjectionStampMissing reads it; see
         # TestStampMissCounter).
         assert prom.get("inputs") == ["internal_metrics", "tenant_stamp_missed", "tenant_stamp_zero"]
@@ -266,7 +266,7 @@ class TestProjectionEnabledShape:
     def test_transforms_render_with_failclosed_error_handling(self, repo_root: Path) -> None:
         """tenant_project must be drop_on_error + NOT reroute_dropped — a VRL
         error drops the event from the tenant branch (never default-allows it
-        into a partition). This is the ADR-021 §寫入時只留白名單欄位 invariant."""
+        into a partition). This is the ADR-405 §寫入時只留白名單欄位 invariant."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
         tp = cfg["transforms"]["tenant_project"]
         assert tp["type"] == "remap"
@@ -568,7 +568,7 @@ class TestProjectionEnabledShape:
     @_needs_helm
     def test_account_map_does_not_hash_tenant_id(self, repo_root: Path) -> None:
         """Enrichment is an explicit map (tenant_id string -> AccountID, the
-        ledger's), never a hash/derived id (ADR-021 forbids — hash collision
+        ledger's), never a hash/derived id (ADR-405 forbids — hash collision
         = cross-tenant merge). The generated map must contain literal pairings,
         and the VRL must abort (fail-closed) on an unmapped tenant."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector", sets=_PROJECTION_SETS))
@@ -580,7 +580,7 @@ class TestProjectionEnabledShape:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Should-have-been-stamped counter (ADR-021 §日誌進入端的契約)
+# Should-have-been-stamped counter (ADR-405 §日誌進入端的契約)
 #
 # tenant_stamp_check → tenant_stamp_missed (log_to_metric) → the prometheus
 # exporter, read by TenantProjectionStampMissing. The behaviour (which rows
@@ -714,7 +714,7 @@ class TestStampMissCounter:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Federation revocation EVIDENCE channel (ADR-028 §證據通道 / #1234)
+# Federation revocation EVIDENCE channel (ADR-406 §證據通道 / #1234)
 #
 # The reconciler's evidence query returned zero rows forever because the Vector
 # source only tailed federation-gateway — tenant-api's `federation_token_revoked`
@@ -734,21 +734,21 @@ class TestFederationEvidenceChannel:
         evidence producer. A second `kubernetes_logs` source was rejected: two
         sources sharing one `data_dir` have undocumented checkpoint behaviour and
         overlapping selectors double-ingest. If tenant-api falls out of this
-        selector the whole ADR-028 detection plane is DOA again — silently."""
+        selector the whole ADR-406 detection plane is DOA again — silently."""
         cfg = _vector_yaml(_render(repo_root / "helm/vector"))
         sources = cfg["sources"]
         # Exactly one LOG source. `internal_metrics` (Vector self-telemetry,
         # rendered by default since #1595) is not a log source and does not
         # share the kubernetes_logs checkpoint concern, so it is excluded by
         # type — any second kubernetes_logs source still goes red here. The same
-        # holds for `tenant_stamp_zero` (static_metrics: the ADR-021 stamp-miss
+        # holds for `tenant_stamp_zero` (static_metrics: the ADR-405 stamp-miss
         # counter's zero initialiser, metrics only).
         log_sources = [n for n, src in sources.items() if src.get("type") == "kubernetes_logs"]
         assert log_sources == ["kubernetes_logs"], "still exactly one primary source"
         assert set(sources) <= {"kubernetes_logs", "internal_metrics", "tenant_stamp_zero"}, sorted(sources)
         sel = sources["kubernetes_logs"]["extra_label_selector"]
         assert "federation-gateway" in sel, "gateway must stay in scope (#539)"
-        assert "tenant-api" in sel, "evidence producer must be in scope (ADR-028 / #1234)"
+        assert "tenant-api" in sel, "evidence producer must be in scope (ADR-406 / #1234)"
 
     @_needs_helm
     def test_split_happens_before_demux_and_keys_on_pristine_kubernetes(
@@ -800,7 +800,7 @@ class TestFederationEvidenceChannel:
         collected that was not exactly the evidence producer fell through into
         demux and on to the 30-day 0:0 store — for a mislabelled tenant-api pod
         that means `caller` (operator email) and `remote` (client IP), exactly
-        what ADR-028 §事件不帶租戶識別碼 exists to exclude. With two positive matches an
+        what ADR-406 §事件不帶租戶識別碼 exists to exclude. With two positive matches an
         unrecognised row lands in `origin_split._unmatched`, which nothing
         consumes, so the failure is a DROP. Reverting either branch to a
         negation must fail here."""
@@ -852,7 +852,7 @@ class TestFederationEvidenceChannel:
 
     @_needs_helm
     def test_evidence_vrl_drops_everything_but_the_two_events(self, repo_root: Path) -> None:
-        """ADR-028 §事件不帶租戶識別碼 PII minimisation. tenant-api's request middleware logs
+        """ADR-406 §事件不帶租戶識別碼 PII minimisation. tenant-api's request middleware logs
         `caller` (the operator's EMAIL) and `remote` (client IP) on EVERY
         request; the whole pod stderr must NOT enter a 30-day audit store.
 
@@ -1156,7 +1156,7 @@ class TestFederationEvidenceChannel:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# log-projection generator wiring (ADR-021 §平台副本與租戶副本)
+# log-projection generator wiring (ADR-405 §平台副本與租戶副本)
 # ──────────────────────────────────────────────────────────────────────────────
 
 def _pod_spec(docs: list[dict]) -> dict:

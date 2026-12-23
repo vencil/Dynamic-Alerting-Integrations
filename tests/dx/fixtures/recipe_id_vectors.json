@@ -1,5 +1,5 @@
 {
-  "_comment": "Golden vectors for the recipe_id slug (ADR-024 #741), asserted by components/threshold-exporter/app/pkg/config TestRecipeID_GoldenVectors. The served user_threshold row and the compiled rules take the slug from the one Go function (RecipeID, #3229), so a change here renames every deployed rule and series — deliberate, never incidental. Deterministic, locale-free, map-order-independent. NOTE (TRK-326): `for` is part of the slug (control-plane static rule attribute) and is ALWAYS emitted as the `__for{for}` part (default 1m); it is the FINAL segment only for a no-selector recipe — a selector-bearing recipe appends the `__x{hash}` suffix AFTER it (see the #1008 note). NOTE (#1008 / F3): a recipe with >=1 selector carries a trailing `__x{16-hex}` = first-16-hex of SHA-256 over a length-prefixed canonical of the STRUCTURED shape identity (selectors are the only tenant-controlled free-form slug field; window/quantile/metric/for/group_by are charset/enum-bounded). A no-selector recipe stays byte-identical (no suffix). Add a case when adding a recipe/param.",
+  "_comment": "Golden vectors for the recipe_id slug (ADR-105 #741), asserted by components/threshold-exporter/app/pkg/config TestRecipeID_GoldenVectors. The served user_threshold row and the compiled rules take the slug from the one Go function (RecipeID, #3229), so a change here renames every deployed rule and series — deliberate, never incidental. Deterministic, locale-free, map-order-independent. NOTE (TRK-326): `for` is part of the slug (control-plane static rule attribute) and is ALWAYS emitted as the `__for{for}` part (default 1m); it is the FINAL segment only for a no-selector recipe — a selector-bearing recipe appends the `__x{hash}` suffix AFTER it (see the #1008 note). NOTE (#1008 / F3): a recipe with >=1 selector carries a trailing `__x{16-hex}` = first-16-hex of SHA-256 over a length-prefixed canonical of the STRUCTURED shape identity (selectors are the only tenant-controlled free-form slug field; window/quantile/metric/for/group_by are charset/enum-bounded). A no-selector recipe stays byte-identical (no suffix). Add a case when adding a recipe/param.",
   "vectors": [
     {
       "input": {"recipe": "threshold", "metric": "order_queue_depth", "op": ">", "window": "5m"},
@@ -78,7 +78,7 @@
       "recipe_id": "threshold__mysql_semisync_master_last_errno__eq__w5m__for1m"
     },
     {
-      "_note": "group_by (ADR-024 §Addendum): per-PVC disk-fill — `gb_persistentvolumeclaim` is appended LAST so a no-group_by slug stays byte-identical; the metric-side aggregation keeps the PVC dimension so a small full volume is not masked by a large empty one in a by(tenant) sum",
+      "_note": "group_by (ADR-105 §10): per-PVC disk-fill — `gb_persistentvolumeclaim` is appended LAST so a no-group_by slug stays byte-identical; the metric-side aggregation keeps the PVC dimension so a small full volume is not masked by a large empty one in a by(tenant) sum",
       "input": {"recipe": "forecast", "metric": "kubelet_volume_stats_available_bytes", "capacity_metric": "kubelet_volume_stats_capacity_bytes", "op": "<", "horizon": "4h", "for": "30m", "group_by": ["persistentvolumeclaim"]},
       "recipe_id": "forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim"
     },
@@ -103,7 +103,7 @@
       "recipe_id": "threshold__m__s_region_x_1__gt__w5m__for1m__x90759469cc8214ce"
     },
     {
-      "_note": "slo_burn_rate (ADR-031), no selector: fixed op slot `gt`, NO window slot (burn windows are recipe semantics), `den_` slot = denominator_metric, then the NEW `minev{N}` slot (min_events, ALWAYS emitted — the default 10 is materialised so a later default change can never silently re-slug), then `for`. objective is REQUIRED for validation but NEVER enters the slug.",
+      "_note": "slo_burn_rate (ADR-105 §11), no selector: fixed op slot `gt`, NO window slot (burn windows are recipe semantics), `den_` slot = denominator_metric, then the NEW `minev{N}` slot (min_events, ALWAYS emitted — the default 10 is materialised so a later default change can never silently re-slug), then `for`. objective is REQUIRED for validation but NEVER enters the slug.",
       "input": {"recipe": "slo_burn_rate", "metric": "http_requests_errors_total", "denominator_metric": "http_requests_total", "objective": "99.9"},
       "recipe_id": "slo_burn_rate__http_requests_errors_total__gt__den_http_requests_total__minev10__for1m"
     },

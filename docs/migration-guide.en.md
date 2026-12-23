@@ -155,7 +155,7 @@ Comparison and decision guidance for the two paths: [Deployment Decision Matrix]
 
 #### The chart no longer renders the ConfigMap
 
-After 2.9.0 the chart no longer renders the `threshold-config` ConfigMap from values ([ADR-042](adr/042-immutable-configmap-shards.en.md), BREAKING). `thresholdConfig.defaults`, `dimensions`, `state_filters`, `optional_overrides`, `max_metrics_per_tenant`, `tenants` and `existingConfigMap` are gone and the values schema refuses them by name (`additional properties 'tenants' ... not allowed`); `thresholdConfig.configMaps` is required, and an empty list fails the render, naming the three steps below. The configuration always comes from conf.d:
+After 2.9.0 the chart no longer renders the `threshold-config` ConfigMap from values ([ADR-207](adr/207-configuration-split-into-immutable-configmaps.en.md), BREAKING). `thresholdConfig.defaults`, `dimensions`, `state_filters`, `optional_overrides`, `max_metrics_per_tenant`, `tenants` and `existingConfigMap` are gone and the values schema refuses them by name (`additional properties 'tenants' ... not allowed`); `thresholdConfig.configMaps` is required, and an empty list fails the render, naming the three steps below. The configuration always comes from conf.d:
 
 ```bash
 da-tools guard confd-split --config-dir conf.d --out-dir shards
@@ -287,10 +287,10 @@ tenants:
 |----------|---------------|----------------|----------------------|-------|
 | **Multi-tier severity** | `mysql_global_status_threads_connected` ÷ `mysql_global_variables_max_connections` | `tenant:mysql_connection_usage:percent` | `mysql_connection_usage_percent: "85"` + `mysql_connection_usage_percent_critical: "95"` | Alert Rule handles `_critical` downgrade logic automatically |
 | **Replication Lag** | `mysql_slave_status_seconds_behind_master` | `max by(tenant, da_cluster) (...)` | `mysql_replication_lag: "30"` or `"disable"` | Max captures the "weakest link" (slowest slave) |
-| **Rate metric** | `rate(mysql_global_status_slow_queries[5m])` | `tenant:mysql_slow_queries:rate5m`: `sum by(tenant, da_cluster) (rate(...))` | No tenant key (see ⚠️ below) | Sum reflects cluster-wide load |
+| **Rate metric** | `rate(mysql_global_status_slow_queries[5m])` | `tenant:mysql_slow_queries:rate5m`: `sum by(tenant, da_cluster) (rate(...))` | `mysql_slow_queries_rate: "1"` (per second; see ⚠️ below) | Sum reflects cluster-wide load |
 | **Ratio** | `threads_connected / max_connections` | `tenant:mysql_connection_usage:percent`: divided per instance, then `max by(tenant, da_cluster) (100 * ... / (max_connections > 0))` | `mysql_connection_usage_percent: "80"` (% of max_connections) | Ratio computed in the Recording Rule (multiplied by 100, unit is %); dividing per instance and taking the fullest one, because a `sum` before dividing is diluted by idle replicas' headroom (#3778) |
 
-> ⚠️ For the rate row, the platform MariaDB Rule Pack currently has only the recording rule and no tenant-settable threshold key: `MariaDBHighSlowQueries` judges the slow-query rate against a fixed `> 1`. To let tenants tune this kind of threshold, the platform must first declare the key and add a threshold-normalization recording rule; see "Add a metric to an existing Rule Pack" in the [Domain Expert Quick Start](getting-started/for-domain-experts.en.md). A key written into a tenant file without that declaration is not emitted, and validate-config's `routes` row reports `unread … (no_row)`.
+> ⚠️ `mysql_slow_queries_rate` has no platform default and never fires until it is set: how many slow queries are abnormal depends on `long_query_time` and the workload. To let tenants tune a threshold the platform does not have yet, the platform must first declare the key and add a threshold-normalization recording rule; see "Add a metric to an existing Rule Pack" in the [Domain Expert Quick Start](getting-started/for-domain-experts.en.md). A key written into a tenant file without that declaration is not emitted, and validate-config's `routes` row reports `unread … (no_row)`.
 
 > Scenarios 2–5 reuse the Scenario 1 three-piece template — only the metric name and Tenant Config key change; the platform-side Alert Rule structure is always identical. This assumes the key is already declared by the platform (see ⚠️ above). Rule Pack design + three-piece contract: [design/rule-packs.en.md](design/rule-packs.en.md). Actual golden alert listings: [Rule Packs ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.md).
 
@@ -317,8 +317,8 @@ tenants:
 |------------|------|
 | YAML quoting required | Keys containing `{` must be wrapped in double quotes |
 | No `_critical` suffix | Use `"value:severity"` syntax instead, e.g. `"500:critical"` |
-| Defaults | A tenant's dimension key does not inherit its base's scalar default. The root `defaults:` may carry a complete dimension key: once `dimensions:` declares its labels, the exporter serves it as the default for every tenant that does not write it (#2031); undeclared, it is not served and the shared verdict reports `unread … (no_row)` |
-| Labels must be declared | Every label a dimension key serves must be declared for its base under the root `_defaults.yaml` `dimensions:` (for example `dimensions: {redis_connected_clients: [instance]}`; a regex selector serves `<label>_re`, so declare `instance_re`), whichever layer writes the key; otherwise no metric is served and validate-config reports `unread … (no_row)` (`disable_noop` for a key written `disable`; a key a Policy-as-Code rule names reads `read` and serves no metric either; ADR-038 §11). The shipped `dimensions:` lists only the labels the rule packs actually keep (today `version` on container cpu/memory) |
+| Defaults | A tenant's dimension key does not inherit its base's scalar default. The root `defaults:` may carry a complete dimension key: once `dimensions:` declares its labels, the exporter serves it as the default for every tenant that does not write it (#2031); undeclared, it is not served and the shared verdict reports `unread … (dimension_undeclared)` (`no_row` when the platform does not declare the base either) |
+| Labels must be declared | Every label a dimension key serves must be declared for its base under the root `_defaults.yaml` `dimensions:` (for example `dimensions: {redis_connected_clients: [instance]}`; a regex selector serves `<label>_re`, so declare `instance_re`), whichever layer writes the key; otherwise no metric is served and validate-config reports `unread … (dimension_undeclared)` (`no_row` when the base is misspelt or the platform does not declare it; `disable_noop` for a key written `disable`; a key a Policy-as-Code rule names reads `read` and serves no metric either; ADR-205 §11). The shipped `dimensions:` lists only the labels the rule packs actually keep (today `version` on container cpu/memory) |
 | Three-state still applies | Value=Custom, omitted=Default (for a basic key with a platform value or a value in `defaults:` of `_defaults.yaml`, and for a complete dimension key the root `defaults:` writes — see the row above; a key with no platform value inherits nothing, so omitted=no value=silent), `"disable"`=Disabled; a base key written `"disable"` switches its dimension keys off too ([#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)) |
 
 **Platform-team PromQL adaptation**: the dimension label must appear in both the Recording Rule's `by()` and the Alert Rule's `on()`. Once that is in place, declare the base and label under the root `_defaults.yaml` `dimensions:` so the dimension key is served. Three-piece contract + `tenant:<metric>:<agg>` naming convention: [design/rule-packs.en.md](design/rule-packs.en.md). The shipped `conf.d/examples/` carry no dimensional keys for this reason (#3475).
@@ -333,7 +333,7 @@ The preloaded Rule Packs already cover mainstream DBs / middleware (MariaDB / Po
 
 **Normalization naming**: `tenant:<component>_<metric>:<aggregation_function>`
 
-**Aggregation mode** — Ask: "If one node breaches and others are fine, is that a problem?" Yes → `max by(tenant, da_cluster)` (weakest link); No → `sum by(tenant, da_cluster)` (cluster total). The grouping always carries `da_cluster`: a tenant that runs in several clusters is computed per cluster ([ADR-004](adr/004-federation-central-exporter-first.en.md)); the threshold normalization rule stays `max by(tenant)`.
+**Aggregation mode** — Ask: "If one node breaches and others are fine, is that a problem?" Yes → `max by(tenant, da_cluster)` (weakest link); No → `sum by(tenant, da_cluster)` (cluster total). The grouping always carries `da_cluster`: a tenant that runs in several clusters is computed per cluster ([ADR-401](adr/401-multi-cluster-deployment.en.md)); the threshold normalization rule stays `max by(tenant)`.
 
 **Build steps**: Recording Rule → Threshold Normalization Rule → Alert Rule (with `group_left` + `unless maintenance`) → standalone ConfigMap → add source in projected volume → add default in `_defaults.yaml` → produce tenant config via `da-tools scaffold`.
 
@@ -355,7 +355,7 @@ Yes. `migrate` keeps the alertname, so old and new alerts share it and are told 
 
 **Q: Can dimension keys be set under defaults?**
 
-Yes. A complete dimension key in the root `defaults:` (for example `"redis_queue_length{queue=\"orders\"}": 500`) whose labels `dimensions:` declares is served by the exporter as the default for every tenant that does not write it (#2031); undeclared, it is not served and the shared verdict reports `unread … (no_row)`.
+Yes. A complete dimension key in the root `defaults:` (for example `"redis_queue_length{queue=\"orders\"}": 500`) whose labels `dimensions:` declares is served by the exporter as the default for every tenant that does not write it (#2031); undeclared, it is not served and the shared verdict reports `unread … (dimension_undeclared)`, or `no_row` when the platform does not declare the base `redis_queue_length` either.
 
 ```yaml
 # _defaults.yaml
@@ -421,7 +421,7 @@ kubectl create configmap prometheus-rules-mariadb \
   -n monitoring
 ```
 
-Prometheus handles this on the next reload — no pod restart needed. Typical customer-scenario decision matrix (keep all / partial unmount / fully BYO → platform self-monitoring only): [design/rule-packs.en.md](design/rule-packs.en.md). Projected Volume `optional` design rationale: [ADR-008](adr/008-operator-native-integration-path.en.md).
+Prometheus handles this on the next reload — no pod restart needed. Typical customer-scenario decision matrix (keep all / partial unmount / fully BYO → platform self-monitoring only): [design/rule-packs.en.md](design/rule-packs.en.md). Projected Volume `optional` design rationale: [ADR-403](adr/403-operator-native-integration-path.en.md).
 
 ### 15. Offboarding Process — Tenant and Rule/Metric
 

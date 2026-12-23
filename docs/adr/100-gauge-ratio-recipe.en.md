@@ -16,9 +16,9 @@ lang: en
 
 ## Decision
 
-**Add a platform-authored recipe, `gauge_ratio`: the current value of one gauge divided by the current value of another, compared with a fractional threshold. The tenant chooses how several instances are judged with the `instances` field: `per_instance_any` (the default: divide per instance, fire when any one crosses) or `tenant_total` (the tenant's sum of the numerator over its sum of the denominator).** Typical uses are a PVC's used/capacity bytes and a connection pool's active/max.
+**Add a platform-authored recipe (a custom alert's shape: the tenant fills in the parameters, the platform compiles the rules; see [ADR-105](105-custom-alert-engine.en.md)), `gauge_ratio`: the current value of one gauge divided by the current value of another, compared with a fractional threshold. The tenant chooses how several instances are judged with the `instances` field: `per_instance_any` (the default: divide per instance, fire when any one crosses) or `tenant_total` (the tenant's sum of the numerator over its sum of the denominator).** Typical uses are a PVC's used/capacity bytes and a connection pool's active/max.
 
-- **A new recipe name, not a mode of `ratio`.** `ratio` divides the rates of two counters (`rate()/rate()`); on gauges it computes the rate of change of two nearly constant values, the `> 0` guard drops the denominator, and the alert stays silent. A mode field on `ratio` would be skipped by an older tool when it decodes the declaration (Go's YAML decoding does not refuse unknown fields): it would still compile a ratio of rates, compute a different recipe_id, and say nothing. A new recipe name is refused outright by an older tool as an unknown recipe.
+- **A new recipe name, not a mode of `ratio`.** `ratio` divides the rates of two counters (`rate()/rate()`); on gauges it computes the rate of change of two nearly constant values, the `> 0` guard drops the denominator, and the alert stays silent. A mode field on `ratio` would be skipped by an older tool that does not check for unknown fields: it would still compile a ratio of rates, compute a different recipe_id, and say nothing. A new recipe name is refused outright by every version as an unknown recipe.
 - **The values of `instances` are the platform's two existing instance semantics** (the `instances` enum of the recipe contract, `recipe_contract.json`). The value is in the recipe_id (`inst_<value>`), the default written out too: the two judgements of one metric pair are two rules, and a later change of the default cannot rename an existing rule. The field name is generic on purpose: a later recipe that lets the tenant choose its semantic takes the same field.
 - **The threshold is a fraction, only required to be above 0 and not capped at 1**: some numerators can exceed their denominator (an overcommitted resource's usage over its quota).
 - **Denominator guard**: the denominator side carries `> 0`, so a denominator of 0 or less yields no value rather than `+Inf`.
@@ -67,7 +67,7 @@ The same compiler code builds the base of `forecast`'s ratio mode.
 
 ## Context
 
-Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) §10 used to say disk capacity could reuse `ratio`, which on gauges is an alert that never fires.
+Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". Using `ratio` for disk capacity gives an alert that never fires.
 
 A tenant usually has several instances (several PVCs, several pods' pools), and the two readings are both reasonable and answer the opposite way:
 
@@ -87,24 +87,24 @@ The recipe contract already declares one of these two semantics (`per_instance_a
 - **The counter check reads the name's suffix only.** A counter that does not follow the naming convention (no `_total`) passes, and compiles to a ratio that moves with process uptime. `_count` and `_sum` are neither refused nor warned about: the exporter has no "warn but accept" validation channel, and one is not worth adding for this.
 - **A denominator of 0 yields no value, so nothing fires**, `op: "<"` included. A vanished denominator needs its own `absence` alert.
 - **The recipe_id is one segment longer** than other recipes' (`inst_per_instance_any` or `inst_tenant_total`), so that the two judgements never share an ID.
-- **The portal's recipe-builder has no `instances` field**: a new declaration takes the default `per_instance_any`, and an edited one keeps its stored value. The would-fire preview supports only `threshold` and `absence` and answers `supported: false` for `gauge_ratio`, as for `ratio`.
-- **The rules' meaning level is unchanged**: the new recipe_id prefix matches no existing ID, and the rules the existing recipes compile to are unchanged to the character.
+- **No would-fire preview yet**: the portal's recipe-builder offers `instances`, but the preview supports only `threshold` and `absence` and answers `supported: false` for `gauge_ratio`, as for `ratio`.
+- **Existing rules are unaffected**: the new recipe_id prefix matches no existing ID, and the rules the existing recipes compile to are unchanged to the character.
 
 ## Alternatives considered
 
 | Option | Why not |
 |---|---|
-| A mode field on `ratio` (e.g. `kind: gauge`) | An older tool skips the unknown field, still compiles `rate()/rate()` under a different recipe_id, and the alert is silent; a new recipe name is refused loudly by an older tool |
+| A mode field on `ratio` (e.g. `kind: gauge`) | An older tool that does not check for unknown fields skips it, still compiles `rate()/rate()` under a different recipe_id, and the alert is silent; a new recipe name is refused loudly by an older tool |
 | Per instance only | Every pair whose labels differ (`pg_stat_activity_count` over `pg_settings_max_connections`) pairs nothing, with no way around it |
-| The tenant's sums only | A large empty disk hides a small full one — exactly what the PVC alert must avoid (ADR-024 §10) |
+| The tenant's sums only | A large empty disk hides a small full one — exactly what the PVC alert must avoid (ADR-105 §10) |
 | A fixed `max` per instance | With `op: "<"` (e.g. the free fraction below a floor) every instance would have to be below before it fires, not "any instance"; choosing `max`/`min` by the op is what the declared semantic means |
-| Let the tenant write `on()`/`ignoring()` | Opens PromQL's matching syntax and widens the tenant's query expressiveness ([ADR-029](029-custom-alert-cross-tenant-query-scoping.md)); pairs whose labels differ are the platform rule packs' |
+| Let the tenant write `on()`/`ignoring()` | Opens PromQL's matching syntax and widens the tenant's query expressiveness ([ADR-108](108-cross-tenant-query-isolation-for-tenant-custom-alerts.md)); pairs whose labels differ are the platform rule packs' |
 | Offer `window`/`reduce` | The first version expresses persistence with `for`; smoothing comes when it is asked for, reusing `threshold`'s `reduce` |
 
 ## Related
 
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) — custom alerts, the recipe contract, §10 disk and PVC alerts
-- [ADR-031](031-slo-burn-rate-recipe.md) — the same kind of decision for another recipe (a new recipe, its declaration, its guardrails)
+- [ADR-105](105-custom-alert-engine.en.md) — custom alerts, the recipe contract, §10 disk and PVC alerts
+- [ADR-105](105-custom-alert-engine.en.md) §11 — the same kind of decision for another recipe (a new recipe, its declaration, its guardrails)
 - [Custom rule governance §8](../custom-rule-governance.en.md) — instance semantics (`per_instance_any`/`tenant_total`)
 - [`rule-packs/recipes/gauge_ratio.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/gauge_ratio.yaml) — the recipe's human-readable contract
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) — feature tracking

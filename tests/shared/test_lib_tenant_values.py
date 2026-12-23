@@ -984,7 +984,12 @@ _PACK_DOC = {"schema": tv.CUSTOM_ALERT_PACK_SCHEMA, "config_hash": None, "groups
     ("block_errors", ["t"]),                                              # not a mapping
     ("lifecycle", [{"recipe": "rate", "status": "eol", "tenants": "ab"}]),  # a string, not a list
     ("shapes", "1"),
-    ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "served", "reason": ""}]),
+    ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "served", "reason": "",
+                       "unsupported": False, "recipe": "", "metric": ""}]),
+    ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "rejected", "reason": "",
+                       "unsupported": "yes", "recipe": "", "metric": ""}]),
+    ("not_compiled", [{"tenant": "t", "index": 0, "name": "a", "status": "rejected", "reason": "",
+                       "unsupported": True, "recipe": None, "metric": ""}]),
     ("declarations", ["custom:x:warning:core"]),                          # not a mapping
     ("declarations", {"custom:x:warning:core": "two\nlines"}),            # would break out of its comment line
     ("compiler_version", "v2.9.0\n# injected"),                           # would break out of its header line
@@ -1016,7 +1021,14 @@ def test_a_pack_document_without_a_field_this_tool_reads_names_the_binary_as_old
     assert ei.value.stale and not ei.value.broken, ei.value
 
 
-# ── ADR-037：schema 與 state_filters ────────────────────────────────────────
+def test_a_pack_document_of_the_schema_before_names_the_binary_as_older(tmp_path):
+    doc = dict(_PACK_DOC, schema="da-guard.compile-custom-alerts/v1")
+    with pytest.raises(tv.CustomAlertPackError) as ei:
+        tv.load_custom_alert_pack(tmp_path, binary=_fake_pack_binary(tmp_path, doc))
+    assert ei.value.stale and not ei.value.broken, ei.value
+
+
+# ── ADR-204：schema 與 state_filters ────────────────────────────────────────
 
 _SV_HEAD = '{"at": "x", "parse_failed": [], "skipped": [], "unreadable": [], "aliases": {}, "root_defaults_refused": [], '
 _SV_TENANT = '"values": {}, "severities": {}, "series": {}, "unserved": {}, "dropped": {}, "time_boxes": {}, "keys": {}, "key_checks": [], "custom_alert_rows": 0, "custom_alerts": [], "custom_alerts_finding": null'
@@ -1037,7 +1049,7 @@ def test_real_da_guard_names_the_schema_this_reader_reads(tmp_path, da_guard):
 
 
 def test_output_without_schema_is_refused_as_older(tmp_path):
-    """沒有 schema 的文件來自早於 ADR-037 的 da-guard：raise 並指出要升級，不靜默照舊讀。"""
+    """沒有 schema 的文件來自早於 ADR-204 的 da-guard：raise 並指出要升級，不靜默照舊讀。"""
     fake = _old_da_guard(tmp_path, _sv_doc(None))
     with pytest.raises(tv.ServedValuesError) as ei:
         tv.load_served_tree(tmp_path, binary=fake)
@@ -1126,7 +1138,7 @@ def test_schema_refusal_exits_2_through_the_cli_decorator(tmp_path, capsys):
 
 
 def test_state_filter_severity_only_change_is_visible(tmp_path, da_guard):
-    """ADR-037 的缺口：平台只改 state_filters 的 severity，/metrics 的 user_state_filter{severity}
+    """ADR-204 的缺口：平台只改 state_filters 的 severity，/metrics 的 user_state_filter{severity}
     變了，served-values 的讀數也要跟著變；`_state_<filter>` 的 True/False 則兩邊相同。"""
     def tree(root: Path, sev: str) -> Path:
         return _tree(root, {
@@ -1170,7 +1182,7 @@ def test_real_da_guard_reports_a_silence_time_box(tmp_path, da_guard):
     assert got == {"_silent_mode": (tv.TimeBox("warning", "2027-01-01T00:00:00Z", False),)}
 
 
-# ── ADR-038 §5：keys 與 routing ─────────────────────────────────────────
+# ── ADR-205 §5：keys 與 routing ─────────────────────────────────────────
 
 def test_output_without_keys_is_broken(tmp_path):
     """這支工具讀的 schema 卻沒有 keys：壞掉的輸出，不靜默讀成「沒有任何鍵」。"""
@@ -1480,7 +1492,7 @@ def test_partial_reads_the_rest_of_a_tree_with_a_file_that_does_not_decode(tmp_p
     assert "ta" in tree.tenants and tree.parse_failed == ["bad.yaml"]
 
 
-# ── --tenant 子集模式（ADR-038 §5）──────────────────────────────────────────
+# ── --tenant 子集模式（ADR-205 §5）──────────────────────────────────────────
 
 def test_the_subset_readers_return_the_requested_tenants_and_the_absent(tmp_path, da_guard):
     conf_d = _tree(tmp_path, {

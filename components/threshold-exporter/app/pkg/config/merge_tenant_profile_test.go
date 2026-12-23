@@ -240,7 +240,7 @@ func TestMergeTenantProfileProblemsAreNoticesNamingFileAndProfile(t *testing.T) 
 		t.Fatalf("profile problems block the write: %q", kv.Errors)
 	}
 	// An unread key (bogus_key, _silense_mode) is the shared key verdict's
-	// to report (ADR-038 §11, decision 6), not a notice here.
+	// to report (ADR-205 §11, decision 6), not a notice here.
 	for _, n := range kv.Notices {
 		if strings.Contains(n, "bogus_key") || strings.Contains(n, "_silense_mode") {
 			t.Errorf("an unread profile key is still a notice here: %q", n)
@@ -271,7 +271,7 @@ func TestMergeTenantProfileProblemsAreNoticesNamingFileAndProfile(t *testing.T) 
 	}
 
 	// Must-fire control: the same value problem in the tenant's own body is an
-	// Error (its unread keys are the shared key verdict's, ADR-038 §11).
+	// Error (its unread keys are the shared key verdict's, ADR-205 §11).
 	own := "tenants:\n  tx:\n    _profile: strict\n    bogus_key: \"1\"\n    _silense_mode: warning\n    redis_memory:\n      default: \"50\"\n      expires: not-a-time\n"
 	kv, _ = profileKV(t, files, own)
 	if len(kv.Errors) != 1 || !strings.Contains(kv.Errors[0], "invalid `expires:`") {
@@ -396,7 +396,7 @@ func TestMergeTenantKeyValidationByTenant(t *testing.T) {
 	files := map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_cpu: 5\n  mysql_threads_running: 6\n",
 		// Value problems: an unread key in a profile or a platform file is
-		// the shared key verdict's (ADR-038 §11), not a notice here.
+		// the shared key verdict's (ADR-205 §11), not a notice here.
 		"_profiles.yaml": "profiles:\n  strict:\n    _silent_mode: purple\n",
 		"_platform.yaml": "tenants:\n  ta:\n    mysql_connections:\n      default: \"7\"\n      expires: \"bad\"\n  tb:\n    mysql_connections:\n      default: \"7\"\n      expires: \"bad\"\n",
 	}

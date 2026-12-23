@@ -202,7 +202,7 @@ def run_init(config: dict, output_dir: str,
             confd_files.append(_tenant_file(tenant, rule_packs))
     except ValueError as exc:  # an input no conf.d comment can carry
         raise _ConfdWriteRefused(f"{exc}; nothing was written") from None
-    # ADR-036 §2 (#2906, #3206 10c-3): Go writes conf.d. Every conf.d file of
+    # ADR-203 §2 (#2906, #3206 10c-3): Go writes conf.d. Every conf.d file of
     # this run goes to ONE `da-guard write` batch, before any other file of
     # the run is written: the tree is judged once with all of them in place
     # and all or none are written. Each replaces what is at its path, as init

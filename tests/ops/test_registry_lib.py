@@ -575,7 +575,9 @@ def test_real_registry_chart_default_set():
     blocker, the key is a candidate again and still operator-supplied.
     #3929 then made the RabbitMQ memory rule
     divide per node, moved rabbitmq_node_mem_percent from 80 to the 90 its
-    source uses, and promoted it: 10 -> 11."""
+    source uses, and promoted it: 10 -> 11.
+    volume_usage_percent and quota_usage_percent (#5089) are new and shipped:
+    17 -> 19."""
     doc = lib.build_registry_doc()
     tagged = {k for k, e in doc["keys"].items() if lib.is_chart_armed(e)}
     # Pin the DECISION, not just the mechanism: the owner-approved pg
@@ -603,7 +605,9 @@ def test_real_registry_chart_default_set():
     # stays operator (15 -> 17).
     assert {"kafka_under_replicated_partitions", "mongodb_replication_lag"} <= tagged
     assert "jvm_gc_time_percent" not in tagged
-    assert len(tagged) == 17
+    # #5089 F4: certificate days left, 14 (Netdata 14, Zabbix 7) (19 -> 20).
+    assert "blackbox_cert_expiry_days" in tagged
+    assert len(tagged) == 20
 
 
 def test_every_real_key_states_its_arming():
@@ -643,10 +647,11 @@ def test_real_validation_candidates_are_derived():
     one by default is a separate decision: #4719 shipped Kafka URP and MongoDB
     replication lag and kept jvm_gc_time_percent operator (none of the
     monitoring products checked alerts on GC time by default). jvm_memory
-    rejoined on 2026-12-13: #3976 lifted its aggregation_bug blocker."""
+    rejoined on 2026-12-13: #3976 lifted its aggregation_bug blocker.
+    clickhouse_disk_usage_percent (#5089) is new and portable (percent)."""
     doc = lib.build_registry_doc()
     assert lib.validation_candidates(doc) == frozenset(
-        {"jvm_gc_time_percent", "jvm_memory"})
+        {"clickhouse_disk_usage_percent", "jvm_gc_time_percent", "jvm_memory"})
 
 
 def test_the_old_jvm_gc_key_is_retired_not_aliased():
@@ -890,12 +895,12 @@ def test_surface_specs_cover_dev_seed_and_threshold_packs():
     ids = [s["id"] for s in specs]
     # #3924: no surface carries a threshold key's value or name — only the
     # `dimensions:` blocks (#3475), one per conf.d carrier (the chart renders
-    # no conf.d since ADR-042), then the platform pack's digest (#3831), then
+    # no conf.d since ADR-207), then the platform pack's digest (#3831), then
     # one header per threshold pack.
     assert ids[:2] == ["dev-dimensions", "try-local-dimensions"]
     assert ids[2] == "platform-builtin-digest"
     assert "pack-mariadb" in ids and "pack-kubernetes" in ids
-    assert len(ids) == 2 + 1 + 13  # 13 threshold packs, non-threshold packs none
+    assert len(ids) == 2 + 1 + 14  # 14 threshold packs, non-threshold packs none
     for gone in ("helm-dimensions", "helm-defaults", "helm-unarmed", "helm-optional",
                  "dev-example-defaults",
                  "dev-optional", "try-local-optional"):

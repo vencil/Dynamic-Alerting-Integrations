@@ -1,4 +1,4 @@
-# promtool unit test — the partition join of a shared database (ADR-040, #4391, #4581).
+# promtool unit test — the partition join of a shared database (ADR-110, #4391, #4581).
 #
 # The owner t-owner's exporters serve a two-instance Oracle RAC database
 # (db_name ORCL: every instance serves the same db_name, read from the

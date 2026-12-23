@@ -24,7 +24,7 @@ is published, whether the version is already there, and what it is.
         as helm reads it (`helm show chart` on each archive — helm
         re-serialises Chart.yaml when packaging, so formatting and comments
         are not content, and Chart.yaml's reader is helm, not a YAML library:
-        ADR-036 §12), every other file byte for byte. Same → do not publish
+        ADR-203 §12), every other file byte for byte. Same → do not publish
         (a re-run is idempotent); different → violation, naming the files.
         Needs `helm` on PATH (every release job that packages a chart has it).
 

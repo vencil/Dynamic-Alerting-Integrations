@@ -40,11 +40,13 @@ _CATALOG_IN_REPO = ("rule-packs", CATALOG_NAME)
 
 _LANGS = ("en", "zh")
 _PACK_REQUIRED = ("label", "category", "exporter_short")
-_PACK_OPTIONAL = ("required", "default_on", "suggests", "suggest_reason",
+_PACK_OPTIONAL = ("exporter_docs", "required", "default_on", "suggests", "suggest_reason",
                   "alert_prefix", "job_names")
 #: A job name or keyword: lowercase, as blind_spot_discovery compares the
 #: lowercased job (whole, then split on ``-_. /``).
 _JOB_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
+#: The exporter whose packs carry no ``exporter_docs``: the platform's own.
+_OWN_EXPORTER = "threshold-exporter"
 _ALERT_PREFIX_RE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 
 
@@ -77,7 +79,7 @@ def _bilingual(where: str, value: Any) -> dict:
 def parse_pack_catalog(doc: Any, source: str = CATALOG_NAME) -> dict:
     """The catalog *doc* (as YAML loads it) checked and normalised:
     ``{"categories": {id: {en, zh}}, "packs": {pack: {label, category,
-    exporter_short, required, default_on, suggests, suggest_reason,
+    exporter_short, exporter_docs, required, default_on, suggests, suggest_reason,
     alert_prefix, job_names}}}``, packs in file order, ``required`` /
     ``default_on`` filled in as False, ``suggests`` / ``job_names`` as [] and
     ``suggest_reason`` / ``alert_prefix`` as None where not written.
@@ -105,6 +107,15 @@ def parse_pack_catalog(doc: Any, source: str = CATALOG_NAME) -> dict:
         for f in _PACK_REQUIRED:
             if not isinstance(entry[f], str) or not entry[f]:
                 raise ValueError(f"{where}.{f} must be a non-empty string")
+        docs = entry.get("exporter_docs", {})
+        if (not isinstance(docs, dict) or ("exporter_docs" in entry and not docs)
+                or not all(isinstance(k, str) and k and isinstance(v, str)
+                           and v.startswith("https://") for k, v in docs.items())):
+            raise ValueError(f"{where}.exporter_docs must be a non-empty mapping of "
+                             "exporter name to https:// address")
+        if bool(docs) == (entry["exporter_short"] == _OWN_EXPORTER):
+            raise ValueError(f"{where}: `exporter_docs` is written on every pack but "
+                             f"those of {_OWN_EXPORTER}")
         if entry["category"] not in categories:
             raise ValueError(f"{where}.category {entry['category']!r} is not "
                              f"one of the categories {sorted(categories)}")
@@ -134,6 +145,7 @@ def parse_pack_catalog(doc: Any, source: str = CATALOG_NAME) -> dict:
             "label": entry["label"],
             "category": entry["category"],
             "exporter_short": entry["exporter_short"],
+            "exporter_docs": dict(docs),
             "required": entry.get("required", False),
             "default_on": entry.get("default_on", False),
             "suggests": list(suggests),

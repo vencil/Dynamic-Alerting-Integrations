@@ -98,10 +98,10 @@ def _make_handler(preview: dict, seen: list):
                 self._send(200, {"data": {"alerts": [
                     {"labels": {"severity": "critical"}, "state": "firing"}]}})
             elif path == "/api/v1/me":
-                # ADR-027 §3: oauth2-proxy strips the client's identity headers
+                # ADR-305 §3: oauth2-proxy strips the client's identity headers
                 # and the dev bypass answers as dev@local; `me` overrides it
                 # to play a stack that lets the client choose who it is.
-                # ADR-022 layer 5: the bypass serves only a loopback Host;
+                # ADR-303 layer 5: the bypass serves only a loopback Host;
                 # `me: any-host` plays one that serves every Host (DNS rebinding).
                 forged = self.headers.get("X-Forwarded-Email")
                 host = self.headers.get("Host") or ""
@@ -152,7 +152,7 @@ def _make_handler(preview: dict, seen: list):
 
 
 def _make_probe_handler(preview: dict, seen: list):
-    """tenant-api's own TCP port (ADR-027 §3): /health, /ready, /metrics only,
+    """tenant-api's own TCP port (ADR-305 §3): /health, /ready, /metrics only,
     404 for anything else, 400 for any request carrying an identity header.
     preview["probe"] == "serves-api" plays the old topology, where this port
     served the API and trusted the headers; "ignores-identity" a port with no
@@ -240,7 +240,7 @@ def test_smoke_passes_when_recipe_preview_answers_real_verdicts(tmp_path):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "ALL CHECKS PASSED" in proc.stdout
     posts = [s for s in seen if s[0] == "POST"]
-    # Both verdicts are asked of tenant-api (ADR-027 §5), for a tenant taken
+    # Both verdicts are asked of tenant-api (ADR-305 §5), for a tenant taken
     # from /api/v1/tenants and named in the path only.
     assert [p[2]["scenario"]["value"] for p in posts] == [1500, 1]
     assert {p[1] for p in posts} == {"/api/v1/tenants/tenant-one/recipe-preview"}
@@ -275,7 +275,7 @@ def test_smoke_fails_when_the_generator_container_cannot_judge(tmp_path):
 
 
 def test_smoke_fails_when_a_client_can_choose_its_identity(tmp_path):
-    """ADR-027 §2: the identity headers a client sends must be stripped by
+    """ADR-305 §2: the identity headers a client sends must be stripped by
     oauth2-proxy; a stack that answers /me as the forged caller is broken."""
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "me": "echo-forged"})
     assert proc.returncode == 1, proc.stdout + proc.stderr
@@ -283,7 +283,7 @@ def test_smoke_fails_when_a_client_can_choose_its_identity(tmp_path):
 
 
 def test_smoke_fails_when_the_dev_bypass_serves_any_host(tmp_path):
-    """ADR-022 layer 5: a page re-pointed at 127.0.0.1 (DNS rebinding) sends
+    """ADR-303 layer 5: a page re-pointed at 127.0.0.1 (DNS rebinding) sends
     the attacker's name as Host; a bypass that gives it the dev identity is
     broken."""
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "me": "any-host"})
@@ -317,7 +317,7 @@ def test_smoke_fails_when_a_loopback_service_acts_for_a_rebinding_page(tmp_path,
 
 
 def test_smoke_fails_when_the_tcp_port_still_serves_the_api(tmp_path):
-    """ADR-027 §3: tenant-api's own TCP port serves probes only; the old
+    """ADR-305 §3: tenant-api's own TCP port serves probes only; the old
     topology (API on 8080, identity headers trusted) must go red."""
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "probe": "serves-api"})
     assert proc.returncode == 1, proc.stdout + proc.stderr
@@ -325,7 +325,7 @@ def test_smoke_fails_when_the_tcp_port_still_serves_the_api(tmp_path):
 
 
 def test_smoke_fails_when_the_tcp_port_accepts_identity_headers(tmp_path):
-    """ADR-027 §2: the TCP port answers a request carrying an identity header
+    """ADR-305 §2: the TCP port answers a request carrying an identity header
     400. A port that serves no API but lets the header through must go red at
     that check (it passes the 404 check before it)."""
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "probe": "ignores-identity"})

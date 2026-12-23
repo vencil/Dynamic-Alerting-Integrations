@@ -1546,7 +1546,7 @@ da-tools guard defaults-impact --config-dir conf.d/
 **Cross-ref**:
 - [`docs/internal/dev-rules.md`](../internal/dev-rules.md) #4 Doc-as-Code (schema changes must sync across multiple places)
 - [Migration Toolkit Installation](../migration-toolkit-installation.en.md) — da-tools installation
-- [ADR-017 §12](../adr/017-defaults-yaml-inheritance-dual-hash.en.md) — shared values go in `_defaults.yaml`, tenant files hold only differences; how a redundant override is judged
+- [ADR-201 §12](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) — shared values go in `_defaults.yaml`, tenant files hold only differences; how a redundant override is judged
 
 ### 2.3 Migration state inconsistency (per-cluster state files out of sync)
 
@@ -1691,7 +1691,7 @@ git commit -m "chore: split migration state to per-cluster files"
 | BYO Prometheus integration | [`integration/byo-prometheus-integration.md`](byo-prometheus-integration.en.md) |
 | BYO Alertmanager integration | [`integration/byo-alertmanager-integration.md`](byo-alertmanager-integration.en.md) |
 | VictoriaMetrics integration | [`integration/victoriametrics-integration.md`](victoriametrics-integration.en.md) |
-| ADR-017 conf.d defaults inherited level by level | [`adr/017-defaults-yaml-inheritance-dual-hash.en.md`](../adr/017-defaults-yaml-inheritance-dual-hash.en.md) |
+| ADR-201 conf.d defaults inherited level by level | [`adr/201-conf-d-defaults-are-inherited-level-by-level.en.md`](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) |
 
 ---
 

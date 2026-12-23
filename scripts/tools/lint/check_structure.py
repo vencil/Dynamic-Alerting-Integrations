@@ -95,19 +95,19 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_toolcount.py",   # #1511: single answer to "what counts as a Python tool" (lint checker + two dx writers)
     "_lib_tenant_uniqueness.py",  # #1794: one answer to "does this artifact declare a tenant twice" (two producers)
     "_lib_tenant_values.py",  # #2115/#2564: per-tenant values from Go (runs da-guard served-values / effective)
-    "_lib_key_verdict.py",  # #3016 (ADR-038): the shared verdict on keys no reader reads
+    "_lib_key_verdict.py",  # #3016 (ADR-205): the shared verdict on keys no reader reads
     "_lib_redact.py",  # #1516: receiver credential fields (mirror of tenant-api credmask) and how reports print them
-    "_lib_parse_tree.py",  # #1516: runs `da-guard parse-tree` and reads its document (ADR-036 §2)
-    "_lib_tenant_state.py",  # #2883 / ADR-036 §12: reads `tenant-api state show`'s JSON (groups, views, federation subsets)
-    "_lib_parse_cache.py",  # #2901: the generator's conf.d parse entry point + content-addressed cache (ADR-036 §3)
+    "_lib_parse_tree.py",  # #1516: runs `da-guard parse-tree` and reads its document (ADR-203 §2)
+    "_lib_tenant_state.py",  # #2883 / ADR-203 §12: reads `tenant-api state show`'s JSON (groups, views, federation subsets)
+    "_lib_parse_cache.py",  # #2901: the generator's conf.d parse entry point + content-addressed cache (ADR-203 §3)
     "_lib_write_check.py",  # #3206: a writer's fail-closed check of the tree it writes into
-    "_lib_confedit.py",  # #3206: a tool's change of an existing conf.d file, sent to `da-guard write` (ADR-036 §2)
-    "_lib_consumer_read.py",  # #3206: a manifest / Alertmanager config read the consumer's way (da-crdecode / da-read, ADR-036 §12)
+    "_lib_confedit.py",  # #3206: a tool's change of an existing conf.d file, sent to `da-guard write` (ADR-203 §2)
+    "_lib_consumer_read.py",  # #3206: a manifest / Alertmanager config read the consumer's way (da-crdecode / da-read, ADR-203 §12)
     "_lib_tool_fault.py",  # #3862: the record of da-guard / da-read / da-crdecode not running (the service's 503 tool_fault)
     "_lib_delegated_metrics.py",  # metric families the packs leave to kube-prometheus (#5089)
     "_lib_metric_sources.py",  # #1595 D1b: metric family → source table; operator-generate's portability derivation
     "_lib_exporter_presence.py",  # #3771, #4097: exporter kind → presence metric (read from the registry); the inline presence exprs of 3 alerts
-    "_lib_partition_owner.py",  # #4391: the partition-owner join of the Oracle / DB2 tablespace records and its 3 alerts (ADR-040)
+    "_lib_partition_owner.py",  # #4391: the partition-owner join of the Oracle / DB2 tablespace records and its alerts (ADR-110)
     "_lib_doc_yaml_inventory.py",  # #3416: the one inventory of the docs' ```yaml examples (drift / unit-sanity lints, Go loader test)
     "_lib_pack_catalog.py",  # #4989: rule-packs/pack-catalog.yaml read and checked (each pack's label / category / required)
     "_lib_portal_bundle.py",  # #4402: the portal files the production bundle ships (esbuild metafile inputs; both codename lints)

@@ -159,7 +159,7 @@ func ListTenants(d *Deps) http.HandlerFunc {
 // filterTenantsByRBAC returns only the tenants the caller has scope access to
 // (metadata env/domain axis + org axis), deciding every row through one
 // rbac.Evaluator for the caller. An empty rule set returns no tenant
-// (ADR-027 §7: there is no open mode). tenantOrg supplies each tenant's org
+// (ADR-305 §7: there is no open mode). tenantOrg supplies each tenant's org
 // list for the org axis; a nil manager is tolerated (OrgsForTenant is
 // nil-receiver-safe) and yields unlabeled orgs, which with no org-scoped rule
 // is the metadata-only filter.

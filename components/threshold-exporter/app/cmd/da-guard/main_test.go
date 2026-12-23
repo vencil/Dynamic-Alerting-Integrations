@@ -137,7 +137,7 @@ func TestRun_NullThreshold_IsNotMissing(t *testing.T) {
 // --- routing: unknown receiver type --------------------------------
 
 // An unknown receiver type is not exit 1 here: the default check
-// judges no routing (ADR-036 §9 step 2): exit 4, the tenant's `_routing`
+// judges no routing (ADR-203 §9 step 2): exit 4, the tenant's `_routing`
 // named as undetermined, and no routing finding. The generator's
 // --validate --strict reports the receiver.
 func TestRun_UnknownReceiverType_IsUndetermined(t *testing.T) {
@@ -858,15 +858,15 @@ func TestRun_PathSeparators_OnAnyOS(t *testing.T) {
 
 // --- resolved routing, routes, domain policies ---------------------------
 
-// adr007Tree is the ADR-007 worked example from the parity matrix.
-func adr007Tree(t *testing.T) map[string]string {
+// adr104Tree is the ADR-104 worked example from the parity matrix.
+func adr104Tree(t *testing.T) map[string]string {
 	t.Helper()
 	for _, tree := range loadRoutingPolicyMatrix(t) {
-		if tree.Name == "adr007-five-tenants" {
+		if tree.Name == "adr104-five-tenants" {
 			return tree.Files
 		}
 	}
-	t.Fatal("matrix has no adr007-five-tenants tree")
+	t.Fatal("matrix has no adr104-five-tenants tree")
 	return nil
 }
 
@@ -929,22 +929,22 @@ func TestRun_SyntaxBrokenPlatformFile_ExitThreeNamedOnce(t *testing.T) {
 }
 
 // routingOnlyTrees are trees whose findings are all routing-plane —
-// the ADR-007 worked example and its control without the policy file, an
+// the ADR-104 worked example and its control without the policy file, an
 // unusable policy / profiles structure, a `!!null`-tagged
 // require_critical_escalation in and outside the policy file, `{{tenant}}`
 // in a receiver URL, `_routing_defaults.routes`.
 func routingOnlyTrees(t *testing.T) map[string]map[string]string {
 	t.Helper()
 	trees := map[string]map[string]string{}
-	adr := adr007Tree(t)
-	trees["adr007"] = adr
+	adr := adr104Tree(t)
+	trees["adr104"] = adr
 	noPolicy := map[string]string{}
 	for k, v := range adr {
 		if k != "_domain_policy.yaml" {
 			noPolicy[k] = v
 		}
 	}
-	trees["adr007 without the policy file"] = noPolicy
+	trees["adr104 without the policy file"] = noPolicy
 	trees["unusable policy structure"] = map[string]string{
 		"_defaults.yaml": "defaults:\n  cpu: 70\n",
 		"_domain_policy.yaml": "domain_policies:\n  finance:\n    tenants: t-pol\n" +
@@ -986,7 +986,7 @@ func routingOnlyTrees(t *testing.T) map[string]map[string]string {
 // The default check judges none of them — exit 4, no finding, the
 // evidence listed; the route generator judges them
 // (tests/ops/test_generate_alertmanager_routes.py and the parity matrix).
-// Since ADR-036 step 6 a tree holding a file parse-tree refuses (the
+// Since ADR-203 step 6 a tree holding a file parse-tree refuses (the
 // `!!null`-tagged values with a non-null form: decode_error) is exit 3
 // instead — the exporter drops that file — still with no finding.
 //
@@ -995,8 +995,8 @@ func routingOnlyTrees(t *testing.T) map[string]map[string]string {
 // move a tree from 3 to 4 (or back) and still pass.
 var routingOnlyTreeExits = map[string]int{
 	"_routing_defaults.routes":                           exitUndetermined,
-	"adr007":                                             exitUndetermined,
-	"adr007 without the policy file":                     exitUndetermined,
+	"adr104":                                             exitUndetermined,
+	"adr104 without the policy file":                     exitUndetermined,
 	`tagged null escalation !!null ""`:                   exitUndetermined, // "" is a null form
 	"tagged null escalation !!null [1]":                  exitParseFailed,
 	"tagged null escalation !!null x":                    exitParseFailed,

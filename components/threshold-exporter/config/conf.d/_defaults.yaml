@@ -1,6 +1,6 @@
 # _defaults.yaml — Platform-managed global settings (DEVELOPMENT EXAMPLE)
 # ⚠️  此檔為開發參考範本，不會被包含在發布的 Helm chart 或 Docker image 中。
-#     生產環境請用你自己的 conf.d，以 da-guard confd-split 切成 ConfigMap 切片部署（ADR-042）。
+#     生產環境請用你自己的 conf.d，以 da-guard confd-split 切成 ConfigMap 切片部署（ADR-207）。
 # Loaded first (underscore prefix sorts before letters).
 # Only this file should contain 'defaults', 'state_filters', and '_routing_defaults'.
 #
@@ -11,7 +11,7 @@
 # 就寫那個數字。有哪些鍵、平台值、設了值的租戶數看 `da-tools validate-config`
 # 的 platform_defaults 列。
 
-# dimensions 為生成段（#3475，ADR-038 §11）：每個 base 的維度鍵可帶哪些 label 才會送出。
+# dimensions 為生成段（#3475，ADR-205 §11）：每個 base 的維度鍵可帶哪些 label 才會送出。
 # 出貨清單 = threshold registry 宣告、且 rule pack 依該 label 聚合的組合；自訂規則若依某個
 # 維度讀，就在這裡加上 base 與 label。改出貨內容就改 rule-packs/threshold-registry.yaml，再跑 --regen。
 dimensions:

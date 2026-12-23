@@ -3,7 +3,7 @@ title: "Deployment Profile Wizard — per-chart Helm values generator"
 purpose: |
   Emits one Helm values file PER CHART THIS REPO SHIPS (threshold-exporter;
   plus tenant-api for Tier 2 — the logged-in portal runs inside the tenant-api
-  pod, ADR-027 §5, so da-portal is not part of it), each with its own install command,
+  pod, ADR-305 §5, so da-portal is not part of it), each with its own install command,
   and a list of notes for the choices that are NOT Helm values.
 
   ⛔ Every key emitted here must be one the target chart's templates read.
@@ -87,7 +87,7 @@ function oauthProviderLines(auth) {
 // acknowledged direct mode (writes stay in the pod — a trial install);
 // staging / production get a PR mode on the config repo, the only mode whose
 // writes reach threshold-exporter. replicaCount is always 1: tenant-api is a
-// single writer and the chart refuses more (ADR-023).
+// single writer and the chart refuses more (ADR-304).
 //
 // #2903: every environment carries gitRepoUrl. The chart's generator
 // container (required) judges each write from git objects, so conf.d must
@@ -221,7 +221,7 @@ function deployGenerateHelmReleases(config) {
   const releases = [release('threshold-exporter', 'monitoring', thresholdExporterValues(config, size))];
   if (config.tier === 'tier2') {
     // tenant-api lives in its own namespace (#1004) and carries the portal
-    // container behind its oauth2-proxy (ADR-027 §5).
+    // container behind its oauth2-proxy (ADR-305 §5).
     releases.push(release('tenant-api', 'tenant-api', tenantApiValues(config)));
   }
   return { releases, notes: deployNotes(config, size) };

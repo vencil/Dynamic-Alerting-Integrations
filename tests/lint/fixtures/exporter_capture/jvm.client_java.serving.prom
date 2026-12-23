@@ -17,3 +17,32 @@ jvm_memory_used_bytes{area="nonheap"} 2.28982E7
 # HELP jvm_threads_current Current thread count of a JVM
 # TYPE jvm_threads_current gauge
 jvm_threads_current 8.0
+# HELP jvm_threads_deadlocked Cycles of JVM-threads that are in deadlock waiting to acquire object monitors or ownable synchronizers
+# TYPE jvm_threads_deadlocked gauge
+jvm_threads_deadlocked 0.0
+# HELP jvm_memory_pool_used_bytes Used bytes of a given JVM memory pool.
+# TYPE jvm_memory_pool_used_bytes gauge
+jvm_memory_pool_used_bytes{pool="CodeHeap 'non-nmethods'"} 1660032.0
+jvm_memory_pool_used_bytes{pool="CodeHeap 'non-profiled nmethods'"} 750080.0
+jvm_memory_pool_used_bytes{pool="CodeHeap 'profiled nmethods'"} 3247616.0
+jvm_memory_pool_used_bytes{pool="Compressed Class Space"} 1875888.0
+jvm_memory_pool_used_bytes{pool="G1 Eden Space"} 8.388608E7
+jvm_memory_pool_used_bytes{pool="G1 Old Gen"} 7.7346176E7
+jvm_memory_pool_used_bytes{pool="G1 Survivor Space"} 3145728.0
+jvm_memory_pool_used_bytes{pool="Metaspace"} 1.5362688E7
+# HELP jvm_memory_pool_max_bytes Max bytes of a given JVM memory pool.
+# TYPE jvm_memory_pool_max_bytes gauge
+jvm_memory_pool_max_bytes{pool="CodeHeap 'non-nmethods'"} 5836800.0
+jvm_memory_pool_max_bytes{pool="CodeHeap 'non-profiled nmethods'"} 1.22912768E8
+jvm_memory_pool_max_bytes{pool="CodeHeap 'profiled nmethods'"} 1.22912768E8
+jvm_memory_pool_max_bytes{pool="Compressed Class Space"} 1.073741824E9
+jvm_memory_pool_max_bytes{pool="G1 Eden Space"} -1.0
+jvm_memory_pool_max_bytes{pool="G1 Old Gen"} 2.68435456E8
+jvm_memory_pool_max_bytes{pool="G1 Survivor Space"} -1.0
+jvm_memory_pool_max_bytes{pool="Metaspace"} -1.0
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds 19.0
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds 20000.0

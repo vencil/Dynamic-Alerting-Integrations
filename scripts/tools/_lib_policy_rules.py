@@ -3,7 +3,7 @@
 The half of ``ops/policy_engine.py`` a library needs (#2961, #2987): the
 rule model (`PolicyRule`), the loader (`load_policies`, a conf.d carrier's
 `_policies` or a standalone policy file, both read by `da-guard parse-tree`,
-ADR-036 step 4) and every refusal of a rule the engine cannot read
+ADR-203 step 4) and every refusal of a rule the engine cannot read
 (`InvalidPolicyRules`). `_lib_key_verdict` loads the root carrier's rules
 through it without importing the ``da-tools policy`` tool; the engine
 (evaluation, reports, CLI) imports it from here.
@@ -99,7 +99,7 @@ def load_policies(source: str, config_dir: Optional[str] = None, *,
     對不上租戶 ``"010"``。
     """
     if config_dir is not None:
-        # A conf.d file (ADR-036 step 4): parse-tree's reading of it.
+        # A conf.d file (ADR-203 step 4): parse-tree's reading of it.
         return rules_from_policy_data(
             load_confd_file(config_dir, source, mode=POLICY_READ, reader=reader),
             source=str(source))
@@ -109,7 +109,7 @@ def load_policies(source: str, config_dir: Optional[str] = None, *,
 def policy_text_data(text: str, label: str) -> Any:
     """*text*, the content of the standalone policy file *label* (one of no
     conf.d tree), as yaml.v3 reads it — `da-guard parse-tree`'s file mode
-    (ADR-036 step 4, #2906), with `exclude_tenants` items as their source
+    (ADR-203 step 4, #2906), with `exclude_tenants` items as their source
     text (#2114); an empty file is ``{}``. Content parse-tree cannot read
     (bad syntax, a key written twice, a top level that is not a mapping)
     raises YamlFileError, whose ``cause`` is the `FileUnreadable`; no

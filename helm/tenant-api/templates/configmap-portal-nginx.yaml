@@ -1,5 +1,5 @@
 {{- /*
-  ADR-027 §5: the nginx configuration the portal container loads — static
+  ADR-305 §5: the nginx configuration the portal container loads — static
   files only, no forwarding (tenant-api.portalNginxConfig). Immutable and
   renamed on every change, as the oauth2-proxy config is, so a change rolls
   the pod.

@@ -64,7 +64,7 @@ docker run --rm -it \
 
 CLI 會引導你選擇：CI/CD 平台、部署方式、Rule Pack 組合、租戶名稱。
 
-**產生的設定固定 da-tools 版本**：GitHub workflow 的 `env`、GitLab 的 `variables` 與 `.pre-commit-config.da.yaml` 裡的 `DA_TOOLS_IMAGE`，預設是**執行 `init` 的那一版** da-tools 的版號 tag（`ghcr.io/vencil/da-tools:v<版號>`），不是 `:latest`——同一個 commit 在你的 CI 永遠用同一版產生器判定，也才能和 tenant-api chart 固定的 da-tools 版本對齊（[ADR-036](../adr/036-single-parser-effective-config.md) §6）。只升映像時，直接改產生物裡那一行 `DA_TOOLS_IMAGE`（建議做法）；對已初始化的專案重跑 `init` 會被拒絕，除非帶 `--force`，而 `--force` 會覆寫你改過的檔案（會在摘要逐一點名；先用不需 `--force` 的 `--dry-run` 看哪些被改過；產生時要指定別的映像就帶 `--da-tools-image`）。⚠️ v2.9.0 映像的 `init` 仍寫 `:latest`，下一版映像起才固定版號。 <!-- image-caveat: v2.9.0 -->
+**產生的設定固定 da-tools 版本**：GitHub workflow 的 `env`、GitLab 的 `variables` 與 `.pre-commit-config.da.yaml` 裡的 `DA_TOOLS_IMAGE`，預設是**執行 `init` 的那一版** da-tools 的版號 tag（`ghcr.io/vencil/da-tools:v<版號>`），不是 `:latest`——同一個 commit 在你的 CI 永遠用同一版產生器判定，也才能和 tenant-api chart 固定的 da-tools 版本對齊（[ADR-203](../adr/203-conf-d-is-parsed-once.md) §6）。只升映像時，直接改產生物裡那一行 `DA_TOOLS_IMAGE`（建議做法）；對已初始化的專案重跑 `init` 會被拒絕，除非帶 `--force`，而 `--force` 會覆寫你改過的檔案（會在摘要逐一點名；先用不需 `--force` 的 `--dry-run` 看哪些被改過；產生時要指定別的映像就帶 `--da-tools-image`）。⚠️ v2.9.0 映像的 `init` 仍寫 `:latest`，下一版映像起才固定版號。 <!-- image-caveat: v2.9.0 -->
 
 **非互動模式（CI 友好）：**
 
@@ -171,7 +171,7 @@ GitLab 那一份也有 blast-radius 那一步（`generate` stage 的 `blast-radi
   說明映像裡沒有 git，然後失敗；把 `DA_TOOLS_IMAGE` 換成較新的版本即可。
 
 config-diff 比較的是兩側渲染出來的結果（exporter 送出的值與 Alertmanager 設定，
-[ADR-037](../adr/037-config-diff-compares-rendered-output.md)），所以 `conf.d/_defaults.yaml`
+[ADR-204](../adr/204-config-diff-compares-rendered-output.md)），所以 `conf.d/_defaults.yaml`
 這類平台檔的變更會報出它影響的租戶。`_` 開頭檔裡值變了的鍵另在「Platform Settings」列出；
 兩支渲染程式都讀不到、或渲染結果沒有差異的，結束碼為 1，要人工審。GitHub 那一份也一樣。
 ⚠️ v2.9.0 映像仍只比較頂層租戶檔：平台檔只列檔名，不列受影響的租戶。 <!-- image-caveat: v2.9.0 -->
@@ -289,7 +289,7 @@ fi
 
 ### 2.5 帶入部署端 policy 檔（`DA_TOOLS_POLICY`）
 
-部署端 policy 檔裡的 `allowed_domains` 限制 webhook 網址能指向哪些網域。這是防 SSRF 的控制，刻意放在租戶 repo 之外（[ADR-036](../adr/036-single-parser-effective-config.md) §5），所以 `da-tools init` 產出的 CI 只能從 CI 變數拿到它。設了之後，Stage 1 的 `validate-config` 與 Stage 2 的 `generate-routes --validate --strict` 會帶 `--policy`，客戶 CI 判的就和 tenant-api 判的是同一份規則；webhook 網域不在清單內時，`generate-routes` 結束碼 1，PR 轉紅。
+部署端 policy 檔裡的 `allowed_domains` 限制 webhook 網址能指向哪些網域。這是防 SSRF 的控制，刻意放在租戶 repo 之外（[ADR-203](../adr/203-conf-d-is-parsed-once.md) §5），所以 `da-tools init` 產出的 CI 只能從 CI 變數拿到它。設了之後，Stage 1 的 `validate-config` 與 Stage 2 的 `generate-routes --validate --strict` 會帶 `--policy`，客戶 CI 判的就和 tenant-api 判的是同一份規則；webhook 網域不在清單內時，`generate-routes` 結束碼 1，PR 轉紅。
 
 ⚠️ CI 這一側**不是**安全控制：有 repo 寫入權限的人本來就能改 workflow。它的用處是讓你在 PR 上提早看到 tenant-api 會給的答案。
 
@@ -315,7 +315,7 @@ workflow 經由 step 的 `env:` 讀它（不會把值直接展開進 `run:` 腳�
 
 ⚠️ 內容是空的、不是 mapping（例如誤把路徑字串當內容貼進 GitHub variable），或沒有 `allowed_domains` 這個鍵，`generate-routes` 會結束碼 2，job 失敗。`allowed_domains: []` 的意思是「不限制」，不是「全部擋掉」。清單項目是 fnmatch 樣式，所以可以寫 `*.chat.example.com`。
 
-**最低產生器版本（選填）**：policy 檔可以加 `min_generator_version: "X.Y.Z"`（加引號的三段數字），宣告這份 policy 至少要哪一版 da-tools 的產生器來判（[ADR-036](../adr/036-single-parser-effective-config.md) §6，[#2901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2901)）。執行的 da-tools 比它舊（或讀不到自己的版本）時，`generate-routes` 結束碼 2 並說明修法：把 da-tools 映像版本調到它以上。值不是 `X.Y.Z` 形式時，整份 policy 視為不可用（同樣結束碼 2）。這個鍵只從 `--policy` 指定的部署端 policy 檔讀；寫在 conf.d 裡的 policy 檔不會生效，否則任何能寫 repo 的人都能讓 tenant-api 的產生器容器拒收所有寫入。
+**最低產生器版本（選填）**：policy 檔可以加 `min_generator_version: "X.Y.Z"`（加引號的三段數字），宣告這份 policy 至少要哪一版 da-tools 的產生器來判（[ADR-203](../adr/203-conf-d-is-parsed-once.md) §6，[#2901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2901)）。執行的 da-tools 比它舊（或讀不到自己的版本）時，`generate-routes` 結束碼 2 並說明修法：把 da-tools 映像版本調到它以上。值不是 `X.Y.Z` 形式時，整份 policy 視為不可用（同樣結束碼 2）。這個鍵只從 `--policy` 指定的部署端 policy 檔讀；寫在 conf.d 裡的 policy 檔不會生效，否則任何能寫 repo 的人都能讓 tenant-api 的產生器容器拒收所有寫入。
 
 ## 3. 部署模式
 
@@ -323,7 +323,7 @@ workflow 經由 step 的 `env:` 讀它（不會把值直接展開進 `run:` 腳�
 
 適合：已經使用 Kustomize 管理 K8s 資源、或以 Argo CD／Flux 同步 repo 的團隊。
 
-**概念**：`conf.d/` 切成內容雜湊命名、`immutable: true` 的 ConfigMap 分片（[ADR-042](../adr/042-immutable-configmap-shards.md)），**切好的結果提交進 repo**：`kustomize/base/rendered/configmaps.yaml` 是分片，`rendered/values.yaml` 是分片名稱清單（`thresholdConfig.configMaps`）。base 唯一的 resource 就是 `rendered/configmaps.yaml`，所以 `kustomize build` 不需要任何旗標，GitOps 控制器同步的也正是 review 看過的內容。
+**概念**：`conf.d/` 切成內容雜湊命名、`immutable: true` 的 ConfigMap 分片（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)），**切好的結果提交進 repo**：`kustomize/base/rendered/configmaps.yaml` 是分片，`rendered/values.yaml` 是分片名稱清單（`thresholdConfig.configMaps`）。base 唯一的 resource 就是 `rendered/configmaps.yaml`，所以 `kustomize build` 不需要任何旗標，GitOps 控制器同步的也正是 review 看過的內容。
 
 **每次改完 conf.d 都要重切並一起提交：**
 
@@ -379,7 +379,7 @@ helm upgrade --install threshold-exporter \
 
 適合：已經使用 threshold-exporter Helm chart 的團隊。
 
-**概念**：租戶設定只寫在 `conf.d/`。apply 階段把 `conf.d/` 切成內容雜湊命名、`immutable: true` 的 ConfigMap 分片（[ADR-042](../adr/042-immutable-configmap-shards.md)），先套用分片，再帶著分片清單 `helm upgrade`；chart 掛載清單裡的每一片，不再渲染自己的 ConfigMap。`environments/prod/values.yaml` 只放其他 chart 設定（資源、副本數等），產生時是空的 mapping：
+**概念**：租戶設定只寫在 `conf.d/`。apply 階段把 `conf.d/` 切成內容雜湊命名、`immutable: true` 的 ConfigMap 分片（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)），先套用分片，再帶著分片清單 `helm upgrade`；chart 掛載清單裡的每一片，不再渲染自己的 ConfigMap。`environments/prod/values.yaml` 只放其他 chart 設定（資源、副本數等），產生時是空的 mapping：
 
 ```yaml
 # environments/prod/values.yaml
@@ -407,7 +407,7 @@ PR（GitLab 的 merge request）階段的驗證也以同一個 `confd-split` 試
 
 ⚠️ `DA_TOOLS_IMAGE` 的 da-guard 沒有 `confd-split`（v2.9.0 映像就沒有）時，PR 階段的試切與 apply 的切分片都失敗並點名映像。 <!-- image-caveat: v2.9.0 -->
 
-被換掉的分片由 Kubernetes 的垃圾回收移除：exporter chart（`shardOwner.enabled`，預設開）把每片掛在掛載它的 ReplicaSet 下，最後一個這樣的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit` 清掉時分片跟著消失。保留多久（與 `helm rollback` 的 release 歷史不同）、刪除或重建 Deployment 時怎麼處理切片、哪些切片不會被回收，以及怎麼安全地手動清理，見 [ADR-042](../adr/042-immutable-configmap-shards.md) §決策 第 7 點與「後果與已知限制」。
+被換掉的分片由 Kubernetes 的垃圾回收移除：exporter chart（`shardOwner.enabled`，預設開）把每片掛在掛載它的 ReplicaSet 下，最後一個這樣的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit` 清掉時分片跟著消失。保留多久（與 `helm rollback` 的 release 歷史不同）、刪除或重建 Deployment 時怎麼處理切片、哪些切片不會被回收，以及怎麼安全地手動清理，見 [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md) §決策 第 7 點與「後果與已知限制」。
 
 **chart 版本是固定的**：`--deploy helm` 產生的 GitHub workflow 與 GitLab pipeline 裡，`helm upgrade --install` 一律帶 `--version`，值是**執行 `init` 那一版**對應的 threshold-exporter chart 版本（chart 自己的 `exporter/v*` 版號線，以 `helm/threshold-exporter/Chart.yaml` 的 `version` 為準，與 da-tools 映像的版號是兩回事）。少了 `--version`，helm 會在 job 執行當下抓 registry 上最新的 chart，你的部署會在你沒改任何東西的情況下換版。要升 chart，直接改產生物裡那一行的 `--version`（與升 `DA_TOOLS_IMAGE` 同一個做法）。⚠️ v2.9.0 映像的 `init` 產生的 helm 指令仍沒有 `--version`，下一版映像起才固定；用它產生的專案請自行在那一行補上 `--version`。 <!-- image-caveat: v2.9.0 -->
 

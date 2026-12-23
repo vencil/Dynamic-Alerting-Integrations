@@ -328,7 +328,7 @@ EOF
 
   if ! $DRY_RUN; then
     log "Job '${job_name}' created in namespace '${tenant}'"
-    info "Expected alerts: MariaDBHighSlowQueries, MariaDBSystemBottleneck (composite)"
+    info "Expected alerts: MariaDBHighSlowQueries (only if the tenant sets mysql_slow_queries_rate), MariaDBSystemBottleneck (composite)"
     info "Monitor: kubectl logs -n ${tenant} job/${job_name} -f"
   fi
 }
@@ -423,7 +423,7 @@ load_composite() {
     log "Composite load active in namespace '${tenant}'"
     info "Expected alerts:"
     info "  - MariaDBHighConnections (connections > threshold)"
-    info "  - MariaDBHighSlowQueries (sysbench slow queries)"
+    info "  - MariaDBHighSlowQueries (sysbench slow queries; only if the tenant sets mysql_slow_queries_rate)"
     info "  - MariaDBSystemBottleneck (composite: connections AND cpu)"
     info "Monitor:"
     info "  kubectl logs -n ${tenant} job/load-conn-${tenant} -f"

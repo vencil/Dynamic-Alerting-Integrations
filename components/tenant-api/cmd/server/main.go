@@ -1,6 +1,6 @@
 // tenant-api: Tenant Management API server for the Dynamic Alerting Platform.
 //
-// Architecture: ADR-009 — commit-on-write GitOps + oauth2-proxy sidecar auth.
+// Architecture: ADR-301 — commit-on-write GitOps + oauth2-proxy sidecar auth.
 //
 // Usage: `tenant-api --help` lists every flag with its environment variable;
 // the README's 環境變數 table is the same list.
@@ -141,7 +141,7 @@ func main() {
 	envOnly := readServerEnv(processEnv)
 
 	flag.Parse()
-	// ADR-036 §12: an unknown TA_* variable is a usage error, like an unknown
+	// ADR-203 §12: an unknown TA_* variable is a usage error, like an unknown
 	// flag (env_check.go).
 	if !checkTAEnv(os.Environ(), os.Stderr) {
 		os.Exit(2)
@@ -170,7 +170,7 @@ func main() {
 
 	slog.Info("tenant-api starting", "config_dir", f.State.ConfigDir, "addr", f.Addr)
 
-	// ── dev-auth-bypass safety (ADR-022) ──────────────────────────────────────
+	// ── dev-auth-bypass safety (ADR-303) ──────────────────────────────────────
 	// Layer 3: runtime poison pill — refuse (panic) to start with the bypass
 	// inside a Kubernetes cluster. Layer 2: loud WARN + /metrics tripwire gauge.
 	if f.DevBypassAuth {
@@ -184,7 +184,7 @@ func main() {
 	}
 
 	// ── Dependencies ──────────────────────────────────────────────────────────
-	// ADR-027 §2: the oauth2-proxy config file the same pod's oauth2-proxy
+	// ADR-305 §2: the oauth2-proxy config file the same pod's oauth2-proxy
 	// runs with decides which headers carry email, groups and each extra
 	// claim; tenant-api reads that file rather than keeping a list of its own.
 	// A file whose shape is ambiguous stops the start. Read BEFORE the RBAC
@@ -215,13 +215,13 @@ func main() {
 		}
 		log.Fatalf("FATAL: %v", err)
 	}
-	// #2903 (ADR-036 §4): every content-changing write asks the generator
+	// #2903 (ADR-203 §4): every content-changing write asks the generator
 	// container before it commits; /metrics reads its state and appends its
 	// own metrics.
 	generatorGate := generator.NewGate(generator.NewClient(f.GeneratorSocket), strings.TrimSpace(f.DeployPolicy))
 	writer.SetValidator(generatorGate)
 	handler.SetGeneratorSource(generatorGate)
-	slog.Info("generator container configured (ADR-036 §3)", "socket", f.GeneratorSocket, "deploy_policy", f.DeployPolicy)
+	slog.Info("generator container configured (ADR-203 §3)", "socket", f.GeneratorSocket, "deploy_policy", f.DeployPolicy)
 	// #4967: the serving tree is settled (an interrupted publish finished, a
 	// stranded PR branch left) BEFORE _rbac.yaml is loaded: --rbac may name a
 	// file tracked in that tree, and loading it first would serve the policy
@@ -231,10 +231,10 @@ func main() {
 		log.Fatalf("FATAL: rbac init: %v", err)
 	}
 	if len(rbacMgr.Get().Groups) == 0 {
-		slog.Warn("_rbac.yaml is absent or has no rules: every request is denied (ADR-027 §7: there is no open mode)")
+		slog.Warn("_rbac.yaml is absent or has no rules: every request is denied (ADR-305 §7: there is no open mode)")
 	}
 
-	// ADR-027 §7: every scope axis (metadata read, metadata write, org) is
+	// ADR-305 §7: every scope axis (metadata read, metadata write, org) is
 	// enforced; there is no shadow mode. The recorder is wired unconditionally
 	// so tenant_api_scope_denied_total is always present (0-series) and counts
 	// decisions a scope axis denied.
@@ -279,11 +279,11 @@ func main() {
 
 	groupMgr := groups.NewManager(stateStore)
 
-	// #2903 (ADR-036 §4): the domain policy (_domain_policy.yaml in conf.d)
+	// #2903 (ADR-203 §4): the domain policy (_domain_policy.yaml in conf.d)
 	// is judged by the route generator container on every write; tenant-api
 	// no longer reads it.
 
-	// ADR-027 §7: tenant→organization mapping (_tenant_orgs.yaml) backing
+	// ADR-305 §7: tenant→organization mapping (_tenant_orgs.yaml) backing
 	// the org-scope authorization axis. Admin-only (no write API) and strict-
 	// parsed: a malformed org-boundary file is FATAL (an unparseable file is not
 	// safe to serve, like _rbac.yaml), but a missing/empty file is the benign
@@ -291,13 +291,13 @@ func main() {
 	// The axis covers list visibility (P4a, ScopeAllowed), per-tenant write
 	// authorization (P4b, AllowedInOrg via handler.OrgAllowed) and read-by-id
 	// (P4c, AllowedInOrgRead via the resolver wired below); an org-scoped rule
-	// grants nothing on an unlabeled tenant (ADR-027 §7).
+	// grants nothing on an unlabeled tenant (ADR-305 §7).
 	tenantOrgMgr, err := tenantorg.NewManager(f.State.ConfigDir)
 	if err != nil {
 		log.Fatalf("FATAL: tenantorg init: %v", err)
 	}
 
-	// ADR-027 §7: wire the tenant→orgs resolver into the RBAC manager so
+	// ADR-305 §7: wire the tenant→orgs resolver into the RBAC manager so
 	// the read-by-id middleware gate can evaluate the org axis (rbac does not
 	// import tenantorg — the resolver is a func value, mirroring SetScopeAuditor).
 	rbacMgr.SetOrgResolver(func(tid string) []string {
@@ -308,12 +308,12 @@ func main() {
 	// Saved Views for tenant-manager UI
 	viewMgr := views.NewManager(stateStore)
 
-	// ADR-020 §隔離與治理的分界: federation 2-tier policy — the platform
+	// ADR-404 §隔離與治理的分界: federation 2-tier policy — the platform
 	// metric whitelist and the per-tenant subsets, both records in the
 	// state store; the handler reads a tenant's subset on demand.
 	federationPolicyMgr := fedpolicy.NewManager(stateStore)
 
-	// ADR-020 §白名單收錄檢查: federation admission validator. nil when
+	// ADR-404 §白名單收錄檢查: federation admission validator. nil when
 	// --federation-prometheus-url is unset — admission is then disabled
 	// and whitelist edits are schema-checked only.
 	federationValidator := fedpolicy.NewAdmissionValidator(f.FederationPrometheusURL)
@@ -321,14 +321,14 @@ func main() {
 		slog.Info("federation admission validator disabled — set --federation-prometheus-url to enable")
 	}
 
-	// ADR-024 §3 (#741): metric discovery catalog backing the
+	// ADR-105 §3 (#741): metric discovery catalog backing the
 	// portal recipe-authoring UX. Shares the same Prometheus backend as
 	// the admission validator; nil (→ HTTP 503) when the URL is unset.
 	metricDiscoverer := fedpolicy.NewMetricDiscoverer(f.FederationPrometheusURL)
 	if metricDiscoverer == nil {
 		slog.Info("metric discovery disabled — set --federation-prometheus-url to enable")
 	}
-	// ADR-024 §1–§2 (#716): per-tenant version reconciliation, same backend.
+	// ADR-102 §3 (#716): per-tenant version reconciliation, same backend.
 	versionProber := fedpolicy.NewVersionProber(f.FederationPrometheusURL)
 
 	// Async task manager for batch operations
@@ -338,7 +338,7 @@ func main() {
 	// #2939 D3c: /metrics reads the store faults of the Writer's last conf.d walk.
 	handler.SetStoreUnreadableSource(writer)
 
-	// PR-based write-back mode (ADR-009) — supports GitHub + GitLab. The
+	// PR-based write-back mode (ADR-301) — supports GitHub + GitLab. The
 	// backend selection is wirePRBackend (wire.go).
 	prClient, prTracker, wm := wirePRBackend(prBackendFlags{
 		Mode:           f.WriteMode,
@@ -353,7 +353,7 @@ func main() {
 		ReloadInterval: f.ReloadInterval,
 	})
 
-	// ADR-020 §Token: federation token signer. Optional — when
+	// ADR-404 §Token: federation token signer. Optional — when
 	// --federation-key is unset wireFederation returns nil and the
 	// /federation routes below stay unregistered. Token
 	// records live in a Kubernetes ConfigMap so tenant-api stays
@@ -366,7 +366,7 @@ func main() {
 	// expiry prune before anything can write.
 	f.History.ServerWriteTimeout = f.WriteTimeout
 	federationHistory := wireFederationHistory(f.History, federationNS, federationMgr)
-	// ADR-021 (#609): monotonic AccountID allocator for log
+	// ADR-405 (#609): monotonic AccountID allocator for log
 	// federation. Shares federation's --federation-key gate — it is only
 	// consulted for capability=logs token issuance and the backfill
 	// endpoint. The registry is a record in the state store (stateStore).
@@ -469,14 +469,14 @@ func main() {
 		go prTracker.WatchLoop(stopCh)
 	}
 
-	// ADR-020 #521: federation offboarding orphan detector.
+	// ADR-404 #521: federation offboarding orphan detector.
 	// Warn-only — flags zombie tokens / stale subset records for the
 	// offboarding runbook; never auto-revokes (a transient conf.d
 	// glitch must not nuke live tenants' tokens).
 	if federationMgr != nil {
 		go orphan.NewDetector(writer.Tenants, orphan.SubsetTenants(stateStore), federationMgr.ListAllRecords).
 			Run(f.ReloadInterval, stopCh)
-		// ADR-028 §證據通道 / #1234: evidence-channel liveness canary. Gated on the
+		// ADR-406 §證據通道 / #1234: evidence-channel liveness canary. Gated on the
 		// SAME `federationMgr != nil` condition as the orphan detector on
 		// purpose — the canary asserts that the federation REVOCATION evidence
 		// path works, and with federation disabled there is no revocation
@@ -488,7 +488,7 @@ func main() {
 	// ── Router ────────────────────────────────────────────────────────────────
 	// Per-caller rate limiter config. The middleware is
 	// mounted inside buildRouter after ResolveIdentity, so the limiter keys
-	// on the resolved caller (ADR-027 §2).
+	// on the resolved caller (ADR-305 §2).
 	rlCfg := handler.DefaultRateLimit()
 	rlCfg.RequestsPerMinute = f.RateLimitPerMin
 
@@ -531,7 +531,7 @@ func main() {
 	// ── HTTP servers with graceful shutdown ───────────────────────────────────
 	// Timeouts come from TA_{READ,WRITE,IDLE}_TIMEOUT.
 	//
-	// ADR-027 §2, §3: two listeners, two routers. The network TCP listener
+	// ADR-305 §2, §3: two listeners, two routers. The network TCP listener
 	// (--addr) serves only /health, /ready and /metrics and refuses identity
 	// headers (buildTCPRouter); the API router `r` is served only on the
 	// pod-internal Unix socket behind the same pod's oauth2-proxy. Each
@@ -572,7 +572,7 @@ func main() {
 			return rbac.WithListener(ctx, rbac.ListenerUDS)
 		},
 	}
-	slog.Info("API served on the Unix socket (ADR-027 §2)", "path", f.HumanSocket)
+	slog.Info("API served on the Unix socket (ADR-305 §2)", "path", f.HumanSocket)
 
 	// Graceful shutdown on SIGTERM / SIGINT
 	quit := make(chan os.Signal, 1)
@@ -634,18 +634,18 @@ func checkRBACFlag(explicit bool, v string) error {
 
 // errGeneratorSocketMissing is checkGeneratorSocketFlag's rejection.
 var errGeneratorSocketMissing = errors.New("--generator-socket (TA_GENERATOR_SOCKET) is required: every content-changing conf.d write " +
-	"is judged by the generator container (`da-tools generator-service`, ADR-036 §3) on that Unix socket, and without it " +
+	"is judged by the generator container (`da-tools generator-service`, ADR-203 §3) on that Unix socket, and without it " +
 	"no write could be judged (#2903)")
 
 // checkIdentityPlaneFlags refuses a start without the API's Unix socket or
 // without the oauth2-proxy config file that says which headers carry
-// identity (ADR-027 §2: neither is optional).
+// identity (ADR-305 §2: neither is optional).
 func checkIdentityPlaneFlags(humanSocket, oauth2ProxyConfig string) error {
 	if strings.TrimSpace(humanSocket) == "" {
-		return errors.New("--human-socket (TA_HUMAN_SOCKET) is required: the API is served only on this Unix socket, behind the same pod's oauth2-proxy (ADR-027 §2)")
+		return errors.New("--human-socket (TA_HUMAN_SOCKET) is required: the API is served only on this Unix socket, behind the same pod's oauth2-proxy (ADR-305 §2)")
 	}
 	if strings.TrimSpace(oauth2ProxyConfig) == "" {
-		return errors.New("--oauth2-proxy-config (TA_OAUTH2_PROXY_CONFIG) is required: the oauth2-proxy config file decides which headers carry the caller's identity (ADR-027 §2)")
+		return errors.New("--oauth2-proxy-config (TA_OAUTH2_PROXY_CONFIG) is required: the oauth2-proxy config file decides which headers carry the caller's identity (ADR-305 §2)")
 	}
 	return nil
 }
@@ -655,7 +655,7 @@ func checkIdentityPlaneFlags(humanSocket, oauth2ProxyConfig string) error {
 // carrying no caller to log, rate-limit or attribute commits to.
 func checkDevBypassEmail(email string) error {
 	if strings.TrimSpace(email) == "" {
-		return errors.New("--dev-bypass-email (TA_DEV_BYPASS_EMAIL) is empty: the dev bypass needs an email for the identity it injects (ADR-022)")
+		return errors.New("--dev-bypass-email (TA_DEV_BYPASS_EMAIL) is empty: the dev bypass needs an email for the identity it injects (ADR-303)")
 	}
 	return nil
 }
@@ -711,7 +711,7 @@ func recipePreviewer(socket string) handler.RecipePreviewer {
 	if socket == "" {
 		return nil
 	}
-	slog.Info("recipe-preview container configured (ADR-027 §5)", "socket", socket)
+	slog.Info("recipe-preview container configured (ADR-305 §5)", "socket", socket)
 	return recipepreview.NewClient(socket)
 }
 

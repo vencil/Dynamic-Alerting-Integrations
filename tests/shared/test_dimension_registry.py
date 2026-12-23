@@ -1,7 +1,7 @@
 """The threshold registry's `dimensions` ↔ what the rule packs read (#3475).
 
 A dimensional key `<base>{label="v"}` is served only when its label is
-declared under the runtime `dimensions:` (ADR-038 §11), and the shipped
+declared under the runtime `dimensions:` (ADR-205 §11), and the shipped
 declaration is generated from the registry's per-key `dimensions`. That
 declaration is only true if the rule packs actually keep the label through
 their threshold normalisation (`max by(tenant, <label>, …)(user_threshold{…})`)
@@ -42,10 +42,10 @@ _EXPORTER_LABELS = frozenset({"tenant", "severity"})
 # kept by the pack and still be undeclared, so it cannot go stale silently.
 _KEPT_BUT_NOT_SERVED = {
     ("container_cpu_throttle", "version"):
-        "ADR-024 §2 scopes version-aware thresholds to container cpu/memory; "
+        "ADR-102 scopes version-aware thresholds to container cpu/memory; "
         "the throttle rule keeps the exact-or-fallback shape so a later expansion is a "
         "RULE_PACKS `dimensions` edit + --regen + dropping this entry, not a "
-        "rule rewrite (rule-pack-kubernetes.yaml, ADR-024)",
+        "rule rewrite (rule-pack-kubernetes.yaml, ADR-102)",
 }
 
 _AGG = re.compile(

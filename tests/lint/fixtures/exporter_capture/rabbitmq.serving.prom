@@ -28,3 +28,12 @@ rabbitmq_alarms_free_disk_space_watermark 0
 # TYPE rabbitmq_alarms_memory_used_watermark gauge
 # HELP rabbitmq_alarms_memory_used_watermark is 1 if VM memory watermark alarm is in effect
 rabbitmq_alarms_memory_used_watermark 0
+# TYPE rabbitmq_unreachable_cluster_peers_count gauge
+# HELP rabbitmq_unreachable_cluster_peers_count Number of peers in the cluster the current node cannot reach.
+rabbitmq_unreachable_cluster_peers_count 0
+# TYPE rabbitmq_process_open_fds gauge
+# HELP rabbitmq_process_open_fds Open file descriptors
+rabbitmq_process_open_fds 30
+# TYPE rabbitmq_process_max_fds gauge
+# HELP rabbitmq_process_max_fds Open file descriptors limit
+rabbitmq_process_max_fds 20000

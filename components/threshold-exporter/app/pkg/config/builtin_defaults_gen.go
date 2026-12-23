@@ -8,6 +8,7 @@ package config
 // builtinDefaultEntries are the thresholds the platform ships armed, each
 // with the platform's value. Read through builtin_defaults.go.
 var builtinDefaultEntries = []builtinDefaultEntry{
+	{"blackbox_cert_expiry_days", 14},
 	{"container_cpu", 80},
 	{"container_cpu_throttle", 25},
 	{"container_memory", 85},
@@ -24,10 +25,12 @@ var builtinDefaultEntries = []builtinDefaultEntry{
 	{"oracle_tablespace_used_percent", 85},
 	{"pg_connections", 80},
 	{"pg_replication_lag", 30},
+	{"quota_usage_percent", 90},
 	{"rabbitmq_node_mem_percent", 90},
+	{"volume_usage_percent", 85},
 }
 
 // builtinDefaultsDigest names the built-in layer: the first 12 hex digits
 // of the SHA-256 of this table's `key=value` lines and a `key=off` line per
 // key of unsetThresholdKeys (#4163), sorted by key.
-const builtinDefaultsDigest = "14cb7cef7df9"
+const builtinDefaultsDigest = "17f24b50c14b"

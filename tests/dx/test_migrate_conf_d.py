@@ -279,7 +279,7 @@ class TestUnplaceableMetadata:
         assert action["target"] == "finance/us/t1.yaml"
 
 
-# ── --apply: one `da-guard write` batch of moves (ADR-036 §2, #3206) ──────
+# ── --apply: one `da-guard write` batch of moves (ADR-203 §2, #3206) ──────
 
 _A = "tenants:\n  tenant-a:\n    _metadata:\n      domain: finance\n      region: us\n"
 _B = "tenants:\n  tenant-b:\n    _metadata:\n      domain: ops\n"

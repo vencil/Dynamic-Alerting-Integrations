@@ -21,23 +21,24 @@ parent: architecture-and-design.en.md
 <!-- RULE_PACK_INVENTORY_START -->
 | Rule Pack | ConfigMap Name | Recording Rules | Alert Rules |
 |-----------|----------------|-----------------|-------------|
-| MariaDB / MySQL | `prometheus-rules-mariadb` | 11 | 18 |
-| PostgreSQL | `prometheus-rules-postgresql` | 8 | 8 |
-| Redis | `prometheus-rules-redis` | 16 | 14 |
-| MongoDB | `prometheus-rules-mongodb` | 10 | 11 |
-| Elasticsearch | `prometheus-rules-elasticsearch` | 14 | 12 |
+| MariaDB / MySQL | `prometheus-rules-mariadb` | 19 | 24 |
+| PostgreSQL | `prometheus-rules-postgresql` | 15 | 16 |
+| Redis | `prometheus-rules-redis` | 17 | 19 |
+| MongoDB | `prometheus-rules-mongodb` | 11 | 13 |
+| Elasticsearch | `prometheus-rules-elasticsearch` | 16 | 17 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
-| IBM DB2 | `prometheus-rules-db2` | 17 | 13 |
-| ClickHouse | `prometheus-rules-clickhouse` | 12 | 9 |
-| Apache Kafka | `prometheus-rules-kafka` | 8 | 6 |
-| RabbitMQ | `prometheus-rules-rabbitmq` | 16 | 12 |
-| JVM | `prometheus-rules-jvm` | 9 | 7 |
-| Nginx | `prometheus-rules-nginx` | 9 | 7 |
-| Kubernetes | `prometheus-rules-kubernetes` | 40 | 18 |
+| IBM DB2 | `prometheus-rules-db2` | 18 | 13 |
+| ClickHouse | `prometheus-rules-clickhouse` | 20 | 15 |
+| Apache Kafka | `prometheus-rules-kafka` | 12 | 8 |
+| RabbitMQ | `prometheus-rules-rabbitmq` | 18 | 14 |
+| JVM | `prometheus-rules-jvm` | 12 | 10 |
+| Nginx | `prometheus-rules-nginx` | 9 | 9 |
+| Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
+| Kubernetes | `prometheus-rules-kubernetes` | 56 | 27 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **Total** | | **187** | **227** (= **414** rules) |
+| **Total** | | **248** | **283** (= **531** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### Team split (illustrative — **not** an ownership declaration)
@@ -88,7 +89,7 @@ groups:
 
 **Key:** Use `max by(tenant)` rather than `sum` to prevent HA double-counting (see section 4.3)
 
-The shipped rules also keep the cluster label `da_cluster` in these groupings (`by(tenant, da_cluster)`), so a tenant that runs in several clusters is evaluated per cluster; the threshold layer stays `by(tenant)`. The examples above leave it out for readability; the contract is in [ADR-004](../adr/004-federation-central-exporter-first.en.md).
+The shipped rules also keep the cluster label `da_cluster` in these groupings (`by(tenant, da_cluster)`), so a tenant that runs in several clusters is evaluated per cluster; the threshold layer stays `by(tenant)`. The examples above leave it out for readability; the contract is in [ADR-401](../adr/401-multi-cluster-deployment.en.md).
 
 #### Part 3: Alert Rules
 ```yaml
@@ -135,7 +136,7 @@ Alertmanager templates use Go's `or` function to prefer Chinese annotations when
 {{ end }}
 ```
 
-The example reads `.Annotations` per alert inside `{{ range .Alerts }}`, not `.CommonAnnotations`: one notification can hold several alerts (several instances, or several clusters of one tenant), `.CommonAnnotations` holds only the annotations that are identical in all of them, and one whose content differs prints as empty. `da_cluster` is the cluster the alert is in (see [ADR-004](../adr/004-federation-central-exporter-first.en.md)). Each line prints that alert's own `.Status`: with resolve notifications (`send_resolved`), one notification can hold an alert that has resolved next to one that still fires.
+The example reads `.Annotations` per alert inside `{{ range .Alerts }}`, not `.CommonAnnotations`: one notification can hold several alerts (several instances, or several clusters of one tenant), `.CommonAnnotations` holds only the annotations that are identical in all of them, and one whose content differs prints as empty. `da_cluster` is the cluster the alert is in (see [ADR-401](../adr/401-multi-cluster-deployment.en.md)). Each line prints that alert's own `.Status`: with resolve notifications (`send_resolved`), one notification can hold an alert that has resolved next to one that still fires.
 
 This pattern applies to every receiver type that takes a template (email, Slack, Teams, PagerDuty), written in the receiver's `title` / `text` and similar fields; per-type examples are in `k8s/03-monitoring/configmap-alertmanager.yaml`.
 

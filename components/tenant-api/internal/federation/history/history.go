@@ -5,7 +5,7 @@
 // ⛔ THIS IS NOT EVIDENCE. The history is written by the same process that
 // writes the revoked set (tenant-api), so whoever can rewrite the revoked set
 // can rewrite this too. Incident handling must never use it to decide that a
-// token was or was not revoked, and the reconciler never reads it (ADR-028
+// token was or was not revoked, and the reconciler never reads it (ADR-406
 // §事件不帶租戶識別碼). The revocation path does not depend on it in any way:
 //
 //   - it lives in its OWN ConfigMap, not in the token store, so its size can
@@ -64,7 +64,7 @@ type Entry struct {
 }
 
 // capabilityOf is the record's plane; an absent capability is metrics (a
-// pre-ADR-021 record), as everywhere else.
+// pre-ADR-405 record), as everywhere else.
 func capabilityOf(r token.Record) string {
 	if r.Capability == token.CapLogs {
 		return string(token.CapLogs)

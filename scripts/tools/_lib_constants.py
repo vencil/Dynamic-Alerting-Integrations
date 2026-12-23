@@ -93,7 +93,7 @@ OPERATOR_ROUTING_REMEDY_ZH: Final[str] = (
 # Reserved Tenant Config Keys
 # ============================================================
 # The top-level `_` keys are listed once, in
-# components/threshold-exporter/app/pkg/config/reserved_keys.json (ADR-038);
+# components/threshold-exporter/app/pkg/config/reserved_keys.json (ADR-205);
 # the block below is generated from it, as are Go's copies
 # (pkg/config/reserved_keys_gen.go) and the two schemas' `_` keys.
 #
@@ -212,7 +212,7 @@ THRESHOLD_TRIM_CODE_POINTS: Final[frozenset[int]] = frozenset((0x9, 0xA, 0xB, 0x
 EDIT_INT_PATTERN: Final[str] = "^(?:0|-?[1-9][0-9]*)$"
 EDIT_FLOAT_PATTERN: Final[str] = "^-?(?:(?:0|[1-9][0-9]*)\\.[0-9]+|[1-9]\\.(?:0|[0-9]*[1-9])e(?:\\+0|[+-][1-9][0-9]*))$"
 EDIT_INT_MAX_LENGTH: Final[int] = 18
-RECIPE_WINDOW_PATTERN: Final[str] = "^([0-9]+(ns|us|\u00b5s|ms|s|m|h))+$"
+RECIPE_WINDOW_PATTERN: Final[str] = "^(0*[1-9][0-9]*h([0-9]+m)?([0-9]+s)?([0-9]+ms)?|(0+h)?0*[1-9][0-9]*m([0-9]+s)?([0-9]+ms)?|(0+h)?(0+m)?0*[1-9][0-9]*s([0-9]+ms)?|(0+h)?(0+m)?(0+s)?0*[1-9][0-9]*ms)$"
 # END GENERATED recipe contract
 
 # ============================================================
@@ -245,7 +245,7 @@ PLATFORM_DEFAULTS: Final[dict[str, Any]] = {
 # The presence contract (required + exactly_one_of) is shared with
 # docs/schemas/tenant-config.schema.json, the hub:
 # tests/shared/test_receiver_spec_parity.py pins this dict to it (including the
-# accepted field set). No Go copy judges receivers (ADR-036 §9).
+# accepted field set). No Go copy judges receivers (ADR-203 §9).
 # Optional values (#2295) are read from the schema at run time
 # (_lib_validation.receiver_optional_problem): a property referencing
 # definitions.yamlBool takes a boolean or null (#2906: the schema's YAML 1.1

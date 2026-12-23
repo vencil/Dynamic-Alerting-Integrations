@@ -144,7 +144,7 @@ class TestOutputFilename:
         """#3206：路徑由 `<metadata.name>` 組成，兩條路徑（`--once` 也是）都先以
         DNS-1123 subdomain 驗，不合格就拒寫（先前缺 name 寫成 `unknown.yaml`）。
 
-        會讓本測試轉紅的改動：拿掉 `_cr_name` 的檢查，或改用 ADR-035 的
+        會讓本測試轉紅的改動：拿掉 `_cr_name` 的檢查，或改用 ADR-202 的
         租戶 id 規則（`a.b` 是合法物件名稱、不是合法租戶 id，見下一支）。
         """
         with pytest.raises(ValueError, match="not a valid Kubernetes object name"):
@@ -156,7 +156,7 @@ class TestOutputFilename:
 
 
 class TestWriteRendered:
-    """write_rendered()：經 `da-guard write` 寫（ADR-036 §2，#3206）。"""
+    """write_rendered()：經 `da-guard write` 寫（ADR-203 §2，#3206）。"""
 
     def test_writes_file(self, tmp_path):
         """寫入的就是 render_cr_files 預覽的文字；回傳的 sha 是各檔路徑與位元組的。"""
@@ -2824,7 +2824,7 @@ class TestOnceFailsClosed:
 
 
 class TestOnceWritesThroughDaGuard:
-    """#3206（ADR-036 §2）：`--once` 經 `da-guard write` 寫、刪；拒寫或失敗都
+    """#3206（ADR-203 §2）：`--once` 經 `da-guard write` 寫、刪；拒寫或失敗都
     記在 CR status／log，迴圈照走，行程不結束。"""
 
     def _status(self, api):
@@ -2833,7 +2833,7 @@ class TestOnceWritesThroughDaGuard:
 
     def test_an_invalid_tenant_id_is_an_error_status_and_the_next_cr_is_written(
             self, tmp_path):
-        """租戶 id 以 ADR-035 驗（`_lib_validation.is_valid_tenant_id`）：不合格的
+        """租戶 id 以 ADR-202 驗（`_lib_validation.is_valid_tenant_id`）：不合格的
         CR 不寫、status Error 點名該 id；同一週期的下一個 CR 照寫。da-guard write
         本身不擋不合法的租戶 id（實測照寫），所以這一步在本工具。"""
         # #3832: a default-armed key, read in a tree with no root file too.
@@ -2844,7 +2844,7 @@ class TestOnceWritesThroughDaGuard:
         assert sorted(p.name for p in tmp_path.iterdir()) == ["good"]
         bad_status, good_status = self._status(api)
         assert bad_status["phase"] == "Error"
-        assert "'Bad_Id' is not a valid tenant id (ADR-035" in bad_status["message"]
+        assert "'Bad_Id' is not a valid tenant id (ADR-202" in bad_status["message"]
         assert good_status["phase"] == "Rendered"
 
     def test_an_invalid_name_is_an_error_status(self, tmp_path):

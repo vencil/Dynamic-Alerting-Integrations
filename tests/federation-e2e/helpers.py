@@ -1,4 +1,4 @@
-"""Shared helpers for the federation E2E driver (ADR-020, #516)."""
+"""Shared helpers for the federation E2E driver (ADR-404, #516)."""
 import http.client
 import json
 import secrets
@@ -58,7 +58,7 @@ def sign_token(tenant_id, *, private_key_pem, kid, token_id=None,
     the payload, so a token of this shape signed with the federation key
     is indistinguishable from one tenant-api issued (README §fidelity).
 
-    `account_id` (ADR-021 logs plane): when supplied, embed it as the
+    `account_id` (ADR-405 logs plane): when supplied, embed it as the
     numeric `account_id` claim a logs-capability token carries (the
     VictoriaLogs partition key the gateway injects). Pass it through
     VERBATIM (no coercion) so a test can mint a deliberately malformed
@@ -84,7 +84,7 @@ def sign_token(tenant_id, *, private_key_pem, kid, token_id=None,
 
 def sign_logs_token(tenant_id, *, private_key_pem, kid, account_id,
                     aud="tenant-federation-logs", **kw):
-    """RS256-sign a LOGS-capability federation JWT (ADR-021): audience
+    """RS256-sign a LOGS-capability federation JWT (ADR-405): audience
     `tenant-federation-logs` + a numeric `account_id` claim. Thin wrapper
     over sign_token mirroring what tenant-api issues for `capability=logs`
     (audience-bound model B). `account_id` is passed through verbatim."""
@@ -104,7 +104,7 @@ def write_revoked(path, text):
 
 
 def reconciler_read(path):
-    """Read `path` with the ADR-028 reconciler's OWN production entry point.
+    """Read `path` with the ADR-406 reconciler's OWN production entry point.
 
     Imported from the shipped tool rather than reimplemented here: the point
     of the cross-language equivalence scenarios (S10/S11, #1235 / TRK-349) is

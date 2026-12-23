@@ -1,0 +1,392 @@
+# promtool unit test — PostgreSQL role changes, disconnected standbys, unused
+# replication slots, lock usage, long transactions, transaction ID use (#5089).
+# Run: promtool test rules tests/rulepacks/rule-pack-postgresql-replication-xid_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-postgresql.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - postgresql-normalization
+  - postgresql-threshold-normalization
+  - postgresql-alerts
+  - postgresql-unset-thresholds
+
+tests:
+  # Role change: t-swap promotes b at 5m. t-new's exporter starts at 5m: a new
+  # series is not a change of role. The alert ends 5 minutes after the change.
+  - interval: 15s
+    input_series:
+      - {series: 'pg_replication_is_replica{tenant="t-swap", instance="a"}', values: '0x20 1x100'}
+      - {series: 'pg_replication_is_replica{tenant="t-swap", instance="b"}', values: '1x20 0x100'}
+      - {series: 'pg_replication_is_replica{tenant="t-new", instance="a"}', values: '_x20 0x100'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLRoleChanged"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLRoleChanged"})'
+        eval_time: 7m
+        exp_samples:
+          - {labels: '{tenant="t-swap"}', value: 2}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLRoleChanged"})'
+        eval_time: 15m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: PostgreSQLRoleChanged
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-swap"
+            exp_annotations:
+              description: "a was promoted or became a standby in the last 5 minutes"
+              description_zh: "a 在過去 5 分鐘內被提升為 primary 或變成 standby"
+              owner: ""
+              platform_summary: "[] t-swap: a PostgreSQL server changed role — confirm the failover was expected and that one primary is left"
+              platform_summary_zh: "[] t-swap：有 PostgreSQL 換了角色 — 確認這次切換是預期的，而且只剩一個 primary"
+              runbook_url: ""
+              summary: "PostgreSQL a changed replication role on t-swap"
+              summary_zh: "t-swap 的 PostgreSQL a 主從角色改變"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "b"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-swap"
+            exp_annotations:
+              description: "b was promoted or became a standby in the last 5 minutes"
+              description_zh: "b 在過去 5 分鐘內被提升為 primary 或變成 standby"
+              owner: ""
+              platform_summary: "[] t-swap: a PostgreSQL server changed role — confirm the failover was expected and that one primary is left"
+              platform_summary_zh: "[] t-swap：有 PostgreSQL 換了角色 — 確認這次切換是預期的，而且只剩一個 primary"
+              runbook_url: ""
+              summary: "PostgreSQL b changed replication role on t-swap"
+              summary_zh: "t-swap 的 PostgreSQL b 主從角色改變"
+              tier: ""
+  # Standbys (one sample a minute; what is lost is lost at 150m). t-lost loses one
+  # of two, t-only its only one, t-barman its only one while barman keeps
+  # receiving WAL. t-aurora has two readers that never connect. t-cdc is Aurora
+  # with a logical consumer that stops: its slot belongs to a database; the slots
+  # collector misses one scrape before. t-back's standby stays in catchup after a
+  # reconnect. t-gone's standby stops together with its exporter. t-casc is a
+  # cascade (p to r1 to r2) whose primary's exporter stops.
+  - interval: 1m
+    input_series:
+      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="p"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="r1"}', values: '1x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-lost", instance="r2"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lost", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-lost", instance="p", pid="2", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-only", instance="p"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-only", instance="r1"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-only", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-barman", instance="p"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-barman", instance="r1"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-barman", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-barman", instance="p", pid="2", state="streaming", application_name="barman_receive_wal", slot_name=""}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="p"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="r1"}', values: '1x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-aurora", instance="r2"}', values: '1x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-cdc", instance="p"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-cdc", instance="r1"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-cdc", instance="p", pid="1", state="streaming", application_name="debezium", slot_name="cdc"}', values: '0x150 stale'}
+      - {series: 'pg_replication_slots_active{tenant="t-cdc", instance="p", slot_name="cdc", database="app"}', values: '1x90 stale 1x1600'}
+      - {series: 'pg_replication_is_replica{tenant="t-back", instance="p"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-back", instance="r1"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-back", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-back", instance="p", pid="2", state="catchup", application_name="walreceiver", slot_name=""}', values: '_x150 9x1550'}
+      - {series: 'pg_replication_is_replica{tenant="t-gone", instance="p"}', values: '0x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-gone", instance="r1"}', values: '1x150 stale'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-gone", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="p"}', values: '0x150 stale'}
+      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="r1"}', values: '1x1700'}
+      - {series: 'pg_replication_is_replica{tenant="t-casc", instance="r2"}', values: '1x1700'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-casc", instance="p", pid="1", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x150 stale'}
+      - {series: 'pg_stat_replication_pg_wal_lsn_diff{tenant="t-casc", instance="r1", pid="2", state="streaming", application_name="walreceiver", slot_name=""}', values: '0x1700'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
+        eval_time: 149m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
+        eval_time: 165m
+        exp_samples:
+          - {labels: '{tenant="t-barman"}', value: 1}
+          - {labels: '{tenant="t-lost"}', value: 1}
+          - {labels: '{tenant="t-only"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
+        eval_time: 270m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
+        eval_time: 26h
+        exp_samples:
+          - {labels: '{tenant="t-barman"}', value: 1}
+          - {labels: '{tenant="t-lost"}', value: 1}
+          - {labels: '{tenant="t-only"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLStandbyDisconnected"})'
+        eval_time: 28h
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 165m
+        alertname: PostgreSQLStandbyDisconnected
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
+              tenant: "t-barman"
+            exp_annotations:
+              description: "Only 0 standbys are connected, fewer than are running. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. This alert ends after a day even if the standby is still disconnected."
+              description_zh: "只有 0 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。"
+              owner: ""
+              platform_summary: "[] t-barman: a standby lost its primary — its copy is going stale and cannot take over"
+              platform_summary_zh: "[] t-barman：standby 與 primary 斷線 — 它的資料正在過期，不能接手"
+              runbook_url: ""
+              summary: "A PostgreSQL standby is disconnected on t-barman"
+              summary_zh: "t-barman 有 PostgreSQL standby 與 primary 斷線"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
+              tenant: "t-lost"
+            exp_annotations:
+              description: "Only 1 standbys are connected, fewer than are running. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. This alert ends after a day even if the standby is still disconnected."
+              description_zh: "只有 1 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。"
+              owner: ""
+              platform_summary: "[] t-lost: a standby lost its primary — its copy is going stale and cannot take over"
+              platform_summary_zh: "[] t-lost：standby 與 primary 斷線 — 它的資料正在過期，不能接手"
+              runbook_url: ""
+              summary: "A PostgreSQL standby is disconnected on t-lost"
+              summary_zh: "t-lost 有 PostgreSQL standby 與 primary 斷線"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "critical"
+              tenant: "t-only"
+            exp_annotations:
+              description: "Only 0 standbys are connected, fewer than are running. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. This alert ends after a day even if the standby is still disconnected."
+              description_zh: "只有 0 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。"
+              owner: ""
+              platform_summary: "[] t-only: a standby lost its primary — its copy is going stale and cannot take over"
+              platform_summary_zh: "[] t-only：standby 與 primary 斷線 — 它的資料正在過期，不能接手"
+              runbook_url: ""
+              summary: "A PostgreSQL standby is disconnected on t-only"
+              summary_zh: "t-only 有 PostgreSQL standby 與 primary 斷線"
+              tier: ""
+  # Slots: an hour unused on the primary fires. In use, on a standby, or holding
+  # no WAL (no pg_wal_lsn_diff) does not.
+  - interval: 15s
+    input_series:
+      - {series: 'pg_replication_is_replica{tenant="t-pg", instance="p"}', values: '0x300'}
+      - {series: 'pg_replication_is_replica{tenant="t-pg", instance="r"}', values: '1x300'}
+      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="old", database=""}', values: '0x300'}
+      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="used", database=""}', values: '1x300'}
+      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="p", slot_name="never", database=""}', values: '0x300'}
+      - {series: 'pg_replication_slots_active{tenant="t-pg", instance="r", slot_name="synced", database=""}', values: '0x300'}
+      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="p", slot_name="old", database=""}', values: '9000x300'}
+      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="p", slot_name="used", database=""}', values: '9000x300'}
+      - {series: 'pg_replication_slots_pg_wal_lsn_diff{tenant="t-pg", instance="r", slot_name="synced", database=""}', values: '9000x300'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLUnusedReplicationSlot"})'
+        eval_time: 55m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLUnusedReplicationSlot"})'
+        eval_time: 65m
+        exp_samples:
+          - {labels: '{tenant="t-pg"}', value: 1}
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: PostgreSQLUnusedReplicationSlot
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "p"
+              maintenance: "mute"
+              severity: "warning"
+              slot_name: "old"
+              tenant: "t-pg"
+            exp_annotations:
+              description: "No consumer has been connected to slot old on p for an hour; PostgreSQL keeps every WAL segment the slot still needs"
+              description_zh: "已經一小時沒有消費端連著 p 上的 slot old；PostgreSQL 會保留這個 slot 還需要的所有 WAL"
+              owner: ""
+              platform_summary: "[] t-pg: an unused replication slot keeps WAL until the disk is full — reconnect its consumer, or drop the slot if the consumer is gone for good"
+              platform_summary_zh: "[] t-pg：沒人用的 replication slot 會讓 WAL 一直保留到磁碟滿 — 請讓消費端接回來；消費端確定不再使用時才刪掉 slot"
+              runbook_url: ""
+              summary: "Replication slot old is unused on t-pg"
+              summary_zh: "t-pg 的 replication slot old 沒有人使用"
+              tier: ""
+  # Locks: 6400 slots. t-fire holds 1600 in two modes (25%), t-quiet 640. t-two is
+  # one exporter with two DSNs at 960 locks each: 15%, not the 30% of their sum.
+  # t-quiet's 6000 predicate locks are not in this table.
+  - interval: 15s
+    input_series:
+      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="sireadlock"}', values: '6000x120'}
+      - {series: 'pg_locks_count{tenant="t-fire", instance="a", datname="app", mode="accesssharelock"}', values: '800x120'}
+      - {series: 'pg_locks_count{tenant="t-fire", instance="a", datname="app", mode="rowsharelock"}', values: '800x120'}
+      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-fire", instance="a"}', values: '64x120'}
+      - {series: 'pg_settings_max_connections{tenant="t-fire", instance="a"}', values: '100x120'}
+      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="accesssharelock"}', values: '320x120'}
+      - {series: 'pg_locks_count{tenant="t-quiet", instance="a", datname="app", mode="rowsharelock"}', values: '320x120'}
+      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-quiet", instance="a"}', values: '64x120'}
+      - {series: 'pg_settings_max_connections{tenant="t-quiet", instance="a"}', values: '100x120'}
+      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="x:5432", datname="app", mode="accesssharelock"}', values: '480x120'}
+      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="x:5432", datname="app", mode="rowsharelock"}', values: '480x120'}
+      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-two", instance="a", server="x:5432"}', values: '64x120'}
+      - {series: 'pg_settings_max_connections{tenant="t-two", instance="a", server="x:5432"}', values: '100x120'}
+      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="y:5432", datname="app", mode="accesssharelock"}', values: '480x120'}
+      - {series: 'pg_locks_count{tenant="t-two", instance="a", server="y:5432", datname="app", mode="rowsharelock"}', values: '480x120'}
+      - {series: 'pg_settings_max_locks_per_transaction{tenant="t-two", instance="a", server="y:5432"}', values: '64x120'}
+      - {series: 'pg_settings_max_connections{tenant="t-two", instance="a", server="y:5432"}', values: '100x120'}
+    promql_expr_test:
+      - expr: 'tenant:pg_lock_usage:ratio'
+        eval_time: 2m
+        exp_samples:
+          - {labels: 'tenant:pg_lock_usage:ratio{tenant="t-fire"}', value: 0.25}
+          - {labels: 'tenant:pg_lock_usage:ratio{tenant="t-quiet"}', value: 0.1}
+          - {labels: 'tenant:pg_lock_usage:ratio{tenant="t-two"}', value: 0.15}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLHighLockUsage"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLHighLockUsage"})'
+        eval_time: 8m
+        exp_samples:
+          - {labels: '{tenant="t-fire"}', value: 1}
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: PostgreSQLHighLockUsage
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-fire"
+            exp_annotations:
+              description: "Locks held equal 25% of the shared lock table on the fullest server"
+              description_zh: "最滿的伺服器持有的鎖達共用鎖表的 25%"
+              owner: ""
+              platform_summary: "[] t-fire: many locks held — at the limit queries fail with \"out of shared memory\"; look for transactions touching many tables or partitions"
+              platform_summary_zh: "[] t-fire：持有的鎖很多 — 到上限時查詢會以「out of shared memory」失敗；請找出一次碰很多資料表或分割區的交易"
+              runbook_url: ""
+              summary: "High lock table usage on t-fire"
+              summary_zh: "t-fire 的鎖用量偏高"
+              tier: ""
+  # Long transactions, threshold 300s: t-fire's client is at 900s; t-vacuum's
+  # autovacuum is, its client at 5s. t-unset has no threshold. t-old's exporter
+  # sends no backend_type.
+  - interval: 15s
+    input_series:
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-fire", instance="a", backend_type="client backend", state="active", datname="app"}', values: '900x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-vacuum", instance="a", backend_type="autovacuum worker", state="active", datname="app"}', values: '900x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-vacuum", instance="a", backend_type="client backend", state="active", datname="app"}', values: '5x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-unset", instance="a", backend_type="client backend", state="active", datname="app"}', values: '900x120'}
+      - {series: 'pg_stat_activity_max_tx_duration{tenant="t-old", instance="a", state="active", datname="app"}', values: '900x120'}
+      - {series: 'user_threshold{tenant="t-fire", component="pg", metric="long_transaction_seconds", severity="warning"}', values: '300x120'}
+      - {series: 'user_threshold{tenant="t-vacuum", component="pg", metric="long_transaction_seconds", severity="warning"}', values: '300x120'}
+      - {series: 'user_threshold{tenant="t-old", component="pg", metric="long_transaction_seconds", severity="warning"}', values: '300x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLLongRunningTransaction"})'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLLongRunningTransaction"})'
+        eval_time: 4m
+        exp_samples:
+          - {labels: '{tenant="t-fire"}', value: 1}
+          - {labels: '{tenant="t-old"}', value: 1}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: PostgreSQLLongRunningTransaction
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-fire"
+            exp_annotations:
+              description: "The oldest open transaction is 900s old (warning threshold exceeded)"
+              description_zh: "最久的交易已開著 900 秒（超過警告閾值）"
+              owner: ""
+              platform_summary: "[] t-fire: a transaction stays open — it holds locks and stops vacuum from removing dead rows"
+              platform_summary_zh: "[] t-fire：有交易一直開著 — 它會佔住鎖，也讓 vacuum 清不掉死亡資料列"
+              runbook_url: ""
+              summary: "Long-running transaction on t-fire"
+              summary_zh: "t-fire 有交易開著太久"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-old"
+            exp_annotations:
+              description: "The oldest open transaction is 900s old (warning threshold exceeded)"
+              description_zh: "最久的交易已開著 900 秒（超過警告閾值）"
+              owner: ""
+              platform_summary: "[] t-old: a transaction stays open — it holds locks and stops vacuum from removing dead rows"
+              platform_summary_zh: "[] t-old：有交易一直開著 — 它會佔住鎖，也讓 vacuum 清不掉死亡資料列"
+              runbook_url: ""
+              summary: "Long-running transaction on t-old"
+              summary_zh: "t-old 有交易開著太久"
+              tier: ""
+  # Transaction IDs: 200 million is where autovacuum freezes anyway; 1.2 billion is
+  # 56% and warns; 1.8 billion is 84% and pages, also in maintenance.
+  - interval: 15s
+    input_series:
+      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-normal", instance="a", datname="app"}', values: '200000000x120'}
+      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-warn", instance="a", datname="app"}', values: '1200000000x120'}
+      - {series: 'pg_database_wraparound_age_datfrozenxid{tenant="t-crit", instance="a", datname="app"}', values: '1800000000x120'}
+      - {series: 'user_state_filter{tenant="t-crit", filter="maintenance"}', values: '1x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLXIDWraparound"})'
+        eval_time: 8m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLXIDWraparound"})'
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{tenant="t-warn"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="PostgreSQLXIDWraparoundCritical"})'
+        eval_time: 12m
+        exp_samples:
+          - {labels: '{tenant="t-crit"}', value: 1}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PostgreSQLXIDWraparound
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "pg_xid_age"
+              severity: "warning"
+              tenant: "t-warn"
+            exp_annotations:
+              description: "55.88% of the transaction IDs before wraparound are used; PostgreSQL stops accepting writes just before 100%"
+              description_zh: "距離 wraparound 的交易 ID 已用掉 55.88%；接近 100% 時 PostgreSQL 會停止接受寫入"
+              owner: ""
+              platform_summary: "[] t-warn: transaction IDs are running out — find what holds back autovacuum freezing (old transaction, unused slot, orphaned prepared transaction)"
+              platform_summary_zh: "[] t-warn：交易 ID 即將用完 — 找出擋住 autovacuum freeze 的東西（開著太久的交易、沒人用的 slot、遺留的 prepared transaction）"
+              runbook_url: ""
+              summary: "Transaction IDs half used up on t-warn"
+              summary_zh: "t-warn 的交易 ID 已用掉一半"
+              tier: ""
+      - eval_time: 12m
+        alertname: PostgreSQLXIDWraparoundCritical
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "pg_xid_age"
+              severity: "critical"
+              tenant: "t-crit"
+            exp_annotations:
+              description: "83.82% of the transaction IDs before wraparound are used; PostgreSQL stops accepting writes just before 100%"
+              description_zh: "距離 wraparound 的交易 ID 已用掉 83.82%；接近 100% 時 PostgreSQL 會停止接受寫入"
+              owner: ""
+              platform_summary: "[] t-crit: transaction IDs are running out — find what holds back autovacuum freezing (old transaction, unused slot, orphaned prepared transaction)"
+              platform_summary_zh: "[] t-crit：交易 ID 即將用完 — 找出擋住 autovacuum freeze 的東西（開著太久的交易、沒人用的 slot、遺留的 prepared transaction）"
+              runbook_url: ""
+              summary: "Transaction IDs almost used up on t-crit"
+              summary_zh: "t-crit 的交易 ID 快要用完"
+              tier: ""

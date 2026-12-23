@@ -1,7 +1,7 @@
 package rbac
 
-// ADR-027 §7 — the org-scope authorization axis, both planes, under
-// ADR-027 §7 (every axis enforced; no shadow mode).
+// ADR-305 §7 — the org-scope authorization axis, both planes, under
+// ADR-305 §7 (every axis enforced; no shadow mode).
 //
 // List plane (ScopeAllowed): the org axis is folded into the SAME per-rule
 // loop as the metadata axis (never a top-level AND, which would leak
@@ -313,7 +313,7 @@ func TestMetadataAllowed_EqualsScopeAllowedNilOrgs(t *testing.T) {
 	}
 }
 
-// ── write plane (ADR-027 §7) ─────────────────────────────────────────
+// ── write plane (ADR-305 §7) ─────────────────────────────────────────
 
 // orgWriteCfg is the minimal write-plane fixture: one org-scoped rule granting
 // write (⊇ read) on a tenant prefix. Admin is deliberately NOT granted so the

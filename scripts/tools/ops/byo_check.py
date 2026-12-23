@@ -53,7 +53,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # generator's fail-closed invariant); reuse it here so the BYO runtime check and
 # the generation-time guard can never disagree on "is this equal-label gated".
 from _grar_validate import find_ungated_equal_label_inhibits  # noqa: E402
-# #3206 (ADR-036 §12): the running config is read as Alertmanager loads it.
+# #3206 (ADR-203 §12): the running config is read as Alertmanager loads it.
 import _lib_consumer_read  # noqa: E402
 # #4434: the one judgement of `tenant` among the external labels.
 import _lib_metric_sources  # noqa: E402
@@ -140,7 +140,7 @@ def _judge_reachable(err):
 
 
 def _judge_cluster_identity(config_yaml, err, endpoint_absent=False):
-    """Judge `cluster_identity` (ADR-004 §Contract items 1 and 7, #4097): the running
+    """Judge `cluster_identity` (ADR-401 §Contract items 1 and 7, #4097): the running
     Prometheus says which cluster it is in — `global.external_labels.da_cluster`
     — a single cluster too.
 
@@ -459,7 +459,7 @@ def _judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, runn
     arriving_tenants = {r.get("metric", {}).get("tenant", "?") for r in (arriving or [])}
     running_tenants = {r.get("metric", {}).get("tenant", "?") for r in (running or [])}
     # NOTE: the three tenant sets derive `tenant` differently and only line up under
-    # the 1:1 conf.d-id == namespace convention (ADR-006 §"Tenant attribution of infrastructure metrics"): declaring =
+    # the 1:1 conf.d-id == namespace convention (ADR-402 §"Tenant attribution of infrastructure metrics"): declaring =
     # user_threshold.tenant (the conf.d id, exporter-emitted); arriving / running =
     # namespace (via label_replace; #4178: no scrape writes it). A non-1:1 tenant
     # silently drops out of `candidates` — conservative (under-flags, never
@@ -577,7 +577,7 @@ def _judge_step5_disk_iops_recipe_prereq(declaring, err, arriving, arriving_err,
 #: `tenant:namespace_declared:info`). Read off threshold-exporter's
 #: `tenant_metadata_info` directly: a BYO Prometheus may load the custom-alert
 #: recipes without the kubernetes pack, so the recording may not exist there.
-#: `max by(tenant)` folds the replicas; a tenant is its namespace (ADR-006).
+#: `max by(tenant)` folds the replicas; a tenant is its namespace (ADR-402).
 DECLARED_TENANT_NAMESPACES = (
     'label_replace(max by(tenant) (tenant_metadata_info), "namespace", "$1", "tenant", "(.+)")'
 )
@@ -614,6 +614,42 @@ def _judge_step6_infra_tenant_label(found, err):
         "check": "step6_infra_tenant_label",
         "status": "pass",
         "detail": "no cAdvisor / kubelet series carry a scrape-written `tenant`",
+    }
+
+
+#: Tenants threshold-exporter serves a threshold for and no metadata row.
+#: It serves one row per tenant whatever the tenant declares, so a tenant with
+#: thresholds and none lost it on the way (a relabel or a federation match).
+TENANTS_WITHOUT_METADATA_QUERY = (
+    'group by(tenant) (user_threshold{tenant!=""}) '
+    'unless on(tenant) group by(tenant) (tenant_metadata_info)'
+)
+
+
+def _judge_step7_tenant_metadata(found, err):
+    """Judge Step 7: every tenant with a threshold has its metadata row.
+
+    The kubernetes pack reads only the namespaces of `tenant_metadata_info`. A
+    tenant without the row has none of its alerts, and Steps 4 / 5 count it as
+    not running — a pass. Every other alert loses the metadata annotations
+    (runbook, owner, tier) for that tenant."""
+    if err:
+        return _query_failed("step7_tenant_metadata", err)
+    tenants = sorted(r.get("metric", {}).get("tenant", "?") for r in (found or []))
+    if tenants:
+        return {
+            "check": "step7_tenant_metadata",
+            "status": "fail",
+            "detail": f"{len(tenants)} tenant(s) have thresholds and no tenant_metadata_info: "
+                      f"{', '.join(tenants[:10])}. The Kubernetes pack's alerts never fire "
+                      "for them, and other alerts lack their owner and runbook. threshold-exporter "
+                      "serves both series: look for a metric_relabel_configs or a federation "
+                      "match[] that drops tenant_metadata_info.",
+        }
+    return {
+        "check": "step7_tenant_metadata",
+        "status": "pass",
+        "detail": "every tenant with a threshold has tenant_metadata_info",
     }
 
 
@@ -802,6 +838,10 @@ def check_prometheus(args):
     # Step 6 (#4178): a leftover namespace→tenant relabel on cAdvisor / kubelet.
     found, err = query_prometheus(prom_url, STALE_INFRA_TENANT_QUERY)
     checks.append(_judge_step6_infra_tenant_label(found, err))
+
+    # Step 7: a tenant with thresholds and no metadata row.
+    found, err = query_prometheus(prom_url, TENANTS_WITHOUT_METADATA_QUERY)
+    checks.append(_judge_step7_tenant_metadata(found, err))
 
     return checks
 
@@ -1017,7 +1057,7 @@ def check_alertmanager(args):
         })
         # Read the config for the semantic inhibit check appended after step 3
         # (it enriches with live-alert data fetched there) as Alertmanager
-        # loads it (`da-read alertmanager`, ADR-036 §12, #3206) — not PyYAML.
+        # loads it (`da-read alertmanager`, ADR-203 §12, #3206) — not PyYAML.
         # No da-read is no reading: a failed check (exit 2), never a skip.
         try:
             parsed_cfg = _lib_consumer_read.alertmanager_config(config_str)

@@ -11,7 +11,7 @@
 #   oliver006/redis_exporter v1.97.0
 #     映像：oliver006/redis_exporter@sha256:f5f903fbe77571d455ede0453b084d6840bc62fc105efac001034421cab83b99
 #     啟動旗標（非預設，少了就有規則讀不到資料）：（無；全用預設值）
-#     核對對象：redis 7.4.11；狀態：primary、replica
+#     核對對象：redis 7.4.11；狀態：primary、replica、cluster
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   redis_memory_used_bytes: 4294967296   # bytes (4GB) — Memory usage warning
@@ -19,6 +19,8 @@
 #       RedisMemoryNearMaxmemory（90%）；有 eviction policy 的快取本來就貼著 maxmemory，maxmemory 為 0 則沒有比例
 #   redis_connected_clients: 200   # count — Connected clients warning
 #       未啟用（依部署而定）：正常的連線數取決於伺服器前面的客戶端連線池。佔 maxclients 的比例另有一條不必填值的告警 RedisConnectionSaturation（90%）
+#   redis_hit_ratio: 0.9   # ratio — Keyspace hit ratio warning (fires below it)
+#       未啟用（依部署而定）：當快取用時命中率要高；當佇列、鎖或去重集合用時，查不到是正常的
 #   redis_evicted_keys_rate: 100
 #       keys/s — Key eviction rate (the name the alert reads; redis_evicted_keys_total is not read)
 #       未啟用（依部署而定）：LRU 快取淘汰是常態，可容忍的速率取決於工作負載
@@ -161,6 +163,9 @@ groups:
 
       - record: tenant:alert_threshold:redis_connected_clients_critical
         expr: max by(tenant) (user_threshold{component="redis", metric="connected_clients", severity="critical"})
+
+      - record: tenant:alert_threshold:redis_hit_ratio
+        expr: max by(tenant) (user_threshold{component="redis", metric="hit_ratio", severity="warning"})
 
       - record: tenant:alert_threshold:redis_evicted_keys_rate
         expr: max by(tenant) (user_threshold{component="redis", metric="evicted_keys_rate", severity="warning"})
@@ -479,7 +484,11 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RedisLowHitRatio
         expr: |
-          tenant:redis_keyspace_hit_ratio:avg < 0.9
+          (
+            tenant:redis_keyspace_hit_ratio:avg
+            < on(tenant) group_left
+            tenant:alert_threshold:redis_hit_ratio
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 10m
@@ -496,6 +505,135 @@ groups:
           description: "Hit ratio: {{ $value | printf \"%.2f\" }} — check cache strategy"
           description_zh: "命中率: {{ $value | printf \"%.2f\" }} — 請檢查快取策略"
 
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # The replica's own view, so it also catches a dead master nobody replaced.
+      # A full resync takes the link down until the snapshot is loaded, so the
+      # alert waits while one runs — for 30 minutes at most: a resync that keeps
+      # failing and starting over never gets the replica back.
+      - alert: RedisMasterLinkDown
+        expr: |
+          (
+            redis_master_link_up == 0
+            unless on(tenant, da_cluster, instance)
+            redis_master_sync_in_progress == 1
+          )
+          or
+          (
+            redis_master_link_up == 0
+            and
+            avg_over_time(redis_master_link_up[30m]) < 0.1
+            and
+            redis_master_link_up offset 30m == 0
+          )
+        for: 2m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis replica {{ $labels.instance }} lost its master on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis 複本 {{ $labels.instance }} 與 master 斷線"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a Redis replica cannot reach its master — its data is going stale; check the master, the network and masterauth"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Redis 複本連不到 master — 資料正在過期；請檢查 master、網路與 masterauth"
+          description: "{{ $labels.instance }} has no link to {{ $labels.master_host }}. If the master is gone and no replica was promoted, writes have nowhere to go. After 30 minutes it also fires while a full resync is running or keeps restarting."
+          description_zh: "{{ $labels.instance }} 與 {{ $labels.master_host }} 之間沒有連線。如果 master 已經不在，也沒有複本被提升，寫入就無處可去。斷線滿 30 分鐘後，即使正在完整重新同步或一直重來，也會告警。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Not a single node's state: a node that has not joined yet, was just
+      # removed, or is cut off from the rest reports fail while the cluster serves
+      # every slot.
+      - alert: RedisClusterNotOk
+        expr: |
+          avg by(tenant, da_cluster) (redis_cluster_state) < 0.5
+          or
+          max by(tenant, da_cluster) (redis_cluster_slots_fail) > 0
+        for: 2m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          metric_group: "redis_cluster_state"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis Cluster is not ok on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis Cluster 狀態不正常"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: part of the hash slots has no serving node — bring the failed master or its replica back"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有 hash slot 沒有節點服務 — 請恢復故障的 master 或它的複本"
+          description: "Most nodes report cluster_state:fail, or hash slots sit on a node the others agreed has failed. By default the whole cluster refuses commands until every slot is served."
+          description_zh: "多數節點回報 cluster_state:fail，或有 hash slot 落在其他節點已判定故障的節點上。預設情況下，只要有 slot 沒人服務，整個叢集都會拒絕指令。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # RedisClusterNotOk counts nodes over the whole tenant, so it does not see a
+      # small dead cluster next to a larger healthy one; this does.
+      - alert: RedisClusterNodeNotOk
+        expr: |
+          min by(tenant, da_cluster) (redis_cluster_state) == 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "redis_cluster_state"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "A Redis Cluster node reports the cluster down on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 有 Redis Cluster 節點回報叢集不可用"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a Redis node sees no working cluster — it is cut off or not joined, or a small cluster lost its quorum; run CLUSTER INFO on it"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有 Redis 節點看不到可用的叢集 — 它與其他節點斷開、還沒加入，或是一個小叢集失去 quorum；請在該節點執行 CLUSTER INFO"
+          description: "At least one node has reported cluster_state:fail for 15 minutes; it refuses commands"
+          description_zh: "至少有一個節點回報 cluster_state:fail 滿 15 分鐘；它會拒絕指令"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # The status of the last attempt, not its age: an instance that saves
+      # rarely, or not at all by configuration, is not a failure.
+      - alert: RedisPersistenceFailing
+        expr: |
+          max by(tenant, da_cluster, instance) (
+            redis_rdb_last_bgsave_status == 0
+            or redis_aof_last_write_status == 0
+          )
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis cannot save to disk on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis 無法寫入磁碟"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: RDB or AOF writes fail — a restart loses data, and Redis may refuse writes; check disk space, permissions and free memory (fork)"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：RDB 或 AOF 寫入失敗 — 重啟會遺失資料，而且 Redis 可能會拒絕寫入；請檢查磁碟空間、權限與可用記憶體（fork）"
+          description: "The last RDB save or AOF write failed on {{ $labels.instance }}"
+          description_zh: "{{ $labels.instance }} 最近一次的 RDB 儲存或 AOF 寫入失敗"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: RedisAOFRewriteFailing
+        expr: |
+          redis_aof_last_bgrewrite_status == 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Redis cannot rewrite its AOF on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Redis 無法重寫 AOF"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: AOF rewrite fails — nothing is lost yet, but the file keeps growing; check disk space and free memory (fork)"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：AOF 重寫失敗 — 目前沒有遺失資料，但檔案會持續長大；請檢查磁碟空間與可用記憶體（fork）"
+          description: "The last AOF rewrite failed on {{ $labels.instance }}; Redis keeps appending to the old file"
+          description_zh: "{{ $labels.instance }} 最近一次的 AOF 重寫失敗；Redis 會繼續寫舊的檔案"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

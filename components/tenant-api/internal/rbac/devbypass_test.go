@@ -13,7 +13,7 @@ import (
 )
 
 // captureHandler records the identity object it observes on the request
-// (ADR-027 §2: the bypass injects a principal, never a header).
+// (ADR-305 §2: the bypass injects a principal, never a header).
 func captureHandler(gotEmail, gotGroups *string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := RequestPrincipal(r); p != nil {
@@ -57,7 +57,7 @@ func TestDevBypassMiddleware_InjectsWhenIdentityAbsent(t *testing.T) {
 // not given the dev identity by a bypass mounted after it either way —
 // the TCP router mounts neither (cmd/server/tcp_router.go). What this pins:
 // a TCP-stamped request's headers never become a principal.
-// adr-check: ADR-027/9.2a
+// adr-check: ADR-305/9.2a
 func TestResolveIdentity_IgnoresHeadersOnTCP(t *testing.T) {
 	var gotEmail, gotGroups string
 	h := ResolveIdentity(HeaderResolver{})(captureHandler(&gotEmail, &gotGroups))

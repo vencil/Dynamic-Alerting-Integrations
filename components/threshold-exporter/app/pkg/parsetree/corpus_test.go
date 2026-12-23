@@ -4,7 +4,7 @@ package parsetree
 // tests/shared/test_parse_tree_corpus.py, which freezes today's route
 // generator verdict on every row and checks each category against it).
 //
-// ADR-036 §2, owner option B: parse-tree refuses a CLOSED LIST of kinds
+// ADR-203 §2, owner option B: parse-tree refuses a CLOSED LIST of kinds
 // (Kinds) and reads everything else as yaml.v3 does. Every corpus row carries
 // a category — unreadable:<kind>, pyyaml_only or both_read — and this test
 // holds parse-tree to it exactly, in both directions: a row refused with

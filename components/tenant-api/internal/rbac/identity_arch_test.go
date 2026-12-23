@@ -1,6 +1,6 @@
 package rbac
 
-// ADR-027 §9 item 2, as an architecture test: identity is built from headers
+// ADR-305 §9 item 2, as an architecture test: identity is built from headers
 // only on the UDS listener's path, and the rate limiter, the request log and
 // the dev bypass read the identity object, never a header.
 //
@@ -62,7 +62,7 @@ func prodFiles(t *testing.T) (map[string]*ast.File, *token.FileSet) {
 // Only ResolveIdentity turns headers into a principal: a one-argument
 // .Resolve(…) call (HeaderResolver.Resolve's shape) anywhere else is a second
 // place identity is built, and nothing would keep it off the TCP plane.
-// adr-check: ADR-027/9.2a
+// adr-check: ADR-305/9.2a
 func TestHeaderResolutionOnlyInResolveIdentity(t *testing.T) {
 	t.Parallel()
 	files, fset := prodFiles(t)
@@ -92,7 +92,7 @@ func TestHeaderResolutionOnlyInResolveIdentity(t *testing.T) {
 	}
 	sort.Strings(violations)
 	if len(violations) > 0 {
-		t.Errorf("identity is resolved from headers outside rbac.ResolveIdentity (ADR-027 §9 item 2):\n  %s",
+		t.Errorf("identity is resolved from headers outside rbac.ResolveIdentity (ADR-305 §9 item 2):\n  %s",
 			strings.Join(violations, "\n  "))
 	}
 }
@@ -101,7 +101,7 @@ func TestHeaderResolutionOnlyInResolveIdentity(t *testing.T) {
 // defined (proxyconfig), as the resolver's fallback (principal.go) and in the
 // TCP plane's refusal (tcp_router.go). Anywhere else a literal or a reference
 // to them is a read of identity that skips the resolver.
-// adr-check: ADR-027/9.2a
+// adr-check: ADR-305/9.2a
 func TestIdentityHeaderNamesOnlyInTheirOwners(t *testing.T) {
 	t.Parallel()
 	files, fset := prodFiles(t)
@@ -133,7 +133,7 @@ func TestIdentityHeaderNamesOnlyInTheirOwners(t *testing.T) {
 	}
 	sort.Strings(violations)
 	if len(violations) > 0 {
-		t.Errorf("identity header names used outside their owners (ADR-027 §9 item 2):\n  %s",
+		t.Errorf("identity header names used outside their owners (ADR-305 §9 item 2):\n  %s",
 			strings.Join(violations, "\n  "))
 	}
 }
@@ -141,7 +141,7 @@ func TestIdentityHeaderNamesOnlyInTheirOwners(t *testing.T) {
 // The rate limiter's caller key, the request log and the dev bypass do not
 // touch a request's headers at all: a `<x>.Header` field read (a method call
 // such as w.Header() on the response writer is not one) in their bodies fails.
-// adr-check: ADR-027/9.2b
+// adr-check: ADR-305/9.2b
 func TestRateLimitLogAndBypassReadNoRequestHeader(t *testing.T) {
 	t.Parallel()
 	files, fset := prodFiles(t)
@@ -187,7 +187,7 @@ func TestRateLimitLogAndBypassReadNoRequestHeader(t *testing.T) {
 	}
 	sort.Strings(violations)
 	if len(violations) > 0 {
-		t.Errorf("rate limiter / request log / dev bypass read a request header (ADR-027 §9 item 2):\n  %s",
+		t.Errorf("rate limiter / request log / dev bypass read a request header (ADR-305 §9 item 2):\n  %s",
 			strings.Join(violations, "\n  "))
 	}
 }

@@ -1,4 +1,4 @@
-# Recipe: slo_burn_rate — platform-authored (ADR-031, #1092).
+# Recipe: slo_burn_rate — platform-authored (ADR-105 §11, #1092).
 # The governance contract of this recipe; the executable form is the exporter's
 # compiler in components/threshold-exporter/app/pkg/config/. The status:, instances:
 # and params: lines are generated from the recipe contract
@@ -7,16 +7,16 @@
 # The rule it compiles to: put the example in a tenant's _custom_alerts and run
 #   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
 recipe: slo_burn_rate
-status: active   # lifecycle: active|deprecated|eol (ADR-024 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+status: active   # lifecycle: active|deprecated|eol (ADR-105 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
 instances: tenant_total   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
 summary: Multi-window SLO error-budget burn-rate alerting (SRE Workbook ch.5) from one declaration — fast burn pages, slow burn tickets.
 summary_zh: 一條宣告展開多窗 SLO 錯誤預算 burn-rate 告警（SRE Workbook ch.5）——fast 檔叫人、slow 檔開單。
 params:
-  metric:             {required: true, desc: "BAD-events counter (e.g. http_requests_errors_total). v1 = availability/error-ratio SLI only (latency-quantile / freshness are deferred-with-trigger, ADR-031)"}
+  metric:             {required: true, desc: "BAD-events counter (e.g. http_requests_errors_total). v1 = availability/error-ratio SLI only (latency-quantile / freshness are deferred-with-trigger, ADR-105 §11)"}
   denominator_metric: {required: true, desc: "TOTAL-events counter (e.g. http_requests_total). selectors apply to BOTH numerator and denominator — this is exactly why latency-`le` SLIs cannot be expressed in v1"}
   objective:          {required: true, desc: "SLO target percentage, STRING, OPEN interval (0,100) — e.g. \"99.9\". =100 (budget 0 → always fires) and =0 are rejected. \"disable\" = tri-state opt-out (declaration keeps compiling; the exporter never emits its user_threshold series). NOT a shape component: editing it never re-slugs"}
   slo_period:         {required: false, default: "30d", enum: ["28d", "30d"], desc: "error-budget window. Only scales the exporter-derived multipliers (per period, in the recipe contract) — NOT a shape component: switching the period never re-slugs and never forks the rule (the value rides the data plane)"}
-  min_events:         {required: false, default: 10, desc: "positive integer; fast-window (5m) bad-event absolute floor (low-traffic guard). The slow tier's floor is compiler-derived = min_events×6 (30m = 5m×6). IS a shape component (literal in the rule text; `minev{N}` in the slug) — a tenant-own override also costs cap, see ADR-031"}
+  min_events:         {required: false, default: 10, desc: "positive integer; fast-window (5m) bad-event absolute floor (low-traffic guard). The slow tier's floor is compiler-derived = min_events×6 (30m = 5m×6). IS a shape component (literal in the rule text; `minev{N}` in the slug) — a tenant-own override also costs cap, see ADR-105 §11"}
   selectors:          {required: false, desc: "exact label filters (=), applied to numerator AND denominator"}
   selectors_re:       {required: false, desc: "regex label filters (=~), applied to numerator AND denominator"}
   mode:               {required: false, default: "page", enum: ["page", "silent"]}

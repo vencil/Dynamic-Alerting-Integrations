@@ -141,7 +141,7 @@ _LEADING_DETERMINERS = frozenset({
 # These find tokens that merely *look like* a codename. Classification happens
 # afterwards against the glossary registries.
 SHAPE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    # Hyphen-tag: TRK-301, ADR-024, DEC-B, B-1, CVE-2024-1234, K8s-Master, …
+    # Hyphen-tag: TRK-301, ADR-105, DEC-B, B-1, CVE-2024-1234, K8s-Master, …
     ("hyphen-tag", re.compile(r"(?<![A-Za-z0-9])[A-Z][A-Za-z]{0,4}-[A-Za-z0-9]+\b")),
     # Two-word capitalised: Migration Toolkit, Tenant Manager, Track A, …
     ("two-word-cap", re.compile(r"\b[A-Z][a-z]+\s+[A-Z]+[a-z0-9]*\b")),
@@ -159,7 +159,7 @@ SHAPE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 # sharing a line with "SHA-256" is still caught.
 SAFE_TOKEN_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"^ADR-\d+$"),          # public ADR refs (docs/adr/ is published)
-    re.compile(r"^TRK-\d+$"),          # public tracking namespace (ADR-019); cited openly in ADRs
+    re.compile(r"^TRK-\d+$"),          # public tracking namespace (ADR-501); cited openly in ADRs
     re.compile(r"^CVE-\d", re.I),
     re.compile(r"^CWE-\d", re.I),
     re.compile(r"^GHSA-", re.I),

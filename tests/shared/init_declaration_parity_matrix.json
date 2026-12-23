@@ -7,7 +7,7 @@
   "declarations: conf.d-relative path -> tenant ids, for every tenant file the exporter ACCEPTS",
   "  (a file it accepts that declares nothing is listed with []).",
   "rejected: tenant files the exporter's decode rejects (they declare nothing on any plane).",
-    "  Since ADR-036 step 6 (#3206) that includes every file da-guard parse-tree refuses (a second",
+    "  Since ADR-203 step 6 (#3206) that includes every file da-guard parse-tree refuses (a second",
     "  document or a trailing `---`, a local or !!binary tag, a UTF-16 body), before any decode.",
   "conflict: the tenant id ScanDirTree reports as a cross-file duplicate, or null.",
   "Files starting with '_' and anything under a dot-directory are in neither list: the exporter",

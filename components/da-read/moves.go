@@ -13,7 +13,7 @@ import (
 // key of the same struct, clearing the one written. Printing only the written
 // keys would print the source cleared (`bearer_token: ""`) and the value
 // nowhere, so the walks print the destination instead — the loader's
-// reading (ADR-036 §12, #3206).
+// reading (ADR-203 §12, #3206).
 //
 // The table is what upstream does today, found by reading every
 // UnmarshalYAML / Validate of the config types both loaders decode into

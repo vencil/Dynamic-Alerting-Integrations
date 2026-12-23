@@ -25,6 +25,9 @@
 #       不輸出（#4660）
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
+#   clickhouse_failed_queries_rate: 10
+#       count/s — Failed queries per second, summed across the cluster
+#       未啟用（依部署而定）：語法錯誤與被拒絕的臨時查詢也會被計入，所以正常值取決於誰在查詢
 #   clickhouse_queries_rate: 500   # qps — Query rate warning (5m)
 #       未啟用（依部署而定）：查詢量是工作負載而非故障，任何數字都只適用於特定部署
 #   clickhouse_active_connections: 200   # count — Active TCP connections warning
@@ -34,6 +37,9 @@
 #   clickhouse_max_part_count: 300   # count — Max part count per partition
 #       未啟用（依部署而定）：安全的 part 數依 ClickHouse 版本而定：舊版在 300 個 part 就拒絕寫入，現行版本要到
 #       3000（parts_to_throw_insert）
+#   clickhouse_disk_usage_percent: 80
+#       % — Used share of the disk named "default" on the fullest server
+#       未啟用（可攜，待驗證）：這個值可跨部署沿用，但出貨依據（廠商或共識）還沒登記；是否預設出貨另行決定
 #   clickhouse_replication_queue: 50   # count — Replication queue size
 #       未啟用（依部署而定）：正常的佇列深度取決於複寫拓撲
 #
@@ -41,6 +47,7 @@
 # severity=critical 的列，根目錄寫的是每個租戶的 critical 預設值（#4173）；
 # base 整族關掉（`<base>: "disable"`）時不送。
 # ⚠️ 下列數字是「參考起點」不是背書——正式採用前必須以該租戶實際 baseline 校準。
+#   clickhouse_disk_usage_percent_critical: 90   # % — Disk usage critical
 #   clickhouse_active_connections_critical: 300   # count — Active TCP connections critical
 # <<< GENERATED:threshold-registry:pack-clickhouse
 #
@@ -169,11 +176,53 @@ groups:
             and ClickHouseProfileEvents_RejectedInserts{tenant!=""} offset 5m
           )
 
+      # Used share of the disk named "default", fullest server. The disk's name is
+      # part of the metric's name, so other disks of a storage policy are not read.
+      - record: tenant:clickhouse_disk_usage_percent:max
+        expr: |
+          max by(tenant, da_cluster) (
+            100 * (1 - ClickHouseAsyncMetrics_DiskAvailable_default{tenant!=""} / (ClickHouseAsyncMetrics_DiskTotal_default{tenant!=""} > 0))
+          )
+
+      # Replicated tables that refuse writes, server with the most.
+      - record: tenant:clickhouse_readonly_replica:max
+        expr: max by(tenant, da_cluster) (ClickHouseMetrics_ReadonlyReplica{tenant!=""})
+
+      # Failed exchanges with Keeper or ZooKeeper (network, session) in the last 5
+      # minutes: about 19 a minute while Keeper is gone (measured on 25.8), a few
+      # while it restarts. Stays 0 on a server that uses neither; so does the
+      # session count, which is why that is not read.
+      - record: tenant:clickhouse_keeper_errors:increase5m
+        expr: |
+          max by(tenant, da_cluster) (
+            increase(ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant!=""}[5m])
+            and ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant!=""} offset 5m
+          )
+
+      # INSERTs slowed down for too many parts in the last 5 minutes.
+      - record: tenant:clickhouse_delayed_inserts:increase5m
+        expr: |
+          max by(tenant, da_cluster) (
+            increase(ClickHouseProfileEvents_DelayedInserts{tenant!=""}[5m])
+            and ClickHouseProfileEvents_DelayedInserts{tenant!=""} offset 5m
+          )
+
+      # Parts no replica holds any more, found in the last 5 minutes.
+      - record: tenant:clickhouse_replicated_data_loss:increase5m
+        expr: |
+          max by(tenant, da_cluster) (
+            increase(ClickHouseProfileEvents_ReplicatedDataLoss{tenant!=""}[5m])
+            and ClickHouseProfileEvents_ReplicatedDataLoss{tenant!=""} offset 5m
+          )
+
   # ─────────────────────────────────────────────
   # 2. Threshold Normalization (user_threshold → per-tenant ceiling)
   # ─────────────────────────────────────────────
   - name: clickhouse-threshold-normalization
     rules:
+      - record: tenant:alert_threshold:clickhouse_failed_queries_rate
+        expr: max by(tenant) (user_threshold{component="clickhouse", metric="failed_queries_rate", severity="warning"})
+
       - record: tenant:alert_threshold:clickhouse_queries_rate
         expr: |
           max by(tenant) (
@@ -203,6 +252,12 @@ groups:
           max by(tenant) (
             user_threshold{component="clickhouse", metric="replication_queue", severity="warning"}
           )
+
+      - record: tenant:alert_threshold:clickhouse_disk_usage_percent
+        expr: max by(tenant) (user_threshold{component="clickhouse", metric="disk_usage_percent", severity="warning"})
+
+      - record: tenant:alert_threshold:clickhouse_disk_usage_percent_critical
+        expr: max by(tenant) (user_threshold{component="clickhouse", metric="disk_usage_percent", severity="critical"})
 
   # ─────────────────────────────────────────────
   # 3. Alert Rules
@@ -358,10 +413,14 @@ groups:
       # ClickHouse pod has no memory alert.
       # (retired-key-mention: clickhouse_memory_tracking_bytes)
       # clickhouse_memory_tracking_bytes is in the registry's retired_keys.
-      # --- Failed Queries (fixed threshold, no user override) ---
+      # --- Failed Queries ---
       - alert: ClickHouseHighFailedQueryRate
         expr: |
-          tenant:clickhouse_failed_queries:rate5m > 10
+          (
+            tenant:clickhouse_failed_queries:rate5m
+            > on(tenant) group_left
+            tenant:alert_threshold:clickhouse_failed_queries_rate
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -371,8 +430,8 @@ groups:
           alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "ClickHouse failed query rate > 10/s"
-          summary_zh: "ClickHouse 查詢失敗率 > 10/秒"
+          summary: "ClickHouse failed query rate high on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 查詢失敗率過高"
           description: "Failed query rate: {{ $value | printf \"%.1f\" }} queries/sec"
           description_zh: "查詢失敗率：{{ $value | printf \"%.1f\" }} 次查詢/秒"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
@@ -419,6 +478,141 @@ groups:
           description: "INSERTs were rejected for too many parts in the last 5 minutes"
           description_zh: "過去 5 分鐘內有 INSERT 因 part 過多被拒絕"
 
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ClickHouseHighDiskUsage
+        expr: |
+          (
+            tenant:clickhouse_disk_usage_percent:max
+            > on(tenant) group_left
+            tenant:alert_threshold:clickhouse_disk_usage_percent
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "clickhouse_disk_usage_percent"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Low ClickHouse disk space on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 磁碟空間不足"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: ClickHouse disk filling — merges need free space before inserts stop; drop old partitions or grow the volume"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：ClickHouse 磁碟快滿 — 寫入停止之前，merge 就已經需要可用空間；請刪除舊 partition 或加大磁碟"
+          description: "Disk usage: {{ $value | printf \"%.1f\" }}% (warning threshold exceeded)"
+          description_zh: "磁碟使用率：{{ $value | printf \"%.1f\" }}%（超過警告閾值）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ClickHouseHighDiskUsageCritical
+        expr: |
+          (
+            tenant:clickhouse_disk_usage_percent:max
+            > on(tenant) group_left
+            tenant:alert_threshold:clickhouse_disk_usage_percent_critical
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "clickhouse_disk_usage_percent"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Critical ClickHouse disk usage on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 磁碟使用率達到嚴重程度"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: ClickHouse disk almost full — inserts and merges fail when it is; free space now"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：ClickHouse 磁碟即將用盡 — 用盡時寫入與 merge 都會失敗；請立刻釋出空間"
+          description: "Disk usage: {{ $value | printf \"%.1f\" }}% (critical threshold exceeded)"
+          description_zh: "磁碟使用率：{{ $value | printf \"%.1f\" }}%（超過嚴重閾值）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ClickHouseReadonlyReplica
+        expr: |
+          tenant:clickhouse_readonly_replica:max > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "clickhouse_keeper"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "ClickHouse replicas are read-only on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 複本變成唯讀"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: replicated tables refuse INSERTs — usually the server lost Keeper or ZooKeeper; restore that connection"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：複寫資料表拒絕 INSERT — 通常是伺服器與 Keeper／ZooKeeper 斷線；請恢復這條連線"
+          description: "{{ $value | printf \"%.0f\" }} replicated tables on one server refuse writes"
+          description_zh: "有一台伺服器上 {{ $value | printf \"%.0f\" }} 個複寫資料表拒絕寫入"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ClickHouseKeeperErrors
+        expr: |
+          tenant:clickhouse_keeper_errors:increase5m > 5
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 10m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "clickhouse_keeper"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "ClickHouse cannot reach Keeper on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 連不上 Keeper"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: ClickHouse keeps failing to talk to Keeper or ZooKeeper — replication and distributed DDL stop without it; check its quorum and the network"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：ClickHouse 與 Keeper／ZooKeeper 的通訊持續失敗 — 沒有它，複寫與分散式 DDL 都會停；請檢查它的 quorum 與網路"
+          description: "Exchanges with Keeper or ZooKeeper have been failing for 10 minutes"
+          description_zh: "與 Keeper／ZooKeeper 的通訊已持續失敗 10 分鐘"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ClickHouseDelayedInserts
+        expr: |
+          tenant:clickhouse_delayed_inserts:increase5m > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 10m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "ClickHouse is slowing down INSERTs on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 正在延遲寫入"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: INSERTs are delayed for too many parts — rejections come next; insert in larger, less frequent batches"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：part 過多，INSERT 被延遲 — 再下去就會被拒絕；請改成較大、較少次的批次寫入"
+          description: "INSERTs were delayed repeatedly over the last 15 minutes"
+          description_zh: "過去 15 分鐘內 INSERT 反覆被延遲"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ClickHouseReplicatedDataLoss
+        expr: |
+          max_over_time(tenant:clickhouse_replicated_data_loss:increase5m[1h]) > 0
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "ClickHouse lost replicated data on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 ClickHouse 遺失了複寫資料"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a data part is on no replica any more — find it in the server log and restore it from a backup or the source"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有 data part 已不在任何複本上 — 請從伺服器日誌找出是哪個，並從備份或來源補回"
+          description: "ClickHouse gave up looking for a part that no replica has. The alert ends about an hour after the last such event; the data stays lost."
+          description_zh: "ClickHouse 放棄尋找一個所有複本都沒有的 part。這則告警在最後一次事件一小時後結束，資料仍然是遺失的。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

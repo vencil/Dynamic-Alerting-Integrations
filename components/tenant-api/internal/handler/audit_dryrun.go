@@ -1,6 +1,6 @@
 package handler
 
-// What-if dry-run endpoint (ADR-027 §7):
+// What-if dry-run endpoint (ADR-305 §7):
 //
 //	POST /api/v1/audit/tenants/{id}/access-report/dry-run
 //

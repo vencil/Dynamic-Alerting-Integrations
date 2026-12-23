@@ -11,7 +11,7 @@ import (
 )
 
 // heartbeatRecords returns the JSON log records in buf whose "event" field is
-// the ADR-028 canary event. Mirrors decodeRevocationEvents in
+// the ADR-406 canary event. Mirrors decodeRevocationEvents in
 // configmap_store_test.go — same capture technique, same per-instance logger
 // seam (no global slog swap).
 func heartbeatRecords(t *testing.T, buf *bytes.Buffer) []map[string]any {
@@ -60,7 +60,7 @@ func TestHeartbeater_EmitsCanaryEvent(t *testing.T) {
 	}
 }
 
-// TestHeartbeater_CarriesNoTenantIdentifier pins ADR-028 §事件不帶租戶識別碼 (PII
+// TestHeartbeater_CarriesNoTenantIdentifier pins ADR-406 §事件不帶租戶識別碼 (PII
 // minimisation): this event lands in a 30-day audit store, so it must not carry
 // any customer identifier. Asserted on the KEY SET rather than against a
 // specific field name, so a future `tenant`, `tenant_id` or `tenantID` all trip

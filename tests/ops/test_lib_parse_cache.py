@@ -1,4 +1,4 @@
-"""#2901（ADR-036 §3）→ 步驟 4（#2906）：conf.d 讀取端 `_lib_parse_cache`。
+"""#2901（ADR-203 §3）→ 步驟 4（#2906）：conf.d 讀取端 `_lib_parse_cache`。
 
 產生器改讀 `da-guard parse-tree`：`ConfdReader` 依路徑讀一棵樹的檔，產生器容器裝的
 `ParseCache` 依「路徑＋內容」快取轉換後的值。釘住的契約：
@@ -116,7 +116,7 @@ def test_the_modes_are_the_named_ones_and_distinct():
 
 def _quiet_main(argv, *, key_verdict=False):
     """The generator as the container runs it (`_gsvc_child`: no key verdict
-    inside it, ADR-038 §5); `key_verdict=True` is the CLI."""
+    inside it, ADR-205 §5); `key_verdict=True` is the CLI."""
     with contextlib.redirect_stdout(io.StringIO()), \
             contextlib.redirect_stderr(io.StringIO()):
         try:

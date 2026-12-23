@@ -1,4 +1,4 @@
-"""promtool regression goldens for the Tenant Log Query dashboard (ADR-021 / #609 PR-4).
+"""promtool regression goldens for the Tenant Log Query dashboard (ADR-405 / #609 PR-4).
 
 The dashboard (`k8s/03-monitoring/tenant-log-query-dashboard.json`) consumes two
 metrics emitted by the federation-gateway audit-metrics sidecar in victorialogs mode:

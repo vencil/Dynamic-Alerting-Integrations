@@ -192,12 +192,12 @@
     },
     {
       "id": "routing-profile",
-      "name": { "zh": "路由 Profile 示例 (ADR-007)", "en": "Routing Profile Demo (ADR-007)" },
+      "name": { "zh": "路由 Profile 示例 (ADR-104)", "en": "Routing Profile Demo (ADR-104)" },
       "icon": "🗂️",
       "category": "advanced",
       "packs": ["mariadb", "kubernetes"],
       "desc": { "zh": "使用 _routing_profile 取代 inline _routing — 團隊共用路由設定、減少配置重複", "en": "Use _routing_profile instead of inline _routing — share routing settings across tenants, reduce config duplication." },
-      "yaml": "# Routing Profile Demo (ADR-007)\nmysql_connection_usage_percent: \"80\"\nmysql_threads_running: \"30\"\ncontainer_cpu: \"80\"\ncontainer_memory: \"85\"\n\n_routing_profile: team-sre-apac\n\n_metadata:\n  runbook_url: https://runbooks.example.com/db-b\n  owner: sre-apac\n  tier: production\n  domain: finance"
+      "yaml": "# Routing Profile Demo (ADR-104)\nmysql_connection_usage_percent: \"80\"\nmysql_threads_running: \"30\"\ncontainer_cpu: \"80\"\ncontainer_memory: \"85\"\n\n_routing_profile: team-sre-apac\n\n_metadata:\n  runbook_url: https://runbooks.example.com/db-b\n  owner: sre-apac\n  tier: production\n  domain: finance"
     },
     {
       "id": "finance-compliance",

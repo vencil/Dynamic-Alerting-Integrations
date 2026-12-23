@@ -75,7 +75,7 @@ var ErrNoChanges = errors.New("no changes: batch produced no commits")
 var ErrReservedTenantID = errors.New("reserved tenant id: names a conf.d control file")
 
 // ErrInvalidTenantID refuses a tenant write to an id the tenant-id rule
-// refuses (ADR-035: pkg/tenantid, a DNS-1123 label) — the route generator
+// refuses (ADR-202: pkg/tenantid, a DNS-1123 label) — the route generator
 // refuses a conf.d tree that declares such an id, in every mode. Raised by
 // guardTenantID, so it covers every tenant write method and the dry-runs;
 // the handlers' confd.ValidateWritableTenantID refuses the same ids first with an

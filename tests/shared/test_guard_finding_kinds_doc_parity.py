@@ -6,7 +6,7 @@
 多，不生成），這支測試讓兩邊漂移在合入前就紅：
 
 * 「Routing 檢查」以外的表：第一欄的 kind 恰好等於 Go 登錄的 kind，各出現一次。
-* 「Routing 檢查」那張：da-guard 已不判路由（ADR-036 §7 步驟 3），表格保留作為 route
+* 「Routing 檢查」那張：da-guard 已不判路由（ADR-203 §7 步驟 3），表格保留作為 route
   generator 同名 finding 的定義，所以每個 kind 都要是 `_grar_merge.FINDING_KINDS` 的一員，
   而且不在 Go 登錄表裡。
 

@@ -58,8 +58,8 @@ export default function SelfServicePortal() {
           {t('租戶自助入口', 'Tenant Self-Service Portal')}
         </h1>
         <p className="text-[color:var(--da-color-muted)] mt-1">
-          {t(`驗證配置、預覽告警、追蹤路由 — 無需 CLI 或部署。支援 ${PACK_COUNT} 個 Rule Pack、四層路由合併 (ADR-007)、Severity Dedup。`,
-             `Validate configs, preview alerts, trace routing — no CLI or deployment needed. Supports ${PACK_COUNT} Rule Packs, four-layer routing merge (ADR-007), severity dedup.`)}
+          {t(`驗證配置、預覽告警、追蹤路由 — 無需 CLI 或部署。支援 ${PACK_COUNT} 個 Rule Pack、四層路由合併 (ADR-104)、Severity Dedup。`,
+             `Validate configs, preview alerts, trace routing — no CLI or deployment needed. Supports ${PACK_COUNT} Rule Packs, four-layer routing merge (ADR-104), severity dedup.`)}
         </p>
       </div>
 

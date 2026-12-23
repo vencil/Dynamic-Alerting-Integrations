@@ -1,4 +1,4 @@
-# ADR-042 §Decision item 7 (values.yaml shardOwner): add this pod's ReplicaSet to the
+# ADR-207 §Decision item 7 (values.yaml shardOwner): add this pod's ReplicaSet to the
 # ownerReferences of every shard it mounts, so the garbage collector removes a
 # shard once no retained ReplicaSet owns it. Server-side apply with one field
 # manager per ReplicaSet: owners accumulate, the same ReplicaSet twice is one

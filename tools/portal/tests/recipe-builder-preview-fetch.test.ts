@@ -1,5 +1,5 @@
 /**
- * ADR-027 §5: the would-fire preview is asked of tenant-api under /api/ —
+ * ADR-305 §5: the would-fire preview is asked of tenant-api under /api/ —
  * the browser never reaches the recipe-preview container, which reads no
  * identity and has no network port. tenant-api authorizes on the path's
  * tenant, so the tenant goes in the path and not in the body.

@@ -237,7 +237,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_jsx_loader_compat.py": _R_LINT,
     "check_k8s_manifests.py": _R_LINT,
     "check_ksm_version_allowlist.py": _R_LINT,
-    "check_leftouterjoin_enrichment.py": _R_LINT,
+    "check_metadata_annotations.py": _R_LINT,
     "check_lint_toolchain_fit.py": _R_LINT,
     "check_log_egress_policy.py": _R_LINT,
     "check_md_yaml_drift.py": _R_LINT,
@@ -425,7 +425,7 @@ def test_allowlists_shrink_only_count_pin():
     # English-only tool slip in without the explicit, reviewed bump the
     # docstring above promises.
     # pin 138: bumped from 137 for pair_bench_ratio.py (#1441 / TRK-359), the
-    # ADR-032 nightly paired-ratio tool. Same class as its sibling
+    # ADR-502 nightly paired-ratio tool. Same class as its sibling
     # analyze_bench_history.py, already here: a dx CLI invoked only by
     # bench-record.yaml, never by a customer. Worth recording HOW it got here —
     # it was not written English-only on purpose, it was written with an
@@ -445,7 +445,7 @@ def test_allowlists_shrink_only_count_pin():
     # and by a pre-commit drift gate, never by a customer. Its whole output is
     # file paths and a drift verdict.
     # pin 141: bumped from 140 for check_workload_closure_drift.py (TRK-359,
-    # ADR-032 PR-A), the lint that stops the workload-closure helper list in
+    # ADR-502 PR-A), the lint that stops the workload-closure helper list in
     # bench-workload-effect.yaml from silently diverging from its SSOT in
     # .github/bench-reference.yaml. Same class as the 81 sibling lints already
     # here: a pre-commit/CI gate, never invoked by a customer. Its whole output
@@ -453,7 +453,7 @@ def test_allowlists_shrink_only_count_pin():
     # deliberate choice, not a default: scripts/tools/lint/ is 81 English-only
     # to 0 bilingual, so wiring detect_cli_lang() here would have made this the
     # lone exception in its own directory rather than the start of a trend.
-    # pin 142: bumped from 141 for paired_trend_watch.py (TRK-359, ADR-032
+    # pin 142: bumped from 141 for paired_trend_watch.py (TRK-359, ADR-502
     # PR-B1), the paired-measurement trend verdict. Same class as the two
     # siblings already here — pair_bench_ratio.py produces the nightly's ratios
     # and analyze_bench_history.py judges the absolute series; this judges the
@@ -477,7 +477,7 @@ def test_allowlists_shrink_only_count_pin():
     # exception in its own directory rather than the start of a trend. Its
     # output is `[DRIFT] <file>:<line> <cmd> <flag>` plus a five-bucket count
     # line: identifiers and numbers.
-    # pin 144: bumped from 143 for check_env_bool_parsers.py (ADR-034), the
+    # pin 144: bumped from 143 for check_env_bool_parsers.py (dev-rules §14), the
     # gate that stops a hand-rolled env-to-bool parser from coming back after
     # #1624 removed the last one in the repo. Same class as the `_R_LINT`
     # siblings it sits beside: a pre-commit/CI gate, never invoked by a
@@ -490,7 +490,7 @@ def test_allowlists_shrink_only_count_pin():
     # entries already record.
     # pin 145: bumped from 144 for write_baseline_marker.py (TRK-371 / #1635),
     # which writes the `bench-baseline.rows` completeness marker. Same class as
-    # the three ADR-032 siblings already here — pair_bench_ratio.py,
+    # the three ADR-502 siblings already here — pair_bench_ratio.py,
     # analyze_bench_history.py and paired_trend_watch.py: a dx CLI invoked from
     # bench-record.yaml's two baseline steps and nowhere else, never by a
     # customer. Its entire output is one `baseline rows: N (marker: <path>)`
@@ -498,7 +498,7 @@ def test_allowlists_shrink_only_count_pin():
     # ⛔ Recorded as a decision, not a default. `scripts/tools/dx/` is
     # overwhelmingly English-only and the three tools this one is wired
     # between are all in this list, so wiring detect_cli_lang() here would make
-    # it the lone bilingual exception inside its own ADR-032 tool family. Same
+    # it the lone bilingual exception inside its own ADR-502 tool family. Same
     # reasoning the paired_trend_watch.py and check_workload_closure_drift.py
     # entries already record.
     # ⚠️ Worth recording HOW this entry got here: not by design review but by
@@ -562,9 +562,9 @@ def test_allowlists_shrink_only_count_pin():
     # bench workflows render in English. ⚠️ Found the same way as
     # check_pipestatus_errexit.py: this gate turned the PR red.
     # pin 151: lowered from 152 when write_baseline_marker.py was deleted
-    # together with the absolute-ns/op trend watchdog it fed (ADR-032 §6
+    # together with the absolute-ns/op trend watchdog it fed (ADR-502 §6
     # withdrawn). The ratchet follows the corpus down as well as up.
-    # pin 152: bumped from 151 for check_adr_section_refs.py (ADR-027 §9
+    # pin 152: bumped from 151 for check_adr_section_refs.py (ADR-305 §9
     # item 8), the gate that an `ADR-NNN §<section>` reference names a
     # section that exists. Same class as the `_R_LINT` siblings: a pre-commit
     # gate, never invoked by a customer; its output is path:line plus the

@@ -1,5 +1,5 @@
 // Package logvis holds a tenant's log visibility selection — the second tier
-// of ADR-021's two-tier log visibility (§租戶自選的可見度子集).
+// of ADR-405's two-tier log visibility (§租戶自選的可見度子集).
 //
 // Tier one is the platform's: which log classes reach a tenant's VictoriaLogs
 // partition at all (only federation_audit) and which fields a projected row

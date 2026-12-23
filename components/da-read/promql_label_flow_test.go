@@ -56,15 +56,15 @@ var labelFlowCases = []struct {
 	{"group_left include tenant matched on another label", `sum by(job) (up) * on(job) group_left(tenant) up`, flowUnknown},
 	{"group_left include tenant matched on nothing", `up * on() group_left(tenant) max by(tenant) (up{tenant="t2"})`, flowUnknown},
 	{"group_left include tenant matched by ignoring others", `up * ignoring(instance, job, ns, namespace) group_left(tenant) up`, flowKept},
-	// ADR-040: an owner's row hands its series to the tenant in
+	// ADR-110: an owner's row hands its series to the tenant in
 	// `partition_tenant`. Matched on(tenant, …) against rows that keep
 	// tenant, the copy is the owner's own row; matched on anything less it
 	// may be another tenant's (#4098), and a row side that dropped tenant
 	// proves nothing.
-	{"tenant moved by the owner's own row (ADR-040)", `label_replace(up * on(tenant, job) group_left(partition_tenant) da_partition_owner, "tenant", "$1", "partition_tenant", "(.+)")`, flowKept},
+	{"tenant moved by the owner's own row (ADR-110)", `label_replace(up * on(tenant, job) group_left(partition_tenant) da_partition_owner, "tenant", "$1", "partition_tenant", "(.+)")`, flowKept},
 	{"tenant moved by a row matched on another label", `label_replace(up * on(job) group_left(partition_tenant) da_partition_owner, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
 	{"tenant moved by a row side that dropped tenant", `label_replace(up * on(tenant, job) group_left(partition_tenant) max by(job, partition_tenant) (da_partition_owner), "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
-	// ADR-040 review: matched on(tenant), any other metric of the same
+	// ADR-110 review: matched on(tenant), any other metric of the same
 	// tenant carrying the alias label (a tenant exporter's own) is not a
 	// declaration — its value is whatever that exporter writes.
 	{"tenant moved by another metric's alias label", `label_replace(up * on(tenant) group_left(partition_tenant) c, "tenant", "$1", "partition_tenant", "(.+)")`, flowUnknown},
@@ -368,7 +368,7 @@ func TestResultIsTheWholeExpressionsVerdict(t *testing.T) {
 }
 
 // generatorRecord is what scripts/tools/_lib_partition_owner.py record_expr
-// renders (ADR-040), over the fixture's ts / tablespace: the row reduction,
+// renders (ADR-110), over the fixture's ts / tablespace: the row reduction,
 // topk, the owner kept aside, the undeclared remainder.
 const generatorRecord = `max by(tenant) (
   label_replace(

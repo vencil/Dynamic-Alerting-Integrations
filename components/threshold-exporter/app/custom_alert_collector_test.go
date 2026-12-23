@@ -83,7 +83,7 @@ func TestCollector_CustomAlerts_EmitAndParseErrorGauge(t *testing.T) {
 	}
 }
 
-// TestCollector_SloObjectiveGauge proves the ADR-031 user_slo_objective gauge
+// TestCollector_SloObjectiveGauge proves the ADR-105 §11 user_slo_objective gauge
 // end-to-end at the collector level: an active slo_burn_rate declaration emits
 // exactly one user_slo_objective{tenant, recipe_id} series carrying the RAW
 // objective percentage (while its derived burn thresholds ride user_threshold

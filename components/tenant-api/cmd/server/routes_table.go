@@ -1,6 +1,6 @@
 package main
 
-// The API route table (ADR-027 §7): every /api/v1 route is one apiRoute row
+// The API route table (ADR-305 §7): every /api/v1 route is one apiRoute row
 // naming its method, path, path parameters, gate and endpoint.
 // registerAPIRoutes turns the rows into chi routes and refuses — panics at
 // startup — a row whose gate is left out or whose path parameters and
@@ -42,7 +42,7 @@ import (
 //     handler bar.
 //
 // Every gate that checks a permission denies everything when _rbac.yaml has
-// no rules (ADR-027 §7); gateAuthenticated checks none, so /me still answers
+// no rules (ADR-305 §7); gateAuthenticated checks none, so /me still answers
 // a signed-in caller (with no grants).
 type gate int
 
@@ -151,7 +151,7 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// Server-side search / filter / pagination; snapshot cache shared
 		// with /tenants via Deps.SearchCache.
 		{Method: http.MethodGet, Path: "/tenants/search", Gate: gateAnyTenantRead, Endpoint: q(handler.SearchQuery, handler.SearchTenants(deps))},
-		// ADR-027 §5: the portal's simulate-preview widget is answered here.
+		// ADR-305 §5: the portal's simulate-preview widget is answered here.
 		// POST only, so the other methods still address a tenant named
 		// "simulate".
 		{Method: http.MethodPost, Path: "/tenants/simulate", Gate: gateAuthenticated, Endpoint: q(no, handler.IgnoredBody(http.HandlerFunc(handler.SimulateNotProvided)))},
@@ -164,26 +164,26 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		{Method: http.MethodPost, Mount: tenant, Path: "/diff", Params: tenantID(handler.TenantWrite), Gate: gateTenantRead, Endpoint: q(no, handler.DiffTenant(deps))},
 		{Method: http.MethodPut, Mount: tenant, Path: "/", Params: tenantID(handler.TenantWrite), Gate: gateTenantWrite, Endpoint: q(no, handler.PutTenant(deps))},
 		{Method: http.MethodPost, Mount: tenant, Path: "/validate", Params: tenantID(handler.TenantWrite), Gate: gateTenantRead, Endpoint: q(no, handler.ValidateTenant(deps))},
-		// ADR-016/017: merged effective config + dual hashes.
+		// ADR-200/ADR-201: merged effective config + dual hashes.
 		{Method: http.MethodGet, Mount: tenant, Path: "/effective", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(no, handler.GetTenantEffective(deps))},
-		// ADR-024 §3: metric discovery catalog for recipe authoring; a
+		// ADR-105 §3: metric discovery catalog for recipe authoring; a
 		// read-only Prometheus proxy.
 		{Method: http.MethodGet, Mount: tenant, Path: "/metrics", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(handler.DiscoverQuery, handler.DiscoverMetrics(deps))},
-		// ADR-024 §1–§2: version reconciliation — are this tenant's version
+		// ADR-102 §3: version reconciliation — are this tenant's version
 		// thresholds in effect, which are orphaned / missing. A read-only
 		// Prometheus probe on its own route, so /effective's disk read gains
 		// no external dependency.
 		{Method: http.MethodGet, Mount: tenant, Path: "/versions", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(no, handler.TenantVersions(deps))},
-		// ADR-027 §5: would-fire preview of one recipe. The gate authorizes
+		// ADR-305 §5: would-fire preview of one recipe. The gate authorizes
 		// the caller on {id}; only then does the handler ask this pod's
 		// recipe-preview container (it reads no identity). POST: it carries
 		// the recipe; it writes nothing.
 		{Method: http.MethodPost, Mount: tenant, Path: "/recipe-preview", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(no, handler.PreviewRecipe(deps))},
-		// ADR-024 §3: comment-preserving write of a tenant's _custom_alerts;
+		// ADR-105 §3: comment-preserving write of a tenant's _custom_alerts;
 		// commits to GitOps.
 		{Method: http.MethodPut, Mount: tenant, Path: "/custom-alerts", Params: tenantID(handler.TenantWrite), Gate: gateTenantWrite, Endpoint: q(no, handler.PutTenantCustomAlerts(deps))},
-		// Federation metric subset (ADR-020) and log visibility selection
-		// (ADR-021): the gate confirms read on the tenant; PUT's
+		// Federation metric subset (ADR-404) and log visibility selection
+		// (ADR-405): the gate confirms read on the tenant; PUT's
 		// tenant-admin check is inside the handler.
 		{Method: http.MethodGet, Mount: tenant, Path: "/federation", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(no, federation.GetTenantFederation(deps))},
 		{Method: http.MethodPut, Mount: tenant, Path: "/federation", Params: tenantID(handler.TenantWrite), Gate: gateTenantRead, Endpoint: q(no, federation.PutTenantFederation(deps))},
@@ -206,7 +206,7 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// Members one at a time: write on that tenant, inside the handler;
 		// the group must be visible. A new member is held to the write rule;
 		// removing one takes any id a read accepts, so a stored member the
-		// write rule refuses (ADR-035) can be removed.
+		// write rule refuses (ADR-202) can be removed.
 		{Method: http.MethodPut, Mount: group, Path: "/members/{tenant}", Params: []func(http.Handler) http.Handler{handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantWrite)}, Gate: gateAnyTenantWrite, Endpoint: q(no, handler.PutGroupMember(deps))},
 		{Method: http.MethodDelete, Mount: group, Path: "/members/{tenant}", Params: []func(http.Handler) http.Handler{handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantRead)}, Gate: gateAnyTenantWrite, Endpoint: q(no, handler.DeleteGroupMember(deps))},
 
@@ -225,10 +225,10 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// Task polling (async batch operations).
 		{Method: http.MethodGet, Path: "/tasks/{id}", Params: tenantID(handler.Opaque), Gate: gateAnyTenantRead, Endpoint: q(no, handler.GetTask(deps))},
 
-		// PR/MR tracking (ADR-009), GitHub PRs and GitLab MRs alike.
+		// PR/MR tracking (ADR-301), GitHub PRs and GitLab MRs alike.
 		{Method: http.MethodGet, Path: "/prs", Gate: gateAnyTenantRead, Endpoint: q(handler.PRQuery, handler.ListPRs(deps)), Only: withPRTracker},
 
-		// Federation 2-tier policy — platform whitelist (ADR-020), registered
+		// Federation 2-tier policy — platform whitelist (ADR-404), registered
 		// whether or not tokens are signed. GET is the metric whitelist a
 		// tenant admin needs to choose its subset — platform config naming no
 		// tenant — so any tenant reader may read it. PUT's bar, a
@@ -238,7 +238,7 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		{Method: http.MethodGet, Mount: "/federation/policy", Path: "/", Gate: gateAnyTenantRead, Endpoint: q(no, federation.GetFederationPolicy(deps))},
 		{Method: http.MethodPut, Mount: "/federation/policy", Path: "/", Gate: gatePlatformRead, Endpoint: q(no, federation.PutFederationPolicy(deps))},
 
-		// Reverse access-report audit (ADR-027 §7). /audit is its own
+		// Reverse access-report audit (ADR-305 §7). /audit is its own
 		// top-level segment, not under /tenants/{id}, so it does not take the
 		// read-by-id org gate (an org-scoped reader must never unlock the
 		// platform-wide access map). The bar — PlatformAdminNonOrgScoped,
@@ -248,7 +248,7 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		{Method: http.MethodGet, Path: "/audit/tenants/{id}/access-report", Params: tenantID(handler.TenantRead), Gate: gateAudit, GateFirst: true, Endpoint: q(handler.AccessReportQuery, handler.GetTenantAccessReport(deps))},
 		{Method: http.MethodPost, Path: "/audit/tenants/{id}/access-report/dry-run", Params: tenantID(handler.TenantRead), Gate: gateAudit, GateFirst: true, Endpoint: q(handler.AccessReportQuery, handler.DryRunTenantAccessReport(deps))},
 
-		// Federation tokens (ADR-020 §Token), only with a signing key. The
+		// Federation tokens (ADR-404 §Token), only with a signing key. The
 		// gate checks read on some tenant; per-tenant admin permission is in
 		// each handler, because the tenant ID is in the body / query / token
 		// record, not the path. /history lists ended (revoked / expired)
@@ -257,7 +257,7 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		{Method: http.MethodGet, Mount: "/federation/tokens", Path: "/", Gate: gateAnyTenantRead, Endpoint: q(federation.ListTokensQuery, federation.ListFederationTokens(deps)), Only: withFederationTokens},
 		{Method: http.MethodGet, Mount: "/federation/tokens", Path: "/history", Gate: gateAnyTenantRead, Endpoint: q(federation.HistoryQuery, federation.ListFederationTokenHistory(deps)), Only: withFederationTokens},
 		{Method: http.MethodDelete, Mount: "/federation/tokens", Path: "/{id}", Params: tenantID(handler.Opaque), Gate: gateAnyTenantRead, Endpoint: q(no, federation.DeleteFederationToken(deps)), Only: withFederationTokens},
-		// ADR-021: one-shot AccountID backfill for the existing fleet. The
+		// ADR-405: one-shot AccountID backfill for the existing fleet. The
 		// gate checks read on "*"; the handler holds the whole-fleet bar, a
 		// non-org-scoped platform admin (PlatformAdminNonOrgScoped).
 		{Method: http.MethodPost, Path: "/federation/accounts/backfill", Gate: gatePlatformRead, Endpoint: q(no, federation.BackfillAccounts(deps)), Only: withFederationTokens},

@@ -38,6 +38,23 @@
         "gate_kind": null
       },
       {
+        "key": "blackbox_cert_expiry_days",
+        "layer": "builtin",
+        "file": null,
+        "read_by": [
+          "exporter"
+        ],
+        "verdict": "read",
+        "severity": null,
+        "reason": null,
+        "disable": null,
+        "hint": null,
+        "switched_off_with": null,
+        "dead_entries": [],
+        "value": 14,
+        "gate_kind": null
+      },
+      {
         "key": "container_cpu",
         "layer": "builtin",
         "file": null,
@@ -327,6 +344,23 @@
         "gate_kind": null
       },
       {
+        "key": "quota_usage_percent",
+        "layer": "builtin",
+        "file": null,
+        "read_by": [
+          "exporter"
+        ],
+        "verdict": "read",
+        "severity": null,
+        "reason": null,
+        "disable": null,
+        "hint": null,
+        "switched_off_with": null,
+        "dead_entries": [],
+        "value": 90,
+        "gate_kind": null
+      },
+      {
         "key": "rabbitmq_node_mem_percent",
         "layer": "builtin",
         "file": null,
@@ -341,6 +375,23 @@
         "switched_off_with": null,
         "dead_entries": [],
         "value": 90,
+        "gate_kind": null
+      },
+      {
+        "key": "volume_usage_percent",
+        "layer": "builtin",
+        "file": null,
+        "read_by": [
+          "exporter"
+        ],
+        "verdict": "read",
+        "severity": null,
+        "reason": null,
+        "disable": null,
+        "hint": null,
+        "switched_off_with": null,
+        "dead_entries": [],
+        "value": 85,
         "gate_kind": null
       }
     ],
@@ -375,6 +426,23 @@
         "switched_off_with": null,
         "dead_entries": [],
         "value": "x",
+        "gate_kind": null
+      },
+      {
+        "key": "blackbox_cert_expiry_days",
+        "layer": "builtin",
+        "file": null,
+        "read_by": [
+          "exporter"
+        ],
+        "verdict": "read",
+        "severity": null,
+        "reason": null,
+        "disable": null,
+        "hint": null,
+        "switched_off_with": null,
+        "dead_entries": [],
+        "value": 14,
         "gate_kind": null
       },
       {
@@ -665,6 +733,23 @@
         "gate_kind": null
       },
       {
+        "key": "quota_usage_percent",
+        "layer": "builtin",
+        "file": null,
+        "read_by": [
+          "exporter"
+        ],
+        "verdict": "read",
+        "severity": null,
+        "reason": null,
+        "disable": null,
+        "hint": null,
+        "switched_off_with": null,
+        "dead_entries": [],
+        "value": 90,
+        "gate_kind": null
+      },
+      {
         "key": "rabbitmq_node_mem_percent",
         "layer": "builtin",
         "file": null,
@@ -679,6 +764,23 @@
         "switched_off_with": null,
         "dead_entries": [],
         "value": 90,
+        "gate_kind": null
+      },
+      {
+        "key": "volume_usage_percent",
+        "layer": "builtin",
+        "file": null,
+        "read_by": [
+          "exporter"
+        ],
+        "verdict": "read",
+        "severity": null,
+        "reason": null,
+        "disable": null,
+        "hint": null,
+        "switched_off_with": null,
+        "dead_entries": [],
+        "value": 85,
         "gate_kind": null
       }
     ]

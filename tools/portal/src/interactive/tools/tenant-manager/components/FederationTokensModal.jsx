@@ -10,11 +10,11 @@ import { useConfirm, useCapabilities } from '../../_common/shell/shell-context.j
 /* ── i18n ──────────────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
 
-/* ── FederationTokensModal (ADR-027 §4, #1040 S6) ────────────────────
+/* ── FederationTokensModal (ADR-305 §4, #1040 S6) ────────────────────
  *
  * Issue, list and revoke a tenant's federation tokens — a tenant admin's
  * human operation, done here rather than with curl against tenant-api
- * (the API is reachable only through the login, ADR-027 §2).
+ * (the API is reachable only through the login, ADR-305 §2).
  *
  * Backend (components/tenant-api/internal/handler/federation/handlers.go;
  * spec in components/tenant-api/docs/swagger.json):
@@ -48,7 +48,7 @@ const t = window.__t || ((zh, en) => en);
  * holds unexpired, unrevoked tokens only.
  *
  * Ended tokens (revoked or expired) are listed below it from the history
- * endpoint (#4828, ADR-028). That history is best effort — kept for a
+ * endpoint (#4828, ADR-406). That history is best effort — kept for a
  * limited time and count, written after the fact, and possibly missing
  * entries — and the section says so every time. It is a separate request:
  * when it fails (503: no history store on this deployment; 404: an older

@@ -67,7 +67,7 @@ func TestSimulate_RejectsWhatTheExporterSkips(t *testing.T) {
 		{
 			// Pins ParseTenantFile, not bare ParseConfigFile: the latter
 			// admitted a non-UTF-8 tenant id, the walker did not.
-			// Since ADR-036 step 6 the `!!binary` that spells one
+			// Since ADR-203 step 6 the `!!binary` that spells one
 			// is refused before either decode (parse-tree's tag_not_allowed),
 			// by the walker and by simulate alike.
 			name:       "tenant file declares a non-UTF-8 tenant id",
@@ -205,7 +205,7 @@ func TestSimulate_FullParseLeavesValidResultUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "4aa4b91b47c99eff"
+	const want = "40e36dbb0afd42c9"
 	if sim.MergedHash != want {
 		t.Fatalf("merged_hash = %s, want %s (config %v)", sim.MergedHash, want, sim.Config)
 	}

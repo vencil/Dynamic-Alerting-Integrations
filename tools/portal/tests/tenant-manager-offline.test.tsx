@@ -1,5 +1,5 @@
 /**
- * Tenant Manager — signed out, offline and demo data (ADR-027 §5, #3306).
+ * Tenant Manager — signed out, offline and demo data (ADR-305 §5, #3306).
  *
  *   - /api/ answers 401 without a session (oauth2-proxy --api-route): the
  *     page sends the browser to sign in, back to where it was, and never

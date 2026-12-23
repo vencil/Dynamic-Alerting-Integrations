@@ -167,7 +167,7 @@ from _grar_render import (  # noqa: E402
 from _grar_render import watchdog_receiver_findings  # noqa: E402
 # #4927: the assembled config's matchers on alert_source left from before #1273.
 from _grar_render import stale_alert_source_findings  # noqa: E402
-# #3206 (ADR-036 §12): the emitted ConfigMap read back the consumers' way.
+# #3206 (ADR-203 §12): the emitted ConfigMap read back the consumers' way.
 from _grar_render import (  # noqa: E402
     AM_CONFIGMAP_KEY, ConsumerReadError, configmap_data_bytes, consumer_read_message,
     emitted_configmap_data,
@@ -189,7 +189,7 @@ from _grar_validate import is_receiver_name_collision  # noqa: E402
 # #2315: the duplicate-tenant refusal, shared with validate-config's
 # tenant_uniqueness row through `_lib_confd.tenant_declarations`.
 from _grar_validate import duplicate_tenant_errors  # noqa: E402
-# ADR-035 §3: the invalid-tenant-id refusal cites the rule's own words.
+# ADR-202 §3: the invalid-tenant-id refusal cites the rule's own words.
 from _grar_validate import invalid_tenant_id_text, tenant_id_field  # noqa: E402
 # #1533: a degraded probe set that cannot vouch for an operator-supplied
 # tenant-triggered inhibit rule (rc 2), and the --validate summary line.
@@ -203,7 +203,7 @@ import _lib_parse_cache  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402  (#3751: no usable da-guard)
 from _grar_parse import parse_tree_failure_exit  # noqa: E402  (#3751: its own rc-2 line)
 import _lib_consumer_read  # noqa: E402  (#3206: the platform rules as Prometheus reads them)
-import _lib_key_verdict  # noqa: E402  (ADR-038 §5: the shared key verdict)
+import _lib_key_verdict  # noqa: E402  (ADR-205 §5: the shared key verdict)
 import _lib_tenant_values  # noqa: E402  (#1211: the custom alerts the exporter serves)
 from _lib_confd import WARN_LIMIT  # noqa: E402
 
@@ -213,7 +213,7 @@ from _lib_confd import WARN_LIMIT  # noqa: E402
 # ============================================================
 
 def _policy_errors(all_warnings: list[str]) -> list[str]:
-    """Extract blocking domain-policy ERROR lines (ADR-007 --strict).
+    """Extract blocking domain-policy ERROR lines (ADR-104 --strict).
 
     Only the strict domain-policy paths (check_domain_policies(strict=True)
     plus the fail-open closures in load_tenant_tree) emit
@@ -283,7 +283,7 @@ def _validate_mode(routes: list[dict], receivers: list[dict], inhibit_rules: lis
     """The last step of ``validate_tree``: judge the generation result
     (``evaluate_generated_config``), print the verdict and exit with it.
 
-    ``--strict``'s ADR-007 policy errors are in *all_warnings* only under
+    ``--strict``'s ADR-104 policy errors are in *all_warnings* only under
     ``--strict`` (``load_tenant_tree(strict_policies=…)``) and are handed in
     as ``extra_errors``. *generated* receives the verdict, for
     ``ValidateOutcome.generated``.
@@ -510,7 +510,7 @@ def _assembled_output_mode(routes: list[dict], receivers: list[dict], inhibit_ru
     # the outer dump is where a U+0085 in a value got folded into a line
     # break, so only a round trip of the emitted text sees what the cluster
     # will see. Gated before every emission (file, stdout, dry-run preview):
-    # a rejected config is not written. ADR-036 §12 (#3206): the round trip
+    # a rejected config is not written. ADR-203 §12 (#3206): the round trip
     # is Kubernetes' reading of the emitted text (da-crdecode), the config
     # Alertmanager's (da-read).
     if as_configmap:
@@ -695,7 +695,7 @@ def _refuse_routing_tree_errors(tree: TenantTree,
                                 sink: list | None = None) -> None:
     """#2326: refuse a conf.d tree the routing plane cannot route as one.
 
-    ADR-017 §9 makes the routing plane hierarchical and
+    ADR-201 §9 makes the routing plane hierarchical and
     names what blocks it: `_routing_enforced` below the root, `receiver` /
     `overrides` written as null in a subdirectory level's `_routing_defaults`,
     one routing-profile name defined in two files. (One tenant id declared in
@@ -730,7 +730,7 @@ def routing_tree_errors_refusal(
     if not errors:
         return []
     return [_refusal_line(f"ERROR: {len(errors)} routing-tree error(s) — nothing was "
-                          f"generated, written or applied (ADR-017 §9):"),
+                          f"generated, written or applied (ADR-201 §9):"),
             *(_refusal_line(f"  {safe_label(msg)}", kind=kind, file=fname,
                             field=field)
               for kind, fname, field, msg in errors)]
@@ -738,7 +738,7 @@ def routing_tree_errors_refusal(
 
 def _refuse_invalid_tenant_ids(tree: TenantTree,
                                sink: list | None = None) -> None:
-    """ADR-035 §3: a declared tenant id the rule refuses — refused in EVERY mode.
+    """ADR-202 §3: a declared tenant id the rule refuses — refused in EVERY mode.
 
     Render, --dry-run, --apply, --output-configmap, --validate, with or
     without --strict: rc 1 and nothing written or applied. ⛔ Deliberately
@@ -760,7 +760,7 @@ def _refuse_invalid_tenant_ids(tree: TenantTree,
 
 def invalid_tenant_ids_refusal(invalid_ids: list[str],
                                files: "dict[str, list[str]] | None" = None) -> list[str]:
-    """The stderr lines of the ADR-035 §3 refusal; [] = not refused.
+    """The stderr lines of the ADR-202 §3 refusal; [] = not refused.
 
     The judgment `_refuse_invalid_tenant_ids` acts on, as data (see
     `unreadable_tenant_files_refusal`). *files*: id → the tenant files
@@ -786,13 +786,13 @@ def _refuse_field_type_errors(tree: TenantTree,
 
     Render, --dry-run, --apply, --output-configmap, --validate, with or
     without --strict: rc 1 and nothing written or applied. The fields are
-    judged by type and value alone (ADR-036 §2), never by what a string
+    judged by type and value alone (ADR-203 §2), never by what a string
     spells: `_routing_enforced.enabled: "true"` used to be a `WARN …
     skipping` line and a config with no NOC route at rc 0; a quoted
     `require_critical_escalation: "true"` switched the constraint off unless
     --strict; `_severity_dedup: "no"` turned dedup ON; `send_resolved:
     "yes"` was written out as `true`. Once the generator reads yaml.v3
-    (ADR-036 step 4) an unquoted `yes` / `no` / `on` / `off` is such a
+    (ADR-203 step 4) an unquoted `yes` / `no` / `on` / `off` is such a
     string as well, so each of those would change meaning in silence.
     EXIT_VIOLATION, like the invalid tenant id refusal: a verdict on the
     config, not on the invocation.
@@ -833,7 +833,7 @@ def tree_refusal(files_read: int, tenant_file_errors: list[tuple[str, str]],
 
     ``(EXIT_OK, [])`` = not refused. The order is `main()`'s — unreadable
     tenant file (#1460, rc 1), duplicate tenant (#2315, rc 1), routing-tree
-    error (#2326, rc 2), invalid tenant id (ADR-035 §3, rc 1), field type
+    error (#2326, rc 2), invalid tenant id (ADR-202 §3, rc 1), field type
     (#2906, rc 1) — and `main()` exits on the first refusal, so only that
     one's lines and rc.
     *routing_tree_problems* is every routing-tree finding; only the blocking
@@ -1126,7 +1126,7 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="Validate generated config (exit 0 if valid, 1 if errors)")
     parser.add_argument("--strict", action="store_true",
                         help="Escalate to ERROR and fail (exit 1): domain-policy "
-                             "violations (ADR-007), an unquoted routes[].match value "
+                             "violations (ADR-104), an unquoted routes[].match value "
                              "or overrides[].alertname / metric_group that YAML "
                              "reads as a non-string (8, true, ~, 2024-01-02; #2431 — "
                              "quote it), a group_by entry that is not a non-empty string, "
@@ -1259,7 +1259,7 @@ def _refuse_repeated_path_flags(parser: argparse.ArgumentParser) -> None:
             action.__class__ = _once_action(type(action))
 
 
-# ── #2766 (ADR-036 §4): --findings-json ────────────────────────────────
+# ── #2766 (ADR-203 §4): --findings-json ────────────────────────────────
 FINDINGS_SCHEMA = "da-tools.findings/v1"
 
 
@@ -1367,7 +1367,7 @@ def main(argv: list[str] | None = None, *, key_verdict: bool = True,
 
     *argv* defaults to ``sys.argv[1:]``; the generator container (#2901)
     passes its own, in the judgement process. *key_verdict*: whether
-    ``--validate`` also reports the shared key verdict (ADR-038 §5). The
+    ``--validate`` also reports the shared key verdict (ADR-205 §5). The
     container passes False: it judges the keys itself, after the generator
     passes the write (``_gsvc_child.key_verdict``), so running it here too
     would judge every write twice. *credential_scope* (#1560 ⑤-b): the
@@ -1401,7 +1401,7 @@ def main(argv: list[str] | None = None, *, key_verdict: bool = True,
         # #1560: the mount list is written HERE, after the redirect ends, so
         # `--secret-mounts-out -` reaches the real stdout.
         mount_lists: list[tuple[str, dict]] = []
-        # ADR-036 step 4 (#2906): one `da-guard parse-tree` reading per run.
+        # ADR-203 step 4 (#2906): one `da-guard parse-tree` reading per run.
         # A judge (#3206): it refuses a tree Go names paths on as its own
         # finding, so the reader's fail-closed exit stands aside.
         with receipts, _lib_parse_cache.session(), _lib_parse_cache.judging():
@@ -1485,7 +1485,7 @@ def _not_read_text(exc: BaseException) -> str:
 def _report_key_verdict(config_dir: str, findings: list[str],
                         verdict_out: list | None = None, *, gate_reported: bool = True) -> list[str]:
     """The shared verdict on keys no reader reads (``_lib_key_verdict``,
-    ADR-038 §5), under ``--validate``, on stderr. *verdict_out*, given,
+    ADR-205 §5), under ``--validate``, on stderr. *verdict_out*, given,
     receives the verdict, or the exception that kept it from being given
     (``ValidateOutcome.key_verdict``). Returns the lines that block the
     run (#3016), each a ``blocks: validate`` finding: the findings the
@@ -1534,7 +1534,7 @@ def _report_key_verdict(config_dir: str, findings: list[str],
             blocks="validate" if f.blocks else "never",
             tenant=f.tenants[0] if len(f.tenants) == 1 else None,
             file=f.file, field=key_segment(f.key)))
-    # ADR-038 §11: the exporter's own key checks (a `version` label, a
+    # ADR-205 §11: the exporter's own key checks (a `version` label, a
     # retired spelling) — this tool no longer judges keys itself. #3703:
     # worded here from the record's fields (`key_check_line`), never as a
     # sentence Go built around the key.
@@ -1926,7 +1926,7 @@ def _resolve_inputs(policy: ResolvedPolicy, mount_root: str) -> ResolvedPolicy:
     mount_root_problem = mount_root_value_problem(mount_root)
     if mount_root_problem is not None:
         die_caller_error(f"ERROR: {mount_root_problem}")
-    # #3206 (ADR-036 §12): the platform probe set is read from the shipped
+    # #3206 (ADR-203 §12): the platform probe set is read from the shipped
     # rules ConfigMap through da-crdecode and `da-read prometheus-rules`.
     # Without them that is a named rc 2 here, before any work — not a crash
     # in the first guard that asks, and never another reading.
@@ -1987,7 +1987,7 @@ def _scan_and_generate(config_dir: str, findings: list[str], *,
     # --validate (blocking_generation_errors) and printed in every mode.
     credential_lines = credential_findings(tree, scope=credential_scope)
     findings.extend(credential_lines)
-    # ADR-038 §5: after the refusals (a refused tree is judged by nothing
+    # ADR-205 §5: after the refusals (a refused tree is judged by nothing
     # else), before the exits below that end the run short of
     # `_validate_mode` ("No tenants found", "No valid routes …"): a tree with
     # nothing to render is judged too.
@@ -2002,7 +2002,7 @@ def _scan_and_generate(config_dir: str, findings: list[str], *,
     if not has_routing and not has_dedup and not enforced_routing:
         # #2341: "nothing to render" can be the result of refusing every
         # tenant (an unreadable `_routing`; an invalid tenant id is refused
-        # above, ADR-035 §3): those lines are blocking here as everywhere else — `--validate` and
+        # above, ADR-202 §3): those lines are blocking here as everywhere else — `--validate` and
         # `--strict` fail on them, render mode prints them and exits 0.
         for w in schema_warnings + credential_lines:
             print(safe_label(w), file=sys.stderr)
@@ -2214,7 +2214,7 @@ def _run(args: argparse.Namespace, findings: list[str], *,
         # the run holds the policy and never reads the file again.
         # #1556: a supplied-but-unusable --policy is a caller error, not "no
         # policy" — the run never proceeds with the allowlist off.
-        # #2901 (ADR-036 §6): nor under a policy that asks for a newer
+        # #2901 (ADR-203 §6): nor under a policy that asks for a newer
         # generator.
         policy = resolve_policy(args)
     except CallerError as exc:
@@ -2302,7 +2302,7 @@ def _run(args: argparse.Namespace, findings: list[str], *,
             print(safe_label(e), file=sys.stderr)
         sys.exit(EXIT_VIOLATION)
 
-    # ADR-007 --strict outside --validate: abort before rendering/applying a
+    # ADR-104 --strict outside --validate: abort before rendering/applying a
     # config that violates a domain policy ("--strict 模式：報錯終止").
     if args.strict:
         policy_errors = _policy_errors(all_warnings)

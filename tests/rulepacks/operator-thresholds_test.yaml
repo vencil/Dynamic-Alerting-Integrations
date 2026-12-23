@@ -1,0 +1,339 @@
+# promtool unit test — alerts whose limit used to be written into the rule and
+# is now an operator threshold key (#5089). Per alert, four tenants with the
+# same readings: t-fire has the key set and is past it; t-safe has it set
+# further out; t-unset has none, so the alert must stay silent; t-mute is in
+# maintenance. The readings carry da_cluster and the thresholds do not, as in a
+# deployment with several clusters.
+# Run: promtool test rules tests/rulepacks/operator-thresholds_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-mariadb.yaml
+  - ../../rule-packs/rule-pack-postgresql.yaml
+  - ../../rule-packs/rule-pack-redis.yaml
+  - ../../rule-packs/rule-pack-clickhouse.yaml
+  - ../../rule-packs/rule-pack-db2.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: MariaDBHighSlowQueries
+    input_series:
+      - series: 'mysql_global_status_slow_queries{tenant="t-fire", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'mysql_global_status_slow_queries{tenant="t-safe", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'mysql_global_status_slow_queries{tenant="t-unset", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'mysql_global_status_slow_queries{tenant="t-mute", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'user_threshold{tenant="t-fire", component="mysql", metric="slow_queries_rate", severity="warning"}'
+        values: '1x40'
+      - series: 'user_threshold{tenant="t-safe", component="mysql", metric="slow_queries_rate", severity="warning"}'
+        values: '3x40'
+      - series: 'user_threshold{tenant="t-mute", component="mysql", metric="slow_queries_rate", severity="warning"}'
+        values: '1x40'
+      - series: 'user_state_filter{filter="maintenance", tenant="t-mute"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MariaDBHighSlowQueries
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: MariaDBHighSlowQueries
+        exp_alerts:
+          - exp_labels:
+              da_cluster: 'c1'
+              severity: 'warning'
+              maintenance: 'mute'
+              alert_source: 'tenant'
+              tenant: 't-fire'
+            exp_annotations:
+              summary: 'High slow query rate on t-fire'
+              summary_zh: 't-fire 慢查詢率過高'
+              platform_summary: '[] t-fire: slow query rate elevated — query optimization review'
+              platform_summary_zh: '[] t-fire：慢查詢率升高 — 需進行查詢最佳化檢查'
+              description: '2.00 slow queries/sec'
+              description_zh: '2.00 次慢查詢／秒'
+              runbook_url: ''
+              owner: ''
+              tier: ''
+
+  - interval: 1m
+    name: MariaDBHighAbortedConnections
+    input_series:
+      - series: 'mysql_global_status_aborted_connects{tenant="t-fire", da_cluster="c1"}'
+        values: '0+600x40'
+      - series: 'mysql_global_status_aborted_connects{tenant="t-safe", da_cluster="c1"}'
+        values: '0+600x40'
+      - series: 'mysql_global_status_aborted_connects{tenant="t-unset", da_cluster="c1"}'
+        values: '0+600x40'
+      - series: 'mysql_global_status_aborted_connects{tenant="t-mute", da_cluster="c1"}'
+        values: '0+600x40'
+      - series: 'user_threshold{tenant="t-fire", component="mysql", metric="aborted_connections_rate", severity="warning"}'
+        values: '5x40'
+      - series: 'user_threshold{tenant="t-safe", component="mysql", metric="aborted_connections_rate", severity="warning"}'
+        values: '11x40'
+      - series: 'user_threshold{tenant="t-mute", component="mysql", metric="aborted_connections_rate", severity="warning"}'
+        values: '5x40'
+      - series: 'user_state_filter{filter="maintenance", tenant="t-mute"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MariaDBHighAbortedConnections
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: MariaDBHighAbortedConnections
+        exp_alerts:
+          - exp_labels:
+              da_cluster: 'c1'
+              severity: 'warning'
+              maintenance: 'mute'
+              alert_source: 'tenant'
+              tenant: 't-fire'
+            exp_annotations:
+              summary: 'High aborted connections on t-fire'
+              summary_zh: 't-fire 中止的連線數過高'
+              platform_summary: '[] t-fire: aborted connection rate elevated — check client connectivity'
+              platform_summary_zh: '[] t-fire：中止連線率升高 — 檢查客戶端連線狀態'
+              description: '10.00 aborted connections/sec'
+              description_zh: '10.00 次中止連線／秒'
+              runbook_url: ''
+              owner: ''
+              tier: ''
+
+  - interval: 1m
+    name: PostgreSQLHighDeadlocks
+    input_series:
+      - series: 'pg_stat_database_deadlocks{datname="app", tenant="t-fire", da_cluster="c1"}'
+        values: '0+2x40'
+      - series: 'pg_stat_database_deadlocks{datname="app", tenant="t-safe", da_cluster="c1"}'
+        values: '0+2x40'
+      - series: 'pg_stat_database_deadlocks{datname="app", tenant="t-unset", da_cluster="c1"}'
+        values: '0+2x40'
+      - series: 'pg_stat_database_deadlocks{datname="app", tenant="t-mute", da_cluster="c1"}'
+        values: '0+2x40'
+      - series: 'user_threshold{tenant="t-fire", component="pg", metric="deadlocks", severity="warning"}'
+        values: '7x40'
+      - series: 'user_threshold{tenant="t-safe", component="pg", metric="deadlocks", severity="warning"}'
+        values: '20x40'
+      - series: 'user_threshold{tenant="t-mute", component="pg", metric="deadlocks", severity="warning"}'
+        values: '7x40'
+      - series: 'user_state_filter{filter="maintenance", tenant="t-mute"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PostgreSQLHighDeadlocks
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: PostgreSQLHighDeadlocks
+        exp_alerts:
+          - exp_labels:
+              da_cluster: 'c1'
+              severity: 'warning'
+              maintenance: 'mute'
+              alert_source: 'tenant'
+              tenant: 't-fire'
+            exp_annotations:
+              summary: 'Deadlocks detected on t-fire'
+              summary_zh: 't-fire 偵測到死鎖'
+              platform_summary: '[] t-fire: deadlocks detected — application-level lock contention'
+              platform_summary_zh: '[] t-fire：偵測到死鎖 — 應用層鎖競爭'
+              description: '10 deadlocks in the last 5 minutes'
+              description_zh: '過去 5 分鐘 10 次死鎖'
+              runbook_url: ''
+              owner: ''
+              tier: ''
+
+  - interval: 1m
+    name: PostgreSQLHighRollbackRatio
+    input_series:
+      - series: 'pg_stat_database_xact_rollback{datname="app", tenant="t-fire", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'pg_stat_database_xact_rollback{datname="app", tenant="t-safe", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'pg_stat_database_xact_rollback{datname="app", tenant="t-unset", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'pg_stat_database_xact_rollback{datname="app", tenant="t-mute", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'pg_stat_database_xact_commit{datname="app", tenant="t-fire", da_cluster="c1"}'
+        values: '0+480x40'
+      - series: 'pg_stat_database_xact_commit{datname="app", tenant="t-safe", da_cluster="c1"}'
+        values: '0+480x40'
+      - series: 'pg_stat_database_xact_commit{datname="app", tenant="t-unset", da_cluster="c1"}'
+        values: '0+480x40'
+      - series: 'pg_stat_database_xact_commit{datname="app", tenant="t-mute", da_cluster="c1"}'
+        values: '0+480x40'
+      - series: 'user_threshold{tenant="t-fire", component="pg", metric="rollback_ratio", severity="warning"}'
+        values: '0.05x40'
+      - series: 'user_threshold{tenant="t-safe", component="pg", metric="rollback_ratio", severity="warning"}'
+        values: '0.3x40'
+      - series: 'user_threshold{tenant="t-mute", component="pg", metric="rollback_ratio", severity="warning"}'
+        values: '0.05x40'
+      - series: 'user_state_filter{filter="maintenance", tenant="t-mute"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PostgreSQLHighRollbackRatio
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: PostgreSQLHighRollbackRatio
+        exp_alerts:
+          - exp_labels:
+              da_cluster: 'c1'
+              severity: 'warning'
+              maintenance: 'mute'
+              alert_source: 'tenant'
+              tenant: 't-fire'
+            exp_annotations:
+              summary: 'High rollback ratio on t-fire'
+              summary_zh: 't-fire 回滾比率過高'
+              platform_summary: '[] t-fire: high rollback ratio — application error pattern'
+              platform_summary_zh: '[] t-fire：回滾比率過高 — 應用程式錯誤樣式'
+              description: '20% of transactions are rollbacks'
+              description_zh: '20% 的交易已回滾'
+              runbook_url: ''
+              owner: ''
+              tier: ''
+
+  - interval: 1m
+    name: RedisLowHitRatio
+    input_series:
+      - series: 'redis_keyspace_hits_total{tenant="t-fire", da_cluster="c1"}'
+        values: '0+480x40'
+      - series: 'redis_keyspace_hits_total{tenant="t-safe", da_cluster="c1"}'
+        values: '0+480x40'
+      - series: 'redis_keyspace_hits_total{tenant="t-unset", da_cluster="c1"}'
+        values: '0+480x40'
+      - series: 'redis_keyspace_hits_total{tenant="t-mute", da_cluster="c1"}'
+        values: '0+480x40'
+      - series: 'redis_keyspace_misses_total{tenant="t-fire", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'redis_keyspace_misses_total{tenant="t-safe", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'redis_keyspace_misses_total{tenant="t-unset", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'redis_keyspace_misses_total{tenant="t-mute", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'user_threshold{tenant="t-fire", component="redis", metric="hit_ratio", severity="warning"}'
+        values: '0.9x40'
+      - series: 'user_threshold{tenant="t-safe", component="redis", metric="hit_ratio", severity="warning"}'
+        values: '0.7x40'
+      - series: 'user_threshold{tenant="t-mute", component="redis", metric="hit_ratio", severity="warning"}'
+        values: '0.9x40'
+      - series: 'user_state_filter{filter="maintenance", tenant="t-mute"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: RedisLowHitRatio
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: RedisLowHitRatio
+        exp_alerts:
+          - exp_labels:
+              da_cluster: 'c1'
+              severity: 'warning'
+              maintenance: 'mute'
+              alert_source: 'tenant'
+              tenant: 't-fire'
+            exp_annotations:
+              summary: 'Redis low hit ratio on t-fire'
+              summary_zh: 't-fire 的 Redis 快取命中率過低'
+              platform_summary: '[] t-fire: low cache hit ratio — cache strategy review'
+              platform_summary_zh: '[] t-fire: 快取命中率過低 — 請檢查快取策略'
+              description: 'Hit ratio: 0.80 — check cache strategy'
+              description_zh: '命中率: 0.80 — 請檢查快取策略'
+              runbook_url: ''
+              owner: ''
+              tier: ''
+
+  - interval: 1m
+    name: ClickHouseHighFailedQueryRate
+    input_series:
+      - series: 'ClickHouseProfileEvents_FailedQuery{tenant="t-fire", da_cluster="c1"}'
+        values: '0+1200x40'
+      - series: 'ClickHouseProfileEvents_FailedQuery{tenant="t-safe", da_cluster="c1"}'
+        values: '0+1200x40'
+      - series: 'ClickHouseProfileEvents_FailedQuery{tenant="t-unset", da_cluster="c1"}'
+        values: '0+1200x40'
+      - series: 'ClickHouseProfileEvents_FailedQuery{tenant="t-mute", da_cluster="c1"}'
+        values: '0+1200x40'
+      - series: 'user_threshold{tenant="t-fire", component="clickhouse", metric="failed_queries_rate", severity="warning"}'
+        values: '10x40'
+      - series: 'user_threshold{tenant="t-safe", component="clickhouse", metric="failed_queries_rate", severity="warning"}'
+        values: '30x40'
+      - series: 'user_threshold{tenant="t-mute", component="clickhouse", metric="failed_queries_rate", severity="warning"}'
+        values: '10x40'
+      - series: 'user_state_filter{filter="maintenance", tenant="t-mute"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ClickHouseHighFailedQueryRate
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ClickHouseHighFailedQueryRate
+        exp_alerts:
+          - exp_labels:
+              da_cluster: 'c1'
+              severity: 'warning'
+              maintenance: 'mute'
+              alert_source: 'tenant'
+              tenant: 't-fire'
+            exp_annotations:
+              summary: 'ClickHouse failed query rate high on t-fire'
+              summary_zh: 't-fire 的 ClickHouse 查詢失敗率過高'
+              description: 'Failed query rate: 20.0 queries/sec'
+              description_zh: '查詢失敗率：20.0 次查詢/秒'
+              runbook_url: ''
+              owner: ''
+              tier: ''
+
+  - interval: 1m
+    name: DB2HighSortOverflow
+    input_series:
+      - series: 'db2_sort_overflows_total{tenant="t-fire", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'db2_sort_overflows_total{tenant="t-safe", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'db2_sort_overflows_total{tenant="t-unset", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'db2_sort_overflows_total{tenant="t-mute", da_cluster="c1"}'
+        values: '0+120x40'
+      - series: 'db2_sorts_total{tenant="t-fire", da_cluster="c1"}'
+        values: '0+600x40'
+      - series: 'db2_sorts_total{tenant="t-safe", da_cluster="c1"}'
+        values: '0+600x40'
+      - series: 'db2_sorts_total{tenant="t-unset", da_cluster="c1"}'
+        values: '0+600x40'
+      - series: 'db2_sorts_total{tenant="t-mute", da_cluster="c1"}'
+        values: '0+600x40'
+      - series: 'user_threshold{tenant="t-fire", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x40'
+      - series: 'user_threshold{tenant="t-safe", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.3x40'
+      - series: 'user_threshold{tenant="t-mute", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x40'
+      - series: 'user_state_filter{filter="maintenance", tenant="t-mute"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: DB2HighSortOverflow
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: DB2HighSortOverflow
+        exp_alerts:
+          - exp_labels:
+              da_cluster: 'c1'
+              severity: 'warning'
+              maintenance: 'mute'
+              alert_source: 'tenant'
+              tenant: 't-fire'
+            exp_annotations:
+              summary: 'DB2 high sort overflow ratio on t-fire'
+              summary_zh: 't-fire 上 DB2 sort overflow 比率過高'
+              platform_summary: '[] t-fire: DB2 sort overflow ratio high — SORTHEAP tuning review'
+              platform_summary_zh: '[] t-fire：DB2 sort overflow 比率過高 — SORTHEAP 調優審查'
+              description: 'Sort overflow ratio: 0.20 — consider increasing SORTHEAP'
+              description_zh: 'Sort overflow 比率：0.20 — 考慮增加 SORTHEAP'
+              runbook_url: ''
+              owner: ''
+              tier: ''

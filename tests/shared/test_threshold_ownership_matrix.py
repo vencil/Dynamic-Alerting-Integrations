@@ -9,7 +9,7 @@ tenant-b 是對照組：永遠在根目錄自己的檔寫 `mysql_connection_usag
 期望值同時由 oracle 推出、也寫死，避免兩邊一起錯。
 
 Prometheus 以 stub 取代：每條觀測序列回 2000 個 40.0（現值 60 → 建議 40，#2964）。跑的是
-真的 `threshold_govern.run()`；它只讀（ADR-027 §4 移除了經 tenant-api 的寫入路徑），所以
+真的 `threshold_govern.run()`；它只讀（ADR-305 §4 移除了經 tenant-api 的寫入路徑），所以
 這裡驗的是計畫：只含租戶自有的 key，並指出要改的租戶檔。
 
 da-guard 由 conftest 的 session fixture 以 `go build` 建出；建不起來就 fail、不 skip。

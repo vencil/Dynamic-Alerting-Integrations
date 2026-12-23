@@ -427,7 +427,7 @@ def format_duration(seconds: int) -> str:
 
 def routing_disabled(value: Any) -> bool:
     """Whether a tenant's `_routing` string switches its routing off, as the
-    route generator — routing's one judge (ADR-036 §9) — reads it:
+    route generator — routing's one judge (ADR-203 §9) — reads it:
     Python ``str.strip()`` (U+001C–U+001F are white space here) then
     ``lower()``, so ``"\x1coff"`` disables and ``"d\u0130sable"`` does not.
     Pinned by tests/shared/routing_policy_parity_matrix.json. ⛔ Not a
@@ -533,7 +533,7 @@ def threshold_number_text(value: float) -> str:
 
 
 def is_valid_tenant_id(tenant: Any) -> bool:
-    """Whether *tenant* is a valid tenant id (ADR-035; #2341 R8).
+    """Whether *tenant* is a valid tenant id (ADR-202; #2341 R8).
 
     The rule is ``tenant_id_rule()`` — tenant-config.schema.json
     ``definitions.tenantId``, a DNS-1123 label — matched with ``fullmatch``.
@@ -1293,7 +1293,7 @@ _TENANT_ID_RULE: Optional[tuple[re.Pattern[str], str]] = None
 
 
 def tenant_id_rule() -> tuple[re.Pattern[str], str]:
-    """``(compiled pattern, description)`` of the tenant-id rule (ADR-035).
+    """``(compiled pattern, description)`` of the tenant-id rule (ADR-202).
 
     Read from tenant-config.schema.json ``definitions.tenantId``, the one
     authored copy; Go and the portal read copies generated from it by
@@ -1441,7 +1441,7 @@ def yaml_bool_literals() -> dict[str, bool]:
     plain scalars PyYAML reads as booleans. ⛔ #2906: no reader of the
     routing plane takes any of them as a STRING — the route generator reads
     yaml.v3 (an unquoted ``yes`` is the string "yes") and judges a boolean
-    field by type alone (ADR-036 §2, ``is_bool_or_unset``), and the schema's
+    field by type alone (ADR-203 §2, ``is_bool_or_unset``), and the schema's
     ``definitions.yamlBool`` is boolean or null only, so this is no longer a
     schema list. What still uses the table: the YAML 1.1 boolean-word
     warning — ``_lib_io.find_yaml11_bool_words`` takes its words from
@@ -1454,7 +1454,7 @@ def yaml_bool_literals() -> dict[str, bool]:
 
 def is_bool_or_unset(value: Any) -> bool:
     """#2906: what a boolean field of the route generator accepts — a
-    boolean, or null (unset). Judged by type alone (ADR-036 §2): a string is
+    boolean, or null (unset). Judged by type alone (ADR-203 §2): a string is
     refused whatever it says, ``"true"`` / ``"yes"`` included. An unquoted
     ``yes`` is a boolean only because PyYAML (YAML 1.1) built one."""
     return value is None or isinstance(value, bool)
@@ -1718,7 +1718,7 @@ def shown_file(path: Any) -> "str | None":
     ``%q``: one line, every byte that is not printable UTF-8, newline and
     control characters included, written as ``\\xff`` / ``\\n`` / ``\\x1b``);
     ``parse_tree_failure_exit`` — the exit of every tool that reads the
-    tree — repeats that line, runs of whitespace folded to one space. ADR-036 step 9
+    tree — repeats that line, runs of whitespace folded to one space. ADR-203 step 9
     requires every tool to name that file escaped: the operator must know
     which entry to rename, and a stand-in cannot be traced back to a name
     whose bytes are not text. Pinned, and kept to that one cell, by
@@ -1971,7 +1971,7 @@ def receiver_optional_problem(rtype: str, receiver: dict[str, Any]) -> Optional[
       email ``require_tls``) must be a boolean or null (unset) —
       ``send_resolved: maybe`` makes Alertmanager refuse the whole config,
       and since #2906 a string is refused whatever it says (``"yes"``,
-      ``"true"``): the generator judges by type (ADR-036 §2). The route
+      ``"true"``): the generator judges by type (ADR-203 §2). The route
       generator refuses the whole tree on these before any receiver is
       built (``receiver_bool_problems``); this check stays for the callers
       that build a receiver directly;

@@ -312,7 +312,7 @@ class TestAssemble:
 
 
 class TestAssembleWritesThroughDaGuard:
-    """#3206（ADR-036 §2：只有 Go 寫 conf.d）：`assemble()` 把 file_map 做成一批
+    """#3206（ADR-203 §2：只有 Go 寫 conf.d）：`assemble()` 把 file_map 做成一批
     `copy` 交給 `da-guard write`，整批一次判定、全部通過才寫；`--check` 問同一批的
     dry run。"""
 

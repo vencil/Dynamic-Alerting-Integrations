@@ -1,6 +1,6 @@
 package rbac
 
-// Groups-slice evaluation signatures — TEST-ONLY (ADR-027 §7).
+// Groups-slice evaluation signatures — TEST-ONLY (ADR-305 §7).
 //
 // Production decisions take a *VerifiedPrincipal. Keeping the groups-slice
 // names in an _test.go file makes any production call of that shape — from

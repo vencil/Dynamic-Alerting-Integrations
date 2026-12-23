@@ -11,7 +11,7 @@ extraEnv:
 extraEnvFrom:
   - configMapRef:
       name: pss-gate
-# ADR-042: the conf.d shards the Deployment and the CronJob mount.
+# ADR-207: the conf.d shards the Deployment and the CronJob mount.
 thresholdConfig:
   configMaps:
     - pss-gate-threshold-config-a

@@ -1,4 +1,4 @@
-"""validate-config `routes` 列上的共用鍵判決（ADR-038）：沒有任何讀取端讀的鍵。
+"""validate-config `routes` 列上的共用鍵判決（ADR-205）：沒有任何讀取端讀的鍵。
 
 判決來自共用判決（`da-guard key-verdict`，經 `_lib_key_verdict` 讀），由
 `generate-routes --validate` 報出；`routes` 列就是那支指令（#3788），所以判決的每一行、
@@ -129,10 +129,10 @@ def test_a_profile_key_is_judged_from_the_profile_layer_bound_or_not(tmp_path, t
 
 
 def test_a_tree_with_no_root_platform_file_is_judged(tmp_path):
-    """#3832 (ADR-038 §7): a tree with no root platform file is
+    """#3832 (ADR-205 §7): a tree with no root platform file is
     judged as any other; a threshold key no layer declares is unread and
     fails the row. A typo and a key the platform does not declare read the
-    same (ADR-038's known limits), so the one advice names both fixes and
+    same (ADR-205's known limits), so the one advice names both fixes and
     advises removal only when it is neither."""
     r = vc.check_routes(_tree(tmp_path, {"ta.yaml": "tenants:\n  ta:\n    mysql_conections: 70\n"}))
     assert r["status"] == vc.FAIL and not r["caller_error"]
@@ -174,7 +174,7 @@ def test_a_key_finding_next_to_a_routing_one_gets_both_pieces_of_advice(tmp_path
 
 def test_a_tree_with_only_routing_is_no_undecidable_failure(tmp_path):
     """No root platform file but no threshold key either: nothing the
-    verdict could not judge, so nothing fails (ADR-038 §7)."""
+    verdict could not judge, so nothing fails (ADR-205 §7)."""
     r = vc.check_routes(_tree(tmp_path, {
         "ta.yaml": "tenants:\n  ta:\n    _routing: {receiver: {type: webhook, url: \"https://x.example\"}}\n"}))
     assert r["status"] != vc.FAIL, r
@@ -242,7 +242,7 @@ def test_a_rule_naming_a_profile_key_no_tenant_gets_does_not_count(tmp_path):
 
 
 def test_the_exporters_key_checks_are_printed_from_their_fields(tmp_path):
-    """ADR-038 §11: a `version` label that fails the exporter's check and a retired
+    """ADR-205 §11: a `version` label that fails the exporter's check and a retired
     spelling are the exporter's own checks (da-guard served-values'
     key_checks); this tool judges no key name itself. #3703: the line names
     the metric and the key's stand-in, never the key as written."""

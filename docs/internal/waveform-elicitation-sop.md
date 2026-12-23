@@ -1,5 +1,5 @@
 ---
-title: "Fault-Waveform 擷取與轉譯 SOP（ADR-030 決策層驗證）"
+title: "Fault-Waveform 擷取與轉譯 SOP（ADR-109 決策層驗證）"
 tags: [internal, sop, migration, validation, rule-packs]
 audience: [platform-engineer, maintainers]
 version: v2.9.0
@@ -8,11 +8,11 @@ lang: zh
 
 # Fault-Waveform 擷取與轉譯 SOP
 
-[ADR-030](../adr/030-decision-layer-migration-validation.md) 決策層遷移驗證（製造 oracle）PR-1 的操作手冊：如何從領域專家（SME）擷取故障簽章、轉譯成 waveform pack、通過盲寫治理三閘、物化成注入素材。工具本體為 `scripts/tools/dx/waveform_compile.py`（單工具三模式：`--check` / `--render-readback` / `--compile`），spec 為 `docs/schemas/waveform-pack.schema.json`，SME 填空範本（即 R2-5 問卷本體）為 `scripts/tools/dx/waveform_pack_template.yaml`。
+[ADR-109](../adr/109-fault-injection-validation-of-alert-rules.md) 決策層遷移驗證（製造 oracle）PR-1 的操作手冊：如何從領域專家（SME）擷取故障簽章、轉譯成 waveform pack、通過盲寫治理三閘、物化成注入素材。工具本體為 `scripts/tools/dx/waveform_compile.py`（單工具三模式：`--check` / `--render-readback` / `--compile`），spec 為 `docs/schemas/waveform-pack.schema.json`，SME 填空範本（即 R2-5 問卷本體）為 `scripts/tools/dx/waveform_pack_template.yaml`。
 
 ## 為什麼要這套流程（30 秒版）
 
-遷移驗證的 ground truth 用「製造」不用「觀測」（ADR-030 §對照答案用製造的）：對新 VM 規則集注入已知故障的 metric 波形、看接不接得住。這件事最大的失效模式是**同義反覆**——如果波形是從規則閾值反推出來的，「規則踩了自己造的閾值波形」對「接不接得住真故障」零資訊。本 SOP 的全部治理設計都在防這一條。
+遷移驗證的 ground truth 用「製造」不用「觀測」（ADR-109 §對照答案用製造的）：對新 VM 規則集注入已知故障的 metric 波形、看接不接得住。這件事最大的失效模式是**同義反覆**——如果波形是從規則閾值反推出來的，「規則踩了自己造的閾值波形」對「接不接得住真故障」零資訊。本 SOP 的全部治理設計都在防這一條。
 
 ## SME 擷取：雙軌
 
@@ -39,7 +39,7 @@ lang: zh
 ## 波形包資料治理
 
 - **Engagement 波形包不進 repo**。SME 擷取的真實故障簽章屬 engagement 資料；工具吃外部路徑（`waveform_compile.py --check /path/to/pack.yaml`），repo 只收工具、schema、範本與 self-test seed。
-- **Seed 治理**：`source: self-test-seed` 的 pack（`tests/dx/fixtures/waveform/`）只供工具自測——編譯器對它 exit 1，除非帶 `--allow-selftest`；報告器（PR-3）強制把它排除出 catch-rate 分子分母；seed 一律用 `selftest_*` 假 metric 名，不得與任何 rule-pack metric 重名。
+- **Seed 治理**：`source: self-test-seed` 的 pack（`tests/dx/fixtures/waveform/`）只供工具自測——編譯器對它 exit 1，除非帶 `--allow-selftest`。計分的 `waveform_score.py` 不看 `source`，所以用 `--allow-selftest` 編出來的產物不要拿去計分；seed 一律用 `selftest_*` 假 metric 名，不得與任何 rule-pack metric 重名。
 - **source enum 是反循環的一部分**：real-incident / vendor-doc / expert-experience 三值記錄簽章的真實根據；沒有「從規則推導」這個選項是刻意的。
 
 ## 判定權威與兩物化

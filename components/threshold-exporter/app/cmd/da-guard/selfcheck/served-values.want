@@ -34,6 +34,7 @@
         "_partition_owners": [],
         "_severity_dedup": "enable",
         "_silent_mode": [],
+        "blackbox_cert_expiry_days": 14,
         "container_cpu": 80,
         "container_cpu_throttle": 25,
         "container_memory": 85,
@@ -50,9 +51,12 @@
         "oracle_tablespace_used_percent": 85,
         "pg_connections": 80,
         "pg_replication_lag": 30,
-        "rabbitmq_node_mem_percent": 90
+        "quota_usage_percent": 90,
+        "rabbitmq_node_mem_percent": 90,
+        "volume_usage_percent": 85
       },
       "severities": {
+        "blackbox_cert_expiry_days": "warning",
         "container_cpu": "warning",
         "container_cpu_throttle": "warning",
         "container_memory": "warning",
@@ -69,9 +73,26 @@
         "oracle_tablespace_used_percent": "warning",
         "pg_connections": "warning",
         "pg_replication_lag": "warning",
-        "rabbitmq_node_mem_percent": "warning"
+        "quota_usage_percent": "warning",
+        "rabbitmq_node_mem_percent": "warning",
+        "volume_usage_percent": "warning"
       },
       "series": {
+        "blackbox_cert_expiry_days": [
+          {
+            "name": "user_threshold",
+            "labels": {
+              "component": "blackbox",
+              "metric": "cert_expiry_days",
+              "severity": "warning",
+              "tenant": "t1"
+            },
+            "metric_key": "blackbox_cert_expiry_days",
+            "legacy_twin": false,
+            "dimensions": {},
+            "dimensions_regex": {}
+          }
+        ],
         "container_cpu": [
           {
             "name": "user_threshold",
@@ -312,6 +333,21 @@
             "dimensions_regex": {}
           }
         ],
+        "quota_usage_percent": [
+          {
+            "name": "user_threshold",
+            "labels": {
+              "component": "quota",
+              "metric": "usage_percent",
+              "severity": "warning",
+              "tenant": "t1"
+            },
+            "metric_key": "quota_usage_percent",
+            "legacy_twin": false,
+            "dimensions": {},
+            "dimensions_regex": {}
+          }
+        ],
         "rabbitmq_node_mem_percent": [
           {
             "name": "user_threshold",
@@ -322,6 +358,21 @@
               "tenant": "t1"
             },
             "metric_key": "rabbitmq_node_mem_percent",
+            "legacy_twin": false,
+            "dimensions": {},
+            "dimensions_regex": {}
+          }
+        ],
+        "volume_usage_percent": [
+          {
+            "name": "user_threshold",
+            "labels": {
+              "component": "volume",
+              "metric": "usage_percent",
+              "severity": "warning",
+              "tenant": "t1"
+            },
+            "metric_key": "volume_usage_percent",
             "legacy_twin": false,
             "dimensions": {},
             "dimensions_regex": {}

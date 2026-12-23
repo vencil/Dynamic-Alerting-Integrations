@@ -1,6 +1,6 @@
 package main
 
-// config_parse_refused_test.go — ADR-036 step 6: the exporter does not
+// config_parse_refused_test.go — ADR-203 step 6: the exporter does not
 // serve a conf.d file `da-guard parse-tree` refuses, and says so with the
 // kind: da_config_parse_failure_total as for any parse failure, plus
 // da_config_parse_refused_total{file_basename,kind}, and the kind in the
@@ -18,7 +18,7 @@ import (
 	promtest "github.com/prometheus/client_golang/prometheus/testutil"
 )
 
-// parseRefusedShapes: the nine shapes ADR-036 measured (seven the exporter
+// parseRefusedShapes: the nine shapes ADR-203 measured (seven the exporter
 // read before step 6, two it already refused) and a control (kind "").
 var parseRefusedShapes = []struct{ name, extra, kind string }{
 	{"multiple documents", "---\nx: 1\n", "multiple_documents"},

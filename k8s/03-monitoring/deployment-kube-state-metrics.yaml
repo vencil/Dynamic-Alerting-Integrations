@@ -96,12 +96,12 @@ spec:
       containers:
         - name: kube-state-metrics
           image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
-          # ADR-024 version-aware threshold HARD PREREQUISITE: by default KSM emits
+          # ADR-102 §3 version-aware threshold HARD PREREQUISITE: by default KSM emits
           # ZERO pod-label series for `kube_pod_labels` (only HELP, no samples), so
-          # the rule pack's (0a) version-injection join matches nothing and EVERY
-          # pod silently falls back to version="default" — the feature is inert.
+          # the rule pack takes every pod as having no version and version-specific
+          # thresholds never apply (plain thresholds still do).
           # The allowlist below makes KSM expose `app.kubernetes.io/version` as
-          # `label_app_kubernetes_io_version`, which (0a) relabels into `version`.
+          # `label_app_kubernetes_io_version`, which the join relabels into `version`.
           # Proven on a real kind cluster (tests/manual/rulepack-e2e/); promtool's synthetic
           # kube_pod_labels CANNOT catch this — only a real KSM does.
           args:

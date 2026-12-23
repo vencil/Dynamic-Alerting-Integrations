@@ -1,4 +1,4 @@
-"""A file outside conf.d, read the way its consumer reads it (ADR-036 §12, #3206).
+"""A file outside conf.d, read the way its consumer reads it (ADR-203 §12, #3206).
 
 The Python tools do not read these files with PyYAML: PyYAML's reading is
 YAML 1.1 as PyYAML implements it, which is neither kubectl's nor
@@ -242,7 +242,7 @@ class InputRefused(ConsumerReadError):
 #: whose ``answer`` is ``"refused"``. ``da-read prometheus-rules`` prints it
 #: beside its ``files``; every other reading prints it alone, exactly (see
 #: ``_refusal``). ``answer`` is a constant, never text of the input
-#: (ADR-036, #3703); ``files[].problem.message`` beside it is the loader's
+#: (ADR-203, #3703); ``files[].problem.message`` beside it is the loader's
 #: own text, as it always was. The Go side's
 #: copies (``answerRefused`` in components/da-read/main.go and
 #: cmd/da-crdecode/main.go) are held to these by
@@ -441,7 +441,7 @@ def _unopenable(path: str) -> "str | None":
     """None when *path* is a regular file (a symlink to one included) that
     opens and its bytes read to the end; else ``CANNOT_OPEN`` and the
     system's reason (``os.strerror``), or ``NOT_REGULAR`` — no other text
-    (ADR-036: no text of the input).
+    (ADR-203: no text of the input).
 
     ⛔ Judged and opened by ``_lib_paths.open_regular``: anything but a
     regular file is refused unopened — a FIFO would block the open until a
@@ -820,7 +820,7 @@ LABEL_ALIASES: "dict[str, tuple[str, ...]]" = {"tenant": ("namespace",)}
 
 #: The labels a ``label_replace`` may copy into the label whole and still keep
 #: it (``promql_label_flow``): ``LABEL_ALIASES`` plus `partition_tenant`
-#: (ADR-040), the tenant an owner's `_partition_owners` hands a partition to.
+#: (ADR-110), the tenant an owner's `_partition_owners` hands a partition to.
 #: The exporter serves it only as a tenant id some conf.d file declares
 #: (pkg/config partition_owners.go). What da-read trusts of it is decided in
 #: da-read alone (promql_label_flow.go ``partitionTenantLabel``): only a

@@ -289,10 +289,7 @@ def _test_exists(ref: str) -> bool:
 
 def _url_lib():
     """``_lib_validation`` — the URL judgement and its ``type=`` mark."""
-    try:
-        import _lib_validation
-    finally:
-        del sys.path[0]
+    import _lib_validation
     return _lib_validation
 
 
@@ -1051,10 +1048,7 @@ def test_url_problem_is_the_one_judgement():
         assert lib.url_problem(good) is None, good
     for bad in UNUSABLE_URLS + ("", "http://h:99999", "file:///etc/passwd"):
         assert lib.url_problem(bad), bad
-    try:
-        import _lib_prometheus
-    finally:
-        del sys.path[0]
+    import _lib_prometheus
     # _validate_url_scheme keeps its Optional[str] contract over the same judgement
     for value in ("http://localhost:9090",) + UNUSABLE_URLS:
         assert _lib_prometheus._validate_url_scheme(value) == lib.url_problem(value), value

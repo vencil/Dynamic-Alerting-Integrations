@@ -5,7 +5,7 @@ lang: en
 ---
 
 // Design token notes:
-//   * ADR-015: no Tailwind `dark:` variants; the `[data-theme="dark"]`
+//   * ADR-500: no Tailwind `dark:` variants; the `[data-theme="dark"]`
 //     attribute + design-tokens.css swap `--da-color-*` automatically.
 import React, { useState, useMemo } from 'react';
 import { useWizard } from './_common/hooks/useWizard.js';

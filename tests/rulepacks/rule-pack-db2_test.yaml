@@ -378,6 +378,16 @@ tests:
       #     - recent RATE ratio = 8/100 = 0.08                → ABOVE 0.05 (post-fix)
       #     That gap IS the bug: a real recent episode diluted by lifetime history.
       #   * db-d keeps the below-threshold contrast at rate 2/100 = 0.02.
+      - series: 'user_threshold{tenant="db-a", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x400'
+      - series: 'user_threshold{tenant="db-b", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x400'
+      - series: 'user_threshold{tenant="db-c", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x400'
+      - series: 'user_threshold{tenant="db-d", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x400'
+      - series: 'user_threshold{tenant="db-e", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x400'
       - series: 'db2_sort_overflows_total{tenant="db-a"}'
         values: '1000+8x48'
       - series: 'db2_sort_overflows_total{tenant="db-b"}'
@@ -677,7 +687,7 @@ tests:
         # db-c/db-e (maintenance, with / without metadata), db-d (0.2 < 1.0) and
         # db-f (DORMANT — breaching + metadata but no user_threshold) produce NO alert.
 
-      # ── DB2HighSortOverflow (for: 10m, hardcoded ratio > 0.05) ──
+      # ── DB2HighSortOverflow (for: 10m, ratio > db2_sort_overflow_ratio) ──
       - eval_time: 6m
         alertname: DB2HighSortOverflow
         exp_alerts: []
@@ -731,6 +741,12 @@ tests:
       # it — ~4.6m on Prometheus (window-extrapolated), from the start on
       # MetricsQL (actual data span) — and for: 10m ends ~14.6m vs ~10.25m. 16m is
       # past both, so the two engines agree; x96 (24m) keeps the series fresh there.
+      - series: 'user_threshold{tenant="db-g", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x400'
+      - series: 'user_threshold{tenant="db-h", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x400'
+      - series: 'user_threshold{tenant="db-i", component="db2", metric="sort_overflow_ratio", severity="warning"}'
+        values: '0.05x400'
       - series: 'db2_sort_overflows_total{tenant="db-g"}'
         values: '0+0.05x96'
       - series: 'db2_sorts_total{tenant="db-g"}'

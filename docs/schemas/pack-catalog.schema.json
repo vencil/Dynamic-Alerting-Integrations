@@ -3,7 +3,7 @@
   "$id": "https://github.com/vencil/Dynamic-Alerting-Integrations/docs/schemas/pack-catalog.schema.json",
   "title": "Rule-pack catalog — the human face of every shipped rule pack",
   "version": "v2.9.0",
-  "description": "Shape contract for rule-packs/pack-catalog.yaml: per shipped rule pack its display label, category, short exporter name, whether it is required or on by default for a new tenant, the packs it suggests alongside, its alert-name prefix and the job names its exporter is recognised by. The order of `packs` is the order every surface lists packs in. Validated by scripts/tools/lint/check_threshold_registry.py (pre-commit + CI); scripts/tools/_lib_pack_catalog.py is its reader.",
+  "description": "Shape contract for rule-packs/pack-catalog.yaml: per shipped rule pack its display label, category, short exporter name, exporter documentation links, whether it is required or on by default for a new tenant, the packs it suggests alongside, its alert-name prefix and the job names its exporter is recognised by. The order of `packs` is the order every surface lists packs in. Validated by scripts/tools/lint/check_threshold_registry.py (pre-commit + CI); scripts/tools/_lib_pack_catalog.py is its reader.",
   "$comment": "Cross-entry constraints JSON Schema cannot express — every category names a declared category, every suggests entry names another catalog pack, suggests and suggest_reason come together, a required pack is not also default_on, no job name in two packs' job_names — are enforced by _lib_pack_catalog.parse_pack_catalog. Which packs the catalog holds (exactly the shipped rule-pack files less the compiled ones, a superset of the threshold registry's packs, every platform pack required), an alert_prefix on every pack with an unset-notice key and job_names only on packs with registry presence are enforced by check_threshold_registry.py.",
   "type": "object",
   "additionalProperties": false,
@@ -47,6 +47,13 @@
             "label": { "type": "string", "minLength": 1, "description": "The pack's display name, shared by every surface." },
             "category": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "A key of `categories`." },
             "exporter_short": { "type": "string", "minLength": 1, "description": "Short exporter name for tables and the portal. The threshold registry's packs.<pack>.exporter is the full name." },
+            "exporter_docs": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": { "minLength": 1 },
+              "additionalProperties": { "type": "string", "pattern": "^https://" },
+              "description": "Exporter name -> its documentation, for the table in rule-packs/README.md. Written on every pack but those of threshold-exporter, the platform's own (_lib_pack_catalog.py)."
+            },
             "required": { "type": "boolean", "description": "Always deployed; a tenant cannot deselect it. Default false." },
             "default_on": { "type": "boolean", "description": "Selected by default for a new tenant. Default false." },
             "suggests": {

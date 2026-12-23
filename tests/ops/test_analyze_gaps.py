@@ -512,7 +512,7 @@ class TestWholeDay:
             assert "01:00-01:29 UTC" in p.stderr and "nothing is judged" in p.stderr, p.stderr
 
     def test_expires_is_judged_at_at_and_named(self, tmp_path, da_guard_env):
-        # The one input that follows --at (ADR-038): a time-boxed value holds
+        # The one input that follows --at (ADR-205): a time-boxed value holds
         # until its `expires:`, and the report says until when.
         tree = _tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  custom_queue_depth: 80\n",

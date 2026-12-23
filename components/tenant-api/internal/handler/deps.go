@@ -10,7 +10,7 @@ package handler
 //
 // Note on PRClient / PRTracker / WriteMode:
 //
-//	When tenant-api runs in `direct` write-back mode (ADR-009 default)
+//	When tenant-api runs in `direct` write-back mode (ADR-301 default)
 //	PRClient and PRTracker are nil. Every handler that branches on the
 //	write-back path asks d.prWritePath(), never WriteMode or the two
 //	fields directly.
@@ -35,17 +35,17 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// WriteMode represents the tenant-api write-back mode (ADR-009).
+// WriteMode represents the tenant-api write-back mode (ADR-301).
 // Lives here (not in tenant_put.go) because every handler that does
 // writes branches on it via Deps.
 type WriteMode string
 
 const (
-	// WriteModeDirect is the default commit-on-write mode (ADR-009).
+	// WriteModeDirect is the default commit-on-write mode (ADR-301).
 	WriteModeDirect WriteMode = "direct"
-	// WriteModePRGitHub creates a GitHub PR instead of committing directly (ADR-009).
+	// WriteModePRGitHub creates a GitHub PR instead of committing directly (ADR-301).
 	WriteModePRGitHub WriteMode = "pr-github"
-	// WriteModePRGitLab creates a GitLab MR instead of committing directly (ADR-009).
+	// WriteModePRGitLab creates a GitLab MR instead of committing directly (ADR-301).
 	WriteModePRGitLab WriteMode = "pr-gitlab"
 )
 
@@ -66,12 +66,12 @@ type Deps struct {
 	Writer *gitops.Writer
 
 	// RBAC enforces tenant-scoped permissions on every routed handler.
-	// An absent or empty rule set grants nothing (ADR-027 §7).
+	// An absent or empty rule set grants nothing (ADR-305 §7).
 	RBAC *rbac.Manager
 
 	// ClaimHeaders is the claim-name→headerName map read from
 	// the oauth2-proxy config (proxyconfig.Load), the SAME map the
-	// RBAC manager was constructed with (ADR-027 §7). Handlers that
+	// RBAC manager was constructed with (ADR-305 §7). Handlers that
 	// validate a candidate _rbac.yaml (rbac.ParseCandidateConfig) need it so
 	// the candidate is checked against the identity axes this deployment
 	// actually runs. nil — no claim axes declared — is a valid value and
@@ -80,7 +80,7 @@ type Deps struct {
 	ClaimHeaders map[string]string
 
 	// TenantOrg maps tenants to their organizations (_tenant_orgs.yaml,
-	// ADR-027 §7). Read on BOTH scope planes: by the list/search RBAC
+	// ADR-305 §7). Read on BOTH scope planes: by the list/search RBAC
 	// filter to feed the org-scope axis of ScopeAllowed (P4a), and by
 	// handler.OrgAllowed / RequireOrgWrite to feed AllowedInOrg on the
 	// write plane (P4b, incl. the federation handlers). Optional — nil when
@@ -101,12 +101,12 @@ type Deps struct {
 	Views *views.Manager
 
 	// RecipePreview asks the recipe-preview container of this pod for a
-	// would-fire verdict (ADR-027 §5). Optional — nil when
+	// would-fire verdict (ADR-305 §5). Optional — nil when
 	// --recipe-preview-socket is unset; the route then answers 503
 	// PREVIEW_NOT_CONFIGURED.
 	RecipePreview RecipePreviewer
 
-	// Federation signs tenant federation tokens (ADR-020 §Token).
+	// Federation signs tenant federation tokens (ADR-404 §Token).
 	// Optional — nil when no signing key is configured, in which case
 	// main.go leaves the /federation/tokens routes unregistered, so
 	// handlers reading it are never reached with a nil value.
@@ -121,7 +121,7 @@ type Deps struct {
 	FederationHistory *history.Recorder
 
 	// Accounts allocates monotonic per-tenant AccountIDs for log
-	// federation (ADR-021 / #609), persisted in the state store
+	// federation (ADR-405 / #609), persisted in the state store
 	// (ADR-300). Wired alongside
 	// Federation (same --federation-key gate) — it is only consulted when
 	// a logs-plane (capability=logs) token is requested, so it shares the
@@ -129,12 +129,12 @@ type Deps struct {
 	Accounts *account.Allocator
 
 	// FederationPolicy holds the platform federation whitelist
-	// (ADR-020 §隔離與治理的分界, `_federation_policy.yaml`). Always wired — the
+	// (ADR-404 §隔離與治理的分界, `_federation_policy.yaml`). Always wired — the
 	// 2-tier policy is independent of token signing.
 	FederationPolicy *fedpolicy.Manager
 
 	// AdmissionValidator runs the data-layer label-enrichment check
-	// when a metric is added to the federation whitelist (ADR-020
+	// when a metric is added to the federation whitelist (ADR-404
 	// §白名單收錄檢查). Optional — nil when --federation-prometheus-url is unset,
 	// in which case PutFederationPolicy skips admission and the
 	// whitelist edit is schema-checked only.
@@ -142,13 +142,13 @@ type Deps struct {
 
 	// MetricDiscoverer backs GET /tenants/{id}/metrics — the stateless
 	// metric-discovery catalog for the portal recipe-authoring UX
-	// (ADR-024 §3, #741). Optional — nil when --federation-prometheus-url
+	// (ADR-105 §3, #741). Optional — nil when --federation-prometheus-url
 	// is unset (shares the same Prometheus backend as AdmissionValidator),
 	// in which case DiscoverMetrics returns HTTP 503.
 	MetricDiscoverer *fedpolicy.MetricDiscoverer
 
 	// VersionProber backs GET /tenants/{id}/versions — whether the tenant's
-	// version-aware thresholds can take effect (ADR-024 §1–§2, #716).
+	// version-aware thresholds can take effect (ADR-102 §3, #716).
 	// Optional — nil when --federation-prometheus-url is unset (same
 	// backend as MetricDiscoverer), in which case TenantVersions returns
 	// HTTP 503.
@@ -164,9 +164,9 @@ type Deps struct {
 	PRTracker platform.Tracker
 
 	// WriteMode selects the write-back path:
-	//   direct      — commit-on-write (ADR-009)
-	//   pr-github   — GitHub PR (ADR-009)
-	//   pr-gitlab   — GitLab MR (ADR-009)
+	//   direct      — commit-on-write (ADR-301)
+	//   pr-github   — GitHub PR (ADR-301)
+	//   pr-gitlab   — GitLab MR (ADR-301)
 	WriteMode WriteMode
 
 	// SearchCache is the snapshot cache used by ListTenants and
@@ -193,7 +193,7 @@ type Deps struct {
 	MaxBodyBytes int64
 
 	// HumanSocketPath is the pod-internal Unix domain socket serving the human
-	// (oauth2-proxy) plane (ADR-027 §2, --human-socket). Empty when the human
+	// (oauth2-proxy) plane (ADR-305 §2, --human-socket). Empty when the human
 	// socket is disabled (the default). When set, Ready self-dials GET /health
 	// over it so a dead human listener surfaces as pod NotReady instead of a
 	// silent human-plane outage that the kubelet's TCP-only probe would miss.
@@ -224,7 +224,7 @@ type Deps struct {
 
 	// WriteTimeoutDur is the server's --write-timeout. An async batch has no
 	// request to take a deadline from, so it runs under this one, counted
-	// from when its task starts (#2903, ADR-036 §3: the generator is given
+	// from when its task starts (#2903, ADR-203 §3: the generator is given
 	// what is left of it). Read via d.WriteTimeout().
 	WriteTimeoutDur time.Duration
 }
@@ -260,7 +260,7 @@ type depsHooks struct {
 
 	// afterWriteGates, when not nil, runs in a direct-mode PUT or batch after
 	// the handler's gates passed and before the Writer is called — where a
-	// write queued ahead of it can still change the tree (ADR-027 §7,
+	// write queued ahead of it can still change the tree (ADR-305 §7,
 	// tree_judge.go).
 	afterWriteGates func()
 

@@ -13,7 +13,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/receiverspec"
 )
 
-// --- ADR-024 Version-Aware Threshold: dimensional `version` label guard ---
+// --- ADR-102 Version-Aware Threshold: dimensional `version` label guard ---
 //
 // versionLabelPattern is the baseline charset for a `version` dimensional
 // label value. It is INTENTIONALLY pilot-calibratable: real
@@ -49,7 +49,7 @@ type ResolveStats struct {
 	// gauge simply doesn't emit for them, mirroring the ConstMetric
 	// per-scrape pattern of da_custom_alert_parse_errors).
 	PerTenantDeprecatedKeys map[string]int
-	// ADR-031: raw slo_burn_rate objectives (percentage) carried out of resolve
+	// ADR-105 §11: raw slo_burn_rate objectives (percentage) carried out of resolve
 	// time for the user_slo_objective{tenant, recipe_id} gauge. One entry per
 	// valid slo declaration; objective:"disable" contributes none (data-plane
 	// opt-out, matching its absent user_threshold rows).
@@ -203,7 +203,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 	// da_custom_alert_parse_errors gauge (fail-loud — a bad declaration is
 	// dropped but never silent: the gauge surfaces it for an operational alert).
 	perTenantCustomAlertErrors := make(map[string]int, len(c.Tenants))
-	// ADR-031: slo_burn_rate objectives for the user_slo_objective gauge.
+	// ADR-105 §11: slo_burn_rate objectives for the user_slo_objective gauge.
 	var sloObjectives []ResolvedSloObjective
 	// per-tenant deprecated-spelling counts for the
 	// da_config_deprecated_keys gauge (only tenants with >=1 entry appear).
@@ -307,7 +307,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 		overflow := 0
 		if limit > 0 && count > limit {
 			overflow = count - limit
-			// Deterministic truncation (ADR-024 §Consequences: series-cap
+			// Deterministic truncation (ADR-102 §Consequences: series-cap
 			// truncation must be stable). The slice order above
 			// reflects Go map iteration over Defaults/overrides, which is
 			// randomized per process — so without sorting, an over-cap tenant
@@ -333,7 +333,7 @@ func (c *ThresholdConfig) resolveRows(now time.Time, keyed *[]KeyedThreshold, lo
 			*keyed = pairs.finish(*keyed, result[startIdx:])
 		}
 
-		// ADR-031: keep the user_slo_objective gauge aligned with the
+		// ADR-105 §11: keep the user_slo_objective gauge aligned with the
 		// truncated threshold rows. caObjs was collected BEFORE the
 		// cardinality cut above, so for an over-cap tenant an slo shape whose
 		// user_threshold rows were just truncated away would still publish
@@ -557,7 +557,7 @@ func criticalRowRead(key string, defaults map[string]float64) (base string, ok b
 // dimensionalRowRead is resolveDimensionalRows' entry test, for a tenant
 // key and a root `defaults:` one alike: a dimensional key, no `_` key,
 // every label of its selector declared under `dimensions:` for its
-// base (dimensionDeclared, ADR-038 §11).
+// base (dimensionDeclared, ADR-205 §11).
 func dimensionalRowRead(key string, dims map[string][]string) bool {
 	return strings.Contains(key, "{") && !baseRowsSkipKey(key) && dimensionDeclared(key, dims)
 }
@@ -813,7 +813,7 @@ func (c *ThresholdConfig) resolveDeclaredRows(tenant string, defaults map[string
 			continue
 		}
 		// resolveDimensionalRows owns dimensional keys: it serves one whose
-		// labels are declared for its base (dimensionDeclared, ADR-038 §11).
+		// labels are declared for its base (dimensionDeclared, ADR-205 §11).
 		if strings.Contains(metricKey, "{") {
 			continue
 		}
@@ -849,7 +849,7 @@ func (c *ThresholdConfig) resolveDeclaredRows(tenant string, defaults map[string
 			continue
 		}
 		// Any other leading underscore is a typo'd reserved key (the shared key
-		// verdict reads it as unregistered, ADR-038 §11) — a mistyped reserved
+		// verdict reads it as unregistered, ADR-205 §11) — a mistyped reserved
 		// name on the platform list (`_silence_mode`). parseMetricKey maps a
 		// leading-underscore key to component="default", so without this it would
 		// surface as user_threshold{component="default",metric="_silence_mode"}.
@@ -1067,7 +1067,7 @@ func (c *ThresholdConfig) resolveCriticalRows(tenant string, defaults map[string
 // its metric label. With that default to fall back to, a lapsed `expires:`
 // override of the key is treated as absent, as resolveBaseRows does.
 //
-// ADR-038 §11: a dimensional key — the tenant's or a root default —
+// ADR-205 §11: a dimensional key — the tenant's or a root default —
 // is served only when every label of its selector is declared under
 // `dimensions:` for its base (dimensionDeclared). Any other (a misspelt base,
 // a label no rule pack keeps) has no row and is not claimed, so it is
@@ -1110,7 +1110,7 @@ func (c *ThresholdConfig) resolveDimensionalRows(tenant string, defaults map[str
 	for key, sv := range overrides {
 		if !dimensionalRowRead(key, c.Dimensions) {
 			// Not dimensional, a `_` key, or a label `dimensions:`
-			// does not name (ADR-038 §11) — unconsumed.
+			// does not name (ADR-205 §11) — unconsumed.
 			continue
 		}
 		if rec != nil {
@@ -1191,7 +1191,7 @@ func (c *ThresholdConfig) appendDimensionalRow(rows []ResolvedThreshold, tenant,
 
 // truncationSortKey produces a deterministic ordering key for one tenant's
 // resolved thresholds, used to make the per-tenant cardinality-cap truncation
-// in Resolve stable across scrapes (ADR-024 §Consequences).
+// in Resolve stable across scrapes (ADR-102 §Consequences).
 //
 // Two-tier contract:
 //   - Tier "0" (sorts first → protected, kept under the cap): thresholds with
@@ -1766,7 +1766,7 @@ func tenantMetadataOf(tenant string, overrides map[string]ScheduledValue, logf f
 // ⛔ Whether any reader reads a key — an unknown or misspelt key, an
 // unregistered `_` key, a `_critical` or dimensional key whose base has no
 // platform value — is NOT judged here: that is the shared key verdict's
-// (ADR-038 §11; the readers' own report through da-guard). Only the checks on
+// (ADR-205 §11; the readers' own report through da-guard). Only the checks on
 // a key's VALUE and spelling are.
 //
 // Values repeats, one finding each, the Errors entries that are about a
@@ -1785,10 +1785,10 @@ type KeyValidation struct {
 	Notices []string       // advisory channel: #1231 deprecation notices, ratcheted reserved values; MUST never block a write
 	Values  []ValueFinding // the Errors entries about a reserved or threshold value, for Ratchet
 	// KeyChecks is, one record each, the Errors entries about a dimensional
-	// key's `version` label (ADR-024 §1) and the Notices about a retired
+	// key's `version` label (ADR-102 §1) and the Notices about a retired
 	// key spelling — each entry is its record's Message: the two key
 	// checks da-guard served-values hands the CI readers (key_checks), which
-	// no longer judge keys themselves (ADR-038 §11).
+	// no longer judge keys themselves (ADR-205 §11).
 	KeyChecks []KeyCheck
 }
 
@@ -1797,7 +1797,7 @@ type KeyValidation struct {
 // `expires:`, a `version` label, a reserved value the exporter ignores, an
 // unknown `_profile`); Notices lists non-blocking deprecation advisories.
 // Whether any reader reads a key is the shared key verdict's
-// (ADR-038 §11), not this function's.
+// (ADR-205 §11), not this function's.
 //
 // Alias handling mirrors the resolve boundary: each key is canonicalized
 // first (exact-match table, never prefix-match) and validated under its
@@ -1977,7 +1977,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 
 			// A `_` key the registry does not list, or lists as retired
 			// (`_namespaces`), is read in no layer; whether that refuses it
-			// is the shared key verdict's (ADR-038 §11: `unregistered`, or
+			// is the shared key verdict's (ADR-205 §11: `unregistered`, or
 			// `retired` with the registry's hint), and none of the value
 			// checks below applies to it — a retired key is no threshold to
 			// "write a finite number" into.
@@ -2051,7 +2051,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 			// The shape and the platform key it is judged against come
 			// from overrideKeyShape, which PlatformKeyFor (da-guard key-refs)
 			// shares, so "which metric does this key belong to" has one answer.
-			// ADR-038 §11: whether any reader reads the key — an unknown key, a
+			// ADR-205 §11: whether any reader reads the key — an unknown key, a
 			// `_routing` key the generator does not read, a `_critical` or
 			// dimensional key whose base has no platform value — is the shared
 			// key verdict's; only the value checks are judged here.
@@ -2113,7 +2113,7 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 				}
 			}
 
-			// A dimensional key's `version` label (ADR-024 §1) is a value
+			// A dimensional key's `version` label (ADR-102 §1) is a value
 			// check, judged whatever the base.
 			if shape == shapeDimensional {
 				_, customLabels, regexLabels := parseKeyWithLabels(canonKey)
@@ -2152,7 +2152,7 @@ const unknownProfileSentence = "references a profile that is not defined under t
 
 // validateVersionLabel enforces the rules on a dimensional `version` label
 // found in a tenant key: a documented charset, no reserved values (empty /
-// literal "default", reserved for the fallback by ADR-024 §1), and exact
+// literal "default", reserved for the fallback by ADR-102 §1), and exact
 // (non-regex) selectors. key is the key as written, canon its canonical
 // spelling, which custom / regex were parsed from. It returns one KeyCheck
 // per violation, whose Message rides KeyValidation.Errors; the actual
@@ -2160,7 +2160,7 @@ const unknownProfileSentence = "references a profile that is not defined under t
 // tenant-api write path — gitops/validate.go treats any Errors entry as
 // ErrValidation, so a bad version label is hard-rejected at the write
 // boundary — and (3) the CI readers, through da-guard's key_checks
-// (ADR-038 §11), which print the record's structured fields and Reason.
+// (ADR-205 §11), which print the record's structured fields and Reason.
 //
 // The Go side is intentionally observability-grade: the exporter logs these
 // at config load so operators see violations even if a tenant bypasses CI.

@@ -1,4 +1,4 @@
-"""test_e2e_routing_profile.py — E2E tests for ADR-007 routing profile pipeline.
+"""test_e2e_routing_profile.py — E2E tests for ADR-104 routing profile pipeline.
 
 End-to-end verification of:
   profile parse → four-layer merge → route generation → domain policy validation → violation

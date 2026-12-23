@@ -112,6 +112,25 @@ groups:
       - record: tenant:es_unassigned_shards:count
         expr: max by(tenant, da_cluster) (elasticsearch_cluster_health_unassigned_shards)
 
+      # Requests the pools clients use refused in the last 5 minutes, worst node
+      # and pool; `and X offset 5m` counts only series that existed 5 minutes ago,
+      # because MetricsQL reads a new series as rising from 0. bulk and index are
+      # the names before Elasticsearch 7.
+      - record: tenant:es_thread_pool_rejections:increase5m
+        expr: |
+          max by(tenant, da_cluster) (
+            increase(elasticsearch_thread_pool_rejected_count{type=~"write|bulk|index|search|get"}[5m])
+            and elasticsearch_thread_pool_rejected_count{type=~"write|bulk|index|search|get"} offset 5m
+          )
+
+      # Requests a circuit breaker refused in the last 5 minutes, worst node.
+      - record: tenant:es_breakers_tripped:increase5m
+        expr: |
+          max by(tenant, da_cluster) (
+            increase(elasticsearch_breakers_tripped[5m])
+            and elasticsearch_breakers_tripped offset 5m
+          )
+
   # -------------------------------------------------------
   # Threshold normalization: Elasticsearch
   # -------------------------------------------------------
@@ -426,6 +445,130 @@ groups:
           description: "{{ $value }} pending tasks (critical threshold exceeded)"
           description_zh: "{{ $value }} 個待處理工作（超過嚴重閾值）"
 
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # No cluster health from an exporter that answers: Elasticsearch is down
+      # (scrape success 0), or up without a master (success stays 1). Both measured
+      # on v1.11.0 with Elasticsearch 8.19. Not elasticsearch_clusterinfo_up: it is
+      # refreshed every 5 minutes, so it stays 0 after Elasticsearch is back.
+      # Nothing tells which cluster a silent exporter belongs to, so one of a
+      # tenant's two clusters down is this warning, not the critical below.
+      - alert: ElasticsearchDown
+        expr: |
+          elasticsearch_scrape_success{collector="cluster-info"}
+          unless on(tenant, da_cluster, instance, pod)
+          elasticsearch_cluster_health_status
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 2m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "elasticsearch_liveness"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "An Elasticsearch exporter gets no cluster health on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 有 Elasticsearch exporter 拿不到叢集健康狀態"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Elasticsearch does not answer, or has no elected master — check the nodes behind exporter {{ $labels.instance }} and their network"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：exporter {{ $labels.instance }} 後面的 Elasticsearch 沒有回應，或有回應但沒有選出 master — 請檢查它的節點與網路"
+          description: "Exporter {{ $labels.instance }} serves no cluster health; no other Elasticsearch alert can fire from it"
+          description_zh: "exporter {{ $labels.instance }} 沒有叢集健康狀態；其他 Elasticsearch 告警無法從它的資料觸發"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ElasticsearchAllDown
+        expr: |
+          count by(tenant, da_cluster) (elasticsearch_scrape_success{collector="cluster-info"})
+          unless on(tenant, da_cluster)
+          elasticsearch_cluster_health_status
+        for: 2m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          metric_group: "elasticsearch_liveness"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Elasticsearch is unavailable on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Elasticsearch 無法使用"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Elasticsearch does not answer, or answers without an elected master — check that the nodes run and that a majority of master-eligible nodes can reach each other"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Elasticsearch 沒有回應，或有回應但沒有選出 master — 請確認節點有在跑，且過半數的 master 候選節點彼此連得到"
+          description: "No exporter of {{ $labels.tenant }} gets a cluster health. ElasticsearchClusterRed cannot fire then: it reads that health."
+          description_zh: "{{ $labels.tenant }} 沒有任何 exporter 拿得到叢集健康狀態。這時 ElasticsearchClusterRed 不會響，因為它讀的就是這份狀態。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Against the average of the hour that ended an hour ago, so there is no node
+      # count to fill in; removing a node on purpose raises it too. Per cluster, not
+      # per exporter: the exporter may have gone with the same machine. Known limit:
+      # two clusters of a tenant with one name (the default is "elasticsearch") are
+      # read as one, the larger; give them different names.
+      - alert: ElasticsearchDataNodeLost
+        expr: |
+          max by(tenant, da_cluster) (
+            max by(tenant, da_cluster, cluster) (avg_over_time(elasticsearch_cluster_health_number_of_data_nodes[1h] offset 1h))
+            - on(tenant, da_cluster, cluster)
+            max by(tenant, da_cluster, cluster) (elasticsearch_cluster_health_number_of_data_nodes)
+          ) > 0.5
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "An Elasticsearch data node left the cluster on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 有 Elasticsearch data node 離開叢集"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: fewer Elasticsearch data nodes than before — check the missing node before a second one takes shards with it"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Elasticsearch data node 變少了 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
+          description: "Fewer data nodes than on average one to two hours ago. This alert ends within two hours even if the node is still gone."
+          description_zh: "data node 比一到兩小時前的平均少。就算節點還沒回來，這則告警兩小時內也會結束。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ElasticsearchThreadPoolRejections
+        expr: |
+          tenant:es_thread_pool_rejections:increase5m > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Elasticsearch is rejecting requests on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Elasticsearch 正在拒絕請求"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Elasticsearch rejects searches or writes — its thread pool queue is full; send fewer or larger requests, or add nodes"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：Elasticsearch 拒絕搜尋或寫入 — thread pool 佇列已滿；請減少請求數、加大每次的批次，或增加節點"
+          description: "Searches or writes were rejected (HTTP 429) repeatedly over the last 10 minutes"
+          description_zh: "過去 10 分鐘內搜尋或寫入反覆被拒絕（HTTP 429）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: ElasticsearchCircuitBreakerTripped
+        expr: |
+          tenant:es_breakers_tripped:increase5m > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "An Elasticsearch circuit breaker keeps tripping on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 Elasticsearch circuit breaker 持續跳開"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: requests are refused to protect the heap — look for large aggregations or bulk requests, or give the nodes more heap"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：為了保護 heap 而拒絕請求 — 請找出過大的聚合或 bulk 請求，或給節點更多 heap"
+          description: "A circuit breaker refused requests repeatedly over the last 10 minutes"
+          description_zh: "過去 10 分鐘內 circuit breaker 反覆拒絕請求"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

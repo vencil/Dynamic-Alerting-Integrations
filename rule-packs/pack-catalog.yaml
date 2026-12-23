@@ -9,6 +9,9 @@
 #   category        categories: 底下的一個 id
 #   exporter_short  exporter 的簡稱（給表格與 portal 用；registry 的
 #                   packs.<pack>.exporter 是完整名稱，兩者不同職）
+#   exporter_docs   exporter 名稱 → 它的文件網址（https）；rule-packs/README.md
+#                   的 exporter 表由它產生。只有讀 threshold-exporter 的 pack
+#                   不寫
 #   required        一律部署、租戶不能取消（預設 false）。平台 pack
 #                   （_lib_consumer_read.PLATFORM_PACKS）必為 true
 #   default_on      新租戶預設勾選（預設 false）
@@ -40,6 +43,8 @@ packs:
     label: MariaDB / MySQL
     category: database
     exporter_short: mysqld_exporter
+    exporter_docs:
+      mysqld_exporter: https://github.com/prometheus/mysqld_exporter
     alert_prefix: MariaDB
     job_names: [mysql, mariadb, mysqld, mysqld_exporter, mysql_exporter]
     default_on: true
@@ -51,6 +56,9 @@ packs:
     label: PostgreSQL
     category: database
     exporter_short: postgres_exporter
+    exporter_docs:
+      postgres_exporter: https://github.com/prometheus-community/postgres_exporter
+    alert_prefix: PostgreSQL
     job_names: [postgres, postgresql, pg, postgres_exporter]
     suggests: [kubernetes]
     suggest_reason:
@@ -60,6 +68,8 @@ packs:
     label: Redis
     category: database
     exporter_short: redis_exporter
+    exporter_docs:
+      redis_exporter: https://github.com/oliver006/redis_exporter
     alert_prefix: Redis
     job_names: [redis, redis_exporter]
     suggests: [kubernetes]
@@ -70,6 +80,8 @@ packs:
     label: MongoDB
     category: database
     exporter_short: mongodb_exporter
+    exporter_docs:
+      mongodb_exporter: https://github.com/percona/mongodb_exporter
     alert_prefix: MongoDB
     job_names: [mongo, mongodb, mongodb_exporter]
     suggests: [kubernetes]
@@ -80,6 +92,8 @@ packs:
     label: Elasticsearch
     category: database
     exporter_short: elasticsearch_exporter
+    exporter_docs:
+      elasticsearch_exporter: https://github.com/prometheus-community/elasticsearch_exporter
     alert_prefix: Elasticsearch
     job_names: [elasticsearch, elastic, es]
     suggests: [kubernetes, jvm]
@@ -90,6 +104,8 @@ packs:
     label: Oracle Database
     category: database
     exporter_short: query-exporter
+    exporter_docs:
+      query-exporter: https://github.com/albertodonato/query-exporter
     alert_prefix: Oracle
     job_names: [oracle, oracledb, oracledb_exporter]
     suggests: [kubernetes]
@@ -100,6 +116,8 @@ packs:
     label: IBM DB2
     category: database
     exporter_short: query-exporter
+    exporter_docs:
+      query-exporter: https://github.com/albertodonato/query-exporter
     alert_prefix: DB2
     job_names: [db2]
     suggests: [kubernetes]
@@ -110,6 +128,8 @@ packs:
     label: ClickHouse
     category: database
     exporter_short: built-in /metrics
+    exporter_docs:
+      built-in /metrics: https://clickhouse.com/docs/operations/server-configuration-parameters/settings#prometheus
     alert_prefix: ClickHouse
     job_names: [clickhouse]
     suggests: [kubernetes]
@@ -120,6 +140,8 @@ packs:
     label: Apache Kafka
     category: messaging
     exporter_short: kafka_exporter
+    exporter_docs:
+      kafka_exporter: https://github.com/danielqsj/kafka_exporter
     alert_prefix: Kafka
     job_names: [kafka, kafka_exporter]
     suggests: [kubernetes, jvm]
@@ -130,6 +152,8 @@ packs:
     label: RabbitMQ
     category: messaging
     exporter_short: built-in rabbitmq_prometheus
+    exporter_docs:
+      built-in rabbitmq_prometheus: https://www.rabbitmq.com/docs/prometheus
     alert_prefix: RabbitMQ
     job_names: [rabbitmq, rabbit]
     suggests: [kubernetes]
@@ -140,6 +164,10 @@ packs:
     label: JVM
     category: runtime
     exporter_short: Micrometer / client_java / jmx_exporter
+    exporter_docs:
+      Micrometer: https://github.com/micrometer-metrics/micrometer
+      client_java: https://github.com/prometheus/client_java
+      jmx_exporter: https://github.com/prometheus/jmx_exporter
     alert_prefix: JVM
     suggests: [kubernetes]
     suggest_reason:
@@ -149,15 +177,28 @@ packs:
     label: Nginx
     category: webserver
     exporter_short: nginx-prometheus-exporter
+    exporter_docs:
+      nginx-prometheus-exporter: https://github.com/nginx/nginx-prometheus-exporter
     alert_prefix: Nginx
-    suggests: [kubernetes]
+    suggests: [kubernetes, blackbox]
     suggest_reason:
-      en: Ingress/proxy pods benefit from K8s resource alerts
-      zh: Ingress/proxy Pod 受益於 K8s 資源告警
+      en: K8s resource alerts watch the pods; endpoint probes see what users get
+      zh: K8s 資源告警看 Pod，端點探測看使用者實際得到的回應
+  blackbox:
+    label: Blackbox
+    category: infrastructure
+    exporter_short: blackbox_exporter
+    exporter_docs:
+      blackbox_exporter: https://github.com/prometheus/blackbox_exporter
+    alert_prefix: Blackbox
   kubernetes:
     label: Kubernetes
     category: infrastructure
     exporter_short: cAdvisor + kube-state-metrics
+    exporter_docs:
+      cAdvisor: https://github.com/google/cadvisor
+      kubelet: https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/
+      kube-state-metrics: https://github.com/kubernetes/kube-state-metrics
     default_on: true
   liveness:
     label: Exporter Liveness

@@ -103,7 +103,7 @@ func TestValidateWrites_PassSendsBaseWritesAndRemainingTime(t *testing.T) {
 	}
 }
 
-// ADR-036 §4 "驗的和寫的必須是同一份": a pass naming other content is judged
+// ADR-203 §4 "驗的和寫的必須是同一份": a pass naming other content is judged
 // once more; the second answer decides.
 func TestValidateWrites_MismatchJudgedAgainOnce(t *testing.T) {
 	t.Parallel()
@@ -249,7 +249,7 @@ func TestValidateWrites_DeploymentPolicyHash(t *testing.T) {
 	})
 }
 
-// ADR-036 §4: related findings first, and the ones the base also reports
+// ADR-203 §4: related findings first, and the ones the base also reports
 // marked pre-existing (judged on the base without the write).
 func TestValidateWrites_FindingsOrderedAndCompared(t *testing.T) {
 	t.Parallel()
@@ -426,7 +426,7 @@ func TestValidateWrites_Unreachable(t *testing.T) {
 }
 
 // The service answers within the time it was given, or it is wedged: no
-// answer before the request's deadline is VALIDATOR_UNAVAILABLE (ADR-036
+// answer before the request's deadline is VALIDATOR_UNAVAILABLE (ADR-203
 // §3), not a rejection of this write.
 func TestValidateWrites_NoAnswerBeforeDeadline(t *testing.T) {
 	t.Parallel()
@@ -479,7 +479,7 @@ func TestValidateWrites_NoDeadlineUsesFallback(t *testing.T) {
 	}
 }
 
-// ADR-036 §4: git would commit other bytes than the ones judged (the
+// ADR-203 §4: git would commit other bytes than the ones judged (the
 // Writer's staged-blob check) — a non-retryable rejection naming the files,
 // counted under normalized.
 func TestRefuseNormalized(t *testing.T) {
@@ -503,7 +503,7 @@ func TestRefuseNormalized(t *testing.T) {
 // errOf is a ValidateWrites answer's error.
 func errOf(_ *gitops.Judgement, err error) error { return err }
 
-// ADR-038 §5: a pass's key verdict reaches the Writer — only the
+// ADR-205 §5: a pass's key verdict reaches the Writer — only the
 // matching pass's: a first pass that judged other content judged another
 // tree, and its findings are not this write's.
 func TestValidateWrites_KeyVerdictOfTheMatchingPassOnly(t *testing.T) {
@@ -539,7 +539,7 @@ func TestValidateWrites_KeyVerdictOfTheMatchingPassOnly(t *testing.T) {
 	}
 }
 
-// ADR-038 §5: a pass whose key verdict did not complete refuses the
+// ADR-205 §5: a pass whose key verdict did not complete refuses the
 // write — retryable (429) only when time ran out — and never passes on the
 // service's message (it can carry a platform path or stderr); a pass without
 // one (an image older than that decision) is VALIDATOR_UNAVAILABLE.

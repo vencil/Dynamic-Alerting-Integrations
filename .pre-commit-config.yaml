@@ -181,26 +181,26 @@ repos:
         # admin/admin literal lived there, unscanned by any layer).
         files: '^helm/.*\.ya?ml$|^k8s/.*\.ya?ml$|^scripts/tools/lint/check_helm_values_secrets\.py$'
 
-      # --- ADR-022 Layer 4: forbid the dev-auth-bypass switch in manifests ---
+      # --- ADR-303 Layer 4: forbid the dev-auth-bypass switch in manifests ---
       # tenant-api's --dev-bypass-auth / TA_DEV_BYPASS_AUTH is a LOCAL-DEV-ONLY
       # identity bypass; it must NEVER reach a deploy manifest. Deploy-time
       # complement to the runtime k8s poison pill (the binary panics if the flag
       # is set in-cluster) — and covers NON-k8s manifests the runtime cannot see.
       # HARD block: no bypass tag.
       - id: dev-bypass-manifest-guard
-        name: "ADR-022 L4: forbid TA_DEV_BYPASS_AUTH in deploy manifests"
+        name: "ADR-303 L4: forbid TA_DEV_BYPASS_AUTH in deploy manifests"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_dev_bypass_manifest.py --ci
         language: python
         pass_filenames: false
         files: '^helm/.*\.ya?ml$|^k8s/.*\.ya?ml$|^scripts/tools/lint/check_dev_bypass_manifest\.py$'
 
-      # --- ADR-027 §9 item 8: an ADR section reference names a section that exists ---
+      # --- ADR-305 §9 item 8: an ADR section reference names a section that exists ---
       # `ADR-NNN §<section>` anywhere in the tracked tree must match a heading
-      # of that ADR (number, code or name); `ADR-027` followed by a section
-      # code of the withdrawn 2026-07 draft fails. Repo-wide (~0.6s): any file
+      # of that ADR (number, code or name), and `ADR-NNN` alone must name an
+      # ADR that exists. Repo-wide (~0.6s): any file
       # can gain a stale reference, and any ADR edit can orphan one elsewhere.
       - id: adr-section-refs
-        name: "ADR-027 §9 item 8: ADR section references name existing sections"
+        name: "ADR-305 §9 item 8: ADR references name existing ADRs and sections"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_adr_section_refs.py --ci
         language: python
         pass_filenames: false
@@ -213,20 +213,20 @@ repos:
         # No `files:` filter on purpose: a marker can be added, moved or
         # deleted in any tracked file, and the check takes well under a second.
 
-      # --- ADR-034 mechanical enforcement: no hand-rolled env-to-bool parsers ---
-      # ADR-034 forbids a legal value from doubling as the fallback for an
+      # --- dev-rules §14, mechanical part: no hand-rolled env-to-bool parsers ---
+      # dev-rules §14 forbids a legal value from doubling as the fallback for an
       # unrecognized one WHEN that value decides whether a check runs. Its
       # second case study is envBool (#1599 / #1624): a homegrown truthy switch
       # that made a typo byte-identical to a deliberate opt-out on three
       # authorization/audit switches. This keeps that shape from coming back.
       # (b) class per lint-policy.md: diff-only scan, exemptions in lint-exemptions.toml.
       # ⚠️ Narrow by construction — it matches two single-line shapes, not every
-      # possible hand-rolled parser; ADR-034 records that limit rather than
+      # possible hand-rolled parser; dev-rules §14 records that limit rather than
       # claiming the rule is now mechanically guaranteed. Baseline at
       # introduction: ZERO matches (#1624 removed the only one), so its
       # self-test carries an anti-noop witness.
       - id: env-bool-parser-guard
-        name: "ADR-034: forbid hand-rolled env-to-bool parsers in Go"
+        name: "Forbid hand-rolled env-to-bool parsers in Go (dev-rules §14)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_env_bool_parsers.py --ci
         language: python
         files: '\.go$'
@@ -247,7 +247,7 @@ repos:
       #   pre-commit run k8s-manifests-sast-check --hook-stage manual --all-files
       - id: k8s-manifests-sast-check
         name: "Container SAST L4: raw k8s manifests (kube-linter + Vibe wrapper)"
-        # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
+        # #3206 (ADR-203 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_k8s_manifests.py --ci
         # language: python (not system) — `system` would hit the MS Store
@@ -349,7 +349,7 @@ repos:
         # --lang all: the generator defaults to zh, so without this the hook
         # validated ONLY rule-pack-stats.md and rule-pack-stats.en.md could drift
         # forever unnoticed — it had, by 3 alerts, until #1246 regenerated both.
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -370,7 +370,7 @@ repos:
         # alerts). Now generated from the projected volume + rule sources.
         # `files:` covers BOTH the source YAML and the docs themselves, so a hand
         # edit to the generated table is rejected too, not just source drift.
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -396,7 +396,7 @@ repos:
 
       - id: alert-reference-check
         name: Alert reference drift (ALERT-REFERENCE.md/.en.md)
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
@@ -493,7 +493,7 @@ repos:
 
       - id: version-consistency
         name: Version/count consistency
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -585,7 +585,7 @@ repos:
         # against its own parser, so `scripts/` (not only scripts/tools/) is read.
         files: ^(docs/.*\.md|docs/internal/cli-contract-baseline\.yaml|components/da-tools/(README\.md|app/(QUICKSTART\.md|entrypoint\.py))|try-local/README\.md|scripts/.*\.py|tools/portal/src/interactive/tools/cli-playground/(commands|engine)\.js)$
 
-      # #4292 / #4404 (ADR-015): the portal design-token rules, one ESLint
+      # #4292 / #4404 (ADR-500): the portal design-token rules, one ESLint
       # report each (tools/portal/eslint-rules/, listed in ratchet-rules.json):
       # raw Tailwind palette classes, hardcoded hex, hardcoded px in inline
       # styles, the saturated error/warning token as text. The tolerated
@@ -683,7 +683,7 @@ repos:
         # .build/da-guard (`make da-guard-build`); without go that build fails
         # by name and so does this hook. No other fallback: a run without
         # da-guard must not pass.
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -841,7 +841,7 @@ repos:
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # en/zh titles, descriptions and tags, no internal-code tags (c-3,
-        # adr-024), icons the Hub has a glyph and style for, and three public
+        # adr-105), icons the Hub has a glyph and style for, and three public
         # tasks per role entry that the role can see. Reads the registry and
         # the Hub at fixed paths, and the stylesheets the Hub links (hub.css).
         files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html|tools/portal/src/pages/.*\.css|scripts/tools/_lib_portal_pages\.py|scripts/tools/lint/check_hub_registry\.py)$
@@ -952,7 +952,7 @@ repos:
 
       - id: routing-profiles-check
         name: Routing profiles & domain policies lint
-        # ADR-036 step 4 (#2906): the lint reads conf.d through `da-guard
+        # ADR-203 step 4 (#2906): the lint reads conf.d through `da-guard
         # parse-tree`, as the route generator does; the wrapper uses
         # $DA_GUARD_BINARY when set, else builds .build/da-guard (as for
         # platform-data-check). Without da-guard the lint exits 2.
@@ -972,7 +972,7 @@ repos:
       # job (pre-commit run confd-schema-check) like routing-profiles-check.
       - id: confd-schema-check
         name: conf.d tenant YAML + _defaults.yaml + _routing_profiles.yaml ↔ schemas (#880 liveness-typo + #658 _defaults key guard + #2245)
-        # ADR-036 step 4 (#2906): the lint reads conf.d through `da-guard
+        # ADR-203 step 4 (#2906): the lint reads conf.d through `da-guard
         # parse-tree` (with_da_binaries.sh, as for routing-profiles-check).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_confd_schema.py --config-dir components/threshold-exporter/config/conf.d
         language: python
@@ -1024,7 +1024,7 @@ repos:
         verbose: true
 
       # Gemini #1056 disposition 3b: pre-merge validation for the tenant-api ADMIN
-      # meta-config files (_rbac / _domain_policy / _tenant_orgs). ADR-036 §12: each
+      # meta-config files (_rbac / _domain_policy / _tenant_orgs). ADR-203 §12: each
       # is read by its consumer — _rbac / _tenant_orgs and the Helm-embedded RBAC by
       # `tenant-api config check` (the server's parse functions; a refusal is a
       # violation), _domain_policy by `da-guard parse-tree`, the Helm values by
@@ -1145,7 +1145,7 @@ repos:
 
       - id: bilingual-annotations-check
         name: Rule Pack bilingual annotation pairs (summary_zh / description_zh)
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
@@ -1157,7 +1157,7 @@ repos:
 
       # --- Optional heavier checks (enable with SKIP= override) ---
       - id: schema-check
-        name: Reserved-key lists generated from the registry (ADR-038)
+        name: Reserved-key lists generated from the registry (ADR-205)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/sync_schema.py --check
         language: python
         pass_filenames: false
@@ -1354,7 +1354,7 @@ repos:
       # is listed in ci.yml's always-on Lint job.
       - id: md-yaml-drift-check
         name: Markdown YAML example ↔ schema drift
-        # ADR-036 step 11 (#3206): the documented conf.d examples are read by
+        # ADR-203 step 11 (#3206): the documented conf.d examples are read by
         # `da-guard parse-tree` (with_da_binaries.sh, as for confd-schema-check).
         # #3416: the examples come from the docs' YAML inventory, which runs
         # every unit's reader (da-guard, da-crdecode, da-read): all three built.
@@ -1378,7 +1378,7 @@ repos:
       # crd-schemas`, deliberately NOT a hook.
       - id: md-yaml-crd-check
         name: Markdown embedded k8s objects ↔ real CRD schema
-        # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
+        # #3206 (ADR-203 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         # #3416: the objects are the docs' YAML inventory's k8s units; the
         # inventory runs every unit's reader, so all three are built.
@@ -1470,7 +1470,7 @@ repos:
 
       - id: ha-max-threshold-aggregation
         name: "HA invariant: user_threshold must aggregate with max not sum (high-availability.md §4.3)"
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -1486,11 +1486,11 @@ repos:
         # default HA topology (replicaCount=2, no leader-election) → alert never
         # fires. Checks the OPERATOR only (must be max); does NOT constrain by()
         # labels so dimensional thresholds (env/version/tablespace_re) keep their
-        # dimensions. Caught a ~2-month silent prod drift in 4 packs (ADR-024).
+        # dimensions. Caught a ~2-month silent prod drift in 4 packs.
 
       - id: single-writer-invariant
-        name: "ADR-023: tenant-api write plane must stay single-writer (replicaCount=1 + strategy Recreate)"
-        # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
+        name: "ADR-304: tenant-api write plane must stay single-writer (replicaCount=1 + strategy Recreate)"
+        # #3206 (ADR-203 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_single_writer_invariant.py --ci
         language: python
@@ -1501,12 +1501,12 @@ repos:
         # a per-process lock + in-memory PR tracker that do NOT coordinate across
         # pods. replicaCount>1 OR a missing `strategy: Recreate` reintroduces the
         # phantom-writer / dual-writer breach (git tree corruption, duplicate PRs).
-        # ADR-023 §設定守衛, together with the chart's render-time
-        # `fail` guard. Horizontal write scaling needs a K8s Lease (ADR-023 §Lease).
+        # ADR-304 §設定守衛, together with the chart's render-time
+        # `fail` guard. Horizontal write scaling needs a K8s Lease (ADR-304 §Lease).
 
       - id: cross-ns-url-check
         name: "#1004: service URLs must pin canonical namespaces (tenant-api → tenant-api ns)"
-        # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
+        # #3206 (ADR-203 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_cross_ns_url_consistency.py --ci
         language: python
@@ -1527,7 +1527,7 @@ repos:
         # hit is excused in lint-exemptions.toml (lint = "cross-ns-url"; #4941).
 
       - id: account-registry-monotonic
-        name: "ADR-021/#609: _account_registry.yaml next_account_id must never decrease (cross-tenant log-leak guard)"
+        name: "ADR-405/#609: _account_registry.yaml next_account_id must never decrease (cross-tenant log-leak guard)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_account_registry_monotonic.py --ci
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
@@ -1544,16 +1544,16 @@ repos:
         # (--base) compares PR-vs-base. No-ops when the registry is absent/
         # untracked (the live file is runtime conf.d state, not committed here).
 
-      - id: leftouterjoin-enrichment
+      - id: metadata-annotations
         name: "#3483: tenant metadata reaches alerts through annotations only (no metadata join)"
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`); the wrappers build the
         # readers when unset. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_leftouterjoin_enrichment.py --ci
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_metadata_annotations.py --ci
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/runtime-canary\.(compiled|meta)\.rules\.yaml|scripts/tools/lint/check_leftouterjoin_enrichment\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/runtime-canary\.(compiled|meta)\.rules\.yaml|scripts/tools/lint/check_metadata_annotations\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         # No rule may join tenant_metadata_info (arithmetic / comparison match,
         # either side, any label list): a join made runbook_url/owner/tier part
         # of the alert's identity, and threshold-exporter's replicas briefly
@@ -1593,7 +1593,7 @@ repos:
 
       - id: configmap-mount-completeness
         name: "Every configmap-rules-* must be mounted in Prometheus projected volume (#869 dead-rule guard)"
-        # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
+        # #3206 (ADR-203 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_configmap_mount_completeness.py --ci
         language: python
@@ -1602,8 +1602,8 @@ repos:
         files: '^k8s/03-monitoring/(configmap-rules-.*\.ya?ml|deployment-prometheus\.yaml)$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
 
       - id: rulepack-configmap-drift
-        name: "ADR-024: configmap-rules-*.yaml must match rule-packs/ source (hard gate)"
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        name: "configmap-rules-*.yaml must match rule-packs/ source (hard gate)"
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -1648,7 +1648,7 @@ repos:
         # builds .build/da-guard as for retire-drift-check; the Go module, the
         # reader and the wrapper itself are in `files:` because they change
         # the answer.
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
@@ -1713,7 +1713,7 @@ repos:
         # `make recipe-contract`.
 
       - id: tenant-id-json-check
-        name: "ADR-035: tenant-id.json copies must match the schema's definitions.tenantId"
+        name: "ADR-202: tenant-id.json copies must match the schema's definitions.tenantId"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_tenant_id_json.py --check
         language: python
         pass_filenames: false
@@ -1829,15 +1829,15 @@ repos:
         # a bare metric="cpu" pattern would false-positive on it.
 
       - id: ksm-version-allowlist
-        name: "ADR-024: kube-state-metrics must allowlist app.kubernetes.io/version (tests/manual/rulepack-e2e)"
-        # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
+        name: "ADR-102 §3: kube-state-metrics must allowlist app.kubernetes.io/version (tests/manual/rulepack-e2e)"
+        # #3206 (ADR-203 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ksm_version_allowlist.py --ci
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: '^k8s/.*kube-state-metrics.*\.ya?ml$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
-        # The kubernetes rule pack's (0a) version join needs
+        # The kubernetes rule pack's version join needs
         # kube_pod_labels{label_app_kubernetes_io_version}, which KSM emits only
         # with --metric-labels-allowlist=pods=[app.kubernetes.io/version]. Static
         # guard for the partial-misconfig (allowlist set to a DIFFERENT label) that
@@ -1871,7 +1871,7 @@ repos:
 
       - id: threshold-observed-map-drift-check
         name: threshold observed-map ↔ rule-packs drift guard (#719)
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`). The wrapper builds
         # da-read when unset; a run without go fails by name, never a PyYAML
         # fallback. The reader and da-read's source are in `files:`.
@@ -1892,7 +1892,7 @@ repos:
         name: "threshold key reachability — every alert-demanded key must be producible by platform defaults (TRK-337)"
         # #2906: the tracked defaults artifacts are read through `da-guard
         # parse-tree` (with_da_binaries.sh builds one; the Go module changes the answer).
-        # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
+        # #3206 (ADR-203 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_threshold_reachability.py --ci
         language: python
@@ -2021,7 +2021,7 @@ repos:
       - id: threshold-unit-sanity-check
         name: "threshold unit sanity — declared units match the registry + values lie in their dimension (#992 promise / #1217 follow-up)"
         # #2906: its conf.d trees are read through `da-guard parse-tree` (with_da_binaries.sh).
-        # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
+        # #3206 (ADR-203 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         # #3416: the docs' examples come from the docs' YAML inventory, which
         # runs every unit's reader (da-read too, for a declared rule /
@@ -2046,7 +2046,7 @@ repos:
 
       - id: scrape-reachability-check
         name: "scrape-face reachability — every rule-consumed leaf metric must be admitted by a scrape job (TRK-340 / #1203)"
-        # #3206 (ADR-036 §12): the Prometheus ConfigMap is read the way kubectl
+        # #3206 (ADR-203 §12): the Prometheus ConfigMap is read the way kubectl
         # reads it (da-crdecode) and its prometheus.yml the way Prometheus does
         # (`da-read prometheus`); the wrappers build both as for
         # retire-drift-check, and a run without go or the binaries fails by
@@ -2163,7 +2163,7 @@ repos:
 
       - id: chart-pull-surface
         name: "chart pull surface — a chart the docs teach `oci://` must have a matching `helm push` (#1352)"
-        # Chart.yaml is read through da-crdecode (ADR-036 §12), so the hook
+        # Chart.yaml is read through da-crdecode (ADR-203 §12), so the hook
         # needs one: with_da_binaries.sh builds it from this checkout when
         # $DA_CRDECODE_BINARY is unset.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_chart_pull_surface.py
@@ -2249,7 +2249,7 @@ repos:
 
       - id: vmalert-coverage-check
         name: rule-pack alert firing-coverage baseline (#947 gate A/replay gap guard)
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -2279,7 +2279,7 @@ repos:
         files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/(.*_test\.ya?ml|percent_render_baseline\.yaml)|scripts/tools/lint/check_percent_render_pinned\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
       - id: cluster-identity-check
-        name: "rules keep da_cluster wherever they keep an identity label (ADR-004 one tenant in several clusters; #4097)"
+        name: "rules keep da_cluster wherever they keep an identity label (ADR-401 one tenant in several clusters; #4097)"
         # Every rule expression is read as Prometheus' parser builds it
         # (`da-read promql-shape`): a `by (tenant…)` / `on (tenant, instance)`
         # over exporter series without `da_cluster` merges or masks a tenant's
@@ -2299,7 +2299,7 @@ repos:
         # new alert left the clause out of step with the label (fix: run
         # scripts/tools/dx/generate_rulepack_derived.py), or when a maintenance
         # reference is not the canonical clause. Reads the packs the way
-        # Prometheus' rule loader reads them (da-read; ADR-036 §12).
+        # Prometheus' rule loader reads them (da-read; ADR-203 §12).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_rulepack_derived.py --check
         language: python
         additional_dependencies: ['pyyaml==6.0.3']
@@ -2308,7 +2308,7 @@ repos:
 
       - id: orphan-recordings-check
         name: "orphan recording rules — every record must have a consumer across trees/dashboards/observed-map (TRK-339 WS2a / #1200)"
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -2328,7 +2328,7 @@ repos:
 
       - id: metric-group-pairs-check
         name: "metric_group upgrade pairs — X/XCritical must share the severity-dedup label (TRK-339 WS2a / #1200; bug #1199)"
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
+        # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
         # build both when unset; a run without go fails by name, never a
@@ -2339,7 +2339,7 @@ repos:
         pass_filenames: false
         # Fires when either rule tree or the lint changes. A detected X/XCritical
         # pair (exact name + severity corroboration) missing `labels.metric_group`
-        # on either side — or with mismatched values — double-notifies (ADR-001
+        # on either side — or with mismatched values — double-notifies (ADR-103
         # severity-dedup inert). FAIL on any violating pair not in the
         # (exit-locked, now empty — #1199 fixed the 4 kubernetes pairs)
         # KNOWN_UNGROUPED. Differently-named conceptual pairs and single alerts are out
@@ -2352,7 +2352,7 @@ repos:
 
       - id: critical-tier-twins-check
         name: "critical-tier twins — every declared <base>_critical has one critical alert, the warning alert's twin (#3658)"
-        # #3206 (ADR-036 §12): the tenant rule packs are read the way
+        # #3206 (ADR-203 §12): the tenant rule packs are read the way
         # Prometheus' rule loader reads them (`da-read prometheus-rules`); the
         # wrapper builds da-read when unset, and a run without go fails by
         # name. Which bases have a critical tier is read from the registry's
@@ -2396,7 +2396,7 @@ repos:
         # exceptions / illustrative quotes.
 
       - id: jsx-no-dark-variant
-        name: "ADR-015: portal source writes no Tailwind dark: variant (dark mode is <html data-theme> alone)"
+        name: "ADR-500: portal source writes no Tailwind dark: variant (dark mode is <html data-theme> alone)"
         entry: '\bdark:[a-z0-9\[!*@-]'
         language: pygrep
         files: ^tools/portal/src/.*\.(jsx|js)$

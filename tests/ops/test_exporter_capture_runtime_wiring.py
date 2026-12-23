@@ -237,6 +237,7 @@ if [[ -n "$out" ]]; then
   printf '%s\\n' "$url" >> "$REC/downloads"
   exit 22
 fi
+printf '%s\\n' "$url" >> "$REC/scraped"
 printf '%s\\n' "${SCRAPE-}"
 """
 
@@ -449,6 +450,31 @@ def test_a_driver_address_that_is_not_one_value_cannot_run(stubbed, tmp_path, pa
     assert proc.returncode == 2, (proc.returncode, proc.stderr)
     assert message in proc.stderr, proc.stderr
     assert "-exp-" not in read("argv") and read("checker") == ""
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", PACKS)
+def test_the_scrape_is_metrics_unless_the_driver_names_a_path(stubbed, pack) -> None:
+    """/metrics, or for blackbox the probe of its endpoint: the exporter's own
+    /metrics holds none of the series a probe serves."""
+    proc, read = stubbed(pack)
+    assert proc.returncode == 0, proc.stderr
+    want = r"/probe\?module=http_2xx&target=https://\S+-srv-serving/" if pack == "blackbox" else "/metrics"
+    scraped = read("scraped").splitlines()
+    assert scraped and all(re.fullmatch(r"http://127\.0\.0\.1:\d+" + want, u) for u in scraped), scraped
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("body, message", [
+    ("capture_scrape_path() { return 1; }\n", "capture_scrape_path serving failed"),
+    ("capture_scrape_path() { echo; }\n", "printed no path or more than one line"),
+    ("capture_scrape_path() { printf '/a\\n/b\\n'; }\n", "printed no path or more than one line"),
+], ids=["fails", "empty", "two-lines"])
+def test_a_driver_path_that_is_not_one_path_cannot_run(stubbed, tmp_path, body, message) -> None:
+    proc, read = stubbed("blackbox", script=_with_driver(tmp_path, "blackbox", body))
+    assert proc.returncode == 2, (proc.returncode, proc.stderr)
+    assert message in proc.stderr, proc.stderr
+    assert read("scraped") == "" and read("checker") == ""
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")

@@ -1,0 +1,290 @@
+# promtool unit test — Redis master link, Redis Cluster state, RDB/AOF failures
+# (#5089). None of these alerts reads a threshold.
+# Run: promtool test rules tests/rulepacks/rule-pack-redis-replication-persistence_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-redis.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - redis-normalization
+  - redis-threshold-normalization
+  - redis-alerts
+  - redis-unset-thresholds
+
+tests:
+  # t-long: a healthy link goes down at 10m for one full resync that ends at
+  # 39m30s. t-stuck's, from the same moment, does not end.
+  - interval: 15s
+    input_series:
+      - {series: 'redis_master_link_up{tenant="t-long", instance="a", master_host="m"}', values: '1x39 0x117 1x60'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-long", instance="a", master_host="m"}', values: '0x39 1x117 0x60'}
+      - {series: 'redis_master_link_up{tenant="t-stuck", instance="a", master_host="m"}', values: '1x39 0x180'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-stuck", instance="a", master_host="m"}', values: '0x39 1x180'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
+        eval_time: 39m15s
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
+        eval_time: 43m
+        exp_samples:
+          - {labels: '{tenant="t-stuck"}', value: 1}
+  # t-down has lost its master. t-sync is loading a full resync until 10m; the
+  # link stays down after it, so the wait starts there. t-up is connected.
+  # t-loop's resync keeps failing and starting over: 30 minutes, then it fires,
+  # although one scrape saw the link up.
+  # t-new's exporter starts at 25m in the same state.
+  - interval: 15s
+    input_series:
+      - {series: 'redis_master_link_up{tenant="t-down", instance="a", master_host="m"}', values: '0x120'}
+      - {series: 'redis_master_link_up{tenant="t-sync", instance="a", master_host="m"}', values: '0x120'}
+      - {series: 'redis_master_link_up{tenant="t-up", instance="a", master_host="m"}', values: '1x120'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-down", instance="a", master_host="m"}', values: '0x120'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-sync", instance="a", master_host="m"}', values: '1x40 0x80'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-up", instance="a", master_host="m"}', values: '0x120'}
+      - {series: 'redis_master_link_up{tenant="t-loop", instance="a", master_host="m"}', values: '0x60 1 0x140'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-loop", instance="a", master_host="m"}', values: '0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 0x3 1x3 '}
+      - {series: 'redis_master_link_up{tenant="t-new", instance="a", master_host="m"}', values: '_x100 0x100'}
+      - {series: 'redis_master_sync_in_progress{tenant="t-new", instance="a", master_host="m"}', values: '_x100 1x100'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
+        eval_time: 4m
+        exp_samples:
+          - {labels: '{tenant="t-down"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
+        eval_time: 14m
+        exp_samples:
+          - {labels: '{tenant="t-down"}', value: 1}
+          - {labels: '{tenant="t-sync"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisMasterLinkDown"})'
+        eval_time: 40m
+        exp_samples:
+          - {labels: '{tenant="t-loop"}', value: 1}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RedisMasterLinkDown
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              maintenance: "page"
+              master_host: "m"
+              severity: "critical"
+              tenant: "t-down"
+            exp_annotations:
+              description: "a has no link to m. If the master is gone and no replica was promoted, writes have nowhere to go. After 30 minutes it also fires while a full resync is running or keeps restarting."
+              description_zh: "a 與 m 之間沒有連線。如果 master 已經不在，也沒有複本被提升，寫入就無處可去。斷線滿 30 分鐘後，即使正在完整重新同步或一直重來，也會告警。"
+              owner: ""
+              platform_summary: "[] t-down: a Redis replica cannot reach its master — its data is going stale; check the master, the network and masterauth"
+              platform_summary_zh: "[] t-down：Redis 複本連不到 master — 資料正在過期；請檢查 master、網路與 masterauth"
+              runbook_url: ""
+              summary: "Redis replica a lost its master on t-down"
+              summary_zh: "t-down 的 Redis 複本 a 與 master 斷線"
+              tier: ""
+  # t-fail reports cluster_state fail on two of three nodes; t-slots serves on with failed slots; in t-join one of three has not joined yet.
+  - interval: 15s
+    input_series:
+      - {series: 'redis_cluster_state{tenant="t-fail", instance="a"}', values: '0x120'}
+      - {series: 'redis_cluster_state{tenant="t-fail", instance="b"}', values: '0x120'}
+      - {series: 'redis_cluster_state{tenant="t-fail", instance="c"}', values: '1x120'}
+      - {series: 'redis_cluster_state{tenant="t-slots", instance="a"}', values: '1x120'}
+      - {series: 'redis_cluster_state{tenant="t-join", instance="a"}', values: '1x120'}
+      - {series: 'redis_cluster_state{tenant="t-join", instance="b"}', values: '1x120'}
+      - {series: 'redis_cluster_state{tenant="t-join", instance="c"}', values: '0x120'}
+      - {series: 'redis_cluster_slots_fail{tenant="t-fail", instance="a"}', values: '0x120'}
+      - {series: 'redis_cluster_slots_fail{tenant="t-slots", instance="a"}', values: '5461x120'}
+      - {series: 'redis_cluster_slots_fail{tenant="t-join", instance="a"}', values: '0x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisClusterNotOk"})'
+        eval_time: 1m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisClusterNotOk"})'
+        eval_time: 4m
+        exp_samples:
+          - {labels: '{tenant="t-fail"}', value: 1}
+          - {labels: '{tenant="t-slots"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisClusterNodeNotOk"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisClusterNodeNotOk"})'
+        eval_time: 16m
+        exp_samples:
+          - {labels: '{tenant="t-fail"}', value: 1}
+          - {labels: '{tenant="t-join"}', value: 1}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: RedisClusterNotOk
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "redis_cluster_state"
+              severity: "critical"
+              tenant: "t-fail"
+            exp_annotations:
+              description: "Most nodes report cluster_state:fail, or hash slots sit on a node the others agreed has failed. By default the whole cluster refuses commands until every slot is served."
+              description_zh: "多數節點回報 cluster_state:fail，或有 hash slot 落在其他節點已判定故障的節點上。預設情況下，只要有 slot 沒人服務，整個叢集都會拒絕指令。"
+              owner: ""
+              platform_summary: "[] t-fail: part of the hash slots has no serving node — bring the failed master or its replica back"
+              platform_summary_zh: "[] t-fail：有 hash slot 沒有節點服務 — 請恢復故障的 master 或它的複本"
+              runbook_url: ""
+              summary: "Redis Cluster is not ok on t-fail"
+              summary_zh: "t-fail 的 Redis Cluster 狀態不正常"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "redis_cluster_state"
+              severity: "critical"
+              tenant: "t-slots"
+            exp_annotations:
+              description: "Most nodes report cluster_state:fail, or hash slots sit on a node the others agreed has failed. By default the whole cluster refuses commands until every slot is served."
+              description_zh: "多數節點回報 cluster_state:fail，或有 hash slot 落在其他節點已判定故障的節點上。預設情況下，只要有 slot 沒人服務，整個叢集都會拒絕指令。"
+              owner: ""
+              platform_summary: "[] t-slots: part of the hash slots has no serving node — bring the failed master or its replica back"
+              platform_summary_zh: "[] t-slots：有 hash slot 沒有節點服務 — 請恢復故障的 master 或它的複本"
+              runbook_url: ""
+              summary: "Redis Cluster is not ok on t-slots"
+              summary_zh: "t-slots 的 Redis Cluster 狀態不正常"
+              tier: ""
+      - eval_time: 16m
+        alertname: RedisClusterNodeNotOk
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "redis_cluster_state"
+              severity: "warning"
+              tenant: "t-fail"
+            exp_annotations:
+              description: "At least one node has reported cluster_state:fail for 15 minutes; it refuses commands"
+              description_zh: "至少有一個節點回報 cluster_state:fail 滿 15 分鐘；它會拒絕指令"
+              owner: ""
+              platform_summary: "[] t-fail: a Redis node sees no working cluster — it is cut off or not joined, or a small cluster lost its quorum; run CLUSTER INFO on it"
+              platform_summary_zh: "[] t-fail：有 Redis 節點看不到可用的叢集 — 它與其他節點斷開、還沒加入，或是一個小叢集失去 quorum；請在該節點執行 CLUSTER INFO"
+              runbook_url: ""
+              summary: "A Redis Cluster node reports the cluster down on t-fail"
+              summary_zh: "t-fail 有 Redis Cluster 節點回報叢集不可用"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "redis_cluster_state"
+              severity: "warning"
+              tenant: "t-join"
+            exp_annotations:
+              description: "At least one node has reported cluster_state:fail for 15 minutes; it refuses commands"
+              description_zh: "至少有一個節點回報 cluster_state:fail 滿 15 分鐘；它會拒絕指令"
+              owner: ""
+              platform_summary: "[] t-join: a Redis node sees no working cluster — it is cut off or not joined, or a small cluster lost its quorum; run CLUSTER INFO on it"
+              platform_summary_zh: "[] t-join：有 Redis 節點看不到可用的叢集 — 它與其他節點斷開、還沒加入，或是一個小叢集失去 quorum；請在該節點執行 CLUSTER INFO"
+              runbook_url: ""
+              summary: "A Redis Cluster node reports the cluster down on t-join"
+              summary_zh: "t-join 有 Redis Cluster 節點回報叢集不可用"
+              tier: ""
+  # One tenant per failing status; t-ok saves well. t-both fails two ways at once and still gives one alert. A failed AOF rewrite is a warning of its own.
+  - interval: 15s
+    input_series:
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-rdb", instance="a"}', values: '0x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-rdb", instance="a"}', values: '1x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-rdb", instance="a"}', values: '1x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-aof", instance="a"}', values: '1x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-aof", instance="a"}', values: '0x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-aof", instance="a"}', values: '1x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-rewrite", instance="a"}', values: '1x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-rewrite", instance="a"}', values: '1x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-rewrite", instance="a"}', values: '0x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-both", instance="a"}', values: '0x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-both", instance="a"}', values: '0x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-both", instance="a"}', values: '1x120'}
+      - {series: 'redis_rdb_last_bgsave_status{tenant="t-ok", instance="a"}', values: '1x120'}
+      - {series: 'redis_aof_last_write_status{tenant="t-ok", instance="a"}', values: '1x120'}
+      - {series: 'redis_aof_last_bgrewrite_status{tenant="t-ok", instance="a"}', values: '1x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisPersistenceFailing"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisPersistenceFailing"})'
+        eval_time: 8m
+        exp_samples:
+          - {labels: '{tenant="t-aof"}', value: 1}
+          - {labels: '{tenant="t-both"}', value: 1}
+          - {labels: '{tenant="t-rdb"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="RedisAOFRewriteFailing"})'
+        eval_time: 8m
+        exp_samples:
+          - {labels: '{tenant="t-rewrite"}', value: 1}
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: RedisPersistenceFailing
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              maintenance: "page"
+              severity: "critical"
+              tenant: "t-aof"
+            exp_annotations:
+              description: "The last RDB save or AOF write failed on a"
+              description_zh: "a 最近一次的 RDB 儲存或 AOF 寫入失敗"
+              owner: ""
+              platform_summary: "[] t-aof: RDB or AOF writes fail — a restart loses data, and Redis may refuse writes; check disk space, permissions and free memory (fork)"
+              platform_summary_zh: "[] t-aof：RDB 或 AOF 寫入失敗 — 重啟會遺失資料，而且 Redis 可能會拒絕寫入；請檢查磁碟空間、權限與可用記憶體（fork）"
+              runbook_url: ""
+              summary: "Redis cannot save to disk on t-aof"
+              summary_zh: "t-aof 的 Redis 無法寫入磁碟"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              maintenance: "page"
+              severity: "critical"
+              tenant: "t-both"
+            exp_annotations:
+              description: "The last RDB save or AOF write failed on a"
+              description_zh: "a 最近一次的 RDB 儲存或 AOF 寫入失敗"
+              owner: ""
+              platform_summary: "[] t-both: RDB or AOF writes fail — a restart loses data, and Redis may refuse writes; check disk space, permissions and free memory (fork)"
+              platform_summary_zh: "[] t-both：RDB 或 AOF 寫入失敗 — 重啟會遺失資料，而且 Redis 可能會拒絕寫入；請檢查磁碟空間、權限與可用記憶體（fork）"
+              runbook_url: ""
+              summary: "Redis cannot save to disk on t-both"
+              summary_zh: "t-both 的 Redis 無法寫入磁碟"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              maintenance: "page"
+              severity: "critical"
+              tenant: "t-rdb"
+            exp_annotations:
+              description: "The last RDB save or AOF write failed on a"
+              description_zh: "a 最近一次的 RDB 儲存或 AOF 寫入失敗"
+              owner: ""
+              platform_summary: "[] t-rdb: RDB or AOF writes fail — a restart loses data, and Redis may refuse writes; check disk space, permissions and free memory (fork)"
+              platform_summary_zh: "[] t-rdb：RDB 或 AOF 寫入失敗 — 重啟會遺失資料，而且 Redis 可能會拒絕寫入；請檢查磁碟空間、權限與可用記憶體（fork）"
+              runbook_url: ""
+              summary: "Redis cannot save to disk on t-rdb"
+              summary_zh: "t-rdb 的 Redis 無法寫入磁碟"
+              tier: ""
+      - eval_time: 8m
+        alertname: RedisAOFRewriteFailing
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              instance: "a"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-rewrite"
+            exp_annotations:
+              description: "The last AOF rewrite failed on a; Redis keeps appending to the old file"
+              description_zh: "a 最近一次的 AOF 重寫失敗；Redis 會繼續寫舊的檔案"
+              owner: ""
+              platform_summary: "[] t-rewrite: AOF rewrite fails — nothing is lost yet, but the file keeps growing; check disk space and free memory (fork)"
+              platform_summary_zh: "[] t-rewrite：AOF 重寫失敗 — 目前沒有遺失資料，但檔案會持續長大；請檢查磁碟空間與可用記憶體（fork）"
+              runbook_url: ""
+              summary: "Redis cannot rewrite its AOF on t-rewrite"
+              summary_zh: "t-rewrite 的 Redis 無法重寫 AOF"
+              tier: ""

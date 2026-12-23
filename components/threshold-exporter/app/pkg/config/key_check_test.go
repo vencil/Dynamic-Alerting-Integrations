@@ -45,7 +45,7 @@ var keyCheckFixtures = map[KeyCheckKind]keyCheckFixture{
 		key:  `canary_metric_c{canary_lbl="CaNaRy-v",version="default"}`, head: "canary_metric_c",
 		message: `WARN: tenant=t-kc: literal version="default" in key ` +
 			`"canary_metric_c{canary_lbl=\"CaNaRy-v\",version=\"default\"}" is reserved for the ` +
-			`normalize-layer fallback (ADR-024 §1)`,
+			`normalize-layer fallback (ADR-102 §1)`,
 	},
 	KeyCheckVersionCharset: {
 		keys: map[string]string{`canary_metric_d{canary_lbl="x",version="CANARY https://u:PW@hooks.example/x"}`: "1"},

@@ -27,7 +27,7 @@
     {"body":"a: {default: [1]}\nb: 80\n","served":false},
     {"body":"_routing: {default: [1]}\n","served":false},
     {"body":"mysql_replication_lag_critical: {default: [1]}\n","served":false},
-    {"body":"a: {!!merge '<<': {}}\nmysql_replication_lag: 80\n","served":false,"portal_divergence":"parse-tree refuses a `!!merge` tag (tag_not_allowed); js-yaml takes it. Accepted js-yaml / yaml.v3 difference: #3978 known limits, ADR-036 §2 (portal is preview only), #4000."},
+    {"body":"a: {!!merge '<<': {}}\nmysql_replication_lag: 80\n","served":false,"portal_divergence":"parse-tree refuses a `!!merge` tag (tag_not_allowed); js-yaml takes it. Accepted js-yaml / yaml.v3 difference: #3978 known limits, ADR-203 §2 (portal is preview only), #4000."},
     {"body":"mysql_replication_lag: {default: 80}\n","served":true},
     {"body":"mysql_replication_lag: {default: 80, overrides: ~}\n","served":true},
     {"body":"mysql_replication_lag: {default: 80, overrides: []}\n","served":true},

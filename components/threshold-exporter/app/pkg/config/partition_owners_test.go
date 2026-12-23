@@ -1,6 +1,6 @@
 package config
 
-// `_partition_owners` (ADR-040): the reader, the tree judgements and
+// `_partition_owners` (ADR-110): the reader, the tree judgements and
 // what the exporter serves. Tenant names are fixture names.
 
 import (

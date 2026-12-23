@@ -1,4 +1,4 @@
-# promtool unit test — MongoDB HA-aware liveness tiers (#875 / ADR-026).
+# promtool unit test — MongoDB HA-aware liveness tiers (#875 / ADR-107).
 # Semantic oracle for the instance / cluster / quorum tiering in
 # rule-pack-mongodb.yaml:
 #   MongoDBDown        instance  warning   mongodb_up==0          (opt-out-able)

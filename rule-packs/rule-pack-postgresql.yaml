@@ -10,7 +10,7 @@
 # scripts/ops/exporter_capture_runtime.sh postgresql）。其他版本或旗標組合沒有核對過。
 #   prometheus-community/postgres_exporter v0.21.1
 #     映像：quay.io/prometheuscommunity/postgres-exporter@sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615
-#     啟動旗標（非預設，少了就有規則讀不到資料）：--collector.postmaster
+#     啟動旗標（非預設，少了就有規則讀不到資料）：--collector.postmaster --collector.database_wraparound
 #     核對對象：postgres 16.15；狀態：primary、replica
 #   另外也讀、但沒有核對的名稱：pg_replication_lag
 #       postgres_exporter v0.12.1 以前的名稱，來自它範例 queries.yaml 的 pg_replication 項目
@@ -20,6 +20,13 @@
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   pg_connections: 80   [chart-default]   # % of max_connections — Connection usage % warning
 #   pg_replication_lag: 30   [chart-default]   # seconds — Replication lag warning
+#   pg_deadlocks: 30   # count/5m — Deadlocks in the last 5 minutes
+#       未啟用（依部署而定）：會在死結後重試的應用可以容忍少量，不重試的一次都不行
+#   pg_rollback_ratio: 0.05   # ratio — Rollbacks as a share of all transactions
+#       未啟用（依部署而定）：有些框架與連線池每次讀取都以 rollback 收尾，所以正常比例依應用而定
+#   pg_long_transaction_seconds: 300
+#       seconds — Age of the oldest open client transaction (autovacuum and walsenders left out)
+#       未啟用（依部署而定）：交易可以開多久取決於應用：網頁服務是幾秒，批次作業可以是幾小時
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
 # severity=critical 的列，根目錄寫的是每個租戶的 critical 預設值（#4173）；
@@ -120,6 +127,53 @@ groups:
             1
           )
 
+      # Locks held as a share of the shared lock table (max_locks_per_transaction
+      # * max_connections), fullest server. An estimate: fast-path locks are
+      # counted and take no slot there; locks that belong to no database take one
+      # and the exporter does not count them. SERIALIZABLE's predicate locks
+      # (sireadlock) live in a table of their own.
+      - record: tenant:pg_lock_usage:ratio
+        expr: |
+          max by(tenant, da_cluster) (
+            sum by(tenant, da_cluster, instance, server) (pg_locks_count{mode!="sireadlock"})
+            / on(tenant, da_cluster, instance, server)
+            (
+              (
+                max by(tenant, da_cluster, instance, server) (pg_settings_max_locks_per_transaction)
+                * on(tenant, da_cluster, instance, server)
+                max by(tenant, da_cluster, instance, server) (pg_settings_max_connections)
+              ) > 0
+            )
+          )
+
+      # Age of the oldest open client transaction, seconds. Autovacuum and
+      # walsenders run long by design and are left out; backend_type="" keeps the
+      # exporter's zero-filled rows and exporters without the label.
+      - record: tenant:pg_long_transaction_seconds:max
+        expr: |
+          max by(tenant, da_cluster) (
+            pg_stat_activity_max_tx_duration{backend_type=~"client backend|"}
+          )
+
+      # Age of the oldest unfrozen transaction ID as a share of the 2^31 at
+      # which IDs run out; PostgreSQL refuses writes shortly before that.
+      - record: tenant:pg_xid_age:ratio
+        expr: max by(tenant, da_cluster) (pg_database_wraparound_age_datfrozenxid) / 2147483648
+
+      # Standbys connected to the servers of this cluster; 0 when a primary
+      # answers and none is. Logical subscribers
+      # (their slot belongs to a database) and the WAL archivers known by name
+      # hold a connection of the same kind and are left out.
+      - record: tenant:pg_connected_standbys:count
+        expr: |
+          count by(tenant, da_cluster) (
+            pg_stat_replication_pg_wal_lsn_diff{state=~"streaming|catchup", application_name!~"(barman|pg_receivewal|pg_basebackup).*"}
+            unless on(tenant, da_cluster, instance, slot_name)
+            pg_replication_slots_active{database!=""}
+          )
+          or
+          0 * count by(tenant, da_cluster) (pg_replication_is_replica == 0)
+
   # -------------------------------------------------------
   # Threshold normalization: PostgreSQL
   # -------------------------------------------------------
@@ -137,6 +191,15 @@ groups:
 
       - record: tenant:alert_threshold:pg_replication_lag_critical
         expr: max by(tenant) (user_threshold{component="pg", metric="replication_lag", severity="critical"})
+
+      - record: tenant:alert_threshold:pg_deadlocks
+        expr: max by(tenant) (user_threshold{component="pg", metric="deadlocks", severity="warning"})
+
+      - record: tenant:alert_threshold:pg_rollback_ratio
+        expr: max by(tenant) (user_threshold{component="pg", metric="rollback_ratio", severity="warning"})
+
+      - record: tenant:alert_threshold:pg_long_transaction_seconds
+        expr: max by(tenant) (user_threshold{component="pg", metric="long_transaction_seconds", severity="warning"})
 
   # -------------------------------------------------------
   # Alert Rules: PostgreSQL
@@ -270,8 +333,7 @@ groups:
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-      # More than 30 deadlocks in the last 5 minutes, per cluster. 30 is an inline
-      # constant (no tenant key) — numerically the former 0.1/s × 300 s (#4033).
+      # More than pg_deadlocks deadlocks in the last 5 minutes, per cluster.
       # The number compared is Prometheus' extrapolated increase(): a burst that
       # lands inside the window can read about 5% above the raw count at a 15s
       # scrape (300/285; more at longer scrape intervals), so a raw count a few
@@ -279,7 +341,11 @@ groups:
       # compares the raw count (docs/integration/victoriametrics-integration.md §3.1).
       - alert: PostgreSQLHighDeadlocks
         expr: |
-          tenant:pg_deadlocks:increase5m > 30
+          (
+            tenant:pg_deadlocks:increase5m
+            > on(tenant) group_left
+            tenant:alert_threshold:pg_deadlocks
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         # The expr already looks back 5m; `for:` only has to outlast one missed
@@ -303,10 +369,13 @@ groups:
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-      # High rollback ratio (> 5% of transactions are rollbacks)
       - alert: PostgreSQLHighRollbackRatio
         expr: |
-          tenant:pg_rollback_ratio:rate5m > 0.05
+          (
+            tenant:pg_rollback_ratio:rate5m
+            > on(tenant) group_left
+            tenant:alert_threshold:pg_rollback_ratio
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m
@@ -342,6 +411,239 @@ groups:
           summary_zh: "{{ $labels.instance }} 最近已重新啟動"
           description: "PostgreSQL uptime is only {{ $value | printf \"%.0f\" }}s (< 5 min)"
           description_zh: "PostgreSQL 運行時間僅 {{ $value | printf \"%.0f\" }}s（少於 5 分鐘）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Compared with 5 minutes ago instead of changes(): VictoriaMetrics counts
+      # a series that has just appeared as one change, so changes() would fire
+      # every time an exporter starts.
+      - alert: PostgreSQLRoleChanged
+        expr: |
+          (
+            pg_replication_is_replica
+            !=
+            pg_replication_is_replica offset 5m
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "PostgreSQL {{ $labels.instance }} changed replication role on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 PostgreSQL {{ $labels.instance }} 主從角色改變"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a PostgreSQL server changed role — confirm the failover was expected and that one primary is left"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有 PostgreSQL 換了角色 — 確認這次切換是預期的，而且只剩一個 primary"
+          description: "{{ $labels.instance }} was promoted or became a standby in the last 5 minutes"
+          description_zh: "{{ $labels.instance }} 在過去 5 分鐘內被提升為 primary 或變成 standby"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # Fewer connected standbys than running ones, and fewer than the average of
+      # an hour that ended one hour or one day ago. The second half leaves out
+      # standbys that never connect to a server of this cluster (Aurora readers,
+      # standbys fed from a WAL archive, a primary in another da_cluster); an
+      # average, so that a walsender counted twice while it reconnects does not
+      # raise it. It is also why the alert ends after a day, and after about an
+      # hour and a half in a cluster less than a day old.
+      - alert: PostgreSQLStandbyDisconnected
+        expr: |
+          (
+            tenant:pg_connected_standbys:count
+            < on(tenant, da_cluster)
+            count by(tenant, da_cluster) (pg_replication_is_replica == 1)
+          )
+          and
+          (
+            tenant:pg_connected_standbys:count + 0.5
+            < avg_over_time(tenant:pg_connected_standbys:count[1h] offset 1h)
+            or
+            tenant:pg_connected_standbys:count + 0.5
+            < avg_over_time(tenant:pg_connected_standbys:count[1h] offset 1d)
+          )
+          and on(tenant, da_cluster)
+          pg_replication_is_replica == 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "A PostgreSQL standby is disconnected on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 有 PostgreSQL standby 與 primary 斷線"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a standby lost its primary — its copy is going stale and cannot take over"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：standby 與 primary 斷線 — 它的資料正在過期，不能接手"
+          description: "Only {{ $value }} standbys are connected, fewer than are running. A disconnected standby reports a replication lag of 0 once it has replayed what it received, so PostgreSQLHighReplicationLag does not see it. This alert ends after a day even if the standby is still disconnected."
+          description_zh: "只有 {{ $value }} 個 standby 連著，少於正在執行的數量。斷線的 standby 重播完收到的資料後，複寫延遲會回報 0，所以 PostgreSQLHighReplicationLag 看不到。就算 standby 還沒接回來，這則告警大約一天後也會結束。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # A slot that reserves no WAL (never used, or invalidated) has no
+      # pg_wal_lsn_diff and is left out. One hour: a restart, a failover or a
+      # consumer that reconnects on its own is over by then.
+      - alert: PostgreSQLUnusedReplicationSlot
+        expr: |
+          (
+            pg_replication_slots_active == 0
+            and
+            pg_replication_slots_pg_wal_lsn_diff > 0
+            and on(tenant, da_cluster, instance)
+            pg_replication_is_replica == 0
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 1h
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Replication slot {{ $labels.slot_name }} is unused on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 replication slot {{ $labels.slot_name }} 沒有人使用"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: an unused replication slot keeps WAL until the disk is full — reconnect its consumer, or drop the slot if the consumer is gone for good"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：沒人用的 replication slot 會讓 WAL 一直保留到磁碟滿 — 請讓消費端接回來；消費端確定不再使用時才刪掉 slot"
+          description: "No consumer has been connected to slot {{ $labels.slot_name }} on {{ $labels.instance }} for an hour; PostgreSQL keeps every WAL segment the slot still needs"
+          description_zh: "已經一小時沒有消費端連著 {{ $labels.instance }} 上的 slot {{ $labels.slot_name }}；PostgreSQL 會保留這個 slot 還需要的所有 WAL"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # 20% is the postgres_exporter mixin's PostgresAcquiredTooManyLocks and
+      # awesome-prometheus-alerts' "Postgresql too many locks acquired": normal
+      # use stays far below it, and one more such transaction can fill the table.
+      - alert: PostgreSQLHighLockUsage
+        expr: |
+          tenant:pg_lock_usage:ratio > 0.2
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "High lock table usage on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的鎖用量偏高"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: many locks held — at the limit queries fail with \"out of shared memory\"; look for transactions touching many tables or partitions"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：持有的鎖很多 — 到上限時查詢會以「out of shared memory」失敗；請找出一次碰很多資料表或分割區的交易"
+          description: "Locks held equal {{ $value | humanizePercentage }} of the shared lock table on the fullest server"
+          description_zh: "最滿的伺服器持有的鎖達共用鎖表的 {{ $value | humanizePercentage }}"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: PostgreSQLLongRunningTransaction
+        expr: |
+          (
+            tenant:pg_long_transaction_seconds:max
+            > on(tenant) group_left
+            tenant:alert_threshold:pg_long_transaction_seconds
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 2m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Long-running transaction on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 有交易開著太久"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a transaction stays open — it holds locks and stops vacuum from removing dead rows"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有交易一直開著 — 它會佔住鎖，也讓 vacuum 清不掉死亡資料列"
+          description: "The oldest open transaction is {{ $value | printf \"%.0f\" }}s old (warning threshold exceeded)"
+          description_zh: "最久的交易已開著 {{ $value | printf \"%.0f\" }} 秒（超過警告閾值）"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      # A healthy autovacuum freezes at autovacuum_freeze_max_age (200 million by
+      # default, 9% here). 50% is about one billion, the level AWS advises RDS
+      # users to alarm at. Needs --collector.database_wraparound.
+      - alert: PostgreSQLXIDWraparound
+        expr: |
+          tenant:pg_xid_age:ratio > 0.5
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 10m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          metric_group: "pg_xid_age"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Transaction IDs half used up on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的交易 ID 已用掉一半"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: transaction IDs are running out — find what holds back autovacuum freezing (old transaction, unused slot, orphaned prepared transaction)"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：交易 ID 即將用完 — 找出擋住 autovacuum freeze 的東西（開著太久的交易、沒人用的 slot、遺留的 prepared transaction）"
+          description: "{{ $value | humanizePercentage }} of the transaction IDs before wraparound are used; PostgreSQL stops accepting writes just before 100%"
+          description_zh: "距離 wraparound 的交易 ID 已用掉 {{ $value | humanizePercentage }}；接近 100% 時 PostgreSQL 會停止接受寫入"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: PostgreSQLXIDWraparoundCritical
+        expr: |
+          tenant:pg_xid_age:ratio > 0.8
+        for: 10m
+        labels:
+          severity: critical
+          maintenance: page
+          alert_source: tenant
+          metric_group: "pg_xid_age"
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "Transaction IDs almost used up on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的交易 ID 快要用完"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: transaction IDs are running out — find what holds back autovacuum freezing (old transaction, unused slot, orphaned prepared transaction)"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：交易 ID 即將用完 — 找出擋住 autovacuum freeze 的東西（開著太久的交易、沒人用的 slot、遺留的 prepared transaction）"
+          description: "{{ $value | humanizePercentage }} of the transaction IDs before wraparound are used; PostgreSQL stops accepting writes just before 100%"
+          description_zh: "距離 wraparound 的交易 ID 已用掉 {{ $value | humanizePercentage }}；接近 100% 時 PostgreSQL 會停止接受寫入"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
+  # -------------------------------------------------------
+  # Unconfigured thresholds
+  # -------------------------------------------------------
+  # The platform ships no value for some keys this pack reads; until the
+  # tenant (or the platform's conf.d) writes one, the alert comparing against
+  # it never fires. threshold-exporter serves user_threshold_unset{tenant,
+  # pack, key} for each such key that serves no threshold and is not
+  # disabled, for tenants whose state filter unset_thresholds is on (off by
+  # default); this names them for a tenant whose postgresql exporter is answering.
+  # The expr is generated from scripts/tools/_lib_exporter_presence.py —
+  # run `python3 scripts/tools/_lib_exporter_presence.py --write`, do not
+  # edit it by hand.
+  - name: postgresql-unset-thresholds
+    rules:
+      - alert: PostgreSQLThresholdNotConfigured
+        expr: |
+          (
+            max without(instance, pod) (user_threshold_unset{pack="postgresql"})
+            and on(tenant)
+            (pg_up{job="tenant-exporters"})
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 30m
+        labels:
+          severity: info
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"
+          summary_zh: "{{ $labels.tenant }} 沒有設定 {{ $labels.key }}：讀它的告警不會響"
+          platform_summary: "{{ $labels.key }}: no threshold, so its alert never fires"
+          platform_summary_zh: "{{ $labels.key }}：沒有門檻值，讀它的告警不會響"
+          description: "No threshold is served for {{ $labels.key }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold to arm it, or \"disable\" to keep it off and end this notice."
+          description_zh: "{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

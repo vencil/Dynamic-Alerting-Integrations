@@ -256,7 +256,7 @@ class TestBuildPreviewTest:
         assert rp._window_minutes("2h") == 120
         assert rp._window_minutes("10") is None        # no unit → still rejected
         assert rp._window_minutes("0s") is None        # zero → fail-closed
-        assert rp._duration_minutes("0s", allow_zero=True) == 0   # a `for: 0s` fires at once
+        assert rp._duration_minutes("0s") == 0   # a `for: 0s` fires at once
         assert rp._window_minutes("24h") == 1440        # at the cap → allowed
         assert rp._window_minutes("2000h") is None      # past the cap → fail-closed
         # pathological huge window: INTEGER arithmetic must not OverflowError on
@@ -517,7 +517,7 @@ def test_every_op_on_both_sides_of_the_threshold(op, value, want):
     assert rp.preview_recipe(recipe, "shop-a", {"value": value})["states"][0]["state"] == want
 
 
-# ── the caller's deadline bounds every run (ADR-027 §5: recipe-preview answers
+# ── the caller's deadline bounds every run (ADR-305 §5: recipe-preview answers
 # tenant-api, whose request has a deadline shorter than a worst-case eval) ──
 class TestDeadline:
     def test_timeout_left_is_capped_by_the_fixed_timeout_and_the_deadline(self, monkeypatch):
@@ -617,7 +617,7 @@ def test_the_unit_table_is_exactly_the_window_patterns(unit):
     # A unit the pattern takes but the table lacks would size a window as 0.
     import re
     taken = bool(re.match(_contract()["patterns"]["window"], "1" + unit))
-    assert taken == (unit in rp._DUR_UNIT_NS) == bool(rp._DUR_TOKEN_RE.fullmatch("1" + unit))
+    assert taken == (unit in rp._DUR_UNIT_MS) == bool(rp._DUR_TOKEN_RE.fullmatch("1" + unit))
 
 
 def test_supported_recipes_are_recipes_of_the_contract():

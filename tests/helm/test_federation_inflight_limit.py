@@ -1,4 +1,4 @@
-"""test_federation_inflight_limit.py — per-token in-flight limit wiring (ADR-020 §Gateway 驗章、撤銷與限流)
+"""test_federation_inflight_limit.py — per-token in-flight limit wiring (ADR-404 §Gateway 驗章、撤銷與限流)
 
 The behaviour (429 over the cap, release on completion, lease expiry after a
 client reset) is exercised against real Envoy in tests/federation-e2e
@@ -145,7 +145,7 @@ def test_only_direct_response_routes_skip_the_slot(repo_root: Path, sets):
 
 @_needs_helm
 def test_the_shipped_default_is_four_per_instance(repo_root: Path):
-    """ADR-020's starting value: 4 per token per instance, over the default 2 workers."""
+    """ADR-404's starting value: 4 per token per instance, over the default 2 workers."""
     res = _render(repo_root)
     assert res.returncode == 0, res.stderr
     assert _lua_const(_envoy_cm(res.stdout)["inflight_limit.lua"], "MAX_PER_WORKER") == 2

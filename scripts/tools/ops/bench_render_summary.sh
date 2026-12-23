@@ -63,7 +63,7 @@ SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
   if [ -n "${ACCEPTED:-}" ]; then
     echo "### Accepted — within a bound declared in \`.github/bench-accepted.toml\` (not counted)"
     echo ""
-    echo "This change declared these costs in the acceptance ledger (ADR-039), and the measurement stays inside the declared bound."
+    echo "This change declared these costs in the acceptance ledger (ADR-503), and the measurement stays inside the declared bound."
     echo '```'
     echo "$ACCEPTED"
     echo '```'

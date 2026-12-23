@@ -25,23 +25,24 @@ parent: architecture-and-design.md
 <!-- RULE_PACK_INVENTORY_START -->
 | Rule Pack | ConfigMap 名稱 | Recording Rules | Alert Rules |
 |-----------|-----------------|-----------------|-------------|
-| MariaDB / MySQL | `prometheus-rules-mariadb` | 11 | 18 |
-| PostgreSQL | `prometheus-rules-postgresql` | 8 | 8 |
-| Redis | `prometheus-rules-redis` | 16 | 14 |
-| MongoDB | `prometheus-rules-mongodb` | 10 | 11 |
-| Elasticsearch | `prometheus-rules-elasticsearch` | 14 | 12 |
+| MariaDB / MySQL | `prometheus-rules-mariadb` | 19 | 24 |
+| PostgreSQL | `prometheus-rules-postgresql` | 15 | 16 |
+| Redis | `prometheus-rules-redis` | 17 | 19 |
+| MongoDB | `prometheus-rules-mongodb` | 11 | 13 |
+| Elasticsearch | `prometheus-rules-elasticsearch` | 16 | 17 |
 | Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
-| IBM DB2 | `prometheus-rules-db2` | 17 | 13 |
-| ClickHouse | `prometheus-rules-clickhouse` | 12 | 9 |
-| Apache Kafka | `prometheus-rules-kafka` | 8 | 6 |
-| RabbitMQ | `prometheus-rules-rabbitmq` | 16 | 12 |
-| JVM | `prometheus-rules-jvm` | 9 | 7 |
-| Nginx | `prometheus-rules-nginx` | 9 | 7 |
-| Kubernetes | `prometheus-rules-kubernetes` | 40 | 18 |
+| IBM DB2 | `prometheus-rules-db2` | 18 | 13 |
+| ClickHouse | `prometheus-rules-clickhouse` | 20 | 15 |
+| Apache Kafka | `prometheus-rules-kafka` | 12 | 8 |
+| RabbitMQ | `prometheus-rules-rabbitmq` | 18 | 14 |
+| JVM | `prometheus-rules-jvm` | 12 | 10 |
+| Nginx | `prometheus-rules-nginx` | 9 | 9 |
+| Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
+| Kubernetes | `prometheus-rules-kubernetes` | 56 | 27 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **總計** | | **187** | **227** (= **414** rules) |
+| **總計** | | **248** | **283** (= **531** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）
@@ -92,7 +93,7 @@ groups:
 
 **關鍵：** 使用 `max by(tenant)` 而非 `sum`，防止 HA 雙倍計算（詳見第 4.3 節）
 
-出貨的規則在這些 `by(tenant)` 裡另外保留叢集 label `da_cluster`（`by(tenant, da_cluster)`），同一個租戶跑在多個叢集時逐叢集計算；閾值這一層仍是 `by(tenant)`。上面的範例為了易讀省略了它，契約見 [ADR-004](../adr/004-federation-central-exporter-first.md)。
+出貨的規則在這些 `by(tenant)` 裡另外保留叢集 label `da_cluster`（`by(tenant, da_cluster)`），同一個租戶跑在多個叢集時逐叢集計算；閾值這一層仍是 `by(tenant)`。上面的範例為了易讀省略了它，契約見 [ADR-401](../adr/401-multi-cluster-deployment.md)。
 
 #### Part 3：警報規則 (Alert Rules)
 ```yaml
@@ -141,7 +142,7 @@ Rule Pack 支援 **`*_zh` 後綴 annotation** 實現多語言通知：
 {{ end }}
 ```
 
-範例用 `{{ range .Alerts }}` 逐條讀 `.Annotations`，不讀 `.CommonAnnotations`：一則通知可以裝好幾條告警（好幾個 instance，或同一個租戶的好幾個叢集），`.CommonAnnotations` 只有每一條都相同的 annotation，內容不同的那一個會印成空的。`da_cluster` 是告警所在的叢集（見 [ADR-004](../adr/004-federation-central-exporter-first.md)）。每一行印該條告警自己的 `.Status`：有恢復通知（`send_resolved`）時，同一則裡可以有一條已恢復、另一條還在觸發。
+範例用 `{{ range .Alerts }}` 逐條讀 `.Annotations`，不讀 `.CommonAnnotations`：一則通知可以裝好幾條告警（好幾個 instance，或同一個租戶的好幾個叢集），`.CommonAnnotations` 只有每一條都相同的 annotation，內容不同的那一個會印成空的。`da_cluster` 是告警所在的叢集（見 [ADR-401](../adr/401-multi-cluster-deployment.md)）。每一行印該條告警自己的 `.Status`：有恢復通知（`send_resolved`）時，同一則裡可以有一條已恢復、另一條還在觸發。
 
 此模式適用於所有可寫模板的 receiver type（email、Slack、Teams、PagerDuty），寫在 receiver 的 `title`／`text` 等欄位；各型別的範例見 `k8s/03-monitoring/configmap-alertmanager.yaml`。
 

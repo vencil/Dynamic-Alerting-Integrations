@@ -5,7 +5,7 @@ and so how it reads `require_critical_escalation` — makes of each
 explicit-tag and plain scalar: a refusal of the whole document, or the Python
 type it builds (and the bool, when it is one). This file is its only reader:
 it asserts every row IS what the installed PyYAML says, so a PyYAML upgrade
-that changes a verdict shows up as a diff of the table. (Until ADR-036 step 3,
+that changes a verdict shows up as a diff of the table. (Until ADR-203 step 3,
 #2905, a Go decoder that imitated PyYAML was held to the same rows; it was
 deleted with the rest of the Go routing code.)
 

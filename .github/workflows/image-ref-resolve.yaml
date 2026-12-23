@@ -115,7 +115,7 @@ jobs:
       - name: Install Python deps
         run: python3 -m pip install --quiet pyyaml -c requirements/ci-constraints.txt
 
-      # #3206 (ADR-036 §12): values and manifests are read through da-crdecode;
+      # #3206 (ADR-203 §12): values and manifests are read through da-crdecode;
       # without it the scan exits 2.
       - uses: ./.github/actions/go-build-cache
 

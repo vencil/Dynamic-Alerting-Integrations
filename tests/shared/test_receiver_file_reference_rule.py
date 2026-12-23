@@ -458,7 +458,7 @@ _GLOBAL_CREDENTIALS = {
 }
 
 
-#: #3206 (ADR-036 §12): the base is read as Alertmanager loads it, and its
+#: #3206 (ADR-203 §12): the base is read as Alertmanager loads it, and its
 #: loader moves `bearer_token` / `bearer_token_file` to `authorization` — the
 #: key the refusal names, with a fixed note saying so.
 _READ_AS = {"http_config.bearer_token": "http_config.authorization",

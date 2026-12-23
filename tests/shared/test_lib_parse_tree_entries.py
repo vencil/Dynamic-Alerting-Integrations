@@ -1,7 +1,7 @@
 """`_lib_parse_tree` reads Go's per-path verdict (`role`) and composes none.
 
 `da-guard parse-tree` writes one entry per path in every mode
-(`da-guard.parse-tree/v2`, ADR-036 §2 / §7 step 9, #3206). These tests run the
+(`da-guard.parse-tree/v2`, ADR-203 §2 / §7 step 9, #3206). These tests run the
 real binary — as an unprivileged uid, so the permission cases are real — and
 read its documents through the module's one reader:
 

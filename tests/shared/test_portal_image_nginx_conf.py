@@ -1,7 +1,7 @@
 """test_portal_image_nginx_conf.py — da-portal image 的 nginx.conf
 
 驗證 components/da-portal/nginx.conf 是純靜態設定（不轉送任何請求、不碰身分
-header；ADR-027 §5、§9 第 3 項），以及安全標頭、健康檢查與 SPA fallback（快取見 test_portal_cache_policy.py）。
+header；ADR-305 §5、§9 第 3 項），以及安全標頭、健康檢查與 SPA fallback（快取見 test_portal_cache_policy.py）。
 讀的是 nginx 實際讀到的內容：它 include 的檔案（安全標頭，#4984）已展開在原處，
 且 Dockerfile 確實把那些檔案 COPY 到 include 的路徑。
 """
@@ -93,7 +93,7 @@ class TestNginxConfExists:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# 不轉送任何東西（ADR-027 §5、§9 第 3 項）
+# 不轉送任何東西（ADR-305 §5、§9 第 3 項）
 # ──────────────────────────────────────────────────────────────────────────────
 
 class TestNoForwarding:

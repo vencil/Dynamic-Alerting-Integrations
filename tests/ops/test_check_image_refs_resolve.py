@@ -204,7 +204,7 @@ def test_the_verdict_does_not_depend_on_the_ci_variable(
     assert _cir.main() == 2
 
 
-# ── #3206 (ADR-036 §12): the sources are read as kubectl / Helm read them ──
+# ── #3206 (ADR-203 §12): the sources are read as kubectl / Helm read them ──
 def test_a_file_kubectls_reading_refuses_stops_the_run(tmp_path: Path) -> None:
     """It used to be a `::warning::` and a skip — a clean-looking run that
     checked less. Now exit 2, naming the file."""

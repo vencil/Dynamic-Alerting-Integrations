@@ -3,7 +3,7 @@ package findingkind
 // Every da-guard finding kind. Adding one means writing the reason here, in
 // the diff. The kind names are the JSON contract.
 //
-// ⛔ No routing or domain-policy kind (ADR-036 §7 step 3): the route
+// ⛔ No routing or domain-policy kind (ADR-203 §7 step 3): the route
 // generator is the one judge of routing and domain policy, and da-guard
 // generator is the one judge of routing and domain policy, and da-guard
 // reports a tree that holds them as undetermined (exit 4). A check that
@@ -16,7 +16,7 @@ var (
 	// in the tenant's effective config.
 	FindingMissingRequired = register("missing_required",
 		"judges the effective config against --required-fields; a path under a routing key "+
-			"there is a caller error (ADR-036 §9, #2904), never judged here")
+			"there is a caller error (ADR-203 §9, #2904), never judged here")
 	// FindingRedundantOverride (warn): a tenant override equal to the value
 	// it inherits.
 	FindingRedundantOverride = register("redundant_override",

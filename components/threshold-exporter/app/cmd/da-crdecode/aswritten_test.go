@@ -40,7 +40,7 @@ func asJSON(t *testing.T, v interface{}) string {
 	return string(b)
 }
 
-// ADR-036 step 11: where the conversion's reading is not the text,
+// ADR-203 step 11: where the conversion's reading is not the text,
 // da-crdecode says so; the caller need not read the YAML itself to find out.
 func TestReportsWhereTheReadingIsNotTheText(t *testing.T) {
 	t.Parallel()

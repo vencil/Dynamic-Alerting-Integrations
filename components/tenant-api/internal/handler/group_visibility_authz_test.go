@@ -144,7 +144,7 @@ func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 // #4839: an edit (label, description, filters) keeps the stored members, and
 // creating a group is untouched. #4866: a repeat stored before #4801 is
 // dropped when the record is read, so the edit stores the member once; a
-// stored member only the write rule refuses (ADR-035: an id outside the
+// stored member only the write rule refuses (ADR-202: an id outside the
 // grammar, the reserved `batch`) is a tenant that may exist — the edit
 // neither refuses it nor drops it.
 func TestPutGroup_EditKeepsStoredMembers(t *testing.T) {

@@ -248,6 +248,8 @@ def test_git_output_that_is_not_utf8_is_a_caller_error(repo: Path, monkeypatch):
 
 def test_derived_names_the_regenerators_of_the_touched_files():
     cmds = adr_refs.derived(["docs/adr/001-x.md", "components/tenant-api/internal/handler/h.go", "README.md"])
-    assert cmds[:2] == ["make adr-index", "python3 scripts/tools/dx/gen_adr_checks.py --write"]
+    assert cmds[:3] == ["make adr-index",
+                        "python3 scripts/tools/dx/generate_doc_map.py --generate --lang all",
+                        "python3 scripts/tools/dx/gen_adr_checks.py --write"]
     assert "make api-docs" in cmds
     assert adr_refs.derived(["README.md"]) == []

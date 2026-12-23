@@ -14,6 +14,10 @@
 #       ⚠ 參考庫實測反例（#1176）：尖峰時段的工作負載會到 360 個連線 —— 此值會對正常運作誤警；這個數字是起點，不是平台背書的值
 #       未啟用（依部署而定）：正常的連線數取決於工作負載與資料庫前面的連線池大小（#1176 量到良性尖峰 360），而 Db2 沒有可以拿來算比例的上限：MAXAPPLS 預設
 #       AUTOMATIC，允許任意數量的連線。手動固定 MAXAPPLS 的部署可取它的約 85%
+#   db2_sort_overflow_ratio: 0.05
+#       ratio — Sorts that spilled to disk as a share of all sorts (needs at least 200 sorts in 5
+#       minutes)
+#       未啟用（依部署而定）：分析型查詢的排序本來就會超過記憶體，交易型則不應該
 #   db2_bufferpool_hit_ratio: 0.95   # ratio — Bufferpool hit ratio warning
 #       未啟用（依部署而定）：交易型與分析型工作負載的合理命中率不同
 #   db2_lock_wait_time: 10
@@ -70,7 +74,7 @@
 #   • 3 個「越高越糟」且平台不給值的 key（connections_active / lock_wait_time /
 #     deadlocks_per_5m）—— 忙碌 / 大型庫的正常水位常高於
 #     範例值，照抄會 over-fire。這是**方向性風險**，適用這三個；至於哪幾個已經被
-#     ADR-030 參考庫（tests/rulepacks/reference-validation/ 的 DB2 各檔）
+#     ADR-109 參考庫（tests/rulepacks/reference-validation/ 的 DB2 各檔）
 #     實際量到反例，**逐條標在上方生成區塊該 key 底下**——這裡刻意不再重述清單，
 #     手抄一份就是下一個漂移源。⚠️ 另外注意持續時間：那些良性高原動輒數小時，遠長於
 #     任何一條的 `for:`，所以 `for:` 擋不掉它們——這一點與數值無關，故留在這裡。
@@ -167,7 +171,7 @@ groups:
         expr: sum by(tenant, da_cluster) (increase(db2_deadlocks_total[5m]))
 
       # Tablespace usage percentage
-      # A shared database (ADR-040, #4391, #4581): a tablespace its owner hands
+      # A shared database (ADR-110, #4391, #4581): a tablespace its owner hands
       # to another tenant in `_partition_owners` (da_partition_owner, matched on
       # the db_name the exporter reads from the database) is counted for that
       # tenant, an undeclared one stays the owner's. The expr is
@@ -200,7 +204,7 @@ groups:
       # this one reads the file system itself, other data on it included.
       # Bytes come from the exporter and the share is taken here, so a rule
       # that wants the bytes can read them.
-      # `da_cluster` (ADR-004) is kept: a tenant in two clusters has two file
+      # `da_cluster` (ADR-401) is kept: a tenant in two clusters has two file
       # systems, and the full one must not be averaged or hidden by the other.
       - record: tenant:db2_storage_path_used_percent:max
         expr: |
@@ -230,17 +234,17 @@ groups:
       # lifetime denominator and may never cross the threshold. Taking rate() of
       # both over a common window keeps the ratio scoped to recent behaviour.
       # The ratio itself is window-length-independent (numerator and denominator
-      # scale together), so the 0.05 threshold semantics are unchanged.
+      # scale together), so the threshold semantics are unchanged.
       #
       # 最小樣本 gate（#1176）：5 分鐘窗內至少 200 次排序才計算比值，否則這個租戶
       # 沒有比值、告警不會響。閒置庫 5 分鐘 3 次排序、1 次溢位就是 33%，這種比值
       # 不是可以拿來和 0.05 比的估計值。200 來自比例的 success-failure（large
       # counts）條件：n·p0 ≥ 10 且 n·(1−p0) ≥ 10，即 n ≥ 10 / min(p0, 1−p0)，
-      # p0 = 0.05 時為 200；改 0.05 門檻時要一起改。它只由門檻推出、與租戶流量
-      # 無關。⚠️ 它只保證比值可以解讀，不控制誤報：n = 200 時真實比例 0.04 的庫，
+      # p0 = 0.05（registry 建議的 db2_sort_overflow_ratio）時為 200。租戶把門檻設得
+      # 比 0.05 低時樣本下限不會跟著變，比值會比較吵。⚠️ 它只保證比值可以解讀，不控制誤報：n = 200 時真實比例 0.04 的庫，
       # 單一窗量到超過 0.05 的機率約 18%（二項分布）；門檻附近的雜訊靠 for: 10m
       # 吸收。代價是排序量低於 200 次／5m 的庫，即使真的大量溢位也不會告警。
-      # 窗是 5m，所以寫成每秒 200 / 300 次。0.05 門檻本身仍待真實流量校準（#1176）。
+      # 窗是 5m，所以寫成每秒 200 / 300 次。0.05 本身仍待真實流量校準（#1176）。
       - record: tenant:db2_sort_overflow_ratio:avg
         expr: |
           sum by(tenant, da_cluster) (rate(db2_sort_overflows_total[5m]))
@@ -257,6 +261,9 @@ groups:
 
       - record: tenant:alert_threshold:db2_connections_active_critical
         expr: max by(tenant) (user_threshold{component="db2", metric="connections_active", severity="critical"})
+
+      - record: tenant:alert_threshold:db2_sort_overflow_ratio
+        expr: max by(tenant) (user_threshold{component="db2", metric="sort_overflow_ratio", severity="warning"})
 
       - record: tenant:alert_threshold:db2_bufferpool_hit_ratio
         expr: max by(tenant) (user_threshold{component="db2", metric="bufferpool_hit_ratio", severity="warning"})
@@ -656,7 +663,11 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: DB2HighSortOverflow
         expr: |
-          tenant:db2_sort_overflow_ratio:avg > 0.05
+          (
+            tenant:db2_sort_overflow_ratio:avg
+            > on(tenant) group_left
+            tenant:alert_threshold:db2_sort_overflow_ratio
+          )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 10m

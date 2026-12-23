@@ -11,7 +11,7 @@ Three-phase analysis for enterprises migrating to the Dynamic Alerting platform:
 The conf.d files among the outputs (Phase 1's `<tenant>.yaml`, Phase 2's
 suggested `_defaults.yaml`) are a draft conf.d at `-o/.onboard/conf.d/` (#4014: a
 dot-directory no conf.d reader reads, so `-o` inside a served conf.d serves
-none of it), written by Go (ADR-036 §2, #3206): their data (typed values,
+none of it), written by Go (ADR-203 §2, #3206): their data (typed values,
 comments) goes to ONE `da-guard write` batch before any other output is
 written — Go writes the text, judges the draft once and writes all of them or
 none (a file already there is replaced whole, as a rerun into the same -o
@@ -79,10 +79,10 @@ from _lib_validation import validate_and_clamp, output_dir_type  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: the Alertmanager config as its consumers read it)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: the Alertmanager config as its consumers read it)
 from _lib_label import printable_lines  # noqa: E402  (#4774: a child's lines as shown)
-from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
-import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d, #3206)
+from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-202)
+import _lib_confedit  # noqa: E402  (ADR-203 §2: Go writes conf.d, #3206)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
 import _lib_input  # noqa: E402  (#3463: the one wording of "selected nothing")
 import _lib_metric_sources  # noqa: E402  (#4434: `tenant` among the external labels)
@@ -233,7 +233,7 @@ def parse_alertmanager_config(path, tenant_label=DEFAULT_TENANT_LABEL,
                               crdecode_binary=None, da_read_binary=None, *, text=None):
     """The Alertmanager config at *path* as Alertmanager loads it.
 
-    ADR-036 §12 (#3206): the file is first read the way Kubernetes reads a
+    ADR-203 §12 (#3206): the file is first read the way Kubernetes reads a
     manifest (``da-crdecode``) to tell whether it is a ConfigMap; if it is,
     its ``data["alertmanager.yml"]`` string is the config, otherwise the whole
     file is. The config goes to ``da-read alertmanager`` — Alertmanager's own
@@ -592,7 +592,7 @@ def generate_tenant_routing_yamls(tenant_routings, dedup_info=None):
 
     Returns dict: {tenant_name: yaml_content_string} — the text Go writes for
     each tenant's document (`da-guard write --dry-run` in an empty private
-    directory: nothing is written; needs a usable da-guard, ADR-036 §2).
+    directory: nothing is written; needs a usable da-guard, ADR-203 §2).
     """
     import _lib_parse_tree  # noqa: PLC0415
 
@@ -609,7 +609,7 @@ def generate_tenant_routing_yamls(tenant_routings, dedup_info=None):
 def _tenant_routing_docs(tenant_routings, dedup_info=None):
     """``{tenant: the conf.d document its Phase 1 file holds}``, in tenant
     order — the data `generate_tenant_routing_yamls` dumps, and what that
-    text must read back as (ADR-036 §2)."""
+    text must read back as (ADR-203 §2)."""
     results = {}
     if dedup_info is None:
         dedup_info = {}
@@ -749,7 +749,7 @@ def extract_threshold_candidates(alert_rule, readers=None, tree=None):
 
 def _read_rule_files(file_paths):
     """[(path, groups | None, error | None)] for every path, in order, each
-    read the way Prometheus loads it (#3206, ADR-036 §12).
+    read the way Prometheus loads it (#3206, ADR-203 §12).
 
     Which rule files a file holds is `_lib_consumer_read.rule_files_in`'s
     answer (#3426): a manifest's ConfigMap data values that set out to be
@@ -1086,7 +1086,7 @@ def parse_prometheus_config(path, crdecode_binary=None, da_read_binary=None, *, 
     parsed document every Phase 3 judgement reads (the scrape jobs, and
     `global.external_labels` for the cluster identity, #4097).
 
-    ADR-036 §12 (#3206), as Phase 1 reads the Alertmanager config: the file is
+    ADR-203 §12 (#3206), as Phase 1 reads the Alertmanager config: the file is
     first read the way Kubernetes reads a manifest (``da-crdecode``) to tell
     whether it is a ConfigMap; if it is, its ``data["prometheus.yml"]`` string
     is the config, otherwise the whole file is. The config goes to ``da-read
@@ -1140,7 +1140,7 @@ _CLUSTER_IDENTITY_UNKNOWN = (
 
 def analyze_cluster_identity(config):
     """Whether the parsed Prometheus *config* says which cluster it is in —
-    `global.external_labels.da_cluster` (ADR-004 §Contract items 1 and 7, #4097).
+    `global.external_labels.da_cluster` (ADR-401 §Contract items 1 and 7, #4097).
     The label comes from the external labels alone: no relabelling writes it,
     so the suggested ``relabel_configs`` never carry it.
 
@@ -1290,7 +1290,7 @@ def _uncomment(rendered):
 
 
 def _phase1_confd(phase1_results):
-    """Phase 1's conf.d files as `da-guard write` entries (ADR-036 §2): one
+    """Phase 1's conf.d files as `da-guard write` entries (ADR-203 §2): one
     `<tenant>.yaml` per tenant, a conf.d tenant document under its header
     comment, replacing a file already there. ValueError for a value with no
     edit-contract type or a tenant id a comment cannot carry, naming it."""
@@ -1314,7 +1314,7 @@ def _phase1_confd(phase1_results):
 def _phase2_confd(phase2_results):
     """Phase 2's conf.d files as `da-guard write` entries: the suggested
     `_defaults.yaml` content, or none when no threshold was recovered
-    (ADR-036 §2), replacing a file already there."""
+    (ADR-203 §2), replacing a file already there."""
     field = _lib_confedit.comment_field  # an outside value put into a comment
     candidates, _recording_rules, _summary = phase2_results
     suggestion = generate_defaults_from_candidates(candidates)
@@ -1397,7 +1397,7 @@ def _confd_or_die(output_dir, build, made_later):
         _lib_write_check.require_output_tree(output_dir)
     except _lib_parse_tree.ParseTreeError as exc:
         print(f"ERROR: cannot judge the existing output directory through "
-              f"`da-guard parse-tree` (ADR-036): {exc}; nothing was written",
+              f"`da-guard parse-tree` (ADR-203): {exc}; nothing was written",
               file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
     try:
@@ -1419,7 +1419,7 @@ def _confd_or_die(output_dir, build, made_later):
             writes_tenants=any(p != _PHASE2_DEFAULTS for p in paths))
     except _lib_parse_tree.ParseTreeError as exc:
         print(f"ERROR: cannot judge the draft conf.d through `da-guard parse-tree` "
-              f"(ADR-036): {exc}; nothing was written", file=sys.stderr)
+              f"(ADR-203): {exc}; nothing was written", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
     if refusal:
         print(f"ERROR: {refusal} — nothing was written", file=sys.stderr)
@@ -1447,7 +1447,7 @@ def _write_phase1_outputs(output_dir, phase1_results, report, confd=None):
         phase1_results: ``(tenant_routings, summary)`` 二元組。
         report: 報告 dict，會被就地更新。
         confd: `_phase1_confd` 的項目，已由 `_lib_confedit.write_all_or_exit` 寫入；None 時
-            在寫任何檔之前自行產生並一批寫入（ADR-036 §2）。
+            在寫任何檔之前自行產生並一批寫入（ADR-203 §2）。
     """
     tenant_routings, summary = phase1_results
     dedup_info = summary.get("dedup_tenants", {})
@@ -1497,7 +1497,7 @@ def _write_phase2_outputs(output_dir, phase2_results, report, confd=None):
         phase2_results: ``(candidates, recording_rules, summary)`` 三元組。
         report: 報告 dict，會被就地更新。
         confd: `_phase2_confd` 的項目，已由 `_lib_confedit.write_all_or_exit` 寫入；None 時
-            在寫任何檔之前自行產生並一批寫入（ADR-036 §2）。
+            在寫任何檔之前自行產生並一批寫入（ADR-203 §2）。
     """
     candidates, recording_rules, summary = phase2_results
     if confd is None:
@@ -1627,7 +1627,7 @@ def write_outputs(output_dir, phase1_results=None, phase2_results=None,
             }
         return report
 
-    # ADR-036 §2 (#3206 step 10c): every conf.d file of this run (Phase 1's
+    # ADR-203 §2 (#3206 step 10c): every conf.d file of this run (Phase 1's
     # tenant files, Phase 2's `_defaults` suggestion) goes to ONE `da-guard
     # write` batch into the draft conf.d (`_CONFD_DIR`, #4014) before ANY
     # other file is written — all or none, rc 2 otherwise. Phase 3's relabel
@@ -1811,7 +1811,7 @@ def main():
             sys.exit(EXIT_CALLER_ERROR)
 
         tenant_routings, summary = analyze_alertmanager(am_config, args.tenant_label)
-        # ADR-035: every tenant here becomes a conf.d key and a file name, and
+        # ADR-202: every tenant here becomes a conf.d key and a file name, and
         # generate-routes refuses a conf.d that declares an invalid id in
         # every mode — so refuse it here, before anything is written (rc 2:
         # the input config cannot be onboarded as it is).

@@ -127,7 +127,7 @@ describe('images offline fallback — drift gate vs platform-data.json', () => {
     //     them, so they are named in the notes as the validated versions
     //   - oauth2-proxy → pinned by the charts by tag + digest; a tag-only
     //     override is the #1302 split-pin, so it must appear NOWHERE
-    //   - da-portal → since ADR-027 §5 the logged-in portal is a container
+    //   - da-portal → since ADR-305 §5 the logged-in portal is a container
     //     of the tenant-api pod, its image pinned by that chart's
     //     `portal.image` (rewritten with each release); the wizard emits no
     //     da-portal release and must not override that pin: NOWHERE

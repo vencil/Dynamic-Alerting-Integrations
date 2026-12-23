@@ -1,0 +1,287 @@
+# promtool unit test — Elasticsearch unavailable, a data node lost, requests
+# rejected by thread pools and circuit breakers (#5089).
+rule_files:
+  - ../../rule-packs/rule-pack-elasticsearch.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - elasticsearch-normalization
+  - elasticsearch-threshold-normalization
+  - elasticsearch-alerts
+  - elasticsearch-unset-thresholds
+
+tests:
+  # t-down stops answering at 10m: success 0 and no health. t-nomaster answers
+  # without a master: success stays 1, health goes. t-two has a second exporter
+  # that is fine, so that is the warning only. Maintenance holds back the
+  # warning and not the critical (t-maint).
+  - interval: 15s
+    input_series:
+      - {series: 'elasticsearch_scrape_success{tenant="t-ok", instance="a", collector="cluster-info"}', values: '1x120'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-ok", instance="a", cluster="c", color="red"}', values: '0x120'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-down", instance="a", collector="cluster-info"}', values: '1x40 0x80'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-down", instance="a", cluster="c", color="red"}', values: '0x40 stale'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-nomaster", instance="a", collector="cluster-info"}', values: '1x120'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-nomaster", instance="a", cluster="c", color="red"}', values: '0x40 stale'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-two", instance="a", collector="cluster-info"}', values: '1x120'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-two", instance="a", cluster="c", color="red"}', values: '0x120'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-two", instance="b", collector="cluster-info"}', values: '1x40 0x80'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-two", instance="b", cluster="c", color="red"}', values: '0x40 stale'}
+      - {series: 'user_state_filter{tenant="t-maint", filter="maintenance"}', values: '1x120'}
+      - {series: 'elasticsearch_scrape_success{tenant="t-maint", instance="a", collector="cluster-info"}', values: '1x40 0x80'}
+      - {series: 'elasticsearch_cluster_health_status{tenant="t-maint", instance="a", cluster="c", color="red"}', values: '0x40 stale'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDown"})'
+        eval_time: 11m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDown"})'
+        eval_time: 13m
+        exp_samples:
+          - {labels: '{tenant="t-down"}', value: 1}
+          - {labels: '{tenant="t-nomaster"}', value: 1}
+          - {labels: '{tenant="t-two"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchAllDown"})'
+        eval_time: 11m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchAllDown"})'
+        eval_time: 13m
+        exp_samples:
+          - {labels: '{tenant="t-down"}', value: 1}
+          - {labels: '{tenant="t-maint"}', value: 1}
+          - {labels: '{tenant="t-nomaster"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchClusterRed"})'
+        eval_time: 13m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: ElasticsearchDown
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              collector: "cluster-info"
+              instance: "a"
+              maintenance: "mute"
+              metric_group: "elasticsearch_liveness"
+              severity: "warning"
+              tenant: "t-down"
+            exp_annotations:
+              description: "Exporter a serves no cluster health; no other Elasticsearch alert can fire from it"
+              description_zh: "exporter a 沒有叢集健康狀態；其他 Elasticsearch 告警無法從它的資料觸發"
+              owner: ""
+              platform_summary: "[] t-down: Elasticsearch does not answer, or has no elected master — check the nodes behind exporter a and their network"
+              platform_summary_zh: "[] t-down：exporter a 後面的 Elasticsearch 沒有回應，或有回應但沒有選出 master — 請檢查它的節點與網路"
+              runbook_url: ""
+              summary: "An Elasticsearch exporter gets no cluster health on t-down"
+              summary_zh: "t-down 有 Elasticsearch exporter 拿不到叢集健康狀態"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              collector: "cluster-info"
+              instance: "a"
+              maintenance: "mute"
+              metric_group: "elasticsearch_liveness"
+              severity: "warning"
+              tenant: "t-nomaster"
+            exp_annotations:
+              description: "Exporter a serves no cluster health; no other Elasticsearch alert can fire from it"
+              description_zh: "exporter a 沒有叢集健康狀態；其他 Elasticsearch 告警無法從它的資料觸發"
+              owner: ""
+              platform_summary: "[] t-nomaster: Elasticsearch does not answer, or has no elected master — check the nodes behind exporter a and their network"
+              platform_summary_zh: "[] t-nomaster：exporter a 後面的 Elasticsearch 沒有回應，或有回應但沒有選出 master — 請檢查它的節點與網路"
+              runbook_url: ""
+              summary: "An Elasticsearch exporter gets no cluster health on t-nomaster"
+              summary_zh: "t-nomaster 有 Elasticsearch exporter 拿不到叢集健康狀態"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              collector: "cluster-info"
+              instance: "b"
+              maintenance: "mute"
+              metric_group: "elasticsearch_liveness"
+              severity: "warning"
+              tenant: "t-two"
+            exp_annotations:
+              description: "Exporter b serves no cluster health; no other Elasticsearch alert can fire from it"
+              description_zh: "exporter b 沒有叢集健康狀態；其他 Elasticsearch 告警無法從它的資料觸發"
+              owner: ""
+              platform_summary: "[] t-two: Elasticsearch does not answer, or has no elected master — check the nodes behind exporter b and their network"
+              platform_summary_zh: "[] t-two：exporter b 後面的 Elasticsearch 沒有回應，或有回應但沒有選出 master — 請檢查它的節點與網路"
+              runbook_url: ""
+              summary: "An Elasticsearch exporter gets no cluster health on t-two"
+              summary_zh: "t-two 有 Elasticsearch exporter 拿不到叢集健康狀態"
+              tier: ""
+      - eval_time: 13m
+        alertname: ElasticsearchAllDown
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "elasticsearch_liveness"
+              severity: "critical"
+              tenant: "t-down"
+            exp_annotations:
+              description: "No exporter of t-down gets a cluster health. ElasticsearchClusterRed cannot fire then: it reads that health."
+              description_zh: "t-down 沒有任何 exporter 拿得到叢集健康狀態。這時 ElasticsearchClusterRed 不會響，因為它讀的就是這份狀態。"
+              owner: ""
+              platform_summary: "[] t-down: Elasticsearch does not answer, or answers without an elected master — check that the nodes run and that a majority of master-eligible nodes can reach each other"
+              platform_summary_zh: "[] t-down：Elasticsearch 沒有回應，或有回應但沒有選出 master — 請確認節點有在跑，且過半數的 master 候選節點彼此連得到"
+              runbook_url: ""
+              summary: "Elasticsearch is unavailable on t-down"
+              summary_zh: "t-down 的 Elasticsearch 無法使用"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "elasticsearch_liveness"
+              severity: "critical"
+              tenant: "t-maint"
+            exp_annotations:
+              description: "No exporter of t-maint gets a cluster health. ElasticsearchClusterRed cannot fire then: it reads that health."
+              description_zh: "t-maint 沒有任何 exporter 拿得到叢集健康狀態。這時 ElasticsearchClusterRed 不會響，因為它讀的就是這份狀態。"
+              owner: ""
+              platform_summary: "[] t-maint: Elasticsearch does not answer, or answers without an elected master — check that the nodes run and that a majority of master-eligible nodes can reach each other"
+              platform_summary_zh: "[] t-maint：Elasticsearch 沒有回應，或有回應但沒有選出 master — 請確認節點有在跑，且過半數的 master 候選節點彼此連得到"
+              runbook_url: ""
+              summary: "Elasticsearch is unavailable on t-maint"
+              summary_zh: "t-maint 的 Elasticsearch 無法使用"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              metric_group: "elasticsearch_liveness"
+              severity: "critical"
+              tenant: "t-nomaster"
+            exp_annotations:
+              description: "No exporter of t-nomaster gets a cluster health. ElasticsearchClusterRed cannot fire then: it reads that health."
+              description_zh: "t-nomaster 沒有任何 exporter 拿得到叢集健康狀態。這時 ElasticsearchClusterRed 不會響，因為它讀的就是這份狀態。"
+              owner: ""
+              platform_summary: "[] t-nomaster: Elasticsearch does not answer, or answers without an elected master — check that the nodes run and that a majority of master-eligible nodes can reach each other"
+              platform_summary_zh: "[] t-nomaster：Elasticsearch 沒有回應，或有回應但沒有選出 master — 請確認節點有在跑，且過半數的 master 候選節點彼此連得到"
+              runbook_url: ""
+              summary: "Elasticsearch is unavailable on t-nomaster"
+              summary_zh: "t-nomaster 的 Elasticsearch 無法使用"
+              tier: ""
+  # Data nodes, one sample a minute. t-lost goes from 3 to 2 at 150m, t-back
+  # returns after 3 minutes, t-new grew from 2 to 3, t-young is 30 minutes old.
+  # t-moved loses the node together with the machine of its exporter.
+  - interval: 1m
+    input_series:
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-lost", instance="a", cluster="c"}', values: '3x149 2x300'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-back", instance="a", cluster="c"}', values: '3x149 2x3 3x300'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-new", instance="a", cluster="c"}', values: '2x149 3x300'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-young", instance="a", cluster="c"}', values: '_x149 3x30 2x300'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-moved", instance="a", cluster="c"}', values: '3x149 stale'}
+      - {series: 'elasticsearch_cluster_health_number_of_data_nodes{tenant="t-moved", instance="b", cluster="c"}', values: '_x150 2x300'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
+        eval_time: 149m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
+        eval_time: 158m
+        exp_samples:
+          - {labels: '{tenant="t-lost"}', value: 1}
+          - {labels: '{tenant="t-moved"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
+        eval_time: 190m
+        exp_samples:
+          - {labels: '{tenant="t-lost"}', value: 1}
+          - {labels: '{tenant="t-moved"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchDataNodeLost"})'
+        eval_time: 270m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 158m
+        alertname: ElasticsearchDataNodeLost
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-lost"
+            exp_annotations:
+              description: "Fewer data nodes than on average one to two hours ago. This alert ends within two hours even if the node is still gone."
+              description_zh: "data node 比一到兩小時前的平均少。就算節點還沒回來，這則告警兩小時內也會結束。"
+              owner: ""
+              platform_summary: "[] t-lost: fewer Elasticsearch data nodes than before — check the missing node before a second one takes shards with it"
+              platform_summary_zh: "[] t-lost：Elasticsearch data node 變少了 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
+              runbook_url: ""
+              summary: "An Elasticsearch data node left the cluster on t-lost"
+              summary_zh: "t-lost 有 Elasticsearch data node 離開叢集"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-moved"
+            exp_annotations:
+              description: "Fewer data nodes than on average one to two hours ago. This alert ends within two hours even if the node is still gone."
+              description_zh: "data node 比一到兩小時前的平均少。就算節點還沒回來，這則告警兩小時內也會結束。"
+              owner: ""
+              platform_summary: "[] t-moved: fewer Elasticsearch data nodes than before — check the missing node before a second one takes shards with it"
+              platform_summary_zh: "[] t-moved：Elasticsearch data node 變少了 — 請在第二個節點也離開、帶走 shard 之前檢查少掉的節點"
+              runbook_url: ""
+              summary: "An Elasticsearch data node left the cluster on t-moved"
+              summary_zh: "t-moved 有 Elasticsearch data node 離開叢集"
+              tier: ""
+  # Rejections. t-force is a pool no client uses. t-once is one burst at 10m.
+  # t-new's counter first appears at 100, from before.
+  - interval: 15s
+    input_series:
+      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-write", instance="a", cluster="c", name="n1", type="write"}', values: '5x40 6+1x80'}
+      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-force", instance="a", cluster="c", name="n1", type="force_merge"}', values: '5+1x120'}
+      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-once", instance="a", cluster="c", name="n1", type="search"}', values: '0x40 50x80'}
+      - {series: 'elasticsearch_thread_pool_rejected_count{tenant="t-new", instance="a", cluster="c", name="n1", type="search"}', values: '_x40 100x80'}
+      - {series: 'elasticsearch_breakers_tripped{tenant="t-trip", instance="a", cluster="c", name="n1", breaker="parent"}', values: '0x40 1+1x80'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchThreadPoolRejections"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchThreadPoolRejections"})'
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{tenant="t-write"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchCircuitBreakerTripped"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ElasticsearchCircuitBreakerTripped"})'
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{tenant="t-trip"}', value: 1}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ElasticsearchThreadPoolRejections
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-write"
+            exp_annotations:
+              description: "Searches or writes were rejected (HTTP 429) repeatedly over the last 10 minutes"
+              description_zh: "過去 10 分鐘內搜尋或寫入反覆被拒絕（HTTP 429）"
+              owner: ""
+              platform_summary: "[] t-write: Elasticsearch rejects searches or writes — its thread pool queue is full; send fewer or larger requests, or add nodes"
+              platform_summary_zh: "[] t-write：Elasticsearch 拒絕搜尋或寫入 — thread pool 佇列已滿；請減少請求數、加大每次的批次，或增加節點"
+              runbook_url: ""
+              summary: "Elasticsearch is rejecting requests on t-write"
+              summary_zh: "t-write 的 Elasticsearch 正在拒絕請求"
+              tier: ""
+      - eval_time: 20m
+        alertname: ElasticsearchCircuitBreakerTripped
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-trip"
+            exp_annotations:
+              description: "A circuit breaker refused requests repeatedly over the last 10 minutes"
+              description_zh: "過去 10 分鐘內 circuit breaker 反覆拒絕請求"
+              owner: ""
+              platform_summary: "[] t-trip: requests are refused to protect the heap — look for large aggregations or bulk requests, or give the nodes more heap"
+              platform_summary_zh: "[] t-trip：為了保護 heap 而拒絕請求 — 請找出過大的聚合或 bulk 請求，或給節點更多 heap"
+              runbook_url: ""
+              summary: "An Elasticsearch circuit breaker keeps tripping on t-trip"
+              summary_zh: "t-trip 的 Elasticsearch circuit breaker 持續跳開"
+              tier: ""

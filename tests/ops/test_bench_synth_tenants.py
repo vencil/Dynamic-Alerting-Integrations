@@ -1,4 +1,4 @@
-"""`scripts/ops/bench_synth_tenants.py` — benchmark.sh 的合成租戶部署／移除（ADR-042）。
+"""`scripts/ops/bench_synth_tenants.py` — benchmark.sh 的合成租戶部署／移除（ADR-207）。
 
 測函式本身，以及 CLI 對一個會記住狀態的假叢集：PATH 上的假 `kubectl`
 （Deployment 掛的切片清單、namespace 裡有哪些 ConfigMap）與假 `helm`

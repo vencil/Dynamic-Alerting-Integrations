@@ -10,7 +10,7 @@ import (
 )
 
 // Middleware returns an HTTP middleware that enforces RBAC for the given
-// permission on the caller ResolveIdentity attached to the request (ADR-027
+// permission on the caller ResolveIdentity attached to the request (ADR-305
 // §2). It reads no header.
 //
 // On success the handler reads the caller via RequestPrincipal (or RequestEmail).
@@ -75,7 +75,7 @@ func (m *Manager) gate(authorize func(http.ResponseWriter, *http.Request, *Verif
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// The caller ResolveIdentity (or the dev bypass) attached on the
-			// UDS plane (ADR-027 §2). No principal → 401; this gate never
+			// UDS plane (ADR-305 §2). No principal → 401; this gate never
 			// reads a header itself.
 			bPrincipal := RequestPrincipal(r)
 			if bPrincipal == nil {
@@ -104,11 +104,11 @@ func (m *Manager) authorizeTenant(w http.ResponseWriter, r *http.Request, bPrinc
 	}
 
 	// Authorization runs off the hop-B principal through the single
-	// evaluation core (ADR-027 §7): the principal's groups —
+	// evaluation core (ADR-305 §7): the principal's groups —
 	// and, for rules carrying a match: block, its named claims —
 	// feed the one shared ruleMatches predicate.
 	//
-	// ADR-027 §7: per-tenant READ routes additionally gate on the
+	// ADR-305 §7: per-tenant READ routes additionally gate on the
 	// org axis. A read-by-id of another org's tenant is a read-only IDOR,
 	// so when this is a read on a concrete tenant (want == PermRead AND the
 	// resolved tenant is not the platform wildcard "*"), resolve the

@@ -57,12 +57,12 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 17 / 42 | 40% | 95% |
-| Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 24 / 35 | 68% | 95% |
-| Data safety | replication stopped or behind, backup failed, data lost | 3 | 8 / 17 | 47% | 95% |
-| Performance | still serving but slow | 1 | 11 / 28 | 39% | — |
-| Errors | failed requests, unexpected restarts, unsafe settings | 1 | 8 / 15 | 53% | — |
-| **Weighted total** | | | | **51%** | **80%** |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 39 / 42 | 92% | 95% |
+| Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 35 / 35 | 100% | 95% |
+| Data safety | replication stopped or behind, backup failed, data lost | 3 | 13 / 17 | 76% | 95% |
+| Performance | still serving but slow | 1 | 17 / 28 | 60% | — |
+| Errors | failed requests, unexpected restarts, unsafe settings | 1 | 11 / 15 | 73% | — |
+| **Weighted total** | | | | **88%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 The score sets priorities; it is not a CI gate. It says whether a failure has an alert, not whether the threshold is right: an alert that needs a threshold from the tenant does not fire until one is set, and "unreachable" for ClickHouse, RabbitMQ and JVM fires only for a tenant that declares `_expected_exporters`.
@@ -74,22 +74,22 @@ The score sets priorities; it is not a CI gate. It says whether a failure has an
 <!-- ALERT_COVERAGE_MODES_START -->
 ### MariaDB / MySQL
 
-8 of 14 covered.
+13 of 14 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `MariaDBDown`, `MariaDBClusterDown` |
 | Availability | No writable primary | `MariaDBNoPrimary` |
-| Availability | Galera node not ready or out of sync | **To add**: `mysql_global_status_wsrep_ready, mysql_global_status_wsrep_local_state` |
+| Availability | Galera node not ready | `MariaDBGaleraNodeNotReady`, `MariaDBGaleraClusterNotReady` |
 | Capacity exhaustion | Connections near the limit | `MariaDBHighConnections` |
-| Capacity exhaustion | Open files near the limit | **To add**: `mysql_global_status_innodb_num_open_files` |
-| Capacity exhaustion | Prepared statements near the limit | **To add**: `mysql_global_status_prepared_stmt_count` |
+| Capacity exhaustion | Open files near the limit | `MariaDBOpenFilesNearLimit` |
+| Capacity exhaustion | Prepared statements near the limit | `MariaDBPreparedStatementsNearLimit` |
 | Data safety | Replica IO or SQL thread stopped | `MariaDBReplicaIOThreadDown`, `MariaDBReplicaSQLThreadDown` |
 | Data safety | Replication lag | `MariaDBReplicationLag` |
 | Performance | Too many running threads | `MariaDBHighThreadsRunning`, `MariaDBSystemBottleneck` |
 | Performance | Slow queries | `MariaDBHighSlowQueries` |
-| Performance | InnoDB log waits | **To add**: `mysql_global_status_innodb_log_waits` |
-| Performance | InnoDB history list too long | **To add**: `mysql_global_status_innodb_history_list_length` |
+| Performance | InnoDB log waits | `MariaDBHighInnoDBLogWaits` |
+| Performance | InnoDB history list too long | `MariaDBHighHistoryListLength` |
 | Errors | Recently restarted | `MariaDBRecentRestart` |
 | Errors | innodb_force_recovery is on | **Deferred**: only set by hand during a rescue by someone who already knows |
 
@@ -97,19 +97,19 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 
 ### PostgreSQL
 
-6 of 17 covered.
+12 of 17 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `PostgreSQLDown` |
-| Availability | Replication role changed | **To add**: `pg_replication_is_replica` |
-| Availability | Transaction IDs running out (writes stop at the end) | **To add**: `pg_database_wraparound_age_datfrozenxid` |
+| Availability | Replication role changed | `PostgreSQLRoleChanged` |
+| Availability | Transaction IDs running out (writes stop at the end) | `PostgreSQLXIDWraparound`, `PostgreSQLXIDWraparoundCritical` |
 | Capacity exhaustion | Connections near the limit | `PostgreSQLHighConnections` |
-| Capacity exhaustion | An unused replication slot keeps WAL piling up | **To add**: `pg_replication_slots_active` |
-| Capacity exhaustion | Locks near the limit | **To add**: `pg_locks_count, pg_settings_max_locks_per_transaction` |
+| Capacity exhaustion | An unused replication slot keeps WAL piling up | `PostgreSQLUnusedReplicationSlot` |
+| Capacity exhaustion | Locks near the limit | `PostgreSQLHighLockUsage` |
 | Data safety | Replication lag | `PostgreSQLHighReplicationLag` |
-| Data safety | Standby lost its primary (its lag then reads 0) | **To add**: `pg_stat_replication_pg_wal_lsn_diff` |
-| Performance | Long-running transaction | **To add**: `pg_stat_activity_max_tx_duration` |
+| Data safety | Standby lost its primary in the same cluster (its lag then reads 0) | `PostgreSQLStandbyDisconnected` |
+| Performance | Long-running transaction | `PostgreSQLLongRunningTransaction` |
 | Performance | Slow queries | **Deferred**: needs pg_stat_statements and a custom query |
 | Performance | Low cache hit ratio | **Deferred**: the normal value depends on the workload; no portable threshold |
 | Performance | Dead tuples pile up, autovacuum falls behind | **Deferred**: one series per table; too many for a tenant with many tables |
@@ -121,57 +121,57 @@ Also shipped, not counted: `MariaDBSemiSyncDegraded`, `MariaDBSemiSyncReplicasGo
 
 ### Redis
 
-5 of 9 covered.
+8 of 9 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `RedisDown` |
-| Availability | No master or several masters | **To add**: `redis_instance_info{role="master"}` |
-| Availability | Redis Cluster state not ok | **To add**: `redis_cluster_state, redis_cluster_slots_fail` |
+| Availability | Several masters at once | **Deferred**: a tenant may run several independent Redis servers, and the metrics cannot tell that from a split brain |
+| Availability | Redis Cluster state not ok | `RedisClusterNotOk`, `RedisClusterNodeNotOk` |
 | Capacity exhaustion | Memory near or at maxmemory | `RedisMemoryNearMaxmemory`, `RedisHighMemory`, `RedisOOMRejectingWrites` |
 | Capacity exhaustion | Connections near the limit | `RedisConnectionSaturation`, `RedisHighConnections` |
-| Data safety | Replica lost its master | **To add**: `redis_master_link_up` |
+| Data safety | Replica lost its master (also when nobody replaced it) | `RedisMasterLinkDown` |
 | Data safety | Replication lag | `RedisReplicationLag` |
-| Data safety | No successful RDB or AOF write for too long | **To add**: `redis_rdb_last_save_timestamp_seconds, redis_aof_last_write_status` |
+| Data safety | RDB or AOF writes fail | `RedisPersistenceFailing`, `RedisAOFRewriteFailing` |
 | Errors | Rejected connections | `RedisRejectedConnections` |
 
 Also shipped, not counted: `RedisHighKeyEvictions`, `RedisLowHitRatio`
 
 ### MongoDB
 
-4 of 9 covered.
+7 of 9 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `MongoDBDown`, `MongoDBClusterDown` |
 | Availability | Replica set has no primary | `MongoDBNoPrimary` |
-| Availability | Replica set member unhealthy | **To add**: `mongodb_rs_members_health` |
-| Availability | Primary changed | **To add**: `mongodb_rs_myState` |
+| Availability | Replica set member unhealthy | `MongoDBMemberUnhealthy` |
+| Availability | Primary changed | `MongoDBElection` |
 | Capacity exhaustion | Connections near the limit | `MongoDBConnectionSaturation`, `MongoDBHighConnections` |
 | Data safety | Replication lag | `MongoDBReplicationLag` |
-| Data safety | Oplog window too short for a lagging member to catch up | **To add**: `mongodb_mongod_replset_oplog_head_timestamp, mongodb_mongod_replset_oplog_tail_timestamp` |
+| Data safety | Oplog window too short for a lagging member to catch up | `MongoDBOplogWindowShort` |
 | Performance | Too many open or timed-out cursors | **Deferred**: the normal value depends on the application; no portable threshold |
 | Performance | WiredTiger read or write tickets exhausted | **Deferred**: MongoDB 7.0 and later size the tickets dynamically; a fixed threshold misfires |
 
-Also shipped, not counted: `MongoDBHighOperations`, `MongoDBHighPageFaults`
+Also shipped, not counted: `MongoDBHighOperations`
 
 ### Elasticsearch
 
-6 of 11 covered.
+10 of 11 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
-| Availability | Cluster unreachable | **To add**: `elasticsearch_scrape_success{collector="cluster-info"}` |
+| Availability | Cluster unreachable | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | Availability | Cluster status red | `ElasticsearchClusterRed` |
-| Availability | Fewer data nodes than expected | **To add**: `elasticsearch_cluster_health_number_of_data_nodes` |
+| Availability | Fewer data nodes than on average one to two hours ago (ends about two hours into a lasting loss; a node missing since before monitoring began is not seen) | `ElasticsearchDataNodeLost` |
 | Capacity exhaustion | High heap usage | `ElasticsearchHighHeapUsage` |
 | Capacity exhaustion | Low disk space | `ElasticsearchHighDiskUsage` |
 | Data safety | Replica shards unassigned (cluster status yellow) | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |
 | Performance | High search latency | `ElasticsearchHighSearchLatency` |
 | Performance | High indexing latency | **Deferred**: the normal value depends on document size; no portable threshold |
 | Performance | Cluster tasks pile up | `ElasticsearchPendingTasks` |
-| Errors | Thread pool rejections | **To add**: `elasticsearch_thread_pool_rejected_count` |
-| Errors | Circuit breaker tripped | **To add**: `elasticsearch_breakers_tripped` |
+| Errors | Thread pool rejections | `ElasticsearchThreadPoolRejections` |
+| Errors | Circuit breaker tripped | `ElasticsearchCircuitBreakerTripped` |
 
 ### Oracle Database
 
@@ -211,47 +211,47 @@ Also shipped, not counted: `DB2QueryStalled`, `DB2HighSortOverflow`
 
 ### ClickHouse
 
-5 of 10 covered.
+10 of 10 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Server down | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| Availability | Replica is read-only | **To add**: `ClickHouseMetrics_ReadonlyReplica` |
-| Availability | Keeper or ZooKeeper session lost | **To add**: `ClickHouseMetrics_ZooKeeperSession` |
-| Capacity exhaustion | Low disk space | **To add**: `ClickHouseAsyncMetrics_DiskAvailable_default` |
+| Availability | Replica is read-only | `ClickHouseReadonlyReplica` |
+| Availability | Keeper or ZooKeeper session lost | `ClickHouseKeeperErrors` |
+| Capacity exhaustion | Low disk space (only the disk named default) | `ClickHouseHighDiskUsage` |
 | Capacity exhaustion | Too many connections | `ClickHouseHighConnections`, `ClickHouseRejectedConnections` |
 | Capacity exhaustion | Too many parts in a partition | `ClickHouseHighPartCount` |
 | Data safety | Replication queue backlog | `ClickHouseReplicationLag` |
-| Data safety | Replicated data loss | **To add**: `ClickHouseProfileEvents_ReplicatedDataLoss` |
-| Performance | Inserts delayed | **To add**: `ClickHouseProfileEvents_DelayedInserts` |
+| Data safety | Replicated data loss | `ClickHouseReplicatedDataLoss` |
+| Performance | Inserts delayed | `ClickHouseDelayedInserts` |
 | Errors | Inserts rejected | `ClickHouseRejectedInserts` |
 
 Also shipped, not counted: `ClickHouseHighQueryRate`, `ClickHouseHighFailedQueryRate`
 
 ### Apache Kafka
 
-3 of 6 covered.
+5 of 6 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Fewer brokers than expected | `KafkaLowBrokerCount` |
-| Availability | Partitions without a leader | **To add**: `kafka_topic_partitions, kafka_topic_partition_leader` |
+| Availability | Partitions without a leader | `KafkaOfflinePartitions` |
 | Availability | No active controller | **Deferred**: the metrics come from the broker's JMX; this pack's exporter has none |
 | Data safety | Too few in-sync replicas | `KafkaUnderReplicatedPartitions` |
 | Performance | Consumer lag | `KafkaHighConsumerLag` |
-| Performance | Consumer lag keeps growing | **To add**: `kafka_consumergroup_lag_sum` |
+| Performance | Consumer lag keeps growing | `KafkaConsumerLagGrowing` |
 
 ### RabbitMQ
 
-7 of 10 covered.
+9 of 10 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Node down | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| Availability | Cluster network partition | **To add**: `erlang_vm_dist_node_state` |
+| Availability | Cluster network partition | `RabbitMQPeerUnreachable` |
 | Capacity exhaustion | Memory near the limit | `RabbitMQHighMemory`, `RabbitMQMemoryAlarm` |
 | Capacity exhaustion | Low disk space | `RabbitMQDiskAlarm` |
-| Capacity exhaustion | File descriptors near the limit | **To add**: `rabbitmq_process_open_fds` |
+| Capacity exhaustion | File descriptors near the limit | `RabbitMQFileDescriptorsNearLimit` |
 | Capacity exhaustion | Too many connections | `RabbitMQHighConnections` |
 | Capacity exhaustion | Queue backlog | `RabbitMQHighQueueDepth` |
 | Performance | Too many unacknowledged messages | `RabbitMQHighUnackedMessages` |
@@ -260,26 +260,26 @@ Also shipped, not counted: `ClickHouseHighQueryRate`, `ClickHouseHighFailedQuery
 
 ### JVM
 
-4 of 8 covered.
+7 of 8 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Application down | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| Availability | Threads deadlocked | **To add**: `jvm_threads_deadlocked` |
+| Availability | Threads deadlocked (Micrometer needs JvmThreadDeadlockMetrics registered) | `JVMThreadsDeadlocked` |
 | Capacity exhaustion | High heap usage | `JVMMemoryPressure` |
-| Capacity exhaustion | High non-heap or metaspace usage | **To add**: `jvm_memory_used_bytes{area="nonheap"}` |
-| Capacity exhaustion | File descriptors near the limit | **To add**: `process_open_fds, process_files_open_files` |
+| Capacity exhaustion | High non-heap or metaspace usage | `JVMNonHeapNearLimit` |
+| Capacity exhaustion | File descriptors near the limit (Micrometer needs FileDescriptorMetrics registered) | `JVMFileDescriptorsNearLimit` |
 | Capacity exhaustion | Too many threads | `JVMThreadPoolExhaustion` |
 | Performance | Too much time in GC | `JVMHighGCPause` |
 | Performance | Many blocked threads | **Deferred**: the normal value depends on the application; no portable threshold |
 
 ### Nginx
 
-1 of 4 covered.
+2 of 4 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
-| Availability | Server down | **To add**: `nginx_up` |
+| Availability | Server down | `NginxDown`, `NginxAllDown` |
 | Capacity exhaustion | Too many connections | `NginxHighConnections`, `NginxConnectionBacklog` |
 | Errors | High 4xx or 5xx ratio | **Deferred**: this pack's exporter reads stub_status, which has neither status codes nor latency; it takes another module |
 | Performance | High latency | **Deferred**: this pack's exporter reads stub_status, which has neither status codes nor latency; it takes another module |
@@ -288,40 +288,40 @@ Also shipped, not counted: `NginxRequestRateSpike`
 
 ### Kubernetes
 
-6 of 17 covered.
+15 of 17 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
 | Availability | Container crash loop | `ContainerCrashLoop` |
 | Availability | Image pull failure | `ContainerImagePullFailure` |
-| Availability | Container stuck waiting for another reason | **To add**: `kube_pod_container_status_waiting_reason` |
-| Availability | Pod not ready for long | **To add**: `kube_pod_status_ready` |
+| Availability | Container stuck waiting for another reason | `ContainerStuckWaiting` |
+| Availability | Pod not ready for long | `PodNotReady` |
 | Availability | Multi-replica workload short of ready replicas | `TenantHAReplicasDegraded` |
-| Availability | Single-replica workload not ready or pods never created | **To add**: `kube_deployment_status_replicas_unavailable, kube_statefulset_replicas` |
-| Availability | Rollout stuck | **To add**: `kube_deployment_status_condition` |
+| Availability | Single-replica workload not ready or pods never created | `PodNotReady`, `WorkloadRolloutStuck` |
+| Availability | Rollout stuck | `WorkloadRolloutStuck` |
 | Availability | The node running the tenant's pods is down | `NodeNotReady`, `NodeReadinessFlapping` |
-| Availability | PVC stays pending | **To add**: `kube_persistentvolumeclaim_status_phase` |
+| Availability | PVC stays pending | `PersistentVolumeClaimPending` |
 | Capacity exhaustion | CPU near the limit or throttled | `PodContainerHighCPU`, `PodContainerCPUThrottled` |
 | Capacity exhaustion | Memory near the limit or OOM-killed | `PodContainerHighMemory`, `ContainerOOMKilled` |
-| Capacity exhaustion | Volume space or inodes nearly full | **To add**: `kubelet_volume_stats_available_bytes, kubelet_volume_stats_inodes_free` |
-| Capacity exhaustion | ResourceQuota used up | **To add**: `kube_resourcequota` |
-| Capacity exhaustion | HPA at its maximum | **To add**: `kube_horizontalpodautoscaler_status_current_replicas` |
-| Errors | Job failed | **To add**: `kube_job_failed` |
+| Capacity exhaustion | Volume space or inodes nearly full | `PersistentVolumeFilling`, `PersistentVolumeFillingCritical` |
+| Capacity exhaustion | ResourceQuota used up | `ResourceQuotaNearLimit` |
+| Capacity exhaustion | HPA at its maximum | `HorizontalAutoscalerAtMax` |
+| Errors | Job failed | `TenantJobFailed` |
 | Performance | Job runs too long | **Deferred**: the normal duration depends on the job; no portable threshold |
 | Availability | Fewer healthy pods than the PodDisruptionBudget asks for | **Deferred**: happens together with fewer ready replicas; a second alert would only repeat it |
 
 Also shipped, not counted: `KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`
 
-### Endpoint probes (no rule pack yet)
+### Blackbox
 
-0 of 4 covered.
+4 of 4 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
-| Availability | Probe failed | **To add**: `probe_success` |
-| Availability | Bad HTTP status | **To add**: `probe_http_status_code` |
-| Availability | TLS certificate about to expire | **To add**: `probe_ssl_earliest_cert_expiry` |
-| Performance | Slow probe | **To add**: `probe_duration_seconds` |
+| Availability | Probe failed (no connection, timeout, certificate not verified) | `BlackboxProbeFailed` |
+| Availability | Bad HTTP status | `BlackboxProbeFailed` |
+| Availability | TLS certificate about to expire | `BlackboxCertExpirySoon`, `BlackboxCertExpiryCritical` |
+| Performance | Slow probe | `BlackboxSlowProbe`, `BlackboxSlowProbeCritical` |
 <!-- ALERT_COVERAGE_MODES_END -->
 
 The tables are generated from [`docs/assets/alert-coverage.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/assets/alert-coverage.yaml). When you add, rename or remove an alert, change that file too and run `make alert-coverage`.

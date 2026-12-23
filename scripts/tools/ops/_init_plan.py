@@ -39,7 +39,7 @@ from _init_confd_tree import (  # noqa: E402
 def _plan_confd(config: dict, output_dir: str) -> _ConfdPlan:
     """Decide which conf.d carriers this run may write (#1942).
 
-    One `da-guard parse-tree` document of conf.d (`_ConfdTree`, ADR-036 §2):
+    One `da-guard parse-tree` document of conf.d (`_ConfdTree`, ADR-203 §2):
     the files a reader selects — the exporter's walk (both spellings, any
     case, dot-entries skipped, subdirectories included) — so a file in
     `conf.d/prod/` counts as the exporter counts it. Which files are tenant

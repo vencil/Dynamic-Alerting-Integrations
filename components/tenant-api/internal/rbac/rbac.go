@@ -68,7 +68,7 @@ func knownPermission(p Permission) bool {
 // Environments and Domains filter by tenant metadata.
 // These fields are optional — omitting them is equivalent to wildcard (all).
 //
-// ADR-027 §7: the optional Match block. Without it a rule applies iff Name
+// ADR-305 §7: the optional Match block. Without it a rule applies iff Name
 // equals one of the caller's IdP groups, evaluated on the SAME code path
 // (ruleMatches degenerates to the group-name test, not a separate branch).
 // With Match present, Name becomes a pure label / audit identifier and the
@@ -81,7 +81,7 @@ type GroupRule struct {
 	Environments []string     `yaml:"environments,omitempty" json:"environments,omitempty"` // ["production", "staging"] — empty = all
 	Domains      []string     `yaml:"domains,omitempty" json:"domains,omitempty"`           // ["finance", "ecommerce"] — empty = all
 
-	// OrgScope opts this rule into the org-scope axis (ADR-027 §7).
+	// OrgScope opts this rule into the org-scope axis (ADR-305 §7).
 	// Empty (the default) = the rule places no org restriction. When set, its value is the claim KEY (e.g.
 	// "org-code") whose caller value must be one of the target tenant's orgs
 	// (from _tenant_orgs.yaml, keyed by tenant ID) for the rule to grant that
@@ -91,7 +91,7 @@ type GroupRule struct {
 	OrgScope string `yaml:"org-scope,omitempty" json:"org-scope,omitempty"`
 }
 
-// MatchBlock is the claims-aware rule matcher (ADR-027 §7).
+// MatchBlock is the claims-aware rule matcher (ADR-305 §7).
 //
 // Semantics: AND across condition kinds, OR within a condition's list —
 //   - Groups (if non-empty): at least ONE entry must be among the caller's
@@ -110,7 +110,7 @@ type GroupRule struct {
 // Namespace honesty (single-trusted-hop MVP): the claim KEY is the
 // namespace unit. A deployment must not map two different upstream sources
 // onto the same claim key — nothing here can tell them apart. A true
-// issuer namespace arrives with JWT verification (iss), deferred (ADR-027,
+// issuer namespace arrives with JWT verification (iss), deferred (ADR-305,
 // "Alternatives considered": verifying the user's JWT access token).
 type MatchBlock struct {
 	Groups []string            `yaml:"groups,omitempty" json:"groups,omitempty"` // OR-within: any one group qualifies
@@ -127,7 +127,7 @@ type RBACConfig struct {
 // embedded configwatcher.Watcher; this type only adds the
 // permission-check methods.
 //
-// No open mode (ADR-027 §7): an absent or empty _rbac.yaml — no --rbac path,
+// No open mode (ADR-305 §7): an absent or empty _rbac.yaml — no --rbac path,
 // or one that parses to zero groups — grants nothing. Every evaluation method
 // below reaches that by iterating an empty rule set.
 type Manager struct {
@@ -141,7 +141,7 @@ type Manager struct {
 	// SetScopeAuditor. Shared across scope axes (P1 metadata; P4 org).
 	scopeAudit ScopeAuditRecorder
 
-	// orgResolver (ADR-027 §7) resolves a tenant ID to its organization
+	// orgResolver (ADR-305 §7) resolves a tenant ID to its organization
 	// list for the read-by-id middleware gate. rbac must NOT import tenantorg
 	// (import direction: handler → rbac), so the resolver is injected as a func
 	// value wired from tenantorg.OrgsForTenant in main.go — the same DI shape as
@@ -153,12 +153,12 @@ type Manager struct {
 }
 
 // SetScopeAuditor installs the denied-by-scope metric sink for scope filters
-// (ADR-027 §7). Called once at startup. Passing nil leaves recording
+// (ADR-305 §7). Called once at startup. Passing nil leaves recording
 // disabled (the filter still behaves correctly).
 func (m *Manager) SetScopeAuditor(a ScopeAuditRecorder) { m.scopeAudit = a }
 
 // SetOrgResolver installs the tenant→organization-list resolver used by the
-// read-by-id middleware gate (ADR-027 §7). Called once at startup from
+// read-by-id middleware gate (ADR-305 §7). Called once at startup from
 // main, wired from tenantorg.OrgsForTenant. Passing nil leaves the read gate
 // org-blind (tenants resolve as unlabeled). Kept a func-value setter — rather
 // than importing tenantorg — so rbac stays free of the handler/tenantorg import
@@ -167,14 +167,14 @@ func (m *Manager) SetOrgResolver(fn func(tenantID string) []string) { m.orgResol
 
 // NewManager creates a Manager and loads the RBAC config from path.
 // If path is empty, the manager starts with an empty rule set, which grants
-// nothing (ADR-027 §7: there is no open mode).
+// nothing (ADR-305 §7: there is no open mode).
 //
 // claimHeaders is the claim-name→headerName map read from
 // the oauth2-proxy config (proxyconfig.Load); nil means no claim axes.
 // It is a constructor argument — not a setter — because the declared claim
 // keys participate in config validation: the parse closure below captures
 // them, so BOTH the initial load and every hot-reload reject a config whose
-// match.claims references an undeclared key (ADR-027 §7 fail-loud).
+// match.claims references an undeclared key (ADR-305 §7 fail-loud).
 // The manager keeps no copy: main.go builds the request-side HeaderResolver
 // from the same oauth2-proxy config, so the declaration has one source.
 //
@@ -208,19 +208,19 @@ func emptyConfig() *RBACConfig { return &RBACConfig{} }
 //
 // An empty or comment-only file decodes to the empty config (the strict
 // decoder surfaces io.EOF where the previous lenient yaml.Unmarshal returned
-// a zero struct); an empty config grants nothing (ADR-027 §7).
+// a zero struct); an empty config grants nothing (ADR-305 §7).
 //
 // declaredClaimKeys is the the oauth2-proxy config declaration captured by
 // the NewManager parse closure; validateConfig rejects a config whose
 // match.claims references a key outside it.
 //
-// ⛔ parse-tree's verdict first (ADR-036 §7 step 7, #3206; confd.Judge),
+// ⛔ parse-tree's verdict first (ADR-203 §7 step 7, #3206; confd.Judge),
 // wherever --rbac points: a file it refuses — a second document, even an
 // empty one, a `!!binary` or `!` tag, a null key — is a load error (fatal at
 // startup, last-good on a reload), never the empty config. yaml.v3 alone
 // reads the first document and ignores the rest, so rules written after a
 // `---` were silently dropped. The file is judged whether or not it sits in
-// conf.d: tenant-api is its one reader (ADR-036 §12), and a second rule for
+// conf.d: tenant-api is its one reader (ADR-203 §12), and a second rule for
 // the same file depending on its path would be two loaders.
 func parseConfig(data []byte, declaredClaimKeys map[string]string) (*RBACConfig, error) {
 	var cfg RBACConfig
@@ -286,7 +286,7 @@ func detectNullMatchBlocks(data []byte) error {
 }
 
 // validateConfig enforces the fail-closed config guarantees of the match:
-// block (ADR-027 §7). It runs inside the parse path, so BOTH the
+// block (ADR-305 §7). It runs inside the parse path, so BOTH the
 // initial load and every hot-reload pass through it: an invalid config is
 // rejected at load time (initial load → NewManager error → main fatal;
 // hot-reload → configwatcher keeps the last-good snapshot and logs a WARN).
@@ -313,7 +313,7 @@ func validateConfig(cfg *RBACConfig, declaredClaimKeys map[string]string) error 
 }
 
 // validateRule enforces the per-rule fail-closed guarantees of validateConfig
-// for a single rule (ADR-027 §7). It returns nil when THIS rule
+// for a single rule (ADR-305 §7). It returns nil when THIS rule
 // passes every guard — permissions, tenant patterns, org-scope declaration, and (when
 // present) the match block — and a fail-loud error otherwise. The guards and
 // their messages are byte-identical to the inline loop body they were
@@ -361,7 +361,7 @@ func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
 			return fmt.Errorf("rbac: rule %q: domains contains \"*\" (domains are exact-match; omit the field for \"all domains\")", rule.Name)
 		}
 	}
-	// Org-scope opt-in (ADR-027 §7): the claim key an org-scoped rule
+	// Org-scope opt-in (ADR-305 §7): the claim key an org-scoped rule
 	// keys off MUST be declared in the oauth2-proxy config, exactly like a
 	// match.claims key. Checked for EVERY rule — independently of the match
 	// block — because a rule can be legacy name-matched AND org-scoped. An
@@ -400,7 +400,7 @@ func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
 	return nil
 }
 
-// ── Principal-based evaluation core (ADR-027 §7) ──────────────────
+// ── Principal-based evaluation core (ADR-305 §7) ──────────────────
 //
 // Every production authorization decision takes the request's
 // *VerifiedPrincipal and goes through the shared rule-matching predicate
@@ -494,7 +494,7 @@ func (e evaluator) matched() iter.Seq[*GroupRule] {
 // IdP groups (the group-name model is the degenerate case of the same path,
 // not a separate branch).
 //
-// With a match: block (ADR-027 §7) the rule's Name is a pure label;
+// With a match: block (ADR-305 §7) the rule's Name is a pure label;
 // conditions AND across kinds, OR within a list:
 //   - match.groups non-empty → at least one entry must be in the caller's
 //     group set;
@@ -548,7 +548,7 @@ func (s matchSubject) ruleMatches(rule *GroupRule) bool {
 
 // ruleGrants reports whether a single rule's permission list covers the wanted
 // permission (admin ⊇ write ⊇ read). Extracted from Allowed's inner loop
-// (ADR-027 §7) so every per-rule evaluation path shares the ONE
+// (ADR-305 §7) so every per-rule evaluation path shares the ONE
 // permission predicate — permission-coverage semantics must never be
 // re-implemented at a call site.
 func ruleGrants(rule *GroupRule, want Permission) bool {
@@ -560,7 +560,7 @@ func ruleGrants(rule *GroupRule, want Permission) bool {
 	return false
 }
 
-// scopeEval is the result of one per-tenant scope evaluation (ADR-027 §7).
+// scopeEval is the result of one per-tenant scope evaluation (ADR-305 §7).
 // Every scope axis is enforced; there is no shadow mode.
 //
 //   - granted: at least one rule passes every check on its own (ruleMatches,
@@ -610,7 +610,7 @@ type scopeQuery struct {
 // Pure with respect to observability: the decision-site wrappers own metric
 // recording and logging.
 //
-// An empty rule set grants nothing (ADR-027 §7: no open mode).
+// An empty rule set grants nothing (ADR-305 §7: no open mode).
 func (e evaluator) evalScope(q scopeQuery) scopeEval {
 	var out scopeEval
 	for rule := range e.matched() {
@@ -688,7 +688,7 @@ func (m *Manager) Allowed(p *VerifiedPrincipal, tenantID string, want Permission
 			return true
 		}
 	}
-	return false // includes the empty rule set: no open mode (ADR-027 §7)
+	return false // includes the empty rule set: no open mode (ADR-305 §7)
 }
 
 // GrantsSomeTenant is the bar of the "any tenant" route gate
@@ -733,7 +733,7 @@ func (m *Manager) Allowed(p *VerifiedPrincipal, tenantID string, want Permission
 // The metadata axes (environments / domains) never disqualify a rule: a tenant
 // labeled with an allowed value passes.
 //
-// An empty rule set denies everything (ADR-027 §7: no open mode).
+// An empty rule set denies everything (ADR-305 §7: no open mode).
 //
 // Records nothing: this is not a per-tenant decision.
 func (m *Manager) GrantsSomeTenant(p *VerifiedPrincipal, want Permission) bool {
@@ -766,7 +766,7 @@ func namesSomeTenant(patterns []string) bool {
 }
 
 // AllowedInOrg is the scope-aware per-tenant permission check and the ONLY
-// write-plane authorization entry point (ADR-027 §7). It binds BOTH scope
+// write-plane authorization entry point (ADR-305 §7). It binds BOTH scope
 // axes: a rule's environments[]/domains[] against the tenant's metadata
 // (#1597) and its org-scope against tenantOrgs. tenantOrgs is the target
 // tenant's organization list (tenantorg.OrgsForTenant), resolved by the caller
@@ -897,7 +897,7 @@ func (e *Evaluator) evalScope(q scopeQuery) scopeEval {
 // ScopeAllowed is the single scope-filter decision for the tenant list: it
 // evaluates the metadata (environment/domain) axis and the org axis TOGETHER,
 // per matching rule (evalScope's per-rule fold), and returns whether the
-// tenant is visible to the caller (ADR-027 §7).
+// tenant is visible to the caller (ADR-305 §7).
 //
 // An unlabeled tenant — no value for a field a matching rule restricts, or no
 // orgs in _tenant_orgs.yaml under an org-scoped rule — is NOT visible through
@@ -950,7 +950,7 @@ func (e *Evaluator) ScopeAllowedUnknownMetadata(tenantID string, tenantOrgs []st
 	if ev.orgBlocked {
 		e.m.recordScopeDenied(scopeAxisOrg)
 	}
-	return false // includes the empty rule set: no open mode (ADR-027 §7)
+	return false // includes the empty rule set: no open mode (ADR-305 §7)
 }
 
 // accessibleFieldFor is the shared implementation behind AccessibleEnvironmentsFor
@@ -1018,7 +1018,7 @@ func (m *Manager) RulesMatching(p *VerifiedPrincipal) []GroupRule {
 }
 
 // scopeFieldPasses evaluates one metadata field (environment or domain)
-// against a matching rule's allow-list (ADR-027 §7):
+// against a matching rule's allow-list (ADR-305 §7):
 //
 //   - Empty allow-list → true:  the rule does not restrict this field.
 //   - Empty value      → false: unlabeled tenant on a restricted field.

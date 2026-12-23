@@ -1,4 +1,4 @@
-"""The shared verdict on "does any reader read this key" (ADR-038), as
+"""The shared verdict on "does any reader read this key" (ADR-205), as
 `da-guard key-verdict` gives it.
 
 ⛔ PYTHON JUDGES NOTHING HERE. The verdict is Go's (`pkg/keyverdict`, #3489):
@@ -116,7 +116,7 @@ class Finding(NamedTuple):
 class TreeVerdict(NamedTuple):
     keys: dict[str, list[KeyVerdict]]   # tenant → its keys, sorted by key
     findings: list[Finding]
-    # ADR-038 §11: per tenant, the exporter's own checks on its keys'
+    # ADR-205 §11: per tenant, the exporter's own checks on its keys'
     # `version` labels and retired spellings (served-values' key_checks,
     # `tv.KeyCheck` records), which a CI reader prints with
     # `key_check_line`. Not part of the verdict on whether a key is read.
@@ -161,7 +161,7 @@ def _reader_for(conf_d: str | os.PathLike[str], binary: str | None) -> Any:
 def check_tree_rules(conf_d: str | os.PathLike[str], binary: str | None = None,
                      reader: Any = None) -> None:
     """Load the root carrier's `_policies` as Policy-as-Code does — through
-    `da-guard parse-tree` (ADR-036 step 4), the carrier parse-tree says the
+    `da-guard parse-tree` (ADR-203 step 4), the carrier parse-tree says the
     root's chain selects — and raise its `InvalidPolicyRules` for rules it
     cannot read. Nothing is returned: the verdict takes the rules from
     da-guard's own read of the same carrier."""
@@ -308,7 +308,7 @@ def judge_tree(conf_d: str | os.PathLike[str], *, at: str | None = None, binary:
     the whole UTC day, `expires:` read at `at` (RFC3339; None = now) — the
     time of day changes nothing (#3835) — as `da-guard key-verdict` gives it.
 
-    With `tenants` (ADR-038 §5: a write's tenants), the verdict is on those
+    With `tenants` (ADR-205 §5: a write's tenants), the verdict is on those
     tenants' keys only (`--tenant`); the platform files are read whole as
     always. A requested tenant the tree has none for has no key. A profile's
     finding is judged over the requested tenants only.

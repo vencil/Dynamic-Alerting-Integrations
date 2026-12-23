@@ -6,9 +6,9 @@ A small stdlib HTTP service over the would-fire eval core (`_recipe_preview`):
 scenario value, by going through the SAME compiler + `promtool` the platform
 uses — never re-implementing eval.
 
-Placement and trust (ADR-027 §5): it runs as a container in the tenant-api pod
+Placement and trust (ADR-305 §5): it runs as a container in the tenant-api pod
 and listens only on a Unix socket in a volume the two containers share, like
-the generator container (ADR-036 §3). The socket is 0600 and every connection's
+the generator container (ADR-203 §3). The socket is 0600 and every connection's
 peer uid (SO_PEERCRED) must be this process's own — tenant-api runs as the
 same uid — so nothing else in the pod or on the network can ask. tenant-api
 authorizes the caller before it calls; this service reads no identity, asks

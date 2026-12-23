@@ -128,12 +128,12 @@ DEFAULT_METRICS = {
         "no_data_note": NO_LIMIT_NOTE,
     },
     "slow_queries": {
-        "query": 'rate(mysql_global_status_slow_queries{{tenant="{tenant}"}}[5m]) * 60',
-        "unit": "queries/min",
-        "description": "Slow queries per minute",
-        "config_key": None,
-        "no_key_reason": ("MariaDBHighSlowQueries compares against a fixed value, "
-                          "not a tenant threshold"),
+        "query": ('max(sum by(tenant, da_cluster) ('
+                  'rate(mysql_global_status_slow_queries{{tenant="{tenant}"}}[5m])))'),
+        "unit": "queries/s",
+        "description": "Slow queries per second (busiest cluster)",
+        "config_key": "mysql_slow_queries_rate",
+        "warning_only": True,  # the pack has no critical tier for it
     },
     "memory": {
         "query": ('max((sum by(namespace, pod, container, da_cluster) ('
@@ -255,7 +255,9 @@ def suggest_threshold(stats, metric_name):
     - warning: p95 × 1.2 (正常運行時 95% 的值再加 20% 緩衝)
     - critical: p99 × 1.5 (接近極限值再加 50% 緩衝)
     - 若觀測樣本不足 (<10)，不給建議
+    - 四捨五入到兩位小數，但不低於 0.01：建議 0 等於「有任何一次就響」
     """
+    warning_only = DEFAULT_METRICS.get(metric_name, {}).get("warning_only", False)
     if stats["count"] < 10:
         return {"warning": None, "critical": None, "note": "樣本不足，建議延長觀測時間"}
 
@@ -263,9 +265,11 @@ def suggest_threshold(stats, metric_name):
     critical = None
 
     if stats["p95"] is not None and stats["p95"] > 0:
-        warning = round(stats["p95"] * 1.2, 2)
+        warning = max(round(stats["p95"] * 1.2, 2), 0.01)
+    if warning_only:
+        return {"warning": warning, "critical": None, "note": "基於 p95×1.2；沒有 critical 這一級"}
     if stats["p99"] is not None and stats["p99"] > 0:
-        critical = round(stats["p99"] * 1.5, 2)
+        critical = max(round(stats["p99"] * 1.5, 2), 0.01)
 
     return {"warning": warning, "critical": critical, "note": "基於 p95×1.2 / p99×1.5"}
 
@@ -435,8 +439,9 @@ def main():
             print(f"  💡 {percent_verdict(stats, info['config_key'], info['remedy'])[0]}")
         elif suggestion["warning"] is not None:
             no_key = "" if info.get("config_key") else "；沒有租戶閾值 key，僅供參考"
+            critical = "" if suggestion["critical"] is None else f"critical: {suggestion['critical']}  "
             print(f"  💡 建議 warning: {suggestion['warning']}  "
-                  f"critical: {suggestion['critical']}  ({suggestion['note']}{no_key})")
+                  f"{critical}({suggestion['note']}{no_key})")
         else:
             print(f"  💡 {suggestion['note']}")
         print()

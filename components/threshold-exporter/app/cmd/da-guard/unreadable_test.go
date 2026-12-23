@@ -521,7 +521,7 @@ func TestUnreadable_CleanTree_EffectiveListsEmpty(t *testing.T) {
 
 // A root `_defaults.yaml` the exporter's typed decode read (it skips the
 // unknown `x`) and the defaults-chain merge refused used to stop the resolve
-// (no tenant). Since ADR-036 step 6 both ask parse-tree first, which
+// (no tenant). Since ADR-203 step 6 both ask parse-tree first, which
 // refuses `!!int abc` (decode_error): the exporter drops the file and the
 // chain reads it as empty (TestEffective_ChainFileTheResolveRejects_ExitsThree),
 // so the tenants are resolved — and the path the walk could not read is

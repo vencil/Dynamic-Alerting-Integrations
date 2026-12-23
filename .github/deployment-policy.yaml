@@ -1,4 +1,4 @@
-# Deployment Policy（部署端 policy；ADR-036 §5）
+# Deployment Policy（部署端 policy；ADR-203 §5）
 # generate-routes / validate-config / explain-route / test-notification / migrate-credentials
 # 的 --policy 讀這份；custom rule lint 的政策是另一份（custom-rule-policy.yaml，
 # 給 lint --policy 與 validate-config --lint-policy）。兩份各自拒收對方的鍵（#3797）。

@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# ADR-024 §2 kind e2e (deployment prerequisite) — reproduces the (0a) version-injection prerequisite proof.
+# ADR-102 §3 kind e2e (deployment prerequisite) — reproduces the version-join prerequisite proof.
 #
 # What it proves (the one thing promtool's synthetic kube_pod_labels CANNOT):
-#   1. DEFAULT kube-state-metrics emits ZERO kube_pod_labels samples → the rule
-#      pack's (0a) join matches nothing → version-aware thresholds are INERT.
+#   1. DEFAULT kube-state-metrics emits ZERO kube_pod_labels samples →
+#      version-aware thresholds are INERT, and emits kube_pod_info for every pod
+#      → the rule pack's CPU and memory alerts still have a row per pod
+#      (namespace_pod:app_version:info falls back to it).
 #   2. With --metric-labels-allowlist=pods=[app.kubernetes.io/version], KSM emits
 #      kube_pod_labels{...,label_app_kubernetes_io_version="vN"} — the EXACT label
-#      name (0a) relabels into `version`. This is why
+#      name the join relabels into `version`. This is why
 #      k8s/03-monitoring/deployment-kube-state-metrics.yaml carries that arg.
 #
 # Requires: kind + kubectl + a reachable docker daemon. ~2 min.
 # Run:  bash tests/manual/rulepack-e2e/run.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CLUSTER="${KIND_CLUSTER:-adr024-e2e}"
+CLUSTER="${KIND_CLUSTER:-adr102-e2e}"
 PF_PORT="${PF_PORT:-18080}"
 ALLOWLIST='--metric-labels-allowlist=pods=[app.kubernetes.io/version]'
 
@@ -43,6 +45,15 @@ echo "== ASSERT 1: default KSM exposes NO version labels (feature would be inert
 if scrape | grep -q 'label_app_kubernetes_io_version='; then
   echo "UNEXPECTED: default KSM exposed version labels — assumption changed"; exit 1
 fi
+default_metrics="$(scrape)"
+if grep -q '^kube_pod_labels{' <<<"$default_metrics"; then
+  echo "UNEXPECTED: default KSM exposed kube_pod_labels — assumption changed"; exit 1
+fi
+for pod in app-v1-x app-v2-y app-noversion; do
+  grep -qE "^kube_pod_info\{namespace=\"db-a\",pod=\"${pod}\"" <<<"$default_metrics" \
+    || { echo "FAIL: default KSM has no kube_pod_info for ${pod}: its CPU and memory alerts would be silent"; exit 1; }
+done
+echo "  ✓ default KSM: kube_pod_info for every pod (the version-less fallback)"
 echo "  ✓ default KSM: zero version labels (confirms the silent-inert risk)"
 
 echo "== apply the fix: $ALLOWLIST =="
@@ -55,7 +66,7 @@ got="$(scrape | grep -oE 'label_app_kubernetes_io_version="[^"]*"' | sort -u | t
 echo "  got: $got"
 echo "$got" | grep -q 'v1' && echo "$got" | grep -q 'v2' \
   || { echo "FAIL: expected v1 AND v2 version labels"; exit 1; }
-echo "  ✓ allowlisted KSM: (0a) relabel source present with exact key name"
+echo "  ✓ allowlisted KSM: version relabel source present with exact key name"
 
 echo "== ASSERT 3: allowlist-ON KSM emits a BASE kube_pod_labels series for the =="
 echo "==           version-LESS pod (sentinel scale-to-zero discriminator basis)  =="
@@ -66,4 +77,4 @@ else
   echo "FAIL: expected a base kube_pod_labels series for app-noversion"; exit 1
 fi
 
-echo "== PASS: (0a) prerequisite + sentinel discriminator validated end-to-end =="
+echo "== PASS: version-join prerequisite + sentinel discriminator validated end-to-end =="

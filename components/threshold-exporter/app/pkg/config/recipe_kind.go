@@ -253,13 +253,6 @@ func (thresholdKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 		return fmt.Errorf("reduce %q is not supported for op \"==\": an exact code match compares the raw value "+
 			"(reduce %s); a value reduced over the window compared for equality is float-fragile", r, reduceInstant)
 	}
-	// With a reduce the window becomes a PromQL range, which the window
-	// pattern (a Go duration) does not bound: Prometheus reads it with
-	// model.ParseDuration (no ns/us) and refuses a zero range.
-	if d, err := model.ParseDuration(spec.Window); err != nil || d <= 0 {
-		return fmt.Errorf("window %q is not a positive PromQL range duration (units y/w/d/h/m/s/ms), "+
-			"which reduce %q reads the window as", spec.Window, r)
-	}
 	sh.Reduce = r
 	return nil
 }
@@ -338,6 +331,10 @@ func (p99LatencyKind) metricExpr(sh customAlertShape, sel, g string) string {
 		"  sum by(le, tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric+"_bucket", sh.Window)) + "))"
 }
 
+// absencePresent prefixes the record of an absence shape's metric side: one row
+// per tenant and cluster with a sample in the window.
+const absencePresent = "custom:present:"
+
 // absenceKind: a presence check. The op is in neither its shape, slug, hash
 // nor rules — or two entries on one recipe_id, one with a stray `op:`, would
 // be refused as a collision (CompileCustomAlertPack compares shapes whole).
@@ -351,18 +348,30 @@ func (absenceKind) comparesValue() bool       { return false }
 func (absenceKind) metricSideOnEveryOp() bool { return false }
 func (absenceKind) alertLabels() []orderedKV  { return nil }
 
-func (absenceKind) metricSide(string, customAlertShape, string) ([]sideRecord, error) {
-	return nil, nil
+// metricSide: which of the tenant's clusters have a sample. A record of its
+// own, so that a split pack (rule-pack-split) can compute it on every edge and
+// judge the tenant once on central: judged on an edge, a cluster the tenant
+// does not run in would read as "gone".
+// everyTenant: the core subtracts this record, so a tenant it lacks reads as
+// absent. Kept to the declaring tenants, it would vanish where user_threshold
+// does not arrive, and the alert would fire for every healthy tenant.
+func (absenceKind) metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
+	return []sideRecord{{
+		name: absencePresent + id,
+		expr: "count by(tenant, " + clusterLabel + ") (" +
+			tenantRead(sh.Metric, sel, overRange("count_over_time", sh.Metric, sh.Window)) + " > 0)",
+		everyTenant: true,
+	}}, nil
 }
 
 func (absenceKind) core(id string, sh customAlertShape, sev, sel string) (orderedMap, error) {
 	thr := `custom:threshold:` + id + `{severity="` + sev + `"}`
 	// Tenant-wide on purpose (absenceTenantWide): count by(tenant), not
-	// by(tenant, da_cluster).
+	// by(tenant, da_cluster), so a sample in any of the clusters counts.
 	core := "(\n" +
 		"  " + thr + "\n" +
 		"  unless on(tenant)\n" +
-		"  count by(tenant) (" + tenantRead(sh.Metric, sel, overRange("count_over_time", sh.Metric, sh.Window)) + " > 0)\n" +
+		"  count by(tenant) (" + absencePresent + id + ")\n" +
 		")"
 	return record(coreName(id, sev), core+"\n"+maintenanceTail), nil
 }
@@ -376,7 +385,7 @@ func (absenceKind) alertText(sh customAlertShape) (en, zh string) {
 	return "no sample in the last " + sh.Window, "最近 " + sh.Window + " 內沒有樣本"
 }
 
-// forecastKind (ADR-024 §Forecast Recipe): the lookback derives from
+// forecastKind (ADR-105 §Forecast Recipe): the lookback derives from
 // `horizon` (forecastLookbackSeconds), so the tenant supplies `horizon`
 // (enum), not a window; capacity_metric present → ratio mode.
 type forecastKind struct {
@@ -430,7 +439,7 @@ func (forecastKind) metricSide(id string, sh customAlertShape, sel string) ([]si
 	return forecastRecords(id, sh, sel)
 }
 
-// sloBurnRateKind (ADR-031): the burn windows (1h/5m fast, 6h/30m slow) are
+// sloBurnRateKind (ADR-105 §11): the burn windows (1h/5m fast, 6h/30m slow) are
 // fixed recipe semantics — no window (a stray authored `window` is ignored,
 // like forecast). `objective` replaces `threshold`, and the severity fans out
 // per burn tier.
@@ -439,7 +448,7 @@ type sloBurnRateKind struct {
 	valueCrossing
 }
 
-// shape: objective and slo_period are validated here (ADR-029: tenant input
+// shape: objective and slo_period are validated here (ADR-108: tenant input
 // is validated before it reaches the served thresholds or the rules) but
 // never enter the slug.
 func (sloBurnRateKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
@@ -486,8 +495,8 @@ func (sloBurnRateKind) core(id string, sh customAlertShape, sev, _ string) (orde
 }
 
 // alertLabels: metric_group (so Severity Dedup's inhibit matches fast+slow
-// firing together) and slo_burn (the storm fan-out discriminator, ADR-031
-// guardrail #3).
+// firing together) and slo_burn (the storm fan-out discriminator, ADR-105 §11
+// infrastructure-wide outages).
 func (sloBurnRateKind) alertLabels() []orderedKV {
 	return []orderedKV{{"metric_group", "slo_{{ $labels.name }}"}, {"slo_burn", "true"}}
 }
@@ -764,7 +773,7 @@ func (changeKind) alertText(sh customAlertShape) (en, zh string) {
 func kindOf(recipe string) (recipeKind, error) {
 	k, ok := recipeKinds[recipe]
 	if !ok {
-		return nil, fmt.Errorf("unknown recipe %q", recipe)
+		return nil, errUnknownRecipe(recipe)
 	}
 	return k, nil
 }

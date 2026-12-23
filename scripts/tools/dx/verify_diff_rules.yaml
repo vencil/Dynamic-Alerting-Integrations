@@ -98,7 +98,7 @@ dir_rules:
     source: "tests/oauth2-proxy/**"
     suite: tests/oauth2-proxy
     runner: "make dc-go-test MOD=oauth2-proxy"
-    justification: "ADR-027 §9 第 9 項：以 oauth2-proxy 自己的程式庫載入 tenant-api chart 的設定檔，Go-only 套件、無 test_*.py；Go 僅 container 內可用"
+    justification: "ADR-305 §9 第 9 項：以 oauth2-proxy 自己的程式庫載入 tenant-api chart 的設定檔，Go-only 套件、無 test_*.py；Go 僅 container 內可用"
   - name: oauth2-proxy-input-chart
     source: "helm/tenant-api/**"
     suite: tests/oauth2-proxy

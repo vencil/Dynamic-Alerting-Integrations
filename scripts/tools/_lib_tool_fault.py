@@ -13,7 +13,7 @@ da-guard declines to judge — is never recorded.
 Recording changes nothing a command-line tool does: the callers raise and
 return exactly as before. Only the generator service reads it: its
 judgement process (``_gsvc_child``) reports a judgement with a fault as
-``tool_fault``, and the service answers that write 503 (ADR-036 §3) — a
+``tool_fault``, and the service answers that write 503 (ADR-203 §3) — a
 verdict reached without one of its programs is no verdict. Only a
 judgement that ran through (outcome ``ran``) clears the service's mark.
 
@@ -121,7 +121,7 @@ _LOCK = threading.Lock()
 
 #: Set by :func:`set_memory_limited` (``_lib_parse_tree.run_under_memory_limit``)
 #: in a process that limited its own memory (the generator container's
-#: judgement, ADR-036 §3). Kept here, the one module all three run functions
+#: judgement, ADR-203 §3). Kept here, the one module all three run functions
 #: already import, so that none of them imports another to read it.
 _MEMORY_LIMITED = False
 

@@ -15,7 +15,7 @@ produces three things:
    where it stands (`receiver.api_url`, `overrides.0.receiver.http_config.
    basic_auth.password`). Listed as file, line, place, tenant and the
    reference it becomes; `--write` applies it through `da-guard write`
-   (ADR-036 §2: Go writes conf.d) — `git diff` then shows the change. A list
+   (ADR-203 §2: Go writes conf.d) — `git diff` then shows the change. A list
    holding a rewritten value is written whole: the comments inside it are
    not kept.
 2. The Secrets: with `--manifests-out DIR` and `--write`, one Kubernetes
@@ -94,7 +94,7 @@ for _p in (_TOOLS, _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d)
+import _lib_confedit  # noqa: E402  (ADR-203 §2: Go writes conf.d)
 from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 import _lib_exitcodes  # noqa: E402
@@ -136,7 +136,7 @@ _FIXED_STEPS = frozenset({"tenants", "_routing", "overrides", "routes", "receive
 
 #: Why a finding is left for a person (``Item.reason``).
 REASONS = {
-    "tenant_id_invalid": "the tenant id is not a valid one (ADR-035): the generator renders "
+    "tenant_id_invalid": "the tenant id is not a valid one (ADR-202): the generator renders "
                          "nothing for it; fix the id, then run again",
     "unread_place": "written where no plane reads it: delete it (the value is in the "
                     "repository all the same: rotate it)",

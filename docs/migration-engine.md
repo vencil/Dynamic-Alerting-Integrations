@@ -50,7 +50,7 @@ flowchart LR
 
 - **recording rule**：被遷移的告警讀到的同檔 recording rule（遞移地）一起遷移，加 `tenant` label，並改名為 `migrated:<租戶>:<原名>`（租戶的 `-` 寫成 `_`），讀它的 migrated 規則一併改寫——migrated 規則檔與 legacy 規則載入同一台 Prometheus，同名的話 legacy 告警會讀到 migrated record 的序列，或兩條規則寫同一組序列；讀到檔裡沒定義的 record 拒絕（要與定義它的檔一起遷移）；沒被讀到的 record 不遷移，報告列出。
 - **平台規則對照**：每條告警都遷移。平台 Rule Pack（threshold registry 宣告的那些）也讀同一個原始指標（直接或經 recording rule）的告警，報告逐條列成事實：它比的門檻鍵、該鍵的平台預設值或「無平台預設，租戶設定前不響」、或「不比門檻」。這些從不是不遷移的理由——平台告警讀同一個指標不等於它涵蓋了租戶的告警（門檻鍵可能沒有預設值，條件也可能不同），而沒遷移的告警影子比對看不到。切換之後兩邊同時啟用會各自送出；要停一邊，刪掉 migrated 那條，或把平台告警比的門檻鍵寫成 disable（不比門檻的平台告警沒有鍵可寫）（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。
-- **多叢集**：原式子的 `by(...)`／`on(...)` 點名 `tenant`、`instance`、`pod`、`namespace`、`node` 卻沒有 `da_cluster`，或 `without(...)`／`ignoring(...)` 點名 `da_cluster` 時，在報告標出「在持有多個叢集資料的 Prometheus 上」會配對或合併不同叢集的同名序列，請人確認。工具只偵測、不改寫：該不該補 `da_cluster` 取決於配對的兩邊是否都帶這個 label，從語法樹看不出來（[ADR-004](adr/004-federation-central-exporter-first.md)）。
+- **多叢集**：原式子的 `by(...)`／`on(...)` 點名 `tenant`、`instance`、`pod`、`namespace`、`node` 卻沒有 `da_cluster`，或 `without(...)`／`ignoring(...)` 點名 `da_cluster` 時，在報告標出「在持有多個叢集資料的 Prometheus 上」會配對或合併不同叢集的同名序列，請人確認。工具只偵測、不改寫：該不該補 `da_cluster` 取決於配對的兩邊是否都帶這個 label，從語法樹看不出來（[ADR-401](adr/401-multi-cluster-deployment.md)）。
 
 ## 拒絕與自我 lint
 
@@ -62,7 +62,7 @@ flowchart LR
 
 `-o` 底下（YAML 都在點開頭的 `.migration/`，conf.d 的讀取端整棵略過）：
 
-- `.migration/migrated/<租戶>/rules.yml` — migrated 規則檔。⛔ 由客戶**抓取原始指標的那台 Prometheus** 載入：單一 Prometheus，或 federation 架構下的 edge（只帶 namespace 的 kube-state-metrics 序列不會被拉到中央，載入中央的話這些規則永遠不響）。它不掛進參考 stack 的 projected volume，與 [ADR-008](adr/008-operator-native-integration-path.md) 的 custom alerts 相同。
+- `.migration/migrated/<租戶>/rules.yml` — migrated 規則檔。⛔ 由客戶**抓取原始指標的那台 Prometheus** 載入：單一 Prometheus，或 federation 架構下的 edge（只帶 namespace 的 kube-state-metrics 序列不會被拉到中央，載入中央的話這些規則永遠不響）。它不掛進參考 stack 的 projected volume，與 [ADR-403](adr/403-operator-native-integration-path.md) 的 custom alerts 相同。
 - `.migration/mapping/<租戶>.yaml` — 每條規則的 group、alert 或 record，與 selector 注入前（`legacy`）後（`pinned`）的 instant selector；record 另有 `migrated_record`（改名後的名字），到期伴隨告警帶 `added: true`。影子比對讀的就是這份檔：[`validate`](cli-reference.md#validate) 以 `--mapping` 讀它，先數每組 `legacy`／`pinned` selector 的序列，再比對 legacy 與 `da_migrated="true"` 兩邊響的告警集合（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)；`added: true` 的告警不比）。⚠️ v2.9.0 映像的 validate 還是讀舊 `prefix-mapping.yaml` 的數值比對，不讀這份檔。 <!-- image-caveat: v2.9.0 -->
 - `migration-report-<租戶>.txt` — 遷移報告（每個租戶一份）。沒有要遷移的規則時只印報告、不寫檔；`-o` 裡還留著該租戶先前的規則檔或對照時印 `[WARN]` 點名它們。
 

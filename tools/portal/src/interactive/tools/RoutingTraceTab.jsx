@@ -263,7 +263,7 @@ function RoutingTraceTab() {
 
               <div className="p-3 rounded-lg border bg-[color:var(--da-color-surface-hover)] mb-0">
                 <div className="text-sm font-medium text-[color:var(--da-color-fg)] mb-2">
-                  {t('四層路由合併 (ADR-007)', 'Four-Layer Routing Merge (ADR-007)')}
+                  {t('四層路由合併 (ADR-104)', 'Four-Layer Routing Merge (ADR-104)')}
                 </div>
 
                 <div className="space-y-0">

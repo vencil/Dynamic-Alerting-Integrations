@@ -30,7 +30,7 @@ Not applicable: single-cluster deployments (refer directly to main README), Edge
 
 | Aspect | Central Evaluation | Edge Evaluation |
 |--------|--------------------------------|------------------------------|
-| threshold-exporter Location | Central cluster | Central cluster (edges pull `tenant_metadata_info` from central, §8.4) |
+| threshold-exporter Location | Central cluster | Central cluster (with edge evaluation, edges pull the series of §8.4 from central) |
 | Rule Pack Evaluation Location | Central Prometheus | Edge Prometheus |
 | Data Transfer | federation / remote-write raw metrics | federation / remote-write recording rule results |
 | Latency | Affected by scrape interval × 2 | Near real-time |
@@ -78,7 +78,7 @@ global:
   scrape_interval: 15s
   external_labels:
     cluster: "edge-asia-1"     # Unique cluster identifier
-    da_cluster: "edge-asia-1"  # the platform's cluster identity (ADR-004), same value as cluster; rules evaluate per (tenant, cluster)
+    da_cluster: "edge-asia-1"  # the platform's cluster identity (ADR-401), same value as cluster; rules evaluate per (tenant, cluster)
     environment: "production"   # Optional: environment label
 ```
 
@@ -165,17 +165,7 @@ scrape_configs:
 
 Edge clusters only need to deploy the corresponding exporter; threshold-exporter is not needed:
 
-| Type | Exporter | Key Metric Prefix |
-|------|----------|-------------------|
-| PostgreSQL | postgres_exporter | `pg_*` |
-| MariaDB/MySQL | mysqld_exporter | `mysql_*` |
-| Redis | redis_exporter | `redis_*` |
-| MongoDB | mongodb_exporter | `mongodb_*` |
-| Oracle | query-exporter (`rule-packs/exporters/oracle.yaml`) | `oracledb_*`, `query_interval` / `query_timestamp` / `queries_total` |
-| DB2 | query-exporter (`rule-packs/exporters/db2.yaml`) | `db2_*`, `query_interval` / `query_timestamp` / `queries_total` |
-| ClickHouse | built-in /metrics | `ClickHouse*` |
-| Kafka | kafka_exporter | `kafka_*` |
-| RabbitMQ | built-in rabbitmq_prometheus plugin | `rabbitmq_*` |
+Which exporter each pack uses, and where its documentation is: the [exporter table of the Rule Packs](../rule-packs/README.md#exporter-文件連結). Oracle and DB2 use query-exporter with the queries in `rule-packs/exporters/oracle.yaml` and `rule-packs/exporters/db2.yaml`.
 
 > RabbitMQ also needs `prometheus.return_per_object_metrics = true` in `rabbitmq.conf`: without it the plugin sums the queue metrics per node and the queue-level rules have no data.
 
@@ -264,7 +254,7 @@ scrape_configs:
 Important notes:
 
 - `honor_labels: true` ensures that edge `tenant` and `cluster` labels are preserved
-- `match[]` uses `{tenant!=""}` to restrict pulling only metrics with tenant label, avoiding pulling edge infrastructure metrics. The second selector is the exception: the cAdvisor (`container_*`) and kubelet (`kubelet_*`) series of the tenant namespaces. They carry the tenant only as `namespace`, not `tenant`, and tenants' custom disk and IOPS recipes read them centrally, the compiler deriving the tenant from `namespace` ([ADR-006 "Tenant attribution of infrastructure metrics"](../adr/006-tenant-mapping-topologies.en.md)). Only the metrics the edge scrape keeps are sent. The `namespace=~"db-.+"` of that selector is a cardinality pre-filter (following the example's namespace naming), not the tenant scope: a `match[]` cannot join another series, and the Kubernetes pack's rules scope themselves to the tenant set declared in conf.d, so the pattern only has to cover the namespaces of every declared tenant. kube-state-metrics (`kube_*`) is not: its series are many and no central rule reads raw KSM, so a custom recipe reading `kube_*` does not fire under central evaluation.
+- `match[]` uses `{tenant!=""}` to restrict pulling only metrics with tenant label, avoiding pulling edge infrastructure metrics. The second selector is the exception: the cAdvisor (`container_*`) and kubelet (`kubelet_*`) series of the tenant namespaces. They carry the tenant only as `namespace`, not `tenant`, and tenants' custom disk and IOPS recipes read them centrally, the compiler deriving the tenant from `namespace` ([ADR-402 "Tenant attribution of infrastructure metrics"](../adr/402-tenant-mapping-topologies.en.md)). Only the metrics the edge scrape keeps are sent. The `namespace=~"db-.+"` of that selector is a cardinality pre-filter (following the example's namespace naming), not the tenant scope: a `match[]` cannot join another series, and the Kubernetes pack's rules scope themselves to the tenant set declared in conf.d, so the pattern only has to cover the namespaces of every declared tenant. kube-state-metrics (`kube_*`) is not: its series are many and no central rule reads raw KSM, so a custom recipe reading `kube_*` does not fire under central evaluation.
 - `scrape_interval` is recommended to be 30s, working with the edge 15s interval to ensure data consistency
 - Federation endpoint does not support TLS client cert by default; cross-internet deployments require additional VPN or reverse proxy setup
 
@@ -360,7 +350,7 @@ prometheus:
   prometheusSpec:
     externalLabels:
       cluster: "central-prod"
-      da_cluster: "central-prod"   # ADR-004: same value as cluster
+      da_cluster: "central-prod"   # ADR-401: same value as cluster
       region: "us-east-1"
 ```
 
@@ -480,7 +470,7 @@ The Edge Evaluation architecture partitions Rule Packs into two layers, enabling
 | Edge | Edge Prometheus | Data Normalization (recording rules) | Part 1: `*-normalization` groups |
 | Central | Central Prometheus | Threshold Normalization + Alert Rules | Parts 2+3: `*-threshold-normalization` + `*-alerts` groups |
 
-After edge Prometheus runs Part 1, it pushes only recording rule results (e.g., `tenant:mysql_connection_usage:percent`) through federation/remote-write, significantly reducing cross-cluster data volume. The central cluster, upon receiving normalized metrics, performs comparison against threshold-exporter thresholds and generates alerts. threshold-exporter runs only on central; the Kubernetes pack's edge recording rules need its tenant list, so the edges pull `tenant_metadata_info` back from central (§8.4).
+After edge Prometheus runs Part 1, it pushes only recording rule results (e.g., `tenant:mysql_connection_usage:percent`) through federation/remote-write, significantly reducing cross-cluster data volume. The central cluster, upon receiving normalized metrics, performs comparison against threshold-exporter thresholds and generates alerts. threshold-exporter runs only on central; the edge recording rules of some packs need its tenant list or thresholds, so the edges pull those series back from central (§8.4).
 
 ```mermaid
 graph TB
@@ -497,7 +487,7 @@ graph TB
         CP -->|alert rules| AM
     end
     EP -->|"federation / remote-write<br/>recording rule results"| CP
-    CP -->|"federation<br/>tenant_metadata_info"| EP
+    CP -->|"federation<br/>series of §8.4"| EP
 ```
 
 ### 8.2 Using da-tools rule-pack-split
@@ -550,31 +540,42 @@ da-tools federation-check e2e \
 
 ### 8.4 Series the Edge Pulls from Central
 
-The Kubernetes pack's recording rules read only the namespaces of the tenants declared in conf.d: they scope with `and on(namespace) tenant:namespace_declared:info`, a tenant set computed from threshold-exporter's `tenant_metadata_info` ([ADR-006 "Tenant attribution of infrastructure metrics"](../adr/006-tenant-mapping-topologies.en.md)). After the split those recording rules run on the edge while threshold-exporter runs only on central, so every edge Prometheus must pull that series back from central. On an edge that does not, the tenant set is empty and no Kubernetes alert of any tenant in that cluster fires.
+The Kubernetes pack's recording rules read only the namespaces of the tenants declared in conf.d: they scope with `and on(namespace) tenant:namespace_declared:info`, a tenant set computed from threshold-exporter's `tenant_metadata_info` ([ADR-402 "Tenant attribution of infrastructure metrics"](../adr/402-tenant-mapping-topologies.en.md)). After the split those recording rules run on the edge while threshold-exporter runs only on central, so every edge Prometheus must pull that series back from central. On an edge that does not, the tenant set is empty and no Kubernetes alert of any tenant in that cluster fires.
+
+Three more packs need the same; pull the series of each pack the edge loads:
+
+| Pack loaded on the edge | Pull from central | Without it |
+|---|---|---|
+| kubernetes | `tenant_metadata_info` | No Kubernetes alert of that cluster fires |
+| custom-alerts | `user_threshold`, `user_state_filter` | Custom alerts have no threshold to compare with and never fire; with only `user_state_filter` missing, a tenant in maintenance still gets its custom alerts. `absence` is the exception: central judges it, so it is unaffected |
+| oracle, db2 | `da_partition_owner` | In a shared database, a tablespace handed to another tenant still counts for its owner (no effect when no tenant declares `_partition_owners`) |
 
 ```yaml
 # prometheus.yml (edge cluster)
 scrape_configs:
-  - job_name: "federation-central-tenant-set"
+  - job_name: "federation-central-inputs"
     honor_labels: true
     metrics_path: "/federate"
     params:
       "match[]":
-        - '{__name__="tenant_metadata_info"}'
+        - '{__name__=~"da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'
     static_configs:
       - targets: ["prometheus-central.example.com:9090"]
     scrape_interval: 30s
     scrape_timeout: 25s
 ```
 
-When central pulls from the edges, exclude the same name; otherwise the edge's copy comes back to central with the edge's cluster label, next to the series central scrapes itself:
+When central pulls from the edges, exclude the same names; otherwise the edge's copy comes back to central with the edge's cluster label, next to the series central scrapes itself:
 
 ```yaml
       "match[]":
-        - '{tenant!="", __name__!="tenant_metadata_info"}'
+        - '{tenant!="", __name__!~"da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'
 ```
 
-- `da-tools rule-pack-split` lists, per pack, the central-only series its edge rules read: in the NOTE lines of its output and in `validation.edge_central_inputs` of `validation-report.json`. The `match[]` above must cover all of them.
+- `da-tools rule-pack-split` lists, per pack, the central-only series its edge rules read: in the NOTE lines of its output and in `validation.edge_central_inputs` of `validation-report.json`. It also prints a `match[]` that covers all of them.
+- `da-tools federation-check e2e` finds the central series each edge needs from the recording rules that edge actually loaded, and compares the tenants on both sides; tenants central has and the edge lacks are named, and the check fails. Pull each series whole; do not narrow the `match[]` with `tenant=~`: the tool cannot tell which tenants run in that cluster and fails the check. With `--edge-rules split-output/edge-rules/` it also confirms that every edge loaded all the recording rules in that directory and evaluates them without error.
+- The custom-alert recipe `absence` asks whether any of the tenant's clusters has a sample, which only central can see. After the split an edge records only whether its own cluster has one (`custom:present:*`), and the verdict stays on central. A custom-alerts pack compiled by an older da-tools lacks that recording; the split tool prints a WARN, so recompile it first. From then on, whenever you recompile or add an `absence`, update every edge before central: with central first, every tenant gets a false alert; with the edges first, the alert is only silent until central follows.
+- With edge evaluation, an `absence` tolerates about 5 minutes without the edge-to-central link, however long its `window` is; in a longer outage, tenants that run only in that cluster get the alert.
 - The tenant set reads the last value within 5 minutes, so a short restart of central's threshold-exporter or a missed federation scrape or two does not change the scope; when threshold-exporter is down for longer than 5 minutes every edge's set empties together, and the platform pack's `ThresholdExporterAbsent` alerts.
 - Central's `KubernetesTenantScopeMissing` (Kubernetes pack) alerts for a cluster whose tenant exporters reach central while it sends no `tenant:namespace_declared:info`. It does not fire when central evaluates the whole pack itself (no split).
 
@@ -582,18 +583,22 @@ When central pulls from the edges, exclude the same name; otherwise the edge's c
 
 1. **Split**: Run `da-tools rule-pack-split` to generate edge/central YAML
 2. **Edge deployment**: Deploy `edge-rules/*.yaml` to each edge cluster's Prometheus (ConfigMap or PrometheusRule CRD)
-3. **Federation/Remote-Write**: Ensure edge recording rule results are received by the central cluster; every edge pulls `tenant_metadata_info` from central, and central excludes it when pulling from the edges (§8.4)
-4. **Central deployment**: Deploy `central-rules/*.yaml` to central Prometheus alongside threshold-exporter
+3. **Federation/Remote-Write**: Ensure edge recording rule results are received by the central cluster; every edge pulls the series of §8.4 from central, and central excludes them when pulling from the edges; with remote-write, drop the same names in the edge's `write_relabel_configs` (`action: drop`)
+4. **Central deployment**: Deploy `central-rules/*.yaml` to central Prometheus alongside threshold-exporter; the platform pack (`rule-pack-platform.yaml`) is not split and stays on central as is
 5. **Verify**: Run `da-tools federation-check e2e` to confirm end-to-end alerting pipeline
 
 ### 8.6 Migrating from Central Evaluation to Edge Evaluation
 
-The Central Evaluation architecture can be seamlessly upgraded to Edge Evaluation:
+Edges can be prepared one at a time; central's rules switch once. With the full Rule Packs loaded, central computes the recording results itself from the edges' raw metrics; if it also receives the results an edge computed under the same names, the same alert fires twice.
 
-1. Replace full Rule Packs in central cluster with `central-rules/` content (Parts 2+3)
-2. Deploy `edge-rules/` content (Part 1) to edge clusters, with the federation job that pulls `tenant_metadata_info` from central (§8.4)
-3. Switch federation/remote-write from raw metrics to recording rule results
-4. Roll out per-cluster — both architectures can coexist (different edge clusters choose independently)
+1. First keep the edges' recording results and the series of §8.4 out of central: change central's first `match[]` for the edges to `'{tenant!="", __name__!~".+:.+|da_partition_owner|tenant_metadata_info|user_state_filter|user_threshold"}'` (recording rule names contain a colon, raw metrics do not). Keep the second one of §4.1 (`container` / `kubelet`): without it, custom alerts that read those series fire falsely or not at all. With remote-write, exclude the same names in every edge's `write_relabel_configs`. If the edges already have recording rules of their own that alerts on central read, exclude only the names in `edge-rules/`
+2. Edge by edge, deploy `edge-rules/` (Part 1) and add the federation job that pulls the series from central (§8.4). During this time central's full Rule Packs still judge every alert
+3. Run `da-tools federation-check e2e --edge-rules split-output/edge-rules/ …` and confirm that `edge_rules_loaded` and every `edge_central_inputs` item of every edge pass
+4. When all edges are ready, switch central:
+   - With federation: in one change, replace central's Rule Packs with `central-rules/` (Parts 2+3; keep the platform pack) and switch the `match[]` to the one in §8.4
+   - With remote-write: first remove the exclusion of the recording results edge by edge (keep excluding the series of §8.4). On central, query `count by(cluster) ({__name__=~"tenant:.+|custom:present:.+", cluster!=""})` and replace central's Rule Packs once the `cluster` of every edge is listed; replacing them before an edge's results arrive gives false `absence` alerts for tenants that run only in that cluster, and no other alerts for it. In between, the same alert may fire twice; in the opposite order, a cluster whose exclusion is still in place has no alerts
+
+After the switch the recording results come from the edges, with labels that differ from the ones central computed (for example the `job` of the federation job), so a firing alert resolves and waits out its `for:` again (5 minutes for most built-in alerts) before it fires. Switch when no incident is in progress and nobody is changing `_partition_owners`. To go back, restore central's Rule Packs and the exclusion of step 1 together; restoring only the Rule Packs makes alerts fire twice.
 
 ## Related Resources
 

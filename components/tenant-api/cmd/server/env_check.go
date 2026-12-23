@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// An unknown TA_* variable refuses the start (ADR-036 §12).
+// An unknown TA_* variable refuses the start (ADR-203 §12).
 //
 // The Helm chart passes tenant-api's settings as TA_* environment variables
 // (so `kubectl exec ... tenant-api state show|restore` and `config check` read

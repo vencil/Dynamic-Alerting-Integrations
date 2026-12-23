@@ -1,5 +1,5 @@
 /**
- * Dark mode is one mechanism: <html data-theme> (ADR-015, #4290, #4372).
+ * Dark mode is one mechanism: <html data-theme> (ADR-500, #4290, #4372).
  *
  * The loader sets only `data-theme` — never the class `dark` — and the page
  * follows `[data-theme="dark"]`: the loader's body and the ToolShell header's
@@ -89,6 +89,6 @@ test.describe('Tailwind CSS on the page (OS dark, theme Light)', () => {
     await openLoader(page, 'light');
     await expect.poll(async () => (await tailwindGeneratedRules(page)).tailwindRan).toBe(true);
     const { neverMatching } = await tailwindGeneratedRules(page);
-    expect(neverMatching, 'a `dark:` class reached the page (ADR-015)').toEqual([]);
+    expect(neverMatching, 'a `dark:` class reached the page (ADR-500)').toEqual([]);
   });
 });

@@ -20,7 +20,7 @@ Usage:
     python3 scripts/tools/dx/generate_tenant_metadata.py --state state.json  # custom_groups 取自 tenant-api state store
 
 custom_groups come from tenant-api's state store (#2883), as tenant-api reads
-it (ADR-036 §12): pass --state with the JSON `tenant-api state show` prints
+it (ADR-203 §12): pass --state with the JSON `tenant-api state show` prints
 (`kubectl exec deploy/tenant-api -c tenant-api -- tenant-api state show >
 state.json`; `-` reads stdin). The old inputs (a saved ConfigMap, a state
 directory) are refused, exit 2, naming that command. A groups record
@@ -503,7 +503,7 @@ def main():
             sys.exit(EXIT_CALLER_ERROR)
         prob = state.problem(KEY_GROUPS)
         if prob is not None:
-            # ADR-036 §12: undetermined, never empty custom_groups.
+            # ADR-203 §12: undetermined, never empty custom_groups.
             print(f"ERROR: --state {safe_label(state.source)}: tenant-api cannot use "
                   f"{KEY_GROUPS} ({safe_label(prob.kind)}): {safe_label(prob.message)} "
                   "— custom_groups cannot be determined", file=sys.stderr)

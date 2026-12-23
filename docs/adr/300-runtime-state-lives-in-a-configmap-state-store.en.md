@@ -18,7 +18,7 @@ lang: en
 
 ## Context
 
-tenant-api writes tenant config back to Git, either by committing directly or by opening a PR for review (see [ADR-009](./009-tenant-manager-crud-api.en.md)). It also holds a second kind of data: the groups and saved views users create in the UI, the whitelist of metrics tenants may pull, the log-partition number given to each tenant. Nobody writes these down for the platform to carry out; they are state that builds up as tenant-api runs.
+tenant-api writes tenant config back to Git, either by committing directly or by opening a PR for review (see [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.en.md)). It also holds a second kind of data: the groups and saved views users create in the UI, the whitelist of metrics tenants may pull, the log-partition number given to each tenant. Nobody writes these down for the platform to carry out; they are state that builds up as tenant-api runs.
 
 Keeping such data in the `conf.d/` git tree has three problems:
 
@@ -45,12 +45,12 @@ Each record in the state store is one key of the ConfigMap, holding YAML:
 
 | Key | Content | Rules in |
 |---|---|---|
-| `_groups.yaml` | custom tenant groups | [ADR-010](./010-multi-tenant-grouping.en.md) |
+| `_groups.yaml` | custom tenant groups | [ADR-302](./302-multi-tenant-grouping-architecture.en.md) |
 | `_views.yaml` | saved views (stored filter conditions) | — |
-| `_federation_policy.yaml` | the platform's whitelist of metrics tenants may pull | [ADR-020](./020-tenant-federation.en.md) |
-| `_federation.<tenant>.yaml` | each tenant's subset picked from the whitelist | [ADR-020](./020-tenant-federation.en.md) |
-| `_log_visibility.<tenant>.yaml` | the log fields each tenant chose to keep | [ADR-021](./021-tenant-log-query-federation.en.md) |
-| `_account_registry.yaml` | the AccountID ledger: each tenant's log-partition number and the next number to hand out | [ADR-021](./021-tenant-log-query-federation.en.md) |
+| `_federation_policy.yaml` | the platform's whitelist of metrics tenants may pull | [ADR-404](./404-tenants-pull-their-own-metrics-back.en.md) |
+| `_federation.<tenant>.yaml` | each tenant's subset picked from the whitelist | [ADR-404](./404-tenants-pull-their-own-metrics-back.en.md) |
+| `_log_visibility.<tenant>.yaml` | the log fields each tenant chose to keep | [ADR-405](./405-tenants-query-their-own-logs-on-the-platform.en.md) |
+| `_account_registry.yaml` | the AccountID ledger: each tenant's log-partition number and the next number to hand out | [ADR-405](./405-tenants-query-their-own-logs-on-the-platform.en.md) |
 
 Federation token records use the same approach (a ConfigMap the chart pre-creates, written only after comparing versions) but live in two other ConfigMaps:
 
@@ -63,7 +63,7 @@ A development environment without Kubernetes (try-local) uses a directory instea
 
 **Concurrent writes do not overwrite each other.** Every write is "read the whole ConfigMap → change one record → write it back with the `resourceVersion` that was read" (a version number Kubernetes changes on every modification). If someone else changed it in between, the API server refuses; tenant-api re-reads the latest content, applies the change again and retries. Writing only if the version still matches is called compare-and-swap. When retries run out the answer is 409 and nothing was written. A write that changes nothing is skipped.
 
-This guarantee does not rest on an in-process lock, so another process writing at the same time (`state restore`, for example) loses nothing either. Writes to `conf.d` can still have only one writer (see [ADR-023](./023-write-plane-single-writer-invariant.en.md)), so the deployment stays at one replica.
+This guarantee does not rest on an in-process lock, so another process writing at the same time (`state restore`, for example) loses nothing either. Writes to `conf.d` can still have only one writer (see [ADR-304](./304-tenant-api-has-exactly-one-writer.en.md)), so the deployment stays at one replica.
 
 **After a successful write, the same tenant-api reads it back at once.** Groups, saved views and the whitelist are served from an in-memory snapshot, which is reloaded before the write is answered; the other records are read from the store every time. If the write was saved but the snapshot failed to reload, the answer is 503 `STATE_RELOAD_FAILED` (with `committed: true`), so the caller does not think the write was lost. Changes that bypass tenant-api reach the snapshot only at the periodic reload (every 30 seconds by default).
 
@@ -78,7 +78,7 @@ This guarantee does not rest on an in-process lock, so another process writing a
 **Compare-and-swap guarantees that no write is lost. It does not guarantee that users never overwrite each other, nor that a number only goes up.** Each record handles those itself:
 
 - Changing or deleting a group can carry `X-DA-Base-Hash` (the hash obtained when reading it); if someone changed the label, description or `filters` since, the answer is 409. The hash does not cover members: changing or deleting a group still goes through after someone has just added or removed a member. Members are added and removed one at a time. A `PUT` of a saved view, the whitelist, a tenant subset or a visibility selection replaces it whole, and the last write wins.
-- The AccountID ledger may only move forward. Putting an old backup back is a legitimate write that the store cannot refuse, so a high-water mark kept in `tenant-federation-store` is compared against it (see [ADR-021 §What keeps it monotonic](./021-tenant-log-query-federation.en.md)).
+- The AccountID ledger may only move forward. Putting an old backup back is a legitimate write that the store cannot refuse, so a high-water mark kept in `tenant-federation-store` is compared against it (see [ADR-405 §What keeps it monotonic](./405-tenants-query-their-own-logs-on-the-platform.en.md)).
 
 ### The control plane writes, the data plane reads
 
@@ -91,7 +91,7 @@ tenant-api is the control plane and the only writer of these records. The compon
 
 When the data plane needs config in another format, a generator on the reading side converts it; **tenant-api does not write derived config for others**. That would make two writes, inconsistent when the second fails, and would widen tenant-api's write permission to other objects.
 
-The whitelist and tenant subsets have no data-plane reader: they serve governance only and block nothing on the query path (see [ADR-020 §Isolation versus governance](./020-tenant-federation.en.md)).
+The whitelist and tenant subsets have no data-plane reader: they serve governance only and block nothing on the query path (see [ADR-404 §Isolation versus governance](./404-tenants-pull-their-own-metrics-back.en.md)).
 
 ### RBAC boundary
 
@@ -135,7 +135,7 @@ This export does not contain federation's tokens, revocation set or AccountID hi
 
 A **restore** always goes through `tenant-api state restore`. Do not put a backup back with `kubectl apply`: AccountIDs allocated after the backup are not in it, so the same number could then be given to another tenant, which could read the earlier tenant's logs.
 
-- **The AccountID ledger is always merged, never overwritten**, and its numbers only jump forward; when the sources contradict each other the whole restore is refused and nothing is written. The merge rules are in [ADR-021 §What keeps it monotonic](./021-tenant-log-query-federation.en.md).
+- **The AccountID ledger is always merged, never overwritten**, and its numbers only jump forward; when the sources contradict each other the whole restore is refused and nothing is written. The merge rules are in [ADR-405 §What keeps it monotonic](./405-tenants-query-their-own-logs-on-the-platform.en.md).
 - **Other records are restored only when named in `--keys`, and are replaced whole**: changes made to that record after the backup are gone.
 - `--dry-run` only prints what would change.
 
@@ -250,9 +250,9 @@ Records would no longer conflict with each other and each would have its own 1 M
 
 ## Related
 
-- [ADR-010](./010-multi-tenant-grouping.en.md): the group model and API.
-- [ADR-009](./009-tenant-manager-crud-api.en.md): the two modes of writing tenant config back to Git; it does not cover the records here.
-- [ADR-020](./020-tenant-federation.en.md): the federation whitelist, tenant subsets and tokens.
-- [ADR-021](./021-tenant-log-query-federation.en.md): keeping the AccountID ledger monotonic, log visibility, the projection generator.
-- [ADR-023](./023-write-plane-single-writer-invariant.en.md): the single-writer limit on `conf.d` writes.
-- [ADR-028](./028-federation-revocation-tamper-evidence.en.md): how tampering with revocation records is noticed.
+- [ADR-302](./302-multi-tenant-grouping-architecture.en.md): the group model and API.
+- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.en.md): the two modes of writing tenant config back to Git; it does not cover the records here.
+- [ADR-404](./404-tenants-pull-their-own-metrics-back.en.md): the federation whitelist, tenant subsets and tokens.
+- [ADR-405](./405-tenants-query-their-own-logs-on-the-platform.en.md): keeping the AccountID ledger monotonic, log visibility, the projection generator.
+- [ADR-304](./304-tenant-api-has-exactly-one-writer.en.md): the single-writer limit on `conf.d` writes.
+- [ADR-406](./406-detecting-a-silently-undone-federation-token-revocation.en.md): how tampering with revocation records is noticed.

@@ -84,7 +84,7 @@ from _lib_validation import is_valid_tenant_id, operator_file_type, positive_int
 import _lib_input  # noqa: E402  (#3445: --mapping is read by the lib)
 import _lib_shadow_report as report  # noqa: E402  (#3662 / #4227: the one definition)
 from _lib_shadow_report import tenant_cell  # noqa: E402
-from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-004)
+from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-401)
 from _grar_routes import MIGRATED_LABEL, MIGRATED_VALUE  # noqa: E402  (#4355: the one spelling)
 # #3133: a query not answered raises QueryError; a sample is read once, by
 # the lib (#3213).
@@ -114,7 +114,7 @@ MAPPING_DOCUMENT = _lib_input.Document("yaml", dict)
 
 _EXPECTED = {"str": "非空字串", "list": "清單", "dict": "映射", "bool": "布林值",
              "alert_or_record": "alert 與 record 恰好其一",
-             "tenant_id": "合法的租戶 id（ADR-035）",
+             "tenant_id": "合法的租戶 id（ADR-202）",
              "unique": "不同時是要比的告警與 added 的告警",
              "added_alert": f"只有 {report.ADDED_ALERT} 能標 added"}
 

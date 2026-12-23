@@ -1063,7 +1063,7 @@ class TestAssembleConfigmap:
 
         am_config = yaml.safe_load(parsed["data"]["alertmanager.yml"])
         routes_out = am_config["route"]["routes"]
-        # ADR-025 §1 (#838) + S7/S8 (#741) + ADR-025 synthetic-probe + #1095: four
+        # ADR-106 §1 (#838) + S7/S8 (#741) + ADR-106 synthetic-probe + #1095: four
         # platform-static routes are always injected at the FRONT — Watchdog
         # liveness (0), Custom Alerts isolation (1), synthetic-probe sinkhole (2),
         # sentinel sinkhole (3), and (#4277) the migrated-alerts shadow (4) —
@@ -1131,7 +1131,7 @@ class TestAssembleConfigmap:
 
 
 # ============================================================
-# ADR-025 §1 (#838) + S7/S8 (#741): platform-static route injection
+# ADR-106 §1 (#838) + S7/S8 (#741): platform-static route injection
 # ============================================================
 class TestCustomAlertIsolationInjection:
     """The four platform-static routes — Watchdog liveness (index 0), Custom
@@ -1255,7 +1255,7 @@ class TestCustomAlertIsolationInjection:
             "/etc/alertmanager/secrets/watchdog-heartbeat-url"
 
     def test_watchdog_route_knobs(self):
-        # ADR-025 §1 cadence contract on the generated artifact.
+        # ADR-106 §1 cadence contract on the generated artifact.
         cm_yaml = assemble_configmap(load_base_config(None), [], [], [])
         wd = self._routes_of(cm_yaml)[0]
         assert wd["receiver"] == "watchdog-heartbeat"
@@ -1286,7 +1286,7 @@ def _build_inhibit_for_test():
 
 
 # ============================================================
-# #1092 0-pre (ADR-031 hard prerequisite): custom subtree per-tenant delivery
+# #1092 0-pre (ADR-105 §6): custom subtree per-tenant delivery
 # ============================================================
 class TestCustomSubtreeTenantDelivery:
     """The injected Custom Alerts isolation route (index 1) carries per-tenant
@@ -1486,7 +1486,7 @@ class TestCustomSubtreeTenantDelivery:
 
 
 # ============================================================
-# ADR-025 §1 (#838): Watchdog inhibition-immunity invariant
+# ADR-106 §1 (#838): Watchdog inhibition-immunity invariant
 # ============================================================
 class TestWatchdogInhibitImmunity:
     """No inhibit_rule's target_matchers may match the always-firing Watchdog
@@ -1535,7 +1535,7 @@ class TestWatchdogInhibitImmunity:
         assert len(find_watchdog_suppressing_inhibits(bad)) == 1
 
     def test_cluster_label_only_target_flagged(self):
-        # Prometheus adds its external labels (da_cluster, ADR-004) to the
+        # Prometheus adds its external labels (da_cluster, ADR-401) to the
         # Watchdog too, so a "cluster down: mute that cluster" rule that targets
         # the cluster label alone strangles that cluster's heartbeat.
         for target in ('da_cluster=~".+"', 'da_cluster="prod-a"', 'da_cluster!="lab"'):
@@ -3295,7 +3295,7 @@ _EXPECTED_EDGE_LOCAL_ALERTS = frozenset({
     "TenantProjectionMappingErrors",
     "TenantProjectionInvalidAccountId",
     "TenantProjectionFanoutDiscardSpike",
-    # ADR-021: a counter Vector itself exports (log_to_metric beside its
+    # ADR-405: a counter Vector itself exports (log_to_metric beside its
     # internal_metrics), so it lives where Vector runs, like the two above.
     "TenantProjectionStampMissing",
     # The log-projection generator is the vector chart's and is scraped

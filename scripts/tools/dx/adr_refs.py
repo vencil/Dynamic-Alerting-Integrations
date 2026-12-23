@@ -33,7 +33,7 @@ Subcommands:
       below 100 the old one is kept.
     * ADR-b is ADR-a — a rename: the files take the slug of their current
       English title, with every reference to them (after the English title
-      of an ADR numbered 100+ changed).
+      of an ADR changed).
     * ADR-b exists — a merge or a retirement: ADR-a's files are removed
       (``git rm``; merge their content into ADR-b and commit first: ADR-a
       with uncommitted changes is refused, exit 2). Every rewritten
@@ -65,10 +65,10 @@ Usage:
     python3 scripts/tools/dx/adr_refs.py new tenant-api "Caller identity" --title-zh "<Chinese title>"
     python3 scripts/tools/dx/adr_refs.py move ADR-a ADR-b --dry-run
     python3 scripts/tools/dx/adr_refs.py move ADR-a ADR-b --section-map 'Background=Consequences'
-    python3 scripts/tools/dx/adr_refs.py rename-section ADR-017 9 10
+    python3 scripts/tools/dx/adr_refs.py rename-section ADR-201 9 10
     make adr-new TOPIC=tenant-api TITLE="Caller identity" [TITLE_ZH="<Chinese title>"] [DRY_RUN=1]
     make adr-move FROM=ADR-a TO=ADR-b [SECTION_MAP='A=B C=D'] [DRY_RUN=1]
-    make adr-rename-section ADR=ADR-017 OLD=9 NEW=10 [DRY_RUN=1]
+    make adr-rename-section ADR=ADR-201 OLD=9 NEW=10 [DRY_RUN=1]
 
 Exit: 0 written (or, with --dry-run, listed) | 1 references the rewrite
 would leave unresolved; nothing written | 2 caller error (bad ADR, bad map,
@@ -111,6 +111,7 @@ GIT_TIMEOUT = 60
 SKIP_PATHS = {
     "docs/CHANGELOG.md": "a symlink to CHANGELOG.md",
     "tests/dx/test_adr_refs.py": "this tool's fixtures: a made-up repository's ADRs",
+    "tests/dx/test_adr_topics.py": "fixtures of the numbering conventions: made-up ADRs",
     "tests/lint/test_check_adr_section_refs.py": "the lint's fixtures: made-up ADRs and references",
     "tests/dx/test_generate_adr_index.py": "the index generator's fixtures: made-up ADR entries",
     "tests/shared/test_dry_run_no_write.py": "the dry-run harness's fixture: a made-up repository's ADRs",
@@ -123,6 +124,7 @@ _NEXT_RELEASE = re.compile(r"^## \[", re.M)
 # touched file, command). Printed after a write when a touched file matches.
 DERIVED: tuple[tuple[str, str], ...] = (
     (r"^docs/adr/|^mkdocs\.yml$", "make adr-index"),
+    (r"^docs/adr/", "python3 scripts/tools/dx/generate_doc_map.py --generate --lang all"),
     (r"^docs/adr/|adr-check", "python3 scripts/tools/dx/gen_adr_checks.py --write"),
     (r"^components/tenant-api/.*\.go$|^components/tenant-api/docs/swagger\.", "make api-docs"),
     (r"^components/threshold-exporter/app/pkg/config/recipe_contract\.json$"

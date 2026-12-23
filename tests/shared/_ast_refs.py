@@ -3,7 +3,7 @@ resolver, shared by the AST gates that ask "who uses X".
 
 Two gates need it: `test_rewrite_layer_is_gone.py` (no script or test uses the
 deleted PyYAML rewrite layer, whatever module it is reached through) and
-`test_yaml_reader_boundary.py` (who reads YAML with PyYAML, ADR-036 §12 — there
+`test_yaml_reader_boundary.py` (who reads YAML with PyYAML, ADR-203 §12 — there
 the module matters: `yaml.load` is a parser, `json.load` is not).
 
 `refs(tree)` yields one `Ref` per place a name is reached, under whatever local

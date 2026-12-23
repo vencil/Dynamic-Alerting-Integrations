@@ -51,3 +51,66 @@ pg_up 1
 # HELP postgres_exporter_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which postgres_exporter was built, and the goos and goarch for the build.
 # TYPE postgres_exporter_build_info gauge
 postgres_exporter_build_info{branch="HEAD",goarch="amd64",goos="linux",goversion="go1.27.4",revision="05ec47a115a2c5d813e64c664213a88682fc8dc7",tags="unknown",version="0.21.1"} 1
+# HELP pg_locks_count Number of locks
+# TYPE pg_locks_count gauge
+pg_locks_count{datname="postgres",mode="accessexclusivelock"} 0
+pg_locks_count{datname="postgres",mode="accesssharelock"} 1
+pg_locks_count{datname="postgres",mode="exclusivelock"} 0
+pg_locks_count{datname="postgres",mode="rowexclusivelock"} 0
+pg_locks_count{datname="postgres",mode="rowsharelock"} 0
+pg_locks_count{datname="postgres",mode="sharelock"} 0
+pg_locks_count{datname="postgres",mode="sharerowexclusivelock"} 0
+pg_locks_count{datname="postgres",mode="shareupdateexclusivelock"} 0
+pg_locks_count{datname="postgres",mode="sireadlock"} 0
+pg_locks_count{datname="template0",mode="accessexclusivelock"} 0
+pg_locks_count{datname="template0",mode="accesssharelock"} 0
+pg_locks_count{datname="template0",mode="exclusivelock"} 0
+pg_locks_count{datname="template0",mode="rowexclusivelock"} 0
+pg_locks_count{datname="template0",mode="rowsharelock"} 0
+pg_locks_count{datname="template0",mode="sharelock"} 0
+pg_locks_count{datname="template0",mode="sharerowexclusivelock"} 0
+pg_locks_count{datname="template0",mode="shareupdateexclusivelock"} 0
+pg_locks_count{datname="template0",mode="sireadlock"} 0
+pg_locks_count{datname="template1",mode="accessexclusivelock"} 0
+pg_locks_count{datname="template1",mode="accesssharelock"} 0
+pg_locks_count{datname="template1",mode="exclusivelock"} 0
+pg_locks_count{datname="template1",mode="rowexclusivelock"} 0
+pg_locks_count{datname="template1",mode="rowsharelock"} 0
+pg_locks_count{datname="template1",mode="sharelock"} 0
+pg_locks_count{datname="template1",mode="sharerowexclusivelock"} 0
+pg_locks_count{datname="template1",mode="shareupdateexclusivelock"} 0
+pg_locks_count{datname="template1",mode="sireadlock"} 0
+# HELP pg_replication_slots_active Flag indicating if the slot is active
+# TYPE pg_replication_slots_active gauge
+pg_replication_slots_active{database="",slot_name="capture_physical"} 0
+pg_replication_slots_active{database="postgres",slot_name="capture_logical"} 0
+# HELP pg_replication_slots_pg_wal_lsn_diff Replication lag in bytes
+# TYPE pg_replication_slots_pg_wal_lsn_diff gauge
+pg_replication_slots_pg_wal_lsn_diff{database="",slot_name="capture_physical"} 1.6876584e+07
+pg_replication_slots_pg_wal_lsn_diff{database="postgres",slot_name="capture_logical"} 99368
+# HELP pg_settings_max_locks_per_transaction Server Parameter: max_locks_per_transaction
+# TYPE pg_settings_max_locks_per_transaction gauge
+pg_settings_max_locks_per_transaction 64
+# HELP pg_stat_activity_max_tx_duration max duration in seconds any active transaction has been running
+# TYPE pg_stat_activity_max_tx_duration gauge
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="postgres",state="active",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="postgres",state="disabled",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="postgres",state="fastpath function call",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="postgres",state="idle in transaction",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="postgres",state="idle in transaction (aborted)",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template0",state="active",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template0",state="disabled",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template0",state="fastpath function call",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template0",state="idle",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template0",state="idle in transaction",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template0",state="idle in transaction (aborted)",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template1",state="active",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template1",state="disabled",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template1",state="fastpath function call",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template1",state="idle",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template1",state="idle in transaction",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="",datname="template1",state="idle in transaction (aborted)",usename="",wait_event="",wait_event_type=""} 0
+pg_stat_activity_max_tx_duration{application_name="",backend_type="client backend",datname="postgres",state="idle",usename="monitor",wait_event="ClientRead",wait_event_type="Client"} 0
+# HELP pg_stat_replication_pg_wal_lsn_diff Lag in bytes between master and slave
+# TYPE pg_stat_replication_pg_wal_lsn_diff gauge
+pg_stat_replication_pg_wal_lsn_diff{application_name="walreceiver",client_addr="172.19.0.3/32",pid="95",slot_name="",state="streaming"} 0

@@ -33,8 +33,7 @@ shows is derived from that name (`_lib_adr_topics.STATUS_EMOJI`); an emoji
 written in the ADR is skipped, not compared.
 
 Topics (`docs/adr/topics.yaml`, read through `_lib_adr_topics`): the index is
-grouped by topic, the ADRs numbered below 100 last, under "awaiting
-renumbering". Every ADR numbered 100 or above must also keep the conventions
+grouped by topic. Every ADR must also keep the conventions
 `_lib_adr_topics` describes (number in a topic's range and not above its
 `issued`, file name derived from the English title, a one-line status in both
 languages), and every topic's `issued` must be at least its highest existing
@@ -51,6 +50,7 @@ cross-reference was added. Pre-commit drift gate kills that class of bug.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -262,9 +262,9 @@ def convention_problems(entries: List[AdrEntry],
                         topics: "list[topics_lib.Topic] | None") -> List[str]:
     """One line per break of the numbering conventions (`_lib_adr_topics`).
 
-    ADRs numbered below 100 are the old numbering and exempt; every other one
-    must sit in a topic's range, not above its `issued`, have an `.en.md`
-    whose title gives its file name, and a one-line status in both files.
+    Every ADR must sit in a topic's range, not above its `issued`, have an
+    `.en.md` whose title gives its file name, and a one-line status in both
+    files.
     Every topic's `issued` must reach its highest existing number."""
     out = []
     seen: "dict[str, str]" = {}
@@ -275,8 +275,6 @@ def convention_problems(entries: List[AdrEntry],
         seen.setdefault(e.number, e.filename)
     for e in entries:
         n = int(e.number)
-        if n < topics_lib.FIRST_TOPIC_NUMBER:
-            continue
         where = f"ADR-{e.number} ({e.filename})"
         topic = topics_lib.topic_for(topics or [], n)
         if topic is None:
@@ -306,6 +304,20 @@ def convention_problems(entries: List[AdrEntry],
             out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} `issued: {t.issued}` is below "
                        f"ADR-{top:03d}, which exists — numbers are never reissued")
     return out
+
+
+#: Where a git hook says its repository is. With `GIT_DIR` inherited, git takes
+#: the working directory for the work tree's root, so a path relative to the ADR
+#: directory names another place in the commit.
+_GIT_LOCATION_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX")
+
+
+def _git_read(adr_dir: Path, *args: str) -> "subprocess.CompletedProcess[bytes]":
+    """Run git in *adr_dir*, on the repository that directory is in. Only for
+    reading a commit: the inherited index is dropped with the rest."""
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_LOCATION_ENV}
+    return subprocess.run(["git", *args], cwd=adr_dir, env=env,
+                          capture_output=True, check=False, timeout=30)
 
 
 def issued_regressions(topics: "list[topics_lib.Topic]", adr_dir: Path,
@@ -339,13 +351,11 @@ def issued_regressions(topics: "list[topics_lib.Topic]", adr_dir: Path,
     out = []
     numbers = sorted(set(numbers))
     if numbers:
-        listed = subprocess.run(["git", "ls-tree", "--name-only", commit, "./"],
-                                cwd=adr_dir, capture_output=True, check=False, timeout=30)
+        listed = _git_read(adr_dir, "ls-tree", "--name-only", commit, "./")
         at_base = {int(m.group(1)) for name in
                    listed.stdout.decode("utf-8", "replace").splitlines()
                    if (m := ADR_FILE_RE.match(name.rsplit("/", 1)[-1].replace(".en.md", ".md")))}
-    res = subprocess.run(["git", "show", f"{commit}:{rel}"], cwd=adr_dir,
-                         capture_output=True, check=False, timeout=30)
+    res = _git_read(adr_dir, "show", f"{commit}:{rel}")
     before: "list[topics_lib.Topic]" = []
     if res.returncode == 0:
         try:
@@ -403,14 +413,12 @@ def _one_table(entries: List[AdrEntry], link_prefix: str, lang: str) -> "list[st
     return lines
 
 
-LEGACY_LABEL = {"zh": "待重編（舊編號）", "en": "Awaiting renumbering (old numbers)"}
-
-
 def render_table(entries: List[AdrEntry], link_prefix: str = "adr/", lang: str = "zh",
                  topics: "list[topics_lib.Topic] | None" = None) -> str:
     """Render the index: one Markdown table per topic that has ADRs, under a
-    bold label (not a heading, so it fits any target's outline), the ADRs
-    numbered below 100 last. With no topic ADRs, one unlabelled table.
+    bold label (not a heading, so it fits any target's outline). With no
+    topics, one unlabelled table of every ADR. An ADR in no topic's range is
+    refused by `convention_problems` before anything is rendered.
     Trailing newline included so the sentinel block stays clean.
 
     `lang="en"` uses the `.en.md` sibling's title and link where one exists and falls
@@ -423,12 +431,8 @@ def render_table(entries: List[AdrEntry], link_prefix: str = "adr/", lang: str =
             label = (f"{t.en} ({t.lo}–{t.hi})" if lang == "en"
                      else f"{t.zh}（{t.lo}–{t.hi}）")
             groups.append((label, mine))
-    grouped = {id(e) for _, g in groups for e in g}
-    rest = [e for e in entries if id(e) not in grouped]
     if not groups:
-        return "\n".join(_one_table(rest, link_prefix, lang)) + "\n"
-    if rest:
-        groups.append((LEGACY_LABEL["en" if lang == "en" else "zh"], rest))
+        return "\n".join(_one_table(entries, link_prefix, lang)) + "\n"
     blocks = ["\n".join([f"**{label}**", ""] + _one_table(g, link_prefix, lang))
               for label, g in groups]
     return "\n\n".join(blocks) + "\n"
@@ -464,7 +468,7 @@ def render_nav(entries: List[AdrEntry]) -> "list[str]":
 def render_nav_en(entries: List[AdrEntry]) -> "list[str]":
     """`nav_translations` lines for the English site: one per ADR whose English
     label differs. An ADR with no `.en.md` keeps its ZH label there, as its
-    page does (some ADRs are ZH-only by language policy)."""
+    page does (`--check` refuses such an ADR)."""
     out = []
     for e in entries:
         zh, en = nav_label(e), nav_label(e, "en")

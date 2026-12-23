@@ -13,8 +13,8 @@ Also pinned, with `_gh` faked (no network): `list_recent_runs`' `status`
 default and `--json` field list, `download_artifact`'s cache sentinel, and
 argparse bounds.
 
-The `--trend-watch` watchdog and its tests were removed together (ADR-032 §6
-withdrawn; ADR-039 §Not yet decided names what replaces it).
+The `--trend-watch` watchdog and its tests were removed together (ADR-502 §6
+withdrawn; ADR-503 §Not yet decided names what replaces it).
 
 OUT OF SCOPE here (require gh CLI auth / live network):
   - the real `gh` subprocess behind `_gh`
@@ -727,7 +727,7 @@ class TestCacheHitIsJudgedWithoutRaising:
 
 class TestRetiredWatchdogStaysRetired:
     """The nightly no longer runs the absolute-ns/op watchdog or ships the
-    completeness marker only it read (ADR-032 §待決 6 withdrawn). A job or an
+    completeness marker only it read (ADR-502 §待決 6 withdrawn). A job or an
     upload path that comes back would be a reader-less leftover, or a watchdog
     reintroduced without the decision being revisited."""
 

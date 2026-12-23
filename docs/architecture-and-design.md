@@ -36,7 +36,7 @@ lang: zh
 | [Config-Driven 設計](design/config-driven.md) | 三態配置、Directory Scanner、多層嚴重度、排程閾值、路由、Tenant API、繼承引擎 | Platform / SRE / Domain Expert |
 | [Rule Packs 與 Projected Volume](design/rule-packs.md) | 規則包、三部分結構、雙語 Annotation | Platform / Domain Expert |
 | [高可用性 (HA)](design/high-availability.md) | 2 副本策略、PDB、滾動更新、SLA 99.9%+ | Platform / SRE |
-| [Runtime Canary 設計](design/runtime-canary.md) | 自訂告警編譯管線端到端活性、dead-man's-switch、壞租戶隔離兩層說明（ADR-025 設計就緒） | Platform / SRE |
+| [Runtime Canary 設計](design/runtime-canary.md) | 自訂告警編譯管線端到端活性、dead-man's-switch、壞租戶隔離兩層說明（ADR-106 設計就緒） | Platform / SRE |
 | [Recipe would-fire 預覽設計](design/recipe-would-fire-preview.md) | 在同一 modal 看 recipe 會不會 fire；compiler+promtool inverted-assert、facade host、合成輸入（#657 P1 設計就緒） | Platform / Domain Expert / SRE |
 | [未來擴展路線](design/roadmap-future.md) | v2.9.0 已交付 + v2.10.0+ 長期探索 | Platform / 決策者 |
 | *專題* | | |
@@ -198,8 +198,8 @@ graph LR
 
 | 設計概念 | 業務影響 | 技術機制 | 詳見 |
 |--------|---------|---------|------|
-| **Config-Driven 架構** | 新增租戶零額外規則成本；rule-pack 涵蓋的指標 Onboard 2hr→5min（複雜/拓樸指標的遷移時間見[遷移指南](migration-guide.md)） | 三態配置、Directory Scanner、階層式 `conf.d/`（ADR-016）、`_defaults.yaml` L0→L3 繼承（ADR-017）、dual-hash 熱重載 | [config-driven.md](design/config-driven.md) |
-| **繼承引擎** | 配置乾淨化、減少重複、多層次預設管理 | `_defaults.yaml` L0→L3 深合併（ADR-017）+ 雙雜湊（source + merged）精確熱重載 + debounce 防 ConfigMap symlink rotation；扁平與階層式 `conf.d/` 共存（ADR-016） | [config-driven.md](design/config-driven.md) |
+| **Config-Driven 架構** | 新增租戶零額外規則成本；rule-pack 涵蓋的指標 Onboard 2hr→5min（複雜/拓樸指標的遷移時間見[遷移指南](migration-guide.md)） | 三態配置、Directory Scanner、階層式 `conf.d/`（ADR-200）、`_defaults.yaml` L0→L3 繼承（ADR-201）、dual-hash 熱重載 | [config-driven.md](design/config-driven.md) |
+| **繼承引擎** | 配置乾淨化、減少重複、多層次預設管理 | `_defaults.yaml` L0→L3 深合併（ADR-201）+ 雙雜湊（source + merged）精確熱重載 + debounce 防 ConfigMap symlink rotation；扁平與階層式 `conf.d/` 共存（ADR-200） | [config-driven.md](design/config-driven.md) |
 | **多層嚴重度** | 消除告警重複通知，團隊只收到最高優先級 | `_critical` 後綴、Severity Dedup、Alertmanager inhibit | [config-driven.md](design/config-driven.md) |
 | **Regex 與排程式閾值** | 非工作時段自動調寬閾值，減少夜間假告警 | Regex 維度匹配、時間窗口排程 (UTC)、ResolveAt | [config-driven.md](design/config-driven.md) |
 | **三態運營模式** | 維護窗口期間零告警干擾，自動恢復不遺忘 | Normal / Silent / Maintenance + expires 自動失效 | [config-driven.md](design/config-driven.md) |
@@ -219,7 +219,7 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 
 - **配置與繼承**：三態邏輯（自訂值 / 省略採預設 / 停用；⚠️ 僅適用有平台預設的 key——`optional_overrides:` 宣告的 key 平台不主張值，省略即無值）、`conf.d/` Directory Scanner + SHA-256 熱重載 + Incremental Reload、`_defaults.yaml` L0→L3 繼承、租戶↔namespace 映射（1:1 / N:1）。
 - **告警語意**：多層嚴重度（`_critical` 後綴、`"value:severity"` 語法）、Regex 維度閾值（`=~`）、排程式閾值（UTC 時間窗、跨午夜）、三態運營模式（Normal / Silent / Maintenance + Sentinel Alert）。
-- **路由**：6 種 receiver（Webhook / Email / Slack / Teams / RocketChat / PagerDuty）+ Timing Guardrails、Severity Dedup（Alertmanager inhibit）、per-rule 路由覆寫、平台強制路由（NOC 必收）、Routing Profiles 與域策略（ADR-007）。
+- **路由**：6 種 receiver（Webhook / Email / Slack / Teams / RocketChat / PagerDuty）+ Timing Guardrails、Severity Dedup（Alertmanager inhibit）、per-rule 路由覆寫、平台強制路由（NOC 必收）、Routing Profiles 與域策略（ADR-104）。
 - **效能與自助**：Pre-computed Recording Rule、O(M) 複雜度、Cardinality Guard、Tenant API（commit-on-write + RBAC 熱更新 + Portal 降級安全）。
 
 ---
@@ -241,23 +241,24 @@ Config-Driven 是平台核心：租戶與平台只改 YAML、不寫 PromQL，由
 <!-- RULE_PACK_STATS_START -->
 | 規則包 | Exporter | Recording | Alert |
 |--------|----------|-----------|-------|
-| mariadb | mysqld_exporter | 11 | 18 |
-| postgresql | postgres_exporter | 8 | 8 |
-| redis | redis_exporter | 16 | 14 |
-| mongodb | mongodb_exporter | 10 | 11 |
-| elasticsearch | elasticsearch_exporter | 14 | 12 |
+| mariadb | mysqld_exporter | 19 | 24 |
+| postgresql | postgres_exporter | 15 | 16 |
+| redis | redis_exporter | 17 | 19 |
+| mongodb | mongodb_exporter | 11 | 13 |
+| elasticsearch | elasticsearch_exporter | 16 | 17 |
 | oracle | query-exporter | 15 | 13 |
-| db2 | query-exporter | 17 | 13 |
-| clickhouse | built-in /metrics | 12 | 9 |
-| kafka | kafka_exporter | 8 | 6 |
-| rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
-| jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
-| nginx | nginx-prometheus-exporter | 9 | 7 |
-| kubernetes | cAdvisor + kube-state-metrics | 40 | 18 |
+| db2 | query-exporter | 18 | 13 |
+| clickhouse | built-in /metrics | 20 | 15 |
+| kafka | kafka_exporter | 12 | 8 |
+| rabbitmq | built-in rabbitmq_prometheus | 18 | 14 |
+| jvm | Micrometer / client_java / jmx_exporter | 12 | 10 |
+| nginx | nginx-prometheus-exporter | 9 | 9 |
+| blackbox | blackbox_exporter | 8 | 6 |
+| kubernetes | cAdvisor + kube-state-metrics | 56 | 27 |
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 68 |
-| **合計** | | **187** | **227** |
+| **合計** | | **248** | **283** |
 <!-- RULE_PACK_STATS_END -->
 
 
@@ -326,7 +327,7 @@ spec:
 
 > 版本歷史（v2.7.0 → v2.9.0 各版交付了什麼）見 [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md)；本節只談現況與前瞻。
 
-**現況（v2.9.0 已交付的能力骨幹）**：租戶自助告警（Custom Alerts、不寫 PromQL；平台 authored recipe，含宣告式 SLO burn-rate，[ADR-031](adr/031-slo-burn-rate-recipe.md)）+ 租戶聯邦（讀路徑 proxy + 2-tier policy + 金鑰輪替 + offboarding）+ 寫入平面單寫者韌性 + 平台日誌彙整。
+**現況（v2.9.0 已交付的能力骨幹）**：租戶自助告警（Custom Alerts、不寫 PromQL；平台 authored recipe，含宣告式 SLO burn-rate，[ADR-105](adr/105-custom-alert-engine.md) §11）+ 租戶聯邦（讀路徑 proxy + 2-tier policy + 金鑰輪替 + offboarding）+ 寫入平面單寫者韌性 + 平台日誌彙整。
 
 **v2.10.0 規劃中**：租戶聯邦深化 × 反應式硬化延續。方向見 live milestone [v2.10.0](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/3)。
 
@@ -352,55 +353,65 @@ spec:
 |-----|------|------|
 | ADR-100 | [gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定](adr/100-gauge-ratio-recipe.md) | ✅ Accepted |
 | ADR-101 | [change recipe — gauge 在一段時間內的變化量，以差值或比例判定](adr/101-change-recipe.md) | ✅ Accepted |
+| ADR-102 | [版本感知閾值——同一個閾值以 version 標籤依版本分開，沒宣告的版本退回 default](adr/102-version-aware-thresholds-via-a-version-label.md) | ✅ Accepted |
+| ADR-103 | [通知層抑制——嚴重度去重與租戶靜默](adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md) | ✅ Accepted |
+| ADR-104 | [跨域路由設定檔與域策略](adr/104-cross-domain-routing-profiles-and-domain-policies.md) | ✅ Accepted |
+| ADR-105 | [自訂告警引擎——租戶選 recipe、填參數，平台編成告警規則](adr/105-custom-alert-engine.md) | ✅ Accepted |
+| ADR-106 | [告警平面自我存活性 — 讓告警系統能偵測自己的死亡](adr/106-alerting-plane-self-liveness.md) | ✅ Accepted |
+| ADR-107 | [計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口](adr/107-alerts-during-planned-maintenance-and-operations.md) | ✅ Accepted |
+| ADR-108 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](adr/108-cross-tenant-query-isolation-for-tenant-custom-alerts.md) | ✅ Accepted |
+| ADR-109 | [告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測](adr/109-fault-injection-validation-of-alert-rules.md) | ✅ Accepted |
+| ADR-110 | [共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶](adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md) | ✅ Accepted |
+| ADR-111 | [端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定](adr/111-endpoint-probes.md) | ✅ Accepted |
+
+**設定樹與交付（200–299）**
+
+| ADR | 標題 | 狀態 |
+|-----|------|------|
+| ADR-200 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) | ✅ Accepted |
+| ADR-201 | [conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰](adr/201-conf-d-defaults-are-inherited-level-by-level.md) | ✅ Accepted |
+| ADR-202 | [tenant id 合法字元集的單一來源](adr/202-single-source-for-the-legal-tenant-id-character-set.md) | ✅ Accepted |
+| ADR-203 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](adr/203-conf-d-is-parsed-once.md) | ✅ Accepted |
+| ADR-204 | [config-diff 改為比較渲染結果](adr/204-config-diff-compares-rendered-output.md) | ✅ Accepted |
+| ADR-205 | [沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告](adr/205-keys-no-reader-reads-are-judged-by-measurement.md) | ✅ Accepted |
+| ADR-206 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](adr/206-configuration-decided-by-an-instant-takes-the-instant-from-its-caller.md) | ✅ Accepted |
+| ADR-207 | [設定拆成多個不可變 ConfigMap，以滾動重啟換設定](adr/207-configuration-split-into-immutable-configmaps.md) | ✅ Accepted |
 
 **tenant-api（300–399）**
 
 | ADR | 標題 | 狀態 |
 |-----|------|------|
 | ADR-300 | [執行期狀態放在 ConfigMap state store，不寫回 Git](adr/300-runtime-state-lives-in-a-configmap-state-store.md) | ✅ Accepted |
+| ADR-301 | [tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR](adr/301-tenant-api-writes-tenant-config-back-to-git.md) | ✅ Accepted |
+| ADR-302 | [Multi-Tenant Grouping Architecture](adr/302-multi-tenant-grouping-architecture.md) | ✅ Accepted |
+| ADR-303 | [開發用驗證旁路的五層防線](adr/303-dev-auth-bypass.md) | ✅ Accepted |
+| ADR-304 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](adr/304-tenant-api-has-exactly-one-writer.md) | ✅ Accepted |
+| ADR-305 | [tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分](adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) | ✅ Accepted |
 
-**待重編（舊編號）**
+**部署、多叢集與租戶聯邦（400–499）**
 
 | ADR | 標題 | 狀態 |
 |-----|------|------|
-| ADR-001 | [通知層抑制——嚴重度去重與租戶靜默](adr/001-severity-dedup-via-inhibit.md) | ✅ Accepted |
-| ADR-002 | [OCI Registry 替代 ChartMuseum](adr/002-oci-registry-over-chartmuseum.md) | ✅ Accepted |
-| ADR-004 | [多叢集部署](adr/004-federation-central-exporter-first.md) | ✅ Accepted |
-| ADR-006 | [租戶映射拓撲 (1:1, N:1)](adr/006-tenant-mapping-topologies.md) | ✅ Accepted |
-| ADR-007 | [跨域路由設定檔與域策略](adr/007-cross-domain-routing-profiles.md) | ✅ Accepted |
-| ADR-008 | [Operator-Native 整合路徑](adr/008-operator-native-integration-path.md) | ✅ Accepted |
-| ADR-009 | [tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR](adr/009-tenant-manager-crud-api.md) | ✅ Accepted |
-| ADR-010 | [Multi-Tenant Grouping Architecture](adr/010-multi-tenant-grouping.md) | ✅ Accepted |
-| ADR-015 | [Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增](adr/015-data-theme-single-track-dark-mode.md) | ✅ Accepted |
-| ADR-016 | [conf.d/ 目錄分層 + 混合模式 + 遷移策略](adr/016-conf-d-directory-hierarchy-mixed-mode.md) | ✅ Accepted |
-| ADR-017 | [conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰](adr/017-defaults-yaml-inheritance-dual-hash.md) | ✅ Accepted |
-| ADR-019 | [計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生](adr/019-planning-ssot.md) | ✅ Accepted |
-| ADR-020 | [租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點](adr/020-tenant-federation.md) | ✅ Accepted |
-| ADR-021 | [租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束](adr/021-tenant-log-query-federation.md) | ✅ Accepted |
-| ADR-022 | [開發用驗證旁路的五層防線](adr/022-dev-auth-bypass-four-layer-containment.md) | ✅ Accepted |
-| ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](adr/023-write-plane-single-writer-invariant.md) | ✅ Accepted |
-| ADR-024 | [宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.md) | ✅ Accepted |
-| ADR-025 | [告警平面自我存活性 — 讓告警系統能偵測自己的死亡](adr/025-alerting-plane-self-liveness.md) | ✅ Accepted |
-| ADR-026 | [計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口](adr/026-node-maintenance-liveness-suppression.md) | ✅ Accepted |
-| ADR-027 | [tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分](adr/027-tenant-api-caller-identity.md) | ✅ Accepted |
-| ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](adr/028-federation-revocation-tamper-evidence.md) | ✅ Accepted |
-| ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](adr/029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
-| ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](adr/030-decision-layer-migration-validation.md) | ✅ Accepted |
-| ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](adr/031-slo-burn-rate-recipe.md) | ✅ Accepted |
-| ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](adr/032-paired-interleaved-bench-measurement.md) | ✅ Accepted |
-| ADR-034 | [合法值不得同時當作無法辨識時的 fallback](adr/034-legal-value-as-fallback.md) | ✅ Accepted |
-| ADR-035 | [tenant id 合法字元集的單一來源](adr/035-tenant-id-single-source.md) | ✅ Accepted |
-| ADR-036 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](adr/036-single-parser-effective-config.md) | ✅ Accepted |
-| ADR-037 | [config-diff 改為比較渲染結果](adr/037-config-diff-compares-rendered-output.md) | ✅ Accepted |
-| ADR-038 | [沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告](adr/038-unread-keys-judged-by-readers.md) | ✅ Accepted |
-| ADR-039 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](adr/039-bench-acceptance-ledger.md) | ✅ Accepted |
-| ADR-040 | [共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶](adr/040-partition-owner-join.md) | ✅ Accepted |
-| ADR-041 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](adr/041-explicit-instant-for-time-dependent-config.md) | ✅ Accepted |
-| ADR-042 | [設定拆成多個不可變 ConfigMap，以滾動重啟換設定](adr/042-immutable-configmap-shards.md) | ✅ Accepted |
+| ADR-400 | [OCI Registry 替代 ChartMuseum](adr/400-oci-registry-over-chartmuseum.md) | ✅ Accepted |
+| ADR-401 | [多叢集部署](adr/401-multi-cluster-deployment.md) | ✅ Accepted |
+| ADR-402 | [租戶映射拓撲 (1:1, N:1)](adr/402-tenant-mapping-topologies.md) | ✅ Accepted |
+| ADR-403 | [Operator-Native 整合路徑](adr/403-operator-native-integration-path.md) | ✅ Accepted |
+| ADR-404 | [租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點](adr/404-tenants-pull-their-own-metrics-back.md) | ✅ Accepted |
+| ADR-405 | [租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束](adr/405-tenants-query-their-own-logs-on-the-platform.md) | ✅ Accepted |
+| ADR-406 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](adr/406-detecting-a-silently-undone-federation-token-revocation.md) | ✅ Accepted |
+
+**Portal 與工程流程（500–599）**
+
+| ADR | 標題 | 狀態 |
+|-----|------|------|
+| ADR-500 | [Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增](adr/500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md) | ✅ Accepted |
+| ADR-501 | [計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生](adr/501-one-source-for-planning-items.md) | ✅ Accepted |
+| ADR-502 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) | ✅ Accepted |
+| ADR-503 | [刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測](adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md) | ✅ Accepted |
 
 <!-- ADR_INDEX_END -->
 
-ADR 完整檔案見 [`docs/adr/`](adr/)；ZH 為 SSOT primary，部分 ADR 另附 `.en.md` sibling（ADR-019 起多為 ZH-only，依語言政策）。
+ADR 完整檔案見 [`docs/adr/`](adr/)；ZH 為 SSOT primary，部分 ADR 另附 `.en.md` sibling（ADR-501 起多為 ZH-only，依語言政策）。
 
 ---
 

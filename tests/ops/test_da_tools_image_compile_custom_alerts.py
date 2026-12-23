@@ -1,6 +1,6 @@
 """`da-tools compile-custom-alerts` in the image: a customer's conf.d → rule pack (#4225).
 
-ADR-024 §3 compiles a tree's `_custom_alerts` into one vectorised
+ADR-105 §3 compiles a tree's `_custom_alerts` into one vectorised
 rule set per shape. Until #4225 only this repository could run the compiler
 (`make custom-alerts-compile`, pinned to its own conf.d): the image shipped
 neither the command nor its modules, so a customer had no way to turn their

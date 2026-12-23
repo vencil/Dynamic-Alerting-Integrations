@@ -13,7 +13,7 @@ import (
 )
 
 // TestPutTenant_PRAttribution pins the single-tenant PR's title, labels and
-// body Source line. tenant-api has no machine caller (ADR-027 §4): the write
+// body Source line. tenant-api has no machine caller (ADR-305 §4): the write
 // source header the removed threshold-govern write path used to send selects
 // nothing any more, so a PUT carrying it is attributed exactly like one
 // without it.

@@ -44,7 +44,7 @@ from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
 from _lib_validation import url_type  # noqa: E402
 from _lib_prometheus import probe_health  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
-from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-035: the mapping's tenant)
+from _lib_validation import is_valid_tenant_id  # noqa: E402  (ADR-202: the mapping's tenant)
 from _lib_consumer_read import ConsumerReadError, alertmanager_config  # noqa: E402  (da-read)
 # #3133: every answer is checked by the lib; a query not answered is a failed
 # check, never a missing one.

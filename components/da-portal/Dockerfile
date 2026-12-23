@@ -76,7 +76,7 @@ RUN apk --no-cache upgrade && \
 RUN rm -rf /usr/share/nginx/html/*
 
 # ── Nginx config ──────────────────────────────────────────────
-# Static server block only (ADR-027 §5): the stock main config is used as is.
+# Static server block only (ADR-305 §5): the stock main config is used as is.
 # The tenant-api chart runs this image with its own full config (`nginx -c`).
 COPY --chown=nginx:nginx components/da-portal/nginx.conf /etc/nginx/conf.d/default.conf
 # The security headers default.conf includes (#4984). Outside conf.d: the

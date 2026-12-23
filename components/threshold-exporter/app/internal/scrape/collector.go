@@ -177,7 +177,7 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 	}
 }
 
-// partitionOwnerDesc describes da_partition_owner (ADR-040).
+// partitionOwnerDesc describes da_partition_owner (ADR-110).
 //
 // One series per `_partition_owners` entry the exporter serves:
 //
@@ -198,7 +198,7 @@ func partitionOwnerDesc() *prometheus.Desc {
 	labels = append(labels, "partition_tenant")
 	return prometheus.NewDesc("da_partition_owner",
 		"Partition handover (always 1) for each _partition_owners entry: the series of the owner (tenant) "+
-			"in database db_name with that partition label value belong to partition_tenant (ADR-040).",
+			"in database db_name with that partition label value belong to partition_tenant (ADR-110).",
 		labels, nil)
 }
 
@@ -277,7 +277,7 @@ func (c *Collector) collectThresholds(ch chan<- prometheus.Metric, resolved []co
 func (c *Collector) collectCustomAlertErrors(ch chan<- prometheus.Metric, caErrors map[string]int) {
 	caErrDesc := prometheus.NewDesc(
 		"da_custom_alert_parse_errors",
-		"Per-tenant count of malformed _custom_alerts entries dropped at resolve time (ADR-024): a series for every tenant whose _custom_alerts serves at least one alert or drops at least one entry. 0 = all parsed+validated. Fail-loud: a silently-skipped custom alert surfaces here. The tenant-api write check and da-guard's custom_alert_rejected finding refuse these first; this is the defense-in-depth last line for a direct-push bypass.",
+		"Per-tenant count of malformed _custom_alerts entries dropped at resolve time (ADR-105): a series for every tenant whose _custom_alerts serves at least one alert or drops at least one entry. 0 = all parsed+validated. Fail-loud: a silently-skipped custom alert surfaces here. The tenant-api write check and da-guard's custom_alert_rejected finding refuse these first; this is the defense-in-depth last line for a direct-push bypass.",
 		[]string{"tenant"},
 		nil,
 	)
@@ -321,7 +321,7 @@ func (c *Collector) collectDeprecatedKeys(ch chan<- prometheus.Metric, deprecate
 	}
 }
 
-// collectSloObjectives emits user_slo_objective (ADR-031): the raw SLO target
+// collectSloObjectives emits user_slo_objective (ADR-105 §11): the raw SLO target
 // percentage a tenant declared on each slo_burn_rate custom alert. The derived
 // per-severity burn thresholds ride user_threshold{component="custom"}; this
 // gauge echoes the tenant's INPUT so dashboards/rules can display or join the
@@ -331,7 +331,7 @@ func (c *Collector) collectDeprecatedKeys(ch chan<- prometheus.Metric, deprecate
 func (c *Collector) collectSloObjectives(ch chan<- prometheus.Metric, objectives []config.ResolvedSloObjective) {
 	sloDesc := prometheus.NewDesc(
 		"user_slo_objective",
-		"Tenant-declared SLO objective percentage for a slo_burn_rate custom alert (ADR-031). One series per active declaration; objective:\"disable\" emits none.",
+		"Tenant-declared SLO objective percentage for a slo_burn_rate custom alert (ADR-105 §11). One series per active declaration; objective:\"disable\" emits none.",
 		[]string{"tenant", "recipe_id"},
 		nil,
 	)
@@ -590,7 +590,7 @@ func (c *Collector) collectUnsetThresholds(ch chan<- prometheus.Metric, unset []
 // user_threshold_unset{tenant, pack, key} carries: a kind IS a rule pack
 // (the ones with a presence metric, config.ExpectedExporterKinds).
 //
-// `kind@cluster` (ADR-004 §Contract item 6): the row names the cluster the kind
+// `kind@cluster` (ADR-401 §Contract item 6): the row names the cluster the kind
 // must report from, and the rule matches it against the presence series'
 // `da_cluster`, so one cluster reporting no longer hides another that went
 // quiet. The label is `expected_cluster`, NOT `da_cluster`, and a row for a

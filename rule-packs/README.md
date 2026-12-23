@@ -8,7 +8,7 @@ lang: zh
 # Rule Packs — 模組化 Prometheus 規則
 
 > 讀租戶閾值的 Rule Pack 由三件套組成：Normalization Recording Rules + Threshold Normalization + Alert Rules；不讀租戶閾值的 pack 沒有 Threshold Normalization。
-> **所有 16 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。
+> **所有 17 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。
 > 未部署 exporter 的 pack 不會產生 metrics，因此 alert 不會誤觸發 (near-zero cost)。
 >
 > **其他文件：** [Home](../index.md) (概覽) · [Migration Guide](../migration-guide.md) (遷移指南) · [Architecture & Design](../architecture-and-design.md) (技術深度)
@@ -17,27 +17,28 @@ lang: zh
 
 | Rule Pack | File | Recording Rules | Alert Rules | Total |
 |-----------|------|-----------------|-------------|-------|
-| Clickhouse | rule-pack-clickhouse.yaml | 12 | 9 | 21 |
-| DB2 | rule-pack-db2.yaml | 17 | 13 | 30 |
-| Elasticsearch | rule-pack-elasticsearch.yaml | 14 | 12 | 26 |
-| JVM | rule-pack-jvm.yaml | 9 | 7 | 16 |
-| Kafka | rule-pack-kafka.yaml | 8 | 6 | 14 |
-| Kubernetes | rule-pack-kubernetes.yaml | 40 | 18 | 58 |
+| Blackbox | rule-pack-blackbox.yaml | 8 | 6 | 14 |
+| Clickhouse | rule-pack-clickhouse.yaml | 20 | 15 | 35 |
+| DB2 | rule-pack-db2.yaml | 18 | 13 | 31 |
+| Elasticsearch | rule-pack-elasticsearch.yaml | 16 | 17 | 33 |
+| JVM | rule-pack-jvm.yaml | 12 | 10 | 22 |
+| Kafka | rule-pack-kafka.yaml | 12 | 8 | 20 |
+| Kubernetes | rule-pack-kubernetes.yaml | 56 | 27 | 83 |
 | Liveness | rule-pack-liveness.yaml | 1 | 7 | 8 |
-| Mariadb | rule-pack-mariadb.yaml | 11 | 18 | 29 |
-| Mongodb | rule-pack-mongodb.yaml | 10 | 11 | 21 |
-| Nginx | rule-pack-nginx.yaml | 9 | 7 | 16 |
+| Mariadb | rule-pack-mariadb.yaml | 19 | 24 | 43 |
+| Mongodb | rule-pack-mongodb.yaml | 11 | 13 | 24 |
+| Nginx | rule-pack-nginx.yaml | 9 | 9 | 18 |
 | Operational | rule-pack-operational.yaml | 0 | 4 | 4 |
 | Oracle | rule-pack-oracle.yaml | 15 | 13 | 28 |
 | Platform | rule-pack-platform.yaml | 1 | 68 | 69 |
-| Postgresql | rule-pack-postgresql.yaml | 8 | 8 | 16 |
-| Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 12 | 28 |
-| Redis | rule-pack-redis.yaml | 16 | 14 | 30 |
-| **TOTAL** | | **187** | **227** | **414** |
+| Postgresql | rule-pack-postgresql.yaml | 15 | 16 | 31 |
+| Rabbitmq | rule-pack-rabbitmq.yaml | 18 | 14 | 32 |
+| Redis | rule-pack-redis.yaml | 17 | 19 | 36 |
+| **TOTAL** | | **248** | **283** | **531** |
 
 ## 交付到 Prometheus
 
-此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-008](../adr/008-operator-native-integration-path.md)。
+此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-403](../adr/403-operator-native-integration-path.md)。
 
 | 部署方式 | 交付物 | 怎麼產生 |
 |---|---|---|
@@ -120,7 +121,7 @@ groups:
 
 ### Dynamic Runbook Injection
 
-租戶 metadata（runbook_url、owner、tier）來自 threshold-exporter 依租戶 `_metadata` 輸出的 `tenant_metadata_info`（值永遠為 1）。告警**不 join** 這個指標，而是在 annotations 裡用上面那個查詢樣板讀出來（`check_leftouterjoin_enrichment.py` 鎖定唯一寫法，並擋下任何 metadata join）。租戶沒有 `_metadata` 時樣板輸出空字串，告警照常觸發。
+租戶 metadata（runbook_url、owner、tier）來自 threshold-exporter 依租戶 `_metadata` 輸出的 `tenant_metadata_info`（值永遠為 1）。告警**不 join** 這個指標，而是在 annotations 裡用上面那個查詢樣板讀出來（`check_metadata_annotations.py` 鎖定唯一寫法，並擋下任何 metadata join）。租戶沒有 `_metadata` 時樣板輸出空字串，告警照常觸發。
 
 為什麼不 join（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)）：join 會把 metadata 變成告警 label、也就是告警身分的一部分。threshold-exporter 跑多個副本、各自 reload（每隔 reloadInterval 檢查、ConfigMap 由各節點 kubelet 各自同步），改 metadata 後一兩分鐘內兩個副本會送出不同的值；join 每次評估可能挑到不同的那筆（VictoriaMetrics 的 `topk` 平手時就會），label 一變告警身分就變、`for:` 重來，該租戶在空窗內不觸發。放在 annotation 裡，空窗內頂多顯示其中一個副本的值，告警身分與觸發都不受影響。
 
@@ -128,12 +129,23 @@ groups:
 
 ## Exporter 文件連結
 
-- **mysqld_exporter**: https://github.com/prometheus/mysqld_exporter
-- **redis_exporter**: https://github.com/oliver006/redis_exporter
-- **mongodb_exporter**: https://github.com/percona/mongodb_exporter
-- **elasticsearch_exporter**: https://github.com/prometheus-community/elasticsearch_exporter
-- **query-exporter** (Oracle, DB2; queries in `exporters/oracle.yaml`, `exporters/db2.yaml`): https://github.com/albertodonato/query-exporter
-- **ClickHouse 內建 /metrics**：沒有獨立 exporter（本 pack 讀的指標名不是 clickhouse_exporter 的）
-- **kafka_exporter**: https://github.com/danielqsj/kafka-exporter
-- **RabbitMQ 內建 rabbitmq_prometheus plugin**：沒有獨立 exporter，需開 `prometheus.return_per_object_metrics = true`（kbudde/rabbitmq_exporter 已 EOL，不支援）
-- **kube-state-metrics**: https://github.com/kubernetes/kube-state-metrics
+| Rule Pack | Exporter |
+|-----------|----------|
+| MariaDB / MySQL | [mysqld_exporter](https://github.com/prometheus/mysqld_exporter) |
+| PostgreSQL | [postgres_exporter](https://github.com/prometheus-community/postgres_exporter) |
+| Redis | [redis_exporter](https://github.com/oliver006/redis_exporter) |
+| MongoDB | [mongodb_exporter](https://github.com/percona/mongodb_exporter) |
+| Elasticsearch | [elasticsearch_exporter](https://github.com/prometheus-community/elasticsearch_exporter) |
+| Oracle Database | [query-exporter](https://github.com/albertodonato/query-exporter) |
+| IBM DB2 | [query-exporter](https://github.com/albertodonato/query-exporter) |
+| ClickHouse | [built-in /metrics](https://clickhouse.com/docs/operations/server-configuration-parameters/settings#prometheus) |
+| Apache Kafka | [kafka_exporter](https://github.com/danielqsj/kafka_exporter) |
+| RabbitMQ | [built-in rabbitmq_prometheus](https://www.rabbitmq.com/docs/prometheus) |
+| JVM | [Micrometer](https://github.com/micrometer-metrics/micrometer)、[client_java](https://github.com/prometheus/client_java)、[jmx_exporter](https://github.com/prometheus/jmx_exporter) |
+| Nginx | [nginx-prometheus-exporter](https://github.com/nginx/nginx-prometheus-exporter) |
+| Blackbox | [blackbox_exporter](https://github.com/prometheus/blackbox_exporter) |
+| Kubernetes | [cAdvisor](https://github.com/google/cadvisor)、[kubelet](https://kubernetes.io/docs/concepts/cluster-administration/system-metrics/)、[kube-state-metrics](https://github.com/kubernetes/kube-state-metrics) |
+
+- **Oracle、DB2**：query-exporter 要跑的查詢在 `exporters/oracle.yaml`、`exporters/db2.yaml`。
+- **ClickHouse**：內建 /metrics，沒有獨立 exporter（本 pack 讀的指標名不是 clickhouse_exporter 的）。
+- **RabbitMQ**：內建 plugin，沒有獨立 exporter，需開 `prometheus.return_per_object_metrics = true`（kbudde/rabbitmq_exporter 已 EOL，不支援）。

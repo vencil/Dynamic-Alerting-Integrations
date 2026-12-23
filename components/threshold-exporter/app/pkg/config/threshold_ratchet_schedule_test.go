@@ -1,6 +1,6 @@
 package config
 
-// The write gate's ratchet (ADR-038 §12) keeps a refused
+// The write gate's ratchet (ADR-205 §12) keeps a refused
 // threshold already on disk as a notice when the write leaves it READ the
 // same way. For a schedule that is the value served at each minute of the
 // day and the instant it lapses — not the position of its windows, a

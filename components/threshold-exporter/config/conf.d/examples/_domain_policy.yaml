@@ -1,4 +1,4 @@
-# _domain_policy.yaml — Domain Compliance Constraints (ADR-007)
+# _domain_policy.yaml — Domain Compliance Constraints (ADR-104)
 #
 # Define business domain constraints that validate (not inject) the final
 # resolved routing configuration. Violations are reported as WARN by default,
@@ -9,7 +9,7 @@
 #   _routing_defaults → routing_profiles[ref] → tenant _routing → domain_policies(validate)
 #
 # This file sits in the examples/ SUBDIRECTORY, so it applies to the tenants of
-# this subtree only (#2326, ADR-007 §Scope in a hierarchical conf.d): naming a tenant that
+# this subtree only (#2326, ADR-104 §Scope in a hierarchical conf.d): naming a tenant that
 # lives outside examples/ is an ERROR under --strict (the entry is not
 # enforced), and the conf.d root's own policies still apply here on top
 # (policies at different levels are judged additively).
@@ -27,7 +27,7 @@ domain_policies:
       min_group_wait: 30s
       # require_critical_escalation: true  # enforced: at least one severity=critical
       #   path to PagerDuty — the main receiver is pagerduty, or a `routes` entry
-      #   with match {severity: critical} sends to pagerduty (ADR-007; a
+      #   with match {severity: critical} sends to pagerduty (ADR-104; a
       #   non-PagerDuty destination that still gets critical alerts is WARN
       #   only). Both tenants route through the `domain-finance-tier1`
       #   profile (main receiver pagerduty), so enabling it holds today.

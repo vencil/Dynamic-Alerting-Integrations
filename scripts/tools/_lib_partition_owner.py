@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Partition ownership of a shared database: the join the rule packs are written with (#4391, #4581, ADR-040).
+"""Partition ownership of a shared database: the join the rule packs are written with (#4391, #4581, ADR-110).
 
 One database can serve several tenants. Its exporters are scraped under the
 tenant that owns them (the namespace tenant); the tenant whose data lives in
@@ -36,8 +36,8 @@ raw metric through :func:`record_expr`:
   them all.
 * ``max by`` drops the threshold-exporter replica's own labels
   (``instance``, ``pod``, ``da_cluster``).
-* ``da_cluster`` (ADR-004) is not in the key. A declaration is the tenant's,
-  like a threshold (ADR-004 §Contract item 3): one per owner, whichever cluster the
+* ``da_cluster`` (ADR-401) is not in the key. A declaration is the tenant's,
+  like a threshold (ADR-401 §Contract item 3): one per owner, whichever cluster the
   threshold-exporter runs in; ``max by`` drops the cluster of the copy it came
   through, and the raw series keep their own ``da_cluster`` through the join.
 
@@ -136,7 +136,7 @@ EXPECTED_METRIC = "tenant_expected_exporter"
 
 LIVENESS_PACK = Path(RULE_PACKS.directory) / RULE_PACKS.file_name("liveness")
 
-#: The maintenance clause all three alerts end in (they are `maintenance: mute`),
+#: The maintenance clause all the alerts end in (they are `maintenance: mute`),
 #: spelled as dx/generate_rulepack_derived.py MAINTENANCE_TAIL spells it —
 #: tests/rulepacks/test_partition_owner.py holds the two equal.
 _MAINTENANCE_TAIL = 'unless on(tenant)\n(user_state_filter{filter="maintenance"} == 1)'

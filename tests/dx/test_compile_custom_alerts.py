@@ -1,4 +1,4 @@
-"""Tests for the Custom Alerts vectorized compiler (ADR-024 §3).
+"""Tests for the Custom Alerts vectorized compiler (ADR-105 §3).
 
 The rules are da-guard compile-custom-alerts' (#3229); this file pins what the
 pack built through `compile_custom_alerts.py` holds and the script's own I/O
@@ -338,20 +338,111 @@ def test_ratio_missing_denominator_is_rejected_and_the_rest_compiles(tmp_path):
     assert [(e.name, e.status) for e in not_compiled] == [("bad", "rejected")]
 
 
-def test_a_non_mapping_entry_makes_the_whole_list_unserved(tmp_path):
-    # F-B: a scalar list item does not crash the compile. ⚠️ It is NOT one entry
-    # dropped, as the old per-recipe quarantine had it: the exporter's decode of the
-    # list fails as a whole, so it serves NONE of the tenant's custom alerts — and
-    # the compiler, building what is served, compiles none, and says why.
-    write_tree(tmp_path, {
-        "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
-            '      - just_a_bare_string\n'
-            '      - {recipe: threshold, name: ok, metric: m, op: ">", window: 5m, threshold: "1:warning"}\n',
+@pytest.mark.parametrize("bad,why", [
+    ("just_a_bare_string", "not a mapping"),
+    ('{recipe: rate, name: bad, metric: [a, b], op: ">", window: 5m, threshold: "1"}', "metric must be a single value"),
+    ('{recipe: rate, name: bad, metric: m, op: ">", window: 0s, threshold: "1"}', "not a positive Prometheus duration"),
+    ('{recipe: rate, name: bad, metric: m, op: ">", window: 1ns, threshold: "1"}', "not a positive Prometheus duration"),
+    ('{recipe: rate, name: bad, metric: m, op: ">", window: 5m1h, threshold: "1"}', "not a positive Prometheus duration"),
+    ('{recipe: rate, name: bad, metric: m, op: ">", window: 5m, threshold: "1", redcue: avg}', 'unknown field "redcue"'),
+    ('{recipe: p99_latency, name: bad, metric: m_bucket, window: 5m, threshold: "1", quantile: [0.5]}', "quantile"),
+])
+def test_one_bad_entry_costs_only_itself(tmp_path, monkeypatch, bad, why):
+    """The entry is named with its reason; its siblings and the other tenants
+    compile, into a pack Prometheus loads (one `[0s]` in it and it loads none)."""
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    ok = '{recipe: rate, name: ok, metric: %s, op: ">", window: 5m, threshold: "1:warning"}'
+    write_tree(src, {
+        "a.yaml": f"tenants:\n  ta:\n    _custom_alerts:\n      - {bad}\n      - {ok % 'm1'}\n",
+        "b.yaml": f"tenants:\n  tb:\n    _custom_alerts:\n      - {ok % 'm2'}\n",
     })
-    pack = cc.build_pack(tmp_path)
-    assert pack.shapes == 0 and pack.groups == [] and pack.not_compiled == []
-    assert list(pack.block_errors) == ["ta"]
-    assert "cannot parse _custom_alerts" in pack.block_errors["ta"]
+    pack = cc.build_pack(src)
+    assert pack.shapes == 2 and pack.block_errors == {}
+    [e] = pack.not_compiled
+    assert (e.tenant, e.index, e.status) == ("ta", 0, "rejected") and why in e.reason, e
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+
+
+# --- 5b2. a declaration this da-tools does not know --------------------------
+_KNOWN = '      - {recipe: rate, name: known, metric: m1, op: ">", window: 5m, threshold: "1:warning"}\n'
+_NEWER = '      - {recipe: rate, name: newer, metric: m2, op: ">", window: 5m, threshold: "1:warning"%s}\n'
+
+
+def _pack_of_a_newer_da_tools(tmp_path, monkeypatch) -> "tuple[Path, Path]":
+    """A tree one of whose declarations has a field this da-tools lacks, and
+    the pack a da-tools that has it compiled (the field stands for any)."""
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN + _NEWER % ""})
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN + _NEWER % ", from_the_future: x"})
+    return src, out
+
+
+@pytest.mark.parametrize("extra", [(), ("--allow-empty",)])
+def test_rules_of_a_declaration_this_da_tools_does_not_know_are_not_overwritten(
+        tmp_path, monkeypatch, capsys, extra):
+    src, out = _pack_of_a_newer_da_tools(tmp_path, monkeypatch)
+    before = out.read_bytes()
+    capsys.readouterr()
+    assert _compile_into(src, out, monkeypatch, extra=extra) == cc.EXIT_VIOLATION
+    err = capsys.readouterr().err
+    assert "refusing to write" in err and 'unknown field "from_the_future"' in err, err
+    assert out.read_bytes() == before
+
+
+def test_check_does_not_advise_regenerating_what_this_da_tools_does_not_know(tmp_path, monkeypatch, capsys):
+    src, out = _pack_of_a_newer_da_tools(tmp_path, monkeypatch)
+    capsys.readouterr()
+    assert _compile_into(src, out, monkeypatch, extra=("--check",)) == cc.EXIT_VIOLATION
+    err = capsys.readouterr().err
+    assert "do not regenerate" in err and "Run `" not in err and "from_the_future" in err, err
+
+
+def test_an_unknown_declaration_the_pack_has_no_rules_for_blocks_nobody(tmp_path, monkeypatch, capsys):
+    """A new entry with a misspelt recipe is named; the others still compile,
+    a retired rule of another shape included."""
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN + _NEWER % ""})
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN
+                               + '      - {recipe: rat, name: typo, metric: m3, op: ">", window: 5m, threshold: "1"}\n'})
+    capsys.readouterr()
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+    assert 'unknown recipe "rat"' in capsys.readouterr().err
+    assert "rate__m2__" not in out.read_text(encoding="utf-8")
+
+
+_RETIRED = '      - {recipe: rate, name: retired, metric: %s, op: ">", window: 5m, threshold: "1:warning"}\n'
+_BAD = '      - {recipe: rate, name: bad, metric: %s, op: ">", window: 5m, threshold: "1:warning"%s}\n'
+
+
+@pytest.mark.parametrize("retired,bad,extra,rc", [
+    # The entry's own recipe and metric decide, not the recipe alone nor a tail of the name.
+    ("m2", "m3", ", zz: 1", cc.EXIT_OK),
+    ("rate__m3", "m3", ", zz: 1", cc.EXIT_OK),
+    ("Custom_rate__m3", "m3", ", zz: 1", cc.EXIT_OK),
+    # A value outside its enum is as unknown as a field.
+    ("m2", "m2", ", for: 2h", cc.EXIT_VIOLATION),
+    ("m2", "m2", ", group_by: [pod]", cc.EXIT_VIOLATION),
+    # ... also beside a fault that is refused first.
+    ("m2", "m2", ", mode: loud, selectors: [a]", cc.EXIT_VIOLATION),
+    # It cannot be told whose the retired rules were: refused, and they are listed.
+    ("m2", "m2", ", zz: 1", cc.EXIT_VIOLATION),
+    ("m2__total", "m2", ", zz: 1", cc.EXIT_VIOLATION),
+])
+def test_an_unknown_declaration_is_tied_to_rules_by_recipe_and_metric(
+        tmp_path, monkeypatch, capsys, retired, bad, extra, rc):
+    src, out = tmp_path / "src", tmp_path / "pack.yaml"
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN,
+                     "b.yaml": "tenants:\n  tb:\n    _custom_alerts:\n" + _RETIRED % retired})
+    assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
+    write_tree(src, {"a.yaml": "tenants:\n  ta:\n    _custom_alerts:\n" + _KNOWN + _BAD % (bad, extra),
+                     "b.yaml": "tenants:\n  tb: {}\n"})
+    capsys.readouterr()
+    assert _compile_into(src, out, monkeypatch) == rc
+    if rc:
+        err = capsys.readouterr().err
+        assert "may have rules for" in err and f"rate__{retired}__gt__w5m" in err, err
 
 
 _BAD_FILE_TREE = {
@@ -478,11 +569,11 @@ def test_a_tenants_list_is_the_one_the_exporter_serves_replaced_not_unioned(tmp_
 def test_example_fixture_compiles_to_seventeen_shapes():
     pack = cc.build_pack(_EXAMPLES)
     # shop-a: 15 own declarations (threshold/rate/ratio/p99/absence/forecast +
-    # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-031
+    # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-105 §11
     # + gauge_ratio in both instance semantics ADR-100 + change: a delta, and a
     # percent in both instance semantics ADR-101);
     # pay-a: the `finance` profile's ratio (#3042 — a recipe shared by a group
-    # of tenants lives in a profile, ADR-024 §3); pay-b binds the profile too
+    # of tenants lives in a profile, ADR-105 §3); pay-b binds the profile too
     # but its own threshold replaces the profile's list. All served.
     assert pack.shapes == 17
     per_tenant: dict = {}
@@ -554,7 +645,7 @@ def test_every_rule_compiled_from_the_example_tree_joins_a_served_row():
     assert joins <= compiled, f"served rows with no rule: {sorted(joins - compiled)}"
 
 
-# --- 8. forecast recipe (ADR-024 §Forecast Recipe, #741) -------------------
+# --- 8. forecast recipe (ADR-105 §Forecast Recipe, #741) -------------------
 def test_forecast_ratio_mode_slug_and_records(tmp_path):
     # ratio mode: capacity_metric set → headroom ratio avail/capacity; horizon
     # (not window) enters the slug; lookback is platform-derived = max(2·4h,1h)
@@ -655,7 +746,7 @@ def test_forecast_raw_mode_threshold_not_bounded_by_band(tmp_path):
 # save, and refusing to compile a served entry would silence a live alert.
 
 
-# --- 10b. slo_burn_rate recipe (ADR-031, #1092 stage 0) ----------------------
+# --- 10b. slo_burn_rate recipe (ADR-105 §11, #1092 stage 0) ----------------------
 _SLO_DECL = ('{recipe: slo_burn_rate, name: co_avail, metric: co_errors_total, '
              'denominator_metric: co_requests_total, objective: "99.9"}')
 
@@ -671,7 +762,7 @@ def test_slo_one_declaration_fans_out_both_severities(tmp_path):
     assert len(shapes) == 1
     assert shapes[0]["severities"] == ["critical", "warning"]
     assert shapes[0]["recipe_id"].endswith("__minev10__for1m")   # default materialised
-    # (the "counts 2 toward the cap" half of ADR-031 §3 (guardrail 1) is da-guard's
+    # (the "counts 2 toward the cap" half of ADR-105 §11 is da-guard's
     # and tenant-api's since #3042 — see section 9.)
 
 
@@ -690,7 +781,7 @@ def test_slo_duplicate_same_shape_is_the_exporters_duplicate(tmp_path):
 
 
 def test_slo_rule_count_ledger(tmp_path):
-    # ADR-031 §2 / Consequences (about 12 rules per shape): the per-shape rule ledger. emit_shape
+    # ADR-105 §11 (about 12 rules per shape): the per-shape rule ledger. emit_shape
     # yields 9 recording (1 threshold + 4 SLI ratio windows + 2 bad-event windows
     # + 2 per-severity cores) + 2 alerts = 11; build_pack adds 1 custom_recipe_info
     # → 12 rules total for one slo shape (plus the global silent sentinel).
@@ -728,13 +819,13 @@ def test_slo_core_structure_and_measurement_never_suppressed(tmp_path):
     # fast burn: 1h & 5m ratio windows + bad:5m > min_events(10); maintenance unless tail
     assert f"custom:metric:{rid}:1h" in fast and f"custom:metric:{rid}:5m" in fast
     assert f"(custom:bad:{rid}:5m > 10)" in fast
-    # the three operands pair within ONE cluster (ADR-004): on(tenant) alone
+    # the three operands pair within ONE cluster (ADR-401): on(tenant) alone
     # would let one cluster's long window fire with another's short window
     assert fast.count("and on(tenant, da_cluster)\n") == 2 and "and on(tenant)\n" not in fast
     assert slow.count("and on(tenant, da_cluster)\n") == 2 and "and on(tenant)\n" not in slow
     assert 'user_state_filter{filter="maintenance"}' in fast
     # slow burn: 6h & 30m + bad:30m > min_events*6 (the ×6 linear window scaling
-    # is compiler-side, ADR-031 §1)
+    # is compiler-side, ADR-105 §11)
     assert f"custom:metric:{rid}:6h" in slow and f"custom:metric:{rid}:30m" in slow
     assert f"(custom:bad:{rid}:30m > 60)" in slow
     # threshold join: on(tenant) against the version="default" row + group_left(name, mode)
@@ -758,7 +849,7 @@ def test_slo_alert_labels_metric_group_and_slo_burn(tmp_path):
     assert {a["labels"]["severity"] for a in alerts} == {"critical", "warning"}
     for a in alerts:
         # Severity Dedup inhibit needs metric_group on BOTH severities; slo_burn
-        # is the storm-fan-out discriminator (ADR-031 §2).
+        # is the storm-fan-out discriminator (ADR-105 §11).
         assert a["labels"]["metric_group"] == "slo_{{ $labels.name }}"
         assert a["labels"]["slo_burn"] == "true"
         assert a["labels"]["component"] == "custom"
@@ -779,7 +870,7 @@ def test_slo_selectors_apply_to_both_sides(tmp_path):
         assert 'co_errors_total{service="checkout"}' in expr        # numerator
         assert 'co_requests_total{service="checkout"}' in expr      # denominator
         assert "> 0)" in expr                                        # div-by-zero guard
-        assert expr.count("sum by(tenant, da_cluster) (rate(") == 2  # both sides per cluster (ADR-004)
+        assert expr.count("sum by(tenant, da_cluster) (rate(") == 2  # both sides per cluster (ADR-401)
 
 
 def test_slo_objective_disable_still_compiles(tmp_path):
@@ -1507,7 +1598,7 @@ def test_the_same_source_writes_when_out_is_named(tmp_path, monkeypatch):
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
     write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
-    # ⛔ NOT `"cpu_hot" in out.read_text()`. ADR-024 rules are VECTORISED — one rule
+    # ⛔ NOT `"cpu_hot" in out.read_text()`. ADR-105 rules are VECTORISED — one rule
     # per shape, with the recipe name arriving at runtime through `group_left` on
     # `user_threshold` — so the declaration's name is deliberately absent from the
     # pack. Asserting on it passes only by accident and fails for the right code.
@@ -1690,7 +1781,7 @@ def test_the_gate_does_not_depend_on_config_dir(tmp_path, monkeypatch, capsys):
 # The exporter's scanner (`config_hierarchy.go`) accepts BOTH `.yaml` and `.yml` as
 # tenant carriers. This compiler accepted only `.yaml`, so a tenant declared in
 # `db-b.yml` had no custom alerts at all while the exporter was serving that tenant —
-# ADR-024 §3, shipped in v2.9.0. Measured on the two trees below before the
+# ADR-105 §3, shipped in v2.9.0. Measured on the two trees below before the
 # fix: `.yaml` -> 1 shape / 6 rules, `.yml` -> 0 shapes / 0 rules, rc=0 both times.
 _RECIPE_BODY = ('tenants:\n  db-b:\n    _custom_alerts:\n'
                 '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">",'
@@ -1931,7 +2022,7 @@ def test_the_pack_keeps_a_checkouts_mode(tmp_path, monkeypatch, existing):
 # ── #4097: an absence core is tenant-wide and the written pack says so ──────
 def test_the_written_pack_declares_its_absence_cores_tenant_wide(tmp_path, monkeypatch):
     """`absence` is the one recipe that reads a tenant's clusters together
-    (ADR-004 §Contract item 6). The compiler names its cores (`declarations`) and
+    (ADR-401 §Contract item 6). The compiler names its cores (`declarations`) and
     the pack as WRITTEN carries the comment directly above each — where
     check_cluster_identity.py reads it — and above no other rule; `--check`
     compares that same text, so a pack without the comment is drift."""
@@ -1947,7 +2038,7 @@ def test_the_written_pack_declares_its_absence_cores_tenant_wide(tmp_path, monke
     at = comments[0]
     assert lines[at].startswith("  # da_cluster: tenant-wide by-drops-cluster (tenant) — ")
     assert lines[at + 1] == "  - record: custom:absence__hb_total__absent__w10m__for1m:critical:core"
-    assert "count by(tenant) (count_over_time(hb_total[10m]) > 0)" in "\n".join(lines[at + 1:at + 8])
+    assert "count by(tenant) (custom:present:absence__hb_total__absent__w10m__for1m)" in "\n".join(lines[at + 1:at + 8])
     assert _compile_into(tmp_path / "conf.d", out, monkeypatch, extra=["--check"]) == 0
     out.write_text("\n".join(line for i, line in enumerate(lines) if i != at), encoding="utf-8")
     assert _compile_into(tmp_path / "conf.d", out, monkeypatch, extra=["--check"]) == 1

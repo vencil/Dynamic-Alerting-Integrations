@@ -262,7 +262,7 @@ def test_tenant_id_json_with_a_read_only_second_copy_rewrites_neither():
 # file (root only). The control run without a refusal proves the driver
 # reaches the writes at all.
 
-_ADR = """# ADR-042: t
+_ADR = """# ADR-207: t
 
 ### 9. s
 

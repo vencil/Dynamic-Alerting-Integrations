@@ -44,13 +44,22 @@ except ImportError:  # pragma: no cover - environments without pyyaml
     yaml = None  # type: ignore
 
 # A threshold reference: tenant:alert_threshold:<key> or
-# tenant_version:alert_threshold:<key> (ADR-024 version-aware packs), matched
+# tenant_version:alert_threshold:<key> (ADR-102 version-aware packs), matched
 # against a whole metric NAME the tree reads (never against the expr text).
 THRESHOLD_RE = re.compile(r"tenant(?:_version)?:alert_threshold:([A-Za-z0-9_]+)")
 # An observed recording rule: tenant:NAME:AGG or tenant_version:NAME:AGG.
 # The colon convention naturally excludes tenant_metadata_info / user_state_filter
 # (underscore, no colon) — part of the R3 denylist.
 OBSERVED_RE = re.compile(r"tenant(?:_version)?:[A-Za-z0-9_:]+")
+# An alert that fires per label below the tenant -> the tenant's recording rule
+# that is the maximum (the minimum, for a ``<`` alert) of the series it compares
+# (#5089). The first alert fires where that one crosses the threshold, so a threshold is recommended, and
+# backtested, from the one series per tenant.
+PER_LABEL_SERIES = {
+    "tenant_consumergroup:kafka_consumer_lag:max": "tenant:kafka_consumer_lag:max",
+    "tenant_instance:probe_cert_remaining_days:min": "tenant:probe_cert_remaining_days:min",
+    "tenant_instance:probe_duration_seconds:avg5m": "tenant:probe_duration_seconds:max",
+}
 _COMPARISONS = {">": ">", ">=": ">", "<": "<", "<=": "<"}
 _FLIPPED = {">": "<", "<": ">"}
 
@@ -72,7 +81,8 @@ def _threshold_keys(tree: dict) -> "set[str]":
 
 
 def _observed(tree: dict) -> "set[str]":
-    return {n for n in _lib_consumer_read.shape_metric_names(tree)
+    names = {PER_LABEL_SERIES.get(n, n) for n in _lib_consumer_read.shape_metric_names(tree)}
+    return {n for n in names
             if OBSERVED_RE.fullmatch(n) and not THRESHOLD_RE.fullmatch(n)}
 
 
@@ -131,7 +141,7 @@ def _alert_rules(doc: dict) -> list[dict]:
 
 def read_packs(pack_paths: list[str]) -> dict[str, dict]:
     """``{path: the pack as Prometheus' rule loader reads it}`` for every
-    path, all in one ``da-read prometheus-rules`` run (#3206, ADR-036 §12).
+    path, all in one ``da-read prometheus-rules`` run (#3206, ADR-203 §12).
 
     Raises ``_lib_consumer_read.RuleFilesRefused`` when the loader refuses a
     pack and ``ConsumerReadError`` when da-read cannot be had — the map is
@@ -195,11 +205,13 @@ MODE_FIELD = "recommendation_mode"
 #       it, so after a rule-pack rename the mode is not applied and the
 #       drift-guard fails, naming the stale pick (#3017).
 NOT_APPLICABLE_KEYS: dict[str, str] = {
+    "blackbox_cert_expiry_days": "剩餘天數由憑證的更新時程決定",
     "kafka_broker_count": "拓撲下限",
     "rabbitmq_consumers": "整數 count 下限",
 }
 LOWER_BOUND_RESOLVED: dict[str, str] = {
     "db2_bufferpool_hit_ratio": "tenant:db2_bufferpool_hit_ratio:min",
+    "redis_hit_ratio": "tenant:redis_keyspace_hit_ratio:avg",
 }
 
 # Reason marker for a by-design not-applicable ``<`` entry. MUST NOT contain the
@@ -214,7 +226,7 @@ def scope_of(series: str) -> str:
 
     The prefix IS the topology: ``tenant:X:agg`` is aggregated per tenant
     (``by(tenant, da_cluster)`` — per cluster where the series carry that
-    label, ADR-004); ``tenant_version:X:agg`` adds ``version`` (ADR-024). Derived, never
+    label, ADR-401); ``tenant_version:X:agg`` adds ``version`` (ADR-102). Derived, never
     hand-set; the drift-guard cross-checks scope == observed_series prefix.
     """
     return series.split(":", 1)[0] if ":" in series else "?"
@@ -460,13 +472,13 @@ DEFAULT_RULE_PACKS_DIR = _find_rule_packs_dir()
 
 # Keys deliberately NOT in the observed-map: their threshold comparison lives in
 # a recording rule (`:core`), not a `- alert:`, so the alert-based extractor
-# cannot reach them. Version-aware (ADR-024) recommendation — extraction AND
+# cannot reach them. Version-aware (ADR-102) recommendation — extraction AND
 # per-version logic — is tracked as #916. The drift-guard treats these as
 # INFO (known-deferred), NOT an error, so this bugfix can merge.
 KNOWN_DEFERRED: dict[str, str] = {
-    "container_cpu": "version-aware (ADR-024) — recording-rule sourced, #916",
-    "container_cpu_throttle": "version-aware (ADR-024) — recording-rule sourced, #916/#944",
-    "container_memory": "version-aware (ADR-024) — recording-rule sourced, #916",
+    "container_cpu": "version-aware (ADR-102) — recording-rule sourced, #916",
+    "container_cpu_throttle": "version-aware (ADR-102) — recording-rule sourced, #916/#944",
+    "container_memory": "version-aware (ADR-102) — recording-rule sourced, #916",
 }
 
 

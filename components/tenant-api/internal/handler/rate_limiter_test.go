@@ -8,7 +8,7 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
-// ADR-027: rateLimitCaller must NOT bucket on the client-supplied
+// ADR-305: rateLimitCaller must NOT bucket on the client-supplied
 // X-Real-IP / X-Forwarded-For headers (forgeable → bucket evasion/poisoning).
 // The IP fallback uses the true TCP peer (r.RemoteAddr); middleware.RealIP is
 // intentionally not mounted so RemoteAddr is not header-derived.
@@ -67,7 +67,7 @@ func TestRateLimitCaller_PrincipalSurvivesHeaderRemoval(t *testing.T) {
 
 // resolved returns req as rbac.ResolveIdentity hands it on — the UDS router's
 // first step, so the rate limiter and the request log see the principal the
-// identity headers resolve to (ADR-027 §2: they never read the header).
+// identity headers resolve to (ADR-305 §2: they never read the header).
 func resolved(req *http.Request) *http.Request {
 	out := req
 	rbac.ResolveIdentity(rbac.HeaderResolver{})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { out = r })).

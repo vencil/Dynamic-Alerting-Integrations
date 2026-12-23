@@ -1,6 +1,6 @@
 package federation
 
-// Tenant log visibility handlers (ADR-021 §租戶自選的可見度子集) — the tenant
+// Tenant log visibility handlers (ADR-405 §租戶自選的可見度子集) — the tenant
 // tier of the two-tier log visibility:
 //
 //   - GET /api/v1/tenants/{id}/federation/log-visibility — the tenant's

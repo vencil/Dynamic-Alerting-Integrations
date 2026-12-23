@@ -1,4 +1,4 @@
-"""_lib_confedit：Python 工具改 conf.d（改寫、新建、整份取代、搬移、刪除）時把意圖交給 `da-guard write`（ADR-036 §2，#3206）。
+"""_lib_confedit：Python 工具改 conf.d（改寫、新建、整份取代、搬移、刪除）時把意圖交給 `da-guard write`（ADR-203 §2，#3206）。
 
 這裡釘的是本模組自己的契約：值的型別規則（讀到的保留型別、使用者打的只有標準
 十進位才是數字）、`da-guard.write/v3` 的回答（寫入／拒絕／呼叫錯誤／寫到一半）

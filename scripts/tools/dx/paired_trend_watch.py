@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Judge a series of PAIRED nightly runs for a sustained regression (ADR-032).
+"""Judge a series of PAIRED nightly runs for a sustained regression (ADR-502).
 
 ⛔ The first line above is deliberately ONE WHOLE SENTENCE on ONE LINE.
 `generate_tool_map.py` publishes only a docstring's first line into
@@ -9,7 +9,7 @@ review caught it ("...whether main has a sustained", no verb, no period, in
 both languages). `converge_status.py` carries the same warning for the same
 reason; this is the second time the trap has been walked into.
 
-This is ADR-032 §待決 5, phase 2 / PR-B1.
+This is ADR-502 §待決 5, phase 2 / PR-B1.
 
     # replay the frozen six-night dataset (no network)
     python3 scripts/tools/dx/paired_trend_watch.py \
@@ -23,15 +23,15 @@ This is ADR-032 §待決 5, phase 2 / PR-B1.
 It writes a verdict to stdout and to `$GITHUB_STEP_SUMMARY`, and that is all.
 It holds no issue state, parses no hidden marker, and calls no GitHub write API.
 
-Paired ns/op is INFORMATIONAL, and that is a decision, not a phase. ADR-032
+Paired ns/op is INFORMATIONAL, and that is a decision, not a phase. ADR-502
 originally planned to run this beside the old absolute-series watchdog and cut
 over after a parallel period (§待決 6). That protocol was withdrawn: the old
 watchdog was retired (nine issues, eight auto-closed by flapping, none led to a
 fix), and the trend detector for drift below the per-commit gate is to be the
-deterministic cumulative budget in ADR-039, not this ratio. A summary-only
+deterministic cumulative budget in ADR-503, not this ratio. A summary-only
 engine that turns out to be wrong costs a paragraph in a job summary; the same
 engine wired to the closing path costs an auto-closed regression ticket, which
-is issue #1432, which is why ADR-032 exists.
+is issue #1432, which is why ADR-502 exists.
 
 THREE STATES, NOT TWO — AND THE SAME RULE ONE LEVEL UP
 ======================================================
@@ -50,7 +50,7 @@ correctly is worse than a missing one.
 
 THE RULE, AS PINNED
 ===================
-ADR-032 §待決 5 settled four parameters, and this implements them verbatim:
+ADR-502 §待決 5 settled four parameters, and this implements them verbatim:
 
   * baseline is 1.000 by construction — no window median, no anchor
   * sustained := the ratio exceeded the threshold on K CONSECUTIVE nights (K=2)
@@ -58,10 +58,10 @@ ADR-032 §待決 5 settled four parameters, and this implements them verbatim:
     two-to-four-week threshold decision has real data instead of an argument
   * the slow-creep rule is DELETED (it existed to chase a sliding anchor)
   * the control canary is a GATE on whether a night counts at all, NOT a
-    per-benchmark noise floor — ADR-032 measured the IO/CPU correlation at 0.58,
+    per-benchmark noise floor — ADR-502 measured the IO/CPU correlation at 0.58,
     so a CPU-bound canary cannot scale an IO-bound benchmark's threshold
 
-⚠️ THE GATE'S THRESHOLD IS PROVISIONAL. ADR-032 left it to "two to four weeks of
+⚠️ THE GATE'S THRESHOLD IS PROVISIONAL. ADR-502 left it to "two to four weeks of
 real distribution" and there is no measured value yet. The default here (1.0%)
 is a placeholder that this tool exists to replace: every run prints what 0.5 /
 1 / 2% would have done. Do not cite it as decided.
@@ -76,7 +76,7 @@ would have suppressed the outliers.
 
 WHAT A NOT-COUNTED NIGHT DOES TO A RUN
 ======================================
-ADR-032 §待決 5: a not-counted night BREAKS a consecutive run. The alternative is
+ADR-502 §待決 5: a not-counted night BREAKS a consecutive run. The alternative is
 to SKIP it as if absent. The two differ:
 
     break  a noisy night resets the counter → detection is delayed, never invented
@@ -98,7 +98,7 @@ DIGEST TRANSITIONS — WHY THIS IS THE RIGHT PLACE FOR THEM
 `pair_bench_ratio.py` records each night's `workload_digest` and explicitly
 refuses to compare it with last night's: the nightly job holds no cross-run
 state, because per-benchmark cross-run state is what sank the frozen-anchor
-prototype (ADR-032 §凍結基準值). That constraint binds the NIGHTLY JOB. This
+prototype (ADR-502 §凍結基準值). That constraint binds the NIGHTLY JOB. This
 tool is not the nightly job — it already reads N nights to evaluate a K-night
 rule, so deriving "the work definition moved on night X" costs it no new state
 at all. `pair_bench_ratio.py`'s own docstring hands the derivation to "whoever
@@ -132,7 +132,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_io import exit_on_output_write_error, write_operator_output  # noqa: E402  (#1789; #3982)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
 
-# ── The pinned rule (ADR-032 §待決 5) ─────────────────────────────────────
+# ── The pinned rule (ADR-502 §待決 5) ─────────────────────────────────────
 DEFAULT_THRESHOLD_PCT = 5.0
 DEFAULT_CONSECUTIVE = 2
 # ⚠️ PROVISIONAL — see the module docstring. Not a decided parameter.
@@ -214,7 +214,7 @@ GATING_CANARIES = frozenset({"BenchmarkControlCanaryCPU"})
 # ⛔ And nothing mechanical caught this staleness: the gate that would have —
 # "a comment citing §PN must resolve to a real heading" — points the other way,
 # at a rule cited before it exists. This one denied a rule that had arrived.
-# v3 only adds `deterministic` (B/op and allocs/op, ADR-039), which this tool
+# v3 only adds `deterministic` (B/op and allocs/op, ADR-503), which this tool
 # does not read: accepting it changes nothing it judges.
 SUPPORTED_SCHEMAS = ("bench-paired/v1", "bench-paired/v2", "bench-paired/v3")
 SCHEMA_V1 = "bench-paired/v1"
@@ -612,7 +612,7 @@ def load_night(payload, *, night_utc, run_id):
     Every rejection below was chosen because the un-guarded behaviour renders
     normally. That is the selection criterion: a malformed input that crashes is
     an inconvenience, a malformed input that prints a confident wrong verdict is
-    the defect ADR-032 exists to remove.
+    the defect ADR-502 exists to remove.
     """
     night = Night(night_utc, run_id)
 
@@ -668,7 +668,7 @@ def load_night(payload, *, night_utc, run_id):
         return night.unreadable(f"unknown night status {status!r}")
     if status == "INCONCLUSIVE":
         # The nightly's own fallback: the reference could not be built or
-        # measured (ADR-032 §待決 3). It is data, not an error — but it is
+        # measured (ADR-502 §待決 3). It is data, not an error — but it is
         # emphatically not a clean night.
         return night.unreadable(
             f"nightly reported INCONCLUSIVE: {payload.get('reason') or 'no reason given'}")
@@ -762,7 +762,7 @@ def gate_verdict(night, gate_pct):
     partial-canary fix landed in `apply_gate` and not in the copy, so the main
     table said `not-counted` while the "Canary gate" table three sections below
     reported `0 nights rejected` at the very same gate value. That table is the
-    data ADR-032 §待決 5 says will decide the real threshold, and it was
+    data ADR-502 §待決 5 says will decide the real threshold, and it was
     under-counting exactly the rejections that mean "could not evaluate".
     """
     deviation = night.canary_deviation_pct
@@ -943,7 +943,7 @@ def judgeable(nights, benches, threshold_pct, k, gap=GAP_BREAK):
     it runs `--from-gh --limit 14` and nights that predate the paired pipeline
     are `unreadable`, so there is exactly one counted night at first.
 
-    ⛔ ADR-032 §待決 6 pinned this requirement in as many words, and this
+    ⛔ ADR-502 §待決 6 pinned this requirement in as many words, and this
     implementation of that ADR broke it:
 
         比值序列從零開始時，持續判準需要幾夜才能發射
@@ -955,7 +955,7 @@ def judgeable(nights, benches, threshold_pct, k, gap=GAP_BREAK):
 
     ⚠️ Not yet true across a reference re-pin: `decide()` does not split the
     window by `reference_sha`, so nights measured against the old and the new
-    reference count together. Deferred with the re-pin question in ADR-039.
+    reference count together. Deferred with the re-pin question in ADR-503.
     """
     grouped = calendar_nights(nights)
     out = {}
@@ -1036,7 +1036,7 @@ def digest_transitions(nights):
                 rec["sides"][side] = None
                 continue
             rec["sides"][side] = prev.digest_sides[side] != cur.digest_sides[side]
-        # A reference SHA change is an ABSORPTION EVENT (ADR-032 §待決 1), which
+        # A reference SHA change is an ABSORPTION EVENT (ADR-502 §待決 1), which
         # is a different and much louder thing than a fixture edit on main.
         #
         # ⛔ Tri-state, like everything else on this row. It used to return
@@ -1372,7 +1372,7 @@ def nights_from_gh(workflow, limit, cache_dir):
             continue
         paired = txt.parent / "bench-paired.json"
         if not paired.exists():
-            # Nights before ADR-032's measurement pipeline landed have no paired
+            # Nights before ADR-502's measurement pipeline landed have no paired
             # file at all. Not clean, not an error — unreadable, and named.
             night = Night(night_utc, run_id)
             pairs.append(night.unreadable(
@@ -1436,7 +1436,7 @@ def _pct(value):
 def counterfactual_thresholds(nights, benches, gap):
     """What each candidate threshold WOULD have opened, on this same series.
 
-    ADR-032 §待決 5 pinned 5% "先維持" and asked for two-to-four weeks of real
+    ADR-502 §待決 5 pinned 5% "先維持" and asked for two-to-four weeks of real
     distribution before deciding. This is that data, produced every run at no
     extra measurement cost — the alternative is deciding the threshold from the
     experiment harness's median, which the ADR explicitly warns against.
@@ -1444,7 +1444,7 @@ def counterfactual_thresholds(nights, benches, gap):
     ⛔ EACH ROW CARRIES ITS OWN JUDGEABILITY. `fires()` returns `{}` both when
     the rule ran and found nothing and when it could not produce an answer at
     all, and printing `0` for both is this module's governing failure one level
-    down — in the one table ADR-032 §待決 5 designates as the data that will
+    down — in the one table ADR-502 §待決 5 designates as the data that will
     pick the real threshold.
 
     Two ways it bites, both measured. A two-night series makes every `K=3` row
@@ -1496,7 +1496,7 @@ def counterfactual_gates(nights):
     readable = [n for n in nights if n.readable]
     for gate in COUNTERFACTUAL_GATES:
         # ⛔ Distinct calendar nights, same reason as above — this table is the
-        # data ADR-032 §待決 5 says will pick the real threshold, so a re-run
+        # data ADR-502 §待決 5 says will pick the real threshold, so a re-run
         # inflating its rejection count biases the decision it exists to feed.
         turned_down = [n for n in readable if not gate_verdict(n, gate)[0]]
         rejected = sorted({n.night_utc for n in turned_down if _dated(n)})
@@ -1519,7 +1519,7 @@ def render(result):
     span = (f"{_night_label(nights[0])} .. {_night_label(nights[-1])}"
             if nights else "empty series")
 
-    lines.append("## Paired trend watch — SUMMARY ONLY (ADR-032 phase 2, PR-B1)")
+    lines.append("## Paired trend watch — SUMMARY ONLY (ADR-502 phase 2, PR-B1)")
     lines.append("")
     # ⛔ Two ratios, each with both halves in the SAME unit. The previous line
     # read "N counted calendar night(s) (M run(s)) of {len(nights)}" — and that
@@ -1606,7 +1606,7 @@ def render(result):
     lines.append("")
     lines.append("> ⛔ **This tool opens, updates and closes nothing.** Paired "
                  "ns/op is informational; drift below the per-commit gate is to "
-                 "be caught by the deterministic cumulative budget (ADR-039).")
+                 "be caught by the deterministic cumulative budget (ADR-503).")
     lines.append("")
 
     if result["fired"]:
@@ -1619,11 +1619,11 @@ def render(result):
         lines.append("")
         # ⛔ No suppression list here, on purpose. A benchmark whose cost was
         # measured and ACCEPTED (#1474) still shows up as a bare fire: the
-        # acceptance ledger (ADR-039) is read by the per-PR and per-commit
+        # acceptance ledger (ADR-503) is read by the per-PR and per-commit
         # gates only, and a hand-written exclusion list here would be the
         # prototype of the silence this line keeps removing.
         lines.append("⚠️ A fire here is the RULE's raw output. The acceptance "
-                     "ledger (`.github/bench-accepted.toml`, ADR-039) is not "
+                     "ledger (`.github/bench-accepted.toml`, ADR-503) is not "
                      "applied to this summary. A benchmark already measured, "
                      "attributed and accepted (e.g. `#1474`) will still appear "
                      "above, and that is deliberate: annotate, never suppress.")
@@ -1695,7 +1695,7 @@ def render(result):
         for bench in result["unjudgeable"]:
             lines.append(f"- `{bench}`")
         lines.append("")
-        lines.append("⛔ Not judged is not clean. ADR-032 §待決 6: the nights "
+        lines.append("⛔ Not judged is not clean. ADR-502 §待決 6: the nights "
                      "before the rule can fire **must** report 無法評估, never "
                      "無發現.")
         lines.append("")
@@ -1749,7 +1749,7 @@ def render(result):
             lines.append(f"- `{bench}` — {reasons}")
         lines.append("")
         lines.append("⛔ These have no denominator on the nights listed "
-                     "(ADR-032 §待決 2). They are never counted toward CLEAR.")
+                     "(ADR-502 §待決 2). They are never counted toward CLEAR.")
         lines.append("")
 
     # Work-definition transitions — the consumer PR-A's digest was added for.
@@ -1778,7 +1778,7 @@ def render(result):
                      "mean the work definition held still.")
         lines.append("")
         lines.append("⛔ A changed reference pin is an **absorption event** "
-                     "(ADR-032 §待決 1), not a fixture edit: ratios either side "
+                     "(ADR-502 §待決 1), not a fixture edit: ratios either side "
                      "of it are measured against different baselines and must not "
                      "be read as one series.")
     lines.append("")
@@ -1830,7 +1830,7 @@ def render(result):
                      f"{len(rejected)}{' (' + ', '.join(rejected) + ')' if rejected else ''}"
                      f"{extra} |")
     lines.append("")
-    lines.append("⚠️ The gate threshold is **provisional** — ADR-032 §待決 5 left "
+    lines.append("⚠️ The gate threshold is **provisional** — ADR-502 §待決 5 left "
                  "it to two-to-four weeks of real distribution and no value has "
                  "been decided. It answers *did the paired measurement break "
                  "tonight*, not *is this benchmark trustworthy tonight*; those two "
@@ -1847,7 +1847,7 @@ def render(result):
     lines.append(f"- `{other_gap}`: {len(alt)} fire(s)")
     lines.append("")
     lines.append("The default, `break`: a gated-out night BREAKS a "
-                 "consecutive run (ADR-032 §待決 5) "
+                 "consecutive run (ADR-502 §待決 5) "
                  "so that no continuity is invented across a night whose "
                  "measurement was rejected. If both rows above are equal, this "
                  "series does not show a difference between the two; it only "
@@ -1861,7 +1861,7 @@ def main(argv=None):
     try_utf8_stdout()
     from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
     parser = ToolArgumentParser(
-        description="Paired-measurement trend verdict (ADR-032 phase 2). "
+        description="Paired-measurement trend verdict (ADR-502 phase 2). "
                     "SUMMARY ONLY — never opens, updates or closes an issue.")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--dataset", type=Path,

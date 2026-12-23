@@ -15,7 +15,7 @@ package main
 // reaches a label. The rest pin the edges, and that no log line carries a
 // file name's raw bytes.
 //
-// ⚠️ Under ADR-036 step 6 no conf.d file can spell a non-UTF-8 tenant
+// ⚠️ Under ADR-203 step 6 no conf.d file can spell a non-UTF-8 tenant
 // id: parse-tree refuses `!!binary` (tag_not_allowed) and raw bytes
 // that are not UTF-8 (invalid_utf8) before any decode, for a tenant file and a
 // `_` platform file alike. The decode's own rejection (pkg/config's
@@ -147,10 +147,10 @@ func TestScrape_NonUTF8TenantInConfig_Skipped(t *testing.T) {
 }
 
 // A `_` platform file's `tenants:` entry never declares a tenant, so a
-// non-UTF-8 key there cannot reach a label. Under ADR-036 step 6
+// non-UTF-8 key there cannot reach a label. Under ADR-203 step 6
 // the `!!binary` that spells it makes parse-tree refuse the file
 // (tag_not_allowed), and a `_` platform file parse-tree refuses is dropped
-// whole, as for a syntax error (ADR-036 §2): counted with its kind,
+// whole, as for a syntax error (ADR-203 §2): counted with its kind,
 // ERROR-logged; another file's tenant is still served.
 func TestNonUTF8TenantEntryInPlatformFile_DropsTheFile(t *testing.T) {
 	t.Parallel()

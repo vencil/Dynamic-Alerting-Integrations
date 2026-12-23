@@ -46,7 +46,7 @@ func executeWithRBAC(t *testing.T, handler http.HandlerFunc, req *http.Request) 
 // (read+write) on all tenants to the test caller's IDP group
 // `platform-admins` (set by setRequestIdentity). Used by tests that
 // invoke handlers requiring tenant-scoped write
-// authz on member tenants — with no rules nothing is granted (ADR-027
+// authz on member tenants — with no rules nothing is granted (ADR-305
 // §7), so those tests need an explicit permissive config.
 func permissiveRBACManager(t *testing.T) *rbac.Manager {
 	t.Helper()

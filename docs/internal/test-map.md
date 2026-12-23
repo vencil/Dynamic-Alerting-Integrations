@@ -30,9 +30,9 @@ tests/
 └── oauth2-proxy/        # tenant-api chart 的 oauth2-proxy 設定檔 gate（獨立 Go module）
 ```
 
-`alertmanager-inhibit/` 是 Go 測試 module（自帶 `go.mod`，把 alertmanager 依賴隔離在兩個 production module 之外）。它用 Alertmanager 自己的 matcher 實作評估 `try-local/alertmanager.yml`、`k8s/03-monitoring/configmap-alertmanager.yaml`，以及產生器的 severity dedup 規則（`testdata/generated_dedup_inhibit.yaml`，由 `tests/ops/test_generated_dedup_inhibit_fixture.py` 產生並做 drift 檢查；重產跑 `python3 tests/ops/test_generated_dedup_inhibit_fixture.py`）的**實際抑制行為**——`amtool check-config` 只驗語法，對 #1132 那種「語法合法但語意錯、且靜默吃掉通知」的規則全綠。入口 `make test-am-inhibit`；CI 走 `Go Tests` 聚合閘。新增 sentinel／inhibit 規則時（ADR-001 Sentinel+Inhibit paradigm）應同步補一組斷言。
+`alertmanager-inhibit/` 是 Go 測試 module（自帶 `go.mod`，把 alertmanager 依賴隔離在兩個 production module 之外）。它用 Alertmanager 自己的 matcher 實作評估 `try-local/alertmanager.yml`、`k8s/03-monitoring/configmap-alertmanager.yaml`，以及產生器的 severity dedup 規則（`testdata/generated_dedup_inhibit.yaml`，由 `tests/ops/test_generated_dedup_inhibit_fixture.py` 產生並做 drift 檢查；重產跑 `python3 tests/ops/test_generated_dedup_inhibit_fixture.py`）的**實際抑制行為**——`amtool check-config` 只驗語法，對 #1132 那種「語法合法但語意錯、且靜默吃掉通知」的規則全綠。入口 `make test-am-inhibit`；CI 走 `Go Tests` 聚合閘。新增 sentinel／inhibit 規則時（ADR-103 Sentinel+Inhibit paradigm）應同步補一組斷言。
 
-`oauth2-proxy/` 同樣自帶 `go.mod`，把 oauth2-proxy 依賴隔離在 production module 之外，版本釘在 chart 部署的那一版（`TestLibraryVersionIsTheChartImage`）。它 render `helm/tenant-api`，以 oauth2-proxy 自己的 loader、header 注入與分流程式載入產生的設定檔，斷言 client 帶來的身分 header 被清掉、tenant-api 收到的是 session 的值，並以同一個 router 驗 ADR-027 §10 的分流範例（從 ADR 原文讀出）。CI 另以 chart 釘住的 image digest 對同一批檔案跑 `--config-test`（`image_config_test.sh`），再以 tenant-api 的 `config check --kind oauth2-proxy` 讀一次（ADR-027 §9 第 9 項）。入口 `make dc-go-test MOD=oauth2-proxy`；沒有 helm 時 chart 測試 skip，CI 設 `OAUTH2_PROXY_REQUIRE_HELM=1` 讓它變成失敗。
+`oauth2-proxy/` 同樣自帶 `go.mod`，把 oauth2-proxy 依賴隔離在 production module 之外，版本釘在 chart 部署的那一版（`TestLibraryVersionIsTheChartImage`）。它 render `helm/tenant-api`，以 oauth2-proxy 自己的 loader、header 注入與分流程式載入產生的設定檔，斷言 client 帶來的身分 header 被清掉、tenant-api 收到的是 session 的值，並以同一個 router 驗 ADR-305 §10 的分流範例（從 ADR 原文讀出）。CI 另以 chart 釘住的 image digest 對同一批檔案跑 `--config-test`（`image_config_test.sh`），再以 tenant-api 的 `config check --kind oauth2-proxy` 讀一次（ADR-305 §9 第 9 項）。入口 `make dc-go-test MOD=oauth2-proxy`；沒有 helm 時 chart 測試 skip，CI 設 `OAUTH2_PROXY_REQUIRE_HELM=1` 讓它變成失敗。
 
 v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lint/` / `shared/` 四個子目錄，與 `scripts/tools/` 的分類對齊。`conftest.py` 和 `factories.py` 留在根目錄，pytest 自動遞迴收集子目錄測試。
 
@@ -53,11 +53,33 @@ v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lin
 
 ⛔ **排程解析一律帶明確時間點，測試不讀牆鐘**（[#3368](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3368)）：`pkg/config` 沒有讀 `time.Now()` 的解析入口；`window:` 是左閉右開 `[start, end)`，`"00:00-23:59"` 在 23:59 那一分鐘關閉，讀牆鐘的測試每 1440 次紅一次。
 
-⛔ **載入也一律帶明確時間點**（[#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)）：`expires:` 在載入時決定，所以 `pkg/config` 的載入／合併入口（`LoadDirAt`、`LoadDirReportAt`、`LoadDirReportWrittenAt`、`LoadDirFromScanAt`、`KeyRefs`、`RootPlatform.Merge`、`BuildFlatConfig` 的 `FlatBuildInput.At`、`MergeFlatAt`、`SingleFileAt`）都要呼叫端給時點，**零值直接 panic**，不再退回 `time.Now()`。帶 prior 或 observer 的 walk 要從 `ScanOptions.Now` 給時鐘（`ScanDirTree` 本身沒有時鐘，帶這兩者會 panic）。`pkg/config`（含測試）由 forbidigo 禁 `time.Now`／`Since`／`Until`，`//nolint:forbidigo` 由 `TestNoForbidigoNolintInPkgConfig` 擋；測試用 `fixedNow`、walk 用 `fixedClock`／`scanAt`，要走 mtime fast path 的檔從 `fixedNow` 往前設 mtime。`time.Now()` 只留在組合根（package main 的 `ConfigManager` 時鐘、`cmd/*` 各子命令入口、tenant-api 每個請求）。
+⛔ **載入也一律帶明確時間點**：`expires:` 在載入時決定，`pkg/config` 的載入／合併入口都要呼叫端給時點，零值直接 panic。各入口怎麼給、測試怎麼固定，見下方〈依時點決定的設定：入口與時點〉。
 
 ⛔ **`pkg/config` 的檔案分層只准往下引用**（[#4741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4741)）：每個非測試檔在 package 子句上方、與它隔一個空行，以獨立一行 `//config:layer <層>` 宣告所屬層（`value` < `scan` < `merge` < `view`；`*_gen.go` 的那一行由產生器寫出，改產生器而不是改檔）。`TestPkgConfigLayerDirection`（`layer_direction_test.go`，以 `go/types` 解析）要求每檔恰好一層，跨層引用只准同層或往下；方法與欄位算在接收者型別那一層。現存的上行引用列在 `testdata/layer_upward_edges.txt`，只減不增：新出現的上行引用紅，清單裡已不存在的條目也紅（刪掉那行）。新增檔案要宣告層。tenant-api 用到的 `pkg/config` 名字列在 `components/tenant-api/internal/configsurface/testdata/pkgconfig_symbols.txt`，正式碼與只有測試用的分開列；用了清單外的名字、或清單裡有沒人用的名字，都會紅。`default_text_guard_test.go`、`number_reader_guard_test.go` 與 `no_clock_nolint_test.go` 都遞迴掃 `pkg/config` 底下的子目錄，切出子套件後不會漏掃。
 
 ⛔ **seam 的另一半在 production 端**：新增 metric 寫入時走既有的 DI 路徑（`m.getMetrics().Foo()`／`c.manager.getMetrics().Foo()`，見 `collector.go`），不要呼叫 package-level 的全域 helper——後者繞過 `SetMetrics(fresh)`，注入 fresh metrics 的測試會看不到那次寫入而假綠。
+
+### 依時點決定的設定：入口與時點
+
+決策與取捨見 [ADR-206](../adr/206-configuration-decided-by-an-instant-takes-the-instant-from-its-caller.md)；下表是 `pkg/config` 目前的入口。新增會決定 `expires:` 的入口時，在 `must_at_test.go` 的 `TestZeroInstantPanicsAtEveryEntry` 加一列。
+
+| 入口 | 用途 | 時點給在哪 | 沒給時 |
+|---|---|---|---|
+| `LoadDirAt`、`LoadDirReportAt`、`LoadDirReportWrittenAt`、`LoadDirReportLayersAt` | 掃描並合併整棵樹，差別在附帶多少報告 | 參數 `at` | panic |
+| `LoadDirFromScanAt` | 以已經掃好的樹合併 | 參數 `at` | panic |
+| `ScopeEffective`、`EffectiveTree`、`EffectiveTreeFromScan` | 一個目錄範圍或整棵樹每個租戶的有效設定 | 參數 `now` | panic |
+| `ResolveEffective`、`ResolveEffectiveFromScan` | 單一租戶的有效設定 | 參數 `now` | panic |
+| `RootPlatform.Merge` | 一份租戶內容疊在根平台檔上（tenant-api 的讀與寫） | 參數 `at` | panic |
+| `KeyRefs` | 哪些檔還寫著某個 metric 的鍵 | 參數 `at` | panic |
+| `BuildFlatConfig`、`MergeFlatAt`、`SingleFileAt` | exporter 的合併（目錄、已解碼的多檔、單檔模式） | `FlatBuildInput.At`；其餘是參數 `at` | panic |
+| `ScanDirTreeWith` | 掃描目錄，不決定 `expires:` | `ScanOptions.Now`（一個時鐘函式） | 帶 prior 或 observer 時 panic，否則不讀時鐘 |
+| `ScanDirTree` | 同上，沒有掃描選項 | 不能給 | 同上 |
+| `ResolveAt`、`OperationalStatesAt` 等讀取函式 | 讀出已載入的設定；`window:` 看傳入的時點，閾值的 `expires:` 看載入時點 | 參數 `now` | 不檢查，照零值時點讀 |
+
+- **panic 之前可能先回錯誤**：整棵樹沒有 YAML 檔，或租戶不存在時，`EffectiveTreeFromScan`、`ResolveEffective`、`ResolveEffectiveFromScan` 先回那個錯誤；測零值時要用非空的樹與存在的租戶。
+- **測試**：`pkg/config` 裡用 `fixedNow`，掃描用 `fixedClock`／`scanAt`。要讓檔案走「沒變就不重讀」那條路，把 mtime 設在 `fixedNow` 之前。
+- **守衛**：`pkg/config`（含測試）由 forbidigo 禁 `time.Now`／`Since`／`Until`，`TestNoForbidigoNolintInPkgConfig` 擋 `//nolint` 繞過。
+- **`time.Now()` 只留在組合根**：`package main`（`ConfigManager` 的時鐘）、`cmd/*` 各子命令入口、tenant-api 的請求處理。那裡的測試若以真實時鐘載入，由 `weekly-clock-shift.yaml` 每週以位移後的時鐘找出來。
 
 ### 完整 patterns
 
@@ -132,7 +154,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `tests/_confd_name_table.py` | The conf.d name table's facts a test needs, read from the table (#3206). |
 | `tests/_crash_exit_code.py` | A crash is not a named rc 2 (#3092): the test session moves the crash exit code off 2. |
 | `tests/_encoding_gate.py` | Runtime gate: product code must not open text files without an encoding. |
-| `tests/_exporter_reading.py` | YAML text as the exporter reads it, for tests that check what a tool wrote (ADR-036 §12, #3206). |
+| `tests/_exporter_reading.py` | YAML text as the exporter reads it, for tests that check what a tool wrote (ADR-203 §12, #3206). |
 | `tests/_git_isolation.py` | A git config for the test session: the host's, with signing off (#3896). |
 | `tests/_go_binaries.py` | The session's Go binaries (da-guard, da-crdecode, da-read), built once before any test runs. |
 | `tests/_go_build.py` | 測試自建 Go binary 的唯一入口（#3425）：組出呼叫 `scripts/ops/go_build.sh` 的 argv。 |
@@ -163,7 +185,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `tests/shared/_report_probe_runner.py` | Run a tool and log every Report it hands back to ``run()`` (#3558). |
 | `tests/shared/_stub_upstream.py` | An upstream that answers, for tests that measure something else. |
 | `tests/shared/_unfiltered_runner.py` | Run a tool with one of #4626's defences taken off, for the tests that show the tests of that defence are not green for want of a hazard (test_transport_errors_guard). |
-| `tests/shared/_yaml_reader_baseline.py` | The registered PyYAML reading points under `scripts/` — the baseline of `test_yaml_reader_boundary.py` (ADR-036 §12, step 12, #3206). |
+| `tests/shared/_yaml_reader_baseline.py` | The registered PyYAML reading points under `scripts/` — the baseline of `test_yaml_reader_boundary.py` (ADR-203 §12, step 12, #3206). |
 <!-- END GENERATED test-helpers -->
 
 ### Hypothesis deadline 慣例（property-based 測試）
@@ -239,10 +261,10 @@ crash 與具名的呼叫端錯誤同為 rc 2，只斷言 `returncode == 2` 的�
 
 ### ADR 檢查標記：`adr-check:`
 
-把決策寫成「以測試表達」的 ADR（目前是 ADR-027 §9），每個子句有固定編號；實作某個子句的測試、腳本或 CI 步驟，在它上一行加註解標記：
+把決策寫成「以測試表達」的 ADR（目前是 ADR-305 §9），每個子句有固定編號；實作某個子句的測試、腳本或 CI 步驟，在它上一行加註解標記：
 
 ```go
-// adr-check: ADR-027/9.3b
+// adr-check: ADR-305/9.3b
 func TestOAuth2ProxyAnswers401(t *testing.T) {
 ```
 
@@ -306,16 +328,16 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 | `ops/test_notification_tester.py` | notification_tester.py 通知測試 | |
 | `lint/test_snapshot_v2.py` | v2 snapshot 穩定性 | |
 | `ops/test_threshold_recommend.py` | threshold_recommend.py 閾值推薦 | |
-| `lint/test_check_routing_profiles.py` | check_routing_profiles.py 路由設定檔 lint | ADR-007 |
-| `ops/test_explain_route.py` | explain_route.py 路由偵錯 | ADR-007 |
-| `ops/test_e2e_routing_profile.py` | 路由設定檔 E2E 管線 | ADR-007 |
+| `lint/test_check_routing_profiles.py` | check_routing_profiles.py 路由設定檔 lint | ADR-104 |
+| `ops/test_explain_route.py` | explain_route.py 路由偵錯 | ADR-104 |
+| `ops/test_e2e_routing_profile.py` | 路由設定檔 E2E 管線 | ADR-104 |
 | `ops/test_parse_platform_config.py` | _parse_platform_config 解析器單元測試 | |
 | `lint/test_check_structure.py` | check_structure.py 目錄結構驗證 | |
 | `lint/test_lint_tool_consistency.py` | lint_tool_consistency.py 工具一致性驗證 | |
 | `lint/test_check_bilingual_annotations.py` | check_bilingual_annotations.py 雙語標註驗證 | |
 | `lint/test_check_includes_sync.py` | check_includes_sync.py 中英 include 同步 | |
 | `lint/test_check_doc_links.py` | check_doc_links.py 文件交叉引用一致性 | |
-| `ops/test_explain_route_trace.py` | explain_route.py --trace 路由追蹤模擬 | ADR-007 |
+| `ops/test_explain_route_trace.py` | explain_route.py --trace 路由追蹤模擬 | ADR-104 |
 | `ops/test_byo_check.py` | byo_check.py BYO 整合前檢驗證 | |
 | `ops/test_federation_check.py` | federation_check.py 聯邦式多叢集驗證 | |
 | `lint/test_check_repo_name.py` | check_repo_name.py 倉庫名稱一致性 | |

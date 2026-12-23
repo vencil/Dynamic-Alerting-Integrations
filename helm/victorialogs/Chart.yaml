@@ -1,6 +1,6 @@
 apiVersion: v2
 name: victorialogs
-description: Single-pod VictoriaLogs — central store for the platform log-aggregation pipeline (#539 Phase 1). Consumer #1 is the federation-gateway audit log (ADR-020 §稽核日誌與指標); consumer #2 is the chargeback query log (#552). Vector DaemonSet ships into this store.
+description: Single-pod VictoriaLogs — central store for the platform log-aggregation pipeline (#539 Phase 1). Consumer #1 is the federation-gateway audit log (ADR-404 §稽核日誌與指標); consumer #2 is the chargeback query log (#552). Vector DaemonSet ships into this store.
 type: application
 # version: Helm Chart 版本（隨 Chart 結構/模板變更升級）
 # 0.1.0 — #539 Phase 1: initial chart (single pod + PVC + retention flag)
@@ -8,7 +8,7 @@ type: application
 # 0.1.2 — #539 red-team T2-2: NetworkPolicy enabled by default, locks :9428 to vector + chargeback + grafana (HTTP API has no built-in auth, in-cluster pods could `wget DELETE`)
 # 0.1.3 — #566 T5: image.digest knob (supply-chain pinning); default empty so existing deploys are no-op
 # 0.1.4 — #566 Q5: extraEnv/extraEnvFrom (platform convention with helm/vector + helm/chargeback-aggregator)
-# 0.2.0 — ADR-021 Phase 1 / #609: Layer-1 query guardrails (.Values.search → -search.maxQueryTimeRange / maxQueryDuration / maxConcurrentRequests / maxQueueDuration); maxQueryDuration 25s < gateway 30s (cascading-timeout)
+# 0.2.0 — ADR-405 Phase 1 / #609: Layer-1 query guardrails (.Values.search → -search.maxQueryTimeRange / maxQueryDuration / maxConcurrentRequests / maxQueueDuration); maxQueryDuration 25s < gateway 30s (cascading-timeout)
 # 0.2.1 — #902 L2 slice-2: pin the VictoriaLogs image by digest (image.digest)
 # 0.3.0 — #1018 PSS: default netpol admits the dedicated `vector` namespace (allowedNamespaces) — the log-agent PSS carve-out moved Vector out of `monitoring`; default ingress-topology change ⇒ minor bump
 # 0.3.1 — #1295: correct the netpol's protection claim. The rendered manifest previously asserted that a same-namespace attacker pod "cannot reach :9428"; podSelector rows match SELF-DECLARED labels, so they do not hold against anyone able to create a pod in this namespace. Comments/values wording only — NO rendered policy rule changed, so no behaviour change on upgrade
@@ -17,10 +17,11 @@ type: application
 # 0.5.1 — #1295: the NetworkPolicy also admits `app: prometheus` (the /metrics scrape on the Service port). Without it the store was never scraped where the policy is enforced. In enforce an unauthenticated request reaches only /metrics, /health, /ping. vmauth's own metrics stay on its internal port and are not scraped
 # 0.6.0 — #1295: the NetworkPolicy is rendered from `auth.consumers[].from` (each consumer's namespace and/or pod labels) plus `networkPolicy.scrapers` (default `app: prometheus`), so who may connect and what it may do are one list. ⚠️ BREAKING: `networkPolicy.allowedPodSelectors` / `allowedNamespaces` are removed and fail the render if set (`--reuse-values` carries them: use `--reset-then-reuse-values`); a values file that restates `auth.consumers` must give every consumer a `from`. Vector's row is now its namespace AND its pod label, and the same-namespace `app.kubernetes.io/name: vector` row (pre-#1018 installs) is gone
 # 0.7.0 — #3847: each consumer's Secret is named in `auth.existingSecrets` (<consumer>: <Secret>, a map) instead of `auth.consumers[].existingSecret`, so naming the Secrets no longer means restating the consumer list (Helm replaces lists wholesale; maps from `-f`/`--set` merge per key). ⚠️ BREAKING: a consumer row that still carries `existingSecret` fails the render with the key to move it to (`--reuse-values` carries the old rows: use `--reset-then-reuse-values`); a key in `existingSecrets` that names no consumer fails too, unless it is null or empty
-# 0.7.1 — #2789: comments and descriptions only (they ship in the package): ADR-020/021 section references renamed after the ADR rewrite. No template logic or value change.
+# 0.7.1 — #2789: comments and descriptions only (they ship in the package): ADR-404/ADR-405 section references renamed after the ADR rewrite. No template logic or value change.
 # 0.7.6 — #5021: appVersion catches up to the deployed image (v1.50.0 -> v1.56.0; values.yaml image.tag had moved without it). Metadata only: no template logic or value change. tests/helm/test_third_party_chart_app_version.py now binds the two
 # 0.7.7 — #5081 (Renovate): vmauth v1.158.0 -> v1.159.0 (tag and digest). PATCH: no value keys change.
-version: 0.7.7
+# 0.7.8 — #5054: comments and descriptions only (they ship in the package): ADR numbers follow the renumbering by topic. No template logic or value change.
+version: 0.7.8
 # appVersion: pinned VictoriaLogs release — equals values.yaml image.tag (tests/helm/test_third_party_chart_app_version.py)
 appVersion: "v1.56.0"
 keywords:

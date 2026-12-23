@@ -50,16 +50,16 @@ packs:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [MariaDBDown, MariaDBClusterDown]}
       - {id: no-primary, class: availability, zh: 沒有可寫入的主節點, en: No writable primary, alerts: [MariaDBNoPrimary]}
-      - {id: galera, class: availability, zh: Galera 節點未就緒或未同步, en: Galera node not ready or out of sync, planned: "mysql_global_status_wsrep_ready, mysql_global_status_wsrep_local_state"}
+      - {id: galera, class: availability, zh: Galera 節點未就緒, en: Galera node not ready, alerts: [MariaDBGaleraNodeNotReady, MariaDBGaleraClusterNotReady]}
       - {id: connections, class: capacity, zh: 連線數接近上限, en: Connections near the limit, alerts: [MariaDBHighConnections]}
-      - {id: open-files, class: capacity, zh: 開啟檔案數接近上限, en: Open files near the limit, planned: "mysql_global_status_innodb_num_open_files"}
-      - {id: prepared-statements, class: capacity, zh: prepared statement 數接近上限, en: Prepared statements near the limit, planned: "mysql_global_status_prepared_stmt_count"}
+      - {id: open-files, class: capacity, zh: 開啟檔案數接近上限, en: Open files near the limit, alerts: [MariaDBOpenFilesNearLimit]}
+      - {id: prepared-statements, class: capacity, zh: prepared statement 數接近上限, en: Prepared statements near the limit, alerts: [MariaDBPreparedStatementsNearLimit]}
       - {id: replica-threads, class: data-safety, zh: 複本的 IO／SQL 執行緒停止, en: Replica IO or SQL thread stopped, alerts: [MariaDBReplicaIOThreadDown, MariaDBReplicaSQLThreadDown]}
       - {id: replication-lag, class: data-safety, zh: 複寫落後, en: Replication lag, alerts: [MariaDBReplicationLag]}
       - {id: threads-running, class: performance, zh: 同時執行的查詢過多, en: Too many running threads, alerts: [MariaDBHighThreadsRunning, MariaDBSystemBottleneck]}
       - {id: slow-queries, class: performance, zh: 慢查詢, en: Slow queries, alerts: [MariaDBHighSlowQueries]}
-      - {id: log-waits, class: performance, zh: InnoDB 等待 log buffer, en: InnoDB log waits, planned: "mysql_global_status_innodb_log_waits"}
-      - {id: history-list, class: performance, zh: InnoDB history list 過長, en: InnoDB history list too long, planned: "mysql_global_status_innodb_history_list_length"}
+      - {id: log-waits, class: performance, zh: InnoDB 等待 log buffer, en: InnoDB log waits, alerts: [MariaDBHighInnoDBLogWaits]}
+      - {id: history-list, class: performance, zh: InnoDB history list 過長, en: InnoDB history list too long, alerts: [MariaDBHighHistoryListLength]}
       - {id: restart, class: errors, zh: 剛重啟過, en: Recently restarted, alerts: [MariaDBRecentRestart]}
       - id: force-recovery
         class: errors
@@ -71,14 +71,14 @@ packs:
   postgresql:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [PostgreSQLDown]}
-      - {id: role-changed, class: availability, zh: 主從角色改變, en: Replication role changed, planned: "pg_replication_is_replica"}
-      - {id: xid-wraparound, class: availability, zh: 交易 ID 即將用完（用完後拒絕寫入）, en: Transaction IDs running out (writes stop at the end), planned: "pg_database_wraparound_age_datfrozenxid"}
+      - {id: role-changed, class: availability, zh: 主從角色改變, en: Replication role changed, alerts: [PostgreSQLRoleChanged]}
+      - {id: xid-wraparound, class: availability, zh: 交易 ID 即將用完（用完後拒絕寫入）, en: Transaction IDs running out (writes stop at the end), alerts: [PostgreSQLXIDWraparound, PostgreSQLXIDWraparoundCritical]}
       - {id: connections, class: capacity, zh: 連線數接近上限, en: Connections near the limit, alerts: [PostgreSQLHighConnections]}
-      - {id: replication-slot, class: capacity, zh: 沒人用的 replication slot 讓 WAL 一直堆積, en: An unused replication slot keeps WAL piling up, planned: "pg_replication_slots_active"}
-      - {id: locks, class: capacity, zh: 鎖的數量接近上限, en: Locks near the limit, planned: "pg_locks_count, pg_settings_max_locks_per_transaction"}
+      - {id: replication-slot, class: capacity, zh: 沒人用的 replication slot 讓 WAL 一直堆積, en: An unused replication slot keeps WAL piling up, alerts: [PostgreSQLUnusedReplicationSlot]}
+      - {id: locks, class: capacity, zh: 鎖的數量接近上限, en: Locks near the limit, alerts: [PostgreSQLHighLockUsage]}
       - {id: replication-lag, class: data-safety, zh: 複寫落後, en: Replication lag, alerts: [PostgreSQLHighReplicationLag]}
-      - {id: replication-stopped, class: data-safety, zh: 複本與主節點斷線（落後量會讀成 0）, en: Standby lost its primary (its lag then reads 0), planned: "pg_stat_replication_pg_wal_lsn_diff"}
-      - {id: long-transaction, class: performance, zh: 交易開著太久, en: Long-running transaction, planned: "pg_stat_activity_max_tx_duration"}
+      - {id: replication-stopped, class: data-safety, zh: 複本與同叢集的主節點斷線（落後量會讀成 0）, en: Standby lost its primary in the same cluster (its lag then reads 0), alerts: [PostgreSQLStandbyDisconnected]}
+      - {id: long-transaction, class: performance, zh: 交易開著太久, en: Long-running transaction, alerts: [PostgreSQLLongRunningTransaction]}
       - id: slow-queries
         class: performance
         zh: 慢查詢
@@ -111,13 +111,17 @@ packs:
   redis:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [RedisDown]}
-      - {id: master-count, class: availability, zh: 沒有主節點或有多個主節點, en: No master or several masters, planned: "redis_instance_info{role=\"master\"}"}
-      - {id: cluster-state, class: availability, zh: Redis Cluster 狀態不正常, en: Redis Cluster state not ok, planned: "redis_cluster_state, redis_cluster_slots_fail"}
+      - id: master-count
+        class: availability
+        zh: 同時有多個主節點
+        en: Several masters at once
+        deferred: {zh: 一個租戶可以有好幾套獨立的 Redis，指標分不出這和腦裂的差別, en: "a tenant may run several independent Redis servers, and the metrics cannot tell that from a split brain"}
+      - {id: cluster-state, class: availability, zh: Redis Cluster 狀態不正常, en: Redis Cluster state not ok, alerts: [RedisClusterNotOk, RedisClusterNodeNotOk]}
       - {id: memory, class: capacity, zh: 記憶體接近或到達 maxmemory, en: Memory near or at maxmemory, alerts: [RedisMemoryNearMaxmemory, RedisHighMemory, RedisOOMRejectingWrites]}
       - {id: connections, class: capacity, zh: 連線數接近上限, en: Connections near the limit, alerts: [RedisConnectionSaturation, RedisHighConnections]}
-      - {id: master-link, class: data-safety, zh: 複本與主節點斷線, en: Replica lost its master, planned: "redis_master_link_up"}
+      - {id: master-link, class: data-safety, zh: 複本與主節點斷線（包括主節點消失、沒有人接手）, en: Replica lost its master (also when nobody replaced it), alerts: [RedisMasterLinkDown]}
       - {id: replication-lag, class: data-safety, zh: 複寫落後, en: Replication lag, alerts: [RedisReplicationLag]}
-      - {id: persistence, class: data-safety, zh: RDB／AOF 太久沒寫成功, en: No successful RDB or AOF write for too long, planned: "redis_rdb_last_save_timestamp_seconds, redis_aof_last_write_status"}
+      - {id: persistence, class: data-safety, zh: RDB／AOF 寫入失敗, en: RDB or AOF writes fail, alerts: [RedisPersistenceFailing, RedisAOFRewriteFailing]}
       - {id: rejected-connections, class: errors, zh: 連線被拒, en: Rejected connections, alerts: [RedisRejectedConnections]}
     extra: [RedisHighKeyEvictions, RedisLowHitRatio]
 
@@ -125,11 +129,11 @@ packs:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [MongoDBDown, MongoDBClusterDown]}
       - {id: no-primary, class: availability, zh: replica set 沒有 primary, en: Replica set has no primary, alerts: [MongoDBNoPrimary]}
-      - {id: member-unhealthy, class: availability, zh: replica set 成員不健康, en: Replica set member unhealthy, planned: "mongodb_rs_members_health"}
-      - {id: primary-changed, class: availability, zh: primary 換人, en: Primary changed, planned: "mongodb_rs_myState"}
+      - {id: member-unhealthy, class: availability, zh: replica set 成員不健康, en: Replica set member unhealthy, alerts: [MongoDBMemberUnhealthy]}
+      - {id: primary-changed, class: availability, zh: primary 換人, en: Primary changed, alerts: [MongoDBElection]}
       - {id: connections, class: capacity, zh: 連線數接近上限, en: Connections near the limit, alerts: [MongoDBConnectionSaturation, MongoDBHighConnections]}
       - {id: replication-lag, class: data-safety, zh: 複寫落後, en: Replication lag, alerts: [MongoDBReplicationLag]}
-      - {id: oplog-window, class: data-safety, zh: oplog 保留時間不足以讓落後的成員追上, en: Oplog window too short for a lagging member to catch up, planned: "mongodb_mongod_replset_oplog_head_timestamp, mongodb_mongod_replset_oplog_tail_timestamp"}
+      - {id: oplog-window, class: data-safety, zh: oplog 保留時間不足以讓落後的成員追上, en: Oplog window too short for a lagging member to catch up, alerts: [MongoDBOplogWindowShort]}
       - id: cursors
         class: performance
         zh: 開著的 cursor 或逾時的 cursor 過多
@@ -140,13 +144,13 @@ packs:
         zh: WiredTiger 讀寫 ticket 用完
         en: WiredTiger read or write tickets exhausted
         deferred: {zh: MongoDB 7.0 起 ticket 數會自動調整，固定門檻會誤報, en: MongoDB 7.0 and later size the tickets dynamically; a fixed threshold misfires}
-    extra: [MongoDBHighOperations, MongoDBHighPageFaults]
+    extra: [MongoDBHighOperations]
 
   elasticsearch:
     modes:
-      - {id: down, class: availability, zh: 服務連不上, en: Cluster unreachable, planned: "elasticsearch_scrape_success{collector=\"cluster-info\"}"}
+      - {id: down, class: availability, zh: 服務連不上, en: Cluster unreachable, alerts: [ElasticsearchDown, ElasticsearchAllDown]}
       - {id: red, class: availability, zh: 叢集狀態 red, en: Cluster status red, alerts: [ElasticsearchClusterRed]}
-      - {id: data-nodes, class: availability, zh: data node 少於期望, en: Fewer data nodes than expected, planned: "elasticsearch_cluster_health_number_of_data_nodes"}
+      - {id: data-nodes, class: availability, zh: data node 比一到兩小時前的平均少（一直缺席約兩小時後不再告警；開始監控前就缺席的看不到）, en: Fewer data nodes than on average one to two hours ago (ends about two hours into a lasting loss; a node missing since before monitoring began is not seen), alerts: [ElasticsearchDataNodeLost]}
       - {id: heap, class: capacity, zh: heap 使用率高, en: High heap usage, alerts: [ElasticsearchHighHeapUsage]}
       - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, alerts: [ElasticsearchHighDiskUsage]}
       - {id: replicas, class: data-safety, zh: 複本分片未配置（叢集狀態 yellow）, en: Replica shards unassigned (cluster status yellow), alerts: [ElasticsearchClusterYellow, ElasticsearchUnassignedShards]}
@@ -157,8 +161,8 @@ packs:
         en: High indexing latency
         deferred: {zh: 正常值隨文件大小差很多，沒有可攜的門檻, en: the normal value depends on document size; no portable threshold}
       - {id: pending-tasks, class: performance, zh: 叢集任務堆積, en: Cluster tasks pile up, alerts: [ElasticsearchPendingTasks]}
-      - {id: thread-pool, class: errors, zh: thread pool 拒絕請求, en: Thread pool rejections, planned: "elasticsearch_thread_pool_rejected_count"}
-      - {id: circuit-breaker, class: errors, zh: circuit breaker 跳開, en: Circuit breaker tripped, planned: "elasticsearch_breakers_tripped"}
+      - {id: thread-pool, class: errors, zh: thread pool 拒絕請求, en: Thread pool rejections, alerts: [ElasticsearchThreadPoolRejections]}
+      - {id: circuit-breaker, class: errors, zh: circuit breaker 跳開, en: Circuit breaker tripped, alerts: [ElasticsearchCircuitBreakerTripped]}
 
   oracle:
     modes:
@@ -197,21 +201,21 @@ packs:
   clickhouse:
     modes:
       - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [TenantExporterAbsent, TenantExporterReplicaDown]}
-      - {id: readonly-replica, class: availability, zh: 複本變成唯讀, en: Replica is read-only, planned: "ClickHouseMetrics_ReadonlyReplica"}
-      - {id: keeper, class: availability, zh: 與 Keeper／ZooKeeper 斷線, en: Keeper or ZooKeeper session lost, planned: "ClickHouseMetrics_ZooKeeperSession"}
-      - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, planned: "ClickHouseAsyncMetrics_DiskAvailable_default"}
+      - {id: readonly-replica, class: availability, zh: 複本變成唯讀, en: Replica is read-only, alerts: [ClickHouseReadonlyReplica]}
+      - {id: keeper, class: availability, zh: 與 Keeper／ZooKeeper 斷線, en: Keeper or ZooKeeper session lost, alerts: [ClickHouseKeeperErrors]}
+      - {id: disk, class: capacity, zh: 磁碟空間不足（只看名為 default 的磁碟）, en: Low disk space (only the disk named default), alerts: [ClickHouseHighDiskUsage]}
       - {id: connections, class: capacity, zh: 連線數過高, en: Too many connections, alerts: [ClickHouseHighConnections, ClickHouseRejectedConnections]}
       - {id: parts, class: capacity, zh: 分割區的 part 過多, en: Too many parts in a partition, alerts: [ClickHouseHighPartCount]}
       - {id: replication-lag, class: data-safety, zh: 複寫佇列堆積, en: Replication queue backlog, alerts: [ClickHouseReplicationLag]}
-      - {id: data-loss, class: data-safety, zh: 複寫資料遺失, en: Replicated data loss, planned: "ClickHouseProfileEvents_ReplicatedDataLoss"}
-      - {id: delayed-inserts, class: performance, zh: 寫入被延遲, en: Inserts delayed, planned: "ClickHouseProfileEvents_DelayedInserts"}
+      - {id: data-loss, class: data-safety, zh: 複寫資料遺失, en: Replicated data loss, alerts: [ClickHouseReplicatedDataLoss]}
+      - {id: delayed-inserts, class: performance, zh: 寫入被延遲, en: Inserts delayed, alerts: [ClickHouseDelayedInserts]}
       - {id: rejected-inserts, class: errors, zh: 寫入被拒, en: Inserts rejected, alerts: [ClickHouseRejectedInserts]}
     extra: [ClickHouseHighQueryRate, ClickHouseHighFailedQueryRate]
 
   kafka:
     modes:
       - {id: brokers, class: availability, zh: broker 少於期望, en: Fewer brokers than expected, alerts: [KafkaLowBrokerCount]}
-      - {id: offline-partitions, class: availability, zh: partition 沒有 leader, en: Partitions without a leader, planned: "kafka_topic_partitions, kafka_topic_partition_leader"}
+      - {id: offline-partitions, class: availability, zh: partition 沒有 leader, en: Partitions without a leader, alerts: [KafkaOfflinePartitions]}
       - id: controller
         class: availability
         zh: 沒有作用中的 controller
@@ -219,15 +223,15 @@ packs:
         deferred: {zh: 指標要從 broker 的 JMX 取得，本 pack 的 exporter 沒有, en: the metrics come from the broker's JMX; this pack's exporter has none}
       - {id: under-replicated, class: data-safety, zh: 同步複本不足, en: Too few in-sync replicas, alerts: [KafkaUnderReplicatedPartitions]}
       - {id: consumer-lag, class: performance, zh: 消費落後, en: Consumer lag, alerts: [KafkaHighConsumerLag]}
-      - {id: lag-growing, class: performance, zh: 消費落後持續增加, en: Consumer lag keeps growing, planned: "kafka_consumergroup_lag_sum"}
+      - {id: lag-growing, class: performance, zh: 消費落後持續增加, en: Consumer lag keeps growing, alerts: [KafkaConsumerLagGrowing]}
 
   rabbitmq:
     modes:
       - {id: down, class: availability, zh: 節點連不上, en: Node down, alerts: [TenantExporterAbsent, TenantExporterReplicaDown]}
-      - {id: partition, class: availability, zh: 叢集網路分裂, en: Cluster network partition, planned: "erlang_vm_dist_node_state"}
+      - {id: partition, class: availability, zh: 叢集網路分裂, en: Cluster network partition, alerts: [RabbitMQPeerUnreachable]}
       - {id: memory, class: capacity, zh: 記憶體接近上限, en: Memory near the limit, alerts: [RabbitMQHighMemory, RabbitMQMemoryAlarm]}
       - {id: disk, class: capacity, zh: 磁碟空間不足, en: Low disk space, alerts: [RabbitMQDiskAlarm]}
-      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限, en: File descriptors near the limit, planned: "rabbitmq_process_open_fds"}
+      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限, en: File descriptors near the limit, alerts: [RabbitMQFileDescriptorsNearLimit]}
       - {id: connections, class: capacity, zh: 連線數過高, en: Too many connections, alerts: [RabbitMQHighConnections]}
       - {id: queue-depth, class: capacity, zh: 佇列堆積, en: Queue backlog, alerts: [RabbitMQHighQueueDepth]}
       - {id: unacked, class: performance, zh: 未確認訊息過多, en: Too many unacknowledged messages, alerts: [RabbitMQHighUnackedMessages]}
@@ -241,10 +245,10 @@ packs:
   jvm:
     modes:
       - {id: down, class: availability, zh: 應用連不上, en: Application down, alerts: [TenantExporterAbsent, TenantExporterReplicaDown]}
-      - {id: deadlock, class: availability, zh: 執行緒死結, en: Threads deadlocked, planned: "jvm_threads_deadlocked"}
+      - {id: deadlock, class: availability, zh: 執行緒死結（Micrometer 要註冊 JvmThreadDeadlockMetrics）, en: Threads deadlocked (Micrometer needs JvmThreadDeadlockMetrics registered), alerts: [JVMThreadsDeadlocked]}
       - {id: heap, class: capacity, zh: heap 使用率高, en: High heap usage, alerts: [JVMMemoryPressure]}
-      - {id: non-heap, class: capacity, zh: non-heap／metaspace 使用率高, en: High non-heap or metaspace usage, planned: "jvm_memory_used_bytes{area=\"nonheap\"}"}
-      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限, en: File descriptors near the limit, planned: "process_open_fds, process_files_open_files"}
+      - {id: non-heap, class: capacity, zh: non-heap／metaspace 使用率高, en: High non-heap or metaspace usage, alerts: [JVMNonHeapNearLimit]}
+      - {id: file-descriptors, class: capacity, zh: 檔案描述元接近上限（Micrometer 要註冊 FileDescriptorMetrics）, en: File descriptors near the limit (Micrometer needs FileDescriptorMetrics registered), alerts: [JVMFileDescriptorsNearLimit]}
       - {id: threads, class: capacity, zh: 執行緒數過高, en: Too many threads, alerts: [JVMThreadPoolExhaustion]}
       - {id: gc, class: performance, zh: GC 佔用時間高, en: Too much time in GC, alerts: [JVMHighGCPause]}
       - id: blocked-threads
@@ -255,7 +259,7 @@ packs:
 
   nginx:
     modes:
-      - {id: down, class: availability, zh: 服務連不上, en: Server down, planned: "nginx_up"}
+      - {id: down, class: availability, zh: 服務連不上, en: Server down, alerts: [NginxDown, NginxAllDown]}
       - {id: connections, class: capacity, zh: 連線數過高, en: Too many connections, alerts: [NginxHighConnections, NginxConnectionBacklog]}
       - id: http-errors
         class: errors
@@ -269,19 +273,19 @@ packs:
     modes:
       - {id: crash-loop, class: availability, zh: 容器反覆重啟, en: Container crash loop, alerts: [ContainerCrashLoop]}
       - {id: image-pull, class: availability, zh: 映像拉不下來, en: Image pull failure, alerts: [ContainerImagePullFailure]}
-      - {id: container-waiting, class: availability, zh: 容器卡在等待（設定錯誤等其他原因）, en: Container stuck waiting for another reason, planned: "kube_pod_container_status_waiting_reason"}
-      - {id: pod-not-ready, class: availability, zh: Pod 長時間未就緒, en: Pod not ready for long, planned: "kube_pod_status_ready"}
+      - {id: container-waiting, class: availability, zh: 容器卡在等待（設定錯誤等其他原因）, en: Container stuck waiting for another reason, alerts: [ContainerStuckWaiting]}
+      - {id: pod-not-ready, class: availability, zh: Pod 長時間未就緒, en: Pod not ready for long, alerts: [PodNotReady]}
       - {id: replicas, class: availability, zh: 多副本工作負載的就緒副本少於期望, en: Multi-replica workload short of ready replicas, alerts: [TenantHAReplicasDegraded]}
-      - {id: single-replica, class: availability, zh: 單副本工作負載沒有就緒，或 Pod 建不出來, en: Single-replica workload not ready or pods never created, planned: "kube_deployment_status_replicas_unavailable, kube_statefulset_replicas"}
-      - {id: rollout, class: availability, zh: 更新卡住, en: Rollout stuck, planned: "kube_deployment_status_condition"}
+      - {id: single-replica, class: availability, zh: 單副本工作負載沒有就緒，或 Pod 建不出來, en: Single-replica workload not ready or pods never created, alerts: [PodNotReady, WorkloadRolloutStuck]}
+      - {id: rollout, class: availability, zh: 更新卡住, en: Rollout stuck, alerts: [WorkloadRolloutStuck]}
       - {id: node, class: availability, zh: 租戶 Pod 所在的節點失聯, en: The node running the tenant's pods is down, alerts: [NodeNotReady, NodeReadinessFlapping]}
-      - {id: pvc-pending, class: availability, zh: PVC 一直是 Pending, en: PVC stays pending, planned: "kube_persistentvolumeclaim_status_phase"}
+      - {id: pvc-pending, class: availability, zh: PVC 一直是 Pending, en: PVC stays pending, alerts: [PersistentVolumeClaimPending]}
       - {id: cpu, class: capacity, zh: CPU 接近上限或被節流, en: CPU near the limit or throttled, alerts: [PodContainerHighCPU, PodContainerCPUThrottled]}
       - {id: memory, class: capacity, zh: 記憶體接近上限或 OOM, en: Memory near the limit or OOM-killed, alerts: [PodContainerHighMemory, ContainerOOMKilled]}
-      - {id: volume, class: capacity, zh: 磁碟區空間或 inode 不足, en: Volume space or inodes nearly full, planned: "kubelet_volume_stats_available_bytes, kubelet_volume_stats_inodes_free"}
-      - {id: quota, class: capacity, zh: ResourceQuota 用完, en: ResourceQuota used up, planned: "kube_resourcequota"}
-      - {id: hpa, class: capacity, zh: HPA 停在副本上限, en: HPA at its maximum, planned: "kube_horizontalpodautoscaler_status_current_replicas"}
-      - {id: job-failed, class: errors, zh: Job 失敗, en: Job failed, planned: "kube_job_failed"}
+      - {id: volume, class: capacity, zh: 磁碟區空間或 inode 不足, en: Volume space or inodes nearly full, alerts: [PersistentVolumeFilling, PersistentVolumeFillingCritical]}
+      - {id: quota, class: capacity, zh: ResourceQuota 用完, en: ResourceQuota used up, alerts: [ResourceQuotaNearLimit]}
+      - {id: hpa, class: capacity, zh: HPA 停在副本上限, en: HPA at its maximum, alerts: [HorizontalAutoscalerAtMax]}
+      - {id: job-failed, class: errors, zh: Job 失敗, en: Job failed, alerts: [TenantJobFailed]}
       - id: job-slow
         class: performance
         zh: Job 跑太久
@@ -295,9 +299,8 @@ packs:
     extra: [KubernetesTenantScopeMissing, VersionAwareThresholdInert, ContainerMetricsMissing, PodStateMetricsMissing, CustomRecipeDiskInert]
 
   blackbox:
-    label: {zh: 端點探測（尚無規則包）, en: Endpoint probes (no rule pack yet)}
     modes:
-      - {id: probe-failed, class: availability, zh: 探測失敗, en: Probe failed, planned: "probe_success"}
-      - {id: http-status, class: availability, zh: HTTP 狀態碼不正常, en: Bad HTTP status, planned: "probe_http_status_code"}
-      - {id: tls-expiry, class: availability, zh: TLS 憑證即將到期, en: TLS certificate about to expire, planned: "probe_ssl_earliest_cert_expiry"}
-      - {id: slow-probe, class: performance, zh: 探測回應慢, en: Slow probe, planned: "probe_duration_seconds"}
+      - {id: probe-failed, class: availability, zh: 探測失敗（連不上、逾時、憑證驗不過）, en: "Probe failed (no connection, timeout, certificate not verified)", alerts: [BlackboxProbeFailed]}
+      - {id: http-status, class: availability, zh: HTTP 狀態碼不正常, en: Bad HTTP status, alerts: [BlackboxProbeFailed]}
+      - {id: tls-expiry, class: availability, zh: TLS 憑證即將到期, en: TLS certificate about to expire, alerts: [BlackboxCertExpirySoon, BlackboxCertExpiryCritical]}
+      - {id: slow-probe, class: performance, zh: 探測回應慢, en: Slow probe, alerts: [BlackboxSlowProbe, BlackboxSlowProbeCritical]}

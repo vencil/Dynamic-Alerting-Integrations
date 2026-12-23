@@ -74,7 +74,7 @@ func batchTexts(conf, rel string) [][]byte {
 // (and the base tree alone), batch file mode's stdout is byte for byte the
 // concatenation of file mode's stdout for each item, and their exit codes
 // agree — the identity the generator container's one-call cache fill rests
-// on (ADR-036 §3): an entry it stores is what the per-file fill stored.
+// on (ADR-203 §3): an entry it stores is what the per-file fill stored.
 func TestParseTreeBatch_IsFileModeLineForLine(t *testing.T) {
 	c := loadFixtureCatalog(t)
 	rows := append([]catalogRow{{ID: "base-only", Base: true}}, c.Rows...)

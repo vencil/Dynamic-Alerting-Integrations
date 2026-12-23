@@ -42,7 +42,7 @@ from typing import Dict, List, Set
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # scripts/tools
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-# ADR-036 §12 (#3206): every manifest is read the way kubectl reads it.
+# ADR-203 §12 (#3206): every manifest is read the way kubectl reads it.
 import _lib_consumer_read  # noqa: E402
 import _lib_pack_catalog  # noqa: E402  (which packs are required)
 
@@ -53,7 +53,7 @@ RULES_VOLUME_NAME = "rules"
 # `configmap-rules-custom-*.yaml` are tenant/customer-managed packs (the compiled
 # custom-alerts pack, a customer's own), NOT platform gold-standard packs — the
 # deployment projected volume is a hand-maintained list of platform packs only;
-# custom packs are mounted/applied by the customer or compiled dynamically (ADR-008).
+# custom packs are mounted/applied by the customer or compiled dynamically (ADR-403).
 # migrate-rule's migrated rules are not a ConfigMap of this tree at all: the
 # customer's own Prometheus loads them (#4226). They are out of scope for the
 # "platform forgot to mount a new gold-standard pack" guard this lint enforces.

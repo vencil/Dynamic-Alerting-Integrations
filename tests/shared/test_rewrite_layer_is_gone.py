@@ -1,7 +1,7 @@
 """The PyYAML rewrite layer is gone, and so is the yaml.v3-imitating loader
-— an AST gate (ADR-036 §7 steps 11 and 13, #3206).
+— an AST gate (ADR-203 §7 steps 11 and 13, #3206).
 
-ADR-036 makes Go the only parser and the only writer of conf.d: a tool reads
+ADR-203 makes Go the only parser and the only writer of conf.d: a tool reads
 it from `da-guard parse-tree` (`_lib_parse_tree`) and writes it through
 `da-guard write` (`_lib_confedit`). Step 10 moved the last conf.d writer to
 `da-guard write`; step 11 deleted what the writers had read and dumped with:
@@ -28,7 +28,7 @@ Two checks, by name:
    `_lib_io`'s exporter-key readers) is gone the same way: no Python file in
    the repo defines one of its names, no file under `scripts/` or `tests/`
    uses one, and nothing imports `_lib_yaml_keys`. Step 12 moved its last
-   readers to their consumers' reading (ADR-036 §12); step 13 deleted it
+   readers to their consumers' reading (ADR-203 §12); step 13 deleted it
    with the migration audit, its last user, and moved the tests that read
    back what a tool wrote to the exporter's reading (`tests/_exporter_reading.py`).
    A test that needs "what the exporter reads" asks `da-guard parse-tree`;
@@ -146,7 +146,7 @@ def test_no_file_defines_the_rewrite_layer() -> None:
     found = {f"{p.relative_to(REPO).as_posix()}:{n}"
              for p in _repo_python() for n in defines(_read(p), REWRITE_LAYER)}
     assert not found, ("the deleted PyYAML rewrite layer is defined again "
-                       "(ADR-036 step 11):\n" + "".join(f"  {k}\n" for k in sorted(found)))
+                       "(ADR-203 step 11):\n" + "".join(f"  {k}\n" for k in sorted(found)))
 
 
 def _scripts_and_tests() -> "list[pathlib.Path]":
@@ -167,7 +167,7 @@ def test_nothing_in_scripts_or_tests_uses_the_rewrite_layer() -> None:
 
 
 _LOADER_FIX = ("YAML a Go program consumes is read through that consumer's reading "
-               "(conf.d: `da-guard parse-tree`, `_lib_parse_tree`; ADR-036 §12); a test "
+               "(conf.d: `da-guard parse-tree`, `_lib_parse_tree`; ADR-203 §12); a test "
                "that checks what the exporter reads asks parse-tree (`tests/_exporter_reading.py`).")
 
 
@@ -176,7 +176,7 @@ def test_no_file_defines_the_loader() -> None:
     found = {f"{p.relative_to(REPO).as_posix()}:{n}"
              for p in _repo_python() for n in defines(_read(p), LOADER)}
     assert not found, ("the deleted yaml.v3-imitating loader is defined again "
-                       "(ADR-036 step 13):\n" + "".join(f"  {k}\n" for k in sorted(found))
+                       "(ADR-203 step 13):\n" + "".join(f"  {k}\n" for k in sorted(found))
                        + _LOADER_FIX)
 
 
@@ -267,7 +267,7 @@ def test_no_infra_file_names_a_deleted_script() -> None:
     found = [f"{p.relative_to(REPO).as_posix()}:{n}: {hit}"
              for p in files for n, hit in deleted_names_in(p.read_text(encoding="utf-8"))]
     assert not found, ("a hook, workflow, Makefile, Dockerfile or build.sh still names a "
-                       "file deleted in ADR-036 step 13:\n" + "".join(f"  {k}\n" for k in found))
+                       "file deleted in ADR-203 step 13:\n" + "".join(f"  {k}\n" for k in found))
 
 
 @pytest.mark.parametrize("text, want", [

@@ -1,6 +1,6 @@
 """test_generator_container.py — tenant-api chart's generator container (#2902, #2903)
 
-ADR-036 §3/§5: the chart runs a da-tools sidecar, `da-tools generator-service`,
+ADR-203 §3/§5: the chart runs a da-tools sidecar, `da-tools generator-service`,
 which tenant-api asks before every content-changing write. Since #2903 it is
 REQUIRED — the `enabled` switch is gone. Its trust boundary and its
 correctness both live in the chart, so the chart is what these tests pin:
@@ -135,11 +135,11 @@ def test_values_required_with_explicit_pin() -> None:
     values = yaml.safe_load((_CHART / "values.yaml").read_text(encoding="utf-8"))
     gen = values["generator"]
     assert "enabled" not in gen
-    assert "policy" not in values, "policy.unavailableOpen is removed (#2903, ADR-036 §5)"
+    assert "policy" not in values, "policy.unavailableOpen is removed (#2903, ADR-203 §5)"
     assert gen["image"]["repository"] == "ghcr.io/vencil/da-tools"
     assert re.fullmatch(r"v\d+\.\d+\.\d+", gen["image"]["tag"])
     assert gen["resources"]["requests"] == gen["resources"]["limits"] == {
-        "cpu": "1", "memory": "512Mi"}  # ADR-036 §3
+        "cpu": "1", "memory": "512Mi"}  # ADR-203 §3
 
 
 @_needs_helm
@@ -182,7 +182,7 @@ def _effective_uid(pod: dict, container: dict):
 
 @_needs_helm
 def test_generator_and_tenant_api_share_one_uid() -> None:
-    """ADR-036 §3: git refuses a repository another uid owns. The effective uid
+    """ADR-203 §3: git refuses a repository another uid owns. The effective uid
     counts a container-level runAsUser over the pod's."""
     pod = _pod(_render(*_ON))
     ta, gen = _container(pod, "tenant-api"), _container(pod, "generator")

@@ -9,7 +9,7 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/confedit"
 )
 
-// The SPIKE GATE (ADR-024 §3): prove yaml.v3 yaml.Node surgery can replace
+// The SPIKE GATE (ADR-105 §3): prove yaml.v3 yaml.Node surgery can replace
 // `_custom_alerts` while preserving the rest of a human-authored tenant.yaml —
 // crucially its COMMENTS. If this can't hold, Path A (AST on the shared file)
 // is not viable and we escalate to Path B (separate machine-owned storage).
@@ -262,7 +262,7 @@ func TestStringTypedFieldViolations(t *testing.T) {
 		{"only the offending recipe flagged, with its index", []map[string]any{
 			{"recipe": "p99_latency", "name": "fine", "quantile": "0.95"},
 			{"recipe": "p99_latency", "name": "oops", "quantile": float64(0.95)}}, 1},
-		// ADR-031: objective joins the string-typed contract fields — same
+		// ADR-105 §11: objective joins the string-typed contract fields — same
 		// #1017 class (its text is parsed independently by Go + Python).
 		{"string objective passes", []map[string]any{
 			{"recipe": "slo_burn_rate", "name": "ok", "objective": "99.9"}}, 0},

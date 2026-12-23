@@ -3,7 +3,9 @@
 `check_exporter_capture.py` 的邏輯測試用的 `/metrics` 抓取結果（`tests/lint/test_check_exporter_capture.py`）。
 
 - PostgreSQL 的來源：postgres_exporter v0.21.1 的上游 release binary（`postgres_exporter-0.21.1.linux-amd64.tar.gz`，sha256 與上游 `sha256sums.txt` 相符）對本機 PostgreSQL 16.15 的一組 streaming replication（primary＋hot standby），以只持有 `pg_monitor` 的 `monitor` 使用者連線。
-- `postgresql.<state>.prom`：帶 registry 宣告的旗標（`--collector.postmaster`）。
+- `postgresql.<state>.prom`：帶 registry 宣告的旗標（`--collector.postmaster --collector.database_wraparound`）。
+- 2026-12-22 為新告警（#5089）在 PostgreSQL、MariaDB、Redis、MongoDB 的夾具補的 family（鎖、replication slot、交易 ID、`mysql_global_status_wsrep_ready`、`redis_aof_*`、`mongodb_rs_term` 等），以及整份 `redis.cluster.prom`，取自本機 docker 以 `exporter_capture_runtime.sh <pack>` 跑 registry 釘住的映像的抓取（與 CI 同一條路徑），補的行沒有改；原有的行沒有重抓。`postgresql.<state>.no-flags.prom` 補的是同一份抓取扣掉 `pg_database_wraparound_*`。`redis.cluster.prom` 是一個服務全部 slot 的單節點 Redis Cluster。
+- 2026-12-22 為新告警（#5089）在 Elasticsearch、ClickHouse、Kafka、RabbitMQ、JVM 的夾具補的 family（`elasticsearch_scrape_success`、`ClickHouseMetrics_ReadonlyReplica`、`kafka_topic_partition_leader`、`rabbitmq_process_open_fds`、`jvm_threads_deadlocked` 等）取自同一條路徑；`kafka_topic_*` 只留 `capture-probe` 的序列。`rabbitmq.serving.no-config.prom` 補的是同一份抓取：這三個 family 本來就不分佇列。Micrometer 的 JvmThreadDeadlock／FileDescriptor binder 是這次才加進抓取程式的。
 - `postgresql.<state>.no-flags.prom`：同一支 exporter 不帶任何旗標。
 - 只留 pack 讀的 family，加上 `pg_replication_*` 與 `postgres_exporter_build_info`；其餘行刪掉了，留下的行沒有改。
 - `elasticsearch.serving.prom`：elasticsearch_exporter v1.11.0 的上游 release binary（`elasticsearch_exporter-1.11.0.linux-amd64.tar.gz`，sha256 與上游 `sha256sums.txt` 相符），不帶任何旗標，對本機 Elasticsearch 8.19.23 官方 tarball（sha512 與上游相符）的單節點叢集（security 關閉、狀態 green、有一個 index 並做過一次搜尋）。只留 pack 讀的 family 與 `elasticsearch_exporter_build_info`。
@@ -16,6 +18,7 @@
 - `rabbitmq.serving.no-config.prom`：同一映像、同一份 definitions，**不帶** registry 的 `config:`（`prometheus.return_per_object_metrics`）的抓取，只留與上一份相同的 family：佇列類 family 只剩不帶 `queue` 的節點合計。
 - `mongodb.<state>.prom`：2026-12-02 在本機 docker 以 `exporter_capture_runtime.sh mongodb` 跑 registry 釘住的 `percona/mongodb_exporter:0.54.0` 與 `mongo:9.0.8` 的抓取（與 CI 同一條路徑）：兩成員 replica set，primary 寫入一筆 `w:2`，exporter 以 `directConnection` 接其中一個成員。只留 pack 讀的 family、presence、狀態識別值（`mongodb_rs_myState`）與 `mongodb_version_info`，留下的行沒有改。
 - `mongodb.<state>.no-compat.prom`：同一條路徑、registry 的旗標拿掉 `--compatible-mode` 的抓取，只留與上一份相同的 family：pack 讀的較舊名稱全部不存在。
+- `blackbox.serving.prom`：2026-12-23 在本機 docker 以 `exporter_capture_runtime.sh blackbox` 跑 registry 釘住的 `prom/blackbox-exporter:v0.30.0@sha256:a4b19cef…` 的抓取（與 CI 同一條路徑：抓 `/probe`，不是 `/metrics`），對象是開了 HTTPS、憑證自簽的 `nginx:1.30.6`。探測模組不驗證憑證，所以 `probe_ssl_last_chain_expiry_timestamp_seconds` 是 1970 年以前的值。只留 pack 讀的 family，留下的行沒有改。
 
 - `jvm.client_java.serving.prom`、`jvm.micrometer.serving.prom`：2026-12-02 在本機 docker 以 `exporter_capture_runtime.sh jvm` 跑 registry 釘住的 `eclipse-temurin:25.0.5.1_2-jdk@sha256:eb239215…`，classpath 是 registry `jars:` 列的 jar（下載後比對 registry 的 sha256），程式是 `scripts/ops/exporter_capture/jvm/` 的兩支（G1、`-XX:+ExplicitGCInvokesConcurrent`，邊產生垃圾邊 `System.gc()`）：前者 prometheus/client_java 1.10.0 的 `JvmMetrics`，後者 Micrometer 1.17.2 的 JvmMemory／JvmGc／JvmThread binder。只留 pack 讀的 family 與 presence，留下的行沒有改。
-除了 `rabbitmq.*`、`mongodb.*`、`jvm.*`，這不是 registry 釘住的映像的輸出：映像只有 CI 的 `Exporter Capture` 會跑（`scripts/ops/exporter_capture_runtime.sh --all`，逐一跑每個 pack）。這裡的檔案只用來在沒有 docker 的地方測檢查器本身，exporter 升版時不必跟著重抓，除非測試因此轉紅。
+除了 `rabbitmq.*`、`mongodb.*`、`blackbox.*`、`jvm.*`，這不是 registry 釘住的映像的輸出：映像只有 CI 的 `Exporter Capture` 會跑（`scripts/ops/exporter_capture_runtime.sh --all`，逐一跑每個 pack）。這裡的檔案只用來在沒有 docker 的地方測檢查器本身，exporter 升版時不必跟著重抓，除非測試因此轉紅。

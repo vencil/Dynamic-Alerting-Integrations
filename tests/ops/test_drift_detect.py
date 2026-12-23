@@ -700,7 +700,7 @@ class TestManifestAcceptsBothSpellings:
 
 
 class TestTheWholeTreeIsCompared:
-    """ADR-016 allows a conf.d in sub-directories and the exporter walks it
+    """ADR-200 allows a conf.d in sub-directories and the exporter walks it
     recursively, so the manifest is the whole tree, keyed by the path
     relative to the directory. Before, only the top level was hashed: two
     trees differing only below the root compared equal ("no drift"), and

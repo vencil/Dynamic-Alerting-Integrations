@@ -25,7 +25,7 @@ lang: zh
 |---|---|---|
 | **成本** | 規則 5,000 → 237（約 95% 縮減）；Prometheus 記憶體約 4× 下降 | [性能基準](../benchmarks.md) |
 | **速度** | 新租戶導入 1–3 天 → 分鐘級；變更秒級生效 | [性能基準](../benchmarks.md) |
-| **去瓶頸** | 租戶自助定義自己的告警（免 PromQL），平台團隊退出日常告警迴路 | [Tenant 指南](for-tenants.md) · [ADR-024](../adr/024-version-aware-threshold-via-dimensional-label.md) |
+| **去瓶頸** | 租戶自助定義自己的告警（免 PromQL），平台團隊退出日常告警迴路 | [Tenant 指南](for-tenants.md) · [ADR-105](../adr/105-custom-alert-engine.md) |
 | **可靠** | 千租戶實證 + readiness soak（無記憶體洩漏）；端到端告警延遲在 1000→5000 租戶近乎持平 | [性能基準](../benchmarks.md) |
 | **信任** | 每條交付路徑 cosign keyless 簽 + SBOM，可離線驗（金融 / 政府 / 軍工） | [Migration Toolkit](../migration-toolkit-installation.md) |
 

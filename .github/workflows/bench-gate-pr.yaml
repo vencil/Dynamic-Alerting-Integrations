@@ -185,7 +185,7 @@ jobs:
           REGRESSION_NOTE: |
             **Informational only — this does NOT block merge.** A `perf-regression` label
             and a PR comment were applied. If the slowdown is a deliberate correctness/safety
-            trade-off, declare it in `.github/bench-accepted.toml` in this PR (ADR-039); otherwise fix the perf and push again (the
+            trade-off, declare it in `.github/bench-accepted.toml` in this PR (ADR-503); otherwise fix the perf and push again (the
             label is removed automatically once the regression clears). If it is merged
             without a declaration and the post-merge gate flags it too, that gate opens an issue.
         run: bash scripts/tools/ops/bench_render_summary.sh

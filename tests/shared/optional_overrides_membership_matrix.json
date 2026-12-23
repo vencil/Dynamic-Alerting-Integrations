@@ -1,7 +1,7 @@
 {
   "_comment": [
     "Tenant-key membership matrix (#1189 / TRK-337), asserted on the shared key",
-    "verdict (ADR-038 §11) by tests/shared/test_membership_matrix_verdict.py.",
+    "verdict (ADR-205 §11) by tests/shared/test_membership_matrix_verdict.py.",
     "",
     "It was the parity table of two hand-copies of one rule -- Go's",
     "ValidateTenantKeys and Python's validate_tenant_keys. Neither judges key",
@@ -112,7 +112,7 @@
       },
       "key": "oracle_wait_time_rate{db=\"ORCL\"}",
       "verdict": "accept",
-      "why": "every label of the key is declared for its base under `dimensions:` (ADR-038 §11, #3475)"
+      "why": "every label of the key is declared for its base under `dimensions:` (ADR-205 §11, #3475)"
     },
     {
       "name": "dimensional on a declared base, label undeclared",
@@ -150,7 +150,7 @@
       ],
       "key": "oracle_wiat_time_rate{db=\"ORCL\"}",
       "verdict": "refuse",
-      "why": "a misspelt base: the exporter serves no row for it, as for a misspelt flat key (ADR-038 §11)"
+      "why": "a misspelt base: the exporter serves no row for it, as for a misspelt flat key (ADR-205 §11)"
     },
     {
       "name": "dimensional spelling named ON the list",
@@ -159,7 +159,7 @@
       ],
       "key": "oracle_wait_time_rate{db=\"ORCL\"}",
       "verdict": "refuse",
-      "why": "the exporter serves a dimensional key only when the platform names its parsed BASE (resolveDimensionalRows, ADR-038 §11); the whole dimensional string on the list names no base"
+      "why": "the exporter serves a dimensional key only when the platform names its parsed BASE (resolveDimensionalRows, ADR-205 §11); the whole dimensional string on the list names no base"
     },
     {
       "name": "bad version label on a DECLARED base is still validated",

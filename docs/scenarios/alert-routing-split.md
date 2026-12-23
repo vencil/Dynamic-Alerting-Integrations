@@ -121,7 +121,7 @@ _routing_enforced:
 
 ### 方法 A：透過 `_metadata` 機制
 
-`_metadata` 只設 `runbook_url`、`owner`、`tier` 三個值，exporter 以 `tenant_metadata_info` 送出；告警不帶這三個 label，annotation 用固定的查詢樣板讀出（`check_leftouterjoin_enrichment.py` 的 `METADATA_ANNOTATIONS`）。`platform_summary` 裡的 `tier` 就來自這裡：
+`_metadata` 只設 `runbook_url`、`owner`、`tier` 三個值，exporter 以 `tenant_metadata_info` 送出；告警不帶這三個 label，annotation 用固定的查詢樣板讀出（`check_metadata_annotations.py` 的 `METADATA_ANNOTATIONS`）。`platform_summary` 裡的 `tier` 就來自這裡：
 
 ```yaml
 tenants:

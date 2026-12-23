@@ -9,6 +9,7 @@ package config
 // rule packs that have a presence metric, sorted. Read through
 // expected_exporters.go.
 var expectedExporterKinds = []string{
+	"blackbox",
 	"clickhouse",
 	"db2",
 	"elasticsearch",

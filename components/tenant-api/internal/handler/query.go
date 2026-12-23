@@ -86,7 +86,7 @@ func QueryValues(r *http.Request) strictquery.Values {
 }
 
 // asyncParam is ?async= of the two batch routes. PR write-back mode reads it
-// too and runs synchronously whatever it says (ADR-009), so a bad value is
+// too and runs synchronously whatever it says (ADR-301), so a bad value is
 // refused there as well.
 var asyncParam = strictquery.Bool("async").Default(false).
 	Describe("Run asynchronously: answer 202 with a task to poll (ignored in PR write-back mode, which runs synchronously).")

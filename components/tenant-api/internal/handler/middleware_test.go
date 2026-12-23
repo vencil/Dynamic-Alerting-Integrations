@@ -230,7 +230,7 @@ func TestRateLimit_DisabledWhenZero(t *testing.T) {
 func TestRateLimit_FallbackToIPWhenNoEmail(t *testing.T) {
 	t.Parallel()
 	// No X-Forwarded-Email → bucket by the true TCP peer (r.RemoteAddr).
-	// ADR-027: the spoofable X-Real-IP / X-Forwarded-For headers are NOT used
+	// ADR-305: the spoofable X-Real-IP / X-Forwarded-For headers are NOT used
 	// for bucketing, so per-peer separation is driven by RemoteAddr.
 	cfg := RateLimitConfig{RequestsPerMinute: 1}
 	mw, _ := RateLimit(cfg, make(chan struct{}))

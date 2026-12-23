@@ -11,7 +11,11 @@ the alert compares it (`>` / `<`), as metric_observed_map.yaml records it
 (#3017 / #3002); a key the map does not record that way is listed as not
 backtested. That series is recorded once per cluster and the alert fires per
 cluster, so each cluster's row is replayed on its own and a change is as bad
-as its worst cluster (#1200, ADR-004): rows are never added up.
+as its worst cluster (#1200, ADR-401): rows are never added up.
+An alert that fires per label below the tenant (Kafka consumer lag, per
+consumer group) is replayed from the tenant's maximum: the report counts the
+samples where the highest one is over the threshold, not how many groups are.
+Only the comparison is replayed: `for:` and maintenance mode are not.
 
 Usage:
   # A PR's conf.d against its base's (both trees read by the exporter,
@@ -506,7 +510,7 @@ def extract_changes_from_dirs(config_dir, baseline_dir, trees=None):
 # Custom-alert recipe awareness (#657)
 #
 # This tool is the *flat-threshold* eval home: it only understands scalar
-# `metric: value` thresholds. Custom-alert recipes (ADR-024 `_custom_alerts`)
+# `metric: value` thresholds. Custom-alert recipes (ADR-105 `_custom_alerts`)
 # are evaluated by a different authoritative engine (the compiler + promtool).
 # Without these guards a recipe-only change passes silently (the flat tool
 # finds nothing). We surface recipes loudly and keep them out of the flat
@@ -1220,7 +1224,7 @@ def backtest_change(prom_url, change, lookback_seconds):
     returned as `not_backtested` without asking Prometheus anything; one
     whose query fails is `query_error`, its message the error text (#3059).
 
-    #1200 (ADR-004): the series the alert compares is recorded once per
+    #1200 (ADR-401): the series the alert compares is recorded once per
     cluster and the alert fires per cluster, so each cluster's row is
     replayed on its own (`_replay`) and never added to another's. With more
     than one cluster the result carries `clusters` (every cluster's own

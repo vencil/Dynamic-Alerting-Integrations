@@ -114,6 +114,14 @@ groups:
       - record: tenant:rabbitmq_unacked_messages:max
         expr: max by(tenant, da_cluster) (rabbitmq_queue_messages_unacked{queue!=""})
 
+      # Cluster members a node cannot reach, node that misses the most.
+      - record: tenant:rabbitmq_unreachable_peers:max
+        expr: max by(tenant, da_cluster) (rabbitmq_unreachable_cluster_peers_count)
+
+      # Open file descriptors as a share of the limit, busiest node.
+      - record: tenant:rabbitmq_fd_usage:ratio
+        expr: max by(tenant, da_cluster) (rabbitmq_process_open_fds / (rabbitmq_process_max_fds > 0))
+
   # -------------------------------------------------------
   # Threshold normalization: RabbitMQ
   # -------------------------------------------------------
@@ -451,6 +459,48 @@ groups:
           description: "A node of this tenant has its disk alarm in effect, so RabbitMQ blocks every connection that publishes. Free disk space on the node (purge or move data, grow the volume); lowering disk_free_limit only narrows the margin before the disk fills."
           description_zh: "這個租戶有節點的磁碟告警生效中，RabbitMQ 會擋住所有發佈訊息的連線。請釋放該節點的磁碟空間（清除或搬移資料、擴充磁碟）；調低 disk_free_limit 只會縮小磁碟寫滿前的安全邊際。"
 
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: RabbitMQPeerUnreachable
+        expr: |
+          tenant:rabbitmq_unreachable_peers:max > 0
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: critical
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "A RabbitMQ node cannot reach its cluster on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 有 RabbitMQ 節點連不到叢集成員"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a RabbitMQ cluster member is down or cut off by a network partition — run rabbitmqctl cluster_status on both sides before restarting anything"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：有 RabbitMQ 叢集成員停止，或被網路分裂隔開 — 重啟任何節點之前，請先在兩邊執行 rabbitmqctl cluster_status"
+          description: "{{ $value | printf \"%.0f\" }} cluster members are out of reach. A node removed for good stays counted until rabbitmqctl forget_cluster_node."
+          description_zh: "連不到 {{ $value | printf \"%.0f\" }} 個叢集成員。永久移除的節點要執行 rabbitmqctl forget_cluster_node 之後才不再計入。"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+      - alert: RabbitMQFileDescriptorsNearLimit
+        expr: |
+          tenant:rabbitmq_fd_usage:ratio > 0.8
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 5m
+        labels:
+          severity: warning
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "RabbitMQ file descriptors near the limit on {{ $labels.tenant }}"
+          summary_zh: "{{ $labels.tenant }} 的 RabbitMQ 檔案描述元接近上限"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: at the limit RabbitMQ accepts no new connection — look for clients that leak connections or raise the limit"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：到上限後 RabbitMQ 不再接受新連線 — 請找出洩漏連線的客戶端，或調高上限"
+          description: "{{ $value | humanizePercentage }} of the file descriptor limit in use on the busiest node"
+          description_zh: "最忙的節點已用檔案描述元上限的 {{ $value | humanizePercentage }}"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

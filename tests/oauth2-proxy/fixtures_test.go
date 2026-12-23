@@ -1,7 +1,7 @@
 package oauth2proxy
 
 // What oauth2-proxy itself does with the files tenant-api refuses
-// (components/tenant-api/internal/proxyconfig/testdata, ADR-027 §9 item 6).
+// (components/tenant-api/internal/proxyconfig/testdata, ADR-305 §9 item 6).
 // tenant-api refuses some of them only because oauth2-proxy reads them
 // differently from what they appear to say; this pins that the proxy really
 // does, so each refusal guards against a real divergence and not an

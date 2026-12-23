@@ -36,7 +36,7 @@ EXPORTER_BASELINE_CONFIGMAPS: list[str] = yaml.safe_load(
 )["thresholdConfig"]["configMaps"]
 
 
-# ── tenant-api settings: TA_* env, not args (ADR-036 §12) ──────────────
+# ── tenant-api settings: TA_* env, not args (ADR-203 §12) ──────────────
 
 import re  # noqa: E402
 

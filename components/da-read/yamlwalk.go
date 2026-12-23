@@ -14,7 +14,7 @@ import (
 )
 
 // The walk `da-read prometheus` and `da-read prometheus-rules` print with
-// (ADR-036 §12). Alertmanager's walk (alertmanager.go) reads encoding/json's
+// (ADR-203 §12). Alertmanager's walk (alertmanager.go) reads encoding/json's
 // output, which Alertmanager's config types are shaped for; Prometheus'
 // config is not: its service-discovery configs live in a `yaml:"-"` field and
 // reach the YAML only through ScrapeConfig's own MarshalYAML

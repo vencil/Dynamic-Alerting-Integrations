@@ -15,7 +15,7 @@ import (
 )
 
 // `da-read prometheus-rules`: a Prometheus rule file as Prometheus' rule
-// manager loads it, keeping only the keys the text writes (ADR-036 §12).
+// manager loads it, keeping only the keys the text writes (ADR-203 §12).
 //
 // The file goes to rulefmt.Parse with the arguments Prometheus v3.17 passes
 // when it loads rule files (github.com/prometheus/prometheus v0.317.0):

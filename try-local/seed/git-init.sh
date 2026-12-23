@@ -25,7 +25,7 @@ if [ ! -d .git ]; then
 else
   echo "[git-init] repo already present at ${CONF_DIR} (idempotent skip)"
 fi
-# #2903 (ADR-036 §3): the generator service reads this repo's git objects
+# #2903 (ADR-203 §3): the generator service reads this repo's git objects
 # while tenant-api commits; automatic gc could repack or prune them under it.
 git config gc.auto 0
 

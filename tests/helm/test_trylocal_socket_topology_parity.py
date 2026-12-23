@@ -1,7 +1,7 @@
 """test_trylocal_socket_topology_parity.py — try-local ↔ tenant-api chart: the Unix sockets (#1011)
 
 tenant-api reaches its sidecars, and oauth2-proxy reaches tenant-api, only
-over Unix sockets in a shared directory (ADR-027 §2, §5; ADR-036 §3). The
+over Unix sockets in a shared directory (ADR-305 §2, §5; ADR-203 §3). The
 chart and try-local/docker-compose.yaml each build that topology by hand, so
 this test parses both — the `helm template` render and the compose file
 (with the oauth2-proxy config each one mounts) — into one model per socket

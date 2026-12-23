@@ -1,7 +1,7 @@
 ---
 title: "_common — Routing profiles, domain policies, defaults"
 purpose: |
-  In-browser mirror of the four-layer routing model defined in ADR-007:
+  In-browser mirror of the four-layer routing model defined in ADR-104:
   L1 platform defaults → L2 routing profile → L3 tenant override → L4
   platform-enforced. The actual resolution lives in
   `_common/sim/alert-engine.js` (`resolveRoutingLayers`); this file

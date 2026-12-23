@@ -41,6 +41,12 @@ sources:
     kinds:
       - {group: monitoring.coreos.com, kind: ServiceMonitor, version: v1}
 
+  - id: prometheus-operator-probe
+    url: https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/v0.86.0/example/prometheus-operator-crd-full/monitoring.coreos.com_probes.yaml
+    ref: v0.86.0
+    kinds:
+      - {group: monitoring.coreos.com, kind: Probe, version: v1}
+
   - id: prometheus-operator-prometheusrule
     url: https://raw.githubusercontent.com/prometheus-operator/prometheus-operator/v0.86.0/example/prometheus-operator-crd-full/monitoring.coreos.com_prometheusrules.yaml
     ref: v0.86.0

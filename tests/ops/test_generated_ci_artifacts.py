@@ -4400,7 +4400,7 @@ _GL_REQUIRE_RENDER_NS: list[str] = [
 
 _EXPECTED_GH_APPLY: dict[str, list[str]] = {
     "kustomize": [
-        # #4477 (ADR-042): the committed shards (the prod overlay), then the
+        # #4477 (ADR-207): the committed shards (the prod overlay), then the
         # chart told their names. No `--load-restrictor` (the base lists a
         # file inside it) and no Prometheus restart (the exporter reloads).
         # #4570: the namespace and the out-dir first, from da-render.yaml
@@ -4553,7 +4553,7 @@ _EXPECTED_GH_GENERATE: list[str] = [
     'echo "::error::CONFIG_DIR is set to \'${{ env.CONFIG_DIR }}\', which does not exist in this pull request\'s head commit. Either the workflow\'s CONFIG_DIR does not match where this repository actually keeps its tenant config, or this pull request removed that directory. Refusing to compare, because mounting a path that is not there yields an empty directory and a report that says \'no changes\' on every future run."',
     'exit 1',
     'fi',
-    # ADR-037: time-dependent settings read at the base commit's time.
+    # ADR-204: time-dependent settings read at the base commit's time.
     'at="$(git show -s --format=%cI "$BASE_SHA")" || {',
     'echo "::error::cannot read the time of base commit $BASE_SHA from this clone"',
     'exit 1',
@@ -5753,7 +5753,7 @@ def _synthetic_repo(root: Path, *, base_has_config: bool,
         (root / "conf.d" / "db-a.yaml").write_text(
             _tenant_yaml(_BASE_CPU), encoding="utf-8", newline="\n")
         # Its own tenant: a tenant declared in two files is a tree both
-        # renderers refuse (config-diff, ADR-037), not a baseline.
+        # renderers refuse (config-diff, ADR-204), not a baseline.
         (root / "conf.d" / "db-b.yaml").write_text(
             _tenant_yaml(_BASE_CPU, "db-b"), encoding="utf-8", newline="\n")
         if symlink:
@@ -6077,7 +6077,7 @@ def test_generated_blast_radius_step_honours_the_exit_contract(
     step, wf_env, job_env = _extract_step(generated[("github", "kustomize")],
                                           "Config diff (blast radius)")
     work = tmp_path / state
-    # A real checkout: the step reads the base commit's time (`--at`, ADR-037).
+    # A real checkout: the step reads the base commit's time (`--at`, ADR-204).
     base_sha = _synthetic_repo(work, base_has_config=True)
     # A head commit years later, so the base's time cannot pass for the head's.
     subprocess.run(["git", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=",
@@ -6907,7 +6907,7 @@ def test_the_helm_values_file_exists_under_either_deploy(
     generated, ci, deploy
 ) -> None:
     """⛔ issue 1454 B. Written for `--deploy helm` because the helm apply step
-    is what reads it. #4477 (ADR-042): `--deploy kustomize` reads it too — the
+    is what reads it. #4477 (ADR-207): `--deploy kustomize` reads it too — the
     shard names change with conf.d, so its apply stage upgrades the chart with
     this file and `kustomize/base/rendered/values.yaml`. A values file no job
     reads would be the dead artifact issue 1473 ① is about; this one is read

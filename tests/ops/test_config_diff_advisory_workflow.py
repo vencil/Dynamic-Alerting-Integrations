@@ -1,6 +1,6 @@
 """`.github/workflows/config-diff-advisory.yml`: advisory, and read at the base's time.
 
-ADR-037 §6, step 1: config-diff on rendered output runs on the
+ADR-204 §6, step 1: config-diff on rendered output runs on the
 platform's PRs as an ADVISORY report before anyone may make it a required
 check. Two properties make it advisory and comparable, and this module holds
 both by RUNNING the steps' own `run:` scripts under the shell the runner uses

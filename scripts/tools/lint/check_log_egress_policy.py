@@ -25,7 +25,7 @@ see runbook §7.5.
 Data flow (per the multi-document YAML caveat):
   helm template <chart> [-f values]
     → da-crdecode (stdin)            # multi-doc stream, read as kubectl reads it
-                                     # (ADR-036 §12, #3206); no binary → exit 2
+                                     # (ADR-203 §12, #3206); no binary → exit 2
     → filter None (blank docs)
     → iterate manifests
     → for the Vector ConfigMap, ALSO parse the embedded vector.yaml
@@ -52,7 +52,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: rendered manifests read kubectl's way)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: rendered manifests read kubectl's way)
 from check_iac_helm import render_args  # noqa: E402  (#4735: one render base per chart)
 from typing import Iterable, Optional
 

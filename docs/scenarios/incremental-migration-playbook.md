@@ -151,7 +151,7 @@ cp scaffold_output/.scaffold/conf.d/redis-prod.yaml conf.d/
 
 ### 步驟 1.3：部署 threshold-exporter
 
-chart 以 OCI 發布（[ADR-002](../adr/002-oci-registry-over-chartmuseum.md)）。租戶設定留在 `conf.d/`，chart 不渲染 ConfigMap：先以 `da-tools guard confd-split` 把 conf.d 切成不可變的 ConfigMap 切片（[ADR-042](../adr/042-immutable-configmap-shards.md)）並 server-side 套用，再帶著切片清單 `helm upgrade`；一個 exporter 服務所有租戶。完整步驟見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)。
+chart 以 OCI 發布（[ADR-400](../adr/400-oci-registry-over-chartmuseum.md)）。租戶設定留在 `conf.d/`，chart 不渲染 ConfigMap：先以 `da-tools guard confd-split` 把 conf.d 切成不可變的 ConfigMap 切片（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)）並 server-side 套用，再帶著切片清單 `helm upgrade`；一個 exporter 服務所有租戶。完整步驟見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)。
 
 ⚠️ 規則包的閾值都內建在 exporter 裡，根層 `_defaults.yaml` 不必替 redis 補任何鍵（[#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)）。redis 的鍵都沒有平台值：租戶給了值才送，沒給的鍵不送、對應的告警不響。哪些鍵沒有平台值，看 `da-tools validate-config --config-dir conf.d` 的 `platform_defaults` 列。
 
@@ -595,7 +595,7 @@ EOF
 
 ## 升級平台版本前的檢查
 
-新版平台讀 conf.d 的方式可能和舊版不同：YAML 一律由 Go（yaml.v3）讀，未加引號的 `yes`／`no`／`on`／`off` 是字串而不是布林，exporter 也不服務它讀不了的檔（[ADR-036](../adr/036-single-parser-effective-config.md) §8）。所以每次升級 da-tools 與 threshold-exporter 之前，在 CI 上用**新版**的工具對自己的 conf.d 做下面的檢查。指令以 `da-tools` 表示，實際以要比對的那個版本的映像執行（`docker run` 的寫法見 [Docker 使用模式](../cli-reference.md#docker-使用模式)）。
+新版平台讀 conf.d 的方式可能和舊版不同：YAML 一律由 Go（yaml.v3）讀，未加引號的 `yes`／`no`／`on`／`off` 是字串而不是布林，exporter 也不服務它讀不了的檔（[ADR-203](../adr/203-conf-d-is-parsed-once.md) §8）。所以每次升級 da-tools 與 threshold-exporter 之前，在 CI 上用**新版**的工具對自己的 conf.d 做下面的檢查。指令以 `da-tools` 表示，實際以要比對的那個版本的映像執行（`docker run` 的寫法見 [Docker 使用模式](../cli-reference.md#docker-使用模式)）。
 
 ### 檢查一：用新版 da-guard 驗 conf.d
 
@@ -791,7 +791,7 @@ Rehearsal 內容：
 [ ] 8. Alertmanager Silenced alerts 列表為空（沒有遺留 silence 干擾觀測）
 ```
 
-**第 6 項是核心**：checksum 必須回到 Base PR merge 前的 `merged_hash`，若不一致即代表 drift（可能某個 tenant PR 被部分退版、或某 cascading defaults 漏退）；先把 pre-Base-PR snapshot 用 `da-tools tenant-verify --all --json > pre-base.json` 存起來，rollback 後再跑同樣指令對照即可定位漂移 tenant。拍快照與 rollback 之間若升級過 da-tools，先確認兩邊是同一套 `merged_hash` 規則：升級到「每個閾值只算一個值」的版本（[ADR-017](../adr/017-defaults-yaml-inheritance-dual-hash.md) §7）會讓部分 tenant 的 `merged_hash` 改變，升級後要先重拍快照。exit 1 且該 tenant 標成 duplicate（`--json` 是 `"error": "duplicate"` 加 `files` 清單；不帶 `--json` 是 `status: ERROR — duplicate` 加 `declared in:` 各行）時不是 hash 漂移，而是**重複宣告**：該 tenant 同時出現在列出的多個檔裡（例如 rollback 漏刪的檔），工具因此拒絕算 hash——從多餘的檔移除這個 tenant 的宣告、讓它只留在一個檔後重跑第 6 項（同一檔可能還宣告了其他 tenant，只有該檔沒有其他要保留的內容時才整個刪掉）。`--all` 遇到重複宣告同樣 exit 1（其餘 tenant 照常列出，但 da-guard 對這種樹整棵拒收，所以都沒有 `merged_hash`），拍快照前先處理掉。exit 2 一律不是驗證結果：stderr 會點名原因，修正後重跑。
+**第 6 項是核心**：checksum 必須回到 Base PR merge 前的 `merged_hash`，若不一致即代表 drift（可能某個 tenant PR 被部分退版、或某 cascading defaults 漏退）；先把 pre-Base-PR snapshot 用 `da-tools tenant-verify --all --json > pre-base.json` 存起來，rollback 後再跑同樣指令對照即可定位漂移 tenant。拍快照與 rollback 之間若升級過 da-tools，先確認兩邊是同一套 `merged_hash` 規則：升級到「每個閾值只算一個值」的版本（[ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) §7）會讓部分 tenant 的 `merged_hash` 改變，升級後要先重拍快照。exit 1 且該 tenant 標成 duplicate（`--json` 是 `"error": "duplicate"` 加 `files` 清單；不帶 `--json` 是 `status: ERROR — duplicate` 加 `declared in:` 各行）時不是 hash 漂移，而是**重複宣告**：該 tenant 同時出現在列出的多個檔裡（例如 rollback 漏刪的檔），工具因此拒絕算 hash——從多餘的檔移除這個 tenant 的宣告、讓它只留在一個檔後重跑第 6 項（同一檔可能還宣告了其他 tenant，只有該檔沒有其他要保留的內容時才整個刪掉）。`--all` 遇到重複宣告同樣 exit 1（其餘 tenant 照常列出，但 da-guard 對這種樹整棵拒收，所以都沒有 `merged_hash`），拍快照前先處理掉。exit 2 一律不是驗證結果：stderr 會點名原因，修正後重跑。
 
 > ⚠️ **結束碼自 [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3393) 起變更（breaking）**：之前的版本是「2 = 不一致、1 = 指令或環境錯誤」。照舊版本抄寫的第 6 項 runbook 或腳本會把新的 1（不一致）當成「不是 2」而跳過回滾判斷，請依上方第 6 項更新。
 

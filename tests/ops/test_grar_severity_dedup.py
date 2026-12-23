@@ -185,7 +185,7 @@ def test_a_tenant_set_mismatch_stops_with_exit_2(tmp_path, monkeypatch, capsys, 
 
 
 def test_excused_tenants_are_not_a_mismatch(tmp_path):
-    """An id the generator refuses on its own (ADR-035) and a null body it
+    """An id the generator refuses on its own (ADR-202) and a null body it
     declines to load: Go loads both; the comparison does not count them."""
     d = _write(tmp_path, {"t-b.yaml": "tenants:\n  t-b: ~\n  Bad_Id:\n    cpu_usage_percent: '1'\n"})
     p = _gar(d, "--validate")

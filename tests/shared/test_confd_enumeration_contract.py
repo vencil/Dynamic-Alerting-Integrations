@@ -1,6 +1,6 @@
 """Every conf.d reader must be recursive OR say it is not (PR #1343; conf.d family #1911).
 
-ADR-016 allows a hierarchical `conf.d/` and threshold-exporter walks it
+ADR-200 allows a hierarchical `conf.d/` and threshold-exporter walks it
 (`pkg/config/hierarchy.go`, `filepath.WalkDir`). The Python suite did not:
 at the time this gate was written **11 tools enumerated a tenant config
 dir flat while 6 recursed**, so two tools pointed at the same directory
@@ -350,7 +350,7 @@ def test_flat_confd_reader_is_not_silent(path: pathlib.Path):
     assert recursive or guarded, (
         f"{path.relative_to(REPO).as_posix()} enumerates a conf.d FLAT and says "
         f"nothing about it.\n"
-        f"On a hierarchical conf.d (ADR-016 — threshold-exporter reads it "
+        f"On a hierarchical conf.d (ADR-200 — threshold-exporter reads it "
         f"recursively) this reports zero tenants, which is indistinguishable "
         f"from a config that genuinely has none.\n"
         f"Pick one:\n"

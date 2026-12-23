@@ -27,7 +27,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
-import _lib_consumer_read  # noqa: E402  (#3206 rule files as Prometheus reads them; ADR-036 §12 Chart.yaml, read Helm's way)
+import _lib_consumer_read  # noqa: E402  (#3206 rule files as Prometheus reads them; ADR-203 §12 Chart.yaml, read Helm's way)
 import _lib_pack_catalog  # noqa: E402  (each pack's label, category, exporter, required / default_on, suggestions)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, OutputNotSerializable, Report, encode_json  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -358,7 +358,7 @@ def _chart_yaml(chart_dir: str) -> tuple[Path, dict]:
             f"release to chart {chart_dir!r}. Update WIZARD_FIRST_PARTY / "
             f"WIZARD_CHARTS if it was renamed."
         )
-    # ADR-036 §12 (#3206): Chart.yaml as Helm reads it (sigs.k8s.io/yaml,
+    # ADR-203 §12 (#3206): Chart.yaml as Helm reads it (sigs.k8s.io/yaml,
     # da-crdecode). An unquoted `appVersion: 1.10` is the number 1.1 there,
     # as it is to Helm; the convention check below sees what Helm sees.
     try:
@@ -583,7 +583,7 @@ def build_declared_keys(scaffold_packs: dict, order: "list | None" = None) -> di
     already uses.
 
     ⛔ `value` is a REFERENCE number for display only. The platform does not
-    assert it: ADR-030's blind-write reference library measured several of these
+    assert it: ADR-109's blind-write reference library measured several of these
     numbers false-alarming on benign load (#1176), which is precisely why the
     keys carry no platform value. Never pre-fill one for a tenant.
     """

@@ -1,5 +1,5 @@
 {
-  "_comment": "ADR-035 tenant-id rule cases. Asserted by pkg/tenantid (Go), tests/shared/test_tenant_id_rule.py (Python) and tools/portal/tests/tenant-id-rule.test.ts (portal), so the three readers of the schema's definitions.tenantId agree.",
+  "_comment": "ADR-202 tenant-id rule cases. Asserted by pkg/tenantid (Go), tests/shared/test_tenant_id_rule.py (Python) and tools/portal/tests/tenant-id-rule.test.ts (portal), so the three readers of the schema's definitions.tenantId agree.",
   "valid": [
     "a",
     "abc",

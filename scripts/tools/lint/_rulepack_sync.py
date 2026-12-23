@@ -101,7 +101,7 @@ def _consumer_read():
 
 def _groups_from_rulepack(path: Path) -> List[dict]:
     """The pack's rule groups as Prometheus' rule loader reads them (#3206,
-    ADR-036 §12: `da-read prometheus-rules`). A pack the loader refuses
+    ADR-203 §12: `da-read prometheus-rules`). A pack the loader refuses
     raises `RuleFilesRefused`, naming it."""
     cr = _consumer_read()
     return cr.prometheus_rule_files([path])[0].groups

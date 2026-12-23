@@ -9,7 +9,7 @@ Usage:
     python3 scripts/tools/dx/describe_tenant.py <tenant-id> --what-if <draft.yaml> --at <conf.d/team/_defaults.yaml>
     python3 scripts/tools/dx/describe_tenant.py --all --conf-d PATH --output effective.json
 
-Every value comes from `da-guard effective` (ADR-036: conf.d is parsed only
+Every value comes from `da-guard effective` (ADR-203: conf.d is parsed only
 by Go) — the effective config, the defaults chain, the platform and profile
 overlays, source_file / source_hash and merged_hash are tenant-api's
 /effective answer for the tenant, written as Go writes them. This tool reads
@@ -57,7 +57,7 @@ from _lib_io import (  # noqa: E402  (#1789; #3276)
     YamlFileError, exit_on_output_write_error, safe_label, write_operator_output)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
-import _lib_parse_cache  # noqa: E402  (ADR-036 step 4: one parse-tree document per run)
+import _lib_parse_cache  # noqa: E402  (ADR-203 step 4: one parse-tree document per run)
 from _lib_label import printable_lines  # noqa: E402  (#4774: a child's lines as shown)
 from _lib_parse_tree import ParseTreeError  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402
@@ -462,7 +462,7 @@ def what_if_result(scanner: ConfDScanner, tid: str, draft: Path,
         "baseline_merged_hash": baseline.merged_hash,
         "what_if_merged_hash": simulated.merged_hash,
         "merged_hash_changed": hash_changed,
-        "would_trigger_reload": hash_changed,  # per ADR-017 dual-hash logic
+        "would_trigger_reload": hash_changed,  # per ADR-201 dual-hash logic
         "removed_keys": only_baseline,
         "added_keys": only_what_if,
         "changed_keys": changed,
@@ -486,7 +486,7 @@ def _print_lines(lines: "list[str]", head: str) -> None:
 def main() -> "int | Report":
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="Describe effective tenant config as da-guard effective resolves it (ADR-017, ADR-036).",
+        description="Describe effective tenant config as da-guard effective resolves it (ADR-201, ADR-203).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )

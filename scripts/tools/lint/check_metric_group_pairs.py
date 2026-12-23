@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Metric-group upgrade-pair gate — every X/XCritical alert pair must carry a shared `metric_group` label (TRK-339 WS2a / #1200; bug #1199).
 
-WHY: ADR-001 severity-dedup keys on `labels.metric_group` — when a warning
+WHY: ADR-103 severity-dedup keys on `labels.metric_group` — when a warning
 alert and its critical escalation share the group, the platform suppresses
 the warning while the critical fires. A pair MISSING the label (or carrying
 mismatched values) silently degrades to DOUBLE notification: the exact bug
@@ -154,7 +154,7 @@ def collect_alerts(root: Path = PROJECT_ROOT) -> dict[str, dict]:
     contributes its own labels.
 
     Every rule file is read the way Prometheus' rule loader reads it (#3206,
-    ADR-036 §12: `da-read prometheus-rules`; a T2 ConfigMap's outer layer
+    ADR-203 §12: `da-read prometheus-rules`; a T2 ConfigMap's outer layer
     the way kubectl reads it) — one run per tree. A rule file the loader
     refuses raises `RuleFilesRefused`, which names it."""
     alerts: dict[str, dict] = {}
@@ -331,7 +331,7 @@ def group_scope_errors(rows: list[tuple[str, str, str, str, frozenset]]) -> list
                 f"SCOPE-MISMATCH: {pack}: metric_group {mg!r}: {listed} — severity dedup "
                 "pairs two alerts only when both results carry `da_cluster` or neither does, "
                 "so here a critical does not suppress the warning in a tenant's clusters "
-                "(ADR-001, ADR-004). Give every warning/critical member the same grouping — "
+                "(ADR-103, ADR-401). Give every warning/critical member the same grouping — "
                 "keep `da_cluster` in each result (`by (tenant, da_cluster, …)`), every `or` "
                 "side included — or move the tenant-wide alert to a group of its own. (#1200)")
     return errors
@@ -399,7 +399,7 @@ def run_check(
         errors.append(
             f"UNGROUPED-PAIR [{violating[base]}]: {base!r} / "
             f"{base + CRITICAL_SUFFIX!r} lack a shared `metric_group` label — "
-            "ADR-001 severity-dedup cannot suppress the warning when the "
+            "ADR-103 severity-dedup cannot suppress the warning when the "
             "critical fires, so the pair DOUBLE-notifies. Add the same "
             "`metric_group` to both sides. (TRK-339 / #1200; bug shape #1199)"
         )

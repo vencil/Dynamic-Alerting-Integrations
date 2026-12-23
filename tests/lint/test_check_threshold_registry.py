@@ -739,7 +739,7 @@ def test_the_digest_names_the_table_content():
 
 # ── value_counterexample (#1176) ──────────────────────────────────────────
 #
-# The field records that ADR-030's reference library produced a case a shipped
+# The field records that ADR-109's reference library produced a case a shipped
 # value gets wrong, so every face that hands the number over can hand over what
 # we know about it. It is NOT a verdict — that library is a sampling probe, and
 # its README's anti-Goodhart clause forbids treating it as a spec.
@@ -976,7 +976,8 @@ def test_a_shipped_pack_missing_from_the_catalog_is_named(tmp_path):
 def test_a_catalog_pack_with_no_rule_file_is_named(tmp_path):
     def add(d):
         d["packs"]["ghost"] = {"label": "Ghost", "category": "database",
-                               "exporter_short": "ghost_exporter"}
+                               "exporter_short": "ghost_exporter",
+                               "exporter_docs": {"ghost_exporter": "https://example.com/ghost"}}
     problems = gate.pack_catalog_problems(
         lib.load_registry(), catalog_path=_catalog_variant(tmp_path, add))
     assert problems == ["pack-catalog: 'ghost' has an entry but no shipped rule pack "
@@ -1007,7 +1008,8 @@ def test_a_pack_name_no_file_can_carry_is_named_not_a_crash(tmp_path):
     gate lists with the rest, not a ValueError out of RULE_PACKS.file_name."""
     def add(d):
         d["packs"]["bad/name"] = {"label": "Bad", "category": "database",
-                                  "exporter_short": "bad_exporter"}
+                                  "exporter_short": "bad_exporter",
+                                  "exporter_docs": {"bad_exporter": "https://example.com/bad"}}
     problems = gate.pack_catalog_problems(
         lib.load_registry(), catalog_path=_catalog_variant(tmp_path, add))
     assert any("'bad/name' has an entry but no shipped rule pack file" in p
@@ -1070,8 +1072,25 @@ def test_a_malformed_job_names_list_is_refused(bad):
     import _lib_pack_catalog
     doc = {"categories": {"database": {"en": "D", "zh": "D"}},
            "packs": {"x": {"label": "X", "category": "database",
-                           "exporter_short": "x", "job_names": bad}}}
+                           "exporter_short": "x", "job_names": bad,
+                           "exporter_docs": {"x": "https://example.com/x"}}}}
     with pytest.raises(ValueError, match="job_names"):
+        _lib_pack_catalog.parse_pack_catalog(doc)
+
+
+@pytest.mark.parametrize("short, docs", [
+    ("x", None), ("x", {}), ("x", ["https://example.com/x"]), ("x", {"x": "http://example.com/x"}),
+    ("x", {"": "https://example.com/x"}), ("threshold-exporter", {"x": "https://example.com/x"}),
+])
+def test_exporter_docs_is_written_where_a_pack_reads_someone_elses_exporter(short, docs):
+    """The README's exporter table is generated from it: a pack without one
+    would drop out of the table without a word."""
+    import _lib_pack_catalog
+    entry = {"label": "X", "category": "database", "exporter_short": short}
+    if docs is not None:
+        entry["exporter_docs"] = docs
+    doc = {"categories": {"database": {"en": "D", "zh": "D"}}, "packs": {"x": entry}}
+    with pytest.raises(ValueError, match="exporter_docs"):
         _lib_pack_catalog.parse_pack_catalog(doc)
 
 
@@ -1083,8 +1102,10 @@ def test_the_job_kind_map_keeps_catalog_order():
     import _lib_pack_catalog
     doc = {"categories": {"database": {"en": "D", "zh": "D"}},
            "packs": {"b": {"label": "B", "category": "database", "exporter_short": "b",
+                           "exporter_docs": {"b": "https://example.com/b"},
                            "job_names": ["bb", "b"]},
                      "a": {"label": "A", "category": "database", "exporter_short": "a",
+                           "exporter_docs": {"a": "https://example.com/a"},
                            "job_names": ["a"]}}}
     catalog = _lib_pack_catalog.parse_pack_catalog(doc)
     assert list(_lib_pack_catalog.job_kind_map(catalog).items()) == [

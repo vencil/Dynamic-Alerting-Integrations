@@ -1,4 +1,4 @@
-"""_lib_tenant_state.py — Read tenant-api's state records as tenant-api reads them (#2883, ADR-036 §12).
+"""_lib_tenant_state.py — Read tenant-api's state records as tenant-api reads them (#2883, ADR-203 §12).
 
 Since #2856, groups, saved views, the federation whitelist and per-tenant
 subsets, and the AccountID registry are tenant-api's own records: they live
@@ -6,7 +6,7 @@ in the ``tenant-api-state`` ConfigMap (Kubernetes) or one plain directory
 (single host), not in the tenant config tree.
 
 What a record means is decided by tenant-api, the program that reads it
-(ADR-036 §12). So the tools do not read the records' YAML themselves: they
+(ADR-203 §12). So the tools do not read the records' YAML themselves: they
 read the JSON ``tenant-api state show`` prints, where every record has gone
 through the server's own parse function and is either decoded (``record``,
 with the field names of the record's YAML) or carries why tenant-api cannot

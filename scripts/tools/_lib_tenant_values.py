@@ -102,7 +102,7 @@ would have.
   value under the retired metric identity, `legacy_twin` True (the
   resolver's mark). A key /metrics serves no row for
   (`unserved`, or only `dropped`) has no entry, nor does `_custom_alerts`.
-* `state_filters` (ADR-037) — every state filter on for the tenant at `at`,
+* `state_filters` (ADR-204) — every state filter on for the tenant at `at`,
   filter name -> the `severity` label of its `user_state_filter` row on
   /metrics. A filter that is off has no entry; `values["_state_<filter>"]`
   stays the True / False reading.
@@ -115,7 +115,7 @@ would have.
   resolver reads it, None when it accepts none. The collector does not read
   `_routing` (the route generator does), so it is not in `values`; a
   `_routing` the resolver rejects is in `unserved`, as written.
-* `keys` (ADR-038 §5) — every key of the tenant's merged config and
+* `keys` (ADR-205 §5) — every key of the tenant's merged config and
   of `unserved`, spelt as there -> `ServedKey(exporter, reason, registered,
   declared, hint)`: whether the exporter reads it (a threshold key, a `_` key
   the reserved-key registry does not list and `_custom_alerts`: whether it
@@ -140,7 +140,7 @@ would have.
 
 The document must name its shape: a `schema` other than
 `SERVED_VALUES_SCHEMA` is refused. One of `SERVED_VALUES_OLDER_SCHEMAS`, or
-none at all, names a da-guard older than this tool (ADR-037); any other may
+none at all, names a da-guard older than this tool (ADR-204); any other may
 be a newer one and is not called older. Every da-guard that writes
 `SERVED_VALUES_SCHEMA` writes every field above, so a document of that
 schema missing one, or carrying one of another shape, is broken output —
@@ -221,11 +221,11 @@ reads (`parse_failed` / `unreadable`), not a reason to stop. It raises
 raise theirs.
 
 `load_custom_alert_pack(conf_d, binary=None)` returns a `CustomAlertPack`
-(#3229): the custom-alert rule pack (ADR-024) `da-guard
+(#3229): the custom-alert rule pack (ADR-105) `da-guard
 compile-custom-alerts` compiles from the entries the exporter serves or has
 switched off — `groups` as the pack's `groups:` list, `shapes`, the entries
 it does not serve (`not_compiled`, each a `NotCompiledEntry`), the tenants
-whose `_custom_alerts` does not decode (`block_errors`), the non-active
+whose `_custom_alerts` is no list (`block_errors`), the non-active
 recipes in use (`lifecycle`), and the load's `skipped`, `parse_failed`,
 `unreadable` and `stderr_lines`. Like `load_key_refs` a file the load drops
 is an answer, not `ParseFailedError`. A tree whose /metrics cannot be
@@ -354,7 +354,7 @@ __all__ = [
 ]
 
 SUBCOMMAND = "served-values"
-# The `schema` value load_served_tree reads; any other is refused (ADR-037).
+# The `schema` value load_served_tree reads; any other is refused (ADR-204).
 SERVED_VALUES_SCHEMA = "da-guard.served-values/v7"
 #: Earlier versions of the document: a da-guard writing one is older than
 #: this tool (v1: `key_checks` as sentences that quoted the key — #3703;
@@ -381,7 +381,9 @@ KEY_REFS_SUBCOMMAND = "key-refs"
 KEY_REFS_SCHEMA = "da-guard.key-refs/v1"
 CUSTOM_ALERT_PACK_SUBCOMMAND = "compile-custom-alerts"
 # The `schema` value load_custom_alert_pack reads; any other is refused.
-CUSTOM_ALERT_PACK_SCHEMA = "da-guard.compile-custom-alerts/v1"
+CUSTOM_ALERT_PACK_SCHEMA = "da-guard.compile-custom-alerts/v2"
+#: v1 judged a block whole and read past fields it did not know.
+CUSTOM_ALERT_PACK_OLDER_SCHEMAS = ("da-guard.compile-custom-alerts/v1",)
 _SEVERITY_DEDUP_MODES = frozenset({"enable", "disable"})
 _SEVERITY_DEDUP_LAYERS = frozenset({"tenant", "platform_tenants", "profile"})
 _SEVERITY_DEDUP_SECTIONS = frozenset({"tenants", "profiles"})
@@ -469,7 +471,7 @@ class TenantValues(NamedTuple):
     # collector does not read it, so it is not in `values`); None when the
     # resolver accepts none for the tenant.
     routing: dict[str, Any] | None = None
-    # ADR-038 §5: every key of the tenant's merged config and of
+    # ADR-205 §5: every key of the tenant's merged config and of
     # `unserved` -> whether the exporter reads it, and why not.
     keys: dict[str, "ServedKey"] = {}
     # The custom-alert rows the tenant's `_custom_alerts` asks /metrics to
@@ -491,7 +493,7 @@ class TenantValues(NamedTuple):
     # not decode (Go's `guard.CustomAlertBlockFindingKind`); None when it
     # decodes. Go's verdict — a reader lists it.
     custom_alerts_finding: str | None = None
-    # ADR-038 §11: the exporter's own checks on the tenant's keys that a CI
+    # ADR-205 §11: the exporter's own checks on the tenant's keys that a CI
     # reader prints and no longer judges itself (#3703: records, `KeyCheck`).
     # `load_served_tree` always sets it — a document without the field is
     # broken output; None only on a `TenantValues` built by hand.
@@ -500,7 +502,7 @@ class TenantValues(NamedTuple):
 
 #: The kinds of a key check — Go's `config.KeyCheckKinds`
 #: (pkg/config/key_check.go): a dimensional key's `version` label
-#: (ADR-024 §1) and a key in a retired spelling (#1231). A closed set: a kind
+#: (ADR-102 §1) and a key in a retired spelling (#1231). A closed set: a kind
 #: outside it is output this reader cannot read.
 #: tests/shared/test_key_check_kinds_parity.py reads the Go constants and
 #: holds both sets to them.
@@ -599,7 +601,7 @@ CUSTOM_ALERT_STATUSES = frozenset({"served", "disabled", "rejected", "duplicate"
 
 
 class ServedKey(NamedTuple):
-    """One entry of served-values' per-tenant `keys` (ADR-038 §5):
+    """One entry of served-values' per-tenant `keys` (ADR-205 §5):
     facts, no verdict. `reason` is None when `exporter` is True, else one of
     `SERVED_KEY_REASONS`; `registered` is None for a key without the `_`
     prefix; `declared` is the registry's other readers of a `_` key, reader
@@ -610,7 +612,7 @@ class ServedKey(NamedTuple):
     declared: dict[str, tuple[str, ...]] = {}
     hint: str | None = None
     # Only from `disable_effects=True`, for a key that reads `disable` in some
-    # part of the day: "effective" | "noop" (ADR-038 §8).
+    # part of the day: "effective" | "noop" (ADR-205 §8).
     disable: str | None = None
     # #3140: why the exporter's row resolver refused the key's value at
     # `at` — one of `SERVED_KEY_REFUSALS` ("non_finite", "unparsed") — both
@@ -989,11 +991,16 @@ class NotCompiledEntry(NamedTuple):
     name: str
     status: str  # "rejected" | "duplicate"
     reason: str
+    # da-guard's recipe contract does not have the entry's recipe or one of its
+    # fields; recipe and metric are the entry's then, "" otherwise.
+    unsupported: bool = False
+    recipe: str = ""
+    metric: str = ""
 
 
 class LifecycleUse(NamedTuple):
     """A recipe whose contract status is not active, and the tenants a
-    compiled entry declares it for (ADR-024 §8)."""
+    compiled entry declares it for (ADR-105 §8)."""
     recipe: str
     status: str  # "deprecated" | "eol"
     tenants: tuple[str, ...]
@@ -1003,7 +1010,7 @@ class CustomAlertPack(NamedTuple):
     groups: list[dict[str, Any]]           # the pack's `groups:` list, in pack order
     shapes: int
     not_compiled: list[NotCompiledEntry]
-    block_errors: dict[str, str]           # tenant -> why its `_custom_alerts` does not decode
+    block_errors: dict[str, str]           # tenant -> why its `_custom_alerts` is no list
     lifecycle: list[LifecycleUse]
     skipped: list[SkippedFile]
     parse_failed: list[str]
@@ -1228,7 +1235,7 @@ def _run_da_guard(
         # Bytes, not text: stderr may carry a file name that is not UTF-8
         # (the exporter's load logs it as is).
         # Under a memory limit, GOTRACEBACK=crash: the Go runtime's own
-        # out-of-memory is a signal (below), not exit 2 (ADR-036 §3).
+        # out-of-memory is a signal (below), not exit 2 (ADR-203 §3).
         proc = subprocess.run(cmd, capture_output=True, check=False, timeout=timeout,
                               env=_lib_tool_fault.go_program_env())
     except subprocess.TimeoutExpired as e:
@@ -2385,8 +2392,10 @@ def load_custom_alert_pack(
             raise _ShapeError(f"shapes is {shown_value(shapes)}")
         not_compiled = []
         for e in doc["not_compiled"]:
-            nc = NotCompiledEntry(e["tenant"], e["index"], e["name"], e["status"], e["reason"])
-            if (type(nc.index) is not int or not all(isinstance(v, str) for v in (nc.tenant, nc.name, nc.reason))
+            nc = NotCompiledEntry(e["tenant"], e["index"], e["name"], e["status"], e["reason"],
+                                  e["unsupported"], e["recipe"], e["metric"])
+            if (type(nc.index) is not int or type(nc.unsupported) is not bool
+                    or not all(isinstance(v, str) for v in (nc.tenant, nc.name, nc.reason, nc.recipe, nc.metric))
                     or nc.status not in ("rejected", "duplicate")):
                 raise _ShapeError(f"not_compiled entry {shown_value(e)} is not of its shape")
             not_compiled.append(nc)
@@ -2419,14 +2428,15 @@ def load_custom_alert_pack(
 
     pack, _returncode, stderr = _run_da_guard(
         CUSTOM_ALERT_PACK_SUBCOMMAND, [], conf_d, binary, timeout, CustomAlertPackError,
-        schema=CUSTOM_ALERT_PACK_SCHEMA, read=read, reads_unreadable=True, dropped_ok=True)
+        schema=CUSTOM_ALERT_PACK_SCHEMA, read=read, reads_unreadable=True, dropped_ok=True,
+        older_schemas=CUSTOM_ALERT_PACK_OLDER_SCHEMAS)
     return pack._replace(stderr_lines=child_lines(stderr))
 
 
 def is_tenant_reserved_key(key: str) -> bool:
     """A reserved key a tenant may carry: `VALID_RESERVED_KEYS` or a
     `VALID_RESERVED_PREFIXES` key (generated, as Go's are, from the
-    reserved-key registry; ADR-038), minus the platform-level keys another
+    reserved-key registry; ADR-205), minus the platform-level keys another
     reader takes from the top of a defaults file (`TOP_LEVEL_READ_ELSEWHERE`:
     `_routing_defaults`, `_routing_enforced`) that are not themselves tenant
     keys. `_policies` and any other root-only `_` key is not one."""

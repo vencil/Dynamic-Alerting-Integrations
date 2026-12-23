@@ -1,4 +1,4 @@
-"""`_lib_consumer_read`'s several-inputs readings (ADR-036 §12, #3206).
+"""`_lib_consumer_read`'s several-inputs readings (ADR-203 §12, #3206).
 
 `kubernetes_documents_of` and `kubernetes_text_documents_each` run one
 da-crdecode per input, a few at a time: the answers must come back in the

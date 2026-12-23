@@ -1,0 +1,166 @@
+# promtool unit test — stuck updates and autoscalers at their maximum (#5089).
+# One sample a minute.
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - kubernetes-tenant-scope-normalization
+  - kubernetes-container-normalization
+  - kubernetes-oom-normalization
+  - kubernetes-restart-normalization
+  - kubernetes-state-matching
+  - kubernetes-threshold-normalization
+  - kubernetes-tenant-scope-alerts
+  - kubernetes-container-alerts
+  - kubernetes-pod-state-alerts
+  - kubernetes-version-aware-sentinel
+  - kubernetes-metric-source-sentinels
+  - kubernetes-custom-disk-recipe-sentinel
+  - kubernetes-node-health
+  - kubernetes-ha-replicas
+  - kubernetes-workload-state
+  - kubernetes-workload-alerts
+
+tests:
+  # r-deadline passes its progress deadline at 30m. r-quota is complete, but a
+  # scale-up is refused by the quota. r-zero is scaled to 0. r-sts has 1 of 3 pods
+  # and gets no more; r-grow adds one every 8 minutes. r-ok progresses.
+  - interval: 1m
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="r-deadline"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="r-quota"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="r-zero"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="r-sts"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="r-grow"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="r-ok"}', values: '1x2000'}
+      - {series: 'kube_deployment_status_condition{namespace="r-deadline", deployment="d", condition="Progressing", status="false", reason="x"}', values: '0x29 1x100'}
+      - {series: 'kube_deployment_spec_replicas{namespace="r-deadline", deployment="d"}', values: '1x2000'}
+      - {series: 'kube_deployment_status_condition{namespace="r-quota", deployment="d", condition="ReplicaFailure", status="true", reason="x"}', values: '_x30 1x100'}
+      - {series: 'kube_deployment_spec_replicas{namespace="r-quota", deployment="d"}', values: '1x2000'}
+      - {series: 'kube_deployment_status_condition{namespace="r-zero", deployment="d", condition="Progressing", status="false", reason="x"}', values: '1x200'}
+      - {series: 'kube_deployment_spec_replicas{namespace="r-zero", deployment="d"}', values: '0x200'}
+      - {series: 'kube_deployment_status_condition{namespace="r-ok", deployment="d", condition="Progressing", status="false", reason="x"}', values: '0x200'}
+      - {series: 'kube_deployment_spec_replicas{namespace="r-ok", deployment="d"}', values: '1x2000'}
+      - {series: 'kube_statefulset_status_replicas{namespace="r-sts", statefulset="s"}', values: '1x200'}
+      - {series: 'kube_statefulset_replicas{namespace="r-sts", statefulset="s"}', values: '1x29 3x100'}
+      - {series: 'kube_statefulset_status_replicas{namespace="r-grow", statefulset="s"}', values: '1x37 2x7 3x7 4x7 5x7 6x100'}
+      - {series: 'kube_statefulset_replicas{namespace="r-grow", statefulset="s"}', values: '1x29 9x100'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="WorkloadRolloutStuck"})'
+        eval_time: 44m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="WorkloadRolloutStuck"})'
+        eval_time: 46m
+        exp_samples:
+          - {labels: '{tenant="r-deadline"}', value: 1}
+          - {labels: '{tenant="r-quota"}', value: 1}
+          - {labels: '{tenant="r-sts"}', value: 1}
+      - expr: 'rule_pack_kubernetes:rollout_stuck:by_workload'
+        eval_time: 46m
+        exp_samples:
+          - {labels: 'rule_pack_kubernetes:rollout_stuck:by_workload{tenant="r-deadline", workload_kind="deployment", workload="d"}', value: 1}
+          - {labels: 'rule_pack_kubernetes:rollout_stuck:by_workload{tenant="r-quota", workload_kind="deployment", workload="d"}', value: 1}
+          - {labels: 'rule_pack_kubernetes:rollout_stuck:by_workload{tenant="r-sts", workload_kind="statefulset", workload="s"}', value: 1}
+    alert_rule_test:
+      - eval_time: 46m
+        alertname: WorkloadRolloutStuck
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "r-deadline"
+            exp_annotations:
+              description: "1 workload(s) make no progress: deployment/d. The previous version may still be serving."
+              description_zh: "1 個工作負載沒有進展：deployment/d。舊版本可能還在服務。"
+              owner: ""
+              platform_summary: "[] r-deadline: a rollout makes no progress — check the new pods, and whether quota or an admission policy refuses them"
+              platform_summary_zh: "[] r-deadline：更新沒有進展 — 請檢查新的 Pod，以及是否被 quota 或 admission policy 拒絕"
+              runbook_url: ""
+              summary: "An update or scale-up of r-deadline is stuck"
+              summary_zh: "r-deadline 的更新或擴充卡住了"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "r-quota"
+            exp_annotations:
+              description: "1 workload(s) make no progress: deployment/d. The previous version may still be serving."
+              description_zh: "1 個工作負載沒有進展：deployment/d。舊版本可能還在服務。"
+              owner: ""
+              platform_summary: "[] r-quota: a rollout makes no progress — check the new pods, and whether quota or an admission policy refuses them"
+              platform_summary_zh: "[] r-quota：更新沒有進展 — 請檢查新的 Pod，以及是否被 quota 或 admission policy 拒絕"
+              runbook_url: ""
+              summary: "An update or scale-up of r-quota is stuck"
+              summary_zh: "r-quota 的更新或擴充卡住了"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "r-sts"
+            exp_annotations:
+              description: "1 workload(s) make no progress: statefulset/s. The previous version may still be serving."
+              description_zh: "1 個工作負載沒有進展：statefulset/s。舊版本可能還在服務。"
+              owner: ""
+              platform_summary: "[] r-sts: a rollout makes no progress — check the new pods, and whether quota or an admission policy refuses them"
+              platform_summary_zh: "[] r-sts：更新沒有進展 — 請檢查新的 Pod，以及是否被 quota 或 admission policy 拒絕"
+              runbook_url: ""
+              summary: "An update or scale-up of r-sts is stuck"
+              summary_zh: "r-sts 的更新或擴充卡住了"
+              tier: ""
+  # h-max wants more than its maximum from 30m on. h-fit is at the maximum with
+  # the load it is meant for, h-min is limited by its minimum, h-fixed has the
+  # same minimum and maximum.
+  - interval: 1m
+    input_series:
+      - {series: 'tenant_metadata_info{tenant="h-max"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="h-fit"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="h-min"}', values: '1x2000'}
+      - {series: 'tenant_metadata_info{tenant="h-fixed"}', values: '1x2000'}
+      - {series: 'kube_horizontalpodautoscaler_status_condition{namespace="h-max", horizontalpodautoscaler="h", condition="ScalingLimited", status="true"}', values: '0x29 1x100'}
+      - {series: 'kube_horizontalpodautoscaler_status_current_replicas{namespace="h-max", horizontalpodautoscaler="h"}', values: '3x29 5x100'}
+      - {series: 'kube_horizontalpodautoscaler_spec_max_replicas{namespace="h-max", horizontalpodautoscaler="h"}', values: '5x2000'}
+      - {series: 'kube_horizontalpodautoscaler_spec_min_replicas{namespace="h-max", horizontalpodautoscaler="h"}', values: '1x2000'}
+      - {series: 'kube_horizontalpodautoscaler_status_condition{namespace="h-fit", horizontalpodautoscaler="h", condition="ScalingLimited", status="true"}', values: '0x200'}
+      - {series: 'kube_horizontalpodautoscaler_status_current_replicas{namespace="h-fit", horizontalpodautoscaler="h"}', values: '5x200'}
+      - {series: 'kube_horizontalpodautoscaler_spec_max_replicas{namespace="h-fit", horizontalpodautoscaler="h"}', values: '5x2000'}
+      - {series: 'kube_horizontalpodautoscaler_spec_min_replicas{namespace="h-fit", horizontalpodautoscaler="h"}', values: '1x2000'}
+      - {series: 'kube_horizontalpodautoscaler_status_condition{namespace="h-min", horizontalpodautoscaler="h", condition="ScalingLimited", status="true"}', values: '1x200'}
+      - {series: 'kube_horizontalpodautoscaler_status_current_replicas{namespace="h-min", horizontalpodautoscaler="h"}', values: '1x200'}
+      - {series: 'kube_horizontalpodautoscaler_spec_max_replicas{namespace="h-min", horizontalpodautoscaler="h"}', values: '5x2000'}
+      - {series: 'kube_horizontalpodautoscaler_spec_min_replicas{namespace="h-min", horizontalpodautoscaler="h"}', values: '1x2000'}
+      - {series: 'kube_horizontalpodautoscaler_status_condition{namespace="h-fixed", horizontalpodautoscaler="h", condition="ScalingLimited", status="true"}', values: '1x200'}
+      - {series: 'kube_horizontalpodautoscaler_status_current_replicas{namespace="h-fixed", horizontalpodautoscaler="h"}', values: '2x200'}
+      - {series: 'kube_horizontalpodautoscaler_spec_max_replicas{namespace="h-fixed", horizontalpodautoscaler="h"}', values: '2x2000'}
+      - {series: 'kube_horizontalpodautoscaler_spec_min_replicas{namespace="h-fixed", horizontalpodautoscaler="h"}', values: '2x2000'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="HorizontalAutoscalerAtMax"})'
+        eval_time: 44m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="HorizontalAutoscalerAtMax"})'
+        eval_time: 46m
+        exp_samples:
+          - {labels: '{tenant="h-max"}', value: 1}
+    alert_rule_test:
+      - eval_time: 46m
+        alertname: HorizontalAutoscalerAtMax
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "h-max"
+            exp_annotations:
+              description: "1 autoscaler(s) at the maximum: h"
+              description_zh: "1 個自動擴充停在上限：h"
+              owner: ""
+              platform_summary: "[] h-max: likely more load than maxReplicas can take — raise it or find what grew; if scale-down is disabled, check that"
+              platform_summary_zh: "[] h-max：負載可能超過 maxReplicas 的承受範圍 — 請調高上限，或找出負載成長的原因；若停用了縮減，請先檢查該設定"
+              runbook_url: ""
+              summary: "An autoscaler of h-max is held at its maximum"
+              summary_zh: "h-max 的自動擴充停在上限"
+              tier: ""

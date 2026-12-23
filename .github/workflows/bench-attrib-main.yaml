@@ -24,7 +24,7 @@ name: Bench Attribution (post-merge, main)
 #     earlier commit's issue (its regression is still attributed there).
 #     Drift that stays below the per-commit threshold is NOT caught here; the
 #     nightly absolute watchdog that used to claim it was retired, and its
-#     replacement (a deterministic cumulative budget) is pending in ADR-039.
+#     replacement (a deterministic cumulative budget) is pending in ADR-503.
 #   - INCONCLUSIVE (canary drift) → log + step summary only, NO issue —
 #     aligned with the PR gate: canary drift means "re-run", never a verdict.
 #
@@ -138,7 +138,7 @@ jobs:
              && [ "$EVENT_BEFORE" != "$parent" ]; then
             echo "::warning::push contained more than one commit (before=$EVENT_BEFORE != HEAD^=$parent) — only the tip commit is attributed this run."
             # Acceptance-ledger entries added ANYWHERE in the push apply to
-            # the tip's verdict (ADR-039): a ledger line committed one commit
+            # the tip's verdict (ADR-503): a ledger line committed one commit
             # before the code it accepts must not be invisible. Only when
             # `before` is a real commit here; otherwise fall back to HEAD^.
             if git rev-parse --verify -q "$EVENT_BEFORE^{commit}" >/dev/null; then
@@ -279,7 +279,7 @@ jobs:
                 echo '```'
                 echo ""
               fi
-              echo "If this cost is deliberate, declare it in \`.github/bench-accepted.toml\` (see ADR-039) and close this issue with a link to the entry."
+              echo "If this cost is deliberate, declare it in \`.github/bench-accepted.toml\` (see ADR-503) and close this issue with a link to the entry."
               echo ""
               echo "Run: $RUN_URL"
               echo ""

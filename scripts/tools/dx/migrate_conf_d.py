@@ -7,7 +7,7 @@ Usage:
     python3 scripts/tools/dx/migrate_conf_d.py --conf-d conf.d/ --dry-run --infer-from metadata
 
 Plans moving flat tenant YAML files into domain/region/env/ subdirectories
-(ADR-016) and, with --apply, moves them.
+(ADR-200) and, with --apply, moves them.
 
 Modes:
     --dry-run   Judge the moves and list them, move nothing (default)
@@ -17,13 +17,13 @@ Inference:
     --infer-from metadata   Use _metadata.domain/region/environment to place files
                             (default behavior; skip files without _metadata)
 
-Reading (ADR-036 §2, #2906): which files there are and what each one's
+Reading (ADR-203 §2, #2906): which files there are and what each one's
 `_metadata` says come from `da-guard parse-tree` (yaml.v3's reading: an
 unquoted `domain: yes` is the string "yes"), never from PyYAML. A conf.d file
 parse-tree cannot read, or no usable da-guard (`$DA_GUARD_BINARY`, then
 `$PATH`), is exit 2.
 
-Moving (ADR-036 §2: only Go writes conf.d; #3206): the whole plan is ONE
+Moving (ADR-203 §2: only Go writes conf.d; #3206): the whole plan is ONE
 `da-guard write` batch of move entries — each file moved byte for byte (the
 same file: its mode and owner kept), the missing directories made by
 da-guard, the tree with every file at its new path judged once. A move that
@@ -59,8 +59,8 @@ from _lib_io import exit_on_output_write_error, write_operator_output  # noqa: E
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_confd import warn_nested  # noqa: E402
-import _lib_confedit  # noqa: E402  (ADR-036 §2: Go writes conf.d, #3206)
-import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906)
+import _lib_confedit  # noqa: E402  (ADR-203 §2: Go writes conf.d, #3206)
+import _lib_parse_cache  # noqa: E402  (ADR-203 §2, #2906)
 
 TOOL = "migrate_conf_d"
 #: One git command on the index (rev-parse, ls-files, update-index).
@@ -99,7 +99,7 @@ def plan_migration(conf_d: Path, reader: "_lib_parse_cache.ConfdReader | None" =
                    ) -> list[dict]:
     """Scan flat conf.d/ and plan the moves.
 
-    The files and their content are `da-guard parse-tree`'s (ADR-036 §2):
+    The files and their content are `da-guard parse-tree`'s (ADR-203 §2):
     the top-level files it selects, each read as yaml.v3 reads it. Raises
     FileUnreadable for a top-level tenant file it cannot read, and
     ParseTreeError when there is no usable da-guard.
@@ -231,7 +231,7 @@ def plan_migration(conf_d: Path, reader: "_lib_parse_cache.ConfdReader | None" =
 
 def move_entries(actions: list[dict]) -> list[dict]:
     """Every "ok" action as a `da-guard write` move entry (its target, from
-    its source): the whole plan is ONE batch (ADR-036 §2)."""
+    its source): the whole plan is ONE batch (ADR-203 §2)."""
     return [_lib_confedit.move_entry(a["target"], a["source"])
             for a in actions if a["status"] == "ok"]
 
@@ -352,11 +352,11 @@ def _git_index_or_exit(conf_d: Path, ok: "list[dict]") -> "tuple[GitIndex | None
 
 
 @exit_on_output_write_error
-@_lib_parse_cache.exit_on_parse_tree_error  # ADR-036 §2: no usable da-guard → rc 2
+@_lib_parse_cache.exit_on_parse_tree_error  # ADR-203 §2: no usable da-guard → rc 2
 def main() -> None:
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="Migrate flat conf.d/ to hierarchical layout (ADR-016).",
+        description="Migrate flat conf.d/ to hierarchical layout (ADR-200).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )

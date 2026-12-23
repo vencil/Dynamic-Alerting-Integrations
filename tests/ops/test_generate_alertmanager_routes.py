@@ -1540,7 +1540,7 @@ def _wy(tmpdir, filename, data):
 
 
 # ============================================================
-# ADR-007: Routing Profiles (v2.1.0)
+# ADR-104: Routing Profiles (v2.1.0)
 # ============================================================
 class TestRoutingProfiles:
     """Tests for _routing_profiles.yaml parsing and profile merge."""
@@ -1682,7 +1682,7 @@ class TestRoutingProfiles:
 
 
 # ============================================================
-# ADR-007: Domain Policies (v2.1.0)
+# ADR-104: Domain Policies (v2.1.0)
 # ============================================================
 class TestDomainPolicies:
     """Tests for _domain_policy.yaml parsing and validation."""
@@ -1932,7 +1932,7 @@ class TestDomainPolicies:
 
 
 # ============================================================
-# ADR-007 --strict: violation message contract (unit level)
+# ADR-104 --strict: violation message contract (unit level)
 # ============================================================
 class TestDomainPolicyStrictMessages:
     """strict=True 訊息契約：含實際值 vs 域限制 + 修法提示；非 strict 訊息不變。"""
@@ -2231,7 +2231,7 @@ class TestDomainPolicyOverrideSubroutes:
 
 
 # ============================================================
-# ADR-007 --strict: CLI-level exit-code contract
+# ADR-104 --strict: CLI-level exit-code contract
 # ============================================================
 class TestStrictValidateCLI:
     """generate_alertmanager_routes.py --validate [--strict] CLI 契約。
@@ -2323,7 +2323,7 @@ class TestStrictValidateCLI:
             assert "OK: all configs valid" in result.stdout
 
     def test_strict_output_mode_aborts_on_violation(self):
-        """strict 不限 --validate：輸出模式下違規也報錯終止（ADR-007）。"""
+        """strict 不限 --validate：輸出模式下違規也報錯終止（ADR-104）。"""
         with tempfile.TemporaryDirectory() as d:
             self._write_confd(d, {"forbidden_receiver_types": ["slack"]})
             result = self._run(d, "--output-alertmanager", "--dry-run", "--strict")

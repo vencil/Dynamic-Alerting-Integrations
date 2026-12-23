@@ -29,7 +29,7 @@ Functions:
                                            (da-read); an AlertmanagerCheck
                                            carrying the loader's reading
 
-  Reading Alertmanager configs (ADR-036 §12, #3206) — never PyYAML:
+  Reading Alertmanager configs (ADR-203 §12, #3206) — never PyYAML:
     emitted_configmap_data(cm_yaml)       → an assembled ConfigMap's `data`, as
                                            kubectl reads it (da-crdecode)
     emitted_alertmanager_yml(cm_yaml)     → its `alertmanager.yml` string
@@ -79,7 +79,7 @@ from _grar_merge import Finding  # noqa: E402  (#1211: the undelivered-custom-al
 if TYPE_CHECKING:
     import _lib_tenant_values  # the served-values reading (#1211), for annotations
 import _lib_input  # noqa: E402  (#3797: --base-config is a declared document)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: Alertmanager / Kubernetes readings)
+import _lib_consumer_read  # noqa: E402  (ADR-203 §12: Alertmanager / Kubernetes readings)
 from _lib_consumer_read import ConsumerReadError, InputRefused  # noqa: E402, F401  (re-exported)
 from _lib_kubectl import (  # noqa: E402  (#3539: the one place kubectl is started)
     CONFIGMAP_DATA_LIMIT_BYTES,
@@ -180,8 +180,8 @@ def _inject_custom_alert_isolation(routes: list[dict], receivers: list[dict], *,
                                    migrated_active: "Iterable[str]" = (),
                                    ) -> tuple[list[dict], list[dict]]:
     """Prepend the five platform-static top-of-tree routes — the Watchdog liveness
-    route (index 0, ADR-025 §1 / #838), the Custom Alerts isolation route (index 1,
-    #741 S7/S8), the synthetic-probe sinkhole route (index 2, ADR-025 interop), then
+    route (index 0, ADR-106 §1 / #838), the Custom Alerts isolation route (index 1,
+    #741 S7/S8), the synthetic-probe sinkhole route (index 2, ADR-106 interop), then
     the sentinel sinkhole route (index 3, #1095), and the migrated-alerts
     shadow route (index 4, #4277) — plus their receivers, so the
     final ConfigMap always pins them AHEAD of the enforced NOC route and they
@@ -445,7 +445,7 @@ def watchdog_receiver_findings(am: object, *, strict: bool,
                                real_base: bool) -> list[Finding]:
     """The finding for an assembled config whose ``watchdog-heartbeat``
     receiver delivers nowhere (no non-empty ``*_configs``,
-    ``receiver_integration_kinds``), or none (ADR-025 §1: the always-firing
+    ``receiver_integration_kinds``), or none (ADR-106 §1: the always-firing
     Watchdog must reach an external dead-man's switch, or a dead alerting
     pipeline goes unnoticed).
 
@@ -587,7 +587,7 @@ AM_BASE_CONFIGMAP_KEY = "alertmanager.base.yml"
 
 def emitted_configmap_data(cm_yaml: str) -> "dict[str, str]":
     """The ``data`` of the ConfigMap *cm_yaml* as kubectl reads it
-    (``da-crdecode``, ADR-036 §12) — what the cluster will mount and count
+    (``da-crdecode``, ADR-203 §12) — what the cluster will mount and count
     toward its size limit, not what this process meant to write — holding a
     string ``alertmanager.yml``.
 
@@ -614,7 +614,7 @@ def emitted_alertmanager_yml(cm_yaml: str) -> str:
 
 
 def alertmanager_reading(text: str, *, show_loader_reason: bool = False) -> dict:
-    """*text* as Alertmanager loads it (``da-read alertmanager``, ADR-036
+    """*text* as Alertmanager loads it (``da-read alertmanager``, ADR-203
     §12): only the keys the text writes, each value Alertmanager's reading of
     it. Raises :class:`ConsumerReadError` — ``stderr_lines`` empty when there
     was no da-read to ask, else da-read's refusal: its fixed sentence, and
@@ -702,7 +702,7 @@ def load_base_config(raw_text: str | None, path: str | None = None, *,
     if raw_text is None:
         return copy.deepcopy(_DEFAULT_BASE_CONFIG)
     raw = raw_text.encode("utf-8")
-    # ADR-036 §12 (#3206): the base is an Alertmanager config, so it is read
+    # ADR-203 §12 (#3206): the base is an Alertmanager config, so it is read
     # the way Alertmanager loads it (da-read alertmanager), not with PyYAML.
     # ⛔ That makes the base a WHOLE config Alertmanager accepts on its own:
     # `route` (and the receivers it names) must be there — Alertmanager's
@@ -789,7 +789,7 @@ def base_global_inherited_credentials(base: object) -> list[str]:
 
 
 #: Said when a refused key is `…authorization`: the base is read as
-#: Alertmanager loads it (da-read, ADR-036 §12), and its loader moves a
+#: Alertmanager loads it (da-read, ADR-203 §12), and its loader moves a
 #: written `bearer_token` / `bearer_token_file` there, so the key named is
 #: not the one the operator wrote. A fixed sentence — the written key is not
 #: rebuilt here.
@@ -1075,7 +1075,7 @@ def merge_generated(base: dict, routes: list[dict], receivers: list[dict],
     merged["inhibit_rules"] = (list(merged.get("inhibit_rules") or [])
                                + list(inhibit_rules or []))
 
-    # ADR-025 §1: fail-closed if any inhibit rule (base or generated) would
+    # ADR-106 §1: fail-closed if any inhibit rule (base or generated) would
     # suppress the always-firing Watchdog heartbeat — it must always egress.
     assert_watchdog_inhibit_immunity(merged["inhibit_rules"])
     # A tenant-triggered inhibit (Silent Mode) must never suppress a PLATFORM
@@ -1357,9 +1357,9 @@ def evaluate_generated_config(routes: list[dict], receivers: list[dict],
     1. ``blocking_generation_errors(warnings)`` — entries skipped as unusable,
        duplicate receiver names (#2279);
     2. *extra_errors* — caller-selected blocking lines (``--validate --strict``
-       passes its ADR-007 policy errors here, so they sit where they always
+       passes its ADR-104 policy errors here, so they sit where they always
        printed and still keep Alertmanager from being asked);
-    3. the ADR-025 tripwires on the GENERATED inhibit rules: Watchdog
+    3. the ADR-106 tripwires on the GENERATED inhibit rules: Watchdog
        suppression, a tenant-triggered rule silencing a platform alert;
     4. ``assemble_configmap`` on the built-in base — a ``ValueError`` is a
        verdict on the config (#2260 / #2279);
@@ -1372,13 +1372,13 @@ def evaluate_generated_config(routes: list[dict], receivers: list[dict],
     cm_yaml = None
     captured = io.StringIO()
     with contextlib.redirect_stderr(captured):
-        # ADR-025 §1 regression tripwire: a generated inhibit rule must never
+        # ADR-106 §1 regression tripwire: a generated inhibit rule must never
         # target the Watchdog heartbeat. (The full base+generated set is
         # enforced fail-closed at the render paths; this catches a
         # generator-side regression early.)
         for idx, _rule in find_watchdog_suppressing_inhibits(inhibit_rules):
             errors.append(f"  WARN: generated inhibit_rules[{idx}] would "
-                          "suppress the Watchdog heartbeat (ADR-025) — "
+                          "suppress the Watchdog heartbeat (ADR-106) — "
                           "skipping forbidden rule")
         # Same early tripwire for the tenant-cannot-silence-platform invariant.
         for idx, _rule, lbls in find_tenant_silenceable_platform_inhibits(
@@ -1426,7 +1426,7 @@ class AlertmanagerConfigRejected(Exception):
 
 class AlertmanagerConfigInvariantViolated(ValueError):
     """#2506: merging the generated fragment into the CLUSTER's config broke a
-    platform invariant (ADR-025: an inhibit rule that would suppress the
+    platform invariant (ADR-106: an inhibit rule that would suppress the
     Watchdog heartbeat or let a tenant silence a platform alert; #1132 under
     ``strict``). Raised by ``apply_to_configmap`` before Alertmanager's
     loader or kubectl replace runs, so nothing reached the cluster. A verdict on the config (rc
@@ -1524,7 +1524,7 @@ def _read_existing_configmap(namespace: str, configmap_name: str, *,
             f"{type(existing_yml).__name__}, expected a string")
         return None, warnings, None, None
 
-    # ADR-036 §12 (#3206): the cluster's config as Alertmanager loads it
+    # ADR-203 §12 (#3206): the cluster's config as Alertmanager loads it
     # (da-read alertmanager). A text its loader refuses — not YAML, empty,
     # comments only, no route — is refused here (in the loader's words only
     # with --show-loader-reason, #3703); the
@@ -1869,7 +1869,7 @@ def apply_to_configmap(routes: list[dict], receivers: list[dict], inhibit_rules:
         raise AlertmanagerConfigRejected(check.exit_code)
     # #2660: the root route + receivers here are the CLUSTER's, kept by the
     # merge — the config about to be applied, so warn on it, as Alertmanager
-    # reads it (ADR-036 §12): the gate's own reading.
+    # reads it (ADR-203 §12): the gate's own reading.
     merged = check.reading
     warn_if_root_receiver_without_integration(merged)
     # #1211: on the same reading — the cluster's own firehose and

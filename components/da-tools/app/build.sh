@@ -82,7 +82,7 @@ echo "  Copied ${n_data} data file(s) from the repo tree"
 # ⛔ Which binaries: go-binaries.txt beside this script, the one list (read
 # through scripts/ops/da_tools_go_binaries.sh). da-crdecode reads Kubernetes
 # manifests the way kubectl does and da-read a config with its consumer's own
-# loader (#3206, ADR-036 §12; da-read is its own Go module, components/da-read,
+# loader (#3206, ADR-203 §12; da-read is its own Go module, components/da-read,
 # so Alertmanager's and Prometheus' dependencies stay out of the exporter's).
 GO_ROWS="$(sh "$PROJECT_ROOT/scripts/ops/da_tools_go_binaries.sh" --rows)" || exit 1
 if ! command -v go >/dev/null 2>&1; then

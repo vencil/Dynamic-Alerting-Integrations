@@ -5,7 +5,7 @@
 # promtool because the firing/inactive verdict is version-bound (§6 #5), and
 # da-guard, which judges the recipe and compiles its rules (#3229) — the same
 # Go the exporter serves with. Runs as non-root and serves POST /v1/preview on
-# the Unix socket PREVIEW_SOCKET names — no port (ADR-027 §5); tenant-api asks
+# the Unix socket PREVIEW_SOCKET names — no port (ADR-305 §5); tenant-api asks
 # it after authorizing the caller.
 #   try-local:  docker compose up tenant-api oauth2-proxy recipe-preview
 
@@ -158,7 +158,7 @@ COPY components/recipe-preview/app.py           ./app.py
 RUN addgroup -S preview && adduser -S -G preview preview
 USER preview
 
-# No port (ADR-027 §5): the service listens only on the Unix socket named by
+# No port (ADR-305 §5): the service listens only on the Unix socket named by
 # PREVIEW_SOCKET, in a volume shared with tenant-api in its pod, and answers
 # only a peer running as its own uid — the tenant-api chart runs both
 # containers as the same uid. Liveness is the chart's (it asks GET /v1/status

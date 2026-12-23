@@ -26,7 +26,7 @@ every one of them is a chance to re-derive it independently:
     to follow the ConfigMap)
   * the RoleBinding
   * the ``--federation-namespace`` setting the binary reads (passed as
-    ``TA_FEDERATION_NAMESPACE``, ADR-036 §12)
+    ``TA_FEDERATION_NAMESPACE``, ADR-203 §12)
 
 The assertions below are deliberately **equality between the rendered places**
 rather than each place against a literal. A literal-per-place test passes when
@@ -93,7 +93,7 @@ def _store_places(docs: list[dict]) -> dict[str, str]:
             places[kind.lower()] = meta["namespace"]
         elif kind == "Deployment":
             for c in d["spec"]["template"]["spec"]["containers"]:
-                # ADR-036 §12: passed as TA_FEDERATION_NAMESPACE, not an arg.
+                # ADR-203 §12: passed as TA_FEDERATION_NAMESPACE, not an arg.
                 for e in c.get("env") or []:
                     if e.get("name") == "TA_FEDERATION_NAMESPACE":
                         places["flag"] = e["value"]

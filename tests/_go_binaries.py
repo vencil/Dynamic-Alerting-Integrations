@@ -55,7 +55,7 @@ def _session_go_binaries_skipped() -> bool:
 
 
 def _provide_session_da_guard() -> None:
-    """ADR-036 步驟 4（#2906）：路由產生器與經它讀 conf.d 的工具（validate-config、
+    """ADR-203 步驟 4（#2906）：路由產生器與經它讀 conf.d 的工具（validate-config、
     policy-engine、explain-route、notification-tester、check_routing_profiles、產生器
     容器）都經 `da-guard parse-tree` 讀 conf.d，沒有 da-guard 就是結束碼 2。呼叫它們
     的測試遍布各處，還有在收集期（模組層）就讀 conf.d 的，fixture 管不到——所以在
@@ -97,7 +97,7 @@ def _provide_session_da_guard() -> None:
     os.environ["DA_GUARD_BINARY"] = out
 
 
-#: #3206（ADR-036 §12）：conf.d 以外的檔案以消費者的讀法讀——Kubernetes manifest
+#: #3206（ADR-203 §12）：conf.d 以外的檔案以消費者的讀法讀——Kubernetes manifest
 #: 經 da-crdecode、Alertmanager 設定經 da-read。讀它們的工具（onboard_platform、
 #: check_retire_drift）同樣遍布各處的測試在呼叫，理由與做法同 da-guard：
 #: (binary 名, 環境變數, 給 xdist worker 的 session 變數, 模組目錄, go build 的套件)。

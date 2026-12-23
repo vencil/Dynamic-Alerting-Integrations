@@ -72,7 +72,7 @@
 #            （閘門檢查 quote 裡有 value，或把百分比寫成比值的那個數，例如 80 對 0.8）；
 #            value 換成本 key 的單位。
 # 來源比本檔嚴或鬆不手寫：那是來源的值對本檔的值，改了值規則就自己不成立。兩個組織是否
-# 互相獨立由審查的人判斷。語料（ADR-030）不當依據，只當否決：帶 value_counterexample
+# 互相獨立由審查的人判斷。語料（ADR-109）不當依據，只當否決：帶 value_counterexample
 # 的 key 不得 arming: default。
 # 每個 arming: default 的 key 另外綁一支 promtool 測試 tests/rulepacks/armed-<key>_test.yaml
 # （載入真 pack、同一個 tenant 門檻下不響、門檻上先 pending、過了 for: 才響、fixture 的門檻
@@ -125,9 +125,10 @@ packs:
         image: quay.io/prometheuscommunity/postgres-exporter
         tag: v0.21.1
         digest: sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615
-        # PostgreSQLRecentRestart reads pg_postmaster_start_time_seconds; the
-        # collector that serves it is off unless this flag is given.
-        flags: [--collector.postmaster]
+        # PostgreSQLRecentRestart reads pg_postmaster_start_time_seconds and
+        # PostgreSQLXIDWraparound reads pg_database_wraparound_*; the two
+        # collectors that serve them are off unless these flags are given.
+        flags: [--collector.postmaster, --collector.database_wraparound]
         server:
           image: postgres
           tag: "16.15"
@@ -185,8 +186,10 @@ packs:
           digest: sha256:44960b3100c48159a66d28c18b0588c193492e25f7551d60e51dd464fc3eca5b
         # primary: the exporter on the master of a master/replica pair (the
         # replica's lag is reported here); replica: the exporter on the replica.
-        states: [primary, replica]
+        # cluster: a node of a Redis Cluster that serves every slot.
+        states: [primary, replica, cluster]
         identity:
+          cluster: {metric: redis_cluster_state, value: 1}
           primary: {metric: redis_connected_slaves, value: 1}
           replica: {metric: redis_master_link_up, value: 1}
   mongodb:
@@ -200,11 +203,11 @@ packs:
         tag: 0.54.0
         digest: sha256:934e9db87e85e0fa63654e73c3504845993a254e898783ca905e65a68848b5a4
         # With no collector flag the exporter serves mongodb_up and little
-        # else. diagnosticdata (serverStatus: connections, opcounters, page
-        # faults) and replicasetstatus (member states, lag) are the two the
+        # else. diagnosticdata (serverStatus: connections, opcounters) and
+        # replicasetstatus (member states, lag) are the two the
         # pack reads; --compatible-mode adds the pre-0.20 names the pack reads
         # (mongodb_connections, mongodb_mongod_replset_member_replication_lag,
-        # mongodb_extra_info_page_faults_total, mongodb_op_counters_total)
+        # mongodb_op_counters_total)
         # beside the current ones — Grafana Alloy's and PMM 2's default.
         flags: [--compatible-mode, --collector.diagnosticdata, --collector.replicasetstatus]
         server:
@@ -392,6 +395,25 @@ packs:
           digest: sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703
         # serving: nginx with a stub_status location.
         states: [serving]
+  blackbox:
+    exporter: prometheus/blackbox_exporter
+    metric_prefixes: [probe_]
+    presence:
+      - probe_success
+    exporters:
+      - name: prometheus/blackbox_exporter
+        image: prom/blackbox-exporter
+        tag: v0.30.0
+        digest: sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e
+        # The probe metrics depend on the module and the endpoint, not on flags.
+        flags: []
+        # The probed endpoint: nginx serving HTTPS.
+        server:
+          image: nginx
+          tag: "1.30.6"
+          digest: sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703
+        # serving: an HTTPS endpoint that answers 200.
+        states: [serving]
 keys:
   container_cpu:
     pack: kubernetes
@@ -460,6 +482,49 @@ keys:
         tier: warning
     dimensions:
     - version
+  volume_usage_percent:
+    pack: kubernetes
+    value: 85
+    unit: '%'
+    desc: Used share of the fullest volume, space or inodes
+    metric_class: capacity
+    arming: default
+    portability: portable
+    validation:
+      basis: consensus
+      sources:
+      - org: "Zabbix"
+        url: https://raw.githubusercontent.com/zabbix/zabbix/release/7.0/templates/os/linux/README.md
+        quote: "|{$VFS.FS.PUSED.MAX.WARN}|<p>The warning threshold of the filesystem utilization.</p>|`80`|"
+        value: 80
+        tier: warning
+      - org: "Netdata"
+        url: https://raw.githubusercontent.com/netdata/netdata/master/src/health/health.d/disks.conf
+        quote: "warn: $this > (($status >= $WARNING ) ? (80) : (90))"
+        value: 90
+        tier: warning
+  quota_usage_percent:
+    pack: kubernetes
+    value: 90
+    unit: '%'
+    desc: Used share of the fullest ResourceQuota limit
+    metric_class: capacity
+    arming: default
+    portability: portable
+    validation:
+      basis: vendor
+      sources:
+      - org: "kubernetes-mixin"
+        url: https://raw.githubusercontent.com/kubernetes-monitoring/kubernetes-mixin/master/alerts/resource_alerts.libsonnet
+        quote: "> 0.9 < 1"
+        value: 90
+        tier: info
+  volume_usage_percent_critical:
+    pack: kubernetes
+    value: 97
+    unit: '%'
+    desc: Volume usage critical
+    metric_class: capacity
   container_cpu_critical:
     pack: kubernetes
     value: 95
@@ -520,6 +585,37 @@ keys:
         quote: "warn: 30,  // seconds"
         value: 30
         tier: warning
+  pg_deadlocks:
+    pack: postgresql
+    value: 30
+    unit: count/5m
+    desc: Deadlocks in the last 5 minutes
+    metric_class: errors
+    arming: operator
+    portability: site_specific
+    portability_reason: "An application that retries on deadlock tolerates some; one that does not tolerates none"
+    portability_reason_zh: "會在死結後重試的應用可以容忍少量，不重試的一次都不行"
+  pg_rollback_ratio:
+    pack: postgresql
+    value: 0.05
+    unit: ratio
+    desc: Rollbacks as a share of all transactions
+    metric_class: errors
+    arming: operator
+    portability: site_specific
+    portability_reason: "Some frameworks and connection pools end every read with a rollback, so the normal share differs per application"
+    portability_reason_zh: "有些框架與連線池每次讀取都以 rollback 收尾，所以正常比例依應用而定"
+  pg_long_transaction_seconds:
+    pack: postgresql
+    value: 300
+    unit: seconds
+    desc: Age of the oldest open client transaction (autovacuum and walsenders
+      left out)
+    metric_class: latency
+    arming: operator
+    portability: site_specific
+    portability_reason: "How long a transaction may stay open depends on the application: seconds for a web service, hours for a batch job"
+    portability_reason_zh: "交易可以開多久取決於應用：網頁服務是幾秒，批次作業可以是幾小時"
   pg_connections_critical:
     pack: postgresql
     value: 90
@@ -593,6 +689,48 @@ keys:
         quote: "( (mysql_slave_status_seconds_behind_master - mysql_slave_status_sql_delay) and ON (instance) mysql_slave_status_master_server_id > 0 ) > 30"
         value: 30
         tier: critical
+  mysql_slow_queries_rate:
+    pack: mariadb
+    value: 1
+    unit: count/s
+    desc: Queries slower than long_query_time, summed across the cluster
+    metric_class: latency
+    arming: operator
+    portability: site_specific
+    portability_reason: "What counts as slow is the server's long_query_time, and how many are normal depends on the workload"
+    portability_reason_zh: "多慢才算慢由伺服器的 long_query_time 決定，正常的數量又取決於工作負載"
+  mysql_aborted_connections_rate:
+    pack: mariadb
+    value: 5
+    unit: count/s
+    desc: Failed connection attempts, summed across the cluster
+    metric_class: errors
+    arming: operator
+    portability: site_specific
+    portability_reason: "Health checks and port scans that connect without logging in are counted too, so the normal rate differs per site"
+    portability_reason_zh: "只連線、不登入的健康檢查與掃描也會被計入，所以每個環境的正常值不同"
+  mysql_innodb_log_waits_rate:
+    pack: mariadb
+    value: 10
+    unit: count/s
+    desc: Waits for room in the InnoDB log buffer; 10/s is the trigger of
+      mysqld-mixin and awesome-prometheus-alerts
+    metric_class: latency
+    arming: operator
+    portability: site_specific
+    portability_reason: "How many waits per second hurt depends on the write load and on the log disk"
+    portability_reason_zh: "每秒多少次等待才有影響，取決於寫入量與 log 所在的磁碟"
+  mysql_innodb_history_list_length:
+    pack: mariadb
+    value: 50000
+    unit: count
+    desc: InnoDB history list length (undo log entries purge has not removed);
+      50000 is awesome-prometheus-alerts' trigger. Not served by MySQL
+    metric_class: capacity
+    arming: operator
+    portability: site_specific
+    portability_reason: "A healthy history list length scales with the write rate and the longest regular transaction"
+    portability_reason_zh: "健康的 history list 長度隨寫入速率與平常最長的交易而定"
   mysql_connection_usage_percent_critical:
     pack: mariadb
     value: 90
@@ -634,6 +772,16 @@ keys:
     portability: site_specific
     portability_reason: "A healthy client count depends on the client pools in front of the server. The share of maxclients is a separate alert that needs no value, RedisConnectionSaturation (90%)"
     portability_reason_zh: "正常的連線數取決於伺服器前面的客戶端連線池。佔 maxclients 的比例另有一條不必填值的告警 RedisConnectionSaturation（90%）"
+  redis_hit_ratio:
+    pack: redis
+    value: 0.9
+    unit: ratio
+    desc: Keyspace hit ratio warning (fires below it)
+    metric_class: efficiency
+    arming: operator
+    portability: site_specific
+    portability_reason: "A cache aims for a high ratio; a queue, a lock or a deduplication set misses by design"
+    portability_reason_zh: "當快取用時命中率要高；當佇列、鎖或去重集合用時，查不到是正常的"
   redis_evicted_keys_rate:
     pack: redis
     value: 100
@@ -961,6 +1109,16 @@ keys:
       direction: over_fire
       observed: a peak-hour workload reaches 360 connections
       observed_zh: 尖峰時段的工作負載會到 360 個連線
+  db2_sort_overflow_ratio:
+    pack: db2
+    value: 0.05
+    unit: ratio
+    desc: Sorts that spilled to disk as a share of all sorts (needs at least 200 sorts in 5 minutes)
+    metric_class: efficiency
+    arming: operator
+    portability: site_specific
+    portability_reason: "Analytic queries sort more than memory holds by design; transactional ones should not"
+    portability_reason_zh: "分析型查詢的排序本來就會超過記憶體，交易型則不應該"
   db2_bufferpool_hit_ratio:
     pack: db2
     value: 0.95
@@ -1089,6 +1247,16 @@ keys:
     unit: s/s
     desc: Lock wait accumulation rate critical
     metric_class: latency
+  clickhouse_failed_queries_rate:
+    pack: clickhouse
+    value: 10
+    unit: count/s
+    desc: Failed queries per second, summed across the cluster
+    metric_class: errors
+    arming: operator
+    portability: site_specific
+    portability_reason: "Syntax errors and rejected ad-hoc queries are counted too, so the normal rate depends on who queries the server"
+    portability_reason_zh: "語法錯誤與被拒絕的臨時查詢也會被計入，所以正常值取決於誰在查詢"
   clickhouse_queries_rate:
     pack: clickhouse
     value: 500
@@ -1119,6 +1287,20 @@ keys:
     portability: site_specific
     portability_reason: "The safe part count depends on the ClickHouse version: older releases rejected inserts at 300 parts, current ones only at 3000 (parts_to_throw_insert)"
     portability_reason_zh: "安全的 part 數依 ClickHouse 版本而定：舊版在 300 個 part 就拒絕寫入，現行版本要到 3000（parts_to_throw_insert）"
+  clickhouse_disk_usage_percent:
+    pack: clickhouse
+    value: 80
+    unit: '%'
+    desc: Used share of the disk named "default" on the fullest server
+    metric_class: capacity
+    arming: operator
+    portability: portable
+  clickhouse_disk_usage_percent_critical:
+    pack: clickhouse
+    value: 90
+    unit: '%'
+    desc: Disk usage critical
+    metric_class: capacity
   clickhouse_replication_queue:
     pack: clickhouse
     value: 50
@@ -1411,6 +1593,43 @@ keys:
     unit: count
     desc: Waiting connections critical
     metric_class: saturation
+  blackbox_cert_expiry_days:
+    pack: blackbox
+    value: 14
+    unit: days
+    desc: Days before the served certificate chain expires (fires below it)
+    metric_class: capacity
+    arming: default
+    portability: portable
+    validation:
+      basis: consensus
+      sources:
+      - org: "Netdata"
+        url: https://raw.githubusercontent.com/netdata/netdata/master/src/health/health.d/x509check.conf
+        quote: "warn: $this < 14"
+        value: 14
+        tier: warning
+      - org: "Zabbix"
+        url: https://raw.githubusercontent.com/zabbix/zabbix/release/7.0/templates/app/certificate_agent2/README.md
+        quote: "|{$CERT.EXPIRY.WARN}|<p>Number of days until the certificate expires.</p>|`7`|"
+        value: 7
+        tier: warning
+  blackbox_probe_duration_seconds:
+    pack: blackbox
+    value: 1
+    unit: seconds
+    desc: Average probe duration warning
+    metric_class: latency
+    arming: operator
+    portability: site_specific
+    portability_reason: "A normal duration depends on what the endpoint does and on the network between it and the prober"
+    portability_reason_zh: "正常的耗時取決於端點做什麼，以及它和探測器之間的網路"
+  blackbox_probe_duration_seconds_critical:
+    pack: blackbox
+    value: 3
+    unit: seconds
+    desc: Average probe duration critical
+    metric_class: latency
 deprecated_aliases:
   mysql_cpu: mysql_threads_running
 retired_keys:

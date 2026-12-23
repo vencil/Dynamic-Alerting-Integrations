@@ -100,7 +100,7 @@ func parityCases() []parityCase {
 // refusedThresholdCases are #3267's rows: a threshold written as any value
 // the exporter refuses (config.RefusedValueAt), not only a non-finite one,
 // is refused — these were all 200. Unlike non_finite_threshold they are
-// judged against the file the write replaces (ADR-038 §12, the
+// judged against the file the write replaces (ADR-205 §12, the
 // ratchet), so not by the body-only pre-flight: in PR mode on the fresh base
 // (tree). Every value the exporter reads is still 200.
 func refusedThresholdCases(parityOwn string) []parityCase {

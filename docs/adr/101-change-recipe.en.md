@@ -16,7 +16,7 @@ lang: en
 
 ## Decision
 
-**Add a platform-authored recipe, `change`: a gauge's value now set against its value `window` ago, the change compared with a signed threshold. The tenant picks the measure with `measure` — a delta (`delta`, the default) or a fraction (`percent`) — and, with the same `instances` field as `gauge_ratio`, how several instances are compared: `tenant_total` (the default: sum, then subtract) or `per_instance_any` (each series against its own past, firing when any one crosses).** Typical uses: available replicas down by more than two within an hour, a worker pool's ready count down 30% within half an hour.
+**Add a platform-authored recipe (a custom alert's shape: the tenant fills in the parameters, the platform compiles the rules; see [ADR-105](105-custom-alert-engine.en.md)), `change`: a gauge's value now set against its value `window` ago, the change compared with a signed threshold. The tenant picks the measure with `measure` — a delta (`delta`, the default) or a fraction (`percent`) — and, with the same `instances` field as `gauge_ratio`, how several instances are compared: `tenant_total` (the default: sum, then subtract) or `per_instance_any` (each series against its own past, firing when any one crosses).** Typical uses: available replicas down by more than two within an hour, a worker pool's ready count down 30% within half an hour.
 
 - **`measure: delta`**: now minus `window` ago, in the metric's unit. **`measure: percent`**: (now − then) ÷ then, the threshold written as a fraction (`-0.3` = dropped 30%, `0.5` = rose 50%), the same form as `gauge_ratio`'s threshold. A gauge that is not negative falls at most to 0, a change of −1, so a percent threshold under −1, or −1 with `<`/`>=` (never or always crossed), is refused; "fell to 0" is `op: "<="` with `-1`. `measure` is always in the recipe_id (its default written out).
 - **The direction is the threshold's sign and the `op`**: a drop is `op: "<"` with a negative threshold, a rise `op: ">"` with a positive one. There is no absolute-value mode.
@@ -110,21 +110,21 @@ With several instances both readings are reasonable, and they give opposite answ
 - **`per_instance_any` cannot see a series renamed within `window`.** A new series is judged once it has a value `window` ago; a drop that comes with the rename does not fire meanwhile. A changed `version` label after an upgrade is a rename too, per instance. `tenant_total` does not group by `version`, so the sums before and after an upgrade still subtract.
 - **Cold start: no sample `window` ago, no result, no alert.** A newly appeared metric is silent for its first `window`. Only the raw metric counts, not when the declaration was made: a declaration newly added on a long-existing metric compares at once.
 - **`percent` yields nothing where the value `window` ago is 0 or less.** A metric that grows from 0 needs `delta`.
-- **`window` has five values, up to 24 hours.** The rule evaluator must keep at least `window` plus 5 minutes of data; Prometheus keeps 15 days by default. Week over week (`7d`) is deferred: the current window grammar has no `d`, and the evaluator's retention in a multi-cluster deployment has to be checked first.
+- **`window` has five values, up to 24 hours.** The rule evaluator must keep at least `window` plus 5 minutes of data; Prometheus keeps 15 days by default, and the deployment this project ships sets 7 days, too short for a `7d` window. Week over week (`7d`) is deferred: the current window grammar has no `d`, and the evaluator's retention in a multi-cluster deployment has to be checked first.
 - **`for` must be shorter than `window`.** With `for` equal to `window`, by the time the alert fires the value `window` ago is already after the change, so it no longer compares the change itself.
 - **Smoothing both ends is deferred; the first version reads both ends instantly and refuses `reduce`.** A spike of a single sample is held off by `for`: the custom alert group sets no interval of its own, so it is evaluated at the evaluator's global interval (15s in the shipped Prometheus config, which also scrapes every 15s); a single sample at either end is the value read only until the next scrape replaces it, while the default `for` of 1m needs the condition to hold through a minute of evaluations. That holds wherever the metric is scraped more often than `for`. What it does not hold off: `for: 0s`, a metric scraped rarely, and a gauge that keeps oscillating (a queue depth, say).
   - **The shape it will take**: as in [Datadog's change alert](https://docs.datadoghq.com/monitors/types/change-alert/) (`pct_change(avg(last_5m),last_30m)`), the range a value is read over is set apart from how far back it is compared: `reduce` picks the aggregation and a field of its own sets the range, a contract enum that enters the recipe_id, the same range at both ends. Unwritten, both ends are read instantly as now and existing recipe_ids stay, so adding it later is not a breaking change.
   - **Not taken**: a range equal to `window` compares "this period's average against the last", a different alert; a fixed fraction of `window` is a hard-coded number with no precedent.
   - **Reopen when**: tenants report false alarms `for` does not hold off, or extending coverage meets a change alert on a gauge that keeps oscillating.
 - **The counter check reads only the name suffix**, as in `gauge_ratio`: a counter that does not follow the naming convention is not caught. Counters use `rate`; there is no `increase` mode in the first version.
-- **The portal's recipe-builder has no `measure`, `min_base` or `instances` field**: a new declaration takes the defaults `delta` and `tenant_total`; editing an existing one keeps the stored values, and the summary describes the stored `measure`. `window` offers only the enum, and the form does not submit while `for` is not shorter than `window`. The would-fire preview answers `supported: false` for `change`, as for `ratio`.
-- **The semantics level does not change**: the new recipe's recipe_id prefix matches no existing ID, and every existing recipe compiles to the same rules as before.
+- **No would-fire preview yet**: the portal's recipe-builder takes every parameter of this recipe but `selectors`, `selectors_re` and `group_by`; the preview answers `supported: false` for `change`, as for `ratio`.
+- **Existing rules are unaffected**: the new recipe's recipe_id prefix matches no existing ID, and every existing recipe compiles to the same rules as before.
 
 ## Alternatives considered
 
 | Option | Why not |
 |---|---|
-| A mode field on `threshold` | An older tool skips the field it does not know, compiles a current-value threshold with another recipe_id, and says nothing; a new recipe name is refused outright by an older tool |
+| A mode field on `threshold` | An older tool that does not check for unknown fields skips it, compiles a current-value threshold with another recipe_id, and says nothing; a new recipe name is refused outright by an older tool |
 | PromQL's `delta()` | It extrapolates linearly over the range, so it is not "now minus then"; per series only, so no difference of sums; a long window reads every sample in it |
 | `increase` (a counter's growth) in the first version | Counters have `rate`; `increase` is extrapolated too, and behaves differently from a gauge's difference across resets, easy to misread in one recipe |
 | An absolute-value mode (rise or drop) | The threshold's sign and the `op` already say the direction; when both are wanted, two declarations, which often want different thresholds anyway |
@@ -135,7 +135,7 @@ With several instances both readings are reasonable, and they give opposite answ
 ## Related
 
 - [ADR-100](100-gauge-ratio-recipe.en.md) — the `instances` field, the counter check, and the same reasons for a new recipe name rather than a mode field
-- [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) — custom alerts and the recipe contract
+- [ADR-105](105-custom-alert-engine.en.md) — custom alerts and the recipe contract
 - [Custom rule governance §8](../custom-rule-governance.en.md) — instance semantics (`per_instance_any` / `tenant_total`)
 - [`rule-packs/recipes/change.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/change.yaml) — the recipe's human-readable contract
 - [#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990) — feature tracking

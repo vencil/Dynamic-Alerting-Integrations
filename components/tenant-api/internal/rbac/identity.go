@@ -1,6 +1,6 @@
 package rbac
 
-// ADR-027 §2: where a request's identity comes from.
+// ADR-305 §2: where a request's identity comes from.
 //
 // The listener decides. tenant-api serves two routers: the TCP one carries no
 // identity at all (health, readiness, metrics; a request there carrying an

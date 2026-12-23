@@ -42,7 +42,7 @@ EOF
 
 ### 2) 跑產生器服務與 tenant-api(零 DB;`TA_RBAC_PATH` 指向 `_rbac.yaml`,不設則所有存取都被拒絕;設成空字串會拒絕啟動)
 
-tenant-api 每筆會改變 conf.d 內容的寫入,commit 前都問產生器服務(`da-tools generator-service`,經 Unix socket;[ADR-036](../../docs/adr/036-single-parser-effective-config.md)),沒給 `TA_GENERATOR_SOCKET` 就拒絕啟動。產生器只讀 git 物件,所以 conf.d 要是 git repo;兩邊必須同一個 uid(服務只回應同 uid 的對端)。
+tenant-api 每筆會改變 conf.d 內容的寫入,commit 前都問產生器服務(`da-tools generator-service`,經 Unix socket;[ADR-203](../../docs/adr/203-conf-d-is-parsed-once.md)),沒給 `TA_GENERATOR_SOCKET` 就拒絕啟動。產生器只讀 git 物件,所以 conf.d 要是 git repo;兩邊必須同一個 uid(服務只回應同 uid 的對端)。
 
 ```sh
 # conf.d 要是 git repo
@@ -63,7 +63,7 @@ python3 "$REPO/scripts/tools/ops/generator_service.py" --socket "$(pwd)/gen/gene
 # 從 repo root build 一個本機 image（go.mod 需 threshold-exporter 模組）
 docker build -t tenant-api -f "$REPO/components/tenant-api/Dockerfile" "$REPO"
 
-# API 只在 Unix socket 上、經同一個 oauth2-proxy(ADR-027 §2);兩者讀同一份結構化設定檔。
+# API 只在 Unix socket 上、經同一個 oauth2-proxy(ADR-305 §2);兩者讀同一份結構化設定檔。
 # 這裡沿用 try-local 的檔:oauth2-proxy 對所有請求免登入,由 tenant-api 的開發旁路注入身分。
 mkdir -p sock oauth2-proxy
 cp "$REPO/try-local/oauth2-proxy/oauth2-proxy.yaml" oauth2-proxy/
@@ -105,7 +105,7 @@ curl -s localhost:8080/api/v1/me
 
 全程**沒有任何資料庫**——身分來自 RBAC 規則、租戶 config 是檔案。清理:`docker rm -f tenant-api tenant-api-proxy`,再停掉背景的產生器服務(`kill %1`)。
 
-> ⚠️ **僅限 localhost dev**:這裡的 oauth2-proxy 對所有請求免登入、身分由開發旁路注入([ADR-022](../../docs/adr/022-dev-auth-bypass-four-layer-containment.md);在 Kubernetes 內啟動會 panic)。production 由 oauth2-proxy 登入後經 Unix socket 注入身分 header;tenant-api 的 TCP port 只有 `/health`、`/ready`、`/metrics`,帶身分 header 的請求回 400。
+> ⚠️ **僅限 localhost dev**:這裡的 oauth2-proxy 對所有請求免登入、身分由開發旁路注入([ADR-303](../../docs/adr/303-dev-auth-bypass.md);在 Kubernetes 內啟動會 panic)。production 由 oauth2-proxy 登入後經 Unix socket 注入身分 header;tenant-api 的 TCP port 只有 `/health`、`/ready`、`/metrics`,帶身分 header 的請求回 400。
 
 ---
 

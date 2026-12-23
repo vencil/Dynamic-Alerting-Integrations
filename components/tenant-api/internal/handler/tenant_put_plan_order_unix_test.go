@@ -34,7 +34,7 @@ func TestPutPlan_OrderRowsOnANonRegularFile(t *testing.T) {
 		// that caller the masked preview's sequence (#1560), whose next
 		// step is the 409.
 		{name: "id_write_scope_and_not_regular", file: "tenants:\n" + paritySec(parityIn, "warning"), groups: "prod-ops",
-			setup: parityFIFO, body: parityBodyIn, want: http.StatusForbidden, wantText: "ADR-027",
+			setup: parityFIFO, body: parityBodyIn, want: http.StatusForbidden, wantText: "ADR-305",
 			maskedDiff: true, maskedRefusal: string(errcode.TenantConfigNotLoadable)},
 	})
 }

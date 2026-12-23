@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""`da-tools generator-service`: judges conf.d writes for tenant-api (ADR-036 §3).
+"""`da-tools generator-service`: judges conf.d writes for tenant-api (ADR-203 §3).
 
-The generator container's service (ADR-036 §3, §5, §6; #2901).
+The generator container's service (ADR-203 §3, §5, §6; #2901).
 
 tenant-api asks it, before every write, whether the conf.d tree with that
 write applied passes ``generate-routes --validate --strict``. It speaks
@@ -135,7 +135,7 @@ from _grar_validate import (  # noqa: E402
 
 MiB = 1024 * 1024
 
-# ⛔ The one place these numbers are written (ADR-036 §3). Docs say "see
+# ⛔ The one place these numbers are written (ADR-203 §3). Docs say "see
 # --help"; nothing else repeats them.
 DEFAULT_MAX_JUDGEMENT_SECONDS = 20.0
 DEFAULT_DEADLINE_RESERVE_SECONDS = 5.0
@@ -143,7 +143,7 @@ DEFAULT_MEMORY_LIMIT_BYTES = 192 * MiB
 DEFAULT_CACHE_MAX_BYTES = 32 * MiB
 DEFAULT_MAX_QUEUE = 32
 # #2901 R1, admission: sized so that, all full, this process stays within the
-# about 80 Mi ADR-036 §3 budgets for it — the reasoning and the measurements
+# about 80 Mi ADR-203 §3 budgets for it — the reasoning and the measurements
 # are in the pull request's description. The in-flight budget must hold at
 # least one largest body (checked at start, _check_limits).
 DEFAULT_MAX_BODY_BYTES = 4 * MiB
@@ -424,11 +424,11 @@ class Metrics:
     accept_errors: Counter = field(default_factory=Counter)
     peer_rejected: int = 0
     peak_rss_bytes: int = 0
-    #: ADR-038 §5: key verdicts by outcome — complete, or why not
+    #: ADR-205 §5: key verdicts by outcome — complete, or why not
     #: (KEY_VERDICT_OUTCOMES) — and the latest one's duration.
     key_verdicts: Counter = field(default_factory=Counter)
     key_verdict_seconds: float = 0.0
-    #: ADR-038 §5: the time the latest judgement took from its
+    #: ADR-205 §5: the time the latest judgement took from its
     #: request's arrival (queue included) over its time budget (deadline_ms,
     #: capped) — the supported size's own measure.
     judgement_deadline_ratio: float = 0.0
@@ -749,7 +749,7 @@ class Service:
             return
         if self._self_check_slot:
             # #3943: a self-check round holds the slot — it runs alone, as a
-            # judgement does (the memory budget, ADR-036 §3); the queue waits.
+            # judgement does (the memory budget, ADR-203 §3); the queue waits.
             self._slot_free.set()
             return
         if self.waiting:
@@ -841,7 +841,7 @@ class Service:
                 # with is load, not a broken container — reject this write.
                 _log(f"cannot start a judgement ({errno.errorcode.get(exc.errno, exc.errno)})")
                 return _rejected("busy")
-            # ADR-038 §5: how much of its time budget the judgement used,
+            # ADR-205 §5: how much of its time budget the judgement used,
             # queue included — only when the judgement process ran.
             if ticket.deadline_at > ticket.received:
                 self.metrics.judgement_deadline_ratio = round(
@@ -1044,7 +1044,7 @@ class Service:
                    "rendered": rendered if isinstance(rendered, dict) else None}
             kv = res.get("key_verdict")
             if isinstance(kv, dict):
-                # ADR-038 §5: reported, never the result.
+                # ADR-205 §5: reported, never the result.
                 doc["key_verdict"] = kv
                 self.metrics.key_verdicts[kv.get("reason") or kv.get("status") or "error"] += 1
                 self.metrics.key_verdict_seconds = float(kv.get("seconds") or 0.0)
@@ -1181,7 +1181,7 @@ class Service:
         """Hold the one slot judgements and warming runs take: no new one
         starts (``_start_next``), a warming run is ended, and a running
         judgement is waited for — so a self-check never overlaps either and
-        the container's memory budget holds (ADR-036 §3). A request that
+        the container's memory budget holds (ADR-203 §3). A request that
         comes meanwhile waits in the queue, its deadline running."""
         self._self_check_slot = True
         if self.warming is not None and self.pending_warm is None:
@@ -1557,7 +1557,7 @@ class Service:
         for result in ("passed", "failed"):
             out.append(f'da_generator_self_checks_total{{result="{result}"}} '
                        f"{self.metrics.self_checks[result]}")
-        out += ["# HELP da_generator_key_verdicts_total Key verdicts (ADR-038) on writes the generator passed, by outcome: complete, or why not completed.",
+        out += ["# HELP da_generator_key_verdicts_total Key verdicts (ADR-205) on writes the generator passed, by outcome: complete, or why not completed.",
                 "# TYPE da_generator_key_verdicts_total counter"]
         for outcome in KEY_VERDICT_OUTCOMES:
             out.append(f'da_generator_key_verdicts_total{{outcome="{outcome}"}} '
@@ -1565,7 +1565,7 @@ class Service:
         out += ["# HELP da_generator_key_verdict_seconds Duration of the latest key verdict.",
                 "# TYPE da_generator_key_verdict_seconds gauge",
                 f"da_generator_key_verdict_seconds {self.metrics.key_verdict_seconds}",
-                "# HELP da_generator_judgement_deadline_ratio The time the latest judgement took, queue included, over its time budget; alert above 0.5, near 1 key verdicts run out of time (ADR-038 §5).",
+                "# HELP da_generator_judgement_deadline_ratio The time the latest judgement took, queue included, over its time budget; alert above 0.5, near 1 key verdicts run out of time (ADR-205 §5).",
                 "# TYPE da_generator_judgement_deadline_ratio gauge",
                 f"da_generator_judgement_deadline_ratio {self.metrics.judgement_deadline_ratio}",
                 "# HELP da_generator_tree_tenants Tenants in the tree the latest judgement read.",
@@ -1717,7 +1717,7 @@ def _kill_group(pid: int) -> None:
 def _build_parser() -> argparse.ArgumentParser:
     p = ToolArgumentParser(
         prog="da-tools generator-service",
-        description="The generator container's service (ADR-036 §3): judge a "
+        description="The generator container's service (ADR-203 §3): judge a "
                     "conf.d tree plus writes with generate-routes --validate "
                     "--strict, over HTTP/1.1 on a Unix socket.")
     p.add_argument("--socket", required=True,

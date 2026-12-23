@@ -1,4 +1,4 @@
-"""vmalert-tool == live-vmsingle ENGINE-EQUIVALENCE ANCHOR (on-demand; ADR-025 backend
+"""vmalert-tool == live-vmsingle ENGINE-EQUIVALENCE ANCHOR (on-demand; ADR-106 backend
 compatibility, Part 1).
 
 Role (read first)
@@ -31,7 +31,7 @@ changes — not every PR (wasteful), not never (rots). Run it on a VM-version bu
 dev-container with a pinned vmsingle; it skips when no VM is reachable.
 
 Honest residual — still UNCOVERED by either gate: real storage-layer staleness / ``absence``
-over real gaps / ``predict_linear`` temporal semantics. The ADR-025 defer-trigger ("first
+over real gaps / ``predict_linear`` temporal semantics. The ADR-106 defer-trigger ("first
 customer on their own backend") has FIRED (VM-migration customers); the remaining slice —
 ``vmalert -replay`` over real gaps against a real vmsingle — is now characterized on-demand by
 ``test_vm_replay_staleness.py`` (#947), not here (``predict_linear`` temporal semantics still open).
@@ -81,9 +81,9 @@ _EPSILON = 1e-6
 _CASES = [
     # `and on(node)` topology fan-out + group_left enrichment + Running filter (#809)
     ("rule-pack-kubernetes-node-health_test.yaml", "NodeNotReady"),
-    # version exact-match join + group_left + rate() counter + default fallback (ADR-024)
+    # version exact-match join + group_left + rate() counter + default fallback (ADR-102)
     ("rule-pack-kubernetes-version-aware_test.yaml", "PodContainerHighCPU"),
-    # per-severity split must NOT cross-fire (no-fire assertion; ADR-024 §2)
+    # per-severity split must NOT cross-fire (no-fire assertion; ADR-102 §2)
     ("rule-pack-kubernetes-version-aware_test.yaml", "PodContainerHighCPUCritical"),
 ]
 

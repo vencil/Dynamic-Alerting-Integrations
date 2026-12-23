@@ -390,7 +390,9 @@ def render_portal_enums(c, g):
         "op": c["op"]["enum"],
         "opDefault": c["op"]["default"],
         "eqRecipes": c["op"]["eq_recipes"],
+        "reduce": c["reduce"]["enum"],
         "reduceDefault": c["reduce"]["default"],
+        "instances": c["instances"]["enum"],
         "horizon": c["horizon"]["enum"],
         "for": c["for"]["enum"],
         "forDefault": c["for"]["default"],
@@ -412,6 +414,7 @@ def render_portal_enums(c, g):
         "baseRequired": c["base_required"],
         "recipeSpecs": {r["name"]: {"params": r["params"], "required": r["required"],
                                     "groupBy": r["group_by"], "fixedOp": r.get("fixed_op", ""),
+                                    "instancesDefault": r["instances"]["default"],
                                     "refusedMetricSuffixes": r.get("refused_metric_suffixes", [])}
                         for r in c["recipes"]},
         # The windows a recipe with a window_enum takes (change), per recipe.
@@ -622,7 +625,7 @@ def render_recipe_yaml(text, c, rel):
         raise ContractError(f"{rel}: {name!r} is not a recipe in the contract")
     _check_descs(c, recipe)
     status = (f"status: {recipe['status']}   # lifecycle: {'|'.join(c['lifecycle'])} "
-              f"(ADR-024 §8; SSOT = {CONTRACT_REL})")
+              f"(ADR-105 §8; SSOT = {CONTRACT_REL})")
     if len(_STATUS_LINE.findall(text)) != 1:
         raise ContractError(f"{rel}: expected exactly one top-level status: line")
     text = _STATUS_LINE.sub(lambda _m: status, text, count=1)

@@ -54,7 +54,7 @@ GO_BINARY_ROWS :=
 endif
 _go_row = $(word $(2),$(subst |, ,$(1)))
 $(foreach row,$(GO_BINARY_ROWS),$(eval $(call GO_BINARY_BUILD_RULE,$(call _go_row,$(row),1),$(call _go_row,$(row),2),$(call _go_row,$(row),3),$(call _go_row,$(row),4),da-tools)))
-# tenant-api（ADR-036 §12）：check_admin_config_schema 經 `tenant-api config check`
+# tenant-api（ADR-203 §12）：check_admin_config_schema 經 `tenant-api config check`
 # 以 server 的解析函式判 `_rbac.yaml`／`_tenant_orgs.yaml`。
 $(eval $(call GO_BINARY_BUILD_RULE,tenant-api,components/tenant-api,./cmd/server,TENANT_API,tenant-api))
 
@@ -68,7 +68,7 @@ $(eval $(call GO_BINARY_BUILD_RULE,tenant-api,components/tenant-api,./cmd/server
 DA_GUARD_PREREQ := $(if $(strip $(DA_GUARD_BINARY)),,da-guard-build)
 DA_GUARD_ENV = DA_GUARD_BINARY="$(if $(strip $(DA_GUARD_BINARY)),$$DA_GUARD_BINARY,$(DA_GUARD_BUILD))"
 
-# da-read／da-crdecode（#3206，ADR-036 §12）：onboard-analyze 讀 Alertmanager 設定，
+# da-read／da-crdecode（#3206，ADR-203 §12）：onboard-analyze 讀 Alertmanager 設定，
 # 外層 ConfigMap 交給 da-crdecode（kubectl 的讀法）、設定本身交給 `da-read
 # alertmanager`（Alertmanager 自己的載入函式），Phase 3 的 prometheus.yml 與
 # check_scrape_reachability 讀的 Prometheus ConfigMap 內層交給 `da-read prometheus`

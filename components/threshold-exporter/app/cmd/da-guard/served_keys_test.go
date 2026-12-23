@@ -1,6 +1,6 @@
 package main
 
-// served_keys_test.go — served-values' per-tenant `keys` (ADR-038
+// served_keys_test.go — served-values' per-tenant `keys` (ADR-205
 // §5): for every key the tenant's merged config carries, whether the
 // exporter reads it and, if not, why.
 
@@ -23,7 +23,7 @@ func no() *bool  { b := false; return &b }
 // the forbid-legacy-mysql-cpu-key hook does not read it as a live value.
 const retiredCPU = "mysql_" + "cpu"
 
-// The ADR-038 example, plus one key for every other reason.
+// The ADR-205 example, plus one key for every other reason.
 func TestServedValues_KeysSayWhetherTheExporterReadsEachKey(t *testing.T) {
 	t.Parallel()
 	code, doc, _, stderr := served(t, map[string]string{

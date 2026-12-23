@@ -155,7 +155,7 @@ python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner
 
 #### chart 不再產生 ConfigMap
 
-2.9.0 之後的 chart 不再從 values 產生 `threshold-config` ConfigMap（[ADR-042](adr/042-immutable-configmap-shards.md)，BREAKING）。`thresholdConfig.defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`、`tenants` 與 `existingConfigMap` 都已移除，values schema 會點名拒絕（`additional properties 'tenants' ... not allowed`）；`thresholdConfig.configMaps` 改為必填，空的時候 render 失敗並列出下面三步。設定一律來自 conf.d：
+2.9.0 之後的 chart 不再從 values 產生 `threshold-config` ConfigMap（[ADR-207](adr/207-configuration-split-into-immutable-configmaps.md)，BREAKING）。`thresholdConfig.defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`、`tenants` 與 `existingConfigMap` 都已移除，values schema 會點名拒絕（`additional properties 'tenants' ... not allowed`）；`thresholdConfig.configMaps` 改為必填，空的時候 render 失敗並列出下面三步。設定一律來自 conf.d：
 
 ```bash
 da-tools guard confd-split --config-dir conf.d --out-dir shards
@@ -287,10 +287,10 @@ tenants:
 |------|---------|----------------|-------------------|---------|
 | **多層嚴重度** | `mysql_global_status_threads_connected` ÷ `mysql_global_variables_max_connections` | `tenant:mysql_connection_usage:percent` | `mysql_connection_usage_percent: "85"` + `mysql_connection_usage_percent_critical: "95"` | Alert Rule 自動處理 `_critical` 降級邏輯 |
 | **Replication Lag** | `mysql_slave_status_seconds_behind_master` | `max by(tenant, da_cluster) (...)` | `mysql_replication_lag: "30"` 或 `"disable"` | Max 用於「最弱環節」(最落後的 slave) |
-| **Rate 指標** | `rate(mysql_global_status_slow_queries[5m])` | `tenant:mysql_slow_queries:rate5m`：`sum by(tenant, da_cluster) (rate(...))` | 無租戶 key（見下方 ⚠️） | Sum 用於「叢集總量」 |
+| **Rate 指標** | `rate(mysql_global_status_slow_queries[5m])` | `tenant:mysql_slow_queries:rate5m`：`sum by(tenant, da_cluster) (rate(...))` | `mysql_slow_queries_rate: "1"`（次／秒；見下方 ⚠️） | Sum 用於「叢集總量」 |
 | **比值計算** | `threads_connected / max_connections` | `tenant:mysql_connection_usage:percent`：逐 instance 相除再 `max by(tenant, da_cluster) (100 * ... / (max_connections > 0))` | `mysql_connection_usage_percent: "80"`（佔 max_connections 的 %） | 比值在 Recording Rule 算好（乘 100，單位是 %）；逐 instance 相除再取最滿的一台，先 `sum` 再除會被閒置 replica 的餘裕稀釋（#3778） |
 
-> ⚠️ Rate 這一列，平台 MariaDB Rule Pack 目前只有 recording rule，沒有租戶可設的閾值 key：`MariaDBHighSlowQueries` 以固定的 `> 1` 判斷慢查詢速率。要讓租戶調這類閾值，平台要先宣告 key 並補上閾值正規化 recording rule，做法見 [Domain Expert 快速入門](getting-started/for-domain-experts.md)「新增指標到現有 Rule Pack」。沒有宣告就寫進租戶檔的 key 不會發射，validate-config 的 `routes` 那列會報 `unread … (no_row)`。
+> ⚠️ `mysql_slow_queries_rate` 沒有平台預設值，不寫就不會響：多少慢查詢算異常取決於 `long_query_time` 與工作負載。要讓租戶調平台還沒有的閾值，平台要先宣告 key 並補上閾值正規化 recording rule，做法見 [Domain Expert 快速入門](getting-started/for-domain-experts.md)「新增指標到現有 Rule Pack」。沒有宣告就寫進租戶檔的 key 不會發射，validate-config 的 `routes` 那列會報 `unread … (no_row)`。
 
 > 場景 2–5 套用場景 1 的三件套模板，改指標名與 Tenant Config 的 key；平台側 Alert Rule 結構始終如一。前提是那個 key 已經在平台宣告（見上方 ⚠️）。Rule Pack 設計與三件套契約：[design/rule-packs.md](design/rule-packs.md)。實際黃金規則告警列表：[Rule Packs ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.md)。
 
@@ -317,8 +317,8 @@ tenants:
 |------|------|
 | YAML 需加引號 | 含 `{` 的 key 必須用雙引號包裹 |
 | 不支援 `_critical` 後綴 | 改用 `"value:severity"` 語法，如 `"500:critical"` |
-| 預設值 | 租戶的維度 key 不繼承 base 的純量預設值。根 `defaults:` 可寫完整維度 key：label 在 `dimensions:` 宣告過時，exporter 會當作每個沒寫它的租戶的預設送出（#2031）；沒宣告則不送出，共用判決報 `unread … (no_row)` |
-| label 須宣告 | 維度 key 送出的每個 label 都要在根 `_defaults.yaml` 的 `dimensions:` 為該 base 宣告（例如 `dimensions: {redis_connected_clients: [instance]}`；regex 選擇器送出 `<label>_re`，要宣告的是 `instance_re`），不論寫在哪一層；否則不產生 metric，validate-config 報 `unread … (no_row)`（值寫 `disable` 的報 `disable_noop`；Policy-as-Code 規則指名的讀成 `read`，同樣不產生 metric；ADR-038 §11）。出貨的 `dimensions:` 只列規則包真的保留的 label（目前是 container cpu/memory 的 `version`） |
+| 預設值 | 租戶的維度 key 不繼承 base 的純量預設值。根 `defaults:` 可寫完整維度 key：label 在 `dimensions:` 宣告過時，exporter 會當作每個沒寫它的租戶的預設送出（#2031）；沒宣告則不送出，共用判決報 `unread … (dimension_undeclared)`（平台連 base 都沒宣告時是 `no_row`） |
+| label 須宣告 | 維度 key 送出的每個 label 都要在根 `_defaults.yaml` 的 `dimensions:` 為該 base 宣告（例如 `dimensions: {redis_connected_clients: [instance]}`；regex 選擇器送出 `<label>_re`，要宣告的是 `instance_re`），不論寫在哪一層；否則不產生 metric，validate-config 報 `unread … (dimension_undeclared)`（base 拼錯或平台沒宣告時是 `no_row`；值寫 `disable` 的報 `disable_noop`；Policy-as-Code 規則指名的讀成 `read`，同樣不產生 metric；ADR-205 §11）。出貨的 `dimensions:` 只列規則包真的保留的 label（目前是 container cpu/memory 的 `version`） |
 | 三態仍適用 | 數值=Custom, 省略=Default (基本 key 有平台值、或在 `_defaults.yaml` 的 `defaults:` 有值時；根 `defaults:` 寫了完整維度 key 時也取那個值，見上一列；沒有平台值的 key 省略＝無值＝靜默), `"disable"`=停用；base key 寫 `"disable"` 時，它的維度 key 也一併停用（[#3046](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3046)） |
 
 **平台團隊 PromQL 適配**：維度 label 必須同時出現在 Recording Rule 的 `by()` 與 Alert Rule 的 `on()` 中。改好之後，在根 `_defaults.yaml` 的 `dimensions:` 宣告該 base 與 label，維度 key 才會送出。三件套契約與 `tenant:<metric>:<agg>` 命名規範：[design/rule-packs.md](design/rule-packs.md)。出貨的 `conf.d/examples/` 因此不放維度鍵（#3475）。
@@ -333,7 +333,7 @@ tenants:
 
 **正規化命名**：`tenant:<component>_<metric>:<aggregation_function>`
 
-**聚合模式選擇** — 問「一個節點超標、其他節點正常，是否代表有問題？」是 → `max by(tenant, da_cluster)`（最弱環節）；否 → `sum by(tenant, da_cluster)`（叢集總量）。分組一律帶 `da_cluster`：同一個租戶跑在多個叢集時逐叢集計算（[ADR-004](adr/004-federation-central-exporter-first.md)）；閾值正規化那一條維持 `max by(tenant)`。
+**聚合模式選擇** — 問「一個節點超標、其他節點正常，是否代表有問題？」是 → `max by(tenant, da_cluster)`（最弱環節）；否 → `sum by(tenant, da_cluster)`（叢集總量）。分組一律帶 `da_cluster`：同一個租戶跑在多個叢集時逐叢集計算（[ADR-401](adr/401-multi-cluster-deployment.md)）；閾值正規化那一條維持 `max by(tenant)`。
 
 **建立步驟**：Recording Rule → Threshold Normalization Rule → Alert Rule（含 `group_left` + `unless maintenance`）→ 獨立 ConfigMap → projected volume 加 source → `_defaults.yaml` 加預設 → `da-tools scaffold` 產 tenant config。
 
@@ -355,7 +355,7 @@ Exporter 每 30 秒 reload 一次，K8s ConfigMap propagation 約 1-2 分鐘。�
 
 **Q: 維度 key 可以設定在 defaults 裡嗎？**
 
-可以。根 `defaults:` 寫的完整維度 key（例如 `"redis_queue_length{queue=\"orders\"}": 500`），label 在 `dimensions:` 宣告過時，exporter 會當作每個沒寫它的租戶的預設送出（#2031）；沒宣告則不送出，共用判決報 `unread … (no_row)`。
+可以。根 `defaults:` 寫的完整維度 key（例如 `"redis_queue_length{queue=\"orders\"}": 500`），label 在 `dimensions:` 宣告過時，exporter 會當作每個沒寫它的租戶的預設送出（#2031）；沒宣告則不送出，共用判決報 `unread … (dimension_undeclared)`；平台連 `redis_queue_length` 這個 base 都沒宣告時是 `no_row`。
 
 ```yaml
 # _defaults.yaml
@@ -421,7 +421,7 @@ kubectl create configmap prometheus-rules-mariadb \
   -n monitoring
 ```
 
-Prometheus 下次 reload 自動處理；不需重啟 Pod。典型客戶情境決策矩陣（全保留 / 部分關閉 / 全部自帶 → 只留 platform 自我監控）：[design/rule-packs.md](design/rule-packs.md)。Projected Volume `optional` 機制設計：[ADR-008](adr/008-operator-native-integration-path.md)。
+Prometheus 下次 reload 自動處理；不需重啟 Pod。典型客戶情境決策矩陣（全保留 / 部分關閉 / 全部自帶 → 只留 platform 自我監控）：[design/rule-packs.md](design/rule-packs.md)。Projected Volume `optional` 機制設計：[ADR-403](adr/403-operator-native-integration-path.md)。
 
 ### 15. 下架流程 — Tenant 與 Rule/Metric
 

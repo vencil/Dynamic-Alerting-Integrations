@@ -1,7 +1,7 @@
 package rbac
 
 // Middleware HTTP wiring: status mapping (401/403/200), tenant-fn plumbing,
-// header parsing into context accessors, the claims seam attachment (ADR-027
+// header parsing into context accessors, the claims seam attachment (ADR-305
 // / LD-6 P2), writeError, and one full P2+P3 end-to-end chain (trusted-hop
 // headers → HeaderResolver claims → match authorization).
 //
@@ -43,7 +43,7 @@ func TestMiddleware_MissingEmail(t *testing.T) {
 	}
 }
 
-// An empty rule set grants nothing (ADR-027 §7: no open mode): an
+// An empty rule set grants nothing (ADR-305 §7: no open mode): an
 // authenticated read is refused with 403, and the handler never runs.
 func TestMiddleware_EmptyRuleSetDeniesRead(t *testing.T) {
 	t.Parallel()
@@ -170,7 +170,7 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 	t.Parallel()
 	// MiddlewareAuthenticated attaches the identity without an RBAC decision,
 	// so the header parsing is observable even with an empty rule set (which
-	// grants nothing through Middleware — ADR-027 §7).
+	// grants nothing through Middleware — ADR-305 §7).
 	m := NewCandidate(&RBACConfig{})
 
 	var gotGroups []string
@@ -198,7 +198,7 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 	}
 }
 
-// --- claims seam attachment (ADR-027 §7) ---
+// --- claims seam attachment (ADR-305 §7) ---
 // A resolver declaring claim headers must attach a principal whose
 // Claims are populated, while its email and groups stay byte-identical — the
 // seam is additive.

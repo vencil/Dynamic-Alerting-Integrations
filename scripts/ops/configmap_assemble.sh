@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # configmap_assemble.sh <conf.d> <out-dir> — what `make configmap-assemble`
-# runs: the conf.d tree as ADR-042's immutable, content-named ConfigMaps
+# runs: the conf.d tree as ADR-207's immutable, content-named ConfigMaps
 # (<out-dir>/configmaps.yaml) and the helm values listing them
 # (<out-dir>/values.yaml).
 #

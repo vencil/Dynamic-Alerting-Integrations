@@ -6,12 +6,13 @@
 #
 # Modes:
 #   (default)          Idle-state benchmark — collect current cluster metrics
-#   --under-load       Roll out CONFDIR plus N synthetic tenants (ADR-042
+#   --under-load       Roll out CONFDIR plus N synthetic tenants (ADR-207
 #                      shards, helm upgrade), measure perf, roll CONFDIR back.
 #                      Includes scrape duration, inject-to-series latency
 #                      (JSON: reload_latency_s), memory delta
 #   --tenants N        Number of synthetic tenants (default: 100, max: 2000)
-#   --scaling-curve    Measure rule evaluation time at 3/6/9 Rule Packs
+#   --scaling-curve    Measure rule evaluation time with every Rule Pack, then
+#                      with 3 and with 6 of them removed
 #   --routing-bench    Route generation scaling — scaffold N tenants, measure
 #                      generate_alertmanager_routes.py wall time + output size
 #   --alertmanager-bench  Alertmanager notification latency under load — measure
@@ -75,21 +76,34 @@ ensure_kubeconfig
 kill_port 9090
 sleep 1
 
-PROM_POD=$(kubectl get pods -n monitoring -l app=prometheus -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
-if [[ -z "${PROM_POD}" ]]; then
-  err "Prometheus pod not found. Is the cluster running? (make setup)"
-  exit 1
-fi
-kubectl port-forward -n monitoring "pod/${PROM_POD}" 9090:9090 &>/dev/null &
-PF_PID=$!
+# Forward 9090 to the running Prometheus pod and wait for it. Called again after
+# a restart: a port-forward is bound to the pod it was opened on.
+connect_prometheus() {
+  [[ -n "${PF_PID}" ]] && kill "${PF_PID}" 2>/dev/null || true
+  PF_PID=""
+  local pod
+  for _ in $(seq 1 30); do
+    # A pod being deleted still answers "Running": take one that is not.
+    pod=$(kubectl get pods -n monitoring -l app=prometheus \
+      -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{.metadata.name}}{{"\n"}}{{end}}{{end}}' \
+      2>/dev/null | head -1 || true)
+    if [[ -n "${pod}" ]] && kubectl wait -n monitoring --for=condition=Ready "pod/${pod}" --timeout=10s >/dev/null 2>&1; then
+      kubectl port-forward -n monitoring "pod/${pod}" 9090:9090 &>/dev/null &
+      PF_PID=$!
+      for _ in $(seq 1 5); do
+        curl -sf -o /dev/null http://localhost:9090/-/ready 2>/dev/null && return 0
+        sleep 1
+      done
+      kill "${PF_PID}" 2>/dev/null || true
+      PF_PID=""
+    fi
+    sleep 2
+  done
+  return 1
+}
 
-# Wait for Prometheus to be reachable
-for i in $(seq 1 10); do
-  curl -sf -o /dev/null http://localhost:9090/-/ready 2>/dev/null && break
-  sleep 2
-done
-if ! curl -sf -o /dev/null http://localhost:9090/-/ready 2>/dev/null; then
-  err "Prometheus not reachable after 20s"
+if ! connect_prometheus; then
+  err "Prometheus not reachable. Is the cluster running? (make setup)"
   exit 1
 fi
 
@@ -278,7 +292,7 @@ if [[ "${UNDER_LOAD}" == true ]]; then
 
   # --- Inject synthetic tenants: one `synth-NNNN.yaml` per tenant, added to a
   # copy of CONFDIR (the tree the cluster runs: make exports the one
-  # `make component-deploy` deployed), split into ADR-042 shards and rolled
+  # `make component-deploy` deployed), split into ADR-207 shards and rolled
   # out with helm. Refused unless the live Deployment mounts exactly CONFDIR's
   # shards. Cleanup redeploys CONFDIR's shards.
   BENCH_SYNTH="${SCRIPT_DIR}/ops/bench_synth_tenants.py"
@@ -363,24 +377,23 @@ if [[ "${UNDER_LOAD}" == true ]]; then
 fi
 
 # ============================================================
-# Scaling Curve Mode: measure eval time at 3/6/9 Rule Packs
+# Scaling Curve Mode: measure eval time with every Rule Pack, then with fewer
 # ============================================================
 SC_STATUS="skipped"
 SC_DATA=""
 
 if [[ "${SCALING_CURVE}" == true ]]; then
-  log "Scaling curve mode: measuring rule evaluation at 3/6/9 Rule Packs..."
+  log "Scaling curve mode: measuring rule evaluation with every Rule Pack, then with fewer..."
 
-  # Rule Packs grouped by tier:
-  #   Tier 1 (3): mariadb, kubernetes, platform  (base set)
-  #   Tier 2 (6): + redis, mongodb, elasticsearch
-  #   Tier 3 (9): + oracle, db2, clickhouse
-  TIER2_CMS="prometheus-rules-redis prometheus-rules-mongodb prometheus-rules-elasticsearch"
-  TIER3_CMS="prometheus-rules-oracle prometheus-rules-db2 prometheus-rules-clickhouse"
+  # What each step removes; every other pack stays loaded in all three points.
+  # The pack count a point is labelled with is read from Prometheus when it
+  # is measured, never written here.
+  STEP1_CMS="prometheus-rules-oracle prometheus-rules-db2 prometheus-rules-clickhouse"
+  STEP2_CMS="prometheus-rules-redis prometheus-rules-mongodb prometheus-rules-elasticsearch"
   # #3471: which files are the rules ConfigMaps (restored at the end) is the
   # one declaration (_lib_consumer_read.CONFIGMAP_RULES), not a glob of this
   # script's own. ⛔ Listed HERE, before anything is deleted: a listing that
-  # fails after the tier deletes would leave the cluster half torn down. An
+  # fails after the first delete would leave the cluster half torn down. An
   # undeclared YAML (or two files of one pack) stops the run, named, rc 2.
   RULE_CM_FILES=$(python3 -c '
 import sys
@@ -395,39 +408,49 @@ for f in files:
     print(f)
 ' "${SCRIPT_DIR}/tools" "${SCRIPT_DIR}/..") || exit 2
 
-  # --- Measure with every pack loaded (tiers 1-3 and the rest) ---
-  sleep 20  # ensure stable eval metrics
-  SC_9_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
-  SC_9_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
-  SC_9_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
-  SC_9_EVAL_MS=$(python3 -c "print(f'{float(${SC_9_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
+  # A rule_group label is <file>;<group>, and a pack's files are
+  # <pack>-recording.yml and <pack>-alert.yml.
+  PACKS_QUERY='count(count by(pack) (label_replace(prometheus_rule_group_rules, "pack", "$1", "rule_group", ".*/(.+)-(?:recording|alert)[.]yml;.*")))'
 
-  # --- Remove tier 3 → measure at 6 Rule Packs ---
-  info "Removing tier 3 (oracle, db2, clickhouse)..."
-  for cm in ${TIER3_CMS}; do
+  # --- Measure with every pack loaded ---
+  SC_ALL_PACKS=$(prom_scalar "${PACKS_QUERY}")
+  sleep 20  # ensure stable eval metrics
+  SC_ALL_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
+  SC_ALL_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
+  SC_ALL_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
+  SC_ALL_EVAL_MS=$(python3 -c "print(f'{float(${SC_ALL_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
+
+  # --- Remove the first three → measure ---
+  info "Removing oracle, db2, clickhouse..."
+  for cm in ${STEP1_CMS}; do
     kubectl delete configmap "${cm}" -n monitoring --ignore-not-found >/dev/null 2>&1
   done
   # Trigger Prometheus config reload
   kubectl delete pod -l app=prometheus -n monitoring --wait=false >/dev/null 2>&1 || true
-  sleep 45  # wait for pod restart + 2 eval cycles
+  SC_CONNECTED=true
+  connect_prometheus || SC_CONNECTED=false
+  sleep 45  # 2 eval cycles
 
-  SC_6_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
-  SC_6_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
-  SC_6_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
-  SC_6_EVAL_MS=$(python3 -c "print(f'{float(${SC_6_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
+  SC_MID_PACKS=$(prom_scalar "${PACKS_QUERY}")
+  SC_MID_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
+  SC_MID_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
+  SC_MID_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
+  SC_MID_EVAL_MS=$(python3 -c "print(f'{float(${SC_MID_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
-  # --- Remove tier 2 → measure at 3 Rule Packs ---
-  info "Removing tier 2 (redis, mongodb, elasticsearch)..."
-  for cm in ${TIER2_CMS}; do
+  # --- Remove three more → measure ---
+  info "Removing redis, mongodb, elasticsearch..."
+  for cm in ${STEP2_CMS}; do
     kubectl delete configmap "${cm}" -n monitoring --ignore-not-found >/dev/null 2>&1
   done
   kubectl delete pod -l app=prometheus -n monitoring --wait=false >/dev/null 2>&1 || true
+  connect_prometheus || SC_CONNECTED=false
   sleep 45
 
-  SC_3_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
-  SC_3_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
-  SC_3_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
-  SC_3_EVAL_MS=$(python3 -c "print(f'{float(${SC_3_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
+  SC_LOW_PACKS=$(prom_scalar "${PACKS_QUERY}")
+  SC_LOW_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
+  SC_LOW_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
+  SC_LOW_EVAL_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
+  SC_LOW_EVAL_MS=$(python3 -c "print(f'{float(${SC_LOW_EVAL_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
   # --- Restore all Rule Packs ---
   info "Restoring all Rule Pack ConfigMaps..."
@@ -437,20 +460,26 @@ for f in files:
     kubectl apply -f "${f}" -n monitoring >/dev/null 2>&1
   done <<< "${RULE_CM_FILES}"
   kubectl delete pod -l app=prometheus -n monitoring --wait=false >/dev/null 2>&1 || true
+  connect_prometheus || SC_CONNECTED=false
   sleep 30
-  log "Rule Packs restored to 9."
+  log "Rule Packs restored."
 
   SC_STATUS="completed"
   SC_DATA=$(python3 -c "
 import json
 data = [
-    {'rule_packs': 3, 'rule_groups': int(float('${SC_3_GROUPS}')), 'total_rules': int(float('${SC_3_RULES}')), 'eval_time_ms': float('${SC_3_EVAL_MS}') if '${SC_3_EVAL_MS}' != 'N/A' else None},
-    {'rule_packs': 6, 'rule_groups': int(float('${SC_6_GROUPS}')), 'total_rules': int(float('${SC_6_RULES}')), 'eval_time_ms': float('${SC_6_EVAL_MS}') if '${SC_6_EVAL_MS}' != 'N/A' else None},
-    {'rule_packs': 9, 'rule_groups': int(float('${SC_9_GROUPS}')), 'total_rules': int(float('${SC_9_RULES}')), 'eval_time_ms': float('${SC_9_EVAL_MS}') if '${SC_9_EVAL_MS}' != 'N/A' else None}
+    {'rule_packs': int(float('${SC_LOW_PACKS}')), 'rule_groups': int(float('${SC_LOW_GROUPS}')), 'total_rules': int(float('${SC_LOW_RULES}')), 'eval_time_ms': float('${SC_LOW_EVAL_MS}') if '${SC_LOW_EVAL_MS}' != 'N/A' else None},
+    {'rule_packs': int(float('${SC_MID_PACKS}')), 'rule_groups': int(float('${SC_MID_GROUPS}')), 'total_rules': int(float('${SC_MID_RULES}')), 'eval_time_ms': float('${SC_MID_EVAL_MS}') if '${SC_MID_EVAL_MS}' != 'N/A' else None},
+    {'rule_packs': int(float('${SC_ALL_PACKS}')), 'rule_groups': int(float('${SC_ALL_GROUPS}')), 'total_rules': int(float('${SC_ALL_RULES}')), 'eval_time_ms': float('${SC_ALL_EVAL_MS}') if '${SC_ALL_EVAL_MS}' != 'N/A' else None}
 ]
 print(json.dumps(data))
 " 2>/dev/null || echo "[]")
 
+  if [[ "${SC_CONNECTED}" != true ]]; then
+    warn "Prometheus did not come back after a restart: the scaling curve is not measured."
+    SC_STATUS="failed"
+    SC_DATA="[]"
+  fi
   log "Scaling curve benchmark complete."
 fi
 
@@ -466,7 +495,7 @@ if [[ "${ROUTING_BENCH}" == true ]]; then
   CONF_DIR="${SCRIPT_DIR}/../components/threshold-exporter/config/conf.d"
   TOOLS_DIR="${SCRIPT_DIR}/tools"
   # The route generator exits 2 without any of its Go readers: da-guard
-  # (parse-tree, ADR-036), da-read and da-crdecode (the shipped platform
+  # (parse-tree, ADR-203), da-read and da-crdecode (the shipped platform
   # rules). Each is built from this checkout unless its DA_*_BINARY is set;
   # a failed build stops here by name.
   # shellcheck source=ops/_da_binaries.sh
@@ -545,7 +574,7 @@ print(f'Generated ${N_TENANTS} tenant configs → ${RB_TENANT_DIR}/')
         # #1211: the routing-fragment mode is gone; time the merge every
         # output mode runs (built-in base, then Alertmanager's loader, da-read,
         # on the result).
-        RB_OUTPUT=$(python3 "${TOOLS_DIR}/generate_alertmanager_routes.py" --config-dir "${RB_TENANT_DIR}" --output-alertmanager --dry-run 2>"${RB_TMPDIR}/gen.err") || RB_GEN_RC=$?
+        RB_OUTPUT=$(python3 "${TOOLS_DIR}/ops/generate_alertmanager_routes.py" --config-dir "${RB_TENANT_DIR}" --output-alertmanager --dry-run 2>"${RB_TMPDIR}/gen.err") || RB_GEN_RC=$?
         RB_END=$(date +%s%N)
         # A failed run times nothing: report it instead of a duration and
         # zero routes that read like a measurement.
@@ -560,7 +589,7 @@ print(f'Generated ${N_TENANTS} tenant configs → ${RB_TENANT_DIR}/')
         if [[ "${round}" -eq 1 ]]; then
           RB_LINES=$(echo "${RB_OUTPUT}" | wc -l)
           # Parse counts from summary line: "--- N route(s), M receiver(s), K inhibit rule(s) ---"
-          summary_line=$(echo "${RB_OUTPUT}" | grep -E '--- [0-9]+ route' || echo "")
+          summary_line=$(echo "${RB_OUTPUT}" | grep -E -- '--- [0-9]+ route' || echo "")
           if [[ -n "${summary_line}" ]]; then
             RB_ROUTES=$(echo "${summary_line}" | grep -oP '(\d+) route' | grep -oP '\d+')
             RB_INHIBITS=$(echo "${summary_line}" | grep -oP '(\d+) inhibit' | grep -oP '\d+')

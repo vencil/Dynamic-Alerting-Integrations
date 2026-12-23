@@ -1,7 +1,7 @@
 # tenant-api Helm values
-# Reference: ADR-009 — how tenant config is written back to Git
+# Reference: ADR-301 — how tenant config is written back to Git
 
-# ⛔ PR/MR write-back modes (--write-mode pr-github / pr-gitlab, ADR-009)
+# ⛔ PR/MR write-back modes (--write-mode pr-github / pr-gitlab, ADR-301)
 # require replicaCount=1. The pending-PR dedup (per-tenant "one open PR at a
 # time") is enforced by an in-memory tracker + claim that is per-process — it
 # does NOT coordinate across pods, so >1 replica can open duplicate PRs for the
@@ -20,7 +20,7 @@ image:
   pullPolicy: IfNotPresent
 
 # oauth2-proxy sidecar configuration. Always rendered: it is the pod's only
-# oauth2-proxy and the only way to the API (ADR-027 §5); the former
+# oauth2-proxy and the only way to the API (ADR-305 §5); the former
 # `oauth2Proxy.enabled` switch was removed (§6) and the schema refuses it.
 oauth2Proxy:
   image:
@@ -28,14 +28,14 @@ oauth2Proxy:
     repository: quay.io/oauth2-proxy/oauth2-proxy
     tag: "v7.15.6"
     # Pinned by digest (#902 L2); the nightly scan matrix must carry the same
-    # ref. This is the deployment's only oauth2-proxy (ADR-027 §5).
+    # ref. This is the deployment's only oauth2-proxy (ADR-305 §5).
     # ⛔ Digest is AUTHORITATIVE: `--set oauth2Proxy.image.tag=…` ALONE does NOT
     #    upgrade — k8s silently keeps running THIS digest. Also set
     #    oauth2Proxy.image.digest to the new tag's digest; do NOT clear it.
     #    Renovate (#902 L3) bumps tag + digest together.
     digest: "sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048"
     pullPolicy: IfNotPresent
-  # ADR-027 §2, §10: oauth2-proxy runs with a structured config file
+  # ADR-305 §2, §10: oauth2-proxy runs with a structured config file
   # (--alpha-config) rendered from the values below (provider, header
   # injection, listener); the same file is mounted into tenant-api, which
   # reads from it which header carries email, groups and each claim
@@ -48,7 +48,7 @@ oauth2Proxy:
   # ⛔ Replace before deploying: the OAuth client ID, like the placeholder
   # Secret's values (createSecret below). It is written into the config file
   # (a ConfigMap — the client ID is not a secret; it is in every login
-  # redirect). Since ADR-027 §10 the OAUTH2_PROXY_CLIENT_ID key of
+  # redirect). Since ADR-305 §10 the OAUTH2_PROXY_CLIENT_ID key of
   # secretName is no longer read; the client secret still comes from
   # secretName's OAUTH2_PROXY_CLIENT_SECRET key, mounted as a file into
   # oauth2-proxy only. An empty value fails the render.
@@ -57,7 +57,7 @@ oauth2Proxy:
   # in, e.g. {org: X-Auth-Request-Org}. The claim name is what _rbac.yaml's
   # match.claims and org-scope refer to. oauth2-proxy strips any client copy
   # of each header before injecting it. Only OIDC-type providers (oidc,
-  # gitlab) have extra claims; the github provider has none (ADR-027 §7).
+  # gitlab) have extra claims; the github provider has none (ADR-305 §7).
   # email and groups are always injected (X-Forwarded-Email,
   # X-Forwarded-Groups) and must not be listed. A header name uses letters,
   # digits and single '-'; tenant-api refuses to start otherwise.
@@ -99,7 +99,7 @@ oauth2Proxy:
   secretName: oauth2-proxy-secrets
 
 # tenant-api application settings
-# ADR-027 §5: the portal's static files, served from a container in this pod
+# ADR-305 §5: the portal's static files, served from a container in this pod
 # behind oauth2-proxy's "/" upstream (the API is /api/ → tenant-api's Unix
 # socket). The container listens on the
 # pod's loopback only and runs the chart's nginx config, which forwards
@@ -144,7 +144,7 @@ tenantApi:
   # TENANT_API_GIT_TIMEOUT. Emitted only when set, so a default upgrade is a no-op.
   gitTimeout: ""
 
-  # In-lock base fetch timeout (TRK-318 / ADR-023 §寫入前抓最新). Empty → binary default (5s).
+  # In-lock base fetch timeout (TRK-318 / ADR-304 §寫入前抓最新). Empty → binary default (5s).
   # Before each PR write, tenant-api runs `git fetch --prune origin <base>` INSIDE
   # the write lock to anchor the branch on the freshest origin/<base> — otherwise a
   # long-lived pod branches from a base that went stale after a remote merge and
@@ -155,7 +155,7 @@ tenantApi:
   # (Go duration, e.g. "5s"). Emitted only when set, so a default upgrade is a no-op.
   gitFetchTimeout: ""
 
-  # Write-plane load-shedding queue depth (TRK-320 / ADR-023 §過載卸載). Empty → binary
+  # Write-plane load-shedding queue depth (TRK-320 / ADR-304 §過載卸載). Empty → binary
   # default (5). The write plane is a single writer; this bounds how many writes
   # may QUEUE behind the one in-flight write before further writes are shed with a
   # 503 + Retry-After (instead of piling up unbounded goroutines blocked on the
@@ -321,7 +321,7 @@ rbac:
         tenants: ["*"]
         permissions: [read]
 
-# ── Tenant federation (ADR-020 §Token, issue #519) ───────────────────────────
+# ── Tenant federation (ADR-404 §Token, issue #519) ───────────────────────────
 # Disabled by default. When enabled, tenant-api exposes
 # /api/v1/federation/tokens so a tenant can mint short-lived RS256 JWTs and
 # pull its own metric subset out to tenant-side infrastructure.
@@ -352,7 +352,7 @@ federation:
   enabled: false
 
   # RS256 signing key. NOT created by this chart — generate it out-of-band
-  # with `da-tools fed-key` (ADR-020 §Token) so the private key reaches etcd
+  # with `da-tools fed-key` (ADR-404 §Token) so the private key reaches etcd
   # straight off a pipe. These two values must match that Secret.
   signingKey:
     secretName: tenant-federation-signing-key
@@ -413,7 +413,7 @@ federation:
     # store lives, its contents are readable by whoever can create pods there,
     # and `monitoring` is a SHARED namespace (prometheus / grafana / alertmanager
     # / kube-state-metrics / CronJobs) — a wider set than tenant-api's own.
-    # store.json holds opaque token_ids and expiries only (ADR-028 §事件不帶租戶識別碼; the
+    # store.json holds opaque token_ids and expiries only (ADR-406 §事件不帶租戶識別碼; the
     # signing key is a Secret and is NOT in here), so this is disclosure, not
     # privilege escalation — and the alternative is a revocation set the gateway
     # never reads at all. The reverse direction is equally valid: install the
@@ -431,7 +431,7 @@ federation:
     # components/tenant-api/internal/federation/token/configmap_store.go), so it
     # comes up cleanly against an empty store — and every existing revocation is
     # gone, so already-revoked tokens are accepted again until their TTL. That is
-    # precisely the un-revoke ADR-028 exists to detect, caused by the migration
+    # precisely the un-revoke ADR-406 exists to detect, caused by the migration
     # itself.
     #
     # Move the data WITH the setting, in this order (no revocation gap):
@@ -478,7 +478,7 @@ federation:
   # token store has committed, bounded by a timeout, and a failure only logs a
   # warning and counts tenant_api_federation_token_history_write_errors_total.
   # Nor is it evidence: the same writer that owns the revoked set writes it
-  # (ADR-028). A missing ConfigMap turns the history off (the endpoint answers
+  # (ADR-406). A missing ConfigMap turns the history off (the endpoint answers
   # 503) and nothing else.
   #
   # ⛔ The chart never templates the runtime key (history.json) — like the
@@ -502,12 +502,12 @@ federation:
   # operator may safely raise this.
   tokenTTL: 4h
 
-# ADR-027 §2, §6: tenant-api serves its API only on a pod-internal Unix socket
+# ADR-305 §2, §6: tenant-api serves its API only on a pod-internal Unix socket
 # (the oauth2-proxy sidecar's upstream); its path is fixed by the chart, so
 # there is no key for it. `machineIdentity` and `humanSocket` are gone: the
 # schema refuses both, so a values file that still sets them fails the render.
 
-# Generator container (ADR-036 §3–§5, #2902, #2903): a da-tools sidecar
+# Generator container (ADR-203 §3–§5, #2902, #2903): a da-tools sidecar
 # running `da-tools generator-service`. tenant-api asks it before EVERY write
 # that changes a conf.d file (--generator-socket): it judges the tree with the
 # write applied with `generate-routes --validate --strict`, and only a pass is
@@ -518,7 +518,7 @@ federation:
 # ⛔ REQUIRED since #2903 — there is no switch. The chart refuses to render
 # without what the container needs: podSecurityContext.runAsUser, and a git
 # repository in conf.d (gitRepoUrl, or confDir.type pvc holding
-# one; "git 為必要", ADR-036 §3). Without the container answering, every
+# one; "git 為必要", ADR-203 §3). Without the container answering, every
 # content-changing write is refused with 503 VALIDATOR_UNAVAILABLE; reads
 # keep working.
 #
@@ -540,7 +540,7 @@ federation:
 # pod mounting the same volume as the same uid; an emptyDir conf.d is cloned
 # afresh on every pod start), then scale back to 1. Why it must not run by itself: the
 # generator reads git objects of a base commit WHILE tenant-api commits, and
-# an automatic gc repacking or pruning under that read is the race ADR-036 §3
+# an automatic gc repacking or pruning under that read is the race ADR-203 §3
 # closes by turning it off.
 #
 # Body limits: the generator's --max-body-bytes / --max-inflight-body-bytes
@@ -562,7 +562,7 @@ generator:
     # runs: `--set generator.image.tag=…` alone would not change the image.
     digest: ""
     pullPolicy: IfNotPresent
-  # ADR-036 §3: request = limit (512Mi, 1 CPU). The memory budget is the
+  # ADR-203 §3: request = limit (512Mi, 1 CPU). The memory budget is the
   # resident service (~80Mi) plus one judgement process and one Go program it
   # starts (192Mi RLIMIT_DATA each). The render fails when requests and limits
   # differ; raise both together (and the service's --memory-limit-bytes) when
@@ -581,7 +581,7 @@ generator:
   # the pod, so raise it with very large conf.d trees rather than lowering it.
   workDir:
     sizeLimit: 1Gi
-  # Deployment-side policy file (ADR-036 §5, #2826): `allowed_domains` (and
+  # Deployment-side policy file (ADR-203 §5, #2826): `allowed_domains` (and
   # optionally `min_generator_version`, and `shared_secrets` — the shared
   # Secrets a receiver's secretRef may name, #1560; each entry's `fields` lists
   # full field paths such as `api_url` or `http_config.basic_auth.password`,
@@ -595,12 +595,12 @@ generator:
   # ConfigMap must exist: the pod does not start without it. An unusable
   # policy file refuses every content-changing write with 503
   # POLICY_UNAVAILABLE (tenant_api_policy_available 0); there is no escape
-  # hatch (ADR-036 §5).
+  # hatch (ADR-203 §5).
   policy:
     existingConfigMap: ""
     key: policy.yaml
 
-# ── recipe-preview container (ADR-027 §5, #1040) ─────────────────────────────
+# ── recipe-preview container (ADR-305 §5, #1040) ─────────────────────────────
 # Answers POST /api/v1/tenants/{id}/recipe-preview ("would this recipe fire?")
 # for tenant-api, over a Unix socket in the pod: tenant-api authorizes the
 # caller on {id}, then asks it. No network port, no identity, no Kubernetes API
@@ -717,16 +717,16 @@ podSecurityContext:
 # NetworkPolicy
 # ⛔ enabled: false is FORBIDDEN and will fail `helm template`/`install`
 # (GHSA-3g2h-rf85-5rrv). Port 8080 serves only /health, /ready and /metrics
-# and answers identity headers with 400 (ADR-027 §2, §3); this policy keeps even
+# and answers identity headers with 400 (ADR-305 §2, §3); this policy keeps even
 # that surface to the scrapers. It is a required control, not a toggle.
 networkPolicy:
   enabled: true
   # Namespace that Prometheus is in (allowed to scrape internal port)
   prometheusNamespace: monitoring
   # Pod-level allow-list for the internal port (8080), which serves only
-  # /health, /ready and /metrics (ADR-027 §3): the Prometheus scrapers. The
+  # /health, /ready and /metrics (ADR-305 §3): the Prometheus scrapers. The
   # recipe-preview and da-portal entries are gone with the relay topology
-  # (ADR-027 §5, §6); the schema refuses them. Change only if you relabel
+  # (ADR-305 §5, §6); the schema refuses them. Change only if you relabel
   # Prometheus.
   internalPortAllow:
     # This repo's raw Prometheus (k8s/03-monitoring/deployment-prometheus.yaml).
@@ -739,7 +739,7 @@ networkPolicy:
     # Same namespace scoping (prometheusNamespace) as every entry here.
     prometheusOperator:
       app.kubernetes.io/name: prometheus
-  # Egress restriction (ADR-024 §3). DEFAULT false = egress stays
+  # Egress restriction (ADR-105 §3). DEFAULT false = egress stays
   # UNrestricted (the policy is Ingress-only), which is the historical
   # posture and lets tenant-api reach Prometheus (metric discovery),
   # the K8s API (federation ConfigMap store), the git forge (PR mode),

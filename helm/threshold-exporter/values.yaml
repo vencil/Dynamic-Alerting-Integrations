@@ -75,7 +75,7 @@ exporter:
 extraEnv: []
 extraEnvFrom: []
 
-# The conf.d tree the exporter reads (ADR-042). This chart renders no
+# The conf.d tree the exporter reads (ADR-207). This chart renders no
 # ConfigMap: thresholds, dimensions, state filters and tenants live in a
 # conf.d directory (_defaults.yaml, one file per tenant; reference layout in
 # components/threshold-exporter/config/conf.d/), assembled into ConfigMaps outside the chart. Moving from
@@ -109,7 +109,7 @@ thresholdConfig:
   # name — the exporter keeps its previous config, and fails at startup.
   pathEncoded: true
 
-# ADR-042 §Decision item 7 — old shards are collected by Kubernetes' garbage collector,
+# ADR-207 §Decision item 7 — old shards are collected by Kubernetes' garbage collector,
 # not deleted by anyone.
 # An init container in each exporter pod adds the pod's ReplicaSet to every
 # listed shard's ownerReferences (server-side apply, one field manager per
@@ -118,7 +118,7 @@ thresholdConfig:
 # Deployment's revisionHistoryLimit (default 10), counted in versions, not
 # days. `kubectl rollout undo` stays within the retained ReplicaSets;
 # `helm rollback` follows helm's own release history and can reach further:
-# re-apply that release's shards first (ADR-042, consequences).
+# re-apply that release's shards first (ADR-207, consequences).
 # The ServiceAccount `threshold-exporter` may `get` ReplicaSets (all of them in
 # the namespace: their names carry a hash) and `patch` and `delete` the
 # listed shards only; `delete` is what OwnerReferencesPermissionEnforcement
@@ -127,7 +127,7 @@ thresholdConfig:
 # The init container never fails the pod: on an error it logs and exits 0, and
 # those shards lack this ReplicaSet as owner. Deleting or recreating the
 # Deployment collects every shard; shards no pod ever mounted are never
-# collected. What each of these means and how to handle it: ADR-042 §Decision item 7
+# collected. What each of these means and how to handle it: ADR-207 §Decision item 7
 # and its consequences.
 shardOwner:
   enabled: true
@@ -161,7 +161,7 @@ shardOwner:
     limits:
       memory: 64Mi
 
-# ADR-021 / ADR-042: lets the Vector chart's log-projection generator read
+# ADR-405 / ADR-207: lets the Vector chart's log-projection generator read
 # this release's conf.d. It runs in Vector's namespace and reads through the
 # Kubernetes API, so it cannot mount the ConfigMaps above, and their names
 # change with their content. Enabled, this chart renders in its own
@@ -194,7 +194,7 @@ logProjectionReader:
 #   `da-tools operator-generate`; Alertmanager routing is rendered by
 #   `da-tools generate-routes` into alertmanager.yaml and given to the
 #   Alertmanager as its configSecret, not AlertmanagerConfig CRDs (#3572) —
-#   per ADR-008 the chart stays path-agnostic (#2073).
+#   per ADR-403 the chart stays path-agnostic (#2073).
 # IMPORTANT: Do NOT mix modes in the same cluster's Alertmanager.
 rules:
   mode: configmap    # configmap | operator
@@ -223,7 +223,7 @@ resources:
 
 # Config validation (#3353): a CronJob that runs `da-tools validate-config` —
 # the rows CI runs, with the same severities (the shared key verdict,
-# ADR-038; the yaml_quoting row, #3764) — on the ConfigMap the exporter
+# ADR-205; the yaml_quoting row, #3764) — on the ConfigMap the exporter
 # reads. It judges a tree that reached that ConfigMap WITHOUT CI — a commit
 # straight to git, a ConfigMap sync. (tenant-api's `direct` writes stay in
 # its pod and never reach this ConfigMap; they are not judged here, nor

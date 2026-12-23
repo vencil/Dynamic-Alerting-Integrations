@@ -133,7 +133,8 @@ Last reload:   2026-03-12T10:05:30Z
 Config mode:   directory
 Resolve at:    2026-03-12T03:30:00Z (overridden)
 
-Defaults (17 metrics):
+Defaults (20 metrics):
+  blackbox_cert_expiry_days: 14
   container_cpu: 80
   container_cpu_throttle: 25
   container_memory: 85
@@ -150,7 +151,9 @@ Defaults (17 metrics):
   oracle_tablespace_used_percent: 85
   pg_connections: 80
   pg_replication_lag: 30
+  quota_usage_percent: 90
   rabbitmq_node_mem_percent: 90
+  volume_usage_percent: 85
 
 Tenants (1):
   tenant-a:
@@ -160,6 +163,7 @@ Tenants (1):
 Resolved thresholds:
   tenant=tenant-a metric=cpu value=95 severity=warning component=container
   tenant=tenant-a metric=connection_usage_percent value=70 severity=warning component=mysql
+  tenant=tenant-a metric=cert_expiry_days value=14 severity=warning component=blackbox
   tenant=tenant-a metric=cpu_throttle value=25 severity=warning component=container
   tenant=tenant-a metric=memory value=85 severity=warning component=container
   tenant=tenant-a metric=log_usage_percent value=75 severity=warning component=db2
@@ -174,7 +178,9 @@ Resolved thresholds:
   tenant=tenant-a metric=under_replicated_partitions value=0 severity=warning component=kafka
   tenant=tenant-a metric=connections value=80 severity=warning component=pg
   tenant=tenant-a metric=replication_lag value=30 severity=warning component=pg
+  tenant=tenant-a metric=usage_percent value=90 severity=warning component=quota
   tenant=tenant-a metric=node_mem_percent value=90 severity=warning component=rabbitmq
+  tenant=tenant-a metric=usage_percent value=85 severity=warning component=volume
 ```
 
 `_defaults.yaml` 只寫了兩個鍵，`Defaults` 卻列出更多：沒寫的平台預設啟用閾值由 exporter 內建的平台值補上（內建層，[#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)），每個租戶都送出這些列。

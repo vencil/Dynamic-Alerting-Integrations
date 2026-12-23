@@ -2,11 +2,11 @@
 
 package config
 
-// Custom Alerts data-plane emission (ADR-024 能力 B, #741).
+// Custom Alerts data-plane emission (ADR-105 §3, #741).
 //
 // A tenant declares `_custom_alerts` (a list) in conf.d; the directory scanner
 // stores the list re-serialised in ScheduledValue.Default, flagged structured
-// (parse.go); customAlertSpecsOf decodes it from that structure, and here we
+// (parse.go); customAlertItemsOf decodes it from that structure, and here we
 // emit one user_threshold series per declaration:
 //
 //	user_threshold{component="custom", metric=<metric>, severity=<sev>,
@@ -34,6 +34,7 @@ import (
 
 	promregexp "github.com/grafana/regexp"
 	promsyntax "github.com/grafana/regexp/syntax"
+	"github.com/prometheus/common/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -69,28 +70,15 @@ func logCustomAlertError(logf func(format string, args ...any), tenant, name str
 	logf("ERROR: tenant=%s: custom alert %q rejected: %v", tenant, name, err)
 }
 
-// flexStr accepts a YAML scalar that may be quoted-string OR bare number and
-// stores its textual form. NB: for conf.d input the text seen here has
-// ALREADY been re-canonicalised by parse.go's ScheduledValue passthrough
-// (Decode→Marshal turns a bare `0.990` into `0.99`) — agreement with Python's
-// str(quantile) for bare numbers was that coincidence, not raw-text fidelity,
-// and YAML-dialect edge cases (PyYAML reads `95e-2` as a string, yaml.v3 as a
-// float) still diverged. The schema now pins quantile to type:string (quoted),
-// so both languages read the same authored text; flexStr stays lenient here so
-// a legacy bare-number conf.d keeps resolving instead of erroring at runtime.
-type flexStr string
-
-func (f *flexStr) UnmarshalYAML(n *yaml.Node) error {
-	*f = flexStr(n.Value)
-	return nil
-}
-
-// singleValueText reads a field written quoted or bare, like flexStr, but keeps a
-// list or a map visible instead of reading it as "": a new field has no
-// legacy spelling to keep resolving, and an empty value is "not written",
-// so a `min_base: [100]` read as "" would drop the floor without a word. The
+// singleValueText reads a field written quoted or bare as its text, and keeps a
+// list or a map visible instead of reading it as "": an empty value is "not
+// written", so a `min_base: [100]` read as "" would drop the floor, and a
+// `quantile: [0.5]` would run at the contract's default, without a word. The
 // placeholder fails the field's own pattern, so the entry is refused with
-// the field named and its siblings are still served.
+// the field named.
+//
+// A bare number's text is what parse.go's structured passthrough wrote back
+// (`0.990` arrives as `0.99`); the schema asks for quotes.
 type singleValueText string
 
 func (f *singleValueText) UnmarshalYAML(n *yaml.Node) error {
@@ -114,7 +102,7 @@ type CustomAlertSpec struct {
 	Window            string            `yaml:"window"`
 	Reduce            string            `yaml:"reduce"` // threshold: instant read (last) or <reduce>_over_time[window]
 	Threshold         string            `yaml:"threshold"`
-	Quantile          flexStr           `yaml:"quantile"`
+	Quantile          singleValueText   `yaml:"quantile"`
 	DenominatorMetric string            `yaml:"denominator_metric"`
 	Horizon           string            `yaml:"horizon"`         // forecast: predict-ahead distance
 	CapacityMetric    string            `yaml:"capacity_metric"` // forecast ratio mode: denominator
@@ -126,12 +114,12 @@ type CustomAlertSpec struct {
 	Mode              string            `yaml:"mode"`
 	For               string            `yaml:"for"`
 	GroupBy           []string          `yaml:"group_by"` // bounded per-dimension eval (e.g. per PVC)
-	// slo_burn_rate (ADR-031): objective REPLACES threshold (the SLO target
+	// slo_burn_rate (ADR-105 §11): objective REPLACES threshold (the SLO target
 	// percentage in the open interval (0,100), or "disable" for the tri-state
 	// opt-out). objective is STRING-ONLY (schema type:string, the #1017
 	// quantile lesson) — taggedScalar defers the tag check to resolve time so
-	// a bare-number objective rejects ONLY its own declaration, never the
-	// whole block. slo_period scales the exporter-derived burn multipliers
+	// a bare-number objective is refused with a message naming the quotes.
+	// slo_period scales the exporter-derived burn multipliers
 	// only. min_events is a POINTER so a MISSING value (nil → default 10) is
 	// distinguishable from an authored 0 (rejected); the strictInt type pins
 	// the accept-set to bare YAML integers (see its doc).
@@ -141,11 +129,8 @@ type CustomAlertSpec struct {
 }
 
 // taggedScalar captures a YAML scalar's raw text AND its resolved tag WITHOUT
-// ever erroring at unmarshal time (deferred-error pattern): an UnmarshalYAML
-// error inside one list element fails the WHOLE []CustomAlertSpec decode, so
-// one malformed field would silently drop every other declaration the tenant
-// authored (whole-block errCount=1). Capturing (value, tag) here and checking
-// the tag at validation time keeps the fail-soft per-declaration semantics.
+// ever erroring at unmarshal time (deferred-error pattern): the tag is checked
+// at validation time, where the message can say what the field takes.
 // tag=="" ⇔ the field was absent (UnmarshalYAML never ran).
 type taggedScalar struct {
 	value string
@@ -159,9 +144,7 @@ func (ts *taggedScalar) UnmarshalYAML(n *yaml.Node) error {
 }
 
 // strictInt captures the min_events scalar for DEFERRED strict-integer
-// validation (same never-error pattern as taggedScalar — an unmarshal-time
-// error would poison the whole _custom_alerts block instead of dropping just
-// the offending declaration). The accept-set is enforced in sloMinEvents:
+// validation (same never-error pattern as taggedScalar). The accept-set is enforced in sloMinEvents:
 // tag must be !!int (plain `var v int` would let yaml.v3 coerce a float by
 // TRUNCATION, `min_events: 2.5` → 2, a value the schema rejects), raw must be
 // digit-only, and the parsed value must be in [1, sloMinEventsMax].
@@ -195,7 +178,7 @@ var (
 	// non-identifier chars → '_' (deterministic, locale-free).
 	customAlertSanitiseRe = regexp.MustCompile(`[^a-zA-Z0-9_]`)
 	// window is a BARE PromQL token interpolated raw into rate(m[<window>]) — it
-	// cannot be quote-escaped, so it must be allowlisted to the Go-duration charset.
+	// cannot be quote-escaped, so it must be allowlisted to digits and duration units.
 	customAlertWindowRe = regexp.MustCompile(contract.Patterns.Window)
 	// quantile / objective: DECIMAL-float charset only. strconv.ParseFloat
 	// accepts Go hex-float literals ("0x1p-1"=0.5) and underscores; this pins
@@ -214,7 +197,7 @@ var (
 	// permitted threshold `reduce` values — enum-bounded: a non-instant one
 	// enters the recipe_id slug and is interpolated raw as <reduce>_over_time.
 	customAlertReduceValid = stringSet(contract.Reduce.Enum)
-	// permitted group_by dimensions (ADR-024 §Addendum disk recipes) — bounded so a
+	// permitted group_by dimensions (ADR-105 §10 disk recipes) — bounded so a
 	// per-PVC disk-fill alert can fire per volume without unbounding cardinality.
 	// Each entry enters the recipe_id slug.
 	customAlertGroupByValid = stringSet(contract.GroupBy.Enum)
@@ -230,12 +213,12 @@ var (
 	customAlertMinBaseRe = regexp.MustCompile(contract.Patterns.MinBase)
 	// permitted `mode` values: only these ride the data plane.
 	customAlertModeValid = stringSet(contract.Mode.Enum)
-	// permitted slo_burn_rate `slo_period` budget windows (ADR-031). NOT a shape
+	// permitted slo_burn_rate `slo_period` budget windows (ADR-105 §11). NOT a shape
 	// component: the period only scales the burn-rate multipliers derived at
 	// resolve time (see sloBurnMultipliers) — it never enters the slug/hash/rule
 	// text, so changing it never re-slugs.
 	customAlertSloPeriodValid = stringSet(contract.SloBurnRate.SloPeriod.Enum)
-	// slo_burn_rate per-period burn multipliers (ADR-031 §2, LOCKED): fast = "1h
+	// slo_burn_rate per-period burn multipliers (ADR-105 §11, LOCKED): fast = "1h
 	// burns 2% of the budget", slow = "6h burns 5%"; M = consumption × period ÷
 	// detection window. The emitted user_threshold VALUE is
 	// M × (1 − objective/100) — critical uses fast, warning uses slow. Pinned by
@@ -249,7 +232,7 @@ var (
 	}()
 )
 
-// sloMinEventsDefault (ADR-031 §1, the `min_events` default): the fast-window bad-event absolute floor
+// sloMinEventsDefault (ADR-105 §11, the `min_events` default): the fast-window bad-event absolute floor
 // when min_events is omitted. The default IS materialised into the slug
 // (`minev10`) so a later default change can never silently re-slug existing
 // shapes.
@@ -325,7 +308,7 @@ func customAlertGroupBy(spec CustomAlertSpec) ([]string, error) {
 	for _, label := range spec.GroupBy {
 		if !customAlertGroupByValid[label] {
 			return nil, fmt.Errorf("group_by label %q must be one of [%s] "+
-				"(bounded whitelist, ADR-024 Addendum)", label, strings.Join(contract.GroupBy.Enum, ", "))
+				"(bounded whitelist, ADR-105 §10)", label, strings.Join(contract.GroupBy.Enum, ", "))
 		}
 		if !seen[label] {
 			seen[label] = true
@@ -411,6 +394,22 @@ func compileSelectorRegex(value string) error {
 	}
 	_, err = promregexp.Compile("^(?s:" + parsed.String() + ")$")
 	return err
+}
+
+// validateWindow rejects a window Prometheus does not read as a positive range:
+// it is interpolated raw into rate(…[<window>]), so the pattern is what keeps
+// PromQL out, and one range the parser refuses (0s, a ns/us unit, units out of
+// order) fails the whole pack — every tenant's custom alerts, not this one's.
+// The pattern says all of that except how large a number may be, which
+// model.ParseDuration (Prometheus' own reader) decides.
+func validateWindow(w string) error {
+	if customAlertWindowRe.MatchString(w) {
+		if d, err := model.ParseDuration(w); err == nil && d > 0 {
+			return nil
+		}
+	}
+	return fmt.Errorf("window %q is not a positive Prometheus duration of h, m, s and ms, "+
+		"largest unit first (e.g. 5m, 1h30m)", w)
 }
 
 // validateQuantile rejects a p99_latency quantile that is not a bare number in
@@ -597,8 +596,6 @@ func specFieldSet(spec CustomAlertSpec, field string) bool {
 	switch v := reflect.ValueOf(spec).Field(i).Interface().(type) {
 	case string:
 		return v != ""
-	case flexStr:
-		return v != ""
 	case singleValueText:
 		return v != ""
 	case taggedScalar:
@@ -624,7 +621,7 @@ func specFieldSet(spec CustomAlertSpec, field string) bool {
 func checkRecipeFields(spec CustomAlertSpec, op string, withDataPlane bool) error {
 	r, ok := contractRecipe(spec.Recipe)
 	if !ok {
-		return fmt.Errorf("unknown recipe %q", spec.Recipe)
+		return errUnknownRecipe(spec.Recipe)
 	}
 	// instances picks an instance semantic only where the recipe lists it as a
 	// param; elsewhere the recipe's semantic is fixed, and an ignored value
@@ -666,7 +663,7 @@ func checkRecipeFields(spec CustomAlertSpec, op string, withDataPlane bool) erro
 	}
 	if len(spec.GroupBy) > 0 && !r.GroupBy {
 		return fmt.Errorf("group_by (per-dimension eval) is not supported for the %s recipe — "+
-			"it applies only to value-crossing recipes (ADR-024 Addendum)", r.Name)
+			"it applies only to value-crossing recipes (ADR-105 §10)", r.Name)
 	}
 	return nil
 }
@@ -730,6 +727,12 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 	if err != nil {
 		return sh, err
 	}
+	// A recipe without a window param (forecast's horizon) ignores a stray one.
+	if r, _ := contractRecipe(spec.Recipe); contains(r.Params, "window") {
+		if err := validateWindow(spec.Window); err != nil {
+			return sh, err
+		}
+	}
 	sh = customAlertShape{Recipe: spec.Recipe, Metric: spec.Metric, Op: op, Items: items}
 	// `==` is threshold-recipe-only: exact match suits integer status/
 	// error codes on a RAW gauge; other recipes emit computed floats where
@@ -757,7 +760,7 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 	if sh.For == "" {
 		sh.For = contract.For.Default
 	}
-	// group_by dimensions (ADR-024 §Addendum): per-dimension eval (e.g. per PVC).
+	// group_by dimensions (ADR-105 §10): per-dimension eval (e.g. per PVC).
 	//   FORESIGHT: the "==" rejection is safe ONLY because the whitelist is PVC-only
 	//   (error codes aren't per-PVC). If a topology dim (e.g. pod) is whitelisted, a
 	//   tenant may legitimately want group_by:[pod] + op:"==" — then relax this AND
@@ -768,7 +771,7 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 	// Which recipes take group_by at all is the contract's (checkRecipeFields).
 	if len(sh.GroupBy) > 0 && op == "==" {
 		return sh, fmt.Errorf("group_by (per-dimension eval) is not supported for op \"==\" — " +
-			"it applies only to value-crossing recipes (ADR-024 Addendum)")
+			"it applies only to value-crossing recipes (ADR-105 §10)")
 	}
 	// #1008 / F3: recipe_id must be INJECTIVE over the shape identity, but the
 	// readable slug is not (customAlertSanitise is lossy, the `__` join is
@@ -834,7 +837,7 @@ func parseCustomAlertThreshold(threshold string) (value, severity string, err er
 
 // ResolvedSloObjective carries one slo_burn_rate declaration's raw objective
 // percentage out of resolve time so the collector can publish the
-// `user_slo_objective{tenant, recipe_id}` gauge (ADR-031 — the data-plane echo
+// `user_slo_objective{tenant, recipe_id}` gauge (ADR-105 §11 — the data-plane echo
 // of the tenant's SLO target; the derived burn thresholds ride user_threshold).
 // objective:"disable" produces NO entry (data-plane opt-out, same as its
 // user_threshold rows).
@@ -847,7 +850,7 @@ type ResolvedSloObjective struct {
 // resolveOneCustomAlert validates one spec and builds its user_threshold-bearing
 // ResolvedThreshold rows (component="custom"). Every recipe yields exactly one
 // row except slo_burn_rate, which fans out to two (fast→critical, slow→warning;
-// ADR-031). No version label is set: the rule's normalize layer fills empty
+// ADR-105 §11). No version label is set: the rule's normalize layer fills empty
 // version → "default" (no-version main path).
 func resolveOneCustomAlert(tenant string, spec CustomAlertSpec) ([]ResolvedThreshold, error) {
 	k, err := kindOf(spec.Recipe)
@@ -867,15 +870,6 @@ func resolveThresholdRows(tenant string, spec CustomAlertSpec, checkValue func(f
 	}
 	if err := checkRecipeFields(spec, op, true); err != nil {
 		return nil, err
-	}
-	// A recipe whose params carry `window` interpolates it raw into
-	// rate(…[<window>]); one without (forecast's horizon) ignores a stray one.
-	if r, _ := contractRecipe(spec.Recipe); contains(r.Params, "window") {
-		if !customAlertWindowRe.MatchString(spec.Window) {
-			return nil, fmt.Errorf("window %q is not a valid Go duration "+
-				"(%s); it is interpolated raw into rate(…[<window>]) "+
-				"— an invalid value is a PromQL injection", spec.Window, contract.Patterns.Window)
-		}
 	}
 	if !customAlertAlertNameRe.MatchString(spec.Name) {
 		return nil, fmt.Errorf("name %q is not a valid alert name (%s)", spec.Name, contract.Patterns.Name)
@@ -948,7 +942,7 @@ func resolveThresholdRows(tenant string, spec CustomAlertSpec, checkValue func(f
 	}}, nil
 }
 
-// resolveSloBurnRate validates one slo_burn_rate spec (ADR-031) and fans it out
+// resolveSloBurnRate validates one slo_burn_rate spec (ADR-105 §11) and fans it out
 // to its TWO user_threshold rows sharing one recipe_id:
 //
 //	critical ← fast burn (1h & 5m):  value = M_fast × (1 − objective/100)
@@ -1041,7 +1035,7 @@ func resolveSloBurnRate(tenant string, spec CustomAlertSpec) ([]ResolvedThreshol
 
 // resolveTenantCustomAlertsLogf re-parses a tenant's _custom_alerts YAML
 // string and returns the resolved user_threshold rows, the slo_burn_rate
-// objectives for the user_slo_objective gauge (ADR-031; nil when the tenant
+// objectives for the user_slo_objective gauge (ADR-105 §11; nil when the tenant
 // declares none), plus the count of malformed entries (for the
 // da_custom_alert_parse_errors gauge — fail-loud, never silent-skip). logf is
 // the rejected-alert ERROR sink (nil = silent); the returned error
@@ -1123,13 +1117,17 @@ type CustomAlertEntry struct {
 	// da_custom_alert_parse_errors nor logged, and da-guard reports nothing
 	// for it (guard.CustomAlertFindingKind).
 	SwitchedOff bool
+	// Unsupported, for a rejected entry only: its recipe, one of its fields
+	// or an enum value it writes is not in this build's recipe contract,
+	// whatever Reason names (customAlertUnsupported).
+	Unsupported bool
 }
 
 // CustomAlertEntries is CustomAlertEntry for every element of the tenant's
 // `_custom_alerts` (overrides: its built map), in declaration order — read by
 // the same walk resolveCustomAlertSpecs serves rows from, so the two cannot
-// part. A block that does not decode has no entry: blockErr says why (""
-// when the block decodes or is absent).
+// part. A block that is no list has no entry: blockErr says why ("" when it
+// is one or is absent); an element that does not decode is a rejected entry.
 func CustomAlertEntries(tenant string, overrides map[string]ScheduledValue) (entries []CustomAlertEntry, blockErr string) {
 	walked, err := walkCustomAlertSpecs(tenant, overrides, nil)
 	if err != nil {
@@ -1152,14 +1150,36 @@ type walkedCustomAlert struct {
 	dup       CustomAlertDuplicate
 }
 
-// customAlertSpecsOf is the tenant's `_custom_alerts` as its readers read it:
-// the list it was written as, decoded from its structure. A scalar
+// customAlertItem is one element of the list: the spec it decodes to, and err
+// when the element is not one this build reads (a field of the wrong YAML
+// kind, an element that is no mapping, a field the recipe contract does not
+// have). spec then holds the fields that did decode — its name, usually — so
+// the entry can be named; it is never resolved.
+type customAlertItem struct {
+	spec CustomAlertSpec
+	err  error
+	// unsupported: customAlertUnsupported of the element.
+	unsupported bool
+}
+
+// resolve is resolveOneCustomAlert for an element that decoded, its decode
+// error otherwise.
+func (it customAlertItem) resolve(tenant string) ([]ResolvedThreshold, error) {
+	if it.err != nil {
+		return nil, it.err
+	}
+	return resolveOneCustomAlert(tenant, it.spec)
+}
+
+// customAlertItemsOf is the tenant's `_custom_alerts` as its readers read it:
+// the list it was written as, decoded from its structure, each element on its
+// own, so one malformed entry is refused and the others are served. A scalar
 // is no list, whatever its text holds — `_custom_alerts: "- recipe: …"`
 // used to be read as the list its text spelled; it is now refused
 // (errCustomAlertsScalar). An absent key, or an empty string, declares none.
 // The one decode of the block: the exporter's walk and the write gate's
 // ValidateTenantCustomAlerts both take it from here.
-func customAlertSpecsOf(overrides map[string]ScheduledValue) ([]CustomAlertSpec, error) {
+func customAlertItemsOf(overrides map[string]ScheduledValue) ([]customAlertItem, error) {
 	sv, ok := overrides["_custom_alerts"]
 	if !ok {
 		return nil, nil
@@ -1171,42 +1191,184 @@ func customAlertSpecsOf(overrides map[string]ScheduledValue) ([]CustomAlertSpec,
 		}
 		return nil, errCustomAlertsScalar
 	}
-	var specs []CustomAlertSpec
-	if err == nil {
-		err = node.Decode(&specs)
+	if err != nil {
+		return nil, err
 	}
-	return specs, err
+	var elems []yaml.Node
+	if err := node.Decode(&elems); err != nil {
+		return nil, err
+	}
+	items := make([]customAlertItem, len(elems))
+	for i := range elems {
+		it := &items[i]
+		decodeErr := elems[i].Decode(&it.spec)
+		// What this build does not know is named before what is malformed.
+		// An unknown recipe goes first (it is what makes the fields that came
+		// with it unknown), a missing one last (`Recipe:` is a field).
+		_, recipeErr := kindOf(it.spec.Recipe)
+		field, unknownKey := unknownCustomAlertField(&elems[i])
+		it.unsupported = customAlertUnsupported(it.spec, unknownKey)
+		switch {
+		case it.spec.Recipe != "" && recipeErr != nil:
+			it.err = recipeErr
+		case unknownKey:
+			it.err = errUnknownField(field)
+		case decodeErr != nil:
+			it.err = customAlertDecodeError(&elems[i], decodeErr)
+		default:
+			it.err = recipeErr
+		}
+	}
+	return items, nil
 }
 
-// errCustomAlertsScalar is customAlertSpecsOf's answer for a scalar (a
+// customAlertDecodeError names what in entry n does not decode. yaml.v3's own
+// text (err) counts lines in the structure parse.go wrote back, not in the
+// tenant's file, so it is the last resort.
+func customAlertDecodeError(n *yaml.Node, err error) error {
+	if n.Kind != yaml.MappingNode {
+		return errors.New("the entry is not a mapping of recipe fields (- recipe: …)")
+	}
+	spec := reflect.TypeOf(CustomAlertSpec{})
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		f, ok := customAlertSpecFields[n.Content[i].Value]
+		if !ok {
+			continue
+		}
+		t := spec.Field(f).Type
+		if n.Content[i+1].Decode(reflect.New(t).Interface()) == nil {
+			continue
+		}
+		want := "a single value"
+		switch t.Kind() {
+		case reflect.Map:
+			want = "a mapping of label to value"
+		case reflect.Slice:
+			want = "a list of single values"
+		}
+		return fmt.Errorf("%s must be %s", n.Content[i].Value, want)
+	}
+	return fmt.Errorf("the entry cannot be read: %w", err)
+}
+
+// unknownCustomAlertField is the first key of entry n that is no field of the
+// recipe contract (an empty key is one too). An ignored key would be served as
+// the rule without it: a misspelt `reduce` reads the instant value, and a
+// field a newer da-tools added changes which rule the entry is.
+//
+// n is an element of the structure parse.go wrote back, so its merges and
+// aliases are already resolved and its keys are the entry's own.
+func unknownCustomAlertField(n *yaml.Node) (field string, found bool) {
+	if n.Kind != yaml.MappingNode {
+		return "", false
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if _, ok := customAlertSpecFields[n.Content[i].Value]; !ok {
+			return n.Content[i].Value, true
+		}
+	}
+	return "", false
+}
+
+// customAlertUnsupported reports whether spec (keys: whether its entry has a
+// key the contract has no field for) writes what this build does not know: a
+// recipe, a field or an enum value its contract does not have. A misspelling,
+// or a declaration written for a newer da-tools — the build cannot tell which,
+// so what is compiled without the entry must not replace a pack that has it
+// (compile_custom_alerts.py). Read off the declaration, not off the refusal:
+// a refusal names one fault, and an entry may have another beside it.
+func customAlertUnsupported(spec CustomAlertSpec, unknownKey bool) bool {
+	if unknownKey {
+		return true
+	}
+	if spec.Recipe != "" {
+		if _, err := kindOf(spec.Recipe); err != nil {
+			return true
+		}
+	}
+	for _, e := range customAlertEnums {
+		for _, v := range e.written(spec) {
+			if !contains(e.enum, v) {
+				return true
+			}
+		}
+	}
+	r, ok := contractRecipe(spec.Recipe)
+	return ok && len(r.WindowEnum) > 0 && spec.Window != "" && !contains(r.WindowEnum, spec.Window)
+}
+
+// customAlertEnums is every field of an entry whose values are an enum of the
+// recipe contract (TestCustomAlertEnumsAreTheContracts holds it to that; a
+// recipe's window_enum is read from its recipe).
+var customAlertEnums = []struct {
+	field   string
+	enum    []string
+	written func(CustomAlertSpec) []string
+}{
+	{"op", contract.Op.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Op) }},
+	{"for", contract.For.Enum, func(s CustomAlertSpec) []string { return ifSet(s.For) }},
+	{"mode", contract.Mode.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Mode) }},
+	{"reduce", contract.Reduce.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Reduce) }},
+	{"instances", contract.Instances.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Instances) }},
+	{"measure", contract.Measure.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Measure) }},
+	{"horizon", contract.Horizon.Enum, func(s CustomAlertSpec) []string { return ifSet(s.Horizon) }},
+	{"group_by", contract.GroupBy.Enum, func(s CustomAlertSpec) []string { return s.GroupBy }},
+	{"slo_period", contract.SloBurnRate.SloPeriod.Enum, func(s CustomAlertSpec) []string { return ifSet(s.SloPeriod) }},
+}
+
+// ifSet: an empty scalar is one left unset; an empty group_by member was written.
+func ifSet(v string) []string {
+	if v == "" {
+		return nil
+	}
+	return []string{v}
+}
+
+func errUnknownRecipe(recipe string) error {
+	if recipe == "" {
+		return errors.New("recipe is required")
+	}
+	return fmt.Errorf("unknown recipe %q: a misspelling, or it needs a newer da-tools / threshold-exporter", recipe)
+}
+
+func errUnknownField(field string) error {
+	return fmt.Errorf("unknown field %q: a misspelling, or it needs a newer da-tools / threshold-exporter", field)
+}
+
+// errCustomAlertsScalar is customAlertItemsOf's answer for a scalar (a
 // string, a number, a boolean).
 var errCustomAlertsScalar = errors.New("_custom_alerts is written as a scalar, not a list (#3638): write it as a YAML list of recipes")
 
 // walkCustomAlertSpecs decodes the tenant's `_custom_alerts` and judges each
-// entry in declaration order. A disabled entry is resolved once more with a
+// entry in declaration order; an entry that does not decode is a rejected one. A disabled entry is resolved once more with a
 // value in place of the switched-off one (disabledProbe): it is disabled when
 // that is served, rejected otherwise, so a disabled entry is exactly one that
-// switching back on serves. The error is the block's: it does not decode.
+// switching back on serves. The error is the block's: it is no list.
 func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, logf func(format string, args ...any)) ([]walkedCustomAlert, error) {
 	if logf == nil {
 		logf = func(string, ...any) {}
 	}
-	specs, err := customAlertSpecsOf(overrides)
+	items, err := customAlertItemsOf(overrides)
 	if err != nil {
-		// whole block unparseable → count as 1 error; the tenant gets NO custom
+		// not a list → count as 1 error; the tenant gets NO custom
 		// alerts but the rest of its config is unaffected.
 		err = fmt.Errorf("cannot parse _custom_alerts: %w", err)
 		logCustomAlertError(logf, tenant, "<block>", err)
 		return nil, err
 	}
-	out := make([]walkedCustomAlert, 0, len(specs))
+	out := make([]walkedCustomAlert, 0, len(items))
 	var owner map[customSeriesID]int // series → index of the entry that serves it; one entry cannot repeat another
-	if len(specs) > 1 {
-		owner = make(map[customSeriesID]int, len(specs)+1)
+	if len(items) > 1 {
+		owner = make(map[customSeriesID]int, len(items)+1)
 	}
-	for i, spec := range specs {
+	for i, item := range items {
+		spec := item.spec
+		label := spec.Name
+		if label == "" { // nothing to call it by: say where it is written
+			label = fmt.Sprintf("_custom_alerts[%d]", i)
+		}
 		w := walkedCustomAlert{entry: CustomAlertEntry{Index: i, Spec: spec}}
-		rts, err := resolveOneCustomAlert(tenant, spec)
+		rts, err := item.resolve(tenant)
 		if errors.Is(err, errCustomAlertDisabled) {
 			// three-state opt-out: no series, NOT an error — when switching
 			// it back on would be served.
@@ -1214,6 +1376,7 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 			if perr != nil {
 				w.entry.Status, w.entry.SwitchedOff = CustomAlertRejected, true
 				w.entry.Reason = "switched off; switched back on it would be rejected: " + perr.Error()
+				w.entry.Unsupported = item.unsupported
 			} else {
 				w.entry.Status = CustomAlertDisabled
 				w.entry.RecipeID, w.entry.Severities = probe[0].CustomLabels["recipe_id"], rowSeverities(probe)
@@ -1222,12 +1385,13 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 			continue
 		}
 		if err != nil {
-			logCustomAlertError(logf, tenant, spec.Name, err)
+			logCustomAlertError(logf, tenant, label, err)
 			w.entry.Status, w.entry.Reason = CustomAlertRejected, err.Error()
 			var refusal *customAlertThresholdRefusal
 			if errors.As(err, &refusal) {
 				w.entry.Refused = refusal.refused
 			}
+			w.entry.Unsupported = item.unsupported
 			out = append(out, w)
 			continue
 		}
@@ -1242,9 +1406,9 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 		}
 		if owner != nil {
 			if d, dup := customAlertSeriesCollision(rts, w.objective, owner); dup {
-				d.Index, d.Name, d.OfName = i, spec.Name, specs[d.Of].Name
+				d.Index, d.Name, d.OfName = i, spec.Name, items[d.Of].spec.Name
 				reason := fmt.Sprintf("its series %s is of the shape and severity _custom_alerts[%d] (%q) already serves; only the first is served", d.Series, d.Of, d.OfName)
-				logCustomAlertError(logf, tenant, spec.Name, errors.New(reason))
+				logCustomAlertError(logf, tenant, label, errors.New(reason))
 				w.entry.Status, w.entry.Reason, w.dup = CustomAlertDuplicated, reason, d
 				w.entry.RecipeID, w.entry.Severities = "", nil
 				w.objective = nil
@@ -1444,7 +1608,7 @@ var MaxCustomRecipesDefault = contract.Cap
 // duplicating an earlier one's shape+severity is reported and, as the
 // exporter drops it, not counted either.
 func ValidateTenantCustomAlerts(tenant string, overrides map[string]ScheduledValue, maxOwnRecipes int) []string {
-	specs, err := customAlertSpecsOf(overrides)
+	items, err := customAlertItemsOf(overrides)
 	if err != nil {
 		return []string{fmt.Sprintf("_custom_alerts is not a valid recipe list: %v", err)}
 	}
@@ -1452,17 +1616,20 @@ func ValidateTenantCustomAlerts(tenant string, overrides map[string]ScheduledVal
 	nameSeen := map[string]int{} // name → 0-based index of first occurrence
 	sevSeen := map[string]int{}  // "recipe_id|severity" → index
 	ownCount := 0
-	for i, spec := range specs {
+	for i, item := range items {
+		spec := item.spec
 		label := spec.Name
 		if label == "" {
 			label = "<unnamed>"
 		}
-		rts, err := resolveOneCustomAlert(tenant, spec)
+		rts, err := item.resolve(tenant)
 		if errors.Is(err, errCustomAlertDisabled) {
 			// three-state opt-out: valid and not counted toward the cap, even
 			// when switching it back on would be rejected — the same verdict as
 			// da-guard (guard.CustomAlertFindingKind reports no finding for a
-			// switched-off entry), so a parked entry never blocks a write.
+			// switched-off entry). One whose fields are refused before the
+			// threshold is read (an unknown field, an invalid window) is not
+			// switched off for either: it is rejected like any other.
 			continue
 		}
 		if err != nil {
@@ -1498,7 +1665,7 @@ func ValidateTenantCustomAlerts(tenant string, overrides map[string]ScheduledVal
 		}
 		// A declaration counts toward the cap per emitted user_threshold row —
 		// one for every recipe except slo_burn_rate, whose fixed critical+warning
-		// fan-out counts as 2 (ADR-031: the cap tracks data-plane series budget).
+		// fan-out counts as 2 (ADR-105 §11: the cap tracks data-plane series budget).
 		ownCount += len(rts)
 	}
 	if ownCount > maxOwnRecipes {

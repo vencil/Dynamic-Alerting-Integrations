@@ -1,6 +1,6 @@
 /**
  * Interaction coverage for the RBAC wizard's "Identity Conditions" step
- * (StepIdentity, ADR-027 §7).
+ * (StepIdentity, ADR-305 §7).
  *
  * The generator unit tests (rbac-setup-wizard-generators.test.ts) + the Go
  * tripwire cover rbacGenerateYaml/rbacValidate — the PURE functions. They do

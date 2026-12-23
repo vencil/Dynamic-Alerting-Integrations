@@ -1,5 +1,5 @@
 /**
- * ADR-027 §9 item 4: the portal reaches the backend only through apiFetch
+ * ADR-305 §9 item 4: the portal reaches the backend only through apiFetch
  * (_common/api/api-fetch.js), which refuses any path that does not resolve
  * to this origin under /api/ (api-fetch.test.ts). This check makes "only
  * through apiFetch" hold: no other source file names a way to make a request.
@@ -227,7 +227,7 @@ export function networkUses(text: string, file = 'x.jsx'): string[] {
   return found;
 }
 
-// adr-check: ADR-027/9.4a
+// adr-check: ADR-305/9.4a
 describe('network calls only in apiFetch', () => {
   // Built once, on first use inside a test, so a build failure fails a test
   // rather than the file's collection.

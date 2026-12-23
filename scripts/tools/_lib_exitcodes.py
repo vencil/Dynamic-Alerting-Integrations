@@ -118,7 +118,7 @@ decision (#3611). The rows, and why each exists:
   like 1 (fix the file, re-run), but not a finding about the
   tenants the guard DID check — which is why it is not 1. Contract in the
   comment at the top of cmd/da-guard/main.go; docs/cli-reference.md §guard.
-* da-guard's exitUndetermined = 4 (#2904, ADR-036 §9; `da-tools guard`
+* da-guard's exitUndetermined = 4 (#2904, ADR-203 §9; `da-tools guard`
   passes it through): the tree holds routing or domain policy, which the
   default check no longer judges — "not judged", kept apart from 0
   ("judged, nothing wrong"). Neither a finding (1) nor a caller error (2):
