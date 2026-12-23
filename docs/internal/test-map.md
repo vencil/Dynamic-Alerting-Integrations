@@ -76,6 +76,7 @@ v2.7.0 將 98 個 `test_*.py` 從 `tests/` 根目錄搬入 `ops/` / `dx/` / `lin
 | `ScanDirTree` | 同上，沒有掃描選項 | 不能給 | 同上 |
 | `ResolveAt`、`OperationalStatesAt` 等讀取函式 | 讀出已載入的設定；`window:` 看傳入的時點，閾值的 `expires:` 看載入時點 | 參數 `now` | 不檢查，照零值時點讀 |
 
+- **panic 之前可能先回錯誤**：整棵樹沒有 YAML 檔，或租戶不存在時，`EffectiveTreeFromScan`、`ResolveEffective`、`ResolveEffectiveFromScan` 先回那個錯誤；測零值時要用非空的樹與存在的租戶。
 - **測試**：`pkg/config` 裡用 `fixedNow`，掃描用 `fixedClock`／`scanAt`。要讓檔案走「沒變就不重讀」那條路，把 mtime 設在 `fixedNow` 之前。
 - **守衛**：`pkg/config`（含測試）由 forbidigo 禁 `time.Now`／`Since`／`Until`，`TestNoForbidigoNolintInPkgConfig` 擋 `//nolint` 繞過。
 - **`time.Now()` 只留在組合根**：`package main`（`ConfigManager` 的時鐘）、`cmd/*` 各子命令入口、tenant-api 的請求處理。那裡的測試若以真實時鐘載入，由 `weekly-clock-shift.yaml` 每週以位移後的時鐘找出來。

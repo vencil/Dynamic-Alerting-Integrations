@@ -174,7 +174,7 @@ The tools can tell whether anyone reads a key, not whether its value is what you
 |---|---|---|
 | A reserved key's value its reader cannot read (`_silent_mode: purple`, an unknown field in `_metadata`, a `_profile` naming no profile) | `value_unread` | error in a tenant file; notice in a platform file's `tenants:` or a profile |
 | An unreadable `_expected_exporters`, or a `_metadata` still writing the removed `db_type` | `value_unread` | error in every layer: otherwise a whole batch of tenants would silently lose the "exporter is missing" alert |
-| A reserved key written as a schedule: its readers read only `default`, and the windows and expiry do nothing | `schedule_unread` | as in the first row |
+| A reserved key written as a schedule: its readers read only `default`, and the windows and expiry do nothing (exception: `_routing_profile` takes only a string, and the route generator refuses the whole tree when it is a schedule) | `schedule_unread` | as in the first row |
 | An entry of a threshold's schedule that is served at no minute of the day | `dead_entry` | error |
 | A reserved key in a subdirectory's `_defaults.yaml` that the exporter does not read from there | `unread` (`subtree_default_reserved_key`) | error |
 | Served, but compared by no shipped alert rule | validate-config's `no_alert` row | advice only, never blocks: your own rules may read it |

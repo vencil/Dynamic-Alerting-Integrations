@@ -180,7 +180,7 @@ Python 與 Go 的常數、兩份 JSON schema 的 `_` 鍵都由它產生，CI 重
 |---|---|---|
 | 保留鍵的值，它的讀取端讀不懂（`_silent_mode: purple`、`_metadata` 有不認得的欄位、`_profile` 指向不存在的 profile） | `value_unread` | 租戶檔 error；平台檔的 `tenants:` 與 profile 是 notice |
 | `_expected_exporters` 讀不懂，或 `_metadata` 還寫著已移除的 `db_type` | `value_unread` | 每一層都是 error：否則整批租戶會無聲地失去「exporter 不見了」的告警 |
-| 保留鍵寫成排程：讀取端只讀 `default`，時窗與到期時間不生效 | `schedule_unread` | 同第一列 |
+| 保留鍵寫成排程：讀取端只讀 `default`，時窗與到期時間不生效（例外：`_routing_profile` 只收字串，寫成排程時路由產生器拒收整棵樹） | `schedule_unread` | 同第一列 |
 | 閾值的排程裡，一天中沒有任何一分鐘會送出的條目 | `dead_entry` | error |
 | 子目錄 `_defaults.yaml` 寫了 exporter 不從那裡讀的保留鍵 | `unread`（`subtree_default_reserved_key`） | error |
 | 送出了，但出貨的告警規則都不比較 | validate-config 的 `no_alert` 列 | 只建議，不擋：客戶自己的規則可能在讀 |
