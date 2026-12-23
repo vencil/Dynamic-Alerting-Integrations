@@ -11,3 +11,17 @@ kafka_exporter_build_info{branch="HEAD",goarch="amd64",goos="linux",goversion="g
 # TYPE kafka_topic_partition_under_replicated_partition gauge
 kafka_topic_partition_under_replicated_partition{partition="0",topic="capture-probe"} 0
 kafka_topic_partition_under_replicated_partition{partition="1",topic="capture-probe"} 0
+# HELP kafka_topic_partitions Number of partitions for this Topic
+# TYPE kafka_topic_partitions gauge
+kafka_topic_partitions{topic="capture-probe"} 2
+# HELP kafka_topic_partition_leader Leader Broker ID of this Topic/Partition
+# TYPE kafka_topic_partition_leader gauge
+kafka_topic_partition_leader{partition="0",topic="capture-probe"} 1
+kafka_topic_partition_leader{partition="1",topic="capture-probe"} 1
+# HELP kafka_consumergroup_members Amount of members in a consumer group
+# TYPE kafka_consumergroup_members gauge
+kafka_consumergroup_members{consumergroup="capture-group"} 0
+# HELP kafka_topic_partition_current_offset Current Offset of a Broker at Topic/Partition
+# TYPE kafka_topic_partition_current_offset gauge
+kafka_topic_partition_current_offset{partition="0",topic="capture-probe"} 1
+kafka_topic_partition_current_offset{partition="1",topic="capture-probe"} 0

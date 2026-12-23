@@ -1,0 +1,258 @@
+# promtool unit test — ClickHouse read-only replicas, Keeper errors, data loss,
+# delayed inserts and disk usage (#5089).
+rule_files:
+  - ../../rule-packs/rule-pack-clickhouse.yaml
+
+evaluation_interval: 15s
+
+group_eval_order:
+  - clickhouse-normalization
+  - clickhouse-threshold-normalization
+  - clickhouse-alerts
+  - clickhouse-unset-thresholds
+
+tests:
+  # Keeper is lost at 10m: the replica turns read-only and the errors keep
+  # rising (15 in 20s, then about 19 a minute, as measured on 25.8). t-blip has it
+  # back after a minute. t-none uses no Keeper; t-roll has a few errors every
+  # 4 minutes, as while Keeper's servers restart in turn.
+  - interval: 15s
+    input_series:
+      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-lost", instance="a"}', values: '0x40 1x80'}
+      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-lost", instance="a"}', values: '0x40 15+5x80'}
+      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-blip", instance="a"}', values: '0x40 1x4 0x80'}
+      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-blip", instance="a"}', values: '0x40 15+5x4 40x80'}
+      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-roll", instance="a"}', values: '0x40 1x15 2x15 3x15 4x40'}
+      - {series: 'ClickHouseMetrics_ReadonlyReplica{tenant="t-none", instance="a"}', values: '0x120'}
+      - {series: 'ClickHouseProfileEvents_ZooKeeperHardwareExceptions{tenant="t-none", instance="a"}', values: '0x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseReadonlyReplica"})'
+        eval_time: 14m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseReadonlyReplica"})'
+        eval_time: 16m
+        exp_samples:
+          - {labels: '{tenant="t-lost"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseKeeperErrors"})'
+        eval_time: 19m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseKeeperErrors"})'
+        eval_time: 21m
+        exp_samples:
+          - {labels: '{tenant="t-lost"}', value: 1}
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: ClickHouseReadonlyReplica
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "clickhouse_keeper"
+              severity: "critical"
+              tenant: "t-lost"
+            exp_annotations:
+              description: "1 replicated tables on one server refuse writes"
+              description_zh: "有一台伺服器上 1 個複寫資料表拒絕寫入"
+              owner: ""
+              platform_summary: "[] t-lost: replicated tables refuse INSERTs — usually the server lost Keeper or ZooKeeper; restore that connection"
+              platform_summary_zh: "[] t-lost：複寫資料表拒絕 INSERT — 通常是伺服器與 Keeper／ZooKeeper 斷線；請恢復這條連線"
+              runbook_url: ""
+              summary: "ClickHouse replicas are read-only on t-lost"
+              summary_zh: "t-lost 的 ClickHouse 複本變成唯讀"
+              tier: ""
+      - eval_time: 21m
+        alertname: ClickHouseKeeperErrors
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "clickhouse_keeper"
+              severity: "warning"
+              tenant: "t-lost"
+            exp_annotations:
+              description: "Exchanges with Keeper or ZooKeeper have been failing for 10 minutes"
+              description_zh: "與 Keeper／ZooKeeper 的通訊已持續失敗 10 分鐘"
+              owner: ""
+              platform_summary: "[] t-lost: ClickHouse keeps failing to talk to Keeper or ZooKeeper — replication and distributed DDL stop without it; check its quorum and the network"
+              platform_summary_zh: "[] t-lost：ClickHouse 與 Keeper／ZooKeeper 的通訊持續失敗 — 沒有它，複寫與分散式 DDL 都會停；請檢查它的 quorum 與網路"
+              runbook_url: ""
+              summary: "ClickHouse cannot reach Keeper on t-lost"
+              summary_zh: "t-lost 的 ClickHouse 連不上 Keeper"
+              tier: ""
+  # t-loss finds a lost part at 10m. t-late's counter has read 3 since before
+  # the first scrape. t-moved's pod is replaced 4 minutes after the loss. t-slow's INSERTs are delayed from 10m on.
+  - interval: 15s
+    input_series:
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-loss", instance="a"}', values: '0x40 1x300'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-late", instance="a"}', values: '_x20 3x300'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-moved", instance="a"}', values: '0x40 1x16 stale'}
+      - {series: 'ClickHouseProfileEvents_ReplicatedDataLoss{tenant="t-moved", instance="b"}', values: '_x57 0x283'}
+      - {series: 'ClickHouseProfileEvents_DelayedInserts{tenant="t-slow", instance="a"}', values: '0x40 1+2x300'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseReplicatedDataLoss"})'
+        eval_time: 9m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseReplicatedDataLoss"})'
+        eval_time: 11m
+        exp_samples:
+          - {labels: '{tenant="t-loss"}', value: 1}
+          - {labels: '{tenant="t-moved"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseReplicatedDataLoss"})'
+        eval_time: 60m
+        exp_samples:
+          - {labels: '{tenant="t-loss"}', value: 1}
+          - {labels: '{tenant="t-moved"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseReplicatedDataLoss"})'
+        eval_time: 77m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseDelayedInserts"})'
+        eval_time: 19m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseDelayedInserts"})'
+        eval_time: 21m
+        exp_samples:
+          - {labels: '{tenant="t-slow"}', value: 1}
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: ClickHouseReplicatedDataLoss
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              severity: "critical"
+              tenant: "t-loss"
+            exp_annotations:
+              description: "ClickHouse gave up looking for a part that no replica has. The alert ends about an hour after the last such event; the data stays lost."
+              description_zh: "ClickHouse 放棄尋找一個所有複本都沒有的 part。這則告警在最後一次事件一小時後結束，資料仍然是遺失的。"
+              owner: ""
+              platform_summary: "[] t-loss: a data part is on no replica any more — find it in the server log and restore it from a backup or the source"
+              platform_summary_zh: "[] t-loss：有 data part 已不在任何複本上 — 請從伺服器日誌找出是哪個，並從備份或來源補回"
+              runbook_url: ""
+              summary: "ClickHouse lost replicated data on t-loss"
+              summary_zh: "t-loss 的 ClickHouse 遺失了複寫資料"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "page"
+              severity: "critical"
+              tenant: "t-moved"
+            exp_annotations:
+              description: "ClickHouse gave up looking for a part that no replica has. The alert ends about an hour after the last such event; the data stays lost."
+              description_zh: "ClickHouse 放棄尋找一個所有複本都沒有的 part。這則告警在最後一次事件一小時後結束，資料仍然是遺失的。"
+              owner: ""
+              platform_summary: "[] t-moved: a data part is on no replica any more — find it in the server log and restore it from a backup or the source"
+              platform_summary_zh: "[] t-moved：有 data part 已不在任何複本上 — 請從伺服器日誌找出是哪個，並從備份或來源補回"
+              runbook_url: ""
+              summary: "ClickHouse lost replicated data on t-moved"
+              summary_zh: "t-moved 的 ClickHouse 遺失了複寫資料"
+              tier: ""
+      - eval_time: 21m
+        alertname: ClickHouseDelayedInserts
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              severity: "warning"
+              tenant: "t-slow"
+            exp_annotations:
+              description: "INSERTs were delayed repeatedly over the last 15 minutes"
+              description_zh: "過去 15 分鐘內 INSERT 反覆被延遲"
+              owner: ""
+              platform_summary: "[] t-slow: INSERTs are delayed for too many parts — rejections come next; insert in larger, less frequent batches"
+              platform_summary_zh: "[] t-slow：part 過多，INSERT 被延遲 — 再下去就會被拒絕；請改成較大、較少次的批次寫入"
+              runbook_url: ""
+              summary: "ClickHouse is slowing down INSERTs on t-slow"
+              summary_zh: "t-slow 的 ClickHouse 正在延遲寫入"
+              tier: ""
+  # Disk, thresholds 80 and 90. t-85's second server is emptier; t-unset has no
+  # threshold; t-zero reports no total.
+  - interval: 15s
+    input_series:
+      - {series: 'user_threshold{tenant="t-85", component="clickhouse", metric="disk_usage_percent", severity="warning"}', values: '80x120'}
+      - {series: 'user_threshold{tenant="t-85", component="clickhouse", metric="disk_usage_percent", severity="critical"}', values: '90x120'}
+      - {series: 'user_threshold{tenant="t-95", component="clickhouse", metric="disk_usage_percent", severity="warning"}', values: '80x120'}
+      - {series: 'user_threshold{tenant="t-95", component="clickhouse", metric="disk_usage_percent", severity="critical"}', values: '90x120'}
+      - {series: 'user_threshold{tenant="t-70", component="clickhouse", metric="disk_usage_percent", severity="warning"}', values: '80x120'}
+      - {series: 'user_threshold{tenant="t-70", component="clickhouse", metric="disk_usage_percent", severity="critical"}', values: '90x120'}
+      - {series: 'user_threshold{tenant="t-zero", component="clickhouse", metric="disk_usage_percent", severity="warning"}', values: '80x120'}
+      - {series: 'user_threshold{tenant="t-zero", component="clickhouse", metric="disk_usage_percent", severity="critical"}', values: '90x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-85", instance="a"}', values: '15x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-85", instance="a"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-85", instance="b"}', values: '60x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-85", instance="b"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-95", instance="a"}', values: '5x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-95", instance="a"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-70", instance="a"}', values: '30x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-70", instance="a"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-unset", instance="a"}', values: '1x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-unset", instance="a"}', values: '100x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskAvailable_default{tenant="t-zero", instance="a"}', values: '0x120'}
+      - {series: 'ClickHouseAsyncMetrics_DiskTotal_default{tenant="t-zero", instance="a"}', values: '0x120'}
+    promql_expr_test:
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseHighDiskUsage"})'
+        eval_time: 4m
+        exp_samples: []
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseHighDiskUsage"})'
+        eval_time: 6m
+        exp_samples:
+          - {labels: '{tenant="t-85"}', value: 1}
+          - {labels: '{tenant="t-95"}', value: 1}
+      - expr: 'count by(tenant) (ALERTS{alertstate="firing", alertname="ClickHouseHighDiskUsageCritical"})'
+        eval_time: 6m
+        exp_samples:
+          - {labels: '{tenant="t-95"}', value: 1}
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ClickHouseHighDiskUsage
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "clickhouse_disk_usage_percent"
+              severity: "warning"
+              tenant: "t-85"
+            exp_annotations:
+              description: "Disk usage: 85.0% (warning threshold exceeded)"
+              description_zh: "磁碟使用率：85.0%（超過警告閾值）"
+              owner: ""
+              platform_summary: "[] t-85: ClickHouse disk filling — merges need free space before inserts stop; drop old partitions or grow the volume"
+              platform_summary_zh: "[] t-85：ClickHouse 磁碟快滿 — 寫入停止之前，merge 就已經需要可用空間；請刪除舊 partition 或加大磁碟"
+              runbook_url: ""
+              summary: "Low ClickHouse disk space on t-85"
+              summary_zh: "t-85 的 ClickHouse 磁碟空間不足"
+              tier: ""
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "clickhouse_disk_usage_percent"
+              severity: "warning"
+              tenant: "t-95"
+            exp_annotations:
+              description: "Disk usage: 95.0% (warning threshold exceeded)"
+              description_zh: "磁碟使用率：95.0%（超過警告閾值）"
+              owner: ""
+              platform_summary: "[] t-95: ClickHouse disk filling — merges need free space before inserts stop; drop old partitions or grow the volume"
+              platform_summary_zh: "[] t-95：ClickHouse 磁碟快滿 — 寫入停止之前，merge 就已經需要可用空間；請刪除舊 partition 或加大磁碟"
+              runbook_url: ""
+              summary: "Low ClickHouse disk space on t-95"
+              summary_zh: "t-95 的 ClickHouse 磁碟空間不足"
+              tier: ""
+      - eval_time: 6m
+        alertname: ClickHouseHighDiskUsageCritical
+        exp_alerts:
+          - exp_labels:
+              alert_source: "tenant"
+              maintenance: "mute"
+              metric_group: "clickhouse_disk_usage_percent"
+              severity: "critical"
+              tenant: "t-95"
+            exp_annotations:
+              description: "Disk usage: 95.0% (critical threshold exceeded)"
+              description_zh: "磁碟使用率：95.0%（超過嚴重閾值）"
+              owner: ""
+              platform_summary: "[] t-95: ClickHouse disk almost full — inserts and merges fail when it is; free space now"
+              platform_summary_zh: "[] t-95：ClickHouse 磁碟即將用盡 — 用盡時寫入與 merge 都會失敗；請立刻釋出空間"
+              runbook_url: ""
+              summary: "Critical ClickHouse disk usage on t-95"
+              summary_zh: "t-95 的 ClickHouse 磁碟使用率達到嚴重程度"
+              tier: ""

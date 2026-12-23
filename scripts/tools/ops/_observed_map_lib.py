@@ -51,6 +51,13 @@ THRESHOLD_RE = re.compile(r"tenant(?:_version)?:alert_threshold:([A-Za-z0-9_]+)"
 # The colon convention naturally excludes tenant_metadata_info / user_state_filter
 # (underscore, no colon) — part of the R3 denylist.
 OBSERVED_RE = re.compile(r"tenant(?:_version)?:[A-Za-z0-9_:]+")
+# An alert that fires per label below the tenant -> the tenant's recording rule
+# that is the maximum of the series it compares (#5089). The first alert fires
+# where that maximum crosses the threshold, so a threshold is recommended, and
+# backtested, from the one series per tenant.
+PER_LABEL_SERIES = {
+    "tenant_consumergroup:kafka_consumer_lag:max": "tenant:kafka_consumer_lag:max",
+}
 _COMPARISONS = {">": ">", ">=": ">", "<": "<", "<=": "<"}
 _FLIPPED = {">": "<", "<": ">"}
 
@@ -72,7 +79,8 @@ def _threshold_keys(tree: dict) -> "set[str]":
 
 
 def _observed(tree: dict) -> "set[str]":
-    return {n for n in _lib_consumer_read.shape_metric_names(tree)
+    names = {PER_LABEL_SERIES.get(n, n) for n in _lib_consumer_read.shape_metric_names(tree)}
+    return {n for n in names
             if OBSERVED_RE.fullmatch(n) and not THRESHOLD_RE.fullmatch(n)}
 
 

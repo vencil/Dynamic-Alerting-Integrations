@@ -57,12 +57,12 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 <!-- ALERT_COVERAGE_SCORE_START -->
 | 失效類型 | 涵義 | 權重 | 已涵蓋 | 覆蓋率 | 目標 |
 |---|---|---|---|---|---|
-| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 23 / 42 | 54% | 95% |
-| 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 28 / 35 | 80% | 95% |
-| 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 12 / 17 | 70% | 95% |
-| 效能 | 還能服務但變慢 | 1 | 14 / 28 | 50% | — |
-| 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 8 / 15 | 53% | — |
-| **加權總計** | | | | **64%** | **80%** |
+| 可用性 | 服務連不上、沒有主節點、工作負載起不來 | 3 | 31 / 42 | 73% | 95% |
+| 容量耗盡 | 磁碟、記憶體、連線數、檔案描述元等上限用完 | 3 | 32 / 35 | 91% | 95% |
+| 資料安全 | 複本停止或落後、備份失敗、資料遺失 | 3 | 13 / 17 | 76% | 95% |
+| 效能 | 還能服務但變慢 | 1 | 16 / 28 | 57% | — |
+| 錯誤與異常 | 請求失敗、異常重啟、設定不當 | 1 | 10 / 15 | 66% | — |
+| **加權總計** | | | | **78%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 這個分數用來排優先序，不是 CI 的門檻。它只說「這種失效有沒有告警」，不說門檻設得準不準：需要租戶自己給門檻的告警，在門檻設定之前不會響；ClickHouse、RabbitMQ 與 JVM 的「連不上」要租戶宣告 `_expected_exporters` 才會響。
@@ -157,21 +157,21 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### Elasticsearch
 
-已涵蓋 6 / 11。
+已涵蓋 10 / 11。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
-| 可用性 | 服務連不上 | **待補**：`elasticsearch_scrape_success{collector="cluster-info"}` |
+| 可用性 | 服務連不上 | `ElasticsearchDown`, `ElasticsearchAllDown` |
 | 可用性 | 叢集狀態 red | `ElasticsearchClusterRed` |
-| 可用性 | data node 少於期望 | **待補**：`elasticsearch_cluster_health_number_of_data_nodes` |
+| 可用性 | data node 少於期望 | `ElasticsearchDataNodeLost` |
 | 容量耗盡 | heap 使用率高 | `ElasticsearchHighHeapUsage` |
 | 容量耗盡 | 磁碟空間不足 | `ElasticsearchHighDiskUsage` |
 | 資料安全 | 複本分片未配置（叢集狀態 yellow） | `ElasticsearchClusterYellow`, `ElasticsearchUnassignedShards` |
 | 效能 | 查詢延遲高 | `ElasticsearchHighSearchLatency` |
 | 效能 | 寫入延遲高 | **暫不補**：正常值隨文件大小差很多，沒有可攜的門檻 |
 | 效能 | 叢集任務堆積 | `ElasticsearchPendingTasks` |
-| 錯誤與異常 | thread pool 拒絕請求 | **待補**：`elasticsearch_thread_pool_rejected_count` |
-| 錯誤與異常 | circuit breaker 跳開 | **待補**：`elasticsearch_breakers_tripped` |
+| 錯誤與異常 | thread pool 拒絕請求 | `ElasticsearchThreadPoolRejections` |
+| 錯誤與異常 | circuit breaker 跳開 | `ElasticsearchCircuitBreakerTripped` |
 
 ### Oracle Database
 
@@ -211,47 +211,47 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### ClickHouse
 
-已涵蓋 5 / 10。
+已涵蓋 10 / 10。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 服務連不上 | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| 可用性 | 複本變成唯讀 | **待補**：`ClickHouseMetrics_ReadonlyReplica` |
-| 可用性 | 與 Keeper／ZooKeeper 斷線 | **待補**：`ClickHouseMetrics_ZooKeeperSession` |
-| 容量耗盡 | 磁碟空間不足 | **待補**：`ClickHouseAsyncMetrics_DiskAvailable_default` |
+| 可用性 | 複本變成唯讀 | `ClickHouseReadonlyReplica` |
+| 可用性 | 與 Keeper／ZooKeeper 斷線 | `ClickHouseKeeperErrors` |
+| 容量耗盡 | 磁碟空間不足 | `ClickHouseHighDiskUsage` |
 | 容量耗盡 | 連線數過高 | `ClickHouseHighConnections`, `ClickHouseRejectedConnections` |
 | 容量耗盡 | 分割區的 part 過多 | `ClickHouseHighPartCount` |
 | 資料安全 | 複寫佇列堆積 | `ClickHouseReplicationLag` |
-| 資料安全 | 複寫資料遺失 | **待補**：`ClickHouseProfileEvents_ReplicatedDataLoss` |
-| 效能 | 寫入被延遲 | **待補**：`ClickHouseProfileEvents_DelayedInserts` |
+| 資料安全 | 複寫資料遺失 | `ClickHouseReplicatedDataLoss` |
+| 效能 | 寫入被延遲 | `ClickHouseDelayedInserts` |
 | 錯誤與異常 | 寫入被拒 | `ClickHouseRejectedInserts` |
 
 另外出貨、不計入覆蓋率：`ClickHouseHighQueryRate`, `ClickHouseHighFailedQueryRate`
 
 ### Apache Kafka
 
-已涵蓋 3 / 6。
+已涵蓋 5 / 6。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | broker 少於期望 | `KafkaLowBrokerCount` |
-| 可用性 | partition 沒有 leader | **待補**：`kafka_topic_partitions, kafka_topic_partition_leader` |
+| 可用性 | partition 沒有 leader | `KafkaOfflinePartitions` |
 | 可用性 | 沒有作用中的 controller | **暫不補**：指標要從 broker 的 JMX 取得，本 pack 的 exporter 沒有 |
 | 資料安全 | 同步複本不足 | `KafkaUnderReplicatedPartitions` |
 | 效能 | 消費落後 | `KafkaHighConsumerLag` |
-| 效能 | 消費落後持續增加 | **待補**：`kafka_consumergroup_lag_sum` |
+| 效能 | 消費落後持續增加 | `KafkaConsumerLagGrowing` |
 
 ### RabbitMQ
 
-已涵蓋 7 / 10。
+已涵蓋 9 / 10。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 節點連不上 | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| 可用性 | 叢集網路分裂 | **待補**：`erlang_vm_dist_node_state` |
+| 可用性 | 叢集網路分裂 | `RabbitMQPeerUnreachable` |
 | 容量耗盡 | 記憶體接近上限 | `RabbitMQHighMemory`, `RabbitMQMemoryAlarm` |
 | 容量耗盡 | 磁碟空間不足 | `RabbitMQDiskAlarm` |
-| 容量耗盡 | 檔案描述元接近上限 | **待補**：`rabbitmq_process_open_fds` |
+| 容量耗盡 | 檔案描述元接近上限 | `RabbitMQFileDescriptorsNearLimit` |
 | 容量耗盡 | 連線數過高 | `RabbitMQHighConnections` |
 | 容量耗盡 | 佇列堆積 | `RabbitMQHighQueueDepth` |
 | 效能 | 未確認訊息過多 | `RabbitMQHighUnackedMessages` |
@@ -260,26 +260,26 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 
 ### JVM
 
-已涵蓋 4 / 8。
+已涵蓋 7 / 8。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
 | 可用性 | 應用連不上 | `TenantExporterAbsent`, `TenantExporterReplicaDown` |
-| 可用性 | 執行緒死結 | **待補**：`jvm_threads_deadlocked` |
+| 可用性 | 執行緒死結 | `JVMThreadsDeadlocked` |
 | 容量耗盡 | heap 使用率高 | `JVMMemoryPressure` |
-| 容量耗盡 | non-heap／metaspace 使用率高 | **待補**：`jvm_memory_used_bytes{area="nonheap"}` |
-| 容量耗盡 | 檔案描述元接近上限 | **待補**：`process_open_fds, process_files_open_files` |
+| 容量耗盡 | non-heap／metaspace 使用率高 | `JVMNonHeapNearLimit` |
+| 容量耗盡 | 檔案描述元接近上限 | `JVMFileDescriptorsNearLimit` |
 | 容量耗盡 | 執行緒數過高 | `JVMThreadPoolExhaustion` |
 | 效能 | GC 佔用時間高 | `JVMHighGCPause` |
 | 效能 | 執行緒大量阻塞 | **暫不補**：正常值隨應用差很多，沒有可攜的門檻 |
 
 ### Nginx
 
-已涵蓋 1 / 4。
+已涵蓋 2 / 4。
 
 | 失效類型 | 失效模式 | 告警或缺口 |
 |---|---|---|
-| 可用性 | 服務連不上 | **待補**：`nginx_up` |
+| 可用性 | 服務連不上 | `NginxDown`, `NginxAllDown` |
 | 容量耗盡 | 連線數過高 | `NginxHighConnections`, `NginxConnectionBacklog` |
 | 錯誤與異常 | 4xx／5xx 比例高 | **暫不補**：本 pack 的 exporter 讀 stub_status，沒有狀態碼與延遲；要另裝模組 |
 | 效能 | 回應延遲高 | **暫不補**：本 pack 的 exporter 讀 stub_status，沒有狀態碼與延遲；要另裝模組 |

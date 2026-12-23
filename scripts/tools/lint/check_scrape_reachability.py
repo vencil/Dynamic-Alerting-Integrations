@@ -1283,7 +1283,10 @@ def classify(metric: str, jobs: list[dict], services: list[dict]) -> tuple[str, 
     # one (TRK-353 / #1250). New exporter family → declare its prefix in the
     # threshold registry's `metric_prefixes` (#4270); a name suffix is not
     # evidence.
-    if is_federated_exporter_metric(metric):
+    if (is_federated_exporter_metric(metric)
+            # what the client library registers in every process: the tenants'
+            # exporters serve it as well as the platform's own targets
+            or metric.startswith(_lib_metric_sources.PER_TARGET_PREFIXES)):
         if _tenant_exporter_face_exists(jobs):
             return REACHABLE_IF_EXPORTED, (
                 "tenant-exporters face (annotated db-* ns Service); whether the "
