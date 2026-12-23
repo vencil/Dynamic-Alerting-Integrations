@@ -25,7 +25,7 @@ import { RULE_PACK_DATA, PACK_ORDER } from './rule-packs.js';
 const PACK_ICONS = {
   mariadb: '🐬', postgresql: '🐘', redis: '🔴', mongodb: '🍃', elasticsearch: '🔎',
   oracle: '🏛️', db2: '🔷', clickhouse: '🖱️', kafka: '📨', rabbitmq: '🐰',
-  jvm: '☕', nginx: '🌐', kubernetes: '⎈',
+  jvm: '☕', nginx: '🌐', blackbox: '📡', kubernetes: '⎈',
 };
 const GENERIC_ICON = '📦';
 

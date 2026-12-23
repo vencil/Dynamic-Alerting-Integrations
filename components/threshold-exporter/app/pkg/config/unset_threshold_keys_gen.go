@@ -9,6 +9,7 @@ package config
 // value for, each with the pack whose rules read it. Read through
 // unset_thresholds.go.
 var unsetThresholdKeys = []unsetThresholdKey{
+	{"blackbox_probe_duration_seconds", "blackbox"},
 	{"clickhouse_active_connections", "clickhouse"},
 	{"clickhouse_disk_usage_percent", "clickhouse"},
 	{"clickhouse_failed_queries_rate", "clickhouse"},

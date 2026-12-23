@@ -605,7 +605,9 @@ def test_real_registry_chart_default_set():
     # stays operator (15 -> 17).
     assert {"kafka_under_replicated_partitions", "mongodb_replication_lag"} <= tagged
     assert "jvm_gc_time_percent" not in tagged
-    assert len(tagged) == 19
+    # #5089 F4: certificate days left, 14 (Netdata 14, Zabbix 7) (19 -> 20).
+    assert "blackbox_cert_expiry_days" in tagged
+    assert len(tagged) == 20
 
 
 def test_every_real_key_states_its_arming():
@@ -898,7 +900,7 @@ def test_surface_specs_cover_dev_seed_and_threshold_packs():
     assert ids[:2] == ["dev-dimensions", "try-local-dimensions"]
     assert ids[2] == "platform-builtin-digest"
     assert "pack-mariadb" in ids and "pack-kubernetes" in ids
-    assert len(ids) == 2 + 1 + 13  # 13 threshold packs, non-threshold packs none
+    assert len(ids) == 2 + 1 + 14  # 14 threshold packs, non-threshold packs none
     for gone in ("helm-dimensions", "helm-defaults", "helm-unarmed", "helm-optional",
                  "dev-example-defaults",
                  "dev-optional", "try-local-optional"):

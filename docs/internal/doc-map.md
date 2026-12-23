@@ -23,6 +23,7 @@ lang: zh
 | `docs/adr/108-cross-tenant-query-isolation-for-tenant-custom-alerts.md` (.en.md) | Platform Engineers, 安全合規, SREs | ADR-108: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後 |
 | `docs/adr/109-fault-injection-validation-of-alert-rules.md` (.en.md) | Platform Engineers, contributors | ADR-109: 告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測 |
 | `docs/adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-110: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶 |
+| `docs/adr/111-endpoint-probes.md` (.en.md) | Platform Engineers, SREs | ADR-111: 端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定 |
 | `docs/adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-200: conf.d/ 目錄分層 + 混合模式 + 遷移策略 |
 | `docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-201: conf.d 預設值逐層繼承、租戶檔只寫差異，並以雙雜湊判斷變更影響了誰 |
 | `docs/adr/202-single-source-for-the-legal-tenant-id-character-set.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-202: tenant id 合法字元集的單一來源 |

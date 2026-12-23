@@ -52,11 +52,13 @@ THRESHOLD_RE = re.compile(r"tenant(?:_version)?:alert_threshold:([A-Za-z0-9_]+)"
 # (underscore, no colon) — part of the R3 denylist.
 OBSERVED_RE = re.compile(r"tenant(?:_version)?:[A-Za-z0-9_:]+")
 # An alert that fires per label below the tenant -> the tenant's recording rule
-# that is the maximum of the series it compares (#5089). The first alert fires
-# where that maximum crosses the threshold, so a threshold is recommended, and
+# that is the maximum (the minimum, for a ``<`` alert) of the series it compares
+# (#5089). The first alert fires where that one crosses the threshold, so a threshold is recommended, and
 # backtested, from the one series per tenant.
 PER_LABEL_SERIES = {
     "tenant_consumergroup:kafka_consumer_lag:max": "tenant:kafka_consumer_lag:max",
+    "tenant_instance:probe_cert_remaining_days:min": "tenant:probe_cert_remaining_days:min",
+    "tenant_instance:probe_duration_seconds:avg5m": "tenant:probe_duration_seconds:max",
 }
 _COMPARISONS = {">": ">", ">=": ">", "<": "<", "<=": "<"}
 _FLIPPED = {">": "<", "<": ">"}
@@ -203,6 +205,7 @@ MODE_FIELD = "recommendation_mode"
 #       it, so after a rule-pack rename the mode is not applied and the
 #       drift-guard fails, naming the stale pick (#3017).
 NOT_APPLICABLE_KEYS: dict[str, str] = {
+    "blackbox_cert_expiry_days": "剩餘天數由憑證的更新時程決定",
     "kafka_broker_count": "拓撲下限",
     "rabbitmq_consumers": "整數 count 下限",
 }

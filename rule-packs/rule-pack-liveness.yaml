@@ -182,6 +182,7 @@ groups:
               or label_replace(rabbitmq_identity_info{job="tenant-exporters"}, "pack", "rabbitmq", "", "")
               or label_replace(jvm_memory_used_bytes{job="tenant-exporters"}, "pack", "jvm", "", "")
               or label_replace(nginx_up{job="tenant-exporters"}, "pack", "nginx", "", "")
+              or label_replace(probe_success{job="tenant-exporters"}, "pack", "blackbox", "", "")
             )
             unless on(tenant, pack) (
               label_replace(pg_up{job="tenant-exporters", da_cluster=""}, "pack", "postgresql", "", "")
@@ -196,6 +197,7 @@ groups:
               or label_replace(rabbitmq_identity_info{job="tenant-exporters", da_cluster=""}, "pack", "rabbitmq", "", "")
               or label_replace(jvm_memory_used_bytes{job="tenant-exporters", da_cluster=""}, "pack", "jvm", "", "")
               or label_replace(nginx_up{job="tenant-exporters", da_cluster=""}, "pack", "nginx", "", "")
+              or label_replace(probe_success{job="tenant-exporters", da_cluster=""}, "pack", "blackbox", "", "")
             )
           )
           or
@@ -214,6 +216,7 @@ groups:
               or label_replace(rabbitmq_identity_info{job="tenant-exporters"}, "pack", "rabbitmq", "", "")
               or label_replace(jvm_memory_used_bytes{job="tenant-exporters"}, "pack", "jvm", "", "")
               or label_replace(nginx_up{job="tenant-exporters"}, "pack", "nginx", "", "")
+              or label_replace(probe_success{job="tenant-exporters"}, "pack", "blackbox", "", "")
             )
           )
         for: 3m
@@ -332,6 +335,7 @@ groups:
             or label_replace(max_over_time(kafka_brokers{job="tenant-exporters"}[1h]), "pack", "kafka", "", "")
             or label_replace(max_over_time(rabbitmq_identity_info{job="tenant-exporters"}[1h]), "pack", "rabbitmq", "", "")
             or label_replace(max_over_time(nginx_up{job="tenant-exporters"}[1h]), "pack", "nginx", "", "")
+            or label_replace(max_over_time(probe_success{job="tenant-exporters"}[1h]), "pack", "blackbox", "", "")
           )
           unless on(tenant, pack) tenant_expected_exporter{expected_cluster=""}
           unless on(tenant, pack, da_cluster) (

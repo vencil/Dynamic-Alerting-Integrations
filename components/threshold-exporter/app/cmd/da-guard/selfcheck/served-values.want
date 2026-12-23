@@ -34,6 +34,7 @@
         "_partition_owners": [],
         "_severity_dedup": "enable",
         "_silent_mode": [],
+        "blackbox_cert_expiry_days": 14,
         "container_cpu": 80,
         "container_cpu_throttle": 25,
         "container_memory": 85,
@@ -55,6 +56,7 @@
         "volume_usage_percent": 85
       },
       "severities": {
+        "blackbox_cert_expiry_days": "warning",
         "container_cpu": "warning",
         "container_cpu_throttle": "warning",
         "container_memory": "warning",
@@ -76,6 +78,21 @@
         "volume_usage_percent": "warning"
       },
       "series": {
+        "blackbox_cert_expiry_days": [
+          {
+            "name": "user_threshold",
+            "labels": {
+              "component": "blackbox",
+              "metric": "cert_expiry_days",
+              "severity": "warning",
+              "tenant": "t1"
+            },
+            "metric_key": "blackbox_cert_expiry_days",
+            "legacy_twin": false,
+            "dimensions": {},
+            "dimensions_regex": {}
+          }
+        ],
         "container_cpu": [
           {
             "name": "user_threshold",

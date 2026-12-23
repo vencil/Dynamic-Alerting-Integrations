@@ -8,7 +8,7 @@ lang: zh
 # Rule Packs — 模組化 Prometheus 規則
 
 > 讀租戶閾值的 Rule Pack 由三件套組成：Normalization Recording Rules + Threshold Normalization + Alert Rules；不讀租戶閾值的 pack 沒有 Threshold Normalization。
-> **所有 16 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。
+> **所有 17 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。
 > 未部署 exporter 的 pack 不會產生 metrics，因此 alert 不會誤觸發 (near-zero cost)。
 >
 > **其他文件：** [Home](../index.md) (概覽) · [Migration Guide](../migration-guide.md) (遷移指南) · [Architecture & Design](../architecture-and-design.md) (技術深度)
@@ -17,6 +17,7 @@ lang: zh
 
 | Rule Pack | File | Recording Rules | Alert Rules | Total |
 |-----------|------|-----------------|-------------|-------|
+| Blackbox | rule-pack-blackbox.yaml | 8 | 6 | 14 |
 | Clickhouse | rule-pack-clickhouse.yaml | 20 | 15 | 35 |
 | DB2 | rule-pack-db2.yaml | 18 | 13 | 31 |
 | Elasticsearch | rule-pack-elasticsearch.yaml | 16 | 17 | 33 |
@@ -33,7 +34,7 @@ lang: zh
 | Postgresql | rule-pack-postgresql.yaml | 15 | 16 | 31 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 18 | 14 | 32 |
 | Redis | rule-pack-redis.yaml | 17 | 19 | 36 |
-| **TOTAL** | | **240** | **277** | **517** |
+| **TOTAL** | | **248** | **283** | **531** |
 
 ## 交付到 Prometheus
 

@@ -294,6 +294,21 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
+## Blackbox Rule Pack
+
+> This pack's alerts were checked against what `prometheus/blackbox_exporter` v0.30.0 serves.
+
+| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
+|---|---|---|---|---|---|
+| BlackboxProbeFailed | critical | fires | [tier] {{ $labels.tenant }}: endpoint {{ $labels.instance }} fails its probes  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant_instance:probe_success:avg5m |
+| BlackboxCertExpirySoon | warning | muted | [tier] {{ $labels.tenant }}: the certificate of {{ $labels.instance }} expires soon  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant_instance:probe_cert_remaining_days:min |
+| BlackboxCertExpiryCritical | critical | fires | [tier] {{ $labels.tenant }}: the certificate of {{ $labels.instance }} expires within 3 days  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant_instance:probe_cert_remaining_days:min |
+| BlackboxSlowProbe | warning | muted | [tier] {{ $labels.tenant }}: endpoint {{ $labels.instance }} answers slowly  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant_instance:probe_duration_seconds:avg5m |
+| BlackboxSlowProbeCritical | critical | muted | [tier] {{ $labels.tenant }}: endpoint {{ $labels.instance }} answers slowly  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant_instance:probe_duration_seconds:avg5m |
+| BlackboxThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+
+---
+
 ## Kubernetes Rule Pack
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |

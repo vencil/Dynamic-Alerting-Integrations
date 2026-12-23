@@ -57,12 +57,12 @@ The target is a weighted total of 80%, and 95% for each of the first three class
 <!-- ALERT_COVERAGE_SCORE_START -->
 | Failure class | Meaning | Weight | Covered | Coverage | Target |
 |---|---|---|---|---|---|
-| Availability | service unreachable, no primary, workload cannot start | 3 | 36 / 42 | 85% | 95% |
+| Availability | service unreachable, no primary, workload cannot start | 3 | 39 / 42 | 92% | 95% |
 | Capacity exhaustion | a limit runs out: disk, memory, connections, file descriptors | 3 | 35 / 35 | 100% | 95% |
 | Data safety | replication stopped or behind, backup failed, data lost | 3 | 13 / 17 | 76% | 95% |
-| Performance | still serving but slow | 1 | 16 / 28 | 57% | — |
+| Performance | still serving but slow | 1 | 17 / 28 | 60% | — |
 | Errors | failed requests, unexpected restarts, unsafe settings | 1 | 11 / 15 | 73% | — |
-| **Weighted total** | | | | **85%** | **80%** |
+| **Weighted total** | | | | **88%** | **80%** |
 <!-- ALERT_COVERAGE_SCORE_END -->
 
 The score sets priorities; it is not a CI gate. It says whether a failure has an alert, not whether the threshold is right: an alert that needs a threshold from the tenant does not fire until one is set, and "unreachable" for ClickHouse, RabbitMQ and JVM fires only for a tenant that declares `_expected_exporters`.
@@ -312,16 +312,16 @@ Also shipped, not counted: `NginxRequestRateSpike`
 
 Also shipped, not counted: `KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`
 
-### Endpoint probes (no rule pack yet)
+### Blackbox
 
-0 of 4 covered.
+4 of 4 covered.
 
 | Failure class | Failure mode | Alert or gap |
 |---|---|---|
-| Availability | Probe failed | **To add**: `probe_success` |
-| Availability | Bad HTTP status | **To add**: `probe_http_status_code` |
-| Availability | TLS certificate about to expire | **To add**: `probe_ssl_earliest_cert_expiry` |
-| Performance | Slow probe | **To add**: `probe_duration_seconds` |
+| Availability | Probe failed (no connection, timeout, certificate not verified) | `BlackboxProbeFailed` |
+| Availability | Bad HTTP status | `BlackboxProbeFailed` |
+| Availability | TLS certificate about to expire | `BlackboxCertExpirySoon`, `BlackboxCertExpiryCritical` |
+| Performance | Slow probe | `BlackboxSlowProbe`, `BlackboxSlowProbeCritical` |
 <!-- ALERT_COVERAGE_MODES_END -->
 
 The tables are generated from [`docs/assets/alert-coverage.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/assets/alert-coverage.yaml). When you add, rename or remove an alert, change that file too and run `make alert-coverage`.

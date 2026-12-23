@@ -299,9 +299,8 @@ packs:
     extra: [KubernetesTenantScopeMissing, VersionAwareThresholdInert, ContainerMetricsMissing, PodStateMetricsMissing, CustomRecipeDiskInert]
 
   blackbox:
-    label: {zh: 端點探測（尚無規則包）, en: Endpoint probes (no rule pack yet)}
     modes:
-      - {id: probe-failed, class: availability, zh: 探測失敗, en: Probe failed, planned: "probe_success"}
-      - {id: http-status, class: availability, zh: HTTP 狀態碼不正常, en: Bad HTTP status, planned: "probe_http_status_code"}
-      - {id: tls-expiry, class: availability, zh: TLS 憑證即將到期, en: TLS certificate about to expire, planned: "probe_ssl_earliest_cert_expiry"}
-      - {id: slow-probe, class: performance, zh: 探測回應慢, en: Slow probe, planned: "probe_duration_seconds"}
+      - {id: probe-failed, class: availability, zh: 探測失敗（連不上、逾時、憑證驗不過）, en: "Probe failed (no connection, timeout, certificate not verified)", alerts: [BlackboxProbeFailed]}
+      - {id: http-status, class: availability, zh: HTTP 狀態碼不正常, en: Bad HTTP status, alerts: [BlackboxProbeFailed]}
+      - {id: tls-expiry, class: availability, zh: TLS 憑證即將到期, en: TLS certificate about to expire, alerts: [BlackboxCertExpirySoon, BlackboxCertExpiryCritical]}
+      - {id: slow-probe, class: performance, zh: 探測回應慢, en: Slow probe, alerts: [BlackboxSlowProbe, BlackboxSlowProbeCritical]}

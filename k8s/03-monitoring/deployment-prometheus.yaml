@@ -272,6 +272,14 @@ spec:
                     - key: nginx-alert.yml
                       path: nginx-alert.yml
               - configMap:
+                  name: prometheus-rules-blackbox
+                  optional: true
+                  items:
+                    - key: blackbox-recording.yml
+                      path: blackbox-recording.yml
+                    - key: blackbox-alert.yml
+                      path: blackbox-alert.yml
+              - configMap:
                   name: prometheus-rules-platform
                   items:
                     - key: platform-alert.yml

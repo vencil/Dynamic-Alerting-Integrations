@@ -963,11 +963,43 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                           'nginx_waiting_critical': {'value': 500,
                                                      'unit': 'count',
                                                      'desc': 'Waiting connections critical',
-                                                     'metric_class': 'saturation'}}}}
+                                                     'metric_class': 'saturation'}}},
+ 'blackbox': {'display': 'Blackbox (blackbox_exporter)',
+              'exporter': 'prometheus/blackbox_exporter',
+              'default_on': False,
+              'rule_pack_file': 'rule-packs/rule-pack-blackbox.yaml',
+              'presence': ['probe_success'],
+              'metric_prefixes': ['probe_'],
+              'exporters': [{'name': 'prometheus/blackbox_exporter',
+                             'image': 'prom/blackbox-exporter',
+                             'tag': 'v0.30.0',
+                             'digest': 'sha256:a4b19cef2800d1ab47dd77f7feb9cd9295d45419b0354339f45c912358b5286e',
+                             'flags': [],
+                             'server': {'image': 'nginx',
+                                        'tag': '1.30.6',
+                                        'digest': 'sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703'},
+                             'states': ['serving']}],
+              'thresholds': {'blackbox_cert_expiry_days': {'value': 14,
+                                                           'unit': 'days',
+                                                           'desc': 'Days before the served '
+                                                                   'certificate chain expires '
+                                                                   '(fires below it)',
+                                                           'metric_class': 'capacity'},
+                             'blackbox_probe_duration_seconds': {'value': 1,
+                                                                 'unit': 'seconds',
+                                                                 'desc': 'Average probe duration '
+                                                                         'warning',
+                                                                 'metric_class': 'latency'},
+                             'blackbox_probe_duration_seconds_critical': {'value': 3,
+                                                                          'unit': 'seconds',
+                                                                          'desc': 'Average probe '
+                                                                                  'duration '
+                                                                                  'critical',
+                                                                          'metric_class': 'latency'}}}}
 
-BUILTIN_DEFAULT_KEYS = frozenset({'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'kafka_under_replicated_partitions', 'mongodb_replication_lag', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'quota_usage_percent', 'rabbitmq_node_mem_percent', 'volume_usage_percent'})
+BUILTIN_DEFAULT_KEYS = frozenset({'blackbox_cert_expiry_days', 'container_cpu', 'container_cpu_throttle', 'container_memory', 'db2_log_usage_percent', 'db2_storage_path_used_percent', 'db2_tablespace_used_percent', 'es_disk_usage_percent', 'es_heap_usage_percent', 'kafka_under_replicated_partitions', 'mongodb_replication_lag', 'mysql_connection_usage_percent', 'mysql_replication_lag', 'oracle_process_usage_percent', 'oracle_tablespace_used_percent', 'pg_connections', 'pg_replication_lag', 'quota_usage_percent', 'rabbitmq_node_mem_percent', 'volume_usage_percent'})
 
-EXPECTED_EXPORTER_KINDS = ('clickhouse', 'db2', 'elasticsearch', 'jvm', 'kafka', 'mariadb', 'mongodb', 'nginx', 'oracle', 'postgresql', 'rabbitmq', 'redis',)
+EXPECTED_EXPORTER_KINDS = ('blackbox', 'clickhouse', 'db2', 'elasticsearch', 'jvm', 'kafka', 'mariadb', 'mongodb', 'nginx', 'oracle', 'postgresql', 'rabbitmq', 'redis',)
 
 JOB_KIND_MAP = {
     'mysql': 'mariadb',
@@ -999,6 +1031,7 @@ JOB_KIND_MAP = {
 }
 
 SHIPPED_METRIC_GROUPS = frozenset({
+    'blackbox_probe_duration_seconds',
     'clickhouse_active_connections',
     'clickhouse_disk_usage_percent',
     'clickhouse_keeper',
@@ -1047,6 +1080,10 @@ SHIPPED_METRIC_GROUPS = frozenset({
 })
 
 SHIPPED_RULE_GROUPS = frozenset({
+    'blackbox-alerts',
+    'blackbox-normalization',
+    'blackbox-threshold-normalization',
+    'blackbox-unset-thresholds',
     'builtin-defaults-alignment',
     'clickhouse-alerts',
     'clickhouse-normalization',
@@ -1123,6 +1160,7 @@ SHIPPED_RULE_GROUPS = frozenset({
 })
 
 SHIPS_WITH = (
+    'rule-packs/rule-pack-blackbox.yaml',
     'rule-packs/rule-pack-clickhouse.yaml',
     'rule-packs/rule-pack-db2.yaml',
     'rule-packs/rule-pack-elasticsearch.yaml',

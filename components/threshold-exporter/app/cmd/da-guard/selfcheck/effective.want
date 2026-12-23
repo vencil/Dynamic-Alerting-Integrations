@@ -9,7 +9,7 @@
       "tenant_id": "t1",
       "source_file": "team/t1.yaml",
       "source_hash": "dbaf121294522b16",
-      "merged_hash": "7c290ecf7cbb53f2",
+      "merged_hash": "940c3ef0afbf7130",
       "defaults_chain": [
         "_defaults.yaml"
       ],
@@ -25,6 +25,7 @@
           }
         ],
         "_severity_dedup": "enable",
+        "blackbox_cert_expiry_days": 14,
         "container_cpu": 80,
         "container_cpu_throttle": 25,
         "container_memory": 85,
@@ -55,6 +56,9 @@
         "_severity_dedup": {
           "layer": "tenant",
           "file": "team/t1.yaml"
+        },
+        "blackbox_cert_expiry_days": {
+          "layer": "builtin"
         },
         "container_cpu": {
           "layer": "builtin"
@@ -127,8 +131,13 @@
   "root_defaults_refused": [],
   "root_defaults_reserved": [],
   "builtin_defaults": {
-    "digest": "a3f805117b13",
+    "digest": "17f24b50c14b",
     "keys": {
+      "blackbox_cert_expiry_days": {
+        "value": 14,
+        "state": "builtin",
+        "tenants": 1
+      },
       "container_cpu": {
         "value": 80,
         "state": "builtin",
@@ -226,6 +235,11 @@
       }
     },
     "off": {
+      "blackbox_probe_duration_seconds": {
+        "pack": "blackbox",
+        "state": "off",
+        "configured": 0
+      },
       "clickhouse_active_connections": {
         "pack": "clickhouse",
         "state": "off",

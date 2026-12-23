@@ -27,7 +27,7 @@
       "title": "Exporter kind",
       "description": "One exporter kind (see _expected_exporters): a rule pack that has a presence metric.",
       "$comment": "The enum is PINNED, both ways, to the packs of rule-packs/threshold-registry.yaml that carry `presence:` (tests/rulepacks/test_exporter_presence.py); the exporter's own allowed-kind table is generated from the same packs (check_threshold_registry.py --regen). Add a kind there, never here first.",
-      "enum": ["clickhouse", "db2", "elasticsearch", "jvm", "kafka", "mariadb", "mongodb", "nginx", "oracle", "postgresql", "rabbitmq", "redis"]
+      "enum": ["blackbox", "clickhouse", "db2", "elasticsearch", "jvm", "kafka", "mariadb", "mongodb", "nginx", "oracle", "postgresql", "rabbitmq", "redis"]
     },
     "expectedExporterEntry": {
       "title": "Expected exporter entry",
@@ -37,7 +37,7 @@
         { "$ref": "#/definitions/exporterKind" },
         {
           "type": "string",
-          "pattern": "^(?:clickhouse|db2|elasticsearch|jvm|kafka|mariadb|mongodb|nginx|oracle|postgresql|rabbitmq|redis)@[A-Za-z0-9](?:[A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$",
+          "pattern": "^(?:blackbox|clickhouse|db2|elasticsearch|jvm|kafka|mariadb|mongodb|nginx|oracle|postgresql|rabbitmq|redis)@[A-Za-z0-9](?:[A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$",
           "not": { "pattern": "\\n" }
         }
       ]

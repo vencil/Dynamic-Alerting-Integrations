@@ -15,8 +15,8 @@
         "tenant-b.yaml": "tenants:\n  tenant-b:\n    mysql_connections: 80\n"
       },
       "expect": {
-        "tenant-a": {"value": 55, "source": {"layer": "defaults", "file": "_defaults.yaml", "level": 0}, "profile": null, "merged_hash": "ecf6a2d26be0a947"},
-        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "ce99466e5b12720b"}
+        "tenant-a": {"value": 55, "source": {"layer": "defaults", "file": "_defaults.yaml", "level": 0}, "profile": null, "merged_hash": "eac2ceabfd7994b7"},
+        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "2de21014875ca226"}
       }
     },
     {
@@ -27,8 +27,8 @@
         "tenant-b.yaml": "tenants:\n  tenant-b:\n    mysql_connections: 80\n"
       },
       "expect": {
-        "tenant-a": {"value": 55, "source": {"layer": "platform", "file": "_defaults.yaml"}, "profile": null, "merged_hash": "ecf6a2d26be0a947"},
-        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "ce99466e5b12720b"}
+        "tenant-a": {"value": 55, "source": {"layer": "platform", "file": "_defaults.yaml"}, "profile": null, "merged_hash": "eac2ceabfd7994b7"},
+        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "2de21014875ca226"}
       }
     },
     {
@@ -39,8 +39,8 @@
         "tenant-b.yaml": "tenants:\n  tenant-b:\n    mysql_connections: 80\n"
       },
       "expect": {
-        "tenant-a": {"value": 55, "source": {"layer": "tenant", "file": "sub/tenant-a.yaml"}, "profile": null, "merged_hash": "a28572b85557a340"},
-        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "ce99466e5b12720b"}
+        "tenant-a": {"value": 55, "source": {"layer": "tenant", "file": "sub/tenant-a.yaml"}, "profile": null, "merged_hash": "c332dc2415911be0"},
+        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "2de21014875ca226"}
       }
     },
     {
@@ -52,8 +52,8 @@
         "tenant-b.yaml": "tenants:\n  tenant-b:\n    mysql_connections: 80\n"
       },
       "expect": {
-        "tenant-a": {"value": 55, "source": {"layer": "defaults", "file": "sub/_defaults.yaml", "level": 1}, "profile": null, "merged_hash": "ecf6a2d26be0a947"},
-        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "ce99466e5b12720b"}
+        "tenant-a": {"value": 55, "source": {"layer": "defaults", "file": "sub/_defaults.yaml", "level": 1}, "profile": null, "merged_hash": "eac2ceabfd7994b7"},
+        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "2de21014875ca226"}
       }
     },
     {
@@ -65,8 +65,8 @@
         "tenant-b.yaml": "tenants:\n  tenant-b:\n    mysql_connections: 80\n"
       },
       "expect": {
-        "tenant-a": {"value": 55, "source": {"layer": "profile", "file": "_profiles.yaml"}, "profile": "p55", "merged_hash": "d7ba5a94b8e0cc5b"},
-        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "ce99466e5b12720b"}
+        "tenant-a": {"value": 55, "source": {"layer": "profile", "file": "_profiles.yaml"}, "profile": "p55", "merged_hash": "0bd6dd1f826608a4"},
+        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "2de21014875ca226"}
       }
     },
     {
@@ -78,8 +78,8 @@
         "tenant-b.yaml": "tenants:\n  tenant-b:\n    mysql_connections: 80\n"
       },
       "expect": {
-        "tenant-a": {"value": 55, "source": {"layer": "profile", "file": "_profiles.yaml"}, "profile": "p55", "merged_hash": "d7ba5a94b8e0cc5b"},
-        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "ce99466e5b12720b"}
+        "tenant-a": {"value": 55, "source": {"layer": "profile", "file": "_profiles.yaml"}, "profile": "p55", "merged_hash": "0bd6dd1f826608a4"},
+        "tenant-b": {"value": 80, "source": {"layer": "tenant", "file": "tenant-b.yaml"}, "profile": null, "merged_hash": "2de21014875ca226"}
       }
     }
   ]

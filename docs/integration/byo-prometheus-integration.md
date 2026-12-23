@@ -274,6 +274,7 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{compone
 | `prometheus-rules-rabbitmq` | `rabbitmq-recording.yml`, `rabbitmq-alert.yml` | 18R + 14A |
 | `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 12R + 10A |
 | `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 9A |
+| `prometheus-rules-blackbox` | `blackbox-recording.yml`, `blackbox-alert.yml` | 8R + 6A |
 | `prometheus-rules-platform` | `platform-alert.yml` | 1R + 68A |
 | `prometheus-rules-liveness` | `liveness-alert.yml` | 1R + 7A |
 | `prometheus-rules-operational` | `operational-alert.yml` | 0R + 4A |
@@ -561,6 +562,65 @@ da-tools byo-check prometheus --prometheus http://<your-prometheus>:9090
 > **node 級 saturation 屬平台 SRE**：真正的「磁碟飽和」（%util、await/latency）是 node/device 級、無法 per-tenant 拆解，由平台 SRE 用 `node_disk_*` 監控——不在此租戶 recipe 範圍（同 disk-fill 的 thin-provisioning 界線）。
 
 ---
+
+## 進階：端點探測（blackbox_exporter）
+
+`prometheus-rules-blackbox` 規則包看的是「從外面連得到嗎」：端點探測失敗、憑證快到期、回應變慢。它需要你自己部署的 [blackbox_exporter](https://github.com/prometheus/blackbox_exporter)，以及一個把端點交給它探測的 job。設計與取捨見 [ADR-111](../adr/111-endpoint-probes.md)。
+
+### 步驟 A：加上探測 job
+
+```yaml
+scrape_configs:
+  - job_name: "tenant-probes"
+    metrics_path: /probe
+    params:
+      module: [http_2xx]              # blackbox.yml 裡的模組名稱
+    scrape_interval: 30s              # 不要超過 60 秒：規則看最近 5 分鐘的成功比例
+    scrape_timeout: 10s
+    static_configs:
+      - targets: ["https://shop.example.com/healthz"]
+        labels:
+          tenant: db-a                # ★ 這個端點屬於哪個租戶
+    relabel_configs:
+      # 端點變成 /probe?target=…，並寫進 instance
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      # 實際連線的對象是 blackbox_exporter，改成你的位址
+      - target_label: __address__
+        replacement: "blackbox-exporter.monitoring:9115"
+      # ⛔ 規則只讀 job="tenant-exporters" 的探測
+      - target_label: job
+        replacement: tenant-exporters
+```
+
+- 每個端點一條 `targets`；同一個租戶的端點可以放在同一組。
+- 同一個端點用多個模組或多個 blackbox_exporter 探測時，每個 job 各加一個能區分的標籤（例如 `module`），否則結果會寫進同一條序列。任一個失敗就算這個端點失敗。
+- 端點清單由管理 Prometheus 設定的人維護，不要讓租戶自己填 `target`：blackbox_exporter 會去連它收到的任何位址，包含叢集內部的服務。也不要把它的 `/probe` 對外公開。
+- 會驗證憑證的模組（預設）才測得出「憑證無效」。內部 CA 簽的憑證，在模組的 `tls_config.ca_file` 指定那個 CA。
+
+用 Prometheus Operator 時，改用 `Probe` 資源，見 [Prometheus Operator 整合](operator-prometheus-integration.md)。
+
+### 步驟 B：租戶宣告並設定門檻
+
+```yaml
+tenants:
+  db-a:
+    _expected_exporters: [blackbox]          # 探測整個停掉時告警；已有其他種類就加在同一個列表
+    blackbox_cert_expiry_days: "21"          # 選填，預設 14 天；憑證效期只有幾天時要調低
+    blackbox_probe_duration_seconds: "2"     # 沒有預設值；不寫就沒有慢探測告警
+```
+
+### 步驟 C：驗證
+
+```bash
+# 每個端點一列，值是 1
+curl -s http://localhost:9090/api/v1/query \
+  --data-urlencode 'query=probe_success{job="tenant-exporters"}' | jq '.data.result[] | {tenant: .metric.tenant, endpoint: .metric.instance, value: .value[1]}'
+```
+
+探測失敗時，用同一個模組手動打一次，`debug=true` 會列出每一步：`curl -G 'http://<blackbox_exporter>:9115/probe' -d module=http_2xx -d debug=true --data-urlencode 'target=https://shop.example.com/healthz'`。
 
 ## 進階：與 Thanos / VictoriaMetrics 整合
 

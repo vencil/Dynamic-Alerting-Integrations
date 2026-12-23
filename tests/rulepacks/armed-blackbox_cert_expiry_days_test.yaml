@@ -1,0 +1,40 @@
+# promtool unit test — the shipped default of blackbox_cert_expiry_days.
+# One tenant, the registry's value as its warning threshold: silent above it,
+# pending once below it, firing when `for:` has passed.
+# tests/rulepacks/test_armed_key_binding.py holds the shape of this file and
+# replays it with the threshold moved to both extremes.
+rule_files:
+  - ../../rule-packs/rule-pack-blackbox.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      # A certificate with 20 days left for 40m, then one with 10.
+      - series: 'probe_success{job="tenant-exporters", tenant="db-armed", instance="https://a"}'
+        values: '1x91'
+      - series: 'probe_ssl_earliest_cert_expiry{job="tenant-exporters", tenant="db-armed", instance="https://a"}'
+        values: '1728000x40 864000x50'
+      - series: 'user_threshold{tenant="db-armed", component="blackbox", metric="cert_expiry_days", severity="warning"}'
+        values: '14x91'
+    promql_expr_test:
+      # Above the threshold, long past `for:` — silent.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="BlackboxCertExpirySoon"})
+        eval_time: 39m
+        exp_samples: []
+      # Below it, `for:` not yet served — pending, not firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="pending", alertname="BlackboxCertExpirySoon"})
+        eval_time: 43m
+        exp_samples:
+          - labels: '{alertname="BlackboxCertExpirySoon", tenant="db-armed"}'
+            value: 1
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="BlackboxCertExpirySoon"})
+        eval_time: 43m
+        exp_samples: []
+      # `for:` served — firing.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname="BlackboxCertExpirySoon"})
+        eval_time: 60m
+        exp_samples:
+          - labels: '{alertname="BlackboxCertExpirySoon", tenant="db-armed"}'
+            value: 1

@@ -120,6 +120,7 @@ UNIT_DIMENSION: dict[str, str] = {
     "messages": "count",
     "count/5m": "count",  # db2_deadlocks_per_5m (#1320) — increase() over a 5m window
     "seconds": "duration",
+    "days": "duration",  # blackbox_cert_expiry_days — days until the certificate expires
     "ms": "duration",  # es_search_latency_ms (#1196 D) — millisecond latency threshold
     "msg/s": "rate",
     "req/s": "rate",

@@ -99,7 +99,7 @@ def test_inventory_table_covers_every_pack_exactly_once(stats, lang):
     table = gen.render_design_table(stats, lang=lang)
     found = re.findall(r"`prometheus-rules-([a-z0-9]+)`", table)
     assert found == list(gen._catalog_packs())
-    assert len(found) == len(set(found)) == 16
+    assert len(found) == len(set(found)) == 17
 
 
 @pytest.mark.parametrize("lang", _LANGS)

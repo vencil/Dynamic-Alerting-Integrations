@@ -10,8 +10,8 @@
 # digest), the flags it is started with, the server image — none when the
 # image is the server, serving /metrics itself — and the server states. Per
 # entry this script starts the server, then per state the exporter
-# with exactly those flags, scrapes /metrics once the exporter reports the
-# server up, and hands the scrapes to
+# with exactly those flags, scrapes /metrics (or the driver's path) once the
+# exporter reports the server up, and hands the scrapes to
 #   check_exporter_capture.py --pack <pack> --capture <index>:<state>=<scrape> …
 # which fails when a raw selector the pack's rules read selects no series of
 # any capture.
@@ -45,6 +45,9 @@
 #                                  entry has `config:`. <file> holds those lines
 #                                  and nothing else, written here: the driver
 #                                  says where, never what.
+#   capture_scrape_path <state>    print, on one line, the path to scrape when it
+#                                  is not /metrics (blackbox_exporter serves a
+#                                  probe's series on /probe?…)
 #   capture_jars_args <dir>        print the `docker run` arguments (one a line)
 #                                  that run the image with the jars in <dir>
 #                                  on its classpath — exactly when the registry
@@ -321,11 +324,17 @@ for i in "${!IMAGES[@]}"; do
       show_logs
       cannot_run "the exporter for the state '$state' is not listening (it exited at startup?)"
     fi
+    path=/metrics
+    if declare -F capture_scrape_path >/dev/null; then
+      path=$(capture_scrape_path "$state") || cannot_run "capture_scrape_path $state failed"
+      [[ "$path" == /* && "$path" != *$'\n'* ]] \
+        || cannot_run "capture_scrape_path $state printed no path or more than one line"
+    fi
     # --max-time: an exporter that accepts the connection and never answers is
     # "never reported the server up", not a job that hangs until its timeout.
     ready=
     for _ in $(seq 1 60); do
-      if curl -fsS --max-time 5 "http://127.0.0.1:$port/metrics" > "$scrape" 2>/dev/null \
+      if curl -fsS --max-time 5 "http://127.0.0.1:$port$path" > "$scrape" 2>/dev/null \
           && capture_scrape_ready "$scrape"; then
         ready=1
         break

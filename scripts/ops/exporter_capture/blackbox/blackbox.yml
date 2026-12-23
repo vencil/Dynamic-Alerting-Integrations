@@ -1,0 +1,9 @@
+# The probe module of scripts/ops/exporter_capture/blackbox.sh.
+modules:
+  http_2xx:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      tls_config:
+        insecure_skip_verify: true
