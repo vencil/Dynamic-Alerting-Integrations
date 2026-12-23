@@ -247,7 +247,7 @@ func (thresholdKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 		return nil
 	}
 	if !customAlertReduceValid[r] {
-		return errNotInContract("reduce %q must be one of %s", r, oneOf(contract.Reduce.Enum))
+		return fmt.Errorf("reduce %q must be one of %s", r, oneOf(contract.Reduce.Enum))
 	}
 	if sh.Op == "==" {
 		return fmt.Errorf("reduce %q is not supported for op \"==\": an exact code match compares the raw value "+
@@ -380,7 +380,7 @@ type forecastKind struct {
 func (forecastKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 	h := spec.Horizon // required by the contract (checkRecipeFields)
 	if !customAlertHorizonValid[h] {
-		return errNotInContract("horizon %q must be one of %s", h, oneOf(contract.Horizon.Enum))
+		return fmt.Errorf("horizon %q must be one of %s", h, oneOf(contract.Horizon.Enum))
 	}
 	sh.Horizon = h
 	if spec.CapacityMetric != "" {
@@ -542,7 +542,7 @@ func chosenInstances(spec CustomAlertSpec, sh *customAlertShape) error {
 		inst = r.Instances["default"]
 	}
 	if !customAlertInstancesValid[inst] {
-		return errNotInContract("instances %q must be one of %s", inst, oneOf(contract.Instances.Enum))
+		return fmt.Errorf("instances %q must be one of %s", inst, oneOf(contract.Instances.Enum))
 	}
 	sh.Instances = inst
 	return nil
@@ -628,7 +628,7 @@ func (changeKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 	}
 	r, _ := contractRecipe(spec.Recipe)
 	if !contains(r.WindowEnum, spec.Window) {
-		return errNotInContract("window %q must be one of %s (change reads the value window ago)", spec.Window, oneOf(r.WindowEnum))
+		return fmt.Errorf("window %q must be one of %s (change reads the value window ago)", spec.Window, oneOf(r.WindowEnum))
 	}
 	sh.Window = spec.Window
 	// `for` holds the change for a while before it fires; a `for` as long as
@@ -649,7 +649,7 @@ func (changeKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 		m = contract.Measure.Default
 	}
 	if !customAlertMeasureValid[m] {
-		return errNotInContract("measure %q must be one of %s", m, oneOf(contract.Measure.Enum))
+		return fmt.Errorf("measure %q must be one of %s", m, oneOf(contract.Measure.Enum))
 	}
 	sh.Measure = m
 	if b := string(spec.MinBase); b != "" {

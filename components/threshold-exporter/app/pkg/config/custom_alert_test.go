@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -962,6 +963,9 @@ func TestCustomAlertEntries_AMalformedEntryCostsOnlyItself(t *testing.T) {
 		{"{recipe: change, name: bad, metric: m, window: 1h, threshold: \"1\", instances: each}", "bad", "instances", true},
 		{"{recipe: forecast, name: bad, metric: m, window: 1h, horizon: 5h, threshold: \"1\"}", "bad", "horizon", true},
 		{"{recipe: rate, name: bad, metric: m, window: 0s, threshold: \"1\"}", "bad", "window", false},
+		{"{recipe: rate, name: bad, metric: m, window: 5m, threshold: \"1\", \"\": x}", "bad", "unknown field \"\"", true},
+		{"{recipe: rate, name: bad, metric: m, window: 5m, threshold: nope, mode: loud}", "bad", "threshold", true},
+		{"{recipe: change, name: bad, metric: m, window: 45m, threshold: [1]}", "bad", "threshold must be a single value", true},
 	} {
 		overrides := customAlertsConfig(t, "t1", ok1+"      - "+tc.entry+"\n"+ok2).Tenants["t1"]
 		entries, blockErr := CustomAlertEntries("t1", overrides)
@@ -1128,5 +1132,56 @@ func TestCustomAlert_ThresholdIsReadAsWritten(t *testing.T) {
 				t.Fatalf("threshold %s: want %v (text %q), got rows=%v errs=%d", v, want, text, got, errs)
 			}
 		})
+	}
+}
+
+// Every enum of the recipe contract decides Unsupported, also when another
+// fault of the entry is the one refused: an enum the table does not list would
+// let an older da-tools drop a newer one's rules.
+func TestCustomAlertEnumsAreTheContracts(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("recipe_contract.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	enums := map[string]bool{}
+	var walk func(name string, v json.RawMessage)
+	walk = func(name string, v json.RawMessage) {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(v, &m) != nil {
+			return
+		}
+		if _, ok := m["enum"]; ok {
+			enums[name] = true
+		}
+		for k, sub := range m {
+			walk(k, sub)
+		}
+	}
+	for k, v := range doc {
+		walk(k, v)
+	}
+	listed := map[string]bool{}
+	for _, e := range customAlertEnums {
+		listed[e.field] = true
+	}
+	if len(enums) == 0 || !reflect.DeepEqual(enums, listed) {
+		t.Errorf("the contract's enums are %v, customAlertEnums lists %v", enums, listed)
+	}
+	for field := range listed {
+		value := "zz"
+		if field == "group_by" {
+			value = "[zz]"
+		}
+		entry := "      - {recipe: rate, name: bad, metric: m, window: 5m, threshold: [1], " + field + ": " + value + "}\n"
+		entries, _ := CustomAlertEntries("t1", customAlertsConfig(t, "t1", entry).Tenants["t1"])
+		if len(entries) != 1 || entries[0].Status != CustomAlertRejected || !entries[0].Unsupported {
+			t.Errorf("%s: zz: %+v, want rejected and unsupported", field, entries)
+		}
 	}
 }

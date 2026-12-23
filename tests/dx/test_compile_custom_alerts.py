@@ -420,8 +420,12 @@ _BAD = '      - {recipe: rate, name: bad, metric: %s, op: ">", window: 5m, thres
     # The entry's own recipe and metric decide, not the recipe alone nor a tail of the name.
     ("m2", "m3", ", zz: 1", cc.EXIT_OK),
     ("rate__m3", "m3", ", zz: 1", cc.EXIT_OK),
+    ("Custom_rate__m3", "m3", ", zz: 1", cc.EXIT_OK),
     # A value outside its enum is as unknown as a field.
     ("m2", "m2", ", for: 2h", cc.EXIT_VIOLATION),
+    ("m2", "m2", ", group_by: [pod]", cc.EXIT_VIOLATION),
+    # ... also beside a fault that is refused first.
+    ("m2", "m2", ", mode: loud, selectors: [a]", cc.EXIT_VIOLATION),
     # It cannot be told whose the retired rules were: refused, and they are listed.
     ("m2", "m2", ", zz: 1", cc.EXIT_VIOLATION),
     ("m2__total", "m2", ", zz: 1", cc.EXIT_VIOLATION),

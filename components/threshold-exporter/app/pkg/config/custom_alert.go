@@ -471,7 +471,7 @@ func sloPeriod(spec CustomAlertSpec) (string, error) {
 		p = contract.SloBurnRate.SloPeriod.Default
 	}
 	if !customAlertSloPeriodValid[p] {
-		return "", errNotInContract("slo_period %q must be one of %s", p, oneOf(contract.SloBurnRate.SloPeriod.Enum))
+		return "", fmt.Errorf("slo_period %q must be one of %s", p, oneOf(contract.SloBurnRate.SloPeriod.Enum))
 	}
 	return p, nil
 }
@@ -748,7 +748,7 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 		// A presence check has no comparison: the op is not in its shape.
 		sh.Op = ""
 	} else if _, ok := customAlertOpSlug[op]; !ok {
-		return sh, errNotInContract("unknown op %q", op)
+		return sh, fmt.Errorf("unknown op %q", op)
 	}
 	if err := k.shape(spec, &sh); err != nil {
 		return sh, err
@@ -916,7 +916,7 @@ func resolveThresholdRows(tenant string, spec CustomAlertSpec, checkValue func(f
 	// reject unsupported mode (typo): only page|silent ride the data plane; an
 	// unknown value would surface a mode label the Alertmanager routing does not match.
 	if !customAlertModeValid[mode] {
-		return nil, errNotInContract("mode %q must be one of %s", mode, oneOf(contract.Mode.Enum))
+		return nil, fmt.Errorf("mode %q must be one of %s", mode, oneOf(contract.Mode.Enum))
 	}
 	// `for` must be one of the enum-bounded values (TRK-326): it enters the
 	// recipe_id slug, so an out-of-enum value would silently spawn a distinct
@@ -926,7 +926,7 @@ func resolveThresholdRows(tenant string, spec CustomAlertSpec, checkValue func(f
 		forVal = contract.For.Default
 	}
 	if !customAlertForValid[forVal] {
-		return nil, errNotInContract("for %q is not allowed (one of %s)", forVal, oneOf(contract.For.Enum))
+		return nil, fmt.Errorf("for %q is not allowed (one of %s)", forVal, oneOf(contract.For.Enum))
 	}
 	return []ResolvedThreshold{{
 		Tenant:    tenant,
@@ -986,7 +986,7 @@ func resolveSloBurnRate(tenant string, spec CustomAlertSpec) ([]ResolvedThreshol
 		mode = contract.Mode.Default
 	}
 	if !customAlertModeValid[mode] {
-		return nil, errNotInContract("mode %q must be one of %s", mode, oneOf(contract.Mode.Enum))
+		return nil, fmt.Errorf("mode %q must be one of %s", mode, oneOf(contract.Mode.Enum))
 	}
 	// `for` must be one of the enum-bounded values (TRK-326) on the slo path
 	// too: RecipeID slugs `for{val}` without an enum check, so skipping this
@@ -998,7 +998,7 @@ func resolveSloBurnRate(tenant string, spec CustomAlertSpec) ([]ResolvedThreshol
 		forVal = contract.For.Default
 	}
 	if !customAlertForValid[forVal] {
-		return nil, errNotInContract("for %q is not allowed (one of %s)", forVal, oneOf(contract.For.Enum))
+		return nil, fmt.Errorf("for %q is not allowed (one of %s)", forVal, oneOf(contract.For.Enum))
 	}
 	period, err := sloPeriod(spec)
 	if err != nil {
@@ -1117,8 +1117,9 @@ type CustomAlertEntry struct {
 	// da_custom_alert_parse_errors nor logged, and da-guard reports nothing
 	// for it (guard.CustomAlertFindingKind).
 	SwitchedOff bool
-	// Unsupported, for a rejected entry only: its recipe or one of its
-	// fields is not in this build's recipe contract (customAlertUnsupported).
+	// Unsupported, for a rejected entry only: its recipe, one of its fields
+	// or an enum value it writes is not in this build's recipe contract,
+	// whatever Reason names (customAlertUnsupported).
 	Unsupported bool
 }
 
@@ -1157,6 +1158,8 @@ type walkedCustomAlert struct {
 type customAlertItem struct {
 	spec CustomAlertSpec
 	err  error
+	// unsupported: customAlertUnsupported of the element.
+	unsupported bool
 }
 
 // resolve is resolveOneCustomAlert for an element that decoded, its decode
@@ -1199,16 +1202,17 @@ func customAlertItemsOf(overrides map[string]ScheduledValue) ([]customAlertItem,
 	for i := range elems {
 		it := &items[i]
 		decodeErr := elems[i].Decode(&it.spec)
-		// What this build does not know is named before what is malformed:
-		// it decides whether a pack may be written without the entry. An
-		// unknown recipe goes first (it is what makes the fields that came
+		// What this build does not know is named before what is malformed.
+		// An unknown recipe goes first (it is what makes the fields that came
 		// with it unknown), a missing one last (`Recipe:` is a field).
 		_, recipeErr := kindOf(it.spec.Recipe)
-		switch f := unknownCustomAlertField(&elems[i]); {
+		field, unknownKey := unknownCustomAlertField(&elems[i])
+		it.unsupported = customAlertUnsupported(it.spec, unknownKey)
+		switch {
 		case it.spec.Recipe != "" && recipeErr != nil:
 			it.err = recipeErr
-		case f != "":
-			it.err = errUnknownField(f)
+		case unknownKey:
+			it.err = errUnknownField(field)
 		case decodeErr != nil:
 			it.err = customAlertDecodeError(&elems[i], decodeErr)
 		default:
@@ -1248,53 +1252,79 @@ func customAlertDecodeError(n *yaml.Node, err error) error {
 }
 
 // unknownCustomAlertField is the first key of entry n that is no field of the
-// recipe contract, "" when there is none. An ignored key would be served as
+// recipe contract (an empty key is one too). An ignored key would be served as
 // the rule without it: a misspelt `reduce` reads the instant value, and a
 // field a newer da-tools added changes which rule the entry is.
 //
 // n is an element of the structure parse.go wrote back, so its merges and
 // aliases are already resolved and its keys are the entry's own.
-func unknownCustomAlertField(n *yaml.Node) string {
+func unknownCustomAlertField(n *yaml.Node) (field string, found bool) {
 	if n.Kind != yaml.MappingNode {
-		return ""
+		return "", false
 	}
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		if _, ok := customAlertSpecFields[n.Content[i].Value]; !ok {
-			return n.Content[i].Value
+			return n.Content[i].Value, true
 		}
 	}
-	return ""
+	return "", false
 }
 
-// customAlertUnsupported is the refusal of an entry this build does not know:
-// a recipe, a field or an enum value its contract does not have. A
-// misspelling, or a declaration written for a newer da-tools — the build
-// cannot tell which, so what is compiled without the entry must not replace a
-// pack that has it (compile_custom_alerts.py).
-type customAlertUnsupported struct{ text string }
+// customAlertUnsupported reports whether spec (keys: whether its entry has a
+// key the contract has no field for) writes what this build does not know: a
+// recipe, a field or an enum value its contract does not have. A misspelling,
+// or a declaration written for a newer da-tools — the build cannot tell which,
+// so what is compiled without the entry must not replace a pack that has it
+// (compile_custom_alerts.py). Read off the declaration, not off the refusal:
+// a refusal names one fault, and an entry may have another beside it.
+func customAlertUnsupported(spec CustomAlertSpec, unknownKey bool) bool {
+	if unknownKey {
+		return true
+	}
+	if spec.Recipe != "" {
+		if _, err := kindOf(spec.Recipe); err != nil {
+			return true
+		}
+	}
+	for _, e := range customAlertEnums {
+		for _, v := range e.written(spec) {
+			if v != "" && !contains(e.enum, v) {
+				return true
+			}
+		}
+	}
+	r, ok := contractRecipe(spec.Recipe)
+	return ok && len(r.WindowEnum) > 0 && spec.Window != "" && !contains(r.WindowEnum, spec.Window)
+}
 
-func (e *customAlertUnsupported) Error() string { return e.text }
-
-// errNotInContract is the refusal of a value outside its enum of the recipe
-// contract; the message already lists the values this build takes.
-func errNotInContract(format string, args ...any) error {
-	return &customAlertUnsupported{fmt.Sprintf(format, args...)}
+// customAlertEnums is every field of an entry whose values are an enum of the
+// recipe contract (TestCustomAlertEnumsAreTheContracts holds it to that; a
+// recipe's window_enum is read from its recipe).
+var customAlertEnums = []struct {
+	field   string
+	enum    []string
+	written func(CustomAlertSpec) []string
+}{
+	{"op", contract.Op.Enum, func(s CustomAlertSpec) []string { return []string{s.Op} }},
+	{"for", contract.For.Enum, func(s CustomAlertSpec) []string { return []string{s.For} }},
+	{"mode", contract.Mode.Enum, func(s CustomAlertSpec) []string { return []string{s.Mode} }},
+	{"reduce", contract.Reduce.Enum, func(s CustomAlertSpec) []string { return []string{s.Reduce} }},
+	{"instances", contract.Instances.Enum, func(s CustomAlertSpec) []string { return []string{s.Instances} }},
+	{"measure", contract.Measure.Enum, func(s CustomAlertSpec) []string { return []string{s.Measure} }},
+	{"horizon", contract.Horizon.Enum, func(s CustomAlertSpec) []string { return []string{s.Horizon} }},
+	{"group_by", contract.GroupBy.Enum, func(s CustomAlertSpec) []string { return s.GroupBy }},
+	{"slo_period", contract.SloBurnRate.SloPeriod.Enum, func(s CustomAlertSpec) []string { return []string{s.SloPeriod} }},
 }
 
 func errUnknownRecipe(recipe string) error {
 	if recipe == "" {
 		return errors.New("recipe is required")
 	}
-	return errNotInContract("unknown recipe %q: a misspelling, or it needs a newer da-tools / threshold-exporter", recipe)
+	return fmt.Errorf("unknown recipe %q: a misspelling, or it needs a newer da-tools / threshold-exporter", recipe)
 }
 
 func errUnknownField(field string) error {
-	return errNotInContract("unknown field %q: a misspelling, or it needs a newer da-tools / threshold-exporter", field)
-}
-
-func isUnsupported(err error) bool {
-	var unsupported *customAlertUnsupported
-	return errors.As(err, &unsupported)
+	return fmt.Errorf("unknown field %q: a misspelling, or it needs a newer da-tools / threshold-exporter", field)
 }
 
 // errCustomAlertsScalar is customAlertItemsOf's answer for a scalar (a
@@ -1334,7 +1364,7 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 			if perr != nil {
 				w.entry.Status, w.entry.SwitchedOff = CustomAlertRejected, true
 				w.entry.Reason = "switched off; switched back on it would be rejected: " + perr.Error()
-				w.entry.Unsupported = isUnsupported(perr)
+				w.entry.Unsupported = item.unsupported
 			} else {
 				w.entry.Status = CustomAlertDisabled
 				w.entry.RecipeID, w.entry.Severities = probe[0].CustomLabels["recipe_id"], rowSeverities(probe)
@@ -1349,7 +1379,7 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 			if errors.As(err, &refusal) {
 				w.entry.Refused = refusal.refused
 			}
-			w.entry.Unsupported = isUnsupported(err)
+			w.entry.Unsupported = item.unsupported
 			out = append(out, w)
 			continue
 		}

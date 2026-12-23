@@ -399,8 +399,11 @@ def _unsupported_losses(pack: "tv.CustomAlertPack", produced: dict, committed: d
     for e in pack.not_compiled:
         if not (e.unsupported and e.recipe and e.metric):
             continue
-        prefix = re.compile(rf"(?:^|[^A-Za-z0-9_]|Custom_){re.escape(e.recipe)}__{re.escape(e.metric)}__")
-        rules = sorted(ident for ident in dropped if prefix.search(ident))
+        # `<group>::<kind>::<name>` (_rulepack_sync), the name as the compiler
+        # writes it: Custom_<id>, custom:<id>:… or custom:<what>:<id>.
+        prefix = re.compile(r"[^:]+::(?:alert::Custom_|record::custom:(?:[a-z]+:)?)"
+                            rf"{re.escape(e.recipe)}__{re.escape(e.metric)}__")
+        rules = sorted(ident for ident in dropped if prefix.match(ident))
         if rules:
             out.append((e, rules))
     return out
