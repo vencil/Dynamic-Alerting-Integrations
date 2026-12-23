@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-11
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 
 # ADR-404: 租戶把自己的指標拉回自家系統 — 用現成的標籤注入代理，不自寫端點
@@ -93,13 +93,13 @@ prom-label-proxy：對每個查詢強制注入 tenant="<X>"
 
 白名單（`_federation_policy.yaml`）與每個租戶的子集（`_federation.<tenant>.yaml`）存在 tenant-api 的 state store，不在 git 裡；為什麼這樣放、寫入一致性與備份還原見 [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)。
 
-> ⚠️ **從白名單移除指標，擋不住對它的查詢。** 知道名稱的租戶仍可直接送那個 PromQL，拿到自己的資料。要緊急阻斷某個指標被拉走（例如發現它夾帶個資），必須在**寫入階段**處理：Prometheus／VictoriaMetrics 的 `relabel_configs` 以 `drop` 丟掉該指標，或調整底層存取權限。
+> ⚠️ **從白名單移除指標，擋不住對它的查詢。** 知道名稱的租戶仍可直接送那個 PromQL，拿到自己的資料。要緊急阻斷某個指標被拉走（例如發現它夾帶個資），必須在**寫入階段**處理：抓取 job 的 `metric_relabel_configs`（或 remote write 的 `write_relabel_configs`）以 `action: drop` 丟掉該指標。`relabel_configs` 不行，它在抓取之前作用於抓取目標，那時還沒有指標名稱。丟棄只影響之後寫入的資料，已經存進後端的仍查得到，要另外從後端刪除。
 
 ### 資料層的租戶標籤
 
 平台資料層的租戶標籤名是 **`tenant`**（Prometheus relabel 的 `target_label: tenant`、threshold-exporter、rule pack 一律用它）；proxy 注入的就是這個標籤（`helm/federation-proxy` 的 `tenant.label`，預設 `tenant`）。JWT 裡的租戶 claim 名是 `tenant_id`，與指標標籤是兩個獨立的命名空間，不要求一致。資料層的租戶標籤盤點見 [`federation-label-enrichment-audit.md`](../internal/federation-label-enrichment-audit.md)。
 
-白名單裡的每個指標，平台**必須**確保在抓取或寫入階段就帶上 `tenant` 標籤。否則 proxy 注入 `{tenant="<X>"}` 後查詢結果是空的：租戶看到看板一片空白、回報「federation 壞了」，SRE 得從 token 一路查到 scrape 設定才找得到原因。容易踩到的是原生不帶 `tenant` 的指標，例如 cAdvisor 的 `container_*`、node-exporter 的 `node_*`、kube-state-metrics 的 `kube_*`，以及從上游 Prometheus 轉進來、上游沒打標籤的指標。
+白名單裡的每個指標，平台**必須**確保存進後端的序列已帶 `tenant` 標籤。否則 proxy 注入 `{tenant="<X>"}` 後查詢結果是空的：租戶看到看板一片空白、回報「federation 壞了」，SRE 得從 token 一路查到 scrape 設定才找得到原因。容易踩到的是原生不帶 `tenant` 的指標，例如 cAdvisor 的 `container_*`、node-exporter 的 `node_*`、kube-state-metrics 的 `kube_*`，以及從上游 Prometheus 轉進來、上游沒打標籤的指標。基礎設施指標在抓取時不補 `tenant`（[ADR-402](./402-tenant-mapping-topologies.md)），所以原始的 `container_*`、`kube_*` 不收進白名單，改收規則包算好、已帶 `tenant` 的 recording rule 輸出，例如 `tenant:container_*`。
 
 ### 白名單收錄檢查
 
@@ -129,7 +129,7 @@ prom-label-proxy：對每個查詢強制注入 tenant="<X>"
 | 簽發 | tenant-api `POST /api/v1/federation/tokens`，呼叫者要有該租戶的 admin 權限。只替 conf.d（平台存放租戶設定的 git 目錄）恰好一個檔宣告的租戶簽發（任何深度、一檔多租戶都算）；沒有檔宣告回 404、兩個檔宣告回 409，在權限檢查之後判。每租戶每分鐘最多簽發 5 次 | 沿用既有的 tenant-api 認證流程，不另起服務。要求租戶存在，是因為 gateway 的每租戶限流以 token 的 `tenant_id` 為鍵：前綴授權（`team-a-*`）的管理員若能替任意名字簽發，就能換一個名字換一份額度。簽發速率上限保護 token store，不讓失控的 client 反覆改寫它 |
 | 效期 | 預設 4 小時（`--federation-token-ttl` 或 `TA_FEDERATION_TOKEN_TTL` 可調） | 短到撤銷不再那麼關鍵，長到重簽不擾人 |
 | 範圍綁定 | JWT 內含 `tenant_id` claim；gateway 只用驗證過的 claim 設定租戶，不信請求裡帶的值 | 查詢字串或 header 裡的租戶 id 都可以偽造 |
-| 撤銷 | `DELETE /api/v1/federation/tokens/{id}` 把 `token_id` 寫進 `tenant-federation-store` ConfigMap 的撤銷集（`revoked.txt`）；gateway 掛載這個 key，每個 worker 每 30 秒重讀一次，清單內的 token 回 403 | 撤銷要經 ConfigMap 同步與重讀，不是即時生效；撤銷紀錄被竄改的偵測見 [ADR-406](406-detecting-a-silently-undone-federation-token-revocation.md) |
+| 撤銷 | `DELETE /api/v1/federation/tokens/{id}` 把 `token_id` 寫進 `tenant-federation-store` ConfigMap 的撤銷集（`revoked.txt`）；gateway 掛載這份 ConfigMap，每個 worker 每 30 秒重讀一次，清單內的 token 回 403 | 撤銷要經 ConfigMap 同步與重讀，不是即時生效；撤銷紀錄被竄改的偵測見 [ADR-406](406-detecting-a-silently-undone-federation-token-revocation.md) |
 | 續期 | 到期前由租戶自己重新簽發；不做滑動續期 | 實作簡單；每 4 小時重簽對自助的租戶不痛 |
 | 每租戶上限 | 同時有效的 token 最多 16 個 | 讓「輪流用多個 token 放大配額」有上限（見 gateway 的每租戶限流） |
 
@@ -154,7 +154,8 @@ prom-label-proxy 是很輕的中介層：解析 PromQL、注入標籤、把請�
 | Prometheus | `--query.max-samples` | 5M（可調 5M–50M；原生預設 50M） | 「1000 series × 1 天 × 30 秒抓取 ≈ 3M」之上的保守起點 |
 | Prometheus | `--query.timeout` | 25s | 見下方逾時說明 |
 | VictoriaMetrics | `-search.maxUniqueTimeseries` | 100k（可調 50k–300k） | 撐得起叢集層級的看板面板，擋住 `count by (instance) (...)` 這類意外的高基數查詢 |
-| VictoriaMetrics | `-search.maxSamplesPerQuery`、`-search.maxQueryDuration` | 25s（後者） | 同上 |
+| VictoriaMetrics | `-search.maxSamplesPerQuery` | 依後端記憶體自訂，本專案沒有量過 | 單次查詢讀的樣本數上限，用途同 `--query.max-samples` |
+| VictoriaMetrics | `-search.maxQueryDuration` | 25s | 見下方逾時說明 |
 
 平台自帶的 Prometheus（`k8s/03-monitoring/deployment-prometheus.yaml`）已設 `--query.max-samples=5000000` 與 `--query.timeout=25s`；超過 `--query.max-samples` 時 Prometheus 回 422。VictoriaMetrics 不是平台部署的元件，由使用它的人照上表設定。
 
@@ -213,7 +214,7 @@ prom-label-proxy 在這一層只做一件事：把 `{tenant="<X>"}` 強制注入
 | `ok` | 2xx | 成功 |
 | `client_aborted` | 0 / 499 | client 在收到回應前中斷（例如 Grafana 切換時間範圍時取消查詢）；不是平台拒絕 |
 | `rate_limited` | 429 | gateway 限流，或超過每 token 並發上限 |
-| `auth_failed` | 401 / 403 | JWT 驗證失敗或 token 已撤銷 |
+| `auth_failed` | 401 / 403 | gateway 拒絕：token 已撤銷，或請求的端點不在允許範圍內。不一定是憑證問題，值班時先看請求路徑 |
 | `bad_request` | 其他 4xx（含 422） | 錯誤請求；422 是儲存後端的查詢上限觸發 |
 | `backend_error` | 5xx | 平台故障 |
 
@@ -339,7 +340,7 @@ batch_job_failures -> state=warn pii=[] err=<nil>
 ## 相關
 
 - [ADR-401](./401-multi-cluster-deployment.md)：平台內部的多叢集 federation，與本 ADR 互補，不是取代。
-- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)：tenant-api 既有的端點慣例，token 端點沿用。
+- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)：簽發 token 的 tenant-api 是什麼、怎麼寫設定。
 - [ADR-405](405-tenants-query-their-own-logs-on-the-platform.md)：租戶在平台上查自己的日誌，沿用本 ADR 的 gateway 與 token。
 - [ADR-406](406-detecting-a-silently-undone-federation-token-revocation.md)：撤銷紀錄被竄改的偵測。
 - [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)：白名單與子集為什麼放 ConfigMap、怎麼寫入與還原；token 紀錄放在另外的 ConfigMap，不在那份備份裡。

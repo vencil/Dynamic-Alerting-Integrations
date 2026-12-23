@@ -166,7 +166,7 @@ One index shows every tracked item, with no need to go through each source. The 
 - A PR that resolves an item without changing its frontmatter to `done` can be merged, so the status in the index may lag behind the issue.
 - Three-digit TRKs are not issue numbers, so the number does not lead to an issue to compare against. When their status goes stale, it is noticed only if a commit carries a trailer.
 - An item with an invalid field value or YAML that does not parse is skipped silently. When a commit declares it resolved, the report is `missing-entry`; it does not point at the bad field.
-- A `pr_ref` written as a list never equals the PR number, so it is reported as `pr-ref-mismatch`.
+- A `pr_ref` written as a list of two or more numbers never equals the PR number, so it is reported as `pr-ref-mismatch`.
 - Only commit trailers count; a "Resolves …" in the PR title or description is not checked.
 
 ## Alternatives considered

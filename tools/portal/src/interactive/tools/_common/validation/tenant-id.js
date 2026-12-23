@@ -10,8 +10,7 @@ purpose: |
     isValidTenantId(id)     true when `id` is a string the rule admits
     TENANT_ID_DESCRIPTION   the rule in one sentence (the schema's description)
 
-  Consumers: config-lint (each top-level tenant key), alert-builder and
-  routing-trace (the `tenant` label value).
+  Consumers: the tools that import this module.
 ---
 
 import TENANT_ID_RULE from '../data/tenant-id.json';

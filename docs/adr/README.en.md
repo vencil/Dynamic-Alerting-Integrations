@@ -16,12 +16,14 @@ This directory contains Architecture Decision Records (ADRs) for the Multi-Tenan
 
 New here? Pick based on your needs:
 
-- **Understand core design**: [103 Notification-Layer Inhibition](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md) + [403 Operator-Native Integration](./403-operator-native-integration-path.en.md) — how alerts are held back, and how Rule Packs reach Prometheus
-- **Preparing to deploy**: [403 Operator Integration](./403-operator-native-integration-path.en.md) — ConfigMap vs Operator CRD dual-path
-- **Multi-cluster needs**: [401 Federation](./401-multi-cluster-deployment.en.md) + [402 Tenant Mapping](./402-tenant-mapping-topologies.en.md) — Federation architecture and topologies
-- **Management plane**: [301 Tenant config written back to Git](./301-tenant-api-writes-tenant-config-back-to-git.en.md) + [300 Runtime state](./300-runtime-state-lives-in-a-configmap-state-store.en.md) — where a change made in the UI is written, and whether it is reviewed
-- **Thousand-tenant Scale / Config management**: [302 Multi-Tenant Grouping](./302-multi-tenant-grouping-architecture.en.md) + [200 conf.d/ directory hierarchy](./200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md) + [201 level-by-level defaults + two hashes](./201-conf-d-defaults-are-inherited-level-by-level.en.md) — thousand-tenant config organization, which values go in `_defaults.yaml` and which in the tenant file, and whom a change affects
-- **Frontend styling**: [500 Portal styling rules](./500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.en.md) — design tokens only, one theme switch, existing violations only shrink
+- **How an alert is raised and held back**: [103 severity dedup and tenant silence](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md), [106 how the alerting system notices its own death](./106-alerting-plane-self-liveness.en.md), [107 alerts during maintenance](./107-alerts-during-planned-maintenance-and-operations.en.md)
+- **Tenants want their own alerts, or one threshold split by version**: [105 the custom alert engine](./105-custom-alert-engine.en.md), [102 version-aware thresholds](./102-version-aware-thresholds-via-a-version-label.en.md), [110 who owns the partitions of a shared database](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md)
+- **How config files are organized, whom a change affects, how it reaches the cluster**: [200 the conf.d hierarchy](./200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md), [201 level-by-level defaults](./201-conf-d-defaults-are-inherited-level-by-level.en.md), [203 config is parsed once](./203-conf-d-is-parsed-once.en.md), [207 split into immutable ConfigMaps](./207-configuration-split-into-immutable-configmaps.en.md)
+- **Where a change made in the Portal is written, and who may make it**: [301 tenant config written back to Git](./301-tenant-api-writes-tenant-config-back-to-git.en.md), [300 runtime state](./300-runtime-state-lives-in-a-configmap-state-store.en.md), [304 one writer](./304-tenant-api-has-exactly-one-writer.en.md), [305 caller identity](./305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)
+- **Preparing to deploy: ConfigMap or Operator, one cluster or several**: [403 the Operator path](./403-operator-native-integration-path.en.md), [401 multi-cluster deployment](./401-multi-cluster-deployment.en.md), [402 tenant mapping](./402-tenant-mapping-topologies.en.md)
+- **Tenants pull their own metrics or query their own logs**: [404 pulling metrics back](./404-tenants-pull-their-own-metrics-back.en.md), [405 querying logs](./405-tenants-query-their-own-logs-on-the-platform.en.md), [406 detecting an undone token revocation](./406-detecting-a-silently-undone-federation-token-revocation.en.md)
+- **Which measurements a rule pack or performance change goes through**: [109 fault-injection validation](./109-fault-injection-validation-of-alert-rules.en.md), [502 nightly performance monitoring](./502-nightly-performance-monitoring-uses-paired-interleaved-measurement.en.md), [503 the acceptance ledger](./503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.en.md)
+- **Changing Portal styles**: [500 styling rules](./500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.en.md)
 
 ## ADR Index
 
@@ -38,12 +40,12 @@ Numbers are grouped by topic; the ranges and the highest number issued so far ar
 The `adr-index-check` pre-commit hook checks:
 
 - one number belongs to one ADR;
-- its file is named `<number>-<slug of the English title's main clause>.md` (up to the first colon, comma or semicolon followed by a space, spaced dash, or opening parenthesis); when a change to the English title changes its slug, run `make adr-move FROM=ADR-n TO=ADR-n`, which renames the files after the new title and rewrites the references (the files must be `git add`ed first);
+- its file is named `<number>-<slug of the English title's main clause>.md` (up to the first colon, comma or semicolon followed by a space, spaced dash, or opening parenthesis); when a change to the English title changes its slug, run `make adr-move FROM=ADR-n TO=ADR-n`, which renames the files after the new title and rewrites the references (the files must be `git add`ed first), then run the regeneration commands it prints at the end;
 - both the Chinese and the English file exist;
 - `## 狀態` is one line: `**Accepted**（2026-12-20）`, optionally followed by `→ ADR-NNN` once superseded. A revision is written into the section it changes; its history lives in git and the CHANGELOG;
 - frontmatter `status:`, `## 狀態` and the English `## Status` name one status (the frontmatter takes a lowercase value such as `proposed` or `accepted`).
 
-`adr-section-refs` checks the whole repository: an `ADR-NNN` that names no ADR, or a section that ADR does not have, is refused. Released sections of `CHANGELOG.md` keep the numbers of their time and are not checked.
+`adr-section-refs` checks the whole repository: an `ADR-NNN` that names no ADR, or a section that ADR does not have, is refused. `CHANGELOG.md` keeps the numbers of its time and is not checked at all (fragments in `changelog.d/` are).
 
 <!-- ADR_INDEX_START -->
 **Alerting rules and notification (100–199)**

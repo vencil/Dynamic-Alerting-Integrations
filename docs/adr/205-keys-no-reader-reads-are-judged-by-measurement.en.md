@@ -54,7 +54,7 @@ The verdict of `da-guard key-verdict --config-dir conf.d`:
 | `mysql_slave_lagg` | `unread` | warning, `disable_noop` | misspelt; `mysql_slave_lag` is still served as 30 |
 | `_routng` | `unread` | error, `unregistered` | the registry has no such `_` key |
 | `redis_memory` | `read` | — | the `disable` has an effect |
-| `redis_memory_critical` | `read` | warning, `disable_cascade` | switched off with `redis_memory`, not served |
+| `redis_memory_critical` | `read` | warning, `base_disabled` | switched off with `redis_memory`, not served |
 | `_namespaces` | `unread` | error, `retired` | retired; the attached hint says to delete it |
 
 A test pins this tree's full output byte for byte: `components/threshold-exporter/app/cmd/da-guard/testdata/key_verdict/adr-example.json`.

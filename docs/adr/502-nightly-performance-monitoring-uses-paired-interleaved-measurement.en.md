@@ -27,7 +27,7 @@ This decision:  tonight's main    ÷  tonight's reference version
 ```
 
 - **The reference version** is written in [`.github/bench-reference.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/bench-reference.yaml). It is a published threshold-exporter release, pinned by commit SHA (a tag can be moved). It does not follow new tags automatically; changing it takes a PR.
-- **The measurement** runs in the nightly `bench-record.yaml`: 6 rounds per side, one 3-second sample per benchmark per round, with the two sides taking turns going first.
+- **The measurement** runs in the nightly `bench-record.yaml`: 6 rounds per side, one 3-second sample per benchmark per round (1 second for the control benchmark in the next item), with the two sides taking turns going first.
 - **The control canary** (`BenchmarkControlCanaryCPU`) is a fixed computation with no product code in it. The same binary runs on both sides, so its true ratio is exactly 1.000. How far it deviates is that night's measurement bias for this one benchmark; other benchmarks may react to the machine differently, so it is not the error of each benchmark.
 - **The verdict** (`paired_trend_watch.py`) reads the last 14 completed nightly runs: it is a finding only when the same benchmark's ratio is above **+5%** on **2** consecutive counted nights. A night on which the control canary deviates by more than **±1.0%**, or has no reading, is not counted.
 - **Informational only.** The verdict job has no permission to write issues, and its failure does not turn the nightly run red.
@@ -104,7 +104,7 @@ Both rows use the same 12 machines. The cross-machine comparison needs at least 
 
 One round in the experiment is 5 samples per side. With only 1 round, the median error of the same-machine comparison is 0.66% (0.37% with 6 rounds; all 16 machines). One round of the nightly run is 1 sample per side, 6 in total, which by count is closest to 1 round of the experiment; but 0.66% is not a measurement of the nightly run itself.
 
-All the numbers above (section 2 included) can be reproduced: `python3 -I docs/internal/audit-reports/bench-xmachine-2026-08/reproduce.py`.
+The numbers of sections 2 and 3 can be reproduced (those of section 1 cannot; the original tool was not kept): `python3 -I docs/internal/audit-reports/bench-xmachine-2026-08/reproduce.py`.
 
 ### How far to trust these numbers
 
@@ -183,9 +183,9 @@ Parameters:
 - **The control canary only decides whether the night counts**; it is not used to derive a threshold for each benchmark. A clean canary does not mean every benchmark was stable that night: on the +25.02% night in the example above, the canary deviated by only 0.02%.
 - **A night that is not counted breaks the run of consecutive nights** (`--gap break`). For comparison, the run summary also lists the result of skipping it and treating the nights around it as consecutive (`--gap skip`).
 
-### 6. Migration and acceptance (withdrawn)
+### 6. Whether the paired verdict opens and closes regression issues (decided: no)
 
-The paired verdict will not take over opening and closing issues, and no switch is planned. What it measures is still time; residual noise and workload-definition drift remain, and opening issues from it would repeat the cycle of issues opening and closing in the noise. Trend detection goes instead to a cumulative budget on memory allocation (`B/op`, `allocs/op`), which machine speed does not affect; its design is in [ADR-503](503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.en.md) §Not yet decided. Workload-definition drift applies to those metrics as well.
+The paired verdict only writes the nightly run summary; it neither opens nor closes issues. What it measures is still time; residual noise and workload-definition drift remain, and opening issues from it would repeat the cycle of issues opening and closing in the noise. Trend detection goes instead to a cumulative budget on memory allocation (`B/op`, `allocs/op`), which machine speed does not affect; its design is in [ADR-503](503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.en.md) §Not yet decided. Workload-definition drift applies to those metrics as well.
 
 One requirement still holds: when the ratio series starts from nothing, the sustained rule needs several nights before it can fire, and those nights must report "could not evaluate", not "no findings". ⚠️ This does not hold yet when the reference version changes: the verdict counts nights measured against the old and the new reference as one run.
 

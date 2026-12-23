@@ -16,12 +16,14 @@ lang: zh
 
 初次接觸？依你的需求選讀：
 
-- **理解核心設計**：[103 通知層抑制](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md) + [403 Operator-Native 整合路徑](./403-operator-native-integration-path.md) — 告警怎麼被擋下、Rule Pack 怎麼進到 Prometheus
-- **準備部署**：[403 Operator 整合路徑](./403-operator-native-integration-path.md) — ConfigMap vs Operator CRD 雙路徑選擇
-- **多叢集需求**：[401 Federation](./401-multi-cluster-deployment.md) + [402 租戶映射](./402-tenant-mapping-topologies.md) — Federation 架構與拓撲
-- **管理平面**：[301 租戶設定寫回 Git](./301-tenant-api-writes-tenant-config-back-to-git.md) + [300 執行期狀態](./300-runtime-state-lives-in-a-configmap-state-store.md) — 頁面上的修改寫到哪裡、要不要審核
-- **千租戶 Scale / Config 管理**：[302 Multi-Tenant Grouping](./302-multi-tenant-grouping-architecture.md) + [200 conf.d/ 目錄分層](./200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) + [201 預設值逐層繼承 + 雙雜湊](./201-conf-d-defaults-are-inherited-level-by-level.md) — 千租戶 config 組織、哪些值寫 `_defaults.yaml` 哪些寫租戶檔、怎麼判斷變更影響了誰
-- **Frontend 樣式**：[500 Portal 樣式規則](./500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md) — 只用 design token、單軌主題、既有違規只減不增
+- **告警怎麼來、怎麼被擋下**：[103 嚴重度去重與租戶靜默](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)、[106 告警系統怎麼發現自己掛了](./106-alerting-plane-self-liveness.md)、[107 維護期間的告警](./107-alerts-during-planned-maintenance-and-operations.md)
+- **租戶想自己加告警、或同一個閾值依版本分開**：[105 自訂告警引擎](./105-custom-alert-engine.md)、[102 版本感知閾值](./102-version-aware-thresholds-via-a-version-label.md)、[110 共用資料庫的分區怎麼歸屬](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)
+- **設定檔怎麼組織、改了會影響誰、怎麼送到叢集**：[200 conf.d 目錄分層](./200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)、[201 預設值逐層繼承](./201-conf-d-defaults-are-inherited-level-by-level.md)、[203 設定只解析一次](./203-conf-d-is-parsed-once.md)、[207 拆成不可變 ConfigMap](./207-configuration-split-into-immutable-configmaps.md)
+- **Portal 上的修改寫到哪裡、誰能改**：[301 租戶設定寫回 Git](./301-tenant-api-writes-tenant-config-back-to-git.md)、[300 執行期狀態](./300-runtime-state-lives-in-a-configmap-state-store.md)、[304 只有一個寫者](./304-tenant-api-has-exactly-one-writer.md)、[305 呼叫端身分](./305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)
+- **準備部署：ConfigMap 還是 Operator、單叢集還是多叢集**：[403 Operator 整合路徑](./403-operator-native-integration-path.md)、[401 多叢集部署](./401-multi-cluster-deployment.md)、[402 租戶映射](./402-tenant-mapping-topologies.md)
+- **租戶要拿回自己的指標、查自己的日誌**：[404 拉回指標](./404-tenants-pull-their-own-metrics-back.md)、[405 查日誌](./405-tenants-query-their-own-logs-on-the-platform.md)、[406 token 撤銷被撤回怎麼發現](./406-detecting-a-silently-undone-federation-token-revocation.md)
+- **改規則包或效能時要過哪些量測**：[109 故障注入驗證](./109-fault-injection-validation-of-alert-rules.md)、[502 夜跑效能監測](./502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md)、[503 接受帳本](./503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md)
+- **改 Portal 樣式**：[500 樣式規則](./500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md)
 
 ## ADR 索引
 
@@ -38,12 +40,12 @@ make adr-new TOPIC=<主題> TITLE="<英文標題>" TITLE_ZH="<中文標題>"
 pre-commit 的 `adr-index-check` 檢查：
 
 - 一個編號只有一份 ADR；
-- 檔名是 `<編號>-<英文標題主句的 slug>.md`（主句到第一個後接空白的冒號、逗號或分號、前後有空白的破折號，或左括號為止）；改了英文標題而 slug 跟著變時，跑 `make adr-move FROM=ADR-n TO=ADR-n`，它依新標題改檔名並改寫引用（檔案要先 `git add`）；
+- 檔名是 `<編號>-<英文標題主句的 slug>.md`（主句到第一個後接空白的冒號、逗號或分號、前後有空白的破折號，或左括號為止）；改了英文標題而 slug 跟著變時，跑 `make adr-move FROM=ADR-n TO=ADR-n`，它依新標題改檔名並改寫引用（檔案要先 `git add`），再跑它最後印出的重產指令；
 - 中英兩份都在；
 - `## 狀態` 只有一行：`**Accepted**（2026-12-20）`，被取代時可接 `→ ADR-NNN`。修訂直接改進它影響的段落，經過記在 git 與 CHANGELOG；
 - frontmatter `status:`、`## 狀態`、英文版 `## Status` 是同一個狀態（frontmatter 用小寫的 `proposed`／`accepted` 等值）。
 
-`adr-section-refs` 檢查整個 repo：寫了 `ADR-NNN` 而沒有那份 ADR，或指到它沒有的小節，都會被擋；`CHANGELOG.md` 已發布的段落保留當時的編號，不檢查。
+`adr-section-refs` 檢查整個 repo：寫了 `ADR-NNN` 而沒有那份 ADR，或指到它沒有的小節，都會被擋；`CHANGELOG.md` 保留當時的編號，整個檔不檢查（`changelog.d/` 的片段會檢查）。
 
 <!-- ADR_INDEX_START -->
 **告警規則與通知（100–199）**

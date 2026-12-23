@@ -127,183 +127,105 @@ tenants:
 
 #### SHA-256 熱重新加載 (Hot-Reload)
 
-不依賴檔案修改時間 (ModTime)，而是基於 **SHA-256 內容雜湊**：
+**用 chart 部署時，改設定是滾動重啟，不是熱重載。** `da-guard confd-split` 把 conf.d 切成多個名稱帶內容雜湊的不可變 ConfigMap；內容一變名稱就變，Deployment 換上新的 pod，新 pod 在啟動時載入設定。切片、部署順序與舊切片回收見 [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)。
 
-```bash
-# 每次 ConfigMap 更新時
-$ sha256sum conf.d/_defaults.yaml conf.d/db-a.yaml conf.d/db-b.yaml
-abc123... conf.d/_defaults.yaml
-def456... conf.d/db-a.yaml
-ghi789... conf.d/db-b.yaml
-
-# Prometheus 掛載的 ConfigMap 符號鏈接會旋轉
-# 舊的雜湊值 → 新的雜湊值
-# threshold-exporter 偵測到變化，重新載入配置
-```
+就地熱重載用在 exporter 讀的目錄會原地改變的部署，例如自己掛載目錄或掛可變的 ConfigMap：
 
 ```mermaid
 flowchart LR
-    A["kubectl patch<br/>ConfigMap"] --> B["K8s 更新<br/>符號鏈接"]
-    B --> C{"SHA-256<br/>比對"}
-    C -->|hash 變更| D["重新載入<br/>受影響 tenant"]
-    C -->|hash 相同| E["跳過<br/>無需操作"]
-    D --> F["更新 Prometheus<br/>metrics"]
-    F --> G["da_config_reload_total<br/>+1"]
+    A["每 30 秒<br/>掃描 conf.d"] --> B{"雜湊與<br/>目前設定相同？"}
+    B -->|相同| C["不重載"]
+    B -->|不同| D["等 300 毫秒"]
+    D --> E["重新掃描<br/>並重建設定"]
+    E --> F["一次換上<br/>新設定"]
+    A -->|掃描失敗| G["保留目前設定"]
 ```
 
-**為什麼 SHA-256 而不是 ModTime？**
-- Kubernetes ConfigMap 會建立符號鏈接層，ModTime 不可靠
-- 內容相同 = 雜湊相同，避免不必要的重新加載
+- **有沒有變，看內容的 SHA-256。** 檔案內容相同就不重載。mtime 與大小只用來決定要不要重讀：兩者都沒變、而且上次讀取時 mtime 已超過 2 秒的檔，沿用上次的雜湊；解析失敗的租戶檔例外，每次都重讀。檔案是 symlink 時，連結本身與它指向的檔都要沒變，所以可變 ConfigMap 更新時切換 `..data` 也看得到。
+- **掃描間隔與去抖動**：`--reload-interval`（預設 30 秒）決定多久掃描一次；發現變動後等 `--scan-debounce`（預設 300 毫秒，0 表示不等）才重載。重載會重新掃描，這段時間內寫完的檔會一起載入。⚠️ `--scan-debounce` 要比 `--reload-interval` 短：等待期間每次掃描又看到變動都會重新計時，設得較長時，重載一直不會執行。
+- **換設定是一次完成的**：新設定在鎖外建好，再於寫入鎖內整份換上，`/metrics` 不會讀到一半新、一半舊的設定。
+- **掃描失敗時什麼都不套用**，exporter 繼續送上一份設定；原因見下方指標表的 `da_config_scan_failures_total`。
+- **單檔模式**（`--config`）每次都讀整個檔，雜湊變了就立刻重載，不去抖動。
 
-#### Incremental Reload Internal Mechanism (v2.1.0)
+設定內容沒變時也可能重載：有閾值到了 `expires:` 的時刻，exporter 會重新合併（[ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) §7）。
 
-增量重載由套件內部方法 `ConfigManager.incrementalLoadFrom()` 實作，分四階段，避免每次 reload 都全量解析。它唯一的入口是 watch loop 的 `diffAndReload`：先以 `scanDirTree` 走一次樹（即下方 Phase 1）、拒絕跨檔重複宣告的租戶，且只有樹內**沒有任何** `_defaults` carrier 時才把這次掃描交給它；有 carrier 的樹走階層式 reload（每次都是完整的平面重建）。原本的公開入口 `IncrementalLoad()` 會跳過重複租戶檢查，已於 [#1577](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1577) 移除。
+#### Incremental Reload Internal Mechanism
 
-```
-Phase 1: Mtime Guard — 快速篩選
-  ├─ 每檔 stat() 取 mtime + size
-  ├─ 若 (mtime + size 不變) 且 (檔齡 > 2s) → 複用快取 SHA-256
-  ├─ 否則 → 讀檔 + 計算 SHA-256
-  └─ 每檔（路徑＋hash）、讀不到的項目、非檔案的設定名各一筆紀錄 → composite hash（walk 身分）
-     └─ composite hash == 前次 → 直接 RETURN（零成本）
+目錄模式的重載分兩條路，差別在樹裡有沒有 `_defaults.yaml`（任何一層都算）：
 
-Phase 2: Per-File Hash Diff
-  ├─ 新 hash 不在舊表 → ADDED
-  ├─ hash 值不同 → CHANGED
-  └─ 舊 hash 不在新表 → REMOVED
+| 樹的內容 | 重載方式 |
+|------|---------|
+| 有 `_defaults.yaml` | 重建整份設定，並逐一判斷每個租戶受到什麼影響（計入下方的 reload 指標）。讀到過一次之後，直到 exporter 重啟前都走這條路 |
+| 沒有，且只改了根目錄的租戶檔 | 只解析新增與變更的檔，在上一份設定上替換受影響的租戶；樹裡有帶 `expires:` 的值時改為全部重新合併 |
+| 沒有，但改了根目錄的 `_` 開頭檔（如 `_profiles.yaml`） | 只解析新增與變更的檔，再全部重新合併 |
+| 沒有，但改了子目錄裡的檔 | 重建整份設定 |
 
-Phase 3: Selective Re-Parse
-  ├─ 僅重新解析 ADDED + CHANGED 檔案（YAML unmarshal）
-  ├─ REMOVED 檔案的快取清除
-  └─ Boundary enforcement（租戶檔不允許 state_filters 等）
+**壞掉的租戶檔**：解析失敗或讀不到的租戶檔視同沒有宣告任何租戶，它的租戶從新設定移除（除非另一個可解析的檔也宣告它），不保留最後的正確值；這與重新啟動的結果相同。解析失敗時，每次掃描都印 `WARN: skip unparseable file "<路徑>": <錯誤>` 並累加 `da_config_parse_failure_total{file_basename}`；讀不到時印 `WARN: cannot read <路徑>: <錯誤>`，並計入 `da_config_unreadable_files`。
 
-Phase 4: Incremental Merge
-  ├─ 若僅 tenant 檔變更（非 _defaults / _profiles）
-  │   → shallow-copy 前次 config + patch 受影響 tenant（快速路徑）
-  └─ 否則 → 全量 merge 所有 partial configs
-```
+各路徑的耗時見 [效能基準 §1](../benchmarks.md#1-規模能撐多少租戶)。
 
-**壞掉的租戶檔**（[#1980](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1980)）：CHANGED 的檔若解析失敗（語法錯、租戶 body 型別錯、泛型解碼失敗，如顯式 tag 與內容不符的純量 `!!int abc`、未知頂層 key 內的重複 key，[#3063](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3063) 起；`_` 開頭的平台檔不套用，見 [#3131](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3131)）或讀不到，視同它不再宣告任何租戶——該檔宣告的租戶從這一版移除（除非另一個可解析的檔也宣告它），結果與全量載入、階層式 reload、重啟一致。不保留「最後正確值」；之前的版本會保留，且壞檔之後被刪除時租戶仍繼續服務（[#2022](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2022)）。訊號：解析失敗時，每次掃描都會印 `WARN: skip unparseable file "<路徑>": <錯誤>` 並累加 `da_config_parse_failure_total{file_basename}`；讀不到時則印 `WARN: cannot read <路徑>: <錯誤>`，`da_config_unreadable_files{reason="read_error"}` 非 0。
+#### 階層式 conf.d/ + 繼承引擎
 
-**Atomic Swap**：`RWMutex` 保護 config / hash / cache 的原子更新。讀端（Prometheus scrape）用 `RLock()`，reload 用 `Lock()`，確保 scrape 期間不會讀到半更新的狀態。
+`conf.d/` 可以全部平放在根目錄，也可以分成任意深度的子目錄，兩種可以混用；建議的分層與遷移方式見 [ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)。每一層目錄都可以放一份 `_defaults.yaml`，從根目錄往下逐層疊上，最後疊上租戶這一側的值，越靠近租戶的越優先。合併規則、`null` 的意思，以及哪些鍵不從子目錄繼承，見 [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) §2、§4。
 
-**效能特性**（benchmark 數據見 [§1 規模](../benchmarks.md#1-規模能撐多少租戶)）：
+**Dual-Hash**：每個租戶有兩個雜湊，`source_hash` 是租戶檔本身的，`merged_hash` 是各層疊完之後的。重載一律重建整份設定；兩個雜湊只決定這次變更對每個租戶記成什麼（applied、shadowed 或 cosmetic），計算與判定規則見 [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) §7。
 
-| 場景 | 延遲 | 程式路徑 |
-|------|------|---------|
-| 1000 tenant，無變更（mtime guard 命中） | ~1.5ms | stat-only + hash 比對 |
-| 1000 tenant，1 檔變更 | ~6.9ms | scan 6.2ms + re-parse 0.2ms + merge 0.5ms |
-| 100 tenant，無變更 | ~129µs | per-file stat |
+**Prometheus metrics**
 
-**Fallback**：若快取為空或損壞，自動退回 `fullDirLoad()`（全量載入）。
-
-#### 階層式 conf.d/ + 繼承引擎 (v2.7.0，ADR-200 / ADR-201)
-
-v2.7.0 將 conf.d/ 從扁平結構升級為四層階層目錄，並引入 `_defaults.yaml` 繼承語意、dual-hash 熱重載與 300ms debounce。平面模式（v2.1.0）完全相容，可混用。
-
-**四層階層結構（L0 → L3）**
-
-```
-conf.d/
-├── _defaults.yaml                         # L0 — 平台全局預設值（Platform Team 管理）
-├── db-legacy.yaml                         # 平面模式（L3 單檔，向後相容）
-└── mariadb/                               # L1 — domain 群組
-    ├── _defaults.yaml                     # L1 domain defaults
-    ├── prod/                              # L2 — environment 分群
-    │   ├── _defaults.yaml                 # L2 environment defaults
-    │   ├── db-a.yaml                      # L3 — tenant override（深度覆蓋）
-    │   └── db-b.yaml
-    └── staging/
-        └── db-c.yaml
-```
-
-**繼承語意（deep-merge，L0 → L1 → L2 → L3 後者覆蓋前者）**
-
-| 規則 | 行為 | 典型使用 |
-|------|------|---------|
-| Scalar / Map 深度合併 | 同 key 深度合併；child 覆蓋 parent | 大部分 defaults override |
-| Array 完整取代（non-merge） | Child array 完整替換 parent，不連接 | `state_filters.reasons` / `_routing.group_by` |
-| `null` 退出繼承（**分欄位**） | 只有 `_routing` 的 `group_by` / `group_wait` / `group_interval` / `repeat_interval` 四個欄位：child `key: null` 讓產出的 route 省略該欄位。**閾值 key 不適用**——null 不退出繼承，且 schema 會擋（與漏打不可分辨） | 退掉繼承來的通知節奏；**停用閾值請用 `"disable"`**（#1339） |
-| `_` 前綴保留 | `_silent_mode` / `_state_maintenance` / `_routing` / `_severity_dedup` 等 meta 欄位全程保留 | 租戶生命週期 meta |
-
-**Dual-Hash 熱重載**
-
-v2.7.0 從單一 SHA-256 升級為雙層 hash，區分「source 變更」與「merged 變更」：
-
-| Hash 類型 | 輸入 | 用途 |
-|-----------|------|------|
-| `source_hash` | 單一 YAML 原始內容 | 偵測使用者的實際寫入操作 |
-| `merged_hash` | 各層寫下的值疊成一份（每個閾值只取勝出那一層的值，照寫下的型別）再 canonical-JSON 正規化，規則見 [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) §7 | 偵測「對該 tenant 有實質影響的變更」（濾除 formatter 噪音） |
-
-**Merge noop 偵測**：`_defaults.yaml` 變更但某租戶的 merged_hash 未改變時，exporter 仍重建全部設定，只把這次變更對該租戶記成 noop，依 effect 分兩類：變動的 key 全被租戶這一側蓋掉 → `da_config_defaults_shadowed_total`（shadowed）；其餘（純註解/空白/排序、已被較深一層 `_defaults.yaml` 蓋掉等）→ `da_config_defaults_change_noop_total`（cosmetic）。
-
-**300ms Debounce**
-
-`_defaults.yaml` 層通常觸發所有 tenant 的 merged_hash 重算，為避免批次編輯（如 `kubectl apply` 多個檔案）造成短時間內多次全量 reload，Go engine 以 300ms debounce window 聚合事件：
-
-```
-t0    _defaults.yaml 寫入    → timer 啟動 300ms
-t+50  db-a.yaml 寫入         → 延遲計時重啟
-t+120 db-b.yaml 寫入         → 延遲計時重啟
-t+420 timer fires            → 一次 reload 處理三筆變更
-```
-
-Debounce 可透過 `--scan-debounce=<duration>` 調整；壓測建議 100ms-500ms 區間。
-
-**新增 Prometheus metrics（v2.7.0）**
+`da_config_reload_trigger_total`、`da_config_defaults_change_noop_total`、`da_config_defaults_shadowed_total` 與 `da_config_blast_radius_tenants_affected` 只在就地熱重載、且樹裡有 `_defaults.yaml` 時累計。啟動時的載入不計，所以用 chart 部署、以滾動重啟換設定時，它們不會反映那次變更。
 
 | Metric | Type | 說明 |
 |--------|------|------|
-| `da_config_scan_duration_seconds` | histogram | 單次 directory scan + merge 的延遲分佈（`le={0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5}`；[#2153](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2153) 起追加 `10, 30, 60, 120`） |
-| `da_config_reload_trigger_total{reason}` | counter | Reload 觸發原因統計，`reason ∈ {source, defaults, new_tenant, delete, forced}` |
-| `da_config_scan_failures_total{reason}` | counter | **[#2452](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2452)** — watch 路徑上（每 tick 的變更偵測、debounced reload 自己的掃描；僅目錄模式）掃描失敗的次數。`reason` 是封閉集合：`duplicate_tenant`（同一租戶 id 在兩個檔宣告；有無 `_defaults.yaml` 兩種目錄模式都會）、`walk_error`（設定目錄不存在或不是目錄）、`root_unreadable`（設定目錄存在但列不出內容；[#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592)）、`empty_tree`（沒有任何可用的設定檔；#2592）、`mount_decode`（`-config-decode-dir` 解碼路徑編碼的 ConfigMap 掛載失敗；掛載點本身不存在或列不出內容仍是 `walk_error`／`root_unreadable`；[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)）、`encoded_mount`（沒開 `-config-decode-dir` 卻遇到帶編碼標記的掛載；#4477）；全部從 0 起。掃描失敗時什麼都不套用、`da_config_reload_trigger_total` 不動、`da_config_last_scan_complete_unixtime_seconds` 也不更新、`/ready` 仍 200，exporter 繼續服務最後一版正確設定；持續失敗時每 tick 加 1（兩種模式都由變更偵測擋下、不排 reload，與 `--scan-debounce` 長短無關），失敗出現前已排定、尚未執行的 debounced reload 再各加 1。告警 `ConfigScanFailing`：設定已超過 5 分鐘無法掃描（有掃描失敗，且上述 gauge 超過 5 分鐘未更新）；`--reload-interval` 從 30s 到 420s 實測都在出現後 10 分鐘內觸發；修好後第一個成功的 tick 就解除 |
-| `da_config_valid_until_unixtime_seconds` | gauge | **[#4263](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4263)** — 已提交設定的下一個閾值 `expires:`（unix 秒），每次提交都設定，三種設定模式皆有；沒有待到期的值時為 0。過了這一刻，exporter 會重新合併整棵樹；合併一直沒提交時這個值停在過去。告警 `ConfigExpiryRebuildOverdue`：過了這一刻 5 分鐘仍未重新合併（期間照送上一版的答案，包括已過期的值） |
-| `da_config_unreadable_files{reason}` | gauge | **[#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592)** — 最近一次掃描因為讀不到而略過的設定檔／子目錄數。`reason` 沿用 walker 的封閉集合：`stat_error`、`read_error`、`walk_error`（根目錄以下的子目錄列不出內容）、`special_file`（不是一般檔：FIFO、socket、裝置檔，或指向它們的 symlink；掃描一律不開不讀，否則讀 FIFO 會讓整個掃描卡住，[#2939](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2939)）；全部從 0 起，每次完成的掃描都重設；掃描本身失敗（設定目錄不見或不是目錄）時保留上一輪的值，那時 `ConfigScanFailing` 會響。被略過的檔不是掃描失敗：其他租戶照常 reload，只有那些檔裡的租戶不再出現在 `/metrics`。告警 `ConfigFilesUnreadable`（critical）：`> 0` 持續 10 分鐘。定為 critical 而非 warning：讀不到的租戶檔讓該租戶整個從 `/metrics` 消失、所有閾值告警停止；子目錄讀不到（`walk_error`）時底下全部租戶一起消失。⚠️ 限制（[#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)）：已成功讀取過的檔（前次結果可沿用；例外是掃描標為解析失敗的租戶檔，每次掃描都重讀，不受此限；`_` 開頭的保留檔如 `_defaults.yaml` 不在掃描時解析，即使內容解析失敗仍受此限），之後只改權限（chmod／chown，內容、mtime、大小都沒動）時，只要那次掃描距該檔 mtime 已超過 2 秒保護窗（看的是掃描當下距 mtime 多久，與 chmod 何時發生無關；預設每 30 秒掃一次，實務上幾乎都超過），掃描就沿用前次結果不重讀，因此不計入、也不印 `cannot read`，租戶照常服務，直到它的 mtime 或大小改變、或重啟時的冷掃描讀不到它（symlink 取 link 與目標中較新的 mtime）。先前就讀不到而被略過的檔沒有前次結果可沿用，修好權限後下一次掃描即會讀到 |
-| `da_config_defaults_unusable{reason}` | gauge | **[#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592)** — 目前這份設定無法使用的 `_defaults.yaml` 檔數（任何層級），`reason ∈ {parse_failure, unreadable}`。依 ADR-201 整組 defaults 被丟掉，根目錄那份會讓所有租戶繼承來的閾值消失。整個子目錄列不出內容（`walk_error`）時，裡面的 `_defaults.yaml` 不計入（掃描看不到它），該目錄下租戶整批消失由 `da_config_unreadable_files{reason="walk_error"}` 與 `ConfigFilesUnreadable`（critical）兜底。狀態型：`parse_failure` 每次 config commit 重設、`unreadable` 每次完成的掃描重設（讀不到的檔不是變更偵測的輸入，增刪它不會觸發 commit），檔案壞多久就維持多久，修好後回 0——`da_config_parse_failure_total` 只在 reload 讀到壞檔時增加，`ConfigDefaultsParseFailure` 約 5 分鐘後就自行解除。告警 `ConfigDefaultsUnusable`：`> 0` 持續 10 分鐘 |
-| `da_config_platform_files_unusable` | gauge | **[#4415](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4415)** — 目前這份設定解析不了的根目錄平台檔數（`_defaults.yaml` 以外的根目錄 `_*.yaml`，如 `_profiles.yaml`）。這類檔可以放 `profiles:` 與 `tenants:`，壞掉時整份內容被丟掉，選用其中 profile 的租戶失去 profile 給的閾值。子目錄的 `_*.yaml` 不合併、不計入。狀態型：每次 config commit 重設，修好後回 0（`da_config_parse_failure_total` 只在 reload 讀到壞檔時增加，`ConfigParseFailure` 要一小時內超過 5 次才響）。告警 `ConfigPlatformFilesUnusable`：`> 0` 持續 10 分鐘 |
-| `da_config_last_reload_successful` | gauge | **[#4414](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4414)** — 最後一次設定載入或重載是否成功，三種模式都有（單檔模式先前沒有任何訊號）。失敗時為 0，exporter 照送最後一份正確的設定；重載成功或來源改回已提交的內容後回 1。目錄模式下掃描失敗也是 0，原因由 `ConfigScanFailing` 指名；個別檔案解析不了時其餘照常重載，不算失敗。告警 `ConfigReloadFailing`（warning）：`== 0` 持續 10 分鐘 |
-| `da_config_defaults_change_noop_total` | counter | `_defaults.yaml` 變更但 merged_hash 未變的次數。**v2.8.0 (Issue #61) 起語義收窄為 cosmetic-only**（comment-only / reorder / whitespace，或變動的 key 已被較深一層 `_defaults.yaml` 蓋掉） |
-| `da_config_defaults_shadowed_total` | counter | **v2.8.0 (Issue #61)** — defaults 變更被 tenant override 擋下的次數（從 `noop_total` 拆出） |
-| `da_config_blast_radius_tenants_affected` | histogram | **v2.8.0 (Issue #61)** — 每 tick 受影響 tenant 分佈，labels = `reason / scope / effect`，buckets `[1, 5, 25, 100, 500, 1000, 2500, 5000, 10000]` |
+| `da_config_scan_duration_seconds` | histogram | 單次掃描 conf.d 的時間，每個掃描週期與每次載入各記一筆（`le={0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10, 30, 60, 120}`） |
+| `da_config_reload_trigger_total{reason}` | counter | 重載時判為有變更的租戶數，每個租戶加 1，`reason ∈ {source, defaults, new, delete}` |
+| `da_config_scan_failures_total{reason}` | counter | watch 路徑上（每 tick 的變更偵測、debounced reload 自己的掃描；僅目錄模式）掃描失敗的次數。`reason` 是封閉集合：`duplicate_tenant`（同一租戶 id 在兩個檔宣告；有無 `_defaults.yaml` 兩種目錄模式都會）、`walk_error`（設定目錄不存在或不是目錄）、`root_unreadable`（設定目錄存在但列不出內容）、`empty_tree`（沒有任何可用的設定檔）、`mount_decode`（`-config-decode-dir` 解碼路徑編碼的 ConfigMap 掛載失敗；掛載點本身不存在或列不出內容仍是 `walk_error`／`root_unreadable`）、`encoded_mount`（沒開 `-config-decode-dir` 卻遇到帶編碼標記的掛載）；全部從 0 起。掃描失敗時什麼都不套用、`da_config_reload_trigger_total` 不動、`da_config_last_scan_complete_unixtime_seconds` 也不更新、`/ready` 仍 200，exporter 繼續服務最後一版正確設定；持續失敗時每 tick 加 1（兩種模式都由變更偵測擋下、不排 reload，與 `--scan-debounce` 長短無關），失敗出現前已排定、尚未執行的 debounced reload 再各加 1。告警 `ConfigScanFailing`：設定已超過 5 分鐘無法掃描（有掃描失敗，且上述 gauge 超過 5 分鐘未更新）；`--reload-interval` 從 30s 到 420s 實測都在出現後 10 分鐘內觸發；修好後第一個成功的 tick 就解除 |
+| `da_config_valid_until_unixtime_seconds` | gauge | 已提交設定的下一個閾值 `expires:`（unix 秒），每次提交都設定，單檔與目錄模式都有；沒有待到期的值時為 0。過了這一刻，exporter 會重新合併整棵樹；合併一直沒提交時這個值停在過去。告警 `ConfigExpiryRebuildOverdue`：過了這一刻 5 分鐘仍未重新合併（期間照送上一版的答案，包括已過期的值） |
+| `da_config_unreadable_files{reason}` | gauge | 最近一次掃描因為讀不到而略過的設定檔／子目錄數。`reason` 沿用 walker 的封閉集合：`stat_error`、`read_error`、`walk_error`（根目錄以下的子目錄列不出內容）、`special_file`（不是一般檔：FIFO、socket、裝置檔，或指向它們的 symlink；掃描一律不開不讀，否則讀 FIFO 會讓整個掃描卡住）；全部從 0 起，每次完成的掃描都重設；掃描本身失敗（設定目錄不見或不是目錄）時保留上一輪的值，那時 `ConfigScanFailing` 會響。被略過的檔不是掃描失敗：其他租戶照常 reload，只有那些檔裡的租戶不再出現在 `/metrics`。告警 `ConfigFilesUnreadable`（critical）：`> 0` 持續 10 分鐘。定為 critical 而非 warning：讀不到的租戶檔讓該租戶整個從 `/metrics` 消失、所有閾值告警停止；子目錄讀不到（`walk_error`）時底下全部租戶一起消失。⚠️ 限制：已成功讀取過的檔（前次結果可沿用；例外是掃描標為解析失敗的租戶檔，每次掃描都重讀，不受此限；`_` 開頭的保留檔如 `_defaults.yaml` 不在掃描時解析，即使內容解析失敗仍受此限），之後只改權限（chmod／chown，內容、mtime、大小都沒動）時，只要那次掃描距該檔 mtime 已超過 2 秒保護窗（看的是掃描當下距 mtime 多久，與 chmod 何時發生無關；預設每 30 秒掃一次，實務上幾乎都超過），掃描就沿用前次結果不重讀，因此不計入、也不印 `cannot read`，租戶照常服務，直到它的 mtime 或大小改變、或重啟時的冷掃描讀不到它（symlink 取 link 與目標中較新的 mtime）。先前就讀不到而被略過的檔沒有前次結果可沿用，修好權限後下一次掃描即會讀到 |
+| `da_config_defaults_unusable{reason}` | gauge | 目前這份設定無法使用的 `_defaults.yaml` 檔數（任何層級），`reason ∈ {parse_failure, unreadable}`。依 ADR-201 整組 defaults 被丟掉，根目錄那份會讓所有租戶繼承來的閾值消失。整個子目錄列不出內容（`walk_error`）時，裡面的 `_defaults.yaml` 不計入（掃描看不到它），該目錄下租戶整批消失由 `da_config_unreadable_files{reason="walk_error"}` 與 `ConfigFilesUnreadable`（critical）兜底。狀態型：`parse_failure` 每次 config commit 重設、`unreadable` 每次完成的掃描重設，檔案壞多久就維持多久，修好後回 0——`da_config_parse_failure_total` 只在 reload 讀到壞檔時增加，`ConfigDefaultsParseFailure` 約 5 分鐘後就自行解除。告警 `ConfigDefaultsUnusable`：`> 0` 持續 10 分鐘 |
+| `da_config_platform_files_unusable` | gauge | 目前這份設定解析不了的根目錄平台檔數（`_defaults.yaml` 以外的根目錄 `_*.yaml`，如 `_profiles.yaml`）。這類檔可以放 `profiles:` 與 `tenants:`，壞掉時整份內容被丟掉，選用其中 profile 的租戶失去 profile 給的閾值。子目錄的 `_*.yaml` 不合併、不計入。狀態型：每次 config commit 重設，修好後回 0（`da_config_parse_failure_total` 只在 reload 讀到壞檔時增加，`ConfigParseFailure` 要一小時內超過 5 次才響）。告警 `ConfigPlatformFilesUnusable`：`> 0` 持續 10 分鐘 |
+| `da_config_last_reload_successful` | gauge | 最後一次設定載入或重載是否成功，單檔與目錄模式都有。失敗時為 0，exporter 照送最後一份正確的設定；重載成功或來源改回已提交的內容後回 1。目錄模式下掃描失敗也是 0，原因由 `ConfigScanFailing` 指名；個別檔案解析不了時其餘照常重載，不算失敗。告警 `ConfigReloadFailing`（warning）：`== 0` 持續 10 分鐘 |
+| `da_config_defaults_change_noop_total` | counter | 預設值變更沒有改到某租戶的次數（cosmetic）：只改註解、順序、空白，或變動的鍵已被較深一層 `_defaults.yaml` 蓋掉 |
+| `da_config_defaults_shadowed_total` | counter | 預設值變更的鍵全被某租戶這一側蓋掉的次數（shadowed） |
+| `da_config_blast_radius_tenants_affected` | histogram | 每次重載受影響的租戶數，依 labels 分組各記一筆，labels = `reason / scope / effect`，buckets `[1, 5, 25, 100, 500, 1000, 2500, 5000, 10000]` |
 
-**Tenant API `/effective` endpoint（v2.7.0 delivery）**
+**Tenant API `/effective` endpoint**
 
 ```
 GET /api/v1/tenants/{id}/effective
-→ 200 OK
+→ 200 OK（節錄）
 {
   "tenant_id": "db-a",
-  "merged": { /* L0 + L1 + L2 + L3 合併後完整配置 */ },
-  "source_chain": [
-    "conf.d/_defaults.yaml",
-    "conf.d/mariadb/_defaults.yaml",
-    "conf.d/mariadb/prod/_defaults.yaml",
-    "conf.d/mariadb/prod/db-a.yaml"
+  "source_file": "mariadb/prod/db-a.yaml",
+  "source_hash": "a549e6d4100f1bd6",
+  "merged_hash": "e8af5b7aa413b328",
+  "defaults_chain": [
+    "_defaults.yaml",
+    "mariadb/_defaults.yaml"
   ],
-  "source_hash": "abc123...",
-  "merged_hash": "def456..."
+  "effective_config": { /* 各層疊完之後的設定，含內建層的平台值 */ }
 }
 ```
 
-- `404 ErrTenantNotFound` — tenant 不存在
-- `400` — tenant_id 驗證失敗（長度、字元集）
-- 租戶 YAML 裡的 `.inf`／`-.inf`／`.nan` 在 `effective_config` 以字串 `"Infinity"`／`"-Infinity"`／`"NaN"` 輸出（JSON 沒有這些數值；寫法同 Python `json.dumps`），`/simulate` 相同；`merged_hash` 仍以原始數值計算、與 `describe_tenant` 一致。⚠️ 因此字串 `"Infinity"` 無法分辨是原本的浮點數還是租戶寫的字串
-- Handler 每個請求走一次 exporter 同一支 conf.d walker（`ScanDirTree`，#1677），以上一次完成的 walk 為 prior（mtime 沒動且超過 exporter mtime guard 的檔不重讀；walk 有 timeout 與 stuck-walk breaker，卡住只讓讀取失敗、不擋寫入），再交給 `pkg/config.ResolveEffectiveFromScan`：只讀該租戶的檔、根目錄的 `_` 檔、以及根到租戶目錄各層的 defaults 載體，回應與冷掃整棵樹逐 byte 相同（#1977）。合併核心也與 exporter 同一個，所以 symlink 的 `--config-dir`、隱藏目錄、空 body 租戶的判定都與 exporter 相同。defaults chain 也是同一條規則（#1674）：`_defaults.yaml`／`.yml` 不分大小寫都算載體，但**每個目錄只讀一個**——`.yaml` 拼法勝過 `.yml`；同副檔名的大小寫變體中，`.yaml` 取 walk 順序最後一個、`.yml` 取第一個——一個目錄有多個載體時 exporter 與 `describe_tenant` 都會 WARN，其餘的不被任何平面讀取（`/metrics` 的根層 `Defaults` 也只來自根目錄那一個）。租戶「存不存在」也是同一個判定（#1957）：walker 與 `/metrics` 用同一個完整 parse，body 形狀錯（如純量）的檔不宣告任何租戶，該租戶在 `/metrics` 不存在、在 `/effective` 回 404
+- `404`：租戶不存在；`400`：租戶 id 不合規則；`409`：同一個租戶在多個檔宣告。
+- 只能讀、不能寫該租戶的呼叫者，看到的通知憑證是遮罩文字，回應帶 `masked: true`，兩個雜湊都是空字串。租戶檔不是由 API 管理時（例如檔裡還有別的租戶），`source_hash` 對所有人都是空字串，並帶 `source_hash_withheld: true`。
+- 租戶 YAML 裡的 `.inf`／`-.inf`／`.nan` 在 `effective_config` 以字串 `"Infinity"`／`"-Infinity"`／`"NaN"` 輸出（JSON 沒有這些數值），`/simulate` 相同；`merged_hash` 仍以原始數值計算。⚠️ 因此字串 `"Infinity"` 無法分辨是原本的浮點數還是租戶寫的字串。
+- 每個請求都重新掃描一次 conf.d，用的是 exporter 的掃描與合併程式，所以租戶存不存在、讀哪一個 `_defaults.yaml`，判定都與 exporter 相同（[ADR-203](../adr/203-conf-d-is-parsed-once.md)）。
 
 **除錯 CLI（da-tools）**
 
 ```bash
-# 檢視某 tenant 套完繼承後的 merged config + merged_hash（drift audit / rollback 驗證）
+# 印出某 tenant 的 source_hash 與 merged_hash（rollback 驗證）；設定內容用 da-guard effective 看
 da-tools tenant-verify db-a --conf-d conf.d/
 
-# 拍所有 tenant 的 pre-base snapshot（供 rollback 後 diff）
+# 列出所有 tenant 的兩個雜湊（變更前存一份，rollback 後比對）
 da-tools tenant-verify --all --json
 ```
 
 **ADR 參考**
 
-- [ADR-200：`conf.d/` 階層式目錄 + 混合模式遷移](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)
-- [ADR-201：`_defaults.yaml` 繼承 + Dual-Hash 熱重載](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)
+- [ADR-200：`conf.d/` 目錄分層、混合模式與遷移](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)
+- [ADR-201：預設值逐層繼承與雙雜湊](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)
+- [ADR-207：設定拆成多個不可變 ConfigMap，以滾動重啟換設定](../adr/207-configuration-split-into-immutable-configmaps.md)
 
 ### 2.3 Tenant-Namespace 映射模式 (Tenant-Namespace Mapping)
 
@@ -514,9 +436,10 @@ Prometheus alert rule (rule-pack-operational.yaml):
     ↓
 Alertmanager inhibit_rules:
     source: alertname="TenantSilentWarning"
-    target: severity="warning", equal: ["tenant"]
+    target: severity="warning", alert_source!="platform"
+    equal: ["tenant"]
     ↓
-結果: db-a 的 warning alert 照常觸發（TSDB 有紀錄），但通知被攔截
+結果: db-a 的 warning alert 照常觸發（TSDB 有紀錄），但通知被攔截（平台自我監控告警除外）
 ```
 
 **Tenant 配置**
@@ -610,17 +533,23 @@ inhibit_rules:
   # Silent Mode: 壓制 warning 通知
   - source_matchers:
       - alertname="TenantSilentWarning"
+      - tenant=~".+"
       - da_migrated=""
     target_matchers:
       - severity="warning"
+      - tenant=~".+"
+      - alert_source!="platform"   # 租戶的靜默擋不到平台自我監控告警
     equal: ["tenant"]
 
   # Silent Mode: 壓制 critical 通知
   - source_matchers:
       - alertname="TenantSilentCritical"
+      - tenant=~".+"
       - da_migrated=""
     target_matchers:
       - severity="critical"
+      - tenant=~".+"
+      - alert_source!="platform"   # 租戶的靜默擋不到平台自我監控告警
     equal: ["tenant"]
 
   # Infra-outage → SLO burn 通知風暴抑制（選用 pattern，平台不預設出貨；ADR-105 §11）
@@ -629,6 +558,7 @@ inhibit_rules:
   # ALERTS 評估照常，錯誤預算燒蝕在 TSDB 全程留痕。
   - source_matchers:
       - alertname="MassExporterOutage"   # 換成你環境的 infra-outage 告警／哨兵
+      - da_migrated=""                  # 每條規則的 source 都要排除 migrated 告警，否則產生器加 --strict 時拒收
     target_matchers:
       - slo_burn="true"                  # slo_burn_rate recipe 產出的 discriminator 標籤
     # 刻意不設 equal：infra 全局事故抑制「所有租戶」的 burn 通知
@@ -734,7 +664,7 @@ tenants:
 
 **與 Silent Mode 的交互**
 
-Silent Mode 天然 bypass routing：Alertmanager 的 inhibit_rules 在 route evaluation 之前攔截通知。因此即使 tenant 配置了自訂 routing，silent 的 alert 仍不會送出通知。
+Alertmanager 的抑制不看路由：不論 tenant 的告警走哪一條 route，被 Silent Mode 抑制的告警都不送通知。所以 tenant 配置了自訂 routing，Silent Mode 照樣有效。
 
 **工具鏈**
 

@@ -124,6 +124,7 @@ _NEXT_RELEASE = re.compile(r"^## \[", re.M)
 # touched file, command). Printed after a write when a touched file matches.
 DERIVED: tuple[tuple[str, str], ...] = (
     (r"^docs/adr/|^mkdocs\.yml$", "make adr-index"),
+    (r"^docs/adr/", "python3 scripts/tools/dx/generate_doc_map.py --generate --lang all"),
     (r"^docs/adr/|adr-check", "python3 scripts/tools/dx/gen_adr_checks.py --write"),
     (r"^components/tenant-api/.*\.go$|^components/tenant-api/docs/swagger\.", "make api-docs"),
     (r"^components/threshold-exporter/app/pkg/config/recipe_contract\.json$"

@@ -257,6 +257,20 @@ class TestIssuedRegressions:
         now = _topics(TOPICS.replace("issued: 300  #", "issued: 301  #"))
         assert gai.issued_regressions(now, repo / "docs/adr", ("HEAD", "HEAD"), [300, 301]) == []
 
+    def test_a_hooks_git_dir_changes_nothing(self, repo, monkeypatch):
+        # `git commit` in a linked worktree exports GIT_DIR to its hooks.
+        self._adr(repo, "300-kept.md")
+        self._commit(repo, TOPICS)
+        wt = repo.parent / f"{repo.name}-wt"
+        _git(repo, "worktree", "add", "-q", str(wt))
+        monkeypatch.setenv("GIT_DIR", str(repo / ".git" / "worktrees" / wt.name))
+        monkeypatch.setenv("GIT_INDEX_FILE", str(repo / ".git" / "worktrees" / wt.name / "index"))
+        adr, base = wt / "docs/adr", ("HEAD", "HEAD")
+        assert gai.issued_regressions(_topics(), adr, base, [300]) == []
+        lower = _topics(TOPICS.replace("issued: 300  #", "issued: 299  #"))
+        [line] = gai.issued_regressions(lower, adr, base)
+        assert "from 300 at HEAD to 299" in line
+
     def test_a_new_number_below_100_is_refused(self, repo):
         self._adr(repo, "005-old.md")
         self._adr(repo, "006-old.en.md")

@@ -50,6 +50,7 @@ cross-reference was added. Pre-commit drift gate kills that class of bug.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -305,6 +306,20 @@ def convention_problems(entries: List[AdrEntry],
     return out
 
 
+#: Where a git hook says its repository is. With `GIT_DIR` inherited, git takes
+#: the working directory for the work tree's root, so a path relative to the ADR
+#: directory names another place in the commit.
+_GIT_LOCATION_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX")
+
+
+def _git_read(adr_dir: Path, *args: str) -> "subprocess.CompletedProcess[bytes]":
+    """Run git in *adr_dir*, on the repository that directory is in. Only for
+    reading a commit: the inherited index is dropped with the rest."""
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_LOCATION_ENV}
+    return subprocess.run(["git", *args], cwd=adr_dir, env=env,
+                          capture_output=True, check=False, timeout=30)
+
+
 def issued_regressions(topics: "list[topics_lib.Topic]", adr_dir: Path,
                        base: "tuple[str, str] | None" = None,
                        numbers: "Iterable[int]" = ()) -> List[str]:
@@ -336,13 +351,11 @@ def issued_regressions(topics: "list[topics_lib.Topic]", adr_dir: Path,
     out = []
     numbers = sorted(set(numbers))
     if numbers:
-        listed = subprocess.run(["git", "ls-tree", "--name-only", commit, "./"],
-                                cwd=adr_dir, capture_output=True, check=False, timeout=30)
+        listed = _git_read(adr_dir, "ls-tree", "--name-only", commit, "./")
         at_base = {int(m.group(1)) for name in
                    listed.stdout.decode("utf-8", "replace").splitlines()
                    if (m := ADR_FILE_RE.match(name.rsplit("/", 1)[-1].replace(".en.md", ".md")))}
-    res = subprocess.run(["git", "show", f"{commit}:{rel}"], cwd=adr_dir,
-                         capture_output=True, check=False, timeout=30)
+    res = _git_read(adr_dir, "show", f"{commit}:{rel}")
     before: "list[topics_lib.Topic]" = []
     if res.returncode == 0:
         try:

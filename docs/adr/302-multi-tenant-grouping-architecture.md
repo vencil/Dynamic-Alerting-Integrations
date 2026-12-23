@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-04-06
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 # ADR-302: Multi-Tenant Grouping Architecture
 
@@ -33,7 +33,7 @@ updated_at: 2026-12-22
 **`_metadata` 描述一個租戶。** 除了原有的 owner、tier、runbook_url，加上 environment、region、domain、tags、groups，全部選填。
 
 - 租戶搜尋可依 environment、tier、domain、tags 篩選；region 目前只顯示在回應裡，不能篩選。
-- environment 與 domain 也是權限條件：`_rbac.yaml` 的規則可用 `environments`、`domains` 限定涵蓋哪些租戶。
+- environment 與 domain 也是權限條件：`_rbac.yaml` 的規則可用 `environments`、`domains` 限定涵蓋哪些租戶。它們不限制以 id 直接讀取某個租戶，要限制讀取用 `tenants`（[ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）。
 - 新增的欄位不成為 `tenant_metadata_info`（threshold-exporter 對每個租戶輸出、值固定為 1 的資訊指標）的標籤。標籤的值越多，Prometheus 要存的時間序列越多，而這些欄位是給 API、UI 與 UI 讀的租戶資料檔用的，告警規則不需要。
 - 租戶跑哪些 exporter 不放在這裡，由租戶頂層的 `_expected_exporters` 宣告：它會打開「該有的 exporter 不見了」的告警，不只是分類（見 [ADR-401](./401-multi-cluster-deployment.md)）。
 

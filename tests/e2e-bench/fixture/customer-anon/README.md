@@ -29,5 +29,5 @@ sensitive. Out-of-band delivery + local-only fixture is the contract.
 
 ## Cross-refs
 
-- `docs/internal/design/phase-b-e2e-harness.md` §6 (customer sample protocol)
-- `docs/internal/benchmark-playbook.md` §v2.8.0 Phase 2 e2e (ops cookbook)
+- `docs/internal/archive/design/phase-b-e2e-harness.md` §6 (customer sample protocol)
+- `docs/internal/benchmark-playbook.md` §端到端告警延遲

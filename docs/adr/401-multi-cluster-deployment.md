@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-07
-updated_at: 2026-12-21
+updated_at: 2026-12-23
 ---
 # ADR-401: 多叢集部署
 
@@ -235,7 +235,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 
 - [ADR-103](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md) — 嚴重度去重的 inhibit 規則，逐叢集配對
 - [ADR-402](./402-tenant-mapping-topologies.md) — 租戶與 namespace 的映射（1:1、N:1）；基礎設施指標的租戶歸屬
-- [ADR-403](./403-operator-native-integration-path.md) — 多叢集部署中 Rule Pack 的掛載方式
+- [ADR-403](./403-operator-native-integration-path.md) — Rule Pack 怎麼掛進 Prometheus（ConfigMap 或 Operator）
 - [ADR-302](./302-multi-tenant-grouping-architecture.md) — `_expected_exporters`
 - [Federation 整合指南](../integration/federation-integration.md) — 詳細的整合步驟
 - [BYO Alertmanager 整合指南](../integration/byo-alertmanager-integration.md)

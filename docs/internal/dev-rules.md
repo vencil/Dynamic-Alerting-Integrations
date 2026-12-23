@@ -212,7 +212,7 @@ switch mode { case "pr-github", "pr-gitlab": openPR(); default: commitDirectly()
 wm, err := parseWriteMode(raw) // "pr-guthub"、"PR"、"" 都回 error，由呼叫端 log.Fatalf
 ```
 
-**檢查方式**：主要靠 review。pre-commit hook `env-bool-parser-guard` 只抓一種已知形狀：變更的 Go 檔（不含 `_test.go`）裡自製的「字串轉布林」，也就是同一行列兩個以上布林字面值的 `case`，或同一行讀環境變數又拿它比布林字面值。跨行寫法、Python，以及上例 `switch` 那種沒對照合法值集合的形狀都抓不到。
+**檢查方式**：主要靠 review。pre-commit hook `env-bool-parser-guard` 只抓一種已知形狀：這次變更新增的 Go 程式碼（不含 `_test.go`）裡自製的「字串轉布林」，也就是同一行列兩個以上布林字面值的 `case`，或同一行讀環境變數又拿它比布林字面值。跨行寫法、Python，以及上例 `switch` 那種沒對照合法值集合的形狀都抓不到。
 
 ## §E Engagement 去識別化（public repo 前提）
 
@@ -263,7 +263,7 @@ Phase .a0 token 遷移期間確立的慣例，適用所有 JSX 互動工具。
 
 **規則**：portal 原始碼不新增 Tailwind 色票 class——Tailwind v3 預設的全部色系（`slate` `gray` `zinc` `neutral` `stone` `red` `orange` `amber` `yellow` `lime` `green` `emerald` `teal` `cyan` `sky` `blue` `indigo` `violet` `purple` `fuchsia` `pink` `rose`）加色階，以及 `white`／`black`，接在 `bg-`／`text-`／`border-`／`ring-`／`fill-` 等色彩 utility 之後都算。`gray-*` 不再是替代品。中性色用 `--da-color-fg`／`--da-color-muted`／`--da-color-surface`／`--da-color-surface-border`／`--da-color-tile-muted`；狀態色用 `--da-color-{success,warning,error,info}`，文字疊在 `-soft` 底上時用對應的 `-text`。名單只有一份：`tools/portal/eslint-rules/palette-rule.json`。
 
-**為什麼**：寫死的色票 class **不會隨主題翻色**——`text-gray-600` 在 `[data-theme="dark"]` 下仍是 gray-600，repo 內沒有任何 CSS 覆寫它；`--da-color-*` token 才會翻色（如 `--da-color-muted` 淺 `#475569` → 深 `#94a3b8`）。重點是「用會翻色的 token」，不是避開某個色調——`--da-color-muted` 本身就是 slate-600。
+**為什麼**：寫死的色票 class **不會隨主題翻色**——`text-gray-600` 在 `[data-theme="dark"]` 下仍是 gray-600，repo 內沒有任何 CSS 覆寫它；`--da-color-*` token 才會翻色（例如 `--da-color-muted` 在 `design-tokens.css` 的淺色與深色各定義一個值）。重點是「用會翻色的 token」，不是避開某個色調：`--da-color-muted` 的淺色值本身就是 slate-600。
 
 **豁免**：在該行上一行寫 `// eslint-disable-next-line da/no-tailwind-palette -- <理由>`（JSX 裡寫成 `{/* eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽 */}`）。沒寫理由、整檔或整段停用、指令沒有壓住任何報告，都會讓 lint 失敗。沒有依色階的豁免。
 

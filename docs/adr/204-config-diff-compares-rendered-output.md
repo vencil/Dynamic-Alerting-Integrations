@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-10
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 
 # ADR-204: config-diff 改為比較渲染結果
@@ -204,7 +204,7 @@ state filter 是平台宣告的狀態類告警開關（例如容器陷入 CrashL
 
 | 做法 | 否決理由 |
 |---|---|
-| 把 `defaults:` 以外的鍵併進合併後設定與 `merged_hash`（每個租戶合併後設定的雜湊值） | `merged_hash` 一動，exporter 就重新載入；放進 `_routing_defaults` 這類 exporter 不用的鍵，會重現 ADR-201 要避免的大量重新載入 |
+| 把 `defaults:` 以外的鍵併進合併後設定與 `merged_hash`（每個租戶合併後設定的雜湊值） | `merged_hash` 決定一次變更記成影響了哪些租戶；放進 `_routing_defaults` 這類 exporter 不用的鍵，每次平台改路由都會把所有租戶記成受影響，既存的雜湊也全部失效（[ADR-201](201-conf-d-defaults-are-inherited-level-by-level.md)〈考慮過的替代方案〉的 D） |
 | 另開新工具比較平台層，保留 config-diff 自己比對 YAML | reviewer 會同時看到兩份報告，對同一件事可能說法相反；客戶端還要另外接一個 CI 步驟 |
 | 保留 config-diff 自己讀 YAML，再加一段平台層比較 | 會出現第三種讀法，違反 ADR-203 |
 | 用 amtool（Alertmanager 的命令列工具）拿每個租戶的 label 去問「告警會送到哪」 | 只改 `group_wait` 時答案相同，看不出差異；依 alertname 或正規表示式分流的路由，沒帶到那個值就看不到 |

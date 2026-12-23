@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: k8s
 created_at: 2026-04-04
-updated_at: 2026-12-21
+updated_at: 2026-12-23
 ---
 # ADR-403: Operator-Native 整合路徑
 
@@ -26,7 +26,7 @@ updated_at: 2026-12-21
 - **Rule Pack 以 `rule-packs/rule-pack-<pack>.yaml` 為唯一來源，每個 pack 各自交付一份。** Rule Pack 是平台隨附的一組 Prometheus 規則（recording rule 與告警規則），一個檔案對應一種資料庫或用途。
   - **ConfigMap 路徑**：每個 pack 一個 ConfigMap `prometheus-rules-<pack>`（由 `make rulepack-configmaps` 從來源產生），以 projected volume（Kubernetes 把多個 ConfigMap 合併掛到同一個目錄的 volume）一起掛進 Prometheus 的規則目錄。選用的 pack 設 `optional: true`：它的 ConfigMap 不存在時 Pod 照常啟動，所以刪掉 ConfigMap 就是卸載這個 pack。必載的 pack（`rule-packs/pack-catalog.yaml` 標 `required: true`）不設 `optional`：少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，而不是靜默少掉規則。
   - **Operator 路徑**：`da-tools operator-generate` 為每個 pack 產一份 PrometheusRule，另產 threshold-exporter 的 ServiceMonitor；`da-tools operator-check` 驗證它們有沒有被 Operator 載入。
-- **Alertmanager 路由只有一個產生器：`da-tools generate-routes`。** 輸出＝合併（你自己的 Alertmanager 設定, conf.d），順序固定是：平台路由（Watchdog 心跳、`component="custom"` 隔離子樹、synthetic probe、sentinel）→ 你自己的路由（原順序）→ 租戶路由。ConfigMap 路徑把結果放進 Alertmanager 的 ConfigMap（或 `--apply`）；Operator 路徑把同一份結果放進 Secret，再讓 Alertmanager CR 的 `spec.configSecret` 指向它。兩條路徑套用的是**同一份**設定檔，不是兩個各自產生、要保持一致的版本。
+- **Alertmanager 路由只有一個產生器：`da-tools generate-routes`。** 輸出＝合併（你自己的 Alertmanager 設定, conf.d 租戶設定目錄），順序固定是：平台路由（Watchdog 心跳、`component="custom"` 隔離子樹、合成探測、平台內部用的 sentinel 告警、遷移期間與舊規則並行的告警 `migrated-alerts-shadow`）→ 你自己的路由（原順序）→ 租戶路由。ConfigMap 路徑把結果放進 Alertmanager 的 ConfigMap（或 `--apply`）；Operator 路徑把同一份結果放進 Secret，再讓 Alertmanager CR 的 `spec.configSecret` 指向它。兩條路徑套用的是**同一份**設定檔，不是兩個各自產生、要保持一致的版本。
 
 ### 範例：Rule Pack 掛載
 

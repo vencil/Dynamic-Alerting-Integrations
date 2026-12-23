@@ -164,4 +164,4 @@ Any of the following warrants paging vencil on-call:
 - ADR-201: [Defaults YAML inheritance + dual-hash hot-reload](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)
 - Migration tool: `scripts/tools/dx/migrate_conf_d.py`
 - Migration playbook: [`incremental-migration-playbook.en.md`](incremental-migration-playbook.en.md)
-- 1000-tenant hierarchical baseline measurement: [`benchmark-playbook.md` §v2.8.0 1000-Tenant Hierarchical Baseline](../internal/benchmark-playbook.md) (internal)
+- 1000-tenant hierarchical baseline measurement: [`benchmark-playbook.md` §1000 租戶合成基線](../internal/benchmark-playbook.md#1000-租戶合成基線) (internal)

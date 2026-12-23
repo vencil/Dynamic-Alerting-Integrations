@@ -194,8 +194,7 @@ def aggregate_phase(runs: list[dict], phase: str, rng: random.Random, n_resample
     # is unaffected; Stage C just becomes a misleading 0 in the report.
     # Surface this explicitly: aggregate Stage C only over POSITIVE
     # samples and emit `stage_c_note` so reviewers know why the bucket
-    # may be sparse. See benchmark-playbook §v2.8.0 Phase 2 e2e
-    # observation #3 + §「Pending follow-ups」.
+    # may be sparse. See benchmark-playbook §端到端告警延遲.
     #
     # `stage_c_note` schema contract (locked by tests
     # test_aggregate_phase_stage_c_*):
@@ -269,7 +268,7 @@ def determine_gate_status(
     """Return (gate_status, banner_text) per design §6.5 matrix.
 
     Synthetic-v* fixtures always render `pending` — only customer-anon can
-    flip to passed/failed/voided based on ±threshold_pct comparison to the
+    flip to passed/failed based on ±threshold_pct comparison to the
     most-recent synthetic-v2 baseline.
     """
     if fixture_kind == "customer-anon":

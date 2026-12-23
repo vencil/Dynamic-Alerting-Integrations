@@ -63,6 +63,10 @@ _QUOTED = re.compile(r'[,，]?\s+["“「]([^"”」\n]{2,80})["”」]')
 _QUOTE_OPEN = re.compile(r'[,，]?\s+["“「]([^"”」\n]{1,80})$')
 _QUOTE_REST = re.compile(r'([^"”」\n]{0,80})["”」]')
 _ITEM = re.compile(r"\s+(?:item\s?(\d+)|第\s?(\d+)\s?[項项条條點点])")
+# A number of one or two digits right after a section's name: a numbered
+# subsection of it. Not one: a date, a range, a decimal, a percentage, a count
+# with its measure word.
+_SUBSECTION = re.compile(r"\s(\d{1,2})(?![\d%]|[.\-/–]\d|\s*[個台次夜天筆條組輪支秒分時小週月年倍萬]|[A-Za-z])")
 _LIST_ITEM = re.compile(r"^(\d+)\.\s")
 _SPACES = re.compile(r"\s+")
 
@@ -122,6 +126,7 @@ class Section:
     text: str  # heading and body, markup and spaces removed, lower-cased
     file: str = ""  # the ADR file it is in
     pos: int = 0  # its place among that file's headings
+    subs: frozenset[str] = frozenset()  # the numbers of its subsections
 
 
 @dataclass(frozen=True)
@@ -131,6 +136,7 @@ class Reference:
     quoted: str | None = None  # a quoted name after the last section
     item: int | None = None  # an item number after the last section
     quote_open: str | None = None  # a quote opened at the end of the line
+    sub: str | None = None  # a bare number after the last section's name
 
 
 @dataclass(frozen=True)
@@ -192,8 +198,8 @@ def read_headings(path: Path) -> list[Heading]:
 
 def read_sections(path: Path) -> list[Section]:
     """Every level-2+ section of a markdown file, outside fenced code
-    blocks: its heading, the numbers of its top-level numbered items, and its
-    text up to the next heading of the same or a higher level (subsections
+    blocks: its heading, the numbers of its top-level numbered items and of
+    its subsections, and its text up to the next heading of the same or a higher level (subsections
     included)."""
     lines = path.read_text(encoding="utf-8").splitlines()
     heads = heading_lines(lines)
@@ -202,7 +208,8 @@ def read_sections(path: Path) -> list[Section]:
         end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
         body = lines[i + 1:end]
         items = frozenset(int(m.group(1)) for b in body if (m := _LIST_ITEM.match(b)))
-        out.append(Section(parse_heading(text), items, flat(" ".join([text, *body])), path.name, k))
+        subs = frozenset(h.number for j, _, t in heads[k + 1:] if j < end and (h := parse_heading(t)).number)
+        out.append(Section(parse_heading(text), items, flat(" ".join([text, *body])), path.name, k, subs))
     return out
 
 
@@ -258,7 +265,7 @@ def section_exists(headings: list[Heading], token: str) -> bool:
 
 def sections_after(m: re.Match[str], text: str) -> Reference:
     """The section a REF match names, those chained after it, and a quoted
-    name or an item number right after the last one."""
+    name, an item number or a subsection's number right after the last one."""
     tokens = [m.group(2)]
     pos = m.end()
     while True:
@@ -267,14 +274,16 @@ def sections_after(m: re.Match[str], text: str) -> Reference:
             break
         tokens.append(c.group(1))
         pos = c.end()
-    quoted = item = quote_open = None
+    quoted = item = quote_open = sub = None
     if q := _QUOTED.match(text, pos):
         quoted = q.group(1)
     elif n := _ITEM.match(text, pos):
         item = int(n.group(1) or n.group(2))
     elif o := _QUOTE_OPEN.match(text, pos):
         quote_open = o.group(1)
-    return Reference(m.group(1), tokens, quoted, item, quote_open)
+    elif not tokens[-1][0].isdigit() and (s := _SUBSECTION.match(text, pos)):
+        sub = s.group(1)
+    return Reference(m.group(1), tokens, quoted, item, quote_open, sub)
 
 
 def _close_quote(ref: Reference, next_line: str | None) -> Reference:
@@ -305,7 +314,7 @@ def references(line: str, next_line: str | None) -> list[Reference]:
 
 def inside_section(sections: list[Section], ref: Reference) -> str | None:
     """Why what ref names inside its last section is not there, or None."""
-    if ref.quoted is None and ref.item is None:
+    if ref.quoted is None and ref.item is None and ref.sub is None:
         return None
     tok = ref.sections[-1]
     named = [s for s in sections if section_exists([s.heading], tok)]
@@ -318,8 +327,14 @@ def inside_section(sections: list[Section], ref: Reference) -> str | None:
         want = flat(ref.quoted)
         if not any(want in s.text for s in held):
             return f'the quoted name "{ref.quoted}" is not in §{tok}'
-    elif not any(ref.item in s.items for s in held):
-        return f"§{tok} has no item {ref.item}"
+    elif ref.item is not None:
+        if not any(ref.item in s.items for s in held):
+            return f"§{tok} has no item {ref.item}"
+    else:
+        # A section without numbered subsections: the number is prose.
+        subs = {n for s in held for n in s.subs}
+        if subs and ref.sub not in subs:
+            return f"§{tok} has no subsection {ref.sub}"
     return None
 
 

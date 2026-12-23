@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: threshold-exporter
 created_at: 2026-05-30
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 
 # ADR-105: 自訂告警引擎——租戶選 recipe、填參數，平台編成告警規則
@@ -178,7 +178,7 @@ tenant-api 的寫入檢查、exporter 送出閾值、CI 編譯規則、recipe-pr
 | 剩餘 bytes 低於某個值 | `threshold` |
 | IOPS、吞吐 | `rate` |
 
-⚠️ **不要用 `ratio` 算使用率。** 它除的是兩個 counter（只增不減的累計值）的增率，用在磁碟容量這種 gauge 上，算出來的不是使用率。
+⚠️ **不要用 `ratio` 算使用率。** 它除的是兩個 counter（只增不減的累計值）的增率，用在磁碟容量這種 gauge 上，分母的增率接近 0 而被濾掉，告警永遠不響，也不報錯。
 
 - **粒度**：容量指標 `kubelet_volume_stats_*` 每顆 PVC（Kubernetes 的持久磁碟）一組序列；I/O 指標 `container_fs_*` 是每個容器一組，對不到特定 PVC，在 NFS 這類網路儲存上則一直是 0（見 [BYO Prometheus 整合](../integration/byo-prometheus-integration.md)）。
 - **前提**：PVC 的 CSI driver（儲存驅動程式）要實作 `NodeGetVolumeStats`，kubelet 才會送出容量指標。

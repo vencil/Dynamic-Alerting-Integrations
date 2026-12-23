@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-07-03
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 
 # ADR-305: tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分
@@ -127,7 +127,7 @@ TCP 的三列由 `components/tenant-api/cmd/server/tcp_router_test.go` 斷言。
   - 環境與 domain 標記寫在 `_metadata`，只有不受任何範圍限制的平台管理員能經 API 變更：有一條規則對 `tenants: ["*"]` 授予 admin，且不帶組織、環境或 domain 範圍。其他人的寫入若新增、修改或刪除標記，回 403。
   - 理由：標記決定哪些規則涵蓋這個租戶，改標記等於修改 `_rbac.yaml`，而 API 不提供修改它的途徑。只限部分環境的管理員若能改標記，就能把租戶在自己管的環境之間搬動，交給目的環境的每條規則；寫入前後的範圍檢查擋不住，因為兩個狀態都在它的範圍內。
   - 判定比的是寫入前後的標記，適用於整檔寫入（PUT），以及改 `_profile` 的 batch（選到帶不同標記的 profile 也算改標記）。其他部分寫入照原樣保留 `_metadata`，不受此限。
-  - 租戶檔的標記讀不到時（無法解析，或 `_metadata` 解不開），整檔寫入無法證明保留了原本的標記，所以只放行上述管理員，或經 git 修復。能解析但沒有宣告這個租戶的檔、或指不到檔案的 symlink，視同尚無檔案。
+  - 租戶檔的 `_metadata` 解不開時，整檔寫入無法證明保留了原本的標記，所以只放行上述管理員，或經 git 修復。整個檔不是合法的 YAML、或頂層與 `tenants` 的形狀不對時，任何人（含管理員）都不能經 API 覆寫，回 409 `TENANT_GIT_MANAGED`，只能經 git 修復。能解析但沒有宣告這個租戶的檔、或指不到檔案的 symlink，視同尚無檔案。
   - **標記讀自哪個檔，各個面用同一套順序**（租戶清單、依設定推算的狀態、寫入範圍判定、離線檢查）：
     1. 根目錄的 platform 檔讀不到：所有租戶的標記都視為讀不到，不會只讀租戶自己的 `_metadata`。
     2. 根目錄以租戶命名的檔有宣告它：讀那個檔。
@@ -304,7 +304,7 @@ tenant-api 的 RBAC、`/me`、federation token 簽發、git 寫入的 author，�
 ## 相關
 
 - [GHSA-3g2h-rf85-5rrv](https://github.com/vencil/Dynamic-Alerting-Integrations/security/advisories/GHSA-3g2h-rf85-5rrv)
-- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)：認證交給 oauth2-proxy 的原始決定
+- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)：tenant-api 把設定寫回 git，身分由本 ADR 決定
 - [ADR-303](./303-dev-auth-bypass.md)：開發模式驗證旁路的隔離
 - [ADR-203](./203-conf-d-is-parsed-once.md)：以 pod 內 UDS 提供計算的先例
 - [`governance-security.md`](../governance-security.md)：NetworkPolicy 與 8080 的現況

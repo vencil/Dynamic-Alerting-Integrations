@@ -164,4 +164,4 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 - ADR-201：[Defaults YAML inheritance + dual-hash hot-reload](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)
 - 遷移工具：`scripts/tools/dx/migrate_conf_d.py`
 - 遷移操作手冊：[`incremental-migration-playbook.md`](incremental-migration-playbook.md)
-- 1000-tenant hierarchical baseline 量測：[`benchmark-playbook.md` §v2.8.0 1000-Tenant Hierarchical Baseline](../internal/benchmark-playbook.md)（internal）
+- 1000-tenant hierarchical baseline 量測：[`benchmark-playbook.md` §1000 租戶合成基線](../internal/benchmark-playbook.md#1000-租戶合成基線)（internal）

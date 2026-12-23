@@ -1,5 +1,5 @@
 # self-test seed: gauge ramp（磁碟用量爬升）＋ dropout 時間軸擾動。
-# source: self-test-seed → 編譯器 gate（--allow-selftest）、PR-3 報告強制排除。
+# source: self-test-seed → 編譯器沒帶 --allow-selftest 就拒絕。
 pack:
   id: selftest-disk-used-percent
   domain: selftest

@@ -198,7 +198,7 @@ The two renderers also see different things, and neither is enough alone: only t
 
 | Approach | Why rejected |
 |---|---|
-| Merge the keys outside `defaults:` into the merged config and `merged_hash` (the hash of each tenant's merged config) | Any `merged_hash` change makes the exporter reload; putting keys it does not use, such as `_routing_defaults`, into it recreates the mass reloads ADR-201 exists to avoid |
+| Merge the keys outside `defaults:` into the merged config and `merged_hash` (the hash of each tenant's merged config) | `merged_hash` decides which tenants a change is recorded as affecting; with keys the exporter does not use, such as `_routing_defaults`, in it, every platform routing edit would record all tenants as affected, and every stored hash would stop matching (option D in [ADR-201](201-conf-d-defaults-are-inherited-level-by-level.en.md)) |
 | A new tool for the platform level, keeping config-diff's own YAML comparison | Reviewers see two reports that may contradict each other about the same change; customers need yet another CI step |
 | Keep config-diff reading YAML itself and add a platform section | Creates a third way of reading the config, contrary to ADR-203 |
 | Ask amtool (Alertmanager's command-line tool), per tenant label set, "where would this alert go" | A `group_wait`-only change gives the same answer and is missed; routes split by alertname or a regular expression are missed unless the probe carries that value |

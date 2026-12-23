@@ -16,7 +16,7 @@ lang: en
 
 ## Decision
 
-**Add a platform-authored recipe, `gauge_ratio`: the current value of one gauge divided by the current value of another, compared with a fractional threshold. The tenant chooses how several instances are judged with the `instances` field: `per_instance_any` (the default: divide per instance, fire when any one crosses) or `tenant_total` (the tenant's sum of the numerator over its sum of the denominator).** Typical uses are a PVC's used/capacity bytes and a connection pool's active/max.
+**Add a platform-authored recipe (a custom alert's shape: the tenant fills in the parameters, the platform compiles the rules; see [ADR-105](105-custom-alert-engine.en.md)), `gauge_ratio`: the current value of one gauge divided by the current value of another, compared with a fractional threshold. The tenant chooses how several instances are judged with the `instances` field: `per_instance_any` (the default: divide per instance, fire when any one crosses) or `tenant_total` (the tenant's sum of the numerator over its sum of the denominator).** Typical uses are a PVC's used/capacity bytes and a connection pool's active/max.
 
 - **A new recipe name, not a mode of `ratio`.** `ratio` divides the rates of two counters (`rate()/rate()`); on gauges it computes the rate of change of two nearly constant values, the `> 0` guard drops the denominator, and the alert stays silent. A mode field on `ratio` would be skipped by an older tool when it decodes the declaration (Go's YAML decoding does not refuse unknown fields): it would still compile a ratio of rates, compute a different recipe_id, and say nothing. A new recipe name is refused outright by an older tool as an unknown recipe.
 - **The values of `instances` are the platform's two existing instance semantics** (the `instances` enum of the recipe contract, `recipe_contract.json`). The value is in the recipe_id (`inst_<value>`), the default written out too: the two judgements of one metric pair are two rules, and a later change of the default cannot rename an existing rule. The field name is generic on purpose: a later recipe that lets the tenant choose its semantic takes the same field.
@@ -67,7 +67,7 @@ The same compiler code builds the base of `forecast`'s ratio mode.
 
 ## Context
 
-Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". [ADR-105](105-custom-alert-engine.en.md) §10 used to say disk capacity could reuse `ratio`, which on gauges is an alert that never fires.
+Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". Using `ratio` for disk capacity gives an alert that never fires.
 
 A tenant usually has several instances (several PVCs, several pods' pools), and the two readings are both reasonable and answer the opposite way:
 
@@ -88,7 +88,7 @@ The recipe contract already declares one of these two semantics (`per_instance_a
 - **A denominator of 0 yields no value, so nothing fires**, `op: "<"` included. A vanished denominator needs its own `absence` alert.
 - **The recipe_id is one segment longer** than other recipes' (`inst_per_instance_any` or `inst_tenant_total`), so that the two judgements never share an ID.
 - **The portal's recipe-builder has no `instances` field**: a new declaration takes the default `per_instance_any`, and an edited one keeps its stored value. The would-fire preview supports only `threshold` and `absence` and answers `supported: false` for `gauge_ratio`, as for `ratio`.
-- **The rules' meaning level is unchanged**: the new recipe_id prefix matches no existing ID, and the rules the existing recipes compile to are unchanged to the character.
+- **Existing rules are unaffected**: the new recipe_id prefix matches no existing ID, and the rules the existing recipes compile to are unchanged to the character.
 
 ## Alternatives considered
 

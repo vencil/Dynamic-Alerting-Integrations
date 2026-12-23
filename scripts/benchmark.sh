@@ -545,7 +545,7 @@ print(f'Generated ${N_TENANTS} tenant configs → ${RB_TENANT_DIR}/')
         # #1211: the routing-fragment mode is gone; time the merge every
         # output mode runs (built-in base, then Alertmanager's loader, da-read,
         # on the result).
-        RB_OUTPUT=$(python3 "${TOOLS_DIR}/generate_alertmanager_routes.py" --config-dir "${RB_TENANT_DIR}" --output-alertmanager --dry-run 2>"${RB_TMPDIR}/gen.err") || RB_GEN_RC=$?
+        RB_OUTPUT=$(python3 "${TOOLS_DIR}/ops/generate_alertmanager_routes.py" --config-dir "${RB_TENANT_DIR}" --output-alertmanager --dry-run 2>"${RB_TMPDIR}/gen.err") || RB_GEN_RC=$?
         RB_END=$(date +%s%N)
         # A failed run times nothing: report it instead of a duration and
         # zero routes that read like a measurement.
@@ -560,7 +560,7 @@ print(f'Generated ${N_TENANTS} tenant configs → ${RB_TENANT_DIR}/')
         if [[ "${round}" -eq 1 ]]; then
           RB_LINES=$(echo "${RB_OUTPUT}" | wc -l)
           # Parse counts from summary line: "--- N route(s), M receiver(s), K inhibit rule(s) ---"
-          summary_line=$(echo "${RB_OUTPUT}" | grep -E '--- [0-9]+ route' || echo "")
+          summary_line=$(echo "${RB_OUTPUT}" | grep -E -- '--- [0-9]+ route' || echo "")
           if [[ -n "${summary_line}" ]]; then
             RB_ROUTES=$(echo "${summary_line}" | grep -oP '(\d+) route' | grep -oP '\d+')
             RB_INHIBITS=$(echo "${summary_line}" | grep -oP '(\d+) inhibit' | grep -oP '\d+')

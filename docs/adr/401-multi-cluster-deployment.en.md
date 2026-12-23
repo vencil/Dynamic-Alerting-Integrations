@@ -228,7 +228,7 @@ Three minutes later there is one alert: `TenantExporterAbsent{tenant="db-a", pac
 
 - [ADR-103](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md) — severity dedup inhibit rules, matched per cluster
 - [ADR-402](./402-tenant-mapping-topologies.en.md) — tenant-to-namespace mapping (1:1, N:1); tenant attribution of infrastructure metrics
-- [ADR-403](./403-operator-native-integration-path.en.md) — how Rule Packs are mounted in a multi-cluster deployment
+- [ADR-403](./403-operator-native-integration-path.en.md) — how Rule Packs are mounted into Prometheus (ConfigMap or Operator)
 - [ADR-302](./302-multi-tenant-grouping-architecture.en.md) — `_expected_exporters`
 - [Federation Integration Guide](../integration/federation-integration.en.md) — detailed integration steps
 - [BYO Alertmanager integration guide](../integration/byo-alertmanager-integration.en.md)

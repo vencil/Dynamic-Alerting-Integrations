@@ -87,13 +87,13 @@ The whitelist cannot be enforced on the query path: prom-label-proxy only inject
 
 The whitelist (`_federation_policy.yaml`) and each tenant's subset (`_federation.<tenant>.yaml`) live in tenant-api's state store, not in git; why they are kept there, write consistency, and backup and restore are covered in [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md).
 
-> ⚠️ **Removing a metric from the whitelist does not stop queries for it.** A tenant who knows the name can still send that PromQL and get its own data. To urgently stop a metric from being pulled (e.g. it turns out to carry personal data), act at **ingestion**: drop it with Prometheus / VictoriaMetrics `relabel_configs` (`action: drop`), or adjust access at the underlying layer.
+> ⚠️ **Removing a metric from the whitelist does not stop queries for it.** A tenant who knows the name can still send that PromQL and get its own data. To urgently stop a metric from being pulled (e.g. it turns out to carry personal data), act at **ingestion**: drop it with `action: drop` in the scrape job's `metric_relabel_configs` (or in remote write's `write_relabel_configs`). `relabel_configs` cannot do it: it acts on the scrape target before the scrape, when there is no metric name yet. Dropping affects only data written from then on; what the backend already stores can still be queried and has to be deleted there separately.
 
 ### Tenant label in the data layer
 
 The platform's tenant label in the data layer is **`tenant`** (Prometheus relabel `target_label: tenant`, threshold-exporter and the rule packs all use it); the proxy injects this label (`tenant.label` in `helm/federation-proxy`, default `tenant`). The tenant claim in the JWT is named `tenant_id`; it lives in a separate namespace from metric labels and need not match. The inventory of tenant labels in the data layer is in [`federation-label-enrichment-audit.md`](../internal/federation-label-enrichment-audit.md).
 
-For every whitelisted metric the platform **must** make sure the `tenant` label is attached at scrape or ingestion time. Otherwise the query returns empty after the proxy injects `{tenant="<X>"}`: the tenant sees blank dashboards and reports "federation is broken", and SRE has to trace from the token all the way to the scrape config to find the cause. Typical traps are metrics that natively carry no `tenant`, such as cAdvisor's `container_*`, node-exporter's `node_*`, kube-state-metrics' `kube_*`, and metrics forwarded from an upstream Prometheus that did not label them.
+For every whitelisted metric the platform **must** make sure the series stored in the backend carries the `tenant` label. Otherwise the query returns empty after the proxy injects `{tenant="<X>"}`: the tenant sees blank dashboards and reports "federation is broken", and SRE has to trace from the token all the way to the scrape config to find the cause. Typical traps are metrics that natively carry no `tenant`, such as cAdvisor's `container_*`, node-exporter's `node_*`, kube-state-metrics' `kube_*`, and metrics forwarded from an upstream Prometheus that did not label them. Infrastructure metrics get no `tenant` at scrape time ([ADR-402](./402-tenant-mapping-topologies.en.md)), so raw `container_*` and `kube_*` do not go into the whitelist; whitelist the rule packs' recording-rule outputs that already carry `tenant` instead, for example `tenant:container_*`.
 
 ### Whitelist admission check
 
@@ -123,7 +123,7 @@ On a forced pass, tenant-api writes a warning log line (operator, reason, metric
 | Issuance | tenant-api `POST /api/v1/federation/tokens`; the caller needs admin permission on the tenant. Tokens are issued only for a tenant declared by exactly one conf.d file (conf.d is the git directory where the platform keeps tenant config; any depth, and a file declaring several tenants counts); none declaring it gives 404, two give 409, checked after the permission check. At most 5 issuances per tenant per minute | Reuses tenant-api's existing auth flow instead of a new service. The tenant must exist because the gateway's per-tenant rate limit is keyed by the token's `tenant_id`: an admin with a prefix grant (`team-a-*`) who could issue for any name would get a fresh quota per made-up name. The issuance rate cap protects the token store from a runaway client rewriting it over and over |
 | Lifetime | 4 hours by default (`--federation-token-ttl` or `TA_FEDERATION_TOKEN_TTL`) | Short enough that revocation matters less; long enough that re-issuing is not a nuisance |
 | Scope binding | The JWT carries a `tenant_id` claim; the gateway sets the tenant only from the verified claim and never trusts a value in the request | A tenant id in the query string or a header can be forged |
-| Revocation | `DELETE /api/v1/federation/tokens/{id}` adds the `token_id` to the revoked set (`revoked.txt`) in the `tenant-federation-store` ConfigMap; the gateway mounts that key, each worker re-reads it every 30 seconds, and a listed token gets 403 | Revocation goes through ConfigMap sync and a re-read, so it is not instant; detecting tampering with revocation records is [ADR-406](406-detecting-a-silently-undone-federation-token-revocation.en.md) |
+| Revocation | `DELETE /api/v1/federation/tokens/{id}` adds the `token_id` to the revoked set (`revoked.txt`) in the `tenant-federation-store` ConfigMap; the gateway mounts that ConfigMap, each worker re-reads it every 30 seconds, and a listed token gets 403 | Revocation goes through ConfigMap sync and a re-read, so it is not instant; detecting tampering with revocation records is [ADR-406](406-detecting-a-silently-undone-federation-token-revocation.en.md) |
 | Renewal | The tenant re-issues before expiry; no sliding renewal | Simple; re-issuing every 4 hours is painless for a self-service tenant |
 | Per-tenant cap | At most 16 tokens valid at the same time | Bounds "rotate many tokens to multiply the quota" (see the gateway's per-tenant rate limit) |
 
@@ -148,7 +148,8 @@ All three are required, and their duties must not be misplaced: expecting the pr
 | Prometheus | `--query.max-samples` | 5M (tunable 5M–50M; native default 50M) | A conservative start above "1000 series × 1 day × 30s scrape ≈ 3M" |
 | Prometheus | `--query.timeout` | 25s | See the timeout note below |
 | VictoriaMetrics | `-search.maxUniqueTimeseries` | 100k (tunable 50k–300k) | Enough for cluster-level dashboard panels; stops accidental high-cardinality queries such as `count by (instance) (...)` |
-| VictoriaMetrics | `-search.maxSamplesPerQuery`, `-search.maxQueryDuration` | 25s (the latter) | Same as above |
+| VictoriaMetrics | `-search.maxSamplesPerQuery` | Set by the backend's memory; not measured in this project | Caps the samples one query reads, the same purpose as `--query.max-samples` |
+| VictoriaMetrics | `-search.maxQueryDuration` | 25s | See the timeout note below |
 
 The platform's bundled Prometheus (`k8s/03-monitoring/deployment-prometheus.yaml`) sets `--query.max-samples=5000000` and `--query.timeout=25s`; above `--query.max-samples` Prometheus answers 422. VictoriaMetrics is not a component the platform deploys; whoever runs it applies the table above.
 
@@ -207,7 +208,7 @@ The metric **`tenant_federation_requests_total{tenant,status}`** is produced by 
 | `ok` | 2xx | Success |
 | `client_aborted` | 0 / 499 | The client went away before the response (e.g. Grafana cancelling a query when the time range changes); not a platform rejection |
 | `rate_limited` | 429 | Gateway rate limit, or the per-token in-flight cap |
-| `auth_failed` | 401 / 403 | JWT verification failed or the token is revoked |
+| `auth_failed` | 401 / 403 | Refused by the gateway: the token is revoked, or the requested endpoint is not allowed. Not always a credential problem; when on call, look at the request path first |
 | `bad_request` | Other 4xx (incl. 422) | Bad request; 422 means the storage backend's query cap fired |
 | `backend_error` | 5xx | Platform fault |
 
@@ -333,7 +334,7 @@ So prom-label-proxy is used throughout; VictoriaMetrics cluster is handled by th
 ## Related
 
 - [ADR-401](./401-multi-cluster-deployment.en.md): platform-internal multi-cluster federation; complements this ADR, does not replace it.
-- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.en.md): tenant-api's existing endpoint conventions, which the token endpoints follow.
+- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.en.md): what tenant-api, which issues the tokens, is and how it writes configuration.
 - [ADR-405](405-tenants-query-their-own-logs-on-the-platform.en.md): tenants query their own logs on the platform, reusing this ADR's gateway and tokens.
 - [ADR-406](406-detecting-a-silently-undone-federation-token-revocation.en.md): detecting tampering with revocation records.
 - [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md): why the whitelist and subsets live in a ConfigMap, and how they are written and restored; token records live in separate ConfigMaps and are not part of that backup.

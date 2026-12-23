@@ -71,11 +71,11 @@ lang: zh
 | 路徑 | 100 租戶 | **1000 租戶** | 含意 |
 |---|---:|---:|---|
 | **冷啟動全量載入** | 3.2 ms | **112 ms**（~112 µs/租戶，線性） | Pod 啟動 / 全量重建一次 |
-| **穩態 reload（無變更）** | ~129 µs | **1.30 ms** | reload ticker 每次成本（預設 15 s） |
+| **穩態 reload（無變更）** | ~129 µs | **1.30 ms** | reload ticker 每次成本（預設 30 s） |
 | **單檔變更 reload** | 628 µs | ~6.3 ms（線性外推） | 客戶 commit 單一 tenant.yaml |
 | **目錄掃描雜湊** | 128 µs | 1.30 ms | mtime guard 帶來 4.6× 加速 |
 
-**穩態 reload 比冷啟動便宜 86×**——階層掃描 + 雙雜湊 + mtime guard 三層優化的合併效果。production 預設 reload 間隔 15 s，每次成本 ≈ 間隔的 0.0087%。
+**穩態 reload 比冷啟動便宜 86×**——階層掃描 + 雙雜湊 + mtime guard 三層優化的合併效果。production 預設 reload 間隔 30 s，每次成本 ≈ 間隔的 0.0043%。
 
 > 上表絕對值是在固定參考環境量測的基準；不同量測機的絕對時間會浮動 ~1.5×。本平台用**同機相對比對**驗證版本間無回歸（細節與最近一次比對見 [§5](#5-量測方法與可信度)），而非跨環境硬比絕對值。
 
@@ -113,7 +113,7 @@ lang: zh
 
 **1000 → 5000 租戶，P95 幾乎持平（+0.4%）**——證實主導延遲是 **Prometheus 5 s scrape 量化間隔**，不是 exporter 掃描時間。從 1000 擴到 5000 租戶，**客戶看到的告警延遲不增加**。
 
-> 客戶導入若需 SLA 合約用的延遲數字，可對客戶實際 fixture 形狀重新校準（±30% gate）後再 promote 為合約數字。校準流程見 [Benchmark Playbook](internal/benchmark-playbook.md#v280-phase-2-e2e-alert-fire-through-b-1-phase-2)。
+> 客戶導入若需 SLA 合約用的延遲數字，可對客戶實際 fixture 形狀重新校準（±30% gate）後再 promote 為合約數字。校準流程見 [Benchmark Playbook](internal/benchmark-playbook.md#端到端告警延遲)。
 
 ---
 
@@ -180,7 +180,7 @@ lang: zh
 
 ## 5. 量測方法與可信度
 
-**自動化回歸閘門**：每個 PR 都會對 merge-base 自動量測效能，統計上顯著的退化會**擋下 merge**（Tier 1 必過檢查）。這讓上述每個數字持續受守護，不是一次性快照。
+**自動化回歸閘門**：每個 PR 都會對 merge-base 自動量測效能，統計上顯著的退化會在 PR 上留言並貼 `perf-regression` 標籤，合併後仍在就開追蹤票；它不擋 merge。
 
 **絕對值的版本溯源**：headline 的絕對值（如冷啟動 112 ms）是在固定**參考環境**量測的歷史基準；同一份 code 在不同量測機上的絕對時間會浮動 ~1.5×。因此版本間「有沒有回歸」**用同機相對比對**判定，而非跨環境硬比絕對值。最近一次（v2.9.0 exporter/loader 重構後）同機比對冷啟動：上一版 code **172 ms** vs 本版 **169 ms**，效能持平、無回歸。
 
@@ -227,8 +227,8 @@ lang: zh
 
 | 內容 | 文件 |
 |---|---|
-| **完整 micro-bench 數字 / 合成 fixture 產生 / schema validation / pytest-benchmark** | [Benchmark Playbook §Engineering Reference Benchmarks](internal/benchmark-playbook.md#engineering-reference-benchmarks) |
-| **1000-租戶各路徑完整 baseline**（incremental / 掃描雜湊系列） | [Benchmark Playbook §v2.8.0 1000-Tenant Hierarchical Baseline](internal/benchmark-playbook.md#v280-1000-tenant-hierarchical-baseline-phase-1-b-1) |
+| **完整 micro-bench 數字 / 合成 fixture 產生 / pytest-benchmark** | [Benchmark Playbook §Engineering Reference Benchmarks](internal/benchmark-playbook.md#engineering-reference-benchmarks) |
+| **1000-租戶各路徑完整 baseline**（incremental / 掃描雜湊系列） | [Benchmark Playbook §1000 租戶合成基線](internal/benchmark-playbook.md#1000-租戶合成基線) |
 | **量測踩坑 & ops**（port-forward 穩定性 / 輸出隔離 / wrapper script） | [Benchmark Playbook §踩坑記錄 Lessons Learned](internal/benchmark-playbook.md#踩坑記錄-lessons-learned) |
 | **回歸閘門 CI 機制**（Tier 1 / override label / sharding） | `.github/workflows/bench-gate-pr.yaml` |
 | **架構與 ADR 引用** | [架構與設計](architecture-and-design.md) · [ADR-200](adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) · [ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md) |
@@ -241,7 +241,7 @@ lang: zh
 | 穩態 reload（無變更）（§1） | `IncrementalLoad_NoChange` + mtime guard |
 | 單檔變更 reload（§1） | `IncrementalLoad_OneFileChanged` |
 | 目錄掃描（§1） | `ScanDirTree_*_Cold`（全讀＋hash＋tenant 宣告 parse）／`ScanDirTree_*_Warm`（mtime fast-path，stat-only） |
-| 端到端告警 fire（§2） | `make bench-e2e`（5-anchor harness，nightly `bench-record.yaml`） |
+| 端到端告警 fire（§2） | `make bench-e2e`（5-anchor harness，`bench-e2e-record.yaml`） |
 | Soak 漂移（§4） | `run_chaos_soak.py`（雙軌 GOGC=20 / GOGC=100） |
 | 自訂告警指標端錄製序列（§1.2） | `tests/dx/test_custom_alerts_promtool.py::test_metric_side_series_grow_with_declarations_not_emitters`（promtool） |
 | 回歸閘門 | `bench-gate-pr.yaml`（Tier 1） |

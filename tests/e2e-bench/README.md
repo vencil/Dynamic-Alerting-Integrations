@@ -4,7 +4,7 @@ Local-only harness measuring end-to-end alert latency through the full
 stack: tenant config write → exporter scan/reload → Prometheus scrape +
 evaluation → Alertmanager dispatch → webhook receiver. Implements the
 5-anchor measurement protocol from
-[`docs/internal/design/phase-b-e2e-harness.md`](../../docs/internal/design/phase-b-e2e-harness.md).
+[`docs/internal/archive/design/phase-b-e2e-harness.md`](../../docs/internal/archive/design/phase-b-e2e-harness.md).
 
 The harness produces per-run JSON with the 5-anchor breakdown; an
 aggregator (`aggregate.py`) computes P50/P95/P99 + bootstrap 95% CI
@@ -217,7 +217,7 @@ are not measurable in the strict sense.
 `gate_status` is `"pending"` in **per-run** output by design — the
 calibration verdict is computed by `aggregate.py` against the customer
 baseline, not per-run. The aggregate JSON's `gate_status` is the real
-verdict (`passed` / `failed` / `voided`); see
+verdict (`passed` / `failed` / `pending`); see
 [`aggregate.py::determine_gate_status`](aggregate.py) for the matrix.
 
 ## Components
@@ -249,7 +249,7 @@ one of three statuses to the aggregate output:
 |---|---|
 | `passed` | P95 within ±30% of customer baseline |
 | `failed` | P95 outside ±30% — investigate before merging |
-| `voided` | No customer baseline staged (no comparison done) |
+| `pending` | No comparison done: a synthetic fixture, or no synthetic baseline to compare with |
 
 Design rationale: §6.5 of the e2e-harness design doc. The ±30% envelope
 absorbs CI runner-noise without admitting genuine regressions.
@@ -283,13 +283,14 @@ There is no per-PR bench job by design (§8.1 cost rationale above).
 - **Receiver gets 0 posts**: Alertmanager → receiver route broken.
   Check `docker compose logs alertmanager` for webhook delivery errors;
   verify `http://localhost:9093/#/status` shows the receiver as healthy.
-- **`gate_status: voided`**: customer-anon fixture not staged. Either
-  stage one (see `fixture/customer-anon/README.md`) or accept voided
+- **`gate_status: pending`**: customer-anon fixture not staged, or no
+  synthetic baseline to compare with. Either
+  stage one (see `fixture/customer-anon/README.md`) or accept pending
   status for synthetic-only runs.
 
 ## Cross-refs
 
-- Design doc: [`docs/internal/design/phase-b-e2e-harness.md`](../../docs/internal/design/phase-b-e2e-harness.md)
-- Ops cookbook: [`docs/internal/benchmark-playbook.md`](../../docs/internal/benchmark-playbook.md) §e2e harness
+- Design doc: [`docs/internal/archive/design/phase-b-e2e-harness.md`](../../docs/internal/archive/design/phase-b-e2e-harness.md)
+- Ops cookbook: [`docs/internal/benchmark-playbook.md`](../../docs/internal/benchmark-playbook.md#端到端告警延遲) §端到端告警延遲
 - Aggregate logic: [`aggregate.py`](aggregate.py) (calibration gate matrix)
 - Driver: [`driver/driver.py`](driver/driver.py)

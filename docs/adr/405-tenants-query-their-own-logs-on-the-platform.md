@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-24
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 ---
 
 # ADR-405: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束
@@ -18,7 +18,7 @@ updated_at: 2026-12-22
 
 **決策摘要**：租戶在平台上就地查詢屬於自己的日誌，不拉回自家系統。隔離用日誌庫 VictoriaLogs 原生的租戶分區：每筆日誌寫入與查詢都帶 `(AccountID, ProjectID)` 兩個 header，查詢只看得到該分區。[ADR-404](./404-tenants-pull-their-own-metrics-back.md) 的 federation-gateway 多一個 `victorialogs` 模式，從驗過章的 JWT 取出數值 claim `account_id`，覆寫成 `AccountID` header。平台不自寫查詢端點，也不自寫 LogsQL（VictoriaLogs 的查詢語言）過濾。AccountID 由 tenant-api 單調配發、永不回收。日誌怎麼送進平台、怎麼蓋上可信的租戶身分，是另一份設計，本 ADR 以一份可驗證的契約約束它。
 
-目前開放的範圍是「平台**關於這個租戶**的營運日誌」，也就是它自己的 federation 查詢稽核紀錄。租戶自己工作負載的應用日誌延後（見〈後果與已知限制〉）。
+目前開放的範圍是「平台**關於這個租戶**的營運日誌」，也就是它自己的 federation 查詢稽核紀錄；把它複製到租戶分區的產生器還沒隨 tenant-api 發布，所以預設關閉（見〈後果與已知限制〉）。租戶自己工作負載的應用日誌延後（見〈後果與已知限制〉）。
 
 ## 狀態
 
@@ -120,7 +120,7 @@ handle:headers():replace("ProjectID", "0")
 | `not_projected` | `federation_audit` 列，`tenant_id` 空白或未投影 | 租戶已拿到日誌 token，conf.d 還沒開 `_log_projection: enable` |
 | `origin_rejected` | 列因來源 pod 不符 gateway 的 workload 名而被改判為 `suspicious_audit` | 偽造的列；或名稱前綴設錯，連真 gateway 也被擋，所有租戶分區都會變空 |
 
-範例（只有 `tenant-alpha → 1000` 被投影；`tenant-gamma` 在帳本有 1002 但沒開旗標。每一列對應 `helm/vector/tests/projection_tests.yaml` 一個 `stamp-miss:` 測試）：
+範例（只有 `tenant-alpha → 1000` 被投影；`tenant-gamma` 在帳本（tenant-api 記錄哪個租戶配到哪個 AccountID 的紀錄）有 1002 但沒開旗標。每一列對應 `helm/vector/tests/projection_tests.yaml` 一個 `stamp-miss:` 測試）：
 
 ```text
 {"tenant_id":"tenant-alpha","account_id":"1000","status":200,"upstream":"10.42.7.13:9428"}   → 進 AccountID 1000，不計
@@ -185,7 +185,7 @@ visible_map = {"tenant-beta":["status","path"]}
 
 - **誰產生**：一個獨立的產生器，在 Vector 的 release namespace 以單副本 Deployment（`<vector>-log-projection`，更新時先停舊的再起新的）執行 `tenant-api log-projection run`，定期（預設 30 秒）經 Kubernetes API 唯讀讀取帳本、可見度紀錄（tenant-api 的 state ConfigMap）與 conf.d。conf.d 可能切成多份以內容雜湊命名的 ConfigMap（[ADR-207](./207-configuration-split-into-immutable-configmaps.md)），所以產生器先讀 exporter 的索引 ConfigMap（`threshold-config-index`，列出 exporter 所掛的 ConfigMap 名字），再逐一讀清單上的 ConfigMap。帳本與可見度紀錄用 tenant-api 自己的解析函式，conf.d 用 threshold-exporter 的載入器，所以同一份輸入只有一種讀法。
 - **權限**：產生器有自己的 service account，只有三項：對 state ConfigMap 的 `get`（Vector chart 建的 Role）；對索引與它列出的那些名字的 `get`（threshold-exporter chart 建的 Role，因為名字只有掛載它們的那張 chart 寫得出來）；對自己 namespace 裡唯一一個輸出 ConfigMap（`<vector>-projection`）的 `get` 與 `update`。Vector DaemonSet 的 service account 不讀任何 ConfigMap。
-- **產生什麼**：chart 把 Vector 設定渲染成樣板，VRL 與路由條件全寫在樣板裡，租戶資料的位置是佔位符（租戶 → AccountID、租戶 → 自選欄位兩張對照表）。產生器只填資料、不寫邏輯；多一個租戶只多對照表裡的一項。
+- **產生什麼**：chart 把 Vector 設定渲染成樣板，VRL（Vector 的轉換語言）與路由條件全寫在樣板裡，租戶資料的位置是佔位符（租戶 → AccountID、租戶 → 自選欄位兩張對照表）。產生器只填資料、不寫邏輯；多一個租戶只多對照表裡的一項。
 - **寫到哪裡**：結果寫進輸出 ConfigMap 的 `vector.yaml`，同一次寫入一併更新 `accounts.json`（寫過的每一組租戶 → AccountID）與註記 `dynamic-alerting.io/log-projection-config-hash`。寫入對讀到的 resourceVersion 做 Update，也就是 compare-and-swap（先比對版本、相同才寫入）；結果與已存的相同就不寫。chart 渲染這個 ConfigMap 時不帶資料，`helm upgrade` 或 GitOps 同步不會蓋掉產生器寫的內容。
 - **怎麼生效**：每個 Vector Pod 把輸出 ConfigMap 整個掛成 `/etc/vector` 目錄（不用 subPath：以 subPath 掛的檔案不會隨 ConfigMap 更新），以 `--watch-config-method=poll` 每 `logProjection.watchPollIntervalSeconds`（預設 15 秒）檢查一次。一次變更的生效時間是產生器的間隔，加上 kubelet 同步 ConfigMap 的延遲（約一分鐘），再加上一次 poll 間隔。
 - **怎麼確認 Vector 載入了**：新設定無效時 Vector 拒絕載入、繼續跑舊設定，而且不輸出失敗計數，所以比對雜湊。產生器把整份設定 SHA-256 的前 16 個十六進位字元填進樣板的 `__DA_CONFIG_HASH__`；每個 Vector Pod 輸出 `vector_projection_config_info{config_hash}`（它正在跑的設定），產生器輸出 `da_log_projection_config_info{config_hash}`（ConfigMap 裡的設定）。某個 Pod 連續 10 分鐘沒有帶產生器那個雜湊的序列，`LogProjectionConfigNotLoaded` 告警。這個比對讀 Vector 的指標，所以 `logProjection.enabled` 需要 `metrics.enabled`，沒開時 chart 渲染失敗。
@@ -362,6 +362,7 @@ allocations:               allocations:
 - **租戶隔離依賴 Vector `http` sink 的分批行為。** 升級 Vector 時，`tests/shared/test_vector_tenant_sink_headers.py` 在 CI 以釘住的版本重跑，轉紅就不能升。
 - **租戶副本是盡力而為。** 共用 sink 的 buffer（`tenantProjectionBufferTotalEvents`，所有租戶合計，預設 10,000 筆）滿了就丟最新的列，不回壓 `0:0`；超過每租戶限流的列也丟。`0:0` 仍有完整的列。
 - **全新安裝時，Vector 要等產生器第一次寫入。** 輸出 ConfigMap 還沒有 `vector.yaml` 時，Vector 找不到設定而退出、重啟，直到產生器寫入。之後產生器起不來時，Vector 照舊跑最後一份設定，只是租戶分區不再跟著帳本與 conf.d 變動（`LogProjectionGeneratorStuck` 告警）。
+- **租戶副本目前還開不起來。** 產生器用的 `log-projection` 子指令還沒有隨任何 tenant-api 版本發布，所以 Vector chart 的 `logProjection.enabled` 預設關閉，也不給產生器映像的預設 tag；沒指定 tag 就開啟會 render 失敗。在那之前，租戶自己的分區裡沒有資料可查。
 - **產生器的 tenant-api 映像另釘版本。** 只有產生器或紀錄格式改了才需要升；帳本 schema 比它新、或可見度紀錄有它不認得的鍵時，它拒收並沿用上一份。
 - **只能選欄位，不能選日誌類別。** 平台目前只策展 `federation_audit` 一個類別，選類別等於「全部或不投影」。
 - **tenant-api 的可選清單是 chart 預設白名單的鏡像。** `components/tenant-api/internal/federation/logvis/logvis_test.go` 比對兩者。部署端若覆寫 `tenantProjectionKeepFields`：新增的欄位租戶選不到（沒選擇時仍看得到）；被移除的欄位即使在某租戶的選擇裡也不會被複製。
@@ -431,7 +432,7 @@ tenant-api 的 conf.d 只在開機時複製一次，之後的變更讀不到；�
 
 - [ADR-404](./404-tenants-pull-their-own-metrics-back.md)：租戶把指標拉回自家系統；本 ADR 沿用它的 gateway、token 與三層防護。
 - [ADR-401](./401-multi-cluster-deployment.md)：平台內部的多叢集 federation。
-- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)：tenant-api 的端點慣例。
+- [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)：簽發 token 的 tenant-api 是什麼、怎麼寫設定。
 - [ADR-406](./406-detecting-a-silently-undone-federation-token-revocation.md)：撤銷紀錄被竄改的偵測，同樣用 Vector 與 VictoriaLogs。
 - [ADR-207](./207-configuration-split-into-immutable-configmaps.md)：conf.d 切成多個不可變 ConfigMap。
 - [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)：帳本與可見度選擇所在的 state store：寫入一致性、RBAC、稽核、備份與還原。
