@@ -1,6 +1,6 @@
 package main
 
-// confd-split --custom-alert-rules (#5097, ADR-105): the tree's custom-alert
+// confd-split --custom-alert-rules (ADR-105): the tree's custom-alert
 // rules, compiled from the very walk the shards are cut from, in one more
 // file beside them. The exporter serves a threshold for every _custom_alerts
 // entry; an alert only fires once Prometheus loads the rule that reads it, so
