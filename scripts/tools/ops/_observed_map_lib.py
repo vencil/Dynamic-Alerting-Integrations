@@ -44,7 +44,7 @@ except ImportError:  # pragma: no cover - environments without pyyaml
     yaml = None  # type: ignore
 
 # A threshold reference: tenant:alert_threshold:<key> or
-# tenant_version:alert_threshold:<key> (ADR-024 version-aware packs), matched
+# tenant_version:alert_threshold:<key> (ADR-102 version-aware packs), matched
 # against a whole metric NAME the tree reads (never against the expr text).
 THRESHOLD_RE = re.compile(r"tenant(?:_version)?:alert_threshold:([A-Za-z0-9_]+)")
 # An observed recording rule: tenant:NAME:AGG or tenant_version:NAME:AGG.
@@ -214,7 +214,7 @@ def scope_of(series: str) -> str:
 
     The prefix IS the topology: ``tenant:X:agg`` is aggregated per tenant
     (``by(tenant, da_cluster)`` — per cluster where the series carry that
-    label, ADR-004); ``tenant_version:X:agg`` adds ``version`` (ADR-024). Derived, never
+    label, ADR-004); ``tenant_version:X:agg`` adds ``version`` (ADR-102). Derived, never
     hand-set; the drift-guard cross-checks scope == observed_series prefix.
     """
     return series.split(":", 1)[0] if ":" in series else "?"
@@ -460,13 +460,13 @@ DEFAULT_RULE_PACKS_DIR = _find_rule_packs_dir()
 
 # Keys deliberately NOT in the observed-map: their threshold comparison lives in
 # a recording rule (`:core`), not a `- alert:`, so the alert-based extractor
-# cannot reach them. Version-aware (ADR-024) recommendation — extraction AND
+# cannot reach them. Version-aware (ADR-102) recommendation — extraction AND
 # per-version logic — is tracked as #916. The drift-guard treats these as
 # INFO (known-deferred), NOT an error, so this bugfix can merge.
 KNOWN_DEFERRED: dict[str, str] = {
-    "container_cpu": "version-aware (ADR-024) — recording-rule sourced, #916",
-    "container_cpu_throttle": "version-aware (ADR-024) — recording-rule sourced, #916/#944",
-    "container_memory": "version-aware (ADR-024) — recording-rule sourced, #916",
+    "container_cpu": "version-aware (ADR-102) — recording-rule sourced, #916",
+    "container_cpu_throttle": "version-aware (ADR-102) — recording-rule sourced, #916/#944",
+    "container_memory": "version-aware (ADR-102) — recording-rule sourced, #916",
 }
 
 

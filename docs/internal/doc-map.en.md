@@ -33,8 +33,8 @@ lang: en
 | `docs/adr/026-node-maintenance-liveness-suppression.md` (.en.md) | Platform Engineers, SREs | ADR-026: Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint |
 | `docs/adr/027-tenant-api-caller-identity.md` (.en.md) | Platform Engineers, contributors | ADR-027: tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network |
 | `docs/adr/028-federation-revocation-tamper-evidence.md` (.en.md) | Platform Engineers, Security & Compliance, SREs | ADR-028: Detecting a Silently Undone Federation Token Revocation — Reconciling Against an Out-of-Cluster Log |
-| `docs/adr/029-custom-alert-cross-tenant-query-scoping.md` | Platform Engineers, Security & Compliance, SREs | ADR-029: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後 |
-| `docs/adr/030-decision-layer-migration-validation.md` | Platform Engineers, contributors | ADR-030: 告警遷移驗證：注入人造故障，量新規則接住多少 |
+| `docs/adr/029-custom-alert-cross-tenant-query-scoping.md` (.en.md) | Platform Engineers, Security & Compliance, SREs | ADR-029: Cross-tenant query isolation for tenant custom alerts: neutralized at the compile-time boundary, evaluation-time ruler isolation deferred |
+| `docs/adr/030-decision-layer-migration-validation.md` (.en.md) | Platform Engineers, contributors | ADR-030: Fault-injection validation of alert rules: for migrations, and as the regression measurement of the shipped rule packs |
 | `docs/adr/032-paired-interleaved-bench-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-032: Nightly performance monitoring uses paired interleaved measurement instead of a sliding cross-night anchor |
 | `docs/adr/035-tenant-id-single-source.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-035: Single Source for the Legal Tenant-ID Character Set |
 | `docs/adr/036-single-parser-effective-config.md` (.en.md) | Platform Engineers, SREs, contributors | ADR-036: conf.d Is Parsed Once — Go Reads the YAML, the Generator Judges Routing and Policy |

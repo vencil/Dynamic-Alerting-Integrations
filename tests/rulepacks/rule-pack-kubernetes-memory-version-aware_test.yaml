@@ -1,4 +1,4 @@
-# promtool unit test — ADR-024 version-aware threshold, MEMORY (kubernetes pilot).
+# promtool unit test — ADR-102 version-aware threshold, MEMORY (kubernetes pilot).
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-memory-version-aware_test.yaml
 #
 # Mirrors the CPU version-aware test for the memory metric (the memory-mirror
