@@ -169,7 +169,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: warning
           maintenance: mute
@@ -197,7 +197,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: critical
           maintenance: mute
@@ -283,7 +283,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: warning
           maintenance: mute
@@ -311,7 +311,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: critical
           maintenance: mute
@@ -338,7 +338,7 @@ groups:
           )
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 30s
+        for: 2m
         labels:
           severity: warning
           maintenance: mute

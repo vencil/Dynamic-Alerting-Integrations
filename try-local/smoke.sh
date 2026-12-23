@@ -63,15 +63,16 @@ PROBE_PORT="${EXPOSE_API_PROBE_PORT:-8083}"
 PORTAL_PORT="${EXPOSE_PORTAL_PORT:-8081}"
 GRAFANA_PORT="${EXPOSE_GRAFANA_PORT:-3000}"
 # Headroom: the mariadb pack's recording rules run at interval:15s, then the
-# alert is for:30s — plus scrape/eval slack and slow CI runners.
-ALERT_TIMEOUT="${SMOKE_ALERT_TIMEOUT:-120}"
+# alert waits its `for` (2m, the floor of a threshold alert) — plus scrape/eval
+# slack and slow CI runners.
+ALERT_TIMEOUT="${SMOKE_ALERT_TIMEOUT:-300}"
 
 fail() { echo "SMOKE FAIL: $*" >&2; exit 1; }
 
 command -v jq >/dev/null 2>&1 || fail "jq not found (required); install jq and retry"
 
-# 1. Poll for a firing critical alert. The headline rule has for:30s on top of
-#    a 15s recording-rule interval, so allow generous slack (default 120s).
+# 1. Poll for a firing critical alert. The headline rule waits its `for` on top
+#    of a recording-rule interval, so allow generous slack (default 300s).
 echo "[smoke] polling for a firing critical alert (<=${ALERT_TIMEOUT}s)..."
 deadline=$(( $(date +%s) + ALERT_TIMEOUT ))
 while :; do

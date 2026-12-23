@@ -564,7 +564,7 @@ tests:
               tier: ""
         # db-c/db-e (maintenance, with / without metadata) and db-d (below threshold) produce NO alert.
 
-      # ── DB2HighDeadlockRate (for: 1m, increase over 5m — see the cold-start note on
+      # ── DB2HighDeadlockRate (for: 2m, increase over 5m — see the cold-start note on
       #    the input series; at 45s only 3 deadlocks have been counted on either engine) ──
       - eval_time: 45s
         alertname: DB2HighDeadlockRate
@@ -1188,8 +1188,8 @@ tests:
   # ── DB2HighDeadlockRate on WARM series (#1320): the window is fully covered
   #    before anything happens, so the two engines read the same samples.
   #    db-p: 8 deadlocks between 6m15s and 8m, then quiet. The count passes 5 at
-  #    7m15s–7m30s; at 7m45s the expr is true and the alert still pending
-  #    (for: 1m — a `for:` of 0 fires here), at 9m it fires (a `for:` of 2m does
+  #    7m15s–7m30s; at 9m the expr is true and the alert still pending
+  #    (for: 2m — a `for:` of 1m fires here), at 10m it fires (a `for:` of 3m does
   #    not yet) with the 8 it counted.
   #    db-q: the database is deactivated mid-burst and its counter restarts
   #    (403 → 0): 3 deadlocks before, 4 after. increase() counts 7; a rule
@@ -1209,10 +1209,10 @@ tests:
       - series: 'user_threshold{tenant="db-q", component="db2", metric="deadlocks_per_5m", severity="warning"}'
         values: '5x48'
     alert_rule_test:
-      - eval_time: 7m45s
+      - eval_time: 9m
         alertname: DB2HighDeadlockRate
         exp_alerts: []
-      - eval_time: 9m
+      - eval_time: 10m
         alertname: DB2HighDeadlockRate
         exp_alerts:
           - exp_labels:

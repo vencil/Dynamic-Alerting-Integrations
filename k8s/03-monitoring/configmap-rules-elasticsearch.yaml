@@ -53,7 +53,7 @@ data:
     , severity=\"critical\"})\n"
   elasticsearch-alert.yml: "groups:\n- name: elasticsearch-alerts\n  rules:\n  - alert:\
     \ ElasticsearchClusterRed\n    expr: 'tenant:es_cluster_health:status == 2\n\n\
-    \      '\n    for: 30s\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \      '\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ page\n      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: Cluster health is RED — data loss or unavailability possible\n\
     \      description_zh: 叢集健康狀態為 RED — 可能造成資料遺失或無法使用\n      owner: '{{ with query\

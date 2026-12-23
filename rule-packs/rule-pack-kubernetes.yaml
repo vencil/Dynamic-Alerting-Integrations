@@ -1123,7 +1123,7 @@ groups:
           rule_pack_kubernetes:pod_container_high_cpu_warning:core
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 60s
+        for: 2m
         labels:
           severity: warning
           maintenance: mute
@@ -1159,7 +1159,7 @@ groups:
           rule_pack_kubernetes:pod_container_high_cpu_critical:core
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 60s
+        for: 2m
         labels:
           severity: critical
           maintenance: mute
@@ -1186,7 +1186,7 @@ groups:
           rule_pack_kubernetes:pod_container_high_memory_warning:core
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 60s
+        for: 2m
         labels:
           severity: warning
           maintenance: mute
@@ -1211,7 +1211,7 @@ groups:
           rule_pack_kubernetes:pod_container_high_memory_critical:core
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
-        for: 60s
+        for: 2m
         labels:
           severity: critical
           maintenance: mute
@@ -1235,8 +1235,8 @@ groups:
       # remediation (raise the container's cpu limit / spread the burst), hence a
       # SEPARATE alert + threshold key instead of folding into the usage pipeline
       # (max(usage%, throttle%) against one threshold cannot serve two scales — #944
-      # ledger). `for: 15m` deliberately differs from the family's 60s: the ratio is a
-      # 5m-memory signal (any burst elevates it for a full window, a 60s debounce is
+      # ledger). `for: 15m` deliberately differs from the family's 2m: the ratio is a
+      # 5m-memory signal (any burst elevates it for a full window, a 2m debounce is
       # decorative) — 15m ≈ kubernetes-mixin CPUThrottlingHigh, requiring the choking
       # to persist across windows. $value = % of ACTIVE 100ms CFS periods throttled
       # (duty-cycle invariant; NOT % of CPU time lost).
@@ -1297,7 +1297,7 @@ groups:
       # this one is the POST-HOC ground truth that the kernel already killed something.
       # A single OOM kill is warning-worthy on its own: the tenant lost in-flight work and
       # the pod may not even look unhealthy afterwards.
-      # `for: 30s` matches the pod-state alerts (ContainerCrashLoop), not the 60s/15m
+      # `for: 30s` matches the pod-state alerts (ContainerCrashLoop), not the 2m/15m
       # utilisation tiers: the 1h increase() window IS the debounce here (a discrete past
       # event, already smoothed), so `for:` only needs to survive one eval cycle — a longer
       # value would purely delay paging on something that has already happened.

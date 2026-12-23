@@ -129,8 +129,8 @@ tests:
         exp_alerts:
           - exp_labels: {alert_source: tenant, severity: critical, maintenance: page, tenant: t1, job: tenant-exporters}
             exp_annotations:
-              description: "pg_up=0 for 15s on "
-              description_zh: "pg_up=0，持續 15 秒，實例："
+              description: "pg_up=0 on "
+              description_zh: "pg_up=0，實例："
               summary: "PostgreSQL instance  is DOWN"
               summary_zh: "PostgreSQL 實例  已關閉"
               runbook_url: ""

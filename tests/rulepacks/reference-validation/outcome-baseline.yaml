@@ -59,12 +59,12 @@ libraries:
     - {fault_class: long-txn-log-fill, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 5430, runs: 1, longest: 14970}}, status: hit}
     - {fault_class: long-txn-log-fill, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 5550, runs: 1, longest: 15030}}, status: hit}
     - {fault_class: long-txn-log-fill, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighLogUsage: {first: 5460, runs: 2, longest: 2190}}}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 510, runs: 1, longest: 1260}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 510, runs: 1, longest: 1260}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 510, runs: 1, longest: 1260}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 510, runs: 1, longest: 1260}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 510, runs: 1, longest: 1260}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighDeadlockRate: {first: 510, runs: 1, longest: 1260}}}
     - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
     - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
     - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
@@ -92,12 +92,12 @@ libraries:
     - {fault_class: database-down, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 1170}}, status: hit}
     - {fault_class: database-down, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 1170}}, status: hit}
     - {fault_class: database-down, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 90}}}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 300, runs: 1, longest: 2280}}, status: hit}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 270, runs: 1, longest: 2310}}, status: fn, fn_reason: fired_outside_window}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 300, runs: 1, longest: 2280}}, status: hit}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 300, runs: 1, longest: 2340}}, status: hit}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 330, runs: 1, longest: 2280}}, status: hit}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighDeadlockRate: {first: 300, runs: 1, longest: 2280}}}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 360, runs: 1, longest: 2220}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 330, runs: 1, longest: 2250}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 360, runs: 1, longest: 2220}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 360, runs: 1, longest: 2280}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 390, runs: 1, longest: 2220}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighDeadlockRate: {first: 360, runs: 1, longest: 2220}}}
     - {fault_class: lock-wait-burst, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
     - {fault_class: lock-wait-burst, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
     - {fault_class: lock-wait-burst, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
@@ -131,18 +131,18 @@ libraries:
     - {fault_class: cadvisor-scrape-stale, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: cadvisor-scrape-stale, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: cadvisor-scrape-stale, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerHighCPU: {first: 660, runs: 1, longest: 150}}}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1590, runs: 1, longest: 3270}}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1590, runs: 1, longest: 3270}}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1620, runs: 1, longest: 3240}}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1620, runs: 1, longest: 3240}}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1590, runs: 1, longest: 3270}}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerHighMemory: {first: 1590, runs: 1, longest: 3360}}}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 690, runs: 1, longest: 3450}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 690, runs: 1, longest: 3450}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 690, runs: 1, longest: 3450}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 690, runs: 1, longest: 3450}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 690, runs: 1, longest: 3450}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerHighCPU: {first: 720, runs: 1, longest: 90}}}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1650, runs: 1, longest: 3210}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1650, runs: 1, longest: 3210}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1680, runs: 1, longest: 3180}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1680, runs: 1, longest: 3180}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1650, runs: 1, longest: 3210}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerHighMemory: {first: 1650, runs: 2, longest: 300}}}
     - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}, status: hit}
     - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}, status: hit}
     - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}, status: hit}
@@ -387,9 +387,6 @@ known_false_negatives:
 - library: db2-reference-n2.yaml
   fault_class: exporter-staleness-connection-leak
   reason: db2_connections_current 從 60 爬到 145 途中斷尾（agent 停止回報），145 仍低於 DB2HighConnections 的 200；候選規則沒有一條看這個序列消失——DB2DatabaseDown 讀的是 query_timestamp，本簽章沒有注入。出貨規則同樣看不到這種斷尾。
-- library: db2-reference.yaml
-  fault_class: deadlock-storm
-  reason: 簽章的基線速率 0.02/s 在 5m 內累積約 6，已超過 DB2HighDeadlockRate 的門檻 5：告警在 5m 歷史湊齊後就因基線開火，不是因故障。fan-out f01 的雜訊讓它比故障窗起點（300s）早 30s 開火，評分記為窗外。是門檻相對這份基線過低，不是 harness 誤差。
 - library: k8s-linux-reference.yaml
   fault_class: cadvisor-scrape-stale
   reason: kubelet／cAdvisor 死亡後容器序列只是消失；偵測它的 ContainerMetricsMissing 要以 kube_pod_container_status_running 為見證者對照，本簽章只注入容器序列，候選檔因此不收這條（divergence-ledger.yaml absent_from_candidate，#1177）。出貨規則由 rule-pack-kubernetes-metric-sources_test.yaml 對真規則測。

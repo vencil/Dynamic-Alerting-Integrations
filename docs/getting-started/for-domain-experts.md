@@ -73,7 +73,7 @@ threshold-exporter 發射租戶閾值時，會在 key 的第一個 `_` 拆開：
     )
     unless on(tenant)
     (user_state_filter{filter="maintenance"} == 1)
-  for: 30s
+  for: 2m
   labels:
     severity: warning
     maintenance: mute

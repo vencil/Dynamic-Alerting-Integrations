@@ -37,4 +37,4 @@ echo "[push-metrics] pushing synthetic metrics for ${SEED_TENANT} (threads_conne
 curl -sf --retry 10 --retry-delay 2 --retry-connrefused \
   --data-binary @/tmp/seed-metrics.prom \
   "${PUSHGATEWAY_URL}/metrics/job/tenant-exporters"
-echo "[push-metrics] done — MariaDBHighConnectionsCritical should fire within ~30s (rule for:30s)"
+echo "[push-metrics] done — MariaDBHighConnectionsCritical should fire within ~3 minutes"
