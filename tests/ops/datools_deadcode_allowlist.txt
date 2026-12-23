@@ -68,6 +68,7 @@ scripts/tools/_lib_consumer_read.py function configmap_rules_object_name
 scripts/tools/_lib_consumer_read.py function kubernetes_text_documents_each
 scripts/tools/_lib_consumer_read.py function promql_selectors
 scripts/tools/_lib_consumer_read.py function rule_pack_stats
+scripts/tools/_lib_consumer_read.py function tenant_rule_pack_files
 scripts/tools/_lib_engine.py method describe
 scripts/tools/_lib_exitcodes.py function get_caller_error_code
 scripts/tools/_lib_exitcodes.py function get_crash_exit_code
