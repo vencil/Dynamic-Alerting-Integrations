@@ -61,7 +61,8 @@ const (
 	// file, or da-guard confd-split refuses it.
 	ReasonRenderConfig = "render_config"
 	// ReasonUnshippable: the tree cannot ship as ConfigMap shards
-	// (da-guard confd-split exit 1, e.g. one file over 512 KiB).
+	// (da-guard confd-split exit 1, e.g. one file over 512 KiB, or custom-alert rules
+	// over what one ConfigMap holds).
 	ReasonUnshippable = "unshippable"
 )
 

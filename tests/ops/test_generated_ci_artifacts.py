@@ -4360,6 +4360,11 @@ _GH_READ_RENDER: list[str] = [
     'echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard has no confd-split --render-config, so it cannot read da-render.yaml (issue 4570). Pin a da-tools release that includes issue 4570 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."',
     'exit 1',
     'fi',
+    # #5097: the image reads the file but not its custom_alert_rules.
+    'if [ "$rc" -eq 2 ] && grep -q -F -- \'unknown key "custom_alert_rules"\' "$err"; then',
+    'echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard does not know custom_alert_rules, which da-render.yaml sets (issue 5097). Pin a da-tools release that includes issue 5097 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."',
+    'exit 1',
+    'fi',
     '[ "$rc" -eq 0 ] || exit "$rc"',
     'rendered=$(docker run --rm --user "$(id -u):$(id -g)" -v "${{ github.workspace }}:/src:ro" -w /src ${{ env.DA_TOOLS_IMAGE }} guard confd-split --render-config "da-render.yaml" --print out_dir) || exit 1',
     # A leftover MONITORING_NS naming another namespace is refused by name.
@@ -4398,6 +4403,18 @@ _GL_REQUIRE_RENDER_NS: list[str] = [
     *_GL_REQUIRE_RENDER[2:],
 ]
 
+
+
+def _rules_flag_too_old(prefix: str, tail: str = "") -> list[str]:
+    """#5097: the answer to an image without --custom-alert-rules (helm legs)."""
+    return [
+        'if [ "$rc" -eq 2 ] && grep -q -F -- "flag provided but not defined: -custom-alert-rules" "$err"; then',
+        f'echo "{prefix}DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split --custom-alert-rules, so the rules of the custom alerts in CONFIG_DIR would not ship (issue 5097). Pin a da-tools release that includes issue 5097 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."{tail}',
+        'exit 1',
+        'fi',
+    ]
+
+
 _EXPECTED_GH_APPLY: dict[str, list[str]] = {
     "kustomize": [
         # #4477 (ADR-207): the committed shards (the prod overlay), then the
@@ -4418,16 +4435,17 @@ _EXPECTED_GH_APPLY: dict[str, list[str]] = {
         'mkdir -p ".build/threshold-config"',
         'err="$(mktemp)"',
         'rc=0',
-        'docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" -v "${{ github.workspace }}/.build/threshold-config:/data/out" ${{ env.DA_TOOLS_IMAGE }} guard confd-split --config-dir /data/conf.d --out-dir /data/out --namespace ${{ env.MONITORING_NS }} 2>"$err" || rc=$?',
+        'docker run --rm --user "$(id -u):$(id -g)" -e DA_LANG=en -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" -v "${{ github.workspace }}/.build/threshold-config:/data/out" ${{ env.DA_TOOLS_IMAGE }} guard confd-split --config-dir /data/conf.d --out-dir /data/out --namespace ${{ env.MONITORING_NS }} --custom-alert-rules configmap 2>"$err" || rc=$?',
         'cat "$err" >&2',
         'if [ "$rc" -eq 2 ] && grep -q -F -- "unknown guard subcommand \'confd-split\'" "$err"; then',
         'echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."',
         'exit 1',
         'fi',
+        *_rules_flag_too_old("::error::"),
         'exit "$rc"',
         *_GH_CHART_PROBE,
-        'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"',
-        'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"',
+        'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml" -f ".build/threshold-config/custom-alert-rules.yaml"',
+        'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml" -f ".build/threshold-config/custom-alert-rules.yaml"',
         f'helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION} -f "environments/prod/values.yaml" -f ".build/threshold-config/values.yaml" -n ${{{{ env.MONITORING_NS }}}} --wait --timeout 5m',
     ],
 }
@@ -4456,7 +4474,7 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
         "split-config": [
             'err="$(mktemp)"',
             'set +e',
-            'DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir ".build/threshold-config" --namespace "$MONITORING_NS" 2>"$err"',
+            'DA_LANG=en da-tools guard confd-split --config-dir "$CONFIG_DIR" --out-dir ".build/threshold-config" --namespace "$MONITORING_NS" --custom-alert-rules configmap 2>"$err"',
             'rc=$?',
             'set -e',
             'cat "$err" >&2',
@@ -4464,11 +4482,12 @@ _EXPECTED_GL_APPLY: dict[str, dict[str, list[str]]] = {
             'echo "ERROR: DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image." >&2',
             'exit 1',
             'fi',
+            *_rules_flag_too_old("ERROR: ", " >&2"),
             'exit "$rc"',
         ],
         "apply-shards": [
-            'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"',
-            'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"',
+            'kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml" -f ".build/threshold-config/custom-alert-rules.yaml"',
+            'kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml" -f ".build/threshold-config/custom-alert-rules.yaml"',
         ],
         # #4570: the chart probe runs before `apply-shards`, in its own job.
         "check-chart": [

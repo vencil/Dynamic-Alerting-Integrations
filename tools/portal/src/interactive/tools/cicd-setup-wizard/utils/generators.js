@@ -224,6 +224,7 @@ function cicdGeneratedPaths(config) {
     paths.push('kustomize/base/README.md');
     // #4477 (ADR-207): conf.d's split, committed (`da-tools guard confd-split`).
     paths.push('kustomize/base/rendered/configmaps.yaml');
+    paths.push('kustomize/base/rendered/custom-alert-rules.yaml');
     paths.push('kustomize/base/rendered/values.yaml');
     paths.push('kustomize/overlays/dev/kustomization.yaml');
     paths.push('kustomize/overlays/prod/kustomization.yaml');
@@ -391,6 +392,10 @@ const _CICD_APPLY_BLOCKS = {
             echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard has no confd-split --render-config, so it cannot read da-render.yaml (issue 4570). Pin a da-tools release that includes issue 4570 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
             exit 1
           fi
+          if [ "$rc" -eq 2 ] && grep -q -F -- 'unknown key "custom_alert_rules"' "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard does not know custom_alert_rules, which da-render.yaml sets (issue 5097). Pin a da-tools release that includes issue 5097 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+            exit 1
+          fi
           [ "$rc" -eq 0 ] || exit "$rc"
           rendered=$(docker run --rm --user "$(id -u):$(id -g)" \\
             -v "\${{ github.workspace }}:/src:ro" -w /src \\
@@ -444,7 +449,9 @@ ${_cicdGhSetupHelmAndProbe('DA_RENDER_NAMESPACE')}      - name: Apply the shards
 `,
     steps: `      # issue 4477 (ADR-207): CONFIG_DIR is what deploys. da-guard splits it into
       # immutable ConfigMap shards plus a values file naming them; the
-      # chart mounts exactly the names that file lists.
+      # chart mounts exactly the names that file lists. issue 5097: it also
+      # compiles CONFIG_DIR's _custom_alerts into the rules ConfigMap your
+      # Prometheus mounts (prometheus-rules-custom-alerts).
       - name: Split conf.d into ConfigMap shards
         run: |
           mkdir -p ".build/threshold-config"
@@ -459,10 +466,15 @@ ${_cicdGhSetupHelmAndProbe('DA_RENDER_NAMESPACE')}      - name: Apply the shards
             -v "\${{ github.workspace }}/.build/threshold-config:/data/out" \\
             \${{ env.DA_TOOLS_IMAGE }} \\
             guard confd-split --config-dir /data/conf.d --out-dir /data/out \\
-            --namespace \${{ env.MONITORING_NS }} 2>"$err" || rc=$?
+            --namespace \${{ env.MONITORING_NS }} \\
+            --custom-alert-rules configmap 2>"$err" || rc=$?
           cat "$err" >&2
           if [ "$rc" -eq 2 ] && grep -q -F -- "unknown guard subcommand 'confd-split'" "$err"; then
             echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+            exit 1
+          fi
+          if [ "$rc" -eq 2 ] && grep -q -F -- "flag provided but not defined: -custom-alert-rules" "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split --custom-alert-rules, so the rules of the custom alerts in CONFIG_DIR would not ship (issue 5097). Pin a da-tools release that includes issue 5097 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
             exit 1
           fi
           exit "$rc"
@@ -470,8 +482,8 @@ ${_cicdGhSetupHelmAndProbe('MONITORING_NS')}      - name: Apply the shards (dry-
         run: |
           # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
           # client-side apply can copy into its annotation.
-          kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml"
-          kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml"
+          kubectl apply --server-side --force-conflicts --dry-run=server -f ".build/threshold-config/configmaps.yaml" -f ".build/threshold-config/custom-alert-rules.yaml"
+          kubectl apply --server-side --force-conflicts -f ".build/threshold-config/configmaps.yaml" -f ".build/threshold-config/custom-alert-rules.yaml"
       - name: Helm upgrade threshold-exporter
         run: |
           # The second -f lists the shards just applied
@@ -571,6 +583,10 @@ function cicdGenerateGitHubActionsPreview(config) {
             echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard has no confd-split --render-config, so it cannot read da-render.yaml (issue 4570). Pin a da-tools release that includes issue 4570 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
             exit 1
           fi
+          if [ "$rc" -eq 2 ] && grep -q -F -- 'unknown key "custom_alert_rules"' "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this repository: its da-guard does not know custom_alert_rules, which da-render.yaml sets (issue 5097). Pin a da-tools release that includes issue 5097 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+            exit 1
+          fi
           [ "$rc" -eq 0 ] || exit "$rc"
           # --user again: $copy is 0700, the runner's.
           rendered=$(docker run --rm --user "$(id -u):$(id -g)" -v "$copy:/src:ro" -w /src \\
@@ -612,10 +628,14 @@ function cicdGenerateGitHubActionsPreview(config) {
             -v "\${{ github.workspace }}/\${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\
             -v "$out:/data/out" \\
             \${{ env.DA_TOOLS_IMAGE }} \\
-            guard confd-split --config-dir /data/conf.d --out-dir /data/out 2>"$err" || rc=$?
+            guard confd-split --config-dir /data/conf.d --out-dir /data/out --custom-alert-rules configmap 2>"$err" || rc=$?
           cat "$err" >&2
           if [ "$rc" -eq 2 ] && grep -q -F -- "unknown guard subcommand 'confd-split'" "$err"; then
             echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split, so it cannot turn CONFIG_DIR into the ConfigMaps the chart mounts (issue 4477). Pin a da-tools release that includes issue 4477 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
+            exit 1
+          fi
+          if [ "$rc" -eq 2 ] && grep -q -F -- "flag provided but not defined: -custom-alert-rules" "$err"; then
+            echo "::error::DA_TOOLS_IMAGE ($DA_TOOLS_IMAGE) is too old for this deploy: its da-guard has no confd-split --custom-alert-rules, so the rules of the custom alerts in CONFIG_DIR would not ship (issue 5097). Pin a da-tools release that includes issue 5097 in DA_TOOLS_IMAGE, or re-run da-tools init with the same da-tools version as the image."
             exit 1
           fi
           exit "$rc"` : '';

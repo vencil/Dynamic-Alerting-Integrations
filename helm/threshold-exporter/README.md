@@ -16,11 +16,12 @@ chart 不從 values 產生 conf.d：閾值、維度、state filter 與租戶都�
 
 ```bash
 # 1. 把 conf.d 組裝成切片（--out-dir 不能放在 conf.d 裡面）
-da-tools guard confd-split --config-dir ./conf.d --out-dir ./shards
+da-tools guard confd-split --config-dir ./conf.d --out-dir ./shards --custom-alert-rules configmap
 
 # 2. 先套用切片（server-side），再安裝並帶上切片清單
 kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
-kubectl apply --server-side -n monitoring -f ./shards/configmaps.yaml
+# custom-alert-rules.yaml 是自訂告警的 Prometheus 規則，你的 Prometheus 要掛載它
+kubectl apply --server-side -n monitoring -f ./shards/configmaps.yaml -f ./shards/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter \
   -n monitoring \

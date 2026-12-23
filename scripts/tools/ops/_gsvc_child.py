@@ -906,7 +906,9 @@ def render(job: ChildJob, tree_dir: str) -> dict:
         return {"outcome": "render_config",
                 "detail": f"{rel}: the split's directory is not beside conf.d"}
     try:
-        _lib_parse_tree.confd_split_render(confd, config)
+        said = " ".join(_lib_parse_tree.confd_split_render(confd, config))
+        if said:  # e.g. a custom alert with no rule: the service's log only
+            print(f"generator-service: split: {said[:RENDER_DETAIL_CHARS]}", file=sys.stderr)
     except _lib_parse_tree.InputRefused as exc:
         return {"outcome": "unshippable", "detail": _detail(exc.reasons or exc)}
     except _lib_parse_tree.TreeRefused as exc:

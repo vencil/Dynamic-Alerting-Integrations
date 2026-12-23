@@ -21,6 +21,7 @@ from _init_layout import (  # noqa: E402
     _offset_path,
 )
 from _init_ci_common import (  # noqa: E402
+    RULES_CONFIGMAP,
     _POLICY_DOCS_URL, _POLICY_VAR, _chart_probe_lines, _ci_trigger_files,
     _ci_trigger_paths_block, _ci_trigger_trees, _monitoring_ns_entry,
     _render_config_too_old_lines, _render_copy_lines,
@@ -63,13 +64,14 @@ def _github_policy_prelude(indent: str) -> str:
     return '\n'.join(indent + line for line in lines)
 
 
-def _github_split_too_old_lines(indent: str) -> str:
+def _github_split_too_old_lines(indent: str, *, rules: bool) -> str:
     """`_split_too_old_lines` for a GitHub `run:` body, every line at *indent*
     (the first included: the caller's placeholder sits at the margin)."""
-    return '\n'.join(indent + line for line in _split_too_old_lines('::error::'))
+    return '\n'.join(indent + line for line in _split_too_old_lines('::error::', rules=rules))
 
 
-def _github_split_check_step(deploy_method: str, indent: str, render_config: str = '') -> str:
+def _github_split_check_step(deploy_method: str, indent: str, render_config: str = '',
+                             *, rules: str = RULES_CONFIGMAP) -> str:
     """#4570: the validate job's step that runs `confd-split` on CONFIG_DIR
     into a throwaway directory, or '' for a deploy that ships no shards.
 
@@ -125,6 +127,7 @@ def _github_split_check_step(deploy_method: str, indent: str, render_config: str
         return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
     if deploy_method != 'helm':
         return ''
+    ships_rules = rules == RULES_CONFIGMAP
     lines = [
         '',
         '- name: Refuse a conf.d the apply stage cannot split into ConfigMaps',
@@ -141,9 +144,10 @@ def _github_split_check_step(deploy_method: str, indent: str, render_config: str
         '      -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" \\',
         '      -v "$out:/data/out" \\',
         '      ${{ env.DA_TOOLS_IMAGE }} \\',
-        '      guard confd-split --config-dir /data/conf.d --out-dir /data/out 2>"$err" || rc=$?',
+        '      guard confd-split --config-dir /data/conf.d --out-dir /data/out'
+        + (' --custom-alert-rules configmap' if ships_rules else '') + ' 2>"$err" || rc=$?',
         '    cat "$err" >&2',
-        *('    ' + line for line in _split_too_old_lines('::error::')),
+        *('    ' + line for line in _split_too_old_lines('::error::', rules=ships_rules)),
         '    exit "$rc"',
     ]
     return '\n' + '\n'.join((indent + line) if line else '' for line in lines)
@@ -183,6 +187,7 @@ def _github_read_render_step(indent: str, render_config: str) -> str:
 
 def _build_github_apply_stage(
     deploy_method: str, namespace: str, offset: str = '',
+    *, rules: str = RULES_CONFIGMAP,
 ) -> str:
     """Build GitHub Actions apply stage, as a COLUMN-0 block.
 
@@ -209,6 +214,7 @@ def _build_github_apply_stage(
     Enforced by the reachability assertion in
     tests/ops/test_generated_ci_artifacts.py.
     """
+    ships_rules = rules == RULES_CONFIGMAP
     if deploy_method == 'kustomize':
         return textwrap.dedent("""\
 
@@ -324,7 +330,7 @@ def _build_github_apply_stage(
           - uses: actions/checkout@v6
           # issue 4477 (ADR-207): CONFIG_DIR is what deploys. da-guard splits it into
           # immutable ConfigMap shards plus a values file naming them; the
-          # chart mounts exactly the names that file lists.
+          # chart mounts exactly the names that file lists.{rules_note}
           - name: Split conf.d into ConfigMap shards
             run: |
               mkdir -p "{shard_out}"
@@ -339,7 +345,7 @@ def _build_github_apply_stage(
                 -v "${{{{ github.workspace }}}}/{shard_out}:/data/out" \\
                 ${{{{ env.DA_TOOLS_IMAGE }}}} \\
                 guard confd-split --config-dir /data/conf.d --out-dir /data/out \\
-                --namespace ${{{{ env.MONITORING_NS }}}} 2>"$err" || rc=$?
+                --namespace ${{{{ env.MONITORING_NS }}}}{rules_flag} 2>"$err" || rc=$?
               cat "$err" >&2
       {too_old}
               exit "$rc"
@@ -355,8 +361,8 @@ def _build_github_apply_stage(
             run: |
               # Server-side: the shards carry up to 512 KiB, past the 256 KiB a
               # client-side apply can copy into its annotation.
-              kubectl apply --server-side --force-conflicts --dry-run=server -f "{shard_out}/configmaps.yaml"
-              kubectl apply --server-side --force-conflicts -f "{shard_out}/configmaps.yaml"
+              kubectl apply --server-side --force-conflicts --dry-run=server -f "{shard_out}/configmaps.yaml"{rules_file}
+              kubectl apply --server-side --force-conflicts -f "{shard_out}/configmaps.yaml"{rules_file}
           - name: Helm upgrade threshold-exporter
             run: |
               # The second -f lists the shards just applied
@@ -375,7 +381,15 @@ def _build_github_apply_stage(
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
                 helm_values=_offset_path(offset, _HELM_VALUES_REL.as_posix()),
                 shard_out=_SHARD_OUT_REL,
-                too_old=_github_split_too_old_lines(' ' * 8),
+                too_old=_github_split_too_old_lines(' ' * 8, rules=ships_rules),
+                rules_note=(" issue 5097: it also\n"
+                            "    # compiles CONFIG_DIR's _custom_alerts into the rules ConfigMap your\n"
+                            "    # Prometheus mounts (prometheus-rules-custom-alerts)."
+                            if ships_rules else ''),
+                rules_flag=(' \\\n' + ' ' * 10 + '--custom-alert-rules configmap'
+                            if ships_rules else ''),
+                rules_file=(f' -f "{_SHARD_OUT_REL}/custom-alert-rules.yaml"'
+                            if ships_rules else ''),
                 chart_probe=_chart_probe_lines(' ' * 8, github=True))
 
     else:
@@ -397,6 +411,7 @@ def _gen_github_actions(
     deploy_method: str,
     *,
     offset: str = '',
+    rules: str = RULES_CONFIGMAP,
 ) -> str:
     """Generate GitHub Actions workflow for Dynamic Alerting CI/CD.
 
@@ -444,7 +459,7 @@ def _gen_github_actions(
     # margin (i.e. column 0 after dedent); the two spaces added here are the
     # ONLY thing placing `apply:` at the same level as `validate:`/`generate:`.
     apply_stage = textwrap.indent(
-        _build_github_apply_stage(deploy_method, namespace, offset), '  ',
+        _build_github_apply_stage(deploy_method, namespace, offset, rules=rules), '  ',
     )
 
     return textwrap.dedent("""\
@@ -948,7 +963,7 @@ def _gen_github_actions(
         policy_prelude=_github_policy_prelude(' ' * 10),
         # #4570: validate's steps sit at column 6 after dedent.
         split_check_step=_github_split_check_step(
-            deploy_method, ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL)),
+            deploy_method, ' ' * 6, _offset_path(offset, _RENDER_CONFIG_REL), rules=rules),
     )
 
 

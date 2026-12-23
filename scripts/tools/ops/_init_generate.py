@@ -25,6 +25,7 @@ from _init_deploy import _render_kustomize_shards  # noqa: E402
 from _init_validate import _GIT_MODE_REFUSAL  # noqa: E402
 from _init_confd_tree import _ConfdPlan, _conflict_message  # noqa: E402
 from _init_plan import (  # noqa: E402
+    _rules,
     ARTIFACTS, _STEP_AFTER_SPLIT, _STEP_FILES, _STEP_SPLIT, _plan_confd,
     _preview_files,
 )
@@ -238,7 +239,7 @@ def run_init(config: dict, output_dir: str,
             # split of the tree as written. One da-guard call for all the rows.
             if rendered is None:
                 rendered, render_problem = _render_kustomize_shards(
-                    out / 'conf.d', namespace)
+                    out / 'conf.d', namespace, _rules(config))
                 if render_problem is not None:
                     print(f"WARN: init_project: conf.d/ could not be split into ConfigMap "
                           f"shards, so {_RENDERED_REL}/ was not written; the CI validate "

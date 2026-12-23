@@ -169,8 +169,8 @@ tenants:
 
 ```bash
 # --out-dir 不能放在 conf.d 裡面
-da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring
-kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config --namespace monitoring --custom-alert-rules configmap
+kubectl apply --server-side -n monitoring -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
   -n monitoring -f .build/threshold-config/values.yaml

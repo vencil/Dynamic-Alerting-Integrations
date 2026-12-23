@@ -676,13 +676,17 @@ class TestGenKustomizeBase:
         config = yaml.safe_load(_init_deploy._gen_kustomize_base())
         assert 'namespace' not in config
 
-    def test_the_one_resource_is_the_rendered_shards(self):
+    def test_the_resources_are_the_rendered_shards_and_rules(self):
         """No configMapGenerator: there is no file list here to fall behind
         conf.d (#1791's shape), the split names every file itself."""
         config = yaml.safe_load(_init_deploy._gen_kustomize_base())
-        assert config['resources'] == ['rendered/configmaps.yaml']
+        assert config['resources'] == ['rendered/configmaps.yaml', 'rendered/custom-alert-rules.yaml']
         assert 'configMapGenerator' not in config
         assert 'generatorOptions' not in config
+
+    def test_without_rules_only_the_shards(self):
+        config = yaml.safe_load(_init_deploy._gen_kustomize_base('none'))
+        assert config['resources'] == ['rendered/configmaps.yaml']
 
     def test_comment_header(self):
         yaml_str = _init_deploy._gen_kustomize_base()
@@ -795,7 +799,7 @@ class TestKustomizeShardsFollowConfd:
         """Any other failure of the split (the plan's check passed): the rest
         of the tree is written, rendered/ is not, and the reason is named."""
         monkeypatch.setattr(_init_generate, '_render_kustomize_shards',
-                            lambda confd, ns: ({}, 'simulated da-guard failure'))
+                            lambda confd, ns, rules: ({}, 'simulated da-guard failure'))
         with tempfile.TemporaryDirectory() as tmp:
             _init_generate.run_init(dict(_KUST_CFG, tenants=['t-one']), tmp)
             err = capsys.readouterr().err
@@ -825,8 +829,9 @@ class TestKustomizeTreeTellsHowToReRender:
                 render = fh.read()
         assert f'{self._CMD}\n' in text
         assert 'obs' not in text and '--namespace' not in text
-        # Two keys: the out-dir is da-guard's fixed convention, not a key.
-        assert yaml.safe_load(render) == {'namespace': 'obs', 'name': 'threshold-config'}
+        # The out-dir is da-guard's fixed convention, not a key.
+        assert yaml.safe_load(render) == {'namespace': 'obs', 'name': 'threshold-config',
+                                          'custom_alert_rules': 'configmap'}
 
     def test_a_namespace_that_reads_as_another_type_stays_a_string(self):
         """da-guard requires each value to be a YAML string: `123` or `true`
@@ -2220,7 +2225,7 @@ class TestFileContentValidation:
             with open(base_path, 'r', encoding='utf-8') as f:
                 base = yaml.safe_load(f)
             assert base is not None
-            assert base['resources'] == ['rendered/configmaps.yaml']
+            assert base['resources'] == ['rendered/configmaps.yaml', 'rendered/custom-alert-rules.yaml']
 
     def test_precommit_parses_as_yaml(self):
         """Generated pre-commit config is valid YAML."""

@@ -94,7 +94,8 @@ def _validate(repo: Path, bin_dir: Path) -> subprocess.CompletedProcess:
 def _split(repo: Path, out: Path) -> None:
     proc = subprocess.run(
         [sys.executable, str(DISPATCH), "confd-split", "--config-dir",
-         str(repo / "conf.d"), "--out-dir", str(out), "--namespace", "monitoring"],
+         str(repo / "conf.d"), "--out-dir", str(out), "--namespace", "monitoring",
+         "--custom-alert-rules", "configmap"],
         capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
     assert proc.returncode == 0, proc.stderr
 
@@ -204,21 +205,21 @@ def test_init_writes_the_split_of_the_conf_d_it_wrote(kust_repo, tmp_path):
     fresh = tmp_path / "fresh"
     _split(kust_repo, fresh)
     assert _files(kust_repo / _RENDERED) == _files(fresh)
-    assert set(_files(fresh)) == {"configmaps.yaml", "values.yaml"}
+    assert set(_files(fresh)) == {"configmaps.yaml", "custom-alert-rules.yaml", "values.yaml"}
 
 
 def test_the_rendered_files_are_in_the_init_ledger(kust_repo):
     """A re-run of init must know it wrote them, as every other file it writes."""
     ledger = yaml.safe_load((kust_repo / ".da-init.yaml").read_text(encoding="utf-8"))
     text = yaml.safe_dump(ledger)
-    for name in ("configmaps.yaml", "values.yaml"):
+    for name in ("configmaps.yaml", "custom-alert-rules.yaml", "values.yaml"):
         assert f"{_RENDERED}/{name}" in text, text
 
 
-def test_the_base_lists_the_rendered_shards_and_nothing_else(kust_repo):
+def test_the_base_lists_the_shards_and_the_rules_and_nothing_else(kust_repo):
     base = yaml.safe_load((kust_repo / "kustomize/base/kustomization.yaml")
                           .read_text(encoding="utf-8"))
-    assert base["resources"] == ["rendered/configmaps.yaml"], base
+    assert base["resources"] == ["rendered/configmaps.yaml", "rendered/custom-alert-rules.yaml"], base
     assert "configMapGenerator" not in base, base
 
 
@@ -375,7 +376,7 @@ def test_an_offset_tree_compares_its_own_rendered_dir(tmp_path, da_guard_env, di
 
 # ── 4. da-render.yaml is the one place (#4570) ─────────────────────────────
 _SSOT_NS = "zz-render-ssot-ns"
-_DERIVED = {_RENDER_CONFIG, f"{_RENDERED}/configmaps.yaml"}
+_DERIVED = {_RENDER_CONFIG, f"{_RENDERED}/configmaps.yaml", f"{_RENDERED}/custom-alert-rules.yaml"}
 
 
 def _generated(repo: Path) -> dict[str, str]:
@@ -542,7 +543,7 @@ def test_init_s_out_dir_constant_is_the_one_da_guard_prints(tmp_path, da_guard_e
     for repo in (tmp_path / "plain", offset_root / "alerting"):
         _init(repo)
         cfg = repo / _RENDER_CONFIG
-        assert set(yaml.safe_load(cfg.read_text(encoding="utf-8"))) == {"namespace", "name"}, cfg
+        assert set(yaml.safe_load(cfg.read_text(encoding="utf-8"))) == {"namespace", "name", "custom_alert_rules"}, cfg
         printed = subprocess.run(
             [sys.executable, str(DISPATCH), "confd-split", "--render-config", str(cfg),
              "--print", "out_dir"],
@@ -688,6 +689,43 @@ def test_helm_mode_writes_no_render_config(tmp_path, da_guard_env):
     assert not any(_RENDER_CONFIG in text or "render-config" in text for text in files.values())
     assert yaml.safe_load(files[_GH.as_posix()])["env"]["MONITORING_NS"] == _SSOT_NS
     assert _gitlab(out)["variables"]["MONITORING_NS"] == _SSOT_NS
+
+
+def _mentions_rules(files: "dict[str, str]") -> "set[str]":
+    return {rel for rel, text in files.items()
+            if "custom-alert-rules" in rel or "custom-alert-rules" in text
+            or "--custom-alert-rules" in text}
+
+
+@pytest.mark.parametrize("deploy", ["kustomize", "helm"])
+def test_custom_alert_rules_none_ships_no_rules(tmp_path, da_guard_env, dispatcher, deploy):
+    """#5097 `--custom-alert-rules none`: no pipeline writes, compares or
+    applies the rules. A re-run turning it off removes the file init wrote."""
+    out = tmp_path / "repo"
+    _init(out, "--deploy", deploy)
+    assert _mentions_rules(_generated(out)) - {"kustomize/base/README.md"}
+    _init(out, "--deploy", deploy, "--custom-alert-rules", "none", "--force")
+    assert not _mentions_rules(_generated(out)) - {"kustomize/base/README.md"}
+    if deploy == "kustomize":
+        assert set(_files(out / _RENDERED)) == {"configmaps.yaml", "values.yaml"}
+        proc = _validate(out, dispatcher)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+def test_init_says_which_custom_alert_gets_no_rule(tmp_path, da_guard_env):
+    """An entry the exporter rejects costs only its own rule; init passes
+    da-guard's warning on instead of dropping it."""
+    out = tmp_path / "repo"
+    (out / "conf.d").mkdir(parents=True)
+    (out / "conf.d" / "t-two.yaml").write_text(
+        "tenants:\n  t-two:\n    _custom_alerts:\n"
+        "      - {name: bad, recipe: no_such_recipe}\n", encoding="utf-8")
+    proc = subprocess.run(
+        [sys.executable, str(INIT), "--ci", "both", "--deploy", "kustomize",
+         "--tenants", "t-one", "--rule-packs", "mariadb", "--non-interactive", "-o", str(out)],
+        capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT_S)
+    assert proc.returncode == 0, proc.stderr[-800:]
+    assert 't-two' in proc.stderr and "no rule is written" in proc.stderr, proc.stderr
 
 
 # ── 3. the pre-commit hook re-renders with the README's arguments ──────────

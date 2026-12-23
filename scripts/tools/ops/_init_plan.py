@@ -22,10 +22,11 @@ from _init_layout import (  # noqa: E402
     _KUSTOMIZE_BASE_REL, _MARKER_REL, _PRECOMMIT_SNIPPET_REL, _RENDERED_REL,
     _RENDER_CONFIG_REL,
 )
+from _init_ci_common import RULES_CONFIGMAP  # noqa: E402
 from _init_ci_github import _gen_github_actions  # noqa: E402
 from _init_ci_gitlab import _gen_gitlab_ci, _gen_gitlab_root_shell  # noqa: E402
 from _init_deploy import (  # noqa: E402
-    _SHARD_FILES, _gen_helm_values, _gen_kustomize_base,
+    _RULES_FILE, _SHARD_FILES, _gen_helm_values, _gen_kustomize_base,
     _gen_kustomize_base_readme, _gen_kustomize_overlay, _gen_render_config,
 )
 from _init_precommit import _gen_precommit_snippet  # noqa: E402
@@ -154,7 +155,7 @@ def _plan_confd(config: dict, output_dir: str) -> _ConfdPlan:
         try:
             with _lib_parse_tree.scratch_dir("da-init-plan-", _lib_parse_tree.CONFD_SPLIT) as tmp:
                 _lib_parse_tree.confd_split(conf_dir, tmp, config.get('namespace') or 'monitoring',
-                                            None, _PARSE_TREE_TIMEOUT_S)
+                                            None, _PARSE_TREE_TIMEOUT_S, rules=_rules(config))
         except _lib_parse_tree.InputRefused as exc:
             conflicts.append(_Conflict('shards', '', [], exc.reasons))
         except _lib_parse_tree.ParseTreeError:
@@ -229,6 +230,17 @@ def _gitlab_root_shell(config: dict, output_dir: str) -> bool:
     return _gitlab(config, output_dir) and _gitlab_root_shell_is_needed(output_dir)
 
 
+def _rules(config: dict) -> str:
+    """`--custom-alert-rules` (#5097), of a config that may predate it."""
+    return config.get('custom_alert_rules') or RULES_CONFIGMAP
+
+
+def _ships(name: str) -> Callable[[dict, str], bool]:
+    """Whether --deploy kustomize commits the split's file *name*."""
+    return lambda config, output_dir: _kustomize(config, output_dir) and (
+        name != _RULES_FILE or _rules(config) == RULES_CONFIGMAP)
+
+
 def _kustomize(config: dict, output_dir: str) -> bool:
     return config['deploy'] == 'kustomize'
 
@@ -241,11 +253,11 @@ ARTIFACTS: tuple[_Artifact, ...] = (
     _Artifact(_GH_WORKFLOW_REL.as_posix(), _github,
               lambda c, offset: _gen_github_actions(
                   c['namespace'], c['da_tools_image'], c['deploy'],
-                  offset=offset)),
+                  offset=offset, rules=_rules(c))),
     _Artifact(_GL_PIPELINE_REL.as_posix(), _gitlab,
               lambda c, offset: _gen_gitlab_ci(
                   c['namespace'], c['da_tools_image'], c['deploy'],
-                  offset=offset)),
+                  offset=offset, rules=_rules(c))),
     # #1357 — the pipeline above is inert on its own: GitLab auto-loads only
     # the root file. When the customer already has one, `_print_summary`
     # prints the include for them to paste instead.
@@ -258,14 +270,14 @@ ARTIFACTS: tuple[_Artifact, ...] = (
               lambda c, offset: _gen_helm_values()),
     # #4570: the one place the namespace and the shard name prefix are said.
     _Artifact(_RENDER_CONFIG_REL, _kustomize,
-              lambda c, offset: _gen_render_config(c['namespace'])),
+              lambda c, offset: _gen_render_config(c['namespace'], _rules(c))),
     _Artifact(_base('kustomization.yaml'), _kustomize,
-              lambda c, offset: _gen_kustomize_base()),
+              lambda c, offset: _gen_kustomize_base(_rules(c))),
     _Artifact(_base('README.md'), _kustomize,
               lambda c, offset: _gen_kustomize_base_readme()),
     # #4477: conf.d's split, committed — after conf.d/ is final, so it is the
     # split of the tree as written. Named by da-guard (`_render_kustomize_shards`).
-    *(_Artifact(f'{_RENDERED_REL}/{name}', _kustomize, None, _STEP_SPLIT)
+    *(_Artifact(f'{_RENDERED_REL}/{name}', _ships(name), None, _STEP_SPLIT)
       for name in _SHARD_FILES),
     *(_Artifact(f'kustomize/overlays/{env}/kustomization.yaml', _kustomize,
                 lambda c, offset, env=env: _gen_kustomize_overlay(env))
@@ -315,4 +327,5 @@ __all__ = [
     '_STEP_SPLIT',
     '_plan_confd',
     '_preview_files',
+    '_rules',
 ]

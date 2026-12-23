@@ -158,12 +158,12 @@ Comparison and decision guidance for the two paths: [Deployment Decision Matrix]
 After 2.9.0 the chart no longer renders the `threshold-config` ConfigMap from values ([ADR-207](adr/207-configuration-split-into-immutable-configmaps.en.md), BREAKING). `thresholdConfig.defaults`, `dimensions`, `state_filters`, `optional_overrides`, `max_metrics_per_tenant`, `tenants` and `existingConfigMap` are gone and the values schema refuses them by name (`additional properties 'tenants' ... not allowed`); `thresholdConfig.configMaps` is required, and an empty list fails the render, naming the three steps below. The configuration always comes from conf.d:
 
 ```bash
-da-tools guard confd-split --config-dir conf.d --out-dir shards
-kubectl apply --server-side -n monitoring -f shards/configmaps.yaml
+da-tools guard confd-split --config-dir conf.d --out-dir shards --custom-alert-rules configmap
+kubectl apply --server-side -n monitoring -f shards/configmaps.yaml -f shards/custom-alert-rules.yaml
 helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter -n monitoring -f values-override.yaml -f shards/values.yaml
 ```
 
-The shard names carry a content hash, so after a conf.d change you rerun the three steps, the Deployment mounts the new names and rolls; Kubernetes collects the old shards through the ownerReferences the exporter writes on them. The v2.9.0 da-tools image has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or run `make da-guard-build` in this repo and replace the first step with `./.build/da-guard confd-split --config-dir conf.d --out-dir shards` (`da-tools` is a function wrapping `docker run`, so a host `DA_GUARD_BINARY` does not reach the container).
+The shard names carry a content hash, so after a conf.d change you rerun the three steps, the Deployment mounts the new names and rolls; Kubernetes collects the old shards through the ownerReferences the exporter writes on them. The v2.9.0 da-tools image has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or run `make da-guard-build` in this repo and replace the first step with `./.build/da-guard confd-split --config-dir conf.d --out-dir shards --custom-alert-rules configmap` (`da-tools` is a function wrapping `docker run`, so a host `DA_GUARD_BINARY` does not reach the container).
 
 Moving from the old chart:
 
