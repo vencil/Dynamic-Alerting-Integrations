@@ -1192,15 +1192,17 @@ groups:
       # So: at least two judgements since the process started (the counter
       # restarts with it; `increase` would still count those before a
       # container restart), and one within the last hour, so the alert
-      # resolves when writes stop. Not `changes()` on the gauge: MetricsQL
+      # resolves when writes stop. da_generator_judgements_total would not do:
+      # it also counts requests rejected before a judgement ran, which leave
+      # the gauge alone. Not `changes()` on the gauge: MetricsQL
       # counts a new series' first sample as a change.
       - alert: GeneratorJudgementNearDeadline
         expr: |
           (max without (tenant) (da_generator_judgement_deadline_ratio{job="tenant-api"}) > 0.5)
           and
-          (sum without (tenant, result) (da_generator_judgements_total{job="tenant-api"}) >= 2)
+          (max without (tenant) (da_generator_judgement_runs_total{job="tenant-api"}) >= 2)
           and
-          (sum without (tenant, result) (increase(da_generator_judgements_total{job="tenant-api"}[1h])) > 0)
+          (max without (tenant) (increase(da_generator_judgement_runs_total{job="tenant-api"}[1h])) > 0)
         for: 5m
         labels:
           severity: warning

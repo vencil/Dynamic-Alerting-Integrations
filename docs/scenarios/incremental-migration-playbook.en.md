@@ -787,7 +787,7 @@ Rehearsal contents:
 ```
 [ ] 1. All N PRs reverted (git log --oneline | head -N all "Revert ..." commits)
 [ ] 2. git-sync applied all reverts (kubectl exec git-sync -- git rev-parse HEAD == expected SHA)
-[ ] 3. da_config_reload_trigger_total{reason="defaults"} delta from wave start ≈ tenants whose merged_hash the defaults changes moved (one per tenant, not per file)
+[ ] 3. da_config_reload_trigger_total{reason="defaults"} delta from wave start ≈ tenants whose merged_hash only the defaults changes moved (one per tenant, not per file; a tenant whose own file changed in the same reload counts under source)
 [ ] 4. da_config_reload_duration_seconds_count delta from wave start == 1 (debounce coalesced correctly)
 [ ] 5. da_config_blast_radius_tenants_affected{effect="applied"} delta sum ≈ expected affected-tenant count
 [ ] 6. Sample 5 tenants: da-tools tenant-verify <id> --expect-merged-hash <pre-base-snapshot> (exit 0 = pass; exit 1 = mismatch / tenant not found / duplicate declaration → go to the rollback decision; exit 2 = nothing was verified (bad arguments, wrong conf.d path, da-guard unavailable, crash, or another tenant in the tree declared twice so the whole tree is refused — stderr names the cause) → fix the command or the tree and re-run item 6, never roll back on it)

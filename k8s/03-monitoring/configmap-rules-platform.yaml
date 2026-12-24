@@ -428,8 +428,8 @@ data:
     \      summary: 'generator container: the conf.d tree is over 80% of the size\
     \ its defaults are supported for'\n  - alert: GeneratorJudgementNearDeadline\n\
     \    expr: '(max without (tenant) (da_generator_judgement_deadline_ratio{job=\"\
-    tenant-api\"}) > 0.5)\n\n      and\n\n      (sum without (tenant, result) (da_generator_judgements_total{job=\"\
-    tenant-api\"}) >= 2)\n\n      and\n\n      (sum without (tenant, result) (increase(da_generator_judgements_total{job=\"\
+    tenant-api\"}) > 0.5)\n\n      and\n\n      (max without (tenant) (da_generator_judgement_runs_total{job=\"\
+    tenant-api\"}) >= 2)\n\n      and\n\n      (max without (tenant) (increase(da_generator_judgement_runs_total{job=\"\
     tenant-api\"}[1h])) > 0)\n\n      '\n    for: 5m\n    labels:\n      alert_source:\
     \ platform\n      severity: warning\n    annotations:\n      description: 'The\
     \ latest judgement in the generator container (tenant-api''s\n\n        write\

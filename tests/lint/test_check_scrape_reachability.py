@@ -563,7 +563,7 @@ def test_generator_family_is_tenant_apis_not_threshold_exporters():
                    # GeneratorTreeNearSupportedSize (#3354)
                    "da_generator_tree_tenants", "da_generator_supported_tenants",
                    # GeneratorJudgementNearDeadline (#5123)
-                   "da_generator_judgement_deadline_ratio", "da_generator_judgements_total"}, gen
+                   "da_generator_judgement_deadline_ratio", "da_generator_judgement_runs_total"}, gen
 
 
 def test_log_projection_family_is_the_vector_charts_not_threshold_exporters():

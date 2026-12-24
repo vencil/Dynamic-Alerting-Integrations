@@ -177,7 +177,7 @@ func NewConfigMetrics() *ConfigMetrics {
 		}),
 		ReloadTriggers: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "da_config_reload_trigger_total",
-			Help: "Count of tenants that directory-mode reloads judged changed, one per tenant and reload, labeled by what changed (source, defaults, new, delete). Counted only while a tree with a _defaults.yaml is reloaded in place: the load at process start is not counted, so a config change rolled out by restarting the pods never shows here.",
+			Help: "Count of tenants that directory-mode reloads judged changed, one per tenant and reload, labeled by what changed (source, defaults, new, delete). Counted only on in-place reloads, once the process has seen a _defaults.yaml: the load at process start is not counted, so a config change rolled out by restarting the pods never shows here.",
 		}, []string{"reason"}),
 		DefaultsNoop: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "da_config_defaults_change_noop_total",

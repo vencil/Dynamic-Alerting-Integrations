@@ -741,6 +741,8 @@ def test_a_fork_that_fails_for_load_is_busy_and_leaks_no_descriptor(tmp_path, mo
         assert _doc(resp)["reason"] == "busy" and "message" not in _doc(resp), _doc(resp)
     asyncio.run(scenario())
     assert len(os.listdir("/proc/self/fd")) <= before
+    # #5123: answered, but no judgement ran, so the deadline ratio's own count stays.
+    assert svc.metrics.judgements["rejected"] == 1 and svc.metrics.judgement_runs == 0
 
 
 def test_more_than_one_thread_refuses_to_fork(tmp_path, monkeypatch):
