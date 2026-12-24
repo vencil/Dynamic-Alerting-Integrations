@@ -401,13 +401,14 @@ def judge_reserved_series(check: str, config_yaml: str) -> dict:
                           "names only the platform serves (not judged: /federate, /probe "
                           "and node discovery jobs)"}
     job, names = next(iter(admitted.items()))
+    drop = reserved_series_drop()
     return {"check": check, "status": "fail",
             "detail": f"scrape job(s) {', '.join(list(admitted)[:10])} keep series named like "
                       f"the platform's own ({job}: {', '.join(names[:3])}): a tenant's exporter "
                       "can then set its own maintenance or thresholds, and break or silence "
                       "other tenants' alerts. Add to the job's metric_relabel_configs: "
-                      f"{{source_labels: [__name__], action: drop, regex: "
-                      f"'{reserved_series_regex()}'}}. If the job also scrapes "
+                      f"{{source_labels: [{', '.join(drop['source_labels'])}], "
+                      f"action: {drop['action']}, regex: '{drop['regex']}'}}. If the job also scrapes "
                       "kube-state-metrics or a platform component, move those to a job of "
                       "their own first: the step would drop their series"}
 

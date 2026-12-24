@@ -23,8 +23,8 @@ import _lib_consumer_read
 import _lib_metric_sources as sources
 
 REPO = Path(__file__).resolve().parents[2]
-PACKS = sorted((REPO / "rule-packs").glob("rule-pack-*.yaml"))
-PACKS += sorted((REPO / "rule-packs" / "recipes" / "examples").glob("rule-pack-*.yaml"))
+PACKS = [*_lib_consumer_read.RULE_PACKS.files_under(REPO),
+         *_lib_consumer_read.COMPILED_EXAMPLES.files_under(REPO)]
 
 
 def _dropped(name: str) -> bool:
