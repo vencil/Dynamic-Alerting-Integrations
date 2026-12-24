@@ -276,7 +276,7 @@ Load pre-written Recording Rules + Alert Rules into your Prometheus to enable dy
 | `prometheus-rules-jvm` | `jvm-recording.yml`, `jvm-alert.yml` | 12R + 10A |
 | `prometheus-rules-nginx` | `nginx-recording.yml`, `nginx-alert.yml` | 9R + 9A |
 | `prometheus-rules-blackbox` | `blackbox-recording.yml`, `blackbox-alert.yml` | 8R + 6A |
-| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 70A |
+| `prometheus-rules-platform` | `platform-alert.yml` | 1R + 67A |
 | `prometheus-rules-liveness` | `liveness-alert.yml` | 1R + 7A |
 | `prometheus-rules-operational` | `operational-alert.yml` | 0R + 4A |
 <!-- BYO_RULEPACK_TABLE_END -->

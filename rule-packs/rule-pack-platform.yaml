@@ -425,7 +425,7 @@ groups:
             config reload converges within a minute or two; this long means a
             replica is stuck on old config: compare `user_threshold{component="custom",
             tenant="{{ $labels.tenant }}"}` per pod, check each replica's
-            `da_config_last_reload_complete_unixtime_seconds` and ConfigReloadStuck,
+            `da_config_last_reload_complete_unixtime_seconds` and ConfigReloadFailing,
             and restart the stale replica.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md"
 
@@ -484,58 +484,8 @@ groups:
       # replicas, so the collapse holds there too). Every other label —
       # reason, file_basename, tenant — is kept for the annotations. NOT
       # collapsed, on purpose: process health that is per replica by nature
-      # (ThresholdExporterDown / HighRestarts, ConfigReloadStuck — one pod can
-      # be wedged while the other reloads). Pinned by
+      # (ThresholdExporterDown / HighRestarts). Pinned by
       # tests/rulepacks/platform-exporter-replica-collapse_test.yaml.
-
-      # --- Config Blast Radius (v2.8.0, Issue #61) ---
-      # Fires when a defaults change ripples to >500 tenants in p99
-      # over a 5-minute window. effect="applied" filter excludes
-      # cosmetic edits and override-shadowed events that are NOT
-      # operationally impactful — without this filter the alert
-      # would page on safe noise (operator formatter run, tenant
-      # override absorbing a default change).
-      - alert: ConfigBlastRadiusHighImpact
-        expr: |
-          histogram_quantile(
-            0.99,
-            sum by (le) (
-              rate(da_config_blast_radius_tenants_affected_bucket{effect="applied"}[5m])
-            )
-          ) > 500
-        for: 10m
-        labels:
-          severity: warning
-          alert_source: platform
-        annotations:
-          summary: "Config change rippled to >500 tenants (p99, 5m)"
-          description: |
-            A defaults / source change has been propagating to a large
-            fraction of tenants. Investigate whether this is intentional
-            (planned global rollout) or accidental (operator pushed
-            wrong-scope edit). Dashboard: blast-radius heatmap by
-            (reason, scope, effect).
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
-
-      # --- Config Override-Shadow Surge (v2.8.0, Issue #61) ---
-      # Info-level signal: lots of defaults edits being absorbed by
-      # tenant overrides. Often indicates ops drift (operator keeps
-      # tweaking a global default that nobody actually consumes).
-      - alert: ConfigDefaultsShadowedSurge
-        expr: max without (instance, pod) (rate(da_config_defaults_shadowed_total[1h])) > (10 / 3600)
-        for: 30m
-        labels:
-          severity: info
-          alert_source: platform
-        annotations:
-          summary: "High rate of override-shadowed defaults edits"
-          description: |
-            Inheritance system blocked >10 defaults changes per hour over
-            the last 30m. Not an outage, but suggests the platform's
-            global defaults are diverging from how tenants actually
-            consume them — investigate which defaults are being touched
-            without effect.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
 
       # --- Config Parse Failure (issue #643) ---
       # An invalid YAML file increments da_config_parse_failure_total
@@ -609,77 +559,11 @@ groups:
             (see the exporter ERROR logs).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
 
-      # --- Config Reload Stuck (issue #631 H2) ---
-      # Complements ConfigParseFailure: that pair catches BAD YAML
-      # (parse errors logged + counter incremented). This alert
-      # catches the orthogonal "phantom state" — fsnotify-driven
-      # reload triggers fire (file changes seen) but the
-      # diffAndReload pipeline never finishes, so the exporter
-      # keeps emitting STALE config: Git says X, Prometheus emits
-      # Y. The `lastReloadComplete` gauge Help text
-      # (`config_metrics.go`) literally documents this pattern:
-      # "Production use: alert on time() - <gauge> > N for
-      # stuck-reloader detection."
-      #
-      # Expression rationale:
-      #   - LHS `sum without (reason) (increase(...trigger_total[10m])) > 0`
-      #     gates on EXPECTED reload activity. The `without (reason)`
-      #     is load-bearing — `da_config_reload_trigger_total` has
-      #     a `reason` label (source / defaults / new / delete)
-      #     and Prometheus auto-attaches K8s scrape labels
-      #     (instance / job / namespace / pod) to every series.
-      #     `sum without (reason)` collapses the reason fan-out
-      #     while PRESERVING the topology labels so:
-      #       (a) the `and` vector-matches against the RHS, which
-      #           inherits the gauge's topology labels (`time()` is
-      #           scalar; scalar-minus-vector keeps the vector's
-      #           labels), and
-      #       (b) the fired alert carries instance + pod, so on-call
-      #           knows which exporter pod is wedged.
-      #     Plain `sum()` (no `without`) strips ALL labels → LHS
-      #     becomes {} while RHS has topology labels → `and` is
-      #     empty → alert silently never fires in K8s. The lab-clean
-      #     promtool dogfood missed this; Gemini external review
-      #     caught it pre-merge, reproduced + fixed (commit body).
-      #     Without this guard clause altogether the alert would
-      #     false-page on an idle exporter (no edits, no git-sync
-      #     → gauge ages indefinitely by design).
-      #   - RHS `(time() - gauge) > 600` says no successful reload
-      #     in 10m, well above the worst-case reload p99 (~30s
-      #     histogram top bucket) + a generous safety margin for
-      #     debounce-coalesced bursts.
-      # `for: 2m` debounces a single missed scrape; the expression
-      # is already sticky (counter + gauge move slowly), so no
-      # longer hold-down is needed before paging.
-      - alert: ConfigReloadStuck
-        expr: |
-          (sum without (reason) (increase(da_config_reload_trigger_total[10m])) > 0)
-          and
-          ((time() - da_config_last_reload_complete_unixtime_seconds) > 600)
-        for: 2m
-        labels:
-          severity: critical
-          alert_source: platform
-        annotations:
-          summary: "Threshold-exporter reload pipeline stuck — phantom config state"
-          description: |
-            Reload triggers fired in the last 10m but no successful
-            `diffAndReload` has completed for >10m. The exporter is
-            now emitting STALE config: changes that reached disk
-            (git-sync, kubectl apply, Tenant API) are NOT being
-            reflected in `user_threshold` gauges or per-tenant rule
-            evaluation — the "phantom state" #631 H2 calls out
-            (Git says X, Prometheus still emits Y). Inspect the
-            exporter logs for a `diffAndReload` ERROR / panic /
-            lock contention; restart the pod if no obvious cause.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
-
       # --- Config Scan Failing (issue #2452) ---
-      # ConfigReloadStuck above CANNOT see this one: when the conf.d scan
-      # itself fails (one tenant id declared in two files, or the config
-      # directory cannot be walked) no reload is ever triggered, so
-      # da_config_reload_trigger_total never moves and that alert's LHS
-      # gate stays false. The exporter keeps serving the last good config
+      # When the conf.d scan itself fails (one tenant id declared in two
+      # files, or the config directory cannot be walked) no reload is ever
+      # triggered, so da_config_reload_trigger_total never moves and cannot
+      # show it. The exporter keeps serving the last good config
       # and /ready stays 200 (by decision), so every later edit — to ANY
       # tenant — is silently ignored until the tree is fixed.
       # da_config_scan_failures_total{reason} counts each failed
@@ -786,8 +670,7 @@ groups:
       # included. A merge that does not commit leaves the gauge in the past.
       # ConfigScanFailing covers a scan that fails; this covers every way
       # the merge at the expiry does not commit, in every mode (the reload
-      # trigger counter and ConfigReloadStuck are the hierarchical plane's
-      # only). 300s: far above the debounce plus one build; `for: 1m` rides
+      # trigger counter is the hierarchical plane's only). 300s: far above the debounce plus one build; `for: 1m` rides
       # out one missed scrape. warning: the cause, when it is a scan, pages
       # as ConfigScanFailing.
       - alert: ConfigExpiryRebuildOverdue

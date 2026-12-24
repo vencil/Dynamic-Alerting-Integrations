@@ -139,8 +139,8 @@ data:
     \ within a minute or two; this long means a\n\n        replica is stuck on old\
     \ config: compare `user_threshold{component=\"custom\",\n\n        tenant=\"{{\
     \ $labels.tenant }}\"}` per pod, check each replica''s\n\n        `da_config_last_reload_complete_unixtime_seconds`\
-    \ and ConfigReloadStuck,\n\n        and restart the stale replica.\n\n       \
-    \ '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
+    \ and ConfigReloadFailing,\n\n        and restart the stale replica.\n\n     \
+    \   '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md\n\
     \      summary: threshold-exporter replicas disagree on custom alert {{ $labels.recipe_id\
     \ }} ({{ $labels.threshold_severity }}) for {{ $labels.tenant }}\n  - alert: CustomAlertRulesNotLoaded\n\
     \    expr: \"count by (recipe_id, threshold_severity) (\\n  label_replace(\\n\
@@ -160,24 +160,7 @@ data:
     \ by a da-tools that\n\n        did not record severity: recompile it with the\
     \ current version.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#compile-custom-alerts\n\
     \      summary: custom alert {{ $labels.recipe_id }} ({{ $labels.threshold_severity\
-    \ }}) is declared but its rule is not loaded\n  - alert: ConfigBlastRadiusHighImpact\n\
-    \    expr: \"histogram_quantile(\\n  0.99,\\n  sum by (le) (\\n    rate(da_config_blast_radius_tenants_affected_bucket{effect=\\\
-    \"applied\\\"}[5m])\\n  )\\n) > 500\\n\"\n    for: 10m\n    labels:\n      alert_source:\
-    \ platform\n      severity: warning\n    annotations:\n      description: 'A defaults\
-    \ / source change has been propagating to a large\n\n        fraction of tenants.\
-    \ Investigate whether this is intentional\n\n        (planned global rollout)\
-    \ or accidental (operator pushed\n\n        wrong-scope edit). Dashboard: blast-radius\
-    \ heatmap by\n\n        (reason, scope, effect).\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
-    \      summary: Config change rippled to >500 tenants (p99, 5m)\n  - alert: ConfigDefaultsShadowedSurge\n\
-    \    expr: max without (instance, pod) (rate(da_config_defaults_shadowed_total[1h]))\
-    \ > (10 / 3600)\n    for: 30m\n    labels:\n      alert_source: platform\n   \
-    \   severity: info\n    annotations:\n      description: 'Inheritance system blocked\
-    \ >10 defaults changes per hour over\n\n        the last 30m. Not an outage, but\
-    \ suggests the platform''s\n\n        global defaults are diverging from how tenants\
-    \ actually\n\n        consume them — investigate which defaults are being touched\n\
-    \n        without effect.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
-    \      summary: High rate of override-shadowed defaults edits\n  - alert: ConfigParseFailure\n\
+    \ }}) is declared but its rule is not loaded\n  - alert: ConfigParseFailure\n\
     \    expr: max without (instance, pod) (increase(da_config_parse_failure_total{file_basename!=\"\
     _defaults.yaml\"}[1h])) > 5\n    for: 5m\n    labels:\n      alert_source: platform\n\
     \      severity: warning\n    annotations:\n      description: 'The threshold-exporter\
@@ -208,20 +191,7 @@ data:
     \ Fix the YAML immediately\n\n        (see the exporter ERROR logs).\n\n     \
     \   '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
     \      summary: _defaults.yaml parse failure — defaults chain dropped\n  - alert:\
-    \ ConfigReloadStuck\n    expr: '(sum without (reason) (increase(da_config_reload_trigger_total[10m]))\
-    \ > 0)\n\n      and\n\n      ((time() - da_config_last_reload_complete_unixtime_seconds)\
-    \ > 600)\n\n      '\n    for: 2m\n    labels:\n      alert_source: platform\n\
-    \      severity: critical\n    annotations:\n      description: 'Reload triggers\
-    \ fired in the last 10m but no successful\n\n        `diffAndReload` has completed\
-    \ for >10m. The exporter is\n\n        now emitting STALE config: changes that\
-    \ reached disk\n\n        (git-sync, kubectl apply, Tenant API) are NOT being\n\
-    \n        reflected in `user_threshold` gauges or per-tenant rule\n\n        evaluation\
-    \ — the \"phantom state\" #631 H2 calls out\n\n        (Git says X, Prometheus\
-    \ still emits Y). Inspect the\n\n        exporter logs for a `diffAndReload` ERROR\
-    \ / panic /\n\n        lock contention; restart the pod if no obvious cause.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
-    \      summary: Threshold-exporter reload pipeline stuck — phantom config state\n\
-    \  - alert: ConfigScanFailing\n    expr: \"max without (instance, pod) (\\n  (increase(da_config_scan_failures_total[10m])\
+    \ ConfigScanFailing\n    expr: \"max without (instance, pod) (\\n  (increase(da_config_scan_failures_total[10m])\
     \ > 0)\\n  and ignoring (reason)\\n  ((time() - da_config_last_scan_complete_unixtime_seconds)\
     \ > 300)\\n)\\n\"\n    for: 1m\n    labels:\n      alert_source: platform\n  \
     \    severity: critical\n    annotations:\n      description: 'At least one threshold-exporter\

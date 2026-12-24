@@ -193,11 +193,11 @@ func NewConfigMetrics() *ConfigMetrics {
 		}, []string{"file_basename", "kind"}),
 		DefaultsShadowed: prometheus.NewCounter(prometheus.CounterOpts{
 			Name: "da_config_defaults_shadowed_total",
-			Help: "Count of dependent tenants for whom a defaults change was effectively blocked because every changed key is overridden by that tenant's source YAML (ADR-201 inheritance). Distinct from da_config_defaults_change_noop_total which counts cosmetic edits with no semantic key movement. Alert: ConfigDefaultsShadowedSurge (info; more than 10 per hour for 30m).",
+			Help: "Count of dependent tenants for whom a defaults change was effectively blocked because every changed key is overridden by that tenant's source YAML (ADR-201 inheritance). Distinct from da_config_defaults_change_noop_total which counts cosmetic edits with no semantic key movement. Counts tenants, not edits, and only in-place reloads: the load at process start is not counted.",
 		}),
 		BlastRadius: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "da_config_blast_radius_tenants_affected",
-			Help: "Distribution of tenants affected per directory-mode reload, grouped by (reason, scope, effect): one observation per group the reload touched. " + blastRadiusLabelsHelp() + ". Alert: ConfigBlastRadiusHighImpact (histogram_quantile(0.99, sum by (le)(rate(...{effect=\"applied\"}_bucket[5m]))) > 500 for 10m).",
+			Help: "Distribution of tenants affected per directory-mode reload, grouped by (reason, scope, effect): one observation per group the reload touched. " + blastRadiusLabelsHelp() + ". Only in-place reloads are observed: the load at process start is not, so a config change rolled out by restarting the pods never shows here.",
 			// Buckets chosen to surface low-impact (1-5 affected) vs
 			// catastrophic-blast (5000+) reloads. 2500/10000 added per
 			// CHANGELOG sharding-decision: ≤2000 fine; 5000-10000 is the
@@ -234,7 +234,7 @@ func NewConfigMetrics() *ConfigMetrics {
 		}),
 		LastReloadComplete: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "da_config_last_reload_complete_unixtime_seconds",
-			Help: "Wall-clock unix seconds at the most recent successful directory-mode reload, stamped once the new config is swapped in. 0 means no reload has completed yet. time() - <gauge> is how long the reloader has been stuck; ConfigReloadStuck (critical) fires when reloads were triggered in the last 10m and this is older than 10m.",
+			Help: "Wall-clock unix seconds at the most recent successful directory-mode reload, stamped once the new config is swapped in. 0 means no reload has completed yet. An old value is normal while the config does not change; ConfigReloadFailing reports reloads that fail.",
 		}),
 		ValidUntil: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "da_config_valid_until_unixtime_seconds",
