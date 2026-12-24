@@ -261,7 +261,7 @@ def _ci_too_wide(point: float, lo: float, hi: float) -> bool:
 
 def determine_gate_status(
     fixture_kind: str,
-    aggregate_p95_fire: float,
+    aggregate_p95_fire: float | None,
     baseline_p95_fire: float | None,
     threshold_pct: float,
 ) -> tuple[str, str]:
@@ -269,9 +269,16 @@ def determine_gate_status(
 
     Synthetic-v* fixtures always render `pending` — only customer-anon can
     flip to passed/failed based on ±threshold_pct comparison to the
-    most-recent synthetic-v2 baseline.
+    most-recent synthetic-v2 baseline. A run with no valid fire sample
+    (P95 None) measured nothing, so it is `pending`, never `failed`.
     """
     if fixture_kind == "customer-anon":
+        if aggregate_p95_fire is None:
+            return (
+                "pending",
+                "⚠️  customer-anon run has no valid fire measurement; gate cannot "
+                "evaluate, and the synthetic-v2 baseline stands.",
+            )
         if baseline_p95_fire is None or baseline_p95_fire <= 0:
             return (
                 "pending",
@@ -322,6 +329,13 @@ def load_baseline_p95_fire(baseline_glob: str | None) -> float | None:
 # ---------------------------------------------------------------------------
 
 
+def _phase_line(phase: dict) -> str:
+    """`P50=…ms P95=…ms P99=…ms (n=…)`, or `N/A` for a phase with no valid run."""
+    e2e = phase.get("e2e_ms", {})
+    parts = [f"{q.upper()}={e2e[q]:.0f}ms" if q in e2e else f"{q.upper()}=N/A" for q in ("p50", "p95", "p99")]
+    return f"{' '.join(parts)} (n={phase.get('n_valid', 0)})"
+
+
 def aggregate(
     results_dir: Path,
     baseline_glob: str | None,
@@ -346,7 +360,7 @@ def aggregate(
     baseline_p95 = load_baseline_p95_fire(baseline_glob)
     gate_status, banner = determine_gate_status(
         fixture_kind,
-        fire.get("e2e_ms", {}).get("p95", 0.0),
+        fire.get("e2e_ms", {}).get("p95"),
         baseline_p95,
         gate_threshold_pct,
     )
@@ -420,14 +434,8 @@ def main() -> int:
     out_path.write_text(json.dumps(agg, indent=2), encoding="utf-8")
 
     print(agg["gate_banner"])
-    print(f"  fire   P50={agg['fire'].get('e2e_ms', {}).get('p50', 'N/A'):.0f}ms "
-          f"P95={agg['fire'].get('e2e_ms', {}).get('p95', 'N/A'):.0f}ms "
-          f"P99={agg['fire'].get('e2e_ms', {}).get('p99', 'N/A'):.0f}ms "
-          f"(n={agg['fire'].get('n_valid', 0)})")
-    print(f"  resolve P50={agg['resolve'].get('e2e_ms', {}).get('p50', 'N/A'):.0f}ms "
-          f"P95={agg['resolve'].get('e2e_ms', {}).get('p95', 'N/A'):.0f}ms "
-          f"P99={agg['resolve'].get('e2e_ms', {}).get('p99', 'N/A'):.0f}ms "
-          f"(n={agg['resolve'].get('n_valid', 0)})")
+    print(f"  fire   {_phase_line(agg['fire'])}")
+    print(f"  resolve {_phase_line(agg['resolve'])}")
     print(f"  output: {out_path}")
 
     # Last-line single-line JSON summary per A-15 convention.

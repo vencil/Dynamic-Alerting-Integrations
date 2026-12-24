@@ -273,18 +273,23 @@ There is no per-PR bench job by design (§8.1 cost rationale above).
 
 ## Failure modes & debugging
 
+`docker compose logs <service>` works while the stack is up, including a stack
+you started by hand. `make bench-e2e` saves each service's log to
+`bench-results/<service>.log` before it tears the stack down; read those after
+it ends.
+
 - **Driver run hangs at "polling exporter gauge"**: exporter never
-  completed its first scan. Check `bench-results/threshold-exporter.log`
+  completed its first scan. Check `docker compose logs threshold-exporter`
   for fixture parse errors.
 - **All `T3_unix_ns: 0`**: alert rule didn't match. Inspect Prometheus
   UI at `http://localhost:9090/alerts` while harness is paused, or
   query `actual_metric_value > on(tenant) group_left(metric) user_threshold{metric="bench_trigger"}`
   manually.
 - **Receiver gets 0 posts**: Alertmanager → receiver route broken.
-  Check `bench-results/alertmanager.log` for webhook delivery errors;
+  Check `docker compose logs alertmanager` for webhook delivery errors;
   verify `http://localhost:9093/#/status` shows the receiver as healthy.
-- **`gate_status: pending`**: customer-anon fixture not staged, or no
-  synthetic baseline to compare with. Either
+- **`gate_status: pending`**: customer-anon fixture not staged, no
+  synthetic baseline to compare with, or no valid fire measurement. Either
   stage one (see `fixture/customer-anon/README.md`) or accept pending
   status for synthetic-only runs.
 

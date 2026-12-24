@@ -415,6 +415,31 @@ def test_aggregate_all_failed_marks_skipped(aggregate_module, tmp_path):
     assert agg["resolve"]["n_valid"] == 30  # resolve still works
 
 
+def test_no_valid_fire_run_is_pending_not_a_failed_calibration(tmp_path):
+    """Nothing measured is not 0 ms: the baseline must not read as voided (#5124)."""
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text(json.dumps({"fire": {"e2e_ms": {"p95": 4000.0}}}), encoding="utf-8")
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    for i in range(3):
+        _write_run(runs, i + 1, warm_up=False, fire_e2e=-1, resolve_e2e=5000)
+        run = runs / f"per-run-{i + 1:04d}.json"
+        run.write_text(run.read_text().replace("synthetic-v2", "customer-anon"), encoding="utf-8")
+    out = tmp_path / "agg.json"
+
+    proc = subprocess.run(
+        [sys.executable, str(AGGREGATE_PATH), "--results-dir", str(runs), "--out", str(out),
+         "--baseline-glob", str(baseline), "--bootstrap", "50"],
+        capture_output=True, text=True, encoding="utf-8", timeout=120)
+
+    assert proc.returncode == 0, proc.stderr
+    agg = json.loads(out.read_text(encoding="utf-8"))
+    assert agg["gate_status"] == "pending"
+    assert "no valid fire measurement" in agg["gate_banner"]
+    assert "P95=N/A" in proc.stdout
+    assert "P95=5000ms" in proc.stdout
+
+
 # ============================================================
 # Stage C semantic guard (Track A A7 — absorbed_into_AB note)
 # ============================================================

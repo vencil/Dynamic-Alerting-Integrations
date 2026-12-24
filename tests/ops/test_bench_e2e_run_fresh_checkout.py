@@ -155,6 +155,22 @@ def test_save_logs_keeps_the_logs_of_a_stack_left_up(tmp_path):
     assert {line.split()[2] for line in log.read_text(encoding="utf-8").splitlines()} == {"logs"}
 
 
+def test_save_logs_after_the_teardown_keeps_what_the_run_saved(tmp_path):
+    """Cancelled during `down`: the CI step runs with containers already gone."""
+    root, _log, env = _layout(tmp_path)
+    (tmp_path / "stubs" / "docker").write_text(_docker_stub(0), encoding="utf-8", newline="\n")
+    results = root / "tests" / "e2e-bench" / "bench-results"
+    results.mkdir(parents=True)
+    (results / "driver.log").write_text("saved before the teardown\n", encoding="utf-8")
+
+    proc = subprocess.run([_BASH, str(root / "scripts" / "ops" / SCRIPT.name), "save-logs"],
+                          env=env, capture_output=True, text=True,
+                          encoding="utf-8", timeout=60)
+
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    assert (results / "driver.log").read_text(encoding="utf-8") == "saved before the teardown\n"
+
+
 def test_an_earlier_runs_logs_do_not_outlive_a_run_that_never_started_the_stack(tmp_path):
     root, _log, env = _layout(tmp_path)
     env["E2E_FIXTURE_KIND"] = "customer-anon"  # its fixture is absent: rc 1 before compose

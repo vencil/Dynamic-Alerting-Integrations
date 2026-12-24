@@ -37,19 +37,24 @@ _stack_started=0
 
 # `compose down` deletes the containers and their logs with them, so the logs
 # are saved here, before every teardown. Best effort: a missing log must not
-# change the run's exit code. Once per run: a second pass, after a teardown
-# that failed halfway, would overwrite the saved logs with empty ones.
+# change the run's exit code. A log already saved is kept: a second pass (the
+# trap after a failed teardown, `save-logs` after a cancelled one) would find
+# containers gone and overwrite it with nothing.
 _SERVICES=(threshold-exporter prometheus pushgateway alertmanager receiver driver)
 _save_logs() {
     if [[ "$_stack_started" -ne 1 ]]; then
         return 0
     fi
-    _stack_started=0
-    local svc
+    local svc out
     mkdir -p "$BENCH_DIR/bench-results" || return 0
     for svc in "${_SERVICES[@]}"; do
-        (cd "$BENCH_DIR" && docker compose logs --no-color "$svc") \
-            > "$BENCH_DIR/bench-results/$svc.log" 2>&1 || true
+        out="$BENCH_DIR/bench-results/$svc.log"
+        if [[ -s "$out" ]]; then
+            continue
+        fi
+        # Renamed when complete, so a pass killed midway leaves no half a log.
+        (cd "$BENCH_DIR" && docker compose logs --no-color "$svc") > "$out.tmp" 2>&1 || true
+        mv -f "$out.tmp" "$out" || true
     done
 }
 
@@ -76,7 +81,7 @@ trap _cleanup EXIT
 
 # An earlier run's logs must not read as this one's.
 for _svc in "${_SERVICES[@]}"; do
-    rm -f "$BENCH_DIR/bench-results/$_svc.log"
+    rm -f "$BENCH_DIR/bench-results/$_svc.log" "$BENCH_DIR/bench-results/$_svc.log.tmp"
 done
 
 COUNT="${COUNT:-30}"
