@@ -492,7 +492,7 @@ func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
 				judged++
 				expr := rule.get("expr").(string)
 				for _, w := range tc.want {
-					if !strings.Contains(oneRead(expr), w) {
+					if !strings.Contains(expr, w) {
 						t.Errorf("%s lacks %q:\n%s", name, w, expr)
 					}
 				}
@@ -554,7 +554,7 @@ func TestInstanceAggFollowsDeclaredSemanticsAndOp(t *testing.T) {
 				found = true
 				judged++
 				expr := rule.get("expr").(string)
-				if !strings.Contains(oneRead(expr), want+" by(tenant, version, da_cluster) "+m.read) {
+				if !strings.Contains(expr, want+" by(tenant, version, da_cluster) "+m.read) {
 					t.Errorf("%s op %q (%s): %s does not aggregate with %s:\n%s", m.recipe, op, r.Instances["default"], name, want, expr)
 				}
 			}
@@ -610,26 +610,16 @@ func TestRawForecastPredictsEachInstanceBeforeAggregating(t *testing.T) {
 			"  predict_linear(" + base + "[7200s], 3600)\n" +
 			"    and\n" +
 			"  count_over_time(" + base + "[7200s]) > 3\n)"
-		if !strings.Contains(oneRead(metric), want) {
+		if !strings.Contains(metric, want) {
 			t.Errorf("op %q: custom:metric does not predict each instance, then %s:\n%s\nwant within:\n%s", op, agg, metric, want)
 		}
 	}
 }
 
-var versionMatcher = regexp.MustCompile(`,? ?version!?=""`)
-
-// oneRead is expr with perVersion's matchers taken out of its selectors, so a
-// test can look for the read a recipe makes. That the two halves are there is
-// TestAMetricWithAndWithoutAVersionIsReadApart's.
-func oneRead(expr string) string {
-	expr = versionMatcher.ReplaceAllString(expr, "")
-	return strings.ReplaceAll(strings.ReplaceAll(expr, "{, ", "{"), "{}", "")
-}
-
-// Every record that keeps the version its series bring reads those with one
-// and those without one apart, so no label_replace meets both (perVersion). A
-// record that aggregates version away reads the metric once.
-func TestAMetricWithAndWithoutAVersionIsReadApart(t *testing.T) {
+// Every record that keeps the version its series bring tells a row served
+// without one from a row of version="default" while the absent one is filled in,
+// and aggregates the two with the function it aggregated them with (byVersion).
+func TestAnAbsentVersionIsMergedIntoDefault(t *testing.T) {
 	t.Parallel()
 
 	var entries []CustomAlertEntry
@@ -640,22 +630,27 @@ func TestAMetricWithAndWithoutAVersionIsReadApart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	apart := 0
+	merged := regexp.MustCompile(`(max|min|sum) by\(([^()]*\bversion\b[^()]*)\) \(\n` +
+		`label_replace\(label_replace\((max|min|sum) by\(([^()]*)\) \(`)
+	judged := 0
 	for name, rule := range packRules(t, p) {
 		expr, _ := rule.get("expr").(string)
 		if strings.HasPrefix(name, "custom:threshold:") || !strings.Contains(expr, `"version", "default", "version", "^$"`) {
 			continue
 		}
 		keeps := strings.Contains(expr, "tenant, version") // by(…) or the == core
-		if with, without := strings.Count(expr, `version!=""`), strings.Count(expr, `version=""`); (with > 0) != keeps || with != without {
-			t.Errorf("%s: %d reads with a version, %d without one, keeps version = %v:\n%s", name, with, without, keeps, expr)
+		m := merged.FindStringSubmatch(expr)
+		if keeps != (m != nil) || keeps != strings.Contains(expr, `"__version", "$1", "version", "(.*)"`) {
+			t.Errorf("%s: keeps version = %v, but its rows are not merged so:\n%s", name, keeps, expr)
+		} else if keeps && (m[1] != m[3] || m[2] != m[4]) {
+			t.Errorf("%s: aggregated by %s(%s), merged by %s(%s)", name, m[3], m[4], m[1], m[2])
 		}
 		if keeps {
-			apart++
+			judged++
 		}
 	}
-	if apart < 8 {
-		t.Fatalf("judged %d records that keep version, want every per-version shape of the probe", apart)
+	if judged < 8 {
+		t.Fatalf("judged %d records that keep version, want every such shape of the probe", judged)
 	}
 }
 
@@ -894,7 +889,7 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 				judged++
 				expr := rule.get("expr").(string)
 				for _, w := range tc.want {
-					if !strings.Contains(oneRead(expr), w) {
+					if !strings.Contains(expr, w) {
 						t.Errorf("%s lacks %q:\n%s", name, w, expr)
 					}
 				}

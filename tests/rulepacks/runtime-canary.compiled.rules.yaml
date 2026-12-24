@@ -16,9 +16,9 @@ groups:
       - record: custom:metric:threshold__canary_pipeline_heartbeat__gt__w5m__for1m
         expr: |-
           (
-          max by(tenant, version, da_cluster) (canary_pipeline_heartbeat{version!=""})
-          or
-          label_replace(max by(tenant, version, da_cluster) (canary_pipeline_heartbeat{version=""}), "version", "default", "version", "^$")
+          max by(tenant, version, da_cluster) (
+          label_replace(label_replace(max by(tenant, version, da_cluster) (canary_pipeline_heartbeat), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
+          )
           )
           and on(tenant)
             user_threshold{component="custom", metric="canary_pipeline_heartbeat", recipe_id="threshold__canary_pipeline_heartbeat__gt__w5m__for1m"}

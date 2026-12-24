@@ -96,6 +96,23 @@ _RELABEL = ("    metric_relabel_configs:\n      - source_labels: [__name__]\n"
     ("renamed after the drop", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
         "drop", sources.reserved_series_regex())
         + "      - source_labels: [as]\n        target_label: __name__\n"), "fail"),
+    ("a keep that names a platform series", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
+        "keep", "mysql_.*|kube_node_status_condition")), "fail"),
+    ("a keep by suffix", _JOB % ("mysql", "/metrics", "tenant: db-a",
+                                 _RELABEL % ("keep", ".*_total")), "fail"),
+    ("a keep of two exporters", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
+        "keep", "(mysql|redis)_.*|go_goroutines")), "pass"),
+    ("a labelmap onto the name after the drop", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
+        "drop", sources.reserved_series_regex())
+        + "      - action: labelmap\n        regex: exported_metric\n"
+          "        replacement: __name__\n"), "fail"),
+    ("a templated target after the drop", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
+        "drop", sources.reserved_series_regex())
+        + "      - source_labels: [as]\n        target_label: __${1}__\n"), "fail"),
+    ("a labelmap that cannot write the name", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
+        "drop", sources.reserved_series_regex())
+        + "      - action: labelmap\n        regex: (.+)\n"
+          "        replacement: exported_$1\n"), "pass"),
     ("a path set by relabeling", (_JOB % ("mysql", "/probe", "tenant: db-a", "")
                                   + "    relabel_configs:\n      - target_label: __metrics_path__\n"
                                     "        replacement: /metrics\n"), "fail"),

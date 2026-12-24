@@ -22,7 +22,10 @@ text of the expression (#4219).
 """
 from __future__ import annotations
 
+import re
+
 import _lib_consumer_read  # (#4137, #4219) it does not import this module
+from _lib_validation import re2_fullmatch  # RE2 as Prometheus reads it
 
 # ── the charts behind the helm-service families ─────────────────────────────
 # A chart is what a helm-service family's target comes from: its Service carries
@@ -342,6 +345,97 @@ def reserved_series_drop() -> dict:
     return {"source_labels": ["__name__"], "action": "drop", "regex": reserved_series_regex()}
 
 
+#: Relabel actions Prometheus knows (da-read prometheus lower-cases them).
+KNOWN_ACTIONS = frozenset((
+    "replace", "keep", "drop", "keepequal", "dropequal", "hashmod",
+    "labelmap", "labeldrop", "labelkeep", "lowercase", "uppercase"))
+
+PLACEHOLDER = re.compile(r"(?:\$\{?\w+\}?)+")
+
+
+def _may_spell(template: str, label: str) -> bool:
+    """Whether *template* (a target_label or a labelmap replacement) can
+    expand to *label*: its literal text as it is, each $N / ${name} any
+    text — `copied_$1` can never spell `namespace`."""
+    parts = PLACEHOLDER.split(template)
+    return re.fullmatch(".*".join(map(re.escape, parts)), label) is not None
+
+
+#: A labelmap regex of one capture between literal text (`foo_(bar)`,
+#: `__meta_kubernetes_pod_label_(.+)`): with replacement `$1` the name it
+#: writes is exactly what the capture matches.
+_ONE_CAPTURE = re.compile(r"([^()\[\]\\.*+?{}|^$]*)\((?!\?)(.*)\)([^()\[\]\\.*+?{}|^$]*)")
+
+
+def _labelmap_may_write(rc: dict, label: str) -> bool:
+    """Whether a labelmap may write *label*: its replacement can spell it
+    (_may_spell) and, when the replacement is the whole of one capture
+    between literal text, the capture can match it (`foo_(bar)` writes
+    only `bar`; a capture Python cannot read as RE2 does counts as may)."""
+    replacement = rc.get("replacement", "$1")
+    if not _may_spell(replacement, label):
+        return False
+    one = _ONE_CAPTURE.fullmatch(rc.get("regex", "(.*)"))
+    if replacement not in ("$1", "${1}") or one is None or "(" in one.group(2):
+        return True
+    return re2_fullmatch(one.group(2), label) is not False
+
+
+def may_rewrite(rc: dict, label: str) -> bool:
+    """Whether a relabel step may overwrite or remove *label* (#4883 R1/R2):
+    one writing it as target_label (replace, lowercase, uppercase, hashmod —
+    keepequal / dropequal only compare against it), templated or not; a
+    labelmap whose replacement can spell it; a labeldrop naming it or a
+    labelkeep not naming it; an action this gate does not know. A regex
+    Python cannot read as RE2 does (`re2_fullmatch` None) counts as may."""
+    action = str(rc.get("action", "replace")).lower()
+    if action not in KNOWN_ACTIONS:
+        return True
+    if action in ("keep", "drop", "keepequal", "dropequal"):
+        return False
+    if action == "labelmap":
+        return _labelmap_may_write(rc, label)
+    if action in ("labeldrop", "labelkeep"):
+        matched = re2_fullmatch(rc.get("regex", "(.*)"), label)
+        return matched is None or matched == (action == "labeldrop")
+    target = rc.get("target_label")
+    return target is not None and _may_spell(target, label)
+
+
+def _heads(pattern) -> "list[tuple[str, bool]]":
+    """(literal text a match starts with, whether the match is that text
+    alone), one per alternative of a parsed regex."""
+    out = [("", True)]
+    for op, arg in pattern:
+        if str(op) == "LITERAL":
+            more = [(chr(arg), True)]
+        elif str(op) == "BRANCH":
+            more = [h for alternative in arg[1] for h in _heads(alternative)]
+        elif str(op) == "SUBPATTERN" and not (arg[1] or arg[2]):  # no (?i) group
+            more = _heads(arg[3])
+        else:
+            more = [("", False)]
+        out = [(head + text, whole and end) if whole else (head, whole)
+               for head, whole in out for text, end in more]
+    return out
+
+
+def _may_match_prefix(regex: str, prefix: str) -> bool:
+    """Whether the anchored *regex* may match a name starting with *prefix*.
+    Only the literal text each alternative starts with is compared, so a
+    `keep: mysql_.*|kube_node_status_condition` is seen to admit a `kube_`
+    name; what the text does not settle counts as may."""
+    from re import _parser  # noqa: PLC0415  (the parse tree; `sre_parse` is deprecated)
+    try:
+        parsed = _parser.parse(regex)
+    except re.error:
+        return True
+    if parsed.state.flags & re.IGNORECASE:
+        return True
+    return any(head.startswith(prefix) or (not whole and prefix.startswith(head))
+               for head, whole in _heads(parsed))
+
+
 def reserved_series_admitted(config: dict) -> "dict[str, list[str]]":
     """→ {job_name: reserved names it lets in} over a whole prometheus.yml as
     ``_lib_consumer_read.prometheus_config`` reads it, for the jobs that write
@@ -354,10 +448,10 @@ def reserved_series_admitted(config: dict) -> "dict[str, list[str]]":
     spelling; one on a label an earlier step computed does not. A step that
     may rename a series after the drop admits everything again. A regex
     Python cannot read as RE2 does counts as not dropping."""
-    from _lib_validation import re2_fullmatch  # noqa: PLC0415
-
     prefixes, whole = _reserved_names()
-    names = [*(f"{p}:x" for p in RECORDED_PREFIXES), *(f"{p}x" for p in prefixes), *whole]
+    prefixes = [*(f"{p}:" for p in RECORDED_PREFIXES), *prefixes]
+    names = [*(f"{p}x" for p in prefixes), *whole]
+    of_prefix = {f"{p}x": p for p in prefixes}
     out: "dict[str, list[str]]" = {}
     for sc in config.get("scrape_configs") or []:
         relabel = sc.get("relabel_configs") or []
@@ -376,13 +470,16 @@ def reserved_series_admitted(config: dict) -> "dict[str, list[str]]":
         admitted = names
         for step in metric:
             action = str(step.get("action", "replace")).lower()
-            if "__name__" in str(step.get("target_label", "")):
+            if action not in ("labeldrop", "labelkeep") and may_rewrite(step, "__name__"):
                 admitted = names
             if step.get("source_labels") != ["__name__"] or action not in ("keep", "drop"):
                 continue
             regex = step.get("regex", "(.*)")
-            admitted = [n for n in admitted
-                        if (re2_fullmatch(regex, n) is not (action == "drop"))]
+            if action == "drop":
+                admitted = [n for n in admitted if re2_fullmatch(regex, n) is not True]
+            else:
+                admitted = [n for n in admitted if re2_fullmatch(regex, n) is not False
+                            or (n in of_prefix and _may_match_prefix(regex, of_prefix[n]))]
         if admitted:
             out[str(sc.get("job_name"))] = admitted
     return out

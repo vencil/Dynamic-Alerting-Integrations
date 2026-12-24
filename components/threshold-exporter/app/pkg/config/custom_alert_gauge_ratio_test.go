@@ -150,12 +150,7 @@ func TestGaugeRatioMetricSide(t *testing.T) {
 		}
 		// The kubelet's volume stats are namespace-keyed: both sides read
 		// the tenant from the namespace.
-		// Per instance, each is read once with and once without a version.
-		reads := 4
-		if tc.instances == instanceTenantTotal {
-			reads = 2
-		}
-		if strings.Count(rec.expr, `"tenant", "$1", "namespace"`) != reads {
+		if strings.Count(rec.expr, `"tenant", "$1", "namespace"`) != 2 {
 			t.Errorf("op %s instances %q: both sides must derive the tenant:\n%s", tc.op, tc.instances, rec.expr)
 		}
 		if _, err := promparser.NewParser(promparser.Options{}).ParseExpr(rec.expr); err != nil {

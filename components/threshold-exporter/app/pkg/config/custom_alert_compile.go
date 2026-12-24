@@ -94,8 +94,8 @@ const forecastMinSamples = 3
 // matches on that severity: a level-4 pack reads as not loaded, every shape of
 // it, so a pack below this level is named stale.
 //
-// Level 6: a metric's series with and without a version are read apart
-// (perVersion). At level 5, one tenant serving a metric both without a
+// Level 6: a tenant's rows with and without a version are merged by an
+// aggregation (byVersion). At level 5, one tenant serving a metric both without a
 // version and with version="default" made Prometheus fail that shape's rule for
 // every tenant, so a pack below this level is named stale. Any other series
 // fires as before.
@@ -354,20 +354,26 @@ func assertTemplateSafe(groups []orderedMap) error {
 // normVersion normalises an empty/absent version → "default" (the
 // version-aware idiom), for an expression whose series cannot differ in
 // version alone: one that aggregates version away, or reads the
-// threshold-exporter. Any other goes through perVersion.
+// threshold-exporter. Any other goes through byVersion.
 func normVersion(expr string) string {
 	return `label_replace(` + expr + `, "version", "default", "version", "^$")`
 }
 
-// perVersion is normVersion of read(sel), an expression that keeps the version
-// label its series bring. A tenant's exporter may serve one series without a
-// version and one with version="default": label_replace over both yields two
-// equal label sets, and Prometheus then fails the rule for EVERY tenant. So
-// only the series without a version are relabelled, and `or` keeps one row
-// where both exist.
-func perVersion(sel string, read func(sel string) string) string {
-	return read(withMatcher(sel, `version!=""`)) + "\nor\n" +
-		normVersion(read(withMatcher(sel, `version=""`)))
+// servedVersion holds, inside byVersion only, the version a row came with. A
+// `__` name is Prometheus' own, so no group_by dimension takes it, and the
+// aggregation around it drops it again.
+const servedVersion = "__version"
+
+// byVersion is `agg by(labels) (inner)` with an absent version read as
+// "default"; labels holds version. A tenant's exporter may serve one series
+// without a version and one with version="default": normVersion over both
+// yields two equal label sets, and Prometheus then fails the rule for EVERY
+// tenant. So the rows are aggregated as served, told apart by servedVersion
+// while the absent version is filled in, and aggregated once more: agg is
+// max, min or sum, so neither side is lost.
+func byVersion(agg, labels, inner string) string {
+	by := agg + " by(" + labels + ") ("
+	return by + "\n" + normVersion(`label_replace(`+by+inner+`), "`+servedVersion+`", "$1", "version", "(.*)")`) + "\n)"
 }
 
 // clusterLabel is the platform's cluster identity (ADR-401 "one tenant in
@@ -701,20 +707,18 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]sideRecord, 
 		// Predict each instance, then aggregate.
 		base = forecastInstanceBase + id
 		baseInner = tenantRead(sh.Metric, sel, gauge(sh.Metric))
-		metric = perVersion("", func(v string) string {
-			return instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
-				"  predict_linear(" + base + v + "[" + l + "s], " + h + ")\n" +
-				"    and\n" +
-				"  count_over_time(" + base + v + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples) + "\n" +
-				")"
-		})
+		metric = byVersion(instanceAgg(sh), "tenant, version"+g, "\n"+
+			"  predict_linear("+base+"["+l+"s], "+h+")\n"+
+			"    and\n"+
+			"  count_over_time("+base+"["+l+"s]) > "+strconv.Itoa(forecastMinSamples)+"\n")
 	} else {
 		baseInner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
-		metric = perVersion("", func(v string) string {
-			return "predict_linear(" + base + v + "[" + l + "s], " + h + ")\n" +
-				"  and\n" +
-				"count_over_time(" + base + v + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
-		})
+		// The base keeps the version as served (filling it in there would
+		// restart its history), so the predictions are what is merged.
+		metric = byVersion(instanceAgg(sh), "tenant, version"+g, "\n"+
+			"  predict_linear("+base+"["+l+"s], "+h+")\n"+
+			"    and\n"+
+			"  count_over_time("+base+"["+l+"s]) > "+strconv.Itoa(forecastMinSamples)+"\n")
 	}
 	return []sideRecord{
 		{name: base, expr: baseInner, history: contract.Forecast.LookbackFloor},
@@ -842,14 +846,10 @@ func sloCoreRecord(id, sev string, minEvents int) (orderedMap, error) {
 // aggregated — per cluster, so the alert says which cluster matched. The raw
 // metric is inlined (no per-pod recording rule).
 func eqCoreRecord(id, sev, metric, sel string) orderedMap {
-	raw := perVersion(sel, func(sel string) string { return tenantRead(metric, sel, gauge(metric)) })
-	core := "(\n" +
-		"  max by(tenant, version, " + clusterLabel + ", name, mode) (\n" +
-		"    (" + raw + ")\n" +
-		"    == on(tenant) group_left(name, mode)\n" +
-		"      " + thresholdRow(id, sev) + "\n" +
-		"  )\n" +
-		")"
+	core := "(\n" + byVersion("max", "tenant, version, "+clusterLabel+", name, mode", "\n"+
+		"    "+tenantRead(metric, sel, gauge(metric))+"\n"+
+		"    == on(tenant) group_left(name, mode)\n"+
+		"      "+thresholdRow(id, sev)+"\n  ") + "\n)"
 	return record(coreName(id, sev), core+"\n"+maintenanceTail)
 }
 

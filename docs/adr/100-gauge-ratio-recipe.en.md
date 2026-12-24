@@ -45,19 +45,15 @@ Its recipe_id is `gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_
 
 ```promql
 max by(tenant, version, da_cluster, persistentvolumeclaim) (
-  (label_replace(kubelet_volume_stats_used_bytes{version!="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{version!="", tenant!=""})
+label_replace(label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
+  (label_replace(kubelet_volume_stats_used_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{tenant!=""})
   /
-  ((label_replace(kubelet_volume_stats_capacity_bytes{version!="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{version!="", tenant!=""}) > 0)
+  ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
+), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
 )
-or
-label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
-  (label_replace(kubelet_volume_stats_used_bytes{version="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{version="", tenant!=""})
-  /
-  ((label_replace(kubelet_volume_stats_capacity_bytes{version="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{version="", tenant!=""}) > 0)
-), "version", "default", "version", "^$")
 ```
 
-Series with a `version` and series without one are read apart, and only the latter are given `default`. Relabelled together, a tenant that serves both one without a version and one with `version="default"` would make the whole rule fail for every tenant.
+A series without a `version` counts as `default`. A tenant may serve both one without a version and one with `version="default"`, so the rows are first aggregated as served, their own `version` is kept in `__version` while the absent one is filled in, and the same aggregation then merges them: both count, and the filled-in labels never become equal, which would make the whole rule fail for every tenant.
 
 The kubelet's metrics carry only `namespace`, so both sides take the tenant from it. With `op` `<`/`<=` the aggregation is `min`: under one threshold `max > t` means "some instance is > t" and `min < t` means "some instance is < t".
 

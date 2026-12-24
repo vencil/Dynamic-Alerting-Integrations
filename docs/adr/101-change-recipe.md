@@ -76,21 +76,16 @@ recipe_id 是 `change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_in
 
 ```promql
 min by(tenant, version, da_cluster) (
-  worker_pool_ready{version!=""}
+label_replace(label_replace(min by(tenant, version, da_cluster) (
+  worker_pool_ready
   /
-  (worker_pool_ready{version!=""} offset 30m >= 10)
+  (worker_pool_ready offset 30m >= 10)
   - 1
+), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
 )
-or
-label_replace(min by(tenant, version, da_cluster) (
-  worker_pool_ready{version=""}
-  /
-  (worker_pool_ready{version=""} offset 30m >= 10)
-  - 1
-), "version", "default", "version", "^$")
 ```
 
-帶 `version` 與不帶的序列分開讀，不帶的補成 `default`；合在一起補的話，租戶同時送出「不帶」與 `version="default"` 兩條，整條規則會對所有租戶失敗。
+不帶 `version` 的序列算作 `default`。租戶可能同時送出「不帶」與 `version="default"` 兩種，所以先照原樣聚合，把原本的 `version` 暫存在 `__version` 再補值，然後用同一個聚合函式再合併一次：兩種都算進去，也不會因為補值後標籤相同而讓整條規則對所有租戶失敗。
 
 同一個指標以租戶總和比較（範例樹的 `workers_dropped_total`，沒有 `min_base`）：
 

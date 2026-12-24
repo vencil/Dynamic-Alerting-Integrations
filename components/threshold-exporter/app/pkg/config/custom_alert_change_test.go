@@ -231,16 +231,12 @@ func TestChangeMetricSide(t *testing.T) {
 		}
 		// kube-state-metrics is namespace-keyed: now and window ago each read
 		// the tenant from the namespace, and the offset is on all four
-		// selectors (per instance: once with and once without a version).
-		reads := 2
-		if tc.instances == instancePerInstanceAny {
-			reads = 4
+		// selectors.
+		if strings.Count(rec.expr, `"tenant", "$1", "namespace"`) != 2 || strings.Count(rec.expr, " offset 1h") != 2 {
+			t.Errorf("%s: want two tenant reads and two offset selectors:\n%s", what, rec.expr)
 		}
-		if strings.Count(rec.expr, `"tenant", "$1", "namespace"`) != reads || strings.Count(rec.expr, " offset 1h") != reads {
-			t.Errorf("%s: want %d tenant reads and offset selectors:\n%s", what, reads, rec.expr)
-		}
-		if !strings.Contains(oneRead(rec.expr), `kube_deployment_status_replicas_available{tenant=""} offset 1h`) ||
-			!strings.Contains(oneRead(rec.expr), `kube_deployment_status_replicas_available{tenant!=""} offset 1h`) {
+		if !strings.Contains(rec.expr, `kube_deployment_status_replicas_available{tenant=""} offset 1h`) ||
+			!strings.Contains(rec.expr, `kube_deployment_status_replicas_available{tenant!=""} offset 1h`) {
 			t.Errorf("%s: offset not on both tenantRead selectors:\n%s", what, rec.expr)
 		}
 		if _, err := promparser.NewParser(promparser.Options{}).ParseExpr(rec.expr); err != nil {

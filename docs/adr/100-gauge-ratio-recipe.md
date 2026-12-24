@@ -50,19 +50,15 @@ recipe_id 是 `gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_vol
 
 ```promql
 max by(tenant, version, da_cluster, persistentvolumeclaim) (
-  (label_replace(kubelet_volume_stats_used_bytes{version!="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{version!="", tenant!=""})
+label_replace(label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
+  (label_replace(kubelet_volume_stats_used_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{tenant!=""})
   /
-  ((label_replace(kubelet_volume_stats_capacity_bytes{version!="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{version!="", tenant!=""}) > 0)
+  ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
+), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
 )
-or
-label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
-  (label_replace(kubelet_volume_stats_used_bytes{version="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{version="", tenant!=""})
-  /
-  ((label_replace(kubelet_volume_stats_capacity_bytes{version="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{version="", tenant!=""}) > 0)
-), "version", "default", "version", "^$")
 ```
 
-帶 `version` 與不帶的序列分開讀，不帶的補成 `default`；合在一起補的話，租戶同時送出「不帶」與 `version="default"` 兩條，整條規則會對所有租戶失敗。
+不帶 `version` 的序列算作 `default`。租戶可能同時送出「不帶」與 `version="default"` 兩種，所以先照原樣聚合，把原本的 `version` 暫存在 `__version` 再補值，然後用同一個聚合函式再合併一次：兩種都算進去，也不會因為補值後標籤相同而讓整條規則對所有租戶失敗。
 
 kubelet 的指標只帶 `namespace`，所以兩側都從 `namespace` 推出租戶。`op` 是 `<`／`<=` 時聚合改成 `min`：單一門檻下 `max > t` 等於「有一個實例 > t」，`min < t` 等於「有一個實例 < t」。
 

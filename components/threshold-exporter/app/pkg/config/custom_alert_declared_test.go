@@ -29,7 +29,7 @@ var declaredProbe = []string{
 }
 
 // rangeRead is `name[<duration>]`, a record read over a range by another.
-var rangeRead = regexp.MustCompile(`(custom:[A-Za-z0-9_:]+)(?:\{[^}]*\})?\[([0-9a-z]+)\]`)
+var rangeRead = regexp.MustCompile(`(custom:[A-Za-z0-9_:]+)\[([0-9a-z]+)\]`)
 
 // Every metric-side record of every shape ends in the one filter that keeps
 // it to the tenants with a user_threshold row of that shape — the series the

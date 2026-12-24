@@ -53,9 +53,9 @@ tenants:
       - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
         expr: |-
           (
-          max by(tenant, version, da_cluster) (mysql_global_status_threads_connected{version!=""})
-          or
-          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected{version=""}), "version", "default", "version", "^$")
+          max by(tenant, version, da_cluster) (
+          label_replace(label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
+          )
           )
           and on(tenant)
             user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
@@ -70,7 +70,7 @@ tenants:
           (user_state_filter{filter="maintenance"} == 1)
 ```
 
-帶 `version` 與不帶的序列分開讀，不帶的補成 `default`；合在一起補的話，租戶同時送出「不帶」與 `version="default"` 兩條，整條規則會對所有租戶失敗。
+不帶 `version` 的序列算作 `default`。租戶可能同時送出「不帶」與 `version="default"` 兩種，所以先照原樣聚合，把原本的 `version` 暫存在 `__version` 再補值，然後用同一個聚合函式再合併一次：兩種都算進去，也不會因為補值後標籤相同而讓整條規則對所有租戶失敗。
 
 同一個租戶若在 metric 欄位寫進 PromQL（`app_queue_depth{tenant="db-a"}`），或用 selector 釘別的租戶（`selectors: {tenant: db-a}`），該條宣告會被拒絕、不產生規則，其餘宣告照常編譯。以 `scripts/tools/dx/compile_custom_alerts.py` 編譯一棵含這兩條的設定樹，輸出節錄（路徑已截短）：
 

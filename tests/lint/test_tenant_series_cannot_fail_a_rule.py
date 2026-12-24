@@ -100,10 +100,16 @@ def _series(rules: list[dict]) -> "tuple[list[str], set[str]]":
     return sorted(out), served
 
 
-def _evaluate(tmp_path: Path, pack: Path, series: list[str], values: str) -> str:
+def _compared_to_zero(rules: list[dict]) -> set[str]:
+    return {name for r in rules for name in re.findall(r"(\w+)(?:\{[^}]*\})?\s*== 0\b", r["expr"])}
+
+
+def _evaluate(tmp_path: Path, pack: Path, series: list[str], values: str,
+              zero: "set[str]" = frozenset()) -> str:
     doc = {"rule_files": [str(pack)], "evaluation_interval": "10m",
            "tests": [{"interval": "1m",
-                      "input_series": [{"series": s, "values": values} for s in series],
+                      "input_series": [{"series": s, "values": "0x120" if s.split("{")[0] in zero else values}
+                                       for s in series],
                       "promql_expr_test": [{"expr": "vector(1)", "eval_time": "2h",
                                             "exp_samples": [{"labels": "{}", "value": 1}]}]}]}
     path = tmp_path / "t.yaml"
@@ -123,6 +129,16 @@ def _pack_rules(pack: Path) -> list[dict]:
 def test_no_rule_fails_on_what_a_tenant_can_serve(tmp_path, pack, values):
     series, _ = _series(_pack_rules(pack))
     failed = sorted(set(re.findall(r"(?:rule|group): .*", _evaluate(tmp_path, pack, series, values))))
+    assert not failed, "\n".join(line[:300] for line in failed)
+
+
+@pytest.mark.parametrize("pack", PACKS, ids=lambda p: p.stem)
+def test_nor_where_one_metric_is_zero_and_another_is_not(tmp_path, pack):
+    """A rule of `a == 0 and b > 0` yields nothing while every metric has one
+    value, so its labels would not be judged."""
+    rules = _pack_rules(pack)
+    failed = sorted(set(re.findall(r"(?:rule|group): .*", _evaluate(
+        tmp_path, pack, _series(rules)[0], "5+70x120", _compared_to_zero(rules)))))
     assert not failed, "\n".join(line[:300] for line in failed)
 
 
