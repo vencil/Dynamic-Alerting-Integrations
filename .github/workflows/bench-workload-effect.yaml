@@ -98,7 +98,7 @@ jobs:
       BENCHTIME: ${{ github.event_name == 'pull_request' && '100ms' || github.event.inputs.benchtime }}
       OVERLAY_HELPERS: ${{ github.event_name == 'pull_request' && 'config_test.go config_debounce_test.go config_metrics_test.go watchloop_test.go' || github.event.inputs.overlay_helpers }}
       MEASURE_IMPL: ${{ github.event_name == 'pull_request' && 'false' || github.event.inputs.measure_implementation }}
-    # 120 依實測：選中全部 41 支時一次交錯約 42 分，兩次約 85 分。上限放寬的代價
+    # 120 依實測：選中全部 benchmark 時一次交錯約 42 分，兩次約 85 分。上限放寬的代價
     # 由下面的成本閘門補：預估超過預算就在第一分鐘 exit 1。
     timeout-minutes: 120
     steps:

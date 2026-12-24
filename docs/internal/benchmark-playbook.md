@@ -131,7 +131,6 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 
 - 每輪改 `alertmanager-config` 的 annotation、呼叫 `/-/reload`，再每 0.5 秒查一次 Alertmanager 的「最近一次成功重載時間」。所以結果的解析度約 0.5 秒。
 - 只改 annotation 不會讓 config-reloader sidecar 動作（它看檔案內容），所以腳本自己呼叫 `/-/reload`。詳見 [Testing Playbook](testing-playbook.md) 的 sidecar 說明。
-- ⚠️ **輸出的 `--apply` 耗時不能用。** 腳本找路由產生器的路徑是舊的，`--apply` 那一步沒有執行，量到的是失敗的時間。改路徑之前要先決定它該套哪棵樹：現在寫死的是 repo 自帶的範例樹，真的執行會用範例租戶的路由蓋掉叢集的設定。
 - 參考數字（2026-03，Kind）：`/-/reload` 本身約 0.3 ms。
 
 ---
@@ -541,7 +540,7 @@ gh workflow run bench-e2e-record.yaml -f fixture_kind=synthetic-v2 -f count=30 -
 
 - 服務在 60 秒內沒起來時，訊息是 `upstream ... not ready`，不是上表。
 - exporter 的 log 先找 `skip unparseable` 與 `config keys no row of this exporter reads`。
-- ⚠️ 腳本結束時會收掉整組容器，log 也跟著消失。要留 log，執行期間在另一個終端機跑 `cd tests/e2e-bench && docker compose logs -f > /tmp/e2e.log`。
+- 腳本收掉容器之前，會把每個服務的 log 存到 `tests/e2e-bench/bench-results/<服務名>.log`，成功與失敗都存。暖機那輪缺錨點時 driver 會提早結束；要跑完全部輪次，設 `NO_SMOKE_ABORT=1`。
 
 ### 讀輸出
 

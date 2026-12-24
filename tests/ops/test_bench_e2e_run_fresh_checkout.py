@@ -10,11 +10,13 @@ with no message. These tests run the real script from a copied repo layout with
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "bench_e2e_run.sh"
@@ -99,3 +101,80 @@ def test_an_existing_tree_with_tenants_is_reused_not_regenerated(tmp_path):
     assert "generate_tenant_fixture.py" not in calls, calls
     assert "[bench-e2e] staging fixture into fixture/active/conf.d/" in proc.stdout, (
         proc.returncode, proc.stdout, proc.stderr)
+
+
+# ── service logs are saved before the teardown that deletes them (#5124) ──
+
+_SERVICES = set(yaml.safe_load(
+    (REPO / "tests" / "e2e-bench" / "docker-compose.yml").read_text(encoding="utf-8"))["services"])
+
+
+def _docker_stub(up_rc: int, down_rc: int = 0) -> str:
+    """`logs` answers only while the stack exists, as compose does after `down`."""
+    return f"""#!/bin/sh
+echo "docker $*" >> "$STUB_LOG"
+case "$*" in
+  "compose up"*) : > "$STUB_LOG.up"; exit {up_rc} ;;
+  "compose down"*) rm -f "$STUB_LOG.up"; exit {down_rc} ;;
+  "compose logs"*) [ -e "$STUB_LOG.up" ] && echo "log of $*"; exit 0 ;;
+esac
+exit 0
+"""
+
+
+@pytest.mark.parametrize(("up_rc", "down_rc", "rc"), [(0, 0, 0), (2, 0, 2), (0, 1, 1)])
+def test_every_service_log_is_saved_before_the_teardown(tmp_path, up_rc, down_rc, rc):
+    root, log, env = _layout(tmp_path)
+    (tmp_path / "stubs" / "docker").write_text(_docker_stub(up_rc, down_rc), encoding="utf-8", newline="\n")
+
+    proc = subprocess.run([_BASH, str(root / "scripts" / "ops" / SCRIPT.name)],
+                          env=env, capture_output=True, text=True,
+                          encoding="utf-8", timeout=60)
+
+    assert proc.returncode == rc, (proc.stdout, proc.stderr)
+    results = root / "tests" / "e2e-bench" / "bench-results"
+    saved = {p.stem: p.read_text(encoding="utf-8") for p in results.glob("*.log")}
+    assert set(saved) == _SERVICES
+    assert all(f"log of compose logs --no-color {name}" in text for name, text in saved.items()), saved
+    assert "docker compose down -v" in log.read_text(encoding="utf-8")
+
+
+def test_save_logs_keeps_the_logs_of_a_stack_left_up(tmp_path):
+    """The CI step for a cancelled job: it saves and tears nothing down."""
+    root, log, env = _layout(tmp_path)
+    (tmp_path / "stubs" / "docker").write_text(_docker_stub(0), encoding="utf-8", newline="\n")
+    Path(f"{log}.up").touch()
+
+    proc = subprocess.run([_BASH, str(root / "scripts" / "ops" / SCRIPT.name), "save-logs"],
+                          env=env, capture_output=True, text=True,
+                          encoding="utf-8", timeout=60)
+
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    results = root / "tests" / "e2e-bench" / "bench-results"
+    assert {p.stem for p in results.glob("*.log") if p.stat().st_size} == _SERVICES
+    assert {line.split()[2] for line in log.read_text(encoding="utf-8").splitlines()} == {"logs"}
+
+
+def test_an_earlier_runs_logs_do_not_outlive_a_run_that_never_started_the_stack(tmp_path):
+    root, _log, env = _layout(tmp_path)
+    env["E2E_FIXTURE_KIND"] = "customer-anon"  # its fixture is absent: rc 1 before compose
+    old = root / "tests" / "e2e-bench" / "bench-results" / "driver.log"
+    old.parent.mkdir(parents=True)
+    old.write_text("an earlier run\n", encoding="utf-8")
+
+    proc = subprocess.run([_BASH, str(root / "scripts" / "ops" / SCRIPT.name)],
+                          env=env, capture_output=True, text=True,
+                          encoding="utf-8", timeout=60)
+
+    assert proc.returncode == 1, (proc.stdout, proc.stderr)
+    assert not old.exists()
+
+
+def test_the_driver_container_is_given_every_variable_the_driver_reads():
+    """A variable compose does not pass is read as unset, whatever the operator set."""
+    driver = (REPO / "tests" / "e2e-bench" / "driver" / "driver.py").read_text(encoding="utf-8")
+    read = set(re.findall(r'os\.environ(?:\.get\(|\[)\s*"([A-Z0-9_]+)"', driver))
+    compose = yaml.safe_load(
+        (REPO / "tests" / "e2e-bench" / "docker-compose.yml").read_text(encoding="utf-8"))
+    assert read, "the pattern no longer matches how driver.py reads its environment"
+    assert read - set(compose["services"]["driver"]["environment"]) == set()

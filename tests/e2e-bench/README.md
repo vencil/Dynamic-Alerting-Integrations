@@ -274,14 +274,14 @@ There is no per-PR bench job by design (§8.1 cost rationale above).
 ## Failure modes & debugging
 
 - **Driver run hangs at "polling exporter gauge"**: exporter never
-  completed its first scan. Check `docker compose logs threshold-exporter`
+  completed its first scan. Check `bench-results/threshold-exporter.log`
   for fixture parse errors.
 - **All `T3_unix_ns: 0`**: alert rule didn't match. Inspect Prometheus
   UI at `http://localhost:9090/alerts` while harness is paused, or
   query `actual_metric_value > on(tenant) group_left(metric) user_threshold{metric="bench_trigger"}`
   manually.
 - **Receiver gets 0 posts**: Alertmanager → receiver route broken.
-  Check `docker compose logs alertmanager` for webhook delivery errors;
+  Check `bench-results/alertmanager.log` for webhook delivery errors;
   verify `http://localhost:9093/#/status` shows the receiver as healthy.
 - **`gate_status: pending`**: customer-anon fixture not staged, or no
   synthetic baseline to compare with. Either
