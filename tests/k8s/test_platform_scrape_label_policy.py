@@ -9,15 +9,13 @@ fails. What the expressions decide was measured on a kube-apiserver.
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import yaml
 
-_ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(_ROOT / "scripts" / "tools"), str(_ROOT / "scripts" / "tools" / "lint")]
-import check_scrape_reachability as gate  # noqa: E402
+import check_scrape_reachability as gate
 
+_ROOT = Path(__file__).resolve().parents[2]
 _FILE = _ROOT / "k8s" / "admission" / "platform-scrape-label.yaml"
 _POLICY, _BINDING = yaml.safe_load_all(_FILE.read_text(encoding="utf-8"))
 _MARK = "dynamic-alerting.io/platform"
