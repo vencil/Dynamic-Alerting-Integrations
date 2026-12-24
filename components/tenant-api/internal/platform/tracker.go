@@ -17,6 +17,19 @@ type Lister func() ([]PRInfo, error)
 // Compile-time interface assertion: *PollingTracker implements Tracker.
 var _ Tracker = (*PollingTracker)(nil)
 
+// ownPR is a PR/MR this process registered, and when it was registered or a
+// Sync last listed it.
+type ownPR struct {
+	pr   PRInfo
+	seen time.Time
+}
+
+// ownGrace is how long the record of a PR/MR the forge does not list is kept.
+// It blocks no tenant meanwhile; it is there for a batch PR/MR the forge lists
+// late (its list lagging, or a create that answered 5xx and went through after
+// the next Sync), whose tenants no other source names.
+const ownGrace = 10 * time.Minute
+
 // PollingTracker is the shared cache+poll engine for Git-platform
 // pending-PR/MR tracking. GitHub and GitLab PR modes both construct it
 // (cmd/server wirePRBackend) and differ only in (a) the Lister they
@@ -49,15 +62,14 @@ type PollingTracker struct {
 	byTenant   map[string]PRInfo   // tenantID → most recent pending PR/MR
 	claimed    map[string]struct{} // tenantID → in-flight PR/MR creation claim
 	// own holds the PRs/MRs this process registered (RegisterPR), by head
-	// branch, until a Sync that began after their registration no longer
-	// lists them. Sync takes two things from it that the forge's list lacks:
+	// branch, until ownGrace after a Sync last listed them. Sync takes two things from it that the forge's list lacks:
 	//   - a PR/MR registered while that list was being fetched, which the list
 	//     may not show yet;
 	//   - the tenants of a batch PR/MR (#3123): the branch names none, and the
 	//     PR body is free text anyone with write access to the repository can
 	//     edit. A batch PR/MR absent from own (created before a restart) keeps
 	//     an empty Tenants.
-	own          map[string]PRInfo
+	own          map[string]ownPR
 	syncInterval time.Duration
 	lastSync     time.Time
 
@@ -92,7 +104,7 @@ func NewPollingTracker(lister Lister, provider string, syncInterval time.Duratio
 		clock:        clockwork.NewRealClock(),
 		byTenant:     make(map[string]PRInfo),
 		claimed:      make(map[string]struct{}),
-		own:          make(map[string]PRInfo),
+		own:          make(map[string]ownPR),
 		syncInterval: syncInterval,
 	}
 }
@@ -135,8 +147,8 @@ func (t *PollingTracker) WatchLoop(stopCh <-chan struct{}) {
 // deterministically without waiting on the WatchLoop ticker.
 func (t *PollingTracker) Sync() {
 	// Which registrations existed BEFORE the forge call. One missing from the
-	// listing is dropped only if it was already known then — one registered
-	// while the call was in flight is a PR the listing may simply not show
+	// listing no longer blocks its tenants if it was already known then — one
+	// registered while the call was in flight is a PR the listing may simply not show
 	// yet. A copy of the key set, taken under the lock: RegisterPR writes the
 	// map, so it must not be read outside the lock.
 	t.mu.RLock()
@@ -183,8 +195,12 @@ func (t *PollingTracker) Sync() {
 
 	t.mu.Lock()
 	for i := range prs {
-		if reg, ok := t.own[prs[i].HeadRef]; ok && IsBatchBranch(prs[i].HeadRef) {
-			prs[i].Tenants = append([]string(nil), reg.Tenants...)
+		if reg, ok := t.own[prs[i].HeadRef]; ok {
+			if IsBatchBranch(prs[i].HeadRef) {
+				prs[i].Tenants = append([]string(nil), reg.pr.Tenants...)
+			}
+			reg.seen = t.clock.Now()
+			t.own[prs[i].HeadRef] = reg
 		}
 	}
 	for ref, reg := range t.own {
@@ -192,10 +208,12 @@ func (t *PollingTracker) Sync() {
 			continue
 		}
 		if _, known := before[ref]; known {
-			delete(t.own, ref)
+			if t.clock.Since(reg.seen) > ownGrace {
+				delete(t.own, ref)
+			}
 			continue
 		}
-		prs = append(prs, reg) // registered during the forge call
+		prs = append(prs, reg.pr) // registered during the forge call
 	}
 	// Every tenant resolves to its newest open PR/MR (by Number: GitHub PR
 	// numbers and GitLab IIDs are both monotonic), the covered tenants of a
@@ -381,7 +399,7 @@ func (t *PollingTracker) ReleaseClaims(tenantIDs []string) {
 // A PR/MR with Number 0 is unconfirmed: the forge was asked to open it and it
 // is not known whether it did (!CreateRefused). It blocks its tenants
 // (HasPendingPR, ClaimTenants) but is not listed; the next Sync replaces it
-// with the PR/MR the forge lists for its HeadRef, or drops it.
+// with the PR/MR the forge lists for its HeadRef, or unblocks its tenants.
 func (t *PollingTracker) RegisterPR(pr PRInfo) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -391,9 +409,9 @@ func (t *PollingTracker) RegisterPR(pr PRInfo) {
 		pr.Tenants = append([]string(nil), pr.Tenants...)
 	}
 	if t.own == nil { // a tracker built as a struct literal (some tests)
-		t.own = make(map[string]PRInfo)
+		t.own = make(map[string]ownPR)
 	}
-	t.own[pr.HeadRef] = pr
+	t.own[pr.HeadRef] = ownPR{pr: pr, seen: t.clock.Now()}
 
 	if len(pr.Tenants) > 0 {
 		for _, id := range pr.Tenants {

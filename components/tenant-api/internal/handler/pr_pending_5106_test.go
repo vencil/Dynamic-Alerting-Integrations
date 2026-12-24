@@ -137,7 +137,7 @@ func TestBatchTenants_PRMode_SecondBatchRefused(t *testing.T) {
 }
 
 // The forge refuses the PR: its branch goes from origin. When the forge may
-// have opened it, the branch stays. Either way the tenant is free again.
+// have opened it, the branch stays.
 func TestPRMode_CreatePRFailure_BranchOnOrigin(t *testing.T) {
 	refused := &platform.APIError{Provider: "GitHub", StatusCode: http.StatusForbidden}
 	for _, c := range []struct {

@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jonboulle/clockwork"
 )
 
 const batchRefA = BatchBranchPrefix + "20261017-101010"
@@ -25,13 +27,15 @@ func TestSync_KeepsBatchRecordRegisteredDuringForgeCall(t *testing.T) {
 	tr.Sync()
 
 	tr.mu.RLock()
-	got := tr.own[batchRefA].Tenants
+	got := tr.own[batchRefA].pr.Tenants
 	tr.mu.RUnlock()
 	if len(got) != 2 {
-		t.Fatalf("record registered during the forge call was dropped: own[%q].Tenants = %v", batchRefA, got)
+		t.Fatalf("record registered during the forge call was dropped: own[%q].pr.Tenants = %v", batchRefA, got)
 	}
 
-	// Once it was known before a Sync and the listing still lacks it, it goes.
+	// Once the listing has lacked it for ownGrace, it goes.
+	clock := clockwork.NewFakeClockAt(time.Now().Add(ownGrace + time.Minute))
+	tr.SetClock(clock)
 	tr.lister = func() ([]PRInfo, error) { return nil, nil }
 	tr.Sync()
 	tr.mu.RLock()
@@ -172,5 +176,24 @@ func TestCreateRefused(t *testing.T) {
 		if got := CreateRefused(c.err); got != c.want {
 			t.Errorf("CreateRefused(%v) = %t, want %t", c.err, got, c.want)
 		}
+	}
+}
+
+// #5106: a sync that runs before the forge lists a batch PR (a create that
+// answered 5xx and went through late) unblocks its tenants, but the PR is
+// recognised once it is listed.
+func TestSync_BatchPRListedLateKeepsItsTenants(t *testing.T) {
+	t.Cleanup(ResetMetricsRegistriesForTest)
+	var list []PRInfo
+	tr := NewPollingTracker(func() ([]PRInfo, error) { return list, nil }, "test", time.Hour)
+	tr.RegisterPR(PRInfo{HeadRef: batchRefA, Tenants: []string{"t-a"}})
+	tr.Sync()
+	if tr.HasPendingPR("t-a") {
+		t.Fatal("t-a still blocked after a sync that lists no PR")
+	}
+	list = []PRInfo{{Number: 1, HeadRef: batchRefA}}
+	tr.Sync()
+	if pr, ok := tr.PendingPRForTenant("t-a"); !ok || pr.Number != 1 {
+		t.Errorf("PendingPRForTenant(t-a) = %+v, %t; want the batch PR #1", pr, ok)
 	}
 }

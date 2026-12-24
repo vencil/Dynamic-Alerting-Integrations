@@ -136,8 +136,9 @@ definitions:
       error:
         type: string
       existing_pr_url:
-        description: 'The open PR/MR''s URL; empty when the caller may not see it
-          or it is still being created. Codes that carry it: PENDING_PR_EXISTS.'
+        description: 'The open PR/MR''s URL; empty when the caller may not see it,
+          it is still being created, or it is not known yet whether the forge opened
+          it. Codes that carry it: PENDING_PR_EXISTS.'
         type: string
       findings:
         description: 'The route generator''s findings the caller may see, the ones
@@ -172,8 +173,9 @@ definitions:
           cannot be loaded. Codes that carry it: TENANT_CONFIG_NOT_LOADABLE.'
         type: string
       pr_number:
-        description: 'The open PR/MR''s number; 0 when the caller may not see it or
-          it is still being created. Codes that carry it: PENDING_PR_EXISTS.'
+        description: 'The open PR/MR''s number; 0 when the caller may not see it,
+          it is still being created, or it is not known yet whether the forge opened
+          it. Codes that carry it: PENDING_PR_EXISTS.'
         type: integer
       reason:
         description: 'Why the route generator or the recipe-preview service gave no
