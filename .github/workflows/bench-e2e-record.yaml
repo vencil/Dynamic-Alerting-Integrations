@@ -184,7 +184,7 @@ jobs:
   report-failure:
     name: Report a scheduled failure
     needs: [bench-e2e]
-    if: failure() && github.event_name == 'schedule'
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

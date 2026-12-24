@@ -267,7 +267,7 @@ reason = "the date is when the unversioned upstream threshold sources quoted bel
 [[exemption]]
 lint = "scheduled-failure-report"
 path = ".github/workflows/blocker-tracking-open.yaml"
-reason = "its red is the finding, and its sweep job already opens, comments on and closes its own tracking issue for it; a second issue would say the same thing"
+reason = "its red is the finding, and its sweep job already opens, comments on and closes its own tracking issue for it; a second issue would say the same thing; a check job that hits its own timeout files nothing"
 
 [[exemption]]
 lint = "scheduled-failure-report"

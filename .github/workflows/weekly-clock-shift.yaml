@@ -146,7 +146,7 @@ jobs:
   report-failure:
     name: Report a scheduled failure
     needs: [clock-shift]
-    if: failure() && github.event_name == 'schedule'
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -163,5 +163,5 @@ jobs:
         with:
           title-prefix: "Weekly clock-shift Go tests failed"
           body: |
-            Go tests failed with the clock moved forward. Before fixing anything, re-run the failing test under the normal clock: red there too is an ordinary failure PR CI does not run; green there means the shifted clock is the cause (a fixture date the calendar will walk past).
+            Go tests failed, or the job hit its own timeout, with the clock moved forward. Before fixing anything, re-run the failing test under the normal clock: red there too is an ordinary failure PR CI does not run; green there means the shifted clock is the cause (a fixture date the calendar will walk past).
             A `patch` / `probe` / `verify-env` failure is the clock shift itself (a Go release that rewrote time.Now()).
