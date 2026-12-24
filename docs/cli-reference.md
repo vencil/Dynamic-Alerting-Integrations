@@ -3585,7 +3585,7 @@ da-tools byo-check <target> [options]
 
 | Target | 檢查 |
 |--------|------|
-| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-401](adr/401-multi-cluster-deployment.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、抓租戶 exporter 的 job 有丟掉平台專用的序列名稱（`reserved_series`，[#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140)：沒丟就失敗；`tenant` 由 `labelmap`、`file_sd` 或 exporter 帶進來的 job 不判斷）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching、有閾值的租戶都有 `tenant_metadata_info`（`step7_tenant_metadata`：缺了就失敗，那個租戶的 Kubernetes 告警不會響） |
+| `prometheus` | 連線健康、叢集身分（`cluster_identity`：這台 Prometheus 載入的設定裡 `global.external_labels.da_cluster` 有值，[ADR-401](adr/401-multi-cluster-deployment.md)；沒有值就失敗，設定讀不到是呼叫端錯誤；端點回 HTTP 404、也就是查詢層如 Thanos Querier／VictoriaMetrics 時列為 skip，改用 `federation-check edge` 檢查後面的每台 Prometheus，未對真的 Thanos／VictoriaMetrics 量過）、external labels 沒有 `tenant`（`external_labels_tenant`，[#4434](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4434)：有值就失敗；設定讀不到時不列這一項）、抓租戶 exporter 的 job 有丟掉平台專用的序列名稱（`reserved_series`，[#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140)：沒丟就失敗；名為 `tenant-exporters` 的 job 一律判斷，其他 job 只在設定裡寫明 `tenant` 時才判斷；`tenant` 由 `labelmap`、`file_sd` 或 exporter 帶進來的要自己確認）、tenant label injection（Step 1）、threshold-exporter scrape（Step 2）、Rule Pack 載入（Step 3）、Recording rules 產出、vector matching、有閾值的租戶都有 `tenant_metadata_info`（`step7_tenant_metadata`：缺了就失敗，那個租戶的 Kubernetes 告警不會響） |
 | `alertmanager` | 連線就緒、tenant routing、inhibit_rules、active alerts、silences |
 
 **範例**
@@ -3637,7 +3637,7 @@ da-tools federation-check <target> [options]
 
 | 模式 | 檢查項目 |
 |------|----------|
-| `edge` | Prometheus 健康、external_labels（含 cluster label）、抓租戶 exporter 的 job 有丟掉平台專用的序列名稱（`edge_reserved_series`；`tenant` 由 `labelmap`、`file_sd` 或 exporter 帶進來的 job 不判斷）、tenant label、federate endpoint |
+| `edge` | Prometheus 健康、external_labels（含 cluster label）、抓租戶 exporter 的 job 有丟掉平台專用的序列名稱（`edge_reserved_series`；名為 `tenant-exporters` 的 job 一律判斷，其他 job 只在設定裡寫明 `tenant` 時才判斷；`tenant` 由 `labelmap`、`file_sd` 或 exporter 帶進來的要自己確認）、tenant label、federate endpoint |
 | `central` | Prometheus 健康、edge metrics 接收、threshold-exporter、Recording rules、Alert rules |
 | `e2e` | 全部 edge 檢查 + 每台邊緣的 `edge_central_inputs`（邊緣載入的錄製規則讀了哪些只有中央才有的序列，中央的每個租戶在邊緣是否都有；[Federation 整合指南](integration/federation-integration.md) §8.4）+ central 檢查 + cross-cluster vector matching |
 

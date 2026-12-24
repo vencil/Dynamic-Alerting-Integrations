@@ -402,11 +402,17 @@ def may_rewrite(rc: dict, label: str) -> bool:
     return target is not None and _may_spell(target, label)
 
 
+_MAX_HEADS = 1000
+
+
 def _heads(pattern) -> "list[tuple[str, bool]]":
     """(literal text a match starts with, whether the match is that text
-    alone), one per alternative of a parsed regex."""
+    alone), one per alternative of a parsed regex; past _MAX_HEADS of them,
+    the one that settles nothing."""
     out = [("", True)]
     for op, arg in pattern:
+        if str(op) == "AT":  # ^, $: match no character
+            continue
         if str(op) == "LITERAL":
             more = [(chr(arg), True)]
         elif str(op) == "BRANCH":
@@ -415,8 +421,11 @@ def _heads(pattern) -> "list[tuple[str, bool]]":
             more = _heads(arg[3])
         else:
             more = [("", False)]
-        out = [(head + text, whole and end) if whole else (head, whole)
-               for head, whole in out for text, end in more]
+        out = list(dict.fromkeys(
+            (head + text, whole and end) if whole else (head, whole)
+            for head, whole in out for text, end in more))
+        if len(out) > _MAX_HEADS:
+            return [("", False)]
     return out
 
 

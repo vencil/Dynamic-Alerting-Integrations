@@ -102,6 +102,14 @@ _RELABEL = ("    metric_relabel_configs:\n      - source_labels: [__name__]\n"
                                  _RELABEL % ("keep", ".*_total")), "fail"),
     ("a keep of two exporters", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
         "keep", "(mysql|redis)_.*|go_goroutines")), "pass"),
+    ("an anchored keep", _JOB % ("mysql", "/metrics", "tenant: db-a",
+                                 _RELABEL % ("keep", "^mysql_.*$")), "pass"),
+    ("an anchored keep that names a platform series", _JOB % ("mysql", "/metrics", "tenant: db-a",
+        _RELABEL % ("keep", "^mysql_.*$|^kube_node_status_condition$")), "fail"),
+    ("groups after the open part add no alternatives", _JOB % ("mysql", "/metrics", "tenant: db-a",
+        _RELABEL % ("keep", "mysql_.*" + "(aa|bb)" * 40)), "pass"),
+    ("more alternatives than are compared", _JOB % ("mysql", "/metrics", "tenant: db-a",
+        _RELABEL % ("keep", "(aa|bb)" * 40)), "fail"),
     ("a labelmap onto the name after the drop", _JOB % ("mysql", "/metrics", "tenant: db-a", _RELABEL % (
         "drop", sources.reserved_series_regex())
         + "      - action: labelmap\n        regex: exported_metric\n"
