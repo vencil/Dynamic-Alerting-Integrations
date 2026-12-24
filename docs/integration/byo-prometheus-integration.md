@@ -287,7 +287,7 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{compone
 | ConfigMap 名稱 | 內容 | 規則數 |
 |----------------|------|--------|
 | `prometheus-rules-mariadb` | `mariadb-recording.yml`, `mariadb-alert.yml` | 19R + 24A |
-| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 56R + 27A |
+| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 58R + 28A |
 | `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 17R + 20A |
 | `prometheus-rules-mongodb` | `mongodb-recording.yml`, `mongodb-alert.yml` | 11R + 13A |
 | `prometheus-rules-elasticsearch` | `elasticsearch-recording.yml`, `elasticsearch-alert.yml` | 16R + 17A |

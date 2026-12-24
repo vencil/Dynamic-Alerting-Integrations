@@ -119,6 +119,10 @@ absent_from_candidate:
         互相對照」；出貨規則由
         rule-pack-kubernetes-metric-sources_test.yaml 對真規則測。
       tracking: "#1177"
+    - alert: ContainerMemoryLimitMissing
+      reason: >-
+        租戶設定提醒（#5137）：列出沒設記憶體上限的容器，不是故障偵測謂詞，harness 不建模。出貨規則由
+        rule-pack-kubernetes-memory-limit-missing_test.yaml 對真規則測。
     - alert: PodStateMetricsMissing
       reason: 同 ContainerMetricsMissing——反方向（cAdvisor 有容器、KSM 沒有 Pod），波形庫無對應 signature。
       tracking: "#1177"

@@ -37,6 +37,7 @@
 #   container_imagepull:
 #     reasons: ["ImagePullBackOff", "InvalidImageName"]
 #     severity: "warning"
+#   unset_thresholds:   # 訂閱提醒（預設關閉）：ContainerMemoryLimitMissing 也讀它
 # ============================================================
 groups:
   # -------------------------------------------------------
@@ -106,6 +107,30 @@ groups:
             kube_pod_info and on(namespace) tenant:namespace_declared:info
           )
 
+      # The CPU and memory limits in force, one row per container that has one:
+      # the one definition of "has a limit" the rules below read (#5137).
+      #   * `> 0`: Kubernetes treats a limit written as 0 as no limit at all, and
+      #     kube-state-metrics still sends it. As a denominator it gives +Inf, a
+      #     permanent high-usage alert.
+      #   * init containers have their own limits metric, and a native sidecar
+      #     (restartPolicy: Always) is one. Every init container is read, so a
+      #     long restore or migration is measured against its own limit too.
+      #     Container names are unique across both lists of a pod, so the `or`
+      #     never hides a row.
+      #   * `max` folds two kube-state-metrics replicas.
+      # Not seen: a limit set only on the pod (`spec.resources`), which neither
+      # metric reports. Such a container counts as having no limit.
+      - record: namespace_pod:container_resource_limit:max
+        expr: |
+          max by(namespace, pod, container, resource, da_cluster) (
+            (
+              kube_pod_container_resource_limits{resource=~"cpu|memory"}
+              or
+              kube_pod_init_container_resource_limits{resource=~"cpu|memory"}
+            )
+            and on(namespace) tenant:namespace_declared:info
+          ) > 0
+
       # Container CPU usage as % of limit.
       # The version is joined ONCE, after the division: joined to the numerator
       # and the denominator separately, a rolling update could give them
@@ -123,7 +148,7 @@ groups:
                 )
                 /
                 sum by(namespace, pod, container, da_cluster) (
-                  kube_pod_container_resource_limits{resource="cpu"}
+                  namespace_pod:container_resource_limit:max{resource="cpu"}
                 )
                 * 100
               )
@@ -163,7 +188,7 @@ groups:
                     )
                     unless on(namespace, pod, container, da_cluster)
                     sum by(namespace, pod, container, da_cluster) (
-                      kube_pod_container_resource_limits{resource="cpu"}
+                      namespace_pod:container_resource_limit:max{resource="cpu"}
                     )
                   )
                   and on(namespace) tenant:namespace_declared:info
@@ -182,7 +207,11 @@ groups:
             "tenant", "$1", "namespace", "(.*)"
           )
 
-      # Container memory usage as % of limit.
+      # Container memory usage as % of limit. A container without a limit has no
+      # row here and no memory alert, unlike CPU above: a node evicts pods when
+      # its memory runs out, which happens long before one pod reaches 85% of the
+      # node when its neighbours use their share, so a node-share alert would
+      # fire after the eviction. ContainerMemoryLimitMissing reports the gap.
       # The version is joined once, after the division, as in the CPU rule above.
       - record: tenant:container_memory_percent:by_container
         expr: |
@@ -197,7 +226,7 @@ groups:
                 )
                 /
                 sum by(namespace, pod, container, da_cluster) (
-                  kube_pod_container_resource_limits{resource="memory"}
+                  namespace_pod:container_resource_limit:max{resource="memory"}
                 )
                 * 100
               )
@@ -1629,6 +1658,27 @@ groups:
             )
           )
 
+      # Running containers with no memory limit, counted per container name (a
+      # pod name would churn, and the alert lists these names). Init containers
+      # are read too (native sidecars are init containers).
+      - record: tenant:containers_without_memory_limit:count
+        expr: |
+          count by(tenant, container, da_cluster) (
+            label_replace(
+              max by(namespace, pod, container, da_cluster) (
+                (
+                  (kube_pod_container_status_running == 1)
+                  or
+                  (kube_pod_init_container_status_running == 1)
+                )
+                and on(namespace) tenant:namespace_declared:info
+              )
+              unless on(namespace, pod, container, da_cluster)
+                namespace_pod:container_resource_limit:max{resource="memory"},
+              "tenant", "$1", "namespace", "(.+)"
+            )
+          )
+
       # Containers cAdvisor sees, per tenant — the witness for KSM.
       - record: tenant:container_metrics:count
         expr: |
@@ -1670,6 +1720,39 @@ groups:
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：{{ $value }} 個運行中的容器已 5 分鐘沒有 cAdvisor 樣本 — 請查 kubelet／cAdvisor 的抓取（target 掛掉、節點 kubelet 死亡，或 relabel 把序列丟掉）"
           description: "{{ $value }} container(s) are running according to kube-state-metrics but have had no container metrics for 5 minutes. CPU, memory, throttling and OOM alerts cannot fire for them until the metrics return."
           description_zh: "kube-state-metrics 回報 {{ $value }} 個容器在運行，但它們已 5 分鐘沒有容器指標。指標回來之前，CPU、記憶體、節流與 OOM 告警對它們都不會響。"
+
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
+      # Notice, not a fault: these containers cannot fire PodContainerHighMemory.
+      # Same subscription as <Pack>ThresholdNotConfigured — "tell me which of my
+      # alerts are silent" — so off by default. Only for a tenant that is served a
+      # memory threshold: one that disabled container_memory asked for no alert.
+      - alert: ContainerMemoryLimitMissing
+        expr: |
+          (
+            sum by(tenant, da_cluster) (tenant:containers_without_memory_limit:count)
+            and on(tenant)
+            max by(tenant) (user_threshold{component="container", metric="memory"})
+            and on(tenant)
+            (user_state_filter{filter="unset_thresholds"} == 1)
+          )
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+        for: 30m
+        labels:
+          severity: info
+          maintenance: mute
+          alert_source: tenant
+          tenant: "{{ $labels.tenant }}"
+        annotations:
+          summary: "{{ $value }} running container(s) of {{ $labels.tenant }} have no memory limit — no memory-usage alert covers them"
+          summary_zh: "{{ $labels.tenant }} 有 {{ $value }} 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: {{ $value }} running container(s) without a memory limit, so PodContainerHighMemory cannot fire for them"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：{{ $value }} 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響"
+          description: "Containers without resources.limits.memory (up to 10 names, with counts):{{ range query (printf `sort_desc(topk(10, tenant:containers_without_memory_limit:count{tenant=%q, da_cluster=%q}))` $labels.tenant $labels.da_cluster) }} {{ .Labels.container }} ({{ .Value }}){{ end }}. PodContainerHighMemory compares usage with the limit, so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds to disable to end this notice (that also ends the ThresholdNotConfigured notices). A limit set only on the pod (spec.resources) is not seen and is listed here too."
+          description_zh: "沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）：{{ range query (printf `sort_desc(topk(10, tenant:containers_without_memory_limit:count{tenant=%q, da_cluster=%q}))` $labels.tenant $labels.da_cluster) }} {{ .Labels.container }} ({{ .Value }}){{ end }}。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把 _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。"
 
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"

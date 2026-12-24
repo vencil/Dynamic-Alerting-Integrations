@@ -145,6 +145,11 @@ RECOMMENDED_ACTIONS = {
         "zh": "替 instance 標籤指出的資料庫設定 PGA_AGGREGATE_LIMIT，PGA 比例就會開始計算；不需要 PGA 告警就把 oracle_pga_usage_percent 寫成 \"disable\"，提醒隨之結束",
         "en": "Set PGA_AGGREGATE_LIMIT on the database the instance label names, and its PGA share is computed again; write \"disable\" for oracle_pga_usage_percent if the PGA alert is not wanted, which also ends the notice",
     },
+    # Containers no memory alert covers (#5137): a configuration notice, not a fault
+    "MemoryLimitMissing": {
+        "zh": "替列出的容器設定 resources.limits.memory，記憶體告警就會涵蓋它們；不想收這則提醒就把 _state_unset_thresholds 設為 disable",
+        "en": "Set resources.limits.memory on the listed containers and the memory alerts cover them; set _state_unset_thresholds to disable if the notice is not wanted",
+    },
     # RabbitMQ resource alarms (#3973): publishers are blocked
     "MemoryAlarm": {
         "zh": "釋放記憶體（消化佇列、增加 consumer）或調高 vm_memory_high_watermark；watermark 為 0 時本來就會擋住所有 publisher",

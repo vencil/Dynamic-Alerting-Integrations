@@ -1,0 +1,309 @@
+# promtool unit test — which containers have a limit, and the notice for those
+# with no memory limit (#5137).
+# Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-memory-limit-missing_test.yaml
+#
+# Block 1, limits (memory threshold 85, CPU threshold 80, all subscribed):
+#   db-zero     limits written as 0 → no limit: no +Inf, no usage alert, listed.
+#   db-sidecar  native sidecar (init container) at 99% of its memory limit and
+#               90% of its CPU limit → both alerts fire, not listed.
+#   db-ksm2     two kube-state-metrics replicas, 90% of the limit → fires (a sum
+#               over the replicas would read 45%).
+# Block 2, who gets the notice. Every tenant has a pod "p" whose "db" has no
+# limit and whose "exporter" has one:
+#   db-on       subscribed → one alert naming "db" with its count, also counting
+#               a limitless sidecar; not "exporter", not the finished "job".
+#   db-off      did not subscribe → none.
+#   db-maint    in maintenance → none.
+#   db-nothr    disabled container_memory (no threshold served) → none.
+#   db-full     every container has a limit → none.
+#   ns-other    not declared in conf.d → not counted.
+# Block 3: one tenant in two clusters gets one alert per cluster, each listing
+# its own containers.
+# Block 4: the same pod name in two clusters. "east" has a limit and uses 90% of
+# it → only the usage alert, for east; "west" has none → only the notice, for
+# west. Dropping da_cluster from either recording mixes the two.
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'kube_node_status_allocatable{node="n", resource="cpu"}'
+        values: '4x200'
+      - series: 'tenant_metadata_info{tenant="db-zero"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-zero", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'user_state_filter{tenant="db-zero", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-zero", component="container", metric="cpu", severity="warning"}'
+        values: '80x200'
+      - series: 'kube_pod_info{namespace="db-zero", pod="p", node="n"}'
+        values: '1x200'
+      - series: 'tenant_metadata_info{tenant="db-sidecar"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-sidecar", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'user_state_filter{tenant="db-sidecar", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-sidecar", component="container", metric="cpu", severity="warning"}'
+        values: '80x200'
+      - series: 'kube_pod_info{namespace="db-sidecar", pod="p", node="n"}'
+        values: '1x200'
+      - series: 'tenant_metadata_info{tenant="db-ksm2"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-ksm2", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'user_state_filter{tenant="db-ksm2", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-ksm2", component="container", metric="cpu", severity="warning"}'
+        values: '80x200'
+      - series: 'kube_pod_info{namespace="db-ksm2", pod="p", node="n"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-zero", pod="p", container="db"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-zero", pod="p", container="db", resource="memory"}'
+        values: '0x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-zero", pod="p", container="db", resource="cpu"}'
+        values: '0x200'
+      - series: 'container_memory_working_set_bytes{namespace="db-zero", pod="p", container="db"}'
+        values: '50x200'
+      - series: 'container_cpu_usage_seconds_total{namespace="db-zero", pod="p", container="db"}'
+        values: '0+3x200'
+      - series: 'kube_pod_container_status_running{namespace="db-sidecar", pod="p", container="db"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-sidecar", pod="p", container="db", resource="memory"}'
+        values: '100x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-sidecar", pod="p", container="db", resource="cpu"}'
+        values: '1x200'
+      - series: 'container_memory_working_set_bytes{namespace="db-sidecar", pod="p", container="db"}'
+        values: '10x200'
+      - series: 'container_cpu_usage_seconds_total{namespace="db-sidecar", pod="p", container="db"}'
+        values: '0+1.5x200'
+      - series: 'kube_pod_init_container_status_running{namespace="db-sidecar", pod="p", container="proxy"}'
+        values: '1x200'
+      - series: 'kube_pod_init_container_resource_limits{namespace="db-sidecar", pod="p", container="proxy", resource="memory"}'
+        values: '100x200'
+      - series: 'kube_pod_init_container_resource_limits{namespace="db-sidecar", pod="p", container="proxy", resource="cpu"}'
+        values: '1x200'
+      - series: 'container_memory_working_set_bytes{namespace="db-sidecar", pod="p", container="proxy"}'
+        values: '99x200'
+      - series: 'container_cpu_usage_seconds_total{namespace="db-sidecar", pod="p", container="proxy"}'
+        values: '0+13.5x200'
+      - series: 'kube_pod_container_status_running{namespace="db-ksm2", pod="p", container="db", instance="ksm-a"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-ksm2", pod="p", container="db", instance="ksm-a", resource="memory"}'
+        values: '100x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-ksm2", pod="p", container="db", instance="ksm-a", resource="cpu"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-ksm2", pod="p", container="db", instance="ksm-b"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-ksm2", pod="p", container="db", instance="ksm-b", resource="memory"}'
+        values: '100x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-ksm2", pod="p", container="db", instance="ksm-b", resource="cpu"}'
+        values: '1x200'
+      - series: 'container_memory_working_set_bytes{namespace="db-ksm2", pod="p", container="db"}'
+        values: '90x200'
+      - series: 'container_cpu_usage_seconds_total{namespace="db-ksm2", pod="p", container="db"}'
+        values: '0+1.5x200'
+    promql_expr_test:
+      # Zero limits: CPU falls back to the node share (0.2 of 4 cores = 5%).
+      - expr: 'tenant:pod_weakest_memory_percent:max{tenant="db-zero"}'
+        eval_time: 45m
+        exp_samples: []
+      - expr: 'round(tenant:pod_weakest_cpu_percent:max{tenant="db-zero"})'
+        eval_time: 45m
+        exp_samples: [{labels: '{tenant="db-zero", pod="p"}', value: 5}]
+      - expr: 'count by(tenant, alertname) (ALERTS{alertname=~"PodContainerHigh(CPU|Memory)", alertstate="firing"})'
+        eval_time: 45m
+        exp_samples:
+          - {labels: '{tenant="db-sidecar", alertname="PodContainerHighCPU"}', value: 1}
+          - {labels: '{tenant="db-sidecar", alertname="PodContainerHighMemory"}', value: 1}
+          - {labels: '{tenant="db-ksm2", alertname="PodContainerHighMemory"}', value: 1}
+      - expr: 'round(tenant:container_memory_percent:by_container{tenant="db-ksm2"})'
+        eval_time: 45m
+        exp_samples: [{labels: '{tenant="db-ksm2", namespace="db-ksm2", pod="p", container="db"}', value: 90}]
+      - expr: 'count by(tenant) (ALERTS{alertname="ContainerMemoryLimitMissing", alertstate="firing"})'
+        eval_time: 45m
+        exp_samples: [{labels: '{tenant="db-zero"}', value: 1}]
+
+  - interval: 15s
+    input_series:
+      - series: 'user_threshold{tenant="db-on", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'user_state_filter{tenant="db-on", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-on", pod="p", container="db"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-on", pod="p", container="exporter"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-on", pod="p", container="exporter", resource="memory"}'
+        values: '50x200'
+      - series: 'tenant_metadata_info{tenant="db-off"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-off", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'kube_pod_container_status_running{namespace="db-off", pod="p", container="db"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-off", pod="p", container="exporter"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-off", pod="p", container="exporter", resource="memory"}'
+        values: '50x200'
+      - series: 'tenant_metadata_info{tenant="db-maint"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-maint", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'user_state_filter{tenant="db-maint", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-maint", pod="p", container="db"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-maint", pod="p", container="exporter"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-maint", pod="p", container="exporter", resource="memory"}'
+        values: '50x200'
+      - series: 'tenant_metadata_info{tenant="db-nothr"}'
+        values: '1x200'
+      - series: 'user_state_filter{tenant="db-nothr", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-nothr", pod="p", container="db"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-nothr", pod="p", container="exporter"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-nothr", pod="p", container="exporter", resource="memory"}'
+        values: '50x200'
+      - series: 'tenant_metadata_info{tenant="db-full"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-full", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'user_state_filter{tenant="db-full", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-full", pod="p", container="db"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-full", pod="p", container="db", resource="memory"}'
+        values: '100x200'
+      - series: 'kube_pod_container_status_running{namespace="db-full", pod="p", container="exporter"}'
+        values: '1x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-full", pod="p", container="exporter", resource="memory"}'
+        values: '50x200'
+      - series: 'kube_pod_container_status_running{namespace="db-on", pod="p2", container="db"}'
+        values: '1x200'
+      - series: 'kube_pod_init_container_status_running{namespace="db-on", pod="p", container="proxy"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-on", pod="p", container="job"}'
+        values: '0x200'
+      - series: 'kube_pod_container_status_running{namespace="ns-other", pod="p", container="db"}'
+        values: '1x200'
+      - series: 'user_state_filter{tenant="db-maint", filter="maintenance"}'
+        values: '1x200'
+      - series: 'tenant_metadata_info{tenant="db-on", runbook_url="http://rb/on", owner="team-on", tier="gold"}'
+        values: '1x200'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ContainerMemoryLimitMissing", alertstate="firing"}) or vector(0)'
+        eval_time: 29m
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: 'count(tenant:containers_without_memory_limit:count{tenant="ns-other"}) or vector(0)'
+        eval_time: 40m
+        exp_samples: [{labels: '{}', value: 0}]
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ContainerMemoryLimitMissing
+        exp_alerts:
+          - exp_labels:
+              alert_source: tenant
+              maintenance: mute
+              severity: info
+              tenant: db-on
+            exp_annotations:
+              summary: "3 running container(s) of db-on have no memory limit — no memory-usage alert covers them"
+              summary_zh: "db-on 有 3 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們"
+              platform_summary: "[gold] db-on: 3 running container(s) without a memory limit, so PodContainerHighMemory cannot fire for them"
+              platform_summary_zh: "[gold] db-on：3 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響"
+              description: "Containers without resources.limits.memory (up to 10 names, with counts): db (2) proxy (1). PodContainerHighMemory compares usage with the limit, so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds to disable to end this notice (that also ends the ThresholdNotConfigured notices). A limit set only on the pod (spec.resources) is not seen and is listed here too."
+              description_zh: "沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）： db (2) proxy (1)。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把 _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。"
+              runbook_url: "http://rb/on"
+              owner: "team-on"
+              tier: "gold"
+
+  - interval: 15s
+    input_series:
+      - series: 'tenant_metadata_info{tenant="db-two"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-two", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'user_state_filter{tenant="db-two", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-two", pod="p", container="db", da_cluster="east"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-two", pod="p", container="cache", da_cluster="west"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-two", pod="p", container="web", da_cluster="west"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-two", pod="p2", container="web", da_cluster="west"}'
+        values: '1x200'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ContainerMemoryLimitMissing
+        exp_alerts:
+          - exp_labels:
+              alert_source: tenant
+              da_cluster: east
+              maintenance: mute
+              severity: info
+              tenant: db-two
+            exp_annotations:
+              summary: "1 running container(s) of db-two have no memory limit — no memory-usage alert covers them"
+              summary_zh: "db-two 有 1 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們"
+              platform_summary: "[] db-two: 1 running container(s) without a memory limit, so PodContainerHighMemory cannot fire for them"
+              platform_summary_zh: "[] db-two：1 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響"
+              description: "Containers without resources.limits.memory (up to 10 names, with counts): db (1). PodContainerHighMemory compares usage with the limit, so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds to disable to end this notice (that also ends the ThresholdNotConfigured notices). A limit set only on the pod (spec.resources) is not seen and is listed here too."
+              description_zh: "沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）： db (1)。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把 _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+          - exp_labels:
+              alert_source: tenant
+              da_cluster: west
+              maintenance: mute
+              severity: info
+              tenant: db-two
+            exp_annotations:
+              summary: "3 running container(s) of db-two have no memory limit — no memory-usage alert covers them"
+              summary_zh: "db-two 有 3 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們"
+              platform_summary: "[] db-two: 3 running container(s) without a memory limit, so PodContainerHighMemory cannot fire for them"
+              platform_summary_zh: "[] db-two：3 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響"
+              description: "Containers without resources.limits.memory (up to 10 names, with counts): web (2) cache (1). PodContainerHighMemory compares usage with the limit, so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds to disable to end this notice (that also ends the ThresholdNotConfigured notices). A limit set only on the pod (spec.resources) is not seen and is listed here too."
+              description_zh: "沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）： web (2) cache (1)。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把 _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+
+  - interval: 15s
+    input_series:
+      - series: 'tenant_metadata_info{tenant="db-same"}'
+        values: '1x200'
+      - series: 'user_threshold{tenant="db-same", component="container", metric="memory", severity="warning"}'
+        values: '85x200'
+      - series: 'user_state_filter{tenant="db-same", filter="unset_thresholds"}'
+        values: '1x200'
+      - series: 'kube_pod_info{namespace="db-same", pod="p", node="n", da_cluster="east"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-same", pod="p", container="db", da_cluster="east"}'
+        values: '1x200'
+      - series: 'container_memory_working_set_bytes{namespace="db-same", pod="p", container="db", da_cluster="east"}'
+        values: '90x200'
+      - series: 'kube_pod_info{namespace="db-same", pod="p", node="n", da_cluster="west"}'
+        values: '1x200'
+      - series: 'kube_pod_container_status_running{namespace="db-same", pod="p", container="db", da_cluster="west"}'
+        values: '1x200'
+      - series: 'container_memory_working_set_bytes{namespace="db-same", pod="p", container="db", da_cluster="west"}'
+        values: '90x200'
+      - series: 'kube_pod_container_resource_limits{namespace="db-same", pod="p", container="db", da_cluster="east", resource="memory"}'
+        values: '100x200'
+    promql_expr_test:
+      - expr: 'count by(alertname, da_cluster) (ALERTS{tenant="db-same", alertstate="firing"})'
+        eval_time: 45m
+        exp_samples:
+          - {labels: '{alertname="PodContainerHighMemory", da_cluster="east"}', value: 1}
+          - {labels: '{alertname="ContainerMemoryLimitMissing", da_cluster="west"}', value: 1}

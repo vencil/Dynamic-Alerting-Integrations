@@ -303,7 +303,7 @@ Also shipped, not counted: `NginxRequestRateSpike`
 | Availability | The node running the tenant's pods is down | `NodeNotReady`, `NodeReadinessFlapping` |
 | Availability | PVC stays pending | `PersistentVolumeClaimPending` |
 | Capacity exhaustion | CPU near the limit or throttled | `PodContainerHighCPU`, `PodContainerCPUThrottled` |
-| Capacity exhaustion | Memory near the limit or OOM-killed | `PodContainerHighMemory`, `ContainerOOMKilled` |
+| Capacity exhaustion | Memory near the limit (the container must have one) or OOM-killed | `PodContainerHighMemory`, `ContainerOOMKilled` |
 | Capacity exhaustion | Volume space or inodes nearly full | `PersistentVolumeFilling`, `PersistentVolumeFillingCritical` |
 | Capacity exhaustion | ResourceQuota used up | `ResourceQuotaNearLimit` |
 | Capacity exhaustion | HPA at its maximum | `HorizontalAutoscalerAtMax` |
@@ -311,7 +311,7 @@ Also shipped, not counted: `NginxRequestRateSpike`
 | Performance | Job runs too long | **Deferred**: the normal duration depends on the job; no portable threshold |
 | Availability | Fewer healthy pods than the PodDisruptionBudget asks for | **Deferred**: happens together with fewer ready replicas; a second alert would only repeat it |
 
-Also shipped, not counted: `KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`
+Also shipped, not counted: `KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`, `ContainerMemoryLimitMissing`
 
 ### Blackbox
 

@@ -303,7 +303,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 可用性 | 租戶 Pod 所在的節點失聯 | `NodeNotReady`, `NodeReadinessFlapping` |
 | 可用性 | PVC 一直是 Pending | `PersistentVolumeClaimPending` |
 | 容量耗盡 | CPU 接近上限或被節流 | `PodContainerHighCPU`, `PodContainerCPUThrottled` |
-| 容量耗盡 | 記憶體接近上限或 OOM | `PodContainerHighMemory`, `ContainerOOMKilled` |
+| 容量耗盡 | 記憶體接近上限（容器要有設）或 OOM | `PodContainerHighMemory`, `ContainerOOMKilled` |
 | 容量耗盡 | 磁碟區空間或 inode 不足 | `PersistentVolumeFilling`, `PersistentVolumeFillingCritical` |
 | 容量耗盡 | ResourceQuota 用完 | `ResourceQuotaNearLimit` |
 | 容量耗盡 | HPA 停在副本上限 | `HorizontalAutoscalerAtMax` |
@@ -311,7 +311,7 @@ Rule Pack 監控**租戶自己跑的東西**：資料庫、訊息佇列、應用
 | 效能 | Job 跑太久 | **暫不補**：正常時間隨工作差很多，沒有可攜的門檻 |
 | 可用性 | 健康 Pod 少於 PodDisruptionBudget 的要求 | **暫不補**：與就緒副本不足同時發生，另發一條只是重複通知 |
 
-另外出貨、不計入覆蓋率：`KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`
+另外出貨、不計入覆蓋率：`KubernetesTenantScopeMissing`, `VersionAwareThresholdInert`, `ContainerMetricsMissing`, `PodStateMetricsMissing`, `CustomRecipeDiskInert`, `ContainerMemoryLimitMissing`
 
 ### Blackbox
 

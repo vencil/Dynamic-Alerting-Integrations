@@ -286,7 +286,7 @@ packs:
       - {id: node, class: availability, zh: 租戶 Pod 所在的節點失聯, en: The node running the tenant's pods is down, alerts: [NodeNotReady, NodeReadinessFlapping]}
       - {id: pvc-pending, class: availability, zh: PVC 一直是 Pending, en: PVC stays pending, alerts: [PersistentVolumeClaimPending]}
       - {id: cpu, class: capacity, zh: CPU 接近上限或被節流, en: CPU near the limit or throttled, alerts: [PodContainerHighCPU, PodContainerCPUThrottled]}
-      - {id: memory, class: capacity, zh: 記憶體接近上限或 OOM, en: Memory near the limit or OOM-killed, alerts: [PodContainerHighMemory, ContainerOOMKilled]}
+      - {id: memory, class: capacity, zh: 記憶體接近上限（容器要有設）或 OOM, en: Memory near the limit (the container must have one) or OOM-killed, alerts: [PodContainerHighMemory, ContainerOOMKilled]}
       - {id: volume, class: capacity, zh: 磁碟區空間或 inode 不足, en: Volume space or inodes nearly full, alerts: [PersistentVolumeFilling, PersistentVolumeFillingCritical]}
       - {id: quota, class: capacity, zh: ResourceQuota 用完, en: ResourceQuota used up, alerts: [ResourceQuotaNearLimit]}
       - {id: hpa, class: capacity, zh: HPA 停在副本上限, en: HPA at its maximum, alerts: [HorizontalAutoscalerAtMax]}
@@ -301,7 +301,7 @@ packs:
         zh: 健康 Pod 少於 PodDisruptionBudget 的要求
         en: Fewer healthy pods than the PodDisruptionBudget asks for
         deferred: {zh: 與就緒副本不足同時發生，另發一條只是重複通知, en: happens together with fewer ready replicas; a second alert would only repeat it}
-    extra: [KubernetesTenantScopeMissing, VersionAwareThresholdInert, ContainerMetricsMissing, PodStateMetricsMissing, CustomRecipeDiskInert]
+    extra: [KubernetesTenantScopeMissing, VersionAwareThresholdInert, ContainerMetricsMissing, PodStateMetricsMissing, CustomRecipeDiskInert, ContainerMemoryLimitMissing]
 
   blackbox:
     modes:

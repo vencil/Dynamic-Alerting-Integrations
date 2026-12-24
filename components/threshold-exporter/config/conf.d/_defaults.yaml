@@ -32,7 +32,9 @@ state_filters:
     severity: "info"
     default_state: "disable"
   # #1200 D-A A3: <Pack>ThresholdNotConfigured — an info alert naming each
-  # threshold key that serves the tenant no threshold. Off by default; set
+  # threshold key that serves the tenant no threshold — and
+  # ContainerMemoryLimitMissing, which lists containers without a memory limit
+  # (#5137). Off by default; set
   # default_state to "enable" to notify every tenant, or a tenant writes
   # _state_unset_thresholds: "enable" (or "disable") to choose for itself.
   unset_thresholds:

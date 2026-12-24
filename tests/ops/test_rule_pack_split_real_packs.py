@@ -167,11 +167,12 @@ class TestKubernetesGoldenPreservation:
         # namespace / pod / container joins are edge recordings.
         assert rules_for(edge, "kubernetes-metric-source-sentinels", "record") == [
             "tenant:containers_without_metrics:count",
+            "tenant:containers_without_memory_limit:count",
             "tenant:container_metrics:count",
             "tenant:pod_state_metrics:count",
         ]
         assert rules_for(central, "kubernetes-metric-source-sentinels", "alert") == [
-            "ContainerMetricsMissing", "PodStateMetricsMissing",
+            "ContainerMetricsMissing", "ContainerMemoryLimitMissing", "PodStateMetricsMissing",
         ]
         assert rules_for(central, "kubernetes-metric-source-sentinels", "record") == []
 

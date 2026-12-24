@@ -50,6 +50,8 @@ tenants:
 
 **想知道哪些告警因此靜默，可以訂閱提醒**（[#1175](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1175)，預設關閉）。前提是根層 `_defaults.yaml` 的 `state_filters:` 有 `unset_thresholds`：`scaffold-tenant` 與 `da-tools init` 產生的 conf.d 會帶，其他方式準備的 conf.d 要先請平台在根層加上，否則租戶寫了也不會生效。之後在你的租戶檔寫 `_state_unset_thresholds: "enable"`（平台若已在 `state_filters:` 把 `unset_thresholds` 設成 `default_state: "enable"`，就不必自己寫；不想收則寫 `"disable"`）。之後對平台不出貨值、而你這邊沒有送出任何門檻值的 key，若這個 pack 的 exporter 正在為你回應，30 分鐘後會發 info 告警 `<Pack>ThresholdNotConfigured`（例如 `RedisThresholdNotConfigured`），標籤 `key` 是那個 key；寫一個門檻值就會啟用，不必平台先宣告。不需要某條告警就對那個 key 寫 `"disable"`，該則提醒隨之結束。寫了但不會被送出的值（打錯字、讀不了的值）不算設定；只寫 `<key>_critical` 算設定。維護模式下不發。
 
+訂閱之後還會收到 `ContainerMemoryLimitMissing`（[#5137](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5137)）：列出你運行中、沒設記憶體上限的容器。`PodContainerHighMemory` 比的是用量佔 `resources.limits.memory` 的百分比，沒設上限（或寫成 0）就沒有分母，**永遠不會響**，出事後才可能有 `ContainerOOMKilled`；節點記憶體不足時的驅逐則沒有專屬告警。替容器設上限就會納入告警。只在 Pod 層級（`spec.resources`）設的上限看不到，所以那種容器也會被列出來，而且一樣沒有記憶體用量告警。把 `container_memory` 寫成 `"disable"` 的租戶不會收到這一則；寫 `_state_unset_thresholds: "disable"` 則連 `<Pack>ThresholdNotConfigured` 一起停。
+
 **不確定某個 key 落在哪一類？不要用眼睛判**——下面〈自助驗證 › 檢視繼承鏈〉那一行指令會直接把答案分段列出來。
 
 `_defaults.yaml` 通常就在你編輯 `<tenant>.yaml` 的**同一個 `conf.d/` 目錄**裡（CODEOWNERS 限制的是誰能**改**它，不是誰能**讀**），所以多數情況下你自己看得到、也跑得動那行指令。只有當你的組織把平台檔放在你存取不到的來源時（例如多團隊 sharded 模式，見 [GitOps CI/CD 整合指南](../scenarios/gitops-ci-integration.md)），才需要向平台 operator 索取**整份根層 `_defaults.yaml`**（它的 `defaults:` 只放平台方的覆寫與退出；規則包的閾值內建在讀取端，不在檔裡）。
