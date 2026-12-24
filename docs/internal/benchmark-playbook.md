@@ -502,7 +502,7 @@ python3 scripts/tools/dx/render_soak_diff.py --input-dir .build/soak/baseline-15
 - 恢復階段不改設定，沒有 A 與 B，C 從 T0 起算。恢復的 T3 是用 T4 往前推 50 ms 估的，所以恢復的 D 固定約 50 ms，沒有意義。
 - harness 用 5 秒輪詢、5 秒抓取與評估、Alertmanager 不等待，不是正式環境的預設值。
 
-T1、T2 的指標在正式環境也有用：只有成功時才更新，所以 `time() - da_config_last_scan_complete_unixtime_seconds` 就是「多久沒有成功掃描」。對應的告警是 `ConfigScanFailing` 與 `ConfigReloadStuck`。
+T1、T2 的指標在正式環境也有用：只有成功時才更新，所以 `time() - da_config_last_scan_complete_unixtime_seconds` 就是「多久沒有成功掃描」。掃描失敗由 `ConfigScanFailing` 告警，重載失敗由 `ConfigReloadFailing` 告警（看 `da_config_last_reload_successful`）。
 
 ### 執行
 

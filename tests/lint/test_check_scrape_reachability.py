@@ -566,7 +566,9 @@ def test_generator_family_is_tenant_apis_not_threshold_exporters():
     gen = {m for m in classes if m.startswith("da_generator_")}
     assert gen >= {"da_generator_judgement_peak_rss_bytes", "da_generator_judgement_memory_limit_bytes",
                    # GeneratorTreeNearSupportedSize (#3354)
-                   "da_generator_tree_tenants", "da_generator_supported_tenants"}, gen
+                   "da_generator_tree_tenants", "da_generator_supported_tenants",
+                   # GeneratorJudgementNearDeadline (#5123)
+                   "da_generator_judgement_deadline_ratio", "da_generator_judgement_runs_total"}, gen
 
 
 def test_log_projection_family_is_the_vector_charts_not_threshold_exporters():

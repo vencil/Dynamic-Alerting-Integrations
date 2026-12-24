@@ -8,7 +8,7 @@
 # feeds TWO replicas and expects exactly ONE alert, carrying no instance / pod.
 # Removing a collapse makes its case red (two alerts).
 # Not collapsed, on purpose (per-replica by nature): ThresholdExporterDown /
-# HighRestarts and ConfigReloadStuck — their own tests cover them.
+# HighRestarts — their own tests cover them.
 # Run: promtool test rules tests/rulepacks/platform-exporter-replica-collapse_test.yaml
 rule_files:
   - ../../rule-packs/rule-pack-platform.yaml
@@ -16,74 +16,6 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
-
-  # ConfigDefaultsShadowedSurge: 1 shadowed edit/min on both replicas.
-  - interval: 1m
-    name: shadowed-surge-two-replicas-fires-once
-    input_series:
-    - series: da_config_defaults_shadowed_total{job="threshold-exporter", instance="10.0.0.9:8080", pod="threshold-exporter-a"}
-      values: 0+1x120
-    - series: da_config_defaults_shadowed_total{job="threshold-exporter", instance="10.0.0.10:8080", pod="threshold-exporter-b"}
-      values: 0+1x120
-    alert_rule_test:
-    - eval_time: 100m
-      alertname: ConfigDefaultsShadowedSurge
-      exp_alerts:
-      - exp_labels:
-          severity: info
-          alert_source: platform
-          job: threshold-exporter
-        exp_annotations:
-          summary: High rate of override-shadowed defaults edits
-          description: |
-            Inheritance system blocked >10 defaults changes per hour over
-            the last 30m. Not an outage, but suggests the platform's
-            global defaults are diverging from how tenants actually
-            consume them — investigate which defaults are being touched
-            without effect.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
-
-  # ConfigDefaultsShadowedSurge, replicas DIFFER (mid config rollout): one at 15
-  # shadowed edits/h, the other at 0. The threshold is 10/h, so only `max` fires
-  # (min 0, avg 7.5). Swapping max for min/avg makes this red.
-  - interval: 1m
-    name: shadowed-surge-replicas-differ-max-fires
-    input_series:
-    - series: da_config_defaults_shadowed_total{job="threshold-exporter", instance="10.0.0.9:8080", pod="threshold-exporter-a"}
-      values: 0+0.25x200
-    - series: da_config_defaults_shadowed_total{job="threshold-exporter", instance="10.0.0.10:8080", pod="threshold-exporter-b"}
-      values: 0+0x200
-    alert_rule_test:
-    - eval_time: 100m
-      alertname: ConfigDefaultsShadowedSurge
-      exp_alerts:
-      - exp_labels:
-          severity: info
-          alert_source: platform
-          job: threshold-exporter
-        exp_annotations:
-          summary: High rate of override-shadowed defaults edits
-          description: |
-            Inheritance system blocked >10 defaults changes per hour over
-            the last 30m. Not an outage, but suggests the platform's
-            global defaults are diverging from how tenants actually
-            consume them — investigate which defaults are being touched
-            without effect.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
-
-  # ConfigDefaultsShadowedSurge, each replica at 6/h: the threshold is per replica
-  # (10/h); their SUM (12/h) would cross it. Swapping max for sum makes this red.
-  - interval: 1m
-    name: shadowed-surge-each-replica-below-no-fire
-    input_series:
-    - series: da_config_defaults_shadowed_total{job="threshold-exporter", instance="10.0.0.9:8080", pod="threshold-exporter-a"}
-      values: 0+0.1x200
-    - series: da_config_defaults_shadowed_total{job="threshold-exporter", instance="10.0.0.10:8080", pod="threshold-exporter-b"}
-      values: 0+0.1x200
-    alert_rule_test:
-    - eval_time: 100m
-      alertname: ConfigDefaultsShadowedSurge
-      exp_alerts: []
 
   # ConfigParseFailure: both replicas fail to parse the same tenant file.
   - interval: 1m
@@ -124,6 +56,61 @@ tests:
             fixed (the old failures only drop out of the window as
             time passes) — that's expected, not a stuck alert.
           runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#validate-config
+
+  # ConfigParseFailure, replicas DIFFER: one at 9 failures/h, the other at 0. The
+  # threshold is 5/h, so only `max` fires (min 0, avg 4.5).
+  - interval: 1m
+    name: parse-failure-replicas-differ-max-fires
+    input_series:
+    - series: da_config_parse_failure_total{file_basename="tenant-x.yaml", job="threshold-exporter", instance="10.0.0.9:8080", pod="threshold-exporter-a"}
+      values: 0+0.15x80
+    - series: da_config_parse_failure_total{file_basename="tenant-x.yaml", job="threshold-exporter", instance="10.0.0.10:8080", pod="threshold-exporter-b"}
+      values: 0+0x80
+    alert_rule_test:
+    - eval_time: 70m
+      alertname: ConfigParseFailure
+      exp_alerts:
+      - exp_labels:
+          severity: warning
+          alert_source: platform
+          job: threshold-exporter
+          file_basename: tenant-x.yaml
+        exp_annotations:
+          summary: Config YAML parse failures (file tenant-x.yaml)
+          description: |
+            The threshold-exporter has logged >5 YAML parse failures
+            for `tenant-x.yaml` in the last hour. If it is
+            a tenant file, every tenant declared in that file (all of them, if the file
+            declares several) is removed from /metrics, unless another
+            file that parses declares it too, so their threshold
+            alerts stop firing (#1980). Fix the YAML (the
+            exporter logs `WARN: skip unparseable file` with the
+            parse error) and the tenants come back on the next
+            reload. Tenants declared in other files are unaffected
+            when the file is a tenant file. When it is a `_`-prefixed
+            platform file (e.g. `_profiles.yaml`), the exporter logs
+            `ERROR: skip unparseable defaults/profiles file` instead,
+            and every tenant that uses what the file provides (e.g. a
+            profile) loses those values.
+            NOTE: this evaluates a 1-hour sliding window, so the
+            alert may stay Firing for up to ~1h after the YAML is
+            fixed (the old failures only drop out of the window as
+            time passes) — that's expected, not a stuck alert.
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#validate-config
+
+  # ConfigParseFailure, each replica at 3/h: the threshold is per replica (5/h);
+  # their SUM (6/h) would cross it.
+  - interval: 1m
+    name: parse-failure-each-replica-below-no-fire
+    input_series:
+    - series: da_config_parse_failure_total{file_basename="tenant-x.yaml", job="threshold-exporter", instance="10.0.0.9:8080", pod="threshold-exporter-a"}
+      values: 0+0.05x80
+    - series: da_config_parse_failure_total{file_basename="tenant-x.yaml", job="threshold-exporter", instance="10.0.0.10:8080", pod="threshold-exporter-b"}
+      values: 0+0.05x80
+    alert_rule_test:
+    - eval_time: 70m
+      alertname: ConfigParseFailure
+      exp_alerts: []
 
   # ConfigDefaultsParseFailure: both replicas fail on the same _defaults.yaml.
   - interval: 1m

@@ -97,7 +97,9 @@ def test_a_write_the_generator_refuses_gets_no_verdict(world, tmp_path):
 
 
 def test_the_metric_counts_verdicts_by_outcome(world):
-    before = world["svc"].metrics().get('da_generator_key_verdicts_total{outcome="complete"}', 0)
+    metrics = world["svc"].metrics()
+    before = metrics.get('da_generator_key_verdicts_total{outcome="complete"}', 0)
+    runs = metrics["da_generator_judgement_runs_total"]
     status, doc = world["svc"].validate(world["base"], [{"path": "t-b.yaml", "content_b64": h.b64(
         "tenants:\n  t-b:\n    mysql_connections: \"61\"\n")}])
     assert status == 200 and doc["key_verdict"]["status"] == "complete", doc
@@ -107,6 +109,7 @@ def test_the_metric_counts_verdicts_by_outcome(world):
     # ADR-205 §5: the judgement's run time over its time budget (deadline_ms,
     # capped): a share of it, never 0 once a judgement ran.
     assert 0 < after["da_generator_judgement_deadline_ratio"] < 1
+    assert after["da_generator_judgement_runs_total"] == runs + 1
     # #3354: the size of the tree the latest judgement read (t-a, t-b), against
     # the size the defaults are supported for — the pair the alert divides.
     assert after["da_generator_tree_tenants"] == 2

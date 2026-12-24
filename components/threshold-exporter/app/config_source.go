@@ -96,8 +96,8 @@ func dirPlaneFor(hierarchical bool) dirPlane {
 }
 
 // flatPlane compares the composite hash with the last commit's and reloads
-// incrementally. reason=source, so the debounce path emits
-// da_config_reload_trigger_total{reason="source"}.
+// incrementally. reason=source is a debounce trigger only: this plane
+// classifies no tenant, so da_config_reload_trigger_total does not move.
 type flatPlane struct{}
 
 func (flatPlane) changed(scan *treeScan, installed installedTree) (bool, string) {

@@ -54,7 +54,7 @@ tests:
                 config reload converges within a minute or two; this long means a
                 replica is stuck on old config: compare `user_threshold{component="custom",
                 tenant="t1"}` per pod, check each replica's
-                `da_config_last_reload_complete_unixtime_seconds` and ConfigReloadStuck,
+                `da_config_last_reload_complete_unixtime_seconds` and ConfigReloadFailing,
                 and restart the stale replica.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md"
 
