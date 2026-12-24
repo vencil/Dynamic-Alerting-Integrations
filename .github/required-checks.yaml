@@ -68,9 +68,8 @@ required:
   # Owner 裁決 2026-11-20（#3833）：DB2 的查詢設定每支 PR 都對真的 DB2 實跑一次。
   # #5142 把 Oracle 的同一項檢查併進這個 job，名稱因此不再帶 `(DB2)`。拉不到映像時
   # 腳本重試三次後以 exit 2 與點名「image pull failed」的訊息結束，不會讀成檢查
-  # 失敗。`pending`：job 合進 main 並回報過一次後，owner 到設定加上它，再把這個
-  # 旗標拿掉（見檔頭「改法」）。
-  - {name: Exporter Queries Runtime, kind: gate, pending: true}
+  # 失敗。
+  - {name: Exporter Queries Runtime, kind: gate}
   # Owner 裁決 2026-11-28／29（#3833）：registry 有 `exporters:` 的每個 pack，每支 PR
   # 都對釘住版本的真實 exporter 核對一次。pack 清單由 registry 推導，2026-12-20 起
   # 在同一個 job 內依序跑（#5052，原本每個 pack 一條 matrix leg）；這個 job 要等

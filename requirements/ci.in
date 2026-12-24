@@ -89,9 +89,9 @@ check-jsonschema==0.37.4
 # query-exporter (#3833): the rule packs whose registry entry names a `queries:`
 # file get their raw metrics from albertodonato/query-exporter running it.
 # check_exporter_queries.py derives the served names with this package's own code
-# (pre-commit hook, same pin), and CI's Lint Rule Packs runs the image of the SAME
-# version (adonato/query-exporter:<this version>, read from this line) against
-# gvenzl/oracle-free. Bump the two together by bumping this line.
+# (pre-commit hook, same pin), and CI's Exporter Queries Runtime runs the image of the
+# SAME version (adonato/query-exporter:<this version>, read from this line) against
+# a real DB2 and Oracle. Bump the two together by bumping this line.
 query-exporter==5.2.3
 pathspec==1.1.1
 pyyaml==6.0.3

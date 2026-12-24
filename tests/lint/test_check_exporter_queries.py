@@ -36,7 +36,7 @@ Pinned contracts
 
 The tests of 6, 7 and 8 that need query-exporter skip without it — and the
 Python Tests job does not install it. They are not left to that: ci.yml's
-Lint Rule Packs job installs query-exporter and runs this module with
+exporter-queries job installs query-exporter and runs this module with
 QUERY_EXPORTER_REQUIRED=1, under which a missing package is a failure, not a
 skip (`test_ci_runs_this_module_where_query_exporter_is_installed` holds that
 step in place).

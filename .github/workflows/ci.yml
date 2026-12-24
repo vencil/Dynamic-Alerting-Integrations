@@ -549,34 +549,14 @@ jobs:
       - name: "am-duration.json matches the schema's definitions.duration (HARD gate — #2711)"
         run: python scripts/tools/dx/gen_am_duration_json.py --check
 
-      # #3833: the runtime half of check_exporter_queries.py — oracle.yaml runs
-      # against Oracle Database Free as a least-privilege monitor user and fails when
-      # a query fails or a derived name is not served. Version (package and image):
-      # requirements/ci-constraints.txt. The exporter-queries job runs it as well.
-      - name: Install query-exporter (the version the runtime check derives names with)
-        run: pip install query-exporter -c requirements/ci-constraints.txt
-
-      # #4043: the tests deriving names with query-exporter's code run only here;
-      # QUERY_EXPORTER_REQUIRED=1 makes a missing package fail.
-      - name: "check_exporter_queries tests with query-exporter present (HARD gate — #4043)"
-        env:
-          QUERY_EXPORTER_REQUIRED: "1"
-        run: python -m pytest tests/lint/test_check_exporter_queries.py tests/shared/test_json_stdout_contract.py -q -p no:cacheprovider -k check_exporter_queries
-
-      # ⛔ One command, nothing around it: tests/ops/test_exporter_queries_runtime_wiring.py
-      # refuses anything else in this `run:` (a pipe, `||`, a condition, a second
-      # line), because each is a way for the step to pass without the check.
-      # The comparison reads the rule pack the way Prometheus does (da-read).
-      - name: "Oracle queries run against a real Oracle and serve the derived names (HARD gate — #3833)"
-        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh oracle
-
   exporter-queries:
     # #3833: the runtime half of check_exporter_queries.py — each
     # rule-packs/exporters/<pack>.yaml runs against its real database as a
     # least-privilege monitor user, and fails when a query fails or a derived name
     # is not served. One job, packs in sequence.
     # tests/ops/test_exporter_queries_runtime_wiring.py: every registry pack with a
-    # `queries:` file is run by a CI step. The required check is reported by
+    # `queries:` file is run by a CI step. query-exporter's version
+    # (package and image): requirements/ci-constraints.txt. The required check is reported by
     # exporter-queries-gate (a skipped job reads as success, #4917).
     name: Exporter Queries Runtime — run
     needs: [image-mirror]
@@ -604,18 +584,27 @@ jobs:
           python-version-file: .python-version
 
       - name: Install dependencies
-        run: pip install pyyaml query-exporter -c requirements/ci-constraints.txt
+        run: pip install pyyaml pytest query-exporter -c requirements/ci-constraints.txt
 
       - name: Set up Go (da-read / da-crdecode)
         uses: ./.github/actions/go-build-cache
 
-      # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
+      # #4043: the tests deriving names with query-exporter's code run only here;
+      # QUERY_EXPORTER_REQUIRED=1 makes a missing package fail.
+      - name: "check_exporter_queries tests with query-exporter present (HARD gate — #4043)"
+        env:
+          QUERY_EXPORTER_REQUIRED: "1"
+          VIBE_TEST_GO_BINARIES: build
+        run: python -m pytest tests/lint/test_check_exporter_queries.py tests/shared/test_json_stdout_contract.py -q -p no:cacheprovider -k check_exporter_queries
+
+      # ⛔ One command, nothing around it: tests/ops/test_exporter_queries_runtime_wiring.py
+      # refuses anything else in this `run:` (a pipe, `||`, a condition, a second
+      # line), because each is a way for the step to pass without the check.
       # The comparison reads the rule pack the way Prometheus does (da-read).
       - name: "DB2 queries run against a real DB2 and serve the derived names (HARD gate — #3833)"
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh db2
 
-      # ⛔ One command, nothing around it, as above. Lint Rule Packs runs it too
-      # until this job's check is required in branch protection (#5142).
+      # ⛔ One command, nothing around it, as above.
       - name: "Oracle queries run against a real Oracle and serve the derived names (HARD gate — #3833)"
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh oracle
 
@@ -660,7 +649,7 @@ jobs:
       - name: Set up Go (da-read / da-crdecode)
         uses: ./.github/actions/go-build-cache
 
-      # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
+      # ⛔ One command, nothing around it (see the DB2 step in exporter-queries).
       # The comparison reads the rule pack and judges each selector the way
       # Prometheus does (da-read).
       - name: "Pack selectors are served by the pinned exporter, every registry pack (HARD gate — #3833)"
