@@ -70,8 +70,9 @@ const EDGES = [...PACK_EDGES, ...CONCEPTUAL_EDGES];
 // Node category colors → design tokens (#444). Each category resolves to a
 // --da-color-dep-<cat>-{bg,light,text} triple defined in design-tokens.css
 // (light + dark), so the graph follows theme switching automatically.
-// bg = saturated fill (selected) + stroke; light = soft fill (unselected);
-// text = label. var() resolves in SVG fill/stroke attrs — same mechanism the
+// bg = the circle's outline; light = fill, text = label. A selected node swaps
+// light and text, so its label keeps the pair's contrast in both themes.
+// var() resolves in SVG fill/stroke attrs — same mechanism the
 // edge <line>/<marker> already use above.
 const CATEGORY_COLORS = {
   infra: { bg: 'var(--da-color-dep-infra-bg)', light: 'var(--da-color-dep-infra-light)', text: 'var(--da-color-dep-infra-text)' },
@@ -205,12 +206,12 @@ export default function DependencyGraph() {
                     style={pointerStyle} className="cursor-pointer"
                     opacity={isDimmed ? 0.25 : 1}>
                     <circle cx={pos.x} cy={pos.y} r={isSelected ? 30 : 24}
-                      fill={isSelected ? color.bg : color.light}
+                      fill={isSelected ? color.text : color.light}
                       stroke={color.bg} strokeWidth={isSelected ? 3 : 1.5} />
                     <text x={pos.x} y={pos.y + 1} textAnchor="middle" dominantBaseline="middle"
                       fontSize={pack.label.length > 10 ? 9 : 10} fontWeight="bold"
-                      fill={isSelected ? '#fff' : color.text}
-                      stroke={isSelected ? color.bg : 'none'} strokeWidth={isSelected ? 3 : 0}
+                      fill={isSelected ? color.light : color.text}
+                      stroke={isSelected ? color.text : 'none'} strokeWidth={isSelected ? 3 : 0}
                       paintOrder="stroke">
                       {pack.label}
                     </text>

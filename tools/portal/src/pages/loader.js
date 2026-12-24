@@ -453,6 +453,34 @@ window.__checkFlowGate = function(el) {
   return true; // Allow navigation
 };
 
+// The skip link, first in the page: past the flow's steps and the page header
+// to the tool (`#tool-content`, ToolShell), or to the error or the spinner
+// shown in its place. The click moves focus itself: a `#tool-content` in the
+// address bar would replace the state some tools keep in the hash. The target
+// is focusable only while it has that focus: left focusable, it would take
+// every click on plain text in the tool, and the next Tab would start over
+// from the tool's first control.
+(function() {
+  var link = document.createElement('a');
+  link.className = 'da-skip-link';
+  link.href = '#tool-content';
+  link.textContent = window.__t('跳到主要內容', 'Skip to main content');
+  link.addEventListener('click', function(e) {
+    e.preventDefault();
+    var error = document.getElementById('error');
+    var target = document.getElementById('tool-content')
+      || (error.hasChildNodes() ? error : document.getElementById('loading'));
+    target.tabIndex = -1;
+    target.style.outline = 'none'; // a ring round the whole tool says nothing
+    target.addEventListener('blur', function() {
+      target.removeAttribute('tabindex');
+      target.style.outline = '';
+    }, { once: true });
+    target.focus();
+  });
+  document.body.insertBefore(link, document.body.firstChild);
+})();
+
 // What the page header's buttons (ToolShell) and the keyboard shortcuts do:
 // window.__daChrome = { toggleLang, cycleTheme, showShortcuts }.
 window.__daChrome = {};
