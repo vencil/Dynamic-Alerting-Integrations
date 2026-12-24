@@ -260,6 +260,7 @@ class TestCheckEdge:
                 with patch.object(fc, "query_prometheus", side_effect=_mock_query_prometheus(prom_mapping)):
                     checks = {c["check"]: c for c in fc.check_edge("http://edge:9090")}
         assert checks["edge_external_tenant"]["status"] == expected, checks["edge_external_tenant"]
+        assert checks["edge_reserved_series"]["check"] == "edge_reserved_series"
 
     def test_the_identity_label_is_the_one_the_rules_group_on(self):
         import importlib.util

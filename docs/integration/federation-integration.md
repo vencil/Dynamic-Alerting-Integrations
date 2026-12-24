@@ -123,7 +123,14 @@ scrape_configs:
       - source_labels: [pod]
         action: keep
         regex: .+
+    metric_relabel_configs:
+      # 只有平台能寫的名稱（threshold-exporter 的序列、錄製規則的結果）不收租戶 exporter 送來的
+      - source_labels: [__name__]
+        action: drop
+        regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
+
+> **平台專用的序列名稱**（[#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140)）：最後那段 `metric_relabel_configs` 丟掉租戶 exporter 送來、與平台同名的序列：threshold-exporter 的序列（閾值、維護、靜音、租戶資料）、錄製規則的結果，以及 kube-state-metrics、kubelet 與其他平台元件的序列。規則以名稱選這些序列；收進來的話，租戶可以在 `conf.d` 之外讓自己進維護，也能讓別的租戶收不到告警。每個抓租戶 exporter 的 job 都要有這段，regex 照抄。前綴 `alertmanager_`、`container_`、`da_`、`kube_`、`kubelet_`、`prometheus_`、`tenant_api_`、`vector_` 整個丟掉；應用程式自己的 `user_logins_total`、`tenant_orders_total` 這類名稱不受影響。kube-state-metrics 與平台元件要用另外的 job 抓，不要放進這個 job。
 
 > **標準尾段**（[#4883](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4883)）：抓取契約讀的 `namespace`、`pod`、`job` 寫法固定——該 label 最後一個寫入步驟就是從對應 meta label 原樣複製（`source_labels: [__meta_kubernetes_…]` → `target_label`，不加 `regex`／`replacement`），緊接一條 `keep` 要它非空；之後不得再改寫它（`metric_relabel_configs` 也算），job 不可設 `honor_labels: true`，也不可有步驟寫 `__meta_*` label（把 Kubernetes label／annotation 映射成同名的 `labelmap` 除外）。meta label 為空的 target（例如沒有 Pod 的 endpoint）因此被丟棄，不會帶著 exporter 自己的 `pod` 被抓。其他寫法即使結果相同，`check_scrape_reachability` 也判紅。這道檢查只讀本 repo 自己的 `k8s/03-monitoring/configmap-prometheus.yaml`，不讀你的 Prometheus 設定，所以沒有豁免機制：你的設定不照這個寫法，不會被任何工具擋下，但依賴這些 label 的判讀（例如 `diagnose` 的 Pod 檢查）就沒有保證。
 
@@ -161,6 +168,11 @@ scrape_configs:
       - source_labels: [tenant]
         regex: ""
         action: drop   # 丟棄沒有 tenant label 的 pod
+    metric_relabel_configs:
+      # 只有平台能寫的名稱（threshold-exporter 的序列、錄製規則的結果）不收租戶 exporter 送來的
+      - source_labels: [__name__]
+        action: drop
+        regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
 
 > 兩種模式都要 Service 帶 `prometheus.io/scrape: "true"` 與指向 pod port 的 `prometheus.io/port`，並需要 `endpointslices` 的 list／watch 權限；這段 relabel 用到的 `keepequal` 自 Prometheus 2.41 起才有。載入 rule pack 的那一台（中央評估時是中央 Prometheus，§8 邊緣評估時也包括邊緣）另需 Prometheus ≥ 2.42（見 [BYO Prometheus 整合](byo-prometheus-integration.md) 的前置條件）。帶 `dynamic-alerting.io/scrape: platform` 的是平台 chart 的 Service，要丟掉：被這裡抓到時 `job` 會變成 `tenant-exporters`，`up{job="threshold-exporter"}` 這類平台告警就找不到它。

@@ -1549,7 +1549,7 @@ _CONFIG_EMPTY_VALUE = "global:\n  external_labels:\n    da_cluster: \"\"\n"
 _CONFIG_BLANK_VALUE = "global:\n  external_labels:\n    da_cluster: '  '\n"
 #: `da_cluster` written on a scrape job is not the external label.
 _CONFIG_ELSEWHERE = ("global:\n  external_labels:\n    env: prod\nscrape_configs:\n"
-                     "  - job_name: tenant-exporters\n    relabel_configs:\n"
+                     "  - job_name: db-exporters\n    relabel_configs:\n"
                      "      - target_label: da_cluster\n        replacement: cluster-a\n")
 
 
@@ -1706,7 +1706,7 @@ class TestClusterIdentityInTheRun:
                 checks = bc.check_prometheus(_args())
         assert [c["check"] for c in checks][:4] == [
             "prometheus_reachable", "cluster_identity", "external_labels_tenant",
-            "step1_tenant_label"]
+            "reserved_series"]
         assert "http://localhost:9090/api/v1/status/config" in seen
 
     def test_set_is_a_pass_and_the_run_exits_0(self, capsys):

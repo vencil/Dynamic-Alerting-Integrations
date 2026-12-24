@@ -259,7 +259,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: NginxDown
         expr: |
-          nginx_up{job="tenant-exporters"} == 0
+          max without(alertname, alert_source, maintenance, metric_group, severity) (nginx_up{job="tenant-exporters"} == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m

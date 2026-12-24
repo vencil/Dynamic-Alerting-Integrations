@@ -54,7 +54,8 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"mysql\", metric=\"innodb_history_list_length\"\
     , severity=\"warning\"})\n"
   mariadb-alert.yml: "groups:\n- name: mariadb-alerts\n  rules:\n  - alert: MariaDBDown\n\
-    \    expr: '(mysql_up == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"\
+    \    expr: 'max without(alertname, alert_source, maintenance, metric_group, severity)\
+    \ (mysql_up == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"\
     maintenance\"} == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source:\
     \ tenant\n      maintenance: mute\n      metric_group: mariadb_liveness\n    \
     \  severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
@@ -363,21 +364,21 @@ data:
     \ System bottleneck on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
     \ }} 系統瓶頸'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: MariaDBRecentRestart\n    expr: 'mysql_global_status_uptime < 300\n\
-    \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
-    \ == 1)\n\n      '\n    for: 0s\n    labels:\n      alert_source: tenant\n   \
-    \   maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: Uptime is only {{ $value }}s (< 5\
-    \ min)\n      description_zh: 運行時間僅 {{ $value }}s（少於 5 分鐘）\n      owner: '{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ '{{ $labels.instance }} restarted recently'\n      summary_zh: '{{ $labels.instance\
-    \ }} 最近已重新啟動'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: MariaDBHighSlowQueries\n    expr: \"(\\n  tenant:mysql_slow_queries:rate5m\\\
-    n  > on(tenant) group_left\\n  tenant:alert_threshold:mysql_slow_queries_rate\\\
+    \  - alert: MariaDBRecentRestart\n    expr: 'max without(alertname, alert_source,\
+    \ maintenance, metric_group, severity) (mysql_global_status_uptime < 300)\n\n\
+    \      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} ==\
+    \ 1)\n\n      '\n    for: 0s\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: Uptime is only {{ $value }}s (< 5 min)\n      description_zh:\
+    \ 運行時間僅 {{ $value }}s（少於 5 分鐘）\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: '{{ $labels.instance }} restarted recently'\n      summary_zh:\
+    \ '{{ $labels.instance }} 最近已重新啟動'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: MariaDBHighSlowQueries\n    expr: \"(\\n \
+    \ tenant:mysql_slow_queries:rate5m\\n  > on(tenant) group_left\\n  tenant:alert_threshold:mysql_slow_queries_rate\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
     n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
@@ -416,8 +417,9 @@ data:
     \ }}\n      summary_zh: '{{ $labels.tenant }} 中止的連線數過高'\n      tier: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
     \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: MariaDBGaleraNodeNotReady\n\
-    \    expr: \"(\\n  mysql_global_status_wsrep_ready{job=\\\"tenant-exporters\\\"\
-    } == 0\\n  and on(tenant, da_cluster, instance)\\n  mysql_global_variables_wsrep_on{job=\\\
+    \    expr: \"max without(alertname, alert_source, maintenance, metric_group, severity)\
+    \ (\\n  mysql_global_status_wsrep_ready{job=\\\"tenant-exporters\\\"} == 0\\n\
+    \  and on(tenant, da_cluster, instance)\\n  mysql_global_variables_wsrep_on{job=\\\
     \"tenant-exporters\\\"} == 1\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n\
     \      maintenance: mute\n      metric_group: mysql_galera_ready\n      severity:\

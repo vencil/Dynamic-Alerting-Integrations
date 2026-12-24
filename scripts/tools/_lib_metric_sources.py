@@ -294,6 +294,119 @@ def standard_tail(label: str) -> list[dict]:
         {"source_labels": [label], "action": "keep", "regex": ".+"},
     ]
 
+#: The names the shipped rules record (#5140): the part before a recorded
+#: name's first colon, and the few names without one. Listed, not `.*:.*`: an
+#: exporter may serve colon names of its own (vLLM's `vllm:…`).
+#: tests/lint/test_reserved_series.py holds both to the rule packs.
+RECORDED_PREFIXES = (
+    "custom", "namespace_job", "namespace_pod", "rule_pack_kubernetes", "tenant",
+    "tenant_consumergroup", "tenant_consumergroup_topic", "tenant_instance", "tenant_version")
+RECORDED_WITHOUT_COLON = ("custom_recipe_info", "rule_pack_builtin_defaults_info")
+
+
+def _reserved_names() -> "tuple[list[str], list[str]]":
+    """(prefixes, whole names) of the series that come from somewhere else
+    than a tenant's exporter: FAMILY_TABLE's and FAMILY_EXACT's. `user_` is
+    threshold-exporter's prefix in the table, but an application may count
+    `user_logins_total`, so its families are named one by one instead."""
+    prefixes = sorted(p for p, _, _ in FAMILY_TABLE if p != "user_")
+    prefixes = [p for p in prefixes if not any(p != q and p.startswith(q) for q in prefixes)]
+    names = {*FAMILY_EXACT, *RECORDED_WITHOUT_COLON, *declared_labels()[THRESHOLD_EXPORTER_CHART]}
+    return prefixes, sorted(n for n in names if not n.startswith(tuple(prefixes)))
+
+
+def reserved_series_regex() -> str:
+    """⛔ THE names no tenant exporter may bring in (#5140), as the anchored
+    regex of the `tenant-exporters` job's drop step. The rules select these by
+    name, so a tenant serving one speaks for the platform:
+
+    * a recorded name: a second `tenant:alert_threshold:…` series for one
+      tenant makes the match many-to-many, and Prometheus then fails the rule
+      for EVERY tenant;
+    * threshold-exporter's series: thresholds, silences, maintenance — what
+      conf.d says;
+    * kube-state-metrics' and the kubelet's: node series are matched by node,
+      not by tenant, so a forged one reaches every tenant on that node;
+    * the other platform components'."""
+    prefixes, names = _reserved_names()
+    return "|".join([f"({'|'.join(RECORDED_PREFIXES)}):.*",
+                     f"({'|'.join(prefixes)}).*", *names])
+
+
+def reserved_series_drop() -> dict:
+    """The metric_relabel_configs step that keeps those names out (#5140)."""
+    return {"source_labels": ["__name__"], "action": "drop", "regex": reserved_series_regex()}
+
+
+def reserved_series_admitted(config: dict) -> "dict[str, list[str]]":
+    """→ {job_name: reserved names it lets in} over a whole prometheus.yml as
+    ``_lib_consumer_read.prometheus_config`` reads it, for the jobs that write
+    ``tenant`` by name (or are named TENANT_EXPORTER_JOB). Not read: a tenant
+    written by ``labelmap``, by a discovery file, or by the exporter itself.
+    Skipped: a job that reads no target's own metrics (`/federate`, a
+    blackbox `/probe`) and one that discovers nodes (the kubelet's).
+
+    Judged by effect: a keep or drop on ``__name__`` alone counts whatever its
+    spelling; one on a label an earlier step computed does not. A step that
+    may rename a series after the drop admits everything again. A regex
+    Python cannot read as RE2 does counts as not dropping."""
+    from _lib_validation import re2_fullmatch  # noqa: PLC0415
+
+    prefixes, whole = _reserved_names()
+    names = [*(f"{p}:x" for p in RECORDED_PREFIXES), *(f"{p}x" for p in prefixes), *whole]
+    out: "dict[str, list[str]]" = {}
+    for sc in config.get("scrape_configs") or []:
+        relabel = sc.get("relabel_configs") or []
+        metric = sc.get("metric_relabel_configs") or []
+        writes = (any(s.get("target_label") == TENANT_LABEL for s in relabel + metric)
+                  or any(TENANT_LABEL in (st.get("labels") or {})
+                         for st in sc.get("static_configs") or []))
+        if not (writes or sc.get("job_name") == TENANT_EXPORTER_JOB):
+            continue
+        path_written = any(s.get("target_label") == "__metrics_path__" for s in relabel)
+        if (not path_written
+                and str(sc.get("metrics_path", "/metrics")).endswith(("/federate", "/probe"))):
+            continue
+        if any(sd.get("role") == "node" for sd in sc.get("kubernetes_sd_configs") or []):
+            continue
+        admitted = names
+        for step in metric:
+            action = str(step.get("action", "replace")).lower()
+            if "__name__" in str(step.get("target_label", "")):
+                admitted = names
+            if step.get("source_labels") != ["__name__"] or action not in ("keep", "drop"):
+                continue
+            regex = step.get("regex", "(.*)")
+            admitted = [n for n in admitted
+                        if (re2_fullmatch(regex, n) is not (action == "drop"))]
+        if admitted:
+            out[str(sc.get("job_name"))] = admitted
+    return out
+
+
+def judge_reserved_series(check: str, config_yaml: str) -> dict:
+    """The checklist row byo-check and federation-check edge share (#5140)."""
+    try:
+        admitted = reserved_series_admitted(_lib_consumer_read.prometheus_config(config_yaml))
+    except _lib_consumer_read.ConsumerReadError as exc:
+        return {"check": check, "status": "fail", "caller_error": True,
+                "detail": f"Scrape config not read: {str(exc)[:120]}"}
+    if not admitted:
+        return {"check": check, "status": "pass",
+                "detail": "every scrape job that writes `tenant` by name drops the series "
+                          "names only the platform serves"}
+    job, names = next(iter(admitted.items()))
+    return {"check": check, "status": "fail",
+            "detail": f"scrape job(s) {', '.join(list(admitted)[:10])} keep series named like "
+                      f"the platform's own ({job}: {', '.join(names[:3])}): a tenant's exporter "
+                      "can then set its own maintenance or thresholds, and break or silence "
+                      "other tenants' alerts. Add to the job's metric_relabel_configs: "
+                      f"{{source_labels: [__name__], action: drop, regex: "
+                      f"'{reserved_series_regex()}'}}. If the job also scrapes "
+                      "kube-state-metrics or a platform component, move those to a job of "
+                      "their own first: the step would drop their series"}
+
+
 #: Series every scrape target yields with its target's labels and no others
 #: of its own (#4137): Prometheus' per-scrape series and the families the
 #: Prometheus client libraries register in every process. The platform's

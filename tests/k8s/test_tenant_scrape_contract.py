@@ -45,6 +45,17 @@ def _blocks(doc: str) -> list[str]:
     return _YAML_BLOCK.findall((DOCS / doc).read_text(encoding="utf-8"))
 
 
+#: #5140: the drop of the platform's own series names, spelt as the docs do.
+_DROP = ("      - source_labels: [__name__]\n        action: drop\n"
+         f"        regex: \"{_lib_metric_sources.reserved_series_regex()}\"\n")
+
+
+def _with_drop(text: str) -> str:
+    """*text*, one scrape job ending the document, with the #5140 drop."""
+    head = "    metric_relabel_configs:\n"
+    return text.replace(head, head + _DROP) if head in text else text + head + _DROP
+
+
 def test_the_name_is_the_one_the_packs_select():
     liveness = (REPO / "rule-packs" / "rule-pack-liveness.yaml").read_text(encoding="utf-8")
     assert f'(up{{job="{JOB}"}} == 1)' in liveness
@@ -131,6 +142,24 @@ def test_the_operator_service_monitor_keeps_the_contract(doc):
                 and last.get("action", "replace") == "replace"
                 and last.get("regex", "(.*)") == "(.*)"), (doc, jobs)
         assert not any(r.get("targetLabel") == "instance" for r in rel), doc
+        drop = _lib_metric_sources.reserved_series_drop()
+        assert ep.get("metricRelabelings") == [{
+            "sourceLabels": drop["source_labels"], "action": drop["action"],
+            "regex": drop["regex"]}], (doc, drop["regex"])
+
+
+@pytest.mark.parametrize("label,old,new", [
+    ("no drop at all", _DROP, "      - action: labeldrop\n        regex: le_old\n"),
+    ("a name missing from the drop", "|user_threshold|", "|"),
+    ("a series renamed after the drop", _DROP, _DROP +
+     "      - source_labels: [__name__]\n        regex: 'x_(.*)'\n        target_label: __name__\n"),
+])
+def test_a_tenant_job_that_lets_in_platform_series_is_red(label, old, new):
+    text = _with_drop(_TAIL_BASE)
+    assert text.count(old) == 1, label
+    errors = gate.tenant_scrape_contract(gate.parse_scrape_jobs(text.replace(old, new)),
+                                         every_tenant_job=True)
+    assert [e.split(":")[0] for e in errors] == ["TENANT-RESERVED"], (label, errors)
 
 
 _EXTRA = {
@@ -256,7 +285,7 @@ def test_the_contract_turns_red(label, snippet, code):
         "      - source_labels: [__meta_kubernetes_pod_name]\n"
         "        target_label: pod\n"
         "      - source_labels: [pod]\n        action: keep\n        regex: .+\n")
-    assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text)) == []
+    assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(_with_drop(text))) == []
     if snippet == 'job_name: "tenant-db-exporters"':
         text = text.replace(f'job_name: "{JOB}"', snippet)
     elif snippet:
@@ -268,7 +297,7 @@ def test_the_contract_turns_red(label, snippet, code):
                             "        target_label: tenant\n")
     else:
         text += _EXTRA[label][0]
-    errors = gate.tenant_scrape_contract(gate.parse_scrape_jobs(text))
+    errors = gate.tenant_scrape_contract(gate.parse_scrape_jobs(_with_drop(text)))
     assert any(e.startswith(code) for e in errors), (label, errors)
 
 
@@ -290,6 +319,7 @@ def test_metric_relabelling_that_leaves_namespace_alone_keeps_the_contract():
         "        target_label: pod\n"
         "      - source_labels: [pod]\n        action: keep\n        regex: .+\n"
         + _HARMLESS_METRIC_RELABEL)
+    text = _with_drop(text)
     assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text), every_tenant_job=True) == []
 
 
@@ -607,7 +637,7 @@ def _tail_job(text: str) -> dict:
 
 
 def test_the_standard_tail_keeps_both_labels():
-    job = _tail_job(_TAIL_BASE)
+    job = _tail_job(_with_drop(_TAIL_BASE))
     assert gate.copies(job, "namespace") and gate.copies(job, "pod")
     assert gate.tenant_scrape_contract([job], every_tenant_job=True) == []
 

@@ -232,7 +232,7 @@ groups:
       # ClusterDown stays quiet), and their packs read no role metric for it.
       - alert: MariaDBDown
         expr: |
-          (mysql_up == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (mysql_up == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -764,7 +764,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: MariaDBRecentRestart
         expr: |
-          mysql_global_status_uptime < 300
+          max without(alertname, alert_source, maintenance, metric_group, severity) (mysql_global_status_uptime < 300)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 0s
@@ -841,7 +841,7 @@ groups:
       # leaves the others serving (warning); none ready is an outage (critical).
       - alert: MariaDBGaleraNodeNotReady
         expr: |
-          (
+          max without(alertname, alert_source, maintenance, metric_group, severity) (
             mysql_global_status_wsrep_ready{job="tenant-exporters"} == 0
             and on(tenant, da_cluster, instance)
             mysql_global_variables_wsrep_on{job="tenant-exporters"} == 1

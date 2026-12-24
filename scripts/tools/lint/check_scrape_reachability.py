@@ -1080,6 +1080,8 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
     `instance` as
     Prometheus sets it — writing it (the old `instance = namespace`) merges
     two targets into one series and a healthy one masks the other (#3680).
+    It must also drop the names only the platform may write (#5140,
+    _lib_metric_sources.reserved_series_regex).
 
     Shared by this gate (the repo's raw config: the jobs admitting the
     tenant-exporter face) and tests/k8s/test_tenant_scrape_contract.py
@@ -1136,6 +1138,17 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
                 "honor_labels or a step writing __meta_* may change it — outside the namespace "
                 "named after the tenant, diagnose takes only the MariaDB Pods its "
                 "exporters name, never a shared namespace's other Pods. (#4763)")
+        drop = _lib_metric_sources.reserved_series_drop()
+        if (drop not in [{**s, "action": str(s.get("action", "replace")).lower()}
+                         for s in j["metric_steps"]]
+                or any(_rewrites(s, "__name__") for s in j["metric_steps"])):
+            errors.append(
+                f"TENANT-RESERVED: job '{name}' does not drop the platform's own series "
+                "names, or a metric_relabel_configs step may rename a series into one — a "
+                "tenant's exporter could put itself in maintenance, and one duplicate of a "
+                "recorded threshold fails that rule for every tenant. metric_relabel_configs "
+                f"needs exactly: source_labels [__name__], action drop, regex "
+                f"\"{drop['regex']}\" (#5140)")
     return errors
 
 

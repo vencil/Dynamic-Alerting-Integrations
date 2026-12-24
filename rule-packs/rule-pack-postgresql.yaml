@@ -217,7 +217,7 @@ groups:
       # apart from one replication set: one of them down is a warning too.
       - alert: PostgreSQLDown
         expr: |
-          (pg_up == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (pg_up == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -468,7 +468,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: PostgreSQLRecentRestart
         expr: |
-          (time() - pg_postmaster_start_time_seconds) < 300
+          max without(alertname, alert_source, maintenance, metric_group, severity) ((time() - pg_postmaster_start_time_seconds) < 300)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 0s
@@ -490,7 +490,7 @@ groups:
       # every time an exporter starts.
       - alert: PostgreSQLRoleChanged
         expr: |
-          (
+          max without(alertname, alert_source, maintenance, metric_group, severity) (
             pg_replication_is_replica
             !=
             pg_replication_is_replica offset 5m
@@ -559,7 +559,7 @@ groups:
       # consumer that reconnects on its own is over by then.
       - alert: PostgreSQLUnusedReplicationSlot
         expr: |
-          (
+          max without(alertname, alert_source, maintenance, metric_group, severity) (
             pg_replication_slots_active == 0
             and
             pg_replication_slots_pg_wal_lsn_diff > 0

@@ -47,8 +47,9 @@ global:
 relabel_configs:
   - source_labels: [__meta_kubernetes_namespace]
     target_label: tenant
-
 ```
+
+同一個 job 還要丟掉平台專用的序列名稱（`metric_relabel_configs`），否則 1.3 會失敗；完整片段見 [Federation 整合](../integration/federation-integration.md)。
 
 ```bash
 # 或使用 scaffold 工具自動產出

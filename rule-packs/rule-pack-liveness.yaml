@@ -269,7 +269,7 @@ groups:
       # da_cluster: tenant-wide on-drops-cluster (tenant) — 另一個叢集的 up==1 也算「同租戶仍有健康 target」：只寫 kind 的租戶某個叢集全掛、其 target 仍被發現（up=0）時，這條 warning 是唯一的訊號（#4097）
       - alert: TenantExporterReplicaDown
         expr: |
-          (up{job="tenant-exporters"} == 0) and on(tenant) (up{job="tenant-exporters"} == 1)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (up{job="tenant-exporters"} == 0) and on(tenant) (up{job="tenant-exporters"} == 1)
           and on(tenant) group by(tenant) (tenant_expected_exporter)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)

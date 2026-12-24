@@ -150,7 +150,7 @@ groups:
       # ClusterDown stays quiet), and their packs read no role metric for it.
       - alert: MongoDBDown
         expr: |
-          (mongodb_up == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (mongodb_up == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m

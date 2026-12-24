@@ -107,7 +107,14 @@ spec:
         # 沒有這條，prometheus-operator 會用 Service 名稱當 job，健康的租戶也會被當成缺席而 page。
         - targetLabel: job
           replacement: tenant-exporters
+      metricRelabelings:
+        # 只有平台能寫的名稱（threshold-exporter 的序列、錄製規則的結果）不收租戶 exporter 送來的
+        - sourceLabels: [__name__]
+          action: drop
+          regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
+
+> `metricRelabelings` 丟掉租戶 exporter 送來、與平台同名的序列，每個抓租戶 exporter 的 ServiceMonitor／PodMonitor 都要有，regex 照抄。少了它，一個租戶送出的重複序列就能讓某條告警對所有租戶都不響；原因見 [BYO Prometheus 整合](byo-prometheus-integration.md)步驟 1（[#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140)）。
 
 ### 1b. 為 threshold-exporter 建立 ServiceMonitor
 
