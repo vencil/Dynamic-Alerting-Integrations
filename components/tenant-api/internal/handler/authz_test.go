@@ -347,8 +347,15 @@ func (f *fakeTracker) HasPendingPR(tenantID string) bool {
 	_, ok := f.PendingPRForTenant(tenantID)
 	return ok
 }
-func (f *fakeTracker) ClaimTenant(tenantID string) bool { return !f.HasPendingPR(tenantID) }
-func (f *fakeTracker) ReleaseClaim(tenantID string)     {}
+func (f *fakeTracker) ClaimTenants(ids []string) (blocked []string) {
+	for _, id := range ids {
+		if f.HasPendingPR(id) {
+			blocked = append(blocked, id)
+		}
+	}
+	return blocked
+}
+func (f *fakeTracker) ReleaseClaims([]string) {}
 func (f *fakeTracker) RegisterPR(pr platform.PRInfo) {
 	f.pending = append(f.pending, pr)
 }

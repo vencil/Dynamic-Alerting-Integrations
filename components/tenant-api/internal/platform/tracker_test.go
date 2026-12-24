@@ -497,7 +497,7 @@ func TestWatchLoop_StopChanTerminatesPromptly(t *testing.T) {
 	}
 }
 
-// --- ClaimTenant / ReleaseClaim (dedup atomicity) ---
+// --- ClaimTenants / ReleaseClaims (dedup atomicity) ---
 
 func newClaimTracker() *PollingTracker {
 	return NewPollingTracker(func() ([]PRInfo, error) { return nil, nil }, "test", time.Minute)
@@ -507,19 +507,19 @@ func TestClaimTenant_BasicLifecycle(t *testing.T) {
 	t.Parallel()
 	tr := newClaimTracker()
 
-	if !tr.ClaimTenant("db-a") {
+	if len(tr.ClaimTenants([]string{"db-a"})) != 0 {
 		t.Fatal("first claim should succeed")
 	}
-	if tr.ClaimTenant("db-a") {
+	if len(tr.ClaimTenants([]string{"db-a"})) == 0 {
 		t.Error("second claim for same tenant should fail while claim is held")
 	}
-	if !tr.ClaimTenant("db-b") {
+	if len(tr.ClaimTenants([]string{"db-b"})) != 0 {
 		t.Error("claim for a different tenant should succeed")
 	}
 
 	// Releasing frees the tenant for a fresh claim (e.g. after a failed create).
-	tr.ReleaseClaim("db-a")
-	if !tr.ClaimTenant("db-a") {
+	tr.ReleaseClaims([]string{"db-a"})
+	if len(tr.ClaimTenants([]string{"db-a"})) != 0 {
 		t.Error("claim should succeed again after release")
 	}
 }
@@ -529,7 +529,7 @@ func TestClaimTenant_BlockedByRegisteredPR(t *testing.T) {
 	tr := newClaimTracker()
 	tr.RegisterPR(PRInfo{Number: 1, TenantID: "db-a", State: "open"})
 
-	if tr.ClaimTenant("db-a") {
+	if len(tr.ClaimTenants([]string{"db-a"})) == 0 {
 		t.Error("claim should fail when a PR is already registered for the tenant")
 	}
 }
@@ -542,7 +542,7 @@ func TestRegisterPR_ClearsClaim(t *testing.T) {
 	t.Parallel()
 	tr := newClaimTracker()
 
-	if !tr.ClaimTenant("db-a") {
+	if len(tr.ClaimTenants([]string{"db-a"})) != 0 {
 		t.Fatal("initial claim should succeed")
 	}
 	tr.RegisterPR(PRInfo{Number: 7, TenantID: "db-a", State: "open"})
@@ -551,7 +551,7 @@ func TestRegisterPR_ClearsClaim(t *testing.T) {
 	// from byTenant. (Sync replaces the cache wholesale.)
 	tr.Sync() // lister returns nil → byTenant cleared
 
-	if !tr.ClaimTenant("db-a") {
+	if len(tr.ClaimTenants([]string{"db-a"})) != 0 {
 		t.Error("tenant should be claimable again after its PR merged out of cache")
 	}
 }
@@ -573,7 +573,7 @@ func TestClaimTenant_ConcurrentSingleWinner(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start // line everyone up so the claims truly contend
-			if tr.ClaimTenant("db-a") {
+			if len(tr.ClaimTenants([]string{"db-a"})) == 0 {
 				wins.Add(1)
 			}
 		}()

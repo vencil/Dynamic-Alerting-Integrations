@@ -39,7 +39,9 @@ const (
 	// federation token mint limit, with Retry-After.
 	RateLimited Code = "RATE_LIMITED"
 	// PendingPR marks the 409 of a PR-mode write while a PR/MR for the tenant
-	// is already open; the envelope carries existing_pr_url and pr_number.
+	// is already open; the envelope carries existing_pr_url and pr_number. In
+	// a batch it is the code of the operations refused for that, in the 422
+	// rejected body.
 	PendingPR Code = "PENDING_PR_EXISTS"
 	// TaskNotFound marks the 404 of GET /tasks/{id} for an unknown or expired
 	// task.

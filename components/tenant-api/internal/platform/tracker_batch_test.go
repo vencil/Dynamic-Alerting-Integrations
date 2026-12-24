@@ -25,17 +25,17 @@ func TestSync_KeepsBatchRecordRegisteredDuringForgeCall(t *testing.T) {
 	tr.Sync()
 
 	tr.mu.RLock()
-	got := tr.batchTenants[batchRefA]
+	got := tr.own[batchRefA].Tenants
 	tr.mu.RUnlock()
 	if len(got) != 2 {
-		t.Fatalf("record registered during the forge call was dropped: batchTenants[%q] = %v", batchRefA, got)
+		t.Fatalf("record registered during the forge call was dropped: own[%q].Tenants = %v", batchRefA, got)
 	}
 
 	// Once it was known before a Sync and the listing still lacks it, it goes.
 	tr.lister = func() ([]PRInfo, error) { return nil, nil }
 	tr.Sync()
 	tr.mu.RLock()
-	_, still := tr.batchTenants[batchRefA]
+	_, still := tr.own[batchRefA]
 	tr.mu.RUnlock()
 	if still {
 		t.Errorf("record of a batch no longer listed was kept")
@@ -58,7 +58,7 @@ func TestSync_ReattachesRecordedBatchTenants(t *testing.T) {
 }
 
 // #3123 review round 2: after a Sync, every tenant an open batch PR/MR covers
-// still resolves to it (HasPendingPR / PendingPRForTenant), so ClaimTenant
+// still resolves to it (HasPendingPR / PendingPRForTenant), so ClaimTenants
 // keeps refusing a second PR on that tenant. Sync used to rebuild byTenant
 // from single-tenant entries only.
 func TestSync_CoveredTenantsStillResolveToBatchPR(t *testing.T) {
@@ -75,8 +75,8 @@ func TestSync_CoveredTenantsStillResolveToBatchPR(t *testing.T) {
 		if pr, ok := tr.PendingPRForTenant(id); !ok || pr.Number != 9 || len(pr.Tenants) != 2 {
 			t.Errorf("after Sync, PendingPRForTenant(%q) = %+v, %v; want the batch PR", id, pr, ok)
 		}
-		if tr.ClaimTenant(id) {
-			t.Errorf("after Sync, ClaimTenant(%q) succeeded: a second PR could be opened", id)
+		if len(tr.ClaimTenants([]string{id})) == 0 {
+			t.Errorf("after Sync, ClaimTenants(%q) succeeded: a second PR could be opened", id)
 		}
 	}
 }
@@ -106,4 +106,71 @@ func TestSync_ConcurrentRegisterPRIsRaceFree(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// #5106: a claim over several tenants is all or none, and lists every tenant
+// that blocks it.
+func TestClaimTenants_AllOrNone(t *testing.T) {
+	t.Parallel()
+	tr := NewPollingTracker(nil, "test", time.Hour)
+	tr.RegisterPR(PRInfo{Number: 1, HeadRef: "tenant-api/t-pending/1", TenantID: "t-pending"})
+	if b := tr.ClaimTenants([]string{"t-claimed"}); len(b) != 0 {
+		t.Fatalf("first claim blocked by %v", b)
+	}
+	if got := fmt.Sprint(tr.ClaimTenants([]string{"t-free", "t-pending", "t-claimed", "t-pending"})); got != "[t-pending t-claimed]" {
+		t.Errorf("blocked = %s, want [t-pending t-claimed]", got)
+	}
+	if b := tr.ClaimTenants([]string{"t-free", "t-free"}); len(b) != 0 {
+		t.Errorf("t-free was claimed by the refused call, or by its own repeat: %v", b)
+	}
+}
+
+// #5106: a PR registered while a sync's forge call is in flight still blocks
+// its tenants when that call returns a list without it — for a single-tenant
+// PR, a batch PR and an unconfirmed one. The next sync decides.
+func TestSync_KeepsTenantsBlockedForPRRegisteredDuringForgeCall(t *testing.T) {
+	t.Cleanup(ResetMetricsRegistriesForTest)
+	for name, pr := range map[string]PRInfo{
+		"single":      {Number: 9, HeadRef: "tenant-api/t-a/1", TenantID: "t-a"},
+		"batch":       {Number: 9, HeadRef: batchRefA, Tenants: []string{"t-a"}},
+		"unconfirmed": {HeadRef: batchRefA, Tenants: []string{"t-a"}},
+	} {
+		var tr *PollingTracker
+		tr = NewPollingTracker(func() ([]PRInfo, error) {
+			tr.RegisterPR(pr)
+			return nil, nil
+		}, "test", time.Hour)
+		tr.Sync()
+		if len(tr.ClaimTenants([]string{"t-a"})) == 0 {
+			t.Errorf("%s: t-a could be claimed while its PR is open", name)
+		}
+		if got, want := len(tr.PendingPRs()), min(pr.Number, 1); got != want {
+			t.Errorf("%s: %d PRs listed, want %d", name, got, want)
+		}
+		tr.lister = func() ([]PRInfo, error) { return nil, nil }
+		tr.Sync()
+		if b := tr.ClaimTenants([]string{"t-a"}); len(b) != 0 {
+			t.Errorf("%s: t-a still blocked after a sync that no longer lists its PR", name)
+		}
+	}
+}
+
+func TestCreateRefused(t *testing.T) {
+	t.Parallel()
+	api := func(status int) error {
+		return fmt.Errorf("create PR: %w", &APIError{StatusCode: status, RateLimited: status == 429})
+	}
+	for _, c := range []struct {
+		err  error
+		want bool
+	}{
+		{api(400), true}, {api(403), true}, {api(404), true}, {api(422), true}, {api(429), true},
+		{fmt.Errorf("create PR: %w", ErrCircuitOpen), true},
+		{api(408), false}, {api(409), false}, {api(500), false}, {api(502), false},
+		{fmt.Errorf("parse PR response: EOF"), false}, {nil, false},
+	} {
+		if got := CreateRefused(c.err); got != c.want {
+			t.Errorf("CreateRefused(%v) = %t, want %t", c.err, got, c.want)
+		}
+	}
 }

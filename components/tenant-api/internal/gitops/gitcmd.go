@@ -164,7 +164,11 @@ func (w *Writer) git(r gitOpts, args ...string) ([]byte, error) {
 	if r.readOnly {
 		return out, w.gitReadErr(ctx, op, err, msg)
 	}
-	return out, w.gitErr(ctx, op, err, msg)
+	timeout := r.timeout
+	if timeout == 0 {
+		timeout = w.gitTimeout
+	}
+	return out, w.gitErr(ctx, op, timeout, err, msg)
 }
 
 // exitCode is the exit code Writer.git returned unrendered (gitOpts.okExit),
@@ -387,14 +391,14 @@ func literalPathspec(p string) string {
 // It wraps ErrGitTimeout, not context.DeadlineExceeded (#3173): the deadline is
 // the command's own, and whether the write it was part of reached the branch is
 // the writer's to decide (write_outcome.go), not the caller's to guess.
-func (w *Writer) gitErr(ctx context.Context, op string, err error, out []byte) error {
+func (w *Writer) gitErr(ctx context.Context, op string, timeout time.Duration, err error, out []byte) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// #638: a SIGKILL'd git leaves its write-locks behind (no signal cleanup).
 		// Sweep them now so the released mutex hands the next write a clean repo
 		// instead of a permanent "index.lock: File exists" brick.
 		w.clearStaleGitLocks()
 		return fmt.Errorf("git %s timed out after %s — write lock released: %w — %s",
-			op, w.gitTimeout, ErrGitTimeout, string(out))
+			op, timeout, ErrGitTimeout, string(out))
 	}
 	// Lock CONTENTION (a live competitor holds index.lock right now), NOT the
 	// stale lock the timeout branch above sweeps: map to ErrWriteOverloaded so

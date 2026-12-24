@@ -1,17 +1,14 @@
 package handler
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/httphdr"
-	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
@@ -149,54 +146,23 @@ func PutTenant(d *Deps) *BodyRoute {
 // atomically claim the tenant (409 on a pending/in-flight PR), write the config
 // to a feature branch, then open the PR/MR and register it. The caller must
 // have verified d.prWritePath(). Always writes a response. The deferred
-// ReleaseClaim fires on this function's return, which is immediately before
+// ReleaseClaims fires on this function's return, which is immediately before
 // the caller returns.
 func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *putPlan, email string) {
 	tenantID, yamlContent := plan.tenantID, plan.body
 	gatePre, gatePost := plan.gatePre, plan.gatePost
-	// Atomically claim the tenant. Returns false if a PR/MR is
-	// already pending OR another request is mid-creation — both map
-	// to 409. The claim (not the async poll cache) is what makes two
-	// concurrent same-tenant writes safe; see Tracker.ClaimTenant.
-	//
-	// #644: if the claim fails BECAUSE the byTenant cache says a PR is
-	// open (HasPendingPR is true — vs the in-flight-claim case where
-	// HasPendingPR is false), the cache may be up to ~30 s stale after a
-	// merge → spurious 409. Force a single bounded refresh and retry the
-	// claim ONCE. The 2 s ctx stops a degraded forge from extending the
-	// 409 response latency (a slower refresh continues in background and
-	// populates the cache for the next request).
-	claimed := d.PRTracker.ClaimTenant(tenantID)
-	if !claimed && d.PRTracker.HasPendingPR(tenantID) {
-		// Detached from r.Context() on purpose (#644): if the client cancelled
-		// (browser close / TCP RST) r.Context() is already Done by the time we
-		// get here → WithTimeout(r.Context(), …) returns an immediately-Done
-		// ctx → RefreshNow would skip Sync → we'd return the stale 409 the fix
-		// is meant to kill. Request-cancel-protection is NOT load-bearing here
-		// (the 2 s bound + the in-background Sync continuation already cover a
-		// degraded forge). context.Background() ensures the refresh actually
-		// happens for the live-client case.
-		refreshCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		d.PRTracker.RefreshNow(refreshCtx)
-		cancel()
-		claimed = d.PRTracker.ClaimTenant(tenantID)
-	}
-	if !claimed {
-		existingPR, _ := d.PRTracker.PendingPRForTenant(tenantID)
-		// #3123: the PR/MR named here must be one the caller could see on
-		// GET /prs. A batch PR/MR covering tenantID also covers others; for a
-		// caller who cannot read all of them the 409 stands but names no PR —
-		// the same body as the in-flight-claim case, where there is none yet.
-		if !prVisibleTo(d, rbac.RequestPrincipal(r), existingPR) {
-			existingPR = platform.PRInfo{}
-		}
+	// Claim the tenant: a PR/MR already pending and another request
+	// mid-creation both map to 409.
+	claim := []string{tenantID}
+	if blocked := claimForPR(d, claim); len(blocked) > 0 {
+		existingPR := pendingPRFor(d, rbac.RequestPrincipal(r), tenantID)
 		WriteErrorEnvelope(rw, r, http.StatusConflict, ErrorResponse{
 			Error: "pending_pr_exists",
 			Code:  errcode.PendingPR,
 			Extra: map[string]any{
 				"existing_pr_url": existingPR.WebURL,
 				"pr_number":       existingPR.Number,
-				"message":         fmt.Sprintf("A pending PR/MR for %s already exists or is being created. Merge or close it first.", tenantID),
+				"message":         msgPendingPR(tenantID),
 			},
 		})
 		return
@@ -206,7 +172,7 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 	// clears the in-flight claim and sets byTenant (the durable dedup), so
 	// this deferred release then no-ops; on failure/panic it frees the
 	// tenant for retry instead of leaving a zombie 409-until-pod-restart.
-	defer d.PRTracker.ReleaseClaim(tenantID)
+	defer d.PRTracker.ReleaseClaims(claim)
 
 	// #3054: from here on, one write attempt (the branch and the PR/MR),
 	// counted by the answer it gets.
@@ -256,13 +222,13 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 	// title, label or Source line.
 	prTitle := fmt.Sprintf("[tenant-api] Update %s configuration", tenantID)
 	prBody := fmt.Sprintf("**Operator:** %s\n**Source:** tenant-manager UI\n**Tenant:** %s", email, tenantID)
-	pr, err := createPRAndRegister(d,
+	pr, err := createPRAndRegister(r.Context(), d,
 		prTitle, prBody, result.BranchName,
 		[]string{"tenant-api", "auto-generated"},
 		[]string{tenantID},
 	)
 	if err != nil {
-		// Claim is released by the deferred ReleaseClaim above. Forbidden →
+		// Claim is released by the deferred ReleaseClaims above. Forbidden →
 		// clean 403 (never a 500, so da-portal shows a permission error),
 		// circuit-open → sanitized 503, else generic 503. Shared with batch.
 		writeForgeCreateError(rw, r, d.PRClient.ProviderName(), err)
@@ -289,7 +255,7 @@ func writePRPutError(rw http.ResponseWriter, r *http.Request, d *Deps, tenantID 
 	// #2857: the write scope refuses it on the fresh base, or the base's org
 	// file cannot be read; then ErrNoChanges; then the write-flow refusals,
 	// #1724's push failure (503 GIT_PUSH_FAILED, no PR/MR; the deferred
-	// ReleaseClaim frees the tenant for the retry), #795 F1's malformed body
+	// ReleaseClaims frees the tenant for the retry), #795 F1's malformed body
 	// (a CLIENT error → 400, as the direct path) and #1724's cancellation (the 503 the direct path answers, #1535). No
 	// ErrMergeFailed: PutPR writes the body whole and never merges.
 	// Anything else is an unexpected git failure → generic 500 (its text

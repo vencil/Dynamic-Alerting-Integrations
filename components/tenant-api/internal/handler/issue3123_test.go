@@ -60,7 +60,7 @@ func TestIssue3123_PRs_BatchPRNeedsEveryCoveredTenant(t *testing.T) {
 			return &p, nil
 		}}}
 	// Exactly what a PR-mode batch over both tenants registers (runBatchPR).
-	if _, err := createPRAndRegister(d, "t", "b", i3123BatchRef, nil, []string{orgEnfTenantIn, orgEnfTenantOut}); err != nil {
+	if _, err := createPRAndRegister(context.Background(), d, "t", "b", i3123BatchRef, nil, []string{orgEnfTenantIn, orgEnfTenantOut}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -115,7 +115,7 @@ func TestIssue3123_PRs_RecordedTenantsSurviveSync(t *testing.T) {
 			p := pr
 			return &p, nil
 		}}}
-	if _, err := createPRAndRegister(d, "t", "b", i3123BatchRef, nil, []string{orgEnfTenantIn, orgEnfTenantOut}); err != nil {
+	if _, err := createPRAndRegister(context.Background(), d, "t", "b", i3123BatchRef, nil, []string{orgEnfTenantIn, orgEnfTenantOut}); err != nil {
 		t.Fatal(err)
 	}
 	tracker.Sync()
@@ -159,7 +159,7 @@ func TestIssue3123_PutTenant409NamesOnlyAVisiblePR(t *testing.T) {
 		p := pr
 		return &p, nil
 	}}
-	if _, err := createPRAndRegister(d, "t", "b", i3123BatchRef, nil, []string{orgEnfTenantIn, orgEnfTenantOut}); err != nil {
+	if _, err := createPRAndRegister(context.Background(), d, "t", "b", i3123BatchRef, nil, []string{orgEnfTenantIn, orgEnfTenantOut}); err != nil {
 		t.Fatal(err)
 	}
 	put := func() *httptest.ResponseRecorder {

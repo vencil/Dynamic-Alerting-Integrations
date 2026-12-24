@@ -264,6 +264,10 @@ type depsHooks struct {
 	// tree_judge.go).
 	afterWriteGates func()
 
+	// afterBranchDelete, when not nil, runs after the background deletion of
+	// a branch the forge opened no PR/MR for (deleteUnusedBranch).
+	afterBranchDelete func(error)
+
 	// readyLog receives Ready's failure lines (the config dir, socket path
 	// and error text the unauthenticated /ready body withholds); nil is
 	// slog.Default().

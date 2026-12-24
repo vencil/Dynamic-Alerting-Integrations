@@ -80,12 +80,12 @@ func (g gatePRTracker) PendingPRForTenant(id string) (platform.PRInfo, bool) {
 	}
 	return platform.PRInfo{}, false
 }
-func (gatePRTracker) HasPendingPR(string) bool   { return false }
-func (gatePRTracker) ClaimTenant(string) bool    { return false }
-func (gatePRTracker) ReleaseClaim(string)        {}
-func (gatePRTracker) RegisterPR(platform.PRInfo) {}
-func (gatePRTracker) LastSyncTime() time.Time    { return time.Time{} }
-func (gatePRTracker) RefreshNow(context.Context) {}
+func (gatePRTracker) HasPendingPR(string) bool           { return false }
+func (gatePRTracker) ClaimTenants(ids []string) []string { return ids }
+func (gatePRTracker) ReleaseClaims([]string)             {}
+func (gatePRTracker) RegisterPR(platform.PRInfo)         {}
+func (gatePRTracker) LastSyncTime() time.Time            { return time.Time{} }
+func (gatePRTracker) RefreshNow(context.Context)         {}
 
 type gateFixture struct {
 	router *chi.Mux

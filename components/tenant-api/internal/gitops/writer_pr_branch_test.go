@@ -239,3 +239,14 @@ func TestPutPR_PushTimeoutIsPushError(t *testing.T) {
 		t.Errorf("HEAD on %q, want main", cur)
 	}
 }
+
+// DeletePRBranch deletes tenant-api's own branches only (#5106).
+func TestDeletePRBranch_RefusesOtherBranches(t *testing.T) {
+	t.Parallel()
+	w := &Writer{}
+	for _, b := range []string{"main", "", "refs/heads/tenant-api/x", "x/tenant-api/"} {
+		if err := w.DeletePRBranch(context.Background(), b); err == nil {
+			t.Errorf("DeletePRBranch(%q) did not refuse", b)
+		}
+	}
+}

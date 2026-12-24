@@ -779,6 +779,34 @@ describe('TenantManager — pending PRs link to web_url (#2833)', () => {
     const badge = await screen.findByText(/PR #101/);
     expect(badge.closest('a')?.getAttribute('href')).toBe(PRS.pending_prs[0].web_url);
   });
+
+  // #5106: a batch PR has no tenant_id; its tenants are listed in `tenants`.
+  it('a batch PR shows on the card of every tenant it covers; the newest PR wins', async () => {
+    const [first, second, third] = Object.keys(DEMO_TENANTS);
+    const pr = (number: number, over: object) => ({
+      number,
+      title: 'update',
+      head_ref: `tenant-api/batch/${number}`,
+      state: 'open',
+      web_url: `https://git.example.com/org/repo/pull/${number}`,
+      ...over,
+    });
+    const body = apiFixture('PRListResponse', {
+      pending_prs: [
+        pr(203, { tenants: [first, second] }),
+        pr(202, { tenant_id: second }),
+        pr(201, { tenant_id: third }),
+      ],
+      count: 3,
+    });
+    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).includes('/api/v1/prs')
+      ? Promise.resolve(wire(200, body) as any)
+      : Promise.reject(new Error('offline test')))));
+    await renderAndSettle();
+    expect(await screen.findAllByText(/PR #203/)).toHaveLength(2);
+    expect(screen.getAllByText(/PR #201/)).toHaveLength(1);
+    expect(screen.queryByText(/PR #202/)).toBeNull();
+  });
 });
 
 /**

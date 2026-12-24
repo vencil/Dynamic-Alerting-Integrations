@@ -216,12 +216,12 @@ func (routeStubTracker) PendingPRs() []platform.PRInfo { return nil }
 func (routeStubTracker) PendingPRForTenant(string) (platform.PRInfo, bool) {
 	return platform.PRInfo{}, false
 }
-func (routeStubTracker) HasPendingPR(string) bool   { return false }
-func (routeStubTracker) ClaimTenant(string) bool    { return false }
-func (routeStubTracker) ReleaseClaim(string)        {}
-func (routeStubTracker) RegisterPR(platform.PRInfo) {}
-func (routeStubTracker) LastSyncTime() time.Time    { return time.Time{} }
-func (routeStubTracker) RefreshNow(context.Context) {}
+func (routeStubTracker) HasPendingPR(string) bool           { return false }
+func (routeStubTracker) ClaimTenants(ids []string) []string { return ids }
+func (routeStubTracker) ReleaseClaims([]string)             {}
+func (routeStubTracker) RegisterPR(platform.PRInfo)         {}
+func (routeStubTracker) LastSyncTime() time.Time            { return time.Time{} }
+func (routeStubTracker) RefreshNow(context.Context)         {}
 
 // buildRouterAllRoutes builds the production router with the CONDITIONAL
 // dependencies stubbed non-nil so every route registers. Zero-value stubs are
