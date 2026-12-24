@@ -161,6 +161,9 @@ func TestWriteResults_PutPRMode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			d := wmPRDeps(t, seedGitTree(t, wmTree()), tc.createPR)
+			if tc.status == http.StatusForbidden {
+				d.hooks.afterBranchDelete = awaitBranchDelete(t)
+			}
 			wantStatus(t, wmPut(d, update, ""), tc.status)
 			wantWrites(t, d.hooks.writeResults, tc.ok, 0, tc.errs)
 		})

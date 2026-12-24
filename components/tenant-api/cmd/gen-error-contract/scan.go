@@ -95,6 +95,8 @@ var exemptions = []exemption{
 		"a field of the 200 /validate verdict, not an error answer"},
 	{siteFunc{"internal/handler/tenant_validate.go", "ValidateTenant"}, "Conflict", 0,
 		"a field of the 200 /validate verdict, not an error answer"},
+	{siteFunc{"internal/handler/tenant_batch.go", "pendingPRResults"}, "PendingPR", 0,
+		"an operation's code in the 422 rejected batch body, not an error envelope; PUT's 409 is the direct answer"},
 }
 
 // httpStatus is net/http's error statuses by constant name. A status name

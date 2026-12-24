@@ -29,7 +29,7 @@ const (
 	MergeableOK MergeableState = "mergeable"
 	// MergeableConflict means the PR/MR cannot merge cleanly (conflict with
 	// base). For tenant-api this is near-impossible by construction (one PR
-	// per tenant via ClaimTenant dedup, each touching a unique
+	// per tenant via ClaimTenants dedup, each touching a unique
 	// {tenantID}.yaml; shared _groups/_views are direct-commit, never PRs) —
 	// it only arises from out-of-band edits (manual PR commits, base-branch
 	// force-push). Tracked purely as defense-in-depth observability.
@@ -123,30 +123,35 @@ type Tracker interface {
 	// Call in a goroutine. Stops when stopCh is closed.
 	WatchLoop(stopCh <-chan struct{})
 
-	// PendingPRs returns all tracked pending PRs/MRs.
+	// PendingPRs returns all tracked pending PRs/MRs, unconfirmed ones
+	// (RegisterPR) excepted.
 	PendingPRs() []PRInfo
 
-	// PendingPRForTenant returns the pending PR/MR for a specific tenant.
+	// PendingPRForTenant returns the pending PR/MR for a specific tenant,
+	// unless it is unconfirmed.
 	PendingPRForTenant(tenantID string) (PRInfo, bool)
 
-	// HasPendingPR checks if a tenant has an open PR/MR pending review.
+	// HasPendingPR checks if a tenant has an open PR/MR pending review, or an
+	// unconfirmed one.
 	HasPendingPR(tenantID string) bool
 
-	// ClaimTenant atomically reserves a tenant for an in-flight PR/MR
-	// creation. It returns false if the tenant already has a pending PR
+	// ClaimTenants atomically reserves every tenant one PR/MR will cover, or
+	// none of them: it returns the tenants that already have a pending PR
 	// (cached/registered) OR an in-flight claim — i.e. another request is
-	// mid-creation. This is a *synchronous* check-and-set that does NOT
-	// depend on the async poll cadence, closing the check-then-RegisterPR
-	// race for concurrent same-tenant writes. The caller MUST ReleaseClaim
-	// on any failure (RegisterPR clears the claim on success).
-	ClaimTenant(tenantID string) bool
+	// mid-creation — and claims nothing unless that list is empty. This is a
+	// *synchronous* check-and-set that does NOT depend on the async poll
+	// cadence, closing the check-then-RegisterPR race for concurrent writes
+	// of one tenant. The caller MUST ReleaseClaims when its write is over.
+	ClaimTenants(tenantIDs []string) (blocked []string)
 
-	// ReleaseClaim drops an in-flight claim taken by ClaimTenant. Safe to
-	// call when no claim is held (no-op). Call it when PR/MR creation fails
-	// so a retry isn't blocked by a stuck claim.
-	ReleaseClaim(tenantID string)
+	// ReleaseClaims drops the claims a successful ClaimTenants took. Call it
+	// exactly once, after RegisterPR or on failure: a claim names no owner, so
+	// a second release could drop another request's.
+	ReleaseClaims(tenantIDs []string)
 
-	// RegisterPR adds a newly created PR/MR to the tracker immediately.
+	// RegisterPR adds a newly created PR/MR to the tracker immediately. With
+	// Number 0 it is unconfirmed: the forge may or may not have opened it, and
+	// until the next successful sync says which, its tenants stay blocked.
 	RegisterPR(pr PRInfo)
 
 	// LastSyncTime returns when the tracker last synced with the platform.

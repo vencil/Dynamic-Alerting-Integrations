@@ -5,13 +5,17 @@ purpose: |
   /prs exists only when tenant-api runs PR-based write-back: a 404 means
   direct-write mode, and polling stops. A hidden tab skips its polls and
   catches up when it is shown again; a failed poll tries again next tick.
+  A batch PR names its tenants in `tenants` (`tenant_id` is empty) and maps to
+  each of them; when a tenant has several open PRs the newest number wins, as
+  in tenant-api.
 ---
 
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../_common/api/api-request.js';
 
 const PR_POLL_MS = 30000;
-const NONE = { pendingPRs: [], prByTenant: {} };
+// prByTenant has no prototype: `constructor` is a valid tenant id.
+const NONE = { pendingPRs: [], prByTenant: Object.create(null) };
 
 function usePendingPRs() {
   const [prs, setPrs] = useState(NONE);
@@ -38,9 +42,11 @@ function usePendingPRs() {
       }
       if (!r.ok || !r.data) return;
       const pendingPRs = Array.isArray(r.data.pending_prs) ? r.data.pending_prs : [];
-      const prByTenant = {};
+      const prByTenant = Object.create(null);
       for (const pr of pendingPRs) {
-        if (pr.tenant_id) prByTenant[pr.tenant_id] = pr;
+        for (const id of pr.tenant_id ? [pr.tenant_id] : pr.tenants || []) {
+          if (!prByTenant[id] || pr.number > prByTenant[id].number) prByTenant[id] = pr;
+        }
       }
       setPrs({ pendingPRs, prByTenant });
     };
