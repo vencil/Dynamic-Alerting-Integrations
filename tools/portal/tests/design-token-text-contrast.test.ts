@@ -63,6 +63,15 @@ describe.each(Object.entries(THEMES))('%s theme: muted text passes WCAG AA', (_t
     });
 });
 
+// #5125: a dependency-graph node's label sits on `light`, and the selected
+// node swaps the two, so one pair covers both states.
+describe.each(Object.entries(THEMES))('%s theme: dependency-graph labels pass WCAG AA', (_theme, tokens) => {
+  it.each(['infra', 'database', 'middleware', 'runtime', 'custom'])('%s text / light ≥ 4.5:1', (cat) => {
+    const ratio = contrast(tokens[`--da-color-dep-${cat}-text`], tokens[`--da-color-dep-${cat}-light`]);
+    expect(ratio, `${cat}: ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('light theme: the saturated token fails AA as text (why the lint rule exists)', () => {
   it.each(['error', 'warning'])('%s on %s-soft < 4.5:1', (tone) => {
     const t = THEMES.light;

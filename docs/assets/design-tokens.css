@@ -87,8 +87,8 @@
   /* ── Dependency-graph node category colors (#444 dep-graph migration) ──
      Distinct semantic axis from icon-* / journey-* / mode-* families: classify
      dependency-graph NODE TYPES, not icons/phases/modes. 3-role set per
-     category — bg = saturated fill (selected node) + node stroke;
-     light = soft fill (unselected node); text = node label color.
+     category — bg = node outline; light = node fill, text = node label
+     color, swapped on the selected node.
      Light values lifted verbatim from dependency-graph.jsx CATEGORY_COLORS. */
   --da-color-dep-infra-bg:         #3b82f6;
   --da-color-dep-infra-light:      #dbeafe;
@@ -379,7 +379,7 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   §9  SKIP LINK (reusable)
+   §9  SKIP LINK (the Hub, and every tool page through page-loader.js)
    ══════════════════════════════════════════════════════════════════════ */
 .da-skip-link {
   position: absolute;
@@ -429,49 +429,9 @@
   border-color: var(--da-color-accent);
   color: var(--da-color-accent);
 }
-.da-theme-toggle[aria-pressed="true"] .da-theme-icon-light,
-.da-theme-toggle[aria-pressed="false"] .da-theme-icon-dark {
-  display: none;
-}
 
 /* ══════════════════════════════════════════════════════════════════════
-   §11  TOAST NOTIFICATION (reusable for API feedback)
-   ══════════════════════════════════════════════════════════════════════ */
-.da-toast {
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 20px;
-  min-width: 280px;
-  max-width: 420px;
-  font-size: var(--da-font-size-base);
-  color: var(--da-color-toast-fg);
-  background: var(--da-color-toast-bg);
-  border-radius: var(--da-radius-lg);
-  box-shadow: var(--da-shadow-modal);
-  animation: da-toast-in var(--da-transition-slow) forwards;
-}
-.da-toast.da-toast-success { border-left: 4px solid var(--da-color-success); }
-.da-toast.da-toast-error   { border-left: 4px solid var(--da-color-error); }
-.da-toast.da-toast-warning { border-left: 4px solid var(--da-color-warning); }
-.da-toast.da-toast-out {
-  animation: da-toast-out var(--da-transition-fast) forwards;
-}
-@keyframes da-toast-in {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes da-toast-out {
-  from { opacity: 1; transform: translateY(0); }
-  to   { opacity: 0; transform: translateY(12px); }
-}
-
-/* ══════════════════════════════════════════════════════════════════════
-   §12  ASSET NOTICE (the host pages' "a file did not load" banner, #4984)
+   §11  ASSET NOTICE (the host pages' "a file did not load" banner, #4984)
    ══════════════════════════════════════════════════════════════════════ */
 /* #da-asset-notice is in the Hub's and jsx-loader's markup. The page's
    asset guard (tools/portal/src/pages/*-asset-guard.js) shows it with

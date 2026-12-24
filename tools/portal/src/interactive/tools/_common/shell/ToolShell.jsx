@@ -10,6 +10,7 @@ purpose: |
     - one capability banner, at most: what the tool reported with
       useReportCapability (live / read-only / offline / demo), the reasons
       folded under "Details";
+    - `#tool-content` round the tool itself, where the loader's skip link goes;
     - the confirmation dialog (useConfirm) and the undo toast (useUndoToast).
   The hooks are in shell-context.js.
 ---
@@ -255,7 +256,8 @@ function ToolShell({ title, children }) {
         <UndoContext.Provider value={showUndo}>
           <ShellHeader title={title} titleRef={titleRef} />
           <CapabilityBanner capability={capability} />
-          {children}
+          {/* Where the loader's skip link puts focus (page-loader.js). */}
+          <div id="tool-content">{children}</div>
           {request && <ConfirmDialog request={request} onResolve={resolve} />}
           {/* The live region is always in the page and only its content
               changes: a region inserted together with its text is often not
