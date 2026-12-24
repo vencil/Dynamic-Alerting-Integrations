@@ -15,7 +15,7 @@ const files = readdirSync(PAGES).filter((f) => f.endsWith('.css'));
 /** Hex, rgb() and hsl() colours in declaration values (not named ones); `#id` selectors and comments are not values. */
 function literalColours(css: string): string[] {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  return [...bare.matchAll(/:[^;{}]*?(#[0-9a-fA-F]{3,8}\b|(?:rgb|hsl)a?\()[^;{}]*(?=[;}])/g)].map((m) => m[1]);
+  return [...bare.matchAll(/:[^;{}]*?(#[0-9a-fA-F]{3,8}\b|(?:rgb|hsl)a?\()[^;{}]*(?=[;}])/gi)].map((m) => m[1]);
 }
 
 describe('page CSS colours are tokens', () => {
@@ -26,7 +26,7 @@ describe('page CSS colours are tokens', () => {
   });
 
   it('sees a literal colour, not an id or a comment', () => {
-    expect(literalColours('/* #fff */ #error { color: #991b1b; border: 1px solid #ABC } #add:hover { background: rgba(0,0,0,.5) }'))
-      .toEqual(['#991b1b', '#ABC', 'rgba(']);
+    expect(literalColours('/* #fff */ #error { color: #991b1b; border: 1px solid #ABC } #add:hover { background: rgba(0,0,0,.5) } p { color: RGB(1,2,3); fill: Hsl(1 2% 3%) }'))
+      .toEqual(['#991b1b', '#ABC', 'rgba(', 'RGB(', 'Hsl(']);
   });
 });

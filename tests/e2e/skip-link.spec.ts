@@ -41,26 +41,35 @@ test('an error page: the skip link goes to the error', async ({ page }) => {
 });
 
 // A wrapper that stays focusable takes the click, and Tab then goes back to
-// the tool's first control.
-test('after a click on plain text, Tab goes on from there', async ({ page }) => {
-  await page.goto(`${LOADER}?component=threshold-calculator&lang=en`);
-  await page.getByTestId('tool-shell-header').waitFor();
-  const probe = await page.evaluate(() => {
-    const tool = document.getElementById('tool-content')!;
-    const controls = [...tool.querySelectorAll<HTMLElement>('button, input, select, a[href]')];
-    const label = document.createElement('p');
-    label.textContent = 'plain text';
-    label.dataset.testid = 'plain';
-    const last = controls[controls.length - 1];
-    last.before(label);
-    last.dataset.testid = 'after-plain';
-    return controls.length;
+// the tool's first control: whether it was always focusable, or the skip link
+// left it so. Using the link first would hide the former (losing focus cleans up).
+for (const useLink of [false, true]) {
+  test(`after a click on plain text${useLink ? ', once the skip link was used' : ''}, Tab goes on from there`, async ({ page }) => {
+    await page.goto(`${LOADER}?component=threshold-calculator&lang=en`);
+    await page.getByTestId('tool-shell-header').waitFor();
+    if (useLink) {
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#tool-content')).toBeFocused();
+      await page.keyboard.press('Tab');
+    }
+    const probe = await page.evaluate(() => {
+      const tool = document.getElementById('tool-content')!;
+      const controls = [...tool.querySelectorAll<HTMLElement>('button, input, select, a[href]')];
+      const label = document.createElement('p');
+      label.textContent = 'plain text';
+      label.dataset.testid = 'plain';
+      const last = controls[controls.length - 1];
+      last.before(label);
+      last.dataset.testid = 'after-plain';
+      return controls.length;
+    });
+    expect(probe).toBeGreaterThan(1);
+    await page.getByTestId('plain').click();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('after-plain')).toBeFocused();
   });
-  expect(probe).toBeGreaterThan(1);
-  await page.getByTestId('plain').click();
-  await page.keyboard.press('Tab');
-  await expect(page.getByTestId('after-plain')).toBeFocused();
-});
+}
 
 test('the Hub: the first Tab stop is the skip link @critical', async ({ page }) => {
   await page.goto('../interactive/index.html');
