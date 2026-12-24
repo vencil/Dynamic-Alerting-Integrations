@@ -76,7 +76,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  #
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import workflow_command  # noqa: E402  (#4626)
 try:
-    from generate_planning_index import discover_all, PlanningEntry  # noqa: E402
+    from generate_planning_index import discover_all, PlanningEntry, PlanningParseError  # noqa: E402
 except ImportError as e:
     print(f"FATAL: cannot import generate_planning_index ({e})", file=sys.stderr)
     sys.exit(EXIT_CALLER_ERROR)
@@ -346,7 +346,11 @@ def main() -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    entries = discover_all()
+    try:
+        entries = discover_all()
+    except PlanningParseError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     issues = validate_sync(hits, entries, pr_number=args.pr_number)
 
     status = EXIT_VIOLATION if issues and (args.strict or args.ci) else EXIT_OK

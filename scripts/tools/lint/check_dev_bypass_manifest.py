@@ -13,9 +13,11 @@ catches it earlier — in the PR that would introduce it — and also covers
 NON-k8s manifests the runtime k8s-detection cannot see.
 
 HARD block: there is no bypass tag. The switch must never be committed to a
-manifest. (Doc/comment lines that merely *mention* it are allowed.)
+manifest. (A README, or a line starting with ``#``, may *mention* it.)
 
-Scope:   helm/**/*.ya?ml + k8s/**/*.ya?ml
+Scope:   every file under helm/ and k8s/ except README.md. A chart renders more than
+         its .yaml files: a named template lives in a .tpl, and .Files.Get reads
+         any extension.
 Forbid:  TA_DEV_BYPASS_AUTH | --dev-bypass-auth | dev-bypass-auth: (case-insensitive)
 
 Usage:   python3 scripts/tools/lint/check_dev_bypass_manifest.py [--ci]
@@ -58,11 +60,12 @@ def find_violations(root: Path | None = None) -> list[tuple[str, int, str]]:
         scan_root = base / d
         if not scan_root.is_dir():
             continue
-        for p in sorted(scan_root.rglob("*.y*ml")):
-            try:
-                text = p.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
+        for p in sorted(scan_root.rglob("*")):
+            if p.name == "README.md" or not p.is_file():
                 continue
+            # A byte that is not UTF-8 must not hide the rest of the file; an
+            # unreadable file is an error, not a clean one.
+            text = p.read_text(encoding="utf-8", errors="replace")
             for i, line in enumerate(text.splitlines(), 1):
                 # A comment that merely mentions the switch (e.g. a "# never
                 # set this here" warning) is allowed — only an actual setting

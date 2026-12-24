@@ -194,7 +194,6 @@ ENGLISH_ONLY: dict[str, str] = {
     # a table of workflow file, job id and minutes.
     "workflow_timeouts.py": _R_DX,
     # ── scripts/tools/lint ─────────────────────────────────────────────
-    "check_account_registry_monotonic.py": _R_LINT,
     "check_ad_hoc_git_scripts.py": _R_LINT,
     "check_admin_config_schema.py": _R_LINT,
     "check_adr_section_refs.py": _R_LINT,

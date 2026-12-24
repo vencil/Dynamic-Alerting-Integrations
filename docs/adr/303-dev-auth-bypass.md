@@ -92,7 +92,7 @@ X-Dev-Auth-Bypass: active
 | 第 1 層：預設關閉 | 沒有明確開啟，旁路就不掛上路由。`TA_DEV_BYPASS_AUTH` 的值不是合法布林值（例如 `yes`）時拒絕啟動，不會默默當成關閉（[開發規範 §14](../internal/dev-rules.md)） | 不小心開啟 |
 | 第 2 層：開著就看得見 | socket 上的每個回應帶 `X-Dev-Auth-Bypass: active`；`/metrics` 的 `tenant_api_dev_auth_bypass_active` 是 `1`；啟動時印一行 WARN；租戶存取報告標出旁路開著 | 不擋請求，讓人在任何環境都能發現旁路開著，包括第 3 層認不出的環境 |
 | 第 3 層：在 Kubernetes 內拒絕啟動 | 旁路開著，而且環境變數 `KUBERNETES_SERVICE_HOST` 非空，或 `/var/run/secrets/kubernetes.io` 存在，程序就直接中止 | 在 Kubernetes 叢集裡跑旁路，包括不經本 repo 部署檔的手動設定 |
-| 第 4 層：部署前的靜態檢查 | 掃本 repo `helm/` 與 `k8s/` 的 YAML 檔，出現旁路的旗標或環境變數就失敗，沒有豁免標記；pre-commit 與每個 PR 的 CI 都跑 | 把旁路寫進本 repo 部署檔的 PR |
+| 第 4 層：部署前的靜態檢查 | 掃本 repo `helm/` 與 `k8s/` 底下除了 `README.md` 以外的所有檔案，出現旁路的旗標或環境變數就失敗，沒有豁免標記；pre-commit 與每個 PR 的 CI 都跑 | 把旁路寫進本 repo 部署檔的 PR |
 | 第 5 層：只服務本機的 `Host` | 只在 `Host` 是 `localhost`、`localhost` 底下的名稱（例如 `app.localhost`）或 loopback 位址（`127.0.0.0/8`、`::1`）時補身分。不看 `X-Forwarded-Host` 或 `Forwarded`，那是呼叫者能自己填的。其他 `Host` 回 `401`，並在日誌記下那個 `Host` | 旁路正常開著時，別的網站用 DNS rebinding 操作它 |
 
 前四層處理「旁路不該開卻開了」，第 5 層處理「旁路該開，但請求不是使用者自己發的」。程式碼註解、hook 名稱與 lint 訊息裡的 `Layer 1`–`Layer 5`（或 `L4`）就是這幾層。
@@ -108,7 +108,7 @@ X-Dev-Auth-Bypass: active
 
 - **正式發布的 binary 帶著這個旗標。** 五層把它圍住，但它仍是一塊要持續審視的攻擊面。
 - **第 3 層只認兩個訊號。** VM 或 bare-metal 上的正式環境不會觸發它；在 Kubernetes 裡刻意把 `KUBERNETES_SERVICE_HOST` 設成空字串、又不掛 service account token 的 pod 也不會。這些情況只剩第 2 層能讓人發現。
-- **第 4 層只看本 repo `helm/` 與 `k8s/` 的 `.yaml`／`.yml`。** 部署方自己的部署檔不經過它；`try-local/` 刻意不掃，因為旁路就在那裡開啟。
+- **第 4 層只看本 repo 的 `helm/` 與 `k8s/`。** 部署方自己的部署檔不經過它；`try-local/` 刻意不掃，因為旁路就在那裡開啟。
 - **第 2 層要有人看才有用。** 平台沒有隨附對應的告警規則。要在旁路被開啟時收到通知，部署方得自己對 `tenant_api_dev_auth_bypass_active` 等於 `1` 設告警。
 - **第 5 層只防瀏覽器。** 瀏覽器以外的程式可以自己填 `Host`，例如 `curl -H 'Host: localhost'`。所以本機試用的對外 port 只綁 `127.0.0.1`，⚠️ 不要改成對外開放：`demo-admins` 是平台管理員，開放等於把讀寫權限交給同網段的任何人。
 - **第 5 層的前提是沒有別的服務替網頁轉送自選的 `Host`。** 例如 Grafana 的管理員可以建一個帶自訂 `Host` 標頭的資料來源，讓 Grafana 代發請求。本機試用因此做三件事；加入會轉送請求的服務時，要先確認它守得住同樣的條件：
@@ -134,8 +134,8 @@ Go 路徑相對於 `components/tenant-api/`。
 |---|---|---|
 | 補身分、不覆蓋真實身分 | `internal/rbac/devbypass.go` | `internal/rbac/devbypass_test.go` |
 | 第 1 層 | `cmd/server/routes.go`、`cmd/server/settings.go` | `cmd/server/me_authn_test.go`（旁路關著時沒有身分就是 `401`）、`cmd/server/envbool_test.go`（不合法的值拒絕啟動） |
-| 第 2 層 | `internal/rbac/devbypass.go`（header）、`internal/handler/metrics.go`、`internal/rbac/reverse.go`（存取報告） | `internal/rbac/devbypass_test.go`、`internal/handler/audit_reverse_test.go` |
-| 第 3 層 | `internal/rbac/devbypass.go`，由 `cmd/server/main.go` 在啟動時呼叫 | `internal/rbac/devbypass_test.go` |
+| 第 2 層 | `internal/rbac/devbypass.go`（header）、`internal/handler/metrics.go`、`cmd/server/main.go`（WARN）、`internal/rbac/reverse.go`（存取報告） | `internal/rbac/devbypass_test.go`、`cmd/server/dev_bypass_startup_test.go`（WARN）、`internal/handler/audit_reverse_test.go` |
+| 第 3 層 | `internal/rbac/devbypass.go`，由 `cmd/server/main.go` 在啟動時呼叫 | `internal/rbac/devbypass_test.go`、`cmd/server/dev_bypass_startup_test.go`（執行 `main`，確認它真的中止） |
 | 第 4 層 | `scripts/tools/lint/check_dev_bypass_manifest.py` | `tests/lint/test_check_dev_bypass_manifest.py` |
 | 第 5 層 | `internal/rbac/devbypass.go` | `internal/rbac/devbypass_test.go`、`cmd/server/dev_bypass_host_test.go`（走訪每條 API 路由） |
 | 本機試用的設定 | `try-local/docker-compose.yaml` | `tests/ops/test_trylocal_rebinding.py`、`tests/ops/test_trylocal_rbac_bypass_groups.py`、`try-local/smoke.sh`（對跑起來的服務檢查） |

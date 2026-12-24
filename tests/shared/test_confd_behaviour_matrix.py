@@ -381,7 +381,6 @@ NOT_IN_MATRIX: dict[str, str] = {
                                          "reads no conf.d since #3572"),
     "tools/dx/generate_platform_data.py": "reads the repo's own conf.d at a fixed path; takes no operand",
     "tools/dx/sync_schema.py": "generates the schema from Go source; reads no conf.d",
-    "tools/lint/check_account_registry_monotonic.py": "reads one registry file across commits, not a tree",
     "tools/lint/check_cli_contract.py": "checks documented commands against argparse; reads no conf.d",
     "tools/lint/check_cli_default_drift.py": "checks documented defaults against argparse; reads no conf.d",
     "tools/lint/check_doc_datools_cmds.py": "checks documented commands; reads no conf.d",

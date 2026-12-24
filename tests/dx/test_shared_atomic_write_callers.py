@@ -58,7 +58,7 @@ NEW = "NEW CONTENT\n"
 @dataclass(frozen=True)
 class Caller:
     module: str
-    site: str                      # "file:line" as surveyed in #2128
+    site: str                      # "file::function" that calls the helper
     flag: str | None               # the flag its error message must name
     setup: Callable                # (mod, mp, root, target) -> argv-driven runner
 
@@ -240,56 +240,56 @@ def _setup_recipe_contract(mod, mp, root, target):
 
 CALLERS: dict[str, Caller] = {
     "tenant_id_json": Caller(
-        "gen_tenant_id_json", "scripts/tools/dx/gen_tenant_id_json.py:131",
+        "gen_tenant_id_json", "scripts/tools/dx/gen_tenant_id_json.py::main",
         None, _setup_schema_json),
     "am_duration_json": Caller(
-        "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py:137",
+        "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py::main",
         None, _setup_schema_json),
     "test_infra_table": Caller(
-        "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py:144",
+        "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py::main",
         None, _setup_test_infra_table),
     "rule_pack_readme": Caller(
-        "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:343",
+        "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py::main",
         None, _setup_rule_pack_readme),
     "alert_reference_zh": Caller(
-        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:629",
+        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py::main",
         None, _setup_alert_reference_zh),
     "alert_reference_en": Caller(
-        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:629",
+        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py::main",
         None, _setup_alert_reference_en),
     "repo_name_fix": Caller(
-        "check_repo_name", "scripts/tools/lint/check_repo_name.py:120",
+        "check_repo_name", "scripts/tools/lint/check_repo_name.py::write_fixes",
         None, _setup_repo_name),
     "add_frontmatter": Caller(
-        "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:280",
+        "add_frontmatter", "scripts/tools/dx/add_frontmatter.py::write_files_content",
         None, _setup_add_frontmatter),
     "rule_pack_stats_fragment": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:387",
+        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py::main",
         None, _setup_rule_pack_stats_fragment),
     "rule_pack_stats_inject": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:387",
+        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py::main",
         None, _setup_rule_pack_stats_inject),
     "tool_map": Caller(
-        "generate_tool_map", "scripts/tools/dx/generate_tool_map.py:413", None,
+        "generate_tool_map", "scripts/tools/dx/generate_tool_map.py::main", None,
         _setup_tool_map),
     "doc_map": Caller(
-        "generate_doc_map", "scripts/tools/dx/generate_doc_map.py:542", None,
+        "generate_doc_map", "scripts/tools/dx/generate_doc_map.py::main", None,
         _setup_doc_map),
     "byo_rulepack_table": Caller(
-        "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py:289",
+        "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py::main",
         None, _setup_byo),
     "adr_index": Caller(
-        "generate_adr_index", "scripts/tools/dx/generate_adr_index.py:652", "--target",
+        "generate_adr_index", "scripts/tools/dx/generate_adr_index.py::main", "--target",
         _setup_adr_index),
     "planning_index": Caller(
-        "generate_planning_index", "scripts/tools/dx/generate_planning_index.py:525", "--target",
+        "generate_planning_index", "scripts/tools/dx/generate_planning_index.py::main", "--target",
         _setup_planning_index),
     # #3981, fourth batch: both write through sync_schema.write_targets.
     "reserved_key_lists": Caller(
-        "sync_schema", "scripts/tools/dx/sync_schema.py:678", None,
+        "sync_schema", "scripts/tools/dx/sync_schema.py::write_targets", None,
         _setup_reserved_key_lists),
     "recipe_contract": Caller(
-        "gen_recipe_contract", "scripts/tools/dx/sync_schema.py:678", None,
+        "gen_recipe_contract", "scripts/tools/dx/sync_schema.py::write_targets", None,
         _setup_recipe_contract),
 }
 
@@ -779,10 +779,25 @@ def test_a_generator_never_loads_what_loads_the_file_it_repairs(module, constant
         "--update repairs")
 
 
+#: The shared helper and its entries; #4250: a multi-target writer reaches it
+#: through the batch entry.
+_WRITE_ENTRIES = {"atomic_write_text", "write_repo_artifact", "write_repo_artifacts"}
+
+
+def _calls_in(source: str, function: str) -> set[str]:
+    """The names *function* calls, a method or module attribute by its last
+    part. Located by name, so an edit elsewhere in the file moves nothing."""
+    found = [n for n in ast.parse(source).body
+             if isinstance(n, ast.FunctionDef) and n.name == function]
+    assert len(found) == 1, f"no single top-level function {function}"
+    return {getattr(c.func, "id", getattr(c.func, "attr", ""))
+            for c in ast.walk(found[0]) if isinstance(c, ast.Call)}
+
+
 def test_the_caller_table_is_the_surveyed_population():
-    """Anti-vacuity for the parametrization: the #2128 sites, each at a
-    line that still calls the helper — so a moved call is noticed here rather
-    than the table silently testing a neighbour. #3107: a committed artifact
+    """Anti-vacuity for the parametrization: the #2128 sites, each a
+    function that still calls the helper — so a moved call is noticed here
+    rather than the table silently testing a neighbour. #3107: a committed artifact
     may reach the helper through its entry point, `_lib_io.write_repo_artifact`.
     #3982 (owner 2026-11-18): `audit_rules_drift --out` is an operator
     output now and left the table (seven of the eight remain). #3981, second
@@ -792,9 +807,17 @@ def test_the_caller_table_is_the_surveyed_population():
     test-map helper table."""
     assert len(CALLERS) == 17
     for caller in CALLERS.values():
-        rel, line = caller.site.rsplit(":", 1)
-        src = (REPO_ROOT / rel).read_text(encoding="utf-8").splitlines()
-        window = "\n".join(src[int(line) - 1: int(line) + 12])
-        # #4250: a multi-target writer reaches it through the batch entry.
-        assert ("atomic_write_text(" in window or "write_repo_artifact(" in window
-                or "write_repo_artifacts(" in window), caller.site
+        rel, function = caller.site.split("::")
+        source = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert _WRITE_ENTRIES & _calls_in(source, function), caller.site
+
+
+def test_a_site_is_judged_by_its_own_function():
+    """The check above sees a call in the named function only: not one in a
+    neighbour, a comment or a string, and a function that is gone is an error."""
+    source = ("def a():\n    lib.write_repo_artifact(p, t)\n"
+              "def b():\n    # write_repo_artifact(p, t)\n    say('write_repo_artifact(')\n")
+    assert "write_repo_artifact" in _calls_in(source, "a")
+    assert _calls_in(source, "b") == {"say"}
+    with pytest.raises(AssertionError, match="gone"):
+        _calls_in(source, "gone")

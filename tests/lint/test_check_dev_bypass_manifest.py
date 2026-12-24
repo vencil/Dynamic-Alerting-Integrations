@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
 
 import check_dev_bypass_manifest as guard  # noqa: E402
 
@@ -46,6 +47,33 @@ def test_flags_preview_env_var_in_a_chart(tmp_path: Path):
 
 def test_flags_flag_form_in_k8s_manifest(tmp_path: Path):
     _write(tmp_path, "k8s/99-custom/deploy.yaml", "args: [--dev-bypass-auth]\n")
+    assert len(guard.find_violations(tmp_path)) == 1
+
+
+@pytest.mark.parametrize("rel", [
+    "helm/tenant-api/templates/_helpers.tpl",
+    "helm/tenant-api/templates/env.yml",
+    "helm/tenant-api/files/env.json",
+    "helm/tenant-api/files/entrypoint",
+    "helm/tenant-api/templates/notes.md",
+    "k8s/01/kustomize.env",
+])
+def test_any_file_of_a_deploy_tree_is_read(tmp_path: Path, rel: str):
+    # #5126: only .yaml/.yml was read, while a chart also renders its .tpl
+    # files and whatever .Files.Get names.
+    _write(tmp_path, rel, "TA_DEV_BYPASS_AUTH=true\n")
+    assert [v[0] for v in guard.find_violations(tmp_path)] == [rel]
+
+
+def test_prose_about_the_switch_is_allowed(tmp_path: Path):
+    _write(tmp_path, "helm/tenant-api/README.md", "Never set `TA_DEV_BYPASS_AUTH`.\n")
+    assert guard.find_violations(tmp_path) == []
+
+
+def test_a_byte_that_is_not_utf8_hides_nothing(tmp_path: Path):
+    p = tmp_path / "k8s" / "x.yaml"
+    p.parent.mkdir()
+    p.write_bytes(b"a: \xff\nargs: [--dev-bypass-auth]\n")
     assert len(guard.find_violations(tmp_path)) == 1
 
 
