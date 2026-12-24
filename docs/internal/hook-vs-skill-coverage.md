@@ -111,7 +111,7 @@ lang: zh
 | **Python SAST（bandit）**（`security-audit.yaml`） | `bandit -c bandit.yaml -r . -ll -ii`（不掃的只有 `bandit.yaml` 的 `exclude_dirs`） | dev-rules §5 items 2/4/5/6；hard-fail 但未列 required check | 改任何 Python 檔後 |
 | **工具 exit-code / bilingual-help 契約** | `pytest tests/shared/test_tool_exit_codes.py tests/shared/test_bilingual_help_contract.py` | da-tools exit 0/1/2（#452）、`--help` 雙語 | 改工具 CLI / help 後 |
 | **pre-commit hook 計數一致性** | `make version-check`（漂了用 `make sync-counts` 寫回） | AGENTS.md 的 hook 計數 | 增刪 pre-commit hook 後 |
-| **OpenAPI spec drift** | `make api-docs` | tenant-api swag 標註 ↔ spec | 改 handler 標註、**或標註可達的任何 struct**（`internal/rbac`、`internal/platform`、`internal/federation/fedpolicy` 的型別也在 spec 的 definitions 裡）後；CI 上紅在 `go-tests-tenant-api` 的「Verify OpenAPI spec is up-to-date」步驟，看起來像 Go 測試失敗 |
+| **OpenAPI spec／錯誤契約 drift** | `make api-docs` | tenant-api swag 標註 ↔ spec；錯誤碼 ↔ portal 的 `tenant-api-errors.json`（後者另有 `error-contract-check` hook） | 改 handler 標註、**或標註可達的任何 struct**（`internal/rbac`、`internal/platform`、`internal/federation/fedpolicy` 的型別也在 spec 的 definitions 裡）後；改 `internal/errcode`、錯誤種類表或 handler／middleware 直接寫出的錯誤回應後；CI 上紅在 `go-tests-tenant-api` 的「Verify the generated files are up-to-date」步驟，看起來像 Go 測試失敗 |
 | **契約測試**（schemathesis） | `make contract-test` | tenant-api 全 method fuzz | 改 tenant-api API 後 |
 | **執行期 encoding 閘門**（`tests/_encoding_gate.py`，[#2005](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2005)） | `PYTHONWARNDEFAULTENCODING=1 pytest tests/`（沒設這個變數時閘門不作用，結尾會印 `encoding gate: INACTIVE`） | `scripts/`、`components/` 的程式在測試中讀寫文字檔沒帶 `encoding=`，含 `Path.open`／`read_text`／`write_text`；只看得到測試實際走到的路徑，`subprocess(text=True)` 與在子行程裡跑的程式不在內 | 改任何讀寫檔的 Python 後 |
 

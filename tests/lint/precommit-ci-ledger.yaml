@@ -252,9 +252,9 @@ hooks:
   category: a
   evidence:
     workflow: .github/workflows/ci.yml
-    job: lint-rule-packs
-    note: Runs `go run ./cmd/gen-error-contract --check` in components/tenant-api (HARD gate,
-      #3202); no job `if:`.
+    job: go-tests-tenant-api
+    note: Runs scripts/ops/gen_tenant_api_docs.sh, which writes the contract with
+      `go run ./cmd/gen-error-contract`, then diffs the whole tree (#3202); no job `if:`.
 - id: ksm-version-allowlist
   category: b
   evidence:
