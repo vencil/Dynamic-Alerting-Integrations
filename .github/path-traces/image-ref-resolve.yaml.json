@@ -103,6 +103,7 @@
         "helm/victorialogs",
         "k8s/00-namespaces",
         "k8s/03-monitoring",
+        "k8s/admission",
         "k8s/crd",
         "k8s/crd/examples",
         "make",

@@ -241,6 +241,25 @@ scrape_configs:
 
 > **Prerequisites**: as in Step 1, Prometheus ≥ 2.42 and `endpointslices` list/watch for its ServiceAccount.
 
+> **Who can set the platform label**: the job above keeps a Service labelled `dynamic-alerting.io/scrape: platform` in any namespace, and believes the `tenant` it serves. Whoever can set that label can serve thresholds and maintenance state for any tenant. Where tenants can create or change Services, apply the optional admission policy: such a Service is then allowed only in a namespace marked as the platform's. It needs Kubernetes 1.30 or later. Label the namespaces before applying it, or those platform charts can no longer be installed or upgraded.
+>
+> ```bash
+> # 1. List the Services that carry the label: each one should be a platform chart's. Delete
+> #    any that is not — the policy does not remove what already exists
+> #    (Prometheus reads every symbol in a label key as `_`, so look-alike keys count too)
+> kubectl get svc -A -o json | jq -r '.items[]
+>   | select(any((.metadata.labels // {}) | to_entries[]; .value == "platform"
+>       and (.key | gsub("[^a-zA-Z0-9]"; "_")) == "dynamic_alerting_io_scrape"))
+>   | "\(.metadata.namespace)/\(.metadata.name)"'
+> # 2. Mark every platform namespace listed above
+> kubectl label namespace monitoring dynamic-alerting.io/platform=true
+> # 3. Apply the policy (a file in this repository)
+> kubectl apply -f k8s/admission/platform-scrape-label.yaml
+> # 4. Run step 1 again: a Service labelled before the policy applied is not removed
+> ```
+>
+> The restriction holds only while tenants cannot create namespaces, change a namespace's labels, or change the policy and its binding ([Cross-Tenant ConfigMap Hardening Baseline](../cross-tenant-configmap-hardening.en.md) §2.1, second rule). Do not install a platform chart in a tenant's namespace: once that namespace is marked, its tenant is no longer restricted.
+
 > **NetworkPolicy**: the chart creates a NetworkPolicy for the exporter that, by default, restricts ingress to the metrics port **without restricting the source** (`networkPolicy.allowExternal: true`) — the chart cannot know your Prometheus's pod labels, and a wrong guess silently cuts the scrape. To admit only your Prometheus, set `networkPolicy.allowExternal: false` and fill in `networkPolicy.prometheusNamespace` (the namespace it runs in) and `networkPolicy.prometheusPodLabels` (its pod labels); both must be non-empty, or the chart refuses to render.
 
 ### Verification

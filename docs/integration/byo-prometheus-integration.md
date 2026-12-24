@@ -240,6 +240,24 @@ scrape_configs:
 
 > **前置條件**：與步驟 1 相同，Prometheus ≥ 2.42，ServiceAccount 需要 `endpointslices` 的 list／watch 權限。
 
+> **誰能貼平台標籤**：上面的 job 收任何 namespace 帶 `dynamic-alerting.io/scrape: platform` 的 Service，並相信它送出的 `tenant`。能貼這個標籤的人，就能替任何租戶送出閾值與維護狀態。租戶能建立或修改 Service 的叢集，請套用選用的准入政策：這種 Service 只能放在標為平台的 namespace。需要 Kubernetes 1.30 以上；先貼 namespace 標籤再套用，否則那些平台 chart 的安裝與升級會被拒。
+>
+> ```bash
+> # 1. 列出現有帶這個標籤的 Service：每一個都應該是平台 chart 的。不是的先刪掉，政策不會移除既有的
+> #    （Prometheus 把標籤鍵裡的符號都讀成 `_`，所以寫法相近的鍵也要列）
+> kubectl get svc -A -o json | jq -r '.items[]
+>   | select(any((.metadata.labels // {}) | to_entries[]; .value == "platform"
+>       and (.key | gsub("[^a-zA-Z0-9]"; "_")) == "dynamic_alerting_io_scrape"))
+>   | "\(.metadata.namespace)/\(.metadata.name)"'
+> # 2. 上面列出的每個平台 namespace 都標為平台
+> kubectl label namespace monitoring dynamic-alerting.io/platform=true
+> # 3. 套用政策（repo 內的檔案）
+> kubectl apply -f k8s/admission/platform-scrape-label.yaml
+> # 4. 再跑一次步驟 1：套用前才貼上標籤的 Service 不會被移除
+> ```
+>
+> 這道限制成立的前提：租戶不能建立 namespace、不能改 namespace 的標籤，也不能改這份政策與它的 Binding（[跨租戶 ConfigMap 硬化基線](../cross-tenant-configmap-hardening.md) §2.1 第二條）。平台 chart 不要裝在租戶的 namespace：標為平台之後，那個租戶就不受限。
+
 > **NetworkPolicy**：chart 預設替 exporter 建 NetworkPolicy，入站**只限 metrics port、不限來源**（`networkPolicy.allowExternal: true`）——chart 無從得知你的 Prometheus 帶什麼 pod label，猜錯會讓 scrape 靜默斷掉。要把入站收到只放 Prometheus，設 `networkPolicy.allowExternal: false`，並填 `networkPolicy.prometheusNamespace`（它所在的 namespace）與 `networkPolicy.prometheusPodLabels`（它 pod 上的 label）；兩者都不可為空，否則 chart 拒絕 render。
 
 ### 驗證

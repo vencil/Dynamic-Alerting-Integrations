@@ -17,6 +17,7 @@ metadata:
   name: tenant-api
   labels:
     app.kubernetes.io/part-of: dynamic-alerting
+    dynamic-alerting.io/platform: "true"  # may hold platform Services (k8s/admission/)
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.37
     pod-security.kubernetes.io/warn: restricted
