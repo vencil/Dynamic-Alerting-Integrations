@@ -23,13 +23,17 @@ data:
     \ tenant:namespace_declared:info,\\n      \\\"version\\\", \\\"$1\\\", \\\"label_app_kubernetes_io_version\\\
     \", \\\"(.+)\\\"\\n    )\\n  )\\n)\\nor on(namespace, pod, da_cluster)\\nmax by(namespace,\
     \ pod, da_cluster) (\\n  kube_pod_info and on(namespace) tenant:namespace_declared:info\\\
-    n)\\n\"\n  - record: tenant:container_cpu_percent:by_container\n    expr: \"label_replace(\\\
-    n  (\\n    (\\n      (\\n        sum by(namespace, pod, container, da_cluster)\
-    \ (\\n          rate(container_cpu_usage_seconds_total{container!=\\\"\\\", container!=\\\
-    \"POD\\\"}[5m])\\n        )\\n        and on(namespace) tenant:namespace_declared:info\\\
+    n)\\n\"\n  - record: namespace_pod:container_resource_limit:max\n    expr: \"\
+    max by(namespace, pod, container, resource, da_cluster) (\\n  (\\n    kube_pod_container_resource_limits{resource=~\\\
+    \"cpu|memory\\\"}\\n    or\\n    kube_pod_init_container_resource_limits{resource=~\\\
+    \"cpu|memory\\\"}\\n  )\\n  and on(namespace) tenant:namespace_declared:info\\\
+    n) > 0\\n\"\n  - record: tenant:container_cpu_percent:by_container\n    expr:\
+    \ \"label_replace(\\n  (\\n    (\\n      (\\n        sum by(namespace, pod, container,\
+    \ da_cluster) (\\n          rate(container_cpu_usage_seconds_total{container!=\\\
+    \"\\\", container!=\\\"POD\\\"}[5m])\\n        )\\n        and on(namespace) tenant:namespace_declared:info\\\
     n      )\\n      /\\n      sum by(namespace, pod, container, da_cluster) (\\n\
-    \        kube_pod_container_resource_limits{resource=\\\"cpu\\\"}\\n      )\\\
-    n      * 100\\n    )\\n    * on(namespace, pod, da_cluster) group_left(version)\\\
+    \        namespace_pod:container_resource_limit:max{resource=\\\"cpu\\\"}\\n \
+    \     )\\n      * 100\\n    )\\n    * on(namespace, pod, da_cluster) group_left(version)\\\
     n      namespace_pod:app_version:info\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\
     \"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:pod_cpu_node_share:limitless\n\
     \    expr: \"label_replace(\\n  (\\n    (\\n      (\\n        sum by(namespace,\
@@ -37,8 +41,8 @@ data:
     \ (\\n            rate(container_cpu_usage_seconds_total{container!=\\\"\\\",\
     \ container!=\\\"POD\\\"}[5m])\\n          )\\n          unless on(namespace,\
     \ pod, container, da_cluster)\\n          sum by(namespace, pod, container, da_cluster)\
-    \ (\\n            kube_pod_container_resource_limits{resource=\\\"cpu\\\"}\\n\
-    \          )\\n        )\\n        and on(namespace) tenant:namespace_declared:info\\\
+    \ (\\n            namespace_pod:container_resource_limit:max{resource=\\\"cpu\\\
+    \"}\\n          )\\n        )\\n        and on(namespace) tenant:namespace_declared:info\\\
     n      )\\n      /\\n      max by(namespace, pod, da_cluster) (\\n        max\
     \ by(node, da_cluster) (kube_node_status_allocatable{resource=\\\"cpu\\\"})\\\
     n        * on(node, da_cluster) group_right()\\n          kube_pod_info\\n   \
@@ -49,8 +53,8 @@ data:
     \ pod, container, da_cluster) (\\n          container_memory_working_set_bytes{container!=\\\
     \"\\\", container!=\\\"POD\\\"}\\n        )\\n        and on(namespace) tenant:namespace_declared:info\\\
     n      )\\n      /\\n      sum by(namespace, pod, container, da_cluster) (\\n\
-    \        kube_pod_container_resource_limits{resource=\\\"memory\\\"}\\n      )\\\
-    n      * 100\\n    )\\n    * on(namespace, pod, da_cluster) group_left(version)\\\
+    \        namespace_pod:container_resource_limit:max{resource=\\\"memory\\\"}\\\
+    n      )\\n      * 100\\n    )\\n    * on(namespace, pod, da_cluster) group_left(version)\\\
     n      namespace_pod:app_version:info\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\
     \"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:pod_weakest_cpu_percent:max\n\
     \    expr: \"max by(tenant, pod, version, da_cluster) (\\n  tenant:container_cpu_percent:by_container\\\
@@ -602,9 +606,16 @@ data:
     \ offset 5m == 1)\\n      and on(namespace) tenant:namespace_declared:info\\n\
     \    )\\n    unless on(namespace, pod, container, da_cluster)\\n      last_over_time(container_memory_working_set_bytes[5m]),\\\
     n    \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.+)\\\"\\n  )\\n)\\n\"\
-    \n  - record: tenant:container_metrics:count\n    expr: \"count by(tenant, da_cluster)\
-    \ (\\n  label_replace(\\n    container_memory_working_set_bytes{container!=\\\"\
-    \\\", container!=\\\"POD\\\"}\\n    and on(namespace) tenant:namespace_declared:info,\\\
+    \n  - record: tenant:containers_without_memory_limit:count\n    expr: \"count\
+    \ by(tenant, container, da_cluster) (\\n  label_replace(\\n    max by(namespace,\
+    \ pod, container, da_cluster) (\\n      (\\n        (kube_pod_container_status_running\
+    \ == 1)\\n        or\\n        (kube_pod_init_container_status_running == 1)\\\
+    n      )\\n      and on(namespace) tenant:namespace_declared:info\\n    )\\n \
+    \   unless on(namespace, pod, container, da_cluster)\\n      namespace_pod:container_resource_limit:max{resource=\\\
+    \"memory\\\"},\\n    \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.+)\\\
+    \"\\n  )\\n)\\n\"\n  - record: tenant:container_metrics:count\n    expr: \"count\
+    \ by(tenant, da_cluster) (\\n  label_replace(\\n    container_memory_working_set_bytes{container!=\\\
+    \"\\\", container!=\\\"POD\\\"}\\n    and on(namespace) tenant:namespace_declared:info,\\\
     n    \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.+)\\\"\\n  )\\n)\\n\"\
     \n  - record: tenant:pod_state_metrics:count\n    expr: \"count by(tenant, da_cluster)\
     \ (\\n  label_replace(kube_pod_info and on(namespace) tenant:namespace_declared:info,\
@@ -634,15 +645,49 @@ data:
     \ alerts are blind\n      summary_zh: '{{ $labels.tenant }} 有運行中的容器沒有容器指標 — 容器告警看不到它們'\n\
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: PodStateMetricsMissing\n    expr: \"(\\n  tenant:container_metrics:count\\\
-    n  unless on(tenant, da_cluster)\\n  tenant:pod_state_metrics:count\\n)\\nunless\
-    \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
-    \ for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: cAdvisor reports {{ $value }} container(s) for this tenant,\
-    \ but kube-state-metrics reports no pod. Crash-loop, image-pull, node and replica\
-    \ alerts cannot fire until it returns.\n      description_zh: cAdvisor 回報這個租戶有\
-    \ {{ $value }} 個容器，但 kube-state-metrics 沒有回報任何 Pod。它回來之前，重啟迴圈、映像拉取、節點與副本類告警都不會響。\n\
+    \  - alert: ContainerMemoryLimitMissing\n    expr: \"(\\n  sum by(tenant, da_cluster)\
+    \ (tenant:containers_without_memory_limit:count)\\n  and on(tenant)\\n  max by(tenant)\
+    \ (user_threshold{component=\\\"container\\\", metric=\\\"memory\\\"})\\n  and\
+    \ on(tenant)\\n  (user_state_filter{filter=\\\"unset_thresholds\\\"} == 1)\\n)\\\
+    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
+    \n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: Containers without resources.limits.memory (up to 10 names,\
+    \ with counts):{{ range query (printf `sort_desc(topk(10, tenant:containers_without_memory_limit:count{tenant=%q,\
+    \ da_cluster=%q}))` $labels.tenant $labels.da_cluster) }} {{ .Labels.container\
+    \ }} ({{ .Value }}){{ end }}. PodContainerHighMemory compares usage with the limit,\
+    \ so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds\
+    \ to disable to end this notice (that also ends the ThresholdNotConfigured notices).\
+    \ A limit set only on the pod (spec.resources) is not seen and is listed here\
+    \ too.\n      description_zh: 沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）：{{\
+    \ range query (printf `sort_desc(topk(10, tenant:containers_without_memory_limit:count{tenant=%q,\
+    \ da_cluster=%q}))` $labels.tenant $labels.da_cluster) }} {{ .Labels.container\
+    \ }} ({{ .Value }}){{ end }}。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把\
+    \ _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: {{ $value }} running container(s) without a memory limit\
+    \ — PodContainerHighMemory cannot fire for them'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：{{ $value }} 個運行中的容器沒設記憶體上限 — PodContainerHighMemory 對它們不會響'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ '{{ $value }} running container(s) of {{ $labels.tenant }} have no memory limit\
+    \ — no memory-usage alert covers them'\n      summary_zh: '{{ $labels.tenant }}\
+    \ 有 {{ $value }} 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們'\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: PodStateMetricsMissing\n\
+    \    expr: \"(\\n  tenant:container_metrics:count\\n  unless on(tenant, da_cluster)\\\
+    n  tenant:pod_state_metrics:count\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: cAdvisor reports {{ $value }} container(s)\
+    \ for this tenant, but kube-state-metrics reports no pod. Crash-loop, image-pull,\
+    \ node and replica alerts cannot fire until it returns.\n      description_zh:\
+    \ cAdvisor 回報這個租戶有 {{ $value }} 個容器，但 kube-state-metrics 沒有回報任何 Pod。它回來之前，重啟迴圈、映像拉取、節點與副本類告警都不會響。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\

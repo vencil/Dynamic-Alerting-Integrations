@@ -16,8 +16,8 @@
 | jvm | Micrometer / client_java / jmx_exporter | 12 | 10 |
 | nginx | nginx-prometheus-exporter | 9 | 9 |
 | blackbox | blackbox_exporter | 8 | 6 |
-| kubernetes | cAdvisor + kube-state-metrics | 56 | 27 |
+| kubernetes | cAdvisor + kube-state-metrics | 58 | 28 |
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 67 |
-| **Total** | | **246** | **284** |
+| **Total** | | **248** | **285** |
