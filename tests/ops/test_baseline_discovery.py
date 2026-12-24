@@ -732,10 +732,18 @@ def _rule_ratio(record):
     # namespace="{tenant}"（租戶就是它的 namespace，ADR-402）。
     m = _re.search(r"(sum by\(namespace, pod, container, da_cluster\) \(\s*(?:[^()]|\([^()]*\))*?\))"
                    r"\s*and on\(namespace\) tenant:namespace_declared:info\s*\)"
-                   r"\s*/\s*(sum by\(namespace, pod, container, da_cluster\) \(\s*[^()]*?\))", body)
+                   r'\s*/\s*sum by\(namespace, pod, container, da_cluster\) \(\s*'
+                   r'namespace_pod:container_resource_limit:max\{resource="(\w+)"\}\s*\)', body)
     assert m, record
     num = m.group(1).replace('{container!=""', '{namespace="{tenant}", container!=""', 1)
-    den = _re.sub(r'\{(resource="\w+")\}', r'{\1, namespace="{tenant}"}', m.group(2), count=1)
+    # 分母是上限的 recording rule；baseline 只取一種資源，所以分組裡不留 resource。
+    limit = _re.search(r"(max by\([^()]*\) \()\s*\((.*?)\)\s*and on\(namespace\) "
+                       r"tenant:namespace_declared:info\s*(\) > 0)\n",
+                       text.split("- record: namespace_pod:container_resource_limit:max", 1)[1], _re.S)
+    assert limit
+    den = "(" + "".join(limit.groups()).replace(" resource,", "") + ")"
+    den = den.replace('{resource=~"cpu|memory"}',
+                      f'{{resource="{m.group(2)}", namespace="{{tenant}}"}}')
     return " ".join(f"{num} / {den}".split())
 
 

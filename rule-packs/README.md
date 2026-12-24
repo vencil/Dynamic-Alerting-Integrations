@@ -23,7 +23,7 @@ lang: zh
 | Elasticsearch | rule-pack-elasticsearch.yaml | 16 | 17 | 33 |
 | JVM | rule-pack-jvm.yaml | 12 | 10 | 22 |
 | Kafka | rule-pack-kafka.yaml | 12 | 8 | 20 |
-| Kubernetes | rule-pack-kubernetes.yaml | 56 | 27 | 83 |
+| Kubernetes | rule-pack-kubernetes.yaml | 58 | 28 | 86 |
 | Liveness | rule-pack-liveness.yaml | 1 | 7 | 8 |
 | Mariadb | rule-pack-mariadb.yaml | 19 | 24 | 43 |
 | Mongodb | rule-pack-mongodb.yaml | 11 | 13 | 24 |
@@ -34,7 +34,7 @@ lang: zh
 | Postgresql | rule-pack-postgresql.yaml | 15 | 18 | 33 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 13 | 29 |
 | Redis | rule-pack-redis.yaml | 17 | 20 | 37 |
-| **TOTAL** | | **246** | **284** | **530** |
+| **TOTAL** | | **248** | **285** | **533** |
 
 ## 交付到 Prometheus
 
