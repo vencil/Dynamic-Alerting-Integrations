@@ -230,6 +230,14 @@ alert_divergence:
 # ---------------------------------------------------------------------
 inlined_matchers:
   kubernetes:
+    - alert: PodContainerHighCPU
+      metric: kube_pod_container_resource_limits
+      matcher: resource="cpu"
+      note: 出貨在讀 namespace_pod:container_resource_limit:max 時才挑 resource（#5137）；內聯至 base metric。
+    - alert: PodContainerHighMemory
+      metric: kube_pod_container_resource_limits
+      matcher: resource="memory"
+      note: 同 PodContainerHighCPU。
     - alert: ContainerImagePullFailure
       metric: kube_pod_container_status_waiting_reason
       matcher: reason=~"ImagePullBackOff|InvalidImageName"

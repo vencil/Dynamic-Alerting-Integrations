@@ -27,12 +27,16 @@ groups:
   - name: k8s-linux-ref
     interval: 30s
     rules:
+      # The shipped pack reads limits through one recording
+      # (namespace_pod:container_resource_limit:max): `resource=~"cpu|memory"` and
+      # `> 0` there, the single resource picked by its readers. Both are inlined here;
+      # the waveforms have no init containers, so that half is not reproduced.
       - alert: PodContainerHighCPU
-        expr: rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m]) / ignoring(resource) kube_pod_container_resource_limits{resource="cpu"} * 100 > 80
+        expr: rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m]) / ignoring(resource) (kube_pod_container_resource_limits{resource=~"cpu|memory", resource="cpu"} > 0) * 100 > 80
         for: 2m
         labels: {severity: warning}
       - alert: PodContainerHighMemory
-        expr: container_memory_working_set_bytes{container!="", container!="POD"} / ignoring(resource) kube_pod_container_resource_limits{resource="memory"} * 100 > 85
+        expr: container_memory_working_set_bytes{container!="", container!="POD"} / ignoring(resource) (kube_pod_container_resource_limits{resource=~"cpu|memory", resource="memory"} > 0) * 100 > 85
         for: 2m
         labels: {severity: warning}
       # Shipped denominator guard `> 0` reproduced (frozen counters → NaN, throttled-
