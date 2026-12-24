@@ -783,7 +783,7 @@ Rehearsal 內容：
 ```
 [ ] 1. 全部 N 個 PR 都已 revert（git log --oneline | head -N 全為 "Revert ..." commit）
 [ ] 2. git-sync 已 apply 全部 revert（kubectl exec git-sync -- git rev-parse HEAD == 預期 SHA）
-[ ] 3. da_config_reload_trigger_total{reason="defaults"} 從 wave 開始增量 == 預期 cascading defaults 變更檔數
+[ ] 3. da_config_reload_trigger_total{reason="defaults"} 從 wave 開始增量 ≈ 因 defaults 變更而改變 merged_hash 的 tenant 數（每個 tenant 加 1，不是檔數）
 [ ] 4. da_config_reload_duration_seconds_count 從 wave 開始增量 == 1（debounce 收斂正確）
 [ ] 5. da_config_blast_radius_tenants_affected{effect="applied"} 增量 sum ≈ 預期受影響 tenant 數
 [ ] 6. 抽樣 5 個 tenant：da-tools tenant-verify <id> --expect-merged-hash <pre-base-snapshot> （exit code 0 = 通過；1 = 不一致／tenant 不存在／重複宣告 → 進入回滾判斷；2 = 驗證沒有執行（參數錯、conf.d 路徑錯、da-guard 不可用、crash，或樹裡另一個 tenant 被重複宣告、整棵樹被拒——stderr 點名原因）→ 修正指令或樹後重跑第 6 項，不得據此回滾）

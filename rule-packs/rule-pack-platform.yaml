@@ -1187,13 +1187,20 @@ groups:
       # most half its deadline, because writes queue one at a time and the
       # next one must still fit. GeneratorTreeNearSupportedSize watches the
       # tree; this one also sees a slow CPU and a queue.
-      # `changes(...[1h]) >= 2`: the gauge holds the LATEST judgement until
-      # the next one, and the first after a restart has no cache and may
-      # rightly take over half. Alone it moves the gauge once (0 -> x), so it
-      # cannot fire; the alert also resolves within an hour of the last write.
-      # Not covered: a deployment judging fewer than two writes an hour.
+      # The gauge holds the LATEST judgement until the next one, and the first
+      # after the process starts has no cache and may rightly take over half.
+      # So: at least two judgements since the process started (the counter
+      # restarts with it; `increase` would still count those before a
+      # container restart), and one within the last hour, so the alert
+      # resolves when writes stop. Not `changes()` on the gauge: MetricsQL
+      # counts a new series' first sample as a change.
       - alert: GeneratorJudgementNearDeadline
-        expr: (max without (tenant) (da_generator_judgement_deadline_ratio{job="tenant-api"}) > 0.5) and (max without (tenant) (changes(da_generator_judgement_deadline_ratio{job="tenant-api"}[1h])) >= 2)
+        expr: |
+          (max without (tenant) (da_generator_judgement_deadline_ratio{job="tenant-api"}) > 0.5)
+          and
+          (sum without (tenant, result) (da_generator_judgements_total{job="tenant-api"}) >= 2)
+          and
+          (sum without (tenant, result) (increase(da_generator_judgements_total{job="tenant-api"}[1h])) > 0)
         for: 5m
         labels:
           severity: warning
@@ -1203,8 +1210,8 @@ groups:
           description: |
             The latest judgement in the generator container (tenant-api's
             write check) took {{ $value | humanizePercentage }} of its time
-            budget, time spent queued included, and it is not the only one in
-            the last hour. Near 100% the key verdict runs out of time and
+            budget, time spent queued included, and it was not the first since
+            the container started. Near 100% the key verdict runs out of time and
             tenant-api refuses the write. The time grows with the number of
             tenants and with writes arriving together. Give the container more
             CPU (generator.resources). da_generator_queue_depth shows whether
