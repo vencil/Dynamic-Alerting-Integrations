@@ -145,7 +145,7 @@ status: wip
 | 條目的 `status` 是 `done` | `status-not-done` |
 | 條目的 `pr_ref` 是當前 PR 號碼 | `pr-ref-missing`、`pr-ref-mismatch` |
 
-它在 `commitlint.yaml` 裡執行，**只警告、不擋合併**：有問題時在 PR 的檢查頁加警告註記，結束碼是 0。例外是有條目把 `pr_ref` 寫成清單：檢查跑不下去，結束碼是 2，那個檢查會失敗。理由是 frontmatter 落後的代價低：`TRK-<issue 號>` 條目做完沒有，從 issue 的開關就看得出來。commit 訊息何時要寫 trailer，由 [`dev-rules.md`](../internal/dev-rules.md) §P1 規範。
+它在 `commitlint.yaml` 裡執行，**只警告、不擋合併**：有問題時在 PR 的檢查頁加警告註記，結束碼是 0。例外是有條目把 `pr_ref` 寫成清單或物件：檢查跑不下去，結束碼是 2，那個檢查會失敗。理由是 frontmatter 落後的代價低：`TRK-<issue 號>` 條目做完沒有，從 issue 的開關就看得出來。commit 訊息何時要寫 trailer，由 [`dev-rules.md`](../internal/dev-rules.md) §P1 規範。
 
 本機可以直接跑 `check_planning_status_sync.py`（比較基準預設 `origin/main`）；加 `--pr-number` 才檢查 `pr_ref`，加 `--strict` 則有問題時結束碼是 1。
 
@@ -171,8 +171,8 @@ CI 的 checkout 要拿完整歷史（`fetch-depth: 0`），才算得出 PR 範�
 
 - 「PR 解決了某項目、frontmatter 沒改成 `done`」合得進去，所以索引上的狀態可能落後於 issue。
 - 三位數 TRK 不是 issue 號，無法從編號找到 issue 對照。它們的狀態過期時，只有 commit 寫了 trailer 才會被發現。
-- 除了 `pr_ref` 寫成清單，欄位值不合格或 YAML 解析失敗的條目會被靜默略過。commit 宣告解決它時，回報的是 `missing-entry`，不會指出欄位寫錯。
-- `pr_ref` 只放一個號碼。由多支 PR 完成的項目填最後一支；寫成清單會被索引產生器與同步檢查拒絕，並指出是哪個條目。
+- 除了 `pr_ref` 寫成清單或物件，欄位值不合格或 YAML 解析失敗的條目會被靜默略過。commit 宣告解決它時，回報的是 `missing-entry`，不會指出欄位寫錯。
+- `pr_ref` 只放一個號碼。由多支 PR 完成的項目填最後一支；寫成清單或物件會被索引產生器與同步檢查拒絕，並指出是哪個條目。
 - 只認 commit trailer，PR 標題或說明裡的「Resolves …」不檢查。
 
 ## 考慮過的替代方案
