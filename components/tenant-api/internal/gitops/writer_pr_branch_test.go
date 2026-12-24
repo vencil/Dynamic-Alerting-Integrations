@@ -245,8 +245,8 @@ func TestDeletePRBranch_RefusesOtherBranches(t *testing.T) {
 	t.Parallel()
 	w := &Writer{}
 	for _, b := range []string{"main", "", "refs/heads/tenant-api/x", "x/tenant-api/"} {
-		if err := w.DeletePRBranch(context.Background(), b); err == nil {
-			t.Errorf("DeletePRBranch(%q) did not refuse", b)
+		if err := w.DeletePRBranch(context.Background(), b); err == nil || !strings.Contains(err.Error(), "is not a PR branch") {
+			t.Errorf("DeletePRBranch(%q) = %v, want the prefix refusal", b, err)
 		}
 	}
 }

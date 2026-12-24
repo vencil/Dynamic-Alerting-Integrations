@@ -337,8 +337,8 @@ func (t *PollingTracker) HasPendingPR(tenantID string) bool {
 //
 // This is the dedup atomicity point: correctness for two concurrent writes of
 // one tenant rests here, on a synchronous check-and-set under the write lock,
-// independent of the async poll cadence (which is why the poll-window race —
-// analogous to the #527 federation-token TOCTOU — cannot occur).
+// independent of the async poll cadence. What it cannot see is an open PR/MR
+// the forge's list leaves out (Sync).
 //
 // SCOPE: like the rest of this in-memory tracker, the claim is per-process.
 // PR-mode dedup therefore assumes a single tenant-api replica (the default;
@@ -366,7 +366,7 @@ func (t *PollingTracker) ClaimTenants(tenantIDs []string) (blocked []string) {
 	if t.claimed == nil {
 		// Defensive: tolerate trackers built as a struct literal (some tests)
 		// rather than via NewPollingTracker. delete() on a nil map is already
-		// safe, so ReleaseClaims/RegisterPR need no such guard.
+		// safe, so ReleaseClaims needs no such guard.
 		t.claimed = make(map[string]struct{}, len(seen))
 	}
 	for id := range seen {
@@ -375,8 +375,9 @@ func (t *PollingTracker) ClaimTenants(tenantIDs []string) (blocked []string) {
 	return nil
 }
 
-// ReleaseClaims drops in-flight claims. No-op for a tenant without one. Call
-// on a failed PR/MR creation so a retry isn't blocked by a stuck claim.
+// ReleaseClaims drops the claims a successful ClaimTenants took. Its caller
+// calls it exactly once, however the write ended: a claim names no owner, so a
+// second release could drop the claim another request has taken since.
 func (t *PollingTracker) ReleaseClaims(tenantIDs []string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -400,6 +401,8 @@ func (t *PollingTracker) ReleaseClaims(tenantIDs []string) {
 // is not known whether it did (!CreateRefused). It blocks its tenants
 // (HasPendingPR, ClaimTenants) but is not listed; the next Sync replaces it
 // with the PR/MR the forge lists for its HeadRef, or unblocks its tenants.
+//
+// The claims on its tenants stay until their holder releases them.
 func (t *PollingTracker) RegisterPR(pr PRInfo) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -415,7 +418,6 @@ func (t *PollingTracker) RegisterPR(pr PRInfo) {
 
 	if len(pr.Tenants) > 0 {
 		for _, id := range pr.Tenants {
-			delete(t.claimed, id)
 			t.byTenant[id] = pr
 		}
 		for i, existing := range t.pendingPRs {
@@ -427,11 +429,6 @@ func (t *PollingTracker) RegisterPR(pr PRInfo) {
 		t.pendingPRs = append(t.pendingPRs, pr)
 		return
 	}
-
-	// The real PR now represents the pending state — supersede any
-	// synchronous claim so it doesn't outlive the PR (a stale claim would
-	// block the tenant forever once the PR later merges out of byTenant).
-	delete(t.claimed, pr.TenantID)
 
 	if pr.TenantID == "" {
 		t.pendingPRs = append(t.pendingPRs, pr)

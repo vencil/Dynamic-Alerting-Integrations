@@ -141,13 +141,12 @@ type Tracker interface {
 	// mid-creation — and claims nothing unless that list is empty. This is a
 	// *synchronous* check-and-set that does NOT depend on the async poll
 	// cadence, closing the check-then-RegisterPR race for concurrent writes
-	// of one tenant. The caller MUST ReleaseClaims on any failure
-	// (RegisterPR clears the claims on success).
+	// of one tenant. The caller MUST ReleaseClaims when its write is over.
 	ClaimTenants(tenantIDs []string) (blocked []string)
 
-	// ReleaseClaims drops in-flight claims taken by ClaimTenants. Safe to
-	// call when no claim is held (no-op). Call it when PR/MR creation fails
-	// so a retry isn't blocked by a stuck claim.
+	// ReleaseClaims drops the claims a successful ClaimTenants took. Call it
+	// exactly once, after RegisterPR or on failure: a claim names no owner, so
+	// a second release could drop another request's.
 	ReleaseClaims(tenantIDs []string)
 
 	// RegisterPR adds a newly created PR/MR to the tracker immediately. With

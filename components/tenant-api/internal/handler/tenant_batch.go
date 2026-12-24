@@ -312,8 +312,7 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 	if blocked := claimForPR(d, claim); len(blocked) > 0 {
 		return rejectedBatchResponse("", pendingPRResults(d, p, claim, blocked)), http.StatusUnprocessableEntity, true
 	}
-	// As in putTenantPRMode: RegisterPR clears the claims on success, this
-	// frees the tenants on every other exit.
+	// On every exit, as in putTenantPRMode.
 	defer d.PRTracker.ReleaseClaims(claim)
 
 	judge := prTreeJudge(d, p)

@@ -807,6 +807,31 @@ describe('TenantManager — pending PRs link to web_url (#2833)', () => {
     expect(screen.getAllByText(/PR #201/)).toHaveLength(1);
     expect(screen.queryByText(/PR #202/)).toBeNull();
   });
+
+  it('a tenant named like an Object member shows its own PR, and none without one', async () => {
+    const [first] = Object.keys(DEMO_TENANTS);
+    demoOverride.tenants = {
+      constructor: { ...DEMO_TENANTS[first] },
+      valueOf: { ...DEMO_TENANTS[first] },
+    };
+    const body = apiFixture('PRListResponse', {
+      pending_prs: [{
+        number: 204,
+        title: 'update',
+        head_ref: 'tenant-api/constructor/1',
+        state: 'open',
+        web_url: 'https://git.example.com/org/repo/pull/204',
+        tenant_id: 'constructor',
+      }],
+      count: 1,
+    });
+    vi.stubGlobal('fetch', vi.fn((url: string) => (String(url).includes('/api/v1/prs')
+      ? Promise.resolve(wire(200, body) as any)
+      : Promise.reject(new Error('offline test')))));
+    await renderAndSettle();
+    expect(await screen.findAllByText(/PR #/)).toHaveLength(1);
+    expect(screen.getByText(/PR #204/)).toBeTruthy();
+  });
 });
 
 /**

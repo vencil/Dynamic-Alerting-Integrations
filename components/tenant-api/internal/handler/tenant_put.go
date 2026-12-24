@@ -167,11 +167,10 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 		})
 		return
 	}
-	// Release the claim on ANY exit that isn't a successful registration —
-	// every failure return AND a recovered panic. On success RegisterPR
-	// clears the in-flight claim and sets byTenant (the durable dedup), so
-	// this deferred release then no-ops; on failure/panic it frees the
-	// tenant for retry instead of leaving a zombie 409-until-pod-restart.
+	// Release the claim on ANY exit, a recovered panic included. After a
+	// success the registered PR blocks the tenant (RegisterPR ran first);
+	// after a failure the tenant is free for a retry instead of answering a
+	// zombie 409 until the pod restarts.
 	defer d.PRTracker.ReleaseClaims(claim)
 
 	// #3054: from here on, one write attempt (the branch and the PR/MR),

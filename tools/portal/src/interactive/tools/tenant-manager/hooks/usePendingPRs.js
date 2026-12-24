@@ -14,7 +14,8 @@ import { useEffect, useState } from 'react';
 import { apiRequest } from '../../_common/api/api-request.js';
 
 const PR_POLL_MS = 30000;
-const NONE = { pendingPRs: [], prByTenant: {} };
+// prByTenant has no prototype: `constructor` is a valid tenant id.
+const NONE = { pendingPRs: [], prByTenant: Object.create(null) };
 
 function usePendingPRs() {
   const [prs, setPrs] = useState(NONE);
@@ -41,7 +42,7 @@ function usePendingPRs() {
       }
       if (!r.ok || !r.data) return;
       const pendingPRs = Array.isArray(r.data.pending_prs) ? r.data.pending_prs : [];
-      const prByTenant = {};
+      const prByTenant = Object.create(null);
       for (const pr of pendingPRs) {
         for (const id of pr.tenant_id ? [pr.tenant_id] : pr.tenants || []) {
           if (!prByTenant[id] || pr.number > prByTenant[id].number) prByTenant[id] = pr;

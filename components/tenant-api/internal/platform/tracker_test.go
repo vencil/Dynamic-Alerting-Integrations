@@ -534,25 +534,26 @@ func TestClaimTenant_BlockedByRegisteredPR(t *testing.T) {
 	}
 }
 
-// TestRegisterPR_ClearsClaim guards the lifecycle hazard: if RegisterPR left
-// the synchronous claim in place, the tenant would stay blocked forever once
-// the PR later merged out of byTenant (Sync drops it, but a stale claim would
-// remain). After register+merge, a new write must be claimable again.
-func TestRegisterPR_ClearsClaim(t *testing.T) {
+// RegisterPR leaves the claim to its holder (#5106). Cleared by both, the
+// holder's release came second and could drop the claim another request had
+// taken since. Once released and the PR merged, the tenant is free.
+func TestRegisterPR_LeavesTheClaimToItsHolder(t *testing.T) {
 	t.Parallel()
-	tr := newClaimTracker()
-
-	if len(tr.ClaimTenants([]string{"db-a"})) != 0 {
-		t.Fatal("initial claim should succeed")
-	}
-	tr.RegisterPR(PRInfo{Number: 7, TenantID: "db-a", State: "open"})
-
-	// Simulate the PR merging: a poll Sync that no longer lists it drops it
-	// from byTenant. (Sync replaces the cache wholesale.)
-	tr.Sync() // lister returns nil → byTenant cleared
-
-	if len(tr.ClaimTenants([]string{"db-a"})) != 0 {
-		t.Error("tenant should be claimable again after its PR merged out of cache")
+	for name, pr := range map[string]PRInfo{
+		"single": {Number: 7, TenantID: "db-a", State: "open"},
+		"batch":  {Number: 7, HeadRef: batchRefA, Tenants: []string{"db-a"}},
+	} {
+		tr := newClaimTracker()
+		tr.ClaimTenants([]string{"db-a"})
+		tr.RegisterPR(pr)
+		tr.Sync() // the forge no longer lists the PR
+		if len(tr.ClaimTenants([]string{"db-a"})) == 0 {
+			t.Errorf("%s: claimed by a second request before the first released it", name)
+		}
+		tr.ReleaseClaims([]string{"db-a"})
+		if len(tr.ClaimTenants([]string{"db-a"})) != 0 {
+			t.Errorf("%s: tenant not claimable after the release and the merge", name)
+		}
 	}
 }
 
