@@ -107,7 +107,14 @@ spec:
         # Without this, prometheus-operator names the job after the Service and healthy tenants page as absent.
         - targetLabel: job
           replacement: tenant-exporters
+      metricRelabelings:
+        # Names only the platform serves (thresholds, recorded results, kube-state-metrics, ...): never from a tenant's exporter
+        - sourceLabels: [__name__]
+          action: drop
+          regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
+
+> `metricRelabelings` drops series a tenant's exporter serves under the platform's own names. Every ServiceMonitor / PodMonitor that scrapes tenant exporters needs it, with the regex copied as is. Without it, one duplicate series from one tenant can stop an alert for every tenant; the reason is in [BYO Prometheus integration](byo-prometheus-integration.en.md), Step 1 ([#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140)).
 
 ### 1b. Create ServiceMonitor for threshold-exporter
 

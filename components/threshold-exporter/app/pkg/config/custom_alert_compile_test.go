@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -612,6 +613,44 @@ func TestRawForecastPredictsEachInstanceBeforeAggregating(t *testing.T) {
 		if !strings.Contains(metric, want) {
 			t.Errorf("op %q: custom:metric does not predict each instance, then %s:\n%s\nwant within:\n%s", op, agg, metric, want)
 		}
+	}
+}
+
+// Every record that keeps the version its series bring tells a row served
+// without one from a row of version="default" while the absent one is filled in,
+// and aggregates the two with the function it aggregated them with (byVersion).
+func TestAnAbsentVersionIsMergedIntoDefault(t *testing.T) {
+	t.Parallel()
+
+	var entries []CustomAlertEntry
+	for _, y := range semanticsProbe {
+		entries = append(entries, caEntry(t, CustomAlertServed, []string{"warning"}, y))
+	}
+	p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: entries}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged := regexp.MustCompile(`(max|min|sum) by\(([^()]*\bversion\b[^()]*)\) \(\n` +
+		`label_replace\(label_replace\((max|min|sum) by\(([^()]*)\) \(`)
+	judged := 0
+	for name, rule := range packRules(t, p) {
+		expr, _ := rule.get("expr").(string)
+		if strings.HasPrefix(name, "custom:threshold:") || !strings.Contains(expr, `"version", "default", "version", "^$"`) {
+			continue
+		}
+		keeps := strings.Contains(expr, "tenant, version") // by(…) or the == core
+		m := merged.FindStringSubmatch(expr)
+		if keeps != (m != nil) || keeps != strings.Contains(expr, `"__version", "$1", "version", "(.*)"`) {
+			t.Errorf("%s: keeps version = %v, but its rows are not merged so:\n%s", name, keeps, expr)
+		} else if keeps && (m[1] != m[3] || m[2] != m[4]) {
+			t.Errorf("%s: aggregated by %s(%s), merged by %s(%s)", name, m[3], m[4], m[1], m[2])
+		}
+		if keeps {
+			judged++
+		}
+	}
+	if judged < 8 {
+		t.Fatalf("judged %d records that keep version, want every such shape of the probe", judged)
 	}
 }
 

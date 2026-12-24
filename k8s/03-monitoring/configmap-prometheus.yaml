@@ -124,6 +124,16 @@ data:
           # Add env label
           - target_label: env
             replacement: "test"
+        metric_relabel_configs:
+          # Names only the platform serves (#5140): threshold-exporter's, the
+          # recording rules', kube-state-metrics', the kubelet's. Rules select
+          # them by name, so one from a tenant's exporter would silence its own
+          # alerts outside conf.d, or cost other tenants theirs. The regex is
+          # _lib_metric_sources.reserved_series_regex(); the scrape gate
+          # (TENANT-RESERVED) compares it.
+          - source_labels: [__name__]
+            action: drop
+            regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 
       # Platform chart Services, in ANY namespace (#1425).
       # The threshold-exporter, Vector, tenant-api, federation-gateway and

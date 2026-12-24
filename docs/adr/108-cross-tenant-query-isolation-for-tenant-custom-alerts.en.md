@@ -47,7 +47,9 @@ The compiled rules contain no tenant id. The metric side reads every tenant that
       - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
         expr: |-
           (
-          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
+          max by(tenant, version, da_cluster) (
+          label_replace(label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
+          )
           )
           and on(tenant)
             user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
@@ -61,6 +63,8 @@ The compiled rules contain no tenant id. The metric side reads every tenant that
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
 ```
+
+A series without a `version` counts as `default`. A tenant may serve both one without a version and one with `version="default"`, so the rows are first aggregated as served, their own `version` is kept in `__version` while the absent one is filled in, and the same aggregation then merges them: both count, and the filled-in labels never become equal, which would make the whole rule fail for every tenant.
 
 If the same tenant writes PromQL into the metric field (`app_queue_depth{tenant="db-a"}`), or pins another tenant with a selector (`selectors: {tenant: db-a}`), that declaration is rejected and produces no rule, while its other declarations compile as usual. Compiling a config tree that contains both with `scripts/tools/dx/compile_custom_alerts.py` prints (excerpt, path shortened):
 

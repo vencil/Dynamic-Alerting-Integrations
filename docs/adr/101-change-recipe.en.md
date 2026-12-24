@@ -70,13 +70,17 @@ A percent, per-instance declaration with `min_base`:
 Its recipe_id is `change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m`, and its metric side:
 
 ```promql
-label_replace(min by(tenant, version, da_cluster) (
+min by(tenant, version, da_cluster) (
+label_replace(label_replace(min by(tenant, version, da_cluster) (
   worker_pool_ready
   /
   (worker_pool_ready offset 30m >= 10)
   - 1
-), "version", "default", "version", "^$")
+), "__version", "$1", "version", "(.*)"), "version", "default", "version", "^$")
+)
 ```
+
+A series without a `version` counts as `default`. A tenant may serve both one without a version and one with `version="default"`, so the rows are first aggregated as served, their own `version` is kept in `__version` while the absent one is filled in, and the same aggregation then merges them: both count, and the filled-in labels never become equal, which would make the whole rule fail for every tenant.
 
 The same metric as the tenant's sums (the example tree's `workers_dropped_total`, no `min_base`):
 

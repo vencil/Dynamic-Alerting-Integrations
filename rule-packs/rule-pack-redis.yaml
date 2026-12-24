@@ -187,7 +187,7 @@ groups:
       # cluster are not told apart: one of them down is a warning too.
       - alert: RedisDown
         expr: |
-          (redis_up == 0)
+          max without(alertname, alert_source, maintenance, metric_group, severity) (redis_up == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 1m
@@ -551,18 +551,20 @@ groups:
       # failing and starting over never gets the replica back.
       - alert: RedisMasterLinkDown
         expr: |
-          (
-            redis_master_link_up == 0
-            unless on(tenant, da_cluster, instance)
-            redis_master_sync_in_progress == 1
-          )
-          or
-          (
-            redis_master_link_up == 0
-            and
-            avg_over_time(redis_master_link_up[30m]) < 0.1
-            and
-            redis_master_link_up offset 30m == 0
+          max without(alertname, alert_source, maintenance, metric_group, severity) (
+            (
+              redis_master_link_up == 0
+              unless on(tenant, da_cluster, instance)
+              redis_master_sync_in_progress == 1
+            )
+            or
+            (
+              redis_master_link_up == 0
+              and
+              avg_over_time(redis_master_link_up[30m]) < 0.1
+              and
+              redis_master_link_up offset 30m == 0
+            )
           )
         for: 2m
         labels:
@@ -655,7 +657,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
       - alert: RedisAOFRewriteFailing
         expr: |
-          redis_aof_last_bgrewrite_status == 0
+          max without(alertname, alert_source, maintenance, metric_group, severity) (redis_aof_last_bgrewrite_status == 0)
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
         for: 5m

@@ -56,19 +56,19 @@ data:
     \    expr: max by(tenant) (user_threshold{component=\"pg\", metric=\"long_transaction_seconds\"\
     , severity=\"warning\"})\n"
   postgresql-alert.yml: "groups:\n- name: postgresql-alerts\n  rules:\n  - alert:\
-    \ PostgreSQLDown\n    expr: '(pg_up == 0)\n\n      unless on(tenant)\n\n     \
-    \ (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for: 1m\n \
-    \   labels:\n      alert_source: tenant\n      maintenance: mute\n      metric_group:\
-    \ postgresql_liveness\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: pg_up=0 on {{ $labels.instance }}\
-    \ — postgres_exporter cannot query it. While another server of the cluster is\
-    \ up this is a warning; PostgreSQLClusterDown (critical) covers all of them down,\
-    \ PostgreSQLNoPrimary (critical) covers no primary left.\n      description_zh:\
-    \ '{{ $labels.instance }} 的 pg_up=0 — postgres_exporter 查不到它。同叢集還有別台在跑時是 warning；全部停機由\
-    \ PostgreSQLClusterDown（critical）負責，沒有 primary 由 PostgreSQLNoPrimary（critical）負責。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ PostgreSQLDown\n    expr: 'max without(alertname, alert_source, maintenance,\
+    \ metric_group, severity) (pg_up == 0)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"\
+    maintenance\"} == 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      metric_group: postgresql_liveness\n \
+    \     severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: pg_up=0 on {{ $labels.instance }} — postgres_exporter cannot\
+    \ query it. While another server of the cluster is up this is a warning; PostgreSQLClusterDown\
+    \ (critical) covers all of them down, PostgreSQLNoPrimary (critical) covers no\
+    \ primary left.\n      description_zh: '{{ $labels.instance }} 的 pg_up=0 — postgres_exporter\
+    \ 查不到它。同叢集還有別台在跑時是 warning；全部停機由 PostgreSQLClusterDown（critical）負責，沒有 primary\
+    \ 由 PostgreSQLNoPrimary（critical）負責。'\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: PostgreSQL instance {{ $labels.instance }} is down (tenant\
     \ {{ $labels.tenant }})\n      summary_zh: PostgreSQL 實例 {{ $labels.instance }}\
@@ -234,8 +234,9 @@ data:
     \ ratio on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 回滾比率過高'\n\
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: PostgreSQLRecentRestart\n    expr: '(time() - pg_postmaster_start_time_seconds)\
-    \ < 300\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    \  - alert: PostgreSQLRecentRestart\n    expr: 'max without(alertname, alert_source,\
+    \ maintenance, metric_group, severity) ((time() - pg_postmaster_start_time_seconds)\
+    \ < 300)\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
     } == 1)\n\n      '\n    for: 0s\n    labels:\n      alert_source: tenant\n   \
     \   maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: PostgreSQL uptime is only {{ $value\
@@ -247,7 +248,8 @@ data:
     \ }}'\n      summary: '{{ $labels.instance }} restarted recently'\n      summary_zh:\
     \ '{{ $labels.instance }} 最近已重新啟動'\n      tier: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}'\n  - alert: PostgreSQLRoleChanged\n    expr: \"(\\n  pg_replication_is_replica\\\
+    \ }}{{ end }}{{ end }}'\n  - alert: PostgreSQLRoleChanged\n    expr: \"max without(alertname,\
+    \ alert_source, maintenance, metric_group, severity) (\\n  pg_replication_is_replica\\\
     n  !=\\n  pg_replication_is_replica offset 5m\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    labels:\n      alert_source: tenant\n     \
     \ maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
@@ -295,7 +297,8 @@ data:
     \ {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 有 PostgreSQL standby\
     \ 與 primary 斷線'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: PostgreSQLUnusedReplicationSlot\n    expr: \"(\\n  pg_replication_slots_active\
+    \  - alert: PostgreSQLUnusedReplicationSlot\n    expr: \"max without(alertname,\
+    \ alert_source, maintenance, metric_group, severity) (\\n  pg_replication_slots_active\
     \ == 0\\n  and\\n  pg_replication_slots_pg_wal_lsn_diff > 0\\n  and on(tenant,\
     \ da_cluster, instance)\\n  pg_replication_is_replica == 0\\n)\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 1h\n    labels:\n\

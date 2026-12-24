@@ -190,7 +190,7 @@ func TestGaugeRatioCompiles(t *testing.T) {
 		if !strings.Contains(expr, `and on(tenant)`) || !strings.Contains(expr, `recipe_id="`+id+`"`) {
 			t.Errorf("%s: metric side not kept to the declaring tenants:\n%s", id, expr)
 		}
-		if !strings.HasPrefix(expr, "(\nlabel_replace(") {
+		if !strings.Contains(expr, `"version", "default", "version", "^$")`) {
 			t.Errorf("%s: metric side not version-normalised:\n%s", id, expr)
 		}
 		if _, ok := rules["Custom_"+id+"/critical"]; !ok {

@@ -688,6 +688,8 @@ def check_prometheus(args):
     tenant_check = _judge_external_tenant(config_yaml)
     if tenant_check is not None:
         checks.append(tenant_check)
+        # Same condition: a config that was not read is reported once, above.
+        checks.append(_lib_metric_sources.judge_reserved_series("reserved_series", config_yaml))
 
     # Step 1: tenant label injection (fallback query stays here in the orchestrator)
     results, err = query_prometheus(

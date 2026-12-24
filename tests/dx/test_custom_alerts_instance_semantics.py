@@ -136,7 +136,11 @@ class Builder:
 
 
 def _labels(tenant, i, extra=""):
-    return f'{{tenant="{tenant}", pod="i{i}"{extra}}}'
+    """Instance 0 serves no version, instance 1 `version="default"`: the rules
+    read both as the version "default", so either may be the one that crosses
+    and a sum holds both (#5140)."""
+    version = ', version="default"' if i else ""
+    return f'{{tenant="{tenant}", pod="i{i}"{version}{extra}}}'
 
 
 def _weighted_mean(vs):

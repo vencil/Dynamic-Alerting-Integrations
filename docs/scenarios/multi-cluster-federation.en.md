@@ -47,8 +47,9 @@ global:
 relabel_configs:
   - source_labels: [__meta_kubernetes_namespace]
     target_label: tenant
-
 ```
+
+The same job must also drop the series names only the platform serves (`metric_relabel_configs`), or 1.3 fails; the full snippet is in [Federation integration](../integration/federation-integration.en.md).
 
 ```bash
 # Or use scaffold tool to auto-generate

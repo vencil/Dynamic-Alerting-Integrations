@@ -119,7 +119,14 @@ scrape_configs:
       - source_labels: [pod]
         action: keep
         regex: .+
+    metric_relabel_configs:
+      # Names only the platform serves (thresholds, recorded results, kube-state-metrics, ...): never from a tenant's exporter
+      - source_labels: [__name__]
+        action: drop
+        regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
+
+> **Series names only the platform serves** ([#5140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5140)): the closing `metric_relabel_configs` drops series a tenant's exporter serves under the platform's own names: threshold-exporter's series (thresholds, maintenance, silences, tenant metadata), what the recording rules write, and the series of kube-state-metrics, the kubelet and the other platform components. The rules select these by name. Let in, they allow a tenant to put itself in maintenance outside `conf.d`, and to stop other tenants' alerts. Every job that scrapes tenant exporters needs this step, with the regex copied as is. The prefixes `alertmanager_`, `container_`, `da_`, `federation_revocation_`, `kube_`, `kubelet_`, `prometheus_`, `tenant_api_` and `vector_` are dropped whole; an application's own names such as `user_logins_total` or `tenant_orders_total` are unaffected. Scrape kube-state-metrics and the platform components in jobs of their own, not in this one.
 
 > **The standard tail** ([#4883](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4883)): the `namespace`, `pod` and `job` labels the scrape contract reads have one fixed spelling. The last step that writes the label is a verbatim copy from its meta label (`source_labels: [__meta_kubernetes_…]` → `target_label`, no `regex` or `replacement`), immediately followed by a `keep` requiring it non-empty. Nothing may rewrite it afterwards (`metric_relabel_configs` included), the job may not set `honor_labels: true`, and no step may write a `__meta_*` label (except a `labelmap` of Kubernetes labels or annotations onto their own names). A target whose meta label is empty (an endpoint with no Pod, say) is therefore dropped rather than scraped with the exporter's own `pod`. `check_scrape_reachability` judges any other spelling red, even one with the same result. That check reads only this repo's own `k8s/03-monitoring/configmap-prometheus.yaml`, never your Prometheus config, so it has no exemption mechanism: a config of yours spelled otherwise is not refused by any tool, but what reads these labels (`diagnose`'s Pod check, say) is then not guaranteed.
 
@@ -157,6 +164,11 @@ scrape_configs:
       - source_labels: [tenant]
         regex: ""
         action: drop   # Drop pods without tenant label
+    metric_relabel_configs:
+      # Names only the platform serves (thresholds, recorded results, kube-state-metrics, ...): never from a tenant's exporter
+      - source_labels: [__name__]
+        action: drop
+        regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
 
 > Both patterns need the Service to carry `prometheus.io/scrape: "true"` and a `prometheus.io/port` naming the pod's port, plus list/watch on `endpointslices`; the `keepequal` action these relabels use exists from Prometheus 2.41 on. The Prometheus that loads the rule packs (the central one under central evaluation; under §8 edge evaluation, the edges too) needs Prometheus ≥ 2.42 (see the prerequisites in [BYO Prometheus Integration](byo-prometheus-integration.en.md)). Services labelled `dynamic-alerting.io/scrape: platform` belong to a platform chart and are dropped: scraped here, their `job` would read `tenant-exporters` and platform alerts such as `up{job="threshold-exporter"}` would lose them.

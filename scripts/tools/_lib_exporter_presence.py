@@ -300,18 +300,21 @@ def _indent(text: str, depth: int) -> str:
 
 
 def _terms(kinds, wrap, unlabelled: bool = False) -> str:
+    """⛔ `max without(pack)`: an exporter serving two series that differ only
+    in a `pack` label of its own would become two equal label sets here, and
+    Prometheus would fail the rule for every tenant (#5140)."""
     table = presence_table()
     terms = []
     for kind in kinds:
         inner = " or ".join(wrap(selector(m, unlabelled)) for m in table[kind])
-        terms.append(f'label_replace({inner}, "{KIND_LABEL}", "{kind}", "", "")')
+        terms.append(f'label_replace(max without({KIND_LABEL}) ({inner}), "{KIND_LABEL}", "{kind}", "", "")')
     return "\nor ".join(terms)
 
 
 def presence_expr(unlabelled: bool = False) -> str:
     """Every series of a presence metric under the tenant-exporters job, with
     its kind as ``pack`` — one ``label_replace`` term per kind, ``or``-ed
-    (the terms differ in metric name and pack, so ``or`` keeps them all).
+    (the terms differ in pack, so ``or`` keeps them all).
     *unlabelled*: the same table, only the series with no ``da_cluster``."""
     return _terms(presence_table(), lambda sel: sel, unlabelled)
 

@@ -166,6 +166,8 @@ def check_edge(prom_url):
             "detail": tenant_problem
             or f"external_labels.{_lib_metric_sources.TENANT_LABEL} is not set",
         })
+        checks.append(_lib_metric_sources.judge_reserved_series(
+            "edge_reserved_series", config_yaml))
 
     # 3. tenant label exists on metrics
     results, err = query_prometheus(prom_url, 'count by(tenant) (up{tenant!=""})')

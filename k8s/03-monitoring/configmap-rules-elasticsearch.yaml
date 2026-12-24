@@ -273,25 +273,25 @@ data:
     \ }}\n      summary_zh: '{{ $labels.tenant }} 的 Elasticsearch 待處理叢集工作嚴重堆積'\n \
     \     tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: ElasticsearchDown\n    expr: 'elasticsearch_scrape_success{collector=\"\
-    cluster-info\"}\n\n      unless on(tenant, da_cluster, instance, pod)\n\n    \
-    \  elasticsearch_cluster_health_status\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"\
-    maintenance\"} == 1)\n\n      '\n    for: 2m\n    labels:\n      alert_source:\
-    \ tenant\n      maintenance: mute\n      metric_group: elasticsearch_liveness\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: Exporter {{ $labels.instance }} serves no cluster health;\
-    \ no other Elasticsearch alert can fire from it\n      description_zh: exporter\
-    \ {{ $labels.instance }} 沒有叢集健康狀態；其他 Elasticsearch 告警無法從它的資料觸發\n      owner: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: Elasticsearch does not answer, or has no elected master — check the nodes\
-    \ behind exporter {{ $labels.instance }} and their network'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：exporter {{ $labels.instance }} 後面的 Elasticsearch 沒有回應，或有回應但沒有選出 master —\
-    \ 請檢查它的節點與網路'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \  - alert: ElasticsearchDown\n    expr: \"max without(alertname, alert_source,\
+    \ maintenance, metric_group, severity) (\\n  elasticsearch_scrape_success{collector=\\\
+    \"cluster-info\\\"}\\n  unless on(tenant, da_cluster, instance, pod)\\n  elasticsearch_cluster_health_status\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: elasticsearch_liveness\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Exporter\
+    \ {{ $labels.instance }} serves no cluster health; no other Elasticsearch alert\
+    \ can fire from it\n      description_zh: exporter {{ $labels.instance }} 沒有叢集健康狀態；其他\
+    \ Elasticsearch 告警無法從它的資料觸發\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: Elasticsearch does not answer, or has no elected master\
+    \ — check the nodes behind exporter {{ $labels.instance }} and their network'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：exporter {{ $labels.instance }} 後面的 Elasticsearch 沒有回應，或有回應但沒有選出\
+    \ master — 請檢查它的節點與網路'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: An Elasticsearch exporter gets no cluster health on {{ $labels.tenant\
     \ }}\n      summary_zh: '{{ $labels.tenant }} 有 Elasticsearch exporter 拿不到叢集健康狀態'\n\

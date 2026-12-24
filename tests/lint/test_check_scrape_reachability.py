@@ -34,6 +34,11 @@ _spec.loader.exec_module(gate)
 
 # ── synthetic scrape faces (exercise parse_scrape_jobs on the way in) ────────
 
+#: #5140: every tenant job drops the platform's own series names.
+_TENANT_DROP = ("    metric_relabel_configs:\n"
+                "      - source_labels: [__name__]\n        action: drop\n"
+                f"        regex: \"{gate._lib_metric_sources.reserved_series_regex()}\"\n")
+
 # The scrape face as it stood BEFORE the #1203 fix: monitoring-components SD
 # list lacks tenant-api. Used by the regression pins below.
 _PRE_FIX_PROM_YML = """
@@ -66,7 +71,7 @@ scrape_configs:
       - source_labels: [pod]
         action: keep
         regex: .+
-  - job_name: "monitoring-components"
+__TENANT_DROP__  - job_name: "monitoring-components"
     kubernetes_sd_configs:
       - role: service
         namespaces:
@@ -88,7 +93,7 @@ scrape_configs:
       - source_labels: [container]
         action: drop
         regex: "|POD"
-"""
+""".replace("__TENANT_DROP__", _TENANT_DROP)
 
 _TENANT_API_SVC = {"name": "tenant-api", "namespace": "tenant-api",
                    "annotations": {"prometheus.io/scrape": "true",
@@ -143,7 +148,7 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
         action: drop
         regex: "platform"
-  - job_name: "platform-components"
+__TENANT_DROP__  - job_name: "platform-components"
     kubernetes_sd_configs:
       - role: endpointslice
     relabel_configs:
@@ -178,7 +183,7 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
         action: drop
         regex: "platform"
-"""
+""".replace("__TENANT_DROP__", _TENANT_DROP)
 
 
 def _face_jobs():

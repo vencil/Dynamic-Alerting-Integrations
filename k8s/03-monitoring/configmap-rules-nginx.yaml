@@ -152,9 +152,10 @@ data:
     \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 Nginx 連線積壓嚴重'\n\
     \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: NginxDown\n    expr: 'nginx_up{job=\"tenant-exporters\"} == 0\n\n\
-    \      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} ==\
-    \ 1)\n\n      '\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \  - alert: NginxDown\n    expr: 'max without(alertname, alert_source, maintenance,\
+    \ metric_group, severity) (nginx_up{job=\"tenant-exporters\"} == 0)\n\n      unless\
+    \ on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n   \
+    \   '\n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance:\
     \ mute\n      metric_group: nginx_liveness\n      severity: warning\n      tenant:\
     \ '{{ $labels.tenant }}'\n    annotations:\n      description: Exporter {{ $labels.instance\
     \ }} runs but cannot read stub_status from its Nginx\n      description_zh: exporter\
