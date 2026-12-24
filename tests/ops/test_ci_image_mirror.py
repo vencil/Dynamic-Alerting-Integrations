@@ -178,7 +178,7 @@ def test_every_job_on_the_mirror_waits_for_it_and_switches_first():
     """A job that pulls from the mirror before it is filled pulls nothing on a
     bump PR; one that switches after a pull has already gone to Docker Hub."""
     users = {name: job for name, job in _jobs().items() if USE_STEP in _runs(job)}
-    assert {"lint-rule-packs", "exporter-queries-db2", "exporter-capture", "python-tests-run",
+    assert {"lint-rule-packs", "exporter-queries", "exporter-capture", "python-tests-run",
             "federation-e2e"} <= set(users)
     for name, job in users.items():
         assert "image-mirror" in _needs(job), name
@@ -199,7 +199,7 @@ def test_a_job_that_pulls_a_docker_hub_image_is_on_the_mirror():
         if puller.search("\n".join(_runs(job))):
             pulling.add(name)
             assert USE_STEP in _runs(job), f"{name} pulls Docker Hub images and is not on the mirror"
-    assert {"lint-rule-packs", "exporter-capture", "federation-e2e", "python-tests-run"} <= pulling, pulling
+    assert {"lint-rule-packs", "exporter-queries", "exporter-capture", "federation-e2e", "python-tests-run"} <= pulling, pulling
 
 
 def _installs_pyyaml(run: str) -> bool:

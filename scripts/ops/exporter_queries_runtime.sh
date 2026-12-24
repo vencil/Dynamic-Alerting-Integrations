@@ -117,7 +117,9 @@ want=$("$PY" -c 'import sys; sys.path.insert(0, sys.argv[2]); from _lib_yaml_str
 
 WORK=$(mktemp -d)
 cleanup() {
-  docker rm -f "$DB" "$EXP" >/dev/null 2>&1 || true
+  # -v: the DB2 image keeps its database in anonymous volumes, and CI runs the
+  # next pack on the same disk.
+  docker rm -f -v "$DB" "$EXP" >/dev/null 2>&1 || true
   docker network rm "$NET" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
