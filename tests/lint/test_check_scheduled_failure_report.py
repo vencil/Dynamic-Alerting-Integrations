@@ -42,8 +42,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps: [{run: "true"}]
   report-failure:
-    needs: [test]
-    if: failure() && github.event_name == 'schedule'
+    needs: [build, test]
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -53,6 +53,8 @@ jobs:
       - uses: ./.github/actions/report-scheduled-failure
         with: {title-prefix: x, body: y}
 """
+
+_IF = "if: " + csfr.REPORT_IF
 
 
 def _doc(text: str = _GOOD) -> dict:
@@ -67,37 +69,40 @@ def _exemptions(*paths: str) -> _lint_exemptions.LintExemptions:
 
 
 def test_the_good_shape_has_no_finding() -> None:
-    """`needs: [test]` reaches build through test; the continue-on-error job
-    need not be reached."""
+    """The continue-on-error job need not be waited for."""
     assert csfr.check_workflow(_doc(), "x.yaml") == (True, [])
 
 
 @pytest.mark.parametrize("old, new, says", [
-    ("if: failure() && github.event_name == 'schedule'", "if: failure()", "`if:` must be exactly"),
-    ("if: failure() && github.event_name == 'schedule'", "if: github.event_name == 'schedule'",
+    (_IF, "if: failure()", "`if:` must be exactly"),
+    (_IF, "if: github.event_name == 'schedule'",
      "`if:` must be exactly"),
-    ("if: failure() && github.event_name == 'schedule'", "if: always()", "`if:` must be exactly"),
-    # Each of these names `failure()` and the schedule, yet reports nothing
+    (_IF, "if: always()", "`if:` must be exactly"),
+    # `failure()` is false after a job that hit its own timeout (#5142).
+    (_IF, "if: failure() && github.event_name == 'schedule'", "`if:` must be exactly"),
+    # Each of these names a failure and the schedule, yet reports nothing
     # (or only for one of the jobs it waits on).
-    ("if: failure() && github.event_name == 'schedule'",
+    (_IF,
      "if: \"!failure() && github.event_name == 'schedule'\"", "`if:` must be exactly"),
-    ("if: failure() && github.event_name == 'schedule'",
+    (_IF,
      "if: failure() && github.event_name == 'schedule' && false", "`if:` must be exactly"),
-    ("if: failure() && github.event_name == 'schedule'",
+    (_IF,
      "if: needs.test.result == 'failure' && github.event_name == 'schedule'",
      "`if:` must be exactly"),
     ("      - uses: ./.github/actions/report-scheduled-failure\n",
      "      - uses: ./.github/actions/report-scheduled-failure\n        if: false\n",
      "must not carry its own `if:`"),
-    ("    needs: [test]\n    if:", "    needs: [build]\n    if:", "does not reach test"),
+    ("    needs: [build, test]\n    if:", "    needs: [build]\n    if:", "does not name test"),
+    # Behind test: its timeout shows in needs.*.result only as test `skipped`.
+    ("    needs: [build, test]\n    if:", "    needs: [test]\n    if:", "does not name build"),
     ("      contents: read\n      issues: write\n", "      contents: read\n",
      "must grant `issues: write`"),
     ("permissions:\n  contents: read\njobs:", "permissions:\n  contents: read\n  issues: write\njobs:",
      "workflow-level `permissions:` grants `issues: write`"),
     ("  advisory:\n    continue-on-error: true\n", "  advisory:\n",
-     "does not reach advisory"),
-], ids=["no-schedule-in-if", "no-failure-in-if", "always", "not-failure", "and-false",
-        "one-needs-result", "step-if", "needs-misses-a-job",
+     "does not name advisory"),
+], ids=["no-schedule-in-if", "no-failure-in-if", "always", "misses-a-timeout", "not-failure", "and-false",
+        "one-needs-result", "step-if", "needs-misses-a-job", "needs-through-another",
         "no-issues-write", "workflow-level-issues-write", "a-blocking-job-unreached"])
 def test_each_rule_goes_red_on_a_planted_violation(old, new, says) -> None:
     assert _GOOD.count(old) == 1, old
@@ -106,8 +111,8 @@ def test_each_rule_goes_red_on_a_planted_violation(old, new, says) -> None:
 
 
 def test_the_condition_may_be_wrapped_in_an_expression() -> None:
-    text = _GOOD.replace("if: failure() && github.event_name == 'schedule'",
-                         "if: ${{ failure()  &&  github.event_name == 'schedule' }}")
+    text = _GOOD.replace(_IF,
+                         "if: ${{ " + csfr.REPORT_IF.replace(" && ", "  &&  ") + " }}")
     assert csfr.check_workflow(_doc(text), "x.yaml") == (True, [])
 
 
