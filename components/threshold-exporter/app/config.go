@@ -1864,8 +1864,8 @@ func (m *ConfigManager) tickSingleFile() {
 // what they compare and in the reason they return:
 //
 //   - Flat: composite hash against the last commit's. Returns
-//     reason=source so the debounce path emits
-//     da_config_reload_trigger_total{reason="source"}.
+//     reason=source, a debounce trigger only: the flat plane classifies no
+//     tenant, so da_config_reload_trigger_total does not move.
 //   - Hierarchical: per-file hash against the installed hierarchy plane's
 //     (absolute keys); any file added/removed/changed constitutes a
 //     change, and so does a composite that moved without one (an entry

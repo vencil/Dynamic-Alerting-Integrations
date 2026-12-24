@@ -1,0 +1,133 @@
+# promtool behavioural test for GeneratorJudgementNearDeadline (#5123). The gauge
+# holds the latest judgement's share of its time budget until the next one.
+#   1) FIRES after a second slow judgement, and resolves an hour after the last write.
+#   2) does NOT fire on the one uncached judgement after the pod starts (new series).
+#   3) nor after only the generator container restarts (same series, counter reset),
+#      however many judgements came before.
+#   4) does NOT fire when a fast judgement follows the slow one.
+#   5) 0.5 itself does not fire.
+#   6) requests rejected before a judgement ran do not count (their own counter moves).
+#   7) only tenant-api's scrape counts (job="tenant-api").
+# Run: promtool test rules tests/rulepacks/platform-generator-deadline_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Second judgement at 10m: 12m is inside `for: 5m`; at 90m the hour is over.
+  - interval: 1m
+    name: second-slow-judgement-fires-then-resolves
+    input_series:
+      - series: 'da_generator_judgement_deadline_ratio{job="tenant-api", instance="a"}'
+        values: '0x4 0.8x4 0.7x120'
+      - series: 'da_generator_judgement_runs_total{job="tenant-api", instance="a"}'
+        values: '0x4 1x4 2x120'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: tenant-api
+              instance: a
+            exp_annotations:
+              description: |
+                The latest judgement in the generator container (tenant-api's
+                write check) took 70% of its time
+                budget, time spent queued included, and it was not the first since
+                the container started. Near 100% the key verdict runs out of time and
+                tenant-api refuses the write. The time grows with the number of
+                tenants and with writes arriving together. Give the container more
+                CPU (generator.resources). da_generator_queue_depth shows whether
+                writes are queueing, da_generator_key_verdict_seconds how long
+                the key verdict takes.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+              summary: "generator container: a write judgement used over half of its time budget"
+      - eval_time: 90m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+
+  - interval: 1m
+    name: one-uncached-judgement-after-pod-start-no-fire
+    input_series:
+      - series: 'da_generator_judgement_deadline_ratio{job="tenant-api", instance="a"}'
+        values: '0x4 0.8x120'
+      - series: 'da_generator_judgement_runs_total{job="tenant-api", instance="a"}'
+        values: '0x4 1x120'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+
+  - interval: 1m
+    name: one-uncached-judgement-after-container-restart-no-fire
+    input_series:
+      - series: 'da_generator_judgement_deadline_ratio{job="tenant-api", instance="a"}'
+        values: '0.1x10 0x4 0.8x110'
+      - series: 'da_generator_judgement_runs_total{job="tenant-api", instance="a"}'
+        values: '0+1x10 0x4 1x110'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+
+  - interval: 1m
+    name: fast-judgement-after-slow-no-fire
+    input_series:
+      - series: 'da_generator_judgement_deadline_ratio{job="tenant-api", instance="a"}'
+        values: '0x4 0.8x2 0.2x120'
+      - series: 'da_generator_judgement_runs_total{job="tenant-api", instance="a"}'
+        values: '0x4 1x2 2x120'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+
+  - interval: 1m
+    name: half-is-not-over-half
+    input_series:
+      - series: 'da_generator_judgement_deadline_ratio{job="tenant-api", instance="a"}'
+        values: '0x4 0.8x1 0.5x120'
+      - series: 'da_generator_judgement_runs_total{job="tenant-api", instance="a"}'
+        values: '0x4 1x1 2x120'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+
+  - interval: 1m
+    name: rejected-then-first-slow-judgement-no-fire
+    input_series:
+      - series: 'da_generator_judgement_deadline_ratio{job="tenant-api", instance="a"}'
+        values: '0x8 0.8x120'
+      - series: 'da_generator_judgement_runs_total{job="tenant-api", instance="a"}'
+        values: '0x8 1x120'
+      - series: 'da_generator_judgements_total{job="tenant-api", instance="a", result="rejected"}'
+        values: '0x4 1+1x120'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []
+
+  - interval: 1m
+    name: other-job-no-fire
+    input_series:
+      - series: 'da_generator_judgement_deadline_ratio{job="other", instance="a"}'
+        values: '0x4 0.8x4 0.7x120'
+      - series: 'da_generator_judgement_runs_total{job="other", instance="a"}'
+        values: '0x4 1x4 2x120'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: GeneratorJudgementNearDeadline
+        exp_alerts: []

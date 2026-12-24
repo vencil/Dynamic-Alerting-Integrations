@@ -12,8 +12,9 @@ package main
 //     observed once per conf.d tree scan (scanDirTreeAt, both planes; #1568)
 //
 //   da_config_reload_trigger_total         (CounterVec, labels=[reason])
-//     reason ∈ {source, defaults, new, delete, forced}
-//     incremented by diffAndReload per-tenant classification.
+//     reason ∈ {source, defaults, new, delete}
+//     incremented by diffAndReload per-tenant classification (hierarchical
+//     plane only; never by the load at process start).
 //
 //   da_config_scan_failures_total          (CounterVec, labels=[reason])
 //     reason ∈ scrape.ScanFailureReasons (closed; classifyScanFailure)

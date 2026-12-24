@@ -52,8 +52,6 @@ uncovered:
   - TenantSilentCritical
   - TenantSilentWarning
   rule-pack-platform.yaml:
-  - ConfigBlastRadiusHighImpact
-  - ConfigReloadStuck
   - FederationGatewayBackendErrors
   - FederationRejectionRateAnomaly
   - PrometheusRuleEvaluationFailing

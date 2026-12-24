@@ -432,6 +432,9 @@ class Metrics:
     #: request's arrival (queue included) over its time budget (deadline_ms,
     #: capped) — the supported size's own measure.
     judgement_deadline_ratio: float = 0.0
+    #: #5123: judgements that set the ratio — judgements also counts requests
+    #: rejected before a judgement process ran.
+    judgement_runs: int = 0
     #: #3354: tenants in the tree the latest judgement read (0: none yet).
     tree_tenants: int = 0
 
@@ -846,6 +849,7 @@ class Service:
             if ticket.deadline_at > ticket.received:
                 self.metrics.judgement_deadline_ratio = round(
                     (self.loop.time() - ticket.received) / (ticket.deadline_at - ticket.received), 4)
+                self.metrics.judgement_runs += 1
             # #2901 E2: a new base: warm it after this request, so whatever
             # this request did not get to parse is parsed off the clock.
             if ticket.request.base_commit != pinned_before:
@@ -1568,6 +1572,9 @@ class Service:
                 "# HELP da_generator_judgement_deadline_ratio The time the latest judgement took, queue included, over its time budget; alert above 0.5, near 1 key verdicts run out of time (ADR-205 §5).",
                 "# TYPE da_generator_judgement_deadline_ratio gauge",
                 f"da_generator_judgement_deadline_ratio {self.metrics.judgement_deadline_ratio}",
+                "# HELP da_generator_judgement_runs_total Judgements that ran and set da_generator_judgement_deadline_ratio; a request rejected before its judgement started is not counted.",
+                "# TYPE da_generator_judgement_runs_total counter",
+                f"da_generator_judgement_runs_total {self.metrics.judgement_runs}",
                 "# HELP da_generator_tree_tenants Tenants in the tree the latest judgement read.",
                 "# TYPE da_generator_tree_tenants gauge",
                 f"da_generator_tree_tenants {self.metrics.tree_tenants}",
