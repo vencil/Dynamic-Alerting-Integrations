@@ -122,7 +122,14 @@ data:
     \ logs <pod> -c shard-owner`): usually the Role, the\n\n        egress NetworkPolicy\
     \ to the API server (shardOwner.apiServerEgress)\n\n        or an admission controller\
     \ refused it. After fixing, restart the\n\n        Deployment so its pods add\
-    \ the owner again.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/207-configuration-split-into-immutable-configmaps.md\n\
+    \ the owner again.\n\n        After `kubectl rollout undo` a restart alone does\
+    \ not clear this:\n\n        the Role still lists only the latest Helm release''s\
+    \ shards, so the\n\n        init container is refused the older version''s other\
+    \ shards. First\n\n        make the Role list them (`helm rollback` to that version''s\n\
+    \n        release, or `helm upgrade` with its shard list), then restart the\n\n\
+    \        Deployment. The ReplicaSet the undo returned to usually owns them\n\n\
+    \        already, from its first rollout; one created by a restart before\n\n\
+    \        the Role is fixed does not.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/207-configuration-split-into-immutable-configmaps.md\n\
     \      summary: Config shards not owned by ReplicaSet {{ $labels.replicaset }}\n\
     \  - alert: CustomAlertReplicasDisagree\n    expr: \"count by (tenant, recipe_id,\
     \ threshold_severity) (\\n  label_replace(\\n    max by (tenant, recipe_id, severity,\

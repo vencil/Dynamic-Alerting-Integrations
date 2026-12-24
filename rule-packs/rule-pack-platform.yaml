@@ -375,6 +375,14 @@ groups:
             egress NetworkPolicy to the API server (shardOwner.apiServerEgress)
             or an admission controller refused it. After fixing, restart the
             Deployment so its pods add the owner again.
+            After `kubectl rollout undo` a restart alone does not clear this:
+            the Role still lists only the latest Helm release's shards, so the
+            init container is refused the older version's other shards. First
+            make the Role list them (`helm rollback` to that version's
+            release, or `helm upgrade` with its shard list), then restart the
+            Deployment. The ReplicaSet the undo returned to usually owns them
+            already, from its first rollout; one created by a restart before
+            the Role is fixed does not.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/207-configuration-split-into-immutable-configmaps.md"
 
       # --- Custom-alert replica disagreement (#3483) ---

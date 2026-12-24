@@ -59,6 +59,22 @@ tests:
 
           Deployment so its pods add the owner again.
 
+          After `kubectl rollout undo` a restart alone does not clear this:
+
+          the Role still lists only the latest Helm release''s shards, so the
+
+          init container is refused the older version''s other shards. First
+
+          make the Role list them (`helm rollback` to that version''s
+
+          release, or `helm upgrade` with its shard list), then restart the
+
+          Deployment. The ReplicaSet the undo returned to usually owns them
+
+          already, from its first rollout; one created by a restart before
+
+          the Role is fixed does not.
+
           '
         runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/207-configuration-split-into-immutable-configmaps.md
   - eval_time: 16m
@@ -90,5 +106,5 @@ tests:
         job: threshold-exporter
       exp_annotations:
         summary: 'Config shards not owned by ReplicaSet '
-        description: "No threshold-exporter pod of ReplicaSet \ncould add it as an owner of every config shard it mounts\n(an empty replicaset: a pod's status file could not be read, so\nwhether its shards are owned is not known; the per-pod count is\nda_shard_owner_unowned_shards). Such a\nshard can be garbage-collected while this ReplicaSet is still\nretained, and a rollback to it, or a new pod of it after older\nReplicaSets are pruned, then finds the shard missing; running\npods are not affected. Check the shard-owner init container's\nlog (`kubectl logs <pod> -c shard-owner`): usually the Role, the\negress NetworkPolicy to the API server (shardOwner.apiServerEgress)\nor an admission controller refused it. After fixing, restart the\nDeployment so its pods add the owner again.\n"
+        description: "No threshold-exporter pod of ReplicaSet \ncould add it as an owner of every config shard it mounts\n(an empty replicaset: a pod's status file could not be read, so\nwhether its shards are owned is not known; the per-pod count is\nda_shard_owner_unowned_shards). Such a\nshard can be garbage-collected while this ReplicaSet is still\nretained, and a rollback to it, or a new pod of it after older\nReplicaSets are pruned, then finds the shard missing; running\npods are not affected. Check the shard-owner init container's\nlog (`kubectl logs <pod> -c shard-owner`): usually the Role, the\negress NetworkPolicy to the API server (shardOwner.apiServerEgress)\nor an admission controller refused it. After fixing, restart the\nDeployment so its pods add the owner again.\nAfter `kubectl rollout undo` a restart alone does not clear this:\nthe Role still lists only the latest Helm release's shards, so the\ninit container is refused the older version's other shards. First\nmake the Role list them (`helm rollback` to that version's\nrelease, or `helm upgrade` with its shard list), then restart the\nDeployment. The ReplicaSet the undo returned to usually owns them\nalready, from its first rollout; one created by a restart before\nthe Role is fixed does not.\n"
         runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/207-configuration-split-into-immutable-configmaps.md
