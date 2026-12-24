@@ -50,10 +50,9 @@ test-am-inhibit: ## 驗手寫 Alertmanager config 的 inhibit 語意（#1132 防
 
 .PHONY: api-docs
 api-docs: ## Generate OpenAPI spec from tenant-api swag annotations (TRK-221)
-	@# Generated artefacts (docs/swagger.json, swagger.yaml) are committed to
-	@# git so CI can drift-check via `make api-docs && git diff --exit-code
-	@# components/tenant-api/docs/`. The steps (and the swag pin) live in the
-	@# script, which CI runs too; edit the @Router / @Success / @Failure
+	@# Generated artefacts (docs/swagger.json, swagger.yaml, the portal's
+	@# tenant-api-errors.json) are committed; CI runs the same script and fails
+	@# on any resulting change. The steps (and the swag pin) live in the script; edit the @Router / @Success / @Failure
 	@# annotations in handler/* — never the generated files by hand.
 	@bash scripts/ops/dx-run.sh bash scripts/ops/gen_tenant_api_docs.sh
 

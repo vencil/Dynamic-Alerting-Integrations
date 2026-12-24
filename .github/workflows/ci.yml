@@ -549,12 +549,6 @@ jobs:
       - name: "am-duration.json matches the schema's definitions.duration (HARD gate — #2711)"
         run: python scripts/tools/dx/gen_am_duration_json.py --check
 
-      # #3202 / #3272: derived from tenant-api's internal/errcode and kind table, with
-      # each handler's Extra fields and the swagger ErrorResponse; fix: `make error-contract`.
-      - name: "tenant-api-errors.json + swagger ErrorResponse match errcode + the kind table (HARD gate — #3202, #3272)"
-        working-directory: components/tenant-api
-        run: go run ./cmd/gen-error-contract --check
-
       # #3833: the runtime half of check_exporter_queries.py — oracle.yaml runs
       # against Oracle Database Free as a least-privilege monitor user and fails when
       # a query fails or a derived name is not served. Version (package and image):
@@ -1343,19 +1337,23 @@ jobs:
         run: go test -tags forge_e2e -count=1 ./test/forgee2e/...
 
 
-      # TRK-221: the committed OpenAPI spec must match the swag annotations; fix:
-      # `make api-docs`.
-      - name: Generate OpenAPI spec from swag annotations
+      # TRK-221: the committed OpenAPI spec must match the swag annotations, and
+      # the portal's tenant-api-errors.json the error codes and kind table
+      # (#3202, #3272; the script writes both). Fix: `make api-docs`.
+      - name: Generate OpenAPI spec and error contract
         # The same script as `make api-docs`: swag (pinned there, #1158 — the
         # spec also feeds the schemathesis contract test), then the request
         # and the ErrorResponse Extra fields swag does not write (#4802 /
         # #4821, #3272).
         run: bash scripts/ops/gen_tenant_api_docs.sh
 
-      - name: Verify OpenAPI spec is up-to-date (drift check)
+      # The whole tree, not a list of paths. `add -N`: a new file nobody committed
+      # counts as a difference too.
+      - name: Verify the generated files are up-to-date (drift check)
         run: |
-          if ! git diff --exit-code components/tenant-api/docs/; then
-            echo "::error::OpenAPI spec drift detected. Run 'make api-docs' locally and commit components/tenant-api/docs/."
+          git add -N .
+          if ! git diff --exit-code; then
+            echo "::error::Generated files drifted. Run 'make api-docs' locally and commit the files shown above (error contract only: 'make error-contract')."
             exit 1
           fi
 
