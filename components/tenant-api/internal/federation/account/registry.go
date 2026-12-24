@@ -27,6 +27,7 @@ package account
 
 import (
 	"fmt"
+	"log/slog"
 	"sort"
 
 	"github.com/vencil/tenant-api/internal/confd"
@@ -100,7 +101,7 @@ func Parse(data []byte) (*Registry, error) {
 		return newRegistry(), nil
 	}
 	var reg Registry
-	if err := confd.DecodeDoc(data, &reg, false); err != nil {
+	if err := confd.DecodeRecord(RegistryFileName, data, &reg, slog.Default()); err != nil {
 		return nil, fmt.Errorf("parse account registry: %w", err)
 	}
 	if reg.SchemaVersion != "" && reg.SchemaVersion != schemaVersion {

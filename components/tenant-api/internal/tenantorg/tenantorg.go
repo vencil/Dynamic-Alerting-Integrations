@@ -121,7 +121,7 @@ func emptyConfig() *Config {
 // mapping split over two documents silently lost every org of the second.
 func parseConfig(data []byte) (*Config, error) {
 	var cfg Config
-	if err := confd.DecodeDoc(data, &cfg, true); err != nil {
+	if err := confd.DecodeDoc(data, &cfg); err != nil {
 		return nil, err
 	}
 	if cfg.TenantOrgs == nil {

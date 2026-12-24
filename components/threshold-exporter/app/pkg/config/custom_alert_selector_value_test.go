@@ -58,6 +58,35 @@ func TestSelectorValues_MatchPrometheusParser(t *testing.T) {
 	}
 }
 
+// A selector value holding a Go-template metacharacter is refused on either
+// op: it would reach the annotation template Prometheus evaluates at fire
+// time. The three are spelled out, so one dropped from the contract is red. A
+// single brace, which regexes and label values use, is not one.
+func TestRejectTemplateMetachars(t *testing.T) {
+	t.Parallel()
+	for _, mc := range []string{"{{", "}}", "`"} {
+		for _, v := range []string{mc, "a" + mc, mc + "b", "a" + mc + "b"} {
+			err := rejectTemplateMetachars(v, "job")
+			if err == nil || !strings.Contains(err.Error(), `"job"`) || !strings.Contains(err.Error(), "metacharacter") {
+				t.Errorf("rejectTemplateMetachars(%q) = %v, want a refusal naming the label", v, err)
+			}
+			for op, spec := range map[string]CustomAlertSpec{
+				"=":  {Selectors: map[string]string{"job": v}},
+				"=~": {SelectorsRe: map[string]string{"job": v}},
+			} {
+				if _, err := selectorItems(spec); err == nil || !strings.Contains(err.Error(), "metacharacter") {
+					t.Errorf("selectorItems(job %s %q) = %v, want the metacharacter refusal", op, v, err)
+				}
+			}
+		}
+	}
+	for _, v := range []string{"", "a{2}", "{a}", "{ {", "} }", "$x", "'"} {
+		if err := rejectTemplateMetachars(v, "job"); err != nil {
+			t.Errorf("rejectTemplateMetachars(%q) = %v, want nil", v, err)
+		}
+	}
+}
+
 // FuzzSelectorValues extends TestSelectorValues_MatchPrometheusParser past its
 // fixed corpus: for any value, on either op, the gate accepts it exactly when
 // Prometheus's parser loads the selector the compiler emits; a value the gate

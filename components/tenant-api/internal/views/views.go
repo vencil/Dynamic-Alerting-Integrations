@@ -122,7 +122,7 @@ func MarshalConfig(cfg *ViewsConfig) ([]byte, error) {
 // the record from it), never the empty config.
 func ParseConfig(data []byte) (*ViewsConfig, error) {
 	var cfg ViewsConfig
-	if err := confd.DecodeDoc(data, &cfg, false); err != nil {
+	if err := confd.DecodeRecord(statestore.KeyViews, data, &cfg, slog.Default()); err != nil {
 		return nil, err
 	}
 	if cfg.Views == nil {
