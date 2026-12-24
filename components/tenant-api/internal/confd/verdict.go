@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"reflect"
 	"regexp"
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
@@ -22,9 +24,9 @@ import (
 // management files — `_tenant_orgs.yaml`, the RBAC file, the groups and views
 // records and the legacy AccountID registry the state store imports. Each of
 // those calls Judge before its first decode (the management files through
-// DecodeDoc), so it refuses exactly the bytes
-// parse-tree refuses (`da-guard parse-tree`, which the route generator reads),
-// with the same parsetree.Kind, and decodes only bytes parse-tree reads.
+// DecodeDoc or DecodeRecord), so it refuses exactly the bytes parse-tree
+// refuses (`da-guard parse-tree`, which the route generator reads), with the
+// same parsetree.Kind, and decodes only bytes parse-tree reads.
 //
 // What a refusal then means is each caller's existing handling of a file that
 // does not parse — never "read it as empty": several of these files are the
@@ -46,19 +48,40 @@ func Judge(data []byte) error {
 	return nil
 }
 
-// DecodeDoc is the verdict-then-decode every management-file parser runs:
-// Judge first, and only bytes it reads are decoded into out. knownFields
-// selects the strict decode (yaml.Decoder.KnownFields: an unknown key is an
-// error); otherwise it is yaml.Unmarshal. An empty or comment-only document
-// decodes to nothing and returns nil, leaving out as it was, in both modes.
-// The errors are Judge's and yaml.v3's own, unwrapped.
-func DecodeDoc(data []byte, out any, knownFields bool) error {
+// DecodeDoc is the verdict-then-decode of an authorization file (_rbac.yaml,
+// _tenant_orgs.yaml): Judge first, and only bytes it reads are decoded into
+// out, strictly — a key out has no field for is an error. An empty or
+// comment-only document decodes to nothing and returns nil, leaving out as it
+// was. The errors are Judge's and yaml.v3's own, unwrapped.
+func DecodeDoc(data []byte, out any) error {
 	if err := Judge(data); err != nil {
 		return err
 	}
-	if !knownFields {
-		return yaml.Unmarshal(data, out)
+	return decodeStrict(data, out)
+}
+
+// DecodeRecord is DecodeDoc for the state record stored under key (package
+// statestore), except that a YAML key out has no field for is not an error:
+// refusing it would make a whole stored record unreadable over one key. They
+// are named in one WARN to log per call instead, because what they hold
+// otherwise goes missing in silence — `grops:` is a groups record with no
+// group (#5126).
+func DecodeRecord(key string, data []byte, out any, log *slog.Logger) error {
+	if err := Judge(data); err != nil {
+		return err
 	}
+	if err := yaml.Unmarshal(data, out); err != nil {
+		return err
+	}
+	// The same bytes decoded into the same type, so the only thing left for
+	// the strict decode to refuse is a key without a field.
+	if err := decodeStrict(data, reflect.New(reflect.TypeOf(out).Elem()).Interface()); err != nil {
+		log.Warn("state record has keys no field reads; what they hold is ignored", "record", key, "error", err)
+	}
+	return nil
+}
+
+func decodeStrict(data []byte, out any) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(out); err != nil && !errors.Is(err, io.EOF) {

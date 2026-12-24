@@ -224,7 +224,7 @@ func emptyConfig() *RBACConfig { return &RBACConfig{} }
 // the same file depending on its path would be two loaders.
 func parseConfig(data []byte, declaredClaimKeys map[string]string) (*RBACConfig, error) {
 	var cfg RBACConfig
-	if err := confd.DecodeDoc(data, &cfg, true); err != nil {
+	if err := confd.DecodeDoc(data, &cfg); err != nil {
 		return nil, err
 	}
 	// A present-but-null `match:` decodes to a nil *MatchBlock — structurally

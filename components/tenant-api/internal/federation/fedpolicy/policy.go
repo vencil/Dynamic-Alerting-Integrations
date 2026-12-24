@@ -109,7 +109,7 @@ func emptyPolicyConfig() *Config {
 // whitelist of its first document.
 func ParsePolicyConfig(data []byte) (*Config, error) {
 	var cfg Config
-	if err := confd.DecodeDoc(data, &cfg, false); err != nil {
+	if err := confd.DecodeRecord(statestore.KeyFederationPolicy, data, &cfg, slog.Default()); err != nil {
 		return nil, err
 	}
 	if cfg.Whitelist == nil {
@@ -118,12 +118,12 @@ func ParsePolicyConfig(data []byte) (*Config, error) {
 	return &cfg, nil
 }
 
-// ParseSubset decodes a per-tenant subset file. An empty document
+// ParseSubset decodes the per-tenant subset record stored under key. An empty document
 // yields an empty (non-nil) subset. parse-tree's verdict first, as for the
 // whitelist (#3206): the record may be a conf.d subset file imported verbatim.
-func ParseSubset(data []byte) (*Subset, error) {
+func ParseSubset(key string, data []byte) (*Subset, error) {
 	var s Subset
-	if err := confd.DecodeDoc(data, &s, false); err != nil {
+	if err := confd.DecodeRecord(key, data, &s, slog.Default()); err != nil {
 		return nil, err
 	}
 	if s.Metrics == nil {

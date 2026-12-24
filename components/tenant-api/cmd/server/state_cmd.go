@@ -304,7 +304,7 @@ func parseStateRecord(key string, data []byte) (rec any, ok bool, err error) {
 			rec, err = logvis.Parse(data)
 			break
 		}
-		rec, err = fedpolicy.ParseSubset(data)
+		rec, err = fedpolicy.ParseSubset(key, data)
 	}
 	return rec, true, err
 }
