@@ -197,7 +197,7 @@ func TestThresholdReduceCompiledMetricExpr(t *testing.T) {
 				found = true
 				judged++
 				expr := rule.get("expr").(string)
-				if !strings.Contains(expr, agg+" by(tenant, version, da_cluster) "+read) {
+				if !strings.Contains(oneRead(expr), agg+" by(tenant, version, da_cluster) "+read) {
 					t.Errorf("reduce %q op %q: %s does not read %s under %s:\n%s", reduce, op, name, read, agg, expr)
 				}
 			}

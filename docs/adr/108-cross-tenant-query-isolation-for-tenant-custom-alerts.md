@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: threshold-exporter
 created_at: 2026-07-05
-updated_at: 2026-12-22
+updated_at: 2026-12-24
 ---
 # ADR-108: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後
 
@@ -53,7 +53,9 @@ tenants:
       - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
         expr: |-
           (
-          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
+          max by(tenant, version, da_cluster) (mysql_global_status_threads_connected{version!=""})
+          or
+          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected{version=""}), "version", "default", "version", "^$")
           )
           and on(tenant)
             user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
@@ -67,6 +69,8 @@ tenants:
           unless on(tenant)
           (user_state_filter{filter="maintenance"} == 1)
 ```
+
+帶 `version` 與不帶的序列分開讀，不帶的補成 `default`；合在一起補的話，租戶同時送出「不帶」與 `version="default"` 兩條，整條規則會對所有租戶失敗。
 
 同一個租戶若在 metric 欄位寫進 PromQL（`app_queue_depth{tenant="db-a"}`），或用 selector 釘別的租戶（`selectors: {tenant: db-a}`），該條宣告會被拒絕、不產生規則，其餘宣告照常編譯。以 `scripts/tools/dx/compile_custom_alerts.py` 編譯一棵含這兩條的設定樹，輸出節錄（路徑已截短）：
 

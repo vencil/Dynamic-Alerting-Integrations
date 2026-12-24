@@ -25,31 +25,32 @@ data:
     \"\\\"}\\n)\\n\"\n  - record: tenant:clickhouse_failed_queries:rate5m\n    expr:\
     \ \"sum by(tenant, da_cluster) (\\n  rate(ClickHouseProfileEvents_FailedQuery{tenant!=\\\
     \"\\\"}[5m])\\n)\\n\"\n  - record: tenant:clickhouse_rejected_connections:increase5m\n\
-    \    expr: \"sum by(tenant, da_cluster) (\\n  label_replace(\\n    increase(ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=\\\
-    \"\\\"}[5m])\\n    and ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=\\\
-    \"\\\"} offset 5m,\\n    \\\"iface\\\", \\\"tcp\\\", \\\"\\\", \\\"\\\")\\n  or\
-    \ label_replace(\\n    increase(ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=\\\
+    \    expr: \"sum by(tenant, da_cluster) (\\n  label_replace(\\n    max without(iface)\
+    \ (increase(ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=\\\"\\\"}[5m])\\\
+    n    and ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=\\\"\\\"} offset\
+    \ 5m),\\n    \\\"iface\\\", \\\"tcp\\\", \\\"\\\", \\\"\\\")\\n  or label_replace(\\\
+    n    max without(iface) (increase(ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=\\\
     \"\\\"}[5m])\\n    and ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=\\\
-    \"\\\"} offset 5m,\\n    \\\"iface\\\", \\\"http\\\", \\\"\\\", \\\"\\\")\\n \
-    \ or label_replace(\\n    increase(ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=\\\
+    \"\\\"} offset 5m),\\n    \\\"iface\\\", \\\"http\\\", \\\"\\\", \\\"\\\")\\n\
+    \  or label_replace(\\n    max without(iface) (increase(ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=\\\
     \"\\\"}[5m])\\n    and ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=\\\
-    \"\\\"} offset 5m,\\n    \\\"iface\\\", \\\"mysql\\\", \\\"\\\", \\\"\\\")\\n\
-    \  or label_replace(\\n    increase(ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=\\\
+    \"\\\"} offset 5m),\\n    \\\"iface\\\", \\\"mysql\\\", \\\"\\\", \\\"\\\")\\\
+    n  or label_replace(\\n    max without(iface) (increase(ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=\\\
     \"\\\"}[5m])\\n    and ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=\\\
-    \"\\\"} offset 5m,\\n    \\\"iface\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\"\
-    )\\n  or label_replace(\\n    increase(ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=\\\
+    \"\\\"} offset 5m),\\n    \\\"iface\\\", \\\"postgresql\\\", \\\"\\\", \\\"\\\"\
+    )\\n  or label_replace(\\n    max without(iface) (increase(ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=\\\
     \"\\\"}[5m])\\n    and ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=\\\
-    \"\\\"} offset 5m,\\n    \\\"iface\\\", \\\"interserver\\\", \\\"\\\", \\\"\\\"\
-    )\\n  or label_replace(\\n    increase(ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=\\\
+    \"\\\"} offset 5m),\\n    \\\"iface\\\", \\\"interserver\\\", \\\"\\\", \\\"\\\
+    \")\\n  or label_replace(\\n    max without(iface) (increase(ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=\\\
     \"\\\"}[5m])\\n    and ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=\\\
-    \"\\\"} offset 5m,\\n    \\\"iface\\\", \\\"tcp_secure\\\", \\\"\\\", \\\"\\\"\
-    )\\n  or label_replace(\\n    increase(ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=\\\
+    \"\\\"} offset 5m),\\n    \\\"iface\\\", \\\"tcp_secure\\\", \\\"\\\", \\\"\\\"\
+    )\\n  or label_replace(\\n    max without(iface) (increase(ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=\\\
     \"\\\"}[5m])\\n    and ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=\\\
-    \"\\\"} offset 5m,\\n    \\\"iface\\\", \\\"https\\\", \\\"\\\", \\\"\\\")\\n\
-    \  or label_replace(\\n    increase(ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=\\\
+    \"\\\"} offset 5m),\\n    \\\"iface\\\", \\\"https\\\", \\\"\\\", \\\"\\\")\\\
+    n  or label_replace(\\n    max without(iface) (increase(ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=\\\
     \"\\\"}[5m])\\n    and ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=\\\
-    \"\\\"} offset 5m,\\n    \\\"iface\\\", \\\"interserver_secure\\\", \\\"\\\",\
-    \ \\\"\\\")\\n)\\n\"\n  - record: tenant:clickhouse_rejected_inserts:increase5m\n\
+    \"\\\"} offset 5m),\\n    \\\"iface\\\", \\\"interserver_secure\\\", \\\"\\\"\
+    , \\\"\\\")\\n)\\n\"\n  - record: tenant:clickhouse_rejected_inserts:increase5m\n\
     \    expr: \"sum by(tenant, da_cluster) (\\n  increase(ClickHouseProfileEvents_RejectedInserts{tenant!=\\\
     \"\\\"}[5m])\\n  and ClickHouseProfileEvents_RejectedInserts{tenant!=\\\"\\\"\
     } offset 5m\\n)\\n\"\n  - record: tenant:clickhouse_disk_usage_percent:max\n \

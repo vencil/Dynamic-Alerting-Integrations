@@ -136,36 +136,36 @@ groups:
         expr: |
           sum by(tenant, da_cluster) (
             label_replace(
-              increase(ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=""}[5m])
-              and ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=""} offset 5m,
+              max without(iface) (increase(ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_TCPRejectedConnections{tenant!=""} offset 5m),
               "iface", "tcp", "", "")
             or label_replace(
-              increase(ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=""}[5m])
-              and ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=""} offset 5m,
+              max without(iface) (increase(ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_HTTPRejectedConnections{tenant!=""} offset 5m),
               "iface", "http", "", "")
             or label_replace(
-              increase(ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=""}[5m])
-              and ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=""} offset 5m,
+              max without(iface) (increase(ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_MySQLRejectedConnections{tenant!=""} offset 5m),
               "iface", "mysql", "", "")
             or label_replace(
-              increase(ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=""}[5m])
-              and ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=""} offset 5m,
+              max without(iface) (increase(ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_PostgreSQLRejectedConnections{tenant!=""} offset 5m),
               "iface", "postgresql", "", "")
             or label_replace(
-              increase(ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=""}[5m])
-              and ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=""} offset 5m,
+              max without(iface) (increase(ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_InterserverRejectedConnections{tenant!=""} offset 5m),
               "iface", "interserver", "", "")
             or label_replace(
-              increase(ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=""}[5m])
-              and ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=""} offset 5m,
+              max without(iface) (increase(ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_TCPSecureRejectedConnections{tenant!=""} offset 5m),
               "iface", "tcp_secure", "", "")
             or label_replace(
-              increase(ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=""}[5m])
-              and ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=""} offset 5m,
+              max without(iface) (increase(ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_HTTPSecureRejectedConnections{tenant!=""} offset 5m),
               "iface", "https", "", "")
             or label_replace(
-              increase(ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=""}[5m])
-              and ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=""} offset 5m,
+              max without(iface) (increase(ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=""}[5m])
+              and ClickHouseAsyncMetrics_InterserverSecureRejectedConnections{tenant!=""} offset 5m),
               "iface", "interserver_secure", "", "")
           )
 

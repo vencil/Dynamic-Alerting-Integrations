@@ -5,7 +5,7 @@
 # Run `make custom-alerts-compile` after editing the conf.d `_custom_alerts` it compiles.
 # Rule count = SHAPE count (vectorized, not per-tenant; ADR-105 §4).
 # Compiler: da-guard dev
-# Custom-alert semantics: 5 (recompile a pack below the compiler's level; its rules carry an older meaning)
+# Custom-alert semantics: 6 (recompile a pack below the compiler's level; its rules carry an older meaning)
 # ============================================================
 groups:
   - name: custom-alerts-normalization
@@ -85,10 +85,17 @@ groups:
       - record: custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
         expr: |-
           (
-          label_replace(min by(tenant, version, da_cluster) (
-            worker_pool_ready
+          min by(tenant, version, da_cluster) (
+            worker_pool_ready{version!=""}
             /
-            (worker_pool_ready offset 30m >= 10)
+            (worker_pool_ready{version!=""} offset 30m >= 10)
+            - 1
+          )
+          or
+          label_replace(min by(tenant, version, da_cluster) (
+            worker_pool_ready{version=""}
+            /
+            (worker_pool_ready{version=""} offset 30m >= 10)
             - 1
           ), "version", "default", "version", "^$")
           )
@@ -159,10 +166,16 @@ groups:
       - record: custom:metric:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim
         expr: |-
           (
-          label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
-            (label_replace(kubelet_volume_stats_used_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{tenant!=""})
+          max by(tenant, version, da_cluster, persistentvolumeclaim) (
+            (label_replace(kubelet_volume_stats_used_bytes{version!="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{version!="", tenant!=""})
             /
-            ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
+            ((label_replace(kubelet_volume_stats_capacity_bytes{version!="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{version!="", tenant!=""}) > 0)
+          )
+          or
+          label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
+            (label_replace(kubelet_volume_stats_used_bytes{version="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{version="", tenant!=""})
+            /
+            ((label_replace(kubelet_volume_stats_capacity_bytes{version="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{version="", tenant!=""}) > 0)
           ), "version", "default", "version", "^$")
           )
           and on(tenant)
@@ -181,8 +194,11 @@ groups:
       - record: custom:metric:p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m
         expr: |-
           (
+          histogram_quantile(0.99,
+            sum by(le, tenant, version, da_cluster) (rate(http_request_duration_seconds_bucket{version!=""}[5m])))
+          or
           label_replace(histogram_quantile(0.99,
-            sum by(le, tenant, version, da_cluster) (rate(http_request_duration_seconds_bucket[5m]))), "version", "default", "version", "^$")
+            sum by(le, tenant, version, da_cluster) (rate(http_request_duration_seconds_bucket{version=""}[5m]))), "version", "default", "version", "^$")
           )
           and on(tenant)
             user_threshold{component="custom", metric="http_request_duration_seconds", recipe_id="p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m"}
@@ -200,7 +216,9 @@ groups:
       - record: custom:metric:rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d
         expr: |-
           (
-          label_replace(sum by(tenant, version, da_cluster) (rate(http_requests_total{method="POST", status=~"5.."}[5m])), "version", "default", "version", "^$")
+          sum by(tenant, version, da_cluster) (rate(http_requests_total{method="POST", status=~"5..", version!=""}[5m]))
+          or
+          label_replace(sum by(tenant, version, da_cluster) (rate(http_requests_total{method="POST", status=~"5..", version=""}[5m])), "version", "default", "version", "^$")
           )
           and on(tenant)
             user_threshold{component="custom", metric="http_requests_total", recipe_id="rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d"}
@@ -218,7 +236,9 @@ groups:
       - record: custom:metric:rate__mysql_global_status_slow_queries__gt__w5m__for1m
         expr: |-
           (
-          label_replace(sum by(tenant, version, da_cluster) (rate(mysql_global_status_slow_queries[5m])), "version", "default", "version", "^$")
+          sum by(tenant, version, da_cluster) (rate(mysql_global_status_slow_queries{version!=""}[5m]))
+          or
+          label_replace(sum by(tenant, version, da_cluster) (rate(mysql_global_status_slow_queries{version=""}[5m])), "version", "default", "version", "^$")
           )
           and on(tenant)
             user_threshold{component="custom", metric="mysql_global_status_slow_queries", recipe_id="rate__mysql_global_status_slow_queries__gt__w5m__for1m"}
@@ -362,7 +382,9 @@ groups:
       - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
         expr: |-
           (
-          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
+          max by(tenant, version, da_cluster) (mysql_global_status_threads_connected{version!=""})
+          or
+          label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected{version=""}), "version", "default", "version", "^$")
           )
           and on(tenant)
             user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
@@ -381,7 +403,9 @@ groups:
         expr: |-
           (
             max by(tenant, version, da_cluster, name, mode) (
-              label_replace(mysql_semisync_master_last_errno, "version", "default", "version", "^$")
+              (mysql_semisync_master_last_errno{version!=""}
+          or
+          label_replace(mysql_semisync_master_last_errno{version=""}, "version", "default", "version", "^$"))
               == on(tenant) group_left(name, mode)
                 custom:threshold:threshold__mysql_semisync_master_last_errno__eq__w5m__for1m{version="default", severity="critical"}
             )
@@ -393,7 +417,9 @@ groups:
       - record: custom:metric:threshold__order_queue_depth__gt__w5m__for1m
         expr: |-
           (
-          label_replace(max by(tenant, version, da_cluster) (order_queue_depth), "version", "default", "version", "^$")
+          max by(tenant, version, da_cluster) (order_queue_depth{version!=""})
+          or
+          label_replace(max by(tenant, version, da_cluster) (order_queue_depth{version=""}), "version", "default", "version", "^$")
           )
           and on(tenant)
             user_threshold{component="custom", metric="order_queue_depth", recipe_id="threshold__order_queue_depth__gt__w5m__for1m"}
@@ -411,7 +437,9 @@ groups:
       - record: custom:metric:threshold__pending_settlements__gt__w5m__for1m
         expr: |-
           (
-          label_replace(max by(tenant, version, da_cluster) (pending_settlements), "version", "default", "version", "^$")
+          max by(tenant, version, da_cluster) (pending_settlements{version!=""})
+          or
+          label_replace(max by(tenant, version, da_cluster) (pending_settlements{version=""}), "version", "default", "version", "^$")
           )
           and on(tenant)
             user_threshold{component="custom", metric="pending_settlements", recipe_id="threshold__pending_settlements__gt__w5m__for1m"}
@@ -430,7 +458,9 @@ groups:
         expr: |-
           (
             max by(tenant, version, da_cluster, name, mode) (
-              label_replace(service_status_code, "version", "default", "version", "^$")
+              (service_status_code{version!=""}
+          or
+          label_replace(service_status_code{version=""}, "version", "default", "version", "^$"))
               == on(tenant) group_left(name, mode)
                 custom:threshold:threshold__service_status_code__eq__w5m__for5m{version="default", severity="critical"}
             )

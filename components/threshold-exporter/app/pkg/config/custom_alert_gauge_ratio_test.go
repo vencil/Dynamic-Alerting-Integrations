@@ -150,7 +150,12 @@ func TestGaugeRatioMetricSide(t *testing.T) {
 		}
 		// The kubelet's volume stats are namespace-keyed: both sides read
 		// the tenant from the namespace.
-		if strings.Count(rec.expr, `"tenant", "$1", "namespace"`) != 2 {
+		// Per instance, each is read once with and once without a version.
+		reads := 4
+		if tc.instances == instanceTenantTotal {
+			reads = 2
+		}
+		if strings.Count(rec.expr, `"tenant", "$1", "namespace"`) != reads {
 			t.Errorf("op %s instances %q: both sides must derive the tenant:\n%s", tc.op, tc.instances, rec.expr)
 		}
 		if _, err := promparser.NewParser(promparser.Options{}).ParseExpr(rec.expr); err != nil {
@@ -190,7 +195,7 @@ func TestGaugeRatioCompiles(t *testing.T) {
 		if !strings.Contains(expr, `and on(tenant)`) || !strings.Contains(expr, `recipe_id="`+id+`"`) {
 			t.Errorf("%s: metric side not kept to the declaring tenants:\n%s", id, expr)
 		}
-		if !strings.HasPrefix(expr, "(\nlabel_replace(") {
+		if !strings.Contains(expr, `"version", "default", "version", "^$")`) {
 			t.Errorf("%s: metric side not version-normalised:\n%s", id, expr)
 		}
 		if _, ok := rules["Custom_"+id+"/critical"]; !ok {

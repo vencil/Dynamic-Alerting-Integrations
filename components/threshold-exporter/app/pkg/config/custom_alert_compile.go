@@ -93,7 +93,13 @@ const forecastMinSamples = 3
 // alerts fire as before, but the platform pack's CustomAlertRulesNotLoaded
 // matches on that severity: a level-4 pack reads as not loaded, every shape of
 // it, so a pack below this level is named stale.
-const CustomAlertSemantics = 5
+//
+// Level 6: a metric's series with and without a version are read apart
+// (perVersion). At level 5, one tenant serving a metric both without a
+// version and with version="default" made Prometheus fail that shape's rule for
+// every tenant, so a pack below this level is named stale. Any other series
+// fires as before.
+const CustomAlertSemantics = 6
 
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
@@ -346,9 +352,22 @@ func assertTemplateSafe(groups []orderedMap) error {
 }
 
 // normVersion normalises an empty/absent version → "default" (the
-// version-aware idiom).
+// version-aware idiom), for an expression whose series cannot differ in
+// version alone: one that aggregates version away, or reads the
+// threshold-exporter. Any other goes through perVersion.
 func normVersion(expr string) string {
 	return `label_replace(` + expr + `, "version", "default", "version", "^$")`
+}
+
+// perVersion is normVersion of read(sel), an expression that keeps the version
+// label its series bring. A tenant's exporter may serve one series without a
+// version and one with version="default": label_replace over both yields two
+// equal label sets, and Prometheus then fails the rule for EVERY tenant. So
+// only the series without a version are relabelled, and `or` keeps one row
+// where both exist.
+func perVersion(sel string, read func(sel string) string) string {
+	return read(withMatcher(sel, `version!=""`)) + "\nor\n" +
+		normVersion(read(withMatcher(sel, `version=""`)))
 }
 
 // clusterLabel is the platform's cluster identity (ADR-401 "one tenant in
@@ -626,7 +645,7 @@ func metricRecord(id string, sh customAlertShape, sel string) sideRecord {
 	if !ok {
 		panic(fmt.Sprintf("metricRecord: recipe %q has no metric side", sh.Recipe))
 	}
-	return sideRecord{name: "custom:metric:" + id, expr: normVersion(k.metricExpr(sh, sel, gbSuffix(sh.GroupBy)))}
+	return sideRecord{name: "custom:metric:" + id, expr: k.metricExpr(sh, sel, gbSuffix(sh.GroupBy))}
 }
 
 // forecastInstanceBase prefixes the per-instance base record of a raw-mode
@@ -664,7 +683,7 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]sideRecord, 
 	h, l := strconv.Itoa(hs), strconv.Itoa(forecastLookbackSeconds(hs))
 	g := gbSuffix(sh.GroupBy)
 	base := "custom:fcbase:" + id
-	var baseInner, predictInner string
+	var baseInner, metric string
 	if sh.Capacity != "" {
 		// ratio mode: a headroom ratio (avail/capacity); >0 guard → no +Inf.
 		baseInner = sumRatio(tenantRead(sh.Metric, sel, gauge(sh.Metric)), tenantRead(sh.Capacity, sel, gauge(sh.Capacity)), g)
@@ -672,30 +691,34 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]sideRecord, 
 		// unchanged. `base < band`: "predicted low AND currently low" kills the
 		// transient write-burst false positive; the tenant threshold is
 		// bounded below the band at load so the band cannot neuter it.
-		predictInner = "clamp_min(predict_linear(" + base + "[" + l + "s], " + h + "), 0)\n" +
+		metric = normVersion("clamp_min(predict_linear(" + base + "[" + l + "s], " + h + "), 0)\n" +
 			"  and\n" +
 			base + " < " + strconv.FormatFloat(contract.Forecast.CurrentBand, 'f', -1, 64) + "\n" +
 			"  and\n" +
-			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
+			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples))
 	} else if instanceSemantics(sh) == instancePerInstanceAny {
 		// raw mode: an arbitrary gauge — no [0,1] clamp, no band (TRK-327).
 		// Predict each instance, then aggregate.
 		base = forecastInstanceBase + id
 		baseInner = tenantRead(sh.Metric, sel, gauge(sh.Metric))
-		predictInner = instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
-			"  predict_linear(" + base + "[" + l + "s], " + h + ")\n" +
-			"    and\n" +
-			"  count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples) + "\n" +
-			")"
+		metric = perVersion("", func(v string) string {
+			return instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
+				"  predict_linear(" + base + v + "[" + l + "s], " + h + ")\n" +
+				"    and\n" +
+				"  count_over_time(" + base + v + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples) + "\n" +
+				")"
+		})
 	} else {
 		baseInner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
-		predictInner = "predict_linear(" + base + "[" + l + "s], " + h + ")\n" +
-			"  and\n" +
-			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
+		metric = perVersion("", func(v string) string {
+			return "predict_linear(" + base + v + "[" + l + "s], " + h + ")\n" +
+				"  and\n" +
+				"count_over_time(" + base + v + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
+		})
 	}
 	return []sideRecord{
 		{name: base, expr: baseInner, history: contract.Forecast.LookbackFloor},
-		{name: "custom:metric:" + id, expr: normVersion(predictInner)},
+		{name: "custom:metric:" + id, expr: metric},
 	}, nil
 }
 
@@ -819,10 +842,10 @@ func sloCoreRecord(id, sev string, minEvents int) (orderedMap, error) {
 // aggregated — per cluster, so the alert says which cluster matched. The raw
 // metric is inlined (no per-pod recording rule).
 func eqCoreRecord(id, sev, metric, sel string) orderedMap {
-	raw := normVersion(tenantRead(metric, sel, gauge(metric)))
+	raw := perVersion(sel, func(sel string) string { return tenantRead(metric, sel, gauge(metric)) })
 	core := "(\n" +
 		"  max by(tenant, version, " + clusterLabel + ", name, mode) (\n" +
-		"    " + raw + "\n" +
+		"    (" + raw + ")\n" +
 		"    == on(tenant) group_left(name, mode)\n" +
 		"      " + thresholdRow(id, sev) + "\n" +
 		"  )\n" +

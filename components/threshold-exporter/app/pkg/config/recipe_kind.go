@@ -197,7 +197,8 @@ func (oneMetricRecord) metricSide(id string, sh customAlertShape, sel string) ([
 }
 
 // metricExprRecipe is a kind whose metric side is one custom:metric:{id}
-// record: metricExpr is its expression before normVersion, g the by()
+// record: metricExpr is its expression, every series with a version
+// (perVersion where it groups by version, else normVersion); g the by()
 // suffix (gbSuffix).
 type metricExprRecipe interface {
 	metricExpr(sh customAlertShape, sel, g string) string
@@ -266,7 +267,9 @@ func (thresholdKind) metricExpr(sh customAlertShape, sel, g string) string {
 	if sh.Reduce != "" {
 		read = overRange(sh.Reduce+"_over_time", sh.Metric, sh.Window)
 	}
-	return instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, read) + ")"
+	return perVersion(sel, func(sel string) string {
+		return instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, read) + ")"
+	})
 }
 
 type rateKind struct {
@@ -278,7 +281,9 @@ type rateKind struct {
 }
 
 func (rateKind) metricExpr(sh customAlertShape, sel, g string) string {
-	return instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")"
+	return perVersion(sel, func(sel string) string {
+		return instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")"
+	})
 }
 
 type ratioKind struct {
@@ -300,8 +305,8 @@ func (ratioKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 func (ratioKind) identity() []shapeField { return []shapeField{windowField, denField} }
 
 func (ratioKind) metricExpr(sh customAlertShape, sel, g string) string {
-	return sumRatio(tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)),
-		tenantRead(sh.Denominator, sel, overRange("rate", sh.Denominator, sh.Window)), g)
+	return normVersion(sumRatio(tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)),
+		tenantRead(sh.Denominator, sel, overRange("rate", sh.Denominator, sh.Window)), g))
 }
 
 type p99LatencyKind struct {
@@ -327,8 +332,10 @@ func (p99LatencyKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 func (p99LatencyKind) identity() []shapeField { return []shapeField{windowField, quantileField} }
 
 func (p99LatencyKind) metricExpr(sh customAlertShape, sel, g string) string {
-	return "histogram_quantile(" + sh.Quantile + ",\n" +
-		"  sum by(le, tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric+"_bucket", sh.Window)) + "))"
+	return perVersion(sel, func(sel string) string {
+		return "histogram_quantile(" + sh.Quantile + ",\n" +
+			"  sum by(le, tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric+"_bucket", sh.Window)) + "))"
+	})
 }
 
 // absencePresent prefixes the record of an absence shape's metric side: one row
@@ -590,16 +597,18 @@ func (gaugeRatioKind) resolve(tenant string, spec CustomAlertSpec) ([]ResolvedTh
 }
 
 func (gaugeRatioKind) metricExpr(sh customAlertShape, sel, g string) string {
-	num := tenantRead(sh.Metric, sel, gauge(sh.Metric))
-	den := tenantRead(sh.Denominator, sel, gauge(sh.Denominator))
+	num := func(sel string) string { return tenantRead(sh.Metric, sel, gauge(sh.Metric)) }
+	den := func(sel string) string { return tenantRead(sh.Denominator, sel, gauge(sh.Denominator)) }
 	if instanceSemantics(sh) == instanceTenantTotal {
-		return sumRatio(num, den, g)
+		return normVersion(sumRatio(num(sel), den(sel), g))
 	}
-	return instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
-		"  " + num + "\n" +
-		"  /\n" +
-		"  (" + den + " > 0)\n" +
-		")"
+	return perVersion(sel, func(sel string) string {
+		return instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
+			"  " + num(sel) + "\n" +
+			"  /\n" +
+			"  (" + den(sel) + " > 0)\n" +
+			")"
+	})
 }
 
 // The measures of the change recipe (contract.Measure).
@@ -738,23 +747,26 @@ func offsetGauge(metric, window string) func(string) string {
 }
 
 func (changeKind) metricExpr(sh customAlertShape, sel, g string) string {
-	now := tenantRead(sh.Metric, sel, gauge(sh.Metric))
-	then := tenantRead(sh.Metric, sel, offsetGauge(sh.Metric, sh.Window))
+	readNow := func(sel string) string { return tenantRead(sh.Metric, sel, gauge(sh.Metric)) }
+	readThen := func(sel string) string { return tenantRead(sh.Metric, sel, offsetGauge(sh.Metric, sh.Window)) }
 	if instanceSemantics(sh) == instanceTenantTotal {
 		// Not by version: the sums of an upgraded tenant still meet across
 		// the window (by version, the old version's sum would meet nothing).
-		sumNow := "sum by(tenant" + g + ") (" + now + ")"
-		sumThen := "sum by(tenant" + g + ") (" + then + ")"
+		sumNow := "sum by(tenant" + g + ") (" + readNow(sel) + ")"
+		sumThen := "sum by(tenant" + g + ") (" + readThen(sel) + ")"
 		if sh.Measure == changePercent {
-			return sumNow + "\n  /\n(" + sumThen + changeBaseGuard(sh) + ")\n  - 1"
+			return normVersion(sumNow + "\n  /\n(" + sumThen + changeBaseGuard(sh) + ")\n  - 1")
 		}
-		return sumNow + "\n  -\n" + sumThen
+		return normVersion(sumNow + "\n  -\n" + sumThen)
 	}
-	inner := "  " + now + "\n  -\n  " + then
-	if sh.Measure == changePercent {
-		inner = "  " + now + "\n  /\n  (" + then + changeBaseGuard(sh) + ")\n  - 1"
-	}
-	return instanceAgg(sh) + " by(tenant, version" + g + ") (\n" + inner + "\n)"
+	return perVersion(sel, func(sel string) string {
+		now, then := readNow(sel), readThen(sel)
+		inner := "  " + now + "\n  -\n  " + then
+		if sh.Measure == changePercent {
+			inner = "  " + now + "\n  /\n  (" + then + changeBaseGuard(sh) + ")\n  - 1"
+		}
+		return instanceAgg(sh) + " by(tenant, version" + g + ") (\n" + inner + "\n)"
+	})
 }
 
 // alertText: the value is the change itself (in the metric's unit, or a

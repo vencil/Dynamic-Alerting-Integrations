@@ -303,6 +303,10 @@ RECORDED_PREFIXES = (
     "tenant_consumergroup", "tenant_consumergroup_topic", "tenant_instance", "tenant_version")
 RECORDED_WITHOUT_COLON = ("custom_recipe_info", "rule_pack_builtin_defaults_info")
 
+#: Prometheus writes `up` itself, past metric_relabel_configs: dropping the
+#: name there drops only a copy the exporter serves.
+SCRAPE_WRITTEN = ("up",)
+
 
 def _reserved_names() -> "tuple[list[str], list[str]]":
     """(prefixes, whole names) of the series that come from somewhere else
@@ -311,7 +315,7 @@ def _reserved_names() -> "tuple[list[str], list[str]]":
     `user_logins_total`, so its families are named one by one instead."""
     prefixes = sorted(p for p, _, _ in FAMILY_TABLE if p != "user_")
     prefixes = [p for p in prefixes if not any(p != q and p.startswith(q) for q in prefixes)]
-    names = {*FAMILY_EXACT, *RECORDED_WITHOUT_COLON, *declared_labels()[THRESHOLD_EXPORTER_CHART]}
+    names = {*FAMILY_EXACT, *RECORDED_WITHOUT_COLON, *SCRAPE_WRITTEN, *declared_labels()[THRESHOLD_EXPORTER_CHART]}
     return prefixes, sorted(n for n in names if not n.startswith(tuple(prefixes)))
 
 
@@ -394,7 +398,8 @@ def judge_reserved_series(check: str, config_yaml: str) -> dict:
     if not admitted:
         return {"check": check, "status": "pass",
                 "detail": "every scrape job that writes `tenant` by name drops the series "
-                          "names only the platform serves"}
+                          "names only the platform serves (not judged: /federate, /probe "
+                          "and node discovery jobs)"}
     job, names = next(iter(admitted.items()))
     return {"check": check, "status": "fail",
             "detail": f"scrape job(s) {', '.join(list(admitted)[:10])} keep series named like "

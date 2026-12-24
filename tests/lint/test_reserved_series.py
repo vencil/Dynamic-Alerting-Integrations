@@ -52,7 +52,7 @@ def test_every_family_threshold_exporter_serves_is_dropped():
 
 
 @pytest.mark.parametrize("name", [
-    "user_logins_total", "tenant_orders_total", "user_threshold_total", "mysql_up", "up",
+    "user_logins_total", "tenant_orders_total", "user_threshold_total", "mysql_up", "upload_total",
     "vllm:num_requests_running"])
 def test_an_applications_own_name_is_kept(name):
     assert not _dropped(name)

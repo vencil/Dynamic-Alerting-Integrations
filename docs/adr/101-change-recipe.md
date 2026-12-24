@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-21
-updated_at: 2026-12-23
+updated_at: 2026-12-24
 ---
 # ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定
 
@@ -75,13 +75,22 @@ kube-state-metrics 的指標只帶 `namespace`，所以「現在」與「一小�
 recipe_id 是 `change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m`，指標端：
 
 ```promql
-label_replace(min by(tenant, version, da_cluster) (
-  worker_pool_ready
+min by(tenant, version, da_cluster) (
+  worker_pool_ready{version!=""}
   /
-  (worker_pool_ready offset 30m >= 10)
+  (worker_pool_ready{version!=""} offset 30m >= 10)
+  - 1
+)
+or
+label_replace(min by(tenant, version, da_cluster) (
+  worker_pool_ready{version=""}
+  /
+  (worker_pool_ready{version=""} offset 30m >= 10)
   - 1
 ), "version", "default", "version", "^$")
 ```
+
+帶 `version` 與不帶的序列分開讀，不帶的補成 `default`；合在一起補的話，租戶同時送出「不帶」與 `version="default"` 兩條，整條規則會對所有租戶失敗。
 
 同一個指標以租戶總和比較（範例樹的 `workers_dropped_total`，沒有 `min_base`）：
 

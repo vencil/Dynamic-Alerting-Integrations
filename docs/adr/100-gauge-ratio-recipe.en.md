@@ -44,12 +44,20 @@ The declaration (an excerpt of the example tree, `rule-packs/recipes/examples/co
 Its recipe_id is `gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim`. The metric side `da-tools compile-custom-alerts --config-dir rule-packs/recipes/examples/conf.d --out <pack>` compiles (without the filter that keeps the declaring tenants):
 
 ```promql
-label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
-  (label_replace(kubelet_volume_stats_used_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{tenant!=""})
+max by(tenant, version, da_cluster, persistentvolumeclaim) (
+  (label_replace(kubelet_volume_stats_used_bytes{version!="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{version!="", tenant!=""})
   /
-  ((label_replace(kubelet_volume_stats_capacity_bytes{tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{tenant!=""}) > 0)
+  ((label_replace(kubelet_volume_stats_capacity_bytes{version!="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{version!="", tenant!=""}) > 0)
+)
+or
+label_replace(max by(tenant, version, da_cluster, persistentvolumeclaim) (
+  (label_replace(kubelet_volume_stats_used_bytes{version="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_used_bytes{version="", tenant!=""})
+  /
+  ((label_replace(kubelet_volume_stats_capacity_bytes{version="", tenant=""}, "tenant", "$1", "namespace", "(.+)") or kubelet_volume_stats_capacity_bytes{version="", tenant!=""}) > 0)
 ), "version", "default", "version", "^$")
 ```
+
+Series with a `version` and series without one are read apart, and only the latter are given `default`. Relabelled together, a tenant that serves both one without a version and one with `version="default"` would make the whole rule fail for every tenant.
 
 The kubelet's metrics carry only `namespace`, so both sides take the tenant from it. With `op` `<`/`<=` the aggregation is `min`: under one threshold `max > t` means "some instance is > t" and `min < t` means "some instance is < t".
 
