@@ -15,13 +15,19 @@ import (
 func TestStateRecords_UnknownKeyIsNeverSilent(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
-	for _, key := range []string{
-		statestore.KeyGroups, statestore.KeyViews, statestore.KeyFederationPolicy, statestore.KeyAccountRegistry,
-		statestore.LogVisibilityKey("t-a"), statestore.SubsetKey("t-a"),
+	const typo = "grops: {}\n"
+	for key, record := range map[string]string{
+		statestore.KeyGroups:           typo,
+		statestore.KeyViews:            typo,
+		statestore.KeyFederationPolicy: typo,
+		statestore.KeyAccountRegistry:  typo,
+		statestore.SubsetKey("t-a"):    typo,
+		// Refuses a record without `fields`, which is not the case tested.
+		statestore.LogVisibilityKey("t-a"): "fields: null\n" + typo,
 	} {
 		var logged bytes.Buffer
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
-		_, ok, err := parseStateRecord(key, []byte("grops: {}\n"))
+		_, ok, err := parseStateRecord(key, []byte(record))
 		if !ok {
 			t.Fatalf("%s is not a state record", key)
 		}
