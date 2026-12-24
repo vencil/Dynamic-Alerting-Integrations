@@ -147,8 +147,8 @@ RECOMMENDED_ACTIONS = {
     },
     # Containers no memory alert covers (#5137): a configuration notice, not a fault
     "MemoryLimitMissing": {
-        "zh": "替列出的容器設定 resources.limits.memory，記憶體告警就會涵蓋它們；不想收這則提醒就把 _state_unset_thresholds 設為 disable",
-        "en": "Set resources.limits.memory on the listed containers and the memory alerts cover them; set _state_unset_thresholds to disable if the notice is not wanted",
+        "zh": "替列出的容器設定 resources.limits.memory，記憶體告警就會涵蓋它們；不想收這則提醒就把 _state_unset_thresholds 設為 disable，ThresholdNotConfigured 的提醒會一併停掉",
+        "en": "Set resources.limits.memory on the listed containers and the memory alerts cover them; set _state_unset_thresholds to disable if the notice is not wanted, which also ends the ThresholdNotConfigured notices",
     },
     # RabbitMQ resource alarms (#3973): publishers are blocked
     "MemoryAlarm": {

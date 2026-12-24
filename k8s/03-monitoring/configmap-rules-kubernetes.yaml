@@ -668,11 +668,11 @@ data:
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: {{ $value }} running container(s) without a memory limit,\
-    \ so PodContainerHighMemory cannot fire for them'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ {{ $labels.tenant }}: {{ $value }} running container(s) without a memory limit\
+    \ — PodContainerHighMemory cannot fire for them'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：{{ $value }} 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響'\n      runbook_url:\
+    \ }}：{{ $value }} 個運行中的容器沒設記憶體上限 — PodContainerHighMemory 對它們不會響'\n      runbook_url:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
     \ '{{ $value }} running container(s) of {{ $labels.tenant }} have no memory limit\

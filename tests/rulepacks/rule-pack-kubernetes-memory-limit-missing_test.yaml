@@ -218,8 +218,8 @@ tests:
             exp_annotations:
               summary: "3 running container(s) of db-on have no memory limit — no memory-usage alert covers them"
               summary_zh: "db-on 有 3 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們"
-              platform_summary: "[gold] db-on: 3 running container(s) without a memory limit, so PodContainerHighMemory cannot fire for them"
-              platform_summary_zh: "[gold] db-on：3 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響"
+              platform_summary: "[gold] db-on: 3 running container(s) without a memory limit — PodContainerHighMemory cannot fire for them"
+              platform_summary_zh: "[gold] db-on：3 個運行中的容器沒設記憶體上限 — PodContainerHighMemory 對它們不會響"
               description: "Containers without resources.limits.memory (up to 10 names, with counts): db (2) proxy (1). PodContainerHighMemory compares usage with the limit, so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds to disable to end this notice (that also ends the ThresholdNotConfigured notices). A limit set only on the pod (spec.resources) is not seen and is listed here too."
               description_zh: "沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）： db (2) proxy (1)。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把 _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。"
               runbook_url: "http://rb/on"
@@ -255,8 +255,8 @@ tests:
             exp_annotations:
               summary: "1 running container(s) of db-two have no memory limit — no memory-usage alert covers them"
               summary_zh: "db-two 有 1 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們"
-              platform_summary: "[] db-two: 1 running container(s) without a memory limit, so PodContainerHighMemory cannot fire for them"
-              platform_summary_zh: "[] db-two：1 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響"
+              platform_summary: "[] db-two: 1 running container(s) without a memory limit — PodContainerHighMemory cannot fire for them"
+              platform_summary_zh: "[] db-two：1 個運行中的容器沒設記憶體上限 — PodContainerHighMemory 對它們不會響"
               description: "Containers without resources.limits.memory (up to 10 names, with counts): db (1). PodContainerHighMemory compares usage with the limit, so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds to disable to end this notice (that also ends the ThresholdNotConfigured notices). A limit set only on the pod (spec.resources) is not seen and is listed here too."
               description_zh: "沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）： db (1)。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把 _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。"
               runbook_url: ""
@@ -271,8 +271,8 @@ tests:
             exp_annotations:
               summary: "3 running container(s) of db-two have no memory limit — no memory-usage alert covers them"
               summary_zh: "db-two 有 3 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們"
-              platform_summary: "[] db-two: 3 running container(s) without a memory limit, so PodContainerHighMemory cannot fire for them"
-              platform_summary_zh: "[] db-two：3 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響"
+              platform_summary: "[] db-two: 3 running container(s) without a memory limit — PodContainerHighMemory cannot fire for them"
+              platform_summary_zh: "[] db-two：3 個運行中的容器沒設記憶體上限 — PodContainerHighMemory 對它們不會響"
               description: "Containers without resources.limits.memory (up to 10 names, with counts): web (2) cache (1). PodContainerHighMemory compares usage with the limit, so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds to disable to end this notice (that also ends the ThresholdNotConfigured notices). A limit set only on the pod (spec.resources) is not seen and is listed here too."
               description_zh: "沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）： web (2) cache (1)。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把 _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。"
               runbook_url: ""

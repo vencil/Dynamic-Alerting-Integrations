@@ -119,7 +119,9 @@ groups:
       #     never hides a row.
       #   * `max` folds two kube-state-metrics replicas.
       # Not seen: a limit set only on the pod (`spec.resources`), which neither
-      # metric reports. Such a container counts as having no limit.
+      # metric reports. Such a container counts as having no limit. So does every
+      # container when kube-state-metrics is configured (metric allow/deny list) not
+      # to send these two metrics.
       - record: namespace_pod:container_resource_limit:max
         expr: |
           max by(namespace, pod, container, resource, da_cluster) (
@@ -1749,8 +1751,8 @@ groups:
         annotations:
           summary: "{{ $value }} running container(s) of {{ $labels.tenant }} have no memory limit — no memory-usage alert covers them"
           summary_zh: "{{ $labels.tenant }} 有 {{ $value }} 個運行中的容器沒設記憶體上限 — 沒有記憶體用量告警涵蓋它們"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: {{ $value }} running container(s) without a memory limit, so PodContainerHighMemory cannot fire for them"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：{{ $value }} 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: {{ $value }} running container(s) without a memory limit — PodContainerHighMemory cannot fire for them"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：{{ $value }} 個運行中的容器沒設記憶體上限 — PodContainerHighMemory 對它們不會響"
           description: "Containers without resources.limits.memory (up to 10 names, with counts):{{ range query (printf `sort_desc(topk(10, tenant:containers_without_memory_limit:count{tenant=%q, da_cluster=%q}))` $labels.tenant $labels.da_cluster) }} {{ .Labels.container }} ({{ .Value }}){{ end }}. PodContainerHighMemory compares usage with the limit, so it never fires for them. Set a memory limit to arm it, or set _state_unset_thresholds to disable to end this notice (that also ends the ThresholdNotConfigured notices). A limit set only on the pod (spec.resources) is not seen and is listed here too."
           description_zh: "沒設 resources.limits.memory 的容器（最多列 10 個名稱，附數量）：{{ range query (printf `sort_desc(topk(10, tenant:containers_without_memory_limit:count{tenant=%q, da_cluster=%q}))` $labels.tenant $labels.da_cluster) }} {{ .Labels.container }} ({{ .Value }}){{ end }}。PodContainerHighMemory 比的是用量佔上限的百分比，所以對它們永遠不會響。設定記憶體上限就會啟用；不想收這則提醒，把 _state_unset_thresholds 設為 disable（ThresholdNotConfigured 的提醒會一併停掉）。只在 Pod 層級（spec.resources）設的上限看不到，也會列在這裡。"
 

@@ -328,7 +328,7 @@ lang: zh
 | ContainerImagePullFailure | warning | 30s | 靜音 | [tier] {{ $labels.tenant }}: 映像檔案拉取失敗  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_waiting_reason:count |
 | VersionAwareThresholdInert | warning | 10m | 照常觸發 | kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_threshold |
 | ContainerMetricsMissing | warning | 1m | 靜音 | [tier] {{ $labels.tenant }}：{{ $value }} 個運行中的容器已 5 分鐘沒有 cAdvisor 樣本  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:containers_without_metrics:count |
-| ContainerMemoryLimitMissing | info | 30m | 靜音 | [tier] {{ $labels.tenant }}：{{ $value }} 個運行中的容器沒設記憶體上限，PodContainerHighMemory 對它們不會響 | 替列出的容器設定 resources.limits.memory，記憶體告警就會涵蓋它們；不想收這則提醒就把 _state_unset_thresholds 設為 disable | tenant:containers_without_memory_limit:count |
+| ContainerMemoryLimitMissing | info | 30m | 靜音 | [tier] {{ $labels.tenant }}：{{ $value }} 個運行中的容器沒設記憶體上限  | 替列出的容器設定 resources.limits.memory，記憶體告警就會涵蓋它們；不想收這則提醒就把 _state_unset_thresholds 設為 disable，ThresholdNotConfigured 的提醒會一併停掉 | tenant:containers_without_memory_limit:count |
 | PodStateMetricsMissing | warning | 5m | 靜音 | [tier] {{ $labels.tenant }}：{{ $value }} 個容器在跑，但 kube-state-metrics 沒有這個租戶的任何 Pod  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:container_metrics:count |
 | CustomRecipeDiskInert | warning | 15m | 靜音 | [SRE] 租戶 {{ $labels.tenant }} disk recipe inert  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kube_pods_running:count |
 | NodeNotReady | warning | 3m | 靜音 | [tier] {{ $labels.tenant }}: 節點 {{ $labels.node }} NotReady  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:node_not_ready:core |
