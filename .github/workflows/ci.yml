@@ -558,7 +558,7 @@ jobs:
       # #3833: the runtime half of check_exporter_queries.py — oracle.yaml runs
       # against Oracle Database Free as a least-privilege monitor user and fails when
       # a query fails or a derived name is not served. Version (package and image):
-      # requirements/ci-constraints.txt. DB2 has its own job (exporter-queries-db2).
+      # requirements/ci-constraints.txt. The exporter-queries job runs it as well.
       - name: Install query-exporter (the version the runtime check derives names with)
         run: pip install query-exporter -c requirements/ci-constraints.txt
 
@@ -576,20 +576,22 @@ jobs:
       - name: "Oracle queries run against a real Oracle and serve the derived names (HARD gate — #3833)"
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh oracle
 
-  exporter-queries-db2:
-    # #3833: the same runtime check for rule-packs/exporters/db2.yaml against Db2
-    # Community Edition — its own job (privileged container, ~4 min setup) so the
-    # required Lint Rule Packs path stays short.
+  exporter-queries:
+    # #3833: the runtime half of check_exporter_queries.py — each
+    # rule-packs/exporters/<pack>.yaml runs against its real database as a
+    # least-privilege monitor user, and fails when a query fails or a derived name
+    # is not served. One job, packs in sequence.
     # tests/ops/test_exporter_queries_runtime_wiring.py: every registry pack with a
     # `queries:` file is run by a CI step. The required check is reported by
-    # exporter-queries-db2-gate (a skipped job reads as success, #4917).
-    name: Exporter Queries Runtime (DB2) — run
+    # exporter-queries-gate (a skipped job reads as success, #4917).
+    name: Exporter Queries Runtime — run
     needs: [image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
-    # ~4 min database setup, ~2 min queries, a ~4 GB image.
+    # DB2 (a ~4 GB image, its database setup) takes most of it; a database that
+    # never becomes ready is reported by name after 15 min.
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -617,6 +619,11 @@ jobs:
       # The comparison reads the rule pack the way Prometheus does (da-read).
       - name: "DB2 queries run against a real DB2 and serve the derived names (HARD gate — #3833)"
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh db2
+
+      # ⛔ One command, nothing around it, as above. Lint Rule Packs runs it too
+      # until this job's check is required in branch protection (#5142).
+      - name: "Oracle queries run against a real Oracle and serve the derived names (HARD gate — #3833)"
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh oracle
 
   exporter-capture:
     # #3833: a registry pack's `exporters:` (rule-packs/threshold-registry.yaml)
@@ -1063,25 +1070,25 @@ jobs:
           echo "::error::lint-rule-packs did not succeed (result=$RUN_RESULT)"
           exit 1
 
-  exporter-queries-db2-gate:
+  exporter-queries-gate:
     # Reports the required check (#4917): a skipped `needs:` job would read as
     # success; only success passes.
-    name: Exporter Queries Runtime (DB2)
+    name: Exporter Queries Runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions: {}
-    needs: [exporter-queries-db2]
+    needs: [exporter-queries]
     if: always()
     steps:
-      - name: Verify exporter-queries-db2 succeeded
+      - name: Verify exporter-queries succeeded
         env:
-          RUN_RESULT: ${{ needs.exporter-queries-db2.result }}
+          RUN_RESULT: ${{ needs.exporter-queries.result }}
         run: |
-          echo "exporter-queries-db2: $RUN_RESULT"
+          echo "exporter-queries: $RUN_RESULT"
           if [ "$RUN_RESULT" = "success" ]; then
             exit 0
           fi
-          echo "::error::exporter-queries-db2 did not succeed (result=$RUN_RESULT)"
+          echo "::error::exporter-queries did not succeed (result=$RUN_RESULT)"
           exit 1
 
   federation-e2e-gate:
