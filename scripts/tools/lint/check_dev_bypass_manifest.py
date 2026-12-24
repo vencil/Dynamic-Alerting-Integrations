@@ -21,7 +21,7 @@ Scope:   every file under helm/ and k8s/ except README.md. A chart renders more 
 Forbid:  TA_DEV_BYPASS_AUTH | --dev-bypass-auth | dev-bypass-auth: (case-insensitive)
 
 Usage:   python3 scripts/tools/lint/check_dev_bypass_manifest.py [--ci]
-Exit:    0 clean | 1 findings (with --ci)
+Exit:    0 clean | 1 findings (with --ci) | 2 a file could not be read
 
 Lint class: (b) negative pattern (docs/internal/lint-policy.md). #448 / ADR-303.
 A Vibe wrapper — no kube-linter/trivy rule exists for a project-specific
