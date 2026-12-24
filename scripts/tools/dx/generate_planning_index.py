@@ -214,6 +214,12 @@ def _entry_from_meta(
     if status not in STATUSES:
         # Spec says status must be in the enum; skip otherwise rather than fail loudly.
         return None
+    if isinstance(meta.get("pr_ref"), (list, dict)):
+        # check_planning_status_sync compares it with one PR number, which a
+        # list never equals (#5126).
+        raise PlanningParseError(
+            f"{source_path}: {entry_id}: pr_ref must be one PR number (the PR that finished the "
+            f"item), got {meta['pr_ref']!r}")
     title = _coerce_str(meta.get("title")) or fallback_title or entry_id
     return PlanningEntry(
         id=entry_id,
@@ -474,7 +480,11 @@ def main() -> int:
     )
     args = ap.parse_args()
 
-    entries = discover_all(args.repo_root)
+    try:
+        entries = discover_all(args.repo_root)
+    except PlanningParseError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     body = render_index(entries)
     from _lib_io import check_repo_artifact  # noqa: E402  (#3107 v2: before the read)
     check_repo_artifact(args.target, flag="--target")

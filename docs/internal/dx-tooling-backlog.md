@@ -190,7 +190,7 @@ supersedes: [TRK-3180]
 target_version: v3.0.0
 created_at: 2026-11-03
 updated_at: 2026-11-12
-pr_ref: [3552, 3575, 3582]
+pr_ref: 3582
 ```
 
 **來源**：[#3541](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3541)。nightly race 原本一個 module 一個 4 核 runner，所有 package 互搶核心，wall-clock 被擠壓灌水：11-02 那晚 tenant-api `internal/handler` 跑到 1718 s（`-timeout` 為 1800 s），threshold-exporter `cmd/da-guard` 1331 s。

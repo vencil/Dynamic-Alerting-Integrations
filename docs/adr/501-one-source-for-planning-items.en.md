@@ -139,7 +139,7 @@ The check reads the `Resolves`, `Closes`, `Fixes` and `Fix` trailers of every co
 | The item's `status` is `done` | `status-not-done` |
 | The item's `pr_ref` is the current PR number | `pr-ref-missing`, `pr-ref-mismatch` |
 
-It runs in `commitlint.yaml` and **only warns; it does not block the merge**: a finding adds a warning annotation to the PR's checks page, and the exit code is 0. The reason is that frontmatter falling behind costs little: whether a `TRK-<issue number>` item is finished can be seen from whether its issue is open. When a commit message needs a trailer is governed by [`dev-rules.md`](../internal/dev-rules.md) §P1.
+It runs in `commitlint.yaml` and **only warns; it does not block the merge**: a finding adds a warning annotation to the PR's checks page, and the exit code is 0. The exception is an item whose `pr_ref` is a list or a mapping: the check cannot run, exits 2 and fails. The reason is that frontmatter falling behind costs little: whether a `TRK-<issue number>` item is finished can be seen from whether its issue is open. When a commit message needs a trailer is governed by [`dev-rules.md`](../internal/dev-rules.md) §P1.
 
 You can run `check_planning_status_sync.py` directly on your machine (the base defaults to `origin/main`). It checks `pr_ref` only with `--pr-number`; with `--strict` it exits 1 when there are findings.
 
@@ -165,8 +165,8 @@ One index shows every tracked item, with no need to go through each source. The 
 
 - A PR that resolves an item without changing its frontmatter to `done` can be merged, so the status in the index may lag behind the issue.
 - Three-digit TRKs are not issue numbers, so the number does not lead to an issue to compare against. When their status goes stale, it is noticed only if a commit carries a trailer.
-- An item with an invalid field value or YAML that does not parse is skipped silently. When a commit declares it resolved, the report is `missing-entry`; it does not point at the bad field.
-- A `pr_ref` written as a list of two or more numbers never equals the PR number, so it is reported as `pr-ref-mismatch`.
+- Apart from a `pr_ref` written as a list or a mapping, an item with an invalid field value or YAML that does not parse is skipped silently. When a commit declares it resolved, the report is `missing-entry`; it does not point at the bad field.
+- `pr_ref` holds one number. An item finished by several PRs names the last one; a list or a mapping is refused by the index generator and the sync check, which name the item.
 - Only commit trailers count; a "Resolves …" in the PR title or description is not checked.
 
 ## Alternatives considered

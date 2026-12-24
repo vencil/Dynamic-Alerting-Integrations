@@ -179,6 +179,18 @@ class TestSectionYamlDiscovery:
         assert entries[0].source_line > 0
         assert entries[1].source_line > entries[0].source_line
 
+    def test_a_pr_ref_list_is_refused(self, tmp_path, monkeypatch, capsys):
+        """#5126：清單與單一 PR 號碼永遠比不中，拒收並指出是哪一項。"""
+        p = tmp_path / "docs" / "backlog.md"
+        p.parent.mkdir(parents=True)
+        p.write_text("## TRK-402: Item\n\n```yaml\nid: TRK-402\ntracking_kind: dx\n"
+                     "status: done\npr_ref: [471, 472]\n```\n", encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["generate_planning_index.py", "--check",
+                                          "--repo-root", str(tmp_path)])
+        assert gpi.main() == 2
+        err = capsys.readouterr().err
+        assert "docs/backlog.md: TRK-402: pr_ref must be one PR number" in err
+
     def test_section_yaml_without_tracking_kind_skipped(self, tmp_path):
         p = tmp_path / "docs" / "backlog.md"
         p.parent.mkdir(parents=True)

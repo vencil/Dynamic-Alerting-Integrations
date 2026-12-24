@@ -145,7 +145,6 @@ lang: zh
 
 | 工具 | 用途 |
 |------|------|
-| `check_account_registry_monotonic.py` | guard _account_registry.yaml's |
 | `check_ad_hoc_git_scripts.py` | Ad-hoc Windows shell script guard (L1 pre-commit hook). |
 | `check_admin_config_schema.py` | validate tenant-api admin meta-config YAML against JSON Schemas. |
 | `check_adr_section_refs.py` | an ADR section reference must name a section that exists. |

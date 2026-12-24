@@ -94,7 +94,7 @@ lang: zh
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
 | `TRK-011` | dx | TRK-011: Fake-Clock 注入（根因修復 Go 時間相依測試） | exporter | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-3541` | tech-debt | TRK-3541: nightly race 依上一晚各 package 耗時分片 | ci | #3552, 3575, 3582 | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
+| `TRK-3541` | tech-debt | TRK-3541: nightly race 依上一晚各 package 耗時分片 | ci | #3582 | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 
 ### superseded (1)
 
