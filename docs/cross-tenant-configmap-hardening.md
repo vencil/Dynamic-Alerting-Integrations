@@ -223,7 +223,8 @@ audit policy 定義「記什麼」，**「送到哪」是平台相依**的，且
 - **網路面**：[#962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/962) header-trust netpol 收斂了跨 pod 的偽造 identity 路徑（L4 network plane），與本文的 RBAC plane 互補。
 - **撤銷儲存**：[#924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/924) 讓 federation token 撤銷儲存 tamper-evident（append-only + hashed）。
 - **workload-ref**：[#925](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/925)（defer-with-trigger）的重導向向量，本文 §2.1 第三條先以 RBAC 收斂 patch 權限作為便宜的第一道。
-- **重量級預防（deferred）**：VAP / OPA / Kyverno 的 admission-time 阻擋、與 GitOps self-heal，仍循 [#903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/903) 的 activation triggers；本文兩層（RBAC 收斂 + off-cluster 稽核）是**趕在那些 trigger 前先落地的便宜基線**，且 Part A 是其餘一切預防所依賴的地基。
+- **平台抓取標籤**：租戶若能替自己的 Service 貼上 `dynamic-alerting.io/scrape: platform`，不必碰 ConfigMap 就能影響別的租戶。選用的准入政策 `k8s/admission/platform-scrape-label.yaml` 擋這條路，套用步驟見 [BYO Prometheus 整合指南](integration/byo-prometheus-integration.md)步驟 2；它同樣靠 §2.1 第二條才守得住。
+- **重量級預防（deferred）**：跨租戶 ConfigMap 寫入的 admission-time 阻擋（VAP / OPA / Kyverno）、與 GitOps self-heal，仍循 [#903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/903) 的 activation triggers；本文兩層（RBAC 收斂 + off-cluster 稽核）是**趕在那些 trigger 前先落地的便宜基線**，且 Part A 是其餘一切預防所依賴的地基。
 - **Runtime enforcement（互補、非本文範圍）**：§2.1 第四條的 exec / SA-hijack 等 runtime 旁路，RBAC 只收窄立足點；要偵測／阻斷「已在 pod 內」的行為需 runtime security（Falco / Tetragon）。與本文 RBAC + off-cluster 稽核互補，屬 [#903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/903) 走向 VAP/OPA + runtime 的後續層。
 
 ## 6. 相關文件 + issue

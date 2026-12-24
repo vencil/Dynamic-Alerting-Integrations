@@ -157,8 +157,9 @@ data:
       # `threshold-exporter` would feed `user_threshold` series and satisfy
       # `up{job="threshold-exporter"}` checks. That is safe only while just
       # platform operators can create Services carrying this label. Where
-      # tenants get Service-create rights, enforce it (an admission policy on
-      # the label, or RBAC) or narrow this job's namespaces. (#1425)
+      # tenants can create or change Services, apply the admission policy in
+      # k8s/admission/platform-scrape-label.yaml (#5140), or narrow this job's
+      # namespaces. (#1425)
       # Every POD behind the Service is a target (#3483): `role: endpointslice`,
       # not `role: service`. The service role scrapes the Service address, so
       # each scrape lands on whichever replica the VIP picks — a dead replica is

@@ -1,0 +1,68 @@
+# Optional: only a platform namespace may hold a Service labelled
+# `dynamic-alerting.io/scrape: platform` (#5140).
+#
+# Prometheus' `platform-components` job keeps that label in EVERY namespace and
+# believes the `tenant` its targets write. A tenant that can put it on a Service
+# of its own can therefore serve thresholds and maintenance windows for any
+# other tenant. Apply this where someone other than the platform operators can
+# create or change Services. Not needed where Prometheus runs on the charts'
+# ServiceMonitors only.
+#
+# Needs Kubernetes 1.30 (ValidatingAdmissionPolicy v1). Steps, in this order —
+# the policy refuses a platform chart's own install or upgrade in a namespace
+# that lacks the label:
+# docs/integration/byo-prometheus-integration.md, step 2.
+#
+# ⚠️ Holds only while tenants cannot create or label Namespaces, nor write
+# these two objects.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: dynamic-alerting-platform-scrape-label
+  labels:
+    app.kubernetes.io/part-of: dynamic-alerting
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        # The status subresource changes labels too.
+        resources: ["services", "services/status"]
+  matchConditions:
+    # A pattern, not the key: Prometheus reads every character of a label key
+    # outside [a-zA-Z0-9_] as `_`, so `dynamic_alerting_io_scrape` is the same
+    # label to the scrape job.
+    - name: carries-the-platform-scrape-label
+      expression: >-
+        has(object.metadata.labels) && object.metadata.labels.exists(k,
+        k.matches('^dynamic[^a-zA-Z0-9]alerting[^a-zA-Z0-9]io[^a-zA-Z0-9]scrape$') &&
+        object.metadata.labels[k] == 'platform')
+    # Removing a finalizer is an UPDATE: without this, one labelled before the
+    # policy could not be deleted. Only one that already had the label: a
+    # Service held by its finalizer is still scraped.
+    - name: not-deleting-one-that-had-it
+      expression: >-
+        !(has(object.metadata.deletionTimestamp) && oldObject != null &&
+        has(oldObject.metadata.labels) && oldObject.metadata.labels.exists(k,
+        k.matches('^dynamic[^a-zA-Z0-9]alerting[^a-zA-Z0-9]io[^a-zA-Z0-9]scrape$') &&
+        oldObject.metadata.labels[k] == 'platform'))
+  validations:
+    - expression: >-
+        has(namespaceObject.metadata.labels) &&
+        'dynamic-alerting.io/platform' in namespaceObject.metadata.labels &&
+        namespaceObject.metadata.labels['dynamic-alerting.io/platform'] == 'true'
+      messageExpression: >-
+        "namespace " + object.metadata.namespace + " is not labelled dynamic-alerting.io/platform=true: only a platform namespace may hold a Service labelled dynamic-alerting.io/scrape=platform"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: dynamic-alerting-platform-scrape-label
+  labels:
+    app.kubernetes.io/part-of: dynamic-alerting
+spec:
+  policyName: dynamic-alerting-platform-scrape-label
+  validationActions: ["Deny"]

@@ -32,6 +32,7 @@ metadata:
   labels:
     purpose: logging
     app.kubernetes.io/part-of: dynamic-alerting
+    dynamic-alerting.io/platform: "true"  # may hold platform Services (k8s/admission/)
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/enforce-version: v1.37
     pod-security.kubernetes.io/warn: privileged
