@@ -26,6 +26,8 @@ import { fulfillApi } from './fixtures/tenant-api';
 const TENANT = 'db-a';
 const METRIC = 'rabbitmq_queue_messages_ready';
 
+const YAML_PLACEHOLDER = 'Fill the required fields to generate the YAML here.';
+
 const EXPECTED_YAML = `# add under your conf.d tenant file
 tenants:
   ${TENANT}:
@@ -88,7 +90,7 @@ test.describe('Custom Alert Recipe Builder @critical', () => {
     await expect(page.getByTestId('field-metric-ghost')).toBeVisible();
 
     const yaml = page.getByTestId('yaml-output').locator('pre');
-    await expect(yaml).toHaveText('Fill the required fields to generate the YAML here.');
+    await expect(yaml).toHaveText(YAML_PLACEHOLDER);
     await expect(page.getByTestId('wouldfire-run')).toBeDisabled();
 
     await fillQueueBacklog(page);
@@ -97,12 +99,13 @@ test.describe('Custom Alert Recipe Builder @critical', () => {
     await expect.poll(() => yaml.textContent()).toBe(EXPECTED_YAML);
     await expect(page.getByTestId('summary')).toContainText(`${METRIC} >= 500`);
     await expect(page.locator(`datalist option[value="${METRIC}"]`)).toBeAttached();
-    // …and one it knows does not.
-    await expect(page.getByTestId('field-metric-ghost')).toHaveCount(0);
     // Suggestions and the check on leaving the field both narrow by name:
     // without `q` the server's cap on the answer would hide the metric.
     await expect.poll(() => discovery.filter((q) => q === METRIC).length).toBe(2);
     expect(discovery.filter((q) => !q)).toEqual([]);
+    // …and one it knows does not, once the check has answered.
+    await expect(page.getByText('Validating...')).toHaveCount(0);
+    await expect(page.getByTestId('field-metric-ghost')).toHaveCount(0);
 
     await page.getByTestId('wouldfire-value').fill('600');
     await page.getByTestId('wouldfire-run').click();
@@ -134,7 +137,7 @@ test.describe('Custom Alert Recipe Builder @critical', () => {
 
     await page.getByTestId('field-metric').fill('not a metric');
     await expect(page.getByTestId('field-metric-badformat')).toBeVisible();
-    await expect(yaml).not.toContainText('tenants:');
+    await expect(yaml).toHaveText(YAML_PLACEHOLDER);
     // No tenant-api behind this page (the static server answers 404), which
     // leaving the field tells the user; axe then sees both messages.
     await page.getByTestId('field-metric').blur();
