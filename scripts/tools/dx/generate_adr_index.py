@@ -587,7 +587,7 @@ def render_target(current: str, entries: List[AdrEntry], target: Path, prefix: s
     if lang == "mkdocs":
         return render_mkdocs(current, entries, target, sections)
     new = replace_sentinel_block(current, render_table(entries, prefix, lang, topics), target)
-    if target.parent == ADR_DIR or READING_START in current:
+    if target.resolve().parent == ADR_DIR or READING_START in current:
         new = replace_sentinel_block(new, render_reading(entries, prefix, lang, sections or []),
                                      target, (READING_START, READING_END))
     return new

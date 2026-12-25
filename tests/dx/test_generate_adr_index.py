@@ -676,10 +676,12 @@ class TestMkdocsNav:
         en = gai.render_reading(self.ENTRIES, "./", "en", self.SECTIONS)
         assert en.startswith("### 1. First\n\nBecause.\n\n1. [ADR-003 Same Title](./003-x.en.md)\n")
 
-    def test_a_readme_without_the_guide_markers_is_refused(self):
+    @pytest.mark.parametrize("target", [gai.ADR_DIR / "README.md", Path("docs/adr/README.md")])
+    def test_a_readme_without_the_guide_markers_is_refused(self, target, monkeypatch):
+        monkeypatch.chdir(REPO_ROOT)
         text = f"{gai.SENTINEL_START}\n{gai.SENTINEL_END}\n"
         with pytest.raises(ValueError, match="ADR_READING_START"):
-            gai.render_target(text, self.ENTRIES, gai.ADR_DIR / "README.md", "./", "zh",
+            gai.render_target(text, self.ENTRIES, target, "./", "zh",
                               None, self.SECTIONS)
 
     def test_rendering_twice_changes_nothing(self):

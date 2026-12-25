@@ -314,7 +314,10 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
         if merge and rel == topics_lib.TOPICS_FILE.as_posix():
             # ADR-b has its own place in the reading order: ADR-a's line goes
             # instead of becoming a second one of ADR-b.
-            kept_body = topics_lib.drop_reading(body, a)
+            try:
+                kept_body = topics_lib.drop_reading(body, a)
+            except topics_lib.TopicsError as e:
+                raise CallerError(f"without ADR-{a}: {e}") from e
             n_drop, body = int(kept_body != body), kept_body
         if not n_drop and f"ADR-{a}" not in body and not any(n in body for n in name_map):
             continue
@@ -609,7 +612,10 @@ def plan_new(root: Path, topic_id: str, title: str, title_zh: str,
     plan.texts[(ADR_DIR / f"{n}-{slug}.en.md").as_posix()] = _SKELETON["en"].format(**fields)
     text = topics_lib.set_issued(
         (root / topics_lib.TOPICS_FILE).read_text(encoding="utf-8"), topic_id, n)
-    plan.texts[topics_rel], after = topics_lib.insert_reading(text, topic, n)
+    try:
+        plan.texts[topics_rel], after = topics_lib.insert_reading(text, topic, n)
+    except topics_lib.TopicsError as e:
+        raise CallerError(str(e)) from e
     if after:
         plan.notes.append(f"ADR-{n} follows ADR-{after} in the reading order; move its line in "
                           f"{topics_rel} (`reading:`) if it reads better elsewhere, "
