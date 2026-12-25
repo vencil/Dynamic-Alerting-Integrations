@@ -16,7 +16,8 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 
-pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+BASH = shutil.which("bash")
+pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 
 _DIGEST = "sha256:" + "a" * 64
 
@@ -78,7 +79,7 @@ def _setup(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess, Pat
         stub.chmod(0o755)
     base = {k: v for k, v in os.environ.items() if k.lower() != "https_proxy"}
     done = subprocess.run(
-        ["bash", str(REPO / "scripts" / "setup.sh")],
+        [BASH, str(REPO / "scripts" / "setup.sh")],
         env={**base, "PATH": f"{fake}:{os.environ['PATH']}", "HOME": str(tmp_path), "FAKE": str(fake),
              "DIGEST": _DIGEST, "FAKE_CGROUP": "2", "FAKE_CLUSTER": "", "FAKE_SECRET": "",
              "FAKE_DROPS_DIGEST": "", "FAKE_READ_FAILS": "", **env},
