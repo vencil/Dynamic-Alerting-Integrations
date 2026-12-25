@@ -25,7 +25,7 @@ lang: zh
 | push 會被什麼擋 | [§1](#1-pre-push-gates--由-prepush_dispatchsh-執行) |
 | Claude Code 執行工具時的守衛，與它們管不到什麼 | [§2](#2-pretooluse-session-guards--只在-project-root--本-repo-時生效) |
 | commit 時跑哪些 hook | [§3](#3-pre-commit-auto-hooks--commit-時自動) |
-| 哪些檢查要自己手動跑 | [§4](#4-pre-commit-manual-hooks--要手動觸發)、[§4.5](#45-️-ci-only-gates--本地沒有-hook) |
+| 哪些檢查要自己手動跑 | [§4](#4-pre-commit-manual-hooks--要手動觸發)、[§4.5](#45-ci-only-gates--本地沒有-hook) |
 | 哪裡沒有機器守 | [§7](#7-overlap--漏接) |
 
 ## 1. Pre-push gates — 由 `prepush_dispatch.sh` 執行
@@ -100,7 +100,7 @@ commit 時**不會**跑，`make lint-docs` 也不跑；CI 會擋。觸發：`pre
 
 這張表的 hook id 由 `tests/lint/test_precommit_ci_ledger.py` 與設定檔比對。
 
-## 4.5 ⚙️ CI-only gates — 本地沒有 hook
+## 4.5 CI-only gates — 本地沒有 hook
 
 只列最常被誤以為 commit 時會擋的。
 

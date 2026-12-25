@@ -15,7 +15,7 @@ lang: zh
 |---|---|
 | lint 擋下的東西是合法的，要開例外 | [§5](#5-豁免檔-lint-exemptionstoml) |
 | 新增一支 lint | [§2](#2-三類-lint-定義) 分類 → [§3](#3-三類-lint-的-scan-scope-政策) 定範圍 → [§7](#7-新增-lint-的審核-checklist) 逐項檢查 |
-| lint 在 CI 報 diff base 找不到 | [GitHub Actions 淺拷貝陷阱](#️-implementation-gotchagithub-actions-淺拷貝陷阱) |
+| lint 在 CI 報 diff base 找不到 | [GitHub Actions 淺拷貝陷阱](#github-actions-淺拷貝陷阱) |
 | 看不懂代號 lint 掃了什麼 | [代號 lint 的範圍](#代號-lint-的範圍) |
 | 把寫死的顏色或 px 改成 token | [Design-token migration 準則](#design-token-migration-準則) |
 | 每季維護 | [§8](#8-季度治理-cadence) |
@@ -46,7 +46,7 @@ lang: zh
 
 **diff 怎麼算**：用 `_lint_helpers.py` 的 `resolve_diff_base_ref` 與 `get_diff_added_lines`，不要自己呼叫 `git diff`。base 依序取 `LINT_DIFF_BASE`、`origin/$GITHUB_BASE_REF`、`origin/main`，再取它與 HEAD 的 merge base。push 到 main 時 diff 為空，這是預期的。
 
-### ⚠️ Implementation gotcha：GitHub Actions 淺拷貝陷阱
+### GitHub Actions 淺拷貝陷阱
 
 **症狀**：lint 在 CI 結束於 2，說 diff base 找不到或沒有 merge base。
 
