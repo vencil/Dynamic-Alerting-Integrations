@@ -19,7 +19,8 @@ the next one:
 
   otherwise, for every watched workflow, take its NEWEST push run on main
   that has a verdict — the highest `run_number` whose latest attempt is
-  completed with a conclusion other than `cancelled` / `skipped`. It is
+  completed with a conclusion other than `cancelled` / `skipped`, or that was
+  `cancelled` after it had started (next paragraph). It is
   red (any conclusion but `success`), green, or unknown (no run with a
   verdict among the newest 100 — e.g. the workflow has not finished a push
   run yet; that is not "unreadable" — or a re-run that is still going or was
@@ -38,6 +39,17 @@ the next one:
                                              commented as above
                            no issue       -> nothing (exit 0: nothing is
                                              known to be red)
+
+⛔ `cancelled` is two different things (#5163). A push run on main that a later
+merge replaces was still waiting — the watched workflows never cancel a push
+run in progress (#3782, held by a test) — so it has NO jobs, and says nothing
+about main. A run that has jobs did not finish: a job hit its
+`timeout-minutes` (GitHub then concludes the whole run `cancelled`, even when
+another job of it failed), or someone cancelled it by hand. That is red, like
+a failed run: whichever job stopped it, main has no complete verdict. A
+hand-cancelled run is therefore reported too, until the next green run closes
+the issue. A cancelled RE-RUN stays unknown, as above: what jobs a replaced
+re-run lists was not measured.
 
 "Newest" is by `run_number` — the order the pushes arrived in, which on main
 is commit order — never by when a run finished: runs finish out of order, and
@@ -62,7 +74,7 @@ creator and each hit is checked again here.
 
 The report names a RANGE, never "the first bad commit": `<sha of the newest
 earlier push run of the same workflow that concluded success>..<sha of the
-red run>`. A run replaced by the next merge is `cancelled`, so the breaking
+red run>`. A run replaced by a later merge never ran, so the breaking
 commit can be anywhere in that range. When the start cannot be found the
 report says so instead of guessing one.
 
@@ -135,7 +147,8 @@ TRACKER_LOGIN = "github-actions[bot]"
 TRACKER_TYPE = "Bot"
 
 BRANCH = "main"
-# Conclusions that say nothing about the tree: the run did not finish its work.
+# Conclusions that say nothing about the tree by themselves. A `cancelled` run
+# still counts when it had started (`had_started`).
 NO_VERDICT = frozenset({"cancelled", "skipped"})
 PAGE = 100
 # Lists are paged until a short page; past this many pages the read is refused
@@ -390,6 +403,19 @@ def is_verdict(run: dict) -> bool:
         and bool(run["conclusion"]) and run["conclusion"] not in NO_VERDICT
 
 
+def had_started(api: Api, run: dict) -> bool:
+    """Whether a finished first attempt has any job. A push run replaced while
+    it waited has none (see the module docstring). ⛔ ApiError propagates:
+    "cannot tell" must not read as "was replaced" — that would fall through to
+    an older green run."""
+    path = f"actions/runs/{run.get('id')}/attempts/1/jobs"
+    answer = api.get(path, per_page=1)
+    jobs = answer.get("jobs") if isinstance(answer, dict) else None
+    if not isinstance(jobs, list):
+        raise ApiError(f"GET {path}: no `jobs` list in the answer")
+    return bool(jobs)
+
+
 def push_runs(api: Api, workflow_file: str) -> list[dict]:
     """The newest push runs of one workflow on main, highest `run_number`
     first — sorted here, not trusted from the listing's own order."""
@@ -437,6 +463,11 @@ def main_state(api: Api, watched: list[Watched]) -> list[Standing]:
                 why = (f"run #{candidate['run_number']} is being re-run or its re-run "
                        "was cancelled; its earlier verdict is not in the listing")
                 break
+            if candidate.get("status") == "completed" \
+                    and candidate.get("conclusion") == "cancelled" \
+                    and had_started(api, candidate):
+                newest = candidate
+                break
         if newest is None:
             state.append(Standing(wf, "unknown", None, tuple(runs), why))
             continue
@@ -469,10 +500,12 @@ def range_start(run: Run, runs: tuple) -> dict | None:
 
 
 def failed_jobs(api: Api, run: Run) -> list[str]:
-    """Lines for the jobs of THIS attempt that failed. The per-attempt
+    """Lines for the jobs of THIS attempt that failed — or, in a run that was
+    itself cancelled, did not finish. The per-attempt
     endpoint, not `runs/{id}/jobs`: that one answers for the latest attempt,
     which a re-run started meanwhile would have replaced."""
     lines, total = [], 0
+    quiet = {None, "success", "neutral"} | (NO_VERDICT - {run.conclusion})
     try:
         for page in range(1, MAX_JOB_PAGES + 1):
             answer = api.get(f"actions/runs/{run.run_id}/attempts/{run.attempt}/jobs",
@@ -485,7 +518,7 @@ def failed_jobs(api: Api, run: Run) -> list[str]:
                         or not isinstance(job.get("conclusion"), (str, type(None))):
                     raise ApiError(f"unrecognised job entry {str(job)[:60]!r}")
                 conclusion = job["conclusion"]
-                if conclusion in (None, "success", "neutral") or conclusion in NO_VERDICT:
+                if conclusion in quiet:
                     continue
                 total += 1
                 if total <= MAX_JOBS_SHOWN:
@@ -556,11 +589,15 @@ def failure_report(api: Api, standing: Standing) -> str:
     lines = [marker("red", wf.file, run),
              f"**{_code(wf.name)}** concluded `{_code(run.conclusion)}` on `{BRANCH}` at "
              f"`{run.sha[:9]}` (run #{run.number}, attempt {run.attempt}): {run.url}", ""]
+    if run.conclusion == "cancelled":
+        lines.append("- It did not finish: usually a job hit its `timeout-minutes`, or "
+                     "someone cancelled the run. (A run replaced by a later merge never "
+                     "starts and is not reported.)")
     if start:
         lines.append(f"- Range: `{start['head_sha'][:9]}..{run.sha[:9]}` — from the newest "
                      f"earlier push run of this workflow that concluded `success` "
                      f"(run #{start['run_number']}) to this run. The breaking commit is "
-                     "somewhere in it; runs replaced by a later merge are `cancelled`, so "
+                     "somewhere in it; runs replaced by a later merge never ran, so "
                      "no single commit can be named.")
     else:
         lines.append(f"- Range: start unknown .. `{run.sha[:9]}` — none of the newest "
