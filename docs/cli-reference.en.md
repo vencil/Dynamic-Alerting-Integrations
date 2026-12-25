@@ -870,7 +870,7 @@ da-tools config-diff --old-dir <path> --new-dir <path> [options]
 
 Both need da-guard (bundled in the image; in a checkout run `make da-guard-build` first, or set `DA_GUARD_BINARY`).
 
-**Report sections**: Not Computed / Not Compared (when a view has no result), Platform Settings, Tenants Added / Removed, Routing Changes, Custom Alert Changes, Tenant Setting Changes, Keys the Exporter Drops, Other Served Changes, and a threshold table (Threshold Changes). Each section lists a change once, followed by the tenants it reaches: the tenant when it is one, otherwise their count and the first 5 names, so a platform default that reaches 1000 tenants takes one line. Values come from the PR's files: outside the threshold table they are printed inside code spans, and in its cells `|` and line breaks are escaped; a receiver's credential fields are reported as changed with both values masked as `<redacted>`; the same value (a string or a number) in any other field (a YAML anchor / alias, or a copy) is masked too, and the report's head says in how many places. The whole value is matched, and a value of 8 characters or more is also masked inside a longer string; a partial copy, or one rewritten (case, URL encoding), is not.
+**Report sections**: Not Computed / Not Compared (when a view has no result), Platform Settings, Tenants Added / Removed, Routing Changes, Custom Alert Changes, Tenant Setting Changes, Keys the Exporter Drops, Other Served Changes, and a threshold table (Threshold Changes). Each section lists a change once, followed by the tenants it reaches: the tenant when it is one, otherwise their count and the first 5 names (the rest as "(+N more)"), so a platform default that reaches 1000 tenants takes one line. Values come from the PR's files: outside the threshold table they are printed inside code spans, and in its cells `|` and line breaks are escaped; a receiver's credential fields are reported as changed with both values masked as `<redacted>`; the same value (a string or a number) in any other field (a YAML anchor / alias, or a copy) is masked too, and the report's head says in how many places. The whole value is matched, and a value of 8 characters or more is also masked inside a longer string; a partial copy, or one rewritten (case, URL encoding), is not.
 
 **Change Classifications** (threshold table)
 
@@ -885,7 +885,7 @@ Both need da-guard (bundled in the image; in a checkout run `make da-guard-build
 
 A threshold key the tenant writes but `/metrics` does not serve (served-values' `unserved`, e.g. its base is in no defaults carrier; a value switched off such as `disable` does not count) is printed in the table with `(not served)` after the value, and its JSON entry carries `not_served` (the sides it is not served on, `"old"` / `"new"`). A side the exporter switches off (served-values' `keys[].reason` `disabled`, however it is spelt, e.g. `OFF`; `disable:critical` on a threshold row is not a switch-off) is printed as `disabled`, and its JSON entry carries `disabled` (a list of sides too); the tool used to read the value itself ([#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)). A key served on one side and written but not served on the other is `added` when it starts being served and `removed` when it stops, even with the same number — that is the change that arms or disarms its alert ([#3022](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3022)).
 
-**Platform settings (top-level keys of `_`-prefixed files)**: the `_`-prefixed files on both sides (at any depth) are compared key by key as `da-guard parse-tree` reads them; a change only to comments, indentation, quoting or key order is no change. Each key whose value changed is listed under "Platform Settings", grouped by what the report can say: Rendered when the renders show differences (see the sections below; which of them come from this key is not told apart). A fully covered key that its renderer reads right where it is written (parse-tree's `rendered_by`) and whose renders show no difference is listed as "no effect" and does not affect the exit code ([#2962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2962)). A partly covered key whose renders show no difference, a key written where its renderer does not read it (such as `defaults` outside a defaults file, or `tenants:` in a `_` file below the root), a key neither render reads (a platform `_custom_alerts` recipe, `max_metrics_per_tenant`, and keys such as `tenant_orgs` and `groups` in tenant-api's files; for these a value that is not a string is compared by its source text), a file that cannot be read, a `_` file no reader reads (compared byte for byte), and a `_policies` / `domain_policies` written where its check does not read it each raise the exit code to at least 1. `_policies` in the root defaults file and `domain_policies` in `_domain_policy.yaml` are listed as a note only (`validate-config` and the generator's `--validate --strict` check them) and do not affect the exit code. parse-tree itself failing, or its output carrying no `rendered_by` (a da-guard older than this tool), exits 2. The rules are [ADR-204](adr/204-config-diff-compares-rendered-output.en.md) §3.
+**Platform settings (top-level keys of `_`-prefixed files)**: the `_`-prefixed files on both sides (at any depth) are compared key by key, and each key whose value changed is listed under "Platform Settings". Which keys' effect can be compared, how the report groups them and which count towards the exit code are under [config-diff platform settings](#config-diff-platform-settings) below.
 
 **The Custom Alert section is not a silencing verdict**: it reads the rows the exporter serves. `threshold` is `<value>:<severity>`, and an `op` / `window` / `for` change shows as a `recipe_id` change; a recipe no longer served is listed as removed, with a note read from served-values' `custom_alerts[]` ([#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)): no entry of that name is a deletion; every entry of that name with `status` `disabled` is marked **DISABLED (alert silenced)**; every one rejected for its threshold (`refused`: `non_finite` / `unparsed`) says so, and da-guard reports it as `value_not_served`; anything else (another field rejected, a da-guard too old to write `custom_alerts`, the tenant gone) still says a deleted, a disabled and a rejected recipe are not told apart.
 
@@ -906,7 +906,7 @@ da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new --json-output
 | Code | Description |
 |------|-------------|
 | `0` | No configuration changes |
-| `1` | Changes detected; or a platform setting to review (see Platform settings above: a changed key whose renders show no difference, one neither render reads, one not read where it is written, or a `_` file that cannot be read; a comment- or formatting-only edit, and `_policies` / `domain_policies` where their check reads them, do not count); or the base side's configuration is broken and does not render (that view is Not Compared, so the PR that fixes it is not blocked) |
+| `1` | Changes detected; or a platform setting to review (which ones count: [config-diff platform settings](#config-diff-platform-settings) below); or the base side's configuration is broken and does not render (that view is Not Compared, so the PR that fixes it is not blocked; see [exit codes when rendering fails](#config-diff-exit-codes-when-rendering-fails) below) |
 | `2` | No result: a PR-side file cannot be read (stderr names the file and the exporter's or generator's own reason), either side's directory cannot be listed or the PR side has no config file (one line, named, no report), da-guard is missing or a tool failed, or bad arguments (for example `--at` that is not RFC3339, a file given as a directory). When a PR-side file cannot be read, da-guard is missing or a tool failed, the report is still printed and says which view was not computed (`da-guard parse-tree` failing is the Platform settings view not computed); an unexpected error in the tool prints one `ERROR:` line on stderr and no report |
 
 > ⚠️ **`1` means "there are changes", not "it failed".** A CI step that calls
@@ -915,6 +915,66 @@ da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new --json-output
 > [GitOps CI integration §2.3 Stage 2: Generate](scenarios/gitops-ci-integration.en.md);
 > the same contract is restated in
 > [GitOps deployment integration](integration/gitops-deployment.en.md).
+
+##### config-diff platform settings
+
+Each top-level key of a `_`-prefixed file (`defaults`, `_routing_defaults` and so on) is called a "carrier". The two sides are compared key by key as `da-guard parse-tree` reads them; a change only to comments, indentation, quoting or key order is no change. Each is then looked up in this table (`RENDERED_CARRIERS` in `scripts/tools/ops/config_diff.py`); why it is split this way is [ADR-204](adr/204-config-diff-compares-rendered-output.en.md) §3.
+
+| Carrier | Plane | Coverage | Why partial |
+|---|---|---|---|
+| `defaults`, `profiles` | exporter values | full | |
+| `tenants` | exporter values, routing | full | |
+| `_routing_enforced`, `routing_profiles` | routing | full | |
+| `optional_overrides`, `dimensions` | exporter values | partial | the list or declaration itself is not served |
+| `state_filters` | exporter values | partial | no renderer reads `reasons` |
+| `_routing_defaults` | routing | partial | its `routes` is not applied |
+
+Each changed carrier is one line (exit code 1 means at least 1; a view with no result still makes it 2):
+
+| Situation | Listed as | Exit code |
+|---|---|---|
+| A plane that covers it shows a difference (see the report's other sections; which of them come from this key is not told apart) | `Rendered` | 1 |
+| Fully covered, written where its reader reads it, no difference rendered: it really has no effect, for example a default every tenant overrides ([#2962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2962)) | `Changed, no effect on the renders that read it` | unaffected |
+| Partly covered, no difference rendered: either it has no effect, or it lies in the part the comparison does not see | `Changed, but the renders show no difference` | 1 |
+| Written where its reader does not read it: such as `defaults` outside a defaults file, or `tenants:` in a `_` file below the root; a `_` file no reader reads (one entry for the file, compared byte for byte) | `Not read where it is written` | 1 |
+| Covered by no plane, including a new key not in the table: a platform `_custom_alerts` recipe, `max_metrics_per_tenant`, and keys such as `tenant_orgs` and `groups` in tenant-api's files (for these a value that is not a string is compared by its source text); a file that cannot be read (one entry for the file) | `Not compared` | 1 |
+| Owned by a CI check and written where that check reads it: `_policies` in the root defaults file (`validate-config` checks it), `domain_policies` in `_domain_policy.yaml` (the generator's `--validate --strict` checks it) | `Checked by CI, not compared` | unaffected |
+
+- Whether a key is read where it is written comes from the `rendered_by` parse-tree outputs for each key (which rendered result a change to it can alter). parse-tree itself failing, or its output lacking the field (a da-guard older than this tool), exits 2.
+- `_policies` written anywhere else is listed as `Not read where it is written`; `domain_policies` written anywhere else makes the route generator refuse the whole tree, so the PR side has no routing result and the exit code is 2, with the reason naming the file.
+
+Example one: add a root `_platform.yaml` holding `defaults: {cpu: 1}` (not a defaults file, so the exporter does not read its `defaults`). Exit code 1; the report lists:
+
+```text
+**:warning: Not read where it is written** (1)
+
+- `_platform.yaml` `defaults` (added)
+  - no render reads this key where it is written
+```
+
+Example two: the same file holding only `tenants: {}` (read here, but an empty block changes no rendered result). Exit code 0; the report lists:
+
+```text
+**Changed, no effect on the renders that read it** (1)
+
+- `_platform.yaml` `tenants` (added)
+  - read here by the renders that show it in full, which show no difference: the change has no effect on them
+```
+
+##### config-diff exit codes when rendering fails
+
+Why it is split this way is [ADR-204](adr/204-config-diff-compares-rendered-output.en.md) §4.
+
+| Situation | Exit code | Report |
+|---|---|---|
+| One plane fails to render on the PR side (whatever the base side does) | 2 | That plane says "not computed"; the other planes are compared as usual |
+| The PR side has no conf.d, or no config file in it | 2 | No report; stderr names `--new-dir` |
+| The base side's configuration is broken | 1 | That plane is listed as "not compared" **as a whole**, with the reason; a part that still renders is not compared either |
+| The base side has no conf.d, or no config file in it (first import) | 1 | The base is taken as empty, and every tenant counts as added |
+| Either side's directory exists but cannot be read (a symlink loop, for example) | 2 | No report; stderr names the path; not taken for a first import |
+| The tool fails (on either side) | 2 | Says "not computed" |
+
+Only three cases count as a broken configuration: served-values exits 3 (a file does not decode or cannot be read); served-values accepts the arguments but exits 2 (for example, one tenant declared in two files); the route generator refuses the tree. Anything else is treated as a tool failure (when in doubt, block): da-guard not found, output not in the expected format, a timeout, a crash.
 
 ---
 

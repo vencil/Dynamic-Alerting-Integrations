@@ -92,7 +92,8 @@ _RFC3339 = re.compile(
 # A "carrier" is one top-level key of a `_`-prefixed file. Both sides are read
 # as `da-guard parse-tree` reads them (ADR-203: Python never parses conf.d
 # YAML itself), and each key whose value differs is listed with what the
-# report can say about it. Values are compared as yaml.v3 reads them (tag and
+# report can say about it (the tables: docs/cli-reference.md, the
+# config-diff section). Values are compared as yaml.v3 reads them (tag and
 # value), so a comment, a re-indent or another quoting of the same string is
 # no change; the report names keys, never values.
 #
