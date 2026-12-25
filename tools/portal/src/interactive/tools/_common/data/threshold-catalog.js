@@ -13,8 +13,8 @@ purpose: |
                      order; `declared: true` marks a key with no platform
                      value (its `value` is a reference, not a default)
 
-  A `<key>_critical` tier is not listed: platform-data does not say which
-  keys have one (rule-packs/threshold-registry.yaml `critical_of` does).
+  A `<key>_critical` tier is not listed: rule-packs.js KEY_TIERS says which
+  keys have one.
   tests/data-catalogs-drift.test.ts compares the keys with platform-data.json,
   online and offline.
 ---

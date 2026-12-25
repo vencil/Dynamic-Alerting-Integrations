@@ -218,6 +218,9 @@ spec:
             # answers 503 PREVIEW_NOT_CONFIGURED.
             {{- include "tenant-api.taEnv" (list "TA_RECIPE_PREVIEW_SOCKET" (include "tenant-api.recipePreviewSocketPath" .) "tenant-api.recipePreviewSocketPath") | nindent 12 }}
             {{- end }}
+            {{- with .Values.tenantApi.prometheusUrl }}
+            {{- include "tenant-api.taEnv" (list "TA_FEDERATION_PROMETHEUS_URL" . "tenantApi.prometheusUrl") | nindent 12 }}
+            {{- end }}
             {{- if .Values.federation.enabled }}
             {{- $keyFile := .Values.federation.signingKey.secretKey }}
             {{- include "tenant-api.taEnv" (list "TA_FEDERATION_KEY" (ternary "" (printf "/etc/federation/%s" (toString $keyFile)) (empty $keyFile)) "federation.signingKey.secretKey") | nindent 12 }}

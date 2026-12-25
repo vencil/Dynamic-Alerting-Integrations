@@ -7,8 +7,8 @@ package fedpolicy
 // A version threshold (`container_cpu{version="v2"}: "60"`) only bites when
 // the tenant's pods carry `app.kubernetes.io/version` AND kube-state-metrics
 // exports that pod label (`--metric-labels-allowlist`). A pod without the
-// label falls back to the `default` threshold; with no allowlist at all the
-// container CPU / memory alerts do not fire for anyone. The platform sees the
+// label falls back to the `default` threshold; with no allowlist at all every
+// pod does, so no version threshold takes effect. The platform sees the
 // allowlist case through the VersionAwareThresholdInert sentinel; a tenant
 // sees nothing. This probe answers it per tenant, plus the two
 // reconciliation sets of the v2.9.0 plan: versions with a threshold but no

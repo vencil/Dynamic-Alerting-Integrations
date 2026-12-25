@@ -162,7 +162,14 @@
       }
     },
     "tenantApi": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "prometheusUrl": {
+          "description": "Base URL of the Prometheus tenant-api asks (TA_FEDERATION_PROMETHEUS_URL). \"\" = none: /versions and /metrics answer 503.",
+          "type": "string",
+          "pattern": "^(https?://[^/@\\s]+(/[^@\\s]*)?)?$"
+        }
+      }
     },
     "confDir": {
       "type": "object",

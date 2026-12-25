@@ -44,7 +44,7 @@ tenants:
 ⚠️ **「預設閾值」不等於「全部閾值」；而「設得動」也不等於「告警活了」。** 平台給值的 key 只有少數，由讀取端內建（根層 `_defaults.yaml` 不必另寫這些值）。其餘 key 分**兩類**，都不需要平台 operator 先動手：
 
 - **平台不給值的 key**（目前 44 個）— 讀取端的內建層以 off 宣告它們：你直接在自己的 `conf.d/<tenant>.yaml` 填值就生效，根層 `_defaults.yaml` 不必寫進 `defaults:` 或列在 `optional_overrides:`（[#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)）。但平台刻意不給它們預設值，所以**你不填就是靜默，預設也不會有任何錯誤訊息**（可以訂閱提醒，見下方的 `<Pack>ThresholdNotConfigured`）——那是設計，不是漏掉的預設：這些閾值（例如 Oracle PGA 佔 `PGA_AGGREGATE_LIMIT` 的比例、DB2 每 5 分鐘的 deadlock 次數、MariaDB 的 `mysql_threads_running`——健康的 running threads 數隨主機 CPU 核數而定，#3778）只有你自己的 baseline 校準得出來，平台替你選一個數字，**兩個方向都可能出錯**——可能對你的正常運作誤警，也可能寬到接不到真的故障。⚠️ 別把它讀成「平台的數字一律偏低」：目前量到的反例都是誤警方向，但沒量到漏抓不代表不會漏抓。平台自家參考庫實際量到反例的 key，會逐條標在該規則包標頭（`rule-packs/rule-pack-<pack>.yaml`）該 key 底下（`⚠ 參考庫實測反例`），沒有標的就是沒測過。
-- **`<base>_critical`**（目前 37 個）— **你今天就設得動**，不必先寫 base：base 由內建層給平台值或 off，只寫 `<base>_critical` 也送出 critical 告警列。透過 Portal / Tenant API 寫入不會被擋，直接推 GitOps 也一樣。
+- **`<base>_critical`**（目前 37 個）— **你今天就設得動**，不必先寫 base：base 由內建層給平台值或 off，只寫 `<base>_critical` 也送出 critical 告警列，但 warning 告警仍然不會響。只有這些鍵有對應的 critical 告警；替平台認得的其他鍵寫 `_critical` 不會被擋，但也**不會響**（哪些鍵有，看 Tenant Manager 的「加上 critical」按鈕，或規則包標頭有沒有列出 `<base>_critical`）。基本鍵已寫成 `"90:critical"` 時不能再寫 `<base>_critical`：兩者是同一個閾值，寫入會被拒收。
 
 第一類你沒填時：沒有閾值 series ⇒ 規則配不到 ⇒ 回空，這是 config-driven join 的機制本身。
 
@@ -60,7 +60,7 @@ tenants:
 
 ### 調整閾值
 
-**用 Tenant Manager**：在租戶卡片按「閾值」。畫面依你宣告的 exporter（`_expected_exporters`）列出每個閾值，並告訴你有幾項保護未啟用。改好按「儲存」，只會動到你改的鍵；平台若用 PR 模式，會開一個 PR，合併後才生效。
+**用 Tenant Manager**：在租戶卡片按「閾值」。畫面依你宣告的 exporter（`_expected_exporters`）列出每個閾值，並告訴你有幾項保護未啟用。還沒寫過的閾值在它的基本鍵旁邊加：「加上 critical」加 critical 閾值；`container_cpu`、`container_memory` 另有「加上版本閾值」，只對某個版本生效（見[版本感知閾值](../scenarios/version-aware-thresholds.md)）。改好按「儲存」，只會動到你改的鍵；平台若用 PR 模式，會開一個 PR，合併後才生效。
 
 **直接改 YAML**：
 
@@ -69,7 +69,7 @@ tenants:
   my-tenant:
     mysql_connection_usage_percent: "70"           # 連線使用率警告閾值（佔 max_connections 的 %，預設 80）
     mysql_connection_usage_percent_critical: "95"  # 連線使用率 critical 閾值（%）
-    container_cpu: "60"           # 容器 CPU 警告閾值（預設 70）
+    container_cpu: "60"           # 容器 CPU 警告閾值（預設 80）
 ```
 
 三態設計（**限有平台預設的 key**）：每個指標可以設定 **自訂值**、**省略**（用預設）、或 `"disable"`（停用）。
@@ -265,7 +265,7 @@ python3 scripts/tools/ops/diagnose.py my-tenant \
 - **`resolved`** — 你這個 tenant **已經有值**的 key（不論值來自平台預設、profile 還是你自己填的）。
 - **`declared`** — 平台**認得但不主張值**、你這邊還沒有值的 key（第一類：根層 `optional_overrides:` 列的，加上內建層以 off 宣告的）。這些**你填了就生效、不填就是靜默**（預設沒有錯誤訊息；要提醒就訂閱 `_state_unset_thresholds`，見上方），所以這一段實質上就是「你目前放棄了哪些保護」的清單。
 
-⚠️ 第二類（`<base>_critical`）你沒填時**兩段都不會出現**：`_critical` 不進宣告清單，所以不在 `declared`；還沒有值，所以不在 `resolved`。這一類不用判：每個 `X_critical` 今天都設得動（`X` 在 `resolved` 或 `declared` 裡）。
+⚠️ 第二類（`<base>_critical`）你沒填時**兩段都不會出現**：`_critical` 不進宣告清單，所以不在 `declared`；還沒有值，所以不在 `resolved`。這一類不用判：有 critical 告警的鍵今天都設得動（見〈30 秒快速配置〉的第二類）。
 
 ### 預覽配置變更影響
 

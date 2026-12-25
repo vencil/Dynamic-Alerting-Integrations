@@ -167,6 +167,23 @@ tenantApi:
   # Read as TA_WRITE_QUEUE_DEPTH (integer). Only the empty-string default skips it.
   writeQueueDepth: ""
 
+  # Base URL of the Prometheus (or VictoriaMetrics) tenant-api asks, e.g.
+  # "http://prometheus.monitoring.svc.cluster.local:9090". Read as
+  # TA_FEDERATION_PROMETHEUS_URL, whose name predates its other uses; it does
+  # not need federation.enabled. Set, it turns on:
+  #   - GET /api/v1/tenants/{id}/versions — whether version thresholds take
+  #     effect, shown in the portal's threshold editor
+  #   - GET /api/v1/tenants/{id}/metrics — metric names in the Recipe Builder
+  #   - with federation.enabled, the check of a new federation whitelist entry
+  #     against the metrics that exist (an edit that used to pass may be refused)
+  # Empty (the default) = the first two answer 503, the check is off. With
+  # networkPolicy.egress.enabled, networkPolicy.egress.prometheusPort must be
+  # this URL's port, and Prometheus's own NetworkPolicy must let tenant-api's
+  # namespace in (k8s/03-monitoring/network-policies.yaml admits `monitoring`
+  # only); until it does, versions answers prometheus_unavailable.
+  # Do not put credentials in the URL: it is a plain env value.
+  prometheusUrl: ""
+
   # HTTP server tuning (issue #144). Every key here is empty by default:
   # an empty key is not passed, and tenant-api uses its own default (the
   # defaults are written once, in the binary; components/tenant-api/README.md

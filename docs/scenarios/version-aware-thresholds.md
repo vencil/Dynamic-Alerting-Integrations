@@ -23,7 +23,7 @@ lang: zh
 
 ## 1. 宣告一個版本專屬閾值（租戶）
 
-在你**平常管理閾值的地方**（da-portal / `PUT /api/v1/tenants/{id}` / GitOps，最終落到 `conf.d/<tenant>.yaml`），用 **dimensional `version` label** 語法新增閾值 key——寫法和既有閾值一樣，只是 key 帶上 `{version="..."}`。下例：v1 維持 80、v2 收緊到 60：
+在你**平常管理閾值的地方**（da-portal 的 Tenant Manager「閾值」視窗按「加上版本閾值」／`PUT /api/v1/tenants/{id}`／GitOps，最終落到 `conf.d/<tenant>.yaml`），用 **dimensional `version` label** 語法新增閾值 key——寫法和既有閾值一樣，只是 key 帶上 `{version="..."}`。下例：v1 維持 80、v2 收緊到 60：
 
 ```yaml
 tenants:
@@ -34,6 +34,7 @@ tenants:
 ```
 
 - 透過 tenant-api 寫入時，無效的 `version`（大寫、regex、空、保留字 `default`），或寫在平台沒宣告 `version` 維度的 metric 上，會在**寫入當下被拒絕並回錯誤**（不是事後才發現）。
+- 不需要時把**你自己寫的**那個鍵移除，不要寫 `disable`：`disable` 關不掉版本閾值的告警，那個版本會改用不分版本的閾值繼續比對。
 - 字元集：`^[a-z0-9][a-z0-9._-]*$`（對齊 `app.kubernetes.io/version` 實務值）。
 - **怎麼知道生效**：v2 pod 超標時，告警會帶上你宣告的 `version="v2"` label，on-call 一眼可辨版本。⚠ 前提是平台已正確設定 KSM（見 §4 與平台搶修段）——否則閾值靜默失效。
 
@@ -59,7 +60,7 @@ cutover 不是你按一個鈕，而是 **emergent**：pod 升到 v2 後，它的
 
 ## 5. 租戶如何自查（版本閾值有沒有生效）
 
-`GET /api/v1/tenants/{id}/versions`（對該租戶有讀取權限即可；需要部署設了 `--federation-prometheus-url`，沒設回 503）回答三件事：你的版本閾值哪些真的送出了、你的 Pod 現在跑哪些版本、版本資料本身在不在。只回版本字串與原因碼，不回時序資料。
+`GET /api/v1/tenants/{id}/versions`（對該租戶有讀取權限即可；需要部署設了 Prometheus 位址——tenant-api chart 的 `tenantApi.prometheusUrl`，即 `--federation-prometheus-url`；沒設回 503；Prometheus 前面有 NetworkPolicy 時也要放行 tenant-api 的 namespace）回答三件事：你的版本閾值哪些真的送出了、你的 Pod 現在跑哪些版本、版本資料本身在不在。只回版本字串與原因碼，不回時序資料。Tenant Manager 的「閾值」視窗在你有版本閾值、或正要新增時，會直接把結果寫在畫面上；沒設位址時它只會說「無法判斷」，版本打錯也不會有提示。
 
 ```json
 {

@@ -10,6 +10,12 @@ purpose: |
   sets a key, `unset` removes the tenant's own line so the inherited value
   is back. tenant-api keeps every other line and comment of the file.
 
+  A key the tenant has not written yet is added beside its base key: the
+  critical tier and, for the keys split by version, one version's threshold
+  (ThresholdAdd.jsx). Nothing is written until it has a value and is saved.
+  GET /tenants/{id}/versions is asked only once a version threshold is on
+  screen or being added.
+
   Before it sends, Save reads the tenant again: when someone else changed
   one of the same keys meanwhile, nothing is sent and the new values are
   shown beside the edits.
@@ -31,7 +37,8 @@ import { holdSignIn } from '../../_common/auth/sign-in.js';
 import { useCapabilities, useConfirm } from '../../_common/shell/shell-context.js';
 import { isPlainMap, parseTenantYaml } from '../../_common/validation/yaml-parser.js';
 import { counterexampleComment, getValueCounterexample } from '../../_common/data/rule-packs.js';
-import { isWritableThreshold, thresholdSections, unprotectedRows } from '../utils/threshold-rows.js';
+import { AddThreshold, VersionStatus } from './ThresholdAdd.jsx';
+import { addedRow, criticalNotAbove, draftProblems, thresholdSections, unprotectedRows } from '../utils/threshold-rows.js';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -55,8 +62,10 @@ function readOnlyReason(detail) {
   return '';
 }
 
+const tenantPath = (tenantId) => `/api/v1/tenants/${encodeURIComponent(tenantId)}`;
+
 async function loadTenant(tenantId) {
-  const path = `/api/v1/tenants/${encodeURIComponent(tenantId)}`;
+  const path = tenantPath(tenantId);
   const [detail, effective] = await Promise.all([apiRequest(path), apiRequest(`${path}/effective`)]);
   const failed = [detail, effective].find((r) => !r.ok);
   if (failed) return { error: failed.message || failed.reason };
@@ -75,11 +84,33 @@ async function loadTenant(tenantId) {
 
 const STATE_LABEL = {
   on: null,
+  added: () => t('新增，還沒儲存', 'New, not saved yet'),
+  critical_only: () => t('只有 critical，warning 告警不會響', 'Critical only: its warning alert never fires'),
+  no_alert: () => t('沒有對應的 critical 告警，寫了也不會響', 'No critical alert reads this key: it never fires'),
+  version_off: () => t('disable 關不掉版本閾值的告警：這個版本改用不分版本的值', 'disable does not stop the alert: this version uses the value for every version'),
   unset: () => t('未啟用', 'Not enabled'),
-  covered: () => t('由下方的鍵設定', 'Set by the keys below'),
+  covered: () => t('只有下方列出的部分有閾值', 'Only what is listed below has a threshold'),
   off: () => t('已關閉', 'Off'),
   scheduled: () => t('依時段設定', 'Set per time window'),
   ignored: () => t('有寫但沒有生效', 'Written but not used'),
+};
+
+/** The STATE_LABEL key for a row: its state, or what that state hides. */
+function labelOf(row) {
+  if (row.added) return 'added';
+  if (row.state === 'covered' && row.coveredBy === 'critical') return 'critical_only';
+  if (row.version && row.state === 'off' && !row.baseOff) return 'version_off';
+  if (row.noAlert && (row.state === 'on' || row.state === 'scheduled')) return 'no_alert';
+  return row.state;
+}
+const WARNING_LABELS = ['unset', 'ignored', 'critical_only', 'no_alert', 'version_off'];
+
+const PROBLEM = {
+  number: () => t('請填數字，或填 disable 關閉。', 'Enter a number, or disable to turn it off.'),
+  disable_version: () => t('版本閾值不能用 disable：不需要就移除它，這個版本會改用不分版本的值。',
+    'A version threshold cannot be disabled: remove it instead, and this version uses the value for every version.'),
+  same_series: () => t('基本鍵寫成「數字:critical」時，不能同時有 _critical 鍵：兩個是同一個閾值，只留一個。',
+    'A base key written as "number:critical" and a _critical key are the same threshold: keep only one of them.'),
 };
 
 const btn = 'px-2 py-1 text-xs rounded-md border border-[color:var(--da-color-surface-border)] disabled:opacity-50';
@@ -98,20 +129,20 @@ function sourceLabel(row) {
   return '';
 }
 
-function ThresholdRow({ row, draft, editable, onEdit }) {
+function ThresholdRow({ row, draft, problem, tooLow, editable, onEdit, onDrop, children }) {
   const changed = draft !== undefined;
   const removing = changed && draft === null;
   const shown = changed ? (draft || '') : row.text;
-  const invalid = changed && !removing && !isWritableThreshold(row.key, draft);
-  const state = STATE_LABEL[row.state];
+  const label = labelOf(row);
+  const state = STATE_LABEL[label];
   const caveat = row.reference === null || row.inherited ? null : counterexampleComment(getValueCounterexample(row.key));
   const canType = editable && !row.structured;
   return (
     <li className="py-2 border-b border-[color:var(--da-color-surface-border)]" data-testid={`threshold-${row.key}`} data-state={row.state}>
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex-1 min-w-0 text-sm font-mono break-all" htmlFor={`th-${row.key}`}>{row.key}</label>
+        <label className="basis-full sm:basis-0 grow min-w-0 text-sm font-mono break-all" htmlFor={`th-${row.key}`}>{row.key}</label>
         {state && (
-          <span className={row.state === 'unset' || row.state === 'ignored'
+          <span className={WARNING_LABELS.includes(label)
             ? 'text-xs text-[color:var(--da-color-warning-text)]' : muted}>
             {state()}{row.reason && <> (<code>{row.reason}</code>)</>}
           </span>
@@ -123,21 +154,31 @@ function ThresholdRow({ row, draft, editable, onEdit }) {
           value={shown}
           placeholder={removing ? t('回到預設', 'Back to default') : undefined}
           disabled={!canType}
-          aria-invalid={invalid || undefined}
+          aria-invalid={Boolean(problem) || undefined}
           aria-describedby={`th-${row.key}-hint`}
           onChange={(e) => onEdit(row, e.target.value)}
         />
-        {canType && !changed && row.state !== 'off' && (
+        {canType && !changed && !row.version && row.state !== 'off' && (
           <button type="button" className={btn} aria-label={t(`關閉 ${row.key}`, `Turn off ${row.key}`)} onClick={() => onEdit(row, DISABLE)}>
             {t('關閉', 'Turn off')}
           </button>
         )}
-        {editable && !changed && row.own && (
-          <button type="button" className={btn} aria-label={t(`${row.key} 用回預設`, `Use the default for ${row.key}`)} onClick={() => onEdit(row, null)}>
-            {t('用回預設', 'Use default')}
+        {canType && !changed && row.version && !row.own && !row.added && row.state === 'on' && (
+          <button type="button" className={btn} aria-label={t(`${row.key} 改用不分版本的值`, `Use the value for every version for ${row.key}`)} onClick={() => onEdit(row, DISABLE)}>
+            {t('改用不分版本的值', 'Use the value for every version')}
           </button>
         )}
-        {changed && (
+        {editable && !changed && row.own && (
+          <button type="button" className={btn} aria-label={row.version ? t(`移除 ${row.key}`, `Remove ${row.key}`) : t(`${row.key} 用回預設`, `Use the default for ${row.key}`)} onClick={() => onEdit(row, null)}>
+            {row.version ? t('移除', 'Remove') : t('用回預設', 'Use default')}
+          </button>
+        )}
+        {editable && row.added && (
+          <button type="button" className={btn} aria-label={t(`不加 ${row.key}`, `Do not add ${row.key}`)} onClick={() => onDrop(row)}>
+            {t('不加了', 'Do not add')}
+          </button>
+        )}
+        {changed && !row.added && (
           <button type="button" className={btn} aria-label={t(`復原 ${row.key}`, `Undo ${row.key}`)} onClick={() => onEdit(row, undefined)}>
             {t('復原', 'Undo')}
           </button>
@@ -149,12 +190,16 @@ function ThresholdRow({ row, draft, editable, onEdit }) {
           `Built-in value ${row.builtInValue}; your platform may set another default. `)}
         {!row.inherited && row.reference !== null && t(`參考值 ${row.reference}，請依你的環境調整。`, `Reference value ${row.reference}; adjust it to your environment. `)}
         {caveat}
-        {invalid && (
-          <span className="text-[color:var(--da-color-error-text)]" data-testid="invalid">
-            {t('請填數字，或填 disable 關閉。', 'Enter a number, or disable to turn it off.')}
+        {tooLow && (
+          <span className="text-[color:var(--da-color-warning-text)]" data-testid="too-low">
+            {t('critical 沒有高於 warning 的值，兩個告警會同時響或 critical 先響。', 'Critical is not above the warning value, so both fire together or critical fires first. ')}
           </span>
         )}
+        {problem && (
+          <span className="text-[color:var(--da-color-error-text)]" data-testid="invalid">{PROBLEM[problem]()}</span>
+        )}
       </p>
+      {children}
     </li>
   );
 }
@@ -188,6 +233,32 @@ function Summary({ data, showAll, onShowAll }) {
   );
 }
 
+/** The sections with each added row after its base key's other rows. */
+function withAdded(sections, added) {
+  if (!added.length) return sections;
+  return sections.map((s) => ({
+    ...s,
+    rows: s.rows.flatMap((row, i) => {
+      const next = s.rows[i + 1];
+      if (next && next.base === row.base) return [row];
+      const mine = added.filter((r) => r.base === row.base && !s.rows.some((x) => x.key === r.key));
+      return [row, ...mine];
+    }),
+  })).map((s) => ({
+    ...s,
+    // What was just added can no longer be added.
+    rows: s.rows.map((row) => {
+      const mine = added.filter((r) => r.base === row.key);
+      if (!mine.length || !(row.addCritical || row.versions)) return row;
+      return {
+        ...row,
+        addCritical: mine.some((r) => row.addCritical && r.key === row.addCritical.key) ? undefined : row.addCritical,
+        versions: row.versions && [...new Set([...row.versions, ...mine.map((r) => r.version).filter(Boolean)])],
+      };
+    }),
+  }));
+}
+
 /** What a save that was not refused did, for the notice. */
 function savedNotice(r) {
   if (r.committed) {
@@ -211,11 +282,16 @@ function refusedMessage(r) {
 function ThresholdsModal({ tenantId, onClose }) {
   const [data, setData] = useState(null); // loadTenant's answer
   const [drafts, setDrafts] = useState({}); // key → new text, or null = remove the tenant's own line
+  const [added, setAdded] = useState([]); // rows of keys the tenant has not written yet
+  const [versions, setVersions] = useState(null); // GET /versions' answer
+  const [askedVersions, setAskedVersions] = useState(false);
+  const [saves, setSaves] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null); // { tone, text }
   const [warnings, setWarnings] = useState([]);
   const [pendingPR, setPendingPR] = useState(null); // the PR/MR the save opened
+  const [focusKey, setFocusKey] = useState(''); // the added key whose field takes the focus
   const liveRef = useRef(true);
   const confirm = useConfirm();
   const { canWrite, describedBy } = useCapabilities();
@@ -232,10 +308,29 @@ function ThresholdsModal({ tenantId, onClose }) {
     return () => { liveRef.current = false; };
   }, [tenantId]);
 
+  const sections = data && !data.error ? withAdded(data.sections, added) : [];
+  const rows = sections.flatMap((s) => s.rows);
+  const wantVersions = askedVersions || rows.some((row) => row.version);
+  useEffect(() => {
+    if (!wantVersions) return undefined;
+    const controller = new AbortController();
+    apiRequest(`${tenantPath(tenantId)}/versions`, { signal: controller.signal })
+      .then((r) => { if (r.reason !== 'aborted') setVersions(r.ok ? { data: r.data } : { code: r.code, message: r.message }); });
+    return () => controller.abort();
+  }, [tenantId, wantVersions, saves]);
+  const observed = versions && versions.data && versions.data.version_data === 'present' && !versions.data.truncated ? versions.data.observed : null;
+
   const changedKeys = Object.keys(drafts);
   const dirty = changedKeys.length > 0 && !pendingPR;
   // A 401 must not send the browser to sign in and lose the edits.
   useEffect(() => (dirty ? holdSignIn() : undefined), [dirty]);
+
+  useEffect(() => {
+    if (!focusKey) return;
+    const el = document.getElementById(`th-${focusKey}`);
+    if (el) el.focus();
+    setFocusKey('');
+  }, [focusKey]);
 
   async function requestClose() {
     // The request is out: closing does not take it back.
@@ -270,6 +365,17 @@ function ThresholdsModal({ tenantId, onClose }) {
       if (value === row.text) value = undefined;
       return value === undefined ? next : { ...next, [row.key]: value };
     });
+  }
+
+  function add(base, key) {
+    setMessage(null);
+    setAdded((prev) => (prev.some((r) => r.key === key) ? prev : [...prev, addedRow(base, key)]));
+    setFocusKey(key);
+  }
+
+  function drop(row) {
+    edit(row, undefined);
+    setAdded((prev) => prev.filter((r) => r.key !== row.key));
   }
 
   async function save() {
@@ -308,12 +414,15 @@ function ThresholdsModal({ tenantId, onClose }) {
     await reload();
     if (!liveRef.current) return;
     setDrafts({});
+    setAdded((prev) => prev.filter((r) => drafts[r.key] === undefined));
+    setSaves((n) => n + 1);
     setSaving(false);
     setMessage({ tone: 'success', text: savedNotice({ ...r, data: answer }) });
   }
 
-  const rowsByKey = data && !data.error ? data.sections.flatMap((s) => s.rows) : [];
-  const invalid = rowsByKey.some((row) => typeof drafts[row.key] === 'string' && !isWritableThreshold(row.key, drafts[row.key]));
+  const problems = draftProblems(rows, drafts);
+  const invalid = Object.keys(problems).length > 0;
+  const tooLow = criticalNotAbove(rows, drafts);
   const editable = Boolean(data && !data.error && !data.readOnly && canWrite && !pendingPR && !saving);
 
   return (
@@ -348,14 +457,18 @@ function ThresholdsModal({ tenantId, onClose }) {
           <>
             {data.readOnly && <p className={BOX.warning} data-testid="read-only">{data.readOnly}</p>}
             <Summary data={data} showAll={showAll} onShowAll={setShowAll} />
-            {data.sections.filter((s) => s.shown || showAll).map((s) => (
+            {sections.filter((s) => s.shown || showAll).map((s) => (
               <section key={s.pack} className="mb-4" data-testid={`pack-${s.pack || 'other'}`}>
                 <h3 className="text-sm font-semibold">{s.label || t('其他鍵', 'Other keys')}</h3>
                 <ul>
                   {s.rows.map((row) => (
-                    <ThresholdRow key={row.key} row={row} draft={drafts[row.key]} editable={editable} onEdit={edit} />
+                    <ThresholdRow key={row.key} row={row} draft={drafts[row.key]} problem={problems[row.key]}
+                      tooLow={tooLow.includes(row.key)} editable={editable} onEdit={edit} onDrop={drop}>
+                      {editable && <AddThreshold row={row} drafts={drafts} observed={observed} onAdd={add} onOpenVersions={() => setAskedVersions(true)} />}
+                    </ThresholdRow>
                   ))}
                 </ul>
+                {wantVersions && s.rows.some((row) => row.versions) && <VersionStatus versions={versions} />}
               </section>
             ))}
 

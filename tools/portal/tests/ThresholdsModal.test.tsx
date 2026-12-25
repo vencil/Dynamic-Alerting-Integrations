@@ -3,15 +3,19 @@
  * The keys and their platform values are the generated rule-pack data; a test
  * that needs "a key without a platform value" takes one from there.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, waitFor, fireEvent } from '@testing-library/react';
 import { ThresholdsModal } from '../src/interactive/tools/tenant-manager/components/ThresholdsModal.jsx';
-import { thresholdSections, unprotectedRows } from '../src/interactive/tools/tenant-manager/utils/threshold-rows.js';
-import { DECLARED_KEYS, PACK_ORDER, RULE_PACK_DATA } from '../src/interactive/tools/_common/data/rule-packs.js';
+import { addBlockedReason, criticalNotAbove, draftProblems, thresholdSections, unprotectedRows, versionProblem } from '../src/interactive/tools/tenant-manager/utils/threshold-rows.js';
+import { DECLARED_KEYS, KEY_TIERS, PACK_ORDER, RULE_PACK_DATA } from '../src/interactive/tools/_common/data/rule-packs.js';
 import { apiFixture } from './helpers/api-fixture';
 import { renderInShell, answerConfirm } from './helpers/in-shell';
 import { stubFetch, wire } from './helpers/fetch-stub';
 
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const ID = 'tenant-fixture';
 const PACK = 'mariadb';
 const [UNSET, UNSET_2] = DECLARED_KEYS[PACK].map((r: any) => r.key);
@@ -37,10 +41,11 @@ function answers({ own = {}, effective = {}, detail = {}, not_served }: Tree) {
   };
 }
 
-/** tree() is read on every GET; batch(body) answers the POST. */
-function stub(tree: () => Tree, batch: (body: any) => Response = () => wire(500, {})) {
+/** tree() is read on every GET; batch(body) answers the POST, versions() GET /versions. */
+function stub(tree: () => Tree, batch: (body: any) => Response = () => wire(500, {}), versions: () => Response = () => wire(503, {})) {
   return stubFetch((url, init) => {
     if (init?.method === 'POST') return batch(JSON.parse(String(init.body)));
+    if (url.endsWith('/versions')) return versions();
     const a = answers(tree());
     return wire(200, url.endsWith('/effective') ? a.effective : a.detail);
   });
@@ -222,6 +227,185 @@ describe('ThresholdsModal — save', () => {
   });
 });
 
+// A key with a critical tier, one without, and the key split by version —
+// taken from the generated data, never typed.
+const packOf = (key: string) => Object.keys(RULE_PACK_DATA).find((p) => key in (RULE_PACK_DATA[p] as any).defaults) as string;
+const VERSIONED = Object.keys(KEY_TIERS).find((k) => (KEY_TIERS[k] as any).dimensions?.includes('version')) as string;
+const WITH_CRITICAL = Object.keys(RULE_PACK_DATA[PACK].defaults).find((k) => (KEY_TIERS[k] as any)?.critical) as string;
+const WITHOUT_CRITICAL = [...Object.keys(RULE_PACK_DATA[PACK].defaults), ...DECLARED_KEYS[PACK].map((r: any) => r.key)]
+  .find((k) => !(KEY_TIERS[k] as any)?.critical) as string;
+const V2 = `${VERSIONED}{version="v2"}`;
+const button = (name: string) => screen.getByRole('button', { name });
+const row = (key: string) => screen.getByTestId(`threshold-${key}`);
+const versionsAnswer = (extra: any) => wire(200, apiFixture('TenantVersionsResponse', {
+  metrics: [], declared: [], observed: [], orphaned: [], missing: [], version_data: 'present', truncated: false, ...extra,
+}));
+
+describe('ThresholdsModal — adding a critical tier', () => {
+  it('is offered for the keys the registry gives one, not pre-filled, and saved as its own key', async () => {
+    const fn = stub(() => ({}), () => wire(200, done()));
+    await open();
+    expect(screen.queryByRole('button', { name: `Add critical for ${WITHOUT_CRITICAL}` })).toBeNull();
+    fireEvent.click(button(`Add critical for ${WITH_CRITICAL}`));
+    const { key, value } = (KEY_TIERS[WITH_CRITICAL] as any).critical;
+    expect(field(key).value).toBe('');
+    expect(field(key)).toHaveFocus();
+    expect(row(key).textContent).toContain(`Reference value ${value}`);
+    expect(screen.queryByRole('button', { name: `Add critical for ${WITH_CRITICAL}` })).toBeNull();
+    expect(save()).toBeDisabled();
+    type(key, String(value));
+    fireEvent.click(save());
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(JSON.parse(posts(fn)[0][1].body).operations[0]).toEqual({ tenant_id: ID, patch: { [key]: String(value) }, unset: [] });
+  });
+
+  it('an added key can be taken back, and is no change until it has a value', async () => {
+    stub(() => ({}));
+    await open();
+    fireEvent.click(button(`Add critical for ${WITH_CRITICAL}`));
+    type(`${WITH_CRITICAL}_critical`, '90');
+    expect(save()).toBeEnabled();
+    fireEvent.click(button(`Do not add ${WITH_CRITICAL}_critical`));
+    expect(screen.queryByTestId(`threshold-${WITH_CRITICAL}_critical`)).toBeNull();
+    expect(save()).toBeDisabled();
+    expect(button(`Add critical for ${WITH_CRITICAL}`)).toBeEnabled();
+  });
+
+  it.each([['disable', /is off/], ['90:critical', /already is the critical threshold/]])(
+    'is refused with its reason while the base is %s', async (value, reason) => {
+      stub(() => ({ own: { [WITH_CRITICAL]: value } }));
+      await open();
+      expect(button(`Add critical for ${WITH_CRITICAL}`)).toBeDisabled();
+      expect(screen.getByTestId(`blocked-${WITH_CRITICAL}`).textContent).toMatch(reason);
+      type(WITH_CRITICAL, '80');
+      expect(button(`Add critical for ${WITH_CRITICAL}`)).toBeEnabled();
+    });
+
+  it('turning the base into number:critical beside a _critical key says why it cannot be saved', async () => {
+    stub(() => ({ own: { [WITH_CRITICAL]: '80', [`${WITH_CRITICAL}_critical`]: '95' } }));
+    await open();
+    type(WITH_CRITICAL, '90:critical');
+    expect(screen.getByTestId('invalid').textContent).toMatch(/keep only one/);
+    expect(save()).toBeDisabled();
+  });
+
+  it('a critical value not above the warning is said, not refused', async () => {
+    stub(() => ({ own: { [WITH_CRITICAL]: '80' } }));
+    await open();
+    fireEvent.click(button(`Add critical for ${WITH_CRITICAL}`));
+    type(`${WITH_CRITICAL}_critical`, '80');
+    expect(screen.getByTestId('too-low')).toBeInTheDocument();
+    expect(save()).toBeEnabled();
+    type(`${WITH_CRITICAL}_critical`, '81');
+    expect(screen.queryByTestId('too-low')).toBeNull();
+  });
+
+  it('a read-only tenant gets no add button', async () => {
+    stub(() => ({ detail: { source_hash: '' } }));
+    await open();
+    expect(screen.queryByRole('button', { name: /^Add/ })).toBeNull();
+  });
+});
+
+describe('ThresholdsModal — version thresholds', () => {
+  const kubernetes = { _expected_exporters: [PACK, packOf(VERSIONED)] };
+  const versionCalls = (fn: any) => fn.mock.calls.filter(([u]: any[]) => String(u).endsWith('/versions'));
+
+  it('adds one version\'s threshold; /versions is asked only then', async () => {
+    const fn = stub(() => ({ effective: kubernetes }), () => wire(200, done()), () => versionsAnswer({ observed: ['v1', 'v2'] }));
+    await open();
+    expect(versionCalls(fn)).toHaveLength(0);
+    fireEvent.click(button(`Add version threshold for ${VERSIONED}`));
+    await waitFor(() => expect(screen.getByTestId('version-status').textContent).toContain('v1, v2'));
+    const input = screen.getByLabelText(/^Version/);
+    fireEvent.change(input, { target: { value: 'V2' } });
+    expect(button('Add')).toBeDisabled();
+    fireEvent.change(input, { target: { value: 'v22' } });
+    expect(screen.getByTestId(`version-form-${VERSIONED}`).textContent).toMatch(/No pod runs v22/);
+    expect(button('Add')).toBeEnabled();
+    fireEvent.change(input, { target: { value: 'v2' } });
+    fireEvent.click(button('Add'));
+    type(V2, '60');
+    // Added, not saved: already taken.
+    fireEvent.click(button(`Add version threshold for ${VERSIONED}`));
+    fireEvent.change(screen.getByLabelText(/^Version/), { target: { value: 'v2' } });
+    expect(screen.getByTestId(`version-form-${VERSIONED}`).textContent).toMatch(/already has a threshold/);
+    fireEvent.click(button('Cancel'));
+    fireEvent.click(save());
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(JSON.parse(posts(fn)[0][1].body).operations[0].patch).toEqual({ [V2]: '60' });
+    await waitFor(() => expect(versionCalls(fn)).toHaveLength(2)); // asked again after the save
+  });
+
+  it('a version key has Remove instead of Turn off, and refuses disable', async () => {
+    const fn = stub(() => ({ own: { [V2]: '60' }, effective: kubernetes }), () => wire(200, done()));
+    await open();
+    expect(screen.queryByRole('button', { name: `Turn off ${V2}` })).toBeNull();
+    type(V2, 'disable');
+    expect(row(V2).textContent).toMatch(/cannot be disabled/);
+    expect(save()).toBeDisabled();
+    fireEvent.click(button(`Undo ${V2}`));
+    fireEvent.click(button(`Remove ${V2}`));
+    fireEvent.click(save());
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(JSON.parse(posts(fn)[0][1].body).operations[0]).toEqual({ tenant_id: ID, patch: {}, unset: [V2] });
+  });
+
+  it.each([
+    ['a deployment with no Prometheus address', () => wire(503, { code: 'FEDERATION_NOT_CONFIGURED', error: 'x' }), /no Prometheus address/],
+    ['any other 503', () => wire(503, { code: 'OVERLOADED', error: 'x' }), /^(?!.*no Prometheus address).*unknown/],
+    ['more versions than listed', () => versionsAnswer({ observed: ['v1'], truncated: true }), /only some are listed/],
+    ['a failed query', () => versionsAnswer({ version_data: 'prometheus_unavailable' }), /unknown/],
+    ['no pod labels', () => versionsAnswer({ version_data: 'pod_labels_absent' }), /no version threshold takes effect/],
+    ['unversioned pods', () => versionsAnswer({ version_data: 'pods_unversioned' }), /No pod carries/],
+    ['no pods', () => versionsAnswer({ version_data: 'no_pods' }), /no pod now/],
+    ['a version no pod runs', () => versionsAnswer({ observed: ['v1'], declared: ['v2'], orphaned: ['v2'], missing: ['v1'] }), /no pod runs it: v2.*own, on the value for every version: v1/],
+  ])('says what is known: %s', async (_name, versions, text) => {
+    stub(() => ({ own: { [V2]: '60' }, effective: kubernetes }), undefined, versions);
+    await open();
+    await waitFor(() => expect(screen.getByTestId('version-status').textContent).toMatch(text));
+  });
+});
+
+describe('ThresholdsModal — what a key really does', () => {
+  it('a _critical key an alert reads is not called dead, an old name included', async () => {
+    stub(() => ({ own: { [WITH_CRITICAL]: '80', [`${WITH_CRITICAL}_critical`]: '95', mysql_cpu_critical: '50' } }));
+    await open();
+    fireEvent.click(screen.getByRole('checkbox'));
+    for (const key of [`${WITH_CRITICAL}_critical`, 'mysql_cpu_critical']) expect(row(key).textContent).not.toMatch(/never fires/);
+    expect(screen.queryByRole('button', { name: `Add critical for ${WITH_CRITICAL}` })).toBeNull();
+  });
+
+  it('an inherited version threshold can be left for the value of every version', async () => {
+    const fn = stub(() => ({ effective: { [V2]: 60, [VERSIONED]: 80 } }), () => wire(200, done()));
+    await open();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(button(`Use the value for every version for ${V2}`));
+    fireEvent.click(save());
+    await waitFor(() => expect(posts(fn)).toHaveLength(1));
+    expect(JSON.parse(posts(fn)[0][1].body).operations[0]).toEqual({ tenant_id: ID, patch: { [V2]: 'disable' }, unset: [] });
+  });
+
+  it('a version key under a base that is off is off', async () => {
+    stub(() => ({ own: { [VERSIONED]: 'disable', [V2]: 'disable' } }));
+    await open();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(row(V2).textContent).toMatch(/Off/);
+    expect(row(V2).textContent).not.toMatch(/does not stop/);
+  });
+
+  it.each([
+    ['only a critical', { [`${UNSET}_critical`]: '90' }, UNSET, /warning alert never fires/],
+    ['a _critical no alert reads', { [`${WITHOUT_CRITICAL}_critical`]: '90' }, `${WITHOUT_CRITICAL}_critical`, /it never fires/],
+    ['a disabled version key', { [V2]: 'disable' }, V2, /does not stop the alert/],
+  ])('%s', async (_name, own, key, text) => {
+    stub(() => ({ own: own as any }));
+    await open();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(row(key).textContent).toMatch(text);
+  });
+});
+
 describe('thresholdSections', () => {
   const sections = (effective: any, extra = {}) => thresholdSections({
     effective: { _expected_exporters: [PACK], ...PLATFORM, ...effective }, ownKeys: new Set(Object.keys(effective)), ...extra,
@@ -266,5 +450,58 @@ describe('thresholdSections', () => {
     const packs = sections({}).map((s: any) => s.pack);
     expect(packs).toEqual(PACK_ORDER.filter((p: string) => packs.includes(p)));
     expect(packs).toEqual(expect.arrayContaining(Object.keys(DECLARED_KEYS)));
+  });
+});
+
+describe('adding rules', () => {
+  const rowsOf = (own: any) => thresholdSections({
+    effective: { _expected_exporters: [PACK], ...PLATFORM, ...own }, ownKeys: new Set(Object.keys(own)),
+  }).flatMap((s: any) => s.rows);
+  const CRIT = `${WITH_CRITICAL}_critical`;
+
+  it('a base sent as critical beside a _critical key is refused until one goes', () => {
+    const rows = rowsOf({ [WITH_CRITICAL]: '80', [CRIT]: '95' });
+    expect(draftProblems(rows, { [WITH_CRITICAL]: '90:critical' })).toEqual({ [WITH_CRITICAL]: 'same_series' });
+    expect(draftProblems(rows, { [WITH_CRITICAL]: '90:critical', [CRIT]: 'disable' })).toEqual({});
+    expect(draftProblems(rows, { [WITH_CRITICAL]: '90:critical', [CRIT]: null })).toEqual({});
+    const timed = rowsOf({ [WITH_CRITICAL]: '80', [CRIT]: { default: '95', overrides: [] } });
+    expect(draftProblems(timed, { [WITH_CRITICAL]: '90:critical' })).toEqual({ [WITH_CRITICAL]: 'same_series' });
+    const broken = rowsOf({ [WITH_CRITICAL]: '90:critical', [CRIT]: '95' });
+    expect(draftProblems(broken, {})).toEqual({});
+    expect(draftProblems(broken, { [CRIT]: '96' })).toEqual({ [CRIT]: 'same_series' });
+  });
+
+  it('a schedule with one critical window counts as critical', () => {
+    const rows = rowsOf({ [WITH_CRITICAL]: { default: '80', overrides: [{ window: '01:00-02:00', value: '90:critical' }] } });
+    const base = rows.find((r: any) => r.key === WITH_CRITICAL);
+    expect(addBlockedReason(base, {}, 'critical')).toBe('base_critical');
+    expect(addBlockedReason(base, {}, 'version')).toBe('');
+  });
+
+  it('criticalNotAbove compares what will be saved', () => {
+    const rows = rowsOf({ [WITH_CRITICAL]: '80', [CRIT]: '95' });
+    expect(criticalNotAbove(rows, {})).toEqual([]);
+    expect(criticalNotAbove(rows, { [WITH_CRITICAL]: '96' })).toEqual([CRIT]);
+    expect(criticalNotAbove(rows, { [WITH_CRITICAL]: '96:critical' })).toEqual([]);
+    const dead = rowsOf({ [WITHOUT_CRITICAL]: '90', [`${WITHOUT_CRITICAL}_critical`]: '80' });
+    expect(criticalNotAbove(dead, {})).toEqual([]);
+  });
+
+  it('a base covered only by a version key is not called critical only; either quote is read', () => {
+    const rows = rowsOf({ [VERSIONED]: null, [`${VERSIONED}{version='v2'}`]: '60' });
+    expect(rows.find((r: any) => r.key === VERSIONED)).toMatchObject({ state: 'covered', coveredBy: 'dimension', versions: ['v2'] });
+  });
+
+  it('takes the versions the exporter takes', () => {
+    const go = readFileSync(resolve(REPO, 'components/threshold-exporter/app/pkg/config/resolve.go'), 'utf8');
+    const pattern = new RegExp((/^const versionLabelPattern = `(.+)`$/m.exec(go) as any)[1]);
+    expect(go).toMatch(/case exact == "default":/);
+    const js = readFileSync(resolve(REPO, 'tools/portal/src/interactive/tools/tenant-manager/utils/threshold-rows.js'), 'utf8');
+    expect((/^const VERSION_PATTERN = \/(.+)\/;$/m.exec(js) as any)[1]).toBe(pattern.source);
+    for (const v of ['v2', '1.27.4', '2_0-rc.1', 'V2', '-v2', '.1', 'v 2', 'v2"', '版']) {
+      expect([v, versionProblem([], v)]).toEqual([v, pattern.test(v) ? '' : 'format']);
+    }
+    expect(versionProblem([], 'default')).toBe('reserved');
+    expect(versionProblem(['v2'], 'v2')).toBe('exists');
   });
 });
