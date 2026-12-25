@@ -971,7 +971,7 @@ groups:
             §儲存後端的查詢上限); inspect the failing rule on /rules and either
             optimise it or raise the cap + the Prometheus memory
             limit together.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md"
 
       # --- tenant-api config reload failure (Gemini #1056 disposition 3a) ---
       # Every tenant-api config manager keeps serving the LAST-GOOD snapshot
@@ -2463,7 +2463,7 @@ groups:
             {{ $labels.tenant }} (>3/min for 10m). This is a platform
             fault, not a tenant rejection — check the Layer 3 proxy and
             the storage backend.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md"
 
       # ── Audit pipeline liveness (#566 X-4) ──────────────────────
       # `tenant_federation_requests_total` is emitted by the gateway
@@ -2498,7 +2498,7 @@ groups:
             Prometheus scrape target. If both gateway + sidecar are
             healthy the silence may indicate genuine zero traffic
             (suppress the alert during planned maintenance).
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md"
 
       # ── Vector buffer overflow → audit row loss (#566 T1-4) ─────
       # Requires Vector chart `metrics.enabled=true` + a Prometheus

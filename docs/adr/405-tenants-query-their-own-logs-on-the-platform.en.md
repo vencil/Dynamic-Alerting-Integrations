@@ -172,7 +172,7 @@ The log store limits each query's time range and execution time, and how many qu
 
 Reuses ADR-404's per-IP, per-token and per-tenant rate limits and the cap on queries one token has in flight at once. The in-flight cap matters especially for logs: VictoriaLogs returns results while scanning and the slot is freed only when the response completes, so it bounds the long queries one token can hold open together.
 
-Rate limits and the in-flight cap are both counted per Envoy instance: when the gateway autoscales, what one token is actually admitted is roughly the setting times the replica count (details in ADR-404). The cluster-level backstop is the storage backend's concurrency cap: however many gateway replicas there are, the number of queries actually executing at once is bounded. This mitigates; it does not cure. The defaults and the metric are in the [specification](../design/tenant-log-isolation.en.md#gateway-rate-limiting).
+Rate limits and the in-flight cap are both counted per Envoy instance: when the gateway autoscales, what one token is actually admitted is roughly the setting times the replica count (details in the [Tenant Metrics Federation Specification](../design/tenant-metrics-federation.en.md#gateway-verification-revocation-and-rate-limiting)). The cluster-level backstop is the storage backend's concurrency cap: however many gateway replicas there are, the number of queries actually executing at once is bounded. This mitigates; it does not cure. The defaults and the metric are in the [specification](../design/tenant-log-isolation.en.md#gateway-rate-limiting).
 
 #### Query endpoint allowlist
 

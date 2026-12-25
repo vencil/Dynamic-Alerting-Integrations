@@ -74,6 +74,7 @@ lang: zh
 | `docs/design/runtime-canary.md` (.en.md) | Platform Engineers, SREs | Runtime Canary 設計 — 自訂告警編譯管線的端到端活性保證 |
 | `docs/design/shared-database-partitions.md` (.en.md) | Platform Engineers, SREs, contributors | 共用資料庫分區移轉規格 |
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶日誌隔離與投影規格 |
+| `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶指標聯邦規格 |
 | `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Deployment Decision Matrix |
 | `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | 決策者 / 主管評估指南 |
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) 快速入門指南 |
