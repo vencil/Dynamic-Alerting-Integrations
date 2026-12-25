@@ -5,7 +5,7 @@ package handler
 // #2477: a tenant whose conf.d file is not a regular file — a FIFO, a unix
 // socket, or a symlink to a socket.
 //
-//   - The write gate (WriteScopeMeta / RequireOrgWrite) resolves it to the
+//   - The write gate (WriteScopeMeta / requireOrgWriteAt) resolves it to the
 //     unlabeled pair at once, the same fail-soft as any unreadable file.
 //   - GET /tenants/{id}, PUT /tenants/{id} and PUT …/custom-alerts answer at
 //     once (under `immediate`) with 409 TENANT_CONFIG_NOT_LOADABLE,
@@ -148,16 +148,16 @@ func TestRequireOrgWrite_NonRegularTenantFileCompletes(t *testing.T) {
 	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr}
 	allowed := false
 	h := wrapWithRBACMiddleware(func(w http.ResponseWriter, r *http.Request) {
-		allowed = RequireOrgWrite(w, r, d, nonRegularTenantID, rbac.PermWrite)
+		_, allowed = requireOrgWriteAt(w, r, d, nonRegularTenantID, rbac.PermWrite)
 	}, mgr, rbac.PermWrite, PathID)
 
 	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+nonRegularTenantID, "id", nonRegularTenantID, nil)
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "writers")
 	w := httptest.NewRecorder()
-	withinBound(t, "RequireOrgWrite", func() { h.ServeHTTP(w, req) })
+	withinBound(t, "requireOrgWriteAt", func() { h.ServeHTTP(w, req) })
 	if !allowed {
-		t.Errorf("RequireOrgWrite denied an unrestricted writer: %d %s", w.Code, w.Body.String())
+		t.Errorf("requireOrgWriteAt denied an unrestricted writer: %d %s", w.Code, w.Body.String())
 	}
 }
 

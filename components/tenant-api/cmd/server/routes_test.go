@@ -36,9 +36,9 @@ import (
 // Gate-mechanism labels. Free-form strings would rot; a small closed set
 // keeps the manifest reviewable.
 const (
-	// gateTopOfHandler — handler.RequireOrgWrite at the top of the handler,
+	// gateTopOfHandler — handler.requireOrgWriteAt at the top of the handler,
 	// before body read / feature branching.
-	gateTopOfHandler = "top-of-handler RequireOrgWrite"
+	gateTopOfHandler = "top-of-handler requireOrgWriteAt"
 	// gateInHandler — handler.OrgAllowed called inline where the tenant ID
 	// becomes known (body / query / stored record).
 	gateInHandler = "in-handler OrgAllowed"

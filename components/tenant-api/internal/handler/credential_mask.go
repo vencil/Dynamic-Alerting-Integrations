@@ -12,7 +12,7 @@ import (
 // GET /tenants/{id} (raw_yaml, custom_alerts), GET /tenants/{id}/effective
 // and POST /tenants/{id}/diff.
 //
-// ⛔ THE SAME PREDICATE AS THE PUT GATE (RequireOrgWrite: OrgAllowed with
+// ⛔ THE SAME PREDICATE AS THE PUT GATE (requireOrgWriteAt: OrgAllowed with
 // PermWrite and the tenant's on-disk metadata). So a caller who sees the
 // placeholder can never PUT, and a read-modify-write cannot carry it back
 // over the real value. Change one, change both.

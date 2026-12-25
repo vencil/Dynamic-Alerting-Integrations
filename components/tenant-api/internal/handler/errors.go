@@ -506,7 +506,7 @@ func WriteValidationErrors(w http.ResponseWriter, r *http.Request, violations []
 // on the pod's local tree let it through. Two halves:
 //   - PreState: the tenant as it is on the base is outside the caller's
 //     scope (it was moved there since the pod synced). The message is as
-//     generic as RequireOrgWrite's.
+//     generic as requireOrgWriteAt's.
 //   - otherwise the post-state: the content this write would leave places
 //     the tenant outside the caller's scope.
 //
@@ -563,7 +563,7 @@ func (e *freshBaseScopeError) Error() string {
 			labelChangeDeniedText(e.TenantID, !e.LabelsUnknown), subject, verb, nothing)
 	}
 	if e.PreState {
-		// As generic as RequireOrgWrite's refusal: the tenant's state on the
+		// As generic as requireOrgWriteAt's refusal: the tenant's state on the
 		// base is not the caller's to learn (#2857).
 		return fmt.Sprintf("insufficient permissions for tenant %s on the latest base branch "+
 			"(permission and organization-scope checks, ADR-305), so %s is refused. %s.", e.TenantID, subject, nothing)

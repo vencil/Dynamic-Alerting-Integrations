@@ -287,7 +287,7 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 //
 // The message assertion is what makes this pin the PRE-state gate specifically:
 // a bare 403 is also what rbac.writeForbidden (the middleware, org-blind) and
-// requireOrgWriteProposedAt (the post-state gate) produce. Only RequireOrgWrite
+// requireOrgWriteProposedAt (the post-state gate) produce. Only requireOrgWriteAt
 // appends this suffix.
 func TestOrgWriteEnforce_PutTenant_GateRunsBeforeHeaderParsing(t *testing.T) {
 	t.Parallel()

@@ -672,7 +672,7 @@ func (out *scopeEval) fold(rule *GroupRule, q *scopeQuery, claims map[string]str
 // and checks that judge no tenant (invariant I6: there is no tenant org list
 // for the org axis to compare against) and the middleware's own write-mount
 // branch (which checks read on "*" or defers the per-tenant decision to the
-// handler's RequireOrgWrite). Pinned by the go/ast tripwire, see
+// handler's requireOrgWriteAt). Pinned by the go/ast tripwire, see
 // guards_ast_test.go.
 //
 // ⛔ Allowed(p, "*", PermAdmin) is NOT a platform-admin bar: an ORG-SCOPED

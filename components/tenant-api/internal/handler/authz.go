@@ -284,7 +284,7 @@ func writeScopeMetaWith(src *platformMetadataSource, declaring *declaringLookup)
 // organization list AT DECISION TIME and feeds it to the org-scope-aware
 // write-plane permission check. Every per-tenant write/admin authorization
 // decision in the handler tree goes through here (or through the
-// RequireOrgWrite wrapper below) — never through the org-blind rbac.Allowed;
+// requireOrgWriteAt wrapper below) — never through the org-blind rbac.Allowed;
 // the org_write_guard tripwire pins that. A pure predicate so batch/member
 // loops can call it per item and shape their own per-item error.
 //
@@ -325,7 +325,7 @@ func OrgAllowedRead(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager,
 	return rbacMgr.AllowedInOrgRead(p, tenantID, want, orgs)
 }
 
-// RequireOrgWrite is the top-of-handler convenience wrapper over OrgAllowed
+// requireOrgWriteAt is the top-of-handler convenience wrapper over OrgAllowed
 // for single-tenant write handlers: it answers "may the request's verified
 // principal perform `want` on tenantID?" and, when the answer is no, writes
 // the canonical 403 envelope (same WriteJSONErrorWithCode shape as the
@@ -333,14 +333,9 @@ func OrgAllowedRead(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager,
 // `return`. The message names the org axis so an operator denied by an
 // org-scoped rule knows which knob to look at, but deliberately reveals
 // neither the tenant's org list nor any principal claim value (principal.go
-// logging discipline — the org names are an enumeration oracle).
-func RequireOrgWrite(w http.ResponseWriter, r *http.Request, d *Deps, tenantID string, want rbac.Permission) bool {
-	_, ok := requireOrgWriteAt(w, r, d, tenantID, want)
-	return ok
-}
-
-// requireOrgWriteAt is RequireOrgWrite that also returns what it judged, for
-// a write to pass to its in-lock re-judgement (treeJudge.scopeAllowed).
+// logging discipline — the org names are an enumeration oracle). It also
+// returns what it judged, for a write to pass to its in-lock re-judgement
+// (treeJudge.scopeAllowed).
 func requireOrgWriteAt(w http.ResponseWriter, r *http.Request, d *Deps, tenantID string, want rbac.Permission) (writeGate, bool) {
 	pair := scopePairOf(WriteScopeMeta(d), tenantID)
 	return writeGate{pair, gateOrgs(d, tenantID)}, requireOrgWriteWithMeta(w, r, d, tenantID, want, fixedScopeMeta(pair),
@@ -366,7 +361,7 @@ func orgWriteAt(r *http.Request, d *Deps, tenantID string) (writeGate, bool) {
 }
 
 // requireOrgWriteProposedAt is the POST-STATE half of the write gate (#1597
-// follow-up). RequireOrgWrite authorizes against the tenant's metadata as it is
+// follow-up). requireOrgWriteAt authorizes against the tenant's metadata as it is
 // ON DISK; that is the right question to ask before reading the body, but it is
 // not the only one, because `_metadata` lives INSIDE the file a whole-file PUT
 // replaces. A caller authorized for environment=production could therefore
@@ -383,7 +378,7 @@ func orgWriteAt(r *http.Request, d *Deps, tenantID string) (writeGate, bool) {
 // (gateBatchOpPostStateAt).
 //
 // The check runs the SAME predicate against the PROPOSED metadata. Call it AFTER
-// the body is read and BEFORE any write; RequireOrgWrite still runs first so a
+// the body is read and BEFORE any write; requireOrgWriteAt still runs first so a
 // denied caller learns nothing from a body it was never allowed to submit. It
 // also returns what it judged (see requireOrgWriteAt).
 func requireOrgWriteProposedAt(w http.ResponseWriter, r *http.Request, d *Deps,
@@ -511,7 +506,7 @@ func requireOrgWriteWithMeta(w http.ResponseWriter, r *http.Request, d *Deps,
 // whose tenant list holds the literal "*" (a prefix pattern such as "svc-*" is
 // not all tenants) and that carries no org-scope, environments or domains: a
 // file that cannot be parsed has no labels to check, so a scoped caller never
-// passes. RequireOrgWrite has already authorized the URL
+// passes. requireOrgWriteAt has already authorized the URL
 // tenant; this only decides the extra bit. A Deps without an RBAC manager (a
 // test-only state, see requireOrgWriteWithMeta) does not get the bit — the
 // refusal is the fail-closed side.
