@@ -246,7 +246,8 @@ def insert_reading(text: str, topic: Topic, number: int) -> "tuple[str, str | No
     """*text* with ADR-*number* added to the reading order, and the ADR it was
     put after: the highest-numbered one of the same topic, or the last of the
     list when the topic has none there. Unchanged (and None) when the file
-    keeps no reading order. The place is a start, not a judgement."""
+    keeps no reading order. The place is a start, not a judgement. Raises
+    TopicsError when the added line is not read back as an ADR."""
     lines = text.split("\n")
     at = [(i, m) for i, ln in enumerate(lines) if (m := _READING_LINE.match(ln))]
     if not at:
@@ -254,13 +255,19 @@ def insert_reading(text: str, topic: Topic, number: int) -> "tuple[str, str | No
     same = [(i, m) for i, m in at if topic.owns(int(m.group(2)))]
     i, m = max(same, key=lambda x: int(x[1].group(2))) if same else at[-1]
     lines.insert(i + 1, f"{m.group(1)}ADR-{number:03d}")
-    return "\n".join(lines), m.group(2)
+    new = "\n".join(lines)
+    parse_reading(new)
+    return new, m.group(2)
 
 
 def drop_reading(text: str, number: str) -> str:
-    """*text* without the reading-order line of ADR-*number*."""
-    return "\n".join(ln for ln in text.split("\n")
-                     if not ((m := _READING_LINE.match(ln)) and m.group(2) == number))
+    """*text* without the reading-order line of ADR-*number*. Raises
+    TopicsError when that leaves a section with no ADR."""
+    new = "\n".join(ln for ln in text.split("\n")
+                    if not ((m := _READING_LINE.match(ln)) and m.group(2) == number))
+    if new != text:
+        parse_reading(new)
+    return new
 
 
 def topic_for(topics: list[Topic], number: int) -> "Topic | None":

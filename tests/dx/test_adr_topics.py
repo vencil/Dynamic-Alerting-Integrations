@@ -494,6 +494,15 @@ class TestReading:
             READING.replace("ADR-300", "ADR-151"), topics_lib.Topic("api", 300, 399, "x", "x", 300), 301)
         assert after == "150" and topics_lib.parse_reading(text)[1].adrs == ("150", "301")
 
+    def test_new_refuses_a_line_that_is_not_in_a_list(self, tree):
+        """The `- ADR-300` of a folded intro is text; a line after it would be too."""
+        text = READING.replace("    adrs:\n      - ADR-300  # why it opens\n",
+                               "    note: >-\n      - ADR-300\n    adrs: [ADR-300]\n")
+        assert text != READING and topics_lib.parse_reading(text)
+        (tree / "docs/adr/topics.yaml").write_text(text, encoding="utf-8")
+        with pytest.raises(adr_refs.CallerError, match="on a line of its own"):
+            adr_refs.plan_new(tree, "api", "X", "", TODAY)
+
     def test_new_without_a_reading_order_adds_no_line(self, tree):
         plan = adr_refs.plan_new(tree, "api", "X", "", TODAY)
         assert plan.notes == [] and "ADR-301" not in plan.texts["docs/adr/topics.yaml"]
@@ -520,6 +529,10 @@ class TestMoveReading:
         plan = adr_refs.plan_move(moved, "301", "300", {})
         sections = topics_lib.parse_reading(plan.texts["docs/adr/topics.yaml"])
         assert [s.adrs for s in sections] == [("302",), ("300",)]
+
+    def test_a_merge_that_empties_a_section_is_refused(self, moved):
+        with pytest.raises(adr_refs.CallerError, match="remove the section"):
+            adr_refs.plan_move(moved, "301", "300", {})
 
     def test_a_renumbering_keeps_the_place(self, moved):
         plan = adr_refs.plan_move(moved, "300", "305", {})

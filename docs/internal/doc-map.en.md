@@ -49,6 +49,7 @@ lang: en
 | `docs/adr/501-one-source-for-planning-items.md` (.en.md) | Platform Engineers, contributors, ai-agents | ADR-501: One source for planning items: each item carries its own frontmatter, the index is generated |
 | `docs/adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-502: Nightly performance monitoring uses paired interleaved measurement, not a sliding cross-night anchor |
 | `docs/adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-503: Deliberate performance costs go into an in-repo acceptance ledger, which the bench gates check against measurements |
+| `docs/adr/threshold-journey.md` (.en.md) | Platform Engineers | The Journey of One Threshold |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Beyond Actionable: From Alert Decisions to the Idempotency Spectrum of Automated Actions |
 | `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | Before the Alert Fires: From Resource Saturation to Symptom-Based Alerting |
 | `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | How Strict Is Strict Enough: Setting Alert Thresholds with SLOs and Error Budgets |
