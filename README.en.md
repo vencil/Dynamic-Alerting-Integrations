@@ -123,12 +123,17 @@ Full comparison with Alertmanager routing examples: [Config-Driven Design](docs/
 | Directory | Contents | When to visit |
 |-----------|----------|---------------|
 | [`components/`](components/) | Component sources: `threshold-exporter` (Go), `tenant-api` (Go), `da-tools` (Python CLI), `da-portal` (frontend container) | Application logic changes |
-| [`helm/`](helm/) | Helm charts: `da-portal`, `tenant-api`, `mariadb-instance`; plus `values-db-*.yaml` | Deployment / chart templates |
+| [`helm/`](helm/) | Helm charts, one per subdirectory; `values-db-*.yaml` are demo values for `mariadb-instance` | Deployment / chart templates |
 | [`k8s/`](k8s/) | Raw K8s manifests: namespaces, monitoring (Prometheus/Alertmanager/Grafana), CRD (tenant-api is deployed only by [`helm/tenant-api`](helm/tenant-api/)) | Spin up the demo environment |
 | [`rule-packs/`](rule-packs/) | Rule-pack source YAMLs, one per pack (`rule-pack-<tech>.yaml`) + [ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.en.md) | Add / modify alerting rules |
 | [`environments/`](environments/) | Local environment profile | Cross-environment config |
-| [`scripts/`](scripts/) | Shell entrypoints + 241 Python tools under `scripts/tools/{ops,dx,lint}` | Run tools, linting, DX |
-| [`tests/`](tests/) | Python pytest (`test_*.py`), manual shell scripts (`scenarios/`), `e2e/` Playwright, `snapshots/` | Run / add tests |
+| [`scripts/`](scripts/) | Shell entrypoints + 238 Python tools under `scripts/tools/{ops,dx,lint}` | Run tools, linting, DX |
+| [`tests/`](tests/) | Python pytest (`test_*.py`), `e2e/` Playwright, `manual/` hand-run scripts; each directory is described in [tests/README](tests/README.md) | Run / add tests |
+| [`tools/`](tools/) | `portal/`: da-portal's frontend sources and tests | Portal UI changes |
+| [`try-local/`](try-local/) | docker compose that runs the whole stack locally | See it running first |
+| [`make/`](make/) | Target groups the root `Makefile` includes | Add or change a `make` target |
+| [`toolchain/`](toolchain/), [`requirements/`](requirements/) | Pinned tool and Python package versions for CI and dev | Upgrade a tool or package |
+| [`changelog.d/`](changelog.d/) | Unreleased changes, one file each; assembled into the CHANGELOG and deleted at release | Submit a change |
 | [`docs/`](docs/) | Public documents and their zh/en bilingual pairs. Per-document lookup table: [doc-map](docs/internal/doc-map.en.md) | Design / integration / ops docs |
 | [`AGENTS.md`](AGENTS.md) | Shared AI agent guide: non-negotiables, task-routing table, common commands | Required before starting an agent session |
 | [`docs/internal/`](docs/internal/) | Internal playbooks (testing / benchmark / windows-mcp / github-release) and maps | Debugging, releases, benchmarks |

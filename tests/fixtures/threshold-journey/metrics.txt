@@ -1,0 +1,2 @@
+user_threshold{component="mysql",metric="connection_usage_percent",severity="critical",tenant="shop"} 90
+user_threshold{component="mysql",metric="connection_usage_percent",severity="warning",tenant="shop"} 70

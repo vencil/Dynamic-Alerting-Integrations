@@ -39,7 +39,7 @@ DENIED_ZH = "無法存取（EACCES）"
 #: The tools whose refusal lines are Chinese (fixed, not by `DA_LANG`); every
 #: other row's tool speaks English unless `DA_LANG=zh` (BILINGUAL below).
 SPEAKS_ZH = {"ops/deprecate_rule.py", "ops/validate_migration.py", "dx/inject_waveform.py",
-             "dx/list_subprocess_only_modules.py", "dx/verify_diff.py",
+             "dx/verify_diff.py",
              "ops/offboard_tenant.py"}  # #3512: its --state refusal is the tool's language
 
 #: OPS_SITES rows whose tool follows `DA_LANG` for its refusal line: run
@@ -317,17 +317,11 @@ DX_SITES = [
      "--repo-root {D}", 2),
     # The docs directory is derived from --repo-root: named without the flag.
     ("generate-nav --repo-root", "dx/generate_nav.py", ["--repo-root", "{D}"], "{D}/docs", 2),
-    ("list-subprocess-only-modules --repo", "dx/list_subprocess_only_modules.py",
-     ["--repo", "{D}"], "--repo {D}", 2),
     ("verify-diff --rules", "dx/verify_diff.py", ["--rules", "{F}", "--check"], "--rules {F}", 2),
     ("compile-custom-alerts --config-dir", "dx/compile_custom_alerts.py",
      ["--config-dir", "{D}", "--check"], "--config-dir {D}", 2),
     ("render-soak-diff --input-dir", "dx/render_soak_diff.py", ["--input-dir", "{D}"],
      "--input-dir {D}", 2),
-    # {NX}: a directory that stats but cannot be entered — what is under it
-    # is judged by its own check, past the one on the flag.
-    ("list-subprocess-only-modules .git", "dx/list_subprocess_only_modules.py",
-     ["--repo", "{NX}"], "{NX}/.git", 2),
     # Not rows — the locked case does not reach their check; each is pinned
     # below by a path whose stat fails with ENAMETOOLONG (not "nothing
     # there"), which the old checks raised on or called missing:
@@ -357,8 +351,6 @@ def box():
         locked = root / "locked"
         (locked / "x").mkdir(parents=True)
         (locked / "f.yaml").write_text("a: 1\n", encoding="utf-8")
-        nx = root / "nx"
-        nx.mkdir()
         # Not named conf.d (#3751): that is a declared default (tenant-verify
         # --conf-d), which the absent-default rows need to be NOT there.
         shutil.copytree(REPO / "tests" / "golden" / "fixtures" / "flat" / "conf.d",
@@ -381,14 +373,13 @@ def box():
         # 000, not 0700: the owner is root, but a non-root CI runs the table
         # as itself — and an owner still cannot enter a 000 directory.
         locked.chmod(0)
-        nx.chmod(0o644)   # r, no x: the directory stats, nothing under it does
         probe = run([sys.executable, "-c", "import os, sys; os.stat(sys.argv[1])",
                      str(locked / "x")])
         assert probe.returncode != 0, ("the uid can enter the locked parent: every row "
                                        "below would be vacuous")
         yield root, run, {"{D}": str(locked / "x"), "{F}": str(locked / "f.yaml"),
                           "{CONF}": str(root / "confd-flat"),
-                          "{WF}": str(root / "wf"), "{BOX}": str(root), "{NX}": str(nx),
+                          "{WF}": str(root / "wf"), "{BOX}": str(root),
                           "{RP}": str(root / "rp")}
 
 
@@ -477,14 +468,6 @@ def test_measure_judgement_budget_tree(too_long, monkeypatch):
     with pytest.raises(mjb.NotMeasured) as exc:
         mjb._preflight(a)
     assert str(exc.value) == f"--tree {too_long}: {TOO_LONG}"
-
-
-def test_list_subprocess_only_modules_coverage_data(too_long):
-    pytest.importorskip("coverage")
-    lsom = _dx("list_subprocess_only_modules")
-    with pytest.raises(RuntimeError) as exc:
-        lsom.read_coverage_data(too_long)
-    assert f"--coverage-data {too_long}: 無法存取（ENAMETOOLONG）" in str(exc.value)
 
 
 def test_describe_tenant_replaces(tmp_path):
@@ -1150,8 +1133,7 @@ def test_an_empty_path_is_refused_not_taken_for_cwd(tmp_path, script, argv, flag
 # * {E}: an empty directory — `empty` allowed: no caller error; refused: rc 2,
 #   the flag and the path named, nothing written (#3462).
 # * {UL}: a directory that stats but cannot be listed (0311: x, no r) — rc 2,
-#   `dir_not_accessible`, the flag and the path named, nothing written. (Not
-#   {NX}: that one is r without x — listable, nothing under it stats.)
+#   `dir_not_accessible`, the flag and the path named, nothing written.
 # * the flag left out, its default not there — `absent_default` empty: no
 #   caller error; refused: rc 2, the flag and the default named.
 # * the flag given, nothing at its value — `missing` empty (a diff's base

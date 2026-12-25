@@ -101,7 +101,7 @@ internal/testutil repetitionCounts.shard
 internal/testutil testCount
 internal/testutil writeFile
 
-[test-only] called only from _test.go files (this module's or tenant-api's): delete, or move into a test
+[test-only] called only from _test.go files (this module's or tenant-api's). One that a test of ANOTHER package calls has to stay exported here (a _test.go file cannot be imported); otherwise delete it, or move it into a test
 internal/guard NewGuardReport
 internal/guard/findingkind All
 pkg/config BuiltinDefaults

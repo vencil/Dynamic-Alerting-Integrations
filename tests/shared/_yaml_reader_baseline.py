@@ -56,6 +56,8 @@ ALLOWED = {
         (1, 'the title in ADR frontmatter under docs/adr; only the ADR tools read it'),
     ('scripts/tools/_lib_adr_topics.py', 'parse_topics'):
         (2, 'docs/adr/topics.yaml (ADR number ranges), read and re-read after a trial edit; only the ADR tools read it'),
+    ('scripts/tools/_lib_adr_topics.py', 'parse_reading'):
+        (1, 'the reading order in docs/adr/topics.yaml; only the ADR tools read it'),
     ('scripts/tools/dx/generate_adr_index.py', 'parse_adr'):
         (2, 'ADR frontmatter under docs/adr; the ADR index generator is its only reader'),
     ('scripts/tools/dx/generate_planning_index.py', '_discover_flaky_tests'):

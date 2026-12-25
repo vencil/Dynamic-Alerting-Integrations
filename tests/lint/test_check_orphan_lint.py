@@ -507,7 +507,7 @@ class TestOrphanScripts:
         (".github/actions/a/action.yml", "run: bash $GITHUB_WORKSPACE/scripts/ops/s.sh\n"),
         (".claude/settings.json", '{"command": "bash \\"$CLAUDE_PROJECT_DIR\\"/scripts/ops/s.sh"}'),
         ("scripts/other.sh", "source \"$(dirname \"$0\")/ops/s.sh\"\n"),
-        ("tests/test_s.py", "subprocess.run(['bash', str(ROOT / 'scripts' / 'ops' / 's.sh')])\n"),
+        ("scripts/run.bat", '"%~dp0s.sh"\n'),   # %~dp0: the batch file's own directory
         ("components/x/Dockerfile", "COPY scripts/ops/s.sh /app/\n"),
         # session-start.sh installs scripts/hooks/commit-msg this way (#5021)
         (".claude/hooks/session-start.sh", "cp scripts/ops/s.sh .git/hooks/s\n"),
@@ -530,9 +530,20 @@ class TestOrphanScripts:
 
     def test_python_import_rescues(self, tmp_path):
         assert _orphans(tmp_path, {
-            "tests/test_t.py": "from tool_x import main\n",
+            "scripts/tools/caller.py": "from tool_x import main\n",
             "scripts/tools/tool_x.py": "#!/usr/bin/env python3\n",
         }) == []
+
+    @pytest.mark.parametrize("test, text", [
+        ("tests/dx/test_tool_x.py", "from tool_x import main\n"),
+        ("tests/run.sh", "python3 scripts/tools/tool_x.py\n"),
+        ("components/x/tool_test.go", 'exec.Command("python3", "scripts/tools/tool_x.py")\n'),
+    ])
+    def test_a_test_of_a_script_is_not_a_use_of_it(self, tmp_path, test, text):
+        """Counting tests kept three tools alive that nothing used."""
+        assert _orphans(tmp_path, {
+            test: text, "scripts/tools/tool_x.py": "#!/usr/bin/env python3\n",
+        }) == ["scripts/tools/tool_x.py"]
 
     def test_its_own_usage_line_does_not_count(self, tmp_path):
         assert _orphans(tmp_path, {
@@ -547,8 +558,6 @@ class TestOrphanScripts:
         ("tests/fixtures.yaml", "cmd: bash scripts/ops/s.sh\n"),
         ("docs/guide.md", "Run `scripts/ops/s.sh`.\n"),
         ("Makefile", "x:\n\tbash scripts/ops/old_s.sh scripts/ops/s.shx\n"),
-        # this lint's own test: its fixtures name real scripts, it runs none
-        ("tests/lint/test_check_orphan_lint.py", 'FIXTURE = "scripts/ops/s.sh"\n'),
     ])
     def test_prose_comments_and_lookalikes_do_not_rescue(self, tmp_path, runner, text):
         files = {runner: text, "scripts/ops/s.sh": "#!/bin/bash\n"}

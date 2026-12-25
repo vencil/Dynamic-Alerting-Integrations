@@ -1,0 +1,43 @@
+# promtool unit test — the alerting step of docs/adr/threshold-journey.md (#5165).
+# Run: promtool test rules tests/rulepacks/threshold-journey_test.yaml
+#
+# Tenant `shop` wrote 70 (warning) and 90 (critical) for its MariaDB connection
+# usage. The two user_threshold series are the rows the exporter serves for it
+# (tests/fixtures/threshold-journey/metrics.txt);
+# tests/dx/test_threshold_journey.py keeps them equal.
+rule_files:
+  - ../../rule-packs/rule-pack-mariadb.yaml
+
+evaluation_interval: 30s
+
+tests:
+  - interval: 30s
+    input_series:
+      # 60 % for 5 minutes, 78 % for 5 minutes, then 93 %.
+      - series: 'mysql_global_status_threads_connected{tenant="shop", instance="db-0"}'
+        values: '60x9 78x9 93x20'
+      - series: 'mysql_global_variables_max_connections{tenant="shop", instance="db-0"}'
+        values: '100x40'
+      - series: 'user_threshold{component="mysql",metric="connection_usage_percent",severity="critical",tenant="shop"}'
+        values: '90x40'
+      - series: 'user_threshold{component="mysql",metric="connection_usage_percent",severity="warning",tenant="shop"}'
+        values: '70x40'
+    # Counted by name: vmalert's ALERTS carries an alertgroup label Prometheus' has not.
+    promql_expr_test:
+      - expr: count by(alertname, severity) (ALERTS{tenant="shop", alertstate="firing", alertname=~"MariaDBHighConnections.*"})
+        eval_time: 4m
+        exp_samples: []
+      # 78 %: over shop's own 70, under the platform default of 80.
+      - expr: count by(alertname, severity) (ALERTS{tenant="shop", alertstate="firing", alertname=~"MariaDBHighConnections.*"})
+        eval_time: 9m
+        exp_samples:
+          - labels: '{alertname="MariaDBHighConnections", severity="warning"}'
+            value: 1
+      # 93 %: both fire; Alertmanager sends only the critical one.
+      - expr: count by(alertname, severity) (ALERTS{tenant="shop", alertstate="firing", alertname=~"MariaDBHighConnections.*"})
+        eval_time: 14m
+        exp_samples:
+          - labels: '{alertname="MariaDBHighConnections", severity="warning"}'
+            value: 1
+          - labels: '{alertname="MariaDBHighConnectionsCritical", severity="critical"}'
+            value: 1

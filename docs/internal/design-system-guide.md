@@ -330,7 +330,7 @@ Hub 與每個工具頁的 `<body>` 開頭都有一個跳到主要內容的連結
 
 ## 10. 舊程式碼遷移
 
-還沒遷完的違規逐檔記在 `tools/portal/eslint-suppressions.json`，只准減少。挑 token 的準則見 [`lint-policy.md`](lint-policy.md) 的〈Design-token migration 準則〉；遷完跑 `make eslint-suppressions`，把更新後的記錄一起提交。早期遷移工作的歸檔說明見 [`token-migration-cheatsheet.md`](token-migration-cheatsheet.md)。
+還沒遷完的違規逐檔記在 `tools/portal/eslint-suppressions.json`，只准減少。挑 token 的準則見 [`lint-policy.md`](lint-policy.md) 的〈Design-token migration 準則〉；遷完跑 `make eslint-suppressions`，把更新後的記錄一起提交。
 
 先看這個值代表什麼，再選 token，不要只找數值相同的。
 
