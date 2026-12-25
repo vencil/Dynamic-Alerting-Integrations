@@ -54,7 +54,8 @@ import (
 const keyVerdictCmd = "key-verdict"
 
 // keyVerdictSchema names the document's shape (see servedValuesSchema).
-// v6: `undecidable` and `undecidable_blocks` gone — since the
+// v7: every finding carries same_series_as — a series_collision's other
+// keys, or null. v6: `undecidable` and `undecidable_blocks` gone — since the
 // built-in layer every tree is judged, a tree with no root platform file
 // too, so no key's verdict is "undecidable". v5: every key row and finding carries gate_kind — the main gate's
 // finding kind for the same fact, or null. v4: key_checks, per tenant, a list of structured records
@@ -62,7 +63,7 @@ const keyVerdictCmd = "key-verdict"
 // {version_labels, renames} sentences that quoted the key. v3: judged over the whole day, the per-key `served` (what /metrics
 // served at --at) gone. v2: the whole verdict; v1 carried
 // the ERROR layer only.
-const keyVerdictSchema = "da-guard.key-verdict/v6"
+const keyVerdictSchema = "da-guard.key-verdict/v7"
 
 // keyError is one key the verdict reads as unread at severity ERROR — what
 // `da-guard write` compares before and after a batch.
@@ -109,7 +110,7 @@ type keyVerdictDoc struct {
 // tenant declared twice, no config file, a file the merge cannot decode);
 // why says so. A /metrics that cannot be gathered in some part of the day
 // is judged (key_verdict_day.go reads that part off the rows built
-// before the Gather).
+// before the Gather), the keys behind it a series_collision finding.
 type keyVerdictResult struct {
 	judged bool
 	why    error
@@ -343,7 +344,8 @@ func servedForVerdict(served map[string]servedTenantValues) map[string]keyverdic
 		for k := range sv.Dropped {
 			rows[k] = true
 		}
-		out[t] = keyverdict.ServedTenant{Keys: keys, Values: sv.Values, Rows: rows}
+		out[t] = keyverdict.ServedTenant{Keys: keys, Values: sv.Values, Rows: rows,
+			SameSeries: sv.sameSeries}
 	}
 	return out
 }
@@ -620,8 +622,8 @@ func runKeyVerdict(c *cmdCtx, args []string) int {
 			"some reader reads it in some part of the UTC day, and the findings a report prints:\n"+
 			"{\"schema\": %q, \"at\", \"blocks\", \"tenants\": {<tenant>: [{key, layer, file, read_by,\n"+
 			"verdict, severity, reason, disable, hint, switched_off_with, dead_entries, value, gate_kind}]},\n"+
-			"\"findings\": [{severity, kind, key, file, tenants, reason, hint, base, dead_entries, blocks,\n"+
-			"gate_kind}], \"key_checks\":\n"+
+			"\"findings\": [{severity, kind, key, file, tenants, reason, hint, base, dead_entries,\n"+
+			"same_series_as, blocks, gate_kind}], \"key_checks\":\n"+
 			"{<tenant>: [{kind, key, head, replacement_head, reason}]}, \"parse_failed\": [<file>],\n"+
 			"\"unreadable\": [{file, reason}]}. A key check's reason is a constant sentence per kind;\n"+
 			"only key and head carry what the tenant's config writes. gate_kind (#3996): the kind of\n"+
@@ -630,7 +632,8 @@ func runKeyVerdict(c *cmdCtx, args []string) int {
 		fs.PrintDefaults()
 		fmt.Fprintf(errOut, "\nExit codes:\n  0  ok\n  2  caller error, or a tree the verdict cannot judge (the exporter's load or\n"+
 			"     effective refuses it, e.g. a tenant declared twice), or a conf.d path that is not valid UTF-8 —\n"+
-			"     never a /metrics that cannot be gathered (the main gate's metrics_not_gatherable)\n"+
+			"     never a /metrics that cannot be gathered because two keys give one series: that\n"+
+			"     is a series_collision finding (the main gate's metrics_not_gatherable)\n"+
 			"  3  config files the exporter cannot decode or cannot read (as served-values names them); the\n"+
 			"     JSON is still written, judged without them\n")
 	}

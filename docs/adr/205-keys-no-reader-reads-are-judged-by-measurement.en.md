@@ -70,7 +70,7 @@ A test pins this tree's full output byte for byte: `components/threshold-exporte
 **The whole day is judged, not one instant.** Each tenant's day (UTC) is cut where its own schedules change, each part is measured, and the parts are joined: a key some reader reads in any part is `read`; only one no reader reads all day is `unread`. Only whether an `expires:` has passed depends on when the check runs (`--at`, now by default); the time of day it runs at changes nothing. Looking at one instant would never report an error in a window that does not hold that instant.
 
 - When the parts give different reasons for not being read, the one closest to being read is taken. `disabled` comes last, so a key is "unread only because of its `disable`" only when every part is unread for that reason.
-- When `/metrics` cannot be gathered in some part (two keys give one series), that part is judged on the rows made before gathering, and both keys count as read; da-guard's main check reports the collision as `metrics_not_gatherable`.
+- When `/metrics` cannot be gathered in some part (two keys give one series), that part is judged on the rows made before gathering, and both keys count as read; the collision itself is reported separately, as `series_collision` (§10).
 - **The verdict does not judge threshold values.** The exporter refuses `abc` or `NaN` after reading it, so the key is `read`; the main check's `value_not_served` judges the value.
 - Values follow the same principle: a value the exporter reads is judged by the exporter's own parser, a value the generator reads by the generator, and no second copy of the rules is written.
 
@@ -134,8 +134,8 @@ The level only describes the defect; whether a write is blocked depends on which
 
 | Gate | What it blocks |
 |---|---|
-| tenant-api | An `unread` error in a written file about a tenant the write is for, including one already there. An error on a platform file or a profile does not block a tenant's own write |
-| `da-guard write` (how tools change conf.d) | Only an error this write makes **new** in a file it writes |
+| tenant-api | An `unread` error in a written file about a tenant the write is for, including one already there. An error on a platform file or a profile does not block a tenant's own write, except `series_collision` (§12) |
+| `da-guard write` (how tools change conf.d) | Only an error this write makes **new** in a file it writes; for `series_collision`, only whether the tenant's collision is **new**, in whichever file |
 | Whole-tree CI (validate-config, the generator's `--validate`) | Any error, or no verdict given |
 
 The difference between the two write gates is deliberate: tenant-api changes the tenant's own file, which should be fixed first; `da-guard write` often changes several platform files at once, and blocking on existing errors would stop unrelated changes. "New" is compared by tenant and key when the key is in the tenant's own entry, so moving a tenant to another file makes nothing new; otherwise by file and key, so unbinding a profile makes nothing new.
@@ -176,6 +176,7 @@ The tools can tell whether anyone reads a key, not whether its value is what you
 | An unreadable `_expected_exporters`, or a `_metadata` still writing the removed `db_type` | `value_unread` | error in every layer: otherwise a whole batch of tenants would silently lose the "exporter is missing" alert |
 | A reserved key written as a schedule: its readers read only `default`, and the windows and expiry do nothing (exception: `_routing_profile` takes only a string, and the route generator refuses the whole tree when it is a schedule) | `schedule_unread` | as in the first row |
 | An entry of a threshold's schedule that is served at no minute of the day | `dead_entry` | error |
+| Two keys of one tenant give one series (`container_cpu: "90:critical"` beside `container_cpu_critical`), in any part of the day | `series_collision` | error in every layer: the exporter's `/metrics` answers 500 for every tenant |
 | A reserved key in a subdirectory's `_defaults.yaml` that the exporter does not read from there | `unread` (`subtree_default_reserved_key`) | error |
 | Served, but compared by no shipped alert rule | validate-config's `no_alert` row | advice only, never blocks: your own rules may read it |
 
@@ -209,7 +210,7 @@ When the write check gains a new rule about values, files may already hold value
 - **For reserved values and thresholds, "unchanged" compares what the reader parses, not the text**: a difference in quoting, key order or comments, or in letter case the reader ignores, is no change. Schedules on reserved keys, dead entries and invalid windows are compared as written: moving the window, or changing the letter case of a value, is a change.
 - It applies to reserved values and thresholds their reader cannot read, schedules on reserved keys, and dead entries. It does not apply to a `_profile` naming no profile, a malformed `expires:`, or a `NaN` or infinite threshold: a PUT is refused even when the file already held it.
 - With nothing to compare against (a new file, or an old one that cannot be read), everything is blocked. When a file has several tenants, the rule applies to each.
-- In tenant-api the write check blocks these by this rule; the verdict cannot tell whether a value was changed, so the `value_unread`, `schedule_unread` and `dead_entry` it reports are advice there. Whole-tree CI blocks as the verdict says, old or new.
+- In tenant-api the write check blocks these by this rule; the verdict cannot tell whether a value was changed, so the `value_unread`, `schedule_unread` and `dead_entry` it reports are advice there. `series_collision` is outside this rule: a write for that tenant is refused even when the colliding keys were already in the file, or both come from a profile, because every tenant's alerts have stopped or would stop after the write; a write that leaves the tenant with no colliding keys passes. Whole-tree CI blocks as the verdict says, old or new.
 
 For example, the exporter does not know `_silent_mode: purple` and silences nothing. When the file does not have it, a PUT that writes it gets 400; when the file already has it, a PUT or batch patch that changes only other keys is written, with a notice; changing it to `orange` gets 400 again.
 

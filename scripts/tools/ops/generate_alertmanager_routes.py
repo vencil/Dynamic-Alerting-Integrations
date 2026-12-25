@@ -1434,6 +1434,7 @@ _KEY_VERDICT_KINDS = {
     "value_unread": "key_value_unread",
     "dead_entry": "key_dead_entry",
     "schedule_unread": "key_schedule_unread",
+    "series_collision": "key_series_collision",
 }
 
 # The exporter's key checks (`_lib_key_verdict.key_check_lines`; their kinds

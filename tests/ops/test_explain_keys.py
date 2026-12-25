@@ -103,6 +103,16 @@ def test_an_inherited_sibling_switched_off_with_its_base(tmp_path):
     assert doc["findings"] == []
 
 
+def test_two_keys_of_one_series_are_named_together(tmp_path):
+    """#5198: the finding's line names the other key of the series."""
+    (tmp_path / "_defaults.yaml").write_text(_DEFAULTS, encoding="utf-8")
+    (tmp_path / "db-a.yaml").write_text(
+        'tenants:\n  db-a:\n    redis_memory: "90:critical"\n    redis_memory_critical: 95\n', encoding="utf-8")
+    p = _run("--config-dir", tmp_path)
+    assert ("error: series_collision: redis_memory in db-a.yaml "
+            "(one /metrics series with redis_memory_critical) — db-a") in p.stdout, p.stdout
+
+
 def test_json_carries_the_value_and_nothing_read_at_one_instant(conf_d):
     """#3835: each key is judged over the whole day; no row carries what
     /metrics served at --at (v1's `served`). v3 (#3832): no `undecidable`."""

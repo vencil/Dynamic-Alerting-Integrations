@@ -16,7 +16,9 @@ package gitops
 //   - every other finding (a profile, a platform file, a file the write
 //     does not change) is the platform's: shown only to a caller who sees
 //     the whole tree (WithTreeVisible), and once per write — to anyone else
-//     one line says only that there is something; the log counts them by
+//     one line says only that there is something (a series_collision of the
+//     written tenant is the exception: it refuses the write, its file not
+//     named — keyVerdictRefusal); the log counts them by
 //     kind, never their key, file, tenants or reason (#1560 ⑤-b);
 //   - a verdict that did not complete says so, with its reason only: the
 //     generator's message can carry a platform path or a program's stderr.
@@ -32,6 +34,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -57,7 +60,7 @@ type KeyVerdict struct {
 // KeyFinding is one finding of a KeyVerdict: a key (Key, as the file
 // spells it) written in File (relative to conf.d; "" when no single file
 // applies) that reaches Tenants. Kind is unread, disable_noop,
-// disable_cascade, value_unread, dead_entry, schedule_unread or
+// disable_cascade, value_unread, dead_entry, schedule_unread, series_collision or
 // profile_not_judged; Severity the one ADR-205
 // §4 gives the gates once they block; Reason the verdict's reason
 // for an unread key — judged over the whole UTC day, never about a
@@ -74,6 +77,9 @@ type KeyFinding struct {
 	// Hint (#3829): a retired key's hint, naming what replaces it or
 	// saying to delete it; "" for any other finding.
 	Hint string
+	// SameSeriesAs: a series_collision's other keys; nil for any other
+	// finding.
+	SameSeriesAs []string
 	// Blocks: the shared verdict says this finding refuses a write
 	// (keyverdict.Blocking, #3016) — the one answer keyVerdictRefusal reads.
 	Blocks bool
@@ -143,6 +149,12 @@ const KindDeadEntry = "dead_entry"
 // what KeyValidation refuses as its schedule finding (#3269).
 const KindScheduleUnread = "schedule_unread"
 
+// KindSeriesCollision is the verdict's kind for keys of one tenant that give
+// one /metrics series (keyverdict.KindSeriesCollision): the exporter's scrape
+// then fails for every tenant. KeyValidation judges one key at a time and
+// never sees it, so it is not one of keyValidationKinds.
+const KindSeriesCollision = "series_collision"
+
 // keyValidationKinds are the verdict's kinds a tenant's own write already
 // judges through KeyValidation, with its ratchet (ADR-205 §12; an
 // entry already on disk that the write leaves as it is is a notice): the
@@ -159,7 +171,8 @@ var verdictKinds = map[string]string{
 	KindValueUnread:   "has a value its reader does not read (ADR-205 §10)",
 	KindDeadEntry:     "has a schedule entry /metrics serves at no minute of the day",
 	// #3834: its readers read the `default` alone.
-	KindScheduleUnread: "is written with a time window or expires its readers ignore",
+	KindScheduleUnread:  "is written with a time window or expires its readers ignore",
+	KindSeriesCollision: "gives the same /metrics series as another key of the tenant",
 	// A profile's threshold key no tenant binds: not judged (#3395).
 	KindProfileNotJudged: "is a key of a profile no tenant binds, so it was not judged",
 }
@@ -312,7 +325,8 @@ func (e *KeyVerdictError) lines() []string {
 // keyVerdictRefusal is the *KeyVerdictError of kv on files, nil when kv
 // refuses nothing: an error finding in a file this write changes, about a
 // tenant that file is written for. Another tenant the file declares, a
-// platform file or a profile refuses nothing (ADR-205 §6) — their
+// platform file or a profile refuses nothing (ADR-205 §6), but for a
+// series_collision (below) — their
 // findings are reported as before (adviseKeyVerdict).
 //
 // A value_unread, dead_entry or schedule_unread finding refuses nothing here either
@@ -324,6 +338,12 @@ func (e *KeyVerdictError) lines() []string {
 // the write alone, would refuse every write to a tenant whose untouched
 // value is unread. Nor is it repeated as the written tenant's advice
 // (adviseKeyVerdict): KeyValidation's message is the one given.
+//
+// A series_collision finding refuses the write wherever its keys are written:
+// it fails the exporter's /metrics for every tenant, and a tenant's write can
+// make one out of keys that are not its own — binding a profile that holds
+// both. The file is named only when this write changes it: another one is the
+// platform's (adviseKeyVerdict withholds those).
 func keyVerdictRefusal(files []ProposedFile, kv *KeyVerdict) *KeyVerdictError {
 	if kv == nil || kv.Status != KeyVerdictComplete {
 		return nil
@@ -337,6 +357,12 @@ func keyVerdictRefusal(files []ProposedFile, kv *KeyVerdict) *KeyVerdictError {
 			written[f.Path][t] = true
 		}
 	}
+	writtenFor := map[string]bool{}
+	for _, ts := range written {
+		for t := range ts {
+			writtenFor[t] = true
+		}
+	}
 	var out *KeyVerdictError
 	for _, f := range kv.Findings {
 		if !f.Blocks || keyValidationKinds[f.Kind] {
@@ -344,7 +370,10 @@ func keyVerdictRefusal(files []ProposedFile, kv *KeyVerdict) *KeyVerdictError {
 		}
 		for _, t := range f.Tenants {
 			if !written[f.File][t] {
-				continue
+				if f.Kind != KindSeriesCollision || !writtenFor[t] {
+					continue
+				}
+				f.File = ""
 			}
 			if out == nil {
 				out = &KeyVerdictError{ByTenant: map[string][]string{}}
@@ -397,13 +426,21 @@ func verdictLine(f KeyFinding, tenants []string) string {
 			"removes a tenant's key, a profile or platform file is edited directly " +
 			"(writing the replacement in a patch leaves the old key in the file)"
 	}
+	if f.Kind == KindSeriesCollision {
+		others := make([]string, len(f.SameSeriesAs))
+		for i, k := range f.SameSeriesAs {
+			others[i] = strconv.Quote(k)
+		}
+		what = "gives the same /metrics series as " + strings.Join(others, ", ") +
+			": the exporter's /metrics would fail for every tenant; keep one of the keys"
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: %s: key %s", msgVerdictPrefix, f.Severity, f.Key)
 	if f.File != "" {
 		fmt.Fprintf(&b, " in %s", f.File)
 	}
 	fmt.Fprintf(&b, " %s", what)
-	if f.Reason != "" && f.Hint == "" {
+	if f.Reason != "" && f.Hint == "" && f.Kind != KindSeriesCollision {
 		fmt.Fprintf(&b, " (%s)", f.Reason)
 	}
 	if len(tenants) > 0 {

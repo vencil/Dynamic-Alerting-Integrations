@@ -23,9 +23,11 @@ package main
 // series cannot be gathered: the exporter's scrape fails as a whole (HTTP
 // 500) and nothing is served. Here that piece is read off the rows the
 // builder made before any registry sees them — both colliding keys are
-// read. The collision itself is the main gate's metrics_not_gatherable
-// (gatherVerdict, over every cut of the day); the key verdict never fails
-// for it, and no part of the day goes unjudged because of it.
+// read, and no part of the day goes unjudged because of the collision. The
+// collision is a finding of its own (seriesCollisionsOf over the same rows,
+// keyverdict.KindSeriesCollision): the gates that read only this verdict —
+// tenant-api on a write, the route generator — must refuse it too, not only
+// the main gate's metrics_not_gatherable (gatherVerdict).
 //
 // ⛔ NO VALUE JUDGED. A piece whose value the resolver refuses (non-finite,
 // unparsed: served-values' value_non_finite / value_unparsed) reads the key
@@ -124,15 +126,18 @@ func servedDay(cfg *config.ThresholdConfig, at time.Time,
 		tenants := byMinute[m]
 		sort.Strings(tenants)
 		part := onlyTenants(cfg, tenants).AtMinuteOfDay(m)
-		kept, dropped, err := rowsBeforeGather(part, at)
+		kept, dropped, sameSeries, err := rowsBeforeGather(part, at)
 		if err != nil {
 			return nil, fmt.Errorf("from %s UTC: %w", hhmm(m), err)
 		}
 		for _, tenant := range tenants {
 			p := pieceReading(part, tenant, at, kept[tenant], dropped[tenant], undeliverable[tenant],
 				rootRefused, refusedTexts)
+			p.sameSeries = sameSeries[tenant]
 			if d, ok := out[tenant]; ok {
 				foldDay(d, p)
+				d.sameSeries = foldSameSeries(d.sameSeries, p.sameSeries)
+				out[tenant] = d
 			} else {
 				out[tenant] = p
 			}
@@ -241,6 +246,16 @@ func foldDay(d, p servedTenantValues) {
 	}
 }
 
+// foldSameSeries is d with the key sets of p it does not hold.
+func foldSameSeries(d, p [][]string) [][]string {
+	for _, keys := range p {
+		if !slices.ContainsFunc(d, func(have []string) bool { return slices.Equal(have, keys) }) {
+			d = append(d, keys)
+		}
+	}
+	return d
+}
+
 // hasRow reports whether the reading tv has a /metrics row, kept or
 // dropped, for key k (its canonical spelling, as Values and Dropped key
 // them).
@@ -268,12 +283,17 @@ func reservedValueKeys(cfg *config.ThresholdConfig) []string {
 // `at`, per tenant and key, before any registry gathers them: the rows the
 // builder (thresholdmetric.Emit) makes, and apart, the rejection of each it
 // drops (groupRows). Never a Gather verdict: see the file comment.
+// sameSeries is, per tenant, each set of two or more of its keys whose rows
+// give one series (seriesCollisionsOf) — a Gather of them would fail. Two rows
+// of one key are not a set: a `_custom_alerts` entry repeating a series is one
+// the resolver drops.
 func rowsBeforeGather(cfg *config.ThresholdConfig, at time.Time) (
-	kept map[string]map[string][]config.ResolvedThreshold, dropped map[string]map[string][]string, err error,
+	kept map[string]map[string][]config.ResolvedThreshold, dropped map[string]map[string][]string,
+	sameSeries map[string][][]string, err error,
 ) {
 	res, err := cfg.Resolve(at, config.ResolveOptions{Keys: true, Silent: true})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	keyed := res.Keyed
 	rows := make([]config.ResolvedThreshold, len(keyed))
@@ -293,5 +313,14 @@ func rowsBeforeGather(cfg *config.ThresholdConfig, at time.Time) (
 	})
 	close(ch)
 	<-done
-	return groupRows(keyed, results)
+	for _, c := range seriesCollisionsOf(keyed, results) {
+		if keys := slices.Compact(c.keys); len(keys) > 1 {
+			if sameSeries == nil {
+				sameSeries = map[string][][]string{}
+			}
+			sameSeries[c.tenant] = foldSameSeries(sameSeries[c.tenant], [][]string{keys})
+		}
+	}
+	kept, dropped, err = groupRows(keyed, results)
+	return kept, dropped, sameSeries, err
 }

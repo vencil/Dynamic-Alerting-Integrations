@@ -125,6 +125,14 @@ const (
 	// KindValueUnread is (decision 10): an error in a tenant file, a notice
 	// in a root platform file's `tenants:` entry or a profile.
 	KindScheduleUnread = "schedule_unread"
+	// KindSeriesCollision: two or more of a tenant's keys give one /metrics
+	// series in some part of the UTC day (`X: "90:critical"` and
+	// `X_critical`) — the exporter's scrape then fails as a whole (HTTP 500)
+	// for every tenant. The keys are read; together they may not stand. An
+	// error in every layer, once per set of keys, on the key nearest the
+	// tenant (its own file first); SameSeriesAs names the others. The main gate
+	// reports the same fact as metrics_not_gatherable (GateKind).
+	KindSeriesCollision = "series_collision"
 )
 
 // Reasons this package reads from the served reading or gives itself. The
@@ -175,6 +183,9 @@ const (
 	// root `defaults:` — which the exporter reads for thresholds only — so
 	// no reader reads it there.
 	ReasonMergeDropped = "merge_dropped"
+	// ReasonSameSeries: KindSeriesCollision's reason; the other keys are
+	// Finding.SameSeriesAs (a reason never quotes a key the author wrote).
+	ReasonSameSeries = "same_series"
 )
 
 // Disable effects (served-values' keys[].disable).
@@ -224,6 +235,9 @@ type ServedTenant struct {
 	// Values alone, which lists every tenant's `_silent_mode`, `_metadata`,
 	// … whether or not anything set them.
 	Rows map[string]bool
+	// SameSeries: each set of keys (canonicalSpelling of Keys', sorted) whose rows
+	// are one /metrics series in some part of the day.
+	SameSeries [][]string
 }
 
 // EffectiveTenant is one tenant's effective config (da-guard effective, as
@@ -367,6 +381,9 @@ type Finding struct {
 	// DeadEntries: a dead_entry's entries, in the order written; nil for
 	// any other kind.
 	DeadEntries []config.DeadEntry `json:"dead_entries"`
+	// SameSeriesAs: a series_collision's other keys, sorted, as the tenant's
+	// config spells them; nil for any other kind.
+	SameSeriesAs []string `json:"same_series_as"`
 	// Blocks: a gate that judges the whole tree refuses it (Blocking).
 	Blocks bool `json:"blocks"`
 	// own: the finding is about the entry of its one tenant in File (a
@@ -495,6 +512,7 @@ func Judge(in Input) Tree {
 			findings = append(findings, unboundProfileFindings(in.RootProfiles, in.Effective)...)
 		}
 	}
+	findings = append(findings, seriesCollisionFindings(in.Served, keys)...)
 	sortFindings(findings)
 	for i := range findings {
 		findings[i].Blocks = Blocking(findings[i].Severity)
@@ -897,6 +915,89 @@ func gateKindOf(key string, undeliverable map[string]config.ScheduledValue,
 		return findingkind.FindingRootDefaultsReservedKey.String()
 	}
 	return ""
+}
+
+// collisionLayers orders the layers a colliding key may come from by how near
+// they are to the tenant: a finding is put on the key whose writer can fix it
+// for this tenant alone.
+var collisionLayers = []string{config.KeyLayerTenant, config.KeyLayerPlatform, config.KeyLayerProfile,
+	config.KeyLayerDefaults}
+
+// collisionRank is v's place in collisionLayers; any other layer (the built-in
+// one, or none) after them all.
+func collisionRank(v KeyVerdict) int {
+	for i, l := range collisionLayers {
+		if deref(v.Layer) == l {
+			return i
+		}
+	}
+	return len(collisionLayers)
+}
+
+// seriesCollisionFindings is one error per set of keys of a tenant that give
+// one /metrics series (ServedTenant.SameSeries), on the key nearest the tenant
+// (collisionRank; the first by name on a tie) and in that key's file, with the
+// other keys in SameSeriesAs. The same file and set of keys in a platform
+// file or a profile is one finding naming every tenant it reaches; in tenants'
+// own files, one per tenant.
+func seriesCollisionFindings(served map[string]ServedTenant, keys map[string][]KeyVerdict) []Finding {
+	var out []Finding
+	at := map[string]int{}
+	for _, tenant := range sortedKeys(served) {
+		sets := served[tenant].SameSeries
+		if len(sets) == 0 {
+			continue
+		}
+		// The rows by canonical spelling: SameSeries' keys, back as the
+		// config writes them (retired names included). Of two spellings of one
+		// key, the one nearer the tenant.
+		rows := make(map[string]KeyVerdict, len(keys[tenant]))
+		for _, v := range keys[tenant] {
+			c := canonicalSpelling(v.Key)
+			if have, ok := rows[c]; !ok || collisionRank(v) < collisionRank(have) {
+				rows[c] = v
+			}
+		}
+		for _, set := range sets {
+			members := make([]KeyVerdict, len(set))
+			for i, k := range set {
+				v, ok := rows[k]
+				if !ok {
+					v.Key = k
+				}
+				members[i] = v
+			}
+			sort.SliceStable(members, func(i, j int) bool {
+				if a, b := collisionRank(members[i]), collisionRank(members[j]); a != b {
+					return a < b
+				}
+				return members[i].Key < members[j].Key
+			})
+			row := members[0]
+			pick := row.Key
+			others := make([]string, 0, len(members)-1)
+			for _, v := range members[1:] {
+				others = append(others, v.Key)
+			}
+			sort.Strings(others)
+			reading := strings.Join(others, "\x00")
+			own := deref(row.Layer) == config.KeyLayerTenant
+			id := deref(row.File) + "\x00" + pick + "\x00" + reading
+			if own {
+				id += "\x00" + tenant
+			}
+			if i, ok := at[id]; ok {
+				out[i].Tenants = append(out[i].Tenants, tenant)
+				continue
+			}
+			at[id] = len(out)
+			out = append(out, Finding{Severity: SeverityError, Kind: KindSeriesCollision, Key: pick, File: row.File,
+				Tenants: []string{tenant}, Reason: optional(ReasonSameSeries), SameSeriesAs: others,
+				own:      own,
+				GateKind: optional(findingkind.FindingMetricsNotGatherable.String())})
+		}
+	}
+	return out
 }
 
 // subtreeReservedFindings is one unread error per subtree `_defaults.yaml`

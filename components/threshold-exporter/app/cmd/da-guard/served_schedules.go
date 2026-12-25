@@ -422,8 +422,8 @@ func readingsAt(cfg *config.ThresholdConfig, at time.Time, name keyNamer) (readi
 	if gerr != nil {
 		msg := "the exporter's /metrics cannot be gathered, so its scrape fails " +
 			"as a whole (HTTP 500) and nothing is served"
-		if keys := sameSeriesKeys(keyed, results, name); keys != "" {
-			return nil, msg + keys, nil // as notGatherableError.Error
+		if keys := sameSeriesKeys(keyed, results, name); len(keys) > 0 {
+			return nil, msg + inParens(keys), nil // as notGatherableError.Error
 		}
 		return nil, msg + ": " + gerr.Error(), nil
 	}

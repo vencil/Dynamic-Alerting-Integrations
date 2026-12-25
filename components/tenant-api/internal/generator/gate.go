@@ -246,7 +246,7 @@ func keyVerdict(kv *KeyVerdict) *gitops.KeyVerdict {
 	for i, f := range kv.Findings {
 		out.Findings[i] = gitops.KeyFinding{Severity: f.Severity, Kind: f.Kind, Key: f.Key,
 			File: deref(f.File), Tenants: f.Tenants, Reason: deref(f.Reason), Hint: deref(f.Hint),
-			Blocks: f.Blocks != nil && *f.Blocks}
+			SameSeriesAs: f.SameSeriesAs, Blocks: f.Blocks != nil && *f.Blocks}
 	}
 	return out
 }
