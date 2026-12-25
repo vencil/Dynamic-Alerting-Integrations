@@ -8,6 +8,12 @@ between the `<!-- ADR_INDEX_START -->` / `<!-- ADR_INDEX_END -->` sentinels in e
 EN table takes title and link from the `.en.md` sibling when there is one). `--target`
 renders a single ZH target instead.
 
+The table is ordered by number, for looking an ADR up. What to read, and in which
+order, is `reading:` in `docs/adr/topics.yaml`: the two READMEs get the reading guide
+from it between `<!-- ADR_READING_START -->` / `<!-- ADR_READING_END -->`, and
+`mkdocs.yml` its ADR nav, grouped by section. Every ADR must be listed there exactly
+once.
+
 Modes:
     --check   exit 1 if rendered output differs from current target file (drift gate)
     --write   apply the rendered table to the target file
@@ -100,9 +106,15 @@ DEFAULT_TARGETS = (
 )
 SENTINEL_START = "<!-- ADR_INDEX_START -->"
 SENTINEL_END = "<!-- ADR_INDEX_END -->"
+# The reading guide, in the two READMEs only: the sections of `reading:` in
+# topics.yaml. The index table above stays by number, for looking an ADR up.
+READING_START = "<!-- ADR_READING_START -->"
+READING_END = "<!-- ADR_READING_END -->"
 # The site nav (#4570): one entry per ADR in mkdocs.yml's nav, and the English
 # label of each in the i18n plugin's `nav_translations`. Both are YAML comment
 # lines; what sits between each pair is rewritten, indented like its START.
+# The ADR items are grouped by the sections of the reading order (`reading:` in
+# topics.yaml), so the site's previous/next links follow it.
 NAV_BLOCK = ("ADR_NAV_START", "ADR_NAV_END")
 NAV_EN_BLOCK = ("ADR_NAV_EN_START", "ADR_NAV_EN_END")
 
@@ -306,6 +318,12 @@ def convention_problems(entries: List[AdrEntry],
     return out
 
 
+def reading_order_problems(entries: List[AdrEntry],
+                           sections: "list[topics_lib.Section]") -> List[str]:
+    """One line per ADR that `reading:` does not list exactly once."""
+    return topics_lib.reading_problems(sections, [e.number for e in entries])
+
+
 #: Where a git hook says its repository is. With `GIT_DIR` inherited, git takes
 #: the working directory for the work tree's root, so a path relative to the ADR
 #: directory names another place in the commit.
@@ -460,21 +478,58 @@ def _yaml_str(text: str) -> str:
     return _YAML_UNPRINTABLE.sub(lambda m: f"\\u{ord(m.group()):04x}", out)
 
 
-def render_nav(entries: List[AdrEntry]) -> "list[str]":
-    """mkdocs.yml nav items, one per ADR, without indentation."""
-    return [f"- {_yaml_str(nav_label(e))}: {e.rel_path}" for e in entries]
+def section_label(i: int, s: "topics_lib.Section", lang: str = "zh") -> str:
+    """The name of the *i*-th (from 0) reading section, with its place."""
+    return f"{i + 1}. {s.en if lang == 'en' else s.zh}"
 
 
-def render_nav_en(entries: List[AdrEntry]) -> "list[str]":
-    """`nav_translations` lines for the English site: one per ADR whose English
-    label differs. An ADR with no `.en.md` keeps its ZH label there, as its
-    page does (`--check` refuses such an ADR)."""
+def render_reading(entries: List[AdrEntry], link_prefix: str, lang: str,
+                   sections: "list[topics_lib.Section]") -> str:
+    """The reading guide: per section a heading, the sentences that lead into
+    it and its ADRs in order. Every listed ADR must be in *entries*
+    (`topics_lib.reading_problems` is checked before)."""
+    by_number = {e.number: e for e in entries}
+    blocks = []
+    for i, s in enumerate(sections):
+        items = []
+        for k, number in enumerate(s.adrs, 1):
+            e = by_number[number]
+            title, filename = e.title, e.filename
+            if lang == "en" and e.en_filename:
+                title, filename = e.en_title or e.title, e.en_filename
+            items.append(f"{k}. [ADR-{number} {title}]({link_prefix}{filename})")
+        blocks.append("\n".join([f"### {section_label(i, s, lang)}", "",
+                                 s.intro_en if lang == "en" else s.intro_zh, ""] + items))
+    return "\n\n".join(blocks) + "\n"
+
+
+def render_nav(entries: List[AdrEntry],
+               sections: "list[topics_lib.Section] | None" = None) -> "list[str]":
+    """mkdocs.yml nav items, without indentation: one group per reading
+    section holding its ADRs in order, or one flat item per ADR when there is
+    no reading order."""
+    def item(e: AdrEntry) -> str:
+        return f"- {_yaml_str(nav_label(e))}: {e.rel_path}"
+
+    if not sections:
+        return [item(e) for e in entries]
+    by_number = {e.number: e for e in entries}
     out = []
-    for e in entries:
-        zh, en = nav_label(e), nav_label(e, "en")
-        if en != zh:
-            out.append(f"{_yaml_str(zh)}: {_yaml_str(en)}")
+    for i, s in enumerate(sections):
+        out.append(f"- {_yaml_str(section_label(i, s))}:")
+        out += ["  " + item(by_number[n]) for n in s.adrs]
     return out
+
+
+def render_nav_en(entries: List[AdrEntry],
+                  sections: "list[topics_lib.Section] | None" = None) -> "list[str]":
+    """`nav_translations` lines for the English site: one per reading section
+    and one per ADR whose English label differs. An ADR with no `.en.md` keeps
+    its ZH label there, as its page does (`--check` refuses such an ADR)."""
+    pairs = [(section_label(i, s), section_label(i, s, "en"))
+             for i, s in enumerate(sections or [])]
+    pairs += [(nav_label(e), nav_label(e, "en")) for e in entries]
+    return [f"{_yaml_str(zh)}: {_yaml_str(en)}" for zh, en in pairs if en != zh]
 
 
 def replace_yaml_block(content: str, block: "tuple[str, str]", body: "list[str]",
@@ -496,27 +551,46 @@ def replace_yaml_block(content: str, block: "tuple[str, str]", body: "list[str]"
     return "\n".join(lines[: i + 1] + [indent + b for b in body] + lines[j:])
 
 
-def render_mkdocs(content: str, entries: List[AdrEntry], target: Path = MKDOCS_YML) -> str:
+def render_mkdocs(content: str, entries: List[AdrEntry], target: Path = MKDOCS_YML,
+                  sections: "list[topics_lib.Section] | None" = None) -> str:
     """mkdocs.yml with both ADR nav blocks rendered."""
-    content = replace_yaml_block(content, NAV_BLOCK, render_nav(entries), target)
-    return replace_yaml_block(content, NAV_EN_BLOCK, render_nav_en(entries), target)
+    content = replace_yaml_block(content, NAV_BLOCK, render_nav(entries, sections), target)
+    return replace_yaml_block(content, NAV_EN_BLOCK, render_nav_en(entries, sections), target)
 
 
-def replace_sentinel_block(content: str, table: str, target: Path = TARGET_DOC) -> str:
-    """Replace whatever sits between SENTINEL_START / SENTINEL_END with the rendered table."""
+def replace_sentinel_block(content: str, table: str, target: Path = TARGET_DOC,
+                           markers: "tuple[str, str]" = (SENTINEL_START, SENTINEL_END)) -> str:
+    """Replace whatever sits between the two *markers* (the index table's by
+    default) with the rendered text."""
+    start, end = markers
     pattern = re.compile(
-        r"(" + re.escape(SENTINEL_START) + r"\n)"
+        r"(" + re.escape(start) + r"\n)"
         r"(?:.*?\n)?"  # optional: the two sentinels may sit on adjacent lines
-        r"(" + re.escape(SENTINEL_END) + r")",
+        r"(" + re.escape(end) + r")",
         re.DOTALL,
     )
     if not pattern.search(content):
         raise ValueError(
             f"Sentinel block missing in target doc. Add the following two lines around an empty "
             f"region in {_display(target)}:\n"
-            f"  {SENTINEL_START}\n  {SENTINEL_END}"
+            f"  {start}\n  {end}"
         )
     return pattern.sub(lambda m: m.group(1) + table + "\n" + m.group(2), content, count=1)
+
+
+def render_target(current: str, entries: List[AdrEntry], target: Path, prefix: str, lang: str,
+                  topics: "list[topics_lib.Topic] | None",
+                  sections: "list[topics_lib.Section] | None") -> str:
+    """*current* (the text of *target*) with every generated block rendered.
+    The reading guide goes where its markers are; the two READMEs must have
+    them, so dropping the block there is an error and not a silent loss."""
+    if lang == "mkdocs":
+        return render_mkdocs(current, entries, target, sections)
+    new = replace_sentinel_block(current, render_table(entries, prefix, lang, topics), target)
+    if target.parent == ADR_DIR or READING_START in current:
+        new = replace_sentinel_block(new, render_reading(entries, prefix, lang, sections or []),
+                                     target, (READING_START, READING_END))
+    return new
 
 
 def _display(path: Path) -> str:
@@ -579,15 +653,20 @@ def main() -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 
+    topics_path = args.adr_dir / topics_lib.TOPICS_FILE.name
     try:
-        topics = (topics_lib.parse_topics(
-            (args.adr_dir / topics_lib.TOPICS_FILE.name).read_text(encoding="utf-8"))
-            if (args.adr_dir / topics_lib.TOPICS_FILE.name).is_file() else None)
+        topics_text = topics_path.read_text(encoding="utf-8") if topics_path.is_file() else None
+        topics = topics_lib.parse_topics(topics_text) if topics_text is not None else None
+        sections = topics_lib.parse_reading(topics_text) if topics_text is not None else []
     except (topics_lib.TopicsError, OSError, UnicodeDecodeError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 
     problems = convention_problems(entries, topics)
+    # The default targets are ordered by it; a single `--target` (the table)
+    # is not, and may come with a `topics.yaml` that keeps none.
+    if sections or not args.target:
+        problems += reading_order_problems(entries, sections)
     # The base comparison is the gate's job only: it needs git and a base
     # ref, which a `--write` (as run by `make adr-new`, or in a clone with no
     # origin/main) has no reason to need. CI and pre-commit run `--check`.
@@ -602,7 +681,7 @@ def main() -> int:
     if problems:
         for line in problems:
             print(f"CONVENTION: {line}", file=sys.stderr)
-        print("  Numbering and status rules: docs/adr/topics.yaml and "
+        print("  Numbering, status and reading-order rules: docs/adr/topics.yaml and "
               "scripts/tools/_lib_adr_topics.py; nothing was written.", file=sys.stderr)
         return 1
 
@@ -631,11 +710,7 @@ def main() -> int:
         if current is None:
             return 2
         try:
-            if lang == "mkdocs":
-                new = render_mkdocs(current, entries, target)
-            else:
-                new = replace_sentinel_block(
-                    current, render_table(entries, prefix, lang, topics), target)
+            new = render_target(current, entries, target, prefix, lang, topics, sections)
         except ValueError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             return 2

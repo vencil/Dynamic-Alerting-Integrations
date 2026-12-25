@@ -562,6 +562,12 @@ class TestRealCorpus:
         entries = [gai.parse_adr(p) for p in gai.discover_adrs()]
         assert gai.convention_problems(entries, topics_lib.load_topics(REPO_ROOT)) == []
 
+    def test_every_shipped_adr_is_in_the_reading_order_once(self):
+        numbers = [gai.parse_adr(p).number for p in gai.discover_adrs()]
+        sections = topics_lib.parse_reading(
+            (REPO_ROOT / topics_lib.TOPICS_FILE).read_text(encoding="utf-8"))
+        assert topics_lib.reading_problems(sections, numbers) == []
+
     def test_shipped_adrs_state_one_status(self):
         """If this fails, make the ADR's three status places agree (#2664)."""
         entries = [gai.parse_adr(p) for p in gai.discover_adrs()]
@@ -575,11 +581,9 @@ class TestRealCorpus:
         entries = [gai.parse_adr(p) for p in adr_files]
         topics = topics_lib.load_topics(REPO_ROOT)
         current = target.read_text(encoding="utf-8")
-        if lang == "mkdocs":
-            new = gai.render_mkdocs(current, entries, target)
-        else:
-            new = gai.replace_sentinel_block(
-                current, gai.render_table(entries, prefix, lang, topics), target)
+        sections = topics_lib.parse_reading(
+            (REPO_ROOT / topics_lib.TOPICS_FILE).read_text(encoding="utf-8"))
+        new = gai.render_target(current, entries, target, prefix, lang, topics, sections)
         assert new == current, (
             f"ADR index in {target.name} is stale. Run `make adr-index` to refresh."
         )
@@ -648,6 +652,35 @@ class TestMkdocsNav:
         # needs no translation; a title holding ": " and " #" survives.
         assert tr == {"Home": "Home",
                       "ADR-001 嚴重度：Dedup": "ADR-001 Severity: Dedup # with a hash"}
+
+    SECTIONS = [
+        topics_lib.Section("later", "先讀", "First", "因為。", "Because.", ("003", "001")),
+        topics_lib.Section("rest", "其餘", "Rest", "其他。", "Others.", ("002",)),
+    ]
+
+    def test_the_nav_is_grouped_and_ordered_by_the_reading_order(self):
+        doc = _yaml_load(gai.render_mkdocs(_MKDOCS, self.ENTRIES, sections=self.SECTIONS))
+        assert doc["nav"][1]["ADR"] == [
+            {"Overview": "adr/README.md"},
+            {"1. 先讀": [{"ADR-003 Same Title": "adr/003-x.md"},
+                        {"ADR-001 嚴重度：Dedup": "adr/001-x.md"}]},
+            {"2. 其餘": [{"ADR-002 只有中文版": "adr/002-x.md"}]}]
+        tr = doc["plugins"][0]["i18n"]["languages"][0]["nav_translations"]
+        assert (tr["1. 先讀"], tr["2. 其餘"]) == ("1. First", "2. Rest")
+
+    def test_the_guide_lists_each_section_in_order(self):
+        assert gai.render_reading(self.ENTRIES, "./", "zh", self.SECTIONS) == (
+            "### 1. 先讀\n\n因為。\n\n1. [ADR-003 Same Title](./003-x.md)\n"
+            "2. [ADR-001 嚴重度：Dedup](./001-x.md)\n\n"
+            "### 2. 其餘\n\n其他。\n\n1. [ADR-002 只有中文版](./002-x.md)\n")
+        en = gai.render_reading(self.ENTRIES, "./", "en", self.SECTIONS)
+        assert en.startswith("### 1. First\n\nBecause.\n\n1. [ADR-003 Same Title](./003-x.en.md)\n")
+
+    def test_a_readme_without_the_guide_markers_is_refused(self):
+        text = f"{gai.SENTINEL_START}\n{gai.SENTINEL_END}\n"
+        with pytest.raises(ValueError, match="ADR_READING_START"):
+            gai.render_target(text, self.ENTRIES, gai.ADR_DIR / "README.md", "./", "zh",
+                              None, self.SECTIONS)
 
     def test_rendering_twice_changes_nothing(self):
         once = gai.render_mkdocs(_MKDOCS, self.ENTRIES)
