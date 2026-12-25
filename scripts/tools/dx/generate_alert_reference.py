@@ -50,13 +50,28 @@ from _rule_packs_generated import THRESHOLD_PACKS  # noqa: E402
 from _registry_lib import start_flags  # noqa: E402
 
 
+def _apart_from_server(entry: dict) -> str:
+    """What an `exporters:` entry's note says besides the server: equal for
+    entries that differ only in the server and the states captured from it,
+    in whatever order the registry writes their keys."""
+    return repr(sorted((k, v) for k, v in entry.items() if k not in ("server", "states", "identity")))
+
+
 def exporter_note(pack_name: str, lang: str) -> List[str]:
     """The lines under a pack's heading that name the exporter version its
     alerts were checked against and the non-default flags they need (#3833,
     `packs.<pack>.exporters` of rule-packs/threshold-registry.yaml). Empty for
-    a pack without `exporters:`."""
+    a pack without `exporters:`. Entries that differ only in the server the
+    exporter was pointed at (#5164) are one line that names every server."""
     lines = []
-    for e in (THRESHOLD_PACKS.get(pack_name) or {}).get("exporters") or []:
+    servers: Dict[str, List[str]] = {}
+    entries = (THRESHOLD_PACKS.get(pack_name) or {}).get("exporters") or []
+    for e in entries:
+        if e.get("server"):
+            servers.setdefault(_apart_from_server(e), []).append(f"{e['server']['image']} {e['server']['tag']}")
+    for e in {_apart_from_server(e): e for e in entries}.values():
+        sep = "、" if lang == "zh" else ", "
+        against = sep.join(servers.get(_apart_from_server(e), []))
         # One span, in order: `--` and what follows it are positional.
         zh, en = start_flags(e, "<伺服器位址>"), start_flags(e, "<server address>")
         flags = (f"`{' '.join(zh)}`" if zh else "") if lang == "zh" else (f"`{' '.join(en)}`" if en else "")
@@ -64,13 +79,13 @@ def exporter_note(pack_name: str, lang: str) -> List[str]:
             # with jars: the tag is the JDK's; the library's version is in the jar list
             what = (f"`{e['name']}`（跑在 {e['image']} {e['tag']} 上）" if e.get("jars")
                     else f"`{e['name']}` {e['tag']}")
-            text = f"> 本 pack 的告警以 {what} 的實際輸出核對過。"
+            text = f"> 本 pack 的告警以 {what} 的實際輸出核對過{f'（對象：{against}）' if against else ''}。"
             if flags:
                 text += f"exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：{flags}。"
         else:
             what = (f"`{e['name']}` (on {e['image']} {e['tag']})" if e.get("jars")
                     else f"`{e['name']}` {e['tag']}")
-            text = f"> This pack's alerts were checked against what {what} serves."
+            text = f"> This pack's alerts were checked against what {what} serves{f' for {against}' if against else ''}."
             if flags:
                 text += (" Start the exporter (the server itself, where there is no separate exporter) "
                          f"with these arguments, in this order, or some alerts have no data: {flags}.")

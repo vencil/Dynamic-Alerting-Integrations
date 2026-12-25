@@ -19,7 +19,7 @@ lang: zh
 
 ## MariaDB / MySQL Rule Pack
 
-> 本 pack 的告警以 `prometheus/mysqld_exporter` v0.21.0 的實際輸出核對過。
+> 本 pack 的告警以 `prometheus/mysqld_exporter` v0.21.0 的實際輸出核對過（對象：mariadb 11.4.14、percona/percona-server 8.4.13-13）。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
@@ -52,7 +52,7 @@ lang: zh
 
 ## PostgreSQL Rule Pack
 
-> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster --collector.database_wraparound`。
+> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過（對象：postgres 16.15）。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster --collector.database_wraparound`。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
@@ -79,7 +79,7 @@ lang: zh
 
 ## Redis Rule Pack
 
-> 本 pack 的告警以 `oliver006/redis_exporter` v1.97.0 的實際輸出核對過。
+> 本 pack 的告警以 `oliver006/redis_exporter` v1.97.0 的實際輸出核對過（對象：redis 7.4.11）。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
@@ -108,7 +108,7 @@ lang: zh
 
 ## MongoDB Rule Pack
 
-> 本 pack 的告警以 `percona/mongodb_exporter` 0.54.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`。
+> 本 pack 的告警以 `percona/mongodb_exporter` 0.54.0 的實際輸出核對過（對象：mongo 9.0.8）。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
@@ -130,7 +130,7 @@ lang: zh
 
 ## Elasticsearch Rule Pack
 
-> 本 pack 的告警以 `prometheus-community/elasticsearch_exporter` v1.11.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--es.uri=<伺服器位址>`。
+> 本 pack 的告警以 `prometheus-community/elasticsearch_exporter` v1.11.0 的實際輸出核對過（對象：elasticsearch 8.19.23）。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--es.uri=<伺服器位址>`。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
@@ -220,7 +220,7 @@ lang: zh
 
 ## Apache Kafka Rule Pack
 
-> 本 pack 的告警以 `danielqsj/kafka-exporter` v1.11.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--kafka.server=<伺服器位址>`。
+> 本 pack 的告警以 `danielqsj/kafka-exporter` v1.11.0 的實際輸出核對過（對象：apache/kafka 4.4.0）。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--kafka.server=<伺服器位址>`。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
@@ -280,7 +280,7 @@ lang: zh
 
 ## Nginx Rule Pack
 
-> 本 pack 的告警以 `nginx/nginx-prometheus-exporter` 1.5.3 的實際輸出核對過。
+> 本 pack 的告警以 `nginx/nginx-prometheus-exporter` 1.5.3 的實際輸出核對過（對象：nginx 1.30.6）。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|
@@ -298,7 +298,7 @@ lang: zh
 
 ## Blackbox Rule Pack
 
-> 本 pack 的告警以 `prometheus/blackbox_exporter` v0.30.0 的實際輸出核對過。
+> 本 pack 的告警以 `prometheus/blackbox_exporter` v0.30.0 的實際輸出核對過（對象：nginx 1.30.6）。
 
 | 告警名稱 | 嚴重度 | `for` | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|---|

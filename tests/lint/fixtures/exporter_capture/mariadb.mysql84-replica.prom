@@ -1,0 +1,60 @@
+# HELP mysql_global_status_aborted_connects Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_aborted_connects untyped
+mysql_global_status_aborted_connects 0
+# HELP mysql_global_status_innodb_log_waits Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_innodb_log_waits untyped
+mysql_global_status_innodb_log_waits 0
+# HELP mysql_global_status_innodb_num_open_files Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_innodb_num_open_files untyped
+mysql_global_status_innodb_num_open_files 16
+# HELP mysql_global_status_open_files Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_open_files untyped
+mysql_global_status_open_files 5
+# HELP mysql_global_status_prepared_stmt_count Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_prepared_stmt_count untyped
+mysql_global_status_prepared_stmt_count 0
+# HELP mysql_global_status_slow_queries Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_slow_queries counter
+mysql_global_status_slow_queries 0
+# HELP mysql_global_status_threads_connected Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_threads_connected gauge
+mysql_global_status_threads_connected 2
+# HELP mysql_global_status_threads_running Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_threads_running gauge
+mysql_global_status_threads_running 3
+# HELP mysql_global_status_uptime Generic metric from SHOW GLOBAL STATUS.
+# TYPE mysql_global_status_uptime gauge
+mysql_global_status_uptime 14
+# HELP mysql_global_variables_max_connections Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_max_connections gauge
+mysql_global_variables_max_connections 151
+# HELP mysql_global_variables_max_prepared_stmt_count Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_max_prepared_stmt_count gauge
+mysql_global_variables_max_prepared_stmt_count 16382
+# HELP mysql_global_variables_open_files_limit Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_open_files_limit gauge
+mysql_global_variables_open_files_limit 20000
+# HELP mysql_global_variables_read_only Generic gauge metric from SHOW GLOBAL VARIABLES.
+# TYPE mysql_global_variables_read_only gauge
+mysql_global_variables_read_only 1
+# HELP mysql_slave_status_replica_io_running Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_replica_io_running gauge
+mysql_slave_status_replica_io_running{channel_name="",connection_name="",master_host="perc84p",master_uuid="44fbf91c-003c-11f2-9aff-26aa043c4204"} 1
+# HELP mysql_slave_status_replica_sql_running Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_replica_sql_running gauge
+mysql_slave_status_replica_sql_running{channel_name="",connection_name="",master_host="perc84p",master_uuid="44fbf91c-003c-11f2-9aff-26aa043c4204"} 1
+# HELP mysql_slave_status_seconds_behind_source Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_seconds_behind_source gauge
+mysql_slave_status_seconds_behind_source{channel_name="",connection_name="",master_host="perc84p",master_uuid="44fbf91c-003c-11f2-9aff-26aa043c4204"} 0
+# HELP mysql_slave_status_source_server_id Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_source_server_id untyped
+mysql_slave_status_source_server_id{channel_name="",connection_name="",master_host="perc84p",master_uuid="44fbf91c-003c-11f2-9aff-26aa043c4204"} 1
+# HELP mysql_slave_status_sql_delay Generic metric from SHOW SLAVE STATUS.
+# TYPE mysql_slave_status_sql_delay untyped
+mysql_slave_status_sql_delay{channel_name="",connection_name="",master_host="perc84p",master_uuid="44fbf91c-003c-11f2-9aff-26aa043c4204"} 0
+# HELP mysql_up Whether the MySQL server is up.
+# TYPE mysql_up gauge
+mysql_up 1
+# HELP mysqld_exporter_build_info A metric with a constant '1' value labeled by version, revision, branch, goversion from which mysqld_exporter was built, and the goos and goarch for the build.
+# TYPE mysqld_exporter_build_info gauge
+mysqld_exporter_build_info{branch="HEAD",goarch="amd64",goos="linux",goversion="go1.27.3",revision="8feed91b970d346a15c12f164957c8f9a0e3291e",tags="unknown",version="0.21.0"} 1
