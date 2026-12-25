@@ -15,6 +15,7 @@ tenantApi:
   gitTimeout: "30s"
   gitFetchTimeout: "30s"
   writeQueueDepth: "16"
+  prometheusUrl: "http://prometheus.invalid:9090"
 oauth2Proxy:
   cookieExpire: "4h"
   cookieRefresh: "1h"
