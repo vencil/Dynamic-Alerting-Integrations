@@ -67,6 +67,7 @@ lang: zh
 | `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven 架構設計 — 三態配置、動態路由、Tenant API |
 | `docs/design/custom-alerts.md` (.en.md) | Platform Engineers, SREs, contributors | 自訂告警規格 |
 | `docs/design/high-availability.md` (.en.md) | Platform Engineers, DevOps | 高可用性 (HA) 設計 — 副本、PDB、防雙倍計算 |
+| `docs/design/multi-cluster-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | 多叢集同租戶規格 |
 | `docs/design/README.md` (.en.md) | Platform Engineers, DevOps | 設計深潛導覽 — 架構 spoke 文件 |
 | `docs/design/recipe-would-fire-preview.md` (.en.md) | Platform Engineers, Domain Experts (DBA), SREs | Recipe 預覽設計 — 填完當場確認告警會不會觸發 |
 | `docs/design/roadmap-future.md` (.en.md) | Platform Engineers, DevOps | 未來擴展路線 — K8s Operator、Design System、Auto-Discovery 等 |

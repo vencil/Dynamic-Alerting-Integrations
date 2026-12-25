@@ -28,7 +28,7 @@ Which place a tenant's entries are taken from is in [ADR-105 §3](../adr/105-cus
 - A `_custom_alerts` at the top level of a root platform file (such as `_platform.yaml`).
 - A `_custom_alerts` written as a scalar, even a string whose text is a list: it serves no entry and counts as a parse error, and the write gate refuses it too. An empty string is the exception: it declares nothing and counts as no error.
 
-Dropped entries are counted in `da_custom_alert_parse_errors`. The count is not enough for an entry that is switched off (such as `threshold: disable`): an invalid `for` or `mode` is not counted, an invalid `window` or selector is; counted or not, the compiler judges the entry `rejected` and writes no rule for it. The compiler skips an entry the exporter rejects with a warning and compiles the rest.
+Dropped entries are counted in `da_custom_alert_parse_errors`. The count does not tell whether an entry that is switched off (such as `threshold: disable`) is valid: some of its errors are not counted. Read the verdict of `compile-custom-alerts` instead, which lists an invalid entry as `rejected` and writes no rule for it. The compiler skips an entry the exporter rejects with a warning and compiles the rest.
 
 **Alerts shared by a group of tenants go in a profile**:
 
