@@ -95,7 +95,7 @@ var settings = []setting{
 	{Env: "TA_ADDR", Flag: "addr", Type: typeString, Default: ":8080",
 		Usage: "HTTP listen address"},
 	{Env: "", Flag: "reload-interval", Type: typeDuration, Default: "30s", Range: rangePositive,
-		Usage: "How often to check for RBAC config changes"},
+		Usage: "How often to re-read config files and state and, in PR mode, to ask the remote for its base branch (below 10s: every 30s)"},
 	{Env: "TA_RECIPE_PREVIEW_SOCKET", Flag: "recipe-preview-socket", Type: typeString,
 		Usage: "ADR-305 §5: Unix socket of the recipe-preview container in this pod, which answers would-fire previews (POST /api/v1/tenants/{id}/recipe-preview) after tenant-api has authorized the caller. Empty = that route answers 503 PREVIEW_NOT_CONFIGURED"},
 	{Env: "TA_GENERATOR_SOCKET", Flag: "generator-socket", Type: typeString,
@@ -129,7 +129,7 @@ var settings = []setting{
 	{Env: "TA_WRITE_QUEUE_DEPTH", Flag: "", Type: typeInt, Default: strconv.Itoa(gitops.DefaultWriteQueueDepth), Range: rangeNonNegative, Max: gitops.MaxWriteQueueDepth,
 		Usage: "Writes that may wait behind the one in flight; more are refused. 0 = no queue"},
 	{Env: "TA_GIT_BASE_BRANCH", Flag: "git-base-branch", Type: typeString, Default: "main",
-		Usage: "Local base branch the gitops Writer branches from in PR mode"},
+		Usage: "The config repository's base branch in PR mode: reads follow it, changes are cut from it, PRs/MRs target it"},
 	{Env: "TENANT_API_GIT_TIMEOUT", Flag: "", Type: typeDuration, Default: gitops.DefaultGitTimeout.String(), Range: rangePositive,
 		Usage: "Deadline of one git command"},
 	{Env: "TA_GIT_FETCH_TIMEOUT", Flag: "", Type: typeDuration, Default: gitops.DefaultGitFetchTimeout.String(), Range: rangePositive,
@@ -140,16 +140,12 @@ var settings = []setting{
 		Usage: "GitHub repository in owner/repo format (required for pr-github mode)"},
 	{Env: "TA_GITHUB_API_URL", Flag: "", Type: typeString,
 		Usage: "GitHub API base URL (GitHub Enterprise); empty = github.com"},
-	{Env: "TA_GITHUB_BASE_BRANCH", Flag: "github-base-branch", Type: typeString, Default: "main",
-		Usage: "Target branch for GitHub PRs"},
 	{Env: "TA_GITLAB_TOKEN", Flag: "", Type: typeString,
 		Usage: "GitLab token (required for pr-gitlab mode)"},
 	{Env: "TA_GITLAB_PROJECT", Flag: "gitlab-project", Type: typeString,
 		Usage: "GitLab project path (group/project) or numeric ID (required for pr-gitlab mode)"},
 	{Env: "TA_GITLAB_API_URL", Flag: "", Type: typeString,
 		Usage: "GitLab API base URL (self-hosted); empty = gitlab.com"},
-	{Env: "TA_GITLAB_TARGET_BRANCH", Flag: "gitlab-target-branch", Type: typeString, Default: "main",
-		Usage: "Target branch for GitLab MRs"},
 	{Env: "GIT_COMMITTER_NAME", Flag: "", Type: typeString,
 		Usage: "Committer name of tenant-api's commits; empty = the author"},
 	{Env: "GIT_COMMITTER_EMAIL", Flag: "", Type: typeString,
@@ -482,12 +478,10 @@ type serverFlags struct {
 	DevBypassGroups string
 
 	// Write-back (ADR-301). "pr" is not a mode (#1594).
-	WriteMode          string
-	GitHubRepo         string
-	GitHubBaseBranch   string
-	GitBaseBranch      string // the LOCAL base the Writer branches from in PR mode (#638)
-	GitLabProject      string
-	GitLabTargetBranch string
+	WriteMode     string
+	GitHubRepo    string
+	GitBaseBranch string // PR mode's one base branch (#638, #5106)
+	GitLabProject string
 
 	RateLimitPerMin int
 	ReadTimeout     time.Duration
@@ -521,10 +515,8 @@ func registerServerFlags(fs *flag.FlagSet, env envSource) *serverFlags {
 	env.String(fs, &f.DevBypassGroups, "dev-bypass-groups")
 	env.String(fs, &f.WriteMode, "write-mode")
 	env.String(fs, &f.GitHubRepo, "github-repo")
-	env.String(fs, &f.GitHubBaseBranch, "github-base-branch")
 	env.String(fs, &f.GitBaseBranch, "git-base-branch")
 	env.String(fs, &f.GitLabProject, "gitlab-project")
-	env.String(fs, &f.GitLabTargetBranch, "gitlab-target-branch")
 	env.Int(fs, &f.RateLimitPerMin, "rate-limit-per-min")
 	env.Duration(fs, &f.ReadTimeout, "read-timeout")
 	env.Duration(fs, &f.WriteTimeout, "write-timeout")

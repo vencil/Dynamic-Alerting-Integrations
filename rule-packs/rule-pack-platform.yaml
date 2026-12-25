@@ -1408,6 +1408,35 @@ groups:
             clear it). The alert clears once a walk succeeds.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
 
+      # --- tenant-api reads fell behind the remote base (#5106) ---
+      # PR mode only (direct mode does not emit the gauge). tenant-api keeps
+      # its copy of the config repository at the remote's base branch; when it
+      # cannot, reads answer old content without any error, so this alert is
+      # the only sign. The gauge is 0 until the first success, which reads as
+      # "long ago": `for`, not the threshold, is what leaves room for a short
+      # forge outage, so that a pod started during one gets it too. One
+      # success ends the condition, whatever --reload-interval is, as long as
+      # it is under the two together (20 minutes).
+      - alert: TenantApiBaseSyncStale
+        expr: |
+          time() - tenant_api_base_sync_last_success_timestamp_seconds{job="tenant-api"} > 300
+        for: 15m
+        labels:
+          severity: warning
+          alert_source: platform
+        annotations:
+          summary: "tenant-api reads are behind the config repository's base branch"
+          description: |
+            tenant-api has not been able to bring its copy of the config
+            repository to the remote base branch, so the portal and the read
+            API may show old values. Writes are cut from the remote's base and
+            still land there when the forge answers. Check the tenant-api log
+            for `not brought up to the remote base`: a forge that is
+            unreachable or refuses the token, a base branch that does not
+            exist, or local commits the remote does not have (the runbook says
+            how to keep or drop them; tenant-api never drops them itself).
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+
       # --- Prometheus reload failure (#1246) ---
       # The config-reloader sidecar automates POST /-/reload, and that brings
       # a failure mode of its own. MEASURED on a real prom/prometheus:v3.13.1 by feeding

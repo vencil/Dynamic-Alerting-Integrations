@@ -21,6 +21,7 @@ lang: en
 | Platform self-monitoring alerts are Firing in Prometheus but nobody is notified | Platform / SRE | [Platform Alerts Never Reach Anyone](#platform-alerts-never-reach-anyone) |
 | Rules not loaded in an Operator environment | Platform Engineer | [Prometheus Operator Common Issues](#prometheus-operator-common-issues) |
 | Every write through tenant-api answers 409 `TENANT_TREE_UNREADABLE` or 500 `TENANT_STORE_FAULT` | Platform Engineer | [Every tenant-api Write Is Refused](#every-tenant-api-write-is-refused-tenant_tree_unreadable--tenant_store_fault) |
+| A PR is merged but tenant-api or the pages still show the old value | Platform Engineer | [tenant-api Still Reads Old Values After a Merge](#tenant-api-still-reads-old-values-after-a-merge-tenantapibasesyncstale) |
 | A write of one tenant through tenant-api answers 409 `TENANT_FILE_DIRTY` (a batch: 422) | Platform Engineer | [A tenant-api Write Answers TENANT_FILE_DIRTY](#a-tenant-api-write-answers-tenant_file_dirty) |
 | A write through tenant-api answers 422 `GENERATOR_FINDINGS`, 429 `GENERATOR_BUSY` / 422 `GENERATOR_REJECTED` or 503 `VALIDATOR_UNAVAILABLE` / `POLICY_UNAVAILABLE` | Platform Engineer | [tenant-api Writes Refused by the Generator Container](#tenant-api-writes-refused-by-the-generator-container-generator_findings--validator_unavailable) |
 
@@ -222,6 +223,21 @@ When only a partial update of one tenant (a batch patch, `PUT .../custom-alerts`
 Unlike the exporter's `ConfigFilesUnreadable` (see [SHA-256 Hot-Reload Delay](#sha-256-hot-reload-delay)), this is about the copy of conf.d tenant-api mounts.
 
 Causes and fixes: [Tenant API Hardening §3.8](api/tenant-api-hardening.en.md#38-a-write-is-refused-while-confd-holds-an-entry-that-cannot-be-read-2939).
+
+## tenant-api Still Reads Old Values After a Merge (`TenantApiBaseSyncStale`)
+
+> 👤 **For:** Platform Engineer
+
+**Symptom**: in PR mode a PR has been merged but the pages and the read API still show the old value, and the platform alert `TenantApiBaseSyncStale` fires (about 20 minutes without a sync). Each write fetches the remote's base for itself, so most causes leave writes working; they are refused too when the remote cannot be reached or the git configuration names a driver (below).
+
+**How to find out**: look for `not brought up to the remote base` in the tenant-api log and read its `error`:
+
+- Unreachable, timed out or refused authentication: check the network policies, GitHub / GitLab's status and `writeBack.token`; writes answer 503 then too. It catches up on its own once the network is back; a changed token Secret takes effect only in a new pod (`kubectl rollout restart`). When writes keep answering 503 because the fetch times out, raise `tenantApi.gitFetchTimeout`.
+- `origin has no branch`: the branch in `writeBack.baseBranch` does not exist on the remote.
+- `the local base branch holds commits the remote does not have`: this working directory has commits the remote lacks (for example the same PVC once ran in direct mode). Find out who made them with `git log` first, and that they are not content the remote removed on purpose (a leaked credential, say). Do not push this branch: an unwanted commit below a wanted one would be published with it. Export the ones to keep with `git format-patch origin/<base>`, apply only those in another clone and merge them the usual way; once the remote has them, drop the local ones with the `git reset --hard <commit>` the message gives. tenant-api never drops them itself.
+- `prepare the changed files`: the changed files could not be written, usually a full disk.
+- `bring the serving tree up to the base`: the working directory holds a file git cannot replace (a read-only mount, permissions); the message names it.
+- The message names a `filter` / `diff` / `merge` driver: see [Tenant API Hardening §3.11](api/tenant-api-hardening.en.md).
 
 ## A tenant-api Write Answers TENANT_FILE_DIRTY
 

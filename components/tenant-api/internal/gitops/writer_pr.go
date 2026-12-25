@@ -297,14 +297,12 @@ func (w *Writer) prWrite(ctx context.Context, spec prWriteSpec) (*PRWriteResult,
 	// checkoutBaseClean re-checks the git config on base (#3175); a driver
 	// there refuses the write.
 	base := w.base()
-	if err := w.checkoutBaseClean(base); err != nil {
+	if err := w.anchorOnBase(base); err != nil {
 		return nil, err
 	}
-	w.prBranchSettled = true
-	// TRK-318: cut from the freshest origin/<base>, not the possibly stale
-	// local base — a long-lived pod's local base stalls after a remote merge
-	// and would silently roll back a shared file another change already
-	// merged. A fetch timeout returns ErrForgeDegraded → 503 (never proceed
+	// TRK-318: cut from the remote's base as fetched now, not the possibly
+	// stale local one, which would silently roll back a shared file another
+	// change already merged; the serving tree follows (#5106). A fetch timeout returns ErrForgeDegraded → 503 (never proceed
 	// on a stale base). See ADR-304 §寫入前抓最新.
 	branchPoint, err := w.resolveFreshBaseRef(base)
 	if err != nil {

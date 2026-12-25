@@ -125,8 +125,10 @@ portal:
 
 tenantApi:
   listenAddr: ":8080"
-  # How often tenant-api re-reads its config files and state (--reload-interval,
-  # a positive Go duration). Unlike the settings below, this one keeps a value:
+  # How often tenant-api re-reads its config files and state and, in the PR
+  # modes, asks the remote for its base branch (--reload-interval, a positive
+  # Go duration; keep it under the 20 minutes after which
+  # TenantApiBaseSyncStale fires). Unlike the settings below, this one keeps a value:
   # it is the container's only arg, and a container with no args runs the
   # image's CMD, whose --addr and --config-dir flags override TA_ADDR and
   # TA_CONFIG_DIR (deployment.yaml).
@@ -145,11 +147,10 @@ tenantApi:
   gitTimeout: ""
 
   # In-lock base fetch timeout (TRK-318 / ADR-304 §寫入前抓最新). Empty → binary default (5s).
-  # Before each PR write, tenant-api runs `git fetch --prune origin <base>` INSIDE
-  # the write lock to anchor the branch on the freshest origin/<base> — otherwise a
-  # long-lived pod branches from a base that went stale after a remote merge and
-  # silently rolls back a shared file (such as _defaults.yaml) whose change is
-  # already merged. Kept DELIBERATELY separate from (and far more aggressive than)
+  # Before each PR write, tenant-api fetches the base branch INSIDE the write lock
+  # and cuts the branch from it — otherwise a write between two syncs with the
+  # remote branches from a base that a merge has made stale and silently rolls
+  # back a shared file (such as _defaults.yaml) whose change is already merged. Kept DELIBERATELY separate from (and far more aggressive than)
   # gitTimeout: the fetch holds the global lock, so a degraded forge must fast-fail
   # to 503 in seconds, not the full git timeout. Read as TA_GIT_FETCH_TIMEOUT
   # (Go duration, e.g. "5s"). Emitted only when set, so a default upgrade is a no-op.
@@ -285,16 +286,15 @@ gitInit:
 writeBack:
   mode: ""
   directAcknowledgeNotDelivered: false
-  # Local branch the PR modes cut feature branches from (--git-base-branch).
-  # Set it to your config repo's default branch.
+  # The config repo's base branch in the PR modes (TA_GIT_BASE_BRANCH): reads
+  # follow it, changes are cut from it and the PRs/MRs target it. Set it to
+  # your config repo's default branch.
   baseBranch: main
   github:
     repo: ""          # owner/repo (TA_GITHUB_REPO) — required for pr-github
-    targetBranch: main  # branch the PRs target (TA_GITHUB_BASE_BRANCH)
     apiUrl: ""        # GitHub Enterprise API URL (TA_GITHUB_API_URL); empty = github.com
   gitlab:
     project: ""       # group/project or numeric id (TA_GITLAB_PROJECT) — required for pr-gitlab
-    targetBranch: main  # TA_GITLAB_TARGET_BRANCH
     apiUrl: ""        # self-hosted GitLab URL (TA_GITLAB_API_URL); empty = gitlab.com
   # Existing Secret holding the forge token — required for the PR modes. The
   # same token opens the PR/MR through the API and authenticates `git clone` /
