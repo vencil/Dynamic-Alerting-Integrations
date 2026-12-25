@@ -241,6 +241,15 @@ REGISTERED: dict[str, dict[str, int]] = {
         "save_state open(w) [state]": 1,
         "save_state os.replace [state]": 1,
     },
+    "scripts/ops/bench_rule_scale.py": {
+        # The conf.d, rules and logs of one measured Prometheus, all under a
+        # TemporaryDirectory.
+        "measure .mkdir [scratch]": 2,
+        "measure .write_bytes [scratch]": 1,
+        "measure .write_text [scratch]": 2,
+        "measure open(w) [scratch]": 1,
+        "write_rules .write_text [scratch]": 2,
+    },
     "scripts/ops/bench_synth_tenants.py": {
         # #4570: a copy of --config-dir plus the synthetic tenant files, and
         # the original shards put back from the state file — each under a

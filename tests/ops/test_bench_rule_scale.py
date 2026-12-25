@@ -1,0 +1,69 @@
+"""scripts/ops/bench_rule_scale.py: the published tables are the recorded run,
+and the synthetic fleet really gives the rules something to compute.
+
+The measurement itself starts a Prometheus and takes minutes, so it is not run
+here; what is checked is everything around it.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location(
+    "bench_rule_scale", REPO / "scripts" / "ops" / "bench_rule_scale.py")
+bench = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(bench)
+
+
+@pytest.fixture(scope="module")
+def result() -> dict:
+    return json.loads(bench.RESULT.read_text(encoding="utf-8"))
+
+
+def test_the_documents_show_the_recorded_run(result):
+    stale = [p.name for p, old, new in bench.rendered(result) if old != new]
+    assert stale == [], "run: python3 scripts/ops/bench_rule_scale.py render"
+
+
+def test_the_record_holds_every_scenario(result):
+    assert list(result["scenarios"]) == [name for name, *_ in bench.SCENARIOS]
+
+
+def test_what_the_documents_say_about_the_tables_holds(result):
+    """The prose beside the tables: the rule count does not follow the tenants,
+    the time does, and one shared set beats a copy per tenant."""
+    rows = result["scenarios"]
+    fleet = [rows[n] for n, layout, _t, outage in bench.SCENARIOS
+             if layout == "all" and not outage]
+    assert len({r["rules"] for r in fleet}) == 1
+    assert [r["eval_ms"] for r in fleet] == sorted(r["eval_ms"] for r in fleet)
+    shared, copied = rows["shared-100"], rows["copied-100"]
+    assert copied["rules"] == shared["rules"] * shared["tenants"]
+    assert copied["eval_ms"] > 2 * shared["eval_ms"]
+    assert copied["prometheus_rss_mib"] > shared["prometheus_rss_mib"]
+
+
+def test_a_document_without_the_block_is_refused(tmp_path, monkeypatch, result):
+    doc = tmp_path / "benchmarks.md"
+    doc.write_text("no block\n", encoding="utf-8")
+    monkeypatch.setattr(bench, "DOCS", {"zh": doc})
+    with pytest.raises(bench.BenchError, match="has no"):
+        bench.rendered(result)
+
+
+def test_every_tenant_gets_the_same_series_on_both_pages():
+    metrics = {"mysql_up": {}, "kube_pod_status_phase": {"phase": {"Running", "Failed"}}}
+    db, k8s, n = bench.exposition(metrics, ["t-0", "t-1"], outage=False)
+    assert db.decode().splitlines()[0] == 'mysql_up{tenant="t-0",instance="t-0-0:9104"} 1'
+    assert len(db.splitlines()) == 2 * bench.DB_INSTANCES
+    assert len(k8s.splitlines()) == 2 * bench.PODS * 2
+    assert n == len(db.splitlines()) + len(k8s.splitlines())
+
+
+def test_an_outage_takes_the_databases_down():
+    db, _k8s, _n = bench.exposition({"mysql_up": {}}, ["t-0"], outage=True)
+    assert {line.split()[-1] for line in db.decode().splitlines()} == {"0"}

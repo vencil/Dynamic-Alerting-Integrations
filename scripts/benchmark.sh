@@ -9,7 +9,9 @@
 #   --under-load       Roll out CONFDIR plus N synthetic tenants (ADR-207
 #                      shards, helm upgrade), measure perf, roll CONFDIR back.
 #                      Includes scrape duration, inject-to-series latency
-#                      (JSON: reload_latency_s), memory delta
+#                      (JSON: reload_latency_s), memory delta. No rule
+#                      evaluation time: these tenants have thresholds but no
+#                      metrics (`make bench-rule-scale` measures that)
 #   --tenants N        Number of synthetic tenants (default: 100, max: 2000)
 #   --scaling-curve    Measure rule evaluation time with every Rule Pack, then
 #                      with 3 and with 6 of them removed
@@ -273,7 +275,6 @@ UL_MEM_AFTER_MB="N/A"
 UL_MEM_DELTA_MB="N/A"
 UL_SCRAPE_DUR_MS="N/A"
 UL_RELOAD_LATENCY_S="N/A"
-UL_EVAL_TIME_MS="N/A"
 UL_UT_SERIES_AFTER=0
 UL_ACTIVE_SERIES_AFTER=0
 
@@ -361,9 +362,6 @@ if [[ "${UNDER_LOAD}" == true ]]; then
 
   UL_UT_SERIES_AFTER=$(prom_count 'user_threshold' '0')
   UL_ACTIVE_SERIES_AFTER=$(prom_scalar 'prometheus_tsdb_head_series' '0')
-
-  UL_EVAL_TIME_S=$(prom_scalar 'sum(prometheus_rule_group_last_duration_seconds)')
-  UL_EVAL_TIME_MS=$(python3 -c "print(f'{float(${UL_EVAL_TIME_S})*1000:.1f}')" 2>/dev/null || echo "N/A")
 
   # --- Cleanup: redeploy CONFDIR's shards, delete the synthetic ones ---
   info "Cleaning up synthetic tenants..."
@@ -838,7 +836,6 @@ data = {
     'memory_after_mb': float('${UL_MEM_AFTER_MB}') if '${UL_MEM_AFTER_MB}' != 'N/A' else None,
     'memory_delta_mb': float('${UL_MEM_DELTA_MB}') if '${UL_MEM_DELTA_MB}' != 'N/A' else None,
     'scrape_duration_ms': float('${UL_SCRAPE_DUR_MS}') if '${UL_SCRAPE_DUR_MS}' != 'N/A' else None,
-    'eval_time_ms': float('${UL_EVAL_TIME_MS}') if '${UL_EVAL_TIME_MS}' != 'N/A' else None,
     'user_threshold_series': int('${UL_UT_SERIES_AFTER}'),
     'active_series': int(float('${UL_ACTIVE_SERIES_AFTER}')) if '${UL_ACTIVE_SERIES_AFTER}' != '0' else None
   } if '${UL_STATUS}' != 'skipped' else None,
@@ -900,7 +897,6 @@ else
     printf "    %-26s %ss\n" "Inject → Series Latency" "${UL_RELOAD_LATENCY_S}"
     printf "    %-26s %sMB → %sMB (Δ %sMB)\n" "Prometheus Memory" "${UL_MEM_BEFORE_MB}" "${UL_MEM_AFTER_MB}" "${UL_MEM_DELTA_MB}"
     printf "    %-26s %sms\n" "Scrape Duration (after)" "${UL_SCRAPE_DUR_MS}"
-    printf "    %-26s %sms\n" "Eval Time (after)" "${UL_EVAL_TIME_MS}"
     printf "    %-26s %s → %s\n" "user_threshold Series" "${UT_SERIES}" "${UL_UT_SERIES_AFTER}"
     printf "    %-26s %s\n" "Active Series (after)" "${UL_ACTIVE_SERIES_AFTER}"
   fi

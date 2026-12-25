@@ -787,7 +787,9 @@ class TestCheckCommitScopeRange:
 
     @staticmethod
     def _log(*messages: str) -> str:
-        return "".join(m + "\0" for m in messages)
+        # `git log` ends each record with a newline, so every message but the
+        # first arrives with a leading one.
+        return "".join(m + "\0\n" for m in messages)
 
     def test_valid_scope_passes(self, monkeypatch):
         _stub_run_constant(monkeypatch, _cp(0, self._log("fix(exporter): foo bar\n")))
@@ -849,6 +851,19 @@ class TestCheckCommitScopeRange:
             _cp(0, self._log(
                 "fix(exporter): ok\n",
                 "Merge remote-tracking branch 'origin/main' into feat/x\n",
+            )),
+        )
+        result = pp.check_commit_scope_range()
+        assert result.status == pp.Status.PASS
+        assert "略過 1" in result.message
+
+    def test_older_merge_commit_does_not_fail(self, monkeypatch):
+        """The subject `git merge origin/main` writes, with a commit after it."""
+        _stub_run_constant(
+            monkeypatch,
+            _cp(0, self._log(
+                "fix(exporter): ok\n",
+                "Merge remote-tracking branch 'origin/main'\n",
             )),
         )
         result = pp.check_commit_scope_range()

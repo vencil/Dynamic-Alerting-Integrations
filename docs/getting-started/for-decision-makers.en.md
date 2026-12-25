@@ -23,13 +23,13 @@ Scaling multi-tenant monitoring the traditional way means "hand-writing a rule s
 
 | Dimension | Value | Evidence |
 |---|---|---|
-| **Cost** | Rules 5,000 → 237 (~95% reduction); Prometheus memory ~4× lower | [Benchmarks](../benchmarks.en.md) |
-| **Speed** | New-tenant onboarding 1–3 days → minutes; changes take effect in seconds | [Benchmarks](../benchmarks.en.md) |
+| **Cost** | One rule set for every tenant, none added per tenant; the same alerts evaluate faster than per-tenant copies | [Benchmarks](../benchmarks.en.md) |
+| **Speed** | For metrics a rule pack covers, a new tenant is one YAML file and no rule writing | [Tenant guide](for-tenants.en.md) |
 | **De-bottleneck** | Tenants define their own alerts (no PromQL); the platform team steps out of the everyday-alert loop | [Tenant guide](for-tenants.en.md) · [ADR-105](../adr/105-custom-alert-engine.en.md) |
 | **Reliability** | 1000-tenant proof + readiness soak (no memory leak); end-to-end alert latency near-flat from 1000→5000 tenants | [Benchmarks](../benchmarks.en.md) |
 | **Trust** | Every delivery path is cosign keyless signed + SBOM, offline-verifiable (finance / government / defense) | [Migration Toolkit](../migration-toolkit-installation.en.md) |
 
-> **Rough operational upside**: in a 50-tenant model, rule maintenance drops from O(N×M) to O(M), saving ~40+ engineering hours/month; Severity Dedup + Silent Mode / Maintenance Mode suppress ~60%+ alert noise, improving on-call quality of life. (**Modeled estimate, not a single-customer measurement**.)
+> **Estimate your own upside**: enter your tenants, rule packs and current hours in the [ROI Calculator](../assets/jsx-loader.html?component=roi-calculator) to see the maintenance time saved. The result is a model estimate, not a customer measurement.
 
 ## Who it's for
 

@@ -31,40 +31,48 @@ lang: zh
 | 你的問題 | 答案 | 出處 |
 |---|---|:-:|
 | **1000 個租戶能跑嗎？** | ✅ 冷啟動 **112 ms**、穩態 reload **1.3 ms** | [§1](#1-規模能撐多少租戶) |
-| **規則評估會隨租戶數變慢嗎？** | ⚡ **不會** — 2 個或 102 個租戶都維持 ~60 ms（O(M) 設計） | [§1](#1-規模能撐多少租戶) |
-| **告警多久 fire？** | 1000-租戶 P99 **4.98 s**、5000-租戶 P99 **4.98 s**（5× 規模幾乎持平） | [§2](#2-速度告警多久-fire) |
-| **記憶體怎麼估？** | 40 MiB exporter + 150 MiB Prometheus（典型 100-租戶）；每租戶邊際 ~4 series | [§3](#3-容量怎麼-sizing) |
+| **規則評估會隨租戶數變慢嗎？** | 規則數不變，評估時間隨租戶數增加；同樣的告警，比逐租戶複製規則快得多 | [§1](#1-規模能撐多少租戶) |
+| **告警多久 fire？** | 抓取間隔＋評估間隔＋規則的 `for`＋Alertmanager 的 `group_wait`；租戶數幾乎不影響 | [§2](#2-速度告警多久-fire) |
+| **記憶體怎麼估？** | 先看實測表格，再依你的序列數校準 | [§3](#3-容量怎麼-sizing) |
 | **長時間 reload 會 leak 嗎？** | ✅ 無 goroutine / 物件洩漏（60 分鐘 sustained 壓力驗證） | [§4](#4-穩定長時間會-leak-嗎) |
 
-這些是**現行（v2.9.0）有效基線**：核心 scale 與 soak 已在本版同機重驗無回歸；端到端與資源基線於前版建立，本版為 behavior-preserving 重構、由每個 PR 的自動回歸閘門持續守護（機制與版本溯源見 [§5](#5-量測方法與可信度)）。
+這些是**現行（v2.9.0）有效基線**：核心 scale 與 soak 已在本版同機重驗無回歸；端到端基線於前版建立。規則評估與記憶體的量測日期與條件寫在各自的表格下方。每個 PR 會自動比對 exporter 的效能（見 [§5](#5-量測方法與可信度)）。
 
 ---
 
 ## 1. 規模：能撐多少租戶？
 
-### 1.1 平台規則：為什麼與租戶數無關（O(M)）
+### 1.1 平台規則：規則數固定，評估時間隨租戶數增加
 
-**傳統做法 O(N×M)**：N 個租戶 × M 條規則 = N×M 次獨立 PromQL 評估。100 租戶 × 35 規則 = 3,500 次。
+**逐租戶的做法**：每個租戶一份規則，租戶數乘以規則數就是總規則數。
 
-**本平台 O(M)**：用向量匹配（`group_left`）讓 **1 條規則涵蓋所有租戶**。100 租戶 × 35 規則 = **35 次**評估，**與租戶數無關**。
+**本平台**：用向量匹配（`group_left`）讓 **1 條規則涵蓋所有租戶**。新增租戶不會新增規則；一次評估要處理的租戶資料變多，所以評估時間仍會增加；同樣的告警，比逐租戶複製規則快得多。
 
-實測印證——租戶數放大 51×，評估時間幾乎不動：
+<!-- RULE_SCALE_BENCH_START -->
 
-| 場景 | 租戶數 | 規則數 | 評估時間（中位數） |
-|---|:-:|:-:|---:|
-| 閒置基線 | 2 | 237 | **59.1 ms** |
-| 加壓注入 | 102 | 237 | **60.6 ms** |
+| 情境 | 規則數 | 評估時間 | 最慢群組 | Prometheus 記憶體 |
+|---|---:|---:|---:|---:|
+| 2 租戶 | 533 | 97 ms | 10 ms | 118 MiB |
+| 100 租戶 | 533 | 301 ms | 59 ms | 201 MiB |
+| 500 租戶 | 533 | 1,400 ms | 298 ms | 548 MiB |
+| 1,000 租戶 | 533 | 3,011 ms | 589 ms | 952 MiB |
+| 500 租戶，資料庫全部停機 | 533 | 5,467 ms | 1,347 ms | 601 MiB |
 
-51× 的租戶增量只讓評估時間從 59.1 ms 變 60.6 ms（**+2.5%**）——完全符合 O(M) 設計。
+| 100 租戶，同樣的告警 | 規則數 | 評估時間 | Prometheus 記憶體 |
+|---|---:|---:|---:|
+| 一套規則共用（本平台） | 113 | 68 ms | 183 MiB |
+| 每個租戶複製一套 | 11,300 | 1,231 ms | 224 MiB |
 
-**沒部署的指標 ≈ 零成本**：所有規則包全部預載入，未部署對應 exporter 的包評估 < 1 ms（空向量計算近似 O(1)）。客戶**不需挑選規則包**、直接全裝，未用到的包幾乎不增加 Prometheus 開銷。
+同樣的告警，共用一套的規則數是逐租戶複製的 1/100，評估快約 18 倍，記憶體少約 18%。
 
-| 規則包 | 狀態 | 規則數 | 評估時間 |
-|---|:-:|---:|---:|
-| MariaDB | ✓ 啟用 | 7 | 2.12 ms |
-| MongoDB | ✗ 無 exporter | 7 | 0.64 ms（空向量） |
-| Redis | ✗ 無 exporter | 7 | 0.41 ms（空向量） |
-| Elasticsearch | ✗ 無 exporter | 7 | 1.75 ms（空向量，PromQL 較複雜） |
+量測條件：2026-12-25，Prometheus 3.17.0，2 顆 CPU（x86_64），每個情境跑 3 次取中位數。每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 277 條序列（只含規則會讀的指標，真實 exporter 通常送得更多）。評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。
+
+<!-- RULE_SCALE_BENCH_END -->
+
+表格由 [`rule-scale-bench.json`](assets/rule-scale-bench.json) 產生，不要手改；重跑用 `make bench-rule-scale`。
+
+- **怎麼看餘裕**：最慢群組的時間要小於評估間隔（參考部署是 15 秒），否則會漏掉評估。
+- **沒用到的規則包可以留著**：沒有對應 exporter 時沒有資料可算，評估幾乎不花時間，不需要挑選規則包。
 
 **冷啟動與穩態 reload**（1000-租戶實測）：
 
@@ -85,7 +93,7 @@ lang: zh
 
 - **新增一種自訂告警 = 1 條跨租戶共用規則**，不是每租戶一條。編譯器把「同指標、同 recipe、同參數形狀」的所有租戶宣告，編成**單一**規則（規則數 = 不同的「告警形狀」數，不乘租戶數）。
 - **成本誠實**：這條保證**只對「同指標共用」成立**——不同指標必然產生不同規則，所以規則總數隨**自訂告警的種類**增長、不隨租戶數。由每租戶上限（預設 20 種）封頂，防單一租戶灌爆。
-- **給租戶**：你寫 YAML recipe、不碰 PromQL，告警秒級生效；而且不會因為你新增告警就拖慢整個平台。
+- **給租戶**：你寫 YAML recipe、不碰 PromQL；而且不會因為你新增告警就拖慢整個平台。
 - **給 Platform Engineer**：規則總數 = O(告警種類)、非 O(租戶數 × 告警種類)；容量規劃對「自訂告警種類數」估算，每租戶上限 + 全域規則數預算（規劃中）為護欄。
 - **錄製序列跟著宣告數走**：每個形狀的指標端錄製規則（`custom:metric:*`，以及 forecast 的 base、`slo_burn_rate` 的各窗比值與壞事件數）只錄**宣告了這個形狀的租戶**，剛好也送出同一指標、但沒宣告的租戶不錄。穩態下錄製序列數 = 宣告租戶數 ×（每個宣告租戶的條數），與送出指標的租戶數無關；例外是 forecast 的 base 的過渡期：租戶停止宣告後，它的 base 還會再錄最多 1 小時（契約的 lookback 下限）。實測：50 個租戶送出指標（每租戶 2 個實例），其中 2 個宣告 `threshold`、raw 模式 `forecast`、`slo_burn_rate` 三個形狀，指標端共錄 **20** 條序列（每個宣告租戶 10 條：`custom:metric` 6、`custom:fcinst` 2、`custom:bad` 2）；若每個送出指標的租戶都錄，會是 500 條。送出指標的租戶增為 100 個時仍是 20 條。
 
@@ -111,7 +119,9 @@ lang: zh
 
 > 這是告警路徑（threshold-exporter）的規模。tenant-api 寫入路徑（產生器容器）有自己的支援規模，見 [CLI 參考](cli-reference.md)「支援規模」。
 
-**1000 → 5000 租戶，P95 幾乎持平（+0.4%）**——證實主導延遲是 **Prometheus 5 s scrape 量化間隔**，不是 exporter 掃描時間。從 1000 擴到 5000 租戶，**客戶看到的告警延遲不增加**。
+**租戶數放大 5 倍，延遲幾乎不變**——延遲來自抓取與評估的間隔，不是 exporter 的掃描時間。
+
+> ⚠️ 這是平台自己的延遲，不是正式環境收到通知的時間。量測時抓取與評估間隔都是 5 秒，告警沒有 `for`，Alertmanager 的 `group_wait` 是 0 秒。正式環境要再加上你的間隔設定、該告警的 `for`（各告警的值見 [告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)）與 `group_wait`。
 
 > 客戶導入若需 SLA 合約用的延遲數字，可對客戶實際 fixture 形狀重新校準（±30% gate）後再 promote 為合約數字。校準流程見 [Benchmark Playbook](internal/benchmark-playbook.md#端到端告警延遲)。
 
@@ -119,37 +129,11 @@ lang: zh
 
 ## 3. 容量：怎麼 sizing？
 
-**閒置基線**（單節點，2 租戶，237 規則）：
+**Prometheus 記憶體**：以 [§1.1 的實測表](#11-平台規則規則數固定評估時間隨租戶數增加)為起點。用量主要取決於租戶 exporter 送出的序列數，接上真實 exporter 後，用自己的 `prometheus_tsdb_head_series` 校準。
 
-| 元件 | RSS | CPU（5 分均） | 儲存 |
-|---|---:|---:|---:|
-| Prometheus | **148.1 MiB** | 0.017 cores | 3.0 MiB TSDB |
-| threshold-exporter ×2（HA） | 6.2 MiB | < 0.005 cores | — |
-| **叢集合計** | **~154 MiB** | < 0.05 cores | 3 MiB |
+**threshold-exporter**：每個租戶送出的 `user_threshold` 序列數約等於它生效的閾值數；用 `count by(tenant) (user_threshold)` 查實際值。
 
-**對比傳統方案**（100 租戶估 9,600 條規則、約 60 KB/規則）：~600 MiB+ → 本平台省下 **~75%** 記憶體。
-
-**每租戶邊際成本**：`user_threshold` series 約 4 條/租戶。102-租戶加壓實測 `user_threshold` series **正好 408 = 102 × 4**，線性模型成立。
-
-**容量預估**：
-
-| 租戶數 | 估計 series | Prometheus RSS 預算 |
-|---:|---:|---:|
-| 100 | ~1,500 | ~150 MiB |
-| 1,000 | ~15,000 | ~180 MiB |
-| 5,000 | ~75,000 | ~300 MiB |
-
-> 實際 cardinality 取決於 label 組合（dimensional threshold 約佔 5% 設定）。
-
-**加壓行為**（注入 100 個合成租戶）：
-
-| 指標 | 前 | 後 | 變化 |
-|---|---:|---:|---:|
-| Prometheus RSS | 168.2 MiB | 168.6 MiB | +0.4 MiB |
-| Active series | 7,338 | 7,378 | +40 |
-| `user_threshold` series | 8 | 408 | × 51（= 102 × 4） |
-
-100 個合成租戶對 Prometheus 記憶體的影響中位數 ~+0.4 MiB（GC 噪音範圍內）。
+更多部署面的設定見[部署容量規劃](integration/deployment-sizing.md)。
 
 ---
 
@@ -190,7 +174,7 @@ lang: zh
 |---|---|
 | Go micro-bench（§1） | `-count=5 -benchtime=3s`，取中位數 |
 | 端到端 fire-through（§2） | n=30，bootstrap 95% 信賴區間 |
-| 資源 / cardinality（§3） | 每輪獨立執行，避免連續量測互擾 |
+| 規則評估與記憶體（§1.1、§3） | 每個情境重啟 Prometheus，跑多輪取中位數；次數寫在表格下方 |
 | Soak（§4） | 60 分鐘，跳過 30 s warmup，漂移 =（迄 − 起）/ 起 × 100% |
 
 **量測環境**：單節點容器（Intel Core 7 240H、Go 1.26.2 linux/amd64），合成 fixture（每租戶含多個 metric threshold，涵蓋 scheduled override 與 regex dimensional）。端到端用貼近真實的長尾租戶分佈 fixture。
@@ -241,6 +225,7 @@ lang: zh
 | 穩態 reload（無變更）（§1） | `IncrementalLoad_NoChange` + mtime guard |
 | 單檔變更 reload（§1） | `IncrementalLoad_OneFileChanged` |
 | 目錄掃描（§1） | `ScanDirTree_*_Cold`（全讀＋hash＋tenant 宣告 parse）／`ScanDirTree_*_Warm`（mtime fast-path，stat-only） |
+| 規則評估與記憶體（§1.1） | `make bench-rule-scale`（結果檔 `docs/assets/rule-scale-bench.json`） |
 | 端到端告警 fire（§2） | `make bench-e2e`（5-anchor harness，`bench-e2e-record.yaml`） |
 | Soak 漂移（§4） | `run_chaos_soak.py`（雙軌 GOGC=20 / GOGC=100） |
 | 自訂告警指標端錄製序列（§1.2） | `tests/dx/test_custom_alerts_promtool.py::test_metric_side_series_grow_with_declarations_not_emitters`（promtool） |

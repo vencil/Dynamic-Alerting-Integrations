@@ -651,6 +651,18 @@ def _promtool_check_rules(proc: subprocess.CompletedProcess, expect: dict) -> bo
     return True
 
 
+def _promtool_set_matcher(proc: subprocess.CompletedProcess, expect: dict) -> str:
+    """``promtool promql label-matchers set <expr> <label> <value>``: rc 0 and
+    the rewritten expression, which must carry ``expect["value"]`` — promtool
+    prints an expression without a selector back unchanged."""
+    if proc.returncode != 0:
+        raise NoProof("the expression did not parse")
+    out = (proc.stdout or "").strip()
+    if expect["value"] not in out:
+        raise NoProof("the printed expression does not carry the matcher")
+    return out
+
+
 def _promtool_test_rules(proc: subprocess.CompletedProcess, expect: dict) -> dict[str, bool]:
     """``promtool test rules --junit <xml> <test>``: which test groups passed,
     ``{group name: passed}``, read from the JUnit report ``expect["junit"]``
@@ -835,6 +847,7 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("node", "visible-text"): _node_visible_text,  # #4369: check_codename_leak
     ("pint", "lint"): _pint_lint,
     ("promtool", "check-rules"): _promtool_check_rules,
+    ("promtool", "set-matcher"): _promtool_set_matcher,  # bench_rule_scale
     ("promtool", "test-rules"): _promtool_test_rules,
     ("trivy", "version"): _trivy_version,
     ("trivy", "image"): _trivy_image,  # #3898: release_publish.py image

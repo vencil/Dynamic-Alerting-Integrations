@@ -1,3 +1,3 @@
-WARNING -  Doc file 'internal/benchmark-playbook.md' contains a link '../benchmarks.md#11-平台規則為什麼與租戶數無關om', but the doc 'benchmarks.en.md' does not contain an anchor '#11-平台規則為什麼與租戶數無關om'.
+WARNING -  Doc file 'internal/benchmark-playbook.md' contains a link '../benchmarks.md#11-平台規則規則數固定評估時間隨租戶數增加', but the doc 'benchmarks.en.md' does not contain an anchor '#11-平台規則規則數固定評估時間隨租戶數增加'.
 WARNING -  Doc file 'internal/pitch-deck-talking-points.md' contains a link '../benchmarks.md#1-規模能撐多少租戶', but the doc 'benchmarks.en.md' does not contain an anchor '#1-規模能撐多少租戶'.
 WARNING -  Doc file 'internal/pitch-deck-talking-points.md' contains a link '../benchmarks.md#2-速度告警多久-fire', but the doc 'benchmarks.en.md' does not contain an anchor '#2-速度告警多久-fire'.
