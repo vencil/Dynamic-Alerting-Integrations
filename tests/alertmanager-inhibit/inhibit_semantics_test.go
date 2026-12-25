@@ -72,6 +72,7 @@ var (
 		"alertname": "TenantSilentCritical",
 		"severity":  "none", "component": "sentinel", "tenant": tenantX,
 	}
+	// An alert that no longer ships; TestHarnessReproducesTheHistoricalBug needs it.
 	tlDedupSentinel = lset{
 		"alertname": "TenantSeverityDedupEnabled",
 		"severity":  "none", "component": "sentinel", "tenant": tenantX,
@@ -111,14 +112,6 @@ func TestTryLocalInhibitSemantics(t *testing.T) {
 			name: "metric_group_less_critical_does_not_eat_metric_group_less_warning",
 			src:  tlCriticalNoGroup, tgt: tlWarningNoGroup, want: false,
 			why: "#1132: missing-on-both-sides counts as equal; the =~\".+\" gates are what exclude these",
-		},
-		{
-			// The other half of #1132: the sentinel says "dedup is ENABLED for
-			// this tenant", never "a critical fired" — it cannot express dedup
-			// and must not be a source. severity=none keeps it out now.
-			name: "dedup_sentinel_is_not_an_inhibit_source",
-			src:  tlDedupSentinel, tgt: tlWarningNoGroup, want: false,
-			why: "#1132 root cause: TenantSeverityDedupEnabled as source suppressed metric_group-less warnings",
 		},
 		{
 			name: "silent_warning_suppresses_tenant_warning",

@@ -884,7 +884,7 @@ _ALERTNAME_PIN_RE = re.compile(r'^\s*alertname\s*=(?!~)\s*"?([^"]*?)"?\s*$')
 def _source_pinned_alertname(rule):
     """The exact `alertname` a rule's SOURCE is pinned to, or None.
 
-    Sentinel-source rules (Silent Mode, Severity Dedup, Custom silence) pin
+    Sentinel-source rules (Silent Mode, Custom silence) pin
     `alertname="X"`; identifying which firing alerts are this rule's source is an
     exact label lookup, NOT a re-implementation of Alertmanager matching.
     """

@@ -16,7 +16,7 @@
  *   At that size nothing may scroll sideways (WCAG 1.4.10 asks it at
  *   400%, 320 px; 200% is the 1.4.4 resize case).
  *
- * The pages: the Hub (every tool, and a two-role view), and tools that each
+ * The pages: the Hub (a first visit, every tool, and a two-role view), and tools that each
  * stand for a kind — a guided flow (wizard), the live/demo tenant manager,
  * a calculator, an editor, an animated replay. Each is scanned in a state
  * with its results on screen, not only its first paint. Then the tools
@@ -51,9 +51,18 @@ async function openTool(page: Page, key: string, ready?: (page: Page) => Locator
 
 const TARGETS: Target[] = [
   {
-    name: 'Hub',
+    name: 'Hub, first visit',
     open: async (page) => {
       await page.goto('./');
+      // The cards are rendered, and folded until a role is chosen.
+      await expect(page.locator('.cards a.card').first()).toBeAttached({ timeout: 10000 });
+      await expect(page.locator('.cards a.card').first()).toBeHidden();
+    },
+  },
+  {
+    name: 'Hub, every tool',
+    open: async (page) => {
+      await page.goto('./?role=all');
       await expect(page.locator('.cards a.card').first()).toBeVisible({ timeout: 10000 });
     },
   },

@@ -38,6 +38,7 @@ from _lint_helpers import (  # noqa: E402
     REPO_ROOT,
     parse_command_stages_text,
     parse_command_table_text,
+    parse_core_commands_text,
 )
 
 # Make stdout tolerate non-ASCII (the ⊘ warning glyph) on Windows shells
@@ -113,6 +114,30 @@ def check_command_table(table: dict, stages: dict) -> list:
         for part, text in zip(("name",) + HELP_LANGS, texts):
             if not text.strip():
                 errors.append(("error", f"STAGES[{stage!r}]: empty {part}"))
+    return errors
+
+
+#: How many commands an audience's core list holds: enough to do the job,
+#: few enough to read at a glance.
+CORE_SIZE = range(5, 9)
+
+
+def check_core_commands(core: dict, table: dict) -> list:
+    """Every core list is named, of a readable size, and lists each of its
+    commands once; every one of them is in COMMANDS."""
+    errors = []
+    for audience, (zh, en, commands) in core.items():
+        where = f"CORE_COMMANDS[{audience!r}]"
+        if not zh.strip() or not en.strip():
+            errors.append(("error", f"{where}: empty name"))
+        if len(commands) not in CORE_SIZE:
+            errors.append(("error", f"{where}: {len(commands)} commands; keep "
+                                    f"{CORE_SIZE.start} to {CORE_SIZE.stop - 1}"))
+        for cmd in sorted(c for c in set(commands) if commands.count(c) > 1):
+            errors.append(("error", f"{where}: {cmd!r} is given twice"))
+        for cmd in commands:
+            if cmd not in table:
+                errors.append(("error", f"{where}: {cmd!r} is not in COMMANDS"))
     return errors
 
 
@@ -244,8 +269,9 @@ def run_all_checks() -> list:
     try:
         table = parse_command_table_text(source)
         stages = parse_command_stages_text(source)
+        core = parse_core_commands_text(source)
     except CommandTableError as exc:
-        all_errors.append(("error", f"COMMANDS / STAGES unreadable: {exc}"))
+        all_errors.append(("error", f"COMMANDS / STAGES / CORE_COMMANDS unreadable: {exc}"))
         return all_errors
     if not table:
         all_errors.append(("error", "COMMANDS is empty or missing"))
@@ -253,9 +279,13 @@ def run_all_checks() -> list:
     if stages is None:
         all_errors.append(("error", "STAGES is missing"))
         return all_errors
+    if not core:
+        all_errors.append(("error", "CORE_COMMANDS is empty or missing"))
+        return all_errors
     command_map = set(table)
 
     all_errors.extend(check_command_table(table, stages))
+    all_errors.extend(check_core_commands(core, table))
     try:
         help_texts = render_help(ENTRYPOINT_PATH)
     except Exception as exc:  # noqa: BLE001 — reported, never read as "no rows"

@@ -383,6 +383,8 @@ const t = window.__t || ((zh, en) => en);
 
 `docs/assets/tool-registry.yaml` 裡有項目的 portal 工具就是現役工具；registry 沒有「封存」這種中間狀態，也沒有工具會自動評分或建議下架。要不要退役由維護者判斷，並留在 PR 與 changelog 片段。
 
+**先擴充，再新增**：新功能先放進現有工具或命令（加分頁、加參數）；放不進去才新增，並在 PR 說明原因。新的 da-tools 命令預設屬進階：要列進 `da-tools --help` 第一頁（`entrypoint.py` 的 `CORE_COMMANDS`），得換掉一個，數量由 `check_cli_coverage.py` 限制。
+
 退役一支工具，同一個 PR 做完：
 
 1. 刪掉 registry 項目與它的 `.jsx`。只刪一邊會被 `check_tool_registry_jsx_parity.py` 擋下。

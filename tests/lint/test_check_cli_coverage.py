@@ -191,6 +191,9 @@ _TABLE_SRC = textwrap.dedent("""\
         "check-alert": Cmd("check_alert.py", "a", "查詢", "Query"),
         "diagnose": Cmd("diagnose.py", stage="a", zh="健康", en="Health"),
     }
+    CORE_COMMANDS = {
+        "tenant": ("租戶", "Tenant", ("check-alert", "diagnose")),
+    }
 """)
 
 
@@ -314,6 +317,33 @@ class TestCommandTable:
         msgs = [m for _, m in cc.check_command_table(table, {"a": ("A", "A", "  ")})]
         assert msgs == ["STAGES['a']: empty en"]
 
+    def test_core_commands_read_back(self):
+        from _lint_helpers import parse_core_commands_text
+        assert parse_core_commands_text(_TABLE_SRC) == {
+            "tenant": ("租戶", "Tenant", ("check-alert", "diagnose"))}
+        assert parse_core_commands_text("STAGES = {}\n") is None
+
+    @pytest.mark.parametrize("src, match", [
+        ('CORE_COMMANDS = {\n    **BASE,\n}\n', "unpacking is not an audience"),
+        ('CORE_COMMANDS = {\n    "t": ("T", "T", NAMES),\n}\n', "triple"),
+        ('CORE_COMMANDS = {\n    "t": ("T", "T", (NAME,)),\n}\n', "not a string literal"),
+    ])
+    def test_core_commands_must_be_literal(self, src, match):
+        from _lint_helpers import CommandTableError, parse_core_commands_text
+        with pytest.raises(CommandTableError, match=match):
+            parse_core_commands_text(src)
+
+    def test_core_list_faults_are_named(self):
+        table = {c: {} for c in "abcdef"}
+        good = {"t": ("T", "T", tuple("abcde"))}
+        assert cc.check_core_commands(good, table) == []
+        msgs = [m for _, m in cc.check_core_commands(
+            {"x": ("", "X", tuple("aabz"))}, table)]
+        assert msgs == ["CORE_COMMANDS['x']: empty name",
+                        "CORE_COMMANDS['x']: 4 commands; keep 5 to 8",
+                        "CORE_COMMANDS['x']: 'a' is given twice",
+                        "CORE_COMMANDS['x']: 'z' is not in COMMANDS"]
+
 
 class TestRunAllChecksEntrypointFaults:
     """run_all_checks against an entrypoint it cannot fully read: each fault is
@@ -335,7 +365,7 @@ class TestRunAllChecksEntrypointFaults:
         assert len(errors) == 1, errors
         sev, msg = errors[0]
         assert sev == "error"
-        assert msg.startswith("COMMANDS / STAGES unreadable: ")
+        assert msg.startswith("COMMANDS / STAGES / CORE_COMMANDS unreadable: ")
         assert "not valid Python" in msg
 
     def test_a_legacy_entrypoint_without_the_table_is_an_error(self, entrypoint):
@@ -350,6 +380,10 @@ class TestRunAllChecksEntrypointFaults:
         assert "STAGES" not in src
         entrypoint.write_text(src, encoding="utf-8")
         assert cc.run_all_checks() == [("error", "STAGES is missing")]
+
+    def test_a_table_without_core_commands_is_an_error(self, entrypoint):
+        entrypoint.write_text(_TABLE_SRC.split("CORE_COMMANDS")[0], encoding="utf-8")
+        assert cc.run_all_checks() == [("error", "CORE_COMMANDS is empty or missing")]
 
     def test_help_that_cannot_render_is_reported_not_read_as_empty(self, entrypoint):
         # _TABLE_SRC is a readable table but has no _build_help_text.
