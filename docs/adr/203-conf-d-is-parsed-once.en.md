@@ -79,7 +79,7 @@ This section covers conf.d only; other YAML is §12. The portal parses with js-y
 
 - **Each judgement runs in a child process.** A resident process in the container fetches files and keeps the cache; for each judgement it forks (copies itself into) a child with a memory and a time limit. An oversized or malicious write gets only itself refused and does not bring down the container.
 - **"Refusing that write" and "the container is unavailable" are kept apart.** When the container can answer with this write's result, that write is refused (4xx) and the container stays available; counting refusals as an unavailable container too would let one write turn every later write into a 503.
-- **When a program of the judgement (da-guard, da-read, da-crdecode) did not run, that write has no verdict** and gets a 503, whatever the generator concluded without it; this is called a tool fault. The container reports ready only when its built-in self-checks have passed and no tool fault is uncleared.
+- **When a program of the judgement (da-guard, da-read, da-crdecode) did not run, that write has no verdict** and gets a 503, whatever the generator concluded without it; this is called a tool fault. A program that ends itself because of the judgement's memory limit is not one: that write is refused with a 422, and sending the same one again does not help. The container reports ready only when its built-in self-checks have passed and no tool fault is uncleared.
 - **Files come from git objects only, never the working tree**: writes change the working tree in place, and a read could see it half-changed. So deployments without git are not supported.
 
 ### 4. How writes are validated
@@ -129,7 +129,7 @@ There is no audit command that simulates the old reading: it would have to imita
 
 da-guard judges thresholds, not routing and policy; those are the business of the generator's `--validate --strict`.
 
-- **When the tree holds what only the generator judges, da-guard exits 4, "not judged"**, so "not judged" and "judged, no problem" can be told apart. The precedence of the exit codes and what each covers are in [the conf.d reading and writing specification §9](../design/conf-d-reading-and-writing.en.md#9-da-guard).
+- **When the tree holds what only the generator judges, da-guard exits 4, "not judged"** (unless a file cannot be read, exit 3, or there is an error-level finding, exit 1), so "not judged" and "judged, no problem" can be told apart. The precedence of the exit codes and what each covers are in [the conf.d reading and writing specification §9](../design/conf-d-reading-and-writing.en.md#9-da-guard).
 - **No flag lets CI declare "routing already judged"**: the customer CI `da-tools init` generates already runs `generate-routes --validate --strict`; a CI that runs only da-guard needs to add that step.
 
 ### 10. tenant-api read endpoints

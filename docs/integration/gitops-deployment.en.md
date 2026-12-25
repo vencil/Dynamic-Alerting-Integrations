@@ -353,7 +353,7 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   Vector's log-projection reads the shards through the exporter chart's index: turn on
   `logProjectionReader.enabled` in `helm/threshold-exporter` and set
   `logProjectionReader.namespace` to the vector release's namespace.
-- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md) §Decision item 7 and its consequences.
+- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [conf.d shard specification](../design/conf-d-configmap-shards.en.md) §7 and the consequences in [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md).
 
 ### Method B: Helm values overlay
 

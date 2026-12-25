@@ -35,6 +35,7 @@ lang: zh
 | *設計深入（spoke）* | | |
 | [Config-Driven 設計](design/config-driven.md) | 三態配置、Directory Scanner、多層嚴重度、排程閾值、路由、Tenant API、繼承引擎 | Platform / SRE / Domain Expert |
 | [conf.d 讀寫規格](design/conf-d-reading-and-writing.md) | 解析結果 JSON、讀不了的寫法、寫入驗證流程、錯誤碼與上限（決定與理由在 ADR-203） | Platform / SRE |
+| [conf.d 切片規格](design/conf-d-configmap-shards.md) | 切片的切法、路徑編碼、權限、舊切片回收與告警處理（決定與理由在 ADR-207） | Platform / SRE |
 | [Rule Packs 與 Projected Volume](design/rule-packs.md) | 規則包、三部分結構、雙語 Annotation | Platform / Domain Expert |
 | [高可用性 (HA)](design/high-availability.md) | 2 副本策略、PDB、滾動更新、SLA 99.9%+ | Platform / SRE |
 | [Runtime Canary 設計](design/runtime-canary.md) | 自訂告警編譯管線端到端活性、dead-man's-switch、壞租戶隔離兩層說明（ADR-106 設計就緒） | Platform / SRE |
