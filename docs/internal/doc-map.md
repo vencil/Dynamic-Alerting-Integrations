@@ -63,6 +63,7 @@ lang: zh
 | `docs/custom-rule-governance.md` (.en.md) | Platform Engineers | 多租戶客製化規則治理規範 (Custom Rule Governance Model) |
 | `docs/design/alert-coverage.md` (.en.md) | Platform Engineers, SREs, DevOps | 告警涵蓋範圍與覆蓋率基準 |
 | `docs/design/conf-d-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 切片規格 |
+| `docs/design/conf-d-inheritance.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 繼承與合併規格 |
 | `docs/design/conf-d-reading-and-writing.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 讀寫規格 |
 | `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven 架構設計 — 三態配置、動態路由、Tenant API |
 | `docs/design/custom-alerts.md` (.en.md) | Platform Engineers, SREs, contributors | 自訂告警規格 |

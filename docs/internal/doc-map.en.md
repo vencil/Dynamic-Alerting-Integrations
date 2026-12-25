@@ -63,6 +63,7 @@ lang: en
 | `docs/custom-rule-governance.md` (.en.md) | Platform Engineers | Multi-Tenant Custom Rule Governance Model |
 | `docs/design/alert-coverage.md` (.en.md) | Platform Engineers, SREs, DevOps | Alert Scope and Coverage Baseline |
 | `docs/design/conf-d-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Shard Specification |
+| `docs/design/conf-d-inheritance.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Inheritance and Merge Specification |
 | `docs/design/conf-d-reading-and-writing.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Reading and Writing Specification |
 | `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven Architecture Design — Three-State Config, Dynamic Routing, Tenant API |
 | `docs/design/custom-alerts.md` (.en.md) | Platform Engineers, SREs, contributors | Custom Alert Specification |

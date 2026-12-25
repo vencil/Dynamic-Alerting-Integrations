@@ -82,7 +82,7 @@ import (
 // @Description subtree _defaults.yaml writes non-null and effective_config
 // @Description does not show; the subtree value is never applied (#3341) —
 // @Description value_rejected, or unregistered when the registry does not list it, with file
-// @Description the subtree file (ADR-201 §4's table); and
+// @Description the subtree file (docs/design/conf-d-inheritance.md §4's table); and
 // @Description profile_not_filled, a key the tenant's profile writes that the
 // @Description root declares without a platform value, so no layer applies
 // @Description it (#3395), with file the profile file. Dimensional keys are
