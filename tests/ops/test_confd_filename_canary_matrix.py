@@ -344,7 +344,7 @@ _ENTRY_SHAPES: "dict[str, tuple[dict[str, str], tuple[str, str], tuple[str, ...]
 #: (its basis, the name as the output must show it — da-guard's Go `%q`,
 #: every byte that is not printable UTF-8 escaped). Basis: ADR-203 step 9,
 #: "樹裡有不是 UTF-8 的檔名時，工具同樣必須以非 0 結束…並以跳脫形式點名那個檔名"
-#: (docs/adr/203-conf-d-is-parsed-once.md; the `refused` row of
+#: (docs/design/conf-d-reading-and-writing.md §7; the `refused` row of
 #: tests/shared/test_confd_behaviour_matrix.py holds every tool to it). Why
 #: not a stand-in: see `_lib_validation.shown_file`.
 _NAMED_ESCAPED: "dict[str, tuple[str, str]]" = {

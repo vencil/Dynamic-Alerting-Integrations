@@ -32,6 +32,7 @@ This is the **architecture Hub** for the "Multi-Tenant Dynamic Alerting Platform
 |------|---------|---------|
 | *Design deep-dives (spoke)* | | |
 | [Config-Driven Design](design/config-driven.en.md) | Three-state config, Directory Scanner, multi-tier severity, scheduled thresholds, routing, Tenant API, inheritance engine | Platform / SRE / Domain Expert |
+| [conf.d Reading and Writing Specification](design/conf-d-reading-and-writing.en.md) | Parse-result JSON, unreadable spellings, write validation, error codes and limits (the decision and its reasons are in ADR-203) | Platform / SRE |
 | [Rule Packs & Projected Volume](design/rule-packs.en.md) | Rule packs, three-part structure, bilingual annotations | Platform / Domain Expert |
 | [High Availability (HA)](design/high-availability.en.md) | 2-replica strategy, PDB, rolling update, SLA 99.9%+ | Platform / SRE |
 | [Runtime Canary Design](design/runtime-canary.en.md) | End-to-end liveness of the custom-alert compile pipeline, dead-man's-switch, two-layer bad-tenant isolation account (ADR-106 design-readiness) | Platform / SRE |

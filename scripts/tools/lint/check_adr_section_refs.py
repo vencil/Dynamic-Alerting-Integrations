@@ -66,7 +66,7 @@ What is checked, in every git-tracked text file:
    section instead: ``ADR-201 §9``; a numbered list item inside a section as
    ``ADR-401 §Contract item 4`` (or its Chinese form), which check 3
    verifies. Not yet a finding: ``step N`` (and its Chinese form), the
-   rollout steps in ADR-203 §7's table.
+   rollout steps of ADR-203 §7.
 
 The parsing is shared with ``dx/adr_refs.py`` (which moves and renames
 references) in ``scripts/tools/_lib_adr_refs.py``.

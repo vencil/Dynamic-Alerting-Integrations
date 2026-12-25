@@ -774,14 +774,14 @@ DROPPED_SINCE_INVENTORY = {
     # not in value. The one entry the scan before the inventory looked at
     # (PyYAML over every fence, the old ignore marker not consulted).
     ("docs/internal/testing-playbook.md", "mysql_connection_usage_percent", 70.0),
-    # ADR-203's two-document example ({.confd .expect-refused=
+    # The conf.d specification's two-document example ({.confd .expect-refused=
     # multiple_documents}): its reader refuses the unit by design (the example
     # IS the refusal). Written in the current key since #3778 (it used the
     # retired `mysql_connections`, which the scan does not count).
-    ("docs/adr/203-conf-d-is-parsed-once.md", "mysql_connection_usage_percent", 80.0),
-    ("docs/adr/203-conf-d-is-parsed-once.md", "mysql_connection_usage_percent", 90.0),
-    ("docs/adr/203-conf-d-is-parsed-once.en.md", "mysql_connection_usage_percent", 80.0),
-    ("docs/adr/203-conf-d-is-parsed-once.en.md", "mysql_connection_usage_percent", 90.0),
+    ("docs/design/conf-d-reading-and-writing.md", "mysql_connection_usage_percent", 80.0),
+    ("docs/design/conf-d-reading-and-writing.md", "mysql_connection_usage_percent", 90.0),
+    ("docs/design/conf-d-reading-and-writing.en.md", "mysql_connection_usage_percent", 80.0),
+    ("docs/design/conf-d-reading-and-writing.en.md", "mysql_connection_usage_percent", 90.0),
     # A `.quote` of tests/fixtures/threshold-journey/conf.d/finance/shop.yaml:
     # the inventory leaves a quote to its source, and threshold_journey_test.go
     # loads that source with the exporter and pins both values.

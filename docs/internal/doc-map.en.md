@@ -62,6 +62,7 @@ lang: en
 | `docs/cross-tenant-configmap-hardening.md` (.en.md) | Platform Engineers, SREs, Security & Compliance | Cross-Tenant ConfigMap Hardening Baseline (operator RBAC + off-cluster audit) |
 | `docs/custom-rule-governance.md` (.en.md) | Platform Engineers | Multi-Tenant Custom Rule Governance Model |
 | `docs/design/alert-coverage.md` (.en.md) | Platform Engineers, SREs, DevOps | Alert Scope and Coverage Baseline |
+| `docs/design/conf-d-reading-and-writing.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d Reading and Writing Specification |
 | `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven Architecture Design — Three-State Config, Dynamic Routing, Tenant API |
 | `docs/design/high-availability.md` (.en.md) | Platform Engineers, DevOps | High Availability (HA) Design — Replicas, PDB, Preventing Double-Counting |
 | `docs/design/README.md` (.en.md) | Platform Engineers, DevOps | Design Deep-Dives — Architecture spoke documents |
