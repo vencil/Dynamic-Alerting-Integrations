@@ -23,13 +23,13 @@ lang: zh
 
 | 面向 | 價值 | 證據 |
 |---|---|---|
-| **成本** | 規則 5,000 → 237（約 95% 縮減）；Prometheus 記憶體約 4× 下降 | [性能基準](../benchmarks.md) |
-| **速度** | 新租戶導入 1–3 天 → 分鐘級；變更秒級生效 | [性能基準](../benchmarks.md) |
+| **成本** | 一套規則管所有租戶，新增租戶不加規則；同樣的告警，評估比逐租戶複製規則更快 | [性能基準](../benchmarks.md) |
+| **速度** | 規則包已涵蓋的指標，新租戶只需一個 YAML 檔，不必寫規則 | [Tenant 指南](for-tenants.md) |
 | **去瓶頸** | 租戶自助定義自己的告警（免 PromQL），平台團隊退出日常告警迴路 | [Tenant 指南](for-tenants.md) · [ADR-105](../adr/105-custom-alert-engine.md) |
 | **可靠** | 千租戶實證 + readiness soak（無記憶體洩漏）；端到端告警延遲在 1000→5000 租戶近乎持平 | [性能基準](../benchmarks.md) |
 | **信任** | 每條交付路徑 cosign keyless 簽 + SBOM，可離線驗（金融 / 政府 / 軍工） | [Migration Toolkit](../migration-toolkit-installation.md) |
 
-> **營運效益粗估**：在 50-tenant 模型下，規則維護從 O(N×M) 降到 O(M)、每月約省 40+ 工程時；Severity Dedup + 靜默模式／維護模式約壓 60%+ 告警噪音，改善 on-call 品質。（**模型推估，非單一客戶實測**。）
+> **想估自己的效益**：用[採用效益試算器](../assets/jsx-loader.html?component=roi-calculator)填入租戶數、規則包數與現有工時，當場算出省下的維護工時。結果是模型推估，不是客戶實測。
 
 ## 這適合誰
 

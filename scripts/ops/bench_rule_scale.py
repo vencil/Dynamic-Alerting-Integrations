@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""bench_rule_scale.py — what rule evaluation costs as tenants are added.
+
+Runs a real Prometheus and threshold-exporter on this machine (no cluster),
+scrapes synthetic tenants that have monitoring data, and reads Prometheus' own
+evaluation metrics.
+
+docs/assets/rule-scale-bench.json holds the last recorded run and is the only
+source of the numbers in docs/benchmarks{,.en}.md: `render` writes the tables
+from it, and tests/ops/test_bench_rule_scale.py fails when they differ.
+
+Usage:
+  make bench-rule-scale                    # measure, record, render (~25 min)
+  bench_rule_scale.py render [--check]     # tables from the recorded run
+"""
+from __future__ import annotations
+
+import argparse
+import http.server
+import itertools
+import json
+import os
+import platform
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+import yaml
+
+_REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_REPO / "scripts" / "tools"))
+import _lib_consumer_read  # noqa: E402
+import _lib_engine  # noqa: E402
+import _lib_exitcodes  # noqa: E402
+from _lib_exitcodes import (  # noqa: E402
+    EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser)
+from _lib_output import exit_on_output_write_error, write_repo_artifacts  # noqa: E402
+from _lib_prometheus import TRANSPORT_ERRORS  # noqa: E402
+
+RESULT = _REPO / "docs" / "assets" / "rule-scale-bench.json"
+DOCS = {"zh": _REPO / "docs" / "benchmarks.md", "en": _REPO / "docs" / "benchmarks.en.md"}
+START, END = "<!-- RULE_SCALE_BENCH_START -->", "<!-- RULE_SCALE_BENCH_END -->"
+
+# The packs every synthetic tenant sends metrics for. The DB ones are also what
+# the shared-versus-copied comparison loads.
+DB_PACKS = ("mariadb", "redis", "postgresql")
+DATA_PACKS = DB_PACKS + ("kubernetes",)
+DB_INSTANCES, PODS = 2, 3
+INTERVAL = "5s"
+PLACEHOLDER = "TENANTPLACEHOLDER"
+
+# (name, layout, tenants, every database down)
+#   all     every shipped rule pack
+#   shared  the DB packs as shipped: one rule for every tenant
+#   copied  the same DB rules written out once per tenant
+SCENARIOS = (
+    ("all-2", "all", 2, False),
+    ("all-100", "all", 100, False),
+    ("all-500", "all", 500, False),
+    ("all-1000", "all", 1000, False),
+    ("outage-500", "all", 500, True),
+    ("shared-100", "shared", 100, False),
+    ("copied-100", "copied", 100, False),
+)
+
+_SELECTOR = re.compile(r"^([A-Za-z_:][\w:]*)(?:\{(.*?)\})?(?:[\[ ].*)?$", re.S)
+_MATCHER = re.compile(r'(\w+)(=~|!~|!=|=)"((?:[^"\\]|\\.)*)"')
+_IDENTITY = {"job", "tenant", "instance", "namespace", "pod", "container", "node"}
+_K8S = re.compile(r"^(kube|container)_")
+_UP = ("mysql_up", "redis_up", "pg_up")
+
+
+class BenchError(Exception):
+    """The run does not measure what it says; nothing is recorded."""
+
+
+def load_packs() -> dict:
+    packs = _lib_consumer_read.RULE_PACKS
+    paths = list(packs.files_under(_REPO))
+    return {packs.member(p.name): {"groups": f.groups}
+            for p, f in zip(paths, _lib_consumer_read.prometheus_rule_files(paths))}
+
+
+def rules_of(packs: dict, names) -> list[dict]:
+    return [r for n in names for g in packs[n]["groups"] for r in g["rules"]]
+
+
+def input_metrics(packs: dict) -> dict:
+    """{metric: {label: values the rules ask for}} the data packs read."""
+    recorded = {r["record"] for r in rules_of(packs, packs) if "record" in r}
+    out: dict = {}
+    for reads in _lib_consumer_read.promql_reads(
+            [r["expr"] for r in rules_of(packs, DATA_PACKS)]):
+        for sel in reads["selectors"]:
+            m = _SELECTOR.match(sel["selector"])
+            if not m or m[1] in recorded or not re.match(
+                    r"(mysql|redis|pg|kube|container)_", m[1]):
+                continue
+            if m[1].startswith("redis_cluster_"):  # tenants run plain Redis
+                continue
+            labels = out.setdefault(m[1], {})
+            for name, op, value in _MATCHER.findall(m[2] or ""):
+                if name in _IDENTITY or op not in ("=", "=~") or not value:
+                    continue
+                values = [value] if op == "=" else [
+                    v for v in value.split("|") if re.fullmatch(r"[\w ]+", v)]
+                if values:
+                    labels.setdefault(name, set()).update(values)
+    return out
+
+
+def healthy_value(metric: str) -> str:
+    """A value that fires no alert: limits and uptimes high, flags up, use 0."""
+    if re.search(r"uptime|allocatable|limit|max_|maxmemory|_total$|size", metric):
+        return "1e6"
+    return "1" if re.search(r"(_up|running|_info|labels|status)$", metric) else "0"
+
+
+def exposition(metrics: dict, tenants: list[str], outage: bool) -> tuple[bytes, bytes, int]:
+    """(database exporters' page, Kubernetes page, number of series)."""
+    pages: tuple = ([], [])
+    for metric, labels in metrics.items():
+        k8s = bool(_K8S.match(metric))
+        value = "0" if outage and metric in _UP else healthy_value(metric)
+        combos = [dict(zip(labels, c)) for c in itertools.islice(
+            itertools.product(*(sorted(v) for v in labels.values())), 12)]
+        for t in tenants:
+            rows = ([{"namespace": t, "pod": f"{t}-{i}", "container": "app", "node": f"n{i}"}
+                     for i in range(PODS)] if k8s else
+                    [{"tenant": t, "instance": f"{t}-{i}:9104"} for i in range(DB_INSTANCES)])
+            for row in rows:
+                for combo in combos:
+                    text = ",".join(f'{k}="{v}"' for k, v in {**row, **combo}.items())
+                    pages[k8s].append(f"{metric}{{{text}}} {value}")
+    db, k8s_page = ("\n".join(p).encode() + b"\n" for p in pages)
+    return db, k8s_page, len(pages[0]) + len(pages[1])
+
+
+def scoped_exprs(rules: list[dict]) -> list[str]:
+    """Each expression with tenant=PLACEHOLDER set on every selector (by promtool)."""
+    promtool, out = _lib_engine.locate("promtool"), []
+    if isinstance(promtool, _lib_engine.NoVerdict):
+        raise BenchError(promtool.message())
+    for r in rules:
+        ran = _lib_engine.run(
+            promtool, "set-matcher",
+            ["--experimental", "promql", "label-matchers", "set", "--type==",
+             r["expr"], "tenant", PLACEHOLDER],
+            timeout=30, expect={"value": PLACEHOLDER})
+        if isinstance(ran, _lib_engine.NoVerdict):
+            raise BenchError(ran.message())
+        out.append(ran.data)
+    return out
+
+
+def write_rules(layout: str, packs: dict, tenants: list[str], out: Path) -> int:
+    if layout == "copied":
+        rules = [dict(r, expr=e) for r, e in zip(
+            rules_of(packs, DB_PACKS), scoped_exprs(rules_of(packs, DB_PACKS)))]
+        # A hand-written per-tenant rule would not look up its annotations.
+        for r in rules:
+            r.pop("annotations", None)
+        text = json.dumps(rules)
+        for t in tenants:
+            (out / f"{t}.yaml").write_text(json.dumps(
+                {"groups": [{"name": t, "rules": json.loads(text.replace(PLACEHOLDER, t))}]}),
+                encoding="utf-8", newline="\n")
+        return len(rules) * len(tenants)
+    names = DB_PACKS if layout == "shared" else tuple(packs)
+    for n in names:
+        groups = [{k: v for k, v in g.items() if k != "interval"} for g in packs[n]["groups"]]
+        (out / f"{n}.yaml").write_text(yaml.safe_dump({"groups": groups}),
+                                       encoding="utf-8", newline="\n")
+    return len(rules_of(packs, names))
+
+
+def _serve(db: bytes, k8s: bytes) -> http.server.ThreadingHTTPServer:
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            body = db if self.path.startswith("/db") else k8s
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
+def _free_port() -> int:
+    import socket  # noqa: PLC0415
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
+            exporter: str, warmup: int) -> dict:
+    tenants = [f"synth-{i:04d}" for i in range(n)]
+    db, k8s, n_series = exposition(input_metrics(packs), tenants, outage)
+    with tempfile.TemporaryDirectory(prefix="bench-rule-scale-") as tmp:
+        work = Path(tmp)
+        (work / "conf.d").mkdir()
+        (work / "rules").mkdir()
+        shipped = _REPO / "components/threshold-exporter/config/conf.d/_defaults.yaml"
+        (work / "conf.d" / "_defaults.yaml").write_bytes(shipped.read_bytes())
+        for t in tenants:
+            (work / "conf.d" / f"{t}.yaml").write_text(yaml.safe_dump(
+                {"tenants": {t: {"_expected_exporters": list(DB_PACKS)}}}),
+                encoding="utf-8", newline="\n")
+        n_rules = write_rules(layout, packs, tenants, work / "rules")
+
+        srv = _serve(db, k8s)
+        prom_port, exp_port, data_port = _free_port(), _free_port(), srv.server_address[1]
+
+        def job(name, port, path="/metrics"):
+            return {"job_name": name, "honor_labels": True, "metrics_path": path,
+                    "static_configs": [{"targets": [f"127.0.0.1:{port}"]}]}
+        (work / "prometheus.yml").write_text(yaml.safe_dump({
+            "global": {"scrape_interval": INTERVAL, "evaluation_interval": INTERVAL},
+            "rule_files": [f"{work}/rules/*.yaml"],
+            "scrape_configs": [
+                job("prometheus", prom_port), job("threshold-exporter", exp_port),
+                job("tenant-exporters", data_port, "/db"), job("kube", data_port, "/k8s")],
+        }), encoding="utf-8", newline="\n")
+
+        def query(expr: str) -> list:
+            url = (f"http://127.0.0.1:{prom_port}/api/v1/query?"
+                   + urllib.parse.urlencode({"query": expr}))
+            with urllib.request.urlopen(url, timeout=30) as resp:  # nosec B310  # fixed http://127.0.0.1
+                return json.load(resp)["data"]["result"]
+
+        def value(expr: str) -> float:
+            rows = query(expr)
+            if not rows:
+                raise BenchError(f"no data for {expr}")
+            return float(rows[0]["value"][1])
+
+        procs = []
+        try:
+            with open(work / "log", "w", encoding="utf-8", newline="\n") as log:
+                for cmd in (
+                        [exporter, "-config-dir", f"{work}/conf.d",
+                         "-listen", f"127.0.0.1:{exp_port}"],
+                        [prometheus, f"--config.file={work}/prometheus.yml",
+                         f"--storage.tsdb.path={work}/tsdb",
+                         f"--web.listen-address=127.0.0.1:{prom_port}"]):
+                    procs.append(subprocess.Popen(cmd, stdout=log, stderr=log))
+            time.sleep(warmup)
+            evals, slowest = [], []
+            for _ in range(5):
+                time.sleep(5)
+                evals.append(value("sum(prometheus_rule_group_last_duration_seconds)"))
+                slowest.append(value("max(prometheus_rule_group_last_duration_seconds)"))
+
+            # What makes a cheap number worthless: rules with nothing to
+            # compute, rules that failed or were skipped, alerts firing that a
+            # healthy fleet would not have.
+            for counter in ("prometheus_rule_evaluation_failures_total",
+                            "prometheus_rule_group_iterations_missed_total"):
+                if value(f"sum({counter})"):
+                    raise BenchError(f"{counter} is not 0")
+            if value("count(up == 1)") != 4:
+                raise BenchError("a scrape target is down")
+            recorded = {r["record"] for r in rules_of(packs, DB_PACKS) if "record" in r}
+            per_tenant = value(
+                f'count(count by(tenant) ({{__name__=~"{"|".join(sorted(recorded))}"}}))')
+            if per_tenant != n:
+                raise BenchError(f"only {per_tenant:.0f} of {n} tenants have recorded data")
+            noisy = [r["metric"]["alertname"] for r in query(
+                'count by(alertname) (ALERTS{alertstate="firing",severity=~"warning|critical"})')]
+            if noisy and not outage:
+                raise BenchError(f"alerts fire on healthy tenants: {sorted(noisy)}")
+            rss = value('process_resident_memory_bytes{job="prometheus"}')
+        finally:
+            for p in procs:
+                p.terminate()
+            for p in procs:
+                p.wait()
+            srv.shutdown()
+    return {"rules": n_rules, "tenant_series": n_series,
+            "eval_ms": round(statistics.median(evals) * 1e3, 1),
+            "slowest_group_ms": round(statistics.median(slowest) * 1e3, 1),
+            "prometheus_rss_mib": round(rss / 2 ** 20)}
+
+
+def prometheus_version(binary: str) -> str:
+    """The release a binary names, or for one built with `go install`, which
+    names none, its Go module version (v0.317.0 is release 3.17.0)."""
+    said = subprocess.run([binary, "--version"], capture_output=True, encoding="utf-8",
+                          timeout=30, check=True)
+    found = re.search(r"version (\d\S*)", said.stdout + said.stderr)
+    if found:
+        return found[1]
+    module = subprocess.run(["go", "version", "-m", binary], capture_output=True,
+                            encoding="utf-8", timeout=30, check=True).stdout
+    found = re.search(r"\bmod\s+github\.com/prometheus/prometheus\s+v0\.(\d)(\d\d)\.(\d+)", module)
+    if not found:
+        raise BenchError(f"{binary} does not say which Prometheus it is")
+    return f"{found[1]}.{int(found[2])}.{found[3]}"
+
+
+def record(args) -> dict:
+    packs = load_packs()
+    runs: dict = {name: [] for name, *_ in SCENARIOS}
+    for i in range(args.repeat):  # whole rounds, so drift hits every scenario alike
+        for name, layout, n, outage in SCENARIOS:
+            row = measure(layout, n, outage, packs, args.prometheus, args.exporter, args.warmup)
+            runs[name].append(row)
+            print(f"[{i + 1}/{args.repeat}] {name}: {json.dumps(row)}", file=sys.stderr, flush=True)
+    return {
+        "measured_on": time.strftime("%Y-%m-%d", time.gmtime()),
+        "repeat": args.repeat,
+        "cpus": len(os.sched_getaffinity(0)),
+        "arch": platform.machine(),
+        "prometheus": prometheus_version(args.prometheus),
+        "scenarios": {name: {"tenants": n, "outage": outage, **{
+            k: statistics.median(r[k] for r in runs[name]) for k in runs[name][0]}}
+            for name, _layout, n, outage in SCENARIOS},
+    }
+
+
+TEXT = {
+    "zh": {
+        "scale": "| 情境 | 規則數 | 評估時間 | 最慢群組 | Prometheus 記憶體 |",
+        "copy": "| 100 租戶，同樣的告警 | 規則數 | 評估時間 | Prometheus 記憶體 |",
+        "tenants": "{n} 租戶", "outage": "{n} 租戶，資料庫全部停機",
+        "shared": "一套規則共用（本平台）", "copied": "每個租戶複製一套",
+        "ratio": "同樣的告警，共用一套的規則數是逐租戶複製的 1/{rules}，評估快約 {speed} 倍，"
+                 "記憶體少約 {mem}%。",
+        "how": "量測條件：{date}，Prometheus {prom}，{cpus} 顆 CPU（{arch}），每個情境跑 {repeat} 次取中位數。"
+               "每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 {series} 條序列"
+               "（只含規則會讀的指標，真實 exporter 通常送得更多）。"
+               "評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。",
+    },
+    "en": {
+        "scale": "| Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |",
+        "copy": "| 100 tenants, the same alerts | Rules | Evaluation time | Prometheus memory |",
+        "tenants": "{n} tenants", "outage": "{n} tenants, every database down",
+        "shared": "One shared rule set (this platform)", "copied": "One copy per tenant",
+        "ratio": "For the same alerts, the shared set has 1/{rules} of the rules, evaluates about "
+                 "{speed}× faster and uses about {mem}% less memory.",
+        "how": "Measured {date} on Prometheus {prom}, {cpus} CPUs ({arch}), the median of {repeat} "
+               "runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes "
+               "metrics, {series} series in all (only the metrics the rules read; real exporters "
+               "usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, "
+               "so the wall-clock time is shorter.",
+    },
+}
+
+
+def tables(result: dict, lang: str) -> str:
+    t, rows = TEXT[lang], result["scenarios"]
+
+    def ms(v):
+        return f"{v:,.0f} ms"
+    lines = [t["scale"], "|---|---:|---:|---:|---:|"]
+    for name, layout, n, outage in SCENARIOS:
+        if layout != "all":
+            continue
+        r = rows[name]
+        lines.append(f"| {t['outage' if outage else 'tenants'].format(n=f'{n:,}')} "
+                     f"| {r['rules']:,} | {ms(r['eval_ms'])} | {ms(r['slowest_group_ms'])} "
+                     f"| {r['prometheus_rss_mib']:,} MiB |")
+    shared, copied = rows["shared-100"], rows["copied-100"]
+    lines += ["", t["copy"], "|---|---:|---:|---:|"]
+    lines += [f"| {t[k]} | {r['rules']:,} | {ms(r['eval_ms'])} | {r['prometheus_rss_mib']:,} MiB |"
+              for k, r in (("shared", shared), ("copied", copied))]
+    lines += ["", t["ratio"].format(
+        rules=round(copied["rules"] / shared["rules"]),
+        speed=round(copied["eval_ms"] / shared["eval_ms"]),
+        mem=round(100 * (1 - shared["prometheus_rss_mib"] / copied["prometheus_rss_mib"])))]
+    lines += ["", t["how"].format(
+        date=result["measured_on"], prom=result["prometheus"], cpus=result["cpus"],
+        arch=result["arch"], repeat=result["repeat"],
+        series=round(shared["tenant_series"] / shared["tenants"]))]
+    return "\n".join(lines) + "\n"
+
+
+def rendered(result: dict) -> list[tuple[Path, str, str]]:
+    """(document, its text now, its text with this result's tables)."""
+    out = []
+    for lang, path in DOCS.items():
+        text = path.read_text(encoding="utf-8")
+        head, start, rest = text.partition(START + "\n")
+        _old, end, tail = rest.partition(END)
+        if not (start and end):
+            raise BenchError(f"{path.name} has no {START} … {END} block")
+        out.append((path, text, head + start + "\n" + tables(result, lang) + "\n" + end + tail))
+    return out
+
+
+@exit_on_output_write_error
+def main() -> int:
+    parser = ToolArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    rec = sub.add_parser("record", help="measure every scenario, record it, render the tables")
+    rec.add_argument("--prometheus", default="prometheus", help="Prometheus binary")
+    rec.add_argument("--exporter", required=True, help="threshold-exporter binary")
+    rec.add_argument("--repeat", type=int, default=3)
+    rec.add_argument("--warmup", type=int, default=50, help="seconds before sampling")
+    ren = sub.add_parser("render", help="render the tables from the recorded run")
+    ren.add_argument("--check", action="store_true", help="exit 1 if a table is out of date")
+    args = parser.parse_args()
+    try:
+        writes = []
+        if args.cmd == "record":
+            result = record(args)
+            writes.append((RESULT, json.dumps(result, indent=2) + "\n"))
+        else:
+            result = json.loads(RESULT.read_text(encoding="utf-8"))
+        docs = rendered(result)
+    except (BenchError, _lib_consumer_read.ConsumerReadError,
+            subprocess.CalledProcessError, *TRANSPORT_ERRORS) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    stale = [(path, new) for path, old, new in docs if old != new]
+    if args.cmd == "render" and args.check:
+        for path, _new in stale:
+            print(f"{path.name} is out of date: run bench_rule_scale.py render")
+        return EXIT_VIOLATION if stale else EXIT_OK
+    write_repo_artifacts(writes + stale)
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    _lib_exitcodes.run(main)

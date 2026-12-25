@@ -626,7 +626,15 @@ Intel Core 7 240H，`-count=5` 取中位數。數字自 2026-03 起沿用：
 
 租戶數增加，耗時大致等比例增加；1000 租戶含排程閾值約 10 ms。
 
-這是 exporter 的設定解析，隨租戶數成長。Prometheus 的規則評估不隨租戶數成長，見 [benchmarks.md §1.1](../benchmarks.md#11-平台規則為什麼與租戶數無關om)。
+這是 exporter 的設定解析，隨租戶數成長。Prometheus 的規則評估成本是另一件事，見下一節。
+
+### 規則評估成本（`make bench-rule-scale`）
+
+在本機起真正的 Prometheus 與 threshold-exporter，用有監控資料的合成租戶量規則評估時間與記憶體。不需要叢集，需要 `prometheus`（或設 `PROMETHEUS_BINARY`）與 `promtool`。
+
+結果只存在 [`rule-scale-bench.json`](../assets/rule-scale-bench.json)，[benchmarks.md §1.1](../benchmarks.md#11-平台規則規則數固定評估時間隨租戶數增加) 的表格由它產生，不要手改。只想重畫表格用 `python3 scripts/ops/bench_rule_scale.py render`。
+
+量測期間不要讓機器跑別的重工作。工具遇到規則評估失敗、漏評估、或健康租戶有告警觸發時會中止，不寫結果。
 
 ### Synthetic Fixture Generation 速率對照
 

@@ -812,7 +812,7 @@ _routing_defaults → routing_profiles[ref] → tenant _routing → _routing_enf
 
 ### 2.13 效能架構：Pre-computed Recording Rule vs Runtime Aggregation
 
-客戶最常見的問題：「隨著 tenant 增加，Prometheus CPU/Memory 是否會暴增？」答案是不會，因為本平台的三層 Rule Pack 設計將運算成本從「告警評估時」移到「背景預算時」。
+客戶最常見的問題：「隨著 tenant 增加，Prometheus CPU/Memory 是否會暴增？」會隨租戶數增加，但規則數不變，而且每筆原始資料只聚合一次，告警直接比對算好的結果。各租戶數的實測值見[效能基準](../benchmarks.md#11-平台規則規則數固定評估時間隨租戶數增加)。
 
 **傳統做法（Runtime Aggregation）— 每次評估都掃全量原始資料：**
 
@@ -851,7 +851,7 @@ Recording Rule 在背景將 10,000 條 raw series 聚合成 N 個 tenant 級數�
 
 **在你的環境中驗證：**
 
-效能與你的 TSDB 大小、scrape interval、硬體規格高度相關。我們不提供合成 benchmark 數據，而是提供工具讓你在自己的環境中評估：
+效能與你的 TSDB 大小、scrape interval、硬體規格高度相關。用這些工具在自己的環境評估：
 
 ```bash
 # 評估當前基數增長趨勢，預測何時觸頂

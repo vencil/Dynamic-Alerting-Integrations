@@ -17,7 +17,7 @@ lang: en
 
 Config-driven multi-tenant alerting for Prometheus. Rule count stays fixed at O(M) regardless of tenant count — tenants write YAML, not PromQL.
 
-> **100 tenants: 5,000 hand-written rules → 237 fixed rules.** New tenant onboarding in minutes, changes take effect in seconds.
+> **One set of alert rules for every tenant: a new tenant adds one YAML file, not more rules.**
 
 ---
 
@@ -31,7 +31,7 @@ graph LR
     B -->|Payload| C(tenant-api)
     C -->|Git commit| D[(Text / YAML Configs)]
     E([Platform Engineer]) -->|operate / deploy| C
-    E -->|hot-reload| F(threshold-exporter)
+    E -->|deploy| F(threshold-exporter)
     D --> F
     G([Domain Expert]) -->|CI gate| H(da-tools)
     H -. validate .-> D
@@ -76,7 +76,7 @@ Not sure which role? Try the [Getting Started Wizard](https://vencil.github.io/D
 The traditional approach needs one rule set per tenant (100 tenants × 50 rules = 5,000 expressions). This platform uses Prometheus `group_left` vector matching, so **a single rule covers every tenant and the rule count stays fixed regardless of tenant count** — tenants declare YAML thresholds only, zero PromQL.
 
 - **How it works & before/after comparison** → [Architecture & Design](architecture-and-design.en.md)
-- **Performance data** (rule evaluation flat at 60ms regardless of tenant count, memory profile) → [Benchmarks](benchmarks.en.md)
+- **Performance data** (measured rule evaluation time, memory and alert latency) → [Benchmarks](benchmarks.en.md)
 - **Full metrics table, platform capabilities & design decisions (ADRs)** → [Architecture & Design](architecture-and-design.en.md) · [GitHub README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/README.en.md#platform-capabilities)
 
 ---
