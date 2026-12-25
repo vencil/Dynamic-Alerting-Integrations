@@ -40,7 +40,7 @@ tenants:
 
 It says three things: raise a warning when connections go above 70% of the limit, raise a critical alert above 90%, and send notifications to this webhook.
 
-You can edit the file yourself or change it in the portal, the platform's web interface. In that case tenant-api, the portal's backend, checks permissions and opens a PR for you; the change takes effect once the PR is merged. A local trial can be set to commit directly instead ([ADR-301](301-tenant-api-writes-tenant-config-back-to-git.en.md), [ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)).
+You can edit the file yourself or change it in the portal, the platform's web interface. In that case tenant-api, the portal's backend, checks permissions and opens a PR for you; once merged, the change still has to be deployed (step 3) before it takes effect. A local trial can be set to commit directly instead ([ADR-301](301-tenant-api-writes-tenant-config-back-to-git.en.md), [ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md)).
 
 ## 2. Apply the defaults
 

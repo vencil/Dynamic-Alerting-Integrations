@@ -19,7 +19,8 @@ import (
 
 func TestThresholdJourneyMetrics(t *testing.T) {
 	dir := filepath.Join("..", "..", "..", "tests", "fixtures", "threshold-journey")
-	m := NewConfigManager(filepath.Join(dir, "conf.d"))
+	fresh, _ := freshMetrics(t)
+	m := NewConfigManager(filepath.Join(dir, "conf.d"), WithMetrics(fresh))
 	if err := m.Load(); err != nil {
 		t.Fatal(err)
 	}

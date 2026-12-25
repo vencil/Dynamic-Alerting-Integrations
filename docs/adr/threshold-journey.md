@@ -40,7 +40,7 @@ tenants:
 
 三件事：連線數超過上限的 70% 發 warning（提醒），超過 90% 發 critical（嚴重），通知送到這個 webhook。
 
-檔案可以自己改，也可以在 Portal（平台的網頁介面）上改。從 Portal 改時，它的後端 tenant-api 檢查權限後替你開一個 PR，合併才生效；本機試用可以設成直接 commit（[ADR-301](301-tenant-api-writes-tenant-config-back-to-git.md)、[ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）。
+檔案可以自己改，也可以在 Portal（平台的網頁介面）上改。從 Portal 改時，它的後端 tenant-api 檢查權限後替你開一個 PR，合併後還要經過第 3 步的部署才生效；本機試用可以設成直接 commit（[ADR-301](301-tenant-api-writes-tenant-config-back-to-git.md)、[ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）。
 
 ## 2. 疊上預設值
 
