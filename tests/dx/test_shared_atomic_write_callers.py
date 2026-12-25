@@ -119,6 +119,7 @@ def _setup_adr_index(mod, mp, root, target):
     mp.setattr(mod, "parse_adr", lambda p: None)
     mp.setattr(mod, "status_mismatches", lambda entries: [])
     mp.setattr(mod, "convention_problems", lambda entries, topics: [])
+    mp.setattr(mod, "reading_order_problems", lambda entries, sections: [])
     mp.setattr(mod, "issued_regressions", lambda *a, **k: [])
     mp.setattr(mod, "render_table", lambda entries, prefix="adr/", lang="zh", topics=None: "")
     mp.setattr(mod, "replace_sentinel_block", lambda cur, table, tgt=None: NEW)

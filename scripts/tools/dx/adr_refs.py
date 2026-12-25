@@ -13,7 +13,8 @@ Subcommands:
 
 ``new TOPIC "English title" [--title-zh "<Chinese title>"]``
     Issues the next number of TOPIC (``docs/adr/topics.yaml``: its
-    ``issued`` + 1, which is written back), and writes the Chinese and
+    ``issued`` + 1, which is written back, and the number is added to the
+    reading order there), and writes the Chinese and
     English skeletons ``<number>-<slug>.md`` / ``.en.md``, the slug derived
     from the English title, status ``Proposed`` dated today. Refused (exit 2)
     for an unknown topic, a full range, an empty slug or a number that
@@ -34,7 +35,8 @@ Subcommands:
     * ADR-b is ADR-a — a rename: the files take the slug of their current
       English title, with every reference to them (after the English title
       of an ADR changed).
-    * ADR-b exists — a merge or a retirement: ADR-a's files are removed
+    * ADR-b exists — a merge or a retirement: ADR-a leaves the reading order
+      of ``topics.yaml`` and its files are removed
       (``git rm``; merge their content into ADR-b and commit first: ADR-a
       with uncommitted changes is refused, exit 2). Every rewritten
       ``ADR-b §X`` — a ``--section-map`` target included — must name a
@@ -144,6 +146,7 @@ class Plan:
     renames: list[tuple[str, str]] = field(default_factory=list)
     removals: list[str] = field(default_factory=list)
     unresolved: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # printed after what was written
 
 
 def _git(root: Path, *args: str) -> str:
@@ -307,7 +310,13 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
         if rel in removed:
             continue
         before, body, after = _editable(rel, text)
-        if f"ADR-{a}" not in body and not any(n in body for n in name_map):
+        n_drop = 0
+        if merge and rel == topics_lib.TOPICS_FILE.as_posix():
+            # ADR-b has its own place in the reading order: ADR-a's line goes
+            # instead of becoming a second one of ADR-b.
+            kept_body = topics_lib.drop_reading(body, a)
+            n_drop, body = int(kept_body != body), kept_body
+        if not n_drop and f"ADR-{a}" not in body and not any(n in body for n in name_map):
             continue
         body, n_sec, kept = _replace_sections(body, a, mapping)
         if merge:
@@ -326,7 +335,7 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
 
         body, n_path = path_re.subn(_path, body)
         body, n_id = id_re.subn(f"ADR-{b}", body)
-        n = n_sec + n_path + n_id
+        n = n_drop + n_sec + n_path + n_id
         if n:
             plan.texts[rel] = before + body + after
             plan.counts[rel] = n
@@ -598,8 +607,13 @@ def plan_new(root: Path, topic_id: str, title: str, title_zh: str,
     plan = Plan()
     plan.texts[(ADR_DIR / f"{n}-{slug}.md").as_posix()] = _SKELETON["zh"].format(**fields)
     plan.texts[(ADR_DIR / f"{n}-{slug}.en.md").as_posix()] = _SKELETON["en"].format(**fields)
-    plan.texts[topics_rel] = topics_lib.set_issued(
+    text = topics_lib.set_issued(
         (root / topics_lib.TOPICS_FILE).read_text(encoding="utf-8"), topic_id, n)
+    plan.texts[topics_rel], after = topics_lib.insert_reading(text, topic, n)
+    if after:
+        plan.notes.append(f"ADR-{n} follows ADR-{after} in the reading order; move its line in "
+                          f"{topics_rel} (`reading:`) if it reads better elsewhere, "
+                          f"then run make adr-index")
     return plan
 
 
@@ -607,6 +621,8 @@ def report_new(plan: Plan, dry_run: bool) -> int:
     verb = "would write" if dry_run else "wrote"
     for rel in plan.texts:
         print(f"{verb} {rel}", file=sys.stderr)
+    for note in plan.notes:
+        print(note, file=sys.stderr)
     if not dry_run:
         print("Next: regenerate the indexes (make adr-new does this for you): "
               "make adr-index planning-index; "

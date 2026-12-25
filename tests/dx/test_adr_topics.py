@@ -421,3 +421,107 @@ class TestDuplicateNumber:
         b = _entry("300", "beta", en_title="Beta")
         [line] = gai.convention_problems([a, b], _topics())
         assert "both 300-alpha.md and 300-beta.md" in line
+
+
+# --------------------------------------------------------------------------
+# 7. The reading order (`reading:`)
+# --------------------------------------------------------------------------
+READING = TOPICS + """\
+reading:
+  - id: first
+    zh: 先讀
+    en: First
+    intro_zh: >-
+      第一行，
+      第二行。
+    intro_en: >-
+      Line one,
+      line two.
+    adrs:
+      - ADR-300  # why it opens
+  - id: second
+    zh: 後讀
+    en: Second
+    intro_zh: 說明。
+    intro_en: Words.
+    adrs:
+      - ADR-150
+"""
+
+
+class TestReading:
+    def test_parses_sections_in_order(self):
+        first, second = topics_lib.parse_reading(READING)
+        assert (first.id, first.adrs, second.adrs) == ("first", ("300",), ("150",))
+        # The Chinese paragraph has no space where the YAML folded it.
+        assert (first.intro_zh, first.intro_en) == ("第一行，第二行。", "Line one, line two.")
+
+    def test_topics_still_parse_with_it(self):
+        assert _topics(READING) == _topics(TOPICS)
+
+    def test_a_file_without_one_has_no_sections(self):
+        assert topics_lib.parse_reading(TOPICS) == []
+
+    @pytest.mark.parametrize("old,new,match", [
+        ("    en: Second\n", "", "`en` is missing"),
+        ("  - id: second", "  - id: first", "appears twice"),
+        ("    adrs:\n      - ADR-150\n", "    adrs: []\n", "at least one ADR"),
+        ("      - ADR-150\n", "      - ADR-15\n", "write `- ADR-NNN`"),
+        ("    adrs:\n      - ADR-150\n", "    adrs: [ADR-150]\n", "on a line of its own"),
+        ("      - ADR-150\n", '      - "ADR-150"\n', "on a line of its own"),
+    ])
+    def test_refuses(self, old, new, match):
+        assert old in READING
+        with pytest.raises(topics_lib.TopicsError, match=match):
+            topics_lib.parse_reading(READING.replace(old, new))
+
+    def test_problems_name_missing_repeated_and_unknown_adrs(self):
+        sections = topics_lib.parse_reading(READING + "      - ADR-300\n")
+        out = "\n".join(topics_lib.reading_problems(sections, ["300", "301"]))
+        assert "ADR-301: is not in the reading order" in out
+        assert "ADR-300: is in the reading order 2 times" in out
+        assert "ADR-150: is in the reading order but has no file" in out
+
+    def test_new_goes_after_the_topics_highest_number(self, tree):
+        (tree / "docs/adr/topics.yaml").write_text(READING, encoding="utf-8")
+        plan = adr_refs.plan_new(tree, "api", "X", "", TODAY)
+        first, second = topics_lib.parse_reading(plan.texts["docs/adr/topics.yaml"])
+        assert (first.adrs, second.adrs) == (("300", "301"), ("150",))
+        assert "ADR-301 follows ADR-300" in plan.notes[0]
+
+    def test_new_of_a_topic_not_listed_yet_goes_last(self):
+        text, after = topics_lib.insert_reading(
+            READING.replace("ADR-300", "ADR-151"), topics_lib.Topic("api", 300, 399, "x", "x", 300), 301)
+        assert after == "150" and topics_lib.parse_reading(text)[1].adrs == ("150", "301")
+
+    def test_new_without_a_reading_order_adds_no_line(self, tree):
+        plan = adr_refs.plan_new(tree, "api", "X", "", TODAY)
+        assert plan.notes == [] and "ADR-301" not in plan.texts["docs/adr/topics.yaml"]
+
+
+class TestMoveReading:
+    @pytest.fixture()
+    def moved(self, repo: Path) -> Path:
+        for num, title in (("300", "One"), ("301", "Two")):
+            for lang, text in _adr(num, title).items():
+                name = f"{num}-{title.lower()}{'.en' if lang == 'en' else ''}.md"
+                (repo / "docs/adr" / name).write_text(text, encoding="utf-8")
+        text = READING.replace("issued: 300", "issued: 301").replace("ADR-150", "ADR-301")
+        (repo / "docs/adr/topics.yaml").write_text(text, encoding="utf-8")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "reading")
+        return repo
+
+    def test_a_merge_drops_the_merged_adr(self, moved):
+        text = (moved / "docs/adr/topics.yaml").read_text(encoding="utf-8")
+        (moved / "docs/adr/topics.yaml").write_text(
+            text.replace("      - ADR-301\n", "      - ADR-301\n      - ADR-300\n").replace(
+                "      - ADR-300  # why it opens\n", "      - ADR-302\n"), encoding="utf-8")
+        plan = adr_refs.plan_move(moved, "301", "300", {})
+        sections = topics_lib.parse_reading(plan.texts["docs/adr/topics.yaml"])
+        assert [s.adrs for s in sections] == [("302",), ("300",)]
+
+    def test_a_renumbering_keeps_the_place(self, moved):
+        plan = adr_refs.plan_move(moved, "300", "305", {})
+        sections = topics_lib.parse_reading(plan.texts["docs/adr/topics.yaml"])
+        assert [s.adrs for s in sections] == [("305",), ("301",)]
