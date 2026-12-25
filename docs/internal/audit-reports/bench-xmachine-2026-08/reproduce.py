@@ -83,21 +83,6 @@ def short_cpu(model: str) -> str:
     return model.strip()
 
 
-def estimators(meta, obs):
-    """The two estimators, over the MATCHED population. Returns
-    (paired_median, cross_median, n_evaluable, n_total)."""
-    shards = sorted(meta)
-    benches = sorted({k[3] for k in obs})
-    evaluable = [s for s in shards if len(peers(meta, shards, s)) >= 2]
-    paired = [abs(med(obs, j, "B", b) / med(obs, j, "A", b) - 1)
-              for j in evaluable for b in benches]
-    cross = [abs(med(obs, j, "B", b) /
-                 st.median([med(obs, k, "A", b)
-                            for k in peers(meta, shards, j)]) - 1)
-             for j in evaluable for b in benches]
-    return st.median(paired), st.median(cross), len(evaluable), len(shards)
-
-
 def summarize(label, errs, quiet=False):
     e = sorted(errs)
     p90 = e[math.ceil(0.9 * len(e)) - 1]

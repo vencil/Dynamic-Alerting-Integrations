@@ -15,13 +15,15 @@ from pathlib import Path
 
 import yaml
 
+import _lib_consumer_read
+
 _REPO = Path(__file__).resolve().parents[2]
 _INTERNAL = re.compile(r"/blob/main/(docs/internal/[^#]+\.md)")
 
 
 def _alerts_by_runbook() -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
-    for pack in sorted((_REPO / "rule-packs").glob("rule-pack-*.yaml")):
+    for pack in _lib_consumer_read.RULE_PACKS.files_under(_REPO):
         doc = yaml.safe_load(pack.read_text(encoding="utf-8")) or {}
         for group in doc.get("groups") or []:
             for rule in group.get("rules") or []:
