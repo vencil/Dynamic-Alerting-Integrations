@@ -129,7 +129,7 @@ data:
     \n        release, or `helm upgrade` with its shard list), then restart the\n\n\
     \        Deployment. The ReplicaSet the undo returned to usually owns them\n\n\
     \        already, from its first rollout; one created by a restart before\n\n\
-    \        the Role is fixed does not.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/207-configuration-split-into-immutable-configmaps.md\n\
+    \        the Role is fixed does not.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-configmap-shards.md\n\
     \      summary: Config shards not owned by ReplicaSet {{ $labels.replicaset }}\n\
     \  - alert: CustomAlertReplicasDisagree\n    expr: \"count by (tenant, recipe_id,\
     \ threshold_severity) (\\n  label_replace(\\n    max by (tenant, recipe_id, severity,\

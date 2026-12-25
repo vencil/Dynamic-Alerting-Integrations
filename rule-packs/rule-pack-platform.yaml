@@ -383,7 +383,7 @@ groups:
             Deployment. The ReplicaSet the undo returned to usually owns them
             already, from its first rollout; one created by a restart before
             the Role is fixed does not.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/207-configuration-split-into-immutable-configmaps.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-configmap-shards.md"
 
       # --- Custom-alert replica disagreement (#3483) ---
       # The custom-alert threshold record emits a (tenant, version, severity)
