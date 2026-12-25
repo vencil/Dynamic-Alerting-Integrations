@@ -293,7 +293,8 @@ func sortedCuts(seen map[int]bool) []int {
 
 // AtMinuteOfDay is a copy of c in which every tenant value with a schedule
 // is replaced by the value it resolves to at minute (0..1439) of the UTC day
-// — its schedule dropped, its expiry kept. Resolving the copy at an instant t
+// — its schedule dropped, its expiry and the spelling it was written in kept
+// (fold: the tenant's lines are named from it). Resolving the copy at an instant t
 // gives the rows resolving c at t gives when t's time of day is that minute;
 // for any other t it gives the rows c would serve at that minute with t's
 // expiry readings. c is not modified; maps without a schedule are shared.
@@ -312,7 +313,7 @@ func (c *ThresholdConfig) AtMinuteOfDay(minute int) *ThresholdConfig {
 					fixed[k2] = v2
 				}
 			}
-			fixed[k] = ScheduledValue{Default: sv.valueAtMinute(minute, nil), Expiry: sv.Expiry}
+			fixed[k] = ScheduledValue{Default: sv.valueAtMinute(minute, nil), Expiry: sv.Expiry, fold: sv.fold}
 		}
 		if fixed == nil {
 			out.Tenants[tenant] = overrides
