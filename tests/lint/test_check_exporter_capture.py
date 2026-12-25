@@ -494,12 +494,31 @@ def test_the_mariadb_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:
     the pack reads — the semi-sync names off the primary, the slave_status
     ones off the replica (fixtures: see their README) — and a primary's scrape
     filed as the replica's, or the other way round, fails on identity."""
-    captures = {"0:primary": _fixture("mariadb.primary.prom"), "0:replica": _fixture("mariadb.replica.prom")}
+    captures = {"0:primary": _fixture("mariadb.primary.prom"), "0:replica": _fixture("mariadb.replica.prom"),
+                "1:primary": _fixture("mariadb.mysql84-primary.prom"),
+                "1:replica": _fixture("mariadb.mysql84-replica.prom")}
     assert cec.capture_findings("mariadb", DOC, captures) == []
-    swapped = {"0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
+    swapped = {**captures, "0:primary": captures["0:replica"], "0:replica": captures["0:primary"]}
     out = cec.capture_findings("mariadb", DOC, swapped)
     assert sorted(f.split(":")[0] + ":" + f.split(":")[1].split()[0] for f in out) == [
         "capture 0:primary", "capture 0:replica"], out
+
+
+def test_what_the_mariadb_pack_cannot_read_from_mysql_84(da_read_env) -> None:
+    """The union above passes when either server serves a name, so a rule
+    silent on MySQL alone would not show there. With MySQL 8.4 as the only
+    server, the names read without an alternative that it does not serve are
+    the ones MySQL does not have: the history list length in SHOW GLOBAL
+    STATUS, and Galera's. A renamed series read by its old name only joins
+    this set (#5164)."""
+    entry = DOC["packs"]["mariadb"]["exporters"][1]
+    assert entry["server"]["image"] == "percona/percona-server"
+    out = cec.capture_findings("mariadb", _doc(mariadb={"exporters": [entry]}), {
+        "0:primary": _fixture("mariadb.mysql84-primary.prom"),
+        "0:replica": _fixture("mariadb.mysql84-replica.prom")})
+    unserved = {f.split("the family ")[1].split()[0] for f in out if "is in no capture" in f}
+    assert unserved == {"mysql_global_status_innodb_history_list_length",
+                        "mysql_global_status_wsrep_ready", "mysql_global_variables_wsrep_on"}, out
 
 
 def test_the_kafka_pack_is_served_by_the_pinned_exporter(da_read_env) -> None:

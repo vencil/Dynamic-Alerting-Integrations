@@ -41,7 +41,7 @@ const RUNBOOKS = [
     summary: t('MariaDB 複製延遲超過 critical 閾值', 'MariaDB replication lag exceeded critical threshold'),
     meaning: t('從庫延遲過大，讀取可能返回過時資料，影響資料一致性', 'Replica lag is too high — reads may return stale data, affecting consistency'),
     diagnose: [
-      { step: t('檢查 SHOW SLAVE STATUS', 'Check SHOW SLAVE STATUS'), cmd: 'mysql -e "SHOW SLAVE STATUS\\G"' },
+      { step: t('檢查 SHOW SLAVE STATUS（MySQL 8.4 改用 SHOW REPLICA STATUS）', 'Check SHOW SLAVE STATUS (MySQL 8.4: SHOW REPLICA STATUS)'), cmd: 'mysql -e "SHOW SLAVE STATUS\\G"' },
       { step: t('確認主庫寫入量是否異常', 'Check if primary write volume is abnormal'), cmd: null },
       { step: t('檢查網路延遲', 'Check network latency between primary and replica'), cmd: 'ping <primary_host>' },
     ],
@@ -51,7 +51,7 @@ const RUNBOOKS = [
       { action: t('若差距過大考慮重建從庫', 'If gap is too large, consider rebuilding replica'), cmd: null },
     ],
     verify: [
-      { check: t('確認 Seconds_Behind_Master 降低', 'Verify Seconds_Behind_Master is decreasing'), cmd: 'mysql -e "SHOW SLAVE STATUS\\G" | grep Seconds_Behind' },
+      { check: t('確認 Seconds_Behind_Master 降低（MySQL 8.4：SHOW REPLICA STATUS 的 Seconds_Behind_Source）', 'Verify Seconds_Behind_Master is decreasing (MySQL 8.4: Seconds_Behind_Source in SHOW REPLICA STATUS)'), cmd: 'mysql -e "SHOW SLAVE STATUS\\G" | grep Seconds_Behind' },
     ],
   },
   {
