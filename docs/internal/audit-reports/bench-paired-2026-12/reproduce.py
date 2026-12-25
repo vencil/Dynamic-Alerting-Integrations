@@ -59,13 +59,27 @@ def noise(series):
     return out
 
 
-def episodes(series, pct, k, gate=1.0, span=None, add=0.0):
-    """How many separate runs of K consecutive counted nights over the threshold."""
-    limit, run, found = math.log1p(pct / 100), 0, 0
+def episodes(series, pct, k, gate=1.0, span=None, add=0.0, two_cpus=False):
+    """How many separate runs of K consecutive counted nights over the threshold.
+
+    two_cpus: the run must also cover two CPU models (a variant ADR-502 rejects).
+    """
+    limit, run, found, fired = math.log1p(pct / 100), [], 0, False
     for i in span or range(n):
-        run = run + 1 if canary[i] <= gate and series[i] + add > limit else 0
-        found += run == k
+        if canary[i] > gate or series[i] + add <= limit:
+            run, fired = [], False
+            continue
+        run.append(cpu[i])
+        if not fired and len(run) >= k and (not two_cpus or len(set(run)) > 1):
+            found, fired = found + 1, True
     return found
+
+
+def detected(series, pct, k, slow, two_cpus=False):
+    """Share of start nights from which a permanent `slow`% slowdown is found."""
+    return st.mean(episodes(series, pct, k, span=range(a, a + WINDOW),
+                            add=math.log1p(slow / 100), two_cpus=two_cpus) > 0
+                   for a in range(n - WINDOW + 1))
 
 
 noisy = [noise(s) for s in raw]
@@ -86,15 +100,16 @@ for pct, k in RULES:
         f"gate {g}% -> {sum(episodes(s, pct, k, g) for s in noisy)}"
         for g in (0.5, 1.0, 2.0)))
 
-print(f"\npermanent slowdown found within {WINDOW} nights (gate 1.0%)")
+print(f"\npermanent slowdown found within {WINDOW} nights (gate 1.0%; +0% is noise alone)")
 for pct, k in RULES:
-    row = []
-    for slow in (5, 10, 15, 20):
-        hits = [episodes(s, pct, k, span=range(a, a + WINDOW),
-                         add=math.log1p(slow / 100)) > 0
-                for s in noisy for a in range(n - WINDOW)]
-        row.append(f"+{slow}% -> {100 * st.mean(hits):.0f}%")
-    print(f"  >{pct}% x {k} nights: " + ", ".join(row))
+    print(f"  >{pct}% x {k} nights: " + ", ".join(
+        f"+{slow}% -> {100 * st.mean(detected(s, pct, k, slow) for s in noisy):.0f}%"
+        for slow in (0, 5, 10, 15, 20)))
+each = [100 * detected(s, 10, 3, 10) for s in noisy]
+print(f"  >10% x 3 nights, +10%, per benchmark: {min(each):.0f}% to {max(each):.0f}%")
+print("  >10% x 3 nights covering two CPU models: "
+      f"{sum(episodes(s, 10, 3, two_cpus=True) for s in noisy)} false alarms, +10% -> "
+      f"{100 * st.mean(detected(s, 10, 3, 10, True) for s in noisy):.0f}%")
 
 print(f"\nmeasured ratios, last {WINDOW} nights: benchmarks meeting >10% x 3 nights")
 last = range(n - WINDOW, n)

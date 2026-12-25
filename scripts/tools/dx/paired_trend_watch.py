@@ -1444,7 +1444,7 @@ def counterfactual_thresholds(nights, benches, gap):
     down — in the table a reader uses to question the pinned threshold.
 
     Two ways it bites, both measured. A two-night series makes every `K=3` row
-    arithmetically unreachable, and all four printed `0`. And since
+    arithmetically unreachable, and every one of them printed `0`. And since
     `judgeable()` became threshold-dependent, a series whose same-night re-runs
     straddle 3% reads "5%: 0, 3%: 0, 2%: 0, 1%: 1" — from which a maintainer
     concludes "tightening to 3% buys nothing, go to 2%", when at 3% and 2% the

@@ -242,8 +242,17 @@ def test_the_shipped_rule():
     result = ptw.decide(_series([10.5, 10.5, 10.5]))
     assert result["fired"] == {"BenchmarkAlpha": "2026-08-12"}
     assert result["gate_pct"] == 1.0
+    assert result["threshold_pct"] == 10.0
     assert (10.0, 3) in {(t, k) for t, k, _f, _b in ptw.counterfactual_thresholds(
         result["nights"], result["benches"], ptw.GAP_BREAK)}
+
+
+def test_the_cli_runs_the_shipped_rule():
+    """The nightly run passes no rule arguments, so argparse's defaults ARE the
+    rule in production; `test_the_shipped_rule` only sees `decide()`'s."""
+    proc = _cli()
+    assert "ratio > **10.00%** on **3** consecutive" in proc.stdout
+    assert re.search(r"^\| 1\.0% ← pinned \|", proc.stdout, re.M), proc.stdout
 
 
 def test_dataset_replay_claims_no_digest_transition_it_cannot_see():
@@ -445,7 +454,7 @@ def test_guard_unusable_ratio_keeps_the_night_out_of_clear():
     """⛔ k=1 AND a positive control, both for the same reason.
 
     Review found the first version vacuous: it asserted INCONCLUSIVE on a
-    one-night series at the default k=2, where the later `judgeable()` gate
+    one-night series at k=2, where the later `judgeable()` gate
     makes EVERY one-night series INCONCLUSIVE — so it passed with the NaN
     replaced by a healthy ratio. At k=1 a healthy counted night is judgeable
     and reads CLEAR, so the two branches are distinguishable and the control
@@ -784,7 +793,7 @@ def test_uncounted_night_breaks_the_run_by_default_and_is_skipped_on_request():
 def test_no_counted_night_is_inconclusive_not_clear():
     """⛔ The whole point. A window that judged nothing is not a clean window.
 
-    ⛔ Same correction as the test above, found the same way: at the default
+    ⛔ Same correction as the test above, found the same way: at
     k=2 this passed with the canary put back, because one night is never
     judgeable at k=2. k=1 plus a positive control makes the assertion mean what
     its name says.

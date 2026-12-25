@@ -105,14 +105,14 @@ Between two nights with identical product code, the median difference of the rat
 
 Removing the long-term changes of each benchmark, keeping only the noise, and applying different rules to it:
 
-| Rule (control-canary gate 1.0%) | False alarms in 89 nights | 5% slowdown found within 14 nights | 10% slowdown | 15% slowdown |
-|---|---|---|---|---|
-| +5%, 2 consecutive nights | 52 | 81% | 100% | 100% |
-| +5%, 3 consecutive nights | 14 | 45% | 98% | 100% |
-| +10%, 2 consecutive nights | 22 | 32% | 81% | 100% |
-| **+10%, 3 consecutive nights** (this decision) | **4** | 13% | 45% | 98% |
+| Rule (control-canary gate 1.0%) | False alarms in 89 nights (all 16 benchmarks) | Listed within 14 nights with no slowdown | 5% slowdown found | 10% slowdown | 15% slowdown |
+|---|---|---|---|---|---|
+| +5%, 2 consecutive nights | 52 | 32% | 81% | 100% | 100% |
+| +5%, 3 consecutive nights | 14 | 11% | 46% | 98% | 100% |
+| +10%, 2 consecutive nights | 22 | 15% | 32% | 81% | 100% |
+| **+10%, 3 consecutive nights** (this decision) | **4** | 3% | 12% | 46% | 98% |
 
-"Found" is for a benchmark whose ratio started at 1.00. Loosening the gate to 2% gives more false alarms (5 instead of 4); tightening it to 0.5% makes no difference.
+"Found" is the average over the 16 benchmarks and assumes a ratio that started at 1.00. Benchmarks differ a lot: under this decision, between 17% and 100% of 10% slowdowns are found. The "no slowdown" column is noise alone, and the "found" shares contain that part too. Loosening the gate to 2% gives more false alarms (5 instead of 4); tightening it to 0.5% makes no difference.
 
 This section can be reproduced: `python3 -I docs/internal/audit-reports/bench-paired-2026-12/reproduce.py`.
 
@@ -191,7 +191,7 @@ The series as a whole has three verdicts: findings (`FINDINGS`), no findings (`C
 Parameters:
 
 - **A +10% threshold, 3 consecutive nights and a 1.0% control-canary gate**, based on evidence 4. With a fixed reference point, waiting a few more nights does not make a real regression disappear, so waiting buys fewer false alarms. The run summary also lists what thresholds of 10% / 5% / 3% / 2% / 1% with 2 or 3 consecutive nights, and gates of 0.5% / 1% / 2%, would each have produced.
-- **The nights need not cover two or more CPU models.** Requiring that would lower false alarms further, but it would also find even fewer 10% slowdowns, and a stretch of nights on one model could never be judged.
+- **The nights need not cover two or more CPU models.** Requiring that would lower false alarms from 4 to 1, but it would also find fewer 10% slowdowns (40% instead of 46%), and a stretch of nights on one model could never be judged.
 - **The control canary only decides whether the night counts**; it is not used to derive a threshold for each benchmark. A clean canary does not mean every benchmark was stable that night: on the +25.02% night in the example above, the canary deviated by only 0.02%.
 - **A night that is not counted breaks the run of consecutive nights** (`--gap break`). For comparison, the run summary also lists the result of skipping it and treating the nights around it as consecutive (`--gap skip`).
 
