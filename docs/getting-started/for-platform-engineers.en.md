@@ -84,7 +84,7 @@ kubectl get pod -n monitoring | grep threshold-exporter
 ```bash
 # Deploy the monitoring stack (Prometheus + rule-pack ConfigMaps). The *.json
 # files in k8s/03-monitoring/ are Grafana dashboards, NOT k8s manifests, so apply
-# only *.yaml (a plain `kubectl apply -f k8s/03-monitoring/` errors on the 3 .json):
+# only *.yaml (a plain `kubectl apply -f k8s/03-monitoring/` errors on the .json files):
 for f in k8s/03-monitoring/*.yaml; do kubectl apply -f "$f"; done
 # Prometheus Deployment mounts the rule-pack ConfigMaps via a Projected Volume
 # Confirm volume section in k8s/03-monitoring/deployment-prometheus.yaml
