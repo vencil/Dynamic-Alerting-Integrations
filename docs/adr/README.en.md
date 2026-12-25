@@ -14,7 +14,7 @@ This directory contains Architecture Decision Records (ADRs) for the Multi-Tenan
 
 ## Reading order
 
-On a first read, follow the order below: from what a tenant is to who receives an alert, then how configuration is changed, how the platform is deployed and how tenants get their own data back. To learn about one area only, start at its section; every ADR can be read on its own. A number identifies an ADR and says nothing about order; if you already know which one you want, use the index further down.
+New here? Start with [The Journey of One Threshold](./threshold-journey.en.md): it follows one number from the config file to the notification, so you can place each ADR on the road. Then read in the order below: from what a tenant is to who receives an alert, then how configuration is changed, how the platform is deployed and how tenants get their own data back. To learn about one area only, start at its section; every ADR can be read on its own. A number identifies an ADR and says nothing about order; if you already know which one you want, use the index further down.
 
 > Auto-generated: the order and the text of each section are kept under `reading:` in [`topics.yaml`](topics.yaml); run `make adr-index` after changing it. The site's sidebar and its previous/next links follow the same order.
 
