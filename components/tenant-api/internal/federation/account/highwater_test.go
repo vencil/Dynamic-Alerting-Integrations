@@ -465,7 +465,8 @@ func newMapStore(t *testing.T, recs map[string][]byte) statestore.Store {
 	return s
 }
 
-// The worked example in ADR-405 ("單調性靠什麼守"), number for number.
+// The worked example in docs/design/tenant-log-isolation.md
+// ("單調性靠什麼守"), number for number.
 func TestADR405Example(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
