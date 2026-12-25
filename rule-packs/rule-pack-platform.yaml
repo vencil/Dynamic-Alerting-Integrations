@@ -565,7 +565,7 @@ groups:
             depends on this chain — those tenants quietly lose any
             rule pulled from defaults. Fix the YAML immediately
             (see the exporter ERROR logs).
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md"
 
       # --- Config Scan Failing (issue #2452) ---
       # When the conf.d scan itself fails (one tenant id declared in two
@@ -790,7 +790,7 @@ groups:
             unreadable = it cannot be statted or read (log: "WARN:
             cannot read ..." / "WARN: cannot stat ..."). Fix the file;
             the next tick reloads and the alert resolves.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md"
 
       # --- Config Platform Files Unusable (issue #4415) ---
       # The root platform files other than `_defaults.yaml` —
@@ -944,7 +944,7 @@ groups:
             change FIRST — remediating individual tenants without
             addressing the defaults change will just re-fire the
             same storm next reload.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md"
 
       # --- Prometheus Rule Evaluation Health (ADR-404 §儲存後端的查詢上限, #508) ---
       # The federation blast-radius caps (--query.max-samples /
@@ -3394,7 +3394,7 @@ groups:
             prints the digest of the table it was built with. Do not remove
             the copies of the platform values from conf.d (the migration
             command) while this fires.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md"
 
       # Two pack versions loaded at once (a stale ConfigMap beside a new
       # PrometheusRule, an old copy of this group in another rule file): their
@@ -3416,4 +3416,4 @@ groups:
             at what value, and BuiltinDefaultsDigestMismatch stays silent for
             a component that matches either copy. Remove the stale copy
             (an old configmap-rules-platform ConfigMap or PrometheusRule).
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md"

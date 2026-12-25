@@ -28,7 +28,7 @@ recipe 是平台寫好的參數化告警樣板；shape（形狀）由 recipe、m
 - 根目錄平台檔（例如 `_platform.yaml`）頂層的 `_custom_alerts`。
 - 寫成純量的 `_custom_alerts`，即使是內容為清單文字的字串：整塊不送出、計為解析錯誤，寫入關卡同樣拒絕。空字串例外，等於沒有宣告，不計錯誤。
 
-被丟棄的條目計入 `da_custom_alert_parse_errors`。已經關掉的條目（例如 `threshold: disable`）不能只看這個計數：`for` 或 `mode` 不合法時不計入，`window`、selector 不合法時照樣計入；不論計不計入，編譯器都判它 `rejected`、不產生規則。編譯器對 exporter 拒收的條目印警告後跳過，其餘照常編譯。
+被丟棄的條目計入 `da_custom_alert_parse_errors`。這個計數不能用來判斷已經關掉的條目（例如 `threshold: disable`）合不合法：有些錯不計入，寫入關卡與 da-guard 也一樣放行。要看 `compile-custom-alerts` 的判定，不合法的列為 `rejected`、不產生規則。編譯器對 exporter 拒收的條目印警告後跳過，其餘照常編譯。
 
 **一組租戶共用的告警寫在 profile**：
 

@@ -44,7 +44,7 @@ This gives your tenant **whatever default thresholds the platform currently supp
 ⚠️ **"Default thresholds" is not "all thresholds" — and "you can set it" is not "the alert is live."** The platform gives a value for only a handful of keys, built into the readers (the root `_defaults.yaml` need not write them again). Every other key falls into one of **two** groups, and neither needs the platform operator to act first:
 
 - **Keys the platform ships no value for** (44 today) — the readers' built-in layer declares them, valued off: put a value in your own `conf.d/<tenant>.yaml` and it takes effect, with no entry under `defaults:` or `optional_overrides:` in the root `_defaults.yaml` ([#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)). But the platform deliberately asserts no default for them, so **leaving one unset is silent, and by default there is no error message either** (you can subscribe to a notice: see `<Pack>ThresholdNotConfigured` below) — that is the design, not a missing default: thresholds like Oracle's PGA share of `PGA_AGGREGATE_LIMIT`, DB2 deadlocks per 5 minutes or MariaDB's `mysql_threads_running` (a healthy running-thread count depends on the host's CPU core count, #3778) can only be calibrated against your own baseline, and a platform-chosen number can be wrong in **either direction** — it may fire on your normal operation, or sit so loose that a real fault never trips it. ⚠️ Do not read this as "the platform's numbers run low": every counter-example measured so far is a false alarm, but no measured miss is not the same as no miss. Keys the platform's own reference library has actually measured a counter-example for are annotated per key in that rule pack's header (`rule-packs/rule-pack-<pack>.yaml`) (`⚠ 參考庫實測反例`); no annotation means nothing was measured.
-- **`<base>_critical` keys** (37 today) — **you can set these today**, without writing the base first: the built-in layer gives the base the platform's value or off, and a `<base>_critical` written alone is served as a critical alert row. A write through the Portal / Tenant API is not rejected, and a direct GitOps push works too.
+- **`<base>_critical` keys** (37 today) — **you can set these today**, without writing the base first: the built-in layer gives the base the platform's value or off, and a `<base>_critical` written alone is served as a critical alert row, though the warning alert still never fires when the base has no value (the platform gives none either). Only these keys have a critical alert: a `_critical` written for any other key the platform knows is accepted but **never fires** (which keys have one: the Tenant Manager offers *Add critical* for them, and the rule pack's header lists their `<base>_critical`). With the base written as `"90:critical"`, `<base>_critical` cannot be added: both are the same threshold, and the write is refused.
 
 When you leave a key of the first group unset: no threshold series ⇒ the rule matches nothing ⇒ empty result — that is the config-driven join itself.
 
@@ -60,7 +60,7 @@ The subscription also brings `ContainerMemoryLimitMissing` ([#5137](https://gith
 
 ### Adjusting Thresholds
 
-**In the Tenant Manager**: click *Thresholds* on the tenant's card. It lists every threshold of the exporters you declare (`_expected_exporters`) and says how many protections are not enabled. *Save* touches only the keys you changed; if the platform uses PR mode, it opens a PR and the change takes effect once that is merged.
+**In the Tenant Manager**: click *Thresholds* on the tenant's card. It lists every threshold of the exporters you declare (`_expected_exporters`) and says how many protections are not enabled. A threshold you have not written yet is added beside its base key: *Add critical* for the critical tier, and for `container_cpu` and `container_memory` *Add version threshold*, which applies to one app version (see [version-aware thresholds](../scenarios/version-aware-thresholds.en.md)). *Save* touches only the keys you changed; if the platform uses PR mode, it opens a PR and the change takes effect once that is merged.
 
 **In YAML**:
 
@@ -69,7 +69,7 @@ tenants:
   my-tenant:
     mysql_connection_usage_percent: "70"           # Connection usage warning threshold (% of max_connections, default: 80)
     mysql_connection_usage_percent_critical: "95"  # Connection usage critical threshold (%)
-    container_cpu: "60"           # Container CPU warning threshold (default: 70)
+    container_cpu: "60"           # Container CPU warning threshold (default: 80)
 ```
 
 Tri-state design (**for keys that have a platform default**): each metric can be **custom value**, **omitted** (use default), or `"disable"` (suppress alert).
@@ -265,7 +265,7 @@ The output has two sections, matching the two groups described under *30-Second 
 - **`resolved`** — keys this tenant **already has a value for** (whether it came from a platform default, a profile, or your own file).
 - **`declared`** — keys the platform **recognises but assigns no value to** and that you have no value for yet (group 1: those the root lists under `optional_overrides:`, plus those the built-in layer declares, valued off). These **take effect the moment you set one, and stay silent if you do not** (with no error message by default; subscribe to `_state_unset_thresholds`, above, for a notice) — so this section is effectively the list of *protections you are currently going without*.
 
-⚠️ Group 2 (`<base>_critical`) appears in **neither** section until you set one: `_critical` keys do not enter the declared list, so they are absent from `declared`, and with no value they are absent from `resolved`. There is nothing to work out for that group: every `X_critical` can be set today (`X` is in `resolved` or in `declared`).
+⚠️ Group 2 (`<base>_critical`) appears in **neither** section until you set one: `_critical` keys do not enter the declared list, so they are absent from `declared`, and with no value they are absent from `resolved`. There is nothing to work out for that group: every key that has a critical alert can be set today (group 2 under *30-second setup* above).
 
 ### Preview Change Impact
 

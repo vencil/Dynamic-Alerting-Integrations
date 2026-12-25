@@ -51,6 +51,8 @@ purpose: |
                               platform recognises but assigns NO value to
     getDeclaredKeys(packs)    flatten those to [{key, pack, label, value, unit, desc}]
                               where `value` is a REFERENCE number only
+    KEY_TIERS                 base key → { critical: {key, value}, dimensions }:
+                              what a tenant may add beside it
 
   ⛔ DECLARED_KEYS is deliberately a separate accessor, not extra entries in
   getAllMetricKeys: consumers of that list read `value` as "the default the
@@ -111,6 +113,14 @@ const CATEGORY_LABELS = Object.fromEntries(
 // into each tool (#4989).
 const DEFAULT_ON_PACKS = PACK_ORDER.filter((id) => RULE_PACK_DATA[id]?.defaultOn);
 const REQUIRED_PACKS = PACK_ORDER.filter((id) => RULE_PACK_DATA[id]?.required);
+
+// Base key → what a tenant may add beside it: `critical` { key, value } (a
+// reference number, never pre-filled) when the packs ship a critical alert
+// for it, `dimensions` when the platform lets it be split by those labels
+// (#5196). Generated from rule-packs/threshold-registry.yaml; keys with
+// neither are absent.
+const KEY_TIERS = window.__PLATFORM_DATA?.keyTiers
+  || RULE_PACKS_FALLBACK.keyTiers;
 
 function getAllMetricKeys(selectedPacks) {
   const keys = [];
@@ -371,7 +381,7 @@ function sameNumber(rawScalar, value) {
 export {
   RULE_PACK_DATA, CATEGORY_LABELS, getAllMetricKeys, PACK_ORDER,
   DEFAULT_ON_PACKS, REQUIRED_PACKS,
-  DECLARED_KEYS, getDeclaredKeys, getPackThresholds, silentByDefaultPacks, getValueCounterexample,
+  DECLARED_KEYS, KEY_TIERS, getDeclaredKeys, getPackThresholds, silentByDefaultPacks, getValueCounterexample,
   counterexampleVerdict, counterexampleComment, counterexampleLabel,
   counterexampleObserved, annotateCounterexamples,
 };

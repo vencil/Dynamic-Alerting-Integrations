@@ -63,10 +63,12 @@ lang: zh
 | `docs/custom-rule-governance.md` (.en.md) | Platform Engineers | 多租戶客製化規則治理規範 (Custom Rule Governance Model) |
 | `docs/design/alert-coverage.md` (.en.md) | Platform Engineers, SREs, DevOps | 告警涵蓋範圍與覆蓋率基準 |
 | `docs/design/conf-d-configmap-shards.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 切片規格 |
+| `docs/design/conf-d-inheritance.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 繼承與合併規格 |
 | `docs/design/conf-d-reading-and-writing.md` (.en.md) | Platform Engineers, SREs, contributors | conf.d 讀寫規格 |
 | `docs/design/config-driven.md` (.en.md) | Platform Engineers, DevOps | Config-Driven 架構設計 — 三態配置、動態路由、Tenant API |
 | `docs/design/custom-alerts.md` (.en.md) | Platform Engineers, SREs, contributors | 自訂告警規格 |
 | `docs/design/high-availability.md` (.en.md) | Platform Engineers, DevOps | 高可用性 (HA) 設計 — 副本、PDB、防雙倍計算 |
+| `docs/design/multi-cluster-tenants.md` (.en.md) | Platform Engineers, SREs, contributors | 多叢集同租戶規格 |
 | `docs/design/README.md` (.en.md) | Platform Engineers, DevOps | 設計深潛導覽 — 架構 spoke 文件 |
 | `docs/design/recipe-would-fire-preview.md` (.en.md) | Platform Engineers, Domain Experts (DBA), SREs | Recipe 預覽設計 — 填完當場確認告警會不會觸發 |
 | `docs/design/roadmap-future.md` (.en.md) | Platform Engineers, DevOps | 未來擴展路線 — K8s Operator、Design System、Auto-Discovery 等 |

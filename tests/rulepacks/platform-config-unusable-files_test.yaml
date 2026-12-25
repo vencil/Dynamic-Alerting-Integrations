@@ -58,7 +58,7 @@ tests:
                 unreadable = it cannot be statted or read (log: "WARN:
                 cannot read ..." / "WARN: cannot stat ..."). Fix the file;
                 the next tick reloads and the alert resolves.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md"
               summary: "Threshold-exporter cannot use a _defaults.yaml (parse_failure) — inherited thresholds dropped"
       - eval_time: 20m
         alertname: ConfigDefaultsUnusable
@@ -101,7 +101,7 @@ tests:
                 unreadable = it cannot be statted or read (log: "WARN:
                 cannot read ..." / "WARN: cannot stat ..."). Fix the file;
                 the next tick reloads and the alert resolves.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md"
               summary: "Threshold-exporter cannot use a _defaults.yaml (unreadable) — inherited thresholds dropped"
 
   # 4) A subdirectory that cannot be listed from 1m to 20m30s: fires from

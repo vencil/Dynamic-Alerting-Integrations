@@ -172,6 +172,26 @@ def test_an_empty_value_refuses_the_render(render, key):
     assert res.returncode != 0 and key in res.stderr, (res.returncode, res.stderr)
 
 
+def test_the_prometheus_address_is_opt_in_and_needs_no_federation():
+    """#5196: /tenants/{id}/versions needs it without federation; empty (the
+    default) sets no variable, so an upgrade changes nothing."""
+    def value(*extra):
+        res = _render("default", *extra)
+        assert res.returncode == 0, res.stderr
+        envs = [e for d in yaml.safe_load_all(res.stdout) if d and d.get("kind") == "Deployment"
+                for c in d["spec"]["template"]["spec"]["containers"] if c["name"] == "tenant-api"
+                for e in c["env"]]
+        return next((e["value"] for e in envs if e["name"] == "TA_FEDERATION_PROMETHEUS_URL"), None)
+    url = "http://prometheus.monitoring.svc.cluster.local:9090"
+    assert value() is None
+    assert value(f"tenantApi.prometheusUrl={url}") == url
+    assert value(f"tenantApi.prometheusUrl={url}/select/0/prometheus") == f"{url}/select/0/prometheus"
+    # No scheme, or credentials that would sit in a plain env value.
+    for bad in ("prometheus:9090", "http://" + "someone" + "@prometheus:9090"):
+        res = _render("default", f"tenantApi.prometheusUrl={bad}")
+        assert res.returncode != 0 and "prometheusUrl" in res.stderr, (bad, res.stderr)
+
+
 def test_direct_mode_does_not_need_a_base_branch():
     # writeBack.baseBranch is read only by the PR modes.
     assert _render("default", "writeBack.baseBranch=").returncode == 0

@@ -169,7 +169,7 @@ var settings = []setting{
 	{Env: "TA_FEDERATION_HISTORY_MAX_EXPIRED", Flag: "federation-history-max-expired", Type: typeInt, Default: strconv.Itoa(history.DefaultMaxExpired), Range: rangePositive,
 		Usage: "Most expired tokens the history keeps across all tenants, newest first; separate from the revoked cap"},
 	{Env: "TA_FEDERATION_PROMETHEUS_URL", Flag: "federation-prometheus-url", Type: typeString,
-		Usage: "Base URL of the Prometheus/VictoriaMetrics backend the federation admission validator queries (Series API). Empty disables admission."},
+		Usage: "Base URL of the Prometheus/VictoriaMetrics tenant-api queries: version reconciliation (GET /tenants/{id}/versions), metric discovery (GET /tenants/{id}/metrics) and the federation admission validator. Empty: the first two answer 503, admission is off."},
 	{Env: "TA_FEDERATION_HEARTBEAT_INTERVAL", Flag: "federation-heartbeat-interval", Type: typeDuration, Default: token.DefaultHeartbeatInterval.String(), Range: rangeNonNegative,
 		Usage: "ADR-406 evidence channel: cadence of the federation revocation evidence-channel liveness canary (must stay well below the reconciler's 30m heartbeat window); 0 = the default"},
 
