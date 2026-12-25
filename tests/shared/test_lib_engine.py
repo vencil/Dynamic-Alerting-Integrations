@@ -470,6 +470,14 @@ def test_check_rules_is_proven_by_exit_0_alone():
         proof(_cp(1, "", "  FAILED:"), {})
 
 
+def test_set_matcher_is_proven_by_the_matcher_in_the_output():
+    proof = E.PROOFS[("promtool", "set-matcher")]
+    assert proof(_cp(0, 'up{tenant="t"}\n'), {"value": "t\""}) == 'up{tenant="t"}'
+    for rc, out in ((1, ""), (0, "vector(1)\n")):
+        with pytest.raises(E.NoProof):
+            proof(_cp(rc, out), {"value": "TENANT"})
+
+
 # ── helm show chart / helm push (#3848) ─────────────────────────────────────
 
 def _proc(rc, out="", err=""):

@@ -1342,10 +1342,9 @@ def _build_synthetic_probe_route() -> tuple[list[dict], list[dict]]:
 def _build_sentinel_sinkhole_route() -> tuple[list[dict], list[dict]]:
     """Build the platform-static sentinel sinkhole route + receiver (#1095).
 
-    Platform sentinels (TenantSilentWarning/Critical, TenantSeverityDedupEnabled,
-    CustomRecipeSilent) are inhibit SOURCES + AM-UI/Grafana state surfaces — not
-    notifications. But they carry a ``tenant`` label, so without this route they
-    fall through to the tenant main route (matcher ``tenant="<name>"``, no
+    Platform sentinels (TenantSilentWarning/Critical, CustomRecipeSilent) are
+    inhibit SOURCES + AM-UI/Grafana state surfaces — not notifications. But
+    they carry a ``tenant`` label, so without this route they fall through to the tenant main route (matcher ``tenant="<name>"``, no
     severity filter) and, when a matcher-less enforced NOC route is enabled, to
     the NOC receiver — e.g. a tenant with one silent recipe would get a recurring
     severity=none "recipe is silent" notification on its core channel. Every

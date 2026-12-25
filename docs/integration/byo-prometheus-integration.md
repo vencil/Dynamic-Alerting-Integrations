@@ -302,7 +302,7 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{compone
 | `prometheus-rules-blackbox` | `blackbox-recording.yml`, `blackbox-alert.yml` | 8R + 6A |
 | `prometheus-rules-platform` | `platform-alert.yml` | 1R + 68A |
 | `prometheus-rules-liveness` | `liveness-alert.yml` | 1R + 7A |
-| `prometheus-rules-operational` | `operational-alert.yml` | 0R + 4A |
+| `prometheus-rules-operational` | `operational-alert.yml` | 0R + 3A |
 <!-- BYO_RULEPACK_TABLE_END -->
 
 > ℹ️ 這張表由 `scripts/tools/dx/generate_byo_rulepack_table.py` 從 `k8s/03-monitoring/deployment-prometheus.yaml` 的 projected volume（ConfigMap 名與檔名）與 Rule Pack 來源 YAML（規則數）產生，**請勿手改**——改了會被 `byo-rulepack-table-check` hook 擋下。新增 Rule Pack 時把它掛進 projected volume，這裡就會自己長出來。

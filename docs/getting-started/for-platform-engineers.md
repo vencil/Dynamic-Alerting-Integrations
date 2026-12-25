@@ -84,7 +84,7 @@ kubectl get pod -n monitoring | grep threshold-exporter
 ```bash
 # 部署監控堆疊（Prometheus + rule-pack ConfigMap）。k8s/03-monitoring/ 內的
 # *.json 是 Grafana dashboard、非 k8s manifest，故只 apply *.yaml（直接
-# `kubectl apply -f k8s/03-monitoring/` 會在那 3 個 .json 上 validation error）：
+# `kubectl apply -f k8s/03-monitoring/` 會在那些 .json 上 validation error）：
 for f in k8s/03-monitoring/*.yaml; do kubectl apply -f "$f"; done
 # Prometheus Deployment 透過 Projected Volume 掛載 rule-pack ConfigMap
 # 確認 k8s/03-monitoring/deployment-prometheus.yaml 的 volume 部分

@@ -366,7 +366,6 @@ lang: zh
 |---|---|---|---|---|---|---|
 | TenantSilentWarning | none | 0s | 照常觸發 | [tier] {{ $labels.tenant }}：警告等級靜默中  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_silent_mode |
 | TenantSilentCritical | none | 0s | 照常觸發 | [tier] {{ $labels.tenant }}：嚴重等級靜默中  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_silent_mode |
-| TenantSeverityDedupEnabled | none | 0s | 照常觸發 | [tier] {{ $labels.tenant }}：嚴重度去重已開啟  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_severity_dedup |
 | TenantConfigEvent | warning | 0s | 照常觸發 | [tier] {{ $labels.tenant }}：定時組態已過期並停用（{{ $labels.event }}） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_config_event |
 
 ---

@@ -31,40 +31,48 @@ lang: en
 | Your question | Answer | Source |
 |---|---|:-:|
 | **Can it run 1000 tenants?** | ✅ Cold start **112 ms**, steady-state reload **1.3 ms** | [§1](#1-scale-how-many-tenants) |
-| **Does rule eval slow down with tenant count?** | ⚡ **No** — ~60 ms whether 2 or 102 tenants (O(M) by design) | [§1](#1-scale-how-many-tenants) |
-| **How fast do alerts fire?** | 1000-tenant P99 **4.98 s**, 5000-tenant P99 **4.98 s** (near-flat across 5×) | [§2](#2-speed-how-fast-do-alerts-fire) |
-| **How do I size memory?** | 40 MiB exporter + 150 MiB Prometheus (typical 100-tenant); ~4 series marginal per tenant | [§3](#3-capacity-how-to-size-it) |
+| **Does rule eval slow down with tenant count?** | The rule count stays fixed and evaluation time grows with tenants; for the same alerts it is much faster than per-tenant copies | [§1](#1-scale-how-many-tenants) |
+| **How fast do alerts fire?** | Scrape interval + evaluation interval + the rule's `for` + Alertmanager's `group_wait`; the tenant count hardly matters | [§2](#2-speed-how-fast-do-alerts-fire) |
+| **How do I size memory?** | Start from the measured table, then calibrate with your series count | [§3](#3-capacity-how-to-size-it) |
 | **Will sustained reload leak?** | ✅ No goroutine / object leak (verified under 60-min sustained pressure) | [§4](#4-stability-does-it-leak-over-time) |
 
-These are the **current (v2.9.0) valid baselines**: core scale and soak were re-verified no-regression on this version (same-machine control); the end-to-end and resource baselines were established on the prior version, and this version is a behavior-preserving refactor guarded continuously by the per-PR regression gate (mechanism & version provenance in [§5](#5-measurement-method-and-trust)).
+These are the **current (v2.9.0) valid baselines**: core scale and soak were re-verified no-regression on this version (same-machine control); the end-to-end baseline was established on the prior version. Rule evaluation and memory state their date and conditions below their tables. Every PR compares the exporter's performance automatically (see [§5](#5-measurement-method-and-trust)).
 
 ---
 
 ## 1. Scale: how many tenants?
 
-### 1.1 Platform rules: why it's independent of tenant count (O(M))
+### 1.1 Platform rules: a fixed rule count, evaluation time that grows with tenants
 
-**Traditional approach, O(N×M)**: N tenants × M rules = N×M independent PromQL evaluations. 100 tenants × 35 rules = 3,500 evaluations.
+**One rule set per tenant**: the total is tenants times rules.
 
-**This platform, O(M)**: vector matching (`group_left`) lets **one rule cover all tenants**. 100 tenants × 35 rules = **35 evaluations**, **independent of tenant count**.
+**This platform**: vector matching (`group_left`) lets **one rule cover all tenants**. A new tenant adds no rule. Each evaluation has more tenant data to process, so evaluation time still grows. For the same alerts it is much faster than per-tenant copies.
 
-Measured proof — scale tenants by 51×, eval time barely moves:
+<!-- RULE_SCALE_BENCH_START -->
 
-| Scenario | Tenants | Rules | Eval time (median) |
-|---|:-:|:-:|---:|
-| Idle baseline | 2 | 237 | **59.1 ms** |
-| Under-load injection | 102 | 237 | **60.6 ms** |
+| Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |
+|---|---:|---:|---:|---:|
+| 2 tenants | 533 | 97 ms | 10 ms | 118 MiB |
+| 100 tenants | 533 | 301 ms | 59 ms | 201 MiB |
+| 500 tenants | 533 | 1,400 ms | 298 ms | 548 MiB |
+| 1,000 tenants | 533 | 3,011 ms | 589 ms | 952 MiB |
+| 500 tenants, every database down | 533 | 5,467 ms | 1,347 ms | 601 MiB |
 
-A 51× tenant increase moves eval time from 59.1 ms to 60.6 ms (**+2.5%**) — exactly as O(M) predicts.
+| 100 tenants, the same alerts | Rules | Evaluation time | Prometheus memory |
+|---|---:|---:|---:|
+| One shared rule set (this platform) | 113 | 68 ms | 183 MiB |
+| One copy per tenant | 11,300 | 1,231 ms | 224 MiB |
 
-**Undeployed metrics ≈ zero cost**: all rule packs are preloaded; a pack with no deployed exporter evaluates in < 1 ms (empty-vector compute ≈ O(1)). Customers **don't need to select rule packs** — install them all; unused packs add almost nothing to Prometheus overhead.
+For the same alerts, the shared set has 1/100 of the rules, evaluates about 18× faster and uses about 18% less memory.
 
-| Rule pack | State | Rules | Eval time |
-|---|:-:|---:|---:|
-| MariaDB | ✓ active | 7 | 2.12 ms |
-| MongoDB | ✗ no exporter | 7 | 0.64 ms (empty vector) |
-| Redis | ✗ no exporter | 7 | 0.41 ms (empty vector) |
-| Elasticsearch | ✗ no exporter | 7 | 1.75 ms (empty vector, heavier PromQL) |
+Measured 2026-12-25 on Prometheus 3.17.0, 2 CPUs (x86_64), the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 277 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
+
+<!-- RULE_SCALE_BENCH_END -->
+
+The tables are generated from [`rule-scale-bench.json`](assets/rule-scale-bench.json); do not edit them. To measure again, run `make bench-rule-scale`.
+
+- **Reading the headroom**: the slowest group must take less than the evaluation interval (15 s in the reference deployment), or evaluations are skipped.
+- **Unused rule packs can stay**: with no exporter there is no data to compute, so they take almost no time. You do not need to choose rule packs.
 
 **Cold start vs steady-state reload** (1000-tenant measured):
 
@@ -85,7 +93,7 @@ The O(M) guarantee for platform rules covers **platform-authored** rules. **Tena
 
 - **One new custom-alert kind = one shared cross-tenant rule**, not one per tenant. The compiler groups all tenant declarations of "same metric, same recipe, same parameter shape" into a **single** rule (rule count = number of distinct "alert shapes", not × tenants).
 - **Honest about cost**: this guarantee holds **only for "same-metric sharing"** — different metrics necessarily produce different rules, so total rule count grows with the **number of custom-alert kinds**, not tenant count. A per-tenant cap (default 20 kinds) prevents any single tenant from flooding.
-- **For tenants**: you write a YAML recipe, never touch PromQL, alerts take effect in seconds — and adding your alert won't slow down the whole platform.
+- **For tenants**: you write a YAML recipe, never touch PromQL — and adding your alert won't slow down the whole platform.
 - **For platform engineers**: total rule count = O(alert kinds), not O(tenants × alert kinds); capacity-plan against "number of custom-alert kinds", with the per-tenant cap + a global rule-count budget (planned) as guardrails.
 - **Recorded series follow the declarations**: each shape's metric-side recording rules (`custom:metric:*`, plus forecast's base and `slo_burn_rate`'s per-window ratios and bad-event counts) record **only the tenants that declared that shape**; a tenant that happens to emit the same metric without declaring it is not recorded. In steady state, recorded series = declaring tenants × (series per declaring tenant), independent of how many tenants emit the metric; the exception is forecast's base during a transition: after a tenant stops declaring, its base is still recorded for up to 1 hour (the contract's lookback floor). Measured: 50 tenants emit the metrics (2 instances each) and 2 of them declare three shapes — `threshold`, raw-mode `forecast`, `slo_burn_rate`; the metric side records **20** series (10 per declaring tenant: 6 `custom:metric`, 2 `custom:fcinst`, 2 `custom:bad`), where recording every emitting tenant would be 500. With 100 emitting tenants it is still 20.
 
@@ -111,7 +119,9 @@ The end-to-end measurement covers the full chain: write to `conf.d/` → exporte
 
 > This is the alert path's size (threshold-exporter). tenant-api's write path (the generator container) has its own supported size: see "Supported size" in the [CLI reference](cli-reference.en.md).
 
-**1000 → 5000 tenants, P95 near-flat (+0.4%)** — confirming the dominant latency is **Prometheus's 5 s scrape quantization**, not exporter scan time. Scaling the platform from 1000 to 5000 tenants **does not increase customer-visible alert latency**.
+**Five times the tenants, almost the same latency** — it comes from the scrape and evaluation intervals, not from the exporter's scan time.
+
+> ⚠️ This is the platform's own latency, not when a production notification arrives. The run used 5 s scrape and evaluation intervals, an alert without `for`, and an Alertmanager `group_wait` of 0 s. In production, add your intervals, the alert's `for` (each alert's value is in the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md)) and your `group_wait`.
 
 > For an SLA-contract latency number on customer onboarding, recalibrate against the customer's actual fixture shape (±30% gate), then promote to a contract number. Calibration flow: [Benchmark Playbook](internal/benchmark-playbook.md#端到端告警延遲).
 
@@ -119,37 +129,11 @@ The end-to-end measurement covers the full chain: write to `conf.d/` → exporte
 
 ## 3. Capacity: how to size it?
 
-**Idle baseline** (single node, 2 tenants, 237 rules):
+**Prometheus memory**: start from the [measured table in §1.1](#11-platform-rules-a-fixed-rule-count-evaluation-time-that-grows-with-tenants). It depends mostly on how many series your tenants' exporters send; once real exporters are connected, calibrate with your own `prometheus_tsdb_head_series`.
 
-| Component | RSS | CPU (5-min avg) | Storage |
-|---|---:|---:|---:|
-| Prometheus | **148.1 MiB** | 0.017 cores | 3.0 MiB TSDB |
-| threshold-exporter ×2 (HA) | 6.2 MiB | < 0.005 cores | — |
-| **Cluster total** | **~154 MiB** | < 0.05 cores | 3 MiB |
+**threshold-exporter**: a tenant's `user_threshold` series are roughly its effective thresholds; `count by(tenant) (user_threshold)` shows the real number.
 
-**Versus a traditional approach** (9,600 rules estimated at 100 tenants, ~60 KB/rule): ~600 MiB+ → this platform saves **~75%** memory.
-
-**Marginal cost per tenant**: ~4 `user_threshold` series per tenant. Under 102-tenant load the `user_threshold` series count is **exactly 408 = 102 × 4** — the linear model holds.
-
-**Capacity estimate**:
-
-| Tenants | Estimated series | Prometheus RSS budget |
-|---:|---:|---:|
-| 100 | ~1,500 | ~150 MiB |
-| 1,000 | ~15,000 | ~180 MiB |
-| 5,000 | ~75,000 | ~300 MiB |
-
-> Actual cardinality depends on label combinations (dimensional thresholds are ~5% of configs).
-
-**Under-load behavior** (100 synthetic tenants injected):
-
-| Metric | Before | After | Delta |
-|---|---:|---:|---:|
-| Prometheus RSS | 168.2 MiB | 168.6 MiB | +0.4 MiB |
-| Active series | 7,338 | 7,378 | +40 |
-| `user_threshold` series | 8 | 408 | × 51 (= 102 × 4) |
-
-100 synthetic tenants move Prometheus memory by a median of ~+0.4 MiB (within GC noise).
+For the other deployment settings see [deployment sizing](integration/deployment-sizing.md).
 
 ---
 
@@ -190,7 +174,7 @@ The table below is a deeper four-metric baseline (production default GC mode). I
 |---|---|
 | Go micro-bench (§1) | `-count=5 -benchtime=3s`, report median |
 | End-to-end fire-through (§2) | n=30, bootstrap 95% CI |
-| Resource / cardinality (§3) | each round run independently to avoid cross-interference |
+| Rule evaluation and memory (§1.1, §3) | a fresh Prometheus per scenario, median of several rounds; the count is under the tables |
 | Soak (§4) | 60 min, skip 30 s warmup, drift = (end − start) / start × 100% |
 
 **Measurement environment**: single-node container (Intel Core 7 240H, Go 1.26.2 linux/amd64), synthetic fixtures (each tenant carries several metric thresholds, covering scheduled overrides and regex dimensional). End-to-end uses a realistic long-tail tenant-distribution fixture.
@@ -241,6 +225,7 @@ Key milestones in how performance evolved across versions — useful when assess
 | Steady-state reload, no change (§1) | `IncrementalLoad_NoChange` + mtime guard |
 | Single-file change reload (§1) | `IncrementalLoad_OneFileChanged` |
 | Directory scan (§1) | `ScanDirTree_*_Cold` (read + hash + tenant-declaration parse) / `ScanDirTree_*_Warm` (mtime fast-path, stat-only) |
+| Rule evaluation and memory (§1.1) | `make bench-rule-scale` (results in `docs/assets/rule-scale-bench.json`) |
 | End-to-end alert fire (§2) | `make bench-e2e` (5-anchor harness, `bench-e2e-record.yaml`) |
 | Soak drift (§4) | `run_chaos_soak.py` (dual-track GOGC=20 / GOGC=100) |
 | Custom-alert metric-side recorded series (§1.2) | `tests/dx/test_custom_alerts_promtool.py::test_metric_side_series_grow_with_declarations_not_emitters` (promtool) |

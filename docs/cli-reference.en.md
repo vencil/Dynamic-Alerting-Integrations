@@ -20,15 +20,14 @@ da-tools is a portable CLI container that bundles validation, migration, configu
 
 ## Quick jump by your role
 
-This reference covers tools for several roles — **you don't need to read it end to end.** Find your role and go straight to the command subset you use most.
+**You don't need to read it end to end**: start with the commands your role uses most. The rest are listed by stage in the [Command Reference](#command-reference).
 
+<!-- DATOOLS_CORE_START -->
 | Your role | Commands you use most |
 |---|---|
-| **Platform Engineer**<br>Deploy & operate the platform | [`init`](#init) · [`gitops-check`](#gitops-check) · [`operator-generate`](#operator-generate) · [`operator-check`](#operator-check) · [`validate-config`](#validate-config) · [`byo-check`](#byo-check) · [`federation-check`](#federation-check) |
-| **SRE / On-call**<br>Day-to-day diagnosis & alerting | [`diagnose`](#diagnose) · [`batch-diagnose`](#batch-diagnose) · [`check-alert`](#check-alert) · [`alert-quality`](#alert-quality) · [`alert-correlate`](#alert-correlate) · [`drift-detect`](#drift-detect) · [`cardinality-forecast`](#cardinality-forecast) |
-| **DevOps / GitOps**<br>CI integration & drift defense | [`validate-config`](#validate-config) · [`config-diff`](#config-diff) · [`rule-pack-diff`](#rule-pack-diff) · [`backtest`](#backtest) · [`config-history`](#config-history) · [`drift-detect`](#drift-detect) |
-| **Tenant**<br>Self-service threshold management | [`scaffold`](#scaffold) · [`patch-config`](#patch-config) · [`validate-config`](#validate-config) · [`tenant-verify`](#tenant-verify) · [`explain-route`](#explain-route) · [`threshold-recommend`](#threshold-recommend) |
-| **Domain Expert**<br>Rule quality governance | [`lint`](#lint) · [`analyze-gaps`](#analyze-gaps) · [`alert-quality`](#alert-quality) · [`evaluate-policy`](#evaluate-policy) · [`opa-evaluate`](#opa-evaluate) · [`migrate`](#migrate) · [`parser`](#parser) |
+| **Tenant** | [`validate-config`](#validate-config) · [`check-alert`](#check-alert) · [`explain-route`](#explain-route) · [`baseline`](#baseline) · [`backtest`](#backtest) · [`alert-quality`](#alert-quality) |
+| **Platform** | [`init`](#init) · [`onboard`](#onboard) · [`scaffold`](#scaffold) · [`validate-config`](#validate-config) · [`guard`](#guard) · [`config-diff`](#config-diff) · [`generate-routes`](#generate-routes) · [`offboard`](#offboard) |
+<!-- DATOOLS_CORE_END -->
 
 > Most commands support `--help` and `--json` (for CI gates). See [Command Reference](#command-reference) below for full parameters.
 
@@ -38,7 +37,7 @@ This reference covers tools for several roles — **you don't need to read it en
 
 1. [Quick Start](#quick-start)
 2. [Global Options](#global-options)
-3. [Command Reference](#command-reference) (grouped by customer-journey stage, in `da-tools --help` order)
+3. [Command Reference](#command-reference) (grouped by customer-journey stage, in `da-tools --help --all` order)
 4. [Environment Variables](#environment-variables)
 5. [Docker Quick Reference](#docker-quick-reference)
 

@@ -1,10 +1,9 @@
 # ============================================================
 # Rule Pack: Operational Mode — Sentinel Alerts for Alertmanager
-# 提供 Silent Mode + Severity Dedup 的 Alertmanager 聯動
+# 提供 Silent Mode 的 Alertmanager 聯動
 #
 # 不需要額外 exporter — 讀取 threshold-exporter 的指標:
 #   - user_silent_mode     → Silent Mode sentinel
-#   - user_severity_dedup  → Severity Dedup sentinel
 #   - da_config_event      → Config lifecycle events
 #
 # === Silent Mode ===
@@ -36,13 +35,9 @@
 #   - source: TenantSilentWarning         → target: severity="warning"
 #   - source: TenantSilentCritical        → target: severity="critical"
 #
-# ⚠ Severity Dedup 不以 sentinel 為 inhibit source：sentinel 表達的是「該 tenant
-# 已啟用 dedup」而非「critical 已觸發」，當不了 dedup 的 source。實際規則是
-# 涵蓋所有 tenant 的直接 critical→warning（generate_alertmanager_routes.py
-# 依 _severity_dedup 產出兩條：帶 da_cluster 的告警 equal: [tenant, metric_group,
-# da_cluster]，不帶的 equal: [tenant, metric_group]；disable 的 tenant 列在
-# target 的 tenant!~ 排除清單 → 兩種通知都收到；#3899、#4097）；
-# TenantSeverityDedupEnabled 僅供 Grafana / AM UI 顯示各 tenant 的 dedup 狀態。
+# Severity Dedup 沒有 sentinel 告警：它就是 Alertmanager 的 critical→warning 抑制規則，
+# 由 generate_alertmanager_routes.py 依 _severity_dedup 產生。哪些租戶開著，看
+# user_severity_dedup 指標（Grafana Platform Dashboard 的 Tenant State Overview 表格）。
 # 規則範本與行為矩陣見 docs/design/config-driven.md §2.8。
 #
 # === Sentinel Routing (#1095) ===
@@ -101,30 +96,6 @@ groups:
           summary_zh: "{{ $labels.tenant }} 的靜默模式（嚴重級別）已啟用"
           description: "Critical alerts for tenant {{ $labels.tenant }} will be recorded in TSDB but notifications suppressed."
           description_zh: "{{ $labels.tenant }} 的嚴重等級告警將被記錄到 TSDB 但通知會被抑制。"
-          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
-          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
-          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-
-      # Sentinel alert: fires when severity dedup is enabled for a tenant (default).
-      # State display only (Grafana / AM UI): the dedup itself is the generated
-      # critical→warning inhibit rule (same tenant + metric_group), not this
-      # sentinel — see the header. Tenants with _severity_dedup: "disable" have no
-      # user_severity_dedup series, so this does not fire for them.
-      - alert: TenantSeverityDedupEnabled
-        expr: max without(instance, pod) (user_severity_dedup{mode="enable"}) == 1
-        labels:
-          severity: none
-          maintenance: page
-          alert_source: tenant
-          component: sentinel
-          tenant: "{{ $labels.tenant }}"
-        annotations:
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: severity dedup on — a warning is not notified while critical fires for the same metric_group"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：嚴重度去重已開啟 — 同一指標群組的嚴重告警觸發時，警告不發通知"
-          summary: "Severity dedup enabled for {{ $labels.tenant }}"
-          summary_zh: "{{ $labels.tenant }} 已啟用嚴重等級去重"
-          description: "Warning notifications for {{ $labels.tenant }} will be suppressed when critical fires for the same metric_group."
-          description_zh: "當相同指標群組的嚴重等級告警觸發時，{{ $labels.tenant }} 的警告通知會被抑制。"
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"

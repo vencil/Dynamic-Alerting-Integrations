@@ -512,7 +512,9 @@ def check_commit_scope_range(base_ref: str = "origin/main") -> "CheckResult":
             "Commit scope", Status.WARN,
             f"無法列出 {base_ref}..HEAD commits（base ref 不存在 / 未 fetch？）",
         )
-    messages = [m for m in r.stdout.split("\0") if m.strip()]
+    # git ends each record with a newline; without the strip every message but
+    # the newest starts with it, and `^Merge …` no longer matches.
+    messages = [m.lstrip("\n") for m in r.stdout.split("\0") if m.strip()]
     if not messages:
         return CheckResult(
             "Commit scope", Status.SKIP, f"{base_ref}..HEAD 無 commit 可驗",

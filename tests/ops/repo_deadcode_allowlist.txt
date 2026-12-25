@@ -20,6 +20,7 @@ components/recipe-preview/app.py method verify_request
 components/recipe-preview/app.py variable client_address
 components/recipe-preview/app.py variable daemon_threads
 components/recipe-preview/app.py variable server_version
+scripts/ops/bench_rule_scale.py method log_message
 scripts/session-guards/preflight_bash.py attribute whitespace
 scripts/session-guards/preflight_bash.py attribute whitespace_split
 scripts/session-guards/stop_evidence.py attribute whitespace_split

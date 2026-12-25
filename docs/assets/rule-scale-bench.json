@@ -1,0 +1,72 @@
+{
+  "measured_on": "2026-12-25",
+  "repeat": 3,
+  "cpus": 2,
+  "arch": "x86_64",
+  "prometheus": "3.17.0",
+  "scenarios": {
+    "all-2": {
+      "tenants": 2,
+      "outage": false,
+      "rules": 533,
+      "tenant_series": 554,
+      "eval_ms": 97.2,
+      "slowest_group_ms": 10.0,
+      "prometheus_rss_mib": 118
+    },
+    "all-100": {
+      "tenants": 100,
+      "outage": false,
+      "rules": 533,
+      "tenant_series": 27700,
+      "eval_ms": 300.7,
+      "slowest_group_ms": 59.1,
+      "prometheus_rss_mib": 201
+    },
+    "all-500": {
+      "tenants": 500,
+      "outage": false,
+      "rules": 533,
+      "tenant_series": 138500,
+      "eval_ms": 1399.9,
+      "slowest_group_ms": 298.4,
+      "prometheus_rss_mib": 548
+    },
+    "all-1000": {
+      "tenants": 1000,
+      "outage": false,
+      "rules": 533,
+      "tenant_series": 277000,
+      "eval_ms": 3011.3,
+      "slowest_group_ms": 589.0,
+      "prometheus_rss_mib": 952
+    },
+    "outage-500": {
+      "tenants": 500,
+      "outage": true,
+      "rules": 533,
+      "tenant_series": 138500,
+      "eval_ms": 5466.7,
+      "slowest_group_ms": 1347.1,
+      "prometheus_rss_mib": 601
+    },
+    "shared-100": {
+      "tenants": 100,
+      "outage": false,
+      "rules": 113,
+      "tenant_series": 27700,
+      "eval_ms": 67.9,
+      "slowest_group_ms": 14.0,
+      "prometheus_rss_mib": 183
+    },
+    "copied-100": {
+      "tenants": 100,
+      "outage": false,
+      "rules": 11300,
+      "tenant_series": 27700,
+      "eval_ms": 1231.3,
+      "slowest_group_ms": 34.1,
+      "prometheus_rss_mib": 224
+    }
+  }
+}

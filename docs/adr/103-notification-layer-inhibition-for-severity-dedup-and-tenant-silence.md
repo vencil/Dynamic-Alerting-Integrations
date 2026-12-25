@@ -216,7 +216,7 @@ Alertmanager 的抑制規則：
 **不涵蓋的範圍**
 
 - **Maintenance 不走抑制規則。** 抑制規則只擋通知，被擋的告警仍會觸發並留在 TSDB；維護模式要讓規則本身不觸發。帶 `maintenance: mute` 標籤的告警規則，expr 尾端有 `unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`，租戶以 `_state_maintenance` 開啟維護時不觸發，TSDB 也沒有紀錄；帶 `maintenance: page` 的告警維護期間照常觸發。三種狀態的行為矩陣、`expires` 自動失效與設定語法見 [config-driven §2.7](../design/config-driven.md#27-三態運營模式-operational-modes)。
-- **嚴重度去重的 sentinel（`TenantSeverityDedupEnabled`）只用來顯示狀態。** 它表示「這個租戶開著去重」，不是「critical 正在觸發」，當不了去重的來源；去重本身是上面那兩條 critical→warning 規則。
+- **嚴重度去重沒有 sentinel 告警。** 去重本身就是上面那兩條 critical→warning 規則。哪些租戶開著去重，看 `user_severity_dedup` 指標；去重預設開啟，若用告警顯示狀態，每個租戶都會常駐觸發，只增加評估成本。
 
 ## 考慮過的替代方案
 
