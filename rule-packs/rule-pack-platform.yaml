@@ -1154,7 +1154,7 @@ groups:
             with the container's memory limit (generator.resources), before
             writes start failing. da_generator_cache_bytes shows how much of
             it is the cache.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/203-conf-d-is-parsed-once.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-reading-and-writing.md"
 
       # --- generator container: tree near its supported size (#3354) ---
       # The memory alert above cannot see this coming: what fails first as
