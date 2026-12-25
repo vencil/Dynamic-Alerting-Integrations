@@ -26,9 +26,9 @@ Which place a tenant's entries are taken from is in [ADR-105 §3](../adr/105-cus
 
 - A `_custom_alerts` in a `_defaults.yaml` (at any level, at the top or under `defaults:`): there is no subtree inheritance, and da-guard (the tool that checks conf.d) reports it as an error. ⚠️ Under `defaults:` in the root `_defaults.yaml` it is worst: the whole file fails to decode, and its other defaults are not served either.
 - A `_custom_alerts` at the top level of a root platform file (such as `_platform.yaml`).
-- A `_custom_alerts` written as a scalar, even a string whose text is a list: it serves no entry and counts as a parse error, and the write gate refuses it too.
+- A `_custom_alerts` written as a scalar, even a string whose text is a list: it serves no entry and counts as a parse error, and the write gate refuses it too. An empty string is the exception: it declares nothing and counts as no error.
 
-Dropped entries are counted in `da_custom_alert_parse_errors`; the compiler skips an entry the exporter rejects with a warning and compiles the rest.
+Dropped entries are counted in `da_custom_alert_parse_errors`, except entries that are switched off (such as `threshold: disable`): one with another invalid field is not counted, and is rejected only once switched back on; the compiler skips an entry the exporter rejects with a warning and compiles the rest.
 
 **Alerts shared by a group of tenants go in a profile**:
 

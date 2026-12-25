@@ -26,9 +26,9 @@ recipe 是平台寫好的參數化告警樣板；shape（形狀）由 recipe、m
 
 - `_defaults.yaml` 裡的 `_custom_alerts`（任何一層，不論在頂層或 `defaults:` 底下）：不做子樹繼承，da-guard（檢查 conf.d 的工具）報成 error。⚠️ 寫在根 `_defaults.yaml` 的 `defaults:` 底下最嚴重：整份檔解碼失敗，檔裡其他預設值也一併不送出。
 - 根目錄平台檔（例如 `_platform.yaml`）頂層的 `_custom_alerts`。
-- 寫成純量的 `_custom_alerts`，即使是內容為清單文字的字串：整塊不送出、計為解析錯誤，寫入關卡同樣拒絕。
+- 寫成純量的 `_custom_alerts`，即使是內容為清單文字的字串：整塊不送出、計為解析錯誤，寫入關卡同樣拒絕。空字串例外，等於沒有宣告，不計錯誤。
 
-被丟棄的條目計入 `da_custom_alert_parse_errors`；編譯器對 exporter 拒收的條目印警告後跳過，其餘照常編譯。
+被丟棄的條目計入 `da_custom_alert_parse_errors`，已經關掉的條目（例如 `threshold: disable`）例外：其他欄位不合法也不計，重新開啟後才會被拒收；編譯器對 exporter 拒收的條目印警告後跳過，其餘照常編譯。
 
 **一組租戶共用的告警寫在 profile**：
 
