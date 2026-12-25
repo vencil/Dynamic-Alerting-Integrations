@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-10
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 
 # ADR-204: config-diff 改為比較渲染結果
@@ -92,29 +92,14 @@ db-b 自己把 `container_memory` 設成 90，所以不在清單裡。兩個範�
 
 ### 3. 沒比對到的要說出來
 
-渲染結果沒有涵蓋所有平台設定。以下把 `_` 開頭檔案裡的每一個頂層鍵（`defaults`、`_routing_defaults` 等）稱為一個「載體」。config-diff 對兩側每個 `_` 開頭的檔（任何深度）逐一比較每個載體的值（只看是否相等，不解讀意義），再對照一張表（`scripts/tools/ops/config_diff.py` 的 `RENDERED_CARRIERS`）：
+渲染結果沒有涵蓋所有平台設定。以下把 `_` 開頭檔案裡的每一個頂層鍵（`defaults`、`_routing_defaults` 等）稱為一個「載體」。config-diff 對兩側每個 `_` 開頭的檔（任何深度）逐一比較每個載體的值（只看是否相等，不解讀意義），再對照一張「哪個面向涵蓋它、涵蓋得完不完整」的表。每個有變的載體在報告的「Platform Settings」段列成一行，寫出渲染結果能對它說到哪裡。
 
-| 載體 | 面向 | 涵蓋 | 部分涵蓋的原因 |
-|---|---|---|---|
-| `defaults`、`profiles` | exporter 值 | 完整 | |
-| `tenants` | exporter 值、路由 | 完整 | |
-| `_routing_enforced`、`routing_profiles` | 路由 | 完整 | |
-| `optional_overrides`、`dimensions` | exporter 值 | 部分 | 清單或宣告本身不會送出 |
-| `state_filters` | exporter 值 | 部分 | `reasons` 沒有渲染程式讀 |
-| `_routing_defaults` | 路由 | 部分 | 其中的 `routes` 不會被套用 |
+**原則是寧可多列一行，也不說「沒有變更」。** 結束碼照這個原則分：
 
-每個有變的載體在報告的「Platform Settings」段列成一行：
+- **不影響結束碼**：確定沒有效果的變更，例如改了一個所有租戶都自己覆寫的預設值；以及由 CI 檢查負責、且寫在檢查會讀的位置的。
+- **結束碼 1**：渲染出現差異的，以及說不準的：只涵蓋到一部分、寫在讀取端不讀的位置、或沒有面向涵蓋（包括表上沒有的新鍵）。
 
-| 情況 | 報告列為 | 結束碼 |
-|---|---|---|
-| 涵蓋它的面向出現差異 | `Rendered` | 1 |
-| 完整涵蓋、寫在讀取端會讀的位置，渲染沒有差異：真的沒有效果，例如改了一個所有租戶都自己覆寫的預設值 | `Changed, no effect on the renders that read it` | 不影響 |
-| 部分涵蓋，渲染沒有差異：可能沒有效果，也可能落在比較看不到的部分 | `Changed, but the renders show no difference` | 1 |
-| 寫在讀取端不讀的位置 | `Not read where it is written` | 1 |
-| 沒有面向涵蓋，包括表上沒有的新鍵 | `Not compared` | 1 |
-| 由 CI 檢查負責，且寫在檢查會讀的位置 | `Checked by CI, not compared` | 不影響 |
-
-原則是寧可多列一行，也不說「沒有變更」。這張表由 `tests/ops/test_config_diff_carriers.py` 守住：每個載體改一次，斷言表上宣稱涵蓋它的面向真的出現差異；完整涵蓋的再對每個子鍵各改一次。
+載體表、每種情況在報告裡的寫法與兩個輸出範例，見 CLI 參考的 [config-diff 的平台設定](../cli-reference.md#config-diff-的平台設定)。這張表由 `tests/ops/test_config_diff_carriers.py` 守住：每個載體改一次，斷言表上宣稱涵蓋它的面向真的出現差異；完整涵蓋的再對每個子鍵各改一次。
 
 **延後處理的載體**，目前列為 `Not compared`：
 
@@ -123,29 +108,11 @@ db-b 自己把 `container_memory` 設成 90，所以不在清單裡。兩個範�
 | `_` 檔頂層的 `_custom_alerts` | 沒有讀取端：exporter 不送出，自訂告警的編譯器也不編它（見 [ADR-105](105-custom-alert-engine.md) §3） | 有讀取端讀它時 |
 | `max_metrics_per_tenant` | served-values 不輸出上限值本身 | 有人需要時 |
 
-**由 CI 檢查負責的載體。** `domain_policies` 的違規由路由產生器的 `--validate --strict` 擋下；`_policies` 由 `validate-config` 檢查。它們寫在別的位置時，`_policies` 列為 `Not read where it is written`，免得報告暗示一條沒有人讀的規則有被執行；`domain_policies` 則會讓路由產生器拒收整棵樹，PR 側因此沒有路由結果、結束碼 2，原因點名該檔。
+**由 CI 檢查負責的載體。** `domain_policies` 的違規由路由產生器的 `--validate --strict` 擋下；`_policies` 由 `validate-config` 檢查。寫在檢查會讀的位置時，config-diff 只列為提示。`_policies` 寫在別的位置時不算有檢查，免得報告暗示一條沒有人讀的規則有被執行；`domain_policies` 寫在別的位置會讓路由產生器拒收整棵樹，結束碼 2。
 
-**怎麼知道寫在那裡有沒有人讀。** 同一個鍵寫在哪個檔、哪一層，決定讀取端讀不讀它：`defaults` 只在預設檔（`_defaults.yaml`）裡被讀，子目錄 `_` 檔裡的 `tenants:` 沒有人讀。config-diff 不自己判斷，而是讀 `da-guard parse-tree` 對每個鍵輸出的 `rendered_by`（改它會影響哪一份渲染結果）。da-guard 太舊、沒有這個欄位時，結束碼 2。值也以 parse-tree 讀出的結果比較，所以只改註解、縮排、引號或鍵的順序不算變更。
+**怎麼知道寫在那裡有沒有人讀。** 同一個鍵寫在哪個檔、哪一層，決定讀取端讀不讀它。config-diff 不自己判斷，而是讀 `da-guard parse-tree` 對每個鍵輸出的 `rendered_by`（改它會影響哪一份渲染結果）。值也以 parse-tree 讀出的結果比較，所以只改註解、縮排、引號或鍵的順序不算變更。
 
-範例一：在根目錄加一個 `_platform.yaml`，內容是 `defaults: {cpu: 1}`（它不是預設檔，exporter 不讀它的 `defaults`）。結束碼 1，報告列出：
-
-```text
-**:warning: Not read where it is written** (1)
-
-- `_platform.yaml` `defaults` (added)
-  - no render reads this key where it is written
-```
-
-範例二：同一個檔改成只有 `tenants: {}`（這裡有人讀，但空的區塊不改變任何渲染結果）。結束碼 0，報告列出：
-
-```text
-**Changed, no effect on the renders that read it** (1)
-
-- `_platform.yaml` `tenants` (added)
-  - read here by the renders that show it in full, which show no difference: the change has no effect on them
-```
-
-**base 側有這一版拒收的設定。** 例如 base 側還寫著已移除的欄位，PR 把它改成新寫法。兩側都用這一版渲染，舊寫法等於沒寫，報告會說宣告從「沒有」變成「有」；但線上較舊的 exporter 可能一直在讀舊寫法。所以 config-diff 另以 `da-guard key-verdict` 檢查 base 側，把會讓 `validate-config` 拒收整棵樹的設定列在「Base Side Settings This Version Refuses」段，附上受影響的租戶。這一段只是點名，不影響結束碼；`key-verdict` 沒有交出結果時是工具失敗，結束碼 2。PR 側不列，因為 `validate-config` 會直接擋下。
+**base 側有這一版拒收的設定。** 例如 base 側還寫著已移除的欄位，PR 把它改成新寫法。兩側都用這一版渲染，舊寫法等於沒寫，報告會說宣告從「沒有」變成「有」；但線上較舊的 exporter 可能一直在讀舊寫法。所以 config-diff 另以 `da-guard key-verdict` 檢查 base 側，把會讓 `validate-config` 拒收整棵樹的設定列在「Base Side Settings This Version Refuses」段，附上受影響的租戶。這一段只是點名，不影響結束碼。PR 側不列，因為 `validate-config` 會直接擋下。
 
 ### 4. 結束碼與報告
 
@@ -155,18 +122,9 @@ db-b 自己把 `container_memory` 設成 90，所以不在清單裡。兩個範�
 
 渲染失敗時的原則：**PR 側失敗、或工具失敗，結束碼 2；base 側的設定壞了、或第一次匯入還沒有設定，結束碼 1。** main 上的設定已經壞了時，修好它的 PR 不該被擋。
 
-| 情況 | 結束碼 | 報告 |
-|---|---|---|
-| PR 側某個面向渲染失敗（不論 base 側如何） | 2 | 該面向寫「not computed」，其他面向照常比較 |
-| PR 側沒有 conf.d，或裡面沒有設定檔 | 2 | 不輸出報告，stderr 點名 `--new-dir` |
-| base 側的設定壞了 | 1 | 該面向**整個**列為「not compared」並寫出原因；還渲染得出的部分也不拿來比 |
-| base 側沒有 conf.d，或裡面沒有設定檔（第一次匯入） | 1 | 把 base 當成空的，所有租戶都算新增 |
-| 任一側的目錄存在但讀不到（例如 symlink 迴圈） | 2 | 不輸出報告，stderr 點名路徑；不當成第一次匯入 |
-| 工具失敗（不論哪一側） | 2 | 寫「not computed」 |
+base 側的設定壞了時，那個面向**整個**不比，還渲染得出的部分也不拿來比。只有渲染程式回報設定檔解不開、讀不到，或拒收這棵樹，才算「設定壞了」，其他一律當成工具失敗（判不清就擋）。各種情況的結束碼與報告內容，見 CLI 參考的 [config-diff 渲染失敗時的結束碼](../cli-reference.md#config-diff-渲染失敗時的結束碼)。
 
-只有三種情況算「設定壞了」：served-values 回 3（有檔案解不開或讀不到）；served-values 認得參數卻回 2（例如同一個租戶在兩個檔重複宣告）；路由產生器拒收這棵樹。其他一律當成工具失敗（判不清就擋），例如找不到 da-guard、輸出格式不對、逾時、程式崩潰。
-
-報告依「同一個變更」分組：一筆變更列出受影響的租戶數與前 5 個租戶名，其餘寫成「(+N more)」，所以一個影響上千個租戶的變更也只占一筆。`--format json` 同樣一個變更一筆，帶完整的租戶清單。
+報告依「同一個變更」分組，所以一個影響上千個租戶的變更也只占一筆；`--format json` 同樣一個變更一筆，帶完整的租戶清單。
 
 ### 5. served-values 補上 state filter 的 severity
 
@@ -215,6 +173,7 @@ state filter 是平台宣告的狀態類告警開關（例如容器陷入 CrashL
 
 ## 相關
 
+- [CLI 參考的 config-diff](../cli-reference.md#config-diff)：參數、報告區段、載體表、結束碼與 JSON 欄位
 - [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.md)：conf.d 的目錄繼承與合併
 - [ADR-203](./203-conf-d-is-parsed-once.md)：YAML 只由 Go 解析；路由與 domain policy 只由產生器判
 - 實作位置：`scripts/tools/ops/config_diff.py`（報告與載體表）、`scripts/tools/ops/_render_diff.py`（渲染與比較）、`components/threshold-exporter/app/cmd/da-guard/served_values.go`

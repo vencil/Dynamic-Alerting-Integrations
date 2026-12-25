@@ -86,29 +86,14 @@ Decisions 1 to 6 follow. The command's flags, report sections and JSON fields ar
 
 ### 3. Say what was not compared
 
-The rendered results do not cover every platform setting. Below, each top-level key of a `_`-prefixed file (`defaults`, `_routing_defaults` and so on) is called a "carrier". For every `_`-prefixed file on both sides (at any depth), config-diff compares each carrier's value (equality only, no interpretation) and looks it up in a table (`RENDERED_CARRIERS` in `scripts/tools/ops/config_diff.py`):
+The rendered results do not cover every platform setting. Below, each top-level key of a `_`-prefixed file (`defaults`, `_routing_defaults` and so on) is called a "carrier". For every `_`-prefixed file on both sides (at any depth), config-diff compares each carrier's value (equality only, no interpretation) and looks it up in a table of which plane covers it and whether fully. Each changed carrier is one line in the report's "Platform Settings" section, saying how far the rendered results can speak for it.
 
-| Carrier | Plane | Coverage | Why partial |
-|---|---|---|---|
-| `defaults`, `profiles` | exporter values | full | |
-| `tenants` | exporter values, routing | full | |
-| `_routing_enforced`, `routing_profiles` | routing | full | |
-| `optional_overrides`, `dimensions` | exporter values | partial | the list or declaration itself is not served |
-| `state_filters` | exporter values | partial | no renderer reads `reasons` |
-| `_routing_defaults` | routing | partial | its `routes` is not applied |
+**The principle: one extra line is better than saying "no changes".** The exit code follows it:
 
-Each changed carrier is one line in the report's "Platform Settings" section:
+- **Exit code unaffected**: a change that certainly has no effect, for example to a default every tenant overrides; and a carrier a CI check owns, written where that check reads it.
+- **Exit code 1**: a difference is rendered, or nothing certain can be said: only partly covered, written where its reader does not read it, or covered by no plane (including a new key not in the table).
 
-| Situation | Listed as | Exit code |
-|---|---|---|
-| A plane that covers it shows a difference | `Rendered` | 1 |
-| Fully covered, written where its reader reads it, no difference rendered: it really has no effect, for example a default every tenant overrides | `Changed, no effect on the renders that read it` | unaffected |
-| Partly covered, no difference rendered: either it has no effect, or it lies in the part the comparison does not see | `Changed, but the renders show no difference` | 1 |
-| Written where its reader does not read it | `Not read where it is written` | 1 |
-| Covered by no plane, including a new key not in the table | `Not compared` | 1 |
-| Owned by a CI check and written where that check reads it | `Checked by CI, not compared` | unaffected |
-
-The principle: one extra line is better than saying "no changes". `tests/ops/test_config_diff_carriers.py` holds the table: every carrier is changed once and the plane the table claims covers it must show a difference; for a fully covered one, each sub-key is changed once as well.
+The carrier table, how the report words each situation and two example outputs are under [config-diff platform settings](../cli-reference.en.md#config-diff-platform-settings) in the CLI reference. `tests/ops/test_config_diff_carriers.py` holds the table: every carrier is changed once and the plane the table claims covers it must show a difference; for a fully covered one, each sub-key is changed once as well.
 
 **Deferred carriers**, listed as `Not compared` today:
 
@@ -117,29 +102,11 @@ The principle: one extra line is better than saying "no changes". `tests/ops/tes
 | `_custom_alerts` at the top of a `_` file | No reader: the exporter does not serve it, and the custom-alert compiler does not compile it either (see [ADR-105](105-custom-alert-engine.en.md) §3) | When something reads it |
 | `max_metrics_per_tenant` | served-values does not output the limit itself | When someone needs it |
 
-**Carriers a CI check owns.** The route generator's `--validate --strict` blocks `domain_policies` violations; `validate-config` checks `_policies`. Written anywhere else, `_policies` is listed as `Not read where it is written`, so the report never implies that a rule nothing reads is enforced; `domain_policies` makes the route generator refuse the whole tree, so the PR side has no routing result and the exit code is 2, with the reason naming the file.
+**Carriers a CI check owns.** The route generator's `--validate --strict` blocks `domain_policies` violations; `validate-config` checks `_policies`. Written where the check reads them, config-diff lists them as notes only. `_policies` written anywhere else does not count as checked, so the report never implies that a rule nothing reads is enforced; `domain_policies` written anywhere else makes the route generator refuse the whole tree, exit code 2.
 
-**How config-diff knows whether a key is read where it is written.** Which file and which level a key is written in decides whether a reader reads it: `defaults` is read only in a defaults file (`_defaults.yaml`), and nothing reads `tenants:` in a `_` file in a sub-directory. config-diff does not judge this itself; it reads the `rendered_by` that `da-guard parse-tree` outputs for each key (which rendered result a change to it can alter). A da-guard too old to have the field means exit code 2. Values are compared as parse-tree reads them too, so a change only to comments, indentation, quoting or key order is no change.
+**How config-diff knows whether a key is read where it is written.** Which file and which level a key is written in decides whether a reader reads it. config-diff does not judge this itself; it reads the `rendered_by` that `da-guard parse-tree` outputs for each key (which rendered result a change to it can alter). Values are compared as parse-tree reads them too, so a change only to comments, indentation, quoting or key order is no change.
 
-Example one: add a root `_platform.yaml` holding `defaults: {cpu: 1}` (not a defaults file, so the exporter does not read its `defaults`). Exit code 1; the report lists:
-
-```text
-**:warning: Not read where it is written** (1)
-
-- `_platform.yaml` `defaults` (added)
-  - no render reads this key where it is written
-```
-
-Example two: the same file holding only `tenants: {}` (read here, but an empty block changes no rendered result). Exit code 0; the report lists:
-
-```text
-**Changed, no effect on the renders that read it** (1)
-
-- `_platform.yaml` `tenants` (added)
-  - read here by the renders that show it in full, which show no difference: the change has no effect on them
-```
-
-**Settings on the base side that this version refuses.** For example, the base side still has a removed field and the PR rewrites it in its new form. Both sides are rendered by this version, where the old spelling counts as not written, so the report says the declaration went from "none" to "some"; but an older live exporter may have been reading the old spelling all along. So config-diff also checks the base side with `da-guard key-verdict` and lists the settings that would make `validate-config` refuse the whole tree in the "Base Side Settings This Version Refuses" section, with the tenants affected. The section only names them and does not change the exit code; `key-verdict` giving no result is a tool failure, exit code 2. The PR side is not listed, because `validate-config` blocks it outright.
+**Settings on the base side that this version refuses.** For example, the base side still has a removed field and the PR rewrites it in its new form. Both sides are rendered by this version, where the old spelling counts as not written, so the report says the declaration went from "none" to "some"; but an older live exporter may have been reading the old spelling all along. So config-diff also checks the base side with `da-guard key-verdict` and lists the settings that would make `validate-config` refuse the whole tree in the "Base Side Settings This Version Refuses" section, with the tenants affected. The section only names them and does not change the exit code. The PR side is not listed, because `validate-config` blocks it outright.
 
 ### 4. Exit codes and the report
 
@@ -149,18 +116,9 @@ Example two: the same file holding only `tenants: {}` (read here, but an empty b
 
 When rendering fails, one principle decides: **a failure on the PR side, or of the tool, exits 2; a broken configuration on the base side, or a first import with no configuration yet, exits 1.** If the configuration on main is already broken, the PR that fixes it must not be blocked.
 
-| Situation | Exit code | Report |
-|---|---|---|
-| One plane fails to render on the PR side (whatever the base side does) | 2 | That plane says "not computed"; the other planes are compared as usual |
-| The PR side has no conf.d, or no config file in it | 2 | No report; stderr names `--new-dir` |
-| The base side's configuration is broken | 1 | That plane is listed as "not compared" **as a whole**, with the reason; a part that still renders is not compared either |
-| The base side has no conf.d, or no config file in it (first import) | 1 | The base is taken as empty, and every tenant counts as added |
-| Either side's directory exists but cannot be read (a symlink loop, for example) | 2 | No report; stderr names the path; not taken for a first import |
-| The tool fails (on either side) | 2 | Says "not computed" |
+When the base side's configuration is broken, that plane is not compared **as a whole**; a part that still renders is not compared either. Only a renderer reporting that a config file does not decode or cannot be read, or refusing the tree, counts as a broken configuration; anything else is treated as a tool failure (when in doubt, block). The exit code and report for each situation are under [config-diff exit codes when rendering fails](../cli-reference.en.md#config-diff-exit-codes-when-rendering-fails) in the CLI reference.
 
-Only three cases count as a broken configuration: served-values exits 3 (a file does not decode or cannot be read); served-values accepts the arguments but exits 2 (for example, one tenant declared in two files); the route generator refuses the tree. Anything else is treated as a tool failure (when in doubt, block): da-guard not found, output not in the expected format, a timeout, a crash.
-
-The report is grouped by change: one change lists the number of affected tenants and the first 5 names, the rest as "(+N more)", so a change that reaches a thousand tenants is still one entry. `--format json` likewise has one entry per change, with the full list of tenants.
+The report is grouped by change, so a change that reaches a thousand tenants is still one entry; `--format json` likewise has one entry per change, with the full list of tenants.
 
 ### 5. served-values gains the state-filter severity
 
@@ -209,6 +167,7 @@ The two renderers also see different things, and neither is enough alone: only t
 
 ## References
 
+- [CLI reference for config-diff](../cli-reference.en.md#config-diff): flags, report sections, carrier table, exit codes and JSON fields
 - [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.en.md): directory inheritance and merging in conf.d
 - [ADR-203](./203-conf-d-is-parsed-once.en.md): YAML is parsed only by Go; routing and domain policy are judged only by the generator
 - Implementation: `scripts/tools/ops/config_diff.py` (report and carrier table), `scripts/tools/ops/_render_diff.py` (rendering and comparison), `components/threshold-exporter/app/cmd/da-guard/served_values.go`
