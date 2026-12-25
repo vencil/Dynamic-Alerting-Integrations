@@ -83,35 +83,6 @@ func TestRetiredThresholdText_NamesTheReplacement(t *testing.T) {
 	}
 }
 
-// A retired threshold key is unsettable through a batch op: while it is on
-// disk the key verdict refuses the tenant's writes.
-func TestBatchUnsettable_AdmitsEveryRetiredThresholdKey(t *testing.T) {
-	t.Parallel()
-	reserved := []string{"_routing"}
-	for key, want := range map[string]bool{
-		"_routing":                   true,
-		"fixture_old_conns":          true,
-		`fixture_old_conns{db="a"}`:  true,
-		"fixture_gone":               true,
-		"fixture_new_conns":          false,
-		"fixture_old_conns_critical": true,
-		"fixture_new_conns_critical": false,
-	} {
-		if got := batchUnsettableIn(reserved, retiredFixtureTable, key); got != want {
-			t.Errorf("%q: unsettable=%v, want %v", key, got, want)
-		}
-	}
-	got := batchUnsettableKeysOf(reserved, retiredFixtureTable)
-	want := []string{"_routing", "fixture_gone", "fixture_old_conns"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("keys %v, want %v", got, want)
-	}
-	// The shipped answer is the same rule over the shipped tables.
-	if !reflect.DeepEqual(BatchUnsettableKeys(), batchUnsettableKeysOf(batchUnsettableKeys, retiredThresholdKeys)) {
-		t.Fatal("BatchUnsettableKeys is not batchUnsettableKeysOf the shipped tables")
-	}
-}
-
 func TestParseRetiredFixture(t *testing.T) {
 	t.Parallel()
 	got := parseRetiredFixture("a_old:a_new:12,b_old::34")

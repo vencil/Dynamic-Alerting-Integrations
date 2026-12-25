@@ -36,7 +36,7 @@ import { useReportCapability } from './_common/shell/shell-context.js';
 // its own chunk, fetched when first opened, so the first load stays small.
 // A chunk that cannot be fetched (a deploy renamed it) renders a reload
 // prompt in its place (tenant-manager/lazy-parts.js, #4868).
-import { CustomAlertsModal, FederationTokensModal, GroupDetailPanel, OperationalModeModal } from './tenant-manager/lazy-parts.js';
+import { CustomAlertsModal, FederationTokensModal, GroupDetailPanel, OperationalModeModal, ThresholdsModal } from './tenant-manager/lazy-parts.js';
 
 // `t` is a host-page global (jsx-loader.html), English when absent.
 const t = window.__t || ((zh, en) => en);
@@ -128,6 +128,7 @@ export default function TenantManager() {
   const [modalType, setModalType] = useState(null);
   // ADR-105 §3: the live custom-alert editor, for one tenant.
   const [customAlertsTenant, setCustomAlertsTenant] = useState(null);
+  const [thresholdsTenant, setThresholdsTenant] = useState(null);
   // ADR-305 §4: federation tokens of one tenant. null = closed; '' = open,
   // asking for a tenant id (a tenant already removed from conf.d has no
   // card to select — the offboarding runbook's orphan case).
@@ -304,7 +305,8 @@ export default function TenantManager() {
             </div>
           )}
 
-          <TenantGrid items={filtered} selected={selected} prByTenant={prByTenant} onToggleSelect={toggleSelect} />
+          <TenantGrid items={filtered} selected={selected} prByTenant={prByTenant} onToggleSelect={toggleSelect}
+            onEditThresholds={dataSource === 'api' ? setThresholdsTenant : null} />
 
           {filtered.length === 0 && (
             // The "create group" action only when nothing is filtered: the
@@ -342,6 +344,10 @@ export default function TenantManager() {
       <Suspense fallback={<Loading message={t('載入中…', 'Loading…')} />}>
         {customAlertsTenant && (
           <CustomAlertsModal tenantId={customAlertsTenant} onClose={() => setCustomAlertsTenant(null)} />
+        )}
+
+        {thresholdsTenant && (
+          <ThresholdsModal tenantId={thresholdsTenant} onClose={() => setThresholdsTenant(null)} />
         )}
 
         {federationTenant !== null && authUser && (

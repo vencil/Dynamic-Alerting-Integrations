@@ -6,7 +6,7 @@
 
 [prod]
 BatchUnsettable
-BatchUnsettableKeys
+BatchUnsettableReservedKeys
 BuiltinDefaultsDigest
 CheckTenantRootKeys
 ComputeSourceHash

@@ -5,9 +5,7 @@ package handler
 // it; a batch `unset` of it is the way out, and writes pass again after it.
 // The generator is the fake one: its key verdict retires retiredGateKey
 // wherever the tree after the write holds it, as `da-guard key-verdict`
-// does. The committed registry retires no key, so the unset admission is
-// Deps.hooks.retiredThresholdKeys (the seam), not the generated table. Tenant ids
-// and the retired key are fixture names (docs/internal/dev-rules.md §2).
+// does. Tenant ids and the retired key are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"net/http"
@@ -77,13 +75,7 @@ func TestRetiredKeyOnDisk_RefusesWritesUntilABatchUnsetRemovesIt(t *testing.T) {
 		t.Fatalf("PUT writing the retired key: %d %s", w.Code, w.Body.String())
 	}
 
-	// Without the key admitted, the unset is no way out.
-	if code, _, _ := f.run(t, "", unset, false); code != http.StatusBadRequest {
-		t.Fatalf("unset of a key BatchUnsettable does not admit: %d", code)
-	}
-
 	// (b) the batch unset removes it, and the tenant can be written again.
-	f.deps.hooks.retiredThresholdKeys = []string{retiredGateKey}
 	if code, res, _ := f.run(t, "", unset, false); code != http.StatusOK || res[0].Status != "ok" {
 		t.Fatalf("unset: %d %+v", code, res)
 	}

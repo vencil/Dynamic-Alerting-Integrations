@@ -14,7 +14,9 @@ purpose: |
   keyboard focus are CSS (TenantGrid.css), not props.
 
   Props: name, data, isSelected, pendingPR (PRInfo | null), modeColors,
-  onToggleSelect(name) — one function for every card.
+  onToggleSelect(name) and onEditThresholds(name) — one function each for
+  every card. onEditThresholds is null when tenant-api is not connected:
+  the thresholds are read live, so there is no button then.
 ---
 
 import { memo } from 'react';
@@ -149,6 +151,7 @@ function TenantCard({
   pendingPR,
   modeColors,
   onToggleSelect,
+  onEditThresholds,
 }) {
   return (
     <article
@@ -200,8 +203,19 @@ function TenantCard({
 
       {!data.config_error && <TenantMetadataRows data={data} modeColors={modeColors} />}
 
-      {/* Open a tool with this tenant filled in, in a new tab. */}
+      {/* The threshold editor, then tools opened with this tenant filled in, in a new tab. */}
       <div style={styles.cardToolsRow}>
+        {onEditThresholds && !data.config_error && (
+          <button
+            type="button"
+            onClick={() => onEditThresholds(name)}
+            title={t('查看與修改這個租戶的告警閾值', 'View and change this tenant\'s alert thresholds')}
+            data-testid={`tenant-card-${name}-thresholds`}
+            style={{ ...styles.cardToolLink, background: 'none' }}
+          >
+            🎚️ {t('閾值', 'Thresholds')}
+          </button>
+        )}
         <a
           href={buildToolUrl('alert-builder', name)}
           target="_blank"
