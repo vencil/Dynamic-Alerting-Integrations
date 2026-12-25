@@ -628,3 +628,11 @@ def test_one_exporter_checked_against_two_servers_is_one_line_naming_both() -> N
         (line,) = [x for x in gar.exporter_note("mariadb", lang) if x]
         for e in entries:
             assert f"{e['server']['image']} {e['server']['tag']}" in line, lang
+
+
+def test_the_order_the_registry_writes_keys_in_does_not_split_the_line(monkeypatch) -> None:
+    first, second = gar.THRESHOLD_PACKS["mariadb"]["exporters"]
+    reordered = dict(reversed(second.items()))
+    monkeypatch.setitem(gar.THRESHOLD_PACKS, "mariadb",
+                        {**gar.THRESHOLD_PACKS["mariadb"], "exporters": [first, reordered]})
+    assert len([x for x in gar.exporter_note("mariadb", "en") if x]) == 1

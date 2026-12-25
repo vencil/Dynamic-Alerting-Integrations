@@ -20,6 +20,7 @@ SAST Rules:
     - No shell execution
 """
 
+import json
 import os
 import sys
 import difflib
@@ -52,8 +53,10 @@ from _registry_lib import start_flags  # noqa: E402
 
 def _apart_from_server(entry: dict) -> str:
     """What an `exporters:` entry's note says besides the server: equal for
-    entries that differ only in the server and the states captured from it."""
-    return repr({k: v for k, v in entry.items() if k not in ("server", "states", "identity")})
+    entries that differ only in the server and the states captured from it,
+    in whatever order the registry writes their keys."""
+    rest = {k: v for k, v in entry.items() if k not in ("server", "states", "identity")}
+    return json.dumps(rest, sort_keys=True)
 
 
 def exporter_note(pack_name: str, lang: str) -> List[str]:
