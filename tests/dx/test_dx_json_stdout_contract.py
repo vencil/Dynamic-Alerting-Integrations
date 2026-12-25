@@ -484,8 +484,8 @@ def test_recipe_table_covers_every_json_tool():
         f"recipe in RECIPES: {uncovered}"
     )
     assert not stale, f"RECIPES names dx tool(s) that no longer exist: {stale}"
-    assert len(JSON_TOOLS) == 14, (
-        f"expected 14 dx JSON-output tools, found {len(JSON_TOOLS)}: "
+    assert len(JSON_TOOLS) == 12, (
+        f"expected 12 dx JSON-output tools, found {len(JSON_TOOLS)}: "
         f"{sorted(JSON_TOOLS)}"
     )
 
