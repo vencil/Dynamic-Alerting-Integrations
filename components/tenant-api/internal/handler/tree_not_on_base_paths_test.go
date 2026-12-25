@@ -1,7 +1,7 @@
 package handler
 
 // #1723 handler mapping, continued: the direct-commit write path that
-// tree_not_on_base_test.go does not drive — custom alerts (Put with RequireBase).
+// tree_not_on_base_test.go does not drive — custom alerts.
 // It must reach the client as 503 TREE_NOT_ON_BASE with Retry-After: a layer
 // that wrapped the sentinel with %v, or into its own error type, would turn it
 // into a 500 / 400 / 409 and these tests would say which.
@@ -240,7 +240,7 @@ func TestPutTenantDirect_StrandedOnPRBranch_BranchReadsDoNotAnswer(t *testing.T)
 			dir := strandedRepoWith(t, map[string]string{"db-a.yaml": baseTenant}, tc.branchFiles)
 			refs := snapshotRefs(t, dir)
 			h := wrapWithRBACMiddleware(
-				PutTenant(&Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}).ServeHTTP,
+				afterGET(PutTenant, &Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}).ServeHTTP,
 				permissiveRBACManager(t), rbac.PermWrite, PathID)
 			do := func() *httptest.ResponseRecorder {
 				req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",

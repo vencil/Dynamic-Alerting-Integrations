@@ -187,7 +187,7 @@ func TestKeyVerdict_ReachesDirectWritesNotices(t *testing.T) {
 	w.SetValidator(v)
 	ctx := context.Background()
 
-	notices, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "70")})
+	notices, err := w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "70")}))
 	if err != nil || !slices.Contains(notices, line("db-a")) {
 		t.Fatalf("Write: notices %q, err %v", notices, err)
 	}
@@ -211,7 +211,7 @@ func TestKeyVerdict_ReachesDirectWritesNotices(t *testing.T) {
 	}
 
 	v.err = errFakeRefusal
-	if notices, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "73")}); !errors.Is(err, errFakeRefusal) || notices != nil {
+	if notices, err := w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "73")})); !errors.Is(err, errFakeRefusal) || notices != nil {
 		t.Fatalf("refused Write: notices %q, err %v", notices, err)
 	}
 	if outcomes, err := w.WriteBatch(ctx, []BatchOp{{TenantID: "db-a", Merge: merge("db-a", "73")}}, "op@example.com"); !errors.Is(err, errFakeRefusal) || outcomes != nil {
@@ -260,7 +260,7 @@ func TestKeyVerdict_ErrorRefusesTheWrite(t *testing.T) {
 	head := func() string { return strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD")) }
 
 	before := head()
-	notices, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "70")})
+	notices, err := w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "70")}))
 	var kve *KeyVerdictError
 	if !errors.Is(err, ErrValidation) || !errors.As(err, &kve) || !strings.Contains(err.Error(), line) || notices != nil {
 		t.Fatalf("Write: notices %q, err %v", notices, err)
@@ -294,7 +294,7 @@ func TestKeyVerdict_ErrorRefusesTheWrite(t *testing.T) {
 	} {
 		v.verdict = &KeyVerdict{Status: KeyVerdictComplete, Findings: []KeyFinding{f}}
 		n++
-		if _, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", fmt.Sprint(n))}); err != nil {
+		if _, err := w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", fmt.Sprint(n))})); err != nil {
 			t.Errorf("%s: Write refused: %v", name, err)
 		}
 	}

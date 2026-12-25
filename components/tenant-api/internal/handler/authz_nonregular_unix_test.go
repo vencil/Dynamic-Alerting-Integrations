@@ -295,7 +295,7 @@ func putTenantBody(tenantID string) string {
 func (f *nonRegularFixture) assertOtherTenantRefusedWholeTree(t *testing.T) {
 	t.Helper()
 	before := f.state(t)
-	w, took := f.serve(t, PutTenant(f.d).ServeHTTP, rbac.PermWrite,
+	w, took := f.serve(t, afterGET(PutTenant, f.d).ServeHTTP, rbac.PermWrite,
 		"PUT", "/api/v1/tenants/"+regularTenantID, regularTenantID, putTenantBody(regularTenantID))
 	if took >= immediate {
 		t.Errorf("answered after %v, want under %v", took, immediate)

@@ -8,7 +8,7 @@ package handler
 // The write paths (gitops/write_validator.go lists them):
 //
 //	PUT /tenants/{id}                 direct (Put) and PR (PutPR)
-//	PUT /tenants/{id}/custom-alerts   direct (Put with RequireBase)
+//	PUT /tenants/{id}/custom-alerts   direct (Put with a base hash)
 //	POST /tenants/batch               direct sync, direct async (WriteBatch), PR (WritePRBatch)
 //	POST /groups/{id}/batch           direct sync, direct async (WriteBatch), PR (WritePRBatch)
 
@@ -58,7 +58,7 @@ func putTenantAs(t *testing.T, d *Deps, tenant, body, group string, header map[s
 		req.Header.Set(k, v)
 	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(afterGET(PutTenant, d).ServeHTTP, d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	return w
 }
 

@@ -380,8 +380,8 @@ func (c changedFiles) drop() {
 	}
 }
 
-// stageChanged writes the files that differ between from and to as to has
-// them, checked out by git in a scratch directory, so with git's own line
+// stageChanged writes the files that differ between from and to — every file
+// when a .gitattributes is among them — as to has them, checked out by git in a scratch directory, so with git's own line
 // endings, modes and symlinks. The serving tree is not touched. On an error
 // rels is empty.
 func (w *Writer) stageChanged(loc repoLocs, from, to string) (c changedFiles, err error) {
@@ -390,15 +390,28 @@ func (w *Writer) stageChanged(loc repoLocs, from, to string) (c changedFiles, er
 		return c, err
 	}
 	var rels []string
+	attributes := false
 	fields := strings.Split(string(out), "\x00")
 	for i := 0; i+1 < len(fields); i += 2 {
+		attributes = attributes || path.Base(fields[i+1]) == ".gitattributes"
 		if status, rel := fields[i], fields[i+1]; status == "D" {
 			c.gone = append(c.gone, rel)
 		} else {
 			rels = append(rels, rel)
 		}
 	}
-	if len(rels) == 0 {
+	if attributes {
+		// They decide the line endings of files whose blobs did not change,
+		// and git finds those up to date: every file is written again, so
+		// that a read sees the bytes a fresh checkout has — the ones a
+		// write's X-DA-Base-Hash is compared with.
+		all, err := w.git(readAt(w.gitDir), "ls-tree", "-r", "-z", "--name-only", "--full-tree", to)
+		if err != nil {
+			return c, err
+		}
+		rels = strings.Split(strings.TrimSuffix(string(all), "\x00"), "\x00")
+	}
+	if len(rels) == 0 || rels[0] == "" {
 		return c, nil
 	}
 	c.scratch = filepath.Join(loc.commonDir, baseSyncSubdir)

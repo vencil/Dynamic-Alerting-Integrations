@@ -24,6 +24,7 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 	"github.com/vencil/tenant-api/internal/testutil"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 const (
@@ -121,6 +122,34 @@ func TestPRModeScopeAuthoritativeOnFreshBase(t *testing.T) {
 			}
 			if got := audit.n["metadata_write"]; got != 1 {
 				t.Errorf("scope_denied{axis=metadata_write} = %d, want 1: the write leaves scope only on the latest base", got)
+			}
+		})
+	}
+}
+
+// #5106: that 403 comes before X-DA-Base-Hash is judged. This caller may not
+// write db-a on the base, so GET would mask its file and withhold the hash; a
+// 409 would hand it out, and 409 versus 403 would confirm a guess of it.
+func TestPRModeScopeRefusalTellsNothingOfTheHash(t *testing.T) {
+	local := map[string]string{"_defaults.yaml": freshScopeDefaults, "_profiles.yaml": freshScopeProfiles, "db-a.yaml": freshScopeProduction}
+	for name, hash := range map[string]string{
+		"none":    "",
+		"stale":   cfg.ComputeSourceHash([]byte(freshScopeProduction)),
+		"guessed": cfg.ComputeSourceHash([]byte(freshScopeDev)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newStaleFixture(t, local, map[string]string{"db-a.yaml": freshScopeDev})
+			f.deps.RBAC = newRBACManager(t, postStateRBAC)
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", bytes.NewBufferString(freshScopeProduction))
+			req.Header.Set("X-Forwarded-Email", "alice@example.com")
+			req.Header.Set("X-Forwarded-Groups", "admins")
+			if hash != "" {
+				req.Header.Set(BaseHashHeader, hash)
+			}
+			w := httptest.NewRecorder()
+			wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+			if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), "current_source_hash") || f.prOpened {
+				t.Errorf("status %d, PR opened %v, body %s; want 403 without a hash", w.Code, f.prOpened, w.Body.String())
 			}
 		})
 	}
@@ -312,7 +341,7 @@ func TestPRModeScopeRejudgeAddsNoOrgCount(t *testing.T) {
 		req.Header.Set("X-Forwarded-Groups", "admins")
 		req.Header.Set("X-Org", "acme")
 		w := httptest.NewRecorder()
-		wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+		wrapWithRBACMiddleware(afterGET(PutTenant, f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		if want := map[bool]int{false: http.StatusOK, true: http.StatusForbidden}[stale]; w.Code != want {
 			t.Fatalf("stale=%v: status %d, want %d: %s", stale, w.Code, want, w.Body.String())
 		}
@@ -363,7 +392,7 @@ func TestPRModeOrgScopeJudgedOnFreshBase(t *testing.T) {
 		req.Header.Set("X-Org", "acme")
 		w := httptest.NewRecorder()
 		if kind == "PUT" {
-			wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
+			wrapWithRBACMiddleware(afterGET(PutTenant, f.deps).ServeHTTP, mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		} else {
 			rbac.ResolveIdentity(rbactest.Identity(mgr))(mgr.Middleware(rbac.PermRead, nil)(batchRoute(f.deps))).ServeHTTP(w, req)
 		}

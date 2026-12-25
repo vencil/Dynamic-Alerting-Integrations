@@ -62,13 +62,13 @@ func TestPutPR_CheckSeesFreshBaseAndRefusalDropsBranch(t *testing.T) {
 	mainBefore := gitOut(t, remote, "rev-parse", "main")
 	refused := errors.New("refused by check")
 	var sawMarker, sawBody bool
-	_, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: validTenantYAML, Check: func(configDir string) error {
+	_, err := newTestWriter(dir, dir).PutPR(context.Background(), onRemote(dir, PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: validTenantYAML, Check: func(configDir string) error {
 		_, statErr := os.Stat(filepath.Join(configDir, "_marker.yaml"))
 		sawMarker = statErr == nil
 		cur, _ := os.ReadFile(filepath.Join(configDir, "db-a.yaml"))
 		sawBody = string(cur) == validTenantYAML
 		return refused
-	}})
+	}}))
 
 	if !errors.Is(err, refused) {
 		t.Fatalf("err = %v, want the check's error unchanged", err)
@@ -96,7 +96,7 @@ func TestPutPR_CheckSeesFreshBaseAndRefusalDropsBranch(t *testing.T) {
 func TestPutPR_PassingCheckWrites(t *testing.T) {
 	dir, remote := staleClone(t)
 	calls := 0
-	res, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: validTenantYAML, Check: func(string) error { calls++; return nil }})
+	res, err := newTestWriter(dir, dir).PutPR(context.Background(), onRemote(dir, PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: validTenantYAML, Check: func(string) error { calls++; return nil }}))
 
 	if err != nil || calls != 1 {
 		t.Fatalf("err = %v, check calls = %d; want nil and 1", err, calls)

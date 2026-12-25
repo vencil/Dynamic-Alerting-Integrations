@@ -55,11 +55,11 @@ func writeVia(t *testing.T, mode string, w *Writer, tenantID string) error {
 	var err error
 	switch mode {
 	case "Put":
-		_, err = w.Put(ctx, PutRequest{TenantID: tenantID, Author: "op@example.com", Body: body})
+		_, err = w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: tenantID, Author: "op@example.com", Body: body}))
 	case "WriteBatch":
 		_, err = writeOneMerge(ctx, w, tenantID, "op@example.com", merge)
 	case "PutPR":
-		_, err = w.PutPR(ctx, PutRequest{TenantID: tenantID, Author: "op@example.com", Body: body})
+		_, err = w.PutPR(ctx, onRemote(w.configDir, PutRequest{TenantID: tenantID, Author: "op@example.com", Body: body}))
 	case "WritePRBatch":
 		_, err = w.WritePRBatch(ctx, []PRBatchOp{{TenantID: tenantID, Merge: merge}}, "op@example.com")
 	default:
@@ -236,7 +236,7 @@ func TestTenantWrite_NewAndExistingTenantsStillWrite(t *testing.T) {
 				body := "tenants:\n  upd-t:\n    _silent_mode: \"critical\"\n"
 				var err error
 				if mode == "Put" {
-					_, err = w.Put(context.Background(), PutRequest{TenantID: "upd-t", Author: "op@example.com", Body: body})
+					_, err = w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "upd-t", Author: "op@example.com", Body: body}))
 				} else {
 					_, err = writeOneMerge(context.Background(), w, "upd-t", "op@example.com",
 						func([]byte) (string, error) { return body, nil })

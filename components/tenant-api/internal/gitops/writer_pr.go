@@ -92,11 +92,6 @@ func (w *Writer) prBranchName(prefix string) (string, error) {
 	return prefix + now().UTC().Format("20060102-150405") + "-" + suffix, nil
 }
 
-// errPRBaseHash refuses a PR-mode PutRequest that asks for a base-hash
-// precondition, which PR mode does not implement: honouring the request
-// without it would be the unconditional overwrite the caller asked not to get.
-var errPRBaseHash = errors.New("PR-mode write takes no base-hash precondition")
-
 // TreeCheck is the caller's verdict on a write, taken under the writer lock
 // on the tree the write lands on, after the tenant's file is resolved there
 // and before anything of the write is on it. configDir is that tree's conf.d:
@@ -123,24 +118,19 @@ type TreeCheck func(configDir string) error
 //
 // The serving tree is not touched.
 //
-// req.Check, when not nil, runs under the writer lock on the fresh base the
-// branch is cut from, after the tenant's file is resolved there and before
-// the body is validated and written. PUT passes its authoritative check
-// here — the metadata write scope (#2857) — because its pre-check reads the
-// pod's local tree, which may lag the base. PR mode has no base-hash
-// precondition: a request carrying req.BaseHash or req.RequireBase is
-// refused before anything runs (the PUT handler refuses a base hash in PR
-// mode with 501 before it gets here).
+// req.BaseHash and then req.Check are judged under the writer lock on the
+// fresh base the branch is cut from, after the tenant's file is resolved
+// there and before the body is validated and written: the handler's
+// pre-checks read the pod's local tree, which may lag the base. A change
+// waiting in another PR is not on the base; the handler refuses a second PR
+// for a tenant before it gets here (PENDING_PR_EXISTS).
 //
 // It is prWrite with one op: the body replaces the tenant's file in the
 // staging worktree, whatever its spelling there, never a second file beside
 // it. A body byte-identical to the base commits nothing and returns
 // ErrNoChanges with the notices (#1102).
 func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, error) {
-	if req.BaseHash != "" || req.RequireBase {
-		return nil, errPRBaseHash
-	}
-	tenantID, authorEmail, yamlContent, check := req.TenantID, req.Author, req.Body, req.Check
+	tenantID, authorEmail, yamlContent := req.TenantID, req.Author, req.Body
 	// Reserved-id backstop (defense-in-depth; see guardTenantID).
 	if err := guardTenantID(tenantID); err != nil {
 		return nil, err
@@ -173,7 +163,7 @@ func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, err
 			return err
 		},
 		apply: func(st *stagingTree) ([]string, error) {
-			p, notices, err := w.prPutOnBase(ctx, st, tenantID, yamlContent, check)
+			p, notices, err := w.prPutOnBase(ctx, st, req)
 			filePath = p
 			return notices, err
 		},
@@ -184,8 +174,8 @@ func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, err
 	return res, err
 }
 
-// prPutOnBase is PutPR's op on the staging tree st (the fresh
-// base): resolve the tenant's file there, run the caller's check, the
+// prPutOnBase is PutPR's op on the staging tree st (the fresh base): resolve
+// the tenant's file there, run the caller's check, judge the base hash, the
 // authoritative validate, and write the body over the file. It returns the
 // tenant's file named in the serving tree — the same conf.d-relative name as
 // on the base, which the feature branch carries — and the validateReplacing's
@@ -198,12 +188,10 @@ func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, err
 //
 // The body is written even when byte-identical to the base, as every PUT is
 // judged by the generator: commitStaging then finds nothing staged.
-func (w *Writer) prPutOnBase(ctx context.Context, st *stagingTree, tenantID, yamlContent string, check TreeCheck) (servingPath string, notices []string, err error) {
-	var afterResolve func([]byte, bool) error
-	if check != nil {
-		afterResolve = func([]byte, bool) error { return check(st.configDir) }
-	}
-	res, errs, err := w.resolvePut(ctx, st.configDir, tenantID, yamlContent, w.stagingScan(st), nil, afterResolve)
+func (w *Writer) prPutOnBase(ctx context.Context, st *stagingTree, req PutRequest) (servingPath string, notices []string, err error) {
+	tenantID := req.TenantID
+	res, errs, err := w.resolvePut(ctx, st.configDir, tenantID, req.Body, w.stagingScan(st), nil,
+		afterResolveStep(st.configDir, tenantID, req.BaseHash, req.Check))
 	if err != nil {
 		return "", nil, err
 	}

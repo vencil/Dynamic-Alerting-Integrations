@@ -262,13 +262,17 @@ def _tenant_body(receiver_yaml: str) -> bytes:
 
 
 def _put_tenant(base_url: str, body: bytes) -> tuple[int, str, bytes]:
-    """PUT the seed tenant through oauth2-proxy (the dev bypass supplies the
-    caller); never raises on 4xx/5xx."""
+    """GET then PUT the seed tenant through oauth2-proxy (the dev bypass
+    supplies the caller): replacing an existing file needs the hash of the one
+    read (X-DA-Base-Hash). Never raises on a 4xx/5xx of the PUT."""
+    url = f"{base_url}/api/v1/tenants/{SEED_TENANT}"
+    with urllib.request.urlopen(url, timeout=10.0) as resp:
+        source_hash = json.load(resp)["source_hash"]
     req = urllib.request.Request(
-        f"{base_url}/api/v1/tenants/{SEED_TENANT}",
+        url,
         data=body,
         method="PUT",
-        headers={"Content-Type": "application/yaml"},
+        headers={"Content-Type": "application/yaml", "X-DA-Base-Hash": source_hash},
     )
     try:
         with urllib.request.urlopen(req, timeout=10.0) as resp:

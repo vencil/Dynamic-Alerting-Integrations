@@ -84,15 +84,15 @@ type ValidateResponse struct {
 // @Description This route needs read permission only, but the verdict is the write's: a caller who may read the tenant and not write
 // @Description it gets valid: false with the write gate's text, as its PUT is refused (#3062; before, such a caller got a verdict on
 // @Description the body alone). POST /api/v1/tenants/{id}/diff shows that caller a masked preview instead.
-// @Description The request is read as PUT reads it (#4768): X-DA-Base-Hash is judged as PUT judges it — a stale one is valid: false with
-// @Description PUT's 409 text and code: CONFLICT; two lines or a malformed value is PUT's 400, any value in PR write mode PUT's 501.
+// @Description The request is read as PUT reads it (#4768): X-DA-Base-Hash is judged as PUT judges it — a stale one, or none where
+// @Description the tenant's file exists, is valid: false with PUT's 409 text and code: CONFLICT; two lines or a malformed value is PUT's 400.
+// @Description In PR write mode it is one of the steps not run here.
 // @Tags        tenants
 // @Produce     json
 // @Param       id    path     string true  "Tenant ID"
 // @Success     200   {object} ValidateResponse
 // @Failure     400   {object} ErrorResponse
 // @Failure     413   {object} ErrorResponse
-// @Failure     501   {object} ErrorResponse "X-DA-Base-Hash in PR write-back mode (#4768), as PUT"
 // @Router      /api/v1/tenants/{id}/validate [post]
 func ValidateTenant(d *Deps) *BodyRoute {
 	return RawBody("application/yaml", d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, raw []byte) {
@@ -153,7 +153,7 @@ func ValidateTenant(d *Deps) *BodyRoute {
 			Judged:    judged,
 			NotJudged: notJudged,
 		})
-	}).WithBaseHash(Optional, "The precondition PUT would judge (#4768): a stale one is valid: false with code CONFLICT; 400 when malformed or given on two lines; 501 in PR mode")
+	}).WithBaseHash(Optional, "The precondition PUT would judge (#4768): a stale one, or none where the tenant's file exists, is valid: false with code CONFLICT; 400 when malformed or given on two lines. Not judged in PR mode (not_judged: pr_mode)")
 }
 
 // msgTenantFileUnresolved is the fixed text for any other pre-validation
@@ -209,7 +209,7 @@ func dryRunRefusalMessage(err error, treeVisible bool) string {
 		// #4768: X-DA-Base-Hash is stale — PUT's 409 text. Its
 		// current_source_hash is PUT's response detail; the verdict carries
 		// the text only.
-		return msgPreconditionRefresh
+		return preconditionAdvice(err)
 	case errors.Is(err, gitops.ErrValidation):
 		return strings.TrimPrefix(err.Error(), gitops.ErrValidation.Error()+": ")
 	case errors.Is(err, gitops.ErrReservedTenantID), errors.Is(err, gitops.ErrInvalidTenantID),

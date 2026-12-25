@@ -129,7 +129,7 @@ func TestWindow_PutBaseHash_OutsideCommitAfterRead(t *testing.T) {
 	var extHead string
 	w.hooks.afterTenantRead = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
 
-	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(orig), RequireBase: true})
+	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(orig)})
 	if extHead == "" {
 		t.Fatal("the seam did not fire")
 	}
@@ -147,7 +147,7 @@ func TestWindow_PutBaseHash_OutsideCommitBeforeRead(t *testing.T) {
 	var extHead string
 	w.hooks.afterBaseSample = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
 
-	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(winBody(winTenant, "60", "")), RequireBase: true})
+	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(winBody(winTenant, "60", ""))})
 	wantOutsideKept(t, dir, err, extHead, outside, ErrPrecondition)
 }
 
@@ -188,7 +188,7 @@ func TestWindow_PutBaseHash_UncommittedEditAfterRead(t *testing.T) {
 	w.hooks.afterTenantRead = winOnce(func() { winOutsideEdit(t, dir, winTenant, winBody(winTenant, "60", "75")) })
 
 	body := winBody(winTenant, "90", "")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body, BaseHash: winSourceHash(orig), RequireBase: true}); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body, BaseHash: winSourceHash(orig)}); err != nil {
 		t.Fatalf("Put = %v", err)
 	}
 	if gitRevParse(t, dir, "HEAD~1") != base {
@@ -212,7 +212,7 @@ func TestWindow_Control_OutsideCommitWhileJudged(t *testing.T) {
 	var extHead string
 	w.SetValidator(&winHookValidator{fn: func() { extHead = winOutsideCommit(t, dir, winTenant, outside) }})
 
-	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(orig), RequireBase: true})
+	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(orig)})
 	wantOutsideKept(t, dir, err, extHead, outside, ErrConflict)
 }
 
@@ -237,7 +237,7 @@ func TestWindow_Control_UnrelatedOutsideCommit(t *testing.T) {
 			} else {
 				w.SetValidator(&winHookValidator{fn: commit})
 			}
-			_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(winBody(winTenant, "60", "")), RequireBase: true})
+			_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(winBody(winTenant, "60", ""))})
 			if !errors.Is(err, ErrConflict) || gitRevParse(t, dir, "HEAD") != extHead {
 				t.Fatalf("err = %v; want ErrConflict with HEAD at the outside commit", err)
 			}
@@ -333,7 +333,7 @@ func winWriters(t *testing.T, setup func(t *testing.T) string, merge MergeFunc, 
 		return err
 	})
 	run("write", func(w *Writer) error {
-		_, err := w.Put(ctx, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})
+		_, err := w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}))
 		return err
 	})
 }
@@ -506,7 +506,7 @@ func TestDirty_GitAttributesNormalisedFileIsClean(t *testing.T) {
 		t.Parallel()
 		dir, crlf := winCRLFRepo(t)
 		head := gitRevParse(t, dir, "HEAD")
-		if _, err := newTestWriter(dir, dir).Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: crlf}); err != nil || gitRevParse(t, dir, "HEAD") != head {
+		if _, err := newTestWriter(dir, dir).Put(context.Background(), onDisk(dir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: crlf})); err != nil || gitRevParse(t, dir, "HEAD") != head {
 			t.Fatalf("Write = %v; want a no-op with HEAD unmoved", err)
 		}
 	})
@@ -566,7 +566,7 @@ func TestDirty_SymlinkTargetInRepo(t *testing.T) {
 			symWrite(t, target, symBody(tn, "critical"))
 		}
 		head := gitRevParse(t, repo, "HEAD")
-		_, err := newTestWriter(conf, repo).Put(context.Background(), PutRequest{TenantID: tn, Author: "alice@example.com", Body: symBody(tn, "disabled")})
+		_, err := newTestWriter(conf, repo).Put(context.Background(), onDisk(conf, PutRequest{TenantID: tn, Author: "alice@example.com", Body: symBody(tn, "disabled")}))
 		if !dirtyTarget {
 			if err != nil {
 				t.Fatalf("clean link: Write = %v", err)
@@ -595,7 +595,7 @@ func TestDirty_SymlinkTargetOutsideRepoIsTrusted(t *testing.T) {
 	gitT(t, repo, "add", "-A")
 	gitT(t, repo, "commit", "-q", "-m", "seed")
 	symWrite(t, outside, symBody(tn, "critical"))
-	if _, err := newTestWriter(conf, repo).Put(context.Background(), PutRequest{TenantID: tn, Author: "alice@example.com", Body: symBody(tn, "disabled")}); err != nil {
+	if _, err := newTestWriter(conf, repo).Put(context.Background(), onDisk(conf, PutRequest{TenantID: tn, Author: "alice@example.com", Body: symBody(tn, "disabled")})); err != nil {
 		t.Fatalf("Write = %v; want accepted (target outside the repository is trusted)", err)
 	}
 }

@@ -79,9 +79,9 @@ func CheckAPIManaged(tenantID string, existing []byte) error {
 //     before step 3, so the X-DA-Base-Hash precondition never answers about
 //     a file tenant-api does not show (CONFLICT versus TENANT_GIT_MANAGED
 //     would confirm a guessed hash of a shared file);
-//  3. afterResolve, the caller's own step on that file (the X-DA-Base-Hash
-//     precondition and the TreeCheck, afterResolveStep, for a write and
-//     its preview alike; PR mode's authorization on the fresh base);
+//  3. afterResolve, the caller's own step on that file: the TreeCheck, then the
+//     X-DA-Base-Hash precondition (afterResolveStep), for a write of either
+//     mode and its preview alike; nil for a masked preview;
 //  4. validate the body against the tree (validateReplacing): errs is its
 //     blocking set, returned unwrapped so the dry-run can list it.
 //
@@ -130,10 +130,12 @@ func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlConten
 // it. With neither, res is what the write would commit.
 //
 // ctx carries what the write's would: the #2405 bit and the caller's
-// TenantNames; baseHash and check are what the write's PutRequest would
-// carry as BaseHash and Check ("" asks for no precondition, nil for no check). The write is
-// judged again, under the lock, on the tree it lands on.
-func (w *Writer) PreviewPut(ctx context.Context, tenantID, yamlContent, baseHash string, check TreeCheck) (res PutResolution, errs []string, err error) {
+// TenantNames; req is the write's (Author aside). masked is for a caller who
+// may not write the tenant and is only shown the change: neither BaseHash nor
+// Check is judged. The write is judged again, under the lock, on the tree it
+// lands on.
+func (w *Writer) PreviewPut(ctx context.Context, req PutRequest, masked bool) (res PutResolution, errs []string, err error) {
+	tenantID, yamlContent := req.TenantID, req.Body
 	if err := guardTenantID(tenantID); err != nil {
 		return res, nil, err
 	}
@@ -173,8 +175,12 @@ func (w *Writer) PreviewPut(ctx context.Context, tenantID, yamlContent, baseHash
 		}
 		return nil
 	}
-	// The write's step 3 (afterResolveStep): the base-hash precondition,
-	// then check, on the serving tree (no lock: a preview, so the verdict a
+	// The write's step 3 (afterResolveStep): check, then the
+	// base-hash precondition, on the serving tree (no lock: a preview, so the verdict a
 	// write would get now).
-	return w.resolvePut(ctx, w.configDir, tenantID, yamlContent, w.scanTreeForRead, dirty, w.afterResolveStep(tenantID, baseHash, check))
+	var afterResolve func([]byte, bool) error
+	if !masked {
+		afterResolve = afterResolveStep(w.configDir, tenantID, req.BaseHash, req.Check)
+	}
+	return w.resolvePut(ctx, w.configDir, tenantID, yamlContent, w.scanTreeForRead, dirty, afterResolve)
 }

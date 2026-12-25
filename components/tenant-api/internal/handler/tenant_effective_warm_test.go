@@ -160,7 +160,7 @@ func TestGetTenantEffective_SeesThePutBeforeIt(t *testing.T) {
 	testutil.InitGitRepo(t, dir)
 	ageConfDir(t, dir)
 	d := &Deps{ConfigDir: dir, Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}
-	get, put := GetTenantEffective(d), PutTenant(d)
+	get, put := GetTenantEffective(d), afterGET(PutTenant, d)
 	value := func() string {
 		t.Helper()
 		code, body := effectiveGET(get, "t1")

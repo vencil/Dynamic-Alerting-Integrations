@@ -871,7 +871,7 @@ v2.4.0 引入 tenant-api，作為 da-portal 的管理平面後端。設計遵循
 
 tenant-api 不使用任何資料庫。每次租戶設定的寫入都修改 `conf.d/` 下的 YAML 檔案，並以操作者的 email 作為 git commit author 提交：直接模式 commit 在自己的工作目錄，PR 模式開一個待審的 PR。這確保：(1) Git repo 維持單一事實來源，沒有 Git↔DB 同步問題；(2) 任一時間點的配置狀態都可透過 `git log` 完整重建；(3) 變更稽核自然整合進 GitOps 工作流。
 
-直接模式下，寫入期間若有別的行程在同一個工作目錄 commit，回 HTTP 409、不寫入。要防止蓋掉別人在讀取之後的修改，單一租戶的寫入要帶 `X-DA-Base-Hash`（讀取時拿到的檔案雜湊）；批量端點不收這個 header，帶了回 400。PR 模式不支援它，只擋「租戶已有待審 PR 時再開一個」（批量寫入也擋，整批拒絕）。PR 合併後讀取可能仍是舊值，拿舊值送出整份檔案會提議撤銷剛合併的修改，審核時要看 diff。群組、saved view 等執行期狀態不寫回 Git，見 [ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)。
+直接模式下，寫入期間若有別的行程在同一個工作目錄 commit，回 HTTP 409、不寫入。兩種模式下，整檔取代既有的租戶檔都必須帶 `X-DA-Base-Hash`（讀取時拿到的檔案雜湊），沒帶或檔案在讀取之後被改過就回 409，不會蓋掉別人的修改；新增租戶不帶，批量端點不收這個 header，帶了回 400。PR 模式比對的是遠端最新的 base，另外也擋「租戶已有待審 PR 時再開一個」（批量寫入也擋，整批拒絕）。群組、saved view 等執行期狀態不寫回 Git，見 [ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)。
 
 **RBAC 熱重載：**
 

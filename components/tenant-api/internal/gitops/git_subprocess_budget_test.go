@@ -80,11 +80,11 @@ func TestGitSubprocessBudget(t *testing.T) {
 	// TreeCheck, which reads no git); a check that passes stands in for it.
 	pass := func(string) error { return nil }
 	count("Put/create", func() error {
-		_, err := w.Put(ctx, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical"), Check: pass})
+		_, err := w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical"), Check: pass}))
 		return err
 	})
 	count("Put/update", func() error {
-		_, err := w.Put(ctx, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "warning"), Check: pass})
+		_, err := w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "warning"), Check: pass}))
 		return err
 	})
 	count("WriteBatch/3 tenants", func() error {

@@ -84,7 +84,7 @@ func TestValidateTenant_PRMode_VerdictMatchesWritePR(t *testing.T) {
 			d := &Deps{Writer: wr, ConfigDir: dir, WriteMode: WriteModePRGitHub,
 				PRClient: &mockPlatformClient{}, PRTracker: &mockPlatformTracker{}}
 			rec := httptest.NewRecorder()
-			ValidateTenant(d).ServeHTTP(rec, testutil.ChiRequest("POST",
+			afterGET(ValidateTenant, d).ServeHTTP(rec, testutil.ChiRequest("POST",
 				"/api/v1/tenants/"+tid+"/validate", "id", tid, bytes.NewBufferString(c.body)))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("validate status = %d, body: %s", rec.Code, rec.Body.String())
@@ -94,7 +94,7 @@ func TestValidateTenant_PRMode_VerdictMatchesWritePR(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, werr := wr.PutPR(context.Background(), gitops.PutRequest{TenantID: tid, Author: "op@example.com", Body: c.body})
+			_, werr := wr.PutPR(context.Background(), gitops.PutRequest{TenantID: tid, Author: "op@example.com", Body: c.body, BaseHash: currentHash(d, tid)})
 			if vresp.Valid != (werr == nil) {
 				t.Fatalf("PR-mode dry-run and PutPR disagree: validate.valid=%v warnings=%q, PutPR err=%v",
 					vresp.Valid, vresp.Warnings, werr)

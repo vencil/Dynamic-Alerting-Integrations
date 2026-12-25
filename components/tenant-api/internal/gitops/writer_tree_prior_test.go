@@ -120,7 +120,7 @@ func TestTreePrior_SameStatRewriteAfterWriteIsSeen(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	host := filepath.Join(dir, "ss-host.yaml")
 	body := "tenants:\n  ss-host:\n    _silent_mode: \"warning\"\n"
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "ss-host", Author: "op@example.com", Body: body}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "ss-host", Author: "op@example.com", Body: body})); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	future := time.Now().Add(time.Hour)

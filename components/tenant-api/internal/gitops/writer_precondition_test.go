@@ -40,7 +40,7 @@ func TestPutBaseHash_CurrentBaseWrites(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	path, hash := seedTenant(t, w, dir, "db-a")
 
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: hash, RequireBase: true}); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: hash}); err != nil {
 		t.Fatalf("write with the current base hash: %v", err)
 	}
 	got, err := os.ReadFile(path)
@@ -59,7 +59,7 @@ func TestPutBaseHash_StaleBaseRejectsAndLeavesFileAlone(t *testing.T) {
 	path, stale := seedTenant(t, w, dir, "db-a")
 
 	// Somebody else's write lands first; `stale` now describes nothing.
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "other@example.com", Body: "tenants:\n  db-a:\n    mysql_threads_running: \"90\"\n"}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "db-a", Author: "other@example.com", Body: "tenants:\n  db-a:\n    mysql_threads_running: \"90\"\n"})); err != nil {
 		t.Fatalf("competing write: %v", err)
 	}
 	before, err := os.ReadFile(path)
@@ -67,7 +67,7 @@ func TestPutBaseHash_StaleBaseRejectsAndLeavesFileAlone(t *testing.T) {
 		t.Fatalf("read after competing write: %v", err)
 	}
 
-	_, err = w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: stale, RequireBase: true})
+	_, err = w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: stale})
 
 	if !errors.Is(err, ErrPrecondition) {
 		t.Fatalf("stale base: err = %v, want ErrPrecondition", err)
@@ -94,15 +94,15 @@ func TestPutBaseHash_StaleBaseRejectsAndLeavesFileAlone(t *testing.T) {
 	}
 }
 
-// An empty base hash is a caller bug, not "no precondition": Put with RequireBase
-// exists to enforce one, so it must never fall back to an unconditional write.
+// No base hash says the caller saw no file: over one that exists it is refused,
+// never an unconditional overwrite.
 func TestPutBaseHash_EmptyBaseIsRejected(t *testing.T) {
 	t.Parallel()
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 	path, _ := seedTenant(t, w, dir, "db-a")
 
-	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: "", RequireBase: true})
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: ""})
 	if !errors.Is(err, ErrPrecondition) {
 		t.Fatalf("empty base hash: err = %v, want ErrPrecondition", err)
 	}
@@ -115,23 +115,82 @@ func TestPutBaseHash_EmptyBaseIsRejected(t *testing.T) {
 	}
 }
 
-// PR mode has no base-hash precondition: a PutPR request asking for one is
-// refused before anything runs, never written without it.
-func TestPutPR_RefusesABaseHash(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir() // no repository: the refusal comes before any git
-	w := newTestWriter(dir, dir)
-	for name, req := range map[string]PutRequest{
-		"BaseHash":    {TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: "0123456789abcdef"},
-		"RequireBase": {TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, RequireBase: true},
-	} {
-		if res, err := w.PutPR(context.Background(), req); !errors.Is(err, errPRBaseHash) || res != nil {
-			t.Errorf("%s: res %v, err = %v, want errPRBaseHash", name, res, err)
+// #5106: PR mode judges the hash on the branch point, the remote base as
+// fetched for this write: values read before a merge are not written over it.
+func TestPutPR_JudgesTheBaseHashOnTheFreshBase(t *testing.T) {
+	f := newBaseSyncFixture(t)
+	read := cfg.ComputeSourceHash([]byte(f.read(t, "db-a.yaml")))
+	put := func(id, hash string) error {
+		_, err := f.w.PutPR(context.Background(), PutRequest{TenantID: id, Author: "op@example.com", BaseHash: hash,
+			Body: "tenants:\n  " + id + ":\n    mysql_threads_running: \"75\"\n"})
+		return err
+	}
+	if err := put("db-a", read); err != nil {
+		t.Fatalf("the current hash: %v", err)
+	}
+	writeFileInDir(t, f.author, "db-a.yaml", mergedTenantYAML)
+	f.merge(t)
+	merged := cfg.ComputeSourceHash([]byte(mergedTenantYAML))
+	for name, hash := range map[string]string{"stale": read, "none": ""} {
+		var pre *PreconditionError
+		if err := put("db-a", hash); !errors.As(err, &pre) || pre.Current != merged {
+			t.Errorf("%s: err = %v, want *PreconditionError with the merged hash", name, err)
 		}
 	}
-	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
-		t.Errorf("dir holds %d entries (err %v), want nothing written", len(entries), err)
+	if err := put("db-a", merged); err != nil {
+		t.Errorf("the merged hash: %v", err)
 	}
+	if err := put("db-new", ""); err != nil {
+		t.Errorf("a new tenant without a hash: %v", err)
+	}
+	if err := put("db-new2", read); !errors.Is(err, ErrPrecondition) {
+		t.Errorf("a hash for a file that is not there: %v, want ErrPrecondition", err)
+	}
+}
+
+// The hash GET shows is over the file as checked out; the branch point is
+// checked out under the same attributes.
+func TestPutPR_BaseHashUnderEOLAttributes(t *testing.T) {
+	f := newBaseSyncFixture(t)
+	writeFileInDir(t, f.author, ".gitattributes", "*.yaml text eol=crlf\n")
+	writeFileInDir(t, f.author, "db-a.yaml", mergedTenantYAML)
+	f.atRemoteAfter(t, f.merge(t))
+	served := f.read(t, "db-a.yaml")
+	if served == mergedTenantYAML {
+		t.Fatal("db-a.yaml has no CRLF: this test proves nothing")
+	}
+	if _, err := f.w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com",
+		Body: preconditionUpdate, BaseHash: cfg.ComputeSourceHash([]byte(served))}); err != nil {
+		t.Errorf("the hash of the served file: %v", err)
+	}
+}
+
+// The same when a merge changes the attributes alone, in both directions: the
+// served file is written again though its blob did not change.
+func TestPutPR_BaseHashAfterAnAttributesOnlyMerge(t *testing.T) {
+	f := newBaseSyncFixture(t)
+	plain := f.read(t, "db-a.yaml")
+	put := func(step string) {
+		t.Helper()
+		if _, err := f.w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com",
+			Body: preconditionUpdate, BaseHash: cfg.ComputeSourceHash([]byte(f.read(t, "db-a.yaml")))}); err != nil {
+			t.Errorf("%s: the hash of the served file: %v", step, err)
+		}
+	}
+	writeFileInDir(t, f.author, ".gitattributes", "*.yaml text eol=crlf\n")
+	f.atRemoteAfter(t, f.merge(t))
+	if f.read(t, "db-a.yaml") == plain {
+		t.Error("the served file kept its line endings")
+	}
+	put("eol=crlf added")
+	if err := os.Remove(filepath.Join(f.author, ".gitattributes")); err != nil {
+		t.Fatal(err)
+	}
+	f.atRemoteAfter(t, f.merge(t))
+	if f.read(t, "db-a.yaml") != plain {
+		t.Error("the served file kept its CRLF")
+	}
+	put("removed again")
 }
 
 // A base hash quoted for a tenant file that is not there is just as stale as an
@@ -141,7 +200,7 @@ func TestPutBaseHash_MissingFileReportsEmptyCurrent(t *testing.T) {
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 
-	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: "0123456789abcdef", RequireBase: true})
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: "0123456789abcdef"})
 
 	var pre *PreconditionError
 	if !errors.As(err, &pre) {

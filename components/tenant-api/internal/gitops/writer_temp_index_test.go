@@ -76,7 +76,7 @@ func TestDirectWrite_CommitsOnlyItsOwnPath(t *testing.T) {
 	body := oobBody(oobWritten, "70")
 	for name, run := range map[string]func(*Writer) error{
 		"Put": func(w *Writer) error {
-			_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
+			_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}))
 			return err
 		},
 		"WriteBatch": func(w *Writer) error {
@@ -200,7 +200,7 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 			dir := oobRepo(t)
 			w := newTestWriter(dir, dir)
 			tc.setup(t, dir, w)
-			_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
+			_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}))
 			tc.check(t, err)
 			assertOOBStillStaged(t, dir)
 			got, rerr := os.ReadFile(filepath.Join(dir, oobWritten+".yaml"))
@@ -302,7 +302,7 @@ func TestPruneCommitIndexes_RemovesOnlyLeftoverTempIndexes(t *testing.T) {
 			}
 		}
 	}
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: oobBody(oobWritten, "70")}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: oobBody(oobWritten, "70")})); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	if len(made) != 1 {
@@ -360,7 +360,7 @@ func TestWriter_RefusesToWriteWithoutAValidator(t *testing.T) {
 	merge := func([]byte) (string, error) { return body, nil }
 	for name, run := range map[string]func(*Writer) error{
 		"Put": func(w *Writer) error {
-			_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
+			_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}))
 			return err
 		},
 		"WriteBatch": func(w *Writer) error {
@@ -368,7 +368,7 @@ func TestWriter_RefusesToWriteWithoutAValidator(t *testing.T) {
 			return err
 		},
 		"PutPR": func(w *Writer) error {
-			_, err := w.PutPR(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
+			_, err := w.PutPR(context.Background(), onRemote(w.configDir, PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}))
 			return err
 		},
 		"WritePRBatch": func(w *Writer) error {
@@ -419,7 +419,7 @@ func TestDirectWrite_IgnoredNewPathIsRefused(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	head := gitRevParse(t, dir, "HEAD")
 	const fresh = "tn-oob-fresh"
-	_, err := w.Put(context.Background(), PutRequest{TenantID: fresh, Author: "alice@example.com", Body: oobBody(fresh, "70")})
+	_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: fresh, Author: "alice@example.com", Body: oobBody(fresh, "70")}))
 	if err == nil || !strings.Contains(err.Error(), "ignored by .gitignore") {
 		t.Fatalf("new ignored file: err = %v, want the refusal", err)
 	}
@@ -430,7 +430,7 @@ func TestDirectWrite_IgnoredNewPathIsRefused(t *testing.T) {
 		t.Errorf("the refused file is in the serving tree (lstat err = %v)", serr)
 	}
 	body := oobBody(oobWritten, "70")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})); err != nil {
 		t.Fatalf("tracked file under the same rule: %v", err)
 	}
 	if got := gitT(t, dir, "show", "HEAD:"+oobWritten+".yaml"); got != body {

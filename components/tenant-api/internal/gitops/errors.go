@@ -36,6 +36,9 @@ func (e *PreconditionError) Error() string {
 		ErrPrecondition.Error(), e.TenantID, e.Expected, current)
 }
 
+// NoHashSent reports that the write named no base for a file that exists.
+func (e *PreconditionError) NoHashSent() bool { return e.Expected == "" }
+
 // Unwrap makes errors.Is(err, ErrPrecondition) hold for the typed error.
 func (e *PreconditionError) Unwrap() error { return ErrPrecondition }
 

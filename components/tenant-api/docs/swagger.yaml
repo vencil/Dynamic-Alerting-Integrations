@@ -1515,9 +1515,10 @@ definitions:
       source_hash:
         description: |-
           SourceHash is SHA-256[:16] of the raw tenant file. Clients send it
-          back in the X-DA-Base-Hash header of PUT /tenants/{id} (optional) and
-          PUT .../custom-alerts (required) for optimistic concurrency (ADR-105
-          §3, #4800): the write 409s if the file changed underneath them.
+          back in the X-DA-Base-Hash header of PUT /tenants/{id} and PUT
+          .../custom-alerts for optimistic concurrency (ADR-105 §3, #4800):
+          a write over an existing file needs it, and 409s if the file changed
+          underneath them.
         type: string
       validation_notices:
         items:
@@ -3115,10 +3116,13 @@ paths:
         name: id
         required: true
         type: string
-      - description: 'Optimistic concurrency: the source_hash GET /tenants/{id} returned
-          for the file this body was derived from. 409 if the file changed since.
-          16 lowercase hex chars; a malformed value is a 400, never ignored. Direct
-          write-back mode only (501 in PR mode).'
+      - description: 'Required when the tenant already has a file; leave it out for
+          a new tenant. Optimistic concurrency: the source_hash GET /tenants/{id}
+          returned for the file this body was derived from. 409 CONFLICT if the file
+          changed since, or exists and none was sent: GET it again, redo the change
+          on it, send the new hash. In PR write-back mode it is compared with the
+          file on the latest base branch. 16 lowercase hex chars; a malformed value
+          is a 400, never ignored.'
         in: header
         name: X-DA-Base-Hash
         type: string
@@ -3187,19 +3191,21 @@ paths:
             mode) is not API-shaped; tenant_id and git_managed_reason (not_tenant_document,
             several_documents, yaml_indirection, tenant_count, id_mismatch) in the
             envelope, naming no other tenant; judged before the base hash; nothing
-            written. Or base hash mismatch (current_source_hash only when the current
-            file is API-shaped: the hash GET /tenants/{id} shows), pending PR, ambiguous
-            tenant file, the tenant is also declared by another conf.d file (code
-            TENANT_DECLARED_ELSEWHERE, a fixed text; nothing written), the tenant''s
-            conf.d file is not a regular file (code TENANT_CONFIG_NOT_LOADABLE, config_error
-            not_regular_file; nothing written), or code TENANT_TREE_UNREADABLE when
-            conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory
-            in its path) other than the file this write replaces (#2939, ADR-203 §4:
-            the tree after the write is judged; repair it in git; nothing written;
-            unreadable_count always, the entries'' names and reasons in the text and
-            in unreadable only for a caller with write permission on all tenants).
-            The tenant''s own file being unreadable in any other way (a failed read,
-            a FIFO) is TENANT_CONFIG_NOT_LOADABLE (config_error unreadable or not_regular_file)
+            written. Or X-DA-Base-Hash does not match the file, or was not sent and
+            a file exists (code CONFLICT; judged on the latest base branch in PR write-back
+            mode; current_source_hash only when the current file is API-shaped: the
+            hash GET /tenants/{id} shows), pending PR, ambiguous tenant file, the
+            tenant is also declared by another conf.d file (code TENANT_DECLARED_ELSEWHERE,
+            a fixed text; nothing written), the tenant''s conf.d file is not a regular
+            file (code TENANT_CONFIG_NOT_LOADABLE, config_error not_regular_file;
+            nothing written), or code TENANT_TREE_UNREADABLE when conf.d holds an
+            unresolvable symlink (dangling, looping, or with a non-directory in its
+            path) other than the file this write replaces (#2939, ADR-203 §4: the
+            tree after the write is judged; repair it in git; nothing written; unreadable_count
+            always, the entries'' names and reasons in the text and in unreadable
+            only for a caller with write permission on all tenants). The tenant''s
+            own file being unreadable in any other way (a failed read, a FIFO) is
+            TENANT_CONFIG_NOT_LOADABLE (config_error unreadable or not_regular_file)
             for every caller: it is never replaced. A tenant file that is itself an
             unresolvable symlink (dangling, looping, or with a non-directory in its
             path) does not count: the write replaces it; or code TENANT_FILE_DIRTY
@@ -3259,10 +3265,6 @@ paths:
             tenant file; it is fixed on the server or its volume (or by resetting
             the copy from git), not by a write; wins over TENANT_TREE_UNREADABLE;
             nothing written; entry names disclosed as for TENANT_TREE_UNREADABLE'
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "501":
-          description: Not Implemented
           schema:
             $ref: '#/definitions/ErrorResponse'
         "503":
@@ -3470,8 +3472,8 @@ paths:
         also declares, validation. In PR write mode the current file is this server's copy, which may lag the base branch
         PUT judges on.
         The request is read as PUT reads it (#4768): the body is the tenant YAML, whatever the Content-Type (there is no JSON
-        envelope), and X-DA-Base-Hash is judged as PUT judges it — a stale one is PUT's 409 CONFLICT with current_source_hash, two
-        lines or a malformed value PUT's 400, any value in PR write mode PUT's 501. A caller shown the masked preview who sends
+        envelope), and X-DA-Base-Hash is judged as PUT judges it — a stale one, or none where the tenant's file exists, is PUT's
+        409 CONFLICT with current_source_hash, two lines or a malformed value PUT's 400. A caller shown the masked preview who sends
         X-DA-Base-Hash gets PUT's 403: its source_hash is withheld (#1560), so a hash it sends is not judged.
         A caller who may read the tenant but not write it gets, instead of PUT's 403, the diff of the masked forms of
         both sides (re-encoded, without comments, every receiver credential replaced by "<masked: write permission required>"),
@@ -3483,9 +3485,10 @@ paths:
         name: id
         required: true
         type: string
-      - description: 'The precondition PUT would judge (#4768): a stale one is PUT''s
-          409 CONFLICT; 400 when malformed or given on two lines; 501 in PR mode;
-          403 for a caller shown the masked preview'
+      - description: 'The precondition PUT would judge (#4768): a stale one, or none
+          where the tenant''s file exists, is PUT''s 409 CONFLICT; 400 when malformed
+          or given on two lines; 403 for a caller shown the masked preview, who sends
+          none'
         in: header
         name: X-DA-Base-Hash
         type: string
@@ -3516,16 +3519,17 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "409":
           description: 'Conflict: the PUT this previews would be refused — code CONFLICT
-            with current_source_hash when X-DA-Base-Hash is stale (#4768); code TENANT_GIT_MANAGED
-            when the tenant is git-managed (#3064; as PUT''s 409, for every caller),
-            ambiguous tenant file (TENANT_FILE_AMBIGUOUS), TENANT_DECLARED_ELSEWHERE,
-            or code TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink
-            (dangling, looping, or with a non-directory in its path) other than the
-            file this write replaces (#2939, ADR-203 §4: the tree after the write
-            is judged; repair it in git; nothing written; unreadable_count always,
-            the entries'' names and reasons in the text and in unreadable only for
-            a caller with write permission on all tenants). The tenant''s own file
-            being unreadable in any other way (a failed read, a FIFO) is TENANT_CONFIG_NOT_LOADABLE
+            with current_source_hash when X-DA-Base-Hash is stale, or absent where
+            the tenant''s file exists (#4768, #5106); code TENANT_GIT_MANAGED when
+            the tenant is git-managed (#3064; as PUT''s 409, for every caller), ambiguous
+            tenant file (TENANT_FILE_AMBIGUOUS), TENANT_DECLARED_ELSEWHERE, or code
+            TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink (dangling,
+            looping, or with a non-directory in its path) other than the file this
+            write replaces (#2939, ADR-203 §4: the tree after the write is judged;
+            repair it in git; nothing written; unreadable_count always, the entries''
+            names and reasons in the text and in unreadable only for a caller with
+            write permission on all tenants). The tenant''s own file being unreadable
+            in any other way (a failed read, a FIFO) is TENANT_CONFIG_NOT_LOADABLE
             (config_error unreadable or not_regular_file) for every caller: it is
             never replaced; or code TENANT_FILE_DIRTY (#1535, direct mode) when the
             tenant''s conf.d file, or an entry at the conf.d root whose name starts
@@ -3557,10 +3561,6 @@ paths:
             not by a write; wins over TENANT_TREE_UNREADABLE; nothing written; entry
             names disclosed as for TENANT_TREE_UNREADABLE (the 500 the PUT this previews
             would get)'
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "501":
-          description: X-DA-Base-Hash in PR write-back mode (#4768), as PUT
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Preview config diff
@@ -3952,17 +3952,19 @@ paths:
         This route needs read permission only, but the verdict is the write's: a caller who may read the tenant and not write
         it gets valid: false with the write gate's text, as its PUT is refused (#3062; before, such a caller got a verdict on
         the body alone). POST /api/v1/tenants/{id}/diff shows that caller a masked preview instead.
-        The request is read as PUT reads it (#4768): X-DA-Base-Hash is judged as PUT judges it — a stale one is valid: false with
-        PUT's 409 text and code: CONFLICT; two lines or a malformed value is PUT's 400, any value in PR write mode PUT's 501.
+        The request is read as PUT reads it (#4768): X-DA-Base-Hash is judged as PUT judges it — a stale one, or none where
+        the tenant's file exists, is valid: false with PUT's 409 text and code: CONFLICT; two lines or a malformed value is PUT's 400.
+        In PR write mode it is one of the steps not run here.
       parameters:
       - description: Tenant ID
         in: path
         name: id
         required: true
         type: string
-      - description: 'The precondition PUT would judge (#4768): a stale one is valid:
-          false with code CONFLICT; 400 when malformed or given on two lines; 501
-          in PR mode'
+      - description: 'The precondition PUT would judge (#4768): a stale one, or none
+          where the tenant''s file exists, is valid: false with code CONFLICT; 400
+          when malformed or given on two lines. Not judged in PR mode (not_judged:
+          pr_mode)'
         in: header
         name: X-DA-Base-Hash
         type: string
@@ -3984,10 +3986,6 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "413":
           description: Request Entity Too Large
-          schema:
-            $ref: '#/definitions/ErrorResponse'
-        "501":
-          description: X-DA-Base-Hash in PR write-back mode (#4768), as PUT
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Validate tenant config

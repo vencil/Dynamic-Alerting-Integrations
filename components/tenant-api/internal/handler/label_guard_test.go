@@ -26,6 +26,7 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 	"github.com/vencil/tenant-api/internal/testutil"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 const (
@@ -131,10 +132,20 @@ func lgIdentity(req *http.Request, group string) {
 
 func lgPut(t *testing.T, d *Deps, group, tenantID, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return lgPutOver(t, d, group, tenantID, "", body)
+}
+
+// lgPutOver is lgPut quoting the hash of over; "" quotes the file as it is
+// when the request is sent.
+func lgPutOver(t *testing.T, d *Deps, group, tenantID, over, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+tenantID, "id", tenantID, bytes.NewBufferString(body))
 	lgIdentity(req, group)
+	if over != "" {
+		req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(over)))
+	}
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(afterGET(PutTenant, d).ServeHTTP, d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	return w
 }
 
@@ -510,7 +521,7 @@ func lgLandFirst(t *testing.T, d *Deps, tenantID, body string) {
 	t.Helper()
 	d.hooks.afterWriteGates = func() {
 		d.hooks.afterWriteGates = nil
-		if _, err := d.Writer.Put(context.Background(), gitops.PutRequest{TenantID: tenantID, Author: "platform@example.com", Body: body}); err != nil {
+		if _, err := d.Writer.Put(context.Background(), gitops.PutRequest{TenantID: tenantID, Author: "platform@example.com", Body: body, BaseHash: currentHash(d, tenantID)}); err != nil {
 			t.Errorf("the write landing first failed: %v", err)
 		}
 	}
@@ -518,7 +529,9 @@ func lgLandFirst(t *testing.T, d *Deps, tenantID, body string) {
 
 // A writer's body keeps tenant-alpha's labels as its gates read them; a
 // platform administrator's relabel lands first. Under the lock the body
-// changes the labels, so it is refused and the relabel stands.
+// changes the labels, so it is refused and the relabel stands. A platform
+// administrator, who may change them, gets the 409 of X-DA-Base-Hash instead
+// when the PUT quotes the file its gates read.
 // adr-check: ADR-305/9.6f
 func TestLabelGuardPutDirectRelabelLandsFirst(t *testing.T) {
 	t.Parallel()
@@ -533,12 +546,24 @@ func TestLabelGuardPutDirectRelabelLandsFirst(t *testing.T) {
 			t.Errorf("tenant file = %q; want the relabel that landed first", got)
 		}
 	})
+	t.Run("the file its gates read", func(t *testing.T) {
+		t.Parallel()
+		d := lgDirectDeps(t)
+		lgLandFirst(t, d, lgTenant, staging)
+		w := lgPut(t, d, lgPlatform, lgTenant, lgTenantYAML(lgProdFinance, "90"))
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), string(errcode.Conflict)) {
+			t.Errorf("status %d, body %s; want 409 %s", w.Code, w.Body.String(), errcode.Conflict)
+		}
+		if got := lgReadFile(t, d.ConfigDir, lgTenant+".yaml"); got != staging {
+			t.Errorf("tenant file = %q; want the relabel that landed first", got)
+		}
+	})
 	t.Run("platform admin", func(t *testing.T) {
 		t.Parallel()
 		d := lgDirectDeps(t)
 		lgLandFirst(t, d, lgTenant, staging)
 		body := lgTenantYAML(lgProdFinance, "90")
-		w := lgPut(t, d, lgPlatform, lgTenant, body)
+		w := lgPutOver(t, d, lgPlatform, lgTenant, staging, body)
 		if w.Code != http.StatusOK || lgReadFile(t, d.ConfigDir, lgTenant+".yaml") != body {
 			t.Fatalf("status %d, body %s; want 200 and the body written", w.Code, w.Body.String())
 		}

@@ -230,7 +230,7 @@ da-tools validate-config --config-dir ./conf.d/
 
 > 👤 **適用：** Platform Engineer
 
-**症狀**：PR 模式下 PR 已合併，頁面與讀取 API 仍是舊值，平台告警 `TenantApiBaseSyncStale` 觸發（約 20 分鐘同步不到）。寫入各自先抓遠端的 base，多數原因下照常；連不上遠端，或 git 設定指名了 driver（見下）時，寫入也會被拒。
+**症狀**：PR 模式下 PR 已合併，頁面與讀取 API 仍是舊值，平台告警 `TenantApiBaseSyncStale` 觸發（約 20 分鐘同步不到）。寫入各自先抓遠端的 base，多數原因下照常，但同步停住後遠端改過的租戶，整檔 `PUT` 會一直回 409 `CONFLICT`，重新整理也沒用，要等同步恢復；連不上遠端，或 git 設定指名了 driver（見下）時，寫入也會被拒。
 
 **查法**：tenant-api 的 log 找 `not brought up to the remote base`，看後面的 `error`：
 

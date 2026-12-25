@@ -27,7 +27,7 @@ func TestTenantWrite_BlockedTreeScanFailsClosedAndRecovers(t *testing.T) {
 	put := PutRequest{TenantID: "stuck-t", Author: "op@example.com", Body: tenantBody("stuck-t")}
 
 	start := time.Now()
-	_, err := w.Put(context.Background(), put)
+	_, err := w.Put(context.Background(), onDisk(w.configDir, put))
 	if !errors.Is(err, ErrTenantTreeScan) || !errors.Is(err, errTreeScanTimeout) {
 		t.Fatalf("first write err = %v, want ErrTenantTreeScan wrapping the timeout", err)
 	}
@@ -44,7 +44,7 @@ func TestTenantWrite_BlockedTreeScanFailsClosedAndRecovers(t *testing.T) {
 	w.treeScanTimeout = time.Hour
 	second := make(chan error, 1)
 	go func() {
-		_, err := w.Put(context.Background(), put)
+		_, err := w.Put(context.Background(), onDisk(w.configDir, put))
 		second <- err
 	}()
 	select {
@@ -65,7 +65,7 @@ func TestTenantWrite_BlockedTreeScanFailsClosedAndRecovers(t *testing.T) {
 	release()
 	waitDrained(t, &w.stuckTreeScans)
 	put.Body = "tenants:\n  stuck-t:\n    _silent_mode: \"critical\"\n"
-	if _, err := w.Put(context.Background(), put); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, put)); err != nil {
 		t.Fatalf("write after the walk recovered: %v", err)
 	}
 }

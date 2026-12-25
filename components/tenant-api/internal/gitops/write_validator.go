@@ -13,8 +13,7 @@ package gitops
 //
 // The paths (the list the #2903 test walks, writer_validator_test.go):
 //
-//   - Put (PUT /tenants/{id}, and PUT /tenants/{id}/custom-alerts with
-//     RequireBase)
+//   - Put (PUT /tenants/{id}, and PUT /tenants/{id}/custom-alerts)
 //   - WriteBatch (direct-mode tenant and group batches, sync and async)
 //   - PutPR (PR-mode PUT /tenants/{id})
 //   - WritePRBatch (PR-mode tenant and group batches)

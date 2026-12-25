@@ -10,13 +10,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
-	gh "github.com/vencil/tenant-api/internal/github"
-	"github.com/vencil/tenant-api/internal/platform"
+	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
@@ -88,7 +87,7 @@ func TestPutFamily_ReadsTheBodyAsPUT(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			a := askFamily(t, "writer", gmOwnFile, c.body, c.contentType, nil)
+			a := askFamily(t, "writer", gmOwnFile, c.body, c.contentType, []string{cfg.ComputeSourceHash([]byte(gmOwnFile))})
 			wantStatus := http.StatusOK
 			if !c.accepted {
 				wantStatus = http.StatusBadRequest
@@ -170,29 +169,53 @@ func TestPutFamily_MaskedDiffRefusesABaseHash(t *testing.T) {
 	}
 }
 
-// In PR write-back mode a base hash cannot be honoured (see planPut): the
-// three endpoints answer it with PUT's 501, nothing written.
-func TestPutFamily_BaseHashInPRModeIs501(t *testing.T) {
+// #5106: in PR write-back mode PUT judges the hash on the remote base it cuts
+// the branch from, and /diff on the copy GET serves. /validate judges the
+// body alone there.
+func TestPutFamily_BaseHashInPRMode(t *testing.T) {
 	t.Parallel()
-	for name, mk := range map[string]func(*Deps) http.HandlerFunc{
-		"PUT": asHandlerFunc(PutTenant), "/diff": asHandlerFunc(DiffTenant), "/validate": asHandlerFunc(ValidateTenant),
+	current := cfg.ComputeSourceHash([]byte(snapPlainYAML))
+	for _, c := range []struct {
+		name, hash string
+		status     int
+	}{
+		{"current", current, http.StatusOK},
+		{"stale", "0000000000000000", http.StatusConflict},
+		{"none", "", http.StatusConflict},
 	} {
-		t.Run(name, func(t *testing.T) {
-			configDir := testutil.ConfigDir(t, nil)
-			cleanupForgeMetricsRegistries(t)
-			ghClient, _ := gh.NewClient("token", "owner/repo", "main")
-			h := mk(&Deps{Writer: newTestWriter(configDir), WriteMode: WriteModePRGitHub,
-				PRClient: ghClient, PRTracker: platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)})
-			req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a", "id", "db-a", bytes.NewBufferString(baseHashUpdate))
-			req.Header.Set("X-Forwarded-Email", "op@example.com")
-			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(baseHashSeed)))
-			w := httptest.NewRecorder()
-			h(w, req)
-			if w.Code != http.StatusNotImplemented {
-				t.Fatalf("status = %d, want 501: %s", w.Code, w.Body.String())
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			ask := func(mk func(*Deps) *BodyRoute) *httptest.ResponseRecorder {
+				work, bare := snapshotRepo(t)
+				d := &Deps{Writer: gitopstest.NewWriter(work, work), ConfigDir: work, WriteMode: WriteModePRGitHub,
+					RBAC: unrestrictedRBAC(t), PRClient: &mockPlatformClient{}, PRTracker: &mockPlatformTracker{}}
+				req := testutil.ChiRequest("POST", "/api/v1/tenants/"+snapTenant, "id", snapTenant, bytes.NewBufferString(snapSilentYAML))
+				req.Header.Set("X-Forwarded-Email", "op@example.com")
+				req.Header.Set("X-Forwarded-Groups", unrestrictedGroup)
+				if c.hash != "" {
+					req.Header.Set(BaseHashHeader, c.hash)
+				}
+				w := httptest.NewRecorder()
+				wrapWithRBACMiddleware(mk(d).ServeHTTP, d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+				if w.Code == http.StatusConflict {
+					var m map[string]any
+					if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil || m["current_source_hash"] != current || m["code"] != string(errcode.Conflict) {
+						t.Errorf("409 body = %s, want CONFLICT with current_source_hash %s", w.Body.String(), current)
+					}
+					if out, err := exec.Command("git", "-C", bare, "branch", "--list", "tenant-api/*").Output(); err != nil || len(out) != 0 {
+						t.Errorf("a refused write left branches %q (%v)", out, err)
+					}
+				}
+				return w
 			}
-			if _, err := os.Stat(filepath.Join(configDir, "db-a.yaml")); !os.IsNotExist(err) {
-				t.Errorf("the refused request wrote the tenant file: stat err = %v", err)
+			if w := ask(PutTenant); w.Code != c.status {
+				t.Errorf("PUT = %d, want %d: %s", w.Code, c.status, w.Body.String())
+			}
+			if w := ask(DiffTenant); w.Code != c.status {
+				t.Errorf("/diff = %d, want %d: %s", w.Code, c.status, w.Body.String())
+			}
+			if w := ask(ValidateTenant); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"not_judged":"pr_mode"`) {
+				t.Errorf("/validate = %d %s, want 200, not judged", w.Code, w.Body.String())
 			}
 		})
 	}

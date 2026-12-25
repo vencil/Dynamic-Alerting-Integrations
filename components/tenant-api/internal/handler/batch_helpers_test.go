@@ -191,7 +191,7 @@ func putStale(t *testing.T, f *staleFixture, tenantID, body string) *httptest.Re
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(afterGET(PutTenant, f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	return w
 }
 
@@ -247,7 +247,7 @@ func putReceiverDoc(t *testing.T, body string, pr bool) (int, string, string) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, rb, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(afterGET(PutTenant, d).ServeHTTP, rb, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	var written strings.Builder
 	refs, err := exec.Command("git", "-C", dir, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes").Output()

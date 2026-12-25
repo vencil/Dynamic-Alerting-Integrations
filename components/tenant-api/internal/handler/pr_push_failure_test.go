@@ -99,7 +99,7 @@ func (f *prFixture) put(t *testing.T, body string) *httptest.ResponseRecorder {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	rec := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(rec, req)
+	wrapWithRBACMiddleware(afterGET(PutTenant, f.deps).ServeHTTP, f.deps.RBAC, rbac.PermWrite, PathID).ServeHTTP(rec, req)
 	return rec
 }
 

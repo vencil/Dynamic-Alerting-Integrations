@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/testutil"
 )
@@ -23,7 +24,7 @@ func validateAs(t *testing.T, d *Deps, tenant, body string) ValidateResponse {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(ValidateTenant(d).ServeHTTP, d.RBAC, rbac.PermRead, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(afterGET(ValidateTenant, d).ServeHTTP, d.RBAC, rbac.PermRead, PathID).ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
@@ -110,7 +111,7 @@ func TestJudgePreview_ACallerThatWentAway(t *testing.T) {
 	req := testutil.ChiRequest("POST", "/api/v1/tenants/t-a/validate", "id", "t-a",
 		bytes.NewBufferString(tAPut)).
 		WithContext(ctx)
-	res, errs, err := f.deps.Writer.PreviewPut(context.Background(), "t-a", tAPut, "", nil)
+	res, errs, err := f.deps.Writer.PreviewPut(context.Background(), gitops.PutRequest{TenantID: "t-a", Body: tAPut, BaseHash: currentHash(f.deps, "t-a")}, false)
 	if err != nil || len(errs) > 0 {
 		t.Fatalf("preview: %v %q", err, errs)
 	}

@@ -175,16 +175,16 @@ func TestWritePaths_RefuseGitManagedTenant(t *testing.T) {
 		refused, control int
 	}{
 		{"PUT", func(t *testing.T, f *orgEnfFixture, _ string) *httptest.ResponseRecorder {
-			return wServe(f, PutTenant(f.deps()).ServeHTTP, rbac.PermWrite, "PUT", ownBody, nil)
+			return wServe(f, afterGET(PutTenant, f.deps()).ServeHTTP, rbac.PermWrite, "PUT", ownBody, nil)
 		}, http.StatusConflict, http.StatusOK},
 		// The shared file's real hash: the git-managed verdict comes first,
 		// so CONFLICT-or-not cannot confirm a guess of it.
 		{"PUT with X-DA-Base-Hash", func(t *testing.T, f *orgEnfFixture, file string) *httptest.ResponseRecorder {
-			return wServe(f, PutTenant(f.deps()).ServeHTTP, rbac.PermWrite, "PUT", ownBody,
+			return wServe(f, afterGET(PutTenant, f.deps()).ServeHTTP, rbac.PermWrite, "PUT", ownBody,
 				map[string]string{BaseHashHeader: cfg.ComputeSourceHash([]byte(file))})
 		}, http.StatusConflict, http.StatusOK},
 		{"diff", func(t *testing.T, f *orgEnfFixture, _ string) *httptest.ResponseRecorder {
-			return wServe(f, DiffTenant(f.deps()).ServeHTTP, rbac.PermRead, "POST", ownBody, nil)
+			return wServe(f, afterGET(DiffTenant, f.deps()).ServeHTTP, rbac.PermRead, "POST", ownBody, nil)
 		}, http.StatusConflict, http.StatusOK},
 		{"custom-alerts", func(t *testing.T, f *orgEnfFixture, file string) *httptest.ResponseRecorder {
 			return wServe(f, PutTenantCustomAlerts(f.deps()).ServeHTTP, rbac.PermWrite, "PUT", string(caBody), caHeaders(file))
@@ -244,7 +244,7 @@ func TestPreviews_GitManagedVerdict(t *testing.T) {
 	ownBody := "tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"warning\"\n"
 
 	f := wFixture(t, "writer", shared)
-	w := wServe(f, ValidateTenant(f.deps()).ServeHTTP, rbac.PermRead, "POST", ownBody, nil)
+	w := wServe(f, afterGET(ValidateTenant, f.deps()).ServeHTTP, rbac.PermRead, "POST", ownBody, nil)
 	var vr ValidateResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &vr); err != nil || w.Code != http.StatusOK {
 		t.Fatalf("/validate: %d %s (%v)", w.Code, w.Body.String(), err)
@@ -256,7 +256,7 @@ func TestPreviews_GitManagedVerdict(t *testing.T) {
 
 	// Control: In's own file is valid, with no code.
 	c := wFixture(t, "writer", gmOwnFile)
-	w = wServe(c, ValidateTenant(c.deps()).ServeHTTP, rbac.PermRead, "POST", ownBody, nil)
+	w = wServe(c, afterGET(ValidateTenant, c.deps()).ServeHTTP, rbac.PermRead, "POST", ownBody, nil)
 	vr = ValidateResponse{}
 	if err := json.Unmarshal(w.Body.Bytes(), &vr); err != nil || !vr.Valid || vr.Code != "" {
 		t.Errorf("/validate over In's own file: %s (%v), want valid and no code", w.Body.String(), err)

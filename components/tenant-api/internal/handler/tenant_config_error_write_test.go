@@ -468,7 +468,7 @@ func TestPutTenant_RepairsFileExporterRejects(t *testing.T) {
 				}
 
 				req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
-				w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
+				w := servePopulatingRBAC(t, afterGET(PutTenant, deps).ServeHTTP, req, "alice@example.com", caller.groups)
 				after := mustRead(t, filepath.Join(dir, id+".yaml"))
 				if caller.scopeDenied {
 					if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), string(errcode.Forbidden)) {
@@ -536,7 +536,7 @@ func TestValidateTenant_UnparseableBaseFollowsCaller(t *testing.T) {
 			testutil.InitGitRepo(t, dir)
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML), WriteMode: WriteModeDirect}
 			req := testutil.ChiRequest("POST", "/api/v1/tenants/"+id+"/validate", "id", id, bytes.NewBufferString(repaired))
-			w := servePopulatingRBAC(t, ValidateTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
+			w := servePopulatingRBAC(t, afterGET(ValidateTenant, deps).ServeHTTP, req, "alice@example.com", caller.groups)
 			var got ValidateResponse
 			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
 				t.Fatalf("status = %d, err = %v; body: %s", w.Code, err, w.Body.String())
@@ -572,7 +572,7 @@ func TestPutTenant_PRMode_UnparseableBaseFollowsCaller(t *testing.T) {
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML),
 				WriteMode: WriteModePRGitHub, PRClient: mc, PRTracker: &mockPlatformTracker{}}
 			req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
-			w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
+			w := servePopulatingRBAC(t, afterGET(PutTenant, deps).ServeHTTP, req, "alice@example.com", caller.groups)
 			if caller.scopeDenied {
 				if w.Code != http.StatusForbidden || created {
 					t.Fatalf("status = %d, PR created = %v; want 403 and no PR; body: %s", w.Code, created, w.Body.String())
