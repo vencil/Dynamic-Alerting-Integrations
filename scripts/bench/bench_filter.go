@@ -19,9 +19,9 @@
 // =====
 //
 //	go test -bench=. -benchmem -run=^$ -json ./... \
-//	    | go run scripts/tools/ops/bench_filter.go
+//	    | go run scripts/bench/bench_filter.go
 //
-// Wrapped by scripts/tools/ops/bench_wrapper.sh for Makefile consumption
+// Wrapped by scripts/bench/bench_wrapper.sh for Makefile consumption
 // (`make bench`). The wrapper redirects stderr to a log file so callers
 // get a clean stdout stream suitable for piping to CHANGELOG.md or
 // a benchmark comparison tool.

@@ -72,7 +72,7 @@ CI does not get the same machine every night, and the CPU models are mixed. Comp
 measured number  =  true cost of the code  ×  how fast the machine is  ×  random jitter at that moment
 ```
 
-Divide two numbers from the same machine and "how fast the machine is" mostly cancels. What remains comes from the two versions of the code not reacting to different CPUs in quite the same way; its measured size is in [evidence 4](#4-the-noise-of-the-nightly-run-itself-89-nights-2026-09-26-to-12-24). **Interleaving**, rather than finishing one side first, makes machine changes during the measurement (throttling, interference from other work on the same host) fall on both sides. The performance comparison before a PR is merged uses the same script, [`bench_interleave.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/bench_interleave.sh).
+Divide two numbers from the same machine and "how fast the machine is" mostly cancels. What remains comes from the two versions of the code not reacting to different CPUs in quite the same way; its measured size is in [evidence 4](#4-the-noise-of-the-nightly-run-itself-89-nights-2026-09-26-to-12-24). **Interleaving**, rather than finishing one side first, makes machine changes during the measurement (throttling, interference from other work on the same host) fall on both sides. The performance comparison before a PR is merged uses the same script, [`bench_interleave.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/bench/bench_interleave.sh).
 
 ## Evidence
 

@@ -41,10 +41,10 @@
 #      SSOT for the log.Printf behaviour.
 #
 # Usage
-#   scripts/tools/ops/bench_wrapper.sh -bench=. -benchmem -run=^$ \
+#   scripts/bench/bench_wrapper.sh -bench=. -benchmem -run=^$ \
 #       -count=1 -timeout=15m ./components/threshold-exporter/app/...
 #
-#   BENCH_OUT_DIR=_out scripts/tools/ops/bench_wrapper.sh -bench=BenchmarkFoo ...
+#   BENCH_OUT_DIR=_out scripts/bench/bench_wrapper.sh -bench=BenchmarkFoo ...
 #
 # Environment
 #   BENCH_OUT_DIR   — output directory (default: current working directory).

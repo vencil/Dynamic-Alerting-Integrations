@@ -129,7 +129,7 @@ bench 閘門有兩道，共用同一套判定，都只在變更碰到 threshold-
 ## 相關
 
 - 帳本：`.github/bench-accepted.toml`（檔頭有欄位說明）
-- 判定：`scripts/tools/dx/bench_verdict.py`；量測與呼叫：`scripts/tools/ops/bench_gate_compare.sh`
+- 判定：`scripts/tools/dx/bench_verdict.py`；量測與呼叫：`scripts/bench/bench_gate_compare.sh`
 - 兩道閘門：`.github/workflows/bench-gate-pr.yaml`、`.github/workflows/bench-attrib-main.yaml`
 - 測試與帳本檢查：`tests/dx/test_bench_verdict.py`
 - [ADR-502](502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md)：夜跑成對交錯量測

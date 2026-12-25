@@ -93,7 +93,7 @@ REPORT_SH = ROOT / "scripts" / "ops" / "file_cve_report.sh"
 # out there". It is that these guards cannot yet tell a label that is a DEDUP KEY
 # (must fail loudly — losing it loses the alert) from a label that is DECORATION
 # (should fail open — losing it must not discard the report).
-# scripts/tools/ops/bench_report_pr.sh is the latter, so a repo-wide glob would
+# scripts/bench/bench_report_pr.sh is the latter, so a repo-wide glob would
 # flag it and be wrong. Making that distinction is its own design problem.
 _EXTRA_SCANNED = ("try-local-smoke.yaml",)
 
@@ -387,8 +387,7 @@ def _third_party_pins_in_helm_values() -> dict[str, set[str]]:
 
     ⛔ Independent of the extractor in exactly ONE respect — FILE SELECTION — and
     that is the respect that matters. The ref extraction and the skip lists are
-    deliberately reused (`_refs_from_node` / `_repo_of` / `LOCAL_BUILT_IMAGES` /
-    `SKIP_REPO_PREFIXES`), because re-implementing them here would just create a
+    deliberately reused (`_refs_from_node` / `_keep`), because re-implementing them here would just create a
     second contract to drift. What is NOT reused is `SOURCE_GLOBS`: this helper
     globs the tree itself, so a narrowing there cannot make this check narrow
     with it. #1302 was precisely that failure — both sides of the existing
@@ -443,9 +442,7 @@ def _third_party_pins_in_helm_values() -> dict[str, set[str]]:
             base_path = path.parent / "values.yaml"
             if base_path.is_file():
                 doc = _merge(yaml.safe_load(base_path.read_text(encoding="utf-8")), doc)
-        refs = {r for r in mod._refs_from_node(doc)
-                if mod._repo_of(r) not in mod.LOCAL_BUILT_IMAGES
-                and not mod._repo_of(r).startswith(mod.SKIP_REPO_PREFIXES)}
+        refs = {r for r in mod._refs_from_node(doc) if mod._keep(r)}
         if refs:
             out[path.relative_to(ROOT).as_posix()] = refs
     return out

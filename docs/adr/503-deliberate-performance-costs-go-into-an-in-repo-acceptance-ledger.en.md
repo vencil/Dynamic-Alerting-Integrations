@@ -123,7 +123,7 @@ Some regressions are deliberate: an extra decode for correctness, one more field
 ## Related
 
 - Ledger: `.github/bench-accepted.toml` (field reference in its header)
-- Verdict: `scripts/tools/dx/bench_verdict.py`; measuring and invoking it: `scripts/tools/ops/bench_gate_compare.sh`
+- Verdict: `scripts/tools/dx/bench_verdict.py`; measuring and invoking it: `scripts/bench/bench_gate_compare.sh`
 - The two gates: `.github/workflows/bench-gate-pr.yaml`, `.github/workflows/bench-attrib-main.yaml`
 - Tests and the ledger check: `tests/dx/test_bench_verdict.py`
 - [ADR-502](502-nightly-performance-monitoring-uses-paired-interleaved-measurement.en.md): paired interleaved nightly measurement

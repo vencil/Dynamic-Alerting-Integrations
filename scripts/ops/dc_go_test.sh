@@ -47,8 +47,8 @@ ALIASES=(
   "oauth2-proxy|tests/oauth2-proxy"
   "pss|tests/pss"
   "receiver|tests/e2e-bench/receiver"
-  "bench-filter|scripts/tools/ops"
-  "bench-canary|scripts/tools/ops/bench-canary"
+  "bench-filter|scripts/bench"
+  "bench-canary|scripts/bench/bench-canary"
 )
 
 _table_get() { # <key> <table entries...> → 印出 key 對應的值；沒有回 1

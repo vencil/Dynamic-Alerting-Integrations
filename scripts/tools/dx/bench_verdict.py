@@ -11,7 +11,7 @@
 
 WHO CALLS THIS
 ==============
-Only `scripts/tools/ops/bench_gate_compare.sh`, which is itself shared by the
+Only `scripts/bench/bench_gate_compare.sh`, which is itself shared by the
 PR gate, post-merge attribution and the on-demand workflow. This module
 is the ONE place the gate reads benchstat's text: regression rows, the control
 canary, the CPU headers and the output-shape assertions all live here, so the

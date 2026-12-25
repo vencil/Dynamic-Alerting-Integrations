@@ -72,7 +72,7 @@ _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.]*")
 # ⛔ Tracked .go read by no linter and no gofmt: outside every go.mod, or
 # under a linted module where `./...` never descends (#1798). This records
 # holes; it closes none.
-# Empty since #1816 gave scripts/tools/ops/bench_filter.go its own module;
+# Empty since #1816 gave scripts/bench/bench_filter.go its own module;
 # the reverse assertion below keeps a stale entry from lingering.
 _EXEMPT_GO_FILES: dict[str, str] = {}
 
@@ -229,7 +229,7 @@ def _module_corpus(go_files: list[str], modules: frozenset[str],
     the survivor set of the reporting invariant below — and a survivor that
     golangci never reads is exactly the shape that makes the assertion true
     without being satisfied. Measured on the tree's one nested case
-    (`scripts/tools/ops`, holding `bench-canary/`): excluding the single file
+    (`scripts/bench`, holding `bench-canary/`): excluding the single file
     golangci really reads there left the whole module green.
 
     Both predicates are the ones the orphan invariant already uses; this is a
@@ -288,7 +288,7 @@ def test_every_go_file_is_under_a_linted_module() -> None:
 
     ⛔ Quantifying over `go.mod` directories is vacuous for a `.go` written
     BESIDE a module rather than inside it: there is no module to be missing.
-    That is how `scripts/tools/ops/bench_filter.go` stayed unlinted while an
+    That is how `scripts/bench/bench_filter.go` stayed unlinted while an
     earlier revision of this file asserted the opposite.
     """
     go_files = [p for p in _tracked_files() if p.endswith(".go")]

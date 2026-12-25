@@ -161,6 +161,6 @@ log "Loading image into Kind cluster..."
 kind load docker-image threshold-exporter:dev --name "${CLUSTER_NAME}"
 if loopback_proxy; then  # what `make component-deploy` installs next to it
   helm template "${PROJECT_ROOT}/helm/threshold-exporter" \
-    -f "${PROJECT_ROOT}/environments/local/threshold-exporter.yaml" \
+    -f "${PROJECT_ROOT}/helm/threshold-exporter/values-local.yaml" \
     --set 'thresholdConfig.configMaps={unused}' | import_images
 fi

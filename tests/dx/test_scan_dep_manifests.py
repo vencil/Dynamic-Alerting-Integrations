@@ -101,7 +101,7 @@ def test_the_gate_shares_the_release_filter_and_the_nightly_counts_everything(mo
     (["requirements/ci-constraints.txt"], ["toolchain-pip-ci-constraints"]),
     (["components/tenant-api/main.go", "README.md"], []),
     # ⛔ A sibling module's go.sum is not this module's: no prefix matching.
-    (["scripts/tools/ops/bench-canary/go.sum"], ["toolchain-go-bench-canary"]),
+    (["scripts/bench/bench-canary/go.sum"], ["toolchain-go-bench-canary"]),
 ])
 def test_the_gate_picks_the_manifests_a_change_touches(changed, want):
     assert [m.name for m in sdm.manifests_for("gate", changed)] == want

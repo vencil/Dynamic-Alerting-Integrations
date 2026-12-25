@@ -48,6 +48,10 @@ esac
 """
 
 _HELM = r"""
+prev=""; for a in "$@"; do  # like helm: a values file that is not there is an error
+  [ "$prev" = -f ] && [ "$a" != - ] && [ ! -f "$a" ] && { echo "open $a: no such file" >&2; exit 1; }
+  prev="$a"
+done
 case "$1" in
   template) printf 'image: "registry.example.com:5000/a/%s:1@%s"\nimage: busybox:1@%s\nimage: prom/x:v1@%s\nimage: built-here:dev\n' "${2##*/}" "$DIGEST" "$DIGEST" "$DIGEST" ;;
   upgrade) case " $* " in *" -f - "*) cat > "$FAKE/values-$3" ;; esac ;;

@@ -442,7 +442,7 @@ _REGISTRY_KEYS: set[str] = set()
 # are not listed here: they are the inventory's units (`_doc_units`).
 # The registry is the repo's own data (read by `_registry_lib.load_registry`,
 # Python only); the other entry is a manifest, read the way kubectl reads it
-# (da-crdecode, ADR-203 §12, #3206). The chart and its environment overlays
+# (da-crdecode, ADR-203 §12, #3206). The chart and its values overlays
 # carry no thresholds since ADR-207 (the conf.d trees below do).
 _REGISTRY_REL = "rule-packs/threshold-registry.yaml"
 _YAML_GLOBS = [
