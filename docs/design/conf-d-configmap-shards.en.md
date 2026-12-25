@@ -36,11 +36,11 @@ The Vector chart's log-projection generator ([ADR-405](../adr/405-tenants-query-
 
 ## 7. Collecting old shards
 
-The owners are written by the exporter pod's init container. The chart value `shardOwner.enabled` (on by default) turns the whole mechanism off; old shards are then yours to clean up.
+The owners are written by the exporter pod's init container, which runs the exporter's own image and binary (flag `-own-shards`). The chart value `shardOwner.enabled` (on by default) turns the whole mechanism off; old shards are then yours to clean up.
 
 - **How it is written**: with server-side apply, each ReplicaSet under its own field manager (`da-shard-owner-<ReplicaSet uid>`), so owners accumulate, and the deploy step's re-apply of a shard does not clear them.
 - **Permissions**: the chart creates a ServiceAccount whose token is mounted into the init container only. Its Role may `get` every ReplicaSet in the namespace (their names carry a hash and cannot be listed in advance), and `patch` and `delete` the listed shards. `delete` is there because the `OwnerReferencesPermissionEnforcement` admission control (on by default in OpenShift) lets only those who can delete an object change its `ownerReferences`. It means the init container can delete those shards; without that admission control, `patch` alone can do it too (by writing an owner that does not exist). The chart's egress NetworkPolicy therefore allows the API server's ports (`shardOwner.apiServerEgress`, 443 and 6443 by default).
-- **A failed write does not stop the pod.** Each API call is tried up to three times; after one call has failed all three, the rest are tried once, so that start is not held for minutes. What still fails is logged on one line, and the exit code is 0. The exporter serves the number of shards left without this owner as `da_shard_owner_unowned_shards{replicaset}` (-1 when it cannot be read); the platform alert `ConfigShardsNotOwned` (warning) fires when no pod of a ReplicaSet reports 0.
+- **A failed write does not stop the pod.** Each API call is tried up to three times; after one call has failed all three, the rest are tried once, so that start is not held for minutes; the whole run takes at most two minutes, and a shard not reached by then counts as left without this owner. What still fails is logged on one line, and the exit code is 0. The exporter serves the number of shards left without this owner as `da_shard_owner_unowned_shards{replicaset}` (-1 when it cannot be read); the platform alert `ConfigShardsNotOwned` (warning) fires when no pod of a ReplicaSet reports 0.
 
 ### The alert ConfigShardsNotOwned
 
@@ -130,4 +130,4 @@ These tools render the chart themselves, so items 4 and 7 of the decision are ha
 
 - Splitting and encoding: `components/threshold-exporter/app/cmd/da-guard/confd_split.go`, `components/threshold-exporter/app/pkg/confdmount/`
 - The exporter's decoding: `components/threshold-exporter/app/config_decode.go`
-- Mounts, permissions and the index: `helm/threshold-exporter/templates/`; the init container's script is `helm/threshold-exporter/files/shard-owner.sh`
+- Mounts, permissions and the index: `helm/threshold-exporter/templates/`; the init container's code is `components/threshold-exporter/app/shard_owner.go`

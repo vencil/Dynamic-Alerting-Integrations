@@ -36,11 +36,11 @@ Vector chart 的 log-projection 產生器（[ADR-405](../adr/405-tenants-query-t
 
 ## 7. 舊切片的回收
 
-擁有者由 exporter pod 的 init container 寫入。chart 值 `shardOwner.enabled`（預設開）可關掉整個機制，關掉後舊切片要自己清。
+擁有者由 exporter pod 的 init container 寫入，用的是 exporter 自己的映像與程式（旗標 `-own-shards`）。chart 值 `shardOwner.enabled`（預設開）可關掉整個機制，關掉後舊切片要自己清。
 
 - **寫法**：以 server-side apply 寫入，每個 ReplicaSet 用自己的 field manager（`da-shard-owner-<ReplicaSet uid>`），所以擁有者會累加，部署步驟重新套用切片也不會清掉它們。
 - **權限**：chart 建一個 ServiceAccount，token 只掛進 init container。Role 可以 `get` 該 namespace 的每個 ReplicaSet（名字帶雜湊，無法事先列出），並對清單上的切片 `patch` 與 `delete`。要 `delete` 是因為 `OwnerReferencesPermissionEnforcement` 准入控制（OpenShift 預設開）只讓能刪除物件的人改 `ownerReferences`。這等於讓 init container 能刪掉這幾片；沒開這個准入控制時，只有 `patch` 也做得到（寫一個不存在的擁有者）。chart 的 egress NetworkPolicy 因此對 API server 的埠放行（`shardOwner.apiServerEgress`，預設 443 與 6443）。
-- **寫入失敗不擋 pod 啟動。** 每次 API 呼叫最多試三次；有一次三次都失敗後，其餘只試一次，免得啟動被拖上數分鐘。仍失敗時記一行日誌、以 0 結束。沒掛上的切片數由 exporter 以 `da_shard_owner_unowned_shards{replicaset}` 送出（讀不到為 -1）；同一個 ReplicaSet 沒有任何 pod 為 0 時，平台告警 `ConfigShardsNotOwned`（warning）觸發。
+- **寫入失敗不擋 pod 啟動。** 每次 API 呼叫最多試三次；有一次三次都失敗後，其餘只試一次，免得啟動被拖上數分鐘；整個過程最多兩分鐘，沒輪到的切片算沒掛上。仍失敗時記一行日誌、以 0 結束。沒掛上的切片數由 exporter 以 `da_shard_owner_unowned_shards{replicaset}` 送出（讀不到為 -1）；同一個 ReplicaSet 沒有任何 pod 為 0 時，平台告警 `ConfigShardsNotOwned`（warning）觸發。
 
 ### 告警 ConfigShardsNotOwned
 
@@ -130,4 +130,4 @@ chart 由這份清單渲染出的 volume：
 
 - 切片與編碼：`components/threshold-exporter/app/cmd/da-guard/confd_split.go`、`components/threshold-exporter/app/pkg/confdmount/`
 - exporter 的解碼：`components/threshold-exporter/app/config_decode.go`
-- 掛載、權限與索引：`helm/threshold-exporter/templates/`；init container 的腳本在 `helm/threshold-exporter/files/shard-owner.sh`
+- 掛載、權限與索引：`helm/threshold-exporter/templates/`；init container 的程式在 `components/threshold-exporter/app/shard_owner.go`

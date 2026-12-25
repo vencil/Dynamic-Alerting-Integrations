@@ -19,8 +19,9 @@ question belongs to `make pre-tag`.
 HOW: render the chart with its default values plus the ones it refuses to
 render without (check_iac_helm.render_args; `helm template`, read the way
 kubectl reads it), take the `threshold-exporter` container of the
-Deployment, and collect the flag names of its `args` (every argument that
-starts with `-`). The image it pins is `ghcr.io/vencil/threshold-exporter:vX.Y.Z`,
+Deployment and every other container of it on the same image (the shard-owner
+init container), and collect the flag names of their `args` (every argument
+that starts with `-`). The image it pins is `ghcr.io/vencil/threshold-exporter:vX.Y.Z`,
 built by the `exporter/vX.Y.Z` tag; its flags are the ones the exporter's
 main package registers at that tag: calls of the flag package's registration
 functions (`flag.StringVar(&x, "name", …)` and the like, an allowlist; never
@@ -228,7 +229,8 @@ def check(root: Path, image: str, args: list) -> tuple[int, list[str]]:
 
 
 def rendered_container(root: Path) -> tuple[str, list]:
-    """(image, args) of the exporter container in the default render."""
+    """(image, args) of the exporter container in the default render, with the
+    args of the Deployment's other containers on that image appended."""
     located = locate_helm()
     if isinstance(located, _lib_engine.NoVerdict):
         raise CallerError(f"{CHART_DIR}: the chart was not rendered: {located.reason}")
@@ -246,8 +248,9 @@ def rendered_container(root: Path) -> tuple[str, list]:
     except _lib_consumer_read.ConsumerReadError as exc:
         raise CallerError(f"{CHART_DIR}: the render cannot be read the way kubectl reads "
                           f"it ({exc})") from exc
-    found = [c for doc in docs if isinstance(doc, dict) and doc.get("kind") == "Deployment"
-             for c in iter_containers(doc) if c.get("name") == CONTAINER]
+    containers = [c for doc in docs if isinstance(doc, dict) and doc.get("kind") == "Deployment"
+                  for c in iter_containers(doc)]
+    found = [c for c in containers if c.get("name") == CONTAINER]
     if len(found) != 1:
         raise CallerError(f"{CHART_DIR}: expected one {CONTAINER!r} container in the "
                           f"default render's Deployment, found {len(found)}")
@@ -255,6 +258,9 @@ def rendered_container(root: Path) -> tuple[str, list]:
     if not isinstance(image, str) or not isinstance(args, list):
         raise CallerError(f"{CHART_DIR}: the {CONTAINER!r} container has no image or "
                           f"its args are not a list")
+    for other in containers:
+        if other is not found[0] and other.get("image") == image:
+            args = [*args, *(other.get("args") or [])]
     return image, args
 
 
