@@ -24,6 +24,7 @@ import (
 	"log"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -235,6 +236,11 @@ type servedTenantValues struct {
 	// /metrics drops the row. Canonical key → the rejection of each dropped
 	// row. Such a key is in Values only if another of its rows was kept.
 	Dropped map[string][]string `json:"dropped"`
+	// sameSeries, only of servedDay's reading (the key verdict's; not in this
+	// document): each set of the tenant's keys that give one /metrics series
+	// in some part of the day, sorted, their `{…}` as the config writes it and
+	// their name canonical (keyverdict matches them to retired names).
+	sameSeries [][]string
 	// Schedules, only with --schedules (nil, and absent from
 	// the JSON, without it — the reading costs one resolve and Gather per
 	// piece of the day): the whole UTC day of every threshold key that
@@ -1736,6 +1742,14 @@ func spellAsWritten(tenants map[string]servedTenantValues, written map[string]ma
 		tv.Unserved = renamed(tv.Unserved, name)
 		tv.Dropped = renamed(tv.Dropped, name)
 		tv.Keys = renamed(tv.Keys, name)
+		for i, keys := range tv.sameSeries {
+			spelt := make([]string, len(keys))
+			for j, k := range keys {
+				spelt[j] = name(k)
+			}
+			sort.Strings(spelt)
+			tv.sameSeries[i] = spelt
+		}
 		if tv.Schedules != nil {
 			s := renamed(*tv.Schedules, name)
 			tv.Schedules = &s
@@ -1776,7 +1790,7 @@ func writtenNamer(written func() map[string]map[string]string) keyNamer {
 // cannot be gathered for the tree: the config keys behind it when they can
 // be named (sameSeriesKeys), and client_golang's error.
 type notGatherableError struct {
-	keys string
+	keys []string
 	err  error
 }
 
@@ -1784,7 +1798,7 @@ type notGatherableError struct {
 // text quotes the series' values in collection order, which differs between
 // runs of one tree.
 func (e *notGatherableError) Error() string {
-	if e.keys != "" {
+	if len(e.keys) > 0 {
 		return e.verdict()
 	}
 	return e.verdict() + ": " + e.err.Error()
@@ -1794,12 +1808,14 @@ func (e *notGatherableError) Error() string {
 // message, the same for one tree on every run.
 func (e *notGatherableError) verdict() string {
 	return "the exporter's /metrics cannot be gathered for this tree, so its scrape fails " +
-		"as a whole (HTTP 500) and nothing is served" + e.keys
+		"as a whole (HTTP 500) and nothing is served" + inParens(e.keys)
 }
 
 // gatherVerdict is keyedRowsWith's Gather verdict over cfg at every schedule cut
 // of the day (ScheduleCuts; `at` only for expiry readings), read with the
-// resolver's WARN lines discarded: the first notGatherableError.verdict, ""
+// resolver's WARN lines discarded: one notGatherableError.verdict naming the
+// keys of every part of the day that cannot be gathered (two tenants colliding
+// in different windows are both named), ""
 // when /metrics can be gathered all day (or when the reading failed for
 // another reason, which served-values reports). For the main gate's
 // metrics_not_gatherable.
@@ -1807,14 +1823,24 @@ func gatherVerdict(cfg *config.ThresholdConfig, at time.Time, name keyNamer) str
 	if cfg == nil {
 		return ""
 	}
+	var failed *notGatherableError
 	for _, m := range cfg.ScheduleCuts() {
 		_, _, _, _, err := keyedRowsWith(cfg.AtMinuteOfDay(m), at, true, name, false)
 		var ng *notGatherableError
-		if errors.As(err, &ng) {
-			return ng.verdict()
+		if !errors.As(err, &ng) {
+			continue
 		}
+		if failed == nil {
+			failed = &notGatherableError{err: ng.err}
+		}
+		failed.keys = append(failed.keys, ng.keys...)
 	}
-	return ""
+	if failed == nil {
+		return ""
+	}
+	sort.Strings(failed.keys)
+	failed.keys = slices.Compact(failed.keys)
+	return failed.verdict()
 }
 
 // keyedRowsWith gathers, at `at`, the registry the exporter's /metrics serves —
@@ -1966,17 +1992,19 @@ type emitResult struct {
 	err      error
 }
 
-// sameSeriesKeys names, for the Gather error message only, the keys of rows
-// whose built metrics carry the same label set, spelled by name: every key of
-// one series together, sorted, and the series sorted, so the message does not
-// depend on map order. Gather has already decided the tree fails; this just
-// points at the config keys behind it.
-func sameSeriesKeys(keyed []config.KeyedThreshold, results []emitResult, name keyNamer) string {
-	type series struct {
-		tenant, labels string
-		keys           []string
-	}
-	byID := map[string]*series{}
+// seriesCollision is two or more rows of one tenant whose built metrics carry
+// the same label set: keys, the config key each row comes from (canonical,
+// sorted, one entry per row), and labels, the label set.
+type seriesCollision struct {
+	tenant, labels string
+	keys           []string
+}
+
+// seriesCollisionsOf is every seriesCollision among the metrics the exporter's
+// builder made for keyed, sorted by tenant then labels. A registry gathering
+// those rows fails on each (client_golang refuses a repeated series).
+func seriesCollisionsOf(keyed []config.KeyedThreshold, results []emitResult) []seriesCollision {
+	byID := map[string]*seriesCollision{}
 	for i, r := range results {
 		if r.metric == nil {
 			continue
@@ -1990,29 +2018,52 @@ func sameSeriesKeys(keyed []config.KeyedThreshold, results []emitResult, name ke
 			pairs = append(pairs, lp.GetName()+"="+strconv.Quote(lp.GetValue()))
 		}
 		sort.Strings(pairs)
-		id := keyed[i].Tenant + "\x00" + strings.Join(pairs, ",")
+		labels := strings.Join(pairs, ",")
+		id := keyed[i].Tenant + "\x00" + labels
 		if byID[id] == nil {
-			byID[id] = &series{tenant: keyed[i].Tenant, labels: strings.Join(pairs, ",")}
+			byID[id] = &seriesCollision{tenant: keyed[i].Tenant, labels: labels}
 		}
-		byID[id].keys = append(byID[id].keys, name(keyed[i].Tenant, keyed[i].Key))
+		byID[id].keys = append(byID[id].keys, keyed[i].Key)
 	}
+	var out []seriesCollision
+	for _, id := range sortedKeys(byID) {
+		if c := byID[id]; len(c.keys) > 1 {
+			sort.Strings(c.keys)
+			out = append(out, *c)
+		}
+	}
+	return out
+}
+
+// sameSeriesKeys names, for the Gather error message only, the keys of rows
+// whose built metrics carry the same label set (seriesCollisionsOf), spelled
+// by name: every key of one series together, sorted, and the series sorted, so
+// the message does not depend on map order. Gather has already decided the
+// tree fails; this just points at the config keys behind it.
+func sameSeriesKeys(keyed []config.KeyedThreshold, results []emitResult, name keyNamer) []string {
 	var named []string
-	for _, s := range byID {
-		if len(s.keys) < 2 {
-			continue
+	for _, c := range seriesCollisionsOf(keyed, results) {
+		keys := make([]string, len(c.keys))
+		for i, k := range c.keys {
+			keys[i] = name(c.tenant, k)
 		}
-		sort.Strings(s.keys)
-		for i, k := range s.keys {
-			s.keys[i] = strconv.Quote(k)
+		sort.Strings(keys)
+		for i, k := range keys {
+			keys[i] = strconv.Quote(k)
 		}
-		last := len(s.keys) - 1
+		last := len(keys) - 1
 		named = append(named, fmt.Sprintf("tenant %s: keys %s and %s give one series user_threshold{%s}",
-			s.tenant, strings.Join(s.keys[:last], ", "), s.keys[last], s.labels))
+			c.tenant, strings.Join(keys[:last], ", "), keys[last], c.labels))
 	}
+	sort.Strings(named)
+	return named
+}
+
+// inParens is named (sameSeriesKeys) as the tail of a message; "" for none.
+func inParens(named []string) string {
 	if len(named) == 0 {
 		return ""
 	}
-	sort.Strings(named)
 	return " (" + strings.Join(named, "; ") + ")"
 }
 

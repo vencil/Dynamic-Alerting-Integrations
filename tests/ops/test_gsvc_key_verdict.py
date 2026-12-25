@@ -59,7 +59,9 @@ def world(tmp_path_factory):
 
 def _findings(verdict) -> list[dict]:
     return [{"severity": f.severity, "kind": f.kind, "key": f.key, "file": f.file,
-             "tenants": list(f.tenants), "reason": f.reason, "hint": f.hint, "blocks": f.blocks}
+             "tenants": list(f.tenants), "reason": f.reason, "hint": f.hint,
+             "same_series_as": list(f.same_series_as) if f.same_series_as is not None else None,
+             "blocks": f.blocks}
             for f in verdict.findings]
 
 
@@ -76,6 +78,20 @@ def test_a_passed_write_carries_the_verdict_of_its_tenants(world, tmp_path):
     assert got["findings"] == want
     assert any(f["key"] == "mysql_conections" for f in want), want  # the case judges something
     assert got["truncated"] == 0
+
+
+def test_a_write_colliding_two_keys_carries_a_blocking_finding(world):
+    """#5198: a tenant write giving one /metrics series from two keys fails
+    the scrape of every tenant. The generator passes it, so the verdict is
+    where tenant-api learns it: the finding blocks and names both keys."""
+    body = ('tenants:\n  t-a:\n    mysql_connection_usage_percent: "90:critical"\n'
+            '    mysql_connection_usage_percent_critical: "95"\n')
+    status, doc = world["svc"].validate(world["base"], [{"path": "t-a.yaml", "content_b64": h.b64(body)}])
+    assert status == 200 and doc["key_verdict"]["status"] == "complete", doc
+    got = [(f["kind"], f["key"], f["file"], f["tenants"], f["same_series_as"], f["blocks"])
+           for f in doc["key_verdict"]["findings"]]
+    assert ("series_collision", "mysql_connection_usage_percent", "t-a.yaml", ["t-a"],
+            ["mysql_connection_usage_percent_critical"], True) in got, got
 
 
 def test_a_write_the_generator_refuses_gets_no_verdict(world, tmp_path):

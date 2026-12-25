@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-16
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 
 # ADR-205: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告
@@ -76,7 +76,7 @@ tenants:
 **判全天，不判某一刻。** 每個租戶的一天（UTC）依它自己排程的切點分段，逐段實測再合起來：任一段有讀取端讀就是 `read`，整天都沒有才是 `unread`。只有 `expires:` 是否已過依執行的時間點（`--at`，預設現在）；在一天中的幾點跑不改變結果。只看一個時刻的話，時窗不含那一刻的錯誤永遠報不出來。
 
 - 各段沒被讀的原因不同時，取最接近被讀的那個；`disabled` 排最後，所以只有每一段都因 `disable` 而沒被讀，才算「只因 `disable` 而未讀」。
-- 某一段 `/metrics` 收集失敗（兩個鍵送出同一條 series）時，照收集前已產生的列判，兩個鍵都算被讀；撞名由 da-guard 主檢查報 `metrics_not_gatherable`。
+- 某一段 `/metrics` 收集失敗（兩個鍵送出同一條 series）時，照收集前已產生的列判，兩個鍵都算被讀；這件事本身另外報成 `series_collision`（§10）。
 - **判決不判閾值的值。** `abc` 或 `NaN` 是 exporter 讀了才拒收，所以鍵是 `read`；值由主檢查的 `value_not_served` 判。
 - 值也照同一原則判：exporter 讀的值由 exporter 自己的解析程式判，產生器讀的值由產生器判，不另寫第二份規則。
 
@@ -140,8 +140,8 @@ Python 與 Go 的常數、兩份 JSON schema 的 `_` 鍵都由它產生，CI 重
 
 | 閘門 | 擋什麼 |
 |---|---|
-| tenant-api | 被寫的檔裡、屬於寫入對象租戶的 `unread` error，包括原本就有的。平台檔或 profile 上的 error 不擋租戶自己的寫入 |
-| `da-guard write`（工具改 conf.d 的入口） | 只擋這次寫入讓被寫的檔**新**出現的 error |
+| tenant-api | 被寫的檔裡、屬於寫入對象租戶的 `unread` error，包括原本就有的。平台檔或 profile 上的 error 不擋租戶自己的寫入，`series_collision` 除外（§12） |
+| `da-guard write`（工具改 conf.d 的入口） | 只擋這次寫入讓被寫的檔**新**出現的 error；`series_collision` 不看檔，只看這個租戶是不是**新**撞上 |
 | 整棵樹的 CI（validate-config、產生器 `--validate`） | 任何 error，或判決沒有給出 |
 
 兩個寫入閘門的差別是刻意的：tenant-api 改的是租戶自己的檔，要它先修好；`da-guard write` 常一次改多個平台檔，擋既有的 error 會讓無關的修改都過不了。「新」的比對單位：鍵寫在租戶自己那一筆時看「租戶＋鍵」，所以把租戶搬到別的檔不算新；其他看「檔案＋鍵」，所以解除綁定 profile 不算新。
@@ -182,6 +182,7 @@ Python 與 Go 的常數、兩份 JSON schema 的 `_` 鍵都由它產生，CI 重
 | `_expected_exporters` 讀不懂，或 `_metadata` 還寫著已移除的 `db_type` | `value_unread` | 每一層都是 error：否則整批租戶會無聲地失去「exporter 不見了」的告警 |
 | 保留鍵寫成排程：讀取端只讀 `default`，時窗與到期時間不生效（例外：`_routing_profile` 只收字串，寫成排程時路由產生器拒收整棵樹） | `schedule_unread` | 同第一列 |
 | 閾值的排程裡，一天中沒有任何一分鐘會送出的條目 | `dead_entry` | error |
+| 同一租戶的兩個鍵送出同一條 series（`container_cpu: "90:critical"` 與 `container_cpu_critical` 並存），一天中任一時段都算 | `series_collision` | 每一層都是 error：exporter 的 `/metrics` 會對所有租戶回 500 |
 | 子目錄 `_defaults.yaml` 寫了 exporter 不從那裡讀的保留鍵 | `unread`（`subtree_default_reserved_key`） | error |
 | 送出了，但出貨的告警規則都不比較 | validate-config 的 `no_alert` 列 | 只建議，不擋：客戶自己的規則可能在讀 |
 
@@ -215,7 +216,7 @@ tenants:
 - **保留鍵的值與閾值，「沒改」以讀取端解析的結果比，不比文字**：引號、鍵序、註解不同，或讀取端本來就不分的大小寫，都算沒改。寫在保留鍵上的排程、死條目與不合法的時窗則照寫下的內容比，挪動時窗或改值的大小寫都算改過。
 - 適用於讀取端讀不懂的保留鍵值與閾值、寫在保留鍵上的排程、死條目。`_profile` 指向不存在的 profile、`expires:` 格式錯、`NaN` 與無限大的閾值不適用，原本就在檔案裡，PUT 也擋。
 - 沒有可比的基準（新檔、舊檔讀不了）時一律擋。一個檔有多個租戶時，每個租戶都適用。
-- 上述幾種在 tenant-api 由寫入檢查照這條規則擋；判決看不出值有沒有改過，它報的 `value_unread`、`schedule_unread`、`dead_entry` 在這裡只當提示。整棵樹的 CI 照判決擋，不分新舊。
+- 上述幾種在 tenant-api 由寫入檢查照這條規則擋；判決看不出值有沒有改過，它報的 `value_unread`、`schedule_unread`、`dead_entry` 在這裡只當提示。`series_collision` 不適用這條規則：撞在一起的鍵即使原本就在檔案裡，或兩個都是從 profile 繼承來的，寫入那個租戶都會被擋，因為所有租戶的告警都已經停了，或在寫入後會停；拿掉其中一個鍵的寫入照過。整棵樹的 CI 照判決擋，不分新舊。
 
 例：exporter 不認得 `_silent_mode: purple`，什麼都不靜音。檔案裡沒有它時，PUT 寫入它是 400；已經有它時，只改別的鍵的 PUT 或批次 patch 照寫、附 notice；把它改成 `orange` 又是 400。
 

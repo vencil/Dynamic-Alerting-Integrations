@@ -1,5 +1,5 @@
 {
-  "schema": "da-guard.key-verdict/v6",
+  "schema": "da-guard.key-verdict/v7",
   "config_hash": "fd4d0e8110382c72af5b53763b882f244fc78ab88f7e689996cc20e2e0a94f90",
   "at": "2026-07-01T03:00:00Z",
   "blocks": true,
@@ -474,6 +474,7 @@
       "base": null,
       "gate_kind": null,
       "dead_entries": null,
+      "same_series_as": null,
       "blocks": true
     },
     {
@@ -489,6 +490,7 @@
       "base": null,
       "gate_kind": null,
       "dead_entries": null,
+      "same_series_as": null,
       "blocks": true
     },
     {
@@ -504,6 +506,7 @@
       "base": null,
       "gate_kind": null,
       "dead_entries": null,
+      "same_series_as": null,
       "blocks": true
     },
     {
@@ -519,6 +522,7 @@
       "base": null,
       "gate_kind": null,
       "dead_entries": null,
+      "same_series_as": null,
       "blocks": false
     },
     {
@@ -534,6 +538,7 @@
       "base": "redis_memory",
       "gate_kind": null,
       "dead_entries": null,
+      "same_series_as": null,
       "blocks": false
     }
   ],

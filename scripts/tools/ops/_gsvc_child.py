@@ -746,6 +746,7 @@ def _key_verdict(job: ChildJob, tree_dir: str, base: "dict[str, bytes]",
         kept, truncated = kept_findings(verdict.findings)
         findings = [{"severity": f.severity, "kind": f.kind, "key": f.key, "file": f.file,
                      "tenants": list(f.tenants), "reason": f.reason, "hint": f.hint,
+                     "same_series_as": list(f.same_series_as) if f.same_series_as is not None else None,
                      "blocks": f.blocks}
                     for f in kept]
         return report("complete", tenants=len(tenants), findings=findings, truncated=truncated)

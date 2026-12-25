@@ -7,6 +7,7 @@ package keyverdict
 // `da-guard write` all read it; none restates it.
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/vencil/threshold-exporter/pkg/config"
@@ -28,6 +29,9 @@ type Block struct {
 	// Hint: a retired key's hint (Finding's): what replaces it, or to
 	// delete it; "" for any other block.
 	Hint string
+	// SameSeriesAs: a series_collision's other keys (Finding's); nil for any
+	// other block.
+	SameSeriesAs []string
 	// Own: File is where the tenant's own entry writes Key (its tenant file,
 	// or its entry under a root platform file's `tenants:`) — not a profile
 	// or a defaults file it inherits Key from.
@@ -46,6 +50,24 @@ func (b Block) own() string { return b.Tenant + "\x00" + b.Key + "\x00" + b.read
 // at is a Block's place: its file and its key — a finding's own unit, for
 // a finding on a file is one per file and key.
 func (b Block) at() string { return b.File + "\x00" + b.Key + "\x00" + b.reading }
+
+// seriesKeys is a series_collision's keys, canonical.
+func (b Block) seriesKeys() map[string]bool {
+	out := map[string]bool{canonicalSpelling(b.Key): true}
+	for _, k := range b.SameSeriesAs {
+		out[canonicalSpelling(k)] = true
+	}
+	return out
+}
+
+func holdsAll(set, keys map[string]bool) bool {
+	for k := range keys {
+		if !set[k] {
+			return false
+		}
+	}
+	return true
+}
 
 // ownEntry reports whether file is where tenant's own entry writes key.
 func ownEntry(t Tree, tenant, key, file string) bool {
@@ -66,7 +88,8 @@ func Blocks(t Tree) []Block {
 			continue
 		}
 		b := Block{Kind: f.Kind, Key: f.Key, File: deref(f.File), Reason: deref(f.Reason), Hint: deref(f.Hint),
-			reading: f.reading}
+			SameSeriesAs: f.SameSeriesAs,
+			reading:      f.reading}
 		if len(f.Tenants) == 0 {
 			out = append(out, b)
 			continue
@@ -100,9 +123,21 @@ func Blocks(t Tree) []Block {
 // (a key a tenant inherits, or one naming no tenant) is old when before had
 // one at the same file and key — the unit of a finding on a file, whoever it
 // names, so unbinding a profile's last tenant is no new block.
+//
+// A series_collision is judged on the tenant's keys, not on a file: a write
+// makes one new when before had no collision of that tenant holding all of its
+// keys. So dropping one of three such keys is not new, nor is writing in the
+// tenant's file a value for a key that already collided from a profile; and
+// one the write makes out of a file it does not write (binding a profile that
+// holds both keys) is.
 func NewBlocks(before, after Tree, written func(file string) bool) []Block {
 	hadAt, hadOwn, hadTenantAt := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	hadSeries := map[string][]map[string]bool{}
 	for _, b := range Blocks(before) {
+		if b.Kind == KindSeriesCollision {
+			hadSeries[b.Tenant] = append(hadSeries[b.Tenant], b.seriesKeys())
+			continue
+		}
 		hadAt[b.at()] = true
 		hadTenantAt[b.Tenant+"\x00"+b.at()] = true
 		if b.Own {
@@ -111,6 +146,13 @@ func NewBlocks(before, after Tree, written func(file string) bool) []Block {
 	}
 	var out []Block
 	for _, b := range Blocks(after) {
+		if b.Kind == KindSeriesCollision {
+			keys := b.seriesKeys()
+			if !slices.ContainsFunc(hadSeries[b.Tenant], func(had map[string]bool) bool { return holdsAll(had, keys) }) {
+				out = append(out, b)
+			}
+			continue
+		}
 		if b.File == "" || !written(b.File) {
 			continue
 		}

@@ -213,7 +213,7 @@ func TestKeyVerdict_Subcommand(t *testing.T) {
 	}
 	finding := map[string]any{"severity": "error", "kind": "unread", "key": "mysql_conections", "file": "a.yaml",
 		"tenants": []any{"t1"}, "reason": "no_row", "hint": nil, "base": nil, "dead_entries": nil, "blocks": true,
-		"gate_kind": nil}
+		"gate_kind": nil, "same_series_as": nil}
 	if fs := doc["findings"].([]any); len(fs) != 1 || !reflect.DeepEqual(fs[0], finding) {
 		t.Fatalf("findings %v, want [%v]", fs, finding)
 	}
@@ -451,8 +451,7 @@ func TestWrite_ANewUnreadKeyWorsensTheTree(t *testing.T) {
 	})
 	// A tree whose /metrics cannot be gathered (two keys, one series)
 	// is judged off the rows built before the Gather, before the call and
-	// after it — the collision is the main gate's metrics_not_gatherable —
-	// so a typo written beside the collision is still refused.
+	// after it, so a typo written beside the collision is still refused.
 	collision := "tenants:\n  tx:\n    mysql_connection_usage_percent: \"70:critical\"\n    mysql_connection_usage_percent_critical: 95\n"
 	typo := `{"op":"set","path":["tenants","tx","mysql_conections"],"value":{"str":"1"}}`
 	unjudgedNote := func(stderr string) bool {

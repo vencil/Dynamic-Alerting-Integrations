@@ -112,6 +112,24 @@ def test_a_reserved_keys_schedule_fails_validate(tmp_path):
     assert _key_records(doc) == [], doc
 
 
+def test_two_keys_of_one_series_fail_validate(tmp_path):
+    """#5198: `X: "90:critical"` beside `X_critical` is one /metrics series,
+    and the exporter's scrape fails for every tenant (HTTP 500) — before
+    this, `--validate` passed it. Either key alone passes."""
+    base = '    mysql_connection_usage_percent: "90:critical"\n'
+    crit = '    mysql_connection_usage_percent_critical: "95"\n'
+    res, doc = _cli(tmp_path, {"_defaults.yaml": DEFAULTS, "t-a.yaml": "tenants:\n  t-a:\n" + base + crit},
+                    "--validate")
+    assert res.returncode == 1, res.stderr
+    assert [(r["kind"], r["blocks"], r["severity"], r["field"], r["tenant"]) for r in _key_records(doc)] == [
+        ("key_series_collision", "validate", "error", "mysql_connection_usage_percent", "t-a")], doc
+    assert "`mysql_connection_usage_percent_critical`" in res.stderr, res.stderr
+    for name, body in {"base": base, "critical": crit}.items():
+        res, doc = _cli(tmp_path / name, {"_defaults.yaml": DEFAULTS, "t-a.yaml": "tenants:\n  t-a:\n" + body},
+                        "--validate")
+        assert res.returncode == 0 and _key_records(doc) == [], (name, res.stderr)
+
+
 def test_a_warning_alone_does_not_fail_validate(tmp_path):
     """A `disable` that switches nothing off is a warning (decision 8): it is
     reported, `blocks: never`, and the run passes."""

@@ -419,9 +419,12 @@ def _da_guard_answering(tmp_path, document: str) -> str:
     '{"schema": "da-guard.key-verdict/v5", "config_hash": null, "at": "x", "undecidable": false,'
     ' "blocks": false, "undecidable_blocks": false, "tenants": {}, "findings": [], "key_checks": {},'
     ' "parse_failed": [], "unreadable": []}',
+    # #5198: v6 — findings without `same_series_as`.
+    '{"schema": "da-guard.key-verdict/v6", "config_hash": null, "at": "x", "blocks": false, "tenants": {},'
+    ' "findings": [], "key_checks": {}, "parse_failed": [], "unreadable": []}',
 ], ids=["v1", "v2-without-parse_failed", "v2-without-blocks", "v2-without-undecidable_blocks",
         "partial-disable", "disable_partial-finding", "v2-without-dead_entries", "v2-without-hint",
-        "v3-key-checks-as-sentences", "v2-at-one-instant", "v5-with-undecidable"])
+        "v3-key-checks-as-sentences", "v2-at-one-instant", "v5-with-undecidable", "v6-without-same_series_as"])
 def test_an_older_da_guard_is_named_older_not_broken(tmp_path, document):
     """#3489 審查：舊版 da-guard 的文件要說「比這支工具舊」（stale），不是「壞掉」——
     呼叫端與使用者據此知道要升級 da-guard，而不是去查樹。"""
@@ -438,7 +441,7 @@ _ROW = {"key": "k", "layer": "tenant", "file": "a.yaml", "read_by": [], "verdict
         "dead_entries": [], "value": 1, "gate_kind": None}
 _FINDING = {"severity": "error", "kind": "unread", "key": "k", "file": "a.yaml", "tenants": ["t"],
             "reason": "no_row", "hint": None, "base": None, "dead_entries": None, "blocks": True,
-            "gate_kind": None}
+            "gate_kind": None, "same_series_as": None}
 _CHECK = {"kind": "version_label_empty", "key": 'm{version=""}', "head": "m", "replacement_head": None,
           "reason": "r"}
 _DEAD = {"entry": "overrides[1]", "window": "01:00-03:00", "value": "5", "reason": "window_covered"}
@@ -511,6 +514,12 @@ def _doc(**over):
     _doc(findings=[dict(_FINDING, gate_kind=1)]),  # #3996: the gate's kind is text or null
     _doc(findings=[dict(_FINDING, gate_kind="typo")]),  # #3996: one of the gate's kinds the verdict names
     _doc(findings=[{k: v for k, v in _FINDING.items() if k != "gate_kind"}]),  # #3996: always written
+    # #5198: a series_collision names its other keys, no other kind does.
+    _doc(findings=[{k: v for k, v in _FINDING.items() if k != "same_series_as"}]),
+    _doc(findings=[dict(_FINDING, same_series_as=["b"])]),
+    _doc(findings=[dict(_FINDING, kind="series_collision")]),
+    _doc(findings=[dict(_FINDING, kind="series_collision", same_series_as=[])]),
+    _doc(findings=[dict(_FINDING, kind="series_collision", same_series_as=[1])]),
     # #3502: a dead_entry carries its entries, no other kind does; a reason
     # outside the closed set is not read as one inside it.
     _doc(findings=[dict(_FINDING, kind="dead_entry")]),
@@ -527,6 +536,17 @@ def test_a_document_this_reader_cannot_read_is_refused_not_read_as_another_answe
     assert kv._read(_doc(), None).findings  # the valid document reads
     with pytest.raises((TypeError, ValueError, KeyError)):
         kv._read(doc, None)
+
+
+def test_a_series_collision_names_every_key_through_shown_key():
+    """#5198：同一條 series 的另一個鍵也是作者寫的文字，和 `key` 一樣要過 `shown_key`。"""
+    url = 'k{h="https://u:p4ss@example.com/x"}'
+    f = kv._read(_doc(findings=[dict(_FINDING, kind="series_collision", key="k", reason="same_series",
+                                     gate_kind="metrics_not_gatherable",
+                                     same_series_as=["k_critical", url])]), None).findings[0]
+    line = kv.finding_line(f, 5)
+    assert "series_collision `k`" in line and "`k_critical`" in line and "every tenant" in line, line
+    assert "p4ss" not in line, line
 
 
 def test_a_value_unread_is_charged_to_the_layer_that_writes_it(tmp_path):

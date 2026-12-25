@@ -78,7 +78,7 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 			// In the window cpu_pct ("70:critical")
 			// and cpu_pct_critical give one series, so /metrics cannot be
 			// gathered there. Both keys are read (the rows built before the
-			// Gather); the collision is the main gate's, not a finding here.
+			// Gather), and the collision is a finding at any --at.
 			"two keys colliding inside a window",
 			ta("    cpu_pct: \"70:critical\"\n    cpu_pct_critical:\n      default: disable\n" +
 				"      overrides:\n        - window: \"01:00-01:59\"\n          value: \"95\"\n"),
@@ -90,7 +90,7 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 						t.Errorf("%s: %v", k, r)
 					}
 				}
-				if fs := kvFindings(doc); len(fs) != 0 {
+				if fs := kvFindings(doc); strings.Join(fs, ";") != "error series_collision cpu_pct" {
 					t.Errorf("findings %v", fs)
 				}
 			},
@@ -245,7 +245,7 @@ func TestKeyVerdict_NoFieldOfOneInstant(t *testing.T) {
 	t.Parallel()
 	_, _, doc := keyVerdictAt(t, map[string]string{"_defaults.yaml": wholeDayRoot,
 		"ta.yaml": "tenants:\n  ta:\n    cpu_pct: \"70\"\n"}, kvOutWindow)
-	if doc["schema"] != keyVerdictSchema || keyVerdictSchema != "da-guard.key-verdict/v6" {
+	if doc["schema"] != keyVerdictSchema || keyVerdictSchema != "da-guard.key-verdict/v7" {
 		t.Errorf("schema %v", doc["schema"])
 	}
 	if r := kvRow(t, doc, "cpu_pct"); r["verdict"] != "read" {
