@@ -74,12 +74,11 @@ The same question, asked of every script, not only ``check_*.py``: a file under
 ``.claude/settings.json`` hooks and the scripts under ``.claude/hooks/`` they
 run (``session-start.sh`` installs ``scripts/hooks/commit-msg``),
 ``.devcontainer/``, a component's code or image (the da-tools entrypoint
-dispatches ``scripts/tools/**``), another file under ``scripts/``, or a test
-under ``tests/``. A test counts by design: a script with a unit test that
-imports or runs it is kept alive by that test. The cost is that any ``.py`` /
-``.sh`` under ``tests/`` that merely names the path counts too; this lint's own
-test is the one excluded (``_NOT_RUNNERS``), because its fixtures name real
-scripts. Its
+dispatches ``scripts/tools/**``), or another file under ``scripts/``. A test is
+NOT a runner: a unit test that imports a script proves the script works, not
+that anyone needs it, and counting it kept three tools alive that no flow and no
+document used. A script only a person runs says so in the exemption file
+(below). Its
 basename, its repo path, or (for Python) an ``import`` of its module counts,
 but only in the text that would execute: comment lines and trailing comments
 are dropped, and a Python file's docstrings and ``#`` comments are blanked
@@ -420,16 +419,13 @@ _SHEBANG_SUFFIXES = (".sh", ".py", ".bash")
 _RUNNER_FILES = frozenset({
     "Makefile", ".pre-commit-config.yaml", ".claude/settings.json", ".gitlab-ci.yml",
 })
+# tests/ is absent on purpose, and so is a component's own `_test.go`: a test
+# of a script is not a use of it (module docstring).
 _RUNNER_PREFIXES = (".github/", ".gitlab/", ".devcontainer/", "make/", "components/",
-                    "scripts/", "tests/", ".claude/hooks/")
-# Files under a runner prefix that are not runners: this lint's own test names
-# real script paths in its fixtures, which would keep those scripts "alive".
-_NOT_RUNNERS = frozenset({"tests/lint/test_check_orphan_lint.py"})
+                    "scripts/", ".claude/hooks/")
+_GO_TEST_SUFFIX = "_test.go"
 _RUNNER_SUFFIXES = (".py", ".sh", ".bash", ".bat", ".ps1", ".yml", ".yaml", ".json",
                     ".mk", ".go", ".toml")
-# tests/ runs a script from test code, not from fixtures or ledgers that only
-# NAME it (tests/ops/datools_deadcode_allowlist.txt lists paths).
-_TEST_RUNNER_SUFFIXES = (".py", ".sh")
 # A `#` comment: one that opens the line, or one after whitespace.
 _HASH_COMMENT = re.compile(r"(?m)(?:^|(?<=\s))#.*$")
 _TRIPLE_QUOTED = re.compile(r"(\"\"\"|\'\'\')(?s:.*?)\1")
@@ -453,13 +449,11 @@ def is_runner_file(rel: str) -> bool:
     """True for a tracked file whose text can run a script (see module docstring)."""
     if rel in _RUNNER_FILES:
         return True
-    if rel in _NOT_RUNNERS:
-        return False
     if not rel.startswith(_RUNNER_PREFIXES) or _SKIP_DIRS.intersection(rel.split("/")):
         return False
     name = rel.rsplit("/", 1)[-1]
-    if rel.startswith("tests/"):
-        return name.endswith(_TEST_RUNNER_SUFFIXES)
+    if name.endswith(_GO_TEST_SUFFIX):
+        return False
     return name.endswith(_RUNNER_SUFFIXES) or name.startswith("Dockerfile")
 
 
@@ -517,6 +511,9 @@ def _raw_tokens(rel: str, code: str) -> set[str]:
     imports for a Python file. A run holding a ``scripts/…`` path yields that
     path alone, not its basename too."""
     tokens: set[str] = set()
+    if rel.endswith(".bat"):
+        # `"%~dp0x.py"` is x.py beside the batch file, not a file "0x.py".
+        code = code.replace("%~dp0", " ")
     for run in set(_WORD_RUN.findall(code)):
         if "." not in run and "/" not in run:
             continue
@@ -683,8 +680,8 @@ def main() -> int:
             print(f"  NO-RUNNER  {rel}")
         print()
         print("Fix: delete it if it is dead; else run it from the Makefile, "
-              "pre-commit, a workflow, .claude/settings.json, another script or a "
-              "test.")
+              "pre-commit, a workflow, .claude/settings.json or another script. "
+              "A test of it is not a use of it.")
         print()
     if orphans or orphan_scripts:
         print("If it is genuinely manual-only, add a whole-file entry to "

@@ -23,7 +23,10 @@ so an upgrade that renames something shows up here. Then, per pack:
     value while the database is unreachable; expiration drops it);
   * no metric sets ``increment: true`` (a counter must carry the database's own
     cumulative value, which is what rate() expects);
-  * the pack does not rate() / irate() / increase() / delta() a served gauge.
+  * the pack does not rate() / irate() / increase() / delta() a served gauge;
+  * a metric that declares a database identity label (IDENTITY_LABELS) is a gauge:
+    the runtime half below judges identity by the declared name, and a counter,
+    histogram or summary is served under other names (#4885).
 
   * every `query="<name>"` the pack — or the platform's presence check for this
     pack (_lib_exporter_presence) — matches on names a query in the file, and every
@@ -437,6 +440,8 @@ def findings_for(pack: str, rule_pack: Path, queries: Path) -> list[str]:
                            "out behind it; give the liveness query a database entry "
                            "of its own (same DSN)")
     served = served_names(queries, doc)
+    # After served_names: query-exporter has then accepted the shape of `labels`.
+    out += [f"{rel}: {f}" for f in identity_findings(doc, [])]
     raw, _records, exprs, trees = pack_rules(rule_pack)
     for m in sorted(raw - served):
         out.append(f"{rule_pack.name} reads {m}, which {rel} does not serve")
@@ -551,12 +556,24 @@ IDENTITY_LABELS = ("db_name", "dbid")
 def identity_findings(doc: dict, samples: "list[tuple[str, dict[str, str], float]]") -> list[str]:
     """Findings for the identity labels the file's metrics declare: every
     served series of such a metric carries each non-empty, and each label
-    has one value across all of them (one exporter serves one database)."""
+    has one value across all of them (one exporter serves one database).
+
+    A metric that declares one must be a gauge (#4885): a counter, histogram or
+    summary is served under derived names (``_total``, ``_bucket``, …), which
+    the exact-name match below would never find; an enum keeps its name, but
+    one rule for every other type is simpler. That half needs no *samples*, so
+    the static check calls this with none."""
     out: list[str] = []
     values: dict[str, set[str]] = {}
     for name, spec in sorted((doc.get("metrics") or {}).items()):
         declared = (spec or {}).get("labels") or []
-        for label in (lb for lb in IDENTITY_LABELS if lb in declared):
+        labels = [lb for lb in IDENTITY_LABELS if lb in declared]
+        kind = (spec or {}).get("type")
+        if labels and kind != "gauge":
+            out.append(f"{name} declares {', '.join(labels)} but has type {kind or 'unset'}: "
+                       "only a gauge may carry a database identity label")
+            continue
+        for label in labels:
             got = [lb.get(label, "") for n, lb, _v in samples if n == name]
             if empty := got.count(""):
                 out.append(f"{name}: {empty} series serve an empty {label}")

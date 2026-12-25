@@ -17,7 +17,6 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CONFTEST = _REPO_ROOT / "tests" / "conftest.py"
-_TOOL = _REPO_ROOT / "scripts" / "tools" / "dx" / "list_subprocess_only_modules.py"
 
 _ENV_KEYS = ("COVERAGE_PROCESS_CONFIG", "COVERAGE_PROCESS_START", "COVERAGE_FILE")
 
@@ -111,35 +110,22 @@ def test_the_wiring_is_a_no_op_without_coverage(clean_env) -> None:
         assert key not in clean_env, f"沒開 coverage 卻設了 {key}"
 
 
-def test_the_child_config_carries_the_context_the_tool_reads(clean_env, tmp_path) -> None:
-    """⛔ conftest 與工具各有一份 `"subprocess"` 字串；這一格是唯一把它們綁住的東西。
-
-    漂掉的後果不是靜默分錯桶（工具會在「未知 context」走 rc 2），但那是一個**全紅**
-    而不是一個好懂的訊息。這格讓漂移在它發生的那一刻就被指名。
-    """
+def _measured_lines(tmp_path: Path, target: Path) -> set:
+    """``target`` 在 ``tmp_path`` 的資料檔裡被記到的行（空集合＝完全沒被量到）。"""
     import coverage
 
-    conftest = _conftest()
-    tool = _load(_TOOL, "_wiring_tool_under_test")
-    assert conftest.SUBPROCESS_CONTEXT == tool.SUBPROCESS_CONTEXT, (
-        f"context 名稱漂了：conftest={conftest.SUBPROCESS_CONTEXT!r} "
-        f"tool={tool.SUBPROCESS_CONTEXT!r}"
-    )
-
-    conftest.pytest_configure(_FakeConfig(cov=_FakePlugin(_parent(tmp_path))))
-    # ⚠️ `deserialize` 是 classmethod 且**回傳**新 config，不是 in-place。
-    config = coverage.config.CoverageConfig.deserialize(
-        clean_env["COVERAGE_PROCESS_CONFIG"]
-    )
-    assert config.context == tool.SUBPROCESS_CONTEXT
+    lines: set = set()
+    for path in tmp_path.glob(".coverage*"):
+        data = coverage.CoverageData(basename=str(path))
+        data.read()
+        for measured in data.measured_files():
+            if os.path.samefile(measured, target):
+                lines.update(data.lines(measured) or ())
+    return lines
 
 
 def _measure_child(tmp_path: Path, env_extra: dict) -> set:
-    """跑一個子行程並回傳它在資料檔裡留下的 context 集合（空集合＝完全沒被量到）。
-
-    ⛔ context 名稱取自工具的常數，不在這裡再寫一次字面量：測試端的副本漂掉時，
-    失敗會以一堆看似無關的測試同時紅的形狀出現，而訊息不指向真正的根因。
-    """
+    """跑一個子行程並回傳它被量到的行（空集合＝完全沒被量到）。"""
     import coverage
 
     target = tmp_path / "child_tool.py"
@@ -150,7 +136,6 @@ def _measure_child(tmp_path: Path, env_extra: dict) -> set:
     config.source = [str(tmp_path)]
     config.parallel = True
     config.data_file = str(data_file)
-    config.context = _load(_TOOL, "_wiring_tool_for_context").SUBPROCESS_CONTEXT
 
     env = {k: v for k, v in os.environ.items() if k not in _ENV_KEYS}
     env.update({k: (config.serialize() if v is True else v)
@@ -159,23 +144,12 @@ def _measure_child(tmp_path: Path, env_extra: dict) -> set:
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, env=env)
     assert proc.returncode == 0, proc.stderr
 
-    contexts: set = set()
-    for path in tmp_path.glob(".coverage*"):
-        data = coverage.CoverageData(basename=str(path))
-        data.read()
-        for measured in data.measured_files():
-            if os.path.samefile(measured, target):
-                for line_contexts in data.contexts_by_lineno(measured).values():
-                    contexts.update(line_contexts)
-    return contexts
+    return _measured_lines(tmp_path, target)
 
 
-def test_a_child_with_the_config_is_measured_under_the_subprocess_context(
-    tmp_path: Path,
-) -> None:
-    expected = _load(_TOOL, "_wiring_tool_for_context").SUBPROCESS_CONTEXT
-    contexts = _measure_child(tmp_path, {"COVERAGE_PROCESS_CONFIG": True})
-    assert contexts == {expected}, contexts
+def test_a_child_with_the_config_is_measured(tmp_path: Path) -> None:
+    # 第 2 行是 work() 的本體：只有子行程真的呼叫它才會記到。
+    assert 2 in _measure_child(tmp_path, {"COVERAGE_PROCESS_CONFIG": True})
 
 
 def test_a_child_without_the_config_is_not_measured_at_all(tmp_path: Path) -> None:
@@ -183,9 +157,9 @@ def test_a_child_without_the_config_is_not_measured_at_all(tmp_path: Path) -> No
 
     這一格若也綠（量到了），代表上一格證明的不是接線——那時「新增偵測力」這句話沒有依據。
     """
-    contexts = _measure_child(tmp_path, {})
-    assert contexts == set(), (
-        f"沒有設定卻被量到 {contexts} ⇒ 上一格測到的不是接線的效果"
+    lines = _measure_child(tmp_path, {})
+    assert lines == set(), (
+        f"沒有設定卻被量到 {lines} ⇒ 上一格測到的不是接線的效果"
     )
 
 
@@ -194,7 +168,7 @@ def test_a_child_without_the_config_is_not_measured_at_all(tmp_path: Path) -> No
 # ---------------------------------------------------------------------------
 def _measure_os_exit_child(tmp_path: Path, *, patch_exit: bool) -> set:
     """以 **pyproject 的** coverage 設定（只把 source／data_file 指到 tmp）跑一個以
-    ``os._exit(3)`` 結束的子行程，回傳它留下的 context 集合（空集合＝沒存檔）。"""
+    ``os._exit(3)`` 結束的子行程，回傳它被量到的行（空集合＝沒存檔）。"""
     import coverage
 
     target = tmp_path / "exits_hard.py"
@@ -203,7 +177,6 @@ def _measure_os_exit_child(tmp_path: Path, *, patch_exit: bool) -> set:
     config = coverage.Coverage(config_file=str(_REPO_ROOT / "pyproject.toml")).config
     config.source = [str(tmp_path)]
     config.data_file = str(tmp_path / ".coverage")
-    config.context = _load(_TOOL, "_wiring_tool_for_context").SUBPROCESS_CONTEXT
     if not patch_exit:
         config.patch = [p for p in config.patch if p != "_exit"]
     env = {k: v for k, v in os.environ.items() if k not in _ENV_KEYS}
@@ -211,23 +184,15 @@ def _measure_os_exit_child(tmp_path: Path, *, patch_exit: bool) -> set:
     proc = subprocess.run([sys.executable, str(target)], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=120, env=env)
     assert proc.returncode == 3, proc.stderr
-    contexts: set = set()
-    for path in tmp_path.glob(".coverage*"):
-        data = coverage.CoverageData(basename=str(path))
-        data.read()
-        for measured in data.measured_files():
-            if os.path.samefile(measured, target):
-                for line_contexts in data.contexts_by_lineno(measured).values():
-                    contexts.update(line_contexts)
-    return contexts
+    return _measured_lines(tmp_path, target)
 
 
 def test_a_child_that_leaves_with_os_exit_is_still_measured(tmp_path: Path) -> None:
     """``_lib_exitcodes`` 在 stdout 失敗路徑以 ``os._exit`` 結束行程（#3156），coverage
     的 atexit 存檔不會跑；pyproject 的 ``patch = ["_exit"]`` 讓 coverage 在 ``os._exit``
     之前存檔。子行程設定由父行程衍生（conftest），所以這一行也帶到子行程。"""
-    expected = _load(_TOOL, "_wiring_tool_for_context").SUBPROCESS_CONTEXT
-    assert _measure_os_exit_child(tmp_path, patch_exit=True) == {expected}
+    # 第 5 行是 work() 的本體。
+    assert 5 in _measure_os_exit_child(tmp_path, patch_exit=True)
 
 
 def test_the_child_config_derived_by_conftest_keeps_the_exit_patch(clean_env, tmp_path) -> None:
@@ -276,9 +241,8 @@ def test_the_child_follows_the_parent_data_file_not_the_repo_root(clean_env, tmp
 def test_the_child_follows_the_parent_source_not_pyproject(clean_env, tmp_path):
     """⛔ 子行程的 source 必須跟著父行程，不是重讀 pyproject。
 
-    ⚠️ `coverage_gap_analysis.py` 以 source 值的 `--cov=<paths>` 呼叫 pytest，那會覆寫
-    coverage 自己的 source。子行程若讀 pyproject 就會量到比父行程更寬的範圍，兩邊
-    context 比較的母體就不是同一個。
+    ⚠️ 帶 source 值的 `--cov=<paths>` 會覆寫 coverage 自己的 source。子行程若讀
+    pyproject 就會量到比父行程更寬的範圍。
     """
     import coverage
 

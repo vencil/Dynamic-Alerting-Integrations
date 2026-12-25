@@ -115,12 +115,17 @@ Rule Pack 涵蓋 MySQL、PostgreSQL、Redis、Kafka 等技術棧，每種一包�
 | 目錄 | 內容 | 何時會來這裡 |
 |------|------|--------------|
 | [`components/`](components/) | 各元件程式碼：`threshold-exporter`（Go）、`tenant-api`（Go）、`da-tools`（Python CLI）、`da-portal`（前端容器） | 改應用程式邏輯 |
-| [`helm/`](helm/) | Helm charts：`da-portal`、`tenant-api`、`mariadb-instance`；values 檔 `values-db-*.yaml` | 調整部署與 chart 模板 |
+| [`helm/`](helm/) | Helm charts，每個子目錄一個；`values-db-*.yaml` 是 `mariadb-instance` 的示範 values | 調整部署與 chart 模板 |
 | [`k8s/`](k8s/) | 原生 K8s manifests：namespaces、monitoring（Prometheus/Alertmanager/Grafana）、CRD（tenant-api 只由 [`helm/tenant-api`](helm/tenant-api/) 部署） | 部署示範環境 |
 | [`rule-packs/`](rule-packs/) | 16 份 Rule Pack 來源 YAML（`rule-pack-<tech>.yaml`）+ [ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.md) | 新增/修改告警規則 |
 | [`environments/`](environments/) | local 環境 profile | 跨環境差異配置 |
-| [`scripts/`](scripts/) | Shell 進入點 + `scripts/tools/{ops,dx,lint}` 下 241 個 Python 工具 | 跑工具、lint、開發者體驗 |
-| [`tests/`](tests/) | Python pytest（`test_*.py`）、手動 shell 腳本（`scenarios/`）、`e2e/` Playwright、`snapshots/` | 跑測試、加測試 |
+| [`scripts/`](scripts/) | Shell 進入點 + `scripts/tools/{ops,dx,lint}` 下 238 個 Python 工具 | 跑工具、lint、開發者體驗 |
+| [`tests/`](tests/) | Python pytest（`test_*.py`）、`e2e/` Playwright、`manual/` 手動腳本；各目錄說明見 [tests/README](tests/README.md) | 跑測試、加測試 |
+| [`tools/`](tools/) | `portal/`：da-portal 的前端原始碼與測試 | 改 portal 介面 |
+| [`try-local/`](try-local/) | 在本機起整套 stack 的 docker compose | 想先跑起來看看 |
+| [`make/`](make/) | 根目錄 `Makefile` 匯入的各組 target | 加或改 `make` 指令 |
+| [`toolchain/`](toolchain/)、[`requirements/`](requirements/) | CI 與開發環境的工具、Python 套件釘版 | 升級工具或套件 |
+| [`changelog.d/`](changelog.d/) | 還沒發版的變更，一件一檔，發版時組進 CHANGELOG 後刪除 | 送出一項變更 |
 | [`docs/`](docs/) | 公開文件與其中英雙語 pair，逐份對照表見 [doc-map](docs/internal/doc-map.md)；另有 internal playbook/planning 文件不入 catalog | 讀設計/整合/運維文件 |
 | [`AGENTS.md`](AGENTS.md) | AI agent 共通指引：不可協商項、任務分流表、常用指令 | agent session 開始前必讀 |
 | [`docs/internal/`](docs/internal/) | 內部 playbook（testing / benchmark / windows-mcp / github-release）與 maps | 排錯、release、跑 benchmark |

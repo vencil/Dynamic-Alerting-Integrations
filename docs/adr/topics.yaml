@@ -35,3 +35,138 @@ topics:
     zh: Portal 與工程流程
     en: Portal and engineering flow
     issued: 503
+
+# 閱讀主線：從哪一篇讀起、接著讀哪一篇，以及為什麼這樣接（單一來源）。
+#
+# 編號是識別碼，不是順序；順序只寫在這裡。`make adr-index` 由它產生
+# docs/adr/README{,.en}.md 的「閱讀主線」與 mkdocs.yml 側欄的分段（文件站的
+# 「上一頁／下一頁」跟著側欄走）。每份 ADR 恰好出現一次，由 `adr-index-check` 檢查。
+#
+# `make adr-new` 把新 ADR 接在同主題編號最大的那一篇後面，不合適就把那一行搬到
+# 該在的位置；`make adr-move` 合併或退役時會拿掉那一行。
+# 一篇一行，寫成 `- ADR-NNN`（工具逐行改寫）；改完跑 `make adr-index`。
+reading:
+  - id: tenants-and-config
+    zh: 租戶與設定
+    en: Tenants and their configuration
+    intro_zh: >-
+      平台上的每件事都掛在「租戶」底下，所以從這裡開始：監控資料怎麼歸到某個租戶、
+      租戶的名字怎麼取。接著是租戶的設定檔放在哪個目錄、上層的預設值怎麼繼承下來，
+      最後是這些檔案由誰讀。
+    intro_en: >-
+      Everything on the platform belongs to a tenant, so start here: how monitoring data is
+      assigned to a tenant and what a tenant may be called. Next come where a tenant's config
+      files live and how defaults are inherited from the levels above, and finally who reads
+      those files.
+    adrs:
+      - ADR-402
+      - ADR-202
+      - ADR-200
+      - ADR-201
+      - ADR-203
+  - id: config-to-alerts
+    zh: 設定變成告警
+    en: From configuration to alerts
+    intro_zh: >-
+      設定讀進來之後，閾值要和實際的指標比較才會變成告警。先看平台內建的閾值怎麼分得更細
+      （依版本、依共用資料庫的分區），再看平台沒有內建的告警怎麼由租戶自己加：先讀自訂告警
+      引擎，再讀它的兩種樣板，以及它怎麼保證租戶讀不到別人的資料。最後一篇是從外面探測端點。
+    intro_en: >-
+      Once the configuration is read, a threshold becomes an alert by being compared with real
+      metrics. First, how the built-in thresholds are split more finely (by version, by partition
+      of a shared database). Then, how tenants add alerts the platform does not ship: the custom
+      alert engine, two of its recipes, and how it keeps one tenant from reading another's data.
+      The last one probes endpoints from the outside.
+    adrs:
+      - ADR-102
+      - ADR-110
+      - ADR-105
+      - ADR-100
+      - ADR-101
+      - ADR-108
+      - ADR-111
+  - id: alerts-to-people
+    zh: 告警送到人
+    en: From alerts to people
+    intro_zh: >-
+      告警觸發不等於要吵人。這一段依序回答：哪些通知該合併或靜默、剩下的送到哪裡、
+      計畫性維護期間怎麼辦，以及整套告警系統自己掛掉時誰來通知。
+    intro_en: >-
+      A firing alert does not always have to disturb someone. In order: which notifications are
+      folded together or silenced, where the rest are sent, what happens during planned
+      maintenance, and who raises the alarm when the alerting system itself is down.
+    adrs:
+      - ADR-103
+      - ADR-104
+      - ADR-107
+      - ADR-106
+  - id: changing-config-from-the-portal
+    zh: 從畫面改設定
+    en: Changing configuration from the portal
+    intro_zh: >-
+      前面的設定都是檔案；這一段是不碰檔案、從 Portal 或 API 修改時發生的事。先看修改寫到
+      哪裡（設定回 Git，操作紀錄放叢集），再看為什麼同時只能有一個寫者、怎麼確認是誰在改，
+      以及開發時怎麼略過登入。最後是一次對一批租戶操作的群組。
+    intro_en: >-
+      So far configuration has been files; this part is about changing it from the portal or the
+      API instead. First, where a change is written (configuration goes back to Git, operational
+      records stay in the cluster). Then why there is only one writer, how the caller is
+      identified, and how login is bypassed in development. Last, groups, for acting on many
+      tenants at once.
+    adrs:
+      - ADR-301
+      - ADR-300
+      - ADR-304
+      - ADR-305
+      - ADR-303
+      - ADR-302
+  - id: deploying-and-scaling
+    zh: 部署與擴展
+    en: Deploying and scaling
+    intro_zh: >-
+      知道它怎麼運作之後，再看怎麼裝起來：套件從哪裡拿、規則以 ConfigMap 還是 Operator 交付、
+      設定怎麼送進叢集，最後是一個平台怎麼管好幾個叢集。
+    intro_en: >-
+      Knowing how it works, see how it is installed: where the packages come from, whether rules
+      are delivered as ConfigMaps or through the Operator, how configuration reaches the cluster,
+      and finally how one platform serves several clusters.
+    adrs:
+      - ADR-400
+      - ADR-403
+      - ADR-207
+      - ADR-401
+  - id: tenants-reading-their-data
+    zh: 租戶拿回自己的資料
+    en: Tenants reading their own data
+    intro_zh: >-
+      前面是資料進平台，這一段是資料給回租戶：把指標拉回自家系統、在平台上查日誌。
+      兩者都靠平台簽發的 token，所以最後一篇講 token 撤銷後又被人偷偷恢復時怎麼發現。
+    intro_en: >-
+      Data has been flowing into the platform; this part gives it back to the tenants: pulling
+      metrics into their own systems and querying logs on the platform. Both rely on tokens the
+      platform issues, so the last one covers how a revocation that someone silently undid is
+      detected.
+    adrs:
+      - ADR-404
+      - ADR-405
+      - ADR-406
+  - id: for-maintainers
+    zh: 附錄：平台維護者
+    en: "Appendix: for platform maintainers"
+    intro_zh: >-
+      開發這個平台本身才需要的決策，使用或部署平台可以略過。先是設定工具怎麼判斷對錯，
+      再來是告警規則怎麼驗證、Portal 樣式、計畫追蹤，以及效能怎麼監測。
+    intro_en: >-
+      Decisions that matter only when developing the platform itself; skip them if you use or
+      deploy it. First, how the config tools judge right and wrong; then
+      validating alert rules, portal styles, tracking planned work, and monitoring
+      performance.
+    adrs:
+      - ADR-204
+      - ADR-205
+      - ADR-206
+      - ADR-109
+      - ADR-500
+      - ADR-501
+      - ADR-502
+      - ADR-503

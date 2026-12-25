@@ -39,7 +39,7 @@ and EVERY subdirectory holding ``*.py``, derived from the tree — not a
 hard-coded list) is in scope iff it *declares* ``add_argument("--dry-run")``
 (either quote style).  ``test_recipe_table_covers_every_dry_run_tool`` fails
 if a tool grows the flag without gaining a recipe;
-``test_dry_run_tool_count_per_dir_is_pinned`` pins ops 18 / dx 15 / lint 1;
+``test_dry_run_tool_count_per_dir_is_pinned`` pins the count per directory;
 ``test_no_dry_run_declarer_outside_the_gate`` scans the WHOLE repo, so the
 denominator is not a function of the directories this gate chose to walk.
 
@@ -448,14 +448,6 @@ def _stale_rule_packs(tmp: Path) -> str:
     return dest
 
 
-# bump_playbook_versions 以工具自己所在的樹當 repo root（#2852；原本是 cwd
-# 往上第一個 `.git`），所以從 sandbox 的副本跑，寫入才會落在 tmp。
-_PLAYBOOKS = ("docs/internal/testing-playbook.md",
-              "docs/internal/benchmark-playbook.md",
-              "docs/internal/windows-mcp-playbook.md",
-              "docs/internal/github-release-playbook.md")
-
-
 def _reword_repo(tmp: Path) -> list[str]:
     repo = _git_repo(tmp / "gitrepo", {"a.txt": "a\n"})
     (repo / "b.txt").write_text("b\n", encoding="utf-8")
@@ -668,10 +660,6 @@ RECIPES: list[Recipe] = [
       lambda t, s: _adr_repo(t),
       sandbox=(), cwd="repo", env=lambda t: dict(_GIT_ENV), write_control=True),
 
-    R("bump_playbook_versions",
-      lambda t, s: ["--to", "v99.0.0", "--dry-run"],
-      sandbox=_PLAYBOOKS, cwd="repo", write_control=True),
-
     R("generate_alert_reference",
       lambda t, s: ["--output-dir", _stale_rule_packs(t), "--dry-run"],
       write_control=True),
@@ -779,7 +767,7 @@ def test_recipe_table_covers_every_dry_run_tool():
 # 隨舊的 ns/op 趨勢監測退役。
 # ops 少一支：generate_tenant_mapping_rules 在 #4291 隨 1:N 映射一起移除。
 # dx 再少一支：sync_tool_registry 在 #4783 移除（registry 成為唯一工具清單）。
-EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 14}
+EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 13}
 
 
 def test_dry_run_tool_count_per_dir_is_pinned():
