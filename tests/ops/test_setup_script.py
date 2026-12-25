@@ -61,7 +61,7 @@ case "$1" in
         [ -z "$FAKE_READ_FAILS" ] || { echo EOF >&2; exit 1; } ;;
       *) exit 0 ;;
     esac
-    [ -z "$FAKE_SECRET" ] || printf '%s' "$5-$key" | base64 ;;
+    [ -z "$FAKE_SECRET" ] || case "$*" in *"| base64decode}}") printf '%s' "$5-$key" ;; *) echo bm8= ;; esac ;;
   apply) if [ "$3" = - ]; then cat >> "$FAKE/applied"
     elif [ -d "$3" ] && ls "$3"/*.json >/dev/null 2>&1; then echo "error validating $3" >&2; exit 1; fi ;;
 esac

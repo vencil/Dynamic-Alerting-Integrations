@@ -70,7 +70,7 @@ mariadb_passwords() {
   for key in rootPassword:MARIADB_ROOT_PASSWORD exporterPassword:MARIADB_PASSWORD; do
     # `|| return`: errexit is off inside a command substitution.
     value="$(kubectl get secret mariadb-credentials -n "$1" --ignore-not-found \
-      -o "go-template={{index .data \"${key#*:}\"}}" | base64 -d)" || return
+      -o "go-template={{index .data \"${key#*:}\" | base64decode}}")" || return
     [ -n "${value}" ] || value="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
     echo "  ${key%%:*}: \"${value}\""
   done
