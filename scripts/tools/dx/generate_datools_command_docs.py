@@ -12,6 +12,7 @@ Lint class & scope (lint-policy.md §3): drift-guard (map↔source)，作用域�
   * README §4：sentinel 之間整段由本工具產生——核心命令表（`CORE_COMMANDS`，
     與 `--help` 第一頁同一份）、總覽表（階段、在這階段做什麼、
     命令）與每個階段一張「命令／用途」表；用途就是該命令的 zh help 行。
+  * cli-reference 開頭的核心命令表：同樣由 `CORE_COMMANDS` 產生。
   * cli-reference：各命令的 `#### <cmd>` 章節內文仍由人寫，本工具只決定它們放在
     哪個 `### <階段>` 底下、以什麼順序排列（階段依 STAGES，命令依 COMMANDS）。
     緊接在某命令章節之後、標題不是命令名的 `####`（例如「Rollback 程序」）跟著
@@ -55,6 +56,9 @@ DETAILS_HEADING = {"zh": "## 命令詳解", "en": "## Command Reference"}
 
 SENTINEL_START = "<!-- DATOOLS_STAGES_START -->"
 SENTINEL_END = "<!-- DATOOLS_STAGES_END -->"
+#: The core-command table at the top of cli-reference.
+CORE_START = "<!-- DATOOLS_CORE_START -->"
+CORE_END = "<!-- DATOOLS_CORE_END -->"
 
 #: README §4's own section number: the map is 4.0, the stages 4.1 onward.
 README_SECTION = 4
@@ -132,17 +136,28 @@ def render_readme_block(table, stages, core) -> str:
     return "\n".join(out) + "\n"
 
 
-def replace_sentinel_block(content: str, block: str, doc: Path) -> str:
+def render_core_table(core, lang: str) -> str:
+    """cli-reference's table of the core commands per role (ends with a newline)."""
+    out = ["| 你的角色 | 你最常用的命令 |" if lang == "zh" else "| Your role | Commands you use most |",
+           "|---|---|"]
+    for zh, en, cmds in core.values():
+        links = " · ".join(f"[`{c}`](#{c})" for c in cmds)
+        out.append(f"| **{zh if lang == 'zh' else en}** | {links} |")
+    return "\n".join(out) + "\n"
+
+
+def replace_sentinel_block(content: str, block: str, doc: Path,
+                           start: str = SENTINEL_START, end: str = SENTINEL_END) -> str:
     """Replace what is between the sentinels with *block* (idempotent: the end
     sentinel takes no newline; *block* ends with one)."""
     pattern = re.compile(
-        r"(" + re.escape(SENTINEL_START) + r"\n)" r".*?" r"(" + re.escape(SENTINEL_END) + r")",
+        r"(" + re.escape(start) + r"\n)" r".*?" r"(" + re.escape(end) + r")",
         re.DOTALL)
     if not pattern.search(content):
         raise DocShapeError(
             f"{doc.relative_to(REPO_ROOT).as_posix()} 內找不到 sentinel 區塊。"
-            f"請在 §{README_SECTION} 命令表的位置加上這兩行：\n"
-            f"  {SENTINEL_START}\n  {SENTINEL_END}")
+            f"請在命令表的位置加上這兩行：\n"
+            f"  {start}\n  {end}")
     return pattern.sub(lambda m: m.group(1) + block + m.group(2), content)
 
 
@@ -230,8 +245,10 @@ def render_all(table, stages, core, texts: dict) -> dict:
     """{path: new text} for the three documents, from their current *texts*."""
     return {
         README: replace_sentinel_block(texts[README], render_readme_block(table, stages, core), README),
-        **{CLI_REF[lang]: reorder_details(texts[CLI_REF[lang]], lang, table, stages, CLI_REF[lang])
-           for lang in ("zh", "en")},
+        **{doc: replace_sentinel_block(
+            reorder_details(texts[doc], lang, table, stages, doc),
+            render_core_table(core, lang), doc, CORE_START, CORE_END)
+           for lang, doc in CLI_REF.items()},
     }
 
 

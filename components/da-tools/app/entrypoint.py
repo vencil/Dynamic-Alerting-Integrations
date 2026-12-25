@@ -42,11 +42,13 @@ _HELP_MORE = {
     "zh": (
         "看更多:\n"
         "    da-tools <command> --help    這個命令的完整參數\n"
-        "    da-tools --help --all        全部命令與範例"),
+        "    da-tools --help --all        全部命令與範例\n"
+        "    PROMETHEUS_URL=<url>         Prometheus 端點，省略 --prometheus 時使用"),
     "en": (
         "More:\n"
         "    da-tools <command> --help    Every option of one command\n"
-        "    da-tools --help --all        Every command, with examples"),
+        "    da-tools --help --all        Every command, with examples\n"
+        "    PROMETHEUS_URL=<url>         Prometheus endpoint, when --prometheus is omitted"),
 }
 
 # A command row: four spaces, the name, the description. The description
@@ -493,8 +495,8 @@ COMMANDS = {
 # here; before adding any, see whether an option of an existing command does.
 CORE_COMMANDS = {
     'tenant': ('租戶', 'Tenant', (
-        'validate-config', 'diagnose', 'check-alert', 'explain-route',
-        'baseline', 'backtest', 'alert-quality')),
+        'validate-config', 'check-alert', 'explain-route', 'baseline',
+        'backtest', 'alert-quality')),
     'platform': ('平台', 'Platform', (
         'init', 'onboard', 'scaffold', 'validate-config', 'guard',
         'config-diff', 'generate-routes', 'offboard')),

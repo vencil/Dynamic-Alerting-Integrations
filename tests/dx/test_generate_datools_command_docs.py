@@ -124,6 +124,12 @@ class TestReadmeBlock:
         assert "乙 \\| 管" in block
         assert block.endswith("\n")
 
+    def test_core_table_links_every_core_command_in_order(self):
+        core = {"r": ("甲方", "Side A", ("c-cmd", "a-cmd"))}
+        assert gen.render_core_table(core, "en").splitlines()[2:] == [
+            "| **Side A** | [`c-cmd`](#c-cmd) · [`a-cmd`](#a-cmd) |"]
+        assert "**甲方**" in gen.render_core_table(core, "zh")
+
     def test_sentinel_replacement_is_idempotent_and_named_when_absent(self):
         doc = f"x\n{gen.SENTINEL_START}\nold\n{gen.SENTINEL_END}\ny\n"
         once = gen.replace_sentinel_block(doc, "new\n", REPO_ROOT / "r.md")

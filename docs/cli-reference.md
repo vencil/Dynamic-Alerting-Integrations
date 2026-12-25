@@ -20,15 +20,14 @@ da-tools 是一個可攜式 CLI 容器，打包了 Dynamic Alerting 平台的驗
 
 ## 依你的角色快速跳轉
 
-這份參考涵蓋多種角色的工具，**不需通讀全文** —— 找到你的角色，直接看你最常用的命令子集。
+**不需通讀全文**：先看你的角色最常用的命令，其他命令依階段列在[命令詳解](#命令詳解)。
 
+<!-- DATOOLS_CORE_START -->
 | 你的角色 | 你最常用的命令 |
 |---|---|
-| **Platform Engineer**<br>部署與運維平台 | [`init`](#init) · [`gitops-check`](#gitops-check) · [`operator-generate`](#operator-generate) · [`operator-check`](#operator-check) · [`validate-config`](#validate-config) · [`byo-check`](#byo-check) · [`federation-check`](#federation-check) |
-| **SRE / On-call**<br>日常診斷與告警 | [`diagnose`](#diagnose) · [`batch-diagnose`](#batch-diagnose) · [`check-alert`](#check-alert) · [`alert-quality`](#alert-quality) · [`alert-correlate`](#alert-correlate) · [`drift-detect`](#drift-detect) · [`cardinality-forecast`](#cardinality-forecast) |
-| **DevOps / GitOps**<br>CI 整合與漂移防護 | [`validate-config`](#validate-config) · [`config-diff`](#config-diff) · [`rule-pack-diff`](#rule-pack-diff) · [`backtest`](#backtest) · [`config-history`](#config-history) · [`drift-detect`](#drift-detect) |
-| **Tenant**<br>自助閾值管理 | [`scaffold`](#scaffold) · [`patch-config`](#patch-config) · [`validate-config`](#validate-config) · [`tenant-verify`](#tenant-verify) · [`explain-route`](#explain-route) · [`threshold-recommend`](#threshold-recommend) |
-| **Domain Expert**<br>規則品質治理 | [`lint`](#lint) · [`analyze-gaps`](#analyze-gaps) · [`alert-quality`](#alert-quality) · [`evaluate-policy`](#evaluate-policy) · [`opa-evaluate`](#opa-evaluate) · [`migrate`](#migrate) · [`parser`](#parser) |
+| **租戶** | [`validate-config`](#validate-config) · [`check-alert`](#check-alert) · [`explain-route`](#explain-route) · [`baseline`](#baseline) · [`backtest`](#backtest) · [`alert-quality`](#alert-quality) |
+| **平台** | [`init`](#init) · [`onboard`](#onboard) · [`scaffold`](#scaffold) · [`validate-config`](#validate-config) · [`guard`](#guard) · [`config-diff`](#config-diff) · [`generate-routes`](#generate-routes) · [`offboard`](#offboard) |
+<!-- DATOOLS_CORE_END -->
 
 > 多數命令支援 `--help` 與 `--json`（CI gate 用）。完整參數見下方 [命令詳解](#命令詳解)。
 

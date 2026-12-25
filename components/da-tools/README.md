@@ -98,7 +98,6 @@ docker run --rm \
 | 命令 | 用途 |
 |------|------|
 | [`validate-config`](../../docs/cli-reference.md#validate-config) | 一站式配置驗證 (YAML + schema + routing + policy) |
-| [`diagnose`](../../docs/cli-reference.md#diagnose) | 租戶健康檢查 (配置 + 指標 + 告警狀態) |
 | [`check-alert`](../../docs/cli-reference.md#check-alert) | 查詢租戶的告警觸發狀態 |
 | [`explain-route`](../../docs/cli-reference.md#explain-route) | 路由合併管線除錯器 (四層展開 + 設定檔擴展) |
 | [`baseline`](../../docs/cli-reference.md#baseline) | 觀察指標並建議閾值 |
