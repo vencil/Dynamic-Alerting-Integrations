@@ -167,7 +167,7 @@ prom-label-proxy 在這一層只做一件事：把 `{tenant="<X>"}` 強制注入
 
 稽核分兩個維度，存放的地方也不同。
 
-**資料面：誰查了什麼。** 由 gateway 產出，因為只有 gateway 持有 `jwt_authn` 驗證過的 claim（proxy 看不到 token）。每個請求一行 JSON，包含租戶、`token_id`、查詢與狀態碼；同 pod 的 sidecar 再由它產生每租戶的指標 `tenant_federation_requests_total`。日誌只寫到 stdout，保留到節點的容器日誌輪替為止；裝了平台的 Vector 與 VictoriaLogs 才能查更久以前的。
+**資料面：誰查了什麼。** 由 gateway 產出，因為只有 gateway 持有 `jwt_authn` 驗證過的 claim（proxy 看不到 token）。每個請求一行 JSON，包含租戶、`token_id`、查詢與狀態碼；同 pod 的 sidecar 再由它產生每租戶的指標 `tenant_federation_requests_total`。正式紀錄寫到 stdout，保留到節點的容器日誌輪替為止（給 sidecar 讀的那份是暫存，隨 pod 刪除）；裝了平台的 Vector 與 VictoriaLogs 才能查更久以前的。
 
 - 刻意不記「回傳了幾條 series」：那要 Envoy 緩衝並解析回應本文，成本太高；資源上限靠儲存後端執行，不靠日誌統計。也沒有「命中哪條白名單規則」：白名單不在查詢路徑上執行。
 - 指標只計有 `tenant_id` 的請求：偽造或過期的 JWT 在 claim 注入前就被擋下（401），不計入；被撤銷的 token 是合法 JWT，回 403，計入。
@@ -211,7 +211,7 @@ chart 傳給 proxy 的參數與收錄檢查的實際輸出，見規格的[〈代
 
 **已知限制**
 
-- **限流與並發上限都是每個實例、每個 worker 各自計算。** 每 token 限流在預設 2 個副本時合計約每分鐘 30 次，自動擴展到上限 8 個副本時約每分鐘 120 次，超出 15 到 60 的範圍；並發上限則是 Grafana 這類只開一條連線的 client 在預設設定下第 3 個查詢就會被拒。要叢集層級的精確上限，得有跨實例共用的計數（例如以 Redis 為後端的全域限流），目前沒有。
+- **限流按每個實例各自計算，並發上限更細，按每個 worker 各自計算。** 每 token 限流在預設 2 個副本時合計約每分鐘 30 次，自動擴展到上限 8 個副本時約每分鐘 120 次，超出 15 到 60 的範圍；並發上限則是 Grafana 這類只開一條連線的 client 在預設設定下第 3 個查詢就會被拒。要叢集層級的精確上限，得有跨實例共用的計數（例如以 Redis 為後端的全域限流），目前沒有。
 - **client 中途斷線的查詢，名額最多 35 秒後才釋放。** Grafana 一次取消滿額的查詢，這個 token 會被誤拒到名額釋放為止；方向是多拒，不是漏擋。只有系統時間跳動時，才會短暫多放行。
 - **稽核日誌沒有中央、可長期查詢的合規儲存。** stdout 那份的保留等同節點的容器日誌輪替；裝了平台的 Vector 與 VictoriaLogs 才收進中央日誌庫，但它的保留期與合規查詢需求沒有在本 ADR 定義。不寫每個 pod 自己的 PVC：ReadWriteOnce 的 PVC 在 gateway 多副本時無法同時掛載，ReadWriteMany 又引入 NFS／EFS 依賴。
 - **租戶內不再細分。** 白名單與子集只有兩層，沒有「租戶內的子團隊範圍」。需要時 schema 要從 `{平台白名單, 租戶子集}` 擴成三層，等有租戶提出再做。

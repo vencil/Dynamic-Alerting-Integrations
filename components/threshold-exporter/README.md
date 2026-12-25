@@ -181,9 +181,9 @@ conf.d/
         └── db-a.yaml          L3 tenant override
 ```
 
-合併語義：**deep merge**（map 遞迴）+ **array 整包替換**（不串接）+ **閾值寫 `null` 等於這一層沒寫**（要關掉寫 `"disable"`；其他鍵見 [ADR-201 §4](../../docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md)）+ **前綴保留**（`_state_*` / `_routing*` / `_metadata` 等只允許在 `_` 前綴檔）。
+合併語義：**deep merge**（map 遞迴）+ **array 整包替換**（不串接）+ **閾值寫 `null` 等於這一層沒寫**（要關掉寫 `"disable"`；其他鍵見[繼承與合併規格 §4](../../docs/design/conf-d-inheritance.md#4-閾值寫-null-等於這一層沒寫)）+ **前綴保留**（`_state_*` / `_routing*` / `_metadata` 等只允許在 `_` 前綴檔）。
 
-⚠️ **子目錄 `_defaults.yaml` 的 defaults 不帶保留鍵**（`_state_*`、`_silent_mode`、`_severity_dedup`、`_metadata`、`_custom_alerts` 等；`_routing`／`_routing_*` 由 route generator 判）：exporter 不論值為何都不套用，寫了非 null 的值時 `da-guard` 報 `subtree_default_reserved_key` error（結束碼 1）。`/effective`、`not_served`、送出的值與哪些寫法算 null 見 [ADR-201 §4 的表](../../docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md)，finding 的條件與修法見 [CLI 參考](../../docs/cli-reference.md#guard)。受承認的鍵要讓值生效，寫進租戶自己的 `tenants:` 條目；未登錄的鍵（如 `_x`）與根目錄未宣告的 `_state_<filter>` 在租戶條目也沒有讀取端，照訊息刪除或宣告（`_state_<filter>` 也可改根目錄 `state_filters.<filter>.default_state`，影響樹中所有租戶），再從子目錄檔刪掉（[#2388](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2388)、[#3341](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3341)）。
+⚠️ **子目錄 `_defaults.yaml` 的 defaults 不帶保留鍵**（`_state_*`、`_silent_mode`、`_severity_dedup`、`_metadata`、`_custom_alerts` 等；`_routing`／`_routing_*` 由 route generator 判）：exporter 不論值為何都不套用，寫了非 null 的值時 `da-guard` 報 `subtree_default_reserved_key` error（結束碼 1）。`/effective`、`not_served`、送出的值與哪些寫法算 null 見 [繼承與合併規格 §4 的表](../../docs/design/conf-d-inheritance.md#4-閾值寫-null-等於這一層沒寫)，finding 的條件與修法見 [CLI 參考](../../docs/cli-reference.md#guard)。受承認的鍵要讓值生效，寫進租戶自己的 `tenants:` 條目；未登錄的鍵（如 `_x`）與根目錄未宣告的 `_state_<filter>` 在租戶條目也沒有讀取端，照訊息刪除或宣告（`_state_<filter>` 也可改根目錄 `state_filters.<filter>.default_state`，影響樹中所有租戶），再從子目錄檔刪掉（[#2388](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2388)、[#3341](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3341)）。
 
 ### 4.3 三態 + 嚴重度
 

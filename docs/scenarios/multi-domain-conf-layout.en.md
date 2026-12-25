@@ -142,7 +142,7 @@ tenants:
 > blocking error); `_routing_enforced` at the root only; `_routing_profiles.yaml` and
 > `_domain_policy.yaml` allowed in subdirectories and scoped to their subtree; the same
 > tenant id declared in more than one file is a blocking error. Full semantics:
-> [ADR-201 §9](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md#9-routing-settings-are-inherited-level-by-level-along-directories).
+> [inheritance and merge specification §9](../design/conf-d-inheritance.en.md#9-routing-settings-are-inherited-level-by-level-along-directories).
 > ⚠️ `_routing*` written **inside** a `defaults:` block is still read by nothing. The
 > v2.9.0 image's routing plane reads the top level only <!-- image-caveat: v2.9.0 -->
 >

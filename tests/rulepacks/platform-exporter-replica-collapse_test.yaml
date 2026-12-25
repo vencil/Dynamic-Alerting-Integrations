@@ -138,7 +138,7 @@ tests:
             depends on this chain — those tenants quietly lose any
             rule pulled from defaults. Fix the YAML immediately
             (see the exporter ERROR logs).
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md
 
   # ConfigScanFailing: the shared tree has a duplicate tenant; both replicas fail every tick.
   - interval: 1m
@@ -292,7 +292,7 @@ tests:
             unreadable = it cannot be statted or read (log: "WARN:
             cannot read ..." / "WARN: cannot stat ..."). Fix the file;
             the next tick reloads and the alert resolves.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md
 
   # TenantMetricsOverLimit: one tenant 3 over the cap, reported by both replicas.
   - interval: 1m
@@ -556,7 +556,7 @@ tests:
             change FIRST — remediating individual tenants without
             addressing the defaults change will just re-fire the
             same storm next reload.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md
 
   # DefaultsTruncationStorm during a stuck rollout: each replica has 30 tenants over
   # the cap, different ones (union 60). No replica sees > 50, so no storm: tenants
@@ -835,7 +835,7 @@ tests:
             change FIRST — remediating individual tenants without
             addressing the defaults change will just re-fire the
             same storm next reload.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md
 
   # MassExporterOutage: 10 expected exporters (emitted by both replicas), 6 down.
   - interval: 1m

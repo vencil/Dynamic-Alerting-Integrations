@@ -96,7 +96,7 @@ tests:
                 prints the digest of the table it was built with. Do not remove
                 the copies of the platform values from conf.d (the migration
                 command) while this fires.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md"
 
   # 3) an exporter older than the built-in layer serves no digest series.
   - interval: 1m

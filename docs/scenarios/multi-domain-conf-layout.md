@@ -138,7 +138,7 @@ tenants:
 > 子目錄把 `receiver` / `overrides` 寫成 `null` 是阻擋錯誤）；`_routing_enforced` 只認根目錄；
 > `_routing_profiles.yaml` 與 `_domain_policy.yaml` 可放在子目錄、只作用於所在子樹；同一個
 > 租戶 id 在多個檔案宣告是阻擋錯誤。完整語意見
-> [ADR-201 §9](../adr/201-conf-d-defaults-are-inherited-level-by-level.md#9-路由設定沿目錄逐層繼承)。
+> [繼承與合併規格 §9](../design/conf-d-inheritance.md#9-路由設定沿目錄逐層繼承)。
 > ⚠️ 寫在 `defaults:` 區塊**裡**的 `_routing*` 仍不會被讀。v2.9.0 映像的路由面只讀頂層 <!-- image-caveat: v2.9.0 -->
 >
 > ✅ **`validate_config.py` 已於 [PR #1343](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1343)

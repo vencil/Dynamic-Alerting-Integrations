@@ -196,7 +196,7 @@ data:
     \n        drops the ENTIRE defaults block for every tenant that\n\n        depends\
     \ on this chain — those tenants quietly lose any\n\n        rule pulled from defaults.\
     \ Fix the YAML immediately\n\n        (see the exporter ERROR logs).\n\n     \
-    \   '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
+    \   '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md\n\
     \      summary: _defaults.yaml parse failure — defaults chain dropped\n  - alert:\
     \ ConfigScanFailing\n    expr: \"max without (instance, pod) (\\n  (increase(da_config_scan_failures_total[10m])\
     \ > 0)\\n  and ignoring (reason)\\n  ((time() - da_config_last_scan_complete_unixtime_seconds)\
@@ -273,7 +273,7 @@ data:
     \ defaults/profiles file ...\");\n\n        unreadable = it cannot be statted\
     \ or read (log: \"WARN:\n\n        cannot read ...\" / \"WARN: cannot stat ...\"\
     ). Fix the file;\n\n        the next tick reloads and the alert resolves.\n\n\
-    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
+    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md\n\
     \      summary: Threshold-exporter cannot use a _defaults.yaml ({{ $labels.reason\
     \ }}) — inherited thresholds dropped\n  - alert: ConfigPlatformFilesUnusable\n\
     \    expr: max without (instance, pod) (da_config_platform_files_unusable) > 0\n\
@@ -326,7 +326,7 @@ data:
     \ pushing dependent\n\n        tenants past the limit. Roll back or trim the defaults\n\
     \n        change FIRST — remediating individual tenants without\n\n        addressing\
     \ the defaults change will just re-fire the\n\n        same storm next reload.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md\n\
     \      summary: Massive tenant metrics truncation ({{ $value }} tenants) — _defaults.yaml\
     \ suspected\n  - alert: PrometheusRuleEvaluationFailing\n    expr: increase(prometheus_rule_evaluation_failures_total[10m])\
     \ > 0\n    for: 15m\n    labels:\n      alert_source: platform\n      severity:\
@@ -1320,7 +1320,7 @@ data:
     \ effective` (da-tools)\n\n        prints the digest of the table it was built\
     \ with. Do not remove\n\n        the copies of the platform values from conf.d\
     \ (the migration\n\n        command) while this fires.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md\n\
     \      summary: '{{ $labels.job }} built-in defaults table {{ $labels.digest }}\
     \ differs from the platform rule pack''s {{ with query \"rule_pack_builtin_defaults_info\"\
     \ }}{{ range . }}{{ .Labels.rulepack_digest }} {{ end }}{{ end }}'\n  - alert:\
@@ -1334,6 +1334,6 @@ data:
     \ are default-armed and\n\n        at what value, and BuiltinDefaultsDigestMismatch\
     \ stays silent for\n\n        a component that matches either copy. Remove the\
     \ stale copy\n\n        (an old configmap-rules-platform ConfigMap or PrometheusRule).\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/201-conf-d-defaults-are-inherited-level-by-level.md\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-inheritance.md\n\
     \      summary: '{{ $value }} platform rule pack versions with different built-in\
     \ defaults tables are loaded'\n"
