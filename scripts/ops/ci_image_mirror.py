@@ -14,7 +14,7 @@ that already pin them, every one by digest —
                                        (Exporter Capture)
   scripts/ops/exporter_queries_runtime.sh --images
                                        the database and query-exporter images
-                                       (Lint Rule Packs, Exporter Queries Runtime)
+                                       (Exporter Queries Runtime)
   the deployed prom/alertmanager      for amtool (Python Tests)
   the deployed prom/prometheus        its /bin/promtool, compared on a bump PR
                                        (Lint Rule Packs, #4958)

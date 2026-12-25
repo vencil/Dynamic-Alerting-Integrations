@@ -2202,8 +2202,8 @@ repos:
         # Served names are derived with query-exporter's own code (pinned as in
         # requirements/ci-constraints.txt); also: every gauge has an expiration,
         # no increment: true, no rate() of a gauge. Rule packs are read the way
-        # Prometheus reads them (da-read). The runtime half (a real Oracle) is a
-        # step of CI's Lint Rule Packs.
+        # Prometheus reads them (da-read). The runtime half (a real DB2 and Oracle) is
+        # CI's Exporter Queries Runtime.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_exporter_queries.py --ci
         language: python
         additional_dependencies: ['pyyaml==6.0.3', 'query-exporter==5.2.3']
