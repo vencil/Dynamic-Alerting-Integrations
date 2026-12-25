@@ -836,7 +836,7 @@ def test_identity_on_a_counter_is_refused_by_both_halves(tree, tmp_path, label):
     The declaration is refused before a scrape, and on the scrape too."""
     q = yaml.safe_load(yaml.safe_dump(QUERIES))
     q["metrics"]["x_waits"]["labels"] = [label]
-    refused = f"x_waits declares {label} but is a counter: only a gauge may"
+    refused = f"x_waits declares {label} but has type counter: only a gauge may"
     found = tree(["x_up == 0"], queries=q)
     assert len(found) == 1 and refused in found[0], found
     scrape = _scrape([
@@ -854,7 +854,18 @@ def test_identity_on_a_counter_is_refused_by_both_halves(tree, tmp_path, label):
 def test_identity_on_any_other_type_is_refused(kind):
     doc = {"metrics": {"x_waits": {"labels": ["db_name"], **({"type": kind} if kind else {})}}}
     found = ceq.identity_findings(doc, [])
-    assert len(found) == 1 and f"declares db_name but is a {kind}" in found[0], found
+    assert len(found) == 1 and f"declares db_name but has type {kind or 'unset'}:" in found[0], found
+
+
+def test_identity_waits_for_query_exporter_to_accept_the_shape(tree, monkeypatch):
+    """`labels: 5` gets query-exporter's own message, not a traceback here."""
+    def rejects(path, doc):
+        raise ceq.CannotRun("query-exporter rejects it")
+    monkeypatch.setattr(ceq, "served_names", rejects)
+    q = yaml.safe_load(yaml.safe_dump(QUERIES))
+    q["metrics"]["x_waits"]["labels"] = 5
+    with pytest.raises(ceq.CannotRun, match="rejects it"):
+        tree(["x_up == 0"], queries=q)
 
 
 def test_identity_on_a_gauge_passes_the_static_half(tree):
