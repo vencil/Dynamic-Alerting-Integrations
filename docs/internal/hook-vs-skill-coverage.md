@@ -155,16 +155,15 @@ lang: zh
 
 - **Commit trailer 規則 = 3 層**：dev-rules §P1 + `commit-msg` hook `validate_pass2_trailer_placement`（唯一機械擋）+ AGENTS.md 不可協商項 `NN-trailer`。
 - **`sed -i` 檔案衛生 = 5 層**：dev-rule #11 + `preflight_bash.py`（PreToolUse）+ `sed-damage-guard`（pre-commit）+ AGENTS.md 不可協商 `NN-no-sed-i` + `vibe-workflow`。web session 形態下 PreToolUse 那層不存在（§2）。
-- **「散文裡指名的東西必須存在」= 4 層，互不涵蓋、沒有一層是全樹的**（TRK-379）：
+- **「散文裡指名的東西必須存在」= 3 層，互不涵蓋、沒有一層是全樹的**（TRK-379）：
 
   | 機制 | 述詞 | 範圍 | 跑在哪 |
   |---|---|---|---|
   | `tests/ops/test_wrapped_path_references.py` | 折行後才出現且 resolve 的路徑 | 全 repo | CI |
   | `tests/shared/test_mutation_catalog.py::TestKillTestNamesAnchored` | 懸空測試名（dataclass 欄位） | mutation catalog | CI |
   | `scripts/tools/lint/check_dev_rules_enforcement.py` | 懸空 hook 名（inline-code） | `dev-rules.md` 一個檔 | 🔧 pre-commit |
-  | `tests/dx/test_list_subprocess_only_modules.py::test_prose_names_no_test_that_does_not_exist` | 懸空測試名（backtick 內） | 兩個檔 | CI |
 
-  第二支明文排除 comment/docstring 裡的名字，不能吸收第四支；第四支的 backtick 錨點放寬會偽造名字（[#1640](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1640)、[#1453](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1453)）。
+  comment／docstring 與散文裡的懸空測試名沒有機制擋：第二支明文排除，而放寬錨點會偽造名字（[#1640](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1640)、[#1453](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1453)）。
 
 ### 🕳️ 漏接（機械防線缺席，或只在某一種 checkout 形態下存在）
 

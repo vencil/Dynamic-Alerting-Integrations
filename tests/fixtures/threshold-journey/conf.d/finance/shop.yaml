@@ -1,0 +1,8 @@
+tenants:
+  shop:
+    mysql_connection_usage_percent: "70"
+    mysql_connection_usage_percent_critical: "90"
+    _routing:
+      receiver:
+        type: webhook
+        url: "https://hooks.example.com/shop"

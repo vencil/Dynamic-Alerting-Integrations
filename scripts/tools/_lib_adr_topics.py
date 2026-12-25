@@ -20,6 +20,13 @@ The conventions an ADR keeps:
   ``→ ADR-NNN`` (the successor). No emoji: the index derives it from the
   status name (:data:`STATUS_EMOJI`).
 
+The same file holds the reading order (``reading:``): sections, each with the
+sentences that lead into it and its ADRs in order. A number identifies an
+ADR; it says nothing about when to read it. The index generator renders the
+READMEs' reading guide and the site nav from it, and requires every ADR to
+be in it exactly once (:func:`reading_problems`); ``adr_refs.py`` keeps the
+list current when an ADR is opened or merged away.
+
 ``issued`` only grows: a number is never issued twice, not even after its ADR
 is deleted, so an old link or search result never lands on another decision.
 """
@@ -149,6 +156,118 @@ def load_topics(root: Path) -> list[Topic]:
     except (OSError, UnicodeDecodeError) as e:
         raise TopicsError(f"{TOPICS_FILE}: cannot read: {e}") from e
     return parse_topics(text)
+
+
+@dataclass(frozen=True)
+class Section:
+    """One section of the reading order: its name, the sentences that lead
+    into it, and the numbers of its ADRs in reading order."""
+    id: str
+    zh: str
+    en: str
+    intro_zh: str
+    intro_en: str
+    adrs: "tuple[str, ...]"
+
+
+_READING_ITEM = re.compile(r"^ADR-(\d{3})$")
+#: One ADR of the reading order, on a line of its own.
+_READING_LINE = re.compile(r"^(\s*-\s+)ADR-(\d{3})(\s*(?:#.*)?)$")
+
+
+def parse_reading(text: str, where: str = str(TOPICS_FILE)) -> list[Section]:
+    """The `reading:` sections of a ``topics.yaml`` text, in order; [] when it
+    has none. Raises TopicsError for a malformed one. Whether the sections
+    cover the ADRs is :func:`reading_problems`'s question."""
+    try:
+        data = strict_safe_load(text)
+    except Exception as e:  # yaml.YAMLError and the duplicate-key refusal
+        raise TopicsError(f"{where}: not readable YAML: {e}") from e
+    if not isinstance(data, dict) or "reading" not in data:
+        return []
+    items = data["reading"]
+    if not isinstance(items, list) or not items:
+        raise TopicsError(f"{where}: `reading:` must be a non-empty list of sections")
+    out: list[Section] = []
+    for i, item in enumerate(items):
+        at = f"{where}: reading[{i}]"
+        if not isinstance(item, dict):
+            raise TopicsError(f"{at} is not a mapping")
+        sid = item.get("id")
+        if not isinstance(sid, str) or not _TOPIC_ID.match(sid):
+            raise TopicsError(f"{at}: `id` must be kebab-case, got {sid!r}")
+        if any(s.id == sid for s in out):
+            raise TopicsError(f"{where}: reading section {sid!r} appears twice")
+        words = {}
+        for key in ("zh", "en", "intro_zh", "intro_en"):
+            if not isinstance(item.get(key), str) or not item[key].strip():
+                raise TopicsError(f"{at} ({sid}): `{key}` is missing")
+            words[key] = item[key].strip()
+            if "\n" in words[key]:
+                raise TopicsError(f"{at} ({sid}): `{key}` must be one paragraph")
+        # Folding a Chinese paragraph over several lines leaves a space at
+        # each break; the text has none there.
+        words["intro_zh"] = re.sub(r"(?<=[^\x00-\x7f]) (?=[^\x00-\x7f])", "", words["intro_zh"])
+        adrs = item.get("adrs")
+        if not isinstance(adrs, list) or not adrs:
+            raise TopicsError(f"{at} ({sid}): `adrs` must list at least one ADR; "
+                              f"remove the section when its last ADR is gone")
+        numbers = []
+        for a in adrs:
+            m = _READING_ITEM.match(a) if isinstance(a, str) else None
+            if not m:
+                raise TopicsError(f"{at} ({sid}): `adrs` holds {a!r}; write `- ADR-NNN`")
+            numbers.append(m.group(1))
+        out.append(Section(sid, adrs=tuple(numbers), **words))
+    # The editors below work on lines: refuse a layout they would not see
+    # (a flow list, a quoted item), or an item they would take for one.
+    written = [m.group(2) for ln in text.split("\n") if (m := _READING_LINE.match(ln))]
+    if written != [n for s in out for n in s.adrs]:
+        raise TopicsError(f"{where}: write each ADR of `reading:` on a line of its own, "
+                          f"`- ADR-NNN`, and no such line elsewhere")
+    return out
+
+
+def reading_problems(sections: "list[Section]", numbers: "list[str]") -> "list[str]":
+    """One line per ADR that is not in the reading order exactly once, and per
+    listed number that is no ADR. *numbers* are the ADRs that exist."""
+    listed = [n for s in sections for n in s.adrs]
+    fix = f"edit `reading:` in {TOPICS_FILE}"
+    out = [f"ADR-{n}: is not in the reading order — add it where it reads best ({fix})"
+           for n in sorted(set(numbers) - set(listed))]
+    out += [f"ADR-{n}: is in the reading order {listed.count(n)} times ({fix})"
+            for n in sorted(set(listed)) if listed.count(n) > 1]
+    out += [f"ADR-{n}: is in the reading order but has no file ({fix})"
+            for n in sorted(set(listed) - set(numbers))]
+    return out
+
+
+def insert_reading(text: str, topic: Topic, number: int) -> "tuple[str, str | None]":
+    """*text* with ADR-*number* added to the reading order, and the ADR it was
+    put after: the highest-numbered one of the same topic, or the last of the
+    list when the topic has none there. Unchanged (and None) when the file
+    keeps no reading order. The place is a start, not a judgement. Raises
+    TopicsError when the added line is not read back as an ADR."""
+    lines = text.split("\n")
+    at = [(i, m) for i, ln in enumerate(lines) if (m := _READING_LINE.match(ln))]
+    if not at:
+        return text, None
+    same = [(i, m) for i, m in at if topic.owns(int(m.group(2)))]
+    i, m = max(same, key=lambda x: int(x[1].group(2))) if same else at[-1]
+    lines.insert(i + 1, f"{m.group(1)}ADR-{number:03d}")
+    new = "\n".join(lines)
+    parse_reading(new)
+    return new, m.group(2)
+
+
+def drop_reading(text: str, number: str) -> str:
+    """*text* without the reading-order line of ADR-*number*. Raises
+    TopicsError when that leaves a section with no ADR."""
+    new = "\n".join(ln for ln in text.split("\n")
+                    if not ((m := _READING_LINE.match(ln)) and m.group(2) == number))
+    if new != text:
+        parse_reading(new)
+    return new
 
 
 def topic_for(topics: list[Topic], number: int) -> "Topic | None":

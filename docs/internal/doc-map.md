@@ -49,6 +49,7 @@ lang: zh
 | `docs/adr/501-one-source-for-planning-items.md` (.en.md) | Platform Engineers, contributors, ai-agents | ADR-501: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生 |
 | `docs/adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md` (.en.md) | Platform Engineers, contributors | ADR-502: 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點 |
 | `docs/adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md` (.en.md) | Platform Engineers, contributors | ADR-503: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 |
+| `docs/adr/threshold-journey.md` (.en.md) | Platform Engineers | 一個閾值的旅程 |
 | `docs/alerting-best-practices.md` (.en.md) | SREs, Platform Engineers | Actionable 之後：從告警決策到自動化動作的冪等光譜 |
 | `docs/alerting-design-fundamentals.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | 告警該響之前：從資源飽和到症狀導向的告警設計 |
 | `docs/alerting-slo-error-budget.md` (.en.md) | SREs, Domain Experts (DBA), Tenants | 多嚴才算嚴：用 SLO 與錯誤預算決定告警門檻 |
