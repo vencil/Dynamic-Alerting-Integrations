@@ -769,11 +769,5 @@ def pytest_configure(config):
     if parent is None:          # coverage plugin present but never started
         return
 
-    from coverage.config import CoverageConfig
-
-    # ⚠️ Copy via serialize/deserialize: mutating `parent.config` would change
-    # what the PARENT measures. `deserialize` is a classmethod returning a new
-    # config, not an in-place load.
-    child = CoverageConfig.deserialize(parent.config.serialize())
-    os.environ["COVERAGE_PROCESS_CONFIG"] = child.serialize()
+    os.environ["COVERAGE_PROCESS_CONFIG"] = parent.config.serialize()
     os.environ.pop("COVERAGE_PROCESS_START", None)

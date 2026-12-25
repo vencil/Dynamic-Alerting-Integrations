@@ -844,7 +844,7 @@ def main() -> "int | Report":
                     "容差矩陣 → temporal-match → catch-rate + FN + verdict"
                     "（0=PASS / 1=FAIL / 2=operational）")
     parser.add_argument("reports", nargs="+",
-                        help="inject_waveform.py 產出的 JSON 報告路徑（1..N 份）")
+                        help="inject_waveform 產出的 JSON 報告路徑（1..N 份）")
     parser.add_argument("--tolerances", required=True,
                         help="容差矩陣 YAML（ADR-109 §5 兩段式：defaults 天花板 + overrides "
                              "+ carve_outs；schema: "

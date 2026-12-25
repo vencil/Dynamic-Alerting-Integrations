@@ -137,14 +137,22 @@ class TestLinkForms:
 class TestSnippets:
     """docs/includes/ fragments are embedded, not linked."""
 
-    def test_an_embedded_fragment_is_referenced(self, tmp_path):
+    @pytest.mark.parametrize("line", ['--8<-- "docs/includes/s.md"',
+                                      "--8<-- 'docs/includes/s.md'"])
+    def test_an_embedded_fragment_is_referenced(self, tmp_path, line):
         root = _repo(tmp_path, {"docs/includes/s.md": "text\n",
-                                "docs/index.md": '# h\n\n--8<-- "docs/includes/s.md"\n'})
+                                "docs/index.md": f"# h\n\n{line}\n"})
         assert _run(root)[0] == cod.EXIT_OK
 
-    def test_a_fragment_no_page_embeds_is_an_orphan(self, tmp_path, capsys):
+    @pytest.mark.parametrize("text", [
+        "about `docs/includes/s.md`",
+        "see [s](includes/s.md)",                  # a link is not an embed
+        ';--8<-- "docs/includes/s.md"',            # escaped
+        '--8<-- "docs/includes/s.md" trailing',    # pymdownx leaves it as text
+    ])
+    def test_a_fragment_no_page_embeds_is_an_orphan(self, tmp_path, capsys, text):
         root = _repo(tmp_path, {"docs/includes/s.md": "text\n",
-                                "docs/index.md": "about `docs/includes/s.md`\n"})
+                                "docs/index.md": f"{text}\n"})
         rc, out = _run(root, capsys)
         assert rc == cod.EXIT_VIOLATION and "✗ docs/includes/s.md" in out
 

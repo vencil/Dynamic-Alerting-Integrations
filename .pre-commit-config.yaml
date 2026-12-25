@@ -347,8 +347,7 @@ repos:
       - id: rule-pack-stats-check
         name: Rule Pack stats drift
         # --lang all: the generator defaults to zh, so without this the hook
-        # validated ONLY rule-pack-stats.md and rule-pack-stats.en.md could drift
-        # forever unnoticed — it had, by 3 alerts, until #1246 regenerated both.
+        # checks only the zh documents and the en tables drift unnoticed (#1246).
         # #3206 (ADR-203 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers

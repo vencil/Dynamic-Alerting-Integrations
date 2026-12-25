@@ -5,8 +5,8 @@
 確認每個文件至少被一個其他文件以連結引用。指向本 repo GitHub blob/tree 網址的連結
 視為 repo 內連結；指向目錄的連結視為指向該目錄的 README.md。
 
-docs/includes/ 的片段以 `--8<-- "路徑"` 嵌入他頁，嵌入視同連結；沒有任何頁嵌入的片段
-就是孤兒。
+docs/includes/ 的片段以 `--8<-- "路徑"` 嵌入他頁，只有嵌入才算有人用（連結不算）；
+沒有任何頁嵌入的片段就是孤兒。
 
 不看的檔是規則，寫在碼內（`_is_out_of_scope`，各附理由）：入口文件、工具消費的
 類別（tags.md）、已歸檔文件、vendored 上游原始碼，以及指向另一個被掃描
@@ -48,9 +48,12 @@ _REPO_URL_RE = re.compile(
     r"^https://github\.com/vencil/Dynamic-Alerting-Integrations/(?:blob|tree)/main/(.+)$")
 
 
+# Fragments pymdownx.snippets embeds in a page; only an embed uses one.
+SNIPPETS_PREFIX = "docs/includes/"
 # pymdownx.snippets' one-line form, path relative to the repo root (mkdocs.yml
-# sets no base_path). Embedding a file is a reference to it.
-_SNIPPET_RE = re.compile(r'^[ \t]*-+8<-+[ \t]+"([^"\n]+)"', re.M)
+# sets no base_path); like pymdownx, nothing may follow the closing quote. Its
+# block form is not read: a fragment used only that way is reported.
+_SNIPPET_RE = re.compile(r"""^[ \t]*-+8<-+[ \t]+(["'])([^"'\n]+)\1\r?$""", re.M)
 
 SCAN_DIRS = ("docs", "components", "rule-packs")
 # ⛔ No agent file here (#5041): product docs must not depend on AGENTS.md /
@@ -175,7 +178,7 @@ class OrphanDocChecker:
             return links
 
         for match in _SNIPPET_RE.finditer(content):
-            links.add(match.group(1).split(":")[0].strip())
+            links.add(match.group(2).split(":")[0].strip())
 
         file_dir = filepath.parent
         for match in link_re.finditer(content):
@@ -197,7 +200,8 @@ class OrphanDocChecker:
                 resolved = resolved / "README.md"
             try:
                 rel = str(resolved.relative_to(self.repo_root)).replace("\\", "/")
-                links.add(rel)
+                if not rel.startswith(SNIPPETS_PREFIX):
+                    links.add(rel)
             except ValueError:
                 pass  # Link points outside repo
 

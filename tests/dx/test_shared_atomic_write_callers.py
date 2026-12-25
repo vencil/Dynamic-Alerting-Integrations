@@ -97,11 +97,10 @@ def _rule_pack_stats_common(mod, mp, root):
     mp.setattr(mod, "render_design_table", lambda stats, lang="zh": "")
     mp.setattr(mod, "_design_doc", lambda lang: aux / "design.md")
     mp.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
-    return aux
 
 
 def _setup_rule_pack_stats_inject(mod, mp, root, target):
-    aux = _rule_pack_stats_common(mod, mp, root)
+    _rule_pack_stats_common(mod, mp, root)
     mp.setattr(mod, "_arch_doc", lambda lang: target)
     mp.setattr(mod, "_replace_arch_block", lambda cur, body, rel: NEW)
     return _argv_runner(mod, mp, ["generate_rule_pack_stats.py", "--generate"])
