@@ -22,21 +22,22 @@ tests:
         values: '90x40'
       - series: 'user_threshold{component="mysql",metric="connection_usage_percent",severity="warning",tenant="shop"}'
         values: '70x40'
+    # Counted by name: vmalert's ALERTS carries an alertgroup label Prometheus' has not.
     promql_expr_test:
-      - expr: ALERTS{alertstate="firing", alertname=~"MariaDBHighConnections.*"}
+      - expr: count by(alertname, severity) (ALERTS{tenant="shop", alertstate="firing", alertname=~"MariaDBHighConnections.*"})
         eval_time: 4m
         exp_samples: []
       # 78 %: over shop's own 70, under the platform default of 80.
-      - expr: ALERTS{alertstate="firing", alertname=~"MariaDBHighConnections.*"}
+      - expr: count by(alertname, severity) (ALERTS{tenant="shop", alertstate="firing", alertname=~"MariaDBHighConnections.*"})
         eval_time: 9m
         exp_samples:
-          - labels: 'ALERTS{alertname="MariaDBHighConnections", alertstate="firing", severity="warning", tenant="shop", metric_group="mysql_connection_usage_percent", maintenance="mute", alert_source="tenant"}'
+          - labels: '{alertname="MariaDBHighConnections", severity="warning"}'
             value: 1
       # 93 %: both fire; Alertmanager sends only the critical one.
-      - expr: ALERTS{alertstate="firing", alertname=~"MariaDBHighConnections.*"}
+      - expr: count by(alertname, severity) (ALERTS{tenant="shop", alertstate="firing", alertname=~"MariaDBHighConnections.*"})
         eval_time: 14m
         exp_samples:
-          - labels: 'ALERTS{alertname="MariaDBHighConnections", alertstate="firing", severity="warning", tenant="shop", metric_group="mysql_connection_usage_percent", maintenance="mute", alert_source="tenant"}'
+          - labels: '{alertname="MariaDBHighConnections", severity="warning"}'
             value: 1
-          - labels: 'ALERTS{alertname="MariaDBHighConnectionsCritical", alertstate="firing", severity="critical", tenant="shop", metric_group="mysql_connection_usage_percent", maintenance="mute", alert_source="tenant"}'
+          - labels: '{alertname="MariaDBHighConnectionsCritical", severity="critical"}'
             value: 1

@@ -782,6 +782,13 @@ DROPPED_SINCE_INVENTORY = {
     ("docs/adr/203-conf-d-is-parsed-once.md", "mysql_connection_usage_percent", 90.0),
     ("docs/adr/203-conf-d-is-parsed-once.en.md", "mysql_connection_usage_percent", 80.0),
     ("docs/adr/203-conf-d-is-parsed-once.en.md", "mysql_connection_usage_percent", 90.0),
+    # A `.quote` of tests/fixtures/threshold-journey/conf.d/finance/shop.yaml:
+    # the inventory leaves a quote to its source, and threshold_journey_test.go
+    # loads that source with the exporter and pins both values.
+    ("docs/adr/threshold-journey.md", "mysql_connection_usage_percent", 70.0),
+    ("docs/adr/threshold-journey.md", "mysql_connection_usage_percent_critical", 90.0),
+    ("docs/adr/threshold-journey.en.md", "mysql_connection_usage_percent", 70.0),
+    ("docs/adr/threshold-journey.en.md", "mysql_connection_usage_percent_critical", 90.0),
 }
 
 
