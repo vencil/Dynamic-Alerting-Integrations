@@ -19,6 +19,7 @@ lang: zh
 | 文件 | 聚焦 | 何時來這裡 |
 |------|------|-----------|
 | [Config-Driven 架構設計](config-driven.md) | 三態配置、動態路由、Tenant API、SHA-256 熱重載 | 想了解「YAML 如何驅動全鏈路」 |
+| [conf.d 讀寫規格](conf-d-reading-and-writing.md) | 解析結果 JSON、讀不了的寫法、寫入驗證流程、錯誤碼與上限 | 要改讀寫 conf.d 的程式，或查 tenant-api 為什麼拒收一筆寫入 |
 | [高可用性 (HA) 設計](high-availability.md) | 副本、PodDisruptionBudget、防雙倍計算 | 規劃生產級 HA 部署 |
 | [Rule Packs 與 Projected Volume 架構](rule-packs.md) | 規則包獨立部署、零 PR 衝突、按需評估 | 想了解各 Rule Pack 如何隔離交付 |
 | [告警涵蓋範圍與覆蓋率基準](alert-coverage.md) | 監控範圍、委派給 kube-prometheus 的部分、各技術的失效模式與缺口 | 想知道哪些故障會響、哪些還不會 |

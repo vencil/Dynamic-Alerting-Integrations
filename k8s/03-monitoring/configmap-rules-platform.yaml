@@ -414,7 +414,7 @@ data:
     \n        Raise the judgement memory limit (`--memory-limit-bytes`) together\n\
     \n        with the container''s memory limit (generator.resources), before\n\n\
     \        writes start failing. da_generator_cache_bytes shows how much of\n\n\
-    \        it is the cache.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/203-conf-d-is-parsed-once.md\n\
+    \        it is the cache.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/conf-d-reading-and-writing.md\n\
     \      summary: 'generator container: a write judgement used over 80% of its memory\
     \ limit'\n  - alert: GeneratorTreeNearSupportedSize\n    expr: max without (tenant)\
     \ (da_generator_tree_tenants{job=\"tenant-api\"} / da_generator_supported_tenants{job=\"\

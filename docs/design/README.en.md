@@ -19,6 +19,7 @@ This directory holds the **deep-dive spoke documents** for [Architecture & Desig
 | Document | Focus | When to come here |
 |------|------|-----------|
 | [Config-Driven Architecture](config-driven.en.md) | Tri-state config, dynamic routing, Tenant API, SHA-256 hot-reload | Understand how YAML drives the whole chain |
+| [conf.d Reading and Writing Specification](conf-d-reading-and-writing.en.md) | Parse-result JSON, unreadable spellings, write validation, error codes and limits | Changing code that reads or writes conf.d, or finding out why tenant-api refused a write |
 | [High Availability (HA) Design](high-availability.en.md) | Replicas, PodDisruptionBudget, double-counting prevention | Planning a production-grade HA deployment |
 | [Rule Packs & Projected Volume](rule-packs.en.md) | Independent rule-pack delivery, zero PR conflicts, on-demand evaluation | Understand how each Rule Pack is delivered in isolation |
 | [Alert Scope & Coverage Baseline](alert-coverage.en.md) | What is monitored, what is delegated to kube-prometheus, failure modes and gaps per technology | Find out which failures alert today and which do not yet |
