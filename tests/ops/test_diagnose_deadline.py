@@ -16,6 +16,7 @@ import signal
 import subprocess
 import threading
 import time
+import types
 
 import pytest
 
@@ -74,6 +75,18 @@ def stuck_kubectl(tmp_path, monkeypatch):
             pass
 
 
+@pytest.fixture
+def still_clock(monkeypatch):
+    """The clock deadlines are computed from stands still, so what a deadline
+    leaves is exact however slow the machine is (#5159). subprocess keeps its
+    own clock: a stuck kubectl is still killed."""
+    clock = types.SimpleNamespace(**vars(time))
+    now = time.monotonic()
+    clock.monotonic = lambda: now
+    monkeypatch.setattr(diagnose, "time", clock)
+    return clock
+
+
 # ── 單跑 diagnose ──────────────────────────────────────────────────
 
 
@@ -110,11 +123,11 @@ class TestKubectlBudget:
         diagnose.pod_phase("t1")
         assert seen["timeout"] == 120
 
-    def test_deadline_shortens_the_timeout_by_the_grace(self, monkeypatch):
+    def test_deadline_shortens_the_timeout_by_the_grace(self, monkeypatch, still_clock):
         seen = self._record(monkeypatch)
-        with diagnose.deadline(time.monotonic() + 5, grace=0.5):
+        with diagnose.deadline(still_clock.monotonic() + 5, grace=0.5):
             diagnose.pod_phase("t1")
-        assert 4.0 < seen["timeout"] <= 4.5
+        assert seen["timeout"] == pytest.approx(4.5)
 
     def test_the_cap_still_bounds_a_far_deadline(self, monkeypatch):
         seen = self._record(monkeypatch)
@@ -153,13 +166,12 @@ class TestQueryPrometheusDeadline:
         assert diagnose.query_prometheus("http://prom", "up") == ([], None)
         assert seen == [{}]
 
-    def test_timeout_is_at_most_the_time_left(self, monkeypatch):
-        """The time left, with NO grace taken off: a grace of 1s would put the
-        timeout at or below 2, so the lower bound tells the two apart."""
+    def test_timeout_is_the_time_left(self, monkeypatch, still_clock):
+        """The time left, with NO grace taken off."""
         seen = self._record(monkeypatch)
-        with diagnose.deadline(time.monotonic() + 3, grace=1.0):
+        with diagnose.deadline(still_clock.monotonic() + 3, grace=1.0):
             diagnose.query_prometheus("http://prom", "up")
-        assert 2.5 < seen[0]["timeout"] <= 3
+        assert seen[0]["timeout"] == pytest.approx(3)
 
     def test_the_cap_still_bounds_a_far_deadline(self, monkeypatch):
         seen = self._record(monkeypatch)
@@ -264,6 +276,34 @@ class TestSingleDiagnoseCli:
 # ── batch-diagnose ─────────────────────────────────────────────────
 
 
+@pytest.fixture
+def no_race(monkeypatch, still_clock):
+    """Takes the machine's speed out of a batch-diagnose run (#5159).
+
+    kubectl's own timeout is `grace` shorter than the join's (0.125s at
+    --timeout 0.5). Raced for real, a busy CPU lets the join win and the test
+    is red with nothing broken. So the join waits for the thread however long
+    it takes; the timeouts both sides were GIVEN are recorded instead, and
+    their order is asserted.
+    """
+    given = types.SimpleNamespace(join=[], kubectl=[])
+    monkeypatch.setattr(bd, "time", still_clock)
+
+    class PatientThread(threading.Thread):
+        def join(self, timeout=None):
+            given.join.append(timeout)
+            super().join(30)   # a bound on a hang, not a measurement
+
+    monkeypatch.setattr(bd, "threading", types.SimpleNamespace(Thread=PatientThread))
+    budget = diagnose.kubectl_budget
+
+    def recorded():
+        given.kubectl.append(budget())
+        return given.kubectl[-1]
+    monkeypatch.setattr(diagnose, "kubectl_budget", recorded)
+    return given
+
+
 class TestBatchDeadline:
     def test_the_deadline_is_set_inside_the_tenant_thread(self, monkeypatch):
         """A new thread does not inherit the caller's context, so a deadline set
@@ -282,7 +322,7 @@ class TestBatchDeadline:
         assert before + 7 <= at <= time.monotonic() + 7
         assert grace == diagnose.DEADLINE_GRACE_S
 
-    def test_grace_shrinks_for_a_short_timeout(self, monkeypatch):
+    def test_grace_shrinks_for_a_short_timeout(self, monkeypatch, no_race):
         """A --timeout at or below the 0.5s grace used to leave kubectl no
         time at all: "not run: the deadline has passed" before anything ran."""
         seen = {}
@@ -294,27 +334,27 @@ class TestBatchDeadline:
         bd.run_diagnose_for_tenant("t1", "http://prom", timeout_sec=0.3)
         assert seen["at"][1] == pytest.approx(0.3 / 4)
 
-    def test_kubectl_is_killed_before_the_join_gives_up(self, stuck_kubectl):
-        result = bd.run_diagnose_for_tenant("t1", "http://prom", timeout_sec=1.5)
+    @pytest.mark.parametrize("timeout_sec, kubectl_gets", [
+        # Above the grace's cap: min(0.5, 2.4 / 4) is the fixed 0.5s.
+        pytest.param(2.4, 1.9, id="fixed-grace"),
+        # At the fixed grace, which alone would leave kubectl nothing ("not
+        # run: the deadline has passed"): the timeout / 4 branch.
+        pytest.param(0.5, 0.375, id="timeout-below-the-grace-still-runs-kubectl"),
+    ])
+    def test_kubectl_is_killed_before_the_join_gives_up(self, stuck_kubectl, no_race,
+                                                         timeout_sec, kubectl_gets):
+        result = bd.run_diagnose_for_tenant("t1", "http://prom", timeout_sec=timeout_sec)
+        # What each side was given: kubectl's budget runs out first.
+        assert no_race.join == [timeout_sec]
+        assert no_race.kubectl == [pytest.approx(kubectl_gets)]
         assert result["_environment_error"] is True
-        # kubectl's own budget ran out (the runner killed it), not the join's.
+        # It ran, and the runner killed it.
         assert "kubectl get pods" in result["issues"][0], result
         assert "did not finish within" in result["issues"][0], result
         assert _alive(stuck_kubectl) == []
 
-    def test_a_timeout_below_the_grace_still_runs_kubectl(self, stuck_kubectl):
-        """0.5s: the shortest --timeout that still leaves kubectl some time on
-        an oversubscribed CPU, and the longest at which a fixed 0.5s grace
-        would leave it none ("not run: the deadline has passed") — so the
-        min(0.5, timeout/4) branch is what this measures (grace 0.125s)."""
-        result = bd.run_diagnose_for_tenant("t1", "http://prom", timeout_sec=0.5)
-        assert result["_environment_error"] is True
-        assert "did not finish within" in result["issues"][0], result   # it ran
-        assert "not run" not in result["issues"][0], result
-        assert _alive(stuck_kubectl) == []
-
     def test_cli_leaves_no_orphan_and_exits_2(self, stuck_kubectl, cli_argv, capsys,
-                                               monkeypatch, da_guard_env):
+                                               monkeypatch, da_guard_env, no_race):
         # #1525: the ConfigMap is read first (here, without kubectl); #4477:
         # the one the Deployment mounts.
         monkeypatch.setattr(bd, "read_deployment", lambda namespace, deployment: {
@@ -330,6 +370,6 @@ class TestBatchDeadline:
         doc = json.loads(capsys.readouterr().out)
         for tenant in ("t1", "t2"):
             issue = doc["tenants"][tenant]["issues"][0]
-            # The kubectl timeout, not the join's "timed out after 1s": the
-            # child gave up first and the run is still rc 2.
+            # The kubectl timeout is what the report names. That it comes
+            # before the join's is the parametrized test's to check.
             assert "kubectl get pods" in issue and "did not finish within" in issue, doc
