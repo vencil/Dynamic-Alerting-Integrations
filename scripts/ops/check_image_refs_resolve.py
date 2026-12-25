@@ -127,7 +127,9 @@ SOURCE_GLOBS = HELM_VALUES_GLOBS + K8S_MANIFEST_GLOBS
 # release.yaml, and the chart-shipped locally-built ones by the self-built
 # `scan` matrix in nightly-image-scan.yaml (pinned to the Dockerfile inventory
 # by test_selfbuilt_matrix_covers_every_dockerfile).
-LOCAL_BUILT_IMAGES = {"federation-audit-sidecar"}
+# threshold-exporter: values-local.yaml's `:dev`, which `make component-build`
+# builds and loads into kind; the released image is ghcr.io/vencil/….
+LOCAL_BUILT_IMAGES = {"federation-audit-sidecar", "threshold-exporter"}
 
 # First-party images live in our own registry namespace: their currency is the
 # release pipeline's job, and resolving them needs ghcr auth (would false-fail an

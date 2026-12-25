@@ -523,7 +523,7 @@ def _raw_tokens(rel: str, code: str) -> set[str]:
         if at == 0 or (at > 0 and run[at - 1] == "/"):
             # A repo path credits that path only: `scripts/a/x.sh` must not
             # keep a different `scripts/b/x.sh` alive through the basename.
-            tokens.add(run[at:].rstrip("/"))
+            tokens.add(posixpath.normpath(run[at:]))
             continue
         base = run.rsplit("/", 1)[-1]
         if base.endswith(_RUN_SUFFIXES):

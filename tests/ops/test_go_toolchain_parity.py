@@ -39,7 +39,7 @@ SSOT_MODULE = "components/threshold-exporter/app"
 # ⛔ A floor is a minimum-compatibility claim, not a build toolchain: nothing
 # may point setup-go at it (asserted below), or CI would build with the floor.
 GO_DIRECTIVE_FLOORS: dict[str, str] = {
-    "scripts/tools/ops": (
+    "scripts/bench": (
         "#1816: `go 1.23` is a compatibility floor so `go run bench_filter.go` "
         "keeps working under GOTOOLCHAIN=local on older toolchains (the bench "
         "wrappers run it in-module); stdlib-only, never shipped in an image"),

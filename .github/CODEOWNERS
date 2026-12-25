@@ -81,6 +81,7 @@ k8s/03-monitoring/configmap-rules-*.yml     @vencil
 # ============================================================
 .github/workflows/       @vencil
 scripts/tools/           @vencil
+scripts/bench/           @vencil
 docs/                    @vencil
 CLAUDE.md                @vencil
 

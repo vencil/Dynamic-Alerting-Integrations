@@ -507,6 +507,8 @@ class TestOrphanScripts:
         (".github/actions/a/action.yml", "run: bash $GITHUB_WORKSPACE/scripts/ops/s.sh\n"),
         (".claude/settings.json", '{"command": "bash \\"$CLAUDE_PROJECT_DIR\\"/scripts/ops/s.sh"}'),
         ("scripts/other.sh", "source \"$(dirname \"$0\")/ops/s.sh\"\n"),
+        ("scripts/tools/run.bat", '"%~dp0../ops/s.sh"\n'),
+        ("scripts/ops/run.bat", '"%~dp0/s.sh"\n'),
         ("scripts/ops/run.bat", '"%~dp0s.sh"\n'),   # %~dp0: the batch file's own directory
         ("components/x/Dockerfile", "COPY scripts/ops/s.sh /app/\n"),
         # session-start.sh installs scripts/hooks/commit-msg this way (#5021)
