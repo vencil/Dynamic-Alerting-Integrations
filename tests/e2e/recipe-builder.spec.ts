@@ -5,12 +5,15 @@
  * tools/portal/tests/recipe-builder*.test.*, which hand the component a
  * tenant id and stub its fetchers. What only a browser shows is checked here,
  * on the page a user opens (jsx-loader + built bundle):
- *   - the page loads and passes axe, empty and with a result on screen;
+ *   - the page loads and passes axe, empty, with a result and with a field
+ *     refused. axe does not judge the contrast of text that sits straight on
+ *     the page's gradient background (it answers `incomplete`, which
+ *     runToolSmokeChecks does not read);
  *   - `?tenant_id=` reaches the API paths and the YAML;
- *   - filling in one alert by keyboard and select gives the exact YAML block
+ *   - filling in one alert gives the exact YAML block
  *     to paste, and an incomplete form gives none;
- *   - metric discovery and the would-fire preview go to tenant-api with the
- *     shape it documents (answers are checked against its OpenAPI spec).
+ *   - metric discovery and the would-fire preview reach tenant-api, and the
+ *     page takes the answers its OpenAPI spec allows.
  */
 import { test, expect, type Page } from './fixtures/portal-test';
 import {
@@ -56,11 +59,11 @@ test.describe('Custom Alert Recipe Builder @critical', () => {
   });
 
   test('one alert filled in gives the exact YAML and a preview verdict', async ({ page }) => {
-    const discovery: URL[] = [];
+    const discovery: (string | null)[] = [];
     await page.route(`**/api/v1/tenants/${TENANT}/metrics**`, async (route) => {
-      const url = new URL(route.request().url());
-      discovery.push(url);
-      const metrics = [METRIC].filter((m) => m.startsWith(url.searchParams.get('q') ?? ''));
+      const q = new URL(route.request().url()).searchParams.get('q');
+      discovery.push(q);
+      const metrics = [METRIC].filter((m) => m.startsWith(q ?? ''));
       await fulfillApi(route, 'DiscoverMetricsResponse', { body: { metrics, truncated: false } });
     });
     const previews: unknown[] = [];
@@ -71,13 +74,19 @@ test.describe('Custom Alert Recipe Builder @critical', () => {
         body: {
           supported: true,
           alertname: 'queue_backlog',
-          states: [{ severity: 'critical', mode: 'page', state: 'firing', reason: '600 >= 500' }],
+          states: [{ severity: 'critical', mode: 'page', state: 'firing', reason: 'value 600 >= threshold 500' }],
           warnings: [],
         },
       });
     });
 
     await loadPortalTool(page, 'recipe-builder', `tenant_id=${TENANT}`);
+    // A name tenant-api does not know warns, once the field is left…
+    const metric = page.getByTestId('field-metric');
+    await metric.fill('no_such_metric');
+    await metric.blur();
+    await expect(page.getByTestId('field-metric-ghost')).toBeVisible();
+
     const yaml = page.getByTestId('yaml-output').locator('pre');
     await expect(yaml).toHaveText('Fill the required fields to generate the YAML here.');
     await expect(page.getByTestId('wouldfire-run')).toBeDisabled();
@@ -85,15 +94,19 @@ test.describe('Custom Alert Recipe Builder @critical', () => {
     await fillQueueBacklog(page);
 
     // Exact text, whitespace included: this block is pasted into conf.d.
-    await expect.poll(async () => (await yaml.textContent())?.trimEnd()).toBe(EXPECTED_YAML);
+    await expect.poll(() => yaml.textContent()).toBe(EXPECTED_YAML);
     await expect(page.getByTestId('summary')).toContainText(`${METRIC} >= 500`);
     await expect(page.locator(`datalist option[value="${METRIC}"]`)).toBeAttached();
-    expect(discovery.map((u) => u.searchParams.get('q'))).toContain(METRIC);
+    // …and one it knows does not.
     await expect(page.getByTestId('field-metric-ghost')).toHaveCount(0);
+    // Suggestions and the check on leaving the field both narrow by name:
+    // without `q` the server's cap on the answer would hide the metric.
+    await expect.poll(() => discovery.filter((q) => q === METRIC).length).toBe(2);
+    expect(discovery.filter((q) => !q)).toEqual([]);
 
     await page.getByTestId('wouldfire-value').fill('600');
     await page.getByTestId('wouldfire-run').click();
-    await expect(page.getByTestId('wouldfire-firing')).toContainText('600 >= 500');
+    await expect(page.getByTestId('wouldfire-firing')).toContainText('value 600 >= threshold 500');
     expect(previews).toEqual([{
       recipe: {
         recipe: 'threshold',
@@ -122,8 +135,10 @@ test.describe('Custom Alert Recipe Builder @critical', () => {
     await page.getByTestId('field-metric').fill('not a metric');
     await expect(page.getByTestId('field-metric-badformat')).toBeVisible();
     await expect(yaml).not.toContainText('tenants:');
-    // No tenant-api behind this page (the static server answers 404): the
-    // error states are what axe sees here.
+    // No tenant-api behind this page (the static server answers 404), which
+    // leaving the field tells the user; axe then sees both messages.
+    await page.getByTestId('field-metric').blur();
+    await expect(page.getByText('Discovery unavailable — manual entry is fine')).toBeVisible();
     await runToolSmokeChecks(page);
   });
 });
