@@ -1,7 +1,6 @@
 """Contract tests for the sentinel injections in generate_rule_pack_stats.py.
 
-The generator writes `docs/includes/rule-pack-stats.{md,en.md}` (a fragment that
-had no consumer for its whole life, #1267) AND injects two tables in place:
+The generator injects two tables in place:
 
 * `docs/architecture-and-design.{md,en.md}` — the stats table (#1267)
 * `docs/design/rule-packs.{md,en.md}` — the §3.1 inventory table (#1277)
@@ -124,9 +123,9 @@ def test_labels_come_from_the_shared_source_not_a_local_copy(stats):
         table = gen.render_design_table(stats, lang=lang)
         for key, entry in catalog.items():
             assert f"| {entry['label']} | `prometheus-rules-{key}` " in table
-        fragment = gen.generate_markdown_table(stats, lang=lang)
+        stats_table = gen.generate_markdown_table(stats, lang=lang)
         for key in stats["per_pack"]:
-            assert f"| {key} | {catalog[key]['exporter_short']} |" in fragment
+            assert f"| {key} | {catalog[key]['exporter_short']} |" in stats_table
 
 
 def test_a_shipped_pack_the_catalog_lacks_is_refused(stats, monkeypatch):

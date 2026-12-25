@@ -554,11 +554,6 @@ def amtool_required():
 # There is no alternative route: pytest-cov 7.x removed its own subprocess
 # support entirely (the package no longer contains the string COV_CORE), so
 # COVERAGE_PROCESS_START is the only thing that makes these children visible.
-#
-# The coverage context the child measurement is tagged with. ⛔ The tool that
-# reads it (scripts/tools/dx/list_subprocess_only_modules.py) holds the same
-# string; test_the_child_config_carries_the_context_the_tool_reads binds the two.
-SUBPROCESS_CONTEXT = "subprocess"
 
 
 # ⛔ The child config is DERIVED FROM THE PARENT's live Coverage config, not
@@ -573,10 +568,9 @@ SUBPROCESS_CONTEXT = "subprocess"
 #     **31 child data files piled up in the repo root**, never combined. Every
 #     subprocess measurement silently vanished — the exact shape this wiring
 #     exists to abolish.
-#   * source — `coverage_gap_analysis.py` runs pytest with a source-VALUED
-#     `--cov=<paths>`, which overrides coverage's own source list. A child built
-#     from pyproject.toml would then measure a wider scope than the parent, so
-#     the two sides of the context comparison would not be the same population.
+#   * source — a source-VALUED `--cov=<paths>` overrides coverage's own source
+#     list. A child built from pyproject.toml would then measure a wider scope
+#     than the parent.
 #   * --no-cov — pytest-cov still registers `_cov` and sets `_disabled` when
 #     `--no-cov` is passed, so keying only on "is the plugin registered" exported
 #     the child config against an explicit request not to measure.
@@ -781,6 +775,5 @@ def pytest_configure(config):
     # what the PARENT measures. `deserialize` is a classmethod returning a new
     # config, not an in-place load.
     child = CoverageConfig.deserialize(parent.config.serialize())
-    child.context = SUBPROCESS_CONTEXT
     os.environ["COVERAGE_PROCESS_CONFIG"] = child.serialize()
     os.environ.pop("COVERAGE_PROCESS_START", None)

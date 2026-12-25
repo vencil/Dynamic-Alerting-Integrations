@@ -322,7 +322,6 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 | `lint/test_check_bilingual_content.py` | check_bilingual_content.py 雙語內容 lint | |
 | `lint/test_check_cli_coverage.py` | check_cli_coverage.py CLI 覆蓋率 lint | |
 | `lint/test_check_frontmatter_versions.py` | check_frontmatter_versions.py 版號 lint | |
-| `dx/test_coverage_gap_analysis.py` | coverage_gap_analysis.py 覆蓋率差距分析 | |
 | `ops/test_diagnose.py` | diagnose.py 租戶健康診斷 | |
 | `ops/test_drift_detect.py` | drift_detect.py 配置漂移偵測 | |
 | `ops/test_notification_tester.py` | notification_tester.py 通知測試 | |

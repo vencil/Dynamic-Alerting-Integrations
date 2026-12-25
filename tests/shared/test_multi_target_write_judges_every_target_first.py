@@ -281,7 +281,6 @@ _ADR = """# ADR-207: t
 _BATCH2 = {
     "generate_byo_rulepack_table": ("docs/t.zh.md", "docs/t.en.md", "OLD\n", {}),
     "generate_rule_pack_stats": ("docs/t.zh.md", "docs/t.en.md", "OLD\n", {
-        "docs/fragment.zh.md": "TABLE\n", "docs/fragment.en.md": "TABLE\n",
         "docs/design.zh.md": "D\n", "docs/design.en.md": "D\n"}),
     "validate_docs_versions": ("docs/t.zh.md", "docs/t.en.md", "bilingual-1%20pairs\n", {}),
     # `[0-9][0-9][0-9]-*.md`, sorted: the EN file is read (and written) first.
@@ -313,13 +312,9 @@ if tool == "generate_byo_rulepack_table":
     sys.argv = [tool, "--generate", "--lang", "all"]
     run = mod.main
 elif tool == "generate_rule_pack_stats":
-    # The old code made INCLUDE_DIR (beside the copied tree) for the fragment.
-    mod.INCLUDE_DIR = docs
     mod.gather_stats = lambda: {}
     mod.generate_markdown_table = lambda stats, lang="zh": "TABLE\n"
-    mod._table_body = lambda table: table
     mod.render_design_table = lambda stats, lang="zh": ""
-    mod._get_stats_file = lambda lang: docs / f"fragment.{lang}.md"
     mod._arch_doc = lambda lang: work / (first if lang == "zh" else second)
     mod._design_doc = lambda lang: docs / f"design.{lang}.md"
     mod._replace_arch_block = lambda cur, body, rel: "NEW\n"
@@ -456,58 +451,21 @@ def test_rule_pack_stats_two_names_of_one_doc_keep_both_languages_edits(tmp_path
     mod = importlib.import_module("generate_rule_pack_stats")
     real, link = _two_names_of_one_doc(tmp_path)
     for lang in ("zh", "en"):
-        (tmp_path / "docs" / f"fragment.{lang}.md").write_text(f"[{lang}]", encoding="utf-8")
         (tmp_path / "docs" / f"design.{lang}.md").write_text("D", encoding="utf-8")
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(mod, "gather_stats", lambda: {})
     monkeypatch.setattr(mod, "generate_markdown_table", lambda stats, lang="zh": f"[{lang}]")
-    monkeypatch.setattr(mod, "_table_body", lambda table: table)
     monkeypatch.setattr(mod, "render_design_table", lambda stats, lang="zh": "")
-    monkeypatch.setattr(mod, "_get_stats_file", lambda lang: tmp_path / "docs" / f"fragment.{lang}.md")
     monkeypatch.setattr(mod, "_arch_doc", lambda lang: real if lang == "zh" else link)
     monkeypatch.setattr(mod, "_design_doc", lambda lang: tmp_path / "docs" / f"design.{lang}.md")
     monkeypatch.setattr(mod, "_replace_arch_block", lambda cur, body, rel: cur + body)
     monkeypatch.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
     monkeypatch.setattr(sys, "argv", ["x", "--generate", "--lang", "all"])
-    before = (tmp_path / "docs" / "fragment.zh.md").stat().st_ino
+    before = (tmp_path / "docs" / "design.zh.md").stat().st_ino
     assert mod.main() is None
     assert real.read_text(encoding="utf-8") == "OLD[zh][en]"
-    # An unchanged fragment is no longer rewritten (#4250: only what changes).
-    assert (tmp_path / "docs" / "fragment.zh.md").stat().st_ino == before
-
-
-def test_rule_pack_stats_rewrites_a_fragment_that_differs_only_in_bytes_or_mode(tmp_path, monkeypatch):
-    """Blind review (#4250): "unchanged" is judged on the file's BYTES and
-    mode, not the newline-normalised text it reads as — a CRLF fragment and
-    a 0600 one are rewritten (to LF, 0644), as every run did before this tool
-    stopped rewriting unchanged files; an identical 0644 one is left alone."""
-    mod = importlib.import_module("generate_rule_pack_stats")
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    frag = {lang: docs / f"fragment.{lang}.md" for lang in ("zh", "en")}
-    frag["zh"].write_bytes(b"[zh]")
-    os.chmod(frag["zh"], 0o600)
-    frag["en"].write_bytes(b"[en]\r\n")
-    os.chmod(frag["en"], 0o644)
-    for lang in ("zh", "en"):
-        (docs / f"arch.{lang}.md").write_text("A", encoding="utf-8")
-        (docs / f"design.{lang}.md").write_text("D", encoding="utf-8")
-    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(mod, "gather_stats", lambda: {})
-    monkeypatch.setattr(mod, "generate_markdown_table", lambda stats, lang="zh": f"[{lang}]")
-    monkeypatch.setattr(mod, "_table_body", lambda table: table)
-    monkeypatch.setattr(mod, "render_design_table", lambda stats, lang="zh": "")
-    monkeypatch.setattr(mod, "_get_stats_file", lambda lang: frag[lang])
-    monkeypatch.setattr(mod, "_arch_doc", lambda lang: docs / f"arch.{lang}.md")
-    monkeypatch.setattr(mod, "_design_doc", lambda lang: docs / f"design.{lang}.md")
-    monkeypatch.setattr(mod, "_replace_arch_block", lambda cur, body, rel: cur)
-    monkeypatch.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
-    monkeypatch.setattr(sys, "argv", ["x", "--generate", "--lang", "all"])
-    untouched = (docs / "arch.zh.md").stat().st_ino
-    assert mod.main() is None
-    assert frag["en"].read_bytes() == b"[en]"
-    assert stat.S_IMODE(frag["zh"].stat().st_mode) == 0o644
-    assert (docs / "arch.zh.md").stat().st_ino == untouched
+    # An unchanged document is not rewritten (#4250: only what changes).
+    assert (tmp_path / "docs" / "design.zh.md").stat().st_ino == before
 
 
 # --- third batch: the generators that judged every target, but not writable --
@@ -823,17 +781,6 @@ def _b4_bump_docs_changelog(tmp_path, mp, request):
         (tmp_path, "takes no new file"))
 
 
-def _b4_bump_playbook_versions(tmp_path, mp, request):
-    mod = importlib.import_module("bump_playbook_versions")
-    targets = [tmp_path / rel for rel in mod.PLAYBOOK_PATHS]
-    for p in targets:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text("---\nverified-at-version: v2.7.0\n---\n# p\n", encoding="utf-8")
-    mp.setattr(mod, "find_repo_root", lambda: tmp_path)
-    mp.setattr(sys, "argv", ["bump_playbook_versions.py", "--to", "v2.8.0"])
-    return mod.main, targets
-
-
 def _b4_renovate_fixup(tmp_path, mp, request):
     """Step 3's three compose files and a promtool pin (#4958); go / make and
     the other steps stubbed."""
@@ -918,7 +865,6 @@ _BATCH4 = {
     "_lib_exporter_presence": _b4_exporter_presence,
     "bump_docs_rules": _b4_bump_docs_rules,
     "bump_docs_changelog": _b4_bump_docs_changelog,
-    "bump_playbook_versions": _b4_bump_playbook_versions,
     "renovate_fixup": _b4_renovate_fixup,
     "fix_file_hygiene": _b4_fix_file_hygiene,
     "check_head_blob_hygiene": _b4_check_head_blob_hygiene,

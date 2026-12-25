@@ -253,6 +253,26 @@ path = "scripts/ops/verify_operator_rbac.sh"
 reason = "run by hand against a customer cluster with its operator ServiceAccount (docs/cross-tenant-configmap-hardening.md §2.3); no repo job has that cluster to run it on"
 
 [[exemption]]
+lint = "orphan-lint"
+path = "scripts/tools/dx/migrate_ssot_language.py"
+reason = "dormant by the language policy (docs/internal/dev-rules.md): the ZH-to-EN migration it performs is kept as an option, neither run nor deleted"
+
+[[exemption]]
+lint = "orphan-lint"
+path = "scripts/tools/dx/reword_chain.py"
+reason = "run by hand to reword a branch's commit messages where git rebase -i is not usable (docs/internal/windows-mcp-playbook.md)"
+
+[[exemption]]
+lint = "orphan-lint"
+path = "scripts/tools/dx/waveform_compile.py"
+reason = "run by hand on an engagement's fault waveforms, which never enter this repo (docs/internal/waveform-elicitation-sop.md)"
+
+[[exemption]]
+lint = "orphan-lint"
+path = "scripts/tools/dx/waveform_score.py"
+reason = "run by hand on the report inject_waveform.py writes for an engagement (docs/internal/airgap-self-service-runbook.md)"
+
+[[exemption]]
 lint = "rulepack-header-history"
 path = "rule-packs/rule-pack-mariadb.yaml"
 match = "CORPUS (verbatim-verified 2026-07-25"

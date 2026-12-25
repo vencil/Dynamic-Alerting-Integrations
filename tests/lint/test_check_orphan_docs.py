@@ -134,10 +134,24 @@ class TestLinkForms:
         assert _run(root)[0] == cod.EXIT_VIOLATION
 
 
+class TestSnippets:
+    """docs/includes/ fragments are embedded, not linked."""
+
+    def test_an_embedded_fragment_is_referenced(self, tmp_path):
+        root = _repo(tmp_path, {"docs/includes/s.md": "text\n",
+                                "docs/index.md": '# h\n\n--8<-- "docs/includes/s.md"\n'})
+        assert _run(root)[0] == cod.EXIT_OK
+
+    def test_a_fragment_no_page_embeds_is_an_orphan(self, tmp_path, capsys):
+        root = _repo(tmp_path, {"docs/includes/s.md": "text\n",
+                                "docs/index.md": "about `docs/includes/s.md`\n"})
+        rc, out = _run(root, capsys)
+        assert rc == cod.EXIT_VIOLATION and "✗ docs/includes/s.md" in out
+
+
 class TestScopeRules:
     @pytest.mark.parametrize("rel", [
         "docs/tags.md",
-        "docs/includes/snippet.md",
         "docs/internal/archive/old.md",
         "components/threshold-exporter/app/third_party/yaml.v3/README.md",
     ])

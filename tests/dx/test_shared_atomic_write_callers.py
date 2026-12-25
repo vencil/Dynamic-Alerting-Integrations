@@ -94,26 +94,14 @@ def _rule_pack_stats_common(mod, mp, root):
     mp.setattr(mod, "REPO_ROOT", root)
     mp.setattr(mod, "gather_stats", lambda: {})
     mp.setattr(mod, "generate_markdown_table", lambda stats, lang="zh": NEW)
-    mp.setattr(mod, "_table_body", lambda table: table)
     mp.setattr(mod, "render_design_table", lambda stats, lang="zh": "")
     mp.setattr(mod, "_design_doc", lambda lang: aux / "design.md")
     mp.setattr(mod, "_replace_block", lambda cur, *a, **k: cur)
     return aux
 
 
-def _setup_rule_pack_stats_fragment(mod, mp, root, target):
-    aux = _rule_pack_stats_common(mod, mp, root)
-    mp.setattr(mod, "INCLUDE_DIR", target.parent)
-    mp.setattr(mod, "_get_stats_file", lambda lang: target)
-    mp.setattr(mod, "_arch_doc", lambda lang: aux / "arch.md")
-    mp.setattr(mod, "_replace_arch_block", lambda cur, body, rel: cur)
-    return _argv_runner(mod, mp, ["generate_rule_pack_stats.py", "--generate"])
-
-
 def _setup_rule_pack_stats_inject(mod, mp, root, target):
     aux = _rule_pack_stats_common(mod, mp, root)
-    mp.setattr(mod, "INCLUDE_DIR", aux)
-    mp.setattr(mod, "_get_stats_file", lambda lang: aux / "fragment.md")
     mp.setattr(mod, "_arch_doc", lambda lang: target)
     mp.setattr(mod, "_replace_arch_block", lambda cur, body, rel: NEW)
     return _argv_runner(mod, mp, ["generate_rule_pack_stats.py", "--generate"])
@@ -263,9 +251,6 @@ CALLERS: dict[str, Caller] = {
     "add_frontmatter": Caller(
         "add_frontmatter", "scripts/tools/dx/add_frontmatter.py::write_files_content",
         None, _setup_add_frontmatter),
-    "rule_pack_stats_fragment": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py::main",
-        None, _setup_rule_pack_stats_fragment),
     "rule_pack_stats_inject": Caller(
         "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py::main",
         None, _setup_rule_pack_stats_inject),
@@ -520,7 +505,7 @@ def test_the_execute_bit_is_kept_and_nothing_else_of_the_mode(name, mode, root, 
 
 # …and, second batch, the generators whose bare `open(w)` blocked on the FIFO
 # itself: the artifact entry refuses the target before opening it.
-_READS_ITS_TARGET_FIRST = ["rule_pack_stats_fragment", "rule_pack_stats_inject",
+_READS_ITS_TARGET_FIRST = ["rule_pack_stats_inject",
                            "byo_rulepack_table", "tool_map", "doc_map",
                            "rule_pack_readme", "alert_reference_zh", "alert_reference_en",
                            # third batch: their bare write blocked on the FIFO
@@ -691,8 +676,7 @@ def test_check_with_a_target_as_stdin_keeps_its_answer(script):
     assert done.returncode == 0, (rel, done.stdout, done.stderr)
 
 
-@pytest.mark.parametrize("name", ["rule_pack_stats_fragment", "tenant_id_json",
-                                  "am_duration_json", "recipe_contract"])
+@pytest.mark.parametrize("name", ["tenant_id_json", "am_duration_json", "recipe_contract"])
 def test_the_target_directory_is_created_when_absent(name, root, monkeypatch):
     """The generators that made the directory of a copy they add (a new
     portal data file) still do."""
@@ -805,7 +789,7 @@ def test_the_caller_table_is_the_surveyed_population():
     third batch: two generators of committed copies of a schema definition;
     fourth batch: sync_schema and gen_recipe_contract. #4966: the generated
     test-map helper table."""
-    assert len(CALLERS) == 17
+    assert len(CALLERS) == 16
     for caller in CALLERS.values():
         rel, function = caller.site.split("::")
         source = (REPO_ROOT / rel).read_text(encoding="utf-8")
