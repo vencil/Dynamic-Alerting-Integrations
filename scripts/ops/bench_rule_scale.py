@@ -38,8 +38,9 @@ _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "scripts" / "tools"))
 import _lib_consumer_read  # noqa: E402
 import _lib_engine  # noqa: E402
+import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
-    EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser, run)
+    EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser)
 from _lib_output import exit_on_output_write_error, write_repo_artifacts  # noqa: E402
 from _lib_prometheus import TRANSPORT_ERRORS  # noqa: E402
 
@@ -81,8 +82,9 @@ class BenchError(Exception):
 
 
 def load_packs() -> dict:
-    return {p.name[len("rule-pack-"):-len(".yaml")]: yaml.safe_load(p.read_text(encoding="utf-8"))
-            for p in sorted((_REPO / "rule-packs").glob("rule-pack-*.yaml"))}
+    packs = _lib_consumer_read.RULE_PACKS
+    return {packs.member(p.name): yaml.safe_load(p.read_text(encoding="utf-8"))
+            for p in packs.files_under(_REPO)}
 
 
 def rules_of(packs: dict, names) -> list[dict]:
@@ -432,4 +434,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    run(main)
+    _lib_exitcodes.run(main)
