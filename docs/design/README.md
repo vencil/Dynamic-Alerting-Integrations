@@ -22,6 +22,7 @@ lang: zh
 | [conf.d 讀寫規格](conf-d-reading-and-writing.md) | 解析結果 JSON、讀不了的寫法、寫入驗證流程、錯誤碼與上限 | 要改讀寫 conf.d 的程式，或查 tenant-api 為什麼拒收一筆寫入 |
 | [conf.d 切片規格](conf-d-configmap-shards.md) | 切片的切法、路徑編碼、權限、舊切片回收與告警處理 | 要改切片或解碼的程式、處理 `ConfigShardsNotOwned`，或手動清理切片 |
 | [共用資料庫分區移轉規格](shared-database-partitions.md) | `_partition_owners` 的欄位與錯誤條件、`db_name` 取值、join 運算式、四條告警何時響 | 要宣告共用資料庫的 tablespace 歸屬，或處理 `PartitionOwner*` 告警 |
+| [自訂告警規格](custom-alerts.md) | 租戶的 `_custom_alerts` 怎麼宣告、寫入與驗證，各 recipe 的條件、門檻與可用的值，相關告警何時觸發 | 要寫或除錯自訂告警，或改 recipe 的程式 |
 | [高可用性 (HA) 設計](high-availability.md) | 副本、PodDisruptionBudget、防雙倍計算 | 規劃生產級 HA 部署 |
 | [Rule Packs 與 Projected Volume 架構](rule-packs.md) | 規則包獨立部署、零 PR 衝突、按需評估 | 想了解各 Rule Pack 如何隔離交付 |
 | [告警涵蓋範圍與覆蓋率基準](alert-coverage.md) | 監控範圍、委派給 kube-prometheus 的部分、各技術的失效模式與缺口 | 想知道哪些故障會響、哪些還不會 |

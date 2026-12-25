@@ -889,10 +889,6 @@ portal 的 tenant-manager.jsx 在載入時探測 tenant-api 可用性。API 回 
 
 ### 2.15 Custom Alerts（租戶自訂告警，ADR-105 §3）
 
-平台與租戶可用平台 authored 的**參數化 recipe**自訂告警，**永不寫 PromQL**（守住宣告式地基）。在 `_custom_alerts` 區塊填表即可，可以寫在三處：租戶自己的條目、根目錄平台檔（例如 `_platform.yaml`）裡該租戶的 `tenants:` 條目、profile。exporter 為每個租戶依這個順序取第一處，**不合併**；一組租戶共用的告警寫在 profile、讓它們綁定。`_defaults.yaml`（任何一層的頂層或 `defaults:`）裡的 `_custom_alerts` 不會送出，不做子樹繼承。編譯器編的就是 exporter 的這份讀法（`da-guard served-values`），所以 exporter 送出的 recipe 都有規則，不論寫在三處的哪一處（[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)）——規則與範例見 [ADR-105 §3「宣告位置」](../adr/105-custom-alert-engine.md)。
+標準 rule pack 涵蓋不到的告警，租戶在 `_custom_alerts` 選一種平台寫好的 recipe（參數化的告警樣板）、填參數，**不寫 PromQL**。threshold-exporter 送出閾值，編譯器為每種告警形狀產生一組租戶共用的規則。
 
-有哪些 recipe、各自的用途與參數，見 [recipe 庫 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md)。label 過濾用安全的 `selectors`（`=`）/ `selectors_re`（`=~`）map，由編譯器組裝（key 過濾 + value 跳脫），杜絕 PromQL 注入。
-
-**向量化編譯（守 O(M)）**：編譯器把所有宣告依 shape signature `(recipe, metric, op, window, quantile, denominator, selectors)` 分組，**每個 shape 產出一條** `app_metric > on(tenant) group_left(...) user_threshold{...}` 規則——規則數 = shape 數，**非**租戶數（同 [benchmarks.md §2](../benchmarks.md) 的 rule-pack O(M) 保證）。alertname 是靜態 shape slug、跨租戶共用一條規則。severity 由租戶決定，每個 shape 只生宣告過的 severity 分支。`mode`（page/silent）是 per-tenant 路由類別、**不入 shape signature**（不分叉規則、守 O(M)），改搭資料平面經 `group_left(name, mode)` 帶成 alert label——同 shape 不同 mode 的兩租戶共用一條規則仍能各自路由（silent→null / page→pager）。version graceful-join 全程沿用既有 version-aware 機制（label 缺時落 `default`）。
-
-**實作分期**：S1+S2 交付**編譯器 + recipe 庫 + schema + 測試**（`make custom-alerts-compile`）。**S3a** 補上 data-plane：threshold-exporter 解析 tenant `_custom_alerts` 並 emit `user_threshold{component="custom", metric, recipe_id, name, mode}`（label 形態 A；malformed 宣告 fail-loud → `da_custom_alert_parse_errors` gauge；`_custom_alerts` 依寫下的結構讀，寫成純量——即使是內容為清單文字的字串——整塊不送出、計為 parse error，寫入關卡同樣拒絕，[#3638](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3638)）。**S3b 已交付（v2.9.0）**：`make configmap-assemble` 從部署的 conf.d 一併編譯出規則 ConfigMap `prometheus-rules-custom-alerts`，參考部署的 Prometheus 掛載它。recipe 庫見 [`rule-packs/recipes/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/rule-packs/recipes)；完整設計見 [ADR-105 §Custom Alerts](../adr/105-custom-alert-engine.md)。
+決定與理由見 [ADR-105](../adr/105-custom-alert-engine.md)；怎麼宣告、驗證什麼、各 recipe 的門檻與相關告警見[自訂告警規格](custom-alerts.md)。
