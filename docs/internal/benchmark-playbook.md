@@ -222,19 +222,20 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 
 ### 讀配對判定
 
-執行摘要由 `scripts/tools/dx/paired_trend_watch.py` 產生：同一支 benchmark 連續 2 個計數的夜都比參考版本慢 5% 以上，才算發現。它不開票。
+執行摘要由 `scripts/tools/dx/paired_trend_watch.py` 產生：同一支 benchmark 連續 3 個計數的夜都比參考版本慢超過 10%，才算發現（[ADR-502](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) §待決 5）。它不開票。
 
 | 判定 | 意思 |
 |---|---|
 | `FINDINGS` | 至少一支達到上面的條件 |
 | `CLEAR` | 判得出來，而且沒有一支達到。單夜超標的仍列在 `Over the threshold, but not sustained` |
-| `INCONCLUSIVE` | 沒有任何一支湊得出連續 2 夜的讀數。不是「沒事」 |
+| `INCONCLUSIVE` | 沒有任何一支湊得出連續 3 夜的讀數。不是「沒事」 |
 
 讀的時候注意：
 
 - **先看 `Nights` 表**有幾夜計數。同一天跑多次算同一夜；幾次結果跨在門檻兩側時，那一夜對那支測試不計。
 - **`Benchmarks the rule could NOT judge`** 列的是沒有答案的，不是乾淨的。
 - **`Work-definition transitions`** 標出測試碼改變或換了參考版本的夜；跨過它的比值不能當同一條序列讀。
+- **同一支忽快忽慢時，先對 `bench-paired.json` 的 `cpu`**：比值會隨 CPU 型號移動，差幾個百分點不一定是程式碼。
 - **`Counterfactuals`** 列出換別的門檻會得到什麼。標 `n/a` 的列是答不出來，不是 0。
 - **已接受的成本照樣會列出**，接受帳本不套用在這裡。
 - 今晚的數字要到下一夜的摘要才會出現。

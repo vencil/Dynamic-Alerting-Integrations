@@ -93,6 +93,15 @@ from _workflow_steps import load_workflow  # noqa: E402
 
 DATASET = _REPO / "docs" / "internal" / "audit-reports" / "bench-paired-2026-08"
 
+# The rule the series below were written for. The shipped defaults are pinned
+# once, in `test_the_shipped_rule`; everything else tests how the engine counts
+# and must not change meaning when the defaults do.
+_RULE_ARGS = ("--threshold-pct", "5", "--consecutive", "2")
+
+
+def _decide(nights, *, threshold_pct=5.0, k=2, **kw):
+    return ptw.decide(nights, threshold_pct=threshold_pct, k=k, **kw)
+
 _SHA_A = "a" * 64
 _SHA_B = "b" * 64
 
@@ -210,7 +219,7 @@ _README_FIRES = {
 def test_dataset_replay_matches_the_independent_analysis(params):
     threshold, k = params
     nights = ptw.nights_from_dataset(DATASET)
-    result = ptw.decide(nights, threshold_pct=threshold, k=k)
+    result = _decide(nights, threshold_pct=threshold, k=k)
     expected = _README_FIRES[params]
     if isinstance(expected, int):
         assert len(result["fired"]) == expected
@@ -219,11 +228,31 @@ def test_dataset_replay_matches_the_independent_analysis(params):
 
 
 def test_dataset_replay_counts_every_night_and_finds_the_known_regression():
-    result = ptw.decide(ptw.nights_from_dataset(DATASET))
+    result = _decide(ptw.nights_from_dataset(DATASET))
     assert result["status"] == ptw.STATUS_FINDINGS
     assert len(result["counted"]) == 6
     assert len(result["benches"]) == 20      # 22 minus the two canaries
     assert set(result["fired"]) == {"BenchmarkMergePartialConfigs_1000"}
+
+
+def test_the_shipped_rule():
+    """ADR-502 §待決 5: over 10% on 3 consecutive nights, canary gate 1.0%."""
+    assert ptw.decide(_series([10.5, 10.5]))["fired"] == {}
+    assert ptw.decide(_series([9.5, 9.5, 9.5]))["fired"] == {}
+    result = ptw.decide(_series([10.5, 10.5, 10.5]))
+    assert result["fired"] == {"BenchmarkAlpha": "2026-08-12"}
+    assert result["gate_pct"] == 1.0
+    assert result["threshold_pct"] == 10.0
+    assert (10.0, 3) in {(t, k) for t, k, _f, _b in ptw.counterfactual_thresholds(
+        result["nights"], result["benches"], ptw.GAP_BREAK)}
+
+
+def test_the_cli_runs_the_shipped_rule():
+    """The nightly run passes no rule arguments, so argparse's defaults ARE the
+    rule in production; `test_the_shipped_rule` only sees `decide()`'s."""
+    proc = _cli()
+    assert "ratio > **10.00%** on **3** consecutive" in proc.stdout
+    assert re.search(r"^\| 1\.0% ← pinned \|", proc.stdout, re.M), proc.stdout
 
 
 def test_dataset_replay_claims_no_digest_transition_it_cannot_see():
@@ -234,7 +263,7 @@ def test_dataset_replay_claims_no_digest_transition_it_cannot_see():
     reader concludes the work definition held still across a window in which it
     was never measured at all.
     """
-    result = ptw.decide(ptw.nights_from_dataset(DATASET))
+    result = _decide(ptw.nights_from_dataset(DATASET))
     assert len(result["transitions"]) == 5
     for rec in result["transitions"]:
         assert rec["sides"]["reference"] is None
@@ -261,13 +290,13 @@ def test_render_prints_the_archived_drift_count_not_the_placeholder_length():
     The loader-level test above pins `drift_count`; only this one pins that the
     renderer actually uses it.
     """
-    body = ptw.render(ptw.decide(ptw.nights_from_dataset(DATASET)))
+    body = ptw.render(_decide(ptw.nights_from_dataset(DATASET)))
     assert "checked, 4 file(s)" in body
     assert "checked, 1 file(s)" not in body
 
 
 def test_render_never_labels_an_unknown_transition_as_unchanged():
-    body = ptw.render(ptw.decide(ptw.nights_from_dataset(DATASET)))
+    body = ptw.render(_decide(ptw.nights_from_dataset(DATASET)))
     assert "**UNKNOWN**" in body
     assert "unchanged" not in body
 
@@ -425,7 +454,7 @@ def test_guard_unusable_ratio_keeps_the_night_out_of_clear():
     """⛔ k=1 AND a positive control, both for the same reason.
 
     Review found the first version vacuous: it asserted INCONCLUSIVE on a
-    one-night series at the default k=2, where the later `judgeable()` gate
+    one-night series at k=2, where the later `judgeable()` gate
     makes EVERY one-night series INCONCLUSIVE — so it passed with the NaN
     replaced by a healthy ratio. At k=1 a healthy counted night is judgeable
     and reads CLEAR, so the two branches are distinguishable and the control
@@ -435,7 +464,7 @@ def test_guard_unusable_ratio_keeps_the_night_out_of_clear():
     for bench in ("BenchmarkAlpha", "BenchmarkBeta"):
         payload["evaluated"][bench]["ratio"] = float("nan")
     night = ptw.load_night(payload, night_utc="2026-08-23", run_id=1)
-    assert ptw.decide([night], k=1)["status"] == ptw.STATUS_INCONCLUSIVE
+    assert _decide([night], k=1)["status"] == ptw.STATUS_INCONCLUSIVE
     # positive control — the same night with real, quiet ratios IS judged.
     # (`_payload()`'s Alpha is +10%, which at k=1 legitimately fires; the
     # control has to be under the threshold to distinguish CLEAR from
@@ -443,7 +472,7 @@ def test_guard_unusable_ratio_keeps_the_night_out_of_clear():
     quiet = _payload()
     quiet["evaluated"]["BenchmarkAlpha"]["ratio"] = 1.001
     healthy = ptw.load_night(quiet, night_utc="2026-08-23", run_id=1)
-    assert ptw.decide([healthy], k=1)["status"] == ptw.STATUS_CLEAR
+    assert _decide([healthy], k=1)["status"] == ptw.STATUS_CLEAR
 
 
 @pytest.mark.parametrize("status", ["clean", "", None, "CHECKED"])
@@ -682,8 +711,8 @@ def _series(values, **over):
 
 
 def test_fire_needs_k_consecutive_nights():
-    assert ptw.decide(_series([9.0]), k=2)["fired"] == {}
-    assert ptw.decide(_series([9.0, 9.0]), k=2)["fired"] == {
+    assert _decide(_series([9.0]), k=2)["fired"] == {}
+    assert _decide(_series([9.0, 9.0]), k=2)["fired"] == {
         "BenchmarkAlpha": "2026-08-11"}
 
 
@@ -699,8 +728,8 @@ def test_a_night_with_no_reading_breaks_the_run():
     a positive control so at least the run-breaking half is real.
     """
     assert ptw._night_reading([_run("2026-08-11", 2)], "BenchmarkAlpha", 5.0) is None
-    assert ptw.decide(_series([9.0, None, 9.0]), k=2)["fired"] == {}
-    assert ptw.decide(_series([9.0, 9.0, 9.0]), k=2)["fired"]   # control
+    assert _decide(_series([9.0, None, 9.0]), k=2)["fired"] == {}
+    assert _decide(_series([9.0, 9.0, 9.0]), k=2)["fired"]   # control
 
 
 def _exact(values):
@@ -728,8 +757,8 @@ def _exact(values):
 def test_exactly_at_the_threshold_does_not_fire():
     """Strict `>`, matching the archived analyser. Pinned because flipping it to
     `>=` changes the answer on real data and nothing on the page would say so."""
-    assert ptw.decide(_exact([5.0, 5.0]), threshold_pct=5.0, k=2)["fired"] == {}
-    assert ptw.decide(_exact([5.01, 5.01]), threshold_pct=5.0, k=2)["fired"]
+    assert _decide(_exact([5.0, 5.0]), threshold_pct=5.0, k=2)["fired"] == {}
+    assert _decide(_exact([5.01, 5.01]), threshold_pct=5.0, k=2)["fired"]
 
 
 def test_ratio_to_percent_round_trip_is_not_exact_at_the_boundary():
@@ -754,8 +783,8 @@ def test_uncounted_night_breaks_the_run_by_default_and_is_skipped_on_request():
     """
     nights = _series([9.0, 9.0, 9.0])
     nights[1].canary_pct["BenchmarkControlCanaryCPU"] = 4.0   # will be gated out
-    assert ptw.decide(copy.deepcopy(nights), k=2, gap=ptw.GAP_BREAK)["fired"] == {}
-    fired = ptw.decide(copy.deepcopy(nights), k=2, gap=ptw.GAP_SKIP)["fired"]
+    assert _decide(copy.deepcopy(nights), k=2, gap=ptw.GAP_BREAK)["fired"] == {}
+    fired = _decide(copy.deepcopy(nights), k=2, gap=ptw.GAP_SKIP)["fired"]
     assert fired == {"BenchmarkAlpha": "2026-08-12"}
 
 
@@ -764,7 +793,7 @@ def test_uncounted_night_breaks_the_run_by_default_and_is_skipped_on_request():
 def test_no_counted_night_is_inconclusive_not_clear():
     """⛔ The whole point. A window that judged nothing is not a clean window.
 
-    ⛔ Same correction as the test above, found the same way: at the default
+    ⛔ Same correction as the test above, found the same way: at
     k=2 this passed with the canary put back, because one night is never
     judgeable at k=2. k=1 plus a positive control makes the assertion mean what
     its name says.
@@ -772,19 +801,19 @@ def test_no_counted_night_is_inconclusive_not_clear():
     payload = _payload()
     del payload["evaluated"]["BenchmarkControlCanaryCPU"]
     night = ptw.load_night(payload, night_utc="2026-08-23", run_id=1)
-    assert ptw.decide([night], k=1)["status"] == ptw.STATUS_INCONCLUSIVE
+    assert _decide([night], k=1)["status"] == ptw.STATUS_INCONCLUSIVE
     quiet = _payload()
     quiet["evaluated"]["BenchmarkAlpha"]["ratio"] = 1.001
     withcanary = ptw.load_night(quiet, night_utc="2026-08-23", run_id=1)
-    assert ptw.decide([withcanary], k=1)["status"] == ptw.STATUS_CLEAR
+    assert _decide([withcanary], k=1)["status"] == ptw.STATUS_CLEAR
 
 
 def test_empty_series_is_inconclusive():
-    assert ptw.decide([])["status"] == ptw.STATUS_INCONCLUSIVE
+    assert _decide([])["status"] == ptw.STATUS_INCONCLUSIVE
 
 
 def test_counted_and_quiet_is_clear():
-    assert ptw.decide(_series([0.5, 0.5]))["status"] == ptw.STATUS_CLEAR
+    assert _decide(_series([0.5, 0.5]))["status"] == ptw.STATUS_CLEAR
 
 
 def test_benchmark_missing_from_the_reference_is_reported_never_clean():
@@ -793,7 +822,7 @@ def test_benchmark_missing_from_the_reference_is_reported_never_clean():
     payload["inconclusive"] = {
         "BenchmarkBrandNew": {"reason": "missing-in-reference"}}
     night = ptw.load_night(payload, night_utc="2026-08-23", run_id=1)
-    result = ptw.decide([night])
+    result = _decide([night])
     assert "BenchmarkBrandNew" in result["inconclusive"]
     assert "missing-in-reference" in result["inconclusive"]["BenchmarkBrandNew"][
         (ptw.KEY_DATED, "2026-08-23")]
@@ -912,7 +941,7 @@ def test_cli_exits_zero_on_findings():
     agreed to trust yet — which is how a summary-only tool becomes a gate."""
     proc = subprocess.run(
         [sys.executable, str(_TOOLS_DIR / "paired_trend_watch.py"),
-         "--dataset", str(DATASET)],
+         "--dataset", str(DATASET), *_RULE_ARGS],
         capture_output=True, text=True, encoding="utf-8", timeout=120)
     assert proc.returncode == 0
     assert "**FINDINGS**" in proc.stdout
@@ -1033,7 +1062,7 @@ if argv[:2] == ["run", "download"]:
         "schema": "bench-paired/v2", "status": "OK", "cpu": "stub",
         "reference_sha": "3f" + "0" * 38,
         "evaluated": {
-            "BenchmarkAlpha": {"ratio": 1.09},
+            "BenchmarkAlpha": {"ratio": 1.12},
             "BenchmarkControlCanaryCPU": {"ratio": 1.0002},
             "BenchmarkControlCanarySleep": {"ratio": 1.0000}},
         "inconclusive": {},
@@ -1079,11 +1108,11 @@ def gh_stub(tmp_path):
 
 def test_from_gh_reads_real_artifacts_end_to_end(gh_stub):
     """The CI path, executed: list runs → download → parse → verdict."""
-    proc = gh_stub("ok", runs=2)
+    proc = gh_stub("ok", runs=3)
     assert proc.returncode == ptw.EXIT_OK, proc.stderr
     assert "**FINDINGS**" in proc.stdout
     assert "BenchmarkAlpha" in proc.stdout
-    # Both nights carry the same digests, so the transition is a real
+    # Every night carries the same digests, so the transition is a real
     # `unchanged` here — unlike the v1 dataset, where it must be UNKNOWN.
     assert "unchanged" in proc.stdout
 
@@ -1326,7 +1355,7 @@ def test_render_writes_a_dash_for_an_unknown_head_not_an_empty_cell():
     this is the column whose entire job is to say what is and is not known —
     the same could-not-measure/measured conflation, one column wide.
     """
-    body = ptw.render(ptw.decide(ptw.nights_from_dataset(DATASET)))
+    body = ptw.render(_decide(ptw.nights_from_dataset(DATASET)))
     header, rows = _nights_table_rows(body)
     assert "| head |" in header
     assert len(rows) == 6, rows
@@ -1357,7 +1386,7 @@ def test_headline_never_folds_undated_runs_into_one_calendar_night():
     nights = [ptw.Night(None, 101).unreadable("artifact download failed"),
               ptw.Night(None, 102).unreadable("artifact download failed"),
               _run("2026-08-20", 103, alpha=1.0)]
-    body = ptw.render(ptw.decide(nights))
+    body = ptw.render(_decide(nights))
     headline = [line for line in body.splitlines() if line.startswith("**")][0]
     # 1 dated calendar night, and the run half still accounts for all three.
     assert "1 of 1 calendar night(s)" in headline
@@ -1385,7 +1414,7 @@ def test_undated_runs_do_not_manufacture_a_multi_run_night_warning():
     night.canary_pct["BenchmarkControlCanaryCPU"] = 0.02
     night.canary_pct["BenchmarkControlCanarySleep"] = 0.0
     night.ratios_pct["BenchmarkAlpha"] = 1.0
-    body = ptw.render(ptw.decide([night, _run("2026-08-20", 102, alpha=1.0)]))
+    body = ptw.render(_decide([night, _run("2026-08-20", 102, alpha=1.0)]))
     assert "carry no usable date" in body
     assert "more than one run" not in body
     # ⛔ The positive control for the assertion above: here the undated run IS
@@ -1424,7 +1453,7 @@ def test_an_undated_night_never_takes_the_whole_page_down(canary_pct,
     undated.canary_pct["BenchmarkControlCanaryCPU"] = canary_pct
     undated.canary_pct["BenchmarkControlCanarySleep"] = 0.0
     undated.ratios_pct["BenchmarkAlpha"] = 1.0
-    result = ptw.decide([undated, _run("2026-08-20", 102, alpha=1.0)])
+    result = _decide([undated, _run("2026-08-20", 102, alpha=1.0)])
     assert (undated.outcome == ptw.NIGHT_COUNTED) is expect_counted
     body = ptw.render(result)          # ⛔ this is the assertion: it must return
     # Named as its own term, never folded into the calendar-night count — two
@@ -1452,7 +1481,7 @@ def test_one_predicate_decides_a_nights_label_everywhere_it_is_printed():
     hand_built.canary_pct["BenchmarkControlCanaryCPU"] = 0.02
     hand_built.canary_pct["BenchmarkControlCanarySleep"] = 0.0
     hand_built.ratios_pct["BenchmarkAlpha"] = 1.0
-    body = ptw.render(ptw.decide([hand_built, _run("2026-08-20", 2, alpha=1.0)]))
+    body = ptw.render(_decide([hand_built, _run("2026-08-20", 2, alpha=1.0)]))
     assert "20260816" not in body, "a night label nobody wrote reached the page"
     assert "carry no usable date" in body
     _, rows = _nights_table_rows(body)
@@ -1502,7 +1531,7 @@ def test_summary_headline_keeps_both_halves_of_each_ratio_in_one_unit():
     Only that changed, and the ticket's framing is corrected in the PR body
     rather than quietly satisfied.
     """
-    body = ptw.render(ptw.decide(ptw.nights_from_dataset(DATASET)))
+    body = ptw.render(_decide(ptw.nights_from_dataset(DATASET)))
     headline = [line for line in body.splitlines() if line.startswith("**")][0]
     assert re.search(r"\b6 of 6 calendar night\(s\)", headline)
     assert re.search(r"\b6 of 6 run\(s\) counted", headline)
@@ -1538,7 +1567,7 @@ def test_two_runs_of_one_night_that_disagree_are_undecidable_not_a_vote():
     assert ptw._night_reading([over], "BenchmarkAlpha", 5.0) is True
     assert ptw._night_reading([under], "BenchmarkAlpha", 5.0) is False
     nxt = _run("2026-08-21", 3, 9.0)
-    assert ptw.decide([over, under, nxt], k=2)["fired"] == {}
+    assert _decide([over, under, nxt], k=2)["fired"] == {}
 
 
 def test_a_run_missing_the_benchmark_makes_its_whole_night_undecidable():
@@ -1571,7 +1600,7 @@ def test_partial_canary_failure_fails_closed():
     assert night.outcome == ptw.NIGHT_NOT_COUNTED
     assert "not established" in night.reason
     assert "BenchmarkControlCanaryCPU" in night.reason
-    assert ptw.decide([night])["status"] == ptw.STATUS_INCONCLUSIVE
+    assert _decide([night])["status"] == ptw.STATUS_INCONCLUSIVE
 
 
 # ── 5. FIXES FOR THE SECOND REVIEW ROUND ──────────────────────────────────
@@ -1598,7 +1627,7 @@ def test_rule_that_cannot_complete_reports_inconclusive_not_clear():
         night.canary_pct["BenchmarkControlCanarySleep"] = 0.00
         night.ratios_pct["BenchmarkAlpha"] = 42.0
         nights.append(night)
-    result = ptw.decide(nights, k=2)
+    result = _decide(nights, k=2)
     assert result["status"] == ptw.STATUS_INCONCLUSIVE
     assert result["unjudgeable"] == ["BenchmarkAlpha"]
     body = ptw.render(result)
@@ -1616,7 +1645,7 @@ def test_the_jobs_own_first_nights_are_inconclusive():
     first.ratios_pct["BenchmarkAlpha"] = 42.0
     older = [ptw.Night(f"2026-08-{15 + i}", 90 + i).unreadable("pre-pipeline")
              for i in range(3)]
-    assert ptw.decide(older + [first], k=2)["status"] == ptw.STATUS_INCONCLUSIVE
+    assert _decide(older + [first], k=2)["status"] == ptw.STATUS_INCONCLUSIVE
 
 
 def test_judgeable_needs_k_consecutive_readings_not_k_readings():
@@ -1656,13 +1685,13 @@ def test_two_runs_of_one_night_are_one_night_for_the_consecutive_rule():
     nights = [_run("2026-08-10", 1, 9.0),   # night A, run 1 — over
               _run("2026-08-10", 2, 9.0),   # night A, run 2 — over
               _run("2026-08-11", 3, 0.5)]   # night B — under
-    result = ptw.decide(nights, k=2)
+    result = _decide(nights, k=2)
     # Two calendar nights, only the first over ⇒ the run never reaches 2.
     assert result["fired"] == {}
     assert result["status"] == ptw.STATUS_CLEAR
     # And when a second calendar night IS over, the fire is dated to THAT night.
     nights[2] = _run("2026-08-11", 3, 9.0)
-    assert ptw.decide(nights, k=2)["fired"] == {"BenchmarkAlpha": "2026-08-11"}
+    assert _decide(nights, k=2)["fired"] == {"BenchmarkAlpha": "2026-08-11"}
 
 
 def test_an_undated_run_never_completes_a_k_consecutive_sequence():
@@ -1684,12 +1713,12 @@ def test_an_undated_run_never_completes_a_k_consecutive_sequence():
     two_dated = [_run("2026-08-19", 101, 9.0), _run("2026-08-20", 102, 9.0)]
 
     # ⛔ The un-dated run must buy NOTHING: same verdict as the lone night.
-    assert ptw.decide(with_undated, k=2)["fired"] == {}
-    assert ptw.decide(with_undated, k=2)["status"] == \
-        ptw.decide(dated_only, k=2)["status"]
+    assert _decide(with_undated, k=2)["fired"] == {}
+    assert _decide(with_undated, k=2)["status"] == \
+        _decide(dated_only, k=2)["status"]
     # ⭐ Positive control: give that second night a real date and it DOES fire.
     # Without this the assertions above are satisfied by a rule that never fires.
-    assert ptw.decide(two_dated, k=2)["fired"] == {"BenchmarkAlpha": "2026-08-20"}
+    assert _decide(two_dated, k=2)["fired"] == {"BenchmarkAlpha": "2026-08-20"}
 
 
 def test_a_series_of_only_undated_runs_is_inconclusive_never_clear():
@@ -1700,7 +1729,7 @@ def test_a_series_of_only_undated_runs_is_inconclusive_never_clear():
     read that as "the rule could not run", not as "the rule ran and found
     nothing" — the single distinction this whole module exists to preserve.
     """
-    result = ptw.decide([_run(None, 101, 9.0), _run(None, 102, 9.0)], k=2)
+    result = _decide([_run(None, 101, 9.0), _run(None, 102, 9.0)], k=2)
     assert result["status"] == ptw.STATUS_INCONCLUSIVE
     assert result["status"] != ptw.STATUS_CLEAR
     assert result["fired"] == {}
@@ -1712,7 +1741,7 @@ def test_excluding_undated_runs_from_the_rule_does_not_hide_them():
     A night that vanishes from the report is the failure this module refuses;
     the guard would trade one silence for another if these rows disappeared.
     """
-    body = ptw.render(ptw.decide([_run(None, 101, 9.0),
+    body = ptw.render(_decide([_run(None, 101, 9.0),
                                   _run("2026-08-20", 102, 9.0)], k=2))
     header, rows = _nights_table_rows(body)
     assert len(rows) == 2, rows                      # both listed
@@ -1744,7 +1773,7 @@ def test_two_undated_runs_are_two_readings_not_one():
     would pass on a rule that merges nothing anywhere; asserting the smaller
     value is PRESENT is what pins the merge.
     """
-    result = ptw.decide([_run(None, 1, 9.0), _run(None, 2, 12.0)], k=5)
+    result = _decide([_run(None, 1, 9.0), _run(None, 2, 12.0)], k=5)
     hits = result["over_not_sustained"]["BenchmarkAlpha"]
     assert len(hits) == 2, hits
     assert sorted(hits.values()) == [9.0, 12.0]      # ⛔ neither reading lost
@@ -1766,7 +1795,7 @@ def test_inconclusive_reasons_from_an_undated_night_do_not_kill_the_page():
     ⚠️ The previous round's prose called `over_not_sustained` the "third call
     site", which read as "all of them". This was the fourth.
     """
-    result = ptw.decide([_run("2026-08-18", 1, 9.0),
+    result = _decide([_run("2026-08-18", 1, 9.0),
                          _run("2026-08-20", 2),      # dated, no reading
                          _run(None, 3)], k=2)        # un-dated, no reading
     body = ptw.render(result)                        # ⛔ must not raise
@@ -1785,7 +1814,7 @@ def test_inconclusive_reasons_from_an_undated_night_do_not_kill_the_page():
     # said so: reverting the first site turned nothing red.
     carried = _run(None, 4)
     carried.inconclusive["BenchmarkAlpha"] = "unreadable-ratio (nan)"
-    result = ptw.decide([_run("2026-08-18", 1, 9.0), carried], k=2)
+    result = _decide([_run("2026-08-18", 1, 9.0), carried], k=2)
     keys = result["inconclusive"]["BenchmarkAlpha"]
     assert set(keys) == {(ptw.KEY_UNDATED, 1)}, keys
     assert "?#1" in ptw.render(result)
@@ -1836,7 +1865,7 @@ def test_undated_runs_stay_distinct_even_when_their_run_ids_are_not(ids):
     un-dated run reliably has.
     """
     left, right = ids
-    result = ptw.decide([_run(None, left, 9.0), _run(None, right, 12.0)], k=5)
+    result = _decide([_run(None, left, 9.0), _run(None, right, 12.0)], k=5)
     hits = result["over_not_sustained"]["BenchmarkAlpha"]
     assert sorted(hits.values()) == [9.0, 12.0], hits   # ⛔ neither lost
     assert set(hits) == {(ptw.KEY_UNDATED, 1), (ptw.KEY_UNDATED, 2)}, hits
@@ -1870,7 +1899,7 @@ def test_the_not_sustained_table_counts_nights_not_undated_runs():
     The gate table already answers this with `+ N undated run(s)`; the same
     shape is used here rather than a second invention.
     """
-    result = ptw.decide([_run("2026-08-20", 1, 9.7), _run(None, 2, 9.0),
+    result = _decide([_run("2026-08-20", 1, 9.7), _run(None, 2, 9.0),
                          _run(None, 3, 9.1), _run(None, 4, 9.2)], k=5)
     body = ptw.render(result)
     assert "**INCONCLUSIVE** over 1 of 1 calendar night(s)" in body
@@ -1885,7 +1914,7 @@ def test_a_reading_over_the_threshold_is_never_silently_omitted():
     indistinguishable from a reading that never happened."""
     nights = [_run("2026-08-10", 1, 9.0), _run("2026-08-11", 2, 0.5),
               _run("2026-08-12", 3, 9.0)]
-    result = ptw.decide(nights, k=2)
+    result = _decide(nights, k=2)
     assert result["status"] == ptw.STATUS_CLEAR      # the rule DID run
     assert "BenchmarkAlpha" in result["over_not_sustained"]
     assert "Over the threshold, but not sustained" in ptw.render(result)
@@ -1906,7 +1935,7 @@ def test_reference_pin_is_unknown_when_a_side_has_no_sha():
     newer = _run("2026-08-23", 2, 1.0)
     newer.reference_sha = "9" * 40
     assert ptw.digest_transitions([older, newer])[0]["reference_pin_changed"] is None
-    row = [l for l in ptw.render(ptw.decide([older, newer])).splitlines()
+    row = [l for l in ptw.render(_decide([older, newer])).splitlines()
            if "→ 2026-08-23" in l][0]
     assert row.count("**UNKNOWN**") == 3
     assert "same" not in row
@@ -1950,7 +1979,7 @@ def test_a_benchmark_missing_from_one_nights_payload_is_disclosed():
     `inconclusive` was invisible and the verdict was CLEAR."""
     nights = [_run("2026-08-10", 1, 40.0), _run("2026-08-11", 2),
               _run("2026-08-12", 3, 40.0)]
-    result = ptw.decide(nights, k=2)
+    result = _decide(nights, k=2)
     assert "BenchmarkAlpha" in result["inconclusive"]
     assert "absent-from-payload" in result["inconclusive"]["BenchmarkAlpha"][
         (ptw.KEY_DATED, "2026-08-11")]
@@ -1972,12 +2001,12 @@ def test_judgeable_honours_gap_so_it_cannot_contradict_fires():
               _run("2026-08-11", 2, 9.0),      # gated out below
               _run("2026-08-12", 3, 9.0)]
     nights[1].canary_pct["BenchmarkControlCanaryCPU"] = 4.0
-    result = ptw.decide(nights, k=2, gap=ptw.GAP_SKIP)
+    result = _decide(nights, k=2, gap=ptw.GAP_SKIP)
     assert result["fired"] == {"BenchmarkAlpha": "2026-08-12"}
     assert result["unjudgeable"] == []
     assert result["status"] == ptw.STATUS_FINDINGS
     # and `break`, the default, still refuses to bridge the gated-out night
-    broken = ptw.decide(nights, k=2, gap=ptw.GAP_BREAK)
+    broken = _decide(nights, k=2, gap=ptw.GAP_BREAK)
     assert broken["fired"] == {}
 
 
@@ -1991,7 +2020,7 @@ def test_the_gate_counterfactual_uses_the_same_predicate_as_the_verdict():
     half = _run("2026-08-21", 2, 1.0)
     half.canary_pct = {"BenchmarkControlCanarySleep": 0.01}
     half.inconclusive["BenchmarkControlCanaryCPU"] = "unreadable-ratio (nan)"
-    result = ptw.decide([good, half])
+    result = _decide([good, half])
     assert [n.outcome for n in result["nights"]] == [
         ptw.NIGHT_COUNTED, ptw.NIGHT_NOT_COUNTED]
     for _gate, rejected, n_undated in ptw.counterfactual_gates(result["nights"]):
@@ -2096,7 +2125,7 @@ def test_a_window_of_undecidable_nights_is_inconclusive_not_clear():
               _run("2026-08-21", 3, 5.1), _run("2026-08-21", 4, 4.9)]
     assert [ptw._night_reading(g, "BenchmarkAlpha", 5.0)
             for _d, g in ptw.calendar_nights(nights)] == [None, None]
-    result = ptw.decide(nights, k=2)
+    result = _decide(nights, k=2)
     assert result["status"] == ptw.STATUS_INCONCLUSIVE
     assert result["unjudgeable"] == ["BenchmarkAlpha"]
     assert "**CLEAR**" not in ptw.render(result)
@@ -2104,7 +2133,7 @@ def test_a_window_of_undecidable_nights_is_inconclusive_not_clear():
 
 def test_over_not_sustained_counts_calendar_nights_not_runs():
     nights = [_run("2026-08-20", 1, 9.1), _run("2026-08-20", 2, 9.2)]
-    result = ptw.decide(nights, k=2)
+    result = _decide(nights, k=2)
     assert result["over_not_sustained"]["BenchmarkAlpha"] == {
         (ptw.KEY_DATED, "2026-08-20"): 9.2}
     row = [l for l in ptw.render(result).splitlines()
@@ -2120,7 +2149,7 @@ def test_the_gate_counterfactual_counts_calendar_nights_not_runs():
     nights = [_run("2026-08-21", 1, 1.0), _run("2026-08-21", 2, 1.0)]
     for night in nights:
         night.canary_pct["BenchmarkControlCanaryCPU"] = 4.0
-    result = ptw.decide(nights)
+    result = _decide(nights)
     for _gate, rejected, n_undated in ptw.counterfactual_gates(result["nights"]):
         assert rejected == ["2026-08-21"]
         assert n_undated == 0
@@ -2141,7 +2170,7 @@ def test_the_informational_canary_is_actually_rendered():
     The first cut of the gating fix added `informational_canary_pct` and never
     called it — dead code and a false justification in one stroke.
     """
-    body = ptw.render(ptw.decide(ptw.nights_from_dataset(DATASET)))
+    body = ptw.render(_decide(ptw.nights_from_dataset(DATASET)))
     assert "canary (gating)" in body
     assert "canary (info)" in body
     assert "Sleep" in body
@@ -2163,7 +2192,7 @@ def test_the_unjudgeable_section_describes_the_predicate_it_actually_uses():
     """
     nights = [_run("2026-08-20", 1, 5.1), _run("2026-08-20", 2, 4.9),
               _run("2026-08-21", 3, 5.1), _run("2026-08-21", 4, 4.9)]
-    result = ptw.decide(nights, threshold_pct=5.0, k=2)
+    result = _decide(nights, threshold_pct=5.0, k=2)
     assert result["unjudgeable"] == ["BenchmarkAlpha"]
     body = ptw.render(result)
     assert "carrying a reading, so the sustained rule" not in body
@@ -2203,7 +2232,7 @@ def test_counterfactual_rows_distinguish_no_fires_from_no_answer():
     assert rows[(5.0, 2)] == ({}, [])                       # ran, found nothing
     assert rows[(3.0, 2)] == ({}, ["BenchmarkAlpha"])       # answered nothing
     assert rows[(1.0, 2)][0] == {"BenchmarkAlpha": "2026-08-21"}
-    body = ptw.render(ptw.decide(nights))
+    body = ptw.render(_decide(nights))
     assert "| 3% | 2 | **n/a** | **1/1** |" in body
     assert "| 5% ← pinned | 2 | 0 | — |" in body
 
@@ -2226,7 +2255,7 @@ def test_the_gating_canary_column_carries_the_measured_sign():
     night.canary_pct["BenchmarkControlCanaryCPU"] = -0.12
     night.canary_pct["BenchmarkControlCanarySleep"] = -0.09
     assert night.canary_deviation_pct == -0.12
-    row = [l for l in ptw.render(ptw.decide([night])).splitlines()
+    row = [l for l in ptw.render(_decide([night])).splitlines()
            if l.startswith("| 2026-08-20 ")][0]
     assert "-0.12%" in row
     assert "+0.12%" not in row
@@ -2241,7 +2270,7 @@ def test_the_real_dataset_renders_the_canary_signs_it_measured():
     nights = {n.night_utc: n for n in ptw.nights_from_dataset(DATASET)}
     # 2026-08-17 measured CPU -0.12 / Sleep -0.09 (see nights.json)
     assert nights["2026-08-17"].canary_deviation_pct == -0.12
-    row = [l for l in ptw.render(ptw.decide(list(nights.values()))).splitlines()
+    row = [l for l in ptw.render(_decide(list(nights.values()))).splitlines()
            if l.startswith("| 2026-08-17 ")][0]
     assert "| -0.12% | Sleep -0.09% |" in row
 
@@ -2374,8 +2403,8 @@ def test_the_ordering_is_total_even_for_hand_built_nights():
     must never be the thing that decides whether the tool runs at all.
     """
     a, b = ptw.Night("2026-08-20", {"x": 1}), ptw.Night("2026-08-20", 2)
-    assert ptw.decide([a, b])["status"] == ptw.STATUS_INCONCLUSIVE
-    assert ptw.decide([ptw.Night(None, 1), ptw.Night("2026-08-20", 2)])
+    assert _decide([a, b])["status"] == ptw.STATUS_INCONCLUSIVE
+    assert _decide([ptw.Night(None, 1), ptw.Night("2026-08-20", 2)])
 
 
 def test_integer_run_ids_keep_numeric_order_not_string_order():
@@ -2449,9 +2478,9 @@ def test_a_negative_threshold_is_deliberately_still_allowed():
     assert "**FINDINGS**" in proc.stdout
 
 
-def test_the_pinned_defaults_still_produce_the_anchor_verdict():
+def test_valid_rule_parameters_still_produce_the_anchor_verdict():
     """Positive control for the whole validation block."""
-    proc = _cli()
+    proc = _cli(*_RULE_ARGS)
     assert proc.returncode == ptw.EXIT_OK
     assert "**FINDINGS**" in proc.stdout
     assert "`MergePartialConfigs_1000`@08-17" in proc.stdout
@@ -2477,7 +2506,7 @@ def test_a_night_whose_date_looks_like_an_ordinal_is_still_a_night():
     """
     weird = _run("?#7", 2, 12.0)
     assert ptw._dated(weird) is True                # premise of the finding
-    result = ptw.decide([_run("2026-08-19", 1, 9.0), weird], k=5)
+    result = _decide([_run("2026-08-19", 1, 9.0), weird], k=5)
     body = ptw.render(result)
     assert "2 of 2 calendar night(s)" in body
     # ⛔ Two dated nights, zero un-dated runs. The row must agree with that.
@@ -2495,7 +2524,7 @@ def test_a_night_whose_date_looks_like_an_ordinal_does_not_merge_with_one():
     identical silent merge `assign_night_keys` was written to end, re-entering
     through the display alphabet. Structured keys cannot collide.
     """
-    result = ptw.decide([_run("?#1", 1, 9.0), _run(None, 2, 12.0)], k=5)
+    result = _decide([_run("?#1", 1, 9.0), _run(None, 2, 12.0)], k=5)
     hits = result["over_not_sustained"]["BenchmarkAlpha"]
     assert sorted(hits.values()) == [9.0, 12.0], hits    # ⛔ neither lost
     assert set(hits) == {(ptw.KEY_DATED, "?#1"), (ptw.KEY_UNDATED, 1)}, hits
@@ -2512,7 +2541,7 @@ def test_undated_runs_are_ordered_as_numbers_not_as_text():
     position in the series, and a page that scrambles it is asserting an order
     nobody measured.
     """
-    result = ptw.decide([_run(None, i, 9.0 + i / 100) for i in range(1, 12)],
+    result = _decide([_run(None, i, 9.0 + i / 100) for i in range(1, 12)],
                         k=99)
     body = ptw.render(result)
     assert ("+ 11 undated run(s) (?#1, ?#2, ?#3, ?#4, ?#5, ?#6, ?#7, ?#8, "
@@ -2526,7 +2555,7 @@ def test_the_inconclusive_section_orders_ordinals_the_same_way():
     """
     nights = [_run(None, i) for i in range(1, 12)]      # no reading at all
     nights[0].ratios_pct["BenchmarkAlpha"] = 9.0        # give the bench a name
-    body = ptw.render(ptw.decide(nights, k=99))
+    body = ptw.render(_decide(nights, k=99))
     # ⛔ The reasons line, not the `unjudgeable` bullet above it — both start
     # `- \`BenchmarkAlpha\``, and a first cut of this test read the wrong one.
     line = next(ln for ln in body.splitlines()
@@ -2638,7 +2667,7 @@ def test_a_date_shaped_like_an_ordinal_costs_a_label_but_never_a_reading():
     asserted as PRESENT so that removing it by inference has to argue with
     this docstring first.
     """
-    result = ptw.decide([_run("?#1", 1, 9.0), _run(None, 2, 12.0),
+    result = _decide([_run("?#1", 1, 9.0), _run(None, 2, 12.0),
                          _run(None, 3, 20.0)], k=99)
     hits = result["over_not_sustained"]["BenchmarkAlpha"]
     # ⛔ Three distinct keys, three distinct readings — nothing merged.
@@ -2672,9 +2701,9 @@ def test_no_second_site_can_put_an_ordinal_on_the_page(monkeypatch):
 
     # ⛔ Positive control FIRST. Without it a scenario that never renders a
     # single ordinal would pass this test by carrying nothing to find.
-    assert "?#" in ptw.render(ptw.decide(copy.deepcopy(nights), k=99))
+    assert "?#" in ptw.render(_decide(copy.deepcopy(nights), k=99))
 
     monkeypatch.setattr(ptw, "key_label", lambda key: "<LBL>")
-    body = ptw.render(ptw.decide(copy.deepcopy(nights), k=99))
+    body = ptw.render(_decide(copy.deepcopy(nights), k=99))
     assert "<LBL>" in body, "the patch never took effect — vacuous otherwise"
     assert "?#" not in body, body

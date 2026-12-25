@@ -26,7 +26,7 @@ lang: zh
 
 ## `fired` 集合（ADR §待決 6 第三個通過條件的**工作清單**）
 
-參數為生產環境實際使用的預設值：`--threshold-pct 5.0`、`--consecutive 2`（`paired_trend_watch.py:140-141`；`bench-record.yaml:572` 的呼叫未覆寫兩者）。
+參數為觀測當時生產環境使用的預設值（2026-12 起改為 10%、連續 3 夜，見 ADR-502 §待決 5）：`--threshold-pct 5.0`、`--consecutive 2`（`paired_trend_watch.py:140-141`；`bench-record.yaml:572` 的呼叫未覆寫兩者）。
 
 | benchmark | 首次 fire（live 判定） | 首次出現於哪次觀測 | `reference_sha` |
 |---|---|---|---|
@@ -85,7 +85,7 @@ sha: 3fd96b51f52e61566bb12c4c3fa23fed7e34dfa0
 ```shell
 $ # BenchmarkResolveSilentModes_1000 在錨點六夜的逐夜值
 2.24  4.74  5.31  3.37  2.36  5.34      ← 08-18 與 08-21 兩夜 > 5.0
-$ python3 scripts/tools/dx/paired_trend_watch.py --dataset docs/internal/audit-reports/bench-paired-2026-08
+$ python3 scripts/tools/dx/paired_trend_watch.py --dataset docs/internal/audit-reports/bench-paired-2026-08 --threshold-pct 5.0 --consecutive 2
 ### Over the threshold, but not sustained
 | `BenchmarkResolveSilentModes_1000` | 2 (08-18, 08-21) | +5.34% |
 ```
