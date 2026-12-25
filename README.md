@@ -11,8 +11,8 @@ lang: zh
 
 Config-driven 多租戶告警平台，基於 Prometheus `group_left` 向量匹配。
 
-> **100 租戶的監控管理：從 5,000 條手寫規則 → 237 條固定規則。**
-> 租戶只寫 YAML、不碰 PromQL —— 連自訂告警都用參數化 recipe 自助產出（v2.9.0 **Custom Alerts**）。新租戶**設定**分鐘級（rule-pack 已涵蓋的指標）、變更秒級生效；遷移既有複雜告警（自訂 exporter / 拓樸指標）視形態而定，見[遷移指南](docs/migration-guide.md)。
+> **一套告警規則管所有租戶：新增租戶只加一個 YAML 檔，不加規則。**
+> 租戶只寫 YAML、不碰 PromQL —— 連自訂告警都用參數化 recipe 自助產出（v2.9.0 **Custom Alerts**）。每次變更都是 Git commit，可審、可回溯。遷移既有複雜告警（自訂 exporter / 拓樸指標）視形態而定，見[遷移指南](docs/migration-guide.md)。
 
 ![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.9.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-286-red) ![Bilingual](https://img.shields.io/badge/bilingual-104%20pairs-blue)
 
@@ -34,13 +34,14 @@ Config-driven 多租戶告警平台，基於 Prometheus `group_left` 向量匹�
 
 ## 核心指標
 
-| 指標 | 傳統方案（100 租戶） | Dynamic Alerting |
+| | 每個租戶一套規則 | Dynamic Alerting |
 |------|---------------------|-----------------|
-| 規則數量 | 5,000+（隨租戶線性增長） | 237（固定，O(M)） |
-| 新租戶**設定**（rule-pack 涵蓋的指標） | 1–3 天（PR → Review → Deploy） | < 5 分鐘（scaffold → validate → reload） |
-| Prometheus 記憶體 | ~600MB+ | ~154MB |
-| 規則評估時間 | 隨租戶線性增長 | 60ms（2 或 102 租戶皆同，[Benchmark](docs/benchmarks.md#11-平台規則為什麼與租戶數無關om)） |
+| 規則數量 | 隨租戶數增長 | 固定，與租戶數無關 |
+| 新增租戶（規則包已涵蓋的指標） | 複製並改寫規則 | 新增一個 YAML 檔 |
+| 改一條規則的邏輯 | 每個租戶各改一次 | 改一次 |
 | 租戶所需知識 | PromQL + Alertmanager 配置 | YAML 閾值設定 |
+
+規則評估快多少、記憶體用多少，見[性能基準的實測結果](docs/benchmarks.md#1-規模能撐多少租戶)。
 
 ---
 
@@ -194,7 +195,7 @@ make setup && make verify && make test-alert
 
 兩種管理模型，可漸進升級（共用同一份 YAML 真相、Tier 2 是 Tier 1 之上的管理平面而非替代）：
 
-- **Tier 1 — Git-Native（GitOps 優先）**：100% 純 YAML、Git 全可追蹤。validate-config → commit → ArgoCD/Flux → SHA-256 hot-reload 秒級生效。適合 GitOps-native 團隊、租戶熟 YAML。
+- **Tier 1 — Git-Native（GitOps 優先）**：100% 純 YAML、Git 全可追蹤。validate-config → commit → ArgoCD/Flux → 自動部署。適合 GitOps-native 團隊、租戶熟 YAML。
 - **Tier 2 — Portal + API（UI 管理）**：Tier 1 全部 + REST API（RBAC）+ da-portal UI（瀏覽 / 預覽 / 批量）+ OAuth2；API 不可用時 Portal 自動降級唯讀、GitOps 工作流不中斷。適合大量租戶（20+）、高頻調整、需 UI 自助或合規審計。
 
 ---

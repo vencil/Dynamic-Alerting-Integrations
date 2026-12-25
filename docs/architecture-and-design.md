@@ -198,16 +198,16 @@ graph LR
 
 | 設計概念 | 業務影響 | 技術機制 | 詳見 |
 |--------|---------|---------|------|
-| **Config-Driven 架構** | 新增租戶零額外規則成本；rule-pack 涵蓋的指標 Onboard 2hr→5min（複雜/拓樸指標的遷移時間見[遷移指南](migration-guide.md)） | 三態配置、Directory Scanner、階層式 `conf.d/`（ADR-200）、`_defaults.yaml` L0→L3 繼承（ADR-201）、dual-hash 熱重載 | [config-driven.md](design/config-driven.md) |
+| **Config-Driven 架構** | 新增租戶零額外規則成本；rule-pack 涵蓋的指標只需一個 YAML 檔（複雜/拓樸指標的遷移時間見[遷移指南](migration-guide.md)） | 三態配置、Directory Scanner、階層式 `conf.d/`（ADR-200）、`_defaults.yaml` L0→L3 繼承（ADR-201）、dual-hash 熱重載 | [config-driven.md](design/config-driven.md) |
 | **繼承引擎** | 配置乾淨化、減少重複、多層次預設管理 | `_defaults.yaml` L0→L3 深合併（ADR-201）+ 雙雜湊（source + merged）精確熱重載 + debounce 防 ConfigMap symlink rotation；扁平與階層式 `conf.d/` 共存（ADR-200） | [config-driven.md](design/config-driven.md) |
 | **多層嚴重度** | 消除告警重複通知，團隊只收到最高優先級 | `_critical` 後綴、Severity Dedup、Alertmanager inhibit | [config-driven.md](design/config-driven.md) |
 | **Regex 與排程式閾值** | 非工作時段自動調寬閾值，減少夜間假告警 | Regex 維度匹配、時間窗口排程 (UTC)、ResolveAt | [config-driven.md](design/config-driven.md) |
 | **三態運營模式** | 維護窗口期間零告警干擾，自動恢復不遺忘 | Normal / Silent / Maintenance + expires 自動失效 | [config-driven.md](design/config-driven.md) |
 | **Alert Routing** | 多通道通知確保關鍵告警必達正確人員 | 6 種 receiver、Timing Guardrails、Enforced Routing | [config-driven.md](design/config-driven.md) |
 | **Tenant API** | Domain expert 可自助操作，無需 YAML 知識 | Commit-on-write + RBAC 熱更新 + PR Write-back + 套完繼承的 effective config endpoint | [config-driven.md](design/config-driven.md) |
-| **Rule Packs** | 跨團隊並行開發零 PR 衝突 | 16 個 Projected Volume + 三部分結構 + 雙語 Annotation | [rule-packs.md](design/rule-packs.md) |
+| **Rule Packs** | 跨團隊並行開發零 PR 衝突 | 每個規則包各自掛載（Projected Volume）+ 三部分結構 + 雙語 Annotation | [rule-packs.md](design/rule-packs.md) |
 | **客戶導入管線** | 既有 PromRule corpus → `conf.d/`；anti-vendor-lock-in；零 orphan tenant 風險 | 遷移鏈（解析 → `migrate` 逐租戶轉換 → conf.d PR → Dangling Defaults Guard）。圖示見 [§1.3](#13-客戶導入與-gitops-治理管線-day-0--day-1--day-2) | [migration-toolkit-installation.md](migration-toolkit-installation.md) |
-| **效能架構** | 500+ tenant 毫秒級處理，資源成本近乎不隨租戶數增長 | Pre-computed Recording Rule、O(M) 複雜度、Cardinality Guard | [benchmarks.md](benchmarks.md) |
+| **效能架構** | 規則數不隨租戶數增長，評估成本低於逐租戶複製規則 | Pre-computed Recording Rule、O(M) 複雜度、Cardinality Guard | [benchmarks.md](benchmarks.md) |
 | **高可用性 (HA)** | SLA 99.9%+ 警報可靠度，滾動更新零中斷 | 2 副本、PDB、`max by(tenant)` 防雙倍計算 | [high-availability.md](design/high-availability.md) |
 | **未來路線** | 權限 × 可觀測性閉環 × 智慧化 | Field-level RBAC、Auto-Discovery、DaC、Anomaly-Aware Threshold | [roadmap-future.md](design/roadmap-future.md) |
 

@@ -17,6 +17,13 @@ benchmark: ## 效能基準測試 (使用: make benchmark ARGS="--routing-bench -
 	@# DA_GUARD_BINARY is set; not built here, the other modes need none.
 	@$(DA_GUARD_ENV) bash scripts/benchmark.sh $(ARGS)
 
+# 需要 prometheus（PATH 上或 PROMETHEUS_BINARY）與 promtool；不需要叢集。
+.PHONY: bench-rule-scale
+bench-rule-scale: $(DA_READ_PREREQ) ## 實測規則評估成本隨租戶數的變化，記錄結果並重生 docs/benchmarks 的表格（~25 min）
+	@$(GO_BUILD) components/threshold-exporter/app . $(CURDIR)/.build/threshold-exporter
+	@$(DA_READ_ENV) python3 scripts/ops/bench_rule_scale.py record \
+		--prometheus "$${PROMETHEUS_BINARY:-prometheus}" --exporter .build/threshold-exporter $(ARGS)
+
 .PHONY: go-bench
 go-bench: ## Go micro-benchmark (-count=5, 含 1000T incremental reload，需 ~3min)
 	cd components/threshold-exporter/app && go test -bench=. -benchmem -count=5 -run="^$$" -timeout=15m ./...

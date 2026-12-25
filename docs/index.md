@@ -17,7 +17,7 @@ lang: zh
 
 Config-driven 多租戶告警平台，基於 Prometheus `group_left` 向量匹配。規則數量固定為 O(M)，不隨租戶數增長——租戶只寫 YAML，不碰 PromQL。
 
-> **100 租戶：5,000 條手寫規則 → 237 條固定規則。** 新租戶分鐘級導入，變更秒級生效。
+> **一套告警規則管所有租戶：新增租戶只加一個 YAML 檔，不加規則。**
 
 ---
 
@@ -31,7 +31,7 @@ graph LR
     B -->|Payload| C(tenant-api)
     C -->|Git Commit| D[(Text / YAML Configs)]
     E([Platform Engineer]) -->|維運 / 部署| C
-    E -->|熱重載| F(threshold-exporter)
+    E -->|部署| F(threshold-exporter)
     D --> F
     G([Domain Expert]) -->|CI 攔截| H(da-tools)
     H -. 驗證 .-> D
@@ -76,7 +76,7 @@ graph LR
 傳統做法每個租戶一套規則（100 租戶 × 50 規則 = 5,000 條表達式）；本平台以 Prometheus `group_left` 向量匹配，**單一規則覆蓋所有租戶、規則數固定不隨租戶數增長**，租戶只宣告 YAML 閾值、零 PromQL。
 
 - **運作原理與 before/after 對比** → [架構與設計](architecture-and-design.md)
-- **效能數據**（規則評估 60ms 不隨租戶數變、記憶體 profile）→ [基準測試](benchmarks.md)
+- **效能數據**（規則評估時間、記憶體、告警延遲的實測）→ [基準測試](benchmarks.md)
 - **完整核心指標表、平台能力與設計決策（ADR）** → [架構與設計](architecture-and-design.md) · [GitHub README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/README.md#平台能力)
 
 ---
