@@ -829,6 +829,40 @@ def test_compare_served_judges_the_identity_of_a_declared_metric(tree, tmp_path)
     assert "x_sessions: 1 series serve an empty db_name" in found, found
 
 
+@pytest.mark.parametrize("label", ["db_name", "dbid"])
+def test_identity_on_a_counter_is_refused_by_both_halves(tree, tmp_path, label):
+    """#4885: a counter is served as `<name>_total`, which the identity check
+    does not match, so an empty or a second identity on it would pass unseen.
+    The declaration is refused before a scrape, and on the scrape too."""
+    q = yaml.safe_load(yaml.safe_dump(QUERIES))
+    q["metrics"]["x_waits"]["labels"] = [label]
+    refused = f"x_waits declares {label} but is a counter: only a gauge may"
+    found = tree(["x_up == 0"], queries=q)
+    assert len(found) == 1 and refused in found[0], found
+    scrape = _scrape([
+        'x_up{database="db"} 1.0', 'x_sessions{database="db"} 3.0',
+        f'x_waits_total{{database="db",{label}=""}} 2.0',
+        f'x_waits_created{{database="db",{label}=""}} 1.0',
+        'queries_total{database="db",query="x_liveness",status="success"} 2.0',
+        'queries_total{database="db",query="x_main",status="success"} 2.0',
+    ], tmp_path)
+    found = ceq.compare_served("x", scrape)
+    assert len(found) == 1 and found[0].startswith(refused), found
+
+
+@pytest.mark.parametrize("kind", ["histogram", "summary", "enum", None])
+def test_identity_on_any_other_type_is_refused(kind):
+    doc = {"metrics": {"x_waits": {"labels": ["db_name"], **({"type": kind} if kind else {})}}}
+    found = ceq.identity_findings(doc, [])
+    assert len(found) == 1 and f"declares db_name but is a {kind}" in found[0], found
+
+
+def test_identity_on_a_gauge_passes_the_static_half(tree):
+    q = yaml.safe_load(yaml.safe_dump(QUERIES))
+    q["metrics"]["x_sessions"]["labels"] = ["db_name", "dbid"]
+    assert tree(["x_up == 0"], queries=q) == []
+
+
 @pytest.mark.parametrize("pack", ["oracle", "db2"])
 def test_identity_the_tablespace_metric_declares_db_name(pack):
     """The partition-owner join (ADR-110) keys on db_name: the shipped queries
