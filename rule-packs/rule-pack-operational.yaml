@@ -37,7 +37,7 @@
 #
 # Severity Dedup 沒有 sentinel 告警：它就是 Alertmanager 的 critical→warning 抑制規則，
 # 由 generate_alertmanager_routes.py 依 _severity_dedup 產生。哪些租戶開著，看
-# user_severity_dedup 指標（Grafana Platform Dashboard 的 Dedup Enabled）。
+# user_severity_dedup 指標（Grafana Platform Dashboard 的 Tenant State Overview 表格）。
 # 規則範本與行為矩陣見 docs/design/config-driven.md §2.8。
 #
 # === Sentinel Routing (#1095) ===
