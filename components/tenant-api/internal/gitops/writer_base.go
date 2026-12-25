@@ -1,8 +1,9 @@
 // PR-mode base-branch anchoring and in-lock origin fetch plumbing.
 //
-// Anchoring the serving tree on the base branch, and the in-lock
-// `git fetch origin <base>` (TRK-318) that guards against branching a new
-// feature branch from a STALE base (writer_pr.go prWrite). leavePRBranch is
+// Anchoring the serving tree on the base branch, and the in-lock fetch of the
+// remote base (TRK-318) that guards against branching a new feature branch
+// from a STALE base (writer_pr.go prWrite); base_sync.go brings the serving
+// tree up to what was fetched. leavePRBranch is
 // the direct writes' side: a serving tree a PR branch was left checked out
 // in is put back on base once.
 
@@ -20,8 +21,8 @@ import (
 
 // SetBaseBranch sets the PR-mode base branch the Writer branches from and returns
 // to (#638). Wired from the TA_GIT_BASE_BRANCH flag in cmd/server. An empty value
-// is ignored so the defaultBaseBranch NewWriter set stands. Forge-neutral: this is the
-// LOCAL git base, independent of the forge's PR target branch.
+// is ignored so the defaultBaseBranch NewWriter set stands. It is also the branch
+// the PRs/MRs target (cmd/server wirePRBackend): there is one base.
 func (w *Writer) SetBaseBranch(b string) {
 	if b != "" {
 		w.baseBranch = b
@@ -162,60 +163,64 @@ func (w *Writer) returnFromPRBranch() (moved string, err error) {
 	return branch, nil
 }
 
-// resolveFreshBaseRef fetches origin/<base> (in-lock, TRK-318) and returns the
-// ref the new PR branch should be CUT FROM: "origin/<base>" once the fetch has
-// populated it, else the local <base> as a best-effort fallback. The caller MUST
-// already be on a clean base (via checkoutBaseClean) and MUST hold w.mu.
+// resolveFreshBaseRef fetches the remote base under the lock (TRK-318), brings
+// the serving tree up to it (advanceBase, #5106), and returns the commit the
+// new PR branch is cut from. The caller MUST already be on a clean base
+// (anchorOnBase) and MUST hold w.mu.
 //
-// WHY this exists: the local base ref is only synced at pod startup by the
-// git-clone initContainer. A long-lived pod's base therefore STALLS after a
-// remote merge — so a later PR branched from it silently rolls back a shared
-// file (_defaults.yaml, a platform file) that another change already merged. Fetching here, inside the lock and immediately before
-// branching, closes that window atomically (B1, not the TOCTOU-prone lock-outside
-// B2 — ADR-304 §寫入前抓最新).
+// WHY the fetch is here although WatchBase follows the remote: the timer
+// leaves a window, and a PR branched from a base inside it silently rolls back
+// a shared file (_defaults.yaml, a platform file) another change just merged.
+// Fetching inside the lock, immediately before branching, closes the window
+// (ADR-304 §寫入前抓最新).
 //
-// WHY return a ref instead of `reset --hard origin/<base>`: a hard reset would
-// move the LOCAL base ref and revert the working tree. Before #2856 the
-// special-file writes committed to the local base even in PR mode, so a reset
-// would have discarded them; they now live outside git, and the reset remains
-// a separate decision (#2857). Branching from origin/<base> gets the fresh
-// anchor without touching the local base or its working tree.
+// WHY the branch point is the fetched commit and not the local base: the
+// serving tree may refuse to follow (ErrBaseHasLocalCommits) or fail to, and
+// neither is this write's concern — it lands on the remote's base. Such a
+// failure is logged and shows in BaseSynced.
 //
 // Failure semantics:
 //   - No origin remote (dev/local, unit tests): nothing to be stale against, the
 //     local base IS the source of truth → return the local base, no fetch.
 //   - Fetch TIMEOUT: forge degradation → return ErrForgeDegraded so the caller
 //     releases the lock and the handler returns 503. NEVER proceed on a stale base.
-//   - Fetch non-timeout error (origin/<base> not pushed yet, transient remote
-//     blip): the hazard TRK-318 guards is the never-fetches case; a one-off error
-//     self-corrects on the next write, so warn and fall back to the local base
-//     rather than bricking every write on a flaky remote.
+//   - Fetch non-timeout error (the remote has no such branch yet, a transient
+//     blip): warn and use the base as last fetched or cloned, else the local one, rather than bricking every write on a flaky
+//     remote; the next write fetches again.
 func (w *Writer) resolveFreshBaseRef(base string) (string, error) {
 	if !w.hasOriginRemote() {
 		return base, nil
 	}
-	if err := w.fetchOriginBase(base); err != nil {
-		return "", err // ErrForgeDegraded on timeout (only hard-fail path)
+	sha, err := w.fetchRemoteBase(base)
+	if errors.Is(err, ErrForgeDegraded) {
+		return "", err
 	}
-	// Branch from the freshest remote-tracking ref when it exists; otherwise
-	// (freshly-init'd bare remote with nothing pushed) fall back to local base.
-	if w.originRefExists(base) {
-		return "origin/" + base, nil
+	if err != nil {
+		slog.Warn("gitops: base fetch failed — proceeding on the base known so far (TRK-318)", "base", base, "error", err)
+		if sha, err := w.refSHA(trackingRef(base)); err == nil {
+			return sha, nil
+		}
+		return base, nil
 	}
-	return base, nil
+	if err := w.advanceBase(base, sha); err != nil {
+		slog.Error("gitops: the serving tree was not brought up to the remote base — reads may answer old content; this write goes on from the remote base",
+			"base", base, "error", err)
+	}
+	return sha, nil
 }
 
-// fetchOriginBase runs `git fetch --prune origin <base>` bounded by the SEPARATE
-// fetchTimeout (TRK-318). A deadline kill is the forge-degradation signal: sweep
-// any locks the SIGKILL'd fetch left and return ErrForgeDegraded (fail loud). A
-// non-deadline error is logged and swallowed (proceed on local base).
-func (w *Writer) fetchOriginBase(base string) error {
+// fetchRemoteBase fetches origin's base branch into trackingRef and returns
+// its commit, bounded by the SEPARATE fetchTimeout (TRK-318). A deadline kill
+// is the forge-degradation signal: sweep any locks the SIGKILL'd fetch left
+// and return ErrForgeDegraded (fail loud). Caller holds w.mu.
+func (w *Writer) fetchRemoteBase(base string) (string, error) {
 	timeout := w.fetchTimeout
-	cmd, ctx, cancel := w.gitCommand(gitOpts{dir: w.gitDir, timeout: timeout}, "fetch", "--prune", "origin", base)
+	cmd, ctx, cancel := w.gitCommand(gitOpts{dir: w.gitDir, timeout: timeout},
+		"fetch", "--no-tags", "--refmap=", "origin", "+refs/heads/"+base+":"+trackingRef(base))
 	defer cancel()
 	out, err := cmd.CombinedOutput()
 	if err == nil {
-		return nil
+		return w.refSHA(trackingRef(base))
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// SIGKILL'd fetch leaves no signal cleanup; clear stale locks so the
@@ -224,23 +229,14 @@ func (w *Writer) fetchOriginBase(base string) error {
 		w.clearStaleGitLocks()
 		slog.Warn("gitops: base fetch timed out — write lock released (TRK-318)",
 			"base", base, "timeout", timeout)
-		return fmt.Errorf("git fetch origin %s timed out after %s: %w", base, timeout, ErrForgeDegraded)
+		return "", fmt.Errorf("git fetch origin %s timed out after %s: %w", base, timeout, ErrForgeDegraded)
 	}
-	slog.Warn("gitops: base fetch failed — proceeding on local base (TRK-318)",
-		"base", base, "error", err, "output", strings.TrimSpace(string(out)))
-	return nil
+	return "", fmt.Errorf("git fetch origin %s: %w — %s", base, err, strings.TrimSpace(string(out)))
 }
 
 // hasOriginRemote reports whether an "origin" remote is configured. Used to skip
 // the base fetch in dev/local/unit-test setups that have no forge.
 func (w *Writer) hasOriginRemote() bool {
 	_, err := w.git(readAt(w.gitDir), "remote", "get-url", "origin")
-	return err == nil
-}
-
-// originRefExists reports whether the remote-tracking ref refs/remotes/origin/<base>
-// exists locally (i.e. a successful fetch/clone has populated it at least once).
-func (w *Writer) originRefExists(base string) bool {
-	_, err := w.git(readAt(w.gitDir), "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+base)
 	return err == nil
 }

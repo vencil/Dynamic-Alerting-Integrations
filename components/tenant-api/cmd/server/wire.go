@@ -35,9 +35,8 @@ import (
 type prBackendFlags struct {
 	Mode           string        // raw value of --write-mode / TA_WRITE_MODE
 	GitHubRepo     string        // owner/repo
-	GitHubBase     string        // PR target branch
 	GitLabProject  string        // group/project or numeric ID
-	GitLabBranch   string        // MR target branch
+	BaseBranch     string        // the PRs/MRs' target: the Writer's base (--git-base-branch)
 	GitHubToken    string        // TA_GITHUB_TOKEN
 	GitHubAPIURL   string        // TA_GITHUB_API_URL; empty = github.com
 	GitLabToken    string        // TA_GITLAB_TOKEN
@@ -121,8 +120,8 @@ type forgeSpec struct {
 	targetArg string // the flag and variable naming the repository / project
 	targetKey string // the startup line's key for the target
 	branchKey string // the startup line's key for the branch
-	// settings picks the forge's token, target, branch and API URL out of f.
-	settings  func(f prBackendFlags) (token, target, branch, apiURL string)
+	// settings picks the forge's token, target and API URL out of f.
+	settings  func(f prBackendFlags) (token, target, apiURL string)
 	newClient func(token, target, branch string) (forgeClient, error)
 }
 
@@ -132,16 +131,16 @@ var forgeSpecs = map[handler.WriteMode]forgeSpec{
 	handler.WriteModePRGitHub: {
 		provider: "github", change: "PR", tokenEnv: "TA_GITHUB_TOKEN",
 		targetArg: "--github-repo (or TA_GITHUB_REPO)", targetKey: "repo", branchKey: "base",
-		settings: func(f prBackendFlags) (string, string, string, string) {
-			return f.GitHubToken, f.GitHubRepo, f.GitHubBase, f.GitHubAPIURL
+		settings: func(f prBackendFlags) (string, string, string) {
+			return f.GitHubToken, f.GitHubRepo, f.GitHubAPIURL
 		},
 		newClient: func(token, target, branch string) (forgeClient, error) { return gh.NewClient(token, target, branch) },
 	},
 	handler.WriteModePRGitLab: {
 		provider: "gitlab", change: "MR", tokenEnv: "TA_GITLAB_TOKEN",
 		targetArg: "--gitlab-project (or TA_GITLAB_PROJECT)", targetKey: "project", branchKey: "target",
-		settings: func(f prBackendFlags) (string, string, string, string) {
-			return f.GitLabToken, f.GitLabProject, f.GitLabBranch, f.GitLabAPIURL
+		settings: func(f prBackendFlags) (string, string, string) {
+			return f.GitLabToken, f.GitLabProject, f.GitLabAPIURL
 		},
 		newClient: func(token, target, branch string) (forgeClient, error) { return gl.NewClient(token, target, branch) },
 	},
@@ -175,14 +174,14 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 		// commit-on-write — the exact dev-rules §14 shape #1559 is about.
 		log.Fatalf("BUG: write-mode %q passed validation but has no wiring arm; refusing to start rather than committing directly", wm)
 	}
-	token, target, branch, apiURL := spec.settings(f)
+	token, target, apiURL := spec.settings(f)
 	if token == "" {
 		log.Fatalf("FATAL: %s is required when write-mode=%s", spec.tokenEnv, wm)
 	}
 	if target == "" {
 		log.Fatalf("FATAL: %s is required when write-mode=%s", spec.targetArg, wm)
 	}
-	client, err := spec.newClient(token, target, branch)
+	client, err := spec.newClient(token, target, f.BaseBranch)
 	if err != nil {
 		log.Fatalf("FATAL: %s client: %v", spec.provider, err)
 	}
@@ -192,7 +191,7 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 	if err := client.ValidateToken(); err != nil {
 		slog.Warn(spec.provider+" token validation failed", "error", err, "note", spec.change+" operations may fail")
 	}
-	slog.Info(spec.provider+" "+spec.change+" write-back mode enabled", spec.targetKey, target, spec.branchKey, branch)
+	slog.Info(spec.provider+" "+spec.change+" write-back mode enabled", spec.targetKey, target, spec.branchKey, f.BaseBranch)
 	return client, platform.NewPollingTracker(client.ListOpenPRs, spec.provider, f.ReloadInterval), wm
 }
 

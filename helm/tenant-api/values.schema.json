@@ -272,7 +272,6 @@
           "additionalProperties": false,
           "properties": {
             "repo": {},
-            "targetBranch": {},
             "apiUrl": {}
           }
         },
@@ -283,7 +282,6 @@
             "project": {
               "description": "group/project path or numeric project id — a number is legal, the template renders it as an integer."
             },
-            "targetBranch": {},
             "apiUrl": {}
           }
         },

@@ -29,6 +29,13 @@ type repoLocCache struct {
 	locs *repoLocs
 }
 
+// known is the locations if repo has asked already, else nil. It runs no git.
+func (c *repoLocCache) known() *repoLocs {
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	return c.locs
+}
+
 // repo returns the repository's locations, asking git (one read-only
 // rev-parse) the first time only. Safe outside w.mu.
 func (w *Writer) repo() (repoLocs, error) {

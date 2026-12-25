@@ -161,8 +161,6 @@ _EMPTY_REFUSED = [
     ("pr-gitlab", "writeBack.gitlab.project"),
     ("pr-github", "writeBack.baseBranch"),
     ("pr-gitlab", "writeBack.baseBranch"),
-    ("pr-github", "writeBack.github.targetBranch"),
-    ("pr-gitlab", "writeBack.gitlab.targetBranch"),
     ("default", "state.configMapName"),
     ("pr-github", "state.configMapName"),
 ]

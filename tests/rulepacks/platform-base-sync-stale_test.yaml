@@ -1,0 +1,96 @@
+# promtool behavioural test for TenantApiBaseSyncStale (#5106):
+#   1) the last success stops at 5m → the age passes 300s after 10m, fires
+#      once that has held for 15m; silent before (pins threshold and `for`).
+#   2) never succeeded (0) → fires 15m after the age passes 300s.
+#   3) healthy: the timestamp keeps up with time → never fires.
+#   4) direct mode / no tenant-api: no series → silent (no input_series here
+#      carries the gauge).
+# Run: promtool test rules tests/rulepacks/platform-base-sync-stale_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-platform.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    name: stale-fires
+    input_series:
+      - series: 'tenant_api_base_sync_last_success_timestamp_seconds{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '0+60x5 300x40'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: TenantApiBaseSyncStale
+        exp_alerts: []
+      - eval_time: 24m
+        alertname: TenantApiBaseSyncStale
+        exp_alerts: []
+      - eval_time: 27m
+        alertname: TenantApiBaseSyncStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: tenant-api
+              instance: 10.0.0.2:8080
+            exp_annotations:
+              description: |
+                tenant-api has not been able to bring its copy of the config
+                repository to the remote base branch, so the portal and the read
+                API may show old values. Writes are cut from the remote's base and
+                still land there when the forge answers. Check the tenant-api log
+                for `not brought up to the remote base`: a forge that is
+                unreachable or refuses the token, a base branch that does not
+                exist, or local commits the remote does not have (push them or
+                drop them; tenant-api never drops them itself).
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+              summary: "tenant-api reads are behind the config repository's base branch"
+
+  - interval: 1m
+    name: never-succeeded-fires
+    input_series:
+      - series: 'tenant_api_base_sync_last_success_timestamp_seconds{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: TenantApiBaseSyncStale
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: TenantApiBaseSyncStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              alert_source: platform
+              job: tenant-api
+              instance: 10.0.0.2:8080
+            exp_annotations:
+              description: |
+                tenant-api has not been able to bring its copy of the config
+                repository to the remote base branch, so the portal and the read
+                API may show old values. Writes are cut from the remote's base and
+                still land there when the forge answers. Check the tenant-api log
+                for `not brought up to the remote base`: a forge that is
+                unreachable or refuses the token, a base branch that does not
+                exist, or local commits the remote does not have (push them or
+                drop them; tenant-api never drops them itself).
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
+              summary: "tenant-api reads are behind the config repository's base branch"
+
+  - interval: 1m
+    name: healthy-silent
+    input_series:
+      - series: 'tenant_api_base_sync_last_success_timestamp_seconds{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '0+60x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TenantApiBaseSyncStale
+        exp_alerts: []
+
+  - interval: 1m
+    name: no-gauge-silent
+    input_series:
+      - series: 'tenant_api_up{job="tenant-api", instance="10.0.0.2:8080"}'
+        values: '1x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: TenantApiBaseSyncStale
+        exp_alerts: []

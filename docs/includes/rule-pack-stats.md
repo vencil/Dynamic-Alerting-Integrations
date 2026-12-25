@@ -19,5 +19,5 @@
 | kubernetes | cAdvisor + kube-state-metrics | 58 | 28 |
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
-| platform | threshold-exporter | 1 | 67 |
-| **合計** | | **248** | **285** |
+| platform | threshold-exporter | 1 | 68 |
+| **合計** | | **248** | **286** |

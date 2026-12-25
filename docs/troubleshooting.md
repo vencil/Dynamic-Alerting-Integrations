@@ -23,6 +23,7 @@ lang: zh
 | 平台自監控告警在 Prometheus 有 firing，卻沒人收到 | Platform / SRE | [平台告警沒有收到通知](#平台告警沒有收到通知) |
 | Operator 環境規則沒載入 | Platform Engineer | [Operator 環境常見問題](#prometheus-operator-環境常見問題) |
 | 經 tenant-api 的寫入都回 409 `TENANT_TREE_UNREADABLE` 或 500 `TENANT_STORE_FAULT` | Platform Engineer | [tenant-api 寫入全部被拒](#tenant-api-寫入全部被拒tenant_tree_unreadabletenant_store_fault) |
+| PR 已合併，tenant-api 或頁面仍是舊值 | Platform Engineer | [tenant-api 合併後仍讀到舊值](#tenant-api-合併後仍讀到舊值tenantapibasesyncstale) |
 | 經 tenant-api 寫某個租戶回 409 `TENANT_FILE_DIRTY`（批次 422） | Platform Engineer | [tenant-api 寫入回 TENANT_FILE_DIRTY](#tenant-api-寫入回-tenant_file_dirty) |
 | 經 tenant-api 的寫入回 422 `GENERATOR_FINDINGS`、429 `GENERATOR_BUSY`／422 `GENERATOR_REJECTED` 或 503 `VALIDATOR_UNAVAILABLE`／`POLICY_UNAVAILABLE` | Platform Engineer | [tenant-api 寫入被產生器容器拒收](#tenant-api-寫入被產生器容器拒收generator_findingsvalidator_unavailable) |
 
@@ -224,6 +225,21 @@ da-tools validate-config --config-dir ./conf.d/
 與 exporter 的 `ConfigFilesUnreadable`（見 [SHA-256 熱重載延遲](#sha-256-熱重新加載延遲)）不同，這裡指的是 tenant-api 掛載的那份 conf.d。
 
 原因與修法見 [Tenant API 硬化 §3.8](api/tenant-api-hardening.md#38-confd-有讀不了的項目時寫入整個拒收2939)。
+
+## tenant-api 合併後仍讀到舊值（`TenantApiBaseSyncStale`）
+
+> 👤 **適用：** Platform Engineer
+
+**症狀**：PR 模式下 PR 已合併，頁面與讀取 API 仍是舊值，平台告警 `TenantApiBaseSyncStale` 觸發（約 20 分鐘同步不到）。寫入以遠端的 base 為準，只要連得到遠端就照常。
+
+**查法**：tenant-api 的 log 找 `not brought up to the remote base`，看後面的 `error`：
+
+- 連不上、逾時或認證失敗：檢查網路政策、GitHub／GitLab 狀態與 `writeBack.token`；這時寫入也會回 503。恢復後自動跟上。寫入一直因為 fetch 逾時回 503 時，調高 `tenantApi.gitFetchTimeout`。
+- `origin has no branch`：`writeBack.baseBranch` 寫的分支在遠端不存在。
+- `the local base branch holds commits the remote does not have`：這份工作目錄有遠端沒有的 commit（例如同一個 PVC 曾用直接模式跑過）。先用 `git log` 查明是誰做的，確認不是遠端刻意清掉的內容（例如外洩的憑證）；要留的在 tenant-api 容器裡推到遠端，不要的，用訊息裡給的 `git reset --hard <commit>` 捨棄。tenant-api 不會自己丟掉它們。
+- `prepare the changed files`：變更的檔案寫不出來，通常是磁碟滿。
+- `bring the serving tree up to the base`：工作目錄有 git 換不掉的檔案（唯讀掛載、權限），訊息會點名它。
+- 訊息點名 `filter`／`diff`／`merge` driver：見 [Tenant API 硬化 §3.11](api/tenant-api-hardening.md)。
 
 ## tenant-api 寫入回 TENANT_FILE_DIRTY
 

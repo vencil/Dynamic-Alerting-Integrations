@@ -194,15 +194,15 @@ func TestForgeSpecsCoverThePRModes(t *testing.T) {
 func TestForgeSpecsPickTheirOwnSettings(t *testing.T) {
 	t.Parallel()
 	f := prBackendFlags{
-		GitHubToken: "ght", GitHubRepo: "o/r", GitHubBase: "gb", GitHubAPIURL: "ghu",
-		GitLabToken: "glt", GitLabProject: "g/p", GitLabBranch: "lb", GitLabAPIURL: "glu",
+		GitHubToken: "ght", GitHubRepo: "o/r", GitHubAPIURL: "ghu",
+		GitLabToken: "glt", GitLabProject: "g/p", GitLabAPIURL: "glu",
 	}
-	for wm, want := range map[handler.WriteMode][4]string{
-		handler.WriteModePRGitHub: {"ght", "o/r", "gb", "ghu"},
-		handler.WriteModePRGitLab: {"glt", "g/p", "lb", "glu"},
+	for wm, want := range map[handler.WriteMode][3]string{
+		handler.WriteModePRGitHub: {"ght", "o/r", "ghu"},
+		handler.WriteModePRGitLab: {"glt", "g/p", "glu"},
 	} {
-		a, b, c, d := forgeSpecs[wm].settings(f)
-		if got := [4]string{a, b, c, d}; got != want {
+		a, b, c := forgeSpecs[wm].settings(f)
+		if got := [3]string{a, b, c}; got != want {
 			t.Errorf("%s: %v, want %v", wm, got, want)
 		}
 	}

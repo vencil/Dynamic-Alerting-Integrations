@@ -77,12 +77,12 @@ The alert `TenantApiSingleWriterBreach` (`critical`) fires when the declared or 
 
 ### Fetching the latest base before a write
 
-The local base branch is synced from the remote only when the pod starts, so a long-running pod falls behind. A PR opened from a stale base silently reverts shared files that others have already merged (such as `_defaults.yaml`) to their old content.
+The local base branch follows the remote on a timer ([ADR-301](301-tenant-api-writes-tenant-config-back-to-git.en.md), "Reads follow the remote base"), and between two syncs it can still be behind. A PR opened from a stale base silently reverts shared files that others have already merged (such as `_defaults.yaml`) to their old content.
 
-So in PR mode every write, once it holds the lock, first runs `git fetch` and then branches from the `origin/<base>` it has just fetched. The fetch and the branching happen under the same lock, so remote changes made while the write was queued are picked up too.
+So in PR mode every write, once it holds the lock, first runs `git fetch` and then branches from the commit it has just fetched. The fetch and the branching happen under the same lock, so remote changes made while the write was queued are picked up too.
 
 - **Fetch timeout**: answer 503 and release the lock; do not go on writing. A remote that turns slow while the lock is held must not make every tenant's writes wait, so this timeout is much shorter than that of ordinary git commands.
-- **Other fetch errors** (for example the remote refuses the connection): log a warning and continue with the `origin/<base>` fetched last time, or with the local base if none was ever fetched. This write may be based on a stale base; the next one fetches again.
+- **Other fetch errors** (for example the remote refuses the connection): log a warning and continue with the remote base fetched last time, or with the local base if none was ever fetched. This write may be based on a stale base; the next one fetches again.
 - **No `origin` remote** (local development): no fetch; the local base is the only source.
 
 ### Load shedding

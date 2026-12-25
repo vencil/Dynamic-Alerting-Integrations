@@ -103,15 +103,33 @@ func (w *Writer) LeavePRBranch() error {
 // again there (checkoutBaseClean).
 func (w *Writer) lockTreeRecovered() error {
 	w.lockTree()
-	if err := w.CheckGitDrivers(); err != nil {
-		w.unlockTree()
-		return err
-	}
-	if err := w.RecoverBatchPublish(); err != nil {
+	if err := w.settleLockedTree(); err != nil {
 		w.unlockTree()
 		return err
 	}
 	return nil
+}
+
+// settleLockedTree is the two steps of lockTreeRecovered after the lock.
+func (w *Writer) settleLockedTree() error {
+	if err := w.CheckGitDrivers(); err != nil {
+		return err
+	}
+	return w.RecoverBatchPublish()
+}
+
+// tryLockTreeRecovered is lockTreeRecovered that does not wait: locked is
+// false when a write section holds the lock. Only locked with a nil error
+// means the caller holds the lock and must defer unlockTree.
+func (w *Writer) tryLockTreeRecovered() (locked bool, err error) {
+	if !w.mu.TryLock() {
+		return false, nil
+	}
+	if err := w.settleLockedTree(); err != nil {
+		w.unlockTree()
+		return true, err
+	}
+	return true, nil
 }
 
 // SetOnTreeRelease registers fn to run after every write section releases

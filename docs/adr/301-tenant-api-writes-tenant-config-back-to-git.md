@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-04-05
-updated_at: 2026-12-24
+updated_at: 2026-12-25
 ---
 # ADR-301: tenant-api 把租戶設定寫回 Git，可選直接 commit 或開 PR
 
@@ -71,6 +71,23 @@ tenant-api 執行檔的預設是 `direct`，但 Helm chart 沒有預設值，`wr
 
 Tenant Manager 頁面顯示的設定值是 base 上的內容，不是待審的內容；待審的變更另外標示：頁面上方提示有幾個待審 PR，每個 PR 另在它涵蓋的各個租戶的卡片上顯示 `PR #N`。呼叫者必須讀得到一個 PR 涵蓋的所有租戶，才看得到它。
 
+### 讀取跟著遠端 base
+
+PR 模式下，tenant-api 讓服務中的工作目錄跟著遠端的 base：啟動時同步一次，之後每 30 秒（chart 的 `tenantApi.reloadInterval`）問一次遠端，每筆寫入抓到最新 base 時也順便同步。合併後，讀取 API 與頁面最晚在下一次詢問後就看得到新值，不必重啟 pod。`_tenant_orgs.yaml` 這類由 tenant-api 自己讀的管理設定也一樣，合併後自動生效。
+
+base 只有一個設定（`TA_GIT_BASE_BRANCH`，chart 的 `writeBack.baseBranch`）：讀取跟著它、分支從它開、PR 以它為目標。三者若能分開設，頁面顯示的就可能不是 PR 要改的那份內容。
+
+同步時每個檔案一次換掉，讀取不會讀到缺檔或寫到一半的檔案；一次合併改了多個檔案時，讀取可能短暫看到部分檔案已是新的。
+
+不能同步時，讀取停在上一次的內容；寫入一律以遠端的 base 為準，不受讀取落後影響：
+
+- **連不上遠端**：這時寫入也送不出去（回 503）。同步拉長間隔重試，最長 5 分鐘一次（間隔本身設得更長時照間隔）。
+- **本地的 base 有遠端沒有的 commit**（例如這份工作目錄曾用直接模式跑過）：跟著遠端會丟掉它們，所以停止同步並記錯誤，由維運查明來源後推上去或捨棄。寫入照常，不會帶上這些 commit。
+- **工作目錄寫不進去**（磁碟滿，或有 git 換不掉的檔案，例如唯讀掛載）：留在或退回原本的 commit，寫入不因此被擋。有換不掉的檔案時，每次重試都會先換掉其他檔案再退回，讀取可能短暫看到新值。
+- **遠端改寫了 base 的歷史**（force push）：本地沒有自己的 commit 時照樣跟隨，並記一筆警告。
+
+約 20 分鐘沒有同步成功時，告警 `TenantApiBaseSyncStale` 觸發。
+
 ### 同一個租戶只允許一個待審 PR
 
 兩個 PR 都改同一個租戶時，最終狀態取決於誰後合併（一個開啟靜默、一個取消靜默），審核者無從判斷。所以單筆寫入（`PUT /api/v1/tenants/{id}`）遇到該租戶已有待審 PR 就回 409，附上那個 PR 的連結（呼叫者讀不到該 PR 涵蓋的所有租戶，或 PR 還在建立時，不附連結）。批量寫入只要有一個租戶已有待審 PR，就整批拒絕（422），結果裡標明是哪些租戶。因為清單上有待審 PR 而要拒絕之前，會先向平台重新同步一次，避免剛合併的 PR 造成誤擋。
@@ -105,7 +122,6 @@ writeBack:
   baseBranch: main
   github:
     repo: org/repo
-    targetBranch: main
   token:
     secretName: tenant-api-forge-token   # 事先建立的 Secret，鍵名 token
 ```
@@ -155,7 +171,7 @@ PR #42 還沒合併就再送一次，回 409（另有請求 ID，此處省略）
 **PR 模式要承擔的**
 
 - **最終一致**：寫入成功不代表生效，介面必須區分「生效中」與「待審」。
-- **合併後頁面仍顯示舊值**：tenant-api 本地的 base 只在 pod 啟動時同步，合併後要等 pod 重建，讀取 API 才看得到新值。分支每次都從遠端最新的 base 開，但 `PUT` 會整檔取代租戶檔：以頁面上的舊值為底送出的 PR，會把已合併的變更改回去，審核時要看 diff。批量寫入只改指定的鍵，沒有這個問題。
+- **以舊內容為底的 `PUT` 會改回已合併的變更**：分支每次都從遠端最新的 base 開，但 `PUT` 會整檔取代租戶檔。頁面打開之後別人的變更才合併，或 tenant-api 一時同步不到遠端時，以手上舊值送出的 PR 會把那些變更改回去，審核時要看 diff。批量寫入只改指定的鍵，沒有這個問題。
 - **依賴外部平台**：GitHub／GitLab 不可用時租戶設定無法寫入，回 503 要求稍後重試。token 權限不足時重試沒有用，要換 token：不能 push 回 503 `GIT_PUSH_FAILED`（與連不上時同一個代碼），平台拒絕開 PR 回 403 `FORGE_FORBIDDEN`。
 - **遠端可能留下沒有 PR 的分支**：push 失敗時回 503 `GIT_PUSH_FAILED`，不開 PR。push 成功但平台拒絕開 PR 時，tenant-api 會把剛推上去的分支刪掉。以下情況分支會留在遠端（名稱以 `tenant-api/` 開頭），要由維運對照待審 PR 後刪除：push 逾時但遠端其實已收下；開 PR 的請求逾時或平台回 5xx，無法確定 PR 有沒有開成（刪掉分支會連帶關掉已開成的 PR）；刪除分支失敗，或 tenant-api 在刪完前結束。無法確定時，那些租戶先視為有待審 PR，重試時向平台同步後才放行。
 - **「一個待審 PR」認不得每一個 PR**：tenant-api 靠平台回的待審清單判斷。平台還沒列出剛開成的 PR、逾時的開 PR 請求稍後才完成，或待審 PR 多到超過 tenant-api 讀清單的頁數上限時，重試可能替同一個租戶再開一個。另外，批量 PR 涵蓋哪些租戶只記在記憶體裡，tenant-api 重啟後不再認得重啟前開出的批量 PR，可能替同一個租戶再開一個，卡片上也不顯示它。
@@ -186,7 +202,7 @@ PR #42 還沒合併就再送一次，回 409（另有請求 ID，此處省略）
 
 ## 實作位置
 
-- `components/tenant-api/internal/gitops/` — 兩種模式的寫入、commit 與 push
+- `components/tenant-api/internal/gitops/` — 兩種模式的寫入、commit 與 push，以及跟隨遠端 base（`base_sync.go`）
 - `components/tenant-api/internal/platform/`、`internal/github/`、`internal/gitlab/` — 開 PR 與待審 PR 清單
 - `components/tenant-api/internal/handler/` — 寫入、批量與 `/prs` 端點
 - `components/tenant-api/internal/rbac/` — `_rbac.yaml` 的載入與權限判斷

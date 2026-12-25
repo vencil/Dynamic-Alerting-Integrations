@@ -58,7 +58,7 @@ Classic PAT 需要 `repo` scope。
 export TA_WRITE_MODE=pr-github
 export TA_GITHUB_TOKEN=ghp_xxxxxxxxxxxx
 export TA_GITHUB_REPO=org/config-repo        # owner/repo 格式
-export TA_GITHUB_BASE_BRANCH=main            # PR 目標分支（預設 main）
+export TA_GIT_BASE_BRANCH=main               # 設定 repo 的 base 分支，也是 PR 的目標（預設 main）
 ```
 
 ### GitHub Enterprise Server
@@ -89,7 +89,7 @@ export TA_GITHUB_API_URL=https://github.internal.example.com/api/v3
 export TA_WRITE_MODE=pr-gitlab
 export TA_GITLAB_TOKEN=glpat-xxxxxxxxxxxx
 export TA_GITLAB_PROJECT=infra/alerting-config  # 專案路徑或數字 ID
-export TA_GITLAB_TARGET_BRANCH=main             # MR 目標分支（預設 main）
+export TA_GIT_BASE_BRANCH=main                  # 設定 repo 的 base 分支，也是 MR 的目標（預設 main）
 ```
 
 ### 自託管 GitLab
@@ -117,10 +117,9 @@ kubectl -n tenant-api create secret generic tenant-api-vcs --from-literal=token=
 gitRepoUrl: "https://github.com/org/config-repo.git"   # 不要把憑證放進 URL
 writeBack:
   mode: pr-github            # GitLab：pr-gitlab，並改填 gitlab.project
-  baseBranch: main           # 設定 repo 的預設分支
+  baseBranch: main           # 設定 repo 的 base 分支：讀取跟著它，PR/MR 以它為目標
   github:
     repo: org/config-repo
-    targetBranch: main
     apiUrl: ""               # GitHub Enterprise 才填
   token:
     secretName: tenant-api-vcs
@@ -136,7 +135,7 @@ writeBack:
 | 啟動時 `FATAL: token validation failed` | Token 權限不足或過期 | 確認 Token scope 正確、未過期 |
 | PR 建立失敗 `403 Forbidden` | Token 缺少 repo 寫入權限 | GitHub: 需 `contents:write` + `pull_requests:write`；GitLab: 需 `api` scope |
 | `FATAL: TA_GITHUB_TOKEN is required` | 未設定環境變數 | 確認 `TA_WRITE_MODE` 和對應 Token 環境變數都已設定 |
-| PR 建立成功但 GitOps 未部署 | ArgoCD/Flux 未監聽目標分支 | 確認 GitOps controller 監聽的分支與 `*_BASE_BRANCH` 一致 |
+| PR 建立成功但 GitOps 未部署 | ArgoCD/Flux 未監聽目標分支 | 確認 GitOps controller 監聽的分支與 `TA_GIT_BASE_BRANCH` 一致 |
 | 自託管實例連線逾時 | `*_API_URL` 設定錯誤或網路不通 | 確認 URL 格式正確（含 `/api/v3` for GitHub Enterprise） |
 
 ## 相關資源

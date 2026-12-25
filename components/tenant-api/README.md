@@ -229,6 +229,7 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 | `tenant_api_async_task_panics_total` | Counter | 恆有 | 非同步批次(`?async=true`)的工作 panic 的次數;該 task 標為 `failed`(`error` 不帶 panic 內容),panic 與堆疊依 task id 寫進 log,worker 繼續處理後續 task。應維持 0(告警 `TenantApiAsyncTaskPanicked`) |
 | `tenant_api_store_unreadable_entries{reason}` | Gauge | conf.d 掃描成功過一次之後 | tenant-api 自己那份 conf.d 裡伺服器讀不了、git 也記錄不了的項目數,依 walker 的 reason 分:`special_file`(設定檔名的 FIFO／socket／裝置檔)、`read_error`、`walk_error`、`stat_error`(例如權限不足;懸空、迴圈、路徑中段不是目錄這類無法解析的 symlink 不算)。scrape 時由 tenant-api 自己掃 conf.d(只分類、不解析內容,兩次之間有最短間隔,不會卡在 FIFO 上)。**還沒有任何一次掃描成功前不輸出**(未知不等於 0);之後掃描失敗時沿用上一次成功的值。非 0 時每一筆寫入都回 500 `TENANT_STORE_FAULT`;應維持 0(告警 `TenantApiStoreUnreadable`) |
 | `tenant_api_store_scan_last_success_timestamp_seconds` | Gauge | conf.d 掃描成功過一次之後 | 上一列那次成功掃描的 unix 秒數;掃描失敗時不前進。tenant-api 在跑、這個值卻不存在或久未前進(超過規則設定的閾值)時,上一列的值不可信(告警 `TenantApiStoreScanStale`) |
+| `tenant_api_base_sync_last_success_timestamp_seconds` | Gauge | PR／MR 寫回模式 | tenant-api 本地的設定 repo 上次確認與遠端 base 分支一致的 unix 秒數;0 = 啟動後還沒成功過。久未前進時讀取 API 回的可能是舊內容(寫入一律從遠端的 base 開分支,不看本地這份);原因看 log 的 `not brought up to the remote base`(告警 `TenantApiBaseSyncStale`) |
 | `tenant_api_builtin_defaults_info{digest}` | Gauge | 恆有 | 這個 tenant-api 編譯進去的內建預設值表（平台出貨即啟用的閾值與平台值，寫入檢查與 `/effective` 墊在根層 `_defaults.yaml` 之下，[#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)），值恆 1;`digest` 是表的摘要,與 threshold-exporter 的 `da_config_builtin_defaults_info` 同一種算法。與平台規則包帶的摘要不同持續 30 分鐘時觸發 `BuiltinDefaultsDigestMismatch`([#3831](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3831));tenant-api 較新時,靠內建層的寫入會通過檢查、exporter 卻不送那些列 |
 | `tenant_api_dev_auth_bypass_active` | Gauge | 恆有 | 1 = `--dev-bypass-auth` 開著(僅限本機開發,正式環境須為 0) |
 | `tenant_api_human_socket_up` | Gauge | 恆有 | 1 = 提供 API 的 Unix socket 回應了 readiness 自我探測 |
@@ -283,13 +284,11 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 |------|------|------|
 | `TA_WRITE_MODE` | `direct` | `direct` / `pr-github` / `pr-gitlab`。⛔ 前後空白先 trim,trim 後須逐字等於這三個之一(舊別名 `pr` 自 [#1594](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1594) 起不接受);大小寫敏感,不符者(含 `DIRECT`、打錯字、`--write-mode=` 空值、`TA_WRITE_MODE` 設成空字串)一律**拒絕啟動**,不會退回 `direct`;不設才是 `direct`([開發規範 §14](../../docs/internal/dev-rules.md)) |
 | `TA_WRITE_QUEUE_DEPTH` | `5` | 排在進行中那筆寫入後面、可等待的寫入數;再多的直接拒絕。`0` = 不排隊 |
-| `TA_GIT_BASE_BRANCH` | `main` | PR／MR 模式下,本地 git 開分支的基準 branch(conf.d repo 預設 branch 不是 `main` 時要設) |
+| `TA_GIT_BASE_BRANCH` | `main` | PR／MR 模式的 base branch:讀取跟著它、變更從它開分支、PR／MR 以它為目標(設定 repo 的預設 branch 不是 `main` 時要設) |
 | `TENANT_API_GIT_TIMEOUT` | `60s` | 單一 git 指令的期限(⚠️ 前綴是 `TENANT_API_`,不是 `TA_`) |
 | `TA_GIT_FETCH_TIMEOUT` | `5s` | PR 寫入前在寫入鎖內 fetch 基準 branch 的期限;forge 變慢時快速回 503、放掉鎖 |
 | `TA_GITHUB_TOKEN` / `TA_GITHUB_REPO` / `TA_GITHUB_API_URL` | (空) | GitHub PR 模式:token 與 repo(`owner/repo`)必填;API URL 供 Enterprise |
-| `TA_GITHUB_BASE_BRANCH` | `main` | GitHub PR 的目標 branch |
 | `TA_GITLAB_TOKEN` / `TA_GITLAB_PROJECT` / `TA_GITLAB_API_URL` | (空) | GitLab MR 模式:token 與 project(`group/project` 或數字 ID)必填;API URL 供自託管 |
-| `TA_GITLAB_TARGET_BRANCH` | `main` | GitLab MR 的目標 branch |
 | `GIT_COMMITTER_NAME` / `GIT_COMMITTER_EMAIL` | (空) | service account 身分;空時 fallback 到 author |
 
 **聯邦**

@@ -86,7 +86,11 @@ spec:
             - -c
             - |
               if [ -d /conf.d/.git ]; then
+                {{- if eq .Values.writeBack.mode "direct" }}
                 git -C /conf.d pull --ff-only
+                {{- else }}
+                : # tenant-api itself follows the remote base (#5106)
+                {{- end }}
               else
                 git clone "$GIT_REPO_URL" /conf.d
               fi
@@ -190,7 +194,6 @@ spec:
             {{- end }}
             {{- if eq .Values.writeBack.mode "pr-github" }}
             {{- include "tenant-api.taEnv" (list "TA_GITHUB_REPO" .Values.writeBack.github.repo "writeBack.github.repo") | nindent 12 }}
-            {{- include "tenant-api.taEnv" (list "TA_GITHUB_BASE_BRANCH" .Values.writeBack.github.targetBranch "writeBack.github.targetBranch") | nindent 12 }}
             {{- end }}
             {{- if eq .Values.writeBack.mode "pr-gitlab" }}
             {{- /* A numeric project id written in a values file is a float64
@@ -198,7 +201,6 @@ spec:
                  integer. */}}
             {{- $project := .Values.writeBack.gitlab.project }}
             {{- include "tenant-api.taEnv" (list "TA_GITLAB_PROJECT" (ternary (toString ($project | int64)) (toString $project) (kindIs "float64" $project)) "writeBack.gitlab.project") | nindent 12 }}
-            {{- include "tenant-api.taEnv" (list "TA_GITLAB_TARGET_BRANCH" .Values.writeBack.gitlab.targetBranch "writeBack.gitlab.targetBranch") | nindent 12 }}
             {{- end }}
             # ADR-203 §3–§5 (#2903): every content-changing write asks the
             # generator container on this socket before it commits; with a
@@ -397,6 +399,16 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 15
             failureThreshold: 3
+          # Before it listens, tenant-api asks the forge (token check, and in
+          # the PR modes a sync with the remote base, #5106). One that accepts
+          # and does not answer uses up those timeouts: liveness must not
+          # restart the pod meanwhile.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: {{ include "tenant-api.apiPort" . }}
+            periodSeconds: 5
+            failureThreshold: 36
 
         # ── Sidecar: generator (ADR-203 §3, #2902; required since #2903) ─────
         # `da-tools generator-service` judges conf.d writes with
