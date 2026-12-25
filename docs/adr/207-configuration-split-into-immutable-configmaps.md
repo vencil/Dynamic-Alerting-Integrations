@@ -35,7 +35,7 @@ updated_at: 2026-12-25
 具體分成九件事。
 
 1. **assembler 是唯一入口，也是部署前的關卡。** 樹沒有整棵讀到、兩個檔宣告同一個租戶、單一檔案過大、路徑做不成合法的 key 時，它什麼都不寫，並點名檔案。列檔、判定重複租戶、產生 key 都用 exporter 讀設定的同一份程式碼，也不呼叫 kubectl，行尾一律換成 LF，所以同一個 commit 在開發者的工作目錄、CI 與 tenant-api 切出相同的結果（[細節](../design/conf-d-configmap-shards.md#1-拒收與換行)）。
-2. **分組邊界由 key 決定，大小只決定要不要對半切。** 所以改一個檔的內容通常只讓它所在的那一片改名，增刪一個檔只影響前後的切片，不會整串跟著變（[切法](../design/conf-d-configmap-shards.md#2-切分算法)）。
+2. **分組邊界由 key 決定，大小只決定要不要對半切。** 所以改一個檔的內容通常只讓它所在的那一片改名，增刪一個檔只影響前後的切片（那組若對半切過，可能整組改名），不會整串跟著變（[切法](../design/conf-d-configmap-shards.md#2-切分算法)）。
 3. **名稱取內容雜湊。** 每片名為 `threshold-config-<雜湊>`，雜湊取自該片的全部 key 與內容，不含 namespace。內容沒變名稱就不變，重跑不會產生新物件。
 4. **先建 ConfigMap，再升級 chart。** assembler 寫出 `configmaps.yaml`（切片）與 `values.yaml`（只含 `thresholdConfig.configMaps` 清單）。部署步驟先以 server-side apply 套用前者，再 `helm upgrade -f` 後者。順序反過來時，新 pod 會停在建立中、等 ConfigMap 出現後自己起來；風險在 `helm upgrade --wait`／`--atomic`，等不到就逾時、甚至自動回滾。
 5. **讀設定的元件都由這份清單得知有哪些切片，每一片都必要。** exporter 的 Deployment 與 config-validation CronJob（chart 附的定時工作，對掛載的設定跑 `validate-config`）以同一份清單掛 projected volume，不設 `optional`：少一片，pod 就不會啟動，而不是帶著半棵樹啟動。清單為空時 chart 渲染失敗，訊息列出要做的步驟。

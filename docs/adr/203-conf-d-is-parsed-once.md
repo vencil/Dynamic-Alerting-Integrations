@@ -135,7 +135,7 @@ tenants:
 
 da-guard 判閾值，不判路由與 policy；那是產生器 `--validate --strict` 的事。
 
-- **樹上有只能由產生器判的內容時，da-guard 回結束碼 4「未判定」**（除非有檔讀不了而回 3，或有錯誤等級的 finding 而回 1），讓「沒判」和「判過、沒問題」分得開。結束碼的優先順序與涵蓋範圍見 [conf.d 讀寫規格 §9](../design/conf-d-reading-and-writing.md#9-da-guard)。
+- **樹上有只能由產生器判的內容時，da-guard 回結束碼 4「未判定」**（除非有這次驗證範圍內、或範圍要用到的檔讀不了而回 3，或有錯誤等級的 finding 而回 1），讓「沒判」和「判過、沒問題」分得開。結束碼的優先順序與涵蓋範圍見 [conf.d 讀寫規格 §9](../design/conf-d-reading-and-writing.md#9-da-guard)。
 - **不設旗標讓 CI 宣告「路由已判過」**：`da-tools init` 產生的客戶 CI 本來就跑 `generate-routes --validate --strict`；只跑 da-guard 的 CI 要加這一步。
 
 ### 10. tenant-api 的讀取端點

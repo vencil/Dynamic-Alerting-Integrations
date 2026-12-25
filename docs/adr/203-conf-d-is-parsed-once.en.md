@@ -129,7 +129,7 @@ There is no audit command that simulates the old reading: it would have to imita
 
 da-guard judges thresholds, not routing and policy; those are the business of the generator's `--validate --strict`.
 
-- **When the tree holds what only the generator judges, da-guard exits 4, "not judged"** (unless a file cannot be read, exit 3, or there is an error-level finding, exit 1), so "not judged" and "judged, no problem" can be told apart. The precedence of the exit codes and what each covers are in [the conf.d reading and writing specification §9](../design/conf-d-reading-and-writing.en.md#9-da-guard).
+- **When the tree holds what only the generator judges, da-guard exits 4, "not judged"** (unless a file in the scope of the run, or one that scope depends on, cannot be read, exit 3, or there is an error-level finding, exit 1), so "not judged" and "judged, no problem" can be told apart. The precedence of the exit codes and what each covers are in [the conf.d reading and writing specification §9](../design/conf-d-reading-and-writing.en.md#9-da-guard).
 - **No flag lets CI declare "routing already judged"**: the customer CI `da-tools init` generates already runs `generate-routes --validate --strict`; a CI that runs only da-guard needs to add that step.
 
 ### 10. tenant-api read endpoints

@@ -28,7 +28,7 @@ A shard holds the content with each line-ending CRLF turned into LF, and sizes a
 
 ## 2. How the split works
 
-With the keys sorted, a group ends after every key whose SHA-256, first 16 bits, is 0 modulo 64: 64 files a group on average. A group over 512 KiB is halved at its middle key, again until every shard fits. So changing one file's content usually renames only the shard it is in (others of its group only when the group was halved for size and the change alters how), and adding or removing a file affects only the shards around it.
+With the keys sorted, a group ends after every key whose SHA-256, first 16 bits, is 0 modulo 64: 64 files a group on average. A group over 512 KiB is halved at its middle key, again until every shard fits. So changing one file's content usually renames only the shard it is in (others of its group only when the group was halved for size and the change alters how), and adding or removing a file affects only the shards around it (when the group was halved, its middle key moves and the whole group may be renamed).
 
 ## 5. How the log-projection generator reads the shards
 
