@@ -7,8 +7,8 @@ package handler
 // ahead of this one, may still change: the PR base the pod has not synced, or
 // the serving tree an earlier direct write is about to rewrite. They can only
 // refuse early. This is the one copy of the verdict both modes take in the
-// lock: a single-tenant PUT through gitops.TreeCheck (putTreeCheck), a batch
-// op through its in-lock merge (batchOpMerge).
+// lock: a single-tenant PUT through gitops.TreeCheck (putTreeCheck; custom
+// alerts: stateCheck), a batch op through its in-lock merge (batchOpMerge).
 //
 // What is judged, in this order:
 //
@@ -110,6 +110,22 @@ func (j treeJudge) putTreeCheck(tenantID, body string, gatePre, gatePost writeGa
 		if before := scopeLabelsOnTreeFrom(src, tenantID); !labelChangeAllowed(j.rbac, j.p, before, post) {
 			refusal.Labels, refusal.LabelsUnknown = true, !before.known
 			return &refusal
+		}
+		return nil
+	}
+}
+
+// stateCheck is the in-lock verdict of a write that keeps the tenant's labels
+// (custom alerts): the write scope on the tenant as the tree at configDir has
+// it. The state after the write needs none of its own: the write's
+// X-DA-Base-Hash proves the file is the one the body was merged into, and the
+// merge changes no other key. gate is what the handler's gate judged. A file
+// whose labels cannot be read there is judged as unlabeled.
+func (j treeJudge) stateCheck(tenantID string, gate writeGate) gitops.TreeCheck {
+	return func(configDir string) error {
+		pre, _ := freshWriteScope(j.platformSource(configDir), tenantID)
+		if ok, err := j.scopeAllowed(configDir, tenantID, gate, pre, true); err != nil || !ok {
+			return orFreshScopeError(err, &freshBaseScopeError{TenantID: tenantID, Put: true, PreState: true, Direct: j.direct})
 		}
 		return nil
 	}

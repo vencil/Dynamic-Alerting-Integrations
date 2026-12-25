@@ -9,7 +9,7 @@ import (
 
 // Regression tests for the post-state half of the #1597 write gate.
 //
-// The gap: RequireOrgWrite authorizes against the tenant's metadata AS IT IS ON
+// The gap: requireOrgWriteAt authorizes against the tenant's metadata AS IT IS ON
 // DISK, but PUT /tenants/{id} is a whole-file replace and `_metadata` lives
 // inside the file being replaced. A caller scoped to environment=production
 // could therefore submit a body setting environment=dev — authorized against

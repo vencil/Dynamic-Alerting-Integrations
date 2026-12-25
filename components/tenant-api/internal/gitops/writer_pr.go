@@ -118,7 +118,7 @@ type TreeCheck func(configDir string) error
 //
 // The serving tree is not touched.
 //
-// req.BaseHash and then req.Check are judged under the writer lock on the
+// req.Check and then req.BaseHash are judged under the writer lock on the
 // fresh base the branch is cut from, after the tenant's file is resolved
 // there and before the body is validated and written: the handler's
 // pre-checks read the pod's local tree, which may lag the base. A change

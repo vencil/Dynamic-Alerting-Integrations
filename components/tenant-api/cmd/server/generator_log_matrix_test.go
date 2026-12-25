@@ -46,7 +46,7 @@ import (
 // chi pattern → how; every write route is here or in noGeneratorRoutes.
 var generatorRoutes = map[string]string{
 	"PUT /api/v1/tenants/{id}/":              "a content-changing PUT, direct and PR mode (Writer.Put / PutPR → Gate.ValidateWrites)",
-	"PUT /api/v1/tenants/{id}/custom-alerts": "direct mode (Put); PR mode answers 501 before it",
+	"PUT /api/v1/tenants/{id}/custom-alerts": "direct and PR mode (Writer.Put / PutPR)",
 	"POST /api/v1/tenants/batch":             "direct sync and async (WriteBatch), PR mode (WritePRBatch)",
 	"POST /api/v1/groups/{id}/batch":         "one op per member through the /tenants/batch pipeline",
 	"POST /api/v1/tenants/{id}/validate":     "direct mode: judgePreview asks as PUT would (#3016)",
@@ -297,14 +297,13 @@ func logMatrixPaths() []matrixPath {
 			return f.send(t, "POST", "/api/v1/groups/"+group(caller)+"/batch"+q, `{"patch":{"_silent_mode":"warning"}}`, caller)
 		}
 	}
+	customAlerts := func(t *testing.T, f *matrixFixture, caller string) (int, string) {
+		body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
+		return f.sendWithBaseHash(t, "PUT", "/api/v1/tenants/t-a/custom-alerts", seedHash, body, caller)
+	}
 	return []matrixPath{
 		{"direct/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModeDirect, false, putRun},
-		{"direct/custom-alerts", "PUT /api/v1/tenants/{id}/custom-alerts", handler.WriteModeDirect, false,
-			func(t *testing.T, f *matrixFixture, caller string) (int, string) {
-				body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
-				return f.sendWithBaseHash(t, "PUT", "/api/v1/tenants/t-a/custom-alerts",
-					seedHash, body, caller)
-			}},
+		{"direct/custom-alerts", "PUT /api/v1/tenants/{id}/custom-alerts", handler.WriteModeDirect, false, customAlerts},
 		{"direct/tenant batch sync", "POST /api/v1/tenants/batch", handler.WriteModeDirect, false, tenantBatch("")},
 		{"direct/tenant batch async", "POST /api/v1/tenants/batch", handler.WriteModeDirect, true, tenantBatch("?async=true")},
 		{"direct/group batch sync", "POST /api/v1/groups/{id}/batch", handler.WriteModeDirect, false, groupBatch("")},
@@ -314,6 +313,7 @@ func logMatrixPaths() []matrixPath {
 				return f.sendWithBaseHash(t, "POST", "/api/v1/tenants/t-a/validate", seedHash, put, caller)
 			}},
 		{"pr/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModePRGitHub, false, putRun},
+		{"pr/custom-alerts", "PUT /api/v1/tenants/{id}/custom-alerts", handler.WriteModePRGitHub, false, customAlerts},
 		{"pr/tenant batch", "POST /api/v1/tenants/batch", handler.WriteModePRGitHub, false, tenantBatch("")},
 		{"pr/group batch", "POST /api/v1/groups/{id}/batch", handler.WriteModePRGitHub, false, groupBatch("")},
 	}

@@ -356,17 +356,6 @@
       "extra": []
     },
     {
-      "code": "NOT_IMPLEMENTED",
-      "remedy": "operator",
-      "retryable": "never",
-      "statuses": [
-        501
-      ],
-      "retry_after_s": null,
-      "kinds": [],
-      "extra": []
-    },
-    {
       "code": "PAYLOAD_TOO_LARGE",
       "remedy": "fix_request",
       "retryable": "never",

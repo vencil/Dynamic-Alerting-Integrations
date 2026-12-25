@@ -631,6 +631,21 @@ func TestScopeGateDirectRelabelLandsFirst(t *testing.T) {
 			t.Errorf("tenant file = %q; want the move that landed first", got)
 		}
 	})
+	// Before the X-DA-Base-Hash comparison, whose 409 would tell the hash of
+	// a file this caller may no longer write.
+	t.Run("custom alerts", func(t *testing.T) {
+		t.Parallel()
+		d := lgDirectDeps(t)
+		hash := currentHash(d, lgTenant)
+		lgLandFirst(t, d, lgTenant, dev)
+		w := putRecipes(t, d, lgTenant, hash, lgEnvAdmins)
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), orgWriteDeniedText(lgTenant)) {
+			t.Errorf("status %d, body %s; want 403", w.Code, w.Body.String())
+		}
+		if got := lgReadFile(t, d.ConfigDir, lgTenant+".yaml"); got != dev {
+			t.Errorf("tenant file = %q; want the move that landed first", got)
+		}
+	})
 }
 
 // A tenant whose first op of the batch changes nothing (unsetting a key it

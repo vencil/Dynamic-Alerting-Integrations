@@ -36,9 +36,9 @@ import (
 // Gate-mechanism labels. Free-form strings would rot; a small closed set
 // keeps the manifest reviewable.
 const (
-	// gateTopOfHandler — handler.RequireOrgWrite at the top of the handler,
+	// gateTopOfHandler — handler.requireOrgWriteAt at the top of the handler,
 	// before body read / feature branching.
-	gateTopOfHandler = "top-of-handler RequireOrgWrite"
+	gateTopOfHandler = "top-of-handler requireOrgWriteAt"
 	// gateInHandler — handler.OrgAllowed called inline where the tenant ID
 	// becomes known (body / query / stored record).
 	gateInHandler = "in-handler OrgAllowed"
@@ -81,7 +81,7 @@ var writeRouteManifest = map[string]string{
 	"PUT /api/v1/tenants/{id}/": gateTopOfHandler +
 		" — site #10: covers direct commit AND PR mode before body read / policy detail leak",
 	"PUT /api/v1/tenants/{id}/custom-alerts": gateTopOfHandler +
-		" — site #11: authz before the PR-mode 501 so write-mode is not probeable",
+		" — site #11: covers direct commit AND PR mode",
 	"PUT /api/v1/tenants/{id}/federation": gateInHandler +
 		" — site #9: PermAdmin on path {id}, same bar as token issuance",
 	"PUT /api/v1/tenants/{id}/federation/log-visibility": gateInHandler +

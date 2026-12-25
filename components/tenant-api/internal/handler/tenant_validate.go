@@ -26,10 +26,11 @@ type ValidateResponse struct {
 	// Code is TENANT_GIT_MANAGED when the verdict is PUT's refusal of a
 	// git-managed tenant (#3064), or TENANT_FILE_DIRTY when it is PUT's
 	// refusal of a tenant file (or a `_` entry at the conf.d root, #3685) that differs from HEAD in this server's
-	// repository (#1535, direct mode); warnings carries the text. A client
+	// repository (#1535, direct mode), or CONFLICT when it is PUT's refusal
+	// of X-DA-Base-Hash (direct mode); warnings carries the text. A client
 	// can tell "change this tenant in git" / "commit or discard the change
 	// in the repository" from a body to fix. Absent otherwise.
-	Code string `json:"code,omitempty" enums:"TENANT_GIT_MANAGED,TENANT_FILE_DIRTY"`
+	Code string `json:"code,omitempty" enums:"TENANT_GIT_MANAGED,TENANT_FILE_DIRTY,CONFLICT"`
 	// Judged: the write's own judgement — the route generator and the shared
 	// key verdict, as PUT asks them — ran on this body and gave a verdict on
 	// it (#3016). When false, Valid reflects only the steps before it, and

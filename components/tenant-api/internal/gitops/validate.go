@@ -298,7 +298,7 @@ func validateShape(tenantID, yamlContent string) (cfg.ThresholdConfig, []string)
 	// tenant ids from the file's `tenants:` KEYS — so without this the two
 	// planes disagree about who the file declares. CheckTenantRootKeys above
 	// only walks the ROOT map; a second `tenants.<other>` block passes it, and
-	// the write gate (RequireOrgWrite) reads the URL id alone and never sees
+	// the write gate (requireOrgWriteAt) reads the URL id alone and never sees
 	// it (#1681).
 	// This function joins tenantID into a path below, and it is reachable from
 	// callers that have not run the id past guardTenantID (a batch op's merge

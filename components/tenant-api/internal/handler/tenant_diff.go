@@ -51,7 +51,7 @@ type DiffResponse struct {
 // @Description PUT judges on.
 // @Description The request is read as PUT reads it (#4768): the body is the tenant YAML, whatever the Content-Type (there is no JSON
 // @Description envelope), and X-DA-Base-Hash is judged as PUT judges it — a stale one, or none where the tenant's file exists, is PUT's
-// @Description 409 CONFLICT with current_source_hash, two lines or a malformed value PUT's 400. A caller shown the masked preview who sends
+// @Description 409 CONFLICT with current_source_hash (not for the masked preview below), two lines or a malformed value PUT's 400. A caller shown the masked preview who sends
 // @Description X-DA-Base-Hash gets PUT's 403: its source_hash is withheld (#1560), so a hash it sends is not judged.
 // @Description A caller who may read the tenant but not write it gets, instead of PUT's 403, the diff of the masked forms of
 // @Description both sides (re-encoded, without comments, every receiver credential replaced by "<masked: write permission required>"),
@@ -138,7 +138,7 @@ func DiffTenant(d *Deps) *BodyRoute {
 			HasDiff:  diff != "",
 			Masked:   true,
 		})
-	}).WithBaseHash(Optional, "The precondition PUT would judge (#4768): a stale one, or none where the tenant's file exists, is PUT's 409 CONFLICT; 400 when malformed or given on two lines; 403 for a caller shown the masked preview, who sends none")
+	}).WithBaseHash(Optional, "The precondition PUT would judge (#4768): a stale one, or none where the tenant's file exists, is PUT's 409 CONFLICT; 400 when malformed or given on two lines; a caller shown the masked preview must leave it out: sending it is a 403")
 }
 
 // writeMaskedPreviewUnavailable is the 422 for a masked preview one of whose

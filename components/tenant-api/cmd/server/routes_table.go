@@ -61,7 +61,7 @@ const (
 	// gateTenantRead / gateTenantWrite: the permission on the tenant the
 	// path's {id} names (Middleware(perm, handler.PathID)). Only the read gate
 	// checks the tenant's org (AllowedInOrgRead); the write gate is org-blind,
-	// and a write handler must bar on the org itself (rbac.RequireOrgWrite).
+	// and a write handler must bar on the org itself (handler.requireOrgWriteAt).
 	gateTenantRead
 	gateTenantWrite
 	// gateAudit is gatePlatformRead, then the /audit bar (handler.AuditBar):

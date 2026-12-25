@@ -44,6 +44,9 @@ func currentHash(d *Deps, tenantID string) string {
 			}
 			continue
 		}
+		if d.ConfigDir == "" {
+			break // the Writer is asked below
+		}
 		path := filepath.Join(d.ConfigDir, tenantID+ext)
 		if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() {
 			continue // a FIFO blocks its reader

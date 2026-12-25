@@ -38,7 +38,10 @@ func onRemote(confDir string, req PutRequest) PutRequest {
 		return strings.TrimSpace(out)
 	}
 	url, base, prefix := line("remote", "get-url", "origin"), line("symbolic-ref", "--short", "HEAD"), line("rev-parse", "--show-prefix")
-	if _, ok := git(url, "rev-parse", "--verify", "-q", base); url == "" || !ok {
+	if url == "" {
+		return onDisk(confDir, req)
+	}
+	if _, ok := git(url, "rev-parse", "--verify", "-q", base); !ok {
 		return onDisk(confDir, req)
 	}
 	req.BaseHash = ""

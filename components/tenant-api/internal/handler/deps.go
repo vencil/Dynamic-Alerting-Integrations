@@ -82,7 +82,7 @@ type Deps struct {
 	// TenantOrg maps tenants to their organizations (_tenant_orgs.yaml,
 	// ADR-305 §7). Read on BOTH scope planes: by the list/search RBAC
 	// filter to feed the org-scope axis of ScopeAllowed (P4a), and by
-	// handler.OrgAllowed / RequireOrgWrite to feed AllowedInOrg on the
+	// handler.OrgAllowed / requireOrgWriteAt to feed AllowedInOrg on the
 	// write plane (P4b, incl. the federation handlers). Optional — nil when
 	// unwired (e.g. a handler test literal); OrgsForTenant is nil-receiver-safe
 	// and every tenant then evaluates as unlabeled, which with no org-scoped
@@ -258,7 +258,7 @@ type depsHooks struct {
 	// nil is cfg.LoadRootPlatform.
 	loadRoot func(configDir string) cfg.RootPlatform
 
-	// afterWriteGates, when not nil, runs in a direct-mode PUT or batch after
+	// afterWriteGates, when not nil, runs in a direct-mode PUT (custom alerts too) or batch after
 	// the handler's gates passed and before the Writer is called — where a
 	// write queued ahead of it can still change the tree (ADR-305 §7,
 	// tree_judge.go).

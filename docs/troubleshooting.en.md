@@ -228,7 +228,7 @@ Causes and fixes: [Tenant API Hardening §3.8](api/tenant-api-hardening.en.md#38
 
 > 👤 **For:** Platform Engineer
 
-**Symptom**: in PR mode a PR has been merged but the pages and the read API still show the old value, and the platform alert `TenantApiBaseSyncStale` fires (about 20 minutes without a sync). Each write fetches the remote's base for itself, so most causes leave writes working, except that a whole-file `PUT` of a tenant changed on the remote since the sync stopped keeps answering 409 `CONFLICT`, refreshed or not, until the sync recovers; writes are refused too when the remote cannot be reached or the git configuration names a driver (below).
+**Symptom**: in PR mode a PR has been merged but the pages and the read API still show the old value, and the platform alert `TenantApiBaseSyncStale` fires (about 20 minutes without a sync). Each write fetches the remote's base for itself, so most causes leave writes working, except that a whole-file `PUT` or a custom-alert write of a tenant changed on the remote since the sync stopped keeps answering 409 `CONFLICT`, refreshed or not, until the sync recovers; writes are refused too when the remote cannot be reached or the git configuration names a driver (below).
 
 **How to find out**: look for `not brought up to the remote base` in the tenant-api log and read its `error`:
 

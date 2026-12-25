@@ -105,7 +105,18 @@ func PutTenant(d *Deps) *BodyRoute {
 
 		// PR-based write-back mode (ADR-301) — supports GitHub + GitLab
 		if d.prWritePath() {
-			putTenantPRMode(d, rw, r, plan, email)
+			// The checks above read the pod's local tree, which may lag the
+			// base the branch is cut from, so they can only refuse early
+			// (#2857). The authoritative verdict is taken there, under the
+			// writer lock, before anything is written, in the same order: the
+			// metadata write scope before and after the write (#1597), then
+			// the label gate (ADR-305 §7) — tree_judge.go, shared with direct
+			// mode. A tenant git-managed on the base is refused before it
+			// (#3064).
+			check := prTreeJudge(d, rbac.RequestPrincipal(r)).putTreeCheck(tenantID, plan.body, plan.gatePre, plan.gatePost)
+			putTenantPR(d, rw, r, "Update "+tenantID+" configuration",
+				gitops.PutRequest{TenantID: tenantID, Author: email, Body: plan.body, BaseHash: plan.baseHash, Check: check},
+				func(w http.ResponseWriter, resp PutTenantResponse) { writeJSON(w, http.StatusOK, resp) })
 			return
 		}
 
@@ -116,7 +127,7 @@ func PutTenant(d *Deps) *BodyRoute {
 		rw = attempt
 		// ADR-305 §7: the gates planPut ran read the serving tree before an
 		// earlier queued write may change it; the verdict that counts is
-		// taken again under the writer lock, after the base hash
+		// taken again under the writer lock, before the base hash
 		// (tree_judge.go).
 		if d.hooks.afterWriteGates != nil {
 			d.hooks.afterWriteGates()
@@ -140,15 +151,16 @@ func PutTenant(d *Deps) *BodyRoute {
 	}).WithBaseHash(Optional, "Required when the tenant already has a file; leave it out for a new tenant. Optimistic concurrency: the source_hash GET /tenants/{id} returned for the file this body was derived from. 409 CONFLICT if the file changed since, or exists and none was sent: GET it again, redo the change on it, send the new hash. In PR write-back mode it is compared with the file on the latest base branch. 16 lowercase hex chars; a malformed value is a 400, never ignored.")
 }
 
-// putTenantPRMode handles a single-tenant PUT in PR write-back mode (ADR-301):
-// atomically claim the tenant (409 on a pending/in-flight PR), write the config
-// to a feature branch, then open the PR/MR and register it. The caller must
-// have verified d.prWritePath(). Always writes a response. The deferred
-// ReleaseClaims fires on this function's return, which is immediately before
-// the caller returns.
-func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *putPlan, email string) {
-	tenantID, yamlContent := plan.tenantID, plan.body
-	gatePre, gatePost := plan.gatePre, plan.gatePost
+// putTenantPR is a write of one tenant's file in PR write-back mode (ADR-301),
+// PUT /tenants/{id} and its custom-alerts alike: atomically claim the tenant
+// (409 on a pending/in-flight PR), write the config to a feature branch, then
+// open the PR/MR titled title and register it. The caller must have verified
+// d.prWritePath(). Always writes a response: success, pending_review or
+// no_changes, goes through ok. The deferred ReleaseClaims fires on this
+// function's return, which is immediately before the caller returns.
+func putTenantPR(d *Deps, rw http.ResponseWriter, r *http.Request, title string, req gitops.PutRequest,
+	ok func(http.ResponseWriter, PutTenantResponse)) {
+	tenantID := req.TenantID
 	// Claim the tenant: a PR/MR already pending and another request
 	// mid-creation both map to 409.
 	claim := []string{tenantID}
@@ -177,20 +189,10 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 	defer attempt.end()
 	rw = attempt
 
-	// Create feature branch + commit. The checks above read the pod's local
-	// tree, which may lag the base the branch is cut from, so they can only
-	// refuse early (#2857). The authoritative verdict is taken there, under
-	// the writer lock, before anything is written, in the same order as above:
-	// the metadata write scope before and after the write (#1597), then the
-	// label gate (ADR-305 §7) — tree_judge.go, shared with direct mode. The
-	// generator judges the branch point with the body written (#2903). A
-	// refusal drops the branch.
-	// gatePre/gatePost are the pairs the local gates judged. The reverse — a
-	// tenant the local tree refuses and the base would allow — was already
-	// refused by the local check: it can only refuse early. A tenant
-	// git-managed on the base is refused before this check runs (#3064).
-	check := prTreeJudge(d, rbac.RequestPrincipal(r)).putTreeCheck(tenantID, yamlContent, gatePre, gatePost)
-	result, err := d.Writer.PutPR(r.Context(), gitops.PutRequest{TenantID: tenantID, Author: email, Body: yamlContent, BaseHash: plan.baseHash, Check: check})
+	// Create feature branch + commit. req.Check and req.BaseHash are judged on
+	// the branch point, under the writer lock; the generator judges it with
+	// the body written (#2903). A refusal drops the branch.
+	result, err := d.Writer.PutPR(r.Context(), req)
 	if err != nil {
 		if writePRPutError(rw, r, d, tenantID, err) {
 			return
@@ -203,7 +205,7 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 		if result != nil {
 			warnings = result.Notices
 		}
-		writeJSON(rw, http.StatusOK, PutTenantResponse{
+		ok(rw, PutTenantResponse{
 			Status:   "no_changes",
 			TenantID: tenantID,
 			Message:  "No changes to apply; no PR/MR created.",
@@ -217,10 +219,9 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 	// Every single-tenant PR is attributed to the tenant-manager UI: tenant-api
 	// has no machine caller (ADR-305 §4), so no request header selects another
 	// title, label or Source line.
-	prTitle := fmt.Sprintf("[tenant-api] Update %s configuration", tenantID)
-	prBody := fmt.Sprintf("**Operator:** %s\n**Source:** tenant-manager UI\n**Tenant:** %s", email, tenantID)
+	prBody := fmt.Sprintf("**Operator:** %s\n**Source:** tenant-manager UI\n**Tenant:** %s", req.Author, tenantID)
 	pr, err := createPRAndRegister(r.Context(), d,
-		prTitle, prBody, result.BranchName,
+		"[tenant-api] "+title, prBody, result.BranchName,
 		[]string{"tenant-api", "auto-generated"},
 		[]string{tenantID},
 	)
@@ -232,7 +233,7 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 		return
 	}
 
-	writeJSON(rw, http.StatusOK, PutTenantResponse{
+	ok(rw, PutTenantResponse{
 		Status:   "pending_review",
 		TenantID: tenantID,
 		PRURL:    pr.WebURL,

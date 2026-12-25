@@ -125,7 +125,7 @@ func (m *Manager) authorizeTenant(w http.ResponseWriter, r *http.Request, bPrinc
 	// whitelist PUT, account backfill and /audit — #3160).
 	// WRITE routes (PermWrite/PermAdmin middleware) stay
 	// org-blind here too; their org gate lives handler-side in
-	// RequireOrgWrite, one plane per site. The guard keys on the RESOLVED
+	// requireOrgWriteAt, one plane per site. The guard keys on the RESOLVED
 	// tenantID != "*" (not tenantIDFn != nil): handler.PathID returns
 	// the caller's id, so a crafted id="*" must remain org-blind.
 	var authorized bool

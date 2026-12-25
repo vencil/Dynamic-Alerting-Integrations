@@ -140,7 +140,6 @@ func TestCodeFromStatus(t *testing.T) {
 		{http.StatusForbidden, errcode.Forbidden},
 		{http.StatusNotFound, errcode.NotFound},
 		{http.StatusConflict, ""}, // #3202: no one meaning — every 409 names its code
-		{http.StatusNotImplemented, errcode.NotImplemented},
 		{http.StatusBadGateway, errcode.Upstream},
 		{http.StatusServiceUnavailable, errcode.Upstream},
 		{http.StatusInternalServerError, errcode.Internal},

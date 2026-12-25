@@ -11,7 +11,7 @@ package handler
 // the handler: a PermWrite route's middleware authorizes through m.Allowed,
 // which stays metadata-blind — pinned by
 // rbac.TestAllowedStaysBlindOnBothAxes, and consistent with middleware.go's
-// note that write routes keep their org gate handler-side in RequireOrgWrite.
+// note that write routes keep their org gate handler-side in requireOrgWriteAt.
 // So every part of this axis a deployment actually depends on — the resolver
 // being handed d.ConfigDir, the handler calling the gate before any commit, the
 // post-state gate running on the body — is wiring the unit tests take as given.
@@ -66,7 +66,7 @@ const (
 	metaEnfSeedMode = "critical"
 	metaEnfPutMode  = "warning"
 
-	// The denial string RequireOrgWrite appends and nothing else does. The
+	// The denial string requireOrgWriteAt appends and nothing else does. The
 	// bare "insufficient permissions for tenant <id>" prefix is NOT usable as
 	// an assertion: rbac.writeForbidden — the MIDDLEWARE's denial, a different
 	// path that never reaches the handler — emits that exact prefix with the

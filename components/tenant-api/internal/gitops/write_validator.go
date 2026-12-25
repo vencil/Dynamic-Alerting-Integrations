@@ -15,7 +15,7 @@ package gitops
 //
 //   - Put (PUT /tenants/{id}, and PUT /tenants/{id}/custom-alerts)
 //   - WriteBatch (direct-mode tenant and group batches, sync and async)
-//   - PutPR (PR-mode PUT /tenants/{id})
+//   - PutPR (PR-mode PUT /tenants/{id}, and PUT /tenants/{id}/custom-alerts)
 //   - WritePRBatch (PR-mode tenant and group batches)
 //
 // base is the commit the write lands on: the serving HEAD under the lock in

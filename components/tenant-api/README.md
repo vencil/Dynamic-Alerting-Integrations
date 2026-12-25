@@ -119,7 +119,7 @@
 | Method | Path | 權限 | 說明 |
 |--------|------|------|------|
 | `GET` | `/api/v1/tenants/{id}/metrics` | read | Metric 探索:回傳該租戶近期出現的 metric 名稱,供 RecipeBuilder 選取(伺服端強制鎖該租戶 label) |
-| `PUT` | `/api/v1/tenants/{id}/custom-alerts` | write | 寫入該租戶的 custom-alert recipe 集合(base hash 走必填的 `X-DA-Base-Hash` 標頭,body 只有 `custom_alerts`,#4800;驗證後 commit / PR 回 GitOps);conf.d 有讀不了的項目時回 409 `TENANT_TREE_UNREADABLE` 或 500 `TENANT_STORE_FAULT`(同 `PUT /tenants/{id}`);租戶檔本身讀不了時回 409 `TENANT_CONFIG_NOT_LOADABLE` |
+| `PUT` | `/api/v1/tenants/{id}/custom-alerts` | write | 寫入該租戶的 custom-alert recipe 集合(base hash 走必填的 `X-DA-Base-Hash` 標頭,body 只有 `custom_alerts`,#4800;驗證後 commit,PR 模式開一支 PR/MR、回 `pending_review`,`X-DA-Base-Hash` 在最新 base 上比對,[#5106](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5106));conf.d 有讀不了的項目時回 409 `TENANT_TREE_UNREADABLE` 或 500 `TENANT_STORE_FAULT`(同 `PUT /tenants/{id}`);租戶檔本身讀不了時回 409 `TENANT_CONFIG_NOT_LOADABLE` |
 
 ### 群組 / View
 
