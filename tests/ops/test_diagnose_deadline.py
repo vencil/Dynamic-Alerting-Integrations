@@ -81,7 +81,8 @@ def still_clock(monkeypatch):
     leaves is exact however slow the machine is (#5159). subprocess keeps its
     own clock: a stuck kubectl is still killed."""
     clock = types.SimpleNamespace(**vars(time))
-    clock.monotonic = lambda now=time.monotonic(): now
+    now = time.monotonic()
+    clock.monotonic = lambda: now
     monkeypatch.setattr(diagnose, "time", clock)
     return clock
 
