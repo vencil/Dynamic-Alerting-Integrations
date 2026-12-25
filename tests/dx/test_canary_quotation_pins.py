@@ -1,6 +1,6 @@
 """TRK-364 / #1557 — the sleep canary's INFORMATIONAL-ONLY sentence, pinned.
 
-`scripts/tools/ops/bench-canary/canary_test.go` explains, in the package doc,
+`scripts/bench/bench-canary/canary_test.go` explains, in the package doc,
 why `BenchmarkControlCanarySleep` must never gate. Several modules and
 documents quote that one sentence to justify their own behaviour, and in the
 adversarial blind-review rounds of #1439 / TRK-359 the quotation drifted
@@ -115,7 +115,7 @@ from typing import NamedTuple
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-SOURCE_REL = "scripts/tools/ops/bench-canary/canary_test.go"
+SOURCE_REL = "scripts/bench/bench-canary/canary_test.go"
 
 # ---------------------------------------------------------------------------
 # The sentence

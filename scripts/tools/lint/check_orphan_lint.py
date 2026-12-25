@@ -135,6 +135,7 @@ from __future__ import annotations
 
 import ast
 import os
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -512,8 +513,8 @@ def _raw_tokens(rel: str, code: str) -> set[str]:
     path alone, not its basename too."""
     tokens: set[str] = set()
     if rel.endswith(".bat"):
-        # `"%~dp0x.py"` is x.py beside the batch file, not a file "0x.py".
-        code = code.replace("%~dp0", " ")
+        # `"%~dp0x.py"` is x.py in the batch file's own directory.
+        code = code.replace("%~dp0", posixpath.dirname(rel) + "/")
     for run in set(_WORD_RUN.findall(code)):
         if "." not in run and "/" not in run:
             continue
@@ -522,7 +523,7 @@ def _raw_tokens(rel: str, code: str) -> set[str]:
         if at == 0 or (at > 0 and run[at - 1] == "/"):
             # A repo path credits that path only: `scripts/a/x.sh` must not
             # keep a different `scripts/b/x.sh` alive through the basename.
-            tokens.add(run[at:].rstrip("/"))
+            tokens.add(posixpath.normpath(run[at:]))
             continue
         base = run.rsplit("/", 1)[-1]
         if base.endswith(_RUN_SUFFIXES):

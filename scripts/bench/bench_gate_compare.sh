@@ -103,8 +103,8 @@ command -v benchstat >/dev/null 2>&1 || die "benchstat install failed"
 HARNESS_DIR="$TMP_ROOT/bench-harness"
 rm -rf "$HARNESS_DIR"
 mkdir -p "$HARNESS_DIR"
-cp scripts/tools/ops/bench_interleave.sh "$HARNESS_DIR/"
-cp -r scripts/tools/ops/bench-canary "$HARNESS_DIR/bench-canary"
+cp scripts/bench/bench_interleave.sh "$HARNESS_DIR/"
+cp -r scripts/bench/bench-canary "$HARNESS_DIR/bench-canary"
 
 # ── Two worktrees so base + head are checked out SIMULTANEOUSLY ──────────────
 # The interleave runner needs both trees alive at once to alternate between

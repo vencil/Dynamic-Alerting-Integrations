@@ -1038,7 +1038,7 @@ def test_precommit_filter_covers_every_input_this_gate_reads(tmp_path):
     Derived, not restated: the gate's transitive in-repo import closure
     (measured by the interpreter, #1413), its path constants, the demand-side
     pack roster and the tracked defaults artifacts. (The chart and its
-    `environments/*` overlays stopped being faces in #4477: the chart's
+    values overlays stopped being faces in #4477: the chart's
     schema refuses conf.d values, so they produce no key.)
     A literal floor plus named members keeps a collapsed derivation from
     satisfying this vacuously.

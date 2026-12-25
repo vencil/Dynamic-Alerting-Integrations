@@ -33,7 +33,7 @@ go-bench: ## Go micro-benchmark (-count=5, 含 1000T incremental reload，需 ~3
 go-bench-clean: ## Go micro-benchmark via bench_wrapper (stdout-clean, -json filtered; Planning A-15)
 	@cd components/threshold-exporter/app && \
 		BENCH_OUT_DIR="$${BENCH_OUT_DIR:-$${PWD}/_out}" \
-		bash $(CURDIR)/scripts/tools/ops/bench_wrapper.sh \
+		bash $(CURDIR)/scripts/bench/bench_wrapper.sh \
 		-bench=. -benchmem -count=$${COUNT:-5} -run="^$$" -timeout=15m ./...
 
 .PHONY: bench-interleave
@@ -42,11 +42,11 @@ bench-interleave: ## bench_interleave.sh 本機 smoke（base==pr、ROUNDS=2、�
 	@command -v benchstat >/dev/null 2>&1 || { echo "[bench-interleave] benchstat 未安裝 → go install golang.org/x/perf/cmd/benchstat@latest"; exit 2; }
 	@BASE_DIR="$(CURDIR)/components/threshold-exporter/app" \
 		PR_DIR="$(CURDIR)/components/threshold-exporter/app" \
-		CANARY_DIR="$(CURDIR)/scripts/tools/ops/bench-canary" \
+		CANARY_DIR="$(CURDIR)/scripts/bench/bench-canary" \
 		BENCH_OUT_DIR="$(CURDIR)/.build/bench-interleave" \
 		ROUNDS="$${ROUNDS:-2}" BENCHTIME="$${BENCHTIME:-1s}" CANARY_BENCHTIME="$${CANARY_BENCHTIME:-1s}" \
 		BENCH_RE="$${BENCH_RE:-_1000(_|$$)|Simulate_DeepChain}" \
-		bash $(CURDIR)/scripts/tools/ops/bench_interleave.sh
+		bash $(CURDIR)/scripts/bench/bench_interleave.sh
 	@echo "[bench-interleave] benchstat base vs pr（base==pr → 應 ~無差；canary 兩條應出現）:"
 	@benchstat -filter '.unit:(sec/op OR B/op OR allocs/op)' \
 		.build/bench-interleave/bench-base.txt .build/bench-interleave/bench-pr.txt || true
@@ -57,7 +57,7 @@ benchmark-report: ## 1000-scale baseline（flat、hierarchical、mixed-mode、ch
 	@echo "[benchmark-report] running 1000-scale baseline (count=$${COUNT:-6}, benchtime=$${BENCHTIME:-3s}; samples 2..N treated as steady-state by Phase 2 median-of-5)"
 	@cd components/threshold-exporter/app && \
 		BENCH_OUT_DIR="$(CURDIR)/.build" \
-		bash $(CURDIR)/scripts/tools/ops/bench_wrapper.sh \
+		bash $(CURDIR)/scripts/bench/bench_wrapper.sh \
 		-bench='_1000(_|$$)|MixedMode|Simulate_DeepChain' -benchmem -count=$${COUNT:-6} -run='^$$' \
 		-timeout=20m -benchtime=$${BENCHTIME:-3s} ./...
 	@cp .build/bench.out.txt .build/bench-baseline.txt

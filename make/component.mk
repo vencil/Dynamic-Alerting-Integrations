@@ -24,19 +24,22 @@ component-build: ## Build component image (使用: make component-build COMP=thr
 	@echo "✓ $(COMP):dev loaded"
 
 .PHONY: component-deploy
-component-deploy: ## Deploy threshold-exporter 到 kind（使用: make component-deploy COMP=threshold-exporter ENV=local）：組裝 CONFDIR（預設 dev 範例樹）成 ADR-207 切片與自訂告警規則、server-side apply，再 helm upgrade 帶 environments/$(ENV) 與切片的 values.yaml
+component-deploy: ## Deploy threshold-exporter 到 kind（使用: make component-deploy COMP=threshold-exporter ENV=local）：組裝 CONFDIR（預設 dev 範例樹）成 ADR-207 切片與自訂告警規則、server-side apply，再 helm upgrade 帶 chart 的 values-local.yaml 與切片的 values.yaml
 	@# ADR-207: the chart renders no ConfigMap; it mounts the assembler's
 	@# shards. Same three steps as a customer's deploy (gitops-deployment.md
 	@# section 3): assemble, apply the shards, install with their values.
 	@if [ "$(COMP)" != "threshold-exporter" ]; then \
-		echo "ERROR: component-deploy deploys COMP=threshold-exporter only (the one component with a chart and an environments/ overlay)"; exit 2; \
+		echo "ERROR: component-deploy deploys COMP=threshold-exporter only (the one component with a chart and a values-local.yaml overlay)"; exit 2; \
+	fi
+	@if [ "$(ENV)" != "local" ]; then \
+		echo "ERROR: component-deploy supports ENV=local only (helm/threshold-exporter/values-local.yaml)"; exit 2; \
 	fi
 	@ALLOW_SAMPLE_CONFDIR=1 bash scripts/ops/configmap_assemble.sh "$$CONFDIR" "$$CONFIGMAP_OUTDIR"
 	@kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
 	@kubectl apply --server-side -n monitoring -f "$$CONFIGMAP_OUTDIR/configmaps.yaml" -f "$$CONFIGMAP_OUTDIR/custom-alert-rules.yaml"
 	@helm upgrade --install threshold-exporter helm/threshold-exporter \
 		-n monitoring \
-		-f environments/$(ENV)/threshold-exporter.yaml \
+		-f helm/threshold-exporter/values-local.yaml \
 		-f "$$CONFIGMAP_OUTDIR/values.yaml"
 	@# 逾時就是沒部署成功：非零退出，不印 ✓（#5021 B6；以前印 "Wait timed out" 後照樣 rc 0）。
 	@kubectl wait --for=condition=ready pod -l app=threshold-exporter -n monitoring --timeout=60s || { \

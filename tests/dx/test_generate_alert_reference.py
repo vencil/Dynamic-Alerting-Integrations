@@ -616,3 +616,23 @@ def test_the_zh_reference_shows_the_zh_platform_summary() -> None:
         if gar._escape_table_cell(first) not in rows.get(a["name"], ""):
             wrong.append(a["name"])
     assert wrong == [], f"the zh row does not show platform_summary_zh: {wrong}"
+
+
+def test_one_exporter_checked_against_two_servers_is_one_line_naming_both() -> None:
+    """The mariadb pack's two entries differ in the server only (#5164): two
+    identical lines, or one that names a single server, would not say that
+    MySQL 8.4 was checked."""
+    entries = gar.THRESHOLD_PACKS["mariadb"]["exporters"]
+    assert len(entries) == 2 and len({e["name"] for e in entries}) == 1
+    for lang in ("zh", "en"):
+        (line,) = [x for x in gar.exporter_note("mariadb", lang) if x]
+        for e in entries:
+            assert f"{e['server']['image']} {e['server']['tag']}" in line, lang
+
+
+def test_the_order_the_registry_writes_keys_in_does_not_split_the_line(monkeypatch) -> None:
+    first, second = gar.THRESHOLD_PACKS["mariadb"]["exporters"]
+    reordered = dict(reversed(second.items()))
+    monkeypatch.setitem(gar.THRESHOLD_PACKS, "mariadb",
+                        {**gar.THRESHOLD_PACKS["mariadb"], "exporters": [first, reordered]})
+    assert len([x for x in gar.exporter_note("mariadb", "en") if x]) == 1

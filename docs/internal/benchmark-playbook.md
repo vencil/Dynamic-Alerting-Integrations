@@ -155,7 +155,7 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 |---|---|
 | 觸發 | PR 開啟、推新 commit、重開、草稿轉 ready；草稿 PR 不跑 |
 | 路徑 | threshold-exporter 的非測試 Go 檔（`components/threshold-exporter/app/**/*.go`）與其 `go.mod`／`go.sum`、量測腳本與對照測試、這支 workflow 自己。只改 `rule-packs/` 或文件不會跑 |
-| 量法 | 同一台 runner 上兩側各自先編譯好，再交錯執行 6 輪，每輪每支 1 秒（`scripts/tools/ops/bench_interleave.sh`） |
+| 量法 | 同一台 runner 上兩側各自先編譯好，再交錯執行 6 輪，每輪每支 1 秒（`scripts/bench/bench_interleave.sh`） |
 | 判定 | p < 0.01 **且** 變差 5% 以上（`scripts/tools/dx/bench_verdict.py`） |
 | 指標 | 只看 `sec/op`、`B/op`、`allocs/op`。記憶體總量與 goroutine 數受 GC 時機影響，不列入 |
 | 耗時 | 約 8–10 分鐘；需要第二輪時更久。逾時 35 分鐘 |
@@ -163,7 +163,7 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 
 **只有 `sec/op` 被標出來時，會再獨立量一輪**，兩輪都標到的才算退化；沒重現的只列在執行摘要。`B/op`、`allocs/op` 被標到就算數。
 
-**對照測試**（`scripts/tools/ops/bench-canary/`）不含任何產品程式碼，同一份執行檔跑進兩側，它若有差異就是機器在飄：
+**對照測試**（`scripts/bench/bench-canary/`）不含任何產品程式碼，同一份執行檔跑進兩側，它若有差異就是機器在飄：
 
 - `BenchmarkControlCanaryCPU` 決定這次量測算不算數：顯著漂移 4% 以上、沒有讀數，或兩側 CPU 型號不同，就判為 INCONCLUSIVE（無法判定），這次的退化也不採計。
 - `BenchmarkControlCanarySleep` 只供參考，見 [§對照測試的 Sleep 那支不參與判定](#對照測試的-sleep-那支不參與判定)。
@@ -250,7 +250,7 @@ python3 scripts/tools/dx/paired_trend_watch.py --dataset docs/internal/audit-rep
 
 ### 對照測試的 Sleep 那支不參與判定
 
-[`canary_test.go`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/bench-canary/canary_test.go) 寫明：3-4% 漂移只有 ~30-40us，落在健康 GH runner 的抖動範圍內，「**gating on it would flap INCONCLUSIVE constantly**；NOT part of the gate decision」。摘要裡的 `canary (info)` 欄就是它；`canary (gating)` 是 CPU 那支，正負號表示那一夜偏慢或偏快，偏離超過 1.0% 時那一夜不計數。
+[`canary_test.go`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/bench/bench-canary/canary_test.go) 寫明：3-4% 漂移只有 ~30-40us，落在健康 GH runner 的抖動範圍內，「**gating on it would flap INCONCLUSIVE constantly**；NOT part of the gate decision」。摘要裡的 `canary (info)` 欄就是它；`canary (gating)` 是 CPU 那支，正負號表示那一夜偏慢或偏快，偏離超過 1.0% 時那一夜不計數。
 
 CPU 那支乾淨，只表示配對量測沒壞，不代表每支 benchmark 當夜都穩。
 
@@ -321,7 +321,7 @@ gh workflow run bench-gate-release.yaml --ref main \
 
 載入設定的函式每次都寫 log，benchmark 跑幾千次，結果行就被淹沒（量過一次 `FullDirLoad` 系列，輸出約 732 KB）。兩層防護：
 
-1. **用 `make go-bench-clean`。** `scripts/tools/ops/bench_wrapper.sh` 以 `-json` 執行，再只留下結果行。
+1. **用 `make go-bench-clean`。** `scripts/bench/bench_wrapper.sh` 以 `-json` 執行，再只留下結果行。
 2. **寫新 benchmark 時呼叫 `silenceLogs(b)`**，放在準備資料的那次載入**之前**，不只是 `b.ResetTimer()` 之前。
 
 | 產出檔 | 內容 |
@@ -417,7 +417,7 @@ gh workflow run bench-gate-release.yaml --ref main \
 ```bash
 # 在 Dev Container 內
 cd /workspaces/vibe-k8s-lab/components/threshold-exporter/app
-BENCH_OUT_DIR=/tmp/bench_out bash /workspaces/vibe-k8s-lab/scripts/tools/ops/bench_wrapper.sh \
+BENCH_OUT_DIR=/tmp/bench_out bash /workspaces/vibe-k8s-lab/scripts/bench/bench_wrapper.sh \
   -run='^$' \
   -bench='BenchmarkFullDirLoad_Hierarchical_1000|BenchmarkDiffAndReload_Hierarchical_1000_NoChange|BenchmarkDiffAndReload_Hierarchical_1000_OneTenantChanged|BenchmarkScanDirTree_Hierarchical_1000_Cold|BenchmarkBlastRadius_DefaultsChange_Hierarchical_1000' \
   -benchmem -count=3 -timeout=15m .

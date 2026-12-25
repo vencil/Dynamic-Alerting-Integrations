@@ -99,6 +99,15 @@ def test_local_built_image_is_skipped(tmp_path: Path) -> None:
     assert _list_refs(tmp_path) == {"envoyproxy/envoy:distroless-v1.0"}
 
 
+def test_local_exporter_skip_is_one_ref_not_the_name(tmp_path: Path) -> None:
+    # Only the kind overlay's `:dev` is local. Any other tag of the bare name
+    # would come from Docker Hub, so it stays in every check.
+    for tag in ("dev", "v2.9.0"):
+        _write(tmp_path / f"helm/{tag}/values.yaml",
+               f"image:\n  repository: threshold-exporter\n  tag: {tag}\n")
+    assert _list_refs(tmp_path) == {"threshold-exporter:v2.9.0"}
+
+
 def test_first_party_namespace_is_skipped(tmp_path: Path) -> None:
     # ghcr.io/vencil/* (first-party) is the release pipeline's job + needs ghcr auth
     # to resolve → skipped by L1-B; a public third-party ref alongside is still kept.

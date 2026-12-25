@@ -53,7 +53,7 @@ from test_ci_aggregate_gate_contract import (  # noqa: E402
 # compiled by the legs that `replace` them in, but their own upstream tests
 # are run by no leg.
 UNTESTED_GO_MODULES = {
-    "scripts/tools/ops/bench-canary":
+    "scripts/bench/bench-canary":
         "the bench canary workload; built and run by the bench-* workflows, "
         "never by a ci.yml test leg",
     **VENDORED_GO_MODULES,

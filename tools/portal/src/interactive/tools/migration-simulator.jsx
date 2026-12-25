@@ -84,6 +84,7 @@ function parsePromQLExpr(expr) {
 const METRIC_MAP = {
   mysql_global_status_threads_connected: 'mysql_connection_usage_percent',
   mysql_slave_status_seconds_behind_master: 'mysql_replication_lag',
+  mysql_slave_status_seconds_behind_source: 'mysql_replication_lag', // MySQL 8.4
   pg_stat_activity_count: 'pg_connections',
   redis_memory_used_bytes: 'redis_memory_used_bytes',
   redis_connected_clients: 'redis_connected_clients',

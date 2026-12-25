@@ -13,8 +13,8 @@ Thumbs.db
 *.exe
 *.test
 components/*/app/threshold-exporter
-# `go build` in scripts/tools/ops names its binary after the module (#1873)
-scripts/tools/ops/benchfilter
+# `go build` in scripts/bench names its binary after the module (#1873)
+scripts/bench/benchfilter
 
 # --- Python ---
 __pycache__/

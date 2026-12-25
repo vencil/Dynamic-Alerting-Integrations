@@ -147,6 +147,12 @@ DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
             "config-validation CronJob on so kube-linter judges it — an input "
             "to that gate, not a deployment profile.",
         ),
+        "values-local.yaml": (
+            EXCLUDE,
+            "the overlay `make component-deploy ENV=local` installs with on a "
+            "kind cluster (:dev image, this repo's Prometheus) — of no use to "
+            "a customer.",
+        ),
     },
     "helm/da-portal": {
         "Chart.yaml": (SHIP, "chart metadata — helm requires it"),

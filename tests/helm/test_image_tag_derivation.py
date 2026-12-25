@@ -17,7 +17,7 @@ Two layers:
   * static (no helm needed) — guards the template expression + empty tag
     so a regression is caught even on runners without the helm CLI;
   * render (helm-gated) — proves the rendered image is the v-prefixed
-    pullable form, and that the local-dev override (environments/local) is unaffected.
+    pullable form, and that the local-dev override (values-local.yaml) is unaffected.
 """
 from __future__ import annotations
 
@@ -132,8 +132,8 @@ def test_rendered_image_is_v_prefixed_appversion(repo_root: Path, chart_dir: str
 
 @_needs_helm
 def test_exporter_local_dev_override_preserved(repo_root: Path) -> None:
-    """The local kind-load workflow (environments/local) still pins :dev unchanged."""
+    """The local kind-load workflow (values-local.yaml) still pins :dev unchanged."""
     chart = repo_root / "helm/threshold-exporter"
-    override = repo_root / "environments/local/threshold-exporter.yaml"
+    override = repo_root / "helm/threshold-exporter/values-local.yaml"
     manifests = _render(chart, values_file=override)
     assert _primary_image(manifests, "threshold-exporter") == "threshold-exporter:dev"

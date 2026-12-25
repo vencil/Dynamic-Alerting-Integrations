@@ -255,7 +255,7 @@ def test_the_shell_core_does_not_parse_benchstat_itself():
     A second parser in the shell is how the three consumers' verdicts would
     drift apart again — the reason the core was extracted in the first place.
     """
-    sh = (REPO / "scripts/tools/ops/bench_gate_compare.sh").read_text(encoding="utf-8")
+    sh = (REPO / "scripts/bench/bench_gate_compare.sh").read_text(encoding="utf-8")
     code = "\n".join(l for l in sh.splitlines() if not l.lstrip().startswith("#"))
     assert "bench_verdict.py\" verdict" in code or "$VERDICT\" verdict" in code
     for parser_shape in ("awk", "ControlCanaryCPU", "(p="):

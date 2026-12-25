@@ -11,7 +11,7 @@ name: Bench Attribution (post-merge, main)
 # rollout note and soak criteria in bench-gate-pr.yaml's header).
 #
 # Verdict semantics are IDENTICAL to bench-gate-pr.yaml — same shared core
-# (scripts/tools/ops/bench_gate_compare.sh: interleaved single-runner
+# (scripts/bench/bench_gate_compare.sh: interleaved single-runner
 # topology, benchstat α=0.01 + |Δ|≥5% dual threshold, deterministic-metric
 # scope, control-canary INCONCLUSIVE). Differences are policy only:
 #
@@ -46,12 +46,12 @@ on:
       - '!components/threshold-exporter/app/**/*_test.go'
       - 'components/threshold-exporter/app/go.mod'
       - 'components/threshold-exporter/app/go.sum'
-      - 'scripts/tools/ops/bench_interleave.sh'
-      - 'scripts/tools/ops/bench_gate_compare.sh'
+      - 'scripts/bench/bench_interleave.sh'
+      - 'scripts/bench/bench_gate_compare.sh'
       - 'scripts/tools/dx/bench_verdict.py'
-      - 'scripts/tools/ops/bench_render_summary.sh'
-      - 'scripts/tools/ops/bench_report_pr.sh'
-      - 'scripts/tools/ops/bench-canary/**'
+      - 'scripts/bench/bench_render_summary.sh'
+      - 'scripts/bench/bench_report_pr.sh'
+      - 'scripts/bench/bench-canary/**'
       - '.github/workflows/bench-attrib-main.yaml'
 
 # Per-SHA group ⇒ effectively NO queue-dedup: every merged commit must get its
@@ -161,7 +161,7 @@ jobs:
           LEDGER_BASE_SHA: ${{ steps.parent.outputs.ledger_base }}
           ROUNDS: "6"
           BENCHTIME: "1s"
-        run: bash scripts/tools/ops/bench_gate_compare.sh
+        run: bash scripts/bench/bench_gate_compare.sh
 
       - name: Render step summary
         if: always() && steps.parent.outputs.skip != 'true'
@@ -184,7 +184,7 @@ jobs:
             A `perf-regression` issue naming this commit was opened (or its existing issue
             updated) by the next step. INCONCLUSIVE runs never file issues — re-run the job
             for a clean verdict.
-        run: bash scripts/tools/ops/bench_render_summary.sh
+        run: bash scripts/bench/bench_render_summary.sh
 
       # Issue management — open / update / auto-close (see the
       # header note), keyed per commit. Deliberately NOT shared with

@@ -1,0 +1,90 @@
+# promtool unit test — the replication and semi-sync alerts on MySQL 8.4's
+# series names (#5164). mysqld_exporter names those series after the server's
+# columns, and 8.4 renamed them: slave_* → replica_*, master_* → source_*.
+# scripts/ops/exporter_capture_runtime.sh mariadb captures both servers; the
+# old names are covered by rule-pack-mariadb-{replication,semisync}_test.yaml.
+# One tenant per alert; dropping either new name from its rule turns it red:
+#   t-io, t-sql   one replication thread stopped   -> only that thread's alert
+#   t-lag         100 s behind, no sql_delay       -> the lag alert
+#   t-delay       100 s behind, sql_delay 90       -> quiet (a delayed replica)
+#   t-reset       threads 0, source_server_id 0    -> quiet (never a replica)
+#   t-async       semi-sync on, status 0           -> SemiSyncDegraded
+#   t-noack       semi-sync on, clients 0          -> SemiSyncReplicasGone
+#   t-off         semi-sync off, status/clients 0  -> quiet
+#   t-st          primary in east; west holds only a connected replica
+#                 -> no MariaDBNoPrimary for west
+rule_files:
+  - ../../rule-packs/rule-pack-mariadb.yaml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'mysql_slave_status_replica_io_running{job="tenant-exporters", tenant="t-io", instance="db-0", master_host="p"}'
+        values: '0x20'
+      - series: 'mysql_slave_status_replica_sql_running{job="tenant-exporters", tenant="t-io", instance="db-0", master_host="p"}'
+        values: '1x20'
+      - series: 'mysql_slave_status_source_server_id{job="tenant-exporters", tenant="t-io", instance="db-0", master_host="p"}'
+        values: '1x20'
+      - series: 'mysql_slave_status_replica_io_running{job="tenant-exporters", tenant="t-sql", instance="db-0", master_host="p"}'
+        values: '1x20'
+      - series: 'mysql_slave_status_replica_sql_running{job="tenant-exporters", tenant="t-sql", instance="db-0", master_host="p"}'
+        values: '0x20'
+      - series: 'mysql_slave_status_source_server_id{job="tenant-exporters", tenant="t-sql", instance="db-0", master_host="p"}'
+        values: '1x20'
+      - series: 'mysql_slave_status_seconds_behind_source{job="tenant-exporters", tenant="t-lag", instance="db-0", master_host="p"}'
+        values: '100x20'
+      - series: 'user_threshold{tenant="t-lag", component="mysql", metric="replication_lag", severity="warning"}'
+        values: '30x20'
+      - series: 'mysql_slave_status_seconds_behind_source{job="tenant-exporters", tenant="t-delay", instance="db-0", master_host="p"}'
+        values: '100x20'
+      - series: 'mysql_slave_status_sql_delay{job="tenant-exporters", tenant="t-delay", instance="db-0", master_host="p"}'
+        values: '90x20'
+      - series: 'user_threshold{tenant="t-delay", component="mysql", metric="replication_lag", severity="warning"}'
+        values: '30x20'
+      - series: 'mysql_slave_status_replica_io_running{job="tenant-exporters", tenant="t-reset", instance="db-0", master_host=""}'
+        values: '0x20'
+      - series: 'mysql_slave_status_replica_sql_running{job="tenant-exporters", tenant="t-reset", instance="db-0", master_host=""}'
+        values: '0x20'
+      - series: 'mysql_slave_status_source_server_id{job="tenant-exporters", tenant="t-reset", instance="db-0", master_host=""}'
+        values: '0x20'
+      - series: 'mysql_global_variables_rpl_semi_sync_source_enabled{job="tenant-exporters", tenant="t-async", instance="db-0"}'
+        values: '1x20'
+      - series: 'mysql_global_status_rpl_semi_sync_source_status{job="tenant-exporters", tenant="t-async", instance="db-0"}'
+        values: '0x20'
+      - series: 'mysql_global_status_rpl_semi_sync_source_clients{job="tenant-exporters", tenant="t-async", instance="db-0"}'
+        values: '1x20'
+      - series: 'mysql_global_variables_rpl_semi_sync_source_enabled{job="tenant-exporters", tenant="t-noack", instance="db-0"}'
+        values: '1x20'
+      - series: 'mysql_global_status_rpl_semi_sync_source_status{job="tenant-exporters", tenant="t-noack", instance="db-0"}'
+        values: '1x20'
+      - series: 'mysql_global_status_rpl_semi_sync_source_clients{job="tenant-exporters", tenant="t-noack", instance="db-0"}'
+        values: '0x20'
+      - series: 'mysql_global_variables_rpl_semi_sync_source_enabled{job="tenant-exporters", tenant="t-off", instance="db-0"}'
+        values: '0x20'
+      - series: 'mysql_global_status_rpl_semi_sync_source_status{job="tenant-exporters", tenant="t-off", instance="db-0"}'
+        values: '0x20'
+      - series: 'mysql_global_status_rpl_semi_sync_source_clients{job="tenant-exporters", tenant="t-off", instance="db-0"}'
+        values: '0x20'
+      - series: 'mysql_global_variables_read_only{job="tenant-exporters", tenant="t-st", da_cluster="east", instance="db-0"}'
+        values: '0x20'
+      - series: 'mysql_global_variables_read_only{job="tenant-exporters", tenant="t-st", da_cluster="west", instance="db-0"}'
+        values: '1x20'
+      - series: 'mysql_slave_status_replica_io_running{job="tenant-exporters", tenant="t-st", da_cluster="west", instance="db-0", master_host="p"}'
+        values: '1x20'
+    promql_expr_test:
+      # Every alert of the pack that fires, liveness ones (no mysql_up here) aside.
+      - expr: count by(alertname, tenant) (ALERTS{alertstate="firing", alertname=~"MariaDB(Replica.*|SemiSync.*|NoPrimary)"})
+        eval_time: 4m
+        exp_samples:
+          - labels: '{alertname="MariaDBReplicaIOThreadDown", tenant="t-io"}'
+            value: 1
+          - labels: '{alertname="MariaDBReplicaSQLThreadDown", tenant="t-sql"}'
+            value: 1
+          - labels: '{alertname="MariaDBReplicationLag", tenant="t-lag"}'
+            value: 1
+          - labels: '{alertname="MariaDBSemiSyncDegraded", tenant="t-async"}'
+            value: 1
+          - labels: '{alertname="MariaDBSemiSyncReplicasGone", tenant="t-noack"}'
+            value: 1

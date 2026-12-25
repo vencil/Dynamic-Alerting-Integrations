@@ -1379,7 +1379,7 @@ jobs:
   go-tests-small-modules:
     # One job for the Go modules whose tests take seconds (#4224): runner slots,
     # not execution, are what a PR waits on. One toolchain from the
-    # threshold-exporter go.mod — not scripts/tools/ops/go.mod, whose `go 1.23` is
+    # threshold-exporter go.mod — not scripts/bench/go.mod, whose `go 1.23` is
     # a deliberate floor (#1816). Each module has its own step, so a red step
     # names it:
     # - alertmanager inhibit semantics: the hand-written Alertmanager configs
@@ -1475,7 +1475,7 @@ jobs:
         run: go test ./... -race -count=1
 
       - name: Run bench-filter unit tests
-        working-directory: scripts/tools/ops
+        working-directory: scripts/bench
         run: go test ./... -count=1
 
   go-tests:

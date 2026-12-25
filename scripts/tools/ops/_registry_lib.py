@@ -1403,10 +1403,11 @@ def well_formed_exporters(meta) -> "list[dict] | None":
 
 def exporter_text(exporters: "list[dict]") -> str:
     """⛔ THE text of a pack's `exporter:` when it has `exporters:` (#3833):
-    the entries' names joined by " or ". `exporters_problems` holds the
+    the entries' distinct names (one exporter may be checked
+    against several servers) joined by " or ". `exporters_problems` holds the
     authored `exporter:` equal to it, so the human-readable line is not a
     second, hand-kept statement of which exporter the pack is for."""
-    return " or ".join(str(e["name"]) for e in exporters)
+    return " or ".join(dict.fromkeys(str(e["name"]) for e in exporters))
 
 
 def image_ref(entry: dict) -> str:

@@ -75,7 +75,7 @@ kubectl get pod -n monitoring | grep threshold-exporter
 
 > conf.d 改了就重跑這三步：新的切片名稱就是新的 pod 模板，exporter 以 rolling restart 換上新設定（不是就地熱重載）；舊切片由垃圾回收移除。完整步驟、CI 寫法與退出碼見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)；從舊版 chart 的 `thresholdConfig.tenants`／`defaults` 等 values 遷移見[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)。⚠️ 已發布的 chart 2.9.0 仍自己渲染 ConfigMap、v2.9.0 的 da-tools 映像也沒有 `confd-split`；這套流程隨下一版 exporter／chart 發布。
 
-> 本機 kind 開發要用 `kind load` 載入的本地 image：`make component-deploy COMP=threshold-exporter ENV=local` 會把本 repo 的整棵開發範例 conf.d（`components/threshold-exporter/config/conf.d`，含 `examples/`；要部署別的內容帶 `CONFDIR=<另一棵完整的樹>`）組成切片、server-side 套用，再以 `environments/local/threshold-exporter.yaml`（pin `:dev` + `pullPolicy: Never`）加切片清單 `helm upgrade`。
+> 本機 kind 開發要用 `kind load` 載入的本地 image：`make component-deploy COMP=threshold-exporter ENV=local` 會把本 repo 的整棵開發範例 conf.d（`components/threshold-exporter/config/conf.d`，含 `examples/`；要部署別的內容帶 `CONFDIR=<另一棵完整的樹>`）組成切片、server-side 套用，再以 `helm/threshold-exporter/values-local.yaml`（pin `:dev` + `pullPolicy: Never`）加切片清單 `helm upgrade`。
 
 > 客戶自帶 GitOps（Argo CD / Flux）時，把 chart path 寫入 Application/Kustomization 即可 — 不需要 raw manifests。有發佈到 registry 的 chart 是 `oci://ghcr.io/vencil/charts/threshold-exporter` 與 `oci://ghcr.io/vencil/charts/tenant-api`；其餘 chart 從 repo checkout 安裝。airgapped 環境可走 [migration-toolkit-installation.md](../migration-toolkit-installation.md) 的 Path C。
 

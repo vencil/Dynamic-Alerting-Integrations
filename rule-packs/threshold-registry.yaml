@@ -151,7 +151,9 @@ packs:
     presence:
       - mysql_up
     exporters:
-      # MySQL servers and Percona's fork of the exporter are not checked here.
+      # Two servers: MySQL 8.4 names the replication and semi-sync series
+      # differently from MariaDB (and from MySQL up to 8.3), and the pack reads
+      # both sets. Percona's fork of the exporter is not checked here.
       - name: prometheus/mysqld_exporter
         image: prom/mysqld-exporter
         tag: v0.21.0
@@ -168,6 +170,19 @@ packs:
         identity:
           primary: {metric: mysql_global_status_rpl_semi_sync_master_clients, value: 1}
           replica: {metric: mysql_slave_status_slave_sql_running, value: 1}
+      - name: prometheus/mysqld_exporter
+        image: prom/mysqld-exporter
+        tag: v0.21.0
+        digest: sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318
+        flags: []
+        server:
+          image: percona/percona-server
+          tag: "8.4.13-13"
+          digest: sha256:b07e51c6f1875e52db619aca6cf2da877cadbc22185186396085ef51b3c657df
+        states: [primary, replica]
+        identity:
+          primary: {metric: mysql_global_status_rpl_semi_sync_source_clients, value: 1}
+          replica: {metric: mysql_slave_status_replica_sql_running, value: 1}
   redis:
     exporter: oliver006/redis_exporter
     metric_prefixes: [redis_]

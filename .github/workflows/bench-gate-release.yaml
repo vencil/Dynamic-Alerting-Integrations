@@ -78,8 +78,8 @@ jobs:
       - name: Stash bench harness (use same version on both sides)
         run: |
           mkdir -p "$RUNNER_TEMP/bench-harness"
-          cp scripts/tools/ops/bench_wrapper.sh "$RUNNER_TEMP/bench-harness/"
-          cp scripts/tools/ops/bench_filter.go "$RUNNER_TEMP/bench-harness/"
+          cp scripts/bench/bench_wrapper.sh "$RUNNER_TEMP/bench-harness/"
+          cp scripts/bench/bench_filter.go "$RUNNER_TEMP/bench-harness/"
 
       # Three modes: release event (prior auto-discovered); dispatch with both refs;
       # dispatch with current only or neither (prior auto-discovered).

@@ -19,7 +19,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## MariaDB / MySQL Rule Pack
 
-> This pack's alerts were checked against what `prometheus/mysqld_exporter` v0.21.0 serves.
+> This pack's alerts were checked against what `prometheus/mysqld_exporter` v0.21.0 serves for mariadb 11.4.14, percona/percona-server 8.4.13-13.
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
@@ -52,7 +52,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## PostgreSQL Rule Pack
 
-> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--collector.postmaster --collector.database_wraparound`.
+> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves for postgres 16.15. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--collector.postmaster --collector.database_wraparound`.
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
@@ -79,7 +79,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Redis Rule Pack
 
-> This pack's alerts were checked against what `oliver006/redis_exporter` v1.97.0 serves.
+> This pack's alerts were checked against what `oliver006/redis_exporter` v1.97.0 serves for redis 7.4.11.
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
@@ -108,7 +108,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## MongoDB Rule Pack
 
-> This pack's alerts were checked against what `percona/mongodb_exporter` 0.54.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`.
+> This pack's alerts were checked against what `percona/mongodb_exporter` 0.54.0 serves for mongo 9.0.8. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`.
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
@@ -130,7 +130,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Elasticsearch Rule Pack
 
-> This pack's alerts were checked against what `prometheus-community/elasticsearch_exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--es.uri=<server address>`.
+> This pack's alerts were checked against what `prometheus-community/elasticsearch_exporter` v1.11.0 serves for elasticsearch 8.19.23. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--es.uri=<server address>`.
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
@@ -220,7 +220,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Apache Kafka Rule Pack
 
-> This pack's alerts were checked against what `danielqsj/kafka-exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--kafka.server=<server address>`.
+> This pack's alerts were checked against what `danielqsj/kafka-exporter` v1.11.0 serves for apache/kafka 4.4.0. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--kafka.server=<server address>`.
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
@@ -280,7 +280,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Nginx Rule Pack
 
-> This pack's alerts were checked against what `nginx/nginx-prometheus-exporter` 1.5.3 serves.
+> This pack's alerts were checked against what `nginx/nginx-prometheus-exporter` 1.5.3 serves for nginx 1.30.6.
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|
@@ -298,7 +298,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ## Blackbox Rule Pack
 
-> This pack's alerts were checked against what `prometheus/blackbox_exporter` v0.30.0 serves.
+> This pack's alerts were checked against what `prometheus/blackbox_exporter` v0.30.0 serves for nginx 1.30.6.
 
 | Alert Name | Severity | `for` | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|---|

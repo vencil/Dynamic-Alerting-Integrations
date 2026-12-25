@@ -193,7 +193,7 @@ jobs:
           HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
           ROUNDS: "6"
           BENCHTIME: "1s"
-        run: bash scripts/tools/ops/bench_gate_compare.sh
+        run: bash scripts/bench/bench_gate_compare.sh
 
       # The full benchstat text stays in this job; only compact fields are outputs.
       - name: Render step summary
@@ -219,7 +219,7 @@ jobs:
             trade-off, declare it in `.github/bench-accepted.toml` in this PR (ADR-503); otherwise fix the perf and dispatch `bench-on-demand.yaml` again (the
             label is removed automatically once the regression clears). If it is merged
             without a declaration and the post-merge gate flags it too, that gate opens an issue.
-        run: bash scripts/tools/ops/bench_render_summary.sh
+        run: bash scripts/bench/bench_render_summary.sh
 
   # ── Job 3: privileged report — comment + label from the verdict. No PR code. ──
   report:
@@ -260,4 +260,4 @@ jobs:
               "💥 on-demand bench run failed before producing a verdict (bench job result: $BENCH_RESULT) — no regression judgement was made. See the job log: $RUN_URL"
             exit 0
           fi
-          bash scripts/tools/ops/bench_report_pr.sh
+          bash scripts/bench/bench_report_pr.sh

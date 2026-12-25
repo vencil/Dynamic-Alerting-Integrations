@@ -129,6 +129,12 @@ SOURCE_GLOBS = HELM_VALUES_GLOBS + K8S_MANIFEST_GLOBS
 # by test_selfbuilt_matrix_covers_every_dockerfile).
 LOCAL_BUILT_IMAGES = {"federation-audit-sidecar"}
 
+# Skipped by WHOLE ref, not by name: values-local.yaml's image, which
+# `make component-build` builds and loads into kind. The released image is
+# ghcr.io/vencil/threshold-exporter, so any other bare `threshold-exporter`
+# ref would be pulled from Docker Hub and must be checked.
+LOCAL_BUILT_REFS = {"threshold-exporter:dev"}
+
 # First-party images live in our own registry namespace: their currency is the
 # release pipeline's job, and resolving them needs ghcr auth (would false-fail an
 # anonymous CI check). L1-B targets the PUBLIC third-party refs (the #897 typo
@@ -439,7 +445,8 @@ def _keep(r: str) -> bool:
     """Third-party and published: not locally built, not first-party (needs ghcr
     auth; release's job) — an anonymous resolve would false-fail those."""
     repo = _repo_of(r)
-    return repo not in LOCAL_BUILT_IMAGES and not repo.startswith(SKIP_REPO_PREFIXES)
+    return (r not in LOCAL_BUILT_REFS and repo not in LOCAL_BUILT_IMAGES
+            and not repo.startswith(SKIP_REPO_PREFIXES))
 
 
 def _walk_sources(root: Path, dropped: set[str] | None = None, *,

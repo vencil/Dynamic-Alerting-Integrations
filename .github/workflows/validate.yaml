@@ -119,7 +119,7 @@ jobs:
             # the directories instead of picking one.
             #
             # Directories come from git rather than a list, minus anything
-            # under a NESTED go.mod (scripts/tools/ops/bench-canary is its own
+            # under a NESTED go.mod (scripts/bench/bench-canary is its own
             # module with its own config and its own turn in this loop).
             if [ ! -f "$dir/go.mod" ]; then
               echo "floor: $cfg is not at a module root — enablement checked, probe skipped"
@@ -200,7 +200,7 @@ jobs:
       # #1751: the remaining Go modules. ⛔ Do not add or drop a step by hand:
       # tests/ops/test_go_lint_module_coverage.py derives the set from `git ls-files`.
       - name: Lint bench-canary
-        working-directory: scripts/tools/ops/bench-canary
+        working-directory: scripts/bench/bench-canary
         run: golangci-lint run ./...
       - name: Lint alertmanager-inhibit
         working-directory: tests/alertmanager-inhibit
@@ -226,7 +226,7 @@ jobs:
       # #1816: the module that exists only so bench_filter.go — the one tracked
       # .go beside, not inside, a module — is read by a linter at all.
       - name: Lint bench-filter
-        working-directory: scripts/tools/ops
+        working-directory: scripts/bench
         run: golangci-lint run ./...
 
   validate-config:

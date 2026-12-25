@@ -507,13 +507,21 @@ class TestOrphanScripts:
         (".github/actions/a/action.yml", "run: bash $GITHUB_WORKSPACE/scripts/ops/s.sh\n"),
         (".claude/settings.json", '{"command": "bash \\"$CLAUDE_PROJECT_DIR\\"/scripts/ops/s.sh"}'),
         ("scripts/other.sh", "source \"$(dirname \"$0\")/ops/s.sh\"\n"),
-        ("scripts/run.bat", '"%~dp0s.sh"\n'),   # %~dp0: the batch file's own directory
+        ("scripts/tools/run.bat", '"%~dp0../ops/s.sh"\n'),
+        ("scripts/ops/run.bat", '"%~dp0/s.sh"\n'),
+        ("scripts/ops/run.bat", '"%~dp0s.sh"\n'),   # %~dp0: the batch file's own directory
         ("components/x/Dockerfile", "COPY scripts/ops/s.sh /app/\n"),
         # session-start.sh installs scripts/hooks/commit-msg this way (#5021)
         (".claude/hooks/session-start.sh", "cp scripts/ops/s.sh .git/hooks/s\n"),
     ])
     def test_each_runner_kind_rescues(self, tmp_path, runner, text):
         assert _orphans(tmp_path, {runner: text, "scripts/ops/s.sh": "#!/bin/bash\n"}) == []
+
+    def test_dp0_names_the_batch_files_own_directory_only(self, tmp_path):
+        assert _orphans(tmp_path, {"scripts/run.bat": '"%~dp0s.sh"\n',
+                                   "scripts/s.sh": "#!/bin/bash\n",
+                                   "scripts/ops/s.sh": "#!/bin/bash\n",
+                                   }) == ["scripts/ops/s.sh"]
 
     def test_a_repo_path_credits_only_that_path(self, tmp_path):
         """`scripts/a/x.sh` names that file, not every x.sh; a bare `x.sh`
