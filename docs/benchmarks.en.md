@@ -33,10 +33,10 @@ lang: en
 | **Can it run 1000 tenants?** | ✅ Cold start **112 ms**, steady-state reload **1.3 ms** | [§1](#1-scale-how-many-tenants) |
 | **Does rule eval slow down with tenant count?** | The rule count stays fixed and evaluation time grows with tenants; for the same alerts it is much faster than per-tenant copies | [§1](#1-scale-how-many-tenants) |
 | **How fast do alerts fire?** | Scrape interval + evaluation interval + the rule's `for` + Alertmanager's `group_wait`; the tenant count hardly matters | [§2](#2-speed-how-fast-do-alerts-fire) |
-| **How do I size memory?** | Start from the measured table for your tenant count | [§3](#3-capacity-how-to-size-it) |
+| **How do I size memory?** | Start from the measured table, then calibrate with your series count | [§3](#3-capacity-how-to-size-it) |
 | **Will sustained reload leak?** | ✅ No goroutine / object leak (verified under 60-min sustained pressure) | [§4](#4-stability-does-it-leak-over-time) |
 
-These are the **current (v2.9.0) valid baselines**: core scale and soak were re-verified no-regression on this version (same-machine control); the end-to-end and resource baselines were established on the prior version, and this version is a behavior-preserving refactor guarded continuously by the per-PR regression gate (mechanism & version provenance in [§5](#5-measurement-method-and-trust)).
+These are the **current (v2.9.0) valid baselines**: core scale and soak were re-verified no-regression on this version (same-machine control); the end-to-end baseline was established on the prior version. Rule evaluation and memory state their date and conditions below their tables. Every PR compares the exporter's performance automatically (see [§5](#5-measurement-method-and-trust)).
 
 ---
 
@@ -46,7 +46,7 @@ These are the **current (v2.9.0) valid baselines**: core scale and soak were re-
 
 **One rule set per tenant**: the total is tenants times rules.
 
-**This platform**: vector matching (`group_left`) lets **one rule cover all tenants**. A new tenant adds no rule. Each evaluation has more tenant data to process, so evaluation time still grows, but more slowly than with per-tenant copies.
+**This platform**: vector matching (`group_left`) lets **one rule cover all tenants**. A new tenant adds no rule. Each evaluation has more tenant data to process, so evaluation time still grows. For the same alerts it is much faster than per-tenant copies.
 
 <!-- RULE_SCALE_BENCH_START -->
 
@@ -65,7 +65,7 @@ These are the **current (v2.9.0) valid baselines**: core scale and soak were re-
 
 For the same alerts, the shared set has 1/100 of the rules, evaluates about 19× faster and uses about 18% less memory.
 
-Measured 2026-12-25 on Prometheus 3.17.0, 2 CPUs (x86_64), the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics. Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
+Measured 2026-12-25 on Prometheus 3.17.0, 2 CPUs (x86_64), the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 277 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
 
 <!-- RULE_SCALE_BENCH_END -->
 

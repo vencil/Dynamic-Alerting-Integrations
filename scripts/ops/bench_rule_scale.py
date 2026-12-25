@@ -37,9 +37,11 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "scripts" / "tools"))
 import _lib_consumer_read  # noqa: E402
+import _lib_engine  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser, run)
 from _lib_output import exit_on_output_write_error, write_repo_artifacts  # noqa: E402
+from _lib_prometheus import TRANSPORT_ERRORS  # noqa: E402
 
 RESULT = _REPO / "docs" / "assets" / "rule-scale-bench.json"
 DOCS = {"zh": _REPO / "docs" / "benchmarks.md", "en": _REPO / "docs" / "benchmarks.en.md"}
@@ -140,11 +142,19 @@ def exposition(metrics: dict, tenants: list[str], outage: bool) -> tuple[bytes, 
 
 def scoped_exprs(rules: list[dict]) -> list[str]:
     """Each expression with tenant=PLACEHOLDER set on every selector (by promtool)."""
-    return [subprocess.run(
-        ["promtool", "--experimental", "promql", "label-matchers", "set", "--type==",
-         r["expr"], "tenant", PLACEHOLDER],
-        capture_output=True, encoding="utf-8", timeout=30, check=True).stdout.strip()
-        for r in rules]
+    promtool, out = _lib_engine.locate("promtool"), []
+    if isinstance(promtool, _lib_engine.NoVerdict):
+        raise BenchError(promtool.message())
+    for r in rules:
+        ran = _lib_engine.run(
+            promtool, "set-matcher",
+            ["--experimental", "promql", "label-matchers", "set", "--type==",
+             r["expr"], "tenant", PLACEHOLDER],
+            timeout=30, expect={"value": PLACEHOLDER})
+        if isinstance(ran, _lib_engine.NoVerdict):
+            raise BenchError(ran.message())
+        out.append(ran.data)
+    return out
 
 
 def write_rules(layout: str, packs: dict, tenants: list[str], out: Path) -> int:
@@ -326,7 +336,8 @@ TEXT = {
         "ratio": "同樣的告警，共用一套的規則數是逐租戶複製的 1/{rules}，評估快約 {speed} 倍，"
                  "記憶體少約 {mem}%。",
         "how": "量測條件：{date}，Prometheus {prom}，{cpus} 顆 CPU（{arch}），每個情境跑 {repeat} 次取中位數。"
-               "每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料。"
+               "每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 {series} 條序列"
+               "（只含規則會讀的指標，真實 exporter 通常送得更多）。"
                "評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。",
     },
     "en": {
@@ -338,7 +349,8 @@ TEXT = {
                  "{speed}× faster and uses about {mem}% less memory.",
         "how": "Measured {date} on Prometheus {prom}, {cpus} CPUs ({arch}), the median of {repeat} "
                "runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes "
-               "metrics. Evaluation time is the sum over all rule groups; groups run in parallel, "
+               "metrics, {series} series in all (only the metrics the rules read; real exporters "
+               "usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, "
                "so the wall-clock time is shorter.",
     },
 }
@@ -367,7 +379,8 @@ def tables(result: dict, lang: str) -> str:
         mem=round(100 * (1 - shared["prometheus_rss_mib"] / copied["prometheus_rss_mib"])))]
     lines += ["", t["how"].format(
         date=result["measured_on"], prom=result["prometheus"], cpus=result["cpus"],
-        arch=result["arch"], repeat=result["repeat"])]
+        arch=result["arch"], repeat=result["repeat"],
+        series=round(shared["tenant_series"] / shared["tenants"]))]
     return "\n".join(lines) + "\n"
 
 
@@ -405,8 +418,8 @@ def main() -> int:
         else:
             result = json.loads(RESULT.read_text(encoding="utf-8"))
         docs = rendered(result)
-    except (BenchError, _lib_consumer_read.ConsumerReadError, OSError,
-            subprocess.CalledProcessError) as exc:
+    except (BenchError, _lib_consumer_read.ConsumerReadError,
+            subprocess.CalledProcessError, *TRANSPORT_ERRORS) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     stale = [(path, new) for path, old, new in docs if old != new]

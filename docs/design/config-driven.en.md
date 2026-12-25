@@ -841,7 +841,7 @@ See [ADR-104](../adr/104-cross-domain-routing-profiles-and-domain-policies.en.md
 
 ### 2.13 Performance Architecture: Pre-computed Recording Rule vs Runtime Aggregation
 
-The most common customer question: "Will Prometheus CPU/Memory spike as tenants grow?" The answer is no, because the platform's three-layer Rule Pack design shifts computation cost from "alert evaluation time" to "background pre-computation."
+The most common customer question: "Will Prometheus CPU/Memory spike as tenants grow?" They grow with the tenant count, but the rule count stays fixed, and raw data is aggregated once so alerts only compare the result. Measured values per tenant count are in [Benchmarks](../benchmarks.en.md#11-platform-rules-a-fixed-rule-count-evaluation-time-that-grows-with-tenants).
 
 **Traditional approach (Runtime Aggregation) — scans all raw data on every evaluation:**
 
