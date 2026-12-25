@@ -258,7 +258,7 @@ type depsHooks struct {
 	// nil is cfg.LoadRootPlatform.
 	loadRoot func(configDir string) cfg.RootPlatform
 
-	// afterWriteGates, when not nil, runs in a direct-mode PUT or batch after
+	// afterWriteGates, when not nil, runs in a direct-mode PUT (custom alerts too) or batch after
 	// the handler's gates passed and before the Writer is called — where a
 	// write queued ahead of it can still change the tree (ADR-305 §7,
 	// tree_judge.go).

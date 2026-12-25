@@ -127,9 +127,6 @@ const (
 	// may have happened (WriteOutcomeUnknown, RequestTimeout,
 	// FederationNotConfigured).
 	Upstream Code = "UPSTREAM_ERROR"
-	// NotImplemented marks a 501 (feature disabled at deploy time, e.g.
-	// custom alerts without --custom-alerts-dir).
-	NotImplemented Code = "NOT_IMPLEMENTED"
 	// SimulateNotProvided marks the 501 for POST /api/v1/tenants/simulate:
 	// simulate preview is threshold-exporter's endpoint, which this
 	// deployment does not offer (#2125). tenant-api answers it since the
@@ -433,7 +430,6 @@ var codeTable = []codeRow{
 	{GroupIDUnavailable, RemedyChooseOther},
 	{GroupLastMember, RemedyFixRequest},
 	{Upstream, RemedyRetryAfter},
-	{NotImplemented, RemedyOperator},
 	{SimulateNotProvided, RemedyOperator},
 	{ForgeUnavailable, RemedyRetryAfter},
 	{ForgeForbidden, RemedyOperator},

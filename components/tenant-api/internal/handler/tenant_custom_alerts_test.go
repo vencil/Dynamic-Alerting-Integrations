@@ -301,24 +301,6 @@ func TestPutCustomAlerts_MissingBaseHashRejected(t *testing.T) {
 	assertFileUnchanged(t, path, before)
 }
 
-func TestPutCustomAlerts_PRMode501(t *testing.T) {
-	t.Parallel()
-	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteMode: WriteModePRGitHub,
-		PRClient: &mockPlatformClient{}, PRTracker: &mockPlatformTracker{}}
-	path := filepath.Join(dir, "db-a.yaml")
-	before := snapshotFile(t, path)
-
-	body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
-	// A well-formed request (#4821: the required X-DA-Base-Hash is judged by
-	// the route first), so the 501 is the handler's.
-	resp := putCustomAlerts(t, deps, "db-a", "0000000000000000", body, "alice@example.com", []string{"dba"})
-	if resp.StatusCode != http.StatusNotImplemented {
-		t.Fatalf("status = %d, want 501 in PR write-back mode", resp.StatusCode)
-	}
-	assertFileUnchanged(t, path, before)
-}
-
 // #1017: a JSON-number quantile must be rejected 400 BEFORE the merge — a bare
 // YAML number in conf.d is read differently by the Go exporter and the Python
 // compiler (recipe_id parity → silently muted alert), and the conf.d schema CI

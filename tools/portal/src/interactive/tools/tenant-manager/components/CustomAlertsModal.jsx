@@ -44,6 +44,11 @@ const t = window.__t || ((zh, en) => en);
  * Reef 6 base_hash race; a fix-in-git 409 (TENANT_DECLARED_ELSEWHERE,
  * TENANT_TREE_UNREADABLE, TENANT_FILE_AMBIGUOUS, ...) says so and offers no
  * retry, and a missing or unknown code gets a generic message.
+ *
+ * ADR-301: in PR write-back mode a save opens a PR/MR (status
+ * pending_review) and nothing changes until it is merged — said as that,
+ * with its link, never as "saved". While it is open the next save is
+ * refused (PENDING_PR_EXISTS), with the link too.
  * ─────────────────────────────────────────────────────────────────── */
 
 // No answer at all (network) is thrown: the callers' catch shows it.
@@ -100,6 +105,15 @@ function summarizeRecipe(rec) {
   return parts.filter(Boolean).join(' ');
 }
 
+function PRLink({ pr }) {
+  if (!pr.url) return null;
+  return (
+    <a className="text-sm underline" href={pr.url} target="_blank" rel="noopener noreferrer" data-testid="pr-link">
+      {pr.number ? `PR #${pr.number}` : t('開啟 PR／MR', 'Open the PR/MR')}
+    </a>
+  );
+}
+
 function CustomAlertsModal(props) {
   const {
     tenantId,
@@ -141,6 +155,8 @@ function CustomAlertsModal(props) {
   const [readOnlyList, setReadOnlyList] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
+  // PR write-back mode: the PR/MR the last save opened ({ url, number }).
+  const [pendingPR, setPendingPR] = useState(null);
   const [collision, setCollision] = useState('');
   // #1231: non-blocking advisories from a SUCCESSFUL save (deprecated
   // threshold-key alias notices). Rendered as an info/warning block, never
@@ -148,8 +164,8 @@ function CustomAlertsModal(props) {
   const [warnings, setWarnings] = useState([]);
   const liveRef = useRef(true);
 
-  // `changed`: the list differs from what tenant-api has — Save and
-  // Discard need it. `isDirty` also counts a recipe form left open.
+  // `changed`: the list differs from what was last loaded or sent (a PR/MR
+  // may still have to merge it) — Save and Discard need it. `isDirty` also counts a recipe form left open.
   const changed = JSON.stringify(recipes) !== originalJSON;
   const isDirty = changed || phase === 'form';
   // Unsaved edits live only on this page: while there are any, a 401 from
@@ -262,6 +278,7 @@ function CustomAlertsModal(props) {
 
   function clearSaveState() {
     setNotice('');
+    setPendingPR(null);
     setViolations([]);
     setConflict(null);
     setNotLoadable(null);
@@ -319,8 +336,8 @@ function CustomAlertsModal(props) {
     setBaseHash(conflict.currentHash);
     setOriginalJSON(JSON.stringify(conflict.current));
     setConflict(null);
-    setNotice(t('已改以最新版本為基準。按「儲存並提交」會以你的清單取代它。',
-      'The current version is now the base. Save & commit replaces it with your list.'));
+    setNotice(t('已改以最新版本為基準。按「儲存」會以你的清單取代它。',
+      'The current version is now the base. Save replaces it with your list.'));
   }
 
   // Take theirs: the current version replaces the edits.
@@ -344,15 +361,24 @@ function CustomAlertsModal(props) {
         if (res.ok) {
           setBaseHash((res.data && res.data.source_hash) || baseHash);
           setOriginalJSON(JSON.stringify(recipes));
+          // #1231: surface the API's non-blocking advisories verbatim
+          // (pass-through — the message text is owned by the backend).
+          setWarnings(Array.isArray(res.data && res.data.warnings) ? res.data.warnings : []);
+          const status = res.data && res.data.status;
+          if (status === 'pending_review') {
+            setPendingPR({ url: res.data.pr_url || '', number: res.data.pr_number || 0 });
+            return;
+          }
+          if (status === 'no_changes') {
+            setNotice(t('base 分支上已經是這份清單，沒有開 PR。', 'The base branch already has this list; no PR was opened.'));
+            return;
+          }
           // A committed STATE_RELOAD_FAILED: saved, but this server has not
           // loaded it yet — a success with that said, never a failure.
           setNotice(res.committed
             ? t('已儲存並提交；這台 tenant-api 還沒重新載入，暫時讀到的可能仍是舊內容。', 'Saved and committed; this tenant-api has not reloaded yet, so reads may show the old content for a while.')
               + ((res.data && res.data.error) ? ` (${res.data.error})` : '')
             : t('已儲存。', 'Saved.'));
-          // #1231: surface the API's non-blocking advisories verbatim
-          // (pass-through — the message text is owned by the backend).
-          setWarnings(Array.isArray(res.data && res.data.warnings) ? res.data.warnings : []);
           return;
         }
         if (res.status === 401) {
@@ -406,8 +432,10 @@ function CustomAlertsModal(props) {
         // gets its remedy's message; the user's work is kept.
         setSaveError({
           remedy: classified.remedy,
-          message: apiErrorMessage(classified, data.error),
+          // PENDING_PR_EXISTS: `error` is a token, `message` the sentence.
+          message: apiErrorMessage(classified, classified.code === ERROR_CODES.PENDING_PR_EXISTS ? data.message : data.error),
           detail: `HTTP ${res.status}` + (classified.code ? ` · ${classified.code}` : ''),
+          pr: data.existing_pr_url ? { url: data.existing_pr_url, number: data.pr_number || 0 } : null,
         });
       })
       .catch((e) => { if (liveRef.current) { setIsSubmitting(false); setNotice(t('網路錯誤', 'network error') + ': ' + e); } });
@@ -546,6 +574,7 @@ function CustomAlertsModal(props) {
               <p className="text-sm">{saveError.message}</p>
               <p className="text-sm mt-1">{t('你的編輯已保留。', 'Your edits are kept.')}</p>
               <p className="text-xs mt-1 font-mono">{saveError.detail}</p>
+              {saveError.pr && <PRLink pr={saveError.pr} />}
               <button type="button" className={btn + ' mt-2'} data-testid="copy-backup"
                 onClick={() => copy(JSON.stringify(recipes, null, 2))}>
                 {t('複製目前 recipe 備份', 'Copy current recipes')}
@@ -601,10 +630,19 @@ function CustomAlertsModal(props) {
             </div>
           )}
           {notice && <p className="mb-3 text-sm pl-2 border-l-2 border-[color:var(--da-color-success)] text-[color:var(--da-color-success)]" data-testid="notice">{notice}</p>}
+          {pendingPR && (
+            <div role="status" className="mb-3 p-3 rounded-md border-l-2 border-[color:var(--da-color-warning)] bg-[color:var(--da-color-warning-soft)]" data-testid="pending-review">
+              <p className="text-sm">
+                {t('已送出審核，尚未生效：PR／MR 合併後才會套用。合併或關閉之前，這個租戶不能再送出其他變更；若 PR／MR 沒合併就關閉，重新開啟這個視窗再編輯。',
+                  'Sent for review, not in effect yet: it applies once the PR/MR is merged. Until that is merged or closed, no other change to this tenant can be sent; if it is closed without merging, reopen this window to edit again.')}
+              </p>
+              <PRLink pr={pendingPR} />
+            </div>
+          )}
           {warnings.length > 0 && (
             <div className="mb-3 p-3 rounded-md border-l-2 border-[color:var(--da-color-warning)] bg-[color:var(--da-color-warning-soft)]" data-testid="deprecation-warnings">
               <p className="text-sm font-semibold">
-                {t('已儲存；後端提醒以下設定建議更新：', 'Saved. The backend flagged these advisories:')}
+                {t('後端提醒以下設定建議更新：', 'The backend flagged these advisories:')}
               </p>
               <ul className="text-xs mt-1 list-disc pl-5">
                 {warnings.map((w, i) => <li key={i}>{w}</li>)}
@@ -658,7 +696,7 @@ function CustomAlertsModal(props) {
                 </button>
                 <button type="button" className={btnPrimary} data-testid="save" disabled={isSubmitting || !pageWrites || !changed}
                   aria-describedby={describedBy || (!changed ? 'custom-alerts-unchanged' : undefined)} onClick={save}>
-                  {isSubmitting ? t('儲存中…', 'Saving…') : t('儲存並提交', 'Save & commit')}
+                  {isSubmitting ? t('儲存中…', 'Saving…') : t('儲存', 'Save')}
                 </button>
                 <button type="button" className={btn} data-testid="discard" disabled={isSubmitting || !changed}
                   onClick={discardChanges}>

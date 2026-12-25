@@ -348,17 +348,15 @@ func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 		}
 	})
 
-	// Authorization must come BEFORE feature availability: in PR mode an
-	// outsider gets 403, NOT the 501 — write-mode is not probeable by an
-	// unauthorized caller.
-	t.Run("outsider_pr_mode_403_not_501", func(t *testing.T) {
+	// The same in PR mode.
+	t.Run("outsider_pr_mode_403", func(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, nil)
 		d := f.deps()
 		d.WriteMode = WriteModePRGitHub
 		w := do(t, f, d, orgEnfOutsiderOrg)
 		if w.Code != http.StatusForbidden {
-			t.Fatalf("status = %d, want 403 (authz precedes the PR-mode 501); body=%s", w.Code, w.Body.String())
+			t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
 		}
 	})
 

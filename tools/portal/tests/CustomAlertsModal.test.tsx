@@ -790,4 +790,48 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
       vi.unstubAllGlobals();
     }
   });
+
+  // ADR-301: PR write-back mode — nothing changes until the PR/MR is merged.
+  async function saveAnswered(answer: any) {
+    const save = vi.fn(() => Promise.resolve(answer));
+    render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([rec('a')])} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
+    await screen.findByTestId('recipe-a');
+    fireEvent.click(screen.getByTestId('delete-a'));
+    fireEvent.click(screen.getByTestId('save'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    return save;
+  }
+
+  it('pending_review: says it waits for the PR, with its link, not that it is saved', async () => {
+    const save = await saveAnswered({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', {
+      status: 'pending_review', source_hash: 'h1', pr_url: 'https://example/pr/9', pr_number: 9, warnings: ['w1'] }) });
+    const box = await screen.findByTestId('pending-review');
+    expect(box.textContent).toMatch(/not in effect yet/);
+    expect(within(box).getByTestId('pr-link')).toHaveAttribute('href', 'https://example/pr/9');
+    expect(screen.queryByTestId('notice')).toBeNull();
+    expect(screen.getByTestId('deprecation-warnings').textContent).not.toMatch(/Saved/);
+    expect(screen.getByTestId('save')).toBeDisabled();
+    // The next save is still based on the file as it is.
+    await touch();
+    fireEvent.click(screen.getByTestId('save'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect((save.mock.calls as any[])[1][2]).toBe('h1');
+  });
+
+  it('no_changes: says no PR was opened', async () => {
+    await saveAnswered({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { status: 'no_changes', source_hash: 'h1' }) });
+    expect((await screen.findByTestId('notice')).textContent).toMatch(/no PR was opened/);
+    expect(screen.queryByTestId('pending-review')).toBeNull();
+  });
+
+  it('PENDING_PR_EXISTS: keeps the edits and links the open PR', async () => {
+    await saveAnswered({ ok: false, status: 409, data: apiFixture('ErrorResponse', {
+      error: 'pending_pr_exists', code: 'PENDING_PR_EXISTS', existing_pr_url: 'https://example/pr/7', pr_number: 7, message: 'merge or close it first' }) });
+    const box = await screen.findByTestId('save-error');
+    expect(box.textContent).toMatch(/merge or close it first/);
+    expect(box.textContent).not.toMatch(/pending_pr_exists/);
+    expect(within(box).getByTestId('pr-link')).toHaveAttribute('href', 'https://example/pr/7');
+    expect(screen.queryByTestId('conflict')).toBeNull();
+    expect(screen.queryByTestId('recipe-a')).toBeNull(); // my edit is still there
+  });
 });

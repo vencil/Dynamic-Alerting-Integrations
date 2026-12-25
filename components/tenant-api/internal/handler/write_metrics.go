@@ -13,8 +13,8 @@ package handler
 // counted:
 //
 //   - PUT /tenants/{id}, direct mode           (PutTenant)
-//   - PUT /tenants/{id}, PR/MR mode            (putTenantPRMode)
-//   - PUT /tenants/{id}/custom-alerts          (PutTenantCustomAlerts; direct only)
+//   - PUT /tenants/{id}, PR/MR mode            (putTenantPR)
+//   - PUT /tenants/{id}/custom-alerts          (PutTenantCustomAlerts; PR/MR mode: putTenantPR)
 //   - POST /tenants/batch and /groups/{id}/batch, PR/MR mode (runBatchPR)
 //   - the same two, direct mode, sync and ?async=true (Deps.executeBatch;
 //     an async batch is counted when its task finishes, not on the 202)

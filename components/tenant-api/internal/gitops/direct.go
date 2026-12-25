@@ -159,8 +159,8 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	// #3062: resolvePut is the one copy of these steps, shared with the PR
 	// write (on the fresh base) and the previews (PreviewPut).
 	//
-	// The caller's step on the resolved file: the X-DA-Base-Hash
-	// precondition, then check (afterResolveStep, shared with PreviewPut).
+	// The caller's step on the resolved file: check, then the
+	// X-DA-Base-Hash precondition (afterResolveStep, shared with PreviewPut).
 	afterResolve := afterResolveStep(w.configDir, tenantID, baseHash, check)
 	// #1535 item 6: checkTenantFileClean runs on the resolved file before
 	// resolvePut reads it — the git-managed verdict, the precondition and

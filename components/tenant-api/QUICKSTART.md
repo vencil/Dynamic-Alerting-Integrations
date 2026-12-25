@@ -8,7 +8,7 @@
 |---|---|
 | **是什麼** | GitOps 原生、RBAC-scoped 的租戶配置 API(commit-on-write / PR 寫回) |
 | **給誰** | **平台工程師 / 維運**(部署)與 **API 整合 / 自動化**(直接呼叫)。<br>**人類租戶**改告警請用 **Tenant Manager portal**,不需碰這個 API。 |
-| **前置** | Docker 20.10+、`curl`;Linux 主機另需 `git`、`python3` + PyYAML(本機跑產生器服務)。macOS／Windows 請改用 [try-local](../../try-local/README.md)(compose 已含產生器容器) |
+| **前置** | Docker 20.10+、`curl`、`jq`;Linux 主機另需 `git`、`python3` + PyYAML(本機跑產生器服務)。macOS／Windows 請改用 [try-local](../../try-local/README.md)(compose 已含產生器容器) |
 | **你會看到** | `curl /api/v1/me` 從零 DB 回你的身分與 RBAC 權限(HTTP 200) |
 
 > 版本:範例用本機 build 的 image。要拉 published image 時版本見 [Releases / CHANGELOG](../../CHANGELOG.md)。

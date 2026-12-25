@@ -467,8 +467,6 @@ func codeFromStatus(status int) errcode.Code {
 	case http.StatusUnsupportedMediaType:
 		// 415 = a JSON route sent a body that is not application/json (#4821).
 		return errcode.UnsupportedMediaType
-	case http.StatusNotImplemented:
-		return errcode.NotImplemented
 	case http.StatusInsufficientStorage:
 		return errcode.StateFull
 	case http.StatusBadGateway:
