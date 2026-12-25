@@ -131,6 +131,24 @@ func TestBatchTenants_DisableStackedUnderProfile(t *testing.T) {
 	}
 }
 
+// Removing a threshold key drops that line only: the tenant is back on the
+// inherited value, and its other keys stay as written.
+func TestBatchTenants_UnsetThreshold(t *testing.T) {
+	for _, mode := range bothModes {
+		t.Run(string(mode), func(t *testing.T) {
+			results, file := runOffBatch(t, mode,
+				"    _routing_profile: domain-ok\n    mysql_replication_lag: \"60\"\n    mysql_slow_queries_rate: \"5\"\n",
+				`[{"tenant_id":"t-off","unset":["mysql_replication_lag"]}]`)
+			if got := statuses(results); got != okStatus(mode) {
+				t.Fatalf("statuses = %s: %+v", got, results)
+			}
+			if strings.Contains(file, "mysql_replication_lag") || !strings.Contains(file, `mysql_slow_queries_rate: "5"`) {
+				t.Errorf("t-off.yaml as it lands:\n%s", file)
+			}
+		})
+	}
+}
+
 // assertInvalidBody checks a 400 INVALID_BODY carrying a violation on field
 // whose reason contains reason — the only violation unless many is set.
 func assertInvalidBody(t *testing.T, w *httptest.ResponseRecorder, field, reason string, many bool) {
@@ -166,7 +184,7 @@ func unsetValidationCases() []unsetValidationCase {
 		tooMany[i] = `"_routing"`
 	}
 	return []unsetValidationCase{
-		{"unknown key", `"unset":["_silent_mode"]`, "unset[0]", "unset can only remove " + unsetAllowedList(nil) + `; got "_silent_mode"`, false},
+		{"unknown key", `"unset":["_silent_mode"]`, "unset[0]", "unset can only remove " + unsetAllowedText() + `; got "_silent_mode"`, false},
 		{"repeated", `"unset":["_routing","_routing"]`, "unset[1]", `"_routing" is already listed at`, false},
 		{"also in patch", `"patch":{"_routing":"disable"},"unset":["_routing"]`, "unset[0]", "also in patch", false},
 		{"too many", `"unset":[` + strings.Join(tooMany, ",") + `]`, "unset", "must not exceed 1000 items", true},

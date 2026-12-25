@@ -11,7 +11,7 @@
 pkg/confedit CarriesAny
 pkg/confedit SetMapValue
 pkg/config BatchUnsettable
-pkg/config BatchUnsettableKeys
+pkg/config BatchUnsettableReservedKeys
 pkg/config CheckTenantRootKeys
 pkg/config DecodeTenantBody
 pkg/config ExpectedExporterKind
@@ -45,8 +45,6 @@ pkg/config TenantMerge.profileLayerNoticesFor
 pkg/config TenantWritesStringMetadata
 pkg/config TwinSpelledThresholds
 pkg/config ValidateTenantCustomAlerts
-pkg/config batchUnsettableIn
-pkg/config batchUnsettableKeysOf
 pkg/config bodiesHoldTimed
 pkg/config effectiveScanView
 pkg/config loadDirBuild
@@ -56,7 +54,6 @@ pkg/config mergeTenantConfig
 pkg/config platformLayerNotice
 pkg/config platformParseCache.get
 pkg/config profileLayerNotice
-pkg/config retiredThresholdKeyNames
 pkg/config rootPlatform.carrier
 pkg/config rootPlatform.filtered
 pkg/config rootPlatform.mergeProfilesInto

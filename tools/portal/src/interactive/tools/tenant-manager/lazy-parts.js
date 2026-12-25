@@ -10,3 +10,4 @@ export const CustomAlertsModal = lazyChunk(() => import('./components/CustomAler
 export const FederationTokensModal = lazyChunk(() => import('./components/FederationTokensModal.jsx'), 'FederationTokensModal');
 export const GroupDetailPanel = lazyChunk(() => import('./components/GroupDetailPanel.jsx'), 'GroupDetailPanel');
 export const OperationalModeModal = lazyChunk(() => import('./components/OperationalModeModal.jsx'), 'OperationalModeModal');
+export const ThresholdsModal = lazyChunk(() => import('./components/ThresholdsModal.jsx'), 'ThresholdsModal');

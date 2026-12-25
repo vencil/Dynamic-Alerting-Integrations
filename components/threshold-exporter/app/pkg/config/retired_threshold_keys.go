@@ -124,12 +124,3 @@ func RetiredThresholdHint(key string) string {
 	}
 	return ""
 }
-
-// retiredThresholdKeyNames is every retired threshold key of table.
-func retiredThresholdKeyNames(table []retiredThresholdKey) []string {
-	out := make([]string, 0, len(table))
-	for _, r := range table {
-		out = append(out, r.key)
-	}
-	return out
-}

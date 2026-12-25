@@ -25,7 +25,7 @@ lang: en
 
 **1. Your monitoring is already active.** The platform ships with Rule Packs covering MariaDB, PostgreSQL, Redis, MongoDB, Elasticsearch, Kafka, and more. As long as your exporter is running, alert rules are in effect.
 
-**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can edit custom alerts directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager); for maintenance / silent mode the UI generates YAML fragments you paste into your tenant file; thresholds and routing are still edited in YAML.
+**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can edit thresholds and custom alerts directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager); for maintenance / silent mode the UI generates YAML fragments you paste into your tenant file; routing is still edited in YAML.
 
 **3. Keys that have a default may not need changing.** Unless your business scenario requires stricter or more relaxed thresholds, the defaults in `_defaults.yaml` are sufficient; but some keys deliberately have no platform default and stay silent until you set them — see the ⚠️ below.
 
@@ -43,8 +43,8 @@ This gives your tenant **whatever default thresholds the platform currently supp
 
 ⚠️ **"Default thresholds" is not "all thresholds" — and "you can set it" is not "the alert is live."** The platform gives a value for only a handful of keys, built into the readers (the root `_defaults.yaml` need not write them again). Every other key falls into one of **two** groups, and neither needs the platform operator to act first:
 
-- **Keys the platform ships no value for** (44 today) — the readers' built-in layer declares them, valued off: put a value in your own `conf.d/<tenant>.yaml` and it takes effect, with no entry under `defaults:` or `optional_overrides:` in the root `_defaults.yaml` ([#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)). But the platform deliberately asserts no default for them, so **leaving one unset is silent, and by default there is no error message either** (you can subscribe to a notice: see `<Pack>ThresholdNotConfigured` below) — that is the design, not a missing default: thresholds like Oracle's PGA share of `PGA_AGGREGATE_LIMIT`, DB2 deadlocks per 5 minutes or MariaDB's `mysql_threads_running` (a healthy running-thread count depends on the host's CPU core count, #3778) can only be calibrated against your own baseline, and a platform-chosen number can be wrong in **either direction** — it may fire on your normal operation, or sit so loose that a real fault never trips it. ⚠️ Do not read this as "the platform's numbers run low": every counter-example measured so far is a false alarm, but no measured miss is not the same as no miss. Keys the platform's own reference library has actually measured a counter-example for are annotated per key in that rule pack's header (`rule-packs/rule-pack-<pack>.yaml`) (`⚠ 參考庫實測反例`); no annotation means nothing was measured.
-- **`<base>_critical` keys** (37 today) — **you can set these today**, without writing the base first: the built-in layer gives the base the platform's value or off, and a `<base>_critical` written alone is served as a critical alert row. A write through the Portal / Tenant API is not rejected, and a direct GitOps push works too.
+- **Keys the platform ships no value for** — the readers' built-in layer declares them, valued off: put a value in your own `conf.d/<tenant>.yaml` and it takes effect, with no entry under `defaults:` or `optional_overrides:` in the root `_defaults.yaml` ([#4163](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4163)). But the platform deliberately asserts no default for them, so **leaving one unset is silent, and by default there is no error message either** (you can subscribe to a notice: see `<Pack>ThresholdNotConfigured` below) — that is the design, not a missing default: thresholds like Oracle's PGA share of `PGA_AGGREGATE_LIMIT`, DB2 deadlocks per 5 minutes or MariaDB's `mysql_threads_running` (a healthy running-thread count depends on the host's CPU core count, #3778) can only be calibrated against your own baseline, and a platform-chosen number can be wrong in **either direction** — it may fire on your normal operation, or sit so loose that a real fault never trips it. ⚠️ Do not read this as "the platform's numbers run low": every counter-example measured so far is a false alarm, but no measured miss is not the same as no miss. Keys the platform's own reference library has actually measured a counter-example for are annotated per key in that rule pack's header (`rule-packs/rule-pack-<pack>.yaml`) (`⚠ 參考庫實測反例`); no annotation means nothing was measured.
+- **`<base>_critical` keys** — **you can set these today**, without writing the base first: the built-in layer gives the base the platform's value or off, and a `<base>_critical` written alone is served as a critical alert row. A write through the Portal / Tenant API is not rejected, and a direct GitOps push works too.
 
 When you leave a key of the first group unset: no threshold series ⇒ the rule matches nothing ⇒ empty result — that is the config-driven join itself.
 
@@ -59,6 +59,10 @@ The subscription also brings `ContainerMemoryLimitMissing` ([#5137](https://gith
 ## Common Operations
 
 ### Adjusting Thresholds
+
+**In the Tenant Manager**: click *Thresholds* on the tenant's card. It lists every threshold of the exporters you declare (`_expected_exporters`) and says how many protections are not enabled. *Save* touches only the keys you changed; if the platform uses PR mode, it opens a PR and the change takes effect once that is merged.
+
+**In YAML**:
 
 ```yaml
 tenants:

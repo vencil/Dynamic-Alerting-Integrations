@@ -2,7 +2,7 @@ import { test, expect } from './fixtures/portal-test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
 import { loadPortalTool } from './fixtures/portal-tool-smoke';
 import {
-  errorReply, loadTenantManager, mockTenantApi, searchPage, tenantSummaries, tenantSummary,
+  errorReply, fulfillApi, loadTenantManager, mockTenantApi, searchPage, tenantSummaries, tenantSummary, WRITER_ME,
 } from './fixtures/tenant-api';
 
 /**
@@ -279,5 +279,46 @@ test.describe('Tenant Manager @critical', () => {
 
     // Assert no violations
     expect(results.violations.length).toBe(0);
+  });
+});
+
+// The threshold editor, from the card to the write tenant-api receives.
+test.describe('Tenant Manager — alert thresholds @critical', () => {
+  const ID = 'api-tenant-alpha';
+  const KEY = 'mysql_connection_usage_percent';
+
+  test('open, see what is not enabled, change one key, save', async ({ page }) => {
+    let own = '';
+    const writes: unknown[] = [];
+    await mockTenantApi(page, { tenants: THREE, me: { body: WRITER_ME } });
+    await page.route(`**/api/v1/tenants/${ID}`, (route) => fulfillApi(route, 'TenantDetail', { body: {
+      id: ID, managed_by: 'api', source_hash: 'h', custom_alerts: [],
+      raw_yaml: `tenants:\n  ${ID}:\n${own ? `    ${KEY}: "${own}"\n` : '    {}\n'}`,
+    } }));
+    await page.route(`**/api/v1/tenants/${ID}/effective`, (route) => fulfillApi(route, 'TenantEffectiveResponse', { body: {
+      tenant_id: ID, effective_config: { _expected_exporters: ['mariadb'], [KEY]: own || 80 },
+    } }));
+    await page.route('**/api/v1/tenants/batch', async (route) => {
+      const body = route.request().postDataJSON();
+      writes.push(body);
+      own = body.operations[0].patch[KEY];
+      await fulfillApi(route, 'BatchResponse', { body: {
+        status: 'completed', summary: '1 succeeded', results: [{ tenant_id: ID, status: 'ok' }],
+      } });
+    });
+    await loadTenantManager(page);
+
+    await page.getByTestId(`tenant-card-${ID}-thresholds`).click();
+    const dialog = page.getByRole('dialog', { name: new RegExp(ID) });
+    await expect(dialog.getByTestId('unprotected')).toBeVisible();
+    await expect(dialog.getByLabel(KEY, { exact: true })).toHaveValue('80');
+    const a11y = await checkA11y(page);
+    expect(a11y.violations, formatA11yViolations(a11y.violations)).toEqual([]);
+
+    await dialog.getByLabel(KEY, { exact: true }).fill('70');
+    await dialog.getByRole('button', { name: /^Save/ }).click();
+    await expect(dialog.getByTestId('message')).toHaveAttribute('data-tone', 'success');
+    expect(writes).toEqual([{ operations: [{ tenant_id: ID, patch: { [KEY]: '70' }, unset: [] }] }]);
+    await expect(dialog.getByLabel(KEY, { exact: true })).toHaveValue('70');
   });
 });

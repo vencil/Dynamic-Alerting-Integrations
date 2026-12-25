@@ -38,7 +38,7 @@ const virtualContainerStyle = {
   borderRadius: 'var(--da-radius-lg)',
 };
 
-function TenantGrid({ items, selected, prByTenant, onToggleSelect }) {
+function TenantGrid({ items, selected, prByTenant, onToggleSelect, onEditThresholds }) {
   // Called on every render (Rules of Hooks); its result is used only above
   // the threshold.
   const virtualGrid = useVirtualGrid({
@@ -58,6 +58,7 @@ function TenantGrid({ items, selected, prByTenant, onToggleSelect }) {
       pendingPR={prByTenant[name] || null}
       modeColors={MODE_COLORS}
       onToggleSelect={onToggleSelect}
+      onEditThresholds={onEditThresholds}
     />
   );
 
