@@ -94,7 +94,7 @@ func TestResolveEffective_SeesAWriteThatReturned(t *testing.T) {
 		t.Fatalf("before the write: %v", got)
 	}
 	for _, v := range []string{"62", "61", "63"} {
-		if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: effTenant("t1", v)}); err != nil {
+		if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: effTenant("t1", v)})); err != nil {
 			t.Fatalf("write %s: %v", v, err)
 		}
 		if got := effValue(t, w, "t1"); got != v {
@@ -155,7 +155,7 @@ func TestResolveEffective_StuckWalkFailsReadsNotWrites(t *testing.T) {
 		t.Errorf("stuckReadTreeScans = %d, want 1", n)
 	}
 	w.treeScanTimeout = time.Minute
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: effTenant("t1", "62")}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: effTenant("t1", "62")})); err != nil {
 		t.Fatalf("write while an /effective walk is stuck: %v", err)
 	}
 	if n := w.stuckTreeScans.Load(); n != 0 {

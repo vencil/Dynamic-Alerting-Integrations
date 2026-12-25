@@ -49,7 +49,7 @@ Add tenant-api, which validates, authorizes and writes changes to conf.d/:
 | What a write produces | A commit in tenant-api's working tree, not pushed | A branch pushed to the remote, plus a PR awaiting review |
 | When it takes effect | At threshold-exporter's next reload, when it reads the same directory | After the PR is merged and the GitOps pipeline has delivered the configuration to threshold-exporter ([how to deploy](../integration/gitops-deployment.en.md)) |
 | Review | None | GitHub / GitLab review and CI |
-| Two people changing one tenant | A request may carry `X-DA-Base-Hash` (the file hash it got when reading); if the file has changed since, 409 | 409 if the tenant already has an open PR; `X-DA-Base-Hash` is not supported and gets a 501 |
+| Two people changing one tenant | A write that replaces an existing tenant file whole must carry `X-DA-Base-Hash` (the file hash it got when reading); without it, or if the file has changed since, 409 | The same, compared with the latest remote base; also, 409 if the tenant already has an open PR |
 | Needs | A Git working tree | A remote repo and a token |
 | Suits | A local trial | Production |
 
@@ -73,10 +73,10 @@ There is one setting for the base (`TA_GIT_BASE_BRANCH`, `writeBack.baseBranch` 
 
 A sync replaces each file in one step, so a read never finds a file missing or half written. When one merge changed several files, a read may briefly see some of them new and others old. In two cases git rewrites a file in place instead: a file stored with CRLF in the repository that `.gitattributes` also marks `text`, and going back to the previous commit on a full disk.
 
-When it cannot sync, reads stay at the last content. Each write fetches the remote's base for itself, however far behind the reads are. A fetch that times out answers 503; after one that fails otherwise the branch is cut from the base last fetched, and the write answers 503 only if it cannot be pushed:
+When it cannot sync, reads stay at the last content. Each write fetches the remote's base for itself. For a tenant changed on the remote since the last sync, reads return a stale hash, so its whole-file `PUT` keeps getting a 409 until the sync recovers; other tenants and batch writes are not affected by reads being behind. A fetch that times out answers 503; after one that fails otherwise the branch is cut from the base last fetched, and the write answers 503 only if it cannot be pushed:
 
 - **The remote is unreachable**: writes cannot be sent then either (they answer 503). The sync retries at growing intervals, at most 5 minutes apart (or the interval itself, if that is set longer).
-- **The local base holds commits the remote does not have** (for example this working directory once ran in direct mode): following the remote would drop them, so it stops syncing and logs an error; an operator finds out where they came from, then keeps or drops them. Writes go on and do not carry these commits.
+- **The local base holds commits the remote does not have** (for example this working directory once ran in direct mode): following the remote would drop them, so it stops syncing and logs an error; an operator finds out where they came from, then keeps or drops them. Writes do not carry these commits.
 - **The working directory cannot be written** (a full disk, or a file git cannot replace, for example a read-only mount): it stays at or goes back to the commit it was at, and writes are not blocked by it. With a file that cannot be replaced, every retry replaces the others and then puts them back, so a read may briefly see new values.
 - **The new content makes the git configuration name a `filter` / `diff` / `merge` driver** (possible only where that configuration already includes a file of the working directory): tenant-api does not run git under such a configuration, so reads stand still and writes are refused until an operator changes it.
 - **The remote rewrote the base's history** (a force push): it follows, with a warning, as long as the local base has no commits of its own.
@@ -125,13 +125,14 @@ writeBack:
 
 ```text
 PUT /api/v1/tenants/db-a-prod
+X-DA-Base-Hash: 3f1c9a0b7d52e684
 
 tenants:
   db-a-prod:
     _silent_mode: "critical"
 ```
 
-The answer is 200; the configuration is not in effect yet:
+The header's value is the `source_hash` that `GET /api/v1/tenants/db-a-prod` returned when the page was opened; a new tenant is created without it. The answer is 200; the configuration is not in effect yet:
 
 ```json
 {
@@ -166,7 +167,7 @@ Sending it again before PR #42 is merged gets a 409 (it also carries a request I
 **What PR mode costs**
 
 - **Eventual consistency**: a successful write is not yet in effect, and the UI has to tell "in effect" from "pending review".
-- **A `PUT` based on old content reverts what has been merged**: branches are always cut from the latest remote base, but `PUT` replaces the tenant's file whole. When someone else's change is merged after the page was opened, or while tenant-api cannot reach the remote, a PR submitted from the old values reverts that change, so reviewers must read the diff. Batch writes change only the keys they name and do not have this problem.
+- **The hash is compared only up to the moment of the write**: `PUT` replaces the tenant's file whole, and its hash is compared with the remote base at that moment, so a change merged after the page was opened makes the write a 409 instead of being reverted. When the platform is reachable but fetching the base fails (not a timeout), the comparison is with the base fetched last; a PR cut from it that touches the same lines as a change merged since conflicts when it is merged, and the reviewer resolves it. Batch writes change only the keys they name and take no hash.
 - **Dependence on an external platform**: while GitHub / GitLab is unavailable, tenant configuration cannot be written; the answer is 503, asking to retry later. When the token lacks permission, retrying does not help and the token has to be replaced: a refused push is answered with 503 `GIT_PUSH_FAILED` (the same code as an unreachable platform), a platform that refuses to open the PR with 403 `FORGE_FORBIDDEN`.
 - **A branch without a PR may stay on the remote**: a failed push answers 503 `GIT_PUSH_FAILED` and opens no PR. When the push succeeds but the platform refuses to open the PR, tenant-api deletes the branch it just pushed. In these cases the branch (its name starts with `tenant-api/`) stays on the remote, and an operator has to compare it with the open PRs and delete it: the push timed out although the remote accepted it; the request to open the PR timed out or got a 5xx, so whether the PR exists is not known (deleting the branch would close a PR that does); the deletion failed, or tenant-api exited before it finished. While it is not known, the tenants count as having an open PR, and a retry goes through only after a sync with the platform shows there is none.
 - **"One open PR" does not see every PR**: tenant-api relies on the platform's list of open PRs. When the platform does not list a new PR yet, a request to open a PR that timed out completes later, or there are more open PRs than the pages tenant-api reads, a retry may open another PR for the same tenant. Also, which tenants a batch PR covers is recorded only in memory. After a restart tenant-api no longer recognizes batch PRs opened before it, so it may open another PR for the same tenant, and the cards do not show the old one.
@@ -177,7 +178,6 @@ Sending it again before PR #42 is merged gets a 409 (it also carries a request I
 
 - There is no review, and writes never leave tenant-api's working tree.
 - When someone commits to the same working tree outside tenant-api at the same time, the write gets a 409 `CONFLICT` and nothing is written; refresh and retry. The exception is a batch write: a 409 with `committed: true` means the commit was made and only the finishing steps were left undone. Do not resend it; read the state again first.
-- A `PUT` without `X-DA-Base-Hash` overwrites whatever someone else changed in between.
 
 **Out of scope**
 

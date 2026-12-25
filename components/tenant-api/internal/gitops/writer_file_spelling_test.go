@@ -38,7 +38,7 @@ func TestWrite_YmlTenantIsUpdatedInPlace(t *testing.T) {
 
 	w := newTestWriter(dir, dir)
 	const updated = "tenants:\n  " + tenant + ":\n    mysql_threads_running: \"90\"\n"
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: tenant, Author: "op@example.com", Body: updated}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: tenant, Author: "op@example.com", Body: updated})); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 
@@ -123,7 +123,7 @@ func TestPutPR_ReResolvesAfterFreshBaseRename(t *testing.T) {
 	gitRun(t, authorDir, "push", "origin", "main")
 
 	w := newTestWriter(dir, dir)
-	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: "tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"})
+	res, err := w.PutPR(context.Background(), onRemote(w.configDir, PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: "tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"}))
 
 	if err != nil {
 		t.Fatalf("PutPR: %v", err)

@@ -553,7 +553,7 @@ func TestDiffTenant_NoDiff(t *testing.T) {
 
 	gw := newTestWriter(configDir)
 
-	h := DiffTenant(&Deps{Writer: gw})
+	h := afterGET(DiffTenant, &Deps{Writer: gw})
 	body := bytes.NewBufferString(content)
 	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
 	req.Header.Set("Content-Type", "application/yaml")
@@ -580,7 +580,7 @@ func TestDiffTenant_RawYAML(t *testing.T) {
 
 	gw := newTestWriter(configDir)
 
-	h := DiffTenant(&Deps{Writer: gw})
+	h := afterGET(DiffTenant, &Deps{Writer: gw})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
 	req.Header.Set("Content-Type", "application/yaml")

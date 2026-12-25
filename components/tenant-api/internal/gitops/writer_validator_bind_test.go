@@ -149,7 +149,7 @@ func TestWrite_NormalizedByGitAttributesIsRefused(t *testing.T) {
 		file := filepath.Join(dir, bindTenant+".yaml")
 		const lfBody = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"60\"\n"
 		if existing {
-			if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: lfBody}); err != nil {
+			if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: lfBody})); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -157,7 +157,7 @@ func TestWrite_NormalizedByGitAttributesIsRefused(t *testing.T) {
 		w.SetValidator(v)
 		head := gitRevParse(t, dir, "HEAD")
 
-		_, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: crlfBody})
+		_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: crlfBody}))
 		if !errors.Is(err, errRefusedNormalized) || !w.stagedRefusal(err) {
 			t.Fatalf("existing=%v: err = %v, want the validator's normalized refusal", existing, err)
 		}
@@ -247,13 +247,13 @@ func TestWrite_IdenticalBodyAsksNothing(t *testing.T) {
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 	const body = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"70\"\n"
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body})); err != nil {
 		t.Fatal(err)
 	}
 	v := &recordingValidator{err: errFakeRefusal}
 	w.SetValidator(v)
 	head := gitRevParse(t, dir, "HEAD")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body})); err != nil {
 		t.Fatalf("identical body: %v", err)
 	}
 	if len(v.calls) != 0 {
@@ -263,7 +263,7 @@ func TestWrite_IdenticalBodyAsksNothing(t *testing.T) {
 		t.Error("an identical body moved HEAD")
 	}
 	// A different body still asks (and here is refused).
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body + "# changed\n"}); !errors.Is(err, errFakeRefusal) {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body + "# changed\n"})); !errors.Is(err, errFakeRefusal) {
 		t.Fatalf("changed body: err = %v", err)
 	}
 	if len(v.calls) != 1 {
@@ -317,7 +317,7 @@ func TestDirectWrite_CASRefusesACommitBeforeTheAdvance(t *testing.T) {
 		dir := initRepoWithDefaults(t)
 		w := newTestWriter(dir, dir)
 		if existing {
-			if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: prior}); err != nil {
+			if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: prior})); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -327,7 +327,7 @@ func TestDirectWrite_CASRefusesACommitBeforeTheAdvance(t *testing.T) {
 		var outside string
 		w.hooks.beforeCASAdvance = func() { outside = outsideCommit(t, dir, "landed in the window") }
 
-		if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); !errors.Is(err, ErrConflict) {
+		if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body})); !errors.Is(err, ErrConflict) {
 			t.Fatalf("existing=%v: err = %v, want ErrConflict", existing, err)
 		}
 		if len(v.calls) != 1 || v.calls[0].base != base {
@@ -410,7 +410,7 @@ func TestWrite_FailedCommitLeavesHEADAndRetryCommits(t *testing.T) {
 		w := newTestWriter(dir, dir)
 		file := filepath.Join(dir, bindTenant+".yaml")
 		if existing {
-			if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: prior}); err != nil {
+			if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: prior})); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -421,7 +421,7 @@ func TestWrite_FailedCommitLeavesHEADAndRetryCommits(t *testing.T) {
 		if err := os.WriteFile(lock, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); err == nil {
+		if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body})); err == nil {
 			t.Fatalf("existing=%v: the write succeeded with index.lock held", existing)
 		}
 		got, rerr := os.ReadFile(file)
@@ -440,7 +440,7 @@ func TestWrite_FailedCommitLeavesHEADAndRetryCommits(t *testing.T) {
 		if st := gitStatus(t, dir); st != "" {
 			t.Errorf("existing=%v: after the failed write the tree is not HEAD's:\n%s", existing, st)
 		}
-		if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); err != nil {
+		if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body})); err != nil {
 			t.Fatalf("existing=%v: retry: %v", existing, err)
 		}
 		if len(v.calls) != 2 {

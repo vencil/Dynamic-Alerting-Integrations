@@ -304,13 +304,13 @@ func TestWrite_UpdateExistingInGitRepo(t *testing.T) {
 
 	// First write
 	yaml1 := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "test@example.com", Body: yaml1}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "db-a", Author: "test@example.com", Body: yaml1})); err != nil {
 		t.Fatalf("first Write: %v", err)
 	}
 
 	// Second write (update)
 	yaml2 := "tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "test@example.com", Body: yaml2}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "db-a", Author: "test@example.com", Body: yaml2})); err != nil {
 		t.Fatalf("second Write: %v", err)
 	}
 

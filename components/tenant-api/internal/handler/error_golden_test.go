@@ -171,6 +171,7 @@ func errorGoldenCorpus(apiHash string) []goldenErr {
 	// Typed errors.
 	add("PreconditionError{Current=API file hash}", &gitops.PreconditionError{TenantID: goldenTenant, Expected: "0123456789abcdef", Current: apiHash})
 	add("PreconditionError{Current=other hash}", &gitops.PreconditionError{TenantID: goldenTenant, Expected: "0123456789abcdef", Current: "fedcba9876543210"})
+	add("PreconditionError{Expected=\"\"}", &gitops.PreconditionError{TenantID: goldenTenant, Current: apiHash})
 	add("PreconditionError{Current=\"\"}", &gitops.PreconditionError{TenantID: goldenTenant, Expected: "0123456789abcdef"})
 	add("PushError{Cause: ErrGitTimeout}", &gitops.PushError{Branch: "da-tenant/tu-a-1", Cause: gitops.ErrGitTimeout})
 	add("PushError{Cause: remote rejected}", &gitops.PushError{Branch: "da-tenant/tu-a-1", Cause: errors.New("! [remote rejected] https://git.example/conf.git")})

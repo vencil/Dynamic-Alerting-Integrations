@@ -27,9 +27,8 @@ func TestWriterRejectsInvalidTenantID(t *testing.T) {
 			_, err := w.Put(ctx, PutRequest{TenantID: id, Author: "op@example.com", Body: body(id)})
 			return err
 		}},
-		{"Put/RequireBase", func(w *Writer, id string) error {
-			// A non-empty base: an empty one is refused before the guard.
-			_, err := w.Put(ctx, PutRequest{TenantID: id, Author: "op@example.com", Body: body(id), BaseHash: "any-base-hash", RequireBase: true})
+		{"Put/BaseHash", func(w *Writer, id string) error {
+			_, err := w.Put(ctx, PutRequest{TenantID: id, Author: "op@example.com", Body: body(id), BaseHash: "any-base-hash"})
 			return err
 		}},
 		{"WriteBatch", func(w *Writer, id string) error {

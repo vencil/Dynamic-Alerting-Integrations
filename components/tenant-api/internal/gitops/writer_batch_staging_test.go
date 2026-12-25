@@ -298,7 +298,7 @@ func TestWriteBatchR2_InterruptedPublishIsRecovered(t *testing.T) {
 				t.Fatalf("RecoverBatchPublish: %v", err)
 			}
 		default:
-			if _, err := w2.Put(context.Background(), PutRequest{TenantID: "s-b", Author: "op@example.com", Body: silentBody("s-b", "critical")}); err != nil {
+			if _, err := w2.Put(context.Background(), onDisk(w2.configDir, PutRequest{TenantID: "s-b", Author: "op@example.com", Body: silentBody("s-b", "critical")})); err != nil {
 				t.Fatalf("next write: %v", err)
 			}
 		}
@@ -339,7 +339,7 @@ func TestRecoverBatchPublish_PathGoneFromHead(t *testing.T) {
 		if via == "startup" {
 			err = w2.RecoverBatchPublish()
 		} else {
-			_, err = w2.Put(context.Background(), PutRequest{TenantID: "s-b", Author: "op@example.com", Body: silentBody("s-b", "critical")})
+			_, err = w2.Put(context.Background(), onDisk(w2.configDir, PutRequest{TenantID: "s-b", Author: "op@example.com", Body: silentBody("s-b", "critical")}))
 		}
 		if err != nil {
 			t.Fatalf("%s: %v", via, err)

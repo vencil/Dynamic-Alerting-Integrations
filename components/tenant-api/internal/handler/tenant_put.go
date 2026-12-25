@@ -81,19 +81,18 @@ type PutTenantResponse struct {
 // @Success     200   {object} PutTenantResponse
 // @Failure     400   {object} ErrorResponse "Bad request. A value the body writes that is the masked-credential placeholder is code INVALID_BODY with one violations[] entry per value (#1560; send the real value; nothing written); A key no reader reads (a misspelt threshold or reserved key, the flat _routing_receiver_type — the receiver type is _routing.receiver.type) is a 400 BAD_REQUEST naming it, from the shared key verdict the route generator container returns (ADR-205 §5; a key the file already held counts too). Routing (receivers, matcher values, group_by, the domain policy) is judged by the route generator container: a refusal is a 422 GENERATOR_FINDINGS (#2903). Also 400 when the tenant id is not a DNS-1123 label: 1-63 lowercase letters, digits and -, starting and ending with a letter or digit (ADR-202; the route generator refuses a tree that declares any other id; nothing written). Also 400 when parse-tree refuses the body, the error naming its kind (#3206, ADR-203): more than one YAML document (an empty trailing --- included), a tag outside !!str !!int !!float !!bool !!null !!timestamp !!map !!seq (!!binary, !!set and local or non-specific ! tags included), a null or non-scalar key, a repeated key, a byte order mark past the start, or a syntax or decode error (nothing written). Also 400 when the body is not API-shaped (#3064): it declares a tenant besides {id}, several documents, or an anchor, alias, merge key or tagged key at the top level or directly under tenants: (nothing written). Also 400 when the current tenant file's tenants: block cannot be decoded for the end-of-life check and the caller lacks write permission on all tenants (#2405; nothing written; when the file's environment/domain labels cannot be read either, the refusal is the 403 below, ADR-305 §7)"
 // @Failure     403   {object} ErrorResponse "Forbidden: insufficient permissions. Only a platform administrator (an admin rule on all tenants, the * pattern, with no org-scope, environments or domains) may change the tenant's environment or domain label (_metadata, directly or through _profile), or replace a tenant file whose labels cannot be read (ADR-305 §7). The write scope and this label gate are judged again under the writer lock on the tree the write lands on — the serving tree in direct mode, where a write queued ahead may have changed the file; the latest base branch, which this server's local copy may lag, in PR write-back mode: a refusal there is the same 403 — in direct mode with the gate's own text and no other field, in PR write-back mode with tenant_id — and nothing is written (no PR/MR or branch is left). A non-administrator's whole-file write over a tenant file whose labels cannot be read is refused here too. Code FORBIDDEN for the caller's permission; in PR write-back mode, code FORGE_FORBIDDEN (#3202) when the forge refuses tenant-api's own configured token the write scope to open the PR/MR — an operator must fix the token"
-// @Failure     409   {object} ErrorResponse "Conflict: code TENANT_GIT_MANAGED (#3064) when the tenant is git-managed — its conf.d file (on the latest base branch in PR write-back mode) is not API-shaped; tenant_id and git_managed_reason (not_tenant_document, several_documents, yaml_indirection, tenant_count, id_mismatch) in the envelope, naming no other tenant; judged before the base hash; nothing written. Or base hash mismatch (current_source_hash only when the current file is API-shaped: the hash GET /tenants/{id} shows), pending PR, ambiguous tenant file, the tenant is also declared by another conf.d file (code TENANT_DECLARED_ELSEWHERE, a fixed text; nothing written), the tenant's conf.d file is not a regular file (code TENANT_CONFIG_NOT_LOADABLE, config_error not_regular_file; nothing written), or code TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory in its path) other than the file this write replaces (#2939, ADR-203 §4: the tree after the write is judged; repair it in git; nothing written; unreadable_count always, the entries' names and reasons in the text and in unreadable only for a caller with write permission on all tenants). The tenant's own file being unreadable in any other way (a failed read, a FIFO) is TENANT_CONFIG_NOT_LOADABLE (config_error unreadable or not_regular_file) for every caller: it is never replaced. A tenant file that is itself an unresolvable symlink (dangling, looping, or with a non-directory in its path) does not count: the write replaces it; or code TENANT_FILE_DIRTY (#1535, direct mode) when the tenant's conf.d file, or an entry at the conf.d root whose name starts with _ (#3685: the root platform files the write's key checks read), in tenant-api's copy differs from the commit the write lands on (modified, staged, deleted, untracked or marked skip-worktree / assume-unchanged outside tenant-api, or a link or the target on a symlinked tenant file's way inside the repository changed; a target outside the repository, in a nested repository or a submodule is not judged): fixed text, no path; nothing written; commit or discard the change in the repository, then retry"
+// @Failure     409   {object} ErrorResponse "Conflict: code TENANT_GIT_MANAGED (#3064) when the tenant is git-managed — its conf.d file (on the latest base branch in PR write-back mode) is not API-shaped; tenant_id and git_managed_reason (not_tenant_document, several_documents, yaml_indirection, tenant_count, id_mismatch) in the envelope, naming no other tenant; judged before the base hash; nothing written. Or X-DA-Base-Hash does not match the file, or was not sent and a file exists (code CONFLICT; judged on the latest base branch in PR write-back mode; current_source_hash only when the current file is API-shaped: the hash GET /tenants/{id} shows), pending PR, ambiguous tenant file, the tenant is also declared by another conf.d file (code TENANT_DECLARED_ELSEWHERE, a fixed text; nothing written), the tenant's conf.d file is not a regular file (code TENANT_CONFIG_NOT_LOADABLE, config_error not_regular_file; nothing written), or code TENANT_TREE_UNREADABLE when conf.d holds an unresolvable symlink (dangling, looping, or with a non-directory in its path) other than the file this write replaces (#2939, ADR-203 §4: the tree after the write is judged; repair it in git; nothing written; unreadable_count always, the entries' names and reasons in the text and in unreadable only for a caller with write permission on all tenants). The tenant's own file being unreadable in any other way (a failed read, a FIFO) is TENANT_CONFIG_NOT_LOADABLE (config_error unreadable or not_regular_file) for every caller: it is never replaced. A tenant file that is itself an unresolvable symlink (dangling, looping, or with a non-directory in its path) does not count: the write replaces it; or code TENANT_FILE_DIRTY (#1535, direct mode) when the tenant's conf.d file, or an entry at the conf.d root whose name starts with _ (#3685: the root platform files the write's key checks read), in tenant-api's copy differs from the commit the write lands on (modified, staged, deleted, untracked or marked skip-worktree / assume-unchanged outside tenant-api, or a link or the target on a symlinked tenant file's way inside the repository changed; a target outside the repository, in a nested repository or a submodule is not judged): fixed text, no path; nothing written; commit or discard the change in the repository, then retry"
 // @Failure     413   {object} ErrorResponse "Payload too large: the body is over TA_MAX_BODY_BYTES (code PAYLOAD_TOO_LARGE; nothing written). The body is refused whole, never written truncated (#2778)"
 // @Failure     422   {object} ErrorResponse "Refused by the route generator container (#2903, ADR-203 §4): code GENERATOR_FINDINGS — the conf.d tree with this write applied does not pass `generate-routes --validate --strict`; findings[] lists the generator's findings, the ones naming this write's file or tenant first (related: true), pre_existing set when findings_compared_with_base is true (the tree before the write was judged too); a finding unrelated to this write is shown only to a caller with write permission on all tenants (others get unrelated_findings_withheld). Or code GENERATOR_REJECTED with reason key_verdict_memory / key_verdict_error / key_verdict_platform_file (the shared key verdict did not complete, ADR-205 §5) / memory / incomplete / too_large (the files the write produces are too large to judge in one request) / invalid_request: the generator gave no verdict; or normalized: git attributes (.gitattributes eol, text or a filter) would commit other bytes than the ones the generator judged. Nothing written"
 // @Failure     429   {object} ErrorResponse "Too many requests: code GENERATOR_BUSY (#2903, #3202) — the route generator container gave no verdict this time, retry (Retry-After): reason busy, deadline, git_read, mismatch (what it judged is still not what would be written after one re-judgement) or no_time (too little of the request's time left to judge); or key_verdict_no_time / key_verdict_deadline: the generator passed the write but its shared key verdict ran out of time (ADR-205 §5). Nothing written. Also code RATE_LIMITED (per-caller rate limit)"
 // @Failure     500   {object} ErrorResponse "Internal error: code INTERNAL_ERROR, among others when the commit or the file write fails (#1535: a fault of the server, not of the body; the detail is in the server log under request_id); or code TENANT_STORE_FAULT (#2939): tenant-api's own copy of conf.d holds an entry the server cannot read and git cannot hold — a FIFO, socket or device named like a config file, a file whose read fails, a sub-directory that cannot be listed, a failed stat that is not an unresolvable link — other than the written tenant file; it is fixed on the server or its volume (or by resetting the copy from git), not by a write; wins over TENANT_TREE_UNREADABLE; nothing written; entry names disclosed as for TENANT_TREE_UNREADABLE"
-// @Failure     501   {object} ErrorResponse
 // @Failure     503   {object} ErrorResponse "Service unavailable: the write plane is busy (WRITE_OVERLOADED), the forge is degraded (FORGE_UNAVAILABLE) or the config worktree is not on the base branch (TREE_NOT_ON_BASE). Also, for every write that changes a conf.d file (#2903, ADR-203 §5): code VALIDATOR_UNAVAILABLE when the route generator container cannot judge (reason unreachable, bad_response, tool_fault, generator_too_old, internal_error), or POLICY_UNAVAILABLE when its deployment policy file is unusable (reason policy_unusable, or policy_unreadable for tenant-api's own copy); Retry-After; nothing written. In PR/MR write-back mode, code GIT_PUSH_FAILED (#1724) when pushing the feature branch to the config repository failed, a timeout included: no PR/MR opened, Retry-After (the branch may be left on origin without a PR/MR). Also code UPSTREAM_ERROR (#1535, #3173) when the write was stopped before anything of it was committed: the request was cancelled or reached its deadline, or a git command hit its own deadline (TENANT_API_GIT_TIMEOUT) and the server read the branch back unmoved; nothing written, safe to retry. And code WRITE_OUTCOME_UNKNOWN (#3202) when updating the branch failed and the server could not read the branch back: unlike the cases above it may already be committed, so refresh to see whether it was before retrying"
 // @Router      /api/v1/tenants/{id} [put]
 func PutTenant(d *Deps) *BodyRoute {
 	return RawBody("application/yaml", d.WriteBodyCap(), func(rw http.ResponseWriter, r *http.Request, raw []byte) {
 		// #3062: the refusal sequence PUT shares with /diff and /validate
 		// (tenant_put_plan.go): the request read once (the X-DA-Base-Hash
-		// precondition, opt-in, and the body), the gates, the declared
+		// precondition and the body), the gates, the declared
 		// tenants, the placeholder. The rest runs in the Writer, on the file
 		// it replaces.
 		plan, ok := planPut(rw, rw, r, d, endpointPut, raw)
@@ -106,7 +105,6 @@ func PutTenant(d *Deps) *BodyRoute {
 
 		// PR-based write-back mode (ADR-301) — supports GitHub + GitLab
 		if d.prWritePath() {
-			// A base hash was refused in planPut (501).
 			putTenantPRMode(d, rw, r, plan, email)
 			return
 		}
@@ -139,7 +137,7 @@ func PutTenant(d *Deps) *BodyRoute {
 			TenantID: tenantID,
 			Warnings: notices,
 		})
-	}).WithBaseHash(Optional, "Optimistic concurrency: the source_hash GET /tenants/{id} returned for the file this body was derived from. 409 if the file changed since. 16 lowercase hex chars; a malformed value is a 400, never ignored. Direct write-back mode only (501 in PR mode).")
+	}).WithBaseHash(Optional, "Required when the tenant already has a file; leave it out for a new tenant. Optimistic concurrency: the source_hash GET /tenants/{id} returned for the file this body was derived from. 409 CONFLICT if the file changed since, or exists and none was sent: GET it again, redo the change on it, send the new hash. In PR write-back mode it is compared with the file on the latest base branch. 16 lowercase hex chars; a malformed value is a 400, never ignored.")
 }
 
 // putTenantPRMode handles a single-tenant PUT in PR write-back mode (ADR-301):
@@ -192,7 +190,7 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 	// refused by the local check: it can only refuse early. A tenant
 	// git-managed on the base is refused before this check runs (#3064).
 	check := prTreeJudge(d, rbac.RequestPrincipal(r)).putTreeCheck(tenantID, yamlContent, gatePre, gatePost)
-	result, err := d.Writer.PutPR(r.Context(), gitops.PutRequest{TenantID: tenantID, Author: email, Body: yamlContent, Check: check})
+	result, err := d.Writer.PutPR(r.Context(), gitops.PutRequest{TenantID: tenantID, Author: email, Body: yamlContent, BaseHash: plan.baseHash, Check: check})
 	if err != nil {
 		if writePRPutError(rw, r, d, tenantID, err) {
 			return
@@ -266,10 +264,12 @@ func writePRPutError(rw http.ResponseWriter, r *http.Request, d *Deps, tenantID 
 		return false
 	}
 	writeErr(rw, r, d, err, errCtx{
-		accept:   kindsWriteFlow.union(kindsOutcome).with(errkind.GitPushFailed, errkind.Validation),
+		accept:   kindsWriteFlow.union(kindsOutcome).with(errkind.GitPushFailed, errkind.Validation, errkind.PreconditionFailed),
 		fallback: fallbackInternal,
 		prefix:   "PR write failed: ",
 		tenantID: tenantID,
+
+		preconditionMessage: true,
 	})
 	return true
 }
@@ -285,6 +285,19 @@ func writePRPutError(rw http.ResponseWriter, r *http.Request, d *Deps, tenantID 
 // If-Match would imply the rest of HTTP conditional requests (ETag on GET,
 // If-None-Match, 304, weak validators), none of which this API provides.
 const BaseHashHeader = "X-DA-Base-Hash"
+
+// msgBaseHashMissing is the same for a write that sent no X-DA-Base-Hash
+// where a file exists.
+const msgBaseHashMissing = "the tenant already has a configuration file; GET the tenant, then send its source_hash as " + BaseHashHeader
+
+// preconditionAdvice is the one of the two err, an ErrPrecondition, asks for.
+func preconditionAdvice(err error) string {
+	var pre *gitops.PreconditionError
+	if errors.As(err, &pre) && pre.NoHashSent() {
+		return msgBaseHashMissing
+	}
+	return msgPreconditionRefresh
+}
 
 // judgeBaseHash judges X-DA-Base-Hash as the route declares it: refused when
 // NotAccepted, required when Required, and its shape when sent (readBaseHash).
@@ -302,13 +315,12 @@ func judgeBaseHash(w http.ResponseWriter, r *http.Request, p Presence) (sentBase
 	return sentBaseHash{value: v, sent: lines > 0}, ok
 }
 
-// readBaseHash is the one reading of X-DA-Base-Hash (#4800): the base hash a
-// request is asking to be gated on, or "" when it asked for no gate. It
-// writes a 400 and returns ok=false for a present-but-malformed value, and,
-// when required, for an absent one. PUT /tenants/{id}, /diff and /validate
-// take the gate as an option; custom-alerts requires it (optimistic
-// concurrency is its safe default, not opt-in — an absent hash would silently
-// disable clobber protection).
+// readBaseHash is the one reading of X-DA-Base-Hash (#4800): the hash of the
+// file a request was derived from, or "" when it sent none. It writes a 400
+// and returns ok=false for a present-but-malformed value, and, when required,
+// for an absent one: custom-alerts only edits an existing file. For PUT
+// /tenants/{id}, /diff and /validate an absent one says "a new tenant", and
+// the write is a 409 where a file exists.
 //
 // Shape is enforced rather than pattern-matched-and-shrugged-at: a typo'd or
 // truncated hash can never equal a real one, so accepting it would turn every
@@ -317,8 +329,8 @@ func judgeBaseHash(w http.ResponseWriter, r *http.Request, p Presence) (sentBase
 // 400 says exactly which of the two happened.
 func readBaseHash(rw http.ResponseWriter, r *http.Request, required bool) (string, bool) {
 	// Absent and present-but-blank are NOT the same request: only a header
-	// that is not there at all means "no gate". A blank line is a caller who
-	// asked for the gate, refused below as a malformed hash.
+	// that is not there at all means "no file read". A blank line is refused
+	// below as a malformed hash.
 	//
 	// #4768: exactly one line. Two lines are two answers to one question;
 	// Header.Get would take the first and drop the second, so [current,

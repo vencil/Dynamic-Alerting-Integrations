@@ -43,7 +43,7 @@ func TestPutPR_ServingTreeStaysOnBaseDuringTheWrite(t *testing.T) {
 		}
 	}})
 
-	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")})
+	res, err := w.PutPR(context.Background(), onRemote(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}))
 	if err != nil {
 		t.Fatalf("PutPR: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestPutPR_CancelledBeforePushPushesNothing(t *testing.T) {
 	defer cancel()
 	w.SetValidator(hookValidator{fn: func(context.Context) { cancel() }})
 
-	if _, err := w.PutPR(ctx, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); !errors.Is(err, context.Canceled) {
+	if _, err := w.PutPR(ctx, onRemote(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")})); !errors.Is(err, context.Canceled) {
 		t.Fatalf("PutPR = %v, want context.Canceled", err)
 	}
 	if got := gitOut(t, dir, "ls-remote", "origin", "refs/heads/tenant-api/*"); got != "" {
@@ -139,7 +139,7 @@ func TestLeavePRBranch_AtStartupReturnsToBase(t *testing.T) {
 	if got := gitOut(t, dir, "symbolic-ref", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q, want main", got)
 	}
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")})); err != nil {
 		t.Fatalf("first direct write after startup: %v", err)
 	}
 }
@@ -161,13 +161,13 @@ func TestLeavePRBranch_FailedAtStartupLeavesItToTheFirstWrite(t *testing.T) {
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); !errors.Is(err, ErrTreeNotOnBase) {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")})); !errors.Is(err, ErrTreeNotOnBase) {
 		t.Fatalf("first direct write = %v, want ErrTreeNotOnBase (tree back on base, retry)", err)
 	}
 	if got := gitOut(t, dir, "symbolic-ref", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q, want main", got)
 	}
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")})); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
 }

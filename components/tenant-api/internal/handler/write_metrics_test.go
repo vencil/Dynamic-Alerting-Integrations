@@ -65,7 +65,7 @@ func wmPut(d *Deps, body, baseHash string) *httptest.ResponseRecorder {
 	if baseHash != "" {
 		req.Header.Set(BaseHashHeader, baseHash)
 	}
-	return wmServe(d, PutTenant(d).ServeHTTP, req)
+	return wmServe(d, afterGET(PutTenant, d).ServeHTTP, req)
 }
 
 func wmBatch(d *Deps, query string) *httptest.ResponseRecorder {

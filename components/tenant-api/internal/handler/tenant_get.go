@@ -47,9 +47,10 @@ type TenantDetail struct {
 	Warnings []string `json:"validation_warnings,omitempty"`
 	Notices  []string `json:"validation_notices,omitempty"`
 	// SourceHash is SHA-256[:16] of the raw tenant file. Clients send it
-	// back in the X-DA-Base-Hash header of PUT /tenants/{id} (optional) and
-	// PUT .../custom-alerts (required) for optimistic concurrency (ADR-105
-	// §3, #4800): the write 409s if the file changed underneath them.
+	// back in the X-DA-Base-Hash header of PUT /tenants/{id} and PUT
+	// .../custom-alerts for optimistic concurrency (ADR-105 §3, #4800):
+	// a write over an existing file needs it, and 409s if the file changed
+	// underneath them.
 	SourceHash string `json:"source_hash"`
 	// CustomAlerts is the tenant's `_custom_alerts` recipes as structured
 	// JSON (ADR-105 §3). The portal recipe modal reads this directly so

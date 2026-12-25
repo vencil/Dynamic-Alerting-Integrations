@@ -273,10 +273,10 @@ func renderKind(k errkind.Kind, r *http.Request, d *Deps, err error, ec errCtx) 
 			extra["current_source_hash"] = pre.Current
 		}
 		if ec.preconditionMessage {
-			extra["message"] = msgPreconditionRefresh
+			extra["message"] = preconditionAdvice(err)
 			return gitops.ErrPrecondition.Error(), extra
 		}
-		return msgPreconditionRefresh, extra
+		return preconditionAdvice(err), extra
 	case errkind.Conflict:
 		if ec.batch {
 			return msgBatchConflict, map[string]any{"committed": false}

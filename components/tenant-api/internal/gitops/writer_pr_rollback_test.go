@@ -285,7 +285,7 @@ func TestPutPR_NoOpBodyReturnsNoChanges(t *testing.T) {
 	gitRun(t, repo, "add", ".")
 	gitRun(t, repo, "commit", "-m", "base content")
 
-	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: deprecatedBody})
+	res, err := w.PutPR(context.Background(), onRemote(w.configDir, PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: deprecatedBody}))
 	if !errors.Is(err, ErrNoChanges) {
 		t.Fatalf("err = %v, want ErrNoChanges for a body matching the base", err)
 	}

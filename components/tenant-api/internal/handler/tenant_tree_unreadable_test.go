@@ -104,7 +104,7 @@ func (f *treeFixture) commit(t *testing.T) {
 }
 
 func (f *treeFixture) put(t *testing.T, group, tenantID string) *httptest.ResponseRecorder {
-	return f.do(t, PutTenant(f.d).ServeHTTP, rbac.PermWrite, group, "PUT", "/api/v1/tenants/"+tenantID, tenantID,
+	return f.do(t, afterGET(PutTenant, f.d).ServeHTTP, rbac.PermWrite, group, "PUT", "/api/v1/tenants/"+tenantID, tenantID,
 		"tenants:\n  "+tenantID+":\n    _silent_mode: \"critical\"\n")
 }
 

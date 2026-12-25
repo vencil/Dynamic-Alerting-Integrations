@@ -120,12 +120,15 @@ H=''   # 身分由開發旁路注入;production 經 oauth2-proxy 登入
 curl -s $H localhost:8080/api/v1/tenants
 curl -s $H localhost:8080/api/v1/tenants/db-a/effective
 
+# PUT 整檔取代：先讀，記下讀到的那份檔的雜湊；別人在這之間改過時寫入回 409
+HASH=$(curl -s $H localhost:8080/api/v1/tenants/db-a | jq -r .source_hash)
+
 # 寫前先 dry-run 驗證（不寫入；格式錯誤回 400）
-curl -s $H -X POST localhost:8080/api/v1/tenants/db-a/validate \
+curl -s $H -X POST localhost:8080/api/v1/tenants/db-a/validate -H "X-DA-Base-Hash: $HASH" \
   --data-binary $'tenants:\n  db-a:\n    mysql_connection_usage_percent: "90"\n'
 
-# 寫入（direct 模式 → 直接 git commit 進 conf.d）
-curl -s $H -X PUT localhost:8080/api/v1/tenants/db-a \
+# 寫入（direct 模式 → 直接 git commit 進 conf.d）；新增租戶時不帶 X-DA-Base-Hash
+curl -s $H -X PUT localhost:8080/api/v1/tenants/db-a -H "X-DA-Base-Hash: $HASH" \
   --data-binary $'tenants:\n  db-a:\n    mysql_connection_usage_percent: "90"\n'
 ```
 

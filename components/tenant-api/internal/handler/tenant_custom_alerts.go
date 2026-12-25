@@ -222,7 +222,7 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// can only catch a base that was already stale when the request
 		// arrived. It exists to reject those before they consume a write
 		// admission slot; the authoritative comparison happens inside the lock
-		// in Writer.Put below (BaseHash, RequireBase), which is what closes
+		// in Writer.Put below (BaseHash), which is what closes
 		// the read→write window this comment previously recorded as a
 		// remaining TOCTOU (F4).
 		//
@@ -333,7 +333,7 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		w = attempt
 		notices, err := d.Writer.Put(r.Context(), gitops.PutRequest{
 			TenantID: tenantID, Author: email, Body: merged,
-			BaseHash: baseHash, RequireBase: true,
+			BaseHash: baseHash,
 		})
 		if err != nil {
 			if writeCustomAlertsWriteError(w, r, d, tenantID, err) {

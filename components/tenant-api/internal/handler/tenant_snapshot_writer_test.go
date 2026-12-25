@@ -27,6 +27,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 const (
@@ -92,7 +93,7 @@ func TestWireTenantSnapshots_WriteInvalidates(t *testing.T) {
 	if got := derivedByID(t, getList(t, d))[snapTenant]; len(got.SilentTargets) != 0 {
 		t.Fatalf("seed tenant already silenced: %+v", got)
 	}
-	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML, BaseHash: cfg.ComputeSourceHash([]byte(snapPlainYAML))}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	got := derivedByID(t, getList(t, d))
@@ -120,7 +121,7 @@ func TestWireTenantSnapshots_FailedCommitStillInvalidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Empty author identity: the file is written, then commit-tree refuses.
-	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "", Body: snapSilentYAML}); err == nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "", Body: snapSilentYAML, BaseHash: cfg.ComputeSourceHash([]byte(snapPlainYAML))}); err == nil {
 		t.Fatal("expected the commit to fail with an empty author")
 	}
 	disk := derivedNow(t, work)
@@ -144,7 +145,7 @@ func startHeldPR(t *testing.T, w *gitops.Writer, bare, hookBody string) <-chan e
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := w.PutPR(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML})
+		_, err := w.PutPR(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML, BaseHash: cfg.ComputeSourceHash([]byte(snapPlainYAML))})
 		done <- err
 	}()
 	deadline := time.Now().Add(20 * time.Second)
@@ -405,7 +406,7 @@ func TestTenantSnapshots_ReadAfterWriteWaitsForAnotherReadersReload(t *testing.T
 	w := gitopstest.NewWriter(work, work)
 	cache := WireTenantSnapshots(w, work, false)
 	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
-	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML, BaseHash: cfg.ComputeSourceHash([]byte(snapPlainYAML))}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	loaded, release := holdNextLoad(cache)
@@ -534,7 +535,7 @@ func TestTenantSnapshots_StaleSnapshotIsNotKnownWhileAWriteRuns(t *testing.T) {
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
 	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, false)}
-	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML, BaseHash: cfg.ComputeSourceHash([]byte(snapPlainYAML))}); err != nil {
 		t.Fatalf("write A: %v", err)
 	}
 	started, release := holdWrite(t, w)
@@ -566,7 +567,7 @@ func TestTenantSnapshots_WaitTimeoutOnAStaleSnapshotIsUnknown(t *testing.T) {
 	cache := WireTenantSnapshots(w, work, false)
 	cache.loadDeadline = 10 * reloadWaitBound
 	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
-	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML, BaseHash: cfg.ComputeSourceHash([]byte(snapPlainYAML))}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	loaded, release := holdNextLoad(cache)

@@ -5,7 +5,7 @@ package handler
 // checks pass; the file changes before the Writer takes its lock. If it is
 // now shared (git-managed), the Writer refuses it under the lock — 409
 // TENANT_GIT_MANAGED, no hash of the shared file; if it is still the tenant's
-// own, Put (RequireBase) answers PreconditionError with the NEW file's hash.
+// own, Put answers PreconditionError with the NEW file's hash.
 //
 // The window is held open without a sleep: a write to another tenant holds
 // the single writer token, parked inside its validator (SetValidator, the

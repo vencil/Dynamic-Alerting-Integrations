@@ -252,7 +252,7 @@ func TestPutTenant_DirectMode(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, rb, rbac.PermWrite, PathID).ServeHTTP(w, req)
+	wrapWithRBACMiddleware(afterGET(PutTenant, d).ServeHTTP, rb, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())

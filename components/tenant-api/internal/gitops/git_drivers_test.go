@@ -240,7 +240,7 @@ func TestWrites_RefusedWhenDriverAddedAfterStartup(t *testing.T) {
 			return err
 		},
 		"PreviewPut": func(t *testing.T, w *Writer) error {
-			_, _, err := w.PreviewPut(context.Background(), "t1", silentBody("t1", "critical"), "", nil)
+			_, _, err := w.PreviewPut(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Body: silentBody("t1", "critical")}), false)
 			return err
 		},
 		"TreeOnBase": func(t *testing.T, w *Writer) error { return w.TreeOnBase() },
@@ -304,10 +304,10 @@ func TestGitCommands_RunNoFSMonitor(t *testing.T) {
 	}
 
 	w := newTestWriter(repo, repo)
-	if _, _, err := w.PreviewPut(context.Background(), "t1", silentBody("t1", "critical"), "", nil); err != nil {
+	if _, _, err := w.PreviewPut(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Body: silentBody("t1", "critical")}), false); err != nil {
 		t.Fatalf("PreviewPut: %v", err)
 	}
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")})); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	if _, err := w.WriteBatch(context.Background(), []BatchOp{setOp("t1", silentBody("t1", "warning"))}, "op@example.com"); err != nil {
@@ -359,7 +359,7 @@ func TestDiffPreview_RunsNoExternalDiff(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			res, errs, err := w.PreviewPut(context.Background(), "t1", silentBody("t1", "critical"), "", nil)
+			res, errs, err := w.PreviewPut(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "t1", Body: silentBody("t1", "critical")}), false)
 			if err != nil || len(errs) > 0 {
 				t.Fatalf("PreviewPut: %v %v", err, errs)
 			}

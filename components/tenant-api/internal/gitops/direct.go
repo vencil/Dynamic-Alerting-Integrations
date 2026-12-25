@@ -14,38 +14,31 @@ import (
 // PutRequest is one whole-file write of a tenant's config: Body replaces the
 // tenant's file, whatever its spelling on disk (Put, PutPR).
 //
-// BaseHash, when not "", is the optimistic-concurrency precondition (direct
-// mode only): the tenant file must still hash to it at the moment of the
-// write, or nothing is written and *PreconditionError (errors.Is
-// ErrPrecondition) is returned. It is compared against cfg.ComputeSourceHash
-// of the raw on-disk bytes, i.e. exactly the `source_hash` GET /tenants/{id}
-// reports. The check runs INSIDE the writer lock, on the file resolved there
-// and before the body is validated and committed, so it is the authoritative
-// one: a caller that also compares hashes in its handler is doing a cheap
-// early rejection, not concurrency control — that comparison reads the file
-// outside the lock, leaving a window in which another write can land between
-// the read and the commit.
-//
-// RequireBase makes the precondition mandatory: an empty BaseHash is then
-// refused with *PreconditionError rather than treated as "no precondition".
-// A caller whose write is only correct on the bytes it read (the
-// custom-alerts merge) sets it, so that a hash variable that happens to be
-// empty cannot degrade into an unconditional overwrite.
+// BaseHash is the optimistic-concurrency precondition, in both write modes:
+// the hash of the file Body was derived from. The tenant's file, on the tree
+// the write lands on, must still hash to it, or nothing is written and
+// *PreconditionError (errors.Is ErrPrecondition) is returned. "" says the
+// caller saw no file: right for a new tenant, a *PreconditionError where a
+// file exists, so no write replaces content its caller did not read. The
+// hash is cfg.ComputeSourceHash of the raw bytes, i.e. exactly the
+// `source_hash` GET /tenants/{id} reports. The check runs INSIDE the writer
+// lock, on the file resolved there and before the body is validated and
+// committed, so it is the authoritative one: a caller that also compares
+// hashes in its handler is doing a cheap early rejection, not concurrency
+// control — that comparison reads the file outside the lock, leaving a window
+// in which another write can land between the read and the commit.
 //
 // Check, when not nil, is the caller's TreeCheck, run under the writer lock
 // after the tenant's file is resolved — and after the precondition — before
 // the body is validated and written (ADR-305 §7: PUT's scope and label
 // verdict; its gates outside the lock read a tree an earlier queued write may
 // still change).
-//
-// The zero BaseHash, RequireBase and Check is an unconditional write.
 type PutRequest struct {
-	TenantID    string
-	Author      string // the commit's author email
-	Body        string // the tenant file's full new content (YAML)
-	BaseHash    string
-	RequireBase bool
-	Check       TreeCheck
+	TenantID string
+	Author   string // the commit's author email
+	Body     string // the tenant file's full new content (YAML)
+	BaseHash string
+	Check    TreeCheck
 }
 
 // Put validates, persists, and commits a tenant's config YAML (direct mode).
@@ -57,7 +50,7 @@ type PutRequest struct {
 //     sample HEAD as the judged base, before any read of the tenant file
 //     (sampleJudgedBase, #1535 item 6)
 //  3. Resolve the tenant's file, under the lock (#1673 / #2078)
-//  4. req.BaseHash precondition on that file, then req.Check
+//  4. req.Check on the tree, then the req.BaseHash precondition on that file
 //  5. validate, under the lock — the authoritative verdict and the
 //     notices returned (#1681); then the generator's verdict on the judged
 //     base (validateTenantFile, #2903 — required, #1535)
@@ -71,47 +64,42 @@ type PutRequest struct {
 // nil — handlers surface them in the 200 response so the author sees the
 // migration signal on the very write that succeeded with an old spelling.
 func (w *Writer) Put(ctx context.Context, req PutRequest) (notices []string, err error) {
-	if req.RequireBase && req.BaseHash == "" {
-		return nil, &PreconditionError{TenantID: req.TenantID, Expected: "", Current: ""}
-	}
 	return w.write(ctx, req.TenantID, req.Author, req.Body, req.BaseHash, req.Check)
 }
 
-// afterResolveStep is resolvePut's step 3 for a write and for its preview
-// (PreviewPut): one copy, so the preview of a request judges what the write
-// would. First the optimistic-concurrency precondition — a caller whose base
-// is stale hears ErrPrecondition (refresh and retry), not a validation verdict
-// about a file it has not seen; it runs after the git-managed refusal (#3064,
-// see resolvePut) — then check, the caller's TreeCheck on the serving tree.
-// An empty baseHash asks for no precondition; nil for both is nil.
-func (w *Writer) afterResolveStep(tenantID, baseHash string, check TreeCheck) func(existing []byte, exists bool) error {
-	if baseHash == "" && check == nil {
-		return nil
-	}
+// afterResolveStep is resolvePut's step 3 for the write of either mode and for
+// its preview (PreviewPut): one copy, so all of them judge a request alike.
+// First check, the caller's TreeCheck, on the tree at configDir; then the
+// optimistic-concurrency precondition. In that order because the answer to a
+// stale base carries the file's hash now, which a caller who may not write the
+// tenant on this tree must not learn (#1560: it confirms a guess of the
+// credentials GET masks). The precondition comes before validation: a caller
+// whose base is stale hears ErrPrecondition (refresh and retry), not a verdict
+// about a file it has not seen. No file and no hash is a match: a new tenant.
+func afterResolveStep(configDir, tenantID, baseHash string, check TreeCheck) func(existing []byte, exists bool) error {
 	return func(existing []byte, exists bool) error {
-		if baseHash != "" {
-			// The bytes resolvePut read, the same bytes the rest of the
-			// write or preview judges: a second read could see another file.
-			// No file yet leaves current empty → mismatch.
-			var current string
-			if exists {
-				current = cfg.ComputeSourceHash(existing)
-			}
-			if current != baseHash {
-				return &PreconditionError{TenantID: tenantID, Expected: baseHash, Current: current}
-			}
+		// The bytes resolvePut read, the same bytes the rest of the
+		// write or preview judges: a second read could see another file.
+		var current string
+		if exists {
+			current = cfg.ComputeSourceHash(existing)
 		}
 		if check != nil {
-			return check(w.configDir)
+			if err := check(configDir); err != nil {
+				return err
+			}
+		}
+		if current != baseHash {
+			return &PreconditionError{TenantID: tenantID, Expected: baseHash, Current: current}
 		}
 		return nil
 	}
 }
 
-// write is Put's body. baseHash is empty for an unconditional write; check,
-// when not nil, is the caller's TreeCheck on the serving tree. The body replaces the tenant's file whole: the
-// file is the tenant's alone (#3064; a git-managed one is refused in
-// resolvePut).
+// write is Put's body. baseHash is PutRequest.BaseHash; check, when not nil, is
+// the caller's TreeCheck on the serving tree. The body replaces the tenant's
+// file whole: the file is the tenant's alone (#3064; a git-managed one is
+// refused in resolvePut).
 func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, baseHash string, check TreeCheck) (notices []string, err error) {
 	// Step 0: reserved-id backstop (defense-in-depth; see guardTenantID).
 	if err := guardTenantID(tenantID); err != nil {
@@ -173,7 +161,7 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	//
 	// The caller's step on the resolved file: the X-DA-Base-Hash
 	// precondition, then check (afterResolveStep, shared with PreviewPut).
-	afterResolve := w.afterResolveStep(tenantID, baseHash, check)
+	afterResolve := afterResolveStep(w.configDir, tenantID, baseHash, check)
 	// #1535 item 6: checkTenantFileClean runs on the resolved file before
 	// resolvePut reads it — the git-managed verdict, the precondition and
 	// validateReplacing's baseline are all taken on that file.

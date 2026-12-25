@@ -88,8 +88,8 @@ func TestReadScan_StuckReadWalkDoesNotFailWrites(t *testing.T) {
 	// race it. The held walk's goroutine never reads this field.
 	w.treeScanTimeout = time.Minute
 
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: "rs-w", Author: "op@example.com",
-		Body: "tenants:\n  rs-w:\n    _silent_mode: \"critical\"\n"}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "rs-w", Author: "op@example.com",
+		Body: "tenants:\n  rs-w:\n    _silent_mode: \"critical\"\n"})); err != nil {
 		t.Fatalf("write while a read walk is stuck: %v", err)
 	}
 	if n := walks.Load(); n != 2 {
@@ -200,8 +200,8 @@ func TestReadScan_WriteDoesNotJoinReadWalk(t *testing.T) {
 
 	writeDone := make(chan error, 1)
 	go func() {
-		_, err := w.Put(context.Background(), PutRequest{TenantID: "rs-j", Author: "op@example.com",
-			Body: "tenants:\n  rs-j:\n    _silent_mode: \"critical\"\n"})
+		_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "rs-j", Author: "op@example.com",
+			Body: "tenants:\n  rs-j:\n    _silent_mode: \"critical\"\n"}))
 		writeDone <- err
 	}()
 	select {

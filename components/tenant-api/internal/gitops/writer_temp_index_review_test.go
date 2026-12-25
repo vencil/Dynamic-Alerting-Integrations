@@ -73,7 +73,7 @@ func TestDirectWrite_SubdirGitDirKeepsTheRealIndexExact(t *testing.T) {
 			}
 		}
 		before := realIndex(t, top)
-		_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
+		_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}))
 		_ = os.Remove(lock)
 		if fail != (err != nil) {
 			t.Fatalf("fail=%v: err = %v", fail, err)
@@ -170,7 +170,7 @@ func TestDirectWrite_CASFailureLeavesAnEntryChangedFromOutside(t *testing.T) {
 			w := newTestWriter(dir, dir)
 			w.hooks.beforeCASAdvance = func() { tc.window(t, dir) }
 			t.Cleanup(func() { _ = os.Remove(filepath.Join(dir, ".git", "refs", "heads", "main.lock")) })
-			_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
+			_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}))
 			if err == nil || (tc.wantErr != nil && !errors.Is(err, tc.wantErr)) {
 				t.Fatalf("err = %v, want a failed CAS (%v)", err, tc.wantErr)
 			}

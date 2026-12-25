@@ -115,7 +115,7 @@ func TestGitTimeoutAtRefUpdate_Outcomes(t *testing.T) {
 				_, err := outcomeBatch(w, newBody)
 				return err
 			}
-			_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: newBody})
+			_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: newBody}))
 			return err
 		}
 		kind := "single"
@@ -492,7 +492,7 @@ func TestGitCommitOnto_RefFailsAndHeadUnreadable(t *testing.T) {
 			base := gitRevParse(t, dir, "HEAD")
 			oldBody := winBody(winTenant, "60", "")
 			body := winBody(winTenant, "90", "")
-			_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})
+			_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}))
 			head := gitRevParse(t, dir, "HEAD")
 			if (head != base) != tc.ranFirst {
 				t.Fatalf("HEAD moved = %v, want %v: the fault did not fire as meant", head != base, tc.ranFirst)
@@ -530,7 +530,7 @@ func TestGitCommitOnto_RefFailsAndHeadUnreadable(t *testing.T) {
 			// While HEAD stays unreadable, recovery cannot decide: the
 			// marker stays and every write is refused, naming it.
 			marker, _ := w.publishMarkerPath()
-			_, err = w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "75", "")})
+			_, err = w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "75", "")}))
 			if err == nil || !strings.Contains(err.Error(), marker) || OutcomeOf(err) != WriteNotCommitted {
 				t.Fatalf("write while HEAD is unreadable: err = %v, want a refusal naming %s", err, marker)
 			}
@@ -558,7 +558,7 @@ func TestGitCommitOnto_RefFailsAndHeadUnreadable(t *testing.T) {
 
 			// The tenant is writable again: no TENANT_FILE_DIRTY.
 			next := winBody(winTenant, "75", "")
-			if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
+			if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next})); err != nil {
 				t.Fatalf("next write after recovery: %v", err)
 			}
 			if got := gitT(t, dir, "show", "HEAD:"+winTenant+".yaml"); got != next {
@@ -580,7 +580,7 @@ func TestGitCommitOnto_UnknownUnpublished_NextWriteRecovers(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	w.gitBinary = singleRefFailingGit(t, false, headAndBranch, false)
 	base := gitRevParse(t, dir, "HEAD")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}); OutcomeOf(err) != WriteUnknown {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})); OutcomeOf(err) != WriteUnknown {
 		t.Fatalf("err = %v, want an unknown outcome", err)
 	}
 	w.gitBinary = "git"
@@ -594,7 +594,7 @@ func TestGitCommitOnto_UnknownUnpublished_NextWriteRecovers(t *testing.T) {
 		t.Errorf("serving file = %q, want the old bytes", got)
 	}
 	next := winBody(winTenant, "75", "")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next})); err != nil {
 		t.Fatalf("next write: %v", err)
 	}
 	if got := gitRevParse(t, dir, "HEAD~1"); got != base {
@@ -618,7 +618,7 @@ func TestRecoverPublish_UnpublishedLeavesOperatorIndexEntry(t *testing.T) {
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	w.gitBinary = singleRefFailingGit(t, false, headAndBranch, true)
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}); OutcomeOf(err) != WriteUnknown {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})); OutcomeOf(err) != WriteUnknown {
 		t.Fatalf("err = %v, want an unknown outcome", err)
 	}
 	w.gitBinary = "git"
@@ -686,7 +686,7 @@ func TestGitCommitOnto_MarkerIsTheCommitAndItsPaths(t *testing.T) {
 		p, _ := w.publishMarkerPath()
 		raw, _ = os.ReadFile(p)
 	}
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})); err != nil {
 		t.Fatal(err)
 	}
 	if want := gitRevParse(t, dir, "HEAD") + "\n" + winTenant + ".yaml\n"; string(raw) != want {
@@ -712,7 +712,7 @@ func TestGitCommitOnto_NotPublishedHeadUnreadable_LeavesNothing(t *testing.T) {
 			w.gitBinary = singleRefFailingGit(t, ranFirst, allHEAD, false)
 			base := gitRevParse(t, dir, "HEAD")
 			body := winBody(winTenant, "90", "")
-			_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})
+			_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}))
 			if ranFirst {
 				if err != nil {
 					t.Fatalf("err = %v, want nil: the branch ref shows the commit", err)
@@ -739,7 +739,7 @@ func TestGitCommitOnto_NotPublishedHeadUnreadable_LeavesNothing(t *testing.T) {
 				t.Errorf("git status = %q, want clean", st)
 			}
 			next := winBody(winTenant, "75", "")
-			if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
+			if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next})); err != nil {
 				t.Fatalf("next write: %v", err)
 			}
 			if got := gitRevParse(t, dir, "HEAD~1"); got != base {
@@ -756,7 +756,7 @@ func TestGitCommitOnto_ConflictLeavesNoMarker(t *testing.T) {
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	w.hooks.beforeCASAdvance = func() { outsideCommit(t, dir, "landed in the window") }
-	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})
+	_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}))
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v, want ErrConflict", err)
 	}
@@ -788,7 +788,7 @@ func TestDirectWrite_ServingFileNeverHoldsUncommittedContent(t *testing.T) {
 				outsideCommit(t, dir, "landed in the window")
 			}
 		}
-		_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})
+		_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}))
 		if conflict != errors.Is(err, ErrConflict) || (!conflict && err != nil) {
 			t.Fatalf("conflict=%v: err = %v", conflict, err)
 		}
@@ -815,7 +815,7 @@ func TestDirectWrite_ServingSyncFailsAfterPublish(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	w.hooks.writeTenantFile = func(string, []byte, os.FileMode) error { return errors.New("injected") }
 	body := winBody(winTenant, "90", "")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})); err != nil {
 		t.Fatalf("err = %v, want nil: the write is published", err)
 	}
 	if got := gitT(t, dir, "show", "HEAD:"+winTenant+".yaml"); got != body {
@@ -871,7 +871,7 @@ func TestCommitFileChange_FailsBeforeCommit_LeavesNothing(t *testing.T) {
 	w.gitBinary = commitTreeFailingGit(t)
 	base := gitRevParse(t, dir, "HEAD")
 	indexBefore := gitT(t, dir, "ls-files", "-s", "--", winTenant+".yaml")
-	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})
+	_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}))
 	if err == nil || OutcomeOf(err) != WriteNotCommitted {
 		t.Fatalf("err = %v, want a not-committed error", err)
 	}
@@ -886,7 +886,7 @@ func TestCommitFileChange_FailsBeforeCommit_LeavesNothing(t *testing.T) {
 	}
 	w.gitBinary = "git"
 	next := winBody(winTenant, "75", "")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next})); err != nil {
 		t.Fatalf("next write: %v", err)
 	}
 	if got := gitRevParse(t, dir, "HEAD~1"); got != base {
@@ -954,7 +954,7 @@ func TestRecoverPublish_LegacySingleTenantMarkers(t *testing.T) {
 				t.Errorf("git status after recovery: %q", st)
 			}
 			next := winBody(winTenant, "75", "")
-			if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
+			if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next})); err != nil {
 				t.Fatalf("next write: %v", err)
 			}
 		})
@@ -968,7 +968,7 @@ func TestCommitFileChange_SuccessAndNoChangeLeaveNoMarker(t *testing.T) {
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	body := winBody(winTenant, "90", "")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	if markerExists(t, w) {
@@ -1038,7 +1038,7 @@ func TestGitCommitOnto_NotPublishedIndexNotPutBack_MarkerKept(t *testing.T) {
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	w.gitBinary = singleRefFailingGit(t, false, revParseHEAD, true)
-	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})
+	_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}))
 	if err == nil || OutcomeOf(err) != WriteNotCommitted {
 		t.Fatalf("err = %v, want a not-committed error", err)
 	}
@@ -1053,7 +1053,7 @@ func TestGitCommitOnto_NotPublishedIndexNotPutBack_MarkerKept(t *testing.T) {
 	}
 	w.gitBinary = "git"
 	next := winBody(winTenant, "75", "")
-	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next})); err != nil {
 		t.Fatalf("next write: %v", err)
 	}
 	if markerExists(t, w) {
@@ -1158,7 +1158,7 @@ func TestGitCommitOnto_OutsideCommitOfTheWrittenBlobAlignsTheServingFile(t *test
 					winOutsideEdit(t, dir, winTenant, operator)
 				}
 			}
-			_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})
+			_, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}))
 			if !errors.Is(err, ErrConflict) {
 				t.Fatalf("err = %v, want ErrConflict", err)
 			}
@@ -1183,7 +1183,7 @@ func TestGitCommitOnto_OutsideCommitOfTheWrittenBlobAlignsTheServingFile(t *test
 			}
 			w.hooks.beforeCASAdvance = nil
 			next := winBody(winTenant, "75", "")
-			if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
+			if _, err := w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next})); err != nil {
 				t.Fatalf("next write: %v (want committed, not TENANT_FILE_DIRTY)", err)
 			}
 			if got := winServing(t, dir, winTenant); got != next {

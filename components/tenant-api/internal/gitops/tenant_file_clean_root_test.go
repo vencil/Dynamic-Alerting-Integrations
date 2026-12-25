@@ -87,7 +87,7 @@ func TestDirty_OtherFilesDoNotRefuse(t *testing.T) {
 	}
 	rootWrite(t, dir, "team/_defaults.yaml", "defaults:\n  container_cpu: 70\n")
 	winOutsideEdit(t, dir, winOther, winBody(winOther, "61", ""))
-	if _, err := newTestWriter(dir, dir).Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}); err != nil {
+	if _, err := newTestWriter(dir, dir).Put(context.Background(), onDisk(dir, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})); err != nil {
 		t.Fatalf("write refused: %v", err)
 	}
 }
@@ -151,7 +151,7 @@ func TestDirty_RootPlatformFileInASubdirectoryConfD(t *testing.T) {
 			repo, conf := seed(t)
 			dirty(t, repo, conf)
 			head := gitRevParse(t, repo, "HEAD")
-			_, err := newTestWriter(conf, repo).Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})
+			_, err := newTestWriter(conf, repo).Put(context.Background(), onDisk(conf, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}))
 			if !errors.Is(err, ErrTenantFileDirty) || gitRevParse(t, repo, "HEAD") != head {
 				t.Fatalf("err = %v, want ErrTenantFileDirty and HEAD unmoved", err)
 			}
@@ -159,7 +159,7 @@ func TestDirty_RootPlatformFileInASubdirectoryConfD(t *testing.T) {
 	}
 	// Control: the same tree, clean, writes.
 	repo, conf := seed(t)
-	if _, err := newTestWriter(conf, repo).Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")}); err != nil {
+	if _, err := newTestWriter(conf, repo).Put(context.Background(), onDisk(conf, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})); err != nil {
 		t.Fatalf("clean tree refused: %v", err)
 	}
 }

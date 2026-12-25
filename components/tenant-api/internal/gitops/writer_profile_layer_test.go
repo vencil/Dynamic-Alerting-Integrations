@@ -46,7 +46,7 @@ func TestProfileLayerProblemsNeverBlockTheTenant(t *testing.T) {
 			assertProfileNotice(t, "DryRunValidate", notices, tc.wantNotice)
 
 			body := "tenants:\n  tx:\n    _profile: strict\n    mysql_connections: \"91\"\n"
-			notices, err = w.Put(context.Background(), PutRequest{TenantID: "tx", Author: "op@example.com", Body: body})
+			notices, err = w.Put(context.Background(), onDisk(w.configDir, PutRequest{TenantID: "tx", Author: "op@example.com", Body: body}))
 			if err != nil {
 				t.Fatalf("a profile problem blocks Writer.Put: %v", err)
 			}

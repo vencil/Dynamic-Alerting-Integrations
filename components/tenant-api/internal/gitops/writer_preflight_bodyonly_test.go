@@ -129,7 +129,7 @@ func TestPutPR_StaleTreeNoLongerOverRejects(t *testing.T) {
 		dir := seedStaleAndFresh(t,
 			map[string]string{"db-a.yaml": withOther},
 			map[string]string{"db-a.yaml": ownOnlyFalse, "other.yaml": "tenants:\n  other:\n    _silent_mode: \"false\"\n"})
-		if _, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body}); err != nil {
+		if _, err := newTestWriter(dir, dir).PutPR(context.Background(), onRemote(dir, PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body})); err != nil {
 			t.Fatalf("legitimate write refused on the STALE tree: %v", err)
 		}
 	})
@@ -141,7 +141,7 @@ func TestPutPR_StaleTreeNoLongerOverRejects(t *testing.T) {
 		dir := seedStaleAndFresh(t,
 			map[string]string{"db-a.yaml": ownOnlyFalse},
 			map[string]string{"db-a.yaml": withOther})
-		_, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body})
+		_, err := newTestWriter(dir, dir).PutPR(context.Background(), onRemote(dir, PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body}))
 		if !errors.Is(err, ErrTenantGitManaged) {
 			t.Fatalf("err = %v, want the git-managed refusal judged on the fresh base", err)
 		}
@@ -163,7 +163,7 @@ func TestPutPR_StaleTreeNoLongerOverRejects(t *testing.T) {
 				"_defaults.yaml": "defaults:\n  mysql_connections: 100\n  mysql_threads_running: 30\n",
 			})
 		body := "tenants:\n  db-a:\n    mysql_connections: \"120\"\n    mysql_threads_running: \"45\"\n"
-		if _, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body}); err != nil {
+		if _, err := newTestWriter(dir, dir).PutPR(context.Background(), onRemote(dir, PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body})); err != nil {
 			t.Fatalf("write using a key the FRESH defaults declare was refused: %v", err)
 		}
 	})
@@ -219,7 +219,7 @@ func TestPutPR_AmbiguousSpelling(t *testing.T) {
 		gitRun(t, dir, "add", "-A")
 		gitRun(t, dir, "commit", "-m", "two spellings")
 
-		_, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body})
+		_, err := newTestWriter(dir, dir).PutPR(context.Background(), onRemote(dir, PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body}))
 		if err == nil {
 			t.Fatal("PutPR accepted a tenant claimed by two files — it would pick one arbitrarily")
 		}
@@ -254,7 +254,7 @@ func TestPutPR_AmbiguousSpelling(t *testing.T) {
 		gitRun(t, authorDir, "push", "origin", "main")
 
 		if _, err := newTestWriter(dir, dir).PutPR(
-			context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body}); err != nil {
+			context.Background(), onRemote(dir, PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body})); err != nil {
 			t.Fatalf("write refused over an ambiguity the FRESH base no longer has: %v", err)
 		}
 	})

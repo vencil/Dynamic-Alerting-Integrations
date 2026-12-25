@@ -93,7 +93,7 @@ func TestPut_PartitionOwnersWalkIsBounded(t *testing.T) {
 	put := PutRequest{TenantID: "po-owner", Author: "op@example.com", Body: body}
 
 	start := time.Now()
-	_, err := w.Put(context.Background(), put)
+	_, err := w.Put(context.Background(), onDisk(w.configDir, put))
 	if err == nil || !strings.Contains(err.Error(), errTreeScanTimeout.Error()) {
 		t.Fatalf("first write err = %v, want a refusal naming the walk's timeout (walks=%d)", err, walks.Load())
 	}
@@ -106,7 +106,7 @@ func TestPut_PartitionOwnersWalkIsBounded(t *testing.T) {
 
 	release()
 	waitDrained(t, &w.stuckTreeScans)
-	if _, err := w.Put(context.Background(), put); err != nil {
+	if _, err := w.Put(context.Background(), onDisk(w.configDir, put)); err != nil {
 		t.Fatalf("write after the walk recovered: %v", err)
 	}
 }

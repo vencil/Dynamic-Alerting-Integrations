@@ -13,14 +13,14 @@ package handler
 //     for all three, as PUT reads it: #4768); the write scope on {id} as
 //     the body proposes it; the body changing {id}'s environment/domain
 //     labels without platform admin (ADR-305 §7, label_guard.go); a
-//     masked-credential placeholder (#1560); a base hash in PR mode (501).
+//     masked-credential placeholder (#1560).
 //     The precondition itself is judged in step 2, after the git-managed
 //     refusal — for the previews too.
 //  2. gitops: the body-only pre-flight (validateBodyOnly — among others, the
 //     body must be API-shaped: tenants.{id} and no other tenant, #3064), then
 //     resolvePut on the tree the write replaces: the tenant file's
 //     resolution (#1673, #2078, #2939); a git-managed tenant refused (#3064,
-//     409 TENANT_GIT_MANAGED); validation. PUT runs it in the Writer — under
+//     409 TENANT_GIT_MANAGED); the precondition; validation. PUT runs it in the Writer — under
 //     its lock on the serving tree (direct mode), or on the fresh base (PR
 //     mode) — and the previews on the serving tree without a lock
 //     (gitops.PreviewPut).
@@ -81,8 +81,9 @@ const (
 type putPlan struct {
 	tenantID string
 	body     string
-	// baseHash is the X-DA-Base-Hash precondition, "" when none was asked:
-	// the write gates on it, and so does its preview (#4768).
+	// baseHash is the X-DA-Base-Hash precondition, "" when none was sent
+	// (right for a new tenant only): the write gates on it, and so does its
+	// preview (#4768).
 	baseHash string
 	// r is the request carrying the #2405 bit (withReplaceUnparseable) and
 	// the caller's TenantNames (withTenantNames): every later step reads
@@ -97,8 +98,8 @@ type putPlan struct {
 }
 
 // planPut runs step 1 of the sequence (see the file comment). Refusals of
-// the request itself — the id, a malformed X-DA-Base-Hash, the body's size,
-// a base hash PR mode cannot honour — go to rw;
+// the request itself — the id, a malformed X-DA-Base-Hash, the body's size —
+// go to rw;
 // every other refusal goes to verdict (rw for PUT and /diff, a
 // verdictCapture for /validate). ok is false once a refusal was written.
 func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEndpoint, raw []byte) (*putPlan, bool) {
@@ -171,20 +172,6 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 		return nil, false
 	}
 
-	// A base hash cannot mean anything in PR mode. PR mode writes on a
-	// feature branch and then restores the working tree to base, so the file
-	// a hash could be checked against is the BASE version — a second write
-	// quoting the same hash would pass while an unmerged PR already carries a
-	// change to that tenant. Refused rather than ignored: the caller could
-	// not tell an ignored precondition from a met one. A refusal of the
-	// request itself, so /validate answers it as this 501 too.
-	if p.baseHash != "" && d.prWritePath() {
-		WriteJSONError(rw, r, http.StatusNotImplemented,
-			"X-DA-Base-Hash is not supported in PR write-back mode: the on-disk file "+
-				"tracks the base branch, so it cannot witness a pending PR's change")
-		return nil, false
-	}
-
 	// #2405: replacing a current file that cannot be parsed needs write
 	// permission on all tenants; the bit is read where the file is (step 2).
 	// #3039: which other tenants a validation message may name.
@@ -200,11 +187,9 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 // masked /diff, whose caller may not write the tenant and is shown the
 // change, not judged on it.
 func (p *putPlan) preview(d *Deps) (gitops.PutResolution, []string, error) {
-	var check gitops.TreeCheck
-	if !p.masked {
-		check = p.directTreeCheck(d)
-	}
-	return d.Writer.PreviewPut(p.r.Context(), p.tenantID, p.body, p.baseHash, check)
+	return d.Writer.PreviewPut(p.r.Context(), gitops.PutRequest{
+		TenantID: p.tenantID, Body: p.body, BaseHash: p.baseHash, Check: p.directTreeCheck(d),
+	}, p.masked)
 }
 
 // directTreeCheck is the verdict a direct-mode PUT takes under the writer

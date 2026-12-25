@@ -14,12 +14,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
-	gh "github.com/vencil/tenant-api/internal/github"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
-	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
@@ -72,12 +71,29 @@ func putWithBaseHash(t *testing.T, h http.Handler, body, baseHash string) *httpt
 	return w
 }
 
-func TestPutTenant_NoBaseHashHeaderWritesUnconditionally(t *testing.T) {
+// #5106: a whole-file PUT that names no base would replace content its caller
+// may not have read. Refused where a file exists; a new tenant needs none.
+func TestPutTenant_NoBaseHashOverAnExistingFileConflicts(t *testing.T) {
 	t.Parallel()
-	h, path, _ := baseHashFixture(t)
+	h, path, current := baseHashFixture(t)
 
+	w := putWithBaseHash(t, h, baseHashUpdate, "")
+	if w.Code != http.StatusConflict {
+		t.Fatalf("status = %d, want 409: %s", w.Code, w.Body.String())
+	}
+	for _, want := range []string{`"current_source_hash":"` + current + `"`, "send its source_hash as " + BaseHashHeader} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("409 body lacks %q: %s", want, w.Body.String())
+		}
+	}
+	assertFile(t, path, baseHashSeed)
+
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, filepath.Dir(path), "commit", "-qam", "tenant gone")
 	if w := putWithBaseHash(t, h, baseHashUpdate, ""); w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
+		t.Fatalf("new tenant: status = %d, want 200: %s", w.Code, w.Body.String())
 	}
 	assertFile(t, path, baseHashUpdate)
 }
@@ -97,7 +113,7 @@ func TestPutTenant_StaleBaseHashConflicts(t *testing.T) {
 	h, path, stale := baseHashFixture(t)
 
 	// Someone else writes first, so `stale` no longer describes the file.
-	if w := putWithBaseHash(t, h, "tenants:\n  db-a:\n    _silent_mode: \"all\"\n", ""); w.Code != http.StatusOK {
+	if w := putWithBaseHash(t, h, "tenants:\n  db-a:\n    _silent_mode: \"all\"\n", stale); w.Code != http.StatusOK {
 		t.Fatalf("competing write: status = %d: %s", w.Code, w.Body.String())
 	}
 	current := cfg.ComputeSourceHash([]byte("tenants:\n  db-a:\n    _silent_mode: \"all\"\n"))
@@ -183,35 +199,5 @@ func assertFile(t *testing.T, path, want string) {
 	}
 	if string(got) != want {
 		t.Errorf("file =\n%q\nwant\n%q", got, want)
-	}
-}
-
-// In PR write-back mode the on-disk file tracks the base branch, so a base
-// hash cannot witness a pending PR's change. The handler must say so instead
-// of writing and answering 200 — a caller that asked for a precondition and
-// silently did not get one is the failure this whole header exists to prevent.
-func TestPutTenant_BaseHashRejectedInPRMode(t *testing.T) {
-	t.Parallel()
-	configDir := testutil.ConfigDir(t, nil)
-	writer := newTestWriter(configDir)
-	cleanupForgeMetricsRegistries(t)
-	ghClient, _ := gh.NewClient("token", "owner/repo", "main")
-	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
-
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub,
-		PRClient: ghClient, PRTracker: tracker})
-	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
-		bytes.NewBufferString(baseHashUpdate))
-
-	req.Header.Set("X-Forwarded-Email", "op@example.com")
-	req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(baseHashSeed)))
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-
-	if w.Code != http.StatusNotImplemented {
-		t.Fatalf("status = %d, want 501: %s", w.Code, w.Body.String())
-	}
-	if _, err := os.Stat(filepath.Join(configDir, "db-a.yaml")); !os.IsNotExist(err) {
-		t.Errorf("the refused request still wrote the tenant file: stat err = %v", err)
 	}
 }

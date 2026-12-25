@@ -149,7 +149,8 @@ func TestDirectWrite_PreflightDoesNotRefuseOnAStaleTree(t *testing.T) {
 		done := make(chan error, 1)
 		body := "tenants:\n  mv-x:\n    _silent_mode: \"critical\"\n"
 		go func() {
-			_, err := w.Put(context.Background(), PutRequest{TenantID: "mv-x", Author: "t1@example.com", Body: body})
+			_, err := w.Put(context.Background(), PutRequest{TenantID: "mv-x", Author: "t1@example.com", Body: body,
+				BaseHash: cfg.ComputeSourceHash([]byte(tenantBody("mv-x")))})
 			done <- err
 		}()
 		if !waitParkedInAcquireUnless(t, 1, func() bool { return len(done) > 0 }) {
@@ -179,11 +180,11 @@ func TestDirectWrite_PreflightDoesNotRefuseOnAStaleTree(t *testing.T) {
 		ctx := context.Background()
 		staleHash := cfg.ComputeSourceHash([]byte(tenantBody("mv-x")))
 		changed := "tenants:\n  mv-x:\n    _silent_mode: \"disable\"\n"
-		if _, err := w.Put(ctx, PutRequest{TenantID: "mv-x", Author: "t1@example.com", Body: changed}); err != nil {
+		if _, err := w.Put(ctx, onDisk(w.configDir, PutRequest{TenantID: "mv-x", Author: "t1@example.com", Body: changed})); err != nil {
 			t.Fatalf("Write(mv-x): %v", err)
 		}
 		body := "tenants:\n  mv-x:\n    _silent_mode: \"critical\"\n"
-		_, err := w.Put(ctx, PutRequest{TenantID: "mv-x", Author: "t2@example.com", Body: body, BaseHash: staleHash, RequireBase: true})
+		_, err := w.Put(ctx, PutRequest{TenantID: "mv-x", Author: "t2@example.com", Body: body, BaseHash: staleHash})
 		if !errors.Is(err, ErrPrecondition) {
 			t.Fatalf("Put on a stale base: err = %v, want ErrPrecondition", err)
 		}
@@ -201,7 +202,7 @@ func TestDirectWrite_PreflightDoesNotRefuseOnAStaleTree(t *testing.T) {
 		w := newTestWriter(dir, dir)
 		body := "tenants:\n  mv-x:\n    _silent_mode: \"critical\"\n"
 		for _, hash := range []string{cfg.ComputeSourceHash([]byte(sharedMvX)), "0000000000000000"} {
-			_, err := w.Put(context.Background(), PutRequest{TenantID: "mv-x", Author: "t2@example.com", Body: body, BaseHash: hash, RequireBase: true})
+			_, err := w.Put(context.Background(), PutRequest{TenantID: "mv-x", Author: "t2@example.com", Body: body, BaseHash: hash})
 			if !errors.Is(err, ErrTenantGitManaged) || errors.Is(err, ErrPrecondition) {
 				t.Errorf("base hash %s: err = %v, want the git-managed refusal", hash, err)
 			}
