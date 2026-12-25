@@ -282,7 +282,7 @@ jobs:
 
           rc=0
           BENCH_OUT_DIR="$out" GITHUB_OUTPUT="$out/step-outputs.txt" \
-            bash scripts/tools/ops/bench_gate_compare.sh || rc=$?
+            bash scripts/bench/bench_gate_compare.sh || rc=$?
           if [ "$rc" -ne 0 ]; then
             {
               echo

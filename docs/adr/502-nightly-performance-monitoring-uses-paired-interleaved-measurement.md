@@ -78,7 +78,7 @@ CI 每夜分到的機器不固定，CPU 型號混雜。拿今夜的絕對耗時�
 量到的數字  =  程式碼真正的成本  ×  機器有多快  ×  當下的隨機抖動
 ```
 
-同一台機器上的兩個數字相除，「機器有多快」就大致消掉了。殘留的部分來自兩個版本的程式碼對不同 CPU 的反應不完全相同，實測大小見[證據 4](#4-夜跑本身的噪音2026-09-26-至-12-24-共-89-夜)。**交錯**執行而不是先跑完一側，是讓量測期間的機器變化（降頻、同一主機上其他工作的干擾）同時落在兩側。PR 合併前的效能比對用的也是同一支腳本 [`bench_interleave.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/bench_interleave.sh)。
+同一台機器上的兩個數字相除，「機器有多快」就大致消掉了。殘留的部分來自兩個版本的程式碼對不同 CPU 的反應不完全相同，實測大小見[證據 4](#4-夜跑本身的噪音2026-09-26-至-12-24-共-89-夜)。**交錯**執行而不是先跑完一側，是讓量測期間的機器變化（降頻、同一主機上其他工作的干擾）同時落在兩側。PR 合併前的效能比對用的也是同一支腳本 [`bench_interleave.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/bench/bench_interleave.sh)。
 
 ## 證據
 

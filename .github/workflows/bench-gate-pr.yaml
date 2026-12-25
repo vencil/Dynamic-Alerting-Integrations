@@ -47,12 +47,12 @@ on:
       - 'components/threshold-exporter/app/go.sum'
       # No 'rule-packs/**': no benchmark loads rule-pack fixtures. Add it back if one
       # starts to. The harness scripts below: keep in sync with bench-attrib-main.yaml.
-      - 'scripts/tools/ops/bench_interleave.sh'
-      - 'scripts/tools/ops/bench_gate_compare.sh'
+      - 'scripts/bench/bench_interleave.sh'
+      - 'scripts/bench/bench_gate_compare.sh'
       - 'scripts/tools/dx/bench_verdict.py'
-      - 'scripts/tools/ops/bench_render_summary.sh'
-      - 'scripts/tools/ops/bench_report_pr.sh'
-      - 'scripts/tools/ops/bench-canary/**'
+      - 'scripts/bench/bench_render_summary.sh'
+      - 'scripts/bench/bench_report_pr.sh'
+      - 'scripts/bench/bench-canary/**'
       - '.github/workflows/bench-gate-pr.yaml'
 
 concurrency:
@@ -161,7 +161,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           ROUNDS: "6"
           BENCHTIME: "1s"
-        run: bash scripts/tools/ops/bench_gate_compare.sh
+        run: bash scripts/bench/bench_gate_compare.sh
 
       # Summary and report delegate to the shared scripts.
       - name: Render step summary
@@ -188,7 +188,7 @@ jobs:
             trade-off, declare it in `.github/bench-accepted.toml` in this PR (ADR-503); otherwise fix the perf and push again (the
             label is removed automatically once the regression clears). If it is merged
             without a declaration and the post-merge gate flags it too, that gate opens an issue.
-        run: bash scripts/tools/ops/bench_render_summary.sh
+        run: bash scripts/bench/bench_render_summary.sh
 
       # Informational: comment + `perf-regression` label, never blocks; policy in the
       # shared script.
@@ -202,4 +202,4 @@ jobs:
           INCONCLUSIVE: ${{ steps.compare.outputs.inconclusive }}
           REGRESSIONS_LIST: ${{ steps.compare.outputs.regressions }}
           OVER_BOUND: ${{ steps.compare.outputs.over_bound }}
-        run: bash scripts/tools/ops/bench_report_pr.sh
+        run: bash scripts/bench/bench_report_pr.sh

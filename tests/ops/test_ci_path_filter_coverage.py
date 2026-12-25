@@ -1023,7 +1023,7 @@ WORKFLOW_PATHS_PENDING: dict[tuple[str, str], str] = {}
 # block; the "workflow" entries naming it then turn red, correctly.
 WORKFLOW_PATHS_NOT_TRIGGERED: dict[tuple[str, str],
                                   tuple[str, str, str | None, str]] = {
-    ("bench-workload-record.yaml", "scripts/tools/ops/bench_gate_compare.sh"): (
+    ("bench-workload-record.yaml", "scripts/bench/bench_gate_compare.sh"): (
         "workflow", "bench-gate-pr.yaml", None,
         "its PR gate is test-file shaped (bench inputs) and a full "
         "interleaved run; bench-gate-pr.yaml runs the comparator on PRs"),
@@ -1242,9 +1242,9 @@ def test_draft_skip_is_the_only_job_if_that_keeps_a_runner(tmp_path: Path, types
         "jobs:\n"
         f"  pre:\n    if: {cond}\n    runs-on: x\n    steps:\n      - run: echo pre\n"
         "  main:\n    needs: pre\n    runs-on: x\n"
-        "    steps:\n      - run: bash scripts/tools/ops/bench_gate_compare.sh\n",
+        "    steps:\n      - run: bash scripts/bench/bench_gate_compare.sh\n",
         encoding="utf-8")
-    hits = _unconditional_runners(wf, "scripts/tools/ops/bench_gate_compare.sh")
+    hits = _unconditional_runners(wf, "scripts/bench/bench_gate_compare.sh")
     assert bool(hits) is runs, hits
 
 

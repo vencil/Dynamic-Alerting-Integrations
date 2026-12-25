@@ -554,7 +554,7 @@ def test_allowlists_shrink_only_count_pin():
     # pin 152: bumped from 151 for bench_verdict.py (#3468), the bench gate's
     # single benchstat reader. Same class as pair_bench_ratio.py and
     # analyze_bench_history.py beside it: a dx CLI invoked only by
-    # scripts/tools/ops/bench_gate_compare.sh inside CI, never by a customer;
+    # scripts/bench/bench_gate_compare.sh inside CI, never by a customer;
     # its output is GitHub step outputs and ::notice:: lines, which the three
     # bench workflows render in English. ⚠️ Found the same way as
     # check_pipestatus_errexit.py: this gate turned the PR red.

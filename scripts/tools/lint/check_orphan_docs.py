@@ -21,6 +21,7 @@ repo 根目錄的 lint-exemptions.toml：lint 名稱 `orphan-docs`、整檔條�
 """
 
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -178,7 +179,7 @@ class OrphanDocChecker:
             return links
 
         for match in _SNIPPET_RE.finditer(content):
-            links.add(match.group(2).split(":")[0].strip())
+            links.add(posixpath.normpath(match.group(2).split(":")[0].strip()))
 
         file_dir = filepath.parent
         for match in link_re.finditer(content):

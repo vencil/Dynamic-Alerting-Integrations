@@ -138,7 +138,9 @@ class TestSnippets:
     """docs/includes/ fragments are embedded, not linked."""
 
     @pytest.mark.parametrize("line", ['--8<-- "docs/includes/s.md"',
-                                      "--8<-- 'docs/includes/s.md'"])
+                                      "--8<-- 'docs/includes/s.md'",
+                                      '--8<-- "./docs/includes/s.md"',
+                                      '--8<-- "docs/../docs/includes/s.md"'])
     def test_an_embedded_fragment_is_referenced(self, tmp_path, line):
         root = _repo(tmp_path, {"docs/includes/s.md": "text\n",
                                 "docs/index.md": f"# h\n\n{line}\n"})

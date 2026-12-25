@@ -93,7 +93,7 @@ REPORT_SH = ROOT / "scripts" / "ops" / "file_cve_report.sh"
 # out there". It is that these guards cannot yet tell a label that is a DEDUP KEY
 # (must fail loudly — losing it loses the alert) from a label that is DECORATION
 # (should fail open — losing it must not discard the report).
-# scripts/tools/ops/bench_report_pr.sh is the latter, so a repo-wide glob would
+# scripts/bench/bench_report_pr.sh is the latter, so a repo-wide glob would
 # flag it and be wrong. Making that distinction is its own design problem.
 _EXTRA_SCANNED = ("try-local-smoke.yaml",)
 

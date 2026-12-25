@@ -135,6 +135,7 @@ from __future__ import annotations
 
 import ast
 import os
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -512,8 +513,8 @@ def _raw_tokens(rel: str, code: str) -> set[str]:
     path alone, not its basename too."""
     tokens: set[str] = set()
     if rel.endswith(".bat"):
-        # `"%~dp0x.py"` is x.py beside the batch file, not a file "0x.py".
-        code = code.replace("%~dp0", " ")
+        # `"%~dp0x.py"` is x.py in the batch file's own directory.
+        code = code.replace("%~dp0", posixpath.dirname(rel) + "/")
     for run in set(_WORD_RUN.findall(code)):
         if "." not in run and "/" not in run:
             continue

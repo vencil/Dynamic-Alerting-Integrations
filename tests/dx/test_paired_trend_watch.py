@@ -635,7 +635,7 @@ def test_canary_roles_match_the_real_benchmark_source():
     INCONCLUSIVE verdict", the sleep canary's says "INFORMATIONAL ONLY ... NOT
     part of the gate decision".
     """
-    src = (_REPO / "scripts" / "tools" / "ops" / "bench-canary"
+    src = (_REPO / "scripts" / "bench" / "bench-canary"
            / "canary_test.go").read_text(encoding="utf-8")
 
     declared = set(re.findall(r"^func (Benchmark\w+)\(b \*testing\.B\)", src, re.M))

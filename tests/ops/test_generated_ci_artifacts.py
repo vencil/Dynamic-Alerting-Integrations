@@ -6907,7 +6907,7 @@ def test_the_trigger_tree_pins_cover_every_deploy_method() -> None:
 #     platform's calibrated numbers in and a values-file copy pins them,
 #     silently reverting a later recalibration. The platform hit that
 #     (mysql_cpu 80→30) and left the warning in its own
-#     `environments/local/threshold-exporter.yaml`;
+#     `helm/threshold-exporter/values-local.yaml`;
 #   * its commented block is an INSTRUCTION ("delete `# ` from each line"), and
 #     an instruction nothing executes is prose. The test below executes it.
 #

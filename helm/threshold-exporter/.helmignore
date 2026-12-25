@@ -32,3 +32,6 @@ ci/
 # root values*.yaml) that turns the config-validation CronJob on. An input to
 # that gate, not a deployment profile; not in the .tgz.
 values-config-validation.yaml
+
+# The local kind overlay (`make component-deploy ENV=local`); not in the .tgz.
+values-local.yaml

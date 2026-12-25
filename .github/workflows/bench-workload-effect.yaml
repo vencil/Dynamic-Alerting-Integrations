@@ -70,7 +70,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/bench-workload-effect.yaml'
-      - 'scripts/tools/ops/bench_interleave.sh'
+      - 'scripts/bench/bench_interleave.sh'
       - 'scripts/tools/dx/pair_bench_ratio.py'
 
 # 只讀：本 job 不開票、不留言、不寫 label；fork PR 的唯讀 token 也夠用。
@@ -510,12 +510,12 @@ jobs:
         env:
           BASE_DIR: ${{ github.workspace }}/.ref/components/threshold-exporter/app
           PR_DIR: ${{ github.workspace }}/.refw/components/threshold-exporter/app
-          CANARY_DIR: ${{ github.workspace }}/scripts/tools/ops/bench-canary
+          CANARY_DIR: ${{ github.workspace }}/scripts/bench/bench-canary
           BENCH_OUT_DIR: ${{ github.workspace }}/.build/wr
         run: |
           set -euo pipefail
           mkdir -p .build/wr
-          bash scripts/tools/ops/bench_interleave.sh
+          bash scripts/bench/bench_interleave.sh
 
       # 沿用夜跑的比值工具。`--reference` 是分母（R），算出 W/R。
       - name: Compute W / R
@@ -537,12 +537,12 @@ jobs:
         env:
           BASE_DIR: ${{ github.workspace }}/.refw/components/threshold-exporter/app
           PR_DIR: ${{ github.workspace }}/components/threshold-exporter/app
-          CANARY_DIR: ${{ github.workspace }}/scripts/tools/ops/bench-canary
+          CANARY_DIR: ${{ github.workspace }}/scripts/bench/bench-canary
           BENCH_OUT_DIR: ${{ github.workspace }}/.build/mw
         run: |
           set -euo pipefail
           mkdir -p .build/mw
-          bash scripts/tools/ops/bench_interleave.sh
+          bash scripts/bench/bench_interleave.sh
 
       # ⛔ `--reference-tag` 不能照抄 `${REF_TAG}`：分母是 W，寫上參考 tag 是假標籤。
       - name: Compute M / W

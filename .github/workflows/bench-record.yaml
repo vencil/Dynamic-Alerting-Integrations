@@ -177,14 +177,14 @@ jobs:
         env:
           BASE_DIR: ${{ github.workspace }}/.ref/components/threshold-exporter/app
           PR_DIR: ${{ github.workspace }}/components/threshold-exporter/app
-          CANARY_DIR: ${{ github.workspace }}/scripts/tools/ops/bench-canary
+          CANARY_DIR: ${{ github.workspace }}/scripts/bench/bench-canary
           BENCH_OUT_DIR: ${{ github.workspace }}/.build/paired
           ROUNDS: "6"
           BENCHTIME: 3s
         run: |
           set -uo pipefail
           mkdir -p .build/paired
-          if bash scripts/tools/ops/bench_interleave.sh; then
+          if bash scripts/bench/bench_interleave.sh; then
             echo "status=ok" >> "$GITHUB_OUTPUT"
           else
             rc=$?
@@ -210,7 +210,7 @@ jobs:
         run: |
           set -euo pipefail
           make benchmark-report
-          ( cd scripts/tools/ops/bench-canary && \
+          ( cd scripts/bench/bench-canary && \
             go test -bench='ControlCanary' -benchmem -run='^$' -count=6 -benchtime=1s . ) \
             >> .build/bench-baseline.txt 2>>.build/bench.err.log || \
             echo "::warning::canary append failed — the baseline has no control canary rows tonight"

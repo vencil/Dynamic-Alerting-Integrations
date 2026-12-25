@@ -21,7 +21,6 @@ import pytest
 import yaml
 from _render_baseline import EXPORTER_BASELINE_CONFIGMAPS, baseline_args
 import _helm
-from _tree import repo_files
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CHART = _REPO_ROOT / "helm" / "threshold-exporter"
@@ -109,13 +108,8 @@ def test_the_raw_manifests_no_longer_pin_the_exporters_policies():
 
 
 _INGRESS_PORT = [{"protocol": "TCP", "port": "http"}]
-# Derived from the tree, not listed: a hand list has to be edited for every
-# overlay added or removed (#5021 removed `ci`), and misses one nobody adds.
-# Tracked files only: a local, git-ignored overlay must not join the matrix.
-_REPO_OVERLAYS = sorted(
-    p.parent.name for p in repo_files("threshold-exporter.yaml")
-    if p.parent.parent == _REPO_ROOT / "environments")
-assert _REPO_OVERLAYS, "no environments/<env>/threshold-exporter.yaml overlay found"
+# What `make component-deploy ENV=local` installs with.
+_LOCAL_OVERLAY = _REPO_ROOT / "helm" / "threshold-exporter" / "values-local.yaml"
 
 
 @_needs_helm
@@ -135,12 +129,10 @@ def test_by_default_the_policy_restricts_the_port_not_the_source():
 
 
 @_needs_helm
-@pytest.mark.parametrize("env", _REPO_OVERLAYS)
-def test_the_repo_overlays_admit_only_the_repo_prometheus(env):
-    """The repo's own installs (`-f environments/<env>/...`) know their
-    Prometheus — k8s/03-monitoring/deployment-prometheus.yaml — so they isolate."""
-    overlay = _REPO_ROOT / "environments" / env / "threshold-exporter.yaml"
-    pols = _policies(_docs("-n", "monitoring", "-f", str(overlay)))
+def test_the_local_overlay_admits_only_the_repo_prometheus():
+    """The repo's own install knows its Prometheus —
+    k8s/03-monitoring/deployment-prometheus.yaml — so it isolates."""
+    pols = _policies(_docs("-n", "monitoring", "-f", str(_LOCAL_OVERLAY)))
     rule = pols["threshold-exporter-ingress"]["spec"]["ingress"]
     assert rule == [{
         "from": [{"namespaceSelector": {"matchLabels": {
@@ -150,18 +142,15 @@ def test_the_repo_overlays_admit_only_the_repo_prometheus(env):
     }], rule
 
 
-def test_the_repo_overlays_name_the_repo_prometheus_labels():
-    """The overlays' selector must match the Prometheus the repo deploys, or
+def test_the_local_overlay_names_the_repo_prometheus_labels():
+    """The overlay's selector must match the Prometheus the repo deploys, or
     the repo's own exporter scrape is cut."""
     dep = yaml.safe_load((_REPO_ROOT / "k8s" / "03-monitoring" /
                           "deployment-prometheus.yaml").read_text(encoding="utf-8"))
     pod_labels = dep["spec"]["template"]["metadata"]["labels"]
-    for env in _REPO_OVERLAYS:
-        np = yaml.safe_load((_REPO_ROOT / "environments" / env /
-                             "threshold-exporter.yaml").read_text(encoding="utf-8")
-                            )["networkPolicy"]
-        assert dep["metadata"]["namespace"] == np["prometheusNamespace"], env
-        assert np["prometheusPodLabels"].items() <= pod_labels.items(), env
+    np = yaml.safe_load(_LOCAL_OVERLAY.read_text(encoding="utf-8"))["networkPolicy"]
+    assert dep["metadata"]["namespace"] == np["prometheusNamespace"]
+    assert np["prometheusPodLabels"].items() <= pod_labels.items()
 
 
 @_needs_helm

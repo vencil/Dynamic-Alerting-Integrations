@@ -151,7 +151,7 @@ CANARY_BENCHES = frozenset({
 # harness says, and an earlier version of this module got it wrong in the
 # dangerous direction.
 #
-# `scripts/tools/ops/bench-canary/canary_test.go` states it in as many words:
+# `scripts/bench/bench-canary/canary_test.go` states it in as many words:
 #
 #     BenchmarkControlCanaryCPU   — ... GATING: this is the canary that drives
 #                                   the INCONCLUSIVE verdict.
