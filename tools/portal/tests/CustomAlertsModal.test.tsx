@@ -794,7 +794,7 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
   // ADR-301: PR write-back mode — nothing changes until the PR/MR is merged.
   async function saveAnswered(answer: any) {
     const save = vi.fn(() => Promise.resolve(answer));
-    render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([rec('a')])} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
+    renderInShell(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([rec('a')])} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await screen.findByTestId('recipe-a');
     fireEvent.click(screen.getByTestId('delete-a'));
     fireEvent.click(screen.getByTestId('save'));
@@ -816,6 +816,27 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
     fireEvent.click(screen.getByTestId('save'));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect((save.mock.calls as any[])[1][2]).toBe('h1');
+  });
+
+  it('discarding or failing a later edit keeps the pending notice: the list shown still waits for the PR', async () => {
+    const save = await saveAnswered({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', {
+      status: 'pending_review', source_hash: 'h1', pr_url: 'https://example/pr/9', pr_number: 9 }) });
+    await screen.findByTestId('pending-review');
+    await touch();
+    save.mockResolvedValueOnce({ ok: false, status: 409, data: apiFixture('ErrorResponse', { error: 'pending_pr_exists', code: 'PENDING_PR_EXISTS' }) });
+    fireEvent.click(screen.getByTestId('save'));
+    await screen.findByTestId('save-error');
+    expect(screen.getByTestId('pending-review')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('discard'));
+    await answerConfirm('Discard changes');
+    await waitFor(() => expect(screen.queryByTestId('recipe-zz_touch')).toBeNull());
+    expect(within(screen.getByTestId('pending-review')).getByTestId('pr-link')).toHaveAttribute('href', 'https://example/pr/9');
+    // A save that lands without a PR ends it.
+    save.mockResolvedValueOnce({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { status: 'no_changes', source_hash: 'h1' }) });
+    await touch();
+    fireEvent.click(screen.getByTestId('save'));
+    await screen.findByTestId('notice');
+    expect(screen.queryByTestId('pending-review')).toBeNull();
   });
 
   it('no_changes: says no PR was opened', async () => {
