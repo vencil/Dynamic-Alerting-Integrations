@@ -469,6 +469,23 @@ class TestPrintUsage:
             entrypoint.print_usage()
         assert exc_info.value.code == 0
 
+    @pytest.mark.parametrize("lang", ["zh", "en"])
+    def test_bare_help_lists_the_core_commands_only(self, lang, monkeypatch, capsys, cli_argv):
+        """--help 只列核心命令；--help --all 列全部。"""
+        def rows(*argv):
+            cli_argv("da-tools", *argv)
+            with pytest.raises(SystemExit) as exc_info:
+                entrypoint.main()
+            assert exc_info.value.code == 0
+            words = {line.split()[0] for line in capsys.readouterr().out.splitlines()
+                     if line.startswith("    ") and line.split()}
+            return words & set(entrypoint.COMMANDS)
+
+        monkeypatch.setattr(entrypoint, "_LANG", lang)
+        core = {c for _zh, _en, names in entrypoint.CORE_COMMANDS.values() for c in names}
+        assert rows("--help") == core
+        assert rows("--help", "--all") == set(entrypoint.COMMANDS)
+
 
 # ── main() routing ─────────────────────────────────────────────────
 

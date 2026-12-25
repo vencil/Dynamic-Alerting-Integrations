@@ -235,6 +235,31 @@ def parse_command_stages_text(text: str) -> "Dict[str, Tuple[str, str, str]] | N
     return stages
 
 
+def parse_core_commands_text(text: str) -> "Dict[str, Tuple[str, str, Tuple[str, ...]]] | None":
+    """entrypoint.py's ``CORE_COMMANDS``: {audience: (zh name, en name,
+    commands)}; None when the source has none (see parse_command_table_text)."""
+    try:
+        tree = ast.parse(_strip_bom(text))
+    except SyntaxError:
+        return None
+    table = _top_level_dict(tree, "CORE_COMMANDS")
+    if table is None:
+        return None
+    core: Dict[str, Tuple[str, str, Tuple[str, ...]]] = {}
+    for key, value in zip(table.keys, table.values):
+        if key is None:
+            raise CommandTableError("CORE_COMMANDS: a `**` unpacking is not an audience")
+        name = _literal_str(key, "CORE_COMMANDS key")
+        where = f"CORE_COMMANDS[{name!r}]"
+        if not (isinstance(value, ast.Tuple) and len(value.elts) == 3
+                and isinstance(value.elts[2], ast.Tuple)):
+            raise CommandTableError(f"{where}: not a (zh, en, (command, ...)) triple")
+        zh, en, commands = value.elts
+        core[name] = (_literal_str(zh, f"{where}[0]"), _literal_str(en, f"{where}[1]"),
+                      tuple(_literal_str(c, f"{where}[2]") for c in commands.elts))
+    return core
+
+
 def parse_command_table(path: Path | None = None) -> Dict[str, Dict[str, str]]:
     """:func:`parse_command_table_text` of entrypoint.py; an entrypoint with
     no ``COMMANDS`` table raises :class:`CommandTableError` (HEAD has one)."""

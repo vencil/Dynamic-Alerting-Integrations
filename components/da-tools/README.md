@@ -82,14 +82,42 @@ docker run --rm \
 ## 4. Command Reference
 
 <!-- ⛔ 刻意不寫子命令**數量**，也不要手改下面的表：分組（階段）與每個命令的用途都來自 `components/da-tools/app/entrypoint.py` 的 `STAGES`／`COMMANDS`，由 `scripts/tools/dx/generate_datools_command_docs.py --generate` 寫入，pre-commit 以 `--check` 擋漂移。`da-tools --help` 也由同一張表渲染。 -->
-下表按 **客戶旅程階段** 分組，涵蓋 `da-tools` 的每個子命令；用途就是 `da-tools --help` 裡那一行，命令名連到 [CLI Reference](../../docs/cli-reference.md) 的完整說明，完整 flag 用 `da-tools <cmd> --help`。
+下表按 **客戶旅程階段** 分組，涵蓋 `da-tools` 的每個子命令；用途就是 `da-tools --help --all` 裡那一行，命令名連到 [CLI Reference](../../docs/cli-reference.md) 的完整說明，完整 flag 用 `da-tools <cmd> --help`。
 
 > **讀表須知**：`validate`（Shadow Monitoring 雙軌比對，§4.4）與 `validate-config`（離線一站式配置驗證，§4.3）是**兩個不同命令**。
 
 <!-- DATOOLS_STAGES_START -->
-<!-- 由 scripts/tools/dx/generate_datools_command_docs.py 從 components/da-tools/app/entrypoint.py 的 STAGES／COMMANDS 產生；要改分組或用途，改那張表後跑 --generate，不要直接改這裡。 -->
+<!-- 由 scripts/tools/dx/generate_datools_command_docs.py 從 components/da-tools/app/entrypoint.py 的 STAGES／COMMANDS／CORE_COMMANDS 產生；要改分組或用途，改那張表後跑 --generate，不要直接改這裡。 -->
 
-### 4.0 Journey Map（一目了然）
+### 先學這幾個
+
+`da-tools --help` 只列這些；全部命令用 `da-tools --help --all`。
+
+**租戶**
+
+| 命令 | 用途 |
+|------|------|
+| [`validate-config`](../../docs/cli-reference.md#validate-config) | 一站式配置驗證 (YAML + schema + routing + policy) |
+| [`check-alert`](../../docs/cli-reference.md#check-alert) | 查詢租戶的告警觸發狀態 |
+| [`explain-route`](../../docs/cli-reference.md#explain-route) | 路由合併管線除錯器 (四層展開 + 設定檔擴展) |
+| [`baseline`](../../docs/cli-reference.md#baseline) | 觀察指標並建議閾值 |
+| [`backtest`](../../docs/cli-reference.md#backtest) | 根據歷史資料回測閾值變更 |
+| [`alert-quality`](../../docs/cli-reference.md#alert-quality) | 警報品質評估 (震盪/閒置/延遲分析) |
+
+**平台**
+
+| 命令 | 用途 |
+|------|------|
+| [`init`](../../docs/cli-reference.md#init) | 在客戶 repo 初始化 Dynamic Alerting 整合骨架 (CI/CD + conf.d + Kustomize) |
+| [`onboard`](../../docs/cli-reference.md#onboard) | 分析現有 Alertmanager/Prometheus 配置以供遷移 |
+| [`scaffold`](../../docs/cli-reference.md#scaffold) | 互動式生成租戶配置 |
+| [`validate-config`](../../docs/cli-reference.md#validate-config) | 一站式配置驗證 (YAML + schema + routing + policy) |
+| [`guard`](../../docs/cli-reference.md#guard) | 驗證 conf.d/ 樹是否安全 (schema + cardinality；路由交給 generate-routes) 子命令: defaults-impact / served-values / effective / confd-split |
+| [`config-diff`](../../docs/cli-reference.md#config-diff) | GitOps PR 審查的目錄級配置差異 |
+| [`generate-routes`](../../docs/cli-reference.md#generate-routes) | 租戶 YAML → route/receiver/inhibit 合併進 Alertmanager 設定 |
+| [`offboard`](../../docs/cli-reference.md#offboard) | 租戶配置預檢和移除 |
+
+### 4.0 Journey Map（全部命令）
 
 | 階段 | 你想做什麼 | 用哪些命令 |
 |------|------------|------------|
@@ -480,5 +508,5 @@ Common patterns:
 | `da-guard binary not found` | image 應已 bundle；若自編 image，確認 `build.sh` 的 Go binary build 步驟成功 |
 | `Connection refused` 連 Prometheus | 容器內 `localhost` ≠ host；改用 `--network=host` 或 service DNS |
 | Help 文字是英文（想看中文） | `-e DA_LANG=zh` 或 `-e LANG=zh_TW.UTF-8` |
-| `Unknown command 'xxx'` | `da-tools --help` 看實際支援命令；本 README 的命令表由 `check_cli_coverage.py`（pre-commit）對 entrypoint 逐命令對帳 |
+| `Unknown command 'xxx'` | `da-tools --help --all` 看實際支援命令；本 README 的命令表由 `check_cli_coverage.py`（pre-commit）對 entrypoint 逐命令對帳 |
 | 寫檔權限錯 | image 以 `nonroot` (uid 10001) 跑；mount 目標需給 uid 10001 寫入權 |

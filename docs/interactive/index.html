@@ -59,9 +59,10 @@
     <div class="task-cards" id="task-cards"></div>
   </section>
 
-  <!-- Every public tool, by journey phase. Open when no role is chosen;
-       with a role, folded and narrowed to the tools that role can use. -->
-  <details class="all-tools" id="all-tools" open>
+  <!-- Every public tool, by journey phase. Folded on a first visit and
+       with a role (then narrowed to what the role can use); ?role=all opens
+       it. -->
+  <details class="all-tools" id="all-tools">
     <summary><span id="all-tools-title">All tools</span></summary>
     <p class="filter-hint" id="filter-hint" hidden></p>
 
