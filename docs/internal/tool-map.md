@@ -81,13 +81,11 @@ lang: zh
 | `axe_lite_static.py` | Axe-lite: static WCAG heuristics for JSX files (Phase .a0 Day 5 verification). |
 | `bench_verdict.py` | Turn a benchstat comparison into the bench gate's verdict (shared core). |
 | `bump_docs.py` | 版號一致性管理工具 |
-| `bump_playbook_versions.py` | Bump `verified-at-version:` front-matter across the 4 operational playbooks. |
 | `check_advisory_patched_versions.py` | every advisory's `patched_versions` names a version that exists (#1269). |
 | `check_release_immutable.py` | a released version is never published twice with different content (#3848). |
 | `compile_custom_alerts.py` | Compile Custom Alert recipes → rule-packs/recipes/examples/rule-pack-custom-alerts.yaml. |
 | `converge_status.py` | Judge whether a multi-round fix chain is converging, from its ROUNDS.jsonl ledger. |
 | `coverage_delta.py` | Per-file + total coverage delta between two runs. |
-| `coverage_gap_analysis.py` | Per-file coverage ranking report |
 | `describe_tenant.py` | Describe effective tenant config — as the exporter's resolver answers it. |
 | `diag_pr_ci.py` | PR CI auto-diagnostic CLI (issue #446). |
 | `doc_coverage.py` | 文件覆蓋率 Dashboard |
@@ -117,7 +115,6 @@ lang: zh
 | `generate_tenant_metadata.py` | 租戶元資料產生器 — 讀 exporter 整天實際發出的值（da-guard served-values），推斷 owner、tier、routing_channel；expected_exporters 只取 `_expected_exporters` 宣告值。 |
 | `generate_tool_map.py` | 工具導覽自動生成 |
 | `inject_waveform.py` | fault-waveform 注入執行器（ADR-109 決策層驗證） |
-| `list_subprocess_only_modules.py` | 每個模組被哪一種進入點執行到（以 coverage 實測為準）。 |
 | `measure_judgement_budget.py` | Measure generator-container judgements against ADR-203 §3's budget or the supported size (#3206, #3354). |
 | `migrate_conf_d.py` | Migrate flat conf.d/ to hierarchical domain/region/env/ layout. |
 | `migrate_ssot_language.py` | SSOT 語言切換遷移工具 (DORMANT, S#101 policy lock) |

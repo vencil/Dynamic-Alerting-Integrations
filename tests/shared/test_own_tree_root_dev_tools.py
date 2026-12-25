@@ -47,7 +47,6 @@ ROOT_FNS = [
 # Tools whose root used to be the CWD's nearest `.git`; the probe runs from
 # inside the outer project, which is exactly what used to pick it.
 CWD_FNS = [
-    ("bump_playbook_versions", "dx"),
     ("check_devrules_size", "lint"),
     ("check_path_metadata_consistency", "lint"),
     ("check_playbook_freshness", "lint"),
