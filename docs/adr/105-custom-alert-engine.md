@@ -81,9 +81,9 @@ user_threshold{component="custom",metric="mysql_global_status_threads_connected"
 
 - **recipe 庫**：每種 recipe 一份給人讀的說明，總表在 [recipe 庫 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md)。*取捨*：表達力受 recipe 庫限制，換來合法的參數一定產生合法的 PromQL。
 - **宣告位置：每個租戶只取一處宣告，不合併**。exporter 依序找：租戶自己的 `_custom_alerts`、根目錄平台檔（例如 `_platform.yaml`）`tenants:` 底下該租戶的條目、租戶綁定的 profile（可由多個租戶共用的一份設定），取到第一處就停。
-- **`_defaults.yaml` 與根目錄平台檔頂層的 `_custom_alerts` 都不送出**。一組租戶共用的告警寫在 profile。
+- **`_defaults.yaml` 與根目錄平台檔頂層的 `_custom_alerts` 都不送出**。寫在根目錄 `_defaults.yaml` 的 `defaults:` 底下更嚴重：整份檔作廢，其他預設閾值也不送出。一組租戶共用的告警寫在 profile。
 - **編譯器編的就是 exporter 送出的清單**。條目合不合法、是否重複、它的 recipe_id 與 PromQL，由同一份 Go 程式決定（§9），不會有「閾值送出了、卻沒有對應規則」的條目。
-- **metric 名稱提示**：tenant-api 列出帶該租戶標籤的指標，給 portal 的 recipe 表單當選項。每次都向 Prometheus 重查，不另存清單。查詢的租戶條件由後端組出，租戶只能給受字元集限制的名稱前綴，看不到別的租戶的指標；流量由 API 既有的每呼叫者限流擋，不另設一道。
+- **metric 名稱提示**：tenant-api 列出最近 24 小時內帶該租戶標籤的指標，給 portal 的 recipe 表單當選項；不在清單上的也可以填。每次都向 Prometheus 重查，不另存清單。查詢的租戶條件由後端組出，租戶只能給受字元集限制的名稱前綴，看不到別的租戶的指標；流量由 API 既有的每呼叫者限流擋，不另設一道。
 - **寫入由後端負責**：portal 只送 JSON，由 tenant-api 改 YAML 並保留註解；檔案在讀取之後已被別人改過就拒絕。
 
 寫錯位置的後果、profile 的範例與 API 的細節見[自訂告警規格 §3](../design/custom-alerts.md#3-宣告與寫入)。
@@ -148,13 +148,13 @@ tenant-api 的寫入檢查、exporter 送出閾值、CI 編譯規則、recipe-pr
 
 ### 10. 磁碟與 PVC 告警
 
-磁碟與 PVC（Kubernetes 的持久磁碟）的告警用既有的 `gauge_ratio`、`forecast`、`threshold`、`rate`；哪個問題用哪一個、指標的粒度與抓取，見[自訂告警規格 §10](../design/custom-alerts.md#10-磁碟與-pvc-告警)。
+磁碟與 PVC（Kubernetes 的持久磁碟）的告警用既有的 `gauge_ratio`、`forecast`、`threshold`、`rate`；哪個問題用哪一個、指標的粒度與抓取，見[自訂告警規格 §10](../design/custom-alerts.md#10-磁碟與-pvc-告警)。IOPS 與吞吐的指標對不到特定 PVC，在 NFS 這類網路儲存上一直是 0，這時 `rate` 告警不會響。
 
 ⚠️ **不要用 `ratio` 算使用率。** 它除的是兩個 counter（只增不減的累計值）的增率，用在磁碟容量這種 gauge 上，分母的增率接近 0 而被濾掉，告警永遠不響，也不報錯。
 
 - **前提**：PVC 的 CSI driver（儲存驅動程式）要實作 `NodeGetVolumeStats`，kubelet 才會送出容量指標。
 - **租戶歸屬**：平台抓取的這類指標只帶 `namespace`，編譯出的規則從它推出租戶，一個 namespace 對一個租戶（[ADR-402](402-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」）。
-- **逐顆判斷**：寫 `group_by: [persistentvolumeclaim]`，任一顆達標就觸發，告警標出是哪一顆。不寫的話，`forecast` 的比例模式會先把整個租戶加總，99% 滿的 10GB 小碟會被 10% 滿的 500GB 大碟蓋住。
+- **逐顆判斷**：寫 `group_by: [persistentvolumeclaim]`（`absence` 與 `slo_burn_rate` 不支援），任一顆達標就觸發，告警標出是哪一顆。不寫的話，`forecast` 的比例模式會先把整個租戶加總，99% 滿的 10GB 小碟會被 10% 滿的 500GB 大碟蓋住。
 - **看不到資料時要出聲**：租戶宣告了磁碟 recipe、Pod 在跑，但該叢集沒有它的容量指標，`CustomRecipeDiskInert` 會觸發並送給租戶。
 
 ### 11. SLO burn-rate recipe

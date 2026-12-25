@@ -75,9 +75,9 @@ See [ADR-102](102-version-aware-thresholds-via-a-version-label.en.md) §2. A cus
 
 - **The recipe library**: each recipe has one document for people; the list is in the [recipe library README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md). *Trade-off*: tenants can express only what the library offers; in return, valid parameters always produce valid PromQL.
 - **Where a recipe is declared: one source per tenant, never merged.** The exporter looks in order at the tenant's own `_custom_alerts`, the tenant's entry under `tenants:` in a root platform file (such as `_platform.yaml`), and the profile the tenant is bound to (a config that several tenants can share), and stops at the first one found.
-- **A `_custom_alerts` in `_defaults.yaml` or at the top level of a root platform file is not served.** Alerts shared by a group of tenants go in a profile.
+- **A `_custom_alerts` in `_defaults.yaml` or at the top level of a root platform file is not served.** Under `defaults:` in the root `_defaults.yaml` it is worse: the whole file is void, and its other default thresholds are not served either. Alerts shared by a group of tenants go in a profile.
 - **The compiler compiles exactly the list the exporter serves.** Whether an entry is valid or a duplicate, and what its recipe_id and PromQL are, is decided by one Go code (§9), so no entry has a served threshold and no rule.
-- **Metric name hints**: tenant-api lists the metrics carrying the tenant's label, as options for the portal's recipe form. It asks Prometheus every time and keeps no list of its own. The backend builds the tenant condition of the query; a tenant can supply only a name prefix with a restricted character set, so it never sees another tenant's metrics. Traffic is bounded by the API's existing per-caller rate limit, with no second limiter.
+- **Metric name hints**: tenant-api lists the metrics that carried the tenant's label in the last 24 hours, as options for the portal's recipe form; a metric not listed can still be used. It asks Prometheus every time and keeps no list of its own. The backend builds the tenant condition of the query; a tenant can supply only a name prefix with a restricted character set, so it never sees another tenant's metrics. Traffic is bounded by the API's existing per-caller rate limit, with no second limiter.
 - **The backend owns the write**: the portal only sends JSON; tenant-api edits the YAML and keeps its comments. If someone changed the file since it was read, the write is refused.
 
 What a declaration in the wrong place does, a profile example and the API details are in [§3 of the custom alert specification](../design/custom-alerts.en.md#3-declaring-and-writing).
@@ -142,13 +142,13 @@ The **data** in the rules (each recipe's fields, enums, defaults, formats, range
 
 ### 10. Disk and PVC alerts
 
-Alerts on disks and PVCs (Kubernetes persistent disks) use the existing `gauge_ratio`, `forecast`, `threshold` and `rate`; which one answers which question, and the granularity and scraping of the metrics, are in [§10 of the custom alert specification](../design/custom-alerts.en.md#10-disk-and-pvc-alerts).
+Alerts on disks and PVCs (Kubernetes persistent disks) use the existing `gauge_ratio`, `forecast`, `threshold` and `rate`; which one answers which question, and the granularity and scraping of the metrics, are in [§10 of the custom alert specification](../design/custom-alerts.en.md#10-disk-and-pvc-alerts). IOPS and throughput metrics cannot be tied to one PVC and stay 0 on network storage such as NFS, where a `rate` alert never fires.
 
 ⚠️ **Do not compute utilization with `ratio`.** It divides the growth rates of two counters (cumulative values that only go up); on gauges such as disk capacity the denominator's rate is about 0 and is filtered out, so the alert never fires, without an error.
 
 - **Prerequisite**: the PVC's CSI driver (the storage driver) must implement `NodeGetVolumeStats`, or the kubelet sends no capacity metrics.
 - **Tenant attribution**: these metrics, as the platform scrapes them, carry only `namespace`; the compiled rules derive the tenant from it, one namespace per tenant ("Tenant attribution of infrastructure metrics" in [ADR-402](402-tenant-mapping-topologies.en.md)).
-- **Judging each disk**: with `group_by: [persistentvolumeclaim]` any one PVC reaching the threshold fires, and the alert names it. Without it, the ratio mode of `forecast` first sums the whole tenant, and a 10GB disk that is 99% full is hidden by a 500GB disk that is 10% full.
+- **Judging each disk**: with `group_by: [persistentvolumeclaim]` (not supported by `absence` and `slo_burn_rate`) any one PVC reaching the threshold fires, and the alert names it. Without it, the ratio mode of `forecast` first sums the whole tenant, and a 10GB disk that is 99% full is hidden by a 500GB disk that is 10% full.
 - **Missing data must be reported**: when a tenant declares a disk recipe and its pods run but that cluster has no capacity metrics for it, `CustomRecipeDiskInert` fires and goes to the tenant.
 
 ### 11. SLO burn-rate recipe
