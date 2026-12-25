@@ -141,6 +141,8 @@ def build_fallback(data: dict) -> dict:
         # hand-typed mirror inside rule-packs.js; generated here, so the
         # membership change of #4195 could not leave it stale).
         "declaredKeys": data.get("declaredKeys") or {},
+        # Offline arm of rule-packs.js KEY_TIERS (#5196).
+        "keyTiers": data["keyTiers"],
         # Offline arm of rule-packs.js CATEGORY_LABELS (#4989: it was a
         # hand-typed table there and had drifted from the catalog's labels).
         "categories": data["categories"],
@@ -620,6 +622,28 @@ def build_declared_keys(scaffold_packs: dict, order: "list | None" = None) -> di
     return declared
 
 
+def build_key_tiers(registry_keys: dict) -> dict:
+    """Top-level `keyTiers`: what a tenant may add beside a base key (#5196).
+
+    ``{base: {"critical": {"key", "value"}, "dimensions": [...]}}``, only for
+    the keys that have either, in registry order. `critical` is there when the
+    registry derives a ``critical_of`` for `<base>_critical` — the packs ship a
+    critical alert for exactly those (a `_critical` key written for any other
+    base arms nothing). ⛔ `value` is a reference number for display, as in
+    `build_declared_keys`: never pre-fill it. `dimensions` is the registry's,
+    the labels the shipped root `dimensions:` lets a tenant split the key by.
+    Top level, not per pack, for `build_declared_keys`'s reason: the drift gate
+    is tools/portal/tests/key-tiers.test.ts."""
+    tiers: dict = {}
+    for key, entry in registry_keys.items():
+        if "critical_of" in entry:
+            tiers.setdefault(entry["critical_of"], {})["critical"] = {
+                "key": key, "value": entry["value"]}
+        if entry.get("dimensions"):
+            tiers.setdefault(key, {})["dimensions"] = list(entry["dimensions"])
+    return {k: tiers[k] for k in registry_keys if k in tiers}
+
+
 def _settle_tenants(at: str) -> tuple[str, dict, dict]:
     """(instant, tenant_groups, tenant_metadata) for a write at `at`.
 
@@ -747,6 +771,7 @@ def build_platform_data(at: str | None = None, release_charts: bool = False) -> 
         "charts": build_wizard_charts() if release_charts else carried_wizard_charts(),
         "rulePacks": rule_packs,
         "declaredKeys": build_declared_keys(scaffold_packs, order),
+        "keyTiers": build_key_tiers(registry_keys),
         "categories": catalog["categories"],
         "totals": {
             "packs": len(order),

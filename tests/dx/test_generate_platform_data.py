@@ -211,6 +211,27 @@ class TestDeclaredKeys:
         assert not defaults & declared
         assert defaults | declared == flat
 
+    def test_key_tiers_are_the_registrys(self):
+        """#5196: every `_critical` registry key is its base's `critical`, with
+        its reference number, and `dimensions` is exactly what the registry
+        declares; no key without either is listed."""
+        ops = str(_REPO_ROOT / "scripts" / "tools" / "ops")
+        if ops not in sys.path:
+            sys.path.insert(0, ops)
+        from _registry_lib import committed_registry_doc  # noqa: PLC0415
+        keys = committed_registry_doc()["keys"]
+        tiers = _load_module().build_key_tiers(keys)
+        assert {b: t["critical"] for b, t in tiers.items() if "critical" in t} == {
+            k[: -len("_critical")]: {"key": k, "value": e["value"]}
+            for k, e in keys.items() if k.endswith("_critical")}
+        assert {b: t["dimensions"] for b, t in tiers.items() if "dimensions" in t} == {
+            k: e["dimensions"] for k, e in keys.items() if e.get("dimensions")}
+        assert all(tiers.values())
+        # The editor tells a critical value from its warning by "higher": a
+        # pair the other way round needs a direction in the data first.
+        assert [k for k, e in keys.items()
+                if "critical_of" in e and e["value"] <= keys[e["critical_of"]]["value"]] == []
+
     def test_never_emits_a_critical_spelling(self):
         # `<base>_critical` 走 resolveCriticalRows 讀 defaults[base]，不屬這一格；
         # 列進來等於在 portal 上廣告一條死路（#1311）。

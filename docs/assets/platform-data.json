@@ -940,6 +940,236 @@
       }
     ]
   },
+  "keyTiers": {
+    "container_cpu": {
+      "dimensions": [
+        "version"
+      ],
+      "critical": {
+        "key": "container_cpu_critical",
+        "value": 95
+      }
+    },
+    "container_cpu_throttle": {
+      "critical": {
+        "key": "container_cpu_throttle_critical",
+        "value": 50
+      }
+    },
+    "container_memory": {
+      "dimensions": [
+        "version"
+      ],
+      "critical": {
+        "key": "container_memory_critical",
+        "value": 95
+      }
+    },
+    "volume_usage_percent": {
+      "critical": {
+        "key": "volume_usage_percent_critical",
+        "value": 97
+      }
+    },
+    "pg_connections": {
+      "critical": {
+        "key": "pg_connections_critical",
+        "value": 90
+      }
+    },
+    "pg_replication_lag": {
+      "critical": {
+        "key": "pg_replication_lag_critical",
+        "value": 60
+      }
+    },
+    "mysql_connection_usage_percent": {
+      "critical": {
+        "key": "mysql_connection_usage_percent_critical",
+        "value": 90
+      }
+    },
+    "mysql_threads_running": {
+      "critical": {
+        "key": "mysql_threads_running_critical",
+        "value": 50
+      }
+    },
+    "mysql_replication_lag": {
+      "critical": {
+        "key": "mysql_replication_lag_critical",
+        "value": 120
+      }
+    },
+    "redis_memory_used_bytes": {
+      "critical": {
+        "key": "redis_memory_used_bytes_critical",
+        "value": 5368709120
+      }
+    },
+    "redis_connected_clients": {
+      "critical": {
+        "key": "redis_connected_clients_critical",
+        "value": 300
+      }
+    },
+    "redis_replication_lag": {
+      "critical": {
+        "key": "redis_replication_lag_critical",
+        "value": 50
+      }
+    },
+    "mongodb_connections_current": {
+      "critical": {
+        "key": "mongodb_connections_current_critical",
+        "value": 450
+      }
+    },
+    "mongodb_replication_lag": {
+      "critical": {
+        "key": "mongodb_replication_lag_critical",
+        "value": 30
+      }
+    },
+    "es_heap_usage_percent": {
+      "critical": {
+        "key": "es_heap_usage_percent_critical",
+        "value": 90
+      }
+    },
+    "es_disk_usage_percent": {
+      "critical": {
+        "key": "es_disk_usage_percent_critical",
+        "value": 90
+      }
+    },
+    "es_pending_tasks": {
+      "critical": {
+        "key": "es_pending_tasks_critical",
+        "value": 150
+      }
+    },
+    "es_search_latency_ms": {
+      "critical": {
+        "key": "es_search_latency_ms_critical",
+        "value": 2000
+      }
+    },
+    "oracle_sessions_active": {
+      "critical": {
+        "key": "oracle_sessions_active_critical",
+        "value": 280
+      }
+    },
+    "oracle_tablespace_used_percent": {
+      "critical": {
+        "key": "oracle_tablespace_used_percent_critical",
+        "value": 95
+      }
+    },
+    "db2_connections_active": {
+      "critical": {
+        "key": "db2_connections_active_critical",
+        "value": 400
+      }
+    },
+    "db2_lock_wait_time": {
+      "critical": {
+        "key": "db2_lock_wait_time_critical",
+        "value": 20
+      }
+    },
+    "clickhouse_active_connections": {
+      "critical": {
+        "key": "clickhouse_active_connections_critical",
+        "value": 300
+      }
+    },
+    "clickhouse_disk_usage_percent": {
+      "critical": {
+        "key": "clickhouse_disk_usage_percent_critical",
+        "value": 90
+      }
+    },
+    "kafka_consumer_lag": {
+      "critical": {
+        "key": "kafka_consumer_lag_critical",
+        "value": 10000
+      }
+    },
+    "kafka_under_replicated_partitions": {
+      "critical": {
+        "key": "kafka_under_replicated_partitions_critical",
+        "value": 1
+      }
+    },
+    "rabbitmq_queue_messages": {
+      "critical": {
+        "key": "rabbitmq_queue_messages_critical",
+        "value": 500000
+      }
+    },
+    "rabbitmq_node_mem_percent": {
+      "critical": {
+        "key": "rabbitmq_node_mem_percent_critical",
+        "value": 95
+      }
+    },
+    "rabbitmq_connections": {
+      "critical": {
+        "key": "rabbitmq_connections_critical",
+        "value": 1500
+      }
+    },
+    "rabbitmq_unacked_messages": {
+      "critical": {
+        "key": "rabbitmq_unacked_messages_critical",
+        "value": 50000
+      }
+    },
+    "jvm_gc_time_percent": {
+      "critical": {
+        "key": "jvm_gc_time_percent_critical",
+        "value": 25
+      }
+    },
+    "jvm_memory": {
+      "critical": {
+        "key": "jvm_memory_critical",
+        "value": 95
+      }
+    },
+    "jvm_threads": {
+      "critical": {
+        "key": "jvm_threads_critical",
+        "value": 800
+      }
+    },
+    "nginx_connections": {
+      "critical": {
+        "key": "nginx_connections_critical",
+        "value": 2000
+      }
+    },
+    "nginx_request_rate": {
+      "critical": {
+        "key": "nginx_request_rate_critical",
+        "value": 10000
+      }
+    },
+    "nginx_waiting": {
+      "critical": {
+        "key": "nginx_waiting_critical",
+        "value": 500
+      }
+    },
+    "blackbox_probe_duration_seconds": {
+      "critical": {
+        "key": "blackbox_probe_duration_seconds_critical",
+        "value": 3
+      }
+    }
+  },
   "categories": {
     "database": {
       "en": "Databases",

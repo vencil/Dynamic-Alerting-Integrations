@@ -321,4 +321,45 @@ test.describe('Tenant Manager — alert thresholds @critical', () => {
     expect(writes).toEqual([{ operations: [{ tenant_id: ID, patch: { [KEY]: '70' }, unset: [] }] }]);
     await expect(dialog.getByLabel(KEY, { exact: true })).toHaveValue('70');
   });
+
+  // #5196: a key the tenant has not written yet, from its button to the write.
+  test('add a critical tier and one version\'s threshold', async ({ page }) => {
+    const V2 = 'container_cpu{version="v2"}';
+    const writes: any[] = [];
+    await mockTenantApi(page, { tenants: THREE, me: { body: WRITER_ME } });
+    await page.route(`**/api/v1/tenants/${ID}`, (route) => fulfillApi(route, 'TenantDetail', { body: {
+      id: ID, managed_by: 'api', source_hash: 'h', custom_alerts: [], raw_yaml: `tenants:\n  ${ID}:\n    {}\n`,
+    } }));
+    await page.route(`**/api/v1/tenants/${ID}/effective`, (route) => fulfillApi(route, 'TenantEffectiveResponse', { body: {
+      tenant_id: ID, effective_config: { _expected_exporters: ['kubernetes'], container_cpu: 80 },
+    } }));
+    await page.route(`**/api/v1/tenants/${ID}/versions`, (route) => fulfillApi(route, 'TenantVersionsResponse', { body: {
+      metrics: [], declared: [], observed: ['v1', 'v2'], orphaned: [], missing: [], version_data: 'present', truncated: false,
+    } }));
+    await page.route('**/api/v1/tenants/batch', async (route) => {
+      writes.push(route.request().postDataJSON());
+      await fulfillApi(route, 'BatchResponse', { body: {
+        status: 'completed', summary: '1 succeeded', results: [{ tenant_id: ID, status: 'ok' }],
+      } });
+    });
+    await loadTenantManager(page);
+
+    await page.getByTestId(`tenant-card-${ID}-thresholds`).click();
+    const dialog = page.getByRole('dialog', { name: new RegExp(ID) });
+    await dialog.getByRole('button', { name: 'Add critical for container_cpu', exact: true }).click();
+    await expect(dialog.getByLabel('container_cpu_critical', { exact: true })).toBeFocused();
+    await dialog.getByLabel('container_cpu_critical', { exact: true }).fill('95');
+
+    await dialog.getByRole('button', { name: 'Add version threshold for container_cpu', exact: true }).click();
+    await expect(dialog.getByTestId('version-status')).toContainText('v1, v2');
+    await dialog.getByLabel(/^Version \(/).fill('v2');
+    const a11y = await checkA11y(page);
+    expect(a11y.violations, formatA11yViolations(a11y.violations)).toEqual([]);
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await dialog.getByLabel(V2, { exact: true }).fill('60');
+
+    await dialog.getByRole('button', { name: /^Save/ }).click();
+    await expect(dialog.getByTestId('message')).toHaveAttribute('data-tone', 'success');
+    expect(writes).toEqual([{ operations: [{ tenant_id: ID, patch: { container_cpu_critical: '95', [V2]: '60' }, unset: [] }] }]);
+  });
 });

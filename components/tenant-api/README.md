@@ -303,7 +303,7 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 | `TA_FEDERATION_HISTORY_RETENTION` | `168h` | token 結束後在歷史裡保留多久。過了保留期的紀錄 API 不再回傳,但要等下一次歷史寫入才從 ConfigMap 刪掉;沒有寫入的期間,直接讀 ConfigMap 仍看得到它們(含 email) |
 | `TA_FEDERATION_HISTORY_MAX_REVOKED` | `500` | 歷史最多保留幾筆撤銷紀錄(全部租戶合計,保留最新的) |
 | `TA_FEDERATION_HISTORY_MAX_EXPIRED` | `500` | 歷史最多保留幾筆過期紀錄;與撤銷分開計,過期再多也擠不掉撤銷紀錄 |
-| `TA_FEDERATION_PROMETHEUS_URL` | (空) | 聯邦准入檢查查詢的 Prometheus／VictoriaMetrics base URL;空 = 不做准入檢查 |
+| `TA_FEDERATION_PROMETHEUS_URL` | (空) | tenant-api 查詢的 Prometheus／VictoriaMetrics base URL(chart:`tenantApi.prometheusUrl`)。設了才有 `/tenants/{id}/versions`、`/tenants/{id}/metrics` 與聯邦准入檢查;空 = 前兩者回 503、不做准入檢查 |
 | `TA_FEDERATION_HEARTBEAT_INTERVAL` | `5m` | 撤銷證據通道的存活 heartbeat 間隔;須遠小於 reconciler 的 30m 視窗 |
 
 **身分與 RBAC**

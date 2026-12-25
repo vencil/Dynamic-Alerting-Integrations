@@ -436,24 +436,28 @@ def test_the_adjacency_window_still_has_headroom(faces, ce_keys):
     )
 
 
-# The machine-readable face presents EVERY shipped registry key by
-# construction, so it satisfies any reverse-coverage question on its own.
-_PRESENTS_EVERYTHING = "docs/assets/platform-data.json"
+# The machine-readable faces present EVERY shipped registry key by
+# construction, so either satisfies any reverse-coverage question on its own.
+# The offline fallback joined when it began to carry `keyTiers` (#5196).
+_PRESENTS_EVERYTHING = frozenset({
+    "docs/assets/platform-data.json",
+    "portal offline fallback rule-packs-fallback.json",
+})
 
 
 def test_every_counterexample_key_is_owed_by_a_HUMAN_face(faces, ce_keys):
     """The reverse direction: a key nobody presents would make the checks above
     pass by presenting nothing.
 
-    ⛔ Excluding `platform-data.json`. Its `presented` set is "every key the
-    generator emits", so including it made this assertion true by construction
+    ⛔ Excluding `_PRESENTS_EVERYTHING`. Their `presented` set is "every key the
+    generator emits", so including one made this assertion true by construction
     — it could not detect the stale face list its own docstring claimed to
     catch (blind review, #1344). What must be non-empty is the set of faces a
     HUMAN reads.
     """
     covered = set()
     for name, (presented, _text) in faces.items():
-        if name == _PRESENTS_EVERYTHING:
+        if name in _PRESENTS_EVERYTHING:
             continue
         covered |= presented & set(ce_keys)
     orphan = sorted(set(ce_keys) - covered)
@@ -465,7 +469,7 @@ def test_every_counterexample_key_is_owed_by_a_HUMAN_face(faces, ce_keys):
 def test_the_everything_exclusion_is_load_bearing(faces, ce_keys):
     """Pin WHY the exclusion above exists, so it cannot be deleted as noise.
 
-    If `platform-data.json` did not present every counter-example key, dropping
+    If an excluded face did not present every counter-example key, dropping
     it from the reverse check would change nothing and the exclusion would be
     decoration. It does — which is exactly what made the un-excluded version
     true by construction. Mutation note: removing the exclusion cannot turn a
@@ -473,19 +477,20 @@ def test_the_everything_exclusion_is_load_bearing(faces, ce_keys):
     so the tautology is asserted here directly rather than demonstrated by
     mutation (#1344).
     """
-    pd_presented, _text = faces[_PRESENTS_EVERYTHING]
-    assert pd_presented >= set(ce_keys), (
-        f"{_PRESENTS_EVERYTHING} no longer presents every counter-example key — "
-        "re-check whether it still needs excluding from the reverse check")
+    for name in sorted(_PRESENTS_EVERYTHING):
+        presented, _text = faces[name]
+        assert presented >= set(ce_keys), (
+            f"{name} no longer presents every counter-example key — "
+            "re-check whether it still needs excluding from the reverse check")
 
 
-def test_the_everything_face_is_still_the_only_one_excluded(faces, doc):
-    """Guard the exclusion above: if a second face ever presents the whole
+def test_no_other_face_presents_everything(faces, doc):
+    """Guard the exclusion above: if another face ever presents the whole
     registry, the reverse check silently goes back to being tautological."""
     everything = {name for name, (presented, _t) in faces.items()
                   if presented >= set(doc["keys"])}
-    assert everything <= {_PRESENTS_EVERYTHING}, (
-        f"{sorted(everything - {_PRESENTS_EVERYTHING})} also present every "
+    assert everything <= _PRESENTS_EVERYTHING, (
+        f"{sorted(everything - _PRESENTS_EVERYTHING)} also present every "
         "registry key — exclude them too or the reverse check means nothing")
 
 
