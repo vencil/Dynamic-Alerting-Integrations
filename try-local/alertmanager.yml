@@ -46,14 +46,8 @@ inhibit_rules:
   # rules for every tenant via generate_alertmanager_routes.py, #3899 — these,
   # plus a tenant!~ list of the tenants set to "disable").
   #
-  # NOT the TenantSeverityDedupEnabled sentinel: a sentinel source can only say
-  # "dedup is enabled for this tenant", never "a critical fired" — it cannot
-  # express dedup at all. As a source it failed both ways: it carries no
-  # metric_group, so equal:['tenant','metric_group'] never matched a warning
-  # that HAS one (dedup dead), while for warnings LACKING the label AM treats
-  # "missing from both sides" as equal and suppressed them whenever dedup was
-  # on (e.g. TenantConfigEvent). The metric_group=~".+" gate on both sides now
-  # keeps metric_group-less alerts out of this rule entirely.
+  # The metric_group=~".+" gate on both sides keeps alerts without a metric_group
+  # out: Alertmanager treats a label missing from both sides as equal.
   #
   # Deliberate divergence from k8s: the generated rule honours
   # _severity_dedup: "disable" by naming that tenant in its target's

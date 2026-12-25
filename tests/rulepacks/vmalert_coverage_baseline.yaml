@@ -48,7 +48,6 @@ uncovered:
   - NginxRequestRateSpike
   - NginxRequestRateSpikeCritical
   rule-pack-operational.yaml:
-  - TenantSeverityDedupEnabled
   - TenantSilentCritical
   - TenantSilentWarning
   rule-pack-platform.yaml:

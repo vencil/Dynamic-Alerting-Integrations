@@ -88,8 +88,8 @@ data:
           receiver: "synthetic-receiver"
           continue: false
         # ── #1095: sentinel sinkhole ─────────────────────────────────────
-        # Platform sentinels (TenantSilentWarning/Critical, TenantSeverityDedup-
-        # Enabled, CustomRecipeSilent) are inhibit SOURCES + AM-UI/Grafana state
+        # Platform sentinels (TenantSilentWarning/Critical,
+        # CustomRecipeSilent) are inhibit SOURCES + AM-UI/Grafana state
         # surfaces, NOT notifications — but they carry a tenant label, so without
         # this route they fall through to the tenant main routes (tenant="<name>",
         # no severity filter) and any matcher-less enforced NOC route, notifying

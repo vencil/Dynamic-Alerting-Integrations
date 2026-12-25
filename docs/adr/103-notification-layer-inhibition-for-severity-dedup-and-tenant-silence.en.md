@@ -210,7 +210,7 @@ Result: `db-a`'s warning alerts fire as usual and stay in the TSDB, but their no
 **Out of scope**
 
 - **Maintenance does not use inhibit rules.** An inhibit rule only blocks notifications, so an inhibited alert still fires and stays in the TSDB; maintenance mode needs the rule itself not to fire. An alert rule labelled `maintenance: mute` ends its expr with `unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`, so while a tenant has maintenance on via `_state_maintenance` it does not fire and leaves no record in the TSDB; an alert labelled `maintenance: page` fires as usual during maintenance. The behaviour matrix for the three states, `expires` auto-expiry and the setting syntax are in [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes).
-- **The severity-dedup sentinel (`TenantSeverityDedupEnabled`) only displays state.** It means "this tenant has dedup on", not "a critical is firing", so it cannot be a dedup source; the dedup itself is the two critical→warning rules above.
+- **Severity dedup has no sentinel alert.** The dedup itself is the two critical→warning rules above. Which tenants have it on is shown by the `user_severity_dedup` metric; an alert that fires for every tenant with the default setting would only add evaluation cost.
 
 ## Alternatives Considered
 

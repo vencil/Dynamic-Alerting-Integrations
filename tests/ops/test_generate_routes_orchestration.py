@@ -2283,10 +2283,10 @@ class TestSentinelLabelContract:
                 f"{where}: severity=none alert {rule['alert']!r} is missing "
                 f'component="sentinel" — it would fall through to tenant/NOC '
                 f"notification channels (#1095)")
-        # non-vacuous: the four known sentinels must actually have been scanned
+        # non-vacuous: the known sentinels must actually have been scanned
         assert set(seen) >= {
             "TenantSilentWarning", "TenantSilentCritical",
-            "TenantSeverityDedupEnabled", "CustomRecipeSilent"}, seen
+            "CustomRecipeSilent"}, seen
 
     def test_the_heartbeat_exemption_is_route_derived_and_singular(self):
         """⛔ The exemption has to keep costing what it claims to cost.

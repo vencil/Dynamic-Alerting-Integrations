@@ -88,12 +88,6 @@ reason = "an event: a timed setting has expired, which cannot flap"
 [[exemption]]
 lint = "alert-for-floor"
 path = "rule-packs/rule-pack-operational.yaml"
-match = "- alert: TenantSeverityDedupEnabled"
-reason = "shows a tenant setting and notifies nobody"
-
-[[exemption]]
-lint = "alert-for-floor"
-path = "rule-packs/rule-pack-operational.yaml"
 match = "- alert: TenantSilentCritical"
 reason = "an inhibition source that notifies nobody: a wait would let the notifications it mutes through"
 
