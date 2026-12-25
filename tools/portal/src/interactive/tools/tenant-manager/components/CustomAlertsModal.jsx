@@ -156,6 +156,9 @@ function CustomAlertsModal(props) {
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
   // PR write-back mode: the PR/MR the last save opened ({ url, number }).
+  // It describes originalJSON, so it is cleared where that is replaced, not
+  // with the last save's messages (clearSaveState): discarding later edits
+  // goes back to a list that still waits for the PR/MR.
   const [pendingPR, setPendingPR] = useState(null);
   const [collision, setCollision] = useState('');
   // #1231: non-blocking advisories from a SUCCESSFUL save (deprecated
@@ -278,7 +281,6 @@ function CustomAlertsModal(props) {
 
   function clearSaveState() {
     setNotice('');
-    setPendingPR(null);
     setViolations([]);
     setConflict(null);
     setNotLoadable(null);
@@ -335,6 +337,7 @@ function CustomAlertsModal(props) {
     if (!conflict || !conflict.current) return;
     setBaseHash(conflict.currentHash);
     setOriginalJSON(JSON.stringify(conflict.current));
+    setPendingPR(null);
     setConflict(null);
     setNotice(t('已改以最新版本為基準。按「儲存」會以你的清單取代它。',
       'The current version is now the base. Save replaces it with your list.'));
@@ -346,6 +349,7 @@ function CustomAlertsModal(props) {
     setRecipes(conflict.current);
     setBaseHash(conflict.currentHash);
     setOriginalJSON(JSON.stringify(conflict.current));
+    setPendingPR(null);
     setConflict(null);
     setNotice(t('已載入最新版本，你的變更已捨棄。', 'Loaded the current version; your changes were dropped.'));
   }
@@ -361,6 +365,7 @@ function CustomAlertsModal(props) {
         if (res.ok) {
           setBaseHash((res.data && res.data.source_hash) || baseHash);
           setOriginalJSON(JSON.stringify(recipes));
+          setPendingPR(null);
           // #1231: surface the API's non-blocking advisories verbatim
           // (pass-through — the message text is owned by the backend).
           setWarnings(Array.isArray(res.data && res.data.warnings) ? res.data.warnings : []);
