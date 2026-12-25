@@ -8,55 +8,55 @@
     "all-2": {
       "tenants": 2,
       "outage": false,
-      "rules": 534,
+      "rules": 533,
       "tenant_series": 554,
-      "eval_ms": 93.9,
-      "slowest_group_ms": 9.1,
-      "prometheus_rss_mib": 115
+      "eval_ms": 97.2,
+      "slowest_group_ms": 10.0,
+      "prometheus_rss_mib": 118
     },
     "all-100": {
       "tenants": 100,
       "outage": false,
-      "rules": 534,
+      "rules": 533,
       "tenant_series": 27700,
-      "eval_ms": 385.4,
-      "slowest_group_ms": 80.0,
-      "prometheus_rss_mib": 199
+      "eval_ms": 300.7,
+      "slowest_group_ms": 59.1,
+      "prometheus_rss_mib": 201
     },
     "all-500": {
       "tenants": 500,
       "outage": false,
-      "rules": 534,
+      "rules": 533,
       "tenant_series": 138500,
-      "eval_ms": 1926.5,
-      "slowest_group_ms": 401.3,
-      "prometheus_rss_mib": 579
+      "eval_ms": 1399.9,
+      "slowest_group_ms": 298.4,
+      "prometheus_rss_mib": 548
     },
     "all-1000": {
       "tenants": 1000,
       "outage": false,
-      "rules": 534,
+      "rules": 533,
       "tenant_series": 277000,
-      "eval_ms": 4657.8,
-      "slowest_group_ms": 1163.1,
-      "prometheus_rss_mib": 1104
+      "eval_ms": 3011.3,
+      "slowest_group_ms": 589.0,
+      "prometheus_rss_mib": 952
     },
     "outage-500": {
       "tenants": 500,
       "outage": true,
-      "rules": 534,
+      "rules": 533,
       "tenant_series": 138500,
-      "eval_ms": 5655.1,
-      "slowest_group_ms": 1361.8,
-      "prometheus_rss_mib": 561
+      "eval_ms": 5466.7,
+      "slowest_group_ms": 1347.1,
+      "prometheus_rss_mib": 601
     },
     "shared-100": {
       "tenants": 100,
       "outage": false,
       "rules": 113,
       "tenant_series": 27700,
-      "eval_ms": 61.7,
-      "slowest_group_ms": 12.3,
+      "eval_ms": 67.9,
+      "slowest_group_ms": 14.0,
       "prometheus_rss_mib": 183
     },
     "copied-100": {
@@ -64,8 +64,8 @@
       "outage": false,
       "rules": 11300,
       "tenant_series": 27700,
-      "eval_ms": 1172.1,
-      "slowest_group_ms": 25.8,
+      "eval_ms": 1231.3,
+      "slowest_group_ms": 34.1,
       "prometheus_rss_mib": 224
     }
   }

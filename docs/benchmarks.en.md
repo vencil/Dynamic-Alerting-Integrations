@@ -52,18 +52,18 @@ These are the **current (v2.9.0) valid baselines**: core scale and soak were re-
 
 | Scenario | Rules | Evaluation time | Slowest group | Prometheus memory |
 |---|---:|---:|---:|---:|
-| 2 tenants | 534 | 94 ms | 9 ms | 115 MiB |
-| 100 tenants | 534 | 385 ms | 80 ms | 199 MiB |
-| 500 tenants | 534 | 1,926 ms | 401 ms | 579 MiB |
-| 1,000 tenants | 534 | 4,658 ms | 1,163 ms | 1,104 MiB |
-| 500 tenants, every database down | 534 | 5,655 ms | 1,362 ms | 561 MiB |
+| 2 tenants | 533 | 97 ms | 10 ms | 118 MiB |
+| 100 tenants | 533 | 301 ms | 59 ms | 201 MiB |
+| 500 tenants | 533 | 1,400 ms | 298 ms | 548 MiB |
+| 1,000 tenants | 533 | 3,011 ms | 589 ms | 952 MiB |
+| 500 tenants, every database down | 533 | 5,467 ms | 1,347 ms | 601 MiB |
 
 | 100 tenants, the same alerts | Rules | Evaluation time | Prometheus memory |
 |---|---:|---:|---:|
-| One shared rule set (this platform) | 113 | 62 ms | 183 MiB |
-| One copy per tenant | 11,300 | 1,172 ms | 224 MiB |
+| One shared rule set (this platform) | 113 | 68 ms | 183 MiB |
+| One copy per tenant | 11,300 | 1,231 ms | 224 MiB |
 
-For the same alerts, the shared set has 1/100 of the rules, evaluates about 19× faster and uses about 18% less memory.
+For the same alerts, the shared set has 1/100 of the rules, evaluates about 18× faster and uses about 18% less memory.
 
 Measured 2026-12-25 on Prometheus 3.17.0, 2 CPUs (x86_64), the median of 3 runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes metrics, 277 series in all (only the metrics the rules read; real exporters usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, so the wall-clock time is shorter.
 
