@@ -44,12 +44,21 @@ status() {
   printf '%s %s\n' "$1" "$rs" > "$STATUS_FILE.tmp" && mv -f "$STATUS_FILE.tmp" "$STATUS_FILE" \
     || echo "shard-owner: could not write $STATUS_FILE; the exporter reads -1" >&2
 }
+# api ARG...: kubectl, given up after 10s (busybox reports that as 143, GNU as
+# 124). ⛔ Not by --request-timeout: with it kubectl skips the pod's service
+# account and asks localhost:8080 instead.
+api() {
+  rc=0
+  timeout 10 kubectl "$@" || rc=$?
+  case $rc in 124 | 143) echo "shard-owner: kubectl $1 got no answer from the API server in 10s" >&2 ;; esac
+  return $rc
+}
 total=0
 for cm in $SHARDS; do total=$((total + 1)); done
 rs="${DEPLOYMENT}-${POD_TEMPLATE_HASH:-}"
 uid=""
 if [ -n "${POD_TEMPLATE_HASH:-}" ]; then
-  uid=$(try kubectl --request-timeout=10s get replicaset "$rs" -o 'jsonpath={.metadata.uid}') || uid=""
+  uid=$(try api get replicaset "$rs" -o 'jsonpath={.metadata.uid}') || uid=""
 fi
 if [ -z "$uid" ]; then
   echo "shard-owner: cannot read ReplicaSet $rs; it does not own this pod's shards, so a rollback to it may find one missing" >&2
@@ -58,7 +67,7 @@ if [ -z "$uid" ]; then
 fi
 own() {
   printf '{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"%s","ownerReferences":[{"apiVersion":"apps/v1","kind":"ReplicaSet","name":"%s","uid":"%s"}]}}' "$1" "$rs" "$uid" \
-    | kubectl --request-timeout=10s apply --server-side --field-manager="da-shard-owner-$uid" -f - >/dev/null
+    | api apply --server-side --field-manager="da-shard-owner-$uid" -f - >/dev/null
 }
 failed=""
 unowned=0
