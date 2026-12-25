@@ -1,7 +1,7 @@
 """#902 L3 — guard the Renovate config against silent no-op + incomplete coverage.
 
 Renovate cannot run in this PR's own CI (it is owner-activated via
-`.github/workflows/renovate.yaml` + a RENOVATE_TOKEN PAT). So this test is the
+`.github/workflows/renovate.yaml` + a GitHub App). So this test is the
 offline safety net: it parses `renovate.json`, applies each customManager's regex to
 the ACTUAL repo files, and asserts that every one of the 15 #902 L2-pinned
 third-party images is matched with a sane (depName, tag, digest) — and that the

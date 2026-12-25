@@ -10,29 +10,25 @@ import (
 	"testing"
 )
 
-// The lists tenant-api keeps by hand (internal/handler/batch_common.go
-// scopeMetadataKeys); the registry's
-// derivation must give the same keys before tenant-api reads it instead, plus
-// the registry's retired threshold keys, listed by their base spelling.
-func TestBatchUnsettableKeys_EqualTheHandlerList(t *testing.T) {
+func TestBatchUnsettable(t *testing.T) {
 	t.Parallel()
-	// Every retired key rides along — a reserved one from the registry's
-	// `retired`, a threshold one from `retired_keys:` — so the list grows
-	// with either.
 	want := []string{"_routing"}
 	for _, r := range retiredReservedKeys {
 		want = append(want, r.key)
 	}
-	want = sortedCopy(append(want, retiredThresholdKeyNames(retiredThresholdKeys)...))
-	if got := BatchUnsettableKeys(); !reflect.DeepEqual(got, want) {
-		t.Errorf("BatchUnsettableKeys() = %v, want %v", got, want)
+	want = sortedCopy(want)
+	if got := BatchUnsettableReservedKeys(); !reflect.DeepEqual(got, want) {
+		t.Errorf("BatchUnsettableReservedKeys() = %v, want %v", got, want)
 	}
-	for _, k := range append(want, "kafka_request_rate_critical") {
+	// A threshold key in every spelling: flat, critical, dimensional, retired
+	// and one no registry knows.
+	for _, k := range append(want, "mysql_replication_lag", "mysql_replication_lag_critical",
+		`redis_queue_length{queue="x"}`, "kafka_request_rate_critical", "no_such_metric") {
 		if !BatchUnsettable(k) {
 			t.Errorf("BatchUnsettable(%q) = false", k)
 		}
 	}
-	for _, k := range []string{"_metadata", "_profile", "_silent_mode", "cpu", ""} {
+	for _, k := range []string{"_metadata", "_profile", "_silent_mode", "_no_such_key", ""} {
 		if BatchUnsettable(k) {
 			t.Errorf("BatchUnsettable(%q) = true", k)
 		}
@@ -48,10 +44,10 @@ func TestScopeMetadataKeys_EqualTheHandlerList(t *testing.T) {
 
 func TestSortedCopies_DoNotAliasTheTables(t *testing.T) {
 	t.Parallel()
-	got := BatchUnsettableKeys()
+	got := BatchUnsettableReservedKeys()
 	got[0] = "_mutated"
-	if BatchUnsettableKeys()[0] == "_mutated" {
-		t.Fatal("BatchUnsettableKeys returns the generated slice itself")
+	if BatchUnsettableReservedKeys()[0] == "_mutated" {
+		t.Fatal("BatchUnsettableReservedKeys returns the generated slice itself")
 	}
 }
 

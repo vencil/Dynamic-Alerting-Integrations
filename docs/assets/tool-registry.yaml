@@ -794,8 +794,9 @@ tools:
     - 群組
     - 比較
   desc:
-    en: Multi-tenant overview, group management, batch operations, auth-aware UI
-    zh: 多租戶概覽、群組管理、批次操作、權限感知 UI
+    en: See every tenant, change its alert thresholds, manage groups and batch
+      operations
+    zh: 查看所有租戶、修改告警閾值、管理群組與批次操作
   appears_in:
   - docs/getting-started/for-tenants.md
   journey_phase: configure

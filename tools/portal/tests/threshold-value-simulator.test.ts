@@ -293,7 +293,9 @@ describe('readThresholdRow ↔ the exporter', () => {
     const engineUsers = pages.filter(([, src]) => importsFrom(src, 'sim/alert-engine.js').some((n) => engine.includes(n))
       || importsFrom(src, 'validation/threshold-value.js').some((n) => reader.includes(n)));
     expect(engineUsers.map(([f]) => f).sort())
-      .toEqual(['AlertPreviewTab.jsx', 'RoutingTraceTab.jsx', 'YamlValidatorTab.jsx', 'config-lint/lint.js']);
+      .toEqual(['AlertPreviewTab.jsx', 'RoutingTraceTab.jsx', 'YamlValidatorTab.jsx', 'config-lint/lint.js',
+        // reads tenant-api's effective config (JSON, with not_served beside it), not a page's YAML
+        'tenant-manager/utils/threshold-rows.js']);
     // Only the text-keeping parse (and the duration helper) beside the
     // engine: parseYaml, loadYamlDocument and a namespace import all hand
     // over typed values.

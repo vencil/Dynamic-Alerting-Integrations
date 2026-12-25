@@ -25,7 +25,7 @@ lang: zh
 
 **1. 你的監控已經啟用了。** 平台預載的 Rule Pack 涵蓋 MariaDB、PostgreSQL、Redis、MongoDB、Elasticsearch、Kafka 等。只要你的 exporter 在跑，alert rules 就已經生效。
 
-**2. 你只需要管理一個 YAML 檔案（或用 Web UI）。** 你自己的自訂都在 `conf.d/<tenant>.yaml`，包括閾值調整、通知路由、維護窗口。如果 Platform Team 部署了 da-portal，可以用 [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager) 在瀏覽器裡直接改自訂告警；維護／靜默模式由 UI 產生 YAML 片段，貼進你的租戶檔；閾值與路由仍然改 YAML。
+**2. 你只需要管理一個 YAML 檔案（或用 Web UI）。** 你自己的自訂都在 `conf.d/<tenant>.yaml`，包括閾值調整、通知路由、維護窗口。如果 Platform Team 部署了 da-portal，可以用 [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager) 在瀏覽器裡直接改閾值與自訂告警；維護／靜默模式由 UI 產生 YAML 片段，貼進你的租戶檔；路由仍然改 YAML。
 
 **3. 有預設值的 key，你不一定需要改。** 除非你的業務場景需要更嚴格或更寬鬆的閾值，否則 `_defaults.yaml` 的預設已足夠；但有一批 key 平台刻意不給預設，不填就不告警，見下方 ⚠️。
 
@@ -59,6 +59,10 @@ tenants:
 ## 常見操作
 
 ### 調整閾值
+
+**用 Tenant Manager**：在租戶卡片按「閾值」。畫面依你宣告的 exporter（`_expected_exporters`）列出每個閾值，並告訴你有幾項保護未啟用。改好按「儲存」，只會動到你改的鍵；平台若用 PR 模式，會開一個 PR，合併後才生效。
+
+**直接改 YAML**：
 
 ```yaml
 tenants:

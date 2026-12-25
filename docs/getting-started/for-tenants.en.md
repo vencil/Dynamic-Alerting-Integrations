@@ -25,7 +25,7 @@ lang: en
 
 **1. Your monitoring is already active.** The platform ships with Rule Packs covering MariaDB, PostgreSQL, Redis, MongoDB, Elasticsearch, Kafka, and more. As long as your exporter is running, alert rules are in effect.
 
-**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can edit custom alerts directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager); for maintenance / silent mode the UI generates YAML fragments you paste into your tenant file; thresholds and routing are still edited in YAML.
+**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can edit thresholds and custom alerts directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager); for maintenance / silent mode the UI generates YAML fragments you paste into your tenant file; routing is still edited in YAML.
 
 **3. Keys that have a default may not need changing.** Unless your business scenario requires stricter or more relaxed thresholds, the defaults in `_defaults.yaml` are sufficient; but some keys deliberately have no platform default and stay silent until you set them — see the ⚠️ below.
 
@@ -59,6 +59,10 @@ The subscription also brings `ContainerMemoryLimitMissing` ([#5137](https://gith
 ## Common Operations
 
 ### Adjusting Thresholds
+
+**In the Tenant Manager**: click *Thresholds* on the tenant's card. It lists every threshold of the exporters you declare (`_expected_exporters`) and says how many protections are not enabled. *Save* touches only the keys you changed; if the platform uses PR mode, it opens a PR and the change takes effect once that is merged.
+
+**In YAML**:
 
 ```yaml
 tenants:

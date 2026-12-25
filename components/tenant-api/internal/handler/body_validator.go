@@ -30,7 +30,6 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -241,37 +240,33 @@ func validatePatchMap(patch map[string]string, fieldPrefix string) []Violation {
 // Batch `unset` ([]string) validation — B2 (#2341)
 // ─────────────────────────────────────────────────────────────────
 
-// unsetAllowedList is the keys a batch op's `unset` may remove
-// (cfg.BatchUnsettableKeys: the registry's `batch.unset` keys and every
-// retired key), for the violation text. Removing a key is not judged by any
-// value rule, so each key the registry admits must be one whose removal the
-// write path is known to handle — `_routing`, whose removal resets the tenant
-// to `_routing_defaults` + its profile (the route generator judges the
-// result, #2903), and a retired key, which nothing reads and which, while it
-// is on disk, makes the write gate refuse every other write to the tenant
-// (#2983). Admitting `_metadata` or `_profile` would also have to widen
+// unsetAllowedText is what a batch op's `unset` may remove
+// (cfg.BatchUnsettable), for the violation text. Removing a key is not judged
+// by any value rule, so each key admitted must be one whose removal the write
+// path is known to handle — a threshold key, whose removal returns the tenant
+// to the inherited value; `_routing`, whose removal resets the tenant to
+// `_routing_defaults` + its profile (the route generator judges the result,
+// #2903); and a retired key, which nothing reads and which, while it is on
+// disk, makes the write gate refuse every other write to the tenant (#2983).
+// Admitting `_metadata` or `_profile` would also have to widen
 // touchesScopeMetadata, which judges only the patch.
-//
-// extra is depsHooks.retiredThresholdKeys (nil in production).
-func unsetAllowedList(extra []string) string {
-	keys := cfg.BatchUnsettableKeys()
-	keys = append(keys, extra...)
+func unsetAllowedText() string {
+	keys := cfg.BatchUnsettableReservedKeys()
 	for i, k := range keys {
 		keys[i] = strconv.Quote(k)
 	}
-	return strings.Join(keys, ", ")
+	return "threshold keys, " + strings.Join(keys, ", ")
 }
 
 // validateBatchEdit validates one batch op's patch and unset together:
 // validatePatchMap on the patch (field `<prefix>.patch[...]`), then each
 // unset key (field `<prefix>.unset[i]`) — cfg.BatchUnsettable, not repeated,
 // not also in the patch. prefix is "operations[i]" for /tenants/batch and ""
-// for /groups/{id}/batch; extra is depsHooks.retiredThresholdKeys. Returns every
-// violation, like validatePatchMap.
+// for /groups/{id}/batch. Returns every violation, like validatePatchMap.
 // An op with neither patch nor unset is NOT refused here: /tenants/batch
 // keeps its pre-B2 no-op for it, and /groups/{id}/batch keeps its own
 // earlier 400.
-func validateBatchEdit(patch map[string]string, unset []string, prefix string, extra []string) []Violation {
+func validateBatchEdit(patch map[string]string, unset []string, prefix string) []Violation {
 	field := func(name string) string {
 		if prefix == "" {
 			return name
@@ -287,9 +282,9 @@ func validateBatchEdit(patch map[string]string, unset []string, prefix string, e
 				Reason: fmt.Sprintf("key length must not exceed %d characters; got %d", maxPatchKeyLen, len(k))})
 			continue
 		}
-		if !cfg.BatchUnsettable(k) && !slices.Contains(extra, k) {
+		if !cfg.BatchUnsettable(k) {
 			violations = append(violations, Violation{Field: at,
-				Reason: fmt.Sprintf("unset can only remove %s; got %q", unsetAllowedList(extra), k)})
+				Reason: fmt.Sprintf("unset can only remove %s; got %q", unsetAllowedText(), k)})
 			continue
 		}
 		if j, dup := seen[k]; dup {

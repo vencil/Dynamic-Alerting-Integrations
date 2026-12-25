@@ -233,12 +233,6 @@ type Deps struct {
 // production Deps has the zero value, which each field documents. They live
 // on the Deps (not in package variables) so parallel tests do not share one.
 type depsHooks struct {
-	// retiredThresholdKeys are threshold keys a batch op's `unset` may remove
-	// beside cfg.BatchUnsettable's (the registry's `retired_keys:`); nil is
-	// none. A test sets the key its fake generator's verdict retires instead
-	// of swapping the generated table.
-	retiredThresholdKeys []string
-
 	// writeResults counts this Deps' conf.d write attempts for
 	// tenant_api_writes_total{result} (see write_metrics.go); nil counts into
 	// the process-wide counters /metrics renders. A test asserting on the

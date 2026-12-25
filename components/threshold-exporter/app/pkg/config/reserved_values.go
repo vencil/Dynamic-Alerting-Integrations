@@ -149,35 +149,21 @@ func PatchableAsString(k string) (ok bool, reason string) {
 		"write it as a %s with PUT /api/v1/tenants/{id}", k, shape, shape)
 }
 
-// BatchUnsettable reports whether a batch op's `unset` may remove k: the
-// registry's `batch.unset` keys and every retired key — the reserved
-// registry's and the threshold registry's `retired_keys:`, with
-// their `_critical` and dimensional `<key>{…}` spellings: while one is on
-// disk the key verdict refuses it, so the tenant must be able to remove it
-// through the API.
+// BatchUnsettable reports whether a batch op's `unset` may remove k: any
+// threshold key — removing one returns the tenant to the value it inherits —
+// and, of the `_` keys, those BatchUnsettableReservedKeys lists. A retired or
+// misspelled threshold key is one too: while it is on disk the key verdict
+// refuses the tenant's other writes, so the API must be able to remove it.
 func BatchUnsettable(k string) bool {
-	return batchUnsettableIn(batchUnsettableKeys, retiredThresholdKeys, k)
-}
-
-func batchUnsettableIn(reserved []string, retired []retiredThresholdKey, k string) bool {
-	for _, u := range reserved {
-		if u == k {
-			return true
-		}
+	if k != "" && !strings.HasPrefix(k, "_") {
+		return true
 	}
-	_, ok := retiredThresholdIn(retired, k)
-	return ok
+	return slices.Contains(batchUnsettableKeys, k)
 }
 
-// BatchUnsettableKeys are the keys BatchUnsettable admits, sorted (a retired
-// threshold key by its base spelling).
-func BatchUnsettableKeys() []string {
-	return batchUnsettableKeysOf(batchUnsettableKeys, retiredThresholdKeys)
-}
-
-func batchUnsettableKeysOf(reserved []string, retired []retiredThresholdKey) []string {
-	return sortedCopy(append(append([]string(nil), reserved...), retiredThresholdKeyNames(retired)...))
-}
+// BatchUnsettableReservedKeys are the `_` keys BatchUnsettable admits: the
+// registry's `batch.unset` keys and every retired reserved key, sorted.
+func BatchUnsettableReservedKeys() []string { return sortedCopy(batchUnsettableKeys) }
 
 // ScopeMetadataKeys are the keys that decide a tenant's environment/domain
 // through the entry they name (`_profile`: its profile's `_metadata`), sorted.
