@@ -8,12 +8,13 @@ under .github/workflows/ must therefore either
   * report its failure through .github/actions/report-scheduled-failure, from
     a job of this shape:
       - a step `uses: ./.github/actions/report-scheduled-failure`;
-      - `if:` that names `github.event_name == 'schedule'` and a failure
-        (`failure()` or a `needs.<job>.result == 'failure'`) — a dispatch is
-        watched live, and a green run files nothing;
-      - `needs` that reaches every other job of the workflow, directly or
-        through another job's `needs`, except a job marked
-        `continue-on-error: true` (its red does not fail the run, by design);
+      - `if:` exactly REPORT_IF: a scheduled run in which a job failed or hit
+        its own `timeout-minutes` — a dispatch is watched live, and a green
+        run or one a person cancelled files nothing;
+      - `needs` that names every other job of the workflow, except a job
+        marked `continue-on-error: true` (its red does not fail the run, by
+        design). Directly: the `if:` reads `needs.*.result`, and a job behind
+        another one shows there only as that one's `skipped`;
       - `issues: write` in its own `permissions:`, while the workflow-level
         `permissions:` grants no `issues: write` (only the reporting job
         holds it);
@@ -60,7 +61,11 @@ LINT = "scheduled-failure-report"
 # a pattern that only looks for `failure()` also accepts `!failure()`,
 # `... && false`, or `needs.a.result == 'failure'` on a job that needs a and b
 # (b red, nothing filed) — each of which reads as covered and reports nothing.
-REPORT_IF = "failure() && github.event_name == 'schedule'"
+# Not `failure()`: a job that hits its own timeout-minutes ends `cancelled`, and
+# `failure()` is false after it (measured, #5142). `cancelled()` is then false
+# too, and true only when the whole run was cancelled, which is not reported.
+REPORT_IF = ("github.event_name == 'schedule' && !cancelled() && "
+             "(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))")
 
 
 class WorkflowError(Exception):
@@ -107,19 +112,6 @@ def _needs(job: dict) -> list[str]:
     return [needs] if isinstance(needs, str) else [str(n) for n in needs]
 
 
-def _reaches(jobs: dict, start: str) -> set[str]:
-    """Every job `start` waits on, directly or through another job's needs."""
-    seen: set[str] = set()
-    todo = list(_needs(jobs.get(start) or {}))
-    while todo:
-        name = todo.pop()
-        if name in seen:
-            continue
-        seen.add(name)
-        todo.extend(_needs(jobs.get(name) or {}))
-    return seen
-
-
 def _grants_issues_write(perms) -> bool:
     if perms in ("write-all",):
         return True
@@ -148,9 +140,9 @@ def job_problems(doc: dict, name: str) -> list[str]:
     watched = {j for j, body in jobs.items()
                if j != name and not _uses_action(body or {})
                and (body or {}).get("continue-on-error") is not True}
-    missing = sorted(watched - _reaches(jobs, name))
+    missing = sorted(watched - set(_needs(job)))
     if missing:
-        out.append(f"job {name}: `needs` does not reach {', '.join(missing)} — a red there "
+        out.append(f"job {name}: `needs` does not name {', '.join(missing)} — a red there "
                    f"would go unreported")
     if not _grants_issues_write(job.get("permissions")):
         out.append(f"job {name}: its own `permissions:` must grant `issues: write`")

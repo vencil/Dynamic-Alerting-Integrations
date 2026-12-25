@@ -161,10 +161,14 @@ func (w *Writer) git(r gitOpts, args ...string) ([]byte, error) {
 	if op == "" && len(args) > 0 {
 		op = args[0]
 	}
-	if r.readOnly {
-		return out, w.gitReadErr(ctx, op, err, msg)
+	timeout := r.timeout
+	if timeout == 0 {
+		timeout = w.gitTimeout
 	}
-	return out, w.gitErr(ctx, op, err, msg)
+	if r.readOnly {
+		return out, w.gitReadErr(ctx, op, timeout, err, msg)
+	}
+	return out, w.gitErr(ctx, op, timeout, err, msg)
 }
 
 // exitCode is the exit code Writer.git returned unrendered (gitOpts.okExit),
@@ -182,7 +186,7 @@ func exitCode(err error) int {
 // r.timeout (0: w.gitTimeout). The caller MUST defer the returned cancel —
 // it stops the deadline timer and kills the child if it's still running.
 // The context is returned so a deadline kill can be told apart from an
-// ordinary non-zero exit. Only Writer.git and fetchOriginBase (which
+// ordinary non-zero exit. Only Writer.git and fetchRemoteBase (which
 // renders its own failure, ErrForgeDegraded) run what it builds.
 func (w *Writer) gitCommand(r gitOpts, args ...string) (*exec.Cmd, context.Context, context.CancelFunc) {
 	full := make([]string, 0, len(gitFixedConfig)+len(args)+3)
@@ -387,14 +391,14 @@ func literalPathspec(p string) string {
 // It wraps ErrGitTimeout, not context.DeadlineExceeded (#3173): the deadline is
 // the command's own, and whether the write it was part of reached the branch is
 // the writer's to decide (write_outcome.go), not the caller's to guess.
-func (w *Writer) gitErr(ctx context.Context, op string, err error, out []byte) error {
+func (w *Writer) gitErr(ctx context.Context, op string, timeout time.Duration, err error, out []byte) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		// #638: a SIGKILL'd git leaves its write-locks behind (no signal cleanup).
 		// Sweep them now so the released mutex hands the next write a clean repo
 		// instead of a permanent "index.lock: File exists" brick.
 		w.clearStaleGitLocks()
 		return fmt.Errorf("git %s timed out after %s — write lock released: %w — %s",
-			op, w.gitTimeout, ErrGitTimeout, string(out))
+			op, timeout, ErrGitTimeout, string(out))
 	}
 	// Lock CONTENTION (a live competitor holds index.lock right now), NOT the
 	// stale lock the timeout branch above sweeps: map to ErrWriteOverloaded so
@@ -416,10 +420,10 @@ func (w *Writer) gitErr(ctx context.Context, op string, err error, out []byte) e
 // not this reader's to delete. Nor does a reader hold the write lock, so the
 // message does not claim to release one. A timeout wraps ErrGitTimeout, as
 // gitErr's does.
-func (w *Writer) gitReadErr(ctx context.Context, op string, err error, out []byte) error {
+func (w *Writer) gitReadErr(ctx context.Context, op string, timeout time.Duration, err error, out []byte) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("git %s (read-only) timed out after %s: %w — %s",
-			op, w.gitTimeout, ErrGitTimeout, string(out))
+			op, timeout, ErrGitTimeout, string(out))
 	}
 	return fmt.Errorf("git %s: %w — %s", op, err, string(out))
 }
@@ -450,32 +454,49 @@ func isGitLockContention(out []byte) bool {
 // (which calls this) is for git run under w.mu, or at startup before serving
 // (RecoverBatchPublish, PruneBatchWorktrees); a read-only command that can run
 // outside w.mu runs as gitOpts.readOnly (gitReadErr), which never clears a lock. Best-effort:
-// failures are swallowed (the loud timeout error is returned regardless). No-op on
-// bare repos / worktrees / a non-git gitDir (where .git is a file or absent).
+// failures are swallowed (the loud timeout error is returned regardless). Before
+// repo() has located the repository, only a <gitDir>/.git directory is known.
 func (w *Writer) clearStaleGitLocks() {
 	gitMeta := filepath.Join(w.gitDir, ".git")
+	common := gitMeta
+	if locs := w.repoLocs.known(); locs != nil { // a subdirectory, a linked worktree
+		gitMeta, common = locs.absGitDir, locs.commonDir
+	}
 	if fi, err := os.Stat(gitMeta); err != nil || !fi.IsDir() {
 		return
 	}
 	// HEAD.lock (a killed checkout/commit updating HEAD) would re-brick the very
 	// next checkout; config.lock likewise blocks the -c-flagged commit.
-	for _, name := range []string{"index.lock", "HEAD.lock", "packed-refs.lock", "config.lock"} {
-		p := filepath.Join(gitMeta, name)
+	for _, p := range []string{
+		filepath.Join(gitMeta, "index.lock"), filepath.Join(gitMeta, "HEAD.lock"),
+		filepath.Join(common, "packed-refs.lock"), filepath.Join(common, "config.lock"),
+	} {
 		if _, err := os.Stat(p); err == nil {
 			if rmErr := os.Remove(p); rmErr == nil {
-				slog.Warn("gitops: removed stale git lock after timeout (#638)", "path", p)
+				slog.Warn("gitops: removed stale git lock (#638)", "path", p)
 			}
 		}
 	}
-	_ = filepath.WalkDir(filepath.Join(gitMeta, "refs"), func(p string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(filepath.Join(common, "refs"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // skip unreadable entries, keep walking
 		}
 		if !d.IsDir() && strings.HasSuffix(p, ".lock") {
 			if rmErr := os.Remove(p); rmErr == nil {
-				slog.Warn("gitops: removed stale ref lock after timeout (#638)", "path", p)
+				slog.Warn("gitops: removed stale ref lock (#638)", "path", p)
 			}
 		}
 		return nil
 	})
+}
+
+// ClearStaleGitLocks removes the locks a killed git of an earlier process
+// left. For PR mode's startup, before any other git command: one of them
+// would fail every sync and write for good. Not for direct mode, whose
+// repository an operator's shell may be working in.
+func (w *Writer) ClearStaleGitLocks() {
+	w.lockTree()
+	defer w.unlockTree()
+	_, _ = w.repo() // where the locks are; takes none itself
+	w.clearStaleGitLocks()
 }

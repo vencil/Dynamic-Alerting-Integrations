@@ -115,7 +115,7 @@ nights 空   → EXIT=1  nights must be a non-empty list, got list of length 0
 
 以下每個數字都由 `analyze_paired.py` 現場導出。
 
-### 1. 已拍板的判定規則（門檻 5%、連續 2 夜）在真實序列上只發射一次
+### 1. 當時的判定規則（門檻 5%、連續 2 夜；2026-12 起改為 10%、連續 3 夜，見 ADR-502 §待決 5）在真實序列上只發射一次
 
 ```text
 threshold 5% / 2 nights -> 1 fire(s): MergePartialConfigs_1000@08-17

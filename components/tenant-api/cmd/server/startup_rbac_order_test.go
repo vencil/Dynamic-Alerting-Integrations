@@ -36,7 +36,7 @@ func TestSettleTreeThenLoadRBAC_LoadsBasePolicyNotStrandedBranch(t *testing.T) {
 
 	w := gitops.NewWriter(dir, dir)
 	w.SetBaseBranch("main")
-	mgr, err := settleTreeThenLoadRBAC(w, dir, dir, rbacFile, nil)
+	mgr, err := settleTreeThenLoadRBAC(w, false, dir, dir, rbacFile, nil)
 	if err != nil {
 		t.Fatalf("settleTreeThenLoadRBAC: %v", err)
 	}

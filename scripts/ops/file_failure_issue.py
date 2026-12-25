@@ -10,12 +10,16 @@ either has a job that uses that action or is excused in lint-exemptions.toml
 
   --streak N (default 1): file only when this run and the N-1 runs of the same
       workflow on the same branch that completed before it all concluded
-      `failure`; otherwise say so and write nothing. The streak is read from
-      the Actions API, never kept anywhere.
+      `failure` or `cancelled`; otherwise say so and write nothing. A run
+      whose job hit its timeout-minutes concludes `cancelled`, and the listing
+      does not tell it from one a person cancelled: neither showed a pass, so
+      both count, and at worst the issue comes N-1 runs early (it lists each
+      run's conclusion). The streak is read from the Actions API, never kept
+      anywhere.
   an open issue labelled MATCH_LABELS whose title starts with --title-prefix
       -> comment "Still failing on <date> — run: <url>" on it
   none -> open "<prefix> (<date>)" with the body read from stdin, followed by
-          the run URL (and, with a streak, the failed runs) and which workflow
+          the run URL (and, with a streak, the runs before it) and which workflow
           opened it, labelled MATCH_LABELS + --priority (default P2)
 
 The labels are part of the match: an outsider cannot label an issue on this
@@ -48,6 +52,8 @@ MATCH_LABELS = ("bug", "ci")
 DEFAULT_PRIORITY = "P2"
 PRIORITIES = ("P0", "P1", "P2")
 EXIT_ERROR = 2
+#: The conclusions of an earlier run that carry a streak on.
+BROKEN = frozenset({"failure", "cancelled"})
 
 
 _PER_PAGE = 100
@@ -118,7 +124,8 @@ def run_context(env) -> tuple[str, str, str]:
 
 def failed_streak(api: Api, *, workflow_file: str, branch: str, run_id: str,
                   streak: int) -> list[dict] | None:
-    """The streak-1 completed runs before this one, when all of them failed.
+    """The streak-1 completed runs before this one, when all of them failed
+    (or were cancelled: see the module docstring).
 
     None when any of them did not (or fewer exist): the streak is not reached.
     Runs of every event count, as a red dispatch is as red as a red night."""
@@ -132,7 +139,7 @@ def failed_streak(api: Api, *, workflow_file: str, branch: str, run_id: str,
     if not isinstance(runs, list):
         raise ApiError(f"GET actions/workflows/{name}/runs: no workflow_runs list")
     before = [r for r in runs if str(r.get("id")) != str(run_id)][:need]
-    if len(before) < need or any(r.get("conclusion") != "failure" for r in before):
+    if len(before) < need or any(r.get("conclusion") not in BROKEN for r in before):
         return None
     return before
 
@@ -166,8 +173,9 @@ def file_issue(api: Api, *, title_prefix: str, body: str, run_url: str,
         return f"commented on #{existing['number']}"
     lines = [body.rstrip("\n"), "", f"Run: {run_url}", ""]
     if streak_runs:
-        lines += [f"Failed {len(streak_runs) + 1} completed runs in a row; the earlier ones:"]
-        lines += [f"- {r.get('created_at', '?')} {r.get('html_url', '?')}" for r in streak_runs]
+        lines += [f"No pass in {len(streak_runs) + 1} completed runs in a row; the earlier ones:"]
+        lines += [f"- {r.get('created_at', '?')} {r.get('conclusion', '?')} {r.get('html_url', '?')}"
+                  for r in streak_runs]
         lines += [""]
     lines += [f"Auto-opened by [{workflow_file}]({server}/{api.repo}/blob/main/{workflow_file})."]
     api.write("POST", "issues", {"title": f"{title_prefix} ({today})", "body": "\n".join(lines),
@@ -179,7 +187,7 @@ def main(argv: list[str] | None = None, env=None, stdin=None, runner=None) -> in
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--title-prefix", required=True)
     ap.add_argument("--streak", type=int, default=1,
-                    help="file only after this many failed completed runs in a row (default 1)")
+                    help="file only after this many completed runs in a row failed or were cancelled (default 1)")
     ap.add_argument("--priority", choices=PRIORITIES, default=DEFAULT_PRIORITY,
                     help="priority label of a newly opened issue (default P2)")
     args = ap.parse_args(argv)

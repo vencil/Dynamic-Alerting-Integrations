@@ -456,18 +456,27 @@ func (m *mockPlatformTracker) HasPendingPR(tenantID string) bool {
 	_, ok := m.PendingPRForTenant(tenantID)
 	return ok
 }
-func (m *mockPlatformTracker) ClaimTenant(tenantID string) bool {
-	if m.HasPendingPR(tenantID) || m.claimed[tenantID] {
-		return false
+func (m *mockPlatformTracker) ClaimTenants(ids []string) (blocked []string) {
+	for _, id := range ids {
+		if m.HasPendingPR(id) || m.claimed[id] {
+			blocked = append(blocked, id)
+		}
+	}
+	if len(blocked) > 0 {
+		return blocked
 	}
 	if m.claimed == nil {
 		m.claimed = make(map[string]bool)
 	}
-	m.claimed[tenantID] = true
-	return true
+	for _, id := range ids {
+		m.claimed[id] = true
+	}
+	return nil
 }
-func (m *mockPlatformTracker) ReleaseClaim(tenantID string) {
-	delete(m.claimed, tenantID)
+func (m *mockPlatformTracker) ReleaseClaims(ids []string) {
+	for _, id := range ids {
+		delete(m.claimed, id)
+	}
 }
 func (m *mockPlatformTracker) RegisterPR(pr platform.PRInfo) {
 	delete(m.claimed, pr.TenantID)
@@ -636,7 +645,7 @@ func TestBatchTenants_PRMode_ForgeForbidden(t *testing.T) {
 	}
 	mockTracker := &mockPlatformTracker{}
 
-	h := batchRoute(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker})
+	h := batchRoute(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, hooks: depsHooks{afterBranchDelete: awaitBranchDelete(t)}})
 
 	batchReq := `{"operations":[{"tenant_id":"db-a","patch":{"_silent_mode":"warning"}}]}`
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", strings.NewReader(batchReq))
@@ -718,7 +727,7 @@ func TestPutTenant_PRMode_ForgeForbidden(t *testing.T) {
 	mockTracker := &mockPlatformTracker{}
 
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, hooks: depsHooks{afterBranchDelete: awaitBranchDelete(t)}, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -743,7 +752,7 @@ func TestPutTenant_PRMode_ForgeForbidden(t *testing.T) {
 	}
 
 	// Claim must be released on failure so a fixed-token retry isn't blocked.
-	if !mockTracker.ClaimTenant("db-a") {
+	if len(mockTracker.ClaimTenants([]string{"db-a"})) != 0 {
 		t.Error("claim should be released after a failed PR creation")
 	}
 }
@@ -774,7 +783,7 @@ func TestPutTenant_PRMode_MalformedYAMLReturns400(t *testing.T) {
 		t.Fatalf("malformed PR-mode body: status = %d, want 400; body=%s", w.Code, w.Body.String())
 	}
 	// Claim released on the client-error exit so a corrected retry isn't blocked.
-	if !mockTracker.ClaimTenant("db-a") {
+	if len(mockTracker.ClaimTenants([]string{"db-a"})) != 0 {
 		t.Error("claim should be released after a validation-failed PR write")
 	}
 }
@@ -835,7 +844,7 @@ func TestPutTenant_PRMode_RateLimited403MapsTo503(t *testing.T) {
 	mockTracker := &mockPlatformTracker{}
 
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, hooks: depsHooks{afterBranchDelete: awaitBranchDelete(t)}, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -854,7 +863,7 @@ func TestPutTenant_PRMode_RateLimited403MapsTo503(t *testing.T) {
 		t.Errorf("code = %v, want a non-FORBIDDEN code (rate-limit is degradation, not a permission error)", resp["code"])
 	}
 	// Claim released so a post-back-off retry isn't blocked.
-	if !mockTracker.ClaimTenant("db-a") {
+	if len(mockTracker.ClaimTenants([]string{"db-a"})) != 0 {
 		t.Error("claim should be released after a rate-limited PR creation")
 	}
 }
@@ -933,7 +942,7 @@ func TestPutTenant_PRMode_ConcurrentSameTenant(t *testing.T) {
 
 // TestPutTenant_PRMode_RefreshClearsStaleCache is the #644 happy path: byTenant
 // thinks a PR is open (the polling-staleness window after a merge), but a forced
-// refresh on the 409 path drops the stale entry, ClaimTenant retry succeeds, and
+// refresh on the 409 path drops the stale entry, ClaimTenants retry succeeds, and
 // the write proceeds. Asserts the response is NOT 409 + the refresh was called
 // exactly once.
 func TestPutTenant_PRMode_RefreshClearsStaleCache(t *testing.T) {
@@ -994,7 +1003,7 @@ func TestPutTenant_PRMode_RefreshKeepsRealPending(t *testing.T) {
 	}
 }
 
-// TestPutTenant_PRMode_InFlightClaimNoRefresh: ClaimTenant fails because of an
+// TestPutTenant_PRMode_InFlightClaimNoRefresh: ClaimTenants fails because of an
 // in-flight CLAIM (HasPendingPR is false — there's no cached PR, just another
 // request mid-creation). Refresh would not help and is NOT called → 409 directly.
 func TestPutTenant_PRMode_InFlightClaimNoRefresh(t *testing.T) {

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-06
-updated_at: 2026-12-22
+updated_at: 2026-12-24
 ---
 
 # ADR-207: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定
@@ -56,7 +56,7 @@ updated_at: 2026-12-22
    - **權限**：chart 建一個 ServiceAccount，token 只掛進 init container。Role 可以 `get` 該 namespace 的每個 ReplicaSet（名字帶雜湊，無法事先列出），並對清單上的切片 `patch` 與 `delete`。要 `delete` 是因為 `OwnerReferencesPermissionEnforcement` 准入控制（OpenShift 預設開）只讓能刪除物件的人改 `ownerReferences`。這等於讓 init container 能刪掉這幾片；沒開這個准入控制時，只有 `patch` 也做得到（寫一個不存在的擁有者）。chart 的 egress NetworkPolicy 因此對 API server 的埠放行（`shardOwner.apiServerEgress`，預設 443 與 6443）。
    - **寫入失敗不擋 pod 啟動。** 每次 API 呼叫最多試三次；有一次三次都失敗後，其餘只試一次，免得啟動被拖上數分鐘。仍失敗時記一行日誌、以 0 結束。沒掛上的切片數由 exporter 以 `da_shard_owner_unowned_shards{replicaset}` 送出（讀不到為 -1）；同一個 ReplicaSet 沒有任何 pod 為 0 時，平台告警 `ConfigShardsNotOwned`（warning）觸發。
    - **告警的後果**：這些切片少了這個擁有者，會隨其他擁有者消失（完全沒有擁有者的則一直留著）。已在跑的容器不受影響；之後回滾到這一版，或較舊的 ReplicaSet 被清掉後這一版新起的 pod，可能找不到切片而停在建立中。先看 init container 的日誌（`kubectl logs <pod> -c shard-owner`），修好原因後重啟 Deployment，讓新 pod 再寫一次。
-   - **`kubectl rollout undo` 之後的誤報**：Role 只列目前 release 的切片，退回的那一版若有不在其中的切片，它的 init container 會被拒，告警因此觸發。擁有者在那一版第一次上線時已寫入（當時沒有告警的話），切片不會提早消失。這時重啟 Deployment 沒有用，改以該版的切片清單執行 `helm upgrade`，或用 `helm rollback`，讓 Role 一起換回。
+   - **`kubectl rollout undo` 之後的誤報**：Role 只列目前 release 的切片，退回的那一版若有不在其中的切片，它的 init container 會被拒，告警因此觸發。擁有者在那一版第一次上線時已寫入（當時沒有告警的話），切片不會提早消失。這時只重啟 Deployment 沒有用，而且會多出一個真的沒掛上擁有者的 ReplicaSet。先以該版的切片清單執行 `helm upgrade`，或用 `helm rollback` 回到該版的 release，讓 Role 換回；再重啟 Deployment，因為 pod 範本沒變時 Helm 不會換 pod，而沒掛上的切片數只在 pod 啟動時讀一次。
 
    chart 值 `shardOwner.enabled`（預設開）可關掉整個機制，關掉後舊切片要自己清。
 8. **其他寫入者與讀取者。** `da-tools patch-config` 改的是本機 conf.d 的檔案，不連叢集，改完走同一條部署流程。`batch-diagnose` 從 API 讀設定時，讀的是 exporter 的 Deployment 掛載的清單，不依 label 列出切片：等待回收的舊切片帶同一個 label（`dynamic-alerting.io/config-shard`，值是名稱前綴），照 label 讀會讀到舊值，同一個租戶也會出現好幾次。

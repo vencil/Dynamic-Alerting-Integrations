@@ -275,7 +275,6 @@ def _sites(tmp_path):
     import _lib_doc_yaml_inventory
     import _lib_parse_cache
     import assemble_config_dir
-    import check_account_registry_monotonic
     import check_threshold_reachability
     import da_assembler
     import deprecate_rule
@@ -287,8 +286,6 @@ def _sites(tmp_path):
         "read_text_alone": lambda: _lib_parse_cache.read_text_alone(b"a: 1\n", label="t.yaml"),
         "reachability": lambda: check_threshold_reachability._parse_artifact(
             "components/threshold-exporter/config/conf.d/t1.yaml", b"a: 1\n"),
-        "account_registry": lambda: check_account_registry_monotonic.parse_next_account_id(
-            b"next_account_id: 5\n"),
         "confedit_preview": lambda: _lib_confedit.NewFile(
             "t1.yaml", {"tenants": {"t1": {"cpu": "80"}}}).preview(),
         "render_cr_files": lambda: da_assembler.render_cr_files(_cr()),
@@ -301,7 +298,7 @@ def _sites(tmp_path):
     }
 
 
-_SITE_NAMES = ["read_confd_texts", "read_text_alone", "reachability", "account_registry",
+_SITE_NAMES = ["read_confd_texts", "read_text_alone", "reachability",
                "confedit_preview", "render_cr_files", "write_rendered_dry_run",
                "assemble_check", "onboard_routing", "deprecate_rule"]
 

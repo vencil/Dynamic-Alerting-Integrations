@@ -213,7 +213,7 @@ func TestParsePolicyConfig(t *testing.T) {
 }
 
 func TestParseSubset(t *testing.T) {
-	s, err := ParseSubset([]byte("metrics:\n  - mysql_up\n  - pg_up\n"))
+	s, err := ParseSubset("_federation.t.yaml", []byte("metrics:\n  - mysql_up\n  - pg_up\n"))
 	if err != nil {
 		t.Fatalf("ParseSubset() error = %v", err)
 	}
@@ -221,7 +221,7 @@ func TestParseSubset(t *testing.T) {
 		t.Fatalf("ParseSubset() = %+v, want 2 metrics", s.Metrics)
 	}
 
-	empty, err := ParseSubset([]byte(""))
+	empty, err := ParseSubset("_federation.t.yaml", []byte(""))
 	if err != nil {
 		t.Fatalf("ParseSubset(empty) error = %v", err)
 	}
@@ -246,7 +246,7 @@ func TestParse_ParseTreeRefusal(t *testing.T) {
 		if cfg, err := ParsePolicyConfig([]byte(c.whitelist)); err == nil || !strings.Contains(err.Error(), "kind "+c.kind) {
 			t.Errorf("%s: ParsePolicyConfig = %+v, %v; want a refusal of kind %s", c.name, cfg, err, c.kind)
 		}
-		if s, err := ParseSubset([]byte(c.subset)); err == nil || !strings.Contains(err.Error(), "kind "+c.kind) {
+		if s, err := ParseSubset("_federation.t.yaml", []byte(c.subset)); err == nil || !strings.Contains(err.Error(), "kind "+c.kind) {
 			t.Errorf("%s: ParseSubset = %+v, %v; want a refusal of kind %s", c.name, s, err, c.kind)
 		}
 	}

@@ -2151,7 +2151,6 @@ def test_a_hook_whose_stdout_fails_does_not_block():
 #: the list cannot outlive what it excuses.
 NOT_EXIT_STATUS: frozenset[tuple[str, str]] = frozenset({
     ("scripts/tools/dx/inject_waveform.py", "_parse_group_interval"),
-    ("scripts/tools/lint/check_account_registry_monotonic.py", "parse_next_account_id"),
     ("scripts/tools/ops/diagnose.py", "kubectl_budget"),
 })
 

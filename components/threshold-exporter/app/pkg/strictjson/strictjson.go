@@ -55,6 +55,8 @@ import (
 // nested body cannot grow the walk's stack without bound.
 const maxDepth = 10000
 
+var tooDeep = fmt.Sprintf("nested deeper than %d", maxDepth)
+
 // Error is a refusal that names where in the body it is: Path is a JSONPath
 // such as `$.custom_alerts[0].name`.
 type Error struct {
@@ -147,12 +149,16 @@ func (w *walker) refuse(reason string) error {
 	return &Error{Path: b.String(), Reason: reason}
 }
 
-// token reads the next token; the end of the input is "unexpected end".
+// token reads the next token; the end of the input is "unexpected end". From
+// Go 1.27 on the decoder refuses the bracket that opens one level too many
+// itself; before that, value does, with the same path and reason.
 func (w *walker) token() (json.Token, error) {
 	tok, err := w.dec.Token()
 	switch {
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		return nil, w.refuse("unexpected end of JSON input")
+	case err != nil && strings.Contains(err.Error(), "exceeded max depth"):
+		return nil, w.refuse(tooDeep)
 	case err != nil:
 		return nil, w.refuse(err.Error())
 	}
@@ -162,12 +168,12 @@ func (w *walker) token() (json.Token, error) {
 // value reads one value. t is the Go type it will be decoded into, or nil
 // for a free-form value; nullable is whether its position takes null.
 func (w *walker) value(t reflect.Type, nullable bool) error {
-	if len(w.path) > maxDepth {
-		return w.refuse(fmt.Sprintf("nested deeper than %d", maxDepth))
-	}
 	tok, err := w.token()
 	if err != nil {
 		return err
+	}
+	if _, opens := tok.(json.Delim); opens && len(w.path) >= maxDepth {
+		return w.refuse(tooDeep)
 	}
 	t = guide(t)
 	if tok == nil && w.declared && t != nil && !nullable {

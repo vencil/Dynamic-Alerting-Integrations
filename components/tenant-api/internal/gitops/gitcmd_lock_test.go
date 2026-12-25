@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 // TestIsGitLockContention pins the narrow string match for the "another process
@@ -73,14 +74,14 @@ func TestGitErr_LockContentionMapsToOverloaded(t *testing.T) {
 	sentinel := errors.New("exit status 128")
 
 	lockOut := []byte("fatal: Unable to create '/conf.d/.git/index.lock': File exists.")
-	if err := w.gitErr(ctx, "commit", sentinel, lockOut); !errors.Is(err, ErrWriteOverloaded) {
+	if err := w.gitErr(ctx, "commit", time.Second, sentinel, lockOut); !errors.Is(err, ErrWriteOverloaded) {
 		t.Errorf("lock-contention git error = %v, want wrapped ErrWriteOverloaded", err)
 	}
 
 	// A non-lock failure on the same (non-deadline) path must NOT be remapped —
 	// it stays the underlying error so the handler returns a 500.
 	otherOut := []byte("fatal: not a git repository")
-	err := w.gitErr(ctx, "commit", sentinel, otherOut)
+	err := w.gitErr(ctx, "commit", time.Second, sentinel, otherOut)
 	if errors.Is(err, ErrWriteOverloaded) {
 		t.Errorf("non-lock git error wrongly mapped to ErrWriteOverloaded: %v", err)
 	}

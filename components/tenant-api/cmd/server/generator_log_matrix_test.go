@@ -162,7 +162,7 @@ func (matrixPRClient) CreatePR(string, string, string, []string) (*platform.PRIn
 
 type matrixTracker struct{ routeStubTracker }
 
-func (matrixTracker) ClaimTenant(string) bool { return true }
+func (matrixTracker) ClaimTenants([]string) []string { return nil }
 
 func runGit(t *testing.T, args ...string) {
 	t.Helper()

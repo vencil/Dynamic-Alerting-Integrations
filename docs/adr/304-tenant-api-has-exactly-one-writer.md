@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-30
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 # ADR-304: tenant-api 的寫入只能有一個寫者，讀取可以水平擴展
 
@@ -83,12 +83,12 @@ Kubernetes 預設的滾動更新會先起新 pod、等它就緒才停舊的，�
 
 ### 寫入前抓最新 base
 
-本地的 base 分支只在 pod 啟動時從遠端同步，pod 跑久了就落後。從落後的 base 開 PR，會悄悄把別人已經合併的共用檔（例如 `_defaults.yaml`）改回舊內容。
+本地的 base 分支定時跟著遠端（[ADR-301](301-tenant-api-writes-tenant-config-back-to-git.md)〈讀取跟著遠端 base〉），兩次之間仍可能落後。從落後的 base 開 PR，會悄悄把別人已經合併的共用檔（例如 `_defaults.yaml`）改回舊內容。
 
-所以 PR 模式每筆寫入在取得鎖之後先 `git fetch`，再從剛抓到的 `origin/<base>` 開分支。fetch 與開分支在同一把鎖內，排隊期間遠端的變更也會被抓到。
+所以 PR 模式每筆寫入在取得鎖之後先 `git fetch`，再從剛抓到的那個 commit 開分支。fetch 與開分支在同一把鎖內，排隊期間遠端的變更也會被抓到。
 
 - **fetch 逾時**：回 503 並放掉鎖，不繼續寫。持鎖時遠端變慢，不能讓所有租戶的寫入一起等，所以這個逾時比一般 git 指令短得多。
-- **其他 fetch 錯誤**（例如遠端拒絕連線）：記一筆警告，用上次抓到的 `origin/<base>` 繼續，從沒抓到過才用本地 base。這筆寫入可能基於舊的 base，下一筆會再抓一次。
+- **其他 fetch 錯誤**（例如遠端拒絕連線）：記一筆警告，用上次抓到的遠端 base 繼續，從沒抓到過才用本地 base。這筆寫入可能基於舊的 base，下一筆會再抓一次。
 - **沒有 `origin` 遠端**（本機開發）：不 fetch，本地 base 就是唯一來源。
 
 ### 過載卸載

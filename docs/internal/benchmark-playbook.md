@@ -131,7 +131,6 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 
 - 每輪改 `alertmanager-config` 的 annotation、呼叫 `/-/reload`，再每 0.5 秒查一次 Alertmanager 的「最近一次成功重載時間」。所以結果的解析度約 0.5 秒。
 - 只改 annotation 不會讓 config-reloader sidecar 動作（它看檔案內容），所以腳本自己呼叫 `/-/reload`。詳見 [Testing Playbook](testing-playbook.md) 的 sidecar 說明。
-- ⚠️ **輸出的 `--apply` 耗時不能用。** 腳本找路由產生器的路徑是舊的，`--apply` 那一步沒有執行，量到的是失敗的時間。改路徑之前要先決定它該套哪棵樹：現在寫死的是 repo 自帶的範例樹，真的執行會用範例租戶的路由蓋掉叢集的設定。
 - 參考數字（2026-03，Kind）：`/-/reload` 本身約 0.3 ms。
 
 ---
@@ -223,19 +222,20 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 
 ### 讀配對判定
 
-執行摘要由 `scripts/tools/dx/paired_trend_watch.py` 產生：同一支 benchmark 連續 2 個計數的夜都比參考版本慢 5% 以上，才算發現。它不開票。
+執行摘要由 `scripts/tools/dx/paired_trend_watch.py` 產生：同一支 benchmark 連續 3 個計數的夜都比參考版本慢超過 10%，才算發現（[ADR-502](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) §待決 5）。它不開票。
 
 | 判定 | 意思 |
 |---|---|
 | `FINDINGS` | 至少一支達到上面的條件 |
 | `CLEAR` | 判得出來，而且沒有一支達到。單夜超標的仍列在 `Over the threshold, but not sustained` |
-| `INCONCLUSIVE` | 沒有任何一支湊得出連續 2 夜的讀數。不是「沒事」 |
+| `INCONCLUSIVE` | 沒有任何一支湊得出連續 3 夜的讀數。不是「沒事」 |
 
 讀的時候注意：
 
 - **先看 `Nights` 表**有幾夜計數。同一天跑多次算同一夜；幾次結果跨在門檻兩側時，那一夜對那支測試不計。
 - **`Benchmarks the rule could NOT judge`** 列的是沒有答案的，不是乾淨的。
 - **`Work-definition transitions`** 標出測試碼改變或換了參考版本的夜；跨過它的比值不能當同一條序列讀。
+- **同一支忽快忽慢時，先對 `bench-paired.json` 的 `cpu`**：比值會隨 CPU 型號移動，差幾個百分點不一定是程式碼。
 - **`Counterfactuals`** 列出換別的門檻會得到什麼。標 `n/a` 的列是答不出來，不是 0。
 - **已接受的成本照樣會列出**，接受帳本不套用在這裡。
 - 今晚的數字要到下一夜的摘要才會出現。
@@ -541,7 +541,7 @@ gh workflow run bench-e2e-record.yaml -f fixture_kind=synthetic-v2 -f count=30 -
 
 - 服務在 60 秒內沒起來時，訊息是 `upstream ... not ready`，不是上表。
 - exporter 的 log 先找 `skip unparseable` 與 `config keys no row of this exporter reads`。
-- ⚠️ 腳本結束時會收掉整組容器，log 也跟著消失。要留 log，執行期間在另一個終端機跑 `cd tests/e2e-bench && docker compose logs -f > /tmp/e2e.log`。
+- 腳本收掉容器之前，會把每個服務的 log 存到 `tests/e2e-bench/bench-results/<服務名>.log`，成功與失敗都存。暖機那輪缺錨點時 driver 會提早結束；要跑完全部輪次，設 `NO_SMOKE_ABORT=1`。
 
 ### 讀輸出
 

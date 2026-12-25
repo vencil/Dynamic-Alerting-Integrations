@@ -53,3 +53,26 @@ func (e *APIError) Error() string {
 func (e *APIError) Is(target error) bool {
 	return target == ErrForbidden && e.StatusCode == http.StatusForbidden && !e.RateLimited
 }
+
+// CreateRefused reports whether err, returned by Client.CreatePR, proves that
+// the forge opened no PR/MR: the circuit breaker never sent the request, or
+// the forge answered it with a refusal (4xx). Every other failure — a timeout,
+// a dropped connection, a 5xx, an answer that could not be read — leaves it
+// open whether the PR/MR exists. So do 408 (the forge gave up on a request it
+// may have acted on) and 409 (GitLab: an MR for the branch exists). GitHub says
+// the latter with a 422, as it does any invalid request; it is not told apart,
+// as every write asks for a PR on a branch of its own.
+func CreateRefused(err error) bool {
+	if errors.Is(err, ErrCircuitOpen) || errors.Is(err, ErrForbidden) {
+		return true
+	}
+	var api *APIError
+	if !errors.As(err, &api) {
+		return false
+	}
+	switch api.StatusCode {
+	case http.StatusRequestTimeout, http.StatusConflict:
+		return false
+	}
+	return api.StatusCode >= 400 && api.StatusCode < 500
+}

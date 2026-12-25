@@ -4,6 +4,10 @@
       "labels": [],
       "type": "counter"
     },
+    "tenant_api_base_sync_last_success_timestamp_seconds": {
+      "labels": [],
+      "type": "gauge"
+    },
     "tenant_api_builtin_defaults_info": {
       "labels": [
         "digest"

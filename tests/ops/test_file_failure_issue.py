@@ -134,14 +134,15 @@ def _streak_runner(previous, open_issues, calls):
     (["failure", "failure", "success"], True),
     (["failure", "success"], False),
     (["success", "failure"], False),
-    (["cancelled", "failure"], False),
+    (["cancelled", "failure"], True),
+    (["skipped", "failure"], False),
     (["failure"], False),
     ([], False),
 ], ids=["3-in-a-row", "3-in-a-row-after-green", "broken-by-green", "newest-green",
-        "cancelled-breaks-it", "too-few-runs", "first-run"])
+        "timed-out-counts", "skipped-breaks-it", "too-few-runs", "first-run"])
 def test_streak_files_only_after_n_failed_runs_in_a_row(previous, files):
     """try-local-smoke's rule: this run and the 2 completed before it, on the
-    same branch, all `failure`."""
+    same branch, all `failure` (or `cancelled`: a job timeout, #5142)."""
     mod, calls = _load(), []
     rc = mod.main(["--title-prefix", "X", "--streak", "3"], env=ENV, stdin=io.StringIO("t\n"),
                   runner=_streak_runner(previous, [], calls))
@@ -153,7 +154,8 @@ def test_streak_files_only_after_n_failed_runs_in_a_row(previous, files):
     assert bool(posts) is files, calls
     if files:
         body = posts[0][1]["body"]
-        assert "Failed 3 completed runs in a row" in body and "- t0 u0" in body and "- t1 u1" in body
+        assert "No pass in 3 completed runs in a row" in body
+        assert all(f"- t{i} {previous[i]} u{i}" in body for i in (0, 1)), body
 
 
 def test_streak_needs_the_branch():

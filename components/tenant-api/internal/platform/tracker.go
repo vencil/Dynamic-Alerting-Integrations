@@ -17,6 +17,19 @@ type Lister func() ([]PRInfo, error)
 // Compile-time interface assertion: *PollingTracker implements Tracker.
 var _ Tracker = (*PollingTracker)(nil)
 
+// ownPR is a PR/MR this process registered, and when it was registered or a
+// Sync last listed it.
+type ownPR struct {
+	pr   PRInfo
+	seen time.Time
+}
+
+// ownGrace is how long the record of a PR/MR the forge does not list is kept.
+// It blocks no tenant meanwhile; it is there for a batch PR/MR the forge lists
+// late (its list lagging, or a create that answered 5xx and went through after
+// the next Sync), whose tenants no other source names.
+const ownGrace = 10 * time.Minute
+
 // PollingTracker is the shared cache+poll engine for Git-platform
 // pending-PR/MR tracking. GitHub and GitLab PR modes both construct it
 // (cmd/server wirePRBackend) and differ only in (a) the Lister they
@@ -48,13 +61,15 @@ type PollingTracker struct {
 	pendingPRs []PRInfo
 	byTenant   map[string]PRInfo   // tenantID → most recent pending PR/MR
 	claimed    map[string]struct{} // tenantID → in-flight PR/MR creation claim
-	// batchTenants maps a batch PR/MR's head branch to the tenants it covers,
-	// as RegisterPR recorded them when this process created it (#3123). The
-	// forge's list of open PRs/MRs carries no trustworthy tenant list — the
-	// branch names none, and the PR body is free text anyone with write access
-	// to the repository can edit — so Sync re-attaches this one. A batch PR/MR
-	// absent from it (created before a restart) keeps an empty Tenants.
-	batchTenants map[string][]string
+	// own holds the PRs/MRs this process registered (RegisterPR), by head
+	// branch, until ownGrace after a Sync last listed them. Sync takes two things from it that the forge's list lacks:
+	//   - a PR/MR registered while that list was being fetched, which the list
+	//     may not show yet;
+	//   - the tenants of a batch PR/MR (#3123): the branch names none, and the
+	//     PR body is free text anyone with write access to the repository can
+	//     edit. A batch PR/MR absent from own (created before a restart) keeps
+	//     an empty Tenants.
+	own          map[string]ownPR
 	syncInterval time.Duration
 	lastSync     time.Time
 
@@ -89,7 +104,7 @@ func NewPollingTracker(lister Lister, provider string, syncInterval time.Duratio
 		clock:        clockwork.NewRealClock(),
 		byTenant:     make(map[string]PRInfo),
 		claimed:      make(map[string]struct{}),
-		batchTenants: make(map[string][]string),
+		own:          make(map[string]ownPR),
 		syncInterval: syncInterval,
 	}
 }
@@ -131,14 +146,14 @@ func (t *PollingTracker) WatchLoop(stopCh <-chan struct{}) {
 // Exported (vs. internal sync()) so tests can drive the poll
 // deterministically without waiting on the WatchLoop ticker.
 func (t *PollingTracker) Sync() {
-	// #3123: which batch records existed BEFORE the forge call. A record
-	// missing from the listing is dropped only if it was already known then —
-	// one registered while the call was in flight describes a PR the listing
-	// may simply not show yet. A copy of the key set, taken under the lock:
-	// RegisterPR writes the map, so it must not be read outside the lock.
+	// Which registrations existed BEFORE the forge call. One missing from the
+	// listing no longer blocks its tenants if it was already known then — one
+	// registered while the call was in flight is a PR the listing may simply not show
+	// yet. A copy of the key set, taken under the lock: RegisterPR writes the
+	// map, so it must not be read outside the lock.
 	t.mu.RLock()
-	before := make(map[string]struct{}, len(t.batchTenants))
-	for ref := range t.batchTenants {
+	before := make(map[string]struct{}, len(t.own))
+	for ref := range t.own {
 		before[ref] = struct{}{}
 	}
 	t.mu.RUnlock()
@@ -159,12 +174,13 @@ func (t *PollingTracker) Sync() {
 		}
 	}
 
-	byTenant := make(map[string]PRInfo, len(prs))
 	conflicts := 0
+	listed := make(map[string]struct{}, len(prs))
 	for _, pr := range prs {
+		listed[pr.HeadRef] = struct{}{}
 		// #646: surface any tracked PR/MR that the forge reports as in
 		// conflict. This is near-impossible by construction (one PR per tenant
-		// via ClaimTenant dedup, unique {tenantID}.yaml files; shared files are
+		// via ClaimTenants dedup, unique {tenantID}.yaml files; shared files are
 		// direct-commit, never PRs), so a conflict here means an out-of-band
 		// edit (manual PR commit, base-branch force-push) — worth a loud log.
 		// GitHub PRs are always MergeableUnknown (list API omits it), so in
@@ -175,43 +191,41 @@ func (t *PollingTracker) Sync() {
 				"provider", t.provider, "tenant", pr.TenantID,
 				"number", pr.Number, "url", pr.WebURL)
 		}
-		if pr.TenantID == "" {
-			continue
-		}
-		// Keep the most recent PR per tenant (by Number — higher = newer
-		// because both GitHub PR numbers and GitLab IIDs are monotonic).
-		if existing, ok := byTenant[pr.TenantID]; !ok || pr.Number > existing.Number {
-			byTenant[pr.TenantID] = pr
-		}
 	}
 
 	t.mu.Lock()
-	// #3123: a listed batch PR/MR gets back the tenants this process recorded
-	// for it, and only those. Records for batches no longer listed are
-	// dropped, except one registered during the forge call (not in before).
-	kept := make(map[string][]string, len(t.batchTenants))
 	for i := range prs {
-		if !IsBatchBranch(prs[i].HeadRef) {
+		if reg, ok := t.own[prs[i].HeadRef]; ok {
+			if IsBatchBranch(prs[i].HeadRef) {
+				prs[i].Tenants = append([]string(nil), reg.pr.Tenants...)
+			}
+			reg.seen = t.clock.Now()
+			t.own[prs[i].HeadRef] = reg
+		}
+	}
+	for ref, reg := range t.own {
+		if _, ok := listed[ref]; ok {
 			continue
 		}
-		if tenants, ok := t.batchTenants[prs[i].HeadRef]; ok {
-			prs[i].Tenants = append([]string(nil), tenants...)
-			kept[prs[i].HeadRef] = tenants
+		if _, known := before[ref]; known {
+			if t.clock.Since(reg.seen) > ownGrace {
+				delete(t.own, ref)
+			}
+			continue
 		}
+		prs = append(prs, reg.pr) // registered during the forge call
 	}
-	for ref, tenants := range t.batchTenants {
-		if _, known := before[ref]; !known {
-			kept[ref] = tenants
-		}
-	}
-	t.batchTenants = kept
-	// Each covered tenant resolves to its open batch PR/MR, as RegisterPR
-	// left it: without this a sync made the covered tenants look PR-less, so
-	// ClaimTenant let a second PR/MR be opened on a tenant file the open
-	// batch already changes (the dedup lost). Same newest-wins rule as the
-	// single-tenant entries above.
+	// Every tenant resolves to its newest open PR/MR (by Number: GitHub PR
+	// numbers and GitLab IIDs are both monotonic), the covered tenants of a
+	// batch to the batch. A tenant left out here would look PR-less, and
+	// ClaimTenants would let a second PR/MR be opened on its file.
+	byTenant := make(map[string]PRInfo, len(prs))
 	for _, pr := range prs {
-		for _, id := range pr.Tenants {
+		ids := pr.Tenants
+		if pr.TenantID != "" {
+			ids = []string{pr.TenantID}
+		}
+		for _, id := range ids {
 			if existing, ok := byTenant[id]; !ok || pr.Number > existing.Number {
 				byTenant[id] = pr
 			}
@@ -279,25 +293,35 @@ func (t *PollingTracker) RefreshNow(ctx context.Context) {
 	}
 }
 
-// PendingPRs returns a defensive copy of all tracked pending PRs/MRs.
+// PendingPRs returns a copy of all tracked pending PRs/MRs, without the
+// unconfirmed ones (RegisterPR): there may be nothing to show.
 func (t *PollingTracker) PendingPRs() []PRInfo {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	out := make([]PRInfo, len(t.pendingPRs))
-	copy(out, t.pendingPRs)
+	out := make([]PRInfo, 0, len(t.pendingPRs))
+	for _, pr := range t.pendingPRs {
+		if pr.Number != 0 {
+			out = append(out, pr)
+		}
+	}
 	return out
 }
 
 // PendingPRForTenant returns the most-recent pending PR/MR for the
-// given tenant, if any.
+// given tenant, if any. An unconfirmed one (RegisterPR) is not returned,
+// though HasPendingPR reports it.
 func (t *PollingTracker) PendingPRForTenant(tenantID string) (PRInfo, bool) {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	pr, ok := t.byTenant[tenantID]
+	if pr.Number == 0 {
+		return PRInfo{}, false
+	}
 	return pr, ok
 }
 
-// HasPendingPR reports whether a tenant has at least one open PR/MR.
+// HasPendingPR reports whether a tenant has at least one open PR/MR, or an
+// unconfirmed one (RegisterPR).
 func (t *PollingTracker) HasPendingPR(tenantID string) bool {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -305,46 +329,61 @@ func (t *PollingTracker) HasPendingPR(tenantID string) bool {
 	return ok
 }
 
-// ClaimTenant atomically reserves a tenant for an in-flight PR/MR creation.
-// Returns false when the tenant already has a registered/cached pending PR
-// OR an outstanding claim — i.e. another request is already creating one.
+// ClaimTenants atomically reserves tenantIDs for one in-flight PR/MR creation,
+// all or none. It returns, in the order given, the tenants that already have a
+// registered/cached pending PR OR an outstanding claim — i.e. another request
+// is already creating one — and claims nothing unless there are none. An id
+// given twice is one claim (a batch may hold several ops for one tenant).
 //
-// This is the dedup atomicity point: the handler's HasPendingPR fast-path
-// only narrows the common case; correctness for two concurrent same-tenant
-// writes rests here, on a synchronous check-and-set under the write lock,
-// independent of the async poll cadence (which is why the poll-window race —
-// analogous to the #527 federation-token TOCTOU — cannot occur).
+// This is the dedup atomicity point: correctness for two concurrent writes of
+// one tenant rests here, on a synchronous check-and-set under the write lock,
+// independent of the async poll cadence. What it cannot see is an open PR/MR
+// the forge's list leaves out (Sync).
 //
 // SCOPE: like the rest of this in-memory tracker, the claim is per-process.
 // PR-mode dedup therefore assumes a single tenant-api replica (the default;
 // helm replicaCount=1). Running >1 replica in PR mode is unsupported — each
 // replica has an independent cache + claim set, so neither this claim nor the
 // poll cache dedups across pods.
-func (t *PollingTracker) ClaimTenant(tenantID string) bool {
+func (t *PollingTracker) ClaimTenants(tenantIDs []string) (blocked []string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, pending := t.byTenant[tenantID]; pending {
-		return false
+	seen := make(map[string]struct{}, len(tenantIDs))
+	for _, id := range tenantIDs {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		_, pending := t.byTenant[id]
+		_, claiming := t.claimed[id]
+		if pending || claiming {
+			blocked = append(blocked, id)
+		}
 	}
-	if _, claiming := t.claimed[tenantID]; claiming {
-		return false
+	if len(blocked) > 0 {
+		return blocked
 	}
 	if t.claimed == nil {
 		// Defensive: tolerate trackers built as a struct literal (some tests)
 		// rather than via NewPollingTracker. delete() on a nil map is already
-		// safe, so ReleaseClaim/RegisterPR need no such guard.
-		t.claimed = make(map[string]struct{})
+		// safe, so ReleaseClaims needs no such guard.
+		t.claimed = make(map[string]struct{}, len(seen))
 	}
-	t.claimed[tenantID] = struct{}{}
-	return true
+	for id := range seen {
+		t.claimed[id] = struct{}{}
+	}
+	return nil
 }
 
-// ReleaseClaim drops an in-flight claim. No-op when none is held. Call on a
-// failed PR/MR creation so a retry isn't blocked by a stuck claim.
-func (t *PollingTracker) ReleaseClaim(tenantID string) {
+// ReleaseClaims drops the claims a successful ClaimTenants took. Its caller
+// calls it exactly once, however the write ended: a claim names no owner, so a
+// second release could drop the claim another request has taken since.
+func (t *PollingTracker) ReleaseClaims(tenantIDs []string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	delete(t.claimed, tenantID)
+	for _, id := range tenantIDs {
+		delete(t.claimed, id)
+	}
 }
 
 // RegisterPR adds a freshly-created PR/MR to the cache immediately,
@@ -357,6 +396,13 @@ func (t *PollingTracker) ReleaseClaim(tenantID string) {
 // (PendingPRForTenant / HasPendingPR), and its tenant list is kept for Sync to
 // re-attach. It used to be registered once per tenant, which listed it to
 // anyone who could read any one of them.
+//
+// A PR/MR with Number 0 is unconfirmed: the forge was asked to open it and it
+// is not known whether it did (!CreateRefused). It blocks its tenants
+// (HasPendingPR, ClaimTenants) but is not listed; the next Sync replaces it
+// with the PR/MR the forge lists for its HeadRef, or unblocks its tenants.
+//
+// The claims on its tenants stay until their holder releases them.
 func (t *PollingTracker) RegisterPR(pr PRInfo) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -364,9 +410,14 @@ func (t *PollingTracker) RegisterPR(pr PRInfo) {
 	if len(pr.Tenants) > 0 {
 		pr.TenantID = ""
 		pr.Tenants = append([]string(nil), pr.Tenants...)
-		t.batchTenants[pr.HeadRef] = pr.Tenants
+	}
+	if t.own == nil { // a tracker built as a struct literal (some tests)
+		t.own = make(map[string]ownPR)
+	}
+	t.own[pr.HeadRef] = ownPR{pr: pr, seen: t.clock.Now()}
+
+	if len(pr.Tenants) > 0 {
 		for _, id := range pr.Tenants {
-			delete(t.claimed, id)
 			t.byTenant[id] = pr
 		}
 		for i, existing := range t.pendingPRs {
@@ -378,11 +429,6 @@ func (t *PollingTracker) RegisterPR(pr PRInfo) {
 		t.pendingPRs = append(t.pendingPRs, pr)
 		return
 	}
-
-	// The real PR now represents the pending state — supersede any
-	// synchronous claim so it doesn't outlive the PR (a stale claim would
-	// block the tenant forever once the PR later merges out of byTenant).
-	delete(t.claimed, pr.TenantID)
 
 	if pr.TenantID == "" {
 		t.pendingPRs = append(t.pendingPRs, pr)

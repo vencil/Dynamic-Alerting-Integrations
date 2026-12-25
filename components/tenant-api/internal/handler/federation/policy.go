@@ -464,12 +464,13 @@ func readFederationSubset(ctx context.Context, d *handler.Deps, tenantID string)
 	if d.State == nil {
 		return nil, errors.New("tenant-api state store is not configured")
 	}
-	data, ok, err := d.State.Get(ctx, statestore.SubsetKey(tenantID))
+	key := statestore.SubsetKey(tenantID)
+	data, ok, err := d.State.Get(ctx, key)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		return &fedpolicy.Subset{Metrics: []string{}}, nil
 	}
-	return fedpolicy.ParseSubset(data)
+	return fedpolicy.ParseSubset(key, data)
 }

@@ -16,9 +16,9 @@ import (
 // must end with onTreeRelease, success or error. That holds by construction
 // only while each such section takes the lock through lockTree/unlockTree —
 // a new `w.mu.Lock()` elsewhere would change the tree and tell no reader. So
-// the only direct w.mu.Lock() calls allowed are the two helpers themselves.
+// the only direct w.mu.Lock() calls allowed are the helpers themselves.
 func TestTreeLock_OnlyTheHelpersLockDirectly(t *testing.T) {
-	allowed := map[string]bool{"lockTree": true, "TryWithTreeLock": true}
+	allowed := map[string]bool{"lockTree": true, "TryWithTreeLock": true, "tryLockTreeRecovered": true}
 	matches, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

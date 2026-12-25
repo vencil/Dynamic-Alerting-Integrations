@@ -3,6 +3,7 @@ package strictjson
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -173,12 +174,34 @@ func TestDecode_TypeMismatchIsEncodingJSONs(t *testing.T) {
 
 func TestDecode_Depth(t *testing.T) {
 	t.Parallel()
-	body := strings.Repeat("[", maxDepth+2) + strings.Repeat("]", maxDepth+2)
-	var got any
-	err := Decode([]byte(body), &got)
-	var se *Error
-	if !errors.As(err, &se) || !strings.Contains(se.Reason, "nested deeper") {
-		t.Fatalf("Decode = %v, want the depth refusal", err)
+	nest := func(open, in, shut string, n int) string {
+		return strings.Repeat(open, n) + in + strings.Repeat(shut, n)
+	}
+	// The refusal is at the bracket that opens level maxDepth+1, whatever
+	// stands inside it and whichever Go version's decoder counts too.
+	inArrays, inObjects := "$"+strings.Repeat("[0]", maxDepth), "$"+strings.Repeat(".a", maxDepth)
+	for name, tc := range map[string]struct{ body, path string }{
+		"arrays, deepest allowed":  {nest("[", "", "]", maxDepth), ""},
+		"objects, deepest allowed": {nest(`{"a":`, "1", "}", maxDepth), ""},
+		"arrays, one more, empty":  {nest("[", "", "]", maxDepth+1), inArrays},
+		"arrays, one more, scalar": {nest("[", "1", "]", maxDepth+1), inArrays},
+		"arrays, two more":         {nest("[", "", "]", maxDepth+2), inArrays},
+		"arrays, unclosed":         {strings.Repeat("[", maxDepth+1), inArrays},
+		"objects, one more, empty": {nest(`{"a":`, "{}", "}", maxDepth), inObjects},
+		"objects, one more":        {nest(`{"a":`, "1", "}", maxDepth+1), inObjects},
+	} {
+		var got any
+		err := Decode([]byte(tc.body), &got)
+		if tc.path == "" {
+			if err != nil {
+				t.Errorf("%s: refused (%.80s), want nil", name, err)
+			}
+			continue
+		}
+		var se *Error
+		if !errors.As(err, &se) || se.Path != tc.path || !strings.Contains(se.Reason, "nested deeper") {
+			t.Errorf("%s: Decode = %.80s…, want the depth refusal at the bracket too many", name, fmt.Sprint(err))
+		}
 	}
 }
 

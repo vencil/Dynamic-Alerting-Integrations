@@ -483,7 +483,7 @@ details#custom-flow-builder[open] .builder-header {
   border-radius: 8px;
   border: 1px solid var(--da-color-accent);
   background: var(--da-color-accent);
-  color: #fff;
+  color: var(--da-color-accent-fg);
   font-weight: 600;
   font-size: 0.82rem;
   cursor: pointer;
@@ -559,23 +559,6 @@ footer a:hover { text-decoration: none; }
   background: var(--da-color-hero-accent);
 }
 
-
-/* ── Accessibility: Skip link ── */
-.skip-link {
-  position: absolute;
-  top: -40px;
-  left: 0;
-  background: var(--da-color-accent);
-  color: #fff;
-  padding: 8px 16px;
-  z-index: 100;
-  font-size: 0.85rem;
-  border-radius: 0 0 8px 0;
-  transition: top 0.2s;
-}
-.skip-link:focus {
-  top: 0;
-}
 
 /* ── Responsive design ── */
 @media (max-width: 640px) {

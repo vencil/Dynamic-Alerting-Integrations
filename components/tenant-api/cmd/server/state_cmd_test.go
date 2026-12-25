@@ -249,7 +249,7 @@ func parsedJSON(t *testing.T, key, data string) []byte {
 	case "_log_visibility.t-a.yaml":
 		v, err = logvis.Parse([]byte(data))
 	default:
-		v, err = fedpolicy.ParseSubset([]byte(data))
+		v, err = fedpolicy.ParseSubset(key, []byte(data))
 	}
 	if err != nil {
 		t.Fatalf("%s: %v", key, err)

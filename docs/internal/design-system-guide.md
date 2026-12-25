@@ -133,7 +133,7 @@ Hub 把工具按使用階段分區，各區 badge 的配色，對應 registry �
 依賴關係圖工具（`dependency-graph`）按節點類型上色，與上面的 icon、journey、mode 無關，不要互相借用。
 
 - 類別：`infra`（基礎設施）、`database`（資料庫）、`middleware`（中介層）、`runtime`（執行期）、`custom`（自訂）。
-- 每類三個 token：`--da-color-dep-<類別>-bg` 是飽和色，用在節點外框與選中節點的填色；`-light` 是未選中節點的淡色填色；`-text` 是放在 `-light` 上的節點文字。
+- 每類三個 token：`--da-color-dep-<類別>-bg` 是飽和色，用在節點外框；`-light` 是節點的填色，`-text` 是放在上面的文字。選中的節點把 `-light` 與 `-text` 對調，對比不變。
 
 ### 3.7 無障礙：狀態不能只靠顏色
 
@@ -300,7 +300,7 @@ padding: var(--da-space-4) var(--da-space-6);
 
 ### 8.2 Skip link
 
-Hub 在 `<body>` 開頭有一個跳到主要內容的連結，樣式是 `hub.css` 的 `.skip-link`。平常移到畫面外，取得焦點時才出現。
+Hub 與每個工具頁的 `<body>` 開頭都有一個跳到主要內容的連結，樣式是 `design-tokens.css` 的 `.da-skip-link`。平常移到畫面外，取得焦點時才出現。工具頁的連結由 `tools/portal/src/pages/loader.js` 加上，跳到 ToolShell 的 `#tool-content`（載入失敗時跳到錯誤訊息），工具不必自己做。
 
 ### 8.3 主題鈕
 

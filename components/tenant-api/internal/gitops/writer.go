@@ -76,6 +76,13 @@ type Writer struct {
 	// Guarded by mu.
 	prBranchSettled bool
 
+	// PR mode's sync of the serving tree with the remote base (base_sync.go).
+	// baseUnsettled: the tree is not known to match the local base branch —
+	// before the first anchoring (NewWriter), and while advanceBase moves
+	// them. baseSyncedAt: BaseSynced's time, Unix nanoseconds, 0 for never.
+	baseUnsettled atomic.Bool
+	baseSyncedAt  atomic.Int64
+
 	// repoLocs caches where the repository is (repo, repo_locs.go).
 	repoLocs repoLocCache
 
@@ -190,6 +197,7 @@ func NewWriter(configDir, gitDir string) *Writer {
 		treeScanTimeout: defaultTreeScanTimeout,
 		maxWriteAdmit:   1 + DefaultWriteQueueDepth, // 1 in-flight + N queued
 	}
+	w.baseUnsettled.Store(true)
 	w.storeScan.minInterval = defaultStoreScanMinInterval
 	w.storeScan.now = time.Now
 	w.storeScan.scan = w.scanStoreFaults

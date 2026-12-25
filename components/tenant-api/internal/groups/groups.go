@@ -133,12 +133,12 @@ func ParseConfig(data []byte) (*GroupsConfig, error) {
 	return parseConfig(data, slog.Default())
 }
 
-// parseConfig is ParseConfig with the logger the dropped members are reported
-// to — the seam a test asserts the log lines through, without swapping the
-// process-wide default.
+// parseConfig is ParseConfig with the logger the dropped members and the
+// unread keys (confd.DecodeRecord) are reported to — the seam a test asserts
+// the log lines through, without swapping the process-wide default.
 func parseConfig(data []byte, log *slog.Logger) (*GroupsConfig, error) {
 	var cfg GroupsConfig
-	if err := confd.DecodeDoc(data, &cfg, false); err != nil {
+	if err := confd.DecodeRecord(statestore.KeyGroups, data, &cfg, log); err != nil {
 		return nil, err
 	}
 	if cfg.Groups == nil {

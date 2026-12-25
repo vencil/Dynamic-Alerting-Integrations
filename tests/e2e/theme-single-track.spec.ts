@@ -24,8 +24,9 @@
 import { test, expect, Page } from './fixtures/portal-test';
 import { tailwindGeneratedRules } from './fixtures/portal-tool-smoke';
 
-const DARK_BODY = 'rgb(15, 23, 42)'; // #0f172a
-const LIGHT_BODY = 'rgb(248, 250, 252)'; // #f8fafc
+// --da-color-bg in each theme (design-tokens.css).
+const DARK_BODY = 'rgb(11, 15, 26)';
+const LIGHT_BODY = 'rgb(250, 251, 252)';
 // --da-color-accent in each theme (design-tokens.css).
 const BACK_LINK = { dark: 'rgb(96, 165, 250)', light: 'rgb(37, 99, 235)' };
 

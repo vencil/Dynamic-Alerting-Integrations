@@ -145,6 +145,7 @@ func MetricsHandler(w http.ResponseWriter, r *http.Request) {
 	writePolicyAvailabilityMetrics(r.Context(), w)
 	writeAsyncTaskMetrics(w)
 	writeStoreUnreadableMetrics(w)
+	writeBaseSyncMetrics(w)
 	writeBuiltinDefaultsInfo(w)
 
 	// ADR-303 Layer 2 tripwire: alert if 1 outside a dev/compose environment.

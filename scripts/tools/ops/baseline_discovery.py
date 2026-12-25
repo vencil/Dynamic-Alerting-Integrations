@@ -82,9 +82,21 @@ from _lib_validation import output_dir_type  # noqa: E402  (#3982)
 # 就建議放大上限（各指標的 `remedy`：limit 或 max_connections，讓 p99 落在預設的
 # LIMIT_TARGET_SHARE），而不是把門檻往上推。標 `bounded` 的指標都走這條路。
 LIMIT_TARGET_SHARE = 0.9
-NO_LIMIT_NOTE = ("沒有設 limit 的容器量不到（查的是用量 ÷ kube_pod_container_resource_limits，"
-                 "需要 kube-state-metrics）。rule pack 對沒設 CPU limit 的容器改用佔節點的比例，"
-                 "baseline 不涵蓋；memory 沒設 limit 時 rule pack 也不告警。")
+NO_LIMIT_NOTE = ("沒有設 limit（或寫成 0）的容器量不到。查的是用量 ÷ "
+                 "kube_pod_container_resource_limits，init 容器與原生 sidecar 則是 "
+                 "kube_pod_init_container_resource_limits，都需要 kube-state-metrics。"
+                 "rule pack 對沒設 CPU limit 的容器改用佔節點的比例，baseline 不涵蓋；"
+                 "memory 沒設 limit 時 rule pack 沒有用量告警。")
+
+
+def _limit_query(resource: str) -> str:
+    """有設上限的容器與它的上限：rule-pack-kubernetes.yaml
+    `namespace_pod:container_resource_limit:max` 的原文，只取一種資源、一個租戶。
+    寫成 0 的上限等於沒設；init 容器（含原生 sidecar）的上限在另一個指標（#5137）。"""
+    sel = '{{resource="' + resource + '", namespace="{tenant}"}}'
+    return ('(max by(namespace, pod, container, da_cluster) ('
+            f'kube_pod_container_resource_limits{sel} or '
+            f'kube_pod_init_container_resource_limits{sel}) > 0)')
 
 
 # 預設觀測指標：PromQL 模板 (tenant 會被替換)
@@ -93,8 +105,8 @@ NO_LIMIT_NOTE = ("沒有設 limit 的容器量不到（查的是用量 ÷ kube_p
 # mysql_cpu 在別名視窗內變成 mysql_threads_running（issue 1196）。
 # cpu／memory 對到 container_cpu／container_memory，而那兩個 key 在 rule pack
 # 裡比的是「佔 limit 的 %」，所以查詢用的是 rule-pack-kubernetes.yaml
-# `tenant:container_{cpu,memory}_percent:by_container` 的分子分母原文（只把
-# namespace 換成這個租戶），取租戶內最弱的容器。仍然是原始 cAdvisor／
+# `tenant:container_{cpu,memory}_percent:by_container` 的分子，除以它讀的
+# `namespace_pod:container_resource_limit:max` 的原文（只把 namespace 換成這個租戶），取租戶內最弱的容器。仍然是原始 cAdvisor／
 # kube-state-metrics 指標，不讀 recording rule——Day 0 的邊界不變（#719）。
 # tests/ops/test_baseline_discovery.py 把這兩段與 rule pack 逐字比對。
 DEFAULT_METRICS = {
@@ -117,9 +129,7 @@ DEFAULT_METRICS = {
         "query": ('max((sum by(namespace, pod, container, da_cluster) ('
                   'rate(container_cpu_usage_seconds_total{{namespace="{tenant}", '
                   'container!="", container!="POD"}}[5m])) / '
-                  'sum by(namespace, pod, container, da_cluster) ('
-                  'kube_pod_container_resource_limits{{resource="cpu", '
-                  'namespace="{tenant}"}})) * 100)'),
+                  + _limit_query("cpu") + ') * 100)'),
         "unit": "% of limit",
         "description": "Container CPU % of limit (weakest container)",
         "config_key": "container_cpu",
@@ -139,9 +149,7 @@ DEFAULT_METRICS = {
         "query": ('max((sum by(namespace, pod, container, da_cluster) ('
                   'container_memory_working_set_bytes{{namespace="{tenant}", '
                   'container!="", container!="POD"}}) / '
-                  'sum by(namespace, pod, container, da_cluster) ('
-                  'kube_pod_container_resource_limits{{resource="memory", '
-                  'namespace="{tenant}"}})) * 100)'),
+                  + _limit_query("memory") + ') * 100)'),
         "unit": "% of limit",
         "description": "Container memory % of limit (weakest container)",
         "config_key": "container_memory",

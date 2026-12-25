@@ -113,7 +113,7 @@ jobs:
   report-failure:
     name: Report a scheduled failure
     needs: [measure]
-    if: failure() && github.event_name == 'schedule'
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -133,6 +133,6 @@ jobs:
             `measure_judgement_budget.py --criteria support` did not pass at `generator_service.SUPPORTED_TENANTS`. The run's `generator-supported-scale` artifact holds result.json.
 
             ## Triage
-            1. Exit 2 in the log ("not measured") is the tool or its setup, not the size: fix that first.
+            1. Exit 2 in the log ("not measured") is the tool or its setup, not the size, and a job cut by its own timeout measured nothing: fix that first.
             2. Which criterion failed: memory (a run cut by RLIMIT_DATA — every such write is a 422), warm (over half the deadline), cold (over the deadline).
             3. Re-run by hand on a machine like the cluster's before deciding; then either make the judgement cheaper or lower SUPPORTED_TENANTS (the alert and docs follow the constant).

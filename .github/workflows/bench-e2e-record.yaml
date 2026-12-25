@@ -128,24 +128,11 @@ jobs:
           FIXTURE_TENANT_COUNT: ${{ inputs.fixture_tenant_count || '1000' }}
         run: make bench-e2e
 
-      - name: Capture compose logs (always, for diagnostics)
-        if: always()
-        # The driver's Tier 1 smoke fail-fast (cycle-6 RCA) catches
-        # zero-anchor warm_up runs in ~90s and exits with code 2. The
-        # diagnostic signal humans need next is the exporter's stderr
-        # — `WARN: skip unparseable file _defaults.yaml`, the
-        # `config keys no row of this exporter reads` line, etc. Dump compose logs into
-        # the bench-results dir so they ship in the artifact alongside
-        # per-run-*.json. `|| true` because compose may already be down
-        # (cleanup trap fires in bench_e2e_run.sh).
-        run: |
-          mkdir -p tests/e2e-bench/bench-results
-          (cd tests/e2e-bench && docker compose logs --no-color threshold-exporter > bench-results/exporter.log 2>&1 || true)
-          (cd tests/e2e-bench && docker compose logs --no-color prometheus > bench-results/prometheus.log 2>&1 || true)
-          (cd tests/e2e-bench && docker compose logs --no-color pushgateway > bench-results/pushgateway.log 2>&1 || true)
-          (cd tests/e2e-bench && docker compose logs --no-color alertmanager > bench-results/alertmanager.log 2>&1 || true)
-          (cd tests/e2e-bench && docker compose logs --no-color receiver > bench-results/receiver.log 2>&1 || true)
-          (cd tests/e2e-bench && docker compose logs --no-color driver > bench-results/driver.log 2>&1 || true)
+      # A finished run, passed or failed, has saved its logs and removed the stack.
+      # A cancelled or timed-out one leaves the stack up and nothing saved.
+      - name: Save service logs of an interrupted run
+        if: cancelled()
+        run: bash scripts/ops/bench_e2e_run.sh save-logs
 
       - name: Surface gate banner in summary
         if: always()
@@ -184,7 +171,7 @@ jobs:
   report-failure:
     name: Report a scheduled failure
     needs: [bench-e2e]
-    if: failure() && github.event_name == 'schedule'
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

@@ -201,7 +201,7 @@ func main() {
 		"email", proxyIdentity.EmailHeader, "groups", proxyIdentity.GroupsHeader, "claims", formatClaimHeaders(claimHeaders))
 
 	writer := gitops.NewWriter(f.State.ConfigDir, f.GitDir)
-	writer.SetBaseBranch(f.GitBaseBranch) // #638: explicit PR-mode base (forge-neutral)
+	writer.SetBaseBranch(f.GitBaseBranch) // #638: explicit PR-mode base
 	envOnly.applyToWriter(writer)
 	// #3175: no start while the git config names a filter, diff or merge
 	// driver — before any other git command here (RecoverBatchPublish's
@@ -225,8 +225,9 @@ func main() {
 	// #4967: the serving tree is settled (an interrupted publish finished, a
 	// stranded PR branch left) BEFORE _rbac.yaml is loaded: --rbac may name a
 	// file tracked in that tree, and loading it first would serve the policy
-	// of the old branch until the first watcher poll.
-	rbacMgr, err := settleTreeThenLoadRBAC(writer, f.State.ConfigDir, f.GitDir, f.RBACPath, claimHeaders)
+	// of the old branch until the first watcher poll. #5106: in PR mode the
+	// tree is brought to the remote base there too.
+	rbacMgr, err := settleTreeThenLoadRBAC(writer, followsRemoteBase(f.WriteMode), f.State.ConfigDir, f.GitDir, f.RBACPath, claimHeaders)
 	if err != nil {
 		log.Fatalf("FATAL: rbac init: %v", err)
 	}
@@ -343,9 +344,8 @@ func main() {
 	prClient, prTracker, wm := wirePRBackend(prBackendFlags{
 		Mode:           f.WriteMode,
 		GitHubRepo:     f.GitHubRepo,
-		GitHubBase:     f.GitHubBaseBranch,
+		BaseBranch:     f.GitBaseBranch,
 		GitLabProject:  f.GitLabProject,
-		GitLabBranch:   f.GitLabTargetBranch,
 		GitHubToken:    envOnly.GitHubToken,
 		GitHubAPIURL:   envOnly.GitHubAPIURL,
 		GitLabToken:    envOnly.GitLabToken,
@@ -467,6 +467,9 @@ func main() {
 	}
 	if prTracker != nil {
 		go prTracker.WatchLoop(stopCh)
+	}
+	if wm.IsPRMode() {
+		followRemoteBase(writer, f.ReloadInterval, stopCh)
 	}
 
 	// ADR-404 #521: federation offboarding orphan detector.
@@ -786,6 +789,8 @@ func wireConfigReloadObserver(obs configwatcher.ReloadObserver, managers []confi
 type startupTree interface {
 	RecoverBatchPublish() error
 	LeavePRBranch() error
+	SyncBase() error
+	ClearStaleGitLocks()
 	PruneBatchWorktrees() error
 	PruneCommitIndexes() error
 	PruneAtomicTemps() error
@@ -797,7 +802,15 @@ type startupTree interface {
 // must be read as the base branch has it, not as an interrupted publish or
 // a stranded PR branch left it. Every settling step only warns on failure;
 // an RBAC load error is returned.
-func settleTreeThenLoadRBAC(writer startupTree, configDir, gitDir, rbacPath string, claimHeaders map[string]string) (*rbac.Manager, error) {
+//
+// followRemote (PR mode, #5106): the tree is then brought to the remote base,
+// which is what the git-clone init container's pull does in direct mode. A
+// remote that cannot be reached does not stop the start: the tree serves what
+// it has, WatchBase keeps trying, and the metric shows it.
+func settleTreeThenLoadRBAC(writer startupTree, followRemote bool, configDir, gitDir, rbacPath string, claimHeaders map[string]string) (*rbac.Manager, error) {
+	if followRemote {
+		writer.ClearStaleGitLocks()
+	}
 	// #2900: a batch runs in a staging worktree; one a killed process left
 	// behind is removed here, before serving and outside the writer lock. A
 	// publish the process was killed in (branch advanced, worktree not yet)
@@ -811,6 +824,11 @@ func settleTreeThenLoadRBAC(writer startupTree, configDir, gitDir, rbacPath stri
 	// failure the first direct write tries again and refuses itself.
 	if err := writer.LeavePRBranch(); err != nil {
 		slog.Warn("could not return the config worktree from a PR branch to base", "error", err)
+	}
+	if followRemote {
+		if err := writer.SyncBase(); err != nil {
+			slog.Error("could not bring the config worktree to the remote base — reads may answer old content until it can", "error", err)
+		}
 	}
 	if err := writer.PruneBatchWorktrees(); err != nil {
 		slog.Warn("could not prune leftover batch worktrees", "error", err)
@@ -833,4 +851,18 @@ func settleTreeThenLoadRBAC(writer startupTree, configDir, gitDir, rbacPath stri
 			"config_dir", configDir, "git_dir", gitDir, "error", err)
 	}
 	return rbac.NewManager(rbacPath, claimHeaders)
+}
+
+// followsRemoteBase reports whether the --write-mode input is a PR mode. An
+// input that is no mode at all is refused later, by wirePRBackend.
+func followsRemoteBase(rawMode string) bool {
+	wm, err := parseWriteMode(rawMode)
+	return err == nil && wm.IsPRMode()
+}
+
+// followRemoteBase keeps reads at the remote base from here on (#5106) and
+// has /metrics say since when.
+func followRemoteBase(writer *gitops.Writer, interval time.Duration, stopCh <-chan struct{}) {
+	handler.SetBaseSyncSource(writer)
+	go writer.WatchBase(interval, stopCh)
 }

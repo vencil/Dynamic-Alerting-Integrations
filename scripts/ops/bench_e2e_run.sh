@@ -16,7 +16,8 @@
 #      exits naturally (after COUNT+1 runs).
 #   5. `python3 aggregate.py` to compute P50/P95/P99 + bootstrap CI +
 #      gate banner; output to tests/e2e-bench/bench-results/e2e-{ts}-{kind}.json.
-#   6. `docker compose down -v` to clean up.
+#   6. Save each service's log to bench-results/<service>.log, then
+#      `docker compose down -v`. A failed run does the same on exit.
 
 set -euo pipefail
 
@@ -32,15 +33,56 @@ BENCH_DIR="$REPO_ROOT/tests/e2e-bench"
 # explicit step-6 teardown — we use a flag so a successful run doesn't
 # `down` twice (harmless but noisy).
 _cleanup_done=0
+_stack_started=0
+
+# `compose down` deletes the containers and their logs with them, so the logs
+# are saved here, before every teardown. Best effort: a missing log must not
+# change the run's exit code. A log already saved is kept: a second pass (the
+# trap after a failed teardown, `save-logs` after a cancelled one) would find
+# containers gone and overwrite it with nothing.
+_SERVICES=(threshold-exporter prometheus pushgateway alertmanager receiver driver)
+_save_logs() {
+    if [[ "$_stack_started" -ne 1 ]]; then
+        return 0
+    fi
+    local svc out
+    mkdir -p "$BENCH_DIR/bench-results" || return 0
+    for svc in "${_SERVICES[@]}"; do
+        out="$BENCH_DIR/bench-results/$svc.log"
+        if [[ -s "$out" ]]; then
+            continue
+        fi
+        # Renamed when complete, so a pass killed midway leaves no half a log.
+        (cd "$BENCH_DIR" && docker compose logs --no-color "$svc") > "$out.tmp" 2>&1 || true
+        mv -f "$out.tmp" "$out" || true
+    done
+}
+
 _cleanup() {
     if [[ "$_cleanup_done" -eq 1 ]]; then
         return
     fi
+    _save_logs
     if [[ -d "$BENCH_DIR" ]]; then
         (cd "$BENCH_DIR" && docker compose down -v 2>/dev/null || true)
     fi
 }
+
+# `bench_e2e_run.sh save-logs`: only save the logs of a stack that is still up.
+# For a run whose shell was killed before its trap could run (a cancelled or
+# timed-out CI job).
+if [[ "${1:-}" == "save-logs" ]]; then
+    _stack_started=1
+    _save_logs
+    exit 0
+fi
+
 trap _cleanup EXIT
+
+# An earlier run's logs must not read as this one's.
+for _svc in "${_SERVICES[@]}"; do
+    rm -f "$BENCH_DIR/bench-results/$_svc.log" "$BENCH_DIR/bench-results/$_svc.log.tmp"
+done
 
 COUNT="${COUNT:-30}"
 FIXTURE_KIND="${E2E_FIXTURE_KIND:-synthetic-v2}"
@@ -183,6 +225,7 @@ done
 # ---------------------------------------------------------------------------
 mkdir -p bench-results
 echo "[bench-e2e] launching docker-compose (driver runs $((COUNT + 1)) cycles)..."
+_stack_started=1
 COUNT="$COUNT" E2E_FIXTURE_KIND="$FIXTURE_KIND" \
     docker compose up --build --abort-on-container-exit driver
 
@@ -203,6 +246,7 @@ python3 aggregate.py "${agg_args[@]}"
 # Step 6: cleanup. Mark done so the EXIT trap doesn't double-down.
 # ---------------------------------------------------------------------------
 echo "[bench-e2e] tearing down stack..."
+_save_logs
 docker compose down -v
 _cleanup_done=1
 

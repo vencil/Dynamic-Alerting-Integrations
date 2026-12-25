@@ -64,7 +64,7 @@ type Violation struct {
 // 500), the direction a damaged record must fail in.
 func Parse(data []byte) (*Selection, error) {
 	var probe map[string]yaml.Node
-	if err := confd.DecodeDoc(data, &probe, false); err != nil {
+	if err := confd.DecodeDoc(data, &probe); err != nil {
 		return nil, err
 	}
 	if _, ok := probe["fields"]; !ok {

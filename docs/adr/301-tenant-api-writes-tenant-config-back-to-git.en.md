@@ -63,11 +63,29 @@ When `--write-mode` (environment variable `TA_WRITE_MODE`) is not one of the thr
 2. **Pending review**: tenant-api keeps a list of open PRs in memory, syncs it with GitHub / GitLab periodically, and serves it at `GET /api/v1/prs` (optionally with `?tenant=<id>`).
 3. **Merged or closed**: tenant-api takes no part. Once a PR is no longer open, the next sync drops it from the list and the tenant can get a new PR.
 
-The configuration values shown on the Tenant Manager page are those on base, not the ones under review. Pending changes are marked separately: a notice at the top of the page says how many PRs are pending, and a PR covering a single tenant also shows as `PR #N` on that tenant's card.
+The configuration values shown on the Tenant Manager page are those on base, not the ones under review. Pending changes are marked separately: a notice at the top of the page says how many PRs are pending, and each PR also shows as `PR #N` on the card of every tenant it covers. A caller sees a PR only when they can read every tenant it covers.
+
+### Reads follow the remote base
+
+In PR mode tenant-api keeps its serving working directory at the remote's base: it syncs once at startup, then asks the remote every 30 seconds (`tenantApi.reloadInterval` in the chart), and every write that fetches the latest base syncs too. After a merge, the read API and the pages show the new value by the next time it asks; the pod need not be restarted. The same goes for the administrative configuration tenant-api itself reads, such as `_tenant_orgs.yaml`: it takes effect on its own after the merge. Each of these is re-read on its own timer, up to one interval after the tenant configuration of the same merge. When that merge also moves a tenant to another organization, the old one can still read the new content for that long.
+
+There is one setting for the base (`TA_GIT_BASE_BRANCH`, `writeBack.baseBranch` in the chart): reads follow it, branches are cut from it, and PRs target it. If the three could be set apart, the pages could show something other than what the PR changes.
+
+A sync replaces each file in one step, so a read never finds a file missing or half written. When one merge changed several files, a read may briefly see some of them new and others old. In two cases git rewrites a file in place instead: a file stored with CRLF in the repository that `.gitattributes` also marks `text`, and going back to the previous commit on a full disk.
+
+When it cannot sync, reads stay at the last content. Each write fetches the remote's base for itself, however far behind the reads are. A fetch that times out answers 503; after one that fails otherwise the branch is cut from the base last fetched, and the write answers 503 only if it cannot be pushed:
+
+- **The remote is unreachable**: writes cannot be sent then either (they answer 503). The sync retries at growing intervals, at most 5 minutes apart (or the interval itself, if that is set longer).
+- **The local base holds commits the remote does not have** (for example this working directory once ran in direct mode): following the remote would drop them, so it stops syncing and logs an error; an operator finds out where they came from, then keeps or drops them. Writes go on and do not carry these commits.
+- **The working directory cannot be written** (a full disk, or a file git cannot replace, for example a read-only mount): it stays at or goes back to the commit it was at, and writes are not blocked by it. With a file that cannot be replaced, every retry replaces the others and then puts them back, so a read may briefly see new values.
+- **The new content makes the git configuration name a `filter` / `diff` / `merge` driver** (possible only where that configuration already includes a file of the working directory): tenant-api does not run git under such a configuration, so reads stand still and writes are refused until an operator changes it.
+- **The remote rewrote the base's history** (a force push): it follows, with a warning, as long as the local base has no commits of its own.
+
+After about 20 minutes without a successful sync, the alert `TenantApiBaseSyncStale` fires.
 
 ### One open PR per tenant
 
-When two PRs change the same tenant, the final state depends on which is merged last (one turns silence on, the other turns it off), and a reviewer cannot tell. So a single write (`PUT /api/v1/tenants/{id}`) to a tenant that already has an open PR gets a 409 with a link to that PR (no link when the caller cannot read every tenant the PR covers, or while the PR is still being created). Before answering 409, tenant-api syncs the list with the platform once more, so that a PR merged a moment ago does not block the write.
+When two PRs change the same tenant, the final state depends on which is merged last (one turns silence on, the other turns it off), and a reviewer cannot tell. So a single write (`PUT /api/v1/tenants/{id}`) to a tenant that already has an open PR gets a 409 with a link to that PR (no link when the caller cannot read every tenant the PR covers, or while the PR is still being created). A batch is refused whole (422) when any one of its tenants already has an open PR, and the results say which tenants. Before refusing because the list shows an open PR, tenant-api syncs it with the platform once more, so that a PR merged a moment ago does not block the write.
 
 ### A batch becomes one PR
 
@@ -99,7 +117,6 @@ writeBack:
   baseBranch: main
   github:
     repo: org/repo
-    targetBranch: main
   token:
     secretName: tenant-api-forge-token   # an existing Secret, key name: token
 ```
@@ -149,12 +166,10 @@ Sending it again before PR #42 is merged gets a 409 (it also carries a request I
 **What PR mode costs**
 
 - **Eventual consistency**: a successful write is not yet in effect, and the UI has to tell "in effect" from "pending review".
-- **The page still shows the old value after a merge**: tenant-api's local base is synced only when the pod starts, so the read API shows the new value only once the pod has been recreated. Branches are always cut from the latest remote base, but `PUT` replaces the tenant's file whole: a PR submitted on top of the old values shown on the page reverts the merged change, so reviewers must read the diff. Batch writes change only the keys they name and do not have this problem.
+- **A `PUT` based on old content reverts what has been merged**: branches are always cut from the latest remote base, but `PUT` replaces the tenant's file whole. When someone else's change is merged after the page was opened, or while tenant-api cannot reach the remote, a PR submitted from the old values reverts that change, so reviewers must read the diff. Batch writes change only the keys they name and do not have this problem.
 - **Dependence on an external platform**: while GitHub / GitLab is unavailable, tenant configuration cannot be written; the answer is 503, asking to retry later. When the token lacks permission, retrying does not help and the token has to be replaced: a refused push is answered with 503 `GIT_PUSH_FAILED` (the same code as an unreachable platform), a platform that refuses to open the PR with 403 `FORGE_FORBIDDEN`.
-- **A branch without a PR may stay on the remote**: a failed push answers 503 `GIT_PUSH_FAILED` and opens no PR. When a push times out although the remote accepted it, or the push succeeds but opening the PR fails, a branch starting with `tenant-api/` stays on the remote; tenant-api does not clean it up, an operator has to delete it.
-- **"One open PR" has two gaps**:
-  - Batch writes (`/tenants/batch` and `/groups/{id}/batch`) do not make this check, so a batch may open another PR for a tenant that already has one.
-  - Which tenants a batch PR covers is recorded only in memory. After tenant-api restarts, single writes no longer recognize batch PRs opened before the restart.
+- **A branch without a PR may stay on the remote**: a failed push answers 503 `GIT_PUSH_FAILED` and opens no PR. When the push succeeds but the platform refuses to open the PR, tenant-api deletes the branch it just pushed. In these cases the branch (its name starts with `tenant-api/`) stays on the remote, and an operator has to compare it with the open PRs and delete it: the push timed out although the remote accepted it; the request to open the PR timed out or got a 5xx, so whether the PR exists is not known (deleting the branch would close a PR that does); the deletion failed, or tenant-api exited before it finished. While it is not known, the tenants count as having an open PR, and a retry goes through only after a sync with the platform shows there is none.
+- **"One open PR" does not see every PR**: tenant-api relies on the platform's list of open PRs. When the platform does not list a new PR yet, a request to open a PR that timed out completes later, or there are more open PRs than the pages tenant-api reads, a retry may open another PR for the same tenant. Also, which tenants a batch PR covers is recorded only in memory. After a restart tenant-api no longer recognizes batch PRs opened before it, so it may open another PR for the same tenant, and the cards do not show the old one.
 - **Git conflicts caused outside the API are not handled**: for example someone pushing a commit to the PR branch by hand. Conflicts on GitLab MRs are logged and counted in a metric; GitHub's PR list does not carry this information, so they go undetected.
 - **Custom alerts cannot be edited from the page**: in PR mode that endpoint answers 501, and the change has to go through your own PR flow.
 

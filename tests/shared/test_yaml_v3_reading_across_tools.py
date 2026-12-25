@@ -191,11 +191,6 @@ _INIT_PART = "a part of ops/init_project.py, no CLI of its own: " + _GO_WRITER
 #: is their reading, which is parse-tree's (same rows).
 _GO_EDIT = (_GO + "; changes existing conf.d files through `da-guard write` (Go writes) — "
             "tests/shared/test_writers_confirm_parse_tree.py")
-#: A conf.d file read from `git show` blobs (parse-tree's file mode), one
-#: fixed name at two revisions — no conf.d tree or argument a probe can drive.
-_GO_BLOB = (_GO + "; reads git blobs of one fixed-name file (`git show`) in parse-tree's "
-            "file mode, no conf.d argument to probe — "
-            "tests/shared/test_readonly_tools_read_parse_tree.py")
 #: Admitted to the population only by the K3 text net (`conf.d` / `config_dir`
 #: in a docstring, comment, help or output string); what the tool reads is
 #: named after the `;` in its row.
@@ -245,7 +240,6 @@ _NOT_PROBED: dict[str, str] = {
     "dx/measure_judgement_budget.py": (_GO + "; a benchmark of the generator container's "
                                        "judgement (#3206): it runs the generator in-process, "
                                        "whose own row probes the reading"),
-    "lint/check_account_registry_monotonic.py": _GO_BLOB,
     "_lib_exitcodes.py": _PROSE_ONLY + ("; the exit/envelope library: it carries the shared "
                                         "conf.d refusal's `refused_paths` into the --json "
                                         "envelope (#3206), and reads no file"),

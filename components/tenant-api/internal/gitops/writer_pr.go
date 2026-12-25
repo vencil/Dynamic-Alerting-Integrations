@@ -297,14 +297,12 @@ func (w *Writer) prWrite(ctx context.Context, spec prWriteSpec) (*PRWriteResult,
 	// checkoutBaseClean re-checks the git config on base (#3175); a driver
 	// there refuses the write.
 	base := w.base()
-	if err := w.checkoutBaseClean(base); err != nil {
+	if err := w.anchorOnBase(base); err != nil {
 		return nil, err
 	}
-	w.prBranchSettled = true
-	// TRK-318: cut from the freshest origin/<base>, not the possibly stale
-	// local base — a long-lived pod's local base stalls after a remote merge
-	// and would silently roll back a shared file another change already
-	// merged. A fetch timeout returns ErrForgeDegraded → 503 (never proceed
+	// TRK-318: cut from the remote's base as fetched now, not the possibly
+	// stale local one, which would silently roll back a shared file another
+	// change already merged; the serving tree follows (#5106). A fetch timeout returns ErrForgeDegraded → 503 (never proceed
 	// on a stale base). See ADR-304 §寫入前抓最新.
 	branchPoint, err := w.resolveFreshBaseRef(base)
 	if err != nil {
@@ -376,6 +374,37 @@ func (w *Writer) prWrite(ctx context.Context, spec prWriteSpec) (*PRWriteResult,
 		// verdict names its tenants.
 		Notices: append(notices, verdict.lines()...),
 	}, nil
+}
+
+// deletePRBranchWait bounds how long DeletePRBranch queues for the write
+// plane before it gives up.
+const deletePRBranchWait = 10 * time.Second
+
+// DeletePRBranch deletes a feature branch a PR-mode write pushed to origin and
+// for which the forge then opened no PR/MR (platform.CreateRefused): nothing
+// points to it and a retry cuts another. It is best-effort: the caller logs the
+// error. It queues like a write, for at most deletePRBranchWait — so it can be
+// shed, and holds one queue slot meanwhile — and the push gets the base
+// fetch's short deadline (fetchTimeout), not the 60s one, as other writes wait
+// for it.
+//
+// It takes the write lock because `push --delete` also removes the
+// remote-tracking ref, and its deadline branch sweeps stale locks (gitErr).
+// ctx's cancellation is ignored: a client that hung up leaves the same branch.
+func (w *Writer) DeletePRBranch(ctx context.Context, branch string) error {
+	if !strings.HasPrefix(branch, platform.BranchPrefix) {
+		return fmt.Errorf("%q is not a PR branch (prefix %s)", branch, platform.BranchPrefix)
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deletePRBranchWait)
+	defer cancel()
+	if err := w.acquireWrite(ctx); err != nil {
+		return err
+	}
+	defer w.releaseWrite()
+	w.lockTree()
+	defer w.unlockTree()
+	_, err := w.git(gitOpts{dir: w.gitDir, timeout: w.fetchTimeout}, "push", "origin", "--delete", "refs/heads/"+branch)
+	return err
 }
 
 // WritePRBatch merges and writes multiple tenant configs to a single feature branch.

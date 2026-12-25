@@ -56,13 +56,14 @@ jobs:
 
   # A scheduled red opens, or comments on, one tracking issue — but only when
   # this run and the 2 completed runs before it on the same branch all failed
-  # (`streak`, the threshold this job filed at before the shared reporter).
+  # or were cancelled, as a run that timed out is (`streak`, the threshold this
+  # job filed at before the shared reporter).
   # A dispatch is watched live. The job alone holds `issues: write`
   # (scripts/tools/lint/check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure (3 in a row)
     needs: [smoke]
-    if: failure() && github.event_name == 'schedule'
+    if: github.event_name == 'schedule' && !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:

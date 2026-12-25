@@ -500,8 +500,8 @@
       "category": "infrastructure",
       "exporter": "cAdvisor + kube-state-metrics",
       "configMap": "prometheus-rules-kubernetes",
-      "recordingRules": 56,
-      "alertRules": 27,
+      "recordingRules": 58,
+      "alertRules": 28,
       "required": false,
       "defaultOn": true,
       "metrics": [
@@ -574,7 +574,7 @@
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-platform",
       "recordingRules": 1,
-      "alertRules": 67,
+      "alertRules": 68,
       "required": true,
       "defaultOn": false,
       "metrics": []
@@ -964,10 +964,10 @@
   },
   "totals": {
     "packs": 17,
-    "recordingRules": 246,
-    "alertRules": 284,
-    "tenantAlertRules": 217,
-    "total": 530
+    "recordingRules": 248,
+    "alertRules": 286,
+    "tenantAlertRules": 218,
+    "total": 534
   },
   "tenant_groups": {},
   "tenant_metadata": {

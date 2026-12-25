@@ -6,8 +6,8 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: #f8fafc;
-  color: #1e293b;
+  background: var(--da-color-bg);
+  color: var(--da-color-fg);
   min-height: 100vh;
 }
 #loading {
@@ -16,40 +16,38 @@ body {
 }
 #loading .spinner {
   width: 36px; height: 36px;
-  border: 3px solid #e2e8f0;
-  border-top-color: #3b82f6;
+  border: 3px solid var(--da-color-surface-border);
+  border-top-color: var(--da-color-accent);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
 #loading .label {
-  font-size: 0.95rem; color: #64748b; font-weight: 500;
+  font-size: 0.95rem; color: var(--da-color-muted); font-weight: 500;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 #error {
   display: none; padding: 32px; margin: 20vh auto;
   max-width: 480px; text-align: center;
-  background: #fef2f2;
-  border: 1px solid #fecaca; border-radius: 12px; color: #991b1b;
+  background: var(--da-color-error-soft);
+  border: 1px solid var(--da-color-error); border-radius: 12px; color: var(--da-color-error-text);
 }
 #error .error-icon { font-size: 2rem; margin-bottom: 12px; }
 #error .error-msg { font-size: 0.95rem; line-height: 1.5; white-space: pre-line; }
 #error .error-hint {
-  margin-top: 12px; font-size: 0.82rem; color: #b91c1c;
-  padding-top: 12px; border-top: 1px solid #fecaca;
+  margin-top: 12px; font-size: 0.82rem;
+  padding-top: 12px; border-top: 1px solid var(--da-color-error);
 }
 /* The back link and the help / language / theme buttons are drawn by the
    tool's ToolShell (tools/portal/src/interactive/tools/_common/shell/),
    which calls window.__daChrome below. */
-/* Dark mode overrides: <html data-theme="dark"> (ADR-500) */
-html[data-theme="dark"] body { background: #0f172a; color: #e2e8f0; }
-html[data-theme="dark"] #loading .label { color: #94a3b8; }
-html[data-theme="dark"] #loading .spinner { border-color: #334155; border-top-color: #60a5fa; }
+/* Colours are --da-* tokens only, so both themes (ADR-500) follow
+   design-tokens.css; tools/portal/tests/page-css-tokens.test.ts holds it. */
 
-/* ── Flow mode ── */
+/* ── Flow mode ── the stepper bar is dark in both themes (hero tokens). */
 .flow-stepper {
-  background: #0f172a; color: #e2e8f0;
+  background: var(--da-color-hero-bg); color: var(--da-color-hero-fg);
   padding: 14px 24px;
-  border-bottom: 1px solid #1e293b;
+  border-bottom: 1px solid var(--da-color-surface-border);
 }
 .flow-stepper-inner {
   max-width: 72rem; margin: 0 auto;
@@ -57,7 +55,7 @@ html[data-theme="dark"] #loading .spinner { border-color: #334155; border-top-co
 .flow-stepper-title {
   font-size: 0.72rem; font-weight: 600;
   text-transform: uppercase; letter-spacing: 0.08em;
-  color: #38bdf8; margin-bottom: 14px; text-align: center;
+  color: var(--da-color-hero-accent); margin-bottom: 14px; text-align: center;
 }
 .flow-steps {
   display: flex; align-items: center; justify-content: center;
@@ -65,13 +63,12 @@ html[data-theme="dark"] #loading .spinner { border-color: #334155; border-top-co
 }
 .flow-step {
   display: flex; flex-direction: column; align-items: center;
-  text-decoration: none; color: #64748b;
+  text-decoration: none; color: var(--da-color-hero-muted);
   min-width: 64px; padding: 0 4px;
   transition: color 0.15s;
 }
-.flow-step:hover { color: #94a3b8; }
-.flow-step.done { color: #22c55e; }
-.flow-step.active { color: #38bdf8; }
+.flow-step:hover, .flow-step.done { color: var(--da-color-hero-fg); }
+.flow-step.active { color: var(--da-color-hero-accent); }
 .flow-step-dot {
   width: 28px; height: 28px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -81,10 +78,10 @@ html[data-theme="dark"] #loading .spinner { border-color: #334155; border-top-co
   transition: background 0.15s, border-color 0.15s;
 }
 .flow-step.active .flow-step-dot {
-  background: #38bdf8; color: #0f172a; border-color: #38bdf8;
+  background: var(--da-color-hero-accent); color: var(--da-color-hero-bg); border-color: var(--da-color-hero-accent);
 }
 .flow-step.done .flow-step-dot {
-  background: #22c55e; color: #fff; border-color: #22c55e;
+  background: var(--da-color-hero-fg); color: var(--da-color-hero-bg); border-color: var(--da-color-hero-fg);
 }
 .flow-step-label {
   font-size: 0.68rem; font-weight: 500;
@@ -92,11 +89,11 @@ html[data-theme="dark"] #loading .spinner { border-color: #334155; border-top-co
 }
 .flow-step-line {
   flex: 0 0 32px; height: 2px;
-  background: #334155; margin: 0 2px;
+  background: var(--da-color-hero-muted); opacity: 0.4; margin: 0 2px;
   align-self: flex-start; margin-top: 13px;
   transition: background 0.15s;
 }
-.flow-step-line.done { background: #22c55e; }
+.flow-step-line.done { background: var(--da-color-hero-fg); opacity: 1; }
 @media (max-width: 600px) {
   .flow-step-label { display: none; }
   .flow-step { min-width: 36px; }
@@ -106,28 +103,21 @@ html[data-theme="dark"] #loading .spinner { border-color: #334155; border-top-co
 .flow-hint {
   max-width: 72rem; margin: 0 auto;
   padding: 12px 24px;
-  background: #eff6ff; border-bottom: 1px solid #bfdbfe;
-  font-size: 0.85rem; color: #1e40af;
+  background: var(--da-color-info-soft); border-bottom: 1px solid var(--da-color-info);
+  font-size: 0.85rem; color: var(--da-color-info-text);
   display: flex; align-items: center; gap: 8px;
 }
 .flow-hint-icon { font-size: 1rem; flex-shrink: 0; }
-html[data-theme="dark"] .flow-hint {
-  background: #1e293b; border-color: #334155; color: #93c5fd;
-}
 
 .flow-nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
   display: flex; align-items: center; justify-content: space-between;
   padding: 12px 24px;
-  background: rgba(255,255,255,0.95);
-  border-top: 1px solid #e2e8f0;
-  backdrop-filter: blur(8px);
-}
-html[data-theme="dark"] .flow-nav {
-  background: rgba(15,23,42,0.95); border-color: #334155;
+  background: var(--da-color-surface);
+  border-top: 1px solid var(--da-color-surface-border);
 }
 .flow-nav-label {
-  font-size: 0.75rem; color: #64748b; font-weight: 500;
+  font-size: 0.75rem; color: var(--da-color-muted); font-weight: 500;
 }
 .flow-nav-btn {
   display: inline-flex; align-items: center; gap: 4px;
@@ -137,19 +127,17 @@ html[data-theme="dark"] .flow-nav {
   transition: background 0.15s, color 0.15s;
 }
 .flow-nav-prev {
-  color: #64748b; background: #f1f5f9; border: 1px solid #e2e8f0;
+  color: var(--da-color-muted); background: var(--da-color-surface); border: 1px solid var(--da-color-surface-border);
 }
-.flow-nav-prev:hover { background: #e2e8f0; color: #1e293b; }
-html[data-theme="dark"] .flow-nav-prev { background: #1e293b; border-color: #334155; color: #94a3b8; }
-html[data-theme="dark"] .flow-nav-prev:hover { background: #334155; color: #e2e8f0; }
+.flow-nav-prev:hover { background: var(--da-color-surface-hover); color: var(--da-color-fg); }
 .flow-nav-next {
-  color: #fff; background: #3b82f6; border: 1px solid #3b82f6;
+  color: var(--da-color-accent-fg); background: var(--da-color-accent); border: 1px solid var(--da-color-accent);
 }
-.flow-nav-next:hover { background: #2563eb; }
+.flow-nav-next:hover { background: var(--da-color-accent-hover); }
 .flow-nav-done {
-  color: #fff; background: #22c55e; border: 1px solid #22c55e;
+  color: var(--da-color-accent-fg); background: var(--da-color-success); border: 1px solid var(--da-color-success);
 }
-.flow-nav-done:hover { background: #16a34a; }
+.flow-nav-done:hover { text-decoration: underline; }
 body.has-flow-nav { padding-bottom: 60px; }
 /* Drawn by page-loader.js; styled here rather than inline, a step toward
    a style-src without 'unsafe-inline' (#4984). */
@@ -158,29 +146,29 @@ body.has-flow-nav { padding-bottom: 60px; }
   position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 999;
   background: var(--da-color-warning-soft); color: var(--da-color-warning-text);
   border: 1px solid var(--da-color-warning); padding: 10px 20px; border-radius: 10px;
-  font-size: 0.85rem; font-weight: 500; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  font-size: 0.85rem; font-weight: 500; box-shadow: var(--da-shadow-modal);
   animation: fadeIn 0.2s;
 }
 /* The shortcuts overlay is dark in both themes. */
 #kbd-overlay {
   display: none; position: fixed; inset: 0; z-index: 9999;
-  background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
+  background: var(--da-color-modal-backdrop); backdrop-filter: blur(4px);
   align-items: center; justify-content: center;
 }
 #kbd-overlay.is-open { display: flex; }
 #kbd-overlay .kbd-panel {
-  background: #1e293b; color: #e2e8f0; border-radius: var(--da-radius-lg);
+  background: var(--da-color-hero-bg); color: var(--da-color-hero-fg); border-radius: var(--da-radius-lg);
   padding: var(--da-space-8) 40px; max-width: 380px; width: 90%;
   font-family: system-ui, sans-serif;
 }
-#kbd-overlay h3 { margin: 0 0 16px; font-size: 1.1rem; font-weight: 700; color: #38bdf8; }
+#kbd-overlay h3 { margin: 0 0 16px; font-size: 1.1rem; font-weight: 700; color: var(--da-color-hero-accent); }
 #kbd-overlay .kbd-grid {
   display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 0.88rem;
 }
 #kbd-overlay kbd {
-  background: #334155; padding: 2px 8px; border-radius: 4px;
+  border: 1px solid var(--da-color-hero-muted); padding: 1px 8px; border-radius: 4px;
   font-family: monospace; text-align: center;
 }
-#kbd-overlay .kbd-foot { margin-top: 16px; font-size: 0.75rem; color: #64748b; }
+#kbd-overlay .kbd-foot { margin-top: 16px; font-size: 0.75rem; color: var(--da-color-hero-muted); }
 #kbd-overlay .kbd-foot kbd { padding: 1px 6px; border-radius: 3px; }
 @keyframes fadeIn { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }

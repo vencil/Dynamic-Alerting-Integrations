@@ -743,12 +743,6 @@ if [[ "${RELOAD_BENCH}" == true ]]; then
   fi
 
   if curl -sf -o /dev/null http://localhost:9093/-/ready 2>/dev/null; then
-    CONF_DIR="${SCRIPT_DIR}/../components/threshold-exporter/config/conf.d"
-    TOOLS_DIR="${SCRIPT_DIR}/tools"
-
-    # Get current Alertmanager config reload timestamp
-    RL_BASE_TS=$(prom_scalar 'alertmanager_config_last_reload_success_timestamp_seconds' '0')
-
     for round in $(seq 1 ${RL_ROUNDS}); do
       # Snapshot: last successful reload timestamp (from Alertmanager /metrics)
       RL_BEFORE_TS=$(curl -sf http://localhost:9093/metrics 2>/dev/null | \
@@ -794,18 +788,8 @@ else:
     print('N/A')
 " 2>/dev/null || echo "N/A")
 
-    # Also measure generate_alertmanager_routes.py --apply E2E (if cluster has routes)
-    RL_APPLY_MS="N/A"
-    if [[ -d "${CONF_DIR}" ]]; then
-      RL_APPLY_START=$(date +%s%N)
-      python3 "${TOOLS_DIR}/generate_alertmanager_routes.py" \
-        --config-dir "${CONF_DIR}" --apply --yes --namespace monitoring >/dev/null 2>&1 || true
-      RL_APPLY_END=$(date +%s%N)
-      RL_APPLY_MS=$(python3 -c "print(f'{(${RL_APPLY_END} - ${RL_APPLY_START}) / 1e6:.1f}')" 2>/dev/null || echo "N/A")
-    fi
-
     RL_STATUS="completed"
-    log "Reload bench complete. Median: ${RL_MEDIAN_MS}ms, --apply E2E: ${RL_APPLY_MS}ms"
+    log "Reload bench complete. Median: ${RL_MEDIAN_MS}ms"
   else
     warn "Alertmanager not reachable, skipping reload-bench"
   fi
@@ -874,7 +858,6 @@ data = {
   'reload_bench': {
     'status': '${RL_STATUS}',
     'reload_latency_median_ms': float('${RL_MEDIAN_MS}') if '${RL_MEDIAN_MS}' != 'N/A' else None,
-    'apply_e2e_ms': float('${RL_APPLY_MS}') if '${RL_APPLY_MS}' != 'N/A' else None,
     'rounds': int('${RL_ROUNDS}')
   } if '${RL_STATUS}' != 'skipped' else None
 }
@@ -964,7 +947,6 @@ for row in json.loads('${RB_DATA}'):
     echo ""
     echo "  Alertmanager Config Reload Latency (${RL_ROUNDS} rounds)"
     printf "    %-30s %sms\n" "Reload Latency (median)" "${RL_MEDIAN_MS}"
-    printf "    %-30s %sms\n" "--apply E2E (generate+merge)" "${RL_APPLY_MS}"
   fi
 
   echo ""

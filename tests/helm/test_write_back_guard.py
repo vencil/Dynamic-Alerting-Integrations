@@ -147,14 +147,13 @@ def test_acknowledged_direct_is_explicit_and_carries_no_forge_wiring():
     env = _env(cs["tenant-api"])
     assert env["TA_WRITE_MODE"]["value"] == "direct"
     assert not {"TA_GITHUB_TOKEN", "TA_GITLAB_TOKEN", "GIT_FORGE_TOKEN", "GIT_CONFIG_COUNT",
-                "TA_GIT_BASE_BRANCH", "TA_GITHUB_REPO", "TA_GITHUB_BASE_BRANCH",
-                "TA_GITLAB_PROJECT", "TA_GITLAB_TARGET_BRANCH"} & env.keys()
+                "TA_GIT_BASE_BRANCH", "TA_GITHUB_REPO", "TA_GITLAB_PROJECT"} & env.keys()
 
 
 @_needs_helm
 @pytest.mark.parametrize("args, mode, flags, token_env, user", [
-    (_GITHUB, "pr-github", {"TA_GITHUB_REPO": "acme/conf", "TA_GITHUB_BASE_BRANCH": "main"}, "TA_GITHUB_TOKEN", "x-access-token"),
-    (_GITLAB, "pr-gitlab", {"TA_GITLAB_PROJECT": "acme/conf", "TA_GITLAB_TARGET_BRANCH": "main"}, "TA_GITLAB_TOKEN", "oauth2"),
+    (_GITHUB, "pr-github", {"TA_GITHUB_REPO": "acme/conf"}, "TA_GITHUB_TOKEN", "x-access-token"),
+    (_GITLAB, "pr-gitlab", {"TA_GITLAB_PROJECT": "acme/conf"}, "TA_GITLAB_TOKEN", "oauth2"),
 ])
 def test_pr_mode_is_wired_end_to_end(args, mode, flags, token_env, user):
     res = _render(*args)
@@ -176,6 +175,19 @@ def test_pr_mode_is_wired_end_to_end(args, mode, flags, token_env, user):
         host = "github.com" if mode == "pr-github" else "gitlab.example"
         assert e["GIT_CONFIG_KEY_0"]["value"] == f"credential.https://{host}.helper", name
         assert e["GIT_TERMINAL_PROMPT"]["value"] == "0", name
+    # #5106: tenant-api follows the remote base itself; a pull here would also
+    # keep the pod down while the forge is.
+    assert "git -C /conf.d pull" not in cs["git-clone"]["command"][-1]
+
+
+@_needs_helm
+@pytest.mark.parametrize("args, forge", [(_GITHUB, "github"), (_GITLAB, "gitlab")])
+def test_a_second_base_branch_setting_is_refused(args, forge):
+    """#5106: writeBack.baseBranch is the one base; the retired per-forge
+    target fails the render instead of being ignored."""
+    res = _render(*args, f"writeBack.{forge}.targetBranch=main")
+    assert res.returncode != 0
+    assert "targetBranch" in res.stderr, res.stderr
 
 
 @_needs_helm
