@@ -1251,9 +1251,11 @@ class TestPerTenantTimeout:
         assert result["_environment_error"] is True
 
     def test_a_check_within_its_deadline_is_untouched(self, monkeypatch):
-        """Control for the test above: same deadline, a fast check."""
+        """Control for the test above: a check that ends before its deadline. The
+        deadline is far off because nothing waits for it; at 0.3s a busy CPU
+        could miss it before the thread had even started (#5159)."""
         monkeypatch.setattr(bd, "diagnose_check", self._slow(0))
-        result = bd.run_diagnose_for_tenant("db-a", "http://prom", timeout_sec=0.3)
+        result = bd.run_diagnose_for_tenant("db-a", "http://prom", timeout_sec=60)
         assert result["status"] == "healthy"
 
     def test_an_unexpected_exception_still_reaches_main(self, monkeypatch):
