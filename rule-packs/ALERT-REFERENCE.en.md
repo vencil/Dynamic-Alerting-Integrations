@@ -366,7 +366,6 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 |---|---|---|---|---|---|---|
 | TenantSilentWarning | none | 0s | fires | [tier] {{ $labels.tenant }}: silent mode on for warning  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_silent_mode |
 | TenantSilentCritical | none | 0s | fires | [tier] {{ $labels.tenant }}: silent mode on for critical  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_silent_mode |
-| TenantSeverityDedupEnabled | none | 0s | fires | [tier] {{ $labels.tenant }}: severity dedup on  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_severity_dedup |
 | TenantConfigEvent | warning | 0s | fires | [tier] {{ $labels.tenant }}: timed config expired and was deactivated ({{ $labels.event }})  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_config_event |
 
 ---

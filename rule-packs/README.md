@@ -28,13 +28,13 @@ lang: zh
 | Mariadb | rule-pack-mariadb.yaml | 19 | 24 | 43 |
 | Mongodb | rule-pack-mongodb.yaml | 11 | 13 | 24 |
 | Nginx | rule-pack-nginx.yaml | 9 | 9 | 18 |
-| Operational | rule-pack-operational.yaml | 0 | 4 | 4 |
+| Operational | rule-pack-operational.yaml | 0 | 3 | 3 |
 | Oracle | rule-pack-oracle.yaml | 15 | 13 | 28 |
 | Platform | rule-pack-platform.yaml | 1 | 68 | 69 |
 | Postgresql | rule-pack-postgresql.yaml | 15 | 18 | 33 |
 | Rabbitmq | rule-pack-rabbitmq.yaml | 16 | 13 | 29 |
 | Redis | rule-pack-redis.yaml | 17 | 20 | 37 |
-| **TOTAL** | | **248** | **286** | **534** |
+| **TOTAL** | | **248** | **285** | **533** |
 
 ## 交付到 Prometheus
 

@@ -21,7 +21,7 @@ test.describe('Portal Home Page @critical', () => {
   });
 
   test('should render tool cards', async ({ page }) => {
-    await page.goto('./');
+    await page.goto('./?role=all');
 
     // Cards are rendered into phase containers (deploy-cards, configure-cards, etc.)
     // after JS fetches dist/tool-registry.json, which the portal build writes.
@@ -50,7 +50,7 @@ test.describe('Portal Home Page @critical', () => {
   });
 
   test('should display phase section headers', async ({ page }) => {
-    await page.goto('./');
+    await page.goto('./?role=all');
 
     // Assert phase section headers exist: Deploy, Configure, Monitor, Troubleshoot
     const phases = ['Deploy', 'Configure', 'Monitor', 'Troubleshoot'];
@@ -88,7 +88,7 @@ test.describe('Portal Home Page @critical', () => {
 
   test('passes WCAG 2.1 AA accessibility checks', async ({ page }) => {
     // Navigate to portal home
-    await page.goto('./');
+    await page.goto('./?role=all');
     await expect(page.locator('.cards a.card').first()).toBeVisible();
     await waitForPageReady(page);
 
@@ -124,13 +124,13 @@ test.describe('Portal Home — role entries @critical', () => {
   }
   const sees = (role: Role, tool: Tool) => tool.audience.some((a) => role.audience.includes(a));
 
-  test('no role: every role entry, no tasks, the full list open', async ({ page }) => {
+  test('no role: every role entry, no tasks, the full list folded and complete', async ({ page }) => {
     await page.goto('./');
     await waitForCards(page);
     const reg = await registry(page);
     await expect(page.locator('#role-cards a.role-card')).toHaveCount(reg.roles.length);
     await expect(page.locator('#role-tasks')).toBeHidden();
-    await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
+    await expect(page.locator('#all-tools')).not.toHaveAttribute('open', '');
     await expect(page.locator('.cards a.card[data-hidden="true"]')).toHaveCount(0);
   });
 
@@ -159,7 +159,7 @@ test.describe('Portal Home — role entries @critical', () => {
     // Back returns to no role.
     await page.goBack();
     await expect(page.locator('#role-tasks')).toBeHidden();
-    await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
+    await expect(page.locator('#all-tools')).not.toHaveAttribute('open', '');
   });
 
   test('a shared ?role= link opens on that role; "Change role" goes to ?role=all', async ({ page }) => {
@@ -178,7 +178,7 @@ test.describe('Portal Home — role entries @critical', () => {
     await page.goto('./?role=nobody');
     await waitForCards(page);
     await expect(page.locator('#role-tasks')).toBeHidden();
-    await expect(page.locator('#all-tools')).toHaveAttribute('open', '');
+    await expect(page.locator('#all-tools')).not.toHaveAttribute('open', '');
   });
 
   test('a role page passes WCAG 2.1 AA accessibility checks', async ({ page }) => {
