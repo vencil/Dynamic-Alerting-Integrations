@@ -50,23 +50,22 @@ correctly is worse than a missing one.
 
 THE RULE, AS PINNED
 ===================
-ADR-502 §待決 5 settled four parameters, and this implements them verbatim:
+ADR-502 §待決 5 settled the parameters, and this implements them verbatim:
 
   * baseline is 1.000 by construction — no window median, no anchor
-  * sustained := the ratio exceeded the threshold on K CONSECUTIVE nights (K=2)
-  * threshold is FIXED at 5%, with 3/2/1% reported as counterfactuals so the
-    two-to-four-week threshold decision has real data instead of an argument
+  * sustained := the ratio exceeded 10% on 3 CONSECUTIVE nights
+  * a night whose control canary moved more than 1.0% does not count
   * the slow-creep rule is DELETED (it existed to chase a sliding anchor)
   * the control canary is a GATE on whether a night counts at all, NOT a
     per-benchmark noise floor — ADR-502 measured the IO/CPU correlation at 0.58,
     so a CPU-bound canary cannot scale an IO-bound benchmark's threshold
 
-⚠️ THE GATE'S THRESHOLD IS PROVISIONAL. ADR-502 left it to "two to four weeks of
-real distribution" and there is no measured value yet. The default here (1.0%)
-is a placeholder that this tool exists to replace: every run prints what 0.5 /
-1 / 2% would have done. Do not cite it as decided.
+The numbers come from 89 archived nights; `reproduce.py` in
+`docs/internal/audit-reports/bench-paired-2026-12/` prints the false alarms and
+the detection rate of the alternatives. Every run also prints what other
+thresholds and gates would have done on its own window.
 
-⚠️ AND THE GATE IS MEASURABLY WEAK. On the frozen six nights the canary never
+⚠️ THE GATE IS MEASURABLY WEAK. On the frozen six nights the canary never
 deviated more than 0.12%, while two of those same nights carried a −19.34% and a
 +25.02% reading on one benchmark. The gate answers "did the paired measurement
 break tonight", not "is this benchmark trustworthy tonight" — those came apart
@@ -133,12 +132,11 @@ from _lib_io import exit_on_output_write_error, write_operator_output  # noqa: E
 from _lib_validation import operator_file_type  # noqa: E402  (#3982)
 
 # ── The pinned rule (ADR-502 §待決 5) ─────────────────────────────────────
-DEFAULT_THRESHOLD_PCT = 5.0
-DEFAULT_CONSECUTIVE = 2
-# ⚠️ PROVISIONAL — see the module docstring. Not a decided parameter.
+DEFAULT_THRESHOLD_PCT = 10.0
+DEFAULT_CONSECUTIVE = 3
 DEFAULT_CANARY_GATE_PCT = 1.0
 
-COUNTERFACTUAL_THRESHOLDS = (5.0, 3.0, 2.0, 1.0)
+COUNTERFACTUAL_THRESHOLDS = (10.0, 5.0, 3.0, 2.0, 1.0)
 COUNTERFACTUAL_GATES = (0.5, 1.0, 2.0)
 
 # Both canaries run the SAME compiled binary on both sides, so their true ratio
@@ -1436,16 +1434,14 @@ def _pct(value):
 def counterfactual_thresholds(nights, benches, gap):
     """What each candidate threshold WOULD have opened, on this same series.
 
-    ADR-502 §待決 5 pinned 5% "先維持" and asked for two-to-four weeks of real
-    distribution before deciding. This is that data, produced every run at no
-    extra measurement cost — the alternative is deciding the threshold from the
-    experiment harness's median, which the ADR explicitly warns against.
+    The pinned rule trades small regressions for few false alarms (ADR-502
+    §待決 5). This table shows what that trade hides on the current window, at
+    no extra measurement cost.
 
     ⛔ EACH ROW CARRIES ITS OWN JUDGEABILITY. `fires()` returns `{}` both when
     the rule ran and found nothing and when it could not produce an answer at
     all, and printing `0` for both is this module's governing failure one level
-    down — in the one table ADR-502 §待決 5 designates as the data that will
-    pick the real threshold.
+    down — in the table a reader uses to question the pinned threshold.
 
     Two ways it bites, both measured. A two-night series makes every `K=3` row
     arithmetically unreachable, and all four printed `0`. And since
@@ -1496,7 +1492,7 @@ def counterfactual_gates(nights):
     readable = [n for n in nights if n.readable]
     for gate in COUNTERFACTUAL_GATES:
         # ⛔ Distinct calendar nights, same reason as above — this table is the
-        # data ADR-502 §待決 5 says will pick the real threshold, so a re-run
+        # data anyone revisiting the gate reads, so a re-run
         # inflating its rejection count biases the decision it exists to feed.
         turned_down = [n for n in readable if not gate_verdict(n, gate)[0]]
         rejected = sorted({n.night_utc for n in turned_down if _dated(n)})
@@ -1783,7 +1779,7 @@ def render(result):
                      "be read as one series.")
     lines.append("")
 
-    # Counterfactuals — the two-to-four-week parameter decisions, fed with data.
+    # Counterfactuals — what other parameters would have done on this window.
     lines.append("### Counterfactuals (nothing below changes the verdict)")
     lines.append("")
     lines.append("**Threshold × consecutive nights**")
@@ -1820,7 +1816,7 @@ def render(result):
     lines.append("| gate | nights rejected |")
     lines.append("|---|---|")
     for gate, rejected, n_undated in counterfactual_gates(nights):
-        marker = " ← provisional default" if gate == result["gate_pct"] else ""
+        marker = " ← pinned" if gate == result["gate_pct"] else ""
         # ⛔ The un-dated rejections are named as their own term rather than
         # added in. They are rejections, so hiding them would understate the
         # gate; they are not calendar nights, so adding them to the count would
@@ -1830,9 +1826,7 @@ def render(result):
                      f"{len(rejected)}{' (' + ', '.join(rejected) + ')' if rejected else ''}"
                      f"{extra} |")
     lines.append("")
-    lines.append("⚠️ The gate threshold is **provisional** — ADR-502 §待決 5 left "
-                 "it to two-to-four weeks of real distribution and no value has "
-                 "been decided. It answers *did the paired measurement break "
+    lines.append("⚠️ The gate answers *did the paired measurement break "
                  "tonight*, not *is this benchmark trustworthy tonight*; those two "
                  "came apart in the six-night data.")
     lines.append("")

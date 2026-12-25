@@ -26,7 +26,7 @@ lang: zh
 
 ## `fired` 集合（ADR §待決 6 第三個通過條件的**工作清單**）
 
-參數為生產環境實際使用的預設值：`--threshold-pct 5.0`、`--consecutive 2`（`paired_trend_watch.py:140-141`；`bench-record.yaml:572` 的呼叫未覆寫兩者）。
+參數為觀測當時生產環境使用的預設值（2026-12 起改為 10%、連續 3 夜，見 ADR-502 §待決 5）：`--threshold-pct 5.0`、`--consecutive 2`（`paired_trend_watch.py:140-141`；`bench-record.yaml:572` 的呼叫未覆寫兩者）。
 
 | benchmark | 首次 fire（live 判定） | 首次出現於哪次觀測 | `reference_sha` |
 |---|---|---|---|

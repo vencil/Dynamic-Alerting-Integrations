@@ -10,7 +10,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md)
 
-**Decision in brief**: every night, two versions are measured interleaved on the same machine: a fixed reference version and today's main. The verdict looks only at the ratio of the two. Machine speed cancels out in the ratio, so it does not matter which machine the night gets. The verdict is written to the run summary for people to read; it neither opens nor closes issues.
+**Decision in brief**: every night, two versions are measured interleaved on the same machine: a fixed reference version and today's main. The verdict looks only at the ratio of the two. The speed of the one machine mostly cancels out in the ratio; the threshold and the number of consecutive nights absorb what different CPU models leave behind. The verdict is written to the run summary for people to read; it neither opens nor closes issues.
 
 ## Status
 
@@ -29,7 +29,7 @@ This decision:  tonight's main    ÷  tonight's reference version
 - **The reference version** is written in [`.github/bench-reference.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/bench-reference.yaml). It is a published threshold-exporter release, pinned by commit SHA (a tag can be moved). It does not follow new tags automatically; changing it takes a PR.
 - **The measurement** runs in the nightly `bench-record.yaml`: 6 rounds per side, one 3-second sample per benchmark per round (1 second for the control benchmark in the next item), with the two sides taking turns going first.
 - **The control canary** (`BenchmarkControlCanaryCPU`) is a fixed computation with no product code in it. The same binary runs on both sides, so its true ratio is exactly 1.000. How far it deviates is that night's measurement bias for this one benchmark; other benchmarks may react to the machine differently, so it is not the error of each benchmark.
-- **The verdict** (`paired_trend_watch.py`) reads the last 14 completed nightly runs: it is a finding only when the same benchmark's ratio is above **+5%** on **2** consecutive counted nights. A night on which the control canary deviates by more than **±1.0%**, or has no reading, is not counted.
+- **The verdict** (`paired_trend_watch.py`) reads the last 14 completed nightly runs: it is a finding only when the same benchmark's ratio is above **+10%** on **3** consecutive counted nights. A night on which the control canary deviates by more than **±1.0%**, or has no reading, is not counted.
 - **Informational only.** The verdict job has no permission to write issues, and its failure does not turn the nightly run red.
 
 ### Example: replaying six archived nights
@@ -41,25 +41,18 @@ python3 scripts/tools/dx/paired_trend_watch.py --dataset docs/internal/audit-rep
 Output (exit code 0; excerpt):
 
 ```text
-**FINDINGS** over 6 of 6 calendar night(s) in the series (2026-08-16 .. 2026-08-21) — 6 of 6 run(s) counted.
+**CLEAR** over 6 of 6 calendar night(s) in the series (2026-08-16 .. 2026-08-21) — 6 of 6 run(s) counted.
 
-Rule: ratio > **5.00%** on **2** consecutive counted nights. Baseline is 1.000 by construction — no window median, no anchor.
-
-### Would have fired
-
-| benchmark | first night the rule was met |
-|---|---|
-| `BenchmarkMergePartialConfigs_1000` | 2026-08-17 |
+Rule: ratio > **10.00%** on **3** consecutive counted nights. Baseline is 1.000 by construction — no window median, no anchor.
 
 ### Over the threshold, but not sustained
 
 | benchmark | nights over | worst |
 |---|---|---|
 | `BenchmarkIncrementalLoad_1000_OneFileChanged` | 1 (08-21) | +25.02% |
-| `BenchmarkResolveSilentModes_1000` | 2 (08-18, 08-21) | +5.34% |
 ```
 
-The first table met the "2 consecutive nights" rule. The second went over the threshold on nights that were not consecutive; those are not findings, but they are still listed, because otherwise a reader could not tell "not mentioned" from "did not happen".
+Only one night went over the threshold. That is not a finding, but it is still listed, because otherwise a reader could not tell "not mentioned" from "did not happen". Benchmarks that meet the "3 consecutive nights" rule are listed in a separate `Would have fired` table.
 
 ## Context: the reference point slides
 
@@ -79,7 +72,7 @@ CI does not get the same machine every night, and the CPU models are mixed. Comp
 measured number  =  true cost of the code  ×  how fast the machine is  ×  random jitter at that moment
 ```
 
-Divide two numbers from the same machine and "how fast the machine is" cancels. **Interleaving**, rather than finishing one side first, makes machine changes during the measurement (throttling, interference from other work on the same host) fall on both sides. The performance comparison before a PR is merged uses the same script, [`bench_interleave.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/bench_interleave.sh).
+Divide two numbers from the same machine and "how fast the machine is" mostly cancels. What remains comes from the two versions of the code not reacting to different CPUs in quite the same way; its measured size is in [evidence 4](#4-the-noise-of-the-nightly-run-itself-89-nights-2026-09-26-to-12-24). **Interleaving**, rather than finishing one side first, makes machine changes during the measurement (throttling, interference from other work on the same host) fall on both sides. The performance comparison before a PR is merged uses the same script, [`bench_interleave.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/bench_interleave.sh).
 
 ## Evidence
 
@@ -89,7 +82,7 @@ Take a real 30-night series, inject a permanent +20% regression into each benchm
 
 ### 2. Which machine it is dominates the noise
 
-In the experiment in the next section, when the same code is measured once on each of two machines, the median difference is 2.32% between machines with the same CPU model and 23.23% between different models. The alert threshold is 5%.
+In the experiment in the next section, when the same code is measured once on each of two machines, the median difference is 2.32% between machines with the same CPU model and 23.23% between different models. The nightly threshold is 10%.
 
 ### 3. Control experiment: the same code on 16 machines
 
@@ -106,10 +99,28 @@ One round in the experiment is 5 samples per side. With only 1 round, the median
 
 The numbers of sections 2 and 3 can be reproduced (those of section 1 cannot; the original tool was not kept): `python3 -I docs/internal/audit-reports/bench-xmachine-2026-08/reproduce.py`.
 
+### 4. The noise of the nightly run itself (89 nights, 2026-09-26 to 12-24)
+
+Between two nights with identical product code, the median difference of the ratio is 0.95% on the same CPU model and 4.26% on different models. The ratio therefore still moves with the CPU model of the night, and that is the main source of nightly noise.
+
+Removing the long-term changes of each benchmark, keeping only the noise, and applying different rules to it:
+
+| Rule (control-canary gate 1.0%) | False alarms in 89 nights | 5% slowdown found within 14 nights | 10% slowdown | 15% slowdown |
+|---|---|---|---|---|
+| +5%, 2 consecutive nights | 52 | 81% | 100% | 100% |
+| +5%, 3 consecutive nights | 14 | 45% | 98% | 100% |
+| +10%, 2 consecutive nights | 22 | 32% | 81% | 100% |
+| **+10%, 3 consecutive nights** (this decision) | **4** | 13% | 45% | 98% |
+
+"Found" is for a benchmark whose ratio started at 1.00. Loosening the gate to 2% gives more false alarms (5 instead of 4); tightening it to 0.5% makes no difference.
+
+This section can be reproduced: `python3 -I docs/internal/audit-reports/bench-paired-2026-12/reproduce.py`.
+
 ### How far to trust these numbers
 
+- The false-alarm counts of evidence 4 come from a noise model: long-term changes are removed with the median of nearby nights, so a real but short-lived regression also counts as noise. They are good for comparing rules, not as exact counts.
 - Same-machine and cross-machine error differ by about 4×, but from only 48 samples and a single dispatch, which samples the machine supply at one moment.
-- Both sides of the experiment are the same source, so it measures the floor of the noise; the nightly run compares different versions and will be higher.
+- Both sides of the experiment are the same source, so it measures the floor of the noise; the nightly run compares different versions and will be higher (evidence 4).
 - It measures measurement error, not the rate of wrong closes.
 
 ## Workload-definition drift: the ratio only holds when both sides do the same work
@@ -135,7 +146,8 @@ While the nightly run has the source of both versions at hand, it compares the f
 
 ## Consequences and known limitations
 
-- **The error is not zero.** In the experiment, 2.1% of same-machine comparisons went over 5% from measurement error alone, which is why 2 consecutive nights are required.
+- **Small regressions are missed.** About half of 10% slowdowns are found, and most 5% ones are not (evidence 4). This trades detection for few false alarms.
+- **The older the reference version, the fewer benchmarks can be judged.** A benchmark that is much faster than the reference must become several times slower before it goes over the threshold; one that has long been over it is listed every night, and a new regression hides in it. In 2026-12 there were 5 of each, out of 16.
 - **Changing the reference version absorbs regressions.** This is the largest unsolved problem of this decision; see question 1.
 - **Workload-definition drift is disclosed, not judged**; see the previous section.
 - **The verdict is one night late.** Tonight's numbers are first read by the next nightly run's verdict.
@@ -178,8 +190,8 @@ The series as a whole has three verdicts: findings (`FINDINGS`), no findings (`C
 
 Parameters:
 
-- **2 consecutive nights.** Judging on one night would turn the tail of the error straight into findings; with a fixed reference point, waiting one more night does not make a real regression disappear.
-- **The 5% threshold and the 1.0% control-canary gate are both provisional** and have not been checked against a long-term distribution of nightly runs. The run summary also lists what thresholds of 5% / 3% / 2% / 1% with 2 or 3 consecutive nights, and gates of 0.5% / 1% / 2%, would each have produced. In the six archived nights the control canary never deviated by more than 0.12%, so the gate rejected none of them.
+- **A +10% threshold, 3 consecutive nights and a 1.0% control-canary gate**, based on evidence 4. With a fixed reference point, waiting a few more nights does not make a real regression disappear, so waiting buys fewer false alarms. The run summary also lists what thresholds of 10% / 5% / 3% / 2% / 1% with 2 or 3 consecutive nights, and gates of 0.5% / 1% / 2%, would each have produced.
+- **The nights need not cover two or more CPU models.** Requiring that would lower false alarms further, but it would also find even fewer 10% slowdowns, and a stretch of nights on one model could never be judged.
 - **The control canary only decides whether the night counts**; it is not used to derive a threshold for each benchmark. A clean canary does not mean every benchmark was stable that night: on the +25.02% night in the example above, the canary deviated by only 0.02%.
 - **A night that is not counted breaks the run of consecutive nights** (`--gap break`). For comparison, the run summary also lists the result of skipping it and treating the nights around it as consecutive (`--gap skip`).
 
@@ -223,3 +235,4 @@ Run only one known, fixed benchmark and use it to divide out machine speed, with
 - [`benchmark-playbook.md`](../internal/benchmark-playbook.md): operating details of the nightly run and the paired verdict
 - [`audit-reports/bench-xmachine-2026-08/`](../internal/audit-reports/bench-xmachine-2026-08/README.md): the dataset and reproduction script for evidence 2 and 3
 - [`audit-reports/bench-paired-2026-08/`](../internal/audit-reports/bench-paired-2026-08/README.md): the six nights replayed in the example
+- [`audit-reports/bench-paired-2026-12/`](../internal/audit-reports/bench-paired-2026-12/README.md): the 89 nights and reproduction script of evidence 4
