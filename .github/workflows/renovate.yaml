@@ -63,6 +63,9 @@ jobs:
     env:
       # secrets can't be used in a step `if:` — mirror presence to a job env var.
       RENOVATE_APP_SET: ${{ vars.RENOVATE_APP_CLIENT_ID != '' && secrets.RENOVATE_APP_PRIVATE_KEY != '' }}
+      # Renovate writes its log here as JSON records, at debug level whatever LOG_LEVEL
+      # says. It runs in a container that shares only /tmp with the runner.
+      LOG_FILE: /tmp/renovate-log.ndjson
     steps:
       - name: Require the Renovate App credentials
         if: ${{ env.RENOVATE_APP_SET != 'true' }}
@@ -99,6 +102,8 @@ jobs:
         with:
           configurationFile: renovate.json
           token: ${{ steps.app-token.outputs.token }}
+          # The action hands the container RENOVATE_* and LOG_LEVEL, not this one.
+          additional-env-list: LOG_FILE
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: "false"
@@ -109,10 +114,14 @@ jobs:
           RENOVATE_DRY_RUN: ${{ inputs.dryRun && 'full' || 'null' }}
           LOG_LEVEL: ${{ inputs.logLevel || 'info' }}
 
+      # Renovate exits 0 when it cannot write the dashboard (#5170).
+      - name: Require an up-to-date Dependency Dashboard
+        run: python3 -X utf8 scripts/ops/check_renovate_dashboard.py "$LOG_FILE"
+
       - name: Explain a likely failure cause
         if: ${{ failure() }}
         run: |
-          echo "::error title=Renovate failed::If the token step failed: the App's private key was revoked, the App is not installed on this repository, or it lacks (or the owner has not approved) a permission listed in renovate.yaml. Otherwise read the Renovate step's log. A dead Renovate silently re-freezes the #902 image digests."
+          echo "::error title=Renovate failed::If the token step failed: the App's private key was revoked, the App is not installed on this repository, or it lacks (or the owner has not approved) a permission listed in renovate.yaml. If the dashboard step failed: its message says whether the write was refused (the App must be allowed to write issues) or Renovate stopped before the dashboard (a registry, network or rate-limit error in its log: re-run). Otherwise read the Renovate step's log. A dead Renovate silently re-freezes the #902 image digests."
 
   # A scheduled red opens or comments on one tracking issue; only this job holds
   # `issues: write` (check_scheduled_failure_report.py).
@@ -136,5 +145,5 @@ jobs:
         with:
           title-prefix: "Weekly Renovate run failed"
           body: |
-            The scheduled Renovate run failed, so dependency update PRs may not have been opened this week. If the "Mint the Renovate App token" step failed, check the App: its private key, its installation on this repository, and the permissions renovate.yaml lists.
+            The scheduled Renovate run failed, so dependency update PRs may not have been opened this week. If the "Mint the Renovate App token" step failed, check the App: its private key, its installation on this repository, and the permissions renovate.yaml lists. If the "Require an up-to-date Dependency Dashboard" step failed, its message says why: the write was refused, or Renovate stopped partway (it exits 0 on a registry, network or rate-limit error).
             Read the run log, fix the cause, then re-run with workflow_dispatch (dry run first).
