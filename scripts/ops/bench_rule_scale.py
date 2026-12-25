@@ -83,8 +83,9 @@ class BenchError(Exception):
 
 def load_packs() -> dict:
     packs = _lib_consumer_read.RULE_PACKS
-    return {packs.member(p.name): yaml.safe_load(p.read_text(encoding="utf-8"))
-            for p in packs.files_under(_REPO)}
+    paths = list(packs.files_under(_REPO))
+    return {packs.member(p.name): {"groups": f.groups}
+            for p, f in zip(paths, _lib_consumer_read.prometheus_rule_files(paths))}
 
 
 def rules_of(packs: dict, names) -> list[dict]:
