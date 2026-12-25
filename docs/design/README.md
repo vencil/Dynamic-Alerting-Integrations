@@ -26,7 +26,7 @@ lang: zh
 | [租戶日誌隔離與投影規格](tenant-log-isolation.md) | 稽核列怎麼進租戶分區、gateway 擋下哪些日誌查詢、AccountID 怎麼配發與還原：判準、欄位、預設值與範例 | 要維運或改動租戶日誌查詢、日誌投影或 AccountID 配發 |
 | [租戶指標聯邦規格](tenant-metrics-federation.md) | 租戶把自己的指標拉回自家系統時，token、白名單收錄、gateway、proxy 與稽核的欄位、數值、判定表與告警門檻 | 要維運或改動 federation 的 gateway、proxy、token 或白名單 |
 | [多叢集同租戶規格](multi-cluster-tenants.md) | 同一個租戶跑在多個叢集時，叢集身分、規則寫法、存在判定、各告警與 recipe 的逐叢集語意，以及已知的誤報與漏報 | 租戶跑在多個叢集，或要寫、改以租戶 exporter 序列為輸入的規則 |
-| [conf.d 繼承與合併規格](conf-d-inheritance.md) | `null` 與 `"disable"` 在各層的結果、頂層鍵由誰讀、雙雜湊怎麼算、路由設定的限制、內建層的寫法與版本落差 | 要寫或除錯 `_defaults.yaml` 的繼承，或改合併與雜湊的程式 |
+| [conf.d 繼承與合併規格](conf-d-inheritance.md) | `null` 與 `"disable"` 在各層的結果、主要頂層鍵由誰讀、雙雜湊怎麼算、路由設定的限制、內建層的寫法與版本落差 | 要寫或除錯 `_defaults.yaml` 的繼承，或改合併與雜湊的程式 |
 | [高可用性 (HA) 設計](high-availability.md) | 副本、PodDisruptionBudget、防雙倍計算 | 規劃生產級 HA 部署 |
 | [Rule Packs 與 Projected Volume 架構](rule-packs.md) | 規則包獨立部署、零 PR 衝突、按需評估 | 想了解各 Rule Pack 如何隔離交付 |
 | [告警涵蓋範圍與覆蓋率基準](alert-coverage.md) | 監控範圍、委派給 kube-prometheus 的部分、各技術的失效模式與缺口 | 想知道哪些故障會響、哪些還不會 |
