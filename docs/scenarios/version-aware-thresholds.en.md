@@ -34,7 +34,7 @@ tenants:
 ```
 
 - When written through the tenant-api, an invalid `version` (uppercase, regex, empty, the reserved literal `default`), or one on a metric the platform has not declared a `version` dimension for, is **rejected at write time with an error** — not silently discovered later.
-- When you no longer need it, remove the key **you wrote** instead of writing `disable`: `disable` does not stop the alert for a version threshold, that version then compares with the threshold for every version.
+- When you no longer need it, remove the key **you wrote** instead of writing `disable`: `disable` does not stop the alert for a version threshold, that version then compares with the threshold for every version. Once removed, a threshold the platform sets for the same version applies again; `disable` is for that case, when you want the threshold for every version instead.
 - Charset: `^[a-z0-9][a-z0-9._-]*$` (aligned with real `app.kubernetes.io/version` values).
 - **How to know it works**: when a v2 pod breaches, the alert carries the `version="v2"` label you declared, so on-call sees the version at a glance. ⚠ This requires the platform to have configured KSM correctly (see §4 and the platform section) — otherwise the threshold is silently inert.
 

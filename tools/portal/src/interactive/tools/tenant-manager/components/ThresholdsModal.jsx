@@ -107,8 +107,8 @@ const WARNING_LABELS = ['unset', 'ignored', 'critical_only', 'no_alert', 'versio
 
 const PROBLEM = {
   number: () => t('請填數字，或填 disable 關閉。', 'Enter a number, or disable to turn it off.'),
-  disable_version: () => t('版本閾值不能用 disable：不需要就移除它，這個版本會改用不分版本的值。',
-    'A version threshold cannot be disabled: remove it instead, and this version uses the value for every version.'),
+  disable_version: () => t('版本閾值不能用 disable：不需要就移除它，這個版本會改用平台設的值；平台沒設就用不分版本的值。',
+    'A version threshold cannot be disabled: remove it instead, and this version uses the platform\'s value for it, or else the value for every version.'),
   same_series: () => t('基本鍵寫成「數字:critical」時，不能同時有 _critical 鍵：兩個是同一個閾值，只留一個。',
     'A base key written as "number:critical" and a _critical key are the same threshold: keep only one of them.'),
 };

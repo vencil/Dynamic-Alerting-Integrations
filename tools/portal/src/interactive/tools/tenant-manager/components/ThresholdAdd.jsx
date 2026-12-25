@@ -148,7 +148,8 @@ function VersionStatus({ versions }) {
       {!versions && <p className={muted}>{t('載入中…', 'Loading…')}</p>}
       {versions && versionLines(versions).map(([tone, line]) => <p key={line} className={LINE[tone]}>{line}</p>)}
       <p className={muted}>
-        {t('以上是目前已生效的狀態，剛存的修改要過幾分鐘才會反映。', 'This is what is in effect now; a change you just saved shows after a few minutes. ')}
+        {t('以上是整個租戶的版本狀態，不分是哪個閾值；是開啟視窗或存檔當下讀到的，剛存的修改要過幾分鐘才生效，請重開視窗再看。',
+          'This is for the whole tenant, not for one threshold, as read when this window opened or last saved. A change you just saved takes a few minutes: reopen the window to see it. ')}
         <a className="underline" href={`${REPO_BASE}/${t(GUIDE.zh, GUIDE.en)}`} target="_blank" rel="noopener noreferrer" data-testid="version-guide">
           {t('版本閾值說明', 'Version threshold guide')}
         </a>

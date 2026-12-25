@@ -359,7 +359,7 @@ describe('ThresholdsModal — version thresholds', () => {
     ['no pod labels', () => versionsAnswer({ version_data: 'pod_labels_absent' }), /no version threshold takes effect/],
     ['unversioned pods', () => versionsAnswer({ version_data: 'pods_unversioned' }), /No pod carries/],
     ['no pods', () => versionsAnswer({ version_data: 'no_pods' }), /no pod now/],
-    ['a version no pod runs', () => versionsAnswer({ observed: ['v1'], declared: ['v2'], orphaned: ['v2'], missing: ['v1'] }), /no pod runs it: v2.*own, on the value for every version: v1/],
+    ['a version no pod runs', () => versionsAnswer({ observed: ['v1'], declared: ['v2'], orphaned: ['v2'], missing: ['v1'] }), /no pod runs it: v2.*own, on the value for every version: v1.*whole tenant, not for one threshold/],
   ])('says what is known: %s', async (_name, versions, text) => {
     stub(() => ({ own: { [V2]: '60' }, effective: kubernetes }), undefined, versions);
     await open();
@@ -466,6 +466,10 @@ describe('adding rules', () => {
     expect(draftProblems(rows, { [WITH_CRITICAL]: '90:critical', [CRIT]: null })).toEqual({});
     const timed = rowsOf({ [WITH_CRITICAL]: '80', [CRIT]: { default: '95', overrides: [] } });
     expect(draftProblems(timed, { [WITH_CRITICAL]: '90:critical' })).toEqual({ [WITH_CRITICAL]: 'same_series' });
+    const off = rowsOf({ [WITH_CRITICAL]: '80', [CRIT]: { default: 'disable', overrides: [] } });
+    expect(draftProblems(off, { [WITH_CRITICAL]: '90:critical' })).toEqual({});
+    const night = rowsOf({ [WITH_CRITICAL]: '80', [CRIT]: { default: 'disable', overrides: [{ window: '01:00-02:00', value: '95' }] } });
+    expect(draftProblems(night, { [WITH_CRITICAL]: '90:critical' })).toEqual({ [WITH_CRITICAL]: 'same_series' });
     const broken = rowsOf({ [WITH_CRITICAL]: '90:critical', [CRIT]: '95' });
     expect(draftProblems(broken, {})).toEqual({});
     expect(draftProblems(broken, { [CRIT]: '96' })).toEqual({ [CRIT]: 'same_series' });
@@ -490,6 +494,14 @@ describe('adding rules', () => {
   it('a base covered only by a version key is not called critical only; either quote is read', () => {
     const rows = rowsOf({ [VERSIONED]: null, [`${VERSIONED}{version='v2'}`]: '60' });
     expect(rows.find((r: any) => r.key === VERSIONED)).toMatchObject({ state: 'covered', coveredBy: 'dimension', versions: ['v2'] });
+  });
+
+  it.each([
+    ['version=v2', ['v2']], ['version="v2"', ['v2']], [" version = 'v2' ", ['v2']],
+    ['version=~"v2"', []], ['version="v2", pod="a"', []],
+  ])('the version of {%s} is read as the exporter reads it', (labels, versions) => {
+    const rows = rowsOf({ [`${VERSIONED}{${labels}}`]: '60' });
+    expect(rows.find((r: any) => r.key === VERSIONED).versions).toEqual(versions);
   });
 
   it('takes the versions the exporter takes', () => {

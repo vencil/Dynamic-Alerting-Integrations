@@ -77,11 +77,14 @@ function tierOf(key) {
   return isCriticalKey(key) ? 'critical' : 'base';
 }
 
-/** The version of a key split by version alone; '' for any other key. */
-const VERSION_KEY = /^[^{]+\{\s*version\s*=\s*(["'])([^"']*)\1\s*\}$/;
+/**
+ * The version of a key split by version alone; '' for any other key. Quotes are
+ * optional, as in the exporter (pkg/config/parse.go parseLabelsStringWithOp).
+ */
+const VERSION_KEY = /^[^{]+\{\s*version\s*=(?!~)([^,]*)\}$/;
 function versionOf(key) {
   const m = VERSION_KEY.exec(key);
-  return m ? m[2] : '';
+  return m ? m[1].trim().replace(/^["']+|["']+$/g, '') : '';
 }
 
 // The exporter's rule for a version (pkg/config/resolve.go
@@ -96,12 +99,11 @@ function isWritableThreshold(key, text) {
   return kind === 'number' || kind === 'disabled';
 }
 
-/** Whether a schedule has a `N:critical` part (the default or a window). */
-function hasCriticalPart(value) {
-  if (typeof value !== 'object' || value === null) return false;
+/** The values of a schedule: its default and its windows'; none for a scalar. */
+function partsOf(value) {
+  if (typeof value !== 'object' || value === null) return [];
   const windows = Array.isArray(value.overrides) ? value.overrides : [];
-  return [value.default, ...windows.map((w) => w && w.value)]
-    .some((v) => readThresholdRow(v).severity === 'critical');
+  return [value.default, ...windows.map((w) => w && w.value)];
 }
 
 // The exporter's reasons that name part of a schedule, the rest of which it
@@ -136,7 +138,9 @@ function rowOf(key, meta, { effective, ownKeys, notServed }) {
     own: ownKeys.has(key),
     inherited: state === 'on' && !ownKeys.has(key),
     structured: typeof value === 'object' && value !== null,
-    criticalWindow: hasCriticalPart(value),
+    // Of a schedule: some part is written `N:critical`; some part is on.
+    criticalWindow: partsOf(value).some((v) => readThresholdRow(v).severity === 'critical'),
+    onWindow: partsOf(value).some((v) => !['absent', 'disabled'].includes(readThresholdRow(v, tierOf(key)).kind)),
     state,
     reason,
   };
@@ -244,8 +248,8 @@ function draftProblems(rows, drafts) {
     }
     if (!isCriticalKey(row.key) || row.key.includes('{')) continue;
     const base = byKey.get(row.base);
-    const scheduled = row.structured && drafts[row.key] === undefined;
-    const sent = scheduled || (textAfter(row, drafts) !== '' && !isOff(row, drafts));
+    const sent = row.structured && drafts[row.key] === undefined
+      ? row.onWindow : textAfter(row, drafts) !== '' && !isOff(row, drafts);
     if (!base || !sent || !sendsCritical(base, drafts)) continue;
     for (const key of [base.key, row.key]) {
       if (drafts[key] !== undefined && !problems[key]) problems[key] = 'same_series';

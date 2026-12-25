@@ -174,8 +174,9 @@ tenantApi:
   #   - GET /api/v1/tenants/{id}/versions — whether version thresholds take
   #     effect, shown in the portal's threshold editor
   #   - GET /api/v1/tenants/{id}/metrics — metric names in the Recipe Builder
-  #   - with federation.enabled, the check of a new federation whitelist entry
-  #     against the metrics that exist (an edit that used to pass may be refused)
+  #   - the check of a new federation whitelist entry against the metrics that
+  #     exist, whatever federation.enabled says (an edit that used to pass may
+  #     be refused)
   # Empty (the default) = the first two answer 503, the check is off. With
   # networkPolicy.egress.enabled, networkPolicy.egress.prometheusPort must be
   # this URL's port, and Prometheus's own NetworkPolicy must let tenant-api's
