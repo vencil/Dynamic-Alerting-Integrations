@@ -78,7 +78,7 @@ tenants:
 - **移轉後的序列套用分區租戶的設定。** 閾值、維護模式、靜音、路由都以移轉後的 `tenant` 為準，也就是分區租戶的。擁有者進維護不會讓分區租戶的 tablespace 告警靜音。
 - **擁有者單方面決定。** 分區租戶不必同意就會開始收到這個分區的告警；平台只檢查目標租戶存在、不是擁有者自己。
 - **衝突時哪個租戶拿到分區沒有定義。** 規則照樣評估，`PartitionOwnerConflict` 會點名這個分區。衝突只會來自 exporter 副本讀到不同版本，或各叢集的設定內容不同，所以各叢集的宣告要一致。一筆宣告對每個叢集都有效，擁有者在兩個叢集的同名資料庫會一起移轉。
-- **同名資料庫的偵測有缺口。** `PartitionOwnerDatabaseAmbiguous` 靠 DBID（Oracle 建庫時算出的資料庫識別碼）區分，從另一個資料庫 clone 出來的庫看不出來；DB2 沒有 DBID，不偵測。避免的方法是讓同一個擁有者底下的資料庫名稱不重複（[細節](../design/shared-database-partitions.md#同名資料庫的偵測)）。
+- **同名資料庫的偵測有缺口。** `PartitionOwnerDatabaseAmbiguous` 靠 DBID（Oracle 建庫時算出的資料庫識別碼）區分，從另一個資料庫 clone 出來的庫看不出來；兩個資料庫也要同時在線，才看得到兩個值；DB2 沒有 DBID，不偵測。避免的方法是讓同一個擁有者底下的資料庫名稱不重複（[細節](../design/shared-database-partitions.md#同名資料庫的偵測)）。
 - **序列上的 `db_name` 與宣告對不上時，分區留在擁有者。** exporter 還沒換上帶 `db_name` 的查詢設定、或 PDB 搬到另一個容器資料庫，都是這種情形，由 `PartitionOwnerDatabaseUnseen` 指出來。升級順序、Data Guard 主備切換，以及哪些情形只依廠商文件、沒有實測，見[規格〈資料庫名稱〉](../design/shared-database-partitions.md#資料庫名稱)。
 - **DB2 沒有上限的 tablespace 以檔案系統封頂，共用檔案系統時分區租戶也看得到別人的用量。** 分區租戶會因為不是自己的資料收到 `DB2TablespaceAlmostFull`；算法與用 MAXSIZE 避開的條件見[規格](../design/shared-database-partitions.md#db2-沒有上限的-tablespace)。
 - **宣告要在 recording rule 評估的地方看得到。** 規則分層部署、在邊緣叢集評估 recording rule 時，那台 Prometheus 必須也抓得到（或 federate 到）`da_partition_owner`，條件與閾值序列相同。
