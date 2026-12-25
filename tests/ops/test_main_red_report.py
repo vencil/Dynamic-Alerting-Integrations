@@ -74,11 +74,12 @@ class FakeGh:
     that did not."""
 
     def __init__(self, *, issues=(), comments=None, runs=None, jobs=None, commits=None,
-                 total=None, run=None, fail=()):
+                 total=None, run=None, fail=(), run_jobs=None):
         self.issues = list(issues)
         self.comments = comments or {}  # issue number → [{user, body}]
         self.runs = runs or {}          # workflow file → list of runs
         self.jobs = jobs if jobs is not None else []
+        self.run_jobs = run_jobs or {}  # run number → its jobs, instead of `jobs`
         self.commits = commits or []    # the whole range, oldest first
         self.total = total              # total_commits, when it should differ
         self.run = run
@@ -111,7 +112,13 @@ class FakeGh:
             assert params["branch"] == "main" and params["event"] == "push", params
             return self._ok({"workflow_runs": self.runs[path.split("/")[2]]})
         if path.startswith("actions/runs/") and path.endswith("/jobs"):
-            return self._ok({"jobs": self.jobs if page == 1 else []})
+            number, attempt = int(path.split("/")[2]) - 5000, int(path.split("/")[4])
+            if not any(r.get("run_number") == number and r.get("run_attempt") == attempt
+                       for rs in self.runs.values() for r in rs):
+                return subprocess.CompletedProcess(args, 1, "", "gh: HTTP 404")
+            jobs = self.run_jobs.get(number, self.jobs)
+            return self._ok({"jobs": jobs[(page - 1) * per: page * per]
+                             if isinstance(jobs, list) else jobs})
         if path.startswith("actions/runs/"):
             return self._ok(self.run)
         if path.startswith("compare/"):
@@ -355,6 +362,73 @@ def test_a_workflow_without_a_verdict_is_unknown_not_green(docs, why) -> None:
     gh = _gh([R(11, "success")], docs)
     action = _plan(gh)
     assert (action.kind, action.red) == ("noop", False) and gh.written == []
+
+
+# ── `cancelled`: replaced while waiting, or started and not finished (#5163) ─
+
+TIMED_OUT = [{"name": "Lint", "conclusion": "cancelled"},
+             {"name": "Go Tests", "conclusion": "failure"},
+             {"name": "Portal Tests", "conclusion": "skipped"},
+             {"name": "Docs", "conclusion": "success"}]
+
+
+def test_a_run_that_started_and_was_cancelled_is_red() -> None:
+    """A job that hits its `timeout-minutes` makes the whole run `cancelled`,
+    a failed job beside it or not. The green run below is not main's state."""
+    gh = _gh([R(11, "cancelled"), R(10, "success")], run_jobs={11: TIMED_OUT})
+    action = _plan(gh)
+    assert (action.kind, action.red) == ("open", True)
+    lines = action.text.splitlines()
+    assert _mark("red", "ci.yml", 11) in lines
+    assert "  - `Lint` (cancelled)" in lines and "  - `Go Tests` (failure)" in lines
+    assert not [line for line in lines if line.startswith(("  - `Portal", "  - `Docs"))]
+    assert "timeout-minutes" in action.text
+
+
+def test_a_run_that_started_and_was_cancelled_does_not_close_the_issue() -> None:
+    gh = _gh([R(11, "cancelled"), R(10, "success")], run_jobs={11: TIMED_OUT},
+             issues=[_issue(body=_mark("red", "ci.yml", 9))])
+    action = _plan(gh)
+    assert (action.kind, action.red) == ("comment", True)
+    assert _mark("red", "ci.yml", 11) in action.text.splitlines()
+    assert "green again" not in action.text and "PATCH" not in str(gh.writes())
+    # Recorded: said once.
+    gh = _gh([R(11, "cancelled"), R(10, "success")], run_jobs={11: TIMED_OUT},
+             issues=[_issue(body=_mark("red", "ci.yml", 11))])
+    assert _plan(gh).kind == "noop" and gh.written == []
+
+
+def test_a_run_replaced_while_waiting_is_passed_over() -> None:
+    """It has no job. The one below it, which had started, is main's state."""
+    gh = _gh([R(12, "cancelled"), R(11, "success")], issues=[_issue()])
+    assert _plan(gh).kind == "close"
+    gh = _gh([R(13, "cancelled"), R(12, "cancelled"), R(11, "success")],
+             run_jobs={12: TIMED_OUT})
+    action = _plan(gh)
+    assert action.kind == "open" and _mark("red", "ci.yml", 12) in action.text.splitlines()
+
+
+def test_a_skipped_run_is_passed_over_without_asking_for_its_jobs() -> None:
+    gh = _gh([R(11, "skipped"), R(10, "success")], run_jobs={11: TIMED_OUT})
+    assert _plan(gh).kind == "noop"
+    assert not [path for _, path in gh.calls if path.endswith("/jobs")]
+
+
+def test_only_cancelled_runs_above_the_newest_verdict_are_asked_about() -> None:
+    gh = _gh([R(12, None, status="in_progress"), R(11, "success"), R(10, "cancelled")],
+             run_jobs={12: TIMED_OUT, 10: TIMED_OUT})
+    assert _plan(gh).kind == "noop"
+    assert not [path for _, path in gh.calls if path.endswith("/jobs")]
+
+
+@pytest.mark.parametrize("kw", [{"fail": ["actions/runs/5011/"]}, {"run_jobs": {11: "x"}}],
+                         ids=["not-answered", "another-shape"])
+def test_a_cancelled_run_whose_jobs_cannot_be_read_is_no_verdict(kw) -> None:
+    """⛔ Not "was replaced": that would close the issue on the older success."""
+    gh = _gh([R(11, "cancelled"), R(10, "success")], issues=[_issue()], **kw)
+    with pytest.raises(mrr.NoVerdict):
+        _plan(gh)
+    assert gh.written == []
 
 
 # ── which run is "newest", and what is a verdict ────────────────────────────
@@ -1053,6 +1127,31 @@ def test_every_watched_workflow_runs_on_push_to_main_or_says_why_not() -> None:
         f"watched workflows without `on.push` for main: {sorted(without)}; "
         f"accounted for: {sorted(_NO_MAIN_PUSH)}. Such a workflow's required checks "
         "never run on the merged tree, and the detector can never see them fail.")
+
+
+def _cancels_a_push(block) -> bool:
+    """Whether a `concurrency:` block may stop a push run in progress. Only the
+    literal expression below is known to be false on a push."""
+    if not isinstance(block, dict):
+        return False                    # absent, or a bare group name
+    return block.get("cancel-in-progress", False) not in (
+        False, "${{ github.event_name == 'pull_request' }}")
+
+
+def test_no_watched_workflow_cancels_a_push_run_in_progress() -> None:
+    """⛔ `had_started` reads "cancelled, and has jobs" as red. With
+    `cancel-in-progress` on a push, every run a merge cuts short would look
+    like that, and each would open the issue."""
+    assert _cancels_a_push({"group": "g", "cancel-in-progress": True})
+    assert _cancels_a_push({"group": "g", "cancel-in-progress": "${{ true }}"})
+    for wf in mrr.watched_workflows():
+        if not wf.runs_on_main_push:
+            continue
+        doc = load_workflow(WORKFLOW_DIR / wf.file)
+        for where, block in [("workflow", doc.get("concurrency")),
+                             *((name, job.get("concurrency"))
+                               for name, job in doc["jobs"].items())]:
+            assert not _cancels_a_push(block), f"{wf.file}: {where}: {block}"
 
 
 def test_the_trigger_is_completed_runs_on_main() -> None:
