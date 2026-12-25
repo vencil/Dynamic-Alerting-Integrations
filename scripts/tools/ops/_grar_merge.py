@@ -333,6 +333,11 @@ FINDING_KINDS: dict[str, str] = {
         "#3834). Judged in the file that writes it as key_value_unread is: an "
         "error in a tenant file, a notice in a profile or a root platform "
         "file's `tenants:` entry.",
+    "key_series_collision":
+        "Two or more keys of a tenant that give one /metrics series in some "
+        "part of the day (`X: \"90:critical\"` beside `X_critical`), so the "
+        "exporter's scrape fails for every tenant (#5198): an error in every "
+        "layer, on the key nearest the tenant.",
     "key_version_label":
         "A dimensional key's `version` label that fails the exporter's check: "
         "the exporter's check, named by its kind, metric and key.",

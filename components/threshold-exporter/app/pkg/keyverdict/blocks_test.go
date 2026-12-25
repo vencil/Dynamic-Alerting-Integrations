@@ -137,3 +137,32 @@ func TestNewBlocks_WhatAWriteAdds(t *testing.T) {
 		}
 	}
 }
+
+// A collision whose key is only respelled (a retired name, quotes, label
+// order) is the one the tree had; another value of a label is another key.
+func TestNewBlocks_ARespelledCollisionIsNotNew(t *testing.T) {
+	t.Parallel()
+	collision := func(key string, others ...string) Tree {
+		f := finding(SeverityError, key, "a.yaml", "t1")
+		f.Kind, f.SameSeriesAs = KindSeriesCollision, others
+		return tree([]Finding{f})
+	}
+	before := collision(`q{a=~'x',b="y"}`, `q{a_re="x",b="y"}`)
+	all := func(string) bool { return true }
+	for _, tc := range []struct {
+		name  string
+		after Tree
+		want  int
+	}{
+		{"quotes", collision(`q{a=~"x",b="y"}`, `q{a_re="x",b="y"}`), 0},
+		{"label order", collision(`q{b="y",a=~"x"}`, `q{b='y',a_re="x"}`), 0},
+		{"another value", collision(`q{a=~"z",b="y"}`, `q{a_re="z",b="y"}`), 1},
+	} {
+		if got := NewBlocks(before, tc.after, all); len(got) != tc.want {
+			t.Errorf("%s: %d new blocks, want %d: %+v", tc.name, len(got), tc.want, got)
+		}
+	}
+	if got := NewBlocks(collision("mysql_cpu", "k"), collision("mysql_threads_running", "k"), all); len(got) != 0 {
+		t.Errorf("a retired name respelled: %+v", got)
+	}
+}

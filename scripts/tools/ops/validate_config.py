@@ -288,7 +288,9 @@ KEY_VERDICT_ROUTES_HINT = (
     "the windows before it (or, for the default, all of them) cover: "
     "remove it or reorder the windows; a schedule_unread line is a "
     "reserved key written with a window or expiry its readers ignore — "
-    "only its default is read: remove the window or expiry; a line on a "
+    "only its default is read: remove the window or expiry; a series_collision line is two "
+    "keys that give one /metrics series, which fails /metrics for every "
+    "tenant: keep one of them; a line on a "
     "`version` label or a renamed key is the exporter's and says what to "
     "change. `da-tools explain-keys --config-dir <dir> --tenant <name>` shows, per "
     "key, who reads it and why not. An error fails the run (#3016).")

@@ -247,6 +247,9 @@ def render_text(doc: dict[str, Any]) -> str:
             why = f" ({f['reason']})" if f["reason"] else ""
             if f.get("base"):
                 why = f" (switched off with its base {safe_label(f['base'])})"  # #3046
+            if f.get("same_series_as"):
+                why = " (one /metrics series with " + ", ".join(  # #5198
+                    safe_label(k) for k in f["same_series_as"]) + ")"
             lines.append(f"  {f['severity']}: {f['kind']}: {safe_label(f['key'])} in "
                          f"{safe_label(f['file'] or '?')}{why} — {who or 'no tenant'}")
     return "\n".join(lines).rstrip("\n")

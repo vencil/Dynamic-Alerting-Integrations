@@ -57,6 +57,18 @@ def test_a_fact_the_gate_reports_is_reported_once(tmp_path, case, files, key, ga
     assert routes == [], rows["routes"]
 
 
+def test_a_series_collision_is_reported_once(tmp_path):
+    """#5198: two keys giving one /metrics series — the gate's
+    metrics_not_gatherable names both; the routes row leaves it out."""
+    rows = _rows(tmp_path, {"_defaults.yaml": _ROOT, "ta.yaml": "tenants:\n  ta:\n"
+                            '    mysql_connection_usage_percent: "90:critical"\n'
+                            '    mysql_connection_usage_percent_critical: "95"\n'})
+    guard = [d for d in rows["guard_errors"]["details"] if "metrics_not_gatherable" in d]
+    assert rows["guard_errors"]["status"] == "fail" and len(guard) == 1, rows["guard_errors"]
+    assert '"mysql_connection_usage_percent_critical"' in guard[0], guard
+    assert not [d for d in rows["routes"]["details"] if "series_collision" in d], rows["routes"]
+
+
 def test_a_routes_error_is_listed_once(tmp_path):
     """The summary counts the errors the stream already printed: a key the
     gate does not report (a misspelling) is one line in the row, not two."""

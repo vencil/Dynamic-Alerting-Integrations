@@ -46,15 +46,15 @@ from _lib_validation import ShapeError, shown_file, shown_key, shown_value  # no
 import _lib_tenant_values as tv  # noqa: E402
 
 SUBCOMMAND = "key-verdict"
-SCHEMA = "da-guard.key-verdict/v6"
+SCHEMA = "da-guard.key-verdict/v7"
 #: Earlier versions of the document: a da-guard writing one is older than
 #: this tool (v1: the ERROR layer only; v2: judged at one instant, each row
 #: with what /metrics served then — #3835; v3: `key_checks` as sentences
 #: that quoted the key — #3703; v4: no `gate_kind` — #3996; v5: with
 #: `undecidable` and `undecidable_blocks`, which no key had been since the
-#: built-in layer — #3832).
+#: built-in layer — #3832; v6: findings without `same_series_as` — #5198).
 OLDER_SCHEMAS = ("da-guard.key-verdict/v1", "da-guard.key-verdict/v2", "da-guard.key-verdict/v3",
-                 "da-guard.key-verdict/v4", "da-guard.key-verdict/v5")
+                 "da-guard.key-verdict/v4", "da-guard.key-verdict/v5", "da-guard.key-verdict/v6")
 
 READ, UNREAD = "read", "unread"
 ERROR, WARNING, NOTICE = "error", "warning", "notice"
@@ -111,6 +111,9 @@ class Finding(NamedTuple):
     # when the gate reports nothing of it. A reader that shows the gate's
     # findings too shows such a finding once.
     gate_kind: str | None = None
+    # series_collision (#5198): the other keys that give the same /metrics
+    # series; None on any other kind.
+    same_series_as: "tuple[str, ...] | None" = None
 
 
 class TreeVerdict(NamedTuple):
@@ -187,7 +190,7 @@ def note_root_only_policies(conf_d: str | os.PathLike[str], reader: Any = None) 
 _VERDICTS = frozenset({READ, UNREAD})
 _SEVERITIES = frozenset({ERROR, WARNING, NOTICE})
 _KINDS = frozenset({"unread", "disable_noop", "disable_cascade", "profile_not_judged", "value_unread",
-                    "dead_entry", "schedule_unread"})
+                    "dead_entry", "schedule_unread", "series_collision"})
 _DISABLES = frozenset({"effective", "noop"})
 #: #3996: the da-guard finding kinds a verdict names in `gate_kind` — each
 #: one the gate reports as an error, so a reader that leaves such a finding
@@ -196,7 +199,7 @@ _DISABLES = frozenset({"effective", "noop"})
 #: hidden on the gate's behalf (tests/shared/test_key_verdict_kinds_parity
 #: reads the set from the Go verdict's source).
 _GATE_KINDS = frozenset({"subtree_default_reserved_key", "subtree_default_undeliverable",
-                         "root_defaults_reserved_key"})
+                         "root_defaults_reserved_key", "metrics_not_gatherable"})
 
 
 def _str(v: Any, what: str) -> str:
@@ -265,7 +268,20 @@ def _finding(f: dict) -> Finding:
                    _optional(f["file"], "findings.file"), _tuple(f["tenants"], "findings.tenants"),
                    _optional(f["reason"], "findings.reason"), _bool(f["blocks"], "findings.blocks"),
                    _optional(f["base"], "findings.base"), _finding_dead_entries(f),
-                   _optional(f["hint"], "findings.hint"), _optional(f["gate_kind"], "findings.gate_kind", _GATE_KINDS))
+                   _optional(f["hint"], "findings.hint"), _optional(f["gate_kind"], "findings.gate_kind", _GATE_KINDS),
+                   _finding_same_series(f))
+
+
+def _finding_same_series(f: dict) -> "tuple[str, ...] | None":
+    """A finding's `same_series_as`: a non-empty list on a series_collision,
+    null (None) on any other kind (#5198)."""
+    v = f["same_series_as"]
+    if (f["kind"] == "series_collision") != (v is not None):
+        raise ShapeError(f"findings: kind {shown_value(f['kind'])} with same_series_as {shown_value(v)}")
+    out = _tuple(v, "findings.same_series_as") if v is not None else None
+    if f["kind"] == "series_collision" and not out:
+        raise ShapeError("findings: a series_collision without other keys")
+    return out
 
 
 def _finding_dead_entries(f: dict) -> "tuple[tv.DeadEntry, ...] | None":
@@ -366,6 +382,11 @@ def finding_line(f: Finding, limit: int) -> str:
     if f.base:
         # #3046: name the base whose `disable` switches the key off.
         why = f" (switched off with its base `{shown_key(f.base)}`)"
+    if f.same_series_as:
+        # #5198: every other key of the series; the exporter's scrape fails
+        # as a whole on it.
+        why = (" (one /metrics series with " + ", ".join(f"`{shown_key(k)}`" for k in f.same_series_as)
+               + ": /metrics fails for every tenant; keep one)")
     if f.dead_entries:
         # #3502: name each entry that never serves. #3703: its value and its
         # window are the author's text — `entry` (`default`, `overrides[i]`)

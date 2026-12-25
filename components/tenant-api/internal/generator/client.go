@@ -215,6 +215,9 @@ type KeyFinding struct {
 	// saying to delete it; nil for any other finding, and from a generator image
 	// before it sent one.
 	Hint *string `json:"hint"`
+	// SameSeriesAs: the other keys of a series_collision; nil for any other
+	// finding, and from a generator image before it sent one.
+	SameSeriesAs []string `json:"same_series_as"`
 	// Blocks is the shared verdict's own answer to whether this finding
 	// refuses a write (da-guard key-verdict's `blocks`, #3016); nil from a
 	// generator image before it sent one.

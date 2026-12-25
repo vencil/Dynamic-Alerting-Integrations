@@ -38,11 +38,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/vencil/threshold-exporter/internal/guard"
+	"github.com/vencil/threshold-exporter/internal/guard/findingkind"
 	"github.com/vencil/threshold-exporter/pkg/config"
 	"github.com/vencil/threshold-exporter/pkg/keyverdict"
 )
@@ -75,6 +77,13 @@ const (
 	// Finding is the problem. The key and its default are read: the window
 	// or expiry is to remove, not the key.
 	worsenScheduleUnread = "schedule_unread"
+	// worsenSeriesCollision: a tenant's keys that would give one /metrics
+	// series, which fails the exporter's scrape for every tenant (the
+	// verdict's series_collision); Message names the other key. Reported only
+	// when metrics_not_gatherable does not already say it (worsening): that
+	// finding is one per tree, so on a tree whose /metrics already fails a
+	// new collision shows here alone.
+	worsenSeriesCollision = "series_collision"
 )
 
 // writeReasonWorsensTree is the call's reason (status refused, exit 1) when
@@ -159,7 +168,16 @@ func worsening(disk, after *config.TreeScan, afterDoc *parseTreeDoc, overlays []
 	if err != nil {
 		return nil, err
 	}
-	return append(out, unread...), nil
+	// The gate's metrics_not_gatherable already names a new collision, on a
+	// tree whose /metrics could be gathered before: said once.
+	gate := findingkind.FindingMetricsNotGatherable.String()
+	named := slices.ContainsFunc(out, func(w writeWorsened) bool { return w.Finding == gate })
+	for _, w := range unread {
+		if !named || w.Kind != worsenSeriesCollision {
+			out = append(out, w)
+		}
+	}
+	return out, nil
 }
 
 // newlyUnread is the key verdict's half of the comparison:
@@ -193,9 +211,12 @@ func worsening(disk, after *config.TreeScan, afterDoc *parseTreeDoc, overlays []
 // rest of the tree is judged. A tenant set aside before the call has no
 // baseline, so its blocks after it are not new — removing a copy repairs
 // the tree (treeValidation's rule). An empty before-tree is judged: no
-// tenant, no block. A tree the verdict still cannot judge (a /metrics that
-// cannot be gathered, a file the merge cannot decode) is no silent pass:
+// tenant, no block. A tree the verdict still cannot judge (a file the
+// merge cannot decode) is no silent pass:
 // note gets one line saying the check had no tree to judge and why.
+//
+// A series_collision is the one block compared by tenant and keys instead of
+// by file (keyverdict.NewBlocks): it fails /metrics for every tenant.
 //
 // The after-tree is judged first: when no block is in a written file,
 // nothing can be new and the before-tree is not read.
@@ -265,11 +286,23 @@ func newlyUnread(root string, afterDoc *parseTreeDoc, overlays []config.FileOver
 		case b.Kind == keyverdict.KindScheduleUnread:
 			kind, what = worsenScheduleUnread, "would be written with a schedule its readers ignore"+why+
 				" — only its `default` is read; remove the window or expiry"
+		case b.Kind == keyverdict.KindSeriesCollision:
+			kind, what = worsenSeriesCollision, "would give one /metrics series with "+quotedKeys(b.SameSeriesAs)+
+				" — the exporter's scrape then fails for every tenant; keep one of the keys"
 		}
 		out = append(out, writeWorsened{Kind: kind, Path: b.File, Tenant: b.Tenant, Finding: b.Reason,
 			Message: fmt.Sprintf("%s: key %q %s", who, b.Key, what)})
 	}
 	return out, nil
+}
+
+// quotedKeys is keys, each quoted, joined for a message.
+func quotedKeys(keys []string) string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = fmt.Sprintf("%q", k)
+	}
+	return strings.Join(out, ", ")
 }
 
 // judgedBlocks is blocks without its subtree_default_reserved_key unread: that

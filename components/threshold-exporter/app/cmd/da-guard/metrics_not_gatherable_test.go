@@ -99,3 +99,26 @@ func TestGatherVerdict_EveryCutOfTheDay(t *testing.T) {
 		}
 	}
 }
+
+// Two tenants colliding in different windows are both named: a reader that
+// shows the key verdict's series_collision once, by this finding, would
+// otherwise hide the second until the first is fixed.
+func TestGuard_MetricsNotGatherableNamesEveryPartOfTheDay(t *testing.T) {
+	t.Parallel()
+	windowed := func(id, window string) string {
+		return "tenants:\n  " + id + ":\n    mysql_connection_usage_percent_critical: 95\n    mysql_connection_usage_percent:\n" +
+			"      default: \"70\"\n      overrides:\n        - window: \"" + window + "\"\n          value: \"70:critical\"\n"
+	}
+	_, fs := guardFindingsOf(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
+		"ta.yaml":        windowed("ta", "01:00-02:00"), "tb.yaml": windowed("tb", "03:00-04:00")})
+	var got []string
+	for _, f := range fs {
+		if f.Kind == findingkind.FindingMetricsNotGatherable.String() {
+			got = append(got, f.Message)
+		}
+	}
+	if len(got) != 1 || strings.Count(got[0], "tenant ta:") != 1 || strings.Count(got[0], "tenant tb:") != 1 {
+		t.Errorf("metrics_not_gatherable %q: want one naming ta and tb once each", got)
+	}
+}
