@@ -1433,8 +1433,8 @@ groups:
             still land there when the forge answers. Check the tenant-api log
             for `not brought up to the remote base`: a forge that is
             unreachable or refuses the token, a base branch that does not
-            exist, or local commits the remote does not have (push them or
-            drop them; tenant-api never drops them itself).
+            exist, or local commits the remote does not have (the runbook says
+            how to keep or drop them; tenant-api never drops them itself).
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
 
       # --- Prometheus reload failure (#1246) ---

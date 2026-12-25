@@ -334,7 +334,7 @@ func (w *Writer) mayFollow(base, local, target string) error {
 		return err
 	}
 	if !from {
-		return fmt.Errorf("%w: %s is in no state of the remote's %s seen here — find out who made those commits, then push them or drop them with `git reset --hard %s` in the config repository",
+		return fmt.Errorf("%w: %s is in no state of the remote's %s seen here — find out who made those commits, get the ones to keep merged on the remote, then drop the local ones with `git reset --hard %s` in the config repository",
 			ErrBaseHasLocalCommits, local, base, target)
 	}
 	if ff, err := w.isAncestor(local, target); err == nil && !ff {

@@ -228,13 +228,13 @@ Causes and fixes: [Tenant API Hardening §3.8](api/tenant-api-hardening.en.md#38
 
 > 👤 **For:** Platform Engineer
 
-**Symptom**: in PR mode a PR has been merged but the pages and the read API still show the old value, and the platform alert `TenantApiBaseSyncStale` fires (about 20 minutes without a sync). Writes go by the remote's base and work as long as the remote can be reached.
+**Symptom**: in PR mode a PR has been merged but the pages and the read API still show the old value, and the platform alert `TenantApiBaseSyncStale` fires (about 20 minutes without a sync). Each write fetches the remote's base for itself, so most causes leave writes working; they are refused too when the remote cannot be reached or the git configuration names a driver (below).
 
 **How to find out**: look for `not brought up to the remote base` in the tenant-api log and read its `error`:
 
-- Unreachable, timed out or refused authentication: check the network policies, GitHub / GitLab's status and `writeBack.token`; writes answer 503 then too. It catches up on its own once that is fixed. When writes keep answering 503 because the fetch times out, raise `tenantApi.gitFetchTimeout`.
+- Unreachable, timed out or refused authentication: check the network policies, GitHub / GitLab's status and `writeBack.token`; writes answer 503 then too. It catches up on its own once the network is back; a changed token Secret takes effect only in a new pod (`kubectl rollout restart`). When writes keep answering 503 because the fetch times out, raise `tenantApi.gitFetchTimeout`.
 - `origin has no branch`: the branch in `writeBack.baseBranch` does not exist on the remote.
-- `the local base branch holds commits the remote does not have`: this working directory has commits the remote lacks (for example the same PVC once ran in direct mode). Find out who made them with `git log` first, and that they are not content the remote removed on purpose (a leaked credential, say). Push the ones to keep to the remote from the tenant-api container; drop the others with the `git reset --hard <commit>` the message gives. tenant-api never drops them itself.
+- `the local base branch holds commits the remote does not have`: this working directory has commits the remote lacks (for example the same PVC once ran in direct mode). Find out who made them with `git log` first, and that they are not content the remote removed on purpose (a leaked credential, say). Do not push this branch: an unwanted commit below a wanted one would be published with it. Export the ones to keep with `git format-patch origin/<base>`, apply only those in another clone and merge them the usual way; once the remote has them, drop the local ones with the `git reset --hard <commit>` the message gives. tenant-api never drops them itself.
 - `prepare the changed files`: the changed files could not be written, usually a full disk.
 - `bring the serving tree up to the base`: the working directory holds a file git cannot replace (a read-only mount, permissions); the message names it.
 - The message names a `filter` / `diff` / `merge` driver: see [Tenant API Hardening §3.11](api/tenant-api-hardening.en.md).

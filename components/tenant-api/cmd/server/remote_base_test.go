@@ -72,7 +72,7 @@ func TestPRModeFollowsTheRemoteBase(t *testing.T) {
 	}
 }
 
-// main calls followRemoteBase, for a PR mode, and that one starts the polls.
+// In a PR mode, main calls followRemoteBase, and that one starts the polls.
 func TestMainFollowsTheRemoteBaseInPRModes(t *testing.T) {
 	f, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {

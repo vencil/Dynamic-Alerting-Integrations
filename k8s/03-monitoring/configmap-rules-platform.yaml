@@ -534,8 +534,8 @@ data:
     \ the forge answers. Check the tenant-api log\n\n        for `not brought up to\
     \ the remote base`: a forge that is\n\n        unreachable or refuses the token,\
     \ a base branch that does not\n\n        exist, or local commits the remote does\
-    \ not have (push them or\n\n        drop them; tenant-api never drops them itself).\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
+    \ not have (the runbook says\n\n        how to keep or drop them; tenant-api never\
+    \ drops them itself).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: tenant-api reads are behind the config repository's base branch\n\
     \  - alert: PrometheusConfigReloadFailed\n    expr: prometheus_config_last_reload_successful{job=\"\
     prometheus\"} == 0\n    for: 2m\n    labels:\n      alert_source: platform\n \

@@ -83,7 +83,7 @@ var (
 	famStoreScanLastSuccessTimestampSeconds = metricFamily{"# TYPE tenant_api_store_scan_last_success_timestamp_seconds gauge\n",
 		"Unix time of the last successful walk behind tenant_api_store_unreadable_entries (absent until one succeeds; a failed walk does not move it). Alert when old or absent while tenant-api is up."}
 	famBaseSyncLastSuccessTimestampSeconds = metricFamily{"# TYPE tenant_api_base_sync_last_success_timestamp_seconds gauge\n",
-		"PR mode only: Unix time tenant-api's copy of the config repository was last known to be at the remote base branch (0 = not since the start). While it stands still, reads may answer old content; writes always start from the remote base, not from this copy. Alert when old."}
+		"PR mode only: Unix time tenant-api's copy of the config repository was last known to be at the remote base branch (0 = not since the start). While it stands still, reads may answer old content; a write fetches the remote base for itself. Alert when old."}
 )
 
 // metricFamilies is every family above, for the checks on them.

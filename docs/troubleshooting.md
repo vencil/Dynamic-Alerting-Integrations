@@ -230,13 +230,13 @@ da-tools validate-config --config-dir ./conf.d/
 
 > 👤 **適用：** Platform Engineer
 
-**症狀**：PR 模式下 PR 已合併，頁面與讀取 API 仍是舊值，平台告警 `TenantApiBaseSyncStale` 觸發（約 20 分鐘同步不到）。寫入以遠端的 base 為準，只要連得到遠端就照常。
+**症狀**：PR 模式下 PR 已合併，頁面與讀取 API 仍是舊值，平台告警 `TenantApiBaseSyncStale` 觸發（約 20 分鐘同步不到）。寫入各自先抓遠端的 base，多數原因下照常；連不上遠端，或 git 設定指名了 driver（見下）時，寫入也會被拒。
 
 **查法**：tenant-api 的 log 找 `not brought up to the remote base`，看後面的 `error`：
 
-- 連不上、逾時或認證失敗：檢查網路政策、GitHub／GitLab 狀態與 `writeBack.token`；這時寫入也會回 503。恢復後自動跟上。寫入一直因為 fetch 逾時回 503 時，調高 `tenantApi.gitFetchTimeout`。
+- 連不上、逾時或認證失敗：檢查網路政策、GitHub／GitLab 狀態與 `writeBack.token`；這時寫入也會回 503。網路恢復後自動跟上；換了 token 的 Secret 要重建 pod 才會生效（`kubectl rollout restart`）。寫入一直因為 fetch 逾時回 503 時，調高 `tenantApi.gitFetchTimeout`。
 - `origin has no branch`：`writeBack.baseBranch` 寫的分支在遠端不存在。
-- `the local base branch holds commits the remote does not have`：這份工作目錄有遠端沒有的 commit（例如同一個 PVC 曾用直接模式跑過）。先用 `git log` 查明是誰做的，確認不是遠端刻意清掉的內容（例如外洩的憑證）；要留的在 tenant-api 容器裡推到遠端，不要的，用訊息裡給的 `git reset --hard <commit>` 捨棄。tenant-api 不會自己丟掉它們。
+- `the local base branch holds commits the remote does not have`：這份工作目錄有遠端沒有的 commit（例如同一個 PVC 曾用直接模式跑過）。先用 `git log` 查明是誰做的，確認不是遠端刻意清掉的內容（例如外洩的憑證）；不要直接推這個分支：排在前面、不要的 commit 會一起公開。要留的用 `git format-patch origin/<base>` 匯出，在另一份 clone 裡只套用那幾個，照一般流程合併；確認遠端有了，再用訊息裡給的 `git reset --hard <commit>` 捨棄本地的。tenant-api 不會自己丟掉它們。
 - `prepare the changed files`：變更的檔案寫不出來，通常是磁碟滿。
 - `bring the serving tree up to the base`：工作目錄有 git 換不掉的檔案（唯讀掛載、權限），訊息會點名它。
 - 訊息點名 `filter`／`diff`／`merge` driver：見 [Tenant API 硬化 §3.11](api/tenant-api-hardening.md)。
