@@ -337,7 +337,7 @@ data:
     \ the global --query.max-samples cap (ADR-404\n\n        §儲存後端的查詢上限); inspect\
     \ the failing rule on /rules and either\n\n        optimise it or raise the cap\
     \ + the Prometheus memory\n\n        limit together.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
     \      summary: Prometheus rule evaluation failing in group {{ $labels.rule_group\
     \ }}\n  - alert: TenantApiConfigReloadFailing\n    expr: increase(tenant_api_config_reload_failures_total{job=\"\
     tenant-api\"}[15m]) > 2\n    for: 5m\n    labels:\n      alert_source: platform\n\
@@ -1005,7 +1005,7 @@ data:
     \      description: 'The federation storage backend is returning 5xx for tenant\n\
     \n        {{ $labels.tenant }} (>3/min for 10m). This is a platform\n\n      \
     \  fault, not a tenant rejection — check the Layer 3 proxy and\n\n        the\
-    \ storage backend.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md\n\
+    \ storage backend.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
     \      summary: Federation backend errors for {{ $labels.tenant }}\n  - alert:\
     \ FederationAuditPipelineSilent\n    expr: 'absent_over_time(tenant_federation_requests_total[10m])\n\
     \n      and on() count(kube_pod_container_info{container=\"audit-metrics\"}) >\
@@ -1015,7 +1015,7 @@ data:
     \ Check\n\n        (a) gateway pods Running, (b) audit-metrics sidecar logs, (c)\
     \ the\n\n        Prometheus scrape target. If both gateway + sidecar are\n\n \
     \       healthy the silence may indicate genuine zero traffic\n\n        (suppress\
-    \ the alert during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md\n\
+    \ the alert during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
     \      summary: Federation audit pipeline has produced zero rows for 10m\n  -\
     \ alert: VectorBufferEventsDropped\n    expr: \"sum by (component_id) (\\n  rate(vector_buffer_discarded_events_total[5m])\\\
     n) > 0\\n\"\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\

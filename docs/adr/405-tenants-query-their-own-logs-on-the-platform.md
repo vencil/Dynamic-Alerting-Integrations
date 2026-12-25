@@ -178,7 +178,7 @@ handle:headers():replace("ProjectID", "0")
 
 沿用 ADR-404 的每 IP、每 token、每租戶限流，以及每個 token 同時進行的查詢數上限。並發上限對日誌特別有用：VictoriaLogs 邊掃邊回傳，名額要到回應傳完才釋放，一個 token 同時掛著的長查詢因此有上限。
 
-限流與並發上限都是每個 Envoy 實例各算各的，gateway 自動擴展時，單一 token 實際放行的量約是設定值乘上副本數（細節見 ADR-404）。叢集層級的後盾是儲存後端的並發上限：不論 gateway 有幾個副本，實際同時執行的查詢數都有上限。這是緩解，不是根治。預設值與指標見[規格](../design/tenant-log-isolation.md#gateway-限流)。
+限流與並發上限都是每個 Envoy 實例各算各的，gateway 自動擴展時，單一 token 實際放行的量約是設定值乘上副本數（細節見[租戶指標聯邦規格](../design/tenant-metrics-federation.md#gateway-驗章撤銷與限流)）。叢集層級的後盾是儲存後端的並發上限：不論 gateway 有幾個副本，實際同時執行的查詢數都有上限。這是緩解，不是根治。預設值與指標見[規格](../design/tenant-log-isolation.md#gateway-限流)。
 
 #### 查詢端點白名單
 

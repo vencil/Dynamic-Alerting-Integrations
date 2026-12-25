@@ -134,7 +134,7 @@ search:
 
 沿用 ADR-404 的每 IP、每 token、每租戶限流，以及每個 token 同時進行的查詢數上限（預設每個 gateway 實例 4 個；超過回 429，記成 `rate_limited`）。並發上限對日誌特別有用：VictoriaLogs 邊掃邊回傳，名額要到回應傳完才釋放，一個 token 同時掛著的長查詢因此有上限。gateway 的 audit-metrics sidecar 另產生 `tenant_log_query_requests_total{account_id,project_id,status}`。
 
-限流與並發上限都是每個 Envoy 實例各算各的：gateway 自動擴展到 2–8 個副本時，單一 token 實際放行的量約是設定值乘上副本數（細節見 ADR-404）。叢集層級的後盾是儲存後端的 `maxConcurrentRequests`：不論 gateway 有幾個副本，實際同時執行的查詢數都有上限。這是緩解，不是根治。
+限流與並發上限都是每個 Envoy 實例各算各的：gateway 自動擴展到 2–8 個副本時，單一 token 實際放行的量約是設定值乘上副本數（細節見[租戶指標聯邦規格](tenant-metrics-federation.md#gateway-驗章撤銷與限流)）。叢集層級的後盾是儲存後端的 `maxConcurrentRequests`：不論 gateway 有幾個副本，實際同時執行的查詢數都有上限。這是緩解，不是根治。
 
 指標、延遲分布與 dashboard 見 [runbook §8.8](../internal/platform-log-aggregation-runbook.md#88-租戶日誌查詢可觀測層adr-405-609-pr-4)。
 

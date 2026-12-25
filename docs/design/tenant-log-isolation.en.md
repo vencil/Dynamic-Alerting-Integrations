@@ -134,7 +134,7 @@ How to change them is in [runbook §8.5](../internal/platform-log-aggregation-ru
 
 Reuses ADR-404's per-IP, per-token and per-tenant rate limits and the cap on queries one token has in flight at once (4 per gateway instance by default; over the cap gets 429, recorded as `rate_limited`). The in-flight cap matters especially for logs: VictoriaLogs returns results while scanning and the slot is freed only when the response completes, so it bounds the long queries one token can hold open together. The gateway's audit-metrics sidecar also produces `tenant_log_query_requests_total{account_id,project_id,status}`.
 
-Rate limits and the in-flight cap are both counted per Envoy instance: when the gateway autoscales to 2–8 replicas, what one token is actually admitted is roughly the setting times the replica count (details in ADR-404). The cluster-level backstop is the storage backend's `maxConcurrentRequests`: however many gateway replicas there are, the number of queries actually executing at once is bounded. This mitigates; it does not cure.
+Rate limits and the in-flight cap are both counted per Envoy instance: when the gateway autoscales to 2–8 replicas, what one token is actually admitted is roughly the setting times the replica count (details in the [Tenant Metrics Federation Specification](tenant-metrics-federation.en.md#gateway-verification-revocation-and-rate-limiting)). The cluster-level backstop is the storage backend's `maxConcurrentRequests`: however many gateway replicas there are, the number of queries actually executing at once is bounded. This mitigates; it does not cure.
 
 The metrics, the latency distribution and the dashboard are in [runbook §8.8](../internal/platform-log-aggregation-runbook.md#88-租戶日誌查詢可觀測層adr-405-609-pr-4).
 
