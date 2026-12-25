@@ -25,6 +25,9 @@ import json
 import os
 import sys
 
+sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
+from _lib_compat import workflow_command  # noqa: E402  (#4626)
+
 FAILED = "Could not ensure issue"
 STARTED = "Ensuring Dependency Dashboard"
 UP_TO_DATE = frozenset({
@@ -76,22 +79,24 @@ def verdict(messages: list[str]) -> tuple[bool, str]:
                    "dashboard was not written, or this Renovate words it differently")
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1:
         print("usage: check_renovate_dashboard.py LOG_FILE", file=sys.stderr)
         return 2
     try:
         ok, why = verdict(read_messages(argv[0]))
     except Unreadable as exc:
-        print(f"::error title=Renovate log unreadable::{exc}")
+        workflow_command("error", exc, title="Renovate log unreadable")
         return 2
     if not ok:
-        print(f"::error title=Dependency Dashboard not up to date::{why} "
-              f"({os.path.basename(__file__)})")
+        workflow_command("error", f"{why} ({os.path.basename(__file__)})",
+                         title="Dependency Dashboard not up to date")
         return 1
     print(f"Dependency Dashboard: {why}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    import _lib_exitcodes
+    _lib_exitcodes.run(main)
