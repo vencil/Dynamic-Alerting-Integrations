@@ -135,7 +135,7 @@ tests:
             Prometheus scrape target. If both gateway + sidecar are
             healthy the silence may indicate genuine zero traffic
             (suppress the alert during planned maintenance).
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/404-tenants-pull-their-own-metrics-back.md
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md
 
   # FederationAuditPipelineSilent: audit sidecar scraped and counting → silent.
   - interval: 1m

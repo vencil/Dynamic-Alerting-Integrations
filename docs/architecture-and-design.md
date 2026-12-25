@@ -39,6 +39,7 @@ lang: zh
 | [共用資料庫分區移轉規格](design/shared-database-partitions.md) | `_partition_owners` 的欄位與錯誤條件、`db_name` 取值、join 運算式、四條告警何時響（決定與理由在 ADR-110） | Platform / SRE |
 | [自訂告警規格](design/custom-alerts.md) | 租戶的 `_custom_alerts` 怎麼宣告、寫入與驗證，各 recipe 的條件、門檻與可用的值，相關告警何時觸發（決定與理由在 ADR-105） | Platform / SRE |
 | [租戶日誌隔離與投影規格](design/tenant-log-isolation.md) | 稽核列怎麼進租戶分區、gateway 擋下哪些日誌查詢、AccountID 怎麼配發與還原：判準、欄位、預設值與範例（決定與理由在 ADR-405） | Platform / SRE |
+| [租戶指標聯邦規格](design/tenant-metrics-federation.md) | 租戶把自己的指標拉回自家系統時，token、白名單收錄、gateway、proxy 與稽核的欄位、數值、判定表與告警門檻（決定與理由在 ADR-404） | Platform / SRE |
 | [Rule Packs 與 Projected Volume](design/rule-packs.md) | 規則包、三部分結構、雙語 Annotation | Platform / Domain Expert |
 | [高可用性 (HA)](design/high-availability.md) | 2 副本策略、PDB、滾動更新、SLA 99.9%+ | Platform / SRE |
 | [Runtime Canary 設計](design/runtime-canary.md) | 自訂告警編譯管線端到端活性、dead-man's-switch、壞租戶隔離兩層說明（ADR-106 設計就緒） | Platform / SRE |
