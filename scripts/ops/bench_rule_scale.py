@@ -224,7 +224,7 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
         def query(expr: str) -> list:
             url = (f"http://127.0.0.1:{prom_port}/api/v1/query?"
                    + urllib.parse.urlencode({"query": expr}))
-            with urllib.request.urlopen(url, timeout=30) as resp:
+            with urllib.request.urlopen(url, timeout=30) as resp:  # nosec B310  # fixed http://127.0.0.1
                 return json.load(resp)["data"]["result"]
 
         def value(expr: str) -> float:
