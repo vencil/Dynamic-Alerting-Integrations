@@ -9,7 +9,8 @@ Lint class & scope (lint-policy.md §3): drift-guard (map↔source)，作用域�
 （旅程階段，依序）與每列 `Cmd` 的 `stage`。`--help` 由同一張表渲染；本工具把
 同一個分組寫進兩份文件，讓三處不再各自維護一套分類：
 
-  * README §4：sentinel 之間整段由本工具產生——總覽表（階段、在這階段做什麼、
+  * README §4：sentinel 之間整段由本工具產生——核心命令表（`CORE_COMMANDS`，
+    與 `--help` 第一頁同一份）、總覽表（階段、在這階段做什麼、
     命令）與每個階段一張「命令／用途」表；用途就是該命令的 zh help 行。
   * cli-reference：各命令的 `#### <cmd>` 章節內文仍由人寫，本工具只決定它們放在
     哪個 `### <階段>` 底下、以什麼順序排列（階段依 STAGES，命令依 COMMANDS）。
@@ -39,7 +40,8 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lint_helpers import (  # noqa: E402
-    CommandTableError, parse_command_stages_text, parse_command_table_text)
+    CommandTableError, parse_command_stages_text, parse_command_table_text,
+    parse_core_commands_text)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ENTRYPOINT = REPO_ROOT / "components" / "da-tools" / "app" / "entrypoint.py"
@@ -67,16 +69,20 @@ class DocShapeError(ValueError):
 
 
 def load_table():
-    """(COMMANDS rows, STAGES) from entrypoint.py, read with ast."""
+    """(COMMANDS rows, STAGES, CORE_COMMANDS) from entrypoint.py, read with ast."""
     source = ENTRYPOINT.read_text(encoding="utf-8-sig")
     table = parse_command_table_text(source)
     stages = parse_command_stages_text(source)
-    if not table or not stages:
-        raise CommandTableError(f"{ENTRYPOINT}: COMMANDS or STAGES is missing")
+    core = parse_core_commands_text(source)
+    if not table or not stages or not core:
+        raise CommandTableError(f"{ENTRYPOINT}: COMMANDS, STAGES or CORE_COMMANDS is missing")
     unknown = sorted(n for n, row in table.items() if row["stage"] not in stages)
     if unknown:
         raise CommandTableError(f"stage not in STAGES for: {', '.join(unknown)}")
-    return table, stages
+    unknown = sorted({c for _zh, _en, cmds in core.values() for c in cmds} - set(table))
+    if unknown:
+        raise CommandTableError(f"CORE_COMMANDS names no command: {', '.join(unknown)}")
+    return table, stages, core
 
 
 def commands_by_stage(table, stages):
@@ -94,15 +100,24 @@ def _cmd_link(name: str) -> str:
     return f"[`{name}`]({README_TO_CLI_REF}#{name})"
 
 
-def render_readme_block(table, stages) -> str:
+def render_readme_block(table, stages, core) -> str:
     """The README §4 block between the sentinels (ends with a newline)."""
     grouped = commands_by_stage(table, stages)
     out = [
         "<!-- 由 scripts/tools/dx/generate_datools_command_docs.py 從 "
-        "components/da-tools/app/entrypoint.py 的 STAGES／COMMANDS 產生；"
+        "components/da-tools/app/entrypoint.py 的 STAGES／COMMANDS／CORE_COMMANDS 產生；"
         "要改分組或用途，改那張表後跑 --generate，不要直接改這裡。 -->",
         "",
-        f"### {README_SECTION}.0 Journey Map（一目了然）",
+        "### 先學這幾個",
+        "",
+        "`da-tools --help` 只列這些；全部命令用 `da-tools --help --all`。",
+    ]
+    for zh, _en, cmds in core.values():
+        out += ["", f"**{zh}**", "", "| 命令 | 用途 |", "|------|------|"]
+        out += [f"| {_cmd_link(c)} | {_cell(table[c]['zh'])} |" for c in cmds]
+    out += [
+        "",
+        f"### {README_SECTION}.0 Journey Map（全部命令）",
         "",
         "| 階段 | 你想做什麼 | 用哪些命令 |",
         "|------|------------|------------|",
@@ -211,10 +226,10 @@ def reorder_details(content: str, lang: str, table, stages, doc: Path) -> str:
     return "\n".join(lines[:start + 1] + out + lines[end:])
 
 
-def render_all(table, stages, texts: dict) -> dict:
+def render_all(table, stages, core, texts: dict) -> dict:
     """{path: new text} for the three documents, from their current *texts*."""
     return {
-        README: replace_sentinel_block(texts[README], render_readme_block(table, stages), README),
+        README: replace_sentinel_block(texts[README], render_readme_block(table, stages, core), README),
         **{CLI_REF[lang]: reorder_details(texts[CLI_REF[lang]], lang, table, stages, CLI_REF[lang])
            for lang in ("zh", "en")},
     }
@@ -232,12 +247,12 @@ def main() -> int:
     try_utf8_stdout()
 
     try:
-        table, stages = load_table()
+        table, stages, core = load_table()
     except (CommandTableError, OSError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
     if not args.check and not args.generate:
-        print(render_readme_block(table, stages), end="")
+        print(render_readme_block(table, stages, core), end="")
         return 0
 
     docs = [README, CLI_REF["zh"], CLI_REF["en"]]
@@ -246,7 +261,7 @@ def main() -> int:
             for doc in docs:
                 check_repo_artifact(doc)
         texts = {doc: doc.read_text(encoding="utf-8") for doc in docs}
-        rendered = render_all(table, stages, texts)
+        rendered = render_all(table, stages, core, texts)
     except (OSError, UnicodeDecodeError, DocShapeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

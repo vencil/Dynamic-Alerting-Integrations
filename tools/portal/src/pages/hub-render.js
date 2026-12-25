@@ -291,8 +291,8 @@
   }
 
   // Show *v*: the chosen roles' tasks, merged, and the full list folded and
-  // narrowed to the tools any of them can use; no role shows the whole list
-  // open.
+  // narrowed to the tools any of them can use; ?role=all shows the whole
+  // list open, and an arrival with no view keeps it folded.
   function applyView(v) {
     view = v;
     var chosen = v.roles.map(roleByName);
@@ -372,7 +372,10 @@
     } else {
       hint.hidden = true;
     }
-    document.getElementById('all-tools').open = chosen.length === 0;
+    // Folded until a view is asked for: the role entries are the way in, and
+    // every tool is one click away. Without roles the list is the page.
+    document.getElementById('all-tools').open = chosen.length === 0
+      && (v.source !== 'none' || hub.roles.length === 0);
   }
   // "tenants", "tenants and domain experts", "a, b and cs" (English only).
   function plural(titles) {

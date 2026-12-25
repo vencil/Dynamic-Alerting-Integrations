@@ -38,6 +38,16 @@ _HELP_TAIL = {
         "    PROMETHEUS_URL    Default Prometheus endpoint (fallback for --prometheus)\n"
         "    DA_LANG           Set CLI language (zh/en, takes precedence over LC_ALL/LANG)"),
 }
+_HELP_MORE = {
+    "zh": (
+        "看更多:\n"
+        "    da-tools <command> --help    這個命令的完整參數\n"
+        "    da-tools --help --all        全部命令與範例"),
+    "en": (
+        "More:\n"
+        "    da-tools <command> --help    Every option of one command\n"
+        "    da-tools --help --all        Every command, with examples"),
+}
 
 # A command row: four spaces, the name, the description. The description
 # column starts at 22; a name too long for it gets one space, and one of 20
@@ -56,8 +66,23 @@ def _help_row(name, text):
     return lines
 
 
+def _build_core_help_text(lang):
+    """What a bare --help prints: the core commands, audience by audience
+    (CORE_COMMANDS). Every command is behind `--help --all`."""
+    lang = "zh" if lang == "zh" else "en"
+    blocks = [_HELP_HEAD[lang]]
+    for zh, en, names in CORE_COMMANDS.values():
+        rows = [f"{zh}最常用:" if lang == "zh" else f"{en}, most used:"]
+        for name in names:
+            cmd = COMMANDS[name]
+            rows.extend(_help_row(name, cmd.zh if lang == "zh" else cmd.en))
+        blocks.append("\n".join(rows))
+    blocks.append(_HELP_MORE[lang])
+    return "\n\n".join(blocks)
+
+
 def _build_help_text(lang):
-    """The help text in *lang* ('zh' or 'en'; anything else reads as 'en'),
+    """The full help text in *lang* ('zh' or 'en'; anything else reads as 'en'),
     its command rows rendered from COMMANDS stage by stage (STAGES)."""
     lang = "zh" if lang == "zh" else "en"
     blocks = [_HELP_HEAD[lang]]
@@ -460,6 +485,21 @@ COMMANDS = {
         'Generate / rotate the federation JWT signing keypair (ADR-404 §Token)'),
 }
 
+# The commands a bare `da-tools --help` lists, per audience: (name in zh, name
+# in en, commands in the order they are met). Every other command is an
+# advanced one, listed by `--help --all`. Literal, like COMMANDS: README §4 is
+# generated from it and check_cli_coverage.py checks it. ⛔ An audience keeps 5
+# to 8 commands, so a new command is an advanced one unless it replaces one
+# here; before adding any, see whether an option of an existing command does.
+CORE_COMMANDS = {
+    'tenant': ('租戶', 'Tenant', (
+        'validate-config', 'diagnose', 'check-alert', 'explain-route',
+        'baseline', 'backtest', 'alert-quality')),
+    'platform': ('平台', 'Platform', (
+        'init', 'onboard', 'scaffold', 'validate-config', 'guard',
+        'config-diff', 'generate-routes', 'offboard')),
+}
+
 # Subcommand → script filename, as the dispatcher runs it.
 COMMAND_MAP = {name: cmd.script for name, cmd in COMMANDS.items()}
 
@@ -501,9 +541,13 @@ _USAGE_LABELS = {
 }
 
 
-def print_usage():
-    """Print help message in detected language."""
+def print_usage(show_all=False):
+    """Print the help in the detected language: the core commands, or with
+    *show_all* every command, the examples and the environment."""
     try:
+        if not show_all:
+            print(_build_core_help_text(_LANG))
+            _exit_flushed(0)
         print(_build_help_text(_LANG))
         print()
         examples_label, env_label, env_prom, env_lang = \
@@ -779,7 +823,7 @@ def main():
     sanitize_std_fds()  # before anything writes or opens: `>&-` is then a failing write
     _configure_std_utf8()
     if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
-        print_usage()
+        print_usage(show_all="--all" in sys.argv[2:])
 
     command = sys.argv[1]
     args = sys.argv[2:]
@@ -797,8 +841,8 @@ def main():
                f"Error: Unknown command '{command}'"),
             _t(f"可用命令: {commands}",
                f"Available commands: {commands}"),
-            _t("執行 'da-tools --help' 以查看用法。",
-               "Run 'da-tools --help' for usage."))
+            _t("執行 'da-tools --help --all' 以查看每個命令的用途。",
+               "Run 'da-tools --help --all' to see what each one does."))
 
     run_tool(COMMAND_MAP[command], args)
 

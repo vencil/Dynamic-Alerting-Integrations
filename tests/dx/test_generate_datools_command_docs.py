@@ -114,7 +114,9 @@ class TestReorder:
 
 class TestReadmeBlock:
     def test_map_and_tables(self):
-        block = gen.render_readme_block(TABLE, STAGES)
+        core = {"t": ("租戶", "Tenant", ("a-cmd",))}
+        block = gen.render_readme_block(TABLE, STAGES, core)
+        assert "**租戶**\n\n| 命令 | 用途 |\n|------|------|\n| [`a-cmd`]" in block
         assert "| **One** | 第一階段 | `b-cmd`、`c-cmd` |" in block
         assert "### 4.2 Two" in block
         # Multi-line help joins; a pipe is escaped so the row keeps its cells.
@@ -133,7 +135,7 @@ class TestReadmeBlock:
 
 class TestRealTable:
     def test_every_command_is_in_exactly_one_stage_and_every_stage_is_used(self):
-        table, stages = gen.load_table()
+        table, stages, _core = gen.load_table()
         grouped = gen.commands_by_stage(table, stages)
         flat = [c for cmds in grouped.values() for c in cmds]
         assert sorted(flat) == sorted(table)
@@ -142,7 +144,7 @@ class TestRealTable:
     def test_stage_headings_do_not_collide_with_command_anchors(self):
         """`### Validate` would slug to #validate, the `validate` command's
         anchor; the gist in the heading keeps them apart."""
-        table, stages = gen.load_table()
+        table, stages, _core = gen.load_table()
         for name, zh, en in stages.values():
             for gist in (zh, en):
                 assert gen.stage_heading(name, gist).lower() not in {

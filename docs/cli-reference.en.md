@@ -38,7 +38,7 @@ This reference covers tools for several roles — **you don't need to read it en
 
 1. [Quick Start](#quick-start)
 2. [Global Options](#global-options)
-3. [Command Reference](#command-reference) (grouped by customer-journey stage, in `da-tools --help` order)
+3. [Command Reference](#command-reference) (grouped by customer-journey stage, in `da-tools --help --all` order)
 4. [Environment Variables](#environment-variables)
 5. [Docker Quick Reference](#docker-quick-reference)
 
