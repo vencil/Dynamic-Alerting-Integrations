@@ -142,7 +142,8 @@ repos:
       # Helm template security: `helm template <chart> | kube-linter` (Mode B)
       # + source scan for ALLOW_EMPTY/INSECURE (Mode A) + capabilities.add
       # rule. Severity->action with a CENTRALIZED exemption registry (in
-      # check_iac_helm.py; mirrored to docs/internal/iac-lint-baseline.md).
+      # check_iac_helm.py, the only list; policy in
+      # docs/internal/iac-lint-baseline.md).
       # MANUAL stage on purpose: rendering every chart via helm+kube-linter is
       # ~1-2 min — too slow for every commit. The hard gate is the dedicated
       # CI job "Container SAST L2 (Helm)" in ci.yml; run locally on demand:
@@ -239,7 +240,7 @@ repos:
       # Raw k8s manifest security: `kube-linter lint k8s/` (no helm render —
       # the files are concrete objects). Reuses L2's kube-linter engine +
       # severity classification; applies the SAME centralized exemption model
-      # (its own (path, check) registry in check_k8s_manifests.py, mirrored to
+      # (its own (path, check) registry in check_k8s_manifests.py; policy in
       # docs/internal/iac-lint-baseline.md). The ticket scoped this as a stub
       # ("0 raw manifests") but k8s/ holds real ones, so it's a real layer.
       # MANUAL stage like L2 (needs the engine; ~3-5s). Hard gate is the CI
@@ -273,7 +274,7 @@ repos:
         files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|mkdocs\.yml|scripts/tools/_lib_versions\.py)$
 
       - id: devrules-size-check
-        name: "Guard: dev-rules.md line-count cap (500)"
+        name: "Guard: dev-rules.md size cap"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_devrules_size.py
         language: python
         pass_filenames: false
@@ -786,14 +787,6 @@ repos:
         # a VERSION bump, not by an edit to the doc that carries the caveat.
         files: ^(README.*\.md|docs/.*\.md|components/.*\.md|components/da-tools/app/VERSION)$
 
-      - id: commit-scope-doc-drift
-        name: Commit scope drift (commit-convention.md vs .commitlintrc.yaml)
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_commit_scope_doc.py --ci
-        language: python
-        pass_filenames: false
-        files: ^(\.commitlintrc\.yaml|docs/internal/commit-convention\.md)$
-        additional_dependencies: ['pyyaml==6.0.3']
-
       - id: tool-consistency-check
         name: Tool registry ↔ JSX ↔ flows.json ↔ Markdown links
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/lint_tool_consistency.py
@@ -906,7 +899,7 @@ repos:
         files: ^(scripts/.*|components/.*|make/.*|\.github/.*|\.gitlab.*|\.devcontainer/.*|\.claude/settings\.json|\.claude/hooks/.*|\.pre-commit-config\.yaml|Makefile|lint-exemptions\.toml)$
 
       # #444 follow-up meta-lint: stop reinventing ESLint/stylelint. Wired here
-      # (#717) — lint-policy.md §自動強制 claimed it was auto-enforced but it had
+      # (#717) — lint-policy.md claimed it was auto-enforced but it had
       # no runner, making it itself a dead lint. Fires on any lint/*.py change.
       - id: lint-toolchain-fit
         name: Lint toolchain fit (no reinvented JS/JSX/CSS linters)
@@ -1216,9 +1209,7 @@ repos:
         # docker/k8s/network=60s/120s, dispatch=600s); test fixtures use
         # per-line `# subprocess-timeout: ignore` markers because they
         # subprocess local git ops on bounded fixtures.
-        # See S#74 (testing-playbook.md v2.8.0 Lessons §4) + PR #164
-        # / PR #165 / PR #166 / S#84 for the underlying Popen deadlock
-        # motivation and cleanup arc.
+        # Why: PR #164 (a Popen pipe deadlock that hung without a timeout).
 
       - id: open-encoding-audit
         name: text I/O hygiene — encoding= (open/subprocess, #1374 ledger) + newline= on text writes (#1366), FATAL
@@ -2410,7 +2401,7 @@ repos:
         # exceptions (illustrative comments only).
 
       - id: skip-a11y-justification-check
-        name: "Require TD-ticket justification for `skipA11y: true` (testing-playbook §LL v2.8.0 §5, TRK-239)"
+        name: "Require TD-ticket justification for `skipA11y: true` (TRK-239)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_skip_a11y_justification.py --ci
         language: python
         pass_filenames: false
@@ -2423,7 +2414,7 @@ repos:
         # pattern in prose).
 
       - id: playwright-rtl-drift-check
-        name: Detect React Testing Library API names in Playwright specs (S#96; mechanical safety net for testing-playbook §LL §10)
+        name: Detect React Testing Library API names in Playwright specs
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_playwright_rtl_drift.py --ci
         language: python
         pass_filenames: false

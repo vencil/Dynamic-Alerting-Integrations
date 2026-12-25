@@ -2771,7 +2771,7 @@ CHECKS: "tuple[Check, ...]" = (
                    if i.args.rule_packs is not None else None),
         "Validate rule pack YAML syntax and ensure referenced profiles exist. "
         "Run: da-tools rule-pack-split --check to verify.",
-        "docs/internal/test-coverage-matrix.md",
+        "docs/custom-rule-governance.md",
     ),
     # Tenant `_profile` references (v1.12.0).
     Check(

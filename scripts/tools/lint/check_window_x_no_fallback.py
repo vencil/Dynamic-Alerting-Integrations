@@ -247,7 +247,7 @@ def main() -> int:
     print("Allowed: `const t = window.__t || ((zh, en) => en);` — fallback form is fine.")
     print("Per-line escape (rare, illustrative-only): place `<!-- window-x-no-fallback: ignore -->` within 3 lines above.")
     print()
-    print("Background: see dev-rules.md §S6 + testing-playbook.md (TRK-233/034 LL).")
+    print("Background: see docs/internal/dev-rules.md §S6 and docs/internal/jsx-multi-file-pattern.md.")
 
     if args.ci:
         return EXIT_VIOLATION

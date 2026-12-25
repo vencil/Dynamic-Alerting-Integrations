@@ -959,7 +959,7 @@ def test_all_three_entry_points_run_the_one_script() -> None:
     """⛔ The "single source of truth" claim must be checkable, not prose.
 
     The script's header names three entry points. Before #1428 the same claim
-    was made in `frontend-quality-backlog.md` about a Makefile target that
+    was made in a doc (since removed) about a Makefile target that
     nothing invoked — wrong, and it stayed wrong because no test read it.
     """
     assert _SCRIPT.is_file(), f"{_SCRIPT_REL} is missing"

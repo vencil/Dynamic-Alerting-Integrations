@@ -23,7 +23,7 @@
  * matcher so a regression to a different state produces a self-explanatory
  * CI error listing every visible testid.
  *
- * Spec follows §LL §11 cold-start contract: each test() block establishes
+ * Cold-start contract (testing-playbook §Playwright E2E 測試): each test() block establishes
  * its input via mockTenantApi (fixtures/tenant-api.ts) BEFORE asserting state.
  */
 import { test, expect } from './fixtures/portal-test';
@@ -247,8 +247,7 @@ test.describe('Saved Views (Smart Views) @critical', () => {
 
   // TRK-220 (#225): scan the populated saved-views panel for WCAG 2.1
   // AA violations. Uses the views-list state (richest UI for this spec).
-  // If new violations surface, register them in
-  // `docs/internal/frontend-quality-backlog.md` rather than relaxing this
+  // If new violations surface, fix them at source rather than relaxing this
   // assertion silently.
   test('passes WCAG 2.1 AA accessibility checks (saved views panel populated)', async ({ page }) => {
     await mockTenantApi(page, { ...BACKEND, views: VIEWS_FIXTURE });

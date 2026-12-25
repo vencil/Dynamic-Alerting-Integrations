@@ -10,7 +10,7 @@ name: Landed commit message
 # the PR had passed (13 crossed the header limit only through the ` (#N)`
 # GitHub appends), and #4333 landed without the Self-Review-Pass-2 trailer
 # that 13 of its 17 commits carried. Commit titles on main also feed the
-# changelog tooling (github-release-playbook #32).
+# changelog tooling.
 #
 # It detects; it does not prevent. The one merge path that composes and
 # checks the message before merging is `make squash-merge PR=<n>`

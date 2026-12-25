@@ -2,7 +2,7 @@ name: Bench E2E Record (manual dispatch + monthly)
 
 # B-1 Phase 2 e2e alert fire-through harness — manual-dispatch + monthly.
 #
-# Per design §8.1: cold start (compose up + healthcheck + COUNT runs ×
+# Cold start (compose up + healthcheck + COUNT runs ×
 # 2 phases + teardown) is ~5-8 min wall-clock. Running on every PR is
 # inappropriate; this workflow is invoked from the GitHub UI / CLI by
 # maintainer when fresh baseline is needed, plus a monthly schedule.
@@ -64,7 +64,7 @@ on:
         type: string
         default: '30'
       fixture_tenant_count:
-        description: 'Tenant count for synthetic fixture generation (ignored for customer-anon). Per design §9.3: 1000 + 5000 each in 30-run runs as separate workflow invocations.'
+        description: 'Tenant count for synthetic fixture generation (ignored for customer-anon). The recorded baselines are 1000 and 5000, 30 runs each, one invocation per size.'
         type: choice
         options:
           - '1000'

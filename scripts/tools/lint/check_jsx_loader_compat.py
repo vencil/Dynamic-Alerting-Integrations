@@ -74,7 +74,6 @@ Auto-stage FATAL on any finding. Codebase audit at scaffold time
 Cross-refs
 ----------
 - S#92 PR #182 amend commit `6e16a65` — root cause + reproduce
-- testing-playbook §v2.8.0 LL §9 — legacy constraints + post-TD-030z 現況
 - ``tools/portal/build.mjs`` — bundling of react and lucide-react from
   tools/portal's lockfile (the thing that pins the bare-import allowlist today)
 - ``docs/internal/jsx-multi-file-pattern.md`` — multi-file split pattern

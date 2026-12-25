@@ -1,4 +1,4 @@
-# Alertmanager config for e2e-bench (per design §4.4).
+# Alertmanager config for e2e-bench.
 #
 # group_wait: 0s — disable batching latency from the C→D path so we
 #                  measure the actual dispatch time, not the artificial

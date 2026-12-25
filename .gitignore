@@ -95,7 +95,7 @@ docs/internal/design-reviews/
 .validation-baseline.json
 .validation-profile.csv
 
-# --- Session helper / temp files (Windows MCP Playbook §修復層 C / D) ---
+# --- Session helper / temp files (Windows MCP Playbook §修復層 C) ---
 # Policy (v2.8.0): scratch files are NOT hidden via .gitignore — they're
 # either adopted (moved to scripts/ops/) or deleted. Rationale: hiding
 # scratch via gitignore makes the cleanup step invisible and invites

@@ -48,17 +48,13 @@ FLOOR = 0.05          # the nightly's lowest noise floor today
 ROUNDS = range(1, 7)
 
 
-def load(where: pathlib.Path | None = None):
-    """Read the dataset. `where` exists so selftest.py can point the SAME
-    estimator code at synthetic data with a known planted effect — a validation
-    that is worthless if it re-implements the thing it is validating."""
-    d = where or HERE
+def load():
     meta = {}
-    with (d / "shard_meta.csv").open(encoding="utf-8") as fh:
+    with (HERE / "shard_meta.csv").open(encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             meta[int(r["shard"])] = r
     obs: dict[tuple[int, int, str, str], float] = {}
-    with (d / "measurements.csv").open(encoding="utf-8") as fh:
+    with (HERE / "measurements.csv").open(encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             obs[(int(r["shard"]), int(r["round"]), r["side"], r["bench"])] = \
                 float(r["ns_per_op_median"])

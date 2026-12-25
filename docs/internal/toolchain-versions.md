@@ -3,111 +3,149 @@ title: "工具鏈版本對照 — 本地 / CI 同版的 SSOT 與守衛"
 tags: [internal, ci, dx, toolchain]
 audience: [contributors, maintainers, ai-agent]
 version: v2.9.0
+verified-at-version: v2.9.0
 lang: zh
 ---
 
 # 工具鏈版本對照（本地 ↔ CI）
 
-> 目的：本地（dev container、`make`、pre-commit）與 GitHub Actions 跑**同一套工具版本**，查案時「本地綠、CI 紅」不會是版本差造成的。[#1337](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1337)。
->
-> ⛔ 本頁**刻意不寫版本號**——版本號只存在於下表「SSOT」欄那個檔案裡，寫在這裡就是第二份、必然先腐爛。要看現值，打開 SSOT 那一格；要知道升版時要一起改哪裡，看「消費端」與「守衛」兩欄。守衛會在任何一處沒跟上時轉紅。
+本地（dev container、`make`、pre-commit）與 GitHub Actions 跑同一套工具版本，才不會因為版本不同出現「本地綠、CI 紅」。升版前來這裡查：版號寫在哪、還要改哪裡、誰會擋。
+
+本頁不寫版本號，要看現值就打開「版號在哪」那一格的檔案。
+
+| 我要做什麼 | 看哪節 |
+|---|---|
+| 不知道某個升級歸 Renovate 還是歸人 | [誰負責升](#誰負責升) |
+| 處理 Renovate 開出來就紅的 PR | [Renovate PR 要人補的步驟](#renovate-pr-要人補的步驟) |
+| 升 helm、trivy、promtool 這類 CLI 工具 | [`toolchain/`](#toolchain一個工具一個-pin-檔) |
+| 升 Node、Python、Go、kubectl、ESLint、mermaid… | [其他工具對照表](#其他工具對照表) |
+| 想知道哪些版本刻意不一致 | [已知未統一](#已知未統一) |
 
 ## 升版的通則
 
-1. 改 SSOT，再改同一列的每一個消費端——**同一個 PR**。
-2. 有 checksum 的一起換（上游的 `sha256sums.txt` / `checksums.txt`；下載覆核一次再寫進去）。
-3. 跑該列的守衛；守衛沒寫到的列，按「消費端」欄逐一 grep 確認。
-4. 跨 major 的升級另開 PR，並在 PR 內附上游 release notes 的破壞性變更評估。
+1. 改「版號在哪」那個檔，並在**同一個 PR** 改完「還要改哪裡」。
+2. 有 checksum 的一起換，用上游公布的值覆核。
+3. 跑該列的守衛。
+4. 跨 major 另開 PR，附上上游 release notes 的破壞性變更評估。
 
-## 誰負責升：Renovate 還是手動
+## 誰負責升
 
-Renovate（repo 根目錄 `renovate.json`，由 `.github/workflows/renovate.yaml` 每週跑一次）只開 `custom.regex`、內建 manager `github-actions`、`dockerfile`、`devcontainer`、`pyenv`（[#1354](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1354)），以及只對 `components/**` 的 Go 模組開的 `gomod`（[#5010](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5010)）。每個 manager 各自一支 grouped PR；major 一律要在 Dependency Dashboard 打勾才開。
+Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫在它自己的 `description`）。major 一律要在 Dependency Dashboard 打勾才開 PR。
 
-**Go 模組（`gomod`，#5010）**：threshold-exporter、tenant-api 兩個 `go.mod` 的**直接** require 合成一支 `Go modules` PR，**每月由落在 1–14 號的 Renovate run 開**（排程 `* * 1-14 * *`。⛔ 不指定星期：Renovate 在 run 處理各分支時才判斷排程，而 `renovate.yaml` 的排程 run 常比 cron 晚 9–20 小時，曾從週一滑到週二，指定星期那週就不開，`test_every_schedule_is_listed_and_names_no_weekday` 以封閉清單擋住。`renovate.yaml` 每週跑一次，1–14 號內有兩次，延遲把一次推過 14 號時仍有一次。要兩次，是因為 Renovate 先查分支上限 `prConcurrentLimit` 再查排程，第一次額滿開不了，第二次補上，否則要等一個月），套件發布滿 3 天才提，`prPriority` 低於映像 PR。⚠️ 這支 PR 可能**開出來就紅**：exporter 的 `prometheus/common` 另有 `tests/shared/am_duration_matrix.json` 的 `source` 與 schema 的 `$comment` 手寫同一個版號，`VictoriaMetrics/metricsql` 要重新稽核 `vm_only_functions.yaml` 並改它的 `metricsql_version`；步驟寫在 PR 內文（`prBodyNotes`）。major 經 Dashboard 打勾後會連 import path 一起改（`gomodUpdateImportPaths`）。⛔ 不歸它的：`go` 指令（Go SSOT，`test_go_toolchain_parity.py` 綁住各 builder）、indirect require、**da-read 的全部 require**（`prometheus/alertmanager` 與 `prometheus/prometheus` 仍由 `custom.regex` 跟映像同一支 PR 升，#3206；其餘是這兩個模組帶進來的 loader 依賴，單獨升會讓 da-read 用與部署版不同的 loader 解碼，而 Go 的 MVS 之後不會再降回來）、以本地 `replace` 滿足的模組（vendored `gopkg.in/yaml.v3`、本 repo 的 threshold-exporter）、`scripts/**` 與 `tests/**` 的 Go 模組。exporter 的 `prometheus/prometheus` 沿用 #3206 的 versioning（否則 `v2.55.1+incompatible` 會被當成較新）。`gomodTidyAll`：exporter 的模組變動時，經 `replace` 依賴它的 tenant-api 也一起 tidy。範圍與每條排除都由 `tests/ops/test_renovate_config.py` 的 `test_gomod_*` 從樹上的 `go.mod` 推導斷言。
+**判斷原則**：一個版號的所有出現處都由同一個 Renovate manager 改得到，就交給 Renovate；只改得到一半，守衛必紅，就在 `renovate.json` 關掉，改由人升。`tests/ops/test_renovate_config.py` 逐項檢查下表。
 
-**git-only chart 跟著升版號**（[#3849](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3849)）：Renovate 在沒有發布線推送的 chart（git-only）底下改到任何檔案時（`values.yaml` 的映像 pin，或 chart 內附的 Dockerfile `FROM`），同一支 PR 會把那個 chart 的 `Chart.yaml` `version` 升一個 patch（`renovate.json` 每個 chart 一條 `bumpVersions` 規則，只以路徑限定、不限 manager），否則 chart-version-bump（#1269）會擋下那支 PR。⚠️ 兩支 PR 從同一個 base 升同一個 chart 會升到同一個版號：規則設了 `rebaseWhen: behind-base-branch`，下一輪 Renovate 會 rebase 再升一次；在那之前先合第二支（它的 CI 是 main 動之前跑的），main 上的 chart-version-bump 會在合併後轉紅。`bumpVersions` 在 Renovate 是 experimental，行為若變，同一個守衛會把 Renovate PR 擋紅。規則逐一列出、不用 `{{packageFileDir}}`：後者在 grouped PR 裡會漏掉 chart。哪些 chart 該有規則不在這裡列：`tests/ops/test_renovate_config.py` 以「`helm/*/Chart.yaml` 減去發布線推送的 chart」推導，多一條少一條都紅。Renovate 只升 `version`，不寫 `Chart.yaml` 的版本歷程註解。
-
-**判準**：一個 pin 的「另一側」若也是同一個 Renovate manager 會改到的 dep，交給 Renovate（同一支 grouped PR 一起動，守衛保持綠）；另一側**不是** Renovate dep，Renovate 只會升一半、守衛必紅，就在 `renovate.json` 明確 `enabled: false`，改由人按本頁對照表升。`tests/ops/test_renovate_config.py` 以案例逐一斷言下列歸屬。
-
-| 交給 Renovate | 刻意保留手動（`renovate.json` 內 disabled） | 為什麼手動 |
+| 交給 Renovate | 人手動升 | 為什麼手動 |
 |---|---|---|
-| 每個 `uses:` 的 action 版本（同一 action 全部出現處同一支 PR） | `runs-on:`（github-runner）與 devcontainer base `image` | 兩者互綁（本表 Runner OS 列），分屬不同 manager、無法同 PR |
-| | action `with:` 裡的工具版本（`node-version`、`go-version`、setup-helm `version`、trivy-action `version`、cosign `cosign-release`…；Python 不在此列，setup-python 一律讀 `python-version-file`） | 另一側是 devcontainer feature、Makefile、`install-*.sh` 或 lint wrapper 的 digest pin，都不是 Renovate dep |
-| Dockerfile 的 `FROM` base image（`alpine`、`nginx` 等）；Python 直譯器（`.python-version`［pyenv manager］、Dockerfile 的 `FROM python:`、devcontainer python feature 三者同一支 `Python interpreter` PR，minor 需 Dashboard 打勾；`tests/**` 與 `**/examples/**` 下的 python 映像不在 Renovate 範圍，那支 PR 會被守衛擋紅到手動補齊為止） | `golang:*` builder | Go 的 SSOT 是 `go.mod`（本表 Go 列）；`test_go_toolchain_parity.py` 綁住 |
-| | da-tools Dockerfile 的 `COPY --from=prom/alertmanager` | 已由 `custom.regex` 與部署的 Alertmanager 同 PR 升（#2294），不能有第二個 owner |
-| forge-e2e 的 GitLab CE（`scripts/ops/forge_e2e_run.sh` 的 `GITLAB_CE_IMAGE` 預設值，tag＋digest；`custom.regex`，自己一支 group，major → Dashboard；[#2442](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2442)） | | |
-| devcontainer feature 參照本身（`features/<name>:<major>`，皆為 major → Dashboard） | node / go feature 的 `version` | 與 CI `setup-*` 或 `go.mod` 互綁 |
-| — | `sigstore/cosign-installer`、`anchore/sbom-action` | 仍會出現在 Dashboard，但每次都要打勾才開 PR（release.yaml：「bump deliberately」） |
-| — | `tests/**`、`test/**` 下的一切（`ignorePaths`） | bench Dockerfile 與 federation-e2e compose 由各自的綁定測試守，不交給 Renovate |
+| 每個 `uses:` 的 action 版本 | `runs-on:` 與 devcontainer base `image` | 兩者要同值，但分屬不同 manager |
+| — | action `with:` 裡的工具版本 | 另一側是 devcontainer feature 或 pin 檔 |
+| Dockerfile 的 `FROM` base image | `golang:*` builder | 跟著 `go.mod` 走 |
+| Python 直譯器（`.python-version`、Dockerfile、devcontainer 同一支 PR；minor 也要打勾） | `tests/**` 與 `**/examples/**` 的 python 映像 | 不在 Renovate 範圍，那支 PR 會紅到手動補齊 |
+| 部署的 Alertmanager 映像，連同 da-tools Dockerfile 的 `COPY --from=prom/alertmanager` | — | 由 `custom.regex` 一起升，`dockerfile` manager 不得再管 |
+| forge-e2e 的 GitLab CE（`forge_e2e_run.sh` 的 `GITLAB_CE_IMAGE`） | — | |
+| devcontainer feature 參照本身 | node、go feature 的 `version` | 與 `.nvmrc`、`go.mod` 同值 |
+| `components/**` 的 Go 模組直接依賴 | 見下方「不歸它的 Go 依賴」 | |
+| `toolchain/*.env` 裡有 `# renovate:` 註解的 | 沒有那行註解的 | 見 [`toolchain/`](#toolchain一個工具一個-pin-檔) |
+| — | `sigstore/cosign-installer`、`anchore/sbom-action` | 簽章鏈；會列在 Dashboard，每次都要打勾 |
+| — | `tests/**`、`test/**` 其餘內容，npm 套件 | 不在 Renovate 範圍 |
 
-⚠️ **`dockerfile`、`devcontainer`、`pyenv` 不做 digest pin**：全域 `pinDigests: true` 是給 #902 映像用的，對它們以 packageRule 關掉——否則第一次執行就會開一支替每個 `FROM` 與 devcontainer feature 加 `@sha256` 的 pin PR。要不要 pin 是另一個決定，不是開 manager 的副作用。
+**不歸它的 Go 依賴**：
 
-⛔ **每個 action 一律 pin 到 commit SHA，`actions/*`、`github/*` 也一樣**（owner 拍板：第三方 D4-A；第一方 [#4327](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4327)，2026-12-06）。寫成 `owner/repo@<40 位 SHA> # vX.Y.Z`，`renovate.json` 對整個 github-actions manager 打開 `pinDigests`，由 Renovate 同時更新 SHA 與版本註解。理由：tag 可以被上游改指（tj-actions/changed-files，2025），而 workflow 跑在拿得到 `packages: write`／`id-token: write`（`release.yaml`）、Renovate App 私鑰或 Docker Hub 帳密的 job 裡。機械守衛有兩道：zizmor 的 `unpinned-uses`（預設政策＝全部 hash-pin；`tests/shared/test_zizmor_pin.py` 不准關掉它），以及 `tests/ops/test_renovate_config.py` 的 `test_every_action_is_sha_pinned_and_renovate_keeps_it_so`（每處 `uses:` 都是 SHA＋三段式版號註解，且 Renovate 會維持釘版）。新增 action 時直接寫成 SHA＋註解，沒有清單要加。
+- `go` 指令、indirect require、`scripts/**` 與 `tests/**` 的模組
+- 以本地 `replace` 滿足的模組（vendored `gopkg.in/yaml.v3`、本 repo 的 threshold-exporter）
+- **da-read 的全部 require**：`prometheus/prometheus` 與 `prometheus/alertmanager` 跟著部署映像的 PR 升。單獨升其他依賴，會讓 da-read 用與部署版不同的 loader 解碼，而且之後不會自動降回來。
 
-## `toolchain/`：一個工具一個 pin 檔（[#5052](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5052)）
+**Action 一律釘 commit SHA**，`actions/*`、`github/*` 也一樣：寫成 `owner/repo@<40 位 SHA> # vX.Y.Z`，之後由 Renovate 同時更新兩者。tag 可以被上游改指到別的內容，而 workflow 拿得到寫入權限與金鑰。由 zizmor 的 `unpinned-uses` 與 `test_every_action_is_sha_pinned_and_renovate_keeps_it_so` 擋。
 
-下表 SSOT 欄是 `toolchain/<tool>.env` 的工具，版號與 checksum **只寫在那個檔**，消費端都在執行時讀它，沒有副本可以對帳：
+`dockerfile`、`devcontainer`、`pyenv` 三個 manager **不做** digest pin，要不要做是另一個決定。
 
-- **格式**：`KEY=VALUE` 與 `#` 註解，值不加引號、不含空白；值裡只能用同檔上方已設的 `${KEY}`。同一份 bytes 給 bash `source`、make `include`、Python（`scripts/tools/_lib_toolchain.py`）讀，三者讀到的值相同。鍵一律以工具名大寫（`-` 換成 `_`）開頭：`<P>_VERSION`、`<P>_SHA256`（`<P>_URL` 那個 release asset 的 sha256）、`<P>_URL`、選用的 `<P>_MEMBER`（tarball 內的 binary 路徑，沒有就是 asset 本身）、選用的 `<P>_DIGEST`（lint wrapper 的 Docker fallback 映像 digest）、選用的 `<P>_VERSION_ARG`（印版號的參數，預設 `--version`；kube-linter 這類只認子指令的寫 `version`）。
-- **安裝**：CI 一律用 `.github/actions/install-tool`（`with: tool: <tool>`，`best-effort: "true"` 給有 Docker fallback 的工具：只放過下載、解壓或安裝失敗；checksum 不符是 pin 過期，照樣讓 job 失敗）；它以 `hashFiles('toolchain/<tool>.env')` 當下載快取的 key，呼叫 `scripts/ops/install_tool.sh`（下載 → `_verify_download.sh` 驗 sha256 → 裝進 `/usr/local/bin` → 執行 binary 印版號，與 `<P>_VERSION` 不符就刪掉 binary、rc 3；只支援 Linux x86_64，其他平台 rc 1），並把版號放在 `version` output 給需要 `with: version:` 的 action。本地同一支腳本：`bash scripts/ops/install_tool.sh <tool> [<目錄>]`；dev container 的 `postCreateCommand` 經 `.devcontainer/install-tools.sh <tool>…` 呼叫它（非 Linux x86_64 的 host 只警告、不裝）。
-- **升版**：有 `# renovate: datasource=docker depName=…`（或 `datasource=github-releases depName=<owner>/<repo> extractVersion=^v(?<version>.+)$`，以 GitHub release 為準的 crane、golangci-lint、helm）那行的檔由 Renovate 的 `Toolchain binaries` PR 升 `_VERSION`（與緊接其下的 `_DIGEST`）；它寫不到 `_SHA256` 與 `_lib_toolchain.MIRRORS` 列的副本，在 PR 分支上跑 `make toolchain-fixup` 補上，再對照上游公布的 checksum。major 一律要在 Dependency Dashboard 打勾。沒有那行的（kustomize、OPA、kind、kind node image、Prometheus 下限、promtool、Vector、VictoriaMetrics）手動升或另有負責人（promtool 跟部署的 Prometheus、Vector 跟部署的映像，見下表），改完同樣可跑 `make toolchain-fixup TOOLS=<tool>` 重算 checksum；VictoriaMetrics 有兩個 tarball 與一個映像 digest，這支不會算，照該檔檔頭手動改。
-- **守衛**：`tests/shared/test_toolchain_single_source.py`——repo 裡 `toolchain/` 以外的檔不得帶任何 pin 的 sha256／digest，非測試檔不得把 pin 鍵設成字面值；`MIRRORS` 的副本須等於 pin；每個 `vibe-dl-*` 快取 key 都由 `hashFiles('toolchain/…')` 推導。
+## Renovate PR 要人補的步驟
 
-## 對照表
+| PR | 要做的事 |
+|---|---|
+| `Go modules`（每月 1–14 號之間開） | 可能一開出來就紅。`prometheus/common` 要同步 `tests/shared/am_duration_matrix.json` 的 `source` 與 schema 的 `$comment`；`VictoriaMetrics/metricsql` 要重新稽核 `vm_only_functions.yaml` 並改 `metricsql_version`。步驟寫在 PR 內文 |
+| `third-party container images`、`Prometheus` | 在 PR 分支跑 `make renovate-fixup`。剩下的紅燈是上游 API 變更，要人修 |
+| `Toolchain binaries` | 在 PR 分支跑 `make toolchain-fixup`，再對照上游公布的 checksum |
+| 改到沒有發布線的 chart | Renovate 會順便把該 chart 的 `version` 升一個 patch。⚠️ 兩支 PR 從同一個 base 升同一個 chart 會得到相同版號：先合一支，另一支等 Renovate rebase 後再合，否則 main 上的 chart-version-bump 會紅 |
 
-| 工具 | SSOT | 消費端（升版時一起改） | 守衛 |
+## `toolchain/`：一個工具一個 pin 檔
+
+`toolchain/<tool>.env` 是該工具版號與 checksum 的唯一來源，消費端執行時讀它。誰在用、有什麼限制，寫在各檔檔頭。
+
+**格式**：`KEY=VALUE` 加 `#` 註解。值不加引號、不含空白，只能引用同檔上方已設的 `${KEY}`；bash、make、Python（`scripts/tools/_lib_toolchain.py`）讀同一份。鍵以大寫工具名開頭（`-` 換成 `_`）：
+
+| 鍵 | 內容 |
+|---|---|
+| `<P>_VERSION`、`<P>_URL`、`<P>_SHA256` | 版號、下載位址、該檔的 sha256 |
+| `<P>_MEMBER`（選用） | tarball 內的 binary 路徑；沒有就是下載檔本身 |
+| `<P>_DIGEST`（選用） | lint wrapper 的 Docker fallback 映像 digest |
+| `<P>_VERSION_ARG`（選用） | 印版號的參數，預設 `--version` |
+
+**安裝**：
+
+- CI 用 `.github/actions/install-tool`（`with: tool: <tool>`）。有 Docker fallback 的工具可加 `best-effort: "true"`：只放過下載、解壓、安裝失敗，checksum 不符照樣失敗。
+- 本地用 `bash scripts/ops/install_tool.sh <tool> [<目錄>]`（只支援 Linux x86_64）。dev container 建立時會自動裝。
+
+**升版**：
+
+- 有 `# renovate:` 註解的，由 `Toolchain binaries` PR 升版號與 digest；它改不到 `_SHA256` 與 `MIRRORS` 副本，用 `make toolchain-fixup` 補。
+- 其他的手動改 `_VERSION`，再跑 `make toolchain-fixup TOOLS=<tool>` 重算 checksum。
+
+手動升、或有特別限制的：
+
+| 工具 | 限制 |
+|---|---|
+| promtool | 跟著部署的 Prometheus（`k8s/03-monitoring/deployment-prometheus.yaml`），由 `make renovate-fixup` 改，不要單獨升。只保證與平台的參考部署同語意，不涵蓋客戶自帶的 Prometheus |
+| vector | 跟著 `helm/vector` 的映像 tag 改版號，再跑 `make toolchain-fixup TOOLS=vector` |
+| kustomize | 要等於 da-tools init 交付的 kubectl 內嵌的版本（`tests/ops/test_generated_kustomize_build.py`） |
+| kind、kind-node-image | 一起升：kind 版本決定能選哪些 node image。每個 `kind create cluster` 都要帶 `--image "${KIND_NODE_IMAGE}"` |
+| victoriametrics | 有兩個 tarball 與一個映像 digest，`toolchain-fixup` 不會算，照檔頭手動改 |
+| opa | 手動改版號，再跑 `make toolchain-fixup TOOLS=opa` |
+| prometheus-floor（`toolchain/prometheus-floor.env`） | 不是我們出貨的版本，是客戶自帶 Prometheus 時能載入 rule pack 的最舊版本。改它要同步 `byo-prometheus-integration` 與 `federation-integration` 中英版的「Prometheus ≥ X.Y」 |
+
+**守衛**：`tests/shared/test_toolchain_single_source.py` 不准 `toolchain/` 以外的檔寫 pin 的 checksum 或字面版號，並比對 `_lib_toolchain.MIRRORS` 列的副本（devcontainer feature 選項、actionlint 的 pre-commit `rev` 這類讀不了檔的地方）。
+
+## 其他工具對照表
+
+| 工具 | 版號在哪 | 還要改哪裡 | 守衛 |
 |---|---|---|---|
-| Runner OS | 各 workflow job 的 `runs-on`（全部同值） | `.devcontainer/devcontainer.json` 的 base `image` tag | `tests/shared/test_toolchain_pin_parity.py`（runner） |
-| Node.js | 根目錄 `.nvmrc`（只寫 major；#5021 PR-4） | 每個 `actions/setup-node` 一律 `node-version-file: .nvmrc`、不寫字面 `node-version`（ci.yml portal、smoke 與 lint、playwright.yml、visual-baseline.yaml、mkdocs-deploy.yaml、docs-ci.yaml）；`.devcontainer/devcontainer.json` node feature `version`（須等於 `.nvmrc`）；`.claude/hooks/session-start.sh` 的 `NODE_VERSION`（確切版號＋`NODE_SHA256`，只為驗證下載；major 須等於 `.nvmrc`，解壓到 `/opt/node-v<ver>`，node／npm／npx 連到排在基底映像 `/opt/node22/bin` 之前的 `$HOME/.local/bin`，#3611）；`components/da-portal/Dockerfile` 的 `FROM node:<major>-alpine…@sha256:…`（`portal-build` stage，#3738；digest 由 Renovate 刷新，major 不歸 Renovate）；Makefile `test-e2e` 說明 | `test_toolchain_pin_parity.py`（`test_node_version_is_one_value_and_every_consumer_reads_nvmrc`；Dockerfile 那處是 `test_every_node_image_is_the_nvmrc_major`、session-start 是 `test_session_start_node_major_is_the_nvmrc_major`） |
-| Python | `.python-version`（精確到 patch，例如 `3.14.10`） | 每個 `actions/setup-python` 以 `python-version-file: .python-version` 直接讀它，不得另寫 `python-version`；需要字面值的消費端必須同值：devcontainer python feature `version`、每個 Dockerfile 的 `FROM python:<版本>-…`、YAML 裡的 `image: python:<版本>-…`（compose 測試替身、文件範例）。CI job／artifact／cache 名稱**不帶版本**（required check 是 `Python Tests`）。`requirements/ci-constraints.txt` 的版本是對這個 Python 解的。⚠️ 例外是 distroless 映像（目前只有 chargeback-aggregator 的 `gcr.io/distroless/python3-debian13`）：它沒有 `python:<版本>` tag，Python 由 Debian 版本決定（debian13 → 3.13），**不跟** `.python-version`；在守衛的 `DISTROLESS_PYTHON_FLOORS` 明列版本，跑在裡面的程式碼要維持該版相容，該 chart 的 `appVersion` 也等於它 | `test_toolchain_pin_parity.py`（python：setup-python 讀檔、devcontainer、映像 tag；distroless 映像須在 `DISTROLESS_PYTHON_FLOORS` 登記且不高於 `.python-version`） |
-| Go | 各 module 的 `go.mod` | Dockerfile builder、devcontainer go feature、CI `setup-go`（`go-version-file`）皆從它對齊；pre-commit `go-fmt` hook 用 PATH 上的 `gofmt`，不另釘版：在 devcontainer 內即 go feature 那一版；在主機上是主機裝的任意版本（PATH 上沒有 `gofmt` 時改用 `go env GOROOT` 底下那支），不保證與 go.mod 同版 | `tests/ops/test_go_toolchain_parity.py`（go.mod ↔ Dockerfile builder、devcontainer go feature、setup-go；`gofmt` 不在範圍內） |
-| golangci-lint | `toolchain/golangci-lint.env`（版號＋tarball checksum；Renovate `Toolchain binaries`，#5052） | validate.yaml lint job（`install-tool`）；`.claude/hooks/session-start.sh` 執行時讀同一個檔（remote session 自己裝，[#2955](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2955)）；devcontainer go feature `golangciLintVersion` 是 `_lib_toolchain.MIRRORS` 列的副本（⛔ 不帶 `v`；feature 選項只能寫字面值，`make toolchain-fixup` 改寫） | `test_toolchain_single_source.py`（MIRRORS 副本須等於 pin；validate.yaml 走 `install-tool` 由 `tests/ops/test_go_lint_module_coverage.py` 斷言） |
-| deadcode（golang.org/x/tools） | `tests/ops/test_exporter_deadcode_ratchet.py` 與 `tests/ops/test_tenant_api_deadcode_ratchet.py` 的 `DEADCODE`（兩處同版） | 無；升版後報出的集合可能改變，同一個 PR 重新對帳 `tests/ops/exporter_deadcode_allowlist.txt` 與 `tests/ops/tenant_api_deadcode_allowlist.txt` | 兩支測試本身 |
-| vulture | `requirements/ci.in` 的 `vulture==`（編進 `requirements/ci-constraints.txt`） | `requirements/sets/test.txt`（ci.yml Python Tests 以 `VIBE_REQUIRE_VULTURE=1` 要求它在）；升版後報出的集合可能改變，同一個 PR 重新對帳 `tests/ops/datools_deadcode_allowlist.txt` 與 `tests/ops/repo_deadcode_allowlist.txt` | `tests/ops/test_datools_deadcode_ratchet.py`（裝的版本不等於釘版即紅） |
-| Trivy | `toolchain/trivy.env`（版號＋tarball checksum；Renovate `Toolchain binaries`，#5052） | `make/pre-tag.mk` 以 `include` 讀；每個 `aquasecurity/trivy-action` 的 `version:` 由前一步 `. toolchain/trivy.env` 的 output 帶入（component-docker-build.yaml、nightly-image-scan.yaml）；release.yaml、nightly scan 與 ci.yml 以 `scripts/ops/install_tool.sh trivy` 安裝；`release_publish.py image` 拒絕其他版本（#3898） | `test_toolchain_single_source.py`（任何 action `with:` 不得再寫 pin 的字面版號） |
-| Helm（全 repo） | `toolchain/helm.env`（版號＋`helm-v<ver>-linux-amd64.tar.gz` 的 checksum；Renovate `Toolchain binaries`） | `install-tool`（ci.yml 的 Lint、Python Tests、Go Tests 小 module、federation-e2e；release.yaml ×3；component-docker-build、generator-supported-scale、weekly-clock-shift）；`.claude/hooks/session-start.sh`（[#2955](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2955)）；devcontainer kubectl-helm-minikube feature `helm`（副本，`MIRRORS`） | `test_toolchain_single_source.py`；`test_toolchain_pin_parity.py`（`azure/setup-helm` 只准出現在下一列那個 job） |
-| Helm（Container SAST job） | `scripts/tools/lint/check_iac_helm.py` `HELM_VERSION`（+ `HELM_DIGEST`） | ci.yml Container SAST job 的 `setup-helm` `version:` | 同上（「跑 `check_iac_helm.py` 的 job」由守衛自動辨識） |
-| kubectl | devcontainer kubectl-helm-minikube feature `version`（⛔ 這個 feature 沒有 `kubectl` 選項） | 無 CI 消費端；與下一列 kind node image 相差不超過一個 minor（Kubernetes 版本偏差政策） | `test_toolchain_pin_parity.py`（kubectl、不得浮動；與 node image 的 minor 差距） |
-| GitHub CLI（`gh`） | devcontainer github-cli feature `version`（#5079：發版在 Dev Container 做，`make pre-tag` 的 draft-advisory-check 與 `gh release create` 都要它） | 無 CI 消費端（runner 自帶 `gh`）；手動升 | `test_toolchain_pin_parity.py`（`test_devcontainer_features_do_not_float`：不得浮動） |
-| kind node image（＝本地叢集的 Kubernetes 版本） | `toolchain/kind-node-image.env` 的 `KIND_NODE_IMAGE`（`kindest/node:vX.Y.Z@sha256:…`；[#1018](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1018)） | 每個 `kind create cluster` 以 `--image "${KIND_NODE_IMAGE}"` 帶入（`scripts/setup.sh`、`tests/manual/rulepack-e2e/run.sh`）；沒帶的話叢集版本會跟著 kind binary 的預設值悄悄變 | `test_toolchain_pin_parity.py`（digest 釘版；掃 `.sh`／`.bash`／Makefile／`.mk`／workflow／`.py`／`.ps1` 裡的 `kind create cluster`（含續行與 argv 寫法）與 `helm/kind-action`；Markdown 不在範圍） |
-| kind | `toolchain/kind.env`（不歸 Renovate：kind 版本決定 `toolchain/kind-node-image.env` 能選哪些 node image，兩者一起手動升） | devcontainer `postCreateCommand`（`install-tools.sh kind`）；`scripts/setup.sh` 等本地叢集流程；kubectl 跟著 node image 調 | `test_toolchain_single_source.py` |
-| Docker（dev container） | —（刻意 `latest`，理由見 devcontainer.json） | CI 端由 runner image 決定，兩邊都不釘 | 豁免登記在測試的 `_FLOATING_ALLOWED` |
-| actionlint | `toolchain/actionlint.env` | ci.yml（`install-tool`）；`.pre-commit-config.yaml` hook 的 `rev:` 是唯一允許的副本（pre-commit 讀不到 pin 檔），`make toolchain-fixup` 改寫它 | `test_toolchain_single_source.py`（副本等於 pin）；`tests/shared/test_actionlint_pin_parity.py`（兩個呼叫端的引擎參數相同） |
-| zizmor | `.pre-commit-config.yaml` zizmorcore/zizmor-pre-commit 的 `rev` | CI 以 `pre-commit run zizmor` 呼叫同一個 hook，自動同版；開哪些稽核由 `.github/zizmor.yml` 決定（[#3756](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3756)） | `tests/shared/test_zizmor_pin.py`（唯一釘版、CI 點名呼叫、hook 參數、設定檔不停用裁決開啟的三項） |
-| ShellCheck | `.pre-commit-config.yaml` shellcheck-py `rev` | CI 以 `pre-commit run shellcheck` 呼叫同一個 hook，自動同版 | 升版需重量該 hook 註解中的 fail-closed 三道門 |
-| hadolint | `toolchain/hadolint.env`（版號、`hadolint-Linux-x86_64` 的 checksum、Docker fallback 映像的 digest） | ci.yml Lint（`install-tool`）；`check_iac_vibe_rules.py` 經 `_lib_toolchain` 讀版號與 digest；`.claude/hooks/session-start.sh` 執行時讀（[#3627](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3627)） | `test_toolchain_single_source.py` |
-| kube-linter | `toolchain/kube-linter.env`（版號、`kube-linter-linux.tar.gz` 的 checksum［上游不發 checksum，TOFU］、fallback digest） | ci.yml Container SAST（`install-tool`，best-effort）；`check_iac_helm.py`；session-start（[#3611](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3611)） | `test_toolchain_single_source.py` |
-| pint | `toolchain/pint.env`（版號、`pint-<ver>-linux-amd64.tar.gz` 的 checksum、fallback digest） | ci.yml Lint Rule Packs（`install-tool`，best-effort）；`check_pint.py`；session-start（#3611） | `test_toolchain_single_source.py` |
-| promtool（rule-pack gate） | 部署的 Prometheus 版本：`k8s/03-monitoring/deployment-prometheus.yaml` 的 `prom/prometheus` tag（Renovate 以自己的 `Prometheus` 群組 PR 升版；[#4958](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4958)） | `toolchain/promtool.env`（版號＋amd64／arm64 兩個 tarball 的 sha256，由 `make renovate-fixup` 依上游 `sha256sums.txt` 改寫；#5052 前分散在五處）：dev container（`install-tools.sh promtool`）、ci.yml、nightly-vm-replay.yaml、docs-ci.yaml（皆 `install-tool`，cache key 即此檔的 `hashFiles`）、recipe-preview Dockerfile（`COPY` 此檔再讀）、`.claude/hooks/session-start.sh`（#3611）都讀它。升版的 PR 上，ci.yml Lint Rule Packs 另比對 tarball 的 promtool 與映像的 `/bin/promtool` 逐位元相同（只比 linux-amd64；recipe-preview 的 arm64 只驗它自己 tarball 的 sha256，與映像的位元比對不涵蓋）。⚠️ 只保證平台參考部署的語意一致，不涵蓋 BYO 客戶自己的 Prometheus（下限見下方 BYO 那列） | `tests/preview/test_promtool_pin_parity.py`（pin＝部署的 tag；每個消費端讀 pin）；`test_toolchain_single_source.py`（sha256 不得出現在 `toolchain/` 以外） |
-| VictoriaMetrics（vmalert-tool／vmalert／vmsingle） | `toolchain/victoriametrics.env` 的 `VICTORIAMETRICS_VERSION` + `VICTORIAMETRICS_VMUTILS_SHA256`（`vmutils-linux-amd64-v<ver>.tar.gz` 的 checksum）+ `VICTORIAMETRICS_VMSINGLE_SHA256`（`victoria-metrics-linux-amd64-v<ver>.tar.gz`，CI 的參考驗證用）+ `VICTORIAMETRICS_VMSINGLE_DIGEST`（nightly 用） | ci.yml Lint Rule Packs、nightly-vm-replay.yaml、vm-anchor-on-pin-change.yml 執行時讀這個檔、自己不寫值 | `tests/shared/test_vm_engine_pin.py`（沒有副本）；digest 是否為該版由 anchor 的 `test_engine_version_matches_pin` 驗（改這個檔的 PR 上跑） |
-| Prometheus（BYO 支援下限） | `toolchain/prometheus-floor.env` 的 `PROMETHEUS_FLOOR_VERSION` + `PROMETHEUS_FLOOR_SHA256`（`prometheus-<ver>.linux-amd64.tar.gz` 的 checksum） | 文件的「Prometheus ≥ X.Y」（`byo-prometheus-integration` 與 `federation-integration` 中英版）；ci.yml Lint Rule Packs 以該版的 promtool 跑 `scripts/ops/check_rulepacks_prometheus_floor.sh`（[#4929](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4929)）。這不是我們出貨的版本，是使用者自帶 Prometheus 時最舊能載入 rule pack 的版本 | `tests/ops/test_prometheus_floor.py` |
-| promtool（docs-ci I-4） | 同 rule-pack gate 那一個 `toolchain/promtool.env` | docs-ci.yaml `Install promtool` 步驟（`install-tool`） | `tests/preview/test_promtool_pin_parity.py` |
-| amtool | 無自有 pin：docs-ci 與 da-tools image 都從 `k8s/03-monitoring/deployment-alertmanager.yaml` 的 alertmanager image 取出 | 與部署同一個 image（#2294） | `tests/ops/test_da_tools_amtool_pin_parity.py` |
-| yq | `toolchain/yq.env` | docs-ci.yaml I-4（`install-tool`） | `test_toolchain_single_source.py` |
-| kustomize | `toolchain/kustomize.env`（不歸 Renovate：須等於 da-tools init 交付的 kubectl 內嵌的 kustomize，見 `tests/ops/test_generated_kustomize_build.py` 的 `_KUBECTL_KUSTOMIZE`） | ci.yml Lint Rule Packs（`install-tool`）；該測試模組讀同一個檔 | `test_toolchain_single_source.py`；`test_generated_kustomize_build.py`（kubectl 內嵌版） |
-| trufflehog | `toolchain/trufflehog.env`（linux_amd64 tarball 的 checksum；原本跑上游 `install.sh`、沒有 checksum） | secret-scan.yml（`install-tool`；SARIF 的 tool version 取自它的 `version` output） | `test_toolchain_single_source.py` |
-| ESLint（＋`@typescript-eslint/parser`） | `tests/e2e/package-lock.json` 鎖定的版本（Playwright spec lint） | `tools/portal/package-lock.json`（portal 的 Tailwind 色票 ratchet `da/no-tailwind-palette`，[#4292](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4292)；`package.json` 以 `^` 寫同一版）。兩份 lockfile 一起升 | `test_toolchain_pin_parity.py`（兩份 lockfile 的 `eslint` 與 `@typescript-eslint/parser` 同版） |
-| OPA（文件 rego 範例求值） | `toolchain/opa.env`（`opa_linux_amd64_static` 的 checksum；[#4110](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4110)） | ci.yml Lint（`install-tool`）；本地沒有消費端（Claude Code session 不允許執行 OPA） | `test_toolchain_single_source.py`；`tests/ops/test_rego_examples.py`（求值前比對 `opa version` 與 `OPA_VERSION`） |
-| Tailwind（portal 唯一的 Tailwind；建置時產生 `docs/assets/dist/tailwind.css`） | `tools/portal/package.json` 的 `tailwindcss`，以及同一條管線的 `postcss`、`autoprefixer`（都寫確切版號、不帶 `^`）＋ `package-lock.json`（[#4398](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4398)） | `tools/portal/build.mjs` 經 `tailwind-build.mjs` 呼叫；每個跑 `npm run build` 的消費端（Pages、da-portal image、Smoke／visual baseline）都用 lockfile 這一版。⛔ 手動升、不在 Renovate 範圍（Renovate 不管 npm）：`tailwind.config.mjs` 的 `darkMode`（ADR-500）要在新版上重跑 `tools/portal/tests/tailwind-build.test.ts` 與 `make portal-build` | `test_toolchain_pin_parity.py`（三個套件在 `package.json` 都是確切版號且等於 lockfile；任何檔案不得再引用 Play CDN；loader 連到 `dist/tailwind.css`） |
-| knip（portal 死碼棘輪，[#4783](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4783)） | `tools/portal/package.json` 的 `knip`（確切版號、不帶 `^`）＋ `package-lock.json` | `tools/portal/scripts/dead-code-check.mjs` 執行 lockfile 這一版（pre-commit `portal-dead-code`、CI Lint job、`make lint-portal`）。⛔ 手動升、不在 Renovate 範圍：新版的判定可能不同，升版時重跑該腳本，`dead-code-allowlist.json` 與結果不一致就逐條查證再改 | `test_toolchain_pin_parity.py`（`package.json` 是確切版號且等於 lockfile） |
-| mermaid（文件站的瀏覽器端，[#4868](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4868) P2） | `docs/overrides/main.html` 的 `<script>`：URL 的確切版號＋`integrity` 雜湊（SRI，瀏覽器比對不符就不執行） | 無其他消費端；mkdocs.yml 的 `extra_javascript` 不得再列第三方網址（無法帶 `integrity`）。不歸 Renovate（沒有 manager 讀 HTML），手動升：從 npm tarball 取 `dist/mermaid.min.js` 重算 sha384，版號與雜湊同一個 commit 改。同一檔緊接著放 `<script id="mermaid-fallback-stub">`：這個檔案沒通過 SRI 或載不到時，它讓 `mermaid` 仍有定義，Material 就不會改從 unpkg 載自己的 `mermaid@11`（只釘 major、沒有 SRI），圖退化成原始碼、頁面其他功能照常（[#4918](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4918)）。`theme.font` 為 `false`，不從 Google Fonts 載字型 | `tests/shared/test_docs_third_party_scripts.py`（`docs/` 原始檔與主題覆寫裡的每個外部 script／stylesheet 都要確切版號＋SRI＋`crossorigin`）；`scripts/tools/lint/check_docs_site_loads.py`（`mkdocs_strict_check.sh` 對建出的 `site/` 執行：每頁的外部載入都要確切版號＋SRI、每頁 mermaid 之後都有替身、主題 bundle 寫死的外部主機恰為 `THEME_HOSTS`；主題在執行期組出的網址看不到） |
-| Vector | 部署的 `helm/vector` image tag（[#3385](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3385)） | `toolchain/vector.env`（版號＋tarball checksum；不歸 Renovate 的 toolchain 規則，跟著映像的 Vector PR 手動改 `VECTOR_VERSION` 再跑 `make toolchain-fixup TOOLS=vector`）：ci.yml（`install-tool`）、dev container（`install-tools.sh vector`）；`helm/vector` appVersion | `tests/shared/test_vector_pin_parity.py`（pin＝部署的 tag）；`test_toolchain_single_source.py` |
-| GitHub Actions | 無單一 SSOT：同一個 action 在全部 workflow 必須同一個 ref | `.github/workflows/**`（Renovate 的 github-actions manager 以單一 grouped PR 一起升，見上節） | `test_toolchain_pin_parity.py`（single version）、`tests/ops/test_renovate_config.py`（grouping） |
-| Python 套件 | `requirements/ci.in`（CI 直接安裝的套件，逐一 `==`）；`requirements/ci-constraints.txt` 是它經 uv 編出的鎖檔（含全部遞移依賴，`make ci-lock`，不手改；升遞移依賴用 `make ci-lock UPGRADE=<套件>`，[#5011](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5011)） | 每個 `pip install … -c`；測試與文件站的安裝清單各只有一份：`requirements/sets/test.txt`、`requirements/sets/docs.txt`（只寫名稱，檔內以 `-c` 指向鎖檔），CI 各 job、devcontainer `postCreateCommand`、`.claude/hooks/session-start.sh` 都以 `-r` 安裝，只有單一 job 需要的套件（例如 pytest-benchmark）留在該處；映像：recipe-preview（build context 是 repo 根）以 `-c` 安裝；da-tools 與 try-local generator 的 build context 是各自的目錄、看不到 `requirements/`（CI 與 `make docker-build-all` 不經 `build.sh` 直接 stub context），以 `==` 寫同一版；`.pre-commit-config.yaml` 裡以 `==` 釘版的 `additional_dependencies`（hook 的隔離環境自己裝，不經 `-c`） | `check_unpinned_deps`、`check_devcontainer_dep_parity.py`（消費端都 `-r` 清單檔、別處不得再抄一份；CI pytest 的套件 dev container 都有）、`test_toolchain_pin_parity.py`（清單檔不寫版號；pre-commit hook 釘版；Dockerfile 的 `==` 釘版）；pre-commit `ci-lock-check`（重編比對，需連 PyPI）與 `tests/shared/test_ci_constraints_lock.py`（離線：鎖檔是編譯產物且含 ci.in 每個釘版）。⚠️ 手改某個遞移依賴到另一個仍合 ci.in 的版本，兩道都看不到（編譯保留既有釘版）；要固定遞移依賴就寫進 ci.in 並註明原因 |
-| rule pack 核對用的 exporter 與對象資料庫（[#3833](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3833)） | `rule-packs/threshold-registry.yaml` 各 pack 的 `exporters:`（exporter 與 `server` 各自 `image`＋`tag`＋`digest`，schema 強制三者齊備）；JVM 這類以函式庫出指標的 pack 另有 `jars:`（Maven 座標＋sha256） | `scripts/ops/exporter_capture_runtime.sh` 執行時讀 registry、自己不寫值；rule pack 檔頭的生成區塊（`check_threshold_registry.py --regen`）；`tests/lint/fixtures/exporter_capture/` 是某一版的抓取結果，測試轉紅才需要重抓。⛔ 手動升、不交給 Renovate：exporter 換版會改它供應的指標名稱，升版 PR 要看 CI 的 `Exporter Capture — run` 裡該 pack 的段落並視需要改規則。改了 `jars:` 要跑 `make exporter-capture-jars` 並 commit `scripts/ops/exporter_capture/<pack>/jars/`：CI 不下載 jar（[#4508](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4508)） | `tests/ops/test_exporter_capture_runtime_wiring.py`（腳本拉取與啟動的就是 registry 那一筆的 `image:tag@digest` 與旗標；repo 內的 jar 與 `jars:` 雙向一致）；`tests/lint/test_check_exporter_capture.py`（schema 拒絕缺 digest 的條目） |
-| CI 從 Docker Hub 拉的映像（[#4917](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4917)） | 無自有清單：`scripts/ops/ci_image_mirror.py refs` 從原本就釘著它們的檔案推導——上一列的 registry、`exporter_queries_runtime.sh --images`、alertmanager 部署 manifest、`tests/federation-e2e/*compose.yml` 與 `helm/victorialogs` 的 vmauth；每個都要帶 digest，否則 rc 1 | ci.yml `Image Mirror` job 把 GHCR（`ghcr.io/<owner>/ci-mirror/…`，私有）缺的那幾個按原 digest 複製過去；拉這些映像的 job `needs:` 它，第一步 `ci_image_mirror_use.sh` 登入 GHCR、設 `CI_IMAGE_MIRROR`，並把 Docker Hub 指向 0.0.0.0——漏掉的映像或繞過 `mirror-ref` 的拉取點在該 PR 上直接紅。fork PR 讀不到私有套件，維持直接拉 Docker Hub | `tests/ops/test_ci_image_mirror.py`（推導涵蓋每個來源、帶 digest；ci.yml 的 job 依賴與步驟順序；跑這些腳本的 job 都在鏡像上） |
-| crane（鏡像複製） | `toolchain/crane.env`（`go-containerregistry_Linux_x86_64.tar.gz` 的 checksum；Renovate `Toolchain binaries`，#5052） | 只有 ci.yml `Image Mirror` job（`ci_image_mirror_sync.sh` 經 `install_tool.sh crane` 安裝） | `test_toolchain_single_source.py` |
+| Runner OS | 各 workflow 的 `runs-on` | `.devcontainer/devcontainer.json` 的 base `image` | `test_toolchain_pin_parity.py` |
+| Node.js | `.nvmrc`（只寫 major） | devcontainer node feature；`.claude/hooks/session-start.sh` 的 `NODE_VERSION`、`NODE_SHA256`；`components/da-portal/Dockerfile` 的 `FROM node:` | `test_toolchain_pin_parity.py` |
+| Python | `.python-version`（到 patch） | devcontainer python feature；每個 `FROM python:`；YAML 裡的 `image: python:`。⚠️ distroless 映像的 Python 由 Debian 版本決定，不跟這裡，登記在守衛的 `DISTROLESS_PYTHON_FLOORS`，裡面的程式要相容那一版，該 chart 的 `appVersion` 也等於它 | `test_toolchain_pin_parity.py` |
+| Go | 各 module 的 `go.mod` | Dockerfile builder、devcontainer go feature。`gofmt` 用 PATH 上的，不保證同版 | `tests/ops/test_go_toolchain_parity.py` |
+| Helm（Container SAST job 專用） | `check_iac_helm.py` 的 `HELM_VERSION`、`HELM_DIGEST` | `ci.yml` 該 job 的 `setup-helm` `version:` | `test_toolchain_pin_parity.py` |
+| kubectl | devcontainer kubectl-helm-minikube feature 的 `version` | 與 kind node image 相差不超過一個 minor | `test_toolchain_pin_parity.py` |
+| GitHub CLI（`gh`） | devcontainer github-cli feature 的 `version` | 無（runner 自帶） | `test_toolchain_pin_parity.py` |
+| Docker（dev container） | 刻意用 `latest`，理由在 `devcontainer.json` | 無 | 豁免登記在 `_FLOATING_ALLOWED` |
+| zizmor | `.pre-commit-config.yaml` 的 `rev` | 無，CI 呼叫同一個 hook | `tests/shared/test_zizmor_pin.py` |
+| ShellCheck | `.pre-commit-config.yaml` 的 `rev` | 重新確認該 hook 註解裡的三道 fail-closed 檢查 | 靠人 |
+| deadcode | `tests/ops/test_exporter_deadcode_ratchet.py` 與 `test_tenant_api_deadcode_ratchet.py` 的 `DEADCODE`（兩處同版） | 結果可能改變，重新對帳兩份 `*_deadcode_allowlist.txt` | 兩支測試本身 |
+| vulture | `requirements/ci.in` | 重新對帳 `tests/ops/datools_deadcode_allowlist.txt`、`repo_deadcode_allowlist.txt` | `tests/ops/test_datools_deadcode_ratchet.py` |
+| amtool | 從部署的 Alertmanager 映像取出，沒有自己的版號 | 無 | `tests/ops/test_da_tools_amtool_pin_parity.py` |
+| ESLint、`@typescript-eslint/parser` | `tests/e2e/package-lock.json` | `tools/portal/package-lock.json`，兩份一起升 | `test_toolchain_pin_parity.py` |
+| Tailwind、`postcss`、`autoprefixer` | `tools/portal/package.json`（確切版號）與 lockfile | 重跑 `tools/portal/tests/tailwind-build.test.ts` 與 `make portal-build` | `test_toolchain_pin_parity.py` |
+| knip | `tools/portal/package.json`（確切版號）與 lockfile | 重跑 `tools/portal/scripts/dead-code-check.mjs`；與 `dead-code-allowlist.json` 不符的逐條查證 | `test_toolchain_pin_parity.py` |
+| mermaid（文件站） | `docs/overrides/main.html` 的 `<script>`：版號與 `integrity` | 從 npm tarball 取 `dist/mermaid.min.js` 重算 sha384，同一個 commit 改兩者。緊接著的 `mermaid-fallback-stub` 不要刪：載入失敗時靠它擋住 Material 改從 unpkg 載入未驗證的版本 | `tests/shared/test_docs_third_party_scripts.py`、`check_docs_site_loads.py` |
+| GitHub Actions | 沒有單一檔；同一個 action 在所有 workflow 用同一個 ref | 無，Renovate 一次改完 | `test_toolchain_pin_parity.py` |
+| Python 套件 | `requirements/ci.in`（直接依賴）→ `ci-constraints.txt`（鎖檔，用 `make ci-lock` 編，不手改） | 見下方〈Python 套件〉 | `test_toolchain_pin_parity.py`、`check_devcontainer_dep_parity.py`、`ci-lock-check` |
+| 核對 rule pack 用的 exporter 與資料庫 | `rule-packs/threshold-registry.yaml` 的 `exporters:`、`jars:` | 看 CI 的 `Exporter Capture — run`，指標名稱變了就改規則；改 `jars:` 後跑 `make exporter-capture-jars` 並 commit | `tests/ops/test_exporter_capture_runtime_wiring.py` |
+| CI 從 Docker Hub 拉的映像 | `scripts/ops/ci_image_mirror.py refs` 由各釘版檔推導 | 無。`Image Mirror` job 會複製到 GHCR，用到的 job 要 `needs:` 它；fork PR 仍直接拉 Docker Hub | `tests/ops/test_ci_image_mirror.py` |
+
+沒寫路徑的守衛：`test_toolchain_pin_parity.py` 在 `tests/shared/`，`check_*.py` 在 `scripts/tools/lint/`。
+
+### Python 套件
+
+- 安裝清單只有兩份，只寫名稱：`requirements/sets/test.txt` 與 `docs.txt`。CI、dev container、session-start 都用 `-r` 安裝。
+- 看不到 `requirements/` 的 build context（da-tools、try-local generator）與 `.pre-commit-config.yaml` 的 `additional_dependencies`，以 `==` 寫同一版。
+- 升遞移依賴：`make ci-lock UPGRADE=<套件>`。
+- ⚠️ 手改鎖檔裡的遞移依賴，若仍符合 `ci.in`，沒有檢查看得到。要固定它就寫進 `ci.in` 並註明原因。
 
 ## Go 建置旗標
 
-版本之外，`go build` 的旗標也只有一個來源：[`scripts/ops/go_build.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/ops/go_build.sh)（`CGO_ENABLED=0`、`-trimpath`、`-ldflags "-s -w"`、`-buildvcs=false`；每個旗標為何存在寫在腳本頂部）。da-tools 映像的 `build.sh`、tenant-api、recipe-preview、threshold-exporter 與 e2e-bench receiver 的 Dockerfile（build context 都是 repo 根；後兩者以同目錄的 `Dockerfile.dockerignore` 把 context 收窄回自己的模組加上這支腳本）、`release.yaml` 的離線 binary、CI workflow、Makefile 的 `*-build` 目標、pytest fixture（經 `tests/_go_build.py`）與 Go 測試都經它建。守衛 `tests/ops/test_go_build_ssot.py` 分兩半。保證來自產物那半：量測試 session 建出的 binary，`go version -m` 要是 `CGO_ENABLED=0`、`-trimpath=true`，`go tool nm` 要讀不到符號表（`-trimpath` 建的 binary 不記 `-ldflags`，strip 只能這樣讀）；腳本拿掉這三項之一、或測試繞過腳本建出的 binary 少了其中之一，這半就紅；`-buildvcs=false` 不在這半的檢查範圍內，繞過腳本但三項都對的建置也抓不到。另一半結構化掃描追蹤檔裡直接執行的 `go build`，只認它 docstring 列出的形狀（命令位置的 `go`／名字含 go 的變數，接 `build` 或 `-C <dir> build`；Python 與 Go 的 argv 字面值），`eval`、執行期組出的 argv 等寫法掃不到。
+`go build` 一律經 [`scripts/ops/go_build.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/ops/go_build.sh)，每個旗標的理由寫在腳本頂部。守衛 `tests/ops/test_go_build_ssot.py` 查建出的 binary，也掃直接執行的 `go build`；執行期才組出來的指令、以及漏掉 `-buildvcs=false` 的建置，它抓不到。
 
-## 已知未統一（刻意保留，附理由）
+## 已知未統一
 
-
-- **Container SAST job 的 Helm 仍是 3.x**，其餘 CI 與 dev container 是 4.x。它必須與 `check_iac_helm.py` 的 Docker fallback 同版，而那個 fallback 是 image + digest 釘住的；要升，得連同 `HELM_VERSION`／`HELM_DIGEST` 一起重新解析 digest。守衛已把這一對綁住，升的時候不會只動一半。
-- **golangci-lint 與 helm 的 devcontainer feature 仍寫字面版號**：feature 選項無法讀檔，列為 `MIRRORS` 副本，由 `make toolchain-fixup` 跟 `toolchain/<tool>.env` 對齊、守衛擋不一致。hadolint、kube-linter、pint、golangci-lint、trivy、crane、helm 已進 `toolchain/`，由 Renovate 的 `Toolchain binaries` PR 連同 fallback image 的 digest 一起升。
-- **`download-artifact@v4`、`docker/*`、`codeql-action@v3`、`configure-pages` / `deploy-pages` / `upload-pages-artifact`** 等各自已是單一版本，但上游已有更新的 major；跨 major 需逐一評估 release notes，不在「同 major 內統一」的範圍。
-- **`gopkg.in/yaml.v3` 是 vendored 原碼，不會跟著上游升**（[#2681](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2681)）：threshold-exporter 與 tenant-api 的 `go.mod` 都以 `replace` 指向 `components/threshold-exporter/app/third_party/yaml.v3`（上游 `go.yaml.in/yaml/v3` v3.0.5 + 線性判重 patch）。Renovate 的 `gomod` 對它明確關閉（本地 `replace` 滿足的 require 不是上游的，#5010），binary 的 buildinfo 記成 `(devel)`；⛔ **image 掃描確定看不到它**（#2681 盲審以有漏洞的版本實測：replace 後 trivy 0.74.0 與 govulncheck v1.8.0 都不報），repo 裡也沒有能接手的掃描入口，這是**沒有機器守住的風險**。人工檢查方式（OSV 查詢）寫在該目錄 README；上游的安全修補要人工判斷、手動 backport；來源、patch 與重新產生步驟見該目錄的 [`third_party/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/third_party/README.md)，逐 byte 的守衛是 `tests/ops/test_vendored_yaml_v3.py`。
-- **cosign／syft（release.yaml）**：安裝器 action 與二進位版本都刻意釘住（檔內註解：「bump deliberately」），簽章鏈不跟著一般升版走。
-- **未 pin 的 npm 全域安裝**：docs-ci.yaml 的 `@mermaid-js/mermaid-cli` / `puppeteer` 每次抓最新版——`lint-exemptions.toml` 裡 `unpinned-deps` 的條目明列這筆為已知例外（#1158 follow-up）。⚠️ 因此 docs-ci 驗圖用的 mermaid 版本跟著 mermaid-cli 浮動，可能與文件站釘住的 mermaid（本表 mermaid 列）不同 major。commitlint.yaml 原本的 `@commitlint/*` 已隨 #4224 A6 移除（改跑 `pr_preflight.py`）。
+- **Container SAST job 的 Helm 是 3.x，其餘是 4.x**：它要與 `check_iac_helm.py` 的 Docker fallback 映像同版，要升就連 digest 一起改。
+- **cosign、syft（`release.yaml`）**：簽章鏈刻意釘住，不跟一般升版走。
+- **`@mermaid-js/mermaid-cli`、`puppeteer`（`docs-ci.yaml`）沒有釘版**：每次抓最新，已登記在 `lint-exemptions.toml`。所以 CI 驗圖用的 mermaid 可能與文件站不同 major。
+- ⛔ **`gopkg.in/yaml.v3` 的安全修補沒有機器守**：它是 vendored 原碼，`go.mod` 以 `replace` 指過去，映像掃描與 govulncheck 都看不到。要人工查 OSV、手動 backport，方法見 [`third_party/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/third_party/README.md)。

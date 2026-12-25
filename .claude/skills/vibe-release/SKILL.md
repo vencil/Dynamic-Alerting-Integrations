@@ -20,7 +20,7 @@ release-wrap-up 情境（**非**一般 dev）：「release 收尾 / 進入 phase
 | **Interim DX**（僅平台 / 內部工具） | v2.8.1 | 通常只 `v*`（platform tag）；component binary 不變則不推其 tag |
 | **Hotfix** | 假想 v2.8.2 | 受影響 component tag（觸發 build/image）**＋ 平台 `v*` tag**（見下「錨點鐵則」） |
 
-**錨點鐵則**：平台 `v*` tag **不觸發 build，但它是 GitHub Release 的錨點**——release body（含 hotfix 的「what changed」）與**客戶下載 binary 的入口**都掛在平台版號上（playbook Step 3 / line 171）。所以**任何**有 release notes 的發布（含只動單一 component 的 hotfix）都要推平台 `v*` tag；CHANGELOG 是平台版號文件，hotfix 改了它＝平台版號 bump，與「版號不變不推」一致。
+**錨點鐵則**：平台 `v*` tag **不觸發 build，但它是 GitHub Release 的錨點**——release body（含 hotfix 的「what changed」）與**客戶下載 binary 的入口**都掛在平台版號上（playbook §Step 3）。所以**任何**有 release notes 的發布（含只動單一 component 的 hotfix）都要推平台 `v*` tag；CHANGELOG 是平台版號文件，hotfix 改了它＝平台版號 bump，與「版號不變不推」一致。
 
 **hotfix 的段落要回到 main**：從 release 分支推的 hotfix 平台 tag（例如 v2.9.1）不在 main 的歷史上，main 的 `CHANGELOG.md` 不會自己有那一段。推 tag 後開一支到 main 的 PR，把段落原樣帶過來（`git show vX.Y.Z:CHANGELOG.md`）。`changelog-tag-parity` 在 main 上沒有改到 CHANGELOG 的 PR 只發 warning，任何改到 CHANGELOG 的 PR（最晚是下一次 release 收尾）會被它擋下，直到段落補上（#4294）。
 
@@ -68,13 +68,13 @@ issue triage 每天動、docs 月級更新——靜態 issue list 幾天就說�
 
 > **仍是 authoritative-but-incomplete**：pre-tag 是**最低標**，`release.yaml` 才是真 contract。release-only 的步驟（cosign 簽章、helm chart OCI push、digest verification #445 L3）不在 pre-tag——agent 須 audit「pre-tag 涵蓋了什麼 vs release.yaml 實際做什麼」，缺的手動補驗。#474 已把 docker build + Trivy 那段機械化（過去是純 discipline）。
 >
-> ⛔ **release.yaml 的 Trivy 是「發布前」閘門（#1278）**：各 job 先推 `:candidate-<run_id>-<run_attempt>`，`release_publish.py image` 對那個 index 的**每個平台** digest 各掃一次（#3898），全過才 promote 成 `:v<ver>`／`:latest` 並簽章／`helm push`／建 Release。所以 `trivy-scan-all` 雖只是 informational，**它報的 fixable HIGH/CRITICAL 到 tag push 時就是一條被擋下、什麼都沒發布的 release 線**——打 tag 前清掉，別指望「先發再補」。被擋時的復原是 patch → 刪 git tag → 重打同名 tag；registry 上的候選 tag 不必清（理由見 playbook §Release-gate 陷阱）。⛔ 這只在該版號**還沒發布任何東西**時成立：正式 tag 或 chart 一旦出現，release.yaml 唯一的發布入口 `release_publish.py` 會先檢查，讓換了 commit 的同名 tag 失敗，只能升版號（#3848，playbook 陷阱表 #14）。
+> ⛔ **release.yaml 的 Trivy 是「發布前」閘門（#1278）**：各 job 先推 `:candidate-<run_id>-<run_attempt>`，`release_publish.py image` 對那個 index 的**每個平台** digest 各掃一次（#3898），全過才 promote 成 `:v<ver>`／`:latest` 並簽章／`helm push`／建 Release。所以 `trivy-scan-all` 雖只是 informational，**它報的 fixable HIGH/CRITICAL 到 tag push 時就是一條被擋下、什麼都沒發布的 release 線**——打 tag 前清掉，別指望「先發再補」。被擋時的復原是 patch → 刪 git tag → 重打同名 tag；registry 上的候選 tag 不必清（理由見 playbook §Release-gate 陷阱）。⛔ 這只在該版號**還沒發布任何東西**時成立：正式 tag 或 chart 一旦出現，release.yaml 唯一的發布入口 `release_publish.py` 會先檢查，讓換了 commit 的同名 tag 失敗，只能升版號（#3848，見 playbook §Release-gate 陷阱）。
 
 ### 5. 各線 tag push + `gh release create`
 
 依分流推 tag；步驟、artifact、benchmark gate 見 [`github-release-playbook.md`](../../../docs/internal/github-release-playbook.md)。
 
-⛔ **收尾 PR 合併後立刻推 tag。** `da-tools init` 的預設映像是 `:v<VERSION>`（#2900），收尾 PR 一合併，VERSION 就指向還沒發布的 tag：期間 nightly 的 delivered 映像掃描**每晚**都會在追蹤 issue 留「unresolvable」留言（#1400 刻意不壓制：空窗期產生的專案真的拉不到），修法是推 `tools/v<VERSION>` tag；動到 `_init_pins.py`（init 的映像釘版）的 PR 其 `image-ref-resolve` delivered scope 也會紅。空窗越長，越難和真問題區分（playbook Step 2）。
+⛔ **收尾 PR 合併後立刻推 tag。** `da-tools init` 的預設映像是 `:v<VERSION>`（#2900），收尾 PR 一合併，VERSION 就指向還沒發布的 tag：期間 nightly 的 delivered 映像掃描**每晚**都會在追蹤 issue 留「unresolvable」留言（#1400 刻意不壓制：空窗期產生的專案真的拉不到），修法是推 `tools/v<VERSION>` tag；動到 `_init_pins.py`（init 的映像釘版）的 PR 其 `image-ref-resolve` delivered scope 也會紅。空窗越長，越難和真問題區分（playbook §Step 1）。
 
 ## 使用法
 

@@ -1274,7 +1274,7 @@ def _implicit_concat_message(offenders: dict[str, list[str]]) -> str:
 #
 # Splitting each tripwire into a function the tests can feed degenerate input to
 # is what makes "the tripwire still exists" an assertion rather than a hope.
-# (testing-playbook §v2.10.0 ⑤ — a mutant that survives because no case can tell
+# (testing-playbook §Mutation harness — a mutant that survives because no case can tell
 # the difference is a test-DESIGN bug, not coverage.)
 
 

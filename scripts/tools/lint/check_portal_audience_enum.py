@@ -63,10 +63,10 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = REPO_ROOT / "docs" / "assets" / "tool-registry.yaml"
 HUB_HTML = REPO_ROOT / "docs" / "interactive" / "index.html"
 
-# The closed audience vocabulary. Aligned to the governance matrix action
-# roles {PE, TA, SRE, DE, SEC}
-# (docs/internal/monitoring-lifecycle-governance-matrix.md) plus `maintainer`
-# for platform-team-internal tools. Keep this
+# The closed audience vocabulary: the five roles that act on the platform
+# (platform engineer, tenant admin, SRE / on-call, domain expert who owns a
+# rule pack, security / compliance) plus `maintainer` for platform-team-internal
+# tools. Keep this
 # the SINGLE source of the allowed set; the registry's role entries use a
 # (deliberate) SUBSET of it.
 ALLOWED_AUDIENCES = {"platform", "tenant", "domain", "sre", "maintainer", "sec"}

@@ -107,7 +107,7 @@ Playbooks and development plans for AI agents and internal development.
 
 | Document | Purpose |
 |----------|---------|
-| `docs/internal/testing-playbook.md` | K8s troubleshooting, load injection, benchmark methodology, code quality, SAST |
+| `docs/internal/testing-playbook.md` | Test troubleshooting: K8s, load injection, PromQL rule tests, Go, Playwright, SAST |
 | `docs/internal/windows-mcp-playbook.md` | Docker exec, shell traps, port-forward, Helm conflict avoidance |
 | `docs/internal/github-release-playbook.md` | Git push, tagging, GitHub Release, CI trigger workflow |
 

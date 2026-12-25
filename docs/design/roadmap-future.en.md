@@ -59,7 +59,7 @@ PromRule corpus → da-parser (triage) → da-tools migrate (per tenant) → da-
 
 ### ZH-primary SSOT policy lock ✅
 
-The v2.5.0 evaluation §7 originally recommended switching to EN SSOT; pilot tooling completed in v2.7.0. v2.8.0 applied the `testing-playbook §LL §12a` 4-question audit (**Q4 NEW: spec premise validation**) and reversed the original plan: the "open-source SSOT should be EN" premise was never validated against the actual contributor pool → strong fail → no full ZH→EN migration. Pilot tooling kept dormant with explicit codified trigger conditions (≥3 non-Chinese-native contributors / customer RFP explicitly requires EN / maintainer pivots to international-positioning project).
+The v2.5.0 evaluation §7 originally recommended switching to EN SSOT; pilot tooling completed in v2.7.0. v2.8.0 re-checked the premise and reversed the original plan ([#145](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/145#issuecomment-4587136920)): the "open-source SSOT should be EN" premise was never validated against the actual contributor pool → strong fail → no full ZH→EN migration. Pilot tooling kept dormant with explicit codified trigger conditions (≥3 non-Chinese-native contributors / customer RFP explicitly requires EN / maintainer pivots to international-positioning project).
 
 ### Policy-as-Code automation (accumulated across PRs) ✅
 
