@@ -18,6 +18,6 @@
 | blackbox | blackbox_exporter | 8 | 6 |
 | kubernetes | cAdvisor + kube-state-metrics | 58 | 28 |
 | liveness | threshold-exporter | 1 | 7 |
-| operational | threshold-exporter | 0 | 4 |
+| operational | threshold-exporter | 0 | 3 |
 | platform | threshold-exporter | 1 | 68 |
-| **合計** | | **248** | **286** |
+| **合計** | | **248** | **285** |

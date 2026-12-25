@@ -36,9 +36,9 @@ parent: architecture-and-design.en.md
 | Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
 | Kubernetes | `prometheus-rules-kubernetes` | 58 | 28 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
-| Operational | `prometheus-rules-operational` | 0 | 4 |
+| Operational | `prometheus-rules-operational` | 0 | 3 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **Total** | | **248** | **286** (= **534** rules) |
+| **Total** | | **248** | **285** (= **533** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### Team split (illustrative — **not** an ownership declaration)

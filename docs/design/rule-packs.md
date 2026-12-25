@@ -40,9 +40,9 @@ parent: architecture-and-design.md
 | Blackbox | `prometheus-rules-blackbox` | 8 | 6 |
 | Kubernetes | `prometheus-rules-kubernetes` | 58 | 28 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
-| Operational | `prometheus-rules-operational` | 0 | 4 |
+| Operational | `prometheus-rules-operational` | 0 | 3 |
 | Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
-| **總計** | | **248** | **286** (= **534** rules) |
+| **總計** | | **248** | **285** (= **533** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 
 #### 團隊切分（示意，**非**擁有權宣告）
