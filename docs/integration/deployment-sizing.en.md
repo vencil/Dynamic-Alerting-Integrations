@@ -10,7 +10,7 @@ lang: en
 > **Language / 語言：** **English (Current)** | [中文](deployment-sizing.md)
 
 > **Audience**: Platform Engineers, SREs, DevOps
-> **Prerequisite**: [GitOps Deployment Guide](gitops-deployment.en.md)
+> **Prerequisite**: [GitOps deployment](gitops-deployment.en.md)
 
 ---
 

@@ -156,4 +156,4 @@ log-projection 產生器的讀法：
 - [ADR-403](403-operator-native-integration-path.md)：Rule Pack 以 projected volume 掛載。
 - [ADR-200](200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)：conf.d 的目錄分層。
 - [ADR-201](201-conf-d-defaults-are-inherited-level-by-level.md)：`_defaults.yaml` 繼承與熱重載用的雙重雜湊。
-- [GitOps 部署指南](../integration/gitops-deployment.md)：實際的部署步驟。
+- [GitOps 部署](../integration/gitops-deployment.md)：實際的部署步驟。

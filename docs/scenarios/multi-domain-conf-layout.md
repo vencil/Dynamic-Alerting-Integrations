@@ -360,5 +360,5 @@ python scripts/tools/dx/describe_tenant.py --all --format json --output audit.js
 
 這個目錄布局本身不帶任何自動檢查。能擋錯的是 `da-tools validate-config`，要接到你自己的 CI 或 pre-commit：
 
-- 它實際驗什麼、哪些只給 WARN 不擋：見 [GitOps CI 整合 §2.2](gitops-ci-integration.md#22-stage-1-validate)
-- 每次改 `conf.d/` 就在本機跑：見 [§4 Pre-commit Hooks](gitops-ci-integration.md#4-shift-leftpre-commit-hooks)
+- 它實際驗什麼、哪些只給 WARN 不擋：見 [GitOps 部署](../integration/gitops-deployment.md#2-在-pr-上檢查)
+- 每次改 `conf.d/` 就在本機跑：見 [GitOps 部署](../integration/gitops-deployment.md#commit-前先檢查)

@@ -769,7 +769,7 @@ class TestCommandForms:
 
     def test_the_real_assemble_tool_rejects_the_removed_validate_flag(self, tmp_path):
         """The real script, read from this checkout: the exact line #4466
-        found in docs/scenarios/gitops-ci-integration(.en).md."""
+        found in docs/integration/gitops-deployment(.en).md."""
         r = mod.scan(parsers=PARSERS, command_map=COMMAND_MAP,
                      docs=[_doc(tmp_path, _fence(
                          "python3 scripts/tools/ops/assemble_config_dir.py \\",

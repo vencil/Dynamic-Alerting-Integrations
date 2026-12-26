@@ -613,18 +613,6 @@ def _build_exporter_rules():
             "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter {v}",
         },
         {
-            "file": "docs/scenarios/gitops-ci-integration.md",
-            "desc": "OCI chart --version in GitOps CI scenario (zh)",
-            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
-            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
-        },
-        {
-            "file": "docs/scenarios/gitops-ci-integration.en.md",
-            "desc": "OCI chart --version in GitOps CI scenario (en)",
-            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
-            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
-        },
-        {
             "file": "components/threshold-exporter/README.md",
             "desc": "OCI chart --version in exporter README",
             "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
@@ -721,8 +709,8 @@ def _build_platform_rules():
     #
     # These were pinned to docs/architecture-and-design{,.en}.md, where the
     # footer no longer exists (that doc now carries its version only in front
-    # matter). But the SHAPE is alive elsewhere — the docs/scenarios/ guides
-    # gitops-ci-integration.md and hands-on-lab.md still end with it, and both
+    # matter). But the SHAPE is alive elsewhere — the docs/scenarios/ guide
+    # hands-on-lab.md still ends with it, and it
     # sat at v2.7.0 unnoticed. So the fix is not "delete", it is "widen to the
     # tree": a glob finds the footer wherever it lives and cannot be
     # invalidated by one file dropping it. Same treatment as the sibling
@@ -784,15 +772,7 @@ def _build_platform_rules():
         "replacement": lambda v: f"**Version**: v{v}",
     })
 
-    # GitOps deployment guide version header
-    rules.append({
-        "file": "docs/integration/gitops-deployment.md",
-        "desc": "gitops-deployment.md version header",
-        "pattern": r"\*\*版本\*\*：v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**版本**：v{v}",
-    })
-
-    # English doc version headers (BYO guides and gitops)
+    # English doc version headers (BYO guides)
     rules.append({
         "file": "docs/integration/byo-prometheus-integration.en.md",
         "desc": "BYOP guide (en) version",
@@ -802,12 +782,6 @@ def _build_platform_rules():
     rules.append({
         "file": "docs/integration/byo-alertmanager-integration.en.md",
         "desc": "BYO Alertmanager guide (en) version",
-        "pattern": r"\*\*Version\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**Version**: v{v}",
-    })
-    rules.append({
-        "file": "docs/integration/gitops-deployment.en.md",
-        "desc": "gitops-deployment.en.md version header",
         "pattern": r"\*\*Version\*\*: v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
         "replacement": lambda v: f"**Version**: v{v}",
     })
@@ -932,21 +906,9 @@ def _build_platform_rules():
     # pattern were "fixed", and widening it to `> **vX.Y.Z**` + anything would
     # just double-cover what those three rules already own.
 
-    # Inline version text: `於 v2.0.0 統一採集` or similar inline version
-    # strings in doc content.
-    #
-    # `skip_released_changelog`: see the ⛔ note at the top of this function —
-    # this was the first rule to need it (PR #503), and it is now required of
-    # EVERY docs/**/*.md glob rule, not just this one.
-    rules.append({
-        "file": "__glob__",
-        "glob_dir": "docs",
-        "glob_pattern": "**/*.md",
-        "desc": "inline version text in doc content",
-        "pattern": r"於\s+v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?(?=\s|\）|。)",
-        "replacement": lambda v: f"於 v{v}",
-        "skip_released_changelog": True,
-    })
+    # ⚠️ Deleted: the glob for inline text `於 vX.Y.Z`. Its last match in docs/**
+    # was a fact about one release ("does not apply to the v2.9.0 image"),
+    # which a bump would have turned into a false statement.
 
     # **版本**：vX.Y.Z（與... pattern common in doc headers
     rules.append({

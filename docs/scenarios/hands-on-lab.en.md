@@ -12,7 +12,7 @@ lang: en
 
 > **v2.9.0** | Estimated time: 30–45 minutes | Prerequisites: Docker installed
 >
-> Related: [GitOps CI/CD Guide](gitops-ci-integration.en.md) · [Tenant Lifecycle](tenant-lifecycle.en.md) · [CLI Reference](../cli-reference.md)
+> Related: [GitOps deployment](../integration/gitops-deployment.en.md) · [Tenant Lifecycle](tenant-lifecycle.en.md) · [CLI Reference](../cli-reference.md)
 
 > ⚠️ **Version**: the expected outputs on this page were measured with da-tools from main, which is newer than the current `ghcr.io/vencil/da-tools:latest` (v2.9.0). Until the next release, following along with `:latest` shows five differences: Exercise 3 has only 5 checks (no `tenant_uniqueness`); `schema` shows 7 extra `unknown key … not in defaults` lines (`jvm_memory`, `kafka_broker_count`, `mysql_threads_running`, `oracle_sessions_active`, `oracle_sessions_active_critical`, `redis_memory_used_bytes`, `redis_memory_used_bytes_critical`); `mysql_connection_usage_percent` on this page does not exist yet in v2.9.0 (that release has the absolute-count `mysql_connections`, #3778), so it and its `_critical` are listed as unknown keys too; `--strict` in Exercise 8 does not exist in v2.9.0, so adding it fails with exit code 2 (without it, the domain policy WARN still appears); and v2.9.0 has no `--output-alertmanager`, so the Exercise 4 command fails there. <!-- image-caveat: v2.9.0 --> <!-- retired-key-mention: mysql_connections -->
 
@@ -441,7 +441,7 @@ cd ~ && rm -rf ~/da-lab
 
 ## What's Next?
 
-- **Deploy to a real cluster**: Follow the [GitOps CI/CD Guide](gitops-ci-integration.en.md) to set up the full pipeline
+- **Deploy to a real cluster**: Follow the [GitOps deployment guide](../integration/gitops-deployment.en.md) to set up the full pipeline
 - **Explore interactive tools**: Open the [Self-Service Portal](../assets/jsx-loader.html?component=self-service-portal) in your browser for visual validation
 - **Run the showcase**: `make demo-showcase` runs all these exercises as an automated script
 - **Deep dive**: Read the [Architecture & Design](../architecture-and-design.md) doc for full platform concepts

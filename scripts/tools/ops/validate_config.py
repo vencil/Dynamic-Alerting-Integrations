@@ -2801,7 +2801,7 @@ CHECKS: "tuple[Check, ...]" = (
                         i.policy_dsl_text),
         "Check Policy-as-Code DSL syntax. "
         "Run: da-tools opa-evaluate --policy <file> --config-dir <dir>",
-        "docs/scenarios/gitops-ci-integration.md",
+        "docs/integration/gitops-deployment.md",
     ),
     # One tenant id declared by two files makes the exporter reject the
     # ENTIRE config dir (`DuplicateTenantError`), so this one FAIL is about

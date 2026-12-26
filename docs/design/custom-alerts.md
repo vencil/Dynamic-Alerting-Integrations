@@ -154,7 +154,7 @@ recipe 契約檔 `recipe_contract.json` 的副本都由 `scripts/tools/dx/gen_re
 
 ## 規則載入
 
-`make configmap-assemble` 執行的是 `da-guard confd-split --custom-alert-rules configmap`，規則寫進 ConfigMap `prometheus-rules-custom-alerts`，部署細節見 [GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)。
+`make configmap-assemble` 執行的是 `da-guard confd-split --custom-alert-rules configmap`，規則寫進 ConfigMap `prometheus-rules-custom-alerts`，部署細節見 [GitOps 部署](../integration/gitops-deployment.md#不用-init自己切設定)。
 
 規則沒載入，或編譯的來源不是 exporter 實際載入的 conf.d，持續 15 分鐘時，平台 pack 的 `CustomAlertRulesNotLoaded` 會觸發，指出缺哪個 shape 的哪個嚴重度。它發現不了兩種情形：
 

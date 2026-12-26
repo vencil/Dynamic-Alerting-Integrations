@@ -150,4 +150,4 @@ How the log-projection generator reads:
 - [ADR-403](403-operator-native-integration-path.en.md): Rule Packs mounted through a projected volume.
 - [ADR-200](200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md): the conf.d directory hierarchy.
 - [ADR-201](201-conf-d-defaults-are-inherited-level-by-level.en.md): `_defaults.yaml` inheritance and the dual hash hot reload uses.
-- [GitOps deployment guide](../integration/gitops-deployment.en.md): the actual deploy steps.
+- [GitOps deployment](../integration/gitops-deployment.en.md): the actual deploy steps.

@@ -42,6 +42,7 @@ not_in_nav: |
   overrides/
   assets/
   *.en.md
+  scenarios/gitops-ci-integration.md
 
 # Link validation (mkdocs >= 1.6 native).
 # `anchors` defaults to `info`, i.e. swallowed by the build log — which is how
@@ -464,7 +465,6 @@ nav:
     - Tenant 生命週期: scenarios/tenant-lifecycle.md
     - Multi-System Migration Playbook: scenarios/multi-system-migration-playbook.md
     - 動手實驗：從零到生產告警: scenarios/hands-on-lab.md
-    - GitOps CI/CD 整合: scenarios/gitops-ci-integration.md
     - 多域名階層式配置: scenarios/multi-domain-conf-layout.md
     - Flat → conf.d 切換決策: scenarios/flat-to-conf-d-cutover-decision.md
     - 千租戶規模管理: scenarios/manage-at-scale.md

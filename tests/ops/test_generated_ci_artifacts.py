@@ -74,7 +74,7 @@ WHAT THIS GUARD DOES **NOT** BUY
 
   Back to the argocd branch: it gets no Application manifest, and no
   ``kustomize/overlays/prod`` for one to point at (the tree
-  ``docs/scenarios/gitops-ci-integration.md`` §3.3 tells them to target). The
+  ``docs/integration/gitops-deployment.md`` tells them to target). The
   generated apply stage still runs ``argocd app sync dynamic-alerting``, which
   syncs an Application that was never scaffolded. Making the CLI emit it needs a
   ``repoURL`` the wizard never collects, i.e. a CLI-surface change — owner
@@ -114,7 +114,7 @@ WHAT THIS GUARD DOES **NOT** BUY
   runs for `kustomize/` and `rule-packs/` edits, so **rc=0 is reachable and
   normal**. The always-empty baseline is what made every run report changes.
   The GitHub leg now captures the code and applies the contract that
-  `docs/integration/gitops-deployment.md` already documented for consumers
+  `docs/cli-reference.md` documents for consumers
   (0 skip / 1 report / 2 fail), the shape this platform's own
   `.github/workflows/config-diff.yaml` carried in its `Run config diff` step
   after it was burned by the same thing (that workflow was retired by #3258). The GitLab leg's job was REMOVED under #1358 (option C,
@@ -1461,8 +1461,8 @@ def test_generated_precommit_hooks_can_actually_run(generated, ci, deploy) -> No
 # files for literal paths, so a `/ "docs" / "scenarios"` split form would
 # register this guard against NOTHING and editing the page would not select it.
 _MIRROR_DOC_PAGES = (
-    "docs/scenarios/gitops-ci-integration.md",
-    "docs/scenarios/gitops-ci-integration.en.md",
+    "docs/integration/gitops-deployment.md",
+    "docs/integration/gitops-deployment.en.md",
 )
 
 # A page declares "the fenced block below mirrors that artifact" with this
@@ -4368,7 +4368,7 @@ _EXPECTED_GH_GENERATE: list[str] = [
     'policy_mount=(-v "$policy_file:/data/policy.yaml:ro")',
     'policy_args=(--policy /data/policy.yaml)',
     'else',
-    'echo "::notice::DA_TOOLS_POLICY is not set, so webhook domains were not checked against a deployment policy. See https://vencil.github.io/Dynamic-Alerting-Integrations/scenarios/gitops-ci-integration/#deployment-policy"',
+    'echo "::notice::DA_TOOLS_POLICY is not set, so webhook domains were not checked against a deployment policy. See https://vencil.github.io/Dynamic-Alerting-Integrations/integration/gitops-deployment/#deployment-policy"',
     'fi',
     'docker run --rm -v "${{ github.workspace }}/${{ env.CONFIG_DIR }}:/data/conf.d:ro" "${policy_mount[@]}" ${{ env.DA_TOOLS_IMAGE }} generate-routes --config-dir /data/conf.d --validate --strict "${policy_args[@]}"',
     ': "${RUNNER_TEMP:?RUNNER_TEMP is not set; this step writes its intermediate files there}"',
@@ -4495,12 +4495,12 @@ _EXPECTED_GL_GENERATE: list[str] = [
     # #2900: DA_TOOLS_POLICY is a File-type variable; a non-file value is
     # refused, unset is a notice. Executed in test_generated_ci_policy.py.
     'if [ -z "${DA_TOOLS_POLICY:-}" ]; then',
-    'echo "NOTICE: DA_TOOLS_POLICY is not set, so webhook domains were not checked against a deployment policy. See https://vencil.github.io/Dynamic-Alerting-Integrations/scenarios/gitops-ci-integration/#deployment-policy"',
+    'echo "NOTICE: DA_TOOLS_POLICY is not set, so webhook domains were not checked against a deployment policy. See https://vencil.github.io/Dynamic-Alerting-Integrations/integration/gitops-deployment/#deployment-policy"',
     'set --',
     'elif [ -f "$DA_TOOLS_POLICY" ]; then',
     'set -- --policy "$DA_TOOLS_POLICY"',
     'else',
-    'echo "ERROR: DA_TOOLS_POLICY is set but is not a path to a file. It must be a CI/CD variable of type File, whose value the runner turns into a file path. The usual cause is a Variable-type variable, whose value is the policy YAML itself: recreate it with type File. See https://vencil.github.io/Dynamic-Alerting-Integrations/scenarios/gitops-ci-integration/#deployment-policy" >&2',
+    'echo "ERROR: DA_TOOLS_POLICY is set but is not a path to a file. It must be a CI/CD variable of type File, whose value the runner turns into a file path. The usual cause is a Variable-type variable, whose value is the policy YAML itself: recreate it with type File. See https://vencil.github.io/Dynamic-Alerting-Integrations/integration/gitops-deployment/#deployment-policy" >&2',
     'exit 1',
     'fi',
     'da-tools generate-routes --config-dir "$CONFIG_DIR" --validate --strict "$@"',
@@ -8187,8 +8187,8 @@ def test_inline_uses_shape_is_read_and_prose_is_not() -> None:
     # Docs only: a changelog.d/ fragment is deleted when a release assembles
     # it, so naming one here would break this test at the next release.
     # Fragments are still SCANNED by the guard below, whichever exist.
-    for rel in ("docs/scenarios/gitops-ci-integration.md",
-                "docs/scenarios/gitops-ci-integration.en.md"):
+    for rel in ("docs/integration/gitops-deployment.md",
+                "docs/integration/gitops-deployment.en.md"):
         hits = _DOC_INLINE_USES_RE.findall(
             _REPO_ROOT.joinpath(rel).read_text(encoding="utf-8"))
         assert any(h.startswith("azure/setup-helm@") for h in hits), (

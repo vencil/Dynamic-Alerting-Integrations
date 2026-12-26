@@ -46,7 +46,7 @@ jq '{config_hash, parse_failed, unreadable}' effective.json
 
 **有 Pod 的值不同**：新設定還沒進到那個 Pod。
 
-1. Helm 部署的設定不會自己更新。改完 conf.d 要重新產生 ConfigMap 並執行 `helm upgrade`，pod 會跟著換一批；步驟見 [GitOps 部署指南](integration/gitops-deployment.md)。用 `kubectl -n monitoring rollout status deployment/threshold-exporter` 看是否換完。
+1. Helm 部署的設定不會自己更新。改完 conf.d 要重新產生 ConfigMap 並執行 `helm upgrade`，pod 會跟著換一批；步驟見 [GitOps 部署](integration/gitops-deployment.md)。用 `kubectl -n monitoring rollout status deployment/threshold-exporter` 看是否換完。
 2. 換不完，多半是新 pod 讀不了設定、起不來，舊 pod 還在服務。看沒有 Ready 的那個 pod 說了什麼：
 
    ```bash

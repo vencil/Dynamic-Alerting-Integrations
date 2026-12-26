@@ -59,6 +59,18 @@ sources:
     kinds:
       - {group: source.toolkit.fluxcd.io, kind: GitRepository, version: v1}
 
+  - id: flux-source-controller-oci
+    url: https://raw.githubusercontent.com/fluxcd/source-controller/v1.7.0/config/crd/bases/source.toolkit.fluxcd.io_ocirepositories.yaml
+    ref: v1.7.0
+    kinds:
+      - {group: source.toolkit.fluxcd.io, kind: OCIRepository, version: v1}
+
+  - id: flux-helm-controller
+    url: https://raw.githubusercontent.com/fluxcd/helm-controller/v1.4.0/config/crd/bases/helm.toolkit.fluxcd.io_helmreleases.yaml
+    ref: v1.4.0
+    kinds:
+      - {group: helm.toolkit.fluxcd.io, kind: HelmRelease, version: v2}
+
   - id: flux-kustomize-controller
     url: https://raw.githubusercontent.com/fluxcd/kustomize-controller/v1.7.0/config/crd/bases/kustomize.toolkit.fluxcd.io_kustomizations.yaml
     ref: v1.7.0

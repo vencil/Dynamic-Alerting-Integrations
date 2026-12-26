@@ -54,7 +54,7 @@ tenants:
 
 **不確定某個 key 落在哪一類？不要用眼睛判**——下面〈自助驗證 › 檢視繼承鏈〉那一行指令會直接把答案分段列出來。
 
-`_defaults.yaml` 通常就在你編輯 `<tenant>.yaml` 的**同一個 `conf.d/` 目錄**裡（CODEOWNERS 限制的是誰能**改**它，不是誰能**讀**），所以多數情況下你自己看得到、也跑得動那行指令。只有當你的組織把平台檔放在你存取不到的來源時（例如多團隊 sharded 模式，見 [GitOps CI/CD 整合指南](../scenarios/gitops-ci-integration.md)），才需要向平台 operator 索取**整份根層 `_defaults.yaml`**（它的 `defaults:` 只放平台方的覆寫與退出；規則包的閾值內建在讀取端，不在檔裡）。
+`_defaults.yaml` 通常就在你編輯 `<tenant>.yaml` 的**同一個 `conf.d/` 目錄**裡（CODEOWNERS 限制的是誰能**改**它，不是誰能**讀**），所以多數情況下你自己看得到、也跑得動那行指令。只有當你的組織把平台檔放在你存取不到的來源時（例如平台檔放在另一個 repo），才需要向平台 operator 索取**整份根層 `_defaults.yaml`**（它的 `defaults:` 只放平台方的覆寫與退出；規則包的閾值內建在讀取端，不在檔裡）。
 
 ## 常見操作
 

@@ -32,7 +32,7 @@ verified-at-version: v2.8.0
 
 ## 2. 決策矩陣：要不要遷？
 
-> ⚠️ **部署分層的樹靠 exporter 解碼**：`make configmap-assemble` 與 `da-tools init --deploy kustomize` 會把子目錄裡的檔以路徑編碼的 key（`/` 寫成 `..`）放進 ConfigMap，並加上標記 key `.da-confd-encoding`；exporter 在 chart 值 `thresholdConfig.pathEncoded`（預設開啟）下把它解碼回目錄樹。若你把這個值關掉了，下表的「遷」要先把它打開（對沒有標記的 ConfigMap 無影響）再換上分層的樹，否則 exporter 具名拒收、停在上一份設定（[GitOps 部署 §3](../integration/gitops-deployment.md#3-configmap-assembly)、[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。
+> ⚠️ **部署分層的樹靠 exporter 解碼**：`make configmap-assemble` 與 `da-tools init --deploy kustomize` 會把子目錄裡的檔以路徑編碼的 key（`/` 寫成 `..`）放進 ConfigMap，並加上標記 key `.da-confd-encoding`；exporter 在 chart 值 `thresholdConfig.pathEncoded`（預設開啟）下把它解碼回目錄樹。若你把這個值關掉了，下表的「遷」要先把它打開（對沒有標記的 ConfigMap 無影響）再換上分層的樹，否則 exporter 具名拒收、停在上一份設定（[GitOps 部署](../integration/gitops-deployment.md#不用-init自己切設定)、[#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)）。
 
 | 你的情況 | 建議 | 理由 |
 |---|---|---|

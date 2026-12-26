@@ -12,7 +12,7 @@ lang: zh
 
 > **v2.9.0** | 預計時間：30–45 分鐘 | 前置需求：已安裝 Docker
 >
-> 相關文件：[GitOps CI/CD 整合指南](gitops-ci-integration.md) · [Tenant 生命週期](tenant-lifecycle.md) · [CLI 參考](../cli-reference.md)
+> 相關文件：[GitOps 部署](../integration/gitops-deployment.md) · [Tenant 生命週期](tenant-lifecycle.md) · [CLI 參考](../cli-reference.md)
 
 > ⚠️ **版本**：本頁的預期輸出是用 main 上的 da-tools 實測的，比目前的 `ghcr.io/vencil/da-tools:latest`（v2.9.0）新。下一個版本發布前用 `:latest` 照做，會看到五處不同：練習 3 只有 5 項檢查（沒有 `tenant_uniqueness`）；`schema` 另有 7 條 `unknown key … not in defaults`（`jvm_memory`、`kafka_broker_count`、`mysql_threads_running`、`oracle_sessions_active`、`oracle_sessions_active_critical`、`redis_memory_used_bytes`、`redis_memory_used_bytes_critical`）；本頁的 `mysql_connection_usage_percent` 在 v2.9.0 還不存在（那一版是絕對連線數的 `mysql_connections`，#3778），它與它的 `_critical` 也會被列為 unknown key；練習 8 的 `--strict` 在 v2.9.0 不存在，加上去會以結束碼 2 失敗（不加時 domain policy 的 WARN 照樣出現）；v2.9.0 也沒有 `--output-alertmanager`，練習 4 的指令在那裡會失敗。 <!-- image-caveat: v2.9.0 --> <!-- retired-key-mention: mysql_connections -->
 
@@ -434,7 +434,7 @@ cd ~ && rm -rf ~/da-lab
 
 ## 下一步
 
-- **部署到真實叢集**：參照 [GitOps CI/CD 整合指南](gitops-ci-integration.md) 設定完整管線
+- **部署到真實叢集**：參照 [GitOps 部署](../integration/gitops-deployment.md) 設定完整管線
 - **探索互動工具**：在瀏覽器開啟 Self-Service Portal 做視覺化驗證
 - **執行展演腳本**：`make demo-showcase` 自動跑完所有練習
 - **深入了解**：閱讀 [架構與設計](../architecture-and-design.md) 文件了解完整平台概念
