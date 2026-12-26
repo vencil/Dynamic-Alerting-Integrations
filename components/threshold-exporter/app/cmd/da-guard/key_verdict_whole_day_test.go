@@ -9,7 +9,9 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -253,5 +255,93 @@ func TestKeyVerdict_NoFieldOfOneInstant(t *testing.T) {
 	}
 	if _, has := kvRow(t, doc, "cpu_pct")["served"]; has {
 		t.Error("a row carries `served`")
+	}
+}
+
+// A schedule under a retired spelling is judged as the same
+// schedule under the current one is: one row, named as the file writes it,
+// with the file it comes from. The whole day is read off trees fixed to one
+// minute each (AtMinuteOfDay), which have to keep how the line was spelt.
+func TestKeyVerdict_AScheduleUnderARetiredSpelling(t *testing.T) {
+	t.Parallel()
+	const retired, current = "mysql_cpu", "mysql_threads_running"
+	const night = "\n      default: \"70\"\n      overrides:\n        - window: \"01:00-02:00\"\n          value: "
+	const allOff = "\n      default: disable\n      overrides:\n        - window: \"01:00-02:00\"\n          value: disable\n"
+	cases := map[string]struct {
+		suffix, value string
+		disable       any
+	}{
+		"another value in the window": {"", night + "\"90\"\n", nil},
+		"disable in the window":       {"", night + "disable\n", "effective"},
+		"disable all day":             {"", allOff, "effective"},
+		// No row without the line either: its disable switches nothing off.
+		"disable in the critical window": {"_critical", night + "disable\n", "noop"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// rows is ta's rows of the metric, under either name.
+			rows := func(head, at string) []map[string]any {
+				_, _, doc := keyVerdictAt(t, map[string]string{
+					"_defaults.yaml": "defaults:\n  " + current + ": 80\n",
+					"ta.yaml":        "tenants:\n  ta:\n    " + head + tc.suffix + ":" + tc.value,
+				}, at)
+				if fs := kvFindings(doc); len(fs) != 0 {
+					t.Errorf("%s: findings %v", head, fs)
+				}
+				var out []map[string]any
+				for _, r := range doc["tenants"].(map[string]any)["ta"].([]any) {
+					row := r.(map[string]any)
+					if k := row["key"].(string); strings.HasPrefix(k, retired) || strings.HasPrefix(k, current) {
+						row["key"] = strings.Replace(k, head, "KEY", 1)
+						out = append(out, row)
+					}
+				}
+				return out
+			}
+			for _, at := range []string{kvInWindow, kvOutWindow} {
+				got, want := rows(retired, at), rows(current, at)
+				own := got[slices.IndexFunc(got, func(r map[string]any) bool { return r["file"] == "ta.yaml" })]
+				if own["key"] != "KEY"+tc.suffix || own["disable"] != tc.disable {
+					t.Errorf("at %s: the tenant's row is %v, want disable %v", at, own, tc.disable)
+				}
+				if tc.suffix != "" { // the base row is the platform's: its name is the current one either way
+					got[slices.IndexFunc(got, func(r map[string]any) bool { return r["key"] == current })]["key"] = "KEY"
+				}
+				byKey := func(a, b map[string]any) int { return strings.Compare(a["key"].(string), b["key"].(string)) }
+				slices.SortFunc(got, byKey)
+				slices.SortFunc(want, byKey)
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("at %s:\n%s: %v\n%s: %v", at, retired, got, current, want)
+				}
+			}
+		})
+	}
+}
+
+// Both spellings written, either line a schedule: the current one is served,
+// and the retired one is the line no reader reads, as for two plain values.
+func TestKeyVerdict_ARetiredSpellingBesideTheCurrentOne(t *testing.T) {
+	t.Parallel()
+	const plain, night = "\"60\"", "{default: \"70\", overrides: [{window: \"01:00-02:00\", value: \"90\"}]}"
+	for name, lines := range map[string][2]string{
+		"both plain": {plain, plain}, "current scheduled": {plain, night},
+		"retired scheduled": {night, plain}, "both scheduled": {night, night},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, at := range []string{kvInWindow, kvOutWindow} {
+				_, _, doc := keyVerdictAt(t, map[string]string{
+					"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+					"ta.yaml":        "tenants:\n  ta:\n    mysql_cpu: " + lines[0] + "\n    mysql_threads_running: " + lines[1] + "\n",
+				}, at)
+				if r := kvRow(t, doc, "mysql_cpu"); r["verdict"] != "unread" || r["reason"] != keyReasonShadowed {
+					t.Errorf("at %s: mysql_cpu is %v, want unread, shadowed", at, r)
+				}
+				if r := kvRow(t, doc, "mysql_threads_running"); r["verdict"] != "read" || r["file"] != "ta.yaml" {
+					t.Errorf("at %s: mysql_threads_running is %v, want read, from ta.yaml", at, r)
+				}
+			}
+		})
 	}
 }

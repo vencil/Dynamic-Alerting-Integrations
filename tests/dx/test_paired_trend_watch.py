@@ -11,8 +11,8 @@ Three groups, and each pins something different:
 
 1. THE ANCHOR (`test_dataset_replay_*`). The frozen six-night dataset in
    `docs/internal/audit-reports/bench-paired-2026-08/` was analysed by a
-   SEPARATE, independently written script (`analyze_paired.py`) whose results
-   are quoted verbatim in that directory's README. Replaying the same nights
+   SEPARATE, independently written script (`analyze_paired.py`, last in the
+   repo at 89cab23d) whose results are pinned below. Replaying the same nights
    through this engine must reproduce them exactly. That is a cross-check
    between two implementations, not a restatement of this one — which is the
    only reason it is worth anything as a regression anchor.
@@ -201,16 +201,15 @@ def _v1_post_status_payload(**over):
 
 # ── 1. THE ANCHOR ─────────────────────────────────────────────────────────
 #
-# Quoted from `bench-paired-2026-08/README.md` §1, which quotes
-# `analyze_paired.py`'s stdout. If these drift apart, one of the two engines is
-# wrong and the disagreement is the finding.
+# `analyze_paired.py`'s stdout for that dataset (see the module docstring).
+# These are not this engine's output: do not regenerate them from it.
 _README_FIRES = {
     (5.0, 2): {"BenchmarkMergePartialConfigs_1000": "2026-08-17"},
     (5.0, 3): {"BenchmarkMergePartialConfigs_1000": "2026-08-18"},
     (3.0, 2): {"BenchmarkIncrementalLoad_1000_OneFileChanged": "2026-08-20",
                "BenchmarkMergePartialConfigs_1000": "2026-08-17",
                "BenchmarkResolveSilentModes_1000": "2026-08-18"},
-    (1.0, 2): 9,   # count only; the nine names are in the README
+    (1.0, 2): 9,   # count only
     (1.0, 3): 6,
 }
 

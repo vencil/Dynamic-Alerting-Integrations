@@ -8,62 +8,92 @@ lang: zh
 
 # Platform Log Aggregation Runbook
 
-\#539 Phase 1。federation-gateway 把 audit log 用 JSON 寫到 stdout
-（ADR-404 §稽核日誌與指標）；本 pipeline 把它搬進中央 log store，讓「過去 6h 這
-顆 token 碰過什麼」這種 incident query 有得問。
+平台日誌管線（Vector → VictoriaLogs）的部署、升級、排障與告警處置。收到告警的人先看下一節的表；要裝或改設定的人看〈我要做什麼〉。
+
+## 收到告警：跳到哪一節
+
+| 告警 | 嚴重度 | 一句話 | 處置 |
+|---|---|---|---|
+| `VectorStoreSinkDroppingEvents` | critical | 日誌庫拒收，整批事件**已經遺失** | [§1.3](#13-消費端收到-401-時的症狀與處置) |
+| `VectorNotStarting` | critical | 某節點的 Vector 起不來，該節點的日誌沒有收 | [§8.9.7](#897-vectornotstartingcritical) |
+| `VectorBufferEventsDropped` | warning | 某個 sink 的 buffer 滿了，正在丟事件 | [§7.4.1](#741-vectorbuffereventsdroppedwarning) |
+| `LogProjectionResultRefused` | critical | 產生器拒收結果；`account_changed` 要先查帳本 | [§8.9.2](#892-logprojectionresultrefusedcritical) |
+| `LogProjectionEmptyFallback` | critical | 沒有任何租戶被投影 | [§8.9.5](#895-logprojectionemptyfallbackcritical) |
+| `LogProjectionGeneratorStuck` | critical | 產生器容器卡在 CrashLoop／拉不到映像 | [§8.9.6](#896-logprojectiongeneratorstuckcritical) |
+| `LogProjectionGeneratorAbsent` | critical | 產生器沒有可用副本，或沒被抓到指標 | [§8.9.8](#898-logprojectiongeneratorabsentcritical) |
+| `LogProjectionInputUnreadable` | warning | 產生器讀不到帳本、conf.d 或自己的輸出 | [§8.9.1](#891-logprojectioninputunreadablewarning) |
+| `LogProjectionWriteFailing` | warning | 產生器寫不進輸出 ConfigMap | [§8.9.3](#893-logprojectionwritefailinglogprojectionoutputnearlimitwarning) |
+| `LogProjectionOutputNearLimit` | warning | 輸出 ConfigMap 快到 1 MiB | [§8.9.3](#893-logprojectionwritefailinglogprojectionoutputnearlimitwarning) |
+| `LogProjectionConfigNotLoaded` | warning | 某個 Vector Pod 還在跑舊設定 | [§8.9.4](#894-logprojectionconfignotloadedwarning) |
+| `TenantProjectionMappingErrors` | warning | 淨化程式執行錯誤，租戶副本缺列 | [§8.7.1](#871-tenantprojectionmappingerrorswarning) |
+| `TenantProjectionInvalidAccountId` | warning | 淨化後的 `account_id` 不是帳本的號碼 | [§8.7.2](#872-tenantprojectioninvalidaccountidwarning) |
+| `TenantProjectionStampMissing` | warning | 該進租戶分區的列只落在 `0:0` | [§8.7.3](#873-tenantprojectionstampmissingwarning) |
+| `TenantProjectionFanoutDiscardSpike` | warning | 未投影租戶的稽核列突增 | [§8.7.4](#874-tenantprojectionfanoutdiscardspikewarning) |
+| `TenantLogQueryRejectionRateAnomaly` | warning | 某租戶的日誌查詢大多被拒 | [§8.8](#88-租戶日誌查詢可觀測層adr-405-609-pr-4) |
+
+`LogProjection*` 與 `TenantProjection*` 告警都**不代表列寫進了錯的租戶分區**，平台副本 `0:0` 也仍然完整；代價是租戶副本缺列或落後。
+
+⚠️ 這張表的告警大多靠 Vector 自己的指標（`helm/vector` 的 `metrics.enabled`，預設開）。部署若明確設成 `false`，那些 series 根本不存在、告警永遠不響，看起來跟「沒事」一樣。怎麼確認見 [§7.4.1](#741-vectorbuffereventsdroppedwarning)。
+
+## 我要做什麼
+
+| 工作 | 章節 |
+|---|---|
+| 全新安裝 | [§1](#1-deploy-順序) |
+| 把舊的 `monitoring` 裡的 Vector 搬到 `vector` namespace | [§1.1](#11-既有部署遷移vector-monitoring--vector-ns) |
+| 替消費端接上帳密、升級到強制認證、輪替密碼 | [§1.2](#12-消費端認證vmauth) |
+| 查日誌 | [§2](#2-用-logsql-確認管線) |
+| 查不到日誌、pod 起不來 | [§4](#4-troubleshooting) |
+| 估容量與保留期 | [§5](#5-capacity--retention) |
+| 接 SIEM | [§7](#7-接-siemcompliance-fan-out) |
+| 讓租戶查自己的日誌 | [§8.2](#82-啟用logprojection-與-confd-的-_log_projection) |
+| 租戶拿一列日誌來問，要找到完整那一列 | [§8.4](#84-log_event_id-跨分區-join-sop淨化不拉長-mttr) |
+
+## 管線長這樣
 
 ```
-federation-gateway (stdout JSON + stderr operational)
+federation-gateway（stdout：稽核 JSON＋操作訊息）
     │
     ▼
-node DaemonSet (Vector)   ── helm/vector chart
-    │  VRL: parse_json on success → log_type=federation_audit
-    │       parse_json on fail   → log_type=gateway_operational
-    │
+Vector，每節點一個（helm/vector）
+    │  解析得出 JSON → log_type=federation_audit
+    │  解析不出     → log_type=gateway_operational
     ▼
-VictoriaLogs (single pod) ── helm/victorialogs chart
-    │
+VictoriaLogs，單 pod（helm/victorialogs）
     ▼
-Grafana datasource / LogsQL
+Grafana datasource／LogsQL
 ```
 
-**Hard rule**：producer 永遠不直接 HTTP push 到 log store。gateway →
-stdout、delivery → shipper。log-store 掛掉時 federation gateway 不能
-被連累。
+**鐵則**：產生日誌的元件只寫 stdout，由 Vector 負責送。日誌庫掛掉時，gateway 不能被連累，所以任何元件都不直接 HTTP push 到日誌庫。
+
+VictoriaLogs 以 `(AccountID, ProjectID)` 分區。`0:0` 是平台分區，存所有類別、全部欄位；租戶分區只有淨化過的副本（§8）。
 
 ## 1. Deploy 順序
 
-> ⚠️ **#1018 起 Vector 裝進專屬 `vector` namespace**（PSS privileged
-> carve-out：DaemonSet 的 3 個 hostPath 連 PSS baseline 都禁，不能與
-> restricted-tier 的 `monitoring` 同住）。既有 monitoring-ns 安裝的遷移
-> 步驟見 §1.1。
+Vector 要掛 3 個 hostPath，連 Pod Security 的 baseline 都不允許，所以住在專屬的 `vector` namespace（privileged），不能裝進 `monitoring`。
 
 ```sh
 # 0) Vector 專屬 namespace（帶 PSS privileged labels；scripts/setup.sh
 #    會整包 apply k8s/00-namespaces/，手動裝就單獨 apply 這支）。
 kubectl apply -f k8s/00-namespaces/namespace-vector.yaml
 
-# 1) Store first — Vector 啟動時會嘗試握手 sink。victorialogs 續留
-#    monitoring；netpol 放行 vector ns 裡帶 Vector pod label 的 pod（ingest）。
-#    chart 0.5.0 起預設 auth.mode=enforce：先建每個消費端的 Secret 並在
-#    auth.existingSecrets 指名（chart 0.7.0 起；<consumer>: <Secret>），
-#    否則 render 失敗（§1.2）。只寫這個 map，不必重寫 auth.consumers；
-#    不跑的消費端才要把 auth.consumers 整份照抄、拿掉它。
+# 1) 先裝日誌庫：Vector 啟動時會嘗試連 sink。
+#    預設 auth.mode=enforce：先建每個消費端的 Secret，並在
+#    auth.existingSecrets 指名（<consumer>: <Secret>），否則 render 失敗（§1.2）。
+#    只寫這個 map，不必重寫 auth.consumers；不跑的消費端才要把
+#    auth.consumers 整份照抄、拿掉它。大小與保留期見 §5。
 for c in vector grafana chargeback-aggregator federation-gateway federation-reconciler; do
   kubectl -n monitoring create secret generic "victorialogs-$c" \
     --from-literal=password="$(openssl rand -hex 32)"
 done
 helm install victorialogs ./helm/victorialogs -n monitoring \
-  --set persistence.size=20Gi \
-  --set retentionPeriod=30d \
   --set auth.existingSecrets.vector=victorialogs-vector \
   --set auth.existingSecrets.grafana=victorialogs-grafana \
   --set auth.existingSecrets.chargeback-aggregator=victorialogs-chargeback-aggregator \
   --set auth.existingSecrets.federation-gateway=victorialogs-federation-gateway \
   --set auth.existingSecrets.federation-reconciler=victorialogs-federation-reconciler
 
-# 2) Shipper second — 裝進 vector ns；sink host 本來就是 FQDN，跨 ns 不用改。
-#    vector 在自己的 namespace，要把 store 側同一個密碼複製一份過來。
+# 2) 再裝 Vector。它在自己的 namespace，要把同一個密碼複製一份過來。
 kubectl -n monitoring get secret victorialogs-vector -o jsonpath='{.data.password}' \
   | base64 -d | xargs -I{} kubectl -n vector create secret generic victorialogs-vector \
       --from-literal=password={}
@@ -71,61 +101,56 @@ helm install vector ./helm/vector -n vector \
   --set victorialogs.host=victorialogs.monitoring.svc \
   --set victorialogs.auth.existingSecret=victorialogs-vector
 
-#    多租戶（logProjection.enabled，需 metrics.enabled）：log-projection 產生器
-#    （Deployment <vector>-log-projection）經 Kubernetes API 跨 namespace 讀
-#    tenant-api 的 `tenant-api-state` 與 conf.d 的 ConfigMap，不掛載、不複製；
-#    設 logProjection.state.namespace 後，chart 在那個 ns 建一個只 `get`
-#    該 ConfigMap 的 Role；conf.d 則由 threshold-exporter chart 授權（同一次
-#    安裝開它的 logProjectionReader.enabled、設 .namespace 為本 release 的
-#    ns），它只對自己的索引與所掛的 ConfigMap 授予 `get`。兩者都綁給產生器
-#    自己的 service account（§8.2）。Vector 的 service account 不讀任何 ConfigMap。
-#    全新安裝時，產生器第一次寫入前 Vector Pod 會退出重啟，屬預期。
-#
-#    ⛔ chart 0.10.0（#1288）起 origin split 同時綁「producer 的 namespace」：
-#    預設 evidenceChannel.podNamespace=tenant-api、.gatewayNamespace=monitoring。
-#    ⚠️ 兩個 producer 若不裝在這兩個 ns，**必須**一併設，否則該分支比對不到、
-#    整條流靜下來。兩半的失效可見度不同，升級前先知道你靠的是哪一個：
-#      - evidence：有界且大聲。heartbeat 停 → FederationRevocationEvidenceChannelDown
-#        在最後一次正常心跳後約 **45-50 分鐘**觸發。推導（免得下次又用猜的）：
-#        心跳要老於 1800s lookback 才離開 canary 窗，所以 channel_up 到 +30 分
-#        才翻 0，再加最多一個 300s reconcile 週期取到下次評估（＝+30~35 分），
-#        然後才開始跑 alert 的 for:15m。⛔ 60s settle **不**延長這條尾巴——
-#        它管的是「新心跳多久才可見」，不是「舊心跳多久才消失」，別加進去。
-#      - gateway ：**靜默**。FederationAuditPipelineSilent 盯的是 audit-metrics sidecar
-#        自己的 counter，那是另一條路徑，Vector 這側斷掉它照樣綠。
-#    設成 "" 可停用該分支的綁定（回到 0.9.x 的 label-only 比對）。
-#    ⛔ 下面兩個變數請換成你自己的 namespace；範例值僅供示意。
-#    （別把 `<...>` 這種佔位符直接貼進命令列——shell 會把 `<` 當重導向。）
-TENANT_API_NS=tenant-api-prod
-GATEWAY_NS=platform
-helm install vector ./helm/vector -n vector \
-  --set "evidenceChannel.podNamespace=${TENANT_API_NS}" \
-  --set "evidenceChannel.gatewayNamespace=${GATEWAY_NS}"
-
-# 3) Grafana datasource：plugin 用 GF_PLUGINS_PREINSTALL_SYNC 以固定版本自動裝
-#    （k8s/03-monitoring/deployment-grafana.yaml 已加好，格式 <plugin id>@<版本>；
-#    升版走 Renovate 的 grafana plugins PR，不要手動拿掉版本）；
-#    datasource provisioning 已寫進 configmap-grafana.yaml。
+# 3) Grafana datasource：plugin 以 GF_PLUGINS_PREINSTALL_SYNC 固定版本自動裝
+#    （k8s/03-monitoring/deployment-grafana.yaml），provisioning 在 configmap-grafana.yaml。
 kubectl rollout restart -n monitoring deploy/grafana
 ```
 
-### 1.1 既有部署遷移：Vector monitoring → vector ns（#1018）
+要讓租戶查自己的日誌，再照 §8.2 開 `logProjection`。
 
-**先拆後裝、不雙跑**。兩個硬理由：(a) checkpoint 存 hostPath
-`/var/lib/vector`——雙跑會兩個 DaemonSet instance 搶同一 checkpoint dir
-＋重複 ingest；(b) chart 的 ClusterRole / ClusterRoleBinding 名稱固定
-（`vector`，cluster-scoped）——第二個 release 直接撞 Helm ownership
-error 裝不起來。
+**tenant-api 或 federation-gateway 不在預設 namespace 時**，步驟 2 要多帶兩個值。Vector 依「pod label＋namespace」認日誌來源，預設 `evidenceChannel.podNamespace=tenant-api`、`evidenceChannel.gatewayNamespace=monitoring`；對不上，那條日誌流就靜下來：
 
 ```sh
-# 1) 前置 wiring（都先於搬遷，否則新 Vector 起來就斷線）：
+# 換成你自己的 namespace
+TENANT_API_NS=tenant-api-prod
+GATEWAY_NS=platform
+helm upgrade vector ./helm/vector -n vector --reuse-values \
+  --set "evidenceChannel.podNamespace=${TENANT_API_NS}" \
+  --set "evidenceChannel.gatewayNamespace=${GATEWAY_NS}"
+```
+
+| 哪一個設錯 | 你會看到什麼 |
+|---|---|
+| `podNamespace`（撤銷證據） | `FederationRevocationEvidenceChannelDown` 在最後一次正常心跳後約 45–50 分鐘觸發 |
+| `gatewayNamespace`（gateway 稽核） | **沒有任何告警**。`FederationAuditPipelineSilent` 看的是 gateway 自己的 sidecar，照樣綠。裝完用 §2 的查詢確認 `federation_audit` 有列 |
+
+設成 `""` 會停用該分支的 namespace 比對，只看 label。
+
+驗 datasource 載入完成：
+
+```sh
+kubectl logs -n monitoring deploy/grafana | grep -i 'victoriametrics-logs-datasource'
+# 期待看到 "Plugin successfully installed" 且 version= 是 deployment 釘的版本
+```
+
+Grafana CrashLoopBackOff 通常是連不上 grafana.com 抓 plugin（同步安裝失敗就不啟動）。air-gapped 叢集必須預先把同版本 plugin 烤進 image，並拿掉 `GF_PLUGINS_PREINSTALL_SYNC`。
+
+### 1.1 既有部署遷移：Vector monitoring → vector ns
+
+給 Vector 還裝在 `monitoring` 的舊部署。**先拆後裝，不雙跑**：
+
+- 讀取進度存在 hostPath `/var/lib/vector`，兩個 DaemonSet 會搶同一個目錄並重複收資料。
+- chart 的 ClusterRole／ClusterRoleBinding 名稱固定（`vector`），第二個 release 會撞 Helm ownership error。
+
+```sh
+# 1) 前置（都先於搬遷，否則新 Vector 起來就斷線）：
 kubectl apply -f k8s/00-namespaces/namespace-vector.yaml       # ns + PSS labels
 helm upgrade victorialogs ./helm/victorialogs -n monitoring \
   -f my-values.yaml                                            # 含 auth.existingSecrets；netpol 放行 vector ns 的 Vector
 kubectl apply -f k8s/03-monitoring/configmap-prometheus.yaml   # SD 加 vector ns
 kubectl rollout restart -n monitoring deploy/prometheus        # 讓 SD 生效
 
-# 2) 搬遷（低峰窗執行）：
+# 2) 搬遷（低峰窗執行；密碼 Secret 先照 §1 步驟 2 複製到 vector ns）：
 helm uninstall vector -n monitoring
 helm install vector ./helm/vector -n vector \
   --set victorialogs.host=victorialogs.monitoring.svc \
@@ -133,336 +158,215 @@ helm install vector ./helm/vector -n vector \
 
 # 3) 驗證：
 kubectl get pods -n vector -l app.kubernetes.io/name=vector -o wide  # 每 node 一顆
-#    victorialogs row count 持續成長（§2 的 stats query）；
-#    Prometheus targets 頁看得到 vector-metrics（namespace=vector）；
-#    （多租戶）da_log_projection_last_success_timestamp_seconds 持續前進。
+helm list -n monitoring                                              # 不應再有 vector
+kubectl get all -n monitoring -l app.kubernetes.io/name=vector       # 應為空
+#    VictoriaLogs 筆數持續成長（§2）；Prometheus targets 頁看得到
+#    vector-metrics（namespace=vector）；開了投影的，
+#    da_log_projection_last_success_timestamp_seconds 持續前進。
 ```
 
-**誠實成本（不假裝零成本）**：uninstall → install 之間有 log 缺口
-（秒～分鐘級，取決於 image pull）。缺口的實際遺失量通常近零——
-checkpoint 在 hostPath 上跨 install 存活，新 DaemonSet 從斷點續讀
-`/var/log/pods`；真正丟的是「缺口期間被 kubelet rotate 掉的檔案尾巴」
-（高流量 node 才會發生）。接受不了就排低峰窗；**不要**用雙跑來消缺口
-（見上方兩個硬理由）。舊 ns 殘留檢查：`helm list -n monitoring` 不應
-再有 vector；`kubectl get all -n monitoring -l app.kubernetes.io/name=vector`
-應為空。
+uninstall 到 install 之間會停收幾秒到幾分鐘。進度檔還在 hostPath 上，新的 DaemonSet 會接著讀；真正會丟的只有這段期間被 kubelet 輪替掉的檔案尾巴（高流量節點才會發生）。不要用雙跑來消這個缺口。
 
-驗 datasource 載入完成：
+### 1.2 消費端認證：vmauth
 
-```sh
-kubectl logs -n monitoring deploy/grafana | grep -i 'victoriametrics-logs-datasource'
-# 期待看到 "Plugin successfully installed" 且 version= 是 deployment 釘的版本；
-# CrashLoopBackOff 通常是 Grafana 連不上 grafana.com 抓 plugin（sync 安裝失敗
-# Grafana 就不啟動）—— air-gapped cluster 必須 pre-bake 一個含同版本 plugin
-# 的 image，把 GF_PLUGINS_PREINSTALL_SYNC 拿掉。
-```
-
-### 1.2 消費端認證：vmauth（#1295）
-
-chart 0.4.0 起（0.5.0 起預設 enforce），VictoriaLogs 只監聽 pod 內的 loopback，Service 的 :9428
-由 vmauth sidecar 接手，依 `auth.consumers` 把每個消費端限制在自己的路徑：
-`vector` 只能 `/insert`，Grafana、chargeback、federation-gateway、
-federation-reconciler 只能 `/select`。威脅模型：任何能直接 `POST /insert` 的
-人都能寫入任意 `log_type`，包括 ADR-406 用來偵測 un-revoke 的證據列。
-
-**模式**
+VictoriaLogs 只監聽 pod 內的 loopback，Service 的 :9428 由 vmauth sidecar 接手，依 `auth.consumers` 限制每個消費端的路徑：`vector` 只能 `/insert`，Grafana、chargeback、federation-gateway、federation-reconciler 只能 `/select`。這道牆擋的是：任何能直接 `POST /insert` 的人都能偽造任意 `log_type`，包括用來偵測撤銷被還原的證據列（[ADR-406](../adr/406-detecting-a-silently-undone-federation-token-revocation.md)）。
 
 | `auth.mode` | 沒帶帳密的請求 | 用途 |
 |---|---|---|
-| `enforce`（chart 0.5.0 起為預設） | 只有 `/health`、`/ping`、`/metrics` | 正式狀態 |
-| `observe` | 所有路徑照常通過 | 遷移期：逐一接上消費端，期間不斷線。⚠️ 不是安全邊界 |
+| `enforce`（預設） | 只有 `/health`、`/ping`、`/metrics` 能過 | 正式狀態 |
+| `observe` | 所有路徑照常通過 | 遷移期逐一接上消費端。⚠️ 不是安全邊界 |
 
-⛔ 預設是 enforce，所以沒有替每個消費端指定 Secret 時，chart **拒絕
-render**，錯誤訊息會一次列出缺 Secret 的消費端。不跑的消費端請從
-`auth.consumers` 移除。
+⚠️ **render 只檢查日誌庫這一側**有沒有指名 Secret。消費端那一側沒帶帳密，render 照樣通過，該消費端從此收到 401；對 Vector 這代表資料**當下遺失**。所以切到 enforce 之前，一定要先做步驟 2 的確認。
 
-⚠️ **render 只檢查 store 這一側**：它看得到 `auth.existingSecrets`
-有沒有填，看不到消費端那一側有沒有帶帳密。store 側都指名了、而某個消費端
-沒接上，render 照樣通過，該消費端從此收到 401。對 Vector 這代表資料**當下
-遺失**：elasticsearch sink 遇到 4xx 不重試，整批丟掉（下面「注意」）。所以
-切到 enforce 之前，一定要先做步驟 2 的確認。
+**從哪裡開始**
 
-- **新裝**：先做步驟 1 的 Secret，store 與消費端兩側都指名，裝好後照步驟 2
-  確認每個消費端都有帶帳密進來。
-- **從 0.4.0（預設 observe）升級**：在 values 明寫 `auth.mode: observe` 再
-  升級，照步驟 1–2 接上並確認，最後拿掉這個覆寫，回到預設 enforce。
-  - 一個 Secret 都沒指名就升級：render 失敗、升級中止。
-  - 已照 0.4.0 的步驟 1 在 store 側指名了 Secret：那是寫在
-    `auth.consumers[].existingSecret`，0.7.0 起 render 會失敗並指出要搬去
-    `auth.existingSecrets.<消費端>`。搬過去之後 render 會**通過並直接進
-    enforce**，沒接上的消費端立刻 401。
-  - 用 `helm upgrade --reuse-values` 升到 0.6.0 以上會 render 失敗：
-    上一版的 values 帶著已移除的 `networkPolicy.allowedPodSelectors`／
-    `allowedNamespaces`，0.7.0 以上還會帶著 `auth.consumers[].existingSecret`。
-    改用 `--reset-then-reuse-values`（Helm ≥3.14）或明寫的 values 檔：
-    Secret 搬到 `auth.existingSecrets`，`auth.consumers` 不重寫就不必補
-    `from`。
+| 你的狀況 | 做法 |
+|---|---|
+| 新裝 | 先做步驟 1，兩側都指名 Secret；裝好後照步驟 2 確認 |
+| 從預設 observe 的舊 chart（0.4.0）升級 | values 先明寫 `auth.mode: observe` 再升級，照步驟 1–2 接上並確認，最後拿掉覆寫 |
+| 用 `--reuse-values` 升級失敗 | 舊 values 帶著已移除的 `networkPolicy.allowedPodSelectors`／`allowedNamespaces` 或 `auth.consumers[].existingSecret`。改用 `--reset-then-reuse-values`（Helm ≥3.14）或明寫的 values 檔，Secret 搬到 `auth.existingSecrets.<消費端>` |
 
-**遷移步驟**
+⚠️ 把舊的 `auth.consumers[].existingSecret` 搬到 `auth.existingSecrets` 之後，render 會通過並**直接進 enforce**，沒接上的消費端立刻 401。沒確認過就先明寫 `observe`。
 
-1. 每個消費端在 VictoriaLogs 的 namespace 建一個 Secret（key `password`），
-   填進 `auth.existingSecrets.<consumer>`。chart 不產生密碼：`helm template`
-   與 Argo CD 底下產生的值每次渲染都會變。消費端那一側用同一個密碼，建在它
-   自己的 namespace。
-   ⛔ 密碼只用十六進位、不帶換行：
-   `kubectl create secret generic <name> --from-literal=password="$(openssl rand -hex 32)"`。
-   vmauth 先把密碼以原文代入設定再解析：含 `"` 會讓 vmauth 起不來（整個
-   store 停擺）、`\t` 這類跳脫會被悄悄改寫、`--from-file` 常見的結尾換行
-   會變成密碼的一部分。
-   ⚠️ Secret 名稱填錯，連 observe 也會停擺：容器起不來
-   （CreateContainerConfigError），而 Recreate 策略已先刪掉舊 pod。
-   因此 `helm upgrade` 在這個 release 的 Deployment 已存在時，會先查每個
-   指名的 Secret：不存在、或沒有非空的 `password` key，就拒絕升級並列出
-   全部。`helm template`、client 端 dry-run 與 Argo CD 查不到叢集，不做這項
-   檢查；首次安裝也不做（沒有舊 pod 可丟，新 pod 起不來會直接看到）。
-   ⚠️ 這項檢查要讀 Secret：部署身分沒有這個 namespace 的 `get secrets`
-   （例如 `HELM_DRIVER=configmap` 配上不含 Secret 的 Role），每次升級都會以
-   `forbidden` 失敗。這種部署者設 `auth.checkSecretsOnUpgrade: false`，
-   升級前自己確認 Secret 都在。
+**步驟 1：建 Secret 並指名。** 每個消費端在 VictoriaLogs 的 namespace 建一個 Secret（key `password`），填進 `auth.existingSecrets.<consumer>`；消費端那一側用同一個密碼，建在它自己的 namespace（同在 `monitoring` 的可以共用同一個 Secret）。chart 不產生密碼。
 
-   消費端那一側（使用者名稱就是 `auth.consumers[].name`；消費端與
-   VictoriaLogs 同在 `monitoring` 時，兩側可以指向同一個 Secret）：
+```sh
+kubectl create secret generic <name> --from-literal=password="$(openssl rand -hex 32)"
+```
 
-   | 消費端 | 設定 | 密碼怎麼進去 | 換密碼後 |
-   |---|---|---|---|
-   | `vector` | vector chart `victorialogs.auth.existingSecret` | env，代入兩種寫入 sink 的 basic auth | rollout restart DaemonSet |
-   | `grafana` | Secret `victorialogs-grafana`（`k8s/03-monitoring/deployment-grafana.yaml`） | env，datasource provisioning 以 `${VICTORIALOGS_PASSWORD}` 讀入 | rollout restart Deployment |
-   | `chargeback-aggregator` | chart `victorialogs.auth.existingSecret` | env，每次 Job 啟動讀入 | 下一次 Job 自動生效 |
-   | `federation-gateway` | chart `victorialogs.auth.existingSecret`（只在 `mode: victorialogs`） | 掛成檔案，Lua 依 `revokedSet.reloadIntervalSeconds` 重讀 | 不用重啟（kubelet 同步 Secret 後下一個重讀週期） |
-   | `federation-reconciler` | chart `victorialogs.auth.existingSecret` | env | rollout restart Deployment |
+⛔ 密碼只用十六進位、不帶換行。vmauth 把密碼原文代入設定再解析：含 `"` 會讓 vmauth 起不來（整個日誌庫停擺），`\t` 這類跳脫會被悄悄改寫，`--from-file` 常見的結尾換行會變成密碼的一部分。
 
-   ⚠️ reconciler 的程式在 da-tools 映像裡，不在 chart 裡：映像早於帶有 #1295
-   的版本時，它會忽略這組 env、繼續不帶帳密查詢。切 enforce 前要確認
-   `image.tag` 已升到該版本。
-   各 chart 的 `victorialogs.auth.username` 預設就是登錄裡的名稱；
-   `tests/shared/test_victorialogs_consumers.py` 要求登錄與五個消費端一一
-   對應，並逐一追蹤密碼從 Secret 到使用它的設定：chargeback 與 reconciler
-   實際發出請求、讀到送出的 header；Vector、gateway、Grafana 是靜態比對。
-   gateway 在 runtime 真的帶上帳密，由 federation E2E 對 enforce 的 vmauth
-   驗證（VL1／VL7）；Grafana 的 plugin 是否送出 basic auth 沒有自動驗證。
-2. 在 `observe` 下確認每個消費端都已用帳密進來：
+⚠️ Secret 名稱填錯，連 observe 也會停擺：容器起不來（CreateContainerConfigError），而 Recreate 策略已先刪掉舊 pod。`helm upgrade` 因此會先查每個指名的 Secret 存不存在、`password` 是否非空，不對就拒絕升級。兩個例外：
 
-   ```bash
-   kubectl -n monitoring port-forward deploy/victorialogs 8426:8426 &
-   curl -s localhost:8426/metrics | grep '^vmauth_user_request_backend_requests_total'
-   # 每個 consumer 都要大於 0 且持續增加：這個計數只算真的轉到 VictoriaLogs 的
-   # 請求。⛔ 不要看 vmauth_user_requests_total：它在 vmauth 啟動時就以 0 出現，
-   # 而且連路徑不符被擋下（400）的請求也算。
-   ```
+- `helm template`、client 端 dry-run、Argo CD 與首次安裝不做這項檢查。
+- 部署身分沒有這個 namespace 的 `get secrets` 時，每次升級都會以 `forbidden` 失敗。這種部署者設 `auth.checkSecretsOnUpgrade: false`，升級前自己確認 Secret 都在。
 
-   ⚠️ `vmauth_unauthorized_user_requests_total` 永遠不會歸零（probe 與
-   Prometheus 抓取也算在內），不能拿來判斷。要找沒接上的呼叫端，比對
-   VictoriaLogs 自己的分路徑計數與上面的總和：
+消費端那一側的設定（使用者名稱就是 `auth.consumers[].name`）：
 
-   ```bash
-   kubectl -n monitoring port-forward deploy/victorialogs 9428:9428 &
-   curl -s localhost:9428/metrics | grep -E '^vl_http_requests_total\{path="/(insert|select)/'
-   ```
+| 消費端 | 設定 | 換密碼後 |
+|---|---|---|
+| `vector` | vector chart `victorialogs.auth.existingSecret` | rollout restart DaemonSet |
+| `grafana` | Secret `victorialogs-grafana`（`k8s/03-monitoring/deployment-grafana.yaml`） | rollout restart Deployment |
+| `chargeback-aggregator` | chart `victorialogs.auth.existingSecret` | 下一次 Job 自動生效 |
+| `federation-gateway` | chart `victorialogs.auth.existingSecret`（只在 `mode: victorialogs`） | 不用重啟；kubelet 同步 Secret（約一到兩分鐘）後，各 worker 在 `revokedSet.reloadIntervalSeconds` 到期後的下一個查詢才重讀，低流量時更晚 |
+| `federation-reconciler` | chart `victorialogs.auth.existingSecret` | rollout restart Deployment |
 
-3. 拿掉 `auth.mode: observe` 覆寫（回到預設 enforce）。沒帶帳密、或帳密錯誤
-   的請求會收到 401；帳密對但路徑不在允許範圍的，收到 400。
+⚠️ reconciler 讀帳密的程式在 da-tools 映像裡，不在 chart 裡。映像太舊時它會忽略帳密設定、繼續不帶帳密查詢，切 enforce 前先用步驟 2 確認它有進來。
 
-**注意**：
+**步驟 2：在 observe 下確認每個消費端都已用帳密進來。**
 
-- observe 下帳密**錯誤**的請求會落到「未認證」那一支、照樣通過，切
-  enforce 才會被拒。
-- **輪替密碼不會自動生效**：密碼以 env 在容器啟動時讀入，換 Secret 後要
-  `kubectl rollout restart deploy/victorialogs`（Recreate 策略，會短暫斷線），
-  並同步更新消費端那份（各消費端何時生效見步驟 1 的表）。enforce 下兩側
-  換密碼之間的空窗，該消費端會收到 401。
-- vmauth 的內部 port（`auth.internalPort`）不經認證提供 `/debug/pprof`、
-  `/flags`；只靠 NetworkPolicy 只放行 Service port 擋住，`networkPolicy` 要
-  保持開啟。
-- 打 :9428 的請求在 enforce 下都要帶帳密。本 runbook 的查詢指令改成 exec 進
-  pod、經 vmauth 容器打 loopback 上的 VictoriaLogs 本體（`127.0.0.1:9429`），
-  不需帳密（見 §2）。
-- **federation-gateway 的憑證讀取**：每個 Envoy worker 各自快取，讀取失敗時
-  **沿用上一次讀到的值**。只有從未讀到過的 worker 會回 503（`federation:
-  log store credential unavailable`），不轉送沒帶帳密的請求；gateway log 有
-  `log-store credential unreadable`。換了 Secret 之後的生效時間由三段組成：
-  kubelet 把 Secret 同步進掛載（sync 週期加上快取，約一到兩分鐘）、每個
-  worker 的重讀時間閘（`revokedSet.reloadIntervalSeconds`），以及該 worker
-  收到下一個查詢（重讀只在請求進來時觸發）。低流量時會晚於前兩段之和。
-- 消費端拿到 401 時各自的症狀：
-  - **Vector**：寫入 store 的 sink 是 elasticsearch sink，遇到 4xx 不重試，
-    整批事件當下丟掉（Vector log：`Not retriable; dropping the request`），
-    計入 `vector_component_discarded_events_total{intentional="false"}`。
-    buffer 是空的，所以 `VectorBufferEventsDropped` **不會**響；會響的是
-    `VectorStoreSinkDroppingEvents`（critical，沒有等待時間，只被拒一批也會
-    響，最後一次丟失後約 10 分鐘自行解除）。判斷方式：計數器現值與 10 分鐘
-    以前（往回看一小時）最後一次看到的值不同——涵蓋 Vector 重啟後又丟、
-    Prometheus 看不到 Vector 期間丟的。這個計數器在第一次丟資料時才出現且
-    已非零，所以「之前沒有值」也算，前提是 Prometheus 之前有在抓這個 Vector
-    （`up`）：Prometheus 沒有歷史（新裝、或像 `k8s/03-monitoring` 那樣用
-    emptyDir 重啟）不會對舊的丟失重響。盲點（單次丟失、之後沒再丟才算）：
-    Prometheus 第一次抓到這個 Vector 之前就丟的、藏在超過一小時中斷裡的、
-    以及 Vector 原地重啟後丟的數量剛好等於重啟前計數器的值（例如 1 → 重啟
-    → 1，低流量的 sink 最可能）。評估這條規則的 Prometheus 必須
-    同時有該 Vector target 的 `up`：只轉送 `vector_*` 的 federation 或
-    remote-write 會讓「之前沒有值」那一段永遠不成立。
-    additionalSinks 裡寫入其他 VictoriaLogs 的 sink 命名成 `victorialogs_<x>`
-    才在監看範圍內。稍晚
-    `FederationRevocationEvidenceChannelDown` 也會響：tenant-api 的心跳寫不進
-    store，reconciler 讀不到（前提是 reconciler 有部署、且自己帶了帳密）。
-  - **reconciler**：觸發 `FederationRevocationReconcileStale`。
-  - **chargeback**：Job 以 exit 1 結束。
-  - **Grafana**：查詢顯示錯誤。
+```bash
+kubectl -n monitoring port-forward deploy/victorialogs 8426:8426 &
+curl -s localhost:8426/metrics | grep '^vmauth_user_request_backend_requests_total'
+# 每個 consumer 都要大於 0 且持續增加
+```
 
-## 2. Smoke-test LogsQL（#539 §4 AC5）
+- 不要看 `vmauth_user_requests_total`：它在啟動時就以 0 出現，而且連路徑不符被擋下（400）的請求也算。
+- 不要等 `vmauth_unauthorized_user_requests_total` 歸零：probe 與 Prometheus 抓取也算在內，它永遠不會歸零。
 
-從 Grafana **Explore → VictoriaLogs** 跑這幾條。每條都應該有結果；
-0 結果代表 pipeline 中間斷掉，往下看 §4 troubleshooting。
+要找沒接上的呼叫端，拿 VictoriaLogs 自己的分路徑計數與上面的總和比對：
+
+```bash
+kubectl -n monitoring port-forward deploy/victorialogs 9428:9428 &
+curl -s localhost:9428/metrics | grep -E '^vl_http_requests_total\{path="/(insert|select)/'
+```
+
+Grafana 的 plugin 是否真的送出 basic auth 沒有自動驗證，要在這一步親眼確認。
+
+**步驟 3：拿掉 `auth.mode: observe` 覆寫**，回到預設 enforce。沒帶帳密或帳密錯誤的請求收到 401；帳密對但路徑不在允許範圍的收到 400。observe 下帳密**錯誤**的請求照樣通過，切 enforce 才會被拒。
+
+**輪替密碼**：日誌庫側在容器啟動時才讀密碼，換 Secret 後要 `kubectl rollout restart deploy/victorialogs`（Recreate，會短暫斷線），並同步更新消費端那份，生效時機見上表。兩側不一致的空窗裡，該消費端會收到 401，對 Vector 就是丟資料。
+
+**不要關掉 `networkPolicy`**：vmauth 的內部 port（`auth.internalPort`）不經認證就提供 `/debug/pprof`、`/flags`，只靠 NetworkPolicy 擋住。
+
+### 1.3 消費端收到 401 時的症狀與處置
+
+| 消費端 | 症狀 |
+|---|---|
+| Vector | `VectorStoreSinkDroppingEvents`（critical）；log 有 `Not retriable; dropping the request`。心跳也寫不進去，稍晚 `FederationRevocationEvidenceChannelDown` 會響 |
+| federation-reconciler | `FederationRevocationReconcileStale` |
+| federation-gateway | 從未讀到帳密的 worker 回 503（`federation: log store credential unavailable`），log 有 `log-store credential unreadable`；讀到過的沿用上一次的值 |
+| chargeback | Job 以 exit 1 結束 |
+| Grafana | 查詢顯示錯誤 |
+
+#### `VectorStoreSinkDroppingEvents`（critical）
+
+日誌庫以 4xx 拒收，Vector 不重試、整批丟掉，**那些事件已經遺失**，包括稽核列與撤銷證據。只被拒一批也會響，最後一次丟失後約 10 分鐘自行解除。這不是 buffer 滿，`VectorBufferEventsDropped` 不會跟著響。
+
+1. 看回應碼與原因：`kubectl logs -n vector -l app.kubernetes.io/name=vector --tail=200 | grep -i 'dropping the request'`。
+2. 401：Vector 沒帶帳密或帳密不對。比對 `helm get values vector -n vector` 的 `victorialogs.auth.existingSecret`、該 Secret 的內容，與日誌庫側消費端 `vector` 的 Secret；修好後 rollout restart DaemonSet。
+3. 不能馬上修好時，把日誌庫暫時切回 `auth.mode: observe` 止血，修好再切回來。
+4. 告警的 `component_id` 是 `vl_tenant` 時，丟的是租戶副本，`0:0` 不受影響。
+
+看不到的情況（單次丟失、之後沒再丟才算）：Prometheus 第一次抓到這個 Vector 之前就丟的；藏在超過一小時抓取中斷裡的；Vector 原地重啟後丟的數量剛好等於重啟前的計數。評估這條規則的 Prometheus 必須同時有該 Vector target 的 `up`，只轉送 `vector_*` 會讓第一次丟失永遠看不到。寫入其他 VictoriaLogs 的 additionalSinks 要命名成 `victorialogs_<x>` 才在監看範圍內。
+
+## 2. 用 LogsQL 確認管線
+
+在 Grafana **Explore → VictoriaLogs** 跑。每條都應該有結果；0 筆代表管線中間斷掉，看 §4。
 
 | 用途 | LogsQL |
 |---|---|
-| 「現在有 log 進來」 | `*` |
-| 「每個 tenant 的 audit 量」 | `log_type:federation_audit \| stats by (tenant_id) count()` |
-| 「過去 6h 5xx 是誰」 | `log_type:federation_audit AND status:~"5.."` （時間範圍：6h） |
-| 「JWT 拒絕的攻擊掃描」 | `log_type:federation_audit AND status:401 \| stats by (token_id) count()` |
-| 「Envoy 操作層異常」 | `log_type:gateway_operational AND ("error" OR "warning")` |
+| 現在有 log 進來嗎 | `*` |
+| 每個 tenant 的稽核量 | `log_type:federation_audit \| stats by (tenant_id) count()` |
+| 過去 6h 5xx 是誰 | `log_type:federation_audit AND status:~"5.."`（時間範圍 6h） |
+| JWT 拒絕的攻擊掃描 | `log_type:federation_audit AND status:401 \| stats by (token_id) count()` |
+| Envoy 操作層異常 | `log_type:gateway_operational AND ("error" OR "warning")` |
 
-**注意**：JWT-fail request 在 audit JSON 裡 **沒有 tenant_id**（jwt_authn
-在 claim injection 之前就拒了），所以 `stats by (tenant_id)` 不會把它
-們算進去。要找它們改用 `token_id` 或 `path`。
+JWT 驗證失敗的請求**沒有 tenant_id**（還沒讀 claim 就被拒），`stats by (tenant_id)` 不會算到它們，要用 `token_id` 或 `path` 找。
 
 從 CLI 跑同樣的 query：
 
 ```sh
-# 經 vmauth 容器（帶 busybox wget）打 pod 內 loopback 上的 VictoriaLogs 本體
+# 經 vmauth 容器打 pod 內 loopback 上的 VictoriaLogs 本體
 # （127.0.0.1:<auth.backendPort>，預設 9429）：不經 vmauth、不需帳密，能 exec
 # 進 pod 才碰得到。victorialogs 容器的映像沒有 shell 也沒有 wget。
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
   wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=log_type:federation_audit&limit=10'
 ```
 
-## 3. Stream-field schema（#539 §3 load-bearing table）
+## 3. Stream field 與 data field
 
-VictoriaLogs 把 fields 分兩類：**stream fields**（定義 logical stream，
-基數爆炸會炸索引）vs **data fields**（per-line、可查、不入 stream
-index）。本 pipeline 的選擇凍結在 `helm/vector/values.yaml` 的
-`streamFields`：
+VictoriaLogs 依 **stream field** 的每一種值組合建一條 stream，所以只能放低基數欄位；其餘是 **data field**，一樣能查。清單的正本是 `helm/vector/values.yaml` 的 `streamFields`。
 
-| field | 類 | 為什麼 |
-|---|---|---|
-| `app` | stream | container_name，bounded |
-| `k8s_namespace` | stream | bounded |
-| `log_type` | stream | 5 值（`federation_audit` / `gateway_operational` / `prometheus_query_log` / `suspicious_audit` / `federation_evidence`）——完整定義與租戶可見性見 [log-visibility-2tier-catalogue.md §Tier-1](log-visibility-2tier-catalogue.md) |
-| `tenant_id` | stream | bounded（百量級 MVP） |
-| `status` | stream | enum，~7 個 HTTP code |
-| `pod_name` | **data** | HPA churn 會炸 stream index |
-| `token_id` | data | 高基數、短命 |
-| `query` (PromQL) | data | 每個 request 都不同 |
-| `path` / `method` / `ts` / `duration_ms` | data | per-request payload |
+- 不要把 `pod_name`、`token_id`、`query`、`path` 這類欄位加進去：值無上限，會撐爆索引。
+- **改 `streamFields` 是破壞性變更**：已收進來的資料要重建索引。改之前先決定保留舊資料還是重灌。
 
-**改 `streamFields` 是破壞性變更**：已 ingest 的資料的 stream 樹會
-被切，需要 re-index。改之前先評估保留 vs 重灌。
+有哪些 `log_type`、哪些對租戶可見，見 [日誌可見度目錄](log-visibility-2tier-catalogue.md)。
 
 ## 4. Troubleshooting
 
-### 4.1 「Grafana 查不到 log」
+### 4.1 Grafana 查不到 log
 
 ```sh
-# a) Vector 在每個 node 都跑？（#1018 起 Vector 在專屬 vector ns）
+# a) Vector 在每個 node 都跑？
 kubectl get pods -n vector -l app.kubernetes.io/name=vector -o wide
 
 # b) Vector 有沒有看到 gateway 的 pod？
 kubectl logs -n vector -l app.kubernetes.io/name=vector --tail=50 \
   | grep -i 'federation-gateway\|added file\|matched'
 
-# c) Vector → VictoriaLogs 連得到嗎？
-#    （查法同 §2：經 vmauth 容器打 loopback 上的本體）
+# c) 日誌庫有沒有收到列？
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
   wget -qO- 'http://127.0.0.1:9429/metrics' | grep -E 'vl_(rows_ingested|free_disk)'
 ```
 
-### 4.2 「VictoriaLogs pod 起不來」
+a、b 都正常而 c 沒有成長：多半是 401（§1.3），或來源 namespace 對不上（§1 的表）。
+
+### 4.2 VictoriaLogs pod 起不來
+
+幾乎都是 PVC 沒 bind，其次是 Secret 名稱填錯（CreateContainerConfigError，§1.2）。
 
 ```sh
-# 99% 是 PVC 沒 bind。
 kubectl get pvc -n monitoring victorialogs-data
 kubectl describe pvc -n monitoring victorialogs-data
 ```
 
-storageClass 不對 → `--set persistence.storageClass=<your-class>` 重裝。
-測試環境可以 `--set persistence.enabled=false`（資料隨 pod 蒸發，
-NOTES.txt 會印警告）。
+storageClass 不對 → `--set persistence.storageClass=<your-class>` 重裝。測試環境可以 `--set persistence.enabled=false`（資料隨 pod 消失）。
 
-### 4.3 「Vector pod 在 read 失敗」
+### 4.3 Vector 讀不到 `/var/log/pods`
 
-`kubernetes_logs` 讀 `/var/log/pods/...` 需要能讀 root-owned file。
-本 chart 預設 `runAsUser: 0` + `DAC_READ_SEARCH` cap（其他 cap 全掉）。
-平台拓樸已內建解法：**Vector 裝在專屬 `vector` ns，該 ns 是 #1018 PSS
-enforce=privileged carve-out**（見 `k8s/00-namespaces/namespace-vector.yaml`
-與 `docs/internal/pss-enforcement-runbook.md`）——root + hostPath 在這裡
-是設計內。若你的環境另有 admission 政策仍擋 root：
+`kubernetes_logs` 要讀 root 擁有的檔案，所以 chart 預設 `runAsUser: 0` 加 `DAC_READ_SEARCH`（其他 capability 全掉），配上 `vector` namespace 的 privileged 等級（[PSS runbook](pss-enforcement-runbook.md)）。你的環境另有 admission 政策擋 root 時，兩條路都要 host 端先把 `/var/log/pods` 設成 group-readable：
 
-- 切到 `--set containerSecurityContext.runAsUser=472` 並讓 host 把
-  `/var/log/pods` group-readable，或
-- 換 image 到與 `helm/vector/values.yaml` 的 `image.tag` **同版本**的
-  `-distroless-static` 變體（例如 tag 是 `X.Y.Z-distroless-libc` 就用
-  `X.Y.Z-distroless-static`；有 `nobody` user），同上需 host 端配合。
-  ⚠️ 只換 image 不會換 UID：chart 預設的 `containerSecurityContext.runAsUser: 0`
-  會蓋過 image 的 `USER`，要一併把 `runAsUser` 設成該 image `nobody` 的 UID，
-  否則 Vector 仍以 root + `DAC_READ_SEARCH` 跑。
-  ⚠️ 該 chart 的 `image.digest` 是權威值，只改 `image.tag` 不會換 image——
-  要一併設成新 tag 的 digest。不要清空它：清空後只以 tag 拉 image，失去
-  digest pin（§7.6 T5）。不要照抄舊文件裡寫死的版本號，那會把 Vector 降版。
+- `--set containerSecurityContext.runAsUser=472`；或
+- 換成與 `image.tag` **同版本**的 `-distroless-static` 變體（`X.Y.Z-distroless-libc` → `X.Y.Z-distroless-static`）。只換 image 不會換 UID，要一併把 `containerSecurityContext.runAsUser` 設成該 image `nobody` 的 UID；`image.digest` 是權威值，也要改成新 tag 的 digest。不要清空 digest，那會失去釘版。
 
-### 4.4 升 Vector 版本時的 VRL 編譯爆炸
+### 4.4 升 Vector 版本時的 VRL 編譯錯誤
 
-Vector ≥ 0.55 把 `unnecessary error coalescing operation` 從 warning
-升成編譯錯，pod 直接 crashloop（首跑 #539 smoke-test 中招）。VRL
-的 infallible 運算（例如 `merge(object!, object!, deep:true)`、
-`to_string(string)`）後面**不要**接 `??` fallback —— 編譯器會說
-「this expression can't fail」。升版前先 `helm template vector
-./helm/vector | yq '... | .data."vector.yaml"' | vector validate
---config-yaml /dev/stdin` 本地驗一次。
+症狀：pod crashloop，訊息是 `unnecessary error coalescing operation` 或「this expression can't fail」。Vector 0.55 起把它從警告升成錯誤。
 
-### 4.5 Vector `data_dir` vs `readOnlyRootFilesystem`
+做法：VRL 裡不會失敗的運算（例如 `merge(object!, object!, deep:true)`、`to_string(string)`）後面不要接 `??`。升版前先在本地驗一次：
 
-Vector 預設 `data_dir: /var/lib/vector`（容器 root 下）；本 chart 開
-`containerSecurityContext.readOnlyRootFilesystem: true`，兩者直接撞
-「Could not create subdirectory ... Read-only file system」。所以
-configmap.yaml 顯式設 `data_dir: /vector-data-dir`，對齊 daemonset.yaml
-hostPath 掛載點。**改掛載路徑時兩處要同步**，否則 pod 起不來。
+```sh
+helm template vector ./helm/vector -s templates/configmap.yaml \
+  | yq -r '.data["vector.yaml"]' > /tmp/vector.yaml
+vector validate --no-environment /tmp/vector.yaml
+```
+
+### 4.5 Vector 報 `Read-only file system`
+
+chart 開 `readOnlyRootFilesystem: true`，所以設定裡的 `data_dir: /vector-data-dir` 必須等於 daemonset.yaml 的 hostPath 掛載點。改掛載路徑時兩處一起改。
 
 ## 5. Capacity / Retention
 
-預設 `retentionPeriod=30d` + `persistence.size=10Gi`，依 federation
-audit 預估流量（~50 RPS × 1KB/line × 30d ≈ 130GB）**不夠長期跑**——
-應該按環境調整 size。Re-estimate 規則：
+預設 `retentionPeriod=30d`、`persistence.size=30Gi`。流量不同就重估：
 
 ```
 size ≈ (audit_RPS × 1 KB × retention_seconds × 1.3 overhead) / compression_ratio
 ```
 
-VictoriaLogs 平均壓縮比 ~10x，所以實務上 130GB raw ≈ 13GB on disk。
-保守起見 `size = 30 GiB` 給 30d。
+VictoriaLogs 平均壓縮比約 10 倍。以 50 RPS、每列 1 KB、30 天為例：原始約 130 GB，套上式約 17 GB，預設 30 GiB 夠用。
 
-\#552 chargeback query log 進來時（consumer #2）流量會翻倍以上，
-那時要重新估。
+開了 chargeback（§6）之後多了 Prometheus query log，流量會翻倍以上，要重估。
 
-## 6. Phase 2 — chargeback（#552 consumer #2）
+## 6. Chargeback
 
-Phase 2 的啟用步驟 / tenant attribution / failure modes / capacity 等內容單獨拆給 [`chargeback-aggregator-runbook.md`](chargeback-aggregator-runbook.md) —— 上線 chargeback 時看那一份就好，本 runbook 保留 Phase 1 + Phase 3 的 cross-cutting 內容。
+把 Prometheus query log 收進同一個日誌庫、每日算出每租戶用量，步驟與排障都在 [`chargeback-aggregator-runbook.md`](chargeback-aggregator-runbook.md)。
 
-重點摘要：
-- Prometheus `query_log_file: /dev/stderr`（k8s/03-monitoring/configmap-prometheus.yaml）→ Vector `additionalSources[0]` tail prometheus pod → VictoriaLogs `log_type=prometheus_query_log` stream → daily 02:00 UTC CronJob 算 per-tenant CSV
-- `tenant` label（不是 `tenant_id`）—— federation-proxy 注入的就是 `tenant`
-- 平台自身 rule / alert eval 帶 `ruleGroup` field、VRL 強制砍 tenant，bucket 成 `tenant=platform`（不可計費）
-- `exec_time_s` 單位是秒（不是 ms）
+## 7. 接 SIEM（compliance fan-out）
 
-## 7. Phase 3 — SIEM fan-out（compliance branch）
-
-VictoriaLogs 跟 Loki 一樣**不是 tamper-evident / WORM**。strict
-compliance（legal hold, immutable retention）來了，**不要**換掉
-VictoriaLogs —— 在 `helm/vector` values 的 `additionalSinks` 加一條
-sink 指向 SIEM 就好，pipeline 上游不變（Phase 2 加的 `prometheus_query_log`
-stream 也跟著一起 fan-out，不需要二次配線）。
+VictoriaLogs **不能防竄改**：能 exec 進 pod 的人就刪得掉資料。需要防竄改、法律保全或不可變保留期時，不要換掉它，在 `helm/vector` 的 `additionalSinks` 加一條 sink 指向 SIEM 就好。
 
 ### 7.1 啟用步驟
-
-> Smoke-test fixture（mock-siem + Vector values overlay）見 [`docs/internal/examples/log-aggregation-smoketest/`](examples/log-aggregation-smoketest/) —— 不在 prod cluster 跑，但本機 kind 重現紅隊 T2-2 / §2 isolation 走它。
 
 ```sh
 # Splunk HEC 範例（其他 SIEM 改 sink type 與 endpoint 即可）
@@ -471,14 +375,10 @@ helm upgrade vector ./helm/vector -n vector --reuse-values \
 additionalSinks:
   - name: splunk_compliance
     type: splunk_hec_logs
-    # ⛔ 兩條都要（ADR-406 / #1234）：demux＝gateway 面，
-    # federation_evidence＝聯邦 token 撤銷 audit trail。只寫 [demux]
-    # 的 SIEM 收不到任何撤銷紀錄——而 SIEM 正是 ADR-406 指定的
-    # chain-of-custody 承載者，漏掉它等於這條 fan-out 白做。
-    inputs: [demux, federation_evidence]
+    inputs: [demux, federation_evidence]   # 兩條都要，見 §7.2
     endpoint: https://splunk.example.com:8088
-    default_token: \${SPLUNK_TOKEN}  # 由下方 extraEnv 提供
-    _buffer_when_full: drop_newest   # 鐵則：不可設 block
+    default_token: \${SPLUNK_TOKEN}        # 由下方 extraEnv 提供
+    _buffer_when_full: drop_newest
     _buffer_max_events: 10000
 extraEnv:
   - name: SPLUNK_TOKEN
@@ -486,225 +386,145 @@ extraEnv:
 EOF
 ```
 
-驗 fan-out 兩條都收到：
+1. 確認兩邊都收到：VictoriaLogs 用 §2 的 CLI 查詢，SIEM 端看是否到貨。
+2. 確認 SIEM 掛了不會連累 VictoriaLogs：
 
 ```sh
-# 看 VictoriaLogs（既有 query 一樣；經 vmauth 容器打 loopback 上的本體，見 §2）
-kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
-  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=*&limit=1'
-
-# 看 SIEM 端是否到貨（依 SIEM 操作；若是 mock HTTP 就 kubectl logs）
-```
-
-驗 back-pressure isolation（SIEM 掛了 VictoriaLogs 不能被連累）：
-
-```sh
-# 模擬 SIEM 不可達：把 endpoint 改成擋住的 IP，或 scale SIEM 到 0
 helm upgrade vector ./helm/vector -n vector --reuse-values \
   --set 'additionalSinks[0].endpoint=https://10.0.0.1:8088'  # blackhole
 sleep 60
-# 期望：vector pod 仍 Running、VictoriaLogs 仍持續收 row。
-# Vector internal_metrics 會記 dropped-events 對應指標（精確 metric
-# 名稱依 Vector 版本不同，0.55 之後是 `buffer_*_events_total` 系列；
-# 從 :9598/metrics 撈；metrics.enabled 自 chart 0.11.0 起預設 on）。
-kubectl get pod -n vector -l app.kubernetes.io/name=vector  # Running
+# 期望：Vector 仍 Running、VictoriaLogs 仍持續收列；丟掉的事件計在
+# Vector :9598/metrics 的 vector_buffer_discarded_events_total。
+kubectl get pod -n vector -l app.kubernetes.io/name=vector
 ```
 
-### 7.2 鐵則 + 失敗模式
+本機要一個假的 SIEM 來練習，用 [`examples/log-aggregation-smoketest/`](examples/log-aggregation-smoketest/README.md)。
+
+### 7.2 設定規則
 
 | 規則 | 為什麼 |
 |---|---|
-| `_buffer_when_full: drop_newest`（預設） | SIEM 慢/掛時，新事件對該 sink **被丟**，但 VictoriaLogs **絕不**被 back-pressure（#539 §2）。chart 自動 inject 這個 buffer block 除非 entry 自己有 `buffer:` |
-| **絕對不要** `_buffer_when_full: block` 在 fan-out sink | block 會 back-pressure 上游，VictoriaLogs 也卡。**只有**當 SIEM 是 system of record（compliance-only mode、VictoriaLogs disabled）才合理 |
-| `inputs: [demux, federation_evidence]` 不要寫 `[kubernetes_logs]`，也不要只寫 `[demux]` | demux 是 VRL-tagged stream（有 `log_type`/`tenant_id`），raw 是 Envoy 原始行 —— compliance 通常要前者。⛔ 但 chart 有**兩條** VRL-tagged stream：`federation_evidence`（ADR-406 / #1234）走獨立 pre-demux 分支，載的是 federation token 撤銷的 audit trail。只寫 `[demux]` 的 SIEM **整條撤銷 chain-of-custody 都收不到**，而 SIEM 正是 ADR-406 指定的 tamper-evident 承載者 |
-| `${VAR}` 引用的變數一定要接好（`extraEnv` / `extraEnvFrom`） | Vector 0.57.0 預設**不**展開設定檔裡的環境變數：`${VAR}` 會原樣當成 token 送出、不報錯。chart 在 vector container 設了 `VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true` 才會展開（理由見 `helm/vector/templates/daemonset.yaml`）。代價：引用了卻沒提供的變數會讓設定載入失敗、pod 起不來；替換是解析前的文字替換，值含 `"` 會跳出所在字串、含換行會被拒；字串裡的裸 `$NAME` 也會被換，字面 `$` 要寫 `$$`。細節見 [`helm/vector/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/vector/README.md) |
-| 不要叫 `name: victorialogs` | 跟內建 primary sink 撞名 → helm lint 抓得到（duplicate YAML key），fail-loud |
+| `inputs` 寫 `[demux, federation_evidence]` | `demux` 是 gateway 的稽核列；`federation_evidence` 是 token 撤銷的稽核軌跡，走另一條分支。⛔ 只寫 `[demux]` 會**靜默**漏掉所有撤銷紀錄，而 SIEM 正是負責保存它的地方。也不要寫 `[kubernetes_logs]`，那是未解析的原始行 |
+| `_buffer_when_full` 用 `drop_newest`（預設） | SIEM 慢或掛掉時，只丟往 SIEM 的事件，不會反壓 VictoriaLogs。chart 拒絕 render `block` |
+| `${VAR}` 引用的變數一定要用 `extraEnv`／`extraEnvFrom` 接好 | 沒提供的變數會讓設定載入失敗、pod 起不來。替換是解析前的文字替換：值含 `"` 會跳出字串、含換行會被拒；字串裡的裸 `$NAME` 也會被換，字面 `$` 要寫 `$$`。細節見 [`helm/vector/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/vector/README.md) |
+| `name` 不要用 `victorialogs`、`vl_tenant` | 前者與內建 sink 撞名；兩者（以及 `victorialogs_` 開頭）都在 `VectorStoreSinkDroppingEvents` 的監看範圍，別的 sink 用了會誤報成日誌庫故障 |
 
-### 7.3 「Compliance 的責任落在哪」
+### 7.3 責任分界與 buffer 取捨
 
-加 SIEM fan-out **不會**把 VictoriaLogs 變 tamper-evident —— 平台這
-端的責任就是把同一份 demuxed stream **餵給** SIEM；以下三件事**完全
-在 SIEM 端**：
+平台只負責把同一份日誌**餵給** SIEM，防竄改、法律保全、不可變保留期都由 SIEM 端與它的 owner（通常是 SecOps）負責。
 
-| 屬性 | VictoriaLogs | SIEM |
+「SIEM 不可漏列」與「SIEM 不可拖垮 VictoriaLogs」互相衝突，chart 選後者。能調的是 SIEM 掛掉時撐多久：
+
+| `_buffer_type` | SIEM 掛掉時 | 什麼時候用 |
 |---|---|---|
-| Tamper-evidence（hash chain / signed ts） | ❌ | ✅（Splunk / Sumo / Elastic + immutable storage） |
-| Legal hold（operator 用 kubectl 也無法刪） | ❌（`wget DELETE` 砍得掉） | ✅（SIEM RBAC + retention policy） |
-| Immutable retention window | ❌（`-retentionPeriod` operator 設） | ✅（compliance 規範） |
+| `memory`（預設） | buffer 滿就丟；Vector pod 重啟也丟 buffer 裡的列 | 一般情況 |
+| `disk` | 寫進節點磁碟，重啟不丟，SIEM 恢復後補送；超過 `_buffer_max_size`（預設 1 GiB）才丟，節點壞掉仍會丟 | 合規客戶。先估這個容量撐不撐得過約定的 SIEM 停機時間 |
 
-SIEM owner（通常是 SecOps 團隊）扛 chain-of-custody；平台只負責
-delivery 不漏 row（buffer.events_dropped metric 是該被告警的）。
+「寧可整條管線停下來也不漏列」的模式（以 SIEM 為唯一正本、不部署 VictoriaLogs）chart 不支援。
 
-### 7.3.1 §2 vs compliance — 真實 trade-off（#566 T3-1）
+### 7.4 排障
 
-§2 hard rule（`drop_newest`，SIEM 掛時丟新事件 / 不阻 VictoriaLogs）
-跟 compliance（**不可漏任何 row**）**根本衝突**。SIEM down window 內
-時機性 attacker 動手，VictoriaLogs 仍有 row 但 SIEM 沒收到 → SIEM
-端的 forensic timeline 真空、operator 砍 VictoriaLogs row 後沒
-evidence chain。
-
-三條設計路徑、各自的取捨：
-
-| 模式 | `_buffer_type` | `_buffer_when_full` | 取捨 |
-|---|---|---|---|
-| **availability-first（預設）** | `memory` | `drop_newest` | SIEM 掛 → 丟 row 不阻流。VictoriaLogs 仍正常。**Vector pod 重啟也丟 in-memory buffer 的 row**（X-3 timeline gap） |
-| **compliance-degraded（多數合規場景）** | `disk` | `drop_newest` | SIEM 掛 → 寫 disk buffer。pod 重啟不丟（hostPath 持久）→ SIEM 恢復後 drain。max_size 滿才開始 drop。**§2 仍守**（VictoriaLogs 不被影響） |
-| **compliance-strict（SIEM 是 SoR）** | `disk` | `block`（自帶 `buffer:` block override 才能設） | SIEM 掛 → Vector 整個 back-pressure，VictoriaLogs 也卡。**§2 被打破**，但只在 VictoriaLogs *沒部署*的 compliance-only 拓樸下合理（log primary path 走 SIEM、不需要 VictoriaLogs） |
-
-**chart 預設走 availability-first**（同 Phase 3 行為）。compliance 客戶
-進來時：第一步切 `_buffer_type: disk`（X-3 修了 OOM-kill timeline 洞），
-看 disk buffer 容量夠不夠 cover 該客戶 SLA-定義的 SIEM downtime
-window。第二步才考慮 strict mode（disable VictoriaLogs）—— 那是
-產品定位變更等級。
-
-### 7.4 Failure modes
-
-| 症狀 | 原因 | 救法 |
+| 症狀 | 原因 | 做法 |
 |---|---|---|
-| Vector pod CrashLoop after adding additionalSinks | sink type 拼錯 / 必填欄位漏（splunk_hec_logs 漏 default_token 等） | `kubectl logs vector-XXX`；Vector 啟動時印 config validation error；改 values 後 `helm upgrade` |
-| VictoriaLogs 突然慢下來 | 不小心把 fan-out sink 設 `block` | `helm get values vector -n vector` 查 `_buffer_when_full`；改回 `drop_newest` |
-| SIEM 端只收到 raw Envoy 行不是 JSON | `inputs:` 設成 `[kubernetes_logs]` 而非 `[demux, federation_evidence]` | 改 inputs，`helm upgrade` |
-| SIEM 收得到 gateway audit，但**完全沒有** federation token 撤銷紀錄 | `inputs:` 只寫了 `[demux]`，漏掉 `federation_evidence`（ADR-406 / #1234 新增的第二條 VRL-tagged stream） | 改成 `inputs: [demux, federation_evidence]`，`helm upgrade`。⚠️ 這是**靜默**失效：VictoriaLogs 那邊照常有資料，只有 SIEM 缺，靠人工比對才看得出來 |
-| dropped-events metric 一直爆高 | SIEM 處理慢於進入速度 | 調大 `_buffer_max_events`；或 SIEM 端擴容 |
+| 加了 `additionalSinks` 後 Vector CrashLoop | sink type 拼錯、必填欄位漏、或 `${VAR}` 沒提供 | `kubectl logs <vector-pod>` 看設定錯誤，改 values 後 `helm upgrade` |
+| SIEM 收到的是原始 Envoy 行，不是 JSON | `inputs` 寫成 `[kubernetes_logs]` | 改 `inputs` |
+| SIEM 有 gateway 稽核，但沒有 token 撤銷紀錄 | `inputs` 只寫了 `[demux]` | 改成 `[demux, federation_evidence]`。這是靜默失效，只能靠人工比對發現 |
+| 丟棄數一直升高 | SIEM 處理不過來 | §7.4.1 |
 
-#### 7.4.1 `VectorBufferEventsDropped`（warning，SIEM-bound row 正在無聲丟失）
+#### 7.4.1 `VectorBufferEventsDropped`（warning）
 
-告警讀 `rate(vector_buffer_discarded_events_total[5m]) > 0`，`for: 5m`。
-`drop_newest` 是 §2 強制的 fan-out 預設，所以**丟 row 是設計行為、不是故障**——
-這條告警要回答的是「丟到什麼程度該處理」。
+某個 sink 的 buffer 滿了，正在丟新事件。會丟的只有設成 `drop_newest` 的 sink：往 SIEM 的 `additionalSinks`，以及租戶副本 `vl_tenant`（調整見 §8.7）。VictoriaLogs 的平台副本 `0:0` 仍完整。
 
-⚠️ **先確認它有沒有可能開火**：這條依賴 Vector 自身 telemetry（`metrics.enabled`，
-`helm/vector/values.yaml`）。chart 0.11.0 起預設 **on**（[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595)；
-之前預設 off）；但若部署明確設了 `metrics.enabled: false`，`vector_*` 連
-series 都不存在，告警**恆不開火**，看起來跟「沒有丟 row」完全一樣。
-`helm get values vector -n vector --all | grep -A2 '^metrics:'` 先驗這件事（加 `--all`
-才看得到預設值，不加只列使用者覆寫）。
-開著之後 Prometheus 還要連得到 Vector 的 9598：repo 的 `allow-prometheus-egress`
-（`k8s/03-monitoring/network-policies.yaml`）已放行 9598 與 9599（[#1291](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1291)）；
-自帶 Prometheus NetworkPolicy 的叢集要比照放行，否則一樣零 series。
-`up{job="vector-metrics"} == 1` 才代表 scrape 真的接上：值是 0 表示 target 找到了但抓不到
-（netpol 擋住也是這樣），完全沒有 series 表示 target 根本沒被發現（Service 沒渲染或 label 不對）。
-`platform-components` 走 `role: endpointslice`，每個 Vector pod 各是一個 target、帶 `pod` label
-（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)），所以每個節點丟的 row 都看得到；告警依 sink 聚合，N 個 pod 只發一則。
+1. **哪個 sink**：看告警的 `component_id`。
+2. **持續還是突發**：持續落後是下游太慢，突發尖峰是 buffer 太小，救法不同，別一律調大 buffer。
+3. **下游太慢** → SIEM 端擴容，或把 `_buffer_type` 切成 `disk`（§7.3）。
+4. **上游突發** → 調大該 sink 的 `_buffer_max_events`。
+5. **SIEM 缺了哪些** → 以同一時間範圍比對 VictoriaLogs 與 SIEM 兩端。合規用的日誌流要當成稽核完整性事件立即處理。
 
-處置：
+`_buffer_*` 是 chart 自己的設定，要用 `helm get values vector -n vector` 查，不在 render 後的 Vector 設定裡。
 
-1. **哪個 sink 在丟** —— 告警的 `component_id` label 就是 Vector sink id。
-   `_buffer_*` 是 chart 專屬 knob（不是 Vector 原生 sink key），所以要查
-   `helm get values vector -n vector`，不是讀 rendered Vector config。
-2. **判斷是持續落後還是突發** —— 持續 = 下游吞吐不足；突發尖峰 = buffer 太小。
-   兩者救法不同，別一律調大 buffer。
-3. **下游太慢** → SIEM 端擴容；或依 §7.3.1 的取捨表把 `_buffer_type` 切
-   `disk`（pod 重啟不丟、SIEM 恢復後 drain），這是多數合規場景的落點。
-4. **上游突發** → 調大 `_buffer_max_events`（預設值見 §7.3 的 values 區塊）。
-5. ⛔ **不要為了「不丟」直接切 `_buffer_when_full: block`** —— 那會讓 SIEM 故障
-   反壓整條管線、連 VictoriaLogs 一起卡，違反 §2 鐵則。只有在
-   compliance-strict（VictoriaLogs 根本不部署、SIEM 是唯一 SoR）拓樸下才成立，
-   屬產品定位變更等級的決定。
-
-**這條丟的是 SIEM-bound 副本，不是 VictoriaLogs 主路徑**——查 VictoriaLogs 仍看得到
-完整 row（§2 的保證）。要判斷 SIEM 缺了哪些，用 §7.4 表格最後兩列的方式比對兩端。
-
-## 7.5 Egress / tamper hardening（#566 batch D）
-
-紅隊 T4-1/T4-2（惡意 `additionalSinks` 把 audit row 外洩）+ T3-2/T3-3
-（`kubectl edit cm` 篡改 VRL / aggregator script 無 Git 軌跡）是
-**兩條不同攻擊路徑**，要兩種不同防線。
-
-### 7.5.1 GitOps 路徑：egress allowlist gate（已實作）
-
-`scripts/tools/lint/check_log_egress_policy.py`（`make lint-egress`）在
-**PR / pre-deploy 階段**渲染 log-aggregation charts，擋三件事：
-
-1. `additionalSinks[].{endpoints,uri}` 的 host 不在 allowlist
-2. 覆寫 `VECTOR_*` 保留 env（非 downward-API fieldRef 形式）
-3. sensitive-named env（`*TOKEN*`/`*KEY*`/`*SECRET*`…）用字面 `value:`
-   而非 `valueFrom.secretKeyRef`
+**怎麼確認這組告警有可能響**（懷疑「太安靜」時）：
 
 ```sh
-# 對 committed env-values 跑（CI 已在 Python Tests job 跑同邏輯的 pytest）
-make lint-egress ARGS="--values helm/values-prod-vector.yaml --allow-host splunk.example.com"
+helm get values vector -n vector --all | grep -A2 '^metrics:'   # 要是 true；--all 才看得到預設值
 ```
 
-未來要上 **OPA Gatekeeper runtime admission** 時，以上三條規則需另寫成 rego；
-repo 內不留預先寫好的範例（沒有工具在求值，只會漂移，#5021）。
+再看 Prometheus 的 `up{job="vector-metrics"}`：1 是正常；0 是找到了但抓不到（多半是 NetworkPolicy）；沒有 series 是沒被發現（Service 沒 render 或 label 不對）。自帶 Prometheus NetworkPolicy 的叢集要放行 9598（Vector）與 9599（產生器），比照 `k8s/03-monitoring/network-policies.yaml` 的 `allow-prometheus-egress`。
 
-### 7.5.2 Runtime 路徑：GitOps-only write boundary（production checklist）
+## 7.5 出口與竄改防護
 
-egress gate **只擋 GitOps PR 路徑**。有 `kubectl` / `helm --set` 權限的
-operator 直接改叢集，gate 不會被觸發。Production 真正的防線是 RBAC +
-GitOps self-heal，**不在 chart 內、是部署叢集的責任**：
+### 7.5.1 PR 路徑：出口白名單檢查
 
-| 控制 | 做法 | 效果 |
+`make lint-egress`（`scripts/tools/lint/check_log_egress_policy.py`）在合併或部署前 render 日誌相關 chart，擋三件事：
+
+1. `additionalSinks[].{endpoints,uri}` 的 host 不在白名單。
+2. 覆寫 `VECTOR_*` 保留 env。
+3. 名稱像機密的 env（`*TOKEN*`、`*KEY*`、`*SECRET*`…）用字面 `value:` 而不是 `secretKeyRef`。
+
+```sh
+make lint-egress ARGS="--values <你的 vector values 檔> --allow-host splunk.example.com"
+```
+
+### 7.5.2 叢集路徑：只有 GitOps 能寫（production 檢查項）
+
+上面的檢查只擋 PR。有 `kubectl` 或 `helm --set` 權限的人直接改叢集，檢查不會觸發。production 的防線由部署叢集的一方負責，chart 內沒有：
+
+| 控制 | 做法 |
+|---|---|
+| 人沒有寫權 | 人的 RoleBinding 不得有 `deployments`／`configmaps`／`secrets` 的 `update`／`patch`／`delete`，只有 Argo CD／Flux 的 service account 能寫 |
+| 自動改回來 | 平台自己的 Helm release 也納入 Argo CD `selfHeal: true` 或 Flux `interval`。`gitops-deployment.md` 目前只涵蓋 `conf.d/`，要自己擴大範圍 |
+
+## 7.6 已知且接受的殘餘風險
+
+處理事故時要知道，以下情形目前**不會被偵測、也不會被擋**：
+
+| # | 風險 | 目前的邊界 |
 |---|---|---|
-| **人類無寫權** | Production 的人類 RoleBinding **不得**有 `update`/`patch`/`delete` on `deployments`/`configmaps`/`secrets`；只有 ArgoCD / Flux 的 ServiceAccount 能寫 cluster | 直接 `kubectl edit cm` 改 VRL → 被 RBAC 拒（T3-2/3-3 真正 fix） |
-| **GitOps self-heal** | 把平台自身的 Helm release 也納入 ArgoCD `selfHeal: true` / Flux `interval` 自動同步（**注意**：目前 `gitops-deployment.md` 的 GitOps scope 只到 `conf.d/` 租戶配置，**尚未**涵蓋平台 Helm chart —— 要擴 scope） | 即使有人手動篡改 ConfigMap，GitOps controller 數分鐘內覆寫回 Git 版本，把 window-of-compromise 壓到 sync interval |
+| **T2-3** | Vector 以 root 加 `DAC_READ_SEARCH` 讀整個節點的 `/var/log/pods`；被入侵後可讀同節點所有 pod 的 stdout | 未縮限。能縮限的兩條路見 §4.3 |
+| **T3-2/3** | `kubectl edit cm` 改掉 chargeback script 或 Vector 的 VRL，不留 Git 紀錄 | 靠 §7.5.2。沒做到 §7.5.2 的環境沒有偵測，懷疑竄改時手動比對叢集裡的 ConfigMap 與 chart 的 render 結果 |
+| **X-2** | 被入侵的 Vector 可以偽造與真實無異的稽核列 | 沒有來源端簽章，SIEM 無法證明某列真的來自 gateway |
+| **T5** | 上游 registry 或 grafana.com 被攻陷 | 第三方 image 都釘 `@sha256:`、Grafana plugin 都釘版本，由 `tests/ops/test_thirdparty_images_are_digest_pinned.py` 與 `tests/ops/test_grafana_plugins_are_version_pinned.py` 擋；第一方 image 刻意不釘 digest。剩下的缺口：plugin 在開機時從 grafana.com 下載，同一版本被換內容時只靠 Grafana 的簽章檢查；要連這個也擋，得預先烤進 image |
 
-> ⚠️ kind reference cluster 裡大家都 cluster-admin，上述 RBAC 邊界是
-> **production 部署 checklist**，不在 demo 環境 enforce。但這是把 T3
-> 從「偵測」升級到「預防 + 自癒」的唯一正解 —— 比自建 drift-detector
-> CronJob 更省、更可靠（借力既有 GitOps controller，不增元件）。
+## 8. 租戶日誌投影
 
-## 7.6 殘餘風險 / 未強化項（deferred — 追蹤於 #566）
-
-紅隊 9 項已交付 5 項 + X-2 schema seam（見 §7.3.1 / §7.5）。以下 4 項
-為**已知、被接受、暫不強化**的殘餘攻擊面 —— 依「不超前需求建設」原則，
-待 compliance 客戶 / 威脅模型需求浮現再 pick off。incident triage 時要
-知道這條邊界**目前不被偵測 / 不被擋**：
-
-| # | 殘餘風險 | 目前邊界 |
-|---|---|---|
-| **T2-3** | Vector DaemonSet 以 root + `DAC_READ_SEARCH` 讀整個 node 的 `/var/log/pods` —— 被 RCE 後可讀同 node 上**所有** pod stdout，非僅 gateway | 未縮限;預設 `runAsUser: 0`，裝在 #1018 PSS privileged carve-out 的 `vector` ns，root + hostPath 是設計內。縮限的兩條路見 §4.3：改非 root UID，或換成與 `image.tag` 同版本的 `-distroless-static` 變體並把 `containerSecurityContext.runAsUser` 設成其 `nobody` UID（只換 image 仍以 root 跑）;兩條都要 host 端把 `/var/log/pods` 設成 group-readable，換 image 時 `image.digest` 要一併設成新 tag 的 digest |
-| **T3-2/3** | `kubectl edit cm` 篡改 chargeback script / Vector VRL（改演算法 under-bill、改路由）**不留 GitOps commit trace** | §7.5.2 的 RBAC + GitOps self-heal 是正解;但在該邊界**未 enforce** 的環境（kind demo、或 GitOps scope 尚未涵蓋平台 Helm chart 者）**無 in-cluster drift detector** —— 疑似竄改須手動 diff live ConfigMap vs chart baseline |
-| **X-2** | 被 RCE 的 Vector 可偽造與真實**無異**的 audit row（timestamp / tenant_id / query 皆可填），SIEM 無法 attest「此 row 真的來自 gateway」 | 無 producer-side 簽章;#568 已預留 schema seam，full chain-of-custody 是 gateway-side 架構改動，待真實 compliance 客戶觸發（屆時開 ADR） |
-| **T5** | upstream registry 被攻陷時，沒釘 digest 的 image 或 plugin 會拉到惡意 binary | chart 內的第三方 image 都已釘 `@sha256:` digest（#902 L2;digest 優先於 tag），Renovate 追蹤 digest（#902 L3）。**有規則擋**：`tests/ops/test_thirdparty_images_are_digest_pinned.py` 斷言 `scripts/ops/check_image_refs_resolve.py` 列出的每個第三方 ref（`helm/*/values*.yaml` 與 `k8s/**`）都帶 `@sha256:`，新增只帶 tag 的第三方 image 會紅，就算連 scan matrix 一起加也一樣（#2594）。first-party image（`ghcr.io/vencil/`）不釘 digest 是刻意的。Grafana plugin 也已釘版本（TRK-2605）：`victoriametrics-logs-datasource` 以 `GF_PLUGINS_PREINSTALL_SYNC=<id>@<版本>` 安裝，不會自動升版，Renovate 追 grafana.com catalog；Grafana 13.4 預設會背景安裝、且不釘版本的 6 個 app plugin 以 `GF_PLUGINS_DISABLE_PLUGINS` 關掉；映像內附的 datasource plugin（含 `prometheus`）以 `GF_PLUGINS_PREINSTALL_AUTO_UPDATE=false` 固定在映像帶的版本。**有規則擋**：`tests/ops/test_grafana_plugins_are_version_pinned.py` 斷言 `k8s/**` 與 try-local 每個 plugin 安裝項都帶 `@<X.Y.Z>` 且 Renovate 有追，`k8s/**` 的 Grafana 已關掉預設 plugin 與自動更新。完全不帶 tag 的第三方 ref（例如 `image: nginx`，等於 `:latest`）、`tag: ""` 與被 YAML 讀成數字的 tag 也會紅：同一支測試以 `discover_dropped_refs()` 斷言沒有第三方 ref 因缺 tag 被略過（#2605 R）。**不再有未指定版本的元件。剩下的邊界**：plugin 仍在開機時從 grafana.com 下載，Grafana 拿 grafana.com 公布的 sha256 與 Grafana 簽章驗內容，這兩者都不是 repo 內釘的值，所以 grafana.com 對**同一版本**換內容時，擋不擋得住取決於簽章；要連這個也擋，得 pre-bake image |
-
-> 狀態與 fix shape 以 [#566](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/566) 為 SSOT，T5 除外：T5 已由 [#902](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/902) 取代（第三方 image 的 digest pin 與 Renovate 追蹤;first-party image 不釘 digest 寫在該 issue 的 out of scope），Grafana plugin 釘版本由 [#2605](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2605) 處理;本表只列「operator 該知道的殘餘邊界」，不重複 issue 內的 severity / rollout 細節。
-
-## 8. (b) 租戶淨化投影（ADR-405 §平台副本與租戶副本 / #609）
-
-讓租戶在平台上**就地查自己的**營運 log（federation audit），又**看不到**基礎設施拓樸或他租戶的列。資料平面（本 PR）鋪好後，查詢授權平面（gateway `victorialogs` mode + tenant-api AccountID 配發）才把租戶接上。完整設計見 [ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md)；本節是 operator 的 how-to。
-
-> **可見度治理 / 租戶端視角（#609 PR-5）**：本節講投影**怎麼運作**；「哪些 stream / field
-> 對租戶可見」的策展邊界見 [2-Tier 日誌可見度 Catalogue](log-visibility-2tier-catalogue.md)，
-> 租戶端操作（取 logs token、查詢、cold-start）見
-> [租戶日誌查詢 onboarding 指南](../integration/tenant-log-query.md)。
+讓租戶在平台上查**自己的**營運日誌（federation 稽核列），又看不到基礎設施拓樸或別的租戶。為什麼這樣設計、隔離靠什麼，見 [ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md)；哪些類別與欄位可見，見 [日誌可見度目錄](log-visibility-2tier-catalogue.md)；租戶端用法見 [租戶日誌查詢指南](../integration/tenant-log-query.md)。本節只講操作。
 
 ### 8.1 Fan-out（雙寫，非搬移）拓樸
 
 ```
-demux (VRL，注入 log_event_id)
+demux（替每列加上 log_event_id）
    │
-   ├─▶ victorialogs sink ─────────▶ VictoriaLogs (0:0)   平台完整副本（全欄位，#539 現狀不變）
+   ├─▶ victorialogs ──────▶ VictoriaLogs 0:0           平台副本，全部欄位
    │
-   └─▶ tenant_project (remap)      eligibility gate + tenant_id→AccountID 富集 + allowlist 淨化（重建）
-          │                        （drop_on_abort/error + reroute_dropped:false = fail-closed）
-          └─▶ tenant_valid (filter)   只放行整數且 ≥ 1000 的 account_id
-                 └─▶ tenant_fair (throttle, key = account_id + quota_class)   每租戶的放行列與被擋列各自可突發 tenantProjectionRatePerTenant 列，平均每分鐘同數（GCRA）
-                        └─▶ vl_tenant (http sink, AccountID header = "0" + 每筆的 account_id)
-                               ─▶ VictoriaLogs jsonline (AccountID:X, ProjectID:0)
+   ├─▶ tenant_stamp_check   只計數：該進分區卻沒進的列（§8.7.3）
+   │
+   └─▶ tenant_eligible      只留 log_type=federation_audit
+          └─▶ tenant_project   對照租戶 → AccountID，照白名單重建整列；對不到就丟
+                 └─▶ tenant_valid   只放行整數且 ≥ 1000 的 account_id
+                        └─▶ tenant_fair   每租戶限流
+                               └─▶ vl_tenant ─▶ VictoriaLogs AccountID:X   租戶副本
 ```
 
-- **一個 sink 服務所有租戶**：`http` sink 依渲染後的（URI, headers）分組成批，一個請求只含一個租戶的列（`tests/shared/test_vector_tenant_sink_headers.py` 以 vector binary 抓包驗證）。`account_id` 不存成列的欄位。
-
-- **平台完整副本續留 `0:0`**——平台 ops 的跨租戶查詢面**不變**；`gateway_operational`／JWT-fail／`suspicious_audit`／`prometheus_query_log` 列**永遠只在 `0:0`**，不進任何租戶分區。
-- ⚠️ **上圖只畫 demux 這一條路**：ADR-406 / #1234 之後 `0:0` 有**兩條**進料——`demux`（本圖）與 `federation_evidence`（tenant-api 的撤銷 audit trail，走 `origin_split` 在 demux **之前**的獨立分支）。後者**不經過 demux**，因此連本圖裡 `tenant_project` 的入口都到不了——這正是它對租戶分區「結構性不可達」的原因，而非靠 eligibility gate 擋。拓樸全圖見 `helm/vector/README.md` §Pipeline（不加連結：`helm/` 不在 mkdocs 的文件樹內，相對連結會被 strict mode 判為死鏈——本檔其餘 `helm/vector` 引用同樣只用 code span）。
-- **租戶淨化投影是疊加層**——只有「`log_type=federation_audit` 且帶有效 `tenant_id`」的列會被投影。租戶只有 Day-0 起的歷史（新 feature，無需 backfill）。
+- 租戶副本是**疊加**的，丟掉的列都還在 `0:0`，平台的跨租戶查詢不變。
+- 撤銷證據（`federation_evidence`）在 demux 之前就分出去，結構上到不了任何租戶分區。完整拓樸見 `helm/vector/README.md` §Pipeline。
 
 ### 8.2 啟用：`logProjection` 與 conf.d 的 `_log_projection`
 
-投影對象 = tenant-api 帳本（state store 的 `_account_registry.yaml`，Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，[ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）有 AccountID **且** conf.d 設定寫了 `_log_projection: enable` 的租戶。帳本替每個租戶配號、退租也不收回，所以「有號碼」不等於「要投影」；開不開由 conf.d 旗標決定。號碼與對象都不寫在 chart values 裡。
+一個租戶會被投影，要**同時**滿足：tenant-api 帳本裡有它的 AccountID，**且** conf.d 寫了 `_log_projection: enable`。兩者都不寫在 chart values 裡。
 
 ```yaml
 # helm/vector values
 logProjection:
-  enabled: true
+  enabled: true                  # 需要 metrics.enabled（預設開），否則 render 失敗
   state:
     namespace: tenant-api        # tenant-api 與 tenant-api-state ConfigMap 所在
     # configMapName: tenant-api-state（預設）
   confd:
     namespace: monitoring        # threshold-exporter release 所在
     # indexName: threshold-config-index（預設；須等於 exporter chart 的 logProjectionReader.indexName）
+  generator:
+    image:
+      tag: "<含 log-projection 的 tenant-api 版本>"   # tag 或 digest 必填，沒有預設
 ```
 
 ```yaml
@@ -721,176 +541,220 @@ tenants:
     _log_projection: enable
 ```
 
-**運作**：chart 把 Vector 設定 render 成**樣板**（ConfigMap key `vector-template.yaml`），租戶相關的部分是佔位符：`__DA_ACCOUNT_MAP__`（租戶 → AccountID）、`__DA_VISIBLE_MAP__`（租戶 → 自選欄位），加上 `__DA_CONFIG_HASH__`（設定的雜湊）。元件不隨租戶增減。chart 0.16.0 以前的樣板帶 `__DA_ACCOUNT_ID__`（每租戶一個 sink），產生器一律拒收（`log-projection render` rc 1、`run` 沿用上一份設定），chart 與產生器映像要一起升。產生器是 Vector release namespace 裡的單副本 Deployment `<vector>-log-projection`（strategy `Recreate`），跑 tenant-api 的 `log-projection run`，樣板以 `<vector>-config` 掛進它的 Pod：
+**怎麼生效**：產生器（Deployment `<vector>-log-projection`）每 `logProjection.generator.interval`（預設 30s）讀帳本、租戶的可見度選擇與 conf.d，把 Vector 設定寫進 ConfigMap `<vector>-projection`；每個 Vector Pod 掛載它並自動重載。所以開關一個租戶不需要 `helm upgrade`，約需「產生器間隔＋kubelet 同步（約 1 分鐘）＋ `logProjection.watchPollIntervalSeconds`（預設 15 秒）」。
 
-1. 每 `logProjection.generator.interval`（預設 30s）經 Kubernetes API **唯讀**讀帳本、可見度紀錄（state ConfigMap）與 conf.d。權限都是 `get`、`resourceNames` 綁定名字的 Role，以跨 namespace 的 RoleBinding 給**產生器自己的** service account（`<vector>-log-projection`）：state 那一份由 vector chart 建；conf.d 那一份由 threshold-exporter chart 建（`logProjectionReader`），因為 ADR-207 的切片名字隨內容變、只有掛載它們的那張 chart 寫得出來。產生器先讀 exporter 的索引 ConfigMap（`logProjection.confd.indexName`，鍵 `configmaps.json`，所掛名字的 JSON 陣列），再逐一讀清單上的 ConfigMap、合併後依 exporter 的路徑編碼還原成 conf.d 樹；同一個 key 出現在兩份 ConfigMap 裡時拒絕。三份輸入各由唯一的讀者判讀：帳本 `account.Parse`、可見度 `logvis.Parse`／`logvis.Validate`、conf.d 用 exporter 的載入器。
-2. 填佔位符（只填資料；VRL 與路由條件全在 chart 裡），寫進本 namespace 的輸出 ConfigMap `<vector>-projection`：data key `vector.yaml`（設定）、`accounts.json`（號碼紀錄，見下）與註記 `dynamic-alerting.io/log-projection-config-hash`，一次 Update。Update 帶著讀到的 resourceVersion（compare-and-swap）：讀取後有別人改過，API server 拒絕這次寫入（`da_log_projection_write_failures_total`）。結果與已存的相同就不寫。產生器對這個 ConfigMap 只有 `get`／`update`，沒有 list、watch、create、delete。chart render 這個 ConfigMap 時**不帶 data**（只有 metadata），所以 `helm upgrade`／GitOps sync 不會蓋掉產生器的內容。
-3. 每個 Vector Pod 把 `<vector>-projection` 整個掛成 `/etc/vector` 目錄（⛔ 不用 subPath：subPath 掛的檔永遠不更新），以 `--config /etc/vector/vector.yaml --watch-config --watch-config-method=poll --watch-config-poll-interval-seconds=<logProjection.watchPollIntervalSeconds>`（預設 15）跑。kubelet 換 ConfigMap 掛載時是切換 `..data` 符號連結，inotify（Vector 預設的監看方式）看不到，poll 看得到（Vector 0.62.0 實測）。生效時間 ≈ 產生器間隔 + kubelet 同步 ConfigMap（約 1 分鐘）+ 一次 poll。
-4. 確認載入靠雜湊：產生器把設定的 SHA-256 前 16 個 hex 填進 `__DA_CONFIG_HASH__`；每個 Vector Pod 以 `static_metrics` source 輸出 `vector_projection_config_info{config_hash}`，產生器輸出 `da_log_projection_config_info{config_hash}`。新設定無效時 Vector `reload aborted`、**繼續跑舊設定**，那個 Pod 就一直回報舊的雜湊（§8.9.4）。所以 `logProjection.enabled` 需要 `metrics.enabled`，沒開 render 失敗。
+**不會出事的部分**（產生器寧可不動，也不寫錯）：
 
-Vector 的 service account 只讀 `kubernetes_logs` 需要的 pods／namespaces／nodes，不讀任何 ConfigMap。全新安裝時，產生器第一次寫入之前輸出 ConfigMap 沒有 `vector.yaml`，Vector 會退出重啟到它出現為止（只在第一次安裝）。之後產生器停擺時，Vector 照舊跑最後一份設定（存在 API server，所有 Pod 共用）。新租戶開旗標或退租刪設定檔，下一次讀取就生效，不需要 `helm upgrade`、也不滾動 DaemonSet。
+- 讀不到或讀不懂任何輸入 → 不寫，上一份設定照舊生效。
+- 某租戶換了 AccountID，或某個號碼換了租戶 → 整次拒收。已寫過的對照記在同一個 ConfigMap 的 `accounts.json`，只增不減。
+- 產生器停擺 → Vector 照舊跑最後一份設定。
 
-> ⛔ **fail-closed 的幾條規則**（產生器端，`components/tenant-api/internal/federation/logprojection`）：
-> - 讀不到或不能用的輸入（API 錯誤、帳本或可見度紀錄損壞、帳本 schema 比釘的 tenant-api 新、可見度紀錄有不認得的 key、conf.d 有檔解析不了）→ **不寫**，上一份照舊生效。
-> - 寫過的每一組「租戶 → AccountID」記在輸出 ConfigMap 的 `accounts.json`（只增不減、與設定同一次寫入、存在 API server，產生器重啟後仍在）。結果裡某租戶換了號，或某號換了租戶 → **整次拒收**：帳本從不改號也不重發，出現這兩種情形代表讀到的不是帳本，寫下去就會把一個租戶的列送進另一個租戶的分區。
-> - 輸出 ConfigMap 還沒有任何設定、而且沒有可用輸入 → 寫出**不含任何租戶**的設定（只有平台 `0:0` 副本）。已經有設定時，讀不到輸入一律沿用它。
-> - 租戶 id 不符租戶 id 規則（conf.d 的載入器不擋）的不投影：Vector 會在解析設定前展開 `$NAME`（`VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION`），id 不得進到設定檔。
->
-> 預設 `logProjection.enabled: false` → 投影**整個關閉**，ConfigMap 的 `vector.yaml` 照常 render、Vector 直接載入（不 render 任何 `tenant_project`／`tenant_valid`／`tenant_fair`／`vl_tenant`，沒有產生器、沒有輸出 ConfigMap）。
+**要知道的副作用**：
 
-> ⚠️ **權限的實際範圍**：Role 只能限到 ConfigMap、限不到 key，所以產生器讀得到整份 `tenant-api-state` 與 exporter 所掛的每一份 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL）。這正是產生器獨立成 Deployment、用自己 service account 的原因：這份讀取權限只在產生器的 Pod 上，Vector DaemonSet 的 Pod 沒有。
+- 全新安裝時，產生器第一次寫入前 Vector Pod 會退出重啟，屬預期。
+- 租戶 id 不符命名規則的不投影（計入 `da_log_projection_unprojected_tenants{reason="tenant_id_invalid"}`）。
+- 產生器讀得到整份 `tenant-api-state` 與 exporter 掛的每一份 conf.d ConfigMap（conf.d 可能含 SMTP 密碼與 webhook URL），因為 Role 限不到 key。Vector 的 service account 不讀任何 ConfigMap。
+- 產生器的映像只有在它自己或紀錄格式改變時才需要升。比帳本格式舊時它會拒收，`LogProjectionInputUnreadable` 會響。
 
-> **版號**：產生器用 tenant-api 的映像（`logProjection.generator.image`），讓帳本與可見度紀錄由 tenant-api 自己的解析函式讀。開 `logProjection.enabled` 時 `tag`（或 `digest`）**必填**：chart 從 repo 安裝、預設值就是會被拉的映像，所以在含 `log-projection` 的 tenant-api 版本發布前 chart 不給預設 tag，沒設就 render 失敗（[#4483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4483)）。tag 不必跟著每次 tenant-api 發版走，只有產生器或紀錄格式改變時才需要動；版本落差時產生器拒收（上面第一條），並由 `LogProjectionInputUnreadable` 告警。
+**從 chart 0.16.0 以前升級**：chart 與產生器映像要一起升（舊樣板會被拒收）。`tenantProjectionBufferMaxEvents`（每租戶一個 buffer）已移除，仍有值就 render 失敗；用不帶 `--reuse-values` 的升級，或一起帶：
 
-### 8.3 敏感欄位淨化（allowlist，fail-closed）
+```sh
+--set tenantProjectionBufferMaxEvents=null \
+--set tenantProjectionBufferTotalEvents=<所有租戶合計> \
+--set tenantProjectionRatePerTenant=<rate>
+```
 
-`tenant_project` 在寫租戶分區**前從零重建** event，只保留 `tenantProjectionKeepFields` 列舉的安全欄位（`tenant_id`/`status`/`method`/`path`/`query`/`token_id`/`duration_ms`/`response_flags` + 結構性注入的 `account_id`/`log_event_id`/`timestamp`），**其餘一律結構性排除**。租戶分區的 `_msg` 由這些安全欄位 **re-serialize**，原始 audit 行（內含 `upstream`=後端 IP:port）直接丟棄。
+### 8.3 敏感欄位淨化（白名單）
 
-> ⛔ **為何 allowlist 而非 denylist**（對抗 review 修正——曾為 denylist 而漏）：demux 把整包 gateway audit JSON `merge(deep)` 進 event root，所以 denylist（`del()` 固定清單）是 **fail-open**——它接不到原始 `.message` 字串（內嵌 `upstream` 後端 IP），也接不到 gateway／未來 producer 新增或巢狀的任何欄位。allowlist **fail-closed**：未列舉者一律不進租戶分區。**新增要給租戶看的欄位＝改 `tenantProjectionKeepFields`**——這是資安相關變更，須確認該欄位不洩漏平台基礎設施或他租戶資訊（把「記得 drop」的負擔反轉成「明確 opt-in」）。
+租戶副本是照 `helm/vector/values.yaml` 的 `tenantProjectionKeepFields` 從零重建的，沒列的欄位（後端 IP、pod、節點、將來新增的欄位）一律不在。要讓租戶多看一個欄位，就是改這份清單：**這是資安審查事項**，要先確認它不洩漏平台基礎設施或別的租戶。步驟見 [日誌可見度目錄](log-visibility-2tier-catalogue.md)。
 
-> **租戶自選子集**（ADR-405 §租戶自選的可見度子集）：租戶經 tenant-api `PUT /api/v1/tenants/<id>/federation/log-visibility` 存的選擇，由產生器填進 `visible_map`，該租戶的副本只保留選中的欄位加上固定的 `tenantProjectionAlwaysVisibleFields`（`tenant_id`/`log_type`/`log_event_id`/`timestamp`，覆寫會讓渲染失敗）。只會縮小：複製迴圈仍只走 `tenantProjectionKeepFields`；紀錄列了可選清單外的欄位，產生器整次拒收、沿用上一份。
+淨化發生在寫入時，改清單只影響之後的列；舊資料等保留期自然汰換，事後補不回來。
 
-> ingest-time 重建不可逆（改清單只影響改後新進的列；舊資料等 retention 自然汰換）。動態 read-time strip 留 Future Work。`projection_tests.yaml` 的 allowlist 案例以 gateway **真實 json_format**（含 `upstream`）+ 注入值 seed，斷言租戶副本只剩安全欄位、`upstream`/raw-message/注入 id 皆無。
+租戶可以自己再縮小欄位（`PUT /api/v1/tenants/<id>/federation/log-visibility`），平台不需要動作。
 
 ### 8.4 `log_event_id` 跨分區 join SOP（淨化不拉長 MTTR）
 
-值班拿到租戶報修（其畫面只有淨化過的列、無 node 資訊）時：
+租戶報修時手上只有淨化過的列，沒有節點資訊。同一列在兩份副本的 `log_event_id` 相同：
 
-1. 從租戶提供的列取 `log_event_id`（time-sortable UUIDv7，`0:0` 與租戶副本**同值**）。
-2. 在 `0:0`（平台完整副本）反查它，拿回完整 node/pod 拓樸：
+1. 從租戶提供的列取 `log_event_id`。
+2. 在 `0:0` 反查，拿回完整的節點與 pod：
 
 ```sh
-# 經 vmauth 容器打 loopback 上的 VictoriaLogs 本體（不需帳密；見 §2）
+# 不帶 AccountID header 就是查 0:0；可見 pod_node / pod_name / 完整稽核列
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
   wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=log_event_id:"<那個 id>"&limit=5'
-# 不帶 AccountID header = 查 0:0（平台分區），可見 pod_node / pod_name / 完整 audit
 ```
 
-> `log_event_id` 在共用 `demux` 階段**無條件**注入（平台所有、**覆寫** producer 自帶值——防 producer 經 deep-merge 控制 join key、污染值班的 `0:0` 反查），故必在兩副本且為平台產生的 UUIDv7；它在 `tenantProjectionKeepFields` 內（移除它會斷 join 鏈）。用 UUIDv7 而非隨機 v4：VictoriaLogs 時序優化，k-sortable id 讓 `0:0` 全域檢索 join 便宜（Gemini fold-in）。audit-signing seam 落地後可改回「verified-origin 才 idempotent 保留 producer 值」。
+`log_event_id` 由平台產生並覆寫來源自帶的值，不能從 `tenantProjectionKeepFields` 拿掉，否則就反查不了。
 
 ### 8.5 VictoriaLogs Layer-1 查詢護欄
 
-租戶查詢是疊在 single-pod store 上的**新讀負載**（#539 容量只估 ingestion）。LogsQL 無 Prometheus 式 sample cap，主護欄是 time-range + 執行時間上限（`helm/victorialogs` values 的 `search:`）：
+租戶的查詢全部落在單一 pod 上，上限在 `helm/victorialogs` values 的 `search:`（預設值與各自擋什麼寫在那裡）。調整用 `--set search.maxConcurrentRequests=N`，或用 `extraArgs`（排在後面，會覆寫前面的旗標）。
 
-| flag | 值 | 防護 |
-|---|---|---|
-| `-search.maxQueryTimeRange` | `7d` | 擋無時間過濾／過寬查詢（log 世界主要 blast-radius）。≤ `retentionPeriod` |
-| `-search.maxQueryDuration` | `25s` | ⛔ 單查詢執行上限，**必須 < gateway route 30s**——cascade 讓 VictoriaLogs **先** abort、不留 zombie query 佔並發槽（Gemini fold-in） |
-| `-search.maxConcurrentRequests` | `6` | 並發上限（RAM/CPU backstop；亦兜 multi-replica gateway 限流非對稱——不論幾個 replica 放行，實際並發執行封頂） |
-| `-search.maxQueueDuration` | `10s` | 並發滿時排隊等待上限 |
-
-調整走 `--set search.maxConcurrentRequests=N`；或用 `extraArgs`（render 在 search flags **之後**，last-flag-wins 可覆寫）。**改 `maxQueryDuration` 勿觸及/超過 gateway 30s**，否則 cascading-timeout 失效。
+⛔ `search.maxQueryDuration` 必須**小於 gateway 的 30 秒逾時**，讓日誌庫先放棄；否則逾時的查詢會留在日誌庫裡繼續佔並發名額。
 
 ### 8.6 驗證 / fail-closed 自證（`vector test` 入 CI）
 
-語法 + 行為都進 CI（`tests/shared/test_vector_projection_vrl.py`，本機重現）：
+CI 的 `tests/shared/test_vector_projection_vrl.py` 跑同一條路徑。本機重現（需要 `helm`、`yq`、`vector` 與 tenant-api 執行檔）：
 
 ```sh
-# 0) 產生器的輸出：chart 的樣板，用 tenant-api 對固定測試資料填一次（即產生器寫進輸出 ConfigMap 的 `vector.yaml`）
-helm template vector ./helm/vector -n vector \
+# 0) 用固定測試資料填 chart 的樣板，得到產生器真正會寫出的設定
+helm template vector ./helm/vector -n vector -s templates/configmap.yaml \
   --set logProjection.enabled=true \
+  --set logProjection.generator.image.tag=v0.0.0 \
   --set logProjection.state.namespace=tenant-api \
   --set logProjection.confd.namespace=monitoring \
-  | yq '.[] | select(.kind=="ConfigMap" and (.metadata.name|test("vector-config"))) | .data."vector-template.yaml"' \
-  > /tmp/vector-template.yaml
+  | yq -r '.data["vector-template.yaml"]' > /tmp/vector-template.yaml
 tenant-api log-projection render \
   --config-dir helm/vector/tests/projection-fixture/conf.d \
   --state-from helm/vector/tests/projection-fixture/state \
   --template /tmp/vector-template.yaml --out /tmp/rendered-vector.yaml
 
-# 1) 語法（codify 本 runbook §4.4 手動步驟）
+# 1) 語法
 vector validate --no-environment /tmp/rendered-vector.yaml
 
-# 2) 行為（餵極端 payload 斷言確定行為）
+# 2) 行為：敏感欄位確實不在、未知租戶只進 0:0、log_event_id 兩份都有……
 vector test /tmp/rendered-vector.yaml helm/vector/tests/projection_tests.yaml
 ```
 
-測試資料（`helm/vector/tests/projection-fixture/`）投影 tenant-alpha→1000、tenant-beta→1001（後者選了 `[status, path]`）；tenant-gamma 在帳本有 1002 但旗標關著，**不得**被投影。CI 的 `test_vector_projection_vrl.py` 以本 repo 建的 tenant-api 跑同一條路徑，所以 `vector test` 驗的是產生器真正寫出的設定，不是手抄的值。
-
-`projection_tests.yaml` 守的不變式：**negative assertion**（餵帶全部敏感欄位的 mock，斷言租戶副本中 `pod_node`/`pod_name`/`node_name`/`pod_ip`/`host` **確實不存在**——測「移除了」非「有產出」）／空與未知與 parse-error `tenant_id` → 僅 `0:0`（`no_outputs_from: [tenant_fair]`，tenant sink 唯一的輸入）／`log_event_id` 兩副本同在／`gateway_operational`+query-log 僅 `0:0`／每列的 `account_id` 是自己租戶的號碼／`tenant_valid` 擋下非帳本形狀的 `account_id`。`vector test` 讀不到 sink 送出的請求，header 與「不混批」由 `tests/shared/test_vector_tenant_sink_headers.py` 抓包驗證。
-
-> ⚠️ **CI 前置**：這兩步要 `vector` binary 在 PATH。`helm` 已在 `python-tests` job（`toolchain/helm.env`）；`vector` **本 PR 已補裝**（`ci.yml` 的 `Install Vector` step，checksum-pinned，照 promtool 先例）——`vector validate` + `vector test` 現為 CI **真 gate**（非 SKIP；否則安全關鍵的 allowlist/fail-closed 行為在 CI 零覆蓋）。
+`vector test` 看不到 sink 實際送出的請求，「一個請求只含一個租戶」由 `tests/shared/test_vector_tenant_sink_headers.py` 抓包驗證。
 
 ### 8.7 Fan-out 韌性 / 資源隔離（Gemini #894）
 
-- **Tenant sink 不阻塞 shared pipeline**：`vl_tenant` 配 `buffer: {type: memory, when_full: drop_newest}`，`max_events` 是**所有租戶合計**（`tenantProjectionBufferTotalEvents`，預設 10,000。chart 0.16.0 以前的 `tenantProjectionBufferMaxEvents` 是每個租戶 sink 各自的量，已移除：投影開啟時它若仍有值，render 直接失敗，因為 `--reuse-values` 會把舊值原樣帶進來，要用 `--set tenantProjectionBufferMaxEvents=null` 清掉。用 `--reuse-values` 升級還要一起 `--set` `tenantProjectionBufferTotalEvents` 與 `tenantProjectionRatePerTenant`，舊 release 的 values 兩者都沒有；或改用不帶 `--reuse-values` 的升級）。VictoriaLogs 背壓時租戶面**本地丟最新**，不會反壓到 `demux` 卡住 `0:0` 寫入（head-of-line blocking）。`0:0` 是 source of truth、投影為 best-effort。
-- **吵鬧鄰居**：gateway 為每個請求寫一列稽核，被 429 擋下的也算，單一租戶灌量就能塞滿共用 buffer。`tenant_fair`（throttle，key = `account_id` 加列的類別，Vector 的 throttle 是 GCRA 令牌桶）每份額度：可突發 `tenantProjectionRatePerTenant` 列，之後每 60 秒 ÷ 該值（預設約 93.75 毫秒）補回一列，平均每分鐘該值列（預設 640 = gateway 每租戶最多放行的量：(perTenant.maxTokens 20 + tokensPerFill 60 × 60 / fillInterval 60s) × autoscaling.maxReplicas 8，以**一個** gateway release 計；指標與日誌各裝一個 release 時兩個都寫 `federation_audit`，要乘上 release 數，例如 1280）。額度分兩份：gateway 標記為 `admitted`（通過了每租戶限流）的列一份、其餘被擋下的列一份，所以被擋的洪水不會擠掉放行請求的列（限即時流量：額度以 Vector 處理的時間計，停機後從 checkpoint 一次讀回的積壓仍可能超過）；每租戶最壞情況為兩倍。超過的列只從租戶副本丟掉（計在 `vector_component_discarded_events_total{component_id="tenant_fair", intentional="true"}`，只反映流量、不設告警）；`0:0` 不受限流。調高 gateway 的 `rateLimit.perTenant` 或 `autoscaling.maxReplicas` 時要一起調高這個值，`tests/helm/test_vector_tenant_throttle_parity.py` 比對兩個 chart 的預設值。
-- **容量**：2,500 個租戶、事件隨機分布持續送入時全數送達，RSS 峰值約 115 MB（每秒 1,000 筆）與 127 MB（每秒 3,000 筆）；每租戶一個 sink 時每個 sink 約 2.1 MB，512Mi 約在 230 個租戶 OOM。量測條件與數據見 [#4489 的設計留言](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4489#issuecomment-7438617926)（Vector 0.62.0）。每個租戶各自成批，請求數隨同時活躍的租戶數成長。
-- **query 長度上限**：`tenantProjectionMaxQueryBytes`（預設 8 KiB）`truncate` 租戶副本的 `query`——防 500 KB 超長 query 撐爆 `encode_json` 或 VictoriaLogs 單行限制。
-- **Stream-field 高基數**：`tenantProjectionStreamFields` 僅低基數維度（`tenant_id`/`log_type`/`status`）；⛔ **絕不**放 `query`/`token_id`/`path` 等動態值（每個 distinct 值建一條 stream → RAM 爆）。
-- **K8s 資源 / 排程**（ops）：fan-out 增加 Vector CPU。確保 `resources.requests/limits` 對 N 租戶有餘裕，並考慮給 ingestion DaemonSet 一個 `PriorityClass`（node 資源枯竭時優先驅逐低優先 batch job、保 ingestion 存活）。⛔ **Phase 2 (a) 觸發時這從「考慮」升為硬不變式**（Gemini #905）：成千上萬 pod 應用 log 湧入時，Vector CPU 因大量 `uuid_v7()` 配發 + `encode_json` 階躍式暴增；若不綁高 `PriorityClass`，Kubelet 在 node starvation 時可能誤殺 shipper → **全叢集日誌斷流**。Phase 2 排程時 ingestion DaemonSet 的高 PriorityClass 列為生產 hard requirement。
-- **無聲丟棄的可觀測性（PR-4 落地，[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595) 重做）**：fail-closed 的 `abort`+`drop_on_abort` 讓異常列**無聲消失**——平台監控的是 Vector 原生 `vector_component_discarded_events_total{component_id="tenant_project"}`，讓 registry 未同步或惡意 payload 造成的丟棄有能見度，不必等租戶報修。⚠️ **標籤是 `component_id` 非 `component`**（Vector internal_metrics 原生標籤，與 sibling `VectorBufferEventsDropped` 一致）；需 `helm/vector` `metrics.enabled`（chart 0.11.0 起預設 on）+ Prometheus scrape。
-  - **為何先加 `tenant_eligible` filter**：原本 `tenant_project` 直接吃 `demux`，對**每條** non-audit 列（`gateway_operational`／`prometheus_query_log`／JWT-fail／`suspicious_audit`）都 `abort`，於是它的 discard counter 量到的是 gateway 流量，任何固定門檻（舊的 `> 5/s`）都分不出「沒事」與「列在流失」。現在 `demux → tenant_eligible（filter，只放 log_type == federation_audit）→ tenant_project`：non-audit 列在 filter 被丟（計在 `component_id="tenant_eligible"`，只反映流量，**刻意不設告警**），`tenant_project` 的 counter 只剩兩種意思，由 Vector 原生 `intentional` label 分開（remap 的 `abort` 記 `intentional="true"`、`drop_on_error` 的 runtime 錯誤記 `intentional="false"`，見 Vector `src/internal_events/remap.rs`）。`tenant_project` 自己的 non-audit `abort` **保留**作縱深防禦：它是租戶隔離邊界，filter 若被改線或放寬，它仍必須自行 fail-closed。
-  - **`TenantProjectionMappingErrors`（warning）**：`increase(...{intentional="false"}[10m])` 或「10 分鐘前還不存在的 series」大於 0、`for: 0m`。投影 VRL 的每個 fallible 呼叫都有 coalesce，所以任何一筆 unintentional drop 都是 bug（某種 payload 形狀 VRL 沒處理、或 chart 改壞了）——該列不會進租戶分區，`0:0` 仍有。處置：看 Vector pod log 的 remap 錯誤，再對 `configmap.yaml` 的 `tenant_project`。⚠️ 為什麼多一支 `unless … offset 10m`：Vector 在第一次出錯時才建這條 series，起始值就非零，單靠 `increase` 沒有更早的樣本可比，**只發生一次**的錯誤會漏接；所以 10 分鐘前不存在的 series 以其整個值計入。殘餘：Prometheus 在 t-10m 前後抓取中斷超過 5 分鐘時，舊 series 會被當成新的，重報一次其累計值。
-  - **`TenantProjectionFanoutDiscardSpike`（warning）**：只讀 `intentional="true"`，也就是 tenant_id 空白／缺漏／未投影的 audit 列。條件是「目前 rate > 3 × 自己的 1 日時間平均」**且** `> 0.1/s` 絕對下限、持續 `15m`。⛔ **它是粗粒度的 surge tripwire，不是 registry desync 偵測器**：unknown tenant_id 混了兩群分不開的列——該投影卻沒投影（旗標沒開、帳本還沒號碼）與**合法沒有投影**的租戶——兩者的穩態量依部署而異，所以不用常數門檻，改跟自己的 baseline 比。抓得到：新出現的未投影租戶流量、偽造／畸形 payload 洪流。抓不到：哪個 account、相對 baseline 很小的缺口、以及**階梯式永久位移**——位移後約一天就被吸收進 baseline，告警會在列仍在流失時 resolve。baseline 用 `sum_over_time(...[1d:10m]) / 144`（缺點位算 0）而非 `avg_over_time`：後者只平均存在的點，一條「之前從沒有未投影列」而剛出現的 series 會等於自己的 baseline、永遠不開火。代價是新 series 若持續高於下限會開火一次，之後隨歷史填滿而消失。⛔ 兩個會讓「新 series」與流量無關的來源已在式子裡排除：(1) Vector 的 `internal_metrics` 預設給每個 metric 蓋 `host=<pod hostname>`，每次 rollout 都會換，所以聚合是 `sum without (instance, pod, host)`；(2) baseline 全空的起點——剛開啟 metrics（0.11.0 升級就會把既有部署的 metrics 打開）、Prometheus 以空 TSDB 重啟（raw stack 是 emptyDir）、全新安裝——都用「1 天前已抓得到 Vector heartbeat」閘住：`and on () count(vector_uptime_seconds offset 1d) > 0`，`vector_uptime_seconds` 是 Vector 一直在送的 heartbeat，它一天前就在，代表整個 baseline 窗口都量得到。`TenantProjectionMappingErrors` 的新 series 支線同理，TSDB 不足 20 分鐘時靜音。⚠️ 這兩個靜音窗的代價：Spike 在 Vector telemetry 可見的第一天完全不響，那一天開始的持續突增會被吸收進 baseline、之後也不會報；Prometheus 保留期不到一天時 Spike 永遠不響。`demux` 判為 `suspicious_audit`（pod_owner 不符）的列在 `tenant_eligible` 就被丟掉、不在 Spike 的計數內；其中帶合法 `account_id` 且被 gateway 轉給日誌庫的，由下一則的 `TenantProjectionStampMissing`（`reason="origin_rejected"`）告警，其餘（沒有 `account_id`，或 gateway 自己回掉）沒有告警，見 log-visibility catalogue；真正 federation_audit 列裡偽造或畸形的 tenant_id 仍會被計入。MappingErrors 在 TSDB 前 ~20 分鐘內**只出現一次**的錯誤會漏報（持續性錯誤仍由 `increase` 抓到）。VictoriaMetrics 後端（vmalert）上行為相反：MetricsQL 的 `increase` 會把窗內才出現的 series 從 0 算起，延遲建立的 series 原生就抓得到，但在空 storage 上會把既有 counter 的累計值重報一次（已登記於 `tests/rulepacks/vm_deviation_catalog.yaml`）。要分辨「重啟前就存在的舊 counter」與「重啟後才出現的新 series」得逐 series 比對首次出現時間，複雜度不划算，故列為已知限制。
-  - **`TenantProjectionStampMissing`（warning）——「該蓋章卻落進 `0:0`」的結構性告警（ADR-405 §日誌進入端的契約）**：不比 baseline，任何一列都算。訊號來源是 `helm/vector`（chart 0.13.1 起，`metrics.enabled` 時）自己加的 counter `vector_tenant_projection_stamp_missed_events_total{reason}`：`demux` 後面多掛一個唯讀的旁支 `tenant_stamp_check`（remap）→ `tenant_stamp_missed`（`log_to_metric`），與 internal_metrics 一起從 9598 輸出。一列 audit 列被計入的條件是：它帶**合法的 `account_id`**（gateway 的 Envoy 從 logs token 已驗章的 claim 寫進 audit JSON，tenant-api 只為配發過 AccountID 的租戶簽這個 claim；只接受 `[1000, 2³²−1]` 的整數，寫成 JSON 數字或純十進位字串——比 gateway Lua 的 `tonumber` 嚴：`"1000.0"`、`"0x3E8"`、`" 1000"` 這些 tenant-api 不會簽出的寫法不算），而且被 gateway **轉給了日誌庫**（`upstream` 有值），卻沒有進任何租戶分區。gateway 自己回掉的請求（撤銷 token 的 403、限流的 429、白名單外端點）沒讀到日誌，不算——所以退租租戶拿已撤銷、還沒到期的 token 繼續打，不會讓它響。`reason="not_projected"`：`federation_audit` 列的 `tenant_id` 空白或未投影（`logProjection` 關著時每一列都算）；`reason="origin_rejected"`：`demux` 因 `pod_owner` 不符 `audit.gatewayPodOwnerPrefix` 把它改判為 `suspicious_audit`——偽造列，或 prefix 設錯、把真 gateway 也擋掉（後者會讓所有租戶分區變空）。指標 token 的列沒有 `account_id`，永遠不計——這正是它能做成結構性、而 Spike 只能比 baseline 的原因：Spike 分不出「漏了投影」與「本來就沒有 AccountID 的租戶」。式子是兩支取聯集再 `sum without (instance, pod, host) (...) > 0`、`for: 0m`（與另兩條 Vector 投影告警同樣只收斂 per-pod 維度，`job`／`namespace`／cluster 保留）。第一支是 `increase(...[1h])`：chart 另有一個 `static_metrics` source `tenant_stamp_zero`，開機就對每個 reason 送 0 進同一個 exporter，series 從 0 起、常駐不過期，第一次抓取之後的漏蓋章是一步遞增，`increase` 看得到；同一個 pod 重啟時計數回 0，`increase` 當成 counter reset，不會誤響。第二支是「一小時前不存在、現在 > 0」的新 series（`x unless x offset 1h`，寫法同 `TenantProjectionMappingErrors`）：DaemonSet rollout 或 pod 重建後，`kubernetes_logs` 從 hostPath 的 checkpoint 接著讀，停機期間 gateway 寫的列在第一次抓取前就被計入，新 series 的第一個樣本已經 > 0，`increase` 看不到這一步；series 一律從 0 起，所以新 series 一出現就 > 0 本身就是漏蓋章，告警帶整個值維持一小時。這一支只在 Prometheus 一小時前已有 Vector 資料時生效（`count(vector_uptime_seconds offset 1h) > 0`）：空 TSDB 或剛開始收集時每條 series 都像新的，不擋會把收集前的舊計數報出來。**仍看不到的**：剛開始收集的第一小時內、在第一次抓取前就計入的漏蓋章；活不到一次抓取的 series。抓取間隔 I 時一筆漏蓋章讓告警維持約 1h − I（窗口內要有兩個樣本），所以 I 要遠小於 30m。VictoriaMetrics（vmalert）上 `increase` 會把窗口內才出現的 series 從 0 起算，儲存剛清空時已有計數的 series 會被報一次（見 `tests/rulepacks/vm_deviation_catalog.yaml`）。⚠️ 只升級 rule pack、`helm/vector` 還在 0.14.1 以前時，第一筆看不到（0.13.1 以前 counter 不存在、告警永遠不響）。1 小時窗口＝一筆漏蓋章讓告警維持多久，少查日誌的租戶不會在兩次查詢之間 flap。**處置**：`not_projected` → 多半是租戶先拿到 logs token、conf.d 還沒開 `_log_projection: enable`：開了之後產生器下一次讀取就生效（§8.2；`da_log_projection_unprojected_tenants{reason}` 列出旗標開著卻沒投影的租戶）。若該租戶剛退租：它的 token 沒撤銷，或撤銷還沒傳到 gateway（最長約 1–2 分鐘）——照 [`tenant-offboarding-runbook.md`](tenant-offboarding-runbook.md) 先撤銷，再刪它的 conf.d 設定；`origin_rejected` → 先看 `audit.gatewayPodOwnerPrefix` 是否仍符合真 gateway 的 workload 名，符合的話就是偽造列，查來源 pod。兩者都在 `0:0` 用 `log_type:federation_audit OR log_type:suspicious_audit` 加非空 `account_id` 與 `upstream` 找出那些列，依 `tenant_id`／`pod_name` 分組。**不自動切斷**任何租戶的查詢。**看不到的**：從不查日誌的租戶（沒有列可數）；只用指標 token 的流量；租戶 audit 列被投影到**錯的**分區（map 的號碼與 claim 不符時照 map 蓋章；map 直接取自帳本，且產生器拒收與先前寫過的號碼矛盾的讀取，見 §8.2）；VRL 執行錯誤、產生器沿用舊設定、租戶 sink 丟 batch——各有自己的告警（`TenantProjectionMappingErrors`、§8.9、`VectorStoreSinkDroppingEvents`／`VectorBufferEventsDropped`）。Spike 保留：沒有已驗證身分的列（偽造或畸形 payload 洪流、指標 token 流量）的突增只有它看得到。
-  - 投影由產生器直接從帳本與 conf.d 產生（§8.2），沒有手抄的副本，所以「抄錯號碼」這類 drift 不存在；剩下的落差是產生器沿用舊設定、或某個 Vector Pod 沒載入新設定的時候，由 §8.9 的告警盯。需 audit-metrics / metric 對照見下 §8.8。
-- **⛔ `federation_evidence` 是一條「設計上就近乎全丟、而且沒人監看」的丟棄路徑（ADR-406 / #1234）**：evidence 分支收的是 tenant-api **整個 pod 的 stderr**，而 PII allowlist 只放行 `evidenceChannel.events` 那兩個事件，所以 `vector_component_discarded_events_total{component_id="federation_evidence"}` 在**完全健康**時就長期高檔——**那是設計行為、不是故障訊號**，別照 `tenant_project` 的直覺去讀它。⚠️ **沒有任何 alert 選得到它**：上一則的 `TenantProjectionFanoutDiscardSpike` 與 `TenantProjectionMappingErrors` matcher 都是 `component_id="tenant_project"` **精確比對**（不是 regex、不是 `=~`），而 `VectorBufferEventsDropped` 用的是**另一個 metric**（`vector_buffer_discarded_events_total`，sink buffer 面，與 transform 的 abort 丟棄無關）。⛔ 盲區的具體長相：producer 改掉 `event` key（slog 重構、欄位改叫 `event_type`、事件名改字）→ 兩個 allowlist 值全部 miss → 丟棄率變成 **100%**、evidence channel **永久空**，而這條 counter 只是從「長期高檔」變成「長期更高檔」——人與機器都分不出來，reconciler 則對著一個可達的 store 回報 all-clear。⛔ **刻意不加 rate-based alert（#1234 第二輪重新評估後**維持**此決定）**：baseline 本就≈100% 丟棄，任何 `rate >` 門檻量到的是 tenant-api 的**請求量**、量不到「allowlist 失配」，加了只是噪音（`tenant_project` 舊版 `> 5/s` 常數門檻的教訓——見 §8.7 上一則與 §8.8——在這裡更嚴重，而且這裡沒有 filter 能把流量從 counter 裡拆出去）。**具體為何量不到**：失配前後這條 counter 都在爬，差別只是「請求量−2 條事件」變成「請求量」——兩者的差值是**每 5 分鐘 1 筆心跳 + 偶發撤銷**，遠小於請求量自身的日夜波動，任何能容忍波動的 floor 都必然蓋過這個差值；反之能量出差值的 floor 一天要 flap 數次。**dynamic threshold（`avg_over_time` + stddev）也不行**：失配是**階梯式永久位移**、不是 spike，位移量又落在 stddev 內，模型會在幾個窗之後把新 baseline 吸收掉。**正確的偵測器是心跳 canary，且已落地**：`FederationRevocationEvidenceChannelDown`（critical，`federation_revocation_channel_up == 0 for 15m`，見 `k8s/03-monitoring/configmap-rules-platform.yaml`）——它量的是**通道有沒有東西出來**（store 裡有無心跳），而非**丟棄面有沒有異常**，所以 100% 丟棄的 baseline 對它完全無害。這條 counter 因此**維持為無告警的診斷指標**：triage 時用它區分「Vector 沒收到」（counter 也停）與「收到但全被 allowlist 丟掉」（counter 照爬而 channel_up=0）。⚠️ **告警觸發後的手動確認步驟仍然有效**：對 store 下 `log_type:federation_evidence` 看最近一筆的時間戳（心跳週期內應恆有新列），空集合或明顯過期＝allowlist 與 producer 已失配，先比對 tenant-api 目前實際輸出的 `event` 值再改 `evidenceChannel.events`（改它是 security-reviewed 動作，見 values.yaml）。
+租戶副本**盡力而為**：日誌庫變慢、或單一租戶灌量時，先犧牲租戶副本，不影響 `0:0`。三個調整點（預設值與推算寫在 `helm/vector/values.yaml` 各自的註解）：
+
+| 設定 | 作用 | 什麼時候調 |
+|---|---|---|
+| `tenantProjectionBufferTotalEvents` | 所有租戶**合計**的記憶體 buffer，滿了丟最新的列 | `VectorBufferEventsDropped` 的 `component_id` 是 `vl_tenant` |
+| `tenantProjectionRatePerTenant` | 每租戶每分鐘的列數上限；通過限流的列與被擋的列各有一份額度 | 調高 gateway 的 `rateLimit.perTenant` 或 `autoscaling.maxReplicas` 時一起調高；指標與日誌各裝一個 gateway release 時乘上 release 數（例如 1280） |
+| `tenantProjectionMaxQueryBytes` | 租戶副本裡 `query` 的長度上限，超過就截斷 | 很少需要 |
+
+- 被限流丟掉的列計在 `vector_component_discarded_events_total{component_id="tenant_fair"}`，只反映流量，沒有告警。
+- `tenantProjectionStreamFields` 絕不放 `query`、`token_id`、`path` 等高基數欄位，會把日誌庫的 RAM 吃光。
+- 容量：2,500 個租戶、每秒 3,000 筆時全數送達，Vector RSS 峰值約 127 MB（預設上限 512Mi）。
+- 將來開放租戶**應用**日誌之前，Vector DaemonSet 必須先有高 `PriorityClass`（chart 目前沒有這個設定），否則節點資源不足時 Kubelet 可能先驅逐它，那個節點的日誌就斷了。
+
+以下告警在 Vector telemetry 剛開始收集的一段時間內會刻意安靜；規則與每個取捨寫在 `rule-packs/rule-pack-platform.yaml` 的註解。後端是 VictoriaMetrics（vmalert）時，儲存剛清空後的第一個窗口會把既有計數重報一次（登記在 `tests/rulepacks/vm_deviation_catalog.yaml`）。
+
+#### 8.7.1 `TenantProjectionMappingErrors`（warning）
+
+`tenant_project` 的 VRL 執行錯誤而丟列。列沒有進租戶分區，`0:0` 仍有。**這一定是 bug**：出現了 VRL 沒處理的稽核列形狀，或 chart 改壞了投影。
+
+1. 看 Vector pod log 的 remap 錯誤：`kubectl logs -n vector -l app.kubernetes.io/name=vector --tail=500 | grep -i tenant_project`。
+2. 對照 `helm/vector/templates/configmap.yaml` 的 `tenant_project`；剛升過 chart 就先回退。
+
+盲點：Prometheus 資料不足 20 分鐘時，只發生一次的錯誤會漏報。
+
+#### 8.7.2 `TenantProjectionInvalidAccountId`（warning）
+
+`tenant_valid` 擋下了 `account_id` 不是「整數且 ≥ 1000」的列。它是送出前的最後一道防線：擋住了就沒有寫錯分區，但那些列不在租戶副本裡（`0:0` 仍有）。`account_id` 只由 `tenant_project` 依帳本填入，所以**這一定是 bug**。
+
+1. 最近升過 vector chart 或改過 `tenant_project`／`tenant_valid`：拿 `helm/vector/templates/configmap.yaml` 與叢集裡實際的設定比對，不一致或剛升級就回退。
+2. 看產生器寫出的對照表有沒有異常號碼：
+
+```bash
+kubectl get configmap <vector>-projection -n <ns> -o jsonpath='{.data.vector\.yaml}' | grep -A2 account_map
+```
+
+#### 8.7.3 `TenantProjectionStampMissing`（warning）
+
+有租戶用日誌 token 成功查了日誌，但它的稽核列沒進任何租戶分區，只在 `0:0`。判準見 [ADR-405 §日誌進入端的契約](../adr/405-tenants-query-their-own-logs-on-the-platform.md)。一列就會響，維持約一小時；不會自動切斷任何租戶的查詢。
+
+先在 `0:0` 找出那些列：查 `log_type:federation_audit OR log_type:suspicious_audit`，加上非空的 `account_id` 與 `upstream`，依 `tenant_id`／`pod_name` 分組。再看告警的 `reason`：
+
+| `reason` | 常見原因 | 處置 |
+|---|---|---|
+| `not_projected` | 租戶拿到日誌 token，但 conf.d 沒開 `_log_projection: enable`（或整個 `logProjection` 沒開） | 開旗標，產生器下一次讀取就生效。`da_log_projection_unprojected_tenants{reason}` 列出旗標開著卻沒投影的租戶 |
+| `not_projected`，且該租戶剛退租 | token 沒撤銷，或撤銷還沒傳到 gateway（最長約 1–2 分鐘） | 照 [`tenant-offboarding-runbook.md`](tenant-offboarding-runbook.md) **先撤銷**，再刪 conf.d 設定 |
+| `origin_rejected` | `audit.gatewayPodOwnerPrefix` 不再符合真 gateway 的 workload 名，**所有**租戶分區都會變空 | 修正前綴（只寫名稱前綴，不含 `ReplicaSet/`） |
+| `origin_rejected`，前綴是對的 | 別的 pod 掛著 gateway 的 label 在偽造稽核列 | 當資安事件處理，從 `pod_name`／`k8s_namespace` 查來源 pod |
+
+看不到的情況：從不查日誌的租戶；只用指標 token 的流量；剛開始收集指標的第一小時內、第一次抓取前就計入的列；沒有合法 `account_id` 的偽造列（沒有任何告警，見 [日誌可見度目錄](log-visibility-2tier-catalogue.md)）。
+
+#### 8.7.4 `TenantProjectionFanoutDiscardSpike`（warning）
+
+`tenant_id` 空白或未投影的稽核列，速率超過自己一天平均的 3 倍且大於 0.1/s，持續 15 分鐘。它只是粗略的突增訊號，**說不出是哪個租戶，也不偵測小量或長期存在的落差**；帶日誌 token 的列由 §8.7.3 精確涵蓋。
+
+1. 在 `0:0` 查最近的 `log_type:federation_audit`，依 `tenant_id` 分組，與產生器 log、`da_log_projection_projected_tenants` 比對。
+2. 是正常的未投影租戶（只用指標 token）流量變大：不用處理。該投影的照 §8.2 開。
+3. 是大量不認得或畸形的 `tenant_id`：當成偽造流量查來源。
+
+永久性的位移約一天後會被吸收進平均值而自行解除，**解除不代表列不再流失**。Vector 指標開始收集的第一天、或 Prometheus 保留期不到一天時不會響。
+
+#### 8.7.5 `federation_evidence` 的丟棄數本來就很高
+
+撤銷證據那條分支收 tenant-api 的整個 stderr，只留兩種事件，其餘全丟。所以 `vector_component_discarded_events_total{component_id="federation_evidence"}` 在完全健康時就長期偏高，不是故障，也刻意沒有告警。
+
+偵測這條通道斷掉的是 `FederationRevocationEvidenceChannelDown`（處置見 [撤銷 reconciler runbook](federation-revocation-reconciler-runbook.md)）。那則告警響了之後，這個計數可以分辨：計數也停了 → Vector 沒收到；計數照爬 → 收到了但全被名單丟掉，先比對 tenant-api 實際輸出的 `event` 值與 `evidenceChannel.events`。改 `evidenceChannel.events` 是資安審查事項。
 
 ### 8.8 租戶日誌查詢可觀測層（ADR-405 #609 PR-4）
 
-把 victorialogs-mode 的**查詢平面**做可觀測（與 §8.7 的 **ingestion 平面**互補：§8.7 盯「投影斷掉」，本節盯「誰在查、查得順不順」）。三件交付（皆與 ADR-404 metrics-plane 對稱）：
+看「誰在查、查得順不順」。
 
-- **audit-metrics metric**（`helm/federation-gateway/files/audit-metrics.vector.yaml`，與 `tenant_federation_requests_total` 同檔同 sidecar；#1278 D1 前是 mtail 程式 `federation-audit.mtail`，metric 名稱、label、bucket 不變）：
-  - `tenant_log_query_requests_total{account_id, project_id, status}`（counter）——從**同一條** Envoy audit access log 累計租戶日誌查詢請求。
-  - `tenant_log_query_duration_ms{account_id, project_id}`（histogram，buckets 5…25000ms）——查詢延遲分布（Gemini fold-in a），來源 access log `duration_ms`(=`%DURATION%`，整數 ms)。counter 不帶延遲，故延遲必為獨立 metric。
-  - **log-query vs metrics-pull 判別**：用「`account_id` 為非空正整數」（VRL `match(acct, r'^\d+$')`）——metrics-pull token 無 account_id claim → Envoy render 空字串 → 不 match → 自然排除（**不**靠 path allowlist，免與 envoy.yaml 同步漂移）。
-  - **`project_id` 來源 = 常數 `"0"`**：access log **無** project_id 欄位，Phase 1 (b) 平台營運 log 固定 ProjectID=0（對齊 Vector `tenantProjectionProjectId=0`）。Phase 2 (a) 引入 ProjectID=1（租戶**應用** log）時，需在 `&audit_json` 補 `project_id` 欄位、把 audit-metrics 程式從常數改成擷取值——metric 標籤集已預留此維度，dashboard/alert 不必重塑。
-  - ✅ **行為已由 CI 實跑驗證**：`tests/shared/test_federation_audit_metrics.py` 以與 chart 同版的 Vector 執行出貨的程式，餵 Envoy 形狀的 audit 行後比對全部 series（含 histogram bucket），並驗 logrotate 的 rename + reopen 不漏不重；CI Python Tests 設 `VIBE_REQUIRE_VECTOR=1`，缺 binary 會失敗而非 skip。（#1278 D1 前是 mtail `--compile_only` 編譯閘，只驗語法、不驗語意。）
-- **Grafana dashboard**：`k8s/03-monitoring/tenant-log-query-dashboard.json`（uid `tenant-log-query`，獨立 dashboard、非塞進 federation-audit）——per-account 查詢量／status 分布／**延遲 heatmap + P95**（platform-wide 與 per-tenant）。⚠️ **PromQL topology-label 陷阱**：所有 `histogram_quantile` 的聚合**保留 `le`**（`sum by(account_id, le)`／`sum by(le)`），缺 `le` 會靜默回 NaN——drift-proof golden（`tests/dx/test_tenant_log_query_dashboard.py`，從 JSON 讀 query、promtool 驗、含 `le`-present shape lint）釘住。檔案部署沿用 sibling（`federation-audit-dashboard.json` 同樣為 standalone、非 configmap-grafana 內聯）。
-- **alert `TenantLogQueryRejectionRateAnomaly`**（`configmap-rules-platform.yaml` `federation-audit` group，warning）：>50% 某 account 的查詢被拒（rate_limited／auth_failed／bad_request）持續 15m + floor ~1 拒/min。key 為 `account_id`（audit line 帶數值 account_id 非 conf.d tenant 名，故**無** `tenant_metadata_info` join，改用 min-rate floor 當 idle 守門）。`sum by(account_id)` 同時套分子分母（ratio 對齊；裸 `sum` 會 strip account_id 致 mis-pair——topology 陷阱）。
+- **Dashboard**：`k8s/03-monitoring/tenant-log-query-dashboard.json`（uid `tenant-log-query`），每個 AccountID 的查詢量、狀態分布、延遲 heatmap 與 P95。改 `histogram_quantile` 的查詢時，聚合要保留 `le`，否則會靜默變成 NaN。
+- **指標**：`tenant_log_query_requests_total{account_id, project_id, status}` 與 `tenant_log_query_duration_ms`，由 federation-gateway 的 audit-metrics sidecar 從稽核日誌算出。
 
-promtool fire/no-fire 與上述 §8.7 spike alert 同放 `tests/rulepacks/tenant-log-query-platform_test.yaml`（直接讀平台 pack 來源 `rule-packs/rule-pack-platform.yaml`；`configmap-rules-platform.yaml` 自 #1595 D1a 起由它生成，改規則後跑 `make rulepack-configmaps`）。
+**`TenantLogQueryRejectionRateAnomaly`（warning）**：某個 AccountID 超過一半的查詢被拒，持續 15 分鐘。告警只有號碼沒有租戶名稱，到帳本（`tenant-api-state` ConfigMap 的 `_account_registry.yaml`）對照。看 dashboard 的狀態分布：
 
-**⚠️ 觀測層的限制與調校（對抗 review #900 + Gemini fold-ins）**：
+| 狀態 | 多半是 |
+|---|---|
+| `auth_failed` | token 已撤銷，或打了白名單以外的端點 |
+| `rate_limited` | 租戶超過自己的限流 |
+| `bad_request` | `/select/logsql/query` 沒帶合法的 `limit`、筆數超過上限，或 POST body 不是表單格式（剛升級 gateway 後最常見） |
 
-- **兩邊的預設啟用已對齊（[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595)）**：`TenantLogQueryRejectionRateAnomaly` 靠 audit-metrics sidecar（`auditLog.enabled` 預設 **on**）；`TenantProjectionFanoutDiscardSpike`／`TenantProjectionMappingErrors`（§8.7）靠 Vector `internal_metrics`，`helm/vector` `metrics.enabled` 自 chart 0.11.0 起也預設 **on**（之前預設 off，這兩條在預設安裝下恆不開火）。⚠️ 部署若明確設 `metrics.enabled: false`，這兩條與 `VectorBufferEventsDropped` 的 series 都不存在、恆不開火——那是刻意放棄這組告警，不是中性設定；開著時 Prometheus 還要連得到 9598（§7.4.1）。
-- **FanoutDiscardSpike 不再用常數門檻（#1595）**：舊版 `> 5/s` 是猜測值——`tenant_project` 當時對**每條** non-audit 列都 `abort`，counter 量到的是 gateway 流量，忙的部署很容易恆高於 5/s 而 false-fire，閒的部署則可能永遠到不了。現在 non-audit 列先在 `tenant_eligible` filter 被丟，告警只讀 `intentional="true"`，並改成跟自己的 1 日 baseline 比（`> 3×` 且 `> 0.1/s`，`for: 15m`），不需要每個部署量 baseline 再手調 floor。仍然的限制：階梯式永久位移約一天後被吸收；量不出 account；量不出相對 baseline 很小的 desync（詳見 §8.7）。曾考慮的 `avg_over_time` + stddev 版本沒有採用：它同樣會吸收永久位移，而 stddev 對這種低頻、爆發型的 counter 不穩定，多出的複雜度換不到更好的偵測力。
-- **audit-metrics sidecar 在 log flood 下的殘留丟失**：logrotate 用 **rename + Envoy `/reopen_logs`**（非 copytruncate，rotation 當下**不丟行**），但極端洪流（瞬間海量 401/403）下 sidecar（CPU limit `100m`）parse 落後到 >`keep` 次 rotation 時，最舊的 renamed 檔會在讀完前被刪 → 靜默丟數 → rejection alert 分子採樣不足而延後/漏 fire。**load-test 50MB/10s 洪流、量 sidecar CPU + 丟失率**，必要時放寬 `auditLog.metrics.resources` 的 CPU limit。（#1278 D1 前是 mtail，原建議監控 `mtail_progs_processing_errors_total`；Vector sidecar 目前未開 `internal_metrics`，若要同等能見度需在程式加一個 internal_metrics source。）
-- **metric 能見度邊界**：counter 只計**通過 JWT 後**的拒絕；過期/壞簽/錯 audience token 由 `jwt_authn` 在 account_id 注入**前** 401、**不計入**（攻擊噪音，由 jwt_authn 自身 stats 觀測，與 ADR-404 一致）。`account_id`<1000 的誤發 token 若被 Lua 403 仍會計入並標成該低 id（實務 tenant-api 不發 <1000，latent）。3xx/1xx status 不落任何 bucket（VictoriaLogs read API 幾乎不回，刻意不計）。
+租戶端的正確寫法見 [租戶日誌查詢指南](../integration/tenant-log-query.md)。
+
+**這組數字看不到什麼**：
+
+- 過期、簽章錯誤或 audience 不對的 token 在讀到 `account_id` 之前就被拒，**不計入**。
+- 極端洪流下，sidecar 可能來不及讀完就被輪替刪檔，計數偏低、告警延後或漏響。懷疑時放寬 `auditLog.metrics.resources` 的 CPU limit。
 
 ### 8.9 log-projection 產生器的觀測與復原
 
-§8.7 盯「投影被 abort 丟棄」，本節盯**更上游**的「產生器讀不到、寫不出，或 Vector Pod 沒載入新設定」。這些情形都**不會**把列寫進錯的分區（輸出 ConfigMap 保留最後一份站得住的設定，Vector 照舊跑它），代價是租戶分區落後於帳本與 conf.d：剛開旗標的租戶沒有副本、剛關的仍有。
+產生器讀不到、寫不出，或 Vector Pod 沒載入新設定時看這裡。這些情形**都不會**把列寫進錯的分區：最後一份好的設定照舊生效，代價是剛開旗標的租戶沒有副本、剛關的仍有。
 
-**觀測管線**：產生器在 `logProjection.generator.metricsPort`（預設 9599）serve `da_log_projection_*`，經獨立 headless Service `<vector>-log-projection-metrics` 由 Prometheus `platform-components`（role: endpointslice、每個 pod 一個 target、依 `dynamic-alerting.io/scrape: platform` 探索、不限 namespace）抓取；Operator 安裝用 ServiceMonitor 的 `proj-metrics` endpoint。產生器只有一個副本，告警仍以 `without (instance, pod, tenant)` 收斂，換 Pod 後 series 不分家，也證明不帶 `tenant`（平台告警的 tenant 契約，#4447）。Vector 端的 `vector_projection_config_info` 走 Vector 自己的 metrics Service（`metrics.enabled`，啟用投影時必開）。
+產生器在 `logProjection.generator.metricsPort`（預設 9599）輸出：
 
 | metric | 意思 |
 |---|---|
 | `da_log_projection_last_success_timestamp_seconds` | 上一次結果生效的時間（0：還沒有） |
 | `da_log_projection_projected_tenants` | 生效中的投影租戶數 |
 | `da_log_projection_unprojected_tenants{reason}` | 旗標要求投影卻沒投影的租戶：`flag_unread`（旗標寫法不認得）、`no_account`（帳本還沒號碼）、`tenant_id_invalid` |
-| `da_log_projection_read_failures_total{source}` | 讀不到或不能用的輸入：`state`、`confd`、`output`（輸出 ConfigMap 讀不到，或其中的 `accounts.json` 損壞、或有 `vector.yaml` 卻沒有 `accounts.json`） |
-| `da_log_projection_refused_total{reason}` | 拒收的結果：`account_changed`、`render`、`too_large`（結果超過輸出 ConfigMap 的上限，沒有送出） |
-| `da_log_projection_output_bytes`、`da_log_projection_output_limit_bytes` | 最近一次結果放進輸出 ConfigMap 後的大小（以 API server 的算法計：`data` 與 `binaryData` 所有值的總和，不含 key）與上限（1 MiB；還沒量過時兩者為 0） |
-| `da_log_projection_writes_total` | 輸出 ConfigMap 被改寫的次數 |
-| `da_log_projection_write_failures_total` | 輸出 ConfigMap 寫入失敗（API 錯誤，或 compare-and-swap 衝突：讀取後有別人改過） |
-| `da_log_projection_empty_fallback` | 1：生效中的是不含租戶的設定（輸出原本沒有設定、又沒有可用輸入時寫的），且輸入仍不可用；產生器重啟後依內容判定，不會歸零 |
-| `da_log_projection_config_info{config_hash}` | 輸出 ConfigMap 裡那份設定的雜湊；每個 Vector Pod 的 `vector_projection_config_info` 應該相同 |
+| `da_log_projection_read_failures_total{source}` | 讀不到或不能用的輸入：`state`、`confd`、`output` |
+| `da_log_projection_refused_total{reason}` | 拒收的結果：`account_changed`、`render`、`too_large` |
+| `da_log_projection_output_bytes`、`da_log_projection_output_limit_bytes` | 輸出 ConfigMap 的大小與上限（1 MiB；還沒量過時兩者為 0） |
+| `da_log_projection_writes_total`、`da_log_projection_write_failures_total` | 輸出 ConfigMap 改寫次數、寫入失敗次數（API 錯誤，或讀取後有別人改過） |
+| `da_log_projection_empty_fallback` | 1：生效中的是不含租戶的設定，且輸入仍不可用 |
+| `da_log_projection_config_info{config_hash}` | 產生器寫出的設定雜湊；每個 Vector Pod 的 `vector_projection_config_info` 應該相同 |
 
-對應以下 alert（`rule-packs/rule-pack-platform.yaml` `federation-audit` group，部署副本 `configmap-rules-platform.yaml`；promtool 契約 `tests/rulepacks/platform-log-projection_test.yaml`）：
+以下指令的 `<vector>` 是 release 名、`<ns>` 是它的 namespace（預設都是 `vector`）。
 
 #### 8.9.1 `LogProjectionInputUnreadable`（warning）
 
-某個 `source` 的讀取失敗持續 15 分鐘（10 分鐘窗口內有失敗、`for: 15m`；單次 API 抖動不會響）。
+告警的 `source` 指出哪個輸入連續 15 分鐘讀不到。
 
 ```bash
 kubectl logs deploy/<vector>-log-projection -n <ns>     # 失敗原因原文照錄
-# state：tenant-api-state 存在嗎？namespace／名稱與 logProjection.state 一致嗎？
+
+# source=state：tenant-api-state 存在嗎？namespace／名稱與 logProjection.state 一致嗎？
 kubectl get configmap tenant-api-state -n <tenant-api-ns>
-# RBAC：Role 與 RoleBinding 在對的 namespace、綁到產生器的 service account
 kubectl auth can-i get configmap/tenant-api-state -n <tenant-api-ns> \
   --as=system:serviceaccount:<vector-ns>:<vector>-log-projection
-# confd：索引在嗎？它列的每個 ConfigMap 都在嗎？（exporter 的 logProjectionReader 要開）
+
+# source=confd：索引在嗎？它列的每個 ConfigMap 都在嗎？（exporter 的 logProjectionReader 要開）
 kubectl get configmap threshold-config-index -n <exporter-ns> -o jsonpath='{.data.configmaps\.json}'
 kubectl auth can-i get configmap/threshold-config-index -n <exporter-ns> \
   --as=system:serviceaccount:<vector-ns>:<vector>-log-projection
 #   conf.d 有檔解析不了時，exporter 的 ConfigParseFailure 也會響
-# output：輸出 ConfigMap <vector>-projection 由 chart 建立，不存在代表名稱或 namespace 錯；
-#   存在但 accounts.json 損壞或不見時，先查誰改過它（kubectl get configmap <vector>-projection -n <ns> -o yaml）
+
+# source=output：輸出 ConfigMap 由 chart 建立，不存在代表名稱或 namespace 錯；
+#   存在但 accounts.json 損壞或不見時，先查誰改過它
+kubectl get configmap <vector>-projection -n <ns> -o yaml
 ```
 
-**`accounts.json` 不見了（有 `vector.yaml` 卻沒有它）**：產生器拒寫，因為它是 AccountID 保護的記憶，空白的紀錄會讓下一份帳本（包括還原的舊備份）被無條件信任。chart 以 `helm.sh/resource-policy: keep` 保住這個 ConfigMap，所以 uninstall 或關掉再開都不會遺失；`helm upgrade --force`、`kubectl replace` 或手動刪 key 會。復原：確認帳本正確後，從生效中的設定重建紀錄，產生器下一輪就恢復。
+`source=state` 且 log 說帳本 schema 較新，或可見度紀錄有不認得的 key：把 `logProjection.generator.image.tag` 升到認得新格式的 tenant-api 版本。
+
+**`accounts.json` 不見了（有 `vector.yaml` 卻沒有它）**：產生器拒寫，因為這份紀錄就是「號碼不會換人」的保護；空白的紀錄會讓下一份帳本（包括還原的舊備份）被無條件信任。`helm upgrade --force`、`kubectl replace` 或手動刪 key 會造成這種情形；uninstall 不會。**先確認帳本正確**，再從生效中的設定重建，產生器下一輪就恢復：
 
 ```bash
 # vector.yaml 的 account_map 就是已寫過的 租戶 → AccountID
@@ -900,19 +764,17 @@ kubectl patch configmap <vector>-projection -n <ns> --type merge \
   -p '{"data":{"accounts.json":"{\"t1\":1000,\"t2\":1001}\n"}}'
 ```
 
-帳本 schema 比產生器釘的 tenant-api 新、或可見度紀錄有它不認得的 key，也在這裡（`source="state"`）：把 `logProjection.generator.image.tag` 升到認得新格式的 tenant-api 版本。
-
 #### 8.9.2 `LogProjectionResultRefused`（critical）
 
-- `account_changed`：帳本讀到的號碼與 `accounts.json` 記錄的矛盾（某租戶換了號，或某號換了租戶）。帳本從不這樣做，所以**先查這份帳本為什麼不是產生器寫過的那份**：還原了舊備份？手動改過？`logProjection.state` 指到別的 ConfigMap？產生器 log 會列出租戶與新舊號碼。⛔ 不要用改 `accounts.json` 繞過：那份紀錄就是這道保護；確認帳本正確後才動它。
-- `render`：chart 的樣板填不進去，是 chart 的 bug（`vector test` 與 render 測試應先抓到）。
-- `too_large`：結果超過輸出 ConfigMap 的上限，產生器沒有送出。見 §8.9.3 的容量上限。
+| `reason` | 意思與處置 |
+|---|---|
+| `account_changed` | 帳本的號碼與 `accounts.json` 的紀錄矛盾。帳本從不這樣變，所以**先查這份帳本為什麼不是原來那份**：還原了舊備份？手動改過？`logProjection.state` 指到別的 ConfigMap？產生器 log 會列出租戶與新舊號碼。⛔ 不要用改 `accounts.json` 繞過，那會把一個租戶的列送進另一個租戶的分區；確認帳本正確後才動它 |
+| `render` | chart 的樣板填不進去，是 chart 的 bug，回退 chart |
+| `too_large` | 結果超過 1 MiB，見 §8.9.3 |
 
 #### 8.9.3 `LogProjectionWriteFailing`、`LogProjectionOutputNearLimit`（warning）
 
-產生器寫輸出 ConfigMap 失敗持續 15 分鐘，上一份設定照舊生效。衝突代表有別的寫入者（第二個產生器、手動編輯）；API 錯誤的原因在產生器 log。
-
-⚠️ **容量上限**：ConfigMap 的 data 上限是 1 MiB。量測（chart 預設樣板）：基本約 50 KB，每多一個投影租戶，`vector.yaml` 只多對照表一項：租戶 ID 8 個字元約 32 B、63 個字元約 142 B。同一個 ConfigMap 的 `accounts.json` 記著每個**曾經**投影過的租戶的 AccountID，下架後也不刪，每個再約 16 B／71 B（四位數 AccountID）。最長的 ID、沒有下架過的租戶時約 **4,600 個投影租戶**就會超過；每個已下架的租戶仍佔約 71 B（有可見度選擇的租戶另加所選欄位名稱）。產生器在寫入前以 API server 的算法量大小（`da_log_projection_output_bytes`）：超過上限的 85% 持續 30 分鐘發 `LogProjectionOutputNearLimit`（warning）；超過上限則拒收、不送出（`LogProjectionResultRefused`，`reason=too_large`）：新開旗標的租戶不再得到副本、剛關的仍保留。收到 warning 就要處理：先查是否有異常輸入（例如極長的可見度選擇），再考慮減少投影租戶。
+**`LogProjectionWriteFailing`**：寫輸出 ConfigMap 連續 15 分鐘失敗。衝突代表有別的寫入者（第二個產生器、手動編輯）；API 錯誤的原因在產生器 log。
 
 ```bash
 kubectl logs deploy/<vector>-log-projection -n <ns>
@@ -920,23 +782,28 @@ kubectl auth can-i update configmap/<vector>-projection -n <ns> \
   --as=system:serviceaccount:<ns>:<vector>-log-projection
 ```
 
+**`LogProjectionOutputNearLimit`**：輸出超過 ConfigMap 上限（1 MiB）的 85%。超過上限後每次結果都會被拒收，新開旗標的租戶拿不到副本、剛關的仍保留，所以收到 warning 就要處理：
+
+1. 先查有沒有異常輸入，例如極長的可見度選擇。
+2. 再減少投影中的租戶。已下架的租戶仍在 `accounts.json` 佔一點空間，不會歸還。
+
+估算：基本約 50 KB；每個投影租戶約 32 B（ID 8 個字元）到 142 B（63 個字元），`accounts.json` 再加約 16 B 到 71 B。全用最長的 ID 時，上限約 4,600 個租戶。
+
 #### 8.9.4 `LogProjectionConfigNotLoaded`（warning）
 
-某個 Vector Pod 連續 10 分鐘沒有回報產生器那份設定的雜湊：它還在跑舊設定（Vector 拒絕載入不了的設定、繼續跑舊的，且不記失敗 metric）。10 分鐘涵蓋 kubelet 同步 ConfigMap 與 Vector 的 poll。產生器沒有回報雜湊時不評估（那是 §8.9.6 與 §8.9.8 的事）。
+某個 Vector Pod 連續 10 分鐘還在跑舊設定。Vector 會拒絕無效的設定、繼續跑舊的；這種設定是 chart 或產生器的 bug。
 
 ```bash
 kubectl logs <vector-pod> -n <ns> -c vector | grep -i "reload"   # 找 reload aborted 與原因
 ```
 
-Vector 拒絕的設定是 chart 或產生器的 bug。
-
 #### 8.9.5 `LogProjectionEmptyFallback`（critical）
 
-輸出 ConfigMap 還沒有設定、又沒有可用輸入，產生器寫了不含任何租戶的設定（只有平台 `0:0` 副本）。通常與 §8.9.1 同時出現（新安裝 RBAC、namespace 或 ConfigMap 設錯；tenant-api 的 state ConfigMap 還沒建）。第一次讀到可用輸入就自己恢復，**不必重啟**。
+輸出 ConfigMap 還沒有設定、又沒有可用輸入，產生器寫了不含任何租戶的設定，所有列只進 `0:0`。通常是新安裝的 RBAC、namespace 或 ConfigMap 設錯，或 tenant-api 的 state ConfigMap 還沒建。照 §8.9.1 查輸入；第一次讀到可用輸入就自己恢復，**不必重啟**。
 
 #### 8.9.6 `LogProjectionGeneratorStuck`（critical）
 
-kube-state-metrics 看到產生器 Deployment 的 `log-projection` 容器（`kube_pod_container_status_waiting_reason{container="log-projection"}`）卡在 `CrashLoopBackOff`／`ImagePullBackOff`／`ErrImagePull`／`InvalidImageName`／`CreateContainerConfigError`。Vector Pod 照舊跑最後一份設定、照常送 log，但租戶分區不再跟著帳本與 conf.d 變動。
+產生器容器卡在 CrashLoopBackOff、拉不到映像或容器設定錯誤。Vector 照常送日誌，但租戶分區不再跟著帳本與 conf.d 變動。
 
 ```bash
 kubectl describe pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection | grep -A3 "State:\|Reason:"
@@ -944,36 +811,28 @@ kubectl describe pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection |
 # CrashLoopBackOff：kubectl logs deploy/<vector>-log-projection -n <ns> --previous
 ```
 
-⚠️ 全新安裝時產生器起不來，還會讓 Vector Pod 一直退出重啟（輸出 ConfigMap 沒有 `vector.yaml`）。chart 自己的預設 tag 由 `check_git_only_first_party_pins.py` 擋在已發布的 `tenant-api/v*`（[#4483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4483)）；operator 自己設的 tag 沒有人替你查。
+⚠️ 全新安裝時產生器起不來，Vector Pod 也會一直退出重啟，因為還沒有設定可讀。
 
 #### 8.9.7 `VectorNotStarting`（critical）
 
-kube-state-metrics 看到 Vector DaemonSet 的 `vector` 容器卡在 `CrashLoopBackOff` 等等待原因。跑著的 Pod 遇到載入不了的新設定會保留舊的（§8.9.4 負責）；但**剛啟動或重啟**的 Pod（新節點、OOM、rollout）讀到載入不了的設定、或輸出 ConfigMap 還沒有 `vector.yaml`，就會退出重啟，而且不會回報任何雜湊，§8.9.4 看不到它。這條告警與是否開投影無關：Vector 起不來，那個節點的 log 就沒有收。
+某個 Vector pod 起不來，**那個節點的日誌完全沒有收**，不論有沒有開投影。跑著的 Pod 遇到無效設定會保留舊的（§8.9.4），但剛啟動或重啟的 Pod（新節點、OOM、rollout）沒有舊的可用，就會一直退出。
 
 ```bash
 kubectl logs <vector-pod> -n <ns> -c vector --previous   # 找 Configuration error 與原因
 ```
 
+常見原因：設定錯誤（剛改過 values 就先回退）、`${VAR}` 引用的變數沒提供（§7.2）、VRL 編譯錯誤（§4.4）、輸出 ConfigMap 還沒有 `vector.yaml`（看 §8.9.6）。
+
 #### 8.9.8 `LogProjectionGeneratorAbsent`（critical）
 
-產生器 Deployment 存在（kube-state-metrics 的 `kube_deployment_spec_replicas{deployment="vector-log-projection"} > 0`），但連續 15 分鐘**沒有可用副本**，或**它的 metrics 沒被抓到**（`up{job="vector-log-projection-metrics"}` 不是 1）。§8.9.1–8.9.5 讀的都是產生器自己的 series，這兩種情況下它們全部失明；§8.9.6 只看得到已有容器的等待原因，Pending 的 Pod 沒有容器狀態。`logProjection` 沒開時沒有這個 Deployment，不會誤報。
-
-⚠️ 「沒被抓到」只依 `namespace` 判：平台 job 的 `up` 在與 kube-state-metrics 匯合處不一定帶 `da_cluster`（ADR-401），所以多叢集時，只要任一叢集同名 namespace 的產生器有被抓到，其他叢集這一項就不響；「沒有可用副本」兩邊都是 kube-state-metrics，仍逐叢集判。
+產生器 Deployment 存在，但連續 15 分鐘沒有可用副本，或指標沒被抓到。這兩種情況下其他 `LogProjection*` 告警都看不見它。
 
 ```bash
 kubectl get deploy,pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection
 kubectl describe pod -n <ns> -l app.kubernetes.io/name=<vector>-log-projection | grep -A5 "Events:"
-# Pending：nodeSelector／taint／quota；Running 但沒被抓：Service <vector>-log-projection-metrics、
-# ServiceMonitor（Operator 模式）、NetworkPolicy 是否放行 Prometheus 到 9599
+# Pending：nodeSelector／taint／quota
+# Running 但沒被抓：Service <vector>-log-projection-metrics、ServiceMonitor（Operator 模式）、
+#   NetworkPolicy 是否放行 Prometheus 到 9599
 ```
 
-`up` 依 `namespace` 對到產生器，raw 與 Operator 兩條 scrape 路徑都寫這個 label（scrape 閘門的 PLATFORM-NAMESPACE，[#4488](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4488)）。
-
-## Refs
-
-- 源 issue：[#539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/539)
-- 產生 audit JSON 的 Envoy access_log：`helm/federation-gateway/files/envoy.yaml`
-- ADR-404 §稽核日誌與指標
-- ADR-405 §稽核（#609 PR-4 觀測層）
-- ADR-405 §平台副本與租戶副本 投影由帳本產生（log-projection 產生器，§8.2／§8.9）：[#4212](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4212)
-- Consumer #2：[#552](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/552)
+多叢集時，「沒被抓到」這一半只看 namespace：任一叢集同名 namespace 的產生器有被抓到，其他叢集就不響。

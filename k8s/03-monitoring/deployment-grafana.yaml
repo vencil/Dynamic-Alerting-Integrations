@@ -111,7 +111,7 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 320Mi # idles at about 276Mi
             # 13.4.1 is OOM-killed at 256Mi during startup.
             limits:
               cpu: 300m

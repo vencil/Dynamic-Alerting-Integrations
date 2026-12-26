@@ -106,8 +106,7 @@ class Issue(NamedTuple):
 
 
 def _doc_files(docs_dir: Path) -> List[Path]:
-    return [f for f in sorted(docs_dir.rglob("*.md"))
-            if "/internal/archive/" not in f.as_posix()]
+    return sorted(docs_dir.rglob("*.md"))
 
 
 def check_datools_subcommands(doc_files: List[Path],

@@ -38,7 +38,7 @@ dc-go-test: ## 在 Dev Container 內跑 Go tests（預設全 CI module；MOD= / 
 	@# 本機需要時 ARGS="-race"。
 	@# ⚠️ Trap #62：dx-run 恆定作用於主 worktree 掛載——在 claude worktree
 	@# 編輯後直接跑會測到主 worktree 的舊 code（假綠）；同步工作流見
-	@# testing-playbook.md §7（Dev Container mount scope）。
+	@# testing-playbook.md §Dev Container 與 worktree。
 	@bash scripts/ops/dx-run.sh bash scripts/ops/dc_go_test.sh $(if $(MOD),--mod $(MOD)) $(if $(PKG),--pkg $(PKG)) $(if $(ARGS),-- $(ARGS))
 
 .PHONY: test-am-inhibit

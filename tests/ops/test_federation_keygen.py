@@ -170,14 +170,16 @@ def test_main_refuses_tty_stdout(monkeypatch):
 def test_main_bootstrap_emits_secret_and_jwks(tmp_path, monkeypatch, capsys):
     jwks_out = tmp_path / "federation-jwks.json"
     monkeypatch.setattr(sys, "argv", [
-        "fed-key", "--jwks-out", str(jwks_out), "--namespace", "monitoring",
+        "fed-key", "--jwks-out", str(jwks_out),
     ])
     rc = fk.main()
     assert rc == 0
     # Private key -> stdout as a Secret manifest.
     out = capsys.readouterr().out
     assert "kind: Secret" in out
-    assert "namespace: monitoring" in out
+    # Default = the namespace of a standard tenant-api install: a pod mounts
+    # only its own namespace's Secrets.
+    assert "  namespace: tenant-api\n" in out
     # Public key -> JWKS file with exactly one key.
     doc = json.loads(jwks_out.read_text(encoding="utf-8"))
     assert len(doc["keys"]) == 1

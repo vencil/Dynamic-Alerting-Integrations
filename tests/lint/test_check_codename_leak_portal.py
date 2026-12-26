@@ -740,7 +740,7 @@ def test_a_namespace_read_by_name_is_fine(tmp_path, monkeypatch, capsys, call, i
     "export const g = (api: number) => String(api);\n",       # a local by the same name
 ])
 def test_a_wrapped_or_shadowed_namespace_fails_closed(tmp_path, monkeypatch, capsys, body):
-    """Round 4 N-b (documented in lint-policy): the use walk matches by name
+    """Round 4 N-b: the use walk matches by name
     and reads only `ns.name` / `ns['literal']` right on the binding, so a TS
     `ns!` / `ns as X`, a parenthesised `(ns).x` and a local that shadows the
     namespace are exit 2, not read through."""

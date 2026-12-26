@@ -1,5 +1,5 @@
 /**
- * Diagnostic matchers for Playwright assertions (S#98 / LL §11 Tier 1 v2).
+ * Diagnostic matchers for Playwright assertions.
  *
  * Background — why this exists
  * ----------------------------
@@ -54,10 +54,7 @@
  *
  * References
  * ----------
- * - testing-playbook.md §v2.8.0 LL §11 (read-time SOT + 3-tier
- *   feasibility, Tier 1 v2 = this matcher)
- * - testing-playbook.md §v2.8.0 LL §12 (closed-vs-open enumeration
- *   discipline check; S#97 PR #187 lessons)
+ * - docs/internal/testing-playbook.md §Playwright E2E 測試 (when to use it)
  * - PR #185 fix commit `3beb127` (motivating cold-start incident)
  * - PR #187 closed-unmerged (the wrong-shape lint)
  */
@@ -184,7 +181,7 @@ expect.extend({
     }
     lines.push('');
     lines.push(
-      'See testing-playbook.md §v2.8.0 LL §11 for cold-start state contract.'
+      'See docs/internal/testing-playbook.md §Playwright E2E 測試 (establish the state before asserting it).'
     );
 
     return {

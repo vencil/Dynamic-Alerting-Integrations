@@ -12,14 +12,24 @@ name: Renovate
 # WHY self-hosted (not the Mend-hosted Renovate App): this repo self-hosts / pins
 # its whole supply chain; a self-hosted run avoids granting an external SaaS app
 # write access to the repo, and is the prerequisite for the future tool-SHA
-# postUpgradeTasks (#902 L3 Category B — see docs/internal/dx-tooling-backlog.md).
+# postUpgradeTasks (see docs/internal/dx-tooling-backlog.md).
 #
 # ⛔ REQUIRES the GitHub App credentials (#5019): the RENOVATE_APP_CLIENT_ID Actions
 #    variable and the RENOVATE_APP_PRIVATE_KEY secret, of an App installed on this
 #    repository only. An App token (NOT the default GITHUB_TOKEN) is required so
 #    Renovate's PRs trigger the other workflows' CI — the drift-guard safety net that
-#    catches a deploy-ref/scan-matrix desync. Set-up steps:
-#    docs/internal/dx-tooling-backlog.md.
+#    catches a deploy-ref/scan-matrix desync.
+#
+#    Set-up, once, by the owner:
+#      1. Create a GitHub App: webhook off, installable only on your own account.
+#         Grant it the repository permissions listed as `permission-*` inputs below.
+#      2. Install it on this repository only.
+#      3. Settings → Secrets and variables → Actions: add the variable
+#         RENOVATE_APP_CLIENT_ID and the secret RENOVATE_APP_PRIVATE_KEY.
+#      4. Actions → Renovate → Run workflow with "Dry run" on, and read the log. If
+#         Docker Hub lookups hit its rate limit, add `hostRules` (`matchHost:
+#         docker.io` + token) to renovate.json.
+#      5. Run it once for real; the weekly schedule takes over.
 #
 #    The permissions the App needs are the `permission-*` inputs below, and only there.
 #    Minting fails when the App was not granted one of them, so missing one of
@@ -27,7 +37,7 @@ name: Renovate
 #    the Dependency Dashboard stale for weeks).
 #
 # ⚠️ Renovate only finds issues and PRs its own account opened: under another App it
-#    opens a new Dependency Dashboard and leaves the old one behind.
+#    opens a new Dependency Dashboard and leaves the old one behind. Close the old one.
 
 on:
   schedule:
@@ -70,7 +80,7 @@ jobs:
       - name: Require the Renovate App credentials
         if: ${{ env.RENOVATE_APP_SET != 'true' }}
         run: |
-          echo "::error::The RENOVATE_APP_CLIENT_ID variable or the RENOVATE_APP_PRIVATE_KEY secret is missing (Settings → Secrets and variables → Actions). See docs/internal/dx-tooling-backlog.md (dependabot / renovate)."
+          echo "::error::The RENOVATE_APP_CLIENT_ID variable or the RENOVATE_APP_PRIVATE_KEY secret is missing (Settings → Secrets and variables → Actions). See the set-up steps at the top of .github/workflows/renovate.yaml."
           exit 1
 
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
