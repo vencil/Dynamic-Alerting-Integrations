@@ -397,11 +397,19 @@ da-tools federation-check edge --prometheus http://edge-prometheus:9090
 # Central: edge metrics arrive, recording rules produce output, alert rules are loaded
 da-tools federation-check central --prometheus http://central-prometheus:9090
 
-# End to end: data from every edge reaches the centre
+# End to end: checks each edge, then central
 da-tools federation-check e2e \
   --prometheus http://central-prometheus:9090 \
   --edge-urls http://edge-asia:9090,http://edge-europe:9090
 ```
+
+`e2e` does not confirm edge by edge that data reaches central: its central checks pass as soon as one edge delivers. So also run this query on the central Prometheus:
+
+```promql
+count by(da_cluster) ({tenant!="", da_cluster!=""})
+```
+
+The `da_cluster` of every edge must appear. If one is missing, data from that edge is not reaching central.
 
 Then check the config, and look at the result for one tenant:
 

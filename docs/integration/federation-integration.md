@@ -399,11 +399,19 @@ da-tools federation-check edge --prometheus http://edge-prometheus:9090
 # 中央：收到邊緣指標、recording rule 有產出、告警規則已載入
 da-tools federation-check central --prometheus http://central-prometheus:9090
 
-# 端對端：每個邊緣的資料都到得了中央
+# 端對端：逐台檢查邊緣，再檢查中央
 da-tools federation-check e2e \
   --prometheus http://central-prometheus:9090 \
   --edge-urls http://edge-asia:9090,http://edge-europe:9090
 ```
+
+`e2e` 不會逐台確認資料有沒有到中央：只要一台有送到，中央那幾項就會通過。所以還要在中央 Prometheus 查：
+
+```promql
+count by(da_cluster) ({tenant!="", da_cluster!=""})
+```
+
+每個邊緣的 `da_cluster` 都要出現。少了哪個，就是那台的資料沒到中央。
 
 再檢查設定，並挑一個租戶看結果：
 
