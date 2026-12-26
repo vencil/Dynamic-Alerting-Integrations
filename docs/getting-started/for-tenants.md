@@ -25,7 +25,7 @@ lang: zh
 
 **1. 你的監控已經啟用了。** 平台預載的 Rule Pack 涵蓋 MariaDB、PostgreSQL、Redis、MongoDB、Elasticsearch、Kafka 等。只要你的 exporter 在跑，alert rules 就已經生效。
 
-**2. 你只需要管理一個 YAML 檔案（或用 Web UI）。** 你自己的自訂都在 `conf.d/<tenant>.yaml`，包括閾值調整、通知路由、維護窗口。如果 Platform Team 部署了 da-portal，可以用 [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager) 在瀏覽器裡直接改閾值、自訂告警和維護／靜默模式；路由仍然改 YAML。
+**2. 你只需要管理一個 YAML 檔案（或用 Web UI）。** 你自己的自訂都在 `conf.d/<tenant>.yaml`，包括閾值調整、通知路由、維護窗口。如果 Platform Team 部署了 da-portal，可以用 [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager) 在瀏覽器裡直接改閾值、通知路由、自訂告警和維護／靜默模式。
 
 **3. 有預設值的 key，你不一定需要改。** 除非你的業務場景需要更嚴格或更寬鬆的閾值，否則 `_defaults.yaml` 的預設已足夠；但有一批 key 平台刻意不給預設，不填就不告警，見下方 ⚠️。
 
@@ -129,6 +129,10 @@ tenants:
 - 要設好 `_routing`（見下一節）才會通知到你。
 
 ### 設定 Alert 通知路由
+
+**用 Tenant Manager**：在租戶卡片按「通知」。每一項會顯示現在沿用平台的什麼值，要改的才按「自訂」。已存的憑證只顯示「已設定」；新的憑證填 Secret 的 key；只有 webhook 網址可以直接填。儲存只是寫進設定檔，要等 Alertmanager 的設定重新產生並載入後才生效；平台若用 PR 模式，要先合併 PR。
+
+**直接改 YAML**：
 
 ```yaml
 tenants:
