@@ -58,7 +58,7 @@ lang: zh
 <!-- BEGIN GENERATED: iac-l1-warn-baseline -->
 | # | Dockerfile | Code | 筆數 | 說明 | Rationale | 退場 / 修補 |
 |---:|---|---|---:|---|---|---|
-| 1 | `components/da-tools/app/Dockerfile` | DL3018 | 1 | runtime `apk add --no-cache git` 未 pin | apk 不 pin 版本是平台政策（見本節上方「DL3018 政策」）。issue 1444：`da-tools init` 產出的 GitLab pipeline 在這個映像**裡面**跑 blast-radius job，要用 git 讀 MR 的 base commit；映像以 nonroot 執行，job 裡沒辦法 `apk add`，只能裝進映像。 | 政策性 deferred；除非改採 pinned-base 策略，否則保留 |
+| 1 | `components/da-tools/app/Dockerfile` | DL3018 | 1 | runtime `apk add --no-cache git openssl` 未 pin | apk 不 pin 版本是平台政策（見本節上方「DL3018 政策」）。openssl：`da-tools fed-key` 用它產生聯邦簽章金鑰。git：issue 1444，`da-tools init` 產出的 GitLab pipeline 在這個映像**裡面**跑 blast-radius job，要用 git 讀 MR 的 base commit；映像以 nonroot 執行，job 裡沒辦法 `apk add`，只能裝進映像。 | 政策性 deferred；除非改採 pinned-base 策略，否則保留 |
 | 2 | `components/tenant-api/Dockerfile` | DL3018 | 1 | `apk add --no-cache git ca-certificates tzdata` 未 pin | apk 不 pin 版本是平台政策（見本節上方「DL3018 政策」）。git：tenant-api 的 gitops writer 要 shell out 到 git（同 Layer 2 `EXEMPTIONS` 的 tenant-api 列）。 | 政策性 deferred；除非改採 pinned-base 策略，否則保留 |
 | 3 | `helm/federation-gateway/audit-sidecar/Dockerfile` | DL3018 | 1 | runtime `apk add --no-cache logrotate` 未 pin | apk 不 pin 版本是平台政策（見本節上方「DL3018 政策」）。 | 政策性 deferred；除非改採 pinned-base 策略，否則保留 |
 | 4 | `try-local/generator/Dockerfile` | DL3018 | 1 | runtime `apk add --no-cache git` 未 pin（try-local demo stack 專用映像，#2903） | apk 不 pin 版本是平台政策（見本節上方「DL3018 政策」）。該行上方的註解即援引此政策。generator-service 用 git 讀 `--repo` 與請求的 base commit（`scripts/tools/ops/generator_service.py` 的 `--git` 旗標，#4035）；映像以 nonroot（uid 10001）執行，不能在執行期 `apk add`。nightly image scan 有掃這個映像。 | 政策性 deferred；除非改採 pinned-base 策略，否則保留 |

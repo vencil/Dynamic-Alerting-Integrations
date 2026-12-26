@@ -207,7 +207,7 @@ _FAKE_DOCKER = textwrap.dedent('''\
         modes[target] = sorted({stat.S_IMODE(os.stat(os.path.join(host, f)).st_mode)
                                 for f in os.listdir(host)})
     rec["modes"] = modes
-    with open(os.environ["FAKE_LOG"], "a") as fh:
+    with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as fh:
         fh.write(json.dumps(rec) + "\\n")
     env = os.environ.get
     if rec["entrypoint"] == "id":
@@ -220,6 +220,10 @@ _FAKE_DOCKER = textwrap.dedent('''\
         if cmd != env("FAKE_HELP_EMPTY"):
             print("usage: " + cmd)
         sys.exit(0)
+    if args[:1] == ["fed-key"]:
+        print(env("FAKE_KEY_OUT", "apiVersion: v1\\nkind: Secret"))
+        print(env("FAKE_KEY_ERR", ""), file=sys.stderr)
+        sys.exit(int(env("FAKE_KEY_RC", "0")))
     if args[:1] != ["config-diff"]:
         sys.exit(f"fake docker: unexpected call {args}")
     unreadable = lambda t: any(not (m & 0o004) for m in modes.get(t, []))
@@ -291,6 +295,9 @@ def test_a_healthy_image_passes_and_every_check_was_actually_run(tmp_path):
     assert seen == [([0o644], [0o644], "md"), ([0o644], [0o644], "json"),
                     ([0o600], [0o644], "json"), ([0o644], [0o600], "json")], seen
     assert all(m.endswith(":ro") for c in diffs for m in c["mounts"]), diffs
+    keyed = [c for c in calls
+             if c["args"][:1] == ["fed-key"] and "--help" not in c["args"]]
+    assert len(keyed) == 1, keyed
 
 
 @needs_posix_bash
@@ -317,12 +324,17 @@ def test_a_healthy_image_passes_and_every_check_was_actually_run(tmp_path):
     ({"FAKE_PR_RC": "1"}, "PR side unreadable to uid 10001 exited 1, expected 2"),
     ({"FAKE_PR_RC": "0"}, "PR side unreadable to uid 10001 exited 0, expected 2"),
     ({"FAKE_PR_JSON": _doc()}, "expected every one 'not_computed'"),
+    # the image has no openssl: --help is fine, generating a key is not
+    ({"FAKE_KEY_RC": "2", "FAKE_KEY_ERR": "error: `openssl` not found on PATH"},
+     "fed-key exited 2: error: `openssl` not found"),
+    ({"FAKE_KEY_OUT": "usage: fed-key"}, "stdout is not a Secret manifest"),
 ], ids=["subcommand-help-fails", "top-help-fails", "help-prints-nothing",
         "ok-says-no-change", "ok-empty-markdown", "ok-misses-change", "ok-not-json",
         "ok-unknown-schema",
         "base-says-no-change", "base-empty-report", "base-reports-a-change",
         "base-view-computed", "base-row-missing",
-        "pr-reads-as-change", "pr-reads-as-no-change", "pr-view-not-compared"])
+        "pr-reads-as-change", "pr-reads-as-no-change", "pr-view-not-compared",
+        "key-no-openssl", "key-not-a-secret"])
 def test_each_failure_the_script_claims_to_catch_fails_it(tmp_path, fake, needle):
     proc, _ = _run(tmp_path, **fake)
     assert proc.returncode == 1, (proc.returncode, proc.stderr)

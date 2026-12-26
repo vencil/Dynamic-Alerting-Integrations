@@ -51,8 +51,9 @@ _APK_EXIT = "政策性 deferred；除非改採 pinned-base 策略，否則保留
 # not known yet says so ("待 owner 補：…") rather than inventing one.
 REGISTER: dict[Key, Entry] = {
     ("components/da-tools/app/Dockerfile", "DL3018"): Entry(
-        summary="runtime `apk add --no-cache git` 未 pin",
-        rationale=_APK + "issue 1444：`da-tools init` 產出的 GitLab pipeline 在這個映像"
+        summary="runtime `apk add --no-cache git openssl` 未 pin",
+        rationale=_APK + "openssl：`da-tools fed-key` 用它產生聯邦簽章金鑰。"
+                  "git：issue 1444，`da-tools init` 產出的 GitLab pipeline 在這個映像"
                   "**裡面**跑 blast-radius job，要用 git 讀 MR 的 base commit；映像以 nonroot"
                   " 執行，job 裡沒辦法 `apk add`，只能裝進映像。",
         exit=_APK_EXIT),
