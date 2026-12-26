@@ -9,7 +9,7 @@
       "is a bool. Rows `! <quoted or block>` carry the non-specific tag,",
       "which PyYAML resolves as if plain (#2730 §6)."
   ],
-  "pyyaml": "6.0.3",
+  "pyyaml": "6.0.5",
   "rows": [
     {"source": "true", "type": "bool", "bool": true},
     {"source": "True", "type": "bool", "bool": true},
