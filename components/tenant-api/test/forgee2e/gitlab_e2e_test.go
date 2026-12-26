@@ -64,6 +64,28 @@ func TestForgeE2E_GitLab_FullLoop(t *testing.T) {
 	}
 }
 
+// TestForgeE2E_GitLab_MRRightAfterPush opens MRs the way tenant-api does in
+// production: `git push` a branch, then ask for its MR at once. The other tests
+// create branches through the Files API, where GitLab refreshes its cached
+// branch list in the same request; after a push only a background job does, and
+// GitLab 19 refuses an MR whose source branch is missing from that list.
+func TestForgeE2E_GitLab_MRRightAfterPush(t *testing.T) {
+	cfg := loadGitLabCfg(t)
+	s := newGLSeeder(cfg)
+	project := freshGitLabProject(t, s, "e2e-push-"+runID())
+	cl := cfg.clientForProject(t, project)
+	push := s.gitPusher(t, project)
+
+	for i := 0; i < 5; i++ {
+		tenant := e2eTenant(fmt.Sprintf("push%d", i))
+		branch := uniqueBranch(tenant)
+		push(branch, "e2e/"+tenant+".txt")
+		if _, err := cl.CreatePR("[tenant-api][e2e] "+tenant, "pushed", branch, []string{"tenant-api", "e2e"}); err != nil {
+			t.Fatalf("CreatePR right after pushing %s: %v", branch, err)
+		}
+	}
+}
+
 // TestForgeE2E_GitLab_Pagination is the marquee #615 check against a REAL
 // server: seed >100 tenant-api-prefixed open MRs so ListOpenPRs MUST follow
 // pagination (per_page=100), and assert every one is fetched exactly once

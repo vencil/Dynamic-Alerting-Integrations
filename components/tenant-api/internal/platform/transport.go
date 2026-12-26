@@ -89,8 +89,9 @@ func NewForgeTransport(name, baseURL string, auth func(http.Header)) *ForgeTrans
 // ErrCircuitOpen without dialing the forge, so a degraded forge yields an
 // immediate 503 instead of a 30s hang per request. A non-2xx response is a
 // *APIError carrying only the status code; 4xx responses (except a flagged
-// rate limit) do not trip the breaker (see isForgeDegradation). The headers of
-// a non-2xx response are returned alongside its error.
+// rate limit) do not trip the breaker (see isForgeDegradation). The body and
+// headers of a non-2xx response are returned alongside its error, for the forge
+// client to tell refusals apart; it must not put the body in what it returns.
 func (t *ForgeTransport) Do(method, path string, body any) ([]byte, http.Header, error) {
 	return t.Breaker.Execute(func() ([]byte, http.Header, error) {
 		return jsonRoundTrip(t.HTTP, t.Name, t.BaseURL, method, path, body, t.Auth)
@@ -103,7 +104,8 @@ func (t *ForgeTransport) Do(method, path string, body any) ([]byte, http.Header,
 //   - JSON body marshaling (nil body → no body, no Content-Type).
 //   - The no-leak error contract: a non-2xx response becomes a *APIError carrying
 //     ONLY the status code; the full upstream body is logged for debugging but is
-//     never surfaced to callers, so forge error details don't leak through the API.
+//     never part of the error, so forge error details don't leak through the API. The
+//     body itself is returned next to the error, for the forge client only.
 //   - TRK-319 rate-limit detection (a 403/429 secondary rate limit is flagged so
 //     the circuit breaker treats it as forge degradation, not a permission error).
 //
@@ -154,7 +156,7 @@ func jsonRoundTrip(httpClient *http.Client, provider, baseURL, method, path stri
 			apiErr.RateLimited = true
 			apiErr.RetryAfter = retryAfter
 		}
-		return nil, resp.Header, apiErr
+		return respBody, resp.Header, apiErr
 	}
 	return respBody, resp.Header, nil
 }
