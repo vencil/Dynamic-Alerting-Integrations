@@ -686,3 +686,62 @@ func TestKeyVerdict_BothSpellingsBelowAnExpiredLineAreStillRefused(t *testing.T)
 		}
 	}
 }
+
+// Two subtree levels writing one threshold, the deeper with a value the
+// exporter refuses: the shallower line stays served, and the verdict is the
+// same whichever spelling each level uses. The refused value is the main
+// gate's to report, in either spelling.
+func TestKeyVerdict_ARefusedDeeperLevelsSpellingChangesNoVerdict(t *testing.T) {
+	t.Parallel()
+	const retired, current = "mysql_cpu", "mysql_threads_running"
+	for _, root := range []string{"80", "disable"} {
+		for _, suffix := range []string{"", "_critical"} {
+			for _, shallow := range []string{`"60"`, "disable", "null"} {
+				for _, deep := range []string{"abc", "[1, 2]", `""`} {
+					t.Run(strings.Join([]string{root, suffix, shallow, deep}, "/"), func(t *testing.T) {
+						t.Parallel()
+						judged := func(shallowKey, deepKey string) string {
+							_, _, doc := keyVerdictAt(t, map[string]string{
+								"_defaults.yaml":     "defaults:\n  " + current + ": " + root + "\n",
+								"g/_defaults.yaml":   "defaults:\n  " + shallowKey + suffix + ": " + shallow + "\n",
+								"g/h/_defaults.yaml": "defaults:\n  " + deepKey + suffix + ": " + deep + "\n",
+								"g/h/ta.yaml":        "tenants:\n  ta:\n    _metadata: {owner: x}\n",
+							}, kvOutWindow)
+							out := []string{fmt.Sprint("blocks ", doc["blocks"])}
+							for _, row := range doc["tenants"].(map[string]any)["ta"].([]any) {
+								r := row.(map[string]any)
+								if key := strings.Replace(r["key"].(string), retired, current, 1); strings.HasPrefix(key, current) {
+									out = append(out, fmt.Sprint(key, " ", r["verdict"], " ", r["reason"], " ", r["disable"], " ", r["file"]))
+								}
+							}
+							slices.Sort(out)
+							return strings.Join(out, "\n")
+						}
+						want := judged(current, current)
+						for _, keys := range [][2]string{{current, retired}, {retired, current}} {
+							if got := judged(keys[0], keys[1]); got != want {
+								t.Errorf("%s above %s:\n%s\nwant, both %s:\n%s", keys[0], keys[1], got, current, want)
+							}
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+// Only a subtree level's refused line reads the other spelling's entry: the
+// tenant's own line past its expiry, beside the one served in the same file,
+// stays not served, whatever a subtree writes below it.
+func TestKeyVerdict_ATenantsUnservedLineIsNotReadOnTheOther(t *testing.T) {
+	t.Parallel()
+	_, _, doc := keyVerdictAt(t, map[string]string{
+		"_defaults.yaml":   "defaults:\n  mysql_threads_running: 80\n",
+		"g/_defaults.yaml": "defaults:\n  mysql_cpu" + ": abc\n",
+		"g/ta.yaml": "tenants:\n  ta:\n    mysql_cpu" + ": disable\n" +
+			`    mysql_threads_running: {default: "60", expires: "2026-01-01T00:00:00Z"}` + "\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, "mysql_threads_running"); r["reason"] != "not_served" || doc["blocks"] != true {
+		t.Errorf("%v, blocks %v, want not_served and refused", r, doc["blocks"])
+	}
+}

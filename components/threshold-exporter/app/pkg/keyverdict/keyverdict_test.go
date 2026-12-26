@@ -354,3 +354,49 @@ func TestJudge_ATenantFilesStrayTopLevelKeyIsOneErrorOnTheFile(t *testing.T) {
 		t.Fatalf("new blocks %+v, want c.yaml's alone", nb)
 	}
 }
+
+// Which row the served entry of a threshold's other spelling is judged on, and
+// which of the two entries is read there.
+func TestWithOtherSpelling(t *testing.T) {
+	t.Parallel()
+	const key, other = "mysql_threads_running", "mysql_cpu"
+	defaults := map[string]config.KeySource{key: {Layer: config.KeyLayerDefaults}}
+	tenant := map[string]config.KeySource{key: {Layer: config.KeyLayerTenant}}
+	both := map[string]config.KeySource{key: defaults[key], other: defaults[key]}
+	own, lower := ServedKey{Reason: "own"}, ServedKey{Reason: "lower"}
+	root, inPlace := ServedKey{Reason: "root", RootDisable: true, Disable: "noop"}, ServedKey{Reason: "lower", InPlaceOf: true}
+	for name, tc := range map[string]struct {
+		sources    map[string]config.KeySource
+		own, other *ServedKey
+		reason     string // of the entry key's row is judged on
+		disable    string
+		moved      bool // other's entry has no row of its own
+	}{
+		"a refused subtree line":                    {defaults, nil, &lower, "lower", "", true},
+		"beside the root's disable":                 {defaults, &root, &lower, "lower", "noop", true},
+		"a subtree line with an entry":              {defaults, &own, &lower, "own", "", false},
+		"a tenant's line with none":                 {tenant, nil, &lower, "", "", false},
+		"the other spelling has a line":             {both, nil, &lower, "", "", false},
+		"served in the place of the tenant's":       {tenant, &own, &inPlace, "lower", "", true},
+		"the root's disable under the tenant's":     {tenant, &own, &root, "own", "noop", true},
+		"the root's disable, the tenant's unserved": {tenant, nil, &root, "root", "noop", true},
+	} {
+		keys := map[string]ServedKey{}
+		if tc.own != nil {
+			keys[key] = *tc.own
+		}
+		if tc.other != nil {
+			keys[other] = *tc.other
+		}
+		e, has := keys[key]
+		got, _ := withOtherSpelling(keys, tc.sources, key, e, has)
+		if got.Reason != tc.reason || got.Disable != tc.disable {
+			t.Errorf("%s: judged on %q, disable %q, want %q, %q", name, got.Reason, got.Disable, tc.reason, tc.disable)
+		}
+		if _, written := tc.sources[other]; !written {
+			if moved := judgedOnOtherRow(keys, tc.sources, other); moved != tc.moved {
+				t.Errorf("%s: the other entry judged on key's row: %v, want %v", name, moved, tc.moved)
+			}
+		}
+	}
+}

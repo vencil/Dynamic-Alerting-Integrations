@@ -504,17 +504,10 @@ func Judge(in Input) Tree {
 				continue
 			}
 			if hasSrc {
-				sk, hasSk = withOtherSpelling(sv.Keys, key, sk, hasSk)
+				sk, hasSk = withOtherSpelling(sv.Keys, ef.Sources, key, sk, hasSk)
 			}
-			// The root's `disable`, or a lower layer's line, under a threshold
-			// the tenant writes in its other spelling: that line has the row, as
-			// it does when it is in this spelling. The effective config names no
-			// line of this one (none, a null, or a layer the tenant's line
-			// displaced).
-			if !hasSrc && (sk.RootDisable || sk.InPlaceOf) {
-				if _, written := otherSpellingSource(ef.Sources, key); written {
-					continue
-				}
+			if !hasSrc && judgedOnOtherRow(sv.Keys, ef.Sources, key) {
+				continue
 			}
 			var value any
 			if hasEf {
@@ -705,22 +698,55 @@ func otherSpellingSource(sources map[string]config.KeySource, key string) (confi
 	return config.KeySource{}, false
 }
 
-// withOtherSpelling is the served entry the row of key, a line of the tenant's
-// config, is judged on: own (has: there is one), or where the threshold's
-// other spelling has an entry for no line of its own, the two read as the one
-// entry they are when both are in one spelling. An InPlaceOf entry is what is
-// served in the line's place; a RootDisable one says what the root's `disable`
-// does, and stands alone only for a line with no entry.
-func withOtherSpelling(keys map[string]ServedKey, key string, own ServedKey, has bool) (ServedKey, bool) {
+// entryJudgedOn reports whether the served entry of s, a spelling no line of
+// the tenant's config has a source for, says what the line of key, the
+// threshold's other spelling, is served as — as it does when both layers use
+// one spelling:
+//   - InPlaceOf: a lower layer's line, served past key's `expires:`;
+//   - RootDisable: what the root's `disable` does under key's line;
+//   - or the line a deeper subtree level left served by writing key with a
+//     value the exporter refuses. Only a `defaults` line, with no entry but the
+//     root's `disable`: a tenant's or profile's line with none is not served.
+func entryJudgedOn(keys map[string]ServedKey, sources map[string]config.KeySource, s, key string) bool {
+	e, ok := keys[s]
+	if _, written := sources[s]; !ok || s == key || written {
+		return false
+	}
+	if e.InPlaceOf || e.RootDisable {
+		return true
+	}
+	own, has := keys[key]
+	return sources[key].Layer == config.KeyLayerDefaults && (!has || own.RootDisable)
+}
+
+// judgedOnOtherRow reports whether the entry of key, which has no source, is
+// judged on the row of the threshold's other spelling (entryJudgedOn): that
+// line has the row, as it does when it is in this spelling.
+func judgedOnOtherRow(keys map[string]ServedKey, sources map[string]config.KeySource, key string) bool {
 	_, spellings := config.SpellingsOf(key)
 	for _, s := range spellings {
-		e, ok := keys[s]
-		if !ok || s == key || !e.InPlaceOf && !e.RootDisable {
+		if _, written := sources[s]; written && entryJudgedOn(keys, sources, key, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// withOtherSpelling is the served entry the row of key, a line of the tenant's
+// config, is judged on: own (has: there is one), or the other spelling's where
+// that one is judged on this row (entryJudgedOn). A RootDisable entry says what
+// the root's `disable` does, and stands alone only for a line with no entry;
+// any other is what is served in the line's place.
+func withOtherSpelling(keys map[string]ServedKey, sources map[string]config.KeySource, key string,
+	own ServedKey, has bool) (ServedKey, bool) {
+	_, spellings := config.SpellingsOf(key)
+	for _, s := range spellings {
+		if !entryJudgedOn(keys, sources, s, key) {
 			continue
 		}
-		a, b := own, e
-		if e.InPlaceOf || !has {
-			a, b = e, own
+		a, b := own, keys[s]
+		if b.InPlaceOf || !b.RootDisable || !has {
+			a, b = b, a
 		}
 		if a.Disable == "" {
 			a.Disable = b.Disable
