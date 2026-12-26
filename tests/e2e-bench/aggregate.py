@@ -5,16 +5,16 @@ Reads `bench-results/per-run-*.json` (output of driver.py PR-2), computes:
 
   * Fire and resolve P50/P95/P99 of e2e_ms
   * Bootstrap 95% confidence intervals (1000 resamples, percentile of
-    percentile per design §8.5)
+    percentile)
   * Stage A/B/C/D percentiles
-  * Stage C histogram (quantization noise dominates per design §5.4 —
+  * Stage C histogram (quantization noise dominates —
     percentile alone is misleading)
-  * gate_status determination per design §6.5 calibration gate model
+  * gate_status determination (calibration gate, see README.md)
 
 Output:
   * `bench-results/e2e-{ISO8601}.json` aggregate file
-  * Last line of stdout = single-line JSON summary (per A-15 convention,
-    design §7.2)
+  * Last line of stdout = single-line JSON summary (same convention as
+    scripts/bench/bench_wrapper.sh)
 
 CLI:
   python3 aggregate.py [--results-dir DIR] [--baseline-glob PATTERN]
@@ -56,7 +56,7 @@ except Exception:  # pragma: no cover — standalone fallback, never block
         return None
 
 DEFAULT_BOOTSTRAP_N = 1000
-DEFAULT_GATE_THRESHOLD_PCT = 30  # design §6.5 placeholder for v2.8.0
+DEFAULT_GATE_THRESHOLD_PCT = 30  # provisional: no customer sample yet
 STAGE_C_HISTOGRAM_BUCKETS = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7500, 10000, 15000]
 
 
@@ -116,7 +116,7 @@ def percentile(values: list[float], p: float) -> float:
 def bootstrap_ci(
     values: list[float], p: float, n_resamples: int, ci_pct: float, rng: random.Random
 ) -> tuple[float, float]:
-    """Bootstrap 95% CI for the p-th percentile (per design §8.5).
+    """Bootstrap 95% CI for the p-th percentile.
 
     Resamples with replacement n_resamples times; returns (lower, upper)
     bounds at the (100-ci_pct)/2 and (100+ci_pct)/2 percentiles of the
@@ -248,14 +248,14 @@ def aggregate_phase(runs: list[dict], phase: str, rng: random.Random, n_resample
 
 
 def _ci_too_wide(point: float, lo: float, hi: float) -> bool:
-    """Per design §8.5: CI wider than 50% of median = inconclusive."""
+    """CI wider than 50% of median = inconclusive."""
     if point <= 0:
         return True
     return (hi - lo) > 0.5 * point
 
 
 # ---------------------------------------------------------------------------
-# Calibration gate (design §6.5)
+# Calibration gate (README.md)
 # ---------------------------------------------------------------------------
 
 
@@ -265,7 +265,7 @@ def determine_gate_status(
     baseline_p95_fire: float | None,
     threshold_pct: float,
 ) -> tuple[str, str]:
-    """Return (gate_status, banner_text) per design §6.5 matrix.
+    """Return (gate_status, banner_text).
 
     Synthetic-v* fixtures always render `pending` — only customer-anon can
     flip to passed/failed based on ±threshold_pct comparison to the

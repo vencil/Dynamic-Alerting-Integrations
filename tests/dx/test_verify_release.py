@@ -19,6 +19,7 @@ PATH that records its arguments and returns the desired exit code.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -294,6 +295,38 @@ def test_sha256_match_passes_to_cosign(tmp_path, fake_cosign_dir):
     # Both hash + signature steps must have run.
     log = (fake_cosign_dir / "cosign-args.log").read_text()
     assert "verify-blob" in log
+
+
+@pytest.mark.parametrize("twin, rc", [("same", 0), ("other", 1)])
+@pytest.mark.parametrize("line", ["{}  {}\n", "{} *{}\n", "{}  {}\r\n"], ids=["text", "binary", "crlf"])
+def test_only_this_files_own_lines_count(tmp_path, fake_cosign_dir, line, twin, rc):
+    """tools/v2.9.0's SHA256SUMS lists every archive twice. The same hash twice
+    is one hash; two that differ fail; a name that only contains this one's is
+    another file."""
+    dl = _stage_local_artefact(tmp_path, fake_cosign_dir)
+    actual = hashlib.sha256((dl / "foo.tar.gz").read_bytes()).hexdigest()
+    second = actual if twin == "same" else "0" * 64
+    (dl / "SHA256SUMS").write_text(
+        "".join(line.format(h, n) for h, n in [
+            ("1" * 64, "foo.tar.gz.old"), ("2" * 64, "old-foo.tar.gz"),
+            (actual, "foo.tar.gz"), (second, "foo.tar.gz")]), newline="")
+    r = run_script(
+        ["--tag", "tools/v2.9.0", "--artefact", "foo.tar.gz", "--download-dir", str(dl)],
+        env={"PATH": f"{fake_cosign_dir}:{os.environ.get('PATH', '')}"},
+    )
+    assert r.returncode == rc, f"stderr: {r.stderr}\nstdout: {r.stdout}"
+    assert ("sha256: matched" in r.stdout) == (rc == 0)
+
+
+def test_an_unlisted_file_is_not_reported_as_matched(tmp_path, fake_cosign_dir):
+    dl = _stage_local_artefact(tmp_path, fake_cosign_dir)
+    (dl / "SHA256SUMS").write_text(f"{'1' * 64}  other.tar.gz\n")
+    r = run_script(
+        ["--tag", "tools/v2.9.0", "--artefact", "foo.tar.gz", "--download-dir", str(dl)],
+        env={"PATH": f"{fake_cosign_dir}:{os.environ.get('PATH', '')}"},
+    )
+    assert r.returncode == 0, r.stderr
+    assert "sha256: not checked" in r.stdout and "sha256: matched" not in r.stdout
 
 
 # ─── quiet mode ─────────────────────────────────────────────────────

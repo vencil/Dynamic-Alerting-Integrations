@@ -64,10 +64,6 @@ ALLOWED = {
         (1, 'the flaky-test registry, a repo data file read only by CI scripts'),
     ('scripts/tools/dx/generate_planning_index.py', '_safe_yaml_load'):
         (1, "planning-item frontmatter in the repo's own docs; only the index generator reads it"),
-    ('scripts/ops/audit_rules_drift.py', '_frontmatter'):
-        (1, "frontmatter of the repo's rule and memory markdown; read only by this audit"),
-    ('scripts/ops/audit_rules_drift.py', 'load_hooks'):
-        (1, '.pre-commit-config.yaml, read only by pre-commit (Python)'),
     ('scripts/ops/ci_image_mirror.py', '_load'):
         (1, "rule-packs/threshold-registry.yaml (read only by Python tools) and the federation-e2e docker compose files (read by compose-go); no Go consumer in this repo. The deployed refs it also needs come from discover_refs (da-crdecode)"),
     ('scripts/ops/ci_lint_hooks.py', '_yaml'):
@@ -102,8 +98,6 @@ ALLOWED = {
         (1, "the CLI-contract baseline ledger, this lint's own data"),
     ('scripts/tools/lint/check_codename_leak.py', '_compose_yaml'):
         (1, "a YAML data file the portal fetches (fetchPageData) and the tool registry the build publishes, read by the browser / js-yaml only: the lint composes their node tree to scan the string scalars (#4570, #4850)"),
-    ('scripts/tools/lint/check_commit_scope_doc.py', 'extract_sot_scopes'):
-        (1, 'the commit-scope source of truth, a repo data file read only by lints'),
     ('scripts/tools/lint/check_cross_ns_url_consistency.py', 'load_config'):
         (1, "this lint's own config data file"),
     ('scripts/tools/dx/workflow_timeouts.py', 'load_specs'):

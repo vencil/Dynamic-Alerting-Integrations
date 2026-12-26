@@ -98,8 +98,8 @@ MANIFEST_ROOT = "k8s"
 
 # --- Central exemption registry (epic #448 / TRK-314) -----------------------
 # (repo-relative manifest path, check) -> rationale. A registered HIGH finding
-# becomes a recorded baseline-High (non-blocking) and is listed in
-# docs/internal/iac-lint-baseline.md. CRITICAL is never exemptable. Adding an
+# becomes a recorded baseline-High (non-blocking); this dict is the only
+# list. CRITICAL is never exemptable. Adding an
 # entry is a deliberate, reviewable act — the single audit surface for "what
 # privileges has the platform opened" in raw manifests.
 # Empty since #1594: its only entry was the raw tenant-api Deployment, removed
@@ -367,7 +367,7 @@ def main() -> int:
             f"\nOK Container SAST Layer 4 (raw k8s) — 0 BLOCK / {n_warn} "
             f"baseline-High / {n_info} INFO across {n_files} manifest(s).\n"
             f"   容器 SAST 第 4 層通過：0 阻擋；High 走中央豁免登記"
-            f"（記於 docs/internal/iac-lint-baseline.md），不擋 merge。"
+            f"（EXEMPTIONS，附理由），不擋 merge。"
         )
         return EXIT_OK
 

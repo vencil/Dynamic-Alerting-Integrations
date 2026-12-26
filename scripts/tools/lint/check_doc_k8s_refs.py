@@ -114,11 +114,7 @@ def build_workload_kind_map(k8s_dir: Path) -> Dict[str, str]:
 
 
 def _doc_files(docs_dir: Path) -> List[Path]:
-    return [
-        f for f in sorted(docs_dir.rglob("*.md"))
-        # archive/ is frozen historical; not operator-facing.
-        if "/internal/archive/" not in f.as_posix()
-    ]
+    return sorted(docs_dir.rglob("*.md"))
 
 
 def _skip_line(line: str) -> bool:

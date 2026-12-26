@@ -10,7 +10,7 @@
  *        - "Expected locator to be visible but was not"
  *        - "Currently visible testids on page (N):"
  *        - the actual testids that ARE visible
- *        - the LL §11 cross-ref hint
+ *        - the testing-playbook cross-ref hint
  *
  * Strategy: serve a tiny synthetic HTML page via `data:` URL so we
  * don't depend on the docs site or any spec under test. The page
@@ -75,7 +75,7 @@ test.describe('toBeVisibleWithDiagnostics @critical', () => {
     // The hidden one MUST NOT appear (would defeat the purpose).
     expect(errorMessage).not.toContain('hidden-delta');
     // Cross-ref to playbook for action context.
-    expect(errorMessage).toContain('LL §11');
+    expect(errorMessage).toContain('docs/internal/testing-playbook.md §Playwright E2E 測試');
   });
 
   test('failure message handles zero-testid pages gracefully', async ({ page }) => {

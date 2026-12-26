@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Orchestration script for `make bench-e2e` — B-1 Phase 2 e2e harness.
 #
-# Per design §8.1: local-only (5-8 min cold start makes this inappropriate
+# Local-only (5-8 min cold start makes this inappropriate
 # for per-PR CI). The companion .github/workflows/bench-e2e-record.yaml
 # wires this into a manual-dispatch workflow on main only.
 #
@@ -9,8 +9,8 @@
 #   1. Ensure pre-requisite fixture exists for the chosen E2E_FIXTURE_KIND
 #      — if not, generate synthetic-v2 with seed 42 (most common case).
 #   2. Stage chosen fixture into tests/e2e-bench/fixture/active/conf.d/.
-#   3. Pre-create bench-run-{0..COUNT} placeholder YAMLs (per design §5.1
-#      — driver mutates these mid-run; pre-creating avoids fsnotify
+#   3. Pre-create bench-run-{0..COUNT} placeholder YAMLs
+#      (driver mutates these mid-run; pre-creating avoids fsnotify
 #      create-vs-modify event-path divergence).
 #   4. `docker compose up --build --abort-on-container-exit` until driver
 #      exits naturally (after COUNT+1 runs).
