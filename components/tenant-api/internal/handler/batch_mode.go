@@ -65,7 +65,7 @@ func (m BatchModes) ops() []modeOp {
 	return out
 }
 
-func (m BatchModes) empty() bool { return m.Maintenance == nil && m.Silent == nil }
+func (m BatchModes) noModes() bool { return m.Maintenance == nil && m.Silent == nil }
 
 // violations judges the shape of m beside patch. Whether expires is in the
 // future is judged when the op is written (cfg.PlanModeEdit): an async op may
@@ -108,7 +108,7 @@ func (m BatchModes) violations(patch map[string]string, field func(string) strin
 // write lands on. notices are for the caller of an op that is not refused.
 // gitops.ErrMergeNoOp when nothing changes.
 func mergeBatchOp(existing []byte, op BatchOperation, src *platformMetadataSource, names gitops.TenantNames) (merged string, notices []string, err error) {
-	if op.BatchModes.empty() {
+	if op.noModes() {
 		merged, err = mergePatchYAML(existing, op.TenantID, op.Patch, op.Unset, names)
 		return merged, nil, err
 	}

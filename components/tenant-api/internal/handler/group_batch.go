@@ -112,7 +112,7 @@ func GroupBatch(d *Deps) *BodyRoute {
 		// may hold no write permission anywhere.
 		// B2: an unset-only request is allowed; one with neither keeps the
 		// pre-B2 refusal, code and message unchanged.
-		if len(req.Patch) == 0 && len(req.Unset) == 0 && req.BatchModes.empty() {
+		if len(req.Patch) == 0 && len(req.Unset) == 0 && req.noModes() {
 			WriteJSONError(w, r, http.StatusBadRequest, "patch must not be empty")
 			return
 		}
