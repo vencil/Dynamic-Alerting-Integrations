@@ -13,7 +13,7 @@ process, and release.yaml calls nothing else that publishes
           --tag <tag> [--tag latest] [--sign]
         Every tag except `latest` is checked (check_release_immutable.judge_image).
         All absent → scan EVERY platform of the candidate (#3898, below), then
-        (with --sign) `cosign sign` the candidate digest, then
+        (with --sign) `cosign sign` the candidate digest and verify it, then
         `docker buildx imagetools create` one tag at a time, `latest` FIRST and
         the versioned tags LAST, each read back with `imagetools inspect`.
         Versioned last: a run that stops half way leaves the version absent, so
@@ -47,11 +47,19 @@ process, and release.yaml calls nothing else that publishes
         then the same judgement again: the registry must now hold exactly
         this package (a read-back, not helm's exit status alone).
 
+    signing-check
+        Signs and verifies a small file exactly as `assets` does. Run before a
+        job publishes anything: signing works only in a real release run (the
+        GitHub OIDC identity), and a version already pushed cannot be redone.
+
     assets --tag <git tag> --title <title> FILE...
+        Uploads FILE..., SHA256SUMS (their hashes) and SHA256SUMS.sigstore.json
+        (its cosign keyless signature, certificate and log proof), so one
+        signature covers every file. verify_release.sh checks both.
         The GitHub Release's assets are never replaced (no `--clobber`): a
         re-run rebuilds archives whose bytes differ (mtimes), so a replaced
         asset would no longer match what was downloaded and checksummed.
-        Release absent → created (`--generate-notes`). Of FILE's basenames:
+        Release absent → created (`--generate-notes`). Of the names to upload:
         all present with `state: uploaded` → nothing uploaded; none present →
         all uploaded; some, or any not in state `uploaded` → violation
         (delete those with `gh release delete-asset`, then re-run).
@@ -68,6 +76,7 @@ Exit codes
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -284,6 +293,49 @@ def scan_candidate(image: str, digest: str, timeout: float) -> None:
                         f"— nothing is signed or tagged")
 
 
+# ── signing (cosign keyless; docs/internal/release-signing-runbook.md) ──────
+
+CHECKSUMS = "SHA256SUMS"
+BUNDLE = CHECKSUMS + ".sigstore.json"
+_OIDC_ISSUER = "https://token.actions.githubusercontent.com"
+
+
+def _identity() -> List[str]:
+    """What a customer verifies with: this repository's release.yaml, at this tag."""
+    ref = os.environ.get("GITHUB_REF", "")
+    if not ref.startswith("refs/tags/"):
+        raise CallerError(f"signing needs a tag run of release.yaml; $GITHUB_REF is {ref!r}")
+    return ["--certificate-identity",
+            f"https://github.com/{GITHUB_REPO}/.github/workflows/release.yaml@{ref}",
+            "--certificate-oidc-issuer", _OIDC_ISSUER]
+
+
+def sign_file(path: Path, bundle: Path, sign_with: Tuple[str, ...] = (),
+              verify_with: Optional[Tuple[str, ...]] = None) -> None:
+    """Sign *path* into *bundle* and verify the result. The two flag tuples are
+    how the tests use a local key; a release uses neither (keyless)."""
+    verify = _identity() if verify_with is None else list(verify_with)
+    _run(["cosign", "sign-blob", "--yes", *sign_with, "--bundle", str(bundle), str(path)],
+         timeout=600)
+    _run(["cosign", "verify-blob", *verify, "--bundle", str(bundle), str(path)], timeout=600)
+
+
+def check_signing() -> immutable.Decision:
+    with tempfile.TemporaryDirectory(prefix="signing-check-") as workdir:
+        probe = Path(workdir) / "probe"
+        probe.write_text("signing check\n", encoding="utf-8", newline="\n")
+        sign_file(probe, Path(workdir) / "probe.sigstore.json")
+    return immutable.Decision(False, "signing works: a probe file was signed and verified")
+
+
+def write_checksums(paths: List[Path], out: Path) -> None:
+    lines = []
+    for path in sorted(paths, key=lambda p: p.name):
+        with path.open("rb") as fh:
+            lines.append(f"{hashlib.file_digest(fh, 'sha256').hexdigest()}  {path.name}\n")
+    out.write_text("".join(lines), encoding="utf-8", newline="\n")
+
+
 # ── image ───────────────────────────────────────────────────────────────────
 
 
@@ -314,7 +366,9 @@ def publish_image(image: str, digest: str, revision: str, tags: List[str], sign:
                         f"not — a version is published whole or not at all; ship a new version")
     scan_candidate(image, digest, timeout)
     if sign:
+        verify = _identity()
         print(_run(["cosign", "sign", "--yes", f"{image}@{digest}"], timeout=600), end="")
+        _run(["cosign", "verify", *verify, f"{image}@{digest}"], timeout=600)
     ordered = [t for t in tags if t in MUTABLE_TAGS] + versioned
     for tag in ordered:
         print(_run(["docker", "buildx", "imagetools", "create", "--tag", f"{image}:{tag}",
@@ -373,7 +427,7 @@ def publish_assets(tag: str, title: str, files: List[str]) -> immutable.Decision
     missing = [str(p) for p in paths if not p.is_file()]
     if missing:
         raise CallerError(f"not files: {missing}")
-    names = [p.name for p in paths]
+    names = [p.name for p in paths] + [CHECKSUMS, BUNDLE]
     if len(set(names)) != len(names):
         raise CallerError(f"two files share a name: {sorted(n for n in names if names.count(n) > 1)}")
     listed = _json(_run(["gh", "release", "list", "--limit", str(_RELEASE_LIST_LIMIT),
@@ -382,7 +436,8 @@ def publish_assets(tag: str, title: str, files: List[str]) -> immutable.Decision
         raise CallerError(f"gh release list answered {type(listed).__name__} of "
                           f"{len(listed) if isinstance(listed, list) else '?'} — cannot tell "
                           f"whether {tag} exists")
-    if any(isinstance(r, dict) and r.get("tagName") == tag for r in listed):
+    exists = any(isinstance(r, dict) and r.get("tagName") == tag for r in listed)
+    if exists:
         view = _json(_run(["gh", "release", "view", tag, "--json", "assets"], timeout=120),
                      "gh release view")
         assets = view.get("assets") if isinstance(view, dict) else None
@@ -399,8 +454,6 @@ def publish_assets(tag: str, title: str, files: List[str]) -> immutable.Decision
                             f"`uploaded`) — delete them (gh release delete-asset {tag} "
                             f"<name> -R {GITHUB_REPO}), then re-run.")
     else:
-        print(_run(["gh", "release", "create", tag, "--title", title, "--generate-notes"],
-                   timeout=120), end="")
         present = set()
     have = sorted(set(names) & present)
     if len(have) == len(names):
@@ -413,7 +466,15 @@ def publish_assets(tag: str, title: str, files: List[str]) -> immutable.Decision
             f"missing: {lacking}). Assets are never replaced, and a partial set cannot be "
             f"completed from a rebuild whose bytes differ: delete the present ones "
             f"(gh release delete-asset {tag} <name> -R {GITHUB_REPO}), then re-run.")
-    print(_run(["gh", "release", "upload", tag, *[str(p) for p in paths]], timeout=1800), end="")
+    with tempfile.TemporaryDirectory(prefix="release-assets-") as workdir:
+        sums, bundle = Path(workdir) / CHECKSUMS, Path(workdir) / BUNDLE
+        write_checksums(paths, sums)
+        sign_file(sums, bundle)
+        if not exists:
+            print(_run(["gh", "release", "create", tag, "--title", title, "--generate-notes"],
+                       timeout=120), end="")
+        print(_run(["gh", "release", "upload", tag, *map(str, [*paths, sums, bundle])],
+                   timeout=1800), end="")
     return immutable.Decision(True, f"Release {tag}: uploaded {len(names)} assets")
 
 
@@ -441,6 +502,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     chart = sub.add_parser("chart")
     chart.add_argument("--tgz", required=True)
     chart.add_argument("--registry", required=True)
+    sub.add_parser("signing-check")
     assets = sub.add_parser("assets")
     assets.add_argument("--tag", required=True)
     assets.add_argument("--title", required=True)
@@ -455,6 +517,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             outputs = {"digest": decision.digest}
         elif args.command == "chart":
             decision, outputs = publish_chart(args.tgz, args.registry, args.timeout), {}
+        elif args.command == "signing-check":
+            decision, outputs = check_signing(), {}
         else:
             decision, outputs = publish_assets(args.tag, args.title, args.files), {}
     except CallerError as exc:
@@ -469,7 +533,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"❌ {exc}", file=sys.stderr)
         return EXIT_VIOLATION
     immutable.write_output(publish="true" if decision.publish else "false", **outputs)
-    print(f"{'✅ published' if decision.publish else '⏭️  skipped'}: {decision.message}")
+    label = ("✅ ok" if args.command == "signing-check"
+             else "✅ published" if decision.publish else "⏭️  skipped")
+    print(f"{label}: {decision.message}")
     return EXIT_OK
 
 

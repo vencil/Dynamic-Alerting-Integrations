@@ -318,6 +318,47 @@ def test_only_this_files_own_lines_count(tmp_path, fake_cosign_dir, line, twin, 
     assert ("sha256: matched" in r.stdout) == (rc == 0)
 
 
+# ─── one signed SHA256SUMS (releases after tools/v2.9.0) ────────────
+
+
+def _stage_signed_list(workdir: Path, listed: str = "foo.tar.gz") -> Path:
+    dl = workdir / "verify-tmp"
+    dl.mkdir()
+    (dl / "foo.tar.gz").write_bytes(b"fake-tarball-content")
+    digest = hashlib.sha256(b"fake-tarball-content").hexdigest()
+    (dl / "SHA256SUMS").write_text(f"{digest}  {listed}\n")
+    (dl / "SHA256SUMS.sigstore.json").write_text("{}")
+    return dl
+
+
+@pytest.mark.parametrize("artefact", ["foo.tar.gz", "SHA256SUMS"])
+def test_the_signature_checked_is_the_lists(tmp_path, fake_cosign_dir, artefact):
+    dl = _stage_signed_list(tmp_path)
+    r = run_script(["--tag", "tools/v3.0.0", "--artefact", artefact, "--download-dir", str(dl)],
+                   env={"PATH": f"{fake_cosign_dir}:{os.environ.get('PATH', '')}"})
+    assert r.returncode == 0, r.stderr
+    (call,) = (fake_cosign_dir / "cosign-args.log").read_text().splitlines()
+    assert call.endswith(f"--bundle {dl}/SHA256SUMS.sigstore.json {dl}/SHA256SUMS")
+    assert ".github/workflows/release.yaml@refs/tags/tools/v3.0.0" in call
+
+
+@pytest.mark.parametrize("break_it, says", [
+    (lambda dl, env: env.update(MOCK_COSIGN_FAIL="1"), "cosign verification of SHA256SUMS failed"),
+    (lambda dl, env: (dl / "foo.tar.gz").write_bytes(b"other"), "sha256 mismatch"),
+    (lambda dl, env: (dl / "SHA256SUMS").write_text("1" * 64 + "  foo.tar.gz.old\n"),
+     "does not list foo.tar.gz"),
+], ids=["signature", "hash", "unlisted"])
+def test_a_signed_list_that_does_not_vouch_for_the_file_is_rc_1(
+        tmp_path, fake_cosign_dir, break_it, says):
+    dl = _stage_signed_list(tmp_path)
+    env = {"PATH": f"{fake_cosign_dir}:{os.environ.get('PATH', '')}"}
+    break_it(dl, env)
+    r = run_script(["--tag", "tools/v3.0.0", "--artefact", "foo.tar.gz", "--download-dir", str(dl)],
+                   env=env)
+    assert r.returncode == 1 and says in r.stderr, r.stderr
+    assert "Verified: foo" not in r.stdout
+
+
 def test_an_unlisted_file_is_not_reported_as_matched(tmp_path, fake_cosign_dir):
     dl = _stage_local_artefact(tmp_path, fake_cosign_dir)
     (dl / "SHA256SUMS").write_text(f"{'1' * 64}  other.tar.gz\n")

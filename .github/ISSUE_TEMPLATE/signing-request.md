@@ -68,13 +68,10 @@ The following are active on every `tools/v*` release from v2.8.0
 onward. Confirm before requesting more if your real ask is "Layer 1
 isn't enough":
 
-- [x] Cosign keyless signature on every binary archive (linux/darwin/windows × amd64/arm64) — `.sig` + `.cert`
+- [x] Cosign keyless signature on `SHA256SUMS`, which lists every other file on the Release (binary archives, air-gapped image tar, SBOMs) — `SHA256SUMS.sigstore.json`; `tools/v2.9.0` and earlier instead have a `.sig` and `.cert` per file
 - [x] Cosign keyless signature on Docker image (signed by digest, not tag)
-- [x] Cosign keyless signature on the air-gapped Docker image tar
 - [x] SBOM in SPDX format (LF standard)
 - [x] SBOM in CycloneDX format (OWASP)
-- [x] SBOM signed (cosign keyless)
-- [x] SHA-256 verification (`SHA256SUMS` file, signed)
 - [x] Customer verification helper script (`scripts/tools/dx/verify_release.sh`)
 - [x] Documented manual verification command (so customer CI doesn't depend on our script)
 

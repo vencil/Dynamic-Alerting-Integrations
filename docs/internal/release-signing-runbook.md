@@ -21,13 +21,14 @@ lang: zh
 
 ## Layer 1：cosign keyless ＋ SBOM
 
-簽章在 `release.yaml` 的 `release-da-tools` 與 `release-recipe-preview` job，工具版本也釘在那裡：
+簽章在 `release.yaml` 的 `release-da-tools` 與 `release-recipe-preview` job，簽與驗都由 `scripts/tools/dx/release_publish.py` 執行；cosign、syft 的版本釘在 `toolchain/`：
 
 | 對象 | 怎麼簽 |
 |---|---|
-| 映像（da-tools、recipe-preview） | `release_publish.py image --sign`：掃描通過後、建立正式 tag **之前**，對 digest 簽章。不簽 tag，因為 tag 可以移動 |
-| SBOM（SPDX 與 CycloneDX，da-tools） | 各附 `.sig` 與 `.cert` |
-| CLI 壓縮檔、`SHA256SUMS`、離線映像 tar | 各附 `.sig` 與 `.cert` |
+| 映像（da-tools、recipe-preview） | `release_publish.py image --sign`：掃描通過後、建立正式 tag **之前**，對 digest 簽章並驗回。不簽 tag，因為 tag 可以移動 |
+| Release 上的檔案（CLI 壓縮檔、離線映像 tar、SPDX 與 CycloneDX SBOM） | `release_publish.py assets`：算出 `SHA256SUMS`，只簽這一份，產出 `SHA256SUMS.sigstore.json` 並驗回，再上傳 |
+
+兩條 job 在推任何東西之前都先跑 `release_publish.py signing-check`，真簽、真驗一個小檔（每次多一筆公開的 Rekor 紀錄）。PR 上的 Python Tests 用本地金鑰跑同一個函式；GitHub 身分那一段只有 tag run 測得到。
 
 這兩條 job 必須有 `id-token: write` 權限，cosign 才能用 GitHub 的身分取得臨時憑證。
 
@@ -41,10 +42,10 @@ make verify-release TAG=tools/v<X.Y.Z> ARTEFACT=da-parser-linux-amd64.tar.gz
 
 | 症狀 | 可能原因 | 做法 |
 |---|---|---|
-| 安裝 cosign 的步驟失敗 | 上游改版 | 換到已驗證過的版本：`cosign-installer` action 與 cosign 版號一起改 |
-| `sign-blob` 失敗 | 拿不到 OIDC token | 確認 job 的 `permissions` 有 `id-token: write` |
+| 安裝 cosign 的步驟失敗 | 下載失敗，或 sha256 與 `toolchain/cosign.env` 不符 | 重跑；不符時對照上游的 `cosign_checksums.txt` |
+| `Check that signing works` 失敗 | 拿不到 OIDC token | 確認 job 的 `permissions` 有 `id-token: write` |
 | 客戶驗證時說 certificate identity 不符 | 檔案不是從本 repo 的 tag 發布的，或是維護者手動發布的那一版 | 請客戶確認下載來源；比對驗證腳本印出的預期身分 |
-| 客戶驗證時連不到 Rekor | Sigstore 服務異常，或客戶環境不能對外 | 依[安裝手冊](../migration-toolkit-installation.md)的〈Air-gapped 環境驗章〉。⚠️ `--insecure-ignore-tlog` 會失去透明日誌的保護，只確認簽章本身有效 |
+| 客戶驗證時連不到 Sigstore | Sigstore 服務異常，或客戶環境不能對外 | 依[安裝手冊](../migration-toolkit-installation.md)的〈Air-gapped 環境驗章〉，用 `--trusted-root` 離線驗 |
 
 ## Layer 2：客戶要求才啟用
 

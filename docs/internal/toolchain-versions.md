@@ -45,7 +45,6 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 | devcontainer feature 參照本身 | node、go feature 的 `version` | 與 `.nvmrc`、`go.mod` 同值 |
 | `components/**` 的 Go 模組直接依賴 | 見下方「不歸它的 Go 依賴」 | |
 | `toolchain/*.env` 裡有 `# renovate:` 註解的 | 沒有那行註解的 | 見 [`toolchain/`](#toolchain一個工具一個-pin-檔) |
-| — | `sigstore/cosign-installer`、`anchore/sbom-action` | 簽章鏈；會列在 Dashboard，每次都要打勾 |
 | — | `tests/**`、`test/**` 其餘內容，npm 套件 | 不在 Renovate 範圍 |
 
 **不歸它的 Go 依賴**：
@@ -148,6 +147,5 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 ## 已知未統一
 
 - **Container SAST job 的 Helm 是 3.x，其餘是 4.x**：它要與 `check_iac_helm.py` 的 Docker fallback 映像同版，要升就連 digest 一起改。
-- **cosign、syft（`release.yaml`）**：簽章鏈刻意釘住，不跟一般升版走。
 - **`@mermaid-js/mermaid-cli`、`puppeteer`（`docs-ci.yaml`）沒有釘版**：每次抓最新，已登記在 `lint-exemptions.toml`。所以 CI 驗圖用的 mermaid 可能與文件站不同 major。
 - ⛔ **`gopkg.in/yaml.v3` 的安全修補沒有機器守**：它是 vendored 原碼，`go.mod` 以 `replace` 指過去，映像掃描與 govulncheck 都看不到。要人工查 OSV、手動 backport，方法見 [`third_party/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/third_party/README.md)。

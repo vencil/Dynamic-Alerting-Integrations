@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # verify_release.sh — verify a tools/v* GitHub Release artefact end-to-end.
 #
-# C-11 PR-3 Layer 1 customer-facing helper. Runs the SHA-256 + cosign
-# keyless verification chain that the release workflow produces:
+# A release signs one file, SHA256SUMS, which lists every other asset:
 #
-#   1. Download artefact + .sig + .cert + SHA256SUMS (if not local).
-#   2. Verify SHA-256 against SHA256SUMS.
-#   3. Verify cosign signature with the expected
-#      certificate-identity = our release.yaml workflow path
-#      pinned to the tools/v* tag.
+#   1. cosign keyless: SHA256SUMS.sigstore.json is a signature of SHA256SUMS
+#      made by our release.yaml workflow at the requested tag.
+#   2. SHA-256: the artefact's hash is the one SHA256SUMS lists for it.
+#
+# tools/v2.9.0 and earlier have no SHA256SUMS.sigstore.json: each artefact
+# has its own .sig + .cert there, and this script verifies those instead.
 #
 # This script is the friendly wrapper around the raw cosign incantation
 # that customers find in `migration-toolkit-installation.md §Signature
@@ -30,7 +30,7 @@
 #      download, artefact not in release)
 #
 # Dependencies:
-#   - cosign (https://docs.sigstore.dev/cosign/installation/)
+#   - cosign v3, or v2.6.3+ (https://docs.sigstore.dev/cosign/installation/)
 #   - sha256sum (or shasum -a 256 on macOS)
 #   - curl (for download mode) — optional if files are local
 
@@ -59,9 +59,9 @@ Required:
     --artefact <name>    Artefact filename, e.g. "da-parser-linux-amd64.tar.gz".
 
 Optional:
-    --download-dir <d>   Directory to download into (default: ./.verify-release).
-                         If artefact + .sig + .cert + SHA256SUMS already exist
-                         here, they are reused (no re-download).
+    --download-dir <d>   Directory to download into (default: ./.verify-release/<tag>).
+                         Files already there are reused (no re-download), so
+                         give each tag its own directory.
     --quiet              Suppress informational output (only errors).
     --help               Show this message.
 
@@ -90,7 +90,7 @@ EOF
 
 TAG=""
 ARTEFACT=""
-DOWNLOAD_DIR="./.verify-release"
+DOWNLOAD_DIR=""
 QUIET=0
 
 while [ $# -gt 0 ]; do
@@ -115,6 +115,9 @@ if [ -z "$TAG" ] || [ -z "$ARTEFACT" ]; then
     print_usage >&2
     exit 2
 fi
+
+# Every release has a SHA256SUMS: one directory per tag keeps them apart.
+[ -n "$DOWNLOAD_DIR" ] || DOWNLOAD_DIR="./.verify-release/$TAG"
 
 # ─── helpers ────────────────────────────────────────────────────────
 say() { [ "$QUIET" = 1 ] || echo "$@"; }
@@ -166,26 +169,86 @@ say ""
 
 require_tool curl "https://curl.se"
 download_if_missing "$ARTEFACT"
+
+ARTEFACT_PATH="$DOWNLOAD_DIR/$ARTEFACT"
+SUMS_PATH="$DOWNLOAD_DIR/SHA256SUMS"
+BUNDLE_PATH="$DOWNLOAD_DIR/SHA256SUMS.sigstore.json"
+
+# The certificate-identity is pinned to OUR workflow path AT THE
+# REQUESTED TAG. This is the strongest guarantee the keyless model
+# can make: "this file was signed by a GitHub Actions run of
+# THIS workflow file in THIS repo while building tools/vX.Y.Z".
+EXPECTED_IDENTITY="https://github.com/${REPO_OWNER}/${REPO_NAME}/${WORKFLOW_PATH}@refs/tags/${TAG}"
+
+say_identity() {
+    say "  expected certificate-identity:"
+    say "    $EXPECTED_IDENTITY"
+    say "  expected oidc-issuer:"
+    say "    $OIDC_ISSUER"
+    say ""
+}
+
+say_verified() {
+    say ""
+    say "✓ Verified: $ARTEFACT"
+    say "  - sha256: $1"
+    say "  - cosign: signed by ${REPO_OWNER}/${REPO_NAME} release workflow at $TAG"
+    say ""
+    say "Safe to install. See docs/migration-toolkit-installation.md for next steps."
+}
+
+# The hashes SHA256SUMS gives for exactly this file name. tools/v2.9.0 lists
+# every archive twice, and a raw binary's name is a prefix of its archive's.
+listed_hash() {
+    awk -v name="$ARTEFACT" '{sub(/\r$/, "")} $2 == name || $2 == "*" name {print $1}' "$SUMS_PATH" | sort -u
+}
+
+# ─── one signed SHA256SUMS ──────────────────────────────────────────
+# A release without the bundle falls through to the older scheme below, which
+# demands the artefact's own signature: removing the bundle skips nothing.
+if [ ! -f "$BUNDLE_PATH" ] && [ ! -f "${ARTEFACT_PATH}.sig" ]; then
+    curl -fsSLo "$BUNDLE_PATH" "$RELEASE_URL/SHA256SUMS.sigstore.json" 2>/dev/null || rm -f "$BUNDLE_PATH"
+fi
+if [ -f "$BUNDLE_PATH" ]; then
+    download_if_missing "SHA256SUMS"
+    say "▸ Step 1/2: cosign verify-blob SHA256SUMS (keyless, sigstore)"
+    say_identity
+    if ! cosign verify-blob \
+        --certificate-identity "$EXPECTED_IDENTITY" \
+        --certificate-oidc-issuer "$OIDC_ISSUER" \
+        --bundle "$BUNDLE_PATH" \
+        "$SUMS_PATH"; then
+        die "cosign verification of SHA256SUMS failed (see above; cosign v3 or v2.6.3+ is required)"
+    fi
+    if [ "$ARTEFACT" = "SHA256SUMS" ]; then
+        say_verified "this is the signed list itself"
+        exit 0
+    fi
+    say "▸ Step 2/2: SHA-256 vs SHA256SUMS"
+    EXPECT=$(listed_hash)
+    [ -n "$EXPECT" ] || die "SHA256SUMS does not list $ARTEFACT"
+    GOT=$(sha256_of "$ARTEFACT_PATH")
+    [ "$EXPECT" = "$GOT" ] || die "sha256 mismatch — expected $EXPECT, got $GOT"
+    say_verified "matched"
+    exit 0
+fi
+
+# ─── tools/v2.9.0 and earlier: a .sig + .cert per artefact ──────────
 download_if_missing "${ARTEFACT}.sig"
 download_if_missing "${ARTEFACT}.cert"
 
 # SHA256SUMS only exists for binary archives, not for the Docker tar
 # or SBOM files (those have individual .sha256 / inline-encoded hashes).
 # Only download + check it when verifying an archive that's listed inside.
-SHA256SUMS_LOCAL="$DOWNLOAD_DIR/SHA256SUMS"
 if curl -fsSI "$RELEASE_URL/SHA256SUMS" >/dev/null 2>&1; then
     download_if_missing "SHA256SUMS"
 fi
 
 # ─── sha256 verification ────────────────────────────────────────────
-ARTEFACT_PATH="$DOWNLOAD_DIR/$ARTEFACT"
-
-# The hashes SHA256SUMS gives for exactly this file name. tools/v2.9.0 lists
-# every archive twice, and a raw binary's name is a prefix of its archive's.
 EXPECT=""
 SHA_RESULT="matched"
-if [ -f "$SHA256SUMS_LOCAL" ]; then
-    EXPECT=$(awk -v name="$ARTEFACT" '{sub(/\r$/, "")} $2 == name || $2 == "*" name {print $1}' "$SHA256SUMS_LOCAL" | sort -u)
+if [ -f "$SUMS_PATH" ]; then
+    EXPECT=$(listed_hash)
 fi
 
 if [ -n "$EXPECT" ]; then
@@ -211,18 +274,8 @@ fi
 say ""
 
 # ─── cosign signature verification ──────────────────────────────────
-# The certificate-identity is pinned to OUR workflow path AT THE
-# REQUESTED TAG. This is the strongest guarantee the keyless model
-# can make: "this artefact was signed by a GitHub Actions run of
-# THIS workflow file in THIS repo while building tools/vX.Y.Z".
-EXPECTED_IDENTITY="https://github.com/${REPO_OWNER}/${REPO_NAME}/${WORKFLOW_PATH}@refs/tags/${TAG}"
-
 say "▸ Step 2/2: cosign verify-blob (keyless, sigstore)"
-say "  expected certificate-identity:"
-say "    $EXPECTED_IDENTITY"
-say "  expected oidc-issuer:"
-say "    $OIDC_ISSUER"
-say ""
+say_identity
 
 if ! cosign verify-blob \
     --certificate-identity "$EXPECTED_IDENTITY" \
@@ -233,9 +286,4 @@ if ! cosign verify-blob \
     die "cosign verification failed — signature/cert/identity mismatch (see above)"
 fi
 
-say ""
-say "✓ Verified: $ARTEFACT"
-say "  - sha256: $SHA_RESULT"
-say "  - cosign: signed by ${REPO_OWNER}/${REPO_NAME} release workflow at $TAG"
-say ""
-say "Safe to install. See docs/migration-toolkit-installation.md for next steps."
+say_verified "$SHA_RESULT"

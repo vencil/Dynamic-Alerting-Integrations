@@ -10,7 +10,7 @@ joining `\\⏎` line continuations and dropping comment lines:
 
   1. no step except a wrapper step runs a publisher: `imagetools` (any use),
      `helm … push`, `docker … push` / `--push` / `type=registry` / `push=…`,
-     `cosign` other than `sign-blob` / `verify-blob`, `crane`, `skopeo`,
+     `cosign`, `crane`, `skopeo`,
      `oras`, `regctl`, `podman`, `buildah`, `nerdctl`, `kaniko`, `buildctl`,
      `gh … release … upload|create|edit|delete…`, `gh api`, `gh workflow`,
      `gh alias`, `curl`, `wget`, `http|xh PUT|POST|…`, `ko build|publish…`,
@@ -88,7 +88,6 @@ ALLOWED_ACTIONS = frozenset({
     CHECKOUT, "actions/setup-go", "actions/setup-python",
     "docker/login-action", "docker/setup-qemu-action", "docker/setup-buildx-action",
     BUILD_ACTION, "./.github/actions/install-tool", "aquasecurity/trivy-action",
-    "sigstore/cosign-installer", "anchore/sbom-action/download-syft",
 })
 
 #: env every wrapper kind may carry, each with the one value it may have
@@ -98,9 +97,10 @@ _COMMON = {"REGISTRY_USERNAME": "${{ github.actor }}",
            "VERSION": "${{ steps.version.outputs.VERSION }}"}
 WRAPPER_ENV = {
     "image": {**_COMMON, "IMG": None, "DIGEST": None, "REVISION": "${{ github.sha }}",
-              "COSIGN_EXPERIMENTAL": "1"},
+              },
     "chart": {**_COMMON, "CHARTS": "oci://${{ env.REGISTRY }}/${{ env.IMAGE_OWNER }}/charts"},
     "assets": {"VERSION": _COMMON["VERSION"], "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"},
+    "signing-check": {},
 }
 WRAPPER_STEP_KEYS = frozenset({"name", "id", "env", "run"})
 _IMAGE_ARGS = ["--image", "$IMG", "--digest", "$DIGEST", "--revision", "$REVISION",
@@ -114,7 +114,7 @@ PUBLISHERS = {
     "helm push": re.compile(rf"\bhelm\b{_SEG}\b(?:push|cm-push)\b"),
     "docker push": re.compile(rf"\bdocker\b{_SEG}(?:\bpush\b|\bbake\b|type=registry|push=)"),
     "registry output": re.compile(r"type=registry|\bpush=|--destination\b"),
-    "cosign write": re.compile(r"\bcosign\s+(?!sign-blob\b|verify-blob\b)\S"),
+    "cosign": re.compile(r"(?<!install_tool\.sh )\bcosign[ \t]+\S"),
     "registry client": re.compile(
         r"\b(?:crane|skopeo|oras|regctl|podman|buildah|nerdctl|kaniko|buildctl)\b"
         r"|\bko\s+(?:build|publish|resolve|apply)\b"),
@@ -139,7 +139,7 @@ TREE_WRITES = {
     "$GITHUB_ENV / $GITHUB_PATH": re.compile(r"GITHUB_ENV|GITHUB_PATH"),
 }
 _WRAPPER_CALL = re.compile(
-    r"python3 -X utf8 " + re.escape(WRAPPER) + r" (image|chart|assets)(?: [^;&|<>`\n]*)?")
+    r"python3 -X utf8 " + re.escape(WRAPPER) + r" (image|chart|assets|signing-check)(?: [^;&|<>`\n]*)?")
 
 
 def _normalize(script: str) -> str:
@@ -195,7 +195,7 @@ def check_wrapper(job: dict, step: dict, script: str, build: dict | None) -> lis
     out = []
     m = _WRAPPER_CALL.fullmatch(script)
     if not m or "$(" in script:
-        return [f"must be exactly one `python3 -X utf8 {WRAPPER} <image|chart|assets> …` "
+        return [f"must be exactly one `python3 -X utf8 {WRAPPER} <image|chart|assets|signing-check> …` "
                 f"command with nothing chained, piped or redirected; it is {script!r}"]
     kind = m.group(1)
     extra = set(step) - WRAPPER_STEP_KEYS
@@ -236,6 +236,9 @@ def check_wrapper(job: dict, step: dict, script: str, build: dict | None) -> lis
                        "--registry $CHARTS")
         if "CHARTS" not in env:
             out.append("does not bind CHARTS")
+    elif kind == "signing-check":
+        if args:
+            out.append(f"signing-check takes no arguments, not {args}")
     else:
         if not (len(args) > 4 and args[:2] == ["--tag", "$GITHUB_REF_NAME"]
                 and args[2] == "--title" and all(_ASSET_FILE.fullmatch(a) for a in args[4:])):
@@ -310,6 +313,15 @@ def check_wiring(doc: dict) -> tuple[list[str], set[str]]:
         if builds and kinds.count("image") != 1:
             problems.append(f"{where}: builds an image but has {kinds.count('image')} "
                             "`release_publish.py image` steps (want 1)")
+        signs = [i for i, s in enumerate(steps) if "release_publish.py" in str(s.get("run") or "")
+                 and re.search(r"\bimage\b.*--sign\b|\bassets\b", _normalize(str(s["run"])))]
+        checks = [i for i, s in enumerate(steps)
+                  if "release_publish.py signing-check" in str(s.get("run") or "")]
+        first_build = next((i for i, s in enumerate(steps)
+                            if action_is_build(str(s.get("uses") or ""))), len(steps))
+        if signs and not (len(checks) == 1 and checks[0] < first_build):
+            problems.append(f"{where}: signs, but has no `release_publish.py signing-check` step "
+                            "before its first push — a signing failure would leave a half release")
         if not builds and "image" in kinds:
             problems.append(f"{where}: publishes an image it did not build")
         if packages and kinds.count("chart") != 1:
@@ -323,7 +335,7 @@ def check_wiring(doc: dict) -> tuple[list[str], set[str]]:
 def test_the_workflow_publishes_only_through_the_wrapper() -> None:
     problems, seen = check_wiring(_load())
     assert not problems, "\n".join(problems)
-    for kind in ("image", "chart", "assets", "build-action"):
+    for kind in ("image", "chart", "assets", "signing-check", "build-action"):
         assert kind in seen, f"no {kind} found — the guard is vacuous for it"
 
 
@@ -391,6 +403,14 @@ MUTATIONS = {
     "buildx-output-registry": lambda d: _add(d, "docker buildx build --output type=registry ."),
     "cosign-sign-continued": lambda d: _add(d, 'cosign sign \\\n --yes "${IMG}@${DIGEST}"'),
     "cosign-attest": lambda d: _add(d, 'cosign attest --yes --predicate p.json "${IMG}@${DIGEST}"'),
+    "cosign-load": lambda d: _add(d, "cosign load --dir d ghcr.io/vencil/da-tools:latest"),
+    "cosign-variable-subcommand": lambda d: _add(d, 'cosign "$CMD" --yes "${IMG}@${DIGEST}"'),
+    "cosign-sign-blob": lambda d: _add(d, 'cosign sign-blob --yes --bundle x.json x'),
+    "signing-check-removed": lambda d: _steps(d, "release-recipe-preview").remove(
+        _wrap(d, "signing-check", "release-recipe-preview")),
+    "signing-check-after-the-push": lambda d: _steps(d, "release-da-tools").append(
+        _steps(d, "release-da-tools").pop(_steps(d, "release-da-tools").index(
+            _wrap(d, "signing-check", "release-da-tools")))),
     "crane": lambda d: _add(d, 'crane tag "${IMG}@${DIGEST}" v1'),
     "skopeo": lambda d: _add(d, "skopeo copy --all docker://a docker://b"),
     "oras": lambda d: _add(d, "oras push ghcr.io/vencil/charts/x:1 x.tgz"),

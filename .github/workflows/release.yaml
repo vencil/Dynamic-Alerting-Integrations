@@ -243,17 +243,18 @@ jobs:
           cache: true
           cache-dependency-path: components/threshold-exporter/app/go.sum
 
-      # cosign signs the archives and the image; syft writes the SBOM. Pinned:
-      # bump deliberately.
+      # cosign signs the image and SHA256SUMS; syft writes the SBOM. Pins:
+      # toolchain/cosign.env, toolchain/syft.env.
       - name: Install cosign
-        uses: sigstore/cosign-installer@dc72c7d5c4d10cd6bcb8cf6e3fd625a9e5e537da # v3.7.0
-        with:
-          cosign-release: v2.4.1
+        run: bash scripts/ops/install_tool.sh cosign
+
+      # Before anything is pushed: signing works only in a tag run, and a pushed
+      # version cannot be redone.
+      - name: Check that signing works
+        run: python3 -X utf8 scripts/tools/dx/release_publish.py signing-check
 
       - name: Install syft
-        uses: anchore/sbom-action/download-syft@fc46e51fd3cb168ffb36c6d1915723c47db58abb # v0.17.7
-        with:
-          syft-version: v1.18.1
+        run: bash scripts/ops/install_tool.sh syft
 
       - name: Assemble da-tools build context
         run: |
@@ -312,7 +313,6 @@ jobs:
           REVISION: ${{ github.sha }}
           REGISTRY_USERNAME: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-          COSIGN_EXPERIMENTAL: "1"
         run: >-
           python3 -X utf8 scripts/tools/dx/release_publish.py image --image "$IMG"
           --digest "$DIGEST" --revision "$REVISION" --tag "v${VERSION}" --tag latest --sign
@@ -339,23 +339,6 @@ jobs:
           syft "${IMG}@${DIGEST}" -o spdx-json="$RUNNER_TEMP/sbom/da-tools-image-v${VERSION}.spdx.json"
           syft "${IMG}@${DIGEST}" -o cyclonedx-json="$RUNNER_TEMP/sbom/da-tools-image-v${VERSION}.cyclonedx.json"
           ls -la "$RUNNER_TEMP/sbom/"
-
-      # A tampered SBOM defeats the point: sign it too.
-      - name: Sign SBOM files (cosign keyless)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          COSIGN_EXPERIMENTAL: "1"
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/sbom"
-          for f in *.spdx.json *.cyclonedx.json; do
-            echo "▸ Signing $f"
-            cosign sign-blob --yes \
-                --output-signature "${f}.sig" \
-                --output-certificate "${f}.cert" \
-                "$f"
-          done
-          ls -la
 
       # --- C-11 extras: cross-compiled binaries, air-gapped tar, Release assets ---
 
@@ -386,7 +369,7 @@ jobs:
           done <<< "$ROWS"
           ls -la "$RUNNER_TEMP/da-guard-bin/"
 
-      - name: Package binaries (tarball / zip + SHA256SUMS)
+      - name: Package binaries (tarball / zip)
         env:
           VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
@@ -407,34 +390,8 @@ jobs:
               *) tar czf "${f}.tar.gz" "$f" ;;
             esac
           done
-          # Sum every artefact reviewers can download, including the
-          # raw binaries for security-team teams that prefer to verify
-          # the binary directly rather than the archive.
-          sha256sum "${RAW[@]}" *.tar.gz *.zip > SHA256SUMS
           echo "--- Archive listing ---"
           ls -la
-
-      # Sign every archive and SHA256SUMS (cosign keyless); SHA256SUMS-only
-      # customers are still served.
-      - name: Sign archives + SHA256SUMS (cosign keyless)
-        env:
-          COSIGN_EXPERIMENTAL: "1"
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/da-guard-bin"
-          # Sign each archive + the SHA256SUMS index. Customers can
-          # then verify EITHER an individual archive OR the full
-          # SHA256SUMS (and validate any archive against the verified
-          # index — common GPG-style pattern carried across to cosign).
-          for f in *.tar.gz *.zip SHA256SUMS; do
-            echo "▸ Signing $f"
-            cosign sign-blob --yes \
-                --output-signature "${f}.sig" \
-                --output-certificate "${f}.cert" \
-                "$f"
-          done
-          echo "--- Signature listing ---"
-          ls -la *.sig *.cert | head
 
       - name: Save image as gzipped tar (air-gapped customers)
         env:
@@ -452,24 +409,9 @@ jobs:
           docker pull "${REPO}@${DIGEST}"
           docker tag "${REPO}@${DIGEST}" "$IMG"
           docker save "$IMG" | gzip > "$OUT"
-          ( cd "$RUNNER_TEMP" && sha256sum "$(basename "$OUT")" > "${OUT}.sha256" )
-          ls -la "$OUT" "$OUT.sha256"
+          ls -la "$OUT"
 
-      # Air-gapped customers verify offline with a pre-synced Sigstore TUF root
-      # (release-signing-runbook.md §Layer 1).
-      - name: Sign air-gapped image tar (cosign keyless)
-        env:
-          VERSION: ${{ steps.version.outputs.VERSION }}
-          COSIGN_EXPERIMENTAL: "1"
-        run: |
-          set -euo pipefail
-          OUT="$RUNNER_TEMP/da-tools-image-v${VERSION}.tar.gz"
-          cosign sign-blob --yes \
-              --output-signature "${OUT}.sig" \
-              --output-certificate "${OUT}.cert" \
-              "$OUT"
-          ls -la "${OUT}.sig" "${OUT}.cert"
-
+      # Writes SHA256SUMS over every file here, signs it and uploads all of it.
       # ⛔ #3848: assets are never replaced (no --clobber): rebuilt archives differ
       # in bytes. All present → nothing uploaded; none → all; some → fail (delete the
       # partial set, re-run). Verification: docs/migration-toolkit-installation.md.
@@ -481,13 +423,8 @@ jobs:
           python3 -X utf8 scripts/tools/dx/release_publish.py assets
           --tag "$GITHUB_REF_NAME" --title "da-tools v${VERSION} — Migration Toolkit"
           "$RUNNER_TEMP/da-guard-bin/"*.tar.gz "$RUNNER_TEMP/da-guard-bin/"*.zip
-          "$RUNNER_TEMP/da-guard-bin/SHA256SUMS"
           "$RUNNER_TEMP/da-tools-image-v${VERSION}.tar.gz"
-          "$RUNNER_TEMP/da-tools-image-v${VERSION}.tar.gz.sha256"
-          "$RUNNER_TEMP/da-guard-bin/"*.sig "$RUNNER_TEMP/da-guard-bin/"*.cert
-          "$RUNNER_TEMP/da-tools-image-v${VERSION}.tar.gz.sig"
-          "$RUNNER_TEMP/da-tools-image-v${VERSION}.tar.gz.cert"
-          "$RUNNER_TEMP/sbom/"*.json "$RUNNER_TEMP/sbom/"*.sig "$RUNNER_TEMP/sbom/"*.cert
+          "$RUNNER_TEMP/sbom/"*.json
 
   # Job 3: da-portal image + Helm chart
   release-portal:
@@ -649,9 +586,12 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@dc72c7d5c4d10cd6bcb8cf6e3fd625a9e5e537da # v3.7.0
-        with:
-          cosign-release: v2.4.1
+        run: bash scripts/ops/install_tool.sh cosign
+
+      # Before anything is pushed: signing works only in a tag run, and a pushed
+      # version cannot be redone.
+      - name: Check that signing works
+        run: python3 -X utf8 scripts/tools/dx/release_publish.py signing-check
 
       # --- Docker image (multi-arch: amd64 + arm64, #463) ---
       - name: Set up QEMU
@@ -697,7 +637,6 @@ jobs:
           REVISION: ${{ github.sha }}
           REGISTRY_USERNAME: ${{ github.actor }}
           REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
-          COSIGN_EXPERIMENTAL: "1"
         run: >-
           python3 -X utf8 scripts/tools/dx/release_publish.py image --image "$IMG"
           --digest "$DIGEST" --revision "$REVISION" --tag "v${VERSION}" --tag latest --sign
