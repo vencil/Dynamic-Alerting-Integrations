@@ -783,7 +783,7 @@ class Service:
         self._start_next()
 
     def _count(self, resp: Response) -> Response:
-        if resp.status == 200:
+        if resp.status == 200 and resp.doc["result"] != "explained":  # it judged nothing
             self.metrics.judgements[resp.doc["result"]] += 1
             if resp.doc["result"] == "rejected":
                 self.metrics.rejections[resp.doc["reason"]] += 1
@@ -846,7 +846,7 @@ class Service:
                 return _rejected("busy")
             # ADR-205 §5: how much of its time budget the judgement used,
             # queue included — only when the judgement process ran.
-            if ticket.deadline_at > ticket.received:
+            if ticket.deadline_at > ticket.received and ticket.request.explain is None:
                 self.metrics.judgement_deadline_ratio = round(
                     (self.loop.time() - ticket.received) / (ticket.deadline_at - ticket.received), 4)
                 self.metrics.judgement_runs += 1
@@ -1036,6 +1036,8 @@ class Service:
             self._note_tool_fault(faults)
             return _unavailable("VALIDATOR_UNAVAILABLE", "tool_fault",
                                 tool_fault_message(faults), tool_fault=faults)
+        if outcome == "explained":
+            return Response(200, {"result": "explained", "explained": res.get("explained")})
         if outcome == "ran":
             # #3943: a judgement that ran clears no tool fault — it may have
             # ended (content refused early) before the program that failed.

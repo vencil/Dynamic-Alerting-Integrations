@@ -253,8 +253,8 @@ func goldenEntries() []goldenEntry {
 		{"writePRPutError", true, func(w http.ResponseWriter, r *http.Request, d *Deps, err error) (string, bool) {
 			return written(writePRPutError(w, r, d, goldenTenant, err))
 		}},
-		{"writeCustomAlertsWriteError", true, func(w http.ResponseWriter, r *http.Request, d *Deps, err error) (string, bool) {
-			return fault(writeCustomAlertsWriteError(w, r, d, goldenTenant, err))
+		{"writePartialPutError", true, func(w http.ResponseWriter, r *http.Request, d *Deps, err error) (string, bool) {
+			return fault(writePartialPutError(w, r, d, goldenTenant, err))
 		}},
 		{"writeBatchFailure", true, func(w http.ResponseWriter, r *http.Request, d *Deps, err error) (string, bool) {
 			writeBatchFailure(w, r, d, err)

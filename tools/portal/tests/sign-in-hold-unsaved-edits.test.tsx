@@ -60,7 +60,7 @@ describe('CustomAlertsModal: unsaved edits hold sign-in', () => {
   });
 
   it('a successful save releases the hold', async () => {
-    const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' }) }));
+    const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', { source_hash: 'h2' }) }));
     render(<CustomAlertsModal tenantId="t" onClose={() => {}} fetchTenant={tenant()} fetchMetrics={noMetrics} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('recipe-gone')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('delete-gone'));

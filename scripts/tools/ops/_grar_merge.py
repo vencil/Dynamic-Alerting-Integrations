@@ -31,6 +31,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_constants import PLATFORM_DEFAULTS, RECEIVER_TYPES  # noqa: E402
+from _lib_redact import credential_values, mask_values, redact  # noqa: E402
 from _lib_validation import (  # noqa: E402
     validate_and_clamp,
     receiver_exactly_one_problem,
@@ -45,7 +46,7 @@ from _lib_validation import (  # noqa: E402  (#1560 Secret references)
     CREDENTIAL_REF_SITES, HOST_PORT_DESTINATIONS, CredentialRefSite, RefPath,
     find_credential_refs,
     is_secret_ref, receiver_value_repr, ref_path_text, ref_value_at, shown_value,
-    site_path_text,
+    site_path_text, secret_ref_problem,
 )
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into findings)
 
@@ -734,6 +735,51 @@ def merge_routing_with_defaults(defaults: dict, tenant_routing: dict | None, ten
         for key, value in tenant_routing.items():
             merged[key] = value
     return _substitute_tenant(merged, tenant_name)
+
+
+def _without_secret_refs(value: object) -> object:
+    """*value* with every well-formed Secret reference replaced by None."""
+    if isinstance(value, dict):
+        return None if secret_ref_problem(value) is None else {
+            k: _without_secret_refs(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_without_secret_refs(v) for v in value]
+    return value
+
+
+def explained_routing(parsed: dict, routing_configs: dict, tenant: str) -> dict | None:
+    """What *tenant*'s routing is made of, for tenant-api's routing form
+    (ADR-203 §10), credentials masked; None when the tree declares no such
+    tenant.
+
+    * ``final`` — the merged config the generator renders the tenant's route
+      from (*routing_configs*: ``_merge_tenant_routing``'s result), None when
+      the tenant has none;
+    * ``inherited`` — the same merge with neither ``_routing_profile`` nor
+      ``_routing``;
+    * ``profiles`` — ``{name, inherited}`` of every profile the tenant can
+      reference: the merge with that profile and no ``_routing``. So a form
+      shows what a field left out falls back to without merging anything.
+
+    A credential is masked by key name, then wherever else its value occurs
+    (``_lib_redact``); the names in a Secret reference are no such value (a
+    key named ``slack`` must not mask the receiver type).
+    """
+    if tenant not in parsed.get("all_tenants", ()):
+        return None
+    level = parsed.get("tenant_dirs", {}).get(tenant, ROOT_LEVEL)
+    base = resolve_routing_defaults(parsed, level)
+    profiles = visible_routing_profiles(parsed, level)
+    doc = {
+        "final": routing_configs.get(tenant),
+        "inherited": merge_routing_with_defaults(base, None, tenant),
+        "profiles": [{"name": name,
+                      "inherited": merge_routing_with_defaults({**base, **profiles[name]},
+                                                               None, tenant)}
+                     for name in sorted(profiles) if isinstance(profiles[name], dict)],
+    }
+    masked, _count = mask_values(redact(doc), credential_values(_without_secret_refs(doc)))
+    return masked
 
 
 def _exactly_one_kind(spec: dict, receiver_obj: dict) -> str:

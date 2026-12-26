@@ -73,6 +73,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 # so it finds every generator module already loaded (ADR-203 §3).
 import generate_alertmanager_routes as gar  # noqa: E402
 import _grar_parse  # noqa: E402
+from _grar_merge import explained_routing  # noqa: E402
 import _lib_confd  # noqa: E402
 import _lib_key_verdict  # noqa: E402
 import _lib_tenant_values  # noqa: E402
@@ -493,6 +494,9 @@ def _judge(job: ChildJob, stream: _Stream) -> dict:
 
     if job.warm:
         return _warm(job, tree_dir, stream)
+
+    if job.request.explain is not None:
+        return _explain(job, tree_dir, irregular, stream)
 
     # #2901 E1: every new entry goes down the pipe the moment it is made.
     cache = _lib_parse_cache.ParseCache(job.store_entries,
@@ -985,6 +989,33 @@ def _warm(job: ChildJob, tree_dir: str, stream: "_Stream") -> dict:
     return {"outcome": outcome,
             "cache": {"parses": cache.parses, "hits": len(cache.hits),
                       "stored": len(cache.new), "unreadable": cache.rejected_entries}}
+
+
+def _explain(job: ChildJob, tree_dir: str, irregular: "dict[str, str]",
+             stream: "_Stream") -> dict:
+    """The routing of ``job.request.explain`` at the base commit, read and
+    merged by the generator's own code (``_grar_merge.explained_routing``).
+    Null when the tree cannot be read or declares no such tenant: nothing is
+    judged here, so why is a write's answer to give."""
+    cache = _lib_parse_cache.ParseCache(job.store_entries,
+                                        on_store=stream.entry)
+    explained = None
+    _lib_parse_cache.install(cache)
+    _grar_parse.set_git_irregular_entries(irregular)
+    try:
+        parsed = _grar_parse._parse_config_files(tree_dir)
+        explained = explained_routing(
+            parsed, _grar_parse._merge_tenant_routing(parsed, parsed["routing_defaults"]),
+            job.request.explain)
+    except SystemExit:
+        pass  # an unusable tree
+    finally:
+        _lib_parse_cache.install(None)
+        _grar_parse.set_git_irregular_entries(None)
+    if cache.memory_error or _lib_tool_fault.memory_ends():
+        return {"outcome": "memory"}
+    return {"outcome": "explained", "explained": explained,
+            "hit_keys": [list(k) for k in cache.hits]}
 
 
 #: The keys of a result the service reads beside its outcome, kept when the

@@ -84,7 +84,7 @@ describe('CustomAlertsModal', () => {
     const other = () => ({ recipe: 'threshold', name: 'untouched_one', metric: 'm', threshold: '1', window: '5m' });
 
     async function openEdit() {
-      const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' }) }));
+      const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', { source_hash: 'h2' }) }));
       render(<CustomAlertsModal tenantId={TENANT} onClose={() => {}} fetchTenant={fetchTenant([other(), stored()])}
         fetchMetrics={mockMetrics(['volume_used_ratio'])} saveCustomAlerts={save} />);
       await waitFor(() => expect(screen.getByTestId('edit-pvc_usage')).toBeInTheDocument());
@@ -136,7 +136,7 @@ describe('CustomAlertsModal', () => {
     });
 
     it('control: a new recipe is sent with the form fields only', async () => {
-      const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' }) }));
+      const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', { source_hash: 'h2' }) }));
       render(<CustomAlertsModal tenantId={TENANT} onClose={() => {}} fetchTenant={fetchTenant([stored()])}
         fetchMetrics={mockMetrics(['queue_depth'])} saveCustomAlerts={save} />);
       await waitFor(() => expect(screen.getByTestId('add')).toBeInTheDocument());
@@ -158,7 +158,7 @@ describe('CustomAlertsModal', () => {
 
   it('save sends {custom_alerts} with the base hash beside it and shows a notice on 200', async () => {
     const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }], 'h1');
-    const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' }) }));
+    const save = vi.fn(() => Promise.resolve({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', { source_hash: 'h2' }) }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
     await touch();
@@ -175,7 +175,7 @@ describe('CustomAlertsModal', () => {
     const apiWarning = 'NOTICE: tenant=db-a: key "mysql_cpu" was renamed to "mysql_threads_running" (#1231)';
     const save = vi.fn(() => Promise.resolve({
       ok: true, status: 200,
-      data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h2', warnings: [apiWarning] }),
+      data: apiFixture('PartialWriteResponse', { source_hash: 'h2', warnings: [apiWarning] }),
     }));
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await waitFor(() => expect(screen.getByTestId('save')).toBeInTheDocument());
@@ -669,7 +669,7 @@ describe('CustomAlertsModal', () => {
 // tenant-api refuses a body base_hash as an unknown field.
 describe('CustomAlertsModal default save', () => {
   it('sends X-DA-Base-Hash and a body without base_hash', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(wire(200, apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' }))));
+    const fetchMock = vi.fn(() => Promise.resolve(wire(200, apiFixture('PartialWriteResponse', { source_hash: 'h2' }))));
     vi.stubGlobal('fetch', fetchMock);
     try {
       const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }], 'h1');
@@ -754,7 +754,7 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
       .mockResolvedValueOnce(apiFixture('TenantDetail', { custom_alerts: current, source_hash: 'h9' }));
     const save = vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 409, data: apiFixture('ErrorResponse', { error: 'updated', code: 'CONFLICT', current_source_hash: 'h9' }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { source_hash: 'h10' }) });
+      .mockResolvedValueOnce({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', { source_hash: 'h10' }) });
     render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={ft} fetchMetrics={mockMetrics([])} saveCustomAlerts={save} />);
     await screen.findByTestId('recipe-a');
     fireEvent.click(screen.getByTestId('delete-a')); // mine: [b]
@@ -828,7 +828,7 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
   }
 
   it('pending_review: says it waits for the PR, with its link, not that it is saved', async () => {
-    const save = await saveAnswered({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', {
+    const save = await saveAnswered({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', {
       status: 'pending_review', source_hash: 'h1', pr_url: 'https://example/pr/9', pr_number: 9, warnings: ['w1'] }) });
     const box = await screen.findByTestId('pending-review');
     expect(box.textContent).toMatch(/not in effect yet/);
@@ -844,7 +844,7 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
   });
 
   it('discarding or failing a later edit keeps the pending notice: the list shown still waits for the PR', async () => {
-    const save = await saveAnswered({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', {
+    const save = await saveAnswered({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', {
       status: 'pending_review', source_hash: 'h1', pr_url: 'https://example/pr/9', pr_number: 9 }) });
     await screen.findByTestId('pending-review');
     await touch();
@@ -857,7 +857,7 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
     await waitFor(() => expect(screen.queryByTestId('recipe-zz_touch')).toBeNull());
     expect(within(screen.getByTestId('pending-review')).getByTestId('pr-link')).toHaveAttribute('href', 'https://example/pr/9');
     // A save that lands without a PR ends it.
-    save.mockResolvedValueOnce({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { status: 'no_changes', source_hash: 'h1' }) });
+    save.mockResolvedValueOnce({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', { status: 'no_changes', source_hash: 'h1' }) });
     await touch();
     fireEvent.click(screen.getByTestId('save'));
     await screen.findByTestId('notice');
@@ -865,7 +865,7 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
   });
 
   it('no_changes: says no PR was opened', async () => {
-    await saveAnswered({ ok: true, status: 200, data: apiFixture('PutCustomAlertsResponse', { status: 'no_changes', source_hash: 'h1' }) });
+    await saveAnswered({ ok: true, status: 200, data: apiFixture('PartialWriteResponse', { status: 'no_changes', source_hash: 'h1' }) });
     expect((await screen.findByTestId('notice')).textContent).toMatch(/no PR was opened/);
     expect(screen.queryByTestId('pending-review')).toBeNull();
   });

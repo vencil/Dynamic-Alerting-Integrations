@@ -169,7 +169,7 @@ func TestValidate_RenderedPathsAreChecked(t *testing.T) {
 }
 
 // #4570: only a service listing the render capability takes `render`.
-func TestStatus_SupportsRender(t *testing.T) {
+func TestStatus_Supports(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		caps []string
@@ -187,8 +187,8 @@ func TestStatus_SupportsRender(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		st, err := NewClient(fake.Socket).Status(ctx)
 		cancel()
-		if err != nil || st.SupportsRender() != tc.want {
-			t.Errorf("capabilities %v: supports render %v, err %v", tc.caps, st != nil && st.SupportsRender(), err)
+		if err != nil || st.Supports(CapabilityRender) != tc.want {
+			t.Errorf("capabilities %v: supports render %v, err %v", tc.caps, st != nil && st.Supports(CapabilityRender), err)
 		}
 	}
 	if CapabilityRender != "render" {

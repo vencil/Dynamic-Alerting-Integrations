@@ -182,6 +182,10 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// ADR-105 §3: comment-preserving write of a tenant's _custom_alerts;
 		// commits to GitOps.
 		{Method: http.MethodPut, Mount: tenant, Path: "/custom-alerts", Params: tenantID(handler.TenantWrite), Gate: gateTenantWrite, Endpoint: q(no, handler.PutTenantCustomAlerts(deps))},
+		// ADR-203 §10: the tenant's notification routing, as a form reads
+		// and writes it; merged and judged by the generator container.
+		{Method: http.MethodGet, Mount: tenant, Path: "/routing", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(no, handler.GetTenantRouting(deps))},
+		{Method: http.MethodPut, Mount: tenant, Path: "/routing", Params: tenantID(handler.TenantWrite), Gate: gateTenantWrite, Endpoint: q(no, handler.PutTenantRouting(deps))},
 		// Federation metric subset (ADR-404) and log visibility selection
 		// (ADR-405): the gate confirms read on the tenant; PUT's
 		// tenant-admin check is inside the handler.

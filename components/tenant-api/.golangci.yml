@@ -240,6 +240,8 @@ linters:
             - "**/internal/configwatcher/**"
             - "**/internal/credmask/**"
             - "**/internal/customalerts/**"
+            - "**/internal/routingedit/**"
+            - "**/internal/tenantdoc/**"
             - "**/internal/errcode/**"
             - "**/internal/errkind/**"
             - "**/internal/federation/account/**"

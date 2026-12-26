@@ -1553,7 +1553,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/internal_handler.PutCustomAlertsResponse"
+                            "$ref": "#/definitions/internal_handler.PartialWriteResponse"
                         }
                     },
                     "400": {
@@ -2124,6 +2124,182 @@
                     },
                     "503": {
                         "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{id}/routing": {
+            "get": {
+                "description": "The tenant's own _routing_profile and _routing as its conf.d file writes them, and what the route\ngenerator merges them into (effective: final, what the tenant inherits when it writes nothing, and the\nrouting profiles it can reference). No credential is ever in the answer, not even for a caller who may\nwrite: one written out in the file is replaced by a marker a PUT sends back to keep it. A routing takes\neffect only once Alertmanager's configuration is generated again and loaded; this answer does not say\nwhether that has happened.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Get a tenant's notification routing",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.TenantRouting"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict: as GET /api/v1/tenants/{id}; also code TENANT_CONFIG_NOT_LOADABLE when the tenant's file cannot be loaded as a tenant config",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Code GENERATOR_REJECTED: the route generator container could not read the tree within its limits",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests: code GENERATOR_BUSY, the route generator container gave no answer this time, retry; or RATE_LIMITED",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Code VALIDATOR_UNAVAILABLE or POLICY_UNAVAILABLE: the route generator container cannot answer; Retry-After",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replaces the tenant's _routing_profile and _routing in its conf.d file (comment-preserving), and commits.\nWhether the routing is acceptable is the route generator's verdict (422 GENERATOR_FINDINGS), never judged here.\nIn PR write-back mode it opens a PR/MR instead, as PUT /api/v1/tenants/{id}: status pending_review with\npr_url. X-DA-Base-Hash is the source_hash GET /api/v1/tenants/{id}/routing returned (409 on drift). Success means\nthe file was written, not that alerts are routed by it: Alertmanager's configuration has to be generated\nagain and loaded first.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Replace a tenant's notification routing",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optimistic concurrency: the source_hash GET /tenants/{id}/routing returned. 409 if the file changed since; 400 when absent, malformed or given on two lines",
+                        "name": "X-DA-Base-Hash",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.PutRoutingRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.PartialWriteResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request: the body is not the JSON described, or a kept marker names a stored value that is not there any more (code INVALID_BODY, violations naming the field)",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden: answered as PUT /api/v1/tenants/{id}/custom-alerts answers it. Nothing written",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not found: answered as PUT /api/v1/tenants/{id}/custom-alerts answers it. Nothing written",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict: X-DA-Base-Hash drift (CONFLICT, current_source_hash), the tenant is git-managed (TENANT_GIT_MANAGED), a PR/MR is open (PENDING_PR_EXISTS); answered as PUT /api/v1/tenants/{id}/custom-alerts answers it. Nothing written",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "Refused by the route generator container: code GENERATOR_FINDINGS, findings[] saying what in the routing is refused and why (receiver, domain policy, profile, credential), or GENERATOR_REJECTED; answered as PUT /api/v1/tenants/{id}/custom-alerts answers it. Nothing written",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too many requests: answered as PUT /api/v1/tenants/{id}/custom-alerts answers it. Nothing written",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal error: answered as PUT /api/v1/tenants/{id}/custom-alerts answers it. Nothing written",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service unavailable: answered as PUT /api/v1/tenants/{id}/custom-alerts answers it. Nothing written",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -2956,6 +3132,42 @@
                 },
                 "tenant": {
                     "type": "string"
+                }
+            }
+        },
+        "github_com_vencil_tenant-api_internal_gitops.ExplainedProfile": {
+            "type": "object",
+            "properties": {
+                "inherited": {
+                    "description": "Inherited is the merge with this profile and no _routing.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "github_com_vencil_tenant-api_internal_gitops.ExplainedRouting": {
+            "type": "object",
+            "properties": {
+                "final": {
+                    "description": "Final is the merged routing the tenant's route is rendered from; null\nwhen the tenant has none.",
+                    "type": "object",
+                    "additionalProperties": {},
+                    "x-nullable": true
+                },
+                "inherited": {
+                    "description": "Inherited is the merge with neither _routing_profile nor _routing:\nwhat a tenant that writes nothing gets.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "profiles": {
+                    "description": "Profiles are the routing profiles the tenant can reference.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_vencil_tenant-api_internal_gitops.ExplainedProfile"
+                    }
                 }
             }
         },
@@ -3919,24 +4131,7 @@
                 }
             }
         },
-        "internal_handler.PutCustomAlertsRequest": {
-            "type": "object",
-            "required": [
-                "custom_alerts"
-            ],
-            "properties": {
-                "custom_alerts": {
-                    "description": "CustomAlerts is the desired FULL recipe list (collection-replace —\nthe client owns the array, having loaded it via GET). Required, and\nnot null: an absent field must NOT be read as \"delete every recipe\"\n(self-review F1, a data-loss footgun). An explicit empty array `[]`\nIS the intentional delete-all (Reef 2).",
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    }
-                }
-            },
-            "additionalProperties": false
-        },
-        "internal_handler.PutCustomAlertsResponse": {
+        "internal_handler.PartialWriteResponse": {
             "type": "object",
             "properties": {
                 "message": {
@@ -3961,13 +4156,30 @@
                     "type": "string"
                 },
                 "warnings": {
-                    "description": "Warnings carries non-blocking advisories for a write that SUCCEEDED —\nthe #1231 deprecated-key alias notices from the shared write-boundary\nvalidation. They concern the tenant file's THRESHOLD keys (the write\nre-validates the whole merged document), not the recipes being saved:\nthis endpoint is the portal's only tenant-file write path, so it is\nwhere a mysql_cpu-era file gets its author-facing migration signal.\nAlso the key verdict on the write (\"key verdict:\" lines, ADR-205\n§5), which never refuses it.",
+                    "description": "Warnings carries non-blocking advisories for a write that SUCCEEDED —\nthe #1231 deprecated-key alias notices from the shared write-boundary\nvalidation. They concern the tenant file's THRESHOLD keys (the write\nre-validates the whole merged document), not the part being saved: a\nmysql_cpu-era file gets its author-facing migration signal here.\nAlso the key verdict on the write (\"key verdict:\" lines, ADR-205\n§5), which never refuses it.",
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 }
             }
+        },
+        "internal_handler.PutCustomAlertsRequest": {
+            "type": "object",
+            "required": [
+                "custom_alerts"
+            ],
+            "properties": {
+                "custom_alerts": {
+                    "description": "CustomAlerts is the desired FULL recipe list (collection-replace —\nthe client owns the array, having loaded it via GET). Required, and\nnot null: an absent field must NOT be read as \"delete every recipe\"\n(self-review F1, a data-loss footgun). An explicit empty array `[]`\nIS the intentional delete-all (Reef 2).",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                }
+            },
+            "additionalProperties": false
         },
         "internal_handler.PutGroupRequest": {
             "type": "object",
@@ -4024,6 +4236,26 @@
                     "type": "string"
                 }
             }
+        },
+        "internal_handler.PutRoutingRequest": {
+            "type": "object",
+            "required": [
+                "profile",
+                "routing"
+            ],
+            "properties": {
+                "profile": {
+                    "description": "Profile replaces _routing_profile; null removes it.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "routing": {
+                    "description": "Routing replaces _routing as a whole; null removes it. {\"kept\": …}, as\nGET answered it, keeps the stored credential.",
+                    "type": "object",
+                    "x-nullable": true
+                }
+            },
+            "additionalProperties": false
         },
         "internal_handler.PutTenantResponse": {
             "type": "object",
@@ -4341,6 +4573,51 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "internal_handler.TenantRouting": {
+            "type": "object",
+            "properties": {
+                "effective": {
+                    "description": "Effective is what the route generator makes of it, at the last\ncommit, credentials masked. Null when the generator cannot read the\nconf.d tree.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_vencil_tenant-api_internal_gitops.ExplainedRouting"
+                        }
+                    ],
+                    "x-nullable": true
+                },
+                "git_managed_reason": {
+                    "type": "string"
+                },
+                "managed_by": {
+                    "description": "ManagedBy, GitManagedReason: as GET /tenants/{id} answers them. A\ngit-managed tenant has only effective: its file is not read here. So\nhas one whose routing itself uses a YAML anchor, alias or merge key\n(yaml_indirection), though the rest of it may be written here.",
+                    "type": "string",
+                    "enum": [
+                        "api",
+                        "git"
+                    ]
+                },
+                "masked": {
+                    "description": "Masked: the caller may not write the tenant, so every credential field\nof routing is the placeholder \"\u003cmasked: write permission required\u003e\".",
+                    "type": "boolean"
+                },
+                "profile": {
+                    "description": "Profile is the tenant's _routing_profile, null when it has none.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "routing": {
+                    "description": "Routing is the tenant's own _routing: an object, a text such as\n\"disable\", or null when it has none. A credential written out in the\nfile is never shown: in its place is {\"kept\": \"\u003cJSON Pointer\u003e\"}, which a\nPUT sends back to keep the stored value. A Secret reference is shown as\nwritten.",
+                    "x-nullable": true
+                },
+                "source_hash": {
+                    "description": "SourceHash is what a PUT sends as X-DA-Base-Hash. Absent for a caller\nwho may not write the tenant, and for a git-managed one.",
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
                 }
             }
         },

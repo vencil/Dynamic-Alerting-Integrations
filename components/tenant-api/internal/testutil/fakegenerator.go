@@ -38,6 +38,9 @@ type FakeValidateRequest struct {
 	DeadlineMS int64
 	// Render is the request's `render` (#4570); false when it sent none.
 	Render bool
+	// Explain is the request's `explain`: the tenant whose routing to
+	// explain, "" for a judgement.
+	Explain string
 }
 
 // FakeGenerator is a fake generator service. Change the hooks with the
@@ -203,14 +206,15 @@ func (f *FakeGenerator) serve(w http.ResponseWriter, r *http.Request) {
 				Path       string `json:"path"`
 				ContentB64 string `json:"content_b64"`
 			} `json:"writes"`
-			DeadlineMS int64 `json:"deadline_ms"`
-			Render     bool  `json:"render"`
+			DeadlineMS int64  `json:"deadline_ms"`
+			Render     bool   `json:"render"`
+			Explain    string `json:"explain"`
 		}
 		if err := json.Unmarshal(raw, &wire); err != nil {
 			reply(400, map[string]any{"error": "BAD_REQUEST"})
 			return
 		}
-		req := FakeValidateRequest{BaseCommit: wire.BaseCommit, DeadlineMS: wire.DeadlineMS, Render: wire.Render}
+		req := FakeValidateRequest{BaseCommit: wire.BaseCommit, DeadlineMS: wire.DeadlineMS, Render: wire.Render, Explain: wire.Explain}
 		for _, wr := range wire.Writes {
 			c, err := base64.StdEncoding.DecodeString(wr.ContentB64)
 			if err != nil {
@@ -223,6 +227,10 @@ func (f *FakeGenerator) serve(w http.ResponseWriter, r *http.Request) {
 		f.requests = append(f.requests, req)
 		n, hook := len(f.requests), f.Validate
 		f.mu.Unlock()
+		if hook == nil && req.Explain != "" {
+			reply(200, map[string]any{"result": "explained", "explained": nil})
+			return
+		}
 		if hook == nil {
 			reply(200, PassVerdict(req, nil))
 			return
@@ -235,7 +243,7 @@ func (f *FakeGenerator) serve(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		if hook == nil {
 			reply(200, map[string]any{"policy": map[string]any{"configured": false, "available": true},
-				"tool_fault": nil, "ready": true, "capabilities": []string{"render"}})
+				"tool_fault": nil, "ready": true, "capabilities": []string{"render", "explain"}})
 			return
 		}
 		status, body := hook()

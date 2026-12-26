@@ -121,6 +121,13 @@
 | `GET` | `/api/v1/tenants/{id}/metrics` | read | Metric 探索:回傳該租戶近期出現的 metric 名稱,供 RecipeBuilder 選取(伺服端強制鎖該租戶 label) |
 | `PUT` | `/api/v1/tenants/{id}/custom-alerts` | write | 寫入該租戶的 custom-alert recipe 集合(base hash 走必填的 `X-DA-Base-Hash` 標頭,body 只有 `custom_alerts`,#4800;驗證後 commit,PR 模式開一支 PR/MR、回 `pending_review`,`X-DA-Base-Hash` 在最新 base 上比對,[#5106](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5106));conf.d 有讀不了的項目時回 409 `TENANT_TREE_UNREADABLE` 或 500 `TENANT_STORE_FAULT`(同 `PUT /tenants/{id}`);租戶檔本身讀不了時回 409 `TENANT_CONFIG_NOT_LOADABLE` |
 
+### 通知路由
+
+| Method | Path | 權限 | 說明 |
+|--------|------|------|------|
+| `GET` | `/api/v1/tenants/{id}/routing` | read | 租戶檔自己寫的 `_routing_profile`、`_routing`,以及產生器容器合併後的結果、不寫時會繼承到什麼、能引用哪些 profile。回應不含憑證明文:寫出來的憑證換成標記 `{"kept": "<JSON Pointer>"}`;沒有寫入權限時換成遮罩字串,且不附 `source_hash`。路由裡用了 anchor／alias／merge key 時只給合併結果(`managed_by: git`、`yaml_indirection`),要改請到 git |
+| `PUT` | `/api/v1/tenants/{id}/routing` | write | 整份取代 `_routing_profile` 與 `_routing`(`null` 為移除),原樣送回標記就保留原憑證。`X-DA-Base-Hash` 必填;收不收由產生器判定(422 `GENERATOR_FINDINGS`);PR 模式開 PR/MR。成功只代表已寫入檔案,Alertmanager 設定要重新產生並載入才生效 |
+
 ### 群組 / View
 
 | Method | Path | 權限 | 說明 |

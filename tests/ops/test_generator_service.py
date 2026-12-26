@@ -1507,7 +1507,7 @@ def test_status_reports_versions(world):
     assert set(st) == {"policy", "generator_version", "generator_too_old",
                        "da_guard_version", "self_check", "tool_fault", "ready",
                        "cache_base_coverage_ratio", "warm", "capabilities"}
-    assert st["capabilities"] == list(_gsvc_proto.CAPABILITIES) == ["render"]  # #4570
+    assert st["capabilities"] == list(_gsvc_proto.CAPABILITIES) == ["render", "explain"]
     assert st["policy"] == {"configured": False, "available": True, "sha256": None,
                             "error": None, "min_generator_version": None}
     assert st["self_check"] == {"state": "passed", "failures": [], "running": False}
