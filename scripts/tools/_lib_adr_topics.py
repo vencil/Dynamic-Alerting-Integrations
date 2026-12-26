@@ -60,8 +60,8 @@ STATUS_EMOJI = {
 }
 
 _FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
-_H2 = re.compile(r"^##(?!#)\s*(\S.*)$")
-_COMMENT = re.compile(r"^<!--.*?-->", re.DOTALL | re.MULTILINE)
+_H2 = re.compile(r"^##(?!#)\s*(\S.*?)(?:\s+#+)?\s*$")
+_COMMENT_START = re.compile(r"^ {0,3}<!--")
 
 _TOPIC_ID = re.compile(r"^[a-z][a-z0-9-]*$")
 
@@ -345,17 +345,26 @@ def set_issued(text: str, topic_id: str, value: int) -> str:
 
 
 def section_names(text: str) -> "list[str]":
-    """The ``##`` headings of an ADR, in order; code blocks and comments
-    hold none. ``##X`` without the space counts: the site renders it as one."""
-    out, fence = [], ""
-    for line in _COMMENT.sub("", text).splitlines():
+    """The ``##`` headings of an ADR, in order, as the site renders them.
+
+    Code blocks and HTML comments hold none; ``##X`` and ``## X ##`` are the
+    heading X. One pass, so a ``<!--`` inside a code block opens no comment
+    and a fence inside a comment opens no code block."""
+    out, fence, comment = [], "", False
+    for line in text.splitlines():
+        if comment:
+            comment = "-->" not in line
+            continue
         m = _FENCE.match(line)
-        if m and not fence:
+        if fence:
+            if m and m.group(1).startswith(fence) and not line.strip().strip(fence[0]):
+                fence = ""
+        elif m:
             fence = m.group(1)
-        elif m and m.group(1).startswith(fence) and not line.strip().strip(fence[0]):
-            fence = ""
-        elif not fence and (h := _H2.match(line)):
-            out.append(h.group(1).strip())
+        elif _COMMENT_START.match(line):
+            comment = "-->" not in line
+        elif h := _H2.match(line):
+            out.append(h.group(1))
     return out
 
 

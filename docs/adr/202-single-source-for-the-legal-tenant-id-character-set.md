@@ -22,7 +22,7 @@ updated_at: 2026-12-25
 
 ## 決策摘要
 
-什麼是合法的 tenant id，只有一條規則：DNS-1123 label（Kubernetes 物件名稱常用的格式），只寫在 tenant-config schema 一處，各語言讀它或由它產生的副本。遇到不合法的 id，路由產生器失敗、不輸出設定；exporter 照常載入，只印 WARN；tenant-api 拒絕寫入，但既有的仍讀得到。
+什麼是合法的 tenant id，只有一條規則：DNS-1123 label（Kubernetes 物件名稱常用的格式），只寫在 tenant-config schema 一處，各語言讀它或由它產生的副本。遇到不合法的 id，路由產生器失敗、不輸出設定；exporter 照常載入，只印 WARN；tenant-api 拒絕寫入，既有的仍讀得到，除非 id 含 `..` 或路徑分隔字元。
 
 ## 背景
 

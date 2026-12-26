@@ -164,8 +164,18 @@ class TestSectionOrder:
         text = _sections(*self.ZH).replace("## 背景", "##證據\n\n## 背景")
         assert "`## 證據` must come after" in topics_lib.section_problems(text, "zh")[0]
 
-    def test_a_section_inside_a_comment_does_not_count(self):
-        text = _sections(*self.ZH).replace("## 背景\n\nbody\n", "<!--\n## 背景\n-->\n")
+    def test_closing_hashes_are_not_part_of_the_name(self):
+        text = _sections(*self.ZH).replace("## 背景", "## 背景 ##").replace("## 決策\n", "## C#\n")
+        assert topics_lib.section_names(text)[2:4] == ["背景", "C#"]
+
+    def test_a_comment_opened_in_a_code_block_hides_nothing_after_it(self):
+        text = _sections(*self.ZH).replace("body", "```html\n<!--\n```", 1) + "\n<!-- note -->\n"
+        assert topics_lib.section_problems(text, "zh") == []
+
+    @pytest.mark.parametrize("indent", ["", "  "])
+    def test_a_section_inside_a_comment_does_not_count(self, indent):
+        text = _sections(*self.ZH).replace(
+            "## 背景\n\nbody\n", f"{indent}<!--\n## 背景\n{indent}-->\n")
         assert "has no `## 背景`" in topics_lib.section_problems(text, "zh")[0]
 
     @pytest.mark.parametrize("name", ["100-alpha.md", "100-alpha.en.md"])

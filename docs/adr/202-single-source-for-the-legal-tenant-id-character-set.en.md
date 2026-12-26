@@ -16,7 +16,7 @@ lang: en
 
 ## Decision in brief
 
-What counts as a valid tenant id has one rule: the DNS-1123 label (the format Kubernetes commonly uses for object names), written once in the tenant-config schema; every language reads it or a copy generated from it. On an invalid id the route generator fails and outputs no configuration; the exporter loads the tenant as usual and only logs a WARN; tenant-api refuses to write it but can still read an existing one.
+What counts as a valid tenant id has one rule: the DNS-1123 label (the format Kubernetes commonly uses for object names), written once in the tenant-config schema; every language reads it or a copy generated from it. On an invalid id the route generator fails and outputs no configuration; the exporter loads the tenant as usual and only logs a WARN; tenant-api refuses to write it, and still reads an existing one unless the id contains `..` or a path separator.
 
 ## Background
 
