@@ -121,8 +121,14 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 		// the tenant's `disable` as one a subtree level hands it is; taken
 		// away, the tenant gets the built-in value (withoutDisables).
 		for _, k := range cfg.InheritedRootDisables(tenant, at) {
-			if !slices.Contains(perTenant[tenant], k) {
-				perTenant[tenant] = append(perTenant[tenant], k)
+			keys := []string{k}
+			if line, ok := gaveWayLine(cfg, described, tenant, k); ok {
+				keys = append(keys, line) // addRootDisabled reads it as that `disable` too
+			}
+			for _, k := range keys {
+				if !slices.Contains(perTenant[tenant], k) {
+					perTenant[tenant] = append(perTenant[tenant], k)
+				}
 			}
 		}
 		sort.Strings(perTenant[tenant])
@@ -304,6 +310,11 @@ func withoutDisables(cfg *config.ThresholdConfig, set []tenantKey) *config.Thres
 		// tk.key names the line as written; the config holds it under
 		// the canonical key.
 		ck, _ := config.CanonicalKeyFor(tk.key)
+		// A line folded away beside the threshold's other spelling is not
+		// the one served: taking it away takes nothing away.
+		if spelling, _, ok := config.FoldedLine(cfg.Tenants[tk.tenant][ck]); ok && spelling == tk.key {
+			continue
+		}
 		// A key the root `disable`s (InheritedRootDisables) is taken
 		// away by giving the tenant the built-in value — what the tree serves
 		// it when the root does not opt out — whatever the tenant writes for

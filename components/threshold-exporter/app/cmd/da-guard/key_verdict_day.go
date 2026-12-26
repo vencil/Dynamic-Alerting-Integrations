@@ -112,7 +112,12 @@ func servedDay(cfg *config.ThresholdConfig, at time.Time,
 	rootRefused := cfg.RefusedRootDefaults()
 	byMinute := map[int][]string{}
 	for tenant, cuts := range ownCuts(cfg, slices.Collect(maps.Keys(cfg.Tenants))) {
-		for _, m := range cuts {
+		// The lines the build cannot deliver, which no tree value holds,
+		// change with the time of day too. (One left out past its `expires:`
+		// needs no cut: it reads the same in every part, as deleted.)
+		cuts = append(cuts, config.LineCuts(undeliverable[tenant])...)
+		sort.Ints(cuts)
+		for _, m := range slices.Compact(cuts) {
 			byMinute[m] = append(byMinute[m], tenant)
 		}
 	}
@@ -131,8 +136,8 @@ func servedDay(cfg *config.ThresholdConfig, at time.Time,
 			return nil, fmt.Errorf("from %s UTC: %w", hhmm(m), err)
 		}
 		for _, tenant := range tenants {
-			p := pieceReading(part, tenant, at, kept[tenant], dropped[tenant], undeliverable[tenant],
-				rootRefused, refusedTexts)
+			p := pieceReading(part, tenant, at, kept[tenant], dropped[tenant],
+				config.LinesAtMinuteOfDay(undeliverable[tenant], m), rootRefused, refusedTexts)
 			p.sameSeries = sameSeries[tenant]
 			if d, ok := out[tenant]; ok {
 				foldDay(d, p)

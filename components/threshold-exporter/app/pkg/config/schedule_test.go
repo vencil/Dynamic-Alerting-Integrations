@@ -215,6 +215,32 @@ func TestAtMinuteOfDay_KeepsHowTheLineWasSpelt(t *testing.T) {
 	}
 }
 
+// TestAtMinuteOfDay_FixesTheLinesThatExpired: a line the merge left out past
+// its `expires:` is fixed with the served ones, and the tree is not modified.
+func TestAtMinuteOfDay_FixesTheLinesThatExpired(t *testing.T) {
+	t.Parallel()
+	cfg := loadTree(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+		"t.yaml": "tenants:\n  one:\n    mysql_cpu:\n      default: \"70\"\n      expires: \"2020-01-01T00:00:00Z\"\n" +
+			"      overrides:\n        - {window: \"01:00-02:00\", value: disable}\n",
+	})
+	if !cfg.GaveWay("one", "mysql_cpu") {
+		t.Fatal("the line did not give way: nothing is tested")
+	}
+	for minute, want := range map[int]string{90: "disable", 720: "70"} {
+		fixed := cfg.AtMinuteOfDay(minute)
+		for reader, lines := range map[string]map[string]ScheduledValue{
+			"DescribedTenant": fixed.DescribedTenant("one"), "WrittenTenant": fixed.WrittenTenant("one")} {
+			if sv := lines["mysql_cpu"]; sv.Default != want || len(sv.Overrides) != 0 {
+				t.Errorf("%s at minute %d: %+v, want %q alone", reader, minute, sv, want)
+			}
+		}
+	}
+	if sv := cfg.DescribedTenant("one")["mysql_cpu"]; len(sv.Overrides) != 1 {
+		t.Errorf("the tree itself changed: %+v", sv)
+	}
+}
+
 // TestDeprecatedKeyAliases_IsACopyOfTheTable: the exported table is the one
 // the resolver canonicalizes with, and writing to it changes nothing.
 func TestDeprecatedKeyAliases_IsACopyOfTheTable(t *testing.T) {

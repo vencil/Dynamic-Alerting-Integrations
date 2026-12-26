@@ -111,6 +111,15 @@ func (c *ThresholdConfig) describedTenant(tenant string) map[string]ScheduledVal
 	return m
 }
 
+// expiryWritten is tenant's lines as the tree wrote them (expiryState.written).
+func (c *ThresholdConfig) expiryWritten(tenant string) (map[string]ScheduledValue, bool) {
+	if c.expiry == nil {
+		return nil, false
+	}
+	lines, ok := c.expiry.written[tenant]
+	return lines, ok
+}
+
 // GaveWay reports whether tenant's line for key (any spelling) passed
 // its `expires:` at the instant the config was built and gave way: the merge
 // left it out, so what the tenant is served is what the tree serves with the
