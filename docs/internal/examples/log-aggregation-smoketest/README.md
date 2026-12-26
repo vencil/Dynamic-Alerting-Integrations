@@ -1,5 +1,5 @@
 ---
-title: "Log aggregation smoke-test fixtures (#539)"
+title: "Log aggregation smoke-test fixtures"
 tags: [internal, examples, observability]
 audience: [platform-engineer]
 version: v2.9.0
@@ -8,57 +8,48 @@ lang: zh
 
 # Log aggregation smoke-test fixtures
 
-\#539 三 phase 各做 runtime smoke-test 時用的 fixture。**不**部署到生產 cluster。
+在實驗叢集裡起一個假的 SIEM，確認日誌會同時送到 VictoriaLogs 與 SIEM，而且 SIEM 掛掉時 VictoriaLogs 不受影響。接真正的 SIEM 見 [平台日誌 runbook §7](../../platform-log-aggregation-runbook.md#7-接-siemcompliance-fan-out)。
 
-> 完整 runtime 驗證步驟見 [`docs/internal/platform-log-aggregation-runbook.md`](../../platform-log-aggregation-runbook.md) §6 + §7；本目錄只放 fixture 本體。
-
-## 內容
+⛔ **不要部署到正式環境**：假 SIEM 沒有任何認證。
 
 | 檔案 | 用途 |
 |---|---|
-| `mock-siem.yaml` | Phase 3 fan-out smoke-test 的「假 SIEM」—— 一個 stdlib Python HTTP server，把 Vector POST 過來的 ndjson 解析後印一行到 stdout。`kubectl logs -l app.kubernetes.io/name=mock-siem` 看是否收到 |
-| `vector-phase3-values.yaml` | helm/vector 用的 values overlay，把 source 鎖到 prometheus pod，配 mock-siem 為 `additionalSinks[0]`（測 fan-out + §2 back-pressure isolation） |
+| `mock-siem.yaml` | 假 SIEM：一支小 HTTP server，每收到一筆就印一行。附一條 NetworkPolicy，放行 `vector` namespace 連進來 |
+| `vector-phase3-values.yaml` | `helm/vector` 的覆寫：來源改成 Prometheus 的日誌（有穩定流量），並加上送往假 SIEM 的 sink |
 
-## 跑法（再現紅隊 T2-2 + Phase 3 fan-out）
+## 跑法
+
+⚠️ 測試期間（第 3 到第 6 步）Vector 只收 Prometheus 的日誌，gateway 稽核列與撤銷證據都停收；拖太久會響 `FederationRevocationEvidenceChannelDown`。做完立刻執行第 6 步。
 
 ```sh
-# 1) 確保 Phase 1+2 已就位（helm/victorialogs + helm/vector + helm/chargeback-aggregator；
-#    #1018 起 vector 在專屬 vector ns —— PSS privileged carve-out）
-helm list -n monitoring | grep -E "victorialogs|chargeback"
+# 1) 前提：helm/victorialogs 與 helm/vector 已裝好
+helm list -n monitoring | grep victorialogs
 helm list -n vector | grep vector
 
-# 2) 啟 mock-siem
+# 2) 起假 SIEM
 kubectl apply -f docs/internal/examples/log-aggregation-smoketest/mock-siem.yaml
 kubectl wait -n monitoring --for=condition=ready pod -l app.kubernetes.io/name=mock-siem --timeout=60s
 
-# 3) Vector 加上 fan-out 指向 mock-siem（overlay 的 endpoint 已是
-#    mock-siem.monitoring.svc FQDN，跨 ns 可解析）
-helm upgrade vector ./helm/vector -n vector \
+# 3) 讓 Vector 也送一份過去。--reuse-values 保留既有設定（例如日誌庫帳密）
+helm upgrade vector ./helm/vector -n vector --reuse-values \
   -f docs/internal/examples/log-aggregation-smoketest/vector-phase3-values.yaml
 
-# 4) 驗 fan-out 兩邊都到貨
+# 4) 假 SIEM 收到了嗎
 kubectl logs -n monitoring -l app.kubernetes.io/name=mock-siem --tail=5 \
   | grep SIEM_RECV   # 期望看到 log_type=prometheus_query_log tenant_id=... msg_len=...
 
-# 5) 驗 §2 back-pressure isolation —— SIEM down，VictoriaLogs 不能受影響
+# 5) 停掉 SIEM，Vector 應該照常運作
 kubectl scale -n monitoring deploy/mock-siem --replicas=0
 sleep 30
-kubectl get pod -n vector -l app.kubernetes.io/name=vector    # 應該 Running, RESTARTS=0
-# VictoriaLogs row count 應持續成長：
-#（經 vmauth 容器打 pod 內 loopback 上的 VictoriaLogs 本體：不經 vmauth、不需
-#  帳密——store 預設強制認證，#1295——能 exec 進 pod 才碰得到）
+kubectl get pod -n vector -l app.kubernetes.io/name=vector    # Running，RESTARTS=0
+
+# 隔一會兒跑兩次，VictoriaLogs 的筆數應該持續增加。
+# 經 vmauth 容器打 pod 內 loopback 上的 VictoriaLogs，不需帳密
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
   wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=%2A+%7C+stats+count%28%29+as+n&limit=1'
 
 # 6) 清乾淨
-kubectl scale -n monitoring deploy/mock-siem --replicas=1
 kubectl delete -f docs/internal/examples/log-aggregation-smoketest/mock-siem.yaml
-helm upgrade vector ./helm/vector -n vector --reuse-values \
-  --set 'additionalSinks=null'   # 移掉 fan-out，回 Phase 1 + 2 設定
+helm history vector -n vector        # 找出第 3 步之前的 REVISION
+helm rollback vector <REVISION> -n vector
 ```
-
-## 為什麼 mock-siem 用 Python stdlib
-
-- **零 dependency**：直接 `python:3.13-slim` + 一個 inline command，不用維護自家 image
-- **可讀**：30 行 Python 比 100 行 syslog-ng config 容易理解
-- **故意 unauthenticated**：純粹 smoke-test，**絕不**部署到 production —— 真實 SIEM 走 mTLS / token

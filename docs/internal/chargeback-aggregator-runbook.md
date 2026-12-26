@@ -8,131 +8,113 @@ lang: zh
 
 # Federation Chargeback Aggregator Runbook
 
-\#539 Phase 2 / #552 consumer #2。Prometheus query log → Vector demux → VictoriaLogs `log_type=prometheus_query_log` stream → daily CronJob 算 per-tenant cost CSV。
+每天算出每個租戶用了多少 Prometheus 查詢資源，寫成 CSV 給財務。這頁教你啟用、讀報表、驗證沒被改過、排障。
 
-> **架構脈絡**：本 runbook 接續 [`platform-log-aggregation-runbook.md`](platform-log-aggregation-runbook.md) Phase 1 之後。先把那邊的 victorialogs + vector 起好，本 runbook 的步驟才有意義。
+```
+Prometheus query log → Vector → VictoriaLogs（log_type=prometheus_query_log）→ 每日 CronJob → CSV（PVC）
+```
 
-## 1. 為什麼不能用 gateway access log 算 chargeback
+**為什麼不用 gateway 的請求數計費**：`tenant_federation_requests_total` 只數次數，掃 10 萬筆 series 的查詢和掃 10 筆的各算一次。真正的成本在 Prometheus 自己的 query log，每筆查詢都有掃描的樣本數與執行時間。
 
-`tenant_federation_requests_total{tenant,status}` 數的是「請求次數」不是「成本」。同一個租戶打一條重 query（掃 10 萬筆 series）跟一條輕 query（10 筆 series）對這個 metric 各 +1，無法區分 —— 計費會把輕重 query 收同樣的錢。
+| 我要 | 跳到 |
+|---|---|
+| 啟用 | [§1](#1-啟用) |
+| 讀報表、確認沒被改過 | [§2](#2-讀-csv-並驗證) |
+| 看懂 `platform` 那一列 | [§3](#3-用量怎麼歸給租戶) |
+| 沒資料、Job 失敗 | [§4](#4-排障) |
+| 調頻率、保留期、容量 | [§5](#5-容量與頻率) |
 
-IV-2f（#511）刻意**沒**在 Envoy 加 `series_returned` 欄位 —— Envoy 要去 buffer + 解壓 + 解析 Prometheus response body 才能數 series，成本太高；blast-radius 強制執行交給 storage 的 `--query.max-samples` cap 已經夠了。
+## 1. 啟用
 
-正確的 cost signal 在 Prometheus 自己的 `query_log_file`，每條 query 一筆 JSON 帶 `stats.samples.totalQueryableSamples` + `stats.timings.execTotalTime`，這是商用級帳單的真實來源。詳 #552。
-
-## 2. 啟用步驟
-
-前提：Phase 1（helm/victorialogs + helm/vector）已就位。
+前提：[平台日誌管線](platform-log-aggregation-runbook.md)（`helm/victorialogs` ＋ `helm/vector`）已裝好。
 
 ```sh
-# 1) Prometheus 開 query log（k8s/03-monitoring/configmap-prometheus.yaml
-#    global section 已加 query_log_file: /dev/stderr）。
+# 1) Prometheus 的 query log（k8s/03-monitoring/configmap-prometheus.yaml 的
+#    global.query_log_file: /dev/stderr，已預設開）
 kubectl apply -f k8s/03-monitoring/configmap-prometheus.yaml
 kubectl rollout restart -n monitoring deploy/prometheus
 
-# 2) Vector 加 prometheus 為 additionalSource（#1018 起 Vector 在專屬
-#    vector ns —— PSS privileged carve-out）。
+# 2) 讓 Vector 也收 Prometheus 的日誌
 helm upgrade vector ./helm/vector -n vector --reuse-values \
   --set 'additionalSources[0].name=prometheus_query_log' \
   --set 'additionalSources[0].extraLabelSelector=app=prometheus'
 
-# 3) 裝 chargeback-aggregator（daily CronJob）。
-# ⚠️ 不要加 `--wait` —— PVC 是 WaitForFirstConsumer（local-path / 多數
-#    雲端 storage class 預設行為），install 過程沒 consumer pod 觸發 →
-#    PVC 永遠 Pending → `--wait` timeout。manualJob hook 是
-#    post-install，要 install 完才會被建立去 bind PVC。
-helm install chargeback ./helm/chargeback-aggregator -n monitoring
+# 3) 裝 CronJob。日誌庫預設強制認證，先照平台日誌 runbook §1.2 建好
+#    chargeback-aggregator 的 Secret，再指名它；沒指名會收到 401。
+#    不要加 --wait：PVC 多半要等第一個 pod 出現才會綁定，--wait 會等到逾時。
+helm install chargeback ./helm/chargeback-aggregator -n monitoring \
+  --set victorialogs.auth.existingSecret=<Secret 名稱>
 ```
 
-驗 query log 真的進去 store：
+確認 query log 進了日誌庫：
 
 ```sh
-# 經 vmauth 容器（帶 busybox wget）打 pod 內 loopback 上的 VictoriaLogs 本體：
-# 不經 vmauth、不需帳密（store 預設強制認證，#1295），能 exec 進 pod 才碰得到。
+# 經 vmauth 容器打 pod 內 loopback 上的 VictoriaLogs，不需帳密；能 exec 進 pod 才碰得到
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
   wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=log_type%3Aprometheus_query_log&limit=2'
 # 期望看到 _stream={app="prometheus",k8s_namespace="monitoring",log_type="prometheus_query_log",...}
-# 內含 params.query, samples_scanned, exec_time_s 等欄位
-# （Prometheus 原生輸出 *Total*Time 單位為「秒」）
+# 以及 params.query、samples_scanned、exec_time_s
 ```
 
-跑一次 manual aggregation 看 CSV：
+立刻跑一次：
 
 ```sh
 helm upgrade chargeback ./helm/chargeback-aggregator -n monitoring \
   --reuse-values --set manualJob.enabled=true
 kubectl wait -n monitoring --for=condition=complete job/chargeback-aggregator-manual --timeout=120s
 kubectl logs -n monitoring job/chargeback-aggregator-manual
-# 期望最後一行：OK: wrote /reports/chargeback-YYYY-MM-DD.csv (N tenants); pruned 0 files older than ...
+# 期望最後一行：OK: wrote /reports/chargeback-YYYY-MM-DD.csv (N tenants, sha256=…); …
 ```
 
-讀今天的 CSV：
+## 2. 讀 CSV 並驗證
+
+跑完的 Job 不能再 `exec`，所以起一個一次性的 pod 掛上同一個 PVC。下面這支會印出今天的 CSV、驗證雜湊、再列出歷次紀錄：
 
 ```sh
-kubectl exec -n monitoring job/chargeback-aggregator-manual -- cat /reports/chargeback-$(date -u +%F).csv
-# CSV columns: tenant_id,samples_scanned,exec_time_s,queries,window_hours,generated_at
-# exec_time_s 單位是「秒」（float，如 0.000052 = 52μs），不是 ms。
-# finance pipeline 算錢時別把它當 ms。
-# 沒 tenant_id 的 row 會 bucket 成 tenant=platform（rule eval / alert eval，不可計費）
-```
-
-## 2.1 Tamper-evident verification（#566 T2-4）
-
-每筆 CSV 旁邊都會寫一個 `.csv.sha256` sidecar（`sha256sum -c` 格式）+ append 一筆到 `manifest.jsonl`。Finance pipeline / audit verifier：
-
-```sh
-# 方法 1：cron job 本身印出 sha256 prefix（最快的健檢）
-kubectl logs -n monitoring job/chargeback-aggregator-manual | grep sha256
-
-# 方法 2：操作員端用 sha256sum -c 驗證單一 CSV（標準 GNU coreutils）
 kubectl run vfy --rm -i --restart=Never --image=busybox:1.36 \
-  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"v","image":"busybox:1.36","securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}},"workingDir":"/reports","command":["sh","-c","sha256sum -c chargeback-'$(date -u +%F)'.csv.sha256"],"volumeMounts":[{"name":"r","mountPath":"/reports"}]}],"volumes":[{"name":"r","persistentVolumeClaim":{"claimName":"chargeback-aggregator-reports"}}]}}' \
+  --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":65534,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"v","image":"busybox:1.36","securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}},"workingDir":"/reports","command":["sh","-c","cat chargeback-'$(date -u +%F)'.csv; sha256sum -c chargeback-'$(date -u +%F)'.csv.sha256; cat manifest.jsonl"],"volumeMounts":[{"name":"r","mountPath":"/reports"}]}],"volumes":[{"name":"r","persistentVolumeClaim":{"claimName":"chargeback-aggregator-reports"}}]}}' \
   -n monitoring
 # 期望：chargeback-YYYY-MM-DD.csv: OK
-# 若 FAILED → CSV 被改動過、跟 sidecar 對不上 → 對照 manifest.jsonl 看是否有
-# 多筆 entry（重跑）或單筆 entry hash 跟 sidecar 不符（tamper）
-
-# 方法 3：append-only manifest 看 30 天 hash 序列
-kubectl exec -n monitoring deploy/<reader-pod> -- cat /reports/manifest.jsonl | jq .
-# 每天一筆（重跑會多筆同 date）；hash 跟對應 .csv.sha256 必須一致
 ```
 
-**重要**：這是 **tamper-evident**（有 operator 改動的訊號），**不是
-tamper-proof**（operator with PVC write 仍可同時改 CSV + .sha256 +
-manifest 三檔造假）。compliance-grade WORM 是 #566 X-2 / SIEM 端的
-責任，見 [`platform-log-aggregation-runbook.md`](platform-log-aggregation-runbook.md) §7.3。
+| 檔案 | 內容 |
+|---|---|
+| `chargeback-YYYY-MM-DD.csv` | `tenant_id,samples_scanned,exec_time_s,queries,window_hours,generated_at`。⚠️ `exec_time_s` 是**秒**（`0.000052` ＝ 52 微秒），不要當成毫秒算錢 |
+| `chargeback-YYYY-MM-DD.csv.sha256` | 該 CSV 的雜湊，`sha256sum -c` 格式 |
+| `manifest.jsonl` | 每次執行加一行雜湊，不隨保留期刪除。同一天重跑會有多行 |
 
-## 3. Tenant attribution
+**驗證結果是 `FAILED`**：CSV 被改過。對照 `manifest.jsonl`：同一天有多行，可能是重跑；只有一行而雜湊跟 `.csv.sha256` 不同，就是被改。
 
-Prometheus query log 不會原生帶 `tenant_id`。federation-proxy（IV-2a）在 query 進 Prometheus **之前**注入 `{tenant="X"}`，所以 logged query string 帶有 `tenant="X"` selector。VRL 用 regex 抽出來。
+⚠️ 這只能**看出**被改，不能**防止**被改：有 PVC 寫入權的人可以三個檔一起改。需要不可變保存時，交給 SIEM（[平台日誌 runbook §7.3](platform-log-aggregation-runbook.md#73-責任分界與-buffer-取捨)）。
 
-- federation 查詢 → query string 有 `tenant="X"` → row 的 `.tenant_id` field 是 X
-- 平台自身的 rule / alert eval → 帶 `ruleGroup` field → VRL 強制砍 `.tenant_id` → aggregator bucket 成 `tenant=platform`
-- 平台自身的 ad-hoc query（沒 tenant selector 也沒 ruleGroup）→ regex 無 match → `.tenant_id` 缺 → bucket 成 `tenant=platform`
+## 3. 用量怎麼歸給租戶
 
-`platform` row 反映平台自身負載，**不可**入客戶帳單。
+Prometheus query log 本身不帶租戶。federation-proxy 會在查詢裡注入 `{tenant="X"}`，Vector 從查詢字串把 X 抽出來。
 
-## 4. Failure modes
+| 查詢來源 | CSV 的 `tenant_id` |
+|---|---|
+| 租戶經 federation 查 | 該租戶 |
+| 平台自己的規則與告警計算 | `platform`（就算查詢裡有租戶也一樣） |
+| 平台人員手動查、沒帶租戶 | `platform` |
 
-| 症狀 | 原因 | 救法 |
+`platform` 是平台自身負載，**不可**放進客戶帳單。
+
+## 4. 排障
+
+| 症狀 | 原因 | 處置 |
 |---|---|---|
-| CSV 全是 `tenant=platform` row | federation-proxy 沒在線，所有查詢都是平台自己的 | 先確認 federation-gateway + federation-proxy 在跑 |
-| `prometheus_query_log` stream 在 VictoriaLogs 是空 | Prometheus 沒重啟 / `query_log_file` 沒生效 | `kubectl logs -n monitoring deploy/prometheus \| grep query_log` 看有沒有 query log 出 stderr |
-| CronJob 一直跑失敗 | VictoriaLogs URL 改了 / network policy 擋 | `helm get values chargeback -n monitoring` 確認 URL；`kubectl logs job/chargeback-...` 看 Python stderr |
-| CSV 重複出現舊日期 | retention 沒清乾淨 | 手動 `kubectl exec ... rm /reports/chargeback-OLD-DATE.csv`；或調 `output.retentionDays` |
-| 升 chart 版本後 `exec_time_s` 一陣子是 NaN | 24h window 內混合舊 `exec_time_ms` 跟新 `exec_time_s` row | aggregator 內建 dual-field coalesce，等舊 row 隨 VictoriaLogs retention rolls 過後自然消失（通常 24h） |
+| CSV 只有 `platform` | 沒有 federation 查詢進來 | 確認 federation-gateway 與 federation-proxy 在跑 |
+| 日誌庫裡沒有 `prometheus_query_log` | Prometheus 沒重啟，`query_log_file` 沒生效 | `kubectl logs -n monitoring deploy/prometheus \| grep query_log` |
+| Job 失敗，錯誤是 401 | 沒帶帳密或密碼不同 | 照[平台日誌 runbook §1.2](platform-log-aggregation-runbook.md#12-消費端認證vmauth) 修，下一次 Job 自動生效 |
+| Job 失敗，連不上日誌庫 | URL 改了，或 NetworkPolicy 擋住 | `helm get values chargeback -n monitoring`；看 `kubectl logs job/chargeback-…` |
+| `helm install` 卡在 PVC Pending | 用了 `--wait` | 拿掉 `--wait` 重裝 |
 
-## 5. Capacity / scaling
+## 5. 容量與頻率
 
-預設 daily 02:00 UTC，24h window，per-tenant aggregate。流量上去（>100 tenant、>10k req/s）時：
+預設值見 `helm/chargeback-aggregator/values.yaml`。
 
-- `WINDOW_HOURS` 可降到 1h 跑 hourly aggregate（finance 端要對得起來）
-- `output.retentionDays=90` 預設，financial dispute window 通常 30-90d；可調
-- PVC 預設 `output.pvcSize=5Gi`，~100 byte/row × 平均日均 row 數 × retention days 估
+- **不要改成每小時跑**：報表檔名只有日期，每次執行都覆寫當天的檔，一天只會剩最後一小時的帳。流量大（例如超過 100 個租戶）時調高 `resources`；真的要更細的頻率，得先改 chart 裡腳本的檔名。
+- **保留期** `output.retentionDays`：至少涵蓋帳單爭議期，通常 30–90 天。
+- **PVC** `output.pvcSize`：約每列 100 bytes × 每日列數 × 保留天數。
 
-## Refs
-
-- 源 issue：[#539 Phase 2](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/539)
-- Scoping ticket：[#552](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/552)
-- 上游 pipeline runbook：[`platform-log-aggregation-runbook.md`](platform-log-aggregation-runbook.md)
-- Chart：`helm/chargeback-aggregator/README.md`（repo 內路徑、不入 mkdocs 站台）
+chart 的設計與限制見 [`helm/chargeback-aggregator/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/chargeback-aggregator/README.md)。

@@ -403,6 +403,16 @@ def test_every_auto_hook_has_a_declared_ci_execution_point() -> None:
         ["pre-commit hooks vs CI execution points (#2694):", *violations])
 
 
+def test_coverage_doc_lists_exactly_the_manual_hooks() -> None:
+    """hook-vs-skill-coverage.md §4 tells people which hooks they must run by
+    hand; a manual hook missing there reads as "commit checks it"."""
+    doc = (REPO_ROOT / "docs/internal/hook-vs-skill-coverage.md").read_text(encoding="utf-8")
+    section = doc.split("\n## 4. ", 1)[1].split("\n## ", 1)[0]
+    listed = set(re.findall(r"^\| `([\w-]+)` \|", section, re.MULTILINE))
+    config = yaml.safe_load(PRECOMMIT_CONFIG.read_text(encoding="utf-8"))
+    assert listed == manual_only_hooks(config)
+
+
 # ── synthetic red / green table ──────────────────────────────────────────────
 
 

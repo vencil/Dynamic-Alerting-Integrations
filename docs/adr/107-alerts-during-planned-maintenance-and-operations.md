@@ -191,5 +191,4 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 - [ADR-301](301-tenant-api-writes-tenant-config-back-to-git.md) — tenant-api 的寫入模式
 - [ADR-105](105-custom-alert-engine.md) — 自訂告警編譯器
 - [ADR-106](106-alerting-plane-self-liveness.md) — 告警平面自我存活
-- [生命週期治理矩陣](../internal/monitoring-lifecycle-governance-matrix.md)
 - [#870](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/870) — 暫緩的維護抑制設計

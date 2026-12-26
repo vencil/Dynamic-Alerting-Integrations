@@ -3754,7 +3754,7 @@ da-tools fed-key [options]
 | `--rotate` | Rotation mode: merge the new public key into `--existing-jwks` (old + new coexist) | false |
 | `--existing-jwks <PATH>` | Current JWKS file to merge into (required with `--rotate`) | (none) |
 | `--jwks-out <PATH>` | JWKS output path | `./federation-jwks.json` |
-| `--namespace <NS>` | Namespace for the Secret manifest | `monitoring` |
+| `--namespace <NS>` | Namespace for the Secret manifest; must be the one tenant-api runs in (a pod mounts only its own namespace's Secrets) | `tenant-api` |
 | `--secret-name <NAME>` | Secret name | `tenant-federation-signing-key` |
 | `--secret-key <KEY>` | Data key inside the Secret | `federation-signing-key.pem` |
 | `--key-bits <N>` | RSA modulus size (tenant-api rejects < 2048) | `2048` |

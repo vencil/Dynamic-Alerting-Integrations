@@ -896,18 +896,6 @@ class TestScopingInvariantsOfTheMountRule:
         p = self._doc(tmp_path, body)
         assert mod.check_writable_mount_has_user([p], tmp_path) == []
 
-    def test_archived_notes_are_out_of_scope(self, tmp_path, monkeypatch):
-        """`docs/internal/archive/` 的例子是刻意過期的歷史紀錄。"""
-        p = tmp_path / "docs" / "internal" / "archive" / "old.md"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(self._fenced(
-            "docker run --rm",
-            "  -v $(pwd)/out:/data/output",
-            "  ghcr.io/vencil/da-tools:v2.9.0 init"), encoding="utf-8")
-        # tmp 樹沒有那三個 landing page，否則 run() 會回 datools-doc-file-missing
-        monkeypatch.setattr(mod, "_EXTRA_DOC_FILES", ())
-        assert mod.run(tmp_path) == []
-
 
 class TestPositionCheckDoesNotFireOutsideItsDomain:
     """`datools-user-flag-after-image` 的兩個前置條件都是誤紅方向。
@@ -992,8 +980,7 @@ class TestPinnedInvocationCapability:
     repoints a pin. These tests grade the extractor + oracle that bump_docs
     calls; the wiring itself is pinned in tests/dx/test_bump_docs.py.
 
-    Intentional-break dogfood (testing-playbook §v2.8.0 "Intentional-break
-    dogfood"): each test below whose name states a guarantee was verified by
+    Intentional break (testing-playbook §迴歸測試與守衛): each test below whose name states a guarantee was verified by
     mutating away the code path it names and confirming it goes red. The one
     mutation the names do NOT give you is the comparison itself — turn
     `inv.subcommand not in command_map_keys` into `False` and the flagging

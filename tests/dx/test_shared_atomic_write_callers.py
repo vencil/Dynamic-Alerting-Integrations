@@ -13,8 +13,7 @@ tool as rc 2 plus one line naming the target — not a traceback at rc 1.
 Each call site is driven through its real ``main`` with only its INPUTS
 stubbed (what to render, where the target is), so the write path — the
 artifact entry, the helper, ``exit_on_output_write_error``
-— is the code that ships. ``CALLERS`` holds the sites (#2128's eight, less
-``audit_rules_drift`` since #3982); every test is
+— is the code that ships. ``CALLERS`` holds the sites; every test is
 parametrized over all of them.
 
 The adapters are module-level on purpose: the same scenarios can be replayed
@@ -783,8 +782,7 @@ def test_the_caller_table_is_the_surveyed_population():
     function that still calls the helper — so a moved call is noticed here
     rather than the table silently testing a neighbour. #3107: a committed artifact
     may reach the helper through its entry point, `_lib_io.write_repo_artifact`.
-    #3982 (owner 2026-11-18): `audit_rules_drift --out` is an operator
-    output now and left the table (seven of the eight remain). #3981, second
+    #3981, second
     batch: five more sites that rewrote a tracked file with a bare write;
     third batch: two generators of committed copies of a schema definition;
     fourth batch: sync_schema and gen_recipe_contract. #4966: the generated

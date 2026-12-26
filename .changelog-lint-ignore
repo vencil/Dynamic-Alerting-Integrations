@@ -19,5 +19,5 @@
 # not part of lint-exemptions.toml (docs/internal/lint-policy.md §5).
 #
 # When possible, PREFER fixing the PR title BEFORE squash-merging
-# instead of adding the SHA here. See lesson #32 in
-# docs/internal/github-release-playbook.md for background.
+# instead of adding the SHA here (`make squash-merge` composes and checks
+# the squash message for you).

@@ -1,6 +1,6 @@
-# actual-vs-threshold double-metric alert (per design §4.3).
+# actual-vs-threshold double-metric alert.
 #
-# Why double-metric: v1 design used a single metric `bench_trigger`
+# Why double-metric: the first version used a single metric `bench_trigger`
 # self-compared against literal 100, which is logically meaningless
 # (a metric exceeding a constant tells you nothing about exporter
 # behavior). The double-metric model mirrors production: exporter
@@ -20,7 +20,7 @@
 #   user_threshold{component="bench",metric="trigger",severity="warning",
 #                  tenant="bench-run-N"} 50
 # NOT `user_threshold{metric="bench_trigger"}` — the original alert
-# rule drafted in design §4.3 used the latter and never matched.
+# rule draft used the latter and never matched.
 # Diagnosed via local exporter scrape against a representative fixture
 # during 4th cancelled workflow_dispatch (#24945790974) investigation.
 

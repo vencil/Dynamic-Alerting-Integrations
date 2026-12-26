@@ -319,11 +319,10 @@ def test_check_warm_up_anchors_resolve_no_skip_requires_all_anchors(driver):
     assert "resolve.T1_unix_ns" in zeros
 
 
-def test_anchor_keys_constant_matches_design_doc(driver):
+def test_anchor_keys_are_the_five_anchor_protocol(driver):
     """Lock the anchor key set against the 5-anchor protocol in
-    docs/internal/archive/design/phase-b-e2e-harness.md §5.2. Adding a 6th
-    anchor (or renaming) is a breaking design change that should
-    require explicit test update."""
+    driver.py's docstring. Adding a 6th anchor (or renaming) breaks the
+    per-run JSON readers and should require explicit test update."""
     assert driver.ANCHOR_KEYS == (
         "T0_unix_ns",
         "T1_unix_ns",
