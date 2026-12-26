@@ -315,7 +315,7 @@ export REGISTRY_USERNAME=<user> REGISTRY_PASSWORD=<PAT>
 IMG=ghcr.io/vencil/<image>; VERSION=<x.y.z>; REVISION=<該 tag 的 commit sha>
 DIGEST=$(docker buildx imagetools inspect "$IMG:candidate-<run_id>-<run_attempt>" --format '{{.Manifest.Digest}}')
 python3 scripts/tools/dx/check_release_immutable.py image --ref "$IMG:v$VERSION" --revision "$REVISION"  # 必須印 ✅ publish
-cosign sign --yes "$IMG@$DIGEST"                                     # 只有 da-tools、recipe-preview
+cosign sign --yes "$IMG@$DIGEST"                                     # 只有 da-tools、recipe-preview；版號用 toolchain/cosign.env 的
 docker buildx imagetools create --tag "$IMG:latest" "$IMG@$DIGEST"   # latest 先
 docker buildx imagetools create --tag "$IMG:v$VERSION" "$IMG@$DIGEST" # 版號最後
 docker buildx imagetools inspect "$IMG:v$VERSION" --format '{{.Manifest.Digest}}'  # 必須等於 $DIGEST

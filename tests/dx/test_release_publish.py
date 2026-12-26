@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -141,6 +142,7 @@ def env(tmp_path, monkeypatch):
     out = tmp_path / "github_output"
     out.write_text("", encoding="utf-8")
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("GITHUB_REF", "refs/tags/tools/v1.0.0")
     for k in ("REGISTRY_USERNAME", "REGISTRY_PASSWORD"):
         monkeypatch.delenv(k, raising=False)
     return out
@@ -176,6 +178,8 @@ def test_first_publish_scans_signs_then_writes_latest_first_and_the_version_last
     reg, digest, cmds = _publishable()
     assert _run_image(monkeypatch, reg, cmds, "--sign", digest=digest) == 0
     assert cmds.calls[0] == ["cosign", "sign", "--yes", f"{IMG}@{digest}"]
+    assert cmds.calls[1][:3] == ["cosign", "verify", "--certificate-identity"]
+    assert cmds.calls[1][-1] == f"{IMG}@{digest}"
     first_publish = cmds.order.index("cosign")
     assert set(cmds.order[:first_publish]) == {"trivy"} and len(cmds.scanned()) == 2, \
         "every platform is scanned before anything is signed"
@@ -234,14 +238,15 @@ def test_every_versioned_tag_is_checked_not_only_the_first(env, monkeypatch, cap
 
 @pytest.mark.parametrize("cmds, why", [
     (dict(fail={("cosign", "sign"): 1}), "sign fails"),
+    (dict(fail={("cosign", "verify"): 1}), "the signature does not verify"),
     (dict(fail={("docker", "buildx"): 1}), "imagetools fails"),
     (dict(inspect="sha256:" + "f" * 64), "read-back differs"),
-], ids=["sign", "imagetools", "read-back"])
+], ids=["sign", "verify", "imagetools", "read-back"])
 def test_a_failing_or_unverified_publish_is_rc_2(env, monkeypatch, capsys, cmds, why):
     reg, digest, c = _publishable(**cmds)
     assert _run_image(monkeypatch, reg, c, "--sign", digest=digest) == 2, why
     assert env.read_text(encoding="utf-8") == ""
-    if why == "sign fails":
+    if "sign" in why:
         assert not any(x[:2] == ["docker", "buildx"] for x in c.calls), "promoted unsigned"
     capsys.readouterr()
 
@@ -532,11 +537,14 @@ def test_chart_already_published_different_is_rc_1_and_not_pushed(env, monkeypat
 @pytest.fixture
 def files(tmp_path):
     out = []
-    for name in ("a.tar.gz", "SHA256SUMS", "a.tar.gz.sig"):
+    for name in ("b.zip", "a.tar.gz"):
         p = tmp_path / name
         p.write_bytes(name.encode())
         out.append(str(p))
     return out
+
+
+_SIGNED = ("SHA256SUMS", "SHA256SUMS.sigstore.json")
 
 
 def _assets(monkeypatch, cmds, files):
@@ -547,8 +555,13 @@ def _assets(monkeypatch, cmds, files):
 def test_no_release_creates_it_and_uploads_everything_without_clobber(env, monkeypatch, files, capsys):
     cmds = Commands(releases=[])
     assert _assets(monkeypatch, cmds, files) == 0
-    assert cmds.calls[1][:4] == ["gh", "release", "create", "tools/v1.0.0"]
-    assert cmds.calls[2] == ["gh", "release", "upload", "tools/v1.0.0", *files]
+    # The list is signed and verified before the Release exists.
+    assert [c[:3] for c in cmds.calls[:4]] == [
+        ["gh", "release", "list"], ["cosign", "sign-blob", "--yes"],
+        ["cosign", "verify-blob", "--certificate-identity"], ["gh", "release", "create"]]
+    upload = cmds.calls[4]
+    assert upload[:6] == ["gh", "release", "upload", "tools/v1.0.0", *files]
+    assert [Path(f).name for f in upload[6:]] == ["SHA256SUMS", "SHA256SUMS.sigstore.json"]
     assert not any("--clobber" in c for c in cmds.calls)
     capsys.readouterr()
 
@@ -562,9 +575,9 @@ def test_a_release_with_none_of_the_assets_gets_them_all(env, monkeypatch, files
 
 
 def test_a_release_with_all_assets_is_left_alone(env, monkeypatch, files, capsys):
-    cmds = Commands(releases=["tools/v1.0.0"], assets=["a.tar.gz", "SHA256SUMS", "a.tar.gz.sig", "x"])
+    cmds = Commands(releases=["tools/v1.0.0"], assets=["a.tar.gz", "b.zip", *_SIGNED, "x"])
     assert _assets(monkeypatch, cmds, files) == 0
-    assert not any(c[:3] == ["gh", "release", "upload"] for c in cmds.calls)
+    assert [c[:3] for c in cmds.calls] == [["gh", "release", "list"], ["gh", "release", "view"]]
     assert env.read_text(encoding="utf-8") == "publish=false\n"
     capsys.readouterr()
 
@@ -587,10 +600,72 @@ def test_assets_that_cannot_be_listed_or_read_are_rc_2(env, monkeypatch, files, 
 def test_an_asset_whose_upload_did_not_complete_is_not_present(env, monkeypatch, files, capsys):
     """gh lists an interrupted upload with a state other than `uploaded`."""
     cmds = Commands(releases=["tools/v1.0.0"],
-                    assets=["a.tar.gz", "SHA256SUMS", {"name": "a.tar.gz.sig", "state": "starter"}])
+                    assets=["a.tar.gz", *_SIGNED, {"name": "b.zip", "state": "starter"}])
     assert _assets(monkeypatch, cmds, files) == 1
     assert not any(c[:3] == ["gh", "release", "upload"] for c in cmds.calls)
     assert "not fully uploaded" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("command", ["sign-blob", "verify-blob"])
+def test_a_list_that_cannot_be_signed_or_verified_publishes_nothing(
+        env, monkeypatch, files, capsys, command):
+    cmds = Commands(fail={("cosign", command): 1})
+    assert _assets(monkeypatch, cmds, files) == 2
+    assert not any(c[2] in ("create", "upload") for c in cmds.calls if c[0] == "gh")
+    capsys.readouterr()
+
+
+# ── signing ─────────────────────────────────────────────────────────────────
+
+def test_signing_check_signs_and_verifies_as_a_customer_would(env, monkeypatch, capsys):
+    cmds = Commands()
+    monkeypatch.setattr(rp, "RUN", cmds)
+    assert rp.main(["signing-check"]) == 0
+    sign, verify = cmds.calls
+    assert sign[:4] == ["cosign", "sign-blob", "--yes", "--bundle"]
+    assert verify[:6] == [
+        "cosign", "verify-blob", "--certificate-identity",
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml"
+        "@refs/tags/tools/v1.0.0",
+        "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com"]
+    assert verify[7:] == sign[4:]
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("ref", ["", "refs/heads/main"])
+def test_signing_outside_a_tag_run_is_rc_2(env, monkeypatch, capsys, ref):
+    monkeypatch.setenv("GITHUB_REF", ref)
+    cmds = Commands()
+    monkeypatch.setattr(rp, "RUN", cmds)
+    assert rp.main(["signing-check"]) == 2 and cmds.calls == []
+    assert "GITHUB_REF" in capsys.readouterr().err
+
+
+def test_the_pinned_cosign_signs_and_verifies_a_checksum_list(tmp_path, monkeypatch, files):
+    """The real cosign, with the calls a release makes, a local key in place of
+    the GitHub identity and no transparency log (nothing leaves this machine).
+    CI installs toolchain/cosign.env's cosign and sets VIBE_REQUIRE_COSIGN."""
+    if shutil.which("cosign") is None:
+        assert os.environ.get("VIBE_REQUIRE_COSIGN") != "1", "VIBE_REQUIRE_COSIGN=1 but no cosign on PATH"
+        pytest.skip("no cosign (bash scripts/ops/install_tool.sh cosign)")
+    monkeypatch.setattr(rp, "RUN", subprocess.run)
+    monkeypatch.setenv("COSIGN_PASSWORD", "")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for proxy in ("HTTPS_PROXY", "https_proxy"):
+        monkeypatch.setenv(proxy, "http://127.0.0.1:9")
+    monkeypatch.chdir(tmp_path)
+    rp._run(["cosign", "generate-key-pair"], timeout=60)
+    rp._run(["cosign", "signing-config", "create", "--out", "offline.json"], timeout=60)
+    sums, bundle = tmp_path / rp.CHECKSUMS, tmp_path / rp.BUNDLE
+    rp.write_checksums([Path(f) for f in files], sums)
+    assert [ln.split("  ")[1] for ln in sums.read_text(encoding="utf-8").splitlines()] == [
+        "a.tar.gz", "b.zip"]
+    verify = ("--key", "cosign.pub", "--insecure-ignore-tlog")
+    rp.sign_file(sums, bundle, ("--key", "cosign.key", "--signing-config", "offline.json"), verify)
+
+    sums.write_text(sums.read_text(encoding="utf-8").replace("a.tar.gz", "c.tar.gz"), encoding="utf-8")
+    with pytest.raises(rp.CallerError):
+        rp._run(["cosign", "verify-blob", *verify, "--bundle", str(bundle), str(sums)], timeout=60)
 
 
 # ── $GITHUB_OUTPUT through the operator entry (#3981) ────────────────────────

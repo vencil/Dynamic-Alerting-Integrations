@@ -754,7 +754,6 @@ _MUST_BE_DISABLED = [
     ("github-actions", "python", "github-releases", "uses-with", "minor"),
     ("github-actions", "helm", "github-releases", "uses-with", "minor"),
     ("github-actions", "aquasecurity/trivy", "github-releases", "uses-with", "minor"),
-    ("github-actions", "sigstore/cosign", "github-releases", "uses-with", "patch"),
     # language versions inside the dev container features, bound to CI / go.mod.
     ("devcontainer", "node", "node-version", None, "major"),
     ("devcontainer", "go", "golang-version", None, "patch"),
@@ -891,21 +890,6 @@ def test_builtin_manager_majors_wait_for_the_dashboard(manager, dep, datasource,
     got = _resolve(_load_config(), manager=manager, dep=dep, datasource=datasource,
                    dep_type=dep_type, update="major")
     assert got["enabled"] is True and got.get("dependencyDashboardApproval") is True, got
-
-
-@pytest.mark.parametrize("dep", ["sigstore/cosign-installer", "anchore/sbom-action"])
-def test_signing_chain_actions_wait_for_the_dashboard(dep):
-    """release.yaml: 'bump deliberately' — never ride the grouped Actions PR."""
-    got = _resolve(_load_config(), manager="github-actions", dep=dep,
-                   datasource="github-tags", dep_type="action", update="patch")
-    assert got.get("dependencyDashboardApproval") is True, got
-    # Approval alone is not enough: without a group of its own the dep inherits
-    # the general `GitHub Actions` groupName and, once approved, lands in the same
-    # PR as every unrelated action bump (CodeRabbit on #2383).
-    assert got.get("groupName") == "release signing chain", got
-    assert got.get("groupName") != _resolve(
-        _load_config(), manager="github-actions", dep="actions/checkout",
-        datasource="github-tags", dep_type="action", update="patch").get("groupName"), got
 
 
 def test_dockerfile_manager_never_co_owns_a_custom_regex_ref():

@@ -96,7 +96,7 @@ docker run --rm \
 | Windows | amd64 | `da-parser-windows-amd64.zip` |
 | Windows | arm64 | `da-parser-windows-arm64.zip` |
 
-每份 archive 內含**一個** binary（或 `<name>.exe`），再加一份**單一** `SHA256SUMS` 檔案列出全部 archive 與 raw binary 的 hash。客戶可以只下載自己需要的（純驗 conf.d/ 拿 `da-guard` 就好；要做 PromRule 解析+portability check 再加 `da-parser`）。
+每份 archive 內含**一個** binary（或 `<name>.exe`），再加一份**單一** `SHA256SUMS` 檔案列出 Release 上其他每個檔的 hash。客戶可以只下載自己需要的（純驗 conf.d/ 拿 `da-guard` 就好；要做 PromRule 解析+portability check 再加 `da-parser`）。
 
 ### 安裝範例（Linux/macOS）
 
@@ -111,7 +111,7 @@ curl -fsSLO "${URL}/da-guard-${OS}-${ARCH}.tar.gz"   # 保留原檔名，SHA256S
 curl -fsSLo SHA256SUMS "${URL}/SHA256SUMS"
 
 # 驗 hash：不符時印出 FAILED、結束碼非零——看到 FAILED 就停，不要往下裝
-sha256sum --check --ignore-missing SHA256SUMS
+awk -v f="da-guard-${OS}-${ARCH}.tar.gz" '$2 == f' SHA256SUMS | sha256sum --check -
 
 tar xzf da-guard-${OS}-${ARCH}.tar.gz
 sudo install -m 0755 da-guard-${OS}-${ARCH} /usr/local/bin/da-guard
@@ -156,19 +156,14 @@ Exit code：`0` 通過 / `1` 偵測到 error 級 finding（block CI）/ `2` call
 ```bash
 TAG=tools/v2.9.0    # 版號由 bump_docs.py 在 release 時同步；可換成你要安裝的實際 release tag
 VER=${TAG#tools/v}
-URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/${TAG}
 
-# 1. 下載 image tar + SHA256
-curl -fsSLO "${URL}/da-tools-image-v${VER}.tar.gz"
-curl -fsSLO "${URL}/da-tools-image-v${VER}.tar.gz.sha256"
+# 1.–2. 下載 image tar，驗簽章與 hash（腳本的取得方式見下方 Signature Verification）
+./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.tar.gz" --download-dir "da-tools-v${VER}"
 
-# 2. 驗 hash
-sha256sum --check da-tools-image-v${VER}.tar.gz.sha256
-
-# 3. 把整個 tar.gz 搬到 air-gapped 環境（USB / 內網 file transfer / etc.）
+# 3. 把整個 da-tools-v${VER}/ 搬到 air-gapped 環境（USB / 內網 file transfer / etc.）
 
 # 4. 在 air-gapped 環境裡 import 進本地 docker
-gunzip -c da-tools-image-v${VER}.tar.gz | docker load
+gunzip -c "da-tools-v${VER}/da-tools-image-v${VER}.tar.gz" | docker load
 # 印出: Loaded image: ghcr.io/vencil/da-tools:v2.9.0
 
 # 5. 重新 tag 到內網 registry（選用）
@@ -190,16 +185,18 @@ docker push internal-registry.corp/da-tools:v2.9.0
 
 | Asset | 內容 |
 |---|---|
-| `SHA256SUMS` | 全部 archive 與 raw binary 的 hash（da-guard × 6 + da-parser × 6 OS/ARCH 組合，路徑 B / C 都會用到）|
-| `da-tools-image-v<X.Y.Z>.tar.gz.sha256` | air-gapped image tar 的 hash（路徑 C 用）|
+| `SHA256SUMS` | Release 上其他每個檔的 hash：binary archive、air-gapped image tar、SBOM |
+| `SHA256SUMS.sigstore.json` | `SHA256SUMS` 的簽章，見下一節 |
+
+`tools/v2.9.0` 及更早的 `SHA256SUMS` 只列 binary；image tar 的 hash 在 `da-tools-image-v<X.Y.Z>.tar.gz.sha256`。
 
 ## Signature Verification
 
-`tools/v2.9.0` 起，每個 Release artefact 都附帶 **cosign keyless 簽章**
-（[sigstore](https://www.sigstore.dev/) ecosystem，業界標準）+ **SBOM**
-（SPDX + CycloneDX 雙格式）。簽章證明 artefact 來自我方 GitHub
-Actions release workflow 在指定 `tools/v*` tag 觸發時的簽章紀錄
-（不只「沒被改」，更「真的是 vencil 發的」）。
+每個 `tools/v*` Release 都附 **cosign keyless 簽章**（[sigstore](https://www.sigstore.dev/)）與 **SBOM**（SPDX、CycloneDX 兩種格式）。簽章證明檔案是我方 GitHub Actions release workflow 在那個 tag 產出的，不只是「沒被改過」。
+
+簽章只有一份：簽的是 `SHA256SUMS`，而它列出 Release 上其他每個檔的 hash。Docker image 另外簽在 registry 上。
+
+**要求**：[cosign v3](https://docs.sigstore.dev/cosign/installation/)（v2.6.3 以上也可以）。
 
 ### Quick verification（推薦，使用我方 helper script）
 
@@ -209,46 +206,51 @@ curl -fsSLo verify_release.sh \
     https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/scripts/tools/dx/verify_release.sh
 chmod +x verify_release.sh
 
-# 驗證單一 binary archive
-./verify_release.sh --tag tools/v2.9.0 --artefact da-parser-linux-amd64.tar.gz
+TAG=tools/v2.9.0; VER=${TAG#tools/v}
 
-# 驗證 air-gapped image tar
-./verify_release.sh --tag tools/v2.9.0 --artefact da-tools-image-v2.8.0.tar.gz
+# 單一 binary archive
+./verify_release.sh --tag "$TAG" --artefact da-parser-linux-amd64.tar.gz
 
-# 驗證 SBOM（CycloneDX 格式）
-./verify_release.sh --tag tools/v2.9.0 --artefact da-tools-image-v2.8.0.cyclonedx.json
+# air-gapped image tar
+./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.tar.gz"
+
+# SBOM（CycloneDX 格式）
+./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.cyclonedx.json"
 ```
 
-Script 自動完成：(1) 下載 archive + .sig + .cert + SHA256SUMS；
-(2) sha256 比對；(3) cosign 驗章 + 比對 certificate identity = 我方
-release.yaml workflow path @ 指定 tag。
+腳本下載檔案，驗 `SHA256SUMS` 的簽章（簽章身分須為我方 release.yaml 在該 tag 的執行），再比對檔案的 hash。`tools/v2.9.0` 及更早是每個檔各自一組 `.sig` + `.cert`，同一個指令也能驗。
 
 ### Manual verification（建議客戶 CI 走這條，不依賴我方 script）
 
-**要求**：[cosign v2.x](https://docs.sigstore.dev/cosign/installation/) 已安裝。
-
-**Binary archive**：
+**下載的檔案**：
 
 ```bash
-TAG=tools/v2.9.0
+TAG=tools/v<X.Y.Z>
 ARTEFACT=da-parser-linux-amd64.tar.gz
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG
 
-# 下載 artefact + 簽章 + cert
-curl -fsSLo "$ARTEFACT"        "$URL/$ARTEFACT"
-curl -fsSLo "${ARTEFACT}.sig"  "$URL/${ARTEFACT}.sig"
-curl -fsSLo "${ARTEFACT}.cert" "$URL/${ARTEFACT}.cert"
+for f in "$ARTEFACT" SHA256SUMS SHA256SUMS.sigstore.json; do curl -fsSLO "$URL/$f"; done
 
-# 驗章（certificate-identity 指向我方 release workflow + tag；
-#       任一參數對不上 = 不是這個 release 簽的）
+# 簽章身分是我方 release workflow + tag；任一參數對不上 = 不是這個 release 簽的。
+# 簽章通過才比對檔案；任一步失敗，或清單沒列這個檔，結束碼都是非零
 cosign verify-blob \
     --certificate-identity \
         "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --signature "${ARTEFACT}.sig" \
-    --certificate "${ARTEFACT}.cert" \
+    --bundle SHA256SUMS.sigstore.json \
+    SHA256SUMS && \
+awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
+```
+
+`tools/v2.9.0` 及更早沒有 `SHA256SUMS.sigstore.json`，改下載該檔自己的 `.sig` 與 `.cert`：
+
+```bash
+cosign verify-blob \
+    --certificate-identity \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --signature "${ARTEFACT}.sig" --certificate "${ARTEFACT}.cert" \
     "$ARTEFACT"
-# Verified OK ← 成功訊息
 ```
 
 **Docker image**：
@@ -273,24 +275,29 @@ cosign verify \
 | `da-tools-image-v<X.Y.Z>.spdx.json` | SPDX (Linux Foundation 標準) | 一般企業 vulnerability scanning，FedRAMP / NIST workflows |
 | `da-tools-image-v<X.Y.Z>.cyclonedx.json` | CycloneDX (OWASP) | 開源 supply chain tools 偏好（Dependency-Track, OWASP Defect Dojo, etc.）|
 
-兩個 SBOM 也都附 `.sig` + `.cert`（避免 SBOM 被 tamper 後失去意義），
-驗章方式同 binary archive。
+兩個 SBOM 都列在簽過的 `SHA256SUMS` 裡，驗法同上。
 
 ### Air-gapped 環境驗章
 
-cosign keyless 預設依賴 sigstore TUF root + Rekor transparency log
-（需要 outbound HTTPS）。完全 air-gapped 環境兩個選項：
+簽章檔 `SHA256SUMS.sigstore.json` 已含憑證與透明度紀錄的證明，離線驗章只另外需要 sigstore 的信任根。在能聯外的機器先產一份，跟檔案一起帶進去：
 
-1. **TUF mirror 預先 sync**：客戶 ops 在能聯外環境跑
-   `cosign initialize --mirror <local-https-mirror>` + 把 `~/.sigstore`
-   目錄打包進 air-gap import bundle
-2. **Skip transparency log**（降級驗證，仍保留簽章驗證）：
-   ```bash
-   COSIGN_EXPERIMENTAL=1 cosign verify-blob --insecure-ignore-tlog \
-       --certificate-identity "..." \
-       --certificate-oidc-issuer "..." \
-       ...
-   ```
+```bash
+# 能聯外的機器（這一步需要 cosign v3）
+cosign trusted-root create --with-default-services --out trusted_root.json
+
+# air-gapped 環境（TAG 為該 Release 的 tag，ARTEFACT 為要驗的檔名）
+cosign verify-blob --trusted-root trusted_root.json \
+    --certificate-identity \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --bundle SHA256SUMS.sigstore.json \
+    SHA256SUMS && \
+awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
+```
+
+信任根會隨 sigstore 換金鑰而更新，每次匯入新 Release 時重新產一份。
+
+`tools/v2.9.0` 及更早沒有這個簽章檔，逐檔的 `.sig` 與 `.cert` 不含透明度紀錄的證明，驗章時要連網查詢，不能照上面離線驗。請在能聯外的機器驗完再搬進去。
 
 如果你的 security team 對 cosign keyless 模式有疑慮，或要求 GPG /
 Authenticode 等其他簽章方式，請[開 issue](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/new?template=signing-request.md)

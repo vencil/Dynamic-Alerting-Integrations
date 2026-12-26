@@ -345,6 +345,10 @@ REGISTERED: dict[str, dict[str, int]] = {
         "write_marker .mkdir [state]": 1,
         "write_marker .touch [state]": 1,
     },
+    "scripts/tools/dx/release_publish.py": {
+        "check_signing .write_text [scratch]": 1,
+        "write_checksums .write_text [scratch]": 1,
+    },
     "scripts/tools/lint/check_admin_config_schema.py": {
         "config_check open(w) [scratch]": 1,
         "config_check os.chmod [scratch]": 1,

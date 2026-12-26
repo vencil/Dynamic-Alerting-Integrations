@@ -78,7 +78,7 @@ _IMAGE_PUBLISH = re.compile(r"\brelease_publish\.py\s+image\b")
 _PUBLISH_RUN_PATTERNS = {
     "promote": re.compile(r"\bimagetools\s+create\b|release_publish\.py\s+image\b"),
     "helm-push": re.compile(r"\bhelm\s+push\b|release_publish\.py\s+chart\b"),
-    "cosign": re.compile(r"\bcosign\s+sign(-blob)?\b"),
+    "cosign": re.compile(r"\bcosign\s+sign(-blob)?\b|release_publish\.py\s+assets\b"),
     "sbom": re.compile(r"\bsyft\s"),
     "gh-release": re.compile(r"\bgh\s+release\s+(create|upload)\b|release_publish\.py\s+assets\b"),
 }
