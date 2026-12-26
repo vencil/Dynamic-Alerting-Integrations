@@ -756,3 +756,26 @@ func TestKeyVerdict_ATenantsUnservedLineIsNotReadOnTheOther(t *testing.T) {
 		t.Errorf("%v, blocks %v, want not_served and refused", r, doc["blocks"])
 	}
 }
+
+// A row judged on the other spelling's entry carries that line's gate kind, and
+// a lower line whose reading the upper row does not take keeps its findings.
+func TestKeyVerdict_ALowerLinesFindingsAreKept(t *testing.T) {
+	t.Parallel()
+	_, _, doc := keyVerdictAt(t, map[string]string{
+		"_defaults.yaml":     "defaults:\n  mysql_threads_running: 70\n",
+		"g/_defaults.yaml":   "defaults:\n  'mysql_threads_running{db=\"a\"}': 60\n",
+		"g/h/_defaults.yaml": "defaults:\n  'mysql_cpu" + "{db=\"a\"}': abc\n",
+		"g/h/ta.yaml":        "tenants:\n  ta:\n    _metadata: {owner: x}\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, `mysql_cpu{db="a"}`); r["reason"] != "undeliverable" || r["gate_kind"] != "subtree_default_undeliverable" || r["file"] != "g/h/_defaults.yaml" {
+		t.Errorf("the refused line over an undeliverable one: %v", r)
+	}
+	_, _, doc = keyVerdictAt(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\ntenants:\n  ta:\n    mysql_cpu" + ": 60\n" +
+			`    mysql_threads_running: {default: "60", overrides: [{window: "01:00-05:00", value: "50"}, {window: "02:00-03:00", value: "40"}]}` + "\n",
+		"g/ta.yaml": "tenants:\n  ta:\n    mysql_cpu" + `: {default: abc, expires: "2026-01-01T00:00:00Z"}` + "\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, "mysql_threads_running"); len(r["dead_entries"].([]any)) != 1 || doc["blocks"] != true {
+		t.Errorf("the served line's covered window: %v, blocks %v", r, doc["blocks"])
+	}
+}

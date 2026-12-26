@@ -64,6 +64,7 @@
 package keyverdict
 
 import (
+	"cmp"
 	"slices"
 	"sort"
 	"strings"
@@ -504,8 +505,9 @@ func Judge(in Input) Tree {
 			if hasSrc && src.Layer == config.KeyLayerDefaults && fileLevelKey(key) {
 				continue
 			}
+			served := key // the spelling whose entry the row is judged on
 			if hasSrc {
-				sk, hasSk = withOtherSpelling(sv.Keys, ef.Sources, key, sk, hasSk)
+				sk, served, hasSk = withOtherSpelling(sv.Keys, ef.Sources, key, sk, hasSk)
 			}
 			if judgedOnOtherRow(sv.Keys, ef.Sources, key) {
 				continue
@@ -516,7 +518,8 @@ func Judge(in Input) Tree {
 			}
 			v := judgeKey(tenant, key, sk, hasSk, src, hasSrc, value, held, hasRows,
 				in.Heads, policy, retired)
-			v.GateKind = optional(gateKindOf(key, in.Undeliverable[tenant], ef.NotServed))
+			v.GateKind = optional(cmp.Or(gateKindOf(key, in.Undeliverable[tenant], ef.NotServed),
+				gateKindOf(served, in.Undeliverable[tenant], ef.NotServed)))
 			rows = append(rows, v)
 		}
 		rows = append(rows, profileNotFilled(tenant, ef.NotServed, all)...)
@@ -740,14 +743,19 @@ func lineBelow(sources map[string]config.KeySource, s, key string) bool {
 }
 
 // judgedOnOtherRow reports whether key has no row: the threshold's other
-// spelling has a line in the config, and key's is below it, or key has none
-// and its entry is judged on that row (entryJudgedOn) — as the one row they are
-// when both are in one spelling.
+// spelling has a line in the config, and key's entry is judged on that row
+// (entryJudgedOn), or key's line is below it with no entry — the one row they
+// are when both are in one spelling. A lower line with a reading that row does
+// not take keeps its own: its findings are named nowhere else.
 func judgedOnOtherRow(keys map[string]ServedKey, sources map[string]config.KeySource, key string) bool {
 	_, own := sources[key]
+	_, has := keys[key]
 	_, spellings := config.SpellingsOf(key)
 	for _, s := range spellings {
-		if _, written := sources[s]; written && (lineBelow(sources, key, s) || !own && entryJudgedOn(keys, sources, key, s)) {
+		if _, written := sources[s]; !written {
+			continue
+		}
+		if below := lineBelow(sources, key, s); below && !has || (below || !own) && entryJudgedOn(keys, sources, key, s) {
 			return true
 		}
 	}
@@ -758,24 +766,25 @@ func judgedOnOtherRow(keys map[string]ServedKey, sources map[string]config.KeySo
 // config, is judged on: own (has: there is one), or the other spelling's where
 // that one is judged on this row (entryJudgedOn). A RootDisable entry says what
 // the root's `disable` does, and stands alone only for a line with no entry;
-// any other is what is served in the line's place.
+// any other is what is served in the line's place. The spelling returned is the
+// one whose entry it is.
 func withOtherSpelling(keys map[string]ServedKey, sources map[string]config.KeySource, key string,
-	own ServedKey, has bool) (ServedKey, bool) {
+	own ServedKey, has bool) (ServedKey, string, bool) {
 	_, spellings := config.SpellingsOf(key)
 	for _, s := range spellings {
 		if !entryJudgedOn(keys, sources, s, key) {
 			continue
 		}
-		a, b := own, keys[s]
+		a, b, from := own, keys[s], key
 		if b.InPlaceOf || !b.RootDisable || !has {
-			a, b = b, a
+			a, b, from = b, a, s
 		}
 		if a.Disable == "" {
 			a.Disable = b.Disable
 		}
-		return a, true
+		return a, from, true
 	}
-	return own, has
+	return own, key, has
 }
 
 // canonicalSpelling is a key in the exporter's canonical spelling

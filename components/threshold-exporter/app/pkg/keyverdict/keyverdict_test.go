@@ -384,7 +384,8 @@ func TestWithOtherSpelling(t *testing.T) {
 		"under a deeper level's line":               {at(sub(1), sub(2)), nil, &lower, "", "", false},
 		"a tenant's line over a subtree's":          {at(tenant[key], sub(1)), nil, &lower, "lower", "", true},
 		"over one served as the root's disable":     {at(tenant[key], sub(1)), nil, &root, "root", "noop", true},
-		"a line with an entry over a subtree's":     {at(sub(2), sub(1)), &own, &lower, "own", "", true},
+		"a line with an entry over a subtree's":     {at(sub(2), sub(1)), &own, &lower, "own", "", false},
+		"over a subtree's with none":                {at(sub(2), sub(1)), &own, nil, "own", "", true},
 		"served in the place of the tenant's":       {tenant, &own, &inPlace, "lower", "", true},
 		"the root's disable under the tenant's":     {tenant, &own, &root, "own", "noop", true},
 		"the root's disable, the tenant's unserved": {tenant, nil, &root, "root", "noop", true},
@@ -397,7 +398,10 @@ func TestWithOtherSpelling(t *testing.T) {
 			keys[other] = *tc.other
 		}
 		e, has := keys[key]
-		got, _ := withOtherSpelling(keys, tc.sources, key, e, has)
+		got, from, _ := withOtherSpelling(keys, tc.sources, key, e, has)
+		if want := (got.Reason == "lower" || got.Reason == "root" && !has); want != (from == other) {
+			t.Errorf("%s: %q's entry said to be of %s", name, got.Reason, from)
+		}
 		if got.Reason != tc.reason || got.Disable != tc.disable {
 			t.Errorf("%s: judged on %q, disable %q, want %q, %q", name, got.Reason, got.Disable, tc.reason, tc.disable)
 		}
