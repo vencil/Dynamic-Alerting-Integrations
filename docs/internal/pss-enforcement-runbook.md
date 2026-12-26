@@ -8,164 +8,98 @@ lang: zh
 
 # Pod Security Standards（PSS）Enforcement Runbook
 
-[#1018](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1018)
-的 phased rollout 操作手冊。背景：#962 信任硬化 arc 發現 machine-identity
-token 以明文走 CNI，同節點 `CAP_NET_RAW` / `hostNetwork` pod 可嗅探；root
-mitigation 不是 app-TLS，而是用 PSS admission 讓「rogue tenant deployment
-要求 NET_RAW / hostNetwork」直接進不來（研究 grounding 見 PR #1009 討論串）。
+我們的 namespace 都強制 `restricted`：帶 `hostNetwork`、`NET_RAW` 等高權限的 pod 建不起來。這頁說明部署被擋怎麼查、CI 閘門怎麼過、客戶叢集怎麼開啟。
 
-**前置需求**：PSA（Pod Security admission）需 **K8s ≥1.23**（beta，預設開）
-／**≥1.25**（GA）；victorialogs netpol 的 `namespaceSelector` 依賴 **≥1.21**
-的 `kubernetes.io/metadata.name` auto-label——PSA 前提已涵蓋，ns manifest
-無需（也不應）手寫該 label。
+| 我要 | 跳到 |
+|---|---|
+| Deployment 卡住，懷疑被 PSS 擋 | [§3.1](#31-部署成功但-pod-沒起來) |
+| 在 restricted namespace 裡除錯 | [§3.2](#32-用-kubectl-debug-檢修) |
+| `Go Tests — Pod Security gate` 紅了、要新增 chart 或例外 | [§0.1](#01-ci-閘門每個出貨的-pod-都過得了它宣告的等級) |
+| 在一個新的叢集或 namespace 開啟 | [§1](#1-step-0--探測非破壞隨時可跑) → [§2](#2-step-1--warnaudit-soak新-namespace-與客戶叢集) → [§3](#3-step-23--flip-enforce) |
 
 ## 0. 現況：實驗叢集全部 enforce
 
-每個 app-tier namespace（`db-a`、`db-b`、`monitoring`、`tenant-api`）
-**enforce `restricted`**；`vector` 是 carve-out，enforce `privileged`（Vector
-DaemonSet 的 3 個 hostPath 連 baseline 都禁，見
-`k8s/00-namespaces/namespace-vector.yaml` 與
-[platform-log-aggregation-runbook §1.1](platform-log-aggregation-runbook.md)）。
+所有 namespace 都 enforce `restricted`，只有 `vector` 是例外（`privileged`）：Vector 要掛 3 個 hostPath，連 baseline 都不允許（[平台日誌 runbook §1.1](platform-log-aggregation-runbook.md)）。
 
-⛔ **不要在這裡維護一張 namespace 對等級的表**：權威是
-`k8s/00-namespaces/*.yaml` 本身，`tests/pss` 的 `TestLabNamespacesEnforce`
-守住三件事：每個 Namespace 都有 `enforce`；等級等於同名 chart 在
-`Chart.yaml` 宣告的等級（沒有宣告就是 `restricted`）；`enforce-version`
-等於 kind node image 的 minor（`toolchain/kind-node-image.env`）。
-
-`warn`／`audit` 刻意維持不帶版本的 latest 形式：它們要在新標準被 enforce
-之前先回報偏移。
-
-`check_k8s_manifests.py`（Container SAST L4）另有一條 informational 規則，
-檢查每個 Namespace 都帶 `warn` 與 `audit`；它不擋 merge，enforce 由上面的
-測試守。
+- **等級寫在哪**：`k8s/00-namespaces/*.yaml`。不要在文件裡另列一張表，`tests/pss` 的 `TestLabNamespacesEnforce` 會檢查等級與 chart 宣告一致、`enforce-version` 等於 kind node image 的 minor。
+- **`warn`／`audit` 刻意不帶版本**：它們要在新標準被強制之前先提醒。
+- **需要的 Kubernetes 版本**：1.23 以上（1.25 起 GA）。namespace 不用自己加 `kubernetes.io/metadata.name`，Kubernetes 會自動加。
 
 ### 0.1 CI 閘門：每個出貨的 pod 都過得了它宣告的等級
 
-namespace label 只保護本 repo 自己的實驗叢集；客戶的 namespace 由客戶自己
-label。對客戶有意義的保證是「我們出貨的每個 pod 都能在 `restricted` 下
-跑」，這由 `tests/pss` 機械化守住（CI 的 `Go Tests — Pod Security gate`，
-併入必要檢查 `Go Tests`）：
+客戶的 namespace 由客戶自己設定，所以我們保證的是：**出貨的每個 pod 都能在 `restricted` 下跑**。CI 的 `Go Tests — Pod Security gate`（`tests/pss`）用 Kubernetes 自己的 PodSecurity 函式庫判定。
 
-- **判準是上游程式碼**：以 `k8s.io/pod-security-admission`（API server 的
-  PodSecurity 外掛就是用它建的）判定，不自寫規則。版本取自
-  `toolchain/kind-node-image.env` 的 minor，go.mod 的函式庫版本由測試釘住
-  與它一致。
-- **判定範圍**：每個 chart 以預設值（能渲染時）與 `helm/<chart>/ci/*.yaml`
-  各渲染一次；`k8s/` 底下每個帶 pod spec 的 manifest。
-- **例外只在一個地方宣告**：chart 的 `Chart.yaml` 加
-  `annotations: {dynamic-alerting.io/pod-security-level: <level>}`；沒有就是
-  `restricted`。目前只有 `helm/vector` 宣告 `privileged`。
-- **chart 提供、但跑不了 restricted 的設定**：在 `ci/` 放一個檔名以
-  `pss-needs-privileged-` 開頭的值檔，以 privileged 判定，而且測試會要求它
-  **確實**違反 restricted；哪天這個設定變得合規或被拿掉，閘門轉紅、檔案要刪。
-  目前沒有。唯一的一個是 tenant-api 的 `confDir.type=hostPath`，連 baseline
-  都過不了，已移除（#1018）：節點上已有的 repo 改放進 PV，以
-  `confDir.pvc.existingClaim` 掛載。
-- **條件分支要被打開**：workload template 與 `.tpl` helper 裡每個 `if`／
-  `with`／`range`（以及 `$x := …` 指派）讀到的 `.Values` 路徑，必須在某個
-  受判定的值組裡是開的；寫在 `not` 後面的，還要有一組是關的。`fail`／
-  `required` 防呆裡會走進 `fail` 的那一側不算（它不渲染任何 pod）：`if not .Values.x` 防呆仍要求 x 有一組是開的；`if .Values.x`（不帶 `not`）防呆對 x 不產生要求。例外值檔不算覆蓋。
-- **預設值渲染不出來**：只有列在 `defaultsDoNotRender` 的 chart 可以（目前
-  tenant-api，`writeBack.mode` 刻意沒有預設），而且錯誤訊息要對得上；清單
-  裡的 chart 若預設值又能渲染，測試要求把它移出清單。
+本地跑：`make dc-go-test MOD=pss`，或在有 Go 與 helm 的環境 `cd tests/pss && PSS_REQUIRE_HELM=1 go test ./...`。
 
-本地跑：`make dc-go-test MOD=pss`（或在有 Go 與 helm 的環境 `cd tests/pss &&
-PSS_REQUIRE_HELM=1 go test ./...`）。
+**判定範圍**：
 
-**判定不到的範圍**：`eq .Values.mode "x"` 這類列舉分支只會判到值檔選中的
-那幾個；`.Values` 經 `$var :=` 以外的方式取別名、或在 `with` 裡以 `.` 讀
-的分支；客戶叢集的 mutating webhook（在 admission 之前改 pod，例如 Istio
-的 init container）；以變數組出的指令（`K=kubectl; $K run …`）；以 `printf`
-等方式產生、無法對到 `kind:` 行數的 manifest 會讓測試轉紅而不是放行。
+- 每個 chart 的預設值，加上 `helm/<chart>/ci/*.yaml` 的每一份。
+- `k8s/` 底下每個帶 pod 的 manifest。
+- 執行時才建的 pod：`scripts/**/*.sh` 裡的 manifest、`docs/internal/**` 與 `components/*/README.md` 裡的 `kubectl run`／`kubectl debug`、`docs/internal/examples/**`。
 
-**執行期才建的 pod 也有判定**（`tests/pss/lab_test.go`）：`scripts/**/*.sh`
-heredoc 裡的 manifest（帶 pod 的 `kind:` 行數必須等於判定筆數）；
-`docs/internal/**`、`components/*/README.md` 裡的 `kubectl run`（套用
-`--overrides` 後判定）與 `kubectl debug`（必須 `--profile=restricted`）；
-`docs/internal/examples/**` 的 manifest。
+**常見的紅燈與處理**：
 
-**`ci/` 不出貨**：四個出貨 chart 的 `.helmignore` 排除 `ci/`；
-`tests/lint/test_chart_package_contents_at_pr.py` 在 PR 階段就 `helm package`
-並跑發版時那支內容檢查。
+| 情況 | 做法 |
+|---|---|
+| 新的 chart 真的需要更高權限 | 在 `Chart.yaml` 加 `annotations: {dynamic-alerting.io/pod-security-level: <level>}`，並給它專屬的 namespace。這是宣告例外的唯一地方 |
+| 某個選配設定跑不了 restricted | 在 `ci/` 放一份 `pss-needs-privileged-*.yaml`。測試會要求它**確實**違反 restricted，哪天合規了就要刪 |
+| 新增 `if`／`with`／`range` 分支 | 在某份 `ci/*.yaml` 把它打開；寫在 `not` 後面的，還要有一份是關的。`fail`／`required` 防呆中會走進 `fail` 的那一側不算 |
+| chart 用預設值渲染不出來 | 列進測試的 `defaultsDoNotRender`，錯誤訊息要對得上；能渲染了就要移出 |
+| 文件裡的 `kubectl run` 被擋 | 用 `--overrides` 補上 restricted 的 `securityContext`；`--` 後面還有參數時加 `--override-type=strategic`，否則參數會被蓋掉 |
+
+`ci/` 不會出貨：chart 的 `.helmignore` 排除它，`tests/lint/test_chart_package_contents_at_pr.py` 會檢查。
+
+**它判不到的**：`eq .Values.mode "x"` 這類分支只判到值檔選中的那幾個；以 `$var :=` 以外的方式取別名、或在 `with` 裡以 `.` 讀的 `.Values`；用變數組出來的指令（`K=kubectl; $K run …`）；客戶叢集的 mutating webhook（例如 Istio 加的 init container）。
 
 ## 1. Step 0 — 探測（非破壞，隨時可跑）
 
 ```sh
-# server-side dry-run 全 ns 掃 violator：不落任何 label，apiserver 回
-# admission 對每個 ns 現存 workload 的 would-warn 清單。
+# 只問 apiserver「如果強制，誰會違規」，不會真的加 label
 kubectl label --dry-run=server --overwrite ns --all \
   pod-security.kubernetes.io/enforce=restricted
 ```
 
-預期輸出：只有 Vector DaemonSet（hostPath ×3、root、DAC_READ_SEARCH）。出現**預期外** violator → 先記
-issue、修掉或 carve，**不要**急著開豁免。
+預期只有 Vector DaemonSet。出現別的，先修好或移到專屬 namespace，**不要急著開豁免**。
 
-## 2. Step 1 — warn+audit soak（歷程；新 namespace 仍可沿用）
+## 2. Step 1 — warn+audit soak（新 namespace 與客戶叢集）
 
-**soak 窗口 ≥ 8 天**，理由：violation 只在 **pod 建立時**被 admission
-評估，長駐 Deployment 不重排就不觸發——窗口必須涵蓋所有「會建新 pod 的
-排程」完整跑過一輪：
+先只開 `warn` 與 `audit`，觀察**至少 8 天**再強制。違規只在 **pod 建立時**才會被檢查，長時間沒重啟的 Deployment 不會觸發，所以觀察期要涵蓋所有會建新 pod 的排程（週期性工作、手動作業），以及至少一次正常部署。
 
-- 8 天下限原本來自週跑的 `threshold-govern` CronJob；它已依 [ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §4 移除，下限沿用，涵蓋週期性 deploy 與手動作業
-- 至少一次正常 deploy / rollout（CI 出版節奏即可）
+看這三個地方：
 
-**觀察點**：
+- `kubectl apply`／rollout 的輸出（含 CI 部署日誌）：`Warning: would violate PodSecurity ...`
+- apiserver 稽核日誌的 `pod-security.kubernetes.io/audit-violations`
+- 對單一 namespace 重跑 §1 的指令（把 `ns --all` 換成 `ns monitoring`）
+
+整個觀察期沒有非預期的違規，才進下一步。
+
+## 3. Step 2→3 — flip enforce
+
+把 `enforce` 改成 `restricted`，並遵守兩條規則：
+
+1. ⛔ **不可整個 `monitoring` 豁免**，那會連 Prometheus、Grafana 一起失去保護。需要更高權限的工作負載搬到專屬 namespace（照 `vector` 的做法）。
+2. **`enforce-version` 要釘版本**，否則升級 Kubernetes 的當下可能突然開始擋 pod。
+
+### 3.1 部署成功，但 pod 沒起來
+
+違規是在 **ReplicaSet 建 pod** 時才被擋，所以 `kubectl apply` 會成功，rollout 卻一直不前進，Deployment 狀態只看得到逾時。這樣查：
 
 ```sh
-# a) 即時 warn（操作者視角）：任何 kubectl apply/rollout 時 stderr 的
-#    "Warning: would violate PodSecurity ..." —— CI deploy log 也會有。
-# b) audit annotations（叢集視角）：apiserver audit log 中
-#    pod-security.kubernetes.io/audit-violations annotation。
-# c) 每 ns 快速重掃（等價 Step 0，但 per-ns 好讀）：
-kubectl label --dry-run=server --overwrite ns monitoring \
-  pod-security.kubernetes.io/enforce=restricted
+kubectl get events -n <ns> --field-selector reason=FailedCreate
+kubectl describe rs <rs> -n <ns>     # 找 "violates PodSecurity"
 ```
 
-**soak 通過條件**：整個窗口內零**非預期** warn/audit 事件（Vector ns 的
-privileged 是宣告內、不算）。
+### 3.2 用 `kubectl debug` 檢修
 
-## 3. Step 2→3 — flip enforce（已完成，#1018）
+restricted namespace 裡要加 `--profile=restricted`，否則會被擋。需要高權限的檢修（strace、抓封包）到 node 層或 `vector` namespace 做，不要臨時拿掉應用 namespace 的 label；真的不得已，要留下紀錄並在事後恢復。
 
-實驗叢集已全部 flip（§0）。依據：Step 0 在 v1.37.0 apiserver 上部署
-`k8s/**` 與全部 chart 後，唯一違規是 `vector` ns 的 Vector（宣告內的
-carve-out），且負向對照（monitoring 放一個 `NET_RAW` pod）有被抓到；另外
-§0.1 的 CI 閘門以同一份 admission 程式碼持續判定每個 chart。
+## 4. Cluster-default（自管叢集的選配）
 
-flip 時一併處理、之後仍適用的規則：
-
-1. ⛔ **不可 blanket-exempt 整個 monitoring**，會連 prometheus／grafana／
-   KSM 一起解保護。需要更寬等級的 workload 依 Vector 前例 carve 到專屬
-   ns，並在它的 chart `Chart.yaml` 宣告等級（§0.1）。
-2. **`enforce-version` 釘版**，確保 k8s 升版讓 restricted 定義收緊時不會
-   在升版當下無預警開始 reject；版本跟著 kind node image 走（§0）。
-3. **執行期才建的 pod 也要符合**：`scripts/run_load.sh` 的 Job／Pod 與
-   `docs/internal/**` 的 `kubectl run` debug pod 都帶 restricted
-   securityContext（debug pod 用 `--override-type=strategic`，以免取代掉
-   `--` 之後的參數），由 `tests/pss` 判定。
-
-### Flip 後的日常操作注意
-
-- **RS-level rejection 觀察點**：enforce 後 violation 的 reject 發生在
-  **ReplicaSet 建 Pod** 那一步——`kubectl apply` 一個違規 Deployment
-  **會成功**（物件寫入 etcd），rollout 卻永遠不前進。查法：
-  `kubectl get events -n <ns> --field-selector reason=FailedCreate` +
-  `kubectl describe rs <rs>`（訊息含 "violates PodSecurity"）。**別只盯
-  deploy status**，那裡只看得到 progressing timeout。
-- **`kubectl debug` 檢修**：restricted ns 內 ephemeral debug container
-  預設 profile 會被擋 → 用 `kubectl debug --profile=restricted`；需要
-  privileged 檢修（strace / 網路抓包）→ 到 node 層或 `vector` ns 做，
-  不要臨時解 app ns 的 label（真不得已要解，記 audit + 事後復原）。
-
-## 4. Cluster-default（self-managed 叢集的 operator 選配）
-
-`AdmissionConfiguration` 可讓**未來新建而忘了 label 的 ns** fail 到
-baseline 而非全開：
+讓**以後新建、忘了加 label 的 namespace** 至少落在 baseline：
 
 ```yaml
-# ⚠️ 這是 kube-apiserver 的 --admission-control-config-file，不是叢集內
-# 資源 —— 不能 kubectl apply、不隨本 repo manifests 出貨；managed
-# cluster（EKS/GKE/AKS）根本碰不到 apiserver flags。
+# ⚠️ 這是 kube-apiserver 的 --admission-control-config-file，不是叢集內的資源：
+# 不能 kubectl apply，也不隨本 repo 出貨；EKS／GKE／AKS 碰不到 apiserver flags。
 apiVersion: apiserver.config.k8s.io/v1
 kind: AdmissionConfiguration
 plugins:
@@ -181,15 +115,13 @@ plugins:
         namespaces: [kube-system]
 ```
 
-本 repo 的替代防線（managed cluster 也有效）：L4 lint 的「所有
-Namespace manifest 必帶 warn+audit label」規則（§0）——新 ns 沒 label
-進不了 review 而不自知。
+本 repo 自己的 namespace 靠 `check_k8s_manifests.py` 提醒每個 manifest 都要帶 `warn` 與 `audit`（只警告，不擋），加上 §0 的測試檢查 `enforce`。
 
-## 5. 誠實殘留（scope 界線，抄自 #1018，flip 後仍成立）
+## 5. 它擋不住什麼
 
-namespace-scoped PSS 是 **admission guardrail、非 node/network 控制**：
-未 label / exempted ns 的 pod 仍可排到同節點嗅探；cluster-admin 與
-privileged controller 不受限。PSS 可靠擋住「rogue tenant deployment
-請求 NET_RAW / hostNetwork」（正是 #962 的目標威脅），但**不保證**節點
-上不存在任何 NET_RAW pod——全封同節點竊聽需 node-pool 隔離或不傳明文
-（encryption-in-transit defer-with-trigger 的範疇，見 #1009 討論）。
+PSS 擋的是「在有標記的 namespace 裡，要求高權限的 pod」。它不是節點或網路層的控制：
+
+- 沒標記或被豁免的 namespace，pod 仍可排到同一個節點上竊聽未加密的流量。
+- cluster-admin 與高權限 controller 不受限。
+
+要完全擋住同節點竊聽，需要隔離 node pool，或傳輸加密。

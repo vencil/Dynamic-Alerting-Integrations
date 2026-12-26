@@ -157,7 +157,6 @@ def _slice(first: str, last: str) -> str:
 
 OPEN = _slice("INFORMATIONAL ONLY", "~30-40us")
 TAIL = _slice("so gating", "gate decision.")
-FLAP = _slice("gating on it", "constantly")
 GATE = _slice("NOT part", "gate decision")
 EYES = _slice("Emitted", "human eyes")
 # ⚠️ Some sites lowercase the sentence's initial `Emitted` so the quotation
@@ -181,12 +180,8 @@ class Cite(NamedTuple):
 CITATIONS = (
     # The three `CHANGELOG.md` citations (the #1439 entry) left with that
     # entry: the #2102 distill condensed the frozen [Unreleased] into
-    # changelog.d/ fragments that do not quote the sentence.
-    Cite("docs/internal/benchmark-playbook.md",
-         "3-4% 漂移只有 ~30-40us",
-         (FLAP, GATE),
-         "The same paraphrase in the playbook. ⚠️ Not named by the ticket; "
-         "found by enumeration."),
+    # changelog.d/ fragments that do not quote the sentence. The playbook's
+    # left when it stopped quoting and states the fact in its own words.
     Cite("scripts/tools/dx/paired_trend_watch.py",
          "canary_test.go` states it in as many words",
          (FULL,),

@@ -473,8 +473,8 @@ export TA_GITLAB_API_URL=https://gitlab.internal.example.com
 ```bash
 # Helm（版本見 Releases / CHANGELOG；省略 --version 取最新，或 --version <x.y.z> 釘版）
 helm install tenant-api oci://ghcr.io/vencil/charts/tenant-api \
-  -n monitoring --create-namespace -f values-override.yaml
-# 或指向本地 chart：helm install tenant-api ./helm/tenant-api -n monitoring -f values-override.yaml
+  -n tenant-api --create-namespace -f values-override.yaml
+# 或指向本地 chart：helm install tenant-api ./helm/tenant-api -n tenant-api -f values-override.yaml
 ```
 
 `values-override.yaml` 必須設 `writeBack.mode`(沒有預設值,不設 chart 就不 render;#2855),PR 模式另需 `gitRepoUrl`、`writeBack.github.repo`(或 `writeBack.gitlab.project`)與 `writeBack.token.secretName`,欄位說明見 chart 的 `values.yaml`。

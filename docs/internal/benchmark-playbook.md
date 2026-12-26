@@ -9,25 +9,29 @@ lang: zh
 # Benchmark 操作手冊 (Benchmark Playbook)
 
 > 怎麼跑 benchmark、怎麼讀 CI 的效能報告，以及目前手上有哪些數字、是在什麼條件下量的。
-> **相關文件：** [benchmarks.md](../benchmarks.md)（對外的數據）· [Testing Playbook](testing-playbook.md)（K8s／測試排錯）· [Test Map § Benchmark 基線](test-map.md#benchmark-基線) · [Windows-MCP Playbook](windows-mcp-playbook.md)（docker exec 陷阱）
-
-### Quick Action Index
+> **相關文件：** [benchmarks.md](../benchmarks.md)（對外的數據）· [Testing Playbook](testing-playbook.md)（K8s／測試排錯） · [Windows-MCP Playbook](windows-mcp-playbook.md)（docker exec 陷阱）
 
 | 我要做什麼 | 跳到 |
 |-----------|------|
+| **跑 benchmark** | |
 | 找要跑哪個指令 | [§指令總覽](#指令總覽) |
 | 決定跑幾輪、怎麼報告 | [§方法論](#方法論) |
-| 在 Dev Container 內執行 | [§在 Dev Container 內執行](#在-dev-container-內執行) |
-| 對叢集跑 benchmark（routing／under-load／Alertmanager／reload） | [§叢集 benchmark](#叢集-benchmark) |
+| 在 Dev Container 內跑，或從 Windows host 呼叫 | [§在 Dev Container 內執行](#在-dev-container-內執行) |
+| 對叢集量資源、routing、Alertmanager、reload；還原失敗怎麼辦 | [§叢集 benchmark](#叢集-benchmark) |
+| 量「改設定 → 收到通知」要多久 | [§端到端告警延遲](#端到端告警延遲) |
+| 輸出被 log 淹沒、數字變成 0、量不到差異 | [§踩坑記錄](#踩坑記錄-lessons-learned) |
+| **讀 CI 的結果** | |
+| 哪支 workflow 在比什麼 | [§CI 效能比對總覽](#ci-效能比對總覽) |
 | PR 被貼 `perf-regression`，或要重跑 | [§PR 效能比對](#pr-效能比對tier-1) |
-| merge 後被開了一張效能退化票 | [§合併後的歸因](#合併後的歸因) |
+| 合併後被開了一張效能退化票 | [§合併後的歸因](#合併後的歸因) |
 | 讀夜跑的執行摘要 | [§夜跑成對量測](#夜跑成對量測) |
-| 分辨「變慢」是 fixture 改了還是程式變慢 | [§工作定義效應歸因](#工作定義效應歸因手動觸發) |
+| 分辨是 benchmark 測試碼改了，還是程式變慢 | [§工作定義效應歸因](#工作定義效應歸因手動觸發) |
 | 發版後看到效能比對的紅 X | [§發版後比對](#發版後比對tier-2) |
-| 1000／2000／5000 租戶的數字與 sharding 建議 | [§1000 租戶基線](#1000-租戶合成基線) |
-| 頻繁 reload 下記憶體上漲 | [§Memory characteristics](#memory-characteristics-under-reload-pressure-459) |
-| 量「改設定 → 收到通知」的端到端延遲 | [§端到端告警延遲](#端到端告警延遲) |
-| 踩坑記錄 | [§踩坑記錄](#踩坑記錄-lessons-learned) |
+| **查既有數字** | |
+| 1000／2000／5000 租戶的耗時、要不要 sharding | [§1000 租戶合成基線](#1000-租戶合成基線) |
+| 頻繁 reload 時記憶體上漲是不是洩漏 | [§Memory characteristics](#memory-characteristics-under-reload-pressure-459) |
+| 設定解析、規則評估、產生 fixture 的數量級 | [§Engineering Reference Benchmarks](#engineering-reference-benchmarks) |
+| 量測方法的舊實驗與原始資料 | [§量測方法的實驗](#量測方法的實驗) |
 
 ---
 
@@ -166,7 +170,7 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 **對照測試**（`scripts/bench/bench-canary/`）不含任何產品程式碼，同一份執行檔跑進兩側，它若有差異就是機器在飄：
 
 - `BenchmarkControlCanaryCPU` 決定這次量測算不算數：顯著漂移 4% 以上、沒有讀數，或兩側 CPU 型號不同，就判為 INCONCLUSIVE（無法判定），這次的退化也不採計。
-- `BenchmarkControlCanarySleep` 只供參考，見 [§對照測試的 Sleep 那支不參與判定](#對照測試的-sleep-那支不參與判定)。
+- `BenchmarkControlCanarySleep` 只供參考，不參與判定：漂移 3–4% 只有約 30–40 微秒，正常的 runner 就會抖動這麼多。
 
 改量測腳本時要保住三件事：先編譯再量（邊編譯邊量會讓 CPU 降頻）；交錯迴圈裡不要清檔案系統快取（會固定讓其中一側變慢）；輪數不低於 5（4 輪的樣本再怎麼差也到不了 p < 0.01）。
 
@@ -237,6 +241,7 @@ make benchmark ARGS="--scaling-curve"                   # 全部規則包、少 
 - **`Work-definition transitions`** 標出測試碼改變或換了參考版本的夜；跨過它的比值不能當同一條序列讀。
 - **同一支忽快忽慢時，先對 `bench-paired.json` 的 `cpu`**：比值會隨 CPU 型號移動，差幾個百分點不一定是程式碼。
 - **`Counterfactuals`** 列出換別的門檻會得到什麼。標 `n/a` 的列是答不出來，不是 0。
+- **`canary (gating)` 欄**是 CPU 那支對照測試，正負號表示那一夜偏慢或偏快；偏離超過 1.0% 時那一夜不計數。它乾淨只表示量測沒壞，不代表每支 benchmark 當夜都穩。`canary (info)` 欄是 Sleep 那支，只供參考。
 - **已接受的成本照樣會列出**，接受帳本不套用在這裡。
 - 今晚的數字要到下一夜的摘要才會出現。
 
@@ -247,12 +252,6 @@ python3 scripts/tools/dx/paired_trend_watch.py --dataset docs/internal/audit-rep
 ```
 
 拿最近 14 次夜跑來算：把 `--dataset ...` 換成 `--from-gh --limit 14`。
-
-### 對照測試的 Sleep 那支不參與判定
-
-[`canary_test.go`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/bench/bench-canary/canary_test.go) 寫明：3-4% 漂移只有 ~30-40us，落在健康 GH runner 的抖動範圍內，「**gating on it would flap INCONCLUSIVE constantly**；NOT part of the gate decision」。摘要裡的 `canary (info)` 欄就是它；`canary (gating)` 是 CPU 那支，正負號表示那一夜偏慢或偏快，偏離超過 1.0% 時那一夜不計數。
-
-CPU 那支乾淨，只表示配對量測沒壞，不代表每支 benchmark 當夜都穩。
 
 ### 工作定義效應歸因（手動觸發）
 
@@ -277,7 +276,7 @@ gh workflow run bench-workload-effect.yaml \
 ```
 
 - **`bench_re` 要寫得窄。** 它是沒有錨定的正則，`.` 會選到全部。workflow 先印出選到幾支與預估時間（每支約 2 分鐘），超過 100 分鐘就拒跑；留空或一支都沒選到也拒跑。
-- **`reference_sha` 通常要填。** 留空用夜跑的參考版本，但 main 的測試碼一旦用到參考版本沒有的 API 就編譯不過（2026-11-10 實測：疊到 `exporter/v2.9.0` 有 47 個編譯錯誤）。必須是 main 已包含的 commit。
+- **`reference_sha` 通常要填。** 留空用夜跑的參考版本，但 main 的測試碼一旦用到參考版本沒有的 API 就編譯不過。必須是 main 已包含的 commit。
 - **錯誤落在 `*bench_test.go`**：換較新的 `reference_sha`。**只落在輔助檔**：才調整 `overlay_helpers`。
 - **怎麼都編不過**：那段期間測試碼和 API 一起改了，兩種影響拆不開，改看那支 PR 自己的效能比對。
 - **先看對照**：`BenchmarkControlCanary*` 應接近 1.000，不是就整次作廢。用夜跑的參考版本時，`(W/R) × (M/W)` 應接近當夜的比值。
@@ -355,10 +354,10 @@ gh workflow run bench-gate-release.yaml --ref main \
 
 ---
 
-<!-- 下一個標題被 docs/benchmarks.md（中英）、docs/scenarios/flat-to-conf-d-cutover-decision.md（中英）與 pitch-deck-talking-points.md 以錨點連結；改名要一起改。 -->
+<!-- 下一個標題被 docs/benchmarks.md（中英）、docs/scenarios/flat-to-conf-d-cutover-decision.md（中英）以錨點連結；改名要一起改。 -->
 ## 1000 租戶合成基線
 
-> ⛔ **這是合成資料的量測，不是 SLO 承諾，不能寫進合約。** 還沒有用客戶資料校準過。文件引用時註明「合成資料基線」；對外怎麼講見 [pitch-deck-talking-points](pitch-deck-talking-points.md)。
+> **這是合成資料的量測，不是 SLO 承諾，不能寫進合約。** 還沒有用客戶資料校準過。文件引用時註明「合成資料基線」；對外的說法以 [`docs/benchmarks.md`](../benchmarks.md) 為準，超過 5000 租戶的數字沒有實測，不要用線性外推代替。
 >
 > **量測條件**：2026-04-25 併入的那次量測，v2.8.0 開發中的程式碼；Dev Container（Ubuntu 22.04.5、Intel Core 7 240H、Go 1.26），每支跑 3 次。8 個 domain × 6 個 region × 3 個環境共 144 個目錄，四層 `_defaults.yaml`。
 >
@@ -446,7 +445,7 @@ cat /tmp/bench_out/bench.out.txt
 
 同樣條件改成 `GOGC=20`：`sys_bytes` +1.7%、`heap_idle` +0.1%。讓 GC 積極一點，上漲就消失，所以是 GC 的步調，不是洩漏。`GOGC=20` 只是診斷用，不是建議值，也不要改預設的 `GOGC`。
 
-⚠️ 要用 1000 租戶等級的資料量。2 個租戶的資料看不到這個現象。
+要用 1000 租戶等級的資料量。2 個租戶的資料看不到這個現象。
 
 ### 可以調的設定
 
@@ -481,10 +480,10 @@ python3 scripts/tools/dx/render_soak_diff.py --input-dir .build/soak/baseline-15
 
 ---
 
-<!-- 下一個標題被 docs/benchmarks.md（中英）與 docs/internal/archive/design/phase-b-e2e-harness.md 以錨點連結；改名要一起改。 -->
+<!-- 下一個標題被 docs/benchmarks.md（中英）與 tests/e2e-bench/README.md 以錨點連結；改名要一起改。 -->
 ## 端到端告警延遲
 
-量「改了 `conf.d` → 收到通知」要多久。用 docker compose 起 threshold-exporter、Prometheus、Alertmanager 與一個收 webhook 的服務，driver 逐輪改設定、推指標、等通知。設計理由見[設計文件封存](archive/design/phase-b-e2e-harness.md)。
+量「改了 `conf.d` → 收到通知」要多久。用 docker compose 起 threshold-exporter、Prometheus、Alertmanager 與一個收 webhook 的服務，driver 逐輪改設定、推指標、等通知。手動起 stack、在 Windows 上跑、改 harness 時要守的限制，見 [harness 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/e2e-bench/README.md)。
 
 ### 五個時間點
 
@@ -638,21 +637,7 @@ Intel Core 7 240H，`-count=5` 取中位數。數字自 2026-03 起沿用：
 
 ### Synthetic Fixture Generation 速率對照
 
-`scripts/tools/dx/generate_tenant_fixture.py`，`--seed 42`，2026-05 前量測：
-
-| Tenants | Layout | Files | Size (KB) | Gen Time (s) | Avg File Size (bytes) |
-|---:|:---|---:|---:|---:|---:|
-| 100 | flat | 101 | 71.4 | 0.045 | 724 |
-| 100 | hierarchical | 107 | 73.1 | 0.055 | 699 |
-| 500 | flat | 501 | 363.9 | 0.076 | 744 |
-| 500 | hierarchical | 509 | 367.5 | 0.106 | 739 |
-| 1,000 | flat | 1,001 | 723.9 | 0.116 | 741 |
-| 1,000 | hierarchical | 1,009 | 727.2 | 0.133 | 738 |
-| 2,000 | flat | 2,001 | 1,446.5 | 0.203 | 740 |
-| 2,000 | hierarchical | 2,009 | 1,449.9 | 0.212 | 739 |
-
-- 兩種目錄結構的產生時間差不多，平均每檔約 740 bytes。[ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) 引用的就是這張表。
-- ⚠️ 產生器之後改過：現在每棵樹都有根層 `_defaults.yaml`，內容也比較多。檔案大小與 exporter 的 series 數會比表中多，不能直接對照。
+平面與分層的產生速度與大小相近：1000 租戶的平面樹 0.116 秒、724 KB，分層樹 0.133 秒、727 KB（`--seed 42`，2026-05 前量測）。產生器之後多寫了根層 `_defaults.yaml` 與較多內容，現在的檔案會比較大。用法見[§產生 fixture](#產生-fixture)。
 
 ### pytest-benchmark 微觀基線
 
@@ -660,26 +645,35 @@ Intel Core 7 240H，`-count=5` 取中位數。數字自 2026-03 起沿用：
 python3 -m pytest tests/ops/test_benchmark.py --benchmark-only
 ```
 
-不要加 `-n`，平行執行時量測會被停用。以下是 2026-03 的數字，量測環境已不存在，只看數量級：
+不要加 `-n`，平行執行時量測會被停用。量級（2026-03 量測，環境已不存在，不能拿來判斷退化）：
 
-| 測試 | Median | Rounds | 說明 |
-|---|---:|---:|---|
-| `test_parse_integer` | ~102 ns | 100,161 | `parse_duration_seconds` 最快路徑 |
-| `test_parse_seconds` | ~634 ns | 164,555 | 含字串解析 |
-| `test_parse_minutes` | ~624 ns | 168,039 | 含字串解析 |
-| `test_parse_hours` | ~619 ns | 168,663 | 含字串解析 |
-| `test_format_seconds` | ~128 ns | 80,167 | `format_duration` |
-| `test_format_minutes` | ~160 ns | 59,443 | format 分鐘 |
-| `test_format_hours` | ~147 ns | 70,872 | format 小時 |
-| `test_within_bounds` | ~796 ns | 131,303 | `validate_and_clamp` (無 clamp) |
-| `test_clamped` | ~1.2 µs | 85,129 | `validate_and_clamp` (含 clamp) |
+- `parse_duration_seconds` 0.1–0.6 微秒，`format_duration` 0.1–0.2 微秒，`validate_and_clamp` 0.8–1.2 微秒。
+- 產生 Alertmanager 路由（不含 Python 啟動與讀檔）：10／50／100 租戶約 38／197／394 微秒。指令列的耗時大多花在啟動 Python 與讀檔。
 
-產生 Alertmanager 路由（同一支測試檔，不含 Python 啟動與讀檔），同為 2026-03：
+## 量測方法的實驗
 
-| 租戶 | Median | Rounds |
-|---:|---:|---:|
-| 10 | ~38 µs | 27,678 |
-| 50 | ~197 µs | 5,415 |
-| 100 | ~394 µs | 2,773 |
+為什麼 CI 用「同一台機器、兩側交錯」比對，證據在 [ADR-502](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md)。仍在 repo 裡的資料：
 
-路由產生本身不到 1 ms，指令列的耗時大多花在啟動 Python 與讀檔。
+| 資料 | 用途 |
+|---|---|
+| [`bench-paired-2026-12`](audit-reports/bench-paired-2026-12/README.md) | 夜跑 89 夜的比值；門檻由它定，換參考版本時也用它判斷 |
+| [`bench-paired-2026-08`](audit-reports/bench-paired-2026-08/README.md) | 夜跑 6 夜的比值；判定工具的固定測試資料 |
+| [`bench-xmachine-2026-08`](audit-reports/bench-xmachine-2026-08/README.md) | 同一份程式碼在 16 台機器上的量測誤差 |
+
+以下實驗已結束，只留結論，原始資料與腳本不在目前的 repo：
+
+| 實驗 | 結論與條件 |
+|---|---|
+| `bench-aa-2026-08`：兩側跑同一個執行檔 | `IncrementalLoad_1000_OneFileChanged` 三場共 30 輪、兩種 CPU，最大偏離 3.09%，沒有一輪超過 5%。所以這支測試的比值大幅擺動時，不是成對量測的方法本身吵 |
+| `bench-probe-2026-09`：寫檔延遲 | 單次小檔寫入偶爾要 6–9 毫秒，但 90 輪裡寫入最多只多花 50 毫秒；要解釋觀察到的 26 個百分點擺動需要約 976 毫秒。三次派發都在同一種 CPU 上，也沒有重現那次擺動 |
+| `bench-trend-2026-08`：30 夜的絕對耗時 | 拿前幾夜的中位數當基準時，永久退化會被誤判成修好（ADR-502 證據 1） |
+| `bench-paired-observation-2026-08`：新舊監測並行的逐夜紀錄 | 並行切換的計畫已撤回，沒有結論 |
+
+要取回，從最後仍包含它們的 commit 拿：
+
+```bash
+git fetch origin 89cab23ddcb96b89d6a5e74850f790d82c1f0962
+git restore --source=89cab23ddcb96b89d6a5e74850f790d82c1f0962 -- docs/internal/audit-reports/<實驗名稱>
+```
+
+看完不要 commit 回來。

@@ -1,5 +1,5 @@
-# Driver container — runs INSIDE the docker-compose stack (per design
-# §2.4) so all timestamps share one kernel clock with the services.
+# Driver container — runs INSIDE the docker-compose stack so all
+# timestamps share one kernel clock with the services.
 #
 # Stdlib-only Python; no pip install needed. Alpine for minimal size.
 

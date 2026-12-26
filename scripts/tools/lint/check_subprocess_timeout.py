@@ -109,8 +109,7 @@ Exit codes
   not exist, OR a scanned file could not be read / decoded / parsed (any
   mode)
 
-S#74 reference: ``docs/internal/testing-playbook.md`` v2.8.0
-Lessons §4. PR #164 / PR #165 establish the underlying pattern.
+PR #164 / PR #165 establish the underlying pattern.
 """
 from __future__ import annotations
 
@@ -506,7 +505,7 @@ def main() -> int:
         "Add `timeout=N` to each call, OR add `# subprocess-timeout: ignore` "
         "on the call line if hang is impossible."
     )
-    print("See S#74 (testing-playbook.md v2.8.0 Lessons §4) for rationale.")
+    print("See docs/internal/testing-playbook.md (the SAST section) for the rule; PR #164 is the hang it comes from.")
 
     return _compute_exit_code(
         ci=args.ci,

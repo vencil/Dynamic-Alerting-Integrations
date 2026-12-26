@@ -162,7 +162,6 @@ class TestSnippets:
 class TestScopeRules:
     @pytest.mark.parametrize("rel", [
         "docs/tags.md",
-        "docs/internal/archive/old.md",
         "components/threshold-exporter/app/third_party/yaml.v3/README.md",
     ])
     def test_rule_excluded_class_is_never_an_orphan(self, tmp_path, rel):

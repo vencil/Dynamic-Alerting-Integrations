@@ -643,11 +643,13 @@ data:
     \ may have dropped a\n\n        revocation while carrying the legitimate SA identity,\
     \ which the\n\n        identity-based controls (#926 audit) cannot see. ACTION:\
     \ query\n\n        VictoriaLogs for `event:\"federation_token_revoked\"` for the\
-    \ opaque\n\n        token_id(s) (resolve the tenant from the store''s records\
-    \ at IR time,\n\n        ADR-406 §事件不帶租戶識別碼), diff against the live store, and\
-    \ if malicious restore\n\n        the revocation from git. Details:\n\n      \
-    \  docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.\n\n\
-    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md\n\
+    \ token_id(s)\n\n        and diff them against the live store. If a revocation\
+    \ is really gone,\n\n        treat it as an incident and put it back into the\
+    \ tenant-federation-store\n\n        ConfigMap, using the token_id and expires_at\
+    \ in that event: the store is\n\n        runtime state, so git holds no copy to\
+    \ restore. If the scope is unclear,\n\n        rotate the signing key instead.\
+    \ Steps:\n\n        docs/internal/federation-revocation-reconciler-runbook.md.\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: Federation token un-revoke suspected — reconciler found a revoked-but-live\
     \ token absent from the live set (ADR-406)\n  - alert: FederationRevocationReconcileStale\n\
     \    expr: \"(time() - max without (tenant) (federation_revocation_last_reconcile_timestamp_seconds)\

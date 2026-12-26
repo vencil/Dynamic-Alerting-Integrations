@@ -191,5 +191,4 @@ It is deferred not because the scenario is rare (silencing a maintenance window 
 - [ADR-301](301-tenant-api-writes-tenant-config-back-to-git.en.md) — tenant-api write modes
 - [ADR-105](105-custom-alert-engine.en.md) — custom alert compiler
 - [ADR-106](106-alerting-plane-self-liveness.en.md) — alerting-plane self-liveness
-- [Lifecycle governance matrix](../internal/monitoring-lifecycle-governance-matrix.md)
 - [#870](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/870) — the deferred maintenance-suppression design
