@@ -24,6 +24,9 @@ tenant that does not. Without it every generated threshold key is read by
 nothing — and `da-guard write` refuses to write a tenant file that adds such
 a key, whatever tool asks.
 
+Beside it, `_routing_profiles.yaml` defines every profile a generated tenant
+may name in `_routing_profile`.
+
 The --with-defaults flag still means what it did: platform-wide threshold
 VALUES — a `defaults:` block in the root _defaults.yaml and, in the
 hierarchical layouts, a _defaults.yaml at each domain level. `--extra-defaults`
@@ -310,6 +313,16 @@ def _root_declarations() -> dict:
             "dimensions": {m: list(labels) for m in metrics}}
 
 
+def _routing_profiles_file() -> tuple[str, dict]:
+    """`_routing_profiles.yaml`, defining every profile a tenant may name: a
+    reference to one that is not there fails the generator's --validate.
+    Draws nothing from the RNG, so every seed keeps its values."""
+    return "_routing_profiles.yaml", {"routing_profiles": {
+        name: {"receiver": {"type": "webhook", "url": f"https://webhook.example.com/{name}"},
+               "group_wait": "30s", "repeat_interval": "4h"}
+        for name in ROUTING_PROFILES}}
+
+
 def _root_defaults_file(rng: random.Random, with_defaults: bool,
                         extra_defaults: dict[str, int | float] | None) -> dict:
     """The root `_defaults.yaml`: the platform `defaults:` block when
@@ -421,7 +434,8 @@ def generate_flat(
     ensure_dir(output_dir, flag=flag)  # #3982: the directory entry
 
     files: list[tuple[str, dict]] = [
-        ("_defaults.yaml", _root_defaults_file(rng, with_defaults, extra_defaults))]
+        ("_defaults.yaml", _root_defaults_file(rng, with_defaults, extra_defaults)),
+        _routing_profiles_file()]
 
     for i in range(count):
         kind = DB_TYPES[i % len(DB_TYPES)]
@@ -486,6 +500,7 @@ def generate_hierarchical(
     # The root declarations always; the platform values (root and domain
     # levels) with --with-defaults.
     files.append(("_defaults.yaml", _root_defaults_file(rng, with_defaults, extra_defaults)))
+    files.append(_routing_profiles_file())
     if with_defaults:
         files.extend(_domain_defaults(rng, domain_kinds))
 
@@ -644,6 +659,7 @@ def generate_synthetic_v2(
             idx += 1
 
     files.append(("_defaults.yaml", _root_defaults_file(rng, with_defaults, extra_defaults)))
+    files.append(_routing_profiles_file())
     if with_defaults:
         files.extend(_domain_defaults(rng, domain_kinds))
 
