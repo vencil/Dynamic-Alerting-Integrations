@@ -33,7 +33,7 @@ lang: zh
 
 ## 在本機試用
 
-只需要 Docker，不需要 Kubernetes。Windows 請先裝 WSL2。
+需要 Git 和 Docker，不需要 Kubernetes。Windows 請先裝 WSL2。
 
 ```bash
 git clone https://github.com/vencil/Dynamic-Alerting-Integrations.git
@@ -53,10 +53,12 @@ docker compose up -d
 
 ```mermaid
 graph LR
-    Y["租戶的 YAML<br/>閾值與通知對象"] --> E[threshold-exporter]
+    Y["租戶的 YAML<br/>閾值與通知對象"] -->|閾值| E[threshold-exporter]
+    Y -->|通知對象| G["da-tools<br/>generate-routes"]
     E -->|閾值變成指標| P[Prometheus]
     R["規則包<br/>所有租戶共用"] --> P
     P -->|超過閾值| A[Alertmanager]
+    G -->|路由設定| A
     A -->|依租戶分流| N["各租戶的通知管道"]
 ```
 
@@ -91,7 +93,7 @@ tenants:
 
 **不太適合**：只有一個租戶、規則很少，或監控不在 Prometheus 生態。
 
-既有規則不必重寫：可以先原樣搬進來、與舊規則並行比對，再決定要不要改用平台的規則。見[遷移指南](docs/migration-guide.md)。
+針對租戶的既有規則不必重寫：可以先原樣搬進來、與舊規則並行比對，再決定要不要改用平台的規則。不分租戶的規則（例如看節點或 `up`）留在原處。見[遷移指南](docs/migration-guide.md)。
 
 ## 平台能力
 
@@ -104,7 +106,7 @@ tenants:
 | 少一點噪音 | 靜默、維護模式可設到期時間；嚴重告警響起時，同一指標的警告不重複通知 | [租戶操作](docs/getting-started/for-tenants.md#常見操作) |
 | 不改 YAML 也能操作 | 管理介面與 API，依權限只看得到自己的租戶，寫入仍是 Git commit 或 PR | [tenant-api](components/tenant-api/README.md) |
 | 上線前擋下錯誤 | CLI 與 CI 檢查設定、列出這次變更影響哪些租戶 | [da-tools](components/da-tools/README.md) |
-| 在封閉網路安裝 | 離線映像檔，附簽章與軟體物料清單（SBOM） | [離線安裝](docs/migration-toolkit-installation.md) |
+| 在封閉網路使用 CLI | da-tools 的離線映像檔，附簽章與軟體物料清單（SBOM） | [da-tools 離線安裝](docs/migration-toolkit-installation.md) |
 
 ## 部署到叢集
 

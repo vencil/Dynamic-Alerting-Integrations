@@ -33,7 +33,7 @@ Not sure which role fits? Use the [getting-started wizard](https://vencil.github
 
 ## Try it locally
 
-You only need Docker, not Kubernetes. On Windows, install WSL2 first.
+You need Git and Docker, not Kubernetes. On Windows, install WSL2 first.
 
 ```bash
 git clone https://github.com/vencil/Dynamic-Alerting-Integrations.git
@@ -53,10 +53,12 @@ What to look at, how to clean up and troubleshooting: [try-local](try-local/READ
 
 ```mermaid
 graph LR
-    Y["Tenant YAML<br/>thresholds and receivers"] --> E[threshold-exporter]
+    Y["Tenant YAML<br/>thresholds and receivers"] -->|thresholds| E[threshold-exporter]
+    Y -->|receivers| G["da-tools<br/>generate-routes"]
     E -->|thresholds as metrics| P[Prometheus]
     R["Rule packs<br/>shared by all tenants"] --> P
     P -->|over threshold| A[Alertmanager]
+    G -->|routing config| A
     A -->|routed by tenant| N["Channels of each tenant"]
 ```
 
@@ -91,7 +93,7 @@ To see what happens at each step, read [the journey of a threshold](docs/adr/thr
 
 **Probably not**: you have one tenant and few rules, or your monitoring is outside the Prometheus ecosystem.
 
-You do not have to rewrite existing rules: bring them over as they are, run them next to the old ones to compare, then decide whether to switch to the platform's rules. See the [migration guide](docs/migration-guide.en.md).
+You do not have to rewrite your existing per-tenant rules: bring them over as they are, run them next to the old ones to compare, then decide whether to switch to the platform's rules. Rules that belong to no tenant (on nodes or `up`, for example) stay where they are. See the [migration guide](docs/migration-guide.en.md).
 
 ## Platform Capabilities
 
@@ -104,7 +106,7 @@ You do not have to rewrite existing rules: bring them over as they are, run them
 | Less noise | Silence and maintenance can expire on their own; while a critical alert fires, the warning for the same metric is not sent again | [Tenant operations](docs/getting-started/for-tenants.en.md#common-operations) |
 | To work without editing YAML | A management UI and API that show each user only the tenants they may see; writes are still Git commits or PRs | [tenant-api](components/tenant-api/README.md) (Chinese) |
 | Mistakes stopped before release | CLI and CI checks of the configuration, with a list of the tenants a change affects | [da-tools](components/da-tools/README.md) (Chinese) |
-| To install on a closed network | Offline images with signatures and a software bill of materials (SBOM) | [Offline installation](docs/migration-toolkit-installation.en.md) |
+| To use the CLI on a closed network | An offline da-tools image with signatures and a software bill of materials (SBOM) | [Offline da-tools installation](docs/migration-toolkit-installation.en.md) |
 
 ## Deploy to a cluster
 
