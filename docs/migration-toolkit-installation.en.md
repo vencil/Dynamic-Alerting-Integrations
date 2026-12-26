@@ -111,7 +111,7 @@ curl -fsSLO "${URL}/da-guard-${OS}-${ARCH}.tar.gz"   # keep the original name so
 curl -fsSLo SHA256SUMS "${URL}/SHA256SUMS"
 
 # Verify hash: a mismatch prints FAILED and exits non-zero — stop there, do not run the steps below
-sha256sum --check --ignore-missing SHA256SUMS
+awk -v f="da-guard-${OS}-${ARCH}.tar.gz" '$2 == f' SHA256SUMS | sha256sum --check -
 
 tar xzf da-guard-${OS}-${ARCH}.tar.gz
 sudo install -m 0755 da-guard-${OS}-${ARCH} /usr/local/bin/da-guard
@@ -159,13 +159,13 @@ VER=${TAG#tools/v}
 
 # 1.-2. Download the image tar and verify its signature and hash
 #       (how to get the script: Signature Verification, below)
-./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.tar.gz" --download-dir .
+./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.tar.gz" --download-dir "da-tools-v${VER}"
 
-# 3. Move the entire tar.gz into the air-gapped environment
+# 3. Move the entire da-tools-v${VER}/ into the air-gapped environment
 #    (USB / internal file transfer / etc.)
 
 # 4. Inside the air-gapped environment, load into local Docker
-gunzip -c da-tools-image-v${VER}.tar.gz | docker load
+gunzip -c "da-tools-v${VER}/da-tools-image-v${VER}.tar.gz" | docker load
 # Prints: Loaded image: ghcr.io/vencil/da-tools:v2.9.0
 
 # 5. Re-tag to your internal registry (optional)
@@ -234,14 +234,15 @@ URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$T
 for f in "$ARTEFACT" SHA256SUMS SHA256SUMS.sigstore.json; do curl -fsSLO "$URL/$f"; done
 
 # The signer is our release workflow + tag; any mismatch = not signed by THIS release.
-# The file is checked only after the signature passes; any failure exits non-zero
+# The file is checked only after the signature passes; any failure, or a file the list
+# does not name, exits non-zero
 cosign verify-blob \
     --certificate-identity \
         "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --bundle SHA256SUMS.sigstore.json \
     SHA256SUMS && \
-sha256sum --check --ignore-missing SHA256SUMS
+awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
 ```
 
 `tools/v2.9.0` and earlier have no `SHA256SUMS.sigstore.json`; download the file's own `.sig` and `.cert` instead:
@@ -249,7 +250,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 ```bash
 cosign verify-blob \
     --certificate-identity \
-        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/tools/v2.9.0" \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --signature "${ARTEFACT}.sig" --certificate "${ARTEFACT}.cert" \
     "$ARTEFACT"
@@ -287,17 +288,19 @@ The signature file `SHA256SUMS.sigstore.json` carries the certificate and the tr
 # On a machine with internet access (this step needs cosign v3)
 cosign trusted-root create --with-default-services --out trusted_root.json
 
-# In the air-gapped environment (TAG is the Release's tag)
+# In the air-gapped environment (TAG is the Release's tag, ARTEFACT the file to check)
 cosign verify-blob --trusted-root trusted_root.json \
     --certificate-identity \
         "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     --bundle SHA256SUMS.sigstore.json \
     SHA256SUMS && \
-sha256sum --check --ignore-missing SHA256SUMS
+awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
 ```
 
 The trust root changes when sigstore rotates its keys: create a new one each time you import a new Release.
+
+`tools/v2.9.0` and earlier have no such signature file. Their per-file `.sig` and `.cert` carry no transparency-log proof, so verifying them needs internet access and the offline steps above do not apply: verify on the connected machine before moving the files in.
 
 If your security team has concerns about cosign keyless or requires a
 different signing scheme (GPG, Authenticode, FIPS-validated keys, etc.),

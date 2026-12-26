@@ -60,7 +60,8 @@ Required:
 
 Optional:
     --download-dir <d>   Directory to download into (default: ./.verify-release/<tag>).
-                         Files already there are reused (no re-download).
+                         Files already there are reused (no re-download), so
+                         give each tag its own directory.
     --quiet              Suppress informational output (only errors).
     --help               Show this message.
 
