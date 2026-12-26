@@ -96,7 +96,7 @@ def _entries(inputs: Path, work: Path) -> dict[str, list[str]]:
     """entry → its argv (after the interpreter). Each reaches kubectl on its
     first cluster step with these inputs."""
     # #4227: cutover writes `_routing_migrated: active` into the tenant's
-    # conf.d file (step 3, after both kubectl steps).
+    # conf.d file (step 2, after its one kubectl step).
     cutover = [str(OPS / "cutover_tenant.py"), "--readiness-json", str(inputs / "ready.json"),
                "--tenant", TENANT, "--config-dir", str(inputs / "confd"),
                "--prometheus", "http://127.0.0.1:9"]
@@ -266,13 +266,7 @@ _PART_WAY = [
      ["create configmap", "apply -f", "label configmap"], ["Overall: PASS"]),
     ("grafana-import --dashboard-dir --json", 3, {"data": {}},
      ["create configmap", "apply -f", "label configmap"], ['"status": "pass",\n  "actions"']),
-    ("cutover-tenant", 1, {"data": {}}, ["delete job"],
-     ["Cutover completed successfully"]),
-    # #4227: cutover's kubectl calls are its first two steps (steps 3 and 4
-    # write conf.d and print the generate-routes command): the row strikes
-    # the last one.
-    ("cutover-tenant --json-output", 1, {"data": {}}, ["delete job"],
-     ["Cutover completed successfully", '"success": true']),
+    # cutover has no row: it calls kubectl once (its first step, #5234).
     # #4570: inject reads the Deployment (it must mount the tree's shards),
     # then the apply is the call that cannot be started. cleanup reads the
     # Deployment (it mounts the recorded injected shard), applies the

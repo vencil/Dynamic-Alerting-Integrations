@@ -270,7 +270,7 @@ def test_patch_config_locates_the_tenant_yaml_v3_reads(tmp_path):
     rc, doc, err, root = _pc(tmp_path, {"team.yaml": "tenants:\n  on:\n    cpu: '5'\n"},
                              "on", "cpu", "6")
     assert rc == 0 and doc["file"] == "team.yaml", (doc, err)
-    assert (root / "team.yaml").read_text(encoding="utf-8") == "tenants:\n  on:\n    cpu: 6\n"
+    assert (root / "team.yaml").read_text(encoding="utf-8") == 'tenants:\n  on:\n    cpu: "6"\n'
 
 
 # ── da_assembler（CR 渲染出的 <name>/<name>.yaml 與 <name>/_defaults.yaml；#3206 10c 起

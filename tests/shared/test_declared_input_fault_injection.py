@@ -384,13 +384,12 @@ LIVE.update({
         "argv": ["--dashboard-dir", "{D}", "--json"],
         "live": _files({n: (REPO / "k8s" / "03-monitoring" / n).read_text(encoding="utf-8")
                         for n in ("federation-audit-dashboard.json",
-                                  "shadow-monitoring-dashboard.json",
                                   "tenant-log-query-dashboard.json")}),
         "minimal": _files({"dashboard.json": "{}\n"}),
     },
     "grafana-import --dashboard": {
         "argv": ["--dashboard", "{F}", "--json"],
-        "live": _file((REPO / "k8s" / "03-monitoring" / "shadow-monitoring-dashboard.json")
+        "live": _file((REPO / "k8s" / "03-monitoring" / "federation-audit-dashboard.json")
                       .read_text(encoding="utf-8")),
     },
     # An amtool dump: a silence that matches, an over-broad one, an orphan

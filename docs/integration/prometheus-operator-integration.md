@@ -19,14 +19,13 @@ lang: zh
 
 本手冊是 Prometheus Operator（kube-prometheus-stack）環境下，Dynamic Alerting 整合的導航頁面。
 
-v2.6.0 起，本手冊拆分為四份對稱文件，與 ConfigMap 路徑（BYO）的文件結構一一對應：
+v2.6.0 起，本手冊拆分為三份對稱文件，與 ConfigMap 路徑（BYO）的文件結構一一對應：
 
 | Operator 路徑（Path B） | 對應 ConfigMap 路徑（Path A） | 說明 |
 |--------------------------|-------------------------------|------|
 | [Operator Prometheus 整合](operator-prometheus-integration.md) | [BYO Prometheus 整合](byo-prometheus-integration.md) | ServiceMonitor + PrometheusRule |
 | [Operator Alertmanager 整合](operator-alertmanager-integration.md) | [BYO Alertmanager 整合](byo-alertmanager-integration.md) | `generate-routes` 產出 `alertmanager.yaml` → Secret → Alertmanager CR `configSecret` |
 | [Operator GitOps 部署](operator-gitops-deployment.md) | [GitOps 部署指南](gitops-deployment.md) | ArgoCD / Flux 整合 + CI Pipeline |
-| [Operator Shadow Monitoring](operator-shadow-monitoring.md) | [Shadow Monitoring SOP](../shadow-monitoring-sop.md) | 雙軌觀察策略 |
 
 ---
 

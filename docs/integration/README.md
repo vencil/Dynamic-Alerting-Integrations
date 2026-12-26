@@ -41,7 +41,6 @@ lang: zh
 - [Operator Prometheus 整合](operator-prometheus-integration.md) — CRD 規則交付細節
 - [Operator Alertmanager 整合](operator-alertmanager-integration.md) — Operator 下的路由配置
 - [Operator GitOps 部署](operator-gitops-deployment.md) — Operator + GitOps 組合
-- [Operator Shadow Monitoring](operator-shadow-monitoring.md) — Operator 下的影子監控切換策略
 
 ### GitOps 與替代 TSDB
 

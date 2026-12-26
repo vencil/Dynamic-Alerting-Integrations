@@ -17,10 +17,11 @@ the change goes to `da-guard write` as an edit of that file (a new
 judged with the whole tree in place. Everything outside the change — other
 keys, other tenants of the same file, comments, how each scalar is spelled —
 stays as written; da-guard only re-lays the file out (2-space indentation,
-one space before a trailing comment, blank lines may go). A value typed here
-is written as a number only when it is canonical decimal (`50`, `0.5`, or a
-float as `1.0e+22`); anything else as a double-quoted string
-(`"70:critical"`, `"010"`, `"disable"`). A change da-guard refuses (it does
+one space before a trailing comment, blank lines may go). A threshold typed
+here is written as a double-quoted string (`"50"`, `"70:critical"`,
+`"disable"`), the spelling validate-config's yaml_quoting requires (#5235).
+Only the value of a `_`-prefixed key keeps its type when it is canonical
+decimal (`50`, `0.5`). A change da-guard refuses (it does
 not hold on the file as written, or it would worsen the tree) writes
 nothing — exit 2, `--json` reason `write_refused`. No usable da-guard
 (`$DA_GUARD_BINARY`, then `$PATH`) is exit 2.
@@ -218,13 +219,22 @@ def new_file_name(tenant):
     return rel
 
 
+def value_to_write(metric_key, value):
+    """The typed value written for *metric_key*: a threshold is a string in
+    conf.d (`yaml_quoting` refuses a bare number), a reserved key's number is
+    a number."""
+    text = str(value)
+    return (_lib_confedit.cli_value(text) if is_reserved_key(metric_key)
+            else _lib_confedit.str_value(text))
+
+
 def plan(config_dir, tenant, metric_key, value):
     """``(rel, entry)``: the file the change goes to and the `da-guard
     write` entry making it (an edit, or a create of a new file), or
     ``(None, None)`` when there is nothing to write (`default` for a tenant
     no file declares)."""
     rel = tenant_file(config_dir, tenant)
-    value_node = _lib_confedit.cli_value(str(value))
+    value_node = value_to_write(metric_key, value)
     if rel is None:
         if _is_default(value):
             return None, None

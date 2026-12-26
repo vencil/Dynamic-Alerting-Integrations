@@ -41,7 +41,6 @@ If your cluster already runs the Prometheus Operator, the platform delivers rule
 - [Operator Prometheus Integration](operator-prometheus-integration.en.md) — CRD rule-delivery details
 - [Operator Alertmanager Integration](operator-alertmanager-integration.en.md) — routing under the Operator
 - [Operator GitOps Deployment](operator-gitops-deployment.en.md) — Operator + GitOps combined
-- [Operator Shadow Monitoring](operator-shadow-monitoring.en.md) — shadow-monitoring cutover strategy under the Operator
 
 ### GitOps and alternative TSDB
 

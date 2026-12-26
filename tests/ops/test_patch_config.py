@@ -73,27 +73,35 @@ class TestWhichFile:
         root = _tree(tmp_path, {"team.yaml": f"tenants:\n  db-a:\n    {KEY}: 70\n"})
         doc = _json(root, "db-a", KEY, "80")
         assert (doc["file"], doc["status"], doc["written"]) == ("team.yaml", "applied", True)
-        assert (root / "team.yaml").read_text() == f"tenants:\n  db-a:\n    {KEY}: 80\n"
+        assert (root / "team.yaml").read_text() == f'tenants:\n  db-a:\n    {KEY}: "80"\n'
         assert not (root / "db-a.yaml").exists()
 
     def test_a_tenant_in_a_subdirectory_is_patched_there(self, tmp_path):
         root = _tree(tmp_path, {"team-x/db-x.yaml": f"tenants:\n  db-x:\n    {KEY}: 70\n"})
         doc = _json(root, "db-x", KEY, "75")
         assert doc["file"] == "team-x/db-x.yaml"
-        assert f"{KEY}: 75" in (root / "team-x" / "db-x.yaml").read_text()
+        assert f'{KEY}: "75"' in (root / "team-x" / "db-x.yaml").read_text()
 
     def test_only_the_named_tenant_of_a_shared_file_changes(self, tmp_path):
         root = _tree(tmp_path, {"team.yaml": (
             f"tenants:\n  db-a:\n    {KEY}: 70  # keep\n  db-b:\n    {KEY}: 60\n")})
         _json(root, "db-b", KEY, "65")
         assert (root / "team.yaml").read_text() == (
-            f"tenants:\n  db-a:\n    {KEY}: 70 # keep\n  db-b:\n    {KEY}: 65\n")
+            f'tenants:\n  db-a:\n    {KEY}: 70 # keep\n  db-b:\n    {KEY}: "65"\n')
 
     def test_a_tenant_no_file_declares_gets_its_own_root_file(self, tmp_path):
         root = _tree(tmp_path, {})
         doc = _json(root, "db-new", KEY, "60")
         assert (doc["file"], doc["written"]) == ("db-new.yaml", True)
-        assert (root / "db-new.yaml").read_text() == f"tenants:\n  db-new:\n    {KEY}: 60\n"
+        assert (root / "db-new.yaml").read_text() == f'tenants:\n  db-new:\n    {KEY}: "60"\n'
+
+    def test_a_written_threshold_passes_validate_config_quoting(self, tmp_path):
+        """#5235：工具寫出的檔要過得了自己的檢查（json schema：閾值是字串）。"""
+        import validate_config
+        root = _tree(tmp_path, {"db-a.yaml": f'tenants:\n  db-a:\n    {KEY}: "80"\n'})
+        _json(root, "db-a", KEY, "70")
+        row = validate_config.check_yaml_quoting(str(root))
+        assert row["status"] == validate_config.PASS, row
 
     def test_default_for_a_tenant_no_file_declares_writes_nothing(self, tmp_path):
         root = _tree(tmp_path, {})

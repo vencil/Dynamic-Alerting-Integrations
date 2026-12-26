@@ -28,7 +28,7 @@ lang: zh
 | `check_alert.py` | Check Prometheus alert state for a specific tenant. |
 | `config_diff.py` | What a conf.d change does, for GitOps PR review (ADR-204). |
 | `config_history.py` | Config Snapshot & History tracker. |
-| `cutover_tenant.py` | Shadow Monitoring 一鍵切換工具。 |
+| `cutover_tenant.py` | 切換一個租戶的 migrated 規則。 |
 | `da_assembler.py` | da-assembler — Lightweight ThresholdConfig CRD → YAML renderer. |
 | `deprecate_rule.py` | 規則/指標下架工具。 |
 | `diagnose.py` | Quick health check for a tenant's MariaDB and monitoring stack. |

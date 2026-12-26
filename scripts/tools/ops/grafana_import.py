@@ -11,10 +11,10 @@ Usage:
     --name grafana-dashboard-overview \
     --namespace monitoring
 
-  # Import Shadow Monitoring dashboard
+  # Import the federation audit dashboard
   python3 grafana_import.py \
-    --dashboard k8s/03-monitoring/shadow-monitoring-dashboard.json \
-    --name grafana-dashboard-shadow \
+    --dashboard k8s/03-monitoring/federation-audit-dashboard.json \
+    --name grafana-dashboard-federation-audit \
     --namespace monitoring
 
   # Import all dashboards in a directory

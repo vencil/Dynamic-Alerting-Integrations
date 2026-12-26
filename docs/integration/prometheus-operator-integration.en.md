@@ -19,14 +19,13 @@ lang: en
 
 This guide serves as the navigation hub for Dynamic Alerting integration in Prometheus Operator (kube-prometheus-stack) environments.
 
-Starting from v2.6.0, this guide is split into four symmetric documents that mirror the ConfigMap path (BYO) documentation structure:
+Starting from v2.6.0, this guide is split into three symmetric documents that mirror the ConfigMap path (BYO) documentation structure:
 
 | Operator Path (Path B) | Corresponding ConfigMap Path (Path A) | Description |
 |-------------------------|---------------------------------------|-------------|
 | [Operator Prometheus Integration](operator-prometheus-integration.en.md) | [BYO Prometheus Integration](byo-prometheus-integration.en.md) | ServiceMonitor + PrometheusRule |
 | [Operator Alertmanager Integration](operator-alertmanager-integration.en.md) | [BYO Alertmanager Integration](byo-alertmanager-integration.en.md) | `generate-routes` renders `alertmanager.yaml` → Secret → Alertmanager CR `configSecret` |
 | [Operator GitOps Deployment](operator-gitops-deployment.en.md) | [GitOps Deployment Guide](gitops-deployment.en.md) | ArgoCD / Flux Integration + CI Pipeline |
-| [Operator Shadow Monitoring](operator-shadow-monitoring.en.md) | [Shadow Monitoring SOP](../shadow-monitoring-sop.en.md) | Dual-track Observation Strategy |
 
 ---
 

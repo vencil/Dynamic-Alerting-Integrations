@@ -134,10 +134,6 @@ TAG_ASSIGNMENTS = {
         'tags': ['scenario', 'routing', 'dual-perspective'],
         'audience': ['platform-engineer']
     },
-    r'scenarios/shadow-monitoring-cutover': {
-        'tags': ['scenario', 'shadow-monitoring', 'cutover'],
-        'audience': ['sre', 'devops']
-    },
     r'scenarios/tenant-lifecycle': {
         'tags': ['scenario', 'tenant-lifecycle'],
         'audience': ['all']

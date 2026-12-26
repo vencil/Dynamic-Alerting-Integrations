@@ -782,7 +782,7 @@ def test_patch_config_keeps_every_matrix_spelling(row, tmp_path, da_guard_env):
     exporter's id, and read back as that id after the write."""
     tid = row["exporter_key"]
     text, _ = _pc_patch(tmp_path, f"  {row['source']}:\n" + _PC_BLOCK, tid)
-    assert _pc_tenants(text) == {tid: {"connections": 3, "mem": "5"}}, text
+    assert _pc_tenants(text) == {tid: {"connections": "3", "mem": "5"}}, text
 
 
 # Pairs the exporter reads as TWO tenants and PyYAML as one value.
@@ -806,7 +806,7 @@ def test_patch_config_leaves_the_colliding_tenant_alone(pair, patch_first, tmp_p
     after = _pc_tenants(text)
     assert set(after) == {a, b}, after
     assert after[other] == before[other], after
-    assert after[target] == {**before[target], "connections": 3}, after
+    assert after[target] == {**before[target], "connections": "3"}, after
 
 
 def test_patch_config_keeps_a_profile_reference_bound(tmp_path, da_guard, da_guard_env):
@@ -822,7 +822,7 @@ def test_patch_config_keeps_a_profile_reference_bound(tmp_path, da_guard, da_gua
     text, root = _pc_patch(tmp_path, "  acme:\n    _profile: 010\n    connections: '1'\n",
                            "acme", defaults=defaults)
     assert _as_text_profiles(root / "t.yaml")["tenants"] == {
-        "acme": {"_profile": "010", "connections": 3}}, text
+        "acme": {"_profile": "010", "connections": "3"}}, text
     assert _served(root, da_guard)["acme"]["container_cpu"] == 55.0
 
 

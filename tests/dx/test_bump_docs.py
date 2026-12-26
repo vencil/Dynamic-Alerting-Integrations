@@ -2572,7 +2572,7 @@ class TestRoundFourSurvivors:
         """⛔ 上一條替 `tools/portal/` 關上的那個門，`docs/` 這邊還開著。
 
         實測：把 `doc header blockquote version (> **vX.Y.Z |)` 整條刪掉——
-        它今天驅動 **26 個真的檔案**——整份測試維持全綠。既有的下限都太鬆：
+        它當時驅動 26 個檔案——整份測試維持全綠。既有的下限都太鬆：
         `test_every_glob_rule_expands_to_at_least_one_file` 是 `>= 5` 對 11、
         `test_the_invariant_has_teeth` 是 `>= 6` 對 8，刪一條都碰不到。
         `test_the_portal_jsx_globs_are_actually_targeted` 夠緊，但只守
@@ -2581,8 +2581,8 @@ class TestRoundFourSurvivors:
         兩段斷言各擋一半：
           1. 數量下限（緊貼今天的 8 條）——刪掉任何一條 docs glob 就紅。
           2. 那條 blockquote 規則**照形狀**指認（不是照 desc 字串），並要求
-             它今天仍然驅動一批真的檔案。加一條無關的 docs glob 來湊數字，
-             過不了這一關。
+             它改到的檔與 docs/ 裡真的帶這種標頭的檔完全相同。加一條無關的
+             docs glob 來湊數字，過不了這一關。
         """
         rooted = [
             r for rules in bump_docs._build_rules().values() for r in rules
@@ -2601,16 +2601,25 @@ class TestRoundFourSurvivors:
             "找不到（或找到不只一條）驅動 `> **vX.Y.Z** |` doc header 的 "
             f"docs glob。目前 {[r['desc'] for r in blockquote]}")
 
-        driven = [
-            e["file"] for e in bump_docs._expand_glob_rules([dict(blockquote[0])])
+        driven = {
+            Path(e["file"]).as_posix()
+            for e in bump_docs._expand_glob_rules([dict(blockquote[0])])
             if re.search(blockquote[0]["pattern"],
                          (bump_docs.REPO_ROOT / e["file"]).read_text(
                              encoding="utf-8"), re.MULTILINE)
-        ]
-        assert len(driven) >= 20, (
-            f"`{blockquote[0]['desc']}` 今天只驅動 {len(driven)} 個檔案"
-            "（歷史值 26）——這條 glob 正在死掉或已經被改窄，而 GLOB-DEAD 只在"
-            "「一個都沒撈到」時才會出聲。")
+        }
+        # 自己掃一遍 docs/，不經過規則的 glob 與 pattern：帶這種標頭的檔
+        # 必須與規則會改到的檔完全相同。比數量下限嚴，刪文件也不必改數字。
+        header = re.compile(r"^> \*\*v\d+\.\d+\.\d+\*\* *\|", re.MULTILINE)
+        carriers = {
+            f.relative_to(bump_docs.REPO_ROOT).as_posix()
+            for f in (bump_docs.REPO_ROOT / "docs").rglob("*.md")
+            if header.search(f.read_text(encoding="utf-8"))
+        }
+        assert carriers, "docs/ 裡已沒有 `> **vX.Y.Z** |` 標頭：連同那條規則一起移除"
+        assert driven == carriers, (
+            f"`{blockquote[0]['desc']}` 漏掉的檔：{sorted(carriers - driven)}；"
+            f"多出來的檔：{sorted(driven - carriers)}")
 
 
 class TestSemverShapeGuard:

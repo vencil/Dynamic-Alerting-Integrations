@@ -71,7 +71,7 @@ The `receiver` that `explain-route` prints at the end must be the one you chose 
 | See how many more or fewer alerts history would have had | `da-tools backtest --config-dir conf.d --baseline conf.d-old --lookback 7d` |
 | Find out why an alert did not fire | `da-tools diagnose`, `da-tools check-alert`; see [Troubleshooting](../troubleshooting.en.md#an-alert-does-not-fire) |
 
-`patch-config` only edits local files; you still have to deploy. It writes numbers without quotes; add them first (`pg_connections: "70"`), or `validate-config` will not pass.
+`patch-config` only edits local files; you still have to deploy.
 
 Silencing (alerts fire, nobody is notified) and maintenance (most alerts do not fire; a whole cluster down still does) are written in the tenant file and can expire:
 

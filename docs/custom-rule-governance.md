@@ -397,7 +397,7 @@ flowchart TD
 |---|---|---|---|---|
 | **生** 訂定 | 平台寫 PromQL pack | `tenant.yaml` 填純數字 | Domain Expert 代寫 + deny-list lint | [Domain Expert 入門](getting-started/for-domain-experts.md) · 本文 §2 |
 | **老** 切版（V2） | 改 pack（CI gate） | **version-aware 閾值**：同租戶多版本並存、升版 emergent cutover、動態降級 | 隨 pack 演進 | [Version-Aware 使用攻略](scenarios/version-aware-thresholds.md) · [ADR-102](adr/102-version-aware-thresholds-via-a-version-label.md) |
-| **病** 修錯 | 改 pack + promtool | 改數字 + shadow 數值 diff 驗證 | 改 PromQL + lint | [故障排查](troubleshooting.md) · [Shadow Monitoring 切換](scenarios/shadow-monitoring-cutover.md) |
+| **病** 修錯 | 改 pack + promtool | 改數字 + 看改完後會不會響 | 改 PromQL + lint | [故障排查](troubleshooting.md) · [影子比對與切換](shadow-monitoring-sop.md) |
 | **死** 退役 | 移除 pack rule（Projected Volume `optional`，零 PR 衝突） | 移除 key → series 消失；宣告了但沒有 Pod 在跑的版本 = 孤兒，由 tenant-api `GET /api/v1/tenants/{id}/versions` 的 `orphaned` 列出（[版本感知閾值 §5](scenarios/version-aware-thresholds.md)） | deprecate + expiry + 14d 未回應自動停用 + 30d 強制下架（見本文 §5） | 本文 §5 · [ADR-102](adr/102-version-aware-thresholds-via-a-version-label.md) |
 
 **⚠️ 誠實的成熟度與限制（遷入評估前必讀）**：

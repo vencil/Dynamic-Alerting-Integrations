@@ -19,7 +19,6 @@ What each panel measures and where its thresholds sit is written in the panel's 
 |---|---|---|
 | Is the platform healthy? How many tenants, and who is silenced or in maintenance? | Platform Overview | `dynamic-alerting-overview.json` |
 | Which tenant's threshold is far from everyone else's? | Fleet Threshold Distribution | `fleet-threshold-distribution.json` |
-| During a migration, compare the values of two metrics | Shadow Monitoring Progress | `shadow-monitoring-dashboard.json` |
 | Are revoked federation tokens still revoked? | Federation Revocation Reconciler ([ADR-406](adr/406-detecting-a-silently-undone-federation-token-revocation.en.md)) | `federation-revocation-dashboard.json` |
 | How much metric traffic do tenants pull, and how much is rejected? | Federation Audit ([ADR-404](adr/404-tenants-pull-their-own-metrics-back.en.md)) | `federation-audit-dashboard.json` |
 | How much do tenants query logs, how fast, and how much is rejected? | Tenant Log Query ([ADR-405](adr/405-tenants-query-their-own-logs-on-the-platform.en.md)) | `tenant-log-query-dashboard.json` |
@@ -42,7 +41,7 @@ da-tools grafana-import --dashboard-dir ./dashboards --namespace monitoring
 
 ⚠️ The Grafana deployed from `k8s/03-monitoring/` has no sidecar; import from the UI there.
 
-After a platform upgrade, import the new JSON again. Shadow Monitoring Progress can be deleted once the migration is over.
+After a platform upgrade, import the new JSON again.
 
 ## Easy to misread
 
@@ -65,10 +64,6 @@ An outlier is a value more than 1.5 interquartile ranges outside the quartiles, 
 | A tenant turned the threshold off (`"disable"`) | The tenant does not appear at all | Compare `count by(tenant) (user_threshold)` with your tenant list |
 
 "High" does not always mean looser: it does when the rule is `metric > threshold`, and the opposite when it is `<`.
-
-### Shadow Monitoring Progress: the tenant and count panels can be empty
-
-They look for series labelled `migration_status="shadow"`, which `da-tools migrate` does not write. **A 0 does not mean the migration is done**; whether you can cut over is decided by `da-tools validate`, see the [Shadow Monitoring SOP](shadow-monitoring-sop.en.md).
 
 ### Federation Revocation Reconciler: all green does not make the alert a false alarm
 

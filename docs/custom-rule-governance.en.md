@@ -393,7 +393,7 @@ A rule here is not a single entity — its lifecycle mechanism differs by tier (
 |---|---|---|---|---|
 | **Born** (define) | platform writes the PromQL pack | `tenant.yaml` sets a plain number | Domain Expert ghost-writes + deny-list lint | [Domain Expert guide](getting-started/for-domain-experts.en.md) · §2 |
 | **Aging** (cut to V2) | edit the pack (CI gate) | **version-aware thresholds**: multiple versions coexist per tenant, emergent cutover on upgrade, dynamic fallback | evolves with the pack | [Version-Aware guide](scenarios/version-aware-thresholds.en.md) · [ADR-102](adr/102-version-aware-thresholds-via-a-version-label.en.md) |
-| **Sick** (fix) | edit pack + promtool | edit the number + shadow value-diff validation | edit PromQL + lint | [Troubleshooting](troubleshooting.en.md) · [Shadow Monitoring cutover](scenarios/shadow-monitoring-cutover.en.md) |
+| **Sick** (fix) | edit pack + promtool | edit the number + check whether it fires afterwards | edit PromQL + lint | [Troubleshooting](troubleshooting.en.md) · [Shadow Comparison and Cutover](shadow-monitoring-sop.en.md) |
 | **Retired** (offboard) | remove the pack rule (Projected Volume `optional`, zero PR conflict) | remove the key → series disappears; a declared version with no running pods = orphan, listed under `orphaned` by tenant-api `GET /api/v1/tenants/{id}/versions` ([Version-aware thresholds §5](scenarios/version-aware-thresholds.en.md)) | deprecate + expiry + auto-disable after 14d no-reply + force-decommission after 30d (see §5) | §5 · [ADR-102](adr/102-version-aware-thresholds-via-a-version-label.en.md) |
 
 **⚠️ Honest maturity & limits (read before a migration evaluation)**:

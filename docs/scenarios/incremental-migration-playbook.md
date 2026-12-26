@@ -10,7 +10,7 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./incremental-migration-playbook.en.md)
 
-> **v2.9.0** | 相關文件：[`migration-guide.md`](../migration-guide.md)、[`shadow-monitoring-cutover.md`](shadow-monitoring-cutover.md)、[`architecture-and-design.md` §2](../architecture-and-design.md)
+> **v2.9.0** | 相關文件：[`migration-guide.md`](../migration-guide.md)、[影子比對與切換](../shadow-monitoring-sop.md)、[`architecture-and-design.md` §2](../architecture-and-design.md)
 
 ## 概述
 
@@ -390,7 +390,7 @@ curl -X POST http://localhost:9093/-/reload
 
 **目標**：移除試點域的舊告警規則，並讓試點租戶的告警只送到新 receiver，使 Dynamic Alerting 成為主告警來源。系統無中斷。
 
-`da-tools cutover` **不適用**這條流程：它是 migrate／shadow 流程的切換工具，需要 `validate_migration` 產生的 readiness JSON，動作是刪除 `shadow-monitor` Job 與 `prometheus-rules-old` ConfigMap、移除 `migration_status` label，這些物件在這條流程裡都不存在。改用下面的手動步驟；migrate／shadow 流程見 [Shadow Monitoring 切換](shadow-monitoring-cutover.md)。
+`da-tools cutover` **不適用**這條流程：它只切換用 `da-tools migrate` 原樣搬過來的規則，需要 `da-tools validate` 寫的 `cutover-readiness.json`。改用下面的手動步驟；要走那條流程，見[影子比對與切換](../shadow-monitoring-sop.md)。
 
 ### 步驟 3.1：乾跑切換預演
 
