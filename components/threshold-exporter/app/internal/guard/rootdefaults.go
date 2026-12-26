@@ -329,9 +329,8 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 			// The built-in layer is both of its tables: the root reads
 			// `disable` for a key of either (config.RootDisableText), so the
 			// advice below names the same set. A retired spelling is read as
-			// its current one: a refused value under it reads as one
-			// under the current spelling, but `disable` is read under the
-			// current spelling only.
+			// its current one, `disable` included; the advice writes the
+			// current one.
 			canon, _ := config.CanonicalKeyFor(r.Key)
 			v, armed := config.BuiltinDefault(canon)
 			offKey := config.BuiltinOff(canon)
@@ -341,9 +340,8 @@ func checkRootDefaultsRefused(input CheckInput) []Finding {
 				// `disable`, and only for a key of the built-in layer.
 				switch {
 				case (armed || offKey) && canon != r.Key:
-					off = fmt.Sprintf(" `%s` is a retired spelling of `%s`, and the root reads `disable` under "+
-						"the current spelling only: to switch it off for every tenant, write `%s: disable`.",
-						r.Key, canon, canon)
+					off = fmt.Sprintf(" The root reads no alias of `disable`: to switch it off for every "+
+						"tenant, write `%s: disable` (`%s` is a retired spelling of `%s`).", canon, r.Key, canon)
 				case armed || offKey:
 					off = fmt.Sprintf(" The root reads no alias of `disable`: to switch `%s` off for every "+
 						"tenant, write `%s: disable`.", r.Key, r.Key)
@@ -518,17 +516,20 @@ func checkRootDisableFamily(input CheckInput) []Finding {
 			continue
 		}
 		defaults, _ := doc["defaults"].(map[string]any)
-		off := map[string]bool{}
+		// off: current spelling → the `disable` line as written. Only the line
+		// the root decode keeps, when the file writes both spellings.
+		off := map[string]string{}
 		for k, v := range defaults {
-			if s, ok := v.(string); ok && config.RootDisableText(k, s) {
-				off[k] = true
+			if s, ok := v.(string); ok && config.RootDisableText(k, s) && config.RootSpellingKept(f.Data, k) == k {
+				canon, _ := config.CanonicalKeyFor(k)
+				off[canon] = k
 			}
 		}
 		if len(off) == 0 {
 			continue
 		}
 		for k, v := range defaults {
-			if v == nil || off[k] {
+			if v == nil {
 				continue
 			}
 			if text, ok := v.(string); ok && config.IsDisabled(strings.ToLower(strings.TrimSpace(text))) {
@@ -540,7 +541,12 @@ func checkRootDisableFamily(input CheckInput) []Finding {
 			if i := strings.Index(k, "{"); i >= 0 {
 				base = k[:i]
 			}
-			if base == k || !off[base] {
+			if base == k {
+				continue
+			}
+			base, _ = config.CanonicalKeyFor(base)
+			line, isOff := off[base]
+			if !isOff {
 				continue
 			}
 			what := fmt.Sprintf("which switches the `%s` family off for every tenant that gives `%s` no value "+
@@ -550,7 +556,7 @@ func checkRootDisableFamily(input CheckInput) []Finding {
 				Kind:     findingkind.FindingRootDisableFamilyValue,
 				Field:    f.Name + ":defaults." + k,
 				Message: fmt.Sprintf("%s: the conf.d root `defaults:` writes `%s: disable`, %s. Delete one of the "+
-					"two lines: the `disable` to serve the family, or `%s` to keep it off.", f.Name, base, what, k),
+					"two lines: the `disable` to serve the family, or `%s` to keep it off.", f.Name, line, what, k),
 			})
 		}
 	}

@@ -150,6 +150,72 @@ class TestConvert:
 
 
 # ---------------------------------------------------------------------------
+# alert identity — a dismissed finding must stay one alert (#5250)
+# ---------------------------------------------------------------------------
+class TestFingerprint:
+    _SECRET = "test-fixture-not-a-real-value"
+
+    def _finding(self, detector="Gitlab", secret=_SECRET, **git):
+        origin = {"commit": "a" * 40, "file": "mkdocs.yml", "line": 322, **git}
+        return {"DetectorName": detector, "Verified": False, "Raw": secret,
+                "RawV2": secret + "https://gitlab.com", "Redacted": secret,
+                "SourceMetadata": {"Data": {"Git": origin}}}
+
+    def _prints(self, *findings):
+        sarif, _ = tts.convert(list(findings), "x")
+        return [r["partialFingerprints"]["primaryLocationLineHash"]
+                for r in sarif["runs"][0]["results"]]
+
+    def test_same_origin_keeps_its_fingerprint_whatever_the_checkout_holds(
+            self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        seen = set()
+        for text in ("one\n" * 400, "two\n" * 400):
+            (tmp_path / "mkdocs.yml").write_text(text, encoding="utf-8")
+            seen.update(self._prints(self._finding()))
+        assert len(seen) == 1
+
+    @pytest.mark.parametrize("changed", [
+        {"commit": "b" * 40}, {"line": 323}, {"file": "other.yml"}, {"detector": "URI"},
+    ])
+    def test_another_origin_is_another_alert(self, changed):
+        assert self._prints(self._finding()) != self._prints(self._finding(**changed))
+
+    def test_two_matches_on_one_line_keep_their_own_alert_in_any_order(self):
+        # trufflehog's output order varies between runs.
+        a, b = self._finding(), self._finding(secret="another")
+        one, two = self._prints(a, b)
+        assert one != two
+        assert self._prints(b, a) == [two, one]
+
+    def test_the_format_is_pinned(self):
+        # Another value here means every dismissed alert reopens once.
+        assert self._prints(self._finding()) == [
+            "4052a2c09d3d990b436a9f232ccbc0bcc35b37d623bc6c0380d5beef1bb5f1a0:1"]
+
+    def test_nothing_derived_from_the_value_reaches_the_output(self):
+        one, _ = tts.convert([self._finding()], "x")
+        two, _ = tts.convert([self._finding(secret="another")], "x")
+        assert self._SECRET not in json.dumps(one)
+        assert one == two
+
+    def test_a_match_in_a_commit_message_names_the_commit(self):
+        sha = "c" * 40
+        findings = []
+        for line in (8, 28):
+            f = self._finding(commit=sha, line=line)
+            del f["SourceMetadata"]["Data"]["Git"]["file"]
+            findings.append(f)
+        sarif, _ = tts.convert(findings, "x")
+        assert all(sha in r["message"]["text"] for r in sarif["runs"][0]["results"])
+        assert len(set(self._prints(*findings))) == 2
+
+    def test_a_match_in_a_file_does_not_claim_a_commit_message(self):
+        sarif, _ = tts.convert([self._finding()], "x")
+        assert "not in a file" not in sarif["runs"][0]["results"][0]["message"]["text"]
+
+
+# ---------------------------------------------------------------------------
 # main — end-to-end via fixtures, exit-code policy
 # ---------------------------------------------------------------------------
 class TestMainExitPolicy:

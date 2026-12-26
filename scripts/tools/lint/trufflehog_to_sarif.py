@@ -32,6 +32,14 @@ Each finding object of interest carries:
   VerificationError  — present when a live-check was attempted+failed
   SourceMetadata.Data.{Git,Filesystem,...}.{file,line,commit}
 
+Alert identity
+--------------
+A finding sits in a fixed old commit, but upload-sarif, given no fingerprint,
+hashes the CURRENT checkout's text around that line number: editing the file
+gave an already dismissed finding a new alert (#5250). So each result carries
+its own `partialFingerprints.primaryLocationLineHash`, derived from where the
+finding is (detector, commit, file, line) and never from the matched value.
+
 Usage
 -----
   trufflehog_to_sarif.py --input findings.json --output results.sarif
@@ -49,9 +57,11 @@ Issue #445 AC ii — L2 layer of the L0/L1/L2/L3 multi-layer.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -106,6 +116,55 @@ def _extract_location(finding: dict[str, Any]) -> tuple[str, int]:
     return "<unknown>", 1
 
 
+def _origin(finding: dict[str, Any]) -> tuple[str, str, str]:
+    """(commit, file, line) exactly as trufflehog reports them, "" when absent.
+
+    Unlike `_extract_location` nothing is clamped or replaced by a sentinel: a
+    match in a commit message has no file, and there the line is all that tells
+    two matches in one commit apart.
+    """
+    meta = (finding.get("SourceMetadata") or {}).get("Data") or {}
+    for payload in meta.values():
+        if isinstance(payload, dict):
+            return (
+                str(payload.get("commit") or ""),
+                str(payload.get("file") or payload.get("Filename") or ""),
+                str(payload.get("line") or payload.get("Line") or ""),
+            )
+    return "", "", ""
+
+
+def _fingerprint(detector: str, origin: tuple[str, str, str], nth: int) -> str:
+    """The alert identity of the nth finding of `detector` at `origin`.
+
+    ⛔ Location only. The SARIF is readable by everyone who can read Code
+    Scanning, and a hash of a low-entropy secret is that secret.
+    `:nth` keeps two matches on one line two alerts (upload-sarif's own
+    `<hash>:<n>` shape). Changing this format renumbers every alert once and
+    reopens the dismissed ones.
+    """
+    key = "\0".join((detector, *origin)).encode("utf-8", "backslashreplace")
+    return f"{hashlib.sha256(key).hexdigest()}:{nth}"
+
+
+def _fingerprints(findings: list[dict[str, Any]]) -> list[str]:
+    """One fingerprint per finding, in input order.
+
+    trufflehog's output order varies between runs, so matches sharing an origin
+    are numbered in order of their value: numbered as they arrive, two of them
+    could swap identities and a real secret land on the dismissed alert.
+    """
+    keys = [(f.get("DetectorName") or "UnknownDetector", _origin(f)) for f in findings]
+    by_value = sorted(range(len(findings)), key=lambda i: (
+        str(findings[i].get("Raw")), str(findings[i].get("RawV2"))))
+    seen: Counter[tuple[str, tuple[str, str, str]]] = Counter()
+    out = [""] * len(findings)
+    for i in by_value:
+        seen[keys[i]] += 1
+        out[i] = _fingerprint(*keys[i], seen[keys[i]])
+    return out
+
+
 def _classify(finding: dict[str, Any]) -> str:
     """Return 'verified' or 'unverified' for a finding.
 
@@ -125,7 +184,7 @@ def convert(findings: list[dict[str, Any]], tool_version: str) -> tuple[dict[str
     rule_ids: dict[str, None] = {}  # ordered set of detector names
     verified_count = 0
 
-    for finding in findings:
+    for finding, fingerprint in zip(findings, _fingerprints(findings)):
         detector = finding.get("DetectorName") or "UnknownDetector"
         rule_ids.setdefault(detector, None)
         kind = _classify(finding)
@@ -143,11 +202,20 @@ def convert(findings: list[dict[str, Any]], tool_version: str) -> tuple[dict[str
             )
 
         file_path, line = _extract_location(finding)
+        commit, origin_file, origin_line = _origin(finding)
+        # No file: trufflehog also scans each commit's own text (author,
+        # committer, message), and `<unknown>:1` alone says nothing about where.
+        where = (
+            f"In the message or author data of commit {commit}, not in a file "
+            f"(line {origin_line or '?'} of that text). "
+            if commit and not origin_file else ""
+        )
         results.append({
             "ruleId": detector,
             "level": level,
             "message": {
                 "text": f"Potential {detector} secret ({verdict}). "
+                        f"{where}"
                         f"Rotate first if real — see "
                         f"docs/internal/secret-leak-remediation-sop.md."
             },
@@ -157,6 +225,7 @@ def convert(findings: list[dict[str, Any]], tool_version: str) -> tuple[dict[str
                     "region": {"startLine": line},
                 },
             }],
+            "partialFingerprints": {"primaryLocationLineHash": fingerprint},
         })
 
     sarif = {

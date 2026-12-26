@@ -11,7 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vencil/tenant-api/internal/confd"
+	"k8s.io/client-go/kubernetes"
+
 	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/federation/logvis"
@@ -26,6 +27,7 @@ import (
 // stateCmdUsage is printed for `tenant-api state` without a known verb.
 const stateCmdUsage = `usage: tenant-api state restore --from FILE|DIR|- [--keys k1,k2] [--account-id-margin N] [--dry-run]
        tenant-api state restore --no-backup [--dry-run]
+       tenant-api state init-registry [--dry-run]
        tenant-api state show [--from FILE|DIR|-]
 
 state show prints every record of the state store as tenant-api reads it,
@@ -78,13 +80,34 @@ The store is chosen by the same settings as the server (--state-store,
 TA_STATE_STORE, ...). When federation is on (TA_FEDERATION_KEY set), the
 federation token store is read for live logs tokens.
 
-Exit codes: 0 restored (or dry run done), 1 refused or failed, 2 usage.`
+Exit codes: 0 restored (or dry run done), 1 refused or failed, 2 usage.
 
-// runStateCmd runs `tenant-api state <verb>` (restore, show) and returns the
+state init-registry:
+
+Creates an empty AccountID registry on a platform that already has tenants
+and turns federation on for the first time (#5236); the server refuses to
+start there, because it cannot tell that from a lost registry. It refuses
+when anything shows ids were allocated before: the registry record is not
+blank, conf.d still holds the old registry file, the federation token store
+records a high-water mark, or a live logs token carries an account_id. If
+federation was ever enabled here before, use state restore instead.
+
+next_account_id starts at 1000 plus state restore's default margin (twice the
+tenants in --config-dir, at least 10000), not at 1000: a registry and token
+store lost together leave no trace, while old logs may remain. It needs
+federation on (TA_FEDERATION_KEY). When the pod cannot start, run it in a
+copy of the pod: see the tenant-api README.
+
+Exit codes: 0 created (or dry run done), 1 refused or failed, 2 usage.`
+
+// runStateCmd runs `tenant-api state <verb>` (restore, show, init-registry) and returns the
 // exit code.
 func runStateCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "show" {
 		return runStateShow(args[1:], stdin, stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "init-registry" {
+		return runStateInitRegistry(args[1:], stdout, stderr, buildInClusterClientset)
 	}
 	if len(args) == 0 || args[0] != "restore" {
 		fmt.Fprintln(stderr, stateCmdUsage)
@@ -146,25 +169,19 @@ func runStateCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// tenants may hide some, and the margin must not shrink silently
 		// for it: refuse, name the files, and let the operator pass a
 		// margin or repair them.
-		tenants, err := confd.ScanTenants(sf.ConfigDir)
+		fleet, err := countTenants(sf.ConfigDir)
 		if err != nil {
 			fmt.Fprintf(stderr, "state restore: count tenants in --config-dir %s for the default --account-id-margin (or pass it): %v\n", sf.ConfigDir, err)
 			return 1
 		}
-		if len(tenants.Unread) > 0 {
-			fmt.Fprintf(stderr, "state restore: count tenants in --config-dir %s for the default --account-id-margin: "+
-				"these files cannot be read for their tenants, so the count may be short: %s; "+
-				"repair them, or pass --account-id-margin\n", sf.ConfigDir, strings.Join(tenants.Unread, ", "))
-			return 1
-		}
-		lim.Margin = account.DefaultRestoreMargin(len(tenants.IDs))
+		lim.Margin = account.DefaultRestoreMargin(fleet)
 	}
 	s, err := wireStateStore(*sf)
 	if err != nil {
 		fmt.Fprintf(stderr, "state restore: %v\n", err)
 		return 1
 	}
-	tokens, mark, err := federationRestoreInputs(*ff)
+	tokens, mark, err := federationRestoreInputs(*ff, buildInClusterClientset)
 	lim.HighWater = mark.Max
 	if err != nil {
 		fmt.Fprintf(stderr, "state restore: read live logs tokens and the AccountID high-water mark (refusing to merge the registry without them): %v\n", err)
@@ -194,11 +211,11 @@ func runStateCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // federationRestoreInputs reads, from the federation token store, the ids
 // live logs tokens carry and the AccountID high-water mark (#2928) — or
 // neither when federation is off.
-func federationRestoreInputs(f federationFlags) ([]account.TokenAllocation, account.Mark, error) {
+func federationRestoreInputs(f federationFlags, newClient func() (kubernetes.Interface, error)) ([]account.TokenAllocation, account.Mark, error) {
 	if f.KeyPath == "" {
 		return nil, account.Mark{}, nil
 	}
-	client, err := buildInClusterClientset()
+	client, err := newClient()
 	if err != nil {
 		return nil, account.Mark{}, err
 	}
