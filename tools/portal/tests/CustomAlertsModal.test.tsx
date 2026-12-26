@@ -496,6 +496,31 @@ describe('CustomAlertsModal', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
+  it('closing during a save says it is not cancelled, and nothing can be edited meanwhile', async () => {
+    const onClose = vi.fn();
+    let answer: (r: any) => void = () => {};
+    const save = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+    const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }]);
+    renderInShell(<CustomAlertsModal tenantId="db-a" onClose={onClose} fetchTenant={ft} fetchMetrics={mockMetrics(['m'])} saveCustomAlerts={save as any} />);
+    await waitFor(() => expect(screen.getByTestId('add')).toBeInTheDocument());
+    await touch();
+    fireEvent.click(screen.getByTestId('save'));
+    for (const id of ['add', 'edit-a', 'delete-a']) expect(screen.getByTestId(id)).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('close'));
+    const dialog = await screen.findByTestId('confirm-dialog');
+    expect(dialog.textContent).toMatch(/does not cancel/);
+    expect(dialog.textContent).not.toMatch(/not been sent/);
+    await answerConfirm('Wait');
+    await waitFor(() => expect(screen.queryByTestId('confirm-dialog')).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('close'));
+    await answerConfirm('Close anyway');
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    answer({ ok: true, committed: false, status: 200, data: { status: 'ok', source_hash: 'h2' }, retryAfter: null });
+  });
+
   it('Reef 7: a double-click on Save fires the PUT only once', async () => {
     const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }]);
     // a save that stays pending so the second click lands while isSubmitting
