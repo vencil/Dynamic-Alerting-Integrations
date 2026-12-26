@@ -23,7 +23,9 @@ import (
 type TenantRouting struct {
 	TenantID string `json:"tenant_id"`
 	// ManagedBy, GitManagedReason: as GET /tenants/{id} answers them. A
-	// git-managed tenant has only effective: its file is not read here.
+	// git-managed tenant has only effective: its file is not read here. So
+	// has one whose routing itself uses a YAML anchor, alias or merge key
+	// (yaml_indirection), though the rest of it may be written here.
 	ManagedBy        string `json:"managed_by" enums:"api,git"`
 	GitManagedReason string `json:"git_managed_reason,omitempty"`
 	// SourceHash is what a PUT sends as X-DA-Base-Hash. Absent for a caller
@@ -130,6 +132,10 @@ func ownRouting(w http.ResponseWriter, r *http.Request, d *Deps, out *TenantRout
 		return false
 	}
 	own, err := routingedit.Read(string(f.data), tenantID)
+	if errors.Is(err, routingedit.ErrIndirection) {
+		out.ManagedBy, out.GitManagedReason = managedByGit, confd.GitManagedYAMLIndirection
+		return true
+	}
 	if err != nil {
 		slog.Warn("tenant routing: cannot read the tenant file", "tenant", tenantID, "error", err)
 		WriteKind(w, r, errkind.TenantFileDecode, msgRoutingUnreadable)
@@ -185,6 +191,11 @@ func PutTenantRouting(d *Deps) *BodyRoute {
 			return
 		}
 		merged, err := routingedit.Merge(string(raw), tenantID, req.Profile, req.Routing)
+		if errors.Is(err, routingedit.ErrIndirection) {
+			err = &gitops.GitManagedError{TenantID: tenantID, Reason: confd.GitManagedYAMLIndirection}
+			writeErr(w, r, d, err, errCtx{accept: kindsOf(errkind.TenantGitManaged)})
+			return
+		}
 		var bad *routingedit.BodyError
 		if errors.As(err, &bad) {
 			WriteValidationErrors(w, r, []Violation{{Field: bad.Field, Reason: bad.Reason}})

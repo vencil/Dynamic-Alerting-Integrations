@@ -1788,7 +1788,9 @@ definitions:
       managed_by:
         description: |-
           ManagedBy, GitManagedReason: as GET /tenants/{id} answers them. A
-          git-managed tenant has only effective: its file is not read here.
+          git-managed tenant has only effective: its file is not read here. So
+          has one whose routing itself uses a YAML anchor, alias or merge key
+          (yaml_indirection), though the rest of it may be written here.
         enum:
         - api
         - git

@@ -46,7 +46,7 @@ from _lib_validation import (  # noqa: E402  (#1560 Secret references)
     CREDENTIAL_REF_SITES, HOST_PORT_DESTINATIONS, CredentialRefSite, RefPath,
     find_credential_refs,
     is_secret_ref, receiver_value_repr, ref_path_text, ref_value_at, shown_value,
-    site_path_text,
+    site_path_text, secret_ref_problem,
 )
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into findings)
 
@@ -737,6 +737,16 @@ def merge_routing_with_defaults(defaults: dict, tenant_routing: dict | None, ten
     return _substitute_tenant(merged, tenant_name)
 
 
+def _without_secret_refs(value: object) -> object:
+    """*value* with every well-formed Secret reference replaced by None."""
+    if isinstance(value, dict):
+        return None if secret_ref_problem(value) is None else {
+            k: _without_secret_refs(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_without_secret_refs(v) for v in value]
+    return value
+
+
 def explained_routing(parsed: dict, routing_configs: dict, tenant: str) -> dict | None:
     """What *tenant*'s routing is made of, for tenant-api's routing form
     (ADR-203 §10), credentials masked; None when the tree declares no such
@@ -752,7 +762,8 @@ def explained_routing(parsed: dict, routing_configs: dict, tenant: str) -> dict 
       shows what a field left out falls back to without merging anything.
 
     A credential is masked by key name, then wherever else its value occurs
-    (``_lib_redact``).
+    (``_lib_redact``); the names in a Secret reference are no such value (a
+    key named ``slack`` must not mask the receiver type).
     """
     if tenant not in parsed.get("all_tenants", ()):
         return None
@@ -767,7 +778,7 @@ def explained_routing(parsed: dict, routing_configs: dict, tenant: str) -> dict 
                                                                None, tenant)}
                      for name in sorted(profiles) if isinstance(profiles[name], dict)],
     }
-    masked, _count = mask_values(redact(doc), credential_values(doc))
+    masked, _count = mask_values(redact(doc), credential_values(_without_secret_refs(doc)))
     return masked
 
 

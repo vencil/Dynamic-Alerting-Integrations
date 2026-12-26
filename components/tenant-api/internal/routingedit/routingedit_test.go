@@ -153,11 +153,54 @@ func TestAMarkerThatNamesNoStoredCredentialIsRefused(t *testing.T) {
 			t.Errorf("%s: %v", ptr, err)
 		}
 	}
-	// Elsewhere it is no marker: a stored credential is not copied into a
-	// field that is shown.
-	out := merge(t, doc, nil, `{"receiver":{"type":"slack","channel":{"kept":"/receiver/url"}}}`)
-	if strings.Contains(out, "hooks.example.com/A") {
-		t.Errorf("a credential was copied into a shown field:\n%s", out)
+	// Nor in a field that is shown, nor once changed; none is stored as text.
+	for _, body := range []string{
+		`{"receiver":{"type":"slack","channel":{"kept":"/receiver/url"}}}`,
+		`{"receiver":{"type":"webhook","url":{"kept":"x"}}}`,
+		`{"receiver":{"type":"webhook","url":{"kept":"/receiver/url","n":1}}}`,
+	} {
+		_, err := Merge(doc, "t-a", nil, json.RawMessage(body))
+		var bad *BodyError
+		if !errors.As(err, &bad) {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	// A label or a header may be called so.
+	merge(t, doc, nil, `{"routes":[{"match":{"kept":"x"},"receiver":{"type":"webhook","url":"https://e.example.com","http_config":{"http_headers":{"kept":{"values":["v"]}}}}}]}`)
+}
+
+func TestARoutingWithIndirectionIsNeitherReadNorEdited(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{
+		"shared receiver":   "    _routing: {overrides: [{alertname: A, receiver: &r {type: webhook, url: https://h/1}}, {alertname: B, receiver: *r}]}\n",
+		"copied credential": "    _routing: {receiver: {type: slack, api_url: &u https://h/1, title: *u}}\n",
+		"merge key":         "    _routing: {<<: {group_wait: 30s}}\n",
+		"above":             "    <<: {_routing: {group_wait: 30s}}\n",
+		"alias":             "    _metadata: &m {a: b}\n    _routing: *m\n",
+		"profile":           "    _routing_profile: {url: https://h/1}\n",
+	} {
+		raw := "tenants:\n  t-a:\n" + body
+		if _, err := Read(raw, "t-a"); !errors.Is(err, ErrIndirection) {
+			t.Errorf("%s: read: %v", name, err)
+		}
+		if _, err := Merge(raw, "t-a", nil, json.RawMessage("null")); !errors.Is(err, ErrIndirection) {
+			t.Errorf("%s: merge: %v", name, err)
+		}
+	}
+	// One elsewhere in the tenant is none of the routing's.
+	if _, err := Read("tenants:\n  t-a:\n    _metadata: {a: &m b, c: *m}\n    _routing: disable\n", "t-a"); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestCommentsStayWithTheirRoute(t *testing.T) {
+	t.Parallel()
+	raw := "tenants:\n  t-a:\n    _routing:\n      routes:\n        - match: {team: x} # pays\n        - match: {team: y} # ops\n"
+	if out := merge(t, raw, nil, `{"routes":[{"match":{"team":"z"}}]}`); strings.Contains(out, "# pays") {
+		t.Errorf("a removed route's comment moved onto another:\n%s", out)
+	}
+	if out := merge(t, raw, nil, `{"routes":[{"match":{"team":"y"}}]}`); !strings.Contains(out, "# ops") || strings.Contains(out, "# pays") {
+		t.Errorf("the kept route lost its comment:\n%s", out)
 	}
 }
 

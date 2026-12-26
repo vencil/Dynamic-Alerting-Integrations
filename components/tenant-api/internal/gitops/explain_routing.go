@@ -45,7 +45,7 @@ func (w *Writer) ExplainRouting(ctx context.Context, tenant string) (*ExplainedR
 	case w.explaining <- struct{}{}:
 		defer func() { <-w.explaining }()
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		// The explainer finds no time left and answers so (429, retry).
 	}
 	base, err := w.currentHEAD()
 	if err != nil {

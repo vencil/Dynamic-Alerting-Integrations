@@ -19,8 +19,10 @@ package routingedit
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,10 +52,38 @@ type Routing struct {
 	Routing any
 }
 
-// Read is the routing rawYAML writes for tenantID, credentials included.
+// ErrIndirection: the tenant's routing is written with an anchor, an alias
+// or a merge key, or its profile is no plain value. It is neither read nor
+// edited here: an alias can carry a credential into a field no rule by key
+// name covers, and changing an anchor changes every place that uses it.
+var ErrIndirection = errors.New("the tenant's routing uses a YAML anchor, alias or merge key, or its profile is not a plain value")
+
+// checkDirect is ErrIndirection for a tenant's section that is one.
+func checkDirect(tenant *yaml.Node) error {
+	if confedit.MapValue(tenant, "<<") != nil {
+		return ErrIndirection
+	}
+	if n := confedit.MapValue(tenant, ProfileKey); n != nil && (n.Kind != yaml.ScalarNode || n.Anchor != "") {
+		return ErrIndirection
+	}
+	if n := confedit.MapValue(tenant, RoutingKey); n != nil && indirect(n) {
+		return ErrIndirection
+	}
+	return nil
+}
+
+func indirect(n *yaml.Node) bool {
+	return n.Kind == yaml.AliasNode || n.Anchor != "" || n.Tag == "!!merge" || slices.ContainsFunc(n.Content, indirect)
+}
+
+// Read is the routing rawYAML writes for tenantID, credentials included, or
+// ErrIndirection.
 func Read(rawYAML, tenantID string) (Routing, error) {
 	d, err := tenantdoc.Open(rawYAML, tenantID)
 	if err != nil {
+		return Routing{}, err
+	}
+	if err := checkDirect(d.Tenant); err != nil {
 		return Routing{}, err
 	}
 	var out Routing
@@ -165,10 +195,13 @@ func (e *BodyError) Error() string { return e.Field + ": " + e.Reason }
 
 // Merge returns rawYAML with tenantID's routing replaced. A nil profile and
 // a JSON null routing remove their key. The error is a *BodyError when it is
-// about what the caller sent, else about the file.
+// about what the caller sent, else about the file (ErrIndirection included).
 func Merge(rawYAML, tenantID string, profile *string, routing json.RawMessage) (string, error) {
 	d, err := tenantdoc.Open(rawYAML, tenantID)
 	if err != nil {
+		return "", err
+	}
+	if err := checkDirect(d.Tenant); err != nil {
 		return "", err
 	}
 	stored, err := decodeKey(d.Tenant, RoutingKey)
@@ -233,7 +266,9 @@ func reconcile(old, want *yaml.Node) *yaml.Node {
 }
 
 // reconcileItems pairs each wanted item with an old one of the same value
-// wherever it was (a reordered list), else with the old one at its place.
+// wherever it was (a reordered list), else, in a list of the same length,
+// with the old one at its place. With items added or removed the place says
+// nothing: another item's comments would move onto it.
 func reconcileItems(old, want []*yaml.Node) []*yaml.Node {
 	out := make([]*yaml.Node, len(want))
 	used := make([]bool, len(old))
@@ -248,7 +283,7 @@ func reconcileItems(old, want []*yaml.Node) []*yaml.Node {
 	for i, w := range want {
 		switch {
 		case out[i] != nil:
-		case i < len(old) && !used[i]:
+		case len(old) == len(want) && !used[i]:
 			out[i], used[i] = reconcile(old[i], w), true
 		default:
 			out[i] = w
@@ -305,7 +340,11 @@ func jsonNode(dec *json.Decoder, stored any, field string, credential bool) (*ya
 		if _, err := dec.Token(); err != nil {
 			return nil, &BodyError{field, "is not JSON"}
 		}
-		if ptr, ok := keptPointer(n); ok && credential {
+		ptr, marker := keptPointer(n)
+		if marker && !credential || !marker && credential && looksKept(n) {
+			return nil, &BodyError{field, `"kept" is a marker for a stored credential, sent back exactly as it was read, in the field it was read from or another credential field`}
+		}
+		if marker {
 			v, ok := keptValue(stored, ptr)
 			if !ok {
 				return nil, &BodyError{field, "the stored value it keeps is not there any more; reload and enter the value again"}
@@ -324,6 +363,13 @@ func keptPointer(n *yaml.Node) (string, bool) {
 		return "", false
 	}
 	return n.Content[1].Value, true
+}
+
+// looksKept reports whether n has a plain value under the marker's key: a
+// marker someone changed, not a mapping (of headers, say) with that key.
+func looksKept(n *yaml.Node) bool {
+	v := confedit.MapValue(n, keptKey)
+	return v != nil && v.Kind == yaml.ScalarNode
 }
 
 // keptValue is the credential ptr points at in stored; false when nothing is

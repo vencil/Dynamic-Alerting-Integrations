@@ -4592,7 +4592,7 @@
                     "type": "string"
                 },
                 "managed_by": {
-                    "description": "ManagedBy, GitManagedReason: as GET /tenants/{id} answers them. A\ngit-managed tenant has only effective: its file is not read here.",
+                    "description": "ManagedBy, GitManagedReason: as GET /tenants/{id} answers them. A\ngit-managed tenant has only effective: its file is not read here. So\nhas one whose routing itself uses a YAML anchor, alias or merge key\n(yaml_indirection), though the rest of it may be written here.",
                     "type": "string",
                     "enum": [
                         "api",

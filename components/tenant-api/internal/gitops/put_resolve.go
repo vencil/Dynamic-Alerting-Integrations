@@ -47,7 +47,7 @@ type GitManagedError struct {
 func (e *GitManagedError) Error() string {
 	return fmt.Sprintf("tenant %s is git-managed (%s): its config file is not one tenant-api writes "+
 		"(one YAML document declaring only this tenant, under the file's own name, without anchors, aliases, "+
-		"merge keys or tagged keys at the top level or directly under tenants:), so it is changed "+
+		"merge keys or tagged keys at the top level or directly under tenants:, nor, for its routing, inside that), so it is changed "+
 		"only through git; nothing was written", e.TenantID, e.Reason)
 }
 

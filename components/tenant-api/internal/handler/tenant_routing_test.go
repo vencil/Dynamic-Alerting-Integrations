@@ -41,6 +41,7 @@ func newRoutingFixture(t *testing.T) (*aonFixture, *testutil.FakeGenerator) {
 	t.Helper()
 	f := &aonFixture{dir: seedGitTree(t, map[string]string{
 		"_defaults.yaml": caDefaults, "t-a.yaml": routingTenantYAML,
+		"t-i.yaml":    "tenants:\n  t-i:\n    _routing: {receiver: {type: slack, api_url: &u https://h.example.com/very-secret, title: *u}}\n",
 		"t-s.yaml":    "tenants:\n  t-s: {}\n  t-s2: {}\n",
 		"shared.yaml": "tenants:\n  t-g:\n    _routing: disable\n  t-h: {}\n",
 	})}
@@ -128,6 +129,14 @@ func TestGetTenantRouting(t *testing.T) {
 		got.Routing != nil || got.Effective == nil {
 		t.Errorf("git-managed: %d %s", w.Code, w.Body.String())
 	}
+	// So is a routing written with an alias, which may show a credential.
+	for _, group := range []string{"admins", "viewers"} {
+		w, got = getRouting(t, f.deps, "t-i", group)
+		if w.Code != http.StatusOK || got.GitManagedReason != "yaml_indirection" || got.SourceHash != "" || got.Routing != nil ||
+			strings.Contains(w.Body.String(), "very-secret") {
+			t.Errorf("an aliased routing (%s): %d %s", group, w.Code, w.Body.String())
+		}
+	}
 	if w, _ = getRouting(t, f.deps, "t-none", "admins"); w.Code != http.StatusNotFound {
 		t.Errorf("no such tenant: %d %s", w.Code, w.Body.String())
 	}
@@ -168,9 +177,10 @@ func TestPutTenantRouting(t *testing.T) {
 		"a marker of none":  {hash, `{"profile":null,"routing":{"receiver":{"url":{"kept":"/x/url"}}}}`, "admins", 400, "_routing.receiver.url"},
 		"the placeholder":   {hash, `{"profile":null,"routing":{"receiver":{"url":"<masked: write permission required>"}}}`, "admins", 400, "INVALID_BODY"},
 		"git-managed":       {hash, `{"profile":null,"routing":null}`, "admins", 409, "TENANT_GIT_MANAGED"},
+		"an alias":          {cfg.ComputeSourceHash(snapshotFile(t, filepath.Join(f.dir, "t-i.yaml"))), `{"profile":null,"routing":null}`, "admins", 409, "yaml_indirection"},
 		"an unknown tenant": {hash, `{"profile":null,"routing":null}`, "admins", 404, ""},
 	} {
-		tenant := map[string]string{"git-managed": "t-s", "an unknown tenant": "t-none"}[name]
+		tenant := map[string]string{"git-managed": "t-s", "an alias": "t-i", "an unknown tenant": "t-none"}[name]
 		if tenant == "" {
 			tenant = "t-a"
 		}

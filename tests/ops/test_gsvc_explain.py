@@ -90,6 +90,19 @@ def test_no_such_tenant_and_an_unreadable_file_are_null_or_the_rest_of_the_tree(
     assert _explain(world, "t-b", "broken") is None
 
 
+def test_the_names_in_a_secret_reference_mask_nothing(world, tmp_path):
+    """參照只有名稱、沒有憑證：同名的 receiver 型別、profile 名不能因此被遮。"""
+    from _grar_merge import explained_routing
+    ref = {"secret": {"key": "slack", "shared": "payments"}}
+    parsed = {"all_tenants": ["t-a"], "routing_defaults": {"receiver": {"type": "slack", "api_url": ref}},
+              "routing_profiles": {"payments-oncall": {"receiver": {"type": "webhook", "url": TOKEN, "title": TOKEN}}}}
+    got = explained_routing(parsed, {}, "t-a")
+    assert got["inherited"]["receiver"]["type"] == "slack"
+    [prof] = got["profiles"]
+    assert prof["name"] == "payments-oncall"
+    assert TOKEN not in json.dumps(got)
+
+
 def test_an_explanation_is_no_judgement(world):
     before = world["svc"].metrics()
     _explain(world, "t-a")
