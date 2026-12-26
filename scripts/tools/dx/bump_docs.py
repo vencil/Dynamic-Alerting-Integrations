@@ -635,6 +635,31 @@ def _build_exporter_rules():
             "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
             "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
         },
+        # The same chart version in the guide's Argo CD and Flux examples.
+        {
+            "file": "docs/integration/gitops-deployment.md",
+            "desc": "chart targetRevision in gitops deployment guide, Argo CD",
+            "pattern": r"\btargetRevision: " + _SEMVER,
+            "replacement": lambda v: f"targetRevision: {v}",
+        },
+        {
+            "file": "docs/integration/gitops-deployment.en.md",
+            "desc": "chart targetRevision in gitops deployment guide, Argo CD (en)",
+            "pattern": r"\btargetRevision: " + _SEMVER,
+            "replacement": lambda v: f"targetRevision: {v}",
+        },
+        {
+            "file": "docs/integration/gitops-deployment.md",
+            "desc": "chart tag in gitops deployment guide, Flux",
+            "pattern": r"\btag: " + _SEMVER,
+            "replacement": lambda v: f"tag: {v}",
+        },
+        {
+            "file": "docs/integration/gitops-deployment.en.md",
+            "desc": "chart tag in gitops deployment guide, Flux (en)",
+            "pattern": r"\btag: " + _SEMVER,
+            "replacement": lambda v: f"tag: {v}",
+        },
         # #4477: the playbook's helm example deploys conf.d shards, which only
         # a chart after 2.9.0 mounts; a pin left behind installs a chart
         # that ignores them.
