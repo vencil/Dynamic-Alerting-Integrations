@@ -1197,9 +1197,7 @@ def test_each_delivered_image_moves_every_site_in_one_pr():
     for name, files in DELIVERED_SITES.items():
         mine = [d for d in deps if d["depName"] == name]
         assert {d["file"] for d in mine} == files, (name, sorted(d["file"] for d in mine))
-        # The generated workflow is there once per deploy method (#5209).
-        want = {f: len(_wizard_workflows()) if f == WIZARD_WORKFLOW else 1 for f in files}
-        assert Counter(d["file"] for d in mine) == want, (name, mine)
+        assert Counter(d["file"] for d in mine) == dict.fromkeys(files, 1), (name, mine)
         assert len({d["currentValue"] for d in mine}) == 1, mine
         assert len({d["currentDigest"] for d in mine if "currentDigest" in d}) == 1, mine
         assert len({d["packageName"] for d in mine}) == 1, mine
@@ -1269,8 +1267,11 @@ def test_delivered_images_have_their_own_prs_and_policy():
 # ---------------------------------------------------------------------------
 
 
-def _wizard_workflows() -> dict:
-    return json.loads((REPO / WIZARD_WORKFLOW).read_text(encoding="utf-8"))["workflows"]
+def _wizard_lines() -> list[str]:
+    """Every line the generated file holds, one deploy method's own included."""
+    parts = json.loads((REPO / WIZARD_WORKFLOW).read_text(encoding="utf-8"))["lines"]
+    return [ln for part in parts
+            for ln in ([part] if isinstance(part, str) else sum(part.values(), []))]
 
 
 def _action_deps(cfg: dict) -> list[dict]:
@@ -1293,8 +1294,8 @@ def test_every_delivered_action_is_renovates_wherever_it_is_written():
     assert len(pins) >= 3, f"anti-vacuity: the delivered actions shrank: {pins}"
     assert sorted(_as_ref(d) for d in deps if d["file"] == INIT_PINS) == pins
 
-    in_json = [ln.split("uses: ", 1)[1] for lines in _wizard_workflows().values()
-               for ln in lines if re.match(r"\s*(?:- )?uses: ", ln)]
+    in_json = [ln.split("uses: ", 1)[1] for ln in _wizard_lines()
+               if re.match(r"\s*(?:- )?uses: ", ln)]
     assert set(in_json) == set(pins), (in_json, pins)
     assert Counter(_as_ref(d) for d in deps if d["file"] == WIZARD_WORKFLOW) == Counter(in_json)
 

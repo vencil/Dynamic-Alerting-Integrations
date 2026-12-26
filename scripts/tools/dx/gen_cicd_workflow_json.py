@@ -8,7 +8,11 @@ deploy method with the CLI's own generator and commits the result as JSON for
 shows (GitHub Actions, helm, the threshold-exporter chart, the da-tools image)
 is therefore written once, in ``scripts/tools/ops/_init_pins.py`` and the
 da-tools VERSION. Only the da-tools image depends on the customer's input: the
-templates carry IMAGE_PLACEHOLDER for it, and ``daToolsImage`` is the default.
+template carries IMAGE_PLACEHOLDER for it, and ``daToolsImage`` is the default.
+
+The deploy methods' workflows are mostly the same lines, and the page that
+imports this has a size budget, so a shared line is written once: ``lines``
+holds strings, and where the methods differ an object with each method's lines.
 
 Renovate and ``bump_docs.py`` rewrite the versions in the JSON as text, next to
 the source line they move; ``--check`` is what proves the two still agree.
@@ -21,6 +25,7 @@ da-tools VERSION, or a target that cannot be read or written).
 """
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import sys
@@ -52,6 +57,23 @@ def _repo_root() -> Path:
     return require_project_root(_THIS_DIR)
 
 
+def fold(variants: dict[str, list[str]]) -> list:
+    """Two deploy methods' lines as one list: a shared line is a string, a run
+    where they differ is ``{method: its lines}``. ``unfold`` is the inverse."""
+    if len(variants) != 2:
+        raise ValueError(f"fold() compares two deploy methods, got {sorted(variants)}")
+    (name_a, a), (name_b, b) = variants.items()
+    out: list = []
+    for tag, a0, a1, b0, b1 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        out += a[a0:a1] if tag == "equal" else [{name_a: a[a0:a1], name_b: b[b0:b1]}]
+    return out
+
+
+def unfold(lines: list, deploy: str) -> list[str]:
+    """One deploy method's lines, as ``generators.js`` reads them."""
+    return [ln for part in lines for ln in ([part] if isinstance(part, str) else part[deploy])]
+
+
 def render() -> str:
     """The JSON text: one array element per workflow line, so that an edit to
     the template reads as a line diff.
@@ -61,16 +83,18 @@ def render() -> str:
     """
     if not _init_pins.DA_TOOLS_IMAGE:
         raise ValueError("no readable da-tools VERSION, so there is no default image to write")
+    workflows = {
+        # The deploy methods the CLI has an apply stage for.
+        # One trailing newline, as `_init_generate._write_file` leaves it.
+        deploy: [*_init_ci_github._gen_github_actions(
+            "monitoring", IMAGE_PLACEHOLDER, deploy).rstrip("\n").split("\n"), ""]
+        for deploy in sorted(_init_pins._GITLAB_APPLY_IMAGES)
+    }
     doc = {
         "_generated": _HEADER,
         "daToolsImage": _init_pins.DA_TOOLS_IMAGE,
-        "workflows": {
-            # The deploy methods the CLI has an apply stage for.
-            # One trailing newline, as `_init_generate._write_file` leaves it.
-            deploy: [*_init_ci_github._gen_github_actions(
-                "monitoring", IMAGE_PLACEHOLDER, deploy).rstrip("\n").split("\n"), ""]
-            for deploy in sorted(_init_pins._GITLAB_APPLY_IMAGES)
-        },
+        "deployMethods": list(workflows),
+        "lines": fold(workflows),
     }
     return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
 

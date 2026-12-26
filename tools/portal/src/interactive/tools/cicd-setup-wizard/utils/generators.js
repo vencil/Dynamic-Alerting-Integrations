@@ -248,7 +248,7 @@ function cicdGenerateGitHubActionsPreview(config) {
   // ⛔ Refuse an unknown deploy method instead of rendering around it. The CLI
   // leg's builders raise for the same input; this is that refusal on this side
   // of the pair.
-  if (!Object.hasOwn(CICD_WORKFLOW.workflows, config.deploy)) {
+  if (!CICD_WORKFLOW.deployMethods.includes(config.deploy)) {
     throw new Error(`cicdGenerateGitHubActionsPreview: unknown deploy method ${JSON.stringify(config.deploy)} — expected 'kustomize' or 'helm'. A new deploy method is added in scripts/tools/ops/_init_ci_github.py and _init_ci_gitlab.py, then \`make cicd-workflow-json\`.`);
   }
   const image = cicdDaToolsImage(config);
@@ -263,7 +263,10 @@ function cicdGenerateGitHubActionsPreview(config) {
   const pinNote = cicdImageIsMutable(image)
     ? `# ${image} can be repointed at different code without this file changing - :latest moves by design, any other tag at its registry's discretion. Pin a digest if this pipeline has to be reproducible.\n`
     : '';
-  return CICD_WORKFLOW.workflows[config.deploy].join('\n')
+  // A string is a line every deploy method has; an object holds each method's own.
+  return CICD_WORKFLOW.lines
+    .flatMap((part) => (typeof part === 'string' ? part : part[config.deploy]))
+    .join('\n')
     .replace('@@DA_TOOLS_IMAGE@@', () => image)
     .replace(/^jobs:$/m, () => `${pinNote}jobs:`);
 }

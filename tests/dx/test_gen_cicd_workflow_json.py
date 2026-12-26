@@ -28,15 +28,26 @@ def test_committed_copy_matches_the_cli():
 def test_every_template_has_one_image_slot_and_the_pinned_actions():
     doc = json.loads(gen.render())
     assert doc["daToolsImage"] == _init_pins.DA_TOOLS_IMAGE
-    assert set(doc["workflows"]) == {"helm", "kustomize"}
-    for deploy, lines in doc["workflows"].items():
-        text = "\n".join(lines)
+    assert set(doc["deployMethods"]) == {"helm", "kustomize"}
+    for deploy in doc["deployMethods"]:
+        text = "\n".join(gen.unfold(doc["lines"], deploy))
         # The wizard replaces the first occurrence only.
         assert text.count(gen.IMAGE_PLACEHOLDER) == 1, deploy
         assert _init_pins.DA_TOOLS_IMAGE not in text, deploy
         for pin in (_init_pins.CHECKOUT_ACTION, _init_pins.SETUP_HELM_ACTION,
                     _init_pins.STICKY_COMMENT_ACTION):
             assert f"uses: {pin}" in text, (deploy, pin)
+
+
+def test_a_shared_line_is_written_once_and_every_method_reads_back_whole():
+    a = ["on:", "", "x: 1", "same", "tail"]
+    b = ["on:", "", "y: 2", "y: 3", "same"]
+    folded = gen.fold({"a": a, "b": b})
+    assert folded == ["on:", "", {"a": ["x: 1"], "b": ["y: 2", "y: 3"]}, "same",
+                      {"a": ["tail"], "b": []}]
+    assert (gen.unfold(folded, "a"), gen.unfold(folded, "b")) == (a, b)
+    with pytest.raises(ValueError, match="two deploy methods"):
+        gen.fold({"a": a, "b": b, "c": a})
 
 
 def _run(monkeypatch, *argv) -> int:
