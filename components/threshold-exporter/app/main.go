@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -36,6 +37,8 @@ var (
 	scanDebounce         time.Duration
 	freeOSMemAfterReload bool
 	shardOwnerStatus     string
+	ownShardsList        string
+	ownShardsAs          string
 )
 
 func init() {
@@ -49,6 +52,9 @@ func init() {
 	// ADR-207 §Decision item 7: the shard-owner init container's status file
 	// (shard_owner_status.go); the chart passes it when shard-owner is on.
 	flag.StringVar(&shardOwnerStatus, "shard-owner-status", "", "Read the shard-owner init container's status file at start and serve it as "+shardOwnerUnownedMetric+" (unset: the gauge is not served)")
+	// The chart's shard-owner init container (shard_owner.go).
+	flag.StringVar(&ownShardsList, "own-shards", "", "Run as the shard-owner init container: make -own-shards-as an owner of these ConfigMaps (space separated), write the outcome to -shard-owner-status and exit 0")
+	flag.StringVar(&ownShardsAs, "own-shards-as", "", "The ReplicaSet -own-shards adds as an owner")
 	flag.DurationVar(&reloadInterval, "reload-interval", 30*time.Second, "Config reload interval")
 	// ADR-200/ADR-201: coalesce bursts of file changes into a single
 	// hierarchical reload. Set to 0 to disable (synchronous reload per
@@ -70,6 +76,10 @@ const shutdownTimeout = 15 * time.Second
 
 func main() {
 	flag.Parse()
+	if flagGiven(flag.CommandLine, "own-shards") {
+		ownShards(serviceAccountDir, ownShardsAs, strings.Fields(ownShardsList), shardOwnerStatus, log.Default())
+		return
+	}
 	loadEnvOverrides()
 
 	// Auto-detect mode: -config-dir takes precedence, then -config, then default

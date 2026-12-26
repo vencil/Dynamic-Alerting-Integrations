@@ -80,7 +80,6 @@ ReadDirFile                     # stdlib (io/fs)
 ReadDirFS                       # stdlib (io/fs)
 RecipeBuilder                   # portal (JSX component)
 RedisThresholdNotConfigured     # alert name in rule-packs
-ReplicaSet                      # k8s kind
 ResolveTenantFile               # tenant-api (confd)
 sampleCount                     # Prometheus histogram field
 scheduledValue                  # JSON schema definition (tenant-config.schema.json)
