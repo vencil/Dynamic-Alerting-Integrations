@@ -160,6 +160,7 @@ func servedDay(cfg *config.ThresholdConfig, at time.Time,
 			// Of the lines as written: past the kept line's `expires:` the
 			// other one is served, and described no longer pairs the two.
 			e.foldedBeside = config.FoldedAway(written, k)
+			e.inPlaceOf = config.LineInPlaceOf(described, written, k)
 			tv.Keys[k] = e
 		}
 	}

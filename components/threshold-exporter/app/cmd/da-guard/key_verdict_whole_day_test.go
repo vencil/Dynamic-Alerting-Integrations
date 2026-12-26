@@ -9,6 +9,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"regexp"
 	"slices"
@@ -513,7 +514,7 @@ func TestKeyVerdict_ARootDisableIsReadOnTheTenantsLine(t *testing.T) {
 	}{
 		"disable":             {"disable", "noop", "warning disable_noop KEY"},
 		"expired":             {`{default: "60", expires: "2026-01-01T00:00:00Z"}`, "noop", "warning disable_noop KEY"},
-		"no number":           {"abc", nil, ""},
+		"no number":           {"abc", "noop", ""},
 		"a number":            {`"60"`, nil, ""},
 		"disable in a window": {`{default: "60", overrides: [{window: "01:00-02:00", value: disable}]}`, "effective", ""},
 	} {
@@ -525,9 +526,6 @@ func TestKeyVerdict_ARootDisableIsReadOnTheTenantsLine(t *testing.T) {
 					"ta.yaml":        "tenants:\n  ta:\n    " + key + ": " + tc.line + "\n",
 				}, kvOutWindow)
 				r := kvRow(t, doc, key)
-				if name == "no number" { // the current spelling's row alone says noop; neither is a finding
-					r["disable"] = nil
-				}
 				if r["file"] != "ta.yaml" || r["disable"] != tc.disable {
 					t.Errorf("%s: %v, want disable %v, from ta.yaml", key, r, tc.disable)
 				}
@@ -570,28 +568,121 @@ func TestKeyVerdict_ARootDisableKeepsTheRowOfAWrittenLine(t *testing.T) {
 }
 
 // The line served once the current spelling's has expired names the file it
-// is in: the tenant's when that file writes both, and none — never the
-// tenant's — when it is another file's.
+// is in, the tenant's, when that file writes both. (Another file's has no row:
+// TestKeyVerdict_ALayersSpellingChangesNoVerdict.)
 func TestKeyVerdict_TheLineServedPastTheOthersExpiryNamesItsFile(t *testing.T) {
 	t.Parallel()
 	const root = "defaults:\n  mysql_threads_running: 80\n"
 	const lapsed = `    mysql_threads_running: {default: "70", expires: "2026-01-01T00:00:00Z"}` + "\n"
-	for name, tc := range map[string]struct {
-		files map[string]string
-		file  any
-	}{
-		"both in the tenant file": {map[string]string{"_defaults.yaml": root,
-			"g/ta.yaml": "tenants:\n  ta:\n    mysql_cpu: \"60\"\n" + lapsed}, "g/ta.yaml"},
-		"the other in a subtree default": {map[string]string{"_defaults.yaml": root,
-			"g/_defaults.yaml": "defaults:\n  mysql_cpu" + ": 60\n",
-			"g/ta.yaml":        "tenants:\n  ta:\n" + lapsed}, nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			_, _, doc := keyVerdictAt(t, tc.files, kvOutWindow)
-			if r := kvRow(t, doc, "mysql_cpu"); r["verdict"] != "read" || r["file"] != tc.file {
-				t.Errorf("%v, want read, from %v", r, tc.file)
+	_, _, doc := keyVerdictAt(t, map[string]string{"_defaults.yaml": root,
+		"g/ta.yaml": "tenants:\n  ta:\n    mysql_cpu: \"60\"\n" + lapsed}, kvOutWindow)
+	if r := kvRow(t, doc, "mysql_cpu"); r["verdict"] != "read" || r["file"] != "g/ta.yaml" {
+		t.Errorf("%v, want read, from g/ta.yaml", r)
+	}
+}
+
+// One threshold written by the tenant and by a layer below it is judged the
+// same whichever spelling each uses: when the tenant's line gives way to the
+// layer's (expired, or null), its row reads what the layer's line is served as,
+// and the name only the layer writes has no row.
+func TestKeyVerdict_ALayersSpellingChangesNoVerdict(t *testing.T) {
+	t.Parallel()
+	const retired, current = "mysql_cpu", "mysql_threads_running"
+	const expires = `, expires: "2026-01-01T00:00:00Z"}`
+	layers := map[string]func(root, line string) map[string]string{
+		"subtree": func(root, line string) map[string]string {
+			return map[string]string{"_defaults.yaml": root, "g/_defaults.yaml": "defaults:\n  " + line}
+		},
+		"profile": func(root, line string) map[string]string {
+			return map[string]string{"_defaults.yaml": root, "_profiles.yaml": "profiles:\n  p1:\n    " + line}
+		},
+		"root tenants": func(root, line string) map[string]string {
+			return map[string]string{"_defaults.yaml": root + "tenants:\n  ta:\n    " + line}
+		},
+	}
+	// The rows of the threshold and the findings, the spelling left out.
+	judged := func(t *testing.T, files map[string]string) string {
+		t.Helper()
+		_, _, doc := keyVerdictAt(t, files, kvOutWindow)
+		out := []string{fmt.Sprint("blocks ", doc["blocks"])}
+		for _, row := range doc["tenants"].(map[string]any)["ta"].([]any) {
+			r := row.(map[string]any)
+			if key := strings.Replace(r["key"].(string), retired, current, 1); strings.HasPrefix(key, current) {
+				out = append(out, fmt.Sprint(key, " ", r["verdict"], " ", r["severity"], " ", r["reason"], " ", r["disable"], " ", r["file"]))
 			}
-		})
+		}
+		for _, f := range kvFindings(doc) {
+			out = append(out, strings.Replace(f, retired, current, 1))
+		}
+		slices.Sort(out)
+		return strings.Join(out, "\n")
+	}
+	for layer, files := range layers {
+		for _, root := range []string{"80", "disable"} {
+			for _, suffix := range []string{"", "_critical"} {
+				for _, below := range []string{`"60"`, "disable", "abc", `{default: "60", overrides: [{window: "01:00-02:00", value: disable}]}`} {
+					for _, own := range []string{`{default: "70"` + expires, "{default: disable" + expires, "null", "abc"} {
+						t.Run(strings.Join([]string{layer, root, suffix, below, own}, "/"), func(t *testing.T) {
+							t.Parallel()
+							tree := func(belowKey, ownKey string) map[string]string {
+								fs := files("defaults:\n  "+current+": "+root+"\n", belowKey+suffix+": "+below+"\n")
+								fs["g/ta.yaml"] = "tenants:\n  ta:\n    _metadata: {owner: x}\n    " + ownKey + suffix + ": " + own + "\n"
+								if layer == "profile" {
+									fs["g/ta.yaml"] += "    _profile: p1\n"
+								}
+								return fs
+							}
+							want := judged(t, tree(current, current))
+							for _, keys := range [][2]string{{current, retired}, {retired, current}} {
+								if got := judged(t, tree(keys[0], keys[1])); got != want {
+									t.Errorf("%s below, %s the tenant's:\n%s\nwant, both %s:\n%s", keys[0], keys[1], got, current, want)
+								}
+							}
+						})
+					}
+				}
+			}
+		}
+	}
+}
+
+// A tenant file writing both spellings writes no line in the other's place:
+// each keeps its row, whatever the current one gives way to.
+func TestKeyVerdict_BothSpellingsWrittenKeepTheirRows(t *testing.T) {
+	t.Parallel()
+	_, _, doc := keyVerdictAt(t, map[string]string{
+		"_defaults.yaml":   "defaults:\n  mysql_threads_running: 80\n",
+		"g/_defaults.yaml": "defaults:\n  mysql_threads_running: 60\n",
+		"g/ta.yaml": "tenants:\n  ta:\n    mysql_cpu" + ": disable\n" +
+			`    mysql_threads_running: {default: "70", expires: "2026-01-01T00:00:00Z"}` + "\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, "mysql_cpu"); r["verdict"] != "read" || r["file"] != "g/ta.yaml" {
+		t.Errorf("the line served: %v", r)
+	}
+	if r := kvRow(t, doc, "mysql_threads_running"); r["reason"] != "not_served" || r["file"] != "g/ta.yaml" {
+		t.Errorf("the line past its expiry: %v, want not_served, from g/ta.yaml", r)
+	}
+}
+
+// A root `tenants:` entry writing both spellings keeps the finding of the line
+// it does not serve when the tenant's own line gives way to it, whichever
+// spelling that one is in: the tree is refused, as without the tenant's line.
+func TestKeyVerdict_BothSpellingsBelowAnExpiredLineAreStillRefused(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"mysql_cpu", "mysql_threads_running"} {
+		_, _, doc := keyVerdictAt(t, map[string]string{
+			"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n" +
+				"tenants:\n  ta:\n    mysql_threads_running: \"60\"\n    mysql_cpu" + ": \"65\"\n",
+			"g/ta.yaml": "tenants:\n  ta:\n    " + key + `: {default: "70", expires: "2026-01-01T00:00:00Z"}` + "\n",
+		}, kvOutWindow)
+		if doc["blocks"] != true {
+			t.Errorf("%s expired: not refused", key)
+		}
+		if r := kvRow(t, doc, "mysql_cpu"); r["reason"] != "shadowed" {
+			t.Errorf("%s expired: the line not served: %v, want shadowed", key, r)
+		}
+		if r := kvRow(t, doc, "mysql_threads_running"); r["verdict"] != "read" {
+			t.Errorf("%s expired: the line served: %v, want read", key, r)
+		}
 	}
 }
