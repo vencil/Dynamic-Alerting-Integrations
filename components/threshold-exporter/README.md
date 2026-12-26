@@ -339,7 +339,7 @@ da-parser allowlist                 # 印出 VM-only allowlist（introspection�
 
 ## 6. 部署
 
-用 [`helm/threshold-exporter/`](../../helm/threshold-exporter/) 部署（詳見該目錄 README）。Chart 會建立 Deployment（多副本 + PDB）/ Service，**不建立 conf.d 的 ConfigMap**（[ADR-207](../../docs/adr/207-configuration-split-into-immutable-configmaps.md)）：conf.d 先以 `da-guard confd-split`（da-tools 映像裡是 `da-tools guard confd-split`，本 repo 是 `make configmap-assemble`）切成不可變、以內容命名的 ConfigMap 切片並 server-side 套用，再以必填的 `thresholdConfig.configMaps` 列給 chart（清單空著時渲染失敗）；exporter 與 config-validation CronJob 以一個 projected volume 掛載它們。config **完全由 ConfigMap volume 注入，Docker image 不含任何 config 檔**。
+用 [`helm/threshold-exporter/`](../../helm/threshold-exporter/) 部署（chart 內容與參數見該目錄 README）。Chart 會建立 Deployment（多副本 + PDB）/ Service，**不建立 conf.d 的 ConfigMap**（[ADR-207](../../docs/adr/207-configuration-split-into-immutable-configmaps.md)）：conf.d 先以 `da-guard confd-split`（da-tools 映像裡是 `da-tools guard confd-split`，本 repo 是 `make configmap-assemble`）切成不可變、以內容命名的 ConfigMap 切片並 server-side 套用，再以必填的 `thresholdConfig.configMaps` 列給 chart（清單空著時渲染失敗）；exporter 與 config-validation CronJob 以一個 projected volume 掛載它們。config **完全由 ConfigMap volume 注入，Docker image 不含任何 config 檔**。
 
 ⚠️ 已發布的 chart 2.9.0 仍自己渲染 ConfigMap、不認得切片清單，v2.9.0 的 da-tools 映像也沒有 `confd-split`；這套流程隨下一版 exporter／chart 發布。
 
