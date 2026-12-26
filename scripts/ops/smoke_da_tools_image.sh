@@ -30,6 +30,9 @@
 #                          empty report, green).
 #        PR side 0600    → rc 2, every rendered view `not_computed`. Both
 #                          sides unreadable is handled as the PR side.
+#   3. `fed-key`, which shells out to `openssl`: `--help` passes without that
+#      command in the image, generating a key does not. rc must be 0 and
+#      stdout a Secret manifest. The key is thrown away with the temp file.
 #
 # Usage:  smoke_da_tools_image.sh <image-ref>
 # Needs:  docker (logged in for private images) + python3.
@@ -188,6 +191,18 @@ check "with the base side unreadable to uid $image_uid" base 1
 
 stage 0644 0600
 check "with the PR side unreadable to uid $image_uid" pr 2
+
+# ── 3. fed-key can generate a keypair ─────────────────────────────────────
+rc=0
+docker run --rm --platform "$PLATFORM" "$IMG" \
+    fed-key --namespace smoke --jwks-out /tmp/federation-jwks.json \
+    > "$out" 2> "$err" || rc=$?
+# ⛔ never print $out: it holds a private key.
+if [ "$rc" -ne 0 ]; then
+    fail "fed-key exited $rc: $(head -c 400 "$err" | tr '\n' ' ')"
+elif ! grep -q '^kind: Secret$' "$out"; then
+    fail "fed-key exited 0 but stdout is not a Secret manifest"
+fi
 
 if [ "$failed" -ne 0 ]; then
     echo "✗ ${IMG} failed the da-tools release smoke" >&2

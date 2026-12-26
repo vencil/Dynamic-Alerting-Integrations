@@ -45,13 +45,16 @@ LABEL org.opencontainers.image.title="da-tools" \
 # ── git: the GitLab pipeline `da-tools init` generates runs its blast-radius
 # job INSIDE this image and reads the merge request's base commit with git
 # (issue 1444). Installing it at job time is not an option: the image runs as
-# nonroot, so `apk add` there fails. Unpinned on purpose, like every other
+# nonroot, so `apk add` there fails.
+# ── openssl: `da-tools fed-key` shells out to it for the federation signing
+# keypair; python:alpine carries libcrypto but not the openssl command.
+# Both are unpinned on purpose, like every other
 # `apk add` in this repo (docs/internal/iac-lint-baseline.md, DL3018 rows).
 # ── pip: the base image's system pip (and ensurepip's bundled pip wheel) carry
 # the same vendored setuptools 70.3.0 / msgpack 1.1.2 as the venv's — removed
 # for the same reason (#1278; see the builder stage).
 RUN apk --no-cache upgrade && \
-    apk add --no-cache git && \
+    apk add --no-cache git openssl && \
     python -m pip uninstall -y pip && \
     rm -rf /usr/local/lib/python3*/ensurepip/_bundled
 

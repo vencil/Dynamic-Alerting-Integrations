@@ -28,6 +28,7 @@ lang: zh
 - **私鑰存檔一律用 `( umask 077 && … > file )`**。`>` 建檔的權限看 shell umask，常是全機器可讀的 `0644`；這樣寫才會一建檔就是 `0600`。套用後立刻刪檔。
 - stdout 是終端機時 `fed-key` 會拒絕執行，避免私鑰印在畫面上，所以一定要接 pipe 或重導向。
 - **`--namespace` 要填 tenant-api 所在的 namespace**：pod 只掛得到自己 namespace 的 Secret。以下用標準安裝的 `tenant-api`；用 `kubectl get deploy -A -l app.kubernetes.io/name=tenant-api` 確認你的。
+- **用映像跑時要掛一個寫得進去的目錄**，JWKS 才留得下來：`docker run --rm -u "$(id -u)" -v "$PWD:/work" -w /work ghcr.io/vencil/da-tools:<版本> fed-key …`。v2.9.0 及更早的映像缺 `openssl`，`fed-key` 一定失敗；改在 repo checkout 裡跑 `python3 scripts/tools/ops/federation_keygen.py`，參數相同。
 - 每把公鑰的 `kid` 是它的指紋，gateway 用 `kid` 選鑰。JWKS 裡放多把鑰不會變慢，留著舊鑰也無害。
 
 ## 1. 首次 bootstrap
@@ -38,7 +39,7 @@ da-tools fed-key --namespace tenant-api | kubectl apply -f -
 
 1. 私鑰直接進 Secret `tenant-federation-signing-key`，不落地。
 2. 把 `./federation-jwks.json` 的內容設成 federation-gateway chart 的 `jwt.jwks`，`helm upgrade` gateway。
-3. `helm upgrade` tenant-api 並啟用 `federation.enabled`，chart 會掛載該 Secret，並以環境變數 `TA_FEDERATION_KEY` 傳入。`kubectl exec` 起的 `tenant-api state restore` 也讀得到它。
+3. `helm upgrade` tenant-api 並啟用 `federation.enabled`；gateway 不在同一個 namespace 時（標準安裝在 `monitoring`），一併把 `federation.store.namespace` 設成 gateway 的 namespace，否則撤銷清單到不了 gateway。chart 會掛載該 Secret，並以環境變數 `TA_FEDERATION_KEY` 傳入。`kubectl exec` 起的 `tenant-api state restore` 也讀得到它。
 
 ## 2. 計畫性輪替（grace-period overlap）
 
@@ -60,7 +61,11 @@ da-tools fed-key --namespace tenant-api | kubectl apply -f -
    kubectl rollout status deployment/federation-gateway -n monitoring
    ```
 
-   回 0 才往下。還有舊 pod 就換私鑰，新 token 打到舊 pod 會被回 `401`。
+   回 0 才往下。舊 pod 收尾時還會接一小段請求（上限是 chart 的 `terminationGracePeriodSeconds`，預設 45 秒）；太早換私鑰，新 token 打到舊 pod 會被回 `401`，所以再等到只剩新 pod：
+
+   ```sh
+   kubectl get pod -n monitoring -l app.kubernetes.io/name=federation-gateway
+   ```
 4. **套用新私鑰，重啟 tenant-api**：
 
    ```sh
@@ -74,7 +79,7 @@ da-tools fed-key --namespace tenant-api | kubectl apply -f -
 
 **中止**：第 4 步之前隨時可以停手，gateway 多認一把公鑰沒有副作用。
 
-**JWKS 檔弄丟了**：從 gateway 現行的 `jwt.jwks` 取回：`helm get values <gateway-release>`。
+**JWKS 檔弄丟了**：從 gateway 現行的 `jwt.jwks` 取回：`helm get values <gateway-release> -n monitoring`。
 
 ## 3. 緊急汰換（私鑰疑似外洩）
 
@@ -92,7 +97,7 @@ da-tools fed-key --namespace tenant-api | kubectl apply -f -
    kubectl rollout status deployment/federation-gateway -n monitoring
    ```
 
-   換完的當下，舊鑰簽的 token（包含偽造的）全部失效。沒等完就往下，重新簽發的 token 可能打到舊 pod 被回 `401`。
+   舊 pod 全部消失後，舊鑰簽的 token（包含偽造的）才全部失效；回 0 時舊 pod 可能還在收尾，用 §2 第 3 步的 `kubectl get pod` 確認。沒等完就往下，重新簽發的 token 也可能打到舊 pod 被回 `401`。
 3. **套用新私鑰，重啟 tenant-api，刪掉私鑰檔**（指令同 §2 第 4 步）。
 4. **通知租戶重新取得 token**：合法的舊 token 也一起失效了，這是刻意的取捨。
 5. **走事件流程**：[`secret-leak-remediation-sop.md`](secret-leak-remediation-sop.md)，並寫進 post-mortem。
