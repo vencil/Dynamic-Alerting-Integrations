@@ -20,9 +20,17 @@ updated_at: 2026-12-25
 
 **Accepted**（2026-12-03）
 
-## 決策
+## 決策摘要
 
 **一個資料庫服務多個租戶時，由資料庫擁有者在自己的設定檔宣告「哪個資料庫的哪個分區交給哪個租戶」。資料庫以它自己回報的名稱識別，exporter 的查詢在 SQL 裡讀出、帶在每條 tablespace 序列上。threshold-exporter 把每筆宣告送成一條 `da_partition_owner` 序列，分區層級的 recording rule 在評估時以 join 把序列移給宣告的租戶；沒有宣告的分區留給擁有者。**
+
+## 背景
+
+一台 Oracle 或 DB2 常放著好幾個租戶的資料，每個租戶用自己的 tablespace。抓取設定依 namespace 寫 `tenant`，所以這台資料庫的每一條序列都歸同一個租戶：某個 tablespace 快滿時，告警用這個租戶的閾值判定、也只送給它，真正要處理的租戶收不到。
+
+哪個 tablespace 屬於誰，指標上看不出來，exporter 也不知道，要有人宣告。平台原本的兩種租戶映射（[ADR-402](./402-tenant-mapping-topologies.md) 的 1:1 與 N:1）都讓一個 exporter 的序列全部歸同一個租戶，表達不了這件事。
+
+## 決策
 
 這裡的用語：
 

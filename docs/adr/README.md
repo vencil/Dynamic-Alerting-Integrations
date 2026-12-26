@@ -112,6 +112,7 @@ pre-commit 的 `adr-index-check` 檢查：
 - 中英兩份都在；
 - 每份 ADR 在閱讀主線（`topics.yaml` 的 `reading:`）恰好出現一次；
 - `## 狀態` 只有一行：`**Accepted**（2026-12-20）`，被取代時可接 `→ ADR-NNN`。修訂直接改進它影響的段落，經過記在 git 與 CHANGELOG；
+- 章節照同一個順序、用同樣的節名：狀態 → 決策摘要 →（名詞，選填）→ 背景 → 決策 → 後果與已知限制 → 考慮過的替代方案 → 相關；某一篇自己的節放在〈決策〉之後、〈相關〉之前；
 - frontmatter `status:`、`## 狀態`、英文版 `## Status` 是同一個狀態（frontmatter 用小寫的 `proposed`／`accepted` 等值）。
 
 `adr-section-refs` 檢查整個 repo：寫了 `ADR-NNN` 而沒有那份 ADR，或指到它沒有的小節，都會被擋；`CHANGELOG.md` 保留當時的編號，整個檔不檢查（`changelog.d/` 的片段會檢查）。

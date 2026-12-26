@@ -12,11 +12,13 @@ lang: en
 
 > **Who this ADR is for:** the project's contributors, maintainers and AI agents. It covers how work items are registered and tracked. If you deploy the platform or set thresholds, read [Architecture and Design](../architecture-and-design.en.md) instead.
 
-**Decision in brief**: every tracked item (tech debt, developer-tooling backlog, regression, ADR, sprint item) carries a block of frontmatter in a fixed format, in the file where it lives. The index and the checks take the item's status from that block. `docs/internal/planning-index.md` is assembled by a program that scans the whole repo; it is not edited by hand. When a commit in a PR declares an item resolved, CI checks whether that frontmatter was changed to done as well; it only warns and does not block the merge. New tracked items are numbered `TRK-<tracking issue number>`; ADRs and sprint items use their own numbers.
-
 ## Status
 
 **Accepted** (2026-05-10)
+
+## Decision in brief
+
+Every tracked item (tech debt, developer-tooling backlog, regression, ADR, sprint item) carries a block of frontmatter in a fixed format, in the file where it lives. The index and the checks take the item's status from that block. `docs/internal/planning-index.md` is assembled by a program that scans the whole repo; it is not edited by hand. When a commit in a PR declares an item resolved, CI checks whether that frontmatter was changed to done as well; it only warns and does not block the merge. New tracked items are numbered `TRK-<tracking issue number>`; ADRs and sprint items use their own numbers.
 
 ## Terms
 
@@ -157,7 +159,7 @@ Trailers are parsed by git itself, not by a regular expression over the commit b
 
 The CI checkout has to fetch full history (`fetch-depth: 0`) for the PR's range to be computable. When the base cannot be found the exit code is 2, and then the job goes red: not measured does not count as passed.
 
-## Consequences and known limits
+## Consequences and known limitations
 
 One index shows every tracked item, with no need to go through each source. The cost is at least three fields per item, plus `pr_ref` when it is finished. `planning-id-mapping.md` also has to be kept forever, because the old numbers in historical files are looked up there.
 

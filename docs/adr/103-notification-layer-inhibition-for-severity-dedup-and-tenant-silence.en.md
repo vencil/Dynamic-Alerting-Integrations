@@ -9,11 +9,13 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)
 
-**Decision in brief**: the platform has two reasons to send fewer notifications: when the same condition fires both a warning and a critical alert, only the critical one is notified (severity dedup); and when a tenant is set to silent, nothing is notified (Silent). Both are handled at the notification layer by Alertmanager inhibit rules (`inhibit_rules`): alerts fire as usual and stay in the TSDB as usual; they just aren't notified. Severity dedup uses the critical alert as the inhibit source; Silent uses a sentinel alert that stands for the tenant's state.
-
 ## Status
 
 **Accepted** (2026-03-13)
+
+## Decision in brief
+
+The platform has two reasons to send fewer notifications: when the same condition fires both a warning and a critical alert, only the critical one is notified (severity dedup); and when a tenant is set to silent, nothing is notified (Silent). Both are handled at the notification layer by Alertmanager inhibit rules (`inhibit_rules`): alerts fire as usual and stay in the TSDB as usual; they just aren't notified. Severity dedup uses the critical alert as the inhibit source; Silent uses a sentinel alert that stands for the tenant's state.
 
 ## Terms
 
@@ -189,7 +191,7 @@ The Alertmanager inhibit rule:
 
 Result: `db-a`'s warning alerts fire as usual and stay in the TSDB, but their notifications are blocked; critical alerts are notified as usual. Remove `_silent_mode` and the flag metric disappears, the sentinel alert resolves, and notifications resume.
 
-## Consequences and Known Limitations
+## Consequences and known limitations
 
 **What we gain**
 
@@ -212,7 +214,7 @@ Result: `db-a`'s warning alerts fire as usual and stay in the TSDB, but their no
 - **Maintenance does not use inhibit rules.** An inhibit rule only blocks notifications, so an inhibited alert still fires and stays in the TSDB; maintenance mode needs the rule itself not to fire. An alert rule labelled `maintenance: mute` ends its expr with `unless on(tenant) (user_state_filter{filter="maintenance"} == 1)`, so while a tenant has maintenance on via `_state_maintenance` it does not fire and leaves no record in the TSDB; an alert labelled `maintenance: page` fires as usual during maintenance. The behaviour matrix for the three states, `expires` auto-expiry and the setting syntax are in [config-driven §2.7](../design/config-driven.en.md#27-three-state-operational-modes).
 - **Severity dedup has no sentinel alert.** The dedup itself is the two critical→warning rules above. Which tenants have it on is shown by the `user_severity_dedup` metric; an alert that fires for every tenant with the default setting would only add evaluation cost.
 
-## Alternatives Considered
+## Alternatives considered
 
 ### Handle it in PromQL (rejected)
 

@@ -20,9 +20,19 @@ updated_at: 2026-12-25
 
 **Accepted**（2026-12-06）
 
-## 決策
+## 決策摘要
 
 **threshold-exporter 在 Kubernetes 上的設定由一個命令產生：它讀整棵 conf.d，切成多個名稱帶內容雜湊、設成 `immutable: true` 的 ConfigMap（下稱切片），每片資料不超過 512 KiB，同時產生一份列出這些名稱的 helm values。exporter 的 pod 以一個 volume 掛上清單裡的全部切片；內容一變名稱就變，pod 範本跟著變，Deployment 滾動重啟換上新設定。chart 本身不產生承載 conf.d 的 ConfigMap，也不在 Kubernetes 上就地熱重載。**
+
+## 背景
+
+Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。平台支援的規模是 2500 個租戶：以合成的租戶設定（每個約 0.8 KB）估約 2 MB，以 repo 較大的範例租戶檔（約 2.5 KB）估約 6 MB，一個 ConfigMap 都裝不下。
+
+只拆成多個還不夠，讀設定的元件必須知道這次有哪幾個。kustomize 的雜湊後綴只改寫同一棵 kustomize 樹裡的引用，傳不到 helm 部署的 Deployment；清單漏了一片，就少了那一部分租戶的閾值，而 Kubernetes 不會報錯。所以切片與它們的清單出自同一個命令。
+
+另外，子目錄的 `_defaults.yaml` 要在線上生效，切片就得帶得動整棵分層的樹，這是〈決策〉第 9 點的由來。
+
+## 決策
 
 用語：
 
@@ -80,14 +90,6 @@ thresholdConfig:
 ### GitOps 工具
 
 用 Argo CD 或 Flux 時，把 assembler 的產物 commit 進 git，工具同步的就是 review 看過的內容；CI 重切一次比對，不同就失敗。舊切片從 git 消失時不讓這些工具跟著刪，否則仍可回滾的版本就找不到切片，回收仍交給第 7 點。做法由切片上的 annotation 完成，見[規格〈GitOps 工具〉](../design/conf-d-configmap-shards.md#gitops-工具)。
-
-## 背景
-
-Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。平台支援的規模是 2500 個租戶：以合成的租戶設定（每個約 0.8 KB）估約 2 MB，以 repo 較大的範例租戶檔（約 2.5 KB）估約 6 MB，一個 ConfigMap 都裝不下。
-
-只拆成多個還不夠，讀設定的元件必須知道這次有哪幾個。kustomize 的雜湊後綴只改寫同一棵 kustomize 樹裡的引用，傳不到 helm 部署的 Deployment；清單漏了一片，就少了那一部分租戶的閾值，而 Kubernetes 不會報錯。所以切片與它們的清單出自同一個命令。
-
-另外，子目錄的 `_defaults.yaml` 要在線上生效，切片就得帶得動整棵分層的樹，這是第 9 點的由來。
 
 ## 後果與已知限制
 

@@ -14,9 +14,30 @@ lang: en
 
 **Accepted** (2026-03-16)
 
+## Decision in brief
+
+**The mapping between tenants and instances is handled at scrape time: the scrape configuration labels series with `tenant`. threshold-exporter does not handle mapping.** Supported are one namespace per tenant (1:1, the default) and several namespaces per tenant (N:1). When one instance holds several tenants (1:N), Oracle and DB2 tablespace usage moves to its tenant during rule evaluation, see [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md); for other metrics with a partition label, users rewrite `tenant` at scrape time themselves. Infrastructure metrics such as disk, PVC and node support 1:1 only.
+
+## Background
+
+In enterprise environments, the mapping between database instances and tenants is not always one-to-one:
+
+| Topology | Description | Typical scenarios |
+|:---------|:------------|:------------------|
+| **1:1** | One namespace/instance maps to one tenant | Independently deployed microservices, dedicated DB |
+| **N:1** | Several namespaces/instances aggregate to one tenant | One tenant in several clusters, DR pairs, read-write splitting |
+| **1:N** | One instance holds several logical tenants | Oracle multi-schema, DB2 multi-tablespace, shared RDS |
+
+**1:N.** A shared instance's metrics carry only `instance`, not a tenant; the tenant hides in labels such as `schema` or `tablespace`, or is not on the metric at all. The exporter does not know how the instance is divided among tenants. For the rule packs to apply different thresholds to different tenants on the same instance, `tenant` has to be on the series the rule packs read.
+
+**Infrastructure metrics.** N:1 in this ADR relies on the scrape configuration labelling several namespaces with one `tenant`, while infrastructure metrics (disk, PVC, node) take `namespace` as the tenant directly and never see that mapping:
+
+- **A namespace with another name silently misses alerts.** When the pods of tenant `db-a` run in `db-a-read` and `db-a-write`, the rule pack looks for a namespace named after the tenant id, finds no series for a namespace `db-a`, and the alert never fires.
+- **1:N is impossible in principle.** A PVC cannot be split between tenants by schema or tablespace.
+
 ## Decision
 
-**The mapping between tenants and instances is handled at scrape time: the scrape configuration labels series with `tenant`. threshold-exporter does not handle mapping.** Two topologies are supported:
+Two topologies are supported:
 
 1. **1:1 (default)**: one namespace is one tenant. The scrape writes `namespace` into `tenant`; no extra configuration.
 2. **N:1**: several namespaces belong to one tenant. A `relabel_configs` regex in the scrape configuration labels all of them with the same `tenant`; `scaffold_tenant.py --namespaces ns1,ns2` produces that snippet.
@@ -92,23 +113,6 @@ Under central evaluation across clusters, the edges send only series that carry 
 Example: when the kubelet serves `kubelet_volume_stats_available_bytes{namespace="db-a", persistentvolumeclaim="data"}` and the matching `_capacity_bytes`, the recording rule the watchdog alert reads yields `tenant:kubelet_volume_stats:count{tenant="db-a"}`; a series with `tenant` but no `namespace` counts for no tenant (cases B and B2 of `tests/rulepacks/rule-pack-kubernetes-custom-disk-inert_test.yaml`).
 
 Example: conf.d declares `db-a` and `shop-a`, and the cluster also has an undeclared `db-x`. `tenant:namespace_declared:info` holds only `{namespace="db-a"}` and `{namespace="shop-a"}`; `db-x`'s pods count for no tenant. `shop-a` has a disk alert configured and running pods, but the shipped scrape configuration filters out its kubelet metrics, so `CustomRecipeDiskInert{tenant="shop-a"}` fires; an undeclared namespace in the same situation does not (cases K and L of the same test file, and `tests/rulepacks/rule-pack-kubernetes-tenant-scope_test.yaml`).
-
-## Background
-
-In enterprise environments, the mapping between database instances and tenants is not always one-to-one:
-
-| Topology | Description | Typical scenarios |
-|:---------|:------------|:------------------|
-| **1:1** | One namespace/instance maps to one tenant | Independently deployed microservices, dedicated DB |
-| **N:1** | Several namespaces/instances aggregate to one tenant | One tenant in several clusters, DR pairs, read-write splitting |
-| **1:N** | One instance holds several logical tenants | Oracle multi-schema, DB2 multi-tablespace, shared RDS |
-
-**1:N.** A shared instance's metrics carry only `instance`, not a tenant; the tenant hides in labels such as `schema` or `tablespace`, or is not on the metric at all. The exporter does not know how the instance is divided among tenants. For the rule packs to apply different thresholds to different tenants on the same instance, `tenant` has to be on the series the rule packs read.
-
-**Infrastructure metrics.** N:1 in this ADR relies on the scrape configuration labelling several namespaces with one `tenant`, while infrastructure metrics take `namespace` as the tenant directly and never see that mapping:
-
-- **A namespace with another name silently misses alerts.** When the pods of tenant `db-a` run in `db-a-read` and `db-a-write`, the rule pack looks for a namespace named after the tenant id, finds no series for a namespace `db-a`, and the alert never fires.
-- **1:N is impossible in principle.** A PVC cannot be split between tenants by schema or tablespace.
 
 ## Consequences and known limitations
 

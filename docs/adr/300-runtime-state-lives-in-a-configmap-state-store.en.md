@@ -10,13 +10,15 @@ lang: en
 
 > **Language / 語言：** [中文](./300-runtime-state-lives-in-a-configmap-state-store.md) | **English (Current)**
 
-**Decision in brief**: records that tenant-api maintains itself, such as groups, saved views, the federation whitelist and the AccountID ledger, all live in one ConfigMap (`tenant-api-state`, the **state store** below). A write takes effect immediately and produces neither a git commit nor a PR. Tenant config stays in Git (`conf.d/`, the directory where the platform keeps it). The price is that these records have no git history and no PR review; instead every write logs one audit event, and restoring a backup goes through a dedicated command.
-
 ## Status
 
 **Accepted** (2026-12-22)
 
-## Context
+## Decision in brief
+
+Records that tenant-api maintains itself, such as groups, saved views, the federation whitelist and the AccountID ledger, all live in one ConfigMap (`tenant-api-state`, the **state store** below). A write takes effect immediately and produces neither a git commit nor a PR. Tenant config stays in Git (`conf.d/`, the directory where the platform keeps it). The price is that these records have no git history and no PR review; instead every write logs one audit event, and restoring a backup goes through a dedicated command.
+
+## Background
 
 tenant-api writes tenant config back to Git, either by committing directly or by opening a PR for review (see [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.en.md)). It also holds a second kind of data: the groups and saved views users create in the UI, the whitelist of metrics tenants may pull, the log-partition number given to each tenant. Nobody writes these down for the platform to carry out; they are state that builds up as tenant-api runs.
 
@@ -230,7 +232,7 @@ The ledger keeps `tenant-gamma: 1002`, which the backup lacks, and the next numb
 
 ### Stay in conf.d and commit directly
 
-The same mechanism as tenant config, with git history. But those commits have no path to the remote (see "Context"), so the history exists only in the pod and disappears exactly when it is needed most, when the pod is recreated. Rejected.
+The same mechanism as tenant config, with git history. But those commits have no path to the remote (see "Background"), so the history exists only in the pod and disappears exactly when it is needed most, when the pod is recreated. Rejected.
 
 ### Stay in conf.d and go through PRs like tenant config
 

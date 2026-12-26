@@ -9,15 +9,17 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.md)
 
-**Decision in brief**: three rules govern the portal's styles.
+## Status
+
+**Accepted** (2026-04-16)
+
+## Decision in brief
+
+Three rules govern the portal's styles.
 
 1. **Design tokens only**: colors, spacing and font sizes reference the `--da-*` CSS variables in `docs/assets/design-tokens.css`; no built-in Tailwind palette class, hex color or px value is written directly.
 2. **One theme track**: light and dark are decided only by the `data-theme` attribute on `<html>`; Tailwind's `dark:` variant is not used.
 3. **Existing violations only shrink**: ESLint blocks new violations; old ones not migrated yet are recorded as a count per file and rule that may only go down.
-
-## Status
-
-**Accepted** (2026-04-16)
 
 ## Terms
 
@@ -165,7 +167,7 @@ This is the only accepted form: a missing reason, disabling a whole file, or a d
 
 Once no palette class is left, set `theme.colors` in `tools/portal/tailwind.config.mjs` to only the colors that map to `--da-color-*`, and Tailwind stops generating any built-in palette color. The condition is that the total of `da/no-tailwind-palette` in the suppressions is 0 and no directive exempts that rule. Setting it earlier would strip the color from everything not yet migrated.
 
-## Consequences and Known Limitations
+## Consequences and known limitations
 
 - **Class names get longer** and are harder to read than `bg-blue-600`.
 - **A flawed token affects every tool**, and fixing it fixes them all at once. `undefined-tokens-check` blocks references to tokens that do not exist.
@@ -185,7 +187,7 @@ Once no palette class is left, set `theme.colors` in `tools/portal/tailwind.conf
 - **Removing or renaming a rule is not blocked.** The check only prints a note; the reviewer reads the diff of `ratchet-rules.json`.
 - **HTML under `docs/` is outside the `dark:` checks.** Tailwind does not scan it, so a `dark:` there has no effect and raises no error.
 
-## Considered Alternatives
+## Alternatives considered
 
 | Option | Why not |
 |---|---|
@@ -202,7 +204,7 @@ Once no palette class is left, set `theme.colors` in `tools/portal/tailwind.conf
 | Release exemptions through the PR description | A push to main has no PR description, and the release leaves no trace in the repository |
 | Set `theme.colors` now | Everything not yet migrated would lose its color at once; kept as the end state |
 
-## References
+## Related
 
 - [`dev-rules.md` S1](../internal/dev-rules.md) — the day-to-day rules for writing JSX and the exemption syntax (Chinese)
 - [`design-system-guide.md`](../internal/design-system-guide.md) — token naming, usage and accessibility principles (Chinese)

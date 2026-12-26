@@ -112,6 +112,7 @@ The `adr-index-check` pre-commit hook checks:
 - both the Chinese and the English file exist;
 - every ADR is in the reading order (`reading:` in `topics.yaml`) exactly once;
 - `## 狀態` is one line: `**Accepted**（2026-12-20）`, optionally followed by `→ ADR-NNN` once superseded. A revision is written into the section it changes; its history lives in git and the CHANGELOG;
+- the sections come in one order under the same names: Status → Decision in brief → (Terms, optional) → Background → Decision → Consequences and known limitations → Alternatives considered → Related; sections of an ADR's own go after Decision and before Related;
 - frontmatter `status:`, `## 狀態` and the English `## Status` name one status (the frontmatter takes a lowercase value such as `proposed` or `accepted`).
 
 `adr-section-refs` checks the whole repository: an `ADR-NNN` that names no ADR, or a section that ADR does not have, is refused. `CHANGELOG.md` keeps the numbers of its time and is not checked at all (fragments in `changelog.d/` are).

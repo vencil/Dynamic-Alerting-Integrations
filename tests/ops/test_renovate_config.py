@@ -72,11 +72,6 @@ EXPECTED_DEPNAMES = {
     # pinned to a stale digest with every test here green.
     # test_busybox_is_matched_in_both_consumer_charts is the one that proves it.
     "busybox",
-    # ADR-207 §Decision item 7: the threshold-exporter shard-owner init container.
-    # Independent of _init_pins.GITLAB_KUBECTL_IMAGE (the ref da-tools init
-    # hands customers), which is depName `delivered/alpine/kubectl` in its own
-    # group — DELIVERED_DEPNAMES below.
-    "alpine/kubectl",
 }
 
 # #2442: pins Renovate owns that are NOT deployed images — test infrastructure
@@ -97,7 +92,7 @@ FORGE_E2E_SCRIPT = "scripts/ops/forge_e2e_run.sh"
 # #4653: the third-party images `da-tools init` writes into a CUSTOMER's
 # pipeline. depName is `delivered/<image>` (packageName the real image), so
 # they never share a depName — or a group — with the same image deployed by our
-# charts (`alpine/kubectl` above). Each depName -> the files Renovate must move
+# charts. Each depName -> the files Renovate must move
 # together; a file missing here is a pin a Renovate PR would leave behind.
 INIT_PINS = "scripts/tools/ops/_init_pins.py"
 # What gen_cicd_workflow_json.py renders for the portal's CI/CD wizard (#5209).
@@ -555,6 +550,28 @@ def test_python_minor_bump_requires_dashboard_approval():
             "python digest-only refresh must stay automatic — only the version (minor) "
             "bump should wait for a Dependency Dashboard tick"
         )
+
+
+@pytest.mark.parametrize("dep", ["python", "delivered/alpine/kubectl"])
+def test_a_gated_minor_does_not_hold_back_the_patches(dep):
+    """#5170: one non-major proposal per dependency means 3.15 behind its
+    Dashboard tick hid 3.14.11; both are proposed when separateMinorPatch is on."""
+    cfg = _load_config()
+    got = {u: _resolve(cfg, manager="custom.regex", dep=dep, datasource="docker", update=u)
+           for u in ("patch", "minor")}
+    assert all(g.get("separateMinorPatch") is True for g in got.values()), got
+    assert got["minor"].get("dependencyDashboardApproval") is True
+    assert not got["patch"].get("dependencyDashboardApproval")
+
+
+def test_mariadb_stays_on_the_line_the_chart_runs():
+    got = _resolve(_load_config(), manager="custom.regex", dep="mariadb",
+                   datasource="docker", update="patch")
+    allowed = re.compile(got["allowedVersions"].strip("/"))
+    (tag,) = {m for m in re.findall(r"image: mariadb:([0-9.]+)@", (
+        REPO / "helm/mariadb-instance/values.yaml").read_text(encoding="utf-8"))}
+    assert allowed.match(tag), (tag, allowed.pattern)
+    assert not [v for v in ("11.9.1", "12.3.2", "13.0.1") if allowed.match(v)]
 
 
 # ── #1354: built-in managers ────────────────────────────────────────────────
@@ -1231,14 +1248,13 @@ def test_each_nightly_manager_reads_only_its_own_job():
 
 
 def test_delivered_images_have_their_own_prs_and_policy():
-    """#4653's packageRule: never the third-party deploy group (the same image
-    in our chart stays there), one PR per image, a 3-day release age, a kubectl
+    """#4653's packageRule: never the third-party deploy group, one PR per image, a 3-day release age, a kubectl
     minor behind the Dashboard, no majors, digests kept."""
     cfg = _load_config()
-    chart_kubectl = _resolve(cfg, manager="custom.regex", dep="alpine/kubectl",
-                             datasource="docker", update="patch")
-    image_group = chart_kubectl.get("groupName")
-    assert any("renovate-fixup" in n for n in chart_kubectl.get("prBodyNotes", [])), chart_kubectl
+    chart_image = _resolve(cfg, manager="custom.regex", dep="alpine/git",
+                           datasource="docker", update="patch")
+    image_group = chart_image.get("groupName")
+    assert any("renovate-fixup" in n for n in chart_image.get("prBodyNotes", [])), chart_image
     assert image_group == _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
                                    datasource="docker", update="minor").get("groupName")
     groups = set()
@@ -1507,6 +1523,14 @@ def test_gomod_leaves_every_da_read_requirement_alone():
     exporter = _gomod(cfg, "components/threshold-exporter/app/go.mod",
                       "github.com/prometheus/prometheus")
     assert exporter["enabled"] is True, exporter
+
+
+def test_gomod_never_proposes_another_major_of_the_yaml_1_1_reader():
+    got = {u: _resolve(_load_config(), manager="gomod", dep="go.yaml.in/yaml/v2",
+                       datasource="go", dep_type="require", update=u,
+                       file="components/threshold-exporter/app/go.mod")["enabled"]
+           for u in ("minor", "major")}
+    assert got == {"minor": True, "major": False}
 
 
 def test_gomod_reads_prometheus_with_the_3206_versioning():

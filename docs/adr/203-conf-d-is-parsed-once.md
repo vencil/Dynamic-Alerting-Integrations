@@ -20,9 +20,29 @@ updated_at: 2026-12-25
 
 **Accepted**（2026-10-09）
 
-## 決策
+## 決策摘要
 
 **同一份 conf.d（租戶設定目錄）只由一個 YAML 解析器讀：Go 的 yaml.v3。** 其他程式要知道檔裡寫了什麼，讀 Go 輸出的 JSON，不自己解析。語意也各只有一個實作：路由、domain policy、租戶清單由路由產生器（Python）判，閾值與 exporter 實際送出的值由 exporter（Go）判。
+
+## 背景
+
+同一份 conf.d 曾被兩個 YAML 解析器各讀一次：Go 端（exporter、tenant-api、da-guard）用 yaml.v3，Python 端（路由產生器與各工具）用 PyYAML。兩者對同一份檔常讀出不同結果：
+
+| 寫法 | PyYAML | yaml.v3 |
+|---|---|---|
+| 以 `!!merge` 標記的鍵（`!!merge q: {receiver: …}`） | 合併進外層 | 普通的鍵 `q` |
+| `send_resolved: yes`、`on`、`off` | 布林 | 字串 |
+| `a: "x\/y"`（引號字串裡的 `\/`） | `x/y` | 整份讀不了 |
+| `a:` 後面接 TAB 再接值（`a:<TAB>"v"`） | 整份讀不了 | 正常讀出 |
+| 一個檔裡有多份文件 | `safe_load` 整份讀不了 | 只讀第一份，其餘靜默忽略 |
+
+第一列的後果最重：租戶在 `_routing` 裡這樣寫 receiver 時，產生器看到被 domain policy 禁止的 receiver 而報錯，Go 端看不到、判定合規。同一份檔，兩個工具給出相反的結論，而放行的是 Go 這一邊。
+
+讓兩邊對齊，就要在一邊的語言裡重寫另一邊解析器的每一條處理路徑。每補一條，旁邊就露出另一條；用隨機輸入同時餵兩邊比對，找得到落差，但證明不了兩邊相等。只把語意收斂到產生器也不夠：語法層的落差照樣存在。連 Go 端自己都可能有不只一個判定：exporter 若以 yaml.v3 直接解碼，會照讀多份文件、`!!binary`、檔案中段的 BOM 這類 共用解析套件（本決策讓 Go 端都先經過它；`da-guard parse-tree` 是它的命令列入口）判為讀不了的寫法。
+
+問題的根源是「兩個解析器各讀一次，又要求結果一模一樣」。唯一不需要證明兩邊相等的做法，是只留一個解析器。
+
+## 決策
 
 1. **YAML 只由 Go 解析。** `da-guard parse-tree` 把整棵 conf.d 讀成一份 JSON；Python 工具（包括路由產生器）讀這份 JSON（§2）。
 2. **Go 端只有一個判定。** exporter、tenant-api、da-guard 載入 conf.d 時都先經同一個套件；它判為讀不了的檔，三者都拒收（§2）。
@@ -171,24 +191,6 @@ CI 以宣告表 `tests/shared/phase2_deletion_scope.json` 列出相關 Go 套件
 - **Python 讀 YAML 只有一種讀法，就是規格的讀法：同一個 mapping 裡的鍵必須唯一。** 客戶的檔案也不例外：即使它的消費者取後者（例如 GitLab 讀 `.gitlab-ci.yml`），重複鍵也是回報給客戶修的錯。
 
 每種檔由誰讀、Python 怎麼取得，以及 `da-read`、`da-crdecode`、`tenant-api state show` 的行為，見 [conf.d 讀寫規格 §12](../design/conf-d-reading-and-writing.md#12-confd-以外的-yaml)。
-
-## 背景
-
-同一份 conf.d 曾被兩個 YAML 解析器各讀一次：Go 端（exporter、tenant-api、da-guard）用 yaml.v3，Python 端（路由產生器與各工具）用 PyYAML。兩者對同一份檔常讀出不同結果：
-
-| 寫法 | PyYAML | yaml.v3 |
-|---|---|---|
-| 以 `!!merge` 標記的鍵（`!!merge q: {receiver: …}`） | 合併進外層 | 普通的鍵 `q` |
-| `send_resolved: yes`、`on`、`off` | 布林 | 字串 |
-| `a: "x\/y"`（引號字串裡的 `\/`） | `x/y` | 整份讀不了 |
-| `a:` 後面接 TAB 再接值（`a:<TAB>"v"`） | 整份讀不了 | 正常讀出 |
-| 一個檔裡有多份文件 | `safe_load` 整份讀不了 | 只讀第一份，其餘靜默忽略 |
-
-第一列的後果最重：租戶在 `_routing` 裡這樣寫 receiver 時，產生器看到被 domain policy 禁止的 receiver 而報錯，Go 端看不到、判定合規。同一份檔，兩個工具給出相反的結論，而放行的是 Go 這一邊。
-
-讓兩邊對齊，就要在一邊的語言裡重寫另一邊解析器的每一條處理路徑。每補一條，旁邊就露出另一條；用隨機輸入同時餵兩邊比對，找得到落差，但證明不了兩邊相等。只把語意收斂到產生器也不夠：語法層的落差照樣存在。連 Go 端自己都可能有不只一個判定：exporter 若以 yaml.v3 直接解碼，會照讀多份文件、`!!binary`、檔案中段的 BOM 這類 `parse-tree` 判為讀不了的寫法。
-
-問題的根源是「兩個解析器各讀一次，又要求結果一模一樣」。唯一不需要證明兩邊相等的做法，是只留一個解析器。
 
 ## 後果與已知限制
 

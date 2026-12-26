@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-20
-updated_at: 2026-12-24
+updated_at: 2026-12-25
 ---
 # ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定
 
@@ -19,9 +19,22 @@ updated_at: 2026-12-24
 
 **Accepted**（2026-12-20）
 
-## 決策
+## 決策摘要
 
 **新增平台自撰的 recipe（自訂告警的形狀，租戶填參數、平台編成規則，見 [ADR-105](105-custom-alert-engine.md)）`gauge_ratio`：把一個 gauge 的當下值除以另一個 gauge 的當下值，與一個分數門檻比較。租戶用 `instances` 欄位選擇多實例時怎麼判定：`per_instance_any`（預設，逐實例相除、任一越線就觸發）或 `tenant_total`（租戶的分子總和除以分母總和）。** 典型用途是 PVC 已用／容量、連線池 active／max。
+
+## 背景
+
+容量與飽和度的告警，信號多半是兩個 gauge 的比：PVC 的已用與容量、連線池的使用中與上限。平台原本的 recipe 都不合用：`threshold` 只讀一個指標；`ratio` 除的是 counter 的增率；`forecast` 的比值模式預測未來何時越線，不回答「現在是不是已經 90%」。拿 `ratio` 算磁碟容量，得到的是永遠不響的告警。
+
+一個租戶通常有好幾個實例（好幾顆 PVC、好幾個 Pod 的連線池），兩種讀法都合理，而且答案相反：
+
+- **逐實例**：任一顆 PVC 快滿就要叫人，大的空碟不能掩蓋小的滿碟。這要求分子與分母的序列能一對一配上：同一個 exporter 成對送出的 gauge（kubelet 的 volume used／capacity）才配得上。
+- **租戶總和**：一組 Pod 共用的資源，看的是總量；分子與分母各自加總後再除，實例之間不必一一對應。
+
+平台的 recipe 契約原本就為每個 recipe 宣告這兩種語意之一（`per_instance_any`、`tenant_total`），`forecast` 用 `capacity_metric` 有無切換。`gauge_ratio` 的兩種語意都有實際用途，所以兩種都給，由租戶選。
+
+## 決策
 
 - **是新的 recipe 名，不是 `ratio` 的模式。** `ratio` 除的是兩個 counter 的增率（`rate()/rate()`），對 gauge 會算出兩個幾乎不變的值的變化率，分母被 `> 0` 守衛擋掉，靜默不響。若改成在 `ratio` 加一個模式欄位，不檢查未知欄位的舊版工具會略過它，照樣編成 rate 比值、算出另一個 recipe_id，而且不出聲；新的 recipe 名在每一版工具上都會被當成未知 recipe 直接拒收。
 - **`instances` 的值就是平台既有的兩種實例語意**（recipe 契約 `recipe_contract.json` 裡 `instances` 的列舉），進 recipe_id（`inst_<值>`），預設值也寫進去：同一對指標的兩種判定是兩條規則，日後改預設值也不會讓既有規則改名。這個欄位名刻意通用，之後的 recipe 要讓租戶選語意時沿用同一個欄位。
@@ -73,17 +86,6 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 ```
 
 這和 `forecast` 比值模式的基底是同一段編譯程式。
-
-## 背景
-
-容量與飽和度的告警，信號多半是兩個 gauge 的比：PVC 的已用與容量、連線池的使用中與上限。平台原本的 recipe 都不合用：`threshold` 只讀一個指標；`ratio` 除的是 counter 的增率；`forecast` 的比值模式預測未來何時越線，不回答「現在是不是已經 90%」。拿 `ratio` 算磁碟容量，得到的是永遠不響的告警。
-
-一個租戶通常有好幾個實例（好幾顆 PVC、好幾個 Pod 的連線池），兩種讀法都合理，而且答案相反：
-
-- **逐實例**：任一顆 PVC 快滿就要叫人，大的空碟不能掩蓋小的滿碟。這要求分子與分母的序列能一對一配上：同一個 exporter 成對送出的 gauge（kubelet 的 volume used／capacity）才配得上。
-- **租戶總和**：一組 Pod 共用的資源，看的是總量；分子與分母各自加總後再除，實例之間不必一一對應。
-
-平台的 recipe 契約原本就為每個 recipe 宣告這兩種語意之一（`per_instance_any`、`tenant_total`），`forecast` 用 `capacity_metric` 有無切換。`gauge_ratio` 的兩種語意都有實際用途，所以兩種都給，由租戶選。
 
 ## 後果與已知限制
 

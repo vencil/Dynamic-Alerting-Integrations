@@ -45,7 +45,9 @@ import (
 // opsEnvNotInReadme: variables this package reads that the §3.2 table leaves
 // out on purpose. Each must still be read somewhere, or the entry fails.
 var opsEnvNotInReadme = map[string]string{
-	"GOMEMLIMIT": "applied by the Go runtime; main.go only logs it. Sizing guidance is in docs/integration/deployment-sizing.md",
+	"GOMEMLIMIT":              "applied by the Go runtime; main.go only logs it. Sizing guidance is in docs/integration/deployment-sizing.md",
+	"KUBERNETES_SERVICE_HOST": "set by kubelet in every pod, not by the operator; read by -own-shards only",
+	"KUBERNETES_SERVICE_PORT": "set by kubelet in every pod, not by the operator; read by -own-shards only",
 }
 
 type opsFlag struct {

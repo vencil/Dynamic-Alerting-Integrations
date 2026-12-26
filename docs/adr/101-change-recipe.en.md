@@ -14,9 +14,19 @@ lang: en
 
 **Accepted**（2026-12-21）
 
-## Decision
+## Decision in brief
 
 **Add a platform-authored recipe (a custom alert's shape: the tenant fills in the parameters, the platform compiles the rules; see [ADR-105](105-custom-alert-engine.en.md)), `change`: a gauge's value now set against its value `window` ago, the change compared with a signed threshold. The tenant picks the measure with `measure` — a delta (`delta`, the default) or a fraction (`percent`) — and, with the same `instances` field as `gauge_ratio`, how several instances are compared: `tenant_total` (the default: sum, then subtract) or `per_instance_any` (each series against its own past, firing when any one crosses).** Typical uses: available replicas down by more than two within an hour, a worker pool's ready count down 30% within half an hour.
+
+## Background
+
+"How much did it change since a while ago" is a common class of alert: available replicas suddenly fewer, queue consumers halved, a cache's entry count collapsing. Every recipe the platform had compares a current value (`threshold`, `gauge_ratio`), a counter's rate (`rate`, `ratio`) or a prediction (`forecast`), so a tenant could only approximate with a fixed threshold — noisy or late wherever the baseline moves over time or with the tenant's size.
+
+Elsewhere: Datadog's change monitor compares a window's value with an earlier one, as a delta or a percentage; in Prometheus and Grafana it is the `offset` modifier (read the value as of some time earlier) and a subtraction, or the `delta()` function. `delta()` does not fit: it extrapolates linearly over the range, so it is not "now minus then"; it works per series only, while `tenant_total` needs "the sum now minus the sum then"; and it reads every sample in the range, far dearer over 24 hours than `offset`'s two instants.
+
+With several instances both readings are reasonable, and they give opposite answers on scaling and renames (see the table under "Decision"), so both are offered, through the `instances` field `gauge_ratio` already has and the one enum of the recipe contract. The default is `tenant_total`: a pod is renamed on every rolling update in Kubernetes, so the per-instance blind spot (a series renamed within `window` is not seen) is hit more often, while the false alarms of scaling can be tuned with the threshold and `for`, or avoided per instance. This default differs from `gauge_ratio`'s (`per_instance_any`); the contract's `instances` already declares the default per recipe.
+
+## Decision
 
 - **`measure: delta`**: now minus `window` ago, in the metric's unit. **`measure: percent`**: (now − then) ÷ then, the threshold written as a fraction (`-0.3` = dropped 30%, `0.5` = rose 50%), the same form as `gauge_ratio`'s threshold. A gauge that is not negative falls at most to 0, a change of −1, so a percent threshold under −1, or −1 with `<`/`>=` (never or always crossed), is refused; "fell to 0" is `op: "<="` with `-1`. `measure` is always in the recipe_id (its default written out).
 - **The direction is the threshold's sign and the `op`**: a drop is `op: "<"` with a negative threshold, a rise `op: ">"` with a positive one. There is no absolute-value mode.
@@ -100,15 +110,7 @@ What the two give on the same data (the cases of the promtool test `tests/dx/fix
 | Rename: pool a (20) replaced by a2, which has 2 | (2 − 20) ÷ 20 = −0.9, fires | a has no value now, a2 none 30m ago: **invisible** |
 | Pool a 5 → 1 | −0.8, fires (no `min_base`) | 5 < `min_base` 10, not judged |
 
-## Context
-
-"How much did it change since a while ago" is a common class of alert: available replicas suddenly fewer, queue consumers halved, a cache's entry count collapsing. Every recipe the platform had compares a current value (`threshold`, `gauge_ratio`), a counter's rate (`rate`, `ratio`) or a prediction (`forecast`), so a tenant could only approximate with a fixed threshold — noisy or late wherever the baseline moves over time or with the tenant's size.
-
-Elsewhere: Datadog's change monitor compares a window's value with an earlier one, as a delta or a percentage; in Prometheus and Grafana it is the `offset` modifier (read the value as of some time earlier) and a subtraction, or the `delta()` function. `delta()` does not fit: it extrapolates linearly over the range, so it is not "now minus then"; it works per series only, while `tenant_total` needs "the sum now minus the sum then"; and it reads every sample in the range, far dearer over 24 hours than `offset`'s two instants.
-
-With several instances both readings are reasonable, and they give opposite answers on scaling and renames (the table above), so both are offered, through the `instances` field `gauge_ratio` already has and the one enum of the recipe contract. The default is `tenant_total`: a pod is renamed on every rolling update in Kubernetes, so the per-instance blind spot is hit more often, while the false alarms of scaling can be tuned with the threshold and `for`, or avoided per instance. This default differs from `gauge_ratio`'s (`per_instance_any`); the contract's `instances` already declares the default per recipe.
-
-## Consequences and known limits
+## Consequences and known limitations
 
 - **`tenant_total` reads scaling as a change.** Scaling in reads as a drop, scaling out as a rise, though nothing broke, by the scaling ratio: three instances down to one is −67%. For a workload an autoscaler resizes often, use `per_instance_any`, or a metric the instance count does not move.
 - **`per_instance_any` cannot see a series renamed within `window`.** A new series is judged once it has a value `window` ago; a drop that comes with the rename does not fire meanwhile. A changed `version` label after an upgrade is a rename too, per instance. `tenant_total` does not group by `version`, so the sums before and after an upgrade still subtract.

@@ -18,7 +18,10 @@ The conventions an ADR keeps:
 * its status section is one line: ``**Accepted**（YYYY-MM-DD）`` in Chinese,
   ``**Accepted** (YYYY-MM-DD)`` in English, optionally followed by
   ``→ ADR-NNN`` (the successor). No emoji: the index derives it from the
-  status name (:data:`STATUS_EMOJI`).
+  status name (:data:`STATUS_EMOJI`);
+* its ``##`` sections come in the order of :data:`SECTIONS`, under those
+  exact names, so a reader finds the same thing in the same place in every
+  ADR (:func:`section_problems`).
 
 The same file holds the reading order (``reading:``): sections, each with the
 sentences that lead into it and its ADRs in order. A number identifies an
@@ -56,6 +59,10 @@ STATUS_EMOJI = {
     "abandoned": "❌",
 }
 
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+_H2 = re.compile(r"^##(?!#)\s*(\S.*?)(?:\s+#+)?\s*$")
+_COMMENT_START = re.compile(r"^ {0,3}<!--")
+
 _TOPIC_ID = re.compile(r"^[a-z][a-z0-9-]*$")
 
 #: A one-line status section of an ADR, in either
@@ -66,6 +73,17 @@ STATUS_LINE = re.compile(
     r"(?:\s*[（(]\d{4}-\d{2}-\d{2}[）)])?"
     r"(?:\s*→\s*ADR-\d{3})?$"
 )
+
+
+#: The sections every ADR has, in order, by language. ``make adr-new`` writes
+#: its skeletons from this and ``adr-index-check`` holds every ADR to it.
+SECTIONS = {
+    "zh": ("狀態", "決策摘要", "背景", "決策", "後果與已知限制", "考慮過的替代方案", "相關"),
+    "en": ("Status", "Decision in brief", "Background", "Decision",
+           "Consequences and known limitations", "Alternatives considered", "Related"),
+}
+#: Optional: the terms the rest of the ADR uses, right before the background.
+TERMS = {"zh": "名詞", "en": "Terms"}
 
 
 class TopicsError(ValueError):
@@ -324,3 +342,52 @@ def set_issued(text: str, topic_id: str, value: int) -> str:
             lines[i] = f"{m.group(1)}{value}{m.group(2)}"
             return "\n".join(lines)
     raise TopicsError(f"{TOPICS_FILE}: topic {topic_id!r} has no `issued: N` line")
+
+
+def section_names(text: str) -> "list[str]":
+    """The ``##`` headings of an ADR, in order, as the site renders them.
+
+    Code blocks and HTML comments hold none; ``##X`` and ``## X ##`` are the
+    heading X. One pass, so a ``<!--`` inside a code block opens no comment
+    and a fence inside a comment opens no code block."""
+    out, fence, comment = [], "", False
+    for line in text.splitlines():
+        if comment:
+            comment = "-->" not in line
+            continue
+        m = _FENCE.match(line)
+        if fence:
+            if m and m.group(1).startswith(fence) and not line.strip().strip(fence[0]):
+                fence = ""
+        elif m:
+            fence = m.group(1)
+        elif _COMMENT_START.match(line):
+            comment = "-->" not in line
+        elif h := _H2.match(line):
+            out.append(h.group(1))
+    return out
+
+
+def section_problems(text: str, lang: str) -> "list[str]":
+    """How the ``##`` sections of an ADR break :data:`SECTIONS`.
+
+    An ADR may have sections of its own, after the decision and before the
+    last section; ahead of the decision only :data:`TERMS` may stand."""
+    want, terms = SECTIONS[lang], TERMS[lang]
+    names = section_names(text)
+    order = " → ".join(want)
+    out = [f"has no `## {n}` (the order is {order})" for n in want if n not in names]
+    out += [f"has `## {n}` more than once" for n in (*want, terms) if names.count(n) > 1]
+    if out:
+        return out
+    if [n for n in names if n in want] != list(want):
+        return [f"sections are out of order; the order is {order}"]
+    head = names[:names.index(want[3])]
+    if [n for n in head if n != terms] != list(want[:3]):
+        extra = ", ".join(f"`## {n}`" for n in head if n not in (*want, terms))
+        out.append(f"{extra} must come after `## {want[3]}`")
+    if terms in names and names.index(terms) != 2:
+        out.append(f"`## {terms}` must come right before `## {want[2]}`")
+    if names[-1] != want[-1]:
+        out.append(f"`## {want[-1]}` must be the last section, not `## {names[-1]}`")
+    return out

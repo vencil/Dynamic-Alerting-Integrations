@@ -14,9 +14,19 @@ lang: en
 
 **Accepted** (2026-12-23)
 
-## Decision
+## Decision in brief
 
 **The platform ships a blackbox rule pack that judges whether a tenant's endpoints can be reached from outside. blackbox_exporter (the Prometheus project's prober: it sends one real request to a given address and reports the result) does the probing; deploying it and keeping the list of endpoints is the job of whoever runs Prometheus.** That makes blackbox a new exporter kind: a tenant can write it in `_expected_exporters`, and the existing `TenantExporterAbsent` alerts when probing stops altogether.
+
+## Background
+
+Every other rule pack reads metrics that a service reports about itself. When DNS points to the wrong place, a load balancer has no healthy backend, or a certificate has expired, those metrics can all look normal while users cannot connect. Only a real connection from outside shows these conditions.
+
+The `component="synthetic-probe"` route of [ADR-106](./106-alerting-plane-self-liveness.en.md) is something else: it lets a test alert travel the notification pipeline to verify that alerts reach people. This ADR is about tenants' endpoints.
+
+## Decision
+
+Endpoints reach the rule pack through fixed labels, and the pack judges each endpoint. An example first.
 
 ### Example
 
@@ -86,12 +96,6 @@ If you already run blackbox_exporter, your existing job has another name, so ins
 - **14 days and 3 days**: a 90-day certificate with automatic renewal is usually replaced with about 30 days left, a 45-day one with about 15, so one still in place at 14 days means renewal is broken. The 3-day level needs no tenant configuration, because clients refuse the connection as soon as a certificate expires; setting `blackbox_cert_expiry_days` to `disable` turns off only the warning.
 - **The slow-probe average counts successful probes only.** A failed probe lasts as long as its timeout, and counting it would report "cannot connect" as "slow".
 - **Slow probes have no default**: a normal duration depends on what the endpoint does and on network distance, and no single value fits every endpoint.
-
-## Context
-
-Every other rule pack reads metrics that a service reports about itself. When DNS points to the wrong place, a load balancer has no healthy backend, or a certificate has expired, those metrics can all look normal while users cannot connect. Only a real connection from outside shows these conditions.
-
-The `component="synthetic-probe"` route of [ADR-106](./106-alerting-plane-self-liveness.en.md) is something else: it lets a test alert travel the notification pipeline to verify that alerts reach people. This ADR is about tenants' endpoints.
 
 ## Consequences and known limitations
 

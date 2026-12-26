@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: k8s
 created_at: 2026-04-04
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 # ADR-403: Operator-Native 整合路徑
 
@@ -19,12 +19,32 @@ updated_at: 2026-12-23
 
 **Accepted**（2026-04-04）
 
-## 決策
+## 決策摘要
 
 **核心平台（threshold-exporter + Rule Pack）不分路徑；工具鏈處理兩種部署方式的差異。**
 
+## 背景
+
+Prometheus Operator（kube-prometheus-stack）是 Kubernetes 上部署 Prometheus 的主流方式。它用 CRD（`PrometheusRule`、`ServiceMonitor`、`AlertmanagerConfig`）取代 ConfigMap，以 label selector 載入設定。平台要讓 ConfigMap 使用者與 Operator 使用者都能用，而不改 threshold-exporter。
+
+要處理的問題：
+
+1. **Rule Pack 要能逐個拿掉、逐個更新，兩種掛載方式都要支援**。平台隨附多個 Rule Pack（Kubernetes、JVM、Nginx、各種資料庫等）。部署者要能拿掉不需要的 pack（例如改用自己的規則體系），各 pack 也要能各自更新；少掉一個選用的 pack 不能讓 Prometheus 起不來。ConfigMap 使用者以 projected volume（Kubernetes 把多個 ConfigMap 合併掛到同一個目錄的 volume）掛 Rule Pack；Operator 使用者需要 PrometheusRule。
+2. **Operator 只載入 label 對得上的 CRD**：PrometheusRule／ServiceMonitor 的 label 要符合 Prometheus 的 `ruleSelector`／`serviceMonitorSelector`，各安裝方式不同。
+3. **GitOps 要可重現的輸出**：帶 `resourceVersion`、`creationTimestamp` 這類伺服器端欄位的 YAML，會讓 ArgoCD／Flux 一直報 OutOfSync。
+4. **平台路由必須排在最前面**。Watchdog 心跳要送到外部 dead-man's switch（告警管線本身死掉時，靠「心跳停了」被發現）；租戶的 custom 告警要隔離在自己的子樹，不能流進叢集的 NOC 路由。這兩件事都靠路由順序：Alertmanager 由上往下比對，先命中、又沒有 `continue: true` 的路由就收走告警。
+
+第 4 點是路由不產生成 `AlertmanagerConfig` 的原因。Operator 合併 `AlertmanagerConfig` 的方式（Prometheus Operator v0.95.0，`pkg/alertmanager/amcfg.go`）：
+
+- CR 的路由一律插在全域路由**之前**，頂層路由強制 `continue: true`（比對成功後繼續往下比）；
+- 預設的 `alertmanagerConfigMatcherStrategy: OnNamespace` 會在 CR 的路由與 inhibit rule 加上 `namespace="<CR 所在 namespace>"`。
+
+所以每個租戶一份 CR 的做法下：平台路由排不到最前面；租戶路由只命中帶 `namespace="monitoring"`（CR 所在處）的告警；命中了也會因 `continue: true` 再流進全域路由，custom 隔離不成立。kube-prometheus-stack 預設還把 Watchdog 送往 `null`。
+
+## 決策
+
 - **Rule Pack 以 `rule-packs/rule-pack-<pack>.yaml` 為唯一來源，每個 pack 各自交付一份。** Rule Pack 是平台隨附的一組 Prometheus 規則（recording rule 與告警規則），一個檔案對應一種資料庫或用途。
-  - **ConfigMap 路徑**：每個 pack 一個 ConfigMap `prometheus-rules-<pack>`（由 `make rulepack-configmaps` 從來源產生），以 projected volume（Kubernetes 把多個 ConfigMap 合併掛到同一個目錄的 volume）一起掛進 Prometheus 的規則目錄。選用的 pack 設 `optional: true`：它的 ConfigMap 不存在時 Pod 照常啟動，所以刪掉 ConfigMap 就是卸載這個 pack。必載的 pack（`rule-packs/pack-catalog.yaml` 標 `required: true`）不設 `optional`：少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，而不是靜默少掉規則。
+  - **ConfigMap 路徑**：每個 pack 一個 ConfigMap `prometheus-rules-<pack>`（由 `make rulepack-configmaps` 從來源產生），以 projected volume 一起掛進 Prometheus 的規則目錄。選用的 pack 設 `optional: true`：它的 ConfigMap 不存在時 Pod 照常啟動，所以刪掉 ConfigMap 就是卸載這個 pack。必載的 pack（`rule-packs/pack-catalog.yaml` 標 `required: true`）不設 `optional`：少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，而不是靜默少掉規則。
   - **Operator 路徑**：`da-tools operator-generate` 為每個 pack 產一份 PrometheusRule，另產 threshold-exporter 的 ServiceMonitor；`da-tools operator-check` 驗證它們有沒有被 Operator 載入。
 - **Alertmanager 路由只有一個產生器：`da-tools generate-routes`。** 輸出＝合併（你自己的 Alertmanager 設定, conf.d 租戶設定目錄），順序固定是：平台路由（Watchdog 心跳、`component="custom"` 隔離子樹、合成探測、平台內部用的 sentinel 告警、遷移期間與舊規則並行的告警 `migrated-alerts-shadow`）→ 你自己的路由（原順序）→ 租戶路由。ConfigMap 路徑把結果放進 Alertmanager 的 ConfigMap（或 `--apply`）；Operator 路徑把同一份結果放進 Secret，再讓 Alertmanager CR 的 `spec.configSecret` 指向它。兩條路徑套用的是**同一份**設定檔，不是兩個各自產生、要保持一致的版本。
 
@@ -105,24 +125,6 @@ kubectl create secret generic alertmanager-routing -n monitoring \
 這份範例裡 `ops-default` 與 `watchdog-heartbeat` 都沒有接任何通知管道，`generate-routes` 會各印一行 WARN（不影響結束碼）；實際部署時要把它們接上。
 
 kube-prometheus-stack 用 `alertmanager.alertmanagerSpec.configSecret: alertmanager-routing` 指過去；Operator 讀這個 Secret 的 `alertmanager.yaml` key。
-
-## 背景
-
-Prometheus Operator（kube-prometheus-stack）是 Kubernetes 上部署 Prometheus 的主流方式。它用 CRD（`PrometheusRule`、`ServiceMonitor`、`AlertmanagerConfig`）取代 ConfigMap，以 label selector 載入設定。平台要讓 ConfigMap 使用者與 Operator 使用者都能用，而不改 threshold-exporter。
-
-要處理的問題：
-
-1. **Rule Pack 要能逐個拿掉、逐個更新，兩種掛載方式都要支援**。平台隨附多個 Rule Pack（Kubernetes、JVM、Nginx、各種資料庫等）。部署者要能拿掉不需要的 pack（例如改用自己的規則體系），各 pack 也要能各自更新；少掉一個選用的 pack 不能讓 Prometheus 起不來。ConfigMap 使用者以 projected volume 掛 Rule Pack；Operator 使用者需要 PrometheusRule。
-2. **Operator 只載入 label 對得上的 CRD**：PrometheusRule／ServiceMonitor 的 label 要符合 Prometheus 的 `ruleSelector`／`serviceMonitorSelector`，各安裝方式不同。
-3. **GitOps 要可重現的輸出**：帶 `resourceVersion`、`creationTimestamp` 這類伺服器端欄位的 YAML，會讓 ArgoCD／Flux 一直報 OutOfSync。
-4. **平台路由必須排在最前面**。Watchdog 心跳要送到外部 dead-man's switch（告警管線本身死掉時，靠「心跳停了」被發現）；租戶的 custom 告警要隔離在自己的子樹，不能流進叢集的 NOC 路由。這兩件事都靠路由順序：Alertmanager 由上往下比對，先命中、又沒有 `continue: true` 的路由就收走告警。
-
-第 4 點是路由不產生成 `AlertmanagerConfig` 的原因。Operator 合併 `AlertmanagerConfig` 的方式（Prometheus Operator v0.95.0，`pkg/alertmanager/amcfg.go`）：
-
-- CR 的路由一律插在全域路由**之前**，頂層路由強制 `continue: true`（比對成功後繼續往下比）；
-- 預設的 `alertmanagerConfigMatcherStrategy: OnNamespace` 會在 CR 的路由與 inhibit rule 加上 `namespace="<CR 所在 namespace>"`。
-
-所以每個租戶一份 CR 的做法下：平台路由排不到最前面；租戶路由只命中帶 `namespace="monitoring"`（CR 所在處）的告警；命中了也會因 `continue: true` 再流進全域路由，custom 隔離不成立。kube-prometheus-stack 預設還把 Watchdog 送往 `null`。
 
 ## 後果與已知限制
 
