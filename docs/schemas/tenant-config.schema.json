@@ -572,6 +572,7 @@
         },
         "url": {
           "x-credential": true,
+          "x-credential-plaintext": "unless_userinfo",
           "title": "Webhook URL",
           "description": "HTTP endpoint to POST alerts to. Subject to webhook domain allowlist policy (if configured). Or a Secret reference (definitions.secretRef), which the generator renders as Alertmanager's url_file (#1560).",
           "anyOf": [
