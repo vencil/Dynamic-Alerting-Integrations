@@ -60,8 +60,8 @@ PINNED_COUNT_RULE_IDS = (
     "precommit-hook-breakdown",
     "dev-rules-jsx-tools",
     "readme-rule-pack-badge",
-    "readme-python-tools",
-    "readme-en-python-tools",
+    "readme-coverage-badge",
+    "readme-en-coverage-badge",
     "cli-reference-supported-tenants",
     "cli-reference-en-supported-tenants",
 )

@@ -14,8 +14,8 @@
 掃描每次都整檔讀，沒比對到任何壞連結的條目算過期（rc 1）。豁免檔讀不了是 rc 2。
 
 由 mkdocs 在建置時搬進站內的頁面（``scripts/mkdocs/rule_packs_bridge.py`` 的
-``RULE_PACK_DOCS``）以它們在站上的位置（``docs/rule-packs/<name>``）解析相對連結：
-那是它們被讀的地方，``../index.md`` 在那裡指向 ``docs/index.md``。這是規則，不是例外。
+``RULE_PACK_DOCS``）跟其他檔案一樣以 repo 內的位置解析：指向 ``docs/`` 的連結寫成
+``../docs/X.md``，GitHub 上可用，搬進站內時由該 hook 改寫成站上的路徑。
 """
 
 import os
@@ -35,7 +35,6 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_site_pages import BRIDGED_DOCS_SUBDIR, bridged_pages  # noqa: E402  (#5021)
 from _lint_exemptions import (  # noqa: E402  (#5021)
     ExemptionFileError, LintExemptions, stale_message)
 
@@ -186,13 +185,6 @@ class DocLinkChecker:
         self.exemptions = LintExemptions("doc-links", scope="full",
                                          root=self.repo_root)
         self.stale_exemptions: list = []
-
-        # Bridged site pages: their links resolve from where the site serves
-        # them (docs/rule-packs/<name>), not from rule-packs/ on disk.
-        self._bridged_site_dir = {
-            page.resolve(): self.repo_root / "docs" / BRIDGED_DOCS_SUBDIR
-            for page in bridged_pages(self.repo_root)
-        }
 
         # 統計
         self.total_links_checked = 0
@@ -601,12 +593,9 @@ class DocLinkChecker:
         # 相對於來源檔案的目錄 — resolve() 讓 symlink (如 docs/README-root.md
         # → ../README.md) 產生的相對連結能正確指向 repo root。
         try:
-            resolved_source = source_file.resolve()
-            source_dir = resolved_source.parent
+            source_dir = source_file.resolve().parent
         except OSError:
-            resolved_source, source_dir = source_file, source_file.parent
-        # A bridged page is read on the site, at docs/rule-packs/<name>.
-        source_dir = self._bridged_site_dir.get(resolved_source, source_dir)
+            source_dir = source_file.parent
         joined = source_dir / file_part
 
         # 用 lexical normpath 先做一次路徑計算（不 follow symlink），

@@ -57,6 +57,7 @@ import argparse
 import os
 import re
 import sys
+import tomllib
 from pathlib import Path, PurePosixPath
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
@@ -76,7 +77,6 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
-from _lib_toolcount import count_by_subdir, count_scope  # noqa: E402
 from _lib_versions import (  # noqa: E402  (#5041: mkdocs.yml)
     PLATFORM_VERSION_DOC, read_platform_version)
 from _version_patterns import (  # noqa: E402
@@ -1199,34 +1199,13 @@ def _build_rules():
 # Count sync: automatic count updates for metrics scattered across docs
 # ---------------------------------------------------------------------------
 
-def _count_python_tools():
-    """Count the Python tools `_lib_toolcount.COUNT_SUBDIRS` covers.
-
-    Returns ``(total_count, {subdir: count})``. Both halves are derived
-    from that tuple, so widening it cannot make this disagree with the
-    gate that checks the number this writes.
-
-    ⛔ #1511: this used to hold its own three hard-coded directory paths
-    and — unlike that gate — skipped no filename prefixes at all. The two
-    agreed only because those three directories happen to hold no `_lib*`
-    or `__init__.py`. Measured **on `5cff2359`** with one
-    `scripts/tools/lint/_lib_probe.py` added: this wrote 221 into README,
-    the gate warned "found 221, actual is 220", `--fix` wrote 220 back,
-    and `--sync-counts --check` immediately called it outdated again.
-
-    ⛔ The first repair for THAT still re-added the total from three
-    hard-coded keys (`counts["ops"] + counts["dx"] + counts["lint"]`)
-    while the gate counted `COUNT_SUBDIRS`. Measured **on `5cff2359`**
-    with a fourth subdirectory declared: gate 221, this 220 — the same
-    divergence one layer down, in the commit that claimed to remove it.
-
-    ⚠️ Both figures are anchored on purpose. The tool count moves whenever
-    anyone adds a tool, so an unanchored "measured N" goes stale without
-    anybody editing this file — the invariant is that the two sides agree,
-    not that they agree on any particular number.
-    """
-    tools_dir = REPO_ROOT / "scripts" / "tools"
-    return len(count_scope(tools_dir)), count_by_subdir(tools_dir)
+def _coverage_floor():
+    """`fail_under` in pyproject.toml: the coverage CI enforces. 0 if unreadable."""
+    try:
+        with open(REPO_ROOT / "pyproject.toml", "rb") as f:
+            return int(tomllib.load(f)["tool"]["coverage"]["report"]["fail_under"])
+    except (OSError, KeyError, TypeError, ValueError):
+        return 0
 
 
 def _count_rule_packs():
@@ -1413,7 +1392,7 @@ def _count_precommit_hook_stages():
 # `_build_count_rules()` AND from the literal in
 # `tests/dx/test_bump_docs.py::TestCountRulesAreLive`. That third copy is the
 # only one that is not in this module, and it is deliberate. Measured on
-# `5b7f6c35` before it existed: deleting the `readme-en-python-tools` rule
+# `5b7f6c35` before it existed: deleting the English README count rule
 # together with this entry — the two-site edit the NO-SOURCE message used to
 # recommend by name — and then breaking README.en.md's number left
 # `--sync-counts --check`, `bump_docs --check`, `validate_docs_versions --ci`
@@ -1432,8 +1411,8 @@ COUNT_RULE_IDS = (
     "precommit-hook-breakdown",
     "dev-rules-jsx-tools",
     "readme-rule-pack-badge",
-    "readme-python-tools",
-    "readme-en-python-tools",
+    "readme-coverage-badge",
+    "readme-en-coverage-badge",
     "cli-reference-supported-tenants",
     "cli-reference-en-supported-tenants",
 )
@@ -1471,10 +1450,9 @@ def _build_count_rules():
       source      human-readable "which file feeds this count".
     """
     # Only the counts that a surviving rule actually embeds are read here.
-    # The per-directory ops/dx/lint split and the docs count are still
-    # reported by `--sync-counts` (main() calls the _count_* helpers
-    # directly) — they just no longer have a doc sentence to patch.
-    total_tools, _breakdown = _count_python_tools()
+    # The docs count is still reported by `--sync-counts` (main() calls
+    # _count_docs directly); it has no doc sentence to patch.
+    coverage_floor = _coverage_floor()
     rule_packs = _count_rule_packs()
     jsx_tools = _count_jsx_tools()
 
@@ -1489,9 +1467,7 @@ def _build_count_rules():
     # form, here or elsewhere:
     #
     #   Python tools total 「N 個 Python 工具（不含共用函式庫）」 — phrase gone
-    #                      repo-wide. The equivalent count in README.md /
-    #                      README.en.md ("N 個 Python 工具" in the repo-map
-    #                      row) keeps its own rules below and is live.
+    #                      repo-wide. No doc states this count any more.
     #   ops/ dx/ lint/     the three-column tool table they patched no longer
     #                      exists in CLAUDE.md; there is no such table
     #                      anywhere now (`| \`ops/\` |` has zero hits).
@@ -1570,29 +1546,19 @@ def _build_count_rules():
         "source_ok": rule_packs > 0,
     })
 
-    # README.md / README.en.md: Python tools count in the repo-map row.
-    # Same scope as _count_python_tools (scripts/tools/{ops,dx,lint}); the
-    # repo-map phrasing differs from CLAUDE.md so needs its own rule (else drifts).
-    rules.append({
-        "id": "readme-python-tools",
-        "file": "README.md",
-        "desc": f"README.md: Python tools in repo-map ({total_tools} tools)",
-        "pattern": r"`scripts/tools/\{ops,dx,lint\}`\s*下\s*\d+\s*個\s*Python\s*工具",
-        "replacement": lambda _: f"`scripts/tools/{{ops,dx,lint}}` 下 {total_tools} 個 Python 工具",
-        "is_count": True,
-        "source": "scripts/tools/{ops,dx,lint}/*.py",
-        "source_ok": total_tools > 0,
-    })
-    rules.append({
-        "id": "readme-en-python-tools",
-        "file": "README.en.md",
-        "desc": f"README.en.md: Python tools in repo-map ({total_tools} tools)",
-        "pattern": r"\+\s*\d+\s*Python tools under\s*`scripts/tools/\{ops,dx,lint\}`",
-        "replacement": lambda _: f"+ {total_tools} Python tools under `scripts/tools/{{ops,dx,lint}}`",
-        "is_count": True,
-        "source": "scripts/tools/{ops,dx,lint}/*.py",
-        "source_ok": total_tools > 0,
-    })
+    # README.md / README.en.md: coverage badge = the floor CI enforces.
+    for _id, _readme in (("readme-coverage-badge", "README.md"),
+                         ("readme-en-coverage-badge", "README.en.md")):
+        rules.append({
+            "id": _id,
+            "file": _readme,
+            "desc": f"{_readme}: coverage badge (≥{coverage_floor}%)",
+            "pattern": r"badge/coverage-%E2%89%A5\d+%25-green",
+            "replacement": lambda _: f"badge/coverage-%E2%89%A5{coverage_floor}%25-green",
+            "is_count": True,
+            "source": "pyproject.toml [tool.coverage.report] fail_under",
+            "source_ok": coverage_floor > 0,
+        })
 
     # docs/cli-reference{,.en}.md: the generator container's supported size
     # (#3354). The number is a constant the service exports
@@ -2867,7 +2833,7 @@ def main():
                              "(comprehensive rule audit)")
     parser.add_argument("--sync-counts", action="store_true",
                         help="Auto-update hardcoded counts (pre-commit hooks, "
-                             "JSX tools, rule packs, Python tools) across "
+                             "JSX tools, rule packs, coverage floor) across "
                              "README.md, README.en.md and "
                              "docs/internal/dev-rules.md")
 
@@ -2956,21 +2922,15 @@ def main():
                   f"the version bump as a separate command.", file=sys.stderr)
             sys.exit(EXIT_CALLER_ERROR)
 
-        total_tools, tool_breakdown = _count_python_tools()
         rule_packs = _count_rule_packs()
         jsx_tools = _count_jsx_tools()
         docs = _count_docs()
         hooks = _count_precommit_hooks()
 
         print("Current counts detected:")
-        print(f"  Python tools (total): {total_tools}")
-        # ⛔ #1511: iterate the breakdown instead of printing three named
-        # locals. A fourth counted subdirectory used to vanish from this
-        # listing while the total silently stayed on the old three.
-        for _subdir, _count in tool_breakdown.items():
-            print(f"    - {_subdir}/: {_count}")
         print(f"  Rule Packs: {rule_packs}")
         print(f"  JSX tools: {jsx_tools}")
+        print(f"  Coverage floor: {_coverage_floor()}%")
         # ⛔ #1665: labelled, because this one is the odd entry in the block —
         # every other line here corresponds to a COUNT rule that --sync-counts
         # writes somewhere. This one has no writer and no checker.

@@ -34,14 +34,9 @@ REPO_ROOT = SCRIPT_DIR.parent.parent.parent
 TOOLS_ROOT = REPO_ROOT / "scripts" / "tools"
 TOOL_MAP = REPO_ROOT / "docs" / "internal" / "tool-map.md"
 
-# ⛔ #1511: the skip prefixes and the subdirectory list used to be a second
-# and third copy of what `scripts/tools/_lib_toolcount.py` now owns. This
-# module's scope is `tool_map_scope` — the three subdirectories PLUS the
-# repo root — and that is NOT the scope the "N 個 Python 工具" sentence
-# declares. Do not "unify" the two: `check_tool_map_coverage` requires the
-# repo-root tools to appear in this file, and it reports at `warn`, so
-# dropping the root buys a warning nothing can clear rather than a red
-# build. Read the shared module's docstring first.
+# Which files are tools, and which directories hold them, is
+# `scripts/tools/_lib_toolcount.py`'s answer (#1511). It includes the repo
+# root: `check_tool_map_coverage` requires the root tools to be listed here.
 
 # Subdirectory → category mapping (auto-detect from filesystem)
 SUBDIR_CATEGORY = {

@@ -92,7 +92,7 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_confd.py",       # #1911: single answer to "what is in a conf.d/" (recursive read + flat-reader guard)
     "_lib_makefile.py",   # #5021: the one reader of the Makefile (the files make reads, their text, make's rule database)
     "_lib_toolchain.py",  # #5052: reads toolchain/<tool>.env, the one pin of each tool binary
-    "_lib_toolcount.py",   # #1511: single answer to "what counts as a Python tool" (lint checker + two dx writers)
+    "_lib_toolcount.py",   # #1511: single answer to "what counts as a Python tool" (tool-map writer + its coverage lint)
     "_lib_tenant_uniqueness.py",  # #1794: one answer to "does this artifact declare a tenant twice" (two producers)
     "_lib_tenant_values.py",  # #2115/#2564: per-tenant values from Go (runs da-guard served-values / effective)
     "_lib_key_verdict.py",  # #3016 (ADR-205): the shared verdict on keys no reader reads
@@ -186,16 +186,12 @@ def check_tools_root(project_root: Path, tracked: list[str]) -> list[str]:
             # tool scan AND missed by generate_tool_map's shared-library
             # footer (root-only glob) — i.e. invisible in tool-map.md.
             # ⚠️ Naming both outlets does not make the check able to tell
-            # them apart, and the mirror is real: a genuine TOOL parked
-            # here and allowlisted is cheaper than moving it, and the
-            # repo-root is permanently outside the counted scope, so it
-            # would never appear in "N 個 Python 工具". The message says
-            # which answer belongs to which case; nothing verifies the
-            # author picked the true one.
+            # them apart: a genuine TOOL parked here and allowlisted is
+            # cheaper than moving it. The message says which answer belongs
+            # to which case; nothing verifies the author picked the true one.
             violations.append(
-                f"  STRAY   {f}  (a tool → move to ops/, dx/, or lint/, "
-                f"or it stays out of the tool count for good; a shared "
-                f"library → add it to ALLOWED_TOOLS_ROOT here)"
+                f"  STRAY   {f}  (a tool → move to ops/, dx/, or lint/; "
+                f"a shared library → add it to ALLOWED_TOOLS_ROOT here)"
             )
     return violations
 
