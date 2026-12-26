@@ -559,6 +559,33 @@ kubectl -n tenant-api exec -i deploy/tenant-api -c tenant-api -- \
 
 ⚠️ 已知限制：帳本與 federation token store 一起被還原成同一份舊備份時，高水位與 token 紀錄也一樣舊，只剩安全邊際擋著：備份之後配發的 id 數超過邊際，之後的配發**可能重發它們**（跨租戶 log 洩漏）。備份越新，需要的邊際越小；預期配發量大時調高 `--account-id-margin`。
 
+### 已有租戶的平台第一次啟用 federation
+
+AccountID 帳本不存在、而 conf.d 已有租戶時，tenant-api 拒絕啟動：它分不出「第一次啟用」與「帳本遺失」，後者直接配發會把別的租戶用過的 id 再發一次（跨租戶 log 洩漏）。第一次啟用時，用 `tenant-api state init-registry` 明示建立空帳本（[#5236](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5236)）。
+
+⛔ **以前啟用過 federation 的平台不要用它，要用上一節的 `state restore`。** 帳本與 federation token store 一起遺失時，這個指令看不出以前配發過，租戶會拿到新的 id，查不到自己的舊 log。
+
+1. 以 `federation.enabled=true` 做 `helm upgrade`（簽章金鑰要先建好）。不要加 `--wait`：pod 這時會進入 CrashLoopBackOff，log 裡的 FATAL 提到 `init-registry`。從這時到第 2 步做完，tenant-api 停止服務。
+2. 在複製出來的 pod 裡建立帳本：
+
+   ```bash
+   POD=$(kubectl -n tenant-api get pod -l app.kubernetes.io/name=tenant-api -o name | head -1)
+   kubectl -n tenant-api debug "$POD" --copy-to=tenant-api-init --container=tenant-api --profile=restricted -- sleep 3600
+   kubectl -n tenant-api wait --for=condition=Ready pod/tenant-api-init --timeout=120s
+   # 先看會寫什麼（不寫入），確認後再真的寫
+   kubectl -n tenant-api exec tenant-api-init -c tenant-api -- tenant-api state init-registry --dry-run
+   kubectl -n tenant-api exec tenant-api-init -c tenant-api -- tenant-api state init-registry
+   kubectl -n tenant-api delete pod tenant-api-init
+   kubectl -n tenant-api rollout restart deploy/tenant-api
+   kubectl -n tenant-api rollout status deploy/tenant-api --timeout=180s
+   ```
+
+先空裝、再經 Git 加入租戶的平台，pod 重啟前還在跑，但配發一律回 500；直接 `kubectl -n tenant-api exec deploy/tenant-api -c tenant-api -- tenant-api state init-registry` 即可，不用複製 pod。
+
+- **起始值**：`next_account_id` 是 1000 加上 `state restore` 的預設安全邊際（conf.d 租戶數的兩倍、至少 10000），所以第一個 id 不低於 11000。不從 1000 開始，是因為下面的檢查不能證明以前沒配發過。
+- **拒絕條件**（結束碼 1，什麼都不寫）：帳本有內容（不論能不能解析，所以重跑一次也會拒絕）、conf.d 還留著舊位置的 `_account_registry.yaml`、有 AccountID 高水位、有效的 logs token 帶著 `account_id`、federation token store 讀不到、conf.d 有讀不出租戶的檔。
+- 沒有啟用 federation（`TA_FEDERATION_KEY` 未設）是用法錯誤，結束碼 2；完成或 dry run 完成是 0。
+
 ### 讀出 state 與檢查管理設定：`state show`、`config check`
 
 工具（`offboard_tenant`、`generate_tenant_metadata` 的 `--state`）要的是 tenant-api 自己讀出來的 state，不是 ConfigMap 原文（[ADR-203 §12](../../docs/adr/203-conf-d-is-parsed-once.md)）。`state show` 把每筆紀錄交給 server 用的同一個解析函式，印成一份 JSON（`schema: tenant-api.state-show/v1`）：

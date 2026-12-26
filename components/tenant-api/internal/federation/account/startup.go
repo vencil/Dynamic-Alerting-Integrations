@@ -104,8 +104,10 @@ func registryResetError(store string, tenantCount int, state string) error {
 		"account: refusing to start — %s in %s %s, but conf.d already holds %d tenant(s) "+
 			"(a tenant file that cannot be read, or that declares no tenant, counts as one); "+
 			"booting would silently re-issue account_ids from %d (cross-tenant log leak). "+
-			"Restore %s from a backup, or (only if this is a genuine fresh install "+
-			"with no prior allocations) remove the stale tenant files",
+			"If federation was enabled here before, restore %s from a backup with `tenant-api state restore`. "+
+			"If this platform is enabling federation for the first time, create it with `tenant-api state init-registry`. "+
+			"(The pod cannot start, so run either in a copy of the pod: see the tenant-api README, state store backup and restore.) "+
+			"Only if this is a genuine fresh install with no prior allocations and the tenant files are stale, remove those files instead",
 		RegistryFileName, store, state, tenantCount, FirstTenantAccountID, RegistryFileName,
 	)
 }

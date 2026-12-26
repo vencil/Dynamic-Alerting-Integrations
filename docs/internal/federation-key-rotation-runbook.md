@@ -40,6 +40,7 @@ da-tools fed-key --namespace tenant-api | kubectl apply -f -
 1. 私鑰直接進 Secret `tenant-federation-signing-key`，不落地。
 2. 把 `./federation-jwks.json` 的內容設成 federation-gateway chart 的 `jwt.jwks`，`helm upgrade` gateway。
 3. `helm upgrade` tenant-api 並啟用 `federation.enabled`；gateway 不在同一個 namespace 時（標準安裝在 `monitoring`），一併把 `federation.store.namespace` 設成 gateway 的 namespace，否則撤銷清單到不了 gateway。chart 會掛載該 Secret，並以環境變數 `TA_FEDERATION_KEY` 傳入。`kubectl exec` 起的 `tenant-api state restore` 也讀得到它。
+4. 平台已經有租戶時，tenant-api 這時會拒絕啟動（還沒有 AccountID 帳本）：照 [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#已有租戶的平台第一次啟用-federation) 用 `tenant-api state init-registry` 建立。
 
 ## 2. 計畫性輪替（grace-period overlap）
 
