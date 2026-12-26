@@ -11,7 +11,7 @@ lang: zh
 > **所有 17 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。
 > 未部署 exporter 的 pack 不會產生 metrics，因此 alert 不會誤觸發 (near-zero cost)。
 >
-> **其他文件：** [Home](../index.md) (概覽) · [Migration Guide](../migration-guide.md) (遷移指南) · [Architecture & Design](../architecture-and-design.md) (技術深度)
+> **其他文件：** [Home](../docs/index.md) (概覽) · [Migration Guide](../docs/migration-guide.md) (遷移指南) · [Architecture & Design](../docs/architecture-and-design.md) (技術深度)
 
 ## 支援的整合 (Supported Integrations)
 
@@ -38,7 +38,7 @@ lang: zh
 
 ## 交付到 Prometheus
 
-此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-403](../adr/403-operator-native-integration-path.md)。
+此目錄的 `rule-pack-<pack>.yaml` 是各 pack 唯一的來源，部署用的檔案都由它產生、不要手改。為什麼分兩條路徑、為什麼每個 pack 各自一份，見 [ADR-403](../docs/adr/403-operator-native-integration-path.md)。
 
 | 部署方式 | 交付物 | 怎麼產生 |
 |---|---|---|

@@ -310,7 +310,7 @@ lang: zh
 - `scripts/tools/_lib_tenant_values.py`：Per-tenant values from Go: /metrics via da-guard served-values, /effective via da-guard effective.
 - `scripts/tools/_lib_tool_fault.py`：The one record of "an external program of this process did not run" (#3862).
 - `scripts/tools/_lib_toolchain.py`：Read toolchain/<tool>.env — the one place a pinned tool's version and checksum are written.
-- `scripts/tools/_lib_toolcount.py`：One scan behind the "N 個 Python 工具" sentence.
+- `scripts/tools/_lib_toolcount.py`：Which files under scripts/tools/ are tools.
 - `scripts/tools/_lib_validation.py`：Validation and parsing helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_versions.py`：Version SSOT readers for the dx doc-generation tools.
 - `scripts/tools/_lib_write_check.py`：a writer's check of the tree it writes into (#3206).

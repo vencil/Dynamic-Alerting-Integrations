@@ -549,7 +549,7 @@ FLAT_OUTSIDE_POPULATION: dict[str, str] = {
         "tree da-guard walks is never listed here (`DA_GUARD_LISTS`)",
     "_lib_toolcount.py":
         "iterdir over scripts/tools and its ops/dx/lint subdirectories — the "
-        "repo's own Python tools, counted case-insensitively (issue 1541)",
+        "repo's own Python tools, listed case-insensitively (issue 1541)",
     "dx/gen_agent_adapters.py":
         "os.listdir over .agents/skills — the repo-owned skill SSOT it generates adapters from",
     "dx/generate_adr_index.py":

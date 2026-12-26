@@ -9,251 +9,127 @@ lang: zh
 
 > **Language / 語言：** [English](README.en.md) | **中文（當前）**
 
-Config-driven 多租戶告警平台，基於 Prometheus `group_left` 向量匹配。
+**建在 Prometheus 上的多租戶告警平台：一套告警規則服務所有租戶，每個租戶只用一個 YAML 檔寫自己的閾值。**
 
-> **一套告警規則管所有租戶：新增租戶只加一個 YAML 檔，不加規則。**
-> 租戶只寫 YAML、不碰 PromQL —— 連自訂告警都用參數化 recipe 自助產出（v2.9.0 **Custom Alerts**）。每次變更都是 Git commit，可審、可回溯。遷移既有複雜告警（自訂 exporter / 拓樸指標）視形態而定，見[遷移指南](docs/migration-guide.md)。
+![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.9.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A592%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-285-red) ![Bilingual](https://img.shields.io/badge/bilingual-110%20pairs-blue)
 
-![CI](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/ci.yml/badge.svg) ![Version](https://img.shields.io/badge/version-v2.9.0-brightgreen) ![Coverage](https://img.shields.io/badge/coverage-%E2%89%A585%25-green) ![Rule Packs](https://img.shields.io/badge/rule%20packs-17-orange) ![Alerts](https://img.shields.io/badge/alerts-285-red) ![Bilingual](https://img.shields.io/badge/bilingual-104%20pairs-blue)
+- **新增租戶**：加一個 YAML 檔，不必複製規則。
+- **改規則**：改一次，所有租戶一起生效。
+- **租戶自助**：調閾值、加告警都不用寫 PromQL。
+- **每次變更都進 Git**：可以審查、追溯與還原。
 
----
+## 從這裡開始
 
-**第一次來？依你的狀況選起點：**
+先找你的角色，再看你在哪個階段。
 
-| 你的狀況 | 從這裡開始 |
-|---------|-----------|
-| 想 30 秒搞懂這是什麼、解決什麼 | 下方 [核心指標](#核心指標) → [架構總覽](#架構總覽) |
-| **我是主管 / 決策者，想看商業價值與風險** | [決策者評估指南](docs/getting-started/for-decision-makers.md)（一頁：價值 + 證據 / 適配 / 成熟度 / 下一步） |
-| 評估技術是否適合我的環境 | [決策矩陣](docs/getting-started/decision-matrix.md) · [整合指南](docs/integration/README.md) |
-| 想在筆電上 1 分鐘試玩（免 Kubernetes） | [在本機試用](#在本機試用) |
-| 準備部署到自己的叢集 | [按角色入門](#按角色入門) · [整合指南](docs/integration/README.md) |
-| **已熟悉，要找特定場景 / 生命週期階段** | [場景指南](docs/scenarios/) · [遷移路徑](#文件導覽) · [Day-2 運維](#文件導覽) |
-| 已上線，找日常運維 / 排錯 | [CLI 參考](docs/cli-reference.md) · [故障排查](docs/troubleshooting.md) |
+| 你是 | 評估 | 導入 | 日常使用 |
+|---|---|---|---|
+| **決策者** | [一頁評估指南](docs/getting-started/for-decision-makers.md) | [選遷移路線](docs/migration-guide.md) | [治理與安全](docs/governance-security.md) |
+| **平台工程師** | [部署方式怎麼選](docs/getting-started/decision-matrix.md)、[容量與效能實測](docs/benchmarks.md) | [上手指南](docs/getting-started/for-platform-engineers.md)、[接上現有監控](docs/integration/README.md) | [故障排查](docs/troubleshooting.md)、[租戶上線到下架](docs/scenarios/tenant-lifecycle.md) |
+| **領域專家**（DBA、SRE） | [已涵蓋的技術](rule-packs/README.md)、[全部告警](rule-packs/ALERT-REFERENCE.md) | [上手指南](docs/getting-started/for-domain-experts.md) | [客製規則的治理](docs/custom-rule-governance.md) |
+| **租戶** | [一個閾值如何變成通知](docs/adr/threshold-journey.md) | [上手指南](docs/getting-started/for-tenants.md) | [調閾值、設通知、開維護模式](docs/getting-started/for-tenants.md#常見操作) |
 
----
-
-## 核心指標
-
-| | 每個租戶一套規則 | Dynamic Alerting |
-|------|---------------------|-----------------|
-| 規則數量 | 隨租戶數增長 | 固定，與租戶數無關 |
-| 新增租戶（規則包已涵蓋的指標） | 複製並改寫規則 | 新增一個 YAML 檔 |
-| 改一條規則的邏輯 | 每個租戶各改一次 | 改一次 |
-| 租戶所需知識 | PromQL + Alertmanager 配置 | YAML 閾值設定 |
-
-規則評估快多少、記憶體用多少，見[性能基準的實測結果](docs/benchmarks.md#1-規模能撐多少租戶)。
-
----
-
-## 架構總覽
-
-```mermaid
-graph TD
-    subgraph TL["Tenant Layer — Zero PromQL"]
-        D["_defaults.yaml<br/>(L0 平台預設)"]
-        DOM["conf.d/&lt;domain&gt;/_defaults.yaml<br/>(L1 domain)"]
-        T1["db-a.yaml"]
-        T2["db-b.yaml"]
-    end
-
-    subgraph PL["Platform Layer"]
-        TE["threshold-exporter ×2 HA<br/>conf.d/ 階層目錄 / Dual-Hash 熱重載<br/>(ADR-200/ADR-201, v2.7.0)"]
-        RP["Projected Volume<br/>Rule Packs"]
-    end
-
-    subgraph PE["Prometheus + Alertmanager"]
-        PROM["Prometheus<br/>group_left Vector Matching"]
-        AM["Alertmanager<br/>Route by tenant"]
-    end
-
-    D --> TE
-    DOM --> TE
-    T1 --> TE
-    T2 --> TE
-    TE -->|user_threshold metrics| PROM
-    RP -->|Recording + Alert Rules| PROM
-    PROM --> AM
-```
-
-Rule Pack 涵蓋 MySQL、PostgreSQL、Redis、Kafka 等技術棧，每種一包，透過 Projected Volume 獨立部署（`optional: true`），未使用的規則包評估成本近乎零。詳見 [規則包目錄](rule-packs/README.md) · [Alert 速查](rule-packs/ALERT-REFERENCE.md)
-
----
-
-## Before / After
-
-```yaml
-# 傳統：每個租戶一套規則，100 租戶 = 5,000 條表達式
-- alert: MySQLHighConnections_db-a
-  expr: mysql_global_status_threads_connected{namespace="db-a"} > 100
-# ... × 100 租戶 × 50 條規則
-
-# Dynamic Alerting：單一規則覆蓋所有租戶
-- alert: MariaDBHighConnections
-  expr: tenant:mysql_connection_usage:percent > on(tenant) group_left tenant:alert_threshold:mysql_connection_usage_percent
-# 租戶只需宣告閾值：db-a: { mysql_connection_usage_percent: "85" }
-```
-
-完整對比範例（含 Alertmanager 路由）見 [Config-Driven 設計](docs/architecture-and-design.md#2-核心設計config-driven-架構)。
-
----
-
-## 專案結構導覽
-
-<!-- ⛔ `docs/` 這一列刻意不寫數量（#1665）。原本的「204 份公開文件（92 雙語 pair）」
-     沒有寫入端也沒有檢查端：`grep 公開文件|public document` 在 scripts/ 與 tests/ 命中 0，
-     而 204 / 203 用任何一種定義都重現不出來。量於 `daf747fb`，四階是**累積**的：
-     `docs/**/*.md` 全部 265 → 去三個 symlink 別名 262 → 再去 `.en.md` 169 → 再去
-     internal 113（不先去別名的話後兩階是 171 / 115）。中英兩半自己還差 1。
-     92 也不是「repo 有幾對雙語文件」，而是 `check_bilingual_number_consistency` 的掃描集
-     大小（它另外跳過 benchmarks.md）；docs/ 內真正湊得出 zh 側的 pair 是 93——那是
-     94 個 `.en.md` 去掉別名之後的 93，落單者 0。
-     逐份清單由下方連到的 doc-map 生成表提供。
-     ⚠️ 同表其餘數字的處境也各不相同，不要一起讀：Python 工具數兩半都有 bump_docs
-     寫入端與 validate_docs_versions 檢查端；而 rule-pack 數在**這張表裡**沒有——實測
-     四個相關儲存格沒有一個匹配得到 RULE_PACK_COUNT_PATTERNS，被守著的是 README badge
-     與別處的「N 個 Rule Pack …」句子。要在這一列加數字前，先為它接上兩端並定義母體。 -->
-
-| 目錄 | 內容 | 何時會來這裡 |
-|------|------|--------------|
-| [`components/`](components/) | 各元件程式碼：`threshold-exporter`（Go）、`tenant-api`（Go）、`da-tools`（Python CLI）、`da-portal`（前端容器） | 改應用程式邏輯 |
-| [`helm/`](helm/) | Helm charts，每個子目錄一個；`values-db-*.yaml` 是 `mariadb-instance` 的示範 values | 調整部署與 chart 模板 |
-| [`k8s/`](k8s/) | 原生 K8s manifests：namespaces、monitoring（Prometheus/Alertmanager/Grafana）、CRD（tenant-api 只由 [`helm/tenant-api`](helm/tenant-api/) 部署） | 部署示範環境 |
-| [`rule-packs/`](rule-packs/) | Rule Pack 來源 YAML（`rule-pack-<tech>.yaml`）+ [ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.md) | 新增/修改告警規則 |
-| [`scripts/`](scripts/) | Shell 進入點 + `scripts/tools/{ops,dx,lint}` 下 237 個 Python 工具；`bench/` 是 CI 與本機共用的 Go 效能量測 | 跑工具、lint、開發者體驗 |
-| [`tests/`](tests/) | Python pytest（`test_*.py`）、`e2e/` Playwright、`manual/` 手動腳本；各目錄說明見 [tests/README](tests/README.md) | 跑測試、加測試 |
-| [`tools/`](tools/) | `portal/`：da-portal 的前端原始碼與測試 | 改 portal 介面 |
-| [`try-local/`](try-local/) | 在本機起整套 stack 的 docker compose | 想先跑起來看看 |
-| [`make/`](make/) | 根目錄 `Makefile` 匯入的各組 target | 加或改 `make` 指令 |
-| [`toolchain/`](toolchain/)、[`requirements/`](requirements/) | CI 與開發環境的工具、Python 套件釘版 | 升級工具或套件 |
-| [`changelog.d/`](changelog.d/) | 還沒發版的變更，一件一檔，發版時組進 CHANGELOG 後刪除 | 送出一項變更 |
-| [`docs/`](docs/) | 公開文件與其中英雙語 pair，逐份對照表見 [doc-map](docs/internal/doc-map.md)；另有 internal playbook/planning 文件不入 catalog | 讀設計/整合/運維文件 |
-| [`AGENTS.md`](AGENTS.md) | AI agent 共通指引：不可協商項、任務分流表、常用指令 | agent session 開始前必讀 |
-| [`docs/internal/`](docs/internal/) | 內部 playbook（testing / benchmark / windows-mcp / github-release）與 maps | 排錯、release、跑 benchmark |
-
-> 新人路徑：`README.md` → [`docs/getting-started/`](docs/getting-started/) → 決定 BYO / Operator → 對應整合手冊。
-> Agent 路徑：`AGENTS.md` → 任務分流表 → 對應 playbook。
-
----
+不確定自己是哪個角色？用[入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx)。
 
 ## 在本機試用
 
-一行指令把整個平台跑在筆電上，~1 分鐘看到真實告警亮紅燈 —— 不需 Kubernetes、不需註冊。
-
-[![try-local nightly smoke](https://img.shields.io/github/actions/workflow/status/vencil/Dynamic-Alerting-Integrations/try-local-smoke.yaml?branch=main&label=try-local%20nightly&cacheSeconds=3600)](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/try-local-smoke.yaml)
-
-**最快（只起 Tenant Manager；首次要先 build）：**
+只需要 Docker，不需要 Kubernetes。Windows 請先裝 WSL2。
 
 ```bash
-cd try-local && cp .env.example .env
-docker compose up oauth2-proxy             # 入口與它後面的 portal、tenant-api
-# 或完整 stack（含監控 + 真實 firing 告警）：docker compose up -d
+git clone https://github.com/vencil/Dynamic-Alerting-Integrations.git
+cd Dynamic-Alerting-Integrations/try-local
+cp .env.example .env
+docker compose up -d
 ```
 
-完整 walkthrough、看點與排錯見 **[`try-local/README.md`](try-local/README.md)**。Windows 需 **WSL2 + Docker Desktop（WSL2 backend）**。
+第一次會從原始碼建置映像，要等比較久。建好後約 1 分鐘：
 
-**這套 stack 一次帶出 4 個可試產品：**
+- <http://localhost:8080>：管理介面，改一個閾值並儲存，就會產生一筆 Git commit。
+- <http://localhost:9090/alerts>：一個正在觸發的告警。
 
-| 產品 | 是什麼 / 解決什麼 | Day-0 一行試 | Day-1 整合 |
-|------|------------------|--------------|------------|
-| **da-portal**（Tenant Manager UI）<br>`[給 Tenant]` | 視覺化瀏覽/編輯租戶設定，儲存即落一個真實 git commit（GitOps） | 開 <http://localhost:8080> | [Helm chart](helm/) |
-| **tenant-api**<br>`[給 Platform Engineer]` | file-based 設定 API（commit-on-write，無資料庫） | [QUICKSTART](components/tenant-api/QUICKSTART.md) | [Helm](helm/) + oauth2-proxy |
-| **threshold-exporter** + Prometheus<br>`[給 Platform Engineer]` | 把 YAML 閾值變成 `user_threshold` 指標 → `group_left` 單規則覆蓋全租戶 | [QUICKSTART](components/threshold-exporter/QUICKSTART.md) | [BYO Prometheus](docs/integration/byo-prometheus-integration.md) |
-| **da-tools**（CLI）<br>`[給 Domain Expert]` | 護欄 / 遷移 / scaffold（`guard`、`parser`、`migrate`…） | [QUICKSTART](components/da-tools/app/QUICKSTART.md) | CI 整合 |
+看點、清除方式與排錯見 [try-local](try-local/README.md)。[![try-local nightly smoke](https://img.shields.io/github/actions/workflow/status/vencil/Dynamic-Alerting-Integrations/try-local-smoke.yaml?branch=main&label=try-local%20nightly&cacheSeconds=3600)](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/try-local-smoke.yaml)
 
----
+## 它怎麼運作
 
-## 開始使用
-
-### 本地體驗（5 分鐘）
-
-> 一鍵本機體驗見上方 [**在本機試用**](#在本機試用)（不需 Kubernetes）。或用 Dev Container 跑完整 K8s 版：
-
-```bash
-# VS Code → "Reopen in Container"
-make setup && make verify && make test-alert
-# Prometheus: localhost:9090 | Grafana: localhost:3000 | Alertmanager: localhost:9093
+```mermaid
+graph LR
+    Y["租戶的 YAML<br/>閾值與通知對象"] --> E[threshold-exporter]
+    E -->|閾值變成指標| P[Prometheus]
+    R["規則包<br/>所有租戶共用"] --> P
+    P -->|超過閾值| A[Alertmanager]
+    A -->|依租戶分流| N["各租戶的通知管道"]
 ```
 
-### 生產部署
+傳統做法是每個租戶各寫一條規則：
 
-| 環境 | 推薦路徑 | 指南 |
-|------|---------|------|
-| 已有 Prometheus Operator | Helm + `rules.mode=operator` | [Operator 整合](docs/integration/prometheus-operator-integration.md) |
-| 自管 Prometheus | Helm + ConfigMap | [BYO Prometheus](docs/integration/byo-prometheus-integration.md) |
-| GitOps（ArgoCD / Flux） | Helm + Git repo（⚠️ `make configmap-assemble` 須明示 `CONFDIR=<你的 conf.d>`；內建預設值是本 repo 的開發範例樹，會被硬擋；另需 da-guard：`DA_GUARD_BINARY=<路徑>`） | [GitOps 部署](docs/integration/gitops-deployment.md) |
-| 不確定？ | 互動式決策矩陣 | [Decision Matrix](docs/getting-started/decision-matrix.md) |
+```yaml
+- alert: MySQLHighConnections_db-a
+  expr: mysql_global_status_threads_connected{namespace="db-a"} > 100
+# db-b、db-c……各複製一份
+```
 
-所有路徑均支援 [OCI Registry 安裝](components/threshold-exporter/README.md#6-部署)。
+這裡閾值本身也是指標，所以規則只要一條，每個租戶各自跟自己的閾值比：
 
-### 按角色入門
+```yaml
+# 規則（節錄），所有租戶共用
+- alert: MariaDBHighConnections
+  expr: tenant:mysql_connection_usage:percent > on(tenant) group_left tenant:alert_threshold:mysql_connection_usage_percent
+```
 
-- **企業主管 / 決策者** — 商業價值、適配判斷、成熟度與信任（一頁決策資訊）→ [決策者評估指南](docs/getting-started/for-decision-makers.md)
-- **Platform Engineer** — 架構部署與運維 → [Getting Started](docs/getting-started/for-platform-engineers.md)
-- **Domain Expert** — Rule Pack 客製與品質治理 → [Getting Started](docs/getting-started/for-domain-experts.md)
-- **Tenant** — 閾值配置、**自助自訂告警（Custom Alerts，免 PromQL）** 與自助管理 → [Getting Started](docs/getting-started/for-tenants.md)
-- **不確定角色？** → [Getting Started Wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx)
+```yaml
+# 租戶 db-a 只需要寫這個
+tenants:
+  db-a:
+    mysql_connection_usage_percent: "85"
+```
 
----
+想知道每一步發生什麼事，看[一個閾值的旅程](docs/adr/threshold-journey.md)；完整設計見[架構與設計](docs/architecture-and-design.md)。
 
-## 部署層級
+## 適合你嗎
 
-兩種管理模型，可漸進升級（共用同一份 YAML 真相、Tier 2 是 Tier 1 之上的管理平面而非替代）：
+**適合**：已經在用 Prometheus 或相容系統、要替很多租戶或團隊管理告警、希望設定走 Git。
 
-- **Tier 1 — Git-Native（GitOps 優先）**：100% 純 YAML、Git 全可追蹤。validate-config → commit → ArgoCD/Flux → 自動部署。適合 GitOps-native 團隊、租戶熟 YAML。
-- **Tier 2 — Portal + API（UI 管理）**：Tier 1 全部 + REST API（RBAC）+ da-portal UI（瀏覽 / 預覽 / 批量）+ OAuth2；API 不可用時 Portal 自動降級唯讀、GitOps 工作流不中斷。適合大量租戶（20+）、高頻調整、需 UI 自助或合規審計。
+**不太適合**：只有一個租戶、規則很少，或監控不在 Prometheus 生態。
 
----
+既有規則不必重寫：可以先原樣搬進來、與舊規則並行比對，再決定要不要改用平台的規則。見[遷移指南](docs/migration-guide.md)。
 
 ## 平台能力
 
-### 規則引擎
+| 你想要 | 平台提供 | 細節 |
+|---|---|---|
+| 不從零寫規則 | 資料庫、快取、訊息佇列、Kubernetes 等現成規則包，沒用到的可以卸載 | [規則包](rule-packs/README.md) |
+| 讓租戶自己加告警 | 選一個範本、填參數就產生告警，不寫 PromQL | [自訂告警](docs/getting-started/for-tenants.md#加自訂告警不寫-promql) |
+| 只設定不同的地方 | 平台、領域、區域的預設值逐層繼承，租戶只寫例外 | [繼承規則](docs/design/conf-d-inheritance.md) |
+| 告警送到對的人 | 平台設預設通知對象，租戶可以改自己的；平台也能強制加送一份 | [Alertmanager 整合](docs/integration/byo-alertmanager-integration.md) |
+| 少一點噪音 | 靜默、維護模式可設到期時間；嚴重告警響起時，同一指標的警告不重複通知 | [租戶操作](docs/getting-started/for-tenants.md#常見操作) |
+| 不改 YAML 也能操作 | 管理介面與 API，依權限只看得到自己的租戶，寫入仍是 Git commit 或 PR | [tenant-api](components/tenant-api/README.md) |
+| 上線前擋下錯誤 | CLI 與 CI 檢查設定、列出這次變更影響哪些租戶 | [da-tools](components/da-tools/README.md) |
+| 在封閉網路安裝 | 離線映像檔，附簽章與軟體物料清單（SBOM） | [離線安裝](docs/migration-toolkit-installation.md) |
 
-O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volume 獨立部署 · Severity Dedup via Alertmanager Inhibit（[ADR-103](docs/adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)）· Sentinel Alert 三態控制（[ADR-103](docs/adr/103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.md)）
+## 部署到叢集
 
-### 租戶管理
+| 你的環境 | 看這份 |
+|---|---|
+| 自己管理的 Prometheus | [接上自管 Prometheus](docs/integration/byo-prometheus-integration.md) |
+| Prometheus Operator | [Operator 整合](docs/integration/prometheus-operator-integration.md) |
+| Argo CD 或 Flux | [GitOps 部署](docs/integration/gitops-deployment.md) |
+| VictoriaMetrics | [VictoriaMetrics 整合](docs/integration/victoriametrics-integration.md) |
+| 還沒決定 | [部署方式怎麼選](docs/getting-started/decision-matrix.md) |
 
-三態模式（Normal / Silent / Maintenance，支援 `expires` 自動失效）· 四層路由合併：`_routing_defaults` → profile → tenant → enforced（[ADR-104](docs/adr/104-cross-domain-routing-profiles-and-domain-policies.md)）· 排程式閾值與維護窗口 · Schema Validation 雙端驗證 · Cardinality Guard（per-tenant 500 上限） · receiver 憑證可放在 Kubernetes Secret（`secretRef`，名稱由租戶 id 推導為 `da-<tenant>`，共用 Secret 由部署端 policy `shared_secrets` 列管，寫出來的憑證值何時被拒收見 [cli-reference](docs/cli-reference.md#generate-routes)；[BYO 整合指南 §5](docs/integration/byo-alertmanager-integration.md#憑證放在-secretsecretref)）
+可以先只用 Git 管理設定，需要給租戶操作介面時，再加裝管理介面與 API。兩種用的是同一份 YAML。
 
-### 租戶自助與跨叢集
+## 成熟度
 
-- **Custom Alerts — 租戶自助定義整個告警、免 PromQL**：平台團隊退出日常告警迴路，又不失控（recipe 列管 + 向量化單規則 + per-tenant cap）。→ [試玩](#在本機試用) · [租戶指南](docs/getting-started/for-tenants.md) · [ADR-105](docs/adr/105-custom-alert-engine.md)
-- **Version-Aware Threshold — 部署 / 回滾期間消除假告警**：閾值隨執行版本自動切換（[ADR-102](docs/adr/102-version-aware-thresholds-via-a-version-label.md)）。
-- **Tenant Federation — 多叢集統一治理租戶查詢、不需合併資料平面**（可部署基礎、非 GA；[ADR-404](docs/adr/404-tenants-pull-their-own-metrics-back.md)）。
-- **寫入平面韌性 — 自助寫入 production-safe**：高並發 / forge outage 下不丟資料、不卡死（[ADR-304](docs/adr/304-tenant-api-has-exactly-one-writer.md)）。
+- **可用於生產**：規則引擎、租戶自訂告警、經 Git 的設定寫入。
+- **可部署，還沒正式發布**：租戶聯邦，讓租戶把自己的指標拉回自己的監控系統（[說明](docs/integration/tenant-federation.md)）。
 
-### 工具鏈（da-tools CLI）
+版本變更見 [CHANGELOG](CHANGELOG.md)，設計取捨見 [ADR 索引](docs/adr/README.md)，之後的方向見[路線圖](docs/design/roadmap-future.md)。
 
-涵蓋租戶**生命週期**（scaffold / onboard / migrate-rule / cutover / offboard）、**日常運維**（diagnose / patch-config / explain-route）、**品質治理**（validate-config / alert-quality / Policy-as-Code）、與**客戶導入管線**（da-parser 分診 → [`migrate`](docs/cli-reference.md#migrate) 逐租戶遷移 → da-guard）。全部封裝在 `ghcr.io/vencil/da-tools` 容器。
+## 參與開發
 
-完整命令、旗標與範例 → [CLI 參考](docs/cli-reference.md) · [互動工具索引](docs/interactive-tools.md)
+用 VS Code 選「Reopen in Container」開啟，就有完整的開發環境。
 
-### 客戶導入：Migration Toolkit
-
-把客戶現有 PromRule corpus 導入本平台（逐租戶用 [`migrate`](docs/cli-reference.md#migrate) 把規則原樣遷移成注入租戶隔離的 migrated 規則、交給客戶的 Prometheus 載入，影子比對後再由人提升成平台規則或 recipe；`da-parser` 做可攜性分診、`da-guard` 驗樹），並以 **Docker / static binary / air-gapped tar 三條交付路徑**（皆 cosign keyless 簽 + SBOM）覆蓋從外網到金融/政府/軍工封閉網路的全光譜環境。
-
-完整安裝與簽章驗證 → [Migration Toolkit Installation](docs/migration-toolkit-installation.md)
-
----
-
-## 關鍵設計決策
-
-上述每項能力的取捨——為什麼這樣設計、後果、以及**否決了哪些替代方案**——都以 ADR 記錄（附狀態與引入版本）。這是評估本平台可維護性與長期方向的依據。
-
-完整 ADR 索引 → [architecture-and-design.md §ADR 索引](docs/architecture-and-design.md#6-adr-索引-architecture-decision-records)
-
----
-
-## 文件導覽
-
-| 文件 | 說明 |
-|------|------|
-| [架構與設計](docs/architecture-and-design.md) | 核心設計、HA、Rule Pack 架構 |
-| 快速入門（按角色） | [Platform Engineer](docs/getting-started/for-platform-engineers.md) · [Domain Expert](docs/getting-started/for-domain-experts.md) · [Tenant](docs/getting-started/for-tenants.md) |
-| 遷移路徑 | [遷移指南](docs/migration-guide.md)（1/2-system：規則 / 規則+AM）· [Multi-System Playbook](docs/scenarios/multi-system-migration-playbook.md)（3-system：Prom→VM + 規則 + AM）· [影子比對與切換](docs/shadow-monitoring-sop.md) |
-| 整合指南 | [BYO Prometheus](docs/integration/byo-prometheus-integration.md) · [BYO Alertmanager](docs/integration/byo-alertmanager-integration.md) · [VictoriaMetrics](docs/integration/victoriametrics-integration.md) · [Federation](docs/integration/federation-integration.md) · [GitOps](docs/integration/gitops-deployment.md) |
-| [客製化規則治理](docs/custom-rule-governance.md) | 三層治理模型、CI Linting |
-| [性能基準](docs/benchmarks.md) | Benchmark 數據與方法論 |
-| [場景指南](docs/scenarios/) | 實戰場景（含上方遷移類） |
-| Day-2 運維 | [CLI 參考](docs/cli-reference.md) · [故障排查](docs/troubleshooting.md) |
-
-完整文件對照表：[doc-map.md](docs/internal/doc-map.md) · 工具表：[tool-map.md](docs/internal/tool-map.md)
+- 改程式：每個元件的說明在 [`components/`](components/) 各目錄的 README，Helm chart 在 [`helm/`](helm/)。
+- 跑測試：[`tests/README.md`](tests/README.md)。
+- 送出變更：[開發規範](docs/internal/dev-rules.md)、[變更紀錄怎麼寫](changelog.d/README.md)。
+- 找文件或工具：[文件對照表](docs/internal/doc-map.md)、[工具對照表](docs/internal/tool-map.md)。
