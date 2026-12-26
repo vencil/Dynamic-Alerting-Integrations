@@ -3738,7 +3738,7 @@ da-tools fed-key [options]
 | `--rotate` | 輪替模式：把新公鑰併入 `--existing-jwks`（舊+新並存） | false |
 | `--existing-jwks <PATH>` | 要併入的現有 JWKS 檔（`--rotate` 必需） | （無） |
 | `--jwks-out <PATH>` | JWKS 輸出路徑 | `./federation-jwks.json` |
-| `--namespace <NS>` | Secret manifest 的 namespace | `monitoring` |
+| `--namespace <NS>` | Secret manifest 的 namespace；要填 tenant-api 所在的 namespace（pod 只掛得到自己 namespace 的 Secret） | `tenant-api` |
 | `--secret-name <NAME>` | Secret 名稱 | `tenant-federation-signing-key` |
 | `--secret-key <KEY>` | Secret 內的 data key | `federation-signing-key.pem` |
 | `--key-bits <N>` | RSA modulus 大小（tenant-api 拒收 < 2048） | `2048` |

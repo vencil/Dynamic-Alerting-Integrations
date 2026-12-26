@@ -9,8 +9,7 @@ https://github.com/vencil/Dynamic-Alerting-Integrations/issues/145)
 recommended Plan C "switch to EN SSOT" but the underlying premise
 ("open-source community SSOT should be EN") was never validated against
 actual contributor / customer base shape (which remains 100% Chinese-
-native through v2.8.0). See `testing-playbook.md §LL §12a Q4 premise
-validation` for the audit detail.
+native through v2.8.0). The audit detail is in the comments of #145.
 
 This script is **kept dormant** (not deleted) to preserve future-option
 value: if trigger conditions in `dev-rules.md §9b` are ever met (≥3

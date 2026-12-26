@@ -69,7 +69,7 @@ thresholds and gates would have done on its own window.
 deviated more than 0.12%, while two of those same nights carried a −19.34% and a
 +25.02% reading on one benchmark. The gate answers "did the paired measurement
 break tonight", not "is this benchmark trustworthy tonight" — those came apart
-in the data (see `audit-reports/bench-paired-2026-08/README.md` §3). Any gate
+in the data. Any gate
 value in the plausible range passes all six nights, so no threshold choice here
 would have suppressed the outliers.
 
@@ -84,9 +84,9 @@ to SKIP it as if absent. The two differ:
 
 ⛔ This tool defaults to BREAK and prints SKIP as a counterfactual, for two
 reasons. Break is the conservative reading of "量不到 ≠ 量了沒事" applied to
-continuity itself; and it is bit-identical to the semantics of the archived
-`analyze_paired.py::fires()`, which is what keeps the regression anchor below a
-real check rather than a restatement.
+continuity itself; and it matches the independent analysis whose results the
+regression anchor in `tests/dx/test_paired_trend_watch.py` pins, which is what
+keeps that anchor a real check rather than a restatement.
 
 ⚠️ The frozen six nights CANNOT decide this question: the canary gate never
 fires on them, so both variants produce identical output. Do not read the anchor
@@ -848,10 +848,9 @@ def calendar_nights(nights):
     here knows whether they share a night — while the rule underneath was
     treating them as a night that definitely happened.
 
-    ⛔ The guard is HERE and not in `fires()` on purpose. `fires()` must stay
-    bit-identical to the archived `analyze_paired.py::fires()` or the frozen
-    dataset stops being a cross-check between two independently written
-    implementations and becomes this one restating itself. This helper is not
+    ⛔ The guard is HERE and not in `fires()` on purpose. `fires()` must keep
+    reproducing the independent analysis of the frozen dataset (its results
+    are pinned in `tests/dx/test_paired_trend_watch.py`). This helper is not
     part of that contract.
 
     ⚠️ Excluding them is not the same as dropping them: they stay in the Nights
@@ -897,11 +896,9 @@ def fires(nights, benches, threshold_pct, k, gap=GAP_BREAK):
     """First CALENDAR NIGHT on which a benchmark completed `k` consecutive
     nights over `threshold_pct`.
 
-    ⛔ For a series with one run per night — every real series so far — this is
-    bit-identical to the archived
-    `audit-reports/bench-paired-2026-08/analyze_paired.py::fires()`, so
-    replaying the frozen dataset stays a real cross-check against an
-    independently written implementation rather than a restatement of this one.
+    ⛔ For a series with one run per night — every real series so far — this must
+    reproduce the independent analysis of the frozen dataset, whose results
+    are pinned in `tests/dx/test_paired_trend_watch.py`.
     A night with no reading for a benchmark BREAKS the run: "not measured" is
     not "under the threshold".
     """
@@ -1212,12 +1209,8 @@ def nights_from_paths(pairs):
     return out
 
 
-# The archival dataset's own contract, re-declared here rather than imported.
-# ⛔ Deliberate duplication: `analyze_paired.py` lives under `audit-reports/`
-# and is pinned to that snapshot. Importing it would couple this tool's
-# lifetime to a frozen artefact, and — worse — a shared constant would make the
-# cross-check circular. The point of replaying that dataset is that TWO
-# independently written implementations agree on the same numbers.
+# The archival dataset's own contract, declared here and not read from the
+# dataset: a replaced file would otherwise bring its own contract with it.
 DATASET_SCHEMA = "bench-paired-series/v1"
 DATASET_UNIT = "percent change of main vs the pinned reference (M/R - 1) * 100"
 

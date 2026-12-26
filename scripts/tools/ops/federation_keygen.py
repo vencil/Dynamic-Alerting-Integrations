@@ -168,8 +168,10 @@ def main() -> int:
                          help="current JWKS file to merge into (required with --rotate)")
     parser.add_argument("--jwks-out", metavar="PATH", default="federation-jwks.json",
                         help="where to write the JWKS (default: ./federation-jwks.json)")
-    parser.add_argument("--namespace", default="monitoring",
-                        help="namespace for the Secret manifest (default: monitoring)")
+    parser.add_argument("--namespace", default="tenant-api",
+                        help="namespace for the Secret manifest; must be the one tenant-api "
+                             "runs in, a pod mounts only its own namespace's Secrets "
+                             "(default: tenant-api)")
     parser.add_argument("--secret-name", default="tenant-federation-signing-key",
                         help="name for the Secret (default: tenant-federation-signing-key)")
     parser.add_argument("--secret-key", default="federation-signing-key.pem",

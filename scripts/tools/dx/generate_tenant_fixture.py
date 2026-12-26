@@ -500,8 +500,8 @@ def _zipfian_sizes(count: int, alpha: float, max_size: int, rng: random.Random) 
     Returns a list of "tenant size multipliers" in the range [1, max_size]
     drawn so that low values dominate (most tenants are small) and high
     values are rare (few tenants are large). `alpha` controls skew; higher
-    alpha = sharper drop-off. Synthetic-v2 uses alpha=1.5 by design choice
-    (per phase-b-e2e-harness §6.2): close to real ops distribution where
+    alpha = sharper drop-off. Synthetic-v2 uses alpha=1.5 by design choice:
+    close to real ops distribution where
     a small fraction of tenants accumulate disproportionate threshold
     overrides while the long tail is near-default.
 
@@ -537,7 +537,7 @@ def _power_law_depths(count: int, alpha: float, max_depth: int, rng: random.Rand
     (flat metadata), a long tail get nested overlays. Distinct from
     Zipf because here the mass is concentrated at 0; only rare tenants
     deserve depth >= 1. `alpha` higher = more flat tenants. Synthetic-v2
-    uses alpha=2.0 by default (long-tail per phase-b-e2e-harness §6.2).
+    uses alpha=2.0 by default (long tail).
     """
     out = []
     for _ in range(count):
@@ -568,7 +568,7 @@ def generate_synthetic_v2(
     """Generate a synthetic-v2 hierarchical fixture with skewed distributions.
 
     Layered on top of `generate_hierarchical` (same domain/region/env tree)
-    but with two realistic-ops skews per phase-b-e2e-harness design §6.2:
+    but with two realistic-ops skews:
 
       1. Zipfian tenant size — most tenants override 1-2 thresholds; a
          small fraction (~5-10%) override 5-10. Implementation: sample
@@ -718,7 +718,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--layout", "-l", choices=["flat", "hierarchical", "synthetic-v2"], default="flat",
-        help="Directory layout mode (default: flat). 'synthetic-v2' is hierarchical layout with Zipf+power-law skews per phase-b-e2e-harness §6.2 (B-1 Phase 2 calibration baseline).",
+        help="Directory layout mode (default: flat). 'synthetic-v2' is hierarchical layout with Zipf+power-law skews (the default e2e-bench fixture).",
     )
     parser.add_argument(
         "--output", "-o", type=output_dir_type(), default=None,  # #3982: `-` names no dir

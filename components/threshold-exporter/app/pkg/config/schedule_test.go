@@ -2,7 +2,9 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -185,6 +187,31 @@ func TestAtMinuteOfDay_LeavesTheTreeAlone(t *testing.T) {
 	}
 	if v := cfg.Tenants["t"]["redis_memory"]; len(v.Overrides) != 1 || v.Default != "95" {
 		t.Errorf("the original tree changed: %+v", v)
+	}
+}
+
+// TestAtMinuteOfDay_KeepsHowTheLineWasSpelt: a fixed value is still the line
+// the tenant wrote, so a reader that names the tenant's lines names the ones
+// it names of the tree itself — a retired spelling, and the other
+// spelling's line folded away beside a kept one.
+func TestAtMinuteOfDay_KeepsHowTheLineWasSpelt(t *testing.T) {
+	t.Parallel()
+	const night = ":\n      default: \"70\"\n      overrides:\n        - {window: \"01:00-02:00\", value: disable}\n"
+	cfg := loadTree(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+		"t.yaml": "tenants:\n  one:\n    mysql_cpu" + night +
+			"  both:\n    mysql_threads_running" + night + "    mysql_cpu: \"60\"\n",
+	})
+	names := func(c *ThresholdConfig, tenant string) []string {
+		return slices.Sorted(maps.Keys(c.DescribedTenant(tenant)))
+	}
+	for tenant, want := range map[string][]string{"one": {"mysql_cpu"}, "both": {"mysql_cpu", "mysql_threads_running"}} {
+		if got := names(cfg, tenant); !slices.Equal(got, want) {
+			t.Fatalf("%s: the tree itself names %v, want %v", tenant, got, want)
+		}
+		if got := names(cfg.AtMinuteOfDay(90), tenant); !slices.Equal(got, want) {
+			t.Errorf("%s: the tree fixed at 01:30 names %v, want %v", tenant, got, want)
+		}
 	}
 }
 

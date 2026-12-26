@@ -164,7 +164,7 @@ class TestVector:
     @_needs_helm
     def test_vrl_tenant_regex_matches_tenant_not_tenant_id(self, repo_root: Path) -> None:
         """federation-proxy injects `{tenant="X"}` (not `tenant_id`); regex MUST
-        match the actual label. PR #505 / federation-label-enrichment-audit."""
+        match the actual label. See ADR-404 (docs/adr/404-tenants-pull-their-own-metrics-back.md)."""
         docs = _render(repo_root / "helm/vector")
         cm = [d for d in docs if d.get("kind") == "ConfigMap" and "vector-config" in d["metadata"]["name"]][0]
         vrl = yaml.safe_load(cm["data"]["vector.yaml"])["transforms"]["demux"]["source"]

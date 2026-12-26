@@ -233,15 +233,14 @@ _STOPPING_CODE = 2
 #
 # #2128 added the seven files that call the shared `_atomic_write` helper
 # (the two index generators then under `scripts/dx/` — moved into
-# `scripts/tools/dx/` by #5021 —, `scripts/ops/audit_rules_drift` and four
-# `scripts/tools/dx/generate_*`). One of them lives OUTSIDE `scripts/tools/`:
-# pinning is by repo-relative path, so they are scanned like any other; only
+# `scripts/tools/dx/` by #5021 —, a since-removed `scripts/ops/` tool and four
+# `scripts/tools/dx/generate_*`). Pinning is by repo-relative path, so a file
+# outside `scripts/tools/` can be listed too; only
 # the anti-vacuity walk (`scan_tools_tree`) is rooted at `TOOLS_DIR`. What
 # keeps the helper's caller population from growing unpinned is
 # `test_no_tool_calls_the_shared_atomic_writer_itself`, which walks the whole
 # `scripts/` tree.
 GUARDED_FILES: tuple[str, ...] = (
-    "scripts/ops/audit_rules_drift.py",
     "scripts/tools/dx/compile_custom_alerts.py",
     "scripts/tools/dx/describe_tenant.py",
     "scripts/tools/dx/generate_byo_rulepack_table.py",
@@ -261,7 +260,7 @@ GUARDED_FILES: tuple[str, ...] = (
     "scripts/tools/ops/generate_rule_pack_split.py",
     "scripts/tools/ops/state_reconcile.py",
 )
-_GUARDED_FILES_CEILING = 19  # #5054: scan_component_health was removed (was 20)
+_GUARDED_FILES_CEILING = 18  # audit_rules_drift was removed (was 19)
 
 # Sites inside a GUARDED_FILES file that stay unguarded on purpose, as
 # `"<repo-relative path>:<line>"` → reason. Exit-locked the same way: an
@@ -1007,9 +1006,6 @@ _KNOWN_SITES = {
     # write_repo_artifacts; trigger_reload's carrier toggle through
     # write_repo_artifact (#3981).
     "scripts/tools/dx/run_chaos_soak.py": {"write_repo_artifact()"},
-    # #2128: outside TOOLS_DIR — proves a pinned file there is really read.
-    # #3982: now the operator entry.
-    "scripts/ops/audit_rules_drift.py": {"write_operator_output()"},
 }
 
 

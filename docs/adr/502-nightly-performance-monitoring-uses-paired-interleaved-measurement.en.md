@@ -78,7 +78,7 @@ Divide two numbers from the same machine and "how fast the machine is" mostly ca
 
 ### 1. A sliding baseline always closes wrongly
 
-Take a real 30-night series, inject a permanent +20% regression into each benchmark in turn, and replay a monitor with a sliding baseline night by night. Of the 120 scenarios with at least 10 observable nights after the issue opened, **all 120 were closed wrongly**, with a median of 6 nights and a maximum of 9 from open to close. The other scenarios did not have enough nights to observe; that does not mean they were safe, and they must not be used to compute a rate. Data and method: [`audit-reports/bench-trend-2026-08/`](../internal/audit-reports/bench-trend-2026-08/README.md).
+Take a real 30-night series, inject a permanent +20% regression into each benchmark in turn, and replay a monitor with a sliding baseline night by night. Of the 120 scenarios with at least 10 observable nights after the issue opened, **all 120 were closed wrongly**, with a median of 6 nights and a maximum of 9 from open to close. The other scenarios did not have enough nights to observe; that does not mean they were safe, and they must not be used to compute a rate. Data and method: [`audit-reports/bench-trend-2026-08/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/89cab23ddcb96b89d6a5e74850f790d82c1f0962/docs/internal/audit-reports/bench-trend-2026-08).
 
 ### 2. Which machine it is dominates the noise
 

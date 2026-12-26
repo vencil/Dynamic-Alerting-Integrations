@@ -24,7 +24,7 @@ The endpoints each mode allows are also listed in the [federation-gateway chart 
 
 ## Tenant label in the data layer
 
-The platform's tenant label in the data layer is **`tenant`** (Prometheus relabel `target_label: tenant`, threshold-exporter and the rule packs all use it); the proxy injects this label (`tenant.label` in `helm/federation-proxy`, default `tenant`). The tenant claim in the JWT is named `tenant_id`; it lives in a separate namespace from metric labels and need not match. The inventory of tenant labels in the data layer is in [`federation-label-enrichment-audit.md`](../internal/federation-label-enrichment-audit.md).
+The platform's tenant label in the data layer is **`tenant`** (Prometheus relabel `target_label: tenant`, threshold-exporter and the rule packs all use it); the proxy injects this label (`tenant.label` in `helm/federation-proxy`, default `tenant`). The tenant claim in the JWT is named `tenant_id`; it lives in a separate namespace from metric labels and need not match.
 
 Typical traps are metrics that natively carry no `tenant`, such as cAdvisor's `container_*`, node-exporter's `node_*`, kube-state-metrics' `kube_*`, and metrics forwarded from an upstream Prometheus that did not label them.
 

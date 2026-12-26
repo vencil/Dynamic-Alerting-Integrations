@@ -1,8 +1,8 @@
 # B-1 Phase 2 e2e alert fire-through harness — local-only (NOT in CI).
 #
-# Per design doc §3 (chose docker-compose over k3d/kind: K8s noise
-# falls below the 5s scrape quantization, and we already cover symlink
-# rotation in PR #54 unit tests).
+# docker-compose rather than k3d/kind: K8s network noise falls below the
+# 5s scrape quantization, so it would not change the numbers. ConfigMap
+# `..data` rotation is covered by config_symlink_reload_test.go.
 #
 # Usage:
 #
@@ -19,8 +19,8 @@
 #   docker compose down -v
 #
 # Driver runs INSIDE the compose stack so all timestamps share the
-# host kernel clock (per design §2.4 — eliminates host-vs-container
-# clock skew that would otherwise corrupt 5-anchor measurements).
+# host kernel clock (no host-vs-container clock skew, which
+# would otherwise corrupt the 5-anchor measurements).
 
 services:
   threshold-exporter:

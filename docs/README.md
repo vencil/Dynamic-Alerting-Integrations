@@ -107,7 +107,7 @@ da-tools 容器封裝一整套 CLI 子命令，涵蓋租戶生命週期、日常
 
 | 文件 | 用途 |
 |------|------|
-| `docs/internal/testing-playbook.md` | K8s 排錯、負載注入、Benchmark 方法論、程式碼品質、SAST |
+| `docs/internal/testing-playbook.md` | 測試排錯：K8s、負載注入、PromQL 規則測試、Go、Playwright、SAST |
 | `docs/internal/windows-mcp-playbook.md` | Docker exec、Shell 陷阱、Port-forward、Helm 防衝突 |
 | `docs/internal/github-release-playbook.md` | Git push、Tag、GitHub Release、CI 觸發流程 |
 

@@ -50,7 +50,7 @@ Fixture design (full-method fuzz):
     (run_policy_gate_smoke) fires that refusal before the fuzz — the 422
     path never depends on fuzz luck.
 
-Skipped checks (and why — see also docs/internal/testing-playbook.md):
+Skipped checks (and why):
   - `auth-required`: identity comes from the fronting oauth2-proxy, which
     this fixture runs without login (the dev bypass supplies the caller).
     Auth is covered by Go-level handler tests.
