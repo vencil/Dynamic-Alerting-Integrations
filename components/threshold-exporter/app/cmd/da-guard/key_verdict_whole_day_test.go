@@ -258,7 +258,7 @@ func TestKeyVerdict_NoFieldOfOneInstant(t *testing.T) {
 	}
 }
 
-// A schedule under a retired spelling (#1231) is judged as the same
+// A schedule under a retired spelling is judged as the same
 // schedule under the current one is: one row, named as the file writes it,
 // with the file it comes from. The whole day is read off trees fixed to one
 // minute each (AtMinuteOfDay), which have to keep how the line was spelt.

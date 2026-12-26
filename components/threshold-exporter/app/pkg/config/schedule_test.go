@@ -192,7 +192,7 @@ func TestAtMinuteOfDay_LeavesTheTreeAlone(t *testing.T) {
 
 // TestAtMinuteOfDay_KeepsHowTheLineWasSpelt: a fixed value is still the line
 // the tenant wrote, so a reader that names the tenant's lines names the ones
-// it names of the tree itself — a retired spelling (#1231), and the other
+// it names of the tree itself — a retired spelling, and the other
 // spelling's line folded away beside a kept one.
 func TestAtMinuteOfDay_KeepsHowTheLineWasSpelt(t *testing.T) {
 	t.Parallel()
