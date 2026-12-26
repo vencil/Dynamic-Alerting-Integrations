@@ -178,7 +178,7 @@ python3 scripts/tools/ops/migrate_rule.py rules/alert.yml \
 
 - **步驟 1**：`--rule-files` 吃檔或目錄（可多個，目錄遞迴取 `*.yaml`／`*.yml`），不展開 glob（v2.9.0 映像仍把值當成一個 glob、只收一個值，給目錄什麼檔都選不到（WARN、結束碼 1）；用那個映像時給加引號的 glob（`'rules/*.yaml'`）或單一檔 <!-- image-caveat: v2.9.0 -->）。只給規則檔時，輸出是規則分析；`onboard-hints.json` 只有在另外給 `--alertmanager-config`、而且從中找到租戶時才會寫出。
 - **步驟 2**：輸出不是 Rule Pack 檔，也不是閾值設定：規則原樣保留，每個 selector 注入租戶 matcher，告警加 `tenant`、`da_migrated: "true"` label 與 `owner`、`expiry` annotation（序列自己的 `component` 原樣保留），另附到期伴隨告警 `MigratedRulesExpiring`（不帶 `da_migrated`，影子期也送得到）。寫出 `.migration/migrated/<tenant>/rules.yml`（由抓取原始指標的那台 Prometheus 載入：單一 Prometheus，或 federation 架構下的 edge）、`.migration/mapping/<tenant>.yaml`（selector 注入前後對照）與 `migration-report-<tenant>.txt`。叢集層級或平台自己的序列（`kube_node_*`、`up`）選不出一個租戶，整批拒絕、結束碼 2；原式子沒帶 `da_cluster` 的 `by(...)`／`on(...)` 只在報告標出。每條告警都遷移；平台 rule pack 讀同一個原始指標的告警只在報告列成對照（[#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)）。細節見 [CLI Reference — migrate](../cli-reference.md#migrate)。⚠️ v2.9.0 映像的 migrate 仍是舊的轉換引擎（`custom_` key、平台 recording／alert rule、租戶 conf.d 檔） <!-- image-caveat: v2.9.0 -->
-- **步驟 3**：`validate_migration.py --mapping migration_output/.migration/mapping/<tenant>.yaml` 讀步驟 2 寫的對照：先數每組 `legacy`／`pinned` selector 的序列（legacy 有、注入後是 0 是結束碼 2；兩邊都是 0 是不可驗，結束碼 1），再比對 legacy 與 migrated 規則各自響的告警集合；不可驗的不放行。細節見 [CLI Reference — validate](../cli-reference.md#validate)，完整流程見 [Shadow Monitoring SOP](../shadow-monitoring-sop.md)。
+- **步驟 3**：`validate_migration.py --mapping migration_output/.migration/mapping/<tenant>.yaml` 讀步驟 2 寫的對照：先數每組 `legacy`／`pinned` selector 的序列（legacy 有、注入後是 0 是結束碼 2；兩邊都是 0 是不可驗，結束碼 1），再比對 legacy 與 migrated 規則各自響的告警集合；不可驗的不放行。細節見 [CLI Reference — validate](../cli-reference.md#validate)，完整流程見 [影子比對與切換](../shadow-monitoring-sop.md)。
 
 ### 回測閾值變更
 
@@ -313,7 +313,7 @@ tenants:
 A: 支援，但它是租戶配置的功能，不寫在 Rule Pack 裡。在租戶檔把 key 寫成 `default` 加 `overrides` 的結構，時間窗是 UTC（範例見上方「閾值從哪裡來」）。
 
 **Q: 我想測試新的告警規則，但不想立即發送通知？**
-A: 使用 shadow monitoring。新規則與舊規則並行，用 `validate_migration.py` 比對兩邊 recording rule 的數值，收斂之後再切換（見 [Shadow Monitoring SOP](../shadow-monitoring-sop.md)）。
+A: 使用 shadow monitoring。新規則與舊規則並行，用 `da-tools validate` 比對兩邊響的告警，一致之後再切換（見 [影子比對與切換](../shadow-monitoring-sop.md)）。
 
 **Q: 如何在多個資料庫間共享閾值邏輯？**
 A: 兩種做法。只是要讓多個 tenant 共用同一組閾值值，用 profile：在 `_profiles.yaml` 的 `profiles:` 下定義，例如 `mysql-standard: {mysql_connection_usage_percent: "90"}`，再在各租戶寫 `_profile: mysql-standard`；租戶自己寫的 key 優先於 profile（`mysql-standard` 是範例名稱，平台沒有內建這個 profile）。若要共用的是 PromQL 本身，就得另寫一個 Rule Pack，步驟與上方「建立新的 Rule Pack」相同：它要有自己的 ConfigMap、加進 Prometheus 的 Projected Volume（Prometheus 只載入掛進 `/etc/prometheus/rules/` 的檔），閾值 key 也要在 threshold registry 宣告。

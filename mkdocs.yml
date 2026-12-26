@@ -196,7 +196,7 @@ plugins:
             Custom Rule 治理: Custom Rule Governance
             跨租戶 ConfigMap 硬化: Cross-Tenant ConfigMap Hardening
             進階場景: Advanced Scenarios
-            Shadow Monitoring 切換: Shadow Monitoring Cutover
+            影子比對與切換: Shadow Comparison and Cutover
             多叢集 Federation: Multi-cluster Federation
             Tenant 生命週期: Tenant Lifecycle
             API 端點: API Endpoints
@@ -456,9 +456,8 @@ nav:
     - 遷移指南: migration-guide.md
     - 遷移引擎: migration-engine.md
     - Migration Toolkit 安裝: migration-toolkit-installation.md
-    - Shadow Monitoring SOP: shadow-monitoring-sop.md
+    - 影子比對與切換: shadow-monitoring-sop.md
     - Migration Troubleshooting Checklist: integration/troubleshooting-checklist.md
-    - Operator Shadow Monitoring: integration/operator-shadow-monitoring.md
     - 漸進式遷移 Playbook: scenarios/incremental-migration-playbook.md
   - 治理與安全:
     - 治理與安全: governance-security.md
@@ -466,7 +465,6 @@ nav:
     - 跨租戶 ConfigMap 硬化: cross-tenant-configmap-hardening.md
   - 場景:
     - Alert Routing Split: scenarios/alert-routing-split.md
-    - Shadow Monitoring 切換: scenarios/shadow-monitoring-cutover.md
     - Staged Adoption Lifecycle: scenarios/staged-adoption-guide.md
     - Version-Aware Thresholds: scenarios/version-aware-thresholds.md
     - Tenant 生命週期: scenarios/tenant-lifecycle.md
@@ -476,7 +474,6 @@ nav:
     - 多域名階層式配置: scenarios/multi-domain-conf-layout.md
     - Flat → conf.d 切換決策: scenarios/flat-to-conf-d-cutover-decision.md
     - 千租戶規模管理: scenarios/manage-at-scale.md
-    - Shadow Audit 告警品質評估: scenarios/shadow-audit.md
   - 參考:
     - da-tools CLI: cli-reference.md
     - 互動式工具: interactive-tools.md

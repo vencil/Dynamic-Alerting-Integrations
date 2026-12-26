@@ -237,12 +237,11 @@ def test_patch_config_changes_only_the_patched_key(tmp_path, da_guard, da_guard_
                     _minus(after, key, {tid})) == []
     assert after[tid][0][key] == 50.0
     # The rewritten file: what was not patched is written as it was read; the
-    # new value is a canonical decimal, so da-guard write writes it as a number
-    # (#3206; it was `'50'`, a quoted string, while PyYAML wrote the text).
+    # new threshold is a quoted string, which validate-config requires (#5235).
     rewritten = f"{tid}.yaml"
     for line in _KEPT_LINES[tid]:
         assert line in written[rewritten], written[rewritten]
-    assert f"{key}: 50\n" in written[rewritten], written[rewritten]
+    assert f'{key}: "50"\n' in written[rewritten], written[rewritten]
 
 
 # ── a file the non-rewrite read refuses is not rewritten either ──────────
@@ -311,7 +310,7 @@ def test_patch_config_refuses_a_file_its_reader_cannot_read(tmp_path, bad):
     # list (tag_not_allowed): the tree is refused, nothing written.
     if bad == "=":
         assert p.returncode == 0, p.stdout + p.stderr
-        assert "mysql_slave_lag: 5" in (root / "t.yaml").read_text(encoding="utf-8")
+        assert 'mysql_slave_lag: "5"' in (root / "t.yaml").read_text(encoding="utf-8")
         return
     assert p.returncode == 2 and "tag_not_allowed" in p.stderr, p.stdout + p.stderr
     assert (root / "t.yaml").read_text(encoding="utf-8") == before

@@ -71,7 +71,7 @@ da-tools explain-route --config-dir conf.d/ --tenant db-product-01
 | 改之前看歷史上會多響或少響幾次 | `da-tools backtest --config-dir conf.d --baseline conf.d-old --lookback 7d` |
 | 查告警為什麼沒響 | `da-tools diagnose`、`da-tools check-alert`，見[故障排查](../troubleshooting.md#告警該響沒響) |
 
-`patch-config` 只改本機的檔案，改完一樣要部署。它寫入的數字沒有引號，先補上（`pg_connections: "70"`），否則 `validate-config` 不會通過。
+`patch-config` 只改本機的檔案，改完一樣要部署。
 
 靜音（告警照響、不通知）與維護（多數告警不響，整座叢集停擺這類仍會響）寫在租戶檔裡，可以設到期時間：
 

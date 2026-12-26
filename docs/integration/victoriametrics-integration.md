@@ -147,7 +147,7 @@ conf.d/ 樹（GitOps merge）
 |---|---|---|
 | **MetricsQL → PromQL 自動轉換工具** | 不存在 | 目前只做 dialect detection + portability 標識；轉換需手動。若客戶要求 v2.9 backlog 評估 |
 | **Tenant federation（拉自己的 metrics 回租戶側）** | ✅ 已交付（v2.9.0）| 見 [`tenant-federation.md`](tenant-federation.md) / [ADR-404](../adr/404-tenants-pull-their-own-metrics-back.md)。採 **prom-label-proxy** label-injection + 4h TTL RS256 token（非 vmauth —— vmauth 是 auth router、不注入 label，理由見 ADR §為什麼不用其他方案）；VM 單機走 prom-label-proxy，VM cluster 由 gateway URL-rewrite 到 `/select/<accountID>/` 路徑 |
-| **vmalert-specific shadow monitoring** | 用 [`shadow-monitoring-sop.md`](../shadow-monitoring-sop.md) 的 `migration_status: shadow` label 機制即可 | vmalert 對 `migration_status` matcher 同樣支援 → 無 vm-specific 文件需求 |
+| **vmalert 專用的影子比對** | 用[影子比對與切換](../shadow-monitoring-sop.md)的流程即可 | migrated 規則靠一般的 `da_migrated` label 區分，與規則由 Prometheus 或 vmalert 執行無關 |
 | **VM-optimized rule pack variants** | 不存在 | 我們 Rule Pack 純 PromQL；理論上若需 metricsql performance optimization（如 `histogram_quantile_bucket`）可開新 pack；目前無此 customer signal |
 | **儲存層 staleness/gap 時序 parity** | ✅ 已刻畫（on-demand replay bench）| `vmalert -replay` 對真 vmsingle 跑 synthetic gap 歷史、pin VM staleness 時序並對 promtool 比對（見 §3.2 / [`test_vm_replay_staleness.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/test_vm_replay_staleness.py)）。剩餘：promote→required 待 ≥2 週 soak 零未解釋分歧 OR 首 VM 客戶切換（[#947](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/947)）|
 

@@ -363,6 +363,5 @@ kubectl get clusterrolebinding | grep prometheus
 |----------|-------------|
 | [Operator Alertmanager Integration](operator-alertmanager-integration.en.md) | `generate-routes` → Secret → `configSecret` routing |
 | [Operator GitOps Deployment](operator-gitops-deployment.en.md) | ArgoCD / Flux integration |
-| [Operator Shadow Monitoring](operator-shadow-monitoring.en.md) | Dual-track observation strategy |
 | [BYO Prometheus Integration](byo-prometheus-integration.en.md) | ConfigMap path (Path A) |
 | [ADR-403](../adr/403-operator-native-integration-path.en.md) | Architecture Decision Record |

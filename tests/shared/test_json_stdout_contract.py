@@ -187,7 +187,7 @@ SEED_CONF_D = REPO_ROOT / "try-local" / "seed" / "conf.d"
 EXPORTER_CONF_D = REPO_ROOT / "components" / "threshold-exporter" / "config" / "conf.d"
 RULE_PACKS = REPO_ROOT / "rule-packs"
 K8S_MONITORING = REPO_ROOT / "k8s" / "03-monitoring"
-DASHBOARD_JSON = K8S_MONITORING / "shadow-monitoring-dashboard.json"
+DASHBOARD_JSON = K8S_MONITORING / "federation-audit-dashboard.json"
 ALERTMANAGER_YML = REPO_ROOT / "try-local" / "alertmanager.yml"
 
 FIXTURE_PATHS = [

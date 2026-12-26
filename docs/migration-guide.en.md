@@ -27,7 +27,7 @@ lang: en
 |---|---|---|
 | Tenant tech lead | [Where Are You?](#where-are-you-你在哪個階段), [§3 Generate config](#3-generate-tenant-config-da-tools-scaffold), [§9 Dimensional labels](#9-dimensional-labels--multi-db-type-support) | [§7 Verification](#7-post-migration-verification), [§12 FAQ](#12-faq) |
 | Platform / DevOps | Core flow [§1–§7](#core-migration-flow-in-order) (in order) | Reference band, Advanced band |
-| Enterprise / SRE (large migration) | [§2 Reverse analysis](#2-reverse-analyze-existing-monitoring-da-tools-onboard), [§13 Enterprise migration](#13-enterprise-grade-migration--large-tenant-1000-rules) | [Shadow Monitoring SOP](shadow-monitoring-sop.en.md) |
+| Enterprise / SRE (large migration) | [§2 Reverse analysis](#2-reverse-analyze-existing-monitoring-da-tools-onboard), [§13 Enterprise migration](#13-enterprise-grade-migration--large-tenant-1000-rules) | [Shadow Comparison and Cutover](shadow-monitoring-sop.en.md) |
 | Domain Expert (DBA) | [§8 Examples](#8-five-migration-scenario-examples), [§9 Dimensional](#9-dimensional-labels--multi-db-type-support), [§11 Extending](#11-extending-unsupported-db-types) | [§4 Migrate rules](#4-migrate-existing-rules-da-tools-migrate) |
 
 > **Reading together**: locate yourself via the "Where Are You?" decision table, then each reader follows their own band. This doc has three bands — **Core Migration Flow (in order) / Reference (consult as needed) / Advanced & Operations**.
@@ -39,7 +39,7 @@ lang: en
 | **Brand-new tenant** — first onboarding | Interactive tenant-config generation | `da-tools scaffold` | ~5 min |
 | **Existing mature monitoring** — enterprise reverse analysis | Auto-generate migration plan | `da-tools onboard` | ~10 min |
 | **Have legacy alert rules** — need to migrate | Migrate verbatim into migrated rules (tenant isolation injected) | `da-tools migrate` | ~15 min |
-| **Large tenant (1000+ rules)** — enterprise migration | Preview → Shadow → switchover | `da-tools migrate --dry-run` → `da-tools migrate` | ~1-2 weeks |
+| **Large tenant (1000+ rules)** — enterprise migration | Preview → shadow comparison → cutover | `da-tools migrate --dry-run` → `da-tools migrate` | ~1-2 weeks |
 | **3-system simultaneous swap** (storage backend Prom→VM **plus** rules **plus** AM routing) | 5-Phase invariants-driven model | Follow the [Multi-System Migration Playbook](scenarios/multi-system-migration-playbook.en.md) | 13-week estimate (typically ~27 weeks in practice) |
 | **Post-cutover rule evolution** (`custom_*` → golden, Rule Pack upgrades) | Lifecycle pattern, not a one-time event | Follow the [Staged Adoption Lifecycle](scenarios/staged-adoption-guide.en.md) | Ongoing |
 | **Unsupported DB type** — need extension | Manually create Recording + Alert Rules | See [§11](#11-extending-unsupported-db-types) | ~30 min |
@@ -53,13 +53,10 @@ flowchart TD
     Q0 -->|"None"| Q1{"Existing<br/>alert rules?"}
     S0 --> Q1
     Q1 -->|"None"| S1["da-tools scaffold<br/>Interactive config generation"]
-    Q1 -->|"Yes"| Q2{"Rule count?"}
-    Q2 -->|"< 100"| S2["da-tools migrate<br/>--dry-run preview"]
-    Q2 -->|"100+"| S3["da-tools migrate<br/>--dry-run preview refusals"]
-    S2 --> V["da-tools validate-config<br/>One-stop validation"]
-    S3 --> S4["Shadow Monitoring<br/>da-tools validate"]
-    S4 --> S5["Gradual switchover<br/>(weeks of parallel observation)"]
-    S1 --> V
+    Q1 -->|"Yes"| S3["da-tools migrate<br/>--dry-run first, to see refusals"]
+    S3 --> S4["Shadow comparison<br/>da-tools validate"]
+    S4 --> S5["Cutover<br/>da-tools cutover"]
+    S1 --> V["da-tools validate-config<br/>One-stop validation"]
     V --> Done["Done"]
     S5 --> Done
 
@@ -128,7 +125,7 @@ export DA_READ_BINARY="$PWD/.build/da-read" DA_GUARD_BINARY="$PWD/.build/da-guar
 
 ```bash
 python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run         # Preview the report
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o output  # Migrate
+python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output  # Migrate
 ```
 
 - **Kept as written, tenant isolation injected**: the expr semantics, `for`, labels, annotations and alertname do not change; a tenant matcher is injected into every selector on the parse tree (`tenant="db-a"`; for kube-state-metrics series of a namespaced object and cAdvisor's / the kubelet's infrastructure series, `namespace="db-a", tenant=""`). Cluster-scoped objects (`kube_node_*`), series every scrape target yields (`up`) and Prometheus' / Alertmanager's own series have no injection that selects one tenant: those are platform-level rules, listed one by one, exit 2, nothing written
@@ -385,27 +382,12 @@ kubectl logs -n monitoring -l app=threshold-exporter --tail=20
 
 ### 13. Enterprise-Grade Migration — Large Tenant (1000+ rules)
 
-Large tenants with 1000+ rules adopt a three-phase strategy: **Phase A Preview** (~1 day) → **Phase B Shadow Monitoring** (~1-2 weeks) → **Phase C Switchover & Convergence** (~1 day).
+The flow is the same whatever the number of rules: preview, shadow comparison, cutover. With many rules, do two things first:
 
-```bash
-# Run the new engine from the repo root; build da-read / da-guard / da-crdecode and set the variables as in §4 first
-# Phase A: preview (refused rules listed one by one, platform alerts reading the same metric listed)
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
+- **Assess**: `da-tools alert-quality --prometheus <URL> --period 30d` finds alerts that fire constantly or never fire. Drop the ones not worth bringing over.
+- **Preview**: `da-tools migrate … --dry-run` lists each refused rule and the platform alerts that read the same metric. Deal with them before producing the output.
 
-# Phase B: write the migrated rules for the edge / single Prometheus to load; alerts go to the shadow receiver first
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output/
-# The shadow comparison reads .migration/mapping/db-a.yaml; validate support for it comes in the follow-up #4227
-
-# Phase C: cutover after convergence
-# cutover writes `_routing_migrated: active` into the tenant's conf.d file; then re-run generate-routes
-#    as it prints and apply the Alertmanager config, or migrated alerts notify no one
-da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir /data/conf.d --dry-run
-da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir /data/conf.d
-da-tools generate-routes --config-dir /data/conf.d --apply
-da-tools batch-diagnose && da-tools blind-spot --config-dir /data/conf.d
-```
-
-Full SOP (shadow route interception, the `_routing_migrated` cutover, K8s Job sample, the `shadow-verify all` shortcut, convergence detection, plus `backtest` / `config-diff` / `patch-config` and other automation tools): [Shadow Monitoring SRE SOP](shadow-monitoring-sop.en.md) · [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md). CLI deep dive: [`cli-reference.md`](cli-reference.md) under the matching command anchor.
+Then follow [Shadow Comparison and Cutover](shadow-monitoring-sop.en.md). To move to platform thresholds step by step instead of bringing the rules over, see the [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md).
 
 ### 14. Rule Pack Dynamic Toggle
 
@@ -447,7 +429,7 @@ Offboarding effects: threshold-exporter clears thresholds on next reload (30s) �
 | [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md) (four-phase zero-downtime runbook) |
 | [Staged Adoption Lifecycle](scenarios/staged-adoption-guide.en.md) (post-cutover `custom_*` → golden progression) |
 | [Migration Troubleshooting Checklist](integration/troubleshooting-checklist.en.md) (symptom-keyed runbook for the migration process) |
-| [Shadow Monitoring SRE SOP](./shadow-monitoring-sop.en.md) |
+| [Shadow Comparison and Cutover](./shadow-monitoring-sop.en.md) |
 | **Tool & Engine Reference** |
 | [`migration-toolkit-installation.md`](migration-toolkit-installation.en.md) (three delivery paths + cosign keyless verification) |
 | [`cli-reference.md`](./cli-reference.md) (all `da-tools` commands + flag matrix) |

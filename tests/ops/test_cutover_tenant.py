@@ -13,7 +13,7 @@ import pytest
 import cutover_tenant as ct
 from _kubectl_fake import install as install_kubectl  # (#3539)
 
-# #4227: step 3 writes conf.d through the real da-guard (`_lib_confedit`).
+# #4227: step 2 writes conf.d through the real da-guard (`_lib_confedit`).
 pytestmark = pytest.mark.usefixtures("da_guard_env")
 
 
@@ -194,7 +194,7 @@ def _kubectl(monkeypatch, answer):
     real = subprocess.run
 
     def fake(cmd, *args, **kw):
-        if cmd[0] != "kubectl":   # #4227: da-guard (step 3's conf.d write) runs for real
+        if cmd[0] != "kubectl":   # #4227: da-guard (step 2's conf.d write) runs for real
             return real(cmd, *args, **kw)
         calls.append(cmd)
         return subprocess.CompletedProcess(cmd, *answer(cmd, **kw))
@@ -295,30 +295,22 @@ class TestRunKubectl:
          "host or port?", 2),
         ('Error from server (BadRequest): admission webhook "x" denied the request: no', 1),
     ], ids=["unreachable-2", "webhook-1"])
-    def test_a_later_step_the_cluster_did_not_answer_is_exit_2(
+    def test_a_step_the_cluster_did_not_answer_is_exit_2(
             self, monkeypatch, tmp_path, capsys, stderr, rc):
-        """#4621：第二步才連不上——exit 2，報告仍列出已完成的第一步；叢集回答的
+        """#4621：停止 Job 時連不上——exit 2；叢集回答的
         拒絕維持 exit 1。"""
-        import _lib_exitcodes
-        seen = []
-
-        def kubectl(cmd, **kw):
-            seen.append(cmd[1:3])
-            return (0, "job deleted\n", "") if len(seen) == 1 else (1, "", stderr)
-        _kubectl(monkeypatch, kubectl)
+        _kubectl(monkeypatch, lambda cmd, **kw: (1, "", stderr))
         readiness = tmp_path / "ready.json"
         readiness.write_text(json.dumps(_readiness()), encoding="utf-8")
         confd = _confd(tmp_path)
         monkeypatch.setattr(sys, "argv", [
             "cutover_tenant.py", "--readiness-json", str(readiness), "--tenant", "t1",
-            "--config-dir", str(confd), "--prometheus", "http://127.0.0.1:9", "--json-output"])
-        got = _lib_exitcodes.emit_result(ct.main())
+            "--config-dir", str(confd), "--prometheus", "http://127.0.0.1:9"])
+        with pytest.raises(SystemExit) as exc:
+            ct.main()
         out, err = capsys.readouterr()
-        assert got == rc, err
-        doc = json.loads(out)
-        assert doc["caller_error"] is (rc == 2)
-        assert doc["steps_completed"] == ["Stop Shadow Monitor Job"]
-        assert doc["failed_step"] == "Remove old Recording Rules"
+        assert exc.value.code == rc, err
+        assert out == "" and "Cutover failed at step: Stop Shadow Monitor Job" in err
         assert "rollback" in err
 
     @pytest.mark.parametrize("raised, why", [
@@ -357,42 +349,53 @@ class TestRunKubectl:
 
 
 class TestPartWayCutover:
-    """#3539: 第一步成功、之後 kubectl 起不來 —— 不可報成功，結束碼 2，
-    報告指出完成了哪些步驟、停在哪一步。"""
+    """#3539: kubectl 起不來不可報成功：結束碼 2，conf.d 不動；之後的步驟
+    失敗時，報告指出完成了哪些步驟、停在哪一步。"""
+
+    @staticmethod
+    def _run(monkeypatch, tmp_path, confd, *extra):
+        import _lib_exitcodes
+        readiness = tmp_path / "ready.json"
+        readiness.write_text(json.dumps(_readiness()), encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", [
+            "cutover_tenant.py", "--readiness-json", str(readiness), "--tenant", "t1",
+            "--config-dir", str(confd), "--prometheus", "http://127.0.0.1:9", *extra])
+        return _lib_exitcodes.emit_result(ct.main())
 
     @pytest.mark.parametrize("raised", [
         PermissionError(errno.EACCES, "Permission denied", "kubectl"),
         OSError(errno.ENOEXEC, "Exec format error", "kubectl"),
         subprocess.TimeoutExpired(cmd="kubectl", timeout=30),
     ], ids=["eacces", "enoexec", "timeout"])
-    def test_a_later_step_that_cannot_start_is_exit_2_and_names_what_ran(
+    def test_kubectl_that_cannot_start_is_exit_2_and_leaves_confd(
             self, monkeypatch, tmp_path, capsys, raised):
-        import _lib_exitcodes
-        seen = []
-
         def kubectl(cmd, **kw):
-            seen.append(cmd[1:3])
-            if len(seen) > 1:
-                raise raised
-            return (0, "job deleted\n", "")
+            raise raised
         _kubectl(monkeypatch, kubectl)
-        readiness = tmp_path / "ready.json"
-        readiness.write_text(json.dumps(_readiness()), encoding="utf-8")
         confd = _confd(tmp_path)
         before = _snapshot(confd)
-        monkeypatch.setattr(sys, "argv", [
-            "cutover_tenant.py", "--readiness-json", str(readiness), "--tenant", "t1",
-            "--config-dir", str(confd), "--prometheus", "http://127.0.0.1:9", "--json-output"])
-        rc = _lib_exitcodes.emit_result(ct.main())
+        with pytest.raises(SystemExit) as exc:
+            self._run(monkeypatch, tmp_path, confd)
+        err = capsys.readouterr().err
+        assert exc.value.code == 2
+        assert "Cutover failed at step: Stop Shadow Monitor Job" in err
+        assert "Cutover steps completed" not in err
+        assert _snapshot(confd) == before
+
+    def test_a_later_failure_names_what_ran_and_has_printed_what_is_left(
+            self, monkeypatch, tmp_path, capsys):
+        """Prometheus 連不上時 conf.d 已經寫了，操作者仍要拿到路由指令。"""
+        _kubectl(monkeypatch, lambda cmd, **kw: (0, "job deleted\n", ""))
+        rc = self._run(monkeypatch, tmp_path, _confd(tmp_path), "--json-output")
         out, err = capsys.readouterr()
         assert rc == 2
-        assert seen == [["delete", "job"], ["delete", "configmap"]]   # stopped there
         doc = json.loads(out)
         assert doc["success"] is False and doc["caller_error"] is True
-        assert doc["steps_completed"] == ["Stop Shadow Monitor Job"]
-        assert doc["failed_step"] == "Remove old Recording Rules"
-        assert "Cutover completed successfully" not in err
-        assert _snapshot(confd) == before   # step 3 never ran: conf.d untouched
+        assert doc["steps_completed"] == [
+            "Stop Shadow Monitor Job", "Set _routing_migrated: active in conf.d",
+            ct.REMAINING_STEP]
+        assert doc["failed_step"] == "Verify tenant health"
+        assert "da-tools generate-routes" in err
 
 
 # ---------------------------------------------------------------------------
@@ -411,11 +414,12 @@ class TestStepFunctions:
         args = mock_kube.call_args[0][0]
         assert "shadow-monitor" in args
 
-    @mock.patch("cutover_tenant._run_kubectl", return_value=(True, "deleted"))
-    def test_remove_old_rules(self, mock_kube):
-        """移除舊規則的步驟。"""
-        ok, msg = ct.remove_old_rules(configmap="my-cm")
+    def test_stop_shadow_job_says_when_there_is_none(self, monkeypatch):
+        """#5234：`--ignore-not-found` 什麼都不印 —— 照實說沒有東西可停。"""
+        _kubectl(monkeypatch, lambda cmd, **kw: (0, "", ""))
+        ok, msg = ct.stop_shadow_job(namespace="mon2")
         assert ok
+        assert msg == "no Job named shadow-monitor in namespace mon2: nothing to stop"
 
     def test_verify_health_dry_run(self):
         """驗證健康狀態的 dry-run 模式。"""
@@ -467,18 +471,17 @@ class TestApplyCutover:
     @mock.patch("cutover_tenant._run_kubectl", return_value=(True, "ok"))
     @mock.patch("cutover_tenant.verify_health", return_value=(True, "healthy"))
     def test_all_steps_succeed(self, _vh, kube, tmp_path):
-        """所有步驟成功；kubectl 只跑第 1、2 步（#4227：第 3、4 步不再用 kubectl）。"""
+        """所有步驟成功；kubectl 只跑第 1 步，不刪任何舊規則（#5234）。"""
         confd = _confd(tmp_path, "db-a")
         report = ct.apply_cutover(_readiness(tenant="db-a"), "db-a", "http://prom:9090",
                                   config_dir=str(confd))
         assert report["success"]
         assert report["steps_completed"] == [
-            "Stop Shadow Monitor Job", "Remove old Recording Rules",
-            "Set _routing_migrated: active in conf.d", ct.ROUTES_STEP,
+            "Stop Shadow Monitor Job",
+            "Set _routing_migrated: active in conf.d", ct.REMAINING_STEP,
             "Verify tenant health"]
         assert report["failed_step"] is None
-        assert [c.args[0][:2] for c in kube.call_args_list] == [
-            ["delete", "job"], ["delete", "configmap"]]
+        assert [c.args[0][:2] for c in kube.call_args_list] == [["delete", "job"]]
         assert _served_state(confd, "team/db-a.yaml", "db-a") == "active"
 
     def test_not_ready_without_force(self, tmp_path):
@@ -502,16 +505,16 @@ class TestApplyCutover:
         assert report["success"]
 
     @mock.patch("cutover_tenant._run_kubectl",
-                side_effect=[(True, "ok"), (False, "permission denied")])
-    def test_fails_at_second_step(self, _kube, tmp_path):
-        """在第二步失敗：第 3 步沒跑，conf.d 不動。"""
+                return_value=(False, "permission denied"))
+    def test_fails_at_first_step(self, _kube, tmp_path):
+        """在第一步失敗：第 2 步沒跑，conf.d 不動。"""
         confd = _confd(tmp_path, "db-a")
         before = _snapshot(confd)
         report = ct.apply_cutover(_readiness(tenant="db-a"), "db-a", "http://prom:9090",
                                   config_dir=str(confd))
         assert not report["success"]
-        assert len(report["steps_completed"]) == 1
-        assert report["failed_step"] == "Remove old Recording Rules"
+        assert report["steps_completed"] == []
+        assert report["failed_step"] == "Stop Shadow Monitor Job"
         assert _snapshot(confd) == before
 
     def test_readiness_without_its_fields(self, tmp_path):
@@ -525,7 +528,7 @@ class TestApplyCutover:
 
 
 # ---------------------------------------------------------------------------
-# TestRoutingMigratedInConfd — step 3 (#4227)
+# TestRoutingMigratedInConfd — step 2 (#4227)
 # ---------------------------------------------------------------------------
 
 def _cli(tmp_path, monkeypatch, confd, tenant="t1", *extra):
@@ -564,7 +567,7 @@ class TestRoutingMigratedInConfd:
         assert "mysql_connections: \"70\"" in (confd / "team" / "t1.yaml").read_text()
         assert "# the tenant's own" in (confd / "team" / "t1.yaml").read_text()
         assert f"{confd}/team/t1.yaml: tenants.t1._routing_migrated: active written" in err
-        assert [c[1:3] for c in calls] == [["delete", "job"], ["delete", "configmap"]]
+        assert [c[1:3] for c in calls] == [["delete", "job"]]
 
     def test_the_generator_reads_the_tenant_as_active(self, tmp_path, monkeypatch, capsys):
         """The merge the route generator makes (platform file first, the
@@ -628,7 +631,7 @@ class TestRoutingMigratedInConfd:
     @staticmethod
     def _change_the_tree_in_step_1(monkeypatch, confd, path="team/t1.yaml", text=None):
         """kubectl's first call (step 1) changes *path* under *confd*: the
-        tree is no longer the one judged when step 3 writes."""
+        tree is no longer the one judged when step 2 writes."""
         def run(cmd, **kw):
             if cmd[1:3] == ["delete", "job"]:
                 f = confd / path
@@ -658,13 +661,13 @@ class TestRoutingMigratedInConfd:
         assert "changed after it was judged" in err and "nothing was written" in err
         doc = json.loads(out)
         assert doc["caller_error"] is True
-        assert doc["steps_completed"] == ["Stop Shadow Monitor Job", "Remove old Recording Rules"]
+        assert doc["steps_completed"] == ["Stop Shadow Monitor Job"]
         assert "_routing_migrated" not in (confd / "team" / "t1.yaml").read_text()
 
     def test_already_active_then_changed_is_not_reported_as_active(
             self, tmp_path, monkeypatch, capsys):
         """Judged `active` (no write planned), then set back to shadow while
-        steps 1–2 ran: not a success "already active" — the judgement is
+        step 1 ran: not a success "already active" — the judgement is
         confirmed against the tree before it is trusted."""
         confd = _confd(tmp_path, files={
             "t1.yaml": "tenants:\n  t1:\n    _routing_migrated: active\n"})
@@ -721,7 +724,7 @@ class TestRoutingMigratedInConfd:
         assert "team/t1.yaml: da-guard write:" in err and "edit_not_applicable" in err
         doc = json.loads(out)
         assert doc["caller_error"] is True
-        assert doc["steps_completed"] == ["Stop Shadow Monitor Job", "Remove old Recording Rules"]
+        assert doc["steps_completed"] == ["Stop Shadow Monitor Job"]
 
     def test_dry_run_writes_nothing_and_names_the_file(self, tmp_path, monkeypatch, capsys):
         confd = _confd(tmp_path)
@@ -744,7 +747,7 @@ class TestRoutingMigratedInConfd:
         assert "would write" in capsys.readouterr().err
         assert _snapshot(confd) == before
 
-    def test_step_4_prints_the_generate_routes_commands(self, tmp_path, monkeypatch, capsys):
+    def test_the_remaining_steps_put_the_old_rules_last(self, tmp_path, monkeypatch, capsys):
         confd = _confd(tmp_path)
         rc, _ = _cli(tmp_path, monkeypatch, confd, "t1", "--namespace", "mon2")
         err = capsys.readouterr().err
@@ -752,10 +755,13 @@ class TestRoutingMigratedInConfd:
         assert (f"da-tools generate-routes --config-dir {confd} --apply --namespace mon2"
                 in err)
         assert "--output-configmap" in err and "migrated-alerts-shadow" in err
+        # #5234: routes, then the check, and only then the old rules
+        assert (err.index("a. Re-generate") < err.index("b. Check that")
+                < err.index("c. Only then remove the old rules of tenant t1"))
         # the end of the run says the routes are not switched yet
         assert "still go to migrated-alerts-shadow until the routes are re-generated" in err
 
-    def test_step_4_quotes_a_path_for_the_shell(self, tmp_path, monkeypatch, capsys):
+    def test_the_remaining_steps_quote_a_path_for_the_shell(self, tmp_path, monkeypatch, capsys):
         import shlex
         base = tmp_path / "with space $HOME"
         base.mkdir()

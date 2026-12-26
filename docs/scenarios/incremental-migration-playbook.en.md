@@ -10,7 +10,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./incremental-migration-playbook.md)
 
-> **v2.9.0** | Related docs: [`migration-guide.md`](../migration-guide.md), [`shadow-monitoring-cutover.md`](shadow-monitoring-cutover.md), [`architecture-and-design.md` §2](../architecture-and-design.md)
+> **v2.9.0** | Related docs: [`migration-guide.md`](../migration-guide.md), [Shadow Comparison and Cutover](../shadow-monitoring-sop.en.md), [`architecture-and-design.md` §2](../architecture-and-design.md)
 
 ## Overview
 
@@ -390,7 +390,7 @@ curl -X POST http://localhost:9093/-/reload
 
 **Goal**: Remove the pilot domain's legacy alert rules and send the pilot tenant's alerts only to the new receiver, making Dynamic Alerting the primary alert source. System experiences no interruption.
 
-`da-tools cutover` does **not** apply to this flow: it is the cutover tool of the migrate / shadow flow, it requires the readiness JSON from `validate_migration`, and what it does (delete the `shadow-monitor` Job and the `prometheus-rules-old` ConfigMap, remove the `migration_status` label) targets objects this flow never creates. Use the manual steps below; for the migrate / shadow flow see [Shadow Monitoring Cutover](shadow-monitoring-cutover.en.md).
+`da-tools cutover` does **not** apply to this flow: it only cuts over rules brought over as they are with `da-tools migrate`, and it needs the `cutover-readiness.json` that `da-tools validate` writes. Use the manual steps below; for that other flow see [Shadow Comparison and Cutover](../shadow-monitoring-sop.en.md).
 
 ### Step 3.1: Dry-Run Cutover Rehearsal
 

@@ -27,7 +27,7 @@ lang: zh
 |---|---|---|
 | 租戶技術窗口 | [你在哪個階段](#你在哪個階段where-are-you)、[§3 產生設定](#3-產生租戶設定da-tools-scaffold)、[§9 維度標籤](#9-維度標籤--多-db-類型支援) | [§7 驗證](#7-遷移後驗證)、[§12 FAQ](#12-faq) |
 | Platform / DevOps | 核心流程 [§1–§7](#核心遷移流程照順序做)（照順序） | 參考帶、進階帶 |
-| 企業 / SRE（大型遷移） | [§2 反向分析](#2-反向分析既有監控da-tools-onboard)、[§13 企業級遷移](#13-企業級遷移--大型租戶1000-條規則) | [Shadow Monitoring SOP](shadow-monitoring-sop.md) |
+| 企業 / SRE（大型遷移） | [§2 反向分析](#2-反向分析既有監控da-tools-onboard)、[§13 企業級遷移](#13-企業級遷移--大型租戶1000-條規則) | [影子比對與切換](shadow-monitoring-sop.md) |
 | Domain Expert（DBA） | [§8 範例](#8-五種遷移場景範例)、[§9 維度](#9-維度標籤--多-db-類型支援)、[§11 擴展](#11-擴展不支援的-db-類型) | [§4 遷移規則](#4-遷移既有規則da-tools-migrate) |
 
 > **多人同看**：先共享「你在哪個階段」決策表定位，再各自走自己的帶。本文件分三帶——**核心流程（照順序做）/ 參考（按需查）/ 進階與營運**。
@@ -39,7 +39,7 @@ lang: zh
 | **全新租戶** — 首次接入 | 互動式產生 tenant config | `da-tools scaffold` | ~5 min |
 | **既有成熟監控體系** — 企業反向分析 | 自動生成遷移計畫 | `da-tools onboard` | ~10 min |
 | **已有傳統 alert rules** — 要遷移 | 原樣遷移成 migrated 規則（注入租戶隔離） | `da-tools migrate` | ~15 min |
-| **大型租戶 (1000+ 條)** — 企業級遷移 | 預覽 → Shadow → 切換 | `da-tools migrate --dry-run` → `da-tools migrate` | ~1-2 週 |
+| **大型租戶 (1000+ 條)** — 企業級遷移 | 預覽 → 影子比對 → 切換 | `da-tools migrate --dry-run` → `da-tools migrate` | ~1-2 週 |
 | **3-system 同時換**（換 storage backend Prom→VM **加上** 規則 **加上** AM routing） | 5-Phase invariants-driven model | 走 [Multi-System Migration Playbook](scenarios/multi-system-migration-playbook.md) | 13 週估算（真實常 ~27 週） |
 | **Cutover 後規則演化**（`custom_*` → golden、Rule Pack 升版） | Lifecycle pattern，不是一次性事件 | 走 [Staged Adoption Lifecycle](scenarios/staged-adoption-guide.md) | 持續 |
 | **不支援的 DB 類型** — 需擴展 | 手動建立 Recording + Alert Rules | 參見 [§11](#11-擴展不支援的-db-類型) | ~30 min |
@@ -53,13 +53,10 @@ flowchart TD
     Q0 -->|"沒有"| Q1{"有既有<br/>alert rules?"}
     S0 --> Q1
     Q1 -->|"沒有"| S1["da-tools scaffold<br/>互動式產生配置"]
-    Q1 -->|"有"| Q2{"規則數量?"}
-    Q2 -->|"< 100 條"| S2["da-tools migrate<br/>--dry-run 預覽"]
-    Q2 -->|"100+ 條"| S3["da-tools migrate<br/>--dry-run 預覽被拒的規則"]
-    S2 --> V["da-tools validate-config<br/>一站式驗證"]
-    S3 --> S4["Shadow Monitoring<br/>da-tools validate"]
-    S4 --> S5["漸進切換<br/>(數週並行觀察)"]
-    S1 --> V
+    Q1 -->|"有"| S3["da-tools migrate<br/>先 --dry-run 看被拒的規則"]
+    S3 --> S4["影子比對<br/>da-tools validate"]
+    S4 --> S5["切換<br/>da-tools cutover"]
+    S1 --> V["da-tools validate-config<br/>一站式驗證"]
     V --> Done["完成"]
     S5 --> Done
 
@@ -128,7 +125,7 @@ export DA_READ_BINARY="$PWD/.build/da-read" DA_GUARD_BINARY="$PWD/.build/da-guar
 
 ```bash
 python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run         # 預覽報告
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o output  # 正式遷移
+python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output  # 正式遷移
 ```
 
 - **原樣保留、注入租戶隔離**：expr 語意、`for`、labels、annotations、alertname 不變；每個 selector 以語法樹注入租戶 matcher（`tenant="db-a"`；kube-state-metrics 有 namespace 的物件與 cAdvisor／kubelet 的基礎設施指標是 `namespace="db-a", tenant=""`）。叢集層級的物件（`kube_node_*`）、每個抓取目標都有的序列（`up`）、Prometheus／Alertmanager 自己的序列沒有一種注入只選到一個租戶：那是平台層級的規則，逐條列出、結束碼 2、一個檔都不寫
@@ -385,27 +382,12 @@ kubectl logs -n monitoring -l app=threshold-exporter --tail=20
 
 ### 13. 企業級遷移 — 大型租戶（1000+ 條規則）
 
-擁有 1000+ 條規則的大型租戶採三階段策略：**Phase A 預覽** (~1 天) → **Phase B Shadow Monitoring** (~1-2 週) → **Phase C 切換與收斂** (~1 天)。
+規則多不多，流程都一樣：預覽、影子比對、切換。規則多時差在先做兩件事：
 
-```bash
-# 新引擎從 repo 根目錄執行，先照 §4 建 da-read／da-guard／da-crdecode 並設好環境變數
-# Phase A: 預覽（被拒的規則逐條列出、平台規則讀同一指標的列成對照）
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 --dry-run
+- **先評估**：`da-tools alert-quality --prometheus <URL> --period 30d` 找出長期亂響或從沒響過的告警，不值得搬的先清掉。
+- **先預覽**：`da-tools migrate … --dry-run` 逐條列出被拒的規則，以及平台規則讀同一個指標的告警，先處理完再產出。
 
-# Phase B: 產出 migrated 規則交給 edge／單一 Prometheus 載入，告警先走 shadow receiver
-python3 scripts/tools/ops/migrate_rule.py legacy-rules.yml --tenant db-a --owner team-db --expiry 2027-03-31 -o migration_output/
-# 影子比對讀 .migration/mapping/db-a.yaml；validate 對它的支援在後續的 #4227
-
-# Phase C: 收斂後切換
-# cutover 把 `_routing_migrated: active` 寫進 conf.d 的租戶檔；之後照它印出的指令重新
-#    generate-routes 並套用 Alertmanager 設定，migrated 告警才會通知租戶的值班
-da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir /data/conf.d --dry-run
-da-tools cutover --readiness-json /data/cutover-readiness.json --tenant db-a --config-dir /data/conf.d
-da-tools generate-routes --config-dir /data/conf.d --apply
-da-tools batch-diagnose && da-tools blind-spot --config-dir /data/conf.d
-```
-
-完整 SOP（shadow route 攔截、`_routing_migrated` 切換、K8s Job 範例、`shadow-verify all` 替代步驟、收斂判斷、`backtest` / `config-diff` / `patch-config` 等遷移自動化工具）：[Shadow Monitoring SRE SOP](shadow-monitoring-sop.md) · [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)。CLI 詳解：[`cli-reference.md`](cli-reference.md) 對應命令 anchor。
+之後照[影子比對與切換](shadow-monitoring-sop.md)做。不想原樣搬、要逐步改用平台閾值的，看[漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)。
 
 ### 14. Rule Pack 動態開關
 
@@ -447,7 +429,7 @@ da-tools deprecate mysql_slave_lag mysql_innodb_buffer_pool --execute  # 批次
 | [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)（四階段零停機行動手冊） |
 | [Staged Adoption Lifecycle](scenarios/staged-adoption-guide.md)（cutover 後 `custom_*` → golden 漸進） |
 | [Migration Troubleshooting Checklist](integration/troubleshooting-checklist.md)（遷移過程 symptom-keyed runbook） |
-| [Shadow Monitoring SRE SOP](./shadow-monitoring-sop.md) |
+| [影子比對與切換](./shadow-monitoring-sop.md) |
 | **工具與引擎參考** |
 | [`migration-toolkit-installation.md`](migration-toolkit-installation.md)（三條交付路徑 + cosign keyless 驗章） |
 | [`cli-reference.md`](./cli-reference.md)（所有 `da-tools` 命令 + flag 矩陣） |

@@ -19,7 +19,6 @@ lang: zh
 |---|---|---|
 | 平台現在正常嗎？有多少租戶、誰在靜音或維護？ | Platform Overview | `dynamic-alerting-overview.json` |
 | 哪個租戶的閾值設得跟大家差很多？ | Fleet Threshold Distribution | `fleet-threshold-distribution.json` |
-| 遷移期間，對照兩個指標的數值 | Shadow Monitoring Progress | `shadow-monitoring-dashboard.json` |
 | 撤銷的聯邦 token 真的還是撤銷的嗎？ | Federation Revocation Reconciler（[ADR-406](adr/406-detecting-a-silently-undone-federation-token-revocation.md)） | `federation-revocation-dashboard.json` |
 | 租戶拉指標的流量與拒絕情形？ | Federation Audit（[ADR-404](adr/404-tenants-pull-their-own-metrics-back.md)） | `federation-audit-dashboard.json` |
 | 租戶查日誌的流量、延遲與拒絕情形？ | Tenant Log Query（[ADR-405](adr/405-tenants-query-their-own-logs-on-the-platform.md)） | `tenant-log-query-dashboard.json` |
@@ -42,7 +41,7 @@ da-tools grafana-import --dashboard-dir ./dashboards --namespace monitoring
 
 ⚠️ `k8s/03-monitoring/` 部署的 Grafana 沒有 sidecar，請從畫面匯入。
 
-升級平台後用新版 JSON 再匯入一次。遷移結束後，Shadow Monitoring Progress 可以刪掉。
+升級平台後用新版 JSON 再匯入一次。
 
 ## 容易看錯的地方
 
@@ -65,10 +64,6 @@ count(max without(instance, pod) (user_threshold))
 | 租戶把閾值關掉（`"disable"`） | 完全不會出現在這份 dashboard | 拿 `count by(tenant) (user_threshold)` 對照租戶清單 |
 
 「偏高」不一定是比較寬鬆：規則寫 `metric > 閾值` 時是，寫 `<` 時相反。
-
-### Shadow Monitoring Progress：租戶與數量的面板可能是空的
-
-這些面板找的是帶 `migration_status="shadow"` 的序列，而 `da-tools migrate` 不會寫這個 label。**顯示 0 不代表遷移完成**；能不能切換要看 `da-tools validate` 的結果，見 [Shadow Monitoring SOP](shadow-monitoring-sop.md)。
 
 ### Federation Revocation Reconciler：全綠不代表告警是誤報
 

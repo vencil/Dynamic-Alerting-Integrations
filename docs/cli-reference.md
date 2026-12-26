@@ -1609,9 +1609,9 @@ da-tools backtest --config-dir ./conf.d-new --baseline ./conf.d-old --lookback 7
 
 #### cutover
 
-Shadow Monitoring 一鍵切換（migrate／shadow 流程的最後一步）：依序停止 shadow monitor Job、刪除舊 Recording Rules、在 conf.d 的租戶檔寫入 `_routing_migrated: active`、印出重新產生路由的指令，最後確認租戶的閾值指標存在。
+切換一個租戶用 `da-tools migrate` 搬過來的規則：停止比對 Job、在 conf.d 的租戶檔寫入 `_routing_migrated: active`、依序印出剩下要由人做的事，最後確認租戶的閾值指標存在。
 
-**用途**：遷移最後一步，自動化完整切換流程。只適用 migrate／shadow 流程；它要刪的物件（`shadow-monitor` Job、`prometheus-rules-old` ConfigMap）要由那條流程產生。migrated 告警的切換是 conf.d 的 `_routing_migrated: active` 加上重新產生的路由（見 [generate-routes](#generate-routes)，[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)）：先前第 3、4 步移除 ConfigMap 上的 `migration_status` label，現在的 migrate 已不寫這個 label，那兩步什麼都沒切換。⚠️ v2.9.0 映像仍是舊行為：沒有 `--config-dir`，第 3、4 步是 `kubectl label … migration_status-` <!-- image-caveat: v2.9.0 -->
+**用途**：影子比對一致之後的切換，完整流程見[影子比對與切換](shadow-monitoring-sop.md)。⚠️ v2.9.0 映像仍是舊行為：沒有 `--config-dir`，會刪除 `prometheus-rules-old` ConfigMap（裡面其他租戶的舊規則也會一起消失），而且不會切換路由 <!-- image-caveat: v2.9.0 -->
 
 conf.d 上有 da-guard 驗證會點名的路徑時，本工具在任何步驟之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)）。
 
@@ -1627,30 +1627,32 @@ da-tools cutover --readiness-json <FILE> --tenant <name> --config-dir <DIR> [opt
 |------|------|
 | `--readiness-json <FILE>` | `validate_migration --auto-detect-convergence` 產出的 `cutover-readiness.json` |
 | `--tenant <NAME>` | 要切換的 Tenant ID（寫 conf.d 與切換後的健康檢查） |
-| `--config-dir <DIR>` | conf.d 根目錄（經 da-guard 讀寫）：第 3 步把 `_routing_migrated: active` 寫進這個租戶自己的檔。要給 `generate-routes` 讀的那個根目錄，不是它底下的子目錄。不存在、不是目錄、da-guard 列不出、或裡面沒有任何設定檔時，任何步驟之前以結束碼 2 點名這個旗標 |
+| `--config-dir <DIR>` | conf.d 根目錄（經 da-guard 讀寫）：第 2 步把 `_routing_migrated: active` 寫進這個租戶自己的檔。要給 `generate-routes` 讀的那個根目錄，不是它底下的子目錄。不存在、不是目錄、da-guard 列不出、或裡面沒有任何設定檔時，任何步驟之前以結束碼 2 點名這個旗標 |
 
 **選項**
 
 | 選項 | 說明 | 預設值 |
 |------|------|--------|
-| `--dry-run` | 印出會執行的 `kubectl` 命令與第 3 步會寫的檔，不做任何變更、不寫檔 | false |
+| `--dry-run` | 印出會執行的 `kubectl` 命令與第 2 步會寫的檔，不做任何變更、不寫檔 | false |
 | `--force` | readiness JSON 的 `ready` 為 false 也照樣切換；`--readiness-json` 仍然必填 | false |
-| `--namespace <NS>` | K8s namespace；第 4 步印出的 `generate-routes` 指令也帶這個值 | `monitoring` |
+| `--namespace <NS>` | K8s namespace；第 3 步印出的 `generate-routes` 指令也帶這個值 | `monitoring` |
 | `--json-output` | 另在 stdout 印一份 JSON 報告 | false |
 | `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
 
 **自動化步驟**
 
-0. 讀 readiness JSON：缺欄位、租戶不是 `--tenant`、或讀不到即中止；`ready` 為 false 時中止（除非 `--force`）。接著找第 3 步要寫的檔，並以 `da-guard write --dry-run` 先判一次那筆寫入：找不到、不只一個、或被拒都在任何步驟之前以結束碼 2 中止（見下方）
-1. `kubectl delete job shadow-monitor`
-2. `kubectl delete configmap prometheus-rules-old`
-3. 在宣告該租戶的租戶檔寫入 `tenants.<tenant>._routing_migrated: active`（經 `da-guard write`，[ADR-203](adr/203-conf-d-is-parsed-once.md) §2：只有 Go 寫 conf.d；檔裡其他內容與註解不動）。已經是 `active` 時不寫，照樣成功——但先確認樹還是判定時那一棵（第 1、2 步跑的期間檔可能被改）。樹在判定之後被改了：什麼都不寫，本步以結束碼 2 失敗，已跑完的步驟照樣列在報告（`--json-output` 的 `steps_completed`）
-4. 不碰叢集：在 stderr 印出要重跑的 `da-tools generate-routes --config-dir <DIR> --apply --namespace <NS>`（GitOps 改用 `--output-configmap … -o <file>` 再提交）。重新產生路由之前，該租戶的 migrated 告警仍送往 `migrated-alerts-shadow`；這一步永遠成功。指令裡的路徑與 namespace 經 shell 引號處理，可直接貼上。全部成功時結尾仍提醒路由還沒切換
-5. 查詢 `count(user_threshold{tenant="<tenant>"})`，確認租戶的閾值指標存在
+0. 讀 readiness JSON：缺欄位、租戶不是 `--tenant`、或讀不到即中止；`ready` 為 false 時中止（除非 `--force`）。接著找第 2 步要寫的檔，並以 `da-guard write --dry-run` 先判一次那筆寫入：找不到、不只一個、或被拒都在任何步驟之前以結束碼 2 中止（見下方）
+1. `kubectl delete job shadow-monitor`；沒有這個 Job 時印出「沒有東西要停」並繼續
+2. 在宣告該租戶的租戶檔寫入 `tenants.<tenant>._routing_migrated: active`（經 `da-guard write`，[ADR-203](adr/203-conf-d-is-parsed-once.md) §2：只有 Go 寫 conf.d；檔裡其他內容與註解不動）。已經是 `active` 時不寫，照樣成功——但先確認樹還是判定時那一棵（第 1 步跑的期間檔可能被改）。樹在判定之後被改了：什麼都不寫，本步以結束碼 2 失敗，已跑完的步驟照樣列在報告（`--json-output` 的 `steps_completed`）
+3. 不碰叢集：在 stderr 依序印出剩下要由人做的三件事，這一步永遠成功。指令裡的路徑與 namespace 經 shell 引號處理，可直接貼上
+   - a. 重跑 `da-tools generate-routes --config-dir <DIR> --apply --namespace <NS>`（GitOps 改用 `--output-configmap … -o <file>` 再提交）。在這之前，該租戶的 migrated 告警仍送往 `migrated-alerts-shadow`
+   - b. 確認有一則 migrated 告警送到租戶的 receiver
+   - c. 之後才移除這個租戶的舊規則。先移除的話，到 a 生效前沒有人會收到通知
+4. 查詢 `count(user_threshold{tenant="<tenant>"})`，確認租戶的閾值指標存在
 
 **寫哪個檔**：產生器先合併根目錄平台檔（`_` 開頭）的 `tenants:`、再以租戶自己的檔逐鍵覆蓋，所以寫租戶自己的檔一定生效；平台檔不被修改。下列情況是結束碼 2、點名原因、什麼都不寫也不跑任何 `kubectl`：沒有任何租戶檔宣告這個租戶（只在平台檔的 `tenants:` 出現也算——平台檔不能宣告租戶）；兩個以上的檔宣告它（exporter 拒收這種樹）；有 parse-tree 讀不了、可能宣告它的路徑；`da-guard write` 拒絕這筆寫入（例如 `tenants.<tenant>` 不是 mapping）。前三種的失敗步驟是 `locate_tenant_file`，最後一種是 `judge_confd_write`，訊息以 `--config-dir <DIR>: <檔>` 起頭。
 
-工具沒有回退選項；任一步失敗時會指向 `shadow-monitoring-sop.md` §7.2 的手動回退步驟。
+工具不會移除舊規則，也沒有回退選項。完整順序與回退見[影子比對與切換](shadow-monitoring-sop.md#4-切換)。
 
 **範例**
 
@@ -1658,7 +1660,7 @@ da-tools cutover --readiness-json <FILE> --tenant <name> --config-dir <DIR> [opt
 da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --dry-run
 da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d
 da-tools cutover --readiness-json cutover-readiness.json --tenant db-a --config-dir conf.d --force
-# 第 4 步印出的指令：重新產生路由，db-a 的 migrated 告警才離開 migrated-alerts-shadow
+# 第 3 步印出的指令：重新產生路由，db-a 的 migrated 告警才離開 migrated-alerts-shadow
 da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
 ```
 
@@ -1667,8 +1669,8 @@ da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
 | 代碼 | 說明 |
 |------|------|
 | `0` | 切換成功 |
-| `1` | readiness 顯示未就緒（沒帶 `--force`），或某個切換步驟失敗：叢集回答了、但拒絕這一步（`kubectl` 印出 `Error from server …`：admission webhook 或 ValidatingAdmissionPolicy 的拒絕——即使是 403（以 `reason: Unauthorized` 拒絕的 VAP 除外：`kubectl` 把它印成 `You must be logged in`，與憑證被拒分不出來，是 `2`）——與 5xx，含負載平衡器回的 5xx 頁面；某個 API 群組的 discovery 失敗，`kubectl` 印 `the server doesn't have a resource type …`，也算叢集的回答；`Reason:` 是 `kubectl` 的整段 stderr，多行的 violation 都在，credential plugin 轉印的行也照留），或第 5 步沒找到這個租戶的閾值指標 |
-| `2` | 呼叫端錯誤：缺必填參數、readiness JSON 不存在、讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件——任何步驟執行之前就以一行點名 `--readiness-json` 與路徑，`--json-output` 時 stdout 為空，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）或缺欄位；`--config-dir` 不能用，或第 3 步要寫的檔選不出、寫入被拒（見上方「寫哪個檔」，任何步驟之前；第 3 步真正寫入時才被拒也是 2，已完成的步驟照列）；沒有可用的 da-guard；Prometheus 連不到或回應格式不對、`kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在；先前是 traceback）或 30 秒內沒結束——失敗訊息點名是哪個 `kubectl` 指令，已完成的步驟照列（`steps_completed`），逾時或被 signal 中止的那一步可能已送達叢集（`kubectl` 被 signal 中止先前是結束碼 `1`，現在是 `2`）（[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）；`kubectl` 失敗、但沒印出叢集的回答（`Error from server …`）——連不上叢集（含 DNS、TLS、逾時；連線在請求送出後才斷時，這一步可能已套用）、憑證不被接受或 credential plugin 失敗、沒裝，kubeconfig 不能用（context 不存在、檔案解析不了、憑證／URL／token 檔壞了、仍用已移除的 `auth-provider`）——或叢集回答的是 RBAC 拒絕這個身分（authorizer 的 `… is forbidden: User "…" cannot …`），先前是 `1`，`Reason:` 前面加上是哪一類，第一步就如此時 `--json-output` 的 stdout 為空（[#4621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4621)）。回應格式不對先前依形狀而異：`status` 不是 `success` 被當成「沒有閾值指標」、rc 1；計數是 `NaN` 或缺 `resultType` 被當成通過、rc 0；`data: null` crash（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） |
+| `1` | readiness 顯示未就緒（沒帶 `--force`），或某個切換步驟失敗：叢集回答了、但拒絕這一步（`kubectl` 印出 `Error from server …`：admission webhook 或 ValidatingAdmissionPolicy 的拒絕——即使是 403（以 `reason: Unauthorized` 拒絕的 VAP 除外：`kubectl` 把它印成 `You must be logged in`，與憑證被拒分不出來，是 `2`）——與 5xx，含負載平衡器回的 5xx 頁面；某個 API 群組的 discovery 失敗，`kubectl` 印 `the server doesn't have a resource type …`，也算叢集的回答；`Reason:` 是 `kubectl` 的整段 stderr，多行的 violation 都在，credential plugin 轉印的行也照留），或第 4 步沒找到這個租戶的閾值指標 |
+| `2` | 呼叫端錯誤：缺必填參數、readiness JSON 不存在、讀不了（不是 UTF-8、不是合法 JSON、頂層不是物件——任何步驟執行之前就以一行點名 `--readiness-json` 與路徑，`--json-output` 時 stdout 為空，[#3445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3445)）或缺欄位；`--config-dir` 不能用，或第 2 步要寫的檔選不出、寫入被拒（見上方「寫哪個檔」，任何步驟之前；第 2 步真正寫入時才被拒也是 2，已完成的步驟照列）；沒有可用的 da-guard；Prometheus 連不到或回應格式不對、`kubectl` 不在 PATH、在 PATH 上但起不來（沒有執行權限、`Exec format error`、`#!` 直譯器不存在；先前是 traceback）或 30 秒內沒結束——失敗訊息點名是哪個 `kubectl` 指令，已完成的步驟照列（`steps_completed`），逾時或被 signal 中止的那一步可能已送達叢集（`kubectl` 被 signal 中止先前是結束碼 `1`，現在是 `2`）（[#3539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3539)）；`kubectl` 失敗、但沒印出叢集的回答（`Error from server …`）——連不上叢集（含 DNS、TLS、逾時；連線在請求送出後才斷時，這一步可能已套用）、憑證不被接受或 credential plugin 失敗、沒裝，kubeconfig 不能用（context 不存在、檔案解析不了、憑證／URL／token 檔壞了、仍用已移除的 `auth-provider`）——或叢集回答的是 RBAC 拒絕這個身分（authorizer 的 `… is forbidden: User "…" cannot …`），先前是 `1`，`Reason:` 前面加上是哪一類，第一步就如此時 `--json-output` 的 stdout 為空（[#4621](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4621)）。回應格式不對先前依形狀而異：`status` 不是 `success` 被當成「沒有閾值指標」、rc 1；計數是 `NaN` 或缺 `resultType` 被當成通過、rc 0；`data: null` crash（[#3133](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3133)） |
 
 ---
 
@@ -2164,7 +2166,7 @@ python3 scripts/tools/ops/patch_config.py --config-dir <conf.d> [--diff] [--json
 
 **讀取**：純量取原文、不做型別轉換（`010` 就是 `010`）。
 
-**拒絕（結束碼 `2`、什麼都不寫）**：兩個檔宣告同一租戶（`reason: tenant_declared_twice`）；有檔讀不了、可能也宣告該租戶（`reason: tree_unreadable`，訊息點名那些檔）；`--config-dir` 裡沒有任何設定檔（空目錄；先建 `_defaults.yaml` 或以 `da-tools scaffold` 建第一個租戶）；`--config-dir` 有讀不了的檔或不是 conf.d（da-guard 的判定）；租戶的檔 `tenants:` 或租戶區塊不是 mapping；`da-guard write` 拒絕的改寫（`reason: write_refused`，見下一段）。寫到一半停下（`reason: partial_write`）也是結束碼 `2`，但不屬此列：檔案可能已改，先看 `git diff`。exporter 讀不進去、驗證會點名的值照樣改得了：把那個值改成合法的就修好了它，但改完仍讀不進去、或讓整棵樹變壞（例如寫入已退役的 key）的改寫會被拒絕。改寫只動被改的那一個值：該檔其他的節點、註解、flow（`{k: v}`）與每個純量的寫法（`010`、`12:30`、`!!float 1`、`~`）都照原樣，只重排版面（縮排 2 格、行尾註解前一個空格、空行可能消失）。寫入的值：標準十進位（`50`、`-1`、`0.5`）寫成數字，其他一律寫成雙引號字串（`"70:critical"`、`"010"`、`"disable"`）。
+**拒絕（結束碼 `2`、什麼都不寫）**：兩個檔宣告同一租戶（`reason: tenant_declared_twice`）；有檔讀不了、可能也宣告該租戶（`reason: tree_unreadable`，訊息點名那些檔）；`--config-dir` 裡沒有任何設定檔（空目錄；先建 `_defaults.yaml` 或以 `da-tools scaffold` 建第一個租戶）；`--config-dir` 有讀不了的檔或不是 conf.d（da-guard 的判定）；租戶的檔 `tenants:` 或租戶區塊不是 mapping；`da-guard write` 拒絕的改寫（`reason: write_refused`，見下一段）。寫到一半停下（`reason: partial_write`）也是結束碼 `2`，但不屬此列：檔案可能已改，先看 `git diff`。exporter 讀不進去、驗證會點名的值照樣改得了：把那個值改成合法的就修好了它，但改完仍讀不進去、或讓整棵樹變壞（例如寫入已退役的 key）的改寫會被拒絕。改寫只動被改的那一個值：該檔其他的節點、註解、flow（`{k: v}`）與每個純量的寫法（`010`、`12:30`、`!!float 1`、`~`）都照原樣，只重排版面（縮排 2 格、行尾註解前一個空格、空行可能消失）。寫入的值：閾值一律寫成雙引號字串（`"50"`、`"70:critical"`、`"disable"`），`validate-config` 才會通過；只有 `_` 開頭的保留鍵會把標準十進位（`50`、`0.5`）寫成數字。原本沒有引號的值用同一個數字再寫一次，會判為沒有變更，引號要自己補。
 
 **讀法與寫入（[ADR-203](adr/203-conf-d-is-parsed-once.md) §2）**：誰宣告租戶、租戶區塊裡有什麼、寫不寫，一律取自 `da-guard parse-tree`；改寫的文字也是 Go 的：對要改的檔以編輯（新建的 `<tenant>.yaml` 以新建）跑 `da-guard write`，整棵樹一起判。找不到可用的 da-guard（`$DA_GUARD_BINARY` → `$PATH`）結束碼 `2`。
 
@@ -3822,14 +3824,14 @@ spec:
 
 ### Q: 如何安全地執行 cutover？
 
-**A**：`cutover` 只適用 migrate／shadow 流程（見 [Shadow Monitoring 切換](scenarios/shadow-monitoring-cutover.md)）：
+**A**：`cutover` 只適用 migrate／shadow 流程（見[影子比對與切換](shadow-monitoring-sop.md)）：
 1. `validate_migration --watch --auto-detect-convergence` 持續比對，收斂時產出 `cutover-readiness.json`
 2. `da-tools shadow-verify convergence --readiness-json <檔>` 確認收斂
-3. `da-tools cutover --readiness-json <檔> --tenant <tenant> --dry-run` 預覽會執行的 `kubectl` 命令
-4. 拿掉 `--dry-run` 正式切換
+3. `da-tools cutover --readiness-json <檔> --tenant <tenant> --dry-run` 預覽會做的事
+4. 拿掉 `--dry-run` 執行，再依序做它印出的 a、b、c：套用路由、確認收到告警、移除舊規則
 5. `da-tools batch-diagnose` 看各租戶的健康狀態（`diagnose` 只查 MariaDB Pod，其他類型的租戶用 `check-alert` 確認）
 
-工具沒有回退選項；失敗時照 `shadow-monitoring-sop.md` §7.2 手動回退。
+工具沒有回退選項，回退見[影子比對與切換](shadow-monitoring-sop.md#5-回退)。
 
 ---
 

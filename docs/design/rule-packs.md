@@ -91,7 +91,7 @@ groups:
         expr: max by(tenant) (user_threshold{component="mysql", metric="connection_usage_percent", severity="critical"})
 ```
 
-**關鍵：** 使用 `max by(tenant)` 而非 `sum`，防止 HA 雙倍計算（詳見第 4.3 節）
+**關鍵：** 使用 `max by(tenant)` 而非 `sum`，防止 HA 雙倍計算（見[寫規則時閾值用 max](high-availability.md#寫規則時閾值用-max)）
 
 出貨的規則在這些 `by(tenant)` 裡另外保留叢集 label `da_cluster`（`by(tenant, da_cluster)`），同一個租戶跑在多個叢集時逐叢集計算；閾值這一層仍是 `by(tenant)`。上面的範例為了易讀省略了它，契約見 [ADR-401](../adr/401-multi-cluster-deployment.md)。
 
@@ -122,7 +122,7 @@ groups:
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：連線集區耗盡——需升級至 DBA"
 ```
 
-tier 不是告警 label：annotation 以固定的查詢樣板讀 `tenant_metadata_info`（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)，見 [高可用性設計 §4.3](high-availability.md)）。
+tier 不是告警 label：annotation 以固定的查詢樣板讀 `tenant_metadata_info`（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)，見[通知裡要顯示租戶資料](high-availability.md#通知裡要顯示租戶資料)）。
 
 #### v2.0.0 雙語 Annotation (Bilingual Annotations / i18n) for Alerts
 
