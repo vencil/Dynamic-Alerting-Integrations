@@ -116,17 +116,24 @@ spec:
             limits:
               cpu: 300m
               memory: 512Mi
+          # Grafana serves nothing until the pinned plugin is downloaded and
+          # unpacked. 13.4.1 took about 20s at 300m CPU and 55s at 100m, past
+          # what livenessProbe alone allows.
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             httpGet:
               path: /api/health
               port: 3000
-            initialDelaySeconds: 10
             periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /api/health
               port: 3000
-            initialDelaySeconds: 15
             periodSeconds: 10
       volumes:
         - name: provisioning-datasources

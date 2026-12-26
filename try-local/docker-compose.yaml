@@ -360,7 +360,8 @@ services:
     # DEFAULT stack (not profile-gated) so trial users actually see it — this is
     # "Act 2" after the MariaDB red light (see README). Pinned to the SAME image
     # tag as the k8s Deployment (k8s/03-monitoring/deployment-grafana.yaml) so
-    # what you see here matches prod.
+    # the dashboards look the same here; the plugin settings differ (this one
+    # keeps Grafana's default preinstalled apps).
     image: grafana/grafana:13.4.1
     environment:
       # Anonymous VIEWER + no login form: a one-command laptop demo shouldn't
