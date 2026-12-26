@@ -237,7 +237,7 @@ class TestMigrateToOperatorRefusesRouting:
         assert proc.returncode == 0, proc.stderr
         assert "da-tools generate-routes" in proc.stdout
         assert "configSecret" in proc.stdout
-        assert "operator-alertmanager-integration" in proc.stdout
+        assert "prometheus-operator-integration" in proc.stdout
         assert "*-tenant-*.yaml" not in proc.stdout
 
 

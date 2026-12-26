@@ -166,7 +166,7 @@ kubectl get prometheusrules -n monitoring --show-labels
 | The rules' namespace is not covered by `ruleNamespaceSelector` | Generate with `--namespace` set to a covered namespace |
 | `kubectl api-versions` does not list `monitoring.coreos.com/v1` | Install or upgrade the Prometheus Operator CRDs |
 
-`da-tools operator-check` finds a missing CRD and counts the rules, but **it does not notice a label mismatch**; use the two commands above for that. To go back to ConfigMap mode, see [Rollback in Operator GitOps deployment](integration/operator-gitops-deployment.en.md#rollback).
+`da-tools operator-check` finds a missing CRD and counts the rules, but **it does not notice a label mismatch**; use the two commands above for that. To go back to ConfigMap mode, see [Go back to ConfigMap mode](integration/prometheus-operator-integration.en.md#go-back-to-configmap-mode).
 
 ## CronJobLastRunFailed
 

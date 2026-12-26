@@ -82,8 +82,8 @@ _EXPECTED_EXCLUDED = {
     # Operator doc's ServiceMonitor names the job tenant-exporters.
     "platform": ["PrometheusConfigReloadFailed"],
 }
-_DOCS = [REPO / "docs" / "integration" / "operator-prometheus-integration.md",
-         REPO / "docs" / "integration" / "operator-prometheus-integration.en.md"]
+_DOCS = [REPO / "docs" / "integration" / "prometheus-operator-integration.md",
+         REPO / "docs" / "integration" / "prometheus-operator-integration.en.md"]
 
 
 def _excluded(copy: Path) -> "list[str]":
@@ -113,7 +113,7 @@ def test_platform_pack_is_emitted_minus_the_derived_unportable_rules(generated):
             f"reviewed {_EXPECTED_EXCLUDED[pack]}. A NEW one means an alert reads a "
             "source kube-prometheus-stack lacks (add a ServiceMonitor or a source); a "
             "GONE one means its source now exists there. Update the anchor and the "
-            "operator-prometheus-integration table together.")
+            "prometheus-operator-integration table together.")
 
 
 @pytest.mark.parametrize("doc", _DOCS, ids=lambda p: p.name)

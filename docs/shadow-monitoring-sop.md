@@ -44,7 +44,7 @@ lang: zh
 da-tools generate-routes --config-dir conf.d --apply --namespace monitoring
 ```
 
-用 GitOps 或 Prometheus Operator 時不要加 `--apply`，做法見 [GitOps 部署指南](integration/gitops-deployment.md)與 [Operator Alertmanager 整合](integration/operator-alertmanager-integration.md)。影子路由由工具產生，不要自己手寫。
+用 GitOps 或 Prometheus Operator 時不要加 `--apply`，做法見 [GitOps 部署指南](integration/gitops-deployment.md)與 [Prometheus Operator 整合](integration/prometheus-operator-integration.md#4-設定告警路由)。影子路由由工具產生，不要自己手寫。
 
 確認兩件事都生效：
 
@@ -133,7 +133,7 @@ da-tools cutover --tenant db-a --config-dir conf.d \
 
 它在這個租戶的檔案寫入 `_routing_migrated: active`，停掉名為 `shadow-monitor` 的比對 Job（有的話）。**它不會套用路由，也不會移除舊規則**，接著由你依序做：
 
-1. 重新產生並套用路由，指令 `cutover` 會印出來。用 GitOps 就先 commit。⚠️ 用 Prometheus Operator 時不要照印出的指令，改照 [Operator Alertmanager 整合](integration/operator-alertmanager-integration.md)更新 Secret。
+1. 重新產生並套用路由，指令 `cutover` 會印出來。用 GitOps 就先 commit。⚠️ 用 Prometheus Operator 時不要照印出的指令，改照 [Prometheus Operator 整合](integration/prometheus-operator-integration.md#4-設定告警路由)更新 Secret。
 2. 確認有一則 migrated 告警送到租戶的 receiver。
 3. 從你原本放舊規則的地方，移除**這個租戶**的舊規則。還沒切換的租戶共用同一份檔案時，只拿掉這個租戶的部分。一條規則涵蓋所有租戶時，先在條件加上 `tenant!="db-a"` 排除它，等全部租戶都切完再刪整條。
 

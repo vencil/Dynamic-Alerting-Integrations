@@ -141,7 +141,7 @@ _LANG = detect_cli_lang()
 # Selector labels on the CRDs Prometheus has to SELECT (#2075). A Prometheus
 # Operator only loads a PrometheusRule / ServiceMonitor whose labels match its
 # ruleSelector / serviceMonitorSelector, and installs differ on which label
-# that is (docs/integration/operator-prometheus-integration.md § ruleSelector
+# that is (docs/integration/prometheus-operator-integration.md § ruleSelector
 # 雙 Label 匹配). The docs promised both labels below on generated
 # PrometheusRules while only `prometheus` was emitted.
 # --selector-label adds / overrides per key, e.g. for a Helm release that is

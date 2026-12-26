@@ -162,7 +162,7 @@ groups:
             that is not mounted fails here (run operator-check
             --secret-mounts, or check your own mounts), as do an unreachable
             endpoint and a rejected credential.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/operator-alertmanager-integration.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/prometheus-operator-integration.md#alertmanagernotificationsfailing"
 
       # Why #1242 was opened: a staleness alert on the CRONJOB face
       # (kube_cronjob_status_last_successful_time) needs a previous success,
