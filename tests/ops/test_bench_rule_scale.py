@@ -33,7 +33,7 @@ def test_the_record_holds_every_scenario(result):
     assert list(result["scenarios"]) == [name for name, *_ in bench.SCENARIOS]
 
 
-def test_the_supported_size_was_measured_at_the_deployed_interval(result):
+def test_the_supported_size_was_measured_at_the_deployed_interval(result, da_read_env):
     """The support claim and the interval live elsewhere; when either moves,
     the recorded run no longer speaks for it."""
     measured = {(r["tenants"], r["outage"]) for r in result["scenarios"].values()}

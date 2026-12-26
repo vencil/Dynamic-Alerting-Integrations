@@ -88,8 +88,8 @@ class BenchError(Exception):
 def deployed_interval() -> int:
     """The evaluation interval of the reference deployment, in seconds: what a
     group's time has to fit in, so what it is measured under."""
-    config = yaml.safe_load(yaml.safe_load(
-        DEPLOYED.read_text(encoding="utf-8"))["data"]["prometheus.yml"])
+    (configmap,) = _lib_consumer_read.kubernetes_documents(str(DEPLOYED))
+    config = _lib_consumer_read.prometheus_config(configmap["data"]["prometheus.yml"])
     text = str(config["global"]["evaluation_interval"])
     if not re.fullmatch(r"[1-9]\d*s", text):
         raise BenchError(f"{DEPLOYED.name}: evaluation_interval {text!r} is not whole seconds")
