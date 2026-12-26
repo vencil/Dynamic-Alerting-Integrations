@@ -166,7 +166,7 @@ kubectl get prometheusrules -n monitoring --show-labels
 | 規則所在的 namespace 不在 `ruleNamespaceSelector` 內 | 產生時用 `--namespace` 放到有被選到的 namespace |
 | `kubectl api-versions` 沒有 `monitoring.coreos.com/v1` | 安裝或升級 Prometheus Operator 的 CRD |
 
-`da-tools operator-check` 查得到 CRD 與規則數量，**查不到 label 對不上**，要靠上面兩條指令對照。要退回 ConfigMap 模式，見 [Operator GitOps 部署的 Rollback](integration/operator-gitops-deployment.md#rollback)。
+`da-tools operator-check` 查得到 CRD 與規則數量，**查不到 label 對不上**，要靠上面兩條指令對照。要退回 ConfigMap 模式，見 [退回 ConfigMap 模式](integration/prometheus-operator-integration.md#退回-configmap-模式)。
 
 ## CronJobLastRunFailed
 

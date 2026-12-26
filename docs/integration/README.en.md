@@ -10,55 +10,36 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./README.md)
 
-This directory holds end-to-end guides for wiring the Multi-Tenant Dynamic Alerting platform into **your existing environment**. Each guide is self-contained, with prerequisites, steps, and verification commands.
+Connect the platform to the environment you already have. Pick the row that matches your situation, then follow that page.
 
-> **Not sure which path?** Start with the [interactive Decision Matrix](../getting-started/decision-matrix.md) to pick a recommended path from your Prometheus shape, GitOps maturity, and tenant scale — then come back here for the matching guide.
+> **Not sure which path?** The [deployment decision matrix](../getting-started/decision-matrix.en.md) recommends one from your Prometheus and GitOps setup.
 
-## Choose by your existing monitoring stack
+## Connect monitoring and notifications
 
-| Your situation | Recommended path | Guide |
-|---|---|---|
-| Self-managed Prometheus (no Operator) | ConfigMap + SHA-256 hot-reload | [BYO Prometheus](byo-prometheus-integration.en.md) · [BYO Alertmanager](byo-alertmanager-integration.en.md) |
-| Already on Prometheus Operator (CRD-native) | `rules.mode=operator`, emits `PrometheusRule` CRDs | [Operator Integration Hub](prometheus-operator-integration.en.md) |
-| GitOps (ArgoCD / Flux) | Helm + Git repo, declarative sync | [GitOps Deployment](gitops-deployment.en.md) |
-| Using VictoriaMetrics instead of Prometheus | VM-compatible path | [VictoriaMetrics Integration](victoriametrics-integration.en.md) |
-| Multi-cluster / tenant-managed federation | label-injection proxy | [Federation](federation-integration.en.md) · [Tenant Federation](tenant-federation.md) |
+| Your situation | Read |
+|---|---|
+| You run Prometheus and Alertmanager yourself | [BYO Prometheus](byo-prometheus-integration.en.md), then [BYO Alertmanager](byo-alertmanager-integration.en.md) |
+| You use the Prometheus Operator (kube-prometheus-stack) | [Prometheus Operator integration](prometheus-operator-integration.en.md) |
+| You use VictoriaMetrics | [VictoriaMetrics integration](victoriametrics-integration.en.md) |
+| You have several clusters | [Federation](federation-integration.en.md) |
 
-## Guides by category
+## Deploy and operate
 
-### Self-managed Prometheus stack (BYO)
+| What you want to do | Read |
+|---|---|
+| Keep config in Git and deploy with Argo CD or Flux | [GitOps deployment](gitops-deployment.en.md) |
+| Decide how much resource threshold-exporter needs | [Deployment sizing](deployment-sizing.en.md) |
+| Make sure someone knows when the alerting platform itself is down | [Alerting-plane self-liveness](alerting-plane-self-liveness.en.md) |
+| Connect synthetic probes you already have | [Synthetic probe interop](synthetic-probe-interop.en.md) |
+| An alert did not arrive, or a setting has no effect | [Troubleshooting](../troubleshooting.en.md) |
 
-Wire into a Prometheus / Alertmanager you maintain yourself, without an Operator.
+## Tenant access and platform sign-in
 
-- [BYO Prometheus](byo-prometheus-integration.en.md) — bring the platform's Rule Packs and `user_threshold` metrics into your existing Prometheus
-- [BYO Alertmanager](byo-alertmanager-integration.en.md) — apply the four-layer routing and inhibit rules to your existing Alertmanager
+| What you want to do | Read |
+|---|---|
+| Let a tenant pull its own metrics into its own Prometheus | [Tenant federation](tenant-federation.md) (Chinese only) |
+| Let a tenant query its own logs | [Tenant log query](tenant-log-query.md) (Chinese only) |
+| Sign in with self-hosted GitLab | [GitLab CE SSO](gitlab-ce-sso.en.md) |
+| Turn edits made in the UI into GitHub / GitLab pull requests | [VCS integration](../vcs-integration-guide.md) (Chinese only) |
 
-### Prometheus Operator (CRD-native)
-
-If your cluster already runs the Prometheus Operator, the platform delivers rules as `PrometheusRule` CRDs.
-
-- [Operator Integration Hub](prometheus-operator-integration.en.md) — the entry point for the Operator path; read this first
-- [Operator Prometheus Integration](operator-prometheus-integration.en.md) — CRD rule-delivery details
-- [Operator Alertmanager Integration](operator-alertmanager-integration.en.md) — routing under the Operator
-- [Operator GitOps Deployment](operator-gitops-deployment.en.md) — Operator + GitOps combined
-
-### GitOps and alternative TSDB
-
-- [GitOps Deployment](gitops-deployment.en.md) — ArgoCD / Flux declarative deployment
-- [VictoriaMetrics Integration](victoriametrics-integration.en.md) — compatibility path with VM as the TSDB
-
-### Multi-cluster / Federation
-
-- [Federation Integration](federation-integration.en.md) — cross-cluster central aggregation
-- [Tenant Federation](tenant-federation.md) — a tenant pulling its own metrics back to self-managed infra
-
-### Capacity and troubleshooting
-
-- [Deployment Sizing](deployment-sizing.en.md) — replica counts, resource requests, cardinality estimation
-- [Troubleshooting](../troubleshooting.en.md): from what you see to the cause
-
-## Next steps
-
-- Still evaluating? → [Decision Matrix](../getting-started/decision-matrix.md) · [Architecture & Design](../architecture-and-design.en.md)
-- Want to get hands-on? → [Platform Engineer Quickstart](../getting-started/for-platform-engineers.en.md)
-- Migrating an existing system? → [Migration Guide](../migration-guide.en.md)
+Moving from another monitoring system? Start with the [migration guide](../migration-guide.en.md).

@@ -91,10 +91,7 @@ lang: zh
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Federation Integration Guide |
 | `docs/integration/gitlab-ce-sso.md` (.en.md) | Platform Engineers, SREs | GitLab CE SSO 整合指南 |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | GitOps 部署指南 |
-| `docs/integration/operator-alertmanager-integration.md` (.en.md) | Platform Engineers | Operator Alertmanager 整合指南 |
-| `docs/integration/operator-gitops-deployment.md` (.en.md) | Platform Engineers | Operator GitOps 部署指南 |
-| `docs/integration/operator-prometheus-integration.md` (.en.md) | Platform Engineers | Operator Prometheus 整合指南 |
-| `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator 整合手冊（Hub） |
+| `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator 整合 |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | 整合指南導覽 — 依你現有的監控架構選讀 |
 | `docs/integration/synthetic-probe-interop.md` (.en.md) | Platform Engineers, SREs | 合成探測對接 (Synthetic-Probe Interop) — 用你現有的探測器驗證端到端投遞 |
 | `docs/integration/tenant-federation.md` | Platform Engineers, SREs | Tenant Federation Integration Guide |

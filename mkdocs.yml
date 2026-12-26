@@ -444,10 +444,7 @@ nav:
     - Tenant Federation: integration/tenant-federation.md
     - GitOps 部署: integration/gitops-deployment.md
     - 部署容量規劃: integration/deployment-sizing.md
-    - Prometheus Operator 手冊 (Hub): integration/prometheus-operator-integration.md
-    - Operator Prometheus: integration/operator-prometheus-integration.md
-    - Operator Alertmanager: integration/operator-alertmanager-integration.md
-    - Operator GitOps 部署: integration/operator-gitops-deployment.md
+    - Prometheus Operator 整合: integration/prometheus-operator-integration.md
     - Tenant Log Query: integration/tenant-log-query.md
     - GitLab CE SSO: integration/gitlab-ce-sso.md
     - VCS 整合 (GitHub / GitLab): vcs-integration-guide.md  # trufflehog:ignore — Gitlab detector 誤判 nav 標題

@@ -2491,7 +2491,7 @@ def configmap_rules_pack(object_name: "str | None") -> "str | None":
 
 #: The labels a Prometheus Operator's ``ruleSelector`` selects a
 #: PrometheusRule by (#2075; installs differ on which one, so both:
-#: docs/integration/operator-prometheus-integration.md § ruleSelector). ⛔ The
+#: docs/integration/prometheus-operator-integration.md § ruleSelector). ⛔ The
 #: one definition (#3427): every tool that emits a PrometheusRule
 #: (``operator-generate``, ``migrate-to-operator``, ``rule-pack-split``)
 #: labels it from here — a copy that spelled only ``prometheus`` is how one

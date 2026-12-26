@@ -10,55 +10,36 @@ lang: zh
 
 > **Language / 語言：** **中文（當前）** | [English](./README.en.md)
 
-本目錄收錄把 Multi-Tenant Dynamic Alerting 平台接進**你既有環境**的端到端指南。每份指南獨立可讀，含前置條件、步驟與驗證命令。
+把平台接進你現有的環境。先依現況選一條路，再照那一頁做。
 
-> **不確定走哪條路？** 先用 [互動式決策矩陣](../getting-started/decision-matrix.md) 依你的 Prometheus 形態、GitOps 成熟度與租戶規模選出推薦路徑，再回到這裡讀對應指南。
+> **不確定選哪條？** [部署決策](../getting-started/decision-matrix.md)會依你的 Prometheus 與 GitOps 狀況給建議。
 
-## 依你現有的監控架構選讀
+## 接上監控與通知
 
-| 你的現況 | 推薦路徑 | 指南 |
-|---|---|---|
-| 自管 Prometheus（非 Operator） | ConfigMap + SHA-256 熱重載 | [BYO Prometheus](byo-prometheus-integration.md) · [BYO Alertmanager](byo-alertmanager-integration.md) |
-| 已用 Prometheus Operator（CRD 原生） | `rules.mode=operator`，產 `PrometheusRule` CRD | [Operator 整合手冊（Hub）](prometheus-operator-integration.md) |
-| GitOps（ArgoCD / Flux） | Helm + Git repo，宣告式同步 | [GitOps 部署](gitops-deployment.md) |
-| 用 VictoriaMetrics 取代 Prometheus | VM 相容路徑 | [VictoriaMetrics 整合](victoriametrics-integration.md) |
-| 多叢集 / 租戶自管 federation | label-injection proxy | [Federation](federation-integration.md) · [Tenant Federation](tenant-federation.md) |
+| 你的現況 | 看這一頁 |
+|---|---|
+| 自己管理 Prometheus 與 Alertmanager | [BYO Prometheus](byo-prometheus-integration.md)，再看 [BYO Alertmanager](byo-alertmanager-integration.md) |
+| 用 Prometheus Operator（kube-prometheus-stack） | [Prometheus Operator 整合](prometheus-operator-integration.md) |
+| 用 VictoriaMetrics | [VictoriaMetrics 整合](victoriametrics-integration.md) |
+| 有多個叢集 | [Federation](federation-integration.md) |
 
-## 指南分類
+## 部署與維運
 
-### 自管 Prometheus 堆疊（BYO）
+| 你想做的事 | 看這一頁 |
+|---|---|
+| 用 Git 管理設定，由 Argo CD 或 Flux 部署 | [GitOps 部署](gitops-deployment.md) |
+| 決定 threshold-exporter 要多少資源 | [部署容量規劃](deployment-sizing.md) |
+| 確認告警平台自己掛掉時有人知道 | [告警平面自我存活性](alerting-plane-self-liveness.md) |
+| 接上既有的合成探測 | [合成探測對接](synthetic-probe-interop.md) |
+| 告警沒來、設定沒生效 | [故障排查](../troubleshooting.md) |
 
-接到你自己維護的 Prometheus / Alertmanager，不依賴 Operator。
+## 租戶存取與平台登入
 
-- [BYO Prometheus](byo-prometheus-integration.md) — 把平台 Rule Pack 與 `user_threshold` 指標接進現有 Prometheus
-- [BYO Alertmanager](byo-alertmanager-integration.md) — 套用四層路由與 inhibit 規則到現有 Alertmanager
+| 你想做的事 | 看這一頁 |
+|---|---|
+| 租戶把自己的指標拉回自家 Prometheus | [Tenant Federation](tenant-federation.md) |
+| 租戶查自己的日誌 | [租戶日誌查詢](tenant-log-query.md) |
+| 用自架 GitLab 登入 | [GitLab CE SSO](gitlab-ce-sso.md) |
+| 讓介面上的修改變成 GitHub／GitLab 的 PR | [VCS 整合](../vcs-integration-guide.md) |
 
-### Prometheus Operator（CRD 原生）
-
-若叢集已跑 Prometheus Operator，平台以 `PrometheusRule` CRD 形式交付規則。
-
-- [Operator 整合手冊（Hub）](prometheus-operator-integration.md) — Operator 路徑總入口，先讀這份
-- [Operator Prometheus 整合](operator-prometheus-integration.md) — CRD 規則交付細節
-- [Operator Alertmanager 整合](operator-alertmanager-integration.md) — Operator 下的路由配置
-- [Operator GitOps 部署](operator-gitops-deployment.md) — Operator + GitOps 組合
-
-### GitOps 與替代 TSDB
-
-- [GitOps 部署](gitops-deployment.md) — ArgoCD / Flux 宣告式部署
-- [VictoriaMetrics 整合](victoriametrics-integration.md) — 以 VM 為 TSDB 的相容路徑
-
-### 多叢集 / Federation
-
-- [Federation 整合](federation-integration.md) — 跨叢集中央匯聚
-- [Tenant Federation](tenant-federation.md) — 租戶把自己 metrics 拉回自管側
-
-### 容量與排錯
-
-- [部署容量規劃](deployment-sizing.md) — 副本數、資源請求、cardinality 預估
-- [故障排查](../troubleshooting.md)：從看到的現象找原因
-
-## 下一步
-
-- 還在評估？→ [決策矩陣](../getting-started/decision-matrix.md) · [架構與設計](../architecture-and-design.md)
-- 想先動手？→ [Platform Engineer 快速入門](../getting-started/for-platform-engineers.md)
-- 遷移既有系統？→ [遷移指南](../migration-guide.md)
+從別的監控系統搬過來，先看[遷移指南](../migration-guide.md)。

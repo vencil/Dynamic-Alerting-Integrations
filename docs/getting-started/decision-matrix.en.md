@@ -67,7 +67,7 @@ Does your cluster have kube-prometheus-stack installed?
 - Need CRD-level RBAC control
 - Enterprise environments requiring secrets not in plaintext YAML
 
-→ Get started: [Operator Prometheus Integration Guide](../integration/operator-prometheus-integration.en.md)
+→ Get started: [Prometheus Operator integration](../integration/prometheus-operator-integration.en.md)
 
 ---
 
@@ -83,4 +83,4 @@ Does your cluster have kube-prometheus-stack installed?
 |----------|-------------|
 | [Platform Engineer Getting Started](for-platform-engineers.en.md) | Complete onboarding guide |
 | [ADR-403](../adr/403-operator-native-integration-path.en.md) | Dual-path architecture decision |
-| [Operator Integration Guide (Hub)](../integration/prometheus-operator-integration.en.md) | Operator path navigation |
+| [Prometheus Operator integration](../integration/prometheus-operator-integration.en.md) | Load rules and routes through the Operator |
