@@ -15,11 +15,13 @@ updated_at: 2026-12-25
 
 > **Language / 語言：** **中文 (Current)** | [English](./304-tenant-api-has-exactly-one-writer.en.md)
 
-**決策摘要**：會改動租戶設定（conf.d）的寫入，同一時間只能有一個 tenant-api pod 在做，所以 `replicaCount` 固定為 1；讀取不改設定，設計上可以多副本。需要多副本時，路徑是分散式租約（Kubernetes Lease）或把讀寫拆成兩個部署，不是調大副本數。
-
 ## 狀態
 
 **Accepted**（2026-06-06）
+
+## 決策摘要
+
+會改動租戶設定（conf.d）的寫入，同一時間只能有一個 tenant-api pod 在做，所以 `replicaCount` 固定為 1；讀取不改設定，設計上可以多副本。需要多副本時，路徑是分散式租約（Kubernetes Lease）或把讀寫拆成兩個部署，不是調大副本數。
 
 ## 背景
 

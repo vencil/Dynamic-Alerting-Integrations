@@ -150,6 +150,7 @@ class AdrEntry:
     en_status_name: str = ""  # the `.en.md` sibling's `## Status` name, "" when unreadable
     status_block: str = ""     # the `## 狀態` section, stripped
     en_status_block: str = ""  # the `.en.md` `## Status` section, stripped
+    order_problems: "tuple[str, ...]" = ()  # breaks of `topics_lib.SECTIONS`, either file
 
     @property
     def status_emoji(self) -> str:
@@ -203,6 +204,7 @@ def parse_adr(path: Path) -> AdrEntry:
         )
     status_name = sl.group("name").strip()
 
+    order = [f"{path.name}: {p}" for p in topics_lib.section_problems(text, "zh")]
     en_title, en_filename, en_status_name, en_block = "", "", "", ""
     en_path = path.with_name(path.name[: -len(".md")] + ".en.md")
     if en_path.is_file():
@@ -211,6 +213,7 @@ def parse_adr(path: Path) -> AdrEntry:
         en_meta = (strict_safe_load(en_fm.group(1)) or {}) if en_fm else {}
         en_title = TITLE_PREFIX_RE.sub("", (en_meta.get("title") or "").strip()).strip()
         en_filename = en_path.name
+        order += [f"{en_path.name}: {p}" for p in topics_lib.section_problems(en_text, "en")]
         en_sb = EN_STATUS_BLOCK_RE.search(en_text)
         en_block = en_sb.group(1).strip() if en_sb else ""
         en_sl = STATUS_LINE_RE.search(en_sb.group(1)) if en_sb else None
@@ -227,6 +230,7 @@ def parse_adr(path: Path) -> AdrEntry:
         en_status_name=en_status_name,
         status_block=status_block,
         en_status_block=en_block,
+        order_problems=tuple(order),
     )
 
 
@@ -275,8 +279,8 @@ def convention_problems(entries: List[AdrEntry],
     """One line per break of the numbering conventions (`_lib_adr_topics`).
 
     Every ADR must sit in a topic's range, not above its `issued`, have an
-    `.en.md` whose title gives its file name, and a one-line status in both
-    files.
+    `.en.md` whose title gives its file name, and in both files a one-line
+    status and the sections of `topics_lib.SECTIONS` in their order.
     Every topic's `issued` must reach its highest existing number."""
     out = []
     seen: "dict[str, str]" = {}
@@ -310,6 +314,7 @@ def convention_problems(entries: List[AdrEntry],
             if "\n" in block or not topics_lib.STATUS_LINE.match(block):
                 out.append(f"{where}: {label} must be one line `**Name**（YYYY-MM-DD）` "
                            f"(no emoji; optional `→ ADR-NNN`), got {block[:60]!r}")
+        out.extend(f"ADR-{e.number}: {p}" for p in e.order_problems)
     for t in topics or []:
         top = max((int(e.number) for e in entries if t.owns(int(e.number))), default=None)
         if top is not None and t.issued < top:
@@ -681,7 +686,7 @@ def main() -> int:
     if problems:
         for line in problems:
             print(f"CONVENTION: {line}", file=sys.stderr)
-        print("  Numbering, status and reading-order rules: docs/adr/topics.yaml and "
+        print("  Numbering, status, section-order and reading-order rules: docs/adr/topics.yaml and "
               "scripts/tools/_lib_adr_topics.py; nothing was written.", file=sys.stderr)
         return 1
 

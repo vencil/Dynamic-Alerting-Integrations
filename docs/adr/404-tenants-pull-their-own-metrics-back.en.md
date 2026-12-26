@@ -24,7 +24,7 @@ Fields, values, verdict tables, alert thresholds and where the code lives are in
 
 This ADR and [ADR-401](./401-multi-cluster-deployment.en.md) are different things: ADR-401 is **platform-internal** multi-cluster federation (a central exporter serving edge clusters); this ADR **crosses the platform boundary** — tenants take data away.
 
-## Context
+## Background
 
 ### What tenants want
 

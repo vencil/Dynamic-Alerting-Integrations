@@ -15,11 +15,13 @@ updated_at: 2026-12-25
 
 > **Language / 語言：** **中文 (Current)** | [English](./301-tenant-api-writes-tenant-config-back-to-git.en.md)
 
-**決策摘要**：租戶設定由 tenant-api（獨立的 Go HTTP 服務，da-portal 的管理後端）代為寫進 Git，Git 仍是設定的唯一來源，不另設資料庫。寫回有兩種模式，部署時選定：**直接模式**每次寫入就在 tenant-api 自己的工作目錄 commit，不 push；**PR 模式**每次寫入從最新的 base 分支開一條分支，在 GitHub 開 PR 或在 GitLab 開 MR，合併後才生效。正式環境用 PR 模式；直接模式只適合 threshold-exporter 與 tenant-api 讀同一個目錄的環境，例如本機試用。
-
 ## 狀態
 
 **Accepted**（2026-04-05）
+
+## 決策摘要
+
+租戶設定由 tenant-api（獨立的 Go HTTP 服務，da-portal 的管理後端）代為寫進 Git，Git 仍是設定的唯一來源，不另設資料庫。寫回有兩種模式，部署時選定：**直接模式**每次寫入就在 tenant-api 自己的工作目錄 commit，不 push；**PR 模式**每次寫入從最新的 base 分支開一條分支，在 GitHub 開 PR 或在 GitLab 開 MR，合併後才生效。正式環境用 PR 模式；直接模式只適合 threshold-exporter 與 tenant-api 讀同一個目錄的環境，例如本機試用。
 
 ## 名詞
 

@@ -82,8 +82,9 @@ _PINNED = re.compile(r"@sha256:[0-9a-f]{64}$")
 # #1594 lowered it to 14 when the raw tenant-api Deployment under k8s/ (then
 # the only extracted carrier of alpine/git) was deleted. Raised to 17, the
 # count when #1337 moved alpine/git into helm/tenant-api/values.yaml
-# (gitInit.image), so the extractor reads it again.
-_MIN_REFS = 17
+# (gitInit.image), so the extractor reads it again. #5207 lowered it to 16:
+# the exporter chart no longer runs a kubectl image.
+_MIN_REFS = 16
 
 
 def _thirdparty_refs() -> set[str]:

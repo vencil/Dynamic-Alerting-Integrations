@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import pytest
@@ -735,6 +735,17 @@ def test_a_package_pinned_in_one_hook_is_pinned_in_every_hook() -> None:
                        + "\n  ".join(loose))
 
 
+def test_a_hook_dependency_pin_is_written_once() -> None:
+    """#5170: the first hook that needs a package anchors its pin
+    (`&pyyaml 'pyyaml==…'`) and the rest name it (`*pyyaml`), so a bump is one
+    line. Counted over the scalars in the file, where an alias is not one."""
+    pins = Counter(t.value for t in yaml.scan(_PRECOMMIT.read_text(encoding="utf-8"))
+                   if isinstance(t, yaml.ScalarToken) and re.fullmatch(r"[\w.-]+==\S+", t.value))
+    assert pins, "no `==`-pinned scalars found"
+    copies = {pin: n for pin, n in pins.items() if n > 1}
+    assert not copies, f"written more than once — anchor the first, alias the rest: {copies}"
+
+
 def test_a_package_ci_constraints_pins_is_pinned_in_every_hook() -> None:
     """#5021 B7: the two checks above only see deps written with `==`, so a
     package no hook happened to pin (`pyyaml` in 69 hooks) floated to the
@@ -742,8 +753,7 @@ def test_a_package_ci_constraints_pins_is_pinned_in_every_hook() -> None:
     the ci-constraints version — and both checks stayed green. ci-constraints
     is the SSOT: a hook dep it pins must carry `==` (the version itself is
     then held by `test_precommit_hook_dependency_pins_match_ci_constraints`).
-    ⚠️ YAML cannot merge sequences, so there is no anchor to share: a bump
-    edits every hook line, and this test names any it misses."""
+    A shared pin is written once, as an anchor (see the anchor test)."""
     pins = _constraint_pins()
     hooks = _hook_deps()
     seen = [name for _, deps in hooks for name in deps if name in pins]

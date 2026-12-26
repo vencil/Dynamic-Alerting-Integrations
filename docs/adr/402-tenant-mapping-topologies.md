@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-03-16
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 # ADR-402: 租戶映射拓撲 (1:1, N:1)
 
@@ -19,9 +19,30 @@ updated_at: 2026-12-23
 
 **Accepted**（2026-03-16）
 
+## 決策摘要
+
+**租戶與實例的對應關係在抓取時處理：抓取設定把序列標上 `tenant`。threshold-exporter 不處理映射。** 支援一個 namespace 是一個租戶（1:1，預設），與多個 namespace 屬於同一個租戶（N:1）。一個實例裡有好幾個租戶（1:N）時，Oracle 與 DB2 的 tablespace 使用率在規則評估時移轉租戶，見 [ADR-110](./110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)；其他帶分區 label 的指標由使用者在抓取時自己改寫 `tenant`。磁碟、PVC、節點這類基礎設施指標只支援 1:1。
+
+## 背景
+
+企業環境中，資料庫實例與租戶的對應並非總是一對一：
+
+| 拓撲 | 說明 | 典型場景 |
+|:-----|:-----|:---------|
+| **1:1** | 一個 namespace／實例對應一個租戶 | 獨立部署的微服務、專用 DB |
+| **N:1** | 多個 namespace／實例聚合為一個租戶 | 多叢集同租戶、DR 對、讀寫分離 |
+| **1:N** | 單一實例內含多個邏輯租戶 | Oracle 多 schema、DB2 多 tablespace、共享 RDS |
+
+**1:N。** 共享實例的指標只帶 `instance`，不帶租戶；租戶藏在 `schema`、`tablespace` 這類 label 裡，或根本不在指標上。exporter 不知道實例內部怎麼劃分給租戶。要讓規則包對同一個實例上的不同租戶套用不同的閾值，`tenant` 必須寫在規則包讀的那條序列上。
+
+**基礎設施指標。** 本 ADR 的 N:1 靠抓取設定把幾個 namespace 標成同一個 `tenant`，而基礎設施指標（磁碟、PVC、節點這類）直接以 `namespace` 當租戶，拿不到那層映射：
+
+- **名稱不同的 namespace 會靜默漏告警。** 租戶 `db-a` 的 Pod 跑在 `db-a-read` 與 `db-a-write` 時，規則包以租戶 id 找 namespace，找不到 `db-a` 這個 namespace 的序列，告警永遠不觸發。
+- **1:N 本質上做不到。** 一顆 PVC 無法按 schema／tablespace 拆給不同租戶。
+
 ## 決策
 
-**租戶與實例的對應關係在抓取時處理：抓取設定把序列標上 `tenant`。threshold-exporter 不處理映射。** 支援兩種拓撲：
+支援兩種拓撲：
 
 1. **1:1（預設）**：一個 namespace 是一個租戶。抓取時把 `namespace` 寫成 `tenant`，不需要額外設定。
 2. **N:1**：多個 namespace 屬於同一個租戶。抓取設定用 `relabel_configs` 的 regex 把這幾個 namespace 都標成同一個 `tenant`；`scaffold_tenant.py --namespaces ns1,ns2` 產生這段設定。
@@ -97,23 +118,6 @@ query_interval{instance="oracle-prod-01:9161", namespace="db-shared", query="ora
 例：kubelet 送出 `kubelet_volume_stats_available_bytes{namespace="db-a", persistentvolumeclaim="data"}` 與同名的 `_capacity_bytes` 時，看門告警讀的 recording rule 得到 `tenant:kubelet_volume_stats:count{tenant="db-a"}`；只帶 `tenant`、沒有 `namespace` 的序列不算任何租戶的（`tests/rulepacks/rule-pack-kubernetes-custom-disk-inert_test.yaml` 的 B 與 B2 兩個案例）。
 
 例：conf.d 宣告了 `db-a` 與 `shop-a`，叢集裡另有沒宣告的 `db-x`。`tenant:namespace_declared:info` 只有 `{namespace="db-a"}` 與 `{namespace="shop-a"}`；`db-x` 的 Pod 不進任何租戶的計數。`shop-a` 設了磁碟告警、Pod 在跑，但平台附的抓取設定濾掉了它的 kubelet 指標，於是 `CustomRecipeDiskInert{tenant="shop-a"}` 響起；同樣情形的未宣告 namespace 不響（同一個測試檔的 K 與 L 兩個案例，以及 `tests/rulepacks/rule-pack-kubernetes-tenant-scope_test.yaml`）。
-
-## 背景
-
-企業環境中，資料庫實例與租戶的對應並非總是一對一：
-
-| 拓撲 | 說明 | 典型場景 |
-|:-----|:-----|:---------|
-| **1:1** | 一個 namespace／實例對應一個租戶 | 獨立部署的微服務、專用 DB |
-| **N:1** | 多個 namespace／實例聚合為一個租戶 | 多叢集同租戶、DR 對、讀寫分離 |
-| **1:N** | 單一實例內含多個邏輯租戶 | Oracle 多 schema、DB2 多 tablespace、共享 RDS |
-
-**1:N。** 共享實例的指標只帶 `instance`，不帶租戶；租戶藏在 `schema`、`tablespace` 這類 label 裡，或根本不在指標上。exporter 不知道實例內部怎麼劃分給租戶。要讓規則包對同一個實例上的不同租戶套用不同的閾值，`tenant` 必須寫在規則包讀的那條序列上。
-
-**基礎設施指標。** 本 ADR 的 N:1 靠抓取設定把幾個 namespace 標成同一個 `tenant`，而基礎設施指標直接以 `namespace` 當租戶，拿不到那層映射：
-
-- **名稱不同的 namespace 會靜默漏告警。** 租戶 `db-a` 的 Pod 跑在 `db-a-read` 與 `db-a-write` 時，規則包以租戶 id 找 namespace，找不到 `db-a` 這個 namespace 的序列，告警永遠不觸發。
-- **1:N 本質上做不到。** 一顆 PVC 無法按 schema／tablespace 拆給不同租戶。
 
 ## 後果與已知限制
 

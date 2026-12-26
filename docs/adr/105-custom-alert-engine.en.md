@@ -14,9 +14,15 @@ lang: en
 
 **Accepted** (2026-05-30)
 
-## Decision
+## Decision in brief
 
 **For alerts the standard rule packs (the alerting rules the platform ships) do not cover, a tenant picks one of the platform's recipes (parameterised alert templates) and fills in its parameters; the platform compiles it into Prometheus rules. Tenants write YAML only, never PromQL (Prometheus' query language).**
+
+## Background
+
+The standard rule packs do not cover the alerts of every domain and application layer, so tenants need to define their own without being forced to write PromQL. The burn rate of an SLO (service level objective), how fast its error budget is consumed, is the clearest example: getting from an SLO table to correct rules takes several windows, multiplier arithmetic, combined conditions and low-traffic protection, which suits a recipe written by the platform.
+
+## Decision
 
 Thresholds and rules travel separately and meet in Prometheus: threshold-exporter serves the tenant's threshold as a `user_threshold` series; for each alert shape the compiler generates one set of rules shared by every tenant, which matches each tenant to its own threshold by the `tenant` label. A tenant in maintenance does not fire.
 
@@ -168,10 +174,6 @@ Known limits:
 - **Only the "bad events ÷ all events" type** (availability) is supported. A latency-percentile SLO needs different conditions on the numerator and denominator, but `selectors` applies to both; a data-freshness SLO is a time difference, not a ratio. Both wait for the first customer who needs them.
 - **Two tiers are a deliberate simplification**: in the Workbook the 6× tier also wakes someone up; here it is a warning, because at that speed a 30-day budget still lasts 5 days and handling it the same day is enough.
 - **The portal has no form for this recipe**, only a hint to write the YAML; the platform also ships no SLO dashboard and does not manage error budget policy. The form waits for the first customer actually using this recipe, the dashboard comes after the form, and the full four tiers wait for the first customer asking for finer grading.
-
-## Background
-
-The standard rule packs do not cover the alerts of every domain and application layer, so tenants need to define their own without being forced to write PromQL. SLO burn rate is the clearest example: getting from an SLO table to correct rules takes several windows, multiplier arithmetic, combined conditions and low-traffic protection, which suits a recipe written by the platform.
 
 ## Consequences and known limitations
 

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: docs
 created_at: 2026-05-10
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 
 # ADR-501: 計畫追蹤的單一來源 — 各條目自帶 frontmatter，索引自動產生
@@ -18,11 +18,13 @@ updated_at: 2026-12-23
 
 > **這份 ADR 是給誰看的：** 專案的貢獻者、maintainer 與 AI agent，主題是工作項目怎麼登記與追蹤。部署平台或設定閾值的讀者請看 [架構與設計](../architecture-and-design.md)。
 
-**決策摘要**：每個追蹤項目（技術債、開發工具待辦、回歸、ADR、sprint 條目）都在它所在的檔案裡帶一段固定格式的 frontmatter，索引與檢查讀到的狀態都來自這一段。`docs/internal/planning-index.md` 由程式掃描全 repo 彙整，不手改。PR 的 commit 宣告解決某項目時，CI 檢查那段 frontmatter 有沒有跟著改成完成，只警告、不擋合併。新的追蹤項目編號是 `TRK-<追蹤 issue 號>`；ADR 與 sprint 條目用各自的編號。
-
 ## 狀態
 
 **Accepted**（2026-05-10）
+
+## 決策摘要
+
+每個追蹤項目（技術債、開發工具待辦、回歸、ADR、sprint 條目）都在它所在的檔案裡帶一段固定格式的 frontmatter，索引與檢查讀到的狀態都來自這一段。`docs/internal/planning-index.md` 由程式掃描全 repo 彙整，不手改。PR 的 commit 宣告解決某項目時，CI 檢查那段 frontmatter 有沒有跟著改成完成，只警告、不擋合併。新的追蹤項目編號是 `TRK-<追蹤 issue 號>`；ADR 與 sprint 條目用各自的編號。
 
 ## 名詞
 

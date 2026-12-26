@@ -14,9 +14,17 @@ lang: en
 
 **Accepted** (2026-12-03)
 
-## Decision
+## Decision in brief
 
 **When one database serves several tenants, the database owner declares in its own config file "which partition of which database goes to which tenant". A database is named by what it reports itself, which the exporter's queries read in SQL and put on every tablespace series. threshold-exporter serves each declaration as a `da_partition_owner` series, and the partition-level recording rules join against it at evaluation time to move the series to the declared tenant; an undeclared partition stays with the owner.**
+
+## Background
+
+One Oracle or DB2 server often holds the data of several tenants, each in its own tablespaces. The scrape config writes `tenant` from the namespace, so every series of that database belongs to one tenant: when a tablespace is nearly full, the alert is judged against that tenant's threshold and sent only to it, and the tenant who has to act never hears of it.
+
+Which tablespace belongs to whom cannot be seen on the metrics, and the exporter does not know either; someone has to declare it. The platform's two tenant mappings (1:1 and N:1 in [ADR-402](./402-tenant-mapping-topologies.en.md)) both give every series of one exporter to a single tenant and cannot express it.
+
+## Decision
 
 Terms used here:
 

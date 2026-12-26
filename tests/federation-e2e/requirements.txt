@@ -14,4 +14,4 @@ PyJWT==2.15.1
 cryptography==50.0.2
 # Used by the runner to extract the rendered config out of the
 # `helm template` ConfigMap output.
-PyYAML==6.0.3
+PyYAML==6.0.5

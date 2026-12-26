@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: observability
 created_at: 2026-06-14
-updated_at: 2026-12-21
+updated_at: 2026-12-25
 ---
 
 # ADR-106: 告警平面自我存活性 — 讓告警系統能偵測自己的死亡
@@ -19,6 +19,10 @@ updated_at: 2026-12-21
 ## 狀態
 
 **Accepted**（2026-06-14）
+
+## 決策摘要
+
+平台持續送一條永遠在觸發的心跳告警到平台外部的監測服務，收不到時由外部叫人；監測服務與它的 URL 由 operator 自備，沒設定前沒有這層保護。連不到外部的環境，改由叢集外部輪詢健康端點。高可用與大規模儲存交給 operator，平台不內建。
 
 ## 背景
 

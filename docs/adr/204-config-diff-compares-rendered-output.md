@@ -20,14 +20,24 @@ updated_at: 2026-12-25
 
 **Accepted**（2026-10-10）
 
-## 決策
+## 決策摘要
 
 **`da-tools config-diff` 不自己讀 YAML。** 它在 base（PR 要合進去的分支，通常是 main）與 PR 兩側各「渲染」一次 conf.d，再比較兩邊的渲染結果。「渲染」是指跑那兩支真正把 conf.d 變成線上設定的程式：
 
 - `da-guard served-values`：exporter 對每個租戶實際送出的值，是 exporter 解析程式的離線版本。
 - 路由產生器 `generate_alertmanager_routes.py --output-configmap`：完整的 Alertmanager 設定。
 
-[ADR-203](./203-conf-d-is-parsed-once.md) 指定閾值只由 exporter、路由只由產生器解讀，所以這裡不會出現第三種讀法。報告因此能說出平台層的變更（例如 `_defaults.yaml`）影響了哪些租戶。
+## 背景
+
+`da-tools config-diff` 是 PR review 用的「這個變更影響誰」報告。只比對每個租戶檔自己寫的值，看不到 `_` 開頭的平台檔與子目錄裡的檔。可是平台層的變更恰好影響面最大：改一個預設的告警接收端，所有沒有自己設定路由的租戶都會跟著變。
+
+以每個租戶合併後的設定為基礎也不夠。依 [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.md)，合併結果含 `defaults:` 裡的值，但不含與 `defaults:` 同層的鍵，`_routing_defaults` 就是其中之一，所以改 `_routing_defaults` 的 `group_wait`（〈決策〉的範例），它看不到。
+
+兩支渲染程式也各看得到不同的東西，任何一支單獨都不夠：`_routing_defaults` 與 `_routing_enforced`（平台強制的額外通道）的變更只有路由產生器看得到，`defaults:` 裡的閾值與 `state_filters` 的 severity 只有 served-values 看得到。
+
+## 決策
+
+config-diff 的閾值取自 `da-guard served-values`，路由取自路由產生器。[ADR-203](./203-conf-d-is-parsed-once.md) 指定閾值只由 exporter、路由只由產生器解讀，所以這裡不會出現第三種讀法。報告因此能說出平台層的變更（例如 `_defaults.yaml`）影響了哪些租戶。
 
 ### 範例：改平台預設的 `group_wait`
 
@@ -139,14 +149,6 @@ state filter 是平台宣告的狀態類告警開關（例如容器陷入 CrashL
 1. 先在平台 repo 的 CI 以**只留言、不擋 merge** 的方式運作（`.github/workflows/config-diff-advisory.yml`）：範例 conf.d 或這個工作用到的程式變更時觸發，base 側取自 merge base，結束碼 2 只發警告。目前在這一步。
 2. 改為必要檢查的條件（全部成立）：至少 20 個觸發的 PR 或 6 週（取較晚者），期間誤報 0、漏報 0，1000 個租戶的樹在 5 分鐘內比較完。記錄方式寫在該 workflow 的檔頭。
 3. 客戶端：`da-tools init` 產生的 CI 會呼叫 `config-diff`，換上帶這個行為的 da-tools 映像就自動改用。
-
-## 背景
-
-`da-tools config-diff` 是 PR review 用的「這個變更影響誰」報告。只比對每個租戶檔自己寫的值，看不到 `_` 開頭的平台檔與子目錄裡的檔。可是平台層的變更恰好影響面最大：改一個預設的告警接收端，所有沒有自己設定路由的租戶都會跟著變。
-
-以每個租戶合併後的設定為基礎也不夠。依 [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.md)，合併結果含 `defaults:` 裡的值，但不含與 `defaults:` 同層的鍵，`_routing_defaults` 就是其中之一，所以上面範例的 `group_wait` 變更它看不到。
-
-兩支渲染程式也各看得到不同的東西，任何一支單獨都不夠：`_routing_defaults` 與 `_routing_enforced`（平台強制的額外通道）的變更只有路由產生器看得到，`defaults:` 裡的閾值與 `state_filters` 的 severity 只有 served-values 看得到。
 
 ## 後果與已知限制
 

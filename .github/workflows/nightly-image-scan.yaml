@@ -218,8 +218,6 @@ jobs:
             no_inventory: true
           - name: alpine-git # helm/tenant-api/values.yaml gitInit.image (git-clone / git-gc-off init containers)
             ref: "alpine/git:v2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5"
-          - name: alpine-kubectl # helm/threshold-exporter/values.yaml (shardOwner init container)
-            ref: "alpine/kubectl:1.38.0@sha256:e76e68c8b9f3423f08ac5b601bccf1b15c7e1cc9e02bab147ac3fb064d7f4569"
           # try-local demo stack only (#1337): nothing under helm/ or k8s/ pulls these.
           # The compose file keeps a release tag on purpose; the drift guard binds
           # repo:tag to try-local/docker-compose.yaml.
@@ -461,7 +459,7 @@ jobs:
           bash scripts/ops/file_cve_report.sh frags-tp \
             nightly-cve-thirdparty \
             "🛡️ Nightly image scan — third-party upstream image CVEs on main" \
-            19 "third-party upstream image" \
+            18 "third-party upstream image" \
             "triage each image before assuming it is unfixable — #1243 cleared findings this way. Four levers, in the order worth checking: (1) a DIGEST-only refresh, for images whose version tag is mutable and gets re-pushed from a fresh base (alpine/git rebuilds every Sunday); (2) a patch tag published AFTER Renovate's last weekly run — Renovate runs Mondays at 06:17 UTC, so anything released later that day waits nearly a full week (grafana 12.4.6 was built 8 hours after that run); (3) the same release published to a registry we do not pin (prom-label-proxy v0.14.0 shipped to Docker Hub, never to quay); (4) replacing a release-dormant image with a maintained equivalent (configmap-reload, last released 2025-04-09, -> prometheus-config-reloader). What is usually NOT the lever: a gated major on the Renovate Dashboard (#929) — verify it actually carries the fix first. What is left after those four splits three ways, and the split matters for the next triage: (a) FIXED ON MAIN, UNRELEASED — the project already bumped the dependency but has cut no release (mysqld-exporter, alertmanager); (b) NO FIX EXISTS ANYWHERE YET — the upstream dependency's own fix is newer than every release of the image, so no version of it can carry the fix (grafana's kin-openapi CRITICAL); (c) A MAJOR WOULD NOT HELP EITHER — the finding comes from a component the next major ships identically (mariadb's gosu findings: a pre-compiled gosu binary that 12.x pins to the same version, and whose upstream rebuilds only for CVEs it judges reachable in gosu — the vulnerable stdlib code is not linked into that binary, so they are waived by .github/trivy-waivers/mariadb/.trivyignore.yaml with govulncheck evidence beside it and the report lists them as waived rather than counting them; mariadb's other findings are base-image packages and follow levers 1 and 2). Only (a) is a waiting game." || rc=1
           # Customer-delivered: its own issue because the lever differs, the ref is already
           # frozen in the customer's repo. The shared failure-cause default does not apply.

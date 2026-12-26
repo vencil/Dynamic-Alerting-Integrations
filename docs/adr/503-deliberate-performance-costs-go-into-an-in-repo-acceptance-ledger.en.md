@@ -14,11 +14,22 @@ lang: en
 
 **Accepted** (2026-10-31)
 
+## Decision in brief
+
+**A deliberate performance cost is written into `.github/bench-accepted.toml` in the same PR that introduces it. The two performance gates (on PRs and after merging, see "Background") use only the entries that the change being judged added, and check the measurement against the bound each entry declares.**
+
+## Background
+
+There are two bench gates sharing one verdict. Both run only when a change touches threshold-exporter's non-test Go code, its Go module files, or the measurement tooling itself:
+
+- **On the PR**: PR head against the merge-base. Informational, does not block merging; draft PRs are skipped.
+- **After merging**: the last commit of the push to main against its parent. A regression opens an issue, which closes automatically only when a re-run of the same commit is no longer judged a regression.
+
+Some regressions are deliberate: an extra decode for correctness, one more field in a struct. If the trade-off is only written in a PR comment, the post-merge gate cannot read it and opens an issue; a real trade-off does not go away on a re-run, so someone has to look at the issue and close it by hand.
+
 ## Decision
 
-**A deliberate performance cost is written into `.github/bench-accepted.toml` in the same PR that introduces it. The two performance gates (on PRs and after merging, see Context) use only the entries that the change being judged added, and check the measurement against the bound each entry declares.**
-
-An entry states four things: which benchmarks (full names, no regular expressions), which metric (`sec/op`, `B/op` or `allocs/op`), the allowed bound (a percentage), and a one-line reason. The optional `issue` holds the number of the regression issue, for costs declared after the fact. One entry from the current ledger (the reason says that the merge done by the write check now also includes the built-in layer, which adds 11 keys):
+An entry in `.github/bench-accepted.toml` states four things: which benchmarks (full names, no regular expressions), which metric (`sec/op`, `B/op` or `allocs/op`), the allowed bound (a percentage), and a one-line reason. The optional `issue` holds the number of the regression issue, for costs declared after the fact. One entry from the current ledger (the reason says that the merge done by the write check now also includes the built-in layer, which adds 11 keys):
 
 ```toml {.quote src=".github/bench-accepted.toml"}
 [[accepted]]
@@ -82,15 +93,6 @@ The file holds no commit SHAs. Git decides which commit an entry belongs to, whi
 - **A broken ledger fails the verdict step.** Invalid TOML, an unknown field, a missing required field or a wrong type gives exit code 2. It is read neither as "no entries" nor as "everything accepted".
 - **Names must match the code.** Every benchmark name must be defined in exactly one place in the threshold-exporter tests, otherwise CI's Python tests turn red. An entry left behind by a renamed or removed benchmark is therefore noticed; two definitions of one name are rejected as well, because the gates match on the name alone.
 - **An increase from 0 cannot be covered.** A path that did not allocate and now does has no percentage; the verdict treats it as an unbounded increase, and no bound applies.
-
-## Context
-
-There are two bench gates sharing one verdict. Both run only when a change touches threshold-exporter's non-test Go code, its Go module files, or the measurement tooling itself:
-
-- **On the PR**: PR head against the merge-base. Informational, does not block merging; draft PRs are skipped.
-- **After merging**: the last commit of the push to main against its parent. A regression opens an issue, which closes automatically only when a re-run of the same commit is no longer judged a regression.
-
-Some regressions are deliberate: an extra decode for correctness, one more field in a struct. If the trade-off is only written in a PR comment, the post-merge gate cannot read it and opens an issue; a real trade-off does not go away on a re-run, so someone has to look at the issue and close it by hand.
 
 ## Consequences and known limitations
 

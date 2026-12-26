@@ -13,9 +13,15 @@ lang: en
 
 **Accepted** (2026-03-16)
 
-## Decision
+## Decision in brief
 
 **Routing settings have two layers: routing profiles for reuse, domain policies for constraints.** The three-layer contact-profile model is not adopted.
+
+## Background
+
+As the number of tenants grew, routing settings were duplicated widely: several tenants share an on-call team, a notification channel and a grouping strategy, yet each tenant's `_routing` had to repeat them. Renaming a team's Slack channel meant editing N files. Business domains have different compliance requirements for routing (a finance domain forbids Slack and requires PagerDuty, for example), and nothing enforced them.
+
+## Decision
 
 1. **Routing profile**: `_routing_profiles.yaml` defines named routing settings; a tenant references one with `_routing_profile: <name>`. The merge order is `_routing_defaults` → profile → the tenant's own `_routing`, each step a shallow merge per top-level key.
 2. **Domain policy**: `_domain_policy.yaml` declares compliance constraints for a set of tenants (allowed or forbidden receiver types, `group_by`, an upper bound on `repeat_interval`, a lower bound on `group_wait`, critical alerts must escalate to PagerDuty). It injects nothing; it only **validates** the merged result.
@@ -68,10 +74,6 @@ FAIL: 2 error(s) found (listed above)
 
 Tenant `db-a` writes no `_routing` of its own; its route comes entirely from the profile, and the policy judges the merged result.
 
-## Background
-
-As the number of tenants grew, routing settings were duplicated widely: several tenants share an on-call team, a notification channel and a grouping strategy, yet each tenant's `_routing` had to repeat them. Renaming a team's Slack channel meant editing N files. Business domains have different compliance requirements for routing (a finance domain forbids Slack and requires PagerDuty, for example), and nothing enforced them.
-
 ## The decisions in detail
 
 ### Routing profiles
@@ -102,7 +104,7 @@ In a hierarchical conf.d ([ADR-200](200-conf-d-directory-hierarchy-mixed-mode-mi
 - `scaffold_tenant.py --routing-profile`: a new tenant references a profile directly.
 - `da-tools opa-evaluate`: additional policies written in Rego (alongside domain policies).
 
-## Consequences and known limits
+## Consequences and known limitations
 
 - **One change is enough**: N tenants share one profile, and changing the profile changes them all, instead of editing N files.
 - **Compliance is machine-checked**: a platform engineer declares "the finance domain may not use Slack", and the generator and CI enforce it instead of human review.
