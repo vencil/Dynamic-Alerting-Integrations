@@ -42,7 +42,7 @@ jobs:
     steps:
       # persist-credentials: false — everything below is local.
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -64,7 +64,7 @@ jobs:
           exit 1
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -76,7 +76,7 @@ jobs:
           tool: promtool
 
       - name: Cache pinned binary downloads (vmutils)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/vibe-dl-vmutils
           key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('toolchain/victoriametrics.env') }}
@@ -127,7 +127,7 @@ jobs:
       issues: write
     steps:
       - name: Fetch the reporter action
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/actions/report-scheduled-failure
           persist-credentials: false

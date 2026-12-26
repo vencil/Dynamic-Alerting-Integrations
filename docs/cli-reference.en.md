@@ -1523,7 +1523,7 @@ python3 scripts/tools/ops/backtest_threshold.py --config-dir conf.d \
 git worktree remove /tmp/backtest-base   # if the directory was deleted directly: git worktree prune
 
 # CI (GitHub Actions): check the PR base out into its own path
-#   - uses: actions/checkout@v6
+#   - uses: actions/checkout@v7
 #     with:
 #       ref: ${{ github.event.pull_request.base.sha }}
 #       path: .backtest-base

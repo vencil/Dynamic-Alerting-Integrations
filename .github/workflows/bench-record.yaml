@@ -26,7 +26,7 @@ jobs:
     steps:
       # persist-credentials: false — no step needs git credentials after checkout.
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -35,7 +35,7 @@ jobs:
       # Writing would export that build to every other workflow (CodeQL
       # cache-poisoning); reading would import someone else's poison into main's side.
       - name: Set up Go 1.26
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
@@ -85,7 +85,7 @@ jobs:
 
       - name: Checkout reference version
         if: steps.ref.outputs.ok == 'true'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.ref.outputs.sha }}
           path: .ref
@@ -336,14 +336,14 @@ jobs:
       actions: read   # gh run list / gh run download (prior nights' artifacts)
     steps:
       - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       # setup-python has no PyYAML (scripts/tools/_lib_io imports it): install from
       # the lock (test_workflow_python_deps).
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -369,7 +369,7 @@ jobs:
       issues: write
     steps:
       - name: Fetch the reporter action
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/actions/report-scheduled-failure
           persist-credentials: false

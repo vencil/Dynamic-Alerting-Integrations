@@ -83,7 +83,7 @@ jobs:
           echo "::error::The RENOVATE_APP_CLIENT_ID variable or the RENOVATE_APP_PRIVATE_KEY secret is missing (Settings → Secrets and variables → Actions). See the set-up steps at the top of .github/workflows/renovate.yaml."
           exit 1
 
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Scoped to this repository (no `owner`/`repositories`), lives one hour, revoked
       # when the job ends.
@@ -146,7 +146,7 @@ jobs:
       issues: write
     steps:
       - name: Fetch the reporter action
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/actions/report-scheduled-failure
           persist-credentials: false

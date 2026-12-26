@@ -157,7 +157,7 @@ GITLAB_HELM_IMAGE = f'alpine/helm:{HELM_VERSION}@{HELM_DIGEST}'
 #: the generated copy, the `uses:` lines in docs/ and this repository's own
 #: workflows in one PR (renovate.json); what they are held to is the ACTION PIN
 #: POLICY below.
-CHECKOUT_ACTION = 'actions/checkout@v6'
+CHECKOUT_ACTION = 'actions/checkout@v7'
 SETUP_HELM_ACTION = 'azure/setup-helm@v5'
 STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4'
 
