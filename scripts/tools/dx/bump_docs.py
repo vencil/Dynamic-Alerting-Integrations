@@ -674,18 +674,6 @@ def _build_exporter_rules():
         # example was replaced by a pointer to the Helm chart's values.yaml.
         # OCI chart --version in scenario docs
         {
-            "file": "docs/scenarios/multi-cluster-federation.md",
-            "desc": "OCI chart --version in federation scenario (zh)",
-            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
-            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
-        },
-        {
-            "file": "docs/scenarios/multi-cluster-federation.en.md",
-            "desc": "OCI chart --version in federation scenario (en)",
-            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
-            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
-        },
-        {
             "file": "docs/migration-guide.en.md",
             "desc": "OCI chart --version in migration guide (en)",
             "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
@@ -1001,14 +989,6 @@ def _build_platform_rules():
         "desc": "tenant-config.schema.json version field",
         "pattern": r'"version"\s*:\s*"v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?"',
         "replacement": lambda v: f'"version": "v{v}"',
-    })
-
-    # docs/schemas/README.md version header
-    rules.append({
-        "file": "docs/schemas/README.md",
-        "desc": "schemas README version header",
-        "pattern": r"\*\*Version\*\*:\s*v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?",
-        "replacement": lambda v: f"**Version**: v{v}",
     })
 
     # mkdocs.yml extra.platform_version / tools_version

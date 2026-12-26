@@ -92,7 +92,6 @@ AUDIENCE_DISPLAY = {
 # so this is a union rather than a replacement.
 SKIP_FILES = DOCS_TREE_SYMLINK_ALIAS_PATHS | {
     "docs/tags.md",
-    "docs/README.md",
     "docs/internal/doc-map.md",
     "docs/internal/doc-map.en.md",
     "docs/internal/tool-map.md",

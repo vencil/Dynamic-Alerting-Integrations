@@ -61,5 +61,5 @@ If your cluster already runs the Prometheus Operator, the platform delivers rule
 ## Next steps
 
 - Still evaluating? → [Decision Matrix](../getting-started/decision-matrix.md) · [Architecture & Design](../architecture-and-design.en.md)
-- Want to get hands-on? → [Platform Engineer Quickstart](../getting-started/for-platform-engineers.en.md) · [Hands-on Scenario Guides](../scenarios/README.md)
+- Want to get hands-on? → [Platform Engineer Quickstart](../getting-started/for-platform-engineers.en.md)
 - Migrating an existing system? → [Migration Guide](../migration-guide.en.md)

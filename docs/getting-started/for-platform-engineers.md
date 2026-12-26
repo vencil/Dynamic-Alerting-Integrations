@@ -387,7 +387,7 @@ make benchmark ARGS="--under-load --routing-bench --alertmanager-bench --reload-
 Platform 本身提供 Rule Pack alert（如 exporter 離線、Alertmanager delay > 1m）：
 
 ```bash
-kubectl get alerts -n monitoring | grep platform
+curl -s http://localhost:9090/api/v1/alerts | jq '.data.alerts[] | select(.labels.alert_source=="platform") | .labels.alertname'
 ```
 
 ## 生產環境安全加固
@@ -413,61 +413,25 @@ kubectl create secret generic grafana-credentials \
 
 Prometheus 的 `/-/quit` 端點可關閉服務（需 `--web.enable-lifecycle`）。**Alertmanager 沒有 `/-/quit`**（v0.33.1 實測 404），但它的 `/-/reload` 無條件啟用且關不掉。兩者都應透過 NetworkPolicy 擋掉**叢集內其他 Pod** 對管理埠的存取（同 Pod 內的 `config-reloader` sidecar 走 loopback，不經 NetworkPolicy，也不需要放行）。
 
-### Secrets Management — Migrating from ConfigMap to K8s Secret
+### 通知憑證
 
-Alertmanager receiver 的敏感資訊（Slack token、webhook URL 等）必須存放在 K8s Secret，不可用 ConfigMap。基本做法是 `secretKeyRef`，進階做法整合 External Secrets Operator + HashiCorp Vault（自動輪換 + 審計日誌）。
-
-**基本做法 — K8s Secret + secretKeyRef：**
+Slack token、webhook 網址等憑證放在 K8s Secret，租戶檔只寫「用哪個 Secret 的哪個鍵」。Alertmanager 的設定檔不會展開環境變數，所以不要用環境變數帶憑證。
 
 ```bash
-# 1. 建立 Secret（一次性或由 CI 管理）
-kubectl create secret generic alertmanager-secrets \
-  --from-literal=slack-api-url='https://hooks.slack.com/services/T.../B.../xxx' \
-  --from-literal=pagerduty-key='your-service-key' \
-  -n monitoring
+kubectl create secret generic da-db-a -n monitoring \
+  --from-literal=slack-url='https://hooks.slack.com/services/T.../B.../xxx'
 ```
 
-```yaml
-# 2. 在 Alertmanager Deployment 中參照
-env:
-  - name: SLACK_API_URL
-    valueFrom:
-      secretKeyRef:
-        name: alertmanager-secrets
-        key: slack-api-url
-  - name: PAGERDUTY_KEY
-    valueFrom:
-      secretKeyRef:
-        name: alertmanager-secrets
-        key: pagerduty-key
+```yaml {.confd}
+tenants:
+  db-a:
+    _routing:
+      receiver:
+        type: slack
+        api_url: {secret: {key: slack-url}}
 ```
 
-在 `generate_alertmanager_routes.py` 產生的 receiver 配置中，使用 `<secret>` 或環境變數參照而非明文值。
-
-**進階做法 — External Secrets Operator + HashiCorp Vault：**
-
-生產環境若需中央化 secrets 管理、自動輪換和審計日誌，整合 External Secrets Operator (ESO)：
-
-```bash
-# 1. 安裝 External Secrets Operator
-helm repo add external-secrets https://charts.external-secrets.io
-helm install external-secrets external-secrets/external-secrets -n external-secrets --create-namespace
-```
-
-```yaml {.k8s}
-# 2. 設定 SecretStore（連接 Vault）
-apiVersion: external-secrets.io/v1beta1
-kind: SecretStore
-metadata:
-  name: vault-backend
-  namespace: monitoring
-spec:
-  provider:
-    vault:
-      server: "https://vault.internal:8200"
-      path: "secret"
-      version: "v2"
-```
+租戶的 Secret 名稱固定是 `da-<租戶>`。Secret 怎麼掛進 Alertmanager、共用 Secret 與輪換，見 [BYO Alertmanager 整合指南](../integration/byo-alertmanager-integration.md#憑證放在-secretsecretref)。Secret 本身可以由 External Secrets Operator 之類的工具建立，平台只看名稱與鍵。
 
 ### Webhook Domain Allowlist
 
@@ -527,12 +491,3 @@ A: Kubernetes Projected Volume 的特性。設定 `optional: true` 後，如果�
 A: 不直接修改 Rule Pack。在 tenant YAML 中用 `_routing.overrides[]` 覆蓋單個規則的路由，或用 custom rule governance（lint_custom_rules.py）新增自訂規則。
 
 > 💡 **互動工具** — 驗證配置可用 [Config Lint](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/config-lint.jsx)。比較配置變更用 [Config Diff](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/config-diff.jsx)。查看 Rule Pack 依賴用 [Dependency Graph](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/dependency-graph.jsx)。不確定下一步做什麼？[入門精靈](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx) 會問你的角色與目標，並記下進度。所有工具見 [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/)。需要在企業內網部署？用 `da-portal` Docker image：`docker run -p 8080:80 ghcr.io/vencil/da-portal`（[部署說明](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md)）。
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["Platform Engineer 快速入門指南"](for-platform-engineers.md) | ⭐⭐⭐ |
-| ["Domain Expert (DBA) 快速入門指南"](for-domain-experts.md) | ⭐⭐ |
-| ["Tenant 快速入門指南"](for-tenants.md) | ⭐⭐ |
-| ["Migration Guide — 遷移指南"](../migration-guide.md) | ⭐⭐ |

@@ -359,12 +359,14 @@ flowchart TD
     C2 --> C3["Mark original Tier 3 as deprecated<br/>Set expiry"]
     B -- NO --> D{"Past<br/>expiry date?"}
     D -- YES --> E["Notify tenant owner"]
-    E --> E1["No response in 14 days<br/>→ Auto-disable"]
+    E --> E1["The platform team contacts the owner<br/>and renews or removes it by hand"]
     D -- NO --> F{"Evaluation duration<br/>consistently elevated?"}
     F -- YES --> G["Platform Engineering notifies tenant"]
     G --> G1["Not optimized in 30 days<br/>→ Forced removal"]
     F -- NO --> H["Retain until next review"]
 ```
+
+An expired rule is not disabled, and nobody is reminded. At each quarterly review the platform team checks `expiry` and renews or removes the rule.
 
 ---
 
@@ -532,12 +534,3 @@ Two `absence` properties to know up front: (1) it **respects maintenance** mode 
 When the exporter is alive but the value is hours-old stale, `==` fires on the old code. Use the recipe's `for:` to require the condition to **persist**, filtering transient/stale reads.
 
 A runnable safe-pairing example lives in `rule-packs/recipes/examples/conf.d/shop-a.yaml` (the `semisync_errno_1236` case + the `service_status_code` Shape-X pairing).
-
----
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["多租戶客製化規則治理規範 (Custom Rule Governance Model)"](./custom-rule-governance.md) | ⭐⭐⭐ |
-| ["Governance, Audit & Security Compliance"] | ⭐⭐ |

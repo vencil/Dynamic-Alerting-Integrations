@@ -115,7 +115,6 @@ const GOALS = {
       desc: t("兩個以上的叢集，各有自己的 Prometheus，告警集中處理。", "Two or more clusters, each with its own Prometheus, alerts handled centrally."),
       steps: [
         { id: "federation-guide", doc: "docs/integration/federation-integration.md", label: t("讀聯邦整合指南", "Read the federation guide"), why: t("中央 exporter 加邊緣 Prometheus 的架構。", "The central exporter plus edge Prometheus layout.") },
-        { id: "federation-scenario", doc: "docs/scenarios/multi-cluster-federation.md", label: t("讀多叢集情境", "Read the multi-cluster scenario"), why: t("指標怎麼從邊緣流到中央、跨叢集怎麼路由。", "How metrics flow edge to centre and how routing crosses clusters.") },
         { id: "capacity", tool: "capacity-planner", label: t("估算容量", "Estimate capacity"), why: t("估算平台需要的資源。", "Estimate the resources the platform needs.") },
       ],
     },

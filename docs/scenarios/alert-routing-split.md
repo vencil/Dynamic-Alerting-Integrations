@@ -198,13 +198,3 @@ tenants:
 > - [Config Diff](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/config-diff.jsx) — 比對路由配置變更
 > - [Routing Trace](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/routing-trace.jsx) — 追蹤一則告警沿路由樹走到哪個 receiver
 > - [Config Lint](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/config-lint.jsx) — 驗證路由配置的正確性
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["場景：同一 Alert、不同語義 — Platform/NOC vs Tenant 雙視角通知"](alert-routing-split.md) | ⭐⭐⭐ |
-| ["驗證場景與平台行為"](verified-scenarios.md) | ⭐⭐ |
-| ["場景：多叢集聯邦架構 — 中央閾值 + 邊緣指標"](multi-cluster-federation.md) | ⭐⭐ |
-| ["場景：Shadow Monitoring 全自動切換工作流"](shadow-monitoring-cutover.md) | ⭐⭐ |
-| ["場景：租戶完整生命週期管理"](tenant-lifecycle.md) | ⭐⭐ |

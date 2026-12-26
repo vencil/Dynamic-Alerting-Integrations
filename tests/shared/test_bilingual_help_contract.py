@@ -166,7 +166,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "generate_alert_reference.py": _R_DX,
     "generate_changelog.py": _R_DX,
     "generate_crd_schemas.py": _R_DX,
-    "generate_nav.py": _R_DX,
     "generate_platform_data.py": _R_DX,
     "generate_rule_pack_readme.py": _R_DX,
     "generate_rulepack_configmaps.py": _R_DX,

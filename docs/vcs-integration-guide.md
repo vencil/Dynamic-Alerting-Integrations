@@ -132,16 +132,8 @@ writeBack:
 
 | 症狀 | 可能原因 | 解法 |
 |------|---------|------|
-| 啟動時 `FATAL: token validation failed` | Token 權限不足或過期 | 確認 Token scope 正確、未過期 |
+| log 有 `token validation failed`（服務照常啟動，但開 PR 可能失敗） | Token 權限不足或過期，或啟動當下連不到 Git 平台 | 先看同一行的 `error`：是連線問題就檢查網路；否則確認 Token scope 正確、未過期 |
 | PR 建立失敗 `403 Forbidden` | Token 缺少 repo 寫入權限 | GitHub: 需 `contents:write` + `pull_requests:write`；GitLab: 需 `api` scope |
 | `FATAL: TA_GITHUB_TOKEN is required` | 未設定環境變數 | 確認 `TA_WRITE_MODE` 和對應 Token 環境變數都已設定 |
 | PR 建立成功但 GitOps 未部署 | ArgoCD/Flux 未監聽目標分支 | 確認 GitOps controller 監聽的分支與 `TA_GIT_BASE_BRANCH` 一致 |
 | 自託管實例連線逾時 | `*_API_URL` 設定錯誤或網路不通 | 確認 URL 格式正確（含 `/api/v3` for GitHub Enterprise） |
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| [ADR-301 租戶設定寫回 Git](adr/301-tenant-api-writes-tenant-config-back-to-git.md) | ⭐⭐⭐ |
-| [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) | ⭐⭐⭐ |
-| [GitOps 部署指南](integration/gitops-deployment.md) | ⭐⭐ |

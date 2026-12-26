@@ -360,7 +360,7 @@ flowchart TD
     C2 --> C3["原 Tier 3 標記 deprecated<br/>設定 expiry"]
     B -- NO --> D{"已過<br/>expiry date？"}
     D -- YES --> E["通知 Tenant owner"]
-    E --> E1["14 天未回應<br/>→ 自動停用"]
+    E --> E1["平台團隊聯絡 owner，<br/>續期或手動移除"]
     D -- NO --> F{"evaluation duration<br/>持續偏高？"}
     F -- YES --> G["Platform Engineering 通知 Tenant"]
     G --> G1["30 天未優化<br/>→ 強制下架"]
@@ -369,7 +369,7 @@ flowchart TD
 
 **已實作的平台監控**：Grafana Platform Dashboard 已包含租戶三態狀態（silent/maintenance/severity dedup）、reload 活動追蹤、cardinality 監控面板，可觀察平台整體健康度。
 
-**規劃中**：Custom Rule 數量分佈追蹤（`da_custom_rule_count{tier="3"}`）、Tier 3 佔比自動告警（目標 ≤5%）。待首批 Tier 3 Rule 上線後啟動。
+規則到期時不會自動停用，也不會有提醒。每季 Review 時由平台團隊檢查 `expiry`，續期或移除。
 
 ---
 
@@ -538,12 +538,3 @@ value-form 比對有個共同盲點：**exporter 死掉 → series 消失 → �
 exporter 活著、但值是數小時前的 stale 值時，`==` 會對舊代碼觸發。用 recipe 的 `for:` 要求條件**持續**一段時間，過濾瞬時／陳舊讀數。
 
 可執行的安全配對範例見 `rule-packs/recipes/examples/conf.d/shop-a.yaml`（`semisync_errno_1236` 案例 + `service_status_code` 的 Shape-X 配對）。
-
----
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["Multi-Tenant Custom Rule Governance Model"] | ⭐⭐⭐ |
-| ["治理、稽核與安全合規"](./governance-security.md) | ⭐⭐ |

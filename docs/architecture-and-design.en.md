@@ -41,7 +41,7 @@ This is the **architecture Hub** for the "Multi-Tenant Dynamic Alerting Platform
 | [Multi-Cluster Tenant Specification](design/multi-cluster-tenants.en.md) | Cluster identity, how rules are written, presence, the per-cluster meaning of each alert and recipe, and the known false and missed alerts when one tenant runs in several clusters (the decision and its reasons are in ADR-401) | Platform / SRE |
 | [conf.d Inheritance and Merge Specification](design/conf-d-inheritance.en.md) | What `null` and `"disable"` do at each level, who reads the main top-level keys, how the two hashes are computed, the routing limits, and how the built-in layer is written and drifts (the decision and its reasons are in ADR-201) | Platform / SRE |
 | [Rule Packs & Projected Volume](design/rule-packs.en.md) | Rule packs, three-part structure, bilingual annotations | Platform / Domain Expert |
-| [High Availability (HA)](design/high-availability.en.md) | 2-replica strategy, PDB, rolling update, SLA 99.9%+ | Platform / SRE |
+| [High Availability (HA)](design/high-availability.en.md) | 2-replica strategy, PDB, rolling update | Platform / SRE |
 | [Runtime Canary Design](design/runtime-canary.en.md) | End-to-end liveness of the custom-alert compile pipeline, dead-man's-switch, two-layer bad-tenant isolation account (ADR-106 design-readiness) | Platform / SRE |
 | [Recipe Would-Fire Preview Design](design/recipe-would-fire-preview.en.md) | see whether a recipe fires in the same modal; compiler+promtool inverted-assert, facade host, synthetic input (#657 P1 design-readiness) | Platform / Domain Expert / SRE |
 | [Future Roadmap](design/roadmap-future.en.md) | v2.9.0 delivered + v2.10.0+ exploration | Platform / decision-maker |
@@ -50,7 +50,6 @@ This is the **architecture Hub** for the "Multi-Tenant Dynamic Alerting Platform
 | [Alert Design Fundamentals](alerting-design-fundamentals.en.md) · [SLOs & Error Budgets](alerting-slo-error-budget.en.md) · [Beyond Actionable](alerting-best-practices.en.md) | Alerting best-practices series: symptom-based design, SLO/burn-rate thresholds, the idempotency spectrum, action-layer guardrails, honest "practice × platform enforcement" mapping | SRE / Domain Expert / Tenant |
 | [Governance & Security](governance-security.en.md) | Audit, security discipline | Platform / Security |
 | [Troubleshooting](troubleshooting.en.md) | Edge cases, diagnostics | Platform / SRE / Tenant |
-| [Verified Scenarios](scenarios/verified-scenarios.en.md) | Scenario matrix | Platform / SRE |
 | *Onboarding & migration* | | |
 | [Migration Engine](migration-engine.en.md) | AST migration of an existing PromRule corpus | Platform / DevOps |
 | [Migration Toolkit Install](migration-toolkit-installation.en.md) | Three delivery paths, supply-chain verification | Platform / DevOps |
@@ -214,7 +213,7 @@ The table below indexes the **core design concepts** (timeless capabilities, not
 | **Rule Packs** | Zero PR conflicts for cross-team parallel development | One Projected Volume source per pack + three-part structure + bilingual annotations | [rule-packs.en.md](design/rule-packs.en.md) |
 | **Customer Migration Pipeline** | Existing PromRule corpus → `conf.d/`; anti-vendor-lock-in; zero orphan-tenant risk | Migration chain (parse → per-tenant `migrate` → conf.d PR → Dangling Defaults Guard). Diagram in [§1.3](#13-customer-migration--gitops-governance-pipeline-day-0--day-1--day-2) | [migration-toolkit-installation.en.md](migration-toolkit-installation.en.md) |
 | **Performance Architecture** | Rule count does not grow with tenants; evaluation costs less than per-tenant copies | Pre-computed Recording Rules, O(M) complexity, Cardinality Guard | [benchmarks.en.md](benchmarks.en.md) |
-| **High Availability (HA)** | SLA 99.9%+ alert reliability, zero-downtime rolling updates | 2 replicas, PDB, `max by(tenant)` prevents double-counting | [high-availability.en.md](design/high-availability.en.md) |
+| **High Availability (HA)** | A replica keeps serving during updates, and through a node failure when the two replicas are on different nodes | 2 replicas, PDB, `max by(tenant)` prevents double-counting | [high-availability.en.md](design/high-availability.en.md) |
 | **Future Roadmap** | Permissions × observability loop × intelligence | Field-level RBAC, Auto-Discovery, DaC, Anomaly-Aware Threshold | [roadmap-future.en.md](design/roadmap-future.en.md) |
 
 ---
@@ -325,7 +324,7 @@ spec:
 
 **Guarantee:** Always 1 replica serving Prometheus scrapes, even during active maintenance
 
-**Complete deployment YAML & SLA analysis** in [high-availability.en.md](design/high-availability.en.md)
+**What is guaranteed, and how to handle the alerts**: [High availability design](design/high-availability.en.md)
 
 ---
 

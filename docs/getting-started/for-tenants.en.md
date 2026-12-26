@@ -311,12 +311,3 @@ A: Profiles are fill-in only — they apply only when the tenant hasn't set that
 A: Run the command under *Self-Service Verification › View Inheritance Chain* above — its `resolved` / `declared` sections are the answer, and that section also explains why a `<base>_critical` key shows up in neither of them. Per-key units and suggested starting points live in the header comments of each Rule Pack YAML.
 
 > 💡 **First time going live?** Start with the [interactive getting-started wizard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../getting-started/wizard.jsx): pick "Tenant" and your goal, and it lists the tools and documents to open next and remembers the steps you tick off. Want to see the complete platform in action? [Platform Demo](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/platform-demo.jsx) demonstrates real scenarios. See all tools at [Interactive Tools Hub](https://vencil.github.io/Dynamic-Alerting-Integrations/). For enterprise intranet deployment, use the `da-portal` Docker image: `docker run -p 8080:80 ghcr.io/vencil/da-portal` ([deployment guide](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md)).
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["Tenant Quick Start Guide"](for-tenants.en.md) | ⭐⭐⭐ |
-| ["Migration Guide — From Traditional Monitoring to Dynamic Alerting Platform"](../migration-guide.en.md) | ⭐⭐ |
-| ["Domain Expert (DBA) Quick Start Guide"](for-domain-experts.en.md) | ⭐⭐ |
-| ["Platform Engineer Quick Start Guide"](for-platform-engineers.en.md) | ⭐⭐ |

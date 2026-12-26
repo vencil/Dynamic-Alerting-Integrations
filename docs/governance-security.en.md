@@ -82,8 +82,10 @@ If an administrator accidentally modifies `_rbac.yaml` and locks everyone (inclu
 **Step 0 (always): find out where your `_rbac.yaml` actually comes from**
 
 ```bash
-kubectl -n <namespace> get deploy tenant-api -o yaml | grep -- '--rbac='
+kubectl -n <namespace> get deploy tenant-api -o yaml | grep -A1 -e 'TA_RBAC_PATH' -e '--rbac='
 ```
+
+This prints the file path in use; edit that one.
 
 ⚠️ The shipped k8s / Helm deployments read ConfigMap **`rbac-config`**, not `conf.d/_rbac.yaml` in the Git repo. For those two postures, editing the Git copy has no effect — use Scenario A.
 

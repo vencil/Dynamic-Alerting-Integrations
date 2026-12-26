@@ -177,9 +177,6 @@ class DocLinkChecker:
             "docs/CHANGELOG.md",
             "docs/includes/",
             "docs/tags.md",
-            "docs/getting-started/README.md",
-            # Navigation index pages (zh-only landing pages with Language switch banners)
-            "docs/scenarios/README.md",
             # TODO(v2.7.0): translate vcs-integration-guide to .en.md
             "docs/vcs-integration-guide.md",
         }

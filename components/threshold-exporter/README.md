@@ -8,7 +8,7 @@
 
 > **這份文件給誰？** 給操作 exporter、撰寫平台／領域 `_defaults.yaml` 與 recipe 的 **Platform Engineer** 與 **Domain Expert**。
 > 你是 **Tenant**（只想調自己租戶的閾值或加告警）→ 直接走 **[Tenant 入門](../../docs/getting-started/for-tenants.md)** 用 portal 自助，通常不必碰這份參考。
-> 不確定角色？→ **[選擇你的角色](../../docs/getting-started/README.md)**。
+> 不確定角色？→ **[選擇你的角色](../../docs/index.md)**。
 
 **相關文件：** [Helm chart](../../helm/threshold-exporter/) · [架構與設計](../../docs/architecture-and-design.md) · [遷移指南](../../docs/migration-guide.md) · [Rule Packs](../../rule-packs/README.md) · [版本歷程 CHANGELOG](../../CHANGELOG.md)
 

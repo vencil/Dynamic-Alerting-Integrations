@@ -82,8 +82,10 @@ tenant-api 透過 `_rbac.yaml` 控制 API 層級的讀寫權限。RBAC Manager �
 **步驟 0（必做）：先確認你的 `_rbac.yaml` 從哪裡來**
 
 ```bash
-kubectl -n <namespace> get deploy tenant-api -o yaml | grep -- '--rbac='
+kubectl -n <namespace> get deploy tenant-api -o yaml | grep -A1 -e 'TA_RBAC_PATH' -e '--rbac='
 ```
+
+顯示檔案路徑，部署用的是哪一個就改哪一個。
 
 ⚠️ 出貨的 k8s / Helm 部署讀的是 **ConfigMap `rbac-config`**，不是 git repo 裡的 `conf.d/_rbac.yaml`。對這兩種姿態，編輯 git 的 `conf.d/_rbac.yaml` 不會有任何效果——走情境 A。
 

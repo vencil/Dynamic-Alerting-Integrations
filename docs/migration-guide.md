@@ -226,7 +226,7 @@ da-tools check-alert MariaDBHighConnections db-a           # alert 狀態
 da-tools diagnose db-a                                     # 租戶健康總檢
 ```
 
-完整驗證清單（YAML 驗證、alert 狀態、三態測試、routing、operational_mode、盲區掃描）：[Tenant 生命週期 §上線階段](scenarios/tenant-lifecycle.md#階段-12上線day-0)。
+完整驗證清單：[租戶上線到下架](scenarios/tenant-lifecycle.md#上線)。
 
 **遷移完成後 Tenant 自助管理範圍**：閾值三態、`_critical` 後綴、`_routing`（+ overrides）、`_silent_mode`、`_state_maintenance`、`_severity_dedup`。Platform Team 控制 `_defaults.yaml` 的 `_routing_defaults` 與 `_routing_enforced`。詳見 [GitOps 部署指南 §7](integration/gitops-deployment.md#7-tenant-自助設定範圍)。
 
@@ -440,21 +440,21 @@ da-tools deprecate mysql_slave_lag mysql_innodb_buffer_pool --execute  # 批次
 
 ## 相關資源
 
-| 資源 | 相關性 |
-|------|--------|
-| **進階遷移情境（本指南未涵蓋）** | |
-| [Multi-System Migration Playbook](scenarios/multi-system-migration-playbook.md)（3-system：Prom→VM + 規則 + AM 同時換）| ⭐⭐⭐ |
-| [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)（四階段零停機行動手冊）| ⭐⭐⭐ |
-| [Staged Adoption Lifecycle](scenarios/staged-adoption-guide.md)（cutover 後 `custom_*` → golden 漸進）| ⭐⭐⭐ |
-| [Migration Troubleshooting Checklist](integration/troubleshooting-checklist.md)（遷移過程 symptom-keyed runbook）| ⭐⭐⭐ |
-| [Shadow Monitoring SRE SOP](./shadow-monitoring-sop.md) | ⭐⭐⭐ |
-| **工具與引擎參考** | |
-| [`migration-toolkit-installation.md`](migration-toolkit-installation.md)（三條交付路徑 + cosign keyless 驗章）| ⭐⭐⭐ |
-| [`cli-reference.md`](./cli-reference.md)（所有 `da-tools` 命令 + flag 矩陣）| ⭐⭐⭐ |
-| [AST 遷移引擎架構](./migration-engine.md)（Prometheus 語法樹 + 租戶隔離注入 + 載入點）| ⭐⭐ |
-| [VictoriaMetrics Integration](integration/victoriametrics-integration.md)（VM stack 整合導覽）| ⭐⭐ |
-| **角色快速入門** | |
-| [Tenant 快速入門指南](getting-started/for-tenants.md) | ⭐⭐ |
-| [Domain Expert (DBA) 快速入門指南](getting-started/for-domain-experts.md) | ⭐⭐ |
-| [Platform Engineer 快速入門指南](getting-started/for-platform-engineers.md) | ⭐⭐ |
-| [Deployment Decision Matrix](getting-started/decision-matrix.md)（ConfigMap vs Operator CRD）| ⭐⭐ |
+| 資源 |
+|---|
+| **進階遷移情境（本指南未涵蓋）** |
+| [Multi-System Migration Playbook](scenarios/multi-system-migration-playbook.md)（3-system：Prom→VM + 規則 + AM 同時換） |
+| [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)（四階段零停機行動手冊） |
+| [Staged Adoption Lifecycle](scenarios/staged-adoption-guide.md)（cutover 後 `custom_*` → golden 漸進） |
+| [Migration Troubleshooting Checklist](integration/troubleshooting-checklist.md)（遷移過程 symptom-keyed runbook） |
+| [Shadow Monitoring SRE SOP](./shadow-monitoring-sop.md) |
+| **工具與引擎參考** |
+| [`migration-toolkit-installation.md`](migration-toolkit-installation.md)（三條交付路徑 + cosign keyless 驗章） |
+| [`cli-reference.md`](./cli-reference.md)（所有 `da-tools` 命令 + flag 矩陣） |
+| [AST 遷移引擎架構](./migration-engine.md)（Prometheus 語法樹 + 租戶隔離注入 + 載入點） |
+| [VictoriaMetrics Integration](integration/victoriametrics-integration.md)（VM stack 整合導覽） |
+| **角色快速入門** |
+| [Tenant 快速入門指南](getting-started/for-tenants.md) |
+| [Domain Expert (DBA) 快速入門指南](getting-started/for-domain-experts.md) |
+| [Platform Engineer 快速入門指南](getting-started/for-platform-engineers.md) |
+| [Deployment Decision Matrix](getting-started/decision-matrix.md)（ConfigMap vs Operator CRD） |

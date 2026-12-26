@@ -73,14 +73,3 @@ Full flags and exit codes: [`cli-reference.en.md#migrate`](cli-reference.en.md#m
 ---
 
 > This document was extracted from [`architecture-and-design.en.md`](architecture-and-design.en.md).
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["AST 遷移引擎架構"](./migration-engine.md) | ⭐⭐⭐ |
-| ["Migration Guide — From Traditional Monitoring to Dynamic Alerting Platform"] | ⭐⭐ |
-| ["Shadow Monitoring SRE SOP"] | ⭐⭐ |
-| ["da-tools CLI Reference"] | ⭐⭐ |
-| ["GitOps Deployment Guide"] | ⭐⭐ |
-| ["Grafana Dashboard Guide"] | ⭐⭐ |

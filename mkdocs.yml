@@ -20,11 +20,8 @@ exclude_docs: |
 # docs_dir). This is the *declaration* half of `validation.nav.omitted_files`
 # below: without it that gate would flag all 72 of these and never go green.
 #
-# The list is not new policy — it is the same exemption set that
-# scripts/tools/dx/generate_nav.py has carried in its EXCLUDE_PATTERNS
-# constant, plus the ZH-primary/EN-auxiliary language policy. Moving it here
-# puts it next to the nav it talks about, where a reader editing the nav can
-# see it, instead of in a Python constant that MkDocs cannot read.
+# The list is this file's own exemption set plus the ZH-primary/EN-auxiliary
+# language policy.
 #
 # ⚠️ `overrides/` is the theme's `custom_dir`, but it lives INSIDE docs_dir, so a
 # `.md` dropped there is treated as a doc page like any other — measured: a probe
@@ -263,7 +260,6 @@ plugins:
             "ADR-503 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測": "ADR-503 Deliberate performance costs go into an in-repo acceptance ledger, which the bench gates check against measurements"
             # ADR_NAV_EN_END
             總覽: Overview
-            CLI 速查表: CLI Cheat Sheet
             互動式工具: Interactive Tools
             Migration Troubleshooting Checklist: Migration Troubleshooting Checklist
 
@@ -362,7 +358,6 @@ extra_javascript:
 nav:
   - 首頁: index.md
   - 快速入門:
-    - 快速入門導覽: getting-started/README.md
     - Platform Engineers: getting-started/for-platform-engineers.md
     - Domain Experts: getting-started/for-domain-experts.md
     - Tenants: getting-started/for-tenants.md
@@ -375,7 +370,6 @@ nav:
     - 告警門檻與錯誤預算: alerting-slo-error-budget.md
     - 告警動作與冪等: alerting-best-practices.md
     - 設計深潛:
-      - 總覽: design/README.md
       - Config-Driven 架構設計: design/config-driven.md
       - Rule Packs 與 Projected Volume 架構: design/rule-packs.md
       - 告警涵蓋範圍與覆蓋率基準: design/alert-coverage.md
@@ -471,12 +465,10 @@ nav:
     - Custom Rule 治理: custom-rule-governance.md
     - 跨租戶 ConfigMap 硬化: cross-tenant-configmap-hardening.md
   - 場景:
-    - 場景指南導覽: scenarios/README.md
     - Alert Routing Split: scenarios/alert-routing-split.md
     - Shadow Monitoring 切換: scenarios/shadow-monitoring-cutover.md
     - Staged Adoption Lifecycle: scenarios/staged-adoption-guide.md
     - Version-Aware Thresholds: scenarios/version-aware-thresholds.md
-    - 多叢集 Federation: scenarios/multi-cluster-federation.md
     - Tenant 生命週期: scenarios/tenant-lifecycle.md
     - Multi-System Migration Playbook: scenarios/multi-system-migration-playbook.md
     - 動手實驗：從零到生產告警: scenarios/hands-on-lab.md
@@ -485,10 +477,8 @@ nav:
     - Flat → conf.d 切換決策: scenarios/flat-to-conf-d-cutover-decision.md
     - 千租戶規模管理: scenarios/manage-at-scale.md
     - Shadow Audit 告警品質評估: scenarios/shadow-audit.md
-    - 驗證場景與平台行為: scenarios/verified-scenarios.md
   - 參考:
     - da-tools CLI: cli-reference.md
-    - CLI 速查表: cheat-sheet.md
     - 互動式工具: interactive-tools.md
     - API 端點: api/README.md
     - Tenant API Hardening: api/tenant-api-hardening.md

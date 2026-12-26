@@ -20,10 +20,6 @@ migrate-conf-d: ## 遷移 flat conf.d/ 至分層結構 (使用: make migrate-con
 generate-alert-reference: $(DA_READ_PREREQ) ## 從 Rule Pack YAML 產生 ALERT-REFERENCE.md（預設直接寫檔；--dry-run 只印、--check 偵測 drift）
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_alert_reference.py $(ARGS)
 
-.PHONY: generate-nav
-generate-nav: ## 印一份 MkDocs nav 草稿（只讀、rc 恆 0；漏收文件的閘門在 mkdocs.yml 的 validation.nav.*，不在這支工具）
-	@python3 ./scripts/tools/dx/generate_nav.py
-
 .PHONY: generate-rule-pack-readme
 generate-rule-pack-readme: $(DA_READ_PREREQ) ## 從 Rule Pack YAML 重新產生並寫入 rule-packs/README.md（本目標固定 --update）。dry-run 是不帶旗標直接跑腳本；drift 偵測走 validate_all.py 的 --check，不經由本目標
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rule_pack_readme.py --update

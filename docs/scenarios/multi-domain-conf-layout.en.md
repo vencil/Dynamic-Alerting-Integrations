@@ -366,7 +366,7 @@ python scripts/tools/dx/describe_tenant.py --all --format json --output audit.js
 
 1. **Files starting with `_` are platform files, not tenant files**: a tenant is defined by the `tenants:` keys inside a file, never by its filename. A `tenants:` block in a subdirectory's `_defaults.yaml` is not loaded; the exporter logs `WARN: tenants: block in nested platform file ... ignored`
 2. **Lists replace, never append**: a list in a child level replaces the parent's whole list. To add one receiver, list the parent's receivers too
-3. **Directory symlinks are not followed**: e.g. the `team-a -> ..data/team-a` link kubelet creates when a ConfigMap `items[].path` contains `/`. Files under it are not loaded, and the exporter logs a WARN. See [Troubleshooting](../troubleshooting.en.md#sha-256-hot-reload-delay) for the fix
+3. **Directory symlinks are not followed**: e.g. the `team-a -> ..data/team-a` link kubelet creates when a ConfigMap `items[].path` contains `/`. Files under it are not loaded, and the exporter logs a WARN. Deploy with shards instead; see [config shards](../design/conf-d-configmap-shards.en.md)
 
 ### 🛡️ Checks You Can Wire In (not on by default)
 
@@ -374,13 +374,3 @@ This directory layout comes with no automatic checks. What catches mistakes is `
 
 - What it actually validates, and what only warns without blocking: see [GitOps CI Integration §2.2](gitops-ci-integration.en.md#22-stage-1-validate)
 - Run it locally on every `conf.d/` change: see [§4 Pre-commit Hooks](gitops-ci-integration.en.md#4-shift-left-pre-commit-hooks)
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| [ADR-200: Hierarchical conf.d Design Decision](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) | ⭐⭐⭐ |
-| [ADR-201: Inheritance & Dual-Hash](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) | ⭐⭐⭐ |
-| [`da-tools` CLI Reference](../cli-reference.md) | ⭐⭐ |
-| ["Scenario: Complete Tenant Lifecycle Management"](tenant-lifecycle.md) | ⭐⭐ |
-| ["Scenario: Multi-Cluster Federation Architecture"](multi-cluster-federation.md) | ⭐ |
