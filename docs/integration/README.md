@@ -39,7 +39,7 @@ lang: zh
 |---|---|
 | 租戶把自己的指標拉回自家 Prometheus | [Tenant Federation](tenant-federation.md) |
 | 租戶查平台上與自己有關的紀錄（不含應用程式日誌） | [租戶日誌查詢](tenant-log-query.md) |
+| 讓介面上的修改變成 PR 或 MR，審核後才生效 | [VCS 整合](../vcs-integration-guide.md) |
 | 用自架 GitLab 登入 | [GitLab CE SSO](gitlab-ce-sso.md) |
-| 讓介面上的修改變成 GitHub／GitLab 的 PR | [VCS 整合](../vcs-integration-guide.md) |
 
 從別的監控系統搬過來，先看[遷移指南](../migration-guide.md)。

@@ -39,7 +39,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 |---|---|
 | Let a tenant pull its own metrics into its own Prometheus | [Tenant federation](tenant-federation.md) (Chinese only) |
 | Let a tenant query the platform's records about it (not its application logs) | [Tenant log query](tenant-log-query.md) (Chinese only) |
+| Turn edits made in the UI into pull or merge requests, applied after review | [VCS integration](../vcs-integration-guide.md) (Chinese only) |
 | Sign in with self-hosted GitLab | [GitLab CE SSO](gitlab-ce-sso.en.md) |
-| Turn edits made in the UI into GitHub / GitLab pull requests | [VCS integration](../vcs-integration-guide.md) (Chinese only) |
 
 Moving from another monitoring system? Start with the [migration guide](../migration-guide.en.md).
