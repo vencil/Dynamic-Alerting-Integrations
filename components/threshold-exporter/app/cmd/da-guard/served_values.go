@@ -521,8 +521,9 @@ const (
 	keyReasonDimensionUndeclared = "dimension_undeclared"
 	// keyReasonUndeliverable: LoadReport.Undeliverable.
 	keyReasonUndeliverable = "undeliverable"
-	// keyReasonShadowed: a retired spelling whose canonical key the same
-	// tenant writes; the canonical key's value is served.
+	// keyReasonShadowed: a line whose threshold the same tenant also writes
+	// in its other spelling (canonical, retired), that other line being the
+	// one served (config.FoldedAway).
 	keyReasonShadowed = "shadowed"
 	// keyReasonNotExporterKey: a registered `_` key the exporter does not
 	// read (Declared names who does).
@@ -1566,7 +1567,7 @@ func servedKeys(tv servedTenantValues,
 		canon, isAlias := config.CanonicalKeyFor(k)
 		_, kept := tv.Values[canon]
 		_, dropped := tv.Dropped[canon]
-		_, canonWritten := overrides[canon]
+		shadowed := shadowedLine(overrides, k, canon, isAlias)
 		var e servedKey
 		// threshold is the reading of a key the resolver treats as a
 		// threshold: rows, or why none.
@@ -1577,14 +1578,14 @@ func servedKeys(tv servedTenantValues,
 				sv, written = undeliverable[k]
 			}
 			refused := ""
-			if written && !inUndeliverable && (!isAlias || !canonWritten) {
+			if written && !inUndeliverable && !shadowed {
 				if r := config.RefusedValueAt(canon, sv, at); r != "" && isRecordedRefusal(recorded(canon)) {
 					refused = r
 				}
 			}
 			e.DeadEntries = deadEntriesOf(overrides, undeliverable, k)
 			switch {
-			case isAlias && canonWritten:
+			case shadowed:
 				e.Reason = keyReasonShadowed
 			case kept || dropped:
 				e.Exporter, e.Refused = true, refused
@@ -1664,19 +1665,29 @@ func servedKeys(tv servedTenantValues,
 // serves at no minute of the UTC day (config.ScheduledValue.DeadEntries) —
 // read off the schedule as written, so the same at every instant.
 // None for a key the merged config does not write, a key the build cannot
-// deliver (undeliverable), and a retired spelling whose canonical key the
-// tenant also writes (shadowed: its value is never the one served).
+// deliver (undeliverable), and a line whose other spelling is the one served
+// (shadowed: its value never is).
 func deadEntriesOf(overrides, undeliverable map[string]config.ScheduledValue, k string) []config.DeadEntry {
 	sv, written := overrides[k]
 	if _, in := undeliverable[k]; !written || in {
 		return nil
 	}
-	if canon, isAlias := config.CanonicalKeyFor(k); isAlias {
-		if _, canonWritten := overrides[canon]; canonWritten {
-			return nil
-		}
+	if canon, isAlias := config.CanonicalKeyFor(k); shadowedLine(overrides, k, canon, isAlias) {
+		return nil
 	}
 	return sv.DeadEntries()
+}
+
+// shadowedLine reports whether k (canonical spelling canon) is not served
+// because the tenant's line of its other spelling is: k is a line of
+// overrides the decode folded away, or a retired spelling that is no line of
+// overrides (an undeliverable subtree default) beside the canonical one.
+func shadowedLine(overrides map[string]config.ScheduledValue, k, canon string, isAlias bool) bool {
+	if _, line := overrides[k]; line {
+		return config.FoldedAway(overrides, k)
+	}
+	_, canonWritten := overrides[canon]
+	return isAlias && canonWritten
 }
 
 // addRootRefused gives tv.Keys an entry, reason root_default_refused
@@ -1713,15 +1724,38 @@ func addRootRefused(tv servedTenantValues, overrides map[string]config.Scheduled
 // a subtree `_defaults.yaml` hands the tenant is, whose effect
 // --disable-effects decides.
 func addRootDisabled(tv servedTenantValues, cfg *config.ThresholdConfig, tenant string, at time.Time) {
-	for _, k := range cfg.InheritedRootDisables(tenant, at) {
-		e, listed := tv.Keys[k]
+	keys := cfg.InheritedRootDisables(tenant, at)
+	if len(keys) == 0 {
+		return
+	}
+	described := cfg.DescribedTenant(tenant)
+	for _, k := range keys {
+		if _, listed := tv.Keys[k]; !listed {
+			tv.Keys[k] = servedKey{Reason: keyReasonDisabled}
+		}
 		// A tenant line that expired and gave way is read as
 		// deleted — the root's `disable` is what the tenant is served, not
 		// the no_row servedKeys made of the line as written.
-		if !listed || (e.Reason == keyReasonNoRow && cfg.GaveWay(tenant, k)) {
-			tv.Keys[k] = servedKey{Reason: keyReasonDisabled}
+		if line, ok := gaveWayLine(cfg, described, tenant, k); ok && tv.Keys[line].Reason == keyReasonNoRow {
+			tv.Keys[line] = servedKey{Reason: keyReasonDisabled}
 		}
 	}
+}
+
+// gaveWayLine is the line of described (DescribedTenant), as the tenant
+// spelt it, that wrote canonical key k and gave way past its `expires:`
+// (config.GaveWay); a line folded away beside it is not it.
+func gaveWayLine(cfg *config.ThresholdConfig, described map[string]config.ScheduledValue, tenant, k string) (string, bool) {
+	if !cfg.GaveWay(tenant, k) {
+		return "", false
+	}
+	_, spellings := config.SpellingsOf(k)
+	for _, s := range spellings {
+		if _, written := described[s]; written && !config.FoldedAway(described, s) {
+			return s, true
+		}
+	}
+	return "", false
 }
 
 // spellAsWritten re-keys each tenant's maps with its keys as written

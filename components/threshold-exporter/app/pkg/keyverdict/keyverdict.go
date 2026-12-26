@@ -148,6 +148,9 @@ const (
 	// tenant switches its base off there — read, by the phase that
 	// switches it off.
 	ReasonBaseDisabled = "base_disabled"
+	// ReasonShadowed: the served reading's reason for a line whose
+	// threshold the same map writes in its other spelling, the one served.
+	ReasonShadowed = "shadowed"
 	// ReasonRetired: a retired reserved key, or a retired threshold key (the
 	// threshold registry's `retired_keys:`) — an error in every layer
 	// whatever reads it, with the registry's Hint.
@@ -482,6 +485,12 @@ func Judge(in Input) Tree {
 			}
 			sk, hasSk := sv.Keys[key]
 			src, hasSrc := ef.Sources[key]
+			// Not for a line the build cannot deliver: it is a subtree
+			// default's, in another file than the line that is served.
+			_, undeliverable := in.Undeliverable[tenant][key]
+			if !hasSrc && sk.Reason == ReasonShadowed && !undeliverable {
+				src, hasSrc = otherSpellingSource(ef.Sources, key)
+			}
 			if hasSrc && src.Layer == config.KeyLayerDefaults && fileLevelKey(key) {
 				continue
 			}
@@ -657,6 +666,19 @@ func namedByPolicy(tenant, key string, heads []PolicyHead, policy func(string) s
 		}
 	}
 	return false
+}
+
+// otherSpellingSource is the source of a shadowed key the decode folded away:
+// the one of the threshold's other spelling. The two are lines of one map of
+// one file, and the effective config names only the line that is served.
+func otherSpellingSource(sources map[string]config.KeySource, key string) (config.KeySource, bool) {
+	_, spellings := config.SpellingsOf(key)
+	for _, s := range spellings {
+		if src, ok := sources[s]; ok {
+			return src, true
+		}
+	}
+	return config.KeySource{}, false
 }
 
 // canonicalSpelling is a key in the exporter's canonical spelling

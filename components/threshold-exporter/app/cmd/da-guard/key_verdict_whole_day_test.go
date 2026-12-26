@@ -345,3 +345,157 @@ func TestKeyVerdict_ARetiredSpellingBesideTheCurrentOne(t *testing.T) {
 		})
 	}
 }
+
+// Both spellings written: the row of the line that is not served is shadowed,
+// with the file it is in, and the row of the served line is read — whichever
+// of the two spellings the served line has, and whatever the lines hold.
+func TestKeyVerdict_TheLineNotServedIsTheOneShadowed(t *testing.T) {
+	t.Parallel()
+	const retired, current = "mysql_cpu", "mysql_threads_running"
+	const night = `{default: "70", overrides: [{window: "01:00-02:00", value: disable}]}`
+	cases := map[string]struct {
+		root, suffix     string
+		retired, current string
+		shadowed         string
+		disable          any // the served line's
+	}{
+		"the current line is a list":         {"80", "", `"60"`, "[1, 2]", current, nil},
+		"the current line is no number":      {"80", "", `"60"`, "abc", current, nil},
+		"the same, the retired one a window": {"80", "", night, "[1, 2]", current, "effective"},
+		"the same, a critical tier":          {"80", "_critical", `"95"`, "abc", current, nil},
+		"both disable":                       {"80", "", "disable", "disable", retired, "effective"},
+		"both disable in a window":           {"80", "", night, night, retired, "effective"},
+		"the retired line alone disables":    {"disable", "", "disable", `"60"`, retired, nil},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			files := map[string]string{
+				"_defaults.yaml": "defaults:\n  " + current + ": " + tc.root + "\n",
+				"ta.yaml": "tenants:\n  ta:\n    " + retired + tc.suffix + ": " + tc.retired +
+					"\n    " + current + tc.suffix + ": " + tc.current + "\n",
+			}
+			served := map[string]string{retired: current, current: retired}[tc.shadowed]
+			for _, at := range []string{kvInWindow, kvOutWindow} {
+				_, _, doc := keyVerdictAt(t, files, at)
+				if r := kvRow(t, doc, tc.shadowed+tc.suffix); r["verdict"] != "unread" || r["reason"] != "shadowed" ||
+					r["severity"] != "error" || r["file"] != "ta.yaml" {
+					t.Errorf("at %s: the line not served: %v", at, r)
+				}
+				if r := kvRow(t, doc, served+tc.suffix); r["verdict"] != "read" || r["disable"] != tc.disable ||
+					r["file"] != "ta.yaml" {
+					t.Errorf("at %s: the served line: %v", at, r)
+				}
+			}
+		})
+	}
+}
+
+// A line no tree value holds — one past its `expires:`, one the build cannot
+// deliver — is judged over the whole day like any other: --at's time of day
+// changes nothing, under either spelling.
+func TestKeyVerdict_ALineNotServedIsJudgedOverTheWholeDay(t *testing.T) {
+	t.Parallel()
+	const night = `{default: "70", overrides: [{window: "01:00-02:00", value: disable}]`
+	expired := func(key string) map[string]string {
+		return map[string]string{"_defaults.yaml": "defaults:\n  mysql_threads_running: disable\n",
+			"ta.yaml": "tenants:\n  ta:\n    " + key + ": " + night + `, expires: "2026-01-01T00:00:00Z"}` + "\n"}
+	}
+	const noop = "warning disable_noop "
+	const lapsed = "mysql_cpu" + `: {default: "63", expires: "2026-01-01T00:00:00Z"}` + "\n"
+	for name, tc := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"expired, retired spelling": {expired("mysql_cpu"), noop + "mysql_threads_running;" + noop + "mysql_cpu"},
+		"expired, current spelling": {expired("mysql_threads_running"), noop + "mysql_threads_running"},
+		"expired number, retired spelling": {map[string]string{"_defaults.yaml": "defaults:\n  mysql_threads_running: disable\n",
+			"ta.yaml": "tenants:\n  ta:\n    " + lapsed},
+			noop + "mysql_threads_running;" + noop + "mysql_cpu"},
+		"expired, beside a current line not served": {map[string]string{"_defaults.yaml": "defaults:\n  mysql_threads_running: disable\n",
+			"ta.yaml": "tenants:\n  ta:\n    " + lapsed + "    mysql_threads_running: abc\n"},
+			"error unread mysql_threads_running;" + noop + "mysql_cpu"},
+		"not deliverable": {map[string]string{"_defaults.yaml": "defaults:\n  container_cpu: 80\n",
+			"g/_defaults.yaml": "defaults:\n  'mysql_threads_running{db=\"a\"}': " + night + "}\n",
+			"g/ta.yaml":        "tenants:\n  ta: {}\n"}, `error unread mysql_threads_running{db="a"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, in, doc := keyVerdictAt(t, tc.files, kvInWindow)
+			_, out, _ := keyVerdictAt(t, tc.files, kvOutWindow)
+			if in != out {
+				t.Errorf("the document differs between %s and %s:\n%s\n---\n%s", kvInWindow, kvOutWindow, in, out)
+			}
+			if got := strings.Join(kvFindings(doc), ";"); got != tc.want {
+				t.Errorf("findings %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// Which hour such a line's `disable` window covers changes nothing either: the
+// day is cut at the line's own windows, though no tree value holds the line.
+func TestKeyVerdict_ALineNotServedIsCutAtItsOwnWindows(t *testing.T) {
+	t.Parallel()
+	const sched = `{default: "70", overrides: [{window: "WINDOW", value: disable}]`
+	for name, tc := range map[string]struct {
+		files       map[string]string
+		key, reason string
+	}{
+		"expired": {map[string]string{"_defaults.yaml": "defaults:\n  container_cpu: 80\n",
+			"ta.yaml": "tenants:\n  ta:\n    nodecl_pct: " + sched + `, expires: "2026-01-01T00:00:00Z"}` + "\n"},
+			"nodecl_pct", "no_row"},
+		"not deliverable": {map[string]string{"_defaults.yaml": "defaults:\n  container_cpu: 80\n",
+			"g/_defaults.yaml": "defaults:\n  'mysql_threads_running{db=\"a\"}': " + sched + "}\n",
+			"g/ta.yaml":        "tenants:\n  ta: {}\n"},
+			`mysql_threads_running{db="a"}`, "undeliverable"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, window := range []string{"00:00-01:00", "01:00-02:00"} {
+				tree := map[string]string{}
+				for f, text := range tc.files {
+					tree[f] = strings.Replace(text, "WINDOW", window, 1)
+				}
+				_, _, doc := keyVerdictAt(t, tree, kvOutWindow)
+				if r := kvRow(t, doc, tc.key); r["reason"] != tc.reason || r["severity"] != "error" {
+					t.Errorf("disable in %s: %v, want an error, %s", window, r, tc.reason)
+				}
+			}
+		})
+	}
+}
+
+// A shadowed line names the file it is in, or none: a subtree default the
+// build cannot deliver is not a line of the tenant file that wins over it.
+func TestKeyVerdict_AShadowedSubtreeDefaultIsNotInTheTenantFile(t *testing.T) {
+	t.Parallel()
+	_, _, doc := keyVerdictAt(t, map[string]string{
+		"_defaults.yaml":   "defaults:\n  container_cpu: 80\n",
+		"g/_defaults.yaml": "defaults:\n  'mysql_cpu{db=\"a\"}': 60\n",
+		"g/ta.yaml": "tenants:\n  ta:\n    'mysql_threads_running{db=\"a\"}': " +
+			`{default: "40", expires: "2026-01-01T00:00:00Z"}` + "\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, `mysql_cpu{db="a"}`); r["reason"] != "shadowed" || r["file"] == "g/ta.yaml" || r["layer"] == "tenant" {
+		t.Errorf("%v, want shadowed and not from g/ta.yaml", r)
+	}
+}
+
+// The entries of a line that is not served are not judged one by one.
+func TestKeyVerdict_AShadowedLineHasNoDeadEntries(t *testing.T) {
+	t.Parallel()
+	const covered = `{default: "70", overrides: [{window: "01:00-02:00", value: "90"}, {window: "01:00-02:00", value: "95"}]}`
+	for _, tc := range []struct{ retired, current, shadowed string }{
+		{covered, `"60"`, "mysql_cpu"},
+		{covered, "abc", ""}, // served: its dead entry is judged
+	} {
+		_, _, doc := keyVerdictAt(t, map[string]string{
+			"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+			"ta.yaml":        "tenants:\n  ta:\n    mysql_cpu: " + tc.retired + "\n    mysql_threads_running: " + tc.current + "\n",
+		}, kvOutWindow)
+		r := kvRow(t, doc, "mysql_cpu")
+		if dead := r["dead_entries"].([]any); (len(dead) == 0) != (tc.shadowed == "mysql_cpu") {
+			t.Errorf("beside %s: %v", tc.current, r)
+		}
+	}
+}

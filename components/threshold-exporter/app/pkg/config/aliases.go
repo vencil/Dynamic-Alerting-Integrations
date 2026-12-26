@@ -374,6 +374,21 @@ func FoldedLine(sv ScheduledValue) (spelling string, line ScheduledValue, ok boo
 	return sv.fold.folded, *sv.fold.other, true
 }
 
+// FoldedAway reports whether key, a spelling written in lines (TenantAsWritten),
+// is a line the decode folded away: the same map writes the threshold's other
+// spelling and that line is the one kept. It asks the fold, never which
+// spelling is the retired one — the retired line is kept beside a canonical
+// one whose value the layer does not take.
+func FoldedAway(lines map[string]ScheduledValue, key string) bool {
+	var buf [2]string
+	for _, other := range otherSpellings(key, &buf) {
+		if spelling, _, ok := FoldedLine(lines[other]); ok && spelling == key {
+			return true
+		}
+	}
+	return false
+}
+
 // WrittenSpellingOf is the spelling the tenant wrote its line of threshold
 // canon in, overrides being its decoded map (keyed canonically): the
 // retired one where that is the line the tenant layer kept. canon itself

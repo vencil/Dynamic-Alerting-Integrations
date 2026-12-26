@@ -186,8 +186,8 @@ func tenantSchedules(cfg *config.ThresholdConfig, at time.Time, tenant string, c
 	}
 	// Why a segment serves no row, read off the key's written
 	// value at the segment's start (nullReason). k is the served,
-	// canonical name, so a retired spelling is found under it; when the
-	// tenant writes both, the canonical one is read (keys' shadowed).
+	// canonical name; when the tenant writes both spellings, the line cfg
+	// holds is the one served, never the one folded away (keys' shadowed).
 	writtenOf := map[string]string{}
 	for wk := range cfg.Tenants[tenant] {
 		canon, isAlias := config.CanonicalKeyFor(wk)
