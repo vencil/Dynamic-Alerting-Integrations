@@ -91,7 +91,7 @@ FORGE_E2E_SCRIPT = "scripts/ops/forge_e2e_run.sh"
 # #4653: the third-party images `da-tools init` writes into a CUSTOMER's
 # pipeline. depName is `delivered/<image>` (packageName the real image), so
 # they never share a depName — or a group — with the same image deployed by our
-# charts (`alpine/kubectl` above). Each depName -> the files Renovate must move
+# charts. Each depName -> the files Renovate must move
 # together; a file missing here is a pin a Renovate PR would leave behind.
 DELIVERED_SITES = {
     "delivered/alpine/kubectl": {

@@ -3,16 +3,17 @@ package main
 import (
 	"context"
 	"encoding/pem"
-	"flag"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeAPI is a TLS API server that checks what a real one would refuse.
@@ -32,6 +33,9 @@ func fakeAPI(t *testing.T, fail func(method, name string, n int) bool) (sa strin
 			return
 		}
 		if r.Method == http.MethodGet {
+			if r.URL.Path != "/apis/apps/v1/namespaces/mon/replicasets/rs-1" {
+				t.Errorf("GET %s", r.URL)
+			}
 			_, _ = io.WriteString(w, `{"metadata":{"uid":"u-1"}}`)
 			return
 		}
@@ -48,7 +52,6 @@ func fakeAPI(t *testing.T, fail func(method, name string, n int) bool) (sa strin
 	u, _ := url.Parse(srv.URL)
 	t.Setenv("KUBERNETES_SERVICE_HOST", u.Hostname())
 	t.Setenv("KUBERNETES_SERVICE_PORT", u.Port())
-	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:1") // must not be used
 	sa = t.TempDir()
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
 	for n, b := range map[string]string{"token": "tok\n", "namespace": "mon", "ca.crt": string(ca)} {
@@ -94,6 +97,31 @@ func TestOwnShards(t *testing.T) {
 	}
 }
 
+// The token goes to the API server only: no proxy, no redirect, its CA checked.
+func TestShardOwnerClientTalksToTheAPIServerOnly(t *testing.T) {
+	sa, _ := fakeAPI(t, func(string, string, int) bool { return false })
+	s, err := newInClusterShardOwner(sa, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := s.client.Transport.(*http.Transport)
+	if tr.Proxy != nil || tr.TLSClientConfig.InsecureSkipVerify || tr.TLSClientConfig.RootCAs == nil {
+		t.Errorf("transport: %+v", tr)
+	}
+	if err := s.client.CheckRedirect(nil, nil); err != http.ErrUseLastResponse {
+		t.Errorf("a redirect is followed: %v", err)
+	}
+}
+
+func TestOwnShardsWritesWhatTheRunFound(t *testing.T) {
+	sa, _ := fakeAPI(t, func(string, string, int) bool { return false })
+	st := filepath.Join(t.TempDir(), "st")
+	ownShards(sa, "rs-1", []string{"a", "b"}, st, log.New(io.Discard, "", 0))
+	if n, rs, err := readShardOwnerStatus(st); n != 0 || rs != "rs-1" || err != nil {
+		t.Fatal(n, rs, err)
+	}
+}
+
 func TestOwnShardsOutsideACluster(t *testing.T) {
 	st := filepath.Join(t.TempDir(), "st")
 	ownShards(t.TempDir(), "rs-1", []string{"a"}, st, log.New(io.Discard, "", 0))
@@ -117,17 +145,25 @@ func TestOwnShardsStopsAtTheTimeLimit(t *testing.T) {
 	}
 }
 
-// An empty list is still the init container's run, never the exporter's: that
-// would serve for ever and the pod would never start.
-func TestOwnShardsIsChosenByTheFlagNotItsValue(t *testing.T) {
-	for args, want := range map[string]bool{"": false, "-own-shards=": true, "-own-shards=a": true} {
-		fs := flag.NewFlagSet("t", flag.ContinueOnError)
-		fs.String("own-shards", "", "")
-		if err := fs.Parse(strings.Fields(args)); err != nil {
-			t.Fatal(err)
+// The process ends whatever the list holds, an empty one included: serving
+// instead would hold the init container, and the pod, for ever.
+func TestMainWithOwnShardsRunsOnceAndExits(t *testing.T) {
+	if os.Getenv("SHARD_OWNER_MAIN") != "" {
+		main()
+		return
+	}
+	for list, want := range map[string]int{"": 0, "a b": 2} {
+		st := filepath.Join(t.TempDir(), "st")
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMainWithOwnShardsRunsOnceAndExits$",
+			"-own-shards="+list, "-own-shards-as=rs-1", "-shard-owner-status="+st)
+		cmd.Env = append(os.Environ(), "SHARD_OWNER_MAIN=1", "KUBERNETES_SERVICE_HOST=")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%q: %v\n%s", list, err, out)
 		}
-		if got := flagGiven(fs, "own-shards"); got != want {
-			t.Errorf("%q: %v", args, got)
+		if n, rs, err := readShardOwnerStatus(st); n != want || rs != "rs-1" || err != nil {
+			t.Errorf("%q: %d %q %v", list, n, rs, err)
 		}
 	}
 }
