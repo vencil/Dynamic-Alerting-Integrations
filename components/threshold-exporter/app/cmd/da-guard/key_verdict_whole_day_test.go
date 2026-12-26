@@ -318,3 +318,30 @@ func TestKeyVerdict_AScheduleUnderARetiredSpelling(t *testing.T) {
 		})
 	}
 }
+
+// Both spellings written, either line a schedule: the current one is served,
+// and the retired one is the line no reader reads, as for two plain values.
+func TestKeyVerdict_ARetiredSpellingBesideTheCurrentOne(t *testing.T) {
+	t.Parallel()
+	const plain, night = "\"60\"", "{default: \"70\", overrides: [{window: \"01:00-02:00\", value: \"90\"}]}"
+	for name, lines := range map[string][2]string{
+		"both plain": {plain, plain}, "current scheduled": {plain, night},
+		"retired scheduled": {night, plain}, "both scheduled": {night, night},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, at := range []string{kvInWindow, kvOutWindow} {
+				_, _, doc := keyVerdictAt(t, map[string]string{
+					"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+					"ta.yaml":        "tenants:\n  ta:\n    mysql_cpu: " + lines[0] + "\n    mysql_threads_running: " + lines[1] + "\n",
+				}, at)
+				if r := kvRow(t, doc, "mysql_cpu"); r["verdict"] != "unread" || r["reason"] != keyReasonShadowed {
+					t.Errorf("at %s: mysql_cpu is %v, want unread, shadowed", at, r)
+				}
+				if r := kvRow(t, doc, "mysql_threads_running"); r["verdict"] != "read" || r["file"] != "ta.yaml" {
+					t.Errorf("at %s: mysql_threads_running is %v, want read, from ta.yaml", at, r)
+				}
+			}
+		})
+	}
+}
