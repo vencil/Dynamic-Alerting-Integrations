@@ -67,7 +67,7 @@ FROM python:3.14.10-alpine3.25
 # (docs/internal/iac-lint-baseline.md, DL3018 rows).
 RUN apk --no-cache upgrade && \
     apk add --no-cache git && \
-    pip install --no-cache-dir PyYAML==6.0.3 && \
+    pip install --no-cache-dir PyYAML==6.0.5 && \
     python -m pip uninstall -y pip && \
     rm -rf /usr/local/lib/python3*/ensurepip/_bundled && \
     addgroup -g 10001 -S nonroot && \

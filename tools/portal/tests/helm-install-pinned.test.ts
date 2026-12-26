@@ -59,7 +59,9 @@ const GENERATORS: Record<string, () => string[]> = {
             out.push(rel.install, rel.yaml);
     return out;
   },
-  'interactive/tools/cicd-setup-wizard/utils/generators.js': () =>
+  // The wizard's workflow text is this generated file (#5209); its generator
+  // is what puts it on screen.
+  'interactive/tools/_common/data/cicd-workflow.json': () =>
     ['kustomize', 'helm'].map(deploy =>
       cicdGenerateGitHubActionsPreview({ ci: 'github', deploy, tenants: ['tenant-a'], packs: ['mariadb-core'] })),
 };
@@ -100,7 +102,7 @@ describe('portal generators — every helm install names an exact chart version'
       readdirSync(dir, { withFileTypes: true }).flatMap(e =>
         e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]);
     const carriers = walk(SRC)
-      .filter(f => /\.(?:jsx?|tsx?)$/.test(f) && readFileSync(f, 'utf8').includes('oci://'))
+      .filter(f => /\.(?:jsx?|tsx?|json)$/.test(f) && readFileSync(f, 'utf8').includes('oci://'))
       .map(f => relative(SRC, f).split('\\').join('/'))
       .sort();
     expect(carriers).toEqual(Object.keys(GENERATORS).sort());

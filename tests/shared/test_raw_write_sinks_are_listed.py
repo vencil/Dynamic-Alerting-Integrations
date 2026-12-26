@@ -277,6 +277,10 @@ REGISTERED: dict[str, dict[str, int]] = {
         "cmd_patch shutil.copytree [scratch]": 1,
         "cmd_probe .write_text [scratch]": 2,
     },
+    "scripts/ops/grafana_plugin_smoke.py": {
+        "run_in_docker .chmod [scratch]": 1,
+        "run_in_docker .write_text [scratch]": 1,
+    },
     "scripts/ops/vscode_git_toggle.py": {
         "save_settings .mkdir [state]": 1,
         "save_settings open(w) [state]": 1,

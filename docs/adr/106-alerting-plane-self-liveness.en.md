@@ -14,6 +14,10 @@ lang: en
 
 **Accepted** (2026-06-14)
 
+## Decision in brief
+
+The platform keeps sending an always-firing heartbeat alert to a monitor outside the platform, which pages a human when the beat stops arriving; the operator supplies the monitor and its URL, and until they are set this protection does not exist. Environments that cannot reach the outside are polled at their health endpoints from outside the cluster. High availability and large-scale storage are left to the operator; the platform does not build them in.
+
 ## Background
 
 A monitoring system cannot monitor itself. The platform ships one Prometheus and one Alertmanager, and every platform self-monitoring alert is evaluated by that Prometheus; when it or Alertmanager dies, none of those alerts fire. The screen is quiet and looks fine, but the whole alerting chain has stopped.
@@ -107,7 +111,7 @@ The route above covers only `Watchdog`; the remaining platform self-monitoring a
 - Every one except `Watchdog` carries `alert_source: platform`, so platform alerts with no tenant label can be selected by a positive condition; `Watchdog` deliberately does not carry it, so the heartbeat is not pulled into a second delivery path (`TestPlatformAlertSourceContract` checks both directions).
 - By default nothing is delivered: they land in the root `default` receiver, which has no notifier. To receive them, the operator uses `_routing_enforced` (the platform-wide enforced route) matching `alert_source="platform"`, see section 11 of the [BYO Alertmanager Integration Guide](../integration/byo-alertmanager-integration.en.md).
 
-## Consequences and known limits
+## Consequences and known limitations
 
 - **One rule plus one route, with no new component**, closes the "the alerting system died and nobody knew" blind spot without conflicting with the customer's storage backend.
 - **The external heartbeat is a dependency the operator supplies.** While the Secret holds the placeholder there is no heartbeat protection; the fallback for air-gapped environments is external polling of the health endpoints.

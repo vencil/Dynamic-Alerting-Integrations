@@ -11,7 +11,7 @@ lang: zh
 > 改這個 repo 的程式、設定或文件之前要遵守的規則。每條寫三件事：規則、為什麼、由誰擋。
 > 有 hook 或測試擋的，細節看它的錯誤訊息與檔頭；標「靠 review」的沒有機器守，要自己記得。
 >
-> pre-commit 共 145 auto-run + 5 manual-stage hooks，清單見 `.pre-commit-config.yaml`；這組數字由 `make sync-counts` 寫回，不要改寫句型。哪些只在 CI 或只靠人把關，見 [hook-vs-skill-coverage.md](hook-vs-skill-coverage.md)。
+> pre-commit 共 146 auto-run + 5 manual-stage hooks，清單見 `.pre-commit-config.yaml`；這組數字由 `make sync-counts` 寫回，不要改寫句型。哪些只在 CI 或只靠人把關，見 [hook-vs-skill-coverage.md](hook-vs-skill-coverage.md)。
 
 | 我要做什麼 | 看哪條 |
 |---|---|

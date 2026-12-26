@@ -24,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: grafana
-          image: grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc
+          image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -75,13 +75,22 @@ spec:
             # this env var.
             - name: GF_PLUGINS_PREINSTALL_SYNC
               value: "victoriametrics-logs-datasource@0.36.1"
-            # Grafana 12.4 also installs these app plugins from grafana.com in
+            # Grafana 13.4 also installs these app plugins from grafana.com in
             # the background, unpinned and auto-updated, unless they are
             # disabled (pkg/setting/setting_plugins.go defaultPreinstallPlugins).
             # No dashboard here uses them. Keep the list in step with the
             # Grafana minor; the guard above pins which minor it was taken from.
             - name: GF_PLUGINS_DISABLE_PLUGINS
-              value: "grafana-lokiexplore-app,grafana-pyroscope-app,grafana-exploretraces-app,grafana-metricsdrilldown-app"
+              value: "grafana-lokiexplore-app,grafana-pyroscope-app,grafana-exploretraces-app,grafana-metricsdrilldown-app,grafana-advisor-app,grafana-assistantonboarding-app"
+            # Since Grafana 13 the Prometheus datasource (and Loki, Tempo, ...)
+            # is no longer compiled in: it is a plugin the image carries, and it
+            # is on that same default list. Never disable `prometheus` above;
+            # every dashboard needs it. Without this setting Grafana replaces the
+            # image's copies with newer ones from grafana.com at startup;
+            # 13.2.0 on a read-only root filesystem drops them instead, which
+            # leaves no Prometheus datasource. Does not affect pinned plugins.
+            - name: GF_PLUGINS_PREINSTALL_AUTO_UPDATE
+              value: "false"
           volumeMounts:
             - name: provisioning-datasources
               mountPath: /etc/grafana/provisioning/datasources/datasources.yaml
@@ -102,21 +111,29 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 128Mi
+              memory: 320Mi # idles at about 276Mi
+            # 13.4.1 is OOM-killed at 256Mi during startup.
             limits:
               cpu: 300m
-              memory: 256Mi
+              memory: 512Mi
+          # Grafana serves nothing until the pinned plugin is downloaded and
+          # unpacked. 13.4.1 took about 20s at 300m CPU and 55s at 100m, past
+          # what livenessProbe alone allows.
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+            periodSeconds: 5
+            failureThreshold: 36
           readinessProbe:
             httpGet:
               path: /api/health
               port: 3000
-            initialDelaySeconds: 10
             periodSeconds: 5
           livenessProbe:
             httpGet:
               path: /api/health
               port: 3000
-            initialDelaySeconds: 15
             periodSeconds: 10
       volumes:
         - name: provisioning-datasources
@@ -127,6 +144,8 @@ spec:
             name: grafana-provisioning
         - name: data
           emptyDir: {}
+        # Plugin zips are downloaded here before they are unpacked; the
+        # VictoriaLogs one is 82Mi, and a pod over sizeLimit is evicted.
         - name: tmp
           emptyDir:
-            sizeLimit: 64Mi
+            sizeLimit: 256Mi

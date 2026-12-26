@@ -184,6 +184,12 @@ reason = "a comment in the generated pipeline on what images up to that release 
 
 [[exemption]]
 lint = "datools-version-literals"
+path = "scripts/tools/ops/_init_pins.py"
+match = "STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@"
+reason = "the version comment of a SHA-pinned third-party action: this line is where that version is kept, Renovate moves it with the SHA (#5209)"
+
+[[exemption]]
+lint = "datools-version-literals"
 path = "scripts/tools/ops/rule_pack_diff.py"
 match = "\"  git show v1.0.0:rule-packs/rule-pack-mariadb.yaml > /tmp/v1.yaml\\n\""
 reason = "an example rule-pack version in --help, not this project's version"

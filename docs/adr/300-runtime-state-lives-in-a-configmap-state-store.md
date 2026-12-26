@@ -9,18 +9,20 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 
 # ADR-300: 執行期狀態放在 ConfigMap state store，不寫回 Git
 
 > **Language / 語言：** **中文 (Current)** | [English](./300-runtime-state-lives-in-a-configmap-state-store.en.md)
 
-**決策摘要**：群組、saved view、聯邦白名單、AccountID 帳本這類由 tenant-api 自己維護的紀錄，全部存在一個 ConfigMap（`tenant-api-state`，下稱 **state store**），寫入立即生效，不產生 git commit、也不開 PR。租戶設定仍在 Git（`conf.d/`，平台存放租戶設定的目錄）。代價是這些紀錄沒有 git 歷史與 PR 審核，改靠每次寫入的一筆稽核日誌，還原備份也要走專用指令。
-
 ## 狀態
 
 **Accepted**（2026-12-22）
+
+## 決策摘要
+
+群組、saved view、聯邦白名單、AccountID 帳本這類由 tenant-api 自己維護的紀錄，全部存在一個 ConfigMap（`tenant-api-state`，下稱 **state store**），寫入立即生效，不產生 git commit、也不開 PR。租戶設定仍在 Git（`conf.d/`，平台存放租戶設定的目錄）。代價是這些紀錄沒有 git 歷史與 PR 審核，改靠每次寫入的一筆稽核日誌，還原備份也要走專用指令。
 
 ## 背景
 

@@ -9,17 +9,19 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-25
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 # ADR-303: 開發用驗證旁路的五層防線
 
 > **Language / 語言：** **中文 (Current)** | [English](./303-dev-auth-bypass.en.md)
 
-**決策摘要**：tenant-api 帶一個預設關閉的開發用旁路 `--dev-bypass-auth`。開啟後，沒有身分的本機請求會得到一個開發身分，讓本機試用（`try-local/`）不必登入就能用 Tenant Manager。它只補身分，授權照走。這個旗標也在正式發布的 binary 裡，所以用五層防線圍住：預設關閉、開著時看得見、在 Kubernetes 內拒絕啟動、部署檔裡出現就擋下、只服務 `Host` 是本機的請求。
-
 ## 狀態
 
 **Accepted**（2026-05-25）
+
+## 決策摘要
+
+tenant-api 帶一個預設關閉的開發用旁路 `--dev-bypass-auth`。開啟後，沒有身分的本機請求會得到一個開發身分，讓本機試用（`try-local/`）不必登入就能用 Tenant Manager。它只補身分，授權照走。這個旗標也在正式發布的 binary 裡，所以用五層防線圍住：預設關閉、開著時看得見、在 Kubernetes 內拒絕啟動、部署檔裡出現就擋下、只服務 `Host` 是本機的請求。
 
 ## 背景
 

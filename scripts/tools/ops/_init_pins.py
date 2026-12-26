@@ -149,12 +149,17 @@ GITLAB_KUBECTL_IMAGE = f'alpine/kubectl:{GITLAB_KUBECTL_VERSION}@{GITLAB_KUBECTL
 HELM_VERSION = '4.3.3'
 HELM_DIGEST = 'sha256:7a67b35df96f2ebc295072d4748a82853224c8ea70eed5aaddc107482d0589ba'
 GITLAB_HELM_IMAGE = f'alpine/helm:{HELM_VERSION}@{HELM_DIGEST}'
-#: The action the generated GitHub apply job installs HELM_VERSION with.
-#: Renovate cannot see this string; its major follows the `azure/setup-helm`
-#: pin in this repo's own workflows, which Renovate does bump —
-#: test_the_delivered_action_pins_track_the_platforms_own
-#: (tests/ops/test_generated_ci_artifacts.py) reds until this line follows.
+#: The GitHub Actions a generated workflow runs: the ONE place each version is
+#: written (#5209). The portal wizard shows what this renders, through the
+#: generated cicd-workflow.json (`make cicd-workflow-json`). GitHub's and
+#: Azure's own actions take a major tag; a third-party action takes a commit SHA
+#: with its version, because a tag can be re-pointed. Renovate moves these lines,
+#: the generated copy, the `uses:` lines in docs/ and this repository's own
+#: workflows in one PR (renovate.json); what they are held to is the ACTION PIN
+#: POLICY below.
+CHECKOUT_ACTION = 'actions/checkout@v6'
 SETUP_HELM_ACTION = 'azure/setup-helm@v5'
+STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4'
 
 # ⛔ There is deliberately no ARGOCD_CLI_IMAGE any more. `--deploy argocd` was
 # retired (#1351): it scaffolded no ArgoCD Application while its apply stage
@@ -171,12 +176,13 @@ SETUP_HELM_ACTION = 'azure/setup-helm@v5'
 # carried that maintenance for a stage that could not run.
 
 # ⛔ ACTION PIN POLICY (issue 1417, owner call: follow the platform). The
-# GitHub Actions the delivered workflow uses are pinned to the SAME major this
-# repository runs on itself, and the tripwire for that is derived rather than
-# transcribed: `test_the_delivered_action_pins_track_the_platforms_own` reads
-# the majors out of `.github/workflows/**` and compares them to the majors in
-# the generated artifact, so the platform moving to a new major is what turns
-# this red — no list here has to be remembered.
+# GitHub Actions the delivered workflow uses (CHECKOUT_ACTION and the two after
+# it, above) are pinned to the SAME major this repository runs on itself, a
+# SHA-pinned one to the very commit, and the tripwire for that is derived rather
+# than transcribed: `test_the_delivered_action_pins_track_the_platforms_own`
+# reads the refs out of `.github/workflows/**` and compares them to the ones in
+# the generated artifact, so the platform moving is what turns this red — no
+# list here has to be remembered.
 #
 # ⚠️ The reason a bare version pin needed a policy at all: a pin makes "somebody
 # CHANGED this" red and "this SHOULD have changed and did not" invisible, and
@@ -317,9 +323,11 @@ def _gitlab_apply_image(deploy_method: str) -> tuple[str, str]:
 
 
 __all__ = [
+    'CHECKOUT_ACTION',
     'DA_TOOLS_IMAGE',
     'HELM_VERSION',
     'SETUP_HELM_ACTION',
+    'STICKY_COMMENT_ACTION',
     'THRESHOLD_EXPORTER_CHART',
     'THRESHOLD_EXPORTER_CHART_VERSION',
     '_DA_TOOLS_REPOSITORY',

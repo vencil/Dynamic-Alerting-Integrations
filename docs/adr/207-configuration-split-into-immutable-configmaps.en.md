@@ -14,9 +14,19 @@ lang: en
 
 **Accepted** (2026-12-06)
 
-## Decision
+## Decision in brief
 
 **One command produces threshold-exporter's configuration for Kubernetes: it reads the whole conf.d and splits it into several ConfigMaps (called shards below), each named after a hash of its content, set to `immutable: true` and holding at most 512 KiB of data, and it writes the helm values that list their names. The exporter's pods mount every listed shard through one volume; when content changes the names change, the pod template changes with them, and the Deployment rolls to the new configuration. The chart itself renders no ConfigMap carrying conf.d, and there is no in-place hot reload on Kubernetes.**
+
+## Background
+
+Kubernetes caps one ConfigMap's data at 1 MiB. The platform supports 2500 tenants: about 2 MB estimated from synthetic tenant files (about 0.8 KB each), about 6 MB from the larger example tenant files in the repo (about 2.5 KB). One ConfigMap holds neither.
+
+Splitting is not enough on its own: the readers must know which ConfigMaps there are this time. kustomize's hash suffix only rewrites references inside the same kustomize tree and never reaches the Deployment helm deploys; a list that misses a shard loses those tenants' thresholds, and Kubernetes reports no error. So the shards and the list of them come from one command.
+
+Also, for a `_defaults.yaml` in a subdirectory to take effect in the cluster, the shards have to carry the whole hierarchical tree, which is where item 9 of the decision comes from.
+
+## Decision
 
 Terms:
 
@@ -74,14 +84,6 @@ For the full ConfigMap and the mount, see ["The objects written"](../design/conf
 ### GitOps tools
 
 With Argo CD or Flux, commit the assembler's output to git; the tool then syncs exactly what review saw, and CI re-splits it and fails on a difference. When an old shard leaves git, these tools are kept from deleting it with it, or a version that can still be rolled back to would no longer find it; collection stays with item 7. Annotations on the shards do this; see ["GitOps tools"](../design/conf-d-configmap-shards.en.md#gitops-tools) in the specification.
-
-## Context
-
-Kubernetes caps one ConfigMap's data at 1 MiB. The platform supports 2500 tenants: about 2 MB estimated from synthetic tenant files (about 0.8 KB each), about 6 MB from the larger example tenant files in the repo (about 2.5 KB). One ConfigMap holds neither.
-
-Splitting is not enough on its own: the readers must know which ConfigMaps there are this time. kustomize's hash suffix only rewrites references inside the same kustomize tree and never reaches the Deployment helm deploys; a list that misses a shard loses those tenants' thresholds, and Kubernetes reports no error. So the shards and the list of them come from one command.
-
-Also, for a `_defaults.yaml` in a subdirectory to take effect in the cluster, the shards have to carry the whole hierarchical tree, which is where item 9 comes from.
 
 ## Consequences and known limitations
 

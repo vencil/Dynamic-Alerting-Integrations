@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: threshold-exporter
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 
 # ADR-102: 版本感知閾值——同一個閾值以 version 標籤依版本分開，沒宣告的版本退回 default
@@ -20,9 +20,26 @@ updated_at: 2026-12-22
 
 **Accepted**（2026-05-30）
 
-## 決策
+## 決策摘要
 
 **租戶在閾值鍵上加 `{version="..."}`，告警依 Pod 目前實際跑的版本，比對該版本的閾值；沒宣告的版本沿用不帶版本的閾值（稱為 `default`）。** 版本取自 Pod 的 `app.kubernetes.io/version` 標籤。目前只有 kubernetes rule pack（平台出貨的一組告警規則）的 `container_cpu` 與 `container_memory` 支援。
+
+## 背景
+
+滾動升級時新舊版本同時在跑，而租戶常常想給新版更嚴的閾值。只有一個閾值時，升版前收緊會誤報舊版，升版後才收緊則有一段時間沒用新標準看新版。租戶需要：規則可以先寫進設定、不立即生效；生效時機與升版對齊；查問題時答得出「現在跑哪個版本、比的是哪個閾值」。
+
+設計受兩條既有約束：租戶只在 YAML 填數字，不寫 PromQL（Prometheus 的查詢語言）；threshold-exporter 把閾值送成的 Prometheus 指標 `user_threshold`，本來就能帶額外的維度標籤。
+
+[設定驅動設計](../design/config-driven.md) 2.6 節的排程式閾值是另一個獨立機制，兩者可以用在同一個租戶：
+
+| | 排程式閾值 | 版本感知閾值 |
+|---|---|---|
+| 切換依據 | 每天重複的 UTC 時段 | 指標上的 `version` 標籤，不看時間 |
+| 典型場景 | 夜間 22:00–06:00 放寬 | v2 上線後收緊 CPU 閾值 |
+
+## 決策
+
+版本以閾值鍵上的 `version` 標籤表達，規則逐版本比對，沒宣告的版本退回 default。先看範例，再分點說明。
 
 ### 範例
 
@@ -125,19 +142,6 @@ cAdvisor（kubelet 內建的容器指標來源）的 CPU 指標不帶版本。ku
 - **repo 自帶的部署已設好**（`k8s/03-monitoring/deployment-kube-state-metrics.yaml`）。
 
 租戶可以用 tenant-api 的 `GET /api/v1/tenants/{id}/versions` 自查：哪些版本閾值真的送出、Pod 現在跑哪些版本、版本資料在不在。
-
-## 背景
-
-滾動升級時新舊版本同時在跑，而租戶常常想給新版更嚴的閾值。只有一個閾值時，升版前收緊會誤報舊版，升版後才收緊則有一段時間沒用新標準看新版。租戶需要：規則可以先寫進設定、不立即生效；生效時機與升版對齊；查問題時答得出「現在跑哪個版本、比的是哪個閾值」。
-
-設計受兩條既有約束：租戶只在 YAML 填數字，不寫 PromQL（Prometheus 的查詢語言）；`user_threshold` 本來就能帶額外的維度標籤。
-
-[設定驅動設計](../design/config-driven.md) 2.6 節的排程式閾值是另一個獨立機制，兩者可以用在同一個租戶：
-
-| | 排程式閾值 | 版本感知閾值 |
-|---|---|---|
-| 切換依據 | 每天重複的 UTC 時段 | 指標上的 `version` 標籤，不看時間 |
-| 典型場景 | 夜間 22:00–06:00 放寬 | v2 上線後收緊 CPU 閾值 |
 
 ## 後果與已知限制
 

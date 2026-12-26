@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/vencil/tenant-api/internal/platform"
 )
@@ -139,6 +140,83 @@ func TestCreatePR_Forbidden(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "insufficient_scope") {
 		t.Errorf("error leaked upstream body: %v", err)
+	}
+}
+
+func TestNewClient_WaitsForAnUnseenBranch(t *testing.T) {
+	t.Parallel()
+	c, err := NewClient("token", "group/project", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total time.Duration
+	for _, w := range c.staleBranchWaits {
+		total += w
+	}
+	if len(c.staleBranchWaits) != 4 || total != 7500*time.Millisecond {
+		t.Errorf("NewClient waits %v (total %v), want 4 waits, 7.5s in total", c.staleBranchWaits, total)
+	}
+}
+
+// GitLab 19 can refuse a branch pushed a moment ago: its branch list is cached.
+func TestCreatePR_AsksAgainWhileTheBranchIsUnseen(t *testing.T) {
+	t.Parallel()
+	const (
+		unseen = `{"message":{"source_branch":["does not exist"]}}`
+		opened = `{"iid":7,"state":"opened"}`
+	)
+	for _, tc := range []struct {
+		name    string
+		status  int
+		body    string
+		refused int // answers with status/body before the MR is created
+		posts   int
+		wantErr bool
+	}{
+		{"seen on the third try", 400, unseen, 2, 3, false},
+		{"seen on the last try", 400, unseen, 3, 4, false},
+		{"translated message", 400, `{"message":{"source_branch":["n'existe pas"]}}`, 1, 2, false},
+		{"never seen", 400, unseen, 99, 4, true},
+		{"target branch missing too", 400, `{"message":{"source_branch":["does not exist"],"target_branch":["does not exist"]}}`, 99, 1, true},
+		{"another refusal", 400, `{"message":"labels is invalid"}`, 99, 1, true},
+		{"MR exists", 409, `{"message":["Another open merge request already exists"]}`, 99, 1, true},
+		{"forge failure", 502, unseen, 99, 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var posts atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if int(posts.Add(1)) <= tc.refused {
+					w.WriteHeader(tc.status)
+					fmt.Fprint(w, tc.body)
+					return
+				}
+				w.WriteHeader(http.StatusCreated)
+				fmt.Fprint(w, opened)
+			}))
+			defer srv.Close()
+
+			c, err := NewClient("token", "group/project", "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.SetBaseURL(srv.URL)
+			c.staleBranchWaits = []time.Duration{0, 0, 0}
+
+			mr, err := c.CreatePR("title", "body", "tenant-api/x/1", nil)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, want error: %v", err, tc.wantErr)
+			}
+			if err == nil && mr.Number != 7 {
+				t.Errorf("MR number = %d, want 7", mr.Number)
+			}
+			if err != nil && strings.Contains(err.Error(), "does not exist") {
+				t.Errorf("error leaked the upstream body: %v", err)
+			}
+			if got := int(posts.Load()); got != tc.posts {
+				t.Errorf("POSTs = %d, want %d", got, tc.posts)
+			}
+		})
 	}
 }
 

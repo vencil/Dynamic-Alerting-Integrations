@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-21
-updated_at: 2026-12-24
+updated_at: 2026-12-25
 ---
 # ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定
 
@@ -19,9 +19,19 @@ updated_at: 2026-12-24
 
 **Accepted**（2026-12-21）
 
-## 決策
+## 決策摘要
 
 **新增平台自撰的 recipe（自訂告警的形狀，租戶填參數、平台編成規則，見 [ADR-105](105-custom-alert-engine.md)）`change`：把一個 gauge 現在的值與它 `window` 之前的值相比，變化量與一個帶正負號的門檻比較。租戶用 `measure` 選差值（`delta`，預設）或比例（`percent`），用與 `gauge_ratio` 同一個 `instances` 欄位選多實例時怎麼比：`tenant_total`（預設，先加總再相減）或 `per_instance_any`（每條序列與自己的過去相比，任一越線就觸發）。** 典型用途是可用副本數一小時內少了兩個以上、工作池的就緒數三十分鐘內掉了三成。
+
+## 背景
+
+「跟剛才比變了多少」是一類常見告警：可用副本突然少了、佇列消費者掉了一半、快取項目數暴跌。平台原本的 recipe 都只比當下值（`threshold`、`gauge_ratio`）、counter 的增率（`rate`、`ratio`）或預測（`forecast`），租戶只能拿固定門檻近似，在基準值會隨時間或租戶規模變動時要不是太吵就是太晚。
+
+業界的做法：Datadog 的 change monitor 把一段時間的值與更早一段時間的值相比，可選差值或百分比；Prometheus 與 Grafana 的寫法是 `offset` 修飾子（讀某個時間點之前的值）直接相減，或用 `delta()` 函數。`delta()` 不適合這裡：它在區間內做線性外插，算出的不是「現在減當時」；它只能逐序列計算，`tenant_total` 要的是「現在的總和減當時的總和」；而且它要讀區間內的每個樣本，24 小時的窗成本遠高於 `offset` 的兩個時間點。
+
+多實例時兩種讀法都有道理，而且在擴縮容與換名時給出相反的答案（見〈決策〉的表），所以兩種都給，沿用 `gauge_ratio` 已有的 `instances` 欄位與 recipe 契約裡的同一份列舉。預設選 `tenant_total`：Pod 換名在 Kubernetes 上天天發生（每次滾動更新），逐實例看不到 `window` 內換了名字的序列，這個盲點更常踩到；擴縮容造成的誤報則可以由租戶用門檻與 `for` 調整，或改用逐實例。這個預設與 `gauge_ratio` 的預設（`per_instance_any`）不同，recipe 契約的 `instances` 本來就逐 recipe 宣告預設值。
+
+## 決策
 
 - **`measure: delta`**：現在減 `window` 前，單位同指標。**`measure: percent`**：(現在 − 當時) ÷ 當時，門檻寫分數（`-0.3` 是掉了 30%、`0.5` 是漲了 50%），與 `gauge_ratio` 的門檻同一種寫法。非負的 gauge 最多掉到 0，也就是 −1，所以比例門檻低於 −1、或 −1 配 `<`／`>=`（永遠越不過或永遠越過）會被拒收；「掉到 0」寫 `op: "<="` 配 `-1`。`measure` 一定進 recipe_id（預設值也寫出）。
 - **方向由門檻的正負號與 `op` 表達**：下降寫 `op: "<"` 配負門檻，上升寫 `op: ">"` 配正門檻。沒有取絕對值的模式。
@@ -104,14 +114,6 @@ label_replace(sum by(tenant, da_cluster) (worker_pool_ready)
 | 縮容：三個池各 20，b、c 下線，a 維持 20 | (20 − 60) ÷ 60 ≈ −0.67，**觸發（誤報：沒有東西壞掉）** | a 是 0，b、c 沒有現在的值，不觸發 |
 | 換名：池 a（20）被 a2 取代，a2 只有 2 | (2 − 20) ÷ 20 = −0.9，觸發 | a 沒有現在的值、a2 沒有 30 分鐘前的值，**看不到** |
 | 池 a 5 → 1 | −0.8，觸發（沒有 `min_base`） | 5 < `min_base` 10，不判定 |
-
-## 背景
-
-「跟剛才比變了多少」是一類常見告警：可用副本突然少了、佇列消費者掉了一半、快取項目數暴跌。平台原本的 recipe 都只比當下值（`threshold`、`gauge_ratio`）、counter 的增率（`rate`、`ratio`）或預測（`forecast`），租戶只能拿固定門檻近似，在基準值會隨時間或租戶規模變動時要不是太吵就是太晚。
-
-業界的做法：Datadog 的 change monitor 把一段時間的值與更早一段時間的值相比，可選差值或百分比；Prometheus 與 Grafana 的寫法是 `offset` 修飾子（讀某個時間點之前的值）直接相減，或用 `delta()` 函數。`delta()` 不適合這裡：它在區間內做線性外插，算出的不是「現在減當時」；它只能逐序列計算，`tenant_total` 要的是「現在的總和減當時的總和」；而且它要讀區間內的每個樣本，24 小時的窗成本遠高於 `offset` 的兩個時間點。
-
-多實例時兩種讀法都有道理，而且在擴縮容與換名時給出相反的答案（上表），所以兩種都給，沿用 `gauge_ratio` 已有的 `instances` 欄位與 recipe 契約裡的同一份列舉。預設選 `tenant_total`：Pod 換名在 Kubernetes 上天天發生（每次滾動更新），逐實例的盲點更常踩到；擴縮容造成的誤報則可以由租戶用門檻與 `for` 調整，或改用逐實例。這個預設與 `gauge_ratio` 的預設（`per_instance_any`）不同，recipe 契約的 `instances` 本來就逐 recipe 宣告預設值。
 
 ## 後果與已知限制
 

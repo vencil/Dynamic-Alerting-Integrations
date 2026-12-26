@@ -9,11 +9,13 @@ package gitlab
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/vencil/tenant-api/internal/platform"
 )
@@ -28,6 +30,17 @@ type Client struct {
 	// transport's BaseURL defaults to "https://gitlab.com", configurable for
 	// self-hosted GitLab via SetBaseURL.
 	transport *platform.ForgeTransport
+	// staleBranchWaits are the pauses before CreatePR asks again when GitLab
+	// does not see the branch yet (see createMR).
+	staleBranchWaits []time.Duration
+}
+
+// defaultStaleBranchWaits add up to 7.5s: longer than GitLab's job normally takes
+// to run, short enough that a write whose push was quick still answers within the
+// server's default 30s write timeout. A GitLab whose job queue is further behind
+// than this still refuses the write.
+var defaultStaleBranchWaits = []time.Duration{
+	500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second,
 }
 
 // NewClient creates a GitLab API client.
@@ -47,6 +60,7 @@ func NewClient(token, projectPath, targetBranch string) (*Client, error) {
 		transport: platform.NewForgeTransport("GitLab", "https://gitlab.com", func(h http.Header) {
 			h.Set("PRIVATE-TOKEN", token)
 		}),
+		staleBranchWaits: defaultStaleBranchWaits,
 	}, nil
 }
 
@@ -86,8 +100,7 @@ func (c *Client) CreatePR(title, body, sourceBranch string, labels []string) (*p
 		payload["labels"] = labels
 	}
 
-	resp, err := c.doRequest("POST",
-		fmt.Sprintf("/api/v4/projects/%s/merge_requests", c.projectAPI()), payload)
+	resp, err := c.createMR(payload)
 	if err != nil {
 		return nil, fmt.Errorf("create MR: %w", err)
 	}
@@ -112,6 +125,42 @@ func (c *Client) CreatePR(title, body, sourceBranch string, labels []string) (*p
 		HeadRef:   mr.SourceBranch,
 		CreatedAt: mr.CreatedAt,
 	}, nil
+}
+
+// createMR posts the merge request, and posts it again while GitLab answers that
+// the source branch does not exist. The caller has pushed that branch already,
+// but since GitLab 19 (18.11 with a feature flag on) the API checks it against a
+// cached branch list, and that list is refreshed by a background job after the
+// push: until the job has run, a new branch can be missing from it. A refusal
+// means no MR was created, so asking again cannot create two.
+func (c *Client) createMR(payload map[string]interface{}) ([]byte, error) {
+	path := fmt.Sprintf("/api/v4/projects/%s/merge_requests", c.projectAPI())
+	for _, wait := range c.staleBranchWaits {
+		resp, err := c.doRequest("POST", path, payload)
+		if !sourceBranchUnseen(resp, err) {
+			return resp, err
+		}
+		time.Sleep(wait)
+	}
+	return c.doRequest("POST", path, payload)
+}
+
+// sourceBranchUnseen reports whether GitLab refused an MR over its source branch
+// alone. It reads the field name, not the message, which GitLab translates. A
+// refusal that also names the target branch is a wrong setting, not a stale list.
+func sourceBranchUnseen(body []byte, err error) bool {
+	var api *platform.APIError
+	if !errors.As(err, &api) || api.StatusCode != http.StatusBadRequest {
+		return false
+	}
+	var refusal struct {
+		Message map[string]json.RawMessage `json:"message"`
+	}
+	if json.Unmarshal(body, &refusal) != nil {
+		return false
+	}
+	_, source := refusal.Message["source_branch"]
+	return source && len(refusal.Message) == 1
 }
 
 // ListOpenPRs returns all open MRs created by tenant-api (filtered by source branch prefix).

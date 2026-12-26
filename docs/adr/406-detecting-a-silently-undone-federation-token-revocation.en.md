@@ -199,7 +199,7 @@ All three modes still log the "file does not exist" warning and the alert still 
 
 **Ruling: a worker that has never loaded a set still lets requests through by default, backed by detection; deployments that want blocking opt in to `deny`.** The revocation check applies to all federation traffic, so blocking by default would turn a revoked-list mount error (for example, the ConfigMap not being in the gateway's own namespace) into an outage of the whole federation API rather than just a failed revocation check. The same Lua is fail-closed for something else: in VictoriaLogs mode a token without a valid tenant-account claim is refused, because a failure there means a cross-tenant leak. So the fail-open here is a local choice based on "a revocation taking effect up to 4 hours late is acceptable".
 
-## Consequences and known limits
+## Consequences and known limitations
 
 - **Easier**: an un-revoke goes from completely silent to usually detectable within minutes; revocations gain an audit record independent of the writer.
 - **New operational surface**: one more reconciler whose liveness must be watched; VictoriaLogs retention must exceed the token lifetime plus incident-response time (4 hours + about 72 hours; the default 30-day retention is enough).

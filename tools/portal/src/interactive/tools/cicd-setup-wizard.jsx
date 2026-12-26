@@ -317,9 +317,7 @@ function StepReview({ config, onChange }) {
         <>
           {/* Sits with the artifacts rather than as a 6th step: it has a
               working default, and the only reason to touch it is to watch the
-              outputs below change. #1351 — the CLI leg has carried
-              --da-tools-image since it shipped; this hand-kept twin had the
-              reference typed into its template literals with no way out. */}
+              outputs below change (#1351: the CLI's --da-tools-image). */}
           <div className="mb-4">
             <label
               htmlFor="cicd-da-tools-image"

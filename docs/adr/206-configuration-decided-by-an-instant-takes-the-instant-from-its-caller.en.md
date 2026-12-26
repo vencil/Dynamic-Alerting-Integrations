@@ -10,13 +10,15 @@ lang: en
 
 > **Language / 語言：** [中文](./206-configuration-decided-by-an-instant-takes-the-instant-from-its-caller.md) | **English (Current)**
 
-**Decision in brief**: threshold-exporter's config library `pkg/config` reads no wall clock. Whoever loads a config must give the instant to load it at; giving none (the zero value) panics. The wall clock is read only at a program's entry. Tests that still read the wall clock are found by a weekly CI job, which moves Go's `time.Now()` into the future and runs every Go test.
-
 ## Status
 
 **Accepted** (2026-12-05)
 
-## Context
+## Decision in brief
+
+threshold-exporter's config library `pkg/config` reads no wall clock. Whoever loads a config must give the instant to load it at; giving none (the zero value) panics. The wall clock is read only at a program's entry. Tests that still read the wall clock are found by a weekly CI job, which moves Go's `time.Now()` into the future and runs every Go test.
+
+## Background
 
 A threshold value in the config may carry `expires:`. Past that instant it counts as not written and the next layer down applies; when no layer below has a value, the expired value goes on being served. This is decided at load, when the config tree is merged, so one tree loaded at different instants can give different configs.
 

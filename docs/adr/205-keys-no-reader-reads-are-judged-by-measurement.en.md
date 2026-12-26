@@ -14,21 +14,27 @@ lang: en
 
 **Accepted** (2026-10-16)
 
-## Decision
+## Decision in brief
 
 **Whether a key in a tenant's config does anything is decided by whether a reader actually reads it, not guessed from its name; a key no reader reads at any time of the day is an error and is blocked.** A reader is a program that reads tenant config: the exporter (turns thresholds into Prometheus metrics), the route generator (produces the Alertmanager config), the custom-alert compiler, and so on.
 
-1. **Verdicts are based on measurement.** What the exporter reads is seen from the values it actually serves; what the other readers read is taken from the registry's declarations (§1).
-2. **Reserved keys have one registry.** Who reads each `_`-prefixed key, and in which layers it may be written, is one JSON file; each language's constants and the schemas are generated from it, and a test checks it against the readers' actual output (§2, §3).
-3. **The verdict is computed once.** `da-guard key-verdict` computes it; CI, the route generator and tenant-api read the same result, and none judges key names itself (§4–§7, §11).
-4. **`disable` switches off a whole family, and one that switches off nothing is reported.** Users also have `explain-keys` to check and test for themselves (§8, §9).
-
-### Terms
+## Terms
 
 - **Reserved key**: a `_`-prefixed key whose meaning the platform defines, such as `_silent_mode` or `_routing`. Every other key is a **threshold key**; `X_critical` is the critical-level threshold of `X`.
 - **Dimensional key**: a threshold for one label value only, written `metric{label="value"}`; the part before the brace is its base.
 - **Profile**: a set of shared settings the platform defines; a tenant applies it with `_profile: <name>`.
 - **Root platform file**: a `_`-prefixed file in the root of conf.d (the tenant config directory), such as the `_defaults.yaml` every tenant inherits.
+
+## Background
+
+A misspelt key in a tenant's config, if nobody reports it, fails silently: the tenant thinks the threshold is 70 while the default applies; an alert believed to be off still fires. Key-name rules cannot stop this kind of mistake, because whether a key does anything depends on how the readers read it: a dimensional key depends on whether its labels are declared, and one reserved key may be read in a tenant file but not in a profile. With separate rules in each place, strict ones block valid keys and loose ones let misspellings through, and every change to a reader has to be remembered in the other copies.
+
+## Decision
+
+1. **Verdicts are based on measurement.** What the exporter reads is seen from the values it actually serves; what the other readers read is taken from the registry's declarations (§1).
+2. **Reserved keys have one registry.** Who reads each `_`-prefixed key, and in which layers it may be written, is one JSON file; each language's constants and the schemas are generated from it, and a test checks it against the readers' actual output (§2, §3).
+3. **The verdict is computed once.** `da-guard key-verdict` computes it; CI, the route generator and tenant-api read the same result, and none judges key names itself (§4–§7, §11).
+4. **`disable` switches off a whole family, and one that switches off nothing is reported.** Users also have `explain-keys` to check and test for themselves (§8, §9).
 
 ### Example
 
@@ -216,11 +222,7 @@ For example, the exporter does not know `_silent_mode: purple` and silences noth
 
 The generator's findings are not relaxed: some of what it blocks would leave the whole conf.d unable to produce a config, while a bad `_silent_mode` merely silences nothing and alerts still go out.
 
-## Background
-
-A misspelt key in a tenant's config, if nobody reports it, fails silently: the tenant thinks the threshold is 70 while the default applies; an alert believed to be off still fires. Key-name rules cannot stop this kind of mistake, because whether a key does anything depends on how the readers read it: a dimensional key depends on whether its labels are declared, and one reserved key may be read in a tenant file but not in a profile. With separate rules in each place, strict ones block valid keys and loose ones let misspellings through, and every change to a reader has to be remembered in the other copies.
-
-## Consequences and known limits
+## Consequences and known limitations
 
 - **When the verdict is broken, tenant-api accepts no writes.** The generator container is required for every write anyway; the verdict adds work, not a new dependency. The work grows with the number of tenants and schedules.
 - **A wrong key in a profile no tenant binds can reach production.** Once a tenant binds it, only whole-tree CI stops it; the write that binds it changes only the tenant file and is not blocked.

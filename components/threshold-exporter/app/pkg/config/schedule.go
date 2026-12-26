@@ -17,6 +17,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -282,6 +283,17 @@ func addScheduleCuts(seen map[int]bool, overrides map[string]ScheduledValue) map
 	return seen
 }
 
+// LineCuts is the minutes of the UTC day at which some line of lines may
+// read differently than the minute before (ScheduleCuts, for lines no
+// tenant's merged map holds); nil when none has a schedule.
+func LineCuts(lines map[string]ScheduledValue) []int {
+	seen := addScheduleCuts(nil, lines)
+	if seen == nil {
+		return nil
+	}
+	return sortedCuts(seen)
+}
+
 func sortedCuts(seen map[int]bool) []int {
 	out := make([]int, 0, len(seen))
 	for m := range seen {
@@ -297,31 +309,45 @@ func sortedCuts(seen map[int]bool) []int {
 // (fold: the tenant's lines are named from it). Resolving the copy at an instant t
 // gives the rows resolving c at t gives when t's time of day is that minute;
 // for any other t it gives the rows c would serve at that minute with t's
-// expiry readings. c is not modified; maps without a schedule are shared.
+// expiry readings. The lines the merge left out because their `expires:`
+// passed (DescribedTenant, WrittenTenant) are fixed with them. c is not
+// modified; maps without a schedule are shared.
 func (c *ThresholdConfig) AtMinuteOfDay(minute int) *ThresholdConfig {
 	out := *c
 	out.Tenants = make(map[string]map[string]ScheduledValue, len(c.Tenants))
+	var written map[string]map[string]ScheduledValue
+	if c.expiry != nil && c.expiry.written != nil {
+		written = make(map[string]map[string]ScheduledValue, len(c.Tenants))
+		expiry := *c.expiry
+		expiry.written = written
+		out.expiry = &expiry
+	}
 	for tenant, overrides := range c.Tenants {
-		var fixed map[string]ScheduledValue
-		for k, sv := range overrides {
-			if len(sv.Overrides) == 0 {
-				continue
-			}
-			if fixed == nil {
-				fixed = make(map[string]ScheduledValue, len(overrides))
-				for k2, v2 := range overrides {
-					fixed[k2] = v2
-				}
-			}
-			fixed[k] = ScheduledValue{Default: sv.valueAtMinute(minute, nil), Expiry: sv.Expiry, fold: sv.fold}
+		out.Tenants[tenant] = LinesAtMinuteOfDay(overrides, minute)
+		if lines, ok := c.expiryWritten(tenant); ok {
+			written[tenant] = LinesAtMinuteOfDay(lines, minute)
 		}
-		if fixed == nil {
-			out.Tenants[tenant] = overrides
-			continue
-		}
-		out.Tenants[tenant] = fixed
 	}
 	return &out
+}
+
+// LinesAtMinuteOfDay is lines with every schedule fixed at minute, as
+// AtMinuteOfDay fixes a tenant's; lines itself when none has one.
+func LinesAtMinuteOfDay(lines map[string]ScheduledValue, minute int) map[string]ScheduledValue {
+	var fixed map[string]ScheduledValue
+	for k, sv := range lines {
+		if len(sv.Overrides) == 0 {
+			continue
+		}
+		if fixed == nil {
+			fixed = maps.Clone(lines)
+		}
+		fixed[k] = ScheduledValue{Default: sv.valueAtMinute(minute, nil), Expiry: sv.Expiry, fold: sv.fold}
+	}
+	if fixed == nil {
+		return lines
+	}
+	return fixed
 }
 
 // DeprecatedKeyAliases is a copy of the alias table the resolver

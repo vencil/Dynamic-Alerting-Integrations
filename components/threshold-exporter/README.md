@@ -81,6 +81,8 @@
 | `-reload-interval` | — | `30s` | 熱重載 watch tick 間隔 |
 | `-scan-debounce` | — | `300ms` | 變更 burst 的合併窗口（設 `0` 停用、回同步行為） |
 | `-free-os-mem-after-reload` | — | `false` | 每次 reload 後主動把閒置 heap 還給 OS（持續高頻 reload 才需要；代價是每次多一次 GC） |
+| `-own-shards` | — | (auto) | 只給 chart 的 shard-owner init container 用：把 `-own-shards-as` 指的 ReplicaSet 加為這些 ConfigMap（空白分隔）的擁有者、把結果寫進 `-shard-owner-status`，然後以 0 結束，不啟動 exporter |
+| `-own-shards-as` | — | (auto) | 配合 `-own-shards`：要加為擁有者的 ReplicaSet 名稱 |
 | `-shard-owner-status` | — | (auto) | 未設＝不送這個 gauge。shard-owner init container 的狀態檔；設了就在啟動時讀一次、送出 `da_shard_owner_unowned_shards`（chart 開了 `shardOwner` 時自動帶上） |
 | — | `OPERATOR_CRD_SOURCE` | — | 非空時，`threshold_exporter_config_info` 的 `config_source` 標為 `operator`（設定目錄有 `.git-revision` 時仍是 `git-sync`）；只影響這個 label。repo 內的 chart 不設它 |
 

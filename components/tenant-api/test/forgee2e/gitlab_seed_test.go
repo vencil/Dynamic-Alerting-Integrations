@@ -9,6 +9,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +135,48 @@ func (s *glSeeder) commitFileNewBranch(t *testing.T, projectID, branch, startBra
 	s.do(t, "POST",
 		fmt.Sprintf("/api/v4/projects/%s/repository/files/%s", projectID, url.PathEscape(path)),
 		map[string]any{"branch": branch, "start_branch": startBranch, "content": content, "commit_message": msg})
+}
+
+// gitPusher clones the project and returns a func that commits a file on a new
+// branch off main and pushes it over HTTP.
+func (s *glSeeder) gitPusher(t *testing.T, projectID string) func(branch, path string) {
+	t.Helper()
+	var p struct {
+		Path string `json:"path_with_namespace"`
+	}
+	if err := json.Unmarshal(s.do(t, "GET", "/api/v4/projects/"+projectID, nil), &p); err != nil || p.Path == "" {
+		t.Fatalf("project path of %s: %q, %v", projectID, p.Path, err)
+	}
+	remote, err := url.Parse(s.baseURL + "/" + p.Path + ".git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote.User = url.UserPassword("oauth2", s.token)
+
+	dir := filepath.Join(t.TempDir(), "clone")
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid"}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git: %v: %s", err, strings.ReplaceAll(string(out), s.token, "***"))
+		}
+	}
+	git("clone", "--quiet", remote.String(), dir)
+	return func(branch, path string) {
+		t.Helper()
+		git("-C", dir, "checkout", "--quiet", "-b", branch, "origin/main")
+		full := filepath.Join(dir, filepath.FromSlash(path))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte("e2e "+runID()+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git("-C", dir, "add", path)
+		git("-C", dir, "commit", "--quiet", "-m", "e2e push")
+		git("-C", dir, "push", "--quiet", "origin", branch)
+	}
 }
 
 // seedMR creates one tenant-api-prefixed OPEN MR carrying a real diff:

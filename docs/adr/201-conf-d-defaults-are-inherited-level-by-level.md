@@ -15,7 +15,11 @@ updated_at: 2026-12-25
 
 > **Language / 語言：** **中文 (Current)** | [English](./201-conf-d-defaults-are-inherited-level-by-level.en.md)
 
-**決策摘要**：
+## 狀態
+
+**Accepted**（2026-04-19）
+
+## 決策摘要
 
 1. **逐層繼承**：conf.d/ 的每一層目錄都可以放一份 `_defaults.yaml`。租戶的設定是從根目錄往下逐層疊上預設值、最後疊上租戶檔的結果。
 2. **平台預設由程式內建**：平台出貨即啟用的閾值編譯在讀 conf.d 的程式裡，墊在根目錄之下；客戶的檔案只放覆寫與退出。
@@ -23,10 +27,6 @@ updated_at: 2026-12-25
 4. **兩個雜湊**：每個租戶記租戶檔本身的雜湊，與疊完之後設定的雜湊；後者用來判斷一次預設值變更有沒有真的改到這個租戶。
 
 設定檔怎麼分目錄放，由 [ADR-200](200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) 決定。
-
-## 狀態
-
-**Accepted**（2026-04-19）
 
 ## 名詞
 

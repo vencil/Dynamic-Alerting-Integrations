@@ -14,14 +14,24 @@ lang: en
 
 **Accepted** (2026-10-10)
 
-## Decision
+## Decision in brief
 
 **`da-tools config-diff` does not read YAML itself.** It "renders" the conf.d once on the base side (the branch the PR merges into, usually main) and once on the PR side, then compares the two rendered results. "Rendering" means running the two programs that actually turn conf.d into what is deployed:
 
 - `da-guard served-values`: the values the exporter actually serves for each tenant, as an offline run of the exporter's own parsing code.
 - The route generator `generate_alertmanager_routes.py --output-configmap`: the complete Alertmanager configuration.
 
-[ADR-203](./203-conf-d-is-parsed-once.en.md) lets only the exporter interpret thresholds and only the generator interpret routing, so no third way of reading the config appears here. That is what lets the report say which tenants a platform-level change (to `_defaults.yaml`, for example) reaches.
+## Background
+
+`da-tools config-diff` is the "who does this change affect" report used in PR review. Comparing only the values each tenant file writes itself does not see `_`-prefixed platform files nor files in sub-directories. Yet platform-level changes have the widest reach: change the default alert receiver and every tenant without its own routing changes with it.
+
+Building on each tenant's merged config is not enough either. Under [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.en.md), the merge includes the values under `defaults:` but not the keys at the same level as `defaults:`, `_routing_defaults` among them, so it does not see a change to `group_wait` under `_routing_defaults` (the example under "Decision").
+
+The two renderers also see different things, and neither is enough alone: only the route generator sees a change to `_routing_defaults` or `_routing_enforced` (an extra channel the platform forces on), and only served-values sees a threshold under `defaults:` or the severity of a `state_filters` entry.
+
+## Decision
+
+config-diff takes thresholds from `da-guard served-values` and routing from the route generator. [ADR-203](./203-conf-d-is-parsed-once.en.md) lets only the exporter interpret thresholds and only the generator interpret routing, so no third way of reading the config appears here. That is what lets the report say which tenants a platform-level change (to `_defaults.yaml`, for example) reaches.
 
 ### Example: changing the platform default `group_wait`
 
@@ -134,15 +144,7 @@ The type of `_state_<filter>` inside `values` stays true/false: a reader decides
 2. It becomes a required check when all of these hold: at least 20 triggering PRs or 6 weeks, whichever is later, with zero false reports and zero missed changes, and a 1,000-tenant tree compared within 5 minutes. How cases are recorded is in that workflow's header.
 3. Customers: the CI that `da-tools init` generates calls `config-diff`, so they get this behavior once they run a da-tools image that has it.
 
-## Background
-
-`da-tools config-diff` is the "who does this change affect" report used in PR review. Comparing only the values each tenant file writes itself does not see `_`-prefixed platform files nor files in sub-directories. Yet platform-level changes have the widest reach: change the default alert receiver and every tenant without its own routing changes with it.
-
-Building on each tenant's merged config is not enough either. Under [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.en.md), the merge includes the values under `defaults:` but not the keys at the same level as `defaults:`, `_routing_defaults` among them, so it does not see the `group_wait` change in the example above.
-
-The two renderers also see different things, and neither is enough alone: only the route generator sees a change to `_routing_defaults` or `_routing_enforced` (an extra channel the platform forces on), and only served-values sees a threshold under `defaults:` or the severity of a `state_filters` entry.
-
-## Consequences and known limits
+## Consequences and known limitations
 
 - **Three binaries are always required**: da-guard, plus da-read and da-crdecode, which the route generator's output is read back with. The da-tools image ships them; running from the repo needs `make da-guard-build da-read-build da-crdecode-build` first.
 - **Slower than reading only the YAML**: one `group_wait` change on a 1,000-tenant tree took about half a minute on a 4-core machine that was also doing other work.
@@ -165,7 +167,7 @@ The two renderers also see different things, and neither is enough alone: only t
 | Compare nothing when the base side has a setting this version refuses | It hides differences that are real under this version; one error in any tenant on the base side would empty the report of every PR |
 | Start an exporter and scrape `/metrics` | Needs a container in CI; served-values is the offline form of the same parsing code |
 
-## References
+## Related
 
 - [CLI reference for config-diff](../cli-reference.en.md#config-diff): flags, report sections, carrier table, exit codes and JSON fields
 - [ADR-201](./201-conf-d-defaults-are-inherited-level-by-level.en.md): directory inheritance and merging in conf.d

@@ -55,6 +55,8 @@ Renovate 每週跑一次（設定在 `renovate.json`，每條規則的理由寫�
 
 **Action 一律釘 commit SHA**，`actions/*`、`github/*` 也一樣：寫成 `owner/repo@<40 位 SHA> # vX.Y.Z`，之後由 Renovate 同時更新兩者。tag 可以被上游改指到別的內容，而 workflow 拿得到寫入權限與金鑰。由 zizmor 的 `unpinned-uses` 與 `test_every_action_is_sha_pinned_and_renovate_keeps_it_so` 擋。
 
+交付給客戶的 action 是例外：`da-tools init` 寫出的 workflow 裡，官方 action 用大版號 tag，第三方釘 SHA。版號只寫在 `scripts/tools/ops/_init_pins.py`，portal 精靈讀由它產生的 `cicd-workflow.json`（`make cicd-workflow-json`）；它們和文件裡的 `uses:` 片段由 Renovate 併進 `GitHub Actions` 同一支 PR。
+
 `dockerfile`、`devcontainer`、`pyenv` 三個 manager **不做** digest pin，要不要做是另一個決定。
 
 ## Renovate PR 要人補的步驟

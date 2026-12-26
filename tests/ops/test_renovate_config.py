@@ -25,6 +25,7 @@ import json
 import re
 import shutil
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -71,11 +72,6 @@ EXPECTED_DEPNAMES = {
     # pinned to a stale digest with every test here green.
     # test_busybox_is_matched_in_both_consumer_charts is the one that proves it.
     "busybox",
-    # ADR-207 §Decision item 7: the threshold-exporter shard-owner init container.
-    # Independent of _init_pins.GITLAB_KUBECTL_IMAGE (the ref da-tools init
-    # hands customers), which is depName `delivered/alpine/kubectl` in its own
-    # group — DELIVERED_DEPNAMES below.
-    "alpine/kubectl",
 }
 
 # #2442: pins Renovate owns that are NOT deployed images — test infrastructure
@@ -96,8 +92,11 @@ FORGE_E2E_SCRIPT = "scripts/ops/forge_e2e_run.sh"
 # #4653: the third-party images `da-tools init` writes into a CUSTOMER's
 # pipeline. depName is `delivered/<image>` (packageName the real image), so
 # they never share a depName — or a group — with the same image deployed by our
-# charts (`alpine/kubectl` above). Each depName -> the files Renovate must move
+# charts. Each depName -> the files Renovate must move
 # together; a file missing here is a pin a Renovate PR would leave behind.
+INIT_PINS = "scripts/tools/ops/_init_pins.py"
+# What gen_cicd_workflow_json.py renders for the portal's CI/CD wizard (#5209).
+WIZARD_WORKFLOW = "tools/portal/src/interactive/tools/_common/data/cicd-workflow.json"
 DELIVERED_SITES = {
     "delivered/alpine/kubectl": {
         "scripts/tools/ops/_init_pins.py",
@@ -108,13 +107,11 @@ DELIVERED_SITES = {
         ".github/workflows/nightly-image-scan.yaml",
         # azure/setup-helm takes a version, not an image: the one site without
         # a digest (DELIVERED_VERSION_ONLY_FILES).
-        "tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators.js",
+        WIZARD_WORKFLOW,
     },
 }
 DELIVERED_DEPNAMES = set(DELIVERED_SITES)
-DELIVERED_VERSION_ONLY_FILES = {
-    "tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators.js",
-}
+DELIVERED_VERSION_ONLY_FILES = {WIZARD_WORKFLOW}
 NIGHTLY = ".github/workflows/nightly-image-scan.yaml"
 
 
@@ -255,11 +252,11 @@ def test_renovate_json_is_strict_json_and_well_formed():
     assert len(_delivered_managers(cfg)) == 3
     # TRK-2605: plus exactly one Grafana plugin manager on the catalog datasource;
     # #3206: two Go-module managers, da-read's alertmanager and prometheus
-    # requirements; #5052: and the toolchain/ manager, whose datasource each
-    # pin file's `# renovate:` line names.
+    # requirements; #5209: the two of the actions a customer runs; #5052: and the
+    # toolchain/ manager, whose datasource each pin file's `# renovate:` line names.
     others = [m for m in cfg["customManagers"] if m not in _image_managers(cfg)]
     assert [m.get("datasourceTemplate") for m in others] == [
-        "custom.grafana-plugins", "go", "go", None], others
+        "custom.grafana-plugins", "go", "go", "github-tags", "github-tags", None], others
     assert "grafana-plugins" in cfg.get("customDatasources", {})
     assert cfg.get("packageRules"), "expected grouping + major-approval rules"
 
@@ -553,6 +550,28 @@ def test_python_minor_bump_requires_dashboard_approval():
             "python digest-only refresh must stay automatic — only the version (minor) "
             "bump should wait for a Dependency Dashboard tick"
         )
+
+
+@pytest.mark.parametrize("dep", ["python", "delivered/alpine/kubectl"])
+def test_a_gated_minor_does_not_hold_back_the_patches(dep):
+    """#5170: one non-major proposal per dependency means 3.15 behind its
+    Dashboard tick hid 3.14.11; both are proposed when separateMinorPatch is on."""
+    cfg = _load_config()
+    got = {u: _resolve(cfg, manager="custom.regex", dep=dep, datasource="docker", update=u)
+           for u in ("patch", "minor")}
+    assert all(g.get("separateMinorPatch") is True for g in got.values()), got
+    assert got["minor"].get("dependencyDashboardApproval") is True
+    assert not got["patch"].get("dependencyDashboardApproval")
+
+
+def test_mariadb_stays_on_the_line_the_chart_runs():
+    got = _resolve(_load_config(), manager="custom.regex", dep="mariadb",
+                   datasource="docker", update="patch")
+    allowed = re.compile(got["allowedVersions"].strip("/"))
+    (tag,) = {m for m in re.findall(r"image: mariadb:([0-9.]+)@", (
+        REPO / "helm/mariadb-instance/values.yaml").read_text(encoding="utf-8"))}
+    assert allowed.match(tag), (tag, allowed.pattern)
+    assert not [v for v in ("11.9.1", "12.3.2", "13.0.1") if allowed.match(v)]
 
 
 # ── #1354: built-in managers ────────────────────────────────────────────────
@@ -1179,7 +1198,7 @@ def test_each_delivered_image_moves_every_site_in_one_pr():
     for name, files in DELIVERED_SITES.items():
         mine = [d for d in deps if d["depName"] == name]
         assert {d["file"] for d in mine} == files, (name, sorted(d["file"] for d in mine))
-        assert len(mine) == len(files), f"{name} is matched more than once in a file: {mine}"
+        assert Counter(d["file"] for d in mine) == dict.fromkeys(files, 1), (name, mine)
         assert len({d["currentValue"] for d in mine}) == 1, mine
         assert len({d["currentDigest"] for d in mine if "currentDigest" in d}) == 1, mine
         assert len({d["packageName"] for d in mine}) == 1, mine
@@ -1213,14 +1232,13 @@ def test_each_nightly_manager_reads_only_its_own_job():
 
 
 def test_delivered_images_have_their_own_prs_and_policy():
-    """#4653's packageRule: never the third-party deploy group (the same image
-    in our chart stays there), one PR per image, a 3-day release age, a kubectl
+    """#4653's packageRule: never the third-party deploy group, one PR per image, a 3-day release age, a kubectl
     minor behind the Dashboard, no majors, digests kept."""
     cfg = _load_config()
-    chart_kubectl = _resolve(cfg, manager="custom.regex", dep="alpine/kubectl",
-                             datasource="docker", update="patch")
-    image_group = chart_kubectl.get("groupName")
-    assert any("renovate-fixup" in n for n in chart_kubectl.get("prBodyNotes", [])), chart_kubectl
+    chart_image = _resolve(cfg, manager="custom.regex", dep="alpine/git",
+                           datasource="docker", update="patch")
+    image_group = chart_image.get("groupName")
+    assert any("renovate-fixup" in n for n in chart_image.get("prBodyNotes", [])), chart_image
     assert image_group == _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
                                    datasource="docker", update="minor").get("groupName")
     groups = set()
@@ -1241,6 +1259,81 @@ def test_delivered_images_have_their_own_prs_and_policy():
         major = _resolve(cfg, manager="custom.regex", dep=dep, datasource="docker", update="major")
         assert major["enabled"] is False, (dep, major)
     assert len({g for _, g in groups}) == len(DELIVERED_DEPNAMES), groups
+
+
+# ---------------------------------------------------------------------------
+# #5209: the GitHub Actions a customer runs. _init_pins.py writes each ref once;
+# the wizard's workflow is generated from it; the docs quote it.
+# ---------------------------------------------------------------------------
+
+
+def _wizard_lines() -> list[str]:
+    """Every line the generated file holds, one deploy method's own included."""
+    parts = json.loads((REPO / WIZARD_WORKFLOW).read_text(encoding="utf-8"))["lines"]
+    return [ln for part in parts
+            for ln in ([part] if isinstance(part, str) else sum(part.values(), []))]
+
+
+def _action_deps(cfg: dict) -> list[dict]:
+    return [d for m in cfg["customManagers"] if m.get("datasourceTemplate") == "github-tags"
+            for d in _extract(m)]
+
+
+def _as_ref(d: dict) -> str:
+    """The dep as it is written: `owner/repo@v6`, or `owner/repo@<sha> # v2.9.4`."""
+    at = f"{d['currentDigest']} # {d['currentValue']}" if "currentDigest" in d else d["currentValue"]
+    return f"{d['depName']}@{at}"
+
+
+def test_every_delivered_action_is_renovates_wherever_it_is_written():
+    """An action ref Renovate does not read stays behind in the PR that moves
+    the others: the generated copy goes red, a docs line just goes stale."""
+    import _init_pins  # noqa: PLC0415  (scripts/tools/ops on sys.path: conftest)
+    deps = _action_deps(_load_config())
+    pins = sorted(v for k, v in vars(_init_pins).items() if k.endswith("_ACTION"))
+    assert len(pins) >= 3, f"anti-vacuity: the delivered actions shrank: {pins}"
+    assert sorted(_as_ref(d) for d in deps if d["file"] == INIT_PINS) == pins
+
+    in_json = [ln.split("uses: ", 1)[1] for ln in _wizard_lines()
+               if re.match(r"\s*(?:- )?uses: ", ln)]
+    assert set(in_json) == set(pins), (in_json, pins)
+    assert Counter(_as_ref(d) for d in deps if d["file"] == WIZARD_WORKFLOW) == Counter(in_json)
+
+    quoted = Counter()
+    for f in repo_files(".md"):
+        rel = f.relative_to(REPO).as_posix()
+        if rel.startswith(("docs/", "changelog.d/")):
+            for ref in re.findall(r"uses:[ \t]*([\w.-]+/[\w.-]+@v\d+(?![\w.]))",
+                                  f.read_text(encoding="utf-8")):
+                quoted[rel, ref] += 1
+    assert len(quoted) >= 6, f"anti-vacuity: `uses:` lines quoted in the docs: {quoted}"
+    assert Counter((d["file"], _as_ref(d)) for d in deps
+                   if d["file"] not in (INIT_PINS, WIZARD_WORKFLOW)) == quoted
+
+
+def test_a_delivered_action_moves_in_the_pr_that_moves_the_workflows():
+    """The platform's own `uses:` and the delivered ones share a group, a major
+    waits for the same tick, and Renovate never turns a major tag into a SHA."""
+    cfg = _load_config()
+    for d in _action_deps(cfg):
+        for update in ("digest", "patch", "minor", "major"):
+            ours = _resolve(cfg, manager="github-actions", dep=d["depName"],
+                            datasource="github-tags", dep_type="action", update=update)
+            theirs = _resolve(cfg, manager="custom.regex", dep=d["depName"],
+                              datasource="github-tags", update=update, file=d["file"])
+            assert theirs["enabled"] is True and theirs["pinDigests"] is False, (d, theirs)
+            assert theirs["groupName"] == ours["groupName"], (d, update, ours, theirs)
+            assert bool(theirs.get("dependencyDashboardApproval")) is bool(
+                ours.get("dependencyDashboardApproval")), (d, update, ours, theirs)
+    (tags,) = [m for m in cfg["customManagers"] if m.get("datasourceTemplate") == "github-tags"
+               and any("currentDigest" not in d for d in _extract(m))]
+    # docker versioning: `v6` is offered `v7`, not `v7.0.1`.
+    assert tags["versioningTemplate"] == "docker"
+    # The workflows' own versioning: with another one, a floating `v3` next to
+    # `v3.0.0` upstream can be picked here and `v3.0.0` there.
+    (shas,) = [m for m in cfg["customManagers"] if m.get("datasourceTemplate") == "github-tags"
+               and any("currentDigest" in d for d in _extract(m))]
+    assert shas["versioningTemplate"] == "github-actions"
 
 
 # ---------------------------------------------------------------------------
@@ -1414,6 +1507,14 @@ def test_gomod_leaves_every_da_read_requirement_alone():
     exporter = _gomod(cfg, "components/threshold-exporter/app/go.mod",
                       "github.com/prometheus/prometheus")
     assert exporter["enabled"] is True, exporter
+
+
+def test_gomod_never_proposes_another_major_of_the_yaml_1_1_reader():
+    got = {u: _resolve(_load_config(), manager="gomod", dep="go.yaml.in/yaml/v2",
+                       datasource="go", dep_type="require", update=u,
+                       file="components/threshold-exporter/app/go.mod")["enabled"]
+           for u in ("minor", "major")}
+    assert got == {"minor": True, "major": False}
 
 
 def test_gomod_reads_prometheus_with_the_3206_versioning():
