@@ -6,6 +6,7 @@ import { ERROR_CODES, classifyApiError, apiErrorMessage } from '../../_common/ap
 import { apiRequest } from '../../_common/api/api-request.js';
 import { holdSignIn } from '../../_common/auth/sign-in.js';
 import { useCapabilities, useConfirm } from '../../_common/shell/shell-context.js';
+import { CLOSE_WHILE_SAVING } from '../utils/close-while-saving.js';
 
 /* ── i18n ──────────────────────────────────────────────────────────── */
 const t = window.__t || ((zh, en) => en);
@@ -23,7 +24,8 @@ const t = window.__t || ((zh, en) => en);
  *   - Reef 6: a 409 is non-destructive — keep the user's work, offer copy,
  *     and load the current version here to compare: the user keeps theirs
  *     (based on the current hash) or takes the current one.
- *   - Reef 7: a strict isSubmitting lock kills the double-submit false-409.
+ *   - Reef 7: a strict isSubmitting lock kills the double-submit false-409;
+ *     the list is not editable meanwhile (a later edit would not be in the save).
  *   - Reef 8: a dirty-state guard intercepts backdrop / ESC / X close.
  *   - Reef 9: a Just-In-Time fresh GET on open — never the grid's stale hash.
  *
@@ -231,6 +233,11 @@ function CustomAlertsModal(props) {
   // Save follows it, even when this tenant's GET would allow a write.
   const { canWrite: pageWrites, describedBy } = useCapabilities();
   async function requestClose() {
+    // The request is out: closing does not take it back.
+    if (isSubmitting) {
+      if (await confirm(CLOSE_WHILE_SAVING)) onClose();
+      return;
+    }
     if (isDirty && !(await confirm({
       tone: 'danger',
       title: t('放棄未儲存的變更？', 'Discard unsaved changes?'),
@@ -461,7 +468,7 @@ function CustomAlertsModal(props) {
   }
 
   const card = 'p-4 rounded-lg bg-[color:var(--da-color-surface)] border border-[color:var(--da-color-surface-border)]';
-  const btn = 'px-3 py-1.5 text-sm rounded-md border border-[color:var(--da-color-surface-border)]';
+  const btn = 'px-3 py-1.5 text-sm rounded-md border border-[color:var(--da-color-surface-border)] disabled:opacity-50';
   const btnPrimary = 'px-4 py-2 text-sm font-medium rounded-md bg-[color:var(--da-color-accent)] text-[color:var(--da-color-surface)] disabled:opacity-50';
 
   return (
@@ -687,15 +694,15 @@ function CustomAlertsModal(props) {
                     <div className="text-xs text-[color:var(--da-color-muted)]">{summarizeRecipe(r)}</div>
                   </div>
                   {!readOnlyList && <div className="flex gap-2">
-                    <button type="button" className={btn} data-testid={`edit-${r.name}`}
+                    <button type="button" className={btn} data-testid={`edit-${r.name}`} disabled={isSubmitting}
                       onClick={() => { setEditing(r); setPhase('form'); setCollision(''); }}>{t('編輯', 'Edit')}</button>
-                    <button type="button" className={btn} data-testid={`delete-${r.name}`}
+                    <button type="button" className={btn} data-testid={`delete-${r.name}`} disabled={isSubmitting}
                       onClick={() => deleteRecipe(r.name)}>{t('刪除', 'Delete')}</button>
                   </div>}
                 </div>
               ))}
               {!readOnlyList && <div className="flex gap-2 mt-4">
-                <button type="button" className={btn} data-testid="add"
+                <button type="button" className={btn} data-testid="add" disabled={isSubmitting}
                   onClick={() => { setEditing(null); setPhase('form'); setCollision(''); }}>
                   + {t('新增 recipe', 'Add recipe')}
                 </button>
