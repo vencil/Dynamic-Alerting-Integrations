@@ -391,15 +391,20 @@ func TestCheckRootDefaultsRefused_DisableAdviceFollowsTheReader(t *testing.T) {
 		}
 	}
 
-	// A retired spelling: the root reads `disable` under the current one only.
+	// A retired spelling: `disable` is read as under the current one, an alias
+	// of it is refused and the advice writes the current spelling.
 	const retired = "mysql_cpu"
 	canon, _ := config.CanonicalKeyFor(retired)
-	if canon == retired || !config.BuiltinOff(canon) || config.RootDisableText(retired, "disable") {
+	if canon == retired || !config.BuiltinOff(canon) {
 		t.Fatalf("fixture: %s → %s is no retired spelling of an off key", retired, canon)
 	}
-	if m := msg(t, "defaults:\n  "+retired+": disable\n"); !strings.Contains(m, "retired spelling of `"+canon+"`") ||
+	if f := checkRootDefaultsRefused(CheckInput{DefaultsFiles: []config.DefaultsFile{{Name: "_defaults.yaml",
+		Data: []byte("defaults:\n  " + retired + ": disable\n")}}}); len(f) != 0 {
+		t.Errorf("retired disable: findings %+v, want none", f)
+	}
+	if m := msg(t, "defaults:\n  "+retired+": \"off\"\n"); !strings.Contains(m, "retired spelling of `"+canon+"`") ||
 		!strings.Contains(m, "write `"+canon+": disable`") || strings.Contains(m, "optional_overrides") {
-		t.Errorf("retired disable: %q", m)
+		t.Errorf("retired alias: %q", m)
 	}
 	if m := msg(t, "defaults:\n  "+retired+": abc\n"); !strings.Contains(m, "The platform ships no value for `"+canon+"`") {
 		t.Errorf("retired refused: %q", m)
@@ -458,9 +463,9 @@ func TestCheckRootDefaultsRefused_WhatItSaysTheLineDoesIsServed(t *testing.T) {
 	}
 	cases = append(cases,
 		tc{retired + ": abc", ""},
-		tc{retired + ": disable", ""},
+		tc{retired + `: "off"`, ""},
 		tc{retired + ": abc", canon + ": 7"},
-		tc{retired + ": disable", canon + ": 7"},
+		tc{retired + `: "off"`, canon + ": 7"},
 		tc{canon + `: "off"`, retired + ": 7"},
 		tc{canon + ": abc", retired + ": 7"},
 		tc{retired + ": abc", canon + ": null"},
@@ -514,7 +519,7 @@ func TestCheckRootDefaultsRefused_TwoRefusedSpellingsKeepTheDisableAdvice(t *tes
 	const retired = "mysql_cpu"
 	canon, _ := config.CanonicalKeyFor(retired)
 	got := checkRootDefaultsRefused(CheckInput{DefaultsFiles: []config.DefaultsFile{{Name: "_defaults.yaml",
-		Data: []byte("defaults:\n  " + canon + ": \"off\"\n  " + retired + ": disable\n")}}})
+		Data: []byte("defaults:\n  " + canon + ": \"off\"\n  " + retired + ": \"off\"\n")}}})
 	for _, f := range got {
 		if f.Field == "_defaults.yaml:defaults."+canon &&
 			strings.Contains(f.Message, "and refuses it too") &&

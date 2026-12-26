@@ -73,7 +73,8 @@ func BuiltinOffDefault(v float64) bool { return math.Float64bits(v) == builtinOf
 // RootDisableText reports whether text, the value the conf.d root
 // `defaults:` writes for key, opts the whole tree out of key (#3832
 // decision 3): key is in the built-in layer — its table of values or its
-// off table (BuiltinOff) — and text is the word `disable`
+// off table (BuiltinOff) — under its current spelling or a retired one, as
+// every other value of the root is read, and text is the word `disable`
 // (any letter case, no `:<severity>`). Nothing else is a root opt-out:
 //
 //   - not the aliases a subtree level reads as off (`false`, `off`,
@@ -85,7 +86,8 @@ func BuiltinOffDefault(v float64) bool { return math.Float64bits(v) == builtinOf
 //   - not a schedule or an `expires:` — a mapping is no scalar, and the
 //     root decode reads none (readRootDefault).
 func RootDisableText(key, text string) bool {
-	if _, builtin := builtinDefaults[key]; !builtin && !BuiltinOff(key) {
+	canon, _ := canonicalKeyFor(key)
+	if _, builtin := builtinDefaults[canon]; !builtin && !BuiltinOff(canon) {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(text), disabledSpelling)
