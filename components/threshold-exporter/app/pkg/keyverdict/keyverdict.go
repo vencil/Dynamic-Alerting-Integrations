@@ -485,7 +485,10 @@ func Judge(in Input) Tree {
 			}
 			sk, hasSk := sv.Keys[key]
 			src, hasSrc := ef.Sources[key]
-			if !hasSrc && sk.Reason == ReasonShadowed {
+			// Not for a line the build cannot deliver: it is a subtree
+			// default's, in another file than the line that is served.
+			_, undeliverable := in.Undeliverable[tenant][key]
+			if !hasSrc && sk.Reason == ReasonShadowed && !undeliverable {
 				src, hasSrc = otherSpellingSource(ef.Sources, key)
 			}
 			if hasSrc && src.Layer == config.KeyLayerDefaults && fileLevelKey(key) {
@@ -665,9 +668,9 @@ func namedByPolicy(tenant, key string, heads []PolicyHead, policy func(string) s
 	return false
 }
 
-// otherSpellingSource is the source of a shadowed key: the one of the
-// threshold's other spelling. The two are lines of one map of one file, and
-// the effective config names only the line that is served.
+// otherSpellingSource is the source of a shadowed key the decode folded away:
+// the one of the threshold's other spelling. The two are lines of one map of
+// one file, and the effective config names only the line that is served.
 func otherSpellingSource(sources map[string]config.KeySource, key string) (config.KeySource, bool) {
 	_, spellings := config.SpellingsOf(key)
 	for _, s := range spellings {

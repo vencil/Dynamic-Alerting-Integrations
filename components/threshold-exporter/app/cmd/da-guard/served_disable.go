@@ -125,9 +125,9 @@ func disableEffects(cfg *config.ThresholdConfig, at time.Time, name keyNamer, qu
 			if line, ok := gaveWayLine(cfg, described, tenant, k); ok {
 				keys = append(keys, line) // addRootDisabled reads it as that `disable` too
 			}
-			for _, k := range keys {
-				if !slices.Contains(perTenant[tenant], k) {
-					perTenant[tenant] = append(perTenant[tenant], k)
+			for _, key := range keys {
+				if !slices.Contains(perTenant[tenant], key) {
+					perTenant[tenant] = append(perTenant[tenant], key)
 				}
 			}
 		}

@@ -465,3 +465,37 @@ func TestKeyVerdict_ALineNotServedIsCutAtItsOwnWindows(t *testing.T) {
 		})
 	}
 }
+
+// A shadowed line names the file it is in, or none: a subtree default the
+// build cannot deliver is not a line of the tenant file that wins over it.
+func TestKeyVerdict_AShadowedSubtreeDefaultIsNotInTheTenantFile(t *testing.T) {
+	t.Parallel()
+	_, _, doc := keyVerdictAt(t, map[string]string{
+		"_defaults.yaml":   "defaults:\n  container_cpu: 80\n",
+		"g/_defaults.yaml": "defaults:\n  'mysql_cpu{db=\"a\"}': 60\n",
+		"g/ta.yaml": "tenants:\n  ta:\n    'mysql_threads_running{db=\"a\"}': " +
+			`{default: "40", expires: "2026-01-01T00:00:00Z"}` + "\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, `mysql_cpu{db="a"}`); r["reason"] != "shadowed" || r["file"] == "g/ta.yaml" || r["layer"] == "tenant" {
+		t.Errorf("%v, want shadowed and not from g/ta.yaml", r)
+	}
+}
+
+// The entries of a line that is not served are not judged one by one.
+func TestKeyVerdict_AShadowedLineHasNoDeadEntries(t *testing.T) {
+	t.Parallel()
+	const covered = `{default: "70", overrides: [{window: "01:00-02:00", value: "90"}, {window: "01:00-02:00", value: "95"}]}`
+	for _, tc := range []struct{ retired, current, shadowed string }{
+		{covered, `"60"`, "mysql_cpu"},
+		{covered, "abc", ""}, // served: its dead entry is judged
+	} {
+		_, _, doc := keyVerdictAt(t, map[string]string{
+			"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+			"ta.yaml":        "tenants:\n  ta:\n    mysql_cpu: " + tc.retired + "\n    mysql_threads_running: " + tc.current + "\n",
+		}, kvOutWindow)
+		r := kvRow(t, doc, "mysql_cpu")
+		if dead := r["dead_entries"].([]any); (len(dead) == 0) != (tc.shadowed == "mysql_cpu") {
+			t.Errorf("beside %s: %v", tc.current, r)
+		}
+	}
+}
