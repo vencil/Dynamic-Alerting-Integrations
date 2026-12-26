@@ -546,9 +546,12 @@ kubectl -n tenant-api exec -i deploy/tenant-api -c tenant-api -- \
   # --profile=restricted：預設 profile 會加 SYS_PTRACE，在 enforce restricted 的 namespace 會被擋（#1018）
   kubectl -n tenant-api debug "$POD" --copy-to=tenant-api-restore --container=tenant-api --profile=restricted -- sleep 3600
   kubectl -n tenant-api wait --for=condition=Ready pod/tenant-api-restore --timeout=120s
-  # 先看會改什麼（不寫入）；確認後去掉 --dry-run 再跑一次
+  # 先看會改什麼（不寫入）
   kubectl -n tenant-api exec -i tenant-api-restore -c tenant-api -- \
     tenant-api state restore --from - --dry-run < tenant-api-state-backup.yaml
+  # 確認後再真的寫
+  kubectl -n tenant-api exec -i tenant-api-restore -c tenant-api -- \
+    tenant-api state restore --from - < tenant-api-state-backup.yaml
   # 寫入之後：刪掉複本，重啟 tenant-api（不必等 CrashLoopBackOff 的下一次重試）
   kubectl -n tenant-api delete pod tenant-api-restore
   kubectl -n tenant-api rollout restart deploy/tenant-api
