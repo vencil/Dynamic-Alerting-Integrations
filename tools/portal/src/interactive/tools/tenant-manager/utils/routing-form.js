@@ -144,7 +144,8 @@ function secretProblems(field, value, at, out) {
 function receiverProblems(receiver, at, out) {
   const spec = FORM.receivers[receiver.type];
   if (!spec) {
-    out[`${at}.type`] = 'required';
+    // A type written that this form does not know is the generator's to judge.
+    if (!receiver.type) out[`${at}.type`] = 'required';
     return;
   }
   const sent = receiverOut(receiver);

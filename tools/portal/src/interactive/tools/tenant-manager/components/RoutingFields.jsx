@@ -11,11 +11,11 @@ purpose: |
   tenantId, disabled, onChange(keys).
 ---
 
-import React, { useId } from 'react';
+import React, { useContext, useId } from 'react';
 import { TIMING_GUARDRAILS } from '../../_common/validation/constants.js';
 import { TIMINGS, newOverride, newRoute, receiverSummary, without } from '../utils/routing-form.js';
 import { labelOf } from '../utils/routing-copy.js';
-import { Field, KeyValueRows, Problem, ReceiverFields } from './ReceiverFields.jsx';
+import { Field, KeyValueRows, Problem, ReceiverFields, RoutingForm } from './ReceiverFields.jsx';
 
 const t = window.__t || ((zh, en) => en);
 
@@ -47,6 +47,7 @@ function Inheritable({ name, keys, inherited, disabled, start, onChange, childre
   const own = name in keys;
   const label = labelOf(name);
   const headingId = useId();
+  const { memory } = useContext(RoutingForm);
   return (
     <section className={box} aria-labelledby={headingId} data-testid={`routing-${name}`} data-own={own}>
       <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -54,9 +55,9 @@ function Inheritable({ name, keys, inherited, disabled, start, onChange, childre
         {!own && <span className={muted}>{inheritedText(name, inherited)}</span>}
         {own && keys[name] === null && <span className={muted}>{t('明確不設（不沿用）', 'Explicitly not set (not inherited)')}</span>}
         {!disabled && (own ? (
-          <button type="button" className={btn} aria-label={t(`${label}用回沿用`, `Inherit ${label}`)} onClick={() => onChange(without(keys, name))}>{t('用回沿用', 'Inherit')}</button>
+          <button type="button" className={btn} aria-label={t(`${label}用回沿用`, `Inherit ${label}`)} onClick={() => { memory.set(name, keys[name]); onChange(without(keys, name)); }}>{t('用回沿用', 'Inherit')}</button>
         ) : (
-          <button type="button" className={btn} aria-label={t(`自訂${label}`, `Customize ${label}`)} onClick={() => onChange({ ...keys, [name]: start() })}>{t('自訂', 'Customize')}</button>
+          <button type="button" className={btn} aria-label={t(`自訂${label}`, `Customize ${label}`)} onClick={() => onChange({ ...keys, [name]: memory.get(name) || start() })}>{t('自訂', 'Customize')}</button>
         ))}
       </div>
       {own && keys[name] !== null && children}
@@ -87,22 +88,30 @@ function EntryTimings({ value, at, problems, disabled, onChange }) {
 }
 
 function OverrideMatch({ value, problem, disabled, onChange }) {
-  const kind = 'metric_group' in value && !value.alertname ? 'metric_group' : 'alertname';
+  const id = useId();
+  const kinds = ['alertname', 'metric_group'].filter((k) => k in value);
+  const both = kinds.length === 2; // written so in the file: show both, one has to go
+  const said = problem ? `${id}-problem` : undefined;
   const label = t('哪些告警', 'Which alerts');
   const rest = without(without(value, 'alertname'), 'metric_group');
   return (
     <fieldset className="mb-2">
       <legend className="text-sm">{label}</legend>
-      <div className="flex gap-2">
-        <select className="px-2 py-1 text-sm rounded-md border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)]"
-          aria-label={t('用什麼比對', 'Match on')} value={kind} disabled={disabled} onChange={(e) => onChange({ [e.target.value]: value[kind] || '', ...rest })}>
-          {['alertname', 'metric_group'].map((k) => <option key={k} value={k}>{labelOf(k)}</option>)}
-        </select>
-        <input className="w-full px-2 py-1 text-sm font-mono rounded-md border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)]"
-          aria-label={labelOf(kind)} value={String(value[kind] ?? '')} disabled={disabled} aria-invalid={problem ? true : undefined}
-          onChange={(e) => onChange({ ...value, [kind]: e.target.value })} />
-      </div>
-      <Problem reason={problem} />
+      {(kinds.length ? kinds : ['alertname']).map((kind) => (
+        <div key={kind} className="flex gap-2 mb-1">
+          <select className="px-2 py-1 text-sm rounded-md border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)]"
+            aria-label={t('用什麼比對', 'Match on')} value={kind} disabled={disabled || both} onChange={(e) => onChange({ [e.target.value]: value[kind] || '', ...rest })}>
+            {['alertname', 'metric_group'].map((k) => <option key={k} value={k}>{labelOf(k)}</option>)}
+          </select>
+          <input className="w-full px-2 py-1 text-sm font-mono rounded-md border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)]"
+            aria-label={labelOf(kind)} value={String(value[kind] ?? '')} disabled={disabled} aria-describedby={said} aria-invalid={problem ? true : undefined}
+            onChange={(e) => onChange({ ...value, [kind]: e.target.value })} />
+          {both && !disabled && (
+            <button type="button" className={btn} aria-label={t(`移除${labelOf(kind)}`, `Remove ${labelOf(kind)}`)} onClick={() => onChange(without(value, kind))}>✕</button>
+          )}
+        </div>
+      ))}
+      <Problem id={said} reason={problem} />
     </fieldset>
   );
 }

@@ -13,7 +13,7 @@ purpose: |
   tenantId, disabled, onChange(receiver).
 ---
 
-import React, { useId } from 'react';
+import React, { createContext, useContext, useId } from 'react';
 import { FORM, fieldsOf, isKept, newRow, secretOf, without } from '../utils/routing-form.js';
 import { labelOf, problemText } from '../utils/routing-copy.js';
 
@@ -22,6 +22,18 @@ const t = window.__t || ((zh, en) => en);
 const btn = 'px-2 py-1 text-xs rounded-md border border-[color:var(--da-color-surface-border)] disabled:opacity-50';
 const input = 'w-full px-2 py-1 text-sm rounded-md border border-[color:var(--da-color-surface-border)] bg-[color:var(--da-color-surface)] disabled:opacity-70';
 const muted = 'text-xs text-[color:var(--da-color-muted)]';
+
+// Message bodies: written over several lines more often than not.
+const LONG_TEXT = new Set(['title', 'text', 'html', 'description']);
+
+/** What the open form shares with its fields:
+ *  memory — what an edit took out, by place, so it can be put back; a Map
+ *           renewed whenever the routing is read again (a marker is only good
+ *           for the version it was read from);
+ *  masked — the caller may not write: a credential is a placeholder text. */
+const RoutingForm = createContext({ memory: new Map(), masked: false });
+
+const isSet = () => t('已設定（不顯示）', 'Set (not shown)');
 
 function Problem({ id, reason }) {
   if (!reason) return null;
@@ -48,14 +60,16 @@ function KeyValueRows({ rows, at, problems, disabled, keyLabel, valueLabel, addL
     <div>
       {rows.map((r) => {
         const problem = problems[`${at}.${r.id}.k`] || problems[`${at}.${r.id}.v`];
+        const said = problem ? `${at}.${r.id}-problem` : undefined;
+        const stored = isKept(r.value);
         return (
           <div key={r.id} className="mb-1">
             <div className="flex items-center gap-2">
-              <input className={input} aria-label={keyLabel} value={r.k} disabled={disabled}
+              <input className={input} aria-label={keyLabel} value={r.k} disabled={disabled || stored} aria-describedby={said}
                 aria-invalid={problems[`${at}.${r.id}.k`] ? true : undefined}
                 onChange={(e) => edit(r.id, { k: e.target.value })} />
               <span aria-hidden="true">=</span>
-              <input className={input} aria-label={valueLabel} value={String(r.value ?? '')} disabled={disabled}
+              <input className={input} aria-label={valueLabel} value={stored ? isSet() : String(r.value ?? '')} disabled={disabled || stored} aria-describedby={said}
                 aria-invalid={problems[`${at}.${r.id}.v`] ? true : undefined}
                 onChange={(e) => edit(r.id, { value: e.target.value })} />
               {!disabled && (
@@ -63,7 +77,7 @@ function KeyValueRows({ rows, at, problems, disabled, keyLabel, valueLabel, addL
                   onClick={() => onChange(rows.filter((x) => x.id !== r.id))}>✕</button>
               )}
             </div>
-            <Problem reason={problem} />
+            <Problem id={said} reason={problem} />
           </div>
         );
       })}
@@ -75,27 +89,30 @@ function KeyValueRows({ rows, at, problems, disabled, keyLabel, valueLabel, addL
 function SecretField({ field, label, value, at, problems, tenantId, disabled, onChange }) {
   const secret = secretOf(value) || {};
   const plain = field.plaintext && !secretOf(value);
+  const group = useId();
+  const reason = problems[at] || problems[`${at}.key`] || problems[`${at}.shared`];
+  const said = reason ? `${group}-problem` : undefined;
   const set = (patch) => onChange({ secret: { key: '', ...secret, ...patch } });
   return (
     <fieldset className="mb-2" data-field={field.name}>
       <legend className="text-sm">{label}</legend>
       {field.plaintext && !disabled && (
         <div className="flex gap-3 text-xs mb-1">
-          <label><input type="radio" checked={Boolean(plain)} onChange={() => onChange('')} /> {t('直接填', 'Write it here')}</label>
-          <label><input type="radio" checked={!plain} onChange={() => set({})} /> {t('引用 Secret', 'Reference a Secret')}</label>
+          <label><input type="radio" name={group} checked={Boolean(plain)} onChange={() => onChange('')} /> {t('直接填', 'Write it here')}</label>
+          <label><input type="radio" name={group} checked={!plain} onChange={() => set({})} /> {t('引用 Secret', 'Reference a Secret')}</label>
         </div>
       )}
       {plain ? (
         <input className={input} aria-label={label} value={String(value ?? '')} placeholder={field.example} disabled={disabled}
-          aria-invalid={problems[at] ? true : undefined} onChange={(e) => onChange(e.target.value)} />
+          aria-describedby={said} aria-invalid={problems[at] ? true : undefined} onChange={(e) => onChange(e.target.value)} />
       ) : (
         <>
           <div className="flex gap-2">
             <input className={input} aria-label={t(`${label}：Secret 的 key`, `${label}: Secret key`)} value={secret.key || ''} disabled={disabled}
-              placeholder={t('Secret 的 key', 'Secret key')} aria-invalid={problems[`${at}.key`] || problems[at] ? true : undefined}
+              placeholder={t('Secret 的 key', 'Secret key')} aria-describedby={said} aria-invalid={problems[`${at}.key`] || problems[at] ? true : undefined}
               onChange={(e) => set({ key: e.target.value })} />
             <input className={input} aria-label={t(`${label}：共用 Secret 別名（選填）`, `${label}: shared Secret alias (optional)`)} value={secret.shared || ''} disabled={disabled}
-              placeholder={t('共用 Secret 別名（選填）', 'Shared Secret alias (optional)')} aria-invalid={problems[`${at}.shared`] ? true : undefined}
+              placeholder={t('共用 Secret 別名（選填）', 'Shared Secret alias (optional)')} aria-describedby={said} aria-invalid={problems[`${at}.shared`] ? true : undefined}
               onChange={(e) => set({ shared: e.target.value })} />
           </div>
           <p className={muted}>
@@ -105,7 +122,7 @@ function SecretField({ field, label, value, at, problems, tenantId, disabled, on
           </p>
         </>
       )}
-      <Problem reason={problems[at] || problems[`${at}.key`] || problems[`${at}.shared`]} />
+      <Problem id={said} reason={reason} />
     </fieldset>
   );
 }
@@ -114,7 +131,7 @@ function SecretField({ field, label, value, at, problems, tenantId, disabled, on
 function StoredCredential({ name, label, replaceable, disabled, onReplace }) {
   return (
     <div className="mb-2 text-sm" data-field={name} data-testid={`stored-${name}`}>
-      {label}{t('：', ': ')}<span className={muted}>{t('已設定（不顯示）', 'Set (not shown)')}</span>
+      {label}{t('：', ': ')}<span className={muted}>{isSet()}</span>
       {!disabled && (
         <button type="button" className={`${btn} ml-2`} aria-label={replaceable ? t(`更換${label}`, `Replace ${label}`) : t(`移除${label}`, `Remove ${label}`)} onClick={onReplace}>
           {replaceable ? t('更換', 'Replace') : t('移除', 'Remove')}
@@ -124,16 +141,42 @@ function StoredCredential({ name, label, replaceable, disabled, onReplace }) {
   );
 }
 
-function OneField({ field, value, at, problems, tenantId, disabled, required, onChange }) {
+/** Under a credential taken out by this edit: what a save does, and the way back. */
+function TakenOut({ label, empty, onUndo }) {
+  return (
+    <p className={`mb-2 ${muted}`}>
+      {empty && t('原本的值會在儲存後移除。', 'The stored value is removed when you save.')}
+      <button type="button" className={`${btn} ml-2`} aria-label={t(`保留原本的${label}`, `Keep the stored ${label}`)} onClick={onUndo}>{t('保留原本的值', 'Keep the stored one')}</button>
+    </p>
+  );
+}
+
+function OneField({ type, ...props }) {
+  const { field, value, at, disabled, onChange } = props;
+  const { kind, name } = field;
+  const drop = () => onChange(undefined);
+  const { memory, masked } = useContext(RoutingForm);
+  const place = `${at}:${type}`;
+  const isStored = (v) => v !== undefined && v !== null && (kind === 'opaque' || (field.credential && (isKept(v) || (masked && v !== ''))));
+  if (isStored(value)) {
+    return (
+      <StoredCredential name={name} label={labelOf(name)} replaceable={kind !== 'opaque'} disabled={disabled}
+        onReplace={() => { memory.set(place, value); drop(); }} />
+    );
+  }
+  if (memory.has(place) && !disabled) {
+    const undo = <TakenOut label={labelOf(name)} empty={value === undefined} onUndo={() => onChange(memory.get(place))} />;
+    return <>{kind === 'opaque' ? <span className="text-sm">{labelOf(name)}</span> : <FieldInput {...props} />}{undo}</>;
+  }
+  return kind === 'opaque' ? null : <FieldInput {...props} />;
+}
+
+/** The control of one field that is written here. */
+function FieldInput({ field, value, at, problems, tenantId, disabled, required, onChange }) {
   const { kind, name } = field;
   const label = labelOf(name) + (required ? ' *' : '');
   const problem = problems[at];
   const drop = () => onChange(undefined);
-  const stored = field.credential && (isKept(value) || (typeof value === 'string' && value !== '' && disabled));
-  if (stored || (kind === 'opaque' && value !== undefined)) {
-    return <StoredCredential name={name} label={labelOf(name)} replaceable={kind !== 'opaque'} disabled={disabled} onReplace={drop} />;
-  }
-  if (kind === 'opaque') return null;
   if (kind === 'secret') {
     return <SecretField field={field} label={label} value={value} at={at} problems={problems} tenantId={tenantId} disabled={disabled} onChange={onChange} />;
   }
@@ -157,6 +200,7 @@ function OneField({ field, value, at, problems, tenantId, disabled, required, on
               <option value="">{field.default ? t('預設（是）', 'Default (yes)') : t('預設（否）', 'Default (no)')}</option>
               <option value="true">{t('是', 'Yes')}</option>
               <option value="false">{t('否', 'No')}</option>
+              {value !== undefined && value !== null && typeof value !== 'boolean' && <option value="">{t(`${String(value)}（不是有效的值）`, `${String(value)} (not a valid value)`)}</option>}
             </select>
           );
         }
@@ -166,8 +210,10 @@ function OneField({ field, value, at, problems, tenantId, disabled, required, on
               onChange={(e) => (e.target.value ? onChange({ list: e.target.value }) : drop())} />
           );
         }
+        // A one-line box drops line breaks, and a message template may have them.
+        const Control = LONG_TEXT.has(name) || String(value ?? '').includes('\n') ? 'textarea' : 'input';
         return (
-          <input {...props} value={String(value ?? '')} placeholder={field.example} disabled={disabled}
+          <Control {...props} value={String(value ?? '')} placeholder={field.example} disabled={disabled}
             onChange={(e) => (e.target.value ? onChange(e.target.value) : drop())} />
         );
       }}
@@ -179,9 +225,15 @@ function ReceiverFields({ receiver, at, problems, tenantId, disabled, onChange }
   const spec = FORM.receivers[receiver.type];
   const oneOf = spec ? spec.exactlyOneOf.flat() : [];
   const needed = (f) => spec.required.includes(f.name);
+  const { memory } = useContext(RoutingForm);
+  // Each type's fields are remembered, so that choosing it again loses nothing.
+  const setType = (type) => {
+    memory.set(`${at}@${receiver.type}`, receiver);
+    onChange(memory.get(`${at}@${type}`) || { type });
+  };
   const set = (name, value) => onChange(value === undefined ? without(receiver, name) : { ...receiver, [name]: value });
   const draw = (f) => (
-    <OneField key={f.name} field={f} value={receiver[f.name]} at={`${at}.${f.name}`} problems={problems} tenantId={tenantId}
+    <OneField key={f.name} field={f} type={receiver.type} value={receiver[f.name]} at={`${at}.${f.name}`} problems={problems} tenantId={tenantId}
       disabled={disabled} required={needed(f)} onChange={(v) => set(f.name, v)} />
   );
   const main = spec ? fieldsOf(receiver.type).filter((f) => needed(f) || oneOf.includes(f.name)) : [];
@@ -190,7 +242,7 @@ function ReceiverFields({ receiver, at, problems, tenantId, disabled, onChange }
     <div>
       <Field label={t('送到', 'Send to')} name="type" problem={problems[`${at}.type`]}>
         {(props) => (
-          <select {...props} value={receiver.type || ''} disabled={disabled} onChange={(e) => onChange({ type: e.target.value })}>
+          <select {...props} value={receiver.type || ''} disabled={disabled} onChange={(e) => setType(e.target.value)}>
             <option value="">{t('請選擇…', 'Choose…')}</option>
             {Object.keys(FORM.receivers).map((type) => <option key={type} value={type}>{type}</option>)}
             {receiver.type && !spec && <option value={receiver.type}>{String(receiver.type)}</option>}
@@ -200,7 +252,7 @@ function ReceiverFields({ receiver, at, problems, tenantId, disabled, onChange }
       {oneOf.length > 0 && <p className={muted}>{t(`${oneOf.map(labelOf).join('、')}：填一個。`, `${oneOf.map(labelOf).join(' or ')}: fill in one.`)}</p>}
       {main.map(draw)}
       {rest.length > 0 && (
-        <details className="mb-2" open={rest.some((f) => receiver[f.name] !== undefined) || undefined}>
+        <details className="mb-2" open={rest.some((f) => receiver[f.name] !== undefined || memory.has(`${at}.${f.name}:${receiver.type}`)) || undefined}>
           <summary className="text-sm cursor-pointer">{t('其他選項', 'More options')}</summary>
           <div className="pl-3 pt-1">
             {rest.map(draw)}
@@ -214,4 +266,4 @@ function ReceiverFields({ receiver, at, problems, tenantId, disabled, onChange }
   );
 }
 
-export { Field, KeyValueRows, Problem, ReceiverFields };
+export { Field, KeyValueRows, Problem, ReceiverFields, RoutingForm };

@@ -149,6 +149,82 @@ describe('a save', () => {
   });
 });
 
+describe('nothing is lost unseen', () => {
+  const STORED = { receiver: { type: 'webhook', url: { kept: '/receiver/url' }, http_config: { kept: '/receiver/http_config' } } };
+
+  it('a message template keeps its lines', async () => {
+    const fn = stub(() => answer({ routing: { receiver: { type: 'slack', api_url: { kept: '/receiver/api_url' }, title: 'a\nb', text: 'one\ntwo\n' } } }));
+    await open();
+    for (const name of ['title', 'text']) {
+      const el = screen.getByTestId('routing-receiver').querySelector(`[data-field="${name}"] textarea`) as HTMLTextAreaElement;
+      fireEvent.change(el, { target: { value: `${el.value}!` } });
+    }
+    fireEvent.click(save());
+    await waitFor(() => expect(puts(fn)).toHaveLength(1));
+    expect(sent(fn).routing.receiver).toMatchObject({ title: 'a\nb!', text: 'one\ntwo\n!' });
+  });
+
+  it('after a conflict, what was typed is still on screen to note down', async () => {
+    stub(() => answer({ routing: { receiver: { type: 'webhook' } } }), () => wire(409, apiFixture('ErrorResponse', { code: 'CONFLICT', error: 'changed', current_source_hash: 'h2' })));
+    await open();
+    fill('URL *', 'https://typed.example.com');
+    fireEvent.click(save());
+    await screen.findByTestId('conflict');
+    expect(screen.getByLabelText('URL *')).toHaveValue('https://typed.example.com');
+  });
+
+  it('a credential taken out is said to go, and can be put back', async () => {
+    stub(() => answer({ routing: STORED }));
+    await open();
+    click('Remove HTTP client settings');
+    expect(screen.getByText(/removed when you save/)).toBeInTheDocument();
+    expect(save().disabled).toBe(false);
+    click('Keep the stored HTTP client settings');
+    expect(screen.getByTestId('stored-http_config')).toBeInTheDocument();
+    expect(save().disabled).toBe(true);
+  });
+
+  it('another type and back, or inherit and back, is no change', async () => {
+    stub(() => answer({ routing: STORED }));
+    await open();
+    fill('Send to', 'slack');
+    fill('Send to', 'webhook');
+    expect(save().disabled).toBe(true);
+    click('Inherit Receiver');
+    expect(save().disabled).toBe(false);
+    click('Customize Receiver');
+    expect(save().disabled).toBe(true);
+  });
+
+  it('a value taken out is not offered back once the file was read again', async () => {
+    let routing: any = STORED;
+    stub(() => answer({ routing }), (body) => { routing = body.routing; return wire(200, SAVED); });
+    await open();
+    click('Remove HTTP client settings');
+    fireEvent.click(save());
+    await screen.findByTestId('saved');
+    expect(screen.queryByRole('button', { name: /Keep the stored/ })).toBeNull();
+  });
+
+  it('odd values are shown as they are', async () => {
+    stub(() => answer({ routing: {
+      receiver: { type: 'webhook', url: { kept: '/receiver/url' }, send_resolved: 'no', http_config: null },
+      overrides: [{ alertname: 'A', metric_group: 'g', receiver: { type: 'webhook', url: { kept: '/overrides/0/receiver/url' } } }],
+      routes: [{ match: { token: { kept: '/routes/0/match/token' } }, receiver: { type: 'webhook', url: { kept: '/routes/0/receiver/url' } } }],
+    } }));
+    await open();
+    expect(screen.getByRole('option', { name: 'no (not a valid value)' })).toBeInTheDocument();
+    expect(screen.queryByTestId('stored-http_config')).toBeNull();
+    expect(screen.getByLabelText('Label value')).toHaveValue('Set (not shown)');
+    const entry = screen.getByTestId('overrides-0');
+    expect(within(entry).getByDisplayValue('A')).toBeInTheDocument();
+    expect(within(entry).getByDisplayValue('g')).toBeInTheDocument();
+    fireEvent.click(within(entry).getAllByRole('button', { name: /^Remove (Alert|Metric)/ })[1]);
+    expect(within(entry).queryByDisplayValue('g')).toBeNull();
+    expect(save().disabled).toBe(false);
+  });
+});
+
 describe('a refused save', () => {
   it('says why in plain words, with the generator\'s own, and keeps the edits', async () => {
     stub(() => answer(), () => wire(422, apiFixture('ErrorResponse', {
@@ -226,6 +302,7 @@ describe('the draft', () => {
     const custom = (routing: any) => Object.values(draftProblems(toDraft({ profile: null, routing })));
     expect(custom(FULL)).toEqual([]);
     expect(custom({ receiver: null })).toEqual(['required']);
+    expect(custom({ receiver: { type: 'a_type_the_form_does_not_know' } })).toEqual([]);
     expect(custom({ receiver: { type: 'email', to: [], smarthost: 'no-port', from: 'x' } })).toEqual(['required', 'format']);
     expect(custom({ receiver: { type: 'pagerduty' } })).toEqual(['exactly_one']);
     expect(custom({ receiver: { type: 'pagerduty', routing_key: { secret: { key: 'a' } }, service_key: { secret: { key: 'b' } } } })).toEqual(['exactly_one']);

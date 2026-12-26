@@ -32,6 +32,7 @@ import { useCapabilities, useConfirm } from '../../_common/shell/shell-context.j
 import { CLOSE_WHILE_SAVING } from '../utils/close-while-saving.js';
 import { bodyText, draftProblems, inheritedOf, receiverSummary, toBody, toDraft } from '../utils/routing-form.js';
 import { refusalText } from '../utils/routing-copy.js';
+import { RoutingForm } from './ReceiverFields.jsx';
 import { RoutingFields } from './RoutingFields.jsx';
 
 const t = window.__t || ((zh, en) => en);
@@ -138,6 +139,7 @@ function RoutingModal({ tenantId, onClose }) {
   const [warnings, setWarnings] = useState([]);
   const [pendingPR, setPendingPR] = useState(null);
   const liveRef = useRef(true);
+  const memoryRef = useRef(new Map()); // RoutingForm's memory
   const confirm = useConfirm();
   const { canWrite, describedBy } = useCapabilities();
 
@@ -145,6 +147,7 @@ function RoutingModal({ tenantId, onClose }) {
     const r = await apiRequest(routingPath(tenantId));
     if (!liveRef.current) return;
     setConflict(false);
+    memoryRef.current = new Map();
     if (!r.ok) {
       setData({ error: r.message || r.reason });
       return;
@@ -248,7 +251,9 @@ function RoutingModal({ tenantId, onClose }) {
 
         {!data && <p className={muted}>{t('載入中…', 'Loading…')}</p>}
         {data && data.error && (
-          <p role="alert" className={BOX.error} data-testid="load-error">{t('讀不到這個租戶的路由：', 'Could not read this tenant\'s routing: ')}{data.error}</p>
+          <p role="alert" className={BOX.error} data-testid="load-error">{t('讀不到這個租戶的路由：', 'Could not read this tenant\'s routing: ')}{data.error}{' '}
+            <button type="button" className={btn} onClick={load}>{t('重試', 'Try again')}</button>
+          </p>
         )}
 
         {loaded && (
@@ -273,8 +278,10 @@ function RoutingModal({ tenantId, onClose }) {
                   <p className={BOX.warning} data-testid="nothing-inherited">{t('平台沒有設定共用的接收端：不自訂的話，告警會送到 Alertmanager 的預設接收端。', 'The platform sets no shared receiver: unless you customize, alerts go to Alertmanager\'s default receiver.')}</p>
                 )}
                 {draft.mode === 'custom' && (
-                  <RoutingFields keys={draft.keys} inherited={inherited} problems={problems} tenantId={tenantId} disabled={!editable}
-                    onChange={(keys) => edit({ keys })} />
+                  <RoutingForm.Provider value={{ memory: memoryRef.current, masked: Boolean(data.masked) }}>
+                    <RoutingFields keys={draft.keys} inherited={inherited} problems={problems} tenantId={tenantId} disabled={!editable}
+                      onChange={(keys) => edit({ keys })} />
+                  </RoutingForm.Provider>
                 )}
               </>
             )}

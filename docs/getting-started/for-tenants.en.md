@@ -130,7 +130,7 @@ tenants:
 
 ### Setting Up Alert Notification Routing
 
-**In the Tenant Manager**: click *Notify* on the tenant's card. Each item shows what it inherits from the platform; press *Customize* only on those you change. A stored credential only reads *Set*; a new one is given as a Secret's key, not in the clear. *Save* only writes the file: the routing takes effect once Alertmanager's configuration is generated again and loaded, and in PR mode the PR has to be merged first.
+**In the Tenant Manager**: click *Notify* on the tenant's card. Each item shows what it inherits from the platform; press *Customize* only on those you change. A stored credential only reads *Set*; a new one is given as a Secret's key; only a webhook URL may be written directly. *Save* only writes the file: the routing takes effect once Alertmanager's configuration is generated again and loaded, and in PR mode the PR has to be merged first.
 
 **Editing the YAML**:
 
