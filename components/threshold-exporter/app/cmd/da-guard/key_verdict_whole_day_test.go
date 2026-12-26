@@ -844,3 +844,64 @@ func TestKeyVerdict_ARetiredFamilyKeyKeepsBothDisableMarks(t *testing.T) {
 		})
 	}
 }
+
+// A tenant writes one family key under both spellings and its base is off:
+// the base it goes off with is named on the line the exporter keeps, whichever
+// spelling that is, and not on the shadowed one.
+func TestKeyVerdict_SwitchedOffWithIsOnTheKeptLine(t *testing.T) {
+	const canon, retired = "mysql_threads_running", "mysql_cpu"
+	for _, family := range []string{"%s_critical", `%s{db="a"}`} {
+		for name, tc := range map[string]struct{ canonLine, retiredLine, kept string }{
+			"retired kept": {`"abc"`, `"60"`, retired},
+			"current kept": {`"60"`, `"70"`, canon},
+			// Kept over the canonical line, then past its `expires:`.
+			"retired kept, expired": {`"abc"`, `{default: "60", expires: "2026-01-01T00:00:00Z"}`, retired},
+		} {
+			t.Run(fmt.Sprintf(family, name), func(t *testing.T) {
+				files := map[string]string{
+					"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n  mysql_threads_running_critical: 95\n" +
+						"  'mysql_threads_running{db=\"a\"}': 75\ndimensions: {mysql_threads_running: [db]}\n",
+					"g/_defaults.yaml": "defaults:\n  mysql_threads_running: disable\n",
+					"g/t.yaml": fmt.Sprintf("tenants:\n  ta:\n    '"+family+"': %s\n    '"+family+"': %s\n",
+						canon, tc.canonLine, retired, tc.retiredLine),
+				}
+				_, _, doc := keyVerdictAt(t, files, kvOutWindow)
+				rows := 0
+				for _, r := range doc["tenants"].(map[string]any)["ta"].([]any) {
+					row := r.(map[string]any)
+					for _, base := range []string{canon, retired} {
+						if row["key"] != fmt.Sprintf(family, base) {
+							continue
+						}
+						rows++
+						if kept := base == tc.kept; (row["reason"] != "shadowed") != kept ||
+							(row["switched_off_with"] == canon) != kept || (row["switched_off_with"] == nil) == kept {
+							t.Errorf("%s: reason %v, switched_off_with %v; want the mark on the %s line alone",
+								row["key"], row["reason"], row["switched_off_with"], tc.kept)
+						}
+					}
+				}
+				if rows != 2 {
+					t.Errorf("%d rows of the family key, want both lines", rows)
+				}
+			})
+		}
+	}
+}
+
+// served-values names the base on the tenant's one line of a family key too
+// when that line is spelt the retired way and is past its `expires:` (the root
+// value is the one served).
+func TestServedValues_SwitchedOffWithIsOnAnExpiredRetiredLine(t *testing.T) {
+	for _, base := range []string{"mysql_threads_running", "mysql_cpu"} {
+		code, doc, _, stderr := servedWith(t, map[string]string{
+			"_defaults.yaml":   "defaults:\n  mysql_threads_running: 80\n  mysql_threads_running_critical: 95\n",
+			"g/_defaults.yaml": "defaults:\n  mysql_threads_running: {default: \"70\", overrides: [{window: \"01:00-02:00\", value: disable}]}\n",
+			"g/t.yaml":         "tenants:\n  ta:\n    " + base + "_critical: {default: \"60\", expires: \"2026-01-01T00:00:00Z\"}\n",
+		}, kvOutWindow, "--disable-effects")
+		mustOK(t, code, stderr)
+		if got := doc.Tenants["ta"].Keys[base+"_critical"].SwitchedOffWith; got != "mysql_threads_running" {
+			t.Errorf("%s_critical: switched_off_with %q, want the base", base, got)
+		}
+	}
+}
