@@ -225,8 +225,8 @@ function buildConfig(entryPoints, tools, { watch = false, debugMaps = false } = 
     // 'react'`); do not reintroduce a global React via `define` / `inject`.
     // Under `splitting: true` a chunk reading the global can evaluate
     // before the chunk that sets it, and `inject` reaches React's own
-    // internals (circular import). Why, in full: docs/internal/testing-playbook.md
-    // §1 of the v2.8.0 lessons (the `define` + side-effect global counter-example).
+    // internals (circular import). See docs/internal/jsx-multi-file-pattern.md
+    // §chunk 順序不能依賴全域變數.
     define: {
       'process.env.NODE_ENV': '"production"',
       // The registry's roles:, the one definition of the roles (#4839).

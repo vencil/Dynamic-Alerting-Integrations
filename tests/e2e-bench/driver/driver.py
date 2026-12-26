@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Driver for v2.8.0 B-1 Phase 2 e2e alert fire-through harness.
 
-Implements the 5-anchor measurement protocol from
-docs/internal/archive/design/phase-b-e2e-harness.md §5.2:
+Implements the 5-anchor measurement protocol:
 
     T0 ← write fixture/active/conf.d/bench-run-{i}.yaml + push actual
     T1 ← exporter da_config_last_scan_complete_unixtime_seconds gauge
@@ -18,7 +17,7 @@ Run isolation: each run uses a distinct tenant_id (`bench-run-{i}`) so
 Alertmanager doesn't dedup (group_by includes tenant). Pushgateway
 DELETE in finally: blocks ensures stale state doesn't leak across runs.
 
-This script runs INSIDE the docker-compose stack (per design §2.4) so
+This script runs INSIDE the docker-compose stack so
 all timestamps share the same kernel clock as the services it queries.
 Do not invoke from host.
 """
@@ -138,8 +137,8 @@ def poll_exporter_gauge(name: str, lower_bound_unix_s: int, deadline_s: float) -
 
     Returns (gauge_value_unix_ns, advanced). `advanced` is False if the
     deadline was reached without the gauge crossing lower_bound — caller
-    should then treat the stage as `skipped` (per design §5.2 resolve
-    phase note: stage A/B may be skipped if no fixture mutation).
+    should then treat the stage as `skipped` (the resolve
+    phase mutates no fixture, so stage A/B has nothing to measure).
     """
     start = time.time()
     while time.time() - start < deadline_s:
@@ -228,7 +227,7 @@ def push_actual_value(tenant_id: str, value: float) -> None:
 
 
 def delete_pushed_metric(tenant_id: str) -> None:
-    """Cleanup pushgateway for this tenant. Per design §8.2: pushgateway
+    """Cleanup pushgateway for this tenant. Pushgateway
     is not stale-state friendly, so explicit DELETE in finally: is required.
     """
     job = "e2e-driver"
@@ -247,7 +246,7 @@ def delete_pushed_metric(tenant_id: str) -> None:
 def write_tenant_fixture(tenant_id: str, threshold: int = THRESHOLD_VALUE) -> None:
     """Write a tenant YAML to fixture/active/conf.d/{tenant_id}.yaml.
 
-    Per design §5.1: write to a placeholder file that already exists from
+    Write to a placeholder file that already exists from
     pre-flight (avoids fsnotify create-vs-modify event path divergence).
     """
     p = FIXTURE_ACTIVE / f"{tenant_id}.yaml"

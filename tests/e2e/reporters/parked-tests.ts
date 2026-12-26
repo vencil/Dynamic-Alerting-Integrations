@@ -16,7 +16,7 @@
  *
  * The annotations ARE the register: `npx playwright test --list
  * --reporter=json` lists the declared ones, so there is no second, hand-kept
- * table to drift (docs/internal/frontend-quality-backlog.md points here).
+ * table to drift.
  *
  * ⛔ A parked test without a valid issue fails the run (onEnd returns
  * `failed`), wherever `playwright test` runs with the config's reporters.

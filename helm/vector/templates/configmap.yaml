@@ -427,8 +427,8 @@ data:
             if exists(.params.query) {
               .log_type = "prometheus_query_log"
               # Recover tenant_id from the post-prom-label-proxy query.
-              # The data-layer label is `tenant` (NOT `tenant_id`) per
-              # PR #505 / federation-label-enrichment-audit.md —
+              # The data-layer label is `tenant` (NOT `tenant_id`), see
+              # docs/adr/404-tenants-pull-their-own-metrics-back.md —
               # federation-proxy injects `{tenant="X"}` before the query
               # hits Prometheus. The JWT claim is still named `tenant_id`
               # but the metric LABEL is `tenant`; this regex matches the

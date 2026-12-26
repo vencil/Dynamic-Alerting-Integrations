@@ -347,7 +347,7 @@ rbac:
 # Enabling on an existing deployment:
 #   1. Generate the signing key — the private key never touches disk or git,
 #      it streams straight from the pipe into etcd:
-#        da-tools fed-key | kubectl apply -n <release-namespace> -f -
+#        da-tools fed-key --namespace <release-namespace> | kubectl apply -f -
 #      This creates Secret `tenant-federation-signing-key` and writes the
 #      public JWKS to ./federation-jwks.json (feed that to federation-gateway).
 #   2. helm upgrade <release> helm/tenant-api --set federation.enabled=true

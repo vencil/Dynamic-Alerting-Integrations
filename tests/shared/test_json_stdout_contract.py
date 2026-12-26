@@ -1542,7 +1542,6 @@ RECIPES: list[Recipe] = [
     R("check_cli_contract", "tree", lambda t, s: ["--json"]),
     R("check_cli_coverage", "tree", lambda t, s: ["--json"]),
     R("check_cli_default_drift", "tree", lambda t, s: ["--json"]),
-    R("check_commit_scope_doc", "tree", lambda t, s: ["--json"]),
     R("check_devcontainer_dep_parity", "tree", lambda t, s: ["--json"]),
     R("check_doc_datools_cmds", "tree", lambda t, s: ["--json"]),
     R("check_doc_k8s_refs", "tree", lambda t, s: ["--json"]),
@@ -1659,8 +1658,8 @@ def test_recipe_table_covers_every_json_tool():
         f"no recipe in RECIPES: {uncovered}"
     )
     assert not stale, f"RECIPES names tool(s) that no longer exist: {stale}"
-    assert len(JSON_TOOLS) == 68, (
-        f"expected 68 JSON-flag tools (65 --json + 3 --json-output), "
+    assert len(JSON_TOOLS) == 67, (
+        f"expected 67 JSON-flag tools (64 --json + 3 --json-output), "
         f"found {len(JSON_TOOLS)}: {sorted(JSON_TOOLS)}"
     )
 

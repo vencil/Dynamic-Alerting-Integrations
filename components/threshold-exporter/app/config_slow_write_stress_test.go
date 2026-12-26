@@ -30,8 +30,7 @@ package main
 // and "exactly 1 fire after settle" would test scheduler timing, not the
 // debounce contract — on loaded CI runners the burst can split into 2
 // windows while final convergence holds. The invariants follow the
-// canonical quiescence pattern (testing-playbook §"Race-flake battles"
-// lesson §2): stable across runner contention while still catching the
+// canonical quiescence pattern (testing-playbook §Go 並發測試 flake): stable across runner contention while still catching the
 // genuine bug class (lost-trigger / lost-write).
 
 import (
@@ -148,7 +147,7 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 
 	// Drive the slow-write sequence. We do NOT sample DebounceFiredCount()
 	// during the burst — that introduces wall-clock-timing-fragile
-	// assertions (testing-playbook §Race-flake lesson §2). Post-burst
+	// assertions (testing-playbook §Go 並發測試 flake). Post-burst
 	// quiescence detection + per-fire invariants below catch the genuine
 	// bug classes without flaking on runner contention.
 	for i := 0; i < numFiles; i++ {
@@ -166,8 +165,8 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 
 	// Quiescence: wait for DebounceFiredCount() to stabilize, indicating
 	// no further fires are pending. This is the canonical replacement
-	// for "sleep + assert exactly N" per testing-playbook §Race-flake
-	// lesson §2.
+	// for "sleep + assert exactly N" per testing-playbook
+	// §Go 並發測試 flake.
 	if !waitForQuiescence(t, settleTimeout, stableWindow, m.DebounceFiredCount) {
 		t.Fatalf("DebounceFiredCount never stabilized within %v "+
 			"(last value: %d) — debounce may be misbehaving",

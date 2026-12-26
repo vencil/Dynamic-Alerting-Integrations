@@ -76,8 +76,8 @@ class TestNormalizeRelpath:
 # ---------------------------------------------------------------------------
 class TestExemptions:
     def test_registry_is_empty(self):
-        # Adding an exemption is a deliberate, reviewed act: it must come with a
-        # row in docs/internal/iac-lint-baseline.md (L4 table) and an edit here.
+        # Adding an exemption is a deliberate, reviewed act: it must come with
+        # a rationale in the registry and an edit here.
         assert k8s.EXEMPTIONS == {}
 
     def test_registered_entry_is_exempt(self, synthetic_exemption):

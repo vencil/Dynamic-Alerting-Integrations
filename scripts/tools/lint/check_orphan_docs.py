@@ -81,7 +81,6 @@ OUT_OF_SCOPE_FILES = frozenset({
 AGENT_DOCS_PREFIX = "docs/internal/agents/"
 
 OUT_OF_SCOPE_PREFIXES = (
-    "docs/internal/archive/",   # 已歸檔：刻意不再從現行文件連過去
     AGENT_DOCS_PREFIX,          # 只寫給 agent 的文件：由 AI 檔連過去，本 lint 不讀 AI 檔（#5041）
     # vendored 上游原始碼：README 是上游的，不是本 repo 的文件
     "components/threshold-exporter/app/third_party/yaml.v3/",

@@ -1254,13 +1254,6 @@ ROWS: list[Row] = [
       out_name="architecture-and-design.md",
       # #3980: like the planning row, the check runs in front of the read.
       shapes=("target_is_dir",)),
-    R("../ops/audit_rules_drift.py", "--out", "file", "operator",
-      lambda c, out: ["--out", str(out)],
-      reach="the repo's own rule corpus; the memory directory is absent off a "
-            "maintainer machine, which the tool reports and carries on from",
-      out_name="rules-drift.md",
-      # Its own `mkdir -p` creates a missing parent.
-      shapes=("parent_is_file", "target_is_dir")),
 ]
 
 

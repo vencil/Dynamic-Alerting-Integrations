@@ -61,7 +61,7 @@ PromRule corpus → da-parser（分診）→ da-tools migrate（逐租戶）→ 
 
 ### ZH-primary SSOT policy lock ✅
 
-v2.5.0 評估文 §7 原推薦切換 EN SSOT，pilot 工具於 `v2.7.0` 完成；v2.8.0 套 `testing-playbook §LL §12a` 4-question audit（**Q4 NEW: spec premise validation**）後 reverse 原計畫：「open-source SSOT 該 EN」premise 從未被 actual contributor pool 驗證 → strong fail → 不執行 ZH→EN 全量遷移。Pilot 工具保留 dormant，trigger conditions 明確 codify（≥3 非中文母語 contributor / 客戶 RFP 顯式要求 EN / maintainer 主動 pivot international-positioning）。
+v2.5.0 評估文 §7 原推薦切換 EN SSOT，pilot 工具於 `v2.7.0` 完成；v2.8.0 重新檢查前提後改變原計畫（[#145](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/145#issuecomment-4587136920)）：「open-source SSOT 該 EN」premise 從未被 actual contributor pool 驗證 → strong fail → 不執行 ZH→EN 全量遷移。Pilot 工具保留 dormant，trigger conditions 明確 codify（≥3 非中文母語 contributor / 客戶 RFP 顯式要求 EN / maintainer 主動 pivot international-positioning）。
 
 ### Policy-as-Code 自動化（各 PR 累積）✅
 
