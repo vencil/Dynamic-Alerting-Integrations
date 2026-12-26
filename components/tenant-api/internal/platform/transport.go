@@ -104,7 +104,7 @@ func (t *ForgeTransport) Do(method, path string, body any) ([]byte, http.Header,
 //   - JSON body marshaling (nil body → no body, no Content-Type).
 //   - The no-leak error contract: a non-2xx response becomes a *APIError carrying
 //     ONLY the status code; the full upstream body is logged for debugging but is
-//     part of the error, so forge error details don't leak through the API. The
+//     never part of the error, so forge error details don't leak through the API. The
 //     body itself is returned next to the error, for the forge client only.
 //   - TRK-319 rate-limit detection (a 403/429 secondary rate limit is flagged so
 //     the circuit breaker treats it as forge degradation, not a permission error).

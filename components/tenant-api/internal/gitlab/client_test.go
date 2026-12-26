@@ -143,6 +143,21 @@ func TestCreatePR_Forbidden(t *testing.T) {
 	}
 }
 
+func TestNewClient_WaitsForAnUnseenBranch(t *testing.T) {
+	t.Parallel()
+	c, err := NewClient("token", "group/project", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total time.Duration
+	for _, w := range c.staleBranchWaits {
+		total += w
+	}
+	if len(c.staleBranchWaits) != 4 || total != 7500*time.Millisecond {
+		t.Errorf("NewClient waits %v (total %v), want 4 waits, 7.5s in total", c.staleBranchWaits, total)
+	}
+}
+
 // GitLab 19 can refuse a branch pushed a moment ago: its branch list is cached.
 func TestCreatePR_AsksAgainWhileTheBranchIsUnseen(t *testing.T) {
 	t.Parallel()

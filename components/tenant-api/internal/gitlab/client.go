@@ -35,8 +35,10 @@ type Client struct {
 	staleBranchWaits []time.Duration
 }
 
-// defaultStaleBranchWaits add up to 7.5s, which leaves a PR-mode write inside
-// the server's default 30s write timeout.
+// defaultStaleBranchWaits add up to 7.5s: longer than GitLab's job normally takes
+// to run, short enough that a write whose push was quick still answers within the
+// server's default 30s write timeout. A GitLab whose job queue is further behind
+// than this still refuses the write.
 var defaultStaleBranchWaits = []time.Duration{
 	500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second,
 }
