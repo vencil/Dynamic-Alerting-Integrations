@@ -191,7 +191,7 @@ class TestFingerprint:
     def test_the_format_is_pinned(self):
         # Another value here means every dismissed alert reopens once.
         assert self._prints(self._finding()) == [
-            "690834ab91bcd48a29fdd8b8992dd07cfa200dd850a8b77bb82002471b92c837:1"]
+            "4052a2c09d3d990b436a9f232ccbc0bcc35b37d623bc6c0380d5beef1bb5f1a0:1"]
 
     def test_nothing_derived_from_the_value_reaches_the_output(self):
         one, _ = tts.convert([self._finding()], "x")

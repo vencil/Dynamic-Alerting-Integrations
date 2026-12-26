@@ -143,8 +143,8 @@ def _fingerprint(detector: str, origin: tuple[str, str, str], nth: int) -> str:
     `<hash>:<n>` shape). Changing this format renumbers every alert once and
     reopens the dismissed ones.
     """
-    key = json.dumps([detector, *origin])
-    return f"{hashlib.sha256(key.encode('utf-8')).hexdigest()}:{nth}"
+    key = "\0".join((detector, *origin)).encode("utf-8", "backslashreplace")
+    return f"{hashlib.sha256(key).hexdigest()}:{nth}"
 
 
 def _fingerprints(findings: list[dict[str, Any]]) -> list[str]:
