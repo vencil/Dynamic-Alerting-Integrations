@@ -56,7 +56,7 @@ tests:
                 Kubernetes does not propagate ConfigMap updates into a subPath
                 mount, so a prometheus.yml change is invisible to both the sidecar
                 and this alert and still requires a pod restart.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
               summary: "Prometheus rejected its last reload — Rule Pack edits are NOT in effect"
       - eval_time: 20m
         alertname: PrometheusConfigReloadFailed
@@ -85,7 +85,7 @@ tests:
                 Kubernetes does not propagate ConfigMap updates into a subPath
                 mount, so a prometheus.yml change is invisible to both the sidecar
                 and this alert and still requires a pod restart.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
               summary: "Prometheus rejected its last reload — Rule Pack edits are NOT in effect"
 
   # 2) Healthy steady state: reloads succeed, gauge at 1 — must stay silent.

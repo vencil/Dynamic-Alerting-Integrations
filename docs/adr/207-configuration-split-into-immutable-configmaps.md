@@ -95,7 +95,7 @@ thresholdConfig:
 
 - **改一個租戶也會重啟所有 exporter pod。** 換來的是一個 pod 在生命週期內只有一份設定，不必另外檢查各切片是否屬於同一代。切片邊界穩定只減少物件的更換，不減少重啟次數。
 - **就地熱重載只剩自己掛載目錄或可變 ConfigMap 的部署。** exporter 的目錄監看與雜湊比對為此保留（[ADR-201](201-conf-d-defaults-are-inherited-level-by-level.md) §7）；用 chart 部署時，每輪監看都是白做的，成本很小（[量測](../design/conf-d-configmap-shards.md#9-子目錄的編碼與解碼)）。
-- **租戶設定不能寫在 helm values。** `thresholdConfig` 只收 `configMaps` 與 `pathEncoded`，`tenants`、`defaults`、`existingConfigMap` 等鍵由 values schema 拒收；從這些鍵搬到 conf.d 的做法見[遷移指南](../migration-guide.md)〈chart 不再產生 ConfigMap〉。
+- **租戶設定不能寫在 helm values。** `thresholdConfig` 只收 `configMaps` 與 `pathEncoded`，`tenants`、`defaults`、`existingConfigMap` 等鍵由 values schema 拒收；從這些鍵搬到 conf.d 的做法見[從舊版 chart 搬到切片](../integration/gitops-deployment.md#從舊版-chart-搬到切片)。
 - **超過 ReplicaSet 保留範圍的回滾會停住。** `kubectl rollout undo` 只能回到留著的 ReplicaSet，只要當時擁有者寫入成功，切片都在。`helm rollback` 依 helm 自己的 release 歷史，與 ReplicaSet 各算各的（`kubectl rollout restart` 只增加 ReplicaSet，沒改 pod 範本的升級只增加 release），可能回到切片已被回收的版本：新 pod 停在建立中，舊 pod 繼續服務。回到那種版本前，先以該版本的 conf.d 重跑 assembler 並套用。
 - **刪除或重建 Deployment 會帶走所有切片**，包括目前在用的：`helm uninstall`、`kubectl delete`、Argo CD 的 `Replace=true,Force=true` 都是。回收完成前就重新套用，同名的切片可能再被回收，所以要照[規格 §7](../design/conf-d-configmap-shards.md#刪除或重建-deployment) 的順序做。
 - **從未被 pod 掛過的切片不會被回收**，例如部署在 rollout 前就失敗時套用的那幾片，要[手動清理](../design/conf-d-configmap-shards.md#手動清理沒有擁有者的切片)。

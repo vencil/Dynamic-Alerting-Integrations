@@ -164,9 +164,6 @@ This page lists common terms and abbreviations found throughout the Dynamic Aler
 **Silent Mode**
 :   One of three operational states. When `_silent_mode` is set, alerts continue to be evaluated but notifications are suppressed. Used during known issues to avoid alert fatigue. Supports `expires` auto-expiry.
 
-**Staged Adoption**
-:   The recommended incremental adoption path — start with single-tenant shadow monitoring, then progressively widen coverage and cut over rules. See `docs/scenarios/staged-adoption-guide.en.md`.
-
 ## T
 
 **Tenant**

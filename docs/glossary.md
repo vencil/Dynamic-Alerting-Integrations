@@ -164,9 +164,6 @@ lang: zh
 **Silent Mode（靜默模式）**
 :   三態之一。`_silent_mode` 設定後，告警持續評估但通知被抑制。用於已知問題期間避免告警疲勞。支援 `expires` 自動失效。
 
-**Staged Adoption（分階段導入）**
-:   建議的漸進式導入路徑——從單一租戶 shadow monitoring 起步，逐步擴大涵蓋面與切換規則。見 `docs/scenarios/staged-adoption-guide.md`。
-
 ## T
 
 **Tenant（租戶）**

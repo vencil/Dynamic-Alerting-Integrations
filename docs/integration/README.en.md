@@ -55,7 +55,7 @@ If your cluster already runs the Prometheus Operator, the platform delivers rule
 ### Capacity and troubleshooting
 
 - [Deployment Sizing](deployment-sizing.en.md) — replica counts, resource requests, cardinality estimation
-- [Migration Troubleshooting Checklist](troubleshooting-checklist.en.md) — a symptom-keyed runbook for the migration window
+- [Troubleshooting](../troubleshooting.en.md): from what you see to the cause
 
 ## Next steps
 

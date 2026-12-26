@@ -284,7 +284,7 @@ groups:
             Self-resolving: a subsequent successful run clears this without
             anyone deleting the failed Job. Suspending the CronJob also
             silences it.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#171-cronjoblastrunfailed"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed"
 
       # --- Exporter Health ---
       - alert: ThresholdExporterDown
@@ -1482,7 +1482,7 @@ groups:
             Kubernetes does not propagate ConfigMap updates into a subPath
             mount, so a prometheus.yml change is invisible to both the sidecar
             and this alert and still requires a pod restart.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
 
       # --- config-reloader sidecar crash loop (#1246) ---
       # Covers BOTH config-reloader sidecars — Prometheus's (#1246, watches the
@@ -1543,7 +1543,7 @@ groups:
             size. Which component lost hot reload depends on the `pod` label:
             the Prometheus pod's sidecar watches the Rule Packs, the
             Alertmanager pod's watches the routing config.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
 
       # --- config-reloader sidecar never started (#1246) ---
       # The gap ConfigReloaderHighRestarts above CANNOT close. A container stuck
@@ -1592,7 +1592,7 @@ groups:
             pod` gives the reason; an unreachable quay.io on a fresh or
             air-gapped cluster is the most common cause — mirror the reloader
             image into your registry and repoint it.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
 
       # --- tenant-api read-HA defer re-trigger (ADR-304 §讀寫拆分部署 / #678 / #788, CLOSED-deferred) ---
       # CODIFIED re-trigger for a CLOSED-deferred design item. #678 (TRK-325
@@ -2386,7 +2386,7 @@ groups:
             one by one will not address the common cause. Per-tenant detail is in
             the fanned-out TenantExporterAbsent alerts. If instead the WHOLE
             tenant-exporters job is gone, TenantExporterJobAbsent fires instead.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#172-massexporteroutage"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#massexporteroutage"
 
   # ============================================================
   # Federation Audit (ADR-404 §稽核日誌與指標, issue #511)

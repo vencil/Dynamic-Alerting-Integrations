@@ -6,7 +6,7 @@ v2.0.0 of the same pack), reporting added / removed / modified rules
 and flagging label-schema-breaking changes that could silently break
 customer disable lists and Alertmanager silencer matchers.
 
-Use case (per docs/scenarios/staged-adoption-guide.md §7.3):
+Use case:
     When the platform ships Rule Pack v2, customers with existing
     `custom_*` overrides need to know which v1 alertnames / labels
     changed, so their disable configs + AM silencer matchers still

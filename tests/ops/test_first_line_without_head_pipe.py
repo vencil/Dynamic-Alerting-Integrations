@@ -34,12 +34,10 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 
 INSTALL_TOOL = ROOT / "scripts/ops/install_tool.sh"
 VERIFY_DOWNLOAD = ROOT / "scripts/ops/_verify_download.sh"
-DOCS_CI = ROOT / ".github/workflows/docs-ci.yaml"
 BENCH_ATTRIB = ROOT / ".github/workflows/bench-attrib-main.yaml"
 FORGE_E2E = ROOT / "scripts/ops/forge_e2e_run.sh"
 OAUTH2_IMAGE_TEST = ROOT / "tests/oauth2-proxy/image_config_test.sh"
 OAUTH2_GOMOD = ROOT / "tests/oauth2-proxy/go.mod"
-AM_DEPLOYMENT = ROOT / "k8s/03-monitoring/deployment-alertmanager.yaml"
 
 _HEAD_141 = "exit 141\n"
 
@@ -133,28 +131,6 @@ def test_install_tool_reads_the_version_line_without_head(tmp_path: Path, tool: 
 
 
 # ── workflow steps ───────────────────────────────────────────────────
-
-
-def test_docs_ci_tool_versions_without_head(tmp_path: Path) -> None:
-    work = tmp_path / "work"
-    (work / "k8s/03-monitoring").mkdir(parents=True)
-    shutil.copy(AM_DEPLOYMENT, work / "k8s/03-monitoring/deployment-alertmanager.yaml")
-    (work / "scripts/ops").mkdir(parents=True)
-    (work / "scripts/ops/_verify_download.sh").write_text("exit 0\n", encoding="utf-8")
-    bins = _Bin(tmp_path)
-    bins.add("docker", 'case "$1" in create) echo cid ;; cp) : > "$3" ;; esac\n')
-    bins.add("curl", 'while [ $# -gt 0 ]; do [ "$1" = -o ] && : > "$2"; shift; done\n')
-    bins.add("tar", "exit 0\n")
-    bins.add("sudo", "exit 0\n")
-    bins.add("jq", "echo jq-stub\n")
-    bins.add("yq", "echo yq-stub\n")
-    bins.add("amtool", "printf '%s\\n' 'amtool, version 0.0.0-stub' '  build user: x'\n")
-    bins.add("promtool", "printf '%s\\n' 'promtool, version 3.0.0-stub' '  build user: x'\n")
-    proc = _run_workflow_step(DOCS_CI, "i4-runbook-smoke-test",
-                              "Install amtool", bins, work)
-    _assert_no_head(proc, bins)
-    tail = proc.stdout.rstrip().splitlines()[-2:]
-    assert tail == ["amtool, version 0.0.0-stub", "promtool, version 3.0.0-stub"], proc.stdout
 
 
 def _attrib_env(**over: str) -> dict:

@@ -41,7 +41,7 @@
 {{- fail (printf "thresholdConfig.configMaps must be a LIST of ConfigMap names (the values.yaml `da-guard confd-split` writes), got %s" (kindOf $list)) -}}
 {{- end -}}
 {{- if not $list -}}
-{{- fail "thresholdConfig.configMaps is empty: this chart renders no ConfigMap of its own. Assemble conf.d with `da-guard confd-split --config-dir <conf.d> --out-dir DIR`, apply DIR/configmaps.yaml (server-side) and install with -f DIR/values.yaml; moving from thresholdConfig.tenants/defaults or existingConfigMap: docs/migration-guide.en.md, section 'The chart no longer renders the ConfigMap'" -}}
+{{- fail "thresholdConfig.configMaps is empty: this chart renders no ConfigMap of its own. Assemble conf.d with `da-guard confd-split --config-dir <conf.d> --out-dir DIR`, apply DIR/configmaps.yaml (server-side) and install with -f DIR/values.yaml; moving from thresholdConfig.tenants/defaults or existingConfigMap: docs/integration/gitops-deployment.en.md, section 'Moving from an older chart to shards'" -}}
 {{- end -}}
 {{- range $list -}}
 {{- if not (and (kindIs "string" .) .) -}}

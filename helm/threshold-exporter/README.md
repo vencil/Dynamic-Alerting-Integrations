@@ -14,7 +14,7 @@ Dynamic threshold exporter for the Multi-Tenant Alerting platform — ships tena
 
 安裝指令見 [`components/threshold-exporter/README.md` §6](../../components/threshold-exporter/README.md#6-部署)，chart 版本也釘在那裡。
 
-chart 不從 values 產生 conf.d：閾值、維度、state filter 與租戶都寫在你的 conf.d 目錄裡，先組裝成不可變的 ConfigMap 切片，再把切片清單交給 chart（ADR-207）。沒帶 `thresholdConfig.configMaps` 時 render 直接失敗，並列出要跑的步驟。從舊版的 `thresholdConfig.tenants`／`defaults`／…或 `existingConfigMap` 升級：見[遷移指南](../../docs/migration-guide.md)的〈chart 不再產生 ConfigMap〉。
+chart 不從 values 產生 conf.d：閾值、維度、state filter 與租戶都寫在你的 conf.d 目錄裡，先組裝成不可變的 ConfigMap 切片，再把切片清單交給 chart（ADR-207）。沒帶 `thresholdConfig.configMaps` 時 render 直接失敗，並列出要跑的步驟。從舊版的 `thresholdConfig.tenants`／`defaults`／…或 `existingConfigMap` 升級：見[從舊版 chart 搬到切片](../../docs/integration/gitops-deployment.md#從舊版-chart-搬到切片)。
 
 ## Chart 內容
 

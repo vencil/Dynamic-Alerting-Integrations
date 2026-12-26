@@ -3006,7 +3006,7 @@ class TestPlatformRunbookCoverageContract:
             "actually answers the page-out (an ADR, a docs/internal/*runbook, "
             "or a troubleshooting entry). ⛔ Do NOT invent a URL to get past "
             "this gate. If no such page exists yet, write the disposition "
-            "content first (docs/integration/troubleshooting-checklist.md §1.7 "
+            "content first (docs/troubleshooting.md "
             "holds entries written for exactly this). "
             f"Offenders: {missing}")
 

@@ -2338,7 +2338,7 @@ class TestBilingualNumbersReadsRealCounts:
     def test_section_numbers_are_not_counts(self, tmp_path, monkeypatch):
         """`### 1.2 Alerts don't fire` — an English heading with a plural noun.
 
-        Shipped text: the troubleshooting-checklist bilingual pair.
+        Shipped text: a bilingual runbook pair, since removed.
         ⚠️ Named without a full path on purpose: `verify_diff`
         scans docstrings for paths, and one here would make editing that
         document select this ~100-second module, which never reads it.
@@ -2375,8 +2375,7 @@ class TestBilingualNumbersReadsRealCounts:
     def test_version_and_identifier_shapes_are_not_counts(self, tmp_path, monkeypatch):
         """`v2 alertname`, `v2.9.0 alert-quality`, `:9093 alertname=`.
 
-        Shipped text: `staged-adoption-guide`, `shadow-monitoring-cutover`,
-        `synthetic-probe-interop`. All three were AGREE-by-coincidence or
+        Shipped text: three pages, two of them since removed. All three were AGREE-by-coincidence or
         MISMATCH cells before the narrowing.
         """
         self._pair(tmp_path, monkeypatch,

@@ -46,7 +46,7 @@ tests:
                 pod` gives the reason; an unreachable quay.io on a fresh or
                 air-gapped cluster is the most common cause — mirror the reloader
                 image into your registry and repoint it.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
               summary: "config-reloader sidecar in prometheus-7c9d-abcde cannot start — pod held NotReady"
 
   # 2) Healthy start-up: the container is briefly ContainerCreating, a reason that is

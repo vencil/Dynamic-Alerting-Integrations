@@ -10,7 +10,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./incremental-migration-playbook.md)
 
-> **v2.9.0** | Related docs: [`migration-guide.md`](../migration-guide.md), [Shadow Comparison and Cutover](../shadow-monitoring-sop.en.md), [`architecture-and-design.md` §2](../architecture-and-design.md)
+> **v2.9.0** | Related docs: [Migration Guide](../migration-guide.en.md), [Shadow Comparison and Cutover](../shadow-monitoring-sop.en.md), [`architecture-and-design.md` §2](../architecture-and-design.md)
 
 ## Overview
 
@@ -705,12 +705,23 @@ echo "rows the new version drops (or serves at another value):"; comm -23 "$out/
 
 Each line is a series with its value, so a row whose value changed shows up once on each side. An added row is not an added alert: an alert also needs its rule pack deployed and its metric present. Handle unwanted keys in step 2 of the upgrade order below.
 
+### Check silences when upgrading rule packs
+
+When an alert is renamed or its labels change, existing silences stop matching and the alerts they covered notify again. Find those silences before the upgrade:
+
+```bash
+amtool silence query --alertmanager.url=http://localhost:9093 -o json > silences.json
+da-tools silencer-drift-check --silences-file silences.json --rule-source new-rule-packs/
+```
+
+Recreate the silences it lists with the new name or labels; see [`silencer-drift-check`](../cli-reference.en.md#silencer-drift-check).
+
 ### Upgrade order for the built-in thresholds
 
 Coming from a version without the built-in layer (for example v2.9.0), work in this order ([#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832) decision 9):
 
 1. Run the three checks above and confirm the added rows; then run `da-tools migrate-builtin-defaults --config-dir conf.d` with the new da-tools (no `--apply`, preview only): it lists the keys that the root switches off today with `null` or an `optional_overrides:` listing, which the new version starts serving at the platform's value.
-2. In **one change**, do three things: upgrade threshold-exporter, the platform rule pack and tenant-api; move CI to the new da-tools; and handle the default-armed keys you do not want — for the whole platform write `<key>: disable` in the root `_defaults.yaml`'s `defaults:`, for one tenant write `disable` in its file, and change the keys step 1 listed the same way. With GitOps that is one commit changing the image tags and conf.d; with `helm upgrade`, first apply the ConfigMaps cut from the new conf.d, then change the chart, the images and the shard list in one `helm upgrade`. A deployment that kept its config in chart values (`thresholdConfig.defaults` and the like) first moves it to conf.d as the [migration guide](../migration-guide.en.md) describes. When one conf.d feeds several clusters, they upgrade together in that change.
+2. In **one change**, do three things: upgrade threshold-exporter, the platform rule pack and tenant-api; move CI to the new da-tools; and handle the default-armed keys you do not want — for the whole platform write `<key>: disable` in the root `_defaults.yaml`'s `defaults:`, for one tenant write `disable` in its file, and change the keys step 1 listed the same way. With GitOps that is one commit changing the image tags and conf.d; with `helm upgrade`, first apply the ConfigMaps cut from the new conf.d, then change the chart, the images and the shard list in one `helm upgrade`. A deployment that kept its config in chart values (`thresholdConfig.defaults` and the like) first moves it to conf.d as described in [moving from an older chart to shards](../integration/gitops-deployment.en.md#moving-from-an-older-chart-to-shards). When one conf.d feeds several clusters, they upgrade together in that change.
 3. Only **once everything is upgraded**, with every cluster's exporter `da_config_builtin_defaults_info{digest}` equal to da-tools', remove the copies: `da-tools migrate-builtin-defaults --config-dir conf.d --apply --exporter-digest <cluster A digest> --exporter-digest <cluster B digest>`, one flag per cluster in a single command (run separately with one digest each, the gate cannot see the other clusters; see [`migrate-builtin-defaults`](../cli-reference.en.md#migrate-builtin-defaults)).
 
 Step 2 cannot be split. A released older exporter that reads a root `disable` drops the whole root `_defaults.yaml` (measured on v2.9.0) and every tenant's threshold rows go with it, so a root `disable` cannot come before the exporter upgrade; the new da-guard reports a default-armed key that the root `optional_overrides:` only lists as `root_optional_builtin` (exit 1), so a tree written that way does not pass the new CI unchanged; and upgrading the exporter first and the tree later lets the unwanted alerts fire before the tree changes. With mounted shards, an old pod keeps reading the old shards during the rolling update; a deployment that mounts its own mutable ConfigMap still has a window of a minute or two in which a pod not yet replaced may read the new content. The platform rule pack's `BuiltinDefaultsDigestMismatch` alert fires while an exporter has not been upgraded (without the platform rule pack, compare the components' digest metrics yourself).

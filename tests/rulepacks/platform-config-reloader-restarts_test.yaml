@@ -59,7 +59,7 @@ tests:
                 size. Which component lost hot reload depends on the `pod` label:
                 the Prometheus pod's sidecar watches the Rule Packs, the
                 Alertmanager pod's watches the routing config.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
               summary: "config-reloader sidecar in prometheus-7c9d-abcde is restarting frequently"
 
   # 2) DISCRIMINATOR for the threshold: 3 restarts must stay silent. Loosening the
@@ -119,7 +119,7 @@ tests:
                 size. Which component lost hot reload depends on the `pod` label:
                 the Prometheus pod's sidecar watches the Rule Packs, the
                 Alertmanager pod's watches the routing config.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
               summary: "config-reloader sidecar in alertmanager-6b4f-fghij is restarting frequently"
 
   # 5) DISCRIMINATOR for the container selector: a DIFFERENT container in the same
@@ -183,7 +183,7 @@ tests:
                 size. Which component lost hot reload depends on the `pod` label:
                 the Prometheus pod's sidecar watches the Rule Packs, the
                 Alertmanager pod's watches the routing config.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
               summary: "config-reloader sidecar in alertmanager-6b4f-fghij is restarting frequently"
           - exp_labels:
               severity: warning
@@ -203,5 +203,5 @@ tests:
                 size. Which component lost hot reload depends on the `pod` label:
                 the Prometheus pod's sidecar watches the Rule Packs, the
                 Alertmanager pod's watches the routing config.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
               summary: "config-reloader sidecar in prometheus-7c9d-abcde is restarting frequently"

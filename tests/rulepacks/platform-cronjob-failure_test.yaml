@@ -71,7 +71,7 @@ tests:
                 Self-resolving: a subsequent successful run clears this without
                 anyone deleting the failed Job. Suspending the CronJob also
                 silences it.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#171-cronjoblastrunfailed"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed"
               summary: "CronJob weekly-report: most recent run failed"
 
   # ── does NOT fire: an older Job failed but the latest one succeeded ─────
@@ -157,7 +157,7 @@ tests:
                 Self-resolving: a subsequent successful run clears this without
                 anyone deleting the failed Job. Suspending the CronJob also
                 silences it.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#171-cronjoblastrunfailed"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed"
               summary: "CronJob five-minute-sync: most recent run failed"
 
   # ── one alert, not two, when kube-state-metrics runs >1 replica ─────────
@@ -210,7 +210,7 @@ tests:
                 Self-resolving: a subsequent successful run clears this without
                 anyone deleting the failed Job. Suspending the CronJob also
                 silences it.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#171-cronjoblastrunfailed"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed"
               summary: "CronJob weekly-report: most recent run failed"
 
   # ── does NOT fire: never scheduled (cold start) ─────────────────────────

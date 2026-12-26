@@ -2662,7 +2662,7 @@ da-tools gitops-check local --dir conf.d --json
 
 #### state-reconcile
 
-Declarative reconciliation of the migration state directory — scans `.da/state/*.json`, validates `schema_version`, and rebuilds `.da/manifest.json` from the filesystem. Replaces the manual jq workflow described in [troubleshooting-checklist §schema_version drift / manifest drift](integration/troubleshooting-checklist.en.md) ([issue #405](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/405) Category A).
+Declarative reconciliation of the migration state directory — scans `.da/state/*.json`, validates `schema_version`, and rebuilds `.da/manifest.json` from the filesystem.
 
 ```bash
 da-tools state-reconcile [options]
@@ -2868,7 +2868,7 @@ Before [#3393](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/33
 
 #### rule-pack-diff
 
-Mechanical diff between two Rule Pack versions — walks `groups[*].rules[*]` `alert` / `record` entries and classifies into added / removed / modified / breaking-label-schema. Replaces the "manually cross-reference CHANGELOG + git diff" workflow in [staged-adoption-guide §7.3](scenarios/staged-adoption-guide.en.md) ([issue #405](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/405) Category D).
+Mechanical diff between two Rule Pack versions — walks `groups[*].rules[*]` `alert` / `record` entries and classifies into added / removed / modified / breaking-label-schema.
 
 ```bash
 da-tools rule-pack-diff --from <v1.yaml> --to <v2.yaml> [options]
@@ -2924,7 +2924,7 @@ da-tools rule-pack-diff --from v1.yaml --to v2.yaml --json
 
 #### silencer-drift-check
 
-Alertmanager silence drift audit against the v2 rule pack — consumes an `amtool silence query -o json` dump + a rule pack source, lists silences whose matchers no longer match **any** alert in the rule source. Replaces the manual `jq + comm` workflow in [troubleshooting-checklist §1.3.2](integration/troubleshooting-checklist.en.md) ([issue #405](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/405) Category B).
+Alertmanager silence drift audit against the v2 rule pack — consumes an `amtool silence query -o json` dump + a rule pack source, lists silences whose matchers no longer match **any** alert in the rule source. If silences are not updated after a rule pack upgrade, the alerts they covered notify again.
 
 `--rule-source` is judged once, as given ([#3901](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3901)): one that is not there, cannot be reached, holds an entry that cannot be chosen, or holds no YAML, is exit `2`, one line naming `--rule-source` and the path. ⚠️ **Behaviour change**: `--rule-source ''` used to be read as the current directory (exit 0) and is now exit `2`; a file given with a trailing slash (`rules.yaml/`) used to be read and is now exit `2`; a directory with no YAML says `--rule-source <path>: selects nothing (…)` instead of `no YAML files found at <path>`; a selected file that is gone or unreadable when it is read is exit `2`, naming the file, with no report (it used to print the report without that file) — under `--rule-pack-dir` too.
 

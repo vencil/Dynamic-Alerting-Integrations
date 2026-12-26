@@ -110,7 +110,7 @@ spec:
         # **Prometheus 不監看 rule 檔** —— kubelet 會把 ConfigMap 變更同步進下面
         # 的 projected volume（30–90s），但規則要等到有人 POST /-/reload 或 Pod
         # 重啟才真的生效，而 repo 內**沒有任何自動化**會去打它——散在文件裡的
-        # /-/reload 都是人工步驟（troubleshooting-checklist 與 BYO 指南的
+        # /-/reload 都是人工步驟（BYO 指南的
         # kubectl exec / curl、tenant-federation 的 token 輪替說明等，不只兩處，
         # 別在這裡維護清單）。ADR-403「動態管理」等多份文件卻寫成 sidecar 自動
         # reload —— 這個 sidecar 就是把那個說法補成真。

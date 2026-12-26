@@ -5,8 +5,8 @@ For a given silences JSON dump (`amtool silence query -o json` output)
 and a rule pack source (file or directory), reports silences whose
 matchers no longer match any alert defined in the rule packs.
 
-Use case (per docs/integration/troubleshooting-checklist.md §1.3.2):
-    During staged adoption / Rule Pack upgrade, customers often have AM
+Use case:
+    During a Rule Pack upgrade, customers often have AM
     silences pointing at v1 alertnames or label values. When v2 ships
     with renamed alerts or changed label schemas, the silences silently
     fail to match — and customer code that was relying on the silence
