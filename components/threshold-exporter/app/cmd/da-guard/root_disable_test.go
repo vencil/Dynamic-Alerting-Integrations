@@ -392,6 +392,7 @@ func TestRootDisable_ARetiredSpellingReadsAsTheCurrentOne(t *testing.T) {
 		rows   string
 	}
 	read := func(t *testing.T, defaults string) reading {
+		t.Helper()
 		files := map[string]string{"_defaults.yaml": "defaults:\n" + defaults +
 			"state_filters:\n  unset_thresholds: {reasons: [], severity: info, default_state: disable}\n"}
 		for n, b := range tenants {
