@@ -23,3 +23,12 @@ dimensions:
   container_cpu: [version]
   container_memory: [version]
   # <<< GENERATED:threshold-registry:try-local-dimensions
+
+# Maintenance mode is off until a tenant turns it on (Tenant Manager's
+# maintenance button). Without this declaration a tenant's setting has no
+# effect, so tenant-api refuses to write it.
+state_filters:
+  maintenance:
+    reasons: []
+    severity: "info"
+    default_state: "disable"

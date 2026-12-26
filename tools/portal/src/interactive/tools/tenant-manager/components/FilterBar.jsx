@@ -39,12 +39,13 @@ function activeFilterChips(filters) {
 
 function Select({ id, label, value, onChange, children }) {
   return (
-    <>
+    // One grid cell of filterRow: the label stays above its select.
+    <div>
       <label style={styles.formLabel} htmlFor={id}>{label}</label>
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)} style={styles.filterSelect}>
         {children}
       </select>
-    </>
+    </div>
   );
 }
 

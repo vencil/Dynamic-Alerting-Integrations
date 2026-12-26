@@ -155,6 +155,7 @@ const styles = {
     marginBottom: 'var(--da-space-3)',
   },
   filterSelect: {
+    width: '100%',
     padding: 'var(--da-space-2) var(--da-space-3)',
     border: '1px solid var(--da-color-surface-border)',
     borderRadius: 'var(--da-radius-md)',
