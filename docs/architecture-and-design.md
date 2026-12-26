@@ -41,7 +41,7 @@ lang: zh
 | [租戶日誌隔離與投影規格](design/tenant-log-isolation.md) | 稽核列怎麼進租戶分區、gateway 擋下哪些日誌查詢、AccountID 怎麼配發與還原：判準、欄位、預設值與範例（決定與理由在 ADR-405） | Platform / SRE |
 | [租戶指標聯邦規格](design/tenant-metrics-federation.md) | 租戶把自己的指標拉回自家系統時，token、白名單收錄、gateway、proxy 與稽核的欄位、數值、判定表與告警門檻（決定與理由在 ADR-404） | Platform / SRE |
 | [多叢集同租戶規格](design/multi-cluster-tenants.md) | 同一個租戶跑在多個叢集時，叢集身分、規則寫法、存在判定、各告警與 recipe 的逐叢集語意，以及已知的誤報與漏報（決定與理由在 ADR-401） | Platform / SRE |
-| [conf.d 繼承與合併規格](design/conf-d-inheritance.md) | `null` 與 `"disable"` 在各層的結果、頂層鍵由誰讀、雙雜湊怎麼算、路由設定的限制、內建層的寫法與版本落差（決定與理由在 ADR-201） | Platform / SRE |
+| [conf.d 繼承與合併規格](design/conf-d-inheritance.md) | `null` 與 `"disable"` 在各層的結果、主要頂層鍵由誰讀、雙雜湊怎麼算、路由設定的限制、內建層的寫法與版本落差（決定與理由在 ADR-201） | Platform / SRE |
 | [Rule Packs 與 Projected Volume](design/rule-packs.md) | 規則包、三部分結構、雙語 Annotation | Platform / Domain Expert |
 | [高可用性 (HA)](design/high-availability.md) | 2 副本策略、PDB、滾動更新、SLA 99.9%+ | Platform / SRE |
 | [Runtime Canary 設計](design/runtime-canary.md) | 自訂告警編譯管線端到端活性、dead-man's-switch、壞租戶隔離兩層說明（ADR-106 設計就緒） | Platform / SRE |

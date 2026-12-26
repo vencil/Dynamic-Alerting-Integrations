@@ -12,7 +12,7 @@ parent: architecture-and-design.en.md
 
 > ← [Back to the main document](../architecture-and-design.en.md)
 
-The details of how the levels of `_defaults.yaml` stack onto a tenant: what `null` and `"disable"` do in each place, who reads each top-level key, how the two hashes are computed, the limits on routing settings, and how the built-in layer is written and how versions drift apart. **What was decided and why** is in [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md).
+The details of how the levels of `_defaults.yaml` stack onto a tenant: what `null` and `"disable"` do in each place, who reads the main top-level keys, how the two hashes are computed, the limits on routing settings, and how the built-in layer is written and how versions drift apart. **What was decided and why** is in [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md).
 
 "Tenant side", "reserved key", "effective config" and "built-in layer" are used as in [ADR-201's Terms](../adr/201-conf-d-defaults-are-inherited-level-by-level.en.md#terms) and its §11.
 

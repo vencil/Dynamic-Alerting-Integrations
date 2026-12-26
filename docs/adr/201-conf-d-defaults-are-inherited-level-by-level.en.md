@@ -290,7 +290,7 @@ This is the most direct way to make the changes of §8 visible; three reasons ru
 
 ## Related
 
-- [conf.d inheritance and merge specification](../design/conf-d-inheritance.en.md): the full `null` tables, who reads each top-level key, the hash rules, the routing limits, how to write and compare the built-in layer, and where the code is
+- [conf.d inheritance and merge specification](../design/conf-d-inheritance.en.md): the full `null` tables, who reads the main top-level keys, the hash rules, the routing limits, how to write and compare the built-in layer, and where the code is
 - [ADR-200](200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md): conf.d/ directory hierarchy
 - [ADR-207](207-configuration-split-into-immutable-configmaps.en.md): how conf.d/ is delivered to Kubernetes
 - [ADR-105](105-custom-alert-engine.en.md): `_custom_alerts`; [ADR-102](102-version-aware-thresholds-via-a-version-label.en.md): thresholds per version

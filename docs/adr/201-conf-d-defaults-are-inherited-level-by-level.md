@@ -296,7 +296,7 @@ tenants:
 
 ## 相關
 
-- [conf.d 繼承與合併規格](../design/conf-d-inheritance.md)：`null` 的完整對照、頂層鍵的讀取端、雜湊規則、路由限制、內建層的寫法與落差、實作位置
+- [conf.d 繼承與合併規格](../design/conf-d-inheritance.md)：`null` 的完整對照、主要頂層鍵的讀取端、雜湊規則、路由限制、內建層的寫法與落差、實作位置
 - [ADR-200](200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)：conf.d/ 的目錄分層
 - [ADR-207](207-configuration-split-into-immutable-configmaps.md)：conf.d/ 怎麼交付到 Kubernetes
 - [ADR-105](105-custom-alert-engine.md)：`_custom_alerts`；[ADR-102](102-version-aware-thresholds-via-a-version-label.md)：依版本分開的閾值

@@ -180,9 +180,16 @@ fi
 # ─── sha256 verification ────────────────────────────────────────────
 ARTEFACT_PATH="$DOWNLOAD_DIR/$ARTEFACT"
 
-if [ -f "$SHA256SUMS_LOCAL" ] && grep -q -F "  $ARTEFACT" "$SHA256SUMS_LOCAL" 2>/dev/null; then
+# The hashes SHA256SUMS gives for exactly this file name. tools/v2.9.0 lists
+# every archive twice, and a raw binary's name is a prefix of its archive's.
+EXPECT=""
+SHA_RESULT="matched"
+if [ -f "$SHA256SUMS_LOCAL" ]; then
+    EXPECT=$(awk -v name="$ARTEFACT" '{sub(/\r$/, "")} $2 == name || $2 == "*" name {print $1}' "$SHA256SUMS_LOCAL" | sort -u)
+fi
+
+if [ -n "$EXPECT" ]; then
     say "▸ Step 1/2: SHA-256 vs SHA256SUMS"
-    EXPECT=$(grep -F "  $ARTEFACT" "$SHA256SUMS_LOCAL" | awk '{print $1}')
     GOT=$(sha256_of "$ARTEFACT_PATH")
     if [ "$EXPECT" != "$GOT" ]; then
         die "sha256 mismatch — expected $EXPECT, got $GOT"
@@ -197,6 +204,7 @@ elif [ -f "${ARTEFACT_PATH}.sha256" ]; then
     fi
     say "  ✓ sha256 matches: $GOT"
 else
+    SHA_RESULT="not checked (no listed hash)"
     say "▸ Step 1/2: no SHA256SUMS index found for $ARTEFACT — skipping hash check"
     say "  (cosign signature alone is still cryptographically sufficient)"
 fi
@@ -227,7 +235,7 @@ fi
 
 say ""
 say "✓ Verified: $ARTEFACT"
-say "  - sha256: matched"
+say "  - sha256: $SHA_RESULT"
 say "  - cosign: signed by ${REPO_OWNER}/${REPO_NAME} release workflow at $TAG"
 say ""
 say "Safe to install. See docs/migration-toolkit-installation.md for next steps."

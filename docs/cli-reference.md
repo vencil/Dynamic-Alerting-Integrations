@@ -871,7 +871,7 @@ da-tools config-diff --old-dir <path> --new-dir <path> [options]
 
 兩支都需要 da-guard（映像內建；repo 內先 `make da-guard-build`，或設 `DA_GUARD_BINARY`）。
 
-**報告區段**：Not Computed / Not Compared（有面向沒算出結果時）、Platform Settings、Tenants Added / Removed、Routing Changes、Custom Alert Changes、Tenant Setting Changes、Keys the Exporter Drops、Other Served Changes，以及閾值變更表（Threshold Changes）。每個區段裡同一個變更只列一次，後面寫它影響的租戶：一個時寫租戶名，多個時寫租戶數與前 5 個名字，所以一個平台預設改到 1000 個租戶也只占一行。值來自 PR 的檔案：表格以外放在 code span 裡，閾值表的欄位則跳脫 `|` 與換行；receiver 的憑證欄位只報「有變」，前後值都遮成 `<redacted>`；同一個憑證值（字串或數字）出現在其他欄位（YAML anchor／alias 或手抄）時也遮掉，報告頂端註記遮了幾處。比對的是完整的值，8 個字元以上的值出現在較長的字串裡也遮；只抄一部分、或改寫過（大小寫、URL 編碼）的副本遮不到。
+**報告區段**：Not Computed / Not Compared（有面向沒算出結果時）、Platform Settings、Tenants Added / Removed、Routing Changes、Custom Alert Changes、Tenant Setting Changes、Keys the Exporter Drops、Other Served Changes，以及閾值變更表（Threshold Changes）。每個區段裡同一個變更只列一次，後面寫它影響的租戶：一個時寫租戶名，多個時寫租戶數與前 5 個名字（其餘寫成「(+N more)」），所以一個平台預設改到 1000 個租戶也只占一行。值來自 PR 的檔案：表格以外放在 code span 裡，閾值表的欄位則跳脫 `|` 與換行；receiver 的憑證欄位只報「有變」，前後值都遮成 `<redacted>`；同一個憑證值（字串或數字）出現在其他欄位（YAML anchor／alias 或手抄）時也遮掉，報告頂端註記遮了幾處。比對的是完整的值，8 個字元以上的值出現在較長的字串裡也遮；只抄一部分、或改寫過（大小寫、URL 編碼）的副本遮不到。
 
 **變更分類**（閾值表）
 
@@ -886,7 +886,7 @@ da-tools config-diff --old-dir <path> --new-dir <path> [options]
 
 租戶寫了、但 `/metrics` 沒有出列的閾值 key（served-values 的 `unserved`，例如 base 不在任何 defaults carrier 裡；值為 `disable` 等關掉的不算），在表裡的值後面標 `(not served)`，JSON 該筆另帶 `not_served`（沒出列的那一側，`"old"`／`"new"`）。exporter 停用的一側（served-values 的 `keys[].reason` 為 `disabled`，寫法不拘，例如 `OFF`；閾值列上的 `disable:critical` 不是停用）表裡顯示 `disabled`，JSON 該筆另帶 `disabled`（同樣是側別清單）；先前由工具自己讀值判斷（[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）。一側出列、另一側寫了但沒出列的 key，開始出列報成 `added`、停止出列報成 `removed`，即使寫的數字沒變——那正是告警開始或停止生效的變更（[#3022](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3022)）。
 
-**平台設定（`_` 開頭檔的頂層鍵）**：兩側的 `_` 開頭檔（任何深度）以 `da-guard parse-tree` 讀出的值逐鍵比較，只改註解、縮排、引號或鍵的順序不算變更。值變了的鍵列在「Platform Settings」，依報告能說的分組：渲染結果有差異的列為 Rendered（見下方各區段，不判定哪一筆差異來自這個鍵）；標為完整涵蓋、讀取端就在這個位置讀它（parse-tree 的 `rendered_by`）、而渲染結果沒有差異的，列為「沒有效果」，不影響結束碼（[#2962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2962)）；部分涵蓋而渲染結果沒有差異的、寫在讀取端不讀的位置的（例如非預設檔裡的 `defaults`、子目錄 `_` 檔裡的 `tenants:`）、兩支渲染程式都不讀的鍵（平台層的 `_custom_alerts`、`max_metrics_per_tenant`，以及 tenant-api 相關檔裡的 `tenant_orgs`、`groups` 等，這類鍵的非字串值以原文比較）、讀不了的檔、沒有讀取端讀的 `_` 檔（以位元組比較），以及寫在檢查工具不讀的位置的 `_policies`／`domain_policies`，結束碼至少為 1。`_policies` 寫在根目錄的預設檔、`domain_policies` 寫在 `_domain_policy.yaml` 時只列為提示（由 `validate-config` 與產生器的 `--validate --strict` 檢查），不影響結束碼。parse-tree 本身失敗、或它的輸出沒有 `rendered_by`（da-guard 比本工具舊）時結束碼 2。規則見 [ADR-204](adr/204-config-diff-compares-rendered-output.md) §3。
+**平台設定（`_` 開頭檔的頂層鍵）**：兩側的 `_` 開頭檔（任何深度）逐鍵比較，值變了的鍵列在「Platform Settings」。哪些鍵比得出效果、報告怎麼分組、哪些算進結束碼，見下方 [config-diff 的平台設定](#config-diff-的平台設定)。
 
 **Custom Alert 區段不判定消音**：讀的是 exporter 送出的 row，`threshold` 是 `<值>:<severity>`，`op`／`window`／`for` 的變更以 `recipe_id` 不同呈現；不再送出的 recipe 列為 removed，註明原因取自 served-values 的 `custom_alerts[]`（[#3140](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3140)）：沒有條目叫這個名字是刪除；每個同名條目的 `status` 都是 `disabled` 時標 **DISABLED (alert silenced)**；都因門檻被拒收（`refused`：`non_finite`／`unparsed`）時寫明，da-guard 以 `value_not_served` 報它；其他情形（其他欄位被拒、da-guard 太舊沒有 `custom_alerts`、租戶整個不見）仍註明分不出是刪除、停用或被拒收。
 
@@ -907,13 +907,73 @@ da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new --json-output
 | 代碼 | 說明 |
 |------|------|
 | `0` | 無配置變更 |
-| `1` | 偵測到變更；或有要審的平台設定（見上方「平台設定」：值變了而渲染沒有差異的鍵、兩支渲染程式都不讀的鍵、寫在讀取端不讀的位置的鍵、讀不了的 `_` 檔；只改註解或排版，以及寫在檢查會讀的位置的 `_policies`／`domain_policies`，不算）；或 base 側設定壞了、渲染不出來（該面向列為 Not Compared，不擋修好它的 PR） |
+| `1` | 偵測到變更；或有要審的平台設定（哪些算，見下方 [config-diff 的平台設定](#config-diff-的平台設定)）；或 base 側設定壞了、渲染不出來（該面向列為 Not Compared，不擋修好它的 PR；見下方[渲染失敗時的結束碼](#config-diff-渲染失敗時的結束碼)） |
 | `2` | 沒有算出結果：PR 側有檔讀不了（stderr 點名該檔與 exporter／產生器自己的原因）、任一側目錄列不出內容或 PR 側沒有設定檔（一行點名，不輸出報告）、找不到 da-guard 或工具本身失敗，或參數錯誤（例如 `--at` 不是 RFC3339、目錄位置是一個檔）。PR 側檔案讀不了、找不到 da-guard 或工具本身失敗時，報告仍會輸出並寫明哪個面向沒有計算（`da-guard parse-tree` 失敗時是平台設定面向沒有計算）；工具未預期的錯誤則只在 stderr 印一行 `ERROR:`，不輸出報告 |
 
 > ⚠️ **`1` 是「有變更」，不是失敗。** 裸呼叫這個命令的 CI 步驟，會在它正常運作時失敗。
 > 可照抄的消費端寫法（`set +e` / `rc=$?`）在
 > [GitOps CI 整合 §2.3 Stage 2: Generate](scenarios/gitops-ci-integration.md)；
 > 同一份結束碼契約在 [GitOps 部署整合](integration/gitops-deployment.md) 也有一份。
+
+##### config-diff 的平台設定
+
+`_` 開頭檔的每個頂層鍵（`defaults`、`_routing_defaults` 等）稱為一個「載體」。兩側以 `da-guard parse-tree` 讀出的值逐鍵比較，只改註解、縮排、引號或鍵的順序不算變更。再對照下表（`scripts/tools/ops/config_diff.py` 的 `RENDERED_CARRIERS`）；為什麼這樣分，見 [ADR-204](adr/204-config-diff-compares-rendered-output.md) §3。
+
+| 載體 | 面向 | 涵蓋 | 部分涵蓋的原因 |
+|---|---|---|---|
+| `defaults`、`profiles` | exporter 值 | 完整 | |
+| `tenants` | exporter 值、路由 | 完整 | |
+| `_routing_enforced`、`routing_profiles` | 路由 | 完整 | |
+| `optional_overrides`、`dimensions` | exporter 值 | 部分 | 清單或宣告本身不會送出 |
+| `state_filters` | exporter 值 | 部分 | `reasons` 沒有渲染程式讀 |
+| `_routing_defaults` | 路由 | 部分 | 其中的 `routes` 不會被套用 |
+
+每個有變的載體列成一行（結束碼 1 是至少為 1；有面向沒算出結果時仍是 2）：
+
+| 情況 | 報告列為 | 結束碼 |
+|---|---|---|
+| 涵蓋它的面向出現差異（見報告的其他區段；不判定哪一筆差異來自這個鍵） | `Rendered` | 1 |
+| 完整涵蓋、寫在讀取端會讀的位置，渲染沒有差異：真的沒有效果，例如改了一個所有租戶都自己覆寫的預設值（[#2962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2962)） | `Changed, no effect on the renders that read it` | 不影響 |
+| 部分涵蓋，渲染沒有差異：可能沒有效果，也可能落在比較看不到的部分 | `Changed, but the renders show no difference` | 1 |
+| 寫在讀取端不讀的位置：例如非預設檔裡的 `defaults`、子目錄 `_` 檔裡的 `tenants:`；沒有讀取端讀的 `_` 檔（整檔一筆，以位元組比較） | `Not read where it is written` | 1 |
+| 沒有面向涵蓋，包括表上沒有的新鍵：平台層的 `_custom_alerts`、`max_metrics_per_tenant`，以及 tenant-api 相關檔裡的 `tenant_orgs`、`groups` 等（這類鍵的非字串值以原文比較）；讀不了的檔（整檔一筆） | `Not compared` | 1 |
+| 由 CI 檢查負責，且寫在檢查會讀的位置：根目錄預設檔的 `_policies`（`validate-config` 檢查）、`_domain_policy.yaml` 的 `domain_policies`（產生器的 `--validate --strict` 檢查） | `Checked by CI, not compared` | 不影響 |
+
+- 鍵寫在那裡有沒有人讀，取自 parse-tree 對每個鍵輸出的 `rendered_by`（改它會影響哪一份渲染結果）。parse-tree 本身失敗、或輸出沒有這個欄位（da-guard 比本工具舊）時，結束碼 2。
+- `_policies` 寫在別的位置時列為 `Not read where it is written`；`domain_policies` 寫在別的位置會讓路由產生器拒收整棵樹，PR 側因此沒有路由結果、結束碼 2，原因點名該檔。
+
+範例一：在根目錄加一個 `_platform.yaml`，內容是 `defaults: {cpu: 1}`（它不是預設檔，exporter 不讀它的 `defaults`）。結束碼 1，報告列出：
+
+```text
+**:warning: Not read where it is written** (1)
+
+- `_platform.yaml` `defaults` (added)
+  - no render reads this key where it is written
+```
+
+範例二：同一個檔改成只有 `tenants: {}`（這裡有人讀，但空的區塊不改變任何渲染結果）。結束碼 0，報告列出：
+
+```text
+**Changed, no effect on the renders that read it** (1)
+
+- `_platform.yaml` `tenants` (added)
+  - read here by the renders that show it in full, which show no difference: the change has no effect on them
+```
+
+##### config-diff 渲染失敗時的結束碼
+
+為什麼這樣分，見 [ADR-204](adr/204-config-diff-compares-rendered-output.md) §4。
+
+| 情況 | 結束碼 | 報告 |
+|---|---|---|
+| PR 側某個面向渲染失敗（不論 base 側如何） | 2 | 該面向寫「not computed」，其他面向照常比較 |
+| PR 側沒有 conf.d，或裡面沒有設定檔 | 2 | 不輸出報告，stderr 點名 `--new-dir` |
+| base 側的設定壞了 | 1 | 該面向**整個**列為「not compared」並寫出原因；還渲染得出的部分也不拿來比 |
+| base 側沒有 conf.d，或裡面沒有設定檔（第一次匯入） | 1 | 把 base 當成空的，所有租戶都算新增 |
+| 任一側的目錄存在但讀不到（例如 symlink 迴圈） | 2 | 不輸出報告，stderr 點名路徑；不當成第一次匯入 |
+| 工具失敗（不論哪一側） | 2 | 寫「not computed」 |
+
+只有三種情況算「設定壞了」：served-values 回 3（有檔案解不開或讀不到）；served-values 認得參數卻回 2（例如同一個租戶在兩個檔重複宣告）；路由產生器拒收這棵樹。其他一律當成工具失敗（判不清就擋），例如找不到 da-guard、輸出格式不對、逾時、程式崩潰。
 
 ---
 
