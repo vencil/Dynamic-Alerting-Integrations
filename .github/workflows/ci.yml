@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # changelog-lint walks `<last tag>..HEAD`: it needs full history and tags.
           fetch-depth: 0
@@ -52,13 +52,13 @@ jobs:
           git fetch --no-tags origin "${GITHUB_BASE_REF:-main}"
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
       - name: 'Set up Node.js (node-backed lint engines, #3611)'
         # lint_jsx_syntax and check_cli_contract need node (#3611); the .nvmrc major.
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
 
@@ -68,7 +68,7 @@ jobs:
         run: npm ci --prefix tools/portal --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=5000
 
       - name: Cache pip packages
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-lint-${{ hashFiles('requirements/**', '**/requirements*.txt', '**/.pre-commit-config.yaml') }}
@@ -177,12 +177,12 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # ci_image_mirror.py imports PyYAML: the pinned one, not whatever the
       # runner image's system python3 happens to ship.
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -220,7 +220,7 @@ jobs:
       VIBE_TEST_GO_BINARIES: build
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
       - name: Use the CI image mirror
@@ -230,12 +230,12 @@ jobs:
         run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
       - name: Cache pip packages
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-lint-rule-packs-${{ hashFiles('requirements/**', '**/requirements*.txt') }}
@@ -280,7 +280,7 @@ jobs:
       # One cache entry per tarball: a shared key could save a partial entry that an
       # exact hit never re-saves. SHA-256 is verified on cached bytes too.
       - name: Cache pinned binary downloads (vmutils)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/vibe-dl-vmutils
           key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('toolchain/victoriametrics.env') }}
@@ -288,7 +288,7 @@ jobs:
       # Its own entry: nightly-vm-replay.yaml saves the vmutils key without
       # this tarball, and a hit on a saved key is never re-saved.
       - name: Cache pinned binary downloads (vmsingle)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/vibe-dl-vmsingle
           key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('toolchain/victoriametrics.env') }}
@@ -309,7 +309,7 @@ jobs:
       # #4929: the oldest Prometheus a BYO user may run
       # (toolchain/prometheus-floor.env); its own cache entry.
       - name: Cache pinned binary downloads (Prometheus BYO floor)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/vibe-dl-prometheus-floor
           key: ${{ runner.os }}-vibe-dl-prometheus-floor-${{ hashFiles('toolchain/prometheus-floor.env') }}
@@ -573,7 +573,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
       - name: Use the CI image mirror
@@ -583,7 +583,7 @@ jobs:
         run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -631,7 +631,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -643,7 +643,7 @@ jobs:
         run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -689,10 +689,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -739,11 +739,11 @@ jobs:
     timeout-minutes: 25
     steps:
       # Depth 2: HEAD^1..HEAD is what this change adds (HEAD is the merge commit).
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -775,7 +775,7 @@ jobs:
       actions: read # list main's earlier runs and download their timings artifact
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Fetch the previous main run's per-file timings
         env:
@@ -863,7 +863,7 @@ jobs:
       VIBE_REQUIRE_ENCODING_GATE: "1"
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # tests/lint/test_check_image_pin_capability.py reads the pinned `tools/v*`
           # tag's tree and raises without tags.
@@ -881,7 +881,7 @@ jobs:
         run: git fetch --no-tags origin "${GITHUB_BASE_REF:-main}"
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -932,7 +932,7 @@ jobs:
           test -f tools/portal/node_modules/eslint/package.json
 
       - name: Cache pip packages
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('.python-version') }}-${{ hashFiles('requirements/**', '**/requirements*.txt') }}
@@ -987,7 +987,7 @@ jobs:
         # The plan job's file, the same bytes in every shard. A failed
         # download fails the shard: falling back here, alone, would split
         # this shard by another function than its siblings.
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pytest-shard-plan
           path: shard-plan
@@ -1140,10 +1140,10 @@ jobs:
       - name: Checkout code
         # coverage.xml / the report resolve measured files against the
         # source tree, so it has to be here.
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -1151,7 +1151,7 @@ jobs:
         run: pip install pytest-cov -c requirements/ci-constraints.txt
 
       - name: Download shard timings
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pytest-timings-shard*
           path: timings-shards
@@ -1167,7 +1167,7 @@ jobs:
           python3 scripts/ops/plan_pytest_shards.py merge "${files[@]}" > pytest-timings.json
 
       - name: Download shard coverage data
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-data-shard*
           path: coverage-shards
@@ -1228,10 +1228,10 @@ jobs:
     # or cache name: a required-check name would change on every bump.
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go (version from go.mod)
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
@@ -1239,7 +1239,7 @@ jobs:
       - name: Cache Go modules + build cache
         # One key per module (#3541); the name is plan_race_shards.MODULES', which
         # nightly-race restores (a guard pins both).
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -1287,10 +1287,10 @@ jobs:
     # Toolchain from go.mod, no version in any name — see go-tests-threshold-exporter.
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go (version from go.mod)
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: components/tenant-api/go.mod
           cache: false
@@ -1298,7 +1298,7 @@ jobs:
       - name: Cache Go modules + build cache
         # Own per-module key (#3541): what the tests build (da-guard, da-crdecode,
         # da-read) is saved, and nightly race restores it.
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -1362,7 +1362,7 @@ jobs:
       # (tenant-api on its Unix socket behind oauth2-proxy, image digest from
       # helm/tenant-api/values.yaml). CONTRACT_MAX_EXAMPLES=5 keeps it short.
       - name: Cache pip packages (schemathesis)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pip
           # Keyed on the pins, so a schemathesis bump invalidates it (#1158).
@@ -1412,16 +1412,16 @@ jobs:
       contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
 
       - name: Cache Go modules + build cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -1536,12 +1536,12 @@ jobs:
       contents: read
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js 24
         # Node major = .nvmrc's, like every other bundle consumer; the bundles are
         # not committed (#3738).
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: 'npm'
@@ -1558,7 +1558,7 @@ jobs:
       - name: Set up Python
         # Before the bundle-size check: html.parser refuses a Python whose tokenizer is
         # off the HTML standard, such as the runner's 3.12.3 (#4867).
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 
@@ -1593,14 +1593,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
           # LFS baselines under tests/e2e/*-snapshots/; without lfs they are pointer files.
           lfs: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: 'npm'
@@ -1612,7 +1612,7 @@ jobs:
         run: npm ci
 
       - name: Cache Playwright browsers
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('tests/e2e/package-lock.json') }}
@@ -1692,7 +1692,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
       - name: Use the CI image mirror
@@ -1707,7 +1707,7 @@ jobs:
           tool: helm
 
       - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version-file: .python-version
 

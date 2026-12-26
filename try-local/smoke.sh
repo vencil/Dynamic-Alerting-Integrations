@@ -10,8 +10,7 @@
 #      identity on the Unix-socket plane (ADR-305 §2, §3).
 #   2c. tenant-api's TCP port (:8083) is probes only (ADR-305 §3): /api/v1/me
 #      → 404, any path with an identity header → 400, /health → 200.
-#   2d. /api/v1/me through oauth2-proxy and through the portal with a Host
-#      that is not this machine (what a page re-pointed at 127.0.0.1 by DNS
+#   2d. /api/v1/me with a Host that is not this machine (what a page re-pointed at 127.0.0.1 by DNS
 #      rebinding sends) → 401: the dev bypass serves only a loopback Host
 #      (ADR-303 layer 5).
 #   2e. Nothing else on a loopback port acts for a rebinding page (#4843):
@@ -29,11 +28,15 @@
 #      generator container answers tenant-api's status read (#2903), so the
 #      two run as one uid and share the socket; without it every write the
 #      portal makes answers 503.
-#   4. da-portal :8081/ — Tenant Manager UI served (HTTP 200).
-#   5. Would-fire preview through oauth2-proxy and tenant-api (ADR-305 §5:
+#   4. The portal through oauth2-proxy (:8080/) — HTTP 200, and it is the
+#      portal answering: its tool list loads too.
+#   5. A save of one tenant from check 3 → 200, then its original bytes back.
+#      Checks 1-4 pass while every save is refused, and saving is what the
+#      demo is for.
+#   6. Would-fire preview through oauth2-proxy and tenant-api (ADR-305 §5:
 #      the recipe-preview container has no port, only a socket shared with
 #      tenant-api): two POST /api/v1/tenants/<id>/recipe-preview for one
-#      threshold recipe on a tenant from check 3 — a value above the
+#      threshold recipe on the same tenant — a value above the
 #      threshold must come back `firing`, one below it `inactive`. That
 #      covers a container that never started (#2873's missing modules fail
 #      app.py at import: tenant-api answers 503 PREVIEW_UNAVAILABLE), a
@@ -60,7 +63,6 @@ HOST="${SMOKE_HOST:-localhost}"
 PROM_PORT="${EXPOSE_PROM_PORT:-9090}"
 API_PORT="${EXPOSE_API_PORT:-8080}"
 PROBE_PORT="${EXPOSE_API_PROBE_PORT:-8083}"
-PORTAL_PORT="${EXPOSE_PORTAL_PORT:-8081}"
 GRAFANA_PORT="${EXPOSE_GRAFANA_PORT:-3000}"
 # Headroom: the mariadb pack's recording rules run at interval:15s, then the
 # alert waits its `for` (2m, the floor of a threshold alert) — plus scrape/eval
@@ -101,12 +103,12 @@ email="$(printf '%s' "$me" | jq -r '.email // empty')"
 [ "$email" = "dev@local" ] || fail "/api/v1/me answered as '${email}' (want dev@local: oauth2-proxy must strip client identity headers)"
 echo "[smoke] OK: /api/v1/me 200 via oauth2-proxy as dev@local (client identity headers stripped)"
 
-# 2b. Browser path: portal proxy → oauth2-proxy → tenant-api /api/v1/me with NO
-#     identity headers. This is exactly what a real browser sends; the
-#     dev-bypass MUST inject an identity or the Tenant Manager renders blank.
-code="$(curl -s -o /dev/null -w '%{http_code}' "http://${HOST}:${PORTAL_PORT}/api/v1/me")"
-[ "$code" = "200" ] || fail "portal-proxied /api/v1/me (no headers) returned HTTP ${code} (want 200 — dev-bypass must inject identity for the browser path)"
-echo "[smoke] OK: browser path /api/v1/me via portal (dev-bypass injected) 200"
+# 2b. Browser path: /api/v1/me with NO identity headers. This is exactly what
+#     the portal's page sends; the dev-bypass MUST inject an identity or the
+#     Tenant Manager renders blank.
+code="$(curl -s -o /dev/null -w '%{http_code}' "http://${HOST}:${API_PORT}/api/v1/me")"
+[ "$code" = "200" ] || fail "/api/v1/me (no headers) returned HTTP ${code} (want 200 — dev-bypass must inject identity for the browser path)"
+echo "[smoke] OK: browser path /api/v1/me (dev-bypass injected) 200"
 
 # 2c. tenant-api's own TCP port serves probes only (ADR-305 §3).
 code="$(curl -s -o /dev/null -w '%{http_code}' "http://${HOST}:${PROBE_PORT}/api/v1/me")"
@@ -120,11 +122,9 @@ echo "[smoke] OK: tenant-api TCP port is probes only (API 404, identity header 4
 # 2d. DNS rebinding: a page on the attacker's name, re-pointed at
 #      127.0.0.1, is same-origin with the API, and the bypass needs no
 #      cookie. Its requests carry the attacker's name as Host; the bypass
-#      must not give them the dev identity (ADR-303 layer 5). Both doors.
-for port in "${API_PORT}" "${PORTAL_PORT}"; do
-  code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.invalid' "http://${HOST}:${port}/api/v1/me")"
-  [ "$code" = "401" ] || fail ":${port}/api/v1/me with Host rebind.invalid returned HTTP ${code} (want 401: the dev bypass serves only a loopback Host)"
-done
+#      must not give them the dev identity (ADR-303 layer 5).
+code="$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.invalid' "http://${HOST}:${API_PORT}/api/v1/me")"
+[ "$code" = "401" ] || fail ":${API_PORT}/api/v1/me with Host rebind.invalid returned HTTP ${code} (want 401: the dev bypass serves only a loopback Host)"
 echo "[smoke] OK: a non-loopback Host gets no dev identity, 401 (DNS rebinding)"
 
 # 2e. The other loopback services cannot be made to act for such a page.
@@ -163,12 +163,16 @@ done
 [ -n "$ok" ] || fail "tenant_api_policy_available is not 1 after ${GENERATOR_TIMEOUT}s: tenant-api cannot have writes judged by the generator container (check \`docker compose logs generator\`)"
 echo "[smoke] OK: the generator container can judge writes"
 
-# 4. portal UI → 200.
-code="$(curl -s -o /dev/null -w '%{http_code}' "http://${HOST}:${PORTAL_PORT}/")"
-[ "$code" = "200" ] || fail "portal / returned HTTP ${code} (want 200)"
+# 4. portal UI → 200. The registry is a file only the portal image has, so a
+#    200 page from something else on "/" does not pass.
+for path in / /assets/dist/tool-registry.json; do
+  code="$(curl -s -o /dev/null -w '%{http_code}' "http://${HOST}:${API_PORT}${path}")"
+  [ "$code" = "200" ] || fail "portal ${path} through oauth2-proxy returned HTTP ${code} (want 200)"
+done
 echo "[smoke] OK: portal 200"
 
-# 5. recipe preview: two real verdicts through tenant-api and the compiler.
+# 5. A save, then 6. recipe preview: two real verdicts through tenant-api and
+#    the compiler.
 # http_split <curl args…> → sets $code and $body. Runs in THIS shell
 # (not a $(...) subshell) so a fail() after it exits the script, not a subshell.
 http_split() {
@@ -180,6 +184,27 @@ http_split() {
 # The tenant comes from check 3's list, so this stays tenant-agnostic.
 tenant="$(printf '%s' "$tenants" | jq -r '.[0].id // empty')"
 [ -n "$tenant" ] || fail "no tenant id in /api/v1/tenants to preview against"
+# A save lands: one through the whole write path, then the original bytes back,
+# so the demo's files end as they were (its config repo gains two commits).
+tenant_url="http://${HOST}:${API_PORT}/api/v1/tenants/${tenant}"
+read_tenant() { curl -sf "$tenant_url" || fail "GET ${tenant_url} failed"; }
+save() {  # save <yaml>
+  local doc
+  doc="$(read_tenant)"
+  http_split -X PUT -H 'Content-Type: application/yaml' \
+    -H "X-DA-Base-Hash: $(jq -r '.source_hash' <<<"$doc")" --data-binary "$1" "$tenant_url"
+}
+doc="$(read_tenant)"
+# jq -j and the trailing x: $(...) would drop the file's last newline.
+original="$(jq -j '.raw_yaml // ""' <<<"$doc"; printf x)"
+original="${original%x}"
+[ -n "$original" ] || fail "tenant ${tenant} came back without its YAML"
+save "${original}# smoke"$'\n'
+[ "$code" = "200" ] || fail "saving tenant ${tenant} returned HTTP ${code} (want 200; body: ${body})"
+save "$original"
+[ "$code" = "200" ] || fail "putting tenant ${tenant}'s own bytes back returned HTTP ${code} (body: ${body}); its file still ends in '# smoke': git checkout try-local/seed/conf.d"
+echo "[smoke] OK: saving a tenant commits it"
+
 for pair in 1500:firing 1:inactive; do
   value="${pair%%:*}"
   want="${pair#*:}"

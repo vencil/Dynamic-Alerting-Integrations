@@ -502,6 +502,10 @@ type servedKey struct {
 	// never the one served. A key with no row at --at (no_row) keeps its
 	// entries: whether it is read is judged over the whole day.
 	DeadEntries []config.DeadEntry `json:"dead_entries,omitempty"`
+	// foldedBeside / rootDisable are keyverdict.ServedKey's FoldedBeside
+	// (set by servedDay only) and RootDisable: the verdict's, not fields of
+	// this document.
+	foldedBeside, rootDisable bool
 }
 
 // Reasons of servedKey.Reason — a closed set.
@@ -1731,7 +1735,7 @@ func addRootDisabled(tv servedTenantValues, cfg *config.ThresholdConfig, tenant 
 	described := cfg.DescribedTenant(tenant)
 	for _, k := range keys {
 		if _, listed := tv.Keys[k]; !listed {
-			tv.Keys[k] = servedKey{Reason: keyReasonDisabled}
+			tv.Keys[k] = servedKey{Reason: keyReasonDisabled, rootDisable: true}
 		}
 		// A tenant line that expired and gave way is read as
 		// deleted — the root's `disable` is what the tenant is served, not

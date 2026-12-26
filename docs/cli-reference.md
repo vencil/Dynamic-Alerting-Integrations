@@ -1522,7 +1522,7 @@ python3 scripts/tools/ops/backtest_threshold.py --config-dir conf.d \
 git worktree remove /tmp/backtest-base   # 若已直接刪掉目錄，改跑 git worktree prune
 
 # CI（GitHub Actions）：PR base 另外 checkout 到一個路徑
-#   - uses: actions/checkout@v6
+#   - uses: actions/checkout@v7
 #     with:
 #       ref: ${{ github.event.pull_request.base.sha }}
 #       path: .backtest-base

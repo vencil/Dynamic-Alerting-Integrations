@@ -139,7 +139,16 @@ def test_the_api_network_still_publishes_its_ports():
         cfg = declared.get(net) or {}
         assert not cfg.get("internal"), (
             f"network {net!r} is internal: Docker publishes no port from it, so "
-            f"{PROXY} and {PORTAL} vanish from 127.0.0.1")
+            f"{PROXY} vanishes from 127.0.0.1")
+
+
+def test_the_portal_is_reached_only_through_oauth2_proxy():
+    """The portal image forwards nothing (ADR-305 §5): opened on a port of its
+    own it has no API, and Tenant Manager shows demo data without saying so."""
+    cfg = strict_safe_load(OAUTH2_PROXY_CONFIG.read_text(encoding="utf-8"))
+    upstreams = {u["path"]: u["uri"] for u in cfg["upstreamConfig"]["upstreams"]}
+    assert upstreams.get("/") == f"http://{PORTAL}:80", upstreams
+    assert "ports" not in _services(_compose())[PORTAL]
 
 
 def _env(service: dict) -> dict:

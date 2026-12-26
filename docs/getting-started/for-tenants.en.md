@@ -17,7 +17,7 @@ lang: en
 
 ## Your Onboarding Path
 
-1. **Run the whole stack first** (big picture) → [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md): `docker compose up da-portal tenant-api`, open the Tenant Manager in your browser.
+1. **Run the whole stack first** (big picture) → [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md): `docker compose up oauth2-proxy`, open the Tenant Manager in your browser.
 2. **Go deeper on your main interface** → [da-portal QUICKSTART](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/QUICKSTART.md) (in-browser threshold calculator, custom-alert management / Saved Views).
 3. **Configure your tenant for real** → the "30-Second Quick Setup" and common operations below.
 

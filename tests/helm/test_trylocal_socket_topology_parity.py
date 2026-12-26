@@ -23,11 +23,10 @@ Per socket path, the model holds:
     relation is compared. try-local must say `user:` on every socket service:
     an image's USER is not read here.
 
-Not compared, on purpose: the Service name, namespace, port and the compose
-network aliases. tenant-api's API is served only on the socket, the chart's
-Service port 8080 is the probe port while try-local's :8080 is oauth2-proxy,
-and the aliases exist only for the pinned portal image (see the comment on
-them in docker-compose.yaml) — there is no shared contract to hold.
+Not compared, on purpose: the Service name, namespace and port. tenant-api's
+API is served only on the socket, and the chart's Service port 8080 is the
+probe port while try-local's :8080 is oauth2-proxy — there is no shared
+contract to hold.
 
 Helm-gated like its siblings; CI installs helm.
 """

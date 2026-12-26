@@ -144,11 +144,10 @@ additionalSources: []
 #     events are dropped — primary delivery to VictoriaLogs is never
 #     blocked. Acceptable for compliance branches because the primary
 #     log is still in VictoriaLogs; SIEM is a fan-out, not the SoR.
-#   - "block": SIEM downtime back-pressures the entire pipeline,
-#     including primary delivery. DO NOT USE for fan-out — defeats
-#     the §2 hard rule. Only valid when SIEM is the system of record
-#     (i.e. this chart is being used in compliance-only mode and
-#     VictoriaLogs is disabled).
+#   - "block": REFUSED — the render fails, here and in an entry's own
+#     `buffer:`. SIEM downtime would back-pressure the entire pipeline,
+#     including primary delivery. The chart has no mode in which the SIEM
+#     is the only store.
 #
 # The chart wraps each entry with `buffer: {type: memory, when_full:
 # <_buffer_when_full>, max_events: <_buffer_max_events>}` unless the

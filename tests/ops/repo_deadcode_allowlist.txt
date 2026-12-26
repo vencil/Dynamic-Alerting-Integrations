@@ -67,6 +67,7 @@ tests/ops/test_release_tenant_api_pin_capability_gate.py attribute whitespace_sp
 tests/ops/test_shadow_verify.py attribute side_effect
 tests/ops/test_threshold_recommend.py attribute side_effect
 tests/ops/test_trylocal_smoke_checks.py attribute daemon_threads
+tests/ops/test_trylocal_smoke_checks.py method do_PUT
 tests/ops/test_trylocal_smoke_checks.py method log_message
 tests/perf/datools_capacity_baseline.py method log_message
 tests/shared/_ast_refs.py method visit_AnnAssign

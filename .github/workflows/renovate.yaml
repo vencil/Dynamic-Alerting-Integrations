@@ -83,7 +83,7 @@ jobs:
           echo "::error::The RENOVATE_APP_CLIENT_ID variable or the RENOVATE_APP_PRIVATE_KEY secret is missing (Settings → Secrets and variables → Actions). See the set-up steps at the top of .github/workflows/renovate.yaml."
           exit 1
 
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Scoped to this repository (no `owner`/`repositories`), lives one hour, revoked
       # when the job ends.
@@ -105,10 +105,10 @@ jobs:
 
       - name: Renovate
         # renovatebot/github-action ships ONLY full vMAJOR.MINOR.PATCH tags — there is no
-        # floating @v46 major alias (unlike actions/checkout@v6), so a bare @v46 fails to
-        # resolve ("unable to find version v46"). Pin the full version. Since #1354 the
+        # floating major alias (unlike actions/checkout), so a bare major fails to resolve
+        # ("unable to find version"). Pin the full version. Since #1354 the
         # github-actions manager bumps it in the grouped "GitHub Actions" PR.
-        uses: renovatebot/github-action@ebcbb513d07ead4d9c0c2139064301db05e84a3e # v46.3.15
+        uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
         with:
           configurationFile: renovate.json
           token: ${{ steps.app-token.outputs.token }}
@@ -146,7 +146,7 @@ jobs:
       issues: write
     steps:
       - name: Fetch the reporter action
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: .github/actions/report-scheduled-failure
           persist-credentials: false

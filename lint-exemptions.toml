@@ -134,13 +134,6 @@ match = "## [v0.13.0]"
 reason = "committed as a release (8adec6471 bumped the version strings) but never tagged and never given a GitHub Release; its content first shipped in tag v1.0.0, whose section refers to the v0.12.0 -> v0.13.0 changes (#4396)"
 
 [[exemption]]
-lint = "cross-ns-url"
-path = "try-local/docker-compose.yaml"
-match = "tenant-api.monitoring.svc.cluster.local"
-reason = "legacy compose network alias: the pinned published v2.8.0 portal image bakes the pre-#1004 upstream FQDN, and nginx dies at startup (host not found in upstream) without it"
-tracking = 4959
-
-[[exemption]]
 lint = "datools-version-literals"
 path = "scripts/tools/ops/_grar_render.py"
 match = "\"usually an older output passed back as the source (no output v2.9.0 \""

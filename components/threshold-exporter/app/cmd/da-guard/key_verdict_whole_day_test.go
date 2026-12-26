@@ -407,11 +407,11 @@ func TestKeyVerdict_ALineNotServedIsJudgedOverTheWholeDay(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"expired, retired spelling": {expired("mysql_cpu"), noop + "mysql_threads_running;" + noop + "mysql_cpu"},
+		"expired, retired spelling": {expired("mysql_cpu"), noop + "mysql_cpu"},
 		"expired, current spelling": {expired("mysql_threads_running"), noop + "mysql_threads_running"},
 		"expired number, retired spelling": {map[string]string{"_defaults.yaml": "defaults:\n  mysql_threads_running: disable\n",
 			"ta.yaml": "tenants:\n  ta:\n    " + lapsed},
-			noop + "mysql_threads_running;" + noop + "mysql_cpu"},
+			noop + "mysql_cpu"},
 		"expired, beside a current line not served": {map[string]string{"_defaults.yaml": "defaults:\n  mysql_threads_running: disable\n",
 			"ta.yaml": "tenants:\n  ta:\n    " + lapsed + "    mysql_threads_running: abc\n"},
 			"error unread mysql_threads_running;" + noop + "mysql_cpu"},
@@ -497,5 +497,101 @@ func TestKeyVerdict_AShadowedLineHasNoDeadEntries(t *testing.T) {
 		if dead := r["dead_entries"].([]any); (len(dead) == 0) != (tc.shadowed == "mysql_cpu") {
 			t.Errorf("beside %s: %v", tc.current, r)
 		}
+	}
+}
+
+// Under a root `disable`, a line in the retired spelling is judged as the same
+// line in the current one is: one row, the tenant's, and none under the name
+// the tenant does not write.
+func TestKeyVerdict_ARootDisableIsReadOnTheTenantsLine(t *testing.T) {
+	t.Parallel()
+	const retired, current = "mysql_cpu", "mysql_threads_running"
+	for name, tc := range map[string]struct {
+		line     string
+		disable  any
+		findings string
+	}{
+		"disable":             {"disable", "noop", "warning disable_noop KEY"},
+		"expired":             {`{default: "60", expires: "2026-01-01T00:00:00Z"}`, "noop", "warning disable_noop KEY"},
+		"no number":           {"abc", nil, ""},
+		"a number":            {`"60"`, nil, ""},
+		"disable in a window": {`{default: "60", overrides: [{window: "01:00-02:00", value: disable}]}`, "effective", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, key := range []string{retired, current} {
+				_, _, doc := keyVerdictAt(t, map[string]string{
+					"_defaults.yaml": "defaults:\n  " + current + ": disable\n",
+					"ta.yaml":        "tenants:\n  ta:\n    " + key + ": " + tc.line + "\n",
+				}, kvOutWindow)
+				r := kvRow(t, doc, key)
+				if name == "no number" { // the current spelling's row alone says noop; neither is a finding
+					r["disable"] = nil
+				}
+				if r["file"] != "ta.yaml" || r["disable"] != tc.disable {
+					t.Errorf("%s: %v, want disable %v, from ta.yaml", key, r, tc.disable)
+				}
+				other := map[string]string{retired: current, current: retired}[key]
+				for _, r := range doc["tenants"].(map[string]any)["ta"].([]any) {
+					if r.(map[string]any)["key"] == other {
+						t.Errorf("%s written: a row for %s: %v", key, other, r)
+					}
+				}
+				want := strings.Replace(tc.findings, "KEY", key, 1)
+				if got := strings.Join(kvFindings(doc), ";"); got != want {
+					t.Errorf("%s: findings %q, want %q", key, got, want)
+				}
+			}
+		})
+	}
+}
+
+// A current line the effective config names keeps its row, though the retired one beside
+// it is what the root's `disable` is read on: a warning, as before the row of
+// an unwritten one was left out — not an error of a key nothing reads.
+func TestKeyVerdict_ARootDisableKeepsTheRowOfAWrittenLine(t *testing.T) {
+	t.Parallel()
+	_, _, doc := keyVerdictAt(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_threads_running: disable\n",
+		"ta.yaml": "tenants:\n  ta:\n    mysql_cpu" + ": disable\n" +
+			`    mysql_threads_running: {default: "60", expires: "2026-01-01T00:00:00Z"}` + "\n",
+	}, kvOutWindow)
+	const want = "warning disable_noop mysql_cpu;warning disable_noop mysql_threads_running"
+	fs := kvFindings(doc)
+	slices.Sort(fs)
+	if got := strings.Join(fs, ";"); got != want {
+		t.Errorf("findings %q, want %q", got, want)
+	}
+	for _, k := range []string{"mysql_cpu", "mysql_threads_running"} {
+		if r := kvRow(t, doc, k); r["file"] != "ta.yaml" {
+			t.Errorf("%s: %v, want from ta.yaml", k, r)
+		}
+	}
+}
+
+// The line served once the current spelling's has expired names the file it
+// is in: the tenant's when that file writes both, and none — never the
+// tenant's — when it is another file's.
+func TestKeyVerdict_TheLineServedPastTheOthersExpiryNamesItsFile(t *testing.T) {
+	t.Parallel()
+	const root = "defaults:\n  mysql_threads_running: 80\n"
+	const lapsed = `    mysql_threads_running: {default: "70", expires: "2026-01-01T00:00:00Z"}` + "\n"
+	for name, tc := range map[string]struct {
+		files map[string]string
+		file  any
+	}{
+		"both in the tenant file": {map[string]string{"_defaults.yaml": root,
+			"g/ta.yaml": "tenants:\n  ta:\n    mysql_cpu: \"60\"\n" + lapsed}, "g/ta.yaml"},
+		"the other in a subtree default": {map[string]string{"_defaults.yaml": root,
+			"g/_defaults.yaml": "defaults:\n  mysql_cpu" + ": 60\n",
+			"g/ta.yaml":        "tenants:\n  ta:\n" + lapsed}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, _, doc := keyVerdictAt(t, tc.files, kvOutWindow)
+			if r := kvRow(t, doc, "mysql_cpu"); r["verdict"] != "read" || r["file"] != tc.file {
+				t.Errorf("%v, want read, from %v", r, tc.file)
+			}
+		})
 	}
 }

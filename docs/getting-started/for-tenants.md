@@ -17,7 +17,7 @@ lang: zh
 
 ## 你的上手路徑
 
-1. **先把整套跑起來**（看大圖像）→ [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)：`docker compose up da-portal tenant-api`，開瀏覽器看 Tenant Manager。
+1. **先把整套跑起來**（看大圖像）→ [try-local](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md)：`docker compose up oauth2-proxy`，開瀏覽器看 Tenant Manager。
 2. **深入你的主要介面** → [da-portal QUICKSTART](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/QUICKSTART.md)（瀏覽器試算閾值、管理自訂告警 / Saved View）。
 3. **實際配置你的 tenant** → 本指南下方的「30 秒快速配置」與常見操作。
 

@@ -3,9 +3,10 @@
 #   cd try-local && cp .env.example .env && docker compose up -d
 #
 # What you get (full stack):
-#   - da-portal      :8081  live Tenant Manager (2 demo tenants + a saved view)
-#   - oauth2-proxy   :8080  the API's front door: /api/ → tenant-api's Unix
-#                           socket, every path exempt from login (ADR-305 §3)
+#   - oauth2-proxy   :8080  the front door: / → da-portal (live Tenant Manager,
+#                           2 demo tenants + a saved view), /api/ → tenant-api's
+#                           Unix socket; no login asked (ADR-305 §3)
+#   - da-portal             the portal's static files, behind oauth2-proxy only
 #   - tenant-api     :8083  file-based config API (commit-on-write, dev-bypass
 #                           auth); the API is only behind oauth2-proxy — this
 #                           port answers /health, /ready and /metrics only
@@ -22,13 +23,12 @@
 #   - pushgateway    :9091  holds the synthetic DB metric the seed pushed
 #
 # Mode 0 (core twins) — just the live Tenant Manager, no monitoring:
-#   docker compose up da-portal oauth2-proxy tenant-api
-# (pulls in only the fast seed-git one-shot and the generator service, which
-# tenant-api needs to write; pushgateway/prometheus/etc. stay down)
+#   docker compose up oauth2-proxy
+# (pulls in only da-portal, tenant-api, the fast seed-git one-shot and the
+# generator service, which tenant-api needs to write; the monitoring stays down)
 #
-# Ports are overridable via .env (see .env.example). The portal's image tag is
-# per-line (PORTAL_TAG); threshold-exporter, tenant-api, recipe-preview and the
-# generator build from this checkout.
+# Ports are overridable via .env (see .env.example). Every platform component
+# builds from this checkout; the rest are pinned upstream images.
 name: da-try-local
 
 services:
@@ -59,19 +59,9 @@ services:
     # scrape success is the effective health signal.
 
   tenant-api:
-    # Built from source. try-local users already clone the repo, so a one-time
-    # local build is fine, and it builds for the host's native arch (no arm64
-    # wait).
-    # ⛔ This comment used to say `--dev-bypass-auth` (#619 / ADR-303) was in no
-    # published image and to switch to `v2.9.0` once one shipped. Both halves were
-    # wrong by the time anyone read them: the flag ships from tenant-api/v2.9.7
-    # onward, and **v2.9.0 was never cut on this line** (it goes v2.8.0 → v2.9.7),
-    # so following that instruction gave `manifest unknown` and the stack would
-    # not come up. Corrected in #1337 ①.
-    # Switching to a published image is therefore now possible — but it changes
-    # what the demo RUNS (auth path, arch, first-boot time), so it is deliberately
-    # not bundled with a pinning change. Use a real tag if you do it:
-    #   image: ghcr.io/vencil/tenant-api:${TENANT_API_TAG:-v2.9.8}
+    # Built from this checkout, for the host's native arch. A published image
+    # would also run (`--dev-bypass-auth` ships from tenant-api/v2.9.7 onward),
+    # but then the demo would not show this checkout's API.
     build:
       context: ..
       dockerfile: components/tenant-api/Dockerfile
@@ -153,9 +143,10 @@ services:
     # ADR-305 §2, §3: the only way to the API. Same image and the same kind of
     # structured config file (--alpha-config) as the tenant-api Helm chart; the
     # file routes /api/ to tenant-api's Unix socket (shared `human-sock`
-    # volume). Dev topology: every path is exempt from login, so nothing is
-    # authenticated and no identity header is injected (client copies are
-    # stripped); tenant-api's dev bypass supplies the demo identity.
+    # volume) and everything else to da-portal. Dev topology: every path
+    # is exempt from login, so nothing is authenticated and no identity header
+    # is injected (client copies are stripped); tenant-api's dev bypass
+    # supplies the demo identity.
     image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
     # tenant-api's uid: the socket is 0660, owner tenant-api (uid 10001).
     user: "10001:10001"
@@ -183,6 +174,8 @@ services:
     depends_on:
       tenant-api:
         condition: service_started
+      da-portal:
+        condition: service_started
     networks:
       # ONLY the `api` network, shared with da-portal and nothing else: the
       # dev bypass trusts a loopback Host (ADR-303 layer 5), and a service
@@ -190,24 +183,7 @@ services:
       # anonymous-Admin Grafana did, through a datasource with a custom Host
       # header) would hand any web page the dev identity.
       # tests/ops/test_trylocal_rebinding.py holds this.
-      api:
-        # The PINNED PUBLISHED portal image (v2.8.0) has a baked-in upstream of
-        # this exact FQDN, port 8080 (tenant-api lives in its dedicated
-        # `tenant-api` namespace, #1004). ⚠️ A portal image built after ADR-305
-        # §5 forwards nothing (components/da-portal/nginx.conf), so bumping
-        # PORTAL_TAG past it needs this topology changed first: oauth2-proxy
-        # routing "/" to the portal, as the tenant-api chart does — otherwise
-        # Tenant Manager silently shows demo data. The alias makes it resolve
-        # to THIS proxy inside compose, so the published portal image runs
-        # UNCHANGED (no file mount) and reaches the API the only way there is:
-        # through oauth2-proxy (ADR-305 §2).
-        # The old .monitoring alias is kept ONLY because the pinned PUBLISHED
-        # v2.8.0 portal image still bakes the pre-#1004 upstream — nginx dies at
-        # startup ("host not found in upstream") without it. Drop it when
-        # PORTAL_TAG is bumped to an image built after #1004.
-        aliases:
-          - tenant-api.tenant-api.svc.cluster.local
-          - tenant-api.monitoring.svc.cluster.local
+      - api
     restart: unless-stopped
 
   generator:
@@ -243,7 +219,10 @@ services:
       GIT_CONFIG_VALUE_0: "*"
     volumes:
       - ./seed/conf.d:/conf.d:ro
-      - ../scripts/tools:/opt/da-tools:ro
+      # The checkout's own layout, so the tools find docs/schemas/ (the tenant
+      # schema, which every judgement reads) the way they do in a checkout.
+      - ../scripts/tools:/opt/da-tools/scripts/tools:ro
+      - ../docs/schemas:/opt/da-tools/docs/schemas:ro
       - generator-sock:/run/da-generator
     depends_on:
       # seed-git turns off git's automatic gc on the repo this reads.
@@ -252,35 +231,18 @@ services:
     restart: unless-stopped
 
   da-portal:
-    image: ghcr.io/vencil/da-portal:${PORTAL_TAG:-v2.8.0}
-    ports:
-      # Loopback-only: the portal proxies to tenant-api, so LAN exposure here
-      # is the same admin-access risk as exposing tenant-api directly.
-      - "127.0.0.1:${EXPOSE_PORTAL_PORT:-8081}:80"
-    depends_on:
-      # nginx resolves the upstream FQDN at startup with no `resolver`, so the
-      # oauth2-proxy container (which owns the alias) MUST be started first or
-      # nginx dies with `host not found in upstream`. service_started is enough
-      # — Docker DNS registers the alias as soon as the container starts.
-      oauth2-proxy:
-        condition: service_started
-    # Its one upstream is oauth2-proxy, so it lives only on `api` (see the
-    # oauth2-proxy service): nothing else in the stack reaches the API.
+    # Built from this checkout: the README teaches what this checkout's Tenant
+    # Manager does, and a released image may not have it yet. Static files only
+    # (ADR-305 §5), so it publishes no port: opened directly it has no API and
+    # Tenant Manager shows demo data. oauth2-proxy serves it on :8080.
+    build:
+      context: ..
+      dockerfile: components/da-portal/Dockerfile
+    image: da-try-local/da-portal:source
+    # Only on `api` (see the oauth2-proxy service): nothing else in the stack
+    # shares a network with oauth2-proxy.
     networks:
       - api
-    healthcheck:
-      # The published image's baked healthcheck is `wget http://localhost/healthz`,
-      # but inside the container `localhost` resolves to ::1 (IPv6) first while
-      # nginx listens on IPv4 :80 only → it NEVER goes healthy (the nightly's
-      # wait-for-healthy gate then times out). Override with explicit 127.0.0.1.
-      # The image-level root fix (Dockerfile HEALTHCHECK → 127.0.0.1) ships in the
-      # same PR, but try-local pins the PUBLISHED v2.8.0 image (which still has the
-      # bug), so this override stays until a portal image built after that fix is
-      # released and PORTAL_TAG is bumped to it.
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
     restart: unless-stopped
 
   recipe-preview:
@@ -489,7 +451,7 @@ services:
 networks:
   # oauth2-proxy and da-portal only (tests/ops/test_trylocal_rebinding.py).
   # Not `internal: true`: Docker publishes no port from an internal-only
-  # network, and both publish theirs to 127.0.0.1.
+  # network, and oauth2-proxy publishes :8080 to 127.0.0.1.
   api: {}
 
 volumes:
