@@ -82,7 +82,9 @@ Invoke-WebRequest -Uri "$Url/$File" -OutFile $File
 Invoke-WebRequest -Uri "$Url/SHA256SUMS" -OutFile SHA256SUMS
 
 # 比對 hash：不符就停下來
-$Want = (Select-String -Path SHA256SUMS -SimpleMatch $File | Select-Object -First 1).Line.Split(" ")[0]
+$Line = Select-String -Path SHA256SUMS -SimpleMatch $File | Select-Object -First 1
+if (-not $Line) { throw "SHA256SUMS 裡找不到 $File" }
+$Want = ($Line.Line -split '\s+')[0]
 if ((Get-FileHash $File -Algorithm SHA256).Hash -ne $Want) { throw "hash 不符，不要安裝" }
 
 Expand-Archive -Path $File -DestinationPath .

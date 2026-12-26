@@ -296,6 +296,11 @@ func TestRootDisableText(t *testing.T) {
 		{"redis_connected_clients", "disable", true},
 		{"redis_connected_clients_critical", "disable", false},
 		{"my_own_threshold", "disable", false},
+		// A retired spelling is read as its current one.
+		{"mysql_cpu", "disable", true},
+		{"mysql_cpu", "off", false},
+		{"mysql_cpu_critical", "disable", false},
+		{`mysql_cpu{db="a"}`, "disable", false},
 	} {
 		if got := RootDisableText(tc.key, tc.text); got != tc.want {
 			t.Errorf("RootDisableText(%q, %q) = %v, want %v", tc.key, tc.text, got, tc.want)

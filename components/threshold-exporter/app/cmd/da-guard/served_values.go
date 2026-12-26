@@ -1517,7 +1517,7 @@ func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 	for tenant, byKey := range effects {
 		tv := tenants[tenant]
 		for k, eff := range byKey {
-			if _, ok := tv.Keys[k]; !ok && eff.effect == "" {
+			if eff.effect == "" {
 				// A family key is named as /metrics serves it — canonical; the
 				// tenant's map may spell it the retired way.
 				k = keyAsSpelt(tv.Keys, k)
@@ -1544,14 +1544,15 @@ func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 	return nil
 }
 
-// keyAsSpelt is the key of keys spelling canonical key k: k itself
-// when keys holds it, else the retired spelling keys holds; k when none.
+// keyAsSpelt is the key of keys spelling canonical key k: k itself when
+// keys holds it, else the retired spelling keys holds; k when none. When
+// keys holds both, a shadowed line is never the one: the other is kept.
 func keyAsSpelt(keys map[string]servedKey, k string) string {
-	if _, ok := keys[k]; ok {
+	if e, ok := keys[k]; ok && e.Reason != keyReasonShadowed {
 		return k
 	}
-	for kk := range keys {
-		if c, _ := config.CanonicalKeyFor(kk); c == k {
+	for kk, e := range keys {
+		if c, _ := config.CanonicalKeyFor(kk); c == k && kk != k && e.Reason != keyReasonShadowed {
 			return kk
 		}
 	}

@@ -539,17 +539,52 @@ kubectl -n tenant-api exec -i deploy/tenant-api -c tenant-api -- \
   - 低於 base：帳本倒退到更早的狀態，拒絕配發（HTTP 500，Backfill 即使沒有要配發的租戶也拒絕）、開機時拒絕啟動，指示跑 `state restore`。已有 id 的租戶照常取得原 id。
 
   ⚠️ 升級後第一次啟動以當下帳本為基準。能改 token store ConfigMap 的人也能改小高水位，這部分交給叢集 RBAC。
-- 啟用 federation 時，tenant-api 開機會比對有效 logs token 與帳本：token 的 `account_id` ≥ `next_account_id`、或與帳本對該租戶的配發不一致，就拒絕啟動並列出不一致的 token。帳本被舊備份蓋回時就是這個形狀；用 `state restore` 以同一份備份重做還原即可把這些 id 併回。此時 pod 起不來（CrashLoopBackOff），`kubectl exec` 進不去；改用 `kubectl debug` 複製一個 pod 並把主程式換成子命令（沿用同一個 ServiceAccount、`TA_*` 環境變數與掛載）：
+- 啟用 federation 時，tenant-api 開機會比對有效 logs token 與帳本：token 的 `account_id` ≥ `next_account_id`、或與帳本對該租戶的配發不一致，就拒絕啟動並列出不一致的 token。帳本被舊備份蓋回時就是這個形狀；用 `state restore` 以同一份備份重做還原即可把這些 id 併回。此時 pod 起不來（CrashLoopBackOff），`kubectl exec` 進不去；改用 `kubectl debug` 複製一個只跑 `sleep` 的 pod（沿用同一個 ServiceAccount、`TA_*` 環境變數與掛載），等它 Ready 後再 `kubectl exec` 進去跑子命令。⛔ 不要把備份檔直接導進 `kubectl debug` 的標準輸入來跑子命令：它收不到輸入結尾，什麼都不寫，而 `kubectl` 可能仍以 0 結束（[#5237](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5237)）。
 
   ```bash
   POD=$(kubectl -n tenant-api get pod -l app.kubernetes.io/name=tenant-api -o name | head -1)
   # --profile=restricted：預設 profile 會加 SYS_PTRACE，在 enforce restricted 的 namespace 會被擋（#1018）
-  kubectl -n tenant-api debug "$POD" -i --copy-to=tenant-api-restore --container=tenant-api --profile=restricted -- \
+  kubectl -n tenant-api debug "$POD" --copy-to=tenant-api-restore --container=tenant-api --profile=restricted -- sleep 3600
+  kubectl -n tenant-api wait --for=condition=Ready pod/tenant-api-restore --timeout=120s
+  # 先看會改什麼（不寫入）
+  kubectl -n tenant-api exec -i tenant-api-restore -c tenant-api -- \
     tenant-api state restore --from - --dry-run < tenant-api-state-backup.yaml
-  kubectl -n tenant-api delete pod tenant-api-restore   # 用完刪掉
+  # 確認後再真的寫
+  kubectl -n tenant-api exec -i tenant-api-restore -c tenant-api -- \
+    tenant-api state restore --from - < tenant-api-state-backup.yaml
+  # 寫入之後：刪掉複本，重啟 tenant-api（不必等 CrashLoopBackOff 的下一次重試）
+  kubectl -n tenant-api delete pod tenant-api-restore
+  kubectl -n tenant-api rollout restart deploy/tenant-api
   ```
 
 ⚠️ 已知限制：帳本與 federation token store 一起被還原成同一份舊備份時，高水位與 token 紀錄也一樣舊，只剩安全邊際擋著：備份之後配發的 id 數超過邊際，之後的配發**可能重發它們**（跨租戶 log 洩漏）。備份越新，需要的邊際越小；預期配發量大時調高 `--account-id-margin`。
+
+### 已有租戶的平台第一次啟用 federation
+
+AccountID 帳本不存在、而 conf.d 已有租戶時，tenant-api 拒絕啟動：它分不出「第一次啟用」與「帳本遺失」，後者直接配發會把別的租戶用過的 id 再發一次（跨租戶 log 洩漏）。第一次啟用時，用 `tenant-api state init-registry` 明示建立空帳本（[#5236](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5236)）。
+
+⛔ **以前啟用過 federation 的平台不要用它，要用上一節的 `state restore`。** 帳本與 federation token store 一起遺失時，這個指令看不出以前配發過，租戶會拿到新的 id，查不到自己的舊 log。
+
+1. 以 `federation.enabled=true` 做 `helm upgrade`（簽章金鑰要先建好）。不要加 `--wait`：pod 這時會進入 CrashLoopBackOff，log 裡的 FATAL 提到 `init-registry`。從這時到第 2 步做完，tenant-api 停止服務。
+2. 在複製出來的 pod 裡建立帳本：
+
+   ```bash
+   POD=$(kubectl -n tenant-api get pod -l app.kubernetes.io/name=tenant-api -o name | head -1)
+   kubectl -n tenant-api debug "$POD" --copy-to=tenant-api-init --container=tenant-api --profile=restricted -- sleep 3600
+   kubectl -n tenant-api wait --for=condition=Ready pod/tenant-api-init --timeout=120s
+   # 先看會寫什麼（不寫入），確認後再真的寫
+   kubectl -n tenant-api exec tenant-api-init -c tenant-api -- tenant-api state init-registry --dry-run
+   kubectl -n tenant-api exec tenant-api-init -c tenant-api -- tenant-api state init-registry
+   kubectl -n tenant-api delete pod tenant-api-init
+   kubectl -n tenant-api rollout restart deploy/tenant-api
+   kubectl -n tenant-api rollout status deploy/tenant-api --timeout=180s
+   ```
+
+先空裝、再經 Git 加入租戶的平台，pod 重啟前還在跑，但配發一律回 500；直接 `kubectl -n tenant-api exec deploy/tenant-api -c tenant-api -- tenant-api state init-registry` 即可，不用複製 pod。
+
+- **起始值**：`next_account_id` 是 1000 加上 `state restore` 的預設安全邊際（conf.d 租戶數的兩倍、至少 10000），所以第一個 id 不低於 11000。不從 1000 開始，是因為下面的檢查不能證明以前沒配發過。
+- **拒絕條件**（結束碼 1，什麼都不寫）：帳本有內容（不論能不能解析，所以重跑一次也會拒絕）、conf.d 還留著舊位置的 `_account_registry.yaml`、有 AccountID 高水位、有效的 logs token 帶著 `account_id`、federation token store 讀不到、conf.d 有讀不出租戶的檔。
+- 沒有啟用 federation（`TA_FEDERATION_KEY` 未設）是用法錯誤，結束碼 2；完成或 dry run 完成是 0。
 
 ### 讀出 state 與檢查管理設定：`state show`、`config check`
 

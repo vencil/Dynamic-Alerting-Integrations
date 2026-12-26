@@ -192,7 +192,7 @@ tenants:
 
 **`"disable"` at the root** switches the whole family off; a tenant's own `"disable"` past its expiry falls back to this inherited `"disable"`. It is stricter than a subdirectory's:
 
-- **The word `disable` only** (any letter case). A subdirectory also takes `false`, `off` and `disabled`; at the root they are reported as `root_default_refused`, and the key keeps the platform's value.
+- **The word `disable` only** (any letter case). A subdirectory also takes `false`, `off` and `disabled`; at the root they are reported as `root_default_refused`, and the key keeps the platform's value. A `disable` under a retired key name (such as `mysql_cpu`) works as under the current one.
 - **No schedule and no `expires:`**: a root value is a scalar only, and a root file holding a schedule does not read as a whole. A time-boxed switch-off goes in a subdirectory or a tenant file.
 - **Only for a key of the built-in layer**; for any other key see §4.
 - **The root may not also give the same family a `<key>_critical` or `<key>{…}` value**: that value goes off with the base, a contradiction da-guard reports as `root_disable_family_value`.
