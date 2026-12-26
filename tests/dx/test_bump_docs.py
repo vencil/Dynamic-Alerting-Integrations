@@ -4095,6 +4095,37 @@ def _tag_rule(name, pattern=_TAG, fmt="ghcr.io/vencil/da-tools:{v}"):
             "replacement": lambda v, fmt=fmt: fmt.format(v=v)}
 
 
+@pytest.mark.parametrize("new", ["9.8.7", "9.8.7-rc.1"])
+def test_a_bump_leaves_the_wizard_workflow_as_the_generator_writes_it(new, tmp_path, monkeypatch):
+    """#5209: cicd-workflow.json is generated, and bump_docs rewrites the da-tools
+    image and the chart version in it as text. After both lines are bumped the
+    file must equal what gen_cicd_workflow_json.py renders from the bumped
+    sources: a version it carries that no rule reaches is a red drift gate on
+    the release commit."""
+    import gen_cicd_workflow_json as gen  # noqa: PLC0415
+    import _init_ci_common, _init_ci_github, _init_pins  # noqa: E401, PLC0415
+
+    target = tmp_path / bump_docs.CICD_WORKFLOW_JSON
+    target.parent.mkdir(parents=True)
+    before = gen.render()
+    target.write_text(before, encoding="utf-8")
+    monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
+    built = bump_docs._build_rules()
+    for line in ("tools", "exporter"):
+        mine = [r for r in built[line] if r["file"] == bump_docs.CICD_WORKFLOW_JSON]
+        assert mine, line
+        statuses = {status for status, _desc, _detail in bump_docs.apply_rules(mine, new)}
+        assert statuses == {"UPDATE"}, (line, statuses)
+
+    monkeypatch.setattr(_init_pins, "DA_TOOLS_IMAGE",
+                        f"{_init_pins._DA_TOOLS_REPOSITORY}:v{new}")
+    for mod in (_init_pins, _init_ci_common, _init_ci_github):
+        monkeypatch.setattr(mod, "THRESHOLD_EXPORTER_CHART_VERSION", new)
+    after = target.read_text(encoding="utf-8")
+    assert after != before
+    assert after == gen.render()
+
+
 def test_rules_on_one_file_under_two_names_both_land(tmp_path, monkeypatch):
     """Two rules on one file, the second reaching it through a symlink: the
     writes wait for every rule, so both must edit one text — keyed by path,

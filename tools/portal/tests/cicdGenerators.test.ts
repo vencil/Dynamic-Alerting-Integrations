@@ -18,7 +18,6 @@ import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import {
   CICD_DEFAULT_DA_TOOLS_IMAGE,
-  CICD_THRESHOLD_EXPORTER_CHART_VERSION,
   cicdDaToolsImage,
   cicdImageIsMutable,
   cicdSplitImageRef,
@@ -231,15 +230,10 @@ describe('cicdGenerateGitHubActionsPreview — writable mounts', () => {
     // writable and pass `-o /data/output/routes.yaml --validate` — but
     // `--validate` returns before any file is written, so the mount was only
     // a permission surface (#1495: image uid 10001 vs the runner's `.output`)
-    // and the tool now refuses `-o` under `--validate` (exit 2). The CLI twin
-    // (scripts/tools/ops/init_project.py, "Generate Alertmanager routes")
-    // dropped the mount and the flag at the same time; this pins the preview
-    // to the same shape. `.output/` is still written — by the runner, through
-    // the blast-radius shell redirect — never by a container.
+    // and the tool now refuses `-o` under `--validate` (exit 2). `.output/` is
+    // still written — by the runner, through the blast-radius shell redirect —
+    // never by a container.
     const yaml = cicdGenerateGitHubActionsPreview(baseConfig());
-    // Step names come from the artifact now (#1351 後續待辦: the preview's
-    // nine job × deploy step lists all differed from what `init` writes), so
-    // these are the artifact's names, not the preview's old shorter ones.
     const step = yaml.slice(yaml.indexOf('- name: Generate Alertmanager routes'),
       yaml.indexOf('- name: Resolve base config snapshot'));
     expect(step).not.toBe('');
@@ -493,19 +487,11 @@ describe('cicdGenerateGitHubActionsPreview', () => {
 });
 
 describe('da-tools image is configurable (#1351)', () => {
-  // The CLI leg has had `--da-tools-image` (scripts/tools/ops/init_project.py,
-  // default DA_TOOLS_IMAGE) since it shipped; this hand-kept twin had the
-  // reference typed into four template literals. These pin the asymmetry
-  // closed from the wizard's side. The drift gate holding the two DEFAULTS
-  // equal is a separate step and is deliberately not asserted here.
-
   it('defaults to the same reference the CLI defaults to', () => {
-    // ⚠️ The SHAPE, not a literal (issue 2900): the default is the release tag
-    // `bump_docs.py --tools` rewrites at release, and this file is outside that
-    // rule's glob, so a literal here would go stale on every release. Equality
-    // with the CLI's actual default is the Python drift gate's job
-    // (tests/ops/test_generated_ci_artifacts.py); this pins that the wizard
-    // side is a version tag on our repository and never `:latest` again. The
+    // ⚠️ The SHAPE, not a literal (issue 2900): the default comes from the
+    // generated cicd-workflow.json (#5209) and moves at every release. That it
+    // is the CLI's default is the generator's `--check`; this pins that it is a
+    // version tag on our repository and never `:latest` again. The
     // optional pre-release suffix mirrors _lib_compat.SEMVER_PATTERN, which is
     // what validates the VERSION the CLI default is built from.
     expect(CICD_DEFAULT_DA_TOOLS_IMAGE).toMatch(/^ghcr\.io\/vencil\/da-tools:v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?$/);
@@ -722,34 +708,5 @@ describe('cicdSplitImageRef', () => {
       tag: CICD_DEFAULT_DA_TOOLS_IMAGE.split(':').pop(),
       digest: false,
     });
-  });
-});
-
-describe('helm apply step pins the chart version (issue 2932)', () => {
-  // Without `--version`, `helm upgrade --install oci://…` installs whatever
-  // chart the registry holds as newest when the job runs. Equality with the
-  // CLI's `THRESHOLD_EXPORTER_CHART_VERSION` (and so with Chart.yaml) is the
-  // Python drift gate's job; this pins the shape on the wizard side.
-  it('is an exact chart version, never a range or a floating word', () => {
-    expect(CICD_THRESHOLD_EXPORTER_CHART_VERSION).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/);
-  });
-
-  // ⛔ Was "… and only the helm preview": since ADR-207 (#4477) the kustomize
-  // pipeline upgrades the chart after applying the committed shards, so an
-  // unpinned chart there is the same defect.
-  it('reaches the helm command in both previews, always pinned', () => {
-    for (const deploy of ['helm', 'kustomize']) {
-      const out = cicdGenerateGitHubActionsPreview(baseConfig({ deploy }));
-      expect(out, deploy).toContain(
-        `oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\`,
-      );
-      // Every helm argument line naming the chart (the probe's and the
-      // upgrade's) carries the same pin; error messages only quote it.
-      const args = out.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('oci://'));
-      expect(args, deploy).toEqual([
-        `oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\`,
-        `oci://ghcr.io/vencil/charts/threshold-exporter --version ${CICD_THRESHOLD_EXPORTER_CHART_VERSION} \\`,
-      ]);
-    }
   });
 });

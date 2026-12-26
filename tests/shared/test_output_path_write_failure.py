@@ -3287,6 +3287,11 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "names; it takes no path. A write that fails is held by "
         "tests/dx/test_shared_atomic_write_callers.py "
         "(test_a_failing_replace_is_rc2_one_line_naming_the_target).",
+    "dx/gen_cicd_workflow_json.py":
+        "the default mode rewrites the one `cicd-workflow.json` the tool names; "
+        "it takes no path. A write that fails is held by "
+        "tests/dx/test_shared_atomic_write_callers.py "
+        "(test_a_failing_replace_is_rc2_one_line_naming_the_target).",
     "dx/gen_am_duration_json.py":
         "the default mode rewrites the `am-duration.json` copy the tool names; "
         "it takes no path. A write that fails is held by "
@@ -3424,7 +3429,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 44  # + ../ops/bench_rule_scale.py; #5021: - dx/bump_playbook_versions.py (removed); #5089: + dx/generate_alert_coverage.py; #5054: + dx/adr_refs.py; #5052: + dx/toolchain_fixup.py; #4966: + dx/gen_test_infra_table.py; #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 45  # + ../ops/bench_rule_scale.py; #5209: + dx/gen_cicd_workflow_json.py; #5021: - dx/bump_playbook_versions.py (removed); #5089: + dx/generate_alert_coverage.py; #5054: + dx/adr_refs.py; #5052: + dx/toolchain_fixup.py; #4966: + dx/gen_test_infra_table.py; #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

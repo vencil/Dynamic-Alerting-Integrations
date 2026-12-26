@@ -53,19 +53,12 @@ WHAT THIS GUARD DOES **NOT** BUY
   pipeline's own build line against a real, pinned ``kustomize`` in the
   ``lint-rule-packs`` job (the README's re-split command is run in
   ``tests/ops/test_init_customer_instructions.py``).
-* **It does not verify the portal preview's YAML matches the CLI's.** The portal
-  wizard's sample workflow is a SEPARATE hand-written string; this file only
-  proves it is a loadable workflow with no unreachable job. On the actionlint
-  axis it already passed before this file existed (all three deploy branches),
-  so that leg PINS THE STATUS QUO; on the #1356 reachability axis it was
-  genuinely broken and is genuinely fixed here. Divergence between the two
-  generators on every other YAML axis remains issue #1351.
-
-  ⚠️ The wizard's OTHER claim — its file tree, i.e. which files ``init`` writes
-  — *is* now held to the CLI, by section 5. That assertion was absent while an
-  earlier version of this bullet said the portal was unchecked in general, and
-  the gap it was hiding was live: the wizard promised ``kustomize/`` and
-  ``argocd/`` for ``--deploy argocd`` and ``run_init`` writes neither.
+* **It does not grade the portal wizard's workflow separately.** The wizard
+  shows the text ``gen_cicd_workflow_json.py`` renders with the CLI's own
+  generator (#5209), so every check on the CLI's artifact is a check on it.
+  Section 7 holds the evaluated preview to the file ``run_init`` writes, which
+  covers what the portal still adds: the image and one note. The wizard's file
+  tree is its own claim, and section 5 holds it to the CLI.
 * **It does not make ``--deploy argocd`` a working deployment.** Section 5 now
   stops the wizard from *claiming* files the CLI never writes, but the product
   gap underneath is untouched and is deliberately out of scope: ``run_init``
@@ -196,9 +189,7 @@ WHAT THIS GUARD DOES **NOT** BUY
   ``git`` in the image and the GitHub leg's shape, and it is executed in
   ``test_generated_gitlab_blast_radius.py``.
   See ``test_generate_stage_body_is_pinned_on_both_legs``, and
-  ``test_gitlab_root_shell_wires_the_pipeline``, which pins the wiring. ⛔ So does the portal
-  wizard's preview generator, and worse (it passes ``--old-dir`` a path it
-  never mounts); that divergence is #1351, and this change widens it.
+  ``test_gitlab_root_shell_wires_the_pipeline``, which pins the wiring. 
 
   ⛔ This header deliberately does NOT restate what the GitLab leg's
   ``script:`` contains. It used to, and each time that body changed the prose
@@ -207,13 +198,6 @@ WHAT THIS GUARD DOES **NOT** BUY
   source for that leg's body is
   ``test_generate_stage_body_is_pinned_on_both_legs``, which asserts against the
   generated artifact; read it there.
-
-  The PORTAL preview has its own, worse instance of the same class, also not
-  fixed here: its "Compute blast radius" step mounts only ``conf.d`` yet passes
-  ``config-diff --old-dir /data/conf.d.base``. Nothing ever creates that path
-  and — unlike the CLI copy — there is no ``||`` fallback, so the step fails
-  outright on a real runner. Both validators accept it because a `run:` block is
-  opaque to them, which is precisely this boundary.
 * **`lint-custom-rules`'s `exists: ["rule-packs/custom/"]` may never match, and
   this file now pins it.** The vendored GitLab schema describes ``exists`` as
   matching an existing **file**; a trailing-slash directory path matches no
@@ -1133,30 +1117,21 @@ def _cli_gh_triggers(deploy: str) -> dict:
 # for both surviving methods, and the parameter stays so that a fourth deploy
 # method with a checkout-less apply stage has somewhere to say so instead of
 # being wedged into a bare constant.
-# ⛔ TRANSCRIBED ON PURPOSE, and it is only half the guard (issue 1417). This
-# catches "somebody moved the pin"; it can never catch "the pin should have
-# moved and did not", because it IS the thing that would have to be updated.
-# The other half is derived: section 11's
-# `test_the_delivered_action_pins_track_the_platforms_own` reads the majors out
-# of `.github/workflows/**`, so the platform's own bump is what reds this.
+# The refs come from _init_pins, the one place they are written (#5209), so this
+# pins the SET a workflow runs. That the pins are the right ones is section 11's
+# `test_the_delivered_action_pins_track_the_platforms_own`, which reads them
+# against `.github/workflows/**`.
 def _cli_gh_uses(deploy: str) -> list[str]:
     # ⛔ `azure/setup-helm`: without it the apply job runs whatever helm the
     # runner image carries, and `ubuntu-latest` moved to a Helm 4 image in
     # 2026-10/11 (actions/runner-images#14748) — across the major the GitLab
     # pin holds. Under either deploy (#4477: kustomize upgrades the chart too);
     # kustomize still uses the runner's kubectl/kustomize for the shards.
-    extra = ["azure/setup-helm@v5"]
-    return sorted(["actions/checkout@v6"] * 3
-                  + ["marocchino/sticky-pull-request-comment@v2"] + extra)
+    pins = [_init_pins.CHECKOUT_ACTION] * 3 + [
+        _init_pins.STICKY_COMMENT_ACTION, _init_pins.SETUP_HELM_ACTION]
+    # The YAML parse drops a SHA pin's ` # vX.Y.Z` comment.
+    return sorted(p.split(" #")[0] for p in pins)
 
-
-# ⛔ There are deliberately no `_PORTAL_GH_*` counterparts to the two helpers
-# above. There used to be — `["actions/checkout@v4"] * 3` and a `conf.d/**`-only
-# trigger block — and they are why #1351's divergence survived a file full of
-# assertions: each leg was graded against its OWN transcription, so both were
-# green while watching different trees and running different steps. The preview
-# is now held to `_cli_gh_triggers` / `_cli_gh_uses`, i.e. to what
-# `da-tools init` writes, and section 7 compares the two artifacts as whole files.
 
 _GH_JOB_EVENTS = {
     "validate": {"pull_request", "push", "workflow_dispatch"},
@@ -2972,18 +2947,7 @@ def _assert_github_deploy_contract(
 ) -> None:
     """Properties that must hold for EVERY generated GitHub workflow.
 
-    ⛔ Shared on purpose. Three separate checks were written against the CLI
-    artifact only, and the portal preview — a second, hand-written copy of the
-    same workflow that the wizard shows customers as a "copy me" sample — was
-    left ungraded by all three. Measured, each against a green baseline:
-    adding `permissions: {contents: write, id-token: write}` to the preview's
-    `apply` job → still green; restoring the dead #1361 `dry_run` input to the
-    preview → still green. Both defects this PR removed from the CLI could be
-    re-shipped from the other generator without a single test going red.
-
-    Putting the properties in one function called from both call sites is the
-    structural version of "fix the class, not the cited instance": a future
-    property added here cannot be added to one leg only.
+    One function, so that a property added here holds for every combination.
     """
     # (1) Job-level `permissions:` overrides the workflow-level grant entirely,
     # so pinning only the top block measures the half that loses.
@@ -3022,10 +2986,8 @@ def _assert_github_deploy_contract(
     # `uses:`, so a step doing `run: gh api --method POST .../comments` demands
     # nothing as far as this rule can tell.
     #
-    # ⛔ The compensating control is the `uses:` SET pinned below — and the
-    # earlier version of this comment named `_EXPECTED_GH_JOBS` and the portal's
-    # pin instead, which was false twice over: the former pins job NAMES, and the
-    # latter only covers the portal leg. Measured against that claim: adding a
+    # ⛔ The compensating control is the `uses:` SET pinned below, not
+    # `_EXPECTED_GH_JOBS`, which pins job NAMES. Measured: adding a
     # fifth step `uses: peter-evans/create-or-update-comment@v4` to the CLI
     # `generate` job left the suite green, and renaming all four
     # `actions/checkout@v4` to `evil-fork/checkout@v1` also left it green — the
@@ -3199,13 +3161,8 @@ def _assert_github_deploy_contract(
     )
 
     # (1c) Every `da-tools <sub> --flag` this workflow runs must be a real flag,
-    # and `lint` must keep `--ci`. ⛔ Both properties were added to the CLI leg
-    # only. Measured: re-adding `--ci` to the portal preview's validate step left
-    # the suite green while the identical edit on the CLI leg goes red; dropping
-    # `--ci` from the GitHub lint step left it green while the GitLab one goes
-    # red. This
-    # helper exists precisely so a new property cannot land on one leg — the two
-    # newest properties landed on one leg anyway, so they move in here.
+    # and `lint` must keep `--ci`: dropping it from the GitHub lint step once left
+    # this suite green while the same edit on the GitLab leg went red.
     declared = _da_tools_subcommands()
     lint_seen = False
     for job in workflow["jobs"].values():
@@ -3230,8 +3187,7 @@ def _assert_github_deploy_contract(
                             "Without it the deny-list prints ERRORs and exits 0, "
                             "so the job goes green on denied PromQL."
                         )
-    # The portal preview is a simplified sample with no lint step; the CLI
-    # artifact has one. Each leg DECLARES which it is, so "no lint found" can
+    # The caller DECLARES whether there is a lint step, so "no lint found" can
     # never quietly mean "the extractor broke".
     assert lint_seen == expects_lint, (
         f"{label}: lint invocation found={lint_seen}, expected={expects_lint}. "
@@ -3824,7 +3780,7 @@ def test_ci_selection_controls_which_artifacts_exist(generated, ci, deploy) -> N
 
 
 # ============================================================
-# ── 4. The portal wizard's preview (a SECOND generator) ──
+# ── 4. Evaluating the portal wizard's generators under node ──
 # ============================================================
 
 # Same regex the real bundler uses (tools/portal/build.mjs
@@ -3833,6 +3789,8 @@ def test_ci_selection_controls_which_artifacts_exist(generated, ci, deploy) -> N
 # load the module. Line count is preserved so any node stack trace still points
 # at the right source line.
 _FRONTMATTER_RE = re.compile(r"^---\r?\n[\s\S]*?\r?\n---\s*(?:\r?\n|$)")
+
+_WORKFLOW_IMPORT_RE = re.compile(r"^import CICD_WORKFLOW from '([^']+)';$", re.MULTILINE)
 
 
 def _portal_module(tmp_path: Path) -> str:
@@ -3844,6 +3802,13 @@ def _portal_module(tmp_path: Path) -> str:
     )
     assert "cicdGenerateGitHubActionsPreview" in stripped
     assert not stripped.lstrip().startswith("---"), "frontmatter strip failed"
+
+    # esbuild and vitest inline a JSON import; node wants an import attribute
+    # for one, so the module is written with the data in place of the import.
+    rel = _WORKFLOW_IMPORT_RE.search(stripped)
+    assert rel, "generators.js no longer imports the generated workflow (#5209)"
+    data = (_PORTAL_GENERATORS.parent / rel.group(1)).read_text(encoding="utf-8")
+    stripped = _WORKFLOW_IMPORT_RE.sub(lambda _m: f"const CICD_WORKFLOW = {data};", stripped)
 
     module = tmp_path / "generators.mjs"
     module.write_text(stripped, encoding="utf-8")
@@ -3868,154 +3833,11 @@ def _call_portal(tmp_path: Path, fn: str, config: dict) -> str:
     return proc.stdout
 
 
-def _load_portal_preview(tmp_path: Path, deploy: str) -> str:
-    return _call_portal(
-        tmp_path,
-        "cicdGenerateGitHubActionsPreview",
-        {"deploy": deploy, "tenants": [], "packs": []},
-    )
-
-
-@_needs_node
-@_needs_actionlint
-@pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-def test_portal_preview_workflow_passes_actionlint(tmp_path, deploy) -> None:
-    """The wizard shows this YAML to the user as a copy-me sample.
-
-    ⛔ Honest framing: this leg PINS THE STATUS QUO. All three deploy branches
-    already passed actionlint before this test existed — the portal preview
-    never had the #1347 defect, because its ``apply:`` is written inline at the
-    right indentation instead of being spliced in from a second template. What
-    it buys is that the *other* generator can no longer regress unnoticed, and
-    that the two generators' divergence (issue #1351) is measurable rather than
-    assumed.
-
-    The deploy values come from the CLI parser on purpose: the wizard is a UI
-    over the same `da-tools init` flags, so a new CLI deploy method that the
-    wizard has not learned about should surface here.
-    """
-    workflow = _load_portal_preview(tmp_path, deploy)
-    out = tmp_path / f"portal-preview-{deploy}.yaml"
-    out.write_text(workflow, encoding="utf-8")
-
-    proc = _run([_ACTIONLINT, "-shellcheck=", "-pyflakes=", str(out)])
-    assert proc.returncode == 0, (
-        f"actionlint rejected the portal CI/CD wizard preview for "
-        f"deploy={deploy}:\n{proc.stdout}\n{proc.stderr}"
-    )
-
-
-@_needs_node
-@pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-def test_portal_preview_top_level_shape(tmp_path, deploy) -> None:
-    """Binary-free counterpart of the test above (see the YAML-1.1 `on:` note)."""
-    workflow = yaml.safe_load(_load_portal_preview(tmp_path, deploy))
-    # `env:` is here since #1351 ruling (a): the preview declares DA_TOOLS_IMAGE
-    # / CONFIG_DIR / MONITORING_NS the way the artifact does. Section 7 holds
-    # the whole file equal; this is the binary-free floor of the same claim.
-    assert set(workflow) == {"name", True, "env", "jobs", "permissions"}, (
-        f"unexpected top-level keys in the portal preview for deploy={deploy}: "
-        f"{sorted(map(str, workflow))}"
-    )
-    assert set(workflow["jobs"]) == {"validate", "generate", "apply"}
-    # ⛔ The ACTION SET is pinned — with versions, and against the CLI's own
-    # derived list — by the contract call below, not by a second assertion here.
-    # The one that used to sit here read `["actions/checkout"] * 3`: it was the
-    # status quo of a preview that posted no PR comment, and its message told
-    # the reader to "add the scope AND update this pin together". #1351's
-    # follow-up did exactly that (the preview now runs the artifact's steps,
-    # including the sticky comment, and the `generate` job carries the
-    # `pull-requests: write` its comment step needs), which is why the pin is
-    # gone rather than edited: an expectation written per leg is the mechanism
-    # that kept the divergence green.
-    # ⛔ The SAME contract the CLI artifact is held to, via the shared helper —
-    # job-level overrides, dead inputs, and the deploy job's `environment:`.
-    # Grading only the CLI leg is what let both of this PR's own fixes be
-    # re-shipped from this generator with the suite green.
-    # ⛔ The CLI's OWN expectations, not a portal-shaped copy of them. The
-    # preview claims to be the file `da-tools init` writes, so the triggers, the
-    # action set and "does a custom-rule lint run" are read off that claim.
-    # Passing a second set here is what let the two legs drift while both stayed
-    # green (#1351).
-    _assert_github_deploy_contract(
-        workflow, f"portal preview (deploy={deploy})", {"contents": "read"},
-        _cli_gh_triggers(deploy),
-        _cli_gh_uses(deploy),
-        expects_lint=True,
-    )
-
-
-@_needs_node
-@pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-def test_portal_preview_job_event_gating(tmp_path, deploy) -> None:
-    """The preview carried the #1356 `needs:` defect too — this holds the fix.
-
-    Unlike the column-0 indentation bug (which the preview never had, because
-    its ``apply:`` is written inline), the ``needs: [validate, generate]`` +
-    ``workflow_dispatch`` combination was present in BOTH generators. So this
-    leg is not status-quo pinning: it is the second half of an actual fix, and
-    it keeps the two hand-written copies from re-diverging on this axis while
-    #1351 is open.
-    """
-    _assert_job_event_reachability(
-        yaml.safe_load(_load_portal_preview(tmp_path, deploy)),
-        f"portal CI/CD wizard preview (deploy={deploy})",
-        _GH_JOB_EVENTS,
-        _GH_JOB_NEEDS,
-    )
-
-
-@_needs_node
-def test_portal_preview_actually_varies_with_the_deploy_choice(tmp_path) -> None:
-    """⛔ Anti-vacuity floor for the `deploy` axis of the three tests above.
-
-    The CLI matrix got a floor
-    (``test_matrix_matches_the_independent_hand_written_floor``); this axis did
-    not, and it needs one for the same reason.
-    Every preview test is parametrized over ``DEPLOY_CHOICES``, so all three
-    report N cases and read like N-way coverage — but nothing checked the three
-    cases were DIFFERENT. If the preview generator stops reading
-    ``config.deploy`` (a rename, a typo, a refactor of the config shape), all
-    three branches fall through to the ``argocd`` else and the suite runs the
-    same YAML three times, still green.
-
-    Measured before this existed: renaming ``config.deploy`` to
-    ``config.deployMethod`` in generators.js left the suite green, unchanged.
-
-    Pairwise distinctness is the assertion because it needs no knowledge of what
-    each branch should contain — it only requires that the choice reached the
-    output at all, which is exactly the property the parametrize claims.
-    """
-    previews = {d: _load_portal_preview(tmp_path, d) for d in DEPLOY_CHOICES}
-    assert len(DEPLOY_CHOICES) >= 2, (
-        f"DEPLOY_CHOICES is {DEPLOY_CHOICES!r} — with fewer than two options "
-        "this floor cannot measure anything and the axis is not coverage."
-    )
-    collisions = [
-        (a, b)
-        for i, a in enumerate(DEPLOY_CHOICES)
-        for b in DEPLOY_CHOICES[i + 1:]
-        if previews[a] == previews[b]
-    ]
-    assert not collisions, (
-        f"the portal preview is byte-identical for deploy choice(s) "
-        f"{collisions} — the wizard stopped reading `config.deploy`, so every "
-        "preview test above is now running the same case N times while "
-        "reporting N-way coverage. Check "
-        # ⛔ The path stays in ONE literal. Split across the implicit-concatenation
-        # boundary it was invisible to `git grep <the whole path>` (#1394), so a
-        # rename sweep found the other, contiguous mention in this same file and
-        # left this one pointing at a file that no longer existed. #1373 verbatim.
-        "tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators.js"
-        " (cicdGenerateGitHubActionsPreview)."
-    )
-
-
 # ============================================================
 # ── 5. "Which files do you get?" — the third claim surface ──
 # ============================================================
 #
-# The workflow YAML is not the only thing these two generators promise. Both
+# The workflow YAML is not the only thing the CLI and the wizard promise. Both
 # also answer "what will `da-tools init` put in my repo?" — the CLI through its
 # --dry-run preview, the wizard through the ASCII tree on its summary step. Two
 # hand-written answers to a question a third piece of code (run_init) actually
@@ -7509,22 +7331,14 @@ def test_a_spaced_offset_stays_one_value_in_every_yaml_face(
 
 
 # ============================================================
-# ── 6. ONE image pin across BOTH customer-CI generators (#1351) ──
+# ── 6. ONE image pin across everything a customer's CI gets (#1351) ──
 # ============================================================
 #
-# #1351's divergence table has a "da-tools 映像" row: the CLI takes the image
-# from `--da-tools-image` (default `DA_TOOLS_IMAGE`) while the hand-kept wizard
-# had it typed into four template literals. That row is now closed on the
-# wizard side; this section is the gate that keeps it closed, because the two
-# legs are separate programs in separate languages and nothing else compares
-# them.
-#
-# ⛔ Both sides are READ BY EXECUTION, not by parsing source: `_init_pins.DA_TOOLS_IMAGE`
-# is the real module attribute and the portal value comes from evaluating the
-# real ESM module under node (`_call_portal`). A regex over either source would
-# be a third hand-kept copy of the thing under test — the defect, wearing the
-# costume of the guard. The one anchor check that IS textual exists only so a
-# renamed export dies with a sentence instead of a node stack trace.
+# The wizard's default is the generated file's `daToolsImage`, i.e.
+# `_init_pins.DA_TOOLS_IMAGE` (#5209), so nothing here compares the two
+# defaults. What stays open is a generator that types an image of its own, and
+# that is read BY EXECUTION: the portal values come from evaluating the real ESM
+# module under node (`_call_portal`).
 #
 # Two probe images rather than one, and BOTH floating (`:latest`):
 #   * non-default on both sides, so the CLI's flag handling (and the wizard's
@@ -7549,8 +7363,9 @@ _PORTAL_IMAGE_BEARING_GENERATORS = (
 )
 
 
-def _cli_default_image() -> str:
-    """The image a customer gets from `da-tools init` with no flag.
+def test_the_flag_defaults_to_the_constant() -> None:
+    """The image a customer gets from `da-tools init` with no flag is the
+    constant everything else reads, the generated cicd-workflow.json included.
 
     ⛔ Read off the PARSER, not off ``DA_TOOLS_IMAGE``. The constant is the
     intended single source, but what reaches the customer is whatever argparse
@@ -7571,49 +7386,13 @@ def _cli_default_image() -> str:
         f"'what is the default image' reads the constant, so the two must not "
         f"differ: the flag's default is what customers actually get."
     )
-    return defaults[0]
-
-
-@_needs_node
-def test_both_customer_ci_generators_default_to_the_same_image(tmp_path) -> None:
-    """The gate itself: one default, two programs.
-
-    A customer reaches `da-tools init` through the CLI or through the portal
-    wizard. Which one they used must not decide which image their pipeline
-    pulls.
-    """
-    src = _PORTAL_GENERATORS.read_text(encoding="utf-8")
-    assert "cicdDaToolsImage" in src and "CICD_DEFAULT_DA_TOOLS_IMAGE" in src, (
-        "the portal wizard no longer exports `cicdDaToolsImage` / "
-        "`CICD_DEFAULT_DA_TOOLS_IMAGE`, so this gate can no longer read the "
-        "value it exists to compare. Re-point it at wherever the wizard now "
-        "gets its default image; do NOT delete the check, which is the only "
-        "thing standing between a moved default and a gate that grades "
-        "nothing."
-    )
-    cli_default = _cli_default_image()
-    portal_default = _call_portal(tmp_path, "cicdDaToolsImage", {})
-    assert portal_default == cli_default, (
-        f"the two generators that write customer CI disagree on the default "
-        f"da-tools image:\n"
-        f"  CLI    (scripts/tools/ops/init_project.py, the effective "
-        f"--da-tools-image default): {cli_default}\n"
-        f"  portal (cicd-setup-wizard/utils/generators.js "
-        f"CICD_DEFAULT_DA_TOOLS_IMAGE): {portal_default}\n"
-        f"Whichever is right, both must say it — a customer does not know "
-        f"which of the two produced the pipeline they are running."
-    )
 
 
 @_needs_node
 @pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
 def test_no_portal_generator_keeps_its_own_copy_of_the_image(tmp_path, deploy) -> None:
-    """Stops the gate above from grading a decorative constant.
-
-    The constant can be correct while a generator still has the reference typed
-    into its template literal — which is the state #1351 recorded, and the
-    state a partial fix leaves behind.
-    """
+    """The default can be correct while a generator still has the reference
+    typed into its template literal — the state #1351 recorded."""
     base = {"ci": "github", "deploy": deploy,
             "tenants": ["db-a"], "packs": ["mariadb"]}
     for fn in _PORTAL_IMAGE_BEARING_GENERATORS:
@@ -7756,25 +7535,16 @@ def test_the_cli_spells_the_da_tools_image_exactly_once() -> None:
 
 
 # ============================================================
-# ── 7. The two generators held to EACH OTHER: the whole file (#1351) ──
+# ── 7. The wizard's preview IS the file init writes (#1351) ──
 # ============================================================
 #
 # owner ruling (a) on #1351 (2026-09-25): the wizard's GitHub preview is the
-# complete, paste-ready file `da-tools init --ci github` writes. So the gate is
-# no longer a set of axes — job set, top-level keys, trigger trees, step
-# NAMES, apply flags, apply runtime — each with its own declared exception
-# (`env:` and `name:` at the top level, step BODIES out of scope). It is the
-# file itself: the preview must EQUAL `run_init()`'s output, byte for byte,
-# comments included.
-#
-# ⛔ Why bytes and not parsed YAML. The last divergence this ticket measured
-# before the ruling was inside a `run:` body — the preview's blast-radius step
-# had no "conf.d does not exist in this commit" refusal, so a moved config
-# directory produced a report saying "no changes" on every run — and a
-# comparison that ignores bodies (as the old step-name gate did) cannot see
-# that. Parsed-YAML equality would see bodies but not the YAML comments the
-# customer reads as documentation of their own pipeline, and those drift the
-# same way: two hand-kept copies, each edited one at a time.
+# complete, paste-ready file `da-tools init --ci github` writes. Its text is
+# that file (cicd-workflow.json, rendered by the CLI's generator; #5209, which
+# replaced a hand-written second copy), and tests/dx/test_gen_cicd_workflow_json.py
+# holds the JSON current. This section covers the last step: what the portal
+# hands the customer after filling in the image must EQUAL `run_init()`'s
+# output, byte for byte, comments included.
 #
 # ⚠️ ONE line is the wizard's own and is removed before comparing: the
 # floating-tag note (`… can be repointed at different code …`). It is a
@@ -7787,11 +7557,6 @@ def test_the_cli_spells_the_da_tools_image_exactly_once() -> None:
 # The GitLab leg has no YAML preview in the wizard — only the root shell's
 # `include:` snippet, shown as a literal in the JSX — so its comparison is the
 # include test at the end of this section.
-#
-# ⚠️ What this does NOT buy: it does not make the generators one. The preview
-# is still a transcription (#1351 待辦 1 decided against one template); this
-# is the gate that makes any drift between the two a red test instead of a
-# quiet difference.
 
 _PIN_NOTE_MARKER = "can be repointed at different code without this file changing"
 
@@ -7831,34 +7596,18 @@ def _assert_same_file(cli_text: str, preview: str, label: str) -> None:
         f"the wizard's GitHub preview is not the file `da-tools init` writes "
         f"({label}):\n{diff[:6000]}\n"
         f"⛔ The preview is labelled `.github/workflows/dynamic-alerting.yaml` "
-        f"and is the file the customer pastes (#1351 ruling (a)). Update "
-        f"cicdGenerateGitHubActionsPreview from a fresh run_init() render — "
-        f"do not loosen this comparison."
+        f"and is the file the customer pastes (#1351 ruling (a)). Run `make "
+        f"cicd-workflow-json`; if that changes nothing, "
+        f"cicdGenerateGitHubActionsPreview alters more than the image."
     )
 
 
-@_needs_node
-@pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-def test_the_wizard_preview_is_the_file_init_writes(
-        generated, tmp_path, deploy) -> None:
-    """Default settings: the preview, minus its one note line, IS the artifact."""
-    cli_text = (generated[("github", deploy)] / _GH_WORKFLOW).read_text(
-        encoding="utf-8")
-    preview = _load_portal_preview(tmp_path, deploy)
-    _assert_same_file(
-        cli_text,
-        # #2900: the default is OUR repository at a release tag, which the
-        # wizard (like the CLI) treats as immutable, so the note must be absent
-        # — its presence would tell the customer their pin floats.
-        _without_pin_note(preview, expect_note=False),
-        f"deploy={deploy}, default image",
-    )
-
-
-# Two images the wizard's own tests treat as the boundary of its note: a foreign
-# version tag (mutable — a registry we cannot speak for) and a digest (the one
-# reference that cannot be repointed).
-_CUSTOM_IMAGES = [
+# The default, OUR repository at a release tag, which the wizard (like the CLI)
+# treats as immutable (#2900); and the boundary of its note: a foreign version
+# tag (mutable — a registry we cannot speak for) and a digest (the one reference
+# that cannot be repointed).
+_IMAGES = [
+    (None, False),
     ("registry.internal/da-tools:v1", True),
     ("registry.internal/da-tools@sha256:" + "0" * 64, False),
 ]
@@ -7866,15 +7615,13 @@ _CUSTOM_IMAGES = [
 
 @_needs_node
 @pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-@pytest.mark.parametrize(("image", "mutable"), _CUSTOM_IMAGES)
-def test_a_custom_image_reaches_both_files_the_same_way(
+@pytest.mark.parametrize(("image", "mutable"), _IMAGES)
+def test_the_wizard_preview_is_the_file_init_writes(
         tmp_path, deploy, image, mutable) -> None:
     """`--da-tools-image X` and the wizard's image field must write one file.
 
-    ⛔ Not redundant with the default case. At the default both legs could be
-    spelling the same literal independently; a custom value is what proves the
-    preview threads the wizard's field to the same ONE place (`env:
-    DA_TOOLS_IMAGE`) that the CLI threads its flag to.
+    `None` is the untouched field: the preview falls back to the generated
+    default, the CLI to the flag's.
     """
     target = tmp_path / "init"
     target.mkdir()
@@ -7885,19 +7632,19 @@ def test_a_custom_image_reaches_both_files_the_same_way(
             "rule_packs": ["mariadb"],
             "tenants": ["tenant-x"],
             "namespace": "monitoring",
-            "da_tools_image": image,
+            "da_tools_image": image or _init_pins.DA_TOOLS_IMAGE,
         },
         str(target),
     )
     cli_text = (target / _GH_WORKFLOW).read_text(encoding="utf-8")
-    assert f"DA_TOOLS_IMAGE: {image}\n" in cli_text, (
+    assert f"DA_TOOLS_IMAGE: {image or _init_pins.DA_TOOLS_IMAGE}\n" in cli_text, (
         "the CLI did not write the requested image into its env block, so the "
         "comparison below would not be about the image at all"
     )
     preview = _call_portal(
         tmp_path,
         "cicdGenerateGitHubActionsPreview",
-        {"deploy": deploy, "tenants": [], "packs": [], "daToolsImage": image},
+        {"deploy": deploy, "tenants": [], "packs": [], "daToolsImage": image or ""},
     )
     _assert_same_file(
         cli_text,
@@ -7977,8 +7724,8 @@ def test_the_wizard_include_snippet_names_the_pipeline_the_cli_writes(
 # rejects with `invalid choice`. The reverse (a method the CLI accepts but the
 # wizard never offers) is quieter still: nobody finds it.
 #
-# ⚠️ This is the option LIST, not the generated YAML. Section 7 compares what the
-# two generators PRODUCE for a given method; this asks whether they agree on
+# ⚠️ This is the option LIST, not the generated YAML. Section 7 compares the
+# files they produce for a given method; this asks whether they agree on
 # which methods exist at all — the axis above every assertion in section 7,
 # because a method missing from both lists produces no cells and pytest reports
 # an empty parametrize as a pass.
@@ -8202,12 +7949,10 @@ def test_no_portal_prose_offers_a_deploy_mode_the_cli_does_not(tmp_path) -> None
 # ── 11. Delivered ACTION PINS vs the platform's own (#1417) ──
 # ============================================================
 #
-# ⛔ The half a pin cannot buy. Every `uses:` in the delivered workflow is
-# transcribed twice — once in each generator — and `_cli_gh_uses` above pins the
-# set. That catches somebody MOVING a pin. It cannot catch the pin that should
-# have moved and did not, because the transcription is itself the thing that
-# would have to change: the expectation and the artifact go stale together, in
-# step, green the whole way.
+# ⛔ The half a pin cannot buy. The delivered refs are written once, in
+# `_init_pins` (#5209), and that cannot say "this pin should have moved and did
+# not". Renovate moves it together with the platform's own; this section is what
+# turns red when it does not.
 #
 # Measured at the time this section was written: the platform ran
 # `actions/checkout@v6` in 79 `uses:` lines and shipped `@v4` to customers from
@@ -8220,11 +7965,12 @@ def test_no_portal_prose_offers_a_deploy_mode_the_cli_does_not(tmp_path) -> None
 # So this section derives the comparison instead of adding a fourth
 # transcription: the majors come out of `.github/workflows/**`, the shipped
 # majors come out of the generated artifact, and the platform's own bump is what
-# turns this red.
+# turns this red. A third-party action is delivered as a commit SHA instead, and
+# that ref must be one the platform runs.
 #
 # ⚠️ Deliberately NOT asserted: that the tracked major runs on every runner a
 # customer might have (GHES, self-hosted, older `ubuntu-*` images). This
-# compares us with us. The policy note in `init_project.py` states that limit.
+# compares us with us. The policy note in `_init_pins.py` states that limit.
 
 _PLATFORM_WORKFLOW_DIR = _REPO_ROOT / ".github" / "workflows"
 
@@ -8327,8 +8073,16 @@ def _platform_action_majors() -> dict[str, frozenset[str]]:
     return {name: frozenset(v) for name, v in majors.items()}
 
 
+@functools.lru_cache(maxsize=1)
+def _platform_sha_pins() -> dict[str, str]:
+    """`owner/repo@<sha>` -> `vX.Y.Z` for every ref this repository's workflows run."""
+    return {ref: version for p in sorted(_PLATFORM_WORKFLOW_DIR.glob("*.y*ml"))
+            for ref, version in _sha_pin_versions(p.read_text(encoding="utf-8")).items()}
+
+
 def _assert_pins_track_the_platform(refs: list[str], label: str) -> None:
-    """Every delivered ref whose action the platform also runs tracks its major.
+    """Every delivered ref whose action the platform also runs tracks its major;
+    a SHA ref must be a ref the platform runs, whatever its action.
 
     ⚠️ The cost of "is among", stated rather than hidden: where the platform
     itself carries two majors of one action (it does — `actions/upload-artifact`
@@ -8338,8 +8092,8 @@ def _assert_pins_track_the_platform(refs: list[str], label: str) -> None:
     the two, not about being first.
 
     ⚠️ So WHEN this fires, measured rather than reasoned: moving ONE workflow to
-    `actions/checkout@v7` left all seven cells green (78 files still said v6, so
-    v6 stayed in the set); rewriting every `uses:` line reds all seven. The
+    `actions/checkout@v7` left every cell green (78 files still said v6, so
+    v6 stayed in the set); rewriting every `uses:` line reds them all. The
     signal is "the platform FINISHED a migration", not "somebody started one" —
     which is the right edge for a customer pin (a half-migrated platform has not
     decided anything yet) and is also the reason this gate cannot be read as
@@ -8349,6 +8103,11 @@ def _assert_pins_track_the_platform(refs: list[str], label: str) -> None:
     compared: list[str] = []
     stale: list[str] = []
     for ref in refs:
+        if _SHA_REF.search(ref.strip()):
+            compared.append(ref)
+            if ref.strip() not in _platform_sha_pins():
+                stale.append(f"{ref}  (this platform does not run that commit)")
+            continue
         parsed = _action_major(ref)
         if parsed is None:
             continue
@@ -8372,12 +8131,11 @@ def _assert_pins_track_the_platform(refs: list[str], label: str) -> None:
     assert not stale, (
         f"{label}: delivered action pin(s) left behind by this platform's own:\n"
         + "\n".join(f"  {s}" for s in stale)
-        + "\n⛔ Owner call on #1417: the delivered pins track the majors this "
-        "repository runs on itself. Bump the `uses:` line in BOTH generators "
-        "(scripts/tools/ops/init_project.py and the wizard's generators.js) and "
-        "the transcribed set in `_cli_gh_uses`. If a customer runner cannot "
-        "take the tracked major, that is a policy change — say so in the "
-        "ACTION PIN POLICY note in init_project.py rather than pinning here."
+        + "\n⛔ Owner call on #1417: the delivered pins track what this "
+        "repository runs on itself. Move the constant in "
+        "scripts/tools/ops/_init_pins.py and run `make cicd-workflow-json`. If a "
+        "customer runner cannot take the tracked major, that is a policy change "
+        "— say so in the ACTION PIN POLICY note there rather than pinning here."
     )
 
 
@@ -8386,26 +8144,13 @@ def test_the_delivered_action_pins_track_the_platforms_own(
     generated, ci, deploy,
 ) -> None:
     """`da-tools init`'s workflow does not ship a major we abandoned."""
-    workflow = load_workflow(generated[(ci, deploy)] / _GH_WORKFLOW)
-    _assert_pins_track_the_platform(
-        _uses_refs(workflow), f"da-tools init --ci {ci} --deploy {deploy}",
-    )
-
-
-@_needs_node
-@pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-def test_the_wizard_preview_pins_track_the_platforms_own(tmp_path, deploy) -> None:
-    """And so does the copy-me YAML the wizard puts on screen.
-
-    ⛔ Held separately from the CLI leg even though section 7 compares the two
-    artifacts byte for byte. That comparison is what makes them agree; this is
-    what makes agreeing on a STALE pin insufficient — two generators moved in
-    lockstep is still two majors behind.
-    """
-    workflow = yaml.safe_load(_load_portal_preview(tmp_path, deploy))
-    _assert_pins_track_the_platform(
-        _uses_refs(workflow), f"wizard preview (deploy={deploy})",
-    )
+    path = generated[(ci, deploy)] / _GH_WORKFLOW
+    refs = _uses_refs(load_workflow(path))
+    _assert_pins_track_the_platform(refs, f"da-tools init --ci {ci} --deploy {deploy}")
+    # The version comment is what a reader and Renovate take the SHA for.
+    delivered = _sha_pin_versions(path.read_text(encoding="utf-8"))
+    assert set(delivered) == {r for r in refs if _SHA_REF.search(r)}, (delivered, refs)
+    assert delivered == {r: _platform_sha_pins()[r] for r in delivered}
 
 
 # `uses:` lines inside fenced blocks in the docs — the third hand-written copy
@@ -8594,16 +8339,6 @@ def test_the_blast_radius_comment_is_refreshed_on_every_path(
     )
 
 
-@_needs_node
-@pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-def test_the_wizard_preview_comment_is_refreshed_on_every_path(
-    tmp_path, deploy,
-) -> None:
-    """And the copy-me YAML the wizard shows carries the same shape."""
-    workflow = yaml.safe_load(_load_portal_preview(tmp_path, deploy))
-    _assert_comment_survives_failure(workflow, f"wizard preview ({deploy})")
-
-
 # GitHub's default job timeout is 6 hours. The ceiling here is not a
 # performance target — it is "a wedged job must fail while somebody is still
 # looking at the pull request".
@@ -8743,13 +8478,6 @@ def test_step_timeouts_leave_room_under_the_job_timeout(
     )
 
 
-@_needs_node
-@pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-def test_the_wizard_preview_step_timeouts_leave_room(tmp_path, deploy) -> None:
-    workflow = yaml.safe_load(_load_portal_preview(tmp_path, deploy))
-    _assert_step_caps_fit_under_the_job_cap(workflow, f"wizard preview ({deploy})")
-
-
 @pytest.mark.parametrize("ci,deploy", GH_COMBOS)
 def test_every_generated_job_is_bounded_and_serialised(
     generated, ci, deploy,
@@ -8759,15 +8487,6 @@ def test_every_generated_job_is_bounded_and_serialised(
     _assert_jobs_are_bounded_and_serialised(
         workflow, f"CLI artifact (--ci {ci} --deploy {deploy})",
     )
-
-
-@_needs_node
-@pytest.mark.parametrize("deploy", DEPLOY_CHOICES)
-def test_every_wizard_preview_job_is_bounded_and_serialised(
-    tmp_path, deploy,
-) -> None:
-    workflow = yaml.safe_load(_load_portal_preview(tmp_path, deploy))
-    _assert_jobs_are_bounded_and_serialised(workflow, f"wizard preview ({deploy})")
 
 
 _FALLBACK_STEP = "Explain a blast radius that could not be computed"

@@ -86,10 +86,10 @@
     },
     {
       "customType": "regex",
-      "description": "#4653 — the portal CI/CD wizard's copy of HELM_VERSION, the helm its generated GitHub workflow installs with azure/setup-helm (a version, not an image, so no digest). Same depName as _init_pins.py's helm pair, so the byte-for-byte preview comparison in test_generated_ci_artifacts.py stays green.",
-      "managerFilePatterns": ["/^tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators\\.js$/"],
+      "description": "#4653 — HELM_VERSION as the workflow generated for the portal's CI/CD wizard carries it (cicd-workflow.json, #5209), where azure/setup-helm takes a version, not an image, so no digest. Same depName as _init_pins.py's helm pair, so both move in one PR and the generated file stays equal to what gen_cicd_workflow_json.py writes.",
+      "managerFilePatterns": ["/^tools/portal/src/interactive/tools/_common/data/cicd-workflow\\.json$/"],
       "matchStrings": [
-        "const CICD_HELM_VERSION = '(?<currentValue>[^'\\s]+)';"
+        "azure/setup-helm@[^\\n]+\\n[^\\n]+with:\",\\n[^\\n]+ version: v(?<currentValue>[0-9.]+)\""
       ],
       "depNameTemplate": "delivered/alpine/helm",
       "packageNameTemplate": "alpine/helm",
@@ -135,6 +135,34 @@
       ],
       "datasourceTemplate": "go",
       "versioningTemplate": "regex:^v0\\.(?<major>[1-9])(?<minor>\\d{2})\\.(?<patch>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "#5209 — the actions a CUSTOMER runs, at a major tag (GitHub's and Azure's own): the constants in _init_pins.py, the workflow generated from them for the portal's CI/CD wizard, and the `uses:` lines a reader copies out of the docs. Versioning docker, so that v6 is offered v7 and not v7.0.1. The packageRules below put them in the PR that moves this repository's own workflows, which is what test_the_delivered_action_pins_track_the_platforms_own compares them with.",
+      "managerFilePatterns": [
+        "/^scripts/tools/ops/_init_pins\\.py$/",
+        "/^tools/portal/src/interactive/tools/_common/data/cicd-workflow\\.json$/",
+        "/^docs/.+\\.md$/",
+        "/^changelog\\.d/.+\\.md$/"
+      ],
+      "matchStrings": [
+        "(?:uses:[ \\t]*|_ACTION = ')(?<depName>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@(?<currentValue>v[0-9]+)['\"`\\s]"
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "#5209 — the third-party action a customer runs, at a commit SHA with its version as the comment, in _init_pins.py and in the workflow generated from it. Same PR as above.",
+      "managerFilePatterns": [
+        "/^scripts/tools/ops/_init_pins\\.py$/",
+        "/^tools/portal/src/interactive/tools/_common/data/cicd-workflow\\.json$/"
+      ],
+      "matchStrings": [
+        "(?<depName>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "github-actions"
     },
     {
       "customType": "regex",
@@ -291,6 +319,20 @@
       "description": "#1354 — ONE weekly PR per built-in manager. Grouping is what keeps tests/shared/test_toolchain_pin_parity.py::test_each_action_is_used_at_a_single_version green: every `uses:` of an action moves in the same branch, never half the workflows.",
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
+    },
+    {
+      "description": "#5209 — the actions da-tools init delivers and the docs show (customManagers above) ride the github-actions manager's PR: same groupName, so one PR moves this repository's workflows, _init_pins.py, the generated cicd-workflow.json and the docs. pinDigests off keeps a major tag a tag; an action already at a SHA keeps moving SHA and version together.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["github-tags"],
+      "groupName": "GitHub Actions",
+      "pinDigests": false
+    },
+    {
+      "description": "#5209 — and a major waits for the same Dependency Dashboard tick as theirs.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["github-tags"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
     },
     {
       "description": "#1354 — ONE weekly PR for the Dockerfile base images (first-party component images). tests/** is out of reach via ignorePaths, so the bench fixtures and the federation-e2e compose stay on their own bindings.",

@@ -463,6 +463,7 @@ JSON_CALLS: dict[str, int] = {
     "dx/_recipe_preview.py": 1,
     "dx/gen_agent_adapters.py": 1,
     "dx/gen_am_duration_json.py": 1,
+    "dx/gen_cicd_workflow_json.py": 1,
     "dx/gen_recipe_contract.py": 5,
     "dx/gen_tenant_id_json.py": 1,
     "dx/generate_adr_index.py": 1,  # #5021 moved it in from scripts/dx/: a YAML double-quoted scalar for mkdocs nav, not a document

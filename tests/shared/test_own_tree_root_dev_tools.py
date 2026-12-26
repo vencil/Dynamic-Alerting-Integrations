@@ -34,6 +34,7 @@ TOOLS = REPO_ROOT / "scripts" / "tools"
 # (module, sub-directory) for every tool whose root is a `_repo_root()`.
 ROOT_FNS = [
     ("gen_am_duration_json", "dx"),
+    ("gen_cicd_workflow_json", "dx"),
     ("gen_recipe_contract", "dx"),
     ("gen_tenant_id_json", "dx"),
     ("generate_rulepack_configmaps", "dx"),

@@ -92,6 +92,7 @@ lang: zh
 | `gen_adr_checks.py` | an ADR's list of checks, generated from the code. |
 | `gen_agent_adapters.py` | Generate the per-vendor agent adapters from the neutral .agents/ SSOT (TRK-361). |
 | `gen_am_duration_json.py` | Generate am-duration.json from the tenant-config schema (#2711). |
+| `gen_cicd_workflow_json.py` | Generate cicd-workflow.json, the portal wizard's workflow, from `da-tools init` (#5209). |
 | `gen_recipe_contract.py` | Generate the recipe copies from the one contract. |
 | `gen_tenant_id_json.py` | Generate tenant-id.json from the tenant-config schema (ADR-202 §2). |
 | `gen_test_infra_table.py` | Generate the test-helper table of docs/internal/test-map.md from the helpers' docstrings. |

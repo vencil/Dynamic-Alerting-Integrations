@@ -19,7 +19,7 @@ LINT = "datools-version-literals"
 #: The entries in lint-exemptions.toml only shrink. Pinned exactly: deleting
 #: one must lower this too (else the freed slot is a silent licence for a new
 #: entry); raising it is the edit a reviewer has to agree to.
-EXEMPTION_CEILING = 11
+EXEMPTION_CEILING = 12
 
 
 def _live():
