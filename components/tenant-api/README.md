@@ -539,7 +539,7 @@ kubectl -n tenant-api exec -i deploy/tenant-api -c tenant-api -- \
   - 低於 base：帳本倒退到更早的狀態，拒絕配發（HTTP 500，Backfill 即使沒有要配發的租戶也拒絕）、開機時拒絕啟動，指示跑 `state restore`。已有 id 的租戶照常取得原 id。
 
   ⚠️ 升級後第一次啟動以當下帳本為基準。能改 token store ConfigMap 的人也能改小高水位，這部分交給叢集 RBAC。
-- 啟用 federation 時，tenant-api 開機會比對有效 logs token 與帳本：token 的 `account_id` ≥ `next_account_id`、或與帳本對該租戶的配發不一致，就拒絕啟動並列出不一致的 token。帳本被舊備份蓋回時就是這個形狀；用 `state restore` 以同一份備份重做還原即可把這些 id 併回。此時 pod 起不來（CrashLoopBackOff），`kubectl exec` 進不去；改用 `kubectl debug` 複製一個只跑 `sleep` 的 pod（沿用同一個 ServiceAccount、`TA_*` 環境變數與掛載），等它 Ready 後再 `kubectl exec` 進去跑子命令。⛔ 不要用 `kubectl debug -i … < 備份檔` 直接跑子命令：它收不到輸入結尾，什麼都不寫，而 `kubectl` 可能仍以 0 結束（[#5237](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5237)）。
+- 啟用 federation 時，tenant-api 開機會比對有效 logs token 與帳本：token 的 `account_id` ≥ `next_account_id`、或與帳本對該租戶的配發不一致，就拒絕啟動並列出不一致的 token。帳本被舊備份蓋回時就是這個形狀；用 `state restore` 以同一份備份重做還原即可把這些 id 併回。此時 pod 起不來（CrashLoopBackOff），`kubectl exec` 進不去；改用 `kubectl debug` 複製一個只跑 `sleep` 的 pod（沿用同一個 ServiceAccount、`TA_*` 環境變數與掛載），等它 Ready 後再 `kubectl exec` 進去跑子命令。⛔ 不要把備份檔直接導進 `kubectl debug` 的標準輸入來跑子命令：它收不到輸入結尾，什麼都不寫，而 `kubectl` 可能仍以 0 結束（[#5237](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5237)）。
 
   ```bash
   POD=$(kubectl -n tenant-api get pod -l app.kubernetes.io/name=tenant-api -o name | head -1)
