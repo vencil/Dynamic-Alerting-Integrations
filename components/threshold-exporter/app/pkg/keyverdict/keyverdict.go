@@ -502,8 +502,10 @@ func Judge(in Input) Tree {
 			// other spelling: that line has the row, as it does when it is in
 			// this spelling. The effective config names no line of this one
 			// (none, a null, or a layer the tenant's line displaced).
-			if _, written := otherSpellingSource(ef.Sources, key); written && !hasSrc && sk.RootDisable {
-				continue
+			if !hasSrc && sk.RootDisable {
+				if _, written := otherSpellingSource(ef.Sources, key); written {
+					continue
+				}
 			}
 			var value any
 			if hasEf {
