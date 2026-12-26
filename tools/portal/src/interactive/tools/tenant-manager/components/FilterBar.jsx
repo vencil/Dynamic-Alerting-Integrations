@@ -59,7 +59,7 @@ function FilterBar({ filters, options, onChange, onClear, children }) {
       <input
         id="search-tenants"
         type="text"
-        placeholder={t('搜尋租戶名稱、所有者或路由通道...', 'Search tenant name, owner, or routing channel...')}
+        placeholder={t('搜尋租戶名稱或所有者...', 'Search tenant name or owner...')}
         value={filters.q}
         onChange={(e) => onChange('q', e.target.value)}
         style={styles.searchInput}

@@ -379,6 +379,19 @@ def _print_summary(created: list[str], output_dir: str, config: dict,
               f"Prometheus' rule_files; until it is loaded, no custom alert fires")
     step += 1
 
+    # The pipeline checks _routing* and never loads it: generate-routes writes
+    # the whole Alertmanager config, so shipping it is the operator's choice.
+    if is_zh:
+        print(f"  {step}. 管線只檢查路由（_routing），不會載入 Alertmanager：用 "
+              f"`da-tools generate-routes --output-configmap --base-config "
+              f"<你的 alertmanager.yml>` 產生並自行套用；沒套用時路由的變更不會生效")
+    else:
+        print(f"  {step}. The pipeline only checks routing (_routing), it does not load it "
+              f"into Alertmanager: write the config with `da-tools generate-routes "
+              f"--output-configmap --base-config <your alertmanager.yml>` and apply it "
+              f"yourself; until then, no routing change takes effect")
+    step += 1
+
     # ⛔ Point at the file that carries the defaults. When the run skipped
     # `_defaults.yaml` (#1942) that is the customer's own carrier; naming the
     # init spelling would send them to a file that does not exist — or,

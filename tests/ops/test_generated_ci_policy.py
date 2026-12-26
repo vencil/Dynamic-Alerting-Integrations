@@ -54,7 +54,7 @@ _VARS_EXPR = "${{ vars.DA_TOOLS_POLICY }}"
 # (job, step name) of the two GitHub steps that must carry the policy.
 _GH_POLICY_STEPS = [
     ("validate", "Validate config (schema + routing + policy)"),
-    ("generate", "Generate Alertmanager routes"),
+    ("generate", "Check Alertmanager routes"),
 ]
 _GL_POLICY_JOBS = ["validate-config", "blast-radius"]
 _POLICY_YAML = "allowed_domains:\n  - hooks.example.com\n"

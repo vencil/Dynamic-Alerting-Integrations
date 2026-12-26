@@ -56,6 +56,7 @@ updated_at: 2026-12-25
 |---|---|---|
 | 寫入的結果 | tenant-api 工作目錄裡的一個 commit，不 push | 推到遠端的一條分支，加一個待審的 PR |
 | 何時生效 | threshold-exporter 讀的是同一個目錄時，下次重新載入就生效 | PR 合併，且 GitOps 流程把設定送到 threshold-exporter 之後（[部署方式](../integration/gitops-deployment.md)） |
+| 路由（`_routing`）何時生效 | 兩種模式相同：重新產生 Alertmanager 設定並載入之後（[做法](../integration/byo-alertmanager-integration.md#step-5-merge-into-alertmanager-configmap)） | 同左 |
 | 審核 | 無 | 由 GitHub／GitLab 的審核與 CI 把關 |
 | 同時改同一個租戶 | 整檔取代既有的租戶檔必須帶 `X-DA-Base-Hash`（讀取時拿到的檔案雜湊）；沒帶，或檔案已被改過，回 409 | 同左，與遠端最新的 base 比對；另外，同一個租戶已有待審 PR 就回 409 |
 | 需要 | 一個 Git 工作目錄 | 遠端 repo 與 token |

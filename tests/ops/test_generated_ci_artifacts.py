@@ -4435,7 +4435,7 @@ _EXPECTED_GH_GENERATE: list[str] = [
     'echo',
     'echo "| step | outcome |"',
     'echo "| --- | --- |"',
-    'echo "| Generate Alertmanager routes | \\`${ROUTES_OUTCOME:-did not run}\\` |"',
+    'echo "| Check Alertmanager routes | \\`${ROUTES_OUTCOME:-did not run}\\` |"',
     'echo "| Resolve base config snapshot | \\`${SNAPSHOT_OUTCOME:-did not run}\\` |"',
     'echo "| Config diff (blast radius) | \\`${DIFF_OUTCOME:-did not run}\\` |"',
     'echo',
@@ -6324,7 +6324,7 @@ class TestGitHubLegDefectsFoundInRoundSeven:
         """
         steps = self._gh(deploy)['jobs']['generate']['steps']
         raw = next(s['run'] for s in steps
-                   if s.get('name') == 'Generate Alertmanager routes')
+                   if s.get('name') == 'Check Alertmanager routes')
         # Command lines only: the step's comment EXPLAINS what was removed,
         # and naming the removed tokens there must not read as their return.
         body = '\n'.join(ln for ln in raw.splitlines()
@@ -8559,7 +8559,7 @@ def test_the_fallback_report_is_executed_not_just_pinned(
         )
         # The reader must be able to tell WHICH step failed, not just that
         # something did.
-        for name, outcome in (("Generate Alertmanager routes", routes),
+        for name, outcome in (("Check Alertmanager routes", routes),
                               ("Resolve base config snapshot", snapshot),
                               ("Config diff (blast radius)", diff)):
             assert name in body

@@ -211,7 +211,7 @@ graph LR
         V3["Domain<br/>Policy"]
     end
     subgraph "Stage 2: Generate"
-        G1["Alertmanager<br/>Routes"]
+        G1["Check<br/>Alertmanager Routes"]
         G2["Blast Radius<br/>Diff"]
         G3["PR Comment"]
     end
@@ -318,6 +318,8 @@ For the full exit-code contract, see
 ### 2.4 Stage 3: Apply
 
 Manually triggered (`workflow_dispatch`), requires `production` environment approval. See §3 for deployment-specific steps.
+
+**This stage does not deploy routing.** The pipeline only checks that `_routing*` is valid; `generate-routes` writes the whole Alertmanager config, and whether to overwrite the live one is your decision. A routing change takes effect only after you [write the ConfigMap, apply it and reload Alertmanager](../integration/byo-alertmanager-integration.en.md#step-5-merge-into-alertmanager-configmap).
 
 <!-- The CI that da-tools init generates links to this anchor in its notice (_POLICY_DOCS_URL in _init_ci_common.py); rename both together. -->
 <a id="deployment-policy"></a>
@@ -551,7 +553,7 @@ repos:
         pass_filenames: false
 
       - id: da-generate-routes
-        name: Generate Alertmanager routes (validate)
+        name: Check Alertmanager routes
         entry: >-
           ghcr.io/vencil/da-tools:v2.9.0
           generate-routes --config-dir "/src/conf.d" --validate --strict

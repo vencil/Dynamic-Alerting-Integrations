@@ -4,7 +4,8 @@ purpose: |
   One tenant in the grid: checkbox, environment / tier badges, the
   pending-PR badge (ADR-301), the metadata rows and links into other
   tools. A field the source does not provide shows "—", never a made-up
-  value: tenant-api's search gives no routing or metric count.
+  value. Routing and metric count have a row only in the offline data:
+  tenant-api's search gives neither.
 
   #2068: a degraded row (`data.config_error` set) shows a "config file
   unusable" box with the reason instead of badges and rows: those fields
@@ -131,18 +132,24 @@ function TenantMetadataRows({ data, modeColors }) {
         <span style={styles.rowValue}>{shown(data.owner)}</span>
       </div>
 
-      <div style={styles.row}>
-        <span style={styles.rowLabel}>{t('路由', 'Routing')}</span>
-        {/* eslint-disable-next-line da/no-hardcoded-px -- routing value truncation width */}
-        <span style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs-sm)', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={data.routing_channel || undefined}>
-          {shown(data.routing_channel)}
-        </span>
-      </div>
+      {/* Only the offline data has these two: the tenant search gives neither
+          (undefined there), and a row that can only say "—" is not drawn. */}
+      {data.routing_channel !== undefined && (
+        <div style={styles.row}>
+          <span style={styles.rowLabel}>{t('路由', 'Routing')}</span>
+          {/* eslint-disable-next-line da/no-hardcoded-px -- routing value truncation width */}
+          <span style={{ ...styles.rowValue, fontSize: 'var(--da-font-size-xs-sm)', maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' }} title={data.routing_channel || undefined}>
+            {shown(data.routing_channel)}
+          </span>
+        </div>
+      )}
 
-      <div style={styles.row}>
-        <span style={styles.rowLabel}>{t('指標數', 'Metrics')}</span>
-        <span style={styles.rowValue}>{shown(data.metric_count)}</span>
-      </div>
+      {data.metric_count !== undefined && (
+        <div style={styles.row}>
+          <span style={styles.rowLabel}>{t('指標數', 'Metrics')}</span>
+          <span style={styles.rowValue}>{shown(data.metric_count)}</span>
+        </div>
+      )}
     </>
   );
 }

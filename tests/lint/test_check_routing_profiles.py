@@ -228,8 +228,8 @@ class TestValidate:
         })
         data = _collect_data(config_dir)
         messages = validate(data)
-        warns = [m for m in messages if 'WARN' in m]
-        assert any("nonexistent" in m for m in warns)
+        errors = [m for m in messages if m.startswith('ERROR')]
+        assert any("nonexistent" in m for m in errors)
 
     def test_unknown_profile_ref_strict(self, config_dir):
         _write(config_dir, '_routing_profiles.yaml', {
@@ -454,8 +454,11 @@ class TestUnreadableFileDoesNotCascade:
         _write(config_dir, '_routing_profiles.yaml', {'routing_profiles': {'standard': {}}})
         self._bad(config_dir, 'alpha.yaml', b"tenants:\n  alpha: {}\n")
         _write(config_dir, 'beta.yaml', {'tenants': {'beta': {'_routing_profile': 'nope'}}})
-        msgs = validate(_collect_data(config_dir), strict=True)
-        assert any("tenant 'beta'" in m and "unknown profile 'nope'" in m for m in msgs), msgs
+        # An error with or without --strict, as in the generator's --validate.
+        for strict in (False, True):
+            msgs = validate(_collect_data(config_dir), strict=strict)
+            assert any(m.startswith("ERROR") and "tenant 'beta'" in m
+                       and "unknown profile 'nope'" in m for m in msgs), msgs
 
     def test_cli_unreadable_profiles_file_is_one_error_rc_1(self, config_dir):
         """End to end under --strict: the cannot-read line, the skip line,
@@ -523,12 +526,10 @@ class TestCLI:
     def test_warn_only_no_strict(self, config_dir):
         """Warnings without --strict → exit 0."""
         import subprocess
-        _write(config_dir, '_routing_profiles.yaml', {
-            'routing_profiles': {'p1': {'receiver': {'type': 'slack'}}}
+        _write(config_dir, '_domain_policy.yaml', {
+            'domain_policies': {'d1': {'tenants': ['unknown-ref'], 'constraints': {}}}
         })
-        _write(config_dir, 'db-a.yaml', {
-            'tenants': {'db-a': {'_routing_profile': 'unknown-ref'}}
-        })
+        _write(config_dir, 'db-a.yaml', {'tenants': {'db-a': {}}})
         script = os.path.join(
             _REPO, 'scripts', 'tools', 'lint', 'check_routing_profiles.py')
         result = subprocess.run(  # subprocess-timeout: ignore
