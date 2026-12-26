@@ -327,14 +327,14 @@ for keyword, kind in JOB_KIND_MAP.items():
 
 tenant-api 的 PR/MR write-back（`internal/github` / `internal/gitlab`）除了 httptest mock 單元測試（確定性協定，#615），另有 **real-forge E2E** 捕捉 mock 測不到的環境擬真：真分頁、真 403、CE 專屬行為。測試在 `components/tenant-api/test/forgee2e/`，以 `//go:build forge_e2e` 隔離 —— 正常 `go test ./...` **不會編到也不會跑**；env 未設時每個場景 **SKIP**（CI 永不打真 forge）。
 
-- **Track 2（GitLab CE，已實測）**：`bash scripts/ops/forge_e2e_run.sh`（本機 + nightly `forge-e2e-gitlab.yaml`）。已對 `gitlab/gitlab-ce:18.11.3-ce.0` 跑過 403 / full-loop / pagination(>100) 全綠。目前的 pin 以腳本內 `GITLAB_CE_IMAGE` 的預設值為準，由 Renovate 維護（[#2442](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2442)）。
+- **Track 2（GitLab CE，已實測）**：`bash scripts/ops/forge_e2e_run.sh`（本機 + nightly `forge-e2e-gitlab.yaml`）。每晚跑 403 / full-loop / pagination(>100)。釘的版本以腳本內 `GITLAB_CE_IMAGE` 的預設值為準，由 Renovate 維護（[#2442](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2442)）。
 - **Track 1（GitHub，已 provision + 已實測）**：same-repo `pull_request` + `push:main` + dispatch 觸發（**嚴禁 `pull_request_target`** — 經典 pwn-request 會洩 PAT），fork PR 無 secrets → skip。sandbox `vencil/tenant-api-e2e-sandbox` + `E2E_GITHUB_TOKEN`(寫) / `E2E_GITHUB_RO_TOKEN`(讀) 已備；403 + full-loop + branch-primary janitor 已對真 `api.github.com` 跑綠（#634）。
 - **GitHub >100-PR 真分頁 fixture（#636）**：GitHub secondary rate limit（~80 content/min）+ production `gh.Client` 不重試，故**不** per-run seed；改在 sandbox 一次性建 ~105 個長存 open PR（前綴 `tenant-api/fixture/`，**janitor 跳過不掃**），`TestForgeE2E_GitHub_Pagination` **只讀**斷言 >100 且每個 PR number 只出現一次。seed：手動跑 `forge-e2e-github.yaml` 的 `workflow_dispatch` 並勾 `seed_pagination_fixture`（內部設 `E2E_GITHUB_SEED_FIXTURE=1`、冪等 top-up、走會重試 secondary-limit 的 `ghSeeder`）；未 seed 前分頁測試 **skip-until-seeded**（非阻塞）。⚠️ janitor 是 shared-sandbox 廣掃（concurrency 序列化），別在 CI 可能跑時本機跑。
 - **PR CI**：因 build-tag 隔離，加了 `go test -tags forge_e2e ./test/forgee2e/...` compile-check step（無 env → 全 skip）防止 tag-gated code 腐爛。
 
 ### 起 GitLab CE 的雷（都已 codify 進 `forge_e2e_run.sh`）
 
-1. **`GITLAB_ROOT_PASSWORD` 被拒**：GitLab 18 拒絕含「常見字」的密碼（`…Pass…` 被擋，容器 Exited 1）。**別設它** → 用自動產生的；token 改用 `gitlab-rails runner` 鑄造。
+1. **`GITLAB_ROOT_PASSWORD` 被拒**：GitLab 18 起拒絕含「常見字」的密碼（`…Pass…` 被擋，容器 Exited 1）。**別設它** → 用自動產生的；token 改用 `gitlab-rails runner` 鑄造。
 2. **host `/-/health` 回 404**：GitLab 的 monitoring 端點 IP-whitelist 到 127.0.0.1，從 host（NAT 來源 IP）打一律 404，即使已就緒。就緒判斷用 **`docker inspect --format '{{.State.Health.Status}}'`**（容器內建 healthcheck）；一般 `/api/v4/*` 從 host 可達（無白名單）。
 3. **Phantom readiness**：`/-/health` 200（或 healthy）後 Gitaly / Sidekiq 仍可能暖機 → 立刻打 API 會 502/503/timeout。seeding API 呼叫包 retry（rails runner 鑄 token + 5xx 退避重試）。
 4. **Gitaly seeding race**：先建 branch（空 ref）再用 Files API commit，bulk seeding 到 ~第 36 筆會 400「You can only create or edit files when you are on a branch」（新 branch 尚未傳播到 Gitaly）。**解**：用 Files API 的 `start_branch` 參數**原子地**建 branch + commit 一次完成（`commitFileNewBranch`），無跨呼叫 race。forge client 不提供建立／刪除 branch 的方法；seeding 與清理一律走 seeder 的原始 API 呼叫。

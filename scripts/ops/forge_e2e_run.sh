@@ -16,7 +16,7 @@ set -euo pipefail
 # PINNED — never :latest (#616 DoD). tag+digest so Renovate can own the bump
 # (renovate.json customManager "forge e2e GitLab CE", #2442): it keys on the
 # `${GITLAB_CE_IMAGE:-<repo>:<tag>@sha256:…}` shape below — keep it on one line.
-GITLAB_CE_IMAGE="${GITLAB_CE_IMAGE:-gitlab/gitlab-ce:18.11.15-ce.0@sha256:a8805760ebaded416a5f52663452fc79b6d310187d6028825d746a0818cfa477}"
+GITLAB_CE_IMAGE="${GITLAB_CE_IMAGE:-gitlab/gitlab-ce:19.7.0-ce.0@sha256:ee679d1bf127f7494bf39b8028193b4fab2dc71705856c19fc6f78ef94fc3716}"
 GITLAB_PORT="${GITLAB_PORT:-8929}"
 CONTAINER="${CONTAINER:-vibe-gitlab-ce-e2e}"
 GO_TEST_TIMEOUT="${GO_TEST_TIMEOUT:-30m}"
