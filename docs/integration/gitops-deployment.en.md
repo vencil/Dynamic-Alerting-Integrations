@@ -54,7 +54,17 @@ The repo that holds conf.d needs its own CI; the platform does not check it for 
 da-tools init --ci github    # or gitlab
 ```
 
-If the repo already has a conf.d, `init` refuses to run so that it does not overwrite your files. Generate in an empty Git directory first, then copy over everything except `conf.d/`. If conf.d is not at the repo root, add `-o <the directory that contains conf.d>` and follow the steps it prints at the end to move the workflow to `.github/workflows/` at the root.
+If conf.d is not at the repo root, add `-o <the directory that contains conf.d>` and follow the steps it prints at the end to move the workflow to `.github/workflows/` at the root.
+
+If conf.d already holds a file with the same name (such as `_defaults.yaml`), `init` refuses to run so that it does not overwrite your settings. Do this instead:
+
+1. Run `init` with the same arguments in an empty Git directory.
+2. Copy over everything except `conf.d/`.
+3. If the copied files include `da-render.yaml`, regenerate the deployment files from your own conf.d and commit them together; otherwise CI fails because the two differ. If you used `-o`, run the command that `init` printed:
+
+```bash
+da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
+```
 
 The generated workflow checks the config on each PR and posts the blast radius. See the [GitOps CI/CD integration guide](../scenarios/gitops-ci-integration.en.md) for the stages and their parameters.
 

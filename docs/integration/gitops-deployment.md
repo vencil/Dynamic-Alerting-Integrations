@@ -54,7 +54,17 @@ conf.d 所在的 repo 要自己接上 CI，平台不會自動幫你檢查。用 
 da-tools init --ci github    # 或 gitlab
 ```
 
-repo 裡已經有 conf.d 時，`init` 為了不蓋掉你的檔案會拒絕執行。先在一個空的 Git 目錄產生，再把 `conf.d/` 以外的檔案複製過來。conf.d 不在 repo 根目錄時，加 `-o <conf.d 的上層目錄>`，並照它最後印出的步驟，把 workflow 搬到根目錄的 `.github/workflows/`。
+conf.d 不在 repo 根目錄時，加 `-o <conf.d 的上層目錄>`，並照它最後印出的步驟，把 workflow 搬到根目錄的 `.github/workflows/`。
+
+conf.d 裡已經有同名的檔案（例如 `_defaults.yaml`）時，`init` 會拒絕執行，以免蓋掉你的設定。改用這個做法：
+
+1. 在一個空的 Git 目錄用同樣的參數執行 `init`。
+2. 把 `conf.d/` 以外的檔案複製過來。
+3. 複製來的檔案裡有 `da-render.yaml` 的話，用你自己的 conf.d 重新產生部署檔，再一起 commit；否則 CI 會因為兩者不一致而失敗。用了 `-o` 時，指令以 `init` 印出的為準：
+
+```bash
+da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
+```
 
 產生的 workflow 在 PR 上跑設定檢查，並貼出影響範圍。各階段的內容與參數見 [GitOps CI/CD 整合指南](../scenarios/gitops-ci-integration.md)。
 

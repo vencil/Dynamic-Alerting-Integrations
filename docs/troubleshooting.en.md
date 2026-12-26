@@ -33,10 +33,11 @@ Compare the config fingerprints to see which version the exporter serves:
 for p in $(kubectl -n monitoring get pods -l app=threshold-exporter -o name); do
   kubectl get --raw "/api/v1/namespaces/monitoring/pods/${p#pod/}:8080/proxy/metrics" | grep '^da_config_info'
 done
-da-tools guard effective --config-dir conf.d/ | jq '{config_hash, parse_failed, unreadable}'
+da-tools guard effective --config-dir conf.d/ > effective.json; echo "exit code: $?"
+jq '{config_hash, parse_failed, unreadable}' effective.json
 ```
 
-**`parse_failed` or `unreadable` is not empty**: the exporter cannot read the files listed and skips them, so they are not in effect even when the fingerprints match. Fix them with `da-tools validate-config` first.
+**The exit code is not 0**: do not compare fingerprints yet. The exporter cannot read the files listed in `parse_failed` and `unreadable` and skips them, so they are not in effect even when the fingerprints match. Fix them with `da-tools validate-config` first.
 
 **Every Pod matches your local value**: the new config is live. The problem is in the rules or the routing; go to [An alert does not fire](#an-alert-does-not-fire).
 

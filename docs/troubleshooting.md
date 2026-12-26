@@ -33,10 +33,11 @@ lang: zh
 for p in $(kubectl -n monitoring get pods -l app=threshold-exporter -o name); do
   kubectl get --raw "/api/v1/namespaces/monitoring/pods/${p#pod/}:8080/proxy/metrics" | grep '^da_config_info'
 done
-da-tools guard effective --config-dir conf.d/ | jq '{config_hash, parse_failed, unreadable}'
+da-tools guard effective --config-dir conf.d/ > effective.json; echo "exit code: $?"
+jq '{config_hash, parse_failed, unreadable}' effective.json
 ```
 
-**`parse_failed` 或 `unreadable` 不是空的**：列出的檔案 exporter 讀不了，會被略過，指紋相同也沒有生效。先用 `da-tools validate-config` 修好。
+**結束碼不是 0**：先不要比指紋。`parse_failed` 與 `unreadable` 列出的檔案 exporter 讀不了，會被略過，指紋相同也沒有生效。先用 `da-tools validate-config` 修好。
 
 **每個 Pod 的值都和本機相同**：新設定已經生效，問題在後面的規則或路由，跳到[告警該響沒響](#告警該響沒響)。
 
