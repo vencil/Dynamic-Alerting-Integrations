@@ -335,7 +335,7 @@ func servedForVerdict(served map[string]servedTenantValues) map[string]keyverdic
 		for k, sk := range sv.Keys {
 			keys[k] = keyverdict.ServedKey{Exporter: sk.Exporter, Reason: sk.Reason, Registered: sk.Registered,
 				Declared: sk.Declared, Disable: sk.Disable, SwitchedOffWith: sk.SwitchedOffWith,
-				DeadEntries: sk.DeadEntries, FoldedBeside: sk.foldedBeside, RootDisable: sk.rootDisable}
+				DeadEntries: sk.DeadEntries, FoldedBeside: sk.foldedBeside, InPlaceOf: sk.inPlaceOf, RootDisable: sk.rootDisable}
 		}
 		rows := make(map[string]bool, len(sv.Severities)+len(sv.Dropped))
 		for k := range sv.Severities {

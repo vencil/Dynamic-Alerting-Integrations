@@ -389,6 +389,27 @@ func FoldedAway(lines map[string]ScheduledValue, key string) bool {
 	return false
 }
 
+// LineInPlaceOf reports whether key's line of described (DescribedTenant)
+// serves its threshold in the place of a line of written (WrittenTenant) in
+// the other spelling: that one gave way past its `expires:` to key's, of a
+// lower layer. A map that writes both spellings holds both in written: neither
+// is in the other's place.
+func LineInPlaceOf(described, written map[string]ScheduledValue, key string) bool {
+	if _, served := described[key]; !served {
+		return false
+	}
+	if _, own := written[key]; own {
+		return false
+	}
+	var buf [2]string
+	for _, other := range otherSpellings(key, &buf) {
+		if _, lapsed := written[other]; lapsed {
+			return true
+		}
+	}
+	return false
+}
+
 // WrittenSpellingOf is the spelling the tenant wrote its line of threshold
 // canon in, overrides being its decoded map (keyed canonically): the
 // retired one where that is the line the tenant layer kept. canon itself

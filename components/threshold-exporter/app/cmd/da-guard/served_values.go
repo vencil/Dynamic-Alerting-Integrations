@@ -502,10 +502,10 @@ type servedKey struct {
 	// never the one served. A key with no row at --at (no_row) keeps its
 	// entries: whether it is read is judged over the whole day.
 	DeadEntries []config.DeadEntry `json:"dead_entries,omitempty"`
-	// foldedBeside / rootDisable are keyverdict.ServedKey's FoldedBeside
-	// (set by servedDay only) and RootDisable: the verdict's, not fields of
-	// this document.
-	foldedBeside, rootDisable bool
+	// foldedBeside / inPlaceOf / rootDisable are keyverdict.ServedKey's
+	// FoldedBeside, InPlaceOf (both set by servedDay only) and RootDisable:
+	// the verdict's, not fields of this document.
+	foldedBeside, inPlaceOf, rootDisable bool
 }
 
 // Reasons of servedKey.Reason — a closed set.

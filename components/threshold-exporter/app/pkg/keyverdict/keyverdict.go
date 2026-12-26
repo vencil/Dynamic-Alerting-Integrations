@@ -228,6 +228,11 @@ type ServedKey struct {
 	// RootDisable: the entry stands for the root's `disable` the tenant
 	// inherits, not for a line of the tenant's config under this key.
 	RootDisable bool
+	// InPlaceOf: the entry's line serves the threshold in the place of a line
+	// the tenant's config writes in the other spelling, which gave way past
+	// its `expires:` and has no entry (config.LineInPlaceOf). Judge reads the
+	// entry on that line's row, as it does when both are in one spelling.
+	InPlaceOf bool
 }
 
 // ServedTenant is one tenant's served reading.
@@ -498,11 +503,15 @@ func Judge(in Input) Tree {
 			if hasSrc && src.Layer == config.KeyLayerDefaults && fileLevelKey(key) {
 				continue
 			}
-			// The root's `disable` under a threshold the tenant writes in its
-			// other spelling: that line has the row, as it does when it is in
-			// this spelling. The effective config names no line of this one
-			// (none, a null, or a layer the tenant's line displaced).
-			if !hasSrc && sk.RootDisable {
+			if hasSrc {
+				sk, hasSk = withOtherSpelling(sv.Keys, key, sk, hasSk)
+			}
+			// The root's `disable`, or a lower layer's line, under a threshold
+			// the tenant writes in its other spelling: that line has the row, as
+			// it does when it is in this spelling. The effective config names no
+			// line of this one (none, a null, or a layer the tenant's line
+			// displaced).
+			if !hasSrc && (sk.RootDisable || sk.InPlaceOf) {
 				if _, written := otherSpellingSource(ef.Sources, key); written {
 					continue
 				}
@@ -694,6 +703,31 @@ func otherSpellingSource(sources map[string]config.KeySource, key string) (confi
 		}
 	}
 	return config.KeySource{}, false
+}
+
+// withOtherSpelling is the served entry the row of key, a line of the tenant's
+// config, is judged on: own (has: there is one), or where the threshold's
+// other spelling has an entry for no line of its own, the two read as the one
+// entry they are when both are in one spelling. An InPlaceOf entry is what is
+// served in the line's place; a RootDisable one says what the root's `disable`
+// does, and stands alone only for a line with no entry.
+func withOtherSpelling(keys map[string]ServedKey, key string, own ServedKey, has bool) (ServedKey, bool) {
+	_, spellings := config.SpellingsOf(key)
+	for _, s := range spellings {
+		e, ok := keys[s]
+		if !ok || s == key || !e.InPlaceOf && !e.RootDisable {
+			continue
+		}
+		a, b := own, e
+		if e.InPlaceOf || !has {
+			a, b = e, own
+		}
+		if a.Disable == "" {
+			a.Disable = b.Disable
+		}
+		return a, true
+	}
+	return own, has
 }
 
 // canonicalSpelling is a key in the exporter's canonical spelling
