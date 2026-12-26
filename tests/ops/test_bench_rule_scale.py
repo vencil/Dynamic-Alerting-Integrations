@@ -33,6 +33,14 @@ def test_the_record_holds_every_scenario(result):
     assert list(result["scenarios"]) == [name for name, *_ in bench.SCENARIOS]
 
 
+def test_the_supported_size_was_measured_at_the_deployed_interval(result):
+    """The support claim and the interval live elsewhere; when either moves,
+    the recorded run no longer speaks for it."""
+    measured = {(r["tenants"], r["outage"]) for r in result["scenarios"].values()}
+    assert {(bench.SUPPORTED_TENANTS, False), (bench.SUPPORTED_TENANTS, True)} <= measured
+    assert result["interval_s"] == bench.deployed_interval()
+
+
 def test_what_the_documents_say_about_the_tables_holds(result):
     """The prose beside the tables: the rule count does not follow the tenants,
     the time does, and one shared set beats a copy per tenant."""
@@ -41,6 +49,7 @@ def test_what_the_documents_say_about_the_tables_holds(result):
              if layout == "all" and not outage]
     assert len({r["rules"] for r in fleet}) == 1
     assert [r["eval_ms"] for r in fleet] == sorted(r["eval_ms"] for r in fleet)
+    assert all(r["slowest_group_ms"] < result["interval_s"] * 1e3 for r in rows.values())
     shared, copied = rows["shared-100"], rows["copied-100"]
     assert copied["rules"] == shared["rules"] * shared["tenants"]
     assert copied["eval_ms"] > 2 * shared["eval_ms"]

@@ -10,7 +10,7 @@ source of the numbers in docs/benchmarks{,.en}.md: `render` writes the tables
 from it, and tests/ops/test_bench_rule_scale.py fails when they differ.
 
 Usage:
-  make bench-rule-scale                    # measure, record, render (~25 min)
+  make bench-rule-scale                    # measure, record, render (over an hour)
   bench_rule_scale.py render [--check]     # tables from the recorded run
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ from pathlib import Path
 import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO / "scripts" / "tools"))
+sys.path[:0] = [str(_REPO / "scripts" / "tools"), str(_REPO / "scripts" / "tools" / "ops")]
 import _lib_consumer_read  # noqa: E402
 import _lib_engine  # noqa: E402
 import _lib_exitcodes  # noqa: E402
@@ -43,6 +43,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, ToolArgumentParser)
 from _lib_output import exit_on_output_write_error, write_repo_artifacts  # noqa: E402
 from _lib_prometheus import TRANSPORT_ERRORS  # noqa: E402
+from generator_service import SUPPORTED_TENANTS  # noqa: E402
 
 RESULT = _REPO / "docs" / "assets" / "rule-scale-bench.json"
 DOCS = {"zh": _REPO / "docs" / "benchmarks.md", "en": _REPO / "docs" / "benchmarks.en.md"}
@@ -53,7 +54,8 @@ START, END = "<!-- RULE_SCALE_BENCH_START -->", "<!-- RULE_SCALE_BENCH_END -->"
 DB_PACKS = ("mariadb", "redis", "postgresql")
 DATA_PACKS = DB_PACKS + ("kubernetes",)
 DB_INSTANCES, PODS = 2, 3
-INTERVAL = "5s"
+WARMUP_INTERVALS, SAMPLES = 7, 3
+DEPLOYED = _REPO / "k8s" / "03-monitoring" / "configmap-prometheus.yaml"
 PLACEHOLDER = "TENANTPLACEHOLDER"
 
 # (name, layout, tenants, every database down)
@@ -65,7 +67,9 @@ SCENARIOS = (
     ("all-100", "all", 100, False),
     ("all-500", "all", 500, False),
     ("all-1000", "all", 1000, False),
+    (f"all-{SUPPORTED_TENANTS}", "all", SUPPORTED_TENANTS, False),
     ("outage-500", "all", 500, True),
+    (f"outage-{SUPPORTED_TENANTS}", "all", SUPPORTED_TENANTS, True),
     ("shared-100", "shared", 100, False),
     ("copied-100", "copied", 100, False),
 )
@@ -79,6 +83,17 @@ _UP = ("mysql_up", "redis_up", "pg_up")
 
 class BenchError(Exception):
     """The run does not measure what it says; nothing is recorded."""
+
+
+def deployed_interval() -> int:
+    """The evaluation interval of the reference deployment, in seconds: what a
+    group's time has to fit in, so what it is measured under."""
+    config = yaml.safe_load(yaml.safe_load(
+        DEPLOYED.read_text(encoding="utf-8"))["data"]["prometheus.yml"])
+    text = str(config["global"]["evaluation_interval"])
+    if not re.fullmatch(r"[1-9]\d*s", text):
+        raise BenchError(f"{DEPLOYED.name}: evaluation_interval {text!r} is not whole seconds")
+    return int(text[:-1])
 
 
 def load_packs() -> dict:
@@ -205,7 +220,7 @@ def _free_port() -> int:
 
 
 def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
-            exporter: str, warmup: int) -> dict:
+            exporter: str, interval: int) -> dict:
     tenants = [f"synth-{i:04d}" for i in range(n)]
     db, k8s, n_series = exposition(input_metrics(packs), tenants, outage)
     with tempfile.TemporaryDirectory(prefix="bench-rule-scale-") as tmp:
@@ -227,7 +242,7 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
             return {"job_name": name, "honor_labels": True, "metrics_path": path,
                     "static_configs": [{"targets": [f"127.0.0.1:{port}"]}]}
         (work / "prometheus.yml").write_text(yaml.safe_dump({
-            "global": {"scrape_interval": INTERVAL, "evaluation_interval": INTERVAL},
+            "global": {"scrape_interval": f"{interval}s", "evaluation_interval": f"{interval}s"},
             "rule_files": [f"{work}/rules/*.yaml"],
             "scrape_configs": [
                 job("prometheus", prom_port), job("threshold-exporter", exp_port),
@@ -256,10 +271,10 @@ def measure(layout: str, n: int, outage: bool, packs: dict, prometheus: str,
                          f"--storage.tsdb.path={work}/tsdb",
                          f"--web.listen-address=127.0.0.1:{prom_port}"]):
                     procs.append(subprocess.Popen(cmd, stdout=log, stderr=log))
-            time.sleep(warmup)
+            time.sleep(WARMUP_INTERVALS * interval)
             evals, slowest = [], []
-            for _ in range(5):
-                time.sleep(5)
+            for _ in range(SAMPLES):  # one per evaluation: a sample reads the last one
+                time.sleep(interval)
                 evals.append(value("sum(prometheus_rule_group_last_duration_seconds)"))
                 slowest.append(value("max(prometheus_rule_group_last_duration_seconds)"))
 
@@ -311,16 +326,17 @@ def prometheus_version(binary: str) -> str:
 
 
 def record(args) -> dict:
-    packs = load_packs()
+    packs, interval = load_packs(), deployed_interval()
     runs: dict = {name: [] for name, *_ in SCENARIOS}
     for i in range(args.repeat):  # whole rounds, so drift hits every scenario alike
         for name, layout, n, outage in SCENARIOS:
-            row = measure(layout, n, outage, packs, args.prometheus, args.exporter, args.warmup)
+            row = measure(layout, n, outage, packs, args.prometheus, args.exporter, interval)
             runs[name].append(row)
             print(f"[{i + 1}/{args.repeat}] {name}: {json.dumps(row)}", file=sys.stderr, flush=True)
     return {
         "measured_on": time.strftime("%Y-%m-%d", time.gmtime()),
         "repeat": args.repeat,
+        "interval_s": interval,
         "cpus": len(os.sched_getaffinity(0)),
         "arch": platform.machine(),
         "prometheus": prometheus_version(args.prometheus),
@@ -338,7 +354,7 @@ TEXT = {
         "shared": "一套規則共用（本平台）", "copied": "每個租戶複製一套",
         "ratio": "同樣的告警，共用一套的規則數是逐租戶複製的 1/{rules}，評估快約 {speed} 倍，"
                  "記憶體少約 {mem}%。",
-        "how": "量測條件：{date}，Prometheus {prom}，{cpus} 顆 CPU（{arch}），每個情境跑 {repeat} 次取中位數。"
+        "how": "量測條件：{date}，Prometheus {prom}，{cpus} 顆 CPU（{arch}），評估間隔 {interval} 秒（同參考部署），每個情境跑 {repeat} 次取中位數。"
                "每個租戶都有 MariaDB、Redis、PostgreSQL 與 Kubernetes 的監控資料，共 {series} 條序列"
                "（只含規則會讀的指標，真實 exporter 通常送得更多）。"
                "評估時間是所有規則群組耗時的總和；群組會並行，實際等待時間較短。",
@@ -350,8 +366,9 @@ TEXT = {
         "shared": "One shared rule set (this platform)", "copied": "One copy per tenant",
         "ratio": "For the same alerts, the shared set has 1/{rules} of the rules, evaluates about "
                  "{speed}× faster and uses about {mem}% less memory.",
-        "how": "Measured {date} on Prometheus {prom}, {cpus} CPUs ({arch}), the median of {repeat} "
-               "runs per scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes "
+        "how": "Measured {date} on Prometheus {prom}, {cpus} CPUs ({arch}), evaluating every "
+               "{interval} s as the reference deployment does, the median of {repeat} runs per "
+               "scenario. Every tenant has MariaDB, Redis, PostgreSQL and Kubernetes "
                "metrics, {series} series in all (only the metrics the rules read; real exporters "
                "usually send more). Evaluation time is the sum over all rule groups; groups run in parallel, "
                "so the wall-clock time is shorter.",
@@ -382,7 +399,7 @@ def tables(result: dict, lang: str) -> str:
         mem=round(100 * (1 - shared["prometheus_rss_mib"] / copied["prometheus_rss_mib"])))]
     lines += ["", t["how"].format(
         date=result["measured_on"], prom=result["prometheus"], cpus=result["cpus"],
-        arch=result["arch"], repeat=result["repeat"],
+        arch=result["arch"], repeat=result["repeat"], interval=result["interval_s"],
         series=round(shared["tenant_series"] / shared["tenants"]))]
     return "\n".join(lines) + "\n"
 
@@ -409,7 +426,6 @@ def main() -> int:
     rec.add_argument("--prometheus", default="prometheus", help="Prometheus binary")
     rec.add_argument("--exporter", required=True, help="threshold-exporter binary")
     rec.add_argument("--repeat", type=int, default=3)
-    rec.add_argument("--warmup", type=int, default=50, help="seconds before sampling")
     ren = sub.add_parser("render", help="render the tables from the recorded run")
     ren.add_argument("--check", action="store_true", help="exit 1 if a table is out of date")
     args = parser.parse_args()
