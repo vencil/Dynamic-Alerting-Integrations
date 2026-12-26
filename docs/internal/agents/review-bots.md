@@ -8,9 +8,19 @@ lang: zh
 
 # 審查 bot 與 PR 迴路：GitHub 行為事實表
 
-> 這份是 CodeRabbit／Gemini／GitHub 行為事實的**唯一來源**；`AGENTS.md` 只連過來，不複製內容。
->
-> 每條事實標「最後核對：日期（身分）」與證據。身分是核對當下操作 GitHub 的 `user.type`（`User`／`Bot`）；標「未量」的就是沒量過，不要推論。這些行為屬於外部服務，會飄：用之前先重量，量到不同就改這裡。本檔不寫新的數字宣稱。
+agent 開 PR、等審查、判斷能不能合併時查這頁。CodeRabbit、Gemini、GitHub 的實測行為只寫在這裡，`AGENTS.md` 只連過來。
+
+| 我遇到 | 看哪節 |
+|---|---|
+| CodeRabbit 沒審、只審一次、橫幅停在舊 finding | [1](#1-coderabbit) |
+| 要 resolve review thread，端點回 404 或被擋 | [2](#2-resolve-review-thread) |
+| PR 顯示 blocked | [3](#3-為什麼-blockedbranch-protection-端點)、[5](#5-讀數mergeable_state-與-combined-status) |
+| 要另一份審查 | [4](#4-gemini-備援審查) |
+| 改了 PR body，會不會重跑 CI | [6](#6-編輯-pr-body-會重跑哪些-workflow) |
+| 要改 bot 的審查指示 | [7](#7-審查指示的兩份複本) |
+| 某家 agent 讀不讀 `AGENTS.md` | [8](#8-各家-agent-讀哪個指示檔) |
+
+每條事實標「最後核對：日期（身分）」與證據。身分是核對當下操作 GitHub 的 `user.type`（`User`／`Bot`）；標「未量」的就是沒量過，不要推論。外部服務的行為會變：用之前先重量，量到不同就改這裡。
 
 ⚠️ 取決於**本 session 以什麼身分操作 GitHub**——看 PR 作者的 `user.type`，別假設。同一個 `GH_TOKEN` 在不同 session 可能是不同身分。
 
@@ -36,7 +46,7 @@ lang: zh
 
 ## 3. 「為什麼 blocked」：branch protection 端點
 
-`GET /branches/main/protection` 回 200，吐出完整設定（required checks、conversation-resolution、linear-history 等）。最後核對：2026-09-20（`User`）；`Bot` 未量。先前記載的「回 403、與身分無關」不成立，差異原因未查明 ⇒ **先打這支端點，不要預設只能做差分**。讀不到時的退路才是差分：比對前後兩個 head 的 check 名單與結論，相同就代表不是 CI 造成的，再往 review／thread 方向找。
+`GET /branches/main/protection` 回 200，吐出完整設定（required checks、conversation-resolution、linear-history 等）。最後核對：2026-09-20（`User`）；`Bot` 未量。**先打這支端點，不要預設讀不到。** 讀不到時才做差分：比對前後兩個 head 的 check 名單與結論，相同就代表不是 CI 造成的，再往 review／thread 方向找。
 
 ## 4. Gemini 備援審查
 
@@ -63,7 +73,7 @@ Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/c
 
 ## 6. 編輯 PR body 會重跑哪些 workflow
 
-只重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測（2026，`User`）：`commitlint` 與當時的 `planning-status-sync` 重跑（`self-review-pass2` 自 #4224 A6、`planning-status-sync` 自 #5052 併入 `commitlint`），主 `CI` 沒有（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
+只重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測（2026，`User`）：`commitlint` 重跑，主 `CI` 沒有（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
 
 ⛔ 要問「哪些 workflow 吃 `edited`」**不能用 grep**：`grep -l 'edited' .github/workflows/*` 會撈到 `ci.yml`，命中全在英文註解裡，沒有一個是 trigger。解析 YAML 的 `on.pull_request.types`；解析失敗要當成量不到、列出來，不可靜默跳過。述詞比對的是字串，而問題問的是結構。
 

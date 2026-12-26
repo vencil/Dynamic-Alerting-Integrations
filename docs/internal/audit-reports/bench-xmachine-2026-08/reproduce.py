@@ -48,17 +48,13 @@ FLOOR = 0.05          # the nightly's lowest noise floor today
 ROUNDS = range(1, 7)
 
 
-def load(where: pathlib.Path | None = None):
-    """Read the dataset. `where` exists so selftest.py can point the SAME
-    estimator code at synthetic data with a known planted effect — a validation
-    that is worthless if it re-implements the thing it is validating."""
-    d = where or HERE
+def load():
     meta = {}
-    with (d / "shard_meta.csv").open(encoding="utf-8") as fh:
+    with (HERE / "shard_meta.csv").open(encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             meta[int(r["shard"])] = r
     obs: dict[tuple[int, int, str, str], float] = {}
-    with (d / "measurements.csv").open(encoding="utf-8") as fh:
+    with (HERE / "measurements.csv").open(encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             obs[(int(r["shard"]), int(r["round"]), r["side"], r["bench"])] = \
                 float(r["ns_per_op_median"])
@@ -85,21 +81,6 @@ def short_cpu(model: str) -> str:
                   "Xeon(R) ", "XEON(R) ", "AMD "):
         model = model.replace(noise, "")
     return model.strip()
-
-
-def estimators(meta, obs):
-    """The two estimators, over the MATCHED population. Returns
-    (paired_median, cross_median, n_evaluable, n_total)."""
-    shards = sorted(meta)
-    benches = sorted({k[3] for k in obs})
-    evaluable = [s for s in shards if len(peers(meta, shards, s)) >= 2]
-    paired = [abs(med(obs, j, "B", b) / med(obs, j, "A", b) - 1)
-              for j in evaluable for b in benches]
-    cross = [abs(med(obs, j, "B", b) /
-                 st.median([med(obs, k, "A", b)
-                            for k in peers(meta, shards, j)]) - 1)
-             for j in evaluable for b in benches]
-    return st.median(paired), st.median(cross), len(evaluable), len(shards)
 
 
 def summarize(label, errs, quiet=False):
