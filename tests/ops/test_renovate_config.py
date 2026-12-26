@@ -555,6 +555,28 @@ def test_python_minor_bump_requires_dashboard_approval():
         )
 
 
+@pytest.mark.parametrize("dep", ["python", "delivered/alpine/kubectl"])
+def test_a_gated_minor_does_not_hold_back_the_patches(dep):
+    """#5170: one non-major proposal per dependency means 3.15 behind its
+    Dashboard tick hid 3.14.11; both are proposed when separateMinorPatch is on."""
+    cfg = _load_config()
+    got = {u: _resolve(cfg, manager="custom.regex", dep=dep, datasource="docker", update=u)
+           for u in ("patch", "minor")}
+    assert all(g.get("separateMinorPatch") is True for g in got.values()), got
+    assert got["minor"].get("dependencyDashboardApproval") is True
+    assert not got["patch"].get("dependencyDashboardApproval")
+
+
+def test_mariadb_stays_on_the_line_the_chart_runs():
+    got = _resolve(_load_config(), manager="custom.regex", dep="mariadb",
+                   datasource="docker", update="patch")
+    allowed = re.compile(got["allowedVersions"].strip("/"))
+    (tag,) = {m for m in re.findall(r"image: mariadb:([0-9.]+)@", (
+        REPO / "helm/mariadb-instance/values.yaml").read_text(encoding="utf-8"))}
+    assert allowed.match(tag), (tag, allowed.pattern)
+    assert not [v for v in ("11.9.1", "12.3.2", "13.0.1") if allowed.match(v)]
+
+
 # ── #1354: built-in managers ────────────────────────────────────────────────
 #
 # The assertions below evaluate the packageRules the way Renovate does (every
@@ -1430,6 +1452,14 @@ def test_gomod_leaves_every_da_read_requirement_alone():
     exporter = _gomod(cfg, "components/threshold-exporter/app/go.mod",
                       "github.com/prometheus/prometheus")
     assert exporter["enabled"] is True, exporter
+
+
+def test_gomod_never_proposes_another_major_of_the_yaml_1_1_reader():
+    got = {u: _resolve(_load_config(), manager="gomod", dep="go.yaml.in/yaml/v2",
+                       datasource="go", dep_type="require", update=u,
+                       file="components/threshold-exporter/app/go.mod")["enabled"]
+           for u in ("minor", "major")}
+    assert got == {"minor": True, "major": False}
 
 
 def test_gomod_reads_prometheus_with_the_3206_versioning():

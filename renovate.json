@@ -6,8 +6,10 @@
   "semanticCommits": "enabled",
   "semanticCommitType": "chore",
   "semanticCommitScope": null,
-  "dependencyDashboard": true,
-  "dependencyDashboardTitle": "Renovate Dashboard — #902 L3 third-party image digests",
+  "dependencyDashboard": {
+    "enabled": true,
+    "title": "Renovate Dashboard — #902 L3 third-party image digests"
+  },
   "prConcurrentLimit": 4,
   "prHourlyLimit": 4,
   "ignorePaths": [
@@ -276,6 +278,16 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": "#5170 — python's and da-tools init kubectl's MINOR waits for a Dashboard tick (rules above). Renovate proposes one non-major version, the newest, so a gated minor would also hold back every patch of the line in use (3.14.11 behind 3.15); separateMinorPatch proposes the two apart. Not global: an ungated dependency would get two PRs where one does.",
+      "matchDepNames": ["python", "delivered/alpine/kubectl"],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "#5170 — mariadb-instance stays on the 11.8 LTS line (supported to 2028-06). Another line needs the data volume rebuilt or upgraded, which is a decision, not a version bump; move this with it.",
+      "matchDepNames": ["mariadb"],
+      "allowedVersions": "/^11\\.8\\./"
+    },
+    {
       "description": "#1354 — ONE weekly PR per built-in manager. Grouping is what keeps tests/shared/test_toolchain_pin_parity.py::test_each_action_is_used_at_a_single_version green: every `uses:` of an action moves in the same branch, never half the workflows.",
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
@@ -428,6 +440,13 @@
       "matchManagers": ["gomod"],
       "matchUpdateTypes": ["major"],
       "dependencyDashboardApproval": true
+    },
+    {
+      "description": "#5170 — go.yaml.in/yaml/v2 is the YAML 1.1 reader the exporter needs (Prometheus' own loader uses it); the module's later majors are other parsers, not upgrades of this one.",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go.yaml.in/yaml/v2"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
       "description": "#5010 — none of da-read's requirements are gomod's. Its prometheus/alertmanager and prometheus/prometheus lines move with the custom.regex managers above (#3206), in the SAME PR as the image refs their parity tests bind them to; the rest (prometheus/common, the yaml modules) are what those two modules require, so that da-read decodes with the loader the deployed Prometheus and amtool were built with. A gomod bump would raise them above it, and Go's minimal version selection never lowers them again.",
