@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check_playwright_rtl_drift.py — Detect React Testing Library API names in Playwright specs (S#96, mechanical safety net for testing-playbook §LL §10).
+"""check_playwright_rtl_drift.py — Detect React Testing Library API names in Playwright specs.
 
 Why this exists
 ---------------
@@ -12,8 +12,8 @@ hooks all passed because TypeScript's strict mode does not exhaustive-
 check method-not-found on Playwright's overloaded ``Page`` signatures
 — the failure surfaces only at runtime.
 
-testing-playbook §LL §10 codifies the lesson at the read-time layer.
-This lint is the commit-time mechanical safety net it deferred.
+What to use instead: testing-playbook §Playwright E2E 測試.
+This lint catches the wrong name at commit time.
 
 What it flags
 -------------
@@ -48,9 +48,7 @@ line up to 3 lines above (covers multi-line comment blocks). Used for:
 
 References
 ----------
-- testing-playbook.md §v2.8.0 LL §10 (read-time SOT)
 - PR #184 first-CI-fail commit ``912cf2b`` (real-world incident)
-- PR #185 LL §10 codification
 - Playwright docs: https://playwright.dev/docs/locators
 - React Testing Library docs: https://testing-library.com/docs/queries/about/
 """
@@ -259,8 +257,7 @@ def main(argv: list[str] | None = None) -> int:
         description=(
             "Detect React Testing Library API names "
             "(getByDisplayValue / getByLabelText / getByPlaceholderText) "
-            "in Playwright specs. Mechanical safety net for "
-            "testing-playbook §LL §10 (PR #184 case)."
+            "in Playwright specs (PR #184 case)."
         ),
     )
     parser.add_argument(
@@ -311,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         "                             OR await locator.inputValue() / toHaveValue(x)\n"
         "  getByLabelText(x)       -> page.getByLabel(x)\n"
         "  getByPlaceholderText(x) -> page.getByPlaceholder(x)\n"
-        "\nSee testing-playbook.md §v2.8.0 LL §10 for the canonical evaluate pattern.\n"
+        "\nSee docs/internal/testing-playbook.md §Playwright E2E 測試 for reading input values.\n"
         "Per-line escape: append `// playwright-rtl-drift: ignore` "
         "(3-line lookback for JSDoc).",
         file=sys.stderr,

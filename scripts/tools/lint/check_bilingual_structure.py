@@ -10,7 +10,7 @@
 - EN-primary (dormant future-option):       *.md (EN) + *.zh.md (ZH)
 自動偵測檔案命名以判斷使用哪種模式。S#101 policy lock：repo 現
 完全運作於 ZH-primary 模式；EN-primary 模式保留以支援未來若 trigger
-條件達成時的遷移（見 dev-rules.md §9b 與 testing-playbook §LL §12a Q4）。
+條件達成時的遷移（見 dev-rules.md §9b）。
 
 互補工具（兩者互不重疊）：
 - 本工具：管「骨架」— heading 數量與層級必須 1:1 對齊

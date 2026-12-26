@@ -192,7 +192,7 @@ function SavedViewsPanel({ currentFilters, onApplyView, canWrite, savedViews, on
     }
   };
 
-  // S#94 LL §12a discipline: hide the entire panel when the backend
+  // Hide the entire panel when the backend
   // isn't reachable (e.g. docs-site demo mode).
   if (!reachable) return null;
 

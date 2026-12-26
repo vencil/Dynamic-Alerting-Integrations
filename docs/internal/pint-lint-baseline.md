@@ -3,96 +3,52 @@ title: "Pint Lint Baseline — Prometheus rule static-analysis"
 tags: [internal, lint, prometheus, rule-packs, ci]
 audience: [platform-engineers, sre, contributors]
 version: v2.9.0
+verified-at-version: v2.9.0
 lang: zh
 status: active
 domain: observability
 created_at: 2026-06-15
-updated_at: 2026-08-07
+updated_at: 2026-12-25
 ---
 
-# Pint Lint Baseline — Prometheus rule static-analysis
+# Pint Lint Baseline — 告警規則的靜態檢查
 
-[pint](https://cloudflare.github.io/pint/)（Cloudflare OSS Prometheus rule linter）的 Vibe **操作基線**（live config 的 policy / scope / exemptions）。引擎 pint + thin wrapper（`scripts/tools/lint/check_pint.py`），config 在 repo root `.pint.hcl`，對齊 [hybrid lint policy](lint-policy.md)（adopt OSS engine, don't DIY）。
+改 rule pack 或告警規則，被 CI 的 `Lint Rule Packs` 擋下 pint 發現時看這裡。
 
-> 採用評估 / marginal-value 論證（為何 pint additive、與 canary 的對比）見 **PR #843 描述**——那是決策快照、不在 repo 永久文件裡 rot。本文只記 operative residue。
+**它抓什麼**：最重要的是 `alerts/template`。告警的 expr 在聚合時把某個 label 丟掉，template 卻還用到它，這個告警就會**永遠不觸發，而且沒有任何錯誤訊息**。
 
-唯一 hard-gate 的高 ROI check = **`alerts/template`**：機械化攔「expr 的聚合砍掉某 label，但 alert template 用了它 → `and` 變空 → 告警**永遠靜默不觸發**」（本 repo 燒過 5×，至今只靠手寫註解守）。
+**本地跑**：`python3 scripts/tools/lint/check_pint.py --ci`
 
-## Severity → Action 對照（SSOT）
+設定、掃描範圍與每條豁免的理由都寫在 repo 根目錄的 [`.pint.hcl`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.pint.hcl)，版號在 `toolchain/pint.env`。本頁只寫處理方式。
 
-| Severity | Action | 來源 |
-|---|---|---|
-| **Bug / Fatal** | **BLOCK PR**（CI job `Lint Rule Packs`，`check_pint.py --ci`，無 escape） | `alerts/template` label-flow 違反 + pint parse/syntax error |
-| **Warning** | 視 `.pint.hcl` 而定（目前 idiom-noisy checks 已 disabled，見下） | — |
-| **Information** | **非阻擋**（不列管） | pint 提示 |
+## 嚴重度與處置
 
-> hard-gate 由 `check_pint.py` 轉發 pint 的 exit code（pint 預設 Bug 以上 → 非 0）。severity/exemption policy **原生**寫在 `.pint.hcl`（中央 audited registry），wrapper 不 re-parse pint 輸出（thin，不重造引擎已有的能力）。
-
-## Scope / engine
-
-- **掃描物**（`.pint.hcl` 的 `parser.include` 與 `check_pint.py` 的 `_PINT_ARGS` **兩邊都要有**——pint 只走 CLI 交給它的目錄，只加 include 是 dead config，見下方 tripwire）：
-  - `rule-packs/rule-pack-*.yaml` — 全部 rule-pack **canonical source**（含 `rule-pack-kubernetes.yaml`，5 處手寫 topology-trap 註解其中 3 處在此）。[#1595](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1595) D1a 起平台自監控 pack 也在這裡（`rule-pack-platform.yaml`），**ADR-106 guardian**（`Watchdog` + `AlertmanagerWebhookNotificationsFailing`）與其餘平台告警都以來源形式納入 gate——「守護者不該裸奔在靜態分析網外」。
-  - `tests/rulepacks/*.rules.yaml` — 不是 rule pack 的 bare-rules promtool 目標（runtime canary、liveness eq1-vs-bare、ADR-109 reference-validation 候選）。平台告警的 extract 已隨 D1a 刪除（promtool 測試直接讀 pack 來源）。同目錄的 `*_test.yaml` promtool spec 非 rule 檔，被 `parser.include` 略過。
-- **不納任何 `configmap-rules-*.yaml`**。判準是機械的：它們全都由 `generate_rulepack_configmaps.py` 從已被掃的 `rule-packs/rule-pack-*.yaml` 生成並帶 `DO NOT EDIT` banner——平台那份也是（D1a 之前它是唯一手寫的一份，靠 `parser.relaxed` 讀 ConfigMap 內嵌規則；那個特例隨之移除）。當時實測全納 17 份 → **689 entries（vs 393，+75%）且每個 finding 報兩次**（同一條 `alerts/for` 同時落在 `rule-packs/rule-pack-mariadb.yaml` 與 `k8s/03-monitoring/configmap-rules-mariadb.yaml`），等於一半輸出把開發者指向「不准編輯」的生成檔。副本一致性照舊由 `generate_rulepack_configmaps.py --check` 守；PrometheusRule 副本不再提交（[#3427](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3427)，按需由 `operator-generate` 產生），無從納入。`tests/lint/test_check_pint.py` 從 `_lib_consumer_read.PLATFORM_PACKS` 讀出平台 pack，斷言其來源被納入、副本不被納入。pint 的 regexp **全部 auto-anchored**（`X` 當 `^X$`），無須自己寫 `^...$`。
-- **`--offline`**（CI 無需 Prometheus；跳過 `promql/series` / `promql/cost`）。引擎：CI 裝 pint binary（release tag `v0.86.0`），`check_pint.py` fallback docker tag `0.86.0`；兩者版本一致由 `tests/lint/test_check_pint.py` 守。
-- **供應鏈**：CI 的 pint binary 下載在 install 前先過 `scripts/ops/_verify_download.sh` 比對 pinned SHA-256（與 promtool / hadolint / kube-linter 同一把關），mismatch 即 fail，再落 docker fallback。docker fallback image 亦已 **digest-pin**（`check_pint.py` `PINT_IMAGE` = `…:0.86.0@sha256:…`，multi-arch index digest），與 kube-linter / helm / hadolint fallback 同步 pin（供應鏈 sweep Part 2，#849 follow-up）。
-
-## Consolidated baseline（against `main`）— Bug/Warning = **0** 必須
-
-| 引擎 | scope | Bug/Fatal | Warning | Information |
-|---|---|---:|---:|---:|
-| pint (`alerts/template`) | rule-packs/（含平台 pack）+ tests/rulepacks/ bare-rules 目標（D1a 後依 parse 數出 **376 entries**；D1a 前 CI 實記 412） | **0** | **0** | 見 CI（`alerts/for`，非阻擋） |
-
-> D1a 對 entries 的影響是機械可算的：平台 ConfigMap 的 51 條換成 `rule-pack-platform.yaml` 的同 51 條，再減去刪掉的 23 份 extract 裡的 36 條（412 − 36 = 376）。同一數法在 D1a 前的 `main` 上得到 412，與 CI pint 步驟記錄的 `entries=412` 相符。
-
-> `check_pint.py` 的 **entry-count tripwire 是下界 `_MIN_PINT_ENTRIES`（現值 368）**，不是「`entries == 0` 才紅」。理由：實測到的 silent-green **全都是健康的非零值配 exit 0**——(a) `parser.include` 加了路徑但 `_PINT_ARGS` 沒加對應目錄 → entries 不變、exit 0；(b) 平台規則被改名/搬出 include → 一樣 exit 0。下界取值窗口：**必須 > 376 − 42**（掉整個平台 pack 正是這個守衛要抓的；42 與 `_MIN_PLATFORM_ALERTS` 綁定），**必須 < 376**（entries 只會隨新增規則變大，低於今值才不會每加一條規則就要改數字）；368 留 8 條刪除的鬆弛。形狀對齊 `tests/ops/test_generate_routes_orchestration.py` 的 `_MIN_PLATFORM_ALERTS`：**單一份**手維護的 floor，只往上調。
->
-> 這個下界也是 **pint 版本 bump 後偵測解析行為改變的唯一機械手段**：若未來版本不再解析某個 rule 檔，其餘規則照樣掃綠，只有計數下降會紅。**每次動 `PINT_VERSION` 都要重量一次。**
->
-> 同時修掉一個 **dead-code bug**：pint **無條件**上色（不偵測 TTY），wrapper 用 `capture_output=True` 收到的是 `\x1b[2mentries=\x1b[0m\x1b[94m393\x1b[0m`，原本的 `entries=(\d+)` **永遠 match 不到** → 舊的 `entries == 0` 守衛在 CI 其實從未生效。現在先剝 ANSI SGR 再比對；**讀不到 `entries=` 代表 pint 沒跑成，結束碼 2**，帶不帶 `--ci` 都一樣。缺 pint（也沒有 docker）同樣回 2（#3611，見 [`iac-lint-baseline.md`](iac-lint-baseline.md) 的「引擎缺席或沒跑成」）。
-
-## Disabled checks（idiom false-positives，非 bug）
-
-下列 default checks 對本 repo 的**既有 intentional 慣用法**全是 false-positive，於 `.pint.hcl` match-all `disable`：
-
-| Check | 為何 disable |
+| pint 嚴重度 | 處置 |
 |---|---|
-| `alerts/comparison` | 把 `absent()`-based `*ExporterAbsent` / sentinel 告警判成「always firing」——它們本來就是（by design） |
-| `promql/impossible` | 把刻意的 `... or vector(0)` 空向量防護判成 dead code |
-| `rule/dependency` | 把刻意拆分的 recording-rule group ↔ alerting-rule group 判成跨群依賴 |
+| Bug、Fatal（含規則檔語法錯誤） | 擋 PR |
+| Warning、Information | 只印出來 |
 
-> **覆蓋 trade-off（defer-with-trigger）**：這三項是 **match-all（全域）disable**，簡單但也犧牲了對**非 idiom** 新規則的覆蓋——`promql/impossible` 全關 → 真的「永遠不觸發」的新告警（dead-code label 不匹配，或荒謬的 `{phase="Running", phase="Failed"}` 同 label 兩值）會溜過；`alerts/comparison` 全關 → 真的漏寫比較運算子的 always-firing 新告警會溜過。MVP 接受（idiom FP 是真的、killer value 是 `alerts/template`）。**觸發**：若上述非 idiom bug 實際漏網，改用 `match`-scoped disable（只對 sentinel/recording-rule 名稱關）或在用到 `or vector(0)` 那幾行加 inline `# pint disable promql/impossible`，以收回 ordinary 規則的覆蓋。
+## 被擋了怎麼辦
 
-## Exemptions（`alerts/template`）— 中央 registry 在 `.pint.hcl`
+1. **先當成真的**：確認 template 用到的 label 在 expr 的 `by (...)` 裡還留著。
+2. **確定是刻意的**：在 `.pint.hcl` 擴充 `match` 的規則名稱，或在該條規則加 `# pint disable alerts/template` 並寫理由。目前豁免的是名稱以 `ExporterAbsent` 結尾的告警：它們刻意丟掉 `tenant`，但 repo 規定每條規則都要帶這個 label。
+3. ⛔ **不要關掉整個檢查**。
 
-| Match（rule name `.+ExporterAbsent`） | Rationale |
+**結束碼 2** 表示 pint 沒跑成，不是規則有問題，見 [引擎缺席或沒跑成](iac-lint-baseline.md#引擎缺席或沒跑成一律-rc-2)。
+
+## 改設定時要注意
+
+- **新增掃描目錄要改兩處**：`.pint.hcl` 的 `parser.include` 與 `check_pint.py` 的 `_PINT_ARGS`。只改前者，pint 不會去讀，而且照樣是綠的。
+- **不要加入 `configmap-rules-*.yaml`**：那是由 rule pack 生成的副本，同一個發現會報兩次。
+- **規則條數有下限**（`check_pint.py` 的 `_MIN_PINT_ENTRIES`）：少讀到規則時 pint 照樣回 0，靠它發現。每次升 pint 版本都要重量；大量刪規則時也要改，做法在該處註解。
+
+## 刻意不檢查的
+
+| 檢查 | 原因 |
 |---|---|
-| 名稱**結尾**為 `ExporterAbsent` 的 sentinel | platform-scoped sentinels：expr 刻意把 `tenant` 聚合掉（告警是平台級、render 空 → drop），但 repo 的 required-labels policy（`lint_custom_rules.py`）**強制**每條規則帶 `tenant` label → 此處「template 用了 query 不會有的 label」**是 by design 非 bug**。新規則若真的砍掉它需要的 label，name 不 match → **照樣被抓**。`VersionAwareThresholdInert` 已改寫字面值 `tenant: ""`（[#4098](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4098)），沒有這個模板，不再豁免。 |
+| `alerts/comparison` | 會把 `absent()` 類告警誤判成「永遠觸發」 |
+| `promql/impossible` | 會把刻意的 `or vector(0)` 誤判成無用程式碼 |
+| `rule/dependency` | 會誤判刻意分開的 recording 與 alerting 群組 |
+| `alerts/annotation` | 驗不了 runbook 連結指到的檔案存在；改由 `tests/ops/test_generate_routes_orchestration.py` 檢查 |
 
-> pint **auto-anchors** 每個 `match.name`（`X` 解析為 `^X$`，[pint docs](https://cloudflare.github.io/pint/configuration.html)），故 `.+ExporterAbsent` 已是「**結尾**為 ExporterAbsent」、僅**含**該子字串的名稱（如 `FooExporterAbsentButBuggy`）**不**豁免（對抗式 probe 實證會被抓）。不需顯式 `^...$`。
->
-> 編輯既有 intentional-pattern 規則導致 pint flag 時：在 `.pint.hcl` 擴充 match，或對該規則加 inline `# pint disable alerts/template` 註解 + rationale。**勿** disable 整個 check。
-
-## 平台 pack 盲區（已關閉）
-
-**原盲區**：平台 pack 只有「有 promtool 測試的」才有 extract，其餘對 pint 隱形。**先由 `parser.relaxed` + 直掃 `configmap-rules-platform*.y(a)ml` 關閉（#1370）**；#1595 D1a 起平台 pack 有了 rule-pack 來源，pint 掃的是來源 `rule-packs/rule-pack-platform.yaml`，部署副本由它生成（`generate_rulepack_configmaps.py --check` 守一致），`relaxed` 特例與 extract 一併移除。下表是 #1370 當時的歷史量測。
-
-關閉盲區當時（#1370，2026-08-09）的量測（數字用 parse 數出、非 grep）：
-
-| 量測 | 值 |
-|---|---:|
-| `configmap-rules-platform.yaml` 全 pack 告警 | **42** |
-| `tests/rulepacks/platform-*.rules.yaml` extract | 12 檔 / 涵蓋 **22** 條 |
-| 全部 `tests/rulepacks/**/*.rules.yaml` 涵蓋的 CM 告警 | **26** |
-| 納入前 **pint 完全看不到**的 CM 告警 | **16** |
-| 其中真正吃到 `alerts/template` 保護的 | **6** |
-
-那 6 條（有 aggregation 砍 label + template 用 `{{ $labels.X }}`，故 `alerts/template` 有東西可驗）：`ConfigBlastRadiusHighImpact` / `FederationAuditPipelineSilent` / `FederationGatewayBackendErrors` / `FederationRejectionRateAnomaly` / `ThresholdExporterTooFewReplicas` / `VectorBufferEventsDropped`。量法：把 CM 全部 42 條的 `summary` 注入一個 ghost label 跑 `pint lint -s`，數 `alerts/template` 命中 17 條，扣掉已有 extract 的 11 條 → 淨新增 6。其餘 10 條（如 `ConfigParseFailure`）expr 不做剝 label 的聚合，`alerts/template` 對它們無話可說——**納入 ≠ 每條都有保護**，這是誠實的分母。
-
-**未涵蓋（deliberate）**：`alerts/annotation`（runbook_url 存在性）**不加**。實測 pint 驗不了「URL 指到的檔案存在」（把 runbook_url 改成不存在的檔案 → pint 綠、pytest 紅），而 `.pint.hcl` 的 `ignore{name}` 會變成第二份沒有 exit-lock 的豁免清單。這層留在 `tests/ops/test_generate_routes_orchestration.py::TestPlatformRunbookCoverageContract`。
-
-## 關聯
-
-- `.pint.hcl`（repo root）— pint config（exemption 中央 registry）
-- [`lint-policy.md`](lint-policy.md) — lint class / bypass / allowlist 治理
-- ADR-106 deferred「規則靜態檢查」項；Watchdog / canary 同 epic 的姊妹項
+前三項是全域關閉，代價是新規則真的犯這些錯（漏寫比較運算子、label 條件互斥）也抓不到。若實際漏掉過，改成只對特定規則名稱關閉，或在用到 `or vector(0)` 的那幾行加 `# pint disable promql/impossible`。

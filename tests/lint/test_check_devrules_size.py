@@ -1,9 +1,9 @@
-"""Smoke tests for check_devrules_size.py — dev-rules.md line-count gate.
+"""Smoke tests for check_devrules_size.py — dev-rules.md size gate.
 
 Covers:
   - `find_repo_root` is this tool's own tree, whatever the cwd (#2852)
-  - `main` passes when dev-rules.md is at/under MAX_LINES
-  - `main` fails with exit 1 when dev-rules.md exceeds MAX_LINES
+  - `main` passes when dev-rules.md is at/under MAX_BYTES
+  - `main` fails with exit 1 when dev-rules.md exceeds MAX_BYTES
   - `main` returns caller-error (exit 2) when dev-rules.md is missing
 """
 from __future__ import annotations
@@ -54,21 +54,22 @@ class TestMain:
         assert cds.main() == 0
 
     def test_exactly_at_limit_passes(self, tmp_path, monkeypatch):
-        content = "\n".join(f"line {i}" for i in range(cds.MAX_LINES))
+        content = "規" * (cds.MAX_BYTES // 3) + "x" * (cds.MAX_BYTES % 3)
+        assert len(content.encode("utf-8")) == cds.MAX_BYTES  # bytes, not characters
         repo = self._setup_fake_repo(tmp_path, content)
         monkeypatch.setattr(cds, "find_repo_root", lambda: repo)
         monkeypatch.setattr("sys.argv", ["check_devrules_size.py"])
         assert cds.main() == 0
 
     def test_over_limit_fails(self, tmp_path, monkeypatch, capsys):
-        content = "\n".join(f"line {i}" for i in range(cds.MAX_LINES + 50))
+        content = "x" * (cds.MAX_BYTES + 1)  # one line: a line count would pass it
         repo = self._setup_fake_repo(tmp_path, content)
         monkeypatch.setattr(cds, "find_repo_root", lambda: repo)
         monkeypatch.setattr("sys.argv", ["check_devrules_size.py"])
         assert cds.main() == 1
         err = capsys.readouterr().err
         assert "FAIL" in err
-        assert "Prune" in err or "Promote" in err or "Archive" in err
+        assert "Prune" in err or "Promote" in err or "Delete" in err
 
     def test_missing_file_is_caller_error(self, tmp_path, monkeypatch, capsys):
         repo = self._setup_fake_repo(tmp_path, dev_rules_content=None)

@@ -205,7 +205,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_cli_contract.py": _R_LINT,
     "check_codename_gate.py": _R_LINT,
     "check_codename_leak.py": _R_LINT,
-    "check_commit_scope_doc.py": _R_LINT,
     "check_confd_schema.py": _R_LINT,
     "check_configmap_mount_completeness.py": _R_LINT,
     "check_cross_ns_url_consistency.py": _R_LINT,

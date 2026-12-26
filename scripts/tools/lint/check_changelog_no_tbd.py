@@ -5,13 +5,10 @@ Why this exists
 ---------------
 CHANGELOG entries shipped with placeholder text three sessions in a row
 (PR #168 / PR #171 / PR #172, S#79-S#82) — the same `[TBD]` /
-`<!-- TODO -->` / `commit (TBD)` shape leaked through self-review and
-the v2.8.0 LL §5 case (i) explicitly flagged this pattern as worth
-lint-ifying.
+`<!-- TODO -->` / `commit (TBD)` shape leaked through self-review.
 
-Read-time docs (testing-playbook §5/§6) and decision-time UI (PR
-template Pre-merge Self-Review section) shipped first; this lint is
-the action-completion-time gate for one specific failure mode:
+The PR template's Pre-merge Self-Review section asks the author; this
+lint is the gate for one specific failure mode:
 "committed CHANGELOG with placeholder text".
 
 What it flags

@@ -193,10 +193,11 @@ def test_the_gate_reads_the_flags_the_exporter_actually_has(tmp_path: Path) -> N
 @pytest.mark.needs_helm
 def test_the_default_render_of_this_chart_passes_the_decode_flag(da_crdecode_env) -> None:
     """The input the cases above stand in for: this chart's default render
-    runs the exporter container with -config-decode-dir."""
+    runs the exporter container with -config-decode-dir, and the shard-owner
+    init container, on the same image, with -own-shards."""
     image, args = gate.rendered_container(_REPO_ROOT)
     assert image.startswith(_IMAGE + ":")
-    assert "config-decode-dir" in gate.passed_flags(args)
+    assert {"config-decode-dir", "own-shards"} <= set(gate.passed_flags(args))
 
 
 def test_the_exporter_release_job_runs_the_gate_before_it_packages_the_chart():

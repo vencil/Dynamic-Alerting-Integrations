@@ -45,7 +45,8 @@ type: application
 # 0.17.0 — #4477 (ADR-207): the generator reads conf.d through the threshold-exporter chart's index ConfigMap, so it follows the content-named shards. ⚠️ BREAKING: `logProjection.confd.configMapName` is removed for `logProjection.confd.indexName` (default `threshold-config-index`), and the generator is run with `--confd-index`/`--confd-namespace` (tenant-api ≥ the release that carries them). This chart no longer renders a Role in the conf.d namespace: the exporter chart grants `get` on its index and on exactly the names it mounts when `logProjectionReader.enabled` (set `logProjectionReader.namespace` to this release's namespace). Upgrade the exporter chart with the reader on first, then this chart with logProjection.generator.image set to a tenant-api that has --confd-index in the same upgrade (an older generator stops on the unknown flag). MINOR in 0.x: removed and new value keys
 # 0.17.1 — #4865 (Renovate): Vector 0.63.0 -> 0.64.0 (image.tag and digest, appVersion; the CLI pinned in ci.yml / .devcontainer/install-vector.sh moves with it). PATCH: no value keys change
 # 0.17.2 — #5054: comments and descriptions only (they ship in the package): ADR numbers follow the renumbering by topic. No template logic or value change.
-version: 0.17.2
+# 0.17.3 — comments only (they ship in the package): the tenant-label note points at ADR-404, which holds the conclusion of the retired label audit. No template logic or value change.
+version: 0.17.3
 # appVersion: pinned Vector release — MUST equal values.yaml `image.tag`'s
 # release component (the tag adds a `-distroless-libc` variant suffix) and the
 # CLI pinned in toolchain/vector.env. Bound by

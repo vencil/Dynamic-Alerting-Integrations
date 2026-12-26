@@ -415,7 +415,7 @@ def check_write(file_path: str) -> str | None:
         "  - scripts/ops/win_read_fresh.ps1  (FUSE dentry cache bypass)\n"
         "  - make win-commit / recover-index\n"
         "\n"
-        "Both wrappers expose `raw <args>` for one-off needs. If you truly\n"
+        "win_gh.bat exposes `raw <args>` for one-off needs. If you truly\n"
         "need a new subcommand, extend the wrapper in scripts/ops/ and\n"
         "submit it (the `bat-ascii-purity-check` hook will validate).\n"
         "See docs/internal/windows-mcp-playbook.md (section: 'Repair layer C',\n"

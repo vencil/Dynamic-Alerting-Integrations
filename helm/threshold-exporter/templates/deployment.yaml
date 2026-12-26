@@ -50,10 +50,9 @@ spec:
       automountServiceAccountToken: false
       initContainers:
       - name: shard-owner
-        # .Values spelled out: check_image_pin_capability attributes the
-        # container to its pin by the values path the expression reads.
-        image: "{{ .Values.shardOwner.image.repository }}:{{ .Values.shardOwner.image.tag }}{{ with .Values.shardOwner.image.digest }}@{{ . }}{{ end }}"
-        imagePullPolicy: IfNotPresent
+        # The exporter's own image and binary: -own-shards runs once and exits.
+        image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
+        imagePullPolicy: {{ .Values.image.pullPolicy }}
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
@@ -65,28 +64,17 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: metadata.labels['pod-template-hash']
-        # The ReplicaSet is <Deployment name>-<pod-template-hash>.
-        - name: DEPLOYMENT
-          value: threshold-exporter
-        - name: SHARDS
-          value: {{ include "threshold-exporter.configMaps" . | fromJsonArray | join " " | quote }}
-        # kubectl's discovery cache (the root filesystem is read-only).
-        - name: HOME
-          value: /tmp
-        # What it could not do, for the exporter's -shard-owner-status
-        # (da_shard_owner_unowned_shards).
-        - name: STATUS_FILE
-          value: /var/run/shard-owner/unowned
-        command: ["/bin/sh", "-c"]
         args:
-        - |
-          {{- .Files.Get "files/shard-owner.sh" | nindent 10 }}
+          - "-own-shards"
+          - {{ include "threshold-exporter.configMaps" . | fromJsonArray | join " " | quote }}
+          - "-own-shards-as"
+          - "threshold-exporter-$(POD_TEMPLATE_HASH)"
+          - "-shard-owner-status"
+          - "/var/run/shard-owner/unowned"
         volumeMounts:
         - name: shard-owner-token
           mountPath: /var/run/secrets/kubernetes.io/serviceaccount
           readOnly: true
-        - name: shard-owner-tmp
-          mountPath: /tmp
         - name: shard-owner-status
           mountPath: /var/run/shard-owner
         resources:
@@ -202,9 +190,6 @@ spec:
               - path: namespace
                 fieldRef:
                   fieldPath: metadata.namespace
-      - name: shard-owner-tmp
-        emptyDir:
-          sizeLimit: 16Mi
       # The init container's status file, read by the exporter.
       - name: shard-owner-status
         emptyDir:

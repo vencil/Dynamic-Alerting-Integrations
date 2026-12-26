@@ -30,24 +30,39 @@ def _hook_ids() -> set[str]:
     return {hook["id"] for repo in cfg["repos"] for hook in repo["hooks"]}
 
 
+def _names(line: str, pattern: re.Pattern[str]) -> list[str]:
+    return [
+        name
+        for m in pattern.finditer(line)
+        for name in _SPLIT.split(_TRAILING_ETC.sub("", m.group(1).strip()))
+        if name
+    ]
+
+
 def _claims(pattern: re.Pattern[str] = _CLAIM) -> list[tuple[Path, int, str]]:
-    found = []
-    for path in repo_files(".md"):
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            for m in pattern.finditer(line):
-                for name in _SPLIT.split(_TRAILING_ETC.sub("", m.group(1).strip())):
-                    if name:
-                        found.append((path, lineno, name))
-    return found
+    return [
+        (path, lineno, name)
+        for path in repo_files(".md")
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        for name in _names(line, pattern)
+    ]
 
 
 def _test_modules() -> set[str]:
     return {p.stem for p in repo_files(".py") if p.relative_to(REPO_ROOT).parts[0] == "tests"}
 
 
-def test_scan_finds_claims():
-    # Non-vacuity: a regex that stopped matching would make the next test pass on nothing.
-    assert len(_claims()) >= 3
+# The repo may hold no label at all (the docs that carried them were rewritten), so
+# the patterns are pinned on samples: one that stopped matching would let the two
+# "exists" tests below pass on nothing.
+def test_the_hook_pattern_reads_a_label():
+    line = "- 版號 `[已自動化於 hook: version-consistency, doc-map-check + tool-map-check]`"
+    assert _names(line, _CLAIM) == ["version-consistency", "doc-map-check", "tool-map-check"]
+    assert _names(line, _TEST_CLAIM) == []
+
+
+def test_the_scan_reads_the_markdown_tree():
+    assert "AGENTS.md" in {p.relative_to(REPO_ROOT).as_posix() for p in repo_files(".md")}
 
 
 def test_every_claimed_hook_exists():
@@ -63,9 +78,10 @@ def test_every_claimed_hook_exists():
     )
 
 
-def test_scan_finds_test_claims():
-    # Non-vacuity, same reason as above.
-    assert len(_claims(_TEST_CLAIM)) >= 3
+def test_the_test_pattern_reads_a_label():
+    line = "🛡️ 已自動化於 test：test_a、test_b 等"
+    assert _names(line, _TEST_CLAIM) == ["test_a", "test_b"]
+    assert _names(line, _CLAIM) == []
 
 
 def test_every_claimed_test_exists():

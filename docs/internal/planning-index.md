@@ -1,32 +1,18 @@
 ---
-title: "Planning Index — Discovery-based Backlog View"
+title: "追蹤項目索引"
 tags: [internal, dx, planning, derived-view]
 audience: [contributors, ai-agents]
 version: v2.9.0
 lang: zh
 ---
 
-# Planning Index — Discovery-based Backlog View
+# 追蹤項目索引
 
-> **本文件為 derived view，由 `scripts/tools/dx/generate_planning_index.py` 自動產生。**
->
-> 修改 status / pr_ref 等請改 source file（各 backlog `.md` 的 frontmatter / 嵌入式 yaml block、`flaky-tests.yaml`、code 內 `// TECH-DEBT(id=...)` 註解）。改完跑 `make planning-index` 重新渲染；pre-commit drift gate `planning-index-check` 會擋 stale 表。
->
-> Source 與 namespace 政策見 [ADR-501](../adr/501-one-source-for-planning-items.md)；legacy ID → TRK 對映見 [`planning-id-mapping.md`](planning-id-mapping.md)。
->
-> 本檔由 `scripts/tools/dx/generate_planning_index.py` 寫入；不要手動編輯哨點之間的內容。
+全 repo 的追蹤項目與 ADR，依狀態分組，未完成的在前。想知道「現在有什麼在進行」看這裡。
 
-## 索引
+**兩個標記之間的表由程式產生，不要手改。** 要改狀態，改「Source」欄那個檔的 frontmatter，再跑 `make planning-index`；忘了跑，pre-commit 的 `planning-index-check` 會擋。項目怎麼登記、欄位有哪些值見 [ADR-501](../adr/501-one-source-for-planning-items.md)；舊編號查[對照表](planning-id-mapping.md)。
 
 <!-- PLANNING_INDEX_START -->
-### in-progress (3)
-
-| ID | Kind | Title | Domain | PR | Source |
-|----|------|-------|--------|------|--------|
-| `TRK-006` | dx | TRK-006: Skip budget CI gate | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-010` | dx | TRK-010: Flake 自動重試 CI Policy（不是盲目全域 retry） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-336` | dx | TRK-336: 補齊本地 gate 覆蓋（CI-only / 單邊 gate 執行點判準） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-
 ### accepted (37)
 
 | ID | Kind | Title | Domain | PR | Source |
@@ -69,58 +55,5 @@ lang: zh
 | `ADR-502` | adr | ADR-502: 夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點 | dx | — | [docs/adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md](../adr/502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md) |
 | `ADR-503` | adr | ADR-503: 刻意付出的效能成本寫進 repo 裡的接受帳本，由 bench 閘門核對實測 | dx | — | [docs/adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md](../adr/503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.md) |
 
-### proposed (15)
-
-| ID | Kind | Title | Domain | PR | Source |
-|----|------|-------|--------|------|--------|
-| `TRK-001` | dx | TRK-001: `check_noqa_hygiene.py` — noqa/nosec 必要性驗證 | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-002` | dx | TRK-002: `make test-impact` — 變更影響測試自動縮減 | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-003` | dx | TRK-003: Pre-commit hook CI gate | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-004` | dx | TRK-004: Lint tool self-test framework（negative fixtures） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-005` | dx | TRK-005: `check_test_isolation.py` — 測試隔離驗證 | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-007` | dx | TRK-007: Lint test coverage 補齊（18 支缺測試） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-008` | dx | TRK-008: CI ignore 文件化與 test-map 更新 | docs | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-009` | dx | TRK-009: Coverage source 一致性 lint | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-012` | dx | TRK-012: ADR / 內部連結檔名一致性 Lint | docs | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-013` | dx | TRK-013: Spoke 文件 Freshness Gate（防「空頭支票」） | docs | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-014` | dx | TRK-014: FUSE-side Git Write 防護 Wrapper | ops | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-015` | dx | TRK-015: Session 起手式 PATH+PATHEXT Smoke Test | ops | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-016` | dx | TRK-016: CHANGELOG 計數一致性 Lint（tool count / JSX count / hook count） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-017` | dx | TRK-017: Desktop Commander 長命令 Watchdog Wrapper | ops | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-018` | dx | TRK-018: `engineering:testing-strategy` Skill 驅動的測試設計還債 | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-
-### done (2)
-
-| ID | Kind | Title | Domain | PR | Source |
-|----|------|-------|--------|------|--------|
-| `TRK-011` | dx | TRK-011: Fake-Clock 注入（根因修復 Go 時間相依測試） | exporter | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-| `TRK-3541` | tech-debt | TRK-3541: nightly race 依上一晚各 package 耗時分片 | ci | #3582 | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-
-### superseded (1)
-
-| ID | Kind | Title | Domain | PR | Source |
-|----|------|-------|--------|------|--------|
-| `TRK-3180` | tech-debt | TRK-3180: da-guard 窮舉矩陣測試在 -race 下太貴，讓矩陣本身變便宜 | exporter | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
-
 
 <!-- PLANNING_INDEX_END -->
-
-## 資料來源
-
-| Source | 偵測方式 | 預期 entry 形態 |
-|--------|----------|----------------|
-| `docs/**/*.md` top-of-file frontmatter | `---` 區塊含 `tracking_kind:` 欄 | 整個檔案視為一個 planning item（典型用法：每個 ADR、每份獨立 spec） |
-| `docs/**/*.md` 嵌入式 YAML | H2/H3 heading 後緊接 \`\`\`yaml ... \`\`\` 區塊含 `tracking_kind:` | 一份檔案多個 entry（典型用法：`dx-tooling-backlog.md` / `frontend-quality-backlog.md` 等批次清單）|
-| `flaky-tests.yaml` 頂層 list | 每個 dict 含 `tracking_kind:` | flaky test 升級為正式追蹤項目時用 |
-| Code-comment 註解 | `// TECH-DEBT(id=TRK-042, status=in-progress, tracking_kind=tech-debt)` 或 `# TECH-DEBT(...)`，逗號分隔 key=value | 直接埋在程式碼內的 inline tech-debt |
-
-## 為什麼是 derived view（不是 SSOT）
-
-SSOT 永遠在 source（各 backlog / yaml / code），index 是 grep + render 的快照。修改某 entry 的 `status:` 必須改 source；index 只是 review-friendly 的快查表。pre-commit hook 把這個 invariant 機械化擋住：source 改了沒重新 render 就 fail。
-
-## 關聯
-
-- [ADR-501 §第二層（自動發現的索引產生器）](../adr/501-one-source-for-planning-items.md) — 本工具的 design rationale
-- [`planning-id-mapping.md`](planning-id-mapping.md) — legacy ID → TRK 對映表
-- [`dev-rules.md` §P1](dev-rules.md) — commit trailer 規範
-- [issue #379](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/379) — Planning SSOT system implementation epic（本工具為 chunk 2a）

@@ -71,11 +71,6 @@ EXPECTED_DEPNAMES = {
     # pinned to a stale digest with every test here green.
     # test_busybox_is_matched_in_both_consumer_charts is the one that proves it.
     "busybox",
-    # ADR-207 §Decision item 7: the threshold-exporter shard-owner init container.
-    # Independent of _init_pins.GITLAB_KUBECTL_IMAGE (the ref da-tools init
-    # hands customers), which is depName `delivered/alpine/kubectl` in its own
-    # group — DELIVERED_DEPNAMES below.
-    "alpine/kubectl",
 }
 
 # #2442: pins Renovate owns that are NOT deployed images — test infrastructure
@@ -96,7 +91,7 @@ FORGE_E2E_SCRIPT = "scripts/ops/forge_e2e_run.sh"
 # #4653: the third-party images `da-tools init` writes into a CUSTOMER's
 # pipeline. depName is `delivered/<image>` (packageName the real image), so
 # they never share a depName — or a group — with the same image deployed by our
-# charts (`alpine/kubectl` above). Each depName -> the files Renovate must move
+# charts. Each depName -> the files Renovate must move
 # together; a file missing here is a pin a Renovate PR would leave behind.
 DELIVERED_SITES = {
     "delivered/alpine/kubectl": {
@@ -1251,14 +1246,13 @@ def test_each_nightly_manager_reads_only_its_own_job():
 
 
 def test_delivered_images_have_their_own_prs_and_policy():
-    """#4653's packageRule: never the third-party deploy group (the same image
-    in our chart stays there), one PR per image, a 3-day release age, a kubectl
+    """#4653's packageRule: never the third-party deploy group, one PR per image, a 3-day release age, a kubectl
     minor behind the Dashboard, no majors, digests kept."""
     cfg = _load_config()
-    chart_kubectl = _resolve(cfg, manager="custom.regex", dep="alpine/kubectl",
-                             datasource="docker", update="patch")
-    image_group = chart_kubectl.get("groupName")
-    assert any("renovate-fixup" in n for n in chart_kubectl.get("prBodyNotes", [])), chart_kubectl
+    chart_image = _resolve(cfg, manager="custom.regex", dep="alpine/git",
+                           datasource="docker", update="patch")
+    image_group = chart_image.get("groupName")
+    assert any("renovate-fixup" in n for n in chart_image.get("prBodyNotes", [])), chart_image
     assert image_group == _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
                                    datasource="docker", update="minor").get("groupName")
     groups = set()

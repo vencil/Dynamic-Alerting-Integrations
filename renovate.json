@@ -63,7 +63,7 @@
     },
     {
       "customType": "regex",
-      "description": "#4653 — the third-party images da-tools init writes into a CUSTOMER's GitLab pipeline (_init_pins.py). Each is a '# renovate:' anchor line and the two constants right under it: version, then the multi-arch index digest. depName is 'delivered/<image>' with packageName the real image, so these never share a depName — or a group — with the same image our charts deploy (alpine/kubectl in threshold-exporter's shardOwner rides the third-party group).",
+      "description": "#4653 — the third-party images da-tools init writes into a CUSTOMER's GitLab pipeline (_init_pins.py). Each is a '# renovate:' anchor line and the two constants right under it: version, then the multi-arch index digest. depName is 'delivered/<image>' with packageName the real image, so these never share a depName — or a group — with the same image our charts deploy.",
       "managerFilePatterns": ["/^scripts/tools/ops/_init_pins\\.py$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>docker) depName=(?<depName>delivered/\\S+) packageName=(?<packageName>\\S+)\\n[A-Z_]+ = '(?<currentValue>[^'@\\s]+)'\\n[A-Z_]+ = '(?<currentDigest>sha256:[0-9a-f]{64})'\\n"
