@@ -248,7 +248,7 @@ def rendered_container(root: Path) -> tuple[str, list]:
     except _lib_consumer_read.ConsumerReadError as exc:
         raise CallerError(f"{CHART_DIR}: the render cannot be read the way kubectl reads "
                           f"it ({exc})") from exc
-    containers = [c for doc in docs if isinstance(doc, dict) and doc.get("kind") == "Deployment"
+    containers = [c for doc in docs if doc.get("kind") == "Deployment"
                   for c in iter_containers(doc)]
     found = [c for c in containers if c.get("name") == CONTAINER]
     if len(found) != 1:

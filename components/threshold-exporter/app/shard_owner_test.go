@@ -29,6 +29,10 @@ func fakeAPI(t *testing.T, fail func(method, name string, n int) bool) (sa strin
 		}
 		if fail(r.Method, name, len(*calls)) {
 			w.WriteHeader(403)
+			if name == "b" { // a proxy in between answers no Status object
+				_, _ = io.WriteString(w, "proxy refused b")
+				return
+			}
 			_, _ = io.WriteString(w, `{"message":"refused `+name+`"}`)
 			return
 		}
@@ -74,7 +78,7 @@ func TestOwnShards(t *testing.T) {
 		{"every shard", never, 0, 3, "owns every listed shard"},
 		{"no ReplicaSet", func(m, _ string, _ int) bool { return m == "GET" }, 2, 3, "cannot read ReplicaSet rs-1: 403 Forbidden: refused rs-1"},
 		{"one refused", func(_, n string, _ int) bool { return n == "a" }, 1, 5, "could not add owner rs-1 to a: 403 Forbidden: refused a"},
-		{"all refused: tried once after the first", func(m, _ string, _ int) bool { return m == "PATCH" }, 2, 5, "refused b"},
+		{"all refused: tried once after the first", func(m, _ string, _ int) bool { return m == "PATCH" }, 2, 5, "could not add owner rs-1 to b: 403 Forbidden: proxy refused b"},
 		{"a retry absorbs it", func(_, _ string, n int) bool { return n == 2 }, 0, 4, "owns every listed shard"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -90,7 +90,7 @@ func (s *shardOwner) call(ctx context.Context, method, path, contentType string,
 		if err == nil {
 			return out, nil
 		}
-		if n >= s.tries {
+		if n >= s.tries || ctx.Err() != nil {
 			s.tries = 1
 			return nil, err
 		}
@@ -124,7 +124,9 @@ func (s *shardOwner) once(ctx context.Context, method, path, contentType string,
 		var st struct {
 			Message string `json:"message"`
 		}
-		_ = json.Unmarshal(out, &st)
+		if _ = json.Unmarshal(out, &st); st.Message == "" { // a proxy's answer, not the API server's
+			st.Message = string(out[:min(len(out), 500)])
+		}
 		return nil, fmt.Errorf("%s: %s", resp.Status, st.Message)
 	}
 	return out, nil
@@ -140,8 +142,11 @@ func (s *shardOwner) replicaSetUID(ctx context.Context, rs string) (string, erro
 			UID string `json:"uid"`
 		} `json:"metadata"`
 	}
-	if err := json.Unmarshal(out, &obj); err != nil || obj.Metadata.UID == "" {
-		return "", fmt.Errorf("the API server's answer holds no uid (%v)", err)
+	if err := json.Unmarshal(out, &obj); err != nil {
+		return "", fmt.Errorf("the API server's answer is not JSON: %w", err)
+	}
+	if obj.Metadata.UID == "" {
+		return "", fmt.Errorf("the API server's answer holds no uid")
 	}
 	return obj.Metadata.UID, nil
 }
