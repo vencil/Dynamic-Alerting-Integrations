@@ -510,6 +510,17 @@ def test_a_provisioned_type_without_a_plugin_fails(answers, over, says) -> None:
     assert says in problem, problem
 
 
+@pytest.mark.parametrize("text, says", [
+    ('{"uid": "b",}', "not valid JSON"),
+    ('[]', "no `uid`"),
+])
+def test_an_unreadable_dashboard_is_named(answers, text, says) -> None:
+    _provisioned(answers)
+    [problem] = smoke.check_provisioned(
+        "http://g", {_DS: ("k8s/c.yaml", ""), _DB: ("k8s/c.yaml", text)}, ("u", "p"), until=10)
+    assert problem.startswith(_DB) and says in problem, problem
+
+
 def test_the_mounted_configmaps_are_the_deployed_ones() -> None:
     """Vacuity floor: the repo's Grafana mounts datasources and dashboards."""
     [t] = smoke.targets()

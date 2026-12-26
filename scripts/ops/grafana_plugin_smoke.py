@@ -388,7 +388,12 @@ def check_provisioned(base_url: str, mounts: dict, auth: tuple[str, str],
     for path, (_, text) in sorted(mounts.items()):
         if not (path.startswith(DASHBOARD_DIR) and path.endswith(".json")):
             continue
-        uid = json.loads(text).get("uid")
+        try:
+            dashboard = json.loads(text)
+        except ValueError as exc:
+            problems.append(f"{path}: not valid JSON: {exc}")
+            continue
+        uid = dashboard.get("uid") if isinstance(dashboard, dict) else None
         if not uid:
             problems.append(f"{path}: no `uid`, so Grafana cannot be asked about it")
             continue
