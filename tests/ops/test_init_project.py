@@ -488,7 +488,7 @@ class TestGenGithubActions:
         """All workflows include generate stage."""
         yaml_str = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:latest', 'kustomize')
         assert 'generate:' in yaml_str
-        assert 'Generate Alertmanager routes' in yaml_str
+        assert 'Check Alertmanager routes' in yaml_str
 
     def test_kustomize_apply_stage(self):
         """Kustomize deployment includes apply stage with kustomize build."""

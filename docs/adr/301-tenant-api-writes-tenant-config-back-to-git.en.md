@@ -50,6 +50,7 @@ Add tenant-api, which validates, authorizes and writes changes to conf.d/:
 |---|---|---|
 | What a write produces | A commit in tenant-api's working tree, not pushed | A branch pushed to the remote, plus a PR awaiting review |
 | When it takes effect | At threshold-exporter's next reload, when it reads the same directory | After the PR is merged and the GitOps pipeline has delivered the configuration to threshold-exporter ([how to deploy](../integration/gitops-deployment.en.md)) |
+| When routing (`_routing`) takes effect | The same in both modes: after the Alertmanager config is regenerated and loaded ([how to](../integration/byo-alertmanager-integration.en.md#step-5-merge-into-alertmanager-configmap)) | The same |
 | Review | None | GitHub / GitLab review and CI |
 | Two people changing one tenant | A write that replaces an existing tenant file whole must carry `X-DA-Base-Hash` (the file hash it got when reading); without it, or if the file has changed since, 409 | The same, compared with the latest remote base; also, 409 if the tenant already has an open PR |
 | Needs | A Git working tree | A remote repo and a token |

@@ -280,7 +280,7 @@ Expected output (an abridged illustration; the real report has more check rows):
 
 The exit code is `0`: it is non-zero only when a check is `fail` (`1`; `2` for a caller error or a tree whose shape the routing plane cannot use as input), and a WARN does not fail the run — so CI can call it as-is, no extra flag needed.
 
-- The `routes` row is `generate-routes --validate`, so it also checks `_routing_profile` references and domain policies: without `_routing_profiles.yaml` it shows `_routing_profile references unknown profile`; without `_domain_policy.yaml` the finance constraints simply do not exist, and nothing says so.
+- The `routes` row is `generate-routes --validate`, so it also checks `_routing_profile` references and domain policies: without `_routing_profiles.yaml` the row is a FAIL that prints `_routing_profile references unknown profile`; without `_domain_policy.yaml` the finance constraints simply do not exist, and nothing says so.
 - The `profiles` row is about threshold profiles (`_profiles.yaml` and a tenant's `_profile`), not routing profiles, so it still reads `0 profiles defined in _profiles.yaml` after Exercise 2.
 
 ⚠️ If `tenant_uniqueness` says `0 tenant(s)`, you dropped the two outer levels (`tenants:` and `<tenant name>:`) when pasting the Exercise 2 snippets. The report is then FAIL: the `routes` row names those keys as `unread … (tenant_file_top_level)`.

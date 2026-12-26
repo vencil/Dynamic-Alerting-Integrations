@@ -471,8 +471,10 @@ def _gen_github_actions(
     #
     # Three stages:
     #   1. Validate: Schema + routing guardrails + domain policy
-    #   2. Generate: Alertmanager routes + blast radius diff (PR comment)
+    #   2. Generate: Check Alertmanager routes + blast radius diff (PR comment)
     #   3. Apply:    Deploy to cluster (manual trigger only)
+    # Routing (_routing*) is only checked: no stage loads it into
+    # Alertmanager. How to: "Stage 3: Apply" on the Docs page.
 
     name: Dynamic Alerting
 
@@ -668,7 +670,7 @@ def _gen_github_actions(
             timeout-minutes: 1
             run: mkdir -p .output
 
-          - name: Generate Alertmanager routes
+          - name: Check Alertmanager routes
             id: routes
             # ⛔ Step caps, and the arithmetic is the point: every step in this
             # job is capped and the caps sum to 26, under this job's 30, so a hung
@@ -910,7 +912,7 @@ def _gen_github_actions(
                 echo
                 echo "| step | outcome |"
                 echo "| --- | --- |"
-                echo "| Generate Alertmanager routes | \\`${{ROUTES_OUTCOME:-did not run}}\\` |"
+                echo "| Check Alertmanager routes | \\`${{ROUTES_OUTCOME:-did not run}}\\` |"
                 echo "| Resolve base config snapshot | \\`${{SNAPSHOT_OUTCOME:-did not run}}\\` |"
                 echo "| Config diff (blast radius) | \\`${{DIFF_OUTCOME:-did not run}}\\` |"
                 echo

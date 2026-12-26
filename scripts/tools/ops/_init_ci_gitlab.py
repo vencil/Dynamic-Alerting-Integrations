@@ -604,6 +604,8 @@ def _gen_gitlab_ci(
     # Docs: https://vencil.github.io/Dynamic-Alerting-Integrations/scenarios/gitops-ci-integration/
     #
     # Three stages: validate → generate (blast radius, merge requests only) → apply
+    # Routing (_routing*) is only checked: no stage loads it into
+    # Alertmanager. How to: "Stage 3: Apply" on the Docs page.
 
     stages:
       - validate

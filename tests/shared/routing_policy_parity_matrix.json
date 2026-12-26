@@ -34,7 +34,7 @@
     "The non-specific `!` tag (`! 'yes'`) is read as PyYAML reads it in every reader (#2730 \u00a76).",
     "group_by is judged after {{tenant}} substitution in every reader (tenant `alertname`: [alertname, \"{{tenant}}\"] repeats).",
     "The {{tenant}} shape of _routing_enforced expands over EVERY valid tenant id, routed or not (#2519): a threshold-only or _silent_mode-only tenant is judged too, so every tenant of a tree with one is listed in expect. A tenant whose file body PyYAML does not read as a mapping (a null body) is not loaded by the generator unless a root platform file's entry gives it one, so it is not in that set and not listed.",
-    "unknown_profile: the referenced routing profile no profile file defines (WARN), else null.",
+    "unknown_profile: the referenced routing profile no profile file defines (blocks --validate), else null.",
     "A reference is any non-empty string, trimmed: '   ' references the unknown profile ''.",
     "An allowed_receiver_types list with entries but no string among them allows no receiver type",
     "(Python restricts on the non-empty set); a non-string forbidden entry matches nothing.",

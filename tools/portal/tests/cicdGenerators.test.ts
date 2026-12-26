@@ -226,7 +226,7 @@ describe('cicdGenerateDockerCommand', () => {
 
 describe('cicdGenerateGitHubActionsPreview — writable mounts', () => {
   it('gives no container a writable mount, so no step needs --user', () => {
-    // #1423 / #1650: the "Generate routes" step used to mount `.output`
+    // #1423 / #1650: the routes step used to mount `.output`
     // writable and pass `-o /data/output/routes.yaml --validate` — but
     // `--validate` returns before any file is written, so the mount was only
     // a permission surface (#1495: image uid 10001 vs the runner's `.output`)
@@ -234,7 +234,7 @@ describe('cicdGenerateGitHubActionsPreview — writable mounts', () => {
     // still written — by the runner, through the blast-radius shell redirect —
     // never by a container.
     const yaml = cicdGenerateGitHubActionsPreview(baseConfig());
-    const step = yaml.slice(yaml.indexOf('- name: Generate Alertmanager routes'),
+    const step = yaml.slice(yaml.indexOf('- name: Check Alertmanager routes'),
       yaml.indexOf('- name: Resolve base config snapshot'));
     expect(step).not.toBe('');
     expect(step).toContain('generate-routes --config-dir /data/conf.d --validate');

@@ -35,6 +35,7 @@ from generate_alertmanager_routes import (  # noqa: E402
     _parse_config_files,
     _merge_tenant_routing,
     _validate_profile_refs,
+    blocking_generation_errors,
     check_domain_policies,
     expand_routing_overrides,
     load_tenant_tree,
@@ -1628,15 +1629,18 @@ class TestRoutingProfiles:
             assert "db-a" in routing
             assert routing["db-a"]["group_wait"] == "45s"
 
-    def test_unknown_profile_ref_warns(self):
-        """Reference to nonexistent profile should produce warning."""
+    def test_unknown_profile_ref_blocks_validate(self):
+        """A reference to a profile nobody defines fails --validate: the
+        tenant's alerts would otherwise fall to the inherited route, or none."""
         with tempfile.TemporaryDirectory() as d:
             _wy(d,"db-a.yaml", {
                 "tenants": {"db-a": {"_routing_profile": "nonexistent"}}
             })
             parsed = _parse_config_files(d)
             warnings = _validate_profile_refs(parsed)
-            assert any("nonexistent" in w for w in warnings)
+            [w] = [w for w in warnings if "nonexistent" in w]
+            assert (w.kind, w.blocks) == ("unknown_routing_profile", "validate")
+            assert blocking_generation_errors(warnings) == [w]
 
     def test_multiple_tenants_share_profile(self):
         """Multiple tenants referencing same profile get same base config."""

@@ -234,6 +234,28 @@ def test_without_the_readme_split_the_change_does_not_ship(kustomize, tmp_path):
     assert f"{_NEW_TENANT}.yaml" not in _built_keys(built)
 
 
+@pytest.mark.parametrize("lang", ["zh", "en"])
+def test_the_printed_routing_command_writes_a_configmap(tmp_path, lang):
+    """結尾訊息叫客戶自己產生並套用 Alertmanager 設定：照印出的指令執行（`da-tools
+    generate-routes` 換成本 checkout 的產生器），寫出的檔就是可直接套用的 ConfigMap。"""
+    tools = REPO_ROOT / "scripts" / "tools" / "ops"
+    env = {**os.environ, "DA_LANG": lang}
+    init = subprocess.run(
+        [sys.executable, str(tools / "init_project.py"), "-o", str(tmp_path / "out"), "--ci", "github",
+         "--tenants", "t-a", "--non-interactive"],
+        cwd=tmp_path, env=env, capture_output=True, encoding="utf-8", timeout=120)
+    assert init.returncode == 0, init.stderr
+    (command,) = re.findall(r"`da-tools generate-routes ([^`]*)`", init.stdout)
+    (tmp_path / "alertmanager-base.yaml").write_text(
+        "route: {receiver: default}\nreceivers: [{name: default}]\n", encoding="utf-8")
+    gen = subprocess.run(
+        [sys.executable, str(tools / "generate_alertmanager_routes.py"), *shlex.split(command)],
+        cwd=tmp_path, env=env, capture_output=True, encoding="utf-8", timeout=120)
+    assert gen.returncode == 0, gen.stderr
+    doc = yaml.safe_load((tmp_path / "alertmanager-configmap.yaml").read_text(encoding="utf-8"))
+    assert sorted(doc) == ["apiVersion", "data", "kind", "metadata"]
+
+
 def test_this_module_is_covered_by_the_kustomize_ci_guard():
     """本模組的 kustomize 測試靠 CI 的 KUSTOMIZE_REQUIRE step 才不會 skip-as-green；
     那道守衛逐一檢查 ``tkb.KUSTOMIZE_MODULES``，所以本模組必須在清單裡、路徑也要對。"""
