@@ -8,16 +8,16 @@ cp .env.example .env
 docker compose up -d
 ```
 
-> ℹ️ 首次啟動會從原始碼 **build tenant-api**（~1 分鐘）。⛔ 這裡原本寫的理由「它依賴的 `--dev-bypass-auth`（讓瀏覽器免 oauth2-proxy 也能登入）尚未發佈成 published image」**已經不成立**——該 flag 自 `tenant-api/v2.9.7` 起就在 published image 裡（[#1337](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1337) 更正了 `docker-compose.yaml` 裡的同一句，漏掉這裡）。仍從原始碼 build 的**真正**理由是：換成 published image 會改變這個 demo 實際跑的東西（auth 路徑、架構、首啟時間），刻意不與 pin 一起動。threshold-exporter 也從原始碼 build（#4260）：它讀的 `seed/conf.d` 跟著本 checkout 的設定格式走，用 published image 讀，格式一變就讀不出租戶。之後的啟動會重用已 build 的 image——⚠️ **更新 checkout（`git pull`）或改了 tenant-api／exporter 原始碼後，一律用 `docker compose up -d --build` 重建**：`seed/conf.d` 是即時掛載，沒重建的舊 exporter 讀新格式會跳過租戶、閾值消失，招牌告警不觸發。`make clean-local` 只清 volume，不清 image，清完仍要 `--build`。da-portal 用 published image。
+> ℹ️ 平台自己的元件（portal、tenant-api、threshold-exporter 等）都從這份 checkout 的原始碼 build，所以畫面和本文件一致，首次啟動也因此較久。⚠️ **`git pull` 或改過原始碼後，用 `docker compose up -d --build` 重建**：`seed/conf.d` 是即時掛載，沒重建的舊 exporter 讀不懂新格式時會跳過租戶，招牌告警就不觸發。`make clean-local` 只清 volume，不清 image。
 
-> ⏱️ **TTV：< 1 分鐘**（核心雙星 ~10 秒起）· 🟢 **摩擦：只需 Docker**（Windows 需 WSL2 + Docker Desktop）。
+> ⏱️ **TTV：build 完成後 < 1 分鐘**（核心雙星 ~10 秒起）· 🟢 **摩擦：只需 Docker**（Windows 需 WSL2 + Docker Desktop）。
 
-Give it ~1 minute, then open:
+Once the images are built, give it ~1 minute, then open:
 
 | 產品 | 開這個 | 你會看到 |
 |---|---|---|
-| **Tenant Manager**（da-portal） | <http://localhost:8081> | 2 個 demo 租戶 + 一個預存的 Saved View；改租戶閾值按 Save 會落一個**真實 git commit** |
-| **Tenant API**（經 oauth2-proxy） | <http://localhost:8080/api/v1/me> | file-based 設定 API（commit-on-write）；API 只在 tenant-api 的 Unix socket 上、經 pod 內 oauth2-proxy 進來（[ADR-305](../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §2）。tenant-api 自己的 port <http://localhost:8083/health> 只有 `/health`、`/ready`、`/metrics` |
+| **Tenant Manager**（da-portal，經 oauth2-proxy） | <http://localhost:8080> | 2 個 demo 租戶 + 一個預存的 Saved View；在租戶卡片按「閾值」改值再儲存，會落一個**真實 git commit** |
+| **Tenant API**（經 oauth2-proxy） | <http://localhost:8080/api/v1/me> | file-based 設定 API（commit-on-write）；與 portal 同一個入口；API 只在 tenant-api 的 Unix socket 上、經 oauth2-proxy 進來（[ADR-305](../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §2）。tenant-api 自己的 port <http://localhost:8083/health> 只有 `/health`、`/ready`、`/metrics` |
 | **產生器容器**（generator） | （無對外 port） | tenant-api 每筆寫入 commit 前問它整棵 conf.d 是否過得了 `generate-routes --validate --strict`（[#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903)）；以 repo root 為 context、從 `generator/Dockerfile` build（Python + PyYAML、git、da-guard、da-crdecode、da-read；三支都從本 checkout 的 Go 建置，[#3530](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3530)），跑本 checkout 的 `scripts/tools`；與 tenant-api 同 uid（10001）、共用 socket volume |
 | **Prometheus** | <http://localhost:9090/alerts> | `MariaDBHighConnectionsCritical` **正在 firing**（紅燈） |
 | **Alertmanager** | <http://localhost:9093> | 同一個 firing 告警，路由到 null receiver |
@@ -73,16 +73,16 @@ graph LR
 **② 只跑核心雙星**（Tenant Manager，不含監控）：
 
 ```bash
-docker compose up da-portal tenant-api
+docker compose up oauth2-proxy
 ```
 
-只起 portal + tenant-api（外加一個秒退的 git-init one-shot，與 tenant-api 寫入要問的產生器服務）。打開 <http://localhost:8081>，瀏覽 2 個租戶、改一個租戶的閾值按 **Save** —— 然後在 host 上看 seed 設定 repo 多了一個真實 commit：
+只起入口 oauth2-proxy 與它後面的 portal、tenant-api（外加一個秒退的 git-init one-shot，與 tenant-api 寫入要問的產生器服務）。打開 <http://localhost:8080>，進 Tenant Manager 瀏覽 2 個租戶，按其中一個的「閾值」改值再**儲存** —— 然後在 host 上看 seed 設定 repo 多了一個真實 commit：
 
 ```bash
 git -C try-local/seed/conf.d log --oneline
 ```
 
-這就是「設定即 GitOps」最直接的體感：UI 一按 = 一個 commit。
+這就是「設定即 GitOps」最直接的體感：UI 儲存一次 = 一個 commit。
 
 Saved View 與群組不在 conf.d：它們是 tenant-api 自己的紀錄，存在 named volume `tenant-api-state`（state store），不產生 commit。示範用的 Saved View 放在 `seed/state/`，tenant-api 每次啟動前把 volume 裡**還沒有**的紀錄複製進去（`seed/state-seed.sh`），所以你改過的 view 重開後仍在；`make clean-local` 會連 volume 一起清掉，下次啟動回到示範內容。⚠️ 這個 volume 用的是 tenant-api 的 `dir` 模式（只供開發與 try-local，正式環境用 `configmap` 模式）：tenant-api 運行中要從外部改裡面的檔案，必須以 tenant-api 的 uid（10001）對 `/state/.lock` 取得 exclusive flock、涵蓋整段讀改寫，否則與 tenant-api 的寫入重疊時會被**靜默覆蓋**（窗口短且不可預測）。這個 volume 的實名是 `da-try-local_tenant-api-state`。規則與範例見 [tenant-api README §dir 模式的外部寫入者必須拿 flock](../components/tenant-api/README.md#dir-模式的外部寫入者必須拿-flock)（[#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)）。
 
@@ -152,7 +152,7 @@ tenant-api 自己的 port（`EXPOSE_API_PROBE_PORT`，預設 8083）只有 `/hea
 
 所有 port 只綁 `127.0.0.1`（本機限定）—— dev-bypass 會為無 header 的請求注入 **admin** 身分，故刻意不對 LAN 開放（避免同網段他人取得寫入/commit 權）。改 compose 的 port binding 從別台裝置連，瀏覽器會拿到 401（`Host` 不是本機名稱），但 `curl -H 'Host: localhost'` 之類能自填 `Host` 的程式仍拿得到 admin 身分——所以不要改。
 
-預設用 3000 / 8080 / 8081 / 8083 / 9090 / 9091 / 9093。若被占用，編輯 `.env`（從 `.env.example` 複製來的）改任一 `EXPOSE_*_PORT` 後重啟：
+預設用 3000 / 8080 / 8083 / 9090 / 9091 / 9093。若被占用，編輯 `.env`（從 `.env.example` 複製來的）改任一 `EXPOSE_*_PORT` 後重啟：
 
 ```bash
 make clean-local && docker compose up -d
@@ -162,17 +162,17 @@ make clean-local && docker compose up -d
 
 - Windows 使用者**必須**用 **WSL2 + Docker Desktop（WSL2 backend）**。
 - **不要**從原生 Windows 路徑（`C:\...`）跑 —— bind mount 行為不保證。把 repo clone 到 **WSL2 檔案系統內**（如 `~/…`）再跑。
-- 本 stack 多用匿名 volume，tenant-api 的 state store 是 named volume `tenant-api-state`。tenant-api 的 bind mount 是 `seed/conf.d`（read-write，用來承接 portal Save 的 git commit）與唯讀的 `seed/`（給 tenant-api 啟動時複製示範 state）；其他服務另有各自的設定檔掛載，見 `docker-compose.yaml`。
-- seed 會在 `seed/conf.d` 內 `git init`（runtime 產生的 `.git/` 已被 `.gitignore` 忽略）。Save 會改到這些被追蹤的 YAML —— `make clean-local` 後用 `git checkout try-local/seed/conf.d` 可還原 demo 初始狀態。
+- 本 stack 多用匿名 volume，tenant-api 的 state store 是 named volume `tenant-api-state`。tenant-api 的 bind mount 是 `seed/conf.d`（read-write，用來承接 portal 儲存時的 git commit）與唯讀的 `seed/`（給 tenant-api 啟動時複製示範 state）；其他服務另有各自的設定檔掛載，見 `docker-compose.yaml`。
+- seed 會在 `seed/conf.d` 內 `git init`（runtime 產生的 `.git/` 已被 `.gitignore` 忽略）。儲存會改到這些被追蹤的 YAML —— `make clean-local` 後用 `git checkout try-local/seed/conf.d` 可還原 demo 初始狀態。
 
 ## 排錯
 
 | 症狀 | 處理 |
 |---|---|
-| `docker compose up` 拉不到 image | image 在 `ghcr.io/vencil/*`；確認網路可達 ghcr.io。exporter/portal 目前是 amd64-only，Apple Silicon 會以 emulation 跑（較慢；原生多架構見 #463）。tenant-api 從源碼 build，為主機原生 arch。 |
+| `docker compose up` 拉不到 image | 平台元件在本機 build（主機原生 arch），其餘 image 來自 Docker Hub 與 quay.io；確認網路可達這兩處，以及 build 要用的 npm、Go、PyPI、Alpine 套件來源。 |
 | `:9090/alerts` 一直沒紅燈 | 給它 ~3 分鐘（recording rule 的 `interval` 加規則的 `for`）。仍沒有就 `docker compose logs seed-metrics prometheus`。 |
 | 紅燈本來有、後來消失了 | pushgateway 是記憶體型（無持久化）—— 若單獨重啟它，seed 推的合成值會消失。重推：`docker compose up -d seed-metrics`。 |
-| portal 開了但 API 502 | tenant-api 還在起；稍等。確認 `docker compose ps` 中 tenant-api 是 running。 |
+| 開 `:8080` 或 API 回 502 | portal 或 tenant-api 還在起；稍等。確認 `docker compose ps` 中兩者是 running。 |
 | `make smoke-local` 說找不到 jq | 安裝 `jq`（smoke 需要 curl + jq）。 |
 
 ## 想試 da-tools（CLI）？

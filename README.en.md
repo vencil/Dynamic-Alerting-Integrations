@@ -148,11 +148,11 @@ One command runs the whole platform on your laptop — a real alert goes red in 
 
 [![try-local nightly smoke](https://img.shields.io/github/actions/workflow/status/vencil/Dynamic-Alerting-Integrations/try-local-smoke.yaml?branch=main&label=try-local%20nightly&cacheSeconds=3600)](https://github.com/vencil/Dynamic-Alerting-Integrations/actions/workflows/try-local-smoke.yaml)
 
-**Fastest (core twins, ~10s to a live Tenant Manager):**
+**Fastest (Tenant Manager only; the first run builds it):**
 
 ```bash
 cd try-local && cp .env.example .env
-docker compose up da-portal tenant-api     # just the core twins
+docker compose up oauth2-proxy             # the entry, with the portal and tenant-api behind it
 # or the full stack (monitoring + a real firing alert): docker compose up -d
 ```
 
@@ -162,7 +162,7 @@ Full walkthrough, what to look at, and troubleshooting in **[`try-local/README.m
 
 | Product | What / why | Day-0 one-liner | Day-1 integration |
 |---------|-----------|-----------------|-------------------|
-| **da-portal** (Tenant Manager UI)<br>`[For: Tenant]` | Browse/edit tenant config visually; Save lands a real git commit (GitOps) | open <http://localhost:8081> | [Helm chart](helm/) |
+| **da-portal** (Tenant Manager UI)<br>`[For: Tenant]` | Browse/edit tenant config visually; Save lands a real git commit (GitOps) | open <http://localhost:8080> | [Helm chart](helm/) |
 | **tenant-api**<br>`[For: Platform Engineer]` | File-based config API (commit-on-write, no database) | [QUICKSTART](components/tenant-api/QUICKSTART.md) | [Helm](helm/) + oauth2-proxy |
 | **threshold-exporter** + Prometheus<br>`[For: Platform Engineer]` | Turns YAML thresholds into `user_threshold` metrics → one `group_left` rule covers every tenant | [QUICKSTART](components/threshold-exporter/QUICKSTART.md) | [BYO Prometheus](docs/integration/byo-prometheus-integration.md) |
 | **da-tools** (CLI)<br>`[For: Domain Expert]` | Guardrails / migration / scaffold (`guard`, `parser`, `migrate`…) | [QUICKSTART](components/da-tools/app/QUICKSTART.md) | CI integration |
