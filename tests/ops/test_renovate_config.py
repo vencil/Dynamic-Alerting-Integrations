@@ -25,6 +25,7 @@ import json
 import re
 import shutil
 import subprocess
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -98,6 +99,9 @@ FORGE_E2E_SCRIPT = "scripts/ops/forge_e2e_run.sh"
 # they never share a depName — or a group — with the same image deployed by our
 # charts (`alpine/kubectl` above). Each depName -> the files Renovate must move
 # together; a file missing here is a pin a Renovate PR would leave behind.
+INIT_PINS = "scripts/tools/ops/_init_pins.py"
+# What gen_cicd_workflow_json.py renders for the portal's CI/CD wizard (#5209).
+WIZARD_WORKFLOW = "tools/portal/src/interactive/tools/_common/data/cicd-workflow.json"
 DELIVERED_SITES = {
     "delivered/alpine/kubectl": {
         "scripts/tools/ops/_init_pins.py",
@@ -108,13 +112,11 @@ DELIVERED_SITES = {
         ".github/workflows/nightly-image-scan.yaml",
         # azure/setup-helm takes a version, not an image: the one site without
         # a digest (DELIVERED_VERSION_ONLY_FILES).
-        "tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators.js",
+        WIZARD_WORKFLOW,
     },
 }
 DELIVERED_DEPNAMES = set(DELIVERED_SITES)
-DELIVERED_VERSION_ONLY_FILES = {
-    "tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators.js",
-}
+DELIVERED_VERSION_ONLY_FILES = {WIZARD_WORKFLOW}
 NIGHTLY = ".github/workflows/nightly-image-scan.yaml"
 
 
@@ -255,11 +257,11 @@ def test_renovate_json_is_strict_json_and_well_formed():
     assert len(_delivered_managers(cfg)) == 3
     # TRK-2605: plus exactly one Grafana plugin manager on the catalog datasource;
     # #3206: two Go-module managers, da-read's alertmanager and prometheus
-    # requirements; #5052: and the toolchain/ manager, whose datasource each
-    # pin file's `# renovate:` line names.
+    # requirements; #5209: the two of the actions a customer runs; #5052: and the
+    # toolchain/ manager, whose datasource each pin file's `# renovate:` line names.
     others = [m for m in cfg["customManagers"] if m not in _image_managers(cfg)]
     assert [m.get("datasourceTemplate") for m in others] == [
-        "custom.grafana-plugins", "go", "go", None], others
+        "custom.grafana-plugins", "go", "go", "github-tags", "github-tags", None], others
     assert "grafana-plugins" in cfg.get("customDatasources", {})
     assert cfg.get("packageRules"), "expected grouping + major-approval rules"
 
@@ -1195,7 +1197,9 @@ def test_each_delivered_image_moves_every_site_in_one_pr():
     for name, files in DELIVERED_SITES.items():
         mine = [d for d in deps if d["depName"] == name]
         assert {d["file"] for d in mine} == files, (name, sorted(d["file"] for d in mine))
-        assert len(mine) == len(files), f"{name} is matched more than once in a file: {mine}"
+        # The generated workflow is there once per deploy method (#5209).
+        want = {f: len(_wizard_workflows()) if f == WIZARD_WORKFLOW else 1 for f in files}
+        assert Counter(d["file"] for d in mine) == want, (name, mine)
         assert len({d["currentValue"] for d in mine}) == 1, mine
         assert len({d["currentDigest"] for d in mine if "currentDigest" in d}) == 1, mine
         assert len({d["packageName"] for d in mine}) == 1, mine
@@ -1257,6 +1261,73 @@ def test_delivered_images_have_their_own_prs_and_policy():
         major = _resolve(cfg, manager="custom.regex", dep=dep, datasource="docker", update="major")
         assert major["enabled"] is False, (dep, major)
     assert len({g for _, g in groups}) == len(DELIVERED_DEPNAMES), groups
+
+
+# ---------------------------------------------------------------------------
+# #5209: the GitHub Actions a customer runs. _init_pins.py writes each ref once;
+# the wizard's workflow is generated from it; the docs quote it.
+# ---------------------------------------------------------------------------
+
+
+def _wizard_workflows() -> dict:
+    return json.loads((REPO / WIZARD_WORKFLOW).read_text(encoding="utf-8"))["workflows"]
+
+
+def _action_deps(cfg: dict) -> list[dict]:
+    return [d for m in cfg["customManagers"] if m.get("datasourceTemplate") == "github-tags"
+            for d in _extract(m)]
+
+
+def _as_ref(d: dict) -> str:
+    """The dep as it is written: `owner/repo@v6`, or `owner/repo@<sha> # v2.9.4`."""
+    at = f"{d['currentDigest']} # {d['currentValue']}" if "currentDigest" in d else d["currentValue"]
+    return f"{d['depName']}@{at}"
+
+
+def test_every_delivered_action_is_renovates_wherever_it_is_written():
+    """An action ref Renovate does not read stays behind in the PR that moves
+    the others: the generated copy goes red, a docs line just goes stale."""
+    import _init_pins  # noqa: PLC0415  (scripts/tools/ops on sys.path: conftest)
+    deps = _action_deps(_load_config())
+    pins = sorted(v for k, v in vars(_init_pins).items() if k.endswith("_ACTION"))
+    assert len(pins) >= 3, f"anti-vacuity: the delivered actions shrank: {pins}"
+    assert sorted(_as_ref(d) for d in deps if d["file"] == INIT_PINS) == pins
+
+    in_json = [ln.split("uses: ", 1)[1] for lines in _wizard_workflows().values()
+               for ln in lines if re.match(r"\s*(?:- )?uses: ", ln)]
+    assert set(in_json) == set(pins), (in_json, pins)
+    assert Counter(_as_ref(d) for d in deps if d["file"] == WIZARD_WORKFLOW) == Counter(in_json)
+
+    quoted = Counter()
+    for f in repo_files(".md"):
+        rel = f.relative_to(REPO).as_posix()
+        if rel.startswith(("docs/", "changelog.d/")):
+            for ref in re.findall(r"uses:[ \t]*([\w.-]+/[\w.-]+@v\d+(?![\w.]))",
+                                  f.read_text(encoding="utf-8")):
+                quoted[rel, ref] += 1
+    assert len(quoted) >= 6, f"anti-vacuity: `uses:` lines quoted in the docs: {quoted}"
+    assert Counter((d["file"], _as_ref(d)) for d in deps
+                   if d["file"] not in (INIT_PINS, WIZARD_WORKFLOW)) == quoted
+
+
+def test_a_delivered_action_moves_in_the_pr_that_moves_the_workflows():
+    """The platform's own `uses:` and the delivered ones share a group, a major
+    waits for the same tick, and Renovate never turns a major tag into a SHA."""
+    cfg = _load_config()
+    for d in _action_deps(cfg):
+        for update in ("digest", "patch", "minor", "major"):
+            ours = _resolve(cfg, manager="github-actions", dep=d["depName"],
+                            datasource="github-tags", dep_type="action", update=update)
+            theirs = _resolve(cfg, manager="custom.regex", dep=d["depName"],
+                              datasource="github-tags", update=update, file=d["file"])
+            assert theirs["enabled"] is True and theirs["pinDigests"] is False, (d, theirs)
+            assert theirs["groupName"] == ours["groupName"], (d, update, ours, theirs)
+            assert bool(theirs.get("dependencyDashboardApproval")) is bool(
+                ours.get("dependencyDashboardApproval")), (d, update, ours, theirs)
+    (tags,) = [m for m in cfg["customManagers"] if m.get("datasourceTemplate") == "github-tags"
+               and any("currentDigest" not in d for d in _extract(m))]
+    # docker versioning: `v6` is offered `v7`, not `v7.0.1`.
+    assert tags["versioningTemplate"] == "docker"
 
 
 # ---------------------------------------------------------------------------

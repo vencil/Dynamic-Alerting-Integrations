@@ -248,6 +248,12 @@ hooks:
     workflow: .github/workflows/ci.yml
     job: lint-rule-packs
     note: Runs `python scripts/tools/dx/gen_am_duration_json.py --check` (HARD gate, #2711).
+- id: cicd-workflow-json-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint-rule-packs
+    note: Runs `python scripts/tools/dx/gen_cicd_workflow_json.py --check` (HARD gate, #5209).
 - id: error-contract-check
   category: a
   evidence:

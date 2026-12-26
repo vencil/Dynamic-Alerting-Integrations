@@ -549,6 +549,10 @@ jobs:
       - name: "am-duration.json matches the schema's definitions.duration (HARD gate — #2711)"
         run: python scripts/tools/dx/gen_am_duration_json.py --check
 
+      # #5209: rendered from `da-tools init --ci github`; fix: `make cicd-workflow-json`.
+      - name: "The portal's cicd-workflow.json matches da-tools init (HARD gate — #5209)"
+        run: python scripts/tools/dx/gen_cicd_workflow_json.py --check
+
   exporter-queries:
     # #3833: the runtime half of check_exporter_queries.py — each
     # rule-packs/exporters/<pack>.yaml runs against its real database as a

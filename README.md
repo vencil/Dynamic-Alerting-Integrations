@@ -119,7 +119,7 @@ Rule Pack 涵蓋 MySQL、PostgreSQL、Redis、Kafka 等技術棧，每種一包�
 | [`helm/`](helm/) | Helm charts，每個子目錄一個；`values-db-*.yaml` 是 `mariadb-instance` 的示範 values | 調整部署與 chart 模板 |
 | [`k8s/`](k8s/) | 原生 K8s manifests：namespaces、monitoring（Prometheus/Alertmanager/Grafana）、CRD（tenant-api 只由 [`helm/tenant-api`](helm/tenant-api/) 部署） | 部署示範環境 |
 | [`rule-packs/`](rule-packs/) | 16 份 Rule Pack 來源 YAML（`rule-pack-<tech>.yaml`）+ [ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.md) | 新增/修改告警規則 |
-| [`scripts/`](scripts/) | Shell 進入點 + `scripts/tools/{ops,dx,lint}` 下 238 個 Python 工具；`bench/` 是 CI 與本機共用的 Go 效能量測 | 跑工具、lint、開發者體驗 |
+| [`scripts/`](scripts/) | Shell 進入點 + `scripts/tools/{ops,dx,lint}` 下 239 個 Python 工具；`bench/` 是 CI 與本機共用的 Go 效能量測 | 跑工具、lint、開發者體驗 |
 | [`tests/`](tests/) | Python pytest（`test_*.py`）、`e2e/` Playwright、`manual/` 手動腳本；各目錄說明見 [tests/README](tests/README.md) | 跑測試、加測試 |
 | [`tools/`](tools/) | `portal/`：da-portal 的前端原始碼與測試 | 改 portal 介面 |
 | [`try-local/`](try-local/) | 在本機起整套 stack 的 docker compose | 想先跑起來看看 |

@@ -13,8 +13,8 @@ for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
     if _p not in sys.path:
         sys.path.insert(0, _p)
 from _init_pins import (  # noqa: E402
-    HELM_VERSION, SETUP_HELM_ACTION, THRESHOLD_EXPORTER_CHART,
-    THRESHOLD_EXPORTER_CHART_VERSION,
+    CHECKOUT_ACTION, HELM_VERSION, SETUP_HELM_ACTION, STICKY_COMMENT_ACTION,
+    THRESHOLD_EXPORTER_CHART, THRESHOLD_EXPORTER_CHART_VERSION,
 )
 from _init_layout import (  # noqa: E402
     _HELM_VALUES_REL, _RENDER_CONFIG_REL, _RENDER_NS_VAR, _SHARD_OUT_REL,
@@ -248,7 +248,7 @@ def _build_github_apply_stage(
           group: dynamic-alerting-apply
           cancel-in-progress: false
         steps:
-          - uses: actions/checkout@v6
+          - uses: {checkout}
       {read_render}
           # issue 4477 (ADR-207): the shards are committed, split from conf.d
           # (the validate job refused any other content), so this job applies
@@ -287,6 +287,7 @@ def _build_github_apply_stage(
                     ' ' * 4, _offset_path(offset, _RENDER_CONFIG_REL)),
                 helm_version=HELM_VERSION,
                 setup_helm=SETUP_HELM_ACTION,
+                checkout=CHECKOUT_ACTION,
                 chart=THRESHOLD_EXPORTER_CHART,
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
                 helm_values=_offset_path(offset, _HELM_VALUES_REL.as_posix()),
@@ -327,7 +328,7 @@ def _build_github_apply_stage(
           group: dynamic-alerting-apply-{namespace}
           cancel-in-progress: false
         steps:
-          - uses: actions/checkout@v6
+          - uses: {checkout}
           # issue 4477 (ADR-207): CONFIG_DIR is what deploys. da-guard splits it into
           # immutable ConfigMap shards plus a values file naming them; the
           # chart mounts exactly the names that file lists.{rules_note}
@@ -377,6 +378,7 @@ def _build_github_apply_stage(
     """).format(namespace=namespace,
                 helm_version=HELM_VERSION,
                 setup_helm=SETUP_HELM_ACTION,
+                checkout=CHECKOUT_ACTION,
                 chart=THRESHOLD_EXPORTER_CHART,
                 chart_version=THRESHOLD_EXPORTER_CHART_VERSION,
                 helm_values=_offset_path(offset, _HELM_VALUES_REL.as_posix()),
@@ -563,7 +565,7 @@ def _gen_github_actions(
           group: dynamic-alerting-validate-${{{{ github.event.pull_request.number || github.ref }}}}
           cancel-in-progress: true
         steps:
-          - uses: actions/checkout@v6
+          - uses: {checkout}
 
           - name: Validate config (schema + routing + policy)
             env:
@@ -643,7 +645,7 @@ def _gen_github_actions(
           contents: read
           pull-requests: write
         steps:
-          - uses: actions/checkout@v6
+          - uses: {checkout}
             # The one step here whose honest cap is not small — a full-history
             # clone of a large repository takes minutes. It is still capped:
             # see the job cap above for what an uncapped step costs.
@@ -923,12 +925,14 @@ def _gen_github_actions(
             # hang here is the one that would eat the job cap AFTER the report
             # was written but BEFORE it was posted.
             timeout-minutes: 2
-            uses: marocchino/sticky-pull-request-comment@v2
+            uses: {sticky}
             with:
               path: .output/blast-radius.md
               header: dynamic-alerting-blast-radius
     {apply_stage}
     """).format(
+        checkout=CHECKOUT_ACTION,
+        sticky=STICKY_COMMENT_ACTION,
         da_tools_image=da_tools_image,
         namespace=namespace,
         apply_stage=apply_stage,

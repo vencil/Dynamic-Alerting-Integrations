@@ -31,7 +31,7 @@ Renovate（repo 根目錄 `renovate.json`，由 `.github/workflows/renovate.yaml
 
 | 交給 Renovate | 刻意保留手動（`renovate.json` 內 disabled） | 為什麼手動 |
 |---|---|---|
-| 每個 `uses:` 的 action 版本（同一 action 全部出現處同一支 PR） | `runs-on:`（github-runner）與 devcontainer base `image` | 兩者互綁（本表 Runner OS 列），分屬不同 manager、無法同 PR |
+| 每個 `uses:` 的 action 版本（同一 action 全部出現處同一支 PR）。`da-tools init` 寫給客戶的 action（`scripts/tools/ops/_init_pins.py`，與由它產生、portal 精靈顯示的 `cicd-workflow.json`）和文件裡的 `uses:` 片段由 `custom.regex` 併進同一支 `GitHub Actions` PR；交付給客戶的寫法是官方 action 用大版號 tag、第三方釘 SHA（[#5209](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5209)） | `runs-on:`（github-runner）與 devcontainer base `image` | 兩者互綁（本表 Runner OS 列），分屬不同 manager、無法同 PR |
 | | action `with:` 裡的工具版本（`node-version`、`go-version`、setup-helm `version`、trivy-action `version`、cosign `cosign-release`…；Python 不在此列，setup-python 一律讀 `python-version-file`） | 另一側是 devcontainer feature、Makefile、`install-*.sh` 或 lint wrapper 的 digest pin，都不是 Renovate dep |
 | Dockerfile 的 `FROM` base image（`alpine`、`nginx` 等）；Python 直譯器（`.python-version`［pyenv manager］、Dockerfile 的 `FROM python:`、devcontainer python feature 三者同一支 `Python interpreter` PR，minor 需 Dashboard 打勾；`tests/**` 與 `**/examples/**` 下的 python 映像不在 Renovate 範圍，那支 PR 會被守衛擋紅到手動補齊為止） | `golang:*` builder | Go 的 SSOT 是 `go.mod`（本表 Go 列）；`test_go_toolchain_parity.py` 綁住 |
 | | da-tools Dockerfile 的 `COPY --from=prom/alertmanager` | 已由 `custom.regex` 與部署的 Alertmanager 同 PR 升（#2294），不能有第二個 owner |

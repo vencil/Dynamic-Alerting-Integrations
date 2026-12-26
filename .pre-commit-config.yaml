@@ -1713,6 +1713,17 @@ repos:
         # Edit the rule but forget to regenerate → this fails before CI. Fix:
         # `make am-duration-json`.
 
+      - id: cicd-workflow-json-check
+        name: "#5209: the portal's cicd-workflow.json must match da-tools init"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_cicd_workflow_json.py --check
+        language: python
+        pass_filenames: false
+        files: ^(scripts/tools/ops/_init_[a-z_]+\.py|scripts/tools/_lib_[a-z_]+\.py|components/da-tools/app/VERSION|tools/portal/src/interactive/tools/_common/data/cicd-workflow\.json|scripts/tools/dx/gen_cicd_workflow_json\.py)$
+        # cicd-workflow.json is RENDERED by `da-tools init`'s own GitHub
+        # generator and shown by the portal's CI/CD setup wizard. Edit the
+        # generator or a pin in _init_pins.py but forget to regenerate → this
+        # fails before CI. Fix: `make cicd-workflow-json`.
+
       - id: test-infra-table-check
         name: "#4966: test-map's test-helper table must match the helpers' module docstrings"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_test_infra_table.py --check

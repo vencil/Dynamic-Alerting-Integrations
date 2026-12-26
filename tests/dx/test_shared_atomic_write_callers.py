@@ -198,6 +198,14 @@ def _setup_schema_json(mod, mp, root, target):
     return _argv_runner(mod, mp, [f"{mod.__name__}.py"])
 
 
+def _setup_cicd_workflow_json(mod, mp, root, target):
+    """gen_cicd_workflow_json: the one copy it names, at *target*."""
+    mp.setattr(mod, "_repo_root", lambda: root)
+    mp.setattr(mod, "OUT_REL", target.relative_to(root).as_posix())
+    mp.setattr(mod, "render", lambda: NEW)
+    return _argv_runner(mod, mp, ["gen_cicd_workflow_json.py"])
+
+
 def _setup_test_infra_table(mod, mp, root, target):
     """gen_test_infra_table: the one page it names, at *target*."""
     mp.setattr(mod, "_repo_root", lambda: root)
@@ -233,6 +241,9 @@ CALLERS: dict[str, Caller] = {
     "am_duration_json": Caller(
         "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py::main",
         None, _setup_schema_json),
+    "cicd_workflow_json": Caller(
+        "gen_cicd_workflow_json", "scripts/tools/dx/gen_cicd_workflow_json.py::main",
+        None, _setup_cicd_workflow_json),
     "test_infra_table": Caller(
         "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py::main",
         None, _setup_test_infra_table),
@@ -509,7 +520,7 @@ _READS_ITS_TARGET_FIRST = ["rule_pack_stats_inject",
                            "byo_rulepack_table", "tool_map", "doc_map",
                            "rule_pack_readme", "alert_reference_zh", "alert_reference_en",
                            # third batch: their bare write blocked on the FIFO
-                           "tenant_id_json", "am_duration_json",
+                           "tenant_id_json", "am_duration_json", "cicd_workflow_json",
                            # fourth batch: their read of the target blocked
                            "reserved_key_lists", "recipe_contract"]
 
@@ -539,7 +550,7 @@ def test_a_fifo_target_is_rc2_before_anything_reads_it(name, root, monkeypatch):
     assert stat.S_ISFIFO(os.stat(target).st_mode)
 
 
-@pytest.mark.parametrize("name", ["tenant_id_json", "am_duration_json",
+@pytest.mark.parametrize("name", ["tenant_id_json", "am_duration_json", "cicd_workflow_json",
                                   "reserved_key_lists", "recipe_contract"])
 def test_a_fifo_target_under_check_is_rc2_before_anything_reads_it(name, root, monkeypatch):
     """#3981, fourth batch: the four `--check` hooks compared the target's
@@ -676,7 +687,8 @@ def test_check_with_a_target_as_stdin_keeps_its_answer(script):
     assert done.returncode == 0, (rel, done.stdout, done.stderr)
 
 
-@pytest.mark.parametrize("name", ["tenant_id_json", "am_duration_json", "recipe_contract"])
+@pytest.mark.parametrize("name", ["tenant_id_json", "am_duration_json", "cicd_workflow_json",
+                                  "recipe_contract"])
 def test_the_target_directory_is_created_when_absent(name, root, monkeypatch):
     """The generators that made the directory of a copy they add (a new
     portal data file) still do."""
@@ -789,7 +801,7 @@ def test_the_caller_table_is_the_surveyed_population():
     third batch: two generators of committed copies of a schema definition;
     fourth batch: sync_schema and gen_recipe_contract. #4966: the generated
     test-map helper table."""
-    assert len(CALLERS) == 16
+    assert len(CALLERS) == 17
     for caller in CALLERS.values():
         rel, function = caller.site.split("::")
         source = (REPO_ROOT / rel).read_text(encoding="utf-8")

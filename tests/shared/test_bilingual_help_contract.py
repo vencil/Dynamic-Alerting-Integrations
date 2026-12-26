@@ -156,6 +156,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "doc_coverage.py": _R_DX,
     "gen_adr_checks.py": _R_DX,
     "gen_agent_adapters.py": _R_DX,
+    "gen_cicd_workflow_json.py": _R_DX,
     "gen_recipe_contract.py": _R_DX,
     "gen_tenant_id_json.py": _R_DX,
     "generate_adr_index.py": _R_DX,

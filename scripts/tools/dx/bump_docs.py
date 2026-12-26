@@ -165,6 +165,8 @@ VERSION_LINES = tuple(VERSION_LINE_SOURCES)
 # expanded to nothing and went silent — hence the single named constant, so a
 # future move breaks one line instead of drifting rule by rule (#1407).
 PORTAL_JSX_DIR = "tools/portal/src/interactive/tools"
+#: The portal wizard's workflow, generated from `da-tools init` (#5209).
+CICD_WORKFLOW_JSON = f"{PORTAL_JSX_DIR}/_common/data/cicd-workflow.json"
 
 # Semver with optional pre-release suffix (-preview, -rc1, -beta, etc.)
 #
@@ -238,6 +240,16 @@ def _build_tools_rules():
             "pattern": r"ghcr\.io/vencil/da-tools:v?" + _SEMVER,
             "replacement": lambda v: f"ghcr.io/vencil/da-tools:v{v}",
         })
+    # #5209: the wizard's default image, in the JSON generated from the CLI
+    # (gen_cicd_workflow_json.py). Rewritten here so that `--check` sees it and
+    # the VERSION bump needs no second command; test_bump_docs.py holds the
+    # result to what the generator would write.
+    rules.append({
+        "file": CICD_WORKFLOW_JSON,
+        "desc": "da-tools image the portal CI/CD wizard defaults to",
+        "pattern": r'"daToolsImage": "ghcr\.io/vencil/da-tools:v' + _SEMVER + '"',
+        "replacement": lambda v: f'"daToolsImage": "ghcr.io/vencil/da-tools:v{v}"',
+    })
     # ⚠️ README.md, README.en.md and components/threshold-exporter/README.md
     # were in this list and matched nothing: none of them pins a da-tools
     # image any more. They name the image unpinned in prose
@@ -570,10 +582,11 @@ def _build_exporter_rules():
             "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
         },
         # #2932: the chart version `da-tools init --deploy helm` pins in the
-        # generated workflow / pipeline, and the portal CI/CD wizard's twin of
-        # it. Neither file can read Chart.yaml where it runs (the da-tools
-        # image ships no helm/, the portal is a browser bundle), so both are
-        # literals this line moves together with Chart.yaml.
+        # generated workflow / pipeline. It cannot read Chart.yaml where it
+        # runs (the da-tools image ships no helm/), so it is a literal this
+        # line moves together with Chart.yaml. The two rules after it move the
+        # copy in the workflow generated for the portal wizard (#5209);
+        # test_bump_docs.py holds them to what gen_cicd_workflow_json.py writes.
         {
             "file": "scripts/tools/ops/_init_pins.py",
             "desc": "chart version da-tools init pins in the helm apply stage",
@@ -581,10 +594,16 @@ def _build_exporter_rules():
             "replacement": lambda v: f"THRESHOLD_EXPORTER_CHART_VERSION = '{v}'",
         },
         {
-            "file": "tools/portal/src/interactive/tools/cicd-setup-wizard/utils/generators.js",
-            "desc": "chart version the portal CI/CD wizard preview pins",
-            "pattern": r"^const CICD_THRESHOLD_EXPORTER_CHART_VERSION = '" + _SEMVER + "';",
-            "replacement": lambda v: f"const CICD_THRESHOLD_EXPORTER_CHART_VERSION = '{v}';",
+            "file": CICD_WORKFLOW_JSON,
+            "desc": "chart --version in the portal CI/CD wizard's workflow",
+            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
+            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
+        },
+        {
+            "file": CICD_WORKFLOW_JSON,
+            "desc": "chart version in the error messages of the portal CI/CD wizard's workflow",
+            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter " + _SEMVER,
+            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter {v}",
         },
         {
             "file": "docs/scenarios/gitops-ci-integration.md",
