@@ -149,13 +149,17 @@ func servedDay(cfg *config.ThresholdConfig, at time.Time,
 		}
 	}
 	for tenant, tv := range out {
-		described := cfg.DescribedTenant(tenant) // once per tenant: it copies the tenant's map
+		// Once per tenant: each copies the tenant's map.
+		described, written := cfg.DescribedTenant(tenant), cfg.WrittenTenant(tenant)
 		for k, e := range tv.Keys {
 			if strings.HasPrefix(k, "_") {
 				continue
 			}
 			// The schedule as written: a piece's value is fixed, so it has none.
 			e.DeadEntries = deadEntriesOf(described, undeliverable[tenant], k)
+			// Of the lines as written: past the kept line's `expires:` the
+			// other one is served, and described no longer pairs the two.
+			e.foldedBeside = config.FoldedAway(written, k)
 			tv.Keys[k] = e
 		}
 	}

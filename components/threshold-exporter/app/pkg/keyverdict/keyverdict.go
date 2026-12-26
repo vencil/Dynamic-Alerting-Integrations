@@ -221,6 +221,13 @@ type ServedKey struct {
 	// DeadEntries: the entries of the key's schedule /metrics serves at no
 	// minute of the day; nil for none.
 	DeadEntries []config.DeadEntry
+	// FoldedBeside: the line is written beside the threshold's other spelling
+	// in one map of one file, which keeps the other (config.FoldedAway) — the
+	// effective config names only that one, so its source is this line's too.
+	FoldedBeside bool
+	// RootDisable: the entry stands for the root's `disable` the tenant
+	// inherits, not for a line of the tenant's config under this key.
+	RootDisable bool
 }
 
 // ServedTenant is one tenant's served reading.
@@ -485,13 +492,16 @@ func Judge(in Input) Tree {
 			}
 			sk, hasSk := sv.Keys[key]
 			src, hasSrc := ef.Sources[key]
-			// Not for a line the build cannot deliver: it is a subtree
-			// default's, in another file than the line that is served.
-			_, undeliverable := in.Undeliverable[tenant][key]
-			if !hasSrc && sk.Reason == ReasonShadowed && !undeliverable {
+			if !hasSrc && sk.FoldedBeside {
 				src, hasSrc = otherSpellingSource(ef.Sources, key)
 			}
 			if hasSrc && src.Layer == config.KeyLayerDefaults && fileLevelKey(key) {
+				continue
+			}
+			// The root's `disable` under a threshold the tenant writes in its
+			// other spelling: that line has the row, as it does when it is in
+			// this spelling; no layer of the tenant's writes this one.
+			if _, written := otherSpellingSource(ef.Sources, key); written && !hasSrc && sk.RootDisable {
 				continue
 			}
 			var value any
@@ -668,9 +678,11 @@ func namedByPolicy(tenant, key string, heads []PolicyHead, policy func(string) s
 	return false
 }
 
-// otherSpellingSource is the source of a shadowed key the decode folded away:
-// the one of the threshold's other spelling. The two are lines of one map of
-// one file, and the effective config names only the line that is served.
+// otherSpellingSource is the source of the other spelling of key's threshold.
+// It is key's own source only for a line folded away beside that spelling
+// (ServedKey.FoldedBeside): the line of another key with no source may be in
+// another file (a profile's retired spelling, served once the tenant's current
+// one has expired).
 func otherSpellingSource(sources map[string]config.KeySource, key string) (config.KeySource, bool) {
 	_, spellings := config.SpellingsOf(key)
 	for _, s := range spellings {
