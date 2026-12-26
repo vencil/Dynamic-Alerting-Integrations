@@ -154,7 +154,8 @@ da-guard judges thresholds, not routing and policy; those are the business of th
 
 ### 10. tenant-api read endpoints
 
-- No GET endpoint returns routing as the generator renders it. When someone needs it, `GET /tenants/{id}/routing` is added, its content produced by the generator container.
+- `GET /tenants/{id}/routing` serves the Portal's routing form. What the tenant's own file writes is read by Go; the merged routing, what the tenant inherits when it writes nothing, and which routing profiles it can reference are answered by the generator container. tenant-api merges nothing itself.
+- The response carries no credential in the clear, not even for a caller who may write: a credential written out in the tenant file is replaced by a marker, and sending that marker back in a `PUT` to the same endpoint keeps the stored value.
 - The `_routing` in the `/effective` response is the raw key as the exporter merges it, not rendered routing.
 
 ### 11. Code that must not come back

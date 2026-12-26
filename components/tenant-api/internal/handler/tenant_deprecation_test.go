@@ -340,7 +340,7 @@ func TestPutCustomAlerts_DeprecatedKeyFile_200CarriesWarnings(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("PutTenantCustomAlerts() status = %d, want 200; body: %s", w.Code, w.Body.String())
 	}
-	var resp PutCustomAlertsResponse
+	var resp PartialWriteResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}

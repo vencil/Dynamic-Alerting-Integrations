@@ -79,6 +79,7 @@ var (
 	_ gitops.WriteValidator       = (*Gate)(nil)
 	_ gitops.NormalizationRefuser = (*Gate)(nil)
 	_ gitops.RenderedSplitRefuser = (*Gate)(nil)
+	_ gitops.RoutingExplainer     = (*Gate)(nil)
 )
 
 // RefuseRenderedSplit is the refusal of a write whose split cannot be
@@ -138,7 +139,7 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 		}
 		v, err := g.client.Validate(ctx, base, writes, remaining, opts)
 		if err != nil {
-			if opts.Render && g.renderUnsupported(ctx, err) {
+			if opts.Render && g.unsupported(ctx, err, CapabilityRender) {
 				return nil, unavailable(ReasonGeneratorTooOld, "the generator does not take `render` (#4570): "+
 					"its image predates it, so the split of conf.d tenant-api commits with every write cannot be made")
 			}
@@ -295,19 +296,45 @@ func (g *Gate) fromCallError(ctx context.Context, err error) error {
 	return err
 }
 
-// renderUnsupported reports whether err, the answer to a request carrying
-// `render`, is a 400 from a service that does not list the render
-// capability: an image older than #4570 refuses the field as malformed, and
+// ExplainRouting asks what tenant's routing is made of at commit base
+// (gitops.RoutingExplainer). Errors as ValidateWrites', but none is counted
+// as a write's refusal: nothing was to be written (gitops.WithPreview).
+func (g *Gate) ExplainRouting(ctx context.Context, base, tenant string) (*gitops.ExplainedRouting, error) {
+	ctx = gitops.WithPreview(ctx)
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = g.now().Add(FallbackDeadline)
+	}
+	remaining := deadline.Sub(g.now())
+	if remaining < g.minJudge {
+		return nil, g.reject(ctx, ReasonNoTime, "too little of the request's time is left to read the routing; retry")
+	}
+	v, err := g.client.Explain(ctx, base, tenant, remaining)
+	if err != nil {
+		if g.unsupported(ctx, err, CapabilityExplain) {
+			return nil, unavailable(ReasonGeneratorTooOld, "the generator does not take `explain`: its image predates it")
+		}
+		return nil, g.fromCallError(ctx, err)
+	}
+	if v.Result == ResultRejected {
+		return nil, g.reject(ctx, v.Reason, "")
+	}
+	return v.Explained, nil
+}
+
+// unsupported reports whether err, the answer to a request carrying an
+// optional field, is a 400 from a service that does not list that field's
+// capability: an image that predates it refuses the field as malformed, and
 // that is the container being too old (503), not the write being invalid
 // (422). Only a status that positively lacks the capability decides; one
 // that cannot be read leaves err as it is.
-func (g *Gate) renderUnsupported(ctx context.Context, err error) bool {
+func (g *Gate) unsupported(ctx context.Context, err error, capability string) bool {
 	var rej *RejectedError
 	if !errors.As(err, &rej) || rej.Reason != ReasonInvalidRequest {
 		return false
 	}
 	st, serr := g.client.Status(ctx)
-	return serr == nil && !st.SupportsRender()
+	return serr == nil && !st.Supports(capability)
 }
 
 // reject is the *RejectedError of reason, counted in

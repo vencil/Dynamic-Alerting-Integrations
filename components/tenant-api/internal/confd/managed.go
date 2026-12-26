@@ -45,7 +45,8 @@ const (
 	GitManagedSeveralDocuments = "several_documents"
 	// GitManagedYAMLIndirection: an anchor, an alias, a merge key (<<) or a
 	// key that is not an untagged scalar — at the top level or directly
-	// under `tenants:`.
+	// under `tenants:`. GET / PUT /tenants/{id}/routing also give it for one
+	// inside the tenant's routing, which alone they then do not manage.
 	GitManagedYAMLIndirection = "yaml_indirection"
 	// GitManagedTenantCount: the file declares several tenants.
 	GitManagedTenantCount = "tenant_count"

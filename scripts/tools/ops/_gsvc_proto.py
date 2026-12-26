@@ -42,7 +42,7 @@ RENDER_CONFIG_FILE = "da-render.yaml"
 #: service takes. A service older than one rejects a request carrying it as
 #: a malformed request (400: ``parse_validate_request`` refuses an unknown
 #: field), so a caller sends such a field only to a service that lists it.
-CAPABILITIES = ("render",)
+CAPABILITIES = ("render", "explain")
 
 #: #4570: the largest --max-result-bytes the service starts with (the
 #: default too), and the most an answer to POST /v1/validate adds to the
@@ -73,7 +73,9 @@ UNAVAILABLE_REASONS = ("tool_fault", "generator_too_old", "internal_error")
 #: closed set. tenant-api renders every message from the reason; what the
 #: service knows beyond it goes to the service's own log.
 VERDICT_KEYS = frozenset({"result", "reason", "rc", "findings", "validated", "cache",
-                          "key_verdict", "queue_wait_ms", "rendered"})
+                          "key_verdict", "queue_wait_ms", "rendered", "explained"})
+#: An ``explained`` that is not null (``_grar_merge.explained_routing``).
+EXPLAINED_KEYS = frozenset({"final", "inherited", "profiles"})
 ERROR_KEYS = frozenset({"error", "reason", "tool_fault"})
 ERRORS = frozenset({"BAD_REQUEST", "NOT_FOUND", "METHOD_NOT_ALLOWED", "LENGTH_REQUIRED",
                     "PAYLOAD_TOO_LARGE", "VALIDATOR_UNAVAILABLE", "POLICY_UNAVAILABLE"})
@@ -100,6 +102,10 @@ def validate_answer_problem(status: int, doc: object) -> Optional[str]:
     kv = doc.get("key_verdict")
     if kv is not None and (not isinstance(kv, dict) or set(kv) - KEY_VERDICT_KEYS):
         return "a key_verdict outside the closed set"
+    explained = doc.get("explained")
+    if explained is not None and (not isinstance(explained, dict)
+                                  or set(explained) != EXPLAINED_KEYS):
+        return "an explained outside the closed set"
     return rendered_problem(doc.get("rendered"))
 
 
@@ -264,6 +270,9 @@ class ValidateRequest:
     #: #4570: on a pass, also split the judged tree with the base commit's
     #: render config (``RENDER_CONFIG_FILE``) and answer the files.
     render: bool = False
+    #: The tenant whose routing to explain instead of judging anything:
+    #: ``result`` is then ``explained``. Never with writes or ``render``.
+    explain: Optional[str] = None
 
 
 def path_problem(path: object) -> Optional[str]:
@@ -298,7 +307,7 @@ def parse_validate_request(body: bytes, object_format: str,
         raise RequestError(f"body is not JSON: {exc}") from None
     if not isinstance(doc, dict):
         raise RequestError("body must be a JSON object")
-    unknown = sorted(set(doc) - {"base_commit", "writes", "deadline_ms", "render"})
+    unknown = sorted(set(doc) - {"base_commit", "writes", "deadline_ms", "render", "explain"})
     if unknown:
         raise RequestError(f"unknown field(s): {', '.join(unknown)}")
     for key in ("base_commit", "writes", "deadline_ms"):
@@ -323,6 +332,12 @@ def parse_validate_request(body: bytes, object_format: str,
     render = doc.get("render", False)
     if not isinstance(render, bool):
         raise RequestError("render must be a boolean")
+
+    explain = doc.get("explain")
+    if explain is not None and not isinstance(explain, str):
+        raise RequestError("explain must be a string (a tenant id)")
+    if explain is not None and (doc["writes"] != [] or render):
+        raise RequestError("explain takes no writes and no render")
 
     raw_writes = doc["writes"]
     if not isinstance(raw_writes, list):
@@ -365,7 +380,7 @@ def parse_validate_request(body: bytes, object_format: str,
         else:
             raise RequestError(
                 f"{where} must be {{path, content_b64}} or {{path, delete: true}}")
-    return ValidateRequest(commit, tuple(writes), deadline, render)
+    return ValidateRequest(commit, tuple(writes), deadline, render, explain)
 
 
 def judgement_seconds(deadline_ms: int, max_seconds: float,

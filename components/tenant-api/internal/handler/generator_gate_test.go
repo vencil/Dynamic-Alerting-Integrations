@@ -9,6 +9,7 @@ package handler
 //
 //	PUT /tenants/{id}                 direct (Put) and PR (PutPR)
 //	PUT /tenants/{id}/custom-alerts   direct (Put with a base hash)
+//	PUT /tenants/{id}/routing         direct and PR mode
 //	POST /tenants/batch               direct sync, direct async (WriteBatch), PR (WritePRBatch)
 //	POST /groups/{id}/batch           direct sync, direct async (WriteBatch), PR (WritePRBatch)
 
@@ -100,11 +101,13 @@ func gatePaths() []gatePath {
 			f.lastBody = string(raw)
 			return resp.StatusCode, nil
 		}},
+		{"direct/routing", WriteModeDirect, putRoutingOnTA},
 		{"direct/tenant batch sync", WriteModeDirect, batch("", tenantOps, false)},
 		{"direct/tenant batch async", WriteModeDirect, batch("", tenantOps, true)},
 		{"direct/group batch sync", WriteModeDirect, batch("g-ok", groupOps, false)},
 		{"direct/group batch async", WriteModeDirect, batch("g-ok", groupOps, true)},
 		{"pr/PUT", WriteModePRGitHub, put(nil)},
+		{"pr/routing", WriteModePRGitHub, putRoutingOnTA},
 		{"pr/tenant batch", WriteModePRGitHub, batch("", tenantOps, false)},
 		{"pr/group batch", WriteModePRGitHub, batch("g-ok", groupOps, false)},
 	}

@@ -60,7 +60,7 @@ func TestScanExtra_ReadsEveryShape(t *testing.T) {
 		"TASK_NOT_FOUND hint internal/handler/task.go",
 		"TENANT_CONFIG_NOT_LOADABLE parse_tree_kind internal/handler/partial_write.go",
 		"INVALID_BODY admission internal/handler/federation/policy.go",
-		"precondition_failed current_source_hash internal/handler/tenant_custom_alerts.go",
+		"precondition_failed current_source_hash internal/handler/tenant_partial_put.go",
 		"generator_findings unrelated_findings_withheld internal/handler/error_render.go",
 		"tenant_file_not_regular tenant_id internal/handler/error_render.go",
 		"generator_rejected_retryable reason internal/handler/error_render.go",

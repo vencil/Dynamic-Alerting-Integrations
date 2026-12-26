@@ -82,6 +82,8 @@ var writeRouteManifest = map[string]string{
 		" — site #10: covers direct commit AND PR mode before body read / policy detail leak",
 	"PUT /api/v1/tenants/{id}/custom-alerts": gateTopOfHandler +
 		" — site #11: covers direct commit AND PR mode",
+	"PUT /api/v1/tenants/{id}/routing": gateTopOfHandler +
+		" — as custom-alerts: covers direct commit AND PR mode",
 	"PUT /api/v1/tenants/{id}/federation": gateInHandler +
 		" — site #9: PermAdmin on path {id}, same bar as token issuance",
 	"PUT /api/v1/tenants/{id}/federation/log-visibility": gateInHandler +
@@ -183,6 +185,7 @@ var readRouteManifest = map[string]string{
 	"GET /api/v1/tenants/{id}/":                          gateReadByIDOrg + " — primary IDOR: full tenant config incl. thresholds",
 	"GET /api/v1/tenants/{id}/effective":                 gateReadByIDOrg + " — merged effective config + hashes",
 	"GET /api/v1/tenants/{id}/metrics":                   gateReadByIDOrg + " — metric discovery catalog (Prometheus proxy)",
+	"GET /api/v1/tenants/{id}/routing":                   gateReadByIDOrg + " — the tenant's own routing + the generator's merge, credentials never shown (ADR-203 §10)",
 	"GET /api/v1/tenants/{id}/versions":                  gateReadByIDOrg + " — version reconciliation (Prometheus probe, #716)",
 	"GET /api/v1/tenants/{id}/federation":                gateReadByIDOrg + " — per-tenant federation metric subset",
 	"GET /api/v1/tenants/{id}/federation/log-visibility": gateReadByIDOrg + " — per-tenant log visibility selection",

@@ -13,9 +13,9 @@ package gitops
 //
 // The paths (the list the #2903 test walks, writer_validator_test.go):
 //
-//   - Put (PUT /tenants/{id}, and PUT /tenants/{id}/custom-alerts)
+//   - Put (PUT /tenants/{id}, and its /custom-alerts and /routing)
 //   - WriteBatch (direct-mode tenant and group batches, sync and async)
-//   - PutPR (PR-mode PUT /tenants/{id}, and PUT /tenants/{id}/custom-alerts)
+//   - PutPR (PR-mode PUT /tenants/{id}, and its /custom-alerts and /routing)
 //   - WritePRBatch (PR-mode tenant and group batches)
 //
 // base is the commit the write lands on: the serving HEAD under the lock in
