@@ -64,6 +64,7 @@
 package keyverdict
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -506,7 +507,7 @@ func Judge(in Input) Tree {
 			if hasSrc {
 				sk, hasSk = withOtherSpelling(sv.Keys, ef.Sources, key, sk, hasSk)
 			}
-			if !hasSrc && judgedOnOtherRow(sv.Keys, ef.Sources, key) {
+			if judgedOnOtherRow(sv.Keys, ef.Sources, key) {
 				continue
 			}
 			var value any
@@ -698,34 +699,55 @@ func otherSpellingSource(sources map[string]config.KeySource, key string) (confi
 	return config.KeySource{}, false
 }
 
-// entryJudgedOn reports whether the served entry of s, a spelling no line of
-// the tenant's config has a source for, says what the line of key, the
-// threshold's other spelling, is served as — as it does when both layers use
-// one spelling:
+// entryJudgedOn reports whether the served entry of s says what the line of
+// key, the threshold's other spelling, is served as — as it does when both
+// layers use one spelling:
 //   - InPlaceOf: a lower layer's line, served past key's `expires:`;
 //   - RootDisable: what the root's `disable` does under key's line;
-//   - or the line a deeper subtree level left served by writing key with a
-//     value the exporter refuses. Only a `defaults` line, with no entry but the
-//     root's `disable`: a tenant's or profile's line with none is not served.
+//   - or, where key's line has no entry but the root's `disable`, the line a
+//     value the exporter does not serve left served: one of a layer below
+//     (lineBelow), or, under a `defaults` line, one with no source — the
+//     effective config names no line a later layer's displaced.
 func entryJudgedOn(keys map[string]ServedKey, sources map[string]config.KeySource, s, key string) bool {
 	e, ok := keys[s]
-	if _, written := sources[s]; !ok || s == key || written {
+	if !ok || s == key {
 		return false
 	}
 	if e.InPlaceOf || e.RootDisable {
 		return true
 	}
-	own, has := keys[key]
-	return sources[key].Layer == config.KeyLayerDefaults && (!has || own.RootDisable)
+	if own, has := keys[key]; has && !own.RootDisable {
+		return false
+	}
+	if _, written := sources[s]; written {
+		return lineBelow(sources, s, key)
+	}
+	return sources[key].Layer == config.KeyLayerDefaults
 }
 
-// judgedOnOtherRow reports whether the entry of key, which has no source, is
-// judged on the row of the threshold's other spelling (entryJudgedOn): that
-// line has the row, as it does when it is in this spelling.
+// lineBelow reports whether the line of s is one of a layer below key's line.
+// Two lines of one layer (one map) are not: each is judged for itself.
+func lineBelow(sources map[string]config.KeySource, s, key string) bool {
+	lower, okLower := sources[s]
+	upper, ok := sources[key]
+	if !ok || !okLower {
+		return false
+	}
+	if lower.Layer != upper.Layer {
+		return slices.Index(collisionLayers, lower.Layer) > slices.Index(collisionLayers, upper.Layer)
+	}
+	return lower.Level != nil && upper.Level != nil && *lower.Level < *upper.Level
+}
+
+// judgedOnOtherRow reports whether key has no row: the threshold's other
+// spelling has a line in the config, and key's is below it, or key has none
+// and its entry is judged on that row (entryJudgedOn) — as the one row they are
+// when both are in one spelling.
 func judgedOnOtherRow(keys map[string]ServedKey, sources map[string]config.KeySource, key string) bool {
+	_, own := sources[key]
 	_, spellings := config.SpellingsOf(key)
 	for _, s := range spellings {
-		if _, written := sources[s]; written && entryJudgedOn(keys, sources, key, s) {
+		if _, written := sources[s]; written && (lineBelow(sources, key, s) || !own && entryJudgedOn(keys, sources, key, s)) {
 			return true
 		}
 	}

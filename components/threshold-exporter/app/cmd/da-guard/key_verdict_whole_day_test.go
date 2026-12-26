@@ -687,26 +687,37 @@ func TestKeyVerdict_BothSpellingsBelowAnExpiredLineAreStillRefused(t *testing.T)
 	}
 }
 
-// Two subtree levels writing one threshold, the deeper with a value the
-// exporter refuses: the shallower line stays served, and the verdict is the
-// same whichever spelling each level uses. The refused value is the main
-// gate's to report, in either spelling.
-func TestKeyVerdict_ARefusedDeeperLevelsSpellingChangesNoVerdict(t *testing.T) {
+// Two layers writing one threshold, the upper with a value the exporter does
+// not serve: the lower line stays served, and the verdict is the same whichever
+// spelling each layer uses. The refused value is the main gate's to report, in
+// either spelling.
+func TestKeyVerdict_ARefusedUpperLinesSpellingChangesNoVerdict(t *testing.T) {
 	t.Parallel()
 	const retired, current = "mysql_cpu", "mysql_threads_running"
 	for _, root := range []string{"80", "disable"} {
 		for _, suffix := range []string{"", "_critical"} {
-			for _, shallow := range []string{`"60"`, "disable", "null"} {
-				for _, deep := range []string{"abc", "[1, 2]", `""`} {
+			for _, shallow := range []string{`"60"`, "disable", "null", "{default: abc}"} {
+				for _, deep := range []string{"abc", "[1, 2]", `""`, "{default: abc}", `{default: abc, expires: "2026-01-01T00:00:00Z"}`,
+					`subtree {default: abc, expires: "2026-01-01T00:00:00Z"}`, `tenant {default: abc, expires: "2026-01-01T00:00:00Z"}`} {
 					t.Run(strings.Join([]string{root, suffix, shallow, deep}, "/"), func(t *testing.T) {
 						t.Parallel()
 						judged := func(shallowKey, deepKey string) string {
-							_, _, doc := keyVerdictAt(t, map[string]string{
-								"_defaults.yaml":     "defaults:\n  " + current + ": " + root + "\n",
-								"g/_defaults.yaml":   "defaults:\n  " + shallowKey + suffix + ": " + shallow + "\n",
-								"g/h/_defaults.yaml": "defaults:\n  " + deepKey + suffix + ": " + deep + "\n",
-								"g/h/ta.yaml":        "tenants:\n  ta:\n    _metadata: {owner: x}\n",
-							}, kvOutWindow)
+							files := map[string]string{
+								"_defaults.yaml":   "defaults:\n  " + current + ": " + root + "\n",
+								"g/_defaults.yaml": "defaults:\n  " + shallowKey + suffix + ": " + shallow + "\n",
+								"g/h/k/ta.yaml":    "tenants:\n  ta:\n    _metadata: {owner: x}\n",
+							}
+							value, tenant := strings.CutPrefix(deep, "tenant ")
+							value, between := strings.CutPrefix(value, "subtree ")
+							if tenant {
+								files["g/h/k/ta.yaml"] += "    " + deepKey + suffix + ": " + value + "\n"
+							} else {
+								files["g/h/_defaults.yaml"] = "defaults:\n  " + deepKey + suffix + ": " + value + "\n"
+							}
+							if between { // the served line is the deepest one
+								files["g/h/k/_defaults.yaml"] = "defaults:\n  " + shallowKey + suffix + ": {default: abc}\n"
+							}
+							_, _, doc := keyVerdictAt(t, files, kvOutWindow)
 							out := []string{fmt.Sprint("blocks ", doc["blocks"])}
 							for _, row := range doc["tenants"].(map[string]any)["ta"].([]any) {
 								r := row.(map[string]any)

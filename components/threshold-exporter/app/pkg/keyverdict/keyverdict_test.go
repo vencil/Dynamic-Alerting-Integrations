@@ -362,7 +362,10 @@ func TestWithOtherSpelling(t *testing.T) {
 	const key, other = "mysql_threads_running", "mysql_cpu"
 	defaults := map[string]config.KeySource{key: {Layer: config.KeyLayerDefaults}}
 	tenant := map[string]config.KeySource{key: {Layer: config.KeyLayerTenant}}
-	both := map[string]config.KeySource{key: defaults[key], other: defaults[key]}
+	at := func(k, o config.KeySource) map[string]config.KeySource {
+		return map[string]config.KeySource{key: k, other: o}
+	}
+	sub := func(n int) config.KeySource { return config.KeySource{Layer: config.KeyLayerDefaults, Level: level(n)} }
 	own, lower := ServedKey{Reason: "own"}, ServedKey{Reason: "lower"}
 	root, inPlace := ServedKey{Reason: "root", RootDisable: true, Disable: "noop"}, ServedKey{Reason: "lower", InPlaceOf: true}
 	for name, tc := range map[string]struct {
@@ -370,13 +373,18 @@ func TestWithOtherSpelling(t *testing.T) {
 		own, other *ServedKey
 		reason     string // of the entry key's row is judged on
 		disable    string
-		moved      bool // other's entry has no row of its own
+		moved      bool // other has no row of its own
 	}{
 		"a refused subtree line":                    {defaults, nil, &lower, "lower", "", true},
 		"beside the root's disable":                 {defaults, &root, &lower, "lower", "noop", true},
 		"a subtree line with an entry":              {defaults, &own, &lower, "own", "", false},
 		"a tenant's line with none":                 {tenant, nil, &lower, "", "", false},
-		"the other spelling has a line":             {both, nil, &lower, "", "", false},
+		"beside a line of the same map":             {at(sub(1), sub(1)), nil, &lower, "", "", false},
+		"over a shallower level's line":             {at(sub(2), sub(1)), nil, &lower, "lower", "", true},
+		"under a deeper level's line":               {at(sub(1), sub(2)), nil, &lower, "", "", false},
+		"a tenant's line over a subtree's":          {at(tenant[key], sub(1)), nil, &lower, "lower", "", true},
+		"over one served as the root's disable":     {at(tenant[key], sub(1)), nil, &root, "root", "noop", true},
+		"a line with an entry over a subtree's":     {at(sub(2), sub(1)), &own, &lower, "own", "", true},
 		"served in the place of the tenant's":       {tenant, &own, &inPlace, "lower", "", true},
 		"the root's disable under the tenant's":     {tenant, &own, &root, "own", "noop", true},
 		"the root's disable, the tenant's unserved": {tenant, nil, &root, "root", "noop", true},
@@ -393,10 +401,8 @@ func TestWithOtherSpelling(t *testing.T) {
 		if got.Reason != tc.reason || got.Disable != tc.disable {
 			t.Errorf("%s: judged on %q, disable %q, want %q, %q", name, got.Reason, got.Disable, tc.reason, tc.disable)
 		}
-		if _, written := tc.sources[other]; !written {
-			if moved := judgedOnOtherRow(keys, tc.sources, other); moved != tc.moved {
-				t.Errorf("%s: the other entry judged on key's row: %v, want %v", name, moved, tc.moved)
-			}
+		if moved := judgedOnOtherRow(keys, tc.sources, other); moved != tc.moved {
+			t.Errorf("%s: no row for the other spelling: %v, want %v", name, moved, tc.moved)
 		}
 	}
 }
