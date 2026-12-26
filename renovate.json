@@ -307,13 +307,6 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "#1354 — the signing / SBOM chain in release.yaml is 'bump deliberately' (its own comment): every update waits for a Dependency Dashboard tick instead of riding the grouped Actions PR. Its own groupName is load-bearing: without it these inherit `GitHub Actions` from the rule above, so an approved signing-chain bump would share one PR with unrelated action updates.",
-      "matchManagers": ["github-actions"],
-      "matchDepNames": ["sigstore/cosign-installer", "anchore/sbom-action"],
-      "dependencyDashboardApproval": true,
-      "groupName": "release signing chain"
-    },
-    {
       "description": "#1354 — the Go builder image is NOT Renovate's: the Go SSOT is each module's go.mod, and tests/ops/test_go_toolchain_parity.py binds every `FROM golang:` to it. A one-sided Renovate bump would be red by construction.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["golang"],
@@ -333,7 +326,7 @@
       "enabled": false
     },
     {
-      "description": "#1354 — `with:` tool versions (depType uses-with: setup-node node-version, setup-python python-version, setup-go go-version, setup-helm version, trivy-action version, cosign-installer cosign-release, ...) are each bound to a devcontainer / Makefile / wrapper pin by test_toolchain_pin_parity.py, test_go_toolchain_parity.py or the release chain. The other side is not a Renovate dep, so a bump here is one-sided and red. Upgrade them by hand per docs/internal/toolchain-versions.md.",
+      "description": "#1354 — `with:` tool versions (depType uses-with: setup-node node-version, setup-python python-version, setup-go go-version, setup-helm version, trivy-action version, ...) are each bound to a devcontainer / Makefile / wrapper pin by test_toolchain_pin_parity.py or test_go_toolchain_parity.py. The other side is not a Renovate dep, so a bump here is one-sided and red. Upgrade them by hand per docs/internal/toolchain-versions.md.",
       "matchManagers": ["github-actions"],
       "matchDepTypes": ["uses-with"],
       "enabled": false

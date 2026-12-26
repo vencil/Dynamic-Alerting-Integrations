@@ -825,6 +825,8 @@ jobs:
       VIBE_REQUIRE_VECTOR: "1"
       # helm: every rendered-manifest test.
       VIBE_REQUIRE_HELM: "1"
+      # cosign: the release's signing (tests/dx/test_release_publish.py).
+      VIBE_REQUIRE_COSIGN: "1"
       # the portal ESLint ratchet's directive tests (#4292, #4404).
       VIBE_REQUIRE_PORTAL_ESLINT: "1"
       # the permission cases of tests/shared/test_lib_parse_tree_entries.py (setpriv).
@@ -905,6 +907,12 @@ jobs:
         uses: ./.github/actions/install-tool
         with:
           tool: actionlint
+
+      # The release's signing, with a local key (tests/dx/test_release_publish.py).
+      - name: Install cosign
+        uses: ./.github/actions/install-tool
+        with:
+          tool: cosign
 
       # The picomatch yaml-language-server 1.24.0 carries (#1815).
       - name: Install picomatch (editor glob parity reference)

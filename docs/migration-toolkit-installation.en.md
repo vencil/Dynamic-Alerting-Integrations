@@ -96,7 +96,7 @@ Each Release ships two sets of 6 cross-compiled binaries (12 archives total; `da
 | Windows | amd64 | `da-parser-windows-amd64.zip` |
 | Windows | arm64 | `da-parser-windows-arm64.zip` |
 
-Each archive contains **one** binary (or `<name>.exe`), plus a single `SHA256SUMS` file listing the hashes of every archive and raw binary. Customers download only what they need (just `da-guard` for conf.d/ validation; add `da-parser` for PromRule import + portability checks).
+Each archive contains **one** binary (or `<name>.exe`), plus a single `SHA256SUMS` file listing the hash of every other file on the Release. Customers download only what they need (just `da-guard` for conf.d/ validation; add `da-parser` for PromRule import + portability checks).
 
 ### Install (Linux/macOS)
 
@@ -156,14 +156,10 @@ For environments that cannot pull from `ghcr.io` at all (isolated internal regis
 ```bash
 TAG=tools/v2.9.0    # Synced by bump_docs.py at release time; replace with the tag you want
 VER=${TAG#tools/v}
-URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/${TAG}
 
-# 1. Download image tar + SHA256
-curl -fsSLO "${URL}/da-tools-image-v${VER}.tar.gz"
-curl -fsSLO "${URL}/da-tools-image-v${VER}.tar.gz.sha256"
-
-# 2. Verify hash
-sha256sum --check da-tools-image-v${VER}.tar.gz.sha256
+# 1.-2. Download the image tar and verify its signature and hash
+#       (how to get the script: Signature Verification, below)
+./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.tar.gz" --download-dir .
 
 # 3. Move the entire tar.gz into the air-gapped environment
 #    (USB / internal file transfer / etc.)
@@ -191,18 +187,18 @@ Each Release ships:
 
 | Asset | Contents |
 |---|---|
-| `SHA256SUMS` | Hashes of every archive and raw binary (da-guard / da-parser × 6 OS/ARCH combos; used by Paths B / C) |
-| `da-tools-image-v<X.Y.Z>.tar.gz.sha256` | Hash of the air-gapped image tar (used by Path C) |
+| `SHA256SUMS` | Hash of every other file on the Release: binary archives, the air-gapped image tar, SBOMs |
+| `SHA256SUMS.sigstore.json` | The signature of `SHA256SUMS`, see the next section |
+
+In `tools/v2.9.0` and earlier, `SHA256SUMS` lists the binaries only; the image tar's hash is in `da-tools-image-v<X.Y.Z>.tar.gz.sha256`.
 
 ## Signature Verification
 
-From `tools/v2.9.0` onward, every Release artefact ships with a
-**cosign keyless signature** ([sigstore](https://www.sigstore.dev/)
-ecosystem, the industry standard) plus an **SBOM** (both SPDX and
-CycloneDX formats). The signature proves an artefact came from our
-GitHub Actions release workflow at the specified `tools/v*` tag —
-not just "unmodified in transit" (sha256 already proves that), but
-"signed by the vencil release pipeline at this exact tag".
+Every `tools/v*` Release ships with a **cosign keyless signature** ([sigstore](https://www.sigstore.dev/)) and an **SBOM** (SPDX and CycloneDX). The signature proves a file came from our GitHub Actions release workflow at that tag, not just that it is unmodified.
+
+There is one signature: it signs `SHA256SUMS`, which lists the hash of every other file on the Release. The Docker image is signed separately, in the registry.
+
+**Requirement**: [cosign v3](https://docs.sigstore.dev/cosign/installation/) (v2.6.3 or later also works).
 
 ### Quick verification (recommended — using our helper script)
 
@@ -212,47 +208,51 @@ curl -fsSLo verify_release.sh \
     https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/scripts/tools/dx/verify_release.sh
 chmod +x verify_release.sh
 
-# Verify a single binary archive
-./verify_release.sh --tag tools/v2.9.0 --artefact da-parser-linux-amd64.tar.gz
+TAG=tools/v2.9.0; VER=${TAG#tools/v}
 
-# Verify the air-gapped image tar
-./verify_release.sh --tag tools/v2.9.0 --artefact da-tools-image-v2.8.0.tar.gz
+# A single binary archive
+./verify_release.sh --tag "$TAG" --artefact da-parser-linux-amd64.tar.gz
 
-# Verify the SBOM (CycloneDX format)
-./verify_release.sh --tag tools/v2.9.0 --artefact da-tools-image-v2.8.0.cyclonedx.json
+# The air-gapped image tar
+./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.tar.gz"
+
+# The SBOM (CycloneDX format)
+./verify_release.sh --tag "$TAG" --artefact "da-tools-image-v${VER}.cyclonedx.json"
 ```
 
-The script handles: (1) downloading the artefact + .sig + .cert +
-SHA256SUMS; (2) sha256 verification; (3) cosign signature verification
-with the certificate identity pinned to our release.yaml workflow path
-at the requested tag.
+The script downloads the file, verifies the signature of `SHA256SUMS` (the signer must be our release.yaml running at that tag), then compares the file's hash. In `tools/v2.9.0` and earlier each file has its own `.sig` + `.cert`; the same command verifies those too.
 
 ### Manual verification (recommended for customer CI — don't depend on our script)
 
-**Requirement**: [cosign v2.x](https://docs.sigstore.dev/cosign/installation/) installed.
-
-**Binary archive**:
+**Downloaded files**:
 
 ```bash
-TAG=tools/v2.9.0
+TAG=tools/v<X.Y.Z>
 ARTEFACT=da-parser-linux-amd64.tar.gz
 URL=https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG
 
-# Download artefact + signature + cert
-curl -fsSLo "$ARTEFACT"        "$URL/$ARTEFACT"
-curl -fsSLo "${ARTEFACT}.sig"  "$URL/${ARTEFACT}.sig"
-curl -fsSLo "${ARTEFACT}.cert" "$URL/${ARTEFACT}.cert"
+for f in "$ARTEFACT" SHA256SUMS SHA256SUMS.sigstore.json; do curl -fsSLO "$URL/$f"; done
 
-# Verify (certificate-identity points at our release workflow + tag;
-#         any param mismatch = not signed by THIS release)
+# The signer is our release workflow + tag; any mismatch = not signed by THIS release.
+# The file is checked only after the signature passes; any failure exits non-zero
 cosign verify-blob \
     --certificate-identity \
         "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-    --signature "${ARTEFACT}.sig" \
-    --certificate "${ARTEFACT}.cert" \
+    --bundle SHA256SUMS.sigstore.json \
+    SHA256SUMS && \
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`tools/v2.9.0` and earlier have no `SHA256SUMS.sigstore.json`; download the file's own `.sig` and `.cert` instead:
+
+```bash
+cosign verify-blob \
+    --certificate-identity \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/tools/v2.9.0" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --signature "${ARTEFACT}.sig" --certificate "${ARTEFACT}.cert" \
     "$ARTEFACT"
-# Verified OK ← success message
 ```
 
 **Docker image**:
@@ -277,26 +277,27 @@ Each Release includes a Docker-image SBOM in two formats:
 | `da-tools-image-v<X.Y.Z>.spdx.json` | SPDX (Linux Foundation) | Most enterprise vulnerability scanners, FedRAMP / NIST workflows |
 | `da-tools-image-v<X.Y.Z>.cyclonedx.json` | CycloneDX (OWASP) | Open-source supply chain tools (Dependency-Track, OWASP Defect Dojo, etc.) |
 
-Both SBOMs are also signed (matching `.sig` + `.cert`) — a tampered
-SBOM defeats the supply-chain story, so we sign it the same way as
-the binaries.
+Both SBOMs are listed in the signed `SHA256SUMS`; verify them the same way.
 
 ### Air-gapped verification
 
-cosign keyless verification depends on the sigstore TUF root + Rekor
-transparency log (requires outbound HTTPS). For fully air-gapped
-environments:
+The signature file `SHA256SUMS.sigstore.json` carries the certificate and the transparency-log proof, so offline verification only needs sigstore's trust root as well. Create it on a machine with internet access and take it in with the files:
 
-1. **Pre-sync the TUF mirror**: in an environment with internet
-   access, run `cosign initialize --mirror <local-https-mirror>` and
-   ship the `~/.sigstore` directory inside your air-gap import bundle.
-2. **Skip transparency log** (degraded but signature still verified):
-   ```bash
-   COSIGN_EXPERIMENTAL=1 cosign verify-blob --insecure-ignore-tlog \
-       --certificate-identity "..." \
-       --certificate-oidc-issuer "..." \
-       ...
-   ```
+```bash
+# On a machine with internet access (this step needs cosign v3)
+cosign trusted-root create --with-default-services --out trusted_root.json
+
+# In the air-gapped environment (TAG is the Release's tag)
+cosign verify-blob --trusted-root trusted_root.json \
+    --certificate-identity \
+        "https://github.com/vencil/Dynamic-Alerting-Integrations/.github/workflows/release.yaml@refs/tags/$TAG" \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --bundle SHA256SUMS.sigstore.json \
+    SHA256SUMS && \
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+The trust root changes when sigstore rotates its keys: create a new one each time you import a new Release.
 
 If your security team has concerns about cosign keyless or requires a
 different signing scheme (GPG, Authenticode, FIPS-validated keys, etc.),

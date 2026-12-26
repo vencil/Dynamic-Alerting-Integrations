@@ -44,18 +44,18 @@ lang: zh
 
 | 步驟 | 用途 |
 |---|---|
-| `Install cosign` | sigstore/cosign-installer@v3.7.0 pinning cosign v2.4.1 |
-| `Install syft` | anchore/sbom-action/download-syft@v0.17.7 pinning syft v1.18.1 |
-| `Sign Docker image` | `cosign sign` by digest (image@sha256:...)，不簽 tag (mutable) |
+| `Install cosign`、`Install syft` | 釘版在 `toolchain/cosign.env`、`toolchain/syft.env` |
+| `Check that signing works` | 發布任何東西之前，用同一個函式真簽、真驗一個小檔；每次發版因此多一筆公開的 Rekor 紀錄 |
+| `Publish image` | 掃描通過後 `cosign sign` 映像的 digest 並驗回，再寫 tag |
 | `Generate SBOM for Docker image` | syft 產 SPDX + CycloneDX 兩份格式 |
-| `Sign SBOM files` | cosign sign-blob 對 SBOM 也加簽 (tampered SBOM defeats supply chain) |
-| `Sign archives + SHA256SUMS` | 對 18 個 binary archive + SHA256SUMS index 各產 .sig + .cert |
-| `Sign air-gapped image tar` | `da-tools-image-v*.tar.gz` 也加簽 |
+| `Publish GitHub Release assets` | 對每個要上傳的檔（archive、離線映像 tar、SBOM）算出 `SHA256SUMS`，簽成 `SHA256SUMS.sigstore.json` 並驗回，再一起上傳 |
+
+簽與驗都在 `scripts/tools/dx/release_publish.py`。Python Tests 以本地金鑰對真的 cosign 跑同一個函式；GitHub 身分那一段只有 tag run 測得到，所以才有發布前的檢查。
 
 ### Permissions 必填
 
 `release-da-tools` job 必須有 `id-token: write` permission（cosign 用
-GitHub OIDC token 換 Fulcio 臨時 cert）。已加在 release.yaml L124-130。
+GitHub OIDC token 換 Fulcio 臨時 cert），`release-recipe-preview` 也是。
 
 ### 客戶端驗證
 
@@ -67,22 +67,19 @@ sha256 + cosign chain。
 
 ### Air-gapped 注意事項
 
-cosign keyless 預設依賴 Sigstore TUF root + Rekor transparency log
-查驗。**air-gapped 客戶**：
-- 預先 sync TUF root：`cosign initialize --mirror <local-mirror>`
-- Or 使用 offline 驗證 mode：`COSIGN_EXPERIMENTAL=1 cosign verify-blob`
-  with `--insecure-ignore-tlog` (失去 transparency 但保留簽章驗證)
-- 完整 air-gapped runbook：等 customer 來時 case-by-case，目前 toolkit
-  layer 1 對 air-gapped 是「可驗但需要 TUF mirror 環境準備」
+簽章檔含憑證與透明度紀錄的證明，離線只另外需要信任根：在能聯外的機器跑
+`cosign trusted-root create --with-default-services --out trusted_root.json`，
+驗章時帶 `--trusted-root trusted_root.json`。完整指令見客戶文件的
+§Air-gapped 環境驗章。
 
 ### 失敗模式 + 修復
 
 | 症狀 | 可能原因 | 修復 |
 |---|---|---|
-| cosign install step 失敗 | sigstore 升上游 break (rare ~年 1-2 次) | pin 至已 verified 版本（升 cosign-installer action 與 cosign release tag）|
-| `sign-blob` exit non-zero | OIDC token issuance 失敗（permissions 缺 id-token: write）| 確認 release.yaml job permissions block 含 id-token: write |
+| cosign 安裝失敗 | 下載失敗，或 sha256 與 `toolchain/cosign.env` 不符 | 重跑；不符時對照上游的 `cosign_checksums.txt` |
+| `Check that signing works` 失敗 | OIDC token issuance 失敗（permissions 缺 id-token: write）| 確認 release.yaml job permissions block 含 id-token: write |
 | Customer 驗證 fail with "certificate identity not in known list" | tag 不在 main branch / 或來自 fork | 客戶確認下載自正確 repo + tag；驗證 script 印出的 expected identity |
-| Rekor service down at customer-side verify time | sigstore upstream incident | 客戶可暫時 `--insecure-ignore-tlog`（失 transparency 但簽章還能驗）|
+| 客戶端驗章時連不上 sigstore | 網路或上游故障 | 改用上面的離線驗法（`--trusted-root`） |
 
 ---
 
@@ -202,4 +199,5 @@ security architect 共同設計 isolated path（不歸 mainline release.yaml）�
 
 | 版本 | 變更 | 對應 PR |
 |---|---|---|
+| v2.9.0 之後 | 改用 cosign v3：每個檔各一組 `.sig` + `.cert` → 只簽 `SHA256SUMS`，產出 `SHA256SUMS.sigstore.json` | [#5208](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5208) |
 | v2.8.0 | 文件建立；Layer 1 (cosign keyless + SBOM SPDX/CycloneDX) 活、Layer 2/3 deferred 設計 | C-11 PR-3 |
