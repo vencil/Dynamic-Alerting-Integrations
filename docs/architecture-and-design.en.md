@@ -213,7 +213,7 @@ The table below indexes the **core design concepts** (timeless capabilities, not
 | **Rule Packs** | Zero PR conflicts for cross-team parallel development | One Projected Volume source per pack + three-part structure + bilingual annotations | [rule-packs.en.md](design/rule-packs.en.md) |
 | **Customer Migration Pipeline** | Existing PromRule corpus → `conf.d/`; anti-vendor-lock-in; zero orphan-tenant risk | Migration chain (parse → per-tenant `migrate` → conf.d PR → Dangling Defaults Guard). Diagram in [§1.3](#13-customer-migration--gitops-governance-pipeline-day-0--day-1--day-2) | [migration-toolkit-installation.en.md](migration-toolkit-installation.en.md) |
 | **Performance Architecture** | Rule count does not grow with tenants; evaluation costs less than per-tenant copies | Pre-computed Recording Rules, O(M) complexity, Cardinality Guard | [benchmarks.en.md](benchmarks.en.md) |
-| **High Availability (HA)** | A replica keeps serving during updates and a single node failure | 2 replicas, PDB, `max by(tenant)` prevents double-counting | [high-availability.en.md](design/high-availability.en.md) |
+| **High Availability (HA)** | A replica keeps serving during updates, and through a node failure when the two replicas are on different nodes | 2 replicas, PDB, `max by(tenant)` prevents double-counting | [high-availability.en.md](design/high-availability.en.md) |
 | **Future Roadmap** | Permissions × observability loop × intelligence | Field-level RBAC, Auto-Discovery, DaC, Anomaly-Aware Threshold | [roadmap-future.en.md](design/roadmap-future.en.md) |
 
 ---

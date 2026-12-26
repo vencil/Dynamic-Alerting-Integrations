@@ -30,14 +30,17 @@ lang: zh
 用設定的指紋判斷 exporter 在服務哪一版，不用猜：
 
 ```bash
-kubectl -n monitoring port-forward svc/threshold-exporter 8080 &
-curl -s http://localhost:8080/metrics | grep '^da_config_info'
-da-tools guard effective --config-dir conf.d/ | jq -r .config_hash
+for p in $(kubectl -n monitoring get pods -l app=threshold-exporter -o name); do
+  kubectl get --raw "/api/v1/namespaces/monitoring/pods/${p#pod/}:8080/proxy/metrics" | grep '^da_config_info'
+done
+da-tools guard effective --config-dir conf.d/ | jq '{config_hash, parse_failed, unreadable}'
 ```
 
-**兩個值相同**：新設定已經生效，問題在後面的規則或路由，跳到[告警該響沒響](#告警該響沒響)。
+**`parse_failed` 或 `unreadable` 不是空的**：列出的檔案 exporter 讀不了，會被略過，指紋相同也沒有生效。先用 `da-tools validate-config` 修好。
 
-**兩個值不同**：新設定還沒進到 exporter。
+**每個 Pod 的值都和本機相同**：新設定已經生效，問題在後面的規則或路由，跳到[告警該響沒響](#告警該響沒響)。
+
+**有 Pod 的值不同**：新設定還沒進到那個 Pod。
 
 1. Helm 部署的設定不會自己更新。改完 conf.d 要重新產生 ConfigMap 並執行 `helm upgrade`，pod 會跟著換一批；步驟見 [GitOps 部署指南](integration/gitops-deployment.md)。用 `kubectl -n monitoring rollout status deployment/threshold-exporter` 看是否換完。
 2. 換不完，多半是新 pod 讀不了設定、起不來，舊 pod 還在服務。看沒有 Ready 的那個 pod 說了什麼：
@@ -131,7 +134,7 @@ kubectl get prometheusrules -n monitoring --show-labels
 
 | 對照結果 | 修法 |
 |---|---|
-| `PrometheusRule` 缺少 `ruleSelector` 要的 label | 重新產生並指定：`da-tools operator-generate --rule-packs-dir rule-packs/ --selector-label release=<你的 release> --output-dir ./crds/` |
+| `PrometheusRule` 缺少 `ruleSelector` 要的 label | 重新產生並指定：`da-tools operator-generate --rule-packs-dir rule-packs/ --selector-label release=<你的 release> --output-dir ./crds/`，再套用 `kubectl apply -f ./crds/`（用 GitOps 就 commit） |
 | 規則所在的 namespace 不在 `ruleNamespaceSelector` 內 | 產生時用 `--namespace` 放到有被選到的 namespace |
 | `kubectl api-versions` 沒有 `monitoring.coreos.com/v1` | 安裝或升級 Prometheus Operator 的 CRD |
 

@@ -322,7 +322,15 @@ for f in k8s/03-monitoring/configmap-rules-*.yaml; do kubectl apply -f "$f"; don
 kubectl get configmap -n monitoring | grep prometheus-rules
 ```
 
-Without this step Prometheus starts normally but has no rules at all.
+These files are fixed to `monitoring`. The ConfigMaps must be in the same namespace as Prometheus; if yours is different, use this instead:
+
+```bash
+for f in k8s/03-monitoring/configmap-rules-*.yaml; do
+  sed 's/^  namespace: monitoring$/  namespace: <the namespace Prometheus runs in>/' "$f" | kubectl apply -f -
+done
+```
+
+If a rule pack that the next step requires is missing, the Prometheus Pod does not start; if an `optional: true` one is missing, Prometheus starts normally without those rules.
 
 **Step 3b — Modify Prometheus Deployment/StatefulSet**
 

@@ -34,7 +34,7 @@ The Grafana deployed from `k8s/03-monitoring/` already includes Federation Revoc
 
 ```bash
 # One dashboard
-da-tools grafana-import --dashboard dynamic-alerting-overview.json --namespace monitoring
+da-tools grafana-import --dashboard k8s/03-monitoring/dynamic-alerting-overview.json --namespace monitoring
 
 # A whole directory
 da-tools grafana-import --dashboard-dir ./dashboards --namespace monitoring
@@ -82,5 +82,6 @@ They look for series labelled `migration_status="shadow"`, which `da-tools migra
 ## A panel shows no data
 
 1. Press **Test** on the Grafana datasource page to confirm it reaches Prometheus.
-2. Query `user_threshold` in Prometheus. No result means threshold-exporter is not being scraped; see [BYO Prometheus integration](integration/byo-prometheus-integration.en.md).
-3. The metric exists but the panel is empty: check the time range at the top right. The federation and log dashboards only have data once that feature is enabled and has traffic.
+2. Query `up{job="threshold-exporter"}` in Prometheus. No result, or `0`, means threshold-exporter is not being scraped; see [BYO Prometheus integration](integration/byo-prometheus-integration.en.md).
+3. `up` is `1` but `user_threshold` returns nothing: no tenant has a threshold in effect. Check conf.d with `da-tools validate-config`.
+4. The metric exists but the panel is empty: check the time range at the top right. The federation and log dashboards only have data once that feature is enabled and has traffic.

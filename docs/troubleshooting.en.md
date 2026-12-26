@@ -30,14 +30,17 @@ Common situations after the platform is live. For problems during a migration (s
 Compare the config fingerprints to see which version the exporter serves:
 
 ```bash
-kubectl -n monitoring port-forward svc/threshold-exporter 8080 &
-curl -s http://localhost:8080/metrics | grep '^da_config_info'
-da-tools guard effective --config-dir conf.d/ | jq -r .config_hash
+for p in $(kubectl -n monitoring get pods -l app=threshold-exporter -o name); do
+  kubectl get --raw "/api/v1/namespaces/monitoring/pods/${p#pod/}:8080/proxy/metrics" | grep '^da_config_info'
+done
+da-tools guard effective --config-dir conf.d/ | jq '{config_hash, parse_failed, unreadable}'
 ```
 
-**The values match**: the new config is live. The problem is in the rules or the routing; go to [An alert does not fire](#an-alert-does-not-fire).
+**`parse_failed` or `unreadable` is not empty**: the exporter cannot read the files listed and skips them, so they are not in effect even when the fingerprints match. Fix them with `da-tools validate-config` first.
 
-**The values differ**: the new config has not reached the exporter.
+**Every Pod matches your local value**: the new config is live. The problem is in the rules or the routing; go to [An alert does not fire](#an-alert-does-not-fire).
+
+**A Pod shows a different value**: the new config has not reached that Pod.
 
 1. With Helm, config does not update by itself. After editing conf.d, regenerate the ConfigMaps and run `helm upgrade`; the pods are then replaced. See the [GitOps deployment guide](integration/gitops-deployment.en.md) for the steps, and `kubectl -n monitoring rollout status deployment/threshold-exporter` to see whether the replacement finished.
 2. If the replacement does not finish, the new pod usually cannot read the config and does not start, while the old one keeps serving. Read what the pod that is not Ready says:
@@ -131,7 +134,7 @@ kubectl get prometheusrules -n monitoring --show-labels
 
 | What you find | Fix |
 |---|---|
-| The `PrometheusRule` lacks a label that `ruleSelector` requires | Generate again with it: `da-tools operator-generate --rule-packs-dir rule-packs/ --selector-label release=<your release> --output-dir ./crds/` |
+| The `PrometheusRule` lacks a label that `ruleSelector` requires | Generate again with it: `da-tools operator-generate --rule-packs-dir rule-packs/ --selector-label release=<your release> --output-dir ./crds/`, then `kubectl apply -f ./crds/` (with GitOps, commit it) |
 | The rules' namespace is not covered by `ruleNamespaceSelector` | Generate with `--namespace` set to a covered namespace |
 | `kubectl api-versions` does not list `monitoring.coreos.com/v1` | Install or upgrade the Prometheus Operator CRDs |
 

@@ -37,11 +37,11 @@ Permission boundaries are controlled by `.github/CODEOWNERS`:
 
 ```
 # Platform-level (requires Platform Team approval)
-components/threshold-exporter/config/conf.d/_defaults.yaml  @<org>/platform-team
+conf.d/_defaults.yaml   @<org>/platform-team
 
 # Tenant-level (each team self-approves)
-components/threshold-exporter/config/conf.d/db-a.yaml       @<org>/team-db-a
-components/threshold-exporter/config/conf.d/db-b.yaml       @<org>/team-db-b
+conf.d/db-a.yaml        @<org>/team-db-a
+conf.d/db-b.yaml        @<org>/team-db-b
 ```
 
 > ⚠️ The block above shows what this looks like **in an organization**. This repo's owner is a personal account, so the `@org/team` syntax does not apply and a bare `@xxx-team` resolves as a *user* handle — the real `.github/CODEOWNERS` assigns everything to `@vencil` and keeps the team split in comments only (#1277). When adopting, replace `@<org>/team-<tenant>` with your real team and confirm it has **write** access; owners without write are never assigned, and `GET /repos/{owner}/{repo}/codeowners/errors` lists every such line.
@@ -54,9 +54,13 @@ The repo that holds conf.d needs its own CI; the platform does not check it for 
 da-tools init --ci github    # or gitlab
 ```
 
+If the repo already has a conf.d, `init` refuses to run so that it does not overwrite your files. Generate in an empty Git directory first, then copy over everything except `conf.d/`. If conf.d is not at the repo root, add `-o <the directory that contains conf.d>` and follow the steps it prints at the end to move the workflow to `.github/workflows/` at the root.
+
 The generated workflow checks the config on each PR and posts the blast radius. See the [GitOps CI/CD integration guide](../scenarios/gitops-ci-integration.en.md) for the stages and their parameters.
 
 To block a merge, also make these checks required on your Git platform, along with approval from the people named in CODEOWNERS.
+
+⚠️ The GitHub workflow runs only when a PR touches the config. If the repo holds other things too, remove `paths` under `pull_request` in the generated file before you make the checks required; otherwise a PR that does not touch the config waits for them forever and cannot be merged.
 
 ### PR Review Change Impact Analysis
 

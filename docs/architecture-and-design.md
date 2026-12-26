@@ -215,7 +215,7 @@ graph LR
 | **Rule Packs** | 跨團隊並行開發零 PR 衝突 | 每個規則包各自掛載（Projected Volume）+ 三部分結構 + 雙語 Annotation | [rule-packs.md](design/rule-packs.md) |
 | **客戶導入管線** | 既有 PromRule corpus → `conf.d/`；anti-vendor-lock-in；零 orphan tenant 風險 | 遷移鏈（解析 → `migrate` 逐租戶轉換 → conf.d PR → Dangling Defaults Guard）。圖示見 [§1.3](#13-客戶導入與-gitops-治理管線-day-0--day-1--day-2) | [migration-toolkit-installation.md](migration-toolkit-installation.md) |
 | **效能架構** | 規則數不隨租戶數增長，評估成本低於逐租戶複製規則 | Pre-computed Recording Rule、O(M) 複雜度、Cardinality Guard | [benchmarks.md](benchmarks.md) |
-| **高可用性 (HA)** | 更新與單節點故障時仍有副本在服務 | 2 副本、PDB、`max by(tenant)` 防雙倍計算 | [high-availability.md](design/high-availability.md) |
+| **高可用性 (HA)** | 更新時一直有副本在服務；兩個副本在不同節點時，壞一個節點也不中斷 | 2 副本、PDB、`max by(tenant)` 防雙倍計算 | [high-availability.md](design/high-availability.md) |
 | **未來路線** | 權限 × 可觀測性閉環 × 智慧化 | Field-level RBAC、Auto-Discovery、DaC、Anomaly-Aware Threshold | [roadmap-future.md](design/roadmap-future.md) |
 
 ---

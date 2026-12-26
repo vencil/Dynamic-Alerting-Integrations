@@ -22,9 +22,12 @@ Confirm four things first: the database type, its namespaces, whether the matchi
 
 ```bash
 da-tools scaffold --tenant db-product-01 --db postgresql \
-  --namespaces ns-prod,ns-staging --non-interactive --output-dir scaffold_output
+  --namespaces ns-prod,ns-staging --routing-receiver https://hooks.example.com/db-product \
+  --non-interactive --output-dir scaffold_output
 cp scaffold_output/.scaffold/conf.d/db-product-01.yaml conf.d/
 ```
+
+`--routing-receiver` is the webhook to notify; choose another kind with `--routing-receiver-type`. Without it the tenant uses the platform's default receiver.
 
 Copy only the tenant file. The `_defaults.yaml` generated next to it is a template; do not overwrite yours with it.
 
@@ -54,7 +57,7 @@ da-tools check-alert PostgreSQLHighConnections db-product-01 --prometheus http:/
 da-tools explain-route --config-dir conf.d/ --tenant db-product-01
 ```
 
-`diagnose` prints JSON. Look at `status`:
+The `receiver` that `explain-route` prints at the end must be the one you chose in step 1. `diagnose` prints JSON. Look at `status`:
 
 - `healthy`: it passed.
 - `error`: the reason is in `issues`.
@@ -99,11 +102,11 @@ da-tools offboard db-product-01 --config-dir conf.d --state state.json --execute
 
 It deletes the tenant file; the history is in Git, so no separate backup is needed. Then deploy as usual.
 
-**3. Clean up the rest**: this tenant's relabeling in Prometheus' scrape config, its exporter, its custom rule files, and its notification credentials, the Secret `da-db-product-01`.
+**3. Clean up the rest**: this tenant's relabeling in Prometheus' scrape config, its exporter, its custom rule files, and its notification credentials, the Secret `da-db-product-01`. If the output of steps 1 and 2 lists 「state store 引用」 (state store references), clear each one as the output says; `offboard` does not do it for you.
 
 ⚠️ Before deleting the Secret, remove it from Alertmanager's mounts and deploy (with the Prometheus Operator, that is `spec.secrets`). If a mount refers to a Secret that does not exist, Alertmanager cannot start at its next restart, and **no tenant** is notified.
 
-**4. Confirm.** You are done when this query returns nothing:
+**4. Confirm.** You are done when step 3 is complete and this query returns nothing:
 
 ```promql
 user_threshold{tenant="db-product-01"}

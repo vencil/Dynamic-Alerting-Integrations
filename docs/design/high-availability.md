@@ -21,7 +21,7 @@ threshold-exporter 預設跑兩個副本。這頁說明它保證什麼、寫規�
 |---|---|---|
 | 更新設定或版本 | 一直有副本在服務 | 先起新的、再停舊的（`maxUnavailable: 0`） |
 | drain 節點 | 至少留一個 Pod | PodDisruptionBudget `minAvailable: 1` |
-| 一個節點壞掉 | 另一個副本繼續服務 | 兩個 Pod 盡量排在不同節點 |
+| 一個節點壞掉 | 兩個副本在不同節點時，另一個繼續服務 | 兩個 Pod 盡量排在不同節點 |
 
 **不保證的**：
 
@@ -66,7 +66,7 @@ kubectl -n monitoring logs deployment/threshold-exporter --tail=50
 
 ### ThresholdExporterDown
 
-一個副本抓不到，另一個還在服務，告警目前不受影響。
+至少有一個副本抓不到。先在 Prometheus 查 `up{job="threshold-exporter"}`：還有 `1`，另一個副本就還在服務，告警目前不受影響；全是 `0` 就直接照下一節處理。
 
 - Pod 不是 `Running`：用 `kubectl describe pod` 看原因。
 - Pod 正常：Prometheus 連不到它。檢查 NetworkPolicy，以及 Prometheus 的 Targets 頁顯示的錯誤。

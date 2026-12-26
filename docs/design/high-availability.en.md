@@ -21,7 +21,7 @@ If an alert brought you here, go to [Handling the alerts](#handling-the-alerts).
 |---|---|---|
 | Updating config or version | A replica is always serving | New Pods start before old ones stop (`maxUnavailable: 0`) |
 | Draining a node | At least one Pod stays | PodDisruptionBudget `minAvailable: 1` |
-| A node fails | The other replica keeps serving | The two Pods are placed on different nodes where possible |
+| A node fails | The other replica keeps serving, if the two are on different nodes | The two Pods are placed on different nodes where possible |
 
 **Not guaranteed**:
 
@@ -66,7 +66,7 @@ kubectl -n monitoring logs deployment/threshold-exporter --tail=50
 
 ### ThresholdExporterDown
 
-One replica cannot be scraped; the other is still serving, so alerting is not affected yet.
+At least one replica cannot be scraped. Query `up{job="threshold-exporter"}` in Prometheus first: if there is still a `1`, the other replica is serving and alerting is not affected yet; if every value is `0`, go straight to the next section.
 
 - The Pod is not `Running`: `kubectl describe pod` shows why.
 - The Pod is fine: Prometheus cannot reach it. Check the NetworkPolicy and the error on Prometheus' Targets page.

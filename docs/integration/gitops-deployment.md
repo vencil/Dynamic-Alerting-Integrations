@@ -37,11 +37,11 @@ conf.d/
 
 ```
 # Platform-level（需 Platform Team approve）
-components/threshold-exporter/config/conf.d/_defaults.yaml  @<org>/platform-team
+conf.d/_defaults.yaml   @<org>/platform-team
 
 # Tenant-level（各團隊自行 approve）
-components/threshold-exporter/config/conf.d/db-a.yaml       @<org>/team-db-a
-components/threshold-exporter/config/conf.d/db-b.yaml       @<org>/team-db-b
+conf.d/db-a.yaml        @<org>/team-db-a
+conf.d/db-b.yaml        @<org>/team-db-b
 ```
 
 > ⚠️ 上面是**有 organization 的環境**下的樣子。本 repo 的 owner 是個人帳號，`@org/team` 語法不適用、裸寫的 `@xxx-team` 會被當成使用者帳號解析——實際 `.github/CODEOWNERS` 的 active 指派全部是 `@vencil`，團隊切分只留在註解（#1277）。導入時把 `@<org>/team-<tenant>` 換成你的真實 team，並確認它對 repo 有 **write** 權限；沒有 write 的對象不會被指派，可用 `GET /repos/{owner}/{repo}/codeowners/errors` 逐行查出。
@@ -54,9 +54,13 @@ conf.d 所在的 repo 要自己接上 CI，平台不會自動幫你檢查。用 
 da-tools init --ci github    # 或 gitlab
 ```
 
+repo 裡已經有 conf.d 時，`init` 為了不蓋掉你的檔案會拒絕執行。先在一個空的 Git 目錄產生，再把 `conf.d/` 以外的檔案複製過來。conf.d 不在 repo 根目錄時，加 `-o <conf.d 的上層目錄>`，並照它最後印出的步驟，把 workflow 搬到根目錄的 `.github/workflows/`。
+
 產生的 workflow 在 PR 上跑設定檢查，並貼出影響範圍。各階段的內容與參數見 [GitOps CI/CD 整合指南](../scenarios/gitops-ci-integration.md)。
 
 要擋住合併，還要在 Git 平台把這些檢查設成必過，並要求 CODEOWNERS 指定的人核准。
+
+⚠️ GitHub 的 workflow 只在 PR 動到設定時執行。repo 裡還有別的東西時，先拿掉產生檔 `pull_request` 底下的 `paths`，再設成必過；否則沒動到設定的 PR 會一直等這個檢查，無法合併。
 
 ### PR Review 變更影響分析
 

@@ -34,7 +34,7 @@ lang: zh
 
 ```bash
 # 單一份
-da-tools grafana-import --dashboard dynamic-alerting-overview.json --namespace monitoring
+da-tools grafana-import --dashboard k8s/03-monitoring/dynamic-alerting-overview.json --namespace monitoring
 
 # 整個目錄
 da-tools grafana-import --dashboard-dir ./dashboards --namespace monitoring
@@ -82,5 +82,6 @@ count(max without(instance, pod) (user_threshold))
 ## 面板沒有資料
 
 1. Grafana 的 datasource 頁按 **Test**，確認連得到 Prometheus。
-2. 在 Prometheus 查 `user_threshold`。沒有結果就是還沒抓到 threshold-exporter，見 [BYO Prometheus 整合](integration/byo-prometheus-integration.md)。
-3. 有指標但面板是空的：檢查右上角的時間範圍。聯邦與日誌的 dashboard 只有在該功能啟用、且有流量時才有資料。
+2. 在 Prometheus 查 `up{job="threshold-exporter"}`。沒有結果或是 `0`，就是沒抓到 threshold-exporter，見 [BYO Prometheus 整合](integration/byo-prometheus-integration.md)。
+3. `up` 是 `1`，但 `user_threshold` 沒有結果：沒有任何租戶有生效的閾值。用 `da-tools validate-config` 檢查 conf.d。
+4. 有指標但面板是空的：檢查右上角的時間範圍。聯邦與日誌的 dashboard 只有在該功能啟用、且有流量時才有資料。

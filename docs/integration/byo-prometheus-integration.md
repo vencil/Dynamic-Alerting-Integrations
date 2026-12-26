@@ -320,7 +320,15 @@ for f in k8s/03-monitoring/configmap-rules-*.yaml; do kubectl apply -f "$f"; don
 kubectl get configmap -n monitoring | grep prometheus-rules
 ```
 
-沒做這一步，Prometheus 會正常啟動但一條規則都沒有。
+這些檔案寫死 `monitoring`。ConfigMap 必須和 Prometheus 在同一個 namespace，不同的話改用：
+
+```bash
+for f in k8s/03-monitoring/configmap-rules-*.yaml; do
+  sed 's/^  namespace: monitoring$/  namespace: <Prometheus 的 namespace>/' "$f" | kubectl apply -f -
+done
+```
+
+少了下一步的必要規則包，Prometheus Pod 會起不來；少了 `optional: true` 的，Prometheus 會正常啟動但沒有那些規則。
 
 **Step 3b — 修改 Prometheus Deployment/StatefulSet**
 

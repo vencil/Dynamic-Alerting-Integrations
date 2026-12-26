@@ -22,9 +22,12 @@ lang: zh
 
 ```bash
 da-tools scaffold --tenant db-product-01 --db postgresql \
-  --namespaces ns-prod,ns-staging --non-interactive --output-dir scaffold_output
+  --namespaces ns-prod,ns-staging --routing-receiver https://hooks.example.com/db-product \
+  --non-interactive --output-dir scaffold_output
 cp scaffold_output/.scaffold/conf.d/db-product-01.yaml conf.d/
 ```
+
+`--routing-receiver` 是通知要送到的 webhook；其他方式用 `--routing-receiver-type` 指定。不給就沿用平台預設的收件對象。
 
 只複製租戶檔。同時產生的 `_defaults.yaml` 是範本，不要蓋掉你現有的。
 
@@ -54,7 +57,7 @@ da-tools check-alert PostgreSQLHighConnections db-product-01 --prometheus http:/
 da-tools explain-route --config-dir conf.d/ --tenant db-product-01
 ```
 
-`diagnose` 印出 JSON，看 `status`：
+`explain-route` 最後印出的 `receiver` 要是你在第 1 步決定的收件對象。`diagnose` 印出 JSON，看 `status`：
 
 - `healthy`：通過。
 - `error`：原因在 `issues`。
@@ -99,11 +102,11 @@ da-tools offboard db-product-01 --config-dir conf.d --state state.json --execute
 
 它會刪掉租戶檔；檔案的歷史在 Git 裡，不必另外備份。接著照平常的流程部署。
 
-**3. 清理其他東西**：Prometheus 抓取設定裡這個租戶的 relabel、它的 exporter、自訂規則檔，以及通知憑證 Secret `da-db-product-01`。
+**3. 清理其他東西**：Prometheus 抓取設定裡這個租戶的 relabel、它的 exporter、自訂規則檔，以及通知憑證 Secret `da-db-product-01`。第 1、2 步的輸出如果列出「state store 引用」，也照每一項附的做法清掉；`offboard` 不會替你清。
 
 ⚠️ 刪 Secret 之前，先從 Alertmanager 的掛載移除它並部署（Prometheus Operator 是 `spec.secrets`）。掛載指到不存在的 Secret 時，Alertmanager 下次重啟會起不來，**所有租戶**都收不到通知。
 
-**4. 確認**。下面的查詢沒有結果就完成了：
+**4. 確認**。第 3 步都清完，而且下面的查詢沒有結果，就完成了：
 
 ```promql
 user_threshold{tenant="db-product-01"}
