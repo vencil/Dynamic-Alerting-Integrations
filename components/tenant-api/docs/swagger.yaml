@@ -665,13 +665,25 @@ definitions:
   internal_handler.BatchOperation:
     additionalProperties: false
     properties:
+      maintenance:
+        allOf:
+        - $ref: '#/definitions/internal_handler.ModeOp'
+        description: |-
+          Start, end or clean up maintenance (`_state_maintenance`: the tenant's
+          alerts do not fire). Not together with `_state_maintenance` in patch.
       patch:
         additionalProperties:
           type: string
         description: |-
           key → value to set (e.g., "_silent_mode": "warning"); at most 1000 entries.
-          May be omitted; an operation with neither patch nor unset changes nothing.
+          May be omitted; an operation with nothing to change changes nothing.
         type: object
+      silent:
+        allOf:
+        - $ref: '#/definitions/internal_handler.ModeOp'
+        description: |-
+          Start, end or clean up silent mode (`_silent_mode`: alerts fire, no
+          notification is sent). Not together with `_silent_mode` in patch.
       tenant_id:
         maxLength: 256
         minLength: 1
@@ -848,6 +860,13 @@ definitions:
     type: object
   internal_handler.ConfigDerivedState:
     properties:
+      expired_modes:
+        description: 'The modes ("maintenance" / "silent") whose setting has expired
+          but is still in the config, which the exporter reports as da_config_event:
+          POST /tenants/batch with action clear_expired removes it. Absent when none.'
+        items:
+          type: string
+        type: array
       maintenance_active:
         description: Whether the exporter would emit user_state_filter{filter="maintenance"}
           for this tenant.
@@ -999,13 +1018,25 @@ definitions:
   internal_handler.GroupBatchRequest:
     additionalProperties: false
     properties:
+      maintenance:
+        allOf:
+        - $ref: '#/definitions/internal_handler.ModeOp'
+        description: |-
+          Start, end or clean up maintenance (`_state_maintenance`: the tenant's
+          alerts do not fire). Not together with `_state_maintenance` in patch.
       patch:
         additionalProperties:
           type: string
         description: |-
           key → value to set on every member (e.g., "_silent_mode": "warning");
-          at most 1000 entries. May be empty only when unset names a key (else 400).
+          at most 1000 entries. May be empty only when unset, maintenance or silent is given (else 400).
         type: object
+      silent:
+        allOf:
+        - $ref: '#/definitions/internal_handler.ModeOp'
+        description: |-
+          Start, end or clean up silent mode (`_silent_mode`: alerts fire, no
+          notification is sent). Not together with `_silent_mode` in patch.
       unset:
         description: |-
           keys to remove from every member's config block; at most 1000 entries. Any
@@ -1163,9 +1194,46 @@ definitions:
         type: object
       user:
         type: string
+      writes_not_delivered:
+        description: |-
+          Present and true when nothing carries this server's writes to
+          threshold-exporter (the Helm chart's direct write mode): a write is
+          kept but never takes effect.
+        type: boolean
     required:
     - accessible_domains
     - accessible_environments
+    type: object
+  internal_handler.ModeOp:
+    additionalProperties: false
+    properties:
+      action:
+        description: |-
+          start: on until expires. end: off now; the weekly recurring windows of
+          a maintenance setting stay. clear_expired: remove a setting whose
+          expires has passed, leave any other as it is. A tenant with nothing to
+          end or remove is left unchanged and does not fail the operation.
+        enum:
+        - start
+        - end
+        - clear_expired
+        type: string
+      expires:
+        description: |-
+          start only, required there: when the mode ends by itself (RFC3339), at
+          most 30 days from the write.
+        type: string
+      reason:
+        description: 'start only: why, as shown in the expiry event.'
+        maxLength: 256
+        type: string
+      target:
+        description: 'start of silent only, required there: the severities not notified.'
+        enum:
+        - warning
+        - critical
+        - all
+        type: string
     type: object
   internal_handler.PRListResponse:
     properties:
@@ -2662,6 +2730,7 @@ paths:
         Apply a patch to all tenants in a group, through the same pipeline as POST /api/v1/tenants/batch
         (one operation per member): patch keys are checked against the reserved-key registry (400: a mapping / list key such as _metadata; a key no reader reads is refused by the shared key verdict as that member, 422), a reserved value such as _silent_mode is judged per member by the write's validation (#3227: refused as that member, 422), and each member is checked for write permission; the route generator container judges the tree with every member's change applied (#2903).
         unset removes keys from every member (any threshold key, "_routing" and the retired reserved keys): unset ["mysql_replication_lag"] returns that threshold to the value the tenant inherits; unset ["_routing"] turns routing back on for members a disabling _routing turned off; unset ["_routing_receiver_type"] removes the flat key tenant-api used to write (#2983). A patch may not write a _routing-prefixed key other than _routing and _routing_profile (400).
+        maintenance / silent start or end a mode on every member, as on POST /api/v1/tenants/batch.
         All or nothing, in one commit, as POST /api/v1/tenants/batch: when any member is refused nothing is written (422, status rejected, the refused members with status error, the others not_applied);
         otherwise every changed member file is in one commit (direct mode) or one PR/MR with one commit (PR write-back mode). A rejected async run ends the task as failed with the same results.
         Results and summary list only the members the caller may read; a refusal of a member the caller cannot read still rejects the batch.
@@ -4073,6 +4142,7 @@ paths:
         With ?async=true (direct mode) the same verdict is reached when the task runs; a rejected batch ends the task as failed, with the same per-operation results.
         The batch is applied and judged in a separate staging git worktree; the branch is advanced first, then the served config files, so readers never see content that was not committed (while the files are updated they may see some of the batch's files new and others old, all committed).
         An operation may also remove keys with unset (any threshold key, "_routing" and the retired reserved keys): unset ["mysql_replication_lag"] returns that threshold to the value the tenant inherits; unset ["_routing"] turns routing back on for a tenant a disabling _routing turned off; unset ["_routing_receiver_type"] removes the flat key tenant-api used to write, which nothing renders and which, while on disk, makes every other write to the tenant fail key validation (#2983). A patch may not write a _routing-prefixed key other than _routing and _routing_profile (400 INVALID_BODY).
+        maintenance / silent start a mode with an end, end it, or remove one that has expired (action start | end | clear_expired), whatever form the tenant's file writes it in; the weekly recurring windows of a maintenance setting stay. Judged per operation when it is written, and refused there with code BAD_REQUEST: a start whose expires is past or more than 30 days away, on a mode that is already on with no end, or — maintenance — when the platform's _defaults.yaml declares no maintenance state filter. When the tenant would inherit a setting that turns the mode on, end writes "disable" instead of removing the line, and a NOTICE among the warnings says so; so does one when a recurring window keeps maintenance on.
         Patch keys are judged up front against the reserved-key registry (400 INVALID_BODY): a key whose value is a mapping or a list (_metadata, _custom_alerts, _expected_exporters: write it with PUT /api/v1/tenants/{id}). Whether any reader reads a key (a _ key the registry does not list, e.g. _timeout_ms; a _routing key the generator does not read) is the shared key verdict's: the operation of that tenant is refused with code BAD_REQUEST and the batch rejected (422; ADR-205 §5). A reserved key's value is judged per operation by the write's own validation, with the exporter's reader (#3227): an operation setting _silent_mode to a value the exporter ignores (e.g. purple) is refused with code BAD_REQUEST and rejects the batch (422; async: the task fails); a value the tenant file already holds that the operation leaves as it is does not block it and comes back as a NOTICE naming the tenant: in direct mode in that operation's warnings, in PR write-back mode in the batch-level warnings (the operations' results are fixed as included before the write runs).
         Direct mode: an operation whose tenant config file cannot be loaded as a tenant config (config_error malformed_yaml | invalid_config)
         is refused with code TENANT_CONFIG_NOT_LOADABLE (and rejects the batch); repair the tenant file itself first.

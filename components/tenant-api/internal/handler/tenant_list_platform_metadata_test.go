@@ -364,9 +364,7 @@ func TestBatchOpMerge_PlatformReadsDisagreeingRefuseLabelChange(t *testing.T) {
 	if !touchesScopeMetadata(op) {
 		t.Fatal("op does not touch a scope key; the label check would not run")
 	}
-	merged := "tenants:\n  tx:\n    _metadata:\n      tier: gold\n      environment: production\n"
-	merge := j.batchOpMerge(batchOp{op: op, firstOp: true, absent: new(bool),
-		merge: func([]byte) (string, error) { return merged, nil }})
+	merge := j.batchOpMerge(batchOp{op: op, firstOp: true, absent: new(bool)})
 	existing := []byte("tenants:\n  tx:\n    _metadata:\n      tier: gold\n")
 	_, err := merge(dir, existing)
 	var refusal *freshBaseScopeError
@@ -396,8 +394,7 @@ func TestTreeJudge_PreStateReadsTheJudgesPlatformRead(t *testing.T) {
 		}},
 		{"batch", func(j treeJudge, dir string) error {
 			op := BatchOperation{TenantID: "tx", Patch: map[string]string{"_silent_mode": "warning"}}
-			_, err := j.batchOpMerge(batchOp{op: op, firstOp: true, absent: new(bool),
-				merge: func([]byte) (string, error) { return tenant, nil }})(dir, []byte(tenant))
+			_, err := j.batchOpMerge(batchOp{op: op, firstOp: true, absent: new(bool)})(dir, []byte(tenant))
 			return err
 		}},
 	} {

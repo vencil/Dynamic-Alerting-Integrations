@@ -169,6 +169,11 @@ type Deps struct {
 	//   pr-gitlab   — GitLab MR (ADR-301)
 	WriteMode WriteMode
 
+	// WritesNotDelivered (TA_WRITES_NOT_DELIVERED): nothing carries this
+	// server's writes to threshold-exporter — the Helm chart's direct mode
+	// (ADR-301). Reported by GET /me.
+	WritesNotDelivered bool
+
 	// SearchCache is the snapshot cache used by ListTenants and
 	// SearchTenants (it also holds the config.LoadDirAt the tenants'
 	// config_derived states are read from, #1988). Shared across

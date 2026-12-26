@@ -74,6 +74,7 @@ type platformMetadataSource struct {
 	read     func(configDir string) (cfg.RootPlatform, bool)
 	once     sync.Once
 	metadata cfg.MetadataResolver
+	platform cfg.RootPlatform
 	// unread: the root platform layer could not be read (#4648).
 	unread bool
 }
@@ -115,7 +116,7 @@ func (s *platformMetadataSource) resolver() cfg.MetadataResolver {
 			}
 		}
 		root, known := read(s.configDir)
-		s.metadata = root.MetadataResolver()
+		s.metadata, s.platform = root.MetadataResolver(), root
 		s.unread = !known
 	})
 	return s.metadata
@@ -126,6 +127,13 @@ func (s *platformMetadataSource) resolver() cfg.MetadataResolver {
 func (s *platformMetadataSource) platformUnread() bool {
 	s.resolver()
 	return s.unread
+}
+
+// rootPlatform is the root platform layer itself, read on first use; ok=false
+// when it could not be read.
+func (s *platformMetadataSource) rootPlatform() (root cfg.RootPlatform, ok bool) {
+	s.resolver()
+	return s.platform, !s.unread
 }
 
 // labelOrigin is where a tenant's scope labels are read from (#4628).

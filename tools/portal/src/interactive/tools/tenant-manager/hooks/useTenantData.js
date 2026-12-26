@@ -40,7 +40,7 @@ purpose: |
   retried: a 429 there falls through like any other refusal.
 ---
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { DEMO_TENANTS, DEMO_GROUPS } from '../fixtures/demo-tenants.js';
 import { fetchPageData } from '../../_common/api/api-fetch.js';
 import { apiRequest } from '../../_common/api/api-request.js';
@@ -63,6 +63,9 @@ function useTenantData({ setApiNotification, t, q = '' }) {
   // The source the first load settled on; later searches read it (a ref, not
   // the state, so the effect below does not re-run when it is set).
   const sourceRef = useRef(null);
+  // reload() bumps it: the same search again, after a write.
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((n) => n + 1), []);
 
   useEffect(() => {
     // One controller per run: the cleanup aborts this run's requests when
@@ -249,6 +252,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
         // maintenance file values — `disable` is non-empty.
         operational_mode: operationalModeFromSummary(summary),
         operational_mode_source: 'config',
+        expired_modes: (summary.config_derived && summary.config_derived.expired_modes) || [],
         metric_count: null,
         tags: summary.tags || [],
         groups: summary.groups || [],
@@ -353,13 +357,13 @@ function useTenantData({ setApiNotification, t, q = '' }) {
       // First load (or one whose first attempt was aborted): the fallback chain.
       loadData().finally(() => { if (!signal.aborted) setLoading(false); });
     } else if (sourceRef.current === 'api') {
-      // Re-query when `q` changes (debounced upstream).
+      // Re-query when `q` changes (debounced upstream) or reload() was called.
       searchAgain();
     }
     // Over the offline / demo copy there is nothing to re-read: the
     // orchestrator's client-side filter applies `q`.
     return () => controller.abort();
-  }, [q]);
+  }, [q, version]);
 
   return {
     tenants, setTenants,
@@ -369,6 +373,7 @@ function useTenantData({ setApiNotification, t, q = '' }) {
     derivationNotice,
     dataSource,
     searchError,
+    reload,
   };
 }
 

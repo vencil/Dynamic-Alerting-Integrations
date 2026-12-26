@@ -99,6 +99,8 @@ func translateValidatorErrors(errs validator.ValidationErrors) []Violation {
 		if dot := strings.IndexByte(field, '.'); dot >= 0 {
 			field = field[dot+1:]
 		}
+		// An embedded struct is not a level of the JSON body.
+		field = strings.ReplaceAll(field, "BatchModes.", "")
 		out = append(out, Violation{
 			Field:  field,
 			Reason: humanizeValidatorTag(fe),
@@ -259,14 +261,14 @@ func unsetAllowedText() string {
 }
 
 // validateBatchEdit validates one batch op's patch and unset together:
-// validatePatchMap on the patch (field `<prefix>.patch[...]`), then each
-// unset key (field `<prefix>.unset[i]`) — cfg.BatchUnsettable, not repeated,
+// validatePatchMap on the patch (field `<prefix>.patch[...]`), the modes
+// (BatchModes.violations), then each unset key (field `<prefix>.unset[i]`) — cfg.BatchUnsettable, not repeated,
 // not also in the patch. prefix is "operations[i]" for /tenants/batch and ""
 // for /groups/{id}/batch. Returns every violation, like validatePatchMap.
 // An op with neither patch nor unset is NOT refused here: /tenants/batch
 // keeps its pre-B2 no-op for it, and /groups/{id}/batch keeps its own
 // earlier 400.
-func validateBatchEdit(patch map[string]string, unset []string, prefix string) []Violation {
+func validateBatchEdit(patch map[string]string, unset []string, modes BatchModes, prefix string) []Violation {
 	field := func(name string) string {
 		if prefix == "" {
 			return name
@@ -298,7 +300,7 @@ func validateBatchEdit(patch map[string]string, unset []string, prefix string) [
 				Reason: fmt.Sprintf("%q is also in patch: a key cannot be both set and removed", k)})
 		}
 	}
-	return violations
+	return append(violations, modes.violations(patch, field)...)
 }
 
 // ─────────────────────────────────────────────────────────────────

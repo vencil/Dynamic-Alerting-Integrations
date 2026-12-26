@@ -126,6 +126,8 @@ var settings = []setting{
 	// ── write-back ──
 	{Env: "TA_WRITE_MODE", Flag: "write-mode", Type: typeOpenString, Default: "direct",
 		Usage: "Write-back mode: 'direct' (commit-on-write), 'pr-github' (GitHub PR), 'pr-gitlab' (GitLab MR)"},
+	{Env: "TA_WRITES_NOT_DELIVERED", Flag: "", Type: typeBool, Default: "false",
+		Usage: "Nothing carries this server's writes to threshold-exporter (the Helm chart's direct mode): GET /api/v1/me says so and the portal does not offer changes that would never take effect"},
 	{Env: "TA_WRITE_QUEUE_DEPTH", Flag: "", Type: typeInt, Default: strconv.Itoa(gitops.DefaultWriteQueueDepth), Range: rangeNonNegative, Max: gitops.MaxWriteQueueDepth,
 		Usage: "Writes that may wait behind the one in flight; more are refused. 0 = no queue"},
 	{Env: "TA_GIT_BASE_BRANCH", Flag: "git-base-branch", Type: typeString, Default: "main",
@@ -550,6 +552,8 @@ type serverEnv struct {
 	GitHubAPIURL      string
 	GitLabToken       string
 	GitLabAPIURL      string
+
+	WritesNotDelivered bool
 }
 
 // readServerEnv reads every setting of the table that has no flag.
@@ -568,6 +572,8 @@ func readServerEnv(env envSource) serverEnv {
 		GitHubAPIURL:      env.EnvString("TA_GITHUB_API_URL"),
 		GitLabToken:       env.EnvString("TA_GITLAB_TOKEN"),
 		GitLabAPIURL:      env.EnvString("TA_GITLAB_API_URL"),
+
+		WritesNotDelivered: env.boolean(lookupSetting("TA_WRITES_NOT_DELIVERED", typeBool)),
 	}
 }
 

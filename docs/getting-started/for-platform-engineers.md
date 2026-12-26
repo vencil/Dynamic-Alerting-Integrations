@@ -497,7 +497,7 @@ Prometheus 的 `/-/reload` 和 Alertmanager 的 `/-/reload` 是用於觸發設�
 
 > **部署方式**見上方 [§部署 tenant-api + da-portal](#部署-tenant-api--da-portaltenant-manager)。
 
-平台提供 Web UI（tenant-manager）讓 Domain Expert 自助管理部分 tenant 配置：閾值與自訂告警直接在 UI 改，維護／靜默模式由 UI 產生 YAML 片段貼進租戶檔；路由仍改 YAML（或由自動化呼叫 tenant-api 寫入）。
+平台提供 Web UI（tenant-manager）讓 Domain Expert 自助管理部分 tenant 配置：閾值、自訂告警、維護／靜默模式直接在 UI 改；路由仍改 YAML（或由自動化呼叫 tenant-api 寫入）。
 
 - **tenant-api**：Go HTTP server，透過 oauth2-proxy 認證，commit-on-write 保留完整 Git 審計軌跡
 - **RBAC**：`_rbac.yaml` 控制哪些 team 可管理哪些 tenant

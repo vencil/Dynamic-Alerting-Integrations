@@ -198,45 +198,6 @@ describe('TenantManager — last-mile activation', () => {
     expect(screen.queryByText('Compare Mode')).toBeNull();
     expect(screen.queryByText('Exit Compare Mode')).toBeNull();
   });
-
-  it('YAML modal restores focus to the「Maintenance YAML」opener on close (TRK-335, WCAG 2.4.3)', async () => {
-    await renderAndSettle();
-    const { fireEvent } = await import('@testing-library/react');
-    // Select tenants so the batch-action bar (with the YAML buttons) appears.
-    fireEvent.click(screen.getByRole('button', { name: 'Select All Filtered' }));
-    const opener = await screen.findByRole('button', { name: 'Maintenance YAML' });
-    opener.focus();
-    expect(document.activeElement).toBe(opener);
-
-    fireEvent.click(opener);
-    // the maintenance modal opens as a labelled dialog and steals focus into it
-    const dialog = await screen.findByRole('dialog');
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
-
-    // Esc closes (hook → setModalType(null)) → focus returns to the opener.
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(document.activeElement).toBe(opener);
-  });
-
-  it.each([
-    ['Silent Mode YAML', '_silent_mode'],
-    ['Maintenance YAML', '_state_maintenance'],
-  ])('%s modal is copy-only with a paste note (per-tenant fragments, #1988 / #2033)', async (opener, key) => {
-    await renderAndSettle();
-    const { fireEvent } = await import('@testing-library/react');
-    fireEvent.click(screen.getByRole('button', { name: 'Select All Filtered' }));
-    fireEvent.click(await screen.findByRole('button', { name: opener }));
-    const dialog = await screen.findByRole('dialog');
-    const note = within(dialog).getByTestId('paste-note').textContent || '';
-    // Where to paste, one block per selected tenant, replace-not-add.
-    expect(note).toMatch(/tenants\.<id>:/);
-    expect(note).toMatch(/several tenants selected, paste each block/);
-    expect(note).toContain(`already has ${key}, replace that block instead of adding a second one`);
-    expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Download' })).toBeNull();
-    expect(dialog.textContent).not.toMatch(/ConfigMap|tenant-operational-modes/);
-  });
 });
 
 /**

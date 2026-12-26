@@ -104,6 +104,9 @@ function TenantMetadataRows({ data, modeColors }) {
           <span style={styles.rowValue}>
             <span style={{ ...styles.modeIndicator, backgroundColor: modeColors[data.operational_mode] }} />
             {data.operational_mode}
+            {(data.expired_modes || []).length > 0 && (
+              <span style={styles.rowNote} data-testid="tenant-mode-expired">{t('有已到期的設定', 'an expired setting is left')}</span>
+            )}
           </span>
         ) : (
           <span style={styles.rowValue} data-testid="tenant-mode-unknown">

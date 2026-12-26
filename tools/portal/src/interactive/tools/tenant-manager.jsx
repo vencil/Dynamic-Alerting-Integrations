@@ -110,9 +110,10 @@ export default function TenantManager() {
     derivationNotice,
     dataSource,
     searchError,
+    reload: reloadTenants,
   } = useTenantData({ setApiNotification, t, q: debouncedQ });
   const { authUser, canWrite, authState, authStatus } = useAuth();
-  const { pendingPRs, prByTenant } = usePendingPRs();
+  const { prMode, pendingPRs, prByTenant } = usePendingPRs();
   const { selected, toggle: toggleSelect, selectAll, clear: deselectAll } = useSelection();
   const savedViews = useSavedViews((message) => showNotification('error', message));
   // #3306: writes only over live data, never the offline or demo copy.
@@ -124,7 +125,7 @@ export default function TenantManager() {
     writable, selected, groups, setGroups, setActiveGroup, notify: showNotification,
   });
 
-  // 'maintenance' | 'silent': the batch YAML dialog, over the selection.
+  // 'maintenance' | 'silent': the batch mode dialog, over the selection.
   const [modalType, setModalType] = useState(null);
   // ADR-105 §3: the live custom-alert editor, for one tenant.
   const [customAlertsTenant, setCustomAlertsTenant] = useState(null);
@@ -176,8 +177,25 @@ export default function TenantManager() {
     return { domains: [...domains].sort(), exporterKinds: [...exporterKinds].sort() };
   }, [tenants]);
 
-  // #2068: the dialog leaves a degraded row out and lists it instead.
-  const modalTenants = () => Array.from(selected, (name) => ({ name, configError: tenants[name]?.config_error || '' }));
+  // A selection outlives a new search, which leaves `tenants` with its
+  // matches only: a selected tenant keeps the row it was last seen with.
+  const seenRef = useRef(new Map());
+  useEffect(() => {
+    for (const [name, row] of Object.entries(tenants)) seenRef.current.set(name, row);
+  }, [tenants]);
+  const modalTenants = () => Array.from(selected, (name) => {
+    const row = tenants[name] || seenRef.current.get(name) || {};
+    return {
+      name,
+      configError: row.config_error || '',
+      pendingPR: prByTenant[name] || null,
+      expired: (row.expired_modes || []).includes(modalType),
+    };
+  });
+  // The Helm chart's direct mode (ADR-301): a write never reaches the
+  // exporter, so a timed mode set here would do nothing.
+  const notDelivered = Boolean(authUser && authUser.writes_not_delivered);
+  const modeBlocked = !writable || notDelivered;
 
   // Rendered on the loading screen too: a 429 on the first load sets the
   // "retrying" warning while the page still waits for its data (#4969).
@@ -260,12 +278,21 @@ export default function TenantManager() {
                 <button onClick={deselectAll} style={{ ...styles.button, ...styles.buttonSecondary }}>
                   {t('取消全選', 'Deselect All')}
                 </button>
-                <button onClick={() => setModalType('maintenance')} style={styles.button}>
-                  {t('生成維護模式 YAML', 'Maintenance YAML')}
-                </button>
-                <button onClick={() => setModalType('silent')} style={styles.button}>
-                  {t('生成靜默模式 YAML', 'Silent Mode YAML')}
-                </button>
+                {[['maintenance', t('維護模式', 'Maintenance mode')], ['silent', t('靜默模式', 'Silent mode')]].map(([kind, label]) => (
+                  <button key={kind} onClick={() => setModalType(kind)} disabled={modeBlocked}
+                    aria-describedby={modeBlocked ? 'tm-mode-why' : undefined}
+                    style={{ ...styles.button, ...(modeBlocked ? styles.buttonDisabled : {}) }}>
+                    {label}
+                  </button>
+                ))}
+                {modeBlocked && (
+                  <span id="tm-mode-why" style={styles.actionText}>
+                    {notDelivered
+                      ? t('這個部署的寫入不會送到 exporter，所以不能在這裡切換維護／靜默；請平台管理員把 tenant-api 改用 PR 模式（Helm 值 writeBack.mode）。',
+                        'This deployment does not deliver writes to the exporter, so modes cannot be switched here. Ask your platform administrator to run tenant-api in a PR mode (Helm value writeBack.mode).')
+                      : t('切換維護／靜默需要連上 tenant-api 並有寫入權限。', 'Switching modes needs tenant-api and write permission.')}
+                  </span>
+                )}
                 {/* The editor reads the tenant live from tenant-api: over the
                     offline or demo copy there is nothing it could read. */}
                 {selected.size === 1 && (
@@ -355,7 +382,8 @@ export default function TenantManager() {
         )}
 
         {modalType && (
-          <OperationalModeModal kind={modalType} tenants={modalTenants()} onClose={() => setModalType(null)} />
+          <OperationalModeModal kind={modalType} tenants={modalTenants()} prMode={prMode}
+            onClose={() => setModalType(null)} onWritten={reloadTenants} />
         )}
       </Suspense>
 

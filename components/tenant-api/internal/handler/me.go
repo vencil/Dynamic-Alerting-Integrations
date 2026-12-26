@@ -40,6 +40,10 @@ type MeResponse struct {
 	// carry a value for. Sorted, de-duplicated; omitempty keeps the zero-org
 	// (and pre-P7) response body byte-identical.
 	OrgClaimKeys []string `json:"org_claim_keys,omitempty"`
+	// Present and true when nothing carries this server's writes to
+	// threshold-exporter (the Helm chart's direct write mode): a write is
+	// kept but never takes effect.
+	WritesNotDelivered bool `json:"writes_not_delivered,omitempty"`
 }
 
 // Me handles GET /api/v1/me
@@ -95,6 +99,8 @@ func Me(d *Deps) http.HandlerFunc {
 			AccessibleTenants: []string{},
 			Permissions:       make(map[string][]string),
 			Claims:            claims,
+
+			WritesNotDelivered: d.WritesNotDelivered,
 		}
 
 		// Collect all accessible tenants and build permissions map off the

@@ -7,7 +7,7 @@ purpose: |
   catches up when it is shown again; a failed poll tries again next tick.
   A batch PR names its tenants in `tenants` (`tenant_id` is empty) and maps to
   each of them; when a tenant has several open PRs the newest number wins, as
-  in tenant-api.
+  in tenant-api. prMode: /prs has answered, so writes open a PR/MR.
 ---
 
 import { useEffect, useState } from 'react';
@@ -15,7 +15,7 @@ import { apiRequest } from '../../_common/api/api-request.js';
 
 const PR_POLL_MS = 30000;
 // prByTenant has no prototype: `constructor` is a valid tenant id.
-const NONE = { pendingPRs: [], prByTenant: Object.create(null) };
+const NONE = { prMode: false, pendingPRs: [], prByTenant: Object.create(null) };
 
 function usePendingPRs() {
   const [prs, setPrs] = useState(NONE);
@@ -48,7 +48,7 @@ function usePendingPRs() {
           if (!prByTenant[id] || pr.number > prByTenant[id].number) prByTenant[id] = pr;
         }
       }
-      setPrs({ pendingPRs, prByTenant });
+      setPrs({ prMode: true, pendingPRs, prByTenant });
     };
     const onVisibility = () => { if (!document.hidden) poll(); };
     poll();

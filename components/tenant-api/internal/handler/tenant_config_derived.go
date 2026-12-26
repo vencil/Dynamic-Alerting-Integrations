@@ -21,6 +21,7 @@ package handler
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -37,6 +38,8 @@ type ConfigDerivedState struct {
 	SilentTargets []string `json:"silent_targets"`
 	// Whether the exporter would emit user_state_filter{filter="maintenance"} for this tenant.
 	MaintenanceActive bool `json:"maintenance_active"`
+	// The modes ("maintenance" / "silent") whose setting has expired but is still in the config, which the exporter reports as da_config_event: POST /tenants/batch with action clear_expired removes it. Absent when none.
+	ExpiredModes []string `json:"expired_modes,omitempty"`
 }
 
 // ConfigDerivedMeta describes how the response's config_derived states were
@@ -175,11 +178,28 @@ func isPathByte(c byte) bool {
 // resolvers' WARNs for a tenant's malformed _silent_mode / _state_maintenance
 // must not reach the process log each time. The states are the ones
 // OperationalStatesAt returns; the exporter's scrape keeps logging them.
-func (d *configDerivation) statesAt(now time.Time) map[string]cfg.TenantOperationalState {
+func (d *configDerivation) statesAt(now time.Time) map[string]ConfigDerivedState {
 	if d.config == nil {
 		return nil
 	}
-	return d.config.OperationalStatesAtLogf(now, nil).ByTenant(d.config)
+	states := d.config.OperationalStatesAtLogf(now, nil)
+	expired := map[string][]string{}
+	for _, e := range d.config.ResolveMaintenanceExpiriesAfterStateFiltersAtLogf(now, nil) {
+		if e.Expired {
+			expired[e.Tenant] = append(expired[e.Tenant], string(cfg.ModeMaintenance))
+		}
+	}
+	for _, e := range states.ExpiredSilences {
+		// One entry per severity.
+		if m := expired[e.Tenant]; !slices.Contains(m, string(cfg.ModeSilent)) {
+			expired[e.Tenant] = append(m, string(cfg.ModeSilent))
+		}
+	}
+	out := make(map[string]ConfigDerivedState, len(d.config.Tenants))
+	for id, st := range states.ByTenant(d.config) {
+		out[id] = ConfigDerivedState{SilentTargets: st.SilentTargets, MaintenanceActive: st.MaintenanceActive, ExpiredModes: expired[id]}
+	}
+	return out
 }
 
 // withConfigDerived returns a copy of in — the snapshot's summaries are
@@ -196,7 +216,7 @@ func (s *tenantSnapshot) withConfigDerived(in []TenantSummary, now time.Time) []
 			t.SilentMode, t.Maintenance = "", ""
 		}
 		if st, ok := states[t.ID]; ok {
-			t.ConfigDerived = &ConfigDerivedState{SilentTargets: st.SilentTargets, MaintenanceActive: st.MaintenanceActive}
+			t.ConfigDerived = &st
 		}
 		out[i] = t
 	}

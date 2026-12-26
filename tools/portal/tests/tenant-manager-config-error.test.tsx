@@ -8,7 +8,7 @@
  * state, so a card that always shows it would fail. A third row with
  * no environment / no config_derived (`t-unlabeled`) is the "unknown but
  * readable" control: it must stay in the "no environment" / "mode not
- * derived" stat cards and in the batch YAML, where the degraded row must not. Tenant ids are synthetic.
+ * derived" stat cards, where the degraded row must not. Tenant ids are synthetic.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, renderHook, within, fireEvent } from '@testing-library/react';
@@ -156,55 +156,6 @@ describe('TenantManager — stats keep config errors out of the unknown buckets'
     render(<TenantManager />);
     await waitFor(() => expect(screen.getByLabelText('Tenant: t-healthy — prod normal')).toBeInTheDocument());
     expect(statValue('Config errors')).toBe(null);
-  });
-});
-
-describe('TenantManager — batch YAML excludes degraded rows', () => {
-  it.each(['Maintenance YAML', 'Silent Mode YAML'])('%s: no fragment for t-broken, listed as excluded', async (opener) => {
-    stubSearch(searchBody);
-    render(<TenantManager />);
-    await waitFor(() => expect(screen.getByLabelText('Tenant: t-healthy — prod normal')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Select All Filtered' }));
-    fireEvent.click(await screen.findByRole('button', { name: opener }));
-    const dialog = await screen.findByRole('dialog');
-    const text = dialog.textContent || '';
-    // Readable rows (incl. the unlabeled control) still get a fragment.
-    expect(text).toContain('# t-healthy');
-    expect(text).toContain('# t-unlabeled');
-    expect(text).not.toContain('# t-broken');
-    const excluded = within(dialog).getByTestId('modal-excluded');
-    expect(excluded).toHaveTextContent('t-broken');
-    expect(excluded).toHaveTextContent('malformed_yaml');
-    expect(excluded).toHaveTextContent(/not valid YAML/);
-    expect(excluded).not.toHaveTextContent('t-healthy');
-  });
-
-  it('no excluded list when nothing selected is degraded (control)', async () => {
-    stubSearch(searchBody);
-    render(<TenantManager />);
-    await waitFor(() => expect(screen.getByLabelText('Tenant: t-healthy — prod normal')).toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('Select t-healthy'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Maintenance YAML' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).toContain('# t-healthy');
-    expect(within(dialog).queryByTestId('modal-excluded')).not.toBeInTheDocument();
-    // Control for the degraded-only case below: Copy enabled, paste note shown.
-    expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeEnabled();
-    expect(within(dialog).getByTestId('paste-note').textContent).toMatch(/tenants\.<id>:/);
-  });
-
-  it.each(['Maintenance YAML', 'Silent Mode YAML'])('%s with only degraded rows selected: nothing to copy', async (opener) => {
-    stubSearch(searchBody);
-    render(<TenantManager />);
-    await waitFor(() => expect(screen.getByLabelText('Tenant: t-healthy — prod normal')).toBeInTheDocument());
-    fireEvent.click(screen.getByLabelText('Select t-broken'));
-    fireEvent.click(await screen.findByRole('button', { name: opener }));
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog.textContent).not.toContain('# t-broken');
-    expect(within(dialog).getByRole('button', { name: 'Copy' })).toBeDisabled();
-    const note = within(dialog).getByTestId('paste-note').textContent || '';
-    expect(note).toBe('No tenants to generate a fragment for');
-    expect(within(dialog).getByTestId('modal-excluded')).toHaveTextContent('t-broken');
   });
 });
 

@@ -174,6 +174,8 @@ Four-layer merge order: `_routing_defaults` → profile → tenant `_routing` �
 
 ### Entering Maintenance Mode
 
+You can do this without YAML: select tenants in the portal's Tenant Manager and press "Maintenance mode" or "Silent mode" to start (an end time is required), end early, or remove an expired setting. To write the YAML yourself:
+
 ```yaml
 tenants:
   my-tenant:

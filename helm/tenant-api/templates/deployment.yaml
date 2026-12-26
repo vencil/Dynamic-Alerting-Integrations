@@ -189,6 +189,11 @@ spec:
             # install ran direct. writeBackGuard (_helpers.tpl) rejects an
             # unset or incomplete writeBack before we get here.
             {{- include "tenant-api.taEnv" (list "TA_WRITE_MODE" .Values.writeBack.mode "writeBack.mode") | nindent 12 }}
+            {{- if eq .Values.writeBack.mode "direct" }}
+            # writeBack.directAcknowledgeNotDelivered: GET /me tells the portal.
+            - name: TA_WRITES_NOT_DELIVERED
+              value: "true"
+            {{- end }}
             {{- if ne .Values.writeBack.mode "direct" }}
             {{- include "tenant-api.taEnv" (list "TA_GIT_BASE_BRANCH" .Values.writeBack.baseBranch "writeBack.baseBranch") | nindent 12 }}
             {{- end }}
