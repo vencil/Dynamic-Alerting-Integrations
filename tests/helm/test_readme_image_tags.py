@@ -15,7 +15,8 @@ so a README may drop the registry prefix.
 Not covered, on purpose: a token whose repo the chart does not declare. That
 is either not an image at all (`0:0`, `reroute_dropped:false`) or another
 component's image (`da-tools:v2.9.0` in vector's README), whose tag this chart
-does not own. Digests are not compared.
+does not own. A token pinned by digest (`repo:tag@sha256:…`) is skipped whole,
+tag included.
 """
 from __future__ import annotations
 
@@ -26,7 +27,10 @@ import pytest
 import yaml
 
 _REPO = Path(__file__).resolve().parent.parent.parent
-_IMAGE_TOKEN = re.compile(r"`([a-z0-9][a-z0-9./_-]*):([A-Za-z0-9][A-Za-z0-9._-]*)`")
+# The registry may carry a port (`registry:5000/x:tag`); a tag may start with `_`.
+_IMAGE_TOKEN = re.compile(
+    r"`((?:[a-z0-9][a-z0-9.-]*:[0-9]+/)?[a-z0-9][a-z0-9./_-]*):([A-Za-z0-9_][A-Za-z0-9._-]*)`"
+)
 
 
 def _declared_images(node, out: dict[str, str]) -> dict[str, str]:
@@ -50,6 +54,14 @@ def _match(repo: str, images: dict[str, str]) -> str | None:
     return same_tail[0] if len(same_tail) == 1 else None
 
 
+def _named_images(line: str, images: dict[str, str]):
+    """(repo, tag, declared repository) for each image this chart owns on the line."""
+    for repo, tag in _IMAGE_TOKEN.findall(line):
+        declared = _match(repo, images)
+        if declared:
+            yield repo, tag, declared
+
+
 def _mentions():
     for readme in sorted(_REPO.glob("helm/*/README.md")):
         values_file = readme.parent / "values.yaml"
@@ -57,11 +69,9 @@ def _mentions():
             continue
         images = _declared_images(yaml.safe_load(values_file.read_text(encoding="utf-8")) or {}, {})
         for line_no, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
-            for repo, tag in _IMAGE_TOKEN.findall(line):
-                declared = _match(repo, images)
-                if declared:
-                    yield pytest.param(readme, line_no, repo, tag, declared, images[declared],
-                                       id=f"{readme.parent.name}:L{line_no}")
+            for repo, tag, declared in _named_images(line, images):
+                yield pytest.param(readme, line_no, repo, tag, declared, images[declared],
+                                   id=f"{readme.parent.name}:L{line_no}")
 
 
 _MENTIONS = list(_mentions())
@@ -72,6 +82,23 @@ def test_the_scan_finds_the_mentions():
     # leave zero parametrized cases and a green run.
     charts = {m.values[0].parent.name for m in _MENTIONS}
     assert {"federation-gateway", "vector", "victorialogs"} <= charts, charts
+
+
+@pytest.mark.parametrize("token, expected", [
+    ("org/x:v1", ("org/x", "v1")),
+    ("registry:5000/x:v1", ("registry:5000/x", "v1")),
+    ("registry.example.com:5000/org/x:v1", ("registry.example.com:5000/org/x", "v1")),
+    ("org/x:_edge", ("org/x", "_edge")),
+    ("registry:5000/x:_edge", ("registry:5000/x", "_edge")),
+    # Not an image of this chart, or no tag to compare.
+    ("0:0", None),
+    ("reroute_dropped:false", None),
+    ("registry:5000/x", None),
+    ("registry:5000/other:v1", None),
+])
+def test_which_tokens_name_an_image_of_the_chart(token, expected):
+    found = list(_named_images(f"see `{token}` here", {"org/x": "v9"}))
+    assert found == ([(*expected, "org/x")] if expected else [])
 
 
 @pytest.mark.parametrize("readme, line_no, repo, tag, declared, pinned", _MENTIONS)
