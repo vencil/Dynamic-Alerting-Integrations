@@ -36,7 +36,7 @@ import { useReportCapability } from './_common/shell/shell-context.js';
 // its own chunk, fetched when first opened, so the first load stays small.
 // A chunk that cannot be fetched (a deploy renamed it) renders a reload
 // prompt in its place (tenant-manager/lazy-parts.js, #4868).
-import { CustomAlertsModal, FederationTokensModal, GroupDetailPanel, OperationalModeModal, ThresholdsModal } from './tenant-manager/lazy-parts.js';
+import { CustomAlertsModal, FederationTokensModal, GroupDetailPanel, OperationalModeModal, RoutingModal, ThresholdsModal } from './tenant-manager/lazy-parts.js';
 
 // `t` is a host-page global (jsx-loader.html), English when absent.
 const t = window.__t || ((zh, en) => en);
@@ -130,6 +130,7 @@ export default function TenantManager() {
   // ADR-105 §3: the live custom-alert editor, for one tenant.
   const [customAlertsTenant, setCustomAlertsTenant] = useState(null);
   const [thresholdsTenant, setThresholdsTenant] = useState(null);
+  const [routingTenant, setRoutingTenant] = useState(null);
   // ADR-305 §4: federation tokens of one tenant. null = closed; '' = open,
   // asking for a tenant id (a tenant already removed from conf.d has no
   // card to select — the offboarding runbook's orphan case).
@@ -333,7 +334,8 @@ export default function TenantManager() {
           )}
 
           <TenantGrid items={filtered} selected={selected} prByTenant={prByTenant} onToggleSelect={toggleSelect}
-            onEditThresholds={dataSource === 'api' ? setThresholdsTenant : null} />
+            onEditThresholds={dataSource === 'api' ? setThresholdsTenant : null}
+            onEditRouting={dataSource === 'api' ? setRoutingTenant : null} />
 
           {filtered.length === 0 && (
             // The "create group" action only when nothing is filtered: the
@@ -375,6 +377,10 @@ export default function TenantManager() {
 
         {thresholdsTenant && (
           <ThresholdsModal tenantId={thresholdsTenant} onClose={() => setThresholdsTenant(null)} />
+        )}
+
+        {routingTenant && (
+          <RoutingModal tenantId={routingTenant} onClose={() => setRoutingTenant(null)} />
         )}
 
         {federationTenant !== null && authUser && (

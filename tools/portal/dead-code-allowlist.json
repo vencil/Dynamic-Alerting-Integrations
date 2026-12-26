@@ -306,6 +306,18 @@
       "file": "src/interactive/tools/recipe-builder/engine.js",
       "name": "opFor",
       "reason": "檔內有使用；export 只為讓單元測試直接驗證這個值／函式（刻意的測試 seam），不是死碼。"
+    },
+    {
+      "kind": "test-only-export",
+      "file": "src/interactive/tools/tenant-manager/utils/routing-copy.js",
+      "name": "LABELS",
+      "reason": "檔內有使用；export 只為讓 routing-form-data.test.ts 對照 schema 的欄位與產生器的 finding 種類（刻意的測試 seam），不是死碼。"
+    },
+    {
+      "kind": "test-only-export",
+      "file": "src/interactive/tools/tenant-manager/utils/routing-copy.js",
+      "name": "REFUSALS",
+      "reason": "檔內有使用；export 只為讓 routing-form-data.test.ts 對照 schema 的欄位與產生器的 finding 種類（刻意的測試 seam），不是死碼。"
     }
   ]
 }
