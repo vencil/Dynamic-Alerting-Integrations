@@ -224,6 +224,8 @@ The ledger cannot keep itself monotonic: the ledger and its backup both live in 
 
 **Restoring a backup always goes through `tenant-api state restore`** (for the procedure and how other records are restored, see [ADR-300 §Backup and restore](./300-runtime-state-lives-in-a-configmap-state-store.en.md)), which merges the ledger rather than overwriting it: allocations are the union of the current ledger, the backup and live logs tokens; `next_account_id` only ever rises, and ends at least a safety margin above the backup's counter. The margin covers "both ConfigMaps restored together from the same backup": then the mark and the token records are just as old, numbers allocated after the backup are remembered nowhere, and the only safe move is to skip a whole range.
 
+**On a platform that already has tenants, enabling federation for the first time takes an explicit `tenant-api state init-registry` to create the ledger.** Having no ledger is normal then, but the startup check cannot tell it from a lost ledger, so it refuses to start all the same, and the platform administrator decides. The command refuses while anything still shows an earlier allocation: a ledger with content, a high-water mark, or a live logs token carrying a number. No such sign does not prove nothing was ever allocated: the ledger and the token store may have been lost together while old logs remain, so the new ledger's `next_account_id` also skips a safety margin instead of starting at 1000.
+
 The three situations of the comparison, the formula for `next_account_id` and a worked example are in the [specification](../design/tenant-log-isolation.en.md#what-keeps-it-monotonic).
 
 ### What these checks cannot stop

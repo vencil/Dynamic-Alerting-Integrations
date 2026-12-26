@@ -34,7 +34,7 @@ type FleetSize func() (int, error)
 // gone, and allocating from the floor would re-issue them (ADR-405
 // cross-tenant log leak). The startup check (VerifyRegistryNotResetWithFleet)
 // catches this at boot; this catches the record vanishing while running.
-var ErrRegistryReset = errors.New("account: AccountID registry is blank or missing while tenants exist — refusing to allocate (restore the registry)")
+var ErrRegistryReset = errors.New("account: AccountID registry is blank or missing while tenants exist — refusing to allocate (restore the registry with `tenant-api state restore`, or, when federation is being enabled for the first time, create it with `tenant-api state init-registry`)")
 
 // Allocator hands out monotonic AccountIDs. It holds no state of its own:
 // the registry record is the single source of truth, and every allocation is

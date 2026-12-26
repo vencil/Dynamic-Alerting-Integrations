@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-05-24
-updated_at: 2026-12-25
+updated_at: 2026-12-26
 ---
 
 # ADR-405: 租戶在平台上查自己的日誌 — 平台只管查詢授權，日誌進入端另以契約約束
@@ -229,6 +229,8 @@ AccountID 是租戶在日誌庫裡的分區編號，一個 uint32。兩個租戶
 - **每次配發前、以及開機時比對**帳本與高水位。上一次預留沒寫進帳本時，跳過整段再配發，不會重發任何號碼；帳本倒退到更早的狀態時，拒絕配發，開機時拒絕啟動，直到還原合併。
 
 **還原備份一律經 `tenant-api state restore`**（操作與其他紀錄怎麼還原見 [ADR-300 §備份與還原](./300-runtime-state-lives-in-a-configmap-state-store.md)），帳本只合併、不覆蓋：配發取現行帳本、備份、有效日誌 token 三者的聯集；`next_account_id` 只升不降，而且至少比備份的計數器高出一段安全邊際。邊際涵蓋「兩份 ConfigMap 一起從同一份備份還原」：這時高水位與 token 紀錄也一樣舊，備份之後配發的號碼沒有任何地方記得，只能整段跳過。
+
+**已有租戶的平台第一次啟用聯邦時，帳本由 `tenant-api state init-registry` 明示建立。** 這時沒有帳本是正常的，但開機檢查分不出它和「帳本遺失」，所以照樣拒絕啟動，由平台管理員判斷後建立。只要還有配發過的跡象（帳本有內容、有高水位、或有效日誌 token 帶著號碼），這個指令就拒絕。沒有跡象不等於沒配發過：帳本與 token store 可能一起遺失，而舊日誌還在，所以新帳本的 `next_account_id` 也先跳過一段安全邊際，不從 1000 開始。
 
 比對的三種狀況、`next_account_id` 的算式與數字範例見[規格](../design/tenant-log-isolation.md#單調性靠什麼守)。
 

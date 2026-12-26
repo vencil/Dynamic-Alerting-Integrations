@@ -68,6 +68,8 @@ flowchart LR
 租戶的 `account_id`（uint32）由 tenant-api 從 **AccountID registry**（tenant-api state store 的
 `_account_registry.yaml` 紀錄；Kubernetes 上是 `tenant-api-state` ConfigMap 的同名 key，[ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）
 **單調發號**（`next_account_id` high-water mark，從 1000 起；0 = 平台 default，1–999 系統保留）。
+已有租戶的平台第一次啟用 federation 時，要先用 `tenant-api state init-registry` 建立 registry（號碼從 11000 起或更高），
+步驟見 [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#已有租戶的平台第一次啟用-federation)。
 
 - **冪等**：同租戶必得同號（重跑不洗號）。
 - ⛔ **永不回收**：退租**不**釋放 id——退租後把同號配給新租戶、舊 log 還在 retention 窗內
