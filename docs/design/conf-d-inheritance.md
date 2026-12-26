@@ -192,7 +192,7 @@ tenants:
 
 **根目錄的 `"disable"`** 關掉整族；租戶自己的 `"disable"` 過期後，落回這個繼承來的 `"disable"`。它比子目錄嚴格：
 
-- **只收 `disable` 這個字**（大小寫不拘）。子目錄也收 `false`、`off`、`disabled`，在根目錄它們以 `root_default_refused` 報錯，該鍵照送平台值。
+- **只收 `disable` 這個字**（大小寫不拘）。子目錄也收 `false`、`off`、`disabled`，在根目錄它們以 `root_default_refused` 報錯，該鍵照送平台值。退役鍵名（例如 `mysql_cpu`）寫的 `disable` 與現役鍵名同樣有效。
 - **不收排程與 `expires:`**：根目錄的值只能是純量，寫成排程的根目錄檔整份讀不了。限時關閉寫在子目錄或租戶檔。
 - **只對內建層裡的鍵有效**，其他鍵見 §4。
 - **根目錄不得同時給同一族的 `<鍵>_critical` 或 `<鍵>{…}` 值**：那些值跟著基底關掉，是自相矛盾，da-guard 以 `root_disable_family_value` 報錯。

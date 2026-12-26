@@ -9,6 +9,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -367,5 +368,101 @@ func TestRootDisable_ARootCriticalBesideItIsOffAndNamed(t *testing.T) {
 	_, out, _ := runOnce(t, "--config-dir", dir)
 	if !strings.Contains(out, "`pg_replication_lag_critical` included, so its value here is served to none of them") {
 		t.Errorf("root_disable_family_value does not name the root _critical as served to none:\n%s", out)
+	}
+}
+
+// The root's `disable` under a retired spelling is the one under the current
+// spelling: the same series for every tenant, the same verdicts, and the same
+// main gate — beside a value of the family and beside the other spelling too.
+func TestRootDisable_ARetiredSpellingReadsAsTheCurrentOne(t *testing.T) {
+	t.Parallel()
+	const canon, retired = "mysql_threads_running", "mysql_cpu"
+	tenants := map[string]string{
+		"t-none.yaml": "tenants:\n  t-none: {}\n",
+		// Subscribed: a switched-off key ends the notice of a missing value.
+		"t-sub.yaml":  "tenants:\n  t-sub:\n    _state_unset_thresholds: enable\n",
+		"t-own.yaml":  "tenants:\n  t-own:\n    mysql_threads_running: \"70\"\n    mysql_threads_running_critical: \"95\"\n",
+		"t-crit.yaml": "tenants:\n  t-crit:\n    mysql_threads_running_critical: \"95\"\n",
+	}
+	type reading struct {
+		gate   int
+		family bool // root_disable_family_value
+		served string
+		blocks bool
+		rows   string
+	}
+	read := func(t *testing.T, defaults string) reading {
+		files := map[string]string{"_defaults.yaml": "defaults:\n" + defaults +
+			"state_filters:\n  unset_thresholds: {reasons: [], severity: info, default_state: disable}\n"}
+		for n, b := range tenants {
+			files[n] = b
+		}
+		code, doc, dir, stderr := servedWith(t, files, "", "--disable-effects")
+		mustOK(t, code, stderr)
+		var served strings.Builder
+		for _, id := range []string{"t-none", "t-sub", "t-own", "t-crit"} {
+			fmt.Fprintf(&served, "%s %v %+v\n", id, familyRows(doc, id, canon), doc.Tenants[id].Severities)
+		}
+		var r reading
+		var out string
+		r.gate, out, _ = runOnce(t, "--config-dir", dir)
+		r.family = strings.Contains(out, "root_disable_family_value")
+		if line := strings.SplitN(strings.TrimSpace(defaults), "\n", 2)[0]; r.family && !strings.Contains(out, "writes `"+line+"`") {
+			t.Errorf("root_disable_family_value names no line as written (%s):\n%s", line, out)
+		}
+		r.served = served.String()
+		_, kv, _ := runOnce(t, keyVerdictCmd, "--config-dir", dir, "--at", "2026-11-13T12:00:00Z")
+		var v struct {
+			Blocks  bool                        `json:"blocks"`
+			Tenants map[string][]map[string]any `json:"tenants"`
+		}
+		if err := json.Unmarshal([]byte(kv), &v); err != nil {
+			t.Fatalf("key-verdict: %v\n%s", err, kv)
+		}
+		// The family's rows, named the current way (rows are sorted by name).
+		var rows []string
+		for id, rs := range v.Tenants {
+			for _, row := range rs {
+				if k := strings.ReplaceAll(row["key"].(string), retired, canon); strings.HasPrefix(k, canon) {
+					rows = append(rows, strings.ReplaceAll(fmt.Sprintf("%s %v", id, row), retired, canon))
+				}
+			}
+		}
+		sort.Strings(rows)
+		r.blocks, r.rows = v.Blocks, strings.Join(rows, "\n")
+		return r
+	}
+	for name, tc := range map[string]struct {
+		written, asCurrent string
+		family             bool
+		gate               int
+	}{
+		"alone":                   {"  OLD: disable\n", "  CUR: disable\n", false, exitOK},
+		"beside a null":           {"  OLD: disable\n  CUR: null\n", "  CUR: disable\n", false, exitOK},
+		"with a family value":     {"  OLD: disable\n  OLD_critical: 90\n", "  CUR: disable\n  CUR_critical: 90\n", true, exitFindings},
+		"family value, current":   {"  OLD: disable\n  CUR_critical: 90\n", "  CUR: disable\n  CUR_critical: 90\n", true, exitFindings},
+		"family value, retired":   {"  CUR: disable\n  OLD_critical: 90\n", "  CUR: disable\n  CUR_critical: 90\n", true, exitFindings},
+		"the ignored line of two": {"  CUR: 80\n  OLD: disable\n  CUR_critical: 90\n", "  CUR: 80\n  CUR_critical: 90\n", false, exitFindings},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			names := strings.NewReplacer("CUR", canon, "OLD", retired)
+			got, want := read(t, names.Replace(tc.written)), read(t, names.Replace(tc.asCurrent))
+			if got.gate != tc.gate || got.family != tc.family {
+				t.Errorf("gate %d (root_disable_family_value %v), want %d (%v)", got.gate, got.family, tc.gate, tc.family)
+			}
+			if got.served != want.served {
+				t.Errorf("served:\n%swant, as under the current spelling:\n%s", got.served, want.served)
+			}
+			if got.blocks != want.blocks || got.rows != want.rows {
+				t.Errorf("key-verdict blocks %v, want %v; rows\n%s\nwant\n%s", got.blocks, want.blocks, got.rows, want.rows)
+			}
+		})
+	}
+	// The word only: an alias of `disable` stays refused under either spelling.
+	for _, k := range []string{canon, retired} {
+		if r := read(t, "  "+k+": \"off\"\n"); r.gate != exitFindings || !r.blocks {
+			t.Errorf("%s: off: gate %d blocks %v, want it refused", k, r.gate, r.blocks)
+		}
 	}
 }
