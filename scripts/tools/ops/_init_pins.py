@@ -159,7 +159,7 @@ GITLAB_HELM_IMAGE = f'alpine/helm:{HELM_VERSION}@{HELM_DIGEST}'
 #: POLICY below.
 CHECKOUT_ACTION = 'actions/checkout@v7'
 SETUP_HELM_ACTION = 'azure/setup-helm@v5'
-STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2.9.4'
+STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2'
 
 # ⛔ There is deliberately no ARGOCD_CLI_IMAGE any more. `--deploy argocd` was
 # retired (#1351): it scaffolded no ArgoCD Application while its apply stage
