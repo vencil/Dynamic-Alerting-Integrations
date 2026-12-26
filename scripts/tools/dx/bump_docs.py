@@ -475,12 +475,9 @@ def _build_tenant_api_rules():
         "replacement": lambda v: f'org.opencontainers.image.version="{v}"',
     })
 
-    # ⚠️ No rule for the README's `helm install ... oci://.../tenant-api`
-    # snippet. It deliberately carries NO `--version` flag — the README says
-    # 「版本見 Releases / CHANGELOG；省略 --version 取最新，或 --version <x.y.z>
-    # 釘版」, i.e. unpinned-by-design so the doc cannot go stale. The old rule
-    # required a literal `--version <semver>` there and so matched nothing
-    # forever. Deleted, not repointed: there is no version string to drive.
+    # No rule for a tenant-api chart pin in docs: the install command lives in
+    # docs/getting-started/for-platform-engineers.md alone and installs the
+    # chart from the checkout, so there is no version string to drive (#3955).
 
     # ⚠️ Deleted: the `tenant-api image tag in docs` glob (docs/**/*.md). It
     # expanded to 260 files and matched in ZERO — GLOB-DEAD. Verified
