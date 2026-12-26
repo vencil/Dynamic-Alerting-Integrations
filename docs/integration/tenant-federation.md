@@ -234,12 +234,3 @@ curl -H "Authorization: Bearer <jwt>" \
   "$FED_GW/api/v1/query?query=process_open_fds"
 # 預期 200，且 result 內每個 series 的 tenant label 都是你自己
 ```
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| [ADR-404 — Tenant Federation](../adr/404-tenants-pull-their-own-metrics-back.md) | ⭐⭐⭐ 架構決策與取捨 |
-| `helm/federation-gateway` chart README | ⭐⭐ 平台端 gateway 部署 |
-| `helm/federation-proxy` chart README | ⭐⭐ 平台端 proxy 部署 |
-| [Federation Integration Guide (ADR-401)](federation-integration.md) | ⭐ 平台內部多叢集 federation（方向相反，勿混淆）|

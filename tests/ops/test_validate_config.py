@@ -956,8 +956,7 @@ class TestCheckHintsPointSomewhereCustomersCanOpen:
 
         Read textually rather than with `yaml.safe_load`: mkdocs.yml carries
         `!!python/name:` tags for the emoji extension, which safe_load
-        refuses. `generate_nav.py` reads the nav the same way for the same
-        reason.
+        refuses.
         """
         lines = open(os.path.join(_REPO_ROOT, "mkdocs.yml"),
                      encoding="utf-8").read().splitlines()

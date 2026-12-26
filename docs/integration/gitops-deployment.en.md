@@ -37,31 +37,40 @@ Permission boundaries are controlled by `.github/CODEOWNERS`:
 
 ```
 # Platform-level (requires Platform Team approval)
-components/threshold-exporter/config/conf.d/_defaults.yaml  @<org>/platform-team
+conf.d/_defaults.yaml   @<org>/platform-team
 
 # Tenant-level (each team self-approves)
-components/threshold-exporter/config/conf.d/db-a.yaml       @<org>/team-db-a
-components/threshold-exporter/config/conf.d/db-b.yaml       @<org>/team-db-b
+conf.d/db-a.yaml        @<org>/team-db-a
+conf.d/db-b.yaml        @<org>/team-db-b
 ```
 
 > ⚠️ The block above shows what this looks like **in an organization**. This repo's owner is a personal account, so the `@org/team` syntax does not apply and a bare `@xxx-team` resolves as a *user* handle — the real `.github/CODEOWNERS` assigns everything to `@vencil` and keeps the team split in comments only (#1277). When adopting, replace `@<org>/team-<tenant>` with your real team and confirm it has **write** access; owners without write are never assigned, and `GET /repos/{owner}/{repo}/codeowners/errors` lists every such line.
 
 ## 2. CI Auto-Validation
 
-Each PR triggers `.github/workflows/validate.yaml`, which runs the following checks:
+The repo that holds conf.d needs its own CI; the platform does not check it for you. Generate the workflow with `da-tools init`:
 
-| Check | Tool | On Failure |
-|-------|------|-----------|
-| Python tests | `pytest tests/` | Toolchain regression |
-| Go tests | `go test ./...` | Exporter regression |
-| Tenant key validity | `generate_alertmanager_routes.py --validate` | Unknown key / typo warnings |
-| Webhook URL compliance | `--policy .github/deployment-policy.yaml` | URL not in allowed_domains |
-| Custom rule deny-list | `lint_custom_rules.py --ci` | Forbidden functions / tenant isolation violations |
-| Version consistency | `bump_docs.py --check` | Cross-file version mismatch |
-| **Configuration change blast radius** | `config-diff --old-dir <base> --new-dir <pr>` | PR comment shows affected tenants/metrics  |
-| **Threshold history backtest** | `backtest --config-dir <the PR's conf.d> --baseline <the base's conf.d> --prometheus <url>` | Risk-level report posted to PR comment  |
+```bash
+da-tools init --ci github    # or gitlab
+```
 
-All checks pass + CODEOWNERS-specified reviewer approves → merge allowed.
+If conf.d is not at the repo root, add `-o <the directory that contains conf.d>` and follow the steps it prints at the end to move the workflow to `.github/workflows/` at the root.
+
+If conf.d already holds a file with the same name (such as `_defaults.yaml`), `init` refuses to run so that it does not overwrite your settings. Do this instead:
+
+1. Run `init` with the same arguments in an empty Git directory.
+2. Copy over everything except `conf.d/`.
+3. If the copied files include `da-render.yaml`, regenerate the deployment files from your own conf.d and commit them together; otherwise CI fails because the two differ. If you used `-o`, run the command that `init` printed:
+
+```bash
+da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
+```
+
+The generated workflow checks the config on each PR and posts the blast radius. See the [GitOps CI/CD integration guide](../scenarios/gitops-ci-integration.en.md) for the stages and their parameters.
+
+To block a merge, also make these checks required on your Git platform, along with approval from the people named in CODEOWNERS.
+
+⚠️ The GitHub workflow runs only when a PR touches the config. If the repo holds other things too, remove `paths` under `pull_request` in the generated file before you make the checks required; otherwise a PR that does not touch the config waits for them forever and cannot be merged.
 
 ### PR Review Change Impact Analysis
 
@@ -521,12 +530,3 @@ Platform Team-controlled settings (in `_defaults.yaml`) include global defaults,
 2. Place output in `conf.d/<tenant>.yaml`
 3. Update `.github/CODEOWNERS` with that tenant's owner (`@<org>/team-<tenant>` in an org; ⛔ **never a bare `@team-<tenant>`** — it resolves as a user handle, and owners without write access are never assigned)
 4. Open PR → CI validates (`validate-config` one-shot check) → merge → auto-deploy
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["GitOps 部署指南"](./gitops-deployment.md) | ⭐⭐⭐ |
-| ["da-tools CLI Reference"] | ⭐⭐ |
-| ["Grafana Dashboard Guide"] | ⭐⭐ |
-| ["AST Migration Engine Architecture"] | ⭐⭐ |

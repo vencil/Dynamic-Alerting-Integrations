@@ -388,58 +388,43 @@ If using K8s ConfigMap to manage Prometheus directly, add the above `external_la
 
 ## 6. Verification Checklist
 
-After deployment, verify in the following order:
-
-### 6.1 Edge Clusters
+Run these three checks in order; go on only when the previous one passes:
 
 ```bash
-# Confirm external_labels are in effect
-curl -s edge-prometheus:9090/api/v1/status/config | jq '.data.yaml' | grep external_labels
+# Edge: external_labels, the tenant label, the /federate endpoint
+da-tools federation-check edge --prometheus http://edge-prometheus:9090
 
-# Confirm tenant label exists
-curl -s edge-prometheus:9090/api/v1/query?query=pg_up | jq '.data.result[].metric.tenant'
+# Central: edge metrics arrive, recording rules produce output, alert rules are loaded
+da-tools federation-check central --prometheus http://central-prometheus:9090
 
-# Confirm federate endpoint is accessible (federation approach)
-curl -s "edge-prometheus:9090/federate?match[]={tenant!=%22%22}" | head -5
+# End to end: checks each edge, then central
+da-tools federation-check e2e \
+  --prometheus http://central-prometheus:9090 \
+  --edge-urls http://edge-asia:9090,http://edge-europe:9090
 ```
 
-### 6.2 Central Cluster
+`e2e` does not confirm edge by edge that data reaches central: its central checks pass as soon as one edge delivers. So also run this query on the central Prometheus:
+
+```promql
+count by(da_cluster) ({tenant!="", da_cluster!=""})
+```
+
+The `da_cluster` of every edge must appear. If one is missing, data from that edge is not reaching central.
+
+Then check the config, and look at the result for one tenant:
 
 ```bash
-# Confirm edge metrics are received
-curl -s central-prometheus:9090/api/v1/query?query=count(pg_up) | jq '.data.result'
-
-# Confirm recording rules produce output
-curl -s central-prometheus:9090/api/v1/query?query=tenant:pg_connection_usage:ratio
-
-# Confirm threshold-exporter metrics are normal
-curl -s central-prometheus:9090/api/v1/query?query=user_threshold | jq '.data.result | length'
-
-# Confirm alert rules are loaded
-curl -s central-prometheus:9090/api/v1/rules | jq '.data.groups[].name'
-
-# Use validate-config for one-stop validation
-python3 scripts/tools/ops/validate_config.py \
-  --config-dir components/threshold-exporter/config/conf.d/ \
-  --policy .github/deployment-policy.yaml \
-  --rule-packs rule-packs/ \
-  --lint-policy .github/custom-rule-policy.yaml \
-  --version-check
+da-tools validate-config --config-dir <your conf.d>
+da-tools check-alert MariaDBHighConnections <tenant> --prometheus http://central-prometheus:9090
+da-tools diagnose <tenant> --prometheus http://central-prometheus:9090
 ```
 
-> Running `validate_config.py` directly needs da-guard: run `make da-guard-build` and set `DA_GUARD_BINARY=.build/da-guard` first (the da-tools image ships it); see [validate-config's prerequisite](../cli-reference.en.md#validate-config).
-
-### 6.3 End-to-End Testing
-
-```bash
-# Use check_alert.py to confirm cross-cluster tenant alert status
-python3 scripts/tools/ops/check_alert.py MariaDBHighConnections db-a \
-  --prometheus http://central-prometheus:9090
-
-# Use diagnose.py to confirm tenant health
-python3 scripts/tools/ops/diagnose.py db-b \
-  --prometheus http://central-prometheus:9090
-```
+| Failing step | Common causes |
+|---|---|
+| `edge` | Unreachable, `external_labels` does not set `da_cluster`, or `external_labels` contains `tenant` |
+| `edge` shows ⚠ | No `tenant` label injected; not a failure, but fix it |
+| `central` | `match[]` too strict, rule packs not mounted, metric names differ from the rules |
+| All pass but no alert | The tenant is silenced or in maintenance, a route lacks a matcher |
 
 ## 7. Performance Considerations
 
@@ -611,10 +596,3 @@ Edges can be prepared one at a time; central's rules switch once. With the full 
    - With remote-write: first remove the exclusion of the recording results edge by edge (keep excluding the series of §8.4). On central, query `count by(cluster) (count by(cluster, tenant, __name__) ({__name__=~".+:.+", __name__!~"tenant:container_loop(_unmuted)?:by_container", tenant!="", cluster!=""}))`, and replace central's Rule Packs once the number of each `cluster` equals what that edge answers to `count(count by(tenant, __name__) ({__name__=~".+:.+", tenant!=""}))` (the two names left out are computed on central); replacing them before an edge's results arrive gives false `absence` alerts for tenants that run only in that cluster, and no other alerts for it. In between, the same alert may fire twice; in the opposite order, a cluster whose exclusion is still in place has no alerts
 
 After the switch the recording results come from the edges, with labels that differ from the ones central computed (for example the `job` of the federation job), so a firing alert resolves and waits out its `for:` again (see the `for` column of the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md)) before it fires. Switch when no incident is in progress and nobody is changing `_partition_owners`. To go back, restore central's Rule Packs and the exclusion of step 1 together; restoring only the Rule Packs makes alerts fire twice.
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["Federation Integration Guide"](./federation-integration.md) | ⭐⭐⭐ |
-| ["Scenario: Multi-Cluster Federation Architecture — Central Thresholds + Edge Metrics"](../scenarios/multi-cluster-federation.en.md) | ⭐⭐⭐ |

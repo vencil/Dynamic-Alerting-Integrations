@@ -514,16 +514,3 @@ After cutover:
 > - [Config Diff](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/config-diff.jsx) — Compare configuration changes
 > - [Migration Simulator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/migration-simulator.jsx) — Simulate rule transformation and validation
 > - [Self-Service Portal](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/self-service-portal.jsx) — Preview which alerts fire for a tenant config (Alert Preview tab)
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["Scenario: Automated Shadow Monitoring Cutover Workflow"](shadow-monitoring-cutover.en.md) | ⭐⭐⭐ |
-| ["Verified Scenarios"](verified-scenarios.en.md) | ⭐⭐ |
-| ["Shadow Monitoring SRE SOP"](../shadow-monitoring-sop.en.md) | ⭐⭐ |
-| ["da-tools CLI Reference"](../cli-reference.en.md) | ⭐⭐ |
-| ["Grafana Dashboard Guide"](../grafana-dashboards.en.md) | ⭐⭐ |
-| ["Scenario: Same Alert, Different Semantics — Platform/NOC vs Tenant Dual-Perspective Notifications"](alert-routing-split.en.md) | ⭐⭐ |
-| ["Scenario: Multi-Cluster Federation Architecture — Central Thresholds + Edge Metrics"](multi-cluster-federation.en.md) | ⭐⭐ |
-| ["Scenario: Complete Tenant Lifecycle Management"](tenant-lifecycle.en.md) | ⭐⭐ |

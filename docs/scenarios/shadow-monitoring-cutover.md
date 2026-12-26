@@ -491,13 +491,3 @@ python3 scripts/tools/ops/cutover_tenant.py \
 > - [Migration Simulator](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/migration-simulator.jsx) — 預覽遷移過程和驗收結果
 > - [Health Dashboard](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/health-dashboard.jsx) — 監控遷移期間的系統健康狀況
 > - [Config Diff](https://vencil.github.io/Dynamic-Alerting-Integrations/assets/jsx-loader.html?component=../interactive/tools/config-diff.jsx) — 比對遷移前後的告警規則配置
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| [Shadow Monitoring SRE SOP](../shadow-monitoring-sop.md) | ⭐⭐⭐ |
-| [Migration Guide](../migration-guide.md) | ⭐⭐⭐ |
-| [da-tools CLI Reference](../cli-reference.md) | ⭐⭐ |
-| [Grafana Dashboard 導覽](../grafana-dashboards.md) | ⭐⭐ |
-| [場景：租戶完整生命週期管理](tenant-lifecycle.md) | ⭐⭐ |

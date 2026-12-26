@@ -138,16 +138,8 @@ TAG_ASSIGNMENTS = {
         'tags': ['scenario', 'shadow-monitoring', 'cutover'],
         'audience': ['sre', 'devops']
     },
-    r'scenarios/multi-cluster-federation': {
-        'tags': ['scenario', 'federation', 'multi-cluster'],
-        'audience': ['platform-engineer']
-    },
     r'scenarios/tenant-lifecycle': {
         'tags': ['scenario', 'tenant-lifecycle'],
-        'audience': ['all']
-    },
-    r'docs/README': {
-        'tags': ['index', 'navigation'],
         'audience': ['all']
     },
     r'rule-packs/README': {

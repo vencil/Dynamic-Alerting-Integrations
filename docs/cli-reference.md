@@ -3852,16 +3852,3 @@ spec:
 | [migration-guide.md](migration-guide.md) | 遷移步驟詳解 |
 | [troubleshooting.md](troubleshooting.md) | 故障排查 |
 | [architecture-and-design.md](architecture-and-design.md) | 架構與設計原理 |
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["da-tools CLI Reference"] | ⭐⭐⭐ |
-| ["Threshold Exporter API Reference"](api/README.md) | ⭐⭐⭐ |
-| ["da-tools Quick Reference"](./cheat-sheet.md) | ⭐⭐⭐ |
-| ["Grafana Dashboard 導覽"](./grafana-dashboards.md) | ⭐⭐ |
-| ["故障排查與邊界情況"](./troubleshooting.md) | ⭐⭐ |
-| ["性能基準 (Performance Benchmarks)"](./benchmarks.md) | ⭐⭐ |
-| ["BYO Alertmanager 整合指南"](integration/byo-alertmanager-integration.md) | ⭐⭐ |
-| ["Bring Your Own Prometheus (BYOP) — 現有監控架構整合指南"](integration/byo-prometheus-integration.md) | ⭐⭐ |

@@ -116,7 +116,28 @@ config-reloader sidecar 有兩個：Prometheus 的守 `/etc/prometheus/rules`，
 - 容器內的 Python 用 `python3 -c "..."`，不要在 YAML 的 heredoc 裡再放 heredoc，YAML 會解析失敗。
 - CPU 壓測用 `alpine` 加 `while true; do :; done`；`stress-ng` 的 image 有 PATH 問題。
 
-沒有任何 CI 或排程驗這條「負載 → firing → resolved」的路徑，缺口列在 [驗證場景](../scenarios/verified-scenarios.md)。
+沒有任何 CI 或排程驗這條「負載 → firing → resolved」的路徑。
+
+## 平台保證由哪個測試守
+
+| 保證 | 守著它的 |
+|---|---|
+| 改閾值會重新載入 | `watchloop_test.go`、`config_symlink_reload_test.go` |
+| exporter → Prometheus → 規則包真的會觸發（靜態設定） | `try-local/smoke.sh`（每日排程；exporter 用已發布映像，規則包用當前樹） |
+| 同 pod 多 container 取最大 | `rule-pack-kubernetes-cpu-node-share_test.yaml` |
+| 閾值三態（自訂、預設、停用） | `config_resolve_test.go` 的 `TestResolve_ThreeState` |
+| 維護時只停 `maintenance: mute` 的告警 | `generate_rulepack_derived.py --check`、`rule-pack-mariadb-threads_test.yaml` |
+| 維護到期自動恢復 | `config_silent_mode_test.go` |
+| 租戶之間不互相影響（只到設定解析層） | `TestResolve_ThreeState`、`TestResolveStateFilters_PerTenantDisable` |
+| 壞檔只影響該檔的租戶；重複宣告則整次載入被拒 | `config_broken_tenant_file_reload_test.go`、`config_mixed_mode_test.go` |
+| HA 副本不讓閾值翻倍 | `check_ha_threshold_aggregation.py` |
+
+**還沒有自動化測試的**：
+
+- 在 live 叢集改閾值或清除負載後，告警在 firing 與 resolved 之間翻轉。
+- 同租戶跨 pod、跨節點取最差值。
+- 刪掉一個 Pod 後服務不中斷。
+- `tests/rulepacks/vmalert_coverage_baseline.yaml` 的 `uncovered` 列出的告警。
 
 ## HA 相關測試
 

@@ -31,21 +31,6 @@ def tmp_entrypoint(tmp_path):
 
 
 @pytest.fixture
-def tmp_cheat_sheet(tmp_path):
-    """Create a minimal cheat-sheet.md."""
-    content = textwrap.dedent("""\
-        | Command | Description |
-        |---------|-------------|
-        | `check-alert` | Query alert status |
-        | `diagnose` | Health check |
-        | `scaffold` | Generate config |
-    """)
-    p = tmp_path / "cheat-sheet.md"
-    p.write_text(content, encoding="utf-8")
-    return p
-
-
-@pytest.fixture
 def tmp_cli_reference(tmp_path):
     """Create a minimal cli-reference.md."""
     content = textwrap.dedent("""\
@@ -354,8 +339,7 @@ class TestRunAllChecksEntrypointFaults:
     def entrypoint(self, tmp_path, monkeypatch):
         path = tmp_path / "entrypoint.py"
         monkeypatch.setattr(cc, "ENTRYPOINT_PATH", path)
-        for attr in ("CHEAT_SHEET_ZH", "CHEAT_SHEET_EN", "CLI_REF_ZH",
-                     "CLI_REF_EN", "COMPONENT_README"):
+        for attr in ("CLI_REF_ZH", "CLI_REF_EN", "COMPONENT_README"):
             monkeypatch.setattr(cc, attr, tmp_path / f"absent-{attr}.md")
         return path
 
@@ -404,27 +388,6 @@ class TestRunAllChecksEntrypointFaults:
         assert data["command_count"] == 0
         assert data["status"] == "fail"
         assert any("unreadable" in e["message"] for e in data["errors"])
-
-
-# ---------------------------------------------------------------------------
-# TestParseCheatSheet
-# ---------------------------------------------------------------------------
-
-class TestParseCheatSheet:
-    def test_basic(self, tmp_cheat_sheet):
-        result = cc.parse_cheat_sheet_commands(tmp_cheat_sheet)
-        assert result == {"check-alert", "diagnose", "scaffold"}
-
-    def test_header_row_excluded(self, tmp_path):
-        content = "| Command | Description |\n|---------|-------------|\n"
-        p = tmp_path / "cs.md"
-        p.write_text(content, encoding="utf-8")
-        result = cc.parse_cheat_sheet_commands(p)
-        assert result == set()
-
-    def test_missing_file(self, tmp_path):
-        result = cc.parse_cheat_sheet_commands(tmp_path / "nope.md")
-        assert result == set()
 
 
 # ---------------------------------------------------------------------------
@@ -647,12 +610,6 @@ class TestIntegration:
         assert "scaffold" in cmds
         assert "threshold-recommend" in cmds
         assert "test-notification" in cmds
-
-    def test_real_cheat_sheets_consistent(self):
-        zh = cc.parse_cheat_sheet_commands(cc.CHEAT_SHEET_ZH)
-        en = cc.parse_cheat_sheet_commands(cc.CHEAT_SHEET_EN)
-        # Should have the same commands
-        assert zh == en, f"zh-only: {zh - en}, en-only: {en - zh}"
 
     def test_real_cli_references_consistent(self):
         zh = cc.parse_cli_reference_commands(cc.CLI_REF_ZH)

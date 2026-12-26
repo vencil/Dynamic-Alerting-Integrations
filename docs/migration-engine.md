@@ -73,14 +73,3 @@ flowchart LR
 ---
 
 > 本文件從 [`architecture-and-design.md`](architecture-and-design.md) 獨立拆分。
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["AST Migration Engine Architecture"] | ⭐⭐⭐ |
-| ["Migration Guide — 遷移指南"](./migration-guide.md) | ⭐⭐ |
-| ["Shadow Monitoring SRE SOP"](./shadow-monitoring-sop.md) | ⭐⭐ |
-| ["da-tools CLI Reference"](./cli-reference.md) | ⭐⭐ |
-| ["GitOps 部署指南"](integration/gitops-deployment.md) | ⭐⭐ |
-| ["Grafana Dashboard 導覽"](./grafana-dashboards.md) | ⭐⭐ |

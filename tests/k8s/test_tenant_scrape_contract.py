@@ -71,8 +71,7 @@ def test_every_documented_scrape_config_keeps_the_contract(doc):
 
 
 _IDENTITY_DOCS = [(DOCS / f"{name}{lang}.md") for name in ("byo-prometheus-integration", "federation-integration")
-                  for lang in ("", ".en")] + [
-    REPO / "docs" / "scenarios" / f"multi-cluster-federation{lang}.md" for lang in ("", ".en")]
+                  for lang in ("", ".en")]
 _ANY_YAML_BLOCK = re.compile(r"```yaml\n(.*?)```", re.S)
 
 
@@ -468,7 +467,7 @@ def test_the_platform_job_name_contract_turns_red(label, text, old, new):
     ("a /federate job through a host named like a platform Service",
      "scrape_configs:\n  - job_name: edge\n    metrics_path: /federate\n"
      "    static_configs:\n      - targets: [\"federation-gateway.example.com:443\"]\n"),
-    ("a blackbox probe of the exporter (docs/grafana-dashboards.md)",
+    ("a blackbox probe of the exporter",
      "scrape_configs:\n  - job_name: blackbox-threshold-exporter\n    metrics_path: /probe\n"
      "    static_configs:\n      - targets: [\"threshold-exporter:8080\"]\n"),
 ])

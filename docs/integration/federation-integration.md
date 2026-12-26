@@ -15,8 +15,6 @@ lang: zh
 
 本文件描述 Dynamic Alerting 平台在多叢集（multi-cluster）環境中的部署架構。核心原則是 **中央集中閾值管理，邊緣各自收集指標**，透過 Prometheus federation 或 remote-write 實現全域統一告警。
 
-快速部署步驟見 [場景快速指引](../scenarios/multi-cluster-federation.md)。
-
 ### 1.1 適用場景
 
 本文件適用於以下條件：
@@ -392,58 +390,43 @@ prometheus:
 
 ## 6. 驗證 Checklist
 
-部署後依序驗證：
-
-### 6.1 邊緣叢集
+依序跑這三個檢查，前一步過了再跑下一步：
 
 ```bash
-# 確認 external_labels 生效
-curl -s edge-prometheus:9090/api/v1/status/config | jq '.data.yaml' | grep external_labels
+# 邊緣：external_labels、tenant 標籤、/federate 端點
+da-tools federation-check edge --prometheus http://edge-prometheus:9090
 
-# 確認 tenant label 存在
-curl -s edge-prometheus:9090/api/v1/query?query=pg_up | jq '.data.result[].metric.tenant'
+# 中央：收到邊緣指標、recording rule 有產出、告警規則已載入
+da-tools federation-check central --prometheus http://central-prometheus:9090
 
-# 確認 federate 端點可訪問 (federation 方案)
-curl -s "edge-prometheus:9090/federate?match[]={tenant!=%22%22}" | head -5
+# 端對端：逐台檢查邊緣，再檢查中央
+da-tools federation-check e2e \
+  --prometheus http://central-prometheus:9090 \
+  --edge-urls http://edge-asia:9090,http://edge-europe:9090
 ```
 
-### 6.2 中央叢集
+`e2e` 不會逐台確認資料有沒有到中央：只要一台有送到，中央那幾項就會通過。所以還要在中央 Prometheus 查：
+
+```promql
+count by(da_cluster) ({tenant!="", da_cluster!=""})
+```
+
+每個邊緣的 `da_cluster` 都要出現。少了哪個，就是那台的資料沒到中央。
+
+再檢查設定，並挑一個租戶看結果：
 
 ```bash
-# 確認收到邊緣指標
-curl -s central-prometheus:9090/api/v1/query?query=count(pg_up) | jq '.data.result'
-
-# 確認 recording rule 有產出
-curl -s central-prometheus:9090/api/v1/query?query=tenant:pg_connection_usage:ratio
-
-# 確認 threshold-exporter 指標正常
-curl -s central-prometheus:9090/api/v1/query?query=user_threshold | jq '.data.result | length'
-
-# 確認 alert rules 有載入
-curl -s central-prometheus:9090/api/v1/rules | jq '.data.groups[].name'
-
-# 使用 validate-config 一站式驗證
-python3 scripts/tools/ops/validate_config.py \
-  --config-dir components/threshold-exporter/config/conf.d/ \
-  --policy .github/deployment-policy.yaml \
-  --rule-packs rule-packs/ \
-  --lint-policy .github/custom-rule-policy.yaml \
-  --version-check
+da-tools validate-config --config-dir <你的 conf.d>
+da-tools check-alert MariaDBHighConnections <租戶> --prometheus http://central-prometheus:9090
+da-tools diagnose <租戶> --prometheus http://central-prometheus:9090
 ```
 
-> 直接跑 `validate_config.py` 需要 da-guard：先 `make da-guard-build` 並設 `DA_GUARD_BINARY=.build/da-guard`（da-tools 映像已內建）；詳見 [validate-config 的前置需求](../cli-reference.md#validate-config)。
-
-### 6.3 端對端測試
-
-```bash
-# 使用 check_alert.py 確認跨叢集租戶的 alert 狀態
-python3 scripts/tools/ops/check_alert.py MariaDBHighConnections db-a \
-  --prometheus http://central-prometheus:9090
-
-# 使用 diagnose.py 確認租戶健康
-python3 scripts/tools/ops/diagnose.py db-b \
-  --prometheus http://central-prometheus:9090
-```
+| 哪一步失敗 | 常見原因 |
+|---|---|
+| `edge` | 連不上、`external_labels` 沒有設 `da_cluster`、`external_labels` 裡寫了 `tenant` |
+| `edge` 出現 ⚠ | 沒有注入 `tenant` 標籤；不算失敗，但要修好 |
+| `central` | `match[]` 太嚴、規則包沒掛載、指標名稱與規則不符 |
+| 都通過但沒有告警 | 租戶在靜音或維護中、路由缺少 matcher |
 
 ## 7. 效能考量
 
@@ -614,10 +597,3 @@ scrape_configs:
    - 走 remote-write：先逐台邊緣解除錄製結果的排除（§8.4 的序列繼續排除）。在中央查 `count by(cluster) (count by(cluster, tenant, __name__) ({__name__=~".+:.+", __name__!~"tenant:container_loop(_unmuted)?:by_container", tenant!="", cluster!=""}))`，每個 `cluster` 的數字與那台邊緣自己查 `count(count by(tenant, __name__) ({__name__=~".+:.+", tenant!=""}))` 的結果相同後（排除的兩個名稱是中央自己算的），再換中央的 Rule Pack；還沒送到就換，只在那個叢集執行的租戶會收到 `absence` 誤報，其他告警則不會響。解除到換完之間同一條告警可能響兩次；順序相反時，還沒解除的叢集沒有告警
 
 切換時錄製結果改由邊緣送來，標籤與中央自己算的不同（例如多了 federation job 的 `job`），正在觸發的告警因此會先解除，再重新等一次 `for:`（多久見[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)的 `for` 欄）才觸發。請在沒有進行中事故、也沒有人正在改 `_partition_owners` 的時段切換。要退回時，把中央的 Rule Pack 與第 1 步的排除一起換回；只換回 Rule Pack 會響兩次。
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["Federation Integration Guide"] | ⭐⭐⭐ |
-| ["場景：多叢集聯邦架構 — 中央閾值 + 邊緣指標"](../scenarios/multi-cluster-federation.md) | ⭐⭐⭐ |

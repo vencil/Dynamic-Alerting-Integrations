@@ -843,17 +843,3 @@ Rehearsal 內容：
 | Phase 1-3（自定義） | 2.5 週 |
 | Phase 4（清理） | 2 天 |
 | **總計** | **～11 週（2.5 個月）** |
-
----
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| [遷移指南（工具級參考）](../migration-guide.md) | ⭐⭐⭐ |
-| [場景：Shadow Monitoring 全自動切換工作流](shadow-monitoring-cutover.md) | ⭐⭐⭐ |
-| [Architecture & Design §2.13 效能架構](../architecture-and-design.md) | ⭐⭐⭐ |
-| [da-tools CLI Reference](../cli-reference.md) | ⭐⭐ |
-| [場景：租戶完整生命週期管理](tenant-lifecycle.md) | ⭐⭐ |
-| [場景：GitOps CI/CD 整合指南](gitops-ci-integration.md) | ⭐⭐ |
-| [場景：Hands-on Lab 實戰教程](hands-on-lab.md) | ⭐⭐ |

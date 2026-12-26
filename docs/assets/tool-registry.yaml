@@ -48,7 +48,6 @@ tools:
     zh: 檢查 YAML 語法與結構
   appears_in:
   - docs/getting-started/for-tenants.md
-  - docs/scenarios/tenant-lifecycle.md
   journey_phase: configure
 - key: rule-pack-selector
   title:
@@ -456,7 +455,6 @@ tools:
     zh: 並排比較所有 Rule Pack
   appears_in:
   - docs/getting-started/for-domain-experts.md
-  - docs/scenarios/verified-scenarios.md
   journey_phase: deploy
 - key: alert-timeline
   title:
@@ -531,7 +529,6 @@ tools:
     zh: 瀏覽租戶檔 YAML 鍵
   appears_in:
   - docs/getting-started/for-domain-experts.md
-  - docs/scenarios/tenant-lifecycle.md
   journey_phase: configure
 - key: capacity-planner
   title:
@@ -556,7 +553,6 @@ tools:
   appears_in:
   - docs/architecture-and-design.md
   - docs/getting-started/for-platform-engineers.md
-  - docs/scenarios/multi-cluster-federation.md
   journey_phase: deploy
 - key: runbook-viewer
   title:
@@ -605,7 +601,6 @@ tools:
   appears_in:
   - docs/architecture-and-design.md
   - docs/getting-started/for-platform-engineers.md
-  - docs/scenarios/multi-cluster-federation.md
   journey_phase: deploy
 - key: config-lint
   title:
@@ -630,9 +625,7 @@ tools:
     zh: 最佳實踐驗證
   appears_in:
   - docs/getting-started/for-platform-engineers.md
-  - docs/scenarios/verified-scenarios.md
   - docs/scenarios/alert-routing-split.md
-  - docs/scenarios/tenant-lifecycle.md
   journey_phase: configure
 - key: promql-tester
   title:
@@ -658,7 +651,6 @@ tools:
   appears_in:
   - docs/architecture-and-design.md
   - docs/getting-started/for-domain-experts.md
-  - docs/scenarios/verified-scenarios.md
   journey_phase: troubleshoot
 - key: platform-demo
   title:

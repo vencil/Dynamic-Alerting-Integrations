@@ -327,13 +327,3 @@ PUT /api/v1/tenants/<你的租戶>/federation/log-visibility
 | `/select/logsql/query`、`field_values` 一律 `400`，內文提到 `limit` | `/query` 沒帶 `limit`，或筆數超過上限；透過 Grafana 查詢時，檢查範本變數的筆數上限與 data source 的 Query Builder field values 上限（`queryBuilderLimits.fieldValue`）是否大於平台上限（§4.2）|
 | 打某 endpoint 一律 `403` | 該 endpoint 不在白名單（`/tail`、`/insert/*`、未知 path）——改用 §4.1 列出的 query/metadata endpoint |
 | 看不到某些欄位（node / 後端 IP）| **設計如此**——tier-2 淨化把基礎設施拓樸結構性移除（§5）；報修請附 `log_event_id` 讓平台值班 join 回完整副本 |
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| [ADR-405 — Tenant Log Query Federation](../adr/405-tenants-query-their-own-logs-on-the-platform.md) | ⭐⭐⭐ 架構決策與取捨 |
-| [Tenant Federation 整合指南](tenant-federation.md) | ⭐⭐⭐ 姊妹件（metrics 拉回；token 機制同源）|
-| [2-Tier 日誌可見度 Catalogue](../internal/log-visibility-2tier-catalogue.md) | ⭐⭐ 你看得到哪些 stream / field 的完整策展對照 |
-| [平台日誌彙整 runbook §8](../internal/platform-log-aggregation-runbook.md) | ⭐⭐ 平台端 (b) 投影運作（給平台工程師）|
-| `helm/federation-gateway` chart README | ⭐ 平台端 gateway `victorialogs` mode 部署 |

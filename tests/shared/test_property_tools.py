@@ -1624,7 +1624,7 @@ class TestExtractHostProperties:
 # ---------------------------------------------------------------------------
 # Used by check_cli_coverage / check_build_completeness lints. A regression
 # here would cause CLI coverage drift checks to silently pass when the
-# entrypoint COMMAND_MAP and the cheat-sheet diverge.
+# entrypoint COMMAND_MAP and the docs diverge.
 
 class TestParseCommandMapProperties:
 

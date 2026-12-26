@@ -3868,16 +3868,3 @@ There is no rollback option; if it fails, roll back by hand per `shadow-monitori
 | [migration-guide.en.md](migration-guide.en.md) | Migration Steps Explained |
 | [troubleshooting.en.md](troubleshooting.en.md) | Troubleshooting |
 | [architecture-and-design.en.md](architecture-and-design.en.md) | Architecture & Design Principles |
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["da-tools CLI Reference"](./cli-reference.md) | ⭐⭐⭐ |
-| ["Threshold Exporter API Reference"](api/README.en.md) | ⭐⭐⭐ |
-| ["da-tools Quick Reference"] | ⭐⭐⭐ |
-| ["Grafana Dashboard Guide"] | ⭐⭐ |
-| ["Troubleshooting and Edge Cases"] | ⭐⭐ |
-| ["Performance Analysis & Benchmarks"] | ⭐⭐ |
-| ["BYO Alertmanager Integration Guide"] | ⭐⭐ |
-| ["Bring Your Own Prometheus (BYOP) — Existing Monitoring Infrastructure Integration Guide"] | ⭐⭐ |

@@ -24,7 +24,6 @@ import pytest
 #    scripts/tools{,/dx,/lint,/ops} 放進 sys.path。斷掉會是 ImportError 而不是靜默。
 import check_portal_bundle_size
 import check_trk_index_coverage
-import generate_nav
 import waveform_compile
 from _lib_exitcodes import emit_result  # (#3216: in-process main() → exit status)
 
@@ -70,27 +69,6 @@ def test_main_returns_an_int_not_none(module, args, argv, capsys):
         "違規會被偽裝成通過。這正是 subprocess 介面看不見的那一類。"
     )
     assert isinstance(rc, int) and not isinstance(rc, bool), f"回了 {rc!r}"
-
-
-def test_generate_nav_exits_instead_of_returning(argv, tmp_path, capsys):
-    """⛔ `generate_nav.main()` 與上表那幾支**不同形**：它走 `sys.exit(...)`、回傳 None。
-
-    ⚠️ 這一格釘的是「目前就是這樣」，不是「應該這樣」。改簽章不在本票範圍內；將來若有人
-    把它改成 `return`，這一格會紅並提醒他一併更新這裡與上面的參數表。
-
-    ⛔ 也斷言那個 rc 2 是**工具自己**給的（`docs/` 不存在走 caller-error 路徑），不是
-    argparse 拒收未知旗標給的。先前這一格帶著 `--check` 跑；`--check` 退役後 argparse
-    照樣回 2，於是它**仍然綠、卻已經不在驗 docstring 說的那件事**。rc 相同而來源換掉，
-    是這類格子最容易腐爛的方式，所以把來源也釘住。
-    """
-    argv("--repo-root", str(tmp_path))
-    with pytest.raises(SystemExit) as excinfo:
-        generate_nav.main()
-    err = capsys.readouterr().err
-    assert excinfo.value.code == 2
-    assert "docs directory not found" in err, (
-        f"rc 2 必須來自工具自己的 caller-error 路徑，不是 argparse\nstderr: {err!r}"
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -141,32 +119,4 @@ def test_check_portal_bundle_size_walks_the_dist_tree_it_is_pointed_at(
     )
     assert report["stats"]["total_bytes"] == sum(sizes.values()), (
         f"總位元組數對不上：報告 {report['stats']['total_bytes']}"
-    )
-
-
-@pytest.mark.parametrize("doc_count", [1, 4])
-def test_generate_nav_reports_the_number_of_docs_it_actually_scanned(
-    argv, tmp_path, capsys, doc_count
-):
-    """驗到的：它報出來的掃描數等於**本格放進去的**檔案數，所以輸出不是寫死的。
-
-    ⛔ **沒有**驗到：草稿的路徑座標系、front matter 解析、section 分類。一支「只數
-    docs/**/*.md 個數並印出來、其他什麼都不做」的實作會通過本格。⇒ 這格買到的是
-    「有去讀那棵樹」，不是「nav 草稿正確」。那些由 `tests/dx/test_generate_nav.py` 守。
-
-    ⚠️ `--check` 已退役（#1884）：這支工具不再做 nav 比對，rc 恆 0——除非 `docs/` 不在，
-    那一路由上一格守。所以這裡斷言的是 `== 0` 而不是先前的 `in (0, 1)`：`1` 已經不可達，
-    留著會讓一支永遠回 1 的壞實作照樣過。
-    """
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    for i in range(doc_count):
-        (docs / f"d{i}.md").write_text(f"# d{i}\n", encoding="utf-8")
-    argv("--repo-root", str(tmp_path))
-    with pytest.raises(SystemExit) as excinfo:
-        generate_nav.main()
-    out = capsys.readouterr().out
-    assert excinfo.value.code == 0, excinfo.value.code
-    assert f"Scanned {doc_count} docs" in out, (
-        f"報出來的掃描數與實際放進去的 {doc_count} 個不符：{out[:200]!r}"
     )
