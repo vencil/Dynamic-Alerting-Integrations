@@ -11,7 +11,7 @@ lang: en
 
 > **v2.9.0** | Audience: Platform Engineers, SREs, Infrastructure Managers
 >
-> Related docs: [Architecture](../architecture-and-design.md) · [Benchmarks](../architecture-and-design.md) · [GitOps Deployment](../integration/gitops-deployment.md) · [Rule Packs](../rule-packs/README.md) · [Prometheus Operator Integration](../integration/prometheus-operator-integration.en.md) · [Deployment Decision Matrix](decision-matrix.md)
+> Related docs: [Architecture](../architecture-and-design.md) · [Benchmarks](../architecture-and-design.md) · [GitOps deployment](../integration/gitops-deployment.md) · [Rule Packs](../rule-packs/README.md) · [Prometheus Operator Integration](../integration/prometheus-operator-integration.en.md) · [Deployment Decision Matrix](decision-matrix.md)
 
 > 💡 **Recommended first step: run the whole stack locally.** [`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) is a one-command docker compose (no K8s) — see the threshold-exporter → Prometheus → real-alert chain in ~1 minute before planning your K8s deployment.
 
@@ -73,7 +73,7 @@ helm upgrade --install threshold-exporter ./helm/threshold-exporter/ \
 kubectl get pod -n monitoring | grep threshold-exporter
 ```
 
-> Re-run these three steps whenever conf.d changes: new shard names are a new pod template, so the exporter picks up the new config through a rolling restart (not an in-place hot reload); old shards are garbage-collected. Full steps, the CI form and exit codes: [GitOps deployment §3](../integration/gitops-deployment.en.md#3-configmap-assembly); migrating from an older chart's `thresholdConfig.tenants` / `defaults` values: see [moving from an older chart to shards](../integration/gitops-deployment.en.md#moving-from-an-older-chart-to-shards). ⚠️ The published chart 2.9.0 still renders the ConfigMap itself, and the v2.9.0 da-tools image has no `confd-split`; this flow ships with the next exporter/chart release.
+> Re-run these three steps whenever conf.d changes: new shard names are a new pod template, so the exporter picks up the new config through a rolling restart (not an in-place hot reload); old shards are garbage-collected. Full steps, the CI form and exit codes: [GitOps deployment](../integration/gitops-deployment.en.md#helm); migrating from an older chart's `thresholdConfig.tenants` / `defaults` values: see [moving from an older chart to shards](../integration/gitops-deployment.en.md#moving-from-an-older-chart-to-shards). ⚠️ The published chart 2.9.0 still renders the ConfigMap itself, and the v2.9.0 da-tools image has no `confd-split`; this flow ships with the next exporter/chart release.
 
 > For local kind development with a `kind load`-ed local image: `make component-deploy COMP=threshold-exporter ENV=local` assembles this repo's whole dev conf.d (`components/threshold-exporter/config/conf.d`, `examples/` included; pass `CONFDIR=<another complete tree>` to deploy something else) into shards, server-side applies them, then runs `helm upgrade` with `helm/threshold-exporter/values-local.yaml` (pins `:dev` + `pullPolicy: Never`) plus the shard list.
 

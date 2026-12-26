@@ -580,7 +580,7 @@ class TestPhaseAddedCountRules:
 
 
 class TestSkipReleasedChangelog:
-    """PR #503 regression — the inline-version-text rule must not bump
+    """PR #503 regression — an inline-version-text rule must not bump
     historical version refs frozen inside released `## [vX.Y.Z]` CHANGELOG
     entries.
 
@@ -594,16 +594,19 @@ class TestSkipReleasedChangelog:
     """
 
     def _inline_rule(self):
-        """The real `inline version text in doc content` platform rule."""
-        platform_rules = bump_docs._build_rules()["platform"]
-        inline = [r for r in platform_rules
-                  if r.get("desc") == "inline version text in doc content"]
-        assert len(inline) == 1, "expected exactly one inline-version rule"
-        return inline[0]
-
-    def test_inline_rule_opts_into_skip(self):
-        """The shipped rule carries skip_released_changelog."""
-        assert self._inline_rule().get("skip_released_changelog") is True
+        """A docs glob rule with the skip on. Synthetic: the shipped rule this
+        shape came from is gone (nothing in docs/** matches it any more). That
+        every shipped docs glob opts into the skip is
+        ``_changelog_reaching_rules``' job below."""
+        return {
+            "file": "__glob__",
+            "glob_dir": "docs",
+            "glob_pattern": "**/*.md",
+            "desc": "inline version text (test rule)",
+            "pattern": r"於\s+v[0-9]+\.[0-9]+\.[0-9]+(?=\s|\）|。)",
+            "replacement": lambda v: f"於 v{v}",
+            "skip_released_changelog": True,
+        }
 
     def test_split_helper_splits_at_first_released_heading(self):
         content = (
@@ -2579,7 +2582,7 @@ class TestRoundFourSurvivors:
         PORTAL_JSX_DIR。
 
         兩段斷言各擋一半：
-          1. 數量下限（緊貼今天的 8 條）——刪掉任何一條 docs glob 就紅。
+          1. 數量下限（緊貼今天的 7 條；行內 `於 vX.Y.Z` 那條已刪，理由在 bump_docs.py）——刪掉任何一條 docs glob 就紅。
           2. 那條 blockquote 規則**照形狀**指認（不是照 desc 字串），並要求
              它改到的檔與 docs/ 裡真的帶這種標頭的檔完全相同。加一條無關的
              docs glob 來湊數字，過不了這一關。
@@ -2588,7 +2591,7 @@ class TestRoundFourSurvivors:
             r for rules in bump_docs._build_rules().values() for r in rules
             if r.get("file") == "__glob__" and r.get("glob_dir") == "docs"
         ]
-        assert len(rooted) >= 8, (
+        assert len(rooted) >= 7, (
             "docs/ 樹上的 glob 規則少了——每一條都橫跨 260 個檔案，刪掉一條"
             "不會讓任何既有下限紅，但那批檔案的版號會就地凍結（#1407 的失敗"
             f"模式，只是換一棵樹）。目前 rooted={len(rooted)}")

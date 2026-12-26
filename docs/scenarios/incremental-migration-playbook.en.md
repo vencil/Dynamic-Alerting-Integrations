@@ -151,7 +151,7 @@ Based on Phase 0.2 audit results, adjust threshold parameters to match existing 
 
 ### Step 1.3: Deploy threshold-exporter
 
-The chart is published as an OCI artifact ([ADR-400](../adr/400-oci-registry-over-chartmuseum.en.md)). Tenant config stays in `conf.d/` and the chart renders no ConfigMap: split conf.d into immutable ConfigMap shards with `da-tools guard confd-split` ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md)), server-side apply them, then run `helm upgrade` with the shard list; one exporter serves every tenant. Full steps: [GitOps deployment §3](../integration/gitops-deployment.en.md#3-configmap-assembly).
+The chart is published as an OCI artifact ([ADR-400](../adr/400-oci-registry-over-chartmuseum.en.md)). Tenant config stays in `conf.d/` and the chart renders no ConfigMap: split conf.d into immutable ConfigMap shards with `da-tools guard confd-split` ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md)), server-side apply them, then run `helm upgrade` with the shard list; one exporter serves every tenant. Full steps: [GitOps deployment](../integration/gitops-deployment.en.md#helm).
 
 ⚠️ Every rule-pack threshold is built into the exporter, so the root `_defaults.yaml` needs no redis key added ([#3924](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3924)). No redis key has a platform value: a key is served once the tenant gives it a value, and a key it does not set is not served and its alert does not fire. Which keys have no platform value: the `platform_defaults` row of `da-tools validate-config --config-dir conf.d`.
 
@@ -165,7 +165,7 @@ tenants:
     redis_replication_lag: "30"
 ```
 
-⚠️ The published chart 2.9.0 does not know `thresholdConfig.configMaps` yet and ignores the list (see the ⛔ in [GitOps CI integration §3.2](gitops-ci-integration.en.md#32-helm)), and the v2.9.0 da-tools image has no `confd-split`: these steps ship with the next exporter/chart release.
+⚠️ The published chart 2.9.0 does not know `thresholdConfig.configMaps` yet and ignores the list (see the ⛔ in [GitOps deployment](../integration/gitops-deployment.en.md#moving-from-an-older-chart-to-shards)), and the v2.9.0 da-tools image has no `confd-split`: these steps ship with the next exporter/chart release.
 
 ```bash
 # --out-dir must not be inside conf.d

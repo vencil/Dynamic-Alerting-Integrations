@@ -20,7 +20,7 @@ Section numbers match the items of ADR-207's Decision: where a code comment says
 
 ## 1. What is refused, and line endings
 
-The cases refused, their exit codes and the reason for each are in the [GitOps deployment guide, §3](../integration/gitops-deployment.en.md). Two that table does not list: a key repeated in one mapping is a file the exporter cannot decode (exit code 2); a line ending in more than one CR before its LF is exit code 1, for the reason below.
+The cases refused, their exit codes and the reason for each are in the [GitOps deployment guide](../integration/gitops-deployment.en.md#split-the-configuration-without-init). Two that table does not list: a key repeated in one mapping is a file the exporter cannot decode (exit code 2); a line ending in more than one CR before its LF is exit code 1, for the reason below.
 
 The 512 KiB counts the bytes of the values and is half of Kubernetes' limit on one ConfigMap (1 MiB).
 
@@ -119,7 +119,7 @@ The volume the chart renders from this list:
 
 ## GitOps tools
 
-With Argo CD or Flux, commit the assembler's output to git; the tool then syncs exactly what review saw. `da-tools init --deploy kustomize` generates this shape: the output sits in `kustomize/base/rendered/`, the namespace and the name prefix are in `da-render.yaml` beside conf.d, and a pre-commit hook re-splits the output; CI re-splits before applying, compares file by file with what is committed, and fails on a difference. When tenant-api writes to such a repo, it puts the shards in the same commit as the conf.d change (the tenant-api chart's `confDir.configSubdir` must point at conf.d). For the steps, see [GitOps CI integration](../scenarios/gitops-ci-integration.en.md) §3.1.
+With Argo CD or Flux, commit the assembler's output to git; the tool then syncs exactly what review saw. `da-tools init --deploy kustomize` generates this shape: the output sits in `kustomize/base/rendered/`, the namespace and the name prefix are in `da-render.yaml` beside conf.d, and a pre-commit hook re-splits the output; CI re-splits before applying, compares file by file with what is committed, and fails on a difference. When tenant-api writes to such a repo, it puts the shards in the same commit as the conf.d change (the tenant-api chart's `confDir.configSubdir` must point at conf.d). For the steps, see [GitOps deployment](../integration/gitops-deployment.en.md).
 
 These tools render the chart themselves, so items 4 and 7 of the decision are handled by annotations on the shards (see "The objects written"):
 

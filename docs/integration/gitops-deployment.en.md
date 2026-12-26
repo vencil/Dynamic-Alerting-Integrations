@@ -1,469 +1,326 @@
 ---
-title: "GitOps Deployment Guide"
+title: "Manage configuration in Git and deploy it automatically"
 tags: [gitops, deployment, ci-cd]
 audience: [platform-engineer, devops]
 version: v2.9.0
 lang: en
 ---
-# GitOps Deployment Guide
+# Manage configuration in Git and deploy it automatically
 
-> **Language / 語言：** **English (Current)** | [中文](gitops-deployment.md)
+> **Language / 語言：** **English (Current)** | [中文](./gitops-deployment.md)
 
-> **Version**: v2.9.0
-> **Audience**: Platform Engineers, DevOps, SREs
-> **Prerequisite**: [BYO Prometheus Integration Guide](byo-prometheus-integration.md)
+Keep tenant configuration (`conf.d/`) in Git, check every pull request automatically, and deploy after the merge. The program that reads the configuration and serves the thresholds to Prometheus is threshold-exporter, called the exporter on this page. Follow the four steps in order; `da-tools init` writes most of the files.
 
----
-
-## Overview
-
-This guide explains how to manage tenant configurations for the Dynamic Alerting platform using GitOps workflows (ArgoCD / Flux). Core principles:
-
-- **Git is the single source of truth** — all configuration changes go through PR → review → merge → GitOps sync
-- **CODEOWNERS enforces file-level RBAC** — tenants can only modify their own YAML, platform settings require Platform Team approval
-- **CI auto-validates** — PR triggers schema validation + routing validation + deny-list linting
-
-## 1. Directory Structure
-
-```
-conf.d/
-├── _defaults.yaml          # Platform Team owned (global defaults + routing defaults)
-├── db-a.yaml               # Tenant Team A owned
-├── db-b.yaml               # Tenant Team B owned
-└── <new-tenant>.yaml       # New tenant: create file + update CODEOWNERS
+```text
+edit conf.d/ → open a PR → CI checks it and posts what changes → merge → deploy → the exporter runs the new configuration
 ```
 
-Permission boundaries are controlled by `.github/CODEOWNERS`:
+⚠️ This page needs a da-tools image and a threshold-exporter chart newer than v2.9.0. The v2.9.0 image cannot split the configuration. Chart 2.9.0 ignores split configuration, so deploying it makes every tenant's thresholds disappear. <!-- image-caveat: v2.9.0 -->
 
-```
-# Platform-level (requires Platform Team approval)
-conf.d/_defaults.yaml   @<org>/platform-team
+With the Prometheus Operator, handle `conf.d/` as described here, and follow [Prometheus Operator integration](prometheus-operator-integration.en.md) for alert rules and routes.
 
-# Tenant-level (each team self-approves)
-conf.d/db-a.yaml        @<org>/team-db-a
-conf.d/db-b.yaml        @<org>/team-db-b
-```
+## Before you start
 
-> ⚠️ The block above shows what this looks like **in an organization**. This repo's owner is a personal account, so the `@org/team` syntax does not apply and a bare `@xxx-team` resolves as a *user* handle — the real `.github/CODEOWNERS` assigns everything to `@vencil` and keeps the team split in comments only (#1277). When adopting, replace `@<org>/team-<tenant>` with your real team and confirm it has **write** access; owners without write are never assigned, and `GET /repos/{owner}/{repo}/codeowners/errors` lists every such line.
+- A Git repository for the configuration, with GitHub Actions or GitLab CI.
+- CI can pull `ghcr.io/vencil/da-tools` and reach the cluster.
+- Prometheus and Alertmanager already run in the cluster.
 
-## 2. CI Auto-Validation
+Every `da-tools` command on this page runs from the image, as shown below. To get the image without internet access, see the [installation guide](../migration-toolkit-installation.en.md).
 
-The repo that holds conf.d needs its own CI; the platform does not check it for you. Generate the workflow with `da-tools init`:
+--8<-- "docs/includes/docker-usage-pattern.en.md"
+
+## 1. Generate the files
+
+Run this in the repository root and answer the prompts for CI platform, deploy method, rule packs (ready-made alert rules for each kind of database) and tenants:
 
 ```bash
-da-tools init --ci github    # or gitlab
+da-tools init
 ```
 
-If conf.d is not at the repo root, add `-o <the directory that contains conf.d>` and follow the steps it prints at the end to move the workflow to `.github/workflows/` at the root.
+To skip the prompts, pass the choices as options:
 
-If conf.d already holds a file with the same name (such as `_defaults.yaml`), `init` refuses to run so that it does not overwrite your settings. Do this instead:
+```bash
+da-tools init --ci github --deploy kustomize \
+  --tenants prod-mariadb,prod-redis --rule-packs mariadb,redis,kubernetes \
+  --non-interactive
+```
 
-1. Run `init` with the same arguments in an empty Git directory.
-2. Copy over everything except `conf.d/`.
-3. If the copied files include `da-render.yaml`, regenerate the deployment files from your own conf.d and commit them together; otherwise CI fails because the two differ. If you used `-o`, run the command that `init` printed:
+Not sure what to pick? Answer a few questions in the [CI/CD setup wizard](../assets/jsx-loader.html?component=../interactive/tools/cicd-setup-wizard.jsx), and it builds this command.
+
+The two `--deploy` methods differ in where the split configuration lives:
+
+| `--deploy` | Split configuration | Choose it when |
+|---|---|---|
+| `kustomize` | Committed to the repository, visible to reviewers | You sync with Argo CD or Flux, or already use Kustomize |
+| `helm` | Produced at deploy time, not in the repository | CI deploys directly |
+
+The generated files:
+
+```text
+conf.d/                                  configuration: _defaults.yaml and one file per tenant
+environments/prod/values.yaml            other chart settings (resources, replicas); no tenant configuration
+.github/workflows/dynamic-alerting.yaml  the GitHub pipeline
+.gitlab-ci.yml, .gitlab-ci.d/            the GitLab pipeline
+.pre-commit-config.da.yaml               snippet for checks before each commit, see step 2
+.da-init.yaml                            init's record; do not delete it
+
+only with --deploy kustomize:
+da-render.yaml                           namespace and name prefix used for the split
+kustomize/base/rendered/                 the split configuration; do not edit it
+kustomize/overlays/prod/                 the directory you apply
+```
+
+For every option, see [`init` in the CLI reference](../cli-reference.en.md#init).
+
+### The repository already has configuration or CI
+
+- **You already have `conf.d/`**: if a file of the same name exists (such as `_defaults.yaml`), init refuses to run and writes nothing. ⛔ Do not add `--force`: it overwrites your configuration without a backup. Run the same command in an empty Git directory instead, then copy over everything except `conf.d/`. If the copied files include `da-render.yaml`, [split again](#kustomize) with your own `conf.d/` before you commit.
+- **`conf.d/` is not in the repository root**: add `-o <parent directory of conf.d>`, then follow the steps init prints at the end to move the workflow to `.github/workflows/` in the root.
+- **You already have `.gitlab-ci.yml`**: GitLab only loads that file, in the root. Init does not change it; it prints what to add. ⛔ Until you add it, the pipeline never runs, and nothing reports an error.
+
+### Upgrade the versions
+
+The generated files pin the da-tools image (`DA_TOOLS_IMAGE`) and the chart version. They never change by themselves. To upgrade, edit those lines, and set the image in `.pre-commit-config.yaml` to the same version. In kustomize mode, split again afterwards and commit the result.
+
+Do not upgrade with `init --force`; it overwrites the files you edited.
+
+## 2. Check pull requests
+
+The generated pipeline does this on every PR (MR in GitLab):
+
+| Check | If it fails |
+|---|---|
+| Files are readable, keys are used, routes are valid (`validate-config`, `generate-routes --validate --strict`) | Blocks |
+| The configuration can be split; in kustomize mode, the committed result is also up to date | Blocks |
+| Custom rules in `rule-packs/custom/` (only if that directory exists) | Blocks |
+| What changes: which thresholds and routes, for which tenants (`config-diff`) | Information only |
+
+GitHub shows what changes as a PR comment. GitLab prints it in the job log and adds a "blast radius" link to the MR page. Credential fields only show that they changed, never their content.
+
+⚠️ **Passing every check does not mean the configuration makes sense.** These cases only warn, or say nothing at all:
+
+- A route's timing is out of range: the limit is used instead.
+- A threshold is negative or clearly unreasonable.
+- A metric has no platform default and you did not set one: that alert never fires.
+
+Checks before a commit do not show warnings when they pass either. To see them, run:
+
+```bash
+da-tools validate-config --config-dir conf.d/
+da-tools diagnose <tenant> --config-dir conf.d/ --show-inheritance    # "declared" lists the keys with no value
+```
+
+### Make the checks required
+
+The pipeline only runs the checks. To block merging, set up two things on the Git platform:
+
+1. Make the checks required for merging. ⚠️ On GitHub the workflow only runs when a PR touches the configuration. If the repository holds anything else, first delete `paths` under `pull_request` in the workflow. Otherwise a PR that does not touch the configuration waits for the check forever. GitLab behaves the same way: with "Pipelines must succeed" on, an MR without a pipeline cannot merge, so delete `changes:` from the generated jobs first.
+2. Use `CODEOWNERS` to say who can approve which file, and require their approval:
+
+```text
+conf.d/_defaults.yaml   @<org>/platform-team
+conf.d/db-a.yaml        @<org>/team-db-a
+```
+
+Teams in `CODEOWNERS` need write access to the repository, or they are not assigned. Write `@<org>/<team>`; `@team-db-a` alone is read as a personal account.
+
+<!-- The CI that da-tools init writes links to this anchor (_POLICY_DOCS_URL in _init_ci_common.py); rename both together. -->
+<a id="deployment-policy"></a>
+
+### Restrict webhook domains
+
+You can limit which domains alerts may be sent to. Write the list as YAML and store it in the CI variable `DA_TOOLS_POLICY`, not in a repository that tenants can edit:
+
+```yaml
+allowed_domains:
+  - hooks.example.com
+  - "*.chat.example.com"
+```
+
+| Platform | How to set it |
+|---|---|
+| GitHub | Settings → Secrets and variables → Actions → **Variables**; paste the YAML as the value, 48 KB at most |
+| GitLab | Settings → CI/CD → Variables, **Type: File**; paste the YAML as the value. ⛔ Do not tick Protected, or MR pipelines cannot read it |
+
+- When it is not set, domains are not checked and one line says so.
+- When it is empty, malformed or has no `allowed_domains`, the check fails. `allowed_domains: []` means "no restriction", not "block everything".
+- Add `min_generator_version: "X.Y.Z"` to require at least that da-tools version.
+- This only shows the answer early, in the PR. Anyone who can edit the workflow can bypass it. The real control is in tenant-api (the backend tenants use when they edit configuration in the Portal); use the same list in both places.
+
+### Check before each commit
+
+Add the content of `.pre-commit-config.da.yaml` to your `.pre-commit-config.yaml`, and every commit is checked locally first.
+
+⛔ Copy only the `- repo: local` item, under your existing `repos:`. Pasting the whole file gives you two `repos:` keys, and all of your own hooks stop working without an error. Use the whole file only if you have no `.pre-commit-config.yaml` yet.
+
+`--deploy kustomize` generates the following (the file in your repository is the one that counts):
+
+<!-- mirrors-artifact: .pre-commit-config.da.yaml deploy=kustomize -->
+<!-- merge-mode: merge-items -->
+<!-- ⛔ The line above is read by a machine. tests/ops/test_generated_ci_artifacts.py
+     compares the file `da-tools init` really writes with the block below, as a whole.
+     Do not edit it here: change _gen_precommit_snippet() in
+     scripts/tools/ops/_init_precommit.py, and the test asks for this block to follow. -->
+
+```yaml
+repos:
+  - repo: local
+    hooks:
+      - id: da-validate-config
+        name: Validate Dynamic Alerting config
+        entry: >-
+          ghcr.io/vencil/da-tools:v2.9.0
+          validate-config --config-dir "/src/conf.d"
+        language: docker_image
+        files: ^conf\.d/.*\.ya?ml$
+        pass_filenames: false
+
+      - id: da-generate-routes
+        name: Check Alertmanager routes
+        entry: >-
+          ghcr.io/vencil/da-tools:v2.9.0
+          generate-routes --config-dir "/src/conf.d" --validate --strict
+        language: docker_image
+        files: ^conf\.d/.*\.ya?ml$
+        pass_filenames: false
+
+      - id: da-render-shards
+        name: Split conf.d into the committed ConfigMap shards
+        entry: >-
+          ghcr.io/vencil/da-tools:v2.9.0
+          guard confd-split --config-dir "/src/conf.d"
+          --render-config "/src/da-render.yaml"
+        language: docker_image
+        always_run: true
+        pass_filenames: false
+```
+
+When the configuration changed, `da-render-shards` splits it again and stops the commit. `git add` the files it updated and commit once more.
+
+`language: docker_image` mounts the repository at `/src`, so the paths must start with `/src`. Do not change one without the other.
+
+## 3. Deploy
+
+### How the split works
+
+A ConfigMap has a size limit, so `conf.d/` is split into several ConfigMaps, called shards. A shard's name contains a hash of its content, and a shard never changes once created. New configuration means shards with new names; the chart mounts the new ones, and the Pods restart one by one to pick them up.
+
+Every deployment is therefore two steps, in this order:
+
+1. Apply the shards.
+2. Upgrade the chart with the new list of shards.
+
+⛔ If you skip step 2, the exporter keeps the old configuration and nothing reports an error.
+
+Old shards are cleaned up for you. For how shards are built and how long old ones stay, see the [conf.d shard specification](../design/conf-d-configmap-shards.en.md).
+
+### Kustomize
+
+Split again after every change to `conf.d/`, and commit both together (the check before each commit does this for you):
 
 ```bash
 da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
+git add conf.d kustomize/base/rendered
 ```
 
-The generated workflow checks the config on each PR and posts the blast radius. See the [GitOps CI/CD integration guide](../scenarios/gitops-ci-integration.en.md) for the stages and their parameters.
+After the merge, let [Argo CD](#argo-cd) or [Flux](#flux) sync it, or start the pipeline's deployment by hand: run the `apply` job on GitHub (`workflow_dispatch`, in the `production` environment), or press `apply-shards` on GitLab. The generated pipeline contains no cluster credentials, so add them yourself:
 
-To block a merge, also make these checks required on your Git platform, along with approval from the people named in CODEOWNERS.
+- **GitHub**: saving a secret alone does nothing. Before the deploy steps of the `apply` job, add a step that writes your kubeconfig to a file and sets `KUBECONFIG`.
+- **GitLab**: add a CI/CD variable `KUBECONFIG` of type File.
 
-⚠️ The GitHub workflow runs only when a PR touches the config. If the repo holds other things too, remove `paths` under `pull_request` in the generated file before you make the checks required; otherwise a PR that does not touch the config waits for them forever and cannot be merged.
+⛔ Give the `production` environment required reviewers and limit it to your default branch. Without that, anyone with write access can deploy a branch that is not merged.
 
-### PR Review Change Impact Analysis
-
-When a PR or MR modifies tenant configuration in `conf.d/`, CI automatically runs `config-diff` to produce a blast radius report, giving reviewers instant visibility into the scope of change.
-
-**CI templates**:
-
-| Platform | How to obtain | Blast radius | Trigger |
-|----------|--------------|--------------|---------|
-| GitHub Actions | Generated by `da-tools init --ci github` as `.github/workflows/dynamic-alerting.yaml` | ✅ posted as a PR comment | PR modifies `conf.d/**` |
-| GitLab CI | Generated by `da-tools init --ci gitlab` as `.gitlab-ci.d/dynamic-alerting.yml`, wired into the pipeline by an `include: local` entry in the root `.gitlab-ci.yml` | ✅ job log plus an artifact linked from the merge request (see below) | MR modifies `conf.d/**` |
-
-The GitHub Actions template automatically posts the blast radius report as a PR comment (idempotent update, no duplicate comments).
-
-The GitLab artifact's blast radius runs in merge request pipelines only; the report is printed to the job log and uploaded as an artifact, linked from the merge request page as "blast radius". It needs `git` in the image, which da-tools images carry from issue 1444 on. Details in [GitOps CI integration §1, "The GitLab leg's blast radius"](../scenarios/gitops-ci-integration.en.md).
-
-**Exit codes** (for CI pipeline decision logic):
-
-| Exit Code | Meaning | CI Behavior |
-|-----------|---------|------------|
-| 0 | No configuration changes | Report says "no changes"; the comment is still refreshed |
-| 1 | Changes detected, or a file the report does not compare (`_`-prefixed, or in a subdirectory) changed | Post blast radius report |
-| 2 | Error (directory not found, etc.) | Pipeline fails, nothing posted |
-
-> ℹ️ Row 0 used to read "skip comment", but **nothing in this repository
-> implements that** — measured: `config-diff` still prints a **non-empty**
-> report (containing `No changes detected.`) when there are no changes, so any
-> gate keyed on "the report file is non-empty" posts on `0` too. That is the better
-> behaviour anyway: the comment is sticky, and skipping would leave the
-> **previous** run's report in place looking like the current verdict.
->
-> ⚠️ The rule this implies: **decide whether anything changed from the exit
-> code, never from whether the report file is empty.** It is non-empty for
-> both `0` and `1`; empty only means the tool did not finish, which is a
-> failure rather than "no changes".
-
-**Data-Driven Threshold Review Dual Engine**: `config-diff` (static blast radius analysis) paired with `backtest` (Prometheus historical backtest) form a complete review workflow with pre-change preview + historical validation.
-
-Report content includes: each change with the tenants it reaches (a platform change is listed once, with the tenant count and the first few names), change classification (tighter / looser / added / removed / toggled), changes to the tenant's `_`-prefixed settings (maintenance, silent mode, routing, profile, …, with before and after values; a receiver credential such as a webhook URL, PagerDuty key, token or password is reported as changed with both values shown as `<redacted>`, and the same value is masked in any other field it appears in, because the report is posted as a PR comment), the alerts that read each key (looked up in the rule packs; `—` when no alert reads it, `unknown` when the rule packs cannot be found). See [`cli-reference.en.md` config-diff](../cli-reference.en.md#config-diff).
-
-## 3. ConfigMap Assembly
-
-GitOps sync requires converting the `conf.d/` directory into a K8s ConfigMap.
-
-### Method A: Makefile target (threshold-config)
+To run it yourself, use the commands below. ⛔ `--version` must be newer than 2.9.0. Otherwise the commands succeed but every tenant's thresholds disappear; if no newer version is published yet, do not deploy.
 
 ```bash
-make configmap-assemble CONFDIR=/path/to/your/conf.d DA_GUARD_BINARY=/path/to/da-guard
-# Output: .build/threshold-config/configmaps.yaml (immutable ConfigMap shards)
-#         .build/threshold-config/values.yaml     (helm values listing them)
-#         .build/threshold-config/custom-alert-rules.yaml (the custom alerts' rules ConfigMap)
-```
-
-The target runs `da-guard confd-split`
-([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md)): it reads the whole
-tree the way the exporter reads it and writes it as several
-`immutable: true` ConfigMaps of at most 512 KiB each, plus a helm values
-file listing their names (`thresholdConfig.configMaps`). For a tree holding
-only this `t1.yaml`:
-
-```yaml
-# tenants/conf.d/t1.yaml
-tenants:
-  t1:
-    mysql_connection_usage_percent: "80"
-```
-
-the output is:
-
-```text
-$ make configmap-assemble CONFDIR=tenants/conf.d
-{"configmaps":["threshold-config-dad84ec911"],"files":1,"manifest":".build/threshold-config/configmaps.yaml","values":".build/threshold-config/values.yaml","rules":".build/threshold-config/custom-alert-rules.yaml"}
-```
-
-```yaml
-# .build/threshold-config/values.yaml
-thresholdConfig:
-  configMaps:
-    - "threshold-config-dad84ec911"
-```
-
-`custom-alert-rules.yaml` holds the rules compiled from the same tree's
-`_custom_alerts` ([ADR-105](../adr/105-custom-alert-engine.en.md)), in the ConfigMap
-`prometheus-rules-custom-alerts`. The exporter only serves thresholds; a custom alert
-fires once Prometheus loads these rules, so both come from one read of the tree and
-are applied together. This ConfigMap keeps its name and is updated in place; a tree
-with no custom alert gives an empty rule file, which removes the previous rules when
-applied. An entry the exporter does not serve gets no rule and is named on stderr
-without failing the run; rules over 1 MiB are refused (exit 1).
-`k8s/03-monitoring/deployment-prometheus.yaml` mounts it; mount it yourself in your own
-Prometheus. When calling `da-guard confd-split` directly, pass
-`--custom-alert-rules configmap`: by default no rules are written.
-
-Each shard is named `threshold-config-<content hash>` and carries the label
-`dynamic-alerting.io/config-shard: threshold-config` and these annotations:
-
-| Annotation | Value | Effect |
-|---|---|---|
-| `argocd.argoproj.io/sync-options` | `ServerSideApply=true,Prune=false` | Argo CD applies it server-side (see the caveats below); an old shard that leaves git is not deleted, but left to garbage collection |
-| `argocd.argoproj.io/compare-options` | `IgnoreExtraneous` | an old shard still in the cluster does not hold the app out of sync |
-| `argocd.argoproj.io/sync-wave` | `"-1"` | when the shards and the Deployment are in the same Application, shards sync, and are healthy, before the wave the Deployment is in |
-| `kustomize.toolkit.fluxcd.io/prune` | `disabled` | Flux's prune does not delete old shards |
-
-Ordering is not load-bearing: a pod waits for a ConfigMap it mounts until it exists, and the previous pods keep serving, so Flux needs neither waves nor an added `dependsOn` (which only names the same kind: a Kustomization waits for Kustomizations, a HelmRelease for HelmReleases). Old shards are removed by Kubernetes' garbage collector with the last ReplicaSet that mounts them ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md) §Decision item 7).
-
-A shard whose
-content did not change keeps its name, so a rerun writes the same bytes;
-changing one file usually renames only the shard holding it. Only when that
-group of keys was halved for exceeding 512 KiB and the edit moves the cut do
-the group's other shards get new names too; shards of other groups are not
-affected.
-
-It can also be called without make (the da-tools image ships
-`/usr/local/bin/da-guard`): `da-tools guard confd-split --config-dir <conf.d>
---out-dir <dir> [--name threshold-config] [--namespace monitoring]`, or
-`--config-dir <conf.d> --render-config <file>`, which takes the namespace
-and the name from one YAML file (exactly the string keys `namespace` and
-`name`) while the output directory is a fixed convention,
-`kustomize/base/rendered` under the file's directory (an `out_dir` key is
-refused), and excludes `--out-dir`, `--namespace` and `--name`;
-`--render-config <file> --print <key>` prints one of the values (`out_dir`
-prints that fixed location) and writes nothing
-([#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)).
-`--out-dir` may not be inside `--config-dir` (the next run would read
-`configmaps.yaml` as a config file); below a `.`-prefixed directory there it
-may. ⚠️ The v2.9.0 image's da-guard has no `confd-split` <!-- image-caveat: v2.9.0 -->; use the next image, or build it from this checkout.
-
-⚠️ **da-guard is required**: in a checkout of this repo, `make` builds one
-into `.build/da-guard` when `DA_GUARD_BINARY` is unset (Go needed); or run
-`make da-guard-build` first and pass `DA_GUARD_BINARY=`, or put `da-guard`
-on `$PATH`.
-
-⛔ **Always set `CONFDIR` explicitly.** Its built-in default is
-`components/threshold-exporter/config/conf.d` — **this repo's own
-development sample tree**. Its `db-a` / `db-b` are reference templates that
-ship in neither the published chart nor the image, and are almost certainly
-not your tenants. Running without `CONFDIR=` is **hard-refused**, because
-deploying what it builds replaces the live configuration **with the demo
-content**. **Subdirectories** of that tree (`examples/` and the like) are
-refused too — the same demo tenants do not become yours by changing the
-path. The refusal lives in `scripts/ops/configmap_assemble.sh`, which make
-calls; `da-tools guard confd-split` does not have it (it cannot know where
-your checkout is).
-
-When assembling that sample tree really is the intent (docs, a demo, this
-repo's own tests), allow it explicitly:
-
-```bash
-ALLOW_SAMPLE_CONFDIR=1 make configmap-assemble
-```
-
-⚠️ The opt-in lifts **only the sample-tree refusal**. The full sample tree
-holds a tenant subdirectory, `examples/`, so the ConfigMaps it builds are
-path-encoded (see "Files in subdirectories ship under path-encoded keys"
-below).
-
-⚠️ **The refusal is per-checkout, not per-repo** — stated here because the
-remedy the refusal prints is "point it at your own tree", and pointing it
-literally at **the same sample tree in another checkout / worktree** is
-green. The sample tree's location is derived from the script's own
-location, so it guards "this tree, for this copy of the script". ⛔ This is
-a **known boundary, not an oversight**: the defect it blocks is "ran with
-the built-in default", and the default always lands in this checkout;
-reaching another checkout's tree means typing its full path yourself.
-
-In a CI pipeline:
-
-```yaml
-steps:
-  # Have da-guard first: build it from this checkout (needs Go), or run this
-  # step in the da-tools image, which ships /usr/local/bin/da-guard.
-  - run: make da-guard-build
-  # ⛔ CONFDIR points at YOUR config repo's conf.d/, not the sample default
-  - run: make configmap-assemble CONFDIR=tenants/conf.d DA_GUARD_BINARY=$PWD/.build/da-guard
-  - run: kubectl apply --server-side --force-conflicts -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
-  - run: helm get values threshold-exporter -n monitoring -o yaml > current.yaml
-  - run: >-
-      helm upgrade threshold-exporter helm/threshold-exporter -n monitoring
-      -f current.yaml -f .build/threshold-config/values.yaml
-```
-
-Apply the shards first, then upgrade the chart: a pod waits for a
-ConfigMap the values list until it exists. `current.yaml` carries every
-value the release took, however many files or `--set`s it was given;
-passing only the generated file drops them on upgrade. The chart renders
-no ConfigMap of its own and `thresholdConfig.configMaps` is required: with
-an empty list the render fails with a message naming the steps above. If
-`current.yaml` still carries an older chart's `thresholdConfig` keys
-(`tenants`, `defaults`, `existingConfigMap`, ...), the schema refuses them
-(`additional properties ... not allowed`); move them into conf.d first, as
-[moving from an older chart to shards](#moving-from-an-older-chart-to-shards)
-describes, then delete those keys from `current.yaml` and keep every
-other value. The exporter and the config-validation CronJob mount every
-listed ConfigMap through one projected volume; new shard names are a new
-pod template, so a config change takes effect through a rolling restart,
-not an in-place hot reload. The shards' namespace is `--namespace` (default
-`monitoring`) and must match the release's.
-
-This step refuses the following **before** writing anything, naming the
-file:
-
-| Refused | Exit | Why it is not a warning |
-|---|---|---|
-| The tree was not read whole: a file that cannot be read, a file the exporter cannot decode (YAML syntax error, multiple documents), a path named like a config file that is no file (a `db-x.yaml/` directory, a broken symlink, a FIFO) | 2 | Shipped anyway, it is a ConfigMap missing tenants or defaults, and those tenants have no alerting on the cluster. **All are listed, untruncated** |
-| One tenant id declared in two files | 1 | The exporter hard-rejects the whole dir, so **every** tenant loses alerting. The verdict is the exporter's own tree scan |
-| A file name or path that cannot be a ConfigMap key | 1 | Subdirectory files ship keyed by their relative path with `/` written as `..` (see below), and the exporter decodes the key back into a path; a key that does not decode back to one path would serve another tree. `db b.yaml` can **never** be a valid key (k8s `IsConfigMapKey`); rename it |
-| A single file over 512 KiB | 1 | A shard carries at most 512 KiB, so no split fits it; split the file, or move what it repeats into a `_defaults.yaml` |
-| A tree `/metrics` cannot be gathered for (e.g. one key written both as `70:critical` and `_critical`) | 1 | The exporter answers 500 for it, so no tenant's threshold is served. Judged only when the custom-alert rules are written; it reads `expires:`, so the same tree may ship once an entry expires |
-| Custom-alert rules over 1 MiB | 1 | One ConfigMap cannot hold them. Rules are per shape (recipe, metric, selectors, `window`, `for`), not per tenant, about 3 KB each, so about 340 shapes fill it. Merge alerts that differ only in a parameter; if they still do not fit, `CUSTOM_ALERT_RULES=none make configmap-assemble` writes the shards alone, and `da-tools compile-custom-alerts` writes the rules as a file to load |
-| No config file in the directory | 1 | "Assembled zero tenants" is indistinguishable from "the platform truly has none", and usually means `CONFDIR` is mis-pointed (a tree with only `_defaults.yaml` is allowed) |
-
-⛔ **Which exit code you see depends on which layer you call.**
-`da-guard confd-split` returns `0 = written`, `1 = the tree cannot ship`,
-`2 = caller error or a tree not read whole`; the script make calls adds 1
-for the sample tree. But **`make` exits 2 for any recipe failure**, so run
-through `make configmap-assemble` that distinction **collapses entirely at
-the make layer** — for it, call `da-tools guard confd-split` (or
-`bash scripts/ops/configmap_assemble.sh <conf.d> <out-dir>`) directly.
-
-⚠️ Other things to know:
-
-- **Files in subdirectories ship under path-encoded keys**
-  ([#4266](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4266)):
-  ConfigMap keys are flat and cannot contain `/`, so the files under
-  `CONFDIR`'s subdirectories that the exporter reads (subdirectory tenants,
-  subdirectory `_defaults.yaml`, and the subdirectory files only the route
-  generator reads) are keyed by their relative path with `/` written as
-  `..`: `finance/us/_defaults.yaml` is the key
-  `finance..us.._defaults.yaml`, plus a marker key `.da-confd-encoding`
-  (value `path-v1`, in the first shard). **The exporter decodes such a
-  ConfigMap**: the chart value `thresholdConfig.pathEncoded` is on by
-  default (the exporter runs with `-config-decode-dir`, copies the mount
-  into an emptyDir — decoded when the marker is there, as-is otherwise —
-  and loads that, with inheritance and hot reload as when reading the tree
-  directly). ⚠️ An exporter with it turned off refuses a marked mount by
-  name and keeps serving the previous configuration (alert
-  `ConfigScanFailing`, `reason="encoded_mount"`; a failed decode itself is
-  `reason="mount_decode"`); the chart's config-validation CronJob decodes
-  before it validates, too. Shards assembled from a flat `CONFDIR` carry no
-  marker. Directories starting with `.` are not read by the exporter and do
-  not ship. `make sharded-assemble`'s output is a directory (not a
-  ConfigMap): source subdirectory files land at the same relative paths;
-  run `make configmap-assemble` on it to deploy it as ConfigMaps. The
-  kustomize base `da-tools init --deploy kustomize` generates commits this
-  step's output (`kustomize/base/rendered/`), subdirectory files under
-  their keys as above.
-- **Extension case matches the exporter**: carriers like `DB-A.YAML` and
-  `db-b.YML` **do** ship. ⚠️ Side effect: if you have both `db-a.yaml` and
-  `DB-A.YAML` declaring the same tenant, this step refuses it.
-- **A failed run does not delete the previous artifacts**: if
-  `.build/threshold-config/` holds the files from an earlier run, they
-  are **left exactly as they were**. ⛔ So the apply step must run only
-  after assemble **succeeds** — a pipeline that is not fail-fast pushes the
-  **old** configuration. Each file is replaced atomically (temp file plus
-  rename) at mode `0600`; `configmaps.yaml` is written first, so a
-  successful run never leaves a `values.yaml` listing a name the manifest
-  lacks. ⚠️ When writing `values.yaml` fails (exit 2, the message lists what
-  was already written: the shards, and the custom-alert rules), the old `values.yaml` is still there, listing old
-  names: do not deploy with it.
-- **⛔ The shards support server-side apply only**
-  ([#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)):
-  `kubectl apply --server-side --force-conflicts`, not `kubectl apply -f`.
-  A client-side apply writes **the whole object** into the
-  `kubectl.kubernetes.io/last-applied-configuration` annotation, and k8s
-  caps an object's annotations at **256 KiB** in total — half a shard's
-  limit; past it the answer is `metadata.annotations: Too long`, **naming no
-  file**. So every shard's
-  `argocd.argoproj.io/sync-options` annotation includes `ServerSideApply=true`, and Argo CD
-  applies those objects server-side without a change to the Application's
-  sync options. The pipeline
-  `da-tools init` generates applies them with the same command under either
-  `--deploy helm` or `--deploy kustomize` (for kustomize, the output of
-  `kustomize build kustomize/overlays/prod`). `--force-conflicts` keeps git
-  overwriting fields other managers changed.
-- **Every pipeline `da-tools init` generates deploys shards** (and so does
-  the portal wizard's GitHub preview): `--deploy helm` runs `confd-split`
-  in its apply stage (see
-  [GitOps CI integration §3.2](../scenarios/gitops-ci-integration.en.md#32-helm));
-  `--deploy kustomize` commits the split into `kustomize/base/rendered/`,
-  CI re-splits and compares, and apply applies the committed copy (§3.1 of
-  the same page), so a GitOps controller syncs exactly what review saw;
-  the namespace, the name prefix and whether the custom alerts' rules are
-  written are set in the `da-render.yaml` of init's output directory, which the hook, CI and the apply read with
-  `--render-config`, and the output directory is da-guard's fixed
-  convention `kustomize/base/rendered/`; the apply passes that namespace as
-  `-n` after a server-side dry run of every object, so a namespace that
-  differs applies nothing
-  ([#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)).
-  Vector's log-projection reads the shards through the exporter chart's index: turn on
-  `logProjectionReader.enabled` in `helm/threshold-exporter` and set
-  `logProjectionReader.namespace` to the vector release's namespace.
-- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [conf.d shard specification](../design/conf-d-configmap-shards.en.md) §7 and the consequences in [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md).
-
-### Moving from an older chart to shards
-
-Charts after 2.9.0 no longer render the ConfigMap from values ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md)). `thresholdConfig` accepts only `configMaps` and `pathEncoded`; older keys such as `tenants`, `defaults` and `existingConfigMap` are refused, and settings come from conf.d assembled into shards.
-
-⛔ **Do not run the upgrade below until a chart after 2.9.0 is published.** The published 2.9.0 ignores the shard list, and with the old keys deleted every tenant loses its thresholds.
-
-Move them before you upgrade:
-
-- **Other values the release took**: `helm upgrade` takes only the files given this time, so the release's existing values (image, resources, ...) are not carried over. Save them first, delete the keys under `thresholdConfig` other than `configMaps` and `pathEncoded` (the schema refuses them), keep the rest, and pass the file first on the upgrade:
-
-    ```bash
-    helm get values threshold-exporter -n monitoring -o yaml > release-values.yaml
-    # edit release-values.yaml: delete the old thresholdConfig keys
-    CHART_VERSION=...   # a version after 2.9.0
-    helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version "$CHART_VERSION" -n monitoring -f release-values.yaml -f values-override.yaml -f .build/threshold-config/values.yaml
-    ```
-
-- **Settings written in `thresholdConfig.tenants` / `defaults`**: the `threshold-config` the old chart rendered in the cluster is a complete conf.d (`_defaults.yaml` plus one `<tenant>.yaml` per tenant); dump it as the starting point:
-
-    ```bash
-    mkdir conf.d
-    kubectl get configmap threshold-config -n monitoring -o json > threshold-config.json
-    python3 -c 'import json, pathlib; [pathlib.Path("conf.d", k).write_text(v) for k, v in json.load(open("threshold-config.json"))["data"].items()]'
-    ```
-
-    The old chart's built-in `state_filters` and `dimensions` defaults, which you never wrote, are in the dumped `_defaults.yaml` too and come along; put the conf.d in git and edit only it from then on.
-- **Already on `existingConfigMap` (for example the old `da-tools init --deploy kustomize` output)**: the conf.d is already in your git; assemble the shards from it as in Method A and drop `existingConfigMap` from your values. Pipelines that `da-tools init` generates now deploy this way ([`cli-reference.en.md#init`](../cli-reference.en.md#init)).
-
-### Method B: Helm values overlay
-
-`values-override.yaml` holds the other chart settings only (image, resources, ...), not tenant or platform settings: the chart's `thresholdConfig` has only `configMaps` and `pathEncoded` left, the schema refuses `defaults`, `tenants` and the other old keys, and conf.d always ships as Method A's shards (see [moving from an older chart to shards](#moving-from-an-older-chart-to-shards)). Every `helm upgrade` therefore also passes the shard list (`-f .build/threshold-config/values.yaml`); without it the list is empty and the render fails. ⚠️ The published 2.9.0 chart still has the old behaviour; the new one ships with the next chart release.
-
-```bash
-# The pinned chart must mount the shard list: 2.9.0 ignores it silently and deploys no tenant config
-helm template threshold-exporter \
+kubectl apply --server-side --force-conflicts -n monitoring -k kustomize/overlays/prod
+helm upgrade --install threshold-exporter \
   oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
-  -n monitoring --set 'thresholdConfig.configMaps={probe-shard}' \
-  | grep -q probe-shard || { echo "chart does not mount thresholdConfig.configMaps; pin a newer chart" >&2; exit 1; }
-helm upgrade threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
-  -n monitoring \
-  -f values-override.yaml \
-  -f .build/threshold-config/values.yaml
+  -f environments/prod/values.yaml \
+  -f kustomize/base/rendered/values.yaml \
+  -n monitoring --wait --timeout 5m
 ```
 
-### Method C: `--output-configmap` (Alertmanager ConfigMap, v1.10.0)
+⛔ Always use `--server-side`. A shard can be larger than a plain `kubectl apply` can handle.
 
-If Alertmanager routing configuration also uses GitOps, use `generate-routes --output-configmap` to produce a complete Alertmanager ConfigMap YAML:
+⛔ The shards and the chart must be in the same namespace. In kustomize mode it is set in `da-render.yaml`; after changing it, split again and commit, and change the `-n` in the commands above, `destination.namespace` for Argo CD, and every `monitoring` in the Flux example. In helm mode, change `MONITORING_NS` in the pipeline.
+
+### Helm
+
+The generated pipeline splits the configuration while it deploys. Start it by hand, as in the previous section. To run it yourself, use the commands below. ⛔ Here too, `--version` must be newer than 2.9.0.
 
 ```bash
-# Auto-generate Alertmanager ConfigMap in CI
-python3 scripts/tools/ops/generate_alertmanager_routes.py \
-  --config-dir config/conf.d/ --output-configmap \
-  --base-config deploy/base-alertmanager.yaml \
-  -o deploy/alertmanager-configmap.yaml
+da-tools guard confd-split --config-dir conf.d --out-dir .build/threshold-config \
+  --namespace monitoring --custom-alert-rules configmap
+kubectl apply --server-side --force-conflicts \
+  -f .build/threshold-config/configmaps.yaml -f .build/threshold-config/custom-alert-rules.yaml
+helm upgrade --install threshold-exporter \
+  oci://ghcr.io/vencil/charts/threshold-exporter --version 2.9.0 \
+  -f environments/prod/values.yaml \
+  -f .build/threshold-config/values.yaml \
+  -n monitoring --wait --timeout 5m
 ```
 
-The `alertmanager.yml` inside the ConfigMap always goes to Alertmanager's own config loader (`da-read`) first; its rejection exits 1 and `-o` is not written, whether or not `amtool` is on PATH (#2219, #3689, #3793). The da-tools image bundles `da-read`. ⚠️ The v2.9.0 image has no `da-read` <!-- image-caveat: v2.9.0 -->
+⛔ Run each step only after the previous one succeeded. When the split fails, `.build/` still holds the files from last time, and deploying them would bring back old configuration.
 
-The resulting YAML is applied with `kubectl apply --server-side`, or auto-synced by ArgoCD/Flux (a client-side `kubectl apply -f` stores the whole object in the `last-applied-configuration` annotation, so a large ConfigMap hits Kubernetes' annotation limit; the generator WARNs when it is over. In Argo CD, turn on the `ServerSideApply=true` sync option). Use together with Method A (threshold-config) to achieve complete GitOps closure for threshold-exporter and Alertmanager configuration.
+### Argo CD
 
-When `--base-config` is not provided, built-in defaults are used. If you need custom `global` settings (e.g., SMTP settings), default receiver, or base inhibit_rules, it's recommended to maintain a `base-alertmanager.yaml` as input. See [BYO Alertmanager Integration Guide Step 5](byo-alertmanager-integration.md#step-5-merge-into-alertmanager-configmap). ⚠️ That base must be a **complete** config Alertmanager accepts: it needs `route:` and the `receivers:` it names (`global:` and `inhibit_rules:` may be left out); otherwise the generator, reading it with Alertmanager's own loader, refuses it with exit code 2 (#3206). ⚠️ Give that base's root route receiver a real integration (a non-empty `*_configs`): every alert no child route claims, platform self-monitoring alerts included, ends there, and an empty receiver drops them; the generator prints a WARN for such a root receiver (#2660) — see [§11](byo-alertmanager-integration.en.md#11-delivering-platform-self-monitoring-alerts).
-
-⚠️ **The failure mode of this step changed in v2.10.0 (BREAKING, [#1616](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1616) / [#1617](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1617))**. Both `--base-config` and `-o` above are relative paths; when they are mistyped, or the directory does not exist in your CI workdir:
-
-- **Old behaviour**: a wrong `--base-config` path exited **0**, and the emitted ConfigMap was **byte-for-byte identical** to one produced with no `--base-config` at all. Your `global:` (SMTP smarthost, Slack webhook) was replaced by the platform placeholder and then applied by `kubectl` / synced by ArgoCD — **notifications go nowhere while the pipeline stays green**.
-- **New behaviour**: exit **2**, naming the flag. An `-o` path whose parent is missing or unwritable is also exit 2 (it used to be an uncaught Python traceback at exit 1 — and 1 means "your config violates something" in this tool).
-
-⛔ **The fix is to correct the path, not to drop `--base-config`** — dropping it reproduces the old broken outcome (the platform's built-in `global:` instead of yours).
-
-## 4. ArgoCD Example
+Use `--deploy kustomize` and two Applications. The first syncs the shards:
 
 ```yaml
-# argocd/dynamic-alerting.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: dynamic-alerting
+  name: dynamic-alerting-config
   namespace: argocd
 spec:
-  project: monitoring
+  project: default
   source:
-    repoURL: https://github.com/your-org/dynamic-alerting-config.git
+    repoURL: https://github.com/your-org/your-repo.git
     targetRevision: main
-    path: deploy/
+    path: kustomize/overlays/prod
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true    # Auto-correct runtime drift
-    syncOptions:
-      - CreateNamespace=true
+    automated: {prune: true, selfHeal: true}
 ```
 
-## 5. Flux Example
+The second deploys the chart and reads the list of shards from the same repository:
+
+```yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: threshold-exporter
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: ghcr.io/vencil/charts
+      chart: threshold-exporter
+      targetRevision: 2.9.0        # use a version newer than 2.9.0
+      helm:
+        valueFiles:
+          - $values/environments/prod/values.yaml
+          - $values/kustomize/base/rendered/values.yaml
+    - repoURL: https://github.com/your-org/your-repo.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+```
+
+The two Applications need no ordering. New Pods wait until their shards exist, and the old Pods keep serving in the meantime. The shards already carry the annotations Argo CD needs, so you do not have to configure server-side apply or keep old shards yourself.
+
+### Flux
+
+Also use `--deploy kustomize`, with one Kustomization for the shards and one HelmRelease for the chart:
 
 ```yaml {.k8s}
-# flux/dynamic-alerting.yaml
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: GitRepository
 metadata:
@@ -471,90 +328,208 @@ metadata:
   namespace: flux-system
 spec:
   interval: 1m
-  url: https://github.com/your-org/dynamic-alerting-config.git
+  url: https://github.com/your-org/your-repo.git
   ref:
     branch: main
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: dynamic-alerting
+  name: dynamic-alerting-config
   namespace: flux-system
 spec:
   interval: 5m
   sourceRef:
     kind: GitRepository
     name: dynamic-alerting
-  path: ./deploy
+  path: ./kustomize/overlays/prod
   prune: true
-  targetNamespace: monitoring
+---
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: threshold-exporter
+  namespace: monitoring
+spec:
+  interval: 10m
+  url: oci://ghcr.io/vencil/charts/threshold-exporter
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: 2.9.0        # use a version newer than 2.9.0
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: threshold-exporter
+  namespace: monitoring
+spec:
+  interval: 10m
+  chartRef:
+    kind: OCIRepository
+    name: threshold-exporter
+  valuesFrom:
+    - kind: ConfigMap
+      name: threshold-exporter-shards
+  values: {}          # put the content of environments/prod/values.yaml here
 ```
 
-## 6. Three-Layer Change Flow
+A HelmRelease cannot read a values file from Git, so turn the list of shards into a ConfigMap. Add this at the end of `kustomize/base/kustomization.yaml`:
 
-```
-                    ┌─────────────────────────────────────────┐
-                    │      ① Standard Pathway                 │
-                    │                                         │
-  Tenant/Platform   │   conf.d/*.yaml                         │
-  Edit YAML ───────►│── Git PR ──► CI validate ──► merge ─┐   │
-                    │                                     │   │
-                    └─────────────────────────────────────┼───┘
-                                                          │
-                             ArgoCD / Flux sync (auto)    │
-                                                          ▼
-               ┌──────────────┐                  ┌────────────────┐
-               │ ② Break-Glass│  local commit +  │   ConfigMap    │
-  Incident ───►│  SRE skips   ├─────────────────►│   (K8s)        │
-  Emergency    │  PR review   │  §3 deploy steps └───────┬────────┘
-  Bypass       │              │                         │
-               └──────┬───────┘                 rolling restart
-                      │                                 ▼
-               ┌──────▼───────┐                 ┌────────────────┐
-               │ ③ Drift      │                 │ threshold-     │
-               │  Reconcile   │                 │ exporter       │
-               │  Backfill PR │                 │ Apply new      │
-               │  Sync back   │                 │ config         │
-               │  to Git      │                 └────────────────┘
-               └──────────────┘
+```yaml
+configMapGenerator:
+  - name: threshold-exporter-shards
+    namespace: monitoring
+    files:
+      - values.yaml=rendered/values.yaml
+    options:
+      disableNameSuffixHash: true
+      labels:
+        reconcile.fluxcd.io/watch: Enabled    # upgrade the chart as soon as the list changes
 ```
 
-**① Standard Pathway** — Tenant edits YAML → PR → CI → merge → GitOps sync → ConfigMap shards + `helm upgrade` → rolling restart. Average deployment time: < 2 minutes after PR merge.
+### Make custom alerts work
 
-**② Break-Glass** — During P0 incidents, SRE can skip PR review: change the value in a conf.d checkout, commit, and run the [§3](#3-configmap-assembly) assembly and apply steps from that checkout directly:
+Custom alerts written by tenants (`_custom_alerts`) are compiled into rules in the ConfigMap `prometheus-rules-custom-alerts`, applied together with the shards. ⛔ You have to mount it in Prometheus, add it to `rule_files`, and make Prometheus reload when it changes (for example with a config-reloader sidecar). You set this up once. Until then custom alerts never fire; if the platform rule pack is loaded, you get `CustomAlertRulesNotLoaded` after 15 minutes.
+
+- **Prometheus runs in another namespace or cluster**: first remove `rendered/custom-alert-rules.yaml` from `kustomize/base/kustomization.yaml`. Then, each time the rules change, apply them there with the namespace replaced. Do not edit the file in `rendered/`; CI refuses that. In helm mode, change the pipeline step that applies this file.
+
+    ```bash
+    sed 's/^  namespace: .*/  namespace: <namespace>/' kustomize/base/rendered/custom-alert-rules.yaml \
+      | kubectl apply --server-side -f -
+    ```
+
+- **You use the Prometheus Operator**: pass `--custom-alert-rules none` to init, and produce the rules as in [Prometheus Operator integration](prometheus-operator-integration.en.md#3-load-the-rules).
+
+### Deploy the alert routes
+
+⚠️ The generated pipeline deploys thresholds only, not Alertmanager routes. When a tenant changes `_routing`, generate and apply the routes separately:
 
 ```bash
-test -z "$(git status --porcelain)"   # start from a clean checkout (index included), so the commit holds only this change
-da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
-git add conf.d/ && git diff --cached --stat   # only the tenant file changed (or created) here
-git commit -m "break-glass: <tenant> <key>"
-# then §3's make configmap-assemble → kubectl apply --server-side → helm upgrade
+da-tools generate-routes --config-dir conf.d/ --output-configmap \
+  --base-config alertmanager-base.yaml -o alertmanager-configmap.yaml
+kubectl apply --server-side -f alertmanager-configmap.yaml
 ```
 
-`patch-config` changes the file whose `tenants:` mapping declares the tenant; it refuses when that file cannot be determined (see [`cli-reference.en.md` patch-config](../cli-reference.en.md#patch-config)). It does not touch the cluster: deployed as shards ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md)) there is no ConfigMap to patch in place, and a value takes effect through new shards and `helm upgrade`.
+`alertmanager-base.yaml` is your own complete Alertmanager configuration and belongs in Git. For how to prepare it and how to reload Alertmanager, see [BYO Alertmanager integration](byo-alertmanager-integration.en.md).
 
-**③ Drift Reconciliation** — After break-glass, SRE **must** open a PR with that commit to merge it back to Git. Otherwise, the next GitOps sync will overwrite the K8s config back to the Git version — this is GitOps' built-in self-healing feature, naturally preventing "emergency fix but forgot to update the code" technical debt.
+## 4. Check that it works
 
-## 7. Tenant Self-Service Configuration Scope
+```bash
+kubectl rollout status deployment/threshold-exporter -n monitoring
+kubectl get configmap -n monitoring -l dynamic-alerting.io/config-shard
+kubectl port-forward -n monitoring svc/threshold-exporter 8080    # leave it open and run the next line in another terminal
+curl -s localhost:8080/metrics | grep 'user_threshold.*tenant="<tenant>"'
+```
 
-Within a GitOps workflow, tenants can self-manage the following settings in their own YAML (no Platform Team intervention):
+The last command must show the value you just changed.
 
-| Setting | Description | Example |
-|---------|-------------|---------|
-| Threshold tri-state | Custom value / omit to use default / `"disable"` (⚠️ "omit to use default" holds only for keys with a platform value, or a value under `defaults:` in an upper `_defaults.yaml`) | `mysql_connection_usage_percent: "70"` |
-| Key with no platform value | The platform recognises the key name but asserts no value (built into the readers, valued off; the root need not declare it): it takes effect only once the tenant sets it, so **omitting it means no value and silence** (nothing to inherit; which keys: the `platform_defaults` row of `validate-config`) | `oracle_wait_time_rate: "<your calibrated value>"` |
-| `_critical` suffix | Multi-level severity | `mysql_connection_usage_percent_critical: "95"` |
-| `_routing` | Notification routing (6 receiver types) | `receiver: {type: "webhook", url: "..."}` |
-| `_routing.overrides[]` | Different receiver for specific alerts | `alertname: "..."`, `receiver: {type: "email", ...}` |
-| `_silent_mode` | Silent mode (TSDB records but no notify) | `{target: "all", expires: "2099-04-01T00:00:00Z"}` |
-| `_state_maintenance` | Maintenance mode (alerts labelled `maintenance: mute` do not fire; [scope](../design/config-driven.en.md#27-three-state-operational-modes)) | Same as above, supports auto-expiration via `expires` |
-| `_severity_dedup` | Severity deduplication | `"enable"` (default) / `"disable"` |
+## Day-to-day tasks
 
-Platform Team-controlled settings (in `_defaults.yaml`) include global defaults, `_routing_defaults`, `_routing_enforced` (dual-channel notification).
+### Add a tenant
 
-## 8. New Tenant Onboarding Checklist
+1. Run `da-tools scaffold --tenant <name> --db <type>` and copy `scaffold_output/.scaffold/conf.d/<name>.yaml` to `conf.d/`. Do not copy the `_defaults.yaml` beside it.
+2. Add the owning team to `CODEOWNERS`.
+3. Open a PR, merge it and deploy.
 
-1. Run `da-tools scaffold --tenant <name> --db <type>` to generate YAML (add `--namespaces ns1,ns2` for multi-namespace)
-2. Place output in `conf.d/<tenant>.yaml`
-3. Update `.github/CODEOWNERS` with that tenant's owner (`@<org>/team-<tenant>` in an org; ⛔ **never a bare `@team-<tenant>`** — it resolves as a user handle, and owners without write access are never assigned)
-4. Open PR → CI validates (`validate-config` one-shot check) → merge → auto-deploy
+For the whole process, including removal, see [tenant lifecycle](../scenarios/tenant-lifecycle.en.md). For what a tenant can change, see [getting started for tenants](../getting-started/for-tenants.en.md).
+
+### Emergency change
+
+When an incident cannot wait for review, you can skip the PR and deploy directly. With Argo CD or Flux, pause automatic sync first, or your change is overwritten right away.
+
+Change the value in a clean checkout and commit. In helm mode, skip the `confd-split` line and leave out `kustomize/`:
+
+```bash
+git status --porcelain        # must print nothing
+da-tools patch-config <tenant> <key> <value> --config-dir conf.d/
+da-tools guard confd-split --config-dir conf.d --render-config da-render.yaml
+git add conf.d kustomize/base/rendered && git commit -m "break-glass: <tenant> <key>"
+```
+
+Then deploy with the commands in [step 3](#3-deploy). `patch-config` only edits the file; it does not contact the cluster.
+
+⛔ Afterwards, open a PR to merge that commit, or the next deployment overwrites it. Turn automatic sync back on after the merge.
+
+## Moving from an older chart to shards
+
+For charts 2.9.0 and older. Newer charts no longer build configuration from values: `thresholdConfig` accepts only `configMaps` and `pathEncoded`, and refuses `tenants`, `defaults` and `existingConfigMap`.
+
+⛔ Upgrade only once a chart newer than 2.9.0 is published. Chart 2.9.0 ignores the list of shards, and with the old keys gone, every tenant's thresholds disappear.
+
+1. Save the current values, and delete the old keys under `thresholdConfig`. Keep everything else:
+
+    ```bash
+    helm get values threshold-exporter -n monitoring -o yaml > release-values.yaml
+    ```
+
+2. If you have no `conf.d/`, export it from the cluster and put it in Git. From now on, edit only that:
+
+    ```bash
+    mkdir conf.d
+    kubectl get configmap threshold-config -n monitoring -o json > threshold-config.json
+    python3 -c 'import json, pathlib; [pathlib.Path("conf.d", k).write_text(v) for k, v in json.load(open("threshold-config.json"))["data"].items()]'
+    ```
+
+3. Check the configuration and fix every FAIL. ⛔ Some old keys changed name and unit: `mysql_connections` was a number of connections, the new `mysql_connection_usage_percent` is a percentage. Convert the value; do not copy it. If you skip this, the split reports no error, but that threshold disappears. <!-- retired-key-mention: mysql_connections -->
+
+    ```bash
+    da-tools validate-config --config-dir conf.d/
+    ```
+
+4. Move the content of `release-values.yaml` into `environments/prod/values.yaml`, so that later deployments keep your image and resource settings.
+5. Split and deploy as in [step 3](#3-deploy).
+
+## Split the configuration without init
+
+`da-tools guard confd-split` works on its own in any pipeline. It writes three files:
+
+| File | Content |
+|---|---|
+| `configmaps.yaml` | The shards |
+| `values.yaml` | The list of shards; pass it with `-f` when you deploy the chart |
+| `custom-alert-rules.yaml` | The rules of the custom alerts; only with `--custom-alert-rules configmap` |
+
+Exit code 0 means success. When it fails, it writes no new configuration and names the file at fault. Common reasons:
+
+| Reason | Exit code | What to do |
+|---|---|---|
+| A file cannot be read: YAML syntax error, broken link | 2 | Fix it. Skipping it would leave that tenant without alerts |
+| One tenant is in two files | 1 | Keep one. The exporter refuses the whole directory when it finds a duplicate |
+| A file name cannot be a ConfigMap key, such as one with a space | 1 | Rename it |
+| One file is larger than 512 KiB | 1 | Split it, or move repeated parts into `_defaults.yaml` |
+| Settings contradict each other, such as `70:critical` and `_critical` for the same key | 1 | Keep one form. Checked only when custom alert rules are produced too |
+| The custom alert rules are larger than 1 MiB | 1 | Merge alerts that differ only in their threshold |
+| The directory has no configuration files | 1 | Usually the path is wrong |
+| Bad arguments | 2 | Correct them as the message says |
+
+`conf.d/` can have subdirectories; the split keeps their paths, and the chart reads them by default. For every option and the path rules, see the [conf.d shard specification](../design/conf-d-configmap-shards.en.md).
+
+With a checkout of this project you can also run `make configmap-assemble CONFDIR=<your conf.d>`. ⛔ Always pass `CONFDIR`: the default is this project's sample configuration, which is refused. Through `make`, every failure exits with code 2; to tell the reasons apart, call `confd-split` directly.
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| `da-tools: command not found` | `da-tools` lives in the image and is not installed locally; see [Before you start](#before-you-start) |
+| A check fails | Run `da-tools validate-config --config-dir conf.d/` locally; every item comes with a suggested fix |
+| A key is reported as `unread` | Check the spelling first. If it says `retired`, use the new name in the message and convert the unit. Declare your own metrics under `defaults:` or `optional_overrides:` in `_defaults.yaml` |
+| `kustomize/base/rendered is not the split of conf.d` | The configuration changed without a new split, or `rendered/` was edited. [Split again](#kustomize) and commit |
+| Deployment fails first, saying the chart does not mount the shards | The chart version pinned in the pipeline is too old; use one newer than 2.9.0 |
+| Pods stay in `ContainerCreating` | The shards are not applied yet, or went to another namespace |
+| Deployment succeeds but the value did not change | Check that `helm upgrade` used the `values.yaml` from **this** split |
+| Every check passes but the alert never fires | Use `da-tools diagnose` to see whether the key has a value; see [step 2](#2-check-pull-requests) |
+| A notification goes to the wrong place | `da-tools explain-route --tenant <name> --config-dir conf.d/` shows how the route was put together |
+| No notification arrives at all | The routes were generated without `--base-config`, so the built-in sample `global:` replaced yours. If the path is wrong, fix the path; do not drop the option |
+| The shards are gone after deleting the Deployment | They are cleaned up with it. Apply the shards again and deploy |
+| GitLab's `apply-shards` cannot find its artifacts | The split is kept for one week. Run the pipeline again on the default branch and start from that one |
+| GitLab cannot pull the kubectl or helm image from your own registry | The images are pinned by digest. Copy them with `skopeo copy --all --preserve-digests` so that the digest stays the same |
+
+Pipelines generated by the v2.9.0 image's init have known problems: the image is `:latest`, the chart version is not pinned, and GitLab deploys without waiting for the checks. Generate them again in an empty directory with a newer image and merge your changes. On GitHub, also add `- uses: azure/setup-helm@v5` with `with: {version: v3.22.1}` after the checkout of the deploy job, so that helm does not change when the runner does. <!-- image-caveat: v2.9.0 -->
+
+## Related documents
+
+- [CLI reference](../cli-reference.en.md): every option of `init`, `validate-config` and `config-diff`
+- [conf.d shard specification](../design/conf-d-configmap-shards.en.md): how shards are built, how long they stay, manual cleanup
+- [Managing at scale](../scenarios/manage-at-scale.en.md): what to do with many tenants

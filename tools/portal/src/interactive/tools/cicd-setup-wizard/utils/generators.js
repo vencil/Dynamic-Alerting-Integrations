@@ -117,7 +117,7 @@ function cicdGenerateInitCommand(config) {
   // on the CLI's default matching ours, and the CLI that runs is whatever
   // image `cicdGenerateDockerCommand` pulls — an already-published release
   // whose `init` may still default to `:latest` (v2.9.0 does; see the
-  // image-caveat note in docs/scenarios/gitops-ci-integration.md). Stating the
+  // image-caveat note in docs/integration/gitops-deployment.md). Stating the
   // image makes the command write what the preview shows regardless of which
   // da-tools version executes it; the flag itself ships in v2.9.0 and later.
   const image = cicdDaToolsImage(config);

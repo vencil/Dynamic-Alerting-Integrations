@@ -333,5 +333,5 @@ echo -e "${BOLD}║${NC}  ✓ _critical multi-severity thresholds               
 echo -e "${BOLD}╚══════════════════════════════════════════════════════════════════╝${NC}"
 echo ""
 info "For hands-on lab, see: docs/scenarios/hands-on-lab.en.md"
-info "For GitOps CI/CD setup, see: docs/scenarios/gitops-ci-integration.en.md"
+info "For GitOps CI/CD setup, see: docs/integration/gitops-deployment.en.md"
 echo ""

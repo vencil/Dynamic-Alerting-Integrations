@@ -50,7 +50,7 @@ from _lib_compat import read_shipped_da_tools_version  # noqa: E402
 # does not resolve there. Copy by digest with `skopeo copy --all
 # --preserve-digests <image>@<digest>` (keeps the index), or
 # override the variable with the tag alone.
-# docs/scenarios/gitops-ci-integration.md says so to the customer.
+# docs/integration/gitops-deployment.md says so to the customer.
 # Contrast DA_TOOLS_IMAGE: ours, tag-only, moved by the release flow.
 #
 # ⛔ On a hand bump, read the index digest and confirm the pinned ref
@@ -168,7 +168,7 @@ STICKY_COMMENT_ACTION = 'marocchino/sticky-pull-request-comment@c3e6139e1aa911ef
 # conventions (project, target namespace, syncPolicy, targetRevision) — which
 # is not ours to decide. Argo CD remains a supported ENVIRONMENT: point your own
 # Application at the tree `--deploy kustomize` writes (see
-# docs/scenarios/gitops-ci-integration.md §3.3).
+# docs/integration/gitops-deployment.md).
 #
 # ⚠️ Retiring the pin is part of the point, not a side effect. quay's argocd
 # tags are release artifacts rather than re-pushed tags, so an upstream fix

@@ -10,7 +10,7 @@ lang: zh
 > **Language / 語言：** **中文 (Current)** | [English](./deployment-sizing.en.md)
 
 > **受眾**：Platform Engineers、SREs、DevOps
-> **前置文件**：[GitOps 部署指南](gitops-deployment.md)
+> **前置文件**：[GitOps 部署](gitops-deployment.md)
 
 ---
 

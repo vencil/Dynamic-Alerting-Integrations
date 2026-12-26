@@ -1759,7 +1759,7 @@ def _main():
     uncaught exception used to exit **1** (the crash exit code is 2 since
     #3090, but the handler stays the tool's own word), this tool's "changes detected", with an
     empty stdout — every consumer that follows the documented contract
-    (``docs/integration/gitops-deployment.md``: 0 skip / 1 post the report /
+    (``docs/cli-reference.md``: 0 skip / 1 post the report /
     2 fail the pipeline) would read a crash as a finding. A render failing is
     not an exception here (``_render_diff.compare`` reports it per view); what
     reaches this handler is the tool's own fault, an unreadable file among the

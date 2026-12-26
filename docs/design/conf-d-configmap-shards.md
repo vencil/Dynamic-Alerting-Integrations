@@ -12,7 +12,7 @@ parent: architecture-and-design.md
 
 > ← [返回主文件](../architecture-and-design.md)
 
-conf.d 切成 ConfigMap、掛進 exporter、解碼、回收的細節：切法、編碼規則、權限、告警處理與手動清理都在這裡。**決定了什麼、為什麼這樣選**在 [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)；部署步驟在 [GitOps 部署指南](../integration/gitops-deployment.md)。
+conf.d 切成 ConfigMap、掛進 exporter、解碼、回收的細節：切法、編碼規則、權限、告警處理與手動清理都在這裡。**決定了什麼、為什麼這樣選**在 [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)；部署步驟在 [GitOps 部署](../integration/gitops-deployment.md)。
 
 本頁的「assembler」是產生切片的命令 `da-guard confd-split`；「切片」是它產生的每一個不可變 ConfigMap。
 
@@ -20,7 +20,7 @@ conf.d 切成 ConfigMap、掛進 exporter、解碼、回收的細節：切法、
 
 ## 1. 拒收與換行
 
-拒收的情況、結束碼與各自的理由見 [GitOps 部署指南 §3](../integration/gitops-deployment.md)。該表沒列的兩種：同一個 mapping 裡重複的 key 屬於 exporter 解不開的檔（結束碼 2）；一行以兩個以上的 CR 接 LF 結尾則是結束碼 1，理由見下。
+拒收的情況、結束碼與各自的理由見 [GitOps 部署](../integration/gitops-deployment.md#不用-init自己切設定)。該表沒列的兩種：同一個 mapping 裡重複的 key 屬於 exporter 解不開的檔（結束碼 2）；一行以兩個以上的 CR 接 LF 結尾則是結束碼 1，理由見下。
 
 512 KiB 計的是值的位元組總和，是 Kubernetes 單一 ConfigMap 上限（1 MiB）的一半。
 
@@ -119,7 +119,7 @@ chart 由這份清單渲染出的 volume：
 
 ## GitOps 工具
 
-用 Argo CD 或 Flux 時，把 assembler 的產物 commit 進 git，工具同步的就是 review 看過的內容。`da-tools init --deploy kustomize` 產生的就是這個形狀：產物在 `kustomize/base/rendered/`，namespace 與名稱前綴寫在 conf.d 旁的 `da-render.yaml`，附一個重切產物的 pre-commit hook；CI 在套用前重切一次、與提交的逐檔比對，不同就失敗。tenant-api 寫入這種 repo 時，把切片放進與 conf.d 變更相同的 commit（tenant-api chart 的 `confDir.configSubdir` 要指到 conf.d）。做法見 [GitOps CI 整合](../scenarios/gitops-ci-integration.md) §3.1。
+用 Argo CD 或 Flux 時，把 assembler 的產物 commit 進 git，工具同步的就是 review 看過的內容。`da-tools init --deploy kustomize` 產生的就是這個形狀：產物在 `kustomize/base/rendered/`，namespace 與名稱前綴寫在 conf.d 旁的 `da-render.yaml`，附一個重切產物的 pre-commit hook；CI 在套用前重切一次、與提交的逐檔比對，不同就失敗。tenant-api 寫入這種 repo 時，把切片放進與 conf.d 變更相同的 commit（tenant-api chart 的 `confDir.configSubdir` 要指到 conf.d）。做法見 [GitOps 部署](../integration/gitops-deployment.md)。
 
 這兩個工具自己渲染 chart，決策的第 4、7 點改由切片上的 annotation 處理（見〈產出的物件〉）：
 

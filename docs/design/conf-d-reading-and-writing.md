@@ -143,7 +143,7 @@ reason 的完整清單在 `components/tenant-api/internal/generator/errors.go`�
 
 部署端的 policy 檔與狀態端點。部署端 policy 檔不可用時寫入一律被拒、沒有放行開關，理由見 [ADR-203](../adr/203-conf-d-is-parsed-once.md) §5。
 
-- **部署端的 policy 檔**（`--policy`）：裡面的 `allowed_domains` 限制 webhook 網址的網域，用來防 SSRF（服務被拿來替攻擊者對內網發請求），所以放在租戶 repo 之外，有 repo 寫入權限的人改不掉。Helm chart 的 `generator.policy` 把它唯讀掛進兩個容器（tenant-api 用它核對 hash，§4）。`da-tools init` 產生的客戶 CI 可以帶入同一份檔（GitHub 的 variable 或 GitLab 的 File 型 CI 變數 `DA_TOOLS_POLICY`），讓 CI 在 PR 上提早看到 tenant-api 會給的答案；這一側不是安全控制。設定方式見 [GitOps CI/CD 整合指南 §2.5](../scenarios/gitops-ci-integration.md#25-帶入部署端-policy-檔da_tools_policy)。
+- **部署端的 policy 檔**（`--policy`）：裡面的 `allowed_domains` 限制 webhook 網址的網域，用來防 SSRF（服務被拿來替攻擊者對內網發請求），所以放在租戶 repo 之外，有 repo 寫入權限的人改不掉。Helm chart 的 `generator.policy` 把它唯讀掛進兩個容器（tenant-api 用它核對 hash，§4）。`da-tools init` 產生的客戶 CI 可以帶入同一份檔（GitHub 的 variable 或 GitLab 的 File 型 CI 變數 `DA_TOOLS_POLICY`），讓 CI 在 PR 上提早看到 tenant-api 會給的答案；這一側不是安全控制。設定方式見 [GitOps 部署](../integration/gitops-deployment.md#限制-webhook-網域)。
 - **狀態端點**：產生器容器回報部署端 policy 檔是否可用，tenant-api 據此輸出 `tenant_api_policy_available`（容器不可達時為 0），告警 `TenantApiPolicyUnavailable` 讀它。repo 裡的 policy 檔有錯不會讓它變 0，那是產生器的 finding，照 §4 拒收。
 
 ## 6. 版本
