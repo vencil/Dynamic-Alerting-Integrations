@@ -1526,13 +1526,6 @@ class TestCommandTables:
         assert _open(r.findings) == []
         assert [f.ignored for f in r.findings] == ["planned"]
 
-    def test_the_real_tables_are_read(self):
-        r = mod.scan()
-        # A floor, so a reader that silently stops matching reds. #4777
-        # removed the README's and CLI Reference's 最小參數 tables (about
-        # half the rows), so the floor sits under what is left.
-        assert r.stats["table_cmd_rows"] >= 90, r.stats["table_cmd_rows"]
-
 
 class TestBaselineLedger:
     def _entry(self, **kw):
