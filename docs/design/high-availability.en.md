@@ -13,7 +13,7 @@ parent: architecture-and-design.en.md
 
 threshold-exporter runs two replicas by default. This page says what that guarantees, what to watch for when writing rules, and what to do when one of the related alerts fires.
 
-If an alert brought you here, go to [Handling the alerts](#handling-the-alerts). For how you learn that Prometheus or Alertmanager itself is down, see [Alerting plane self-liveness](../integration/alerting-plane-self-liveness.en.md).
+If an alert brought you here, go to [Handling the alerts](#handling-the-alerts). For how you learn that Prometheus or Alertmanager itself is down, see [The platform's own alerts](../integration/alerting-plane-self-liveness.en.md).
 
 ## What the default deployment guarantees
 

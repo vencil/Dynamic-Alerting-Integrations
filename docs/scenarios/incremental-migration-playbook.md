@@ -256,7 +256,7 @@ kubectl delete -f k8s/03-monitoring/configmap-rules-redis.yaml
 
 ### Step 2.1: Generate Alertmanager Routing
 
-先在租戶檔加上 `_routing`（receiver 的完整 schema 見 [BYO Alertmanager 整合指南](../integration/byo-alertmanager-integration.md)）：
+先在租戶檔加上 `_routing`（receiver 的完整 schema 見 [通知路由與收件者](../integration/notification-routing.md#收件者)）：
 
 ```yaml
 # conf.d/redis-prod.yaml
@@ -320,7 +320,7 @@ da-tools generate-routes --config-dir conf.d/ \
   --output-alertmanager --base-config alertmanager.yaml -o alertmanager.merged.yaml
 ```
 
-產出的 `route.routes` 依序是平台 4 條路由、上面那條上層路由、`tenant="redis-prod"` → `tenant-redis-prod`；receivers 多了 `tenant-redis-prod` 與四個平台 receiver，inhibit_rules 多了 redis-prod 的 critical 抑制 warning。舊的 receiver 與 inhibit rule 原樣保留。`alertmanager.yaml` 是來源、`alertmanager.merged.yaml` 是產物，兩份分開放：之後 conf.d 有變，就拿 `alertmanager.yaml`（來源）再跑一次上面的指令；不要拿 `alertmanager.merged.yaml` 當 `--base-config`——產物第一行標明它是產物，會被拒收（結束碼 1），`-o` 指向來源本身也不行（結束碼 2）。要改舊設定也改 `alertmanager.yaml`，再重新產生。⚠️ 平台的 `watchdog-heartbeat` receiver 沒接任何管道時會印 `watchdog_undelivered` WARN（加 `--strict` 是結束碼 1、不寫檔）；雙軌期間可以先接受這行 WARN，正式切換前照[告警平面自我存活性](../integration/alerting-plane-self-liveness.md)在 base 裡接上。
+產出的 `route.routes` 依序是平台 4 條路由、上面那條上層路由、`tenant="redis-prod"` → `tenant-redis-prod`；receivers 多了 `tenant-redis-prod` 與四個平台 receiver，inhibit_rules 多了 redis-prod 的 critical 抑制 warning。舊的 receiver 與 inhibit rule 原樣保留。`alertmanager.yaml` 是來源、`alertmanager.merged.yaml` 是產物，兩份分開放：之後 conf.d 有變，就拿 `alertmanager.yaml`（來源）再跑一次上面的指令；不要拿 `alertmanager.merged.yaml` 當 `--base-config`——產物第一行標明它是產物，會被拒收（結束碼 1），`-o` 指向來源本身也不行（結束碼 2）。要改舊設定也改 `alertmanager.yaml`，再重新產生。⚠️ 平台的 `watchdog-heartbeat` receiver 沒接任何管道時會印 `watchdog_undelivered` WARN（加 `--strict` 是結束碼 1、不寫檔）；雙軌期間可以先接受這行 WARN，正式切換前照[平台自己的告警](../integration/alerting-plane-self-liveness.md)在 base 裡接上。
 
 合併後先驗語法，再逐類測去向：
 

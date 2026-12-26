@@ -109,5 +109,4 @@ _routing_defaults:
 # 「只要租戶告警」寫正向的 `alert_source="tenant"`（#1273 起）。⚠️ 以前建議的
 # `tenant!=""` ＋ `alert_source=""` 現在一則租戶告警都匹配不到。
 #
-# 完整說明（噪音特性、`tenant=""` 兜底的負向斷言陷阱）見
-# docs/integration/byo-alertmanager-integration.md §11。
+# 完整說明見 docs/integration/alerting-plane-self-liveness.md 第 3 步。

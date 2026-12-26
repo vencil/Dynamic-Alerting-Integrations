@@ -219,7 +219,7 @@ O(M) complexity (`group_left` vector matching) · each Rule Pack deployed indepe
 
 ### Tenant Management
 
-Tri-state mode (Normal / Silent / Maintenance with `expires` auto-expiry) · Four-layer routing merge: `_routing_defaults` → profile → tenant → enforced ([ADR-104](docs/adr/104-cross-domain-routing-profiles-and-domain-policies.en.md)) · Scheduled thresholds & maintenance windows · Schema Validation (dual Go + Python) · Cardinality Guard (per-tenant 500 limit) · Receiver credentials in a Kubernetes Secret (`secretRef`: the name derives from the tenant id as `da-<tenant>`, shared Secrets are listed by the deployment policy's `shared_secrets`; when a credential written out is refused: [cli-reference](docs/cli-reference.en.md#generate-routes); [BYO integration guide §5](docs/integration/byo-alertmanager-integration.en.md#credentials-in-a-secret-secretref))
+Tri-state mode (Normal / Silent / Maintenance with `expires` auto-expiry) · Four-layer routing merge: `_routing_defaults` → profile → tenant → enforced ([ADR-104](docs/adr/104-cross-domain-routing-profiles-and-domain-policies.en.md)) · Scheduled thresholds & maintenance windows · Schema Validation (dual Go + Python) · Cardinality Guard (per-tenant 500 limit) · Receiver credentials in a Kubernetes Secret (`secretRef`: the name derives from the tenant id as `da-<tenant>`, shared Secrets are listed by the deployment policy's `shared_secrets`; when a credential written out is refused: [cli-reference](docs/cli-reference.en.md#generate-routes); [Notification routing](docs/integration/notification-routing.en.md#keep-credentials-in-a-secret))
 
 ### Tenant Self-Service & Multi-Cluster
 
@@ -257,7 +257,7 @@ Full ADR index → [architecture-and-design.en.md §ADR Index](docs/architecture
 | [Architecture & Design](docs/architecture-and-design.en.md) | Core design, HA, Rule Pack architecture |
 | Getting Started (by role) | [Platform Engineer](docs/getting-started/for-platform-engineers.en.md) · [Domain Expert](docs/getting-started/for-domain-experts.en.md) · [Tenant](docs/getting-started/for-tenants.en.md) |
 | Migration paths | [Migration Guide](docs/migration-guide.en.md) (1/2-system: rules / rules+AM) · [Multi-System Playbook](docs/scenarios/multi-system-migration-playbook.en.md) (3-system: Prom→VM + rules + AM) · [Shadow comparison and cutover](docs/shadow-monitoring-sop.en.md) |
-| Integration guides | [BYO Prometheus](docs/integration/byo-prometheus-integration.en.md) · [BYO Alertmanager](docs/integration/byo-alertmanager-integration.en.md) · [VictoriaMetrics](docs/integration/victoriametrics-integration.en.md) · [Federation](docs/integration/federation-integration.en.md) · [GitOps](docs/integration/gitops-deployment.en.md) |
+| Integration guides | [BYO Prometheus](docs/integration/byo-prometheus-integration.en.md) · [Connect your own Alertmanager](docs/integration/byo-alertmanager-integration.en.md) · [VictoriaMetrics](docs/integration/victoriametrics-integration.en.md) · [Federation](docs/integration/federation-integration.en.md) · [GitOps](docs/integration/gitops-deployment.en.md) |
 | [Custom Rule Governance](docs/custom-rule-governance.en.md) | Three-tier governance, CI linting |
 | [Benchmarks](docs/benchmarks.md) | Full benchmark data and methodology |
 | [Scenarios](docs/scenarios/) | Hands-on scenarios (includes migration paths above) |

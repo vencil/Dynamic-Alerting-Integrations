@@ -212,7 +212,7 @@ O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volu
 
 ### 租戶管理
 
-三態模式（Normal / Silent / Maintenance，支援 `expires` 自動失效）· 四層路由合併：`_routing_defaults` → profile → tenant → enforced（[ADR-104](docs/adr/104-cross-domain-routing-profiles-and-domain-policies.md)）· 排程式閾值與維護窗口 · Schema Validation 雙端驗證 · Cardinality Guard（per-tenant 500 上限） · receiver 憑證可放在 Kubernetes Secret（`secretRef`，名稱由租戶 id 推導為 `da-<tenant>`，共用 Secret 由部署端 policy `shared_secrets` 列管，寫出來的憑證值何時被拒收見 [cli-reference](docs/cli-reference.md#generate-routes)；[BYO 整合指南 §5](docs/integration/byo-alertmanager-integration.md#憑證放在-secretsecretref)）
+三態模式（Normal / Silent / Maintenance，支援 `expires` 自動失效）· 四層路由合併：`_routing_defaults` → profile → tenant → enforced（[ADR-104](docs/adr/104-cross-domain-routing-profiles-and-domain-policies.md)）· 排程式閾值與維護窗口 · Schema Validation 雙端驗證 · Cardinality Guard（per-tenant 500 上限） · receiver 憑證可放在 Kubernetes Secret（`secretRef`，名稱由租戶 id 推導為 `da-<tenant>`，共用 Secret 由部署端 policy `shared_secrets` 列管，寫出來的憑證值何時被拒收見 [cli-reference](docs/cli-reference.md#generate-routes)；[通知路由與收件者](docs/integration/notification-routing.md#憑證放在-secret)）
 
 ### 租戶自助與跨叢集
 
@@ -250,7 +250,7 @@ O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volu
 | [架構與設計](docs/architecture-and-design.md) | 核心設計、HA、Rule Pack 架構 |
 | 快速入門（按角色） | [Platform Engineer](docs/getting-started/for-platform-engineers.md) · [Domain Expert](docs/getting-started/for-domain-experts.md) · [Tenant](docs/getting-started/for-tenants.md) |
 | 遷移路徑 | [遷移指南](docs/migration-guide.md)（1/2-system：規則 / 規則+AM）· [Multi-System Playbook](docs/scenarios/multi-system-migration-playbook.md)（3-system：Prom→VM + 規則 + AM）· [影子比對與切換](docs/shadow-monitoring-sop.md) |
-| 整合指南 | [BYO Prometheus](docs/integration/byo-prometheus-integration.md) · [BYO Alertmanager](docs/integration/byo-alertmanager-integration.md) · [VictoriaMetrics](docs/integration/victoriametrics-integration.md) · [Federation](docs/integration/federation-integration.md) · [GitOps](docs/integration/gitops-deployment.md) |
+| 整合指南 | [BYO Prometheus](docs/integration/byo-prometheus-integration.md) · [接上你自己的 Alertmanager](docs/integration/byo-alertmanager-integration.md) · [VictoriaMetrics](docs/integration/victoriametrics-integration.md) · [Federation](docs/integration/federation-integration.md) · [GitOps](docs/integration/gitops-deployment.md) |
 | [客製化規則治理](docs/custom-rule-governance.md) | 三層治理模型、CI Linting |
 | [性能基準](docs/benchmarks.md) | Benchmark 數據與方法論 |
 | [場景指南](docs/scenarios/) | 實戰場景（含上方遷移類） |

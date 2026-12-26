@@ -84,16 +84,16 @@ lang: en
 | `docs/governance-security.md` (.en.md) | Platform Engineers, Security & Compliance | Governance, Audit & Security Compliance |
 | `docs/grafana-dashboards.md` (.en.md) | Platform Engineers, SREs, DevOps | Grafana Dashboard Guide |
 | `docs/index.md` (.en.md) | All | Dynamic Alerting Platform — Home |
-| `docs/integration/alerting-plane-self-liveness.md` (.en.md) | Platform Engineers | Alerting-Plane Self-Liveness — Watchdog + External Dead-Man's-Switch (Operator Guide) |
-| `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | BYO Alertmanager Integration Guide |
+| `docs/integration/alerting-plane-self-liveness.md` (.en.md) | Platform Engineers, SREs | The Platform's Own Alerts — Heartbeat and Platform Monitoring |
+| `docs/integration/byo-alertmanager-integration.md` (.en.md) | Platform Engineers, SREs | Connect Your Own Alertmanager |
 | `docs/integration/byo-prometheus-integration.md` (.en.md) | Platform Engineers, SREs | Bring Your Own Prometheus (BYOP) — Existing Monitoring Infrastructure Integration Guide |
 | `docs/integration/deployment-sizing.md` (.en.md) | Platform Engineers, SREs, DevOps | Deployment Sizing Guide |
 | `docs/integration/federation-integration.md` (.en.md) | Platform Engineers | Federation Integration Guide |
 | `docs/integration/gitlab-ce-sso.md` (.en.md) | Platform Engineers, SREs | GitLab CE SSO Integration Guide |
 | `docs/integration/gitops-deployment.md` (.en.md) | Platform Engineers, DevOps | Manage configuration in Git and deploy it automatically |
+| `docs/integration/notification-routing.md` (.en.md) | Platform Engineers, SREs, Tenants | Notification Routing and Receivers |
 | `docs/integration/prometheus-operator-integration.md` (.en.md) | Platform Engineers | Prometheus Operator Integration |
 | `docs/integration/README.md` (.en.md) | Platform Engineers, SREs, DevOps | Integration Guides — Choose by your existing monitoring stack |
-| `docs/integration/synthetic-probe-interop.md` (.en.md) | Platform Engineers, SREs | Synthetic-Probe Interop — verify end-to-end delivery with your own prober |
 | `docs/integration/tenant-federation.md` | Platform Engineers, SREs | Tenant Federation Integration Guide |
 | `docs/integration/tenant-log-query.md` | Platform Engineers, SREs | Tenant Log Query Integration Guide |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics Integration Guide |

@@ -186,7 +186,7 @@ kubectl apply -f deploy/rules/
 - 它必須是完整的設定，至少有 `route.receiver` 與對應的 receiver。
 - ⛔ 不要拿 `alertmanager-<CR 名稱>-generated` 這個 Secret 的內容來用，那是 Operator 的輸出。
 - 有用自訂模板（`templateFiles`）的話，把每個 `.tmpl` 存成檔，下一步一起放進 Secret。
-- 要把 `Watchdog` 心跳接到外部監測，就在這裡定義名為 `watchdog-heartbeat` 的 receiver，見[告警平面自我存活性](alerting-plane-self-liveness.md)。平台的心跳路由排在最前面，kube-prometheus-stack 把 `Watchdog` 送往 `null` 的那條不會再收到它。
+- 要把 `Watchdog` 心跳接到外部監測，就在這裡定義名為 `watchdog-heartbeat` 的 receiver，見[平台自己的告警](alerting-plane-self-liveness.md)。平台的心跳路由排在最前面，kube-prometheus-stack 把 `Watchdog` 送往 `null` 的那條不會再收到它。
 
 ### 產生並寫入 Secret
 
@@ -222,7 +222,7 @@ alertmanager:
 
 自己管理 Alertmanager CR 時，把 `configSecret` 與 `secrets` 寫在它的 `spec`，而且不要設 `spec.alertmanagerConfiguration`，它會蓋過 `configSecret`。
 
-`secrets` 列的是 receiver 的憑證，包含你自己設定裡用到的（例如 `watchdog-heartbeat`），要與 Alertmanager 在同一個 namespace。漏列一個，用到它的通知就送不出去。憑證怎麼寫見 [receiver 憑證](byo-alertmanager-integration.md#憑證放在-secretsecretref)。路徑不用改：Operator 掛載的位置就是 `generate-routes` 的預設值。
+`secrets` 列的是 receiver 的憑證，包含你自己設定裡用到的（例如 `watchdog-heartbeat`），要與 Alertmanager 在同一個 namespace。漏列一個，用到它的通知就送不出去。憑證怎麼寫見 [receiver 憑證](notification-routing.md#憑證放在-secret)。路徑不用改：Operator 掛載的位置就是 `generate-routes` 的預設值。
 
 ### 其他團隊的 AlertmanagerConfig
 

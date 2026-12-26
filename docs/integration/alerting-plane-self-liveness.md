@@ -1,96 +1,143 @@
 ---
-title: "告警平面自我存活性 — Watchdog + 外部 Dead-Man's-Switch（Operator 指南）"
+title: "平台自己的告警 — 心跳與平台監控"
 tags: [operator, alerting, observability, prometheus, alertmanager, watchdog]
-audience: [platform-engineer]
+audience: [platform-engineer, sre]
 version: v2.9.0
 lang: zh
 ---
 
-# 告警平面自我存活性 — Watchdog + 外部 Dead-Man's-Switch（Operator 指南）
+# 平台自己的告警
 
 > **Language / 語言：** **中文 (Current)** | [English](./alerting-plane-self-liveness.en.md)
 
-> **受眾**：**部署並維運本平台的 Operator / SRE**。本文是讓「Prometheus / Alertmanager 自己死掉也能被察覺」的設定與維運合約——你需要備妥一個平台**外部**的監測點、完成設定、並遵守靜音/抑制禁區。
->
-> 設計依據見 [ADR-106 告警平面自我存活性](../adr/106-alerting-plane-self-liveness.md)（決策 1 心跳／決策 2 斷網被動探測／決策 3 高可用邊界）。租戶告警的 receiver / Secret / 抑制規則設定見 [Prometheus Operator 整合](prometheus-operator-integration.md#4-設定告警路由)。
+監控平台自己也會壞。這頁讓你在它壞掉時收到通知，分成兩條線，**出貨時都要你自己接**：
 
-## 它解什麼
+| 要發現的事 | 靠什麼 | 做哪一步 |
+|---|---|---|
+| Prometheus 或 Alertmanager 整個掛掉 | 心跳停了，由**平台外部**的服務通知你 | [1](#1-設定外部心跳)、[2](#2-確認心跳停了會通知你) |
+| exporter、管理 API、聯邦等元件故障 | 平台監控告警，送到你指定的位置 | [3](#3-接收平台的其他告警) |
 
-平台出貨的 Prometheus 與 Alertmanager 都是單副本，而**所有平台告警都由這一個 Prometheus 評估**——它一旦掛掉，告警會**靜默停止**，沒有人會收到通知。
+先做心跳再接其他告警。順序反過來，接上後很快就會收到一則「webhook 送不出去」。
 
-解法：一條**永遠在 firing** 的 `Watchdog` 告警（`expr: vector(1)`），透過一條**置頂、零聚合、固定頻率**的 Alertmanager 路由，把心跳固定送到一個平台**外部**的 dead-man's-switch（DMS）。**關鍵是反過來想**：外部服務不是「收到才告警」，而是「**預期每幾分鐘收到一次；一旦沒收到，才呼叫人**」。如此一來，不論 Prometheus 死、Alertmanager 死、還是心跳送不出去（防火牆 / 憑證），心跳一停，平台外部就會察覺。
+為什麼這樣設計，見 [ADR-106](../adr/106-alerting-plane-self-liveness.md)。
 
-| 元件 | 位置 |
-|---|---|
-| `Watchdog` 規則 + `AlertmanagerWebhookNotificationsFailing` 內部互補告警 | `rule-packs/rule-pack-platform.yaml`（來源；`make rulepack-configmaps` 生成部署用的 `k8s/03-monitoring/configmap-rules-platform.yaml`） |
-| 置頂 route（`routes[0]`）+ `watchdog-heartbeat` receiver（`url_file`） | `k8s/03-monitoring/configmap-alertmanager.yaml`（路由由平台的 `generate_alertmanager_routes.py` 於每次重生時重新注入 index 0，撐過 route-REPLACE） |
-| 外部 DMS URL（內嵌 token，**機密**） | `k8s/03-monitoring/secret-watchdog-heartbeat.yaml` → 掛載到 `/etc/alertmanager/secrets/watchdog-heartbeat/watchdog-heartbeat-url` |
+## 1. 設定外部心跳
 
-> ⚠️ **本文只涵蓋 `Watchdog` 這一條心跳專線**。同一份 rule pack 裡還有**其餘的**平台自監控告警（exporter / tenant-api / 聯邦 / 投影管線的健康），它們**不走**這條專線、出貨預設落在無 notifier 的 `default` receiver。設好心跳**不等於**它們會通知你——怎麼接見 [BYO Alertmanager 整合指南 §11 平台自監控告警的投遞](byo-alertmanager-integration.md#11-平台自監控告警的投遞)（用 `_routing_enforced` + `match: ['alert_source="platform"']`）。
+平台有一條永遠在響的告警 `Watchdog`，Alertmanager 每 3 分鐘把它送出去一次。外部服務一段時間沒收到，就通知你。
 
-## ① 設定外部心跳（必做）
-
-1. 在平台**外部**（不會跟本叢集一起死的地方）準備一個 DMS / heartbeat 監測（如 Healthchecks.io、Better Stack、PagerDuty heartbeat、或自架在獨立 VM / 叢集的監測）。取得它的 ingest URL（通常內嵌一個 token / UUID）。
-2. **禁止把 URL 明文寫進 ConfigMap**（URL 內嵌的 token 會踩 secret-scan 並洩漏）。改覆寫掛載的 Secret：
+1. 在**不會跟這個叢集一起掛掉的地方**準備一個心跳監測，例如 Healthchecks.io、Better Stack、PagerDuty heartbeat，或另一座叢集上的服務。
+2. 把它的逾時設成 **5 分鐘**，並開啟首次心跳的寬限期。5 分鐘是送出間隔加上 2 分鐘緩衝，用來吸收網路抖動與 Prometheus 重啟。
+3. 把它給你的網址放進 Secret。網址裡有 token，不要寫進 ConfigMap 或 Git：
 
    ```bash
-   kubectl create secret generic watchdog-heartbeat \
-     --from-literal=watchdog-heartbeat-url="https://<dms-host>/api/heartbeat/<token>" \
-     -n monitoring --dry-run=client -o yaml | kubectl apply -f -
+   kubectl create secret generic watchdog-heartbeat -n monitoring \
+     --from-literal=watchdog-heartbeat-url="$HEARTBEAT_URL" \
+     --dry-run=client -o yaml | kubectl apply -f -
    ```
 
-   receiver 用 `webhook_configs[].url_file` 指向這個 Secret 檔；檔案**在送出時才讀**，故日後輪換 URL **不需 reload** Alertmanager。
-   > 註：`kubectl apply` 更新 Secret 後，Kubernetes 把新值同步進 Pod volume 檔案約有 **1～2 分鐘物理延遲**（kubelet sync period + kubelet cache）。這段期間心跳仍送往**舊** URL 屬正常，**請稍候生效，勿誤判**為設定失敗。
-3. **留空＝已知盲點**：若 Secret 維持 placeholder，心跳送不出去，`AlertmanagerWebhookNotificationsFailing` 會 firing 當作「請設定我」的提醒（demo / lab 預設即此狀態）。
+用平台附的 `k8s/03-monitoring/` 部署時，這樣就完成了。之後換網址只要重做第 3 步，不用重新載入 Alertmanager，但新值要 1 到 2 分鐘才會生效。
 
-## ② 外部 TTL 怎麼抓（容錯契約）
+⚠️ 重新套用整個 `k8s/03-monitoring/` 目錄時，裡面的 `secret-watchdog-heartbeat.yaml` 會把網址蓋回佔位值，之後要再做一次第 3 步。
 
-外部監測的逾時門檻（TTL）**必須比路由的 `repeat_interval`（3m）長**，且要同時吸收：
+**用你自己的 Alertmanager 時**，還要把 Secret 掛到 `/etc/alertmanager/secrets/watchdog-heartbeat/`，並在你的設定加上收件者，然後[重新產生設定](byo-alertmanager-integration.md#2-產生合併後的設定)：
 
-- **網路抖動**；
-- **極端負載下的規則評估滯後**（Prometheus pod 沒死，但評估迴圈嚴重落後 → 心跳錯後）；
-- **Prometheus 重啟冷啟動 ~60s 空窗**（重啟後第一拍心跳會延遲）。
+```yaml
+receivers:
+  - name: watchdog-heartbeat
+    webhook_configs:
+      - url_file: /etc/alertmanager/secrets/watchdog-heartbeat/watchdog-heartbeat-url
+        send_resolved: false
+```
 
-建議：**外部 TTL = 5m**（= `repeat_interval` 3m + 2m 緩衝），並在外部 DMS 開「**首發心跳寬限期**（grace period）」以免每次平台重啟誤報。若你調整了 `repeat_interval`，外部 TTL 要等比例放大。
+心跳的路由由產生器加上，而且永遠排在最前面，不用自己寫。
 
-## ③ 靜音 / 抑制禁區（⛔ 嚴格遵守）
+### 叢集不能連外
 
-Alertmanager **沒有「inhibition 免疫」原語**；`severity: none` 只是讓 Watchdog 不落入既有 severity-targeted 抑制，**不是萬用免疫**。真正的保證來自兩道把關：
+心跳送不出去時反過來做：讓叢集**外部**的監控系統定期查 Prometheus 與 Alertmanager 的 `/-/ready`。Kubernetes 自己的探測代替不了，它只會重啟 Pod 或停止轉送流量，不會通知人。
 
-- **抑制端（機械強制，平台已內建）**：任何 `inhibit_rules` 的 `target_matchers` **不得** match `alertname="Watchdog"`（含反向匹配，如 `severity!="critical"` 也會命中 `severity: none` 的 Watchdog）。此不變式由平台的 `generate_alertmanager_routes.py` 在兩條輸出路徑（GitOps 組裝 / `--apply` 合併）對 base + generated 的**完整合併集** **fail-closed 驗證**，違反即拒絕產出。
-  > ⚠️ **不要**新增「`source = Watchdog` → 抑制其他告警」這類規則：Watchdog 永遠 firing 且無 `equal:`，那會永久壓掉**所有**符合 target matchers 的非 Watchdog 告警。⚠️ 上面那道機械檢查只看 `target_matchers` 會不會命中 Watchdog，所以 target 寫成 `alertname!="Watchdog"` 或 `severity="critical"` 的這種規則**擋不到**，只能靠 review。
-- **靜音端（無法機械強制 → 靠紀律）**：
-  - ⛔ **嚴禁**對 `alertname="Watchdog"` 下 Silence。
-  - ⛔ 重大故障時若要下**全域萬用靜音**（`.*` / `alertname=~".*"` 壓告警海嘯），**必須顯式排除** Watchdog（多加一條 matcher `alertname!="Watchdog"`）。否則外部 DMS 會在你最需要它時誤報「平台死亡」，引發次生混亂。
+## 2. 確認心跳停了會通知你
 
-## ④ 斷網環境（被動健康檢查）
+在測試環境做一次：
 
-完全斷網的環境（金融內網 / 產線邊緣）送不出心跳。退路是**反向操作**：由**叢集外部**的上層網管系統**定期主動輪詢** Prometheus 與 Alertmanager 的健康端點（兩者都內建 `/-/ready`、`/-/healthy`）。
+1. 確認外部服務有收到心跳。
+2. 停掉 Prometheus：`kubectl scale deploy/prometheus --replicas=0 -n monitoring`
+3. 等超過 5 分鐘，外部服務應該通知你。
+4. 還原：`kubectl scale deploy/prometheus --replicas=1 -n monitoring`，確認心跳恢復。
 
-⚠️ 這**不是** Kubernetes 的 readiness / liveness probe——K8s 內建探測失敗只會重啟 Pod 或把它移出服務，那是**叢集內部**行為、**沒有對外告警能力**，斷網或整節點死亡時幫不上忙。這裡指的是**叢集外部**的監測系統主動 pull。
+⛔ **不要把心跳靜音**。對所有告警下靜音時，多加一個條件 `alertname!="Watchdog"`，否則外部服務會誤報平台掛了。
 
-## ⑤ 排障
+⛔ 不要寫以 `Watchdog` 為來源的抑制規則。它永遠在響，會把符合條件的告警永久壓掉，而且產生器不一定擋得到。
 
-| 症狀 | 可能原因 / 處置 |
+## 3. 接收平台的其他告警
+
+平台監控告警都帶 `alert_source="platform"`（`Watchdog` 除外）。在 `conf.d/` 根目錄的 `_defaults.yaml` 指定收件者：
+
+```yaml
+_routing_enforced:
+  enabled: true
+  receiver:
+    type: webhook
+    url: https://noc.example.com/platform-alerts
+  match:
+    - 'alert_source="platform"'
+  group_by: ["alertname"]
+```
+
+[重新產生並載入設定](byo-alertmanager-integration.md#2-產生合併後的設定)後，查一條平台告警會送到哪裡：
+
+```bash
+kubectl exec -n monitoring deploy/alertmanager -- \
+  amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml \
+  alertname=ThresholdExporterAbsent severity=critical alert_source=platform
+```
+
+結果裡有 `platform-enforced` 就是接上了；只有其他名稱（平台附的設定是 `default`）表示還沒。
+
+- 一份設定只有一條強制通知。已經用它收租戶的 critical 時，把平台告警的路由寫在你自己的 Alertmanager 設定裡，條件寫 `alert_source="platform"`。
+- 收件者不要寫 `{{tenant}}`。大部分平台告警沒有租戶，會送不出去。
+- 有四條平台告警帶租戶（`TenantMetricsOverLimit`、`CustomAlertReplicasDisagree`、`FederationRejectionRateAnomaly`、`FederationGatewayBackendErrors`），它們本來就會送到該租戶；接上後 NOC 也會收到一份。
+- 建議先接到不會叫醒人的頻道觀察一週。
+
+### 條件怎麼寫
+
+| 想收 | 寫 | 不要寫 |
+|---|---|---|
+| 平台告警 | `alert_source="platform"` | `tenant=""`：有幾條平台告警帶租戶，會漏掉 |
+| 平台附的租戶告警 | `alert_source="tenant"` | `tenant=~".*"`：沒有租戶的告警也算符合 |
+| 平台以外的全部，含你自己寫的規則 | `alert_source!="platform"` | `alert_source=""`：收不到平台附的租戶告警 |
+
+手動對租戶下靜音時也一樣，加上 `alert_source!="platform"`，才不會連平台告警一起蓋掉。
+
+### 剛接上時會響的告警
+
+- `ThresholdExporterAbsent`、`TenantExporterJobAbsent`：元件還沒部署就會一直響。
+- `ThresholdExporterDown` 與 `ThresholdExporterAbsent` 會在 exporter 全掛時各送一則。平台告警不套用「critical 壓掉 warning」。
+
+## 4. 用你的合成探測驗證通知管線
+
+已經有 blackbox_exporter 或自己的探測程式時，可以送一條測試告警走過 Alertmanager。帶 `component="synthetic-probe"` 的告警只會進 `synthetic-receiver`，不會通知任何人：
+
+```bash
+curl -sS -X POST http://localhost:9093/api/v2/alerts -H 'Content-Type: application/json' \
+  -d '[{"labels": {"alertname": "SyntheticProbe", "component": "synthetic-probe", "severity": "none"}}]'
+
+amtool alert query --alertmanager.url=http://localhost:9093 --receiver=synthetic-receiver
+```
+
+看得到 `SyntheticProbe`，表示 Alertmanager 收得到也分得對。`synthetic-receiver` 預設不送到任何地方；要驗證真的送得出去，在你的設定裡把它指向探測程式的接收端。平台自己不會送這種測試告警。
+
+## 出問題時
+
+下表前三列要 Prometheus 有抓 Alertmanager 的 `/metrics` 才判斷得準。沒有抓的話，`AlertmanagerWebhookNotificationsFailing` 永遠不會響。
+
+| 症狀 | 原因與處理 |
 |---|---|
-| `AlertmanagerWebhookNotificationsFailing` firing | webhook egress 壞：Secret 沒填（仍是 placeholder）/ URL 無效 / token 過期 / egress 防火牆擋。先查 Secret 內容與到 DMS 的網路。demo 環境屬預期（請設定 Secret）。 |
-| 外部 DMS 報「未收到心跳」但平台看似正常 | 先看 `AlertmanagerWebhookNotificationsFailing`：**有** firing ⇒ 是**心跳管路壞**（egress），不是平台死；**沒** firing ⇒ 可能 Prometheus / Alertmanager 真的死了（到叢集外 pull `/-/ready` 確認），或外部 TTL 設太短（見 ②）。 |
-| 重生 ConfigMap 後 Watchdog 不在 `routes[0]` | 不應發生——`generate_alertmanager_routes.py` 強制注入 index 0。若有人手改了 base ConfigMap 的 route 順序，重跑一次 generator 即校正。 |
-
-> **已知限制（Day-2 雷達）**：`AlertmanagerWebhookNotificationsFailing` 監聽 `integration="webhook"` 的**全域**失敗數，而 Alertmanager 此 metric 預設**無 `receiver` label**——故**任一**租戶自訂 webhook receiver 壞掉（URL / 憑證）也會觸發這條 platform 告警。MVP 階段刻意接受（fail-safe 勝過漏報），故設為 `warning`、`for: 15m` 以濾掉瞬斷。**觸發條件**：當租戶 webhook 數量成長到誤報變吵時，改用 Vector 解析 Alertmanager log 萃出 `receiver="watchdog-heartbeat"` 的精準失敗，取代這個全域 metric。
-
-## ⑥ 驗證（staging 手動）
-
-1. 確認 `Watchdog` 在 Prometheus `/alerts` 恆為 Firing；確認外部 DMS 正常收到心跳。
-2. 停掉 Prometheus：`kubectl scale deploy/prometheus --replicas=0 -n monitoring`。
-3. 等到超過外部 TTL（~5m）→ 外部 DMS 應發出「心跳停止」告警。
-4. 還原（`--replicas=1`），確認心跳恢復、DMS 告警 resolve。
-
-> 端到端合成探測（automated E2E：從外部送一條測試告警，驗證整條 Prometheus → Alertmanager → 外部）屬 ADR-106 **defer-with-trigger**；本文的手動驗證為 interim。
+| `AlertmanagerWebhookNotificationsFailing` 在響 | 有 webhook 送不出去。最常見是心跳的 Secret 還沒填；也可能是網址失效或防火牆擋住。平台附的 `k8s/03-monitoring/network-policies.yaml` 只放行 443 與 DNS，SMTP 或其他連接埠要自己加。這個告警分不出是哪個收件者，任何租戶的 webhook 壞掉也會響，要看 Alertmanager 的 log |
+| 外部服務說沒收到心跳，而上面那條**在響** | 心跳送不出去，平台還活著。查 Secret 與對外網路 |
+| 外部服務說沒收到心跳，而上面那條**沒響** | Prometheus 或 Alertmanager 可能真的掛了。從叢集外查 `/-/ready`；都正常的話，檢查外部逾時是不是短於 5 分鐘 |
+| 接上了還是收不到平台告警 | 見[疑難排解](../troubleshooting.md#平台告警沒有收到通知) |
 
 ## 相關
 
-- [ADR-106 告警平面自我存活性](../adr/106-alerting-plane-self-liveness.md)（設計決策）
-- [BYO Alertmanager 整合指南 §11](byo-alertmanager-integration.md#11-平台自監控告警的投遞)（**其餘**平台自監控告警怎麼接上通知）
-- [Prometheus Operator 整合](prometheus-operator-integration.md#4-設定告警路由)（租戶告警 receiver / Secret / 抑制規則）
-- [高可用性設計](../design/high-availability.md)（資料平面 HA，互補、不同平面）
+- [通知路由與收件者](notification-routing.md#平台強制通知)
+- [高可用性設計](../design/high-availability.md)

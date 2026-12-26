@@ -18,7 +18,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 
 | Your situation | Read |
 |---|---|
-| You run Prometheus and Alertmanager yourself | [BYO Prometheus](byo-prometheus-integration.en.md), then [BYO Alertmanager](byo-alertmanager-integration.en.md) |
+| You run Prometheus and Alertmanager yourself | [BYO Prometheus](byo-prometheus-integration.en.md), then [Connect your own Alertmanager](byo-alertmanager-integration.en.md) |
 | You use the Prometheus Operator (kube-prometheus-stack) | [Prometheus Operator integration](prometheus-operator-integration.en.md) |
 | You use VictoriaMetrics | [VictoriaMetrics integration](victoriametrics-integration.en.md) |
 | You have several clusters | [Federation](federation-integration.en.md) |
@@ -28,9 +28,10 @@ Connect the platform to the environment you already have. Pick the row that matc
 | What you want to do | Read |
 |---|---|
 | Keep config in Git and deploy with Argo CD or Flux | [GitOps deployment](gitops-deployment.en.md); with the Prometheus Operator, see [this section](prometheus-operator-integration.en.md#deploy-with-argo-cd-or-flux) for rules and routes |
+| Set who gets alerts and where credentials go | [Notification routing](notification-routing.en.md) |
 | Decide how much resource threshold-exporter needs | [Deployment sizing](deployment-sizing.en.md) |
-| Make sure someone knows when the alerting platform itself is down | [Alerting-plane self-liveness](alerting-plane-self-liveness.en.md) |
-| Connect synthetic probes you already have | [Synthetic probe interop](synthetic-probe-interop.en.md) |
+| Make sure someone knows when the alerting platform itself is down | [The platform's own alerts](alerting-plane-self-liveness.en.md) |
+| Use your synthetic probe to check that notifications go out | [The platform's own alerts § synthetic probe](alerting-plane-self-liveness.en.md#4-check-the-notification-path-with-your-own-synthetic-probe) |
 | An alert did not arrive, or a setting has no effect | [Troubleshooting](../troubleshooting.en.md) |
 
 ## Tenant access and platform sign-in

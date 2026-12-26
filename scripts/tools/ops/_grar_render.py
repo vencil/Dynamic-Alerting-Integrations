@@ -289,8 +289,7 @@ def receiver_integration_kinds(receiver: object) -> list[str]:
             and isinstance(v, list) and v]
 
 
-ROOT_RECEIVER_DOC = ("docs/integration/byo-alertmanager-integration.en.md "
-                     "§11 \"Delivering Platform Self-Monitoring Alerts\"")
+ROOT_RECEIVER_DOC = "docs/integration/alerting-plane-self-liveness.en.md step 3"
 
 
 def root_receiver_without_integration_warning(am: object) -> str | None:

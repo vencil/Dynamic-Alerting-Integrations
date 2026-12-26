@@ -143,15 +143,15 @@ kubectl exec -n monitoring deploy/alertmanager -- \
   alertname=ThresholdExporterAbsent severity=critical alert_source=platform
 ```
 
-- 回 `default`：還沒接。照 [BYO Alertmanager 整合指南 §11](integration/byo-alertmanager-integration.md#11-平台自監控告警的投遞) 設定收件者。
+- 回 `default`：還沒接。照 [平台自己的告警](integration/alerting-plane-self-liveness.md#3-接收平台的其他告警) 設定收件者。
 - 回 `platform-enforced`：已經接上，再查下面兩項。
 
 接上了還是收不到：
 
 1. **收件者被略過**。設定有錯或網域不在允許清單時，產生器會跳過它、只印警告。驗證時一定要帶 `--policy`，否則不會檢查網域：`da-tools validate-config --config-dir conf.d/ --policy <部署用的 policy 檔>`。
-2. **Alertmanager 沒有重新載入**，見[整合指南 Step 6](integration/byo-alertmanager-integration.md#step-6-reload-alertmanager)。
+2. **Alertmanager 沒有重新載入**，見[接上你自己的 Alertmanager](integration/byo-alertmanager-integration.md#3-部署並重新載入)。
 
-`Watchdog` 心跳是另一條線，見[告警平面自我存活性](integration/alerting-plane-self-liveness.md)。
+`Watchdog` 心跳是另一條線，見[平台自己的告警](integration/alerting-plane-self-liveness.md)。
 
 ## Prometheus Operator 沒載入規則
 

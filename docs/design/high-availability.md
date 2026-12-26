@@ -13,7 +13,7 @@ parent: architecture-and-design.md
 
 threshold-exporter 預設跑兩個副本。這頁說明它保證什麼、寫規則時要注意什麼，以及相關告警響了怎麼辦。
 
-從告警連過來的，直接看[告警處置](#告警處置)。Prometheus 與 Alertmanager 自己掛掉時怎麼知道，見[告警平面自我存活性](../integration/alerting-plane-self-liveness.md)。
+從告警連過來的，直接看[告警處置](#告警處置)。Prometheus 與 Alertmanager 自己掛掉時怎麼知道，見[平台自己的告警](../integration/alerting-plane-self-liveness.md)。
 
 ## 預設部署保證什麼
 

@@ -431,7 +431,7 @@ tenants:
         api_url: {secret: {key: slack-url}}
 ```
 
-租戶的 Secret 名稱固定是 `da-<租戶>`。Secret 怎麼掛進 Alertmanager、共用 Secret 與輪換，見 [BYO Alertmanager 整合指南](../integration/byo-alertmanager-integration.md#憑證放在-secretsecretref)。Secret 本身可以由 External Secrets Operator 之類的工具建立，平台只看名稱與鍵。
+租戶的 Secret 名稱固定是 `da-<租戶>`。Secret 怎麼掛進 Alertmanager、共用 Secret 與輪換，見 [通知路由與收件者](../integration/notification-routing.md#憑證放在-secret)。Secret 本身可以由 External Secrets Operator 之類的工具建立，平台只看名稱與鍵。
 
 ### Webhook Domain Allowlist
 

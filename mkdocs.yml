@@ -438,8 +438,8 @@ nav:
     - 整合指南導覽: integration/README.md
     - BYO Prometheus: integration/byo-prometheus-integration.md
     - BYO Alertmanager: integration/byo-alertmanager-integration.md
-    - 告警平面自我存活性 (Watchdog): integration/alerting-plane-self-liveness.md
-    - 合成探測對接 (Synthetic-Probe): integration/synthetic-probe-interop.md
+    - 通知路由與收件者: integration/notification-routing.md
+    - 平台自己的告警: integration/alerting-plane-self-liveness.md
     - VictoriaMetrics 整合: integration/victoriametrics-integration.md
     - Federation: integration/federation-integration.md
     - Tenant Federation: integration/tenant-federation.md

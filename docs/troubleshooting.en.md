@@ -143,15 +143,15 @@ kubectl exec -n monitoring deploy/alertmanager -- \
   alertname=ThresholdExporterAbsent severity=critical alert_source=platform
 ```
 
-- It returns `default`: not connected yet. Set a receiver as described in [BYO Alertmanager §11](integration/byo-alertmanager-integration.en.md#11-delivering-platform-self-monitoring-alerts).
+- It returns `default`: not connected yet. Set a receiver as described in [The platform's own alerts](integration/alerting-plane-self-liveness.en.md#3-receive-the-platforms-other-alerts).
 - It returns `platform-enforced`: connected. Check the two items below.
 
 Connected, but still nothing arrives:
 
 1. **The receiver was skipped.** When its settings are wrong or its domain is not on the allowlist, the generator skips it and only prints a warning. Always pass `--policy` when validating, otherwise domains are not checked: `da-tools validate-config --config-dir conf.d/ --policy <the policy file you deploy with>`.
-2. **Alertmanager was not reloaded**; see [Step 6 of the guide](integration/byo-alertmanager-integration.en.md#step-6-reload-alertmanager).
+2. **Alertmanager was not reloaded**; see [Connect your own Alertmanager](integration/byo-alertmanager-integration.en.md#3-deploy-and-reload).
 
-The `Watchdog` heartbeat is a separate path; see [Alerting plane self-liveness](integration/alerting-plane-self-liveness.en.md).
+The `Watchdog` heartbeat is a separate path; see [The platform's own alerts](integration/alerting-plane-self-liveness.en.md).
 
 ## The Prometheus Operator does not load the rules
 

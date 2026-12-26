@@ -18,7 +18,7 @@ lang: zh
 
 | 你的現況 | 看這一頁 |
 |---|---|
-| 自己管理 Prometheus 與 Alertmanager | [BYO Prometheus](byo-prometheus-integration.md)，再看 [BYO Alertmanager](byo-alertmanager-integration.md) |
+| 自己管理 Prometheus 與 Alertmanager | [BYO Prometheus](byo-prometheus-integration.md)，再看 [接上你自己的 Alertmanager](byo-alertmanager-integration.md) |
 | 用 Prometheus Operator（kube-prometheus-stack） | [Prometheus Operator 整合](prometheus-operator-integration.md) |
 | 用 VictoriaMetrics | [VictoriaMetrics 整合](victoriametrics-integration.md) |
 | 有多個叢集 | [Federation](federation-integration.md) |
@@ -28,9 +28,10 @@ lang: zh
 | 你想做的事 | 看這一頁 |
 |---|---|
 | 用 Git 管理設定，由 Argo CD 或 Flux 部署 | [GitOps 部署](gitops-deployment.md)；用 Prometheus Operator 的話，規則與路由看[這一節](prometheus-operator-integration.md#放進-argo-cd-或-flux) |
+| 設定告警送給誰、憑證放哪裡 | [通知路由與收件者](notification-routing.md) |
 | 決定 threshold-exporter 要多少資源 | [部署容量規劃](deployment-sizing.md) |
-| 確認告警平台自己掛掉時有人知道 | [告警平面自我存活性](alerting-plane-self-liveness.md) |
-| 接上既有的合成探測 | [合成探測對接](synthetic-probe-interop.md) |
+| 確認告警平台自己掛掉時有人知道 | [平台自己的告警](alerting-plane-self-liveness.md) |
+| 用既有的合成探測驗證通知送得出去 | [平台自己的告警 § 合成探測](alerting-plane-self-liveness.md#4-用你的合成探測驗證通知管線) |
 | 告警沒來、設定沒生效 | [故障排查](../troubleshooting.md) |
 
 ## 租戶存取與平台登入

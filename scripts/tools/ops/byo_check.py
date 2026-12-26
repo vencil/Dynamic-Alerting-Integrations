@@ -3,7 +3,7 @@
 
 Automates the manual curl + jq verification steps documented in:
   - byo-prometheus-integration.md: Steps 1-3 + End-to-End checklist
-  - byo-alertmanager-integration.md: Steps 1-6 verification
+  - byo-alertmanager-integration.md: step 4
 
 Usage:
   # Check BYO Prometheus integration (Steps 1-3)
