@@ -663,3 +663,26 @@ func TestKeyVerdict_BothSpellingsWrittenKeepTheirRows(t *testing.T) {
 		t.Errorf("the line past its expiry: %v, want not_served, from g/ta.yaml", r)
 	}
 }
+
+// A root `tenants:` entry writing both spellings keeps the finding of the line
+// it does not serve when the tenant's own line gives way to it, whichever
+// spelling that one is in: the tree is refused, as without the tenant's line.
+func TestKeyVerdict_BothSpellingsBelowAnExpiredLineAreStillRefused(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"mysql_cpu", "mysql_threads_running"} {
+		_, _, doc := keyVerdictAt(t, map[string]string{
+			"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n" +
+				"tenants:\n  ta:\n    mysql_threads_running: \"60\"\n    mysql_cpu" + ": \"65\"\n",
+			"g/ta.yaml": "tenants:\n  ta:\n    " + key + `: {default: "70", expires: "2026-01-01T00:00:00Z"}` + "\n",
+		}, kvOutWindow)
+		if doc["blocks"] != true {
+			t.Errorf("%s expired: not refused", key)
+		}
+		if r := kvRow(t, doc, "mysql_cpu"); r["reason"] != "shadowed" {
+			t.Errorf("%s expired: the line not served: %v, want shadowed", key, r)
+		}
+		if r := kvRow(t, doc, "mysql_threads_running"); r["verdict"] != "read" {
+			t.Errorf("%s expired: the line served: %v, want read", key, r)
+		}
+	}
+}
