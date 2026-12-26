@@ -17,11 +17,13 @@ updated_at: 2026-12-25
 
 <!-- Language switcher is provided by mkdocs-static-i18n header. -->
 
-**決策摘要**：多叢集部署採「中央 Exporter + 邊緣 Prometheus」：一個 threshold-exporter 放在中央叢集，管理所有租戶的閾值，告警規則在中央評估；Rule Pack 的正規化部分可以拆到邊緣評估。「每個邊緣叢集各放一個 exporter」的架構延後。同一個租戶跑在多個叢集時，每台 Prometheus 以 external label `da_cluster` 標出自己的叢集，規則與告警逐（租戶、叢集）計算。
-
 ## 狀態
 
 **Accepted**（2026-04-07）
+
+## 決策摘要
+
+多叢集部署採「中央 Exporter + 邊緣 Prometheus」：一個 threshold-exporter 放在中央叢集，管理所有租戶的閾值，告警規則在中央評估；Rule Pack 的正規化部分可以拆到邊緣評估。「每個邊緣叢集各放一個 exporter」的架構延後。同一個租戶跑在多個叢集時，每台 Prometheus 以 external label `da_cluster` 標出自己的叢集，規則與告警逐（租戶、叢集）計算。
 
 ## 名詞
 

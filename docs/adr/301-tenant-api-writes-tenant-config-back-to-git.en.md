@@ -9,11 +9,13 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./301-tenant-api-writes-tenant-config-back-to-git.md)
 
-**Decision in brief**: tenant-api (a standalone Go HTTP service, the management backend of da-portal) writes tenant configuration into Git on the operator's behalf. Git remains the single source of the configuration, and there is no separate database. There are two write-back modes, chosen at deployment: in **direct mode** each write is a commit in tenant-api's own working tree, never pushed; in **PR mode** each write cuts a branch from the latest base branch and opens a PR on GitHub or an MR on GitLab, and takes effect only after the merge. Production uses PR mode; direct mode only suits an environment where threshold-exporter and tenant-api read the same directory, such as a local trial.
-
 ## Status
 
 **Accepted** (2026-04-05)
+
+## Decision in brief
+
+tenant-api (a standalone Go HTTP service, the management backend of da-portal) writes tenant configuration into Git on the operator's behalf. Git remains the single source of the configuration, and there is no separate database. There are two write-back modes, chosen at deployment: in **direct mode** each write is a commit in tenant-api's own working tree, never pushed; in **PR mode** each write cuts a branch from the latest base branch and opens a PR on GitHub or an MR on GitLab, and takes effect only after the merge. Production uses PR mode; direct mode only suits an environment where threshold-exporter and tenant-api read the same directory, such as a local trial.
 
 ## Terms
 

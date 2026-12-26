@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-03-16
-updated_at: 2026-12-21
+updated_at: 2026-12-25
 ---
 # ADR-104: 跨域路由設定檔與域策略
 
@@ -19,9 +19,15 @@ updated_at: 2026-12-21
 
 **Accepted**（2026-03-16）
 
-## 決策
+## 決策摘要
 
 **路由設定分兩層：routing profile 負責重用，domain policy 負責約束。** 不採用三層的 contact profile 模型。
+
+## 背景
+
+租戶數量成長之後，路由設定大量重複：多個租戶共用同一個 on-call 團隊、通知頻道與分組策略，卻要在每個租戶的 `_routing` 各寫一份。團隊的 Slack 頻道改名，就得改 N 個檔。不同業務域對路由有不同的合規要求（例如金融域禁止 Slack、必須接 PagerDuty），但沒有機制能強制。
+
+## 決策
 
 1. **Routing profile**：`_routing_profiles.yaml` 定義具名的路由設定，租戶以 `_routing_profile: <名稱>` 引用。合併順序是 `_routing_defaults` → profile → 租戶自己的 `_routing`，每一步都是頂層逐鍵淺合併。
 2. **Domain policy**：`_domain_policy.yaml` 對一組租戶宣告合規約束（允許或禁止的 receiver type、`group_by`、`repeat_interval` 上限、`group_wait` 下限、critical 必須升級到 PagerDuty）。它不注入任何設定，只**驗證**合併後的結果。
@@ -73,10 +79,6 @@ FAIL: 2 error(s) found (listed above)
 ```
 
 租戶 `db-a` 沒寫自己的 `_routing`，它的路由完全來自 profile；policy 判的是合併之後的結果。
-
-## 背景
-
-租戶數量成長之後，路由設定大量重複：多個租戶共用同一個 on-call 團隊、通知頻道與分組策略，卻要在每個租戶的 `_routing` 各寫一份。團隊的 Slack 頻道改名，就得改 N 個檔。不同業務域對路由有不同的合規要求（例如金融域禁止 Slack、必須接 PagerDuty），但沒有機制能強制。
 
 ## 決定的細節
 

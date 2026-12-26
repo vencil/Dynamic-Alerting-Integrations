@@ -14,9 +14,26 @@ lang: en
 
 **Accepted** (2026-05-30)
 
-## Decision
+## Decision in brief
 
 **A tenant adds `{version="..."}` to a threshold key, and the alert compares each pod with the threshold for the version it actually runs; a version nobody declared keeps the threshold written without a version (called `default`).** The version comes from the pod's `app.kubernetes.io/version` label. Only `container_cpu` and `container_memory` of the kubernetes rule pack (a set of alerting rules the platform ships) support it today.
+
+## Background
+
+A rolling upgrade runs the old and the new version at the same time, and tenants often want a stricter threshold for the new one. With a single threshold, tightening it before the upgrade raises false alarms on the old version, and tightening it afterwards leaves the new version judged by the old standard for a while. Tenants need to commit a rule to config before it takes effect, have it take effect with the upgrade, and be able to answer "which version is running, and which threshold is it compared with" when investigating.
+
+Two existing constraints shape the design: tenants only write numbers in YAML, never PromQL (Prometheus' query language); and `user_threshold`, the Prometheus metric threshold-exporter serves thresholds as, could already carry extra dimension labels.
+
+The scheduled thresholds of [config-driven design](../design/config-driven.en.md) section 2.6 are a separate mechanism; one tenant can use both:
+
+| | Scheduled threshold | Version-aware threshold |
+|---|---|---|
+| Switches on | A UTC time window, repeated daily | The metric's `version` label, not time |
+| Typical use | Relaxed at night, 22:00–06:00 | A tighter CPU threshold once v2 is live |
+
+## Decision
+
+Versions are expressed as a `version` label on the threshold key; the rules compare per version, and an undeclared version falls back to default. An example first, then the details point by point.
 
 ### Example
 
@@ -119,19 +136,6 @@ Three safeguards:
 - **The deployment shipped in the repo already sets it** (`k8s/03-monitoring/deployment-kube-state-metrics.yaml`).
 
 A tenant can check for itself with tenant-api's `GET /api/v1/tenants/{id}/versions`: which version thresholds are really served, which versions its pods run, and whether version data exists.
-
-## Background
-
-A rolling upgrade runs the old and the new version at the same time, and tenants often want a stricter threshold for the new one. With a single threshold, tightening it before the upgrade raises false alarms on the old version, and tightening it afterwards leaves the new version judged by the old standard for a while. Tenants need to commit a rule to config before it takes effect, have it take effect with the upgrade, and be able to answer "which version is running, and which threshold is it compared with" when investigating.
-
-Two existing constraints shape the design: tenants only write numbers in YAML, never PromQL (Prometheus' query language); and `user_threshold` could already carry extra dimension labels.
-
-The scheduled thresholds of [config-driven design](../design/config-driven.en.md) section 2.6 are a separate mechanism; one tenant can use both:
-
-| | Scheduled threshold | Version-aware threshold |
-|---|---|---|
-| Switches on | A UTC time window, repeated daily | The metric's `version` label, not time |
-| Typical use | Relaxed at night, 22:00–06:00 | A tighter CPU threshold once v2 is live |
 
 ## Consequences and known limitations
 

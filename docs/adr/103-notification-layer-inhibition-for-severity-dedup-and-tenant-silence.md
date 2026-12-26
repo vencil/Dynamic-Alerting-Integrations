@@ -9,17 +9,19 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-03-13
-updated_at: 2026-12-21
+updated_at: 2026-12-25
 ---
 # ADR-103: 通知層抑制——嚴重度去重與租戶靜默
 
 > **Language / 語言：** **中文 (Current)** | [English](./103-notification-layer-inhibition-for-severity-dedup-and-tenant-silence.en.md)
 
-**決策摘要**：平台有兩件事要「少發通知」：同一件事同時觸發 warning 與 critical 時只通知 critical（嚴重度去重），以及租戶設成靜默時不通知（Silent）。兩件事都交給 Alertmanager 的抑制規則（`inhibit_rules`）在通知層處理：告警照常觸發、照常留在 TSDB，只是不送通知。嚴重度去重以 critical 告警為抑制來源；靜默以一則表示租戶狀態的 sentinel 告警為抑制來源。
-
 ## 狀態
 
 **Accepted**（2026-03-13）
+
+## 決策摘要
+
+平台有兩件事要「少發通知」：同一件事同時觸發 warning 與 critical 時只通知 critical（嚴重度去重），以及租戶設成靜默時不通知（Silent）。兩件事都交給 Alertmanager 的抑制規則（`inhibit_rules`）在通知層處理：告警照常觸發、照常留在 TSDB，只是不送通知。嚴重度去重以 critical 告警為抑制來源；靜默以一則表示租戶狀態的 sentinel 告警為抑制來源。
 
 ## 名詞
 

@@ -14,11 +14,21 @@ lang: en
 
 **Accepted** (2026-11-13)
 
-## Decision
+## Decision in brief
 
 **Caller identity is established only inside tenant-api's own pod.** Its only source is the headers that the oauth2-proxy in the same pod sends after login, over a pod-internal Unix domain socket (UDS: a socket between processes on the same host that never touches the network). tenant-api's TCP port carries no identity and serves only probes and metrics; no component relays human identity over the network.
 
-§1–§7 spell this decision out, §8 is the defense in depth that remains, §9 ties each clause to a test or lint, and §10 is oauth2-proxy's routing configuration.
+## Background
+
+tenant-api's RBAC, `/me`, federation token issuance and the author of git writes all depend on the caller's identity, which comes from `X-Forwarded-Email` / `X-Forwarded-Groups` and claim headers. These headers are unsigned and tenant-api cannot verify them itself; the only premise that makes them trustworthy is that whoever sends them is the oauth2-proxy that performed the login.
+
+If identity can come in from the network, that premise does not hold: reading identity headers on a TCP port, tenant-api cannot tell the same pod's oauth2-proxy from callers on the network; when a component such as da-portal relays them, whoever can reach that component can supply someone else's headers. So anyone who can reach these ports can assert any identity, including platform admin; the only defense is NetworkPolicy, and on a CNI that does not enforce it there is none. This is the root cause of [GHSA-3g2h-rf85-5rrv](https://github.com/vencil/Dynamic-Alerting-Integrations/security/advisories/GHSA-3g2h-rf85-5rrv).
+
+Giving each relaying component a token can only prove that the relaying component is genuine, not that the user it relays is. So this ADR does not harden relaying; it removes it.
+
+## Decision
+
+Caller identity is established only inside tenant-api's own pod. §1–§7 spell this decision out, §8 is the defense in depth that remains, §9 ties each clause to a test or lint, and §10 is oauth2-proxy's routing configuration.
 
 ### Example: the listener a request arrives on decides the result
 
@@ -216,14 +226,6 @@ Routing result:
 - **Command-line flags cannot do it**: the route path of `--upstream=unix://…` is fixed at `/`, which collides with the portal's `/`, and configuration validation fails (`multiple upstreams found with path "/"`).
 - With the structured configuration file, the provider, header injection and listener address live in the file, and the corresponding flags can no longer be used alongside it; other flags such as session, cookie and `--api-route` stay as they are.
 - oauth2-proxy marks the structure of this file as subject to change between minor versions. It parses the file strictly and refuses to start on a field it does not recognize, so a structural change fails immediately; §9 item 9 makes it fail in CI.
-
-## Context
-
-tenant-api's RBAC, `/me`, federation token issuance and the author of git writes all depend on the caller's identity, which comes from `X-Forwarded-Email` / `X-Forwarded-Groups` and claim headers. These headers are unsigned and tenant-api cannot verify them itself; the only premise that makes them trustworthy is that whoever sends them is the oauth2-proxy that performed the login.
-
-If identity can come in from the network, that premise does not hold: reading identity headers on a TCP port, tenant-api cannot tell the same pod's oauth2-proxy from callers on the network; when a component such as da-portal relays them, whoever can reach that component can supply someone else's headers. So anyone who can reach these ports can assert any identity, including platform admin; the only defense is NetworkPolicy, and on a CNI that does not enforce it there is none. This is the root cause of [GHSA-3g2h-rf85-5rrv](https://github.com/vencil/Dynamic-Alerting-Integrations/security/advisories/GHSA-3g2h-rf85-5rrv).
-
-Giving each relaying component a token can only prove that the relaying component is genuine, not that the user it relays is. So this ADR does not harden relaying; it removes it.
 
 ## Consequences and known limitations
 

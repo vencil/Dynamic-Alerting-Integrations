@@ -9,7 +9,11 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./201-conf-d-defaults-are-inherited-level-by-level.md)
 
-**Decision in brief**:
+## Status
+
+**Accepted** (2026-04-19)
+
+## Decision in brief
 
 1. **Level-by-level inheritance**: every directory level of conf.d/ may hold a `_defaults.yaml`. A tenant's config is the defaults stacked from the root downwards, with the tenant file on top.
 2. **Platform defaults are built into the programs**: the thresholds the platform ships armed are compiled into the programs that read conf.d and sit below the root; customer files hold only overrides and opt-outs.
@@ -17,10 +21,6 @@ lang: en
 4. **Two hashes**: each tenant gets a hash of its tenant file and a hash of the config after stacking; the second one tells whether a defaults change really affected this tenant.
 
 How the config files are split into directories is decided by [ADR-200](200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.en.md).
-
-## Status
-
-**Accepted** (2026-04-19)
 
 ## Terms
 
@@ -32,7 +32,7 @@ How the config files are split into directories is decided by [ADR-200](200-conf
 - **da-guard**: this repo's conf.d/ checking tool. `da-guard effective` prints the effective config, and `da-guard served-values` prints the values the exporter's `/metrics` would serve. The full conditions and fix of each finding are in the [CLI reference](../cli-reference.en.md#guard).
 - **Hot reload**: the exporter rescans the directory periodically and applies new config without a restart. Deployed with the chart, a config change is a rolling restart, not a hot reload ([ADR-207](207-configuration-split-into-immutable-configmaps.en.md)); the two hashes are still computed as each new pod loads.
 
-## Context
+## Background
 
 Once conf.d/ can be split into directories, four questions need answers:
 
@@ -236,7 +236,7 @@ For example, three tenants have thresholds 80, 95 and 80: the median, 80, goes i
 
 **da-guard warns about a redundant override in a tenant file with `redundant_override`, and by default does not block a merge** (`--warn-as-error` does; of the reserved keys only `_silent_mode` and `_state_*` are judged): a redundant override is harmless at run time and only blurs the intent. For a threshold key the question is "what if this line were deleted", not whether two values are equal. The full example and how it is judged are in [the inheritance and merge specification §12](../design/conf-d-inheritance.en.md#12-shared-values-go-in-_defaultsyaml-a-tenant-file-holds-only-differences).
 
-## Consequences and Known Limits
+## Consequences and known limitations
 
 - **Benefits**: a default is written once and the whole subtree inherits it; each defaults change is classified per tenant as applied, shadowed or cosmetic, so the metrics show whom a change really affected.
 - **Omitting a key means "use the platform's value"** (§11). A change to the built-in table changes alerts with no diff in the customer's repo; a customer who does not accept that writes the number into the root, which pins it. Such a line is deliberate and is not covered by §12's "same means not written": that rule is about tenant files only.
@@ -244,7 +244,7 @@ For example, three tenants have thresholds 80, 95 and 80: the median, 80, goes i
 - A subdirectory file without `defaults:` is merged whole, so changing one of its top-level keys (such as `state_filters`) moves the `merged_hash` of every tenant in that subtree.
 - The rows the built-in layer adds count toward `max_metrics_per_tenant`. Over the cap the exporter truncates, and the rows cut first can be the tenant's own; da-guard names those tenants with `cardinality_exceeded` and exits 1.
 
-## Alternatives Considered
+## Alternatives considered
 
 ### A: A single hash (tenant file only)
 

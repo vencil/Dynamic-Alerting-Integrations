@@ -9,17 +9,19 @@ tracking_kind: adr
 status: accepted
 domain: helm
 created_at: 2026-03-13
-updated_at: 2026-12-21
+updated_at: 2026-12-25
 ---
 # ADR-400: OCI Registry 替代 ChartMuseum
 
 > **Language / 語言：** **中文 (Current)** | [English](./400-oci-registry-over-chartmuseum.en.md)
 
-**決策摘要**：Helm chart 與容器映像放在同一個容器映像倉庫（ghcr.io），chart 以 OCI 製品的形式發佈，不另外架設 ChartMuseum。
-
 ## 狀態
 
 **Accepted**（2026-03-13）
+
+## 決策摘要
+
+Helm chart 與容器映像放在同一個容器映像倉庫（ghcr.io），chart 以 OCI 製品的形式發佈，不另外架設 ChartMuseum。
 
 ## 名詞
 

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: rule-packs
 created_at: 2026-12-23
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 
 # ADR-111: 端點探測——由 blackbox_exporter 探測租戶端點，出貨的規則包判定
@@ -20,9 +20,19 @@ updated_at: 2026-12-23
 
 **Accepted**（2026-12-23）
 
-## 決策
+## 決策摘要
 
 **平台出貨一個 blackbox 規則包，判定「租戶的端點從外面連不連得到」：blackbox_exporter（Prometheus 官方的探測程式，對指定的位址實際發一次請求並回報結果）負責探測，部署它、維護端點清單由管理 Prometheus 的人負責。** blackbox 因此是一種新的 exporter 種類，租戶可以寫進 `_expected_exporters`，探測整個停掉時由既有的 `TenantExporterAbsent` 告警。
+
+## 背景
+
+其他規則包看的都是服務自己回報的指標。DNS 指錯、負載平衡器沒有健康的後端、憑證過期時，服務自己的指標可能全部正常，使用者卻連不上。這些狀況只有從外面實際連一次才看得到。
+
+[ADR-106](./106-alerting-plane-self-liveness.md) 的 `component="synthetic-probe"` 路由是另一件事：它讓測試告警走一遍通知管線，驗證告警送得到人；本篇看的是租戶的端點。
+
+## 決策
+
+端點以固定的標籤交給規則包，規則包逐端點判定。先看範例。
 
 ### 範例
 
@@ -92,12 +102,6 @@ relabel_configs:
 - **14 天與 3 天**：自動更新的 90 天憑證通常在剩約 30 天時就換掉，45 天的約剩 15 天，剩 14 天還沒換代表更新壞了。3 天這一級不需要租戶設定，因為憑證一過期用戶端就會拒絕連線；把 `blackbox_cert_expiry_days` 設成 `disable` 也只關掉 warning。
 - **慢探測只平均成功的那幾次。** 失敗的探測耗時就是逾時設定，算進來會把「連不上」誤報成「慢」。
 - **慢探測沒有預設值**：正常的耗時取決於端點做什麼與網路距離，沒有一個值適用所有端點。
-
-## 背景
-
-其他規則包看的都是服務自己回報的指標。DNS 指錯、負載平衡器沒有健康的後端、憑證過期時，服務自己的指標可能全部正常，使用者卻連不上。這些狀況只有從外面實際連一次才看得到。
-
-[ADR-106](./106-alerting-plane-self-liveness.md) 的 `component="synthetic-probe"` 路由是另一件事：它讓測試告警走一遍通知管線，驗證告警送得到人；本篇看的是租戶的端點。
 
 ## 後果與已知限制
 

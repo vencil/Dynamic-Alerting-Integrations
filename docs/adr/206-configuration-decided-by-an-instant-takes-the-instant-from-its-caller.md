@@ -9,18 +9,20 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-05
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 
 # ADR-206: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘
 
 > **Language / 語言：** **中文 (Current)** | [English](./206-configuration-decided-by-an-instant-takes-the-instant-from-its-caller.en.md)
 
-**決策摘要**：threshold-exporter 的設定函式庫 `pkg/config` 不讀真實時鐘。載入設定時要由呼叫端給定時點，沒給（零值）就 panic；真實時鐘只在程式的入口讀。還在讀真實時鐘的測試，由每週一次的 CI 工作找出來：它把 Go 的 `time.Now()` 往未來推，跑全部 Go 測試。
-
 ## 狀態
 
 **Accepted**（2026-12-05）
+
+## 決策摘要
+
+threshold-exporter 的設定函式庫 `pkg/config` 不讀真實時鐘。載入設定時要由呼叫端給定時點，沒給（零值）就 panic；真實時鐘只在程式的入口讀。還在讀真實時鐘的測試，由每週一次的 CI 工作找出來：它把 Go 的 `time.Now()` 往未來推，跑全部 Go 測試。
 
 ## 背景
 

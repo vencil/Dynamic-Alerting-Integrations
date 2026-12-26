@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-04-06
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 # ADR-302: Multi-Tenant Grouping Architecture
 
@@ -19,6 +19,10 @@ updated_at: 2026-12-23
 
 **Accepted**（2026-04-06）
 
+## 決策摘要
+
+**租戶的分類寫在租戶設定的 `_metadata` 欄位；要一起操作的一批租戶做成有名字的自訂群組，成員是明列的租戶 ID 清單，不由 metadata 推導。** 群組與這裡新增的 metadata 欄位都不影響閾值與告警。
+
 ## 背景
 
 列出租戶的 API 回傳一份扁平清單。租戶一多，管理者就遇到兩個問題：
@@ -27,8 +31,6 @@ updated_at: 2026-12-23
 - 要對「我負責的這批租戶」一起改設定，每次都得重新列出所有租戶 ID；選好的範圍也沒有名字、存不下來。
 
 ## 決策
-
-**租戶的分類寫在租戶設定的 `_metadata` 欄位；要一起操作的一批租戶做成有名字的自訂群組，成員是明列的租戶 ID 清單，不由 metadata 推導。** 群組與這裡新增的 metadata 欄位都不影響閾值與告警。
 
 **`_metadata` 描述一個租戶。** 除了原有的 owner、tier、runbook_url，加上 environment、region、domain、tags、groups，全部選填。
 

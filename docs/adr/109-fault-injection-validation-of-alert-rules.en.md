@@ -9,11 +9,13 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./109-fault-injection-validation-of-alert-rules.md)
 
-**Decision in brief**: to know whether a set of alert rules fires when it should, inject metric waveforms of known faults and measure how many the rules catch (the catch-rate). The reference answer is **manufactured**: the waveforms are written from real fault behaviour by someone who has not seen the rules, never derived backwards from rule thresholds. The method has two uses: validating new rules when alerts are moved from another system, and measuring on every PR whether the shipped Oracle, DB2 and Kubernetes rule packs got worse. Even when everything is caught, the conclusion covers only the injected faults and cannot by itself justify "ready to cut over".
-
 ## Status
 
 **Accepted** (2026-07-19)
+
+## Decision in brief
+
+To know whether a set of alert rules fires when it should, inject metric waveforms of known faults and measure how many the rules catch (the catch-rate). The reference answer is **manufactured**: the waveforms are written from real fault behaviour by someone who has not seen the rules, never derived backwards from rule thresholds. The method has two uses: validating new rules when alerts are moved from another system, and measuring on every PR whether the shipped Oracle, DB2 and Kubernetes rule packs got worse. Even when everything is caught, the conclusion covers only the injected faults and cannot by itself justify "ready to cut over".
 
 ## Terms
 

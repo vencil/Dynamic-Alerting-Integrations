@@ -13,11 +13,20 @@ lang: en
 
 **Accepted** (2026-07-05)
 
-## Decision
+## Decision in brief
 
 **A tenant's custom alert must not read another tenant's data. This is enforced at compile time, not at evaluation time.**
 
 - **Compile time** is the step that turns the custom alerts a tenant declares (`_custom_alerts`) into Prometheus rules; **evaluation time** is the later step in which Prometheus queries data according to those rules.
+
+## Background
+
+The class of problem to prevent is this: when a tenant operator (ordinary write permission on their own tenant, no escalation needed) declares a custom alert, any unvalidated input that reaches the generated rules enters the trusted context in which Prometheus evaluates rules. That context can issue queries, so it can read **another tenant's** time series. Input that makes the rule file fail to load blocks rule updates while the old rules keep being evaluated (an availability risk).
+
+The root fix is isolation at evaluation time: when the ruler queries, it sees only that tenant's data. That needs a point in the ruler's query path where a tenant scope can be injected, and Prometheus's own ruler evaluates directly in process and has no such point. The platform's Prometheus is a single replica running the unmodified upstream image. That leaves two choices: stop the input at the compile boundary outside the ruler, or replace the ruler.
+
+## Decision
+
 - The platform keeps one shared Prometheus and **vectorized rules**: one alert shape (a recipe plus its parameter combination) produces one set of rules no matter how many tenants declare it. The rules evaluate across all tenants, then match each tenant's own threshold through the `tenant` label (see [ADR-105](105-custom-alert-engine.en.md)).
 - Every value a tenant fills in is validated **before** it is written into a rule. Only recipes the platform wrote can be chosen; name fields (metric, alert name, label names) are limited to a character set; enumerated fields to their enumeration; numbers to a format and a range. Selector values may not contain template characters, are escaped before being written, and cannot pin the labels the platform reserves. A value may not contain characters Prometheus refuses in a string literal (invalid UTF-8 and U+FFFD), and a `selectors_re` value must also compile as a regular expression in Prometheus. The labels and annotations produced may contain only template fragments the platform wrote itself.
 - Moving isolation to evaluation time (a ruler whose query scope is per tenant) is **not done now**. It is re-evaluated when any one of four conditions holds; see "Conditions for re-evaluation" below.
@@ -75,12 +84,6 @@ If the same tenant writes PromQL into the metric field (`app_queue_depth{tenant=
 ```
 
 Written through tenant-api (`PUT /api/v1/tenants/{id}/custom-alerts`), the same declarations are refused before the write: HTTP 400, error code `INVALID_BODY`, with `violations` listing each refused declaration, and nothing is written.
-
-## Context
-
-The class of problem to prevent is this: when a tenant operator (ordinary write permission on their own tenant, no escalation needed) declares a custom alert, any unvalidated input that reaches the generated rules enters the trusted context in which Prometheus evaluates rules. That context can issue queries, so it can read **another tenant's** time series. Input that makes the rule file fail to load blocks rule updates while the old rules keep being evaluated (an availability risk).
-
-The root fix is isolation at evaluation time: when the ruler queries, it sees only that tenant's data. That needs a point in the ruler's query path where a tenant scope can be injected, and Prometheus's own ruler evaluates directly in process and has no such point. The platform's Prometheus is a single replica running the unmodified upstream image. That leaves two choices: stop the input at the compile boundary outside the ruler, or replace the ruler.
 
 ## Decision details
 
