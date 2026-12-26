@@ -316,7 +316,6 @@ DX_SITES = [
     ("doc-coverage --repo-root", "dx/doc_coverage.py", ["--repo-root", "{D}"],
      "--repo-root {D}", 2),
     # The docs directory is derived from --repo-root: named without the flag.
-    ("generate-nav --repo-root", "dx/generate_nav.py", ["--repo-root", "{D}"], "{D}/docs", 2),
     ("verify-diff --rules", "dx/verify_diff.py", ["--rules", "{F}", "--check"], "--rules {F}", 2),
     ("compile-custom-alerts --config-dir", "dx/compile_custom_alerts.py",
      ["--config-dir", "{D}", "--check"], "--config-dir {D}", 2),

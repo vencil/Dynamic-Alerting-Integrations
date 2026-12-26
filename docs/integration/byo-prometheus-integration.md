@@ -313,7 +313,18 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{compone
 
 將規則包 ConfigMap 掛載到 Prometheus Pod，並在設定中宣告讀取路徑。
 
-**Step 3a — 修改 Prometheus Deployment/StatefulSet**
+**Step 3a — 建立規則 ConfigMap**
+
+```bash
+for f in k8s/03-monitoring/configmap-rules-*.yaml; do kubectl apply -f "$f"; done
+kubectl get configmap -n monitoring | grep prometheus-rules
+```
+
+沒做這一步，Prometheus 會正常啟動但一條規則都沒有。
+
+**Step 3b — 修改 Prometheus Deployment/StatefulSet**
+
+`platform`、`liveness`、`operational` 三個一定要掛，而且不要寫 `optional: true`；資料庫的規則包依需要掛。
 
 在你的 Prometheus 的 `volumes` 區段加入 Projected Volume（或個別 Volume）：
 
@@ -339,7 +350,7 @@ volumes:
                 path: redis-recording.yml
               - key: redis-alert.yml
                 path: redis-alert.yml
-        # ... 依需求加入其他規則包（kubernetes, mongodb, elasticsearch, platform）
+        # ... 依需求加入其他資料庫的規則包，以及必掛的三個
 ```
 
 在 Prometheus container 的 `volumeMounts` 加入：
@@ -351,7 +362,7 @@ volumeMounts:
     readOnly: true
 ```
 
-**Step 3b — 修改 prometheus.yml**
+**Step 3c — 修改 prometheus.yml**
 
 在 `rule_files` 中宣告新的規則目錄：
 
@@ -361,7 +372,7 @@ rule_files:
   - "/etc/prometheus/rules/dynamic-alerts/*.yml"     # ★ 新增：動態閾值規則包
 ```
 
-**Step 3c — 觸發 Prometheus 重新載入**
+**Step 3d — 觸發 Prometheus 重新載入**
 
 ```bash
 # 方法一：透過 lifecycle API（需啟用 --web.enable-lifecycle）
@@ -420,7 +431,7 @@ da-tools byo-check prometheus --prometheus http://<your-prometheus>:9090 --json
 除了上述 `byo-check` 自動化驗證外，`da-tools` 提供更多診斷工具：
 
 ```bash
-export PROM=http://prometheus.monitoring.svc.cluster.local:9090
+export PROMETHEUS_URL=http://prometheus.monitoring.svc.cluster.local:9090
 
 # 確認特定 alert 的狀態
 da-tools check-alert MariaDBHighConnections db-a
@@ -684,16 +695,3 @@ A: 是的。`threshold-exporter` 需要存取 tenant ConfigMap，因此必須部
 
 **Q: 如果我用的是 Thanos 多叢集架構怎麼辦？**
 A: `threshold-exporter` 部署在資料叢集內（靠近 tenant ConfigMap）。Thanos Sidecar 會自動將閾值指標上傳到 Object Store。規則包載入到 Thanos Ruler，它會透過 Thanos Querier 進行跨叢集的向量匹配。
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["Bring Your Own Prometheus (BYOP) — Existing Monitoring Infrastructure Integration Guide"] | ⭐⭐⭐ |
-| ["BYO Alertmanager 整合指南"](./byo-alertmanager-integration.md) | ⭐⭐⭐ |
-| ["Threshold Exporter API Reference"](../api/README.md) | ⭐⭐ |
-| ["性能基準 (Performance Benchmarks)"](../benchmarks.md) | ⭐⭐ |
-| ["da-tools CLI Reference"](../cli-reference.md) | ⭐⭐ |
-| ["Grafana Dashboard 導覽"](../grafana-dashboards.md) | ⭐⭐ |
-| ["驗證場景與平台行為"](../scenarios/verified-scenarios.md) | ⭐⭐ |
-| ["Shadow Monitoring SRE SOP"](../shadow-monitoring-sop.md) | ⭐⭐ |

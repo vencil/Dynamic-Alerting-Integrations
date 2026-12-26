@@ -3,14 +3,13 @@
 
 從 entrypoint.py 的 COMMANDS 表（單一真相源；COMMAND_MAP 與 help 都由它推導）
 雙向驗證——每處都要列出表裡的每個命令，也不得列出表裡沒有的命令：
-  1. cheat-sheet.md / cheat-sheet.en.md — 每個命令都出現在速查表中
-  2. cli-reference.md / cli-reference.en.md — 每個命令都有詳解章節
-  3. entrypoint.py help text（zh 與 en 各渲染一次）— 每列都是表裡的命令，
+  1. cli-reference.md / cli-reference.en.md — 每個命令都有詳解章節
+  2. entrypoint.py help text（zh 與 en 各渲染一次）— 每列都是表裡的命令，
      表裡每個命令都有一列；表的每一列 zh、en 說明皆非空，所屬 stage 皆有宣告，
      每個宣告的 stage 都至少有一個命令
-  4. components/da-tools/README.md — component README 覆蓋每個命令
+  3. components/da-tools/README.md — component README 覆蓋每個命令
      (v2.8.0 PR-1: 接住 v2.7.0 README 漏寫 22 條命令的 drift)
-  5. 雙語一致性 — zh/en 文件涵蓋相同的命令集
+  4. 雙語一致性 — zh/en 文件涵蓋相同的命令集
 
 Usage:
     python3 scripts/tools/lint/check_cli_coverage.py [--ci] [--json]
@@ -51,8 +50,6 @@ if hasattr(sys.stdout, "reconfigure"):  # pragma: no cover
     except (AttributeError, OSError):
         pass
 
-CHEAT_SHEET_ZH = REPO_ROOT / "docs" / "cheat-sheet.md"
-CHEAT_SHEET_EN = REPO_ROOT / "docs" / "cheat-sheet.en.md"
 CLI_REF_ZH = REPO_ROOT / "docs" / "cli-reference.md"
 CLI_REF_EN = REPO_ROOT / "docs" / "cli-reference.en.md"
 COMPONENT_README = REPO_ROOT / "components" / "da-tools" / "README.md"
@@ -153,22 +150,6 @@ def check_help_rows(command_map: set, help_texts: dict) -> list:
             errors.append(("error", f"entrypoint help text ({lang}): lists "
                                     f"`{cmd}`, which is not in COMMANDS"))
     return errors
-
-
-def parse_cheat_sheet_commands(path: Path) -> set:
-    """Parse commands from cheat-sheet markdown table.
-
-    Matches rows: | `command-name` | description | flags | example |
-    """
-    commands = set()
-    if not path.exists():
-        return commands
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            m = re.match(r"\|\s*`([a-z][a-z0-9-]+)`\s*\|", line.strip())
-            if m:
-                commands.add(m.group(1))
-    return commands
 
 
 def parse_cli_reference_commands(path: Path) -> set:
@@ -294,8 +275,6 @@ def run_all_checks() -> list:
         help_texts = {}
 
     # Parse docs
-    cs_zh = parse_cheat_sheet_commands(CHEAT_SHEET_ZH)
-    cs_en = parse_cheat_sheet_commands(CHEAT_SHEET_EN)
     cr_zh = parse_cli_reference_commands(CLI_REF_ZH)
     cr_en = parse_cli_reference_commands(CLI_REF_EN)
     component_readme = parse_component_readme_commands(COMPONENT_README)
@@ -303,16 +282,12 @@ def run_all_checks() -> list:
     # 1. Help text coverage, both directions, per language
     all_errors.extend(check_help_rows(command_map, help_texts))
 
-    # 2. Cheat sheet coverage
-    all_errors.extend(check_coverage(command_map, cs_zh, "cheat-sheet.md"))
-    all_errors.extend(check_coverage(command_map, cs_en, "cheat-sheet.en.md"))
-
-    # 3. CLI reference coverage
+    # 2. CLI reference coverage
     all_errors.extend(check_coverage(command_map, cr_zh, "cli-reference.md"))
     all_errors.extend(check_coverage(command_map, cr_en,
                                      "cli-reference.en.md"))
 
-    # 4. Component README coverage (da-tools/README.md is the customer-
+    # 3. Component README coverage (da-tools/README.md is the customer-
     #    facing landing page; v2.7.0 drifted 22 commands behind COMMAND_MAP
     #    + advertised 2 unregistered commands as public. v2.8.0 PR-1
     #    closes both gaps and wires this lint to keep them closed.)
@@ -320,9 +295,7 @@ def run_all_checks() -> list:
         command_map, component_readme,
         "components/da-tools/README.md"))
 
-    # 5. Bilingual consistency
-    all_errors.extend(check_bilingual_consistency(
-        cs_zh, cs_en, "cheat-sheet zh/en"))
+    # 4. Bilingual consistency
     all_errors.extend(check_bilingual_consistency(
         cr_zh, cr_en, "cli-reference zh/en"))
 

@@ -126,7 +126,7 @@ Full comparison with Alertmanager routing examples: [Config-Driven Design](docs/
 | [`helm/`](helm/) | Helm charts, one per subdirectory; `values-db-*.yaml` are demo values for `mariadb-instance` | Deployment / chart templates |
 | [`k8s/`](k8s/) | Raw K8s manifests: namespaces, monitoring (Prometheus/Alertmanager/Grafana), CRD (tenant-api is deployed only by [`helm/tenant-api`](helm/tenant-api/)) | Spin up the demo environment |
 | [`rule-packs/`](rule-packs/) | Rule-pack source YAMLs, one per pack (`rule-pack-<tech>.yaml`) + [ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.en.md) | Add / modify alerting rules |
-| [`scripts/`](scripts/) | Shell entrypoints + 238 Python tools under `scripts/tools/{ops,dx,lint}`; `bench/` holds the Go benchmark harness CI and local runs share | Run tools, linting, DX |
+| [`scripts/`](scripts/) | Shell entrypoints + 237 Python tools under `scripts/tools/{ops,dx,lint}`; `bench/` holds the Go benchmark harness CI and local runs share | Run tools, linting, DX |
 | [`tests/`](tests/) | Python pytest (`test_*.py`), `e2e/` Playwright, `manual/` hand-run scripts; each directory is described in [tests/README](tests/README.md) | Run / add tests |
 | [`tools/`](tools/) | `portal/`: da-portal's frontend sources and tests | Portal UI changes |
 | [`try-local/`](try-local/) | docker compose that runs the whole stack locally | See it running first |
@@ -232,7 +232,7 @@ Tri-state mode (Normal / Silent / Maintenance with `expires` auto-expiry) · Fou
 
 Covers tenant **lifecycle** (scaffold / onboard / migrate-rule / cutover / offboard), **day-to-day ops** (diagnose / patch-config / explain-route), **quality governance** (validate-config / alert-quality / Policy-as-Code), and the **customer onboarding pipeline** (da-parser triage → per-tenant [`migrate`](docs/cli-reference.en.md#migrate) → da-guard). All packaged in the `ghcr.io/vencil/da-tools` container.
 
-Full commands, flags & examples → [CLI Reference](docs/cli-reference.en.md) · [Cheat Sheet](docs/cheat-sheet.en.md) · [Interactive Tools Index](docs/interactive-tools.md)
+Full commands, flags & examples → [CLI Reference](docs/cli-reference.en.md) · [Interactive Tools Index](docs/interactive-tools.md)
 
 ### Customer Onboarding: Migration Toolkit
 
@@ -261,6 +261,6 @@ Full ADR index → [architecture-and-design.en.md §ADR Index](docs/architecture
 | [Custom Rule Governance](docs/custom-rule-governance.en.md) | Three-tier governance, CI linting |
 | [Benchmarks](docs/benchmarks.md) | Full benchmark data and methodology |
 | [Scenarios](docs/scenarios/) | Hands-on scenarios (includes migration paths above) |
-| Day-2 Operations | [CLI Reference](docs/cli-reference.en.md) · [Cheat Sheet](docs/cheat-sheet.en.md) · [Troubleshooting (runtime)](docs/troubleshooting.en.md) · [Migration Troubleshooting](docs/integration/troubleshooting-checklist.en.md) (migration-phase symptom-keyed runbook) |
+| Day-2 Operations | [CLI Reference](docs/cli-reference.en.md) · [Troubleshooting (runtime)](docs/troubleshooting.en.md) · [Migration Troubleshooting](docs/integration/troubleshooting-checklist.en.md) (migration-phase symptom-keyed runbook) |
 
 Full doc map: [doc-map.md](docs/internal/doc-map.md) · Tool map: [tool-map.md](docs/internal/tool-map.md)

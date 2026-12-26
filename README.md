@@ -118,8 +118,8 @@ Rule Pack 涵蓋 MySQL、PostgreSQL、Redis、Kafka 等技術棧，每種一包�
 | [`components/`](components/) | 各元件程式碼：`threshold-exporter`（Go）、`tenant-api`（Go）、`da-tools`（Python CLI）、`da-portal`（前端容器） | 改應用程式邏輯 |
 | [`helm/`](helm/) | Helm charts，每個子目錄一個；`values-db-*.yaml` 是 `mariadb-instance` 的示範 values | 調整部署與 chart 模板 |
 | [`k8s/`](k8s/) | 原生 K8s manifests：namespaces、monitoring（Prometheus/Alertmanager/Grafana）、CRD（tenant-api 只由 [`helm/tenant-api`](helm/tenant-api/) 部署） | 部署示範環境 |
-| [`rule-packs/`](rule-packs/) | 16 份 Rule Pack 來源 YAML（`rule-pack-<tech>.yaml`）+ [ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.md) | 新增/修改告警規則 |
-| [`scripts/`](scripts/) | Shell 進入點 + `scripts/tools/{ops,dx,lint}` 下 238 個 Python 工具；`bench/` 是 CI 與本機共用的 Go 效能量測 | 跑工具、lint、開發者體驗 |
+| [`rule-packs/`](rule-packs/) | Rule Pack 來源 YAML（`rule-pack-<tech>.yaml`）+ [ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.md) | 新增/修改告警規則 |
+| [`scripts/`](scripts/) | Shell 進入點 + `scripts/tools/{ops,dx,lint}` 下 237 個 Python 工具；`bench/` 是 CI 與本機共用的 Go 效能量測 | 跑工具、lint、開發者體驗 |
 | [`tests/`](tests/) | Python pytest（`test_*.py`）、`e2e/` Playwright、`manual/` 手動腳本；各目錄說明見 [tests/README](tests/README.md) | 跑測試、加測試 |
 | [`tools/`](tools/) | `portal/`：da-portal 的前端原始碼與測試 | 改 portal 介面 |
 | [`try-local/`](try-local/) | 在本機起整套 stack 的 docker compose | 想先跑起來看看 |
@@ -225,7 +225,7 @@ O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volu
 
 涵蓋租戶**生命週期**（scaffold / onboard / migrate-rule / cutover / offboard）、**日常運維**（diagnose / patch-config / explain-route）、**品質治理**（validate-config / alert-quality / Policy-as-Code）、與**客戶導入管線**（da-parser 分診 → [`migrate`](docs/cli-reference.md#migrate) 逐租戶遷移 → da-guard）。全部封裝在 `ghcr.io/vencil/da-tools` 容器。
 
-完整命令、旗標與範例 → [CLI 參考](docs/cli-reference.md) · [速查表](docs/cheat-sheet.md) · [互動工具索引](docs/interactive-tools.md)
+完整命令、旗標與範例 → [CLI 參考](docs/cli-reference.md) · [互動工具索引](docs/interactive-tools.md)
 
 ### 客戶導入：Migration Toolkit
 
@@ -254,6 +254,6 @@ O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volu
 | [客製化規則治理](docs/custom-rule-governance.md) | 三層治理模型、CI Linting |
 | [性能基準](docs/benchmarks.md) | Benchmark 數據與方法論 |
 | [場景指南](docs/scenarios/) | 實戰場景（含上方遷移類） |
-| Day-2 運維 | [CLI 參考](docs/cli-reference.md) · [速查表](docs/cheat-sheet.md) · [故障排查（運行期）](docs/troubleshooting.md) · [Migration Troubleshooting](docs/integration/troubleshooting-checklist.md)（遷移期 symptom-keyed runbook） |
+| Day-2 運維 | [CLI 參考](docs/cli-reference.md) · [故障排查（運行期）](docs/troubleshooting.md) · [Migration Troubleshooting](docs/integration/troubleshooting-checklist.md)（遷移期 symptom-keyed runbook） |
 
 完整文件對照表：[doc-map.md](docs/internal/doc-map.md) · 工具表：[tool-map.md](docs/internal/tool-map.md)

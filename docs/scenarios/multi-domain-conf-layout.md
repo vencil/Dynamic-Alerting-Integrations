@@ -354,7 +354,7 @@ python scripts/tools/dx/describe_tenant.py --all --format json --output audit.js
 
 1. **`_` 開頭的檔案是平台檔，不是 tenant 檔**：tenant 由檔案內 `tenants:` 的 key 決定，不看檔名。子目錄裡的 `_defaults.yaml` 若寫了 `tenants:`，那段不會載入，exporter 會印 `WARN: tenants: block in nested platform file ... ignored`
 2. **陣列只替代、不追加**：子層寫了 list 就整個取代父層的。要多加一個 receiver，得把父層的也一起列出
-3. **目錄 symlink 不會跟進**：例如 ConfigMap `items[].path` 帶 `/` 時 kubelet 建的 `team-a -> ..data/team-a`，底下的檔案不會載入，exporter 會 WARN。做法見[疑難排解](../troubleshooting.md#sha-256-熱重新加載延遲)
+3. **目錄 symlink 不會跟進**：例如 ConfigMap `items[].path` 帶 `/` 時 kubelet 建的 `team-a -> ..data/team-a`，底下的檔案不會載入，exporter 會 WARN。做法是用切片部署，見[設定切片](../design/conf-d-configmap-shards.md)
 
 ### 🛡️ 能接上的檢查（要自己接，不是預設就有）
 
@@ -362,13 +362,3 @@ python scripts/tools/dx/describe_tenant.py --all --format json --output audit.js
 
 - 它實際驗什麼、哪些只給 WARN 不擋：見 [GitOps CI 整合 §2.2](gitops-ci-integration.md#22-stage-1-validate)
 - 每次改 `conf.d/` 就在本機跑：見 [§4 Pre-commit Hooks](gitops-ci-integration.md#4-shift-leftpre-commit-hooks)
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| [ADR-200：階層式 conf.d 設計決策](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md) | ⭐⭐⭐ |
-| [ADR-201：繼承機制與雙重雜湊](../adr/201-conf-d-defaults-are-inherited-level-by-level.md) | ⭐⭐⭐ |
-| [`da-tools` CLI 參考](../cli-reference.md) | ⭐⭐ |
-| ["場景：租戶完整生命週期管理"](tenant-lifecycle.md) | ⭐⭐ |
-| ["場景：多叢集聯邦架構"](multi-cluster-federation.md) | ⭐ |

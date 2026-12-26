@@ -847,17 +847,3 @@ Until it exists, run the procedures in this section by hand; this section is als
 | Phase 1-3 (Custom) | 2.5 weeks |
 | Phase 4 (cleanup) | 2 days |
 | **Total** | **~11 weeks (2.5 months)** |
-
----
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| [Migration Guide (tool-level reference)](../migration-guide.md) | ⭐⭐⭐ |
-| [Scenario: Shadow Monitoring Full-Auto Cutover Workflow](shadow-monitoring-cutover.md) | ⭐⭐⭐ |
-| [Architecture & Design §2.13 Performance Architecture](../architecture-and-design.md) | ⭐⭐⭐ |
-| [da-tools CLI Reference](../cli-reference.md) | ⭐⭐ |
-| [Scenario: Tenant Complete Lifecycle Management](tenant-lifecycle.md) | ⭐⭐ |
-| [Scenario: GitOps CI/CD Integration Guide](gitops-ci-integration.md) | ⭐⭐ |
-| [Scenario: Hands-on Lab Tutorial](hands-on-lab.md) | ⭐⭐ |

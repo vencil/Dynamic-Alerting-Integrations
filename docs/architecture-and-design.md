@@ -43,7 +43,7 @@ lang: zh
 | [多叢集同租戶規格](design/multi-cluster-tenants.md) | 同一個租戶跑在多個叢集時，叢集身分、規則寫法、存在判定、各告警與 recipe 的逐叢集語意，以及已知的誤報與漏報（決定與理由在 ADR-401） | Platform / SRE |
 | [conf.d 繼承與合併規格](design/conf-d-inheritance.md) | `null` 與 `"disable"` 在各層的結果、主要頂層鍵由誰讀、雙雜湊怎麼算、路由設定的限制、內建層的寫法與版本落差（決定與理由在 ADR-201） | Platform / SRE |
 | [Rule Packs 與 Projected Volume](design/rule-packs.md) | 規則包、三部分結構、雙語 Annotation | Platform / Domain Expert |
-| [高可用性 (HA)](design/high-availability.md) | 2 副本策略、PDB、滾動更新、SLA 99.9%+ | Platform / SRE |
+| [高可用性 (HA)](design/high-availability.md) | 2 副本策略、PDB、滾動更新 | Platform / SRE |
 | [Runtime Canary 設計](design/runtime-canary.md) | 自訂告警編譯管線端到端活性、dead-man's-switch、壞租戶隔離兩層說明（ADR-106 設計就緒） | Platform / SRE |
 | [Recipe would-fire 預覽設計](design/recipe-would-fire-preview.md) | 在同一 modal 看 recipe 會不會 fire；compiler+promtool inverted-assert、facade host、合成輸入（#657 P1 設計就緒） | Platform / Domain Expert / SRE |
 | [未來擴展路線](design/roadmap-future.md) | v2.9.0 已交付 + v2.10.0+ 長期探索 | Platform / 決策者 |
@@ -52,7 +52,6 @@ lang: zh
 | [告警設計入門](alerting-design-fundamentals.md) · [SLO 與錯誤預算](alerting-slo-error-budget.md) · [告警動作與冪等](alerting-best-practices.md) | 告警最佳實務系列：症狀導向設計、SLO/burn-rate 門檻、冪等光譜、動作層護欄、「準則 × 平台 enforce」對照 | SRE / Domain Expert / 租戶 |
 | [治理與安全](governance-security.md) | 稽核、安全紀律 | Platform / Security |
 | [故障排查](troubleshooting.md) | 邊界案例、疑難排解 | Platform / SRE / 租戶 |
-| [驗證場景與平台行為](scenarios/verified-scenarios.md) | 場景矩陣 | Platform / SRE |
 | *導入與遷移* | | |
 | [遷移引擎](migration-engine.md) | 既有 PromRule corpus 的 AST 遷移 | Platform / DevOps |
 | [Migration Toolkit 安裝](migration-toolkit-installation.md) | 三條交付路徑、supply-chain 驗證 | Platform / DevOps |
@@ -216,7 +215,7 @@ graph LR
 | **Rule Packs** | 跨團隊並行開發零 PR 衝突 | 每個規則包各自掛載（Projected Volume）+ 三部分結構 + 雙語 Annotation | [rule-packs.md](design/rule-packs.md) |
 | **客戶導入管線** | 既有 PromRule corpus → `conf.d/`；anti-vendor-lock-in；零 orphan tenant 風險 | 遷移鏈（解析 → `migrate` 逐租戶轉換 → conf.d PR → Dangling Defaults Guard）。圖示見 [§1.3](#13-客戶導入與-gitops-治理管線-day-0--day-1--day-2) | [migration-toolkit-installation.md](migration-toolkit-installation.md) |
 | **效能架構** | 規則數不隨租戶數增長，評估成本低於逐租戶複製規則 | Pre-computed Recording Rule、O(M) 複雜度、Cardinality Guard | [benchmarks.md](benchmarks.md) |
-| **高可用性 (HA)** | SLA 99.9%+ 警報可靠度，滾動更新零中斷 | 2 副本、PDB、`max by(tenant)` 防雙倍計算 | [high-availability.md](design/high-availability.md) |
+| **高可用性 (HA)** | 更新與單節點故障時仍有副本在服務 | 2 副本、PDB、`max by(tenant)` 防雙倍計算 | [high-availability.md](design/high-availability.md) |
 | **未來路線** | 權限 × 可觀測性閉環 × 智慧化 | Field-level RBAC、Auto-Discovery、DaC、Anomaly-Aware Threshold | [roadmap-future.md](design/roadmap-future.md) |
 
 ---
@@ -327,7 +326,7 @@ spec:
 
 **保證**：即使在主動維護期間，始終有 1 個副本服務 Prometheus 抓取
 
-**完整部署 YAML 與 SLA 分析見** [high-availability.md](design/high-availability.md)
+**保證範圍與告警處置見** [高可用性設計](design/high-availability.md)
 
 ---
 

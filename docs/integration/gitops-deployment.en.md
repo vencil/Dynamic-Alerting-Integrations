@@ -48,20 +48,15 @@ components/threshold-exporter/config/conf.d/db-b.yaml       @<org>/team-db-b
 
 ## 2. CI Auto-Validation
 
-Each PR triggers `.github/workflows/validate.yaml`, which runs the following checks:
+The repo that holds conf.d needs its own CI; the platform does not check it for you. Generate the workflow with `da-tools init`:
 
-| Check | Tool | On Failure |
-|-------|------|-----------|
-| Python tests | `pytest tests/` | Toolchain regression |
-| Go tests | `go test ./...` | Exporter regression |
-| Tenant key validity | `generate_alertmanager_routes.py --validate` | Unknown key / typo warnings |
-| Webhook URL compliance | `--policy .github/deployment-policy.yaml` | URL not in allowed_domains |
-| Custom rule deny-list | `lint_custom_rules.py --ci` | Forbidden functions / tenant isolation violations |
-| Version consistency | `bump_docs.py --check` | Cross-file version mismatch |
-| **Configuration change blast radius** | `config-diff --old-dir <base> --new-dir <pr>` | PR comment shows affected tenants/metrics  |
-| **Threshold history backtest** | `backtest --config-dir <the PR's conf.d> --baseline <the base's conf.d> --prometheus <url>` | Risk-level report posted to PR comment  |
+```bash
+da-tools init --ci github    # or gitlab
+```
 
-All checks pass + CODEOWNERS-specified reviewer approves → merge allowed.
+The generated workflow checks the config on each PR and posts the blast radius. See the [GitOps CI/CD integration guide](../scenarios/gitops-ci-integration.en.md) for the stages and their parameters.
+
+To block a merge, also make these checks required on your Git platform, along with approval from the people named in CODEOWNERS.
 
 ### PR Review Change Impact Analysis
 
@@ -521,12 +516,3 @@ Platform Team-controlled settings (in `_defaults.yaml`) include global defaults,
 2. Place output in `conf.d/<tenant>.yaml`
 3. Update `.github/CODEOWNERS` with that tenant's owner (`@<org>/team-<tenant>` in an org; ⛔ **never a bare `@team-<tenant>`** — it resolves as a user handle, and owners without write access are never assigned)
 4. Open PR → CI validates (`validate-config` one-shot check) → merge → auto-deploy
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["GitOps 部署指南"](./gitops-deployment.md) | ⭐⭐⭐ |
-| ["da-tools CLI Reference"] | ⭐⭐ |
-| ["Grafana Dashboard Guide"] | ⭐⭐ |
-| ["AST Migration Engine Architecture"] | ⭐⭐ |

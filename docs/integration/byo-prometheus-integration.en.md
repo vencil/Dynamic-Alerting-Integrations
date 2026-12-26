@@ -315,7 +315,18 @@ Load pre-written Recording Rules + Alert Rules into your Prometheus to enable dy
 
 Mount rule pack ConfigMaps to your Prometheus Pod and declare the read paths in the configuration.
 
-**Step 3a — Modify Prometheus Deployment/StatefulSet**
+**Step 3a — Create the rule ConfigMaps**
+
+```bash
+for f in k8s/03-monitoring/configmap-rules-*.yaml; do kubectl apply -f "$f"; done
+kubectl get configmap -n monitoring | grep prometheus-rules
+```
+
+Without this step Prometheus starts normally but has no rules at all.
+
+**Step 3b — Modify Prometheus Deployment/StatefulSet**
+
+`platform`, `liveness` and `operational` are required, and must not be `optional: true`; mount the database rule packs you need.
 
 Add a Projected Volume (or individual Volumes) to your Prometheus's `volumes` section:
 
@@ -341,7 +352,7 @@ volumes:
                 path: redis-recording.yml
               - key: redis-alert.yml
                 path: redis-alert.yml
-        # ... Add other rule packs as needed (kubernetes, mongodb, elasticsearch, platform)
+        # ... Add the other database packs you need, and the three required ones
 ```
 
 Add to the Prometheus container's `volumeMounts`:
@@ -353,7 +364,7 @@ volumeMounts:
     readOnly: true
 ```
 
-**Step 3b — Modify prometheus.yml**
+**Step 3c — Modify prometheus.yml**
 
 Declare the new rules directory in `rule_files`:
 
@@ -363,7 +374,7 @@ rule_files:
   - "/etc/prometheus/rules/dynamic-alerts/*.yml"     # ⭐ Added: Dynamic threshold rule packs
 ```
 
-**Step 3c — Trigger Prometheus Reload**
+**Step 3d — Trigger Prometheus Reload**
 
 ```bash
 # Method 1: Via lifecycle API (requires --web.enable-lifecycle)
@@ -422,7 +433,7 @@ The last item runs only when `mysql_global_status_threads_connected` exists (oth
 Beyond the `byo-check` automated verification above, `da-tools` provides additional diagnostic tools:
 
 ```bash
-export PROM=http://prometheus.monitoring.svc.cluster.local:9090
+export PROMETHEUS_URL=http://prometheus.monitoring.svc.cluster.local:9090
 
 # Check specific alert status
 da-tools check-alert MariaDBHighConnections db-a
@@ -686,16 +697,3 @@ A: Yes. `threshold-exporter` must access tenant ConfigMaps, so it must be deploy
 
 **Q: What if I use a multi-cluster Thanos architecture?**
 A: `threshold-exporter` is deployed in the data cluster (near tenant ConfigMaps). Thanos Sidecar automatically uploads threshold metrics to the Object Store. Rule packs are loaded into Thanos Ruler, which performs cross-cluster vector matching via Thanos Querier.
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["Bring Your Own Prometheus (BYOP) — 現有監控架構整合指南"](./byo-prometheus-integration.md) | ⭐⭐⭐ |
-| ["BYO Alertmanager Integration Guide"] | ⭐⭐⭐ |
-| ["Threshold Exporter API Reference"](../api/README.en.md) | ⭐⭐ |
-| ["Performance Analysis & Benchmarks"] | ⭐⭐ |
-| ["da-tools CLI Reference"] | ⭐⭐ |
-| ["Grafana Dashboard Guide"] | ⭐⭐ |
-| ["Verified Scenarios"](../scenarios/verified-scenarios.en.md) | ⭐⭐ |
-| ["Shadow Monitoring SRE SOP"] | ⭐⭐ |

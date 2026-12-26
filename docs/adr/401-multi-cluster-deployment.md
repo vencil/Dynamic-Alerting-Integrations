@@ -219,4 +219,3 @@ max by(tenant, da_cluster, instance) (db_up == 1)
 - [ADR-302](./302-multi-tenant-grouping-architecture.md) — `_expected_exporters`
 - [Federation 整合指南](../integration/federation-integration.md) — 詳細的整合步驟
 - [BYO Alertmanager 整合指南](../integration/byo-alertmanager-integration.md)
-- [場景：多叢集聯邦架構](../scenarios/multi-cluster-federation.md) — 多叢集的部署案例

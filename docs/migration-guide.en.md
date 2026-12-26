@@ -226,7 +226,7 @@ da-tools check-alert MariaDBHighConnections db-a           # Alert status
 da-tools diagnose db-a                                     # Tenant health overview
 ```
 
-Full verification checklist (YAML validation, alert state, three-state testing, routing, operational_mode, blind-spot scan): [Tenant Lifecycle §Onboarding Stage](scenarios/tenant-lifecycle.en.md#phase-12-onboarding-day-0).
+Full verification steps: [A Tenant from Onboarding to Removal](scenarios/tenant-lifecycle.en.md#onboarding).
 
 **Post-migration tenant self-service scope**: three-state thresholds, `_critical` suffix, `_routing` (+ overrides), `_silent_mode`, `_state_maintenance`, `_severity_dedup`. Platform Team controls `_routing_defaults` and `_routing_enforced` in `_defaults.yaml`. Details: [GitOps Deployment Guide §7](integration/gitops-deployment.en.md#7-tenant-self-service-configuration-scope).
 
@@ -440,21 +440,21 @@ Offboarding effects: threshold-exporter clears thresholds on next reload (30s) �
 
 ## Related Resources
 
-| Resource | Relevance |
-|----------|-----------|
-| **Advanced migration scenarios (not covered in this guide)** | |
-| [Multi-System Migration Playbook](scenarios/multi-system-migration-playbook.en.md) (3-system: Prom→VM + rules + AM simultaneous swap) | ⭐⭐⭐ |
-| [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md) (four-phase zero-downtime runbook) | ⭐⭐⭐ |
-| [Staged Adoption Lifecycle](scenarios/staged-adoption-guide.en.md) (post-cutover `custom_*` → golden progression) | ⭐⭐⭐ |
-| [Migration Troubleshooting Checklist](integration/troubleshooting-checklist.en.md) (symptom-keyed runbook for the migration process) | ⭐⭐⭐ |
-| [Shadow Monitoring SRE SOP](./shadow-monitoring-sop.en.md) | ⭐⭐⭐ |
-| **Tool & Engine Reference** | |
-| [`migration-toolkit-installation.md`](migration-toolkit-installation.en.md) (three delivery paths + cosign keyless verification) | ⭐⭐⭐ |
-| [`cli-reference.md`](./cli-reference.md) (all `da-tools` commands + flag matrix) | ⭐⭐⭐ |
-| [AST Migration Engine Architecture](./migration-engine.en.md) (Prometheus' parse tree + tenant-isolation injection + load point) | ⭐⭐ |
-| [VictoriaMetrics Integration](integration/victoriametrics-integration.en.md) (VM stack integration walkthrough) | ⭐⭐ |
-| **Role Quick Starts** | |
-| [Tenant Quick Start](getting-started/for-tenants.en.md) | ⭐⭐ |
-| [Domain Expert (DBA) Quick Start](getting-started/for-domain-experts.en.md) | ⭐⭐ |
-| [Platform Engineer Quick Start](getting-started/for-platform-engineers.en.md) | ⭐⭐ |
-| [Deployment Decision Matrix](getting-started/decision-matrix.en.md) (ConfigMap vs Operator CRD) | ⭐⭐ |
+| Resource |
+|---|
+| **Advanced migration scenarios (not covered in this guide)** |
+| [Multi-System Migration Playbook](scenarios/multi-system-migration-playbook.en.md) (3-system: Prom→VM + rules + AM simultaneous swap) |
+| [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md) (four-phase zero-downtime runbook) |
+| [Staged Adoption Lifecycle](scenarios/staged-adoption-guide.en.md) (post-cutover `custom_*` → golden progression) |
+| [Migration Troubleshooting Checklist](integration/troubleshooting-checklist.en.md) (symptom-keyed runbook for the migration process) |
+| [Shadow Monitoring SRE SOP](./shadow-monitoring-sop.en.md) |
+| **Tool & Engine Reference** |
+| [`migration-toolkit-installation.md`](migration-toolkit-installation.en.md) (three delivery paths + cosign keyless verification) |
+| [`cli-reference.md`](./cli-reference.md) (all `da-tools` commands + flag matrix) |
+| [AST Migration Engine Architecture](./migration-engine.en.md) (Prometheus' parse tree + tenant-isolation injection + load point) |
+| [VictoriaMetrics Integration](integration/victoriametrics-integration.en.md) (VM stack integration walkthrough) |
+| **Role Quick Starts** |
+| [Tenant Quick Start](getting-started/for-tenants.en.md) |
+| [Domain Expert (DBA) Quick Start](getting-started/for-domain-experts.en.md) |
+| [Platform Engineer Quick Start](getting-started/for-platform-engineers.en.md) |
+| [Deployment Decision Matrix](getting-started/decision-matrix.en.md) (ConfigMap vs Operator CRD) |

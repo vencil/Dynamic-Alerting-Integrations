@@ -48,20 +48,15 @@ components/threshold-exporter/config/conf.d/db-b.yaml       @<org>/team-db-b
 
 ## 2. CI 自動驗證
 
-每次 PR 觸發 `.github/workflows/validate.yaml`，執行以下檢查：
+conf.d 所在的 repo 要自己接上 CI，平台不會自動幫你檢查。用 `da-tools init` 產生檢查用的 workflow：
 
-| 檢查 | 工具 | 失敗時 |
-|------|------|--------|
-| Python 測試 | `pytest tests/` | 工具鏈回歸 |
-| Go 測試 | `go test ./...` | Exporter 回歸 |
-| Tenant key 合法性 | `generate_alertmanager_routes.py --validate` | 未知 key / typo 警告 |
-| Webhook URL 合規 | `--policy .github/deployment-policy.yaml` | URL 不在 allowed_domains |
-| Custom rule deny-list | `lint_custom_rules.py --ci` | 禁用函式 / 破壞 tenant 隔離 |
-| 版號一致性 | `bump_docs.py --check` | 跨文件版號不一致 |
-| **配置變更 blast radius** | `config-diff --old-dir <base> --new-dir <pr>` | PR comment 顯示受影響 tenant/metric |
-| **閾值歷史回測** | `backtest --config-dir <PR 的 conf.d> --baseline <base 的 conf.d> --prometheus <url>` | 風險等級報告貼 PR comment |
+```bash
+da-tools init --ci github    # 或 gitlab
+```
 
-所有檢查通過 + CODEOWNERS 指定的 reviewer approve → 允許 merge。
+產生的 workflow 在 PR 上跑設定檢查，並貼出影響範圍。各階段的內容與參數見 [GitOps CI/CD 整合指南](../scenarios/gitops-ci-integration.md)。
+
+要擋住合併，還要在 Git 平台把這些檢查設成必過，並要求 CODEOWNERS 指定的人核准。
 
 ### PR Review 變更影響分析
 
@@ -369,12 +364,3 @@ Platform Team 控制的設定（`_defaults.yaml`）包括全域預設、`_routin
 2. 將產出放入 `conf.d/<tenant>.yaml`
 3. 更新 `.github/CODEOWNERS` 加入該租戶的 owner（org 環境寫 `@<org>/team-<tenant>`；⛔ **不要裸寫 `@team-<tenant>`**——那會被當成使用者帳號，且無 write 權者不會被指派）
 4. 發 PR → CI 驗證（`validate-config` 一站式檢查） → merge → 自動部署
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["GitOps Deployment Guide"] | ⭐⭐⭐ |
-| ["da-tools CLI Reference"](../cli-reference.md) | ⭐⭐ |
-| ["Grafana Dashboard 導覽"](../grafana-dashboards.md) | ⭐⭐ |
-| ["AST 遷移引擎架構"](../migration-engine.md) | ⭐⭐ |

@@ -105,7 +105,6 @@ lang: zh
 | `generate_datools_command_docs.py` | da-tools 命令依旅程階段分組的文件產生器（#4777） |
 | `generate_doc_map.py` | 文件導覽自動生成 |
 | `generate_metric_labels.py` | the label names each chart's Go source declares |
-| `generate_nav.py` | 從 docs/ 的 front matter 產生一份 MkDocs nav 草稿 |
 | `generate_planning_index.py` | Auto-render the unified planning index. |
 | `generate_platform_data.py` | 共用平台資料產生器 |
 | `generate_rule_pack_readme.py` | Generate rule-packs/README.md from actual YAML rule pack files. |

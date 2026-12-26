@@ -1,279 +1,182 @@
 ---
-title: "Troubleshooting and Edge Cases"
+title: "Troubleshooting"
 tags: [troubleshooting, operations]
 audience: [platform-engineer, sre, tenant]
 version: v2.9.0
 lang: en
 ---
-# Troubleshooting and Edge Cases
 
-> **Language / 語言：** **English (Current)** | [中文](troubleshooting.md)
+# Troubleshooting
 
-> Related docs: [Architecture](architecture-and-design.en.md) · [HA Design](architecture-and-design.en.md#4-high-availability-design)
+> **Language / 語言：** [中文](./troubleshooting.md) | **English (Current)**
 
-**Find your issue by symptom / role:**
+Common situations after the platform is live. For problems during a migration (shadow monitoring, cutover), see [Migration troubleshooting](integration/troubleshooting-checklist.en.md).
 
-| Symptom | Who it's for | Jump to |
-|---------|--------------|---------|
-| ConfigMap changed but exporter still shows old value | Platform / SRE | [SHA-256 Hot-Reload Delay](#sha-256-hot-reload-delay) |
-| My alert should fire but doesn't | Tenant (diagnosis needs Platform / SRE help) | [Empty Vector Alerts Don't Fire](#empty-vector-alerts-dont-fire) |
-| Multi-replica / multi-tenant values double-counted | Platform / SRE | [Dual-Replica Scrape Double-Counting](#dual-replica-scrape-double-counting) |
-| Platform self-monitoring alerts are Firing in Prometheus but nobody is notified | Platform / SRE | [Platform Alerts Never Reach Anyone](#platform-alerts-never-reach-anyone) |
-| Rules not loaded in an Operator environment | Platform Engineer | [Prometheus Operator Common Issues](#prometheus-operator-common-issues) |
-| Every write through tenant-api answers 409 `TENANT_TREE_UNREADABLE` or 500 `TENANT_STORE_FAULT` | Platform Engineer | [Every tenant-api Write Is Refused](#every-tenant-api-write-is-refused-tenant_tree_unreadable--tenant_store_fault) |
-| A PR is merged but tenant-api or the pages still show the old value | Platform Engineer | [tenant-api Still Reads Old Values After a Merge](#tenant-api-still-reads-old-values-after-a-merge-tenantapibasesyncstale) |
-| A write of one tenant through tenant-api answers 409 `TENANT_FILE_DIRTY` (a batch: 422) | Platform Engineer | [A tenant-api Write Answers TENANT_FILE_DIRTY](#a-tenant-api-write-answers-tenant_file_dirty) |
-| A write through tenant-api answers 422 `GENERATOR_FINDINGS`, 429 `GENERATOR_BUSY` / 422 `GENERATOR_REJECTED` or 503 `VALIDATOR_UNAVAILABLE` / `POLICY_UNAVAILABLE` | Platform Engineer | [tenant-api Writes Refused by the Generator Container](#tenant-api-writes-refused-by-the-generator-container-generator_findings--validator_unavailable) |
+**If a platform alert is firing, read its own `description` first.** The cause, the impact and the fix are written there; all of them are listed in the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md). This page helps you get from what you see to where to look.
 
-## SHA-256 Hot-Reload Delay
+| What you see | Where to look |
+|---|---|
+| You changed a threshold and alerts behave as before | [A config change has no effect](#a-config-change-has-no-effect) |
+| A tenant's thresholds disappeared from `/metrics` | [A tenant's thresholds are gone](#a-tenants-thresholds-are-gone) |
+| A tenant's alert should fire but does not | [An alert does not fire](#an-alert-does-not-fire) |
+| Your own query shows twice the threshold | [Thresholds are doubled](#thresholds-are-doubled) |
+| Platform alerts fire in Prometheus but nobody is told | [Platform alerts send no notification](#platform-alerts-send-no-notification) |
+| You use the Prometheus Operator and rules are not loaded | [The Prometheus Operator does not load the rules](#the-prometheus-operator-does-not-load-the-rules) |
+| Saving from the portal or the API fails | [tenant-api rejects a write](#tenant-api-rejects-a-write) |
+| The PR is merged but the page shows the old value | [The old value is still shown after a merge](#the-old-value-is-still-shown-after-a-merge) |
 
-> 👤 **For:** Platform Engineer / SRE (requires `kubectl` cluster access)
+## A config change has no effect
 
-**Scenario:** After ConfigMap update, threshold-exporter still shows old value
+Compare the config fingerprints to see which version the exporter serves:
 
 ```bash
-# Diagnosis
-$ kubectl get configmap -n monitoring configmap-defaults -o jsonpath='{.metadata.generation}'
-5
-
-$ kubectl logs -n monitoring deployment/threshold-exporter | grep "SHA256"
-2026-02-26T10:15:32Z SHA256: abc123... (old)
-2026-02-26T10:20:45Z SHA256: def456... (updated after 5min)
+kubectl -n monitoring port-forward svc/threshold-exporter 8080 &
+curl -s http://localhost:8080/metrics | grep '^da_config_info'
+da-tools guard effective --config-dir conf.d/ | jq -r .config_hash
 ```
 
-**Cause:** Kubernetes syncs ConfigMap mounts at most every 60 seconds
+**The values match**: the new config is live. The problem is in the rules or the routing; go to [An alert does not fire](#an-alert-does-not-fire).
 
-⚠️ **Still the old value after a minute, and it never updates**: older exporters decided "file unchanged" for a symlinked conf.d entry (a ConfigMap volume's `key -> ..data/key` is one) from the symlink's own mtime only, so a `..data` swap was never seen ([#1969](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1969)). Affected (read from each version's code): v2.1.0–v2.7.x in every directory mode; v2.8.0–v2.9.1 when conf.d has no `_defaults.yaml` / `_defaults.yml` anywhere (flat mode); v2.0.x is not affected. From the fixed version on, both the symlink's and its target's stat are compared. On an affected version, only a restart (item 1 below) helps. ⚠️ The fix covers flat key layouts only: when ConfigMap `items` use a nested path (e.g. `team-a/x.yaml`), kubelet creates only a top-level directory symlink `team-a -> ..data/team-a`, the exporter does not follow directory symlinks, and those files are never loaded at all — a separate issue, tracked in [#1972](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1972). From the version that includes #1972 on, this is no longer silent: on every scan the exporter logs one `WARN: <path> is a symlink to a directory and is not followed; config files under it are NOT loaded` per such directory symlink, and `validate_config`'s `yaml_syntax` names it and FAILs (rc 1). The files are still not loaded; to make them take effect, use flat keys (an `items[].path` without `/`). A directory symlink whose own name looks like a config file (e.g. a `t.YAML` pointing at a directory) does not get this line; it prints the existing `WARN: cannot read <path>: ... is a directory` instead. A symlink to a real directory inside conf.d that the walker reaches anyway (no `.`-prefixed directory on the path) does not warn: those files are already loaded through their real path.
+**The values differ**: the new config has not reached the exporter.
 
-⚠️ **Edits to every tenant are ignored, and the log shows `duplicate tenant ID "<id>": defined in both <file A> and <file B>` every tick**: one tenant id declared in two files makes every scan fail and the whole tree stays at the last good config — edits to ANY tenant are not applied, not just that one; `/ready` still answers 200 and `da_config_reload_trigger_total` does not move ([#2452](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2452)). It happens with or without a `_defaults.yaml`, and either way the log shows one `WARN: cannot check config <config dir>: …` per tick: followed by `hierarchical scan: duplicate tenant ID …` with a `_defaults.yaml`, and directly by `duplicate tenant ID …` without one (flat mode). If a debounced reload was already scheduled, and had not yet run, when the duplicate appeared, its own scan fails once too and the log gains one `ERROR: scan failed: duplicate tenant ID …` line, worded the same in both modes (versions before [#2587](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2587) wrote `ERROR: hierarchical scan failed: …`, in flat mode as well — it does not mean the tree has a `_defaults.yaml`). From the version that includes #2452 on, each failure increments `da_config_scan_failures_total{reason="duplicate_tenant"}`, and once the config has been unscannable for more than 5 minutes the platform alert `ConfigScanFailing` fires (a missing config directory counts as `reason="walk_error"`, one that cannot be listed as `root_unreadable`, and one with no usable config file as `empty_tree` — [#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592); a path-encoded ConfigMap mount that `-config-decode-dir` cannot decode counts as `mount_decode`, and a mount carrying the encoding marker on an exporter without `-config-decode-dir` as `encoded_mount` — turn the chart's `thresholdConfig.pathEncoded` on for that one, [#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)). ⚠️ With a `--reload-interval` above about 180s, a single failed tick can fire it too: the two clean scans around it can be up to about two intervals apart, so the config really did go more than 5 minutes without a successful scan. Measured in a tick-by-tick simulation (30s scrape): one failed tick never fires at 180s or below, fires in some cases at 190s and in every case at 200s–420s. Fix: remove one of the two declarations; the next tick reloads the tree, edits made in the meantime included, with no restart, and the alert resolves once that successful tick is scraped.
+1. With Helm, config does not update by itself. After editing conf.d, regenerate the ConfigMaps and run `helm upgrade`; the pods are then replaced. See the [GitOps deployment guide](integration/gitops-deployment.en.md) for the steps, and `kubectl -n monitoring rollout status deployment/threshold-exporter` to see whether the replacement finished.
+2. If the replacement does not finish, the new pod usually cannot read the config and does not start, while the old one keeps serving. Read what the pod that is not Ready says:
 
-⚠️ **Single-file mode (`-config` points at one file): an edit does not take effect**: while the file cannot be read or does not parse, the exporter keeps serving the last good config and logs `WARN: cannot check config <file>: …` (or `ERROR: failed to reload config: …`) every tick. From the version that includes [#4414](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4414) on, `da_config_last_reload_successful` reads 0 (alert `ConfigReloadFailing`, warning, after 10 minutes); before it, nothing but the log showed it. Fix: correct the file; the next tick reloads and the gauge returns to 1.
+   ```bash
+   kubectl -n monitoring get pods -l app=threshold-exporter
+   kubectl -n monitoring logs <the pod that is not Ready>
+   ```
 
-⚠️ **Some tenants (or every tenant's thresholds inherited from `_defaults.yaml`) disappear from `/metrics` while other tenants keep updating**: usually a file or subdirectory that cannot be read (permissions, a dangling symlink, a FIFO / socket / device named like a config file), or a broken `_defaults.yaml`; when only one tenant disappears it can also be **its own tenant file** failing to parse (a syntax error, a tenant body that is not a mapping, a failing generic decode such as a scalar whose explicit tag its text does not satisfy like `!!int abc`, or a duplicate key under an unknown top-level key like `x-anchors:` — rejected whole since [#3063](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3063), so the file's other tenants go with it; `_`-prefixed platform files are exempt, see [#3131](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3131)) — that file's tenants are removed from `/metrics` (unless another file that parses declares them too), the log shows `WARN: skip unparseable file "<path>"` on every scan and `da_config_parse_failure_total{file_basename="<file>"}` rises (alert `ConfigParseFailure`). Before [#1980](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1980), a flat tree (no `_defaults.yaml`) kept its last good values on a hot reload and dropped them only on a restart. An unreadable file is not a scan failure — the rest of the tree still applies — so `ConfigScanFailing` does not fire; the log shows `WARN: cannot read …` / `WARN: cannot stat …` / `WARN: walk error at …` / `WARN: … is a special file (not a regular file) and is not read` every tick (before [#2939](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2939), a FIFO named like a config file blocked the scan forever: neither the reload nor any `da-guard` subcommand ever finished). From the version that includes [#2592](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2592) on, two state gauges cover it: `da_config_unreadable_files{reason}` (unreadable files / subdirectories; alert `ConfigFilesUnreadable`, critical) and `da_config_defaults_unusable{reason}` (`_defaults.yaml` files that do not parse or cannot be read; alert `ConfigDefaultsUnusable`); from the version that includes [#4415](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4415) on, `da_config_platform_files_unusable` counts root platform files that do not parse, such as `_profiles.yaml` (every tenant electing one of its profiles loses the thresholds the profile gives; alert `ConfigPlatformFilesUnusable`, critical). All of them stay non-zero for as long as the problem lasts and return to 0 on the next tick after the fix. ⚠️ Exception ([#4458](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4458)): A file the scan has already read (so its prior result can be reused; the exception is a tenant file the scan marked as failing to parse, which is re-read on every scan and is not affected; `_`-prefixed reserved files such as `_defaults.yaml` are not parsed by the scan, so they are affected even when their content fails to parse) whose permissions alone then change (chmod / chown; content, mtime and size untouched) is not re-read by any scan that runs more than the 2 s mtime guard after its mtime — what counts is how old the mtime is at scan time, not when the chmod happened; with the default 30 s scan interval that is almost always the case — the scan reuses its prior result, so none of the WARNs or gauges above appear and its tenants keep being served; it is read and counted only once its mtime or size changes, or the exporter restarts. Conversely, a file an earlier scan already skipped as unreadable is read on the next tick once its permissions are fixed — no restart needed. Fix: correct the file mode / symlink or the YAML; no restart needed.
+3. If conf.d is mounted into the pod without Helm (git-sync, for example), check for `ConfigScanFailing` or `ConfigReloadFailing`. The most common cause is **the same tenant written in two files**: this holds back changes for every tenant, not just that one. The `duplicate tenant ID` line in the log names both files.
 
-**Solution:**
-1. Force restart: `kubectl rollout restart deployment/threshold-exporter`
-2. Or wait for mount sync (typical < 1 minute) — **only when the exporter includes the [#1969](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1969) fix**; on the affected versions listed above waiting never helps, only a restart (item 1) does
+## A tenant's thresholds are gone
 
-## Empty Vector Alerts Don't Fire
+When other tenants are fine and only some are missing, a file usually cannot be read. The exporter skips it and keeps serving the rest.
 
-> 👤 **For:** Tenant (symptom: my alert didn't fire); the diagnosis commands below need a Platform / SRE's PromQL / cluster access
+```bash
+da-tools validate-config --config-dir conf.d/
+```
 
-**Scenario:** Redis has no deployed exporter, but Redis alert rules still evaluate
+It names the broken file. The alert that fires tells you which kind it is:
+
+| Alert | What is broken | Who is affected |
+|---|---|---|
+| `ConfigParseFailure` | A tenant file has a syntax error | The tenants in that file |
+| `ConfigFilesUnreadable` | A file or directory cannot be read (permissions, a dangling link) | The tenants inside it |
+| `ConfigDefaultsUnusable` | `_defaults.yaml` | Every tenant that inherits from it |
+| `ConfigPlatformFilesUnusable` | `_profiles.yaml` and similar files at the root | Tenants that use the profile |
+
+Fix the file and deploy again; no extra restart is needed.
+
+## An alert does not fire
+
+An alert compares data with a threshold. If either side is missing it does not fire, and nothing reports an error. Query each side in Prometheus to see which one is missing:
 
 ```promql
-# Issue:
-redis_memory_usage_percent{job="redis-exporter"} >= on(tenant) group_left
-  user_threshold{metric="redis_memory_usage_percent", severity="warning"}
-
-# Right side is empty vector (no Redis data in user_threshold)
-# group_left matching fails → alert doesn't fire ✓ Expected behavior
+user_threshold{tenant="<tenant>"}
+{__name__=~"tenant:.+", tenant="<tenant>"}
 ```
 
-**Verification (not an issue):**
-```bash
-$ kubectl exec -it prometheus-0 -c prometheus -- \
-  promtool query instant 'count(redis_memory_usage_percent)'
-0  # No Redis metric ✓
-```
-
-## Dual-Replica Scrape Double-Counting
-
-> 👤 **For:** Platform Engineer / SRE (scrape config and recording rules)
-
-**Scenario:** Prometheus scrapes from two threshold-exporter replicas, user_threshold values double
-
-```
-user_threshold{tenant="db-a", severity="warning"} 30  (from replica-1)
-user_threshold{tenant="db-a", severity="warning"} 30  (from replica-2)
-# ↓ sum by(tenant) would produce 60 (Wrong!)
-```
-
-**Fix:** Ensure all threshold rules use `max by(tenant)`
-
-```yaml
-- record: tenant:alert_threshold:slave_lag
-  expr: |
-    max by(tenant)  # ✓ Not sum
-      user_threshold{metric="slave_lag"}
-```
-
-**Threshold vs Data — Aggregation Differences:**
-
-This issue applies only to **threshold recording rules**. A threshold is inherently a configuration value (e.g., "connection limit = 100") — regardless of how many exporter replicas report it, the value is identical. Therefore `max by(tenant)` is the only semantically correct aggregation; there is no scenario where `sum` would be needed. The platform enforces this as follows:
-
-1. **Platform Rule Packs**: All threshold recording rules use `max by(tenant)` by design
-2. **`migrate_rule.py`**: generates no threshold recording rule — it migrates legacy rules verbatim, only injecting tenant isolation
-
-On the other hand, **data recording rules** use context-dependent aggregation. For example, `mysql_threads_connected` (current connection count) reports the same value from every replica, so `max` is correct. But `rate(requests_total)` (per-second request volume) from distinct sources may require `sum`. Each rule pack's data recording rules choose their own aggregation, not constrained by the threshold aggregation rule described in this section.
-
-## Platform Alerts Never Reach Anyone
-
-> 👤 **For:** Platform Engineer / SRE
-
-**Symptom:** Prometheus `/alerts` shows platform self-monitoring alerts (`ThresholdExporterAbsent`, `TenantApiSingleWriterBreach`, `FederationAuditPipelineSilent`, etc.) as Firing, the Alertmanager UI shows them too — but **nobody is notified**.
-
-**Cause (usually not a fault — just not wired):** the platform self-monitoring rule pack ships with **no delivery**. `Watchdog` rides the index-0 heartbeat lane; **all the others** land in the root `default` receiver, which has **no notifier**, so that is where they stop. This is a deliberate shipping posture (we do not pre-wire alerts to a destination we don't know about).
-
-**Diagnosis:**
+The first is the thresholds, the second the data the rule packs compute. If both are there, look at the alert's current state:
 
 ```bash
-# 1. Confirm Alertmanager actually has the alert (i.e. Prometheus did dispatch it)
-kubectl exec -n monitoring deploy/alertmanager -- \
-  amtool alert --alertmanager.url=http://localhost:9093
+da-tools check-alert <alert name> <tenant> --prometheus http://localhost:9090
+```
 
-# 2. Ask Alertmanager which receiver this alert would be routed to
+`inactive` only means it is not firing. A misspelled alert name or a rule that is not loaded is also `inactive`; check on Prometheus' Rules page that the rule exists.
+
+Common causes:
+
+- **No data**: the tenant has no matching exporter, or the exporter stopped. Silence for a database you do not run is normal.
+- **No threshold**: the value is `"disable"`, or the key is misspelled. `da-tools explain-keys --config-dir conf.d/ --tenant <tenant>` shows who reads each key.
+- **Silenced or in maintenance**: check `_silent_mode` and `_state_maintenance`. A silenced alert is still visible in Prometheus but sends no notification; in maintenance most alerts do not appear in Prometheus either, but rules marked `maintenance: page` (a whole cluster down, for example) still fire.
+- **It fires, but goes elsewhere**: `da-tools explain-route --config-dir conf.d/ --tenant <tenant>` shows who receives it.
+
+## Thresholds are doubled
+
+The exporter runs several replicas, and each one emits the same `user_threshold`. A threshold is a setting, equal on every replica, so take the `max`, never the `sum`:
+
+```promql
+max by(tenant) (user_threshold{component="mysql", metric="connection_usage_percent", severity="warning"})
+```
+
+The shipped rules already do this. Only rules and queries you write yourself need care.
+
+## Platform alerts send no notification
+
+Alerts about the platform itself **are not sent to anyone as shipped**, because the platform cannot know where to send them. Check whether that is the reason:
+
+```bash
 kubectl exec -n monitoring deploy/alertmanager -- \
   amtool config routes test --config.file=/etc/alertmanager/alertmanager.yml \
   alertname=ThresholdExporterAbsent severity=critical alert_source=platform
-# `default` ⇒ not wired (the normal shipped state); `platform-enforced` ⇒ wired
 ```
 
-**Fix:** wire it with a platform-wide enforced route — add `match: ['alert_source="platform"']` to `_routing_enforced` in `conf.d/_defaults.yaml` (every alert except `Watchdog` carries that label). For the full example, the `tenant=""` fallback trap, and limitations such as "one enforced route cannot cover both critical and platform", see [BYO Alertmanager Integration Guide §11](integration/byo-alertmanager-integration.en.md#11-delivering-platform-self-monitoring-alerts).
+- It returns `default`: not connected yet. Set a receiver as described in [BYO Alertmanager §11](integration/byo-alertmanager-integration.en.md#11-delivering-platform-self-monitoring-alerts).
+- It returns `platform-enforced`: connected. Check the two items below.
 
-**Still nothing after wiring it?** Rule out, in order:
+Connected, but still nothing arrives:
 
-1. Whether `da-tools validate-config --config-dir conf.d/ --policy .github/deployment-policy.yaml` reports `_routing_enforced` as WARN + skipped (a malformed receiver, or a webhook domain outside the allowlist, **silently skips** the route). ⚠️ **`--policy` is not optional here**: the domain-allowlist check is guarded by `if allowed_domains:` in `_grar_routes.py`, so without a policy file there is no allowlist and the "domain blocked" cause cannot be reproduced — the bare command reports everything as fine.
-2. Whether Alertmanager was actually reloaded after regenerating the config (see [§Step 6](integration/byo-alertmanager-integration.en.md#step-6-reload-alertmanager)).
-3. Whether you accidentally used mode B (receiver containing `{{tenant}}`) — per-tenant enforced routes carry a `tenant="<name>"` matcher, and **every platform alert except the 3 named next has no tenant, so they are structurally unreachable**. ⚠️ Watch for the opposite symptom on those 3 (`TenantMetricsOverLimit` / `FederationRejectionRateAnomaly` / `FederationGatewayBackendErrors`): they **do** carry tenant and get **delivered into tenant channels** — which presents as "a tenant is complaining about platform alerts they don't understand" rather than "I got nothing". Both failures share one cause; see [BYO guide §11](integration/byo-alertmanager-integration.en.md#11-delivering-platform-self-monitoring-alerts).
+1. **The receiver was skipped.** When its settings are wrong or its domain is not on the allowlist, the generator skips it and only prints a warning. Always pass `--policy` when validating, otherwise domains are not checked: `da-tools validate-config --config-dir conf.d/ --policy <the policy file you deploy with>`.
+2. **Alertmanager was not reloaded**; see [Step 6 of the guide](integration/byo-alertmanager-integration.en.md#step-6-reload-alertmanager).
 
-⚠️ **Note the inverse failure — "too much" rather than "nothing"**: if some route uses `tenant=~".*"` to mean "all tenants", Alertmanager will **sweep platform alerts into the tenant channel** (a missing label is equivalent to an empty value). Switching to `tenant!=""` only fixes half of it — 3 platform alerts do carry a `tenant` label (`TenantMetricsOverLimit` / `FederationRejectionRateAnomaly` / `FederationGatewayBackendErrors`, the latter two only materialising it at fire time from `sum by (tenant)`). For "tenant alerts only" write the positive `alert_source="tenant"` (every tenant rule pack alert carries it since [#1273](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1273)). ⚠️ The `tenant!=""` plus `alert_source=""` recommended before #1273 now **matches no tenant alert at all**; change it when you upgrade.
+The `Watchdog` heartbeat is a separate path; see [Alerting plane self-liveness](integration/alerting-plane-self-liveness.en.md).
 
-**Related:** the `Watchdog` heartbeat itself failing to egress is a different symptom — see [Alerting-Plane Self-Liveness §⑤ Troubleshooting](integration/alerting-plane-self-liveness.en.md).
+## The Prometheus Operator does not load the rules
 
----
-
-> This document was extracted from [`architecture-and-design.en.md`](architecture-and-design.en.md).
-
-## Prometheus Operator Common Issues
-
-> 👤 **For:** Platform Engineer (Prometheus Operator deployment environment)
-
-**Scenario:** PrometheusRule not taking effect when using Prometheus Operator (kube-prometheus-stack)
-
-**Diagnosis**:
 ```bash
-# Check if PrometheusRule is loaded
-kubectl get prometheusrules -n monitoring -l app.kubernetes.io/part-of=dynamic-alerting
-
-# Check if Prometheus rejected the rule
-kubectl logs -n monitoring prometheus-kube-prometheus-stack-prometheus-0 -c prometheus | grep "rule"
-
-# Verify ruleSelector match
-kubectl get prometheus -n monitoring -o jsonpath='{.items[0].spec.ruleSelector}'
+kubectl get prometheus -A -o jsonpath='{.items[0].spec.ruleSelector}{"\n"}{.items[0].spec.ruleNamespaceSelector}{"\n"}'
+kubectl get prometheusrules -n monitoring --show-labels
 ```
 
-**Common Causes and Fixes**:
+| What you find | Fix |
+|---|---|
+| The `PrometheusRule` lacks a label that `ruleSelector` requires | Generate again with it: `da-tools operator-generate --rule-packs-dir rule-packs/ --selector-label release=<your release> --output-dir ./crds/` |
+| The rules' namespace is not covered by `ruleNamespaceSelector` | Generate with `--namespace` set to a covered namespace |
+| `kubectl api-versions` does not list `monitoring.coreos.com/v1` | Install or upgrade the Prometheus Operator CRDs |
 
-1. **ruleSelector label mismatch**
-   - Cause: PrometheusRule lacks labels required by the Prometheus CRD
-   - Diagnosis: Compare `kubectl get prometheus -n monitoring -o jsonpath='{.items[0].spec.ruleSelector}'` output with PrometheusRule labels
-   - Fix: Ensure PrometheusRule includes both `prometheus: kube-prometheus` and `release: kube-prometheus-stack`
-   ```bash
-   # Use operator-generate to produce correct labels automatically (both are on by default; override with --selector-label when your Helm release is named differently)
-   da-tools operator-generate --rule-packs-dir rule-packs/ --output-dir ./crds/
-   da-tools operator-generate --rule-packs-dir rule-packs/ --selector-label release=<your-release> --output-dir ./crds/
-   # Or manually patch existing CRD
-   kubectl label prometheusrule <name> -n monitoring release=kube-prometheus-stack prometheus=kube-prometheus
-   ```
+`da-tools operator-check` finds a missing CRD and counts the rules, but **it does not notice a label mismatch**; use the two commands above for that. To go back to ConfigMap mode, see [Rollback in Operator GitOps deployment](integration/operator-gitops-deployment.en.md#rollback).
 
-2. **Namespace not in Prometheus monitoring scope**
-   - Cause: Prometheus CRD's `ruleNamespaceSelector` does not include the target namespace
-   - Diagnosis: `kubectl get prometheus -n monitoring -o jsonpath='{.items[0].spec.ruleNamespaceSelector}'`
-   - Fix: Extend namespace selector or deploy PrometheusRule to an already-monitored namespace
-   ```bash
-   # Option A: Deploy CRD to monitoring namespace
-   da-tools operator-generate --rule-packs-dir rule-packs/ --namespace monitoring --output-dir ./crds/
-   # Option B: Modify Prometheus CRD ruleNamespaceSelector to include target namespace
-   kubectl edit prometheus -n monitoring kube-prometheus-stack-prometheus
-   # Add target namespace label under spec.ruleNamespaceSelector.matchLabels
-   ```
+## tenant-api rejects a write
 
-3. **CRD API version mismatch**
-   - Cause: the PrometheusRule and ServiceMonitor `operator-generate` emits are `monitoring.coreos.com/v1`, and the cluster does not serve that version (Operator CRDs missing or too old)
-   - Diagnosis: `kubectl api-versions | grep monitoring.coreos.com`
-   - Fix: install or upgrade the Prometheus Operator CRDs. `--api-version` only applied to the removed AlertmanagerConfig output and now exits 2; routing goes `generate-routes` → Secret → `configSecret` (see [Operator Alertmanager Integration](integration/operator-alertmanager-integration.en.md))
+Look at `code` in the response. When a write is rejected, nothing was written.
 
-**Rollback Procedure** (from Operator back to ConfigMap mode):
+| `code` | Meaning | What to do |
+|---|---|---|
+| `GENERATOR_FINDINGS` | The config as a whole would be invalid after this write | Follow `findings[]`. `related: true` was caused by this write; `pre_existing: true` was already broken and has to be fixed first |
+| `BAD_REQUEST` with a message starting `key verdict:` | A key nobody reads, usually a typo | Rename or remove it as the message says |
+| `GENERATOR_BUSY` | There was no time to judge this write | Send it again after `Retry-After`; if it keeps happening, look at the `GeneratorJudgement*` alerts |
+| `GENERATOR_REJECTED` | The write cannot be judged, and sending it again gives the same result | Read `reason`; split a batch that is too large |
+| `VALIDATOR_UNAVAILABLE`, `POLICY_UNAVAILABLE` | The checking container or the policy file is unusable | Read `reason` and the `TenantApiPolicyUnavailable` alert |
+| `TENANT_TREE_UNREADABLE` | conf.d contains a dangling link, which blocks **every** write; no alert fires | Fix or remove the link in Git |
+| `TENANT_STORE_FAULT` | tenant-api's copy of conf.d contains an unreadable file, which blocks **every** write | See the `TenantApiStoreUnreadable` alert; the log names the file |
+| `TENANT_FILE_DIRTY` | Someone changed the file outside tenant-api without committing | See below |
+| `CONFLICT` | Someone else changed it first | Refresh and save again. If it keeps happening, see the [next section](#the-old-value-is-still-shown-after-a-merge) |
+
+Retrying does not clear `TENANT_FILE_DIRTY`. In the repo that tenant-api mounts, look at the change and decide whether to keep it. If the tenant file is clean, check the `_`-prefixed files at the conf.d root; they block writes too:
+
 ```bash
-# 1. Stop Operator management: delete PrometheusRule CRDs (and AlertmanagerConfigs left by older versions)
-kubectl delete prometheusrule -n monitoring -l app.kubernetes.io/part-of=dynamic-alerting
-kubectl delete alertmanagerconfig -n monitoring -l app.kubernetes.io/part-of=dynamic-alerting
-# 2. Restore ConfigMap mode: Helm upgrade to switch rules.mode
-helm upgrade threshold-exporter ./helm/threshold-exporter --set rules.mode=configmap
-# 3. Verify ConfigMap rules are active
-kubectl get configmap -n monitoring -l app.kubernetes.io/part-of=dynamic-alerting
-da-tools validate-config --config-dir ./conf.d/
+git status -- <tenant file> '<conf.d>/_*'
+git restore --staged --worktree -- <tenant file>   # discards the change; commit it instead to keep it
 ```
 
-> See also: [Operator Prometheus Integration](integration/operator-prometheus-integration.en.md) · [Operator Alertmanager Integration](integration/operator-alertmanager-integration.en.md) · [Operator GitOps Deployment](integration/operator-gitops-deployment.en.md)
+`git restore` does nothing for a file that `git status` lists as untracked (`??`); commit or delete it. If `git status` is clean and the write is still rejected, see [Tenant API behaviour reference §3.10](api/tenant-api-hardening.en.md).
 
-## Every tenant-api Write Is Refused (`TENANT_TREE_UNREADABLE` / `TENANT_STORE_FAULT`)
+The full conditions for each code are in the [Tenant API behaviour reference](api/tenant-api-hardening.en.md).
 
-> 👤 **For:** Platform Engineer / maintainers of tools that call tenant-api
+## The old value is still shown after a merge
 
-**Symptom**: every write through tenant-api is refused with one of these ([#2939](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2939)):
+In PR mode tenant-api updates from the remote at a fixed interval. After about 20 minutes without an update, `TenantApiBaseSyncStale` fires; until it recovers, writes to the tenants that changed can keep returning `CONFLICT`.
 
-- 409 `TENANT_TREE_UNREADABLE` (a batch: 422, `code: TENANT_TREE_UNREADABLE` per op)
-- 500 `TENANT_STORE_FAULT` (a batch: 500 whole); the tenant-api log shows `conf.d holds unreadable entries`, and the platform alert `TenantApiStoreUnreadable` or `TenantApiStoreScanStale` fires
-- 409 `TENANT_CONFIG_NOT_LOADABLE` with `config_error` `unreadable` or `not_regular_file`
+```bash
+kubectl -n <namespace> logs deployment/tenant-api | grep 'not brought up to the remote base'
+```
 
-When only a partial update of one tenant (a batch patch, `PUT .../custom-alerts`) is refused with `config_error` `not_round_trippable`, this section does not apply: re-emitting that file would also change content the update does not edit; see [Tenant API hardening §3.9](api/tenant-api-hardening.en.md#39-every-write-asks-the-generator-container-first-2903).
-
-Unlike the exporter's `ConfigFilesUnreadable` (see [SHA-256 Hot-Reload Delay](#sha-256-hot-reload-delay)), this is about the copy of conf.d tenant-api mounts.
-
-Causes and fixes: [Tenant API Hardening §3.8](api/tenant-api-hardening.en.md#38-a-write-is-refused-while-confd-holds-an-entry-that-cannot-be-read-2939).
-
-## tenant-api Still Reads Old Values After a Merge (`TenantApiBaseSyncStale`)
-
-> 👤 **For:** Platform Engineer
-
-**Symptom**: in PR mode a PR has been merged but the pages and the read API still show the old value, and the platform alert `TenantApiBaseSyncStale` fires (about 20 minutes without a sync). Each write fetches the remote's base for itself, so most causes leave writes working, except that a whole-file `PUT` or a custom-alert write of a tenant changed on the remote since the sync stopped keeps answering 409 `CONFLICT`, refreshed or not, until the sync recovers; writes are refused too when the remote cannot be reached or the git configuration names a driver (below).
-
-**How to find out**: look for `not brought up to the remote base` in the tenant-api log and read its `error`:
-
-- Unreachable, timed out or refused authentication: check the network policies, GitHub / GitLab's status and `writeBack.token`; writes answer 503 then too. It catches up on its own once the network is back; a changed token Secret takes effect only in a new pod (`kubectl rollout restart`). When writes keep answering 503 because the fetch times out, raise `tenantApi.gitFetchTimeout`.
-- `origin has no branch`: the branch in `writeBack.baseBranch` does not exist on the remote.
-- `the local base branch holds commits the remote does not have`: this working directory has commits the remote lacks (for example the same PVC once ran in direct mode). Find out who made them with `git log` first, and that they are not content the remote removed on purpose (a leaked credential, say). Do not push this branch: an unwanted commit below a wanted one would be published with it. Export the ones to keep with `git format-patch origin/<base>`, apply only those in another clone and merge them the usual way; once the remote has them, drop the local ones with the `git reset --hard <commit>` the message gives. tenant-api never drops them itself.
-- `prepare the changed files`: the changed files could not be written, usually a full disk.
-- `bring the serving tree up to the base`: the working directory holds a file git cannot replace (a read-only mount, permissions); the message names it.
-- The message names a `filter` / `diff` / `merge` driver: see [Tenant API Hardening §3.11](api/tenant-api-hardening.en.md).
-
-## A tenant-api Write Answers TENANT_FILE_DIRTY
-
-> 👤 **For:** Platform Engineer / maintainers of tools that call tenant-api
-
-**Symptom**: in direct mode a write of one tenant answers 409 `TENANT_FILE_DIRTY` (a batch: 422, `code: TENANT_FILE_DIRTY` on the op), and a refresh and retry answers the same ([#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)).
-
-**Cause**: in the repository tenant-api mounts, this tenant file differs from HEAD — someone changed it outside tenant-api without committing, `git add`-ed without committing, deleted it, left an untracked file of that name, or marked its index entry `skip-worktree` / `assume-unchanged`; for a tenant file reached through symlinks, a link on the way or the in-repository target changed counts too. The same difference in an entry at the conf.d root whose name starts with `_` (the root `_defaults.yaml` and the other root platform files) refuses the write too ([#3685](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3685)): run `git status -- '<conf.d>/_*'` (quoted, so git matches it and a deleted file is found too) first to find which one. try-local's seed repository commits only on first start; after you pull an updated `try-local/seed/conf.d/_*`, the root files differ from HEAD and every direct write answers this code: commit or restore those root files in the seed repository.
-
-**Fix**: run `git status -- <tenant file>` in that repository (for the marks, `git ls-files -v -- <tenant file>`), commit or discard the change, then retry: `git restore --staged --worktree -- <tenant file>` for a tracked file, delete an untracked or gitignored file of that name, and for a newly added file commit it to keep it, or `git rm --cached -- <tenant file>` and delete the working-tree file to discard it. Details in [Tenant API Hardening §3.10](api/tenant-api-hardening.en.md#310-a-direct-write-is-refused-while-the-tenant-file-differs-from-head-1535).
-
-## tenant-api Writes Refused by the Generator Container (`GENERATOR_FINDINGS` / `VALIDATOR_UNAVAILABLE`)
-
-> 👤 **For:** Platform Engineers / maintainers of tools that call tenant-api
-
-**Symptom**: a write that changes conf.d is refused ([#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903)) and nothing is written:
-
-- 422 `GENERATOR_FINDINGS`: the whole conf.d with the write applied does not pass `generate-routes --validate --strict`. Read the response's `findings[]`: `related: true` ones come from or touch this write; `pre_existing: true` ones were there before it. While a blocking problem sits elsewhere in the tree, every write is refused — fix it through tenant-api when it is in one tenant file whose repair makes the tree pass, otherwise (platform files, files in subdirectories, several tenants at once) in git. To reproduce locally, run `da-tools generate-routes --config-dir <conf.d> --validate --strict` with the container's da-tools version (in `da_generator_build_info`) and the same deployment policy file.
-- 429 `GENERATOR_BUSY` (429 `GENERATOR_REJECTED` before [#3202](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3202); `reason` `busy`, `deadline`, `git_read`, `mismatch`, `no_time`): no verdict this time; resend after `Retry-After`. If it persists, check `tenant_api_generator_rejections_total` and the generator container's log.
-- 400 `BAD_REQUEST` with a message starting `key verdict: error:`: the key verdict says no reader reads the key (a misspelt key, a `_` key the registry does not list, …; [ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md) §5). Rename or remove it as the message says; one the file already held blocks too, so fix it as well. 429 `key_verdict_no_time` / `key_verdict_deadline` means the verdict ran out of time: resend after `Retry-After`; if it persists, check the generator's `da_generator_judgement_deadline_ratio` (the `GeneratorJudgementNearDeadline` alert).
-- 422 `GENERATOR_REJECTED`: `key_verdict_memory` — as `memory` below; on every tenant-file write it usually means the tree has outgrown the size the default limits are supported for (the `GeneratorTreeNearSupportedSize` alert; see "Supported size" in the [CLI reference](cli-reference.en.md)); `key_verdict_error` — see the generator container's log; `too_large` — split the batch; `memory` — see the `GeneratorJudgementMemoryNearLimit` alert and raise the generator's `--memory-limit-bytes` together with the container's memory limit; `normalized` — a `.gitattributes` rule (eol, text, a filter) would rewrite the content before committing it: send it as git stores it (LF under `eol=lf`, say), or change the attributes.
-- 503 `VALIDATOR_UNAVAILABLE` / `POLICY_UNAVAILABLE`: `tenant_api_policy_available` is 0 and `TenantApiPolicyUnavailable` fires. By `reason`: `unreachable` — is the generator container running (its image must ship `generator-service`; the chart's default `tools/v2.9.0` does not), under tenant-api's uid; `tool_fault` — tenant-api's log, or the generator's `/v1/status` `tool_fault`, names the program (da-guard / da-read / da-crdecode), its subcommand and why (`not_found`, `not_executable`: mostly a `$DA_*_BINARY` naming the wrong path or a file missing from the image; `stale`: the program is older than the tool); once fixed, the next judgement that runs through makes it ready again (a `rejected` one or a 400 does not); `generator_too_old` — change the image; `policy_unusable` / `policy_unreadable` — repair the deployment policy ConfigMap. `GENERATOR_REJECTED` and these 503s carry only `reason` (one tenant-api does not know is shown as `unknown`); the detail (paths, exception text, the original reason) is in tenant-api's log (`write refused: the generator …`, for batches `batch op refused: …`).
-
-Every response code is described in [Tenant API hardening §3.9](api/tenant-api-hardening.en.md#39-every-write-asks-the-generator-container-first-2903).
-
----
-
-## Related Resources
-
-| Resource | Relevance |
-|----------|-----------|
-| ["故障排查與邊界情況"](./troubleshooting.md) | ⭐⭐⭐ |
-| ["Grafana Dashboard Guide"] | ⭐⭐⭐ |
-| ["da-tools CLI Reference"] | ⭐⭐ |
-| ["Threshold Exporter API Reference"](api/README.en.md) | ⭐⭐ |
-| ["Performance Analysis & Benchmarks"] | ⭐⭐ |
-| ["BYO Alertmanager Integration Guide"] | ⭐⭐ |
-| ["Bring Your Own Prometheus (BYOP) — Existing Monitoring Infrastructure Integration Guide"] | ⭐⭐ |
-| ["Verified Scenarios"](scenarios/verified-scenarios.en.md) | ⭐⭐ |
+| `error` contains | What to do |
+|---|---|
+| Connection, timeout or authentication failures | Check the network and `writeBack.token`. Restart the pod after changing the token |
+| `origin has no branch` | The branch in `writeBack.baseBranch` does not exist |
+| `holds commits the remote does not have` | There is a local commit the remote lacks. Find its origin with `git log` first; ⚠️ do not just push it, it may contain a credential that was removed on purpose. Export what you want to keep with `git format-patch`, merge it from another clone, then drop the local copy with the `git reset` command in the message |
+| `prepare the changed files` | Usually a full disk |
+| `bring the serving tree up to the base` | A file cannot be replaced (read-only mount, permissions); the message names it |
+| `filter`, `diff` or `merge` driver | See [Tenant API behaviour reference §3.11](api/tenant-api-hardening.en.md) |

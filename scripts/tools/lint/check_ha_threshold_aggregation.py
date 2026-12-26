@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """HA-max invariant lint: `user_threshold` must be aggregated with `max`.
 
-Codifies the design rule in `docs/design/high-availability.md` §4.3.
+Codifies the design rule in `docs/design/high-availability.md`.
 
 WHY: `user_threshold` is a per-tenant CONFIG value emitted by every
 threshold-exporter replica. Under HA the exporter runs replicaCount=2 with
@@ -301,7 +301,7 @@ def main() -> int:
         print(f"\n❌ {total_violations} non-`max` aggregation(s) of "
               f"user_threshold. Under HA (replicaCount=2, no leader-election) "
               f"`sum` DOUBLES the threshold — use `max by(...)`. "
-              f"See docs/design/high-availability.md §4.3.", file=sys.stderr)
+              f"See docs/design/high-availability.md.", file=sys.stderr)
         return EXIT_VIOLATION if args.ci else EXIT_OK
     print(f"✅ All user_threshold aggregations across {len(targets)} files use `max`.")
     return EXIT_OK

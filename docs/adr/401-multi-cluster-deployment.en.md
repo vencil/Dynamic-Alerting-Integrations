@@ -212,4 +212,3 @@ What changes for alerts, silences and local queries at the edge once the externa
 - [ADR-302](./302-multi-tenant-grouping-architecture.en.md) — `_expected_exporters`
 - [Federation Integration Guide](../integration/federation-integration.en.md) — detailed integration steps
 - [BYO Alertmanager integration guide](../integration/byo-alertmanager-integration.en.md)
-- [Scenario: Multi-Cluster Federation](../scenarios/multi-cluster-federation.en.md) — a multi-cluster deployment walkthrough

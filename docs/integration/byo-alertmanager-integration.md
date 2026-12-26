@@ -731,19 +731,18 @@ match:
   - 'alert_source="tenant"'
 ```
 
-它不會撈到那 3 條帶 `tenant` 的平台告警（下一節），也不必理解「label 不存在等於空字串」。⚠️ 它只涵蓋**平台出貨的** rule pack（含自訂告警）。你自己寫的規則、`migrate-rule` 寫回的舊規則不帶 `alert_source`；要連它們一起收，寫 `alert_source!="platform"`（「平台以外的全部」，缺 label 的也算）。
+它不會撈到那 4 條帶 `tenant` 的平台告警（下一節），也不必理解「label 不存在等於空字串」。⚠️ 它只涵蓋**平台出貨的** rule pack（含自訂告警）。你自己寫的規則、`migrate-rule` 寫回的舊規則不帶 `alert_source`；要連它們一起收，寫 `alert_source!="platform"`（「平台以外的全部」，缺 label 的也算）。
 
 ### 兜底：`tenant=""`（⚠️ 負向斷言，有已知陷阱且**不完整**）
 
-除了下面 3 條，其餘都完全沒有 `tenant` label，所以 `tenant=""` 接得住它們。**這 3 條接不到**（全部 `severity: warning`）：
+除了下面 4 條，其餘都完全沒有 `tenant` label，所以 `tenant=""` 接得住它們。**這 4 條接不到**（全部 `severity: warning`）：
 
 | 告警 | `tenant` 從哪來 |
 |---|---|
 | `TenantMetricsOverLimit` | rule-level `labels.tenant`（也來自 expr 結果集） |
+| `CustomAlertReplicasDisagree` | rule-level `labels.tenant`（值來自 expr 的 `count by (tenant, …)`） |
 | `FederationRejectionRateAnomaly` | expr `sum by (tenant)` 產生的 **runtime** label |
 | `FederationGatewayBackendErrors` | expr `sum by (tenant)` 產生的 **runtime** label |
-
-⚠️ 後兩條特別容易漏判：它們的 rule-level `labels:` 裡**沒有** `tenant`，只在告警實際觸發時由 expr 的聚合維度帶出來——只讀規則檔的 `labels:` 會誤以為它們無 tenant。
 
 因此 `tenant=""` 是一個**不完整的兜底**：它確實能接住「未來漏打 `alert_source`、且結果集無 tenant」的新規則，但**接不到**任何 per-tenant 聚合形狀的平台告警——而聯邦面的告警正是這個形狀。代價還包括：它同時接住任何其他碰巧沒有 tenant 的告警。**正向的 `alert_source="platform"` 才是全部接得住的完整選法**，`tenant=""` 只適合當作額外的第二層網。
 
@@ -751,14 +750,14 @@ match:
 
 | 寫法 | 實際會匹配到 |
 |---|---|
-| `tenant=""` | 無 `tenant` label 的告警（平台告警裡除上述 3 條以外的全部）✅ 這是兜底想要的 |
+| `tenant=""` | 無 `tenant` label 的告警（平台告警裡除上述 4 條以外的全部）✅ 這是兜底想要的 |
 | `tenant=~".*"` | **所有告警，含全部平台告警** ⚠️ `.*` 匹配空值 |
-| `tenant!=""` / `tenant=~"\S+"` | 任何帶 tenant 的告警——⚠️ **包含上表那 3 條平台告警**，不等於「只要租戶告警」 |
+| `tenant!=""` / `tenant=~"\S+"` | 任何帶 tenant 的告警——⚠️ **包含上表那 4 條平台告警**，不等於「只要租戶告警」 |
 | `alert_source="tenant"` | 平台出貨的租戶 rule pack 告警 ✅ 正向，「只要租戶告警」用這個 |
 | `alert_source!="platform"` | 平台告警以外的全部，含沒有 `alert_source` 的告警（你自己寫的規則、`migrate-rule` 寫回的舊規則）✅ |
 | `alert_source=""` | ⚠️ 自 #1273 起**碰不到任何出貨的租戶告警**（它們都帶 `alert_source="tenant"`），只剩沒有這個 label 的告警 |
 
-也就是說，想寫「所有租戶的告警」而順手寫成 `tenant=~".*"`，會**把平台告警一起吃進租戶通道**。這是 Alertmanager 的長期已知陷阱（[alertmanager#2102](https://github.com/prometheus/alertmanager/issues/2102)）。而換成 `tenant!=""` 只解決一半——它仍會撈到那 3 條 per-tenant 聚合的平台告警。自 #1273 起直接寫正向的 `alert_source="tenant"` 即可。
+也就是說，想寫「所有租戶的告警」而順手寫成 `tenant=~".*"`，會**把平台告警一起吃進租戶通道**。這是 Alertmanager 的長期已知陷阱（[alertmanager#2102](https://github.com/prometheus/alertmanager/issues/2102)）。而換成 `tenant!=""` 只解決一半——它仍會撈到那 4 條 per-tenant 聚合的平台告警。自 #1273 起直接寫正向的 `alert_source="tenant"` 即可。
 
 ⛔ **升級前請搜尋自己的設定**：#1273 以前本指南建議的「只要租戶告警」是 `tenant!=""` ＋ `alert_source=""`，平台出貨的 silent-mode `inhibit_rules` 也用 `alert_source=""`。這兩處在租戶告警帶上 `alert_source="tenant"` 之後**一則都匹配不到**：route 會收不到租戶告警，inhibit 會什麼都不抑制。改法：route 換成 `alert_source="tenant"`（或要連缺 label 的告警一起收時用 `alert_source!="platform"`）；inhibit 的 target 換成 `alert_source!="platform"`（出貨的 `configmap-alertmanager.yaml` 已改，從舊 base 重新產生的設定要自己改）。 搜尋之外，`generate-routes` 也會替你找：`_routing_enforced.match` 裡的舊寫法報 `routing_enforced_match_alert_source`，`--output-configmap`／`--output-alertmanager`／`--apply` 組出的設定（你的 base，或叢集上的來源）裡 route 與 inhibit rule 的舊寫法報 `alert_source_matcher_stale`，兩者都是 WARN、不擋、照寫的輸出（[#4927](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4927)，見 [CLI 參考](../cli-reference.md)）。手開的 silence 不經產生器，仍要自己搜。⚠️ v2.9.0 映像不報這兩項 <!-- image-caveat: v2.9.0 -->
 
@@ -775,19 +774,19 @@ match:
    ⚠️ 若要在 base 設定裡手加第二條 route 補上另一個需求：重新產生時它會保留（輸出每次都從你的 base 重新渲染，[#1211](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1211)），位置在平台路由與 enforced 路由之後、租戶路由之前。所以它不帶 `continue: true` 又匹配到租戶告警時，那些告警到不了租戶自己的路由——手加的 route 請只匹配你要的告警，或加 `continue: true`。receiver 不要取名 `tenant-…`／`platform-enforced…`：那兩種名字只有產生器會寫，base 裡出現會被拒收（結束碼 1）。⚠️ v2.9.0 映像仍整段取代 `route.routes`，手加的 route 會在下一次重新產生時消失 <!-- image-caveat: v2.9.0 -->
 
 4. **模式 B（`{{tenant}}` 展開）不能拿來收平台告警——而且它的失敗方式有兩種、方向相反**：per-tenant enforced route 硬帶 `tenant="<name>"` matcher（`scripts/tools/ops/_grar_routes.py`）。
-   - **收不到**：完全沒有 `tenant` label 的那些（下一條那 3 條以外的全部）永遠匹配不到任何 per-tenant route。
-   - **⚠️ 收太多（3 條）**：`TenantMetricsOverLimit` / `FederationRejectionRateAnomaly` / `FederationGatewayBackendErrors` **會**匹配到——它們帶 `tenant`（後兩者來自 expr 的 `sum by (tenant)`，只在開火時存在）。於是**平台自己的故障告警被送進該租戶的通道**，而 enforced route 是 `continue: true`，它還會繼續落到該租戶的主 route，**投遞兩次**。其中 `FederationGatewayBackendErrors` 的規則註解明說那是平台的錯、不是租戶的錯——送給租戶是錯的收件人。
+   - **收不到**：完全沒有 `tenant` label 的那些（下一條那 4 條以外的全部）永遠匹配不到任何 per-tenant route。
+   - **⚠️ 收太多（4 條）**：`TenantMetricsOverLimit` / `CustomAlertReplicasDisagree` / `FederationRejectionRateAnomaly` / `FederationGatewayBackendErrors` **會**匹配到——它們帶 `tenant`（聯邦的兩條來自 expr 的 `sum by (tenant)`，只在開火時存在）。於是**平台自己的故障告警被送進該租戶的通道**，而 enforced route 是 `continue: true`，它還會繼續落到該租戶的主 route，**投遞兩次**。其中 `FederationGatewayBackendErrors` 的規則註解明說那是平台的錯、不是租戶的錯——送給租戶是錯的收件人。
 
-   **要收平台告警只能用模式 A。** 若你因為租戶告警的需求而必須用模式 B，請理解那 3 條會外溢到租戶通道；要擋掉就在 `match` 加 `alert_source="tenant"`（只收平台出貨的租戶告警）或 `alert_source!="platform"`（連缺 label 的一起收，與平台自己在 silent-mode inhibit 上用的排除條件同型）。
+   **要收平台告警只能用模式 A。** 若你因為租戶告警的需求而必須用模式 B，請理解那 4 條會外溢到租戶通道；要擋掉就在 `match` 加 `alert_source="tenant"`（只收平台出貨的租戶告警）或 `alert_source!="platform"`（連缺 label 的一起收，與平台自己在 silent-mode inhibit 上用的排除條件同型）。
 
 ### 接上之後的噪音特性（先看再接）
 
 平台告警**繞過了平台大部分的降噪機制**，因為那些機制都以 `tenant` / `metric_group` 為 key：
 
-- **Severity dedup 不生效**：產生器的 dedup inhibit rule 兩側都要求 `metric_group=~".+"` 且 `tenant=~".+"`，而平台告警**零條有 `metric_group`**（除那 3 條外連 `tenant` 也沒有）。免疫的成因是**前者**——`metric_group` 一條都沒有，所以連帶 tenant 的那 3 條也不會被 dedup 掉。實例：`ThresholdExporterDown`（warning）與 `ThresholdExporterAbsent`（critical）在全滅時會**雙發**，不會像租戶告警那樣被壓成一則。
-- **Silent mode 不生效（成因與上一條不同）**：`TenantSilentWarning` / `TenantSilentCritical` 的 inhibit target 是 `severity=<...>` + `tenant=~".+"`——上面那 3 條帶 tenant 的平台 warning **原本落在 target 內**，租戶只要開一次 `_silent_mode` 就能把平台自己的故障告警消音。這兩條 inhibit 的 `target_matchers` 因此帶 `alert_source!="platform"`（語意：平台告警以外的全部；#1273 以前寫成 `alert_source=""`，租戶告警帶上 `alert_source="tenant"` 後必須改），平台告警因此免疫。⚠️ 兩條的免疫來源不同，別混記：**dedup 是「本來就沒有 `metric_group`」**，**silent mode 是「加了排除條件」**。
-  同一個缺口曾有**第二個面**：週期維護窗以前會變成只帶 `tenant="<name>"` matcher 的 Alertmanager silence，租戶開維護窗口一樣會把那 3 條平台告警靜音。自 [#3639](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3639) 起週期窗由 exporter 判斷、不再建 silence，而平台 rule pack 不帶維護子句，所以租戶的維護狀態（一次性或週期）碰不到平台告警。⚠️ 自己手開租戶級 silence 時仍要記得：**inhibit 與 silence 是不同機制**，只帶 `tenant` matcher 的 silence 一樣會蓋到那 3 條，要加 `alert_source!="platform"`（#1273 以前寫的 `alert_source=""` 現在會讓 silence 什麼租戶告警都蓋不到）。
-- **`absent()` 型告警在元件未部署時常態 firing**：`ThresholdExporterAbsent`、`TenantExporterJobAbsent`、`FederationRevocationReconcileStale`、`FederationAuditPipelineSilent` **四條**是設計上的「東西不見了就叫」（最後兩條屬聯邦面，未啟用聯邦時必然亮燈），在 demo / 部分部署的環境會持續亮燈。接上通道前先確認這些元件都真的部署了，否則第一天就會收到穩定噪音。
+- **Severity dedup 不生效**：產生器的 dedup inhibit rule 兩側都要求 `metric_group=~".+"` 且 `tenant=~".+"`，而平台告警**零條有 `metric_group`**（除那 4 條外連 `tenant` 也沒有）。免疫的成因是**前者**——`metric_group` 一條都沒有，所以連帶 tenant 的那 4 條也不會被 dedup 掉。實例：`ThresholdExporterDown`（warning）與 `ThresholdExporterAbsent`（critical）在全滅時會**雙發**，不會像租戶告警那樣被壓成一則。
+- **Silent mode 不生效（成因與上一條不同）**：`TenantSilentWarning` / `TenantSilentCritical` 的 inhibit target 是 `severity=<...>` + `tenant=~".+"`——上面那 4 條帶 tenant 的平台 warning **原本落在 target 內**，租戶只要開一次 `_silent_mode` 就能把平台自己的故障告警消音。這兩條 inhibit 的 `target_matchers` 因此帶 `alert_source!="platform"`（語意：平台告警以外的全部；#1273 以前寫成 `alert_source=""`，租戶告警帶上 `alert_source="tenant"` 後必須改），平台告警因此免疫。⚠️ 兩條的免疫來源不同，別混記：**dedup 是「本來就沒有 `metric_group`」**，**silent mode 是「加了排除條件」**。
+  同一個缺口曾有**第二個面**：週期維護窗以前會變成只帶 `tenant="<name>"` matcher 的 Alertmanager silence，租戶開維護窗口一樣會把那 4 條平台告警靜音。自 [#3639](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3639) 起週期窗由 exporter 判斷、不再建 silence，而平台 rule pack 不帶維護子句，所以租戶的維護狀態（一次性或週期）碰不到平台告警。⚠️ 自己手開租戶級 silence 時仍要記得：**inhibit 與 silence 是不同機制**，只帶 `tenant` matcher 的 silence 一樣會蓋到那 4 條，要加 `alert_source!="platform"`（#1273 以前寫的 `alert_source=""` 現在會讓 silence 什麼租戶告警都蓋不到）。
+- **`absent()` 型告警在元件未部署時常態 firing**：`ThresholdExporterAbsent`、`TenantExporterJobAbsent`、`FederationRevocationReconcileStale`、`FederationAuditPipelineSilent` **四條**是設計上的「東西不見了就叫」（最後兩條屬聯邦面，沒有部署聯邦元件時不會響），前兩條在 demo / 部分部署的環境會持續亮燈。接上通道前先確認這些元件都真的部署了，否則第一天就會收到穩定噪音。
   > `MassExporterOutage` **不在此列**：它的 expr 尾端是 `unless on() absent(up{job="tenant-exporters"})`，整個 job 不存在時**刻意抑制自己**，把「exporter 面整片消失」這個情境單獨留給 `TenantExporterJobAbsent` 承接。它恰恰是「元件未部署時**不**叫」的那一類。
 - **⛔ 第一天必然收到的一則：`AlertmanagerWebhookNotificationsFailing`**：出貨的 `secret-watchdog-heartbeat.yaml` 是 placeholder（`REPLACE_WITH_EXTERNAL_DEAD_MANS_SWITCH_URL`），而 Watchdog route 的 `repeat_interval` 是 3m ⇒ Alertmanager 每 3 分鐘送出一次必失敗的 webhook ⇒ 該規則（`increase(...[10m]) > 0`、`for: 15m`）在**未設定外部 DMS 的環境會永久 firing**。這不是「可能」的噪音，是接上通道後 15 分鐘內**一定**會拿到的第一則。先做完[自我存活性指南①](alerting-plane-self-liveness.md)填好 Secret，再接通道。
   ⚠️ **順帶一個誤診陷阱**：`alertmanager_notifications_failed_total` **沒有 per-receiver label**（只有 `integration` / `reason`），所以你新加的 NOC webhook 若失敗，餵的是**同一個 counter**。後果有二：(a) 告警文字會指著 watchdog secret 叫你去查，實際壞的是 NOC webhook；(b)「webhook 壞了」這則告警本身會被路由到那個壞掉的 webhook。判別方式只能看 Alertmanager 自己的 log／`amtool` 而非這個指標。
@@ -812,16 +811,3 @@ match:
 ## Alertmanager Operator Path
 
 > 使用 Prometheus Operator 管理 Alertmanager？路由一樣由 `generate-routes` 渲染，輸出放進 Secret、由 Alertmanager CR 的 `spec.configSecret` 載入；平台不產生 AlertmanagerConfig CRD（它的路由會被 Operator 插在全域路由之前並強制 `continue: true`）。流程見 [Operator Alertmanager 整合](operator-alertmanager-integration.md)，導覽見 [Prometheus Operator 整合手冊](prometheus-operator-integration.md)。
-
-## 相關資源
-
-| 資源 | 相關性 |
-|------|--------|
-| ["BYO Alertmanager Integration Guide"] | ⭐⭐⭐ |
-| ["Bring Your Own Prometheus (BYOP) — 現有監控架構整合指南"](./byo-prometheus-integration.md) | ⭐⭐⭐ |
-| ["Threshold Exporter API Reference"](../api/README.md) | ⭐⭐ |
-| ["性能基準 (Performance Benchmarks)"](../benchmarks.md) | ⭐⭐ |
-| ["da-tools CLI Reference"](../cli-reference.md) | ⭐⭐ |
-| ["Grafana Dashboard 導覽"](../grafana-dashboards.md) | ⭐⭐ |
-| ["驗證場景與平台行為"](../scenarios/verified-scenarios.md) | ⭐⭐ |
-| ["Shadow Monitoring SRE SOP"](../shadow-monitoring-sop.md) | ⭐⭐ |

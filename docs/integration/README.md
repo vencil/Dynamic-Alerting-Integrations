@@ -61,5 +61,5 @@ lang: zh
 ## 下一步
 
 - 還在評估？→ [決策矩陣](../getting-started/decision-matrix.md) · [架構與設計](../architecture-and-design.md)
-- 想先動手？→ [Platform Engineer 快速入門](../getting-started/for-platform-engineers.md) · [實戰場景指南](../scenarios/README.md)
+- 想先動手？→ [Platform Engineer 快速入門](../getting-started/for-platform-engineers.md)
 - 遷移既有系統？→ [遷移指南](../migration-guide.md)

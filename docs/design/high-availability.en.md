@@ -1,111 +1,103 @@
 ---
-title: "High Availability (HA) Design — Replicas, PDB, Preventing Double-Counting"
+title: "High Availability Design"
 tags: [architecture, high-availability, design]
-audience: [platform-engineer, devops]
+audience: [platform-engineer, sre]
 version: v2.9.0
 lang: en
 parent: architecture-and-design.en.md
 ---
-# High Availability (HA) Design
+
+# High Availability Design
 
 > **Language / 語言：** **English (Current)** | [中文](high-availability.md)
->
-> ← [Back to Main Document](../architecture-and-design.en.md)
 
-## 4. High Availability Design
+threshold-exporter runs two replicas by default. This page says what that guarantees, what to watch for when writing rules, and what to do when one of the related alerts fires.
 
-### 4.1 Deployment Strategy
+If an alert brought you here, go to [Handling the alerts](#handling-the-alerts). For how you learn that Prometheus or Alertmanager itself is down, see [Alerting plane self-liveness](../integration/alerting-plane-self-liveness.en.md).
 
-```yaml
-replicas: 2
-strategy:
-  type: RollingUpdate
-  rollingUpdate:
-    maxUnavailable: 0    # Zero-downtime rolling update
-    maxSurge: 1
+## What the default deployment guarantees
 
-affinity:
-  podAntiAffinity:
-    preferredDuringSchedulingIgnoredDuringExecution:
-      - weight: 100
-        podAffinityTerm:
-          topologyKey: kubernetes.io/hostname
-```
+| Situation | Result | How |
+|---|---|---|
+| Updating config or version | A replica is always serving | New Pods start before old ones stop (`maxUnavailable: 0`) |
+| Draining a node | At least one Pod stays | PodDisruptionBudget `minAvailable: 1` |
+| A node fails | The other replica keeps serving | The two Pods are placed on different nodes where possible |
 
-**Features:**
-- 2 replicas spread across different nodes
-- During rolling update, always 1 replica available
-- Kind single-node cluster: soft affinity allows bin-packing
+**Not guaranteed**:
 
-### 4.2 Pod Disruption Budget
+- Spreading is a preference, not a rule. With too few nodes both Pods land on the same one.
+- The PDB covers deliberate actions such as a drain, not a node failure, and it is not created when `replicaCount` is 1.
 
-```yaml
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: threshold-exporter-pdb
-spec:
-  minAvailable: 1
-  selector:
-    matchLabels:
-      app: threshold-exporter
-```
+## Use max for thresholds in rules
 
-**Effect:** during voluntary disruptions such as draining a node, at least 1 selected Pod stays available (the PDB does not guarantee that Prometheus can scrape it). The PDB is created only when `replicaCount` is greater than 1 (`helm/threshold-exporter/templates/pdb.yaml`), and it does not cover involuntary disruptions such as a node failure.
+Each replica emits the same `user_threshold`. A threshold is a setting, equal on every replica, so take the `max`; with `sum` the threshold doubles and the alert stops firing.
 
-### 4.3 Critical: `max by(tenant)` vs `sum`
-
-#### ❌ Wrong: Using `sum`
 ```yaml
 - record: tenant:alert_threshold:mysql_connection_usage_percent
   expr: |
-    sum by(tenant)
-      user_threshold{tenant=~".*", component="mysql", metric="connection_usage_percent"}
+    max by(tenant) (
+      user_threshold{component="mysql", metric="connection_usage_percent", severity="warning"}
+    )
 ```
 
-**Problem:**
-- Prometheus scrapes the same metric from two replicas → double value
-- `sum by(tenant)` adds values from both replicas → **threshold doubled**
-- Alerts fire incorrectly
+The database's own metrics are not affected; keep using `sum` where it is right. `check_ha_threshold_aggregation.py` checks the shipped rules.
 
-#### ✓ Correct: Using `max`
-```yaml
-- record: tenant:alert_threshold:mysql_connection_usage_percent
-  expr: |
-    max by(tenant)
-      user_threshold{tenant=~".*", component="mysql", metric="connection_usage_percent"}
-```
+## Showing tenant details in a notification
 
-**Advantage:**
-- Takes the maximum value from both replicas (logically identical)
-- Avoids double-counting
-- Alert threshold accurate under HA
-
-#### `tenant_metadata_info`: not joined, queried in annotations
-
-Every replica also serves its own copy of `tenant_metadata_info{tenant, runbook_url, owner, tier}`. The platform's Prometheus scrapes per pod (the raw config's `platform-components` job uses `role: endpointslice`, and a Prometheus Operator ServiceMonitor also discovers endpoints, so each pod is its own target), and the same tenant arrives twice, differing only in `instance`/`pod`.
-
-Rules **do not join** this metric, and alerts carry no runbook_url/owner/tier labels. An annotation that shows metadata reads it with one query template (owner and tier change only the final field name):
+`tenant_metadata_info` (owner, runbook_url, tier) is also emitted once per replica. **Do not join it in a rule**; query it in the annotation:
 
 ```yaml
 annotations:
   runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
 ```
 
-- `topk(1, …)` takes one series when the two replicas each serve a copy; for a tenant without metadata the query returns nothing, `with` does not expand, the annotation is an empty string and the alert still fires.
-- Why not a join: a join makes metadata part of the alert's identity. A raw join hits many-to-many with several replicas and the whole rule stops evaluating; collapsing the right-hand side to one series per tenant fixes that, but which series the collapse picks changes during the reload window (see the known limitation below), and when the alert's labels change so does its identity and `for:` restarts. VictoriaMetrics' `topk` may pick a different one of several equal-valued series on each evaluation, so that tenant would not fire during the window.
-- `check_metadata_annotations.py` refuses any expression that joins `tenant_metadata_info` (it may appear only on the right of `and`/`unless`; `or` is refused too, since it passes right-hand series through with their labels), and refuses `$labels.runbook_url`/`owner`/`tier` and any metadata query other than this template. `tests/rulepacks/rule-pack-metadata-replicas_test.yaml` uses two replica series, with one tenant's replicas serving different `runbook_url` values, and checks on both promtool and vmalert-tool that every tenant's alert fires exactly once, carries no metadata label, and that annotations show the metadata.
+A join makes these fields part of the alert's identity, so changing one restarts the alert's timer. `check_metadata_annotations.py` rejects such a join.
 
-**Known limitation: during the reload window, annotations may show either replica's metadata.** The window can last a minute or two: each replica checks its config only every `reloadInterval` (30s by default in helm/threshold-exporter), and an update to the mounted ConfigMap reaches each replica through its own node's kubelet sync (typically tens of seconds, sometimes over a minute); the two delays add up, so the replicas can switch to the new version that far apart. The window only affects the tenant whose metadata changed: its notifications may show the old or the new `runbook_url`/`owner`/`tier`. The alert's identity and firing are unaffected, and so are other tenants.
+For a minute or two during a config update one replica may be new and the other old, and the notification shows one of the two. Whether the alert fires is not affected.
 
-### 4.4 Self-Monitoring (Platform Rule Pack)
+## Handling the alerts
 
-4 dedicated alerts monitor threshold-exporter itself:
+The commands assume the release is in `monitoring`. Look at the Pods first:
 
-| Alert | Condition | Action |
-|-------|-----------|--------|
-| ThresholdExporterDown | `up{job="threshold-exporter"} == 0` for 2m | PagerDuty → SRE |
-| ThresholdExporterAbsent | Metrics absent > 5m | Warning → Platform team |
-| TooFewReplicas | `count(up{job="threshold-exporter"}) < 2` | Warning → SRE |
-| HighRestarts | `rate(container_last_terminated_reason[5m]) > 0.1` | Investigation |
+```bash
+kubectl -n monitoring get pods -l app=threshold-exporter -o wide
+kubectl -n monitoring logs deployment/threshold-exporter --tail=50
+```
 
+### ThresholdExporterDown
+
+One replica cannot be scraped; the other is still serving, so alerting is not affected yet.
+
+- The Pod is not `Running`: `kubectl describe pod` shows why.
+- The Pod is fine: Prometheus cannot reach it. Check the NetworkPolicy and the error on Prometheus' Targets page.
+
+### ThresholdExporterAbsent
+
+**No replica can be scraped, so every tenant threshold alert has stopped.** Handle this first.
+
+1. No Pods: `kubectl -n monitoring get events --sort-by=.lastTimestamp`. Common causes are an image that cannot be pulled and a mounted config ConfigMap that does not exist.
+2. Just deployed: `helm rollback threshold-exporter -n monitoring` returns to the previous release.
+3. The Pods are fine: check Prometheus' scrape config; the job must be named `threshold-exporter`.
+
+### ThresholdExporterTooFewReplicas
+
+Fewer than two replicas can be scraped; losing one more stops everything. Find the missing one as described above. It also fires when `replicaCount` was set to 1.
+
+### ThresholdExporterHighRestarts
+
+More than 3 restarts within an hour. See why the last one ended:
+
+```bash
+kubectl -n monitoring get pod <pod> -o jsonpath='{.status.containerStatuses[0].lastState.terminated.reason}{"\n"}'
+kubectl -n monitoring logs <pod> --previous --tail=50
+```
+
+For `OOMKilled`, raise the memory limit; see [Deployment sizing](../integration/deployment-sizing.en.md).
+
+### CustomAlertReplicasDisagree
+
+The replicas have served different content for the same custom alert for over 10 minutes. **That alert does not fire meanwhile.** Compare the value per Pod and restart the one still on the old config:
+
+```promql
+user_threshold{component="custom", tenant="<tenant>"}
+```
