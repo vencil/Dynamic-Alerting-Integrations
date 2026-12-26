@@ -57,7 +57,7 @@ graph LR
     E -->|thresholds as metrics| P[Prometheus]
     R["Rule packs<br/>shared by all tenants"] --> P
     P -->|over threshold| A[Alertmanager]
-    A -->|routed by tenant| N["Each tenant's channel"]
+    A -->|routed by tenant| N["Channels of each tenant"]
 ```
 
 The usual approach writes one rule per tenant:
