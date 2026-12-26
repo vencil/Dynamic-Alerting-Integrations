@@ -37,6 +37,7 @@ import { holdSignIn } from '../../_common/auth/sign-in.js';
 import { useCapabilities, useConfirm } from '../../_common/shell/shell-context.js';
 import { isPlainMap, parseTenantYaml } from '../../_common/validation/yaml-parser.js';
 import { counterexampleComment, getValueCounterexample } from '../../_common/data/rule-packs.js';
+import { CLOSE_WHILE_SAVING } from '../utils/close-while-saving.js';
 import { AddThreshold, VersionStatus } from './ThresholdAdd.jsx';
 import { addedRow, criticalNotAbove, draftProblems, thresholdSections, unprotectedRows } from '../utils/threshold-rows.js';
 
@@ -335,12 +336,7 @@ function ThresholdsModal({ tenantId, onClose }) {
   async function requestClose() {
     // The request is out: closing does not take it back.
     if (saving) {
-      if (await confirm({
-        title: t('還在儲存', 'Still saving'),
-        consequence: t('關閉視窗不會取消儲存，修改仍可能生效。', 'Closing does not cancel the save; your changes may still be applied.'),
-        confirmLabel: t('仍要關閉', 'Close anyway'),
-        cancelLabel: t('等它完成', 'Wait'),
-      })) onClose();
+      if (await confirm(CLOSE_WHILE_SAVING)) onClose();
       return;
     }
     if (dirty && !(await confirm({
