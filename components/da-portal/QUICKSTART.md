@@ -30,7 +30,7 @@ docker run --rm -p 8080:80 ghcr.io/vencil/da-portal:v2.9.0
 >
 > ```sh
 > cd try-local
-> docker compose up da-portal tenant-api    # 約 10 秒，旗艦工具全活
+> docker compose up oauth2-proxy    # 首次會先 build；開 http://localhost:8080
 > ```
 
 ## 接下來

@@ -363,11 +363,8 @@ def test_live_repo_is_consistent():
     repo = Path(__file__).resolve().parents[2]
     ex, scanned = _lint_exemptions.LintExemptions(
         "cross-ns-url", scope="full", root=repo), []
-    violations, infos, _ = lint.check_repo(repo, ex, scanned)
+    violations, _infos, _ = lint.check_repo(repo, ex, scanned)
     assert violations == [] and ex.unmatched(scanned) == []
-    # exactly the one registered exemption: the compose legacy alias
-    assert len(infos) == 1
-    assert "tenant-api.monitoring.svc" in infos[0]
 
 
 # ── #1004 Option D: config DATA loaded from external file, fail-closed ───────

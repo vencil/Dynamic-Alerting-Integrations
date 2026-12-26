@@ -38,3 +38,6 @@ upstreamConfig:
   - id: api
     path: /api/
     uri: unix:///run/ta-human/human.sock
+  - id: portal
+    path: /
+    uri: http://da-portal:80

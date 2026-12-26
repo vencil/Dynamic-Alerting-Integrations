@@ -52,6 +52,7 @@ pytestmark = pytest.mark.skipif(
 # ── smoke.sh ────────────────────────────────────────────────────────────
 
 GOOD_PREVIEW = {"preview": "real"}
+TENANT_FILE = "tenants:\n  tenant-one: {}  # no quoting \u2014 kept as is\n"
 
 
 def _preview_verdict(body: dict, mode: str):
@@ -114,15 +115,31 @@ def _make_handler(preview: dict, seen: list):
                     self._send(200, {"email": "dev@local"})
             elif path == "/api/v1/tenants":
                 self._send(200, [{"id": "tenant-one"}, {"id": "tenant-two"}])
+            elif path == "/api/v1/tenants/tenant-one":
+                if preview.get("read") == "500":
+                    self._send(500, {})
+                else:
+                    self._send(200, {"source_hash": "h",
+                                     **({} if preview.get("read") == "no-yaml" else {"raw_yaml": TENANT_FILE})})
             elif path == "/" and not (self.headers.get("Host") or "").startswith(
                     ("localhost", "127.0.0.1")) and preview.get("grafana") != "any-host":
                 # #4843: Grafana's enforce_domain redirects any Host but
                 # localhost; `grafana: any-host` plays one that serves it.
                 self._send(301, {})
-            elif path == "/":
+            elif path == "/" or (path == "/assets/dist/tool-registry.json"
+                                 and preview.get("portal") != "not-the-portal"):
                 self._send(200, {})
             else:
                 self._send(404, {"error": "not found"})
+
+        def do_PUT(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+            seen.append(("PUT", self.path, body))
+            nth = sum(s[0] == "PUT" for s in seen)
+            if preview.get("save") == "refused" or (preview.get("save") == "stuck" and nth == 2):
+                self._send(422, {"code": "GENERATOR_FINDINGS"})
+            else:
+                self._send(200, {"status": "ok"})
 
         def do_POST(self):
             path = self.path.split("?", 1)[0]
@@ -225,7 +242,7 @@ def _run_smoke(tmp_path: Path, preview: dict, dotenv: str = ""):
         env = {**os.environ, "SMOKE_HOST": "127.0.0.1", "SMOKE_ALERT_TIMEOUT": "5",
                "SMOKE_GENERATOR_TIMEOUT": "2",
                "EXPOSE_PROM_PORT": port, "EXPOSE_API_PORT": port,
-               "EXPOSE_PORTAL_PORT": port, "EXPOSE_GRAFANA_PORT": port,
+               "EXPOSE_GRAFANA_PORT": port,
                "EXPOSE_API_PROBE_PORT": str(probe.server_address[1])}
         proc = subprocess.run([BASH, str(script)], capture_output=True, text=True,
                               encoding="utf-8", env=env, timeout=60)
@@ -272,6 +289,42 @@ def test_smoke_fails_when_the_generator_container_cannot_judge(tmp_path):
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "generator": "0"})
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "tenant_api_policy_available is not 1" in proc.stderr, proc.stderr
+
+
+def test_smoke_saves_a_tenant_and_puts_its_bytes_back(tmp_path):
+    proc, seen = _run_smoke(tmp_path, GOOD_PREVIEW)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert [s[2] for s in seen if s[0] == "PUT"] == [TENANT_FILE + "# smoke\n", TENANT_FILE]
+
+
+def test_smoke_fails_when_a_save_does_not_land(tmp_path):
+    """Every page loads and the generator answers its status, yet no save can
+    pass (it could not read the tenant schema; the config files were not
+    writable by tenant-api)."""
+    proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "save": "refused"})
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "saving tenant tenant-one returned HTTP 422" in proc.stderr, proc.stderr
+
+
+@pytest.mark.parametrize("read, needle", [
+    ("500", "/api/v1/tenants/tenant-one failed"), ("no-yaml", "without its YAML")])
+def test_smoke_writes_nothing_over_a_tenant_it_could_not_read(tmp_path, read, needle):
+    """Without the original bytes there is nothing to put back."""
+    proc, seen = _run_smoke(tmp_path, {**GOOD_PREVIEW, "read": read})
+    assert proc.returncode == 1 and needle in proc.stderr, proc.stdout + proc.stderr
+    assert not [s for s in seen if s[0] == "PUT"]
+
+
+def test_smoke_says_how_to_restore_when_the_second_save_fails(tmp_path):
+    proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "save": "stuck"})
+    assert proc.returncode == 1 and "git checkout try-local/seed/conf.d" in proc.stderr, proc.stderr
+
+
+def test_smoke_fails_when_the_portal_page_is_not_the_portal(tmp_path):
+    """A 200 on "/" from something else: the portal's own registry is missing."""
+    proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "portal": "not-the-portal"})
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "portal /assets/dist/tool-registry.json" in proc.stderr, proc.stderr
 
 
 def test_smoke_fails_when_a_client_can_choose_its_identity(tmp_path):

@@ -5,9 +5,9 @@
 # generator-service or git.
 #
 # The service's code is NOT copied in — compose bind-mounts the checkout's
-# scripts/tools at /opt/da-tools, so the demo judges with what the checkout
-# holds. This image is only the runtime the da-tools image gives it:
-# Python + PyYAML (same pins as components/da-tools/app/Dockerfile), git,
+# scripts/tools and docs/schemas under /opt/da-tools, so the demo judges with
+# what the checkout holds. This image is only the runtime the da-tools image
+# gives it: Python + PyYAML (same pins as components/da-tools/app/Dockerfile), git,
 # the reader binaries a judgement runs (da-guard, da-crdecode, da-read), and
 # the nonroot user at uid 10001 — which tenant-api runs as too
 # (docker-compose.yaml `user:`): the service answers only a peer of its own
@@ -86,4 +86,4 @@ USER nonroot:nonroot
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \
   CMD ["python3", "-c", "import socket,sys; s=socket.socket(socket.AF_UNIX); s.settimeout(4); s.connect('/run/da-generator/generator.sock'); s.sendall(b'GET /v1/status HTTP/1.1\\r\\nHost: h\\r\\n\\r\\n'); sys.exit(0 if s.recv(64).startswith(b'HTTP/1.1 200 ') else 1)"]
 
-ENTRYPOINT ["python3", "/opt/da-tools/ops/generator_service.py"]
+ENTRYPOINT ["python3", "/opt/da-tools/scripts/tools/ops/generator_service.py"]

@@ -331,9 +331,8 @@ helm push .build/<chart>-<x.y.z>.tgz oci://ghcr.io/vencil/charts
 
 元件映像升版後，[`try-local/`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/try-local/README.md) 展示環境要跟上。
 
-1. 把 `try-local/.env.example` 的 `PORTAL_TAG`、`TOOLS_TAG` 改成新版。升 `PORTAL_TAG` 時，一併檢查 `docker-compose.yaml` 裡為舊版 portal 保留的 `.monitoring` 網路別名還需不需要。
-2. threshold-exporter 與 tenant-api 從原始碼 build，不必改 tag。
-3. 起一次驗證（需要 `curl` 與 `jq`）：
+1. 把 `try-local/.env.example` 的 `TOOLS_TAG` 改成新版。其他平台元件從原始碼 build，沒有 tag 要改。
+2. 起一次驗證（需要 `curl` 與 `jq`）：
 
    ```bash
    cd try-local && cp .env.example .env && docker compose up -d

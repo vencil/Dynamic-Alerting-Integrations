@@ -7,7 +7,7 @@
 # Go the exporter serves with. Runs as non-root and serves POST /v1/preview on
 # the Unix socket PREVIEW_SOCKET names — no port (ADR-305 §5); tenant-api asks
 # it after authorizing the caller.
-#   try-local:  docker compose up tenant-api oauth2-proxy recipe-preview
+#   try-local:  docker compose up oauth2-proxy recipe-preview
 
 # ── da-guard ─────────────────────────────────────────────────────────────
 # Pinned to the native BUILDPLATFORM and cross-compiled to TARGETARCH

@@ -18,18 +18,6 @@ listed, including shapes nobody has thought of yet.
 
 ⛔ SCOPE — deliberately not checked, do not read a green run as more than it is:
 
-* **Not version parity with the deploy tree.** try-local holds its first-party
-  images at an older release on purpose: `try-local/docker-compose.yaml:84-90`
-  keeps a `.monitoring` network alias that only the pinned v2.8.0 portal image
-  needs, so bumping `PORTAL_TAG` without deleting the alias is a coupled edit
-  this module cannot see.
-  ⚠️ Do NOT cite the other two rationale comments in that file as support — both
-  went stale and are corrected in this change: `--dev-bypass-auth` DOES now ship
-  in a published image (`tenant-api/v2.9.7`+), and the portal healthcheck
-  override's stated trigger was fixed in `portal/v2.9.0`. Whether try-local
-  should therefore stop building tenant-api from source is a real question and
-  deliberately NOT settled here — it changes what the demo runs, not how it is
-  pinned.
 * **Not currency.** A release triple from two years ago passes. Nothing offline
   can tell the difference; that needs a registry round-trip.
 * **Not CVE coverage.** That lives in `test_nightly_scan_matrix_drift.py`
@@ -58,7 +46,6 @@ TESTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO_ROOT = os.path.dirname(TESTS_DIR)
 TRY_LOCAL = os.path.join(REPO_ROOT, "try-local")
 COMPOSE = os.path.join(TRY_LOCAL, "docker-compose.yaml")
-ENV_EXAMPLE = os.path.join(TRY_LOCAL, ".env.example")
 
 # Services that build from source. Named explicitly so that adding `build:` to
 # an existing service fails LOUDLY instead of quietly dropping it from the
@@ -69,8 +56,9 @@ ENV_EXAMPLE = os.path.join(TRY_LOCAL, ".env.example")
 # self-built images (test_nightly_scan_matrix_drift.py).
 # threshold-exporter (#4260): it reads ./seed/conf.d, which follows this
 # checkout's config format — see test_seed_readers_build_from_this_checkout.
+# da-portal (#4959): the README teaches this checkout's Tenant Manager.
 BUILT_FROM_SOURCE = frozenset({"tenant-api", "recipe-preview", "generator",
-                               "threshold-exporter"})
+                               "threshold-exporter", "da-portal"})
 
 # A pinned release: MAJOR.MINOR.PATCH, optional `v`, optional suffix
 # (`-alpine`, `-distroless-libc`, …). Rejects `latest`, `v2`, `8`, `12.4`,
@@ -210,26 +198,12 @@ def test_pulled_image_names_one_immutable_thing(service):
         f"patch.")
 
 
-def test_env_example_supplies_every_variable_the_images_interpolate():
-    """Bind the env file to what compose actually reads, not to a name suffix.
-
-    `try-local-smoke.yaml:26` does `cp .env.example .env` before `compose up`,
-    so `.env.example` is the operative value. ⛔ The previous version keyed on
-    `k.endswith("_TAG")`, so `CURL_VERSION=latest` sailed through — and its floor
-    was satisfiable by two knobs no compose service reads.
-    """
-    with open(ENV_EXAMPLE, encoding="utf-8") as fh:
-        env = dict(re.findall(r"^([A-Za-z_]\w*)=(\S*)", fh.read(), re.MULTILINE))
-    used = {n for s in _imaged().values() for n in _interpolated_names(s["image"])}
-    assert used, "no image interpolates a variable — this check has no subject"
-    for name in sorted(used):
-        assert name in env, (
-            f"{name} is interpolated into an image but absent from "
-            f".env.example, which CI copies to .env verbatim")
-        ref_with_env = f"repo/x:{env[name]}"
-        assert _classify(ref_with_env) in ("release", "digest"), (
-            f".env.example sets {name}={env[name]!r}, which is not a pinned "
-            f"release — CI copies this file and it wins over the compose default")
+def test_no_image_reads_a_variable():
+    """A tag from .env would be a pin this module does not see: compose lets
+    .env win over the file's default."""
+    read = {n: sorted(_interpolated_names(s["image"]))
+            for n, s in _imaged().items() if _interpolated_names(s["image"])}
+    assert read == {}
 
 
 def test_the_classifier_actually_classifies():
