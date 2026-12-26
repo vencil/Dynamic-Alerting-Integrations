@@ -5,7 +5,9 @@
 # pin without reading it, and the grafana/grafana bump in the image group does
 # not read it either. This job starts the Grafana image the k8s manifest pins,
 # with the plugin env the manifest sets, and asks Grafana whether each plugin
-# installed at its pinned version. Grafana 12.4.16 refuses an incompatible
+# installed at its pinned version, whether anything else got installed, and
+# whether every provisioned datasource and dashboard panel has its plugin.
+# Grafana 12.4.16 refuses an incompatible
 # pinned version and, with GF_PLUGINS_PREINSTALL_SYNC, refuses to start
 # (measured; see scripts/ops/grafana_plugin_smoke.py), so Grafana is the judge
 # and there is no compatibility table here to go stale.
