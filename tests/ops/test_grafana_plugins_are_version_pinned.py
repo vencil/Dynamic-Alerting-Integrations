@@ -4,11 +4,13 @@ Until TRK-2605 the Grafana Deployment set
 `GF_INSTALL_PLUGINS=victoriametrics-logs-datasource`, with no version, so every
 boot pulled whatever grafana.com served that day — the one residual risk in
 platform-log-aggregation-runbook.md §7.6 T5 after #2594 made third-party images
-digest-pinned by rule. Grafana 12.4 also installs a few app plugins of its own
+digest-pinned by rule. Grafana 13.4 also installs a few app plugins of its own
 (`defaultPreinstallPlugins` in pkg/setting/setting_plugins.go), unpinned and
-auto-updated, unless they are disabled.
+auto-updated, unless they are disabled, and auto-updates the datasource plugins
+its image carries (`prometheus` among them) unless
+`GF_PLUGINS_PREINSTALL_AUTO_UPDATE=false`.
 
-Measured against the grafana/grafana v12.4.12 source:
+Measured against the grafana/grafana v12.4.12 and v13.4.1 source:
 
 * `GF_INSTALL_PLUGINS` is deprecated: the image's run.sh warns, and the server
   migrates it to `preinstall_sync` (version syntax `id 1.2.3`).
@@ -27,8 +29,11 @@ The rules below, over every Grafana container in `k8s/**` and
 2. every `GF_PLUGINS_PREINSTALL[_SYNC]` entry is `<id>@<X.Y.Z>`, literal value;
 3. Renovate tracks every pinned entry (the grafana.com catalog datasource in
    renovate.json), so a pin is not a dead pin;
-4. each k8s Grafana disables Grafana's own unpinned default preinstalls, and the
-   Grafana minor is the one that list was taken from;
+4. each k8s Grafana disables Grafana's own unpinned default preinstalls, does not
+   auto-update the ones its image carries, does not disable a datasource it
+   provisions, and the Grafana minor is the one that list was taken from. What
+   the running Grafana really has is scripts/ops/grafana_plugin_smoke.py's
+   question; this rule is the one that needs no network;
 5. every non-core datasource type the k8s provisioning ConfigMap declares is a
    pinned plugin. This is the vacuity floor, and it does not come from the env
    it checks: drop the env (or the whole install point) and the provisioned
@@ -66,25 +71,32 @@ _GRAFANA_REPO = re.compile(r"(?:^|/)grafana/grafana(?:-oss|-enterprise)?$")
 DEPRECATED_ENV = "GF_INSTALL_PLUGINS"
 PREINSTALL_ENVS = ("GF_PLUGINS_PREINSTALL", "GF_PLUGINS_PREINSTALL_SYNC")
 DISABLE_ENV = "GF_PLUGINS_DISABLE_PLUGINS"
+AUTO_UPDATE_ENV = "GF_PLUGINS_PREINSTALL_AUTO_UPDATE"
 
 # `<plugin id>@<X.Y.Z>` and nothing after it (no `@url`). Grafana plugin ids
 # are lowercase `org-name-type`.
 _PINNED = re.compile(r"[a-z0-9][a-z0-9-]*@[0-9]+\.[0-9]+\.[0-9]+")
 
-# grafana/grafana v12.4.12, pkg/setting/setting_plugins.go L35-L40. Two more
-# (grafana-advisor-app, grafana-pathfinder-app) are added only behind feature
-# toggles that default to false in that release. A new Grafana minor can change
-# this list, so rule 4 also pins the minor it was read from: bumping Grafana to
-# another minor goes red until someone re-reads the list for that release.
+# grafana/grafana v13.4.1, pkg/setting/setting_plugins.go defaultPreinstallPlugins,
+# less the entries the image carries under data/plugins-bundled (cloudwatch,
+# elasticsearch, loki, prometheus, tempo, ...): those are not downloaded, only
+# auto-updated, and disabling one takes the datasource away. Two more are not on
+# it: grafana-pathfinder-app (feature toggle `interactiveLearning`, off when
+# 13.4.1 was started with this manifest) and grafana-assistant-app (Enterprise
+# only). A new Grafana minor can change this list, so rule 4 also pins the minor
+# it was read from: bumping Grafana to another minor goes red until someone
+# re-reads the list for that release.
 DEFAULT_PREINSTALLS = {
     "grafana-lokiexplore-app",
     "grafana-pyroscope-app",
     "grafana-exploretraces-app",
     "grafana-metricsdrilldown-app",
+    "grafana-advisor-app",
+    "grafana-assistantonboarding-app",
 }
-DEFAULTS_READ_FROM_MINOR = "12.4"
+DEFAULTS_READ_FROM_MINOR = "13.4"
 
-# Datasource types built into Grafana (no plugin install needed). Only the ones
+# Datasource types the Grafana image has (no plugin install needed). Only the ones
 # this repo could plausibly provision; an unlisted core type reads as a plugin
 # and fails rule 5 loudly, which is the safe direction.
 CORE_DATASOURCE_TYPES = {
@@ -191,10 +203,14 @@ def _pinned_entries(grafanas: list[dict]) -> list[tuple[str, str, str]]:
     return out
 
 
-def _provisioned_plugin_types() -> set[str]:
+def _provisioned_types() -> set[str]:
     cm = yaml.safe_load(PROVISIONING_CM.read_text(encoding="utf-8"))
     ds = yaml.safe_load(cm["data"]["datasources.yaml"])
-    return {d["type"] for d in ds.get("datasources") or []} - CORE_DATASOURCE_TYPES
+    return {d["type"] for d in ds.get("datasources") or []}
+
+
+def _provisioned_plugin_types() -> set[str]:
+    return _provisioned_types() - CORE_DATASOURCE_TYPES
 
 
 # ── rules ──────────────────────────────────────────────────────────────────
@@ -287,6 +303,13 @@ def test_k8s_grafana_disables_unpinned_default_preinstalls() -> None:
         if missing:
             bad.append(f"{g['file']}: {DISABLE_ENV} misses {sorted(missing)} — Grafana "
                        "installs them unpinned and auto-updates them")
+        needed = disabled & _provisioned_types()
+        if needed:
+            bad.append(f"{g['file']}: {DISABLE_ENV} disables provisioned datasource type(s) "
+                       f"{sorted(needed)}")
+        if g["env"].get(AUTO_UPDATE_ENV) != "false":
+            bad.append(f"{g['file']}: {AUTO_UPDATE_ENV} is not \"false\" — Grafana replaces the "
+                       "datasource plugins its image carries with newer ones from grafana.com")
     assert not bad, "\n".join(bad)
 
 

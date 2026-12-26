@@ -345,7 +345,7 @@ def test_clear_text_credentials_to_a_remote_grafana_are_refused(monkeypatch, url
     """CodeRabbit on #4910: --base-url over http to a non-loopback host."""
     monkeypatch.setattr(smoke, "targets", lambda: [
         {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
-         "pins": [("a-datasource", "1.2.3")]}])
+         "pins": [("a-datasource", "1.2.3")], "mounts": {}}])
     monkeypatch.setattr(smoke, "wait_healthy", lambda *a, **k: pytest.fail("contacted"))
     assert smoke.main(["--base-url", url]) == 2
     assert "clear text" in capsys.readouterr().err
@@ -375,7 +375,7 @@ def test_the_container_is_labelled_and_a_failed_removal_is_said(monkeypatch, cap
 
     monkeypatch.setattr(smoke, "_docker", fake_docker)
     monkeypatch.setattr(smoke, "_log_tail", lambda cid: "")
-    smoke.run_in_docker({"env": {}, "image": "g:1", "pins": []}, 1)
+    smoke.run_in_docker({"env": {}, "image": "g:1", "pins": [], "mounts": {}}, 1)
     run = calls[0]
     assert run[run.index("--label") + 1] == smoke.LABEL, run
     err = capsys.readouterr().err
@@ -391,7 +391,7 @@ def test_base_url_mode_end_to_end(grafana_api, monkeypatch) -> None:
     base, plugins, _ = grafana_api
     monkeypatch.setattr(smoke, "targets", lambda: [
         {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
-         "pins": [("a-datasource", "1.2.3")]}])
+         "pins": [("a-datasource", "1.2.3")], "mounts": {}}])
     plugins["a-datasource"] = {"type": "datasource", "enabled": True, "info": {"version": "1.2.3"}}
     assert smoke.main(["--base-url", base, "--deadline", "5"]) == 0
     plugins["a-datasource"]["info"]["version"] = "9.9.9"
@@ -406,7 +406,7 @@ def test_the_base_url_password_comes_from_the_environment_not_argv(grafana_api, 
     base, plugins, seen_auth = grafana_api
     monkeypatch.setattr(smoke, "targets", lambda: [
         {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
-         "pins": [("a-datasource", "1.2.3")]}])
+         "pins": [("a-datasource", "1.2.3")], "mounts": {}}])
     plugins["a-datasource"] = {"type": "datasource", "enabled": True, "info": {"version": "1.2.3"}}
     monkeypatch.setenv(smoke.PASSWORD_ENV, "from-env")
     assert smoke.main(["--base-url", base, "--user", "ops", "--deadline", "5"]) == 0
@@ -420,9 +420,125 @@ def test_the_base_url_password_comes_from_the_environment_not_argv(grafana_api, 
 def test_a_grafana_that_never_comes_up_fails(monkeypatch) -> None:
     monkeypatch.setattr(smoke, "targets", lambda: [
         {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
-         "pins": [("a-datasource", "1.2.3")]}])
+         "pins": [("a-datasource", "1.2.3")], "mounts": {}}])
     # Port 9 (discard) on loopback: nothing answers.
     assert smoke.main(["--base-url", "http://127.0.0.1:9", "--deadline", "1"]) == 1
+
+
+# ── what else Grafana has, and what it provisioned ───────────────────
+
+
+@pytest.fixture()
+def answers(monkeypatch):
+    """Grafana's answers by path; anything else is a 404."""
+    table: dict[str, object] = {}
+
+    def get(url, auth=None, timeout=5):
+        path = url.removeprefix("http://g")
+        return (200, json.dumps(table[path]).encode()) if path in table else (404, b"{}")
+
+    monkeypatch.setattr(smoke, "_get", get)
+    _fake_clock(monkeypatch)
+    return table
+
+
+def _plugins(**versions: str) -> list[dict]:
+    return [{"id": i.replace("_", "-"), "info": {"version": v}} for i, v in versions.items()]
+
+
+def _nothing_else(disabled: str = "") -> list[str]:
+    target = {"env": {smoke.DISABLE_ENV: disabled}, "pins": [("a-datasource", "1.2.3")]}
+    return smoke.check_nothing_else("http://g", {"prometheus": "13.3.2", "loki": "13.2.6"},
+                                    target, ("u", "p"))
+
+
+def test_the_images_plugins_and_the_pins_are_all_there_is(answers) -> None:
+    answers["/api/plugins?core=0"] = _plugins(prometheus="13.3.2", loki="13.2.6", a_datasource="1.2.3")
+    assert _nothing_else() == []
+    answers["/api/plugins?core=0"] = _plugins(prometheus="13.3.2", a_datasource="1.2.3")
+    assert _nothing_else("x-app, loki") == [], "a disabled bundled plugin is not expected"
+
+
+@pytest.mark.parametrize("got, says", [
+    (_plugins(prometheus="13.3.2", loki="13.2.6", a_datasource="1.2.3", new_app="1.0.0"),
+     "new-app 1.0.0: installed, but neither pinned"),
+    (_plugins(loki="13.2.6", a_datasource="1.2.3"), "prometheus 13.3.2: carried by the image"),
+    (_plugins(prometheus="13.4.0", loki="13.2.6", a_datasource="1.2.3"), "Grafana has 13.4.0"),
+])
+def test_an_extra_a_lost_or_an_updated_plugin_fails(answers, got, says) -> None:
+    answers["/api/plugins?core=0"] = got
+    [problem] = _nothing_else()
+    assert says in problem, problem
+
+
+def test_no_plugin_list_is_a_problem(answers) -> None:
+    assert _nothing_else() == ["GET /api/plugins answered 404"]
+
+
+_DS = "/etc/grafana/provisioning/datasources/d.yaml"
+_DB = "/etc/grafana/provisioning/dashboards/b.json"
+
+
+def _provisioned(answers, **over) -> list[str]:
+    answers.update({
+        "/api/plugins": [{"id": i} for i in ("prometheus", "stat", "gauge")],
+        "/api/datasources": [{"name": "P", "type": "prometheus"}],
+        "/api/dashboards/uid/b": {"dashboard": {"panels": [
+            {"type": "stat"}, {"type": "row", "panels": [{"type": "gauge"}]}]}},
+    })
+    answers.update({k: v for k, v in over.items() if v is not None})
+    for k in [k for k, v in over.items() if v is None]:
+        del answers[k]
+    return smoke.check_provisioned(
+        "http://g", {_DS: ("k8s/c.yaml", ""), _DB: ("k8s/c.yaml", '{"uid": "b"}')}, ("u", "p"),
+        until=10)
+
+
+def test_registered_types_pass(answers) -> None:
+    assert _provisioned(answers) == []
+
+
+@pytest.mark.parametrize("over, says", [
+    ({"/api/datasources": [{"name": "P", "type": "loki"}]}, "datasource 'P': no plugin 'loki'"),
+    ({"/api/datasources": []}, "Grafana has no datasource"),
+    ({"/api/plugins": [{"id": "prometheus"}, {"id": "stat"}]}, "panel type(s) ['gauge']"),
+    ({"/api/dashboards/uid/b": None}, "not provisioned: GET /api/dashboards/uid/b answered 404"),
+    ({"/api/dashboards/uid/b": {"dashboard": {}}}, "Grafana answers no panel"),
+])
+def test_a_provisioned_type_without_a_plugin_fails(answers, over, says) -> None:
+    [problem] = _provisioned(answers, **over)
+    assert says in problem, problem
+
+
+def test_the_mounted_configmaps_are_the_deployed_ones() -> None:
+    """Vacuity floor: the repo's Grafana mounts datasources and dashboards."""
+    [t] = smoke.targets()
+    names = {path.removeprefix(smoke.CONFIG_ROOT + "provisioning/") for path in t["mounts"]}
+    assert {"datasources/datasources.yaml", "dashboards/mariadb-overview.json"} <= names, names
+
+
+def test_a_mount_that_cannot_be_read_is_refused() -> None:
+    pod = {"volumes": [{"name": "v", "configMap": {"name": "c"}}, {"name": "s", "secret": {}}]}
+    cms = {("m", "c"): ("k8s/c.yaml", {"a.yaml": "A", "b.yaml": "B"})}
+
+    def mounts(**mount):
+        return smoke._config_mounts({"volumeMounts": [mount]}, pod, "m", cms, "k8s/d.yaml")
+
+    assert mounts(name="v", mountPath="/etc/grafana/p/x.yaml", subPath="a.yaml") == {
+        "/etc/grafana/p/x.yaml": ("k8s/c.yaml", "A")}
+    assert mounts(name="v", mountPath="/etc/grafana/p") == {
+        "/etc/grafana/p/a.yaml": ("k8s/c.yaml", "A"), "/etc/grafana/p/b.yaml": ("k8s/c.yaml", "B")}
+    assert mounts(name="s", mountPath="/tmp") == {}
+    with pytest.raises(ValueError, match="not a whole ConfigMap"):
+        mounts(name="s", mountPath="/etc/grafana/p")
+    with pytest.raises(ValueError, match="does not have"):
+        mounts(name="v", mountPath="/etc/grafana/p/x.yaml", subPath="gone.yaml")
+
+
+def test_the_images_plugin_list_is_read_from_concatenated_json(monkeypatch) -> None:
+    text = '{"id": "a", "info": {"version": "1"}}\n{"id": "b",\n"info": {"version": "2"}}'
+    monkeypatch.setattr(smoke, "_docker", lambda *a, **k: text)
+    assert smoke.bundled_plugins("g:1") == {"a": "1", "b": "2"}
 
 
 # ── the docker path, without docker ───────────────────────────────
@@ -457,7 +573,7 @@ def test_a_grafana_gone_before_its_port_is_read_still_shows_its_log(monkeypatch)
 
     monkeypatch.setattr(smoke, "_docker", fake_docker)
     monkeypatch.setattr(smoke, "_log_tail", lambda cid: "plugin lines of its log:\nincompatible")
-    [problem] = smoke.run_in_docker({"env": {}, "image": "g:1", "pins": []}, 1)
+    [problem] = smoke.run_in_docker({"env": {}, "image": "g:1", "pins": [], "mounts": {}}, 1)
     assert "exited: True" in problem and "incompatible" in problem, problem
     assert calls[-1] == "rm", calls
 
@@ -471,9 +587,11 @@ def _git(cwd: Path, *args: str) -> None:
 
 
 def test_only_a_target_or_the_smoke_itself_makes_it_relevant() -> None:
-    found = [{"file": "k8s/mon/grafana.yaml"}]
+    found = [{"file": "k8s/mon/grafana.yaml",
+              "mounts": {"/etc/grafana/provisioning/x.yaml": ("k8s/mon/cm.yaml", "")}}]
     assert smoke.relevant(found, {"README.md", "k8s/other.yaml"}) == []
     assert smoke.relevant(found, {"README.md", "k8s/mon/grafana.yaml"}) == ["k8s/mon/grafana.yaml"]
+    assert smoke.relevant(found, {"k8s/mon/cm.yaml"}) == ["k8s/mon/cm.yaml"]
     for own in smoke.SELF_FILES:
         assert smoke.relevant(found, {own}) == [own]
 
@@ -519,7 +637,7 @@ def test_the_pre_check_is_a_superset_of_relevant() -> None:
     """maybe_relevant() must never drop a file relevant() keeps: if it did, the
     workflow would skip a smoke `--changed-since` would have run (#5052)."""
     found = smoke.targets()
-    files = {t["file"] for t in found}
+    files = {t["file"] for t in found} | {src for t in found for src, _ in t["mounts"].values()}
     assert files, "vacuous: no target in the repo"
     changed = files | set(smoke.SELF_FILES) | {"README.md", "k8s/README.md",
                                                 "docs/k8s/x.yaml", "k8s"}

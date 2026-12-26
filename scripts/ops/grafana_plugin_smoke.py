@@ -22,9 +22,22 @@ fails here because Grafana itself says no. Inputs are read from the same
 manifests that deploy them, so there is no second copy of either pin.
 
 Every Grafana container under k8s/** that sets GF_PLUGINS_PREINSTALL[_SYNC]
-is started, with that variable and GF_PLUGINS_DISABLE_PLUGINS as written.
-Other env (credentials, datasource passwords) is not copied: the question is
-only whether the plugins install and load.
+is started, with its plugin env (PASSED_ENVS) as written and the ConfigMaps
+its pod mounts under /etc/grafana. Other env (credentials, datasource
+passwords) is not copied. Then Grafana is asked three things:
+
+  * each pinned plugin is installed at its version;
+  * nothing else is: its non-core plugins are the ones the image carries, at
+    the image's versions, plus the pins. A Grafana release that installs one
+    more plugin by default (13.4 added two), or that updates the ones it
+    carries, fails here without this repo having to know its list;
+  * every datasource it provisioned, and every panel of every dashboard it
+    provisioned, is of a type it has. Since Grafana 13 `prometheus` is a
+    plugin like any other, so it can go missing.
+
+The container also gets GF_PLUGINS_PREINSTALL_ASYNC=false: Grafana's own
+defaults are otherwise installed in the background after /api/health answers,
+with no sign of when that is over. This way all installs end before it serves.
 
 When it runs: every pull request starts the job, and the job asks
 `--changed-since` first. Only a PR whose diff touches a manifest this script
@@ -44,12 +57,14 @@ Usage:
   python3 scripts/ops/grafana_plugin_smoke.py --changed-since HEAD^1
       # the same, only if HEAD^1..HEAD touches a target or the smoke itself
   python3 scripts/ops/grafana_plugin_smoke.py --base-url http://127.0.0.1:3000
-      # check a Grafana already started with the manifest's plugin env
+      # check a Grafana already started with the manifest's plugin env and
+      # ConfigMaps; not whether anything else is installed, which needs the
+      # image and the setting above
       # (user admin unless --user; password from $GRAFANA_SMOKE_PASSWORD,
       # admin if unset: never on the command line, where ps shows it)
 
-Exit: 0 every pinned plugin installed at its version; 1 Grafana did not come
-up or a plugin is missing / at another version; 2 usage, or no Grafana in
+Exit: 0 all of the above holds; 1 Grafana did not come up, or one of them does
+not hold; 2 usage, or no Grafana in
 k8s/** pins a plugin (nothing would be checked).
 Needs network to grafana.com (the install itself), and docker unless
 --base-url is given.
@@ -67,6 +82,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -88,23 +104,58 @@ SELF_FILES = ("scripts/ops/grafana_plugin_smoke.py",
 TARGET_DIR = "k8s"
 TARGET_GLOB = "*.y*ml"
 PREINSTALL_ENVS = ("GF_PLUGINS_PREINSTALL", "GF_PLUGINS_PREINSTALL_SYNC")
-PASSED_ENVS = PREINSTALL_ENVS + ("GF_PLUGINS_DISABLE_PLUGINS",)
+DISABLE_ENV = "GF_PLUGINS_DISABLE_PLUGINS"
+PASSED_ENVS = PREINSTALL_ENVS + (DISABLE_ENV, "GF_PLUGINS_PREINSTALL_AUTO_UPDATE")
+CONFIG_ROOT = "/etc/grafana/"
+DASHBOARD_DIR = CONFIG_ROOT + "provisioning/dashboards/"
 _GRAFANA_REPO = re.compile(r"(?:^|/)grafana/grafana(?:-oss|-enterprise)?$")
 _PIN = re.compile(r"^([a-z0-9][a-z0-9-]*)@([0-9]+\.[0-9]+\.[0-9]+)$")
 ADMIN = ("admin", "smoke-admin-password")
 
 
 def _containers(node):
+    """(container, the pod spec it is in) for every container under node."""
     if isinstance(node, dict):
         for key in ("containers", "initContainers"):
             for c in node.get(key) or []:
                 if isinstance(c, dict):
-                    yield c
+                    yield c, node
         for v in node.values():
             yield from _containers(v)
     elif isinstance(node, list):
         for v in node:
             yield from _containers(v)
+
+
+def _namespaced_name(doc) -> tuple[str, str]:
+    meta = doc.get("metadata") or {}
+    return meta.get("namespace") or "default", meta.get("name") or ""
+
+
+def _config_mounts(container: dict, pod: dict, namespace: str, configmaps: dict,
+                   where: str) -> dict[str, tuple[str, str]]:
+    """{path in the container: (k8s file, text)} for what the pod mounts under
+    CONFIG_ROOT. Raises on a source it cannot read: leaving it out would smoke
+    a Grafana with less in it than the deployed one."""
+    volumes = {v.get("name"): v for v in pod.get("volumes") or []}
+    out = {}
+    for m in container.get("volumeMounts") or []:
+        path = m.get("mountPath") or ""
+        if not (path.rstrip("/") + "/").startswith(CONFIG_ROOT):
+            continue
+        ref = (volumes.get(m.get("name")) or {}).get("configMap") or {}
+        found = configmaps.get((namespace, ref.get("name")))
+        if found is None or ref.get("items"):
+            raise ValueError(f"{where}: {path} is not a whole ConfigMap found under {TARGET_DIR}/")
+        file, data = found
+        key = m.get("subPath")
+        if key and key not in data:
+            raise ValueError(f"{where}: {path} mounts key {key!r}, which {file} does not have")
+        if key:
+            out[path] = (file, data[key])
+        else:
+            out.update({f"{path.rstrip('/')}/{k}": (file, text) for k, text in data.items()})
+    return out
 
 
 def _is_grafana(image) -> bool:
@@ -134,16 +185,20 @@ def _consumer_read():
 
 def targets(root: Path = REPO) -> list[dict]:
     """Grafana containers under root/k8s that pin plugins:
-    {file, image, env (the PASSED_ENVS it sets literally), pins [(id, ver)]}.
+    {file, image, env (the PASSED_ENVS it sets literally), pins [(id, ver)],
+    mounts (_config_mounts)}.
     The manifests are read as kubectl reads them (da-crdecode, ADR-203 §12;
     $DA_CRDECODE_BINARY or .build/da-crdecode): a file it refuses, or no
     da-crdecode, raises ConsumerReadError, never a PyYAML reading."""
     out = []
     paths = sorted((root / TARGET_DIR).rglob(TARGET_GLOB))
     read = _consumer_read().kubernetes_documents_of(paths)
+    configmaps = {_namespaced_name(doc): (path.relative_to(root).as_posix(), doc.get("data") or {})
+                  for path in paths for doc in read[str(path)]
+                  if isinstance(doc, dict) and doc.get("kind") == "ConfigMap"}
     for path in paths:
         for doc in read[str(path)]:
-            for c in _containers(doc):
+            for c, pod in _containers(doc):
                 if not _is_grafana(c.get("image")):
                     continue
                 env = {e["name"]: e["value"] for e in c.get("env") or []
@@ -158,8 +213,10 @@ def targets(root: Path = REPO) -> list[dict]:
                                              f"{entry!r} is not <id>@<X.Y.Z>")
                         pins.append((m.group(1), m.group(2)))
                 if pins:
-                    out.append({"file": path.relative_to(root).as_posix(),
-                                "image": c["image"], "env": env, "pins": pins})
+                    file = path.relative_to(root).as_posix()
+                    out.append({"file": file, "image": c["image"], "env": env, "pins": pins,
+                                "mounts": _config_mounts(c, pod, _namespaced_name(doc)[0],
+                                                         configmaps, file)})
     return out
 
 
@@ -264,6 +321,96 @@ def check_plugins(base_url: str, pins: list[tuple[str, str]],
     return problems
 
 
+def _get_json(url: str, auth: tuple[str, str], kind: type) -> tuple[object, str | None]:
+    """(the parsed answer, None) or (None, what was wrong with it)."""
+    status, body = _get(url, auth)
+    path = urllib.parse.urlsplit(url).path
+    if status != 200:
+        return None, f"GET {path} answered {status}"
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = None
+    if not isinstance(data, kind):
+        return None, f"GET {path} answered 200, not with a JSON {kind.__name__}: {body[:200]!r}"
+    return data, None
+
+
+def check_nothing_else(base_url: str, bundled: dict[str, str], target: dict,
+                       auth: tuple[str, str]) -> list[str]:
+    """Problems if Grafana's non-core plugins are not exactly the image's own
+    (`bundled`, id -> version) less the disabled ones, plus the pins."""
+    data, problem = _get_json(f"{base_url}/api/plugins?core=0", auth, list)
+    if problem:
+        return [problem]
+    disabled = {p.strip() for p in target["env"].get(DISABLE_ENV, "").split(",")}
+    want = {**{i: v for i, v in bundled.items() if i not in disabled}, **dict(target["pins"])}
+    got = {p["id"]: (p.get("info") or {}).get("version") for p in data}
+    problems = [f"{i} {got[i]}: installed, but neither pinned nor carried by the image; "
+                f"add it to {DISABLE_ENV}, or pin it" for i in sorted(got.keys() - want.keys())]
+    problems += [f"{i} {want[i]}: carried by the image or pinned, but Grafana does not have it"
+                 for i in sorted(want.keys() - got.keys())]
+    problems += [f"{i}: Grafana has {got[i]}, the image or the pin says {want[i]}"
+                 for i in sorted(got.keys() & want.keys()) if got[i] != want[i]]
+    if not problems:
+        print(f"  ok: {len(got)} non-core plugins, all pinned or carried by the image")
+    return problems
+
+
+def _panel_types(panels) -> set[str]:
+    """Types of all panels, those inside collapsed rows included; a row itself
+    is not a plugin."""
+    out: set[str] = set()
+    for p in panels or []:
+        if p.get("type") and p["type"] != "row":
+            out.add(p["type"])
+        out |= _panel_types(p.get("panels"))
+    return out
+
+
+def check_provisioned(base_url: str, mounts: dict, auth: tuple[str, str],
+                      until: float) -> list[str]:
+    """Problems with what Grafana made of the mounted provisioning files."""
+    plugins, problem = _get_json(f"{base_url}/api/plugins", auth, list)
+    if problem:
+        return [problem]
+    known = {p["id"] for p in plugins}
+    problems = []
+    if any(path.startswith(CONFIG_ROOT + "provisioning/datasources/") for path in mounts):
+        sources, problem = _get_json(f"{base_url}/api/datasources", auth, list)
+        if problem or not sources:
+            problems.append(problem or "a datasource file is mounted, but Grafana has no datasource")
+        for d in sources or []:
+            if d["type"] not in known:
+                problems.append(f"datasource {d['name']!r}: no plugin {d['type']!r}")
+            else:
+                print(f"  ok: datasource {d['name']} ({d['type']})")
+    for path, (_, text) in sorted(mounts.items()):
+        if not (path.startswith(DASHBOARD_DIR) and path.endswith(".json")):
+            continue
+        uid = json.loads(text).get("uid")
+        if not uid:
+            problems.append(f"{path}: no `uid`, so Grafana cannot be asked about it")
+            continue
+        # Dashboards are read after /api/health already answers.
+        url = f"{base_url}/api/dashboards/uid/{urllib.parse.quote(uid, safe='')}"
+        data, problem = _get_json(url, auth, dict)
+        while problem and time.monotonic() < until:
+            time.sleep(RETRY_S)
+            data, problem = _get_json(url, auth, dict)
+        if problem:
+            problems.append(f"{path}: not provisioned: {problem}")
+            continue
+        types = _panel_types((data.get("dashboard") or {}).get("panels"))
+        if not types:
+            problems.append(f"dashboard {uid}: Grafana answers no panel")
+        elif types - known:
+            problems.append(f"dashboard {uid}: no plugin for panel type(s) {sorted(types - known)}")
+        else:
+            print(f"  ok: dashboard {uid} ({', '.join(sorted(types))})")
+    return problems
+
+
 def _is_loopback(url: str) -> bool:
     host = urllib.parse.urlsplit(url).hostname or ""
     if host == "localhost":
@@ -293,14 +440,40 @@ def _docker(*args: str, check: bool = True) -> str:
     return proc.stdout.strip()
 
 
+def bundled_plugins(image: str) -> dict[str, str]:
+    """{id: version} of the plugins the image carries outside its binary, read
+    from a container that never starts Grafana (which may change them)."""
+    text = _docker("run", "--rm", "--label", LABEL, "--entrypoint", "sh", image, "-c",
+                   'for f in "$GF_PATHS_HOME"/data/plugins-bundled/*/plugin.json; do '
+                   '[ ! -f "$f" ] || cat "$f"; done')
+    out, decoder = {}, json.JSONDecoder()
+    while text := text.lstrip():
+        doc, end = decoder.raw_decode(text)
+        out[doc["id"]] = doc["info"]["version"]
+        text = text[end:]
+    return out
+
+
 def run_in_docker(target: dict, deadline_s: float) -> list[str]:
+    with tempfile.TemporaryDirectory(prefix="grafana-smoke-") as tmp:
+        volumes = []
+        for n, (path, (_, text)) in enumerate(sorted(target["mounts"].items())):
+            src = Path(tmp) / str(n)
+            src.write_text(text, encoding="utf-8", newline="\n")
+            src.chmod(0o644)  # read by the image's user, not ours
+            volumes += ["-v", f"{src}:{path}:ro"]
+        return _run_in_docker(target, deadline_s, volumes)
+
+
+def _run_in_docker(target: dict, deadline_s: float, volumes: list[str]) -> list[str]:
     envs = []
-    for k, v in {**target["env"], "GF_SECURITY_ADMIN_PASSWORD": ADMIN[1]}.items():
+    for k, v in {**target["env"], "GF_PLUGINS_PREINSTALL_ASYNC": "false",
+                 "GF_SECURITY_ADMIN_PASSWORD": ADMIN[1]}.items():
         envs += ["-e", f"{k}={v}"]
     end = time.monotonic() + deadline_s
     # The label finds what an interrupted run left: docker ps -a --filter label=…
     cid = _docker("run", "-d", "--label", LABEL, "-p", "127.0.0.1::3000", *envs,
-                  target["image"])
+                  *volumes, target["image"])
     try:
         def alive() -> bool:
             return _docker("inspect", "-f", "{{.State.Running}}", cid, check=False) == "true"
@@ -316,7 +489,9 @@ def run_in_docker(target: dict, deadline_s: float) -> list[str]:
         if not wait_healthy(base, deadline_s, alive):
             return [f"Grafana did not become healthy within {deadline_s:.0f}s "
                     f"(exited: {not alive()})\n{_log_tail(cid)}"]
-        return check_plugins(base, target["pins"], ADMIN, until=end)
+        return (check_plugins(base, target["pins"], ADMIN, until=end)
+                + check_nothing_else(base, bundled_plugins(target["image"]), target, ADMIN)
+                + check_provisioned(base, target["mounts"], ADMIN, until=end))
     finally:
         try:
             _docker("rm", "-f", cid)
@@ -355,7 +530,8 @@ def changed_files(since: str, root: Path = REPO) -> set[str]:
 
 def relevant(found: list[dict], changed: set[str]) -> list[str]:
     """The changed files that make this smoke worth running."""
-    return sorted(changed & ({t["file"] for t in found} | set(SELF_FILES)))
+    sources = {src for t in found for src, _ in t["mounts"].values()}
+    return sorted(changed & ({t["file"] for t in found} | sources | set(SELF_FILES)))
 
 
 def maybe_relevant(changed: set[str]) -> list[str]:
@@ -407,7 +583,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.changed_since:
         why = relevant(found, changed_files(args.changed_since))
         if not why:
-            print(f"no plugin-pinning manifest and no smoke file changed since "
+            print(f"no Grafana manifest or ConfigMap of it, and no smoke file, changed since "
                   f"{args.changed_since}; nothing to check")
             return 0
         print(f"changed since {args.changed_since}: {', '.join(why)}")
@@ -429,9 +605,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.base_url:
             base = args.base_url.rstrip("/")
             end = time.monotonic() + args.deadline
-            problems = (check_plugins(base, t["pins"], (args.user, os.environ.get(PASSWORD_ENV, "admin")), until=end)
-                        if wait_healthy(base, args.deadline)
-                        else [f"{base}/api/health did not answer 200 within {args.deadline:.0f}s"])
+            auth = (args.user, os.environ.get(PASSWORD_ENV, "admin"))
+            if wait_healthy(base, args.deadline):
+                problems = check_plugins(base, t["pins"], auth, until=end)
+                if t["mounts"]:
+                    problems += check_provisioned(base, t["mounts"], auth, until=end)
+            else:
+                problems = [f"{base}/api/health did not answer 200 within {args.deadline:.0f}s"]
         else:
             problems = run_in_docker(t, args.deadline)
         for p in problems:
