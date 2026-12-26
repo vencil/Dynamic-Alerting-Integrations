@@ -23,6 +23,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -133,6 +134,9 @@ type Verdict struct {
 	// (400 → *RejectedError ReasonInvalidRequest, not retryable), so send
 	// Render only to a service whose Status.SupportsRender is true.
 	Rendered *Rendered `json:"rendered"`
+	// Explained answers Client.Explain; nil when the tree cannot be read or
+	// declares no such tenant, and on every judgement.
+	Explained *gitops.ExplainedRouting `json:"explained"`
 }
 
 // Rendered is a verdict's `rendered`: `da-guard confd-split --render-config`
@@ -159,14 +163,21 @@ type RenderedFile struct {
 // ValidateOptions are the optional fields of a validate request.
 type ValidateOptions struct {
 	// Render asks for the split of the judged tree on a pass (#4570):
-	// Verdict.Rendered. Only for a service whose Status.SupportsRender is
+	// Verdict.Rendered. Only for a service whose Status.Supports it is
 	// true: an older one answers 400 (ReasonInvalidRequest).
 	Render bool
+	// explain asks what this tenant's routing is made of instead of judging
+	// writes (Client.Explain).
+	explain string
 }
 
 // CapabilityRender is the GET /v1/status `capabilities` entry of a service
 // that takes `render` (#4570; _gsvc_proto.CAPABILITIES).
 const CapabilityRender = "render"
+
+// CapabilityExplain is the entry of a service that takes `explain`
+// (ADR-203 §10): Client.Explain.
+const CapabilityExplain = "explain"
 
 // renderedProblem is why r is not a split tenant-api may commit as is, or
 // "": RenderConfig and OutDir clean relative paths (gitops.CleanRelPath), every file a clean
@@ -255,7 +266,8 @@ func (c *Client) Validate(ctx context.Context, base string, writes []Write, rema
 		Writes     []wireWrite `json:"writes"`
 		DeadlineMS int64       `json:"deadline_ms"`
 		Render     bool        `json:"render,omitempty"`
-	}{BaseCommit: base, Writes: make([]wireWrite, 0, len(writes)), DeadlineMS: remaining.Milliseconds(), Render: opt.Render}
+		Explain    string      `json:"explain,omitempty"`
+	}{BaseCommit: base, Writes: make([]wireWrite, 0, len(writes)), DeadlineMS: remaining.Milliseconds(), Render: opt.Render, Explain: opt.explain}
 	if req.DeadlineMS < 0 {
 		req.DeadlineMS = 0
 	}
@@ -282,7 +294,15 @@ func (c *Client) Validate(ctx context.Context, base string, writes []Write, rema
 			}
 		}
 		switch v.Result {
-		case ResultPass, ResultFindings, ResultRejected:
+		case ResultPass, ResultFindings:
+			if opt.explain == "" {
+				return &v, nil
+			}
+		case ResultExplained:
+			if opt.explain != "" {
+				return &v, nil
+			}
+		case ResultRejected:
 			return &v, nil
 		}
 		return nil, unavailable(ReasonBadResponse, fmt.Sprintf("the validate answer has an unknown result %q", v.Result))
@@ -304,6 +324,14 @@ func (c *Client) Validate(ctx context.Context, base string, writes []Write, rema
 		return nil, &RejectedError{Reason: ReasonInvalidRequest}
 	}
 	return nil, unavailable(ReasonBadResponse, fmt.Sprintf("the validate answer has HTTP status %d", status))
+}
+
+// Explain asks what tenant's routing is made of at commit base (`explain`,
+// ADR-203 §10): Verdict.Explained of a ResultExplained, or a ResultRejected.
+// Only for a service whose Status.Supports(CapabilityExplain); errors as
+// Validate's.
+func (c *Client) Explain(ctx context.Context, base, tenant string, remaining time.Duration) (*Verdict, error) {
+	return c.Validate(ctx, base, nil, remaining, ValidateOptions{explain: tenant})
 }
 
 // Status is GET /v1/status, as far as tenant-api reads it.
@@ -331,28 +359,23 @@ type Status struct {
 	Capabilities []string `json:"capabilities"`
 }
 
-// SupportsRender is whether the service takes `render`
-// (ValidateOptions.Render): it lists CapabilityRender. An older service
-// refuses a request carrying it (400).
-func (s *Status) SupportsRender() bool {
-	for _, c := range s.Capabilities {
-		if c == CapabilityRender {
-			return true
-		}
-	}
-	return false
+// Supports is whether the service lists capability (CapabilityRender,
+// CapabilityExplain). An older service refuses a request carrying the field
+// (400).
+func (s *Status) Supports(capability string) bool {
+	return slices.Contains(s.Capabilities, capability)
 }
 
 // ReadyForVerdicts is whether the container can judge writes as tenant-api
 // takes them: ready, an image that gives the key verdict (ToolFault or,
 // before #3862, DAGuardAvailable present), and one that takes `render`
-// (SupportsRender, #4570). An image without the key verdict answers ready,
+// (CapabilityRender, #4570). An image without the key verdict answers ready,
 // yet every write it passes is refused 503 generator_too_old
 // (Gate.refuseUnjudged); one without `render` refuses every write's request
 // as malformed (400), since every write asks for the split
 // (Gate.ValidateWrites).
 func (s *Status) ReadyForVerdicts() bool {
-	return s.Ready && (s.ToolFault != nil || s.DAGuardAvailable != nil) && s.SupportsRender()
+	return s.Ready && (s.ToolFault != nil || s.DAGuardAvailable != nil) && s.Supports(CapabilityRender)
 }
 
 // Status reads GET /v1/status.

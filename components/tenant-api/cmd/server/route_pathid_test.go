@@ -128,6 +128,8 @@ func TestEveryPathParamIsDeclaredOnce(t *testing.T) {
 		"GET " + tn + "/versions" + id:                               handler.TenantRead,
 		"POST " + tn + "/recipe-preview" + id:                        handler.TenantRead,
 		"PUT " + tn + "/custom-alerts" + id:                          handler.TenantWrite,
+		"GET " + tn + "/routing" + id:                                handler.TenantRead,
+		"PUT " + tn + "/routing" + id:                                handler.TenantWrite,
 		"GET " + tn + "/federation" + id:                             handler.TenantRead,
 		"PUT " + tn + "/federation" + id:                             handler.TenantWrite,
 		"GET " + tn + "/federation/log-visibility" + id:              handler.TenantRead,
@@ -183,7 +185,7 @@ func TestPathIDThroughTheRouter(t *testing.T) {
 	tenantRoutes := []struct{ method, path string }{
 		{"GET", "%s"}, {"PUT", "%s"}, {"POST", "%s/diff"}, {"POST", "%s/validate"},
 		{"GET", "%s/effective"}, {"GET", "%s/metrics"}, {"GET", "%s/versions"}, {"POST", "%s/recipe-preview"},
-		{"PUT", "%s/custom-alerts"}, {"GET", "%s/federation"}, {"PUT", "%s/federation"},
+		{"PUT", "%s/custom-alerts"}, {"GET", "%s/routing"}, {"PUT", "%s/routing"}, {"GET", "%s/federation"}, {"PUT", "%s/federation"},
 		{"GET", "%s/federation/log-visibility"}, {"PUT", "%s/federation/log-visibility"},
 		{"GET", "/api/v1/audit/tenants/%s/access-report"},
 		{"POST", "/api/v1/audit/tenants/%s/access-report/dry-run"},

@@ -48,6 +48,9 @@ type Writer struct {
 	// with — a busy one is answered "not judged" instead.
 	previewMu sync.Mutex
 
+	// explaining holds the one ExplainRouting asked at a time.
+	explaining chan struct{}
+
 	// #2078 conf.d walk bound (see scanTree); NewWriter: defaultTreeScanTimeout.
 	// stuckTreeScans counts write-path walks that outlived it and are still
 	// running; stuckReadTreeScans does the same for the read path (#2153,
@@ -193,6 +196,7 @@ func NewWriter(configDir, gitDir string) *Writer {
 		gitWaitDelay:    defaultGitKillGrace,
 		fetchTimeout:    DefaultGitFetchTimeout,
 		gitBinary:       "git",
+		explaining:      make(chan struct{}, 1),
 		baseBranch:      defaultBaseBranch,
 		treeScanTimeout: defaultTreeScanTimeout,
 		maxWriteAdmit:   1 + DefaultWriteQueueDepth, // 1 in-flight + N queued

@@ -47,6 +47,8 @@ import (
 var generatorRoutes = map[string]string{
 	"PUT /api/v1/tenants/{id}/":              "a content-changing PUT, direct and PR mode (Writer.Put / PutPR → Gate.ValidateWrites)",
 	"PUT /api/v1/tenants/{id}/custom-alerts": "direct and PR mode (Writer.Put / PutPR)",
+	"PUT /api/v1/tenants/{id}/routing":       "direct and PR mode (Writer.Put / PutPR)",
+	"GET /api/v1/tenants/{id}/routing":       "Writer.ExplainRouting: judges nothing, asks what the routing is made of (ADR-203 §10)",
 	"POST /api/v1/tenants/batch":             "direct sync and async (WriteBatch), PR mode (WritePRBatch)",
 	"POST /api/v1/groups/{id}/batch":         "one op per member through the /tenants/batch pipeline",
 	"POST /api/v1/tenants/{id}/validate":     "direct mode: judgePreview asks as PUT would (#3016)",
@@ -109,7 +111,12 @@ func TestGeneratorRoutesCoverEveryWriteRoute(t *testing.T) {
 		}
 	}
 	// Every generator route has its rows in the matrix, and only those.
-	covered := map[string]bool{"GET /metrics": true} // its own row: logMatrixMetrics
+	covered := map[string]bool{
+		"GET /metrics": true, // its own row: logMatrixMetrics
+		// Judges nothing, so no finding or key verdict reaches it; its errors
+		// are the Client's, the ones every row above gets.
+		"GET /api/v1/tenants/{id}/routing": true,
+	}
 	for _, p := range logMatrixPaths() {
 		if _, ok := generatorRoutes[p.route]; !ok {
 			t.Errorf("matrix path %s: route %q is not in generatorRoutes", p.name, p.route)
@@ -301,9 +308,13 @@ func logMatrixPaths() []matrixPath {
 		body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
 		return f.sendWithBaseHash(t, "PUT", "/api/v1/tenants/t-a/custom-alerts", seedHash, body, caller)
 	}
+	routing := func(t *testing.T, f *matrixFixture, caller string) (int, string) {
+		return f.sendWithBaseHash(t, "PUT", "/api/v1/tenants/t-a/routing", seedHash, `{"profile":null,"routing":{"group_wait":"45s"}}`, caller)
+	}
 	return []matrixPath{
 		{"direct/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModeDirect, false, putRun},
 		{"direct/custom-alerts", "PUT /api/v1/tenants/{id}/custom-alerts", handler.WriteModeDirect, false, customAlerts},
+		{"direct/routing", "PUT /api/v1/tenants/{id}/routing", handler.WriteModeDirect, false, routing},
 		{"direct/tenant batch sync", "POST /api/v1/tenants/batch", handler.WriteModeDirect, false, tenantBatch("")},
 		{"direct/tenant batch async", "POST /api/v1/tenants/batch", handler.WriteModeDirect, true, tenantBatch("?async=true")},
 		{"direct/group batch sync", "POST /api/v1/groups/{id}/batch", handler.WriteModeDirect, false, groupBatch("")},
@@ -314,6 +325,7 @@ func logMatrixPaths() []matrixPath {
 			}},
 		{"pr/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModePRGitHub, false, putRun},
 		{"pr/custom-alerts", "PUT /api/v1/tenants/{id}/custom-alerts", handler.WriteModePRGitHub, false, customAlerts},
+		{"pr/routing", "PUT /api/v1/tenants/{id}/routing", handler.WriteModePRGitHub, false, routing},
 		{"pr/tenant batch", "POST /api/v1/tenants/batch", handler.WriteModePRGitHub, false, tenantBatch("")},
 		{"pr/group batch", "POST /api/v1/groups/{id}/batch", handler.WriteModePRGitHub, false, groupBatch("")},
 	}

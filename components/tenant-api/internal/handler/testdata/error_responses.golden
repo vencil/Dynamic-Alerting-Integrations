@@ -336,7 +336,7 @@ written=true | 503 POLICY_UNAVAILABLE counted=error Retry-After=5 retry_after_s=
   <- generator.UnavailableError{POLICY_UNAVAILABLE, policy_unusable}
 no response (written=false): ErrNoChanges %w context.Canceled, ErrPushFailed %w ErrNoChanges, ErrValidation %w ErrNoChanges, ErrWriteOverloaded %w ErrNoChanges, PushError %w ErrNoChanges, gitops.ErrNoChanges ≡ %w
 
-### writeCustomAlertsWriteError
+### writePartialPutError
 fault=true | 500 INTERNAL_ERROR counted=error error=msgWriteFailed
   <- ErrForgeDegraded fetch timeout, ErrPushFailed %w ErrNoChanges, PushError %w ErrNoChanges, PushError{Cause: ErrGitTimeout}, PushError{Cause: remote rejected}, confd.ErrTenantFileNotFound ≡ %w, confd.ErrUnsafeTenantID ≡ %w, configFileParseError, freshBaseOrgsError, gitops.ErrBatchRejected ≡ %w, gitops.ErrContentNormalized ≡ %w, gitops.ErrForgeDegraded ≡ %w, gitops.ErrMergeBaseNotLoadable ≡ %w, gitops.ErrMergeNoOp ≡ %w, gitops.ErrNoChanges ≡ %w, gitops.ErrNoValidator ≡ %w, gitops.ErrPrecondition ≡ %w, gitops.ErrPushFailed ≡ %w, gitops.ErrTenantFileUnreadable ≡ %w, gitops.ErrTenantStoreFault ≡ %w, gitops.ErrTenantTreeUnreadable ≡ %w, plain error (server path in text), platform.APIError{403, RateLimited}, platform.APIError{403}, platform.ErrCircuitOpen ≡ %w, platform.ErrForbidden ≡ %w, stateReloadError{reload read: ErrUnavailable}, statestore.ErrConflict ≡ %w, statestore.ErrTooLarge ≡ %w, statestore.ErrUnavailable ≡ %w, tenantFileNotLoadableError
 fault=false | 503 WRITE_OVERLOADED counted=error Retry-After=1 retry_after_s=1 error="write plane is busy — please retry shortly"

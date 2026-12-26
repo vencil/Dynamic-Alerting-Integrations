@@ -21,6 +21,8 @@ import (
 
 	"github.com/vencil/threshold-exporter/pkg/confedit"
 	"github.com/vencil/threshold-exporter/pkg/config"
+
+	"github.com/vencil/tenant-api/internal/tenantdoc"
 )
 
 // MergeCustomAlerts replaces the `tenants.<tenantID>._custom_alerts` sequence
@@ -30,31 +32,15 @@ import (
 // recipes is the desired full list (the client owns the array; this is a
 // collection-replace, not a per-item merge).
 func MergeCustomAlerts(rawYAML, tenantID string, recipes []map[string]any) (string, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal([]byte(rawYAML), &doc); err != nil {
-		return "", fmt.Errorf("parse tenant yaml: %w", err)
-	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
-		return "", fmt.Errorf("tenant yaml is not a document")
-	}
-	root := doc.Content[0]
-	if root.Kind != yaml.MappingNode {
-		return "", fmt.Errorf("tenant yaml root is not a mapping")
-	}
-
-	tenantsVal := confedit.MapValue(root, "tenants")
-	if tenantsVal == nil || tenantsVal.Kind != yaml.MappingNode {
-		return "", fmt.Errorf("tenant yaml has no `tenants:` mapping")
-	}
-	tenantVal := confedit.MapValue(tenantsVal, tenantID)
-	if tenantVal == nil || tenantVal.Kind != yaml.MappingNode {
-		return "", fmt.Errorf("tenant yaml has no `tenants.%s` mapping", tenantID)
+	doc, err := tenantdoc.Open(rawYAML, tenantID)
+	if err != nil {
+		return "", err
 	}
 
 	const key = confedit.CustomAlertsKey
 	if len(recipes) == 0 {
 		// Reef 2: delete the key + value pair entirely, leaving no debris.
-		confedit.DeleteMapValue(tenantVal, key)
+		confedit.DeleteMapValue(doc.Tenant, key)
 	} else {
 		// Build the replacement sequence with CANONICAL key order + quoting —
 		// a raw map encode would alphabetise keys (metric/name/recipe…) and
@@ -64,19 +50,10 @@ func MergeCustomAlerts(rawYAML, tenantID string, recipes []map[string]any) (stri
 		for _, r := range recipes {
 			seq.Content = append(seq.Content, recipeNode(r))
 		}
-		confedit.SetMapValue(tenantVal, key, seq)
+		confedit.SetMapValue(doc.Tenant, key, seq)
 	}
 
-	// confedit.Encode: implicit tags cleared, the platform's 2-space conf.d
-	// indent, under which a file round-trips unchanged. CAVEAT (self-review
-	// F3): a tenant file authored with a DIFFERENT indent (e.g. 4-space) is
-	// re-emitted at 2 spaces — comments survive, but the whole file reflows
-	// to convention.
-	out, err := confedit.Encode(&doc)
-	if err != nil {
-		return "", fmt.Errorf("re-encode tenant yaml: %w", err)
-	}
-	return string(out), nil
+	return doc.Encode()
 }
 
 // recipeFieldOrder is the canonical emission order for a recipe's keys —
@@ -95,8 +72,7 @@ func recipeNode(r map[string]any) *yaml.Node {
 			return
 		}
 		m.Content = append(m.Content,
-			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k},
-			valueNode(v))
+			tenantdoc.KeyNode(k), tenantdoc.ValueNode(v))
 	}
 	seen := map[string]bool{}
 	for _, k := range recipeFieldOrder {
@@ -120,36 +96,6 @@ func recipeNode(r map[string]any) *yaml.Node {
 	return m
 }
 
-// valueNode renders a recipe field value. Every string is quoted or a block
-// (#2903), whatever it holds: a plain scalar is read by each YAML reader by
-// its own rules (`1:20` is an integer to PyYAML, `2001-12-14t21:59:43` a
-// datetime), so only a quoted one or a block scalar is a string to all of
-// them. A string with a line break is a literal block (`|`), so a diff shows
-// its lines, when that block reads back as the same text; any other string
-// is double-quoted (confedit.BlockStringNode, the one writer's rule). Numbers
-// and bools encode as their type; nested maps (selectors / selectors_re) are
-// rendered with the same rule for their string values.
-func valueNode(v any) *yaml.Node {
-	if s, ok := v.(string); ok {
-		return confedit.BlockStringNode(s)
-	}
-	if m, ok := v.(map[string]any); ok {
-		keys := make([]string, 0, len(m))
-		for k := range m {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-		for _, k := range keys {
-			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k}, valueNode(m[k]))
-		}
-		return n
-	}
-	var n yaml.Node
-	_ = n.Encode(v) // numbers / bools
-	return &n
-}
-
 // stringTypedContractFields are the recipe fields whose authored TEXT is
 // read as written and therefore MUST arrive as JSON strings (schema type:
 // string): quantile (#1017, enters the recipe_id slug) and objective
@@ -166,7 +112,7 @@ var stringTypedContractFields, stringTypedContractFieldNames = config.RecipeQuot
 //
 // WHY reject instead of normalise (#1017): the field TEXT is what the
 // exporter and the compiler read. A JSON number has already lost its authored
-// text (0.990 → float64 → "0.99"), and valueNode would emit it as a BARE YAML
+// text (0.990 → float64 → "0.99"), and tenantdoc.ValueNode would emit it as a BARE YAML
 // scalar — which YAML dialects disagree on (YAML 1.1 readers such as PyYAML
 // read a dotless exponent like 95e-2 as a string, yaml.v3 as a float), so a
 // reader of the file other than pkg/config can see another recipe than the

@@ -160,7 +160,8 @@ da-guard 判閾值，不判路由與 policy；那是產生器 `--validate --stri
 
 ### 10. tenant-api 的讀取端點
 
-- 沒有任何 GET 端點回傳產生器渲染的路由。等到有人需要，才新增 `GET /tenants/{id}/routing`，內容由產生器容器產生。
+- `GET /tenants/{id}/routing` 供 Portal 的路由表單使用。租戶檔自己寫的部分由 Go 讀；合併後的路由、不寫時會繼承到什麼、能引用哪些 routing profile，都由產生器容器回答，tenant-api 不自己合併。
+- 回應不含憑證明文，對有寫入權限的人也一樣：租戶檔裡寫出來的憑證換成一個標記，`PUT` 同一個端點時原樣送回就保留原值。
 - `/effective` 回應裡的 `_routing` 是 exporter 合併出來的原始鍵，不是渲染後的路由。
 
 ### 11. 不得再有的程式

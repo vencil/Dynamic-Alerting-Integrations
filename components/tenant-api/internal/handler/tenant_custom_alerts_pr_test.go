@@ -53,7 +53,7 @@ func TestPutCustomAlerts_PRModeOpensAPR(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
-	var got PutCustomAlertsResponse
+	var got PartialWriteResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}

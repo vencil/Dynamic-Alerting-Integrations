@@ -13,6 +13,8 @@ const (
 	ResultPass     = "pass"
 	ResultFindings = "findings"
 	ResultRejected = "rejected"
+	// ResultExplained answers Client.Explain: nothing was judged.
+	ResultExplained = "explained"
 )
 
 // The service's 503 codes, passed through to the HTTP client as they are

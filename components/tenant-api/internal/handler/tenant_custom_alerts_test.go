@@ -174,7 +174,7 @@ func TestPutCustomAlerts_MatchingBaseHashSucceeds(t *testing.T) {
 	// Lock the exact contract: it must equal the hash of the post-write file
 	// (and therefore differ from the consumed input hash).
 	b, _ := readBody(resp)
-	var pr PutCustomAlertsResponse
+	var pr PartialWriteResponse
 	if err := json.Unmarshal([]byte(b), &pr); err != nil {
 		t.Fatalf("response not JSON: %v; body: %s", err, b)
 	}
