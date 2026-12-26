@@ -99,12 +99,11 @@ lang: en
 | `docs/integration/synthetic-probe-interop.md` (.en.md) | Platform Engineers, SREs | Synthetic-Probe Interop — verify end-to-end delivery with your own prober |
 | `docs/integration/tenant-federation.md` | Platform Engineers, SREs | Tenant Federation Integration Guide |
 | `docs/integration/tenant-log-query.md` | Platform Engineers, SREs | Tenant Log Query Integration Guide |
-| `docs/integration/troubleshooting-checklist.md` (.en.md) | SREs, on-call, Platform Engineers, migration-engineers | Troubleshooting Checklist |
 | `docs/integration/victoriametrics-integration.md` (.en.md) | Platform Engineers, SREs, vm-operators | VictoriaMetrics Integration Guide |
 | `docs/interactive-tools.md` (.en.md) | All | Interactive Tools |
-| `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | AST Migration Engine Architecture |
-| `docs/migration-guide.md` (.en.md) | Tenants, DevOps, Platform Engineers, SREs | Migration Guide — From Traditional Monitoring to Dynamic Alerting Platform |
-| `docs/migration-toolkit-installation.md` (.en.md) | Platform Engineers, SREs, customer-ops | Migration Toolkit Installation Guide (da-tools / da-guard) |
+| `docs/migration-engine.md` (.en.md) | Platform Engineers, DevOps | Migration Engine |
+| `docs/migration-guide.md` (.en.md) | Platform Engineers, SREs, DevOps | Migration Guide |
+| `docs/migration-toolkit-installation.md` (.en.md) | Platform Engineers, SREs, customer-ops | Migration Toolkit Installation |
 | `docs/scenarios/alert-routing-split.md` (.en.md) | Platform Engineers | Scenario: Same Alert, Different Semantics — Platform/NOC vs Tenant Dual-Perspective Notifications |
 | `docs/scenarios/flat-to-conf-d-cutover-decision.md` (.en.md) | platform-ops, sre | Flat → conf.d/ Cutover Decision Guide |
 | `docs/scenarios/gitops-ci-integration.md` (.en.md) | Platform Engineers | Scenario: GitOps CI/CD Integration Guide |
@@ -113,7 +112,6 @@ lang: en
 | `docs/scenarios/manage-at-scale.md` (.en.md) | Platform Engineers, operator, DevOps | Scenario: Managing at Scale — Thousand-Tenant Operations |
 | `docs/scenarios/multi-domain-conf-layout.md` (.en.md) | Platform Engineers, operator, DevOps | Scenario: Multi-Domain Hierarchical Configuration — conf.d/ Directory Restructuring (v2.7.0) |
 | `docs/scenarios/multi-system-migration-playbook.md` (.en.md) | Platform Engineers, SREs, architects | Multi-System Migration Playbook |
-| `docs/scenarios/staged-adoption-guide.md` (.en.md) | Platform Engineers, SREs, tenant-admins | Staged Rule Adoption Lifecycle |
 | `docs/scenarios/tenant-lifecycle.md` (.en.md) | Platform Engineers | A Tenant from Onboarding to Removal |
 | `docs/scenarios/version-aware-thresholds.md` (.en.md) | tenant-admins, Platform Engineers, SREs | Version-Aware Thresholds — A Usage Guide |
 | `docs/schemas/migration-state.md` | Platform Engineers, SREs, automation | Migration State Schema (.da/migration-state.json) |

@@ -55,7 +55,7 @@ lang: zh
 ### 容量與排錯
 
 - [部署容量規劃](deployment-sizing.md) — 副本數、資源請求、cardinality 預估
-- [Migration Troubleshooting Checklist](troubleshooting-checklist.md) — 遷移期 symptom-keyed runbook
+- [故障排查](../troubleshooting.md)：從看到的現象找原因
 
 ## 下一步
 

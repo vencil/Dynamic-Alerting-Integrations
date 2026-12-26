@@ -119,8 +119,20 @@ def _make_handler(preview: dict, seen: list):
                 if preview.get("read") == "500":
                     self._send(500, {})
                 else:
+                    # After its maintenance ended, the file is what
+                    # `after_maintenance` says (default: unchanged).
+                    ended = sum(s[:2] == ("POST", "/api/v1/tenants/batch") for s in seen) == 2
+                    raw = preview.get("after_maintenance", TENANT_FILE) if ended else TENANT_FILE
                     self._send(200, {"source_hash": "h",
-                                     **({} if preview.get("read") == "no-yaml" else {"raw_yaml": TENANT_FILE})})
+                                     **({} if preview.get("read") == "no-yaml" else {"raw_yaml": raw})})
+            elif path == "/api/v1/query":
+                # Prometheus's view of the exporter's user_state_filter: there
+                # between start and end. `maintenance` says what is broken.
+                actions = [s[2]["operations"][0]["maintenance"]["action"] for s in seen
+                           if s[:2] == ("POST", "/api/v1/tenants/batch")]
+                on = actions == ["start"] or (len(actions) == 2 and preview.get("maintenance") == "never-ends")
+                on = on and preview.get("maintenance") != "not-served"
+                self._send(200, {"data": {"result": [{}] if on else []}})
             elif path == "/" and not (self.headers.get("Host") or "").startswith(
                     ("localhost", "127.0.0.1")) and preview.get("grafana") != "any-host":
                 # #4843: Grafana's enforce_domain redirects any Host but
@@ -156,6 +168,10 @@ def _make_handler(preview: dict, seen: list):
                 self._send(200 if preview.get("prometheus") == "lifecycle" else 403, {})
                 return
             seen.append(("POST", path, body))
+            if path == "/api/v1/tenants/batch":
+                refused = preview.get("maintenance") == "refused"
+                self._send(422 if refused else 200, {"status": "rejected" if refused else "completed"})
+                return
             m = re.fullmatch(r"/api/v1/tenants/([^/]+)/recipe-preview", path)
             if not m:
                 self._send(404, {"error": "not found"})
@@ -240,7 +256,7 @@ def _run_smoke(tmp_path: Path, preview: dict, dotenv: str = ""):
             (tmp_path / ".env").write_text(dotenv, encoding="utf-8")
         port = str(srv.server_address[1])
         env = {**os.environ, "SMOKE_HOST": "127.0.0.1", "SMOKE_ALERT_TIMEOUT": "5",
-               "SMOKE_GENERATOR_TIMEOUT": "2",
+               "SMOKE_GENERATOR_TIMEOUT": "2", "SMOKE_MODE_TIMEOUT": "1",
                "EXPOSE_PROM_PORT": port, "EXPOSE_API_PORT": port,
                "EXPOSE_GRAFANA_PORT": port,
                "EXPOSE_API_PROBE_PORT": str(probe.server_address[1])}
@@ -256,7 +272,7 @@ def test_smoke_passes_when_recipe_preview_answers_real_verdicts(tmp_path):
     proc, seen = _run_smoke(tmp_path, GOOD_PREVIEW)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert "ALL CHECKS PASSED" in proc.stdout
-    posts = [s for s in seen if s[0] == "POST"]
+    posts = [s for s in seen if s[0] == "POST" and s[1].endswith("/recipe-preview")]
     # Both verdicts are asked of tenant-api (ADR-305 §5), for a tenant taken
     # from /api/v1/tenants and named in the path only.
     assert [p[2]["scenario"]["value"] for p in posts] == [1500, 1]
@@ -318,6 +334,38 @@ def test_smoke_writes_nothing_over_a_tenant_it_could_not_read(tmp_path, read, ne
 def test_smoke_says_how_to_restore_when_the_second_save_fails(tmp_path):
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "save": "stuck"})
     assert proc.returncode == 1 and "git checkout try-local/seed/conf.d" in proc.stderr, proc.stderr
+
+
+def test_smoke_starts_and_ends_maintenance(tmp_path):
+    proc, seen = _run_smoke(tmp_path, GOOD_PREVIEW)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    ops = [s[2]["operations"] for s in seen if s[:2] == ("POST", "/api/v1/tenants/batch")]
+    assert [[(o["tenant_id"], o["maintenance"]["action"]) for o in batch] for batch in ops] == [
+        [("tenant-one", "start")], [("tenant-one", "end")]]
+
+
+@pytest.mark.parametrize("stack, needle", [
+    # What tenant-api answers when _defaults.yaml declares no maintenance.
+    ({"maintenance": "refused"}, "maintenance start on tenant tenant-one returned HTTP 422"),
+    ({"maintenance": "not-served"}, "Prometheus has no user_state_filter"),
+    ({"maintenance": "never-ends"}, "still has its user_state_filter"),
+    ({"after_maintenance": TENANT_FILE + "# left behind\n"}, "is not the original after its maintenance"),
+])
+def test_smoke_fails_when_maintenance_does_not_work(tmp_path, stack, needle):
+    proc, seen = _run_smoke(tmp_path, {**GOOD_PREVIEW, **stack})
+    assert proc.returncode == 1 and needle in proc.stderr, proc.stdout + proc.stderr
+    if stack.get("maintenance") == "not-served":
+        # The demo is not left in maintenance.
+        assert seen[-1][2]["operations"][0]["maintenance"]["action"] == "end"
+
+
+def test_smoke_puts_back_the_spacing_a_mode_edit_changed(tmp_path):
+    """tenant-api keeps a file's content but not the runs of spaces before a comment."""
+    respaced = TENANT_FILE.replace("  # no", " # no")
+    assert respaced != TENANT_FILE
+    proc, seen = _run_smoke(tmp_path, {**GOOD_PREVIEW, "after_maintenance": respaced})
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert [s for s in seen if s[0] == "PUT"][-1][2] == TENANT_FILE
 
 
 def test_smoke_fails_when_the_portal_page_is_not_the_portal(tmp_path):

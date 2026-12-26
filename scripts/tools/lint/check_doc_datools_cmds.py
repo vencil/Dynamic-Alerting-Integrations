@@ -294,8 +294,8 @@ def _iter_docker_run_blocks(lines: List[str]) -> Iterator[Tuple[int, str]]:
     first line carries `$(pwd)` swallows a wrapper sitting on a clean
     continuation line. Measured on the shipped corpus: the judged surface drops
     from 36 wrapper invocations to 34, the two lost being the ZH/EN
-    `da-tools:latest guard defaults-impact` pair in
-    `docs/integration/troubleshooting-checklist{,.en}.md` — precisely the
+    `da-tools:latest guard defaults-impact` pair of a
+    runbook since removed — precisely the
     `guard <sub>` class this file exists for.
     """
     in_code = False

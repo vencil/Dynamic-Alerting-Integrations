@@ -261,7 +261,6 @@ plugins:
             # ADR_NAV_EN_END
             總覽: Overview
             互動式工具: Interactive Tools
-            Migration Troubleshooting Checklist: Migration Troubleshooting Checklist
 
 markdown_extensions:
   # Tables
@@ -457,7 +456,6 @@ nav:
     - 遷移引擎: migration-engine.md
     - Migration Toolkit 安裝: migration-toolkit-installation.md
     - 影子比對與切換: shadow-monitoring-sop.md
-    - Migration Troubleshooting Checklist: integration/troubleshooting-checklist.md
     - 漸進式遷移 Playbook: scenarios/incremental-migration-playbook.md
   - 治理與安全:
     - 治理與安全: governance-security.md
@@ -465,7 +463,6 @@ nav:
     - 跨租戶 ConfigMap 硬化: cross-tenant-configmap-hardening.md
   - 場景:
     - Alert Routing Split: scenarios/alert-routing-split.md
-    - Staged Adoption Lifecycle: scenarios/staged-adoption-guide.md
     - Version-Aware Thresholds: scenarios/version-aware-thresholds.md
     - Tenant 生命週期: scenarios/tenant-lifecycle.md
     - Multi-System Migration Playbook: scenarios/multi-system-migration-playbook.md

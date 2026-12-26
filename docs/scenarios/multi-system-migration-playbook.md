@@ -120,7 +120,7 @@ JSON (`.da/migration-state.json`) + Markdown summary 來自同一個 internal st
 <details>
 <summary>📋 Phase 0 Checklist（給 executor）</summary>
 
-- [ ] 跑 Tier A 靜態 audit（一次跑完三關的分析器尚未實作，逐關用既有工具；各關的完整命令在 [troubleshooting-checklist §2.1](../integration/troubleshooting-checklist.md)）
+- [ ] 跑 Tier A 靜態 audit（一次跑完三關的分析器尚未實作，逐關用既有工具）
   - [ ] PromQL 語法：`promtool check rules <rules-dir>/*.yaml` rc=0；要支援 VM 方言則逐檔 `da-tools parser import --input <rules-file> --fail-on-ambiguous` rc=0（§2.1.1）
   - [ ] tenant id 沒有寫死在 PromQL（dev-rule #2）：`grep -rnE 'tenant\s*=\s*"[a-z0-9-]+"' <rules-dir>/` 沒有輸出、rc=1（§2.1.2）
   - [ ] 每條規則都有對應 routing entry：§2.1.3 的 `amtool config routes test` 迴圈沒有列出落到 fallback 的 alert
@@ -339,7 +339,7 @@ Phase 2 的核心是**製造一個「看得見、聽不見」的並行世界**�
 
 Gate 3 通過條件：
 
-1. **Subset overlap = 100%**（**或** intentional noise reduction，見 [Staged Adoption Lifecycle §4](staged-adoption-guide.md)）
+1. **Subset overlap = 100%**（**或** 逐筆確認過的 intentional noise reduction）
 2. **新增 alert 顯式 sign-off**
 3. ≥ 2 週 shadow 期
 
@@ -348,7 +348,7 @@ Gate 3 通過條件：
 - 舊規則一週叫 50 次、新規則一週叫 5 次 — overlap < 100% 但其實是 intended noise reduction（更聰明的條件、time window、threshold tuning）
 - 舊規則漏抓某個 catastrophic case、新規則抓到 — 看起來像「noise」但其實是 regression 修復
 
-「告警量」是 **outcome**，不是 **gate**。invariants 看「**舊有的能觸發的條件，新規則必觸發**」+「**多出的 alert 是 design intent**」。詳見 [Staged Adoption Lifecycle §4](staged-adoption-guide.md) 對 (2a) 純 overlap vs (2b) intentional reduction 的二擇一邏輯——同套標準在 Phase 2 與 staged adoption 共用。
+「告警量」是 **outcome**，不是 **gate**。invariants 看「**舊有的能觸發的條件，新規則必觸發**」+「**多出的 alert 是 design intent**」。每個缺少的案例逐筆判斷：是刻意減少，還是真的漏抓。
 
 #### Shadow 期長度為什麼 2 週
 
@@ -457,7 +457,7 @@ Gate 3 通過條件：
 
 如果客戶在 Phase 2 期間 silenced 某些 v1 rules（避免 shadow noise），**Phase 3 cutover 前必須驗證 silencer 是否會因 alertname / label 變動 mismatch v2 rules**——否則 cutover 後 v1 silencer 失效 + v2 rules active = double-firing alert storm。
 
-詳見 [Staged Adoption Lifecycle §7.3 disablement drift](staged-adoption-guide.md) — 同套機制應用在 Rule Pack 升級。Phase 3 cutover 是首次套用、之後每次 Rule Pack 升級都重複此檢查。
+用 [`silencer-drift-check`](../cli-reference.md#silencer-drift-check) 找出對不到新告警的靜音。Phase 3 cutover 是首次套用、之後每次 Rule Pack 升級都重複此檢查。
 
 #### Grafana Datasource 切換——第三條切換軌道
 
@@ -480,11 +480,11 @@ playbook 至此講了兩條切換軌道：metric 路徑（Phase 1 dual-write）�
 
 **hardcoded UID 為什麼是常見漏抓**：Grafana dashboard JSON 內 panel-level datasource 通常是 reference name (`{"uid": "prometheus", "type": "prometheus"}`)，但**某些 query 引用** (`expr: "..."`) 內也可能 hardcoded reference 特定 UID 字串（template variable、annotation query、derived field）。bulk migration tool 抓不到這些，必須額外 grep dashboard JSON 全文。
 
-#### 與 Staged Adoption Lifecycle 的分工
+#### 切換之後的規則去留
 
 Phase 3 **只做 cutover 的 label flip**——把 shadow label 拔掉，不處理 custom_ → golden 升級。
 
-`custom_*` → golden 升級流程是 **lifecycle pattern**，半年後新 tenant 上線、Rule Pack v2 ship 都重複走，由 [Staged Adoption Lifecycle](staged-adoption-guide.md) 獨立處理。Phase 3 的 cutover label flip 完成後，客戶**進入 Staged Adoption Lifecycle 的「Initial migration」情境**（§7.1），開始首輪 promotion。Phase 4 decommission 完成才算整個 multi-system migration 結束，但 staged adoption 是無止盡的 lifecycle。
+搬過來的規則要不要換成平台規則，不屬於本次遷移，切換穩定後再逐條決定，見[影子比對與切換](../shadow-monitoring-sop.md#6-切換之後)。
 
 ### Cutover Checklist
 
@@ -530,7 +530,7 @@ Phase 3 **只做 cutover 的 label flip**——把 shadow label 拔掉，不處�
 ### 30 秒 TL;DR
 - 舊 Prom 進入 read-only（停 alerting evaluation）→ N 天 grace period → 完全關閉
 - 拆除 dual-write infrastructure（vmagent 移除舊 remote_write、AM 舊 config 歸檔）
-- 漸進啟用 `_defaults.yaml` metric-split feature，自然進入 [Staged Adoption Lifecycle](staged-adoption-guide.md)
+- 漸進啟用 `_defaults.yaml` metric-split feature
 
 ### Architect Narrative
 
@@ -616,7 +616,7 @@ metric-split 指把一群租戶共用的閾值移到共同上層目錄的 `_defa
 - **Phase 3 cutover** 期間：cutover 已是高風險窗口，再疊加 metric-split 啟用會讓 incident root cause 難判
 - **Phase 4 decommission 後** 才是合理時機：新系統已穩定、客戶 ops 對新平台行為有 baseline，此時開 metric-split 引入的任何 alert delta 都歸因得到新 feature
 
-啟用方式**不是 big bang**，按 [Staged Adoption Lifecycle](staged-adoption-guide.md) 走 per-domain / per-region 漸進——staged adoption 變成 multi-system migration 結束後的**永續 lifecycle pattern**，每次 Rule Pack 升版、新 tenant 上線都重複套用。
+啟用方式**不是 big bang**，每次只啟用一個 domain 或 region，觀察穩定再擴大。
 
 #### 「migration 結束」與「lifecycle 開始」的精確分界
 
@@ -625,7 +625,7 @@ Phase 4 的 Gate 5 通過代表 **multi-system migration 一次性事件結束**
 - **migration 結束**：舊 Prom 關了、dual-write 拆了、AM 舊 config 歸檔。這是**有限事件**，有開始有終點
 - **lifecycle 開始**：`custom_*` → golden 升級、Rule Pack v2/v3 ship、新 tenant onboarding、quarterly threshold tuning。這是**無限循環**
 
-playbook 的責任到 Phase 4 GA 為止。之後客戶持續使用平台時遇到的所有「規則演化」議題都改由 [Staged Adoption Lifecycle](staged-adoption-guide.md) 接手——它假設 multi-system migration 已完成、客戶已在使用平台、只討論「規則如何演進」。
+playbook 的責任到 Phase 4 GA 為止。之後客戶持續使用平台時遇到的所有「規則演化」議題不在本頁範圍，見[影子比對與切換](../shadow-monitoring-sop.md#6-切換之後)。
 
 #### Post-mortem 與資料保留
 
@@ -668,7 +668,7 @@ playbook 的責任到 Phase 4 GA 為止。之後客戶持續使用平台時遇�
 - [ ] **手動拆兩步**：先 `kubectl delete pvc` 觀察 1 週、再 `helm uninstall`（不要一步到位）
 
 **Step 5：metric-split 漸進啟用**
-- [ ] 確認進入 [Staged Adoption Lifecycle](staged-adoption-guide.md) 預設情境
+- [ ] 每條搬過來的規則都已決定去留（[說明](../shadow-monitoring-sop.md#6-切換之後)）
 - [ ] 第一個 domain × region 啟用 `_defaults.yaml`
 - [ ] 觀察 1 ops cycle 後擴展下一個 scope
 
@@ -676,7 +676,7 @@ playbook 的責任到 Phase 4 GA 為止。之後客戶持續使用平台時遇�
 - [ ] Internal post-mortem（記錄 Phase 0-4 lessons → 補進 §12 Catalog）
 - [ ] 更新客戶 internal docs / runbooks（移除舊 Prom Grafana datasource、舊 AM URL）
 - [ ] migration telemetry 歸檔保留 ≥ 1 年
-- [ ] 客戶 ops 從 multi-system migration 結束 → Staged Adoption Lifecycle 開始
+- [ ] 客戶 ops 從 multi-system migration 結束 → 日常維運開始
 </details>
 
 ### Failure modes
@@ -684,7 +684,7 @@ playbook 的責任到 Phase 4 GA 為止。之後客戶持續使用平台時遇�
 - 「dual-write 拆除後發現某 dashboard 還在 reference 舊 Prom」：Phase 4 之前應跑 Grafana datasource audit；遺漏時可暫緩拆除、回頭修 dashboard
 
 ### Gate 5+1（archive complete）
-**最終確認**：所有 dual-write 拆除 + 舊 config 歸檔 commit 在 customer GitOps repo + post-mortem doc 完成 → multi-system migration formally closed。後續演化 → Staged Adoption Lifecycle。
+**最終確認**：所有 dual-write 拆除 + 舊 config 歸檔 commit 在 customer GitOps repo + post-mortem doc 完成 → multi-system migration formally closed。
 
 ---
 
@@ -769,7 +769,7 @@ prod-rest         ✅       ✅       —        —        —
 
 每 Phase 列已知 failure mode + hyper-realistic anchor。
 
-> **`(e.g., ...)` 是 educated guess** — 不一定對應真實 incident #，但是基於業界 SRE 知識與本平台架構推斷的高機率事故。Maintainer review 時遇到團隊踩過的可順手補真 Issue #；沒踩過的保留作 defensive reminder（仍有 mental-anchor 價值）。**深入排查 + 具體 kubectl 命令** → [Migration Troubleshooting Checklist](../integration/troubleshooting-checklist.md)（symptom-keyed runbook）。
+> **`(e.g., ...)` 是 educated guess** — 不一定對應真實 incident #，但是基於業界 SRE 知識與本平台架構推斷的高機率事故。Maintainer review 時遇到團隊踩過的可順手補真 Issue #；沒踩過的保留作 defensive reminder（仍有 mental-anchor 價值）。平台側的現象見[故障排查](../troubleshooting.md)，VictoriaMetrics 的操作見[官方文件](https://docs.victoriametrics.com/)。
 
 ### Phase 0 — Discovery & Inventory
 
@@ -804,7 +804,7 @@ prod-rest         ✅       ✅       —        —        —
 |---|---|---|
 | **Shadow alert 漏到 production receiver** | AM route 順序錯：shadow matcher 不是第一個 route，被其他 matcher 先截走 | (e.g., 客戶把 shadow matcher 加在 `route.routes` 末段，前面有 `severity=critical` 全 catch route，shadow alerts 漏到 PagerDuty 半夜炸 on-call) |
 | **新規則沒 fire**（shadow alert volume = 0） | rule evaluator 沒 reload 或 conf.d mount 沒生效；先驗 `prometheus_config_last_reload_successful` | (e.g., 客戶 GitOps reconcile 卡在 conf.d ConfigMap projection delay，commit 已 merge 但 evaluator 1 小時後才 reload，期間 shadow window 已過半) |
-| **Subset overlap < 100%（catastrophic miss vs intentional reduction 分不清）** | 用 [staged-adoption-guide §4](staged-adoption-guide.md) 的 (2a)/(2b) 二擇一邏輯逐筆分類；reviewer 對每個 missing case 標 `intentional-reduction` 或 `genuine-regression` | (e.g., golden rule 比 custom_ 多 `for: 5m`，60% missing case 屬 intentional reduction（短暫 spike 不該 fire），但其中 2% 是 golden bug 漏抓 sustained spike — 後者 stop the line) |
+| **Subset overlap < 100%（catastrophic miss vs intentional reduction 分不清）** | 逐筆分類；reviewer 對每個 missing case 標 `intentional-reduction` 或 `genuine-regression` | (e.g., golden rule 比 custom_ 多 `for: 5m`，60% missing case 屬 intentional reduction（短暫 spike 不該 fire），但其中 2% 是 golden bug 漏抓 sustained spike — 後者 stop the line) |
 | **客戶 ops 看不出 shadow alert vs production alert** | shadow 沒帶可視 label；shadow channel 名稱不顯眼；alert text 沒 prefix | (e.g., shadow alerts 收進 Slack `#alerts-debug` channel 但客戶 ops 只盯 `#alerts-prod`，shadow 期 2 週 0 人看 → Gate 3 sign-off 變成走過場) |
 | **Shadow 期 + dual-write 雙重 cardinality 撐爆 VM** | Phase 1 dual-write 已 doubling、Phase 2 shadow rule 額外產生 `ALERTS{}` series；總和超 budget | (e.g., 客戶估 Phase 1 容量但忘 Phase 2 ALERTS{} cardinality，shadow week-2 VM disk 週末爆滿、cardinality limit 觸發、新 metric ingest 被拒) |
 | **Subset overlap = 100% 但有「假 100%」陷阱** | shadow rule 寫成「與 custom_ 完全等價」太保守，本質沒測 golden 的 smarter logic；客戶以為 ready，實際 cutover 才暴露 golden 行為 | (e.g., 客戶「先抄 custom_ 規則一比一變 golden」，2 週 shadow overlap 100% 但 golden smart filter 沒生效；cutover 後客戶發現 alert volume 不變、partial value lost) |
@@ -817,7 +817,7 @@ prod-rest         ✅       ✅       —        —        —
 | **Canary tenant 真的 fire alert（不是 false positive）** | 確認是 production signal 還是 cutover artifact；查 metric trace 是否有對應 anomaly | (e.g., 第一個 canary tenant 切後 1h 內 fire critical alert — 確認是該 tenant 真的有 issue（goldenrule 抓對了！），不該因為「canary 期不該 fire」就 rollback) |
 | **Rule reload race（部分 evaluator pod reload、部分沒）** | `prometheus_config_last_reload_successful` 在 HA Prom 兩個 replica 不同步；某 replica 仍發帶 shadow label 的 alert | (e.g., HA Prom 兩 pod 中一個 SIGHUP 失敗，5 分鐘內 alert payload 一半帶 shadow 一半不帶，AM dedup 失敗、receiver 收到 50/50 split) |
 | **Dashboard 顯示 mixed state（cutover 中混雜舊+新 metric）** | Grafana panel 用了 `or` 接舊新 metric、cutover 期兩邊同時有資料 | (e.g., dashboard panel `up{job="legacy"} or up{job="new"}` 在 cutover 期兩個都 = 1，graph 看起來是 doubled value 嚇到客戶 ops、誤以為 metric 失真） |
-| **AM silencer 對 v1 alertname mismatch v2（disablement drift）** | 客戶在 Phase 2 silenced 某 v1 alertname，cutover 後 v2 用新 alertname → silencer 沒命中 → double fire | (e.g., 客戶 silenced `alertname=MySQLDown`，golden v2 改 `alertname=DatabaseDown_MySQL`；cutover 後 silencer 失效、custom_+golden 同時 fire — 詳見 staged-adoption-guide §7.3) |
+| **AM silencer 對 v1 alertname mismatch v2（disablement drift）** | 客戶在 Phase 2 silenced 某 v1 alertname，cutover 後 v2 用新 alertname → silencer 沒命中 → double fire | (e.g., 客戶 silenced `alertname=MySQLDown`，golden v2 改 `alertname=DatabaseDown_MySQL`；cutover 後 silencer 失效、custom_+golden 同時 fire) |
 | **客戶 SLO calculation 因 alert volume 突降而誤判** | 客戶 SLO dashboard 用 `alert fire count` 為 input；cutover 期 alert pattern 改變但 SLO 邏輯沒更新 | (e.g., 客戶用 `alert_count{severity="critical"}` 算 weekly 健康度，cutover 後 critical alert 從 50 降到 5（intentional reduction），SLO dashboard 誤判「監控壞了」) |
 | **Canary 期 partial revert 留下 inconsistent state** | git revert 只 revert canary tenants 的 commit、其他 tenants 還沒切；觀察 dashboard 跨 tenant 比對 | (e.g., 5% canary 切完 12h 出事 git revert，但同時 `1 domain × 全 region × full tenant` PR 也已合進 main → revert 同時誤撤了 still-in-shadow tenant 的東西、整體 state 倒退) |
 | **網路 partition 期間 Gate 4 無法驗證** | canary 期 staging-VM 與 staging-AM 之間出現網路 partition，alert payload 送不到 AM；無法判斷「24h 無 alert」是真無事還是 partition 期間 silent | (e.g., AWS region 網路抖動 1h，canary 期間 alert delivery 中斷未察覺，Gate 4 sign-off 後才發現該 1h 真的有 alert 但都 dropped) |
@@ -836,7 +836,6 @@ prod-rest         ✅       ✅       —        —        —
 | **PVC 刪除後 1 週客戶突然要查舊資料** | Step 4 後等 14 天才刪 PVC 是預設；某些 case 需更長 | (e.g., 客戶法務 6 週後才告知需要去年某 alert 歷史佐證 SLA 爭議，舊 PVC 已刪、Thanos backup 過期，從 weekly snapshot 還原 partial 資料、爭議走仲裁） |
 | **客戶 ops 仍登入舊 Grafana / 舊 Prom UI** | 肌肉記憶；Phase 4 應推 internal docs 更新 + 舊 UI 加 banner 「Read-Only / Decommission」 | (e.g., shutdown 前 1 週客戶 ops 發現某 panel 不會更新數據才意識到 Prom 在 read-only、抱怨「為什麼沒人講」，事後追溯是 internal docs 改了但 ops onboarding deck 沒同步更新) |
 
-> 深入排查 + 具體 kubectl 命令 → [Migration Troubleshooting Checklist](../integration/troubleshooting-checklist.md)。
 
 ---
 
@@ -906,7 +905,7 @@ route:
 
 第一週：shadow alert volume 為 0。原因 → GitOps reconcile 卡住 conf.d ConfigMap projection 1 小時延遲（→ catalog Phase 2: 新規則沒 fire (rule evaluator 沒 reload)）。flux 強制 reconcile 後正常。
 
-第二週：subset overlap 達 92%，剩 8% missing case 客戶 ops 想直接 sign-off「intentional reduction」。platform team 堅持逐筆走 (2a)/(2b) 二擇一邏輯（per [staged-adoption-guide §4](staged-adoption-guide.md)）—— 60% 屬 intentional reduction（golden 加了 `for: 5m` 過濾短暫 spike），但其中 **2% 是 golden bug 漏抓 sustained spike**。stop the line、回頭修 golden、第三週重跑 shadow。
+第二週：subset overlap 達 92%，剩 8% missing case 客戶 ops 想直接 sign-off「intentional reduction」。platform team 堅持逐筆走 (2a)/(2b) 二擇一邏輯—— 60% 屬 intentional reduction（golden 加了 `for: 5m` 過濾短暫 spike），但其中 **2% 是 golden bug 漏抓 sustained spike**。stop the line、回頭修 golden、第三週重跑 shadow。
 
 **「假 100%」陷阱**：客戶 SRE 一開始建議「先抄 custom_ 規則一比一變 golden」、認為 100% overlap 才安全。platform team 解釋這樣 shadow 期等於沒測 golden 的 smarter logic、cutover 後客戶會發現 alert volume 不變、partial value lost（→ catalog Phase 2: Subset overlap = 100% 但有「假 100%」陷阱）。客戶接受、改寫 golden 用更聰明的 `histogram_quantile` + time window。
 
@@ -933,7 +932,7 @@ Canary tenant 選擇：客戶指定 3 個 internal SRE 自家 tenant（cardinali
 
 **SLO 誤判**：客戶 SLO dashboard 用 `alert_count{severity="critical"}` 算 weekly 健康度。cutover 後 critical alert 從 50 降到 5（intentional reduction），SLO dashboard 誤判「監控壞了」（→ catalog Phase 3: 客戶 SLO calculation 因 alert volume 突降而誤判）。客戶 SRE 花 3 天改 SLO 計算邏輯（從 alert count 改用 SLI 直接 query）。
 
-**Disablement drift**：客戶在 Phase 2 silenced 一條 v1 alertname `MySQLDown`，cutover 後 v2 用 `DatabaseDown_MySQL`（→ catalog Phase 3: AM silencer 對 v1 alertname mismatch v2）。silencer 失效、custom_+golden 同時 fire 30 分鐘才被 ops 發現、手動加 silencer。事故記入並驅動 [staged-adoption-guide §7.3 disablement drift](staged-adoption-guide.md) 的補充。
+**Disablement drift**：客戶在 Phase 2 silenced 一條 v1 alertname `MySQLDown`，cutover 後 v2 用 `DatabaseDown_MySQL`（→ catalog Phase 3: AM silencer 對 v1 alertname mismatch v2）。silencer 失效、custom_+golden 同時 fire 30 分鐘才被 ops 發現、手動加 silencer。事故已記錄。
 
 Gate 5 通過條件：全量切換 ≥ 1 ops cycle 無 incident。客戶選 2 週（一般是 1 週）—— 因 Q4 將至，想多 buffer。
 
@@ -960,7 +959,7 @@ Phase 3 結束在 10 月底、原計畫 Step 1（移 alerting.rules.yml）11/8 �
 
 1/15 freeze 解除後 + dashboard fix 完成：Step 3 dual-write 拆除（vmagent 移除舊 Prom remote_write target）→ Step 4 Prom pod **`replicas: 0`**（**不是 helm uninstall**，先不刪 PVC）→ 等 14 天無 query 投訴 → 2 月初 PVC 雙人 sign-off 後刪除。
 
-**`_defaults.yaml` 漸進啟用**：Phase 4 Step 5 開始進入 [Staged Adoption Lifecycle](staged-adoption-guide.md)。客戶選 staging-eu 一個 domain 先啟用、觀察 1 ops cycle、再擴展。**不是 big bang**（→ catalog Phase 4: `_defaults.yaml` big-bang 啟用造成 alert 大幅變動誤判為事故，本案是正面對比例子）。
+**`_defaults.yaml` 漸進啟用**：從 Phase 4 Step 5 開始。客戶選 staging-eu 一個 domain 先啟用、觀察 1 ops cycle、再擴展。**不是 big bang**（→ catalog Phase 4: `_defaults.yaml` big-bang 啟用造成 alert 大幅變動誤判為事故，本案是正面對比例子）。
 
 Post-mortem：
 
@@ -1002,8 +1001,6 @@ Frankenstein 寫法**犧牲 narrative authenticity 換 educational density**。�
 - **Schema**：[`docs/schemas/migration-state.md`](../schemas/migration-state.md) — `.da/migration-state.json` 欄位 spec
 - **Shadow 機制深入**：[`docs/shadow-monitoring-sop.md`](../shadow-monitoring-sop.md)
 - **Rule-only migration**（1/2-system）：[`docs/migration-guide.md`](../migration-guide.md)
-- **Staged adoption**（custom_ → golden 漸進）：[`docs/scenarios/staged-adoption-guide.md`](staged-adoption-guide.md) — I-2，已 ship
-- **Troubleshooting**：[`docs/integration/troubleshooting-checklist.md`](../integration/troubleshooting-checklist.md) — symptom-keyed runbook（與本 playbook §12 catalog 互補）
 - **VM integration entry**：[`docs/integration/victoriametrics-integration.md`](../integration/victoriametrics-integration.md) — I-3，已 ship
 
 ### C. ADR / Design references

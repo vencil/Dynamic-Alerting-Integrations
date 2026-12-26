@@ -249,11 +249,11 @@ O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volu
 |------|------|
 | [架構與設計](docs/architecture-and-design.md) | 核心設計、HA、Rule Pack 架構 |
 | 快速入門（按角色） | [Platform Engineer](docs/getting-started/for-platform-engineers.md) · [Domain Expert](docs/getting-started/for-domain-experts.md) · [Tenant](docs/getting-started/for-tenants.md) |
-| 遷移路徑 | [遷移指南](docs/migration-guide.md)（1/2-system：規則 / 規則+AM）· [Multi-System Playbook](docs/scenarios/multi-system-migration-playbook.md)（3-system：Prom→VM + 規則 + AM）· [Staged Adoption](docs/scenarios/staged-adoption-guide.md)（cutover 後 custom_ → golden lifecycle）|
+| 遷移路徑 | [遷移指南](docs/migration-guide.md)（1/2-system：規則 / 規則+AM）· [Multi-System Playbook](docs/scenarios/multi-system-migration-playbook.md)（3-system：Prom→VM + 規則 + AM）· [影子比對與切換](docs/shadow-monitoring-sop.md) |
 | 整合指南 | [BYO Prometheus](docs/integration/byo-prometheus-integration.md) · [BYO Alertmanager](docs/integration/byo-alertmanager-integration.md) · [VictoriaMetrics](docs/integration/victoriametrics-integration.md) · [Federation](docs/integration/federation-integration.md) · [GitOps](docs/integration/gitops-deployment.md) |
 | [客製化規則治理](docs/custom-rule-governance.md) | 三層治理模型、CI Linting |
 | [性能基準](docs/benchmarks.md) | Benchmark 數據與方法論 |
 | [場景指南](docs/scenarios/) | 實戰場景（含上方遷移類） |
-| Day-2 運維 | [CLI 參考](docs/cli-reference.md) · [故障排查（運行期）](docs/troubleshooting.md) · [Migration Troubleshooting](docs/integration/troubleshooting-checklist.md)（遷移期 symptom-keyed runbook） |
+| Day-2 運維 | [CLI 參考](docs/cli-reference.md) · [故障排查](docs/troubleshooting.md) |
 
 完整文件對照表：[doc-map.md](docs/internal/doc-map.md) · 工具表：[tool-map.md](docs/internal/tool-map.md)

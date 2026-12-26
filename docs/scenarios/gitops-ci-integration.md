@@ -370,7 +370,7 @@ helm upgrade --install threshold-exporter \
 
 `--print KEY`（`namespace`、`out_dir`、`name`、`custom_alert_rules`）只能與 `--render-config` 並用，印出該值一行就結束、不寫任何檔；`out_dir` 印的是固定慣例 `kustomize/base/rendered` 接在該檔所在目錄之後、以目前工作目錄解析的路徑。GitHub apply job 的 `concurrency.group` 因為不能在執行時取值，改成不含 namespace 的固定值 `dynamic-alerting-apply`（一個 repo 只有一份 `da-render.yaml`，也就只有一個 namespace）。
 
-⛔ **分片名稱跟著內容變，所以每次改 conf.d 都要升級 chart**，讓 chart 改掛新的那幾片。這也是 kustomize 模式現在也寫 `environments/prod/values.yaml`、apply 也跑 `helm upgrade` 的原因；chart 不再渲染自己的 ConfigMap，`thresholdConfig` 的 `tenants`、`defaults`、`existingConfigMap` 等鍵已移除、schema 拒收（從舊 values 遷移見[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)）。以 GitOps 控制器部署時同理，分兩部分：
+⛔ **分片名稱跟著內容變，所以每次改 conf.d 都要升級 chart**，讓 chart 改掛新的那幾片。這也是 kustomize 模式現在也寫 `environments/prod/values.yaml`、apply 也跑 `helm upgrade` 的原因；chart 不再渲染自己的 ConfigMap，`thresholdConfig` 的 `tenants`、`defaults`、`existingConfigMap` 等鍵已移除、schema 拒收（從舊 values 遷移見[從舊版 chart 搬到切片](../integration/gitops-deployment.md#從舊版-chart-搬到切片)）。以 GitOps 控制器部署時同理，分兩部分：
 
 - **Argo CD**：一個 Application 指向 `kustomize/overlays/prod`（分片），另一個 Application 部署 chart，`valueFiles` 為 `environments/prod/values.yaml` 與 `kustomize/base/rendered/values.yaml`（multi-source Application，`ref: values`），destination namespace 用 `da-render.yaml` 的 `namespace`。
 - **Flux**：一個 Kustomization 指向 `kustomize/overlays/prod`，一個 HelmRelease 帶同樣兩個 values 檔。

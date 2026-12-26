@@ -60,8 +60,7 @@ required:
   - {name: Lint Rule Packs, kind: gate}
   - {name: Container SAST (Helm L2 + raw k8s L4), kind: job}
   - {name: commitlint, kind: job}
-  # Owner 裁決 2026-11-14（#3756）。它跟 advisory 的 `I-4 Runbook Smoke Test` 一樣要
-  # 連網路，卻是必要：它驗的是跨租戶隔離的請求路徑（gateway → proxy → 儲存），沒有
+  # Owner 裁決 2026-11-14（#3756）。它要連網路，仍是必要：它驗的是跨租戶隔離的請求路徑（gateway → proxy → 儲存），沒有
   # 別的檢查重複擋；而它的網路依賴只有拉映像，runner 會先重試拉取，拉不到時以
   # exit 2 與點名「拉映像失敗」的訊息結束，不會讀成測試失敗。
   - {name: Federation E2E (ADR-020 IV-2j), kind: gate}
@@ -129,10 +128,6 @@ advisory:
     reason: >-
       A-13 的必要執行點是 pre-commit hook（#1428）；CI 這一腿是第二道。playwright.yml
       自 #3756 起不帶 paths，每支 PR 都跑，要不要升為必要由 owner 決定。
-  - name: I-4 Runbook Smoke Test
-    reason: >-
-      會下載 amtool／promtool／yq，網路失敗就紅；沒有 aggregate gate 擁有它的名稱，
-      紅了不擋 merge。#3756 起每支 PR 都跑（原本只在文件路徑變動時跑）。
   - name: Bench + Compare (single-runner interleaved + canary)
     reason: >-
       Phase 2 起只提供資訊：退化會留言並貼 `perf-regression` label，job 除了基礎

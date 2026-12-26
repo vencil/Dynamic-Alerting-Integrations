@@ -261,7 +261,7 @@ an empty list the render fails with a message naming the steps above. If
 `current.yaml` still carries an older chart's `thresholdConfig` keys
 (`tenants`, `defaults`, `existingConfigMap`, ...), the schema refuses them
 (`additional properties ... not allowed`); move them into conf.d first, as
-the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)
+[moving from an older chart to shards](#moving-from-an-older-chart-to-shards)
 describes, then delete those keys from `current.yaml` and keep every
 other value. The exporter and the config-validation CronJob mount every
 listed ConfigMap through one projected volume; new shard names are a new
@@ -364,9 +364,37 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   `logProjectionReader.namespace` to the vector release's namespace.
 - **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [conf.d shard specification](../design/conf-d-configmap-shards.en.md) §7 and the consequences in [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md).
 
+### Moving from an older chart to shards
+
+Charts after 2.9.0 no longer render the ConfigMap from values ([ADR-207](../adr/207-configuration-split-into-immutable-configmaps.en.md)). `thresholdConfig` accepts only `configMaps` and `pathEncoded`; older keys such as `tenants`, `defaults` and `existingConfigMap` are refused, and settings come from conf.d assembled into shards.
+
+⛔ **Do not run the upgrade below until a chart after 2.9.0 is published.** The published 2.9.0 ignores the shard list, and with the old keys deleted every tenant loses its thresholds.
+
+Move them before you upgrade:
+
+- **Other values the release took**: `helm upgrade` takes only the files given this time, so the release's existing values (image, resources, ...) are not carried over. Save them first, delete the keys under `thresholdConfig` other than `configMaps` and `pathEncoded` (the schema refuses them), keep the rest, and pass the file first on the upgrade:
+
+    ```bash
+    helm get values threshold-exporter -n monitoring -o yaml > release-values.yaml
+    # edit release-values.yaml: delete the old thresholdConfig keys
+    CHART_VERSION=...   # a version after 2.9.0
+    helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version "$CHART_VERSION" -n monitoring -f release-values.yaml -f values-override.yaml -f .build/threshold-config/values.yaml
+    ```
+
+- **Settings written in `thresholdConfig.tenants` / `defaults`**: the `threshold-config` the old chart rendered in the cluster is a complete conf.d (`_defaults.yaml` plus one `<tenant>.yaml` per tenant); dump it as the starting point:
+
+    ```bash
+    mkdir conf.d
+    kubectl get configmap threshold-config -n monitoring -o json > threshold-config.json
+    python3 -c 'import json, pathlib; [pathlib.Path("conf.d", k).write_text(v) for k, v in json.load(open("threshold-config.json"))["data"].items()]'
+    ```
+
+    The old chart's built-in `state_filters` and `dimensions` defaults, which you never wrote, are in the dumped `_defaults.yaml` too and come along; put the conf.d in git and edit only it from then on.
+- **Already on `existingConfigMap` (for example the old `da-tools init --deploy kustomize` output)**: the conf.d is already in your git; assemble the shards from it as in Method A and drop `existingConfigMap` from your values. Pipelines that `da-tools init` generates now deploy this way ([`cli-reference.en.md#init`](../cli-reference.en.md#init)).
+
 ### Method B: Helm values overlay
 
-`values-override.yaml` holds the other chart settings only (image, resources, ...), not tenant or platform settings: the chart's `thresholdConfig` has only `configMaps` and `pathEncoded` left, the schema refuses `defaults`, `tenants` and the other old keys, and conf.d always ships as Method A's shards (see the [migration guide's "The chart no longer renders the ConfigMap"](../migration-guide.en.md)). Every `helm upgrade` therefore also passes the shard list (`-f .build/threshold-config/values.yaml`); without it the list is empty and the render fails. ⚠️ The published 2.9.0 chart still has the old behaviour; the new one ships with the next chart release.
+`values-override.yaml` holds the other chart settings only (image, resources, ...), not tenant or platform settings: the chart's `thresholdConfig` has only `configMaps` and `pathEncoded` left, the schema refuses `defaults`, `tenants` and the other old keys, and conf.d always ships as Method A's shards (see [moving from an older chart to shards](#moving-from-an-older-chart-to-shards)). Every `helm upgrade` therefore also passes the shard list (`-f .build/threshold-config/values.yaml`); without it the list is empty and the render fails. ⚠️ The published 2.9.0 chart still has the old behaviour; the new one ships with the next chart release.
 
 ```bash
 # The pinned chart must mount the shard list: 2.9.0 ignores it silently and deploys no tenant config

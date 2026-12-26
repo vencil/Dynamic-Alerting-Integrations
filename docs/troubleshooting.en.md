@@ -10,18 +10,21 @@ lang: en
 
 > **Language / 語言：** [中文](./troubleshooting.md) | **English (Current)**
 
-Common situations after the platform is live. For problems during a migration (shadow monitoring, cutover), see [Migration troubleshooting](integration/troubleshooting-checklist.en.md).
+Common situations after the platform is live. For problems during a migration, see [shadow comparison and cutover](shadow-monitoring-sop.en.md).
 
 **If a platform alert is firing, read its own `description` first.** The cause, the impact and the fix are written there; all of them are listed in the [alert reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.en.md). This page helps you get from what you see to where to look.
 
 | What you see | Where to look |
 |---|---|
 | You changed a threshold and alerts behave as before | [A config change has no effect](#a-config-change-has-no-effect) |
+| You changed a rule and the alert behaves as before | [A rule change has no effect](#a-rule-change-has-no-effect) |
 | A tenant's thresholds disappeared from `/metrics` | [A tenant's thresholds are gone](#a-tenants-thresholds-are-gone) |
 | A tenant's alert should fire but does not | [An alert does not fire](#an-alert-does-not-fire) |
 | Your own query shows twice the threshold | [Thresholds are doubled](#thresholds-are-doubled) |
 | Platform alerts fire in Prometheus but nobody is told | [Platform alerts send no notification](#platform-alerts-send-no-notification) |
 | You use the Prometheus Operator and rules are not loaded | [The Prometheus Operator does not load the rules](#the-prometheus-operator-does-not-load-the-rules) |
+| `CronJobLastRunFailed` is firing | [CronJobLastRunFailed](#cronjoblastrunfailed) |
+| `MassExporterOutage` is firing | [MassExporterOutage](#massexporteroutage) |
 | Saving from the portal or the API fails | [tenant-api rejects a write](#tenant-api-rejects-a-write) |
 | The PR is merged but the page shows the old value | [The old value is still shown after a merge](#the-old-value-is-still-shown-after-a-merge) |
 
@@ -52,6 +55,30 @@ jq '{config_hash, parse_failed, unreadable}' effective.json
    ```
 
 3. If conf.d is mounted into the pod without Helm (git-sync, for example), check for `ConfigScanFailing` or `ConfigReloadFailing`. The most common cause is **the same tenant written in two files**: this holds back changes for every tenant, not just that one. The `duplicate tenant ID` line in the log names both files.
+
+## A rule change has no effect
+
+Prometheus does not notice on its own that a rule file changed; something has to tell it to reload. In the platform's deployment that is `config-reloader`, in the same pod. See which part has stopped:
+
+```bash
+kubectl -n monitoring exec deploy/prometheus -c prometheus -- grep -r '<what you changed>' /etc/prometheus/rules
+kubectl -n monitoring get pods -l app=prometheus
+kubectl -n monitoring logs deploy/prometheus -c config-reloader --tail=20
+kubectl -n monitoring logs deploy/prometheus -c prometheus | grep 'loading groups failed'
+```
+
+| What you see | What to do |
+|---|---|
+| The container still has the old content | The new ConfigMap has not arrived. If you just applied it, wait a minute or two; with GitOps, check that it synced |
+| `config-reloader` is not running or keeps restarting | If it never started, run `kubectl -n monitoring describe pod <pod>` and check for a failed image pull; if it keeps restarting, read its log. No rule change takes effect until it is fixed |
+| The log has `loading groups failed` | A rule file has an error, and Prometheus went back to the old rules. That line names the file and position; fix it and apply again. `PrometheusConfigReloadFailed` also fires |
+| `config-reloader` is running but logged no recent reload | It may be stuck, and **no alert fires** for that. Run `kubectl -n monitoring rollout restart deployment/prometheus` |
+
+When `ConfigReloaderHighRestarts` or `ConfigReloaderNotStarting` fires, check the `pod` on the alert first: the Alertmanager pod has a `config-reloader` too. If that is the broken one, notification routing is what stopped updating; run the commands against that pod.
+
+A change to `prometheus.yml` itself always needs a restart of the Prometheus pod: `config-reloader` only watches the rules directory.
+
+If you run your own Prometheus without `config-reloader`, see [BYO Prometheus integration](integration/byo-prometheus-integration.en.md).
 
 ## A tenant's thresholds are gone
 
@@ -140,6 +167,52 @@ kubectl get prometheusrules -n monitoring --show-labels
 | `kubectl api-versions` does not list `monitoring.coreos.com/v1` | Install or upgrade the Prometheus Operator CRDs |
 
 `da-tools operator-check` finds a missing CRD and counts the rules, but **it does not notice a label mismatch**; use the two commands above for that. To go back to ConfigMap mode, see [Rollback in Operator GitOps deployment](integration/operator-gitops-deployment.en.md#rollback).
+
+## CronJobLastRunFailed
+
+The latest run of a CronJob in `monitoring` failed. The alert's `owner_name` is its name. **Not urgent**; handle it in working hours.
+
+```bash
+kubectl get jobs -n monitoring --sort-by=.status.startTime | grep <owner_name>   # newest at the bottom
+kubectl logs -n monitoring job/<failed job> --tail=50
+kubectl get cronjob <owner_name> -n monitoring \
+  -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[*].image}{"\n"}'
+```
+
+| What the log says | What to do |
+|---|---|
+| `No such file or directory`, or an unknown command | The image is too old to contain the program the job runs. Use a newer image |
+| It cannot reach a service | Check that the service is healthy and that NetworkPolicy allows the traffic |
+| You do not need this CronJob for now | `kubectl patch cronjob <owner_name> -n monitoring -p '{"spec":{"suspend":true}}'`; the alert clears once it is suspended |
+
+After the fix, run it once by hand to confirm. One success clears the alert, and you do not have to delete the failed job:
+
+```bash
+kubectl create job --from=cronjob/<owner_name> <owner_name>-manual-$(date +%s) -n monitoring
+```
+
+## MassExporterOutage
+
+More than 5 tenants and more than 10% of the exporters stopped answering at the same time. This is almost always **something shared**, such as nodes, the network or the image registry.
+
+⛔ **Do not fix tenants one by one.** Restarting single exporters does not solve the problem and only delays it.
+
+```bash
+kubectl get nodes                                             # any NotReady or SchedulingDisabled?
+kubectl get events -A --sort-by=.lastTimestamp | tail -30     # recent drains, rolling updates, failed image pulls
+# Port-forward Prometheus to localhost:9090 first; one kind of error usually stands out
+curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[]
+  | select(.labels.job=="tenant-exporters" and .health!="up") | .lastError' \
+  | sort | uniq -c | sort -rn | head
+```
+
+Fix the shared cause: restore the nodes, repair the network or NetworkPolicy, repair the registry. Exporters usually recover on their own and the alert clears with them.
+
+If it is none of these:
+
+- **Other scrape targets are failing too**: check Prometheus itself first.
+- **You just removed a batch of tenants**: their `_expected_exporters` is still in conf.d. Remove it and the alert clears.
+- **You want to know which cluster**: this alert is not per cluster. Read `da_cluster` on the `TenantExporterAbsent` alerts firing with it. This needs your metrics to carry `da_cluster`; without it, a single missing cluster goes unnoticed.
 
 ## tenant-api rejects a write
 

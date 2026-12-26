@@ -284,6 +284,22 @@ def _build_tools_rules():
             "replacement": lambda v: f"ghcr.io/vencil/da-tools:v{v}",
         })
 
+    # The release tag and the version a reader sees printed in the toolkit
+    # installation page. The sentences about "`tools/v2.9.0` and earlier" are
+    # facts about that release and must not move, so the patterns name the
+    # assignment and the printed line only.
+    for f in ("docs/migration-toolkit-installation.md",
+              "docs/migration-toolkit-installation.en.md"):
+        for lit, pat in (("TAG=tools/v", r"TAG=tools/v"),
+                         ('$TAG = "tools/v', r'\$TAG = "tools/v'),
+                         ("da-guard v", r"da-guard v")):
+            rules.append({
+                "file": f,
+                "desc": f"release version after {lit!r} in {f}",
+                "pattern": pat + _SEMVER,
+                "replacement": lambda v, lit=lit: f"{lit}{v}",
+            })
+
     # VERSION file (exact content)
     rules.append({
         "file": "components/da-tools/app/VERSION",
@@ -572,12 +588,6 @@ def _build_exporter_rules():
             "pattern": r'^appVersion:\s*"' + _SEMVER + '"',
             "replacement": lambda v: f'appVersion: "{v}"',
         },
-        {
-            "file": "docs/migration-guide.md",
-            "desc": "OCI chart --version in migration guide",
-            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
-            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
-        },
         # #2932: the chart version `da-tools init --deploy helm` pins in the
         # generated workflow / pipeline. It cannot read Chart.yaml where it
         # runs (the da-tools image ships no helm/), so it is a literal this
@@ -669,13 +679,6 @@ def _build_exporter_rules():
         # reference at all now.
         # ⚠️ Deleted: exporter image tag in docs/api/README{,.en}.md. Its Pod
         # example was replaced by a pointer to the Helm chart's values.yaml.
-        # OCI chart --version in scenario docs
-        {
-            "file": "docs/migration-guide.en.md",
-            "desc": "OCI chart --version in migration guide (en)",
-            "pattern": r"oci://ghcr\.io/vencil/charts/threshold-exporter --version " + _SEMVER,
-            "replacement": lambda v: f"oci://ghcr.io/vencil/charts/threshold-exporter --version {v}",
-        },
         {
             "file": "mkdocs.yml",
             "desc": "mkdocs.yml exporter_version",

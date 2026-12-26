@@ -702,12 +702,23 @@ echo "新版少掉（或值不同）的列："; comm -23 "$out/current.txt" "$ou
 
 每一行是一條 series 連同它的值，所以值變了的列會在兩邊各出現一次。多出的列不等於多出的告警：告警要響，還需要對應的規則包已部署、指標存在。不想要的鍵照下方的升級順序第 2 步處理。
 
+### 升級規則包時檢查靜音
+
+告警改名或 label 改變後，原本的靜音會對不上，被靜音的告警重新開始通知。升級前先找出這些靜音：
+
+```bash
+amtool silence query --alertmanager.url=http://localhost:9093 -o json > silences.json
+da-tools silencer-drift-check --silences-file silences.json --rule-source new-rule-packs/
+```
+
+列出來的靜音要照新的名稱或 label 重建，說明見 [`silencer-drift-check`](../cli-reference.md#silencer-drift-check)。
+
 ### 內建閾值的升級順序
 
 從沒有內建層的版本（例如 v2.9.0）升上來，照這個順序做（[#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832) 決策 9）：
 
 1. 做完上面三項檢查，確認多出的列；再以新版 da-tools 跑 `da-tools migrate-builtin-defaults --config-dir conf.d`（不加 `--apply`，只預覽），它列出哪些鍵今天靠根層 `null` 或 `optional_overrides:` 列名關掉、在新版會開始送平台值。
-2. 在**同一個變更**裡做三件事：升級 threshold-exporter、平台規則包與 tenant-api；CI 換成新版 da-tools；處理不想要的預設啟用鍵——整個平台不要就在根 `_defaults.yaml` 的 `defaults:` 寫 `<鍵>: disable`，某個租戶不要就在它的檔裡寫 `disable`，第 1 步預覽列出的鍵一併照改。GitOps 是同一個 commit 換映像 tag 與 conf.d；用 `helm upgrade` 部署時，先套用新 conf.d 切出的 ConfigMap，再以同一次 `helm upgrade` 換 chart、映像與切片清單。原本把設定寫在 chart values（`thresholdConfig.defaults` 等）的部署，先照[遷移指南](../migration-guide.md)〈chart 不再產生 ConfigMap〉搬到 conf.d。同一份 conf.d 供給多個叢集時，這些叢集要在同一個變更裡一起升級。
+2. 在**同一個變更**裡做三件事：升級 threshold-exporter、平台規則包與 tenant-api；CI 換成新版 da-tools；處理不想要的預設啟用鍵——整個平台不要就在根 `_defaults.yaml` 的 `defaults:` 寫 `<鍵>: disable`，某個租戶不要就在它的檔裡寫 `disable`，第 1 步預覽列出的鍵一併照改。GitOps 是同一個 commit 換映像 tag 與 conf.d；用 `helm upgrade` 部署時，先套用新 conf.d 切出的 ConfigMap，再以同一次 `helm upgrade` 換 chart、映像與切片清單。原本把設定寫在 chart values（`thresholdConfig.defaults` 等）的部署，先照[從舊版 chart 搬到切片](../integration/gitops-deployment.md#從舊版-chart-搬到切片)搬到 conf.d。同一份 conf.d 供給多個叢集時，這些叢集要在同一個變更裡一起升級。
 3. **全部升級完**、每個叢集 exporter 的 `da_config_builtin_defaults_info{digest}` 都與 da-tools 相同之後，才刪複製品：`da-tools migrate-builtin-defaults --config-dir conf.d --apply --exporter-digest <叢集 A 的摘要> --exporter-digest <叢集 B 的摘要>`，在同一條指令裡每個叢集各給一次（分開跑、每次只給一個摘要，閘門就看不到其他叢集；見 [`migrate-builtin-defaults`](../cli-reference.md#migrate-builtin-defaults)）。
 
 第 2 步不能拆開。已發布的舊版 exporter 讀到根層的 `disable` 會丟掉整份根 `_defaults.yaml`（v2.9.0 實測），每個租戶的閾值列一起消失，所以根層的 `disable` 不能早於 exporter 升級；新版 da-guard 對根層 `optional_overrides:` 只列名的預設啟用鍵報 `root_optional_builtin`（結束碼 1），所以有這種寫法的樹不改就過不了新版 CI；而先升級 exporter、晚改樹，不想要的告警會在改樹之前先響。掛載切片的部署，舊 pod 在滾動更新期間照讀舊切片；自己掛載可變 ConfigMap 的部署還有一兩分鐘的窗口：還沒被替換的舊 pod 可能讀到新的內容。平台規則包的 `BuiltinDefaultsDigestMismatch` 告警會在有 exporter 沒升上去時觸發（沒部署平台規則包的環境，自己比對各元件的摘要指標）。

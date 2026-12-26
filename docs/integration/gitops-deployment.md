@@ -188,7 +188,7 @@ steps:
       -f current.yaml -f .build/threshold-config/values.yaml
 ```
 
-先套用切片、再升級 chart：values 列出的 ConfigMap 不存在時 pod 會一直等它。`current.yaml` 帶著 release 收過的所有值，不論當初用了幾個檔或 `--set`；只給產生的那一份，升級會把它們丟掉。chart 自己不渲染任何 ConfigMap，`thresholdConfig.configMaps` 是必填：清單空著時渲染失敗，訊息點名上面這幾步。`current.yaml` 若還帶著舊版 chart 的 `thresholdConfig` 鍵（`tenants`、`defaults`、`existingConfigMap` 等），schema 會拒收（`additional properties ... not allowed`），先照[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)把它們搬進 conf.d，再從 `current.yaml` 刪掉這些鍵、其餘的值照留。exporter 與 config-validation CronJob 以一個 projected volume 掛載清單上的每個 ConfigMap；切片換了名稱就是新的 pod 模板，所以設定變更以 rolling restart 生效，不是就地熱重載。切片的 namespace 是 `--namespace`（預設 `monitoring`），要與 release 的一致。
+先套用切片、再升級 chart：values 列出的 ConfigMap 不存在時 pod 會一直等它。`current.yaml` 帶著 release 收過的所有值，不論當初用了幾個檔或 `--set`；只給產生的那一份，升級會把它們丟掉。chart 自己不渲染任何 ConfigMap，`thresholdConfig.configMaps` 是必填：清單空著時渲染失敗，訊息點名上面這幾步。`current.yaml` 若還帶著舊版 chart 的 `thresholdConfig` 鍵（`tenants`、`defaults`、`existingConfigMap` 等），schema 會拒收（`additional properties ... not allowed`），先照[從舊版 chart 搬到切片](#從舊版-chart-搬到切片)把它們搬進 conf.d，再從 `current.yaml` 刪掉這些鍵、其餘的值照留。exporter 與 config-validation CronJob 以一個 projected volume 掛載清單上的每個 ConfigMap；切片換了名稱就是新的 pod 模板，所以設定變更以 rolling restart 生效，不是就地熱重載。切片的 namespace 是 `--namespace`（預設 `monitoring`），要與 release 的一致。
 
 這一步會在寫出任何東西**之前**擋下下列問題，並具名到檔：
 
@@ -213,9 +213,37 @@ steps:
 - **`da-tools init` 產生的管線都以切片部署**（與 portal 精靈的 GitHub 預覽）：`--deploy helm` 在 apply 階段跑 `confd-split`（見 [GitOps CI 整合 §3.2](../scenarios/gitops-ci-integration.md#32-helm)）；`--deploy kustomize` 把切好的結果提交進 `kustomize/base/rendered/`，CI 重切比對、apply 套用提交的那份（同一頁 §3.1），GitOps 控制器同步的就是 review 看過的內容；namespace、名稱前綴與要不要產出自訂告警規則寫在 init 輸出目錄的 `da-render.yaml`，hook、CI 與 apply 都以 `--render-config` 讀它，輸出目錄是 da-guard 定義的固定慣例 `kustomize/base/rendered/`；apply 以 `-n` 帶該 namespace，並先對全部物件做 server-side dry-run，namespace 不符就什麼都不套用（[#4570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4570)）。Vector 的 log-projection 經 exporter chart 的索引讀切片：在 `helm/threshold-exporter` 開 `logProjectionReader.enabled` 並設 `logProjectionReader.namespace`（vector release 的 namespace）。
 - **舊切片由垃圾回收移除**：exporter chart（`shardOwner.enabled`，預設開）把每片掛在掛載它的 ReplicaSet 下，最後一個這樣的 ReplicaSet 被 Deployment 的 `revisionHistoryLimit` 清掉時切片跟著消失。保留多久（與 `helm rollback` 的 release 歷史不同）、刪除或重建 Deployment 時怎麼處理切片、哪些切片不會被回收，以及怎麼安全地手動清理，見 [conf.d 切片規格](../design/conf-d-configmap-shards.md) §7 與 [ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)「後果與已知限制」。
 
+### 從舊版 chart 搬到切片
+
+2.9.0 之後的 chart 不再從 values 產生 ConfigMap（[ADR-207](../adr/207-configuration-split-into-immutable-configmaps.md)）。`thresholdConfig` 只收 `configMaps` 與 `pathEncoded`，`tenants`、`defaults`、`existingConfigMap` 等舊鍵會被拒收，設定改由 conf.d 組成切片。
+
+⛔ **2.9.0 之後的 chart 發布前，不要執行下面的升級。** 已發布的 2.9.0 會忽略切片清單，舊鍵又已經刪掉，結果是所有租戶的閾值都消失。
+
+升級前先搬好：
+
+- **release 收過的其他值**：`helm upgrade` 只帶這一次給的檔，release 原有的值（image、resources 等）不會沿用。先把它們存下來，刪掉 `thresholdConfig` 底下除 `configMaps`、`pathEncoded` 以外的鍵（schema 會拒收），其餘照留，升級時放在最前面：
+
+    ```bash
+    helm get values threshold-exporter -n monitoring -o yaml > release-values.yaml
+    # 編輯 release-values.yaml：刪掉 thresholdConfig 的舊鍵
+    CHART_VERSION=...   # 2.9.0 之後的版本
+    helm upgrade --install threshold-exporter oci://ghcr.io/vencil/charts/threshold-exporter --version "$CHART_VERSION" -n monitoring -f release-values.yaml -f values-override.yaml -f .build/threshold-config/values.yaml
+    ```
+
+- **設定寫在 `thresholdConfig.tenants` / `defaults` 的**：舊 chart 在叢集上產生的 `threshold-config` 就是一棵完整的 conf.d（`_defaults.yaml` 加每個租戶一個 `<tenant>.yaml`），把它倒出來當起點：
+
+    ```bash
+    mkdir conf.d
+    kubectl get configmap threshold-config -n monitoring -o json > threshold-config.json
+    python3 -c 'import json, pathlib; [pathlib.Path("conf.d", k).write_text(v) for k, v in json.load(open("threshold-config.json"))["data"].items()]'
+    ```
+
+    舊 chart 自帶的 `state_filters` 與 `dimensions` 預設值你從沒寫過，但它們也在倒出來的 `_defaults.yaml` 裡，會一起帶過來；倒完把 conf.d 放進 git，之後只改它。
+- **已用 `existingConfigMap`（例如 `da-tools init --deploy kustomize` 的舊產物）**：conf.d 本來就在你的 git 裡，直接照方式 A 組出切片，並從 values 拿掉 `existingConfigMap`。`da-tools init` 新產生的管線已經這樣部署（[`cli-reference.md#init`](../cli-reference.md#init)）。
+
 ### Method B: Helm values overlay
 
-`values-override.yaml` 只放其他 chart 設定（image、resources 等），不放租戶與平台設定：chart 的 `thresholdConfig` 只剩 `configMaps` 與 `pathEncoded`，`defaults`、`tenants` 等鍵 schema 一律拒收，conf.d 一律以方式 A 的切片部署（[遷移指南「chart 不再產生 ConfigMap」](../migration-guide.md)）。因此每次 `helm upgrade` 都要連同切片清單（`-f .build/threshold-config/values.yaml`）一起給，否則清單是空的、渲染失敗。⚠️ 已發布的 2.9.0 chart 仍是舊行為，新行為隨下一版 chart 發布。
+`values-override.yaml` 只放其他 chart 設定（image、resources 等），不放租戶與平台設定：chart 的 `thresholdConfig` 只剩 `configMaps` 與 `pathEncoded`，`defaults`、`tenants` 等鍵 schema 一律拒收，conf.d 一律以方式 A 的切片部署（[從舊版 chart 搬到切片](#從舊版-chart-搬到切片)）。因此每次 `helm upgrade` 都要連同切片清單（`-f .build/threshold-config/values.yaml`）一起給，否則清單是空的、渲染失敗。⚠️ 已發布的 2.9.0 chart 仍是舊行為，新行為隨下一版 chart 發布。
 
 ```bash
 # 釘住的 chart 必須掛上切片清單：2.9.0 會默默忽略它，部署出沒有租戶設定的 exporter
