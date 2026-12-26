@@ -402,7 +402,10 @@ func TestRootDisable_ARetiredSpellingReadsAsTheCurrentOne(t *testing.T) {
 		mustOK(t, code, stderr)
 		var served strings.Builder
 		for _, id := range []string{"t-none", "t-sub", "t-own", "t-crit"} {
-			fmt.Fprintf(&served, "%s %v %+v\n", id, familyRows(doc, id, canon), doc.Tenants[id].Severities)
+			fmt.Fprintf(&served, "%s %+v\n", id, doc.Tenants[id].Severities)
+			for _, k := range familyRows(doc, id, canon) {
+				fmt.Fprintf(&served, "  %s=%v\n", k, doc.Tenants[id].Values[k])
+			}
 		}
 		var r reading
 		var out string
