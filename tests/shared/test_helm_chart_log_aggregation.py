@@ -192,6 +192,11 @@ class TestVector:
         })
         assert r.returncode != 0
         assert "§2 hard rule" in r.stderr, "fail message must reference §2"
+        # The way out it names must work: Vector has no drop_oldest, and the
+        # chart refuses an own `buffer:` with block as well.
+        assert "drop_newest" in r.stderr
+        assert "drop_oldest" not in r.stderr
+        assert "your own `buffer:`" not in r.stderr
 
     @_needs_helm
     def test_buffer_block_full_block_guard(self, repo_root: Path) -> None:

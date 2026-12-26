@@ -29,7 +29,7 @@ lang: zh
 | `TenantProjectionInvalidAccountId` | warning | 淨化後的 `account_id` 不是帳本的號碼 | [§8.7.2](#872-tenantprojectioninvalidaccountidwarning) |
 | `TenantProjectionStampMissing` | warning | 該進租戶分區的列只落在 `0:0` | [§8.7.3](#873-tenantprojectionstampmissingwarning) |
 | `TenantProjectionFanoutDiscardSpike` | warning | 未投影租戶的稽核列突增 | [§8.7.4](#874-tenantprojectionfanoutdiscardspikewarning) |
-| `TenantLogQueryRejectionRateAnomaly` | warning | 某租戶的日誌查詢大多被拒 | [§8.8](#88-租戶日誌查詢可觀測層adr-405-609-pr-4) |
+| `TenantLogQueryRejectionRateAnomaly` | warning | 某租戶的日誌查詢大多被拒 | [§8.8.1](#881-tenantlogqueryrejectionrateanomalywarning) |
 
 `LogProjection*` 與 `TenantProjection*` 告警都**不代表列寫進了錯的租戶分區**，平台副本 `0:0` 也仍然完整；代價是租戶副本缺列或落後。
 
@@ -694,7 +694,9 @@ kubectl get configmap <vector>-projection -n <ns> -o jsonpath='{.data.vector\.ya
 - **Dashboard**：`k8s/03-monitoring/tenant-log-query-dashboard.json`（uid `tenant-log-query`），每個 AccountID 的查詢量、狀態分布、延遲 heatmap 與 P95。改 `histogram_quantile` 的查詢時，聚合要保留 `le`，否則會靜默變成 NaN。
 - **指標**：`tenant_log_query_requests_total{account_id, project_id, status}` 與 `tenant_log_query_duration_ms`，由 federation-gateway 的 audit-metrics sidecar 從稽核日誌算出。
 
-**`TenantLogQueryRejectionRateAnomaly`（warning）**：某個 AccountID 超過一半的查詢被拒，持續 15 分鐘。告警只有號碼沒有租戶名稱，到帳本（`tenant-api-state` ConfigMap 的 `_account_registry.yaml`）對照。看 dashboard 的狀態分布：
+#### 8.8.1 `TenantLogQueryRejectionRateAnomaly`（warning）
+
+某個 AccountID 超過一半的查詢被拒，持續 15 分鐘。告警只有號碼沒有租戶名稱，到帳本（`tenant-api-state` ConfigMap 的 `_account_registry.yaml`）對照。看 dashboard 的狀態分布：
 
 | 狀態 | 多半是 |
 |---|---|
@@ -704,7 +706,7 @@ kubectl get configmap <vector>-projection -n <ns> -o jsonpath='{.data.vector\.ya
 
 租戶端的正確寫法見 [租戶日誌查詢指南](../integration/tenant-log-query.md)。
 
-**這組數字看不到什麼**：
+#### 8.8.2 這組數字看不到什麼
 
 - 過期、簽章錯誤或 audience 不對的 token 在讀到 `account_id` 之前就被拒，**不計入**。
 - 極端洪流下，sidecar 可能來不及讀完就被輪替刪檔，計數偏低、告警延後或漏響。懷疑時放寬 `auditLog.metrics.resources` 的 CPU limit。

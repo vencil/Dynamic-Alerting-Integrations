@@ -188,7 +188,7 @@ func (e *MintRateLimitedError) RetryAfter() time.Duration { return e.Wait }
 //
 // TenantID and TokenID are the cross-component contract fixed by
 // ADR-404 §Token: the proxy reads TenantID to inject
-// {tenant_id="<X>"} into every selector, and the API gateway reads
+// {tenant="<X>"} into every selector, and the API gateway reads
 // TokenID as the per-token rate-limit key.
 //
 // AccountID is the ADR-405 addition: the tenant's numeric log-partition

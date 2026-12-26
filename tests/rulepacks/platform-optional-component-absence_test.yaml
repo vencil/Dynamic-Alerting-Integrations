@@ -70,8 +70,8 @@ tests:
             check the reconciler Deployment (`kubectl get deploy -A -l
             app.kubernetes.io/name=federation-reconciler`), its recent logs for fail-closed messages,
             and VictoriaLogs reachability. Details:
-            docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
-          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md
+            docs/internal/federation-revocation-reconciler-runbook.md.
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md
 
   # FederationRevocationReconcileStale: deployed, scraped and reconciling → silent.
   - interval: 1m

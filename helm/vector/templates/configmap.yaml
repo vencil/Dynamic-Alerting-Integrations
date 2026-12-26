@@ -1212,11 +1212,11 @@ data:
                    would have silently bypassed (a) — caught by the
                    #539 red-team review pass (T4-4). */}}
       {{- if and (hasKey $sink "_buffer_when_full") (eq (toString $sink._buffer_when_full) "block") }}
-        {{- fail (printf "additionalSinks[%s]._buffer_when_full: \"block\" violates the #539 §2 hard rule (SIEM downtime would wedge primary VictoriaLogs delivery). Use drop_newest (default) or drop_oldest. If you genuinely need block semantics (SIEM is system of record), provide your own `buffer:` block explicitly." $sink.name) }}
+        {{- fail (printf "additionalSinks[%s]._buffer_when_full: \"block\" violates the #539 §2 hard rule (SIEM downtime would wedge primary VictoriaLogs delivery). Use drop_newest (the default). The chart does not support running with the SIEM as the only store." $sink.name) }}
       {{- end }}
       {{- if hasKey $sink "buffer" }}
         {{- if eq (toString (default "" $sink.buffer.when_full)) "block" }}
-          {{- fail (printf "additionalSinks[%s].buffer.when_full: \"block\" violates the #539 §2 hard rule (SIEM downtime would wedge primary VictoriaLogs delivery). Even when providing your own `buffer:` block to override the chart's auto-wrap, when_full MUST NOT be `block` for fan-out sinks. If this sink is the system of record (compliance-only mode with VictoriaLogs disabled) the §2 rule does not apply — but that mode is not yet first-class in this chart." $sink.name) }}
+          {{- fail (printf "additionalSinks[%s].buffer.when_full: \"block\" violates the #539 §2 hard rule (SIEM downtime would wedge primary VictoriaLogs delivery). Even when providing your own `buffer:` block to override the chart's auto-wrap, when_full MUST NOT be `block` for fan-out sinks. The chart does not support running with the SIEM as the only store." $sink.name) }}
         {{- end }}
       {{- end }}
       {{ $sink.name }}:

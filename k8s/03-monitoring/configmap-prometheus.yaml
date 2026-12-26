@@ -26,9 +26,9 @@ data:
       # JSON-shape (presence of `params.query`) → log_type=
       # prometheus_query_log stream in VictoriaLogs. tenant_id is
       # recoverable because federation-proxy has already injected
-      # {tenant_id="X"} into params.query by the time Prometheus
+      # {tenant="X"} into params.query by the time Prometheus
       # logs it (the platform's own rule evaluations have no
-      # tenant_id selector — distinguishable at offline aggregation).
+      # injected selector — distinguishable at offline aggregation).
       query_log_file: /dev/stderr
 
     alerting:
