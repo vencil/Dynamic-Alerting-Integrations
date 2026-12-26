@@ -12,7 +12,7 @@ parent: architecture-and-design.md
 
 > ← [返回主文件](../architecture-and-design.md)
 
-`_defaults.yaml` 各層怎麼疊到租戶身上的細節：`null` 與 `"disable"` 在每個位置的結果、每個頂層鍵由誰讀、兩個雜湊怎麼算、路由設定的限制、內建層的寫法與版本落差都在這裡。**決定了什麼、為什麼這樣選**在 [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)。
+`_defaults.yaml` 各層怎麼疊到租戶身上的細節：`null` 與 `"disable"` 在每個位置的結果、主要頂層鍵由誰讀、兩個雜湊怎麼算、路由設定的限制、內建層的寫法與版本落差都在這裡。**決定了什麼、為什麼這樣選**在 [ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)。
 
 「租戶這一側」「保留鍵」「最終設定」「內建層」等用語照 [ADR-201 的〈名詞〉](../adr/201-conf-d-defaults-are-inherited-level-by-level.md#名詞)與 §11。
 
