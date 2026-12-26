@@ -500,7 +500,8 @@ func Judge(in Input) Tree {
 			}
 			// The root's `disable` under a threshold the tenant writes in its
 			// other spelling: that line has the row, as it does when it is in
-			// this spelling; no layer of the tenant's writes this one.
+			// this spelling. The effective config names no line of this one
+			// (none, a null, or a layer the tenant's line displaced).
 			if _, written := otherSpellingSource(ef.Sources, key); written && !hasSrc && sk.RootDisable {
 				continue
 			}

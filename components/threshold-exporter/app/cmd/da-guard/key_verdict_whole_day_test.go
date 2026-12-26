@@ -546,7 +546,7 @@ func TestKeyVerdict_ARootDisableIsReadOnTheTenantsLine(t *testing.T) {
 	}
 }
 
-// A current line that is written keeps its row, though the retired one beside
+// A current line the effective config names keeps its row, though the retired one beside
 // it is what the root's `disable` is read on: a warning, as before the row of
 // an unwritten one was left out — not an error of a key nothing reads.
 func TestKeyVerdict_ARootDisableKeepsTheRowOfAWrittenLine(t *testing.T) {
