@@ -779,3 +779,68 @@ func TestKeyVerdict_ALowerLinesFindingsAreKept(t *testing.T) {
 		t.Errorf("the served line's covered window: %v, blocks %v", r, doc["blocks"])
 	}
 }
+
+// A family key written the retired way that both reads `disable` itself and
+// goes off with its base keeps the two marks on its row, as under the current
+// spelling. The two reach the row in map order, so each tree holds many
+// tenants: one run meets both orders.
+func TestKeyVerdict_ARetiredFamilyKeyKeepsBothDisableMarks(t *testing.T) {
+	const tenants = 64
+	window := `{default: %s, overrides: [{window: "01:00-02:00", value: %s}]}`
+	for _, tc := range []struct {
+		name, family string
+		tree         func(base, family string) map[string]string
+	}{
+		{"critical", "%s_critical", func(base, family string) map[string]string {
+			return map[string]string{
+				"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+				"g/_defaults.yaml": fmt.Sprintf("defaults:\n  %s: disable\n  %s: "+window+"\n",
+					base, family, `"60"`, "disable"),
+			}
+		}},
+		{"dimensional", `%s{db="a"}`, func(base, family string) map[string]string {
+			return map[string]string{
+				"_defaults.yaml": fmt.Sprintf("defaults:\n  mysql_threads_running: 80\ndimensions: {%s: [db]}\n", base),
+				"g/_defaults.yaml": fmt.Sprintf("defaults:\n  %s: disable\n  '%s': "+window+"\n",
+					base, family, "disable", `"50"`),
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			marks := func(base string) (string, int) {
+				family := fmt.Sprintf(tc.family, base)
+				files := tc.tree(base, family)
+				var ids strings.Builder
+				ids.WriteString("tenants:\n")
+				for i := range tenants {
+					fmt.Fprintf(&ids, "  t%02d: {redis_memory: \"70\"}\n", i)
+				}
+				files["g/ids.yaml"] = ids.String()
+				_, _, doc := keyVerdictAt(t, files, kvOutWindow)
+				seen, rows := map[string]bool{}, 0
+				for _, rs := range doc["tenants"].(map[string]any) {
+					for _, r := range rs.([]any) {
+						if row := r.(map[string]any); row["key"] == family {
+							rows++
+							seen[fmt.Sprintf("disable=%v with_base=%v", row["disable"], row["switched_off_with"] == base)] = true
+						}
+					}
+				}
+				if len(seen) != 1 {
+					t.Errorf("%s: one line in every tenant reads %d ways: %v", family, len(seen), seen)
+				}
+				for m := range seen {
+					return m, rows
+				}
+				return "", rows
+			}
+			current, n := marks("mysql_threads_running")
+			if n != tenants || !strings.HasSuffix(current, "with_base=true") || strings.Contains(current, "<nil>") {
+				t.Fatalf("current spelling: %d rows, %q; want both marks on every tenant's row", n, current)
+			}
+			if retired, n := marks("mysql_cpu"); n != tenants || retired != current {
+				t.Errorf("retired spelling: %d rows, %q; want %q", n, retired, current)
+			}
+		})
+	}
+}

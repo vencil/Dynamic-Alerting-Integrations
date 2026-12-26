@@ -1529,7 +1529,12 @@ func addDisableEffectsWith(cfg *config.ThresholdConfig, at time.Time,
 				}
 				return fmt.Errorf("internal: tenant %s: switched-off key %q has no keys entry", tenant, k)
 			}
-			e.Disable = eff.effect
+			// One entry may have two effects, under the two spellings of its
+			// key: its own `disable` (as written) and the base it goes off
+			// with (as /metrics serves it). Neither clears the other's.
+			if eff.effect != "" {
+				e.Disable = eff.effect
+			}
 			if eff.switchedOffWith != "" {
 				e.SwitchedOffWith = name(tenant, eff.switchedOffWith)
 			}
