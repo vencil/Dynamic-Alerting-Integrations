@@ -14,9 +14,22 @@ lang: en
 
 **Accepted**（2026-12-20）
 
-## Decision
+## Decision in brief
 
 **Add a platform-authored recipe (a custom alert's shape: the tenant fills in the parameters, the platform compiles the rules; see [ADR-105](105-custom-alert-engine.en.md)), `gauge_ratio`: the current value of one gauge divided by the current value of another, compared with a fractional threshold. The tenant chooses how several instances are judged with the `instances` field: `per_instance_any` (the default: divide per instance, fire when any one crosses) or `tenant_total` (the tenant's sum of the numerator over its sum of the denominator).** Typical uses are a PVC's used/capacity bytes and a connection pool's active/max.
+
+## Background
+
+Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". Using `ratio` for disk capacity gives an alert that never fires.
+
+A tenant usually has several instances (several PVCs, several pods' pools), and the two readings are both reasonable and answer the opposite way:
+
+- **Per instance**: any PVC about to fill must page; a large empty disk must not hide a small full one. This requires the numerator's and the denominator's series to pair up one-to-one: two gauges one exporter writes as a pair (the kubelet's volume used/capacity) do.
+- **The tenant's sums**: a resource a set of pods shares is judged on the total; numerator and denominator are summed before dividing, and the instances need not pair up.
+
+The recipe contract already declares one of these two semantics (`per_instance_any`, `tenant_total`) for every recipe, and `forecast` switches on whether `capacity_metric` is present. Both are of real use for `gauge_ratio`, so both are offered and the tenant chooses.
+
+## Decision
 
 - **A new recipe name, not a mode of `ratio`.** `ratio` divides the rates of two counters (`rate()/rate()`); on gauges it computes the rate of change of two nearly constant values, the `> 0` guard drops the denominator, and the alert stays silent. A mode field on `ratio` would be skipped by an older tool that does not check for unknown fields: it would still compile a ratio of rates, compute a different recipe_id, and say nothing. A new recipe name is refused outright by every version as an unknown recipe.
 - **The values of `instances` are the platform's two existing instance semantics** (the `instances` enum of the recipe contract, `recipe_contract.json`). The value is in the recipe_id (`inst_<value>`), the default written out too: the two judgements of one metric pair are two rules, and a later change of the default cannot rename an existing rule. The field name is generic on purpose: a later recipe that lets the tenant choose its semantic takes the same field.
@@ -69,18 +82,7 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 
 The same compiler code builds the base of `forecast`'s ratio mode.
 
-## Context
-
-Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". Using `ratio` for disk capacity gives an alert that never fires.
-
-A tenant usually has several instances (several PVCs, several pods' pools), and the two readings are both reasonable and answer the opposite way:
-
-- **Per instance**: any PVC about to fill must page; a large empty disk must not hide a small full one. This requires the numerator's and the denominator's series to pair up one-to-one: two gauges one exporter writes as a pair (the kubelet's volume used/capacity) do.
-- **The tenant's sums**: a resource a set of pods shares is judged on the total; numerator and denominator are summed before dividing, and the instances need not pair up.
-
-The recipe contract already declares one of these two semantics (`per_instance_any`, `tenant_total`) for every recipe, and `forecast` switches on whether `capacity_metric` is present. Both are of real use for `gauge_ratio`, so both are offered and the tenant chooses.
-
-## Consequences and known limits
+## Consequences and known limitations
 
 - **Per instance pairs only two gauges with exactly the same labels.** Each numerator series is divided by the denominator series whose labels (all but the metric name) are the same. A pair whose labels differ pairs nothing, the result is empty, and the alert **stays silent**:
   - `pg_stat_activity_count` (with `datname`, `state`) over `pg_settings_max_connections`: to tell whether connections are exhausted, use the platform rule pack `rule-pack-postgresql.yaml`'s `tenant:pg_connection_usage:ratio` (it divides per server, then takes the tenant's maximum). `tenant_total` pairs on tenant and cluster only and compares all the tenant's connections with all its limits, so it fits only the tenant's total usage: it hides a single full server — two servers with a limit of 100 each and 100 and 0 connections give 0.5.

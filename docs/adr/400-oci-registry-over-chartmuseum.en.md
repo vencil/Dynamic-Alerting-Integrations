@@ -9,11 +9,13 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./400-oci-registry-over-chartmuseum.md)
 
-**Decision in brief**: Helm charts and container images live in the same container registry (ghcr.io); charts are published as OCI artifacts, and no separate ChartMuseum is run.
-
 ## Status
 
 **Accepted** (2026-03-13)
+
+## Decision in brief
+
+Helm charts and container images live in the same container registry (ghcr.io); charts are published as OCI artifacts, and no separate ChartMuseum is run.
 
 ## Terms
 
@@ -83,7 +85,7 @@ helm upgrade --install threshold-exporter \
 
 In the registry, this chart's manifest has a config media type of `application/vnd.cncf.helm.config.v1+json` and a content layer of `application/vnd.cncf.helm.chart.content.v1.tar+gzip`, i.e. it is stored as an OCI artifact identified as a Helm chart.
 
-## Consequences and Known Limitations
+## Consequences and known limitations
 
 **What we gain**
 
@@ -95,7 +97,7 @@ In the registry, this chart's manifest has a config media type of `application/v
 - Installers need Helm 3.8 or later. Organisations still on older Helm have to plan an upgrade.
 - Some Helm plugins (for example helm-diff) need their compatibility with OCI charts confirmed separately.
 
-## Alternatives Considered
+## Alternatives considered
 
 ### Keep ChartMuseum alongside ghcr.io (rejected)
 

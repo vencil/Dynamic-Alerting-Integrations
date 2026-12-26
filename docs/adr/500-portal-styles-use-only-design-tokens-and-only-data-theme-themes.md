@@ -9,21 +9,23 @@ tracking_kind: adr
 status: accepted
 domain: portal
 created_at: 2026-04-18
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 # ADR-500: Portal 樣式只用 design token、主題只認 `[data-theme]`，既有違規以 ESLint 只減不增
 
 > **Language / 語言：** **中文 (Current)** | [English](./500-portal-styles-use-only-design-tokens-and-only-data-theme-themes.en.md)
 
-**決策摘要**：portal 的樣式有三項規則。
+## 狀態
+
+**Accepted**（2026-04-16）
+
+## 決策摘要
+
+portal 的樣式有三項規則。
 
 1. **只用 design token**：顏色、間距、字級都引用 `docs/assets/design-tokens.css` 的 `--da-*` CSS 變數，不直接寫 Tailwind 內建色票、hex 色碼或 px。
 2. **主題只有一軌**：深淺色只由 `<html>` 上的 `data-theme` 屬性決定，不用 Tailwind 的 `dark:` 變體。
 3. **既有違規只減不增**：ESLint 擋新的違規；還沒遷完的舊違規逐檔、逐規則記下數量，只准減少。
-
-## 狀態
-
-**Accepted**（2026-04-16）
 
 ## 名詞
 

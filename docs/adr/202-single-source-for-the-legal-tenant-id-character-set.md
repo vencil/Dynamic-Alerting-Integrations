@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-03
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 
 # ADR-202: tenant id 合法字元集的單一來源
@@ -20,9 +20,22 @@ updated_at: 2026-12-22
 
 **Accepted**（2026-10-03）
 
+## 決策摘要
+
+什麼是合法的 tenant id，只有一條規則：DNS-1123 label（Kubernetes 物件名稱常用的格式），只寫在 tenant-config schema 一處，各語言讀它或由它產生的副本。遇到不合法的 id，路由產生器失敗、不輸出設定；exporter 照常載入，只印 WARN；tenant-api 拒絕寫入，但既有的仍讀得到。
+
+## 背景
+
+決定之前，repo 裡有四份互不一致的 tenant id 規則，有的接受大寫與底線，有的沒有長度上限；有些工具則幾乎不檢查。同一個 id 會被一支工具接受、被另一支拒收。
+
+選 DNS-1123 的原因：
+
+- **id 會進到 Kubernetes 物件名稱與 label。** 物件名稱只接受小寫英數、`-`、`.`；接受大寫或底線的規則，會讓同一個 id 在設定檔裡合法、放進 K8s 物件卻不合法。
+- **它只往嚴的方向收**：合這條規則的 id，在先前每一份規則下都合法；格式也與 Kubernetes namespace 的命名一致。
+
 ## 決策
 
-1. **規則是 DNS-1123 label**（Kubernetes 物件名稱常用的格式）：小寫英數與 `-`，長度 1–63，首尾是英數。
+1. **規則是 DNS-1123 label**：小寫英數與 `-`，長度 1–63，首尾是英數。
 2. **規則只寫一次**，在 tenant-config schema 的 `definitions.tenantId`。Python 在執行時讀它；Go 與 portal 讀從它產生的 JSON 副本。
 3. **路由產生器遇到不合法的 id，任何模式都非零退出、不輸出設定。**
 4. **exporter 照常載入，只印 WARN。**
@@ -49,15 +62,6 @@ FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rena
 ```
 
 括號裡的那句是 schema 的 `definitions.tenantId.description`；產生器、da-guard 與 tenant-api 的錯誤訊息都引用它，不各自描述規則。改名為 `team-a` 後才會產生設定。
-
-## 背景
-
-決定之前，repo 裡有四份互不一致的 tenant id 規則，有的接受大寫與底線，有的沒有長度上限；有些工具則幾乎不檢查。同一個 id 會被一支工具接受、被另一支拒收。
-
-選 DNS-1123 的原因：
-
-- **id 會進到 Kubernetes 物件名稱與 label。** 物件名稱只接受小寫英數、`-`、`.`；接受大寫或底線的規則，會讓同一個 id 在設定檔裡合法、放進 K8s 物件卻不合法。
-- **它只往嚴的方向收**：合這條規則的 id，在先前每一份規則下都合法；格式也與 Kubernetes namespace 的命名一致。
 
 ## 決定的細節
 

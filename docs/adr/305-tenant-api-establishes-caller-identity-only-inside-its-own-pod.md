@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-07-03
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 
 # ADR-305: tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分
@@ -20,11 +20,21 @@ updated_at: 2026-12-23
 
 **Accepted**（2026-11-13）
 
-## 決策
+## 決策摘要
 
 **呼叫端身分只在 tenant-api 自己的 pod 內建立。** 唯一的來源是同一個 pod 裡的 oauth2-proxy 完成登入後，經 pod 內 Unix domain socket（UDS，同一台主機上行程之間的 socket，不經網路）送進來的 header。tenant-api 的 TCP 埠不帶身分，只提供探測與 metrics；任何元件都不跨網路轉送人類身分。
 
-這個決定由 §1–§7 展開，§8 是仍保留的縱深防禦，§9 把每個子句對應到測試或 lint，§10 是 oauth2-proxy 的分流設定。
+## 背景
+
+tenant-api 的 RBAC、`/me`、federation token 簽發、git 寫入的 author，都依呼叫者身分決定，而身分來自 `X-Forwarded-Email`／`X-Forwarded-Groups` 與 claim header。這些 header 沒有簽章，tenant-api 無法自行驗證；它們可信的前提只有一個：送 header 的一定是負責登入的 oauth2-proxy。
+
+身分若能從網路進來，這個前提就不成立：在 TCP 埠上讀身分 header 時，tenant-api 分不出同 pod 的 oauth2-proxy 與網路上的呼叫者；經 da-portal 這類元件轉送時，能連到該元件就能帶上別人的 header。於是能連到這些埠的人就能主張任何身分，包括平台管理員，唯一的防線是 NetworkPolicy，而 CNI 不執行它時就沒有防線。這是 [GHSA-3g2h-rf85-5rrv](https://github.com/vencil/Dynamic-Alerting-Integrations/security/advisories/GHSA-3g2h-rf85-5rrv) 的根因。
+
+替每個轉送元件加上 token，只能證明「轉送的元件是真的」，證明不了「它轉送的使用者是真的」。所以這個 ADR 不補強轉送，而是取消轉送。
+
+## 決策
+
+呼叫端身分只在 tenant-api 自己的 pod 內建立。這個決定由 §1–§7 展開，§8 是仍保留的縱深防禦，§9 把每個子句對應到測試或 lint，§10 是 oauth2-proxy 的分流設定。
 
 ### 範例：同一個請求，進來的 listener 決定結果
 
@@ -222,14 +232,6 @@ upstreamConfig:
 - **命令列旗標做不到**：`--upstream=unix://…` 的路由路徑固定為 `/`，與 portal 的 `/` 衝突，設定驗證失敗（`multiple upstreams found with path "/"`）。
 - 用結構化設定檔時，provider、header 注入與 listener 位址都寫在檔案裡，對應的旗標不能再並用；session、cookie、`--api-route` 等其他旗標照舊。
 - oauth2-proxy 標示這個檔案的結構可能在 minor 版之間變動。它以嚴格模式解析，出現不認得的欄位即拒絕啟動，所以結構變動會立即失敗；§9 第 9 項讓它在 CI 就失敗。
-
-## 背景
-
-tenant-api 的 RBAC、`/me`、federation token 簽發、git 寫入的 author，都依呼叫者身分決定，而身分來自 `X-Forwarded-Email`／`X-Forwarded-Groups` 與 claim header。這些 header 沒有簽章，tenant-api 無法自行驗證；它們可信的前提只有一個：送 header 的一定是負責登入的 oauth2-proxy。
-
-身分若能從網路進來，這個前提就不成立：在 TCP 埠上讀身分 header 時，tenant-api 分不出同 pod 的 oauth2-proxy 與網路上的呼叫者；經 da-portal 這類元件轉送時，能連到該元件就能帶上別人的 header。於是能連到這些埠的人就能主張任何身分，包括平台管理員，唯一的防線是 NetworkPolicy，而 CNI 不執行它時就沒有防線。這是 [GHSA-3g2h-rf85-5rrv](https://github.com/vencil/Dynamic-Alerting-Integrations/security/advisories/GHSA-3g2h-rf85-5rrv) 的根因。
-
-替每個轉送元件加上 token，只能證明「轉送的元件是真的」，證明不了「它轉送的使用者是真的」。所以這個 ADR 不補強轉送，而是取消轉送。
 
 ## 後果與已知限制
 

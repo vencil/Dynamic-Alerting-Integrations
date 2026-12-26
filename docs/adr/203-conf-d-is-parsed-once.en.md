@@ -14,9 +14,29 @@ lang: en
 
 **Accepted** (2026-10-09)
 
-## Decision
+## Decision in brief
 
 **A conf.d (the tenant config directory) is read by one YAML parser only: Go's yaml.v3.** Any other program that needs to know what a file says reads the JSON Go prints instead of parsing it. The semantics have one implementation each, too: routing, domain policy and the tenant list are judged by the route generator (Python); thresholds and the values the exporter actually serves are judged by the exporter (Go).
+
+## Background
+
+The same conf.d used to be read twice, by two YAML parsers: yaml.v3 on the Go side (the exporter, tenant-api, da-guard) and PyYAML on the Python side (the route generator and the tools). The two often read the same file differently:
+
+| Spelling | PyYAML | yaml.v3 |
+|---|---|---|
+| A key tagged `!!merge` (`!!merge q: {receiver: …}`) | merged into the enclosing mapping | an ordinary key `q` |
+| `send_resolved: yes`, `on`, `off` | boolean | string |
+| `a: "x\/y"` (`\/` in a quoted string) | `x/y` | the whole file unreadable |
+| `a:` followed by a TAB and then the value (`a:<TAB>"v"`) | the whole file unreadable | read normally |
+| More than one document in a file | `safe_load`: the whole file unreadable | only the first read, the rest silently ignored |
+
+The first row had the worst consequence: when a tenant wrote a receiver this way in `_routing`, the generator saw a receiver domain policy forbids and reported an error, while the Go side did not see it and judged the config compliant. One file, two tools, opposite conclusions — and the side letting it through was Go.
+
+Aligning the two means one side rewriting every path of the other's parser in its own language. Each fix exposes another gap next to it; feeding random input to both and comparing finds gaps but cannot prove the two equal. Converging the semantics on the generator alone is not enough either: the syntax-level gaps remain. Even the Go side alone can have more than one judgement: an exporter decoding with yaml.v3 directly would read more than one document in a file, `!!binary` or a BOM mid-file, spellings `da-guard parse-tree` (the single reader this decision adopts) judges unreadable.
+
+The root of the problem is "two parsers each read once, and the results must be identical". The only approach that needs no proof of equality is keeping one parser.
+
+## Decision
 
 1. **Only Go parses YAML.** `da-guard parse-tree` reads a whole conf.d into one JSON; the Python tools (the route generator included) read that JSON (§2).
 2. **The Go side has one judgement.** The exporter, tenant-api and da-guard all load conf.d through the same package; a file it judges unreadable is refused by all three (§2).
@@ -166,25 +186,7 @@ Two boundaries, both held by tests:
 
 Who reads each kind of file, how Python gets it, and how `da-read`, `da-crdecode` and `tenant-api state show` behave are in [the conf.d reading and writing specification §12](../design/conf-d-reading-and-writing.en.md#12-yaml-outside-confd).
 
-## Background
-
-The same conf.d used to be read twice, by two YAML parsers: yaml.v3 on the Go side (the exporter, tenant-api, da-guard) and PyYAML on the Python side (the route generator and the tools). The two often read the same file differently:
-
-| Spelling | PyYAML | yaml.v3 |
-|---|---|---|
-| A key tagged `!!merge` (`!!merge q: {receiver: …}`) | merged into the enclosing mapping | an ordinary key `q` |
-| `send_resolved: yes`, `on`, `off` | boolean | string |
-| `a: "x\/y"` (`\/` in a quoted string) | `x/y` | the whole file unreadable |
-| `a:` followed by a TAB and then the value (`a:<TAB>"v"`) | the whole file unreadable | read normally |
-| More than one document in a file | `safe_load`: the whole file unreadable | only the first read, the rest silently ignored |
-
-The first row had the worst consequence: when a tenant wrote a receiver this way in `_routing`, the generator saw a receiver domain policy forbids and reported an error, while the Go side did not see it and judged the config compliant. One file, two tools, opposite conclusions — and the side letting it through was Go.
-
-Aligning the two means one side rewriting every path of the other's parser in its own language. Each fix exposes another gap next to it; feeding random input to both and comparing finds gaps but cannot prove the two equal. Converging the semantics on the generator alone is not enough either: the syntax-level gaps remain. Even the Go side alone can have more than one judgement: an exporter decoding with yaml.v3 directly would read more than one document in a file, `!!binary` or a BOM mid-file, spellings `parse-tree` judges unreadable.
-
-The root of the problem is "two parsers each read once, and the results must be identical". The only approach that needs no proof of equality is keeping one parser.
-
-## Consequences and known limits
+## Consequences and known limitations
 
 **What users and operators take on**:
 

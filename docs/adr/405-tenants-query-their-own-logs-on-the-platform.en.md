@@ -10,13 +10,15 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./405-tenants-query-their-own-logs-on-the-platform.md)
 
-**Decision in brief**: tenants query their own logs in place on the platform rather than pulling them back into their own systems. Isolation uses the log store VictoriaLogs' native tenant partitions: every write and every query carries two headers, `(AccountID, ProjectID)`, and a query sees only that partition. The federation-gateway of [ADR-404](./404-tenants-pull-their-own-metrics-back.en.md) gains a `victorialogs` mode that takes the numeric claim `account_id` from the verified JWT and overwrites the `AccountID` header with it. The platform writes no query endpoint of its own and no LogsQL (VictoriaLogs' query language) filtering. AccountIDs are allocated monotonically by tenant-api and never reused. How logs get into the platform and get a trustworthy tenant identity stamped on them is a separate design; this ADR binds it with a verifiable contract.
-
-What is open today is "the platform's operational logs **about this tenant**", namely its own federation query audit records; the generator that copies them into the tenant's partition has not shipped in a tenant-api release yet, so this is off by default (see Consequences and known limitations). Application logs from the tenant's own workloads are deferred (see Consequences and known limitations).
-
 ## Status
 
 **Accepted** (2026-05-24)
+
+## Decision in brief
+
+Tenants query their own logs in place on the platform rather than pulling them back into their own systems. Isolation uses the log store VictoriaLogs' native tenant partitions: every write and every query carries two headers, `(AccountID, ProjectID)`, and a query sees only that partition. The federation-gateway of [ADR-404](./404-tenants-pull-their-own-metrics-back.en.md) gains a `victorialogs` mode that takes the numeric claim `account_id` from the verified JWT and overwrites the `AccountID` header with it. The platform writes no query endpoint of its own and no LogsQL (VictoriaLogs' query language) filtering. AccountIDs are allocated monotonically by tenant-api and never reused. How logs get into the platform and get a trustworthy tenant identity stamped on them is a separate design; this ADR binds it with a verifiable contract.
+
+What is open today is "the platform's operational logs **about this tenant**", namely its own federation query audit records; the generator that copies them into the tenant's partition has not shipped in a tenant-api release yet, so this is off by default (see Consequences and known limitations). Application logs from the tenant's own workloads are deferred (see Consequences and known limitations).
 
 ## Background
 

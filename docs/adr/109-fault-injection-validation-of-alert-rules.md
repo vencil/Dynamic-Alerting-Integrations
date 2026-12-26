@@ -9,17 +9,19 @@ tracking_kind: adr
 status: accepted
 domain: rule-packs
 created_at: 2026-07-04
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 # ADR-109: 告警規則的故障注入驗證：遷移驗證，也是出貨 rule pack 的回歸量測
 
 > **Language / 語言：** **中文 (Current)** | [English](./109-fault-injection-validation-of-alert-rules.en.md)
 
-**決策摘要**：要知道一組告警規則「該叫的時候會不會叫」，就對它注入已知故障的指標波形，量它接住多少（catch-rate）。對照答案是**製造**的：波形由沒看過規則的人依真實故障行為寫出，不可從規則閾值反推。這套方法有兩個用途：把告警從別的系統搬過來時驗證新規則，以及在每支 PR 上量測出貨的 Oracle、DB2、Kubernetes rule pack 有沒有變差。就算全部接住，結論也只涵蓋注入過的故障，不能單獨當作「可以切換」的依據。
-
 ## 狀態
 
 **Accepted**（2026-07-19）
+
+## 決策摘要
+
+要知道一組告警規則「該叫的時候會不會叫」，就對它注入已知故障的指標波形，量它接住多少（catch-rate）。對照答案是**製造**的：波形由沒看過規則的人依真實故障行為寫出，不可從規則閾值反推。這套方法有兩個用途：把告警從別的系統搬過來時驗證新規則，以及在每支 PR 上量測出貨的 Oracle、DB2、Kubernetes rule pack 有沒有變差。就算全部接住，結論也只涵蓋注入過的故障，不能單獨當作「可以切換」的依據。
 
 ## 名詞
 

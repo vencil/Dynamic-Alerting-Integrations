@@ -14,9 +14,41 @@ lang: en
 
 **Accepted** (2026-06-18)
 
+## Decision in brief
+
+**No "maintenance suppression subsystem" is built, and no instant silence endpoint for an operations execution system to call.** The alerts to hold back during Kubernetes node repairs, multi-cluster rolling upgrades and planned database operations (switching the primary, upgrading, restoring) are handled by existing mechanisms.
+
+## Background
+
+The starting point was "silence at node level during node repairs without affecting other clusters". But silencing is a means; the goal is: **make expected disruption invisible to people while unexpected real incidents stay visible.** By that measure, "silence the whole cluster with one switch" fails: it hides the expected disruption and, with it, any real incident inside the maintenance window.
+
+So the first question: during a clean `kubectl drain`, which alerts actually fire, and can existing mechanisms hold them back?
+
+The last column is what happens during maintenance: `mute` holds the alert back, `page` pages people anyway.
+
+| Alert | Fires on a clean drain? | In maintenance |
+|---|---|---|
+| `NodeNotReady` (`for: 3m`) | cordon is not NotReady → no | `mute` |
+| `NodeReadinessFlapping` (readiness changes more than twice in 15 minutes) | one repair takes a node NotReady at most once, so readiness changes only twice → no | `mute` |
+| `ContainerCrashLoop` | a graceful eviction is not a crash → no | `mute` |
+| Threshold alerts (e.g. too many connections) | depends on load | per alert label |
+| Tenant custom alerts | depends on the declaration | `mute` (the compiler always writes the exclusion) |
+| `TenantExporterAbsent` (critical) | the node of a single-instance exporter is drained and the exporter is not up elsewhere within 3 minutes → **yes** | `page` |
+| `OracleDatabaseDown`, `DB2DatabaseDown` (critical) | the database instance is drained while its exporter still reports → **yes** | `page` |
+
+Two cases in the table cannot be held back. The last row is the engines whose severities have not been changed yet; before a planned drain, create an Alertmanager silence yourself. The other is `TenantExporterAbsent` × a single-instance exporter. That alert is evaluated once for every exporter kind the tenant declares in `_expected_exporters` (an entry written `kind@cluster` is evaluated per cluster, but only when the exporter's presence series carry `da_cluster`; without it, any exporter of that kind answering counts for every declared cluster), and fires when no exporter of a kind answers. It is deliberately `page`, because "not one exporter of this kind is answering" can be a real outage inside a maintenance window too. With HA exporters, draining one node leaves other replicas answering, and the alert does not fire.
+
+Outside the table are each engine's cluster and replication alerts labelled `page`, for example `RedisMasterLinkDown`, `MariaDBNoPrimary`, `PostgreSQLNoPrimary` and `MariaDBSemiSyncReplicasGone`: they fire when the drain hits the primary or the only replica and nothing takes over in time. Check the rules' `maintenance` label before a drain and silence those you need to.
+
+A class of platform self-monitoring alerts fires during upgrades; its audience is the platform SRE, and most of it is "expected to be seen during an upgrade". It is handled in the runbook, not by suppression.
+
+Field data supports this direction: the customer's mariadb and mongodb are HA clusters, so the last two rows of the table do not fire on their topology. Their real drain noise was "a single instance's `<db>_up == 0` defined as critical", so a normal failover to a replica woke people up by mistake. That was a misassigned severity, and for these two engines, and for PostgreSQL and Redis, it is now an instance-level warning (e.g. `MariaDBDown`) with cluster liveness as critical (e.g. `MariaDBClusterDown`). The cost: when one cluster holds several independent PostgreSQL or Redis servers, one of them going down is only a warning, and silent during maintenance, because the metrics do not tell an independent server from a replica.
+
+Planned database operations have another source: in the same MariaDB domain, a partner product's task plane **executes** operations (switching the primary, blue-green upgrades, logical restores, deleting pods). This platform only alerts, and the two do not know about each other. It was proposed that the task plane call a restricted API before an operation to silence alerts; "No machine-callable instant silence endpoint" explains why that is not built.
+
 ## Decision
 
-**No "maintenance suppression subsystem" is built, and no instant silence endpoint for an operations execution system to call.** The alerts to hold back during Kubernetes node repairs, multi-cluster rolling upgrades and planned database operations (switching the primary, upgrading, restoring) are handled by existing mechanisms:
+Existing mechanisms handle the alerts to hold back, in four points:
 
 1. **Exporters are deployed HA first.** When the node running a single-instance exporter is drained and the exporter is not up elsewhere within 3 minutes, no exporter of a kind the tenant declared answers: `TenantExporterAbsent` fires, and the maintenance flag cannot hold it back. With two or more exporter replicas spread across nodes (anti-affinity), that alert does not fire during a drain. This fixes the root cause: the platform does not hide alerts for a single point of failure.
 2. **Drain noise in HA clusters is a matter of alert severity, not maintenance suppression.** A single instance going down is a warning and can be held back during maintenance; "cluster liveness" signals — the cluster cannot elect a primary, no exporter of a declared kind answers — are critical and page during maintenance too. ⚠️ Today the MariaDB, MongoDB, PostgreSQL, Redis, Nginx and Elasticsearch rule packs are graded this way; for Oracle and DB2 a single instance going down is still a critical that pages during maintenance (see "Not done yet, each with its trigger").
@@ -81,32 +113,6 @@ The table is taken from `rule-pack-mariadb.yaml` and `rule-pack-liveness.yaml`; 
 | `TenantExporterAbsent` | critical | page | every exporter of a declared kind absent |
 
 So "killing one replica pod pages nobody" holds only without semi-sync: in a topology with a single semi-sync replica, killing it soon raises a critical that pages during maintenance too. The two replica-thread criticals are deliberately not silenced by maintenance: the comment next to the rules says that a stopped replication thread erodes the durability of asynchronous replication, and a planned `STOP SLAVE` goes through an Alertmanager silence.
-
-## Context
-
-The starting point was "silence at node level during node repairs without affecting other clusters". But silencing is a means; the goal is: **make expected disruption invisible to people while unexpected real incidents stay visible.** By that measure, "silence the whole cluster with one switch" fails: it hides the expected disruption and, with it, any real incident inside the maintenance window.
-
-So the first question: during a clean `kubectl drain`, which alerts actually fire, and can existing mechanisms hold them back?
-
-| Alert | Fires on a clean drain? | In maintenance |
-|---|---|---|
-| `NodeNotReady` (`for: 3m`) | cordon is not NotReady → no | `mute` |
-| `NodeReadinessFlapping` (readiness changes more than twice in 15 minutes) | one repair takes a node NotReady at most once, so readiness changes only twice → no | `mute` |
-| `ContainerCrashLoop` | a graceful eviction is not a crash → no | `mute` |
-| Threshold alerts (e.g. too many connections) | depends on load | per alert label |
-| Tenant custom alerts | depends on the declaration | `mute` (the compiler always writes the exclusion) |
-| `TenantExporterAbsent` (critical) | the node of a single-instance exporter is drained and the exporter is not up elsewhere within 3 minutes → **yes** | `page` |
-| `OracleDatabaseDown`, `DB2DatabaseDown` (critical) | the database instance is drained while its exporter still reports → **yes** | `page` |
-
-Two cases in the table cannot be held back. The last row is the engines whose severities have not been changed yet; before a planned drain, create an Alertmanager silence yourself. The other is `TenantExporterAbsent` × a single-instance exporter. That alert is evaluated once for every exporter kind the tenant declares in `_expected_exporters` (an entry written `kind@cluster` is evaluated per cluster, but only when the exporter's presence series carry `da_cluster`; without it, any exporter of that kind answering counts for every declared cluster), and fires when no exporter of a kind answers. It is deliberately `page`, because "not one exporter of this kind is answering" can be a real outage inside a maintenance window too. With HA exporters, draining one node leaves other replicas answering, and the alert does not fire.
-
-Outside the table are each engine's cluster and replication alerts labelled `page`, for example `RedisMasterLinkDown`, `MariaDBNoPrimary`, `PostgreSQLNoPrimary` and `MariaDBSemiSyncReplicasGone`: they fire when the drain hits the primary or the only replica and nothing takes over in time. Check the rules' `maintenance` label before a drain and silence those you need to.
-
-A class of platform self-monitoring alerts fires during upgrades; its audience is the platform SRE, and most of it is "expected to be seen during an upgrade". It is handled in the runbook, not by suppression.
-
-Field data supports this direction: the customer's mariadb and mongodb are HA clusters, so the last two rows of the table do not fire on their topology. Their real drain noise was "a single instance's `<db>_up == 0` defined as critical", so a normal failover to a replica woke people up by mistake. That was a misassigned severity, and for these two engines, and for PostgreSQL and Redis, it is now an instance-level warning (e.g. `MariaDBDown`) with cluster liveness as critical (e.g. `MariaDBClusterDown`). The cost: when one cluster holds several independent PostgreSQL or Redis servers, one of them going down is only a warning, and silent during maintenance, because the metrics do not tell an independent server from a replica.
-
-Planned database operations have another source: in the same MariaDB domain, a partner product's task plane **executes** operations (switching the primary, blue-green upgrades, logical restores, deleting pods). This platform only alerts, and the two do not know about each other. It was proposed that the task plane call a restricted API before an operation to silence alerts; the next section explains why that is not built.
 
 ## No machine-callable instant silence endpoint
 

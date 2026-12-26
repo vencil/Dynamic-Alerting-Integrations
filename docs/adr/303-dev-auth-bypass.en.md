@@ -9,13 +9,15 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./303-dev-auth-bypass.md)
 
-**Decision in brief**: tenant-api carries a development bypass, `--dev-bypass-auth`, that is off by default. When it is on, a local request without an identity is given a development identity, so the local trial environment (`try-local/`) can use Tenant Manager without a login. It supplies identity only; authorization still applies. The flag is also in the released binary, so five layers contain it: off by default, visible while on, refuses to start inside Kubernetes, blocked when it appears in a deployment manifest, and serves only requests whose `Host` is the local machine.
-
 ## Status
 
 **Accepted** (2026-05-25)
 
-## Context
+## Decision in brief
+
+tenant-api carries a development bypass, `--dev-bypass-auth`, that is off by default. When it is on, a local request without an identity is given a development identity, so the local trial environment (`try-local/`) can use Tenant Manager without a login. It supplies identity only; authorization still applies. The flag is also in the released binary, so five layers contain it: off by default, visible while on, refuses to start inside Kubernetes, blocked when it appears in a deployment manifest, and serves only requests whose `Host` is the local machine.
+
+## Background
 
 tenant-api does no login of its own. In a production deployment, the oauth2-proxy in the same pod (a reverse proxy that handles login) requires a login first, then passes the user's email and groups to tenant-api over a Unix socket; a request without an identity gets `401`. Who may supply identity, and why it is accepted only from the socket, is covered in [ADR-305](./305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md).
 

@@ -16,13 +16,15 @@ updated_at: 2026-12-25
 
 > **Language / 語言：** **中文 (Current)** | [English](./405-tenants-query-their-own-logs-on-the-platform.en.md)
 
-**決策摘要**：租戶在平台上就地查詢屬於自己的日誌，不拉回自家系統。隔離用日誌庫 VictoriaLogs 原生的租戶分區：每筆日誌寫入與查詢都帶 `(AccountID, ProjectID)` 兩個 header，查詢只看得到該分區。[ADR-404](./404-tenants-pull-their-own-metrics-back.md) 的 federation-gateway 多一個 `victorialogs` 模式，從驗過章的 JWT 取出數值 claim `account_id`，覆寫成 `AccountID` header。平台不自寫查詢端點，也不自寫 LogsQL（VictoriaLogs 的查詢語言）過濾。AccountID 由 tenant-api 單調配發、永不回收。日誌怎麼送進平台、怎麼蓋上可信的租戶身分，是另一份設計，本 ADR 以一份可驗證的契約約束它。
-
-目前開放的範圍是「平台**關於這個租戶**的營運日誌」，也就是它自己的 federation 查詢稽核紀錄；把它複製到租戶分區的產生器還沒隨 tenant-api 發布，所以預設關閉（見〈後果與已知限制〉）。租戶自己工作負載的應用日誌延後（見〈後果與已知限制〉）。
-
 ## 狀態
 
 **Accepted**（2026-05-24）
+
+## 決策摘要
+
+租戶在平台上就地查詢屬於自己的日誌，不拉回自家系統。隔離用日誌庫 VictoriaLogs 原生的租戶分區：每筆日誌寫入與查詢都帶 `(AccountID, ProjectID)` 兩個 header，查詢只看得到該分區。[ADR-404](./404-tenants-pull-their-own-metrics-back.md) 的 federation-gateway 多一個 `victorialogs` 模式，從驗過章的 JWT 取出數值 claim `account_id`，覆寫成 `AccountID` header。平台不自寫查詢端點，也不自寫 LogsQL（VictoriaLogs 的查詢語言）過濾。AccountID 由 tenant-api 單調配發、永不回收。日誌怎麼送進平台、怎麼蓋上可信的租戶身分，是另一份設計，本 ADR 以一份可驗證的契約約束它。
+
+目前開放的範圍是「平台**關於這個租戶**的營運日誌」，也就是它自己的 federation 查詢稽核紀錄；把它複製到租戶分區的產生器還沒隨 tenant-api 發布，所以預設關閉（見〈後果與已知限制〉）。租戶自己工作負載的應用日誌延後（見〈後果與已知限制〉）。
 
 ## 背景
 

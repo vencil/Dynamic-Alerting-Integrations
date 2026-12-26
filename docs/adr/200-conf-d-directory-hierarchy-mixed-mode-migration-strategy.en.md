@@ -14,9 +14,23 @@ lang: en
 
 **Accepted** (2026-04-19)
 
-## Decision
+## Decision in brief
 
 **`conf.d/` accepts both a flat and a hierarchical layout, and does not force a migration.** Tenant files can all sit at the root (flat) or in subdirectories of any depth, and the two can be mixed in one tree.
+
+## Background
+
+A flat layout puts every tenant YAML in one `conf.d/`. Past two hundred tenants:
+
+1. **Hard to find**: finding the tenants of a domain or region takes grep.
+2. **Blast radius not visible**: how many tenants a defaults change affects cannot be read from the directory structure, which makes PR review and CI judgment hard.
+3. **Repeated metadata**: every tenant fills in `_metadata.domain/region/environment` (the tenant-file fields that say where a tenant belongs) by hand, saying what the directory structure already says.
+
+A hierarchical layout solves the first two: the directory is the scope, and a `_defaults.yaml` affects only the tenants under it. The third is not solved by the hierarchy; see the first item of "Consequences and known limitations".
+
+## Decision
+
+Both layouts mixed in one tree:
 
 ```
 conf.d/
@@ -84,17 +98,7 @@ Run with --apply to move them. (1 files will be moved)
 
 `--apply` hands the whole plan to da-guard as one batch: if any move does not hold (a destination no reader reads, one that already exists, a tree the move would make worse), no file is moved and the exit code is 2. When the tree is in a git working tree and `git` can be found, every source must be a file git tracks, and after the move the index looks as it would after `git mv`; if the files are moved but the index update fails, the exit code is 2 and the message lists the commands that record the moves (rerunning does not). When `git` cannot be found, the files are moved without checking that they are tracked or updating the index, and the last line says they were not recorded in git. `--dry-run` changes no file, so it can go into a PR check.
 
-## Context
-
-A flat layout puts every tenant YAML in one `conf.d/`. Past two hundred tenants:
-
-1. **Hard to find**: finding the tenants of a domain or region takes grep.
-2. **Blast radius not visible**: how many tenants a defaults change affects cannot be read from the directory structure, which makes PR review and CI judgment hard.
-3. **Repeated metadata**: every tenant fills in `_metadata.domain/region/environment` (the tenant-file fields that say where a tenant belongs) by hand, saying what the directory structure already says.
-
-A hierarchical layout solves the first two: the directory is the scope, and a `_defaults.yaml` affects only the tenants under it. The third is not solved by the hierarchy; see the first item of "Consequences and known limits".
-
-## Consequences and known limits
+## Consequences and known limitations
 
 - **`_metadata` is the one source of domain / region / environment; the directory path supplies no defaults.** Of these, domain and environment feed tenant-api's RBAC scope and can be changed only by an admin restricted on no scope axis ([ADR-305](305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md) §7); inferred from the path, anyone able to move a file could change a tenant's authorization scope. And an inferred value would have no reader: tenant-api, the exporter and the route generator all read `_metadata` only, never the path as metadata. So after moving to a hierarchy, `_metadata` is still filled in by hand; `migrate-conf-d` decides a file's directory from its `_metadata`, the same direction. `check_path_metadata_consistency.py --ci` refuses (exit code 1) a first directory segment that contradicts `domain`, or a segment that is a known environment name and contradicts `environment`, so the layout cannot mislead a reader.
 - **Metrics carry no path.** Directory depth does not change any metric label; `tenant` is still the one tenant key, and moving a file does not change any series.

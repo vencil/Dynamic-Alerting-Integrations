@@ -507,8 +507,8 @@ def report(plan: Plan, dry_run: bool) -> int:
     return EXIT_OK
 
 
-# The skeletons `new` writes, in the section order the ADR-writing guide
-# asks for. One line of status, no emoji: the index derives the emoji.
+# The skeletons `new` writes; the sections after the status are those of
+# `topics_lib.SECTIONS`. One line of status, no emoji: the index derives the emoji.
 _SKELETON = {
     "zh": """---
 title: "ADR-{n}: {title_zh}"
@@ -530,17 +530,7 @@ updated_at: {date}
 ## 狀態
 
 **Proposed**（{date}）
-
-## 背景
-
-## 決策
-
-## 後果與已知限制
-
-## 考慮過的替代方案
-
-## 相關
-""",
+{sections}""",
     "en": """---
 title: "ADR-{n}: {title}"
 tags: [adr]
@@ -556,17 +546,7 @@ lang: en
 ## Status
 
 **Proposed** ({date})
-
-## Context
-
-## Decision
-
-## Consequences and known limitations
-
-## Alternatives considered
-
-## Related
-""",
+{sections}""",
 }
 
 
@@ -604,12 +584,16 @@ def plan_new(root: Path, topic_id: str, title: str, title_zh: str,
         version = require_platform_version(root / "mkdocs.yml")
     except PlatformVersionUnreadable as e:
         raise CallerError(str(e)) from e
+    sections = {lang: "".join(f"\n## {name}\n" for name in names[1:])
+                for lang, names in topics_lib.SECTIONS.items()}
     fields = dict(n=n, slug=slug, title=title, title_zh=title_zh, version=version,
                   date=(today or datetime.date.today()).isoformat())
     topics_rel = topics_lib.TOPICS_FILE.as_posix()
     plan = Plan()
-    plan.texts[(ADR_DIR / f"{n}-{slug}.md").as_posix()] = _SKELETON["zh"].format(**fields)
-    plan.texts[(ADR_DIR / f"{n}-{slug}.en.md").as_posix()] = _SKELETON["en"].format(**fields)
+    plan.texts[(ADR_DIR / f"{n}-{slug}.md").as_posix()] = _SKELETON["zh"].format(
+        sections=sections["zh"], **fields)
+    plan.texts[(ADR_DIR / f"{n}-{slug}.en.md").as_posix()] = _SKELETON["en"].format(
+        sections=sections["en"], **fields)
     text = topics_lib.set_issued(
         (root / topics_lib.TOPICS_FILE).read_text(encoding="utf-8"), topic_id, n)
     try:

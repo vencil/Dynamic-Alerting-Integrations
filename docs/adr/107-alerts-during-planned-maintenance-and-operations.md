@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: k8s
 created_at: 2026-06-18
-updated_at: 2026-12-23
+updated_at: 2026-12-25
 ---
 
 # ADR-107: 計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口
@@ -20,9 +20,41 @@ updated_at: 2026-12-23
 
 **Accepted**（2026-06-18）
 
+## 決策摘要
+
+**不建「維護抑制子系統」，也不建給運維執行系統呼叫的即時靜音入口。** Kubernetes 節點維修、多叢集滾動升級、資料庫的計畫性作業（切換 primary、換版、還原）期間要擋的告警，由既有機制處理。
+
+## 背景
+
+起點是「想在 node 維修時做 node-level 靜音，又不波及其他叢集」。但靜音是手段，目的是：**讓預期內的擾動對人隱形，同時讓預期外的真實事故照樣可見。** 用這把尺量，「整個叢集一鍵靜音」就不成立：它蓋掉預期內擾動的同時，也蓋掉維護窗內的真實事故。
+
+所以先問：乾淨的 `kubectl drain` 期間，到底有哪些告警會響、能不能用既有機制擋掉？
+
+下表最後一欄是維護期間的行為：`mute` 是擋掉，`page` 是照樣叫人。
+
+| 告警 | 乾淨 drain 會響？ | 維護期間 |
+|---|---|---|
+| `NodeNotReady`（`for: 3m`） | cordon 不等於 NotReady → 不會 | `mute` |
+| `NodeReadinessFlapping`（15 分鐘內就緒狀態變動超過 2 次） | 一次維修每個節點至多 NotReady 一次，就緒狀態只變動 2 次 → 不會 | `mute` |
+| `ContainerCrashLoop` | graceful evict 不是 crash → 不會 | `mute` |
+| 閾值類（例如連線數過高） | 看負載 | 依各條標籤 |
+| 租戶自訂告警 | 看宣告 | `mute`（編譯器一律寫入排除條件） |
+| `TenantExporterAbsent`（critical） | 單實例 exporter 的節點被 drain，3 分鐘內沒有在別處起來 → **會** | `page` |
+| `OracleDatabaseDown`、`DB2DatabaseDown`（critical） | 資料庫實例被 drain、它的 exporter 還在回報 → **會** | `page` |
+
+上表裡擋不掉的有兩類。最後一列是告警分級還沒改到的引擎，計畫性 drain 前要自己下 Alertmanager silence。另一類是 `TenantExporterAbsent` × 單實例 exporter。這條告警對租戶在 `_expected_exporters` 宣告的每一種 exporter 各判一次（宣告寫成 `種類@叢集` 時逐叢集判，但只在 exporter 的存在序列帶 `da_cluster` 時成立；不帶時，這一種的任一 exporter 回應就算所有宣告的叢集都在），某一種全部沒有回應就響。它刻意標成 `page`，因為「這一種 exporter 一台都沒在回應」在維護窗內也可能是真的停機。HA exporter 下，drain 一個節點還有別的副本在回應，這條告警不會響。
+
+表外還有各引擎標成 `page` 的叢集與複寫告警，例如 `RedisMasterLinkDown`、`MariaDBNoPrimary`、`PostgreSQLNoPrimary`、`MariaDBSemiSyncReplicasGone`：drain 到 primary 或唯一的 replica、又沒有及時接手時會響。drain 前查規則的 `maintenance` 標籤，需要的一併下 silence。
+
+另有一類平台自我監控告警會在升級時響，受眾是平台 SRE，多半是「升級期間本來就該看到」的。處置是寫進 runbook，不是抑制。
+
+客戶現場的資料支持這個方向：客戶的 mariadb／mongodb 都是 HA 叢集，上表最後兩列在他們的拓撲上不會響。他們 drain 時真正的噪音，是「單一 instance 的 `<db>_up == 0` 被定成 critical」，正常 failover 切一台 replica 就誤叫醒人。這是告警分級錯置，這兩種引擎連同 PostgreSQL、Redis 都改為 instance 級 warning（例如 `MariaDBDown`）、叢集存活 critical（例如 `MariaDBClusterDown`）。代價是同一叢集裡放了幾套互相獨立的 PostgreSQL 或 Redis 時，其中一套停機只是 warning，維護期間也不響：指標分不出獨立實例與 replica。
+
+資料庫的計畫性作業另有一個來源：同一個 MariaDB 領域裡有一個協同產品的任務平面，負責**執行**運維動作（切換 primary、blue-green 換版、邏輯還原、刪 pod）。本平台只負責告警，兩者互不認識。曾有提議讓任務平面在作業前呼叫一個受限的 API 靜音告警，不建的理由見〈不建機器呼叫的即時靜音入口〉。
+
 ## 決策
 
-**不建「維護抑制子系統」，也不建給運維執行系統呼叫的即時靜音入口。** Kubernetes 節點維修、多叢集滾動升級、資料庫的計畫性作業（切換 primary、換版、還原）期間要擋的告警，由既有機制處理：
+要擋的告警由既有機制處理，分四點：
 
 1. **exporter 以 HA 部署為主。** 單實例 exporter 所在的節點被 drain、3 分鐘內沒有在別處起來時，租戶宣告的這一種 exporter 全部沒有回應，`TenantExporterAbsent` 會響，維護旗標擋不掉。exporter 跑兩個以上副本並分散到不同節點（anti-affinity），這條告警就不會在 drain 時響。這是根因解：不替單點故障掩蓋告警。
 2. **HA 叢集的 drain 噪音交給告警分級，不是維護抑制。** 單一 instance 掛掉是 warning、可在維護期間擋掉；叢集選不出 primary、租戶宣告的某一種 exporter 全部沒有回應這類「叢集存活」訊號是 critical，維護期間照樣叫。⚠️ 目前 MariaDB、MongoDB、PostgreSQL、Redis、Nginx、Elasticsearch 的規則包照這樣分級；Oracle、DB2 的「單一 instance 掛掉」仍是維護期間照樣叫人的 critical（見〈還沒做、各自的觸發條件〉）。
@@ -87,32 +119,6 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 | `TenantExporterAbsent` | critical | page | 租戶宣告的某一種 exporter 全部缺席 |
 
 所以「殺掉一個 replica pod 不會叫人」只在沒有啟用 semi-sync 時成立：單一 semi-sync replica 的拓撲下，殺掉它之後就是一條維護期間也照常叫人的 critical。replica 執行緒停掉的兩條 critical 不給維護期間靜音是刻意的：規則旁的註解寫明，停掉的複寫執行緒會侵蝕非同步複寫的持久性，計畫性的 `STOP SLAVE` 要走 Alertmanager silence。
-
-## 背景
-
-起點是「想在 node 維修時做 node-level 靜音，又不波及其他叢集」。但靜音是手段，目的是：**讓預期內的擾動對人隱形，同時讓預期外的真實事故照樣可見。** 用這把尺量，「整個叢集一鍵靜音」就不成立：它蓋掉預期內擾動的同時，也蓋掉維護窗內的真實事故。
-
-所以先問：乾淨的 `kubectl drain` 期間，到底有哪些告警會響、能不能用既有機制擋掉？
-
-| 告警 | 乾淨 drain 會響？ | 維護期間 |
-|---|---|---|
-| `NodeNotReady`（`for: 3m`） | cordon 不等於 NotReady → 不會 | `mute` |
-| `NodeReadinessFlapping`（15 分鐘內就緒狀態變動超過 2 次） | 一次維修每個節點至多 NotReady 一次，就緒狀態只變動 2 次 → 不會 | `mute` |
-| `ContainerCrashLoop` | graceful evict 不是 crash → 不會 | `mute` |
-| 閾值類（例如連線數過高） | 看負載 | 依各條標籤 |
-| 租戶自訂告警 | 看宣告 | `mute`（編譯器一律寫入排除條件） |
-| `TenantExporterAbsent`（critical） | 單實例 exporter 的節點被 drain，3 分鐘內沒有在別處起來 → **會** | `page` |
-| `OracleDatabaseDown`、`DB2DatabaseDown`（critical） | 資料庫實例被 drain、它的 exporter 還在回報 → **會** | `page` |
-
-上表裡擋不掉的有兩類。最後一列是告警分級還沒改到的引擎，計畫性 drain 前要自己下 Alertmanager silence。另一類是 `TenantExporterAbsent` × 單實例 exporter。這條告警對租戶在 `_expected_exporters` 宣告的每一種 exporter 各判一次（宣告寫成 `種類@叢集` 時逐叢集判，但只在 exporter 的存在序列帶 `da_cluster` 時成立；不帶時，這一種的任一 exporter 回應就算所有宣告的叢集都在），某一種全部沒有回應就響。它刻意標成 `page`，因為「這一種 exporter 一台都沒在回應」在維護窗內也可能是真的停機。HA exporter 下，drain 一個節點還有別的副本在回應，這條告警不會響。
-
-表外還有各引擎標成 `page` 的叢集與複寫告警，例如 `RedisMasterLinkDown`、`MariaDBNoPrimary`、`PostgreSQLNoPrimary`、`MariaDBSemiSyncReplicasGone`：drain 到 primary 或唯一的 replica、又沒有及時接手時會響。drain 前查規則的 `maintenance` 標籤，需要的一併下 silence。
-
-另有一類平台自我監控告警會在升級時響，受眾是平台 SRE，多半是「升級期間本來就該看到」的。處置是寫進 runbook，不是抑制。
-
-客戶現場的資料支持這個方向：客戶的 mariadb／mongodb 都是 HA 叢集，上表最後兩列在他們的拓撲上不會響。他們 drain 時真正的噪音，是「單一 instance 的 `<db>_up == 0` 被定成 critical」，正常 failover 切一台 replica 就誤叫醒人。這是告警分級錯置，這兩種引擎連同 PostgreSQL、Redis 都改為 instance 級 warning（例如 `MariaDBDown`）、叢集存活 critical（例如 `MariaDBClusterDown`）。代價是同一叢集裡放了幾套互相獨立的 PostgreSQL 或 Redis 時，其中一套停機只是 warning，維護期間也不響：指標分不出獨立實例與 replica。
-
-資料庫的計畫性作業另有一個來源：同一個 MariaDB 領域裡有一個協同產品的任務平面，負責**執行**運維動作（切換 primary、blue-green 換版、邏輯還原、刪 pod）。本平台只負責告警，兩者互不認識。曾有提議讓任務平面在作業前呼叫一個受限的 API 靜音告警，下一段說明為什麼不建。
 
 ## 不建機器呼叫的即時靜音入口
 

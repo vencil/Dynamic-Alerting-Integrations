@@ -13,7 +13,11 @@ lang: en
 
 **Accepted** (2026-04-06)
 
-## Context
+## Decision in brief
+
+**A tenant's classification goes in the `_metadata` fields of its config; a set of tenants to operate on together becomes a named custom group whose members are an explicit list of tenant IDs, not derived from metadata.** Neither groups nor the metadata fields added here affect thresholds or alerts.
+
+## Background
 
 The API that lists tenants returns one flat list. With many tenants, the people managing them run into two problems:
 
@@ -21,8 +25,6 @@ The API that lists tenants returns one flat list. With many tenants, the people 
 - Changing the config of "the tenants I look after" together means listing every tenant ID again each time; the selection has no name and cannot be saved.
 
 ## Decision
-
-**A tenant's classification goes in the `_metadata` fields of its config; a set of tenants to operate on together becomes a named custom group whose members are an explicit list of tenant IDs, not derived from metadata.** Neither groups nor the metadata fields added here affect thresholds or alerts.
 
 **`_metadata` describes one tenant.** Besides the existing owner, tier and runbook_url, it gains environment, region, domain, tags and groups, all optional.
 

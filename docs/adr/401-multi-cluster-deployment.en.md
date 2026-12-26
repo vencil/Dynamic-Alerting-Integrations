@@ -10,11 +10,13 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](401-multi-cluster-deployment.md)
 
-**Decision in brief**: multi-cluster deployments use "central exporter + edge Prometheus": one threshold-exporter runs in the central cluster and manages every tenant's thresholds, and alert rules are evaluated centrally; the normalisation part of the Rule Packs can be split off and evaluated at the edges. The "one exporter per edge cluster" architecture is deferred. When one tenant runs in several clusters, each Prometheus names its cluster with the external label `da_cluster`, and rules and alerts are computed per (tenant, cluster).
-
 ## Status
 
 **Accepted** (2026-04-07)
+
+## Decision in brief
+
+Multi-cluster deployments use "central exporter + edge Prometheus": one threshold-exporter runs in the central cluster and manages every tenant's thresholds, and alert rules are evaluated centrally; the normalisation part of the Rule Packs can be split off and evaluated at the edges. The "one exporter per edge cluster" architecture is deferred. When one tenant runs in several clusters, each Prometheus names its cluster with the external label `da_cluster`, and rules and alerts are computed per (tenant, cluster).
 
 ## Terms
 

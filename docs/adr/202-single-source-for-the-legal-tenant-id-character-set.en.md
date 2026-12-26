@@ -14,9 +14,22 @@ lang: en
 
 **Accepted** (2026-10-03)
 
+## Decision in brief
+
+What counts as a valid tenant id has one rule: the DNS-1123 label (the format Kubernetes commonly uses for object names), written once in the tenant-config schema; every language reads it or a copy generated from it. On an invalid id the route generator fails and outputs no configuration; the exporter loads the tenant as usual and only logs a WARN; tenant-api refuses to write it but can still read an existing one.
+
+## Background
+
+Before this decision the repository had four tenant-id rules that disagreed: some accepted uppercase letters and underscores, some had no length limit; other tools checked almost nothing. One tool would accept an id that another refused.
+
+Why DNS-1123:
+
+- **The id ends up in Kubernetes object names and labels.** Object names accept only lowercase letters, digits, `-` and `.`; under a rule that accepts uppercase letters or underscores, an id valid in a config file is invalid in a K8s object.
+- **It only tightens**: an id that meets this rule was valid under every one of the earlier rules, and the format matches Kubernetes namespace naming.
+
 ## Decision
 
-1. **The rule is a DNS-1123 label** (the format Kubernetes commonly uses for object names): lowercase letters, digits and `-`, 1–63 characters, starting and ending with a letter or digit.
+1. **The rule is a DNS-1123 label**: lowercase letters, digits and `-`, 1–63 characters, starting and ending with a letter or digit.
 2. **The rule is written once**, as `definitions.tenantId` in the tenant-config schema. Python reads it at run time; Go and the portal read JSON copies generated from it.
 3. **The route generator exits non-zero on an invalid id in every mode, and outputs no configuration.**
 4. **The exporter loads the tenant as usual and only logs a WARN.**
@@ -43,15 +56,6 @@ FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rena
 ```
 
 The sentence in parentheses is the schema's `definitions.tenantId.description`; the error messages of the generator, da-guard and tenant-api all quote it instead of describing the rule themselves. Renamed to `team-a`, the tenant gets its configuration.
-
-## Background
-
-Before this decision the repository had four tenant-id rules that disagreed: some accepted uppercase letters and underscores, some had no length limit; other tools checked almost nothing. One tool would accept an id that another refused.
-
-Why DNS-1123:
-
-- **The id ends up in Kubernetes object names and labels.** Object names accept only lowercase letters, digits, `-` and `.`; under a rule that accepts uppercase letters or underscores, an id valid in a config file is invalid in a K8s object.
-- **It only tightens**: an id that meets this rule was valid under every one of the earlier rules, and the format matches Kubernetes namespace naming.
 
 ## The decisions in detail
 
@@ -93,7 +97,7 @@ Group members, by action:
 
 The exporter does not refuse a tenant with an invalid id; each time it loads a new configuration it logs one WARN per invalid id, quoting the rule's `description`. It emits no metric for this and there is no alert. Enforcement sits in CI and on the write side; one invalid id does not make that tenant's threshold metrics disappear.
 
-## Consequences and known limits
+## Consequences and known limitations
 
 - **A deployment using uppercase or underscore ids turns red in CI and deployment once it takes this rule.** As long as one id is invalid, routing updates for every tenant are blocked until it is renamed. Meanwhile the live Alertmanager configuration stays as it was and alerts follow it; tenant-api refuses writes to that tenant; the exporter keeps emitting metrics. `da-tools validate-config` lists every invalid id.
 - **The cost of a rename**: the metric's `tenant` label value changes and history is not continuous; Alertmanager silences and inhibit rules you wrote yourself must follow.

@@ -101,9 +101,7 @@ def _write_adr(
         "\n"
         f"{status_block}\n"
         "\n"
-        "## 背景\n"
-        "\n"
-        "test body\n"
+        + "\n".join(f"## {name}\n\ntest body\n" for name in topics_lib.SECTIONS["zh"][1:])
     )
     path.write_text(text, encoding="utf-8")
 
@@ -120,7 +118,67 @@ def _write_topic_adr(adr_dir: Path, number: str, title: str, status: str,
                status_block=f"**{status}**（2026-12-20）", fm_status=fm_status)
     (adr_dir / f"{number}-{title.lower()}.en.md").write_text(
         f'---\ntitle: "ADR-{number}: {title}"\nlang: en\n---\n\n# ADR-{number}: {title}\n\n'
-        f"## Status\n\n**{status}** (2026-12-20)\n", encoding="utf-8")
+        f"## Status\n\n**{status}** (2026-12-20)\n\n"
+        + "\n".join(f"## {name}\n\ntest body\n" for name in topics_lib.SECTIONS["en"][1:]),
+        encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# section order — one order for every ADR
+# ---------------------------------------------------------------------------
+def _sections(*names: str) -> str:
+    return "# t\n\n" + "\n".join(f"## {n}\n\nbody\n" for n in names)
+
+
+class TestSectionOrder:
+    ZH = topics_lib.SECTIONS["zh"]
+
+    @pytest.mark.parametrize("lang", ["zh", "en"])
+    def test_the_order_itself_is_clean(self, lang):
+        assert topics_lib.section_problems(_sections(*topics_lib.SECTIONS[lang]), lang) == []
+
+    def test_own_sections_may_follow_the_decision(self):
+        names = [*self.ZH[:4], "決策細節", self.ZH[4], "延後決定的事", *self.ZH[5:]]
+        names.insert(2, topics_lib.TERMS["zh"])
+        names.insert(-1, "實作位置")
+        assert topics_lib.section_problems(_sections(*names), "zh") == []
+
+    @pytest.mark.parametrize("names, says", [
+        (("狀態", "決策摘要", "決策", "背景", *ZH[4:]), "out of order"),
+        (("狀態", *ZH[2:]), "has no `## 決策摘要`"),
+        ((*ZH[:4], "背景", *ZH[4:]), "more than once"),
+        ((*ZH[:2], "證據", *ZH[2:]), "`## 證據` must come after `## 決策`"),
+        (("狀態", "名詞", *ZH[1:]), "`## 名詞` must come right before `## 背景`"),
+        ((*ZH[:5], "名詞", *ZH[5:]), "`## 名詞` must come right before `## 背景`"),
+        ((*ZH, "附錄"), "must be the last section"),
+    ])
+    def test_a_break_is_named(self, names, says):
+        problems = topics_lib.section_problems(_sections(*names), "zh")
+        assert len(problems) == 1 and says in problems[0], problems
+
+    def test_a_heading_in_a_code_block_is_not_a_section(self):
+        text = _sections(*self.ZH).replace("body", "````md\n```\n## 背景\n```\n## 附錄\n````", 1)
+        assert topics_lib.section_problems(text, "zh") == []
+
+    def test_a_heading_without_the_space_is_a_section(self):
+        text = _sections(*self.ZH).replace("## 背景", "##證據\n\n## 背景")
+        assert "`## 證據` must come after" in topics_lib.section_problems(text, "zh")[0]
+
+    def test_a_section_inside_a_comment_does_not_count(self):
+        text = _sections(*self.ZH).replace("## 背景\n\nbody\n", "<!--\n## 背景\n-->\n")
+        assert "has no `## 背景`" in topics_lib.section_problems(text, "zh")[0]
+
+    @pytest.mark.parametrize("name", ["100-alpha.md", "100-alpha.en.md"])
+    def test_the_gate_reports_either_language(self, tmp_path, name):
+        adr_dir = tmp_path / "adr"
+        adr_dir.mkdir()
+        _write_topic_adr(adr_dir, "100", "Alpha", "Accepted")
+        f = adr_dir / name
+        last = topics_lib.SECTIONS["en" if name.endswith(".en.md") else "zh"][-1]
+        f.write_text(f.read_text(encoding="utf-8").replace(f"## {last}", "## X"), encoding="utf-8")
+        topics = topics_lib.parse_topics(_TOPICS)
+        problems = gai.convention_problems([gai.parse_adr(adr_dir / "100-alpha.md")], topics)
+        assert [p for p in problems if name in p and f"has no `## {last}`" in p], problems
 
 
 # ---------------------------------------------------------------------------

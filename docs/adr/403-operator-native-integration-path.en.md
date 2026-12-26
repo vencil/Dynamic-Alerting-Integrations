@@ -14,12 +14,32 @@ lang: en
 
 **Accepted** (2026-04-04)
 
-## Decision
+## Decision in brief
 
 **The core platform (threshold-exporter + Rule Packs) does not depend on the deployment path; the toolchain handles the difference between the two.**
 
+## Background
+
+The Prometheus Operator (kube-prometheus-stack) is the mainstream way to deploy Prometheus on Kubernetes. It replaces ConfigMaps with CRDs (`PrometheusRule`, `ServiceMonitor`, `AlertmanagerConfig`) and loads configuration through label selectors. The platform has to serve ConfigMap users and Operator users alike without changing threshold-exporter.
+
+The problems to handle:
+
+1. **Rule Packs must be removable and updatable one at a time, on both ways of mounting.** The platform ships many Rule Packs (Kubernetes, JVM, Nginx, various databases, and so on). A deployer must be able to remove the packs they do not need (for example to use their own rule system instead), each pack must be updatable on its own, and a missing optional pack must not stop Prometheus from starting. ConfigMap users mount Rule Packs through a projected volume (a Kubernetes volume that merges several ConfigMaps into one directory); Operator users need PrometheusRules.
+2. **The Operator loads only CRDs whose labels match**: PrometheusRule / ServiceMonitor labels must match the Prometheus `ruleSelector` / `serviceMonitorSelector`, which differ between installs.
+3. **GitOps needs reproducible output**: YAML carrying server-side fields such as `resourceVersion` or `creationTimestamp` keeps ArgoCD / Flux reporting OutOfSync.
+4. **The platform routes must come first.** The Watchdog heartbeat must reach an external dead-man's switch (a dead alerting pipeline is noticed because the heartbeat stops); a tenant's custom alerts must stay isolated in their own subtree and must not flow into the cluster's NOC routes. Both depend on route order: Alertmanager matches top-down, and the first matching route without `continue: true` takes the alert.
+
+Point 4 is why routing is not generated as `AlertmanagerConfig`. How the Operator merges `AlertmanagerConfig` (Prometheus Operator v0.95.0, `pkg/alertmanager/amcfg.go`):
+
+- a CR's routes always go **before** the global routes, and its top-level routes are forced to `continue: true` (keep matching after a match);
+- the default `alertmanagerConfigMatcherStrategy: OnNamespace` adds `namespace="<the CR's namespace>"` to the CR's routes and inhibit rules.
+
+So with one CR per tenant: the platform routes cannot come first; a tenant route only matches alerts carrying `namespace="monitoring"` (where the CRs live); and a matched alert still flows on into the global routes because of `continue: true`, so custom isolation does not hold. kube-prometheus-stack also sends Watchdog to `null` by default.
+
+## Decision
+
 - **Rule Packs have one source, `rule-packs/rule-pack-<pack>.yaml`, and each pack is delivered on its own.** A Rule Pack is a set of Prometheus rules shipped with the platform (recording rules and alert rules), one file per database or purpose.
-  - **ConfigMap path**: each pack is one ConfigMap, `prometheus-rules-<pack>` (generated from the source by `make rulepack-configmaps`), and they are mounted together into Prometheus's rules directory through a projected volume (a Kubernetes volume that merges several ConfigMaps into one directory). Optional packs set `optional: true`: the Pod still starts when that ConfigMap does not exist, so deleting the ConfigMap unloads the pack. Required packs (`required: true` in `rule-packs/pack-catalog.yaml`) do not: without them, alerts such as Silent Mode and tenant-exporter liveness would vanish without a sound, so the Pod does not start when their ConfigMap is missing, instead of silently running without those rules.
+  - **ConfigMap path**: each pack is one ConfigMap, `prometheus-rules-<pack>` (generated from the source by `make rulepack-configmaps`), and they are mounted together into Prometheus's rules directory through a projected volume. Optional packs set `optional: true`: the Pod still starts when that ConfigMap does not exist, so deleting the ConfigMap unloads the pack. Required packs (`required: true` in `rule-packs/pack-catalog.yaml`) do not: without them, alerts such as Silent Mode and tenant-exporter liveness would vanish without a sound, so the Pod does not start when their ConfigMap is missing, instead of silently running without those rules.
   - **Operator path**: `da-tools operator-generate` produces one PrometheusRule per pack plus the ServiceMonitor for threshold-exporter; `da-tools operator-check` verifies that the Operator loaded them.
 - **Alertmanager routing has one generator: `da-tools generate-routes`.** Output = merge(your own Alertmanager config, the conf.d tenant directory), always in this order: the platform routes (Watchdog heartbeat, the `component="custom"` isolation subtree, the synthetic probe, the sentinel alerts the platform uses internally, and `migrated-alerts-shadow` for alerts running beside the old rules during a migration) → your own routes (in their order) → the tenant routes. The ConfigMap path puts the result in the Alertmanager ConfigMap (or uses `--apply`); the Operator path puts the same result in a Secret and points the Alertmanager CR's `spec.configSecret` at it. Both paths apply **the same** config file, not two versions generated separately that must be kept in agreement.
 
@@ -101,24 +121,6 @@ In this example neither `ops-default` nor `watchdog-heartbeat` has a notificatio
 
 kube-prometheus-stack points at it with `alertmanager.alertmanagerSpec.configSecret: alertmanager-routing`; the Operator reads that Secret's `alertmanager.yaml` key.
 
-## Context
-
-The Prometheus Operator (kube-prometheus-stack) is the mainstream way to deploy Prometheus on Kubernetes. It replaces ConfigMaps with CRDs (`PrometheusRule`, `ServiceMonitor`, `AlertmanagerConfig`) and loads configuration through label selectors. The platform has to serve ConfigMap users and Operator users alike without changing threshold-exporter.
-
-The problems to handle:
-
-1. **Rule Packs must be removable and updatable one at a time, on both ways of mounting.** The platform ships many Rule Packs (Kubernetes, JVM, Nginx, various databases, and so on). A deployer must be able to remove the packs they do not need (for example to use their own rule system instead), each pack must be updatable on its own, and a missing optional pack must not stop Prometheus from starting. ConfigMap users mount Rule Packs through a projected volume; Operator users need PrometheusRules.
-2. **The Operator loads only CRDs whose labels match**: PrometheusRule / ServiceMonitor labels must match the Prometheus `ruleSelector` / `serviceMonitorSelector`, which differ between installs.
-3. **GitOps needs reproducible output**: YAML carrying server-side fields such as `resourceVersion` or `creationTimestamp` keeps ArgoCD / Flux reporting OutOfSync.
-4. **The platform routes must come first.** The Watchdog heartbeat must reach an external dead-man's switch (a dead alerting pipeline is noticed because the heartbeat stops); a tenant's custom alerts must stay isolated in their own subtree and must not flow into the cluster's NOC routes. Both depend on route order: Alertmanager matches top-down, and the first matching route without `continue: true` takes the alert.
-
-Point 4 is why routing is not generated as `AlertmanagerConfig`. How the Operator merges `AlertmanagerConfig` (Prometheus Operator v0.95.0, `pkg/alertmanager/amcfg.go`):
-
-- a CR's routes always go **before** the global routes, and its top-level routes are forced to `continue: true` (keep matching after a match);
-- the default `alertmanagerConfigMatcherStrategy: OnNamespace` adds `namespace="<the CR's namespace>"` to the CR's routes and inhibit rules.
-
-So with one CR per tenant: the platform routes cannot come first; a tenant route only matches alerts carrying `namespace="monitoring"` (where the CRs live); and a matched alert still flows on into the global routes because of `continue: true`, so custom isolation does not hold. kube-prometheus-stack also sends Watchdog to `null` by default.
-
 ## Consequences and known limitations
 
 - **On the ConfigMap path the manifest lists every pack**: adding a pack means adding a source to the projected volume. `check_configmap_mount_completeness.py` (pre-commit) blocks a rules ConfigMap that is not mounted, a key that is not projected, a projected key that does not exist, and a required pack set to `optional: true`.
@@ -152,7 +154,7 @@ So with one CR per tenant: the platform routes cannot come first; a tenant route
 - **One Helm subchart per Rule Pack**: each pack could be installed on its own, but Helm releases become fragmented and dependencies between charts are hard to manage. Rejected.
 - **Turning threshold-exporter into a Kubernetes Operator** (watching a `DynamicAlertTenant` CRD): the core would gain a controller and CRDs, greatly increasing complexity and binding it to Kubernetes; the existing file hot-reload is proven. Rejected.
 - **Documentation only, no tools**: users reported that hand-converting each Rule Pack into a PrometheusRule is slow and error-prone, and GitOps needs reproducible output. Rejected.
-- **One `AlertmanagerConfig` per tenant on the Operator path**: because of the merge described under "Context" point 4, the platform routes cannot come first, tenant routes are limited by the namespace matcher, and custom alerts flow into the global routes. Replaced by the configSecret.
+- **One `AlertmanagerConfig` per tenant on the Operator path**: because of the merge described under "Background" point 4, the platform routes cannot come first, tenant routes are limited by the namespace matcher, and custom alerts flow into the global routes. Replaced by the configSecret.
 - **A single platform `AlertmanagerConfig` carrying the platform routes**: the CR is still forced to `continue: true` and given a namespace matcher, Watchdog and sentinel alerts do not necessarily carry the CR's namespace, and its order relative to other CRs is not guaranteed. Rejected.
 - **Documenting `alertmanagerConfigMatcherStrategy: None` and keeping per-tenant CRs**: fixes the namespace matcher, but `continue: true` and ordering remain, and a second route generator would have to be kept in agreement with `generate-routes`. Rejected.
 

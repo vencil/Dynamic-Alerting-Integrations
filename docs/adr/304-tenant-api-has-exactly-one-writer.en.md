@@ -9,11 +9,13 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./304-tenant-api-has-exactly-one-writer.md)
 
-**Decision in brief**: only one tenant-api pod at a time may perform writes that change tenant configuration (conf.d), so `replicaCount` is fixed at 1; reads change no configuration and can, by design, run on several replicas. When more replicas are needed, the way there is a distributed lease (a Kubernetes Lease) or splitting reads and writes into two deployments, not a higher replica count.
-
 ## Status
 
 **Accepted** (2026-06-06)
+
+## Decision in brief
+
+Only one tenant-api pod at a time may perform writes that change tenant configuration (conf.d), so `replicaCount` is fixed at 1; reads change no configuration and can, by design, run on several replicas. When more replicas are needed, the way there is a distributed lease (a Kubernetes Lease) or splitting reads and writes into two deployments, not a higher replica count.
 
 ## Background
 

@@ -10,11 +10,33 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./502-nightly-performance-monitoring-uses-paired-interleaved-measurement.md)
 
-**Decision in brief**: every night, two versions are measured interleaved on the same machine: a fixed reference version and today's main. The verdict looks only at the ratio of the two. The speed of the one machine mostly cancels out in the ratio; the threshold and the number of consecutive nights absorb what different CPU models leave behind. The verdict is written to the run summary for people to read; it neither opens nor closes issues.
-
 ## Status
 
 **Accepted** (2026-08-15)
+
+## Decision in brief
+
+Every night, two versions are measured interleaved on the same machine: a fixed reference version and today's main. The verdict looks only at the ratio of the two. The speed of the one machine mostly cancels out in the ratio; the threshold and the number of consecutive nights absorb what different CPU models leave behind. The verdict is written to the run summary for people to read; it neither opens nor closes issues.
+
+## Background
+
+CI does not get the same machine every night, and the CPU models are mixed. Comparing tonight's absolute time with the median of earlier nights causes three problems with one root:
+
+| Problem | Symptom |
+|---|---|
+| **Mixed machines** | When the baseline comes from another CPU, the comparison measures hardware, not code |
+| **Wrong closes** | A permanent regression that stays in the comparison window long enough becomes part of the baseline, the new normal; "no longer over the threshold" is read as "fixed" |
+| **Silence** | A regression that blends into the baseline slowly never goes over the threshold, so it never alerts |
+
+"Compare only with nights on the same CPU model" avoids the first problem, but a night without enough same-model nights cannot be evaluated, and the other two problems remain.
+
+### Why paired interleaving works
+
+```text
+measured number  =  true cost of the code  ×  how fast the machine is  ×  random jitter at that moment
+```
+
+Divide two numbers from the same machine and "how fast the machine is" mostly cancels. What remains comes from the two versions of the code not reacting to different CPUs in quite the same way; its measured size is in [evidence 4](#4-the-noise-of-the-nightly-run-itself-89-nights-2026-09-26-to-12-24). **Interleaving**, rather than finishing one side first, makes machine changes during the measurement (throttling, interference from other work on the same host) fall on both sides. The performance comparison before a PR is merged uses the same script, [`bench_interleave.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/bench/bench_interleave.sh).
 
 ## Decision
 
@@ -53,26 +75,6 @@ Rule: ratio > **10.00%** on **3** consecutive counted nights. Baseline is 1.000 
 ```
 
 Only one night went over the threshold. That is not a finding, but it is still listed, because otherwise a reader could not tell "not mentioned" from "did not happen". Benchmarks that meet the "3 consecutive nights" rule are listed in a separate `Would have fired` table.
-
-## Context: the reference point slides
-
-CI does not get the same machine every night, and the CPU models are mixed. Comparing tonight's absolute time with the median of earlier nights causes three problems with one root:
-
-| Problem | Symptom |
-|---|---|
-| **Mixed machines** | When the baseline comes from another CPU, the comparison measures hardware, not code |
-| **Wrong closes** | A permanent regression that stays in the comparison window long enough becomes part of the baseline, the new normal; "no longer over the threshold" is read as "fixed" |
-| **Silence** | A regression that blends into the baseline slowly never goes over the threshold, so it never alerts |
-
-"Compare only with nights on the same CPU model" avoids the first problem, but a night without enough same-model nights cannot be evaluated, and the other two problems remain.
-
-### Why paired interleaving works
-
-```text
-measured number  =  true cost of the code  ×  how fast the machine is  ×  random jitter at that moment
-```
-
-Divide two numbers from the same machine and "how fast the machine is" mostly cancels. What remains comes from the two versions of the code not reacting to different CPUs in quite the same way; its measured size is in [evidence 4](#4-the-noise-of-the-nightly-run-itself-89-nights-2026-09-26-to-12-24). **Interleaving**, rather than finishing one side first, makes machine changes during the measurement (throttling, interference from other work on the same host) fall on both sides. The performance comparison before a PR is merged uses the same script, [`bench_interleave.sh`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/bench/bench_interleave.sh).
 
 ## Evidence
 
@@ -207,7 +209,7 @@ The ratio measures the accumulated difference between implementations, and part 
 
 So a third exit is needed, "attributed and accepted". [ADR-503](503-deliberate-performance-costs-go-into-an-in-repo-acceptance-ledger.en.md) decides where it lives and how fine-grained it is. It is used only by the two performance gates, on PRs and after merging; the nightly run summary does not apply it, so an accepted regression is still listed there.
 
-## Alternatives considered but not adopted
+## Alternatives considered
 
 ### Dedicated self-hosted machines
 
