@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""check_skip_a11y_justification.py — Require ticket-justification for `skipA11y: true` in E2E specs (testing-playbook §LL §5, TD-039).
+r"""check_skip_a11y_justification.py — Require ticket-justification for `skipA11y: true` in E2E specs (TD-039).
 
 Why this exists
 ---------------
@@ -11,9 +11,8 @@ TD-035 (PR #272) audited 25 portal-tool specs that were marked
   - 12 / 25 had real critical violations that ought to be fixed
     at source
 
-testing-playbook.md §LL "v2.8.0 — Portal E2E coverage push + ESM
-dist regression" rule §5 codifies the lesson: "axe critical=0 is the
-right gate; non-critical uses budget=N, not skipA11y." Direct
+The rule (testing-playbook §Playwright E2E 測試): axe critical=0 is the
+gate; non-critical uses budget=N, not skipA11y. Direct
 `skipA11y: true` should be the exception, not the default.
 
 This hook codifies that rule. Direct `skipA11y: true` is allowed
@@ -156,7 +155,7 @@ def collect_default_paths() -> List[Path]:
 def main() -> int:
     try_utf8_stdout()
     parser = ToolArgumentParser(
-        description="Require TD-ticket justification for skipA11y: true (testing-playbook §LL §5)."
+        description="Require TD-ticket justification for skipA11y: true."
     )
     parser.add_argument("--ci", action="store_true", help="exit 1 on findings")
     parser.add_argument(
@@ -174,7 +173,7 @@ def main() -> int:
     findings = scan(paths)
 
     if not findings:
-        print(f"skip-a11y-justification: ✓ {len(paths)} specs clean (testing-playbook §LL §5)")
+        print(f"skip-a11y-justification: ✓ {len(paths)} specs clean")
         return EXIT_OK
 
     print(f"skip-a11y-justification: ✗ {len(findings)} unjustified `skipA11y: true` use(s)")
@@ -194,7 +193,7 @@ def main() -> int:
     print("      // skipA11y: TD-040 third-party widget pulls non-AA contrast")
     print("      Use option (c) only when source fix needs cross-team coordination.")
     print()
-    print("Background: testing-playbook.md §LL v2.8.0 §5 (TD-035 audit retrospective).")
+    print("Background: docs/internal/testing-playbook.md §Playwright E2E 測試.")
 
     if args.ci:
         return EXIT_VIOLATION

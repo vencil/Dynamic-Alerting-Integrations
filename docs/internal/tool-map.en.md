@@ -167,7 +167,6 @@ lang: en
 | `check_cluster_identity.py` | rules keep `da_cluster` wherever they keep an identity label (#4097). |
 | `check_codename_gate.py` | Layer 2 glossary-driven codename gate (#469). |
 | `check_codename_leak.py` | Block internal codenames from leaking to user-facing files. |
-| `check_commit_scope_doc.py` | Commit-scope doc drift gate (L1 pre-commit hook + validate_all integration). |
 | `check_confd_schema.py` | validate conf.d tenant YAML + _defaults.yaml + _routing_profiles.yaml against their JSON Schemas (#880). |
 | `check_configmap_mount_completeness.py` | Guard: every `configmap-rules-*.yaml` must be mounted into Prometheus. |
 | `check_critical_tier_twins.py` | Critical-tier twin gate — every declared `<base>_critical` tier has exactly one critical alert, and it is the warning alert's twin (#3658). |
@@ -225,7 +224,7 @@ lang: en
 | `check_pipestatus_errexit.py` | PIPESTATUS read where errexit and pipefail are on and never relaxed (TRK-382 / #1845). |
 | `check_planning_status_sync.py` | CI-time PR-trailer ↔ frontmatter sync check (warn-only). |
 | `check_playbook_freshness.py` | Playbook 知識退火檢查工具。 |
-| `check_playwright_rtl_drift.py` | Detect React Testing Library API names in Playwright specs (S#96, mechanical safety net for testing-playbook §LL §10). |
+| `check_playwright_rtl_drift.py` | Detect React Testing Library API names in Playwright specs. |
 | `check_portal_asset_shipping.py` | runtime-loaded portal assets must ship in the da-portal image. |
 | `check_portal_audience_enum.py` | portal `audience` values must come from a closed vocabulary. |
 | `check_portal_bundle_size.py` | Portal dist bundle size budget gate. |
@@ -240,7 +239,7 @@ lang: en
 | `check_scrape_reachability.py` | Scrape-face reachability gate — every rule-consumed leaf metric must be admitted by at least one scrape job (TRK-340 / #1203, epic #1200 WS2b S6). |
 | `check_session_guard_liveness.py` | PreToolUse session-guard 可執行性 gate（#824 方案 B）。 |
 | `check_single_writer_invariant.py` | Single-writer invariant lint for the tenant-api write plane (ADR-304). |
-| `check_skip_a11y_justification.py` | Require ticket-justification for `skipA11y: true` in E2E specs (testing-playbook §LL §5, TD-039). |
+| `check_skip_a11y_justification.py` | Require ticket-justification for `skipA11y: true` in E2E specs (TD-039). |
 | `check_structure.py` | Project structure enforcement. |
 | `check_subprocess_timeout.py` | flag subprocess calls without explicit timeout. |
 | `check_tenant_api_comment_history.py` | tenant-api Go comments carry no delivery history. |

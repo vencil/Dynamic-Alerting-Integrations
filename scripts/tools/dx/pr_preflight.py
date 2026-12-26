@@ -880,7 +880,7 @@ def check_pass2_trailer_strict(base_ref: str = "origin/main",
         "     git commit --amend  # append the trailer line, save\n"
         "     git push --force-with-lease\n"
         "\n"
-        "   See testing-playbook §LL v2.8.0 §5 / §6 for what `Self-Review-Pass-2`\n"
+        "   See testing-playbook §迴歸測試與守衛 for what `Self-Review-Pass-2`\n"
         "   actually attests to (intentional-break dogfood, not just \"I read it\").",
         file=sys.stderr,
     )

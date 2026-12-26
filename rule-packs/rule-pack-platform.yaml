@@ -1824,12 +1824,14 @@ groups:
             actor (stolen tenant-api SA token / pod RCE) may have dropped a
             revocation while carrying the legitimate SA identity, which the
             identity-based controls (#926 audit) cannot see. ACTION: query
-            VictoriaLogs for `event:"federation_token_revoked"` for the opaque
-            token_id(s) (resolve the tenant from the store's records at IR time,
-            ADR-406 §事件不帶租戶識別碼), diff against the live store, and if malicious restore
-            the revocation from git. Details:
-            docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+            VictoriaLogs for `event:"federation_token_revoked"` for the token_id(s)
+            and diff them against the live store. If a revocation is really gone,
+            treat it as an incident and put it back into the tenant-federation-store
+            ConfigMap, using the token_id and expires_at in that event: the store is
+            runtime state, so git holds no copy to restore. If the scope is unclear,
+            rotate the signing key instead. Steps:
+            docs/internal/federation-revocation-reconciler-runbook.md.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
       # The absent() arm is GUARDED by the reconciler being DEPLOYED: the chart
       # is optional, and an unguarded absent() would fire forever — critical —
