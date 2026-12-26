@@ -117,8 +117,8 @@ tests:
                 check the reconciler Deployment (`kubectl get deploy -A -l
                 app.kubernetes.io/name=federation-reconciler`), its recent logs for fail-closed messages,
                 and VictoriaLogs reachability. Details:
-                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+                docs/internal/federation-revocation-reconciler-runbook.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
               summary: "Federation revocation reconciler stale or down — un-revoke detection is not operational (ADR-406)"
 
   # 5) Reconciler down — its Deployment exists (KSM) but the metric is absent →
@@ -147,8 +147,8 @@ tests:
                 check the reconciler Deployment (`kubectl get deploy -A -l
                 app.kubernetes.io/name=federation-reconciler`), its recent logs for fail-closed messages,
                 and VictoriaLogs reachability. Details:
-                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+                docs/internal/federation-revocation-reconciler-runbook.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
               summary: "Federation revocation reconciler stale or down — un-revoke detection is not operational (ADR-406)"
 
   # 6) Gateway read failure sustained → FIRES after for:2m (not before).
@@ -188,8 +188,8 @@ tests:
                 tenant-federation-store ConfigMap; a persistent failure (vs a
                 pod-start / remount blip) may indicate mount tampering (a DoS of the
                 defence). Details:
-                docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+                docs/internal/federation-revocation-reconciler-runbook.md.
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
               summary: "Federation gateway cannot read the revoked-set — it keeps enforcing the last set it loaded, so revocations made since are NOT in force (ADR-406 §fail-open)"
 
   # 7) Gateway clean (0) → never fires (the debounce rides out transients).

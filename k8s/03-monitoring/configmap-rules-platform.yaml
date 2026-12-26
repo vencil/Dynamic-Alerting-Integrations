@@ -665,8 +665,8 @@ data:
     \ is BLIND. ACTION:\n\n        check the reconciler Deployment (`kubectl get deploy\
     \ -A -l\n\n        app.kubernetes.io/name=federation-reconciler`), its recent\
     \ logs for fail-closed messages,\n\n        and VictoriaLogs reachability. Details:\n\
-    \n        docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md\n\
+    \n        docs/internal/federation-revocation-reconciler-runbook.md.\n\n     \
+    \   '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: Federation revocation reconciler stale or down — un-revoke detection\
     \ is not operational (ADR-406)\n  - alert: FederationRevocationEvidenceChannelDown\n\
     \    expr: min without (tenant) (federation_revocation_channel_up) == 0\n    for:\
@@ -709,8 +709,8 @@ data:
     \n        the gateway''s revoked.txt projected-volume mount and the\n\n      \
     \  tenant-federation-store ConfigMap; a persistent failure (vs a\n\n        pod-start\
     \ / remount blip) may indicate mount tampering (a DoS of the\n\n        defence).\
-    \ Details:\n\n        docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md\n\
+    \ Details:\n\n        docs/internal/federation-revocation-reconciler-runbook.md.\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
     \      summary: Federation gateway cannot read the revoked-set — it keeps enforcing\
     \ the last set it loaded, so revocations made since are NOT in force (ADR-406\
     \ §fail-open)\n  - alert: FederationGatewayRevokedSetMissing\n    expr: max without\
@@ -1068,7 +1068,7 @@ data:
     \n        POST-JWT rejections only — an EXPIRED / bad-signature / wrong-\n\n \
     \       audience token 401s at jwt_authn BEFORE account_id is stamped,\n\n   \
     \     so it is NOT counted here (attack noise; see jwt_authn stats,\n\n      \
-    \  per ADR-404).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md\n\
+    \  per ADR-404).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Log-query requests for account {{ $labels.account_id }} are mostly\
     \ rejected\n  - alert: TenantProjectionMappingErrors\n    expr: \"sum without\
     \ (instance, pod, host, tenant) (\\n  (\\n    vector_component_discarded_events_total{component_id=\\\
@@ -1128,7 +1128,7 @@ data:
     \ the 0:0 store for\n\n        recent `log_type:federation_audit` rows by `tenant_id`\
     \ and\n\n        compare against the projected tenants\n\n        (`da_log_projection_projected_tenants`,\
     \ the generator log). See\n\n        platform-log-aggregation-runbook §8.7.\n\n\
-    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md\n\
+    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md\n\
     \      summary: Unprojected tenant audit rows surged above 3x their 1-day baseline\
     \ for 15m\n  - alert: TenantProjectionStampMissing\n    expr: \"sum without (instance,\
     \ pod, host, tenant) (\\n  (\\n    vector_tenant_projection_stamp_missed_events_total\\\

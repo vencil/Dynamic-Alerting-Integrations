@@ -1865,8 +1865,8 @@ groups:
             check the reconciler Deployment (`kubectl get deploy -A -l
             app.kubernetes.io/name=federation-reconciler`), its recent logs for fail-closed messages,
             and VictoriaLogs reachability. Details:
-            docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+            docs/internal/federation-revocation-reconciler-runbook.md.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
       # The evidence channel itself is dead (ADR-406 §證據通道 / #1234). Without
       # this alert an empty channel is INDISTINGUISHABLE from "no revocations
@@ -1947,8 +1947,8 @@ groups:
             tenant-federation-store ConfigMap; a persistent failure (vs a
             pod-start / remount blip) may indicate mount tampering (a DoS of the
             defence). Details:
-            docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/406-detecting-a-silently-undone-federation-token-revocation.md"
+            docs/internal/federation-revocation-reconciler-runbook.md.
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md"
 
       # --- The revoked-set file is GONE (ADR-406 §fail-open / #1236 / TRK-350, #996) ---
       # ⛔ CRITICAL while its neighbour above is only a warning, and the
@@ -2667,7 +2667,7 @@ groups:
             audience token 401s at jwt_authn BEFORE account_id is stamped,
             so it is NOT counted here (attack noise; see jwt_authn stats,
             per ADR-404).
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
       # ── Tenant-projection mapping ERRORS (#1595) ────────────────────────────
       # The precise half of the tenant_project discard counter. Vector splits a
@@ -2883,7 +2883,7 @@ groups:
             compare against the projected tenants
             (`da_log_projection_projected_tenants`, the generator log). See
             platform-log-aggregation-runbook §8.7.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-log-query.md"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
       # ── Tenant audit rows that should have been stamped but stayed in 0:0 ──
       # ADR-405 §日誌進入端的契約 / 已知限制: the structural check the ADR decided

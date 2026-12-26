@@ -15,11 +15,11 @@ The accurate cost signal is in Prometheus's own **query log** (`query_log_file` 
 ```
 Prometheus (query_log_file: /dev/stderr)
     │  one JSON line per PromQL query, includes the post-prom-label-proxy
-    │  query string (containing {tenant_id="X"} for federation requests)
+    │  query string (containing {tenant="X"} for federation requests)
     ▼
 Vector DaemonSet (additionalSources: prometheus_query_log)
     │  VRL: parse_json → if exists(.params.query) → log_type=prometheus_query_log
-    │  extract tenant_id via regex; hoist samples_scanned / exec_time_s / eval_time_ms
+    │  extract it into tenant_id via regex; hoist samples_scanned / exec_time_s / eval_time_s
     ▼
 VictoriaLogs (same store as Phase 1)
     │  stream: {app, k8s_namespace, log_type, tenant_id}
@@ -32,7 +32,7 @@ chargeback-YYYY-MM-DD.csv on PVC
 
 ## Tenant attribution caveat
 
-Rows whose `params.query` doesn't contain `{tenant_id="..."}` are bucketed as `tenant=platform` in the CSV. These come from:
+Rows whose `params.query` doesn't contain `{tenant="..."}` are bucketed as `tenant=platform` in the CSV. These come from:
 - Recording / alerting rule evaluations (no tenant selector)
 - Federation-proxy-internal probes
 - Manual queries from operators

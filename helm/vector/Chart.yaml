@@ -46,7 +46,8 @@ type: application
 # 0.17.1 — #4865 (Renovate): Vector 0.63.0 -> 0.64.0 (image.tag and digest, appVersion; the CLI pinned in ci.yml / .devcontainer/install-vector.sh moves with it). PATCH: no value keys change
 # 0.17.2 — #5054: comments and descriptions only (they ship in the package): ADR numbers follow the renumbering by topic. No template logic or value change.
 # 0.17.3 — comments only (they ship in the package): the tenant-label note points at ADR-404, which holds the conclusion of the retired label audit. No template logic or value change.
-version: 0.17.3
+# 0.17.4 — README, values comments and the two refusal messages for `when_full: block` agree: the chart refuses it with no exception, and the message no longer suggests `drop_oldest` (Vector 0.64 rejects it) or an own `buffer:` (refused too). PATCH: no value keys or rendered config change
+version: 0.17.4
 # appVersion: pinned Vector release — MUST equal values.yaml `image.tag`'s
 # release component (the tag adds a `-distroless-libc` variant suffix) and the
 # CLI pinned in toolchain/vector.env. Bound by

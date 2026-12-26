@@ -195,7 +195,7 @@ additionalSinks:
     inputs: [demux, federation_evidence]  # BOTH — see the warning below
     endpoint: https://splunk.example.com:8088
     default_token: ${SPLUNK_TOKEN}   # provide via extraEnv / extraEnvFrom (see below)
-    _buffer_when_full: drop_newest   # see below — never `block` for fan-out
+    _buffer_when_full: drop_newest   # see below — the chart refuses `block`
     _buffer_max_events: 10000
 extraEnv:
   - name: SPLUNK_TOKEN
@@ -217,7 +217,7 @@ Every `additionalSinks` entry is auto-wrapped with a `buffer:` block (unless the
 
 This is the §2 hard rule made operational: SIEM downtime must not wedge primary delivery. The two `_buffer_*` knobs are stripped from the rendered Vector config and consumed by the chart template — they are NOT valid Vector sink keys.
 
-**Do NOT set `_buffer_when_full: block` on a fan-out sink.** Block back-pressures upstream until the slow sink catches up — defeats the §2 rule. Only valid if the SIEM is the *system of record* (i.e. you are running this chart in compliance-only mode and `victorialogs` is disabled, in which case the SIEM IS the primary path).
+**The chart refuses `block`.** `_buffer_when_full: block`, and `when_full: block` in an entry's own `buffer:`, fail the render: `block` back-pressures upstream until the slow sink catches up, which defeats the §2 rule. There is no exception for using the SIEM as the only store; the chart does not support running without VictoriaLogs.
 
 ### What "delegated to the SIEM" actually means
 
