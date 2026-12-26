@@ -2,8 +2,8 @@
 
 The would-fire verdict (`firing` / `inactive` / `error`) is read from
 promtool's JUnit report (`test rules --junit`: which of the two opposite test
-groups passed, #3611), which is version-bound; the rule-pack gate, docs-ci's
-runbook smoke test, nightly-vm-replay and the recipe-preview IMAGE all run a
+groups passed, #3611), which is version-bound; the rule-pack gate,
+nightly-vm-replay and the recipe-preview IMAGE all run a
 promtool, and a skew between them would classify a verdict differently from
 what CI validated — a silent correctness drift (promtool verifies an *expr*,
 never *which* promtool runs in prod).
@@ -45,9 +45,9 @@ _REPO = Path(__file__).resolve().parents[2]
 _DOCKERFILE = _REPO / "components" / "recipe-preview" / "Dockerfile"
 _PROM_DEPLOYMENT = _REPO / "k8s" / "03-monitoring" / "deployment-prometheus.yaml"
 _PROM_DEPLOYMENT_REL = "k8s/03-monitoring/deployment-prometheus.yaml"
-#: Every workflow that runs promtool on the rule packs or the docs: each
+#: Every workflow that runs promtool on the rule packs: each
 #: installs it from the pin, through the shared action.
-_WORKFLOWS = ("ci.yml", "nightly-vm-replay.yaml", "docs-ci.yaml")
+_WORKFLOWS = ("ci.yml", "nightly-vm-replay.yaml")
 
 
 def _pin() -> "dict[str, str]":

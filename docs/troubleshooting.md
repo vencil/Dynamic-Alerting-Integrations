@@ -10,18 +10,21 @@ lang: zh
 
 > **Language / 語言：** **中文 (Current)** | [English](./troubleshooting.en.md)
 
-平台上線後的常見狀況。遷移期間（影子監控、切換）的問題看 [遷移故障排查](integration/troubleshooting-checklist.md)。
+平台上線後的常見狀況。遷移期間的問題看[影子比對與切換](shadow-monitoring-sop.md)。
 
 **手上有平台告警時，先讀告警自己的說明**（`description`）：原因、影響與修法都寫在裡面，全部列在 [告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)。這頁幫你從「看到的現象」找到方向。
 
 | 現象 | 看哪裡 |
 |---|---|
 | 改了閾值，告警還是照舊 | [設定改了沒生效](#設定改了沒生效) |
+| 改了規則，告警還是照舊 | [規則改了沒生效](#規則改了沒生效) |
 | 某個租戶的閾值從 `/metrics` 消失 | [租戶的閾值不見了](#租戶的閾值不見了) |
 | 某個租戶的告警該響沒響 | [告警該響沒響](#告警該響沒響) |
 | 自己寫的查詢，閾值是兩倍 | [閾值變成兩倍](#閾值變成兩倍) |
 | 平台告警在 Prometheus 有響，沒人收到 | [平台告警沒有收到通知](#平台告警沒有收到通知) |
 | 用 Prometheus Operator，規則沒載入 | [Prometheus Operator 沒載入規則](#prometheus-operator-沒載入規則) |
+| `CronJobLastRunFailed` 在響 | [CronJobLastRunFailed](#cronjoblastrunfailed) |
+| `MassExporterOutage` 在響 | [MassExporterOutage](#massexporteroutage) |
 | 從頁面或 API 存設定失敗 | [tenant-api 拒絕寫入](#tenant-api-拒絕寫入) |
 | PR 合併了，頁面還是舊值 | [合併後頁面仍是舊值](#合併後頁面仍是舊值) |
 
@@ -52,6 +55,30 @@ jq '{config_hash, parse_failed, unreadable}' effective.json
    ```
 
 3. conf.d 不經過 Helm、直接掛進 pod（例如 git-sync）時，看有沒有 `ConfigScanFailing` 或 `ConfigReloadFailing`。最常見的原因是**同一個租戶寫在兩個檔案裡**：所有租戶的修改都會停住，不只那一個。log 裡的 `duplicate tenant ID` 會點名兩個檔案。
+
+## 規則改了沒生效
+
+Prometheus 不會自己發現規則檔變了，要有人通知它重新載入。平台的部署由同一個 pod 裡的 `config-reloader` 負責。先看是哪一段停住：
+
+```bash
+kubectl -n monitoring exec deploy/prometheus -c prometheus -- grep -r '<改過的內容>' /etc/prometheus/rules
+kubectl -n monitoring get pods -l app=prometheus
+kubectl -n monitoring logs deploy/prometheus -c config-reloader --tail=20
+kubectl -n monitoring logs deploy/prometheus -c prometheus | grep 'loading groups failed'
+```
+
+| 看到什麼 | 怎麼辦 |
+|---|---|
+| 容器裡還是舊內容 | 新的 ConfigMap 還沒到。剛套用過就等一兩分鐘；用 GitOps 就看它有沒有同步成功 |
+| `config-reloader` 沒在跑或一直重啟 | 沒啟動就 `kubectl -n monitoring describe pod <pod>`，看是不是拉不到映像；一直重啟就看它的 log。修好前改規則都不會生效 |
+| log 有 `loading groups failed` | 規則檔有錯，Prometheus 退回舊規則繼續跑。那一行會點名檔案與位置，修好後重新套用。`PrometheusConfigReloadFailed` 也會響 |
+| `config-reloader` 在跑，但最近沒有重新載入的紀錄 | 它可能卡住了，這種情況**沒有告警會響**。執行 `kubectl -n monitoring rollout restart deployment/prometheus` |
+
+`ConfigReloaderHighRestarts`、`ConfigReloaderNotStarting` 在響時，先看告警的 `pod`：Alertmanager 的 pod 也有 `config-reloader`，壞的若是那一個，沒更新的是通知路由，指令改看那個 pod。
+
+改的是 `prometheus.yml` 本身時，一定要重啟 Prometheus 的 pod：`config-reloader` 只看規則目錄。
+
+自己架的 Prometheus 沒有 `config-reloader` 時，做法見 [BYO Prometheus 整合](integration/byo-prometheus-integration.md)。
 
 ## 租戶的閾值不見了
 
@@ -140,6 +167,52 @@ kubectl get prometheusrules -n monitoring --show-labels
 | `kubectl api-versions` 沒有 `monitoring.coreos.com/v1` | 安裝或升級 Prometheus Operator 的 CRD |
 
 `da-tools operator-check` 查得到 CRD 與規則數量，**查不到 label 對不上**，要靠上面兩條指令對照。要退回 ConfigMap 模式，見 [Operator GitOps 部署的 Rollback](integration/operator-gitops-deployment.md#rollback)。
+
+## CronJobLastRunFailed
+
+`monitoring` 裡的某個 CronJob，最近一次執行失敗。告警的 `owner_name` 就是它的名稱。**不急**，上班時間處理即可。
+
+```bash
+kubectl get jobs -n monitoring --sort-by=.status.startTime | grep <owner_name>   # 最新的在最下面
+kubectl logs -n monitoring job/<失敗的 Job> --tail=50
+kubectl get cronjob <owner_name> -n monitoring \
+  -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[*].image}{"\n"}'
+```
+
+| log 說什麼 | 怎麼辦 |
+|---|---|
+| `No such file or directory`，或不認得的指令 | 映像太舊，裡面沒有 Job 要跑的程式。換成較新的映像 |
+| 連不上某個服務 | 看那個服務是否正常、NetworkPolicy 有沒有放行 |
+| 這個 CronJob 暫時不需要 | `kubectl patch cronjob <owner_name> -n monitoring -p '{"spec":{"suspend":true}}'`，暫停後告警會解除 |
+
+修好後手動跑一次確認。成功一次，告警就會自己解除，不用刪掉失敗的 Job：
+
+```bash
+kubectl create job --from=cronjob/<owner_name> <owner_name>-manual-$(date +%s) -n monitoring
+```
+
+## MassExporterOutage
+
+超過 5 個租戶、而且超過 10% 的 exporter 同時沒有回應。這幾乎一定是**共用的東西**壞了，例如節點、網路或映像倉庫。
+
+⛔ **不要一個一個租戶修。** 重啟個別的 exporter 不會解決問題，只會拖延。
+
+```bash
+kubectl get nodes                                             # 有沒有 NotReady、SchedulingDisabled
+kubectl get events -A --sort-by=.lastTimestamp | tail -30     # 最近的 drain、滾動更新、拉不到映像
+# 先把 Prometheus port-forward 到 localhost:9090；通常會有一種錯誤特別多
+curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[]
+  | select(.labels.job=="tenant-exporters" and .health!="up") | .lastError' \
+  | sort | uniq -c | sort -rn | head
+```
+
+找到共同原因後修它：恢復節點、修好網路或 NetworkPolicy、修好映像倉庫。exporter 通常會自己恢復，告警跟著解除。
+
+不是上面這些時：
+
+- **其他監控目標也同時異常**：先看 Prometheus 自己是否正常。
+- **剛移除一批租戶**：conf.d 裡的 `_expected_exporters` 沒有一起刪，刪掉就會解除。
+- **想知道是哪個叢集**：這條告警不分叢集，看同時響的 `TenantExporterAbsent` 帶的 `da_cluster`。前提是你的指標本身帶有 `da_cluster`；沒帶時，只缺一個叢集不會被發現。
 
 ## tenant-api 拒絕寫入
 

@@ -1160,8 +1160,10 @@ def test_every_job_in_a_required_check_workflow_is_accounted_for() -> None:
         for path in workflows
         for job_id, role in _job_roles(
             path, _ALL_REQUIRED_NAMES, _ADVISORY_NAMES).items()}
-    # Both anchors must occur, or one half of the rule compared nothing.
-    assert {"required", "advisory"} <= set(roles.values()), set(roles.values())
+    # The required anchor must occur, or the rule compared nothing. No job of
+    # these workflows is advisory today; that half is held on a synthetic
+    # workflow by the self-test of `_job_roles` below.
+    assert "required" in roles.values(), set(roles.values())
     problems = _unanchored_job_problems(roles)
     for path in workflows:
         problems += _advisory_stowaway_problems(

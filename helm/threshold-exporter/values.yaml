@@ -80,8 +80,8 @@ extraEnvFrom: []
 # conf.d directory (_defaults.yaml, one file per tenant; reference layout in
 # components/threshold-exporter/config/conf.d/), assembled into ConfigMaps outside the chart. Moving from
 # the thresholdConfig.defaults / tenants / … values or existingConfigMap of
-# earlier chart versions: docs/migration-guide.en.md, "The chart no longer
-# renders the ConfigMap".
+# earlier chart versions: docs/integration/gitops-deployment.en.md, "Moving
+# from an older chart to shards".
 thresholdConfig:
   # Required. The ConfigMaps the assembler made from the whole conf.d —
   # `da-guard confd-split --config-dir <conf.d> --out-dir DIR` (what

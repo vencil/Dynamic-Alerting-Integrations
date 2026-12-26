@@ -664,7 +664,7 @@ class TestOnlyHelpMayOmitTheSubcommand:
     def test_a_stale_flag_in_the_subcommand_slot_is_reported(self, tmp_path, line):
         """⛔ counterfactual：這兩行在收窄前回報 0。
 
-        它們是這棵樹上**真的出貨過**的寫法（troubleshooting-checklist 兩份
+        它們是這棵樹上**真的出貨過**的寫法（一份現已移除的 runbook，兩份
         語系共 12 行）。真的 dispatcher 對它們的回答是
         `Error: unknown guard subcommand '--conf-d'.`，也就是這支 checker
         存在的唯一理由——而舊的 `nxt.startswith("-")` 把它們全部放行。
@@ -1390,8 +1390,8 @@ class TestSharedFenceScannerHasDirectCoverage:
         swallows a wrapper sitting on a clean continuation line. Measured on
         the shipped corpus when #1835 was scoped: 36 judged wrapper
         invocations become 34, the two lost being the ZH/EN
-        `da-tools:latest guard defaults-impact` pair in
-        `docs/integration/troubleshooting-checklist{,.en}.md`.
+        `da-tools:latest guard defaults-impact` pair of a
+        runbook since removed.
 
         So the invariant is not "the generator has two callers" (a count a
         refactor can satisfy while breaking this) but "this exact shape is

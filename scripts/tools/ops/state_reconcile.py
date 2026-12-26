@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """state_reconcile.py — Migration State directory reconciliation.
 
-Single declarative command — make `.da/state/` directory consistent. Replaces
-the manual jq workflow from troubleshooting-checklist.md §schema_version drift
-+ §manifest drift, and consolidates what would otherwise be two micro-commands
-(state-migrate + manifest regenerate) into one (#405).
+Single declarative command — make `.da/state/` directory consistent. It
+consolidates what would otherwise be two micro-commands (state-migrate +
+manifest regenerate) into one (#405).
 
 What it does:
   1. Scans .da/state/<cluster>.json files

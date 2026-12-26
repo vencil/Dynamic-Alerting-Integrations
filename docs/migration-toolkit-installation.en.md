@@ -1,56 +1,30 @@
 ---
-title: "Migration Toolkit Installation Guide (da-tools / da-guard)"
+title: "Migration Toolkit Installation"
 tags: [migration, toolkit, installation, da-guard, da-tools, phase-c, v2.8.0]
 audience: [platform-engineers, sre, customer-ops]
 version: v2.9.0
 lang: en
 ---
 
-# Migration Toolkit Installation Guide (da-tools / da-guard)
+# Migration Toolkit Installation
 
-> **Language / 語言：** **English (Current)** | [中文](./migration-toolkit-installation.md)
+> **Language / 語言：** [中文](./migration-toolkit-installation.md) | **English (Current)**
 
-> **Applies to**: `tools/v2.9.0` and later (every Release after Migration Toolkit packaging lands).  
-> Older releases (≤ `tools/v2.7.0`) only ship the Docker image delivery path.
+For platform engineers who install the tools in their own environment or need to verify where a file came from. Every [`tools/v*` Release](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) offers three forms:
 
-## Why a Migration Toolkit
-
-Importing a customer's existing Prometheus alerting rule corpus (PromRule CRDs / Alertmanager YAML) into the Dynamic Alerting Platform's conf.d/ (defaults inherited level by level, tenant files holding only differences, [ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.en.md)) requires a chain of tools:
-
-```
-PromRule corpus → da-parser (triage) → da-tools migrate (per tenant) → da-guard validation → conf.d/
-```
-
-The migration step is [`migrate`](cli-reference.en.md#migrate): rules are kept verbatim with tenant isolation injected, and the rule file it writes is loaded by the Prometheus that scrapes the raw metrics (or the federation edge); on the conf.d side only the cutover (`_routing_migrated`) lives.
-
-The Migration Toolkit packages this pipeline into a customer-runnable bundle that works offline, in air-gapped environments, and with verifiable binary integrity.
-
-**Currently included**:
-
-| Tool | Interface | Purpose |
+| Your environment | Use | What it contains |
 |---|---|---|
-| `da-tools` | Python CLI | 41+ existing ops / config-gen / policy-eval subcommands; new `guard` + `parser` subcommands wrapping da-guard / da-parser |
-| `da-guard` | Go binary | Dangling Defaults Guard CLI (schema / cardinality / redundant-override checks; routing and domain policy are left to `da-tools generate-routes --config-dir <conf.d> --validate --strict` since [#2904](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2904), exit 4 when the tree holds them) |
-| `da-parser` | Go binary | PromRule parser CLI (import / allowlist subcommands; strict-PromQL compatibility check + dialect / VM-only function classification; anti-vendor-lock-in) |
+| Can reach `ghcr.io` | [Docker](#path-a-docker-pull-from-ghcrio) | Every tool |
+| No Docker, only checking conf.d in CI | [Binaries](#path-b-static-binary-download) | Only `da-guard` and `da-parser` |
+| No outside access at all | [Offline import](#path-c-air-gapped-tar-import) | Every tool |
 
-## Three delivery paths
+⚠️ **To migrate rules, choose Docker or the offline import.** `da-tools migrate`, which does the migration, has no standalone binary. The one in the v2.9.0 image is the old version and works differently; until the next image is published, use the alternative in the [migration guide](migration-guide.en.md#bring-rules-over-as-they-are). <!-- image-caveat: v2.9.0 -->
 
-Pick one based on your environment:
-
-| Path | Best for | Setup cost | Upgrade cost |
-|---|---|---|---|
-| **A. Docker pull from ghcr.io** | Customers with outbound registry access (most common) | Low | Low (`docker pull :v<new>`) |
-| **B. Static binary download** | No-Docker environments; just need `da-guard` for pre-commit / GitHub Actions | Medium | Medium (re-download + replace) |
-| **C. Air-gapped tar import** | Fully isolated environments (finance / government / defence) | High | High (re-import every upgrade) |
-
-Every GitHub Release (`tools/v*` tag) ships assets for all three paths; pick whichever works.
-
----
+To upgrade, repeat the same steps with the new version. Before crossing a major version, read the Breaking changes in the Release notes.
 
 ## Path A: Docker pull from ghcr.io
 
 ```bash
-# Pull latest stable (version is synced by bump_docs.py at release time)
 docker pull ghcr.io/vencil/da-tools:v2.9.0
 
 # Run a one-shot command
@@ -64,39 +38,18 @@ docker run --rm \
     guard defaults-impact --config-dir /conf.d --required-fields cpu,memory
 ```
 
-**Contents**: Python `da-tools` CLI + bundled `da-guard` / `da-parser` Linux/amd64 binaries at `/usr/local/bin/`. The `da-tools guard` / `da-tools parser` subcommands auto-locate their respective binaries inside the image — no need to set `$DA_GUARD_BINARY` / `$DA_PARSER_BINARY`.
-
-**Trivy CVE scan** runs automatically at release time (`CRITICAL` / `HIGH` severities fail-fast). The image SBOM + **cosign keyless signatures** ship with every artefact from `tools/v2.9.0` onward (see [§Signature Verification](#signature-verification) below to verify).
+The image supports amd64 and arm64 and already contains `da-guard` and `da-parser`; there is nothing else to install and no path to set.
 
 ---
 
 ## Path B: Static binary download
 
-Each Release ships two sets of 6 cross-compiled binaries (12 archives total; `da-batchpr` was retired in [#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228) and later releases no longer carry it):
+| Tool | Purpose |
+|---|---|
+| `da-guard` | Checks conf.d: format, series limits, redundant overrides ([details](cli-reference.en.md#guard)) |
+| `da-parser` | Reads rule files and checks whether they port to standard Prometheus ([details](cli-reference.en.md#parser)) |
 
-**`da-guard`** (Dangling Defaults Guard):
-
-| OS | ARCH | Filename |
-|---|---|---|
-| Linux | amd64 | `da-guard-linux-amd64.tar.gz` |
-| Linux | arm64 | `da-guard-linux-arm64.tar.gz` |
-| macOS | amd64 | `da-guard-darwin-amd64.tar.gz` |
-| macOS | arm64 (Apple Silicon) | `da-guard-darwin-arm64.tar.gz` |
-| Windows | amd64 | `da-guard-windows-amd64.zip` |
-| Windows | arm64 | `da-guard-windows-arm64.zip` |
-
-**`da-parser`** (PromRule parser, v2.8.0+):
-
-| OS | ARCH | Filename |
-|---|---|---|
-| Linux | amd64 | `da-parser-linux-amd64.tar.gz` |
-| Linux | arm64 | `da-parser-linux-arm64.tar.gz` |
-| macOS | amd64 | `da-parser-darwin-amd64.tar.gz` |
-| macOS | arm64 (Apple Silicon) | `da-parser-darwin-arm64.tar.gz` |
-| Windows | amd64 | `da-parser-windows-amd64.zip` |
-| Windows | arm64 | `da-parser-windows-arm64.zip` |
-
-Each archive contains **one** binary (or `<name>.exe`), plus a single `SHA256SUMS` file listing the hash of every other file on the Release. Customers download only what they need (just `da-guard` for conf.d/ validation; add `da-parser` for PromRule import + portability checks).
+Files are named `<tool>-<os>-<arch>.tar.gz`, or `.zip` on Windows; `os` is `linux`, `darwin` or `windows`, `arch` is `amd64` or `arm64`. `SHA256SUMS` in the same Release lists the hash of every file. The binaries need no extra libraries.
 
 ### Install (Linux/macOS)
 
@@ -124,34 +77,23 @@ da-guard --version    # should print da-guard v2.9.0
 $TAG = "tools/v2.9.0"    # Synced by bump_docs.py at release time; replace with the tag you want
 $Url = "https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG"
 
-Invoke-WebRequest -Uri "$Url/da-guard-windows-amd64.zip" -OutFile da-guard.zip
+$File = "da-guard-windows-amd64.zip"
+Invoke-WebRequest -Uri "$Url/$File" -OutFile $File
 Invoke-WebRequest -Uri "$Url/SHA256SUMS" -OutFile SHA256SUMS
 
-# Verify hash
-Get-FileHash da-guard.zip -Algorithm SHA256
-# Compare against the matching line in SHA256SUMS
+# Compare the hash and stop if it differs
+$Want = (Select-String -Path SHA256SUMS -SimpleMatch $File).Line.Split(" ")[0]
+if ((Get-FileHash $File -Algorithm SHA256).Hash -ne $Want) { throw "hash mismatch, do not install" }
 
-Expand-Archive -Path da-guard.zip -DestinationPath .
-# Move to a directory on PATH (e.g. C:\Tools\)
+Expand-Archive -Path $File -DestinationPath .
+# Move da-guard-windows-amd64.exe to a directory on PATH
 ```
-
-### Run da-guard against conf.d/
-
-```bash
-da-guard --config-dir conf.d/ \
-    --required-fields cpu,memory \
-    --format md
-```
-
-Exit codes: `0` clean / `1` error-tier finding (block CI) / `2` caller error / `3` config files the exporter cannot decode or read / `4` undetermined (the tree holds routing or domain policy, which da-guard does not judge; run `da-tools generate-routes --config-dir <conf.d> --validate --strict`); precedence and the full definition are in [cli-reference §guard](cli-reference.en.md#guard). The full flag reference lives in `components/threshold-exporter/README.md` § da-guard CLI (outside the MkDocs site — open from GitHub).
 
 ---
 
 ## Path C: Air-gapped tar import
 
-For environments that cannot pull from `ghcr.io` at all (isolated internal registry / no-internet builds).
-
-### One-time import flow
+The exported image is amd64 only.
 
 ```bash
 TAG=tools/v2.9.0    # Synced by bump_docs.py at release time; replace with the tag you want
@@ -169,19 +111,15 @@ gunzip -c "da-tools-v${VER}/da-tools-image-v${VER}.tar.gz" | docker load
 # Prints: Loaded image: ghcr.io/vencil/da-tools:v2.9.0
 
 # 5. Re-tag to your internal registry (optional)
-docker tag ghcr.io/vencil/da-tools:v2.9.0 internal-registry.corp/da-tools:v2.9.0
-docker push internal-registry.corp/da-tools:v2.9.0
+docker tag "ghcr.io/vencil/da-tools:v${VER}" "internal-registry.corp/da-tools:v${VER}"
+docker push "internal-registry.corp/da-tools:v${VER}"
 ```
 
-After that, internal CI / pre-commit hooks use `internal-registry.corp/da-tools:v2.9.0` directly. The `da-guard` binary is bundled at `/usr/local/bin/da-guard` inside the image — no separate transfer needed.
-
-### Pure binary also works in air-gapped
-
-If the customer doesn't use Docker, walk Path B: download the 12 binary archives (da-guard / da-parser × 6 OS/ARCH each) + `SHA256SUMS`, take them in via USB, extract. Each binary is statically linked; no runtime deps.
+Without Docker, take the Path B files and `SHA256SUMS` in instead; they do not include the migration tool.
 
 ---
 
-## Hash verification across all paths
+## Verify the files
 
 Each Release ships:
 
@@ -200,10 +138,9 @@ There is one signature: it signs `SHA256SUMS`, which lists the hash of every oth
 
 **Requirement**: [cosign v3](https://docs.sigstore.dev/cosign/installation/) (v2.6.3 or later also works).
 
-### Quick verification (recommended — using our helper script)
+### Quick verification (recommended, with the supplied script)
 
 ```bash
-# Grab the script from the release page or the source repo:
 curl -fsSLo verify_release.sh \
     https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/scripts/tools/dx/verify_release.sh
 chmod +x verify_release.sh
@@ -222,7 +159,7 @@ TAG=tools/v2.9.0; VER=${TAG#tools/v}
 
 The script downloads the file, verifies the signature of `SHA256SUMS` (the signer must be our release.yaml running at that tag), then compares the file's hash. In `tools/v2.9.0` and earlier each file has its own `.sig` + `.cert`; the same command verifies those too.
 
-### Manual verification (recommended for customer CI — don't depend on our script)
+### Manual verification (suits CI, does not depend on the supplied script)
 
 **Downloaded files**:
 
@@ -302,50 +239,4 @@ The trust root changes when sigstore rotates its keys: create a new one each tim
 
 `tools/v2.9.0` and earlier have no such signature file. Their per-file `.sig` and `.cert` carry no transparency-log proof, so verifying them needs internet access and the offline steps above do not apply: verify on the connected machine before moving the files in.
 
-If your security team has concerns about cosign keyless or requires a
-different signing scheme (GPG, Authenticode, FIPS-validated keys, etc.),
-please [open an issue](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/new?template=signing-request.md)
-— our internal release-signing runbook §Layer 2 has predeclared
-activation paths for the most common alternatives.
-
-## Upgrades
-
-| Path | Upgrade command |
-|---|---|
-| A (ghcr.io) | `docker pull ghcr.io/vencil/da-tools:v<NEW>` |
-| B (binary) | Re-walk "download + verify hash + replace `/usr/local/bin/da-guard`" |
-| C (air-gapped) | Repeat the import flow (every release requires a fresh import) |
-
-For major-version upgrades (e.g. `tools/v2.x → tools/v3.x`), read the Breaking changes section in the corresponding Release notes first. From `tools/v2.9.0` onward, [Release notes templates](https://github.com/vencil/Dynamic-Alerting-Integrations/releases/tag/tools/v2.9.0) are auto-generated (with commit-log links); a maintainer reviews and publishes manually.
-
-## Verify da-guard works in your repo
-
-First-time sanity check after install:
-
-```bash
-cd <customer-repo>/conf.d
-da-guard --config-dir . --required-fields cpu --format md
-```
-
-Expected output: `✅ No findings — defaults change is safe to merge.` (exit 0); with an error-tier finding the report lists an `### Errors (block merge)` table (exit 1); when the tree holds routing keys, a `_domain_policy` or anything else only the route generator judges, the report opens with `### Routing and domain policy: not judged` and ends with `No threshold findings; routing and domain policy, listed above, are not judged here (exit 4).` — then run `da-tools generate-routes --config-dir . --validate --strict`.
-
-For CI integration, see [`.github/workflows/guard-defaults-impact.yml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/workflows/guard-defaults-impact.yml) — the da-guard customer template, copy-paste ready.
-
-## Troubleshooting
-
-| Symptom | Possible cause | Resolution |
-|---|---|---|
-| `da-guard: command not found` | Binary not on `$PATH` | Confirm via `which da-guard`; place in `/usr/local/bin/` or any directory on PATH |
-| `SHA256SUMS` mismatch | Truncated download / MITM | Re-download; verify network safety; fall back to a known-good earlier version |
-| Docker pull 401 / 403 | ghcr.io rejects anonymous (private image / rate limit) | Wait 1 hour for rate-limit reset; or `docker login ghcr.io` for auth |
-| `gunzip: invalid magic` | tar.gz corrupted or downloaded as an HTML error page | `file <path>` should report gzip data; re-download |
-| `docker load` succeeds but `image not found` | Tag mismatch | `docker images | grep da-tools` for the actual tag; or run by image ID with `docker run <id>` |
-
-For further issues, open a [GitHub issue](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/new) with `da-guard --version`, the observed exit code, and a reduced reproducer.
-
-## Related documents
-
-- [`migration-guide.en.md`](migration-guide.en.md) — Overall migration flow
-- [`scenarios/incremental-migration-playbook.en.md`](scenarios/incremental-migration-playbook.en.md) — Incremental migration playbook (incl. Emergency Rollback Procedures)
-- [ADR-201 §12](adr/201-conf-d-defaults-are-inherited-level-by-level.en.md) — why a tenant file holds only differences
-- [`cli-reference.en.md` § guard](cli-reference.en.md#guard) — Full `da-tools guard defaults-impact` flag reference
+If your security team requires another kind of signature, such as GPG or Authenticode, [open an issue](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/new?template=signing-request.md).

@@ -1,56 +1,30 @@
 ---
-title: "Migration Toolkit 安裝指南（da-tools / da-guard）"
+title: "Migration Toolkit 安裝"
 tags: [migration, toolkit, installation, da-guard, da-tools, phase-c, v2.8.0]
 audience: [platform-engineers, sre, customer-ops]
 version: v2.9.0
 lang: zh
 ---
 
-# Migration Toolkit 安裝指南（da-tools / da-guard）
+# Migration Toolkit 安裝
 
 > **Language / 語言：** **中文 (Current)** | [English](./migration-toolkit-installation.en.md)
 
-> **適用版本**：`tools/v2.9.0` 起（Migration Toolkit packaging 落地後的所有 release）。  
-> 早期版本（≤ `tools/v2.7.0`）只有 Docker image 一條交付路徑。
+給要把工具裝進自己環境、或要驗證檔案來源的平台工程師。每個 [`tools/v*` Release](https://github.com/vencil/Dynamic-Alerting-Integrations/releases) 都提供下面三種形式：
 
-## 為什麼需要 Migration Toolkit
-
-把客戶現有的 Prometheus alerting rule corpus（PromRule CRD / Alertmanager YAML）導入到 Dynamic Alerting Platform 的 conf.d/（預設值逐層繼承、租戶檔只寫差異，[ADR-201](adr/201-conf-d-defaults-are-inherited-level-by-level.md)），需要一連串工具串接：
-
-```
-PromRule corpus → da-parser（分診）→ da-tools migrate（逐租戶）→ da-guard validation → conf.d/
-```
-
-遷移步驟見 [`migrate`](cli-reference.md#migrate)：規則原樣保留、注入租戶隔離，產出的規則檔交給抓取原始指標的那台 Prometheus（或 federation 的 edge）載入；conf.d 這一側只管切換（`_routing_migrated`）。
-
-Migration Toolkit 把這條 pipeline 打包成可離線跑、可在 air-gapped 環境跑、可 自動驗 binary integrity 的客戶可用工具集。
-
-**目前包含**：
-
-| 工具 | 介面 | 用途 |
+| 你的環境 | 用哪種 | 裡面有什麼 |
 |---|---|---|
-| `da-tools` | Python CLI | 既有 41+ 個運維 / 配置生成 / 政策評估子命令；新增 `guard` + `parser` 子命令 wrapping da-guard / da-parser |
-| `da-guard` | Go binary | Dangling Defaults Guard CLI（schema / cardinality / redundant-override 檢查；路由與 domain policy 自 [#2904](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2904) 起交給 `da-tools generate-routes --config-dir <conf.d> --validate --strict`，樹上有這類內容時 exit 4）|
-| `da-parser` | Go binary | PromRule parser CLI（import / allowlist 子命令；strict-PromQL 相容性檢查 + dialect / VM-only 函數分類；anti-vendor-lock-in）|
+| 連得到 `ghcr.io` | [Docker](#路徑-adocker-pull-from-ghcrio) | 全部工具 |
+| 不用 Docker，只要在 CI 檢查 conf.d | [執行檔](#路徑-bstatic-binary-download) | 只有 `da-guard`、`da-parser` |
+| 完全不能對外 | [離線匯入](#路徑-cair-gapped-tar-import) | 全部工具 |
 
-## 三種交付路徑
+⚠️ **要遷移規則就選 Docker 或離線匯入。** 遷移用的 `da-tools migrate` 沒有單獨的執行檔。v2.9.0 映像裡的還是舊版，做法不同，新版映像發布前見[遷移指南](migration-guide.md#原樣搬規則)的替代做法。 <!-- image-caveat: v2.9.0 -->
 
-依客戶環境選一條：
-
-| 路徑 | 適用 | 啟動成本 | 升級成本 |
-|---|---|---|---|
-| **A. Docker pull from ghcr.io** | 有對外 registry 連線的客戶（最常見）| 低 | 低（`docker pull :v<new>`）|
-| **B. Static binary download** | 不想用 Docker、只要 `da-guard` 跑 pre-commit / GitHub Actions | 中 | 中（重下載 + 替換）|
-| **C. Air-gapped tar import** | 完全不能對外的客戶（金融 / 政府 / 軍工）| 高 | 高（每次升級都要重新匯入）|
-
-每個 GitHub Release（`tools/v*` tag）同時提供三條路徑的 assets，客戶選任一即可。
-
----
+升級就是用新版號重做一次同樣的步驟。跨主版號前先讀 Release 說明裡的 Breaking changes。
 
 ## 路徑 A：Docker pull from ghcr.io
 
 ```bash
-# 拉最新 stable（版號會由 bump_docs.py 在 release 時同步至最新 tag）
 docker pull ghcr.io/vencil/da-tools:v2.9.0
 
 # 跑單次命令
@@ -64,39 +38,18 @@ docker run --rm \
     guard defaults-impact --config-dir /conf.d --required-fields cpu,memory
 ```
 
-**內含**：Python `da-tools` CLI + bundled `da-guard` / `da-parser` Linux/amd64 binaries（`/usr/local/bin/`）。`da-tools guard` / `da-tools parser` 子命令會自動在 image 內找到對應 binary，不需另外設 `$DA_GUARD_BINARY` / `$DA_PARSER_BINARY`。
-
-**Trivy CVE scan** 在 release 時自動跑（`CRITICAL` / `HIGH` 級別 fail-fast）。Image SBOM + **cosign keyless 簽章**自 `tools/v2.9.0` 起隨每個 artefact 發佈（驗證方式見下方 [§Signature Verification](#signature-verification)）。
+映像支援 amd64 與 arm64，已內含 `da-guard` 與 `da-parser`，不用另外安裝或設定路徑。
 
 ---
 
 ## 路徑 B：Static binary download
 
-每個 Release 提供兩組 6 個 cross-compiled binary（共 12 個 archive；`da-batchpr` 已於 [#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228) 退役，之後的 release 不再附）：
+| 工具 | 用途 |
+|---|---|
+| `da-guard` | 檢查 conf.d：格式、數量上限、多餘的覆寫（[說明](cli-reference.md#guard)） |
+| `da-parser` | 讀規則檔，檢查能不能移植到標準 Prometheus（[說明](cli-reference.md#parser)） |
 
-**`da-guard`**（Dangling Defaults Guard）：
-
-| OS | ARCH | 檔名 |
-|---|---|---|
-| Linux | amd64 | `da-guard-linux-amd64.tar.gz` |
-| Linux | arm64 | `da-guard-linux-arm64.tar.gz` |
-| macOS | amd64 | `da-guard-darwin-amd64.tar.gz` |
-| macOS | arm64 (Apple Silicon) | `da-guard-darwin-arm64.tar.gz` |
-| Windows | amd64 | `da-guard-windows-amd64.zip` |
-| Windows | arm64 | `da-guard-windows-arm64.zip` |
-
-**`da-parser`**（PromRule parser，v2.8.0 起）：
-
-| OS | ARCH | 檔名 |
-|---|---|---|
-| Linux | amd64 | `da-parser-linux-amd64.tar.gz` |
-| Linux | arm64 | `da-parser-linux-arm64.tar.gz` |
-| macOS | amd64 | `da-parser-darwin-amd64.tar.gz` |
-| macOS | arm64 (Apple Silicon) | `da-parser-darwin-arm64.tar.gz` |
-| Windows | amd64 | `da-parser-windows-amd64.zip` |
-| Windows | arm64 | `da-parser-windows-arm64.zip` |
-
-每份 archive 內含**一個** binary（或 `<name>.exe`），再加一份**單一** `SHA256SUMS` 檔案列出 Release 上其他每個檔的 hash。客戶可以只下載自己需要的（純驗 conf.d/ 拿 `da-guard` 就好；要做 PromRule 解析+portability check 再加 `da-parser`）。
+檔名是 `<工具>-<os>-<arch>.tar.gz`，Windows 是 `.zip`；`os` 為 `linux`、`darwin`、`windows`，`arch` 為 `amd64`、`arm64`。同一個 Release 的 `SHA256SUMS` 列出每個檔案的 hash。執行檔不需要額外的函式庫。
 
 ### 安裝範例（Linux/macOS）
 
@@ -124,34 +77,23 @@ da-guard --version    # 應印出 da-guard v2.9.0
 $TAG = "tools/v2.9.0"    # Synced by bump_docs.py at release time; replace with the tag you want
 $Url = "https://github.com/vencil/Dynamic-Alerting-Integrations/releases/download/$TAG"
 
-Invoke-WebRequest -Uri "$Url/da-guard-windows-amd64.zip" -OutFile da-guard.zip
+$File = "da-guard-windows-amd64.zip"
+Invoke-WebRequest -Uri "$Url/$File" -OutFile $File
 Invoke-WebRequest -Uri "$Url/SHA256SUMS" -OutFile SHA256SUMS
 
-# 比對 hash
-Get-FileHash da-guard.zip -Algorithm SHA256
-# 對照 SHA256SUMS 同 filename 的那一行
+# 比對 hash：不符就停下來
+$Want = (Select-String -Path SHA256SUMS -SimpleMatch $File).Line.Split(" ")[0]
+if ((Get-FileHash $File -Algorithm SHA256).Hash -ne $Want) { throw "hash 不符，不要安裝" }
 
-Expand-Archive -Path da-guard.zip -DestinationPath .
-# 移到 PATH 任一目錄（e.g. C:\Tools\）
+Expand-Archive -Path $File -DestinationPath .
+# 把 da-guard-windows-amd64.exe 移到 PATH 裡的目錄
 ```
-
-### 跑 da-guard 對 conf.d/ 校驗
-
-```bash
-da-guard --config-dir conf.d/ \
-    --required-fields cpu,memory \
-    --format md
-```
-
-Exit code：`0` 通過 / `1` 偵測到 error 級 finding（block CI）/ `2` caller error / `3` exporter 無法 decode 或讀不到的設定檔 / `4` 未判定（樹上有路由或 domain policy，da-guard 不判，改跑 `da-tools generate-routes --config-dir <conf.d> --validate --strict`）；優先序與完整定義見 [cli-reference §guard](cli-reference.md#guard)。完整 flag 參考見 `components/threshold-exporter/README.md` § da-guard CLI（位於 MkDocs site 範圍外，請從 GitHub 端開啟）。
 
 ---
 
 ## 路徑 C：Air-gapped tar import
 
-針對完全不能 pull from `ghcr.io` 的環境（內網 isolated registry / no-internet builds）。
-
-### 一次性 import 流程
+匯出的映像只有 amd64。
 
 ```bash
 TAG=tools/v2.9.0    # 版號由 bump_docs.py 在 release 時同步；可換成你要安裝的實際 release tag
@@ -167,19 +109,15 @@ gunzip -c "da-tools-v${VER}/da-tools-image-v${VER}.tar.gz" | docker load
 # 印出: Loaded image: ghcr.io/vencil/da-tools:v2.9.0
 
 # 5. 重新 tag 到內網 registry（選用）
-docker tag ghcr.io/vencil/da-tools:v2.9.0 internal-registry.corp/da-tools:v2.9.0
-docker push internal-registry.corp/da-tools:v2.9.0
+docker tag "ghcr.io/vencil/da-tools:v${VER}" "internal-registry.corp/da-tools:v${VER}"
+docker push "internal-registry.corp/da-tools:v${VER}"
 ```
 
-之後客戶內部 CI / pre-commit 直接用 `internal-registry.corp/da-tools:v2.9.0` 即可。`da-guard` binary 已 bundle 在 image 內 `/usr/local/bin/da-guard`，無需另外傳輸。
-
-### 純 binary 走 air-gapped 也可以
-
-如果客戶不用 Docker，直接走路徑 B 把 12 個 binary archive（da-guard / da-parser 各 6 個 OS/ARCH）+ `SHA256SUMS` 一起 download → USB 帶進去 → 解壓即可。每個 binary 都是 statically linked，無 runtime dep。
+不用 Docker 時，改把路徑 B 的檔案與 `SHA256SUMS` 帶進去即可，但裡面沒有遷移工具。
 
 ---
 
-## 三條路徑共通的 hash verification
+## 驗證檔案
 
 每個 Release 提供：
 
@@ -198,10 +136,9 @@ docker push internal-registry.corp/da-tools:v2.9.0
 
 **要求**：[cosign v3](https://docs.sigstore.dev/cosign/installation/)（v2.6.3 以上也可以）。
 
-### Quick verification（推薦，使用我方 helper script）
+### Quick verification（推薦，用附的腳本）
 
 ```bash
-# 從 release page 抓 verify_release.sh 也行；或從 source repo:
 curl -fsSLo verify_release.sh \
     https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/scripts/tools/dx/verify_release.sh
 chmod +x verify_release.sh
@@ -220,7 +157,7 @@ TAG=tools/v2.9.0; VER=${TAG#tools/v}
 
 腳本下載檔案，驗 `SHA256SUMS` 的簽章（簽章身分須為我方 release.yaml 在該 tag 的執行），再比對檔案的 hash。`tools/v2.9.0` 及更早是每個檔各自一組 `.sig` + `.cert`，同一個指令也能驗。
 
-### Manual verification（建議客戶 CI 走這條，不依賴我方 script）
+### Manual verification（適合 CI，不依賴附的腳本）
 
 **下載的檔案**：
 
@@ -299,48 +236,4 @@ awk -v f="$ARTEFACT" '$2 == f' SHA256SUMS | sha256sum --check -
 
 `tools/v2.9.0` 及更早沒有這個簽章檔，逐檔的 `.sig` 與 `.cert` 不含透明度紀錄的證明，驗章時要連網查詢，不能照上面離線驗。請在能聯外的機器驗完再搬進去。
 
-如果你的 security team 對 cosign keyless 模式有疑慮，或要求 GPG /
-Authenticode 等其他簽章方式，請[開 issue](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/new?template=signing-request.md)
-告知 — 我們的內部 release-signing-runbook §Layer 2 已預埋對應啟動路徑。
-
-## 升級
-
-| 路徑 | 升級指令 |
-|---|---|
-| A (ghcr.io) | `docker pull ghcr.io/vencil/da-tools:v<NEW>` |
-| B (binary) | 重新走「下載 + 驗 hash + 替換 `/usr/local/bin/da-guard`」 |
-| C (air-gapped) | 重複 import 流程（每次 release 都要走一次）|
-
-跨主版本（例 `tools/v2.x → tools/v3.x`）升級時，請先讀對應 release notes 的 Breaking changes 段落。`tools/v2.9.0` 起 [Release notes 模板](https://github.com/vencil/Dynamic-Alerting-Integrations/releases/tag/tools/v2.9.0) 自動 generate（含 commit log 連結），人為 review 後才正式 publish。
-
-## 驗證 da-guard 可在 customer repo 工作
-
-落地後第一次跑 sanity check：
-
-```bash
-cd <customer-repo>/conf.d
-da-guard --config-dir . --required-fields cpu --format md
-```
-
-預期輸出：`✅ No findings — defaults change is safe to merge.`（exit 0）；有 error 級 finding 時報告列出 `### Errors (block merge)` 表（exit 1）；樹上有路由鍵、`_domain_policy` 等只能由 route generator 判的內容時，報告開頭列出 `### Routing and domain policy: not judged`，結尾為 `No threshold findings; routing and domain policy, listed above, are not judged here (exit 4).`——這時再跑 `da-tools generate-routes --config-dir . --validate --strict`
-
-CI 整合範例見 [`.github/workflows/guard-defaults-impact.yml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.github/workflows/guard-defaults-impact.yml)（da-guard 的 customer template，可整份 copy 過去）。
-
-## 故障排除
-
-| 症狀 | 可能原因 | 處置 |
-|---|---|---|
-| `da-guard: command not found` | binary 沒進 `$PATH` | 確認 `which da-guard` 印出路徑；放到 `/usr/local/bin/` 或自訂目錄並加進 PATH |
-| `SHA256SUMS` 對不上 | 下載中斷 / MITM | 重下載；驗網路連線安全；放棄當下版本改用較舊已知好的 |
-| Docker pull 401 / 403 | ghcr.io 對 anonymous 拒絕（私有 image / rate limit）| 若是 rate limit 等 1 小時；若需 auth：`docker login ghcr.io` |
-| `gunzip: invalid magic` | tar.gz 損毀或下載成 HTML 錯誤頁 | 用 `file <path>` 確認是 gzip data；重下載 |
-| Air-gapped `docker load` 後 `image not found` | tag 沒對上 | `docker images | grep da-tools` 看實際 tag；用 image ID 直接跑 `docker run <id>` |
-
-進一步問題請開 [GitHub issue](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/new) 並附 `da-guard --version` + 觀察到的 exit code + reduced reproducer。
-
-## 相關文件
-
-- [`migration-guide.md`](migration-guide.md) — 整體遷移流程
-- [`scenarios/incremental-migration-playbook.md`](scenarios/incremental-migration-playbook.md) — 增量遷移 playbook（含 Emergency Rollback Procedures）
-- [ADR-201 §12](adr/201-conf-d-defaults-are-inherited-level-by-level.md) — 為什麼租戶檔只寫差異
-- [`cli-reference.md` § guard](cli-reference.md#guard) — `da-tools guard defaults-impact` 完整選項
+資安團隊要求 GPG、Authenticode 等其他簽章方式時，請[開 issue](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/new?template=signing-request.md)告知。

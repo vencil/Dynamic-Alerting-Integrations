@@ -170,7 +170,7 @@ def test_the_reader_refuses_what_the_three_readers_would_disagree_on():
     "env:\n  TRUFFLEHOG_VERSION: \"3.95.3\"",
     'PINT_VERSION = "0.86.0"',
     "export OPA_VERSION=v9.9.9",
-    "YQ_VERSION := 4.53.6",
+    "SYFT_VERSION := 1.2.3",
     "PINT_VERSION ?= 0.86.0",
     "ACTIONLINT_VERSION += 1.7.12",
 ], ids=["sha", "digest-upper", "shell", "yaml-env", "python", "export", "make-immediate",

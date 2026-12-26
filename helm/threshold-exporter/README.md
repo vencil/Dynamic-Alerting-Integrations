@@ -29,7 +29,7 @@ helm upgrade --install threshold-exporter \
   -f ./shards/values.yaml
 ```
 
-沒帶 `thresholdConfig.configMaps` 時 render 直接失敗並列出上面兩步。從舊版的 `thresholdConfig.tenants`／`defaults`／…或 `existingConfigMap` 升級：見[遷移指南](../../docs/migration-guide.md)的〈chart 不再產生 ConfigMap〉。
+沒帶 `thresholdConfig.configMaps` 時 render 直接失敗並列出上面兩步。從舊版的 `thresholdConfig.tenants`／`defaults`／…或 `existingConfigMap` 升級：見[從舊版 chart 搬到切片](../../docs/integration/gitops-deployment.md#從舊版-chart-搬到切片)。
 
 ## Chart 內容
 

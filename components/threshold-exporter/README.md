@@ -353,7 +353,7 @@ helm upgrade --install threshold-exporter \
   -n monitoring -f values-override.yaml -f .build/threshold-config/values.yaml
 ```
 
-`values-override.yaml` 只放其他 chart 設定；`thresholdConfig` 只剩 `configMaps` 與 `pathEncoded`，平台設定（`defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`）寫在 conf.d 根層 `_defaults.yaml`，租戶寫在 `<tenant>.yaml`。從舊版 chart 的 values 遷移見 [遷移指南「chart 不再產生 ConfigMap」](../../docs/migration-guide.md)；GitOps 與 `da-tools init` 產生的 pipeline 怎麼產生、套用切片見 [`docs/integration/gitops-deployment.md`](../../docs/integration/gitops-deployment.md)。
+`values-override.yaml` 只放其他 chart 設定；`thresholdConfig` 只剩 `configMaps` 與 `pathEncoded`，平台設定（`defaults`、`dimensions`、`state_filters`、`optional_overrides`、`max_metrics_per_tenant`）寫在 conf.d 根層 `_defaults.yaml`，租戶寫在 `<tenant>.yaml`。從舊版 chart 的 values 遷移見 [從舊版 chart 搬到切片](../../docs/integration/gitops-deployment.md#從舊版-chart-搬到切片)；GitOps 與 `da-tools init` 產生的 pipeline 怎麼產生、套用切片見 [`docs/integration/gitops-deployment.md`](../../docs/integration/gitops-deployment.md)。
 
 ### 熱重載模型
 

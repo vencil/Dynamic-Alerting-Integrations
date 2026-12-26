@@ -1,75 +1,81 @@
 ---
-title: "AST Migration Engine Architecture"
+title: "Migration Engine"
 tags: [migration, ast-engine]
 audience: [platform-engineer, devops]
 version: v2.9.0
 lang: en
 ---
-# AST Migration Engine Architecture
+# Migration Engine
 
-> **Language / 語言：** **English (Current)** | [中文](migration-engine.md)
+> **Language / 語言：** [中文](./migration-engine.md) | **English (Current)**
 
-> Related docs: [Migration Guide](migration-guide.md) · [Architecture](architecture-and-design.en.md)
+For platform engineers who review what `da-tools migrate` wrote, or want to know why it refused. For how to run it see the [migration guide](migration-guide.en.md#bring-rules-over-as-they-are); for every flag and exit code see the [CLI reference](cli-reference.en.md#migrate).
 
----
+## What it changes
 
-## Architecture: keep as written, inject on the parse tree
+`migrate` does not convert rules. The alert name, the meaning of the condition, `for`, and the existing labels and annotations are kept. It does three things:
 
-```mermaid
-flowchart LR
-    A["One tenant's legacy rule file"] --> B["da-read prometheus-rules<br/>(Prometheus' rule loader)"]
-    B --> C["da-read promql-shape<br/>(each expression as a parse tree)"]
-    C --> D["Pick the injection per selector<br/>(pin_form)"]
-    D -->|"any selects no single tenant"| H["rc 2, each listed, nothing written"]
-    D --> E["da-read promql-pin<br/>inject matchers on the parse tree"]
-    E --> F["lint_custom_rules<br/>(self-lint)"]
-    F -->|"ERROR"| H
-    F -->|"✅"| G["migrated rule file + mapping + report"]
+1. **Adds a tenant condition to every query**, so it sees only this tenant's data.
+2. **Marks the rule**: every rule gets the `tenant` label; alerts also get the `owner` and `expiry` annotations and `da_migrated: "true"`, which notifications are routed by.
+3. **Appends an expiry reminder**, `MigratedRulesExpiring`, which starts firing 14 days before expiry. It carries no `da_migrated`, so it notifies during the shadow comparison too.
 
-    style G fill:#c8e6c9,stroke:#2e7d32
-    style H fill:#ffcdd2,stroke:#c62828
-```
+The condition is added with Prometheus' own parser, not by text replacement, so a query may come out formatted differently with the same meaning.
 
-`da-tools migrate` (`migrate_rule.py`, [#4226](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4226)) does not convert rules: each rule's expr semantics, `for`, labels, annotations and alertname are kept as written. It does three things — injects tenant isolation into every selector; adds the `tenant: <tenant>` label, and `da_migrated: "true"` on alerts (the series' own `component` is kept), and the `owner` and `expiry` annotations; and appends an expiry companion alert `MigratedRulesExpiring` (`vector(time()) > <expiry − 14 days>`, which reads no metric; it carries no `da_migrated`, so it routes as the tenant's other alerts and arrives in the shadow period too). ⚠️ Breaking ([#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)): it used to write `component: migrated`.
+## Which condition it adds
 
-Expressions are read only by Prometheus' own parser (`da-read`, the same code as the deployed Prometheus), never by scanning text. The injection is done on Prometheus' parse tree too (`da-read promql-pin`), the approach of prom-label-proxy and the Prometheus Operator's `enforcedNamespaceLabel`; each expr in the rule file is the injected expression as Prometheus prints it.
+The metric the query reads decides:
 
-## Injection
+| Metric | Condition added |
+|---|---|
+| Carries `tenant`, including metrics the platform does not know | `tenant="<tenant>"` |
+| Tells tenants apart by namespace: objects inside a namespace such as `kube_pod_*`, `container_*`, `kubelet_*` | `namespace="<tenant>", tenant=""` |
+| Cannot tell tenants apart: `kube_node_*`, `up`, `go_*`, `ALERTS`, Prometheus' and Alertmanager's own metrics | Refused. This is a rule for the whole platform |
 
-The metric a selector reads decides (`_lib_metric_sources.pin_form`, the platform's one answer):
+## Recording rules that come along
 
-| Metric | Injected |
-|--------|----------|
-| A metric whose series carry `tenant` (including customer metrics whose source the platform does not know) | `tenant="<tenant>"` |
-| kube-state-metrics series of a namespaced object (for example `kube_pod_*`), and cAdvisor's and the kubelet's infrastructure series (`container_*`, `kubelet_*`): they name the tenant by `namespace` and carry no `tenant` | `namespace="<tenant>", tenant=""` |
-| kube-state-metrics series of a cluster-scoped object (for example `kube_node_*`), kube-state-metrics' own series (`kube_state_metrics_*`), Prometheus' / Alertmanager's own series, series every scrape target yields (for example `up`, `go_*`), an alert's own series (`ALERTS`) | refused: no injection selects one tenant; this is a platform-level rule |
+When an alert reads a recording rule in the same file, that rule is brought over too, renamed `migrated:<tenant>:<original name>` (the tenant's `-` becomes `_`), and the rules that read it follow. Old and new rules sit on the same Prometheus; without the rename each would read the other's results.
 
-A `tenant` / `namespace` matcher already in the expression that is not the equality above is refused; so is a selector that names no metric by equality (which series it reads is not known).
+A recording rule no alert reads is not brought over; the report lists it.
 
-## What Is Migrated
+## When it refuses
 
-- **Recording rules**: recording rules of the same file that the migrated alerts read (transitively) are migrated too, with a `tenant` label, renamed `migrated:<tenant>:<original name>` (the tenant's `-` written `_`), and every migrated rule reading them is rewritten with the new name — the migrated rule file is loaded on the same Prometheus as the legacy rules, and under the same name legacy alerts would read the migrated record's series, or two rules would write one set of series; reading a record the file does not define is refused (migrate it with the file that defines it); a record no migrated alert reads is not migrated and is listed in the report.
-- **Platform-rule facts**: every alert is migrated. Alerts of the platform Rule Packs (those the threshold registry declares) that read the same raw metric (directly or through recording rules) are listed in the report as facts: the threshold key each compares against, that key's platform default or "no platform default, silent until the tenant sets it", or "compares against no threshold". None is a reason not to migrate — a platform alert reading the same metric does not cover the tenant's alert (its key may have no default, its condition may differ), and an alert left unmigrated is invisible to shadow comparison. After cutover, both enabled means both send; to stop one, delete the migrated rule, or set the threshold key the platform alert compares against to disable (a platform alert comparing against no threshold has no key to set) ([#4481](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4481)).
-- **Multi-cluster**: a `by(...)` / `on(...)` in the original expression that names `tenant`, `instance`, `pod`, `namespace` or `node` without `da_cluster`, or a `without(...)` / `ignoring(...)` that names `da_cluster`, is flagged in the report: on a Prometheus holding several clusters' data it pairs or merges same-named series of different clusters, for a human to confirm. The tool only detects, never rewrites: whether to add `da_cluster` depends on whether both sides of the match carry the label, which the parse tree cannot tell ([ADR-401](adr/401-multi-cluster-deployment.en.md)).
+If any rule is refused, it lists every reason, exits 2 and **writes no file at all**.
 
-## Refusals and Self-Lint
+| Reason | How to fix it |
+|---|---|
+| The metric cannot tell tenants apart | Take the rule out of the file and keep it in the platform's own rules |
+| The query does not name the metric directly | Write the name out |
+| The query already has a different `tenant` or `namespace` condition | Remove that condition, or use the right `--tenant` |
+| It reads a recording rule the file does not define | Pass the file that defines it as well |
+| Adding `tenant` to a recording rule would change how an operation matches | Keep `tenant` on both sides (for example `by (tenant)`), or write `ignoring(tenant)` |
+| `tenant`, `da_migrated`, `owner` or `expiry` already has a different value, or `owner` or `expiry` is written as a label | Remove them and let the tool write them |
+| The query itself uses `da_migrated` | Use another label |
+| A name collides with one the tool writes (a renamed recording rule, the expiry reminder) | Pick another name |
 
-If any rule is refused — a selector that selects no single tenant, a conflicting matcher, a record read from outside the file, a record whose new name is already taken, a vector operation whose matching the migrated record's added `tenant` would change, a `tenant` / `da_migrated` label already written with another value, `owner` / `expiry` written as labels, an `owner` / `expiry` annotation that differs from the flag, an `--owner` holding `{{` (annotations are templates), an alert whose expression keeps `da_migrated` (a matcher, `by` / `on` / `group_left`, or `label_replace` / `label_join` / `count_values` writing it), an alert or group named like the expiry companion — every reason is listed, exit 2, and no file is written. There is no fallback: falling back to the original expression would ship a rule with no tenant scope.
+Before writing it also checks its own output with the custom rule [`lint`](custom-rule-governance.en.md); an error there means nothing is written either.
 
-Before writing, the tool runs `lint_custom_rules` on its own output (tenant isolation, owner / expiry governance; `--policy` overrides the policy); any ERROR is likewise exit 2 with nothing written; WARNs go in the report. Only migrated alerts may write `da_migrated`: any other tenant rule writing it is a lint ERROR.
+## What to look for in the report
 
-## Outputs and Load Point
+- **A platform alert reads the same metric.** This is for your information and does not mean the platform's alert can replace yours: its threshold key may have no default, and its condition may differ. After the cutover both notify; to keep one, delete the migrated rule or set the platform's threshold key to `disable`.
+- **The multi-cluster note.** A query that groups by `instance`, `pod` and the like without `da_cluster` mixes clusters together on a Prometheus that holds data from several. The tool does not change it; you decide.
 
-Under `-o` (all YAML in the dot-prefixed `.migration/`, which conf.d readers skip whole):
+## The files it writes
 
-- `.migration/migrated/<tenant>/rules.yml` — the migrated rule file. ⛔ It is loaded by **the customer's Prometheus that scrapes the raw metrics**: a single Prometheus, or the edge in a federation setup (namespace-only kube-state-metrics series are not federated to central, so loaded centrally those rules never fire). It is not mounted in the reference stack's projected volume, the same as [ADR-403](adr/403-operator-native-integration-path.en.md)'s custom alerts.
-- `.migration/mapping/<tenant>.yaml` — per rule its group, alert or record, and the instant selectors before (`legacy`) and after (`pinned`) injection; a record also carries `migrated_record` (its new name), and the expiry alert carries `added: true`. The shadow comparison reads this file: [`validate`](cli-reference.en.md#validate) takes it through `--mapping`, first counts the series of every `legacy` / `pinned` selector pair, then compares the sets of alerts the legacy side and the `da_migrated="true"` side fire ([#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227); an `added: true` alert is not compared). ⚠️ The v2.9.0 image's validate is still the numeric comparison reading the old `prefix-mapping.yaml`, not this file. <!-- image-caveat: v2.9.0 -->
-- `migration-report-<tenant>.txt` — the migration report (one per tenant). With no rule to migrate only the report is printed and nothing is written; if `-o` still holds that tenant's rule file or mapping from an earlier run, a `[WARN]` names them.
+All under the directory given by `-o`:
 
-**Cutover**: `da_migrated="true"` alerts first go to a name-only shadow receiver in Alertmanager; once the tenant sets `_routing_migrated: active` they follow the tenant's other alerts ([`generate-routes`](cli-reference.en.md#generate-routes)). The other platform routes (Watchdog, custom isolation, synthetic probe, sentinel sink) exclude `da_migrated`, and so does the source of every inhibit rule the generator writes or the repo's own base ships: a migrated alert is not taken by those routes and mutes nothing through those rules. An inhibit rule you wrote in your own base without the gate is refused under `--strict` (exit code 1); without `--strict` it is kept after a WARN and can still mute. The cost: after cutover a migrated alert with `component=custom` does not go through the custom isolation, and a migrated critical does not dedup the platform's warning (the other direction is kept) ([#4355](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4355)). After the shadow comparison, a human decides on promotion to platform rules or recipes.
+| File | Purpose |
+|---|---|
+| `.migration/migrated/<tenant>/rules.yml` | The rule file. Load it on **the Prometheus that scrapes the raw metrics**; in a federated setup that is the edge one. Loaded on the central one, rules that carry only a namespace never fire |
+| `.migration/mapping/<tenant>.yaml` | Each rule before and after the condition was added; the shadow comparison needs it |
+| `migration-report-<tenant>.txt` | The report |
 
-Full flags and exit codes: [`cli-reference.en.md#migrate`](cli-reference.en.md#migrate).
+## How notifications differ after the cutover
 
----
+Once the tenant sets `_routing_migrated: active`, migrated alerts take the same path as the tenant's other alerts, with two exceptions:
 
-> This document was extracted from [`architecture-and-design.en.md`](architecture-and-design.en.md).
+- Those with `component=custom` do not go to the route reserved for custom alerts.
+- A migrated critical does not mute the platform's warning; a platform critical still mutes a migrated warning.
+
+⚠️ Inhibit rules you wrote in your own Alertmanager configuration must exclude `da_migrated="true"` from their source, or alerts in the shadow period may mute real notifications. `generate-routes` warns about this, and refuses with `--strict`.
+
+For the steps see [shadow comparison and cutover](shadow-monitoring-sop.en.md).

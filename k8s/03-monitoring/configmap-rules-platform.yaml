@@ -85,7 +85,7 @@ data:
     \ is\n\n        reachable from this namespace.\n\n        Self-resolving: a subsequent\
     \ successful run clears this without\n\n        anyone deleting the failed Job.\
     \ Suspending the CronJob also\n\n        silences it.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#171-cronjoblastrunfailed\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#cronjoblastrunfailed\n\
     \      summary: 'CronJob {{ $labels.owner_name }}: most recent run failed'\n \
     \ - alert: ThresholdExporterDown\n    expr: min without (tenant) (up{job=\"threshold-exporter\"\
     }) == 0\n    for: 1m\n    labels:\n      alert_source: platform\n      severity:\
@@ -555,7 +555,7 @@ data:
     \ prometheus.yml is mounted with subPath, and\n\n        Kubernetes does not propagate\
     \ ConfigMap updates into a subPath\n\n        mount, so a prometheus.yml change\
     \ is invisible to both the sidecar\n\n        and this alert and still requires\
-    \ a pod restart.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md\n\
+    \ a pod restart.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: Prometheus rejected its last reload — Rule Pack edits are NOT\
     \ in effect\n  - alert: ConfigReloaderHighRestarts\n    expr: \"increase(\\n \
     \ kube_pod_container_status_restarts_total{\\n    container=\\\"config-reloader\\\
@@ -570,7 +570,7 @@ data:
     \  OOMKilled means the memory limit is too tight for the watched-dir\n\n     \
     \   size. Which component lost hot reload depends on the `pod` label:\n\n    \
     \    the Prometheus pod''s sidecar watches the Rule Packs, the\n\n        Alertmanager\
-    \ pod''s watches the routing config.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md\n\
+    \ pod''s watches the routing config.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: config-reloader sidecar in {{ $labels.pod }} is restarting frequently\n\
     \  - alert: ConfigReloaderNotStarting\n    expr: \"max by (namespace, pod, da_cluster)\
     \ (\\n  max_over_time(\\n    kube_pod_container_status_waiting_reason{container=\\\
@@ -587,7 +587,7 @@ data:
     \ `kubectl describe\n\n        pod` gives the reason; an unreachable quay.io on\
     \ a fresh or\n\n        air-gapped cluster is the most common cause — mirror the\
     \ reloader\n\n        image into your registry and repoint it.\n\n        '\n\
-    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md\n\
+    \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md\n\
     \      summary: config-reloader sidecar in {{ $labels.pod }} cannot start — pod\
     \ held NotReady\n  - alert: TenantApiReadHANeeded\n    expr: \"avg_over_time(\\\
     n  sum without (pod, instance, endpoint) (tenant_api_rate_limit_active_callers{job=\\\
@@ -984,7 +984,7 @@ data:
     \ tenants\n\n        one by one will not address the common cause. Per-tenant\
     \ detail is in\n\n        the fanned-out TenantExporterAbsent alerts. If instead\
     \ the WHOLE\n\n        tenant-exporters job is gone, TenantExporterJobAbsent fires\
-    \ instead.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md#172-massexporteroutage\n\
+    \ instead.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#massexporteroutage\n\
     \      summary: Mass exporter outage ({{ $value }} tenants) — shared-dependency\
     \ failure suspected\n- name: federation-audit\n  rules:\n  - alert: FederationRejectionRateAnomaly\n\
     \    expr: \"(\\n  sum by (tenant) (\\n    rate(tenant_federation_requests_total{status=~\\\

@@ -120,7 +120,7 @@ When customers hear Phase 0 results, three reactions are common:
 <details>
 <summary>📋 Phase 0 Checklist (for the executor)</summary>
 
-- [ ] Run Tier A static audit (the analyzer that runs all three checks at once is not implemented; run each with existing tools — full commands in [troubleshooting-checklist §2.1](../integration/troubleshooting-checklist.en.md))
+- [ ] Run Tier A static audit (the analyzer that runs all three checks at once is not implemented; run each with existing tools)
   - [ ] PromQL syntax: `promtool check rules <rules-dir>/*.yaml` rc=0; if the VM dialect must be supported, `da-tools parser import --input <rules-file> --fail-on-ambiguous` rc=0 per file (§2.1.1)
   - [ ] No tenant id hard-coded in PromQL (dev-rule #2): `grep -rnE 'tenant\s*=\s*"[a-z0-9-]+"' <rules-dir>/` prints nothing, rc=1 (§2.1.2)
   - [ ] Every rule has a routing entry: the `amtool config routes test` loop in §2.1.3 lists no alert landing on the fallback
@@ -339,7 +339,7 @@ The two Git layouts behave differently during Phase 2:
 
 Gate 3 pass conditions:
 
-1. ***Subset overlap = 100%*** (**or** *Intentional noise reduction* — see [Staged Adoption Lifecycle §4](staged-adoption-guide.en.md))
+1. ***Subset overlap = 100%*** (**or** *intentional noise reduction* confirmed case by case)
 2. **Extra alerts explicitly signed off**
 3. ≥ 2 weeks in shadow phase
 
@@ -348,7 +348,7 @@ Gate 3 pass conditions:
 - Old rule fires 50 times a week; new rule fires 5 — overlap < 100%, but this is actually intended noise reduction (smarter conditions, time windows, threshold tuning)
 - Old rule misses some catastrophic case; new rule catches it — looks like "noise" but is actually a regression fix
 
-"Alert volume" is an **outcome**, not a **gate**. The invariants look at "**every condition the old system fired on, the new system must also fire on**" + "**any extra alerts are design intent**". See [Staged Adoption Lifecycle §4](staged-adoption-guide.en.md) for the (2a) pure overlap vs (2b) intentional reduction dual-path logic — the same standard is shared between Phase 2 and staged adoption.
+"Alert volume" is an **outcome**, not a **gate**. The invariants look at "**every condition the old system fired on, the new system must also fire on**" + "**any extra alerts are design intent**". Judge every missing case on its own: deliberately dropped, or really missed.
 
 #### Why 2 weeks for the shadow period
 
@@ -457,7 +457,7 @@ Why the ops cycle's hidden rhythm matters: many production systems have a weekly
 
 If the customer silenced certain v1 rules during Phase 2 (to suppress shadow noise), **before Phase 3 cutover you must verify whether those silencers will mis-match v2 rules due to alertname / label changes** — otherwise after cutover the v1 silencers fail and v2 rules are active = a double-firing alert storm.
 
-See [Staged Adoption Lifecycle §7.3 disablement drift](staged-adoption-guide.en.md) — the same mechanism applies to Rule Pack upgrades. Phase 3 cutover is the first time it's applied; thereafter every Rule Pack upgrade repeats this check.
+Use [`silencer-drift-check`](../cli-reference.en.md#silencer-drift-check) to find silences that no longer match a new alert. Phase 3 cutover is the first time it's applied; thereafter every Rule Pack upgrade repeats this check.
 
 #### Grafana Datasource switch — the third migration track
 
@@ -480,11 +480,11 @@ Switching steps:
 
 **Why hardcoded UIDs are commonly missed**: panel-level datasource references in Grafana dashboard JSON are usually reference names (`{"uid": "prometheus", "type": "prometheus"}`), but **some query references** (`expr: "..."`) may also hardcode specific UID strings (template variables, annotation queries, derived fields). Bulk migration tools miss these — you must additionally grep the full dashboard JSON.
 
-#### Division of labour with Staged Adoption Lifecycle
+#### The fate of the rules after the cutover
 
 Phase 3 **only performs the cutover label flip** — stripping the shadow label, not handling `custom_` → golden promotion.
 
-The `custom_*` → golden promotion flow is a **lifecycle pattern**: it recurs every six months when a new tenant onboards, every time a Rule Pack v2 ships, and is handled separately in [Staged Adoption Lifecycle](staged-adoption-guide.en.md). After Phase 3's cutover label flip completes, the customer **enters Staged Adoption Lifecycle's "Initial migration" scenario** (§7.1) and begins the first promotion round. Phase 4 decommissioning must complete before the multi-system migration is over — but staged adoption is an endless lifecycle.
+Whether to replace the rules you brought over with platform rules is not part of this migration. Decide rule by rule once the cutover is stable; see [shadow comparison and cutover](../shadow-monitoring-sop.en.md#6-after-the-cutover).
 
 ### Cutover Checklist
 
@@ -530,7 +530,7 @@ The `custom_*` → golden promotion flow is a **lifecycle pattern**: it recurs e
 ### 30-sec TL;DR
 - Old Prom enters read-only (alerting evaluation stopped) → N-day grace period → full shutdown
 - Tear down dual-write infrastructure (remove old `remote_write` from vmagent; archive old AM config)
-- Roll out `_defaults.yaml` metric-split feature progressively, transitioning naturally into [Staged Adoption Lifecycle](staged-adoption-guide.en.md)
+- Roll out `_defaults.yaml` metric-split feature progressively
 
 ### Architect Narrative
 
@@ -616,7 +616,7 @@ Metric-split means moving the thresholds a group of tenants shares into the `_de
 - **Phase 3 cutover**: cutover is already a high-risk window; layering metric-split activation on top makes incident root-cause analysis hard
 - **Only after Phase 4 decommissioning** is the right time: the new system is stable, customer ops has a baseline mental model of new-platform behaviour, so any alert delta from enabling metric-split can be attributed to the new feature
 
-The activation method is **not big bang** — follow [Staged Adoption Lifecycle](staged-adoption-guide.en.md) per-domain / per-region progressive rollout. Staged adoption becomes the **continuous lifecycle pattern** after multi-system migration ends, applied each time a Rule Pack upgrades or a new tenant onboards.
+The activation method is **not big bang** — enable one domain or region at a time and extend once it is stable.
 
 #### The precise boundary between "migration ends" and "lifecycle begins"
 
@@ -625,7 +625,7 @@ Phase 4's Gate 5 passing means **the multi-system migration's one-time event end
 - **Migration ends**: old Prom shut down, dual-write torn down, AM old config archived. This is a **bounded event** with a start and an end
 - **Lifecycle begins**: `custom_*` → golden promotions, Rule Pack v2/v3 ships, new tenant onboarding, quarterly threshold tuning. This is an **infinite loop**
 
-This playbook's responsibility ends at Phase 4 GA. Every "rule-evolution" issue the customer encounters thereafter falls to [Staged Adoption Lifecycle](staged-adoption-guide.en.md) — which assumes multi-system migration is complete, the customer is already using the platform, and discusses only "how do rules evolve".
+This playbook's responsibility ends at Phase 4 GA. Every "rule-evolution" issue the customer encounters thereafter is outside this page; see [shadow comparison and cutover](../shadow-monitoring-sop.en.md#6-after-the-cutover).
 
 #### Post-mortem and data retention
 
@@ -668,7 +668,7 @@ After every Phase 4 completion, **a mandatory internal post-mortem** — regardl
 - [ ] **Two manual steps**: first `kubectl delete pvc` and observe for 1 week, then `helm uninstall` (don't do both at once)
 
 **Step 5: gradual metric-split rollout**
-- [ ] Confirm entry into [Staged Adoption Lifecycle](staged-adoption-guide.en.md) default scenario
+- [ ] The fate of every migrated rule is decided ([how](../shadow-monitoring-sop.en.md#6-after-the-cutover))
 - [ ] Activate `_defaults.yaml` for the first domain × region
 - [ ] After 1 ops cycle of observation, expand to the next scope
 
@@ -676,7 +676,7 @@ After every Phase 4 completion, **a mandatory internal post-mortem** — regardl
 - [ ] Internal post-mortem (record Phase 0–4 lessons → add to §12 Catalog)
 - [ ] Update customer's internal docs / runbooks (remove old-Prom Grafana datasource, old AM URLs)
 - [ ] Archive migration telemetry for ≥ 1 year
-- [ ] Customer ops transitions from "multi-system migration ends" to "Staged Adoption Lifecycle begins"
+- [ ] Customer ops transitions from "multi-system migration ends" to "day-to-day operation begins"
 </details>
 
 ### Failure modes
@@ -684,7 +684,7 @@ After every Phase 4 completion, **a mandatory internal post-mortem** — regardl
 - "After dual-write teardown, a dashboard still references old Prom": run a Grafana datasource audit before Phase 4; on miss, defer the teardown and fix the dashboards
 
 ### Gate 5+1 (archive complete)
-**Final confirmation**: all dual-write torn down + old config archived in the customer's GitOps repo + post-mortem doc complete → the multi-system migration is **formally closed**. Subsequent evolution → Staged Adoption Lifecycle.
+**Final confirmation**: all dual-write torn down + old config archived in the customer's GitOps repo + post-mortem doc complete → the multi-system migration is **formally closed**.
 
 ---
 
@@ -769,7 +769,7 @@ Legal states: **staging in Phase 4 while prod is in Phase 2 simultaneously**. Th
 
 Each Phase lists known failure modes + hyper-realistic anchors.
 
-> **`(e.g., ...)` is an educated guess** — not necessarily mapped to a real incident #, but a high-probability event reasoned out from industry SRE knowledge and this platform's architecture. At maintainer review time, anyone who's hit it personally can patch in a real Issue #; the others stay as defensive reminders (still carrying mental-anchor value). **Deeper triage + concrete kubectl commands** → [Migration Troubleshooting Checklist](../integration/troubleshooting-checklist.md) (**ZH only — [#409](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/409)**, symptom-keyed runbook).
+> **`(e.g., ...)` is an educated guess** — not necessarily mapped to a real incident #, but a high-probability event reasoned out from industry SRE knowledge and this platform's architecture. At maintainer review time, anyone who's hit it personally can patch in a real Issue #; the others stay as defensive reminders (still carrying mental-anchor value). For symptoms on the platform side see [Troubleshooting](../troubleshooting.en.md); for operating VictoriaMetrics see the [official documentation](https://docs.victoriametrics.com/).
 
 ### Phase 0 — Discovery & Inventory
 
@@ -804,7 +804,7 @@ Each Phase lists known failure modes + hyper-realistic anchors.
 |---|---|---|
 | **Shadow alerts leak to the production receiver** | AM route order wrong: shadow matcher isn't the first route — another matcher intercepts first | (e.g., customer placed the shadow matcher at the end of `route.routes`; an earlier `severity=critical` catch-all routes first; shadow alerts leak to PagerDuty and explode on-call at night) |
 | **New rules don't fire** (shadow alert volume = 0) | Rule evaluator didn't reload, or conf.d mount didn't take effect; first check `prometheus_config_last_reload_successful` | (e.g., customer's GitOps reconcile stuck on conf.d ConfigMap projection delay; commit merged but evaluator reloads 1h later, half the shadow window is already gone) |
-| **Subset overlap < 100% (catastrophic miss vs intentional reduction can't be told apart)** | Use [staged-adoption-guide §4](staged-adoption-guide.en.md)'s (2a)/(2b) dual-path logic to classify each case; reviewer marks each missing case `intentional-reduction` or `genuine-regression` | (e.g., golden rule has an extra `for: 5m` vs `custom_`; 60% of missing cases are intentional reduction (transient spikes shouldn't fire), but 2% are golden bugs missing sustained spikes — stop the line on those) |
+| **Subset overlap < 100% (catastrophic miss vs intentional reduction can't be told apart)** | Classify each case; reviewer marks each missing case `intentional-reduction` or `genuine-regression` | (e.g., golden rule has an extra `for: 5m` vs `custom_`; 60% of missing cases are intentional reduction (transient spikes shouldn't fire), but 2% are golden bugs missing sustained spikes — stop the line on those) |
 | **Customer ops can't distinguish shadow alerts from production alerts** | Shadow lacks visible label; shadow channel name not prominent; alert text has no prefix | (e.g., shadow alerts go to Slack `#alerts-debug` but customer ops only watches `#alerts-prod`; 2-week shadow period had zero viewers → Gate 3 sign-off was perfunctory) |
 | **Shadow + dual-write double cardinality blows VM** | Phase 1 dual-write already doubled, Phase 2 shadow rules add `ALERTS{}` series on top; combined exceeds budget | (e.g., customer estimated Phase 1 capacity but forgot Phase 2 ALERTS{} cardinality; in shadow week 2 the VM disk fills over the weekend, cardinality limit trips, new metric ingest rejected) |
 | **Subset overlap = 100% with a "fake 100% trap"** | Shadow rule written as "exactly equivalent to `custom_`" is too conservative; essentially didn't test golden's smarter logic; customer thinks ready, but cutover exposes golden behaviour | (e.g., customer says "let's just copy `custom_` rules 1:1 to golden"; 2-week shadow shows 100% overlap but golden's smart filter never activated; after cutover the customer notices alert volume is unchanged — partial value lost) |
@@ -817,7 +817,7 @@ Each Phase lists known failure modes + hyper-realistic anchors.
 | **Canary tenant really does fire an alert (not a false positive)** | Confirm whether it's a production signal or a cutover artifact; check metric trace for corresponding anomalies | (e.g., first canary tenant fires a critical alert within 1h of cutover — confirm the tenant actually has an issue (golden rule caught it right!); don't roll back just because "canary period shouldn't fire") |
 | **Rule reload race (some evaluator pods reload, some don't)** | `prometheus_config_last_reload_successful` out of sync between two HA Prom replicas; one replica still emits alerts with shadow label | (e.g., HA Prom 2 pods, one SIGHUP fails; within 5 minutes alert payloads are half with shadow / half without; AM dedup fails, receiver gets a 50/50 split) |
 | **Dashboard shows mixed state (old + new metrics during cutover)** | Grafana panel uses `or` joining old and new metrics; both have data during cutover | (e.g., dashboard panel `up{job="legacy"} or up{job="new"}` during cutover both = 1; graph looks like doubled value, frightens customer ops, mistaken for metric corruption) |
-| **AM silencer mismatches v2 alertname (disablement drift)** | Customer silenced some v1 alertname in Phase 2, cutover to v2 changes alertname → silencer doesn't match → double fire | (e.g., customer silenced `alertname=MySQLDown`; golden v2 changes to `alertname=DatabaseDown_MySQL`; after cutover the silencer fails, `custom_`+golden fire simultaneously — see staged-adoption-guide §7.3) |
+| **AM silencer mismatches v2 alertname (disablement drift)** | Customer silenced some v1 alertname in Phase 2, cutover to v2 changes alertname → silencer doesn't match → double fire | (e.g., customer silenced `alertname=MySQLDown`; golden v2 changes to `alertname=DatabaseDown_MySQL`; after cutover the silencer fails, `custom_`+golden fire simultaneously) |
 | **Customer's SLO calculation misjudges due to sudden alert-volume drop** | Customer's SLO dashboard uses `alert fire count` as input; cutover changes alert patterns but SLO logic isn't updated | (e.g., customer uses `alert_count{severity="critical"}` for weekly health; after cutover critical alerts drop from 50 to 5 (intentional reduction); SLO dashboard misjudges "monitoring is broken") |
 | **Partial revert during canary leaves inconsistent state** | git revert only reverts the canary tenants' commit; other tenants haven't been cut over yet; observe cross-tenant dashboard comparison | (e.g., 5% canary 12h after cut-over something breaks and gets reverted, but a `1 domain × all regions × full tenant` PR has also already merged → revert accidentally drops still-in-shadow tenants' state; overall regression) |
 | **Network partition during the period makes Gate 4 unverifiable** | During canary, a network partition between staging-VM and staging-AM means alert payloads don't reach AM; can't tell whether "24h with no alert" means really nothing or partition silenced everything | (e.g., AWS region network jitter for 1h during canary, alert delivery interrupted unnoticed; Gate 4 signed off, only later discovered that 1h actually had alerts that were dropped) |
@@ -836,7 +836,6 @@ Each Phase lists known failure modes + hyper-realistic anchors.
 | **PVC deleted, then 1 week later customer suddenly wants to query old data** | Step 4's 14-day wait before PVC deletion is the default; some cases need longer | (e.g., customer legal team after 6 weeks discloses they need an alert history from last year as evidence in an SLA dispute; old PVC deleted, Thanos backup expired; weekly snapshot partial restore; dispute goes to arbitration) |
 | **Customer ops still logs into the old Grafana / old Prom UI** | Muscle memory; Phase 4 should push internal docs updates + add a banner "Read-Only / Decommission" to the old UI | (e.g., 1 week before shutdown the customer ops notices a panel isn't updating data and realises Prom is in read-only; complains "why didn't anyone say so?"; later traced to internal-docs updates not synced to ops-onboarding deck) |
 
-> Deeper triage + concrete kubectl commands → [Migration Troubleshooting Checklist](../integration/troubleshooting-checklist.md) (**ZH only — [#409](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/409)**).
 
 ---
 
@@ -906,7 +905,7 @@ route:
 
 Week 1: shadow alert volume = 0. Reason → GitOps reconcile stuck on conf.d ConfigMap projection delay for 1h (→ catalog Phase 2: new rules don't fire (rule evaluator didn't reload)). Flux force-reconcile resolves.
 
-Week 2: *Subset overlap* reaches 92%; the remaining 8% missing cases customer ops wants to directly sign off as "intentional reduction". Platform team insists on the (2a)/(2b) dual-path logic case-by-case (per [staged-adoption-guide §4](staged-adoption-guide.en.md)) — 60% are intentional reduction (golden adds `for: 5m` to filter transient spikes), but **2% are golden bugs missing sustained spikes**. Stop the line, fix golden, re-run shadow in week 3.
+Week 2: *Subset overlap* reaches 92%; the remaining 8% missing cases customer ops wants to directly sign off as "intentional reduction". Platform team insists on the (2a)/(2b) dual-path logic case-by-case — 60% are intentional reduction (golden adds `for: 5m` to filter transient spikes), but **2% are golden bugs missing sustained spikes**. Stop the line, fix golden, re-run shadow in week 3.
 
 **"Fake 100%" trap**: customer SRE initially suggested "just copy `custom_` rules 1:1 to golden"; thinks 100% overlap is safe. Platform team explains that means shadow doesn't test golden's smarter logic; after cutover the customer will find alert volume unchanged — partial value lost (→ catalog Phase 2: Subset overlap = 100% with a "fake 100% trap"). Customer accepts; golden rewritten using smarter `histogram_quantile` + time window.
 
@@ -933,7 +932,7 @@ Full cutover: one of HA Prom's 2 pods SIGHUP fails (→ catalog Phase 3: rule re
 
 **SLO misjudgement**: customer SLO dashboard uses `alert_count{severity="critical"}` for weekly health. After cutover, critical alerts drop from 50 to 5 (intentional reduction); SLO dashboard misjudges "monitoring is broken" (→ catalog Phase 3: SLO calculation misjudges due to alert-volume drop). Customer SRE spends 3 days revising SLO logic (switch from alert count to direct SLI query).
 
-**Disablement drift**: customer silenced a v1 alertname `MySQLDown` in Phase 2; after cutover v2 uses `DatabaseDown_MySQL` (→ catalog Phase 3: AM silencer mismatches v2 alertname). Silencer fails, `custom_`+golden fire simultaneously for 30 minutes before ops notices; manually add silencer. Incident recorded and drives the [staged-adoption-guide §7.3 disablement drift](staged-adoption-guide.en.md) section.
+**Disablement drift**: customer silenced a v1 alertname `MySQLDown` in Phase 2; after cutover v2 uses `DatabaseDown_MySQL` (→ catalog Phase 3: AM silencer mismatches v2 alertname). Silencer fails, `custom_`+golden fire simultaneously for 30 minutes before ops notices; manually add silencer. Incident recorded.
 
 Gate 5 pass condition: full cutover ≥ 1 ops cycle no incident. Customer picks 2 weeks (usually 1) — Q4 is approaching, want extra buffer.
 
@@ -960,7 +959,7 @@ Actual handling:
 
 After 1/15 freeze release + dashboard fix complete: Step 3 dual-write teardown (vmagent removes old-Prom remote_write target) → Step 4 Prom pod **`replicas: 0`** (**not `helm uninstall`**; PVC not yet deleted) → wait 14 days no query complaints → early February PVC dual sign-off then delete.
 
-**`_defaults.yaml` gradual activation**: Phase 4 Step 5 enters [Staged Adoption Lifecycle](staged-adoption-guide.en.md). Customer picks staging-eu's first domain; observe 1 ops cycle; then expand. **Not big bang** (→ catalog Phase 4: `_defaults.yaml` big-bang activation, this case as the positive counter-example).
+**`_defaults.yaml` gradual activation**: Starts at Phase 4 Step 5. Customer picks staging-eu's first domain; observe 1 ops cycle; then expand. **Not big bang** (→ catalog Phase 4: `_defaults.yaml` big-bang activation, this case as the positive counter-example).
 
 Post-mortem:
 
@@ -1002,8 +1001,6 @@ The Frankenstein style **trades narrative authenticity for educational density**
 - **Schema**: [`docs/schemas/migration-state.md`](../schemas/migration-state.md) — `.da/migration-state.json` field spec (**ZH only — [#409](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/409)**)
 - **Shadow mechanism deep dive**: [`docs/shadow-monitoring-sop.md`](../shadow-monitoring-sop.en.md)
 - **Rule-only migration** (1/2-system): [`docs/migration-guide.md`](../migration-guide.en.md)
-- **Staged adoption** (`custom_` → golden progressive): [`docs/scenarios/staged-adoption-guide.md`](staged-adoption-guide.en.md) — I-2, shipped
-- **Troubleshooting**: [`docs/integration/troubleshooting-checklist.md`](../integration/troubleshooting-checklist.md) (**ZH only — [#409](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/409)**) — symptom-keyed runbook (complements this playbook's §12 catalog)
 - **VM integration entry**: [`docs/integration/victoriametrics-integration.md`](../integration/victoriametrics-integration.en.md) — I-3, shipped
 
 ### C. ADR / Design references
