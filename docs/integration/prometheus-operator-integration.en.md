@@ -21,11 +21,11 @@ Still choosing between ConfigMaps and the Operator? Read the [deployment decisio
 
 Routes do not use `AlertmanagerConfig`; [ADR-403](../adr/403-operator-native-integration-path.en.md) explains why.
 
-⚠️ Step 4 needs a da-tools newer than v2.9.0. In the v2.9.0 image `generate-routes` has no `--output-alertmanager`, and `operator-generate` also emits `AlertmanagerConfig` objects by default; do not apply those. <!-- image-caveat: v2.9.0 -->
+⚠️ This page needs a da-tools and rule packs newer than v2.9.0. v2.9.0 does not have the `--output-alertmanager`, `--secret-mounts` and `--selector-label` flags used here, nor the platform rule pack. <!-- image-caveat: v2.9.0 -->
 
 ## Before you start
 
-- The Prometheus Operator is installed. Both CRDs below must be found:
+- Prometheus ≥ 2.42 and Prometheus Operator ≥ 0.66.0. `helm upgrade` does not update CRDs; if you upgraded from an older version, [update them separately](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack#upgrading-chart). Both CRDs below must be found:
 
   ```bash
   kubectl get crd prometheusrules.monitoring.coreos.com servicemonitors.monitoring.coreos.com
@@ -49,6 +49,8 @@ prometheus:
     ruleSelector: {}
     serviceMonitorSelectorNilUsesHelmValues: false
     serviceMonitorSelector: {}
+    probeSelectorNilUsesHelmValues: false    # only for endpoint probes
+    probeSelector: {}
 ```
 
 - `da_cluster` tells alerts from different clusters apart. If you manage the Prometheus CR yourself, set it in `spec.externalLabels`.
@@ -69,11 +71,11 @@ rules:
         release: kube-prometheus-stack       # your Helm release name
 ```
 
-Tenant config is delivered the same way as in ConfigMap mode; see [GitOps deployment](gitops-deployment.en.md).
+Tenant config (`conf.d/`) still goes into ConfigMaps; see [GitOps deployment](gitops-deployment.en.md#3-configmap-assembly). ⚠️ The Operator does not read the rule and route ConfigMaps that page produces; for rules and routes, follow steps 3 and 4 below.
 
 ### The tenants' database exporters
 
-You write this one. Put the tenants' namespaces in `namespaceSelector`, and the label on the exporter Services in `selector`:
+You write this one. Put the tenants' namespaces in `namespaceSelector`, the label on the exporter Services in `selector`, and the Service's port name in `port`:
 
 ```yaml
 apiVersion: monitoring.coreos.com/v1
@@ -90,7 +92,7 @@ spec:
       - db-b
   selector:
     matchLabels:
-      prometheus.io/scrape: "true"
+      prometheus.io/scrape: "true"        # a label, not an annotation; a mismatch reports no error
   endpoints:
     - port: metrics
       interval: 10s
@@ -154,10 +156,14 @@ spec:
 ## 3. Load the rules
 
 ```bash
+da-tools compile-custom-alerts --config-dir conf.d \
+  --out rule-packs/rule-pack-custom-alerts.yaml
 da-tools operator-generate --components rules --gitops \
   --rule-packs-dir rule-packs/ --output-dir deploy/rules/
 kubectl apply -f deploy/rules/
 ```
+
+The first command compiles the tenants' own alerts (`_custom_alerts`) into a rule pack. ⛔ Without it, custom alerts never fire and nothing reports an error; when a tenant changes a custom alert, run the whole block again.
 
 Each rule pack becomes one `PrometheusRule`. If your Helm release is not named `kube-prometheus-stack`, add `--selector-label release=<name>`.
 
@@ -179,6 +185,7 @@ Save your existing config as `alertmanager.base.yaml` and keep it in version con
 
 - It must be a complete config, with at least `route.receiver` and that receiver.
 - ⛔ Do not use the contents of the `alertmanager-<CR name>-generated` Secret: that is the Operator's output.
+- If you use custom templates (`templateFiles`), save each `.tmpl` as a file; they go into the Secret in the next step.
 - To send the `Watchdog` heartbeat to an outside monitor, define a receiver named `watchdog-heartbeat` here; see [Alerting-plane self-liveness](alerting-plane-self-liveness.en.md). The platform's heartbeat route comes first, so kube-prometheus-stack's route that sends `Watchdog` to `null` no longer receives it.
 
 ### Generate it and write the Secret
@@ -195,6 +202,8 @@ kubectl create secret generic da-alertmanager-config -n monitoring \
   | kubectl apply --server-side --force-conflicts -f -
 ```
 
+- With custom templates, add `--from-file=<name>.tmpl` once per file. They are mounted under `/etc/alertmanager/config/`.
+- Deal with every `WARN` printed while generating: it marks config that may lose or wrongly silence notifications.
 - When `conf.d` changes, run it again with the **same** `alertmanager.base.yaml`; never feed the previous output back in.
 - ⛔ The key in the Secret must be `alertmanager.yaml`. With a wrong name or key the Operator reports no error: it falls back to an empty config, and **every notification is dropped**.
 
@@ -203,15 +212,17 @@ kubectl create secret generic da-alertmanager-config -n monitoring \
 ```yaml
 alertmanager:
   alertmanagerSpec:
-    useExistingSecret: true           # the chart stops reading alertmanager.config
+    useExistingSecret: true           # the chart stops reading alertmanager.config and templateFiles
     configSecret: da-alertmanager-config
     secrets:                          # every mounts[].name in secret-mounts.json
       - da-db-a
 ```
 
+⛔ First check that every Secret listed under `secrets` exists (`kubectl get secret -n monitoring`). If one does not, the Alertmanager Pod cannot start.
+
 If you manage the Alertmanager CR yourself, put `configSecret` and `secrets` in its `spec`, and do not set `spec.alertmanagerConfiguration`: it overrides `configSecret`.
 
-`secrets` lists the credentials of the tenants' receivers, which must be in Alertmanager's namespace. Leave one out, and the notifications that use it cannot be sent. For how to write credentials, see [Receiver credentials](byo-alertmanager-integration.en.md#credentials-in-a-secret-secretref). Leave the paths alone: the Operator mounts where `generate-routes` expects by default.
+`secrets` lists the receivers' credentials, including those your own config uses (such as `watchdog-heartbeat`). They must be in Alertmanager's namespace. Leave one out, and the notifications that use it cannot be sent. For how to write credentials, see [Receiver credentials](byo-alertmanager-integration.en.md#credentials-in-a-secret-secretref). Leave the paths alone: the Operator mounts where `generate-routes` expects by default.
 
 ### Other teams' AlertmanagerConfig objects
 
@@ -234,10 +245,10 @@ kubectl port-forward -n monitoring svc/prometheus-operated 9090 &
 da-tools byo-check prometheus --prometheus http://localhost:9090
 
 kubectl port-forward -n monitoring svc/alertmanager-operated 9093 &
-curl -s localhost:9093/api/v2/status | jq -r '.config.original' | head -40
+curl -s localhost:9093/api/v2/status | jq -r '.config.original' | grep -A40 '^route:'
 ```
 
-- `operator-check` looks at whether the objects exist and the Secrets are mounted. It cannot see a selector that does not match.
+- `operator-check` looks at whether the objects exist and the Secrets are mounted. It cannot see a selector that does not match. In CI, add `--ci`; otherwise the exit code stays 0 when a check fails.
 - `byo-check` looks at the config, metrics and rules Prometheus actually loaded.
 - The last command shows the config Alertmanager is using; `route.routes` should start with the platform's routes.
 
@@ -262,15 +273,27 @@ monitoring-config/
 Have CI regenerate the files whenever `conf.d/`, `rule-packs/` or `alertmanager/` changes. With Sealed Secrets:
 
 ```bash
+da-tools generate-routes --config-dir conf.d --validate --strict
+da-tools compile-custom-alerts --config-dir conf.d \
+  --out rule-packs/rule-pack-custom-alerts.yaml
 da-tools operator-generate --components rules --gitops \
   --rule-packs-dir rule-packs/ --output-dir deploy/rules/
 da-tools generate-routes --config-dir conf.d --output-alertmanager \
-  --base-config alertmanager/alertmanager.base.yaml -o alertmanager.yaml
+  --base-config alertmanager/alertmanager.base.yaml -o alertmanager.yaml \
+  --secret-mounts-out secret-mounts.json
 kubectl create secret generic da-alertmanager-config -n monitoring \
   --from-file=alertmanager.yaml --dry-run=client -o yaml \
   | kubeseal --cert sealed-secrets.pem --format yaml > deploy/secrets/da-alertmanager-config.yaml
 rm alertmanager.yaml
 ```
+
+- Keep the first line: it rejects credentials written in clear text.
+- When the list in `secret-mounts.json` changes, update `alertmanagerSpec.secrets` too, or the new receiver cannot send.
+- If you already created a Secret of the same name by hand, run this first to hand it over to Sealed Secrets; otherwise later updates have no effect. Do it for every Secret you created by hand:
+
+  ```bash
+  kubectl annotate secret da-alertmanager-config -n monitoring sealedsecrets.bitnami.com/managed=true
+  ```
 
 The runner needs `kubectl` and `kubeseal`; for CI to commit the result, it also needs write access to the repo.
 
@@ -327,8 +350,10 @@ spec:
      -o jsonpath='{.data.alertmanager\.base\.yml}' > alertmanager.base.yaml
    ```
 
-3. In one maintenance window, do step 4 and stop the old Prometheus from sending alerts. ⚠️ While both send, one event may be notified twice.
-4. After a few quiet days, delete the old rule ConfigMaps.
+   If the file is empty, replace `alertmanager\.base\.yml` in the command with `alertmanager\.yml` and extract again. If its first line is `# GENERATED by`, it is an output; use the original in your Git instead. If kube-prometheus-stack's `alertmanager.config` already has receivers or routes of your own, merge them in too.
+
+3. In one maintenance window, do step 4, then remove the `alerting:` block from the old `prometheus.yml` and reload it so that it stops sending alerts. Do not delete the old Prometheus yet. ⚠️ While both send, one event may be notified twice.
+4. After a few days without problems, delete the old rule ConfigMaps.
 
 [`da-tools migrate-to-operator`](../cli-reference.en.md#migrate-to-operator) converts rule ConfigMaps you wrote yourself into `PrometheusRule` objects and comes with a checklist.
 
@@ -336,7 +361,7 @@ spec:
 
 1. Re-apply the old rule ConfigMaps and Alertmanager config from Git.
 2. Set the chart's `rules.mode` back to `configmap`, and let the old Prometheus send alerts again.
-3. Restore the Alertmanager CR's `configSecret`, then delete the new rules: `kubectl delete -f deploy/rules/`.
+3. Restore the Alertmanager CR's `configSecret`, then delete the new rules: `kubectl delete -f deploy/rules/`. With Argo CD or Flux, remove `deploy/rules/` from Git instead; a direct delete is synced back.
 
 ⚠️ Do not use `kubectl get -o yaml` output as the backup: it carries `resourceVersion`, so it cannot be applied once the object is deleted.
 
@@ -376,7 +401,7 @@ The first must print `da-alertmanager-config`; the second must list `alertmanage
 
 ### generate-routes refuses the source config
 
-Exit code 1 means `alertmanager.base.yaml` is an earlier output, or contains receivers the platform generates, such as `tenant-*` or `platform-enforced*`. Use your own original config and delete the parts that were pasted in.
+Exit code 1 means `alertmanager.base.yaml` is an earlier output, or contains receivers the platform generates, such as `tenant-*` or `platform-enforced*`. Use your own original config and delete the parts that were pasted in. Exit code 2 means the file is empty or is not a complete Alertmanager config.
 
 ### AlertmanagerNotificationsFailing
 
@@ -387,6 +412,8 @@ One kind of notification (Slack or email, for example) failed more than 1% of th
    ```bash
    kubectl logs -n monitoring -l app.kubernetes.io/name=alertmanager -c alertmanager --tail=200
    ```
+
+   If Alertmanager was not deployed by the Prometheus Operator, use the label `app=alertmanager`.
 
 2. Act on the reason:
 

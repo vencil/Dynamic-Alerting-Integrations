@@ -27,7 +27,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 
 | What you want to do | Read |
 |---|---|
-| Keep config in Git and deploy with Argo CD or Flux | [GitOps deployment](gitops-deployment.en.md) |
+| Keep config in Git and deploy with Argo CD or Flux | [GitOps deployment](gitops-deployment.en.md); with the Prometheus Operator, see [this section](prometheus-operator-integration.en.md#deploy-with-argo-cd-or-flux) for rules and routes |
 | Decide how much resource threshold-exporter needs | [Deployment sizing](deployment-sizing.en.md) |
 | Make sure someone knows when the alerting platform itself is down | [Alerting-plane self-liveness](alerting-plane-self-liveness.en.md) |
 | Connect synthetic probes you already have | [Synthetic probe interop](synthetic-probe-interop.en.md) |
@@ -38,7 +38,7 @@ Connect the platform to the environment you already have. Pick the row that matc
 | What you want to do | Read |
 |---|---|
 | Let a tenant pull its own metrics into its own Prometheus | [Tenant federation](tenant-federation.md) (Chinese only) |
-| Let a tenant query its own logs | [Tenant log query](tenant-log-query.md) (Chinese only) |
+| Let a tenant query the platform's records about it (not its application logs) | [Tenant log query](tenant-log-query.md) (Chinese only) |
 | Sign in with self-hosted GitLab | [GitLab CE SSO](gitlab-ce-sso.en.md) |
 | Turn edits made in the UI into GitHub / GitLab pull requests | [VCS integration](../vcs-integration-guide.md) (Chinese only) |
 

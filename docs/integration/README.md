@@ -27,7 +27,7 @@ lang: zh
 
 | 你想做的事 | 看這一頁 |
 |---|---|
-| 用 Git 管理設定，由 Argo CD 或 Flux 部署 | [GitOps 部署](gitops-deployment.md) |
+| 用 Git 管理設定，由 Argo CD 或 Flux 部署 | [GitOps 部署](gitops-deployment.md)；用 Prometheus Operator 的話，規則與路由看[這一節](prometheus-operator-integration.md#放進-argo-cd-或-flux) |
 | 決定 threshold-exporter 要多少資源 | [部署容量規劃](deployment-sizing.md) |
 | 確認告警平台自己掛掉時有人知道 | [告警平面自我存活性](alerting-plane-self-liveness.md) |
 | 接上既有的合成探測 | [合成探測對接](synthetic-probe-interop.md) |
@@ -38,7 +38,7 @@ lang: zh
 | 你想做的事 | 看這一頁 |
 |---|---|
 | 租戶把自己的指標拉回自家 Prometheus | [Tenant Federation](tenant-federation.md) |
-| 租戶查自己的日誌 | [租戶日誌查詢](tenant-log-query.md) |
+| 租戶查平台上與自己有關的紀錄（不含應用程式日誌） | [租戶日誌查詢](tenant-log-query.md) |
 | 用自架 GitLab 登入 | [GitLab CE SSO](gitlab-ce-sso.md) |
 | 讓介面上的修改變成 GitHub／GitLab 的 PR | [VCS 整合](../vcs-integration-guide.md) |
 

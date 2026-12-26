@@ -36,6 +36,8 @@ _DOCS_STATING_THE_FLOOR = (
     "docs/integration/byo-prometheus-integration.en.md",
     "docs/integration/federation-integration.md",
     "docs/integration/federation-integration.en.md",
+    "docs/integration/prometheus-operator-integration.md",
+    "docs/integration/prometheus-operator-integration.en.md",
 )
 
 # "Prometheus ≥ 2.42", "Prometheus 需 ≥ 2.42", "Prometheus >= v2.42".

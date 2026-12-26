@@ -21,11 +21,11 @@ lang: zh
 
 路由不用 `AlertmanagerConfig`，原因見 [ADR-403](../adr/403-operator-native-integration-path.md)。
 
-⚠️ 第 4 步需要比 v2.9.0 新的 da-tools：v2.9.0 映像的 `generate-routes` 沒有 `--output-alertmanager`，而 `operator-generate` 預設會多產出 `AlertmanagerConfig`，不要套用它們。 <!-- image-caveat: v2.9.0 -->
+⚠️ 本頁需要比 v2.9.0 新的 da-tools 與規則包。v2.9.0 還沒有這裡用到的 `--output-alertmanager`、`--secret-mounts`、`--selector-label`，也沒有平台規則包。 <!-- image-caveat: v2.9.0 -->
 
 ## 開始前
 
-- 叢集已裝 Prometheus Operator。下面兩個 CRD 都要查得到：
+- Prometheus ≥ 2.42，Prometheus Operator ≥ 0.66.0。`helm upgrade` 不會更新 CRD，從舊版升上來的要[另外更新](https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack#upgrading-chart)。下面兩個 CRD 都要查得到：
 
   ```bash
   kubectl get crd prometheusrules.monitoring.coreos.com servicemonitors.monitoring.coreos.com
@@ -49,6 +49,8 @@ prometheus:
     ruleSelector: {}
     serviceMonitorSelectorNilUsesHelmValues: false
     serviceMonitorSelector: {}
+    probeSelectorNilUsesHelmValues: false    # 做端點探測才需要
+    probeSelector: {}
 ```
 
 - `da_cluster` 讓告警分得出來自哪個叢集。自己管理 Prometheus CR 時，寫在 `spec.externalLabels`。
@@ -69,11 +71,11 @@ rules:
         release: kube-prometheus-stack       # 改成你的 Helm release 名稱
 ```
 
-租戶設定的給法與 ConfigMap 模式相同，見 [GitOps 部署](gitops-deployment.md)。
+租戶設定（`conf.d/`）一樣放在 ConfigMap，見 [GitOps 部署](gitops-deployment.md#3-configmap-assembly)。⚠️ 那一頁產生的規則與路由 ConfigMap，Operator 不會讀；規則與路由請照下面的第 3、4 步。
 
 ### 租戶的資料庫 exporter
 
-這一份要自己寫。`namespaceSelector` 填租戶的 namespace，`selector` 填 exporter Service 上的 label：
+這一份要自己寫。`namespaceSelector` 填租戶的 namespace，`selector` 填 exporter Service 上的 label，`port` 填 Service 上的 port 名稱：
 
 ```yaml
 apiVersion: monitoring.coreos.com/v1
@@ -90,7 +92,7 @@ spec:
       - db-b
   selector:
     matchLabels:
-      prometheus.io/scrape: "true"
+      prometheus.io/scrape: "true"        # 要是 label，不是 annotation；對不上時不會報錯
   endpoints:
     - port: metrics
       interval: 10s
@@ -154,10 +156,14 @@ spec:
 ## 3. 載入規則
 
 ```bash
+da-tools compile-custom-alerts --config-dir conf.d \
+  --out rule-packs/rule-pack-custom-alerts.yaml
 da-tools operator-generate --components rules --gitops \
   --rule-packs-dir rule-packs/ --output-dir deploy/rules/
 kubectl apply -f deploy/rules/
 ```
+
+第一條把租戶自訂的告警（`_custom_alerts`）編成規則包。⛔ 少了它，自訂告警不會響，也沒有任何錯誤；租戶改了自訂告警就要整段重跑。
 
 每個規則包產出一個 `PrometheusRule`。Helm release 不叫 `kube-prometheus-stack` 時，加 `--selector-label release=<名稱>`。
 
@@ -179,6 +185,7 @@ kubectl apply -f deploy/rules/
 
 - 它必須是完整的設定，至少有 `route.receiver` 與對應的 receiver。
 - ⛔ 不要拿 `alertmanager-<CR 名稱>-generated` 這個 Secret 的內容來用，那是 Operator 的輸出。
+- 有用自訂模板（`templateFiles`）的話，把每個 `.tmpl` 存成檔，下一步一起放進 Secret。
 - 要把 `Watchdog` 心跳接到外部監測，就在這裡定義名為 `watchdog-heartbeat` 的 receiver，見[告警平面自我存活性](alerting-plane-self-liveness.md)。平台的心跳路由排在最前面，kube-prometheus-stack 把 `Watchdog` 送往 `null` 的那條不會再收到它。
 
 ### 產生並寫入 Secret
@@ -195,6 +202,8 @@ kubectl create secret generic da-alertmanager-config -n monitoring \
   | kubectl apply --server-side --force-conflicts -f -
 ```
 
+- 有自訂模板就多加 `--from-file=<檔名>.tmpl`，每個檔一個。它們會掛在 `/etc/alertmanager/config/`。
+- 產生時印出的 `WARN` 要逐條處理，那是可能漏送或誤靜音的設定。
 - `conf.d` 改了就用**同一份** `alertmanager.base.yaml` 重跑，不要拿上次的輸出當輸入。
 - ⛔ Secret 裡的 key 必須叫 `alertmanager.yaml`。名稱或 key 不對時 Operator 不會報錯，而是換上一份空的設定，**所有通知都會被丟掉**。
 
@@ -203,15 +212,17 @@ kubectl create secret generic da-alertmanager-config -n monitoring \
 ```yaml
 alertmanager:
   alertmanagerSpec:
-    useExistingSecret: true           # chart 不再讀 alertmanager.config
+    useExistingSecret: true           # chart 不再讀 alertmanager.config 與 templateFiles
     configSecret: da-alertmanager-config
     secrets:                          # secret-mounts.json 裡每個 mounts[].name
       - da-db-a
 ```
 
+⛔ 先確認 `secrets` 列的每個 Secret 都存在（`kubectl get secret -n monitoring`）。列了不存在的，Alertmanager Pod 起不來。
+
 自己管理 Alertmanager CR 時，把 `configSecret` 與 `secrets` 寫在它的 `spec`，而且不要設 `spec.alertmanagerConfiguration`，它會蓋過 `configSecret`。
 
-`secrets` 列的是租戶 receiver 的憑證，要與 Alertmanager 在同一個 namespace。漏列一個，用到它的通知就送不出去。憑證怎麼寫見 [receiver 憑證](byo-alertmanager-integration.md#憑證放在-secretsecretref)。路徑不用改：Operator 掛載的位置就是 `generate-routes` 的預設值。
+`secrets` 列的是 receiver 的憑證，包含你自己設定裡用到的（例如 `watchdog-heartbeat`），要與 Alertmanager 在同一個 namespace。漏列一個，用到它的通知就送不出去。憑證怎麼寫見 [receiver 憑證](byo-alertmanager-integration.md#憑證放在-secretsecretref)。路徑不用改：Operator 掛載的位置就是 `generate-routes` 的預設值。
 
 ### 其他團隊的 AlertmanagerConfig
 
@@ -234,10 +245,10 @@ kubectl port-forward -n monitoring svc/prometheus-operated 9090 &
 da-tools byo-check prometheus --prometheus http://localhost:9090
 
 kubectl port-forward -n monitoring svc/alertmanager-operated 9093 &
-curl -s localhost:9093/api/v2/status | jq -r '.config.original' | head -40
+curl -s localhost:9093/api/v2/status | jq -r '.config.original' | grep -A40 '^route:'
 ```
 
-- `operator-check` 看物件在不在、Secret 有沒有掛上。它看不出 selector 對不上。
+- `operator-check` 看物件在不在、Secret 有沒有掛上。它看不出 selector 對不上。放進 CI 要加 `--ci`，失敗時結束碼才會非零。
 - `byo-check` 看 Prometheus 實際載入的設定、指標與規則。
 - 最後一條看 Alertmanager 實際使用的設定，`route.routes` 開頭應是平台的路由。
 
@@ -262,15 +273,27 @@ monitoring-config/
 CI 在 `conf.d/`、`rule-packs/` 或 `alertmanager/` 改動時重新產生。以 Sealed Secrets 為例：
 
 ```bash
+da-tools generate-routes --config-dir conf.d --validate --strict
+da-tools compile-custom-alerts --config-dir conf.d \
+  --out rule-packs/rule-pack-custom-alerts.yaml
 da-tools operator-generate --components rules --gitops \
   --rule-packs-dir rule-packs/ --output-dir deploy/rules/
 da-tools generate-routes --config-dir conf.d --output-alertmanager \
-  --base-config alertmanager/alertmanager.base.yaml -o alertmanager.yaml
+  --base-config alertmanager/alertmanager.base.yaml -o alertmanager.yaml \
+  --secret-mounts-out secret-mounts.json
 kubectl create secret generic da-alertmanager-config -n monitoring \
   --from-file=alertmanager.yaml --dry-run=client -o yaml \
   | kubeseal --cert sealed-secrets.pem --format yaml > deploy/secrets/da-alertmanager-config.yaml
 rm alertmanager.yaml
 ```
+
+- 第一行不能省：它會擋下寫成明文的憑證。
+- `secret-mounts.json` 的清單變了，就要同步改 `alertmanagerSpec.secrets`，否則新的 receiver 送不出通知。
+- 前面若已手動建過同名的 Secret，先執行下面這行交給 Sealed Secrets 管理，否則之後的更新不會生效。每個手動建過的 Secret 都要做：
+
+  ```bash
+  kubectl annotate secret da-alertmanager-config -n monitoring sealedsecrets.bitnami.com/managed=true
+  ```
 
 執行環境要裝 `kubectl` 與 `kubeseal`；要讓 CI 自動 commit，還得給它寫入 repo 的權限。
 
@@ -327,7 +350,9 @@ spec:
      -o jsonpath='{.data.alertmanager\.base\.yml}' > alertmanager.base.yaml
    ```
 
-3. 在同一個維護時段做完步驟 4，並停掉舊的 Prometheus 送告警。⚠️ 新舊兩邊同時送，同一件事可能收到兩份通知。
+   檔案是空的，就把指令裡的 `alertmanager\.base\.yml` 換成 `alertmanager\.yml` 再取一次。第一行若是 `# GENERATED by`，那是產物，改用你 Git 裡的原稿。kube-prometheus-stack 的 `alertmanager.config` 若已有你自己的 receiver 或路由，也要合併進來。
+
+3. 在同一個維護時段做完步驟 4，並從舊的 `prometheus.yml` 移除 `alerting:` 區塊後重新載入，讓它停止送告警。先不要刪除舊的 Prometheus。⚠️ 新舊兩邊同時送，同一件事可能收到兩份通知。
 4. 觀察幾天沒問題，再刪除舊的規則 ConfigMap。
 
 [`da-tools migrate-to-operator`](../cli-reference.md#migrate-to-operator) 可以把你自己寫的規則 ConfigMap 轉成 `PrometheusRule`，並附一份檢核清單。
@@ -336,7 +361,7 @@ spec:
 
 1. 從 Git 重新套用舊的規則 ConfigMap 與 Alertmanager 設定。
 2. 把 chart 的 `rules.mode` 改回 `configmap`，並讓舊的 Prometheus 恢復送告警。
-3. 還原 Alertmanager CR 的 `configSecret`，再刪除新的規則：`kubectl delete -f deploy/rules/`。
+3. 還原 Alertmanager CR 的 `configSecret`，再刪除新的規則：`kubectl delete -f deploy/rules/`。用 Argo CD 或 Flux 時，改成從 Git 移除 `deploy/rules/`，直接刪會被同步回來。
 
 ⚠️ 不要用 `kubectl get -o yaml` 的輸出當備份：裡面帶著 `resourceVersion`，物件刪掉後就套用不回去。
 
@@ -376,7 +401,7 @@ kubectl get secret da-alertmanager-config -n monitoring -o jsonpath='{.data}' | 
 
 ### generate-routes 拒收來源設定
 
-結束碼 1，表示 `alertmanager.base.yaml` 是先前的輸出，或裡面有 `tenant-*`、`platform-enforced*` 這類平台產生的 receiver。改用你自己原本的設定，刪掉貼進去的部分。
+結束碼 1 表示 `alertmanager.base.yaml` 是先前的輸出，或裡面有 `tenant-*`、`platform-enforced*` 這類平台產生的 receiver。改用你自己原本的設定，刪掉貼進去的部分。結束碼 2 表示檔案是空的，或不是完整的 Alertmanager 設定。
 
 ### AlertmanagerNotificationsFailing
 
@@ -387,6 +412,8 @@ kubectl get secret da-alertmanager-config -n monitoring -o jsonpath='{.data}' | 
    ```bash
    kubectl logs -n monitoring -l app.kubernetes.io/name=alertmanager -c alertmanager --tail=200
    ```
+
+   不是用 Prometheus Operator 部署的，label 改成 `app=alertmanager`。
 
 2. 依原因處理：
 
