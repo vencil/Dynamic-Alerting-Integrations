@@ -3,7 +3,7 @@
 # specs — every spelling. `test.fixme()` is allowed; whether a parked test
 # names its issue is judged at run time by tests/e2e/reporters/parked-tests.ts
 # (#1449), which sees spellings no lint can.
-# Policy: docs/internal/testing-playbook.md §v2.7.0 LL §2.
+# Policy: docs/internal/testing-playbook.md §Playwright E2E 測試.
 # Rule: tests/e2e/eslint.config.mjs pins `playwright/no-skipped-test` with
 # `{ allowConditional: false, disallowFixme: false }`.
 #

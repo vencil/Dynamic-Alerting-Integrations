@@ -30,7 +30,7 @@ Severity -> action (the unified table is finalised in TRK-314; L2 uses this):
 
 Why a central registry instead of in-chart `# rationale:` comments: `helm
 template` strips comments (capabilities driven by values via `toYaml` lose
-them), and one audit surface (this dict + docs/internal/iac-lint-baseline.md)
+them), and one audit surface (this dict)
 beats grepping every chart. There is therefore NO PR-body bypass for L2 —
 exemptions go through the registry (Critical is never exemptable).
 
@@ -118,8 +118,8 @@ DANGEROUS_SOURCE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 # --- Central exemption registry (epic #448 / TRK-312) -----------------------
 # (chart, check) or (chart, check, container) -> rationale. A registered HIGH
-# finding becomes a recorded baseline-High (non-blocking) and is listed in
-# docs/internal/iac-lint-baseline.md. The 3-tuple form exempts one container
+# finding becomes a recorded baseline-High (non-blocking); this dict is the
+# only list. The 3-tuple form exempts one container
 # only (the name kube-linter quotes in its message): the same check failing on
 # a sibling container in that chart still BLOCKS (#4734 — a chart-wide key let
 # tenant-api's main-container exemption swallow its git init containers).
@@ -559,7 +559,7 @@ def main() -> int:
             f"\nOK Container SAST Layer 2 (Helm) — 0 BLOCK / {n_warn} baseline-High "
             f"/ {n_info} INFO across {len(charts)} chart(s).\n"
             f"   容器 SAST 第 2 層通過：0 阻擋；High 走中央豁免登記"
-            f"（記於 docs/internal/iac-lint-baseline.md），不擋 merge。"
+            f"（EXEMPTIONS，附理由），不擋 merge。"
         )
         return EXIT_OK
 

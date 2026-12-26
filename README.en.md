@@ -126,7 +126,7 @@ Full comparison with Alertmanager routing examples: [Config-Driven Design](docs/
 | [`helm/`](helm/) | Helm charts, one per subdirectory; `values-db-*.yaml` are demo values for `mariadb-instance` | Deployment / chart templates |
 | [`k8s/`](k8s/) | Raw K8s manifests: namespaces, monitoring (Prometheus/Alertmanager/Grafana), CRD (tenant-api is deployed only by [`helm/tenant-api`](helm/tenant-api/)) | Spin up the demo environment |
 | [`rule-packs/`](rule-packs/) | Rule-pack source YAMLs, one per pack (`rule-pack-<tech>.yaml`) + [ALERT-REFERENCE](rule-packs/ALERT-REFERENCE.en.md) | Add / modify alerting rules |
-| [`scripts/`](scripts/) | Shell entrypoints + 239 Python tools under `scripts/tools/{ops,dx,lint}`; `bench/` holds the Go benchmark harness CI and local runs share | Run tools, linting, DX |
+| [`scripts/`](scripts/) | Shell entrypoints + 238 Python tools under `scripts/tools/{ops,dx,lint}`; `bench/` holds the Go benchmark harness CI and local runs share | Run tools, linting, DX |
 | [`tests/`](tests/) | Python pytest (`test_*.py`), `e2e/` Playwright, `manual/` hand-run scripts; each directory is described in [tests/README](tests/README.md) | Run / add tests |
 | [`tools/`](tools/) | `portal/`: da-portal's frontend sources and tests | Portal UI changes |
 | [`try-local/`](try-local/) | docker compose that runs the whole stack locally | See it running first |

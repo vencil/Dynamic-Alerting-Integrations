@@ -84,7 +84,7 @@ CI 每夜分到的機器不固定，CPU 型號混雜。拿今夜的絕對耗時�
 
 ### 1. 滑動基準必然誤關
 
-拿 30 夜的真實序列，逐一對每支測試注入 +20% 的永久退化，再逐夜重播採用滑動基準的監測器。開票後還有 10 夜以上可觀察的 120 個情境，**120 個全部被誤關**，從開票到關票中位數 6 夜、最長 9 夜。其餘情境的觀察期不足，不代表安全，不可拿來算比例。資料與方法見 [`audit-reports/bench-trend-2026-08/`](../internal/audit-reports/bench-trend-2026-08/README.md)。
+拿 30 夜的真實序列，逐一對每支測試注入 +20% 的永久退化，再逐夜重播採用滑動基準的監測器。開票後還有 10 夜以上可觀察的 120 個情境，**120 個全部被誤關**，從開票到關票中位數 6 夜、最長 9 夜。其餘情境的觀察期不足，不代表安全，不可拿來算比例。資料與方法見 [`audit-reports/bench-trend-2026-08/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/89cab23ddcb96b89d6a5e74850f790d82c1f0962/docs/internal/audit-reports/bench-trend-2026-08)。
 
 ### 2. 機器身分是主導的噪音來源
 

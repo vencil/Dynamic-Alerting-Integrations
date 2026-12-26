@@ -46,7 +46,7 @@ lang: zh
 | | `assertNoAbsoluteRootHrefs(page)` | 找出 `href="/foo"` 樣式的絕對根路徑（TRK-104 風險） | 不檢查 fragment / external link |
 | `axe-helper.ts` | `checkA11y(page, opts)` | 跑 axe-core WCAG 2.1 AA scan，回傳 `violations` | 不自動 fail；caller 自己決定 budget |
 | | `waitForPageReady(page, sel?)` | 等 networkidle + 可選的 selector visible（CI Python http.server 慢需要） | 不等 React mount 完成 |
-| `diagnostic-matchers.ts` | `toBeVisibleWithDiagnostics()` Playwright matcher | element 找不到時 dump 所有 `[data-testid]` 與 `aria-label` 到失敗訊息（見 testing-playbook §LL §11 cold-start） | 不取代 `toBeVisible`；只在 cold-start 風險點用 |
+| `diagnostic-matchers.ts` | `toBeVisibleWithDiagnostics()` Playwright matcher | element 找不到時 dump 所有 `[data-testid]` 與 `aria-label` 到失敗訊息（見 testing-playbook §Playwright E2E 測試） | 不取代 `toBeVisible`；只在 cold-start 風險點用 |
 | `tenant-api.ts` | `mockTenantApi(page, { tenants, me, views, groups })` | 代答 tenant-manager 掛載時的 GET（search / me / views / groups），每個答覆先經 `tools/portal/tests/helpers/api-fixture.ts` 以 swagger 驗證（與 Vitest 同一套）；回傳各端點收到的 URL | 不代答寫入端點：spec 自己 `page.route` + `fulfillApi(route, <definition>, reply)`（同樣驗證） |
 | | `loadTenantManager(page, query?)` | `loadPortalTool(page, 'tenant-manager', query)` 後等到離開載入畫面 | 不 mock API |
 | | `tenantSummary(id, overrides)` / `searchPage(items)` / `errorReply(status, code)` / `raw(status, body)` / `WRITER_ME` | 組答覆；`raw()` 是唯一不驗證的出口，留給「故意不是 tenant-api 的答覆」 | — |
@@ -154,8 +154,8 @@ GitHub Actions：`.github/workflows/ci.yml` 的 `smoke-tests-run` job，它自�
 ## Debug
 
 - **Element not found**：`npm run test:ui` 看 selector；`toBeVisibleWithDiagnostics()` 失敗時自動 dump 所有 testid（見 fixture contract 表）
-- **Cold-start 風險**：先看 [testing-playbook.md §LL §11](../../docs/internal/testing-playbook.md) 的 cold-start contract
-- **CI flake / hang**：先看 [testing-playbook.md §LL §13](../../docs/internal/testing-playbook.md)（CI E2E hang → reproduce locally first）
+- **Cold-start 風險**：先看 [testing-playbook.md](../../docs/internal/testing-playbook.md#斷言某個狀態之前先讓它進入那個狀態)
+- **CI flake / hang**：先在本機重現，見 [testing-playbook.md](../../docs/internal/testing-playbook.md#卡住時怎麼查)
 - **截圖**：失敗時自動存 `test-results/`；HTML report 跑 `npx playwright show-report`
 
 ## Best Practices（局部，互補）
@@ -169,5 +169,4 @@ GitHub Actions：`.github/workflows/ci.yml` 的 `smoke-tests-run` job，它自�
 ## Related
 
 - [Testing Playbook](../../docs/internal/testing-playbook.md) — CI flake / Go race / Playwright timeout 排錯
-- [test-coverage-matrix.md](../../docs/internal/test-coverage-matrix.md) — E2E 場景 × 功能域覆蓋矩陣
 - [Playwright docs](https://playwright.dev/docs/intro)

@@ -2,9 +2,11 @@
 
 Local-only harness measuring end-to-end alert latency through the full
 stack: tenant config write → exporter scan/reload → Prometheus scrape +
-evaluation → Alertmanager dispatch → webhook receiver. Implements the
-5-anchor measurement protocol from
-[`docs/internal/archive/design/phase-b-e2e-harness.md`](../../docs/internal/archive/design/phase-b-e2e-harness.md).
+evaluation → Alertmanager dispatch → webhook receiver.
+
+How to read the results, the five time anchors, and the recorded baselines are in the
+[Benchmark Playbook §端到端告警延遲](../../docs/internal/benchmark-playbook.md#端到端告警延遲).
+This file covers running the stack by hand and changing the harness.
 
 The harness produces per-run JSON with the 5-anchor breakdown; an
 aggregator (`aggregate.py`) computes P50/P95/P99 + bootstrap 95% CI
@@ -12,11 +14,11 @@ and applies the ±30% calibration gate against a customer-anon baseline.
 
 ## Why local-only (not CI on every PR)
 
-Per design doc §8.1: cold start (compose up + healthcheck + 30 runs ×
+Cold start (compose up + healthcheck + 30 runs ×
 2 phases + teardown) is ~5–8 minutes wall-clock. Running on every PR
-would dominate CI cost without producing actionable signal. The nightly
-`bench-e2e-record.yaml` workflow (manually-dispatched on `main`) is the
-canonical CI invocation; for ad-hoc maintainer runs use `make bench-e2e`.
+would dominate CI cost without producing actionable signal. The
+`bench-e2e-record.yaml` workflow (monthly schedule plus manual dispatch,
+on `main`) is the canonical CI invocation; for ad-hoc maintainer runs use `make bench-e2e`.
 
 ## Quick start (≥ 30-tenant fixture, ~5 min wall-clock)
 
@@ -51,8 +53,8 @@ cp -r fixture/synthetic-v2/conf.d/* fixture/active/conf.d/
 # as another uid, so make them readable (the fixture is synthetic).
 chmod -R a+rX fixture/active/conf.d
 
-# 3. Pre-create the bench-run-{i} placeholder files (per design §5.1
-#    — driver mutates these mid-run; pre-creating avoids fsnotify
+# 3. Pre-create the bench-run-{i} placeholder files (driver
+#    mutates these mid-run; pre-creating avoids fsnotify
 #    create-vs-modify event-path divergence).
 for i in $(seq 0 30); do
     cat > "fixture/active/conf.d/bench-run-${i}.yaml" <<EOF
@@ -210,8 +212,8 @@ the 5-anchor breakdown for both fire and resolve phases:
 ```
 
 `stage_ms` value `-1` = stage skipped or upstream anchor missing.
-Per design §5.2 the resolve phase has `stage_ab_skipped=true` because
-the resolve path doesn't mutate the fixture (no scan/reload), so A/B
+The resolve phase has `stage_ab_skipped=true` because
+it doesn't mutate the fixture (no scan/reload), so A/B
 are not measurable in the strict sense.
 
 `gate_status` is `"pending"` in **per-run** output by design — the
@@ -239,6 +241,21 @@ each run in its own group → no cross-run dedup interference. Pushgateway
 metrics are explicitly DELETEd in the driver's `finally:` block to
 prevent stale state from bleeding into the next run.
 
+## Constraints to keep when changing the harness
+
+- The driver stays inside compose. T0/T4 and the services' timestamps must
+  come from one kernel clock.
+- Stage C is not split into scrape and evaluation. The two run on
+  independent 5s grids, so the split would only report their random phase
+  difference.
+- Alertmanager keeps `group_wait: 0s` and `send_resolved: true`; batching
+  delay is not part of the measurement, and the resolve phase needs the
+  second webhook.
+- The receiver has no authentication. Do not publish its port on the host
+  network or a shared runner.
+- Kubernetes Service discovery, rolling restarts, RBAC and NetworkPolicy are
+  not exercised here.
+
 ## Calibration gate
 
 `aggregate.py` reads the most recent `synthetic-v2` aggregate JSON and
@@ -251,7 +268,7 @@ one of three statuses to the aggregate output:
 | `failed` | P95 outside ±30% — investigate before merging |
 | `pending` | No comparison done: a synthetic fixture, or no synthetic baseline to compare with |
 
-Design rationale: §6.5 of the e2e-harness design doc. The ±30% envelope
+The ±30% envelope
 absorbs CI runner-noise without admitting genuine regressions.
 
 ## CI
@@ -269,7 +286,7 @@ Two GitHub Actions workflows touch this harness:
   — attaches the latest `bench-baseline.txt` artifact to GitHub Releases
   on tag push.
 
-There is no per-PR bench job by design (§8.1 cost rationale above).
+There is no per-PR bench job (cost rationale above).
 
 ## Failure modes & debugging
 
@@ -283,7 +300,7 @@ it ends.
   for fixture parse errors.
 - **All `T3_unix_ns: 0`**: alert rule didn't match. Inspect Prometheus
   UI at `http://localhost:9090/alerts` while harness is paused, or
-  query `actual_metric_value > on(tenant) group_left(metric) user_threshold{metric="bench_trigger"}`
+  query `actual_metric_value > on(tenant) group_left(component, metric) user_threshold{component="bench", metric="trigger"}`
   manually.
 - **Receiver gets 0 posts**: Alertmanager → receiver route broken.
   Check `docker compose logs alertmanager` for webhook delivery errors;
@@ -295,7 +312,6 @@ it ends.
 
 ## Cross-refs
 
-- Design doc: [`docs/internal/archive/design/phase-b-e2e-harness.md`](../../docs/internal/archive/design/phase-b-e2e-harness.md)
 - Ops cookbook: [`docs/internal/benchmark-playbook.md`](../../docs/internal/benchmark-playbook.md#端到端告警延遲) §端到端告警延遲
 - Aggregate logic: [`aggregate.py`](aggregate.py) (calibration gate matrix)
 - Driver: [`driver/driver.py`](driver/driver.py)

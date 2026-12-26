@@ -1,174 +1,85 @@
 ---
-title: "JSX Multi-File Pattern (ESM modules under tools/portal/src/)"
-audience: [maintainer, ai-agent]
-purpose: |
-  How to split a 1500+-line interactive JSX tool into a directory of
-  focused ESM modules, and which lint / build gates enforce the pattern.
-
-  Originally codified in the jsx-loader dep-chain era (PR-2d #153 /
-  PR #156 / PR #158). Rewritten after TD-030z (jsx-loader now only
-  loads esbuild ESM dist bundles) + TRK-242 (portal source moved to
-  tools/portal/src/) made the frontmatter `dependencies:` +
-  `window.__X` self-registration mechanism historical. The legacy
-  background is kept at the end — older PRs and git history still
-  speak that dialect.
+title: "JSX 多檔寫法 (JSX Multi-File Pattern)"
+tags: [documentation, internal, portal]
+audience: [maintainers, ai-agent]
+version: v2.9.0
 verified-at-version: v2.9.0
+lang: zh
 ---
 
-# JSX Multi-File Pattern
+# JSX 多檔寫法 (JSX Multi-File Pattern)
 
-## TL;DR
+`tools/portal/src/interactive/tools/` 的工具長到該拆檔時看這頁：怎麼拆、檔案之間怎麼引用、改完怎麼確認。
 
-When `tools/portal/src/interactive/tools/foo.jsx` grows past ~1500 lines (the
-soft cap codified by issue #152 / PR #154), split it into:
+單檔超過 1500 行時 lint 會提醒，超過 2500 行會擋（`check_jsx_linecount.py`，只看 `.jsx`）。
 
-```
+## 怎麼拆
+
+工具本身留在原檔，負責組裝；其他拆進同名目錄：
+
+```text
 tools/portal/src/interactive/tools/
-  foo.jsx                       ← orchestrator (export default; ~200-800 lines)
+  foo.jsx            ← 組裝，export default
   foo/
-    fixtures/                   ← static data (DEMO_X)
-    utils/                      ← pure functions
-    hooks/                      ← custom React hooks
-    components/                 ← function components (.jsx)
-    views/                      ← early-return view bodies (.jsx)
+    fixtures/        ← 靜態資料
+    utils/           ← 純函式
+    hooks/           ← 自訂 React hook
+    components/      ← 元件（.jsx）
+    views/           ← 整頁的替代畫面，例如載入中、錯誤（.jsx）
 ```
 
-Wiring is plain ESM:
+檔案之間用一般的 ESM import：
 
 ```js
-// foo/utils/calc.js — declare at module scope, export ONCE at file tail
-function computeEstimates(input) { ... }
+// foo/utils/calc.js：先宣告，在檔尾 export 一次
+function computeEstimates(input) { /* … */ }
 export { computeEstimates };
 ```
 
 ```js
-// foo.jsx — orchestrator
+// foo.jsx
 import { computeEstimates } from './foo/utils/calc.js';
 import { FooBar } from './foo/components/FooBar.jsx';
 
-export default function Foo() { ... }
+export default function Foo() { /* … */ }
 ```
 
-Cross-tool shared code lives in `_common/` and is imported the same way
-(`import { parseYaml } from './_common/validation/yaml-parser.js';`).
-No `window.__X` wiring, no frontmatter `dependencies:` in NEW files —
-many existing orchestrators still carry a vestigial `dependencies:`
-block (frontmatter is stripped at build time, so it has no runtime
-meaning), but the mechanism itself is legacy
-(see [Legacy background](#legacy-background-jsx-loader-dep-chain-era)).
+多個工具共用的放 `_common/`，用同樣的方式 import。先看 [`_common/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tools/portal/src/interactive/tools/_common/README.md) 有沒有現成的。
 
-## Conventions and the gates that enforce them
+## 規則與檢查
 
-| Convention | Enforced by |
+| 規則 | 誰檢查 |
 |---|---|
-| Components export via `export default`; shared symbols via a tail `export { A, B };` clause — declarative named exports (`export function` / `export const` / …) are FATAL | `check_jsx_loader_compat.py` (`jsx-loader-compat-check` hook, `.jsx` under `tools/portal/src/`) |
-| Bare import specifiers limited to `react` / `lucide-react` (both are bundled per-tool from tools/portal's lockfile; lucide-react was a `window.lucideReact` read off a CDN before #4527); cross-file reuse = relative ESM import | same lint |
-| No module-scope `const X = window.__X;` no-fallback reads (breaks under esbuild `splitting: true` chunk ordering) | `check_window_x_no_fallback.py` (TRK-237; dev-rules §S6) |
-| Parse with the build's esbuild (#3669) | `lint_jsx_syntax.py` (`jsx-syntax-check` hook, `--ci`) — every `tools/portal/src/**/*.jsx` and `*.js`, through the lockfile's esbuild and `tools/portal/esbuild-shared.mjs` (the build's own transform); needs `make portal-deps` |
-| Line caps: warn 1500 / fail 2500 (issue #152) | `check_jsx_linecount.py` (`jsx-linecount-check` hook, `--ci --strict`, no node) — recursively scans `tools/portal/src/interactive/tools/` + `tools/portal/src/getting-started/` `**/*.jsx`; `.js` dep files are not scanned by it |
-| `docs/assets/dist/` is build output and stays out of git (every consumer builds it from source, #3738) | `.gitignore` + `tests/lint/test_portal_dist_not_tracked.py` |
+| 工具用 `export default`；其他符號在檔尾用一個 `export { A, B };`，不寫 `export function`、`export const` | `check_jsx_loader_compat.py` |
+| 套件只能 import `react` 與 `lucide-react`，其他一律相對路徑 | 同上 |
+| 模組層不讀 `window.__X`（見下一節） | `check_window_x_no_fallback.py` |
+| 能被 build 用的 esbuild 解析 | `lint_jsx_syntax.py`，要先 `make portal-deps` |
+| `docs/assets/dist/` 是 build 產物，不進 git | `tests/lint/test_portal_dist_not_tracked.py` |
 
-Loading order is simply the entry's ESM import graph: each tool in
-`docs/assets/tool-registry.yaml` gets a generated entry that imports its
-`file:` (`tools/portal/registry-entries.mjs`), and esbuild (`tools/portal/build.mjs`,
-`splitting: true`) orders chunks so an import target always evaluates
-before its importer. There is nothing to order by hand — and nothing
-implicit to rely on either: don't reintroduce module-scope global
-reads/writes for cross-file communication.
+有些舊檔的 frontmatter 還有 `dependencies:`，build 時會被拿掉，沒有作用。新檔不要寫。
+
+檔名用 kebab-case，符號照類型命名：
+
+| 類型 | 命名 | 例子 |
+|---|---|---|
+| 靜態資料 | `SCREAMING_SNAKE` | `demo-tenants.js` → `DEMO_TENANTS` |
+| 純函式 | 一檔可以有多個 | `yaml-generators.js` → `generateMaintenanceYaml` 等 |
+| hook、元件、畫面 | 檔名就是符號名 | `useFoo.js`、`FooBar.jsx` |
+
+## 會踩的坑
+
+### chunk 順序不能依賴全域變數
+
+- **症狀**：`Cannot destructure property … undefined`，或工具頁空白。單獨測改到的工具可能是好的，壞的是別的工具。
+- **原因**：build 開了 `splitting: true`，會把共用程式切成多個 chunk。只有 import 關係能保證先後；從 `window` 讀值的 chunk 可能先執行。
+- **做法**：跨檔資料一律 import，寫法見 [`dev-rules.md` §S6](dev-rules.md)。不要在 `tools/portal/build.mjs` 用 `define` 或 `inject` 提供全域 React：`define` 會把變數改寫成讀全域值，有同樣的順序問題；`inject` 會連 React 自己的程式一起改到，造成循環 import。
+
+### hook 要在提早 return 之前呼叫
+
+把 `useState`、`useEffect`、`useRef` 抽成自訂 hook 後，要在 `if (loading) return …` 之前無條件呼叫。否則前後兩次 render 的 hook 數不同，React 丟 error #310，整頁空白。
 
 ## Build & verify loop
 
-After ANY portal source change:
-
-1. `make portal-build` — rebuild the local dist (`docs/assets/dist/`)
-   when you want to load the tools in a browser. dist is not in git
-   (#3738): commit only the source. Pages deploy, the da-portal image,
-   the smoke run and `make serve-docs` / `test-e2e*` each build it from
-   source themselves.
-2. `make test-portal` — Vitest unit tests.
-3. Relevant E2E spec(s) under `tests/e2e/` for behavior changes.
-
-## Common gotchas (still current)
-
-### 1. Hooks must obey Rules of Hooks
-
-When extracting a hook (e.g. `useTenantData`):
-
-- The hook's `useState` / `useEffect` / `useRef` calls add to the
-  CALLER's hook count. So if the orchestrator's render path
-  early-returns BEFORE calling the hook on some renders, React
-  will throw error #310 ("rendered fewer/more hooks than during
-  the previous render").
-- **Always call extracted hooks unconditionally before any early
-  returns** (`if (loading) return ...`). Issue #150 commit `2caddc2`
-  was the lesson here — pre-PR-2d the inline `useRef(modalRef)` was
-  AFTER the `if (loading) return`, which masked itself by the
-  pre-existing loading-state bug keeping the page on the spinner.
-  Once that bug was fixed, the hook-count mismatch surfaced and
-  blanked the page.
-
-### 2. Kebab-case filenames vs JS-identifier symbols
-
-Filenames follow kebab-case (`demo-tenants.js`, `yaml-generators.js`)
-but exported symbols must be valid identifiers. House conventions:
-
-- **fixtures**: `SCREAMING_SNAKE` (`demo-tenants.js` → `DEMO_TENANTS`)
-- **utils**: a file often exports several functions
-  (`yaml-generators.js` → `generateMaintenanceYaml` +
-  `generateSilentModeYaml`)
-- **hooks / components / views**: name IS the symbol (`useFoo` /
-  PascalCase)
-
-### 3. The 400-line aspirational target vs the 1500-line lint cap
-
-Issue #153's PR description aspires to "no file > 400 lines" inside
-the decomposed directory. This is **not enforced**. The lint cap
-(issue #152) is 1500 lines (warn) / 2500 (fail). 400 is a personal
-goal — files between 400-1500 are fine, just consider further
-decomposition if a single piece keeps growing.
-
-## Scaffold tool retired
-
-`scripts/tools/dx/scaffold_jsx_dep.py` (`make jsx-extract`, PR #160) was
-retired in issue #1454. It generated the LEGACY boilerplate (frontmatter
-`dependencies:` + `window.__X = X;` self-registration + `const X =
-window.__X;` orchestrator reads, the last of which is FATAL under
-`check_window_x_no_fallback.py`) and still looked for orchestrators under
-the pre-TRK-242 `docs/interactive/tools/` path, so every call failed.
-An ESM extraction is a new file plus one relative `import` — follow the
-TL;DR above.
-
-## Legacy background (jsx-loader dep-chain era)
-
-> Removed in TD-030z; kept here because older PRs (#153/#156/#158/#160)
-> and pre-#264 git history reference these mechanisms.
-
-Before TD-030z, `jsx-loader.html` fetched each tool's `.jsx` at
-runtime, Babel-transformed it in-browser (script mode), and loaded
-dep files listed in the orchestrator's frontmatter
-`dependencies: [...]` array sequentially via `(0, eval)(code)`
-(indirect eval). Two consequences shaped the old pattern:
-
-- **Indirect eval does not leak `const`/`let` to global scope** (only
-  `var` / `function` declarations leak), so each dep file had to
-  self-register explicitly: `window.__X = X;` at file tail, and the
-  orchestrator picked it up with `const X = window.__X;` (S#69
-  PR #156 discovered this; S#70 PR #158 made every pickup explicit
-  rather than relying on undocumented Babel-standalone scope behavior).
-- **`dependencies:` array order mattered** — files were fetched +
-  eval'd sequentially, so a dep referencing `window.__DEMO_X` had to
-  come after the file that registered it.
-
-ESM imports replaced both: esbuild's dep graph handles ordering, and
-module scope replaced the `window.__*` namespace. The same migration
-also made declarative named exports legal at runtime — but the lint
-keeps them out as a convention (single tail `export { ... };` clause
-reads uniformly across the codebase).
-
-## Refs
-
-- **PR #154** — line-count lint codify (#152)
-- **PR #156 / PR #158** — PR-2d Phase 1+2: the original decomposition (legacy dialect)
-- **TD-030z / pre-#264 git history** — ESM dist-bundle migration; legacy loader removal
-- **TRK-242** — portal source moved `docs/interactive/tools/` → `tools/portal/src/interactive/tools/`
-- **testing-playbook §JSX Dependency Loading & Portal Modularization + §LL v2.8.0** — build/dist gotchas (chunk ordering, workers>1, dist rebuild discipline)
+1. `make test-portal`：Vitest 單元測試。
+2. `make test-e2e ARGS="<spec>"`：改到畫面行為時跑相關的 spec，它會先重建 dist。改到 `_common/` 或 import 關係時跑整套，因為所有 chunk 都會重排。
+3. 要用瀏覽器看，先 `make portal-build`。只提交原始碼，dist 由各個使用端自己建。

@@ -4,10 +4,9 @@ purpose: |
   這份是 contributor 第一次進 tests/ 看的 README——目的是 30 秒內回答：
   「我要寫的測試該擺哪、怎麼跑、會不會被 CI 跑到」。
 
-  深入內容（factory 清單、E2E 矩陣、CI job 細節、debug 流程）請看 doc-map：
-    - docs/internal/test-map.md       — 目錄結構 + factory inventory + marker 表
-    - docs/internal/testing-playbook.md — 排錯手冊（CI flake / Go race / Playwright timeout）
-    - docs/internal/test-coverage-matrix.md — 功能域覆蓋矩陣 + benchmark 對照
+  深入內容：
+    - docs/internal/test-map.md       — 注入 seam、helper、marker、怎麼只跑一部分
+    - docs/internal/testing-playbook.md — 排錯手冊（K8s / PromQL / Go flake / Playwright）
 audience: [contributors, ai-agent]
 lang: zh
 ---
@@ -107,16 +106,15 @@ pytestmark = pytest.mark.slow   # PR 的 Python Tests 跳過、nightly 跑、mak
 
 ## 排錯起手式
 
-CI 失敗或 local flake → 查 [testing-playbook.md](../docs/internal/testing-playbook.md)，常見問題：
+CI 失敗或 local flake → 查 [testing-playbook.md](../docs/internal/testing-playbook.md) 開頭的對照表。常見的：
 
-- Go race detector flake → §LL §3
-- Playwright timeout → §LL §4 / §10
-- pytest fixture order issue → §LL §5
-- E2E selector regression → §LL §11（cold-start contract）
+- Go 測試時綠時紅 → [§Go 並發測試 flake](../docs/internal/testing-playbook.md#go-並發測試-flake)
+- Playwright 逾時、找不到元素 → [§Playwright E2E 測試](../docs/internal/testing-playbook.md#playwright-e2e-測試)
+- 測試或 CI 卡住沒輸出 → [§卡住時怎麼查](../docs/internal/testing-playbook.md#卡住時怎麼查)
 
 ## 不要做的事
 
 - ⛔ **不要** hardcode tenant id（`db-a` / `db-b`）— 用 factory 產生 random id（dev-rule #2）
 - ⛔ **不要**自己寫 helper，先看 `factories.py` / `tests/e2e/fixtures/`
-- ⛔ **不要**對沒理由的 `time.Sleep`，用 ticker poll until condition（見 testing-playbook §quiescence-pattern）
+- ⛔ **不要**對沒理由的 `time.Sleep`，用 ticker poll until condition（見 testing-playbook §Go 並發測試 flake）
 - ⛔ **不要**在 Go test 用 `assert.NoError` 在 setup 階段（fail-fast 用 `require.NoError`）

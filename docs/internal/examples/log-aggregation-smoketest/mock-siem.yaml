@@ -74,3 +74,25 @@ spec:
     - port: 8080
       targetPort: 8080
       protocol: TCP
+---
+# `monitoring` denies all ingress by default (k8s/03-monitoring/network-policies.yaml):
+# without this, a CNI that enforces NetworkPolicy drops everything Vector sends here.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-vector-to-mock-siem
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mock-siem
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: vector
+      ports:
+        - protocol: TCP
+          port: 8080

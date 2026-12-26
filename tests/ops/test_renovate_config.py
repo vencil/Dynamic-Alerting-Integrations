@@ -1328,6 +1328,11 @@ def test_a_delivered_action_moves_in_the_pr_that_moves_the_workflows():
                and any("currentDigest" not in d for d in _extract(m))]
     # docker versioning: `v6` is offered `v7`, not `v7.0.1`.
     assert tags["versioningTemplate"] == "docker"
+    # The workflows' own versioning: with another one, a floating `v3` next to
+    # `v3.0.0` upstream can be picked here and `v3.0.0` there.
+    (shas,) = [m for m in cfg["customManagers"] if m.get("datasourceTemplate") == "github-tags"
+               and any("currentDigest" in d for d in _extract(m))]
+    assert shas["versioningTemplate"] == "github-actions"
 
 
 # ---------------------------------------------------------------------------
