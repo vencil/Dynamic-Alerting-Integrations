@@ -1476,10 +1476,12 @@ def _validate_profile_refs(parsed: dict) -> list[str]:
                      f"is not on this tenant's directory chain — a profile is "
                      f"visible only to tenants at its own level or below)"
                      if where else "")
-            warnings.append(Finding(
+            # Blocking under --validate: the reference is dropped, so the
+            # tenant's alerts fall to the inherited route, or to none.
+            warnings.append(skipped_entry_warning(
                 f"  WARN: {tenant}: _routing_profile references unknown "
                 f"profile '{shown_key(profile_name)}'{extra}",
-                kind="unknown_routing_profile", blocks="never", tenant=tenant,
+                kind="unknown_routing_profile", tenant=tenant,
                 field="_routing_profile"))
     return warnings
 

@@ -227,7 +227,7 @@ def validate(data: dict, *, strict: bool = False) -> list[str]:
     #1654 re-review: a check whose INPUT file could not be read is skipped,
     and says so in one line, instead of running on the empty set. Measured
     before this: an unreadable ``_routing_profiles.yaml`` made every tenant's
-    reference an "unknown profile" finding (ERROR under ``--strict``), and an
+    reference an "unknown profile" ERROR, and an
     unreadable tenant file made every profile "defined but not referenced" —
     one bad file, N findings about files that are fine. The ``ERROR: cannot
     read`` line for the bad file is still emitted by ``main`` and still sets
@@ -284,8 +284,10 @@ def validate(data: dict, *, strict: bool = False) -> list[str]:
                 extra = (f" (a profile of that name is defined in {where}, "
                          f"which is not on this tenant's directory chain)"
                          if where else "")
+                # An error whatever --strict says: the generator's
+                # --validate fails on it.
                 messages.append(
-                    f"{severity}: tenant '{tenant}': _routing_profile "
+                    f"ERROR: tenant '{tenant}': _routing_profile "
                     f"references unknown profile '{ref}'{extra}")
 
     # The root's policies, then each subtree's (#2326 (d)): same checks, and

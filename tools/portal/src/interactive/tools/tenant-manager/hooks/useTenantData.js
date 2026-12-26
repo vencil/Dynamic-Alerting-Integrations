@@ -235,8 +235,8 @@ function useTenantData({ setApiNotification, t, q = '' }) {
     }
 
     // addSummary turns one TenantSummary (id + metadata) into the shape the
-    // cards read. The search gives no routing channel or metric count: they
-    // are null, and the card shows "—" rather than an empty or zero value.
+    // cards read. The search gives no routing channel or metric count, so
+    // neither key is set and the card draws no row for them.
     function addSummary(apiTenants, summary) {
       apiTenants[summary.id] = {
         environment: summary.environment || 'unknown',
@@ -245,7 +245,6 @@ function useTenantData({ setApiNotification, t, q = '' }) {
         domain: summary.domain || '',
         expected_exporters: summary.expected_exporters || [],
         owner: summary.owner || '',
-        routing_channel: null,
         // operational_mode is the UI's mode column. #1988: read from
         // config_derived (derived with the exporter's own load,
         // 「依設定推算」), never from the raw silent_mode /
@@ -253,7 +252,6 @@ function useTenantData({ setApiNotification, t, q = '' }) {
         operational_mode: operationalModeFromSummary(summary),
         operational_mode_source: 'config',
         expired_modes: (summary.config_derived && summary.config_derived.expired_modes) || [],
-        metric_count: null,
         tags: summary.tags || [],
         groups: summary.groups || [],
         // #2068: a DEGRADED row (#1680) carries only id + config_error;

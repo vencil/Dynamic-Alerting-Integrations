@@ -123,7 +123,7 @@ def test_synthetic_v2_count_matches_request(fixture_module, tmp_path):
     fixture_module.generate_synthetic_v2(count=200, output_dir=out, with_defaults=False, seed=42)
 
     tenant_files = [
-        p for p in out.rglob("*.yaml") if p.name != "_defaults.yaml"
+        p for p in out.rglob("*.yaml") if not p.name.startswith("_")
     ]
     assert len(tenant_files) == 200
 

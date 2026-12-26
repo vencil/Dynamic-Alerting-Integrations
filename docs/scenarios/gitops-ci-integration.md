@@ -189,7 +189,7 @@ graph LR
         V3["Domain<br/>Policy"]
     end
     subgraph "Stage 2: Generate"
-        G1["Alertmanager<br/>Routes"]
+        G1["檢查<br/>Alertmanager Routes"]
         G2["Blast Radius<br/>Diff"]
         G3["PR Comment"]
     end
@@ -284,6 +284,8 @@ fi
 ### 2.4 Stage 3: Apply
 
 手動觸發（`workflow_dispatch`），需要 `production` environment 審批。各部署路徑的具體操作見下方 §3。
+
+**這一步不部署路由。** 管線只檢查 `_routing*` 寫得對不對；`generate-routes` 產出的是整份 Alertmanager 設定，要不要覆寫線上那份由你決定。路由的變更要等你[產生 ConfigMap、套用並重新載入 Alertmanager](../integration/byo-alertmanager-integration.md#step-5-merge-into-alertmanager-configmap) 後才生效。
 
 <!-- da-tools init 產出的 CI 在提示訊息裡連到這個錨點（_init_ci_common.py 的 _POLICY_DOCS_URL）；改名要一起改。 -->
 <a id="deployment-policy"></a>
@@ -512,7 +514,7 @@ repos:
         pass_filenames: false
 
       - id: da-generate-routes
-        name: Generate Alertmanager routes (validate)
+        name: Check Alertmanager routes
         entry: >-
           ghcr.io/vencil/da-tools:v2.9.0
           generate-routes --config-dir "/src/conf.d" --validate --strict

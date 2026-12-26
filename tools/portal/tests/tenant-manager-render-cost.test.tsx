@@ -103,8 +103,8 @@ describe('TenantCard — memoised, one toggle for all cards', () => {
   });
 });
 
-describe('TenantManager — live data shows "—" for what the API does not give', () => {
-  it('routing and metric count read "—", not empty and not 0', async () => {
+describe('TenantManager — live data draws no row for what the API never gives', () => {
+  it('no routing row, no metric-count row', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       const u = String(url);
       if (u.startsWith('/api/v1/tenants/search')) return json(SEARCH);
@@ -113,8 +113,8 @@ describe('TenantManager — live data shows "—" for what the API does not give
     }));
     render(<TenantManager />);
     const card = await screen.findByRole('article', { name: /Tenant: live-1/ });
-    expect(rowValue(card, 'Metrics')).toBe('—');
-    expect(rowValue(card, 'Routing')).toBe('—');
+    expect(within(card).queryByText('Metrics')).toBeNull();
+    expect(within(card).queryByText('Routing')).toBeNull();
     expect(rowValue(card, 'Owner')).toBe('team-a');
   });
 });

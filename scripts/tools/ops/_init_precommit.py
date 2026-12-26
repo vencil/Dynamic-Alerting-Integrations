@@ -111,7 +111,7 @@ def _gen_precommit_snippet(da_tools_image: str, offset: str = '',
         "        pass_filenames: false\n"
         "\n"
         "      - id: da-generate-routes\n"
-        "        name: Generate Alertmanager routes (validate)\n"
+        "        name: Check Alertmanager routes\n"
         "        entry: >-\n"
         f"          {da_tools_image}\n"
         # #1650: `--dry-run` is never read under `--validate` (the validate
