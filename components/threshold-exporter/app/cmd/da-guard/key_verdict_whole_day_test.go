@@ -686,3 +686,96 @@ func TestKeyVerdict_BothSpellingsBelowAnExpiredLineAreStillRefused(t *testing.T)
 		}
 	}
 }
+
+// Two layers writing one threshold, the upper with a value the exporter does
+// not serve: the lower line stays served, and the verdict is the same whichever
+// spelling each layer uses. The refused value is the main gate's to report, in
+// either spelling.
+func TestKeyVerdict_ARefusedUpperLinesSpellingChangesNoVerdict(t *testing.T) {
+	t.Parallel()
+	const retired, current = "mysql_cpu", "mysql_threads_running"
+	for _, root := range []string{"80", "disable"} {
+		for _, suffix := range []string{"", "_critical"} {
+			for _, shallow := range []string{`"60"`, "disable", "null", "{default: abc}"} {
+				for _, deep := range []string{"abc", "[1, 2]", `""`, "{default: abc}", `{default: abc, expires: "2026-01-01T00:00:00Z"}`,
+					`subtree {default: abc, expires: "2026-01-01T00:00:00Z"}`, `tenant {default: abc, expires: "2026-01-01T00:00:00Z"}`} {
+					t.Run(strings.Join([]string{root, suffix, shallow, deep}, "/"), func(t *testing.T) {
+						t.Parallel()
+						judged := func(shallowKey, deepKey string) string {
+							files := map[string]string{
+								"_defaults.yaml":   "defaults:\n  " + current + ": " + root + "\n",
+								"g/_defaults.yaml": "defaults:\n  " + shallowKey + suffix + ": " + shallow + "\n",
+								"g/h/k/ta.yaml":    "tenants:\n  ta:\n    _metadata: {owner: x}\n",
+							}
+							value, tenant := strings.CutPrefix(deep, "tenant ")
+							value, between := strings.CutPrefix(value, "subtree ")
+							if tenant {
+								files["g/h/k/ta.yaml"] += "    " + deepKey + suffix + ": " + value + "\n"
+							} else {
+								files["g/h/_defaults.yaml"] = "defaults:\n  " + deepKey + suffix + ": " + value + "\n"
+							}
+							if between { // the served line is the deepest one
+								files["g/h/k/_defaults.yaml"] = "defaults:\n  " + shallowKey + suffix + ": {default: abc}\n"
+							}
+							_, _, doc := keyVerdictAt(t, files, kvOutWindow)
+							out := []string{fmt.Sprint("blocks ", doc["blocks"])}
+							for _, row := range doc["tenants"].(map[string]any)["ta"].([]any) {
+								r := row.(map[string]any)
+								if key := strings.Replace(r["key"].(string), retired, current, 1); strings.HasPrefix(key, current) {
+									out = append(out, fmt.Sprint(key, " ", r["verdict"], " ", r["reason"], " ", r["disable"], " ", r["file"]))
+								}
+							}
+							slices.Sort(out)
+							return strings.Join(out, "\n")
+						}
+						want := judged(current, current)
+						for _, keys := range [][2]string{{current, retired}, {retired, current}} {
+							if got := judged(keys[0], keys[1]); got != want {
+								t.Errorf("%s above %s:\n%s\nwant, both %s:\n%s", keys[0], keys[1], got, current, want)
+							}
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+// Only a subtree level's refused line reads the other spelling's entry: the
+// tenant's own line past its expiry, beside the one served in the same file,
+// stays not served, whatever a subtree writes below it.
+func TestKeyVerdict_ATenantsUnservedLineIsNotReadOnTheOther(t *testing.T) {
+	t.Parallel()
+	_, _, doc := keyVerdictAt(t, map[string]string{
+		"_defaults.yaml":   "defaults:\n  mysql_threads_running: 80\n",
+		"g/_defaults.yaml": "defaults:\n  mysql_cpu" + ": abc\n",
+		"g/ta.yaml": "tenants:\n  ta:\n    mysql_cpu" + ": disable\n" +
+			`    mysql_threads_running: {default: "60", expires: "2026-01-01T00:00:00Z"}` + "\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, "mysql_threads_running"); r["reason"] != "not_served" || doc["blocks"] != true {
+		t.Errorf("%v, blocks %v, want not_served and refused", r, doc["blocks"])
+	}
+}
+
+// A row judged on the other spelling's entry carries that line's gate kind, and
+// a lower line whose reading the upper row does not take keeps its findings.
+func TestKeyVerdict_ALowerLinesFindingsAreKept(t *testing.T) {
+	t.Parallel()
+	_, _, doc := keyVerdictAt(t, map[string]string{
+		"_defaults.yaml":     "defaults:\n  mysql_threads_running: 70\n",
+		"g/_defaults.yaml":   "defaults:\n  'mysql_threads_running{db=\"a\"}': 60\n",
+		"g/h/_defaults.yaml": "defaults:\n  'mysql_cpu" + "{db=\"a\"}': abc\n",
+		"g/h/ta.yaml":        "tenants:\n  ta:\n    _metadata: {owner: x}\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, `mysql_cpu{db="a"}`); r["reason"] != "undeliverable" || r["gate_kind"] != "subtree_default_undeliverable" || r["file"] != "g/h/_defaults.yaml" {
+		t.Errorf("the refused line over an undeliverable one: %v", r)
+	}
+	_, _, doc = keyVerdictAt(t, map[string]string{
+		"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\ntenants:\n  ta:\n    mysql_cpu" + ": 60\n" +
+			`    mysql_threads_running: {default: "60", overrides: [{window: "01:00-05:00", value: "50"}, {window: "02:00-03:00", value: "40"}]}` + "\n",
+		"g/ta.yaml": "tenants:\n  ta:\n    mysql_cpu" + `: {default: abc, expires: "2026-01-01T00:00:00Z"}` + "\n",
+	}, kvOutWindow)
+	if r := kvRow(t, doc, "mysql_threads_running"); len(r["dead_entries"].([]any)) != 1 || doc["blocks"] != true {
+		t.Errorf("the served line's covered window: %v, blocks %v", r, doc["blocks"])
+	}
+}
