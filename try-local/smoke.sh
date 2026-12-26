@@ -33,6 +33,10 @@
 #   5. A save of one tenant from check 3 → 200, then its original bytes back.
 #      Checks 1-4 pass while every save is refused, and saving is what the
 #      demo is for.
+#   5b. The same tenant put into maintenance → Prometheus sees the exporter's
+#      user_state_filter{filter="maintenance"}; ended → the series is gone and
+#      the file is the original again. Refused when the seed's _defaults.yaml
+#      declares no maintenance state filter.
 #   6. Would-fire preview through oauth2-proxy and tenant-api (ADR-305 §5:
 #      the recipe-preview container has no port, only a socket shared with
 #      tenant-api): two POST /api/v1/tenants/<id>/recipe-preview for one
@@ -204,6 +208,44 @@ save "${original}# smoke"$'\n'
 save "$original"
 [ "$code" = "200" ] || fail "putting tenant ${tenant}'s own bytes back returned HTTP ${code} (body: ${body}); its file still ends in '# smoke': git checkout try-local/seed/conf.d"
 echo "[smoke] OK: saving a tenant commits it"
+
+# 5b. Maintenance on, seen by Prometheus, off again, the file as it was.
+MODE_TIMEOUT="${SMOKE_MODE_TIMEOUT:-120}"
+maintenance() {  # maintenance <ModeOp json>
+  http_split -X POST -H 'Content-Type: application/json' \
+    --data "$(jq -cn --arg t "$tenant" --argjson m "$1" '{operations: [{tenant_id: $t, maintenance: $m}]}')" \
+    "http://${HOST}:${API_PORT}/api/v1/tenants/batch"
+  [ "$code" = "200" ] || fail "maintenance $(jq -r .action <<<"$1") on tenant ${tenant} returned HTTP ${code} (want 200; body: ${body})"
+}
+await_maintenance_series() {  # await_maintenance_series <count>
+  local n="" deadline=$(( $(date +%s) + MODE_TIMEOUT ))
+  while :; do
+    n="$(curl -sfG "http://${HOST}:${PROM_PORT}/api/v1/query" \
+      --data-urlencode "query=user_state_filter{filter=\"maintenance\",tenant=\"${tenant}\"}" \
+      | jq '.data.result | length' || true)"
+    [ "$n" = "$1" ] && return 0
+    [ "$(date +%s)" -lt "$deadline" ] || return 1
+    sleep 2
+  done
+}
+expires="$(jq -rn 'now + 3600 | todate')"
+maintenance "$(jq -cn --arg e "$expires" '{action: "start", expires: $e, reason: "smoke"}')"
+seen=""
+await_maintenance_series 1 && seen=1
+# Ended before the verdict, so a failure does not leave the demo in maintenance.
+maintenance '{"action": "end"}'
+[ -n "$seen" ] || fail "tenant ${tenant} was put into maintenance, but Prometheus has no user_state_filter{filter=\"maintenance\"} for it after ${MODE_TIMEOUT}s (threshold-exporter)"
+await_maintenance_series 0 || fail "tenant ${tenant}'s maintenance was ended, but Prometheus still has its user_state_filter after ${MODE_TIMEOUT}s"
+# The edit keeps the content, not the author's runs of spaces (before a
+# comment): compare without them, then put the original bytes back.
+after="$(jq -j '.raw_yaml // ""' <<<"$(read_tenant)"; printf x)"
+after="${after%x}"
+[ "$(tr -s ' ' <<<"$after")" = "$(tr -s ' ' <<<"$original")" ] || fail "tenant ${tenant}'s file is not the original after its maintenance ended: git checkout try-local/seed/conf.d"
+if [ "$after" != "$original" ]; then
+  save "$original"
+  [ "$code" = "200" ] || fail "putting tenant ${tenant}'s own bytes back returned HTTP ${code} (body: ${body}): git checkout try-local/seed/conf.d"
+fi
+echo "[smoke] OK: maintenance starts, reaches Prometheus and ends"
 
 for pair in 1500:firing 1:inactive; do
   value="${pair%%:*}"
