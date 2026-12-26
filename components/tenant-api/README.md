@@ -469,16 +469,9 @@ export TA_GITLAB_API_URL=https://gitlab.internal.example.com
 
 ## 部署
 
-> Kubernetes 上的完整導引(Helm values、oauth2-proxy、PR 寫回、HA)以 **[平台工程師指南 §部署 tenant-api](../../docs/getting-started/for-platform-engineers.md)** 為準,本節只給最小指令。
+Kubernetes 的安裝指令與完整導引(Helm values、oauth2-proxy、PR 寫回、HA)見 [平台工程師指南 §部署 tenant-api](../../docs/getting-started/for-platform-engineers.md#部署-tenant-api--da-portaltenant-manager)。
 
-```bash
-# Helm（版本見 Releases / CHANGELOG；省略 --version 取最新，或 --version <x.y.z> 釘版）
-helm install tenant-api oci://ghcr.io/vencil/charts/tenant-api \
-  -n tenant-api --create-namespace -f values-override.yaml
-# 或指向本地 chart：helm install tenant-api ./helm/tenant-api -n tenant-api -f values-override.yaml
-```
-
-`values-override.yaml` 必須設 `writeBack.mode`(沒有預設值,不設 chart 就不 render;#2855),PR 模式另需 `gitRepoUrl`、`writeBack.github.repo`(或 `writeBack.gitlab.project`)與 `writeBack.token.secretName`,欄位說明見 chart 的 `values.yaml`。
+values 必須設 `writeBack.mode`(沒有預設值,不設 chart 就不 render;#2855),PR 模式另需 `gitRepoUrl`、`writeBack.github.repo`(或 `writeBack.gitlab.project`)與 `writeBack.token.secretName`,欄位說明見 chart 的 `values.yaml`。
 
 Chart 會建立:Deployment + oauth2-proxy sidecar、Service、RBAC ConfigMap、NetworkPolicy、PDB。
 

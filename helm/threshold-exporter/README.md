@@ -10,26 +10,11 @@ lang: zh
 
 Dynamic threshold exporter for the Multi-Tenant Alerting platform — ships tenant `user_threshold` metrics via Directory Scanner + SHA-256 hot-reload.
 
-## 快速安裝
+## 安裝
 
-chart 不從 values 產生 conf.d：閾值、維度、state filter 與租戶都寫在你的 conf.d 目錄裡，先組裝成不可變的 ConfigMap 切片，再把切片清單交給 chart（ADR-207）。
+安裝指令見 [`components/threshold-exporter/README.md` §6](../../components/threshold-exporter/README.md#6-部署)，chart 版本也釘在那裡。
 
-```bash
-# 1. 把 conf.d 組裝成切片（--out-dir 不能放在 conf.d 裡面）
-da-tools guard confd-split --config-dir ./conf.d --out-dir ./shards --custom-alert-rules configmap
-
-# 2. 先套用切片（server-side），再安裝並帶上切片清單
-kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply -f -
-# custom-alert-rules.yaml 是自訂告警的 Prometheus 規則，你的 Prometheus 要掛載它
-kubectl apply --server-side -n monitoring -f ./shards/configmaps.yaml -f ./shards/custom-alert-rules.yaml
-helm upgrade --install threshold-exporter \
-  oci://ghcr.io/vencil/charts/threshold-exporter \
-  -n monitoring \
-  -f values-override.yaml \
-  -f ./shards/values.yaml
-```
-
-沒帶 `thresholdConfig.configMaps` 時 render 直接失敗並列出上面兩步。從舊版的 `thresholdConfig.tenants`／`defaults`／…或 `existingConfigMap` 升級：見[遷移指南](../../docs/migration-guide.md)的〈chart 不再產生 ConfigMap〉。
+chart 不從 values 產生 conf.d：閾值、維度、state filter 與租戶都寫在你的 conf.d 目錄裡，先組裝成不可變的 ConfigMap 切片，再把切片清單交給 chart（ADR-207）。沒帶 `thresholdConfig.configMaps` 時 render 直接失敗，並列出要跑的步驟。從舊版的 `thresholdConfig.tenants`／`defaults`／…或 `existingConfigMap` 升級：見[遷移指南](../../docs/migration-guide.md)的〈chart 不再產生 ConfigMap〉。
 
 ## Chart 內容
 
