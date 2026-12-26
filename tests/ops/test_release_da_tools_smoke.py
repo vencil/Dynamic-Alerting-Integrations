@@ -207,7 +207,7 @@ _FAKE_DOCKER = textwrap.dedent('''\
         modes[target] = sorted({stat.S_IMODE(os.stat(os.path.join(host, f)).st_mode)
                                 for f in os.listdir(host)})
     rec["modes"] = modes
-    with open(os.environ["FAKE_LOG"], "a") as fh:
+    with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as fh:
         fh.write(json.dumps(rec) + "\\n")
     env = os.environ.get
     if rec["entrypoint"] == "id":
