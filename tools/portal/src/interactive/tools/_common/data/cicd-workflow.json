@@ -145,7 +145,7 @@
   "      group: dynamic-alerting-validate-${{ github.event.pull_request.number || github.ref }}",
   "      cancel-in-progress: true",
   "    steps:",
-  "      - uses: actions/checkout@v6",
+  "      - uses: actions/checkout@v7",
   "",
   "      - name: Validate config (schema + routing + policy)",
   "        env:",
@@ -347,7 +347,7 @@
   "      contents: read",
   "      pull-requests: write",
   "    steps:",
-  "      - uses: actions/checkout@v6",
+  "      - uses: actions/checkout@v7",
   "        # The one step here whose honest cap is not small — a full-history",
   "        # clone of a large repository takes minutes. It is still capped:",
   "        # see the job cap above for what an uncapped step costs.",
@@ -700,7 +700,7 @@
   },
   "      cancel-in-progress: false",
   "    steps:",
-  "      - uses: actions/checkout@v6",
+  "      - uses: actions/checkout@v7",
   {
    "helm": [
     "      # issue 4477 (ADR-207): CONFIG_DIR is what deploys. da-guard splits it into",

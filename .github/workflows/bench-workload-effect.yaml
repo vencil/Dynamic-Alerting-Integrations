@@ -104,7 +104,7 @@ jobs:
     steps:
       # persist-credentials: false：本 job checkout 並執行舊版本的程式碼，工作區不留 token。
       - name: Checkout main
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -112,7 +112,7 @@ jobs:
       # 情境下編譯並執行本 repo 較舊的修訂；寫入會毒化別的 workflow，讀入會讓別人的
       # 污染餵進 main 側建置。CodeQL actions/cache-poisoning 見下方 ACCEPTED 段。
       - name: Set up Go 1.26
-        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
@@ -229,7 +229,7 @@ jobs:
           echo "reference version: $tag ($sha) [$kind]"
 
       - name: Checkout reference version (R)
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.ref.outputs.sha }}
           path: .ref
@@ -440,7 +440,7 @@ jobs:
       # `env.SELF_TEST`: CodeQL does not evaluate env (#3727).
       - name: Checkout the pinned nightly reference (self-test probe)
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.ref.outputs.pinned_sha }}
           path: .pinref
