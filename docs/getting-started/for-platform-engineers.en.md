@@ -489,7 +489,7 @@ Prometheus's `/-/reload` and Alertmanager's `/-/reload` are HTTP POST endpoints 
 
 > **How to deploy** it is in [§Deploy tenant-api + da-portal](#deploy-tenant-api--da-portal-tenant-manager) above.
 
-The platform provides a Web UI (tenant-manager) for Domain Experts to self-manage part of the tenant configuration: thresholds and custom alerts are edited in the UI, and for maintenance / silent mode the UI generates YAML fragments to paste into the tenant file; routing is still edited in YAML (or written by automation through tenant-api).
+The platform provides a Web UI (tenant-manager) for Domain Experts to self-manage part of the tenant configuration: thresholds, custom alerts and maintenance / silent mode are changed in the UI; routing is still edited in YAML (or written by automation through tenant-api).
 
 - **tenant-api**: Go HTTP server with oauth2-proxy authentication, commit-on-write preserving full Git audit trail
 - **RBAC**: `_rbac.yaml` controls which teams can manage which tenants

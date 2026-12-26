@@ -51,7 +51,7 @@ var derivedWant = map[string]ConfigDerivedState{
 	"t-maint-off": {SilentTargets: []string{}},
 	"t-rootblock": {SilentTargets: []string{"critical"}},
 	"t-profile":   {SilentTargets: []string{"critical", "warning"}},
-	"t-expired":   {SilentTargets: []string{}},
+	"t-expired":   {SilentTargets: []string{}, ExpiredModes: []string{"silent"}},
 	"t-plain":     {SilentTargets: []string{}},
 }
 

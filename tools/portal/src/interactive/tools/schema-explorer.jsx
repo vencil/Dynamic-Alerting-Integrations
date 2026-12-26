@@ -6,7 +6,7 @@ lang: en
 
 import React, { useState, useMemo } from 'react';
 import SILENT_SCHEMA from './_common/data/silent-mode-schema.json';
-import { silentModeExpires } from './tenant-manager/utils/yaml-generators.js';
+import { silentModeExpires } from './tenant-manager/utils/mode-expiry.js';
 import { THRESHOLD_KEYS } from './_common/data/threshold-catalog.js';
 import { PACK_IDS } from './_common/data/pack-catalog.js';
 

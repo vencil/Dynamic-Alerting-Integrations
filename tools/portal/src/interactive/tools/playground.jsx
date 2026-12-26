@@ -11,7 +11,7 @@ import React, { useState, useMemo } from 'react';
 import { validateTenantConfig } from './playground/validation.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 import { useDownload } from './_common/hooks/useDownload.js';
-import { silentModeExpires } from './tenant-manager/utils/yaml-generators.js';
+import { silentModeExpires } from './tenant-manager/utils/mode-expiry.js';
 
 const t = window.__t || ((zh, en) => en);
 

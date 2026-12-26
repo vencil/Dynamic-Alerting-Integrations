@@ -18,7 +18,7 @@ purpose: |
     resolveTemplateData(data, now)        -> data with every template.yaml resolved
 ---
 
-import { rfc3339After } from '../tenant-manager/utils/yaml-generators.js';
+import { rfc3339After } from '../tenant-manager/utils/mode-expiry.js';
 
 const TOKEN = /\{\{\s*([A-Za-z_][\w-]*):([^}]*)\}\}/g;
 const UNIT_MS = { h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000 };

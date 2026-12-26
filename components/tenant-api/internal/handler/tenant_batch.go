@@ -31,7 +31,7 @@ import (
 type BatchOperation struct {
 	TenantID string `json:"tenant_id" validate:"required,min=1,max=256"`
 	// key → value to set (e.g., "_silent_mode": "warning"); at most 1000 entries.
-	// May be omitted; an operation with neither patch nor unset changes nothing.
+	// May be omitted; an operation with nothing to change changes nothing.
 	Patch map[string]string `json:"patch" validate:"max=1000"`
 	// keys to remove from the tenant's config block; at most 1000 entries. Any
 	// threshold key is accepted (the tenant returns to the value it inherits), and of the
@@ -44,6 +44,7 @@ type BatchOperation struct {
 	// tenant that does not exist, makes it a no-op: with no patch nothing is written and no
 	// tenant is created. A key must not appear twice, nor in both patch and unset.
 	Unset []string `json:"unset,omitempty" validate:"max=1000"`
+	BatchModes
 	// skipAbsent: the op comes from a group's stored member list
 	// (POST /groups/{id}/batch, #2882). A member with no tenant section on
 	// the base the write merges into is skipped (status "skipped"), not
@@ -150,6 +151,7 @@ type BatchResponse struct {
 // @Description With ?async=true (direct mode) the same verdict is reached when the task runs; a rejected batch ends the task as failed, with the same per-operation results.
 // @Description The batch is applied and judged in a separate staging git worktree; the branch is advanced first, then the served config files, so readers never see content that was not committed (while the files are updated they may see some of the batch's files new and others old, all committed).
 // @Description An operation may also remove keys with unset (any threshold key, "_routing" and the retired reserved keys): unset ["mysql_replication_lag"] returns that threshold to the value the tenant inherits; unset ["_routing"] turns routing back on for a tenant a disabling _routing turned off; unset ["_routing_receiver_type"] removes the flat key tenant-api used to write, which nothing renders and which, while on disk, makes every other write to the tenant fail key validation (#2983). A patch may not write a _routing-prefixed key other than _routing and _routing_profile (400 INVALID_BODY).
+// @Description maintenance / silent start a mode with an end, end it, or remove one that has expired (action start | end | clear_expired), whatever form the tenant's file writes it in; the weekly recurring windows of a maintenance setting stay. Judged per operation when it is written, and refused there with code BAD_REQUEST: a start whose expires is past or more than 30 days away, on a mode that is already on with no end, or — maintenance — when the platform's _defaults.yaml declares no maintenance state filter. When the tenant would inherit a setting that turns the mode on, end writes "disable" instead of removing the line, and a NOTICE among the warnings says so; so does one when a recurring window keeps maintenance on.
 // @Description Patch keys are judged up front against the reserved-key registry (400 INVALID_BODY): a key whose value is a mapping or a list (_metadata, _custom_alerts, _expected_exporters: write it with PUT /api/v1/tenants/{id}). Whether any reader reads a key (a _ key the registry does not list, e.g. _timeout_ms; a _routing key the generator does not read) is the shared key verdict's: the operation of that tenant is refused with code BAD_REQUEST and the batch rejected (422; ADR-205 §5). A reserved key's value is judged per operation by the write's own validation, with the exporter's reader (#3227): an operation setting _silent_mode to a value the exporter ignores (e.g. purple) is refused with code BAD_REQUEST and rejects the batch (422; async: the task fails); a value the tenant file already holds that the operation leaves as it is does not block it and comes back as a NOTICE naming the tenant: in direct mode in that operation's warnings, in PR write-back mode in the batch-level warnings (the operations' results are fixed as included before the write runs).
 // @Description Direct mode: an operation whose tenant config file cannot be loaded as a tenant config (config_error malformed_yaml | invalid_config)
 // @Description is refused with code TENANT_CONFIG_NOT_LOADABLE (and rejects the batch); repair the tenant file itself first.
@@ -193,7 +195,7 @@ func BatchTenants(d *Deps) *BodyRoute {
 		violations := ValidateStructTags(req)
 		for i, op := range req.Operations {
 			fieldPrefix := fmt.Sprintf("operations[%d]", i)
-			violations = append(violations, validateBatchEdit(op.Patch, op.Unset, fieldPrefix)...)
+			violations = append(violations, validateBatchEdit(op.Patch, op.Unset, op.BatchModes, fieldPrefix)...)
 		}
 		if len(violations) > 0 {
 			WriteValidationErrors(rw, r, violations)
@@ -321,17 +323,11 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 	// when op i's tenant is absent there and the op skips it (#2882); read
 	// after WritePRBatch.
 	absent := make([]*bool, len(judged))
+	// notices[i]: what that merge says of op i (batchOp.notices).
+	notices := make([][]string, len(judged))
 	for i, bo := range judged {
 		op := bo.op
-		// #1097: carry a merge closure, not pre-built content, so the
-		// authoritative partial merge runs under the writer lock against
-		// the fresh base (preserving untouched keys).
-		bo.merge = func(existing []byte) (string, error) {
-			if op.skipAbsent && tenantAbsentIn(existing, op.TenantID) {
-				return "", gitops.ErrMergeNoOp
-			}
-			return mergePatchYAML(existing, op.TenantID, op.Patch, op.Unset, names)
-		}
+		bo.names, bo.notices = names, &notices[i]
 		bo.absent = new(bool)
 		absent[i] = bo.absent
 		// #2857: the gates above read the pod's local tree, which may lag
@@ -343,9 +339,10 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		// this request's earlier ops for it already applied. A refusal
 		// aborts the whole batch, nothing written. The pairs passed down are
 		// the ones judged on the local tree, not read again (batchOp).
+		// #1097: a merge closure, not pre-built content, so the partial
+		// merge runs under the writer lock against that base too.
 		batchOps[i] = gitops.PRBatchOp{
 			TenantID: op.TenantID,
-			Merge:    bo.merge,
 			// baseDir: conf.d of the staging worktree at the fresh base (#2900).
 			FreshMerge: judge.batchOpMerge(bo),
 		}
@@ -422,6 +419,7 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		if result != nil {
 			warnings = result.Notices
 		}
+		warnings = append(warnings, slices.Concat(notices...)...)
 		return answer(BatchResponse{
 			Status:   "completed",
 			Results:  batchResults,
@@ -462,7 +460,7 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		Results:  batchResults,
 		Summary:  prBatchSummary("pending_review", batchResults),
 		Message:  fmt.Sprintf("Batch PR/MR created with %d tenant changes.", len(written)),
-		Warnings: result.Notices,
+		Warnings: append(result.Notices, slices.Concat(notices...)...),
 	}, http.StatusOK)
 }
 
@@ -713,15 +711,13 @@ func writeBatchOps(ctx context.Context, w *gitops.Writer, judged []batchOp, judg
 	// #2882: judged inside the merge, i.e. under the writer lock on the base
 	// the write lands on, not on a read taken before it.
 	absent := make([]bool, len(judged))
-	names := gitops.TenantNamesOf(ctx) // the Writer's validation reads the same off ctx
+	notices := make([][]string, len(judged)) // batchOp.notices
+	names := gitops.TenantNamesOf(ctx)       // the Writer's validation reads the same off ctx
 	batch := make([]gitops.BatchOp, len(judged))
 	for i, o := range judged {
 		op := o.op
 		ops[i] = op
-		o.absent = &absent[i]
-		o.merge = func(existing []byte) (string, error) {
-			return mergePatchYAML(existing, op.TenantID, op.Patch, op.Unset, names)
-		}
+		o.absent, o.names, o.notices = &absent[i], names, &notices[i]
 		batch[i] = gitops.BatchOp{TenantID: op.TenantID, LockedMerge: judge.batchOpMerge(o)}
 	}
 	outcomes, err := w.WriteBatch(ctx, batch, email)
@@ -772,7 +768,7 @@ func writeBatchOps(ctx context.Context, w *gitops.Writer, judged []batchOp, judg
 		// #1231 1b: a successful op surfaces its non-blocking deprecation
 		// notices per tenant, so the operator sees exactly which member of the
 		// batch still carries an old key spelling.
-		results[i] = BatchResult{TenantID: op.TenantID, Status: "ok", Warnings: outcomes[i].Notices}
+		results[i] = BatchResult{TenantID: op.TenantID, Status: "ok", Warnings: append(outcomes[i].Notices, notices[i]...)}
 	}
 	if committed != nil {
 		return directBatchRun{Results: results, Err: err, Committed: committed.Commit}
@@ -1108,20 +1104,9 @@ func mergePatchYAML(existing []byte, tenantID string, patch map[string]string, u
 		return "", err
 	}
 
-	var doc yaml.Node
-	if err := yaml.Unmarshal(existing, &doc); err != nil {
-		return "", fmt.Errorf("parse current tenant yaml: %w", err)
-	}
-	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
-		return "", fmt.Errorf("current tenant yaml is not a document")
-	}
-	root := doc.Content[0]
-	if root.Kind != yaml.MappingNode {
-		return "", fmt.Errorf("current tenant yaml root is not a mapping")
-	}
-	tenantsVal := confedit.MapValue(root, "tenants")
-	if tenantsVal == nil || tenantsVal.Kind != yaml.MappingNode {
-		return "", fmt.Errorf("current tenant yaml has no `tenants:` mapping")
+	doc, tenantsVal, err := tenantsMapping(existing)
+	if err != nil {
+		return "", err
 	}
 	tenantVal := confedit.MapValue(tenantsVal, tenantID)
 	if len(patch) == 0 && (tenantVal == nil || (tenantVal.Kind == yaml.MappingNode && !confedit.CarriesAny(tenantVal, unset))) {
@@ -1173,7 +1158,7 @@ func mergePatchYAML(existing []byte, tenantID string, patch map[string]string, u
 	// confedit.Encode: implicit tags cleared, the conf.d 2-space indent,
 	// under which a file round-trips unchanged. A file authored with a
 	// different indent reflows to 2-space — comments still survive.
-	out, err := confedit.Encode(&doc)
+	out, err := confedit.Encode(doc)
 	if err != nil {
 		return "", fmt.Errorf("re-encode tenant yaml: %w", err)
 	}
@@ -1189,6 +1174,27 @@ func mergePatchYAML(existing []byte, tenantID string, patch map[string]string, u
 		return "", err
 	}
 	return string(out), nil
+}
+
+// tenantsMapping parses a tenant file into its document node and that
+// document's `tenants:` mapping.
+func tenantsMapping(existing []byte) (doc, tenants *yaml.Node, err error) {
+	doc = &yaml.Node{}
+	if err := yaml.Unmarshal(existing, doc); err != nil {
+		return nil, nil, fmt.Errorf("parse current tenant yaml: %w", err)
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 {
+		return nil, nil, fmt.Errorf("current tenant yaml is not a document")
+	}
+	root := doc.Content[0]
+	if root.Kind != yaml.MappingNode {
+		return nil, nil, fmt.Errorf("current tenant yaml root is not a mapping")
+	}
+	tenants = confedit.MapValue(root, "tenants")
+	if tenants == nil || tenants.Kind != yaml.MappingNode {
+		return nil, nil, fmt.Errorf("current tenant yaml has no `tenants:` mapping")
+	}
+	return doc, tenants, nil
 }
 
 // buildPatchYAML constructs a minimal, full-document YAML for a tenant patch —

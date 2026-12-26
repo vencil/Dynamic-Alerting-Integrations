@@ -63,7 +63,7 @@ export default function Foo() { /* … */ }
 | 類型 | 命名 | 例子 |
 |---|---|---|
 | 靜態資料 | `SCREAMING_SNAKE` | `demo-tenants.js` → `DEMO_TENANTS` |
-| 純函式 | 一檔可以有多個 | `yaml-generators.js` → `generateMaintenanceYaml` 等 |
+| 純函式 | 一檔可以有多個 | `mode-expiry.js` → `silentModeExpires` 等 |
 | hook、元件、畫面 | 檔名就是符號名 | `useFoo.js`、`FooBar.jsx` |
 
 ## 會踩的坑

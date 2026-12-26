@@ -25,7 +25,7 @@ lang: en
 
 **1. Your monitoring is already active.** The platform ships with Rule Packs covering MariaDB, PostgreSQL, Redis, MongoDB, Elasticsearch, Kafka, and more. As long as your exporter is running, alert rules are in effect.
 
-**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can edit thresholds and custom alerts directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager); for maintenance / silent mode the UI generates YAML fragments you paste into your tenant file; routing is still edited in YAML.
+**2. You only manage one YAML file (or use the Web UI).** All of your own customization lives in `conf.d/<tenant>.yaml` — thresholds, notification routing, maintenance windows, everything. If your Platform Team has deployed da-portal, you can change thresholds, custom alerts and maintenance / silent mode directly in the browser with the [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager); routing is still edited in YAML.
 
 **3. Keys that have a default may not need changing.** Unless your business scenario requires stricter or more relaxed thresholds, the defaults in `_defaults.yaml` are sufficient; but some keys deliberately have no platform default and stay silent until you set them — see the ⚠️ below.
 
@@ -173,6 +173,8 @@ tenants:
 Four-layer merge order: `_routing_defaults` → profile → tenant `_routing` → `_routing_enforced`. Your `_routing` fields always take precedence over profile values. Debug tool: `da-tools explain-route --config-dir conf.d/ --tenant my-tenant`.
 
 ### Entering Maintenance Mode
+
+You can do this without YAML: select tenants in the portal's Tenant Manager and press "Maintenance mode" or "Silent mode" to start (an end time is required), end early, or remove an expired setting. To write the YAML yourself:
 
 ```yaml
 tenants:

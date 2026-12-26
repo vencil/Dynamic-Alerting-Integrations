@@ -125,11 +125,11 @@ func TestValidateBatchEdit_UnsetAllowList(t *testing.T) {
 	for _, k := range []string{"_routing", "_routing_receiver_type", "kafka_active_controllers",
 		"kafka_request_rate", "kafka_request_rate_critical", "mysql_connections",
 		"mysql_connections_critical", "mysql_replication_lag"} {
-		if v := validateBatchEdit(nil, []string{k}, "operations[0]"); len(v) != 0 {
+		if v := validateBatchEdit(nil, []string{k}, BatchModes{}, "operations[0]"); len(v) != 0 {
 			t.Errorf("unset %s: %+v", k, v)
 		}
 	}
-	v := validateBatchEdit(nil, []string{"_silent_mode"}, "operations[0]")
+	v := validateBatchEdit(nil, []string{"_silent_mode"}, BatchModes{}, "operations[0]")
 	if len(v) != 1 || v[0].Reason != "unset can only remove "+unsetAllowedText()+`; got "_silent_mode"` {
 		t.Errorf("unset _silent_mode: %+v", v)
 	}

@@ -25,7 +25,7 @@ lang: zh
 
 **1. 你的監控已經啟用了。** 平台預載的 Rule Pack 涵蓋 MariaDB、PostgreSQL、Redis、MongoDB、Elasticsearch、Kafka 等。只要你的 exporter 在跑，alert rules 就已經生效。
 
-**2. 你只需要管理一個 YAML 檔案（或用 Web UI）。** 你自己的自訂都在 `conf.d/<tenant>.yaml`，包括閾值調整、通知路由、維護窗口。如果 Platform Team 部署了 da-portal，可以用 [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager) 在瀏覽器裡直接改閾值與自訂告警；維護／靜默模式由 UI 產生 YAML 片段，貼進你的租戶檔；路由仍然改 YAML。
+**2. 你只需要管理一個 YAML 檔案（或用 Web UI）。** 你自己的自訂都在 `conf.d/<tenant>.yaml`，包括閾值調整、通知路由、維護窗口。如果 Platform Team 部署了 da-portal，可以用 [Tenant Manager](../assets/jsx-loader.html?component=tenant-manager) 在瀏覽器裡直接改閾值、自訂告警和維護／靜默模式；路由仍然改 YAML。
 
 **3. 有預設值的 key，你不一定需要改。** 除非你的業務場景需要更嚴格或更寬鬆的閾值，否則 `_defaults.yaml` 的預設已足夠；但有一批 key 平台刻意不給預設，不填就不告警，見下方 ⚠️。
 
@@ -173,6 +173,8 @@ tenants:
 四層合併順序：`_routing_defaults` → profile → tenant `_routing` → `_routing_enforced`。你的 `_routing` 欄位永遠優先於 profile。偵錯工具：`da-tools explain-route --config-dir conf.d/ --tenant my-tenant`。
 
 ### 進入維護模式
+
+不改 YAML 也可以：在 Portal 的租戶管理器選取租戶，按「維護模式」或「靜默模式」，就能開始（結束時間必填）、提前結束，或清除已到期的設定。直接寫 YAML 的話：
 
 ```yaml
 tenants:

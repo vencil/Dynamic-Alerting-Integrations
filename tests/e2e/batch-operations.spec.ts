@@ -1,11 +1,11 @@
 import { test, expect } from './fixtures/portal-test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
-import { loadTenantManager, mockTenantApi, tenantSummary } from './fixtures/tenant-api';
+import { fulfillApi, loadTenantManager, mockTenantApi, tenantSummary, WRITER_ME } from './fixtures/tenant-api';
 
 /**
- * tenant-manager batch operations: select tenants → the batch bar → a
- * maintenance / silent-mode YAML fragment for exactly the selected tenants.
- * The fragment is copied, not sent: no request leaves the page.
+ * tenant-manager batch operations: select tenants → the batch bar →
+ * maintenance / silent mode for exactly the selected tenants, sent as one
+ * batch request.
  */
 
 const TENANTS = [
@@ -16,7 +16,7 @@ const TENANTS = [
 
 test.describe('Batch Operations @critical', () => {
   test.beforeEach(async ({ page }) => {
-    await mockTenantApi(page, { tenants: TENANTS });
+    await mockTenantApi(page, { tenants: TENANTS, me: WRITER_ME });
     await loadTenantManager(page);
     await expect(page.getByText('batch-tenant-a', { exact: true })).toBeVisible();
   });
@@ -42,38 +42,38 @@ test.describe('Batch Operations @critical', () => {
       .toHaveText('Selected: 1 tenant');
   });
 
-  test('silent-mode YAML holds a block per selected tenant and none for the rest', async ({ page }) => {
+  test('silent mode is sent for the selected tenants and no other', async ({ page }) => {
+    let operations: Record<string, unknown>[] = [];
+    await page.route('**/api/v1/tenants/batch', async (route) => {
+      operations = route.request().postDataJSON().operations;
+      await fulfillApi(route, 'BatchResponse', {
+        body: {
+          status: 'completed',
+          summary: '2 succeeded',
+          results: operations.map((op) => ({ tenant_id: op.tenant_id, status: 'ok' })),
+        },
+      });
+    });
     await page.getByRole('checkbox', { name: 'Select batch-tenant-a' }).check();
     await page.getByRole('checkbox', { name: 'Select batch-tenant-c' }).check();
-    await page.getByRole('button', { name: 'Silent Mode YAML' }).click();
-
-    const yaml = page.getByTestId('mode-yaml');
-    await expect(yaml).toContainText('# batch-tenant-a');
-    await expect(yaml).toContainText('# batch-tenant-c');
-    await expect(yaml).not.toContainText('batch-tenant-b');
+    await page.getByRole('button', { name: 'Silent mode' }).click();
     await expect(page.getByTestId('mode-action-start')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('expiry-note')).toBeVisible();
-  });
+    await page.getByTestId('mode-submit').click();
+    await expect(page.getByTestId('written')).toBeVisible();
 
-  test('switching to "end early" changes the fragment', async ({ page }) => {
-    await page.getByRole('checkbox', { name: 'Select batch-tenant-a' }).check();
-    await page.getByRole('button', { name: 'Maintenance YAML' }).click();
-    const yaml = page.getByTestId('mode-yaml');
-    const start = await yaml.textContent();
-
-    await page.getByTestId('mode-action-end').click();
-    await expect(page.getByTestId('mode-action-end')).toHaveAttribute('aria-pressed', 'true');
-    await expect(yaml).not.toHaveText(start ?? '');
-    await expect(yaml).toContainText('# batch-tenant-a');
+    expect(operations.map((op) => op.tenant_id)).toEqual(['batch-tenant-a', 'batch-tenant-c']);
+    const silent = operations[0].silent as Record<string, string>;
+    expect(silent.action).toBe('start');
+    expect(Date.parse(silent.expires)).toBeGreaterThan(Date.now());
 
     await page.getByRole('button', { name: 'Close' }).click();
-    await expect(yaml).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('passes WCAG 2.1 AA accessibility checks with the batch bar and the YAML dialog open', async ({ page }) => {
+  test('passes WCAG 2.1 AA accessibility checks with the batch bar and the mode dialog open', async ({ page }) => {
     await page.getByRole('checkbox', { name: 'Select batch-tenant-a' }).check();
-    await page.getByRole('button', { name: 'Silent Mode YAML' }).click();
-    await expect(page.getByTestId('mode-yaml')).toContainText('# batch-tenant-a');
+    await page.getByRole('button', { name: 'Silent mode' }).click();
+    await expect(page.getByTestId('mode-submit')).toBeEnabled();
     await waitForPageReady(page);
 
     const results = await checkA11y(page);

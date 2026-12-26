@@ -1,5 +1,5 @@
 import { test, expect, Page } from './fixtures/portal-test';
-import { loadTenantManager, mockTenantApi, tenantSummary } from './fixtures/tenant-api';
+import { loadTenantManager, mockTenantApi, tenantSummary, WRITER_ME } from './fixtures/tenant-api';
 
 /**
  * A chunk the server no longer has (#4868 P5): during a rolling update the
@@ -40,13 +40,13 @@ function countNavigations(page: Page): () => number {
 
 test.describe('chunk missing after a deploy (#4868)', () => {
   test('a dialog whose chunk 404s shows the reload prompt and keeps the tool', async ({ page }) => {
-    await mockTenantApi(page, { tenants: TENANTS });
+    await mockTenantApi(page, { tenants: TENANTS, me: WRITER_ME });
     const hits = await notFound(page, '**/assets/dist/OperationalModeModal-*.js');
 
     await loadTenantManager(page);
     await page.getByRole('checkbox', { name: 'Select api-tenant-alpha' }).check();
     const navigations = countNavigations(page);
-    await page.getByRole('button', { name: 'Maintenance YAML' }).click();
+    await page.getByRole('button', { name: 'Maintenance mode' }).click();
 
     const prompt = page.getByTestId('chunk-load-failed');
     await expect(prompt).toBeVisible({ timeout: 15000 });

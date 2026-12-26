@@ -12,6 +12,7 @@ pkg/confedit CarriesAny
 pkg/confedit SetMapValue
 pkg/config BatchUnsettable
 pkg/config BatchUnsettableReservedKeys
+pkg/config CheckModeEdit
 pkg/config CheckTenantRootKeys
 pkg/config DecodeTenantBody
 pkg/config ExpectedExporterKind
@@ -24,7 +25,9 @@ pkg/config MetadataResolver.Resolve
 pkg/config MetadataResolver.ResolveFile
 pkg/config MetadataResolver.layers
 pkg/config NonFiniteThresholdWrites
+pkg/config OperationalMode.Key
 pkg/config PatchableAsString
+pkg/config PlanModeEdit
 pkg/config PriorValues
 pkg/config RecipeFieldOrder
 pkg/config RecipeQuotedTextFields
@@ -33,6 +36,7 @@ pkg/config RootPlatform.Merge
 pkg/config RootPlatform.MetadataResolver
 pkg/config ScanTenantIDs
 pkg/config ScopeMetadataKeys
+pkg/config SilentModeTargets
 pkg/config TenantMerge.Resolve
 pkg/config TenantMerge.ResolveAt
 pkg/config TenantMerge.SetKnownTenants
@@ -51,9 +55,15 @@ pkg/config loadDirBuild
 pkg/config loadRootPlatform
 pkg/config mergeTenantAt
 pkg/config mergeTenantConfig
+pkg/config modeReading.expired
+pkg/config modeReading.onNow
+pkg/config modeReading.windowOpen
+pkg/config planModeEnd
+pkg/config planModeStart
 pkg/config platformLayerNotice
 pkg/config platformParseCache.get
 pkg/config profileLayerNotice
+pkg/config readMode
 pkg/config rootPlatform.carrier
 pkg/config rootPlatform.filtered
 pkg/config rootPlatform.mergeProfilesInto

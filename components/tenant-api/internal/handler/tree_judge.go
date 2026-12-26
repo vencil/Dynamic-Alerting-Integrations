@@ -141,9 +141,13 @@ type batchOp struct {
 	// in-lock pre-state of a later op is the file with the earlier ops of
 	// the request laid over it).
 	comparePre, gatePost writeGate
-	firstOp              bool // the tenant's first op of the request: the org axis is counted here
-	merge                gitops.MergeFunc
+	firstOp              bool  // the tenant's first op of the request: the org axis is counted here
 	absent               *bool // set when the op's tenant is absent and the op skips it (#2882)
+	// names: which other tenants a refusal of the merge may name (#3039).
+	names gitops.TenantNames
+	// notices: what the merge has to say of an op that it did not refuse
+	// (applyModeOps); replaced on every run of the merge. Nil: dropped.
+	notices *[]string
 }
 
 // batchOpMerge is a batch op's in-lock merge (see the file comment):
@@ -169,7 +173,10 @@ func (j treeJudge) batchOpMerge(o batchOp) func(configDir string, existing []byt
 			}
 			countOrg = false
 		}
-		merged, err := o.merge(existing)
+		merged, notices, err := mergeBatchOp(existing, op, src, o.names)
+		if o.notices != nil {
+			*o.notices = notices
+		}
 		if err != nil {
 			return "", err
 		}

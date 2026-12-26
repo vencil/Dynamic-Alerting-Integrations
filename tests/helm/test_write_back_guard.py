@@ -146,6 +146,7 @@ def test_acknowledged_direct_is_explicit_and_carries_no_forge_wiring():
     assert not [a for a in args if a.startswith(("--write-mode", "--github-", "--gitlab-", "--git-base-branch"))]
     env = _env(cs["tenant-api"])
     assert env["TA_WRITE_MODE"]["value"] == "direct"
+    assert env["TA_WRITES_NOT_DELIVERED"]["value"] == "true"
     assert not {"TA_GITHUB_TOKEN", "TA_GITLAB_TOKEN", "GIT_FORGE_TOKEN", "GIT_CONFIG_COUNT",
                 "TA_GIT_BASE_BRANCH", "TA_GITHUB_REPO", "TA_GITLAB_PROJECT"} & env.keys()
 
@@ -162,6 +163,7 @@ def test_pr_mode_is_wired_end_to_end(args, mode, flags, token_env, user):
     # ADR-203 §12: the forge settings are TA_* env, not args.
     env = _env(cs["tenant-api"])
     assert env["TA_WRITE_MODE"]["value"] == mode
+    assert "TA_WRITES_NOT_DELIVERED" not in env
     assert env["TA_GIT_BASE_BRANCH"]["value"] == "main"
     for name, value in flags.items():
         assert env[name]["value"] == value, name

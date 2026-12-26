@@ -431,6 +431,7 @@ func main() {
 		PRClient:           prClient,
 		PRTracker:          prTracker,
 		WriteMode:          wm,
+		WritesNotDelivered: envOnly.WritesNotDelivered,
 		HumanSocketPath:    f.HumanSocket,
 		SearchCache:        tenantSnapshots,
 		RecipePreview:      recipePreviewer(f.RecipePreviewSocket),
