@@ -1,202 +1,122 @@
 ---
-title: "VictoriaMetrics 整合指南"
+title: "接上 VictoriaMetrics"
 tags: [integration, victoriametrics, vmagent, vmalert, metricsql]
 audience: [platform-engineers, sre, vm-operators]
 version: v2.9.0
 lang: zh
 ---
+# 接上 VictoriaMetrics
 
-# VictoriaMetrics 整合指南
+> **Language / 語言：** **中文 (Current)** | [English](./victoriametrics-integration.en.md)
 
-> 本文件是**集中式入口**——把散落在 [`cli-reference.md`](../cli-reference.md)、[`byo-prometheus-integration.md`](byo-prometheus-integration.md)、[`scenarios/multi-system-migration-playbook.md`](../scenarios/multi-system-migration-playbook.md)、[`design/roadmap-future.md`](../design/roadmap-future.md) 的 VM 相關內容統合成一條清晰路徑。**不重複既有 doc 的內容**；只提供 navigation + VM-specific gotchas + 對齊 anti-vendor-lock-in 承諾。
+規則包只用標準 PromQL，可以直接交給 vmalert 執行，不必改寫。這頁說明 VictoriaMetrics（以下簡稱 VM）和 Prometheus 做法不同的地方；相同的步驟連到[接上你自己的 Prometheus](byo-prometheus-integration.md)，以下簡稱「Prometheus 那一頁」。
 
----
+⛔ 這頁假設**一套 VM 只收一個叢集的資料**。多個叢集寫進同一套 VM 時，不要加步驟 2 的 `-external.label`：vmalert 會用它蓋掉資料原本的叢集名稱，告警會指到錯的叢集。這種架構的其他考量見[多叢集的租戶](../design/multi-cluster-tenants.md)。
 
-## 1. 你是哪一型 VM 客戶？（Decision Tree）
+| Prometheus 做的事 | VM 由誰做 |
+|---|---|
+| 抓取指標 | vmagent |
+| 儲存與查詢 | 單機版 VM，或叢集版的 vminsert、vmselect、vmstorage |
+| 執行規則、送告警 | vmalert |
 
-```mermaid
-flowchart TD
-    Q1{現況描述？}
-    Q1 -->|已有 vmagent/vmalert，<br/>只想用我們的 Rule Pack| A[§4 Rule Pack on vmalert]
-    Q1 -->|要把客戶現有 PromRule<br/>遷入我們 conf.d 結構| B[§5 Migration via da-parser]
-    Q1 -->|完整換代：<br/>Prom→VM + rules + AM + metric-split| C["§6 Multi-System Migration<br/>(專屬 playbook)"]
-    Q1 -->|只想評估「是否相容」| D[§3 Supported Architectures]
+## 步驟 1：用 vmagent 抓指標
 
-    style A fill:#e8f4f8
-    style B fill:#fff8e1
-    style C fill:#dff
-    style D fill:#f5f5f5
+照 Prometheus 那一頁的[步驟 1](byo-prometheus-integration.md#步驟-1抓租戶的-exporter)與[步驟 2](byo-prometheus-integration.md#步驟-2抓-threshold-exporter)，把 `global.external_labels.da_cluster` 和兩個抓取 job 放進 vmagent 的 `-promscrape.config`。內容不用改，vmagent 讀得懂同樣的寫法。權限也一樣，要給 vmagent 的 ServiceAccount。
+
+`da_cluster` 在 VM 上會寫進每一筆資料。確認沒有漏掉的，下面的查詢應該沒有結果：
+
+```promql
+up{da_cluster=""}
 ```
 
-**最常見路徑**：B（rule migration）和 C（multi-system）。A 是「我已有 VM stack，想用你們的 Rule Pack」相對少見但簡單。
+## 步驟 2：用 vmalert 載入規則包
 
----
+⚠️ 規則一載入就會開始送告警。先把[靜音規則與心跳收件者](byo-alertmanager-integration.md)準備好。
 
-## 2. 為什麼這份文件存在
+照 Prometheus 那一頁的[步驟 3](byo-prometheus-integration.md#步驟-3載入規則包) 建立 ConfigMap，挑選規則包，掛到 **vmalert** 的 Pod。`platform`、`liveness`、`operational` 三個一樣必掛。vmalert 的參數：
 
-VictoriaMetrics 是真實客戶 timeline 的需求（v2.8.0 落地）。但 VM 整合資訊歷史上散在 6+ 份檔案，客戶 onboarding 時得自己拼湊。本文件是**索引**，不複製內容；每節都連回 source-of-truth doc。
+```yaml
+args:
+  - -rule=/etc/prometheus/rules/dynamic-alerts/*.yml
+  - -configCheckInterval=1m                        # 沒設的話，ConfigMap 更新後不會重新載入
+  - -datasource.url=http://victoria-metrics:8428
+  - -remoteWrite.url=http://victoria-metrics:8428  # 必填：錄製規則的結果寫回這裡，告警要讀它
+  - -remoteRead.url=http://victoria-metrics:8428   # vmalert 重啟後接續原本的告警狀態
+  - -notifier.url=http://alertmanager:9093
+  - -external.label=da_cluster=cluster-a           # 和 vmagent 的值相同
+```
 
----
+叢集版的網址不同：
 
-## 3. Supported Architectures
+| 參數 | 網址 |
+|---|---|
+| `-datasource.url`、`-remoteRead.url` | `http://vmselect:8481/select/0/prometheus` |
+| `-remoteWrite.url` | `http://vminsert:8480/insert/0/prometheus` |
 
-我們對 VM 生態的官方支援邊界：
+⛔ `-datasource.queryStep` 保留預設的 5 分鐘。改短的話，抓取稍有中斷，告警的時間就會和 Prometheus 不同，見[和 Prometheus 的差異](#和-prometheus-的差異)。
 
-| 元件 | 我們的對應 | 支援度 | 細節 |
-|---|---|---|---|
-| **vmagent** | scrape source；client 自管 | ✅ 完整 | 跟原生 Prom 一樣，threshold-exporter `/metrics` endpoint 任何 scraper 都能讀 |
-| **vmsingle / vmcluster (vmstorage + vmselect + vminsert)** | metric storage backend；threshold-exporter remote_write 對象 | ✅ 完整 | 本平台**不替換**你的 VM；非侵入式整合（[`byo-prometheus-integration.md`](byo-prometheus-integration.md) §1 設計原則對 VM 同樣適用）|
-| **vmalert** | rule evaluator；可 load 我們的 Rule Pack | ✅ 完整 | 本平台 Rule Pack 純標準 PromQL，vmalert 直接 evaluate（[`byo-prometheus-integration.md`](byo-prometheus-integration.md)）。**⚠️ range 函數 cold-start 語義與 Prom 有偏差，見下方 §3.1。** |
-| **vmauth** | auth proxy；多 tenant 隔離前線 | ⚠️ 文件薄 | tenant-federation ADR（[issue #380](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/380)）會用到 vmauth 做 forced label injection；目前 federation 範圍以 platform-internal 為主 |
-| **MetricsQL extensions** | non-portable function 偵測 | ✅ 完整 | `da-parser` `vm_only_functions.yaml` allowlist + freshness CI gate（細節見 [`cli-reference.md`](../cli-reference.md) §MetricsQL-as-Superset PromRule parser） |
+## 步驟 3：監控 vmalert 自己
 
-### 3.1 MetricsQL 已知限制：range-fn cold-start
+規則包裡的 `PrometheusRuleEvaluationFailing` 與 `PrometheusConfigReloadFailed` 讀的是 Prometheus 自己的指標，**在 VM 上永遠不會響**。讓 vmagent 抓 vmalert 的 `/metrics`，再加上這兩條代替它們：
 
-「vmalert 直接 evaluate」對**穩態**成立。但 MetricsQL 在 **range 函數（`rate` / `increase` / `changes` / `delta` …）的 series cold-start**——評估窗仍延伸到該 series 第一個樣本「之前」時——刻意不外推、改用實際資料跨度，故與 Prometheus 分歧。觸發時機 = **新 series / exporter 或 kube-state-metrics 重啟 / counter reset / 大於窗長的 scrape gap** 之後的首個窗內；穩態（warm series）兩引擎一致。
+```yaml
+groups:
+  - name: vmalert-health
+    rules:
+      - alert: VmalertRuleEvaluationFailing
+        expr: |
+          sum(increase(vmalert_alerting_rules_errors_total[10m])) > 0
+          or sum(increase(vmalert_recording_rules_errors_total[10m])) > 0
+        for: 15m
+        labels: {severity: critical, alert_source: platform}
+        annotations:
+          summary: "vmalert 有規則執行失敗，依賴它的告警可能不會響"
+      - alert: VmalertConfigReloadFailed
+        expr: vmalert_config_last_reload_successful == 0
+        for: 2m
+        labels: {severity: warning, alert_source: platform}
+        annotations:
+          summary: "vmalert 載入規則失敗，還在用舊的規則"
+```
 
-- **雙向**：以 `rate(X) > 閾值` 為條件的告警在 cold-start 會**過度 fire**（VM 的 rate 偏高、先越閾值）；以 `changes(X[w]) == 0` 為 gate 的告警會**晚 fire／漏 fire**（VM 把 series 出生算成一次 change）。
-- **已實證例**：`TenantHAReplicasDegraded`（rule-pack-kubernetes）在新 series 後**約晚 10 分鐘**才發（穩態正常）。
-- **換版空窗與自訂告警（非 range 函數，兩個引擎一致，列此說明）**：threshold-exporter 兩個副本各自 reload，租戶改某條自訂告警的 `mode`／`name` 時，約一兩分鐘內兩個副本會送出兩筆只差 `name`／`mode` 的閾值。若用 `topk` 挑一筆，MetricsQL 平手時每次評估挑不同的那筆，`name`／`mode` label 翻動、`for:` 重來，與 Prometheus 不同；所以 threshold 紀錄改為兩個副本一致才送出那個 key（`and on(…) (count by(…) (…) == 1)`）。結果在兩個引擎上相同：**那一條告警**在不一致期間不觸發、副本一致後照常；其他租戶與其他告警不受影響（自訂閾值目前不帶 `version`，一個 key 就是一條告警的一個 severity）。兩個副本都正常 reload 時以換版空窗為界；若有副本卡在舊設定，那條告警會一直暫停，平台告警 `CustomAlertReplicasDisagree` 在不一致持續 10 分鐘後觸發。`rule-pack-custom-alerts-reload-skew_test.yaml` 在 promtool 與 vmalert-tool 上都斷言這件事（不需 deviation catalog）。租戶 metadata（runbook_url／owner／tier）同樣會在空窗內不一致，但已不是告警 label，改由 annotation 查詢帶出，不影響告警身分（[#3483](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3483)）。
-- **Soak 對帳期望值（跨引擎遷移 pack）**：`rate() > 閾值`型告警（如 `OracleHighWaitTime`、`DB2HighLockWaitTime`）在 cold-start 情境的**首發時間 VM 早於 Prometheus**——幅度 ≈ 窗長 ×（閾值 ÷ 穩態 rate）、上限一個窗長（這兩條為 5m 窗）；**warm series 的流量尖峰無此差**（兩引擎讀同一個全滿窗）。雙活 soak 看到 VM 先發、Prom 晚一到數分鐘跟上＝**預期引擎數學差、非 false positive**，對帳時引用本節解釋。firing fixture（`rule-pack-oracle_test.yaml` / `rule-pack-db2_test.yaml`）的斷言刻意放在全滿窗（9m）驗穩態 parity——**非掩蓋**此首發差；該差由本節 + deviation catalog 負責解釋。`increase() > 閾值`型（`DB2HighDeadlockRate`，數的是次數）另有一個**穩態**差：Prometheus 會把窗內首末樣本的差外插到整個窗（15s scrape、5m 窗約乘 300/285），VM 取實際差值，所以窗內恰好等於閾值的次數（例如閾值 5、剛好 5 次）Prometheus 算 5.26 會發、VM 算 5 不發；差距不超過一次事件，閾值是個位數時要留意。
-- **治理（codified）**：每個已接受的偏差登記於 [`vm_deviation_catalog.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/vm_deviation_catalog.yaml)，由 [`test_vm_alert_parity.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/test_vm_alert_parity.py)（用 `vmalert-tool` MetricsQL 引擎跑全部 rule-pack fixture）enforce——**未登記的新偏差會讓 CI fail**。
-- VM 官方立場：MetricsQL 為 PromQL superset，但**刻意不追求 100% 相容**；此為設計差異，非 bug。
+vmalert 整個停掉時，這兩條也不會響。那要靠心跳告警 `Watchdog`，見[平台自己的告警](alerting-plane-self-liveness.md)。
 
-### 3.2 儲存層 staleness / scrape-gap 時序（`vmalert -replay` 刻畫）
+## 步驟 4：驗證
 
-§3.1 是 rule **evaluator**（引擎數學）層；另有一條**儲存層**偏差：series 在**真實 gap 後何時被視為「消失」**——MetricsQL **由樣本間隔動態推導**（≈1–2 個 scrape interval，故**耦合於採樣頻率**），Prometheus 用固定 5m lookback。這條軸決定 (a) firing 值告警在 gap 後**何時 resolve**、(b) `absent()` 類 sentinel 在 gap 後**何時 fire**；`vmalert-tool unittest`（§3.1 的 gate A）與 dense-fixture anchor **都模型不出**（皆用密集固定序列，刻意避開此軸）。
-
-- **TC2 Staleness（值告警 resolve + `absent()` fire）**：某 metric 報完即停。VM 在最後樣本後**約 1–2 個 scrape interval**就 resolve 值告警並 fire `absent()`；Prometheus 撐約 5m。→ `absent()`-based sentinel（如 [ADR-106](../adr/106-alerting-plane-self-liveness.md) watchdog）在 VM 上比 Prom **早發**，soak 雙活會顯得「較吵」。
-  - ⚠️ **提早量耦合於 scrape interval、非固定值**：實測 VM `absent()` 首次觸發（最後樣本 +300s 後）**15s→+330、30s→+345、60s→+375**——採樣越密、比 Prom 早越多。Prometheus 側（3.x，lookback 窗 left-open）在最後樣本 +5m 整點翻面（實測 ~+600s）；以 **30s 為基準約早 240–270s**，但客戶實際提早量隨其採樣頻率**動態變化**，**別當成固定「早 4 分鐘」對客戶宣稱**。
-  - ✅ **Mitigation（給嫌吵的客戶）**：要在 VM 上**完美複製 Prometheus 的 5m 跨-gap 容忍**，把 `absent(X)` 改寫為 **`absent_over_time(X[5m])`**——實測在 VM 上 ~+600s 才觸發（＝Prom 時序）；只需改**告警語法**、不必改引擎或忍受噪音。這是 VM 官方建議 idiom；bench 有對照 assertion（`ProbeAbsentOT`）釘住此行為。
-- **TC1 Threshold+Gap（`for:`-gated 值告警跨漏 scrape）**：值持續超標但中間漏了幾次 scrape。VM 序列 stale → `for:` 計時器 **reset** → 晚 fire（實測 ~+480s）；Prometheus 把最後值沿用 5m 跨過 gap → `for:` 持續累積 → ~+180s fire。→ **VM 晚 ~300s（under-fire）**：跨 gap 的 `for:`-gated 告警在 VM 上較晚觸發。
-- **不是 parity 問題**：兩引擎跨 gap 的 staleness **設計上就不同**，強求對齊是錯門檻。此刻畫的用途 = **soak 雙活對帳的機器可讀解釋依據**——雙活時 VM 會與 Prom 差幾分鐘 fire/resolve staleness-driven 告警，這裡量出「差多少、哪個方向」。
-- **治理（codified）**：[`test_vm_replay_staleness.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/test_vm_replay_staleness.py) 用 materialization-parity（同一邏輯歷史 → vmsingle import + promtool fixture 同步生成）把上述 VM 時序 **pin 住**、對 promtool（Prometheus 5m 參考）比對；**on-demand**（skip-if-no-VM、`VM_REPLAY_REQUIRE=1` 強制），非 per-PR。VM staleness 時序漂移（如引擎升版）即 fail。基建與跑法見 [`backend-compat-baseline.md`](../internal/backend-compat-baseline.md)。
-- **範圍界線**：`rate()` / `increase()` cold-start 是**引擎數學**（§3.1），在 `vmalert-tool` 與真 vmsingle 上**一致**（實測都 3.333 vs Prom 1.667、storage-path 不變），已由 gate A 涵蓋，replay bench 不重複覆蓋。
-
----
-
-## 4. Rule Pack on vmalert（簡單情境）
-
-如果客戶只是想用我們的 Rule Pack，不換現有 VM stack：
+單機版的 VM（叢集版是 vmselect）加上 `-vmalert.proxyURL=http://vmalert:8880`，它才答得出載入了哪些規則。接著執行：
 
 ```bash
-# vmalert 配置範例
-vmalert \
-  -datasource.url=http://vmstorage:8481/select/0/prometheus \
-  -notifier.url=http://alertmanager:9093 \
-  -remoteWrite.url=http://vminsert:8480/insert/0/prometheus \
-  -rule=https://raw.githubusercontent.com/vencil/Dynamic-Alerting-Integrations/main/rule-packs/...
+da-tools byo-check prometheus --prometheus http://victoria-metrics:8428
 ```
 
-關鍵點：
-- 我們 Rule Pack 純標準 PromQL → vmalert 不需任何相容層
-- 閾值 metric `user_threshold{...}` 由我們 threshold-exporter 發出 → vmagent scrape 進 VM 即可
-- **`-remoteWrite.url` 必填**：缺它 vmalert 仍會 fire alert 到 AM，但 `ALERTS{}` / `ALERTS_FOR_STATE{}` 時序資料**不會寫回 VM Storage**。後果：(1) Grafana 畫不出告警狀態 panel；(2) 未來 `multi-system-migration-playbook.md` Phase 0 Tier B「對 Prom/VM 跑 ALERTS{} live snapshot」會抓不到資料、機制失效。
-- **不需要 da-parser**——da-parser 是 customer rule **入站**轉換，不是 outbound
+叢集版的網址用 `http://vmselect:8481/select/0/prometheus`。怎麼看結果，見 Prometheus 那一頁的[驗證](byo-prometheus-integration.md#驗證)。VM 上有兩點不同：
 
-詳情：[`byo-prometheus-integration.md`](byo-prometheus-integration.md)。
+- `cluster_identity` 看的是資料有沒有帶 `da_cluster`，不是設定檔。裡面有多個叢集時會出現 `⚠`。⚠️ v2.9.0 映像在 VM 上這一項一定失敗、結束碼是 2；這是工具的錯，請改用步驟 1 的查詢確認 <!-- image-caveat: v2.9.0 -->。
+- 讀不到 vmagent 的設定，所以少了兩項檢查。請自己確認：`metric_relabel_configs` 有照抄，而且 `global.external_labels` 裡沒有 `tenant`。
 
----
+## 和 Prometheus 的差異
 
-## 5. Migration via da-parser（規則遷移）
+規則在兩邊的結果大多相同，只有下面的情況不同。這些是 VM 刻意的設計，不是錯誤。
 
-把客戶**既有的 PromRule corpus** 遷入我們 `conf.d/` 結構：
-
-### 5.1 工具鏈
-
-```
-customer PromRule YAML ──→ da-parser import → ParsedRule JSON（dialect / vm_only / prom_portable 標註，只供分診）
-    ↓ da-tools migrate（逐租戶，讀的是原始規則檔，不是 ParsedRule JSON）
-migrated 規則檔（抓取原始指標那一側載入）→ 客戶自己的 PR
-    ↓ da-guard
-Dangling Defaults Guard 檢查（路由交 generate-routes）
-    ↓
-conf.d/ 樹（GitOps merge）
-```
-
-遷移步驟見 [`migrate`](../cli-reference.md#migrate)：規則原樣保留、每個 selector 注入租戶隔離（Prometheus 的 parser 讀，MetricsQL 專有語法會被拒）；conf.d 這一側只管切換（`_routing_migrated`）。
-
-### 5.2 MetricsQL handling 與 anti-vendor-lock-in
-
-- **dialect detection**：`da-parser import` per rule 標 `prom` / `metricsql` / `ambiguous`
-- **`prom_portable: bool` 旗標**：標識「也能在 vanilla Prom 跑」的子集
-- **`vm_only_functions.yaml` allowlist**：列出 metricsql 獨有函數（如 `histogram_quantile_bucket`、`increase_prometheus`），與 [VM `metricsql` package](https://docs.victoriametrics.com/MetricsQL/) 對齊
-- **CI freshness gate**：`vm_only_functions_freshness_test.go` 在 metricsql 升版時自動偵測新函數，避免 silent miss
-
-詳細 CLI + JSON ParseResult schema：[`cli-reference.md` §MetricsQL-as-Superset PromRule parser](../cli-reference.md)（L2320-2397）。
-
-### 5.3 Anti-vendor-lock-in 承諾
-
-當 `da-parser import --fail-on-non-portable` 對某個 corpus 跑完全綠 → 該 corpus 在 vanilla Prometheus **也**能 evaluate。客戶不會被我們 lock 在 VM 上。
-
----
-
-## 6. Multi-System Migration（VM + rules + AM 同時換）
-
-如果客戶情境是「**完整換代**」——換 storage backend (Prom→VM) **加上**換規則層 **加上**換 AM routing **加上**啟用 `_defaults.yaml` metric-split——這超出本指南範圍：
-
-→ 走 [`scenarios/multi-system-migration-playbook.md`](../scenarios/multi-system-migration-playbook.md) 的 5-Phase 模型。
-
-該 playbook 假設「mature multi-system ops」，含 Phase 0 三層 tier discovery、Plan A/B Git layout 取捨、5 Gate invariants、Rollback 三層可逆界線。**Decision tree 在 playbook 開頭再分流一次**——你會被 routing 到適當段落。
-
----
-
-## 7. 已知 gap / Future Work
-
-| 項目 | 現況 | 路線圖 |
+| 情況 | VM 上會怎樣 | 怎麼辦 |
 |---|---|---|
-| **MetricsQL → PromQL 自動轉換工具** | 不存在 | 目前只做 dialect detection + portability 標識；轉換需手動。若客戶要求 v2.9 backlog 評估 |
-| **Tenant federation（拉自己的 metrics 回租戶側）** | ✅ 已交付（v2.9.0）| 見 [`tenant-federation.md`](tenant-federation.md) / [ADR-404](../adr/404-tenants-pull-their-own-metrics-back.md)。採 **prom-label-proxy** label-injection + 4h TTL RS256 token（非 vmauth —— vmauth 是 auth router、不注入 label，理由見 ADR §為什麼不用其他方案）；VM 單機走 prom-label-proxy，VM cluster 由 gateway URL-rewrite 到 `/select/<accountID>/` 路徑 |
-| **vmalert 專用的影子比對** | 用[影子比對與切換](../shadow-monitoring-sop.md)的流程即可 | migrated 規則靠一般的 `da_migrated` label 區分，與規則由 Prometheus 或 vmalert 執行無關 |
-| **VM-optimized rule pack variants** | 不存在 | 我們 Rule Pack 純 PromQL；理論上若需 metricsql performance optimization（如 `histogram_quantile_bucket`）可開新 pack；目前無此 customer signal |
-| **儲存層 staleness/gap 時序 parity** | ✅ 已刻畫（on-demand replay bench）| `vmalert -replay` 對真 vmsingle 跑 synthetic gap 歷史、pin VM staleness 時序並對 promtool 比對（見 §3.2 / [`test_vm_replay_staleness.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/test_vm_replay_staleness.py)）。剩餘：promote→required 待 ≥2 週 soak 零未解釋分歧 OR 首 VM 客戶切換（[#947](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/947)）|
+| 新的序列剛出現、exporter 重啟，或抓取中斷很久之後 | 速率類告警（`rate(…) > 閾值`，例如 `OracleHighWaitTime`）可能早響，最多早一個計算視窗（5 分鐘） | 並行比對時，VM 先響、Prometheus 幾分鐘內跟上，屬於正常 |
+| 同上 | `TenantHAReplicasDegraded` 與 `WorkloadRolloutStuck`（StatefulSet）約晚 10 分鐘才響 | 剛部署或剛重啟時，不要用「沒有告警」判斷副本正常 |
+| 計數器第一次出現就帶著不大的數字。常見於剛裝好 VM，或 kube-state-metrics 換了 Pod | VM 當成從 0 開始增加，`increase` 類的告警會誤響一次。例如累計重啟過 4 到 9 次的 Pod，會觸發 `ThresholdExporterHighRestarts` | 查計數器現在有沒有增加。沒有就是誤響，過了計算視窗（這個例子是 1 小時）會自己解除 |
+| 計算「幾分鐘內發生幾次」（`increase`） | VM 用實際次數，Prometheus 會推估成略高的數字。5 分鐘內剛好 5 次、閾值也是 5 時，只有 Prometheus 會響 | 閾值是個位數時，留意剛好等於閾值的情況 |
+| 每次評估 | vmalert 預設查 30 秒前的資料（`-rule.evalDelay`），告警約晚 30 秒。讀錄製規則的告警再晚一到兩次評估，沒寫 `interval` 的群組預設每 1 分鐘評估一次 | 想縮短就設 `-evaluationInterval=15s`，和平台附的 Prometheus 設定相同 |
+| 把 `-datasource.queryStep` 改短 | 資料中斷一兩次抓取，VM 就當成「不見了」：`absent()` 提早響，有 `for:` 的告警重新計時而晚響 | 保留預設值。非改不可時，自己寫的 `absent(X)` 改成 `absent_over_time(X[5m])` |
 
----
+vmalert 會在每個告警多加一個 `alertgroup` 標籤，值是規則群組的名稱，不影響平台的路由。不想要的話，加上 `-disableAlertgroupLabel`。
 
-## 8. Cross-references
+出貨的規則每次修改都會用 vmalert 的引擎測試，測到的差異登記在 [`vm_deviation_catalog.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/rulepacks/vm_deviation_catalog.yaml)。
 
-| 主題 | 文件 |
-|---|---|
-| **設計理念**：non-invasive、Rule Pack 純 PromQL | [`byo-prometheus-integration.md`](byo-prometheus-integration.md) |
-| **vmalert load Rule Pack**：實作細節 | [`byo-prometheus-integration.md`](byo-prometheus-integration.md) |
-| **da-parser MetricsQL handling**：CLI + JSON spec | [`cli-reference.md` §MetricsQL-as-Superset](../cli-reference.md) |
-| **多系統遷移**（Prom→VM + rules + AM 同時）| [`multi-system-migration-playbook.md`](../scenarios/multi-system-migration-playbook.md) |
-| **Federation 設計**（platform-internal 多 cluster）| [`federation-integration.md`](federation-integration.md) |
-| **Tenant federation**（拉 metric 回客戶側） | [issue #380](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/380)（v2.9 epic） |
-| **MetricsQL spec** | [VictoriaMetrics 官方文件](https://docs.victoriametrics.com/MetricsQL/) |
+## 把你的規則搬進來
 
----
+規則搬遷的步驟見[遷移指南](../migration-guide.md)。VM 使用者先檢查規則有沒有用到 MetricsQL 專有的寫法，`da-tools migrate` 不接受這種規則：
 
-## 9. Quick Start checklist
+```bash
+da-tools parser import --input prom-rules.yaml --fail-on-non-portable
+```
 
-依 §1 decision tree 找到你的路徑後：
-
-<details>
-<summary>📋 Path A — Rule Pack on existing vmalert（最簡）</summary>
-
-- [ ] 確認 vmalert 配置可載入 GitHub raw URL 或本地 mount Rule Pack YAML
-- [ ] 部署 threshold-exporter（[helm/threshold-exporter/](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/helm/threshold-exporter)）
-- [ ] 確認 vmagent scrape threshold-exporter `/metrics`
-  **NetworkPolicy**：chart 預設替 exporter 建 NetworkPolicy，入站**只限 metrics port、不限來源**（`networkPolicy.allowExternal: true`）——chart 無從得知你的 vmagent 帶什麼 pod label，猜錯會讓 scrape 靜默斷掉。要把入站收到只放 vmagent，設 `networkPolicy.allowExternal: false`，並填 `networkPolicy.prometheusNamespace`（它所在的 namespace）與 `networkPolicy.prometheusPodLabels`（它 pod 上的 label）；兩者都不可為空，否則 chart 拒絕 render。
-- [ ] 觀察 `user_threshold{...}` metric 出現在 VM
-- [ ] vmalert 啟動後檢查 alert 觸發
-
-</details>
-
-<details>
-<summary>📋 Path B — Migration via da-parser</summary>
-
-- [ ] 跑 `da-parser import` 對 customer PromRule corpus
-- [ ] 檢查 dialect 分布 + non-portable 比例
-- [ ] 逐租戶跑 [`da-tools migrate`](../cli-reference.md#migrate) 產出 migrated 規則檔
-- [ ] 跑 `da-guard` 過 schema / cardinality / redundant-override 檢查；exit 4（樹上有路由或 domain policy，[#2904](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2904) 起 da-guard 不判）時再跑 `da-tools generate-routes --config-dir <conf.d> --validate --strict`
-- [ ] 詳情 → [Migration Toolkit Installation](../migration-toolkit-installation.md)
-
-</details>
-
-<details>
-<summary>📋 Path C — Multi-System Migration</summary>
-
-→ 直接走 [`multi-system-migration-playbook.md`](../scenarios/multi-system-migration-playbook.md)，不在本指南重複。
-
-</details>
+結束碼是 0，表示每一條都能在 Prometheus 上執行；是 1，就看輸出裡 `prom_compatible` 為 `false` 的規則，先改成標準 PromQL。欄位說明見 [CLI 參考](../cli-reference.md#parser)。
