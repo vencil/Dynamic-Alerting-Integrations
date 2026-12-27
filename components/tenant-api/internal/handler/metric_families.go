@@ -33,13 +33,13 @@ var (
 	famUptimeSeconds = metricFamily{"# TYPE tenant_api_uptime_seconds gauge\n",
 		"Seconds since tenant-api started."}
 	famRequestsTotal = metricFamily{"# TYPE tenant_api_requests_total counter\n",
-		"Total API requests."}
+		"API requests served."}
 	famErrorsTotal = metricFamily{"# TYPE tenant_api_errors_total counter\n",
-		"Total API errors."}
+		"API requests answered with a status of 400 or above."}
 	famRateLimitRejectionsTotal = metricFamily{"# TYPE tenant_api_rate_limit_rejections_total counter\n",
-		"Total requests denied by the per-caller rate limiter."}
+		"Requests denied by the per-caller rate limiter; stays 0 when it is off."}
 	famRateLimitActiveCallers = metricFamily{"# TYPE tenant_api_rate_limit_active_callers gauge\n",
-		"Number of callers with at least one request inside the rolling window."}
+		"Callers with at least one request inside the rolling window; 0 when the rate limiter is off. TenantApiReadHANeeded reads its 7-day average."}
 	famFederationOrphanedTokens = metricFamily{"# TYPE tenant_api_federation_orphaned_tokens gauge\n",
 		"Live federation token records whose tenant is no longer in conf.d."}
 	famFederationOrphanedSubsetFiles = metricFamily{"# TYPE tenant_api_federation_orphaned_subset_files gauge\n",
@@ -51,11 +51,11 @@ var (
 	famHumanSocketUp = metricFamily{"# TYPE tenant_api_human_socket_up gauge\n",
 		"1 if the human-plane Unix socket answered the readiness self-dial (ADR-305 §2; only present when --human-socket is set)."}
 	famForgeCircuitState = metricFamily{"# TYPE tenant_api_forge_circuit_state gauge\n",
-		"Forge circuit breaker state (0=closed, 1=half-open, 2=open)."}
+		"PR mode only: circuit breaker of the forge API (0=closed, 1=half-open, 2=open). While open, writes answer 503."}
 	famForgePrConflicts = metricFamily{"# TYPE tenant_api_forge_pr_conflicts gauge\n",
-		"Tracked PRs/MRs in merge conflict at the last tracker sync."}
+		"PR mode only, after the first sync: tracked PRs/MRs in merge conflict at the last tracker sync."}
 	famBuiltinDefaultsInfo = metricFamily{"# TYPE tenant_api_builtin_defaults_info gauge\n",
-		"The built-in defaults table this tenant-api was compiled with (#3832): the default-armed thresholds and their platform values its write check and /effective lay under the root _defaults.yaml. Info metric, always 1; digest names the table. The threshold-exporter serves its own as da_config_builtin_defaults_info; the platform rule pack fires BuiltinDefaultsDigestMismatch while it differs from the pack's."}
+		"The built-in defaults table this tenant-api was compiled with: the default-armed thresholds and their platform values its write check and /effective lay under the root _defaults.yaml. Info metric, always 1; digest names the table. The threshold-exporter serves its own as da_config_builtin_defaults_info; the platform rule pack fires BuiltinDefaultsDigestMismatch while it differs from the pack's."}
 	famWritesTotal = metricFamily{"# TYPE tenant_api_writes_total counter\n",
 		"Write attempts to the config repository by result: one per git commit or PR/MR attempt (a batch counts once). ok = 2xx, conflict = 409, error = server-side failure: 5xx/429, the forge refusing tenant-api's own token (403), a batch committed but not finished cleanly (409 committed: true; its commit is written). Requests refused as invalid or forbidden, and failures after the client went away, are not counted."}
 	famFederationTokenHistoryWriteErrorsTotal = metricFamily{"# TYPE tenant_api_federation_token_history_write_errors_total counter\n",

@@ -147,7 +147,7 @@ kubectl -n tenant-api get configmap tenant-api-state -o yaml > tenant-api-state-
 - **其他紀錄只有列在 `--keys` 的才還原，而且是整筆取代**：備份之後對那一筆的修改會消失。
 - `--dry-run` 只印會改什麼。
 
-操作步驟（包括 pod 起不來時怎麼做）見 [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)。
+操作步驟（包括 pod 起不來時怎麼做）見 [tenant-api 維運操作](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md)。
 
 ### 範例
 

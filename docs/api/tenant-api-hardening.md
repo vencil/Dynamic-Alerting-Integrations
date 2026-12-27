@@ -366,7 +366,7 @@ ADR-200 原本決定「租戶缺 `_metadata.{domain,region,environment}` 時由�
 - **怎麼修**：
   - `TENANT_TREE_UNREADABLE`：在 git 修好或移除那些無法解析的 symlink；若要寫的租戶檔本身就是這種 symlink，直接經 tenant-api 寫入它即可。
   - `TENANT_STORE_FAULT`：從 server log（`conf.d holds unreadable entries`）找出項目，在 tenant-api 的 pod／volume 上移除或修好，或把那份 conf.d 從 git 重設。修好前，經 tenant-api 的寫入都會被拒。
-- **監控**：gauge `tenant_api_store_unreadable_entries`、`tenant_api_store_scan_last_success_timestamp_seconds` 與告警 `TenantApiStoreUnreadable`、`TenantApiStoreScanStale`，見 [tenant-api README 的 metrics 表](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics)。
+- **監控**：gauge `tenant_api_store_unreadable_entries`、`tenant_api_store_scan_last_success_timestamp_seconds` 與告警 `TenantApiStoreUnreadable`、`TenantApiStoreScanStale`，見 [tenant-api 參考的指標](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#指標)。
 
 ### 3.9 每筆寫入先問產生器容器（[#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903)）
 
@@ -468,7 +468,7 @@ ADR-200 原本決定「租戶缺 `_metadata.{domain,region,environment}` 時由�
 
 早期版本在這類環境讀取全通、只有寫入需要補配置；open mode 刪除後（[ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §7）讀取也需要。從仍依賴缺檔可讀的版本升級前，先補上這份檔案。
 
-規則帶範圍限制（`environments`、`domains` 或 `org-scope`）的部署：三條範圍軸一律強制，未標記的租戶在限制該軸的規則下不可見、不可寫。升級前用新版 image 跑 `tenant-api config check`（範圍檢查模式，見 [`components/tenant-api/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)），它列出每條範圍軸上「有範圍限制的規則 × 該規則因此不授予的租戶」（未標記、或標記讀不到），有就非零退出。
+規則帶範圍限制（`environments`、`domains` 或 `org-scope`）的部署：三條範圍軸一律強制，未標記的租戶在限制該軸的規則下不可見、不可寫。升級前用新版 image 跑 `tenant-api config check`（範圍檢查模式，見 [`components/tenant-api/OPERATIONS.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md)），它列出每條範圍軸上「有範圍限制的規則 × 該規則因此不授予的租戶」（未標記、或標記讀不到），有就非零退出。
 
 ---
 

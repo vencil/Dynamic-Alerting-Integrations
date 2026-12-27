@@ -1264,7 +1264,7 @@ groups:
             held can leave tenant-api wedged; if writes then hang, restart the
             pod. The alert clears ~15m after the last panic as it leaves the
             window.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_async_task_panics_total"
 
       # --- tenant-api conf.d writes mostly failing (#3054) ---
       # tenant_api_writes_total{result} counts every conf.d write attempt — one
@@ -1327,7 +1327,7 @@ groups:
             circuit breaker tenant_api_forge_circuit_state). The alert clears
             once the failing writes leave the 1h window, or successful writes
             outweigh them.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_writes_total"
 
       # --- tenant-api conf.d copy has entries the server cannot read (#2939) ---
       # tenant-api judges every write on the conf.d tree after it (ADR-203
@@ -1406,7 +1406,7 @@ groups:
             (a missing directory, a hung mount: the walk has a time limit and
             then fails fast until the stuck walk returns — restart the pod to
             clear it). The alert clears once a walk succeeds.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_store_scan_last_success_timestamp_seconds"
 
       # --- tenant-api reads fell behind the remote base (#5106) ---
       # PR mode only (direct mode does not emit the gauge). tenant-api keeps

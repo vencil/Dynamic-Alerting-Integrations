@@ -141,7 +141,7 @@ A **restore** always goes through `tenant-api state restore`. Do not put a backu
 - **Other records are restored only when named in `--keys`, and are replaced whole**: changes made to that record after the backup are gone.
 - `--dry-run` only prints what would change.
 
-The steps, including what to do when the pod cannot start, are in the [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md).
+The steps, including what to do when the pod cannot start, are in the [tenant-api operations page](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md) (Chinese).
 
 ### Examples
 

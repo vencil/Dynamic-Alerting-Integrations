@@ -115,5 +115,5 @@ tenant_metadata_info{owner="team-dba",runbook_url="",tenant="db-a",tier="tier-1"
 
 - [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.md)：tenant-api 的權限與寫回 Git 的模式
 - [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.md)：群組紀錄存放的位置
-- [`components/tenant-api/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)：群組 API 的端點、權限與錯誤碼
+- [`components/tenant-api/REFERENCE.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md)：群組 API 的端點、權限與錯誤碼
 - 實作位置：`components/tenant-api/internal/groups/`（群組紀錄）、`components/tenant-api/internal/handler/group.go`（API）、`tools/portal/src/interactive/tools/tenant-manager/`（UI）

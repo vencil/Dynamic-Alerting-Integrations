@@ -212,4 +212,4 @@ Sending it again before PR #42 is merged gets a 409 (it also carries a request I
 - [ADR-203](203-conf-d-is-parsed-once.en.md) — the generator judges the whole config tree before a write
 - [ADR-300](300-runtime-state-lives-in-a-configmap-state-store.en.md) — runtime state that is not written back to Git
 - [ADR-403](403-operator-native-integration-path.en.md) — the Operator path
-- [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) — all endpoints and environment variables
+- [tenant-api reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md) — all endpoints and environment variables

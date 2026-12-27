@@ -461,7 +461,7 @@ data:
     \ — and file it. The caller of\n\n        that task must retry or redo the batch.\
     \ A panic while a lock was\n\n        held can leave tenant-api wedged; if writes\
     \ then hang, restart the\n\n        pod. The alert clears ~15m after the last\
-    \ panic as it leaves the\n\n        window.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics\n\
+    \ panic as it leaves the\n\n        window.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_async_task_panics_total\n\
     \      summary: tenant-api async batch task panicked — task marked failed, tenant-api\
     \ bug\n  - alert: TenantApiWriteErrorsHigh\n    expr: \"sum without (pod, instance,\
     \ endpoint, result) (\\n  increase(tenant_api_writes_total{job=\\\"tenant-api\\\
@@ -490,7 +490,7 @@ data:
     \ TenantApiStoreUnreadable, the forge\n\n        circuit breaker tenant_api_forge_circuit_state).\
     \ The alert clears\n\n        once the failing writes leave the 1h window, or\
     \ successful writes\n\n        outweigh them.\n\n        '\n      runbook_url:\
-    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics\n\
+    \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_writes_total\n\
     \      summary: tenant-api conf.d writes are failing — at least half of the last\
     \ hour's write attempts ended in a server-side error\n  - alert: TenantApiStoreUnreadable\n\
     \    expr: max by (job, instance) (tenant_api_store_unreadable_entries{job=\"\
@@ -523,7 +523,7 @@ data:
     \n        (a missing directory, a hung mount: the walk has a time limit and\n\n\
     \        then fails fast until the stuck walk returns — restart the pod to\n\n\
     \        clear it). The alert clears once a walk succeeds.\n\n        '\n    \
-    \  runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics\n\
+    \  runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_store_scan_last_success_timestamp_seconds\n\
     \      summary: tenant-api cannot measure its conf.d copy — TenantApiStoreUnreadable\
     \ is blind\n  - alert: TenantApiBaseSyncStale\n    expr: 'time() - tenant_api_base_sync_last_success_timestamp_seconds{job=\"\
     tenant-api\"} > 300\n\n      '\n    for: 15m\n    labels:\n      alert_source:\

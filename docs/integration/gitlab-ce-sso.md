@@ -30,7 +30,7 @@ lang: zh
 
 把 GitLab 的 client 憑證放進既有的 `oauth2-proxy-secrets`（key `OAUTH2_PROXY_CLIENT_SECRET` / `OAUTH2_PROXY_COOKIE_SECRET`）。chart 讀既有 secret，不新增管道。
 
-tenant-api chart 的 oauth2-proxy 以結構化設定檔執行（[ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §10），**Application ID 寫在 values 的 `oauth2Proxy.clientID`**，不讀 secret 的 `OAUTH2_PROXY_CLIENT_ID`。GitLab 的額外 claim（例如組織）以 `oauth2Proxy.claimHeaders` 宣告注入哪個 header，tenant-api 從同一份設定檔得知（見 [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)「身分 header 由 oauth2-proxy 設定檔決定」）。
+tenant-api chart 的 oauth2-proxy 以結構化設定檔執行（[ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md) §10），**Application ID 寫在 values 的 `oauth2Proxy.clientID`**，不讀 secret 的 `OAUTH2_PROXY_CLIENT_ID`。GitLab 的額外 claim（例如組織）以 `oauth2Proxy.claimHeaders` 宣告注入哪個 header，tenant-api 從同一份設定檔得知（見 [tenant-api 的權限設定](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md#身分從哪裡來)）。
 
 在 tenant-api chart 設定 `oauth2Proxy` 區塊（整個部署只有這一個 oauth2-proxy；da-portal chart 只剩不經登入的純靜態部署）：
 
