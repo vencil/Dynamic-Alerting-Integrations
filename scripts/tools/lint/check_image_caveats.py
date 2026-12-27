@@ -21,8 +21,8 @@ publishes, and the one `bump_docs.py --tools` moves at release:
 
   * marker version < VERSION  -> STALE: that image is no longer the newest;
     remove the caveat or rewrite it as history.
-    While VERSION is the placeholder (ADR-504) nothing is newer yet, so this
-    fires only in a stamped tree, where it holds the release back.
+    While VERSION is the placeholder (ADR-504), the last release stands in
+    for it: that is the image a reader has.
   * marker version > VERSION, or not a version at all -> MALFORMED.
   * a block that uses the phrasing these caveats are written in
     (`v<X.Y.Z> 映像` / `v<X.Y.Z> image`, `你手上這顆映像`, `the image you have`)
@@ -59,6 +59,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _lib_compat import DEV_VERSION  # noqa: E402
+from dx.stamp_release import last_release  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
@@ -87,11 +88,6 @@ _FENCE_RE = re.compile(r"^\s*(```|~~~)")
 _CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\1).)+?\1")
 
 
-#: What an unstamped tree reads as: between any published version and any
-#: marker, so neither "stale" nor "from the future" can be said.
-UNRELEASED = (0, 0, 0)
-
-
 def read_tools_version(root: Path) -> tuple[int, int, int] | None:
     """The da-tools VERSION file as a tuple, or None when unusable.
 
@@ -104,7 +100,7 @@ def read_tools_version(root: Path) -> tuple[int, int, int] | None:
     except OSError:
         return None
     if text == DEV_VERSION:
-        return UNRELEASED
+        text = last_release(root)
     m = re.fullmatch(_SEMVER, text)
     return tuple(int(g) for g in m.groups()) if m else None  # type: ignore[return-value]
 
@@ -202,7 +198,7 @@ def scan(root: Path, current: tuple[int, int, int]) -> list[dict]:
                 if ver < current:
                     findings.append({"file": rel, "line": idx + 1,
                                      "kind": "stale", "text": line.strip()[:200]})
-                elif ver > current != UNRELEASED:
+                elif ver > current:
                     findings.append({"file": rel, "line": idx + 1,
                                      "kind": "malformed", "text": m.group(0)})
         for block in _blocks(lines):
@@ -241,7 +237,7 @@ def main() -> "int | Report":
         return EXIT_CALLER_ERROR
 
     findings = scan(REPO_ROOT, current)
-    cur = "v{}.{}.{}".format(*current) if current != UNRELEASED else DEV_VERSION
+    cur = "v{}.{}.{}".format(*current)
     if not args.json_output:
         for f in findings:
             print(f"{f['file']}:{f['line']}: [{f['kind']}] {f['text']}",

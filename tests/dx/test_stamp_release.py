@@ -46,6 +46,10 @@ def test_every_place_a_release_needs_is_stamped(real_plan, rel):
     assert MUST_BE_STAMPED[rel] in real_plan[rel][0]
 
 
+def test_both_images_the_tenant_api_chart_runs_beside_its_own_are_stamped(real_plan):
+    assert real_plan["helm/tenant-api/values.yaml"][0].count(f'tag: "v{VERSION}"') == 2
+
+
 def test_nothing_that_ships_keeps_the_placeholder(real_plan):
     """Also catches a spelling the token rule skips, e.g. a longer suffix."""
     left = [rel for rel, (text, _n) in real_plan.items() if DEV_VERSION in text]
@@ -155,6 +159,19 @@ def test_the_docs_site_names_the_newest_release(tree, tags, want):
         subprocess.run(["git", *cmd], cwd=tree, check=True, env=env, timeout=60)
     assert sr.main(["--last-release"]) == 0
     assert (tree / "Chart.yaml").read_text(encoding="utf-8") == f"version: {want}\n"
+
+
+def test_before_the_first_date_release_tenant_api_keeps_its_own_last_version():
+    """charts/tenant-api 2.9.0 was never published; 2.9.8 was."""
+    old = sr.plan(REPO_ROOT, sr.LAST_SEMVER_RELEASE)
+    data = "tools/portal/src/interactive/tools/_common/data/"
+    assert "'tenant-api': '2.9.8'" in old[data + "charts.js"][0]
+    assert "'threshold-exporter': '2.9.0'" in old[data + "charts.js"][0]
+    assert "tenant-api:v2.9.8" in old[data + "images.js"][0]
+    assert '"tenant-api": "2.9.8"' in old["docs/assets/platform-data.json"][0]
+    wrong = [rel for rel, (text, _n) in old.items()
+             if re.search(r"(?:charts|vencil)/tenant-api(?::v?| --version )2\.9\.0", text)]
+    assert wrong == []
 
 
 def test_a_version_and_last_release_together_are_refused():

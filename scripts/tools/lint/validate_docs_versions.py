@@ -43,6 +43,7 @@ from _version_patterns import (
     TOOLS_RELEASE_TAG_PATTERN,
     DA_BINARY_VERSION_OUTPUT_PATTERN,
     SET_IMAGE_TAG_PATTERN,
+    VERSION_BOUND_PATTERN,
     VERSION_HISTORICAL_LINE_MARKERS,
     VERSION_CURRENCY_IGNORE,
     RULE_PACK_BADGE_PATTERNS,
@@ -406,7 +407,7 @@ def check_release_tag_currency(tools_expected: str,
             low = line.lower()
             if VERSION_CURRENCY_IGNORE in low:
                 continue
-            if any(mk in low for mk in markers):
+            if any(mk in low for mk in markers) or re.search(VERSION_BOUND_PATTERN, line):
                 continue
             for pat, expected, label in specs:
                 for m in re.finditer(pat, line):

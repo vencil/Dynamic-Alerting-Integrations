@@ -15,6 +15,8 @@ helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev
 kubectl -n monitoring port-forward svc/da-portal 8080:80
 ```
 
+⚠️ v2.9.0 沒有發布這個 chart。下一次發布前請 clone 本 repo，改用 `./helm/da-portal`，並把 `image.tag` 設成 `v2.9.0`。 <!-- image-caveat: v2.9.0 -->
+
 開 `http://localhost:8080/`。要長期提供，自己加 Ingress 或 LoadBalancer，並把該控制器的 namespace 列進 `networkPolicy.allowedNamespaces`。
 
 ## 換成自己的資料

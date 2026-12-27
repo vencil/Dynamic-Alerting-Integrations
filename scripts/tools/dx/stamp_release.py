@@ -46,11 +46,18 @@ VERSION_RE = re.compile(r"20[0-9]{2}\.(?:[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)")
 #: What `--last-release` answers until the first date-version release exists.
 #: Delete it together with that branch once a vYYYY.M.N tag is on origin.
 LAST_SEMVER_RELEASE = "2.9.0"
+#: tenant-api had its own version line and was never published as 2.9.0.
+LAST_SEMVER_TENANT_API = "2.9.8"
 
 #: The placeholder as a whole token: not part of a longer version. It is never
 #: written out in this file, which would then be stamped itself.
 PLACEHOLDER_RE = re.compile(
     r"(?<![0-9A-Za-z.])(v?)" + re.escape(DEV_VERSION) + r"(?![0-9A-Za-z.-])")
+
+#: The placeholder where it is tenant-api's: `tenant-api:v…`, `"tenant-api": "…"`,
+#: `tenant-api --version …`. Goes with LAST_SEMVER_TENANT_API.
+TENANT_API_RE = re.compile(r"""(tenant-api(?::v?|['"]:\s*['"]| --version ))"""
+                           + re.escape(DEV_VERSION) + r"(?![0-9A-Za-z.-])")
 
 #: Path prefixes whose files explain or test the placeholder. Nothing under
 #: them ships or is built from.
@@ -79,7 +86,11 @@ def last_release(root: Path) -> str:
 
 def stamped(text: str, version: str) -> tuple[str, int]:
     """*text* with every placeholder replaced, and how many there were."""
-    return PLACEHOLDER_RE.subn(lambda m: m.group(1) + version, text)
+    own = 0
+    if version == LAST_SEMVER_RELEASE:
+        text, own = TENANT_API_RE.subn(lambda m: m.group(1) + LAST_SEMVER_TENANT_API, text)
+    text, count = PLACEHOLDER_RE.subn(lambda m: m.group(1) + version, text)
+    return text, own + count
 
 
 def plan(root: Path, version: str) -> dict[str, tuple[str, int]]:

@@ -660,14 +660,6 @@ def _build_platform_rules():
         "replacement": lambda v: f"**Version**: v{v}",
     })
 
-    # threshold-exporter README title
-    rules.append({
-        "file": "components/threshold-exporter/README.md",
-        "desc": "threshold-exporter README title version",
-        "pattern": r"# Threshold Exporter \(v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9._-]+)?\)",
-        "replacement": lambda v: f"# Threshold Exporter (v{v})",
-    })
-
     # NOTE: Chart.yaml version 已移至 _build_exporter_rules()
 
     # ⚠️ Deleted (#5041): the agent context file's project-overview sentence

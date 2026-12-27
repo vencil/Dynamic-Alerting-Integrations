@@ -1,6 +1,4 @@
-# Threshold Exporter (v2.9.0)
-
-<!-- 標題版號與「部署」一節的 --version 由 bump_docs.py 在發版時一起更新。 -->
+# Threshold Exporter (v0.0.0-dev)
 
 > 讀 `conf.d/` 裡的 YAML 閾值，變成 Prometheus 指標。告警規則拿租戶的指標跟這些閾值比，所以改閾值不用改規則。
 

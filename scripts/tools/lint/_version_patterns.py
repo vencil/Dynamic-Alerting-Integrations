@@ -376,10 +376,11 @@ VERSION_HISTORICAL_LINE_MARKERS: Tuple[str, ...] = (
     "≤",
     "older release",
     "早期版本",
-    "及更早",
-    "and earlier",
-    "or earlier",
 )
+
+# "`tools/v2.9.0` and earlier": a past version named as a bound. The words must
+# follow the version itself; elsewhere on the line they say nothing about it.
+VERSION_BOUND_PATTERN = r"v[0-9]+\.[0-9]+\.[0-9]+`?\s*(?:及更早|(?:and|or) earlier)"
 
 # Explicit per-line opt-out (repo noqa convention). Put it in a comment on the
 # offending line to suppress a release-tag-currency finding with a rationale.
