@@ -123,12 +123,12 @@ Each tenant also has to list its exporters in `conf.d` with `_expected_exporters
 
 ### Other mappings
 
-**Several namespaces belong to one tenant**, for example `db-a-read` and `db-a-write` both count as `db-a`. Replace the step that writes `tenant` with:
+**Several namespaces belong to one tenant**, for example `shop-read` and `shop-write` both count as `shop`. Keep the step that writes `tenant` and add this one after it; namespaces that do not match keep their own name:
 
 ```yaml
 - source_labels: [__meta_kubernetes_namespace]
   target_label: tenant
-  regex: "(db-[^-]+).*"
+  regex: "(.+)-(?:read|write)"        # ← your suffixes
   replacement: "$1"
 ```
 
@@ -146,7 +146,7 @@ Services without the label are not scraped. ⚠️ Whoever can change this label
 
 **One database serves several tenants**: tablespace usage of Oracle and DB2 can be handed to other tenants with `_partition_owners`; see [ADR-110](../adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md). All other metrics still count toward the database's owner.
 
-⛔ The mappings above work for database metrics only. Kubernetes alerts such as CPU, memory and disk read only **the namespace named exactly like the tenant ID**: when tenant `db-a` runs its Pods in `db-a-read`, these alerts never fire and nothing tells you. For a tenant that needs them, give the namespace and the tenant ID the same name; see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
+⛔ The mappings above work for database metrics only. Kubernetes alerts such as CPU, memory and disk read only **the namespace named exactly like the tenant ID**: when tenant `shop` runs its Pods in `shop-read`, these alerts never fire and nothing tells you. For a tenant that needs them, give the namespace and the tenant ID the same name; see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
 
 ## Step 2: Scrape threshold-exporter
 

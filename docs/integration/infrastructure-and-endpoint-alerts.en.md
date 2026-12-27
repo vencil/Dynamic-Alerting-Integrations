@@ -182,6 +182,9 @@ scrape_configs:
         target_label: __param_target
       - source_labels: [__param_target]
         target_label: instance
+      # record the module, so that several modules probing one endpoint do not share a series
+      - source_labels: [__param_module]
+        target_label: module
       # what is actually connected to is blackbox_exporter: write your address
       - target_label: __address__
         replacement: "blackbox-exporter.monitoring:9115"
@@ -192,7 +195,7 @@ scrape_configs:
 
 - One `targets` entry per endpoint; one tenant's endpoints can share a group.
 - ⛔ The platform team maintains the endpoint list; do not let tenants fill it in. blackbox_exporter connects to any address it is given, services inside the cluster included. Do not expose its `/probe` publicly either.
-- When several modules or several blackbox_exporters probe one endpoint, give each job a label that tells them apart, such as `module`; otherwise the results mix in one series. The endpoint counts as failed when any of them fails.
+- Several modules can probe one endpoint; it counts as failed when any of them fails. When several blackbox_exporters probe it, also give each job a label that tells them apart; otherwise the results mix in one series.
 - For certificates signed by an internal CA, name that CA in the module's `tls_config.ca_file`. A module with certificate verification turned off cannot tell that a certificate is invalid.
 
 ### 2. The tenant declares thresholds

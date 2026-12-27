@@ -123,12 +123,12 @@ curl -s http://localhost:9090/api/v1/query --data-urlencode 'query=up{job="tenan
 
 ### 其他對應方式
 
-**多個 namespace 屬於同一個租戶**：例如 `db-a-read` 與 `db-a-write` 都算 `db-a`。把寫 `tenant` 的那一步換成：
+**多個 namespace 屬於同一個租戶**：例如 `shop-read` 與 `shop-write` 都算 `shop`。保留寫 `tenant` 的那一步，在它後面加上這一步；名稱不符合的 namespace 照舊用自己的名稱：
 
 ```yaml
 - source_labels: [__meta_kubernetes_namespace]
   target_label: tenant
-  regex: "(db-[^-]+).*"
+  regex: "(.+)-(?:read|write)"        # ← 換成你的後綴
   replacement: "$1"
 ```
 
@@ -146,7 +146,7 @@ curl -s http://localhost:9090/api/v1/query --data-urlencode 'query=up{job="tenan
 
 **一個資料庫給多個租戶用**：Oracle 與 DB2 的 tablespace 使用率可以用 `_partition_owners` 交給其他租戶，見 [ADR-110](../adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.md)。其他指標仍全部算在資料庫擁有者頭上。
 
-⛔ 上面這幾種做法只對資料庫指標有效。CPU、記憶體、磁碟這類 Kubernetes 告警只看**與租戶 ID 同名的 namespace**：租戶 `db-a` 的 Pod 跑在 `db-a-read` 時，這些告警永遠不會響，也沒有任何提示。需要它們的租戶，請讓 namespace 與租戶 ID 同名，見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
+⛔ 上面這幾種做法只對資料庫指標有效。CPU、記憶體、磁碟這類 Kubernetes 告警只看**與租戶 ID 同名的 namespace**：租戶 `shop` 的 Pod 跑在 `shop-read` 時，這些告警永遠不會響，也沒有任何提示。需要它們的租戶，請讓 namespace 與租戶 ID 同名，見 [ADR-402](../adr/402-tenant-mapping-topologies.md)。
 
 ## 步驟 2：抓 threshold-exporter
 

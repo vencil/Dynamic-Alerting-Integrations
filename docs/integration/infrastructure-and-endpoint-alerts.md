@@ -182,6 +182,9 @@ scrape_configs:
         target_label: __param_target
       - source_labels: [__param_target]
         target_label: instance
+      # 記下用的是哪個模組：多個模組探測同一個端點時，序列才不會混在一起
+      - source_labels: [__param_module]
+        target_label: module
       # 實際連線的對象是 blackbox_exporter，改成你的位址
       - target_label: __address__
         replacement: "blackbox-exporter.monitoring:9115"
@@ -192,7 +195,7 @@ scrape_configs:
 
 - 一個端點一條 `targets`，同一個租戶的可以放在一起。
 - ⛔ 端點清單由平台團隊維護，不要讓租戶自己填：blackbox_exporter 會去連它收到的任何位址，包含叢集內部的服務。也不要把它的 `/probe` 對外公開。
-- 同一個端點用多個模組或多台 blackbox_exporter 探測時，每個 job 各加一個能區分的標籤（例如 `module`），否則結果會混進同一條序列。任一個失敗就算這個端點失敗。
+- 同一個端點可以用多個模組探測，任一個失敗就算這個端點失敗。用多台 blackbox_exporter 探測時，每個 job 要另外加一個能區分的標籤，否則結果會混進同一條序列。
 - 憑證由內部 CA 簽發時，在模組的 `tls_config.ca_file` 指定那個 CA。關掉憑證驗證的模組測不出憑證無效。
 
 ### 2. 租戶宣告門檻
