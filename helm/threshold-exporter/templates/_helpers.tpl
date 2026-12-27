@@ -27,6 +27,30 @@
 {{- end -}}
 
 {{- /*
+  GOMEMLIMIT for the exporter: exporter.goMemLimit as given, else 75% of
+  resources.limits.memory, so whoever raises the limit raises this with it. A
+  fixed default would hold a large tree back: 5000 tenants under 1Gi took
+  twice as long to scrape with 192MiB as with 768MiB. Empty (no env var) when
+  extraEnv already sets GOMEMLIMIT (a second entry of the same name breaks
+  server-side apply), or when the limit is missing or not an integer with a
+  Kubernetes suffix: unlike validationMemory above, an unset GOMEMLIMIT is
+  only a missing safety margin, not a reason to refuse the install.
+*/ -}}
+{{- define "threshold-exporter.goMemLimit" -}}
+{{- $given := false -}}
+{{- range .Values.extraEnv }}{{- if eq (toString .name) "GOMEMLIMIT" }}{{- $given = true -}}{{- end }}{{- end -}}
+{{- $q := toString (((.Values.resources | default dict).limits | default dict).memory | default "") -}}
+{{- if $given -}}
+{{- else if .Values.exporter.goMemLimit -}}
+{{- .Values.exporter.goMemLimit -}}
+{{- else if regexMatch "^[0-9]+(Ki|Mi|Gi|Ti|k|M|G|T)?$" $q -}}
+{{- $unit := dict "" 1 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "k" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 -}}
+{{- $bytes := mul (regexFind "^[0-9]+" $q | int64) (get $unit (regexReplaceAll "^[0-9]+" $q "") | int64) -}}
+{{- printf "%dMiB" (max 1 (div (mul $bytes 3) 4194304)) -}}
+{{- end -}}
+{{- end -}}
+
+{{- /*
   ADR-207: the assembler's ConfigMap list (`thresholdConfig.configMaps`,
   written by `da-guard confd-split` as values.yaml), the only source of the
   conf.d tree: this chart renders no ConfigMap. Returned as a JSON array so

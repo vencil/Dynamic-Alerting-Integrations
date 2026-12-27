@@ -112,17 +112,18 @@ spec:
           # #459 lever: explicit return-to-OS after each reload.
           - "-free-os-mem-after-reload"
           {{- end }}
-        {{- if or .Values.exporter.goMemLimit .Values.extraEnv }}
+        {{- $goMemLimit := include "threshold-exporter.goMemLimit" . }}
+        {{- if or $goMemLimit .Values.extraEnv }}
         env:
-          {{- if .Values.exporter.goMemLimit }}
+          {{- if $goMemLimit }}
           # #459: Go runtime reads GOMEMLIMIT natively (Go 1.19+) as a soft
           # heap ceiling — the primary bound on sys_bytes / heap_idle creep.
           - name: GOMEMLIMIT
-            value: {{ .Values.exporter.goMemLimit | quote }}
+            value: {{ $goMemLimit | quote }}
           {{- end }}
           {{- with .Values.extraEnv }}
-          # #607 escape hatch: rendered AFTER dedicated fields, so a duplicate
-          # key here (e.g. GOMEMLIMIT) wins via K8s env last-one-wins.
+          # #607 escape hatch: a GOMEMLIMIT here replaces the one above, which
+          # is then not rendered.
           {{- toYaml . | nindent 10 }}
           {{- end }}
         {{- end }}
