@@ -17,8 +17,15 @@ SEED = REPO_ROOT / "try-local/seed/push-federation-metrics.sh"
 
 
 def _metrics_read() -> set[str]:
-    panels = json.loads(DASHBOARD.read_text(encoding="utf-8"))["panels"]
-    exprs = [t["expr"] for p in panels for t in p.get("targets", [])]
+    """From every `expr` at any depth: a collapsed row nests its panels."""
+    exprs: list[str] = []
+
+    def collect(obj: dict) -> dict:
+        if isinstance(obj.get("expr"), str):
+            exprs.append(obj["expr"])
+        return obj
+
+    json.loads(DASHBOARD.read_text(encoding="utf-8"), object_hook=collect)
     return {m for e in exprs for m in re.findall(r"\bfederation_\w+", e)}
 
 
