@@ -76,7 +76,7 @@ lang: zh
 | `docs/design/tenant-log-isolation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶日誌隔離與投影規格 |
 | `docs/design/tenant-metrics-federation.md` (.en.md) | Platform Engineers, SREs, contributors | 租戶指標聯邦規格 |
 | `docs/getting-started/decision-matrix.md` (.en.md) | Platform Engineers | Deployment Decision Matrix |
-| `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | 決策者 / 主管評估指南 |
+| `docs/getting-started/for-decision-makers.md` (.en.md) | decision-maker | 決策者評估指南 |
 | `docs/getting-started/for-domain-experts.md` (.en.md) | Domain Experts (DBA) | Domain Expert (DBA) 快速入門指南 |
 | `docs/getting-started/for-platform-engineers.md` (.en.md) | Platform Engineers | Platform Engineer 快速入門指南 |
 | `docs/getting-started/for-tenants.md` (.en.md) | Tenants | Tenant 快速入門指南 |

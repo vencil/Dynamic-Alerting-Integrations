@@ -987,39 +987,48 @@ data:
     \ instead.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md#massexporteroutage\n\
     \      summary: Mass exporter outage ({{ $value }} tenants) — shared-dependency\
     \ failure suspected\n- name: federation-audit\n  rules:\n  - alert: FederationRejectionRateAnomaly\n\
-    \    expr: \"(\\n  sum by (tenant) (\\n    rate(tenant_federation_requests_total{status=~\\\
-    \"rate_limited|auth_failed|bad_request\\\"}[10m])\\n  )\\n  /\\n  sum by (tenant)\
-    \ (rate(tenant_federation_requests_total[10m]))\\n) > 0.5\\nand\\nsum by (tenant)\
-    \ (\\n  rate(tenant_federation_requests_total{status=~\\\"rate_limited|auth_failed|bad_request\\\
+    \    expr: \"(\\n  sum by (tenant, job) (\\n    rate(tenant_federation_requests_total{status=~\\\
+    \"rate_limited|auth_failed|bad_request\\\"}[10m])\\n  )\\n  /\\n  sum by (tenant,\
+    \ job) (rate(tenant_federation_requests_total[10m]))\\n) > 0.5\\nand\\nsum by\
+    \ (tenant, job) (\\n  rate(tenant_federation_requests_total{status=~\\\"rate_limited|auth_failed|bad_request\\\
     \"}[10m])\\n) > 0.0167\\nand on (tenant)\\ntenant_metadata_info\\n\"\n    for:\
     \ 15m\n    labels:\n      alert_source: platform\n      severity: warning\n  \
     \    tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Over\
-    \ 50% of tenant {{ $labels.tenant }}''s federation requests\n\n        have been\
-    \ rejected (rate-limited / auth-failed / bad-request)\n\n        for 15m. Check\
-    \ the federation-audit dashboard — likely a\n\n        leaked or misconfigured\
-    \ token, a tenant exceeding its rate\n\n        limit, or whitelist / subset drift.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-federation.md\n\
-    \      summary: Federation requests for {{ $labels.tenant }} are mostly rejected\n\
-    \  - alert: FederationGatewayBackendErrors\n    expr: \"sum by (tenant) (\\n \
-    \ rate(tenant_federation_requests_total{status=\\\"backend_error\\\"}[10m])\\\
-    n) > 0.05\\n\"\n    for: 10m\n    labels:\n      alert_source: platform\n    \
-    \  severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'The federation storage backend is returning 5xx for tenant\n\
-    \n        {{ $labels.tenant }} (>3/min for 10m). This is a platform\n\n      \
-    \  fault, not a tenant rejection — check the Layer 3 proxy and\n\n        the\
-    \ storage backend.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
-    \      summary: Federation backend errors for {{ $labels.tenant }}\n  - alert:\
-    \ FederationAuditPipelineSilent\n    expr: 'absent_over_time(tenant_federation_requests_total[10m])\n\
-    \n      and on() count(kube_pod_container_info{container=\"audit-metrics\"}) >\
-    \ 0\n\n      '\n    for: 5m\n    labels:\n      alert_source: platform\n     \
-    \ severity: critical\n    annotations:\n      description: 'No `tenant_federation_requests_total`\
-    \ samples in the last\n\n        10m — federation gateway audit pipeline is broken.\
-    \ Check\n\n        (a) gateway pods Running, (b) audit-metrics sidecar logs, (c)\
-    \ the\n\n        Prometheus scrape target. If both gateway + sidecar are\n\n \
-    \       healthy the silence may indicate genuine zero traffic\n\n        (suppress\
-    \ the alert during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
-    \      summary: Federation audit pipeline has produced zero rows for 10m\n  -\
-    \ alert: VectorBufferEventsDropped\n    expr: \"sum by (component_id) (\\n  rate(vector_buffer_discarded_events_total[5m])\\\
+    \ 50% of tenant {{ $labels.tenant }}''s requests to gateway\n\n        {{ $labels.job\
+    \ }} have been rejected (rate-limited / auth-failed / bad-request)\n\n       \
+    \ for 15m. Check the federation-audit dashboard — likely a\n\n        leaked or\
+    \ misconfigured token, a tenant exceeding its rate\n\n        limit, or whitelist\
+    \ / subset drift.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-federation.md\n\
+    \      summary: Federation requests for {{ $labels.tenant }} are mostly rejected\
+    \ by {{ $labels.job }}\n  - alert: FederationGatewayBackendErrors\n    expr: \"\
+    sum by (tenant, job) (\\n  rate(tenant_federation_requests_total{status=\\\"backend_error\\\
+    \"}[10m])\\n) > 0.05\\n\"\n    for: 10m\n    labels:\n      alert_source: platform\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'The backend of gateway {{ $labels.job }} is returning 5xx\
+    \ for\n\n        tenant {{ $labels.tenant }} (>3/min for 10m). This is a platform\n\
+    \n        fault, not a tenant rejection — check that gateway''s upstream:\n\n\
+    \        the Layer 3 proxy and the metrics store, or VictoriaLogs for a\n\n  \
+    \      logs gateway.\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
+    \      summary: Federation backend errors for {{ $labels.tenant }} behind {{ $labels.job\
+    \ }}\n  - alert: FederationAuditPipelineSilent\n    expr: \"(\\n  max by (namespace,\
+    \ job, da_cluster) (\\n    label_replace(\\n      kube_pod_container_info{container=\\\
+    \"audit-metrics\\\", pod=~\\\"federation-gateway(-.+)?-[^-]+-[^-]+\\\"},\\n  \
+    \    \\\"job\\\", \\\"$1\\\", \\\"pod\\\", \\\"(.+)-[^-]+-[^-]+\\\"\\n    )\\\
+    n  )\\n  unless on (namespace, job, da_cluster)\\n  max by (namespace, job, da_cluster)\
+    \ (max_over_time(up{job=~\\\"federation-gateway(-.+)?\\\"}[10m]) > 0)\\n)\\nor\
+    \ on ()\\n(\\n  absent_over_time(tenant_federation_requests_total[10m])\\n  and\
+    \ on() count(kube_pod_container_info{container=\\\"audit-metrics\\\"}) > 0\\n)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: platform\n      severity: critical\n\
+    \    annotations:\n      description: 'No `tenant_federation_requests_total` samples\
+    \ in the last\n\n        10m{{ if $labels.job }} from {{ $labels.namespace }}/{{\
+    \ $labels.job }}{{ end }} — federation gateway audit pipeline is broken. Check\n\
+    \n        (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the\n\n\
+    \        Prometheus scrape target. If both gateway + sidecar are\n\n        healthy\
+    \ the silence may indicate genuine zero traffic\n\n        (suppress the alert\
+    \ during planned maintenance).\n\n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md\n\
+    \      summary: Federation audit pipeline{{ if $labels.job }} of {{ $labels.namespace\
+    \ }}/{{ $labels.job }}{{ end }} has produced zero rows for 10m\n  - alert: VectorBufferEventsDropped\n\
+    \    expr: \"sum by (component_id) (\\n  rate(vector_buffer_discarded_events_total[5m])\\\
     n) > 0\\n\"\n    for: 5m\n    labels:\n      alert_source: platform\n      severity:\
     \ warning\n    annotations:\n      description: 'The Vector sink''s buffer is\
     \ overflowing — events are being\n\n        dropped (drop_newest policy). Either\

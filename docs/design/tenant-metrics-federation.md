@@ -152,7 +152,7 @@ args:
 
 **指標的邊界**：只計有 `tenant_id` 的請求。偽造或過期的 JWT 在 claim 注入前就被 `jwt_authn` 以 401 擋下，日誌裡沒有 `tenant_id`，不計入（它們沒有租戶，屬攻擊噪音，看 Envoy `jwt_authn` 自己的 stats）。被撤銷的 token 不同：它是合法 JWT，由撤銷集擋下回 403，計入 `auth_failed`。
 
-告警 **`FederationRejectionRateAnomaly`**（`warning`，通知平台維運）：某租戶 10 分鐘內被拒（`rate_limited`、`auth_failed`、`bad_request`）的比例超過 50%、且被拒速率超過約每分鐘 1 次，持續 15 分鐘。規則以 `and on (tenant) tenant_metadata_info` 只評估仍在 conf.d 的租戶：已退租租戶的殘留 token 在到期前持續被 403 擋下，不會誤報。看板 `k8s/03-monitoring/federation-audit-dashboard.json` 有請求量、拒絕率與三層拒絕率的面板。
+告警 **`FederationRejectionRateAnomaly`**（`warning`，通知平台維運）：某租戶在某個 gateway（標籤 `job`）10 分鐘內被拒（`rate_limited`、`auth_failed`、`bad_request`）的比例超過 50%、且被拒速率超過約每分鐘 1 次，持續 15 分鐘。規則以 `and on (tenant) tenant_metadata_info` 只評估仍在 conf.d 的租戶：已退租租戶的殘留 token 在到期前持續被 403 擋下，不會誤報。看板 `k8s/03-monitoring/federation-audit-dashboard.json` 有請求量、拒絕率與三層拒絕率的面板。
 
 **控制面：誰授權了什麼。** 不另建儲存，用既有的兩處：
 

@@ -2,7 +2,7 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "federation-gateway.name" . }}-audit-metrics
+  name: {{ include "federation-gateway.fullname" . }}-audit-metrics
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "federation-gateway.labels" . | nindent 4 }}

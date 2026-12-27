@@ -268,6 +268,7 @@ Grafana 的 plugin 是否真的送出 basic auth 沒有自動驗證，要在這�
 |---|---|
 | 現在有 log 進來嗎 | `*` |
 | 每個 tenant 的稽核量 | `log_type:federation_audit \| stats by (tenant_id) count()` |
+| 每個 gateway 都有送到嗎（同時裝指標與日誌兩份時，先各送一個請求；兩份的 `pod_name` 都要出現） | `log_type:federation_audit \| stats by (pod_name) count()`（時間範圍 5m） |
 | 過去 6h 5xx 是誰 | `log_type:federation_audit AND status:~"5.."`（時間範圍 6h） |
 | JWT 拒絕的攻擊掃描 | `log_type:federation_audit AND status:401 \| stats by (token_id) count()` |
 | Envoy 操作層異常 | `log_type:gateway_operational AND ("error" OR "warning")` |

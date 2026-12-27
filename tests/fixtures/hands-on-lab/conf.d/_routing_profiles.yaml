@@ -1,0 +1,18 @@
+# 平台維護的具名路由設定，租戶用 _routing_profile 引用。
+# Named routing settings kept by the platform; a tenant refers to one with _routing_profile.
+routing_profiles:
+  team-sre-apac:
+    receiver:
+      type: slack
+      api_url: {secret: {key: slack-api-url}}
+    group_by: [tenant, alertname, severity]
+    group_wait: "30s"
+    repeat_interval: "4h"
+
+  domain-finance-tier1:
+    receiver:
+      type: pagerduty
+      service_key: {secret: {key: pagerduty-service-key}}
+    group_by: [tenant, alertname, severity]
+    group_wait: "30s"
+    repeat_interval: "1h"

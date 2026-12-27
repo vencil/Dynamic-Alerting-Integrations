@@ -37,7 +37,7 @@ import pytest
 import requests
 import yaml
 
-from helpers import load_signing, sign_logs_token, sign_token
+from helpers import RENDERED, load_signing, sign_logs_token, sign_token, write_revoked
 
 # 127.0.0.1, not localhost: the compose stack publishes on IPv4; localhost can
 # resolve to ::1 first and miss the binding (same reason as conftest.py).
@@ -835,3 +835,52 @@ def test_vl12_a_client_reset_slot_is_reclaimed_by_lease_expiry(vl_gateway_url, l
     assert freed == 200, f"slots leaked: still {freed} {elapsed:.0f}s after a client reset (lease TTL {ttl}s)"
     # Lease timestamps are whole seconds, so expiry can come up to 1s early.
     assert elapsed >= ttl - 2, f"slots came back after {elapsed:.0f}s, before the {ttl}s lease TTL"
+
+
+# ── VL15 — a metrics and a logs gateway side by side (#5276) ──────────────────
+_METRICS_GATEWAY_URL = "http://127.0.0.1:" + os.environ.get("E2E_VL_METRICS_GATEWAY_PORT", "18083")
+_SHARED_REVOKED_FILE = RENDERED / "victorialogs" / "revoked.txt"
+
+
+def _metrics_status(token):
+    try:
+        return requests.get(_METRICS_GATEWAY_URL + "/api/v1/query", params={"query": "up"},
+                            headers={"Authorization": "Bearer " + token}, timeout=10).status_code
+    except requests.RequestException as exc:
+        return repr(exc)
+
+
+def _until(probe, want, timeout_s=20.0):
+    deadline = time.monotonic() + timeout_s
+    got = probe()
+    while got != want and time.monotonic() < deadline:
+        time.sleep(1.0)
+        got = probe()
+    return got
+
+
+def test_vl15_two_gateways_share_one_revoked_set(vl_gateway_url, logs_signer):
+    """Two releases in one namespace mount one ConfigMap. Each token works at its
+    own gateway and is refused by the other (audience), and one write to the
+    shared revoked.txt stops both tokens."""
+    tenant, acct = TENANT_A
+    logs_id, logs_token = logs_signer(tenant, acct)
+    metrics_id, metrics_token = sign_token(
+        tenant, private_key_pem=logs_signer.pem, kid=logs_signer.kid)
+
+    # Polled: the stack's readiness probe only waits for the logs gateway.
+    assert _until(lambda: _metrics_status(metrics_token), 200, timeout_s=60.0) == 200
+    assert _query(vl_gateway_url, logs_token).status_code == 200
+
+    assert _metrics_status(logs_token) == 403
+    assert _query(vl_gateway_url, metrics_token).status_code == 403
+
+    try:
+        write_revoked(_SHARED_REVOKED_FILE, f"{logs_id}\n{metrics_id}\n")
+        assert _until(lambda: _metrics_status(metrics_token), 403) == 403
+        assert _until(lambda: _query(vl_gateway_url, logs_token).status_code, 403) == 403
+    finally:
+        write_revoked(_SHARED_REVOKED_FILE, "")
+    # Back to 200: the 403s above came from the list, not from something else.
+    assert _until(lambda: _metrics_status(metrics_token), 200) == 200
+    assert _until(lambda: _query(vl_gateway_url, logs_token).status_code, 200) == 200

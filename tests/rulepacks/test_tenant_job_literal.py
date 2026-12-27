@@ -52,12 +52,15 @@ def job_matchers(expr: str) -> list[tuple[str, str]]:
     return [(m["op"], m["val"][1:-1]) for m in _TOKEN_RE.finditer(expr) if m["op"]]
 
 
-def job_violations(expr: str, allowed: "frozenset[str]") -> list[str]:
+def job_violations(expr: str, allowed: "frozenset[str]",
+                   patterns: "frozenset[str]" = frozenset()) -> list[str]:
     """Each `job` matcher in *expr* that is not `job="<one of allowed>"`.
     Any operator but `=` is one too: a regex or negative matcher is a
-    different selection than the scrape contract."""
+    different selection than the scrape contract. The one exception is a
+    `=~` whose text is exactly one of *patterns* (ms.CHART_JOB_PATTERNS)."""
     return [f'job{op}"{value}"' for op, value in job_matchers(expr)
-            if not (op == "=" and value in allowed)]
+            if not (op == "=" and value in allowed)
+            and not (op == "=~" and value in patterns)]
 
 
 def _exprs(files) -> list[tuple[str, str, str]]:
@@ -77,8 +80,8 @@ def _platform_jobs() -> frozenset:
     return frozenset(ms.operator_jobs() | raw)
 
 
-def _check(exprs, allowed, what):
-    bad = [f"{f}: {n}: {v}" for f, n, expr in exprs for v in job_violations(expr, allowed)]
+def _check(exprs, allowed, what, patterns=frozenset()):
+    bad = [f"{f}: {n}: {v}" for f, n, expr in exprs for v in job_violations(expr, allowed, patterns)]
     assert not bad, (
         f"{what} must select a job in {sorted(allowed)} with `=`:\n  " + "\n  ".join(bad))
 
@@ -100,7 +103,16 @@ def test_every_platform_pack_job_matcher_is_a_scraped_job():
     # The platform pack reads both the tenant job and its own (51 matchers
     # when this was written).
     assert sum(len(job_matchers(e)) for _f, _n, e in exprs) >= 30
-    _check(exprs, _platform_jobs(), "platform rule packs")
+    _check(exprs, _platform_jobs(), "platform rule packs",
+           frozenset(ms.CHART_JOB_PATTERNS.values()))
+
+
+def test_only_the_charts_own_pattern_is_accepted():
+    pattern = ms.CHART_JOB_PATTERNS[ms.FEDERATION_GATEWAY_CHART]
+    ok = frozenset({pattern})
+    assert job_violations(f'up{{job=~"{pattern}"}}', T, ok) == []
+    assert job_violations(f'up{{job=~"{pattern}"}}', T) == [f'job=~"{pattern}"']
+    assert job_violations('up{job=~"federation-.*"}', T, ok) == ['job=~"federation-.*"']
 
 
 def test_platform_job_set_is_the_produced_one():

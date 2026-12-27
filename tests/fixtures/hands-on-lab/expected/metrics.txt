@@ -1,0 +1,2 @@
+user_silent_mode{target_severity="warning",tenant="staging-pg"} 1
+user_state_filter{filter="maintenance",severity="info",tenant="staging-pg"} 1

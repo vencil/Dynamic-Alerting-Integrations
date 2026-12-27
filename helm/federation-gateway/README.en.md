@@ -17,7 +17,7 @@ The only entry point for tenants that pull metrics or logs from outside the plat
 | `vm-cluster` | A VictoriaMetrics cluster. Tenant ids must be numbers from 1 to 4294967295 | — |
 | `victorialogs` | The platform's [`victorialogs`](../victorialogs/README.en.md), for tenants querying their logs | `jwt.audience: tenant-federation-logs` |
 
-⚠️ One tenant-api currently serves one gateway, so choose metrics or logs. Resource names are fixed, so a second copy does not fit in the same namespace; in another namespace it gets no revocation list, and revoked tokens keep working there.
+A gateway serves one mode. To offer both metrics and logs, install two; see [Offer both metrics and logs](#offer-both-metrics-and-logs).
 
 ## Install
 
@@ -31,6 +31,31 @@ helm install federation-gateway ./helm/federation-gateway -n monitoring \
 ```
 
 `auditLog.enabled=false` only turns the request metrics off; audit records still go to stdout. To turn metrics on, build the logrotate image from [`audit-sidecar/Dockerfile`](audit-sidecar/Dockerfile) (none is published), then set `auditLog.image.repository` and `auditLog.image.tag`.
+
+### Offer both metrics and logs
+
+Install the metrics gateway as above, then a second one for logs in the **same namespace**:
+
+```sh
+helm install federation-gateway-logs ./helm/federation-gateway -n monitoring \
+  --set fullnameOverride=federation-gateway-logs \
+  --set mode=victorialogs \
+  --set jwt.audience=tenant-federation-logs \
+  --set-file jwt.jwks=federation-jwks.json \
+  --set upstream.host=victorialogs.monitoring.svc \
+  --set upstream.port=9428 \
+  --set victorialogs.auth.existingSecret=victorialogs-federation-gateway \
+  --set auditLog.enabled=false
+```
+
+- **The name must start with `federation-gateway-`**, or the install fails. The platform recognises a gateway's audit records by it.
+- **Both share one revocation list**, so one revocation covers both. ⛔ Do not put either in another namespace: it gets no list there, and revoked tokens keep working.
+- **The two kinds of token are not interchangeable.** Each is issued for metrics or for logs (`capability`), and the other gateway answers 403.
+- **Each has its own address**: the Services are `federation-gateway` and `federation-gateway-logs`.
+- When you rotate the signing key, update `jwt.jwks` on both.
+- With the [tenant log projection](../vector/README.en.md) on, set `tenantProjectionRatePerTenant` in `helm/vector` to `1280` (the two gateways together; the default 640 covers one). Without it, a busy tenant's own copy of the audit records misses some rows; the platform's copy is unaffected.
+
+Request metrics and alerts tell the two apart by the `job` label, which is the Service name.
 
 ## Check before going live
 
@@ -77,6 +102,8 @@ All three limits are counted **by each gateway replica on its own**, so N replic
 ## Block everything in an emergency
 
 Set `emergencyGlobalBlock: true` and run `helm upgrade`: every request an earlier check did not refuse gets a 503, the backend receives nothing, and the pods do not crash-loop. It takes about 3 minutes. If you cannot wait, scale the Deployment to 0; that cuts running requests, and you have to scale it back afterwards.
+
+⚠️ The switch blocks only its own release. With a metrics and a logs gateway installed, set it on both (or scale both to 0), and send a request to each to confirm the 503.
 
 ## Audit and metrics
 
