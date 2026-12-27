@@ -17,7 +17,7 @@
 # VictoriaLogs.
 #
 # The 6 metrics + healthy resting values (calm-green): see the table in
-# try-local/README.md "Act 2". All are platform-global with ZERO labels, so the
+# try-local/README.md「第二幕」. All are platform-global with ZERO labels, so the
 # SOT dashboard (k8s/03-monitoring/federation-revocation-dashboard.json, mounted
 # read-only) queries them by name only. Pushed to job=demo-seed so the series is
 # obviously synthetic in Prometheus (honor_labels keeps that job label).

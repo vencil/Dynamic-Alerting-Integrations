@@ -1,26 +1,47 @@
-# exporter_capture 測試夾具
+# exporter_capture 測試資料
 
-`check_exporter_capture.py` 的邏輯測試用的 `/metrics` 抓取結果（`tests/lint/test_check_exporter_capture.py`）。
+`tests/lint/test_check_exporter_capture.py` 用的 `/metrics` 抓取結果，讓檢查器的邏輯在沒有 docker 的地方也能測。
 
-- PostgreSQL 的來源：postgres_exporter v0.21.1 的上游 release binary（`postgres_exporter-0.21.1.linux-amd64.tar.gz`，sha256 與上游 `sha256sums.txt` 相符）對本機 PostgreSQL 16.15 的一組 streaming replication（primary＋hot standby），以只持有 `pg_monitor` 的 `monitor` 使用者連線。
-- `postgresql.<state>.prom`：帶 registry 宣告的旗標（`--collector.postmaster --collector.database_wraparound`）。
-- 2026-12-22 為新告警（#5089）在 PostgreSQL、MariaDB、Redis、MongoDB 的夾具補的 family（鎖、replication slot、交易 ID、`mysql_global_status_wsrep_ready`、`redis_aof_*`、`mongodb_rs_term` 等），以及整份 `redis.cluster.prom`，取自本機 docker 以 `exporter_capture_runtime.sh <pack>` 跑 registry 釘住的映像的抓取（與 CI 同一條路徑），補的行沒有改；原有的行沒有重抓。`postgresql.<state>.no-flags.prom` 補的是同一份抓取扣掉 `pg_database_wraparound_*`。`redis.cluster.prom` 是一個服務全部 slot 的單節點 Redis Cluster。
-- 2026-12-22 為新告警（#5089）在 Elasticsearch、ClickHouse、Kafka、RabbitMQ、JVM 的夾具補的 family（`elasticsearch_scrape_success`、`ClickHouseMetrics_ReadonlyReplica`、`kafka_topic_partition_leader`、`rabbitmq_process_open_fds`、`jvm_threads_deadlocked` 等）取自同一條路徑；`kafka_topic_*` 只留 `capture-probe` 的序列。`rabbitmq.serving.no-config.prom` 補的是同一份抓取：這三個 family 本來就不分佇列。Micrometer 的 JvmThreadDeadlock／FileDescriptor binder 是這次才加進抓取程式的。
-- `postgresql.<state>.no-flags.prom`：同一支 exporter 不帶任何旗標。
-- 只留 pack 讀的 family，加上 `pg_replication_*` 與 `postgres_exporter_build_info`；其餘行刪掉了，留下的行沒有改。
-- `elasticsearch.serving.prom`：elasticsearch_exporter v1.11.0 的上游 release binary（`elasticsearch_exporter-1.11.0.linux-amd64.tar.gz`，sha256 與上游 `sha256sums.txt` 相符），不帶任何旗標，對本機 Elasticsearch 8.19.23 官方 tarball（sha512 與上游相符）的單節點叢集（security 關閉、狀態 green、有一個 index 並做過一次搜尋）。只留 pack 讀的 family 與 `elasticsearch_exporter_build_info`。
-- `nginx.serving.prom`：nginx-prometheus-exporter 1.5.3 的上游 release binary（`nginx-prometheus-exporter_1.5.3_linux_amd64.tar.gz`，sha256 與上游 checksums 相符），不帶任何旗標，對本機 nginx 1.24.0 開了 `stub_status` 的 server。只留 pack 讀的 family 與 `nginx_exporter_build_info`。
-- `redis.<state>.prom`：2026-12-09 在本機 docker 以 `exporter_capture_runtime.sh redis` 跑 registry 釘住的 `oliver006/redis_exporter:v1.97.0@sha256:f5f903fb…` 與 `redis:7.4.11@sha256:44960b31…` 的抓取（與 CI 同一條路徑）：一組 master／replica，driver 先讓 master 以 OOM 拒絕一次寫入，所以 primary 有 `redis_errors_total{err="OOM"}`。只留 pack 讀的 family、兩個狀態的識別值（`redis_connected_slaves`、`redis_master_link_up`）與 `redis_exporter_build_info`；`redis_errors_total` 只留 `err="OOM"`，留下的行沒有改。
-- `redis.sentinel.prom`：2026-12-23 在本機以 `go install` 編出的 redis_exporter v1.97.0 接 Ubuntu 套件的 redis 7.0.15（以 `--sentinel` 啟動、監看一台 master）的抓取，不是 registry 釘住的映像；釘住的映像由 CI 的 `sentinel` 狀態抓。只留 pack 讀的 family、識別值與 `redis_exporter_build_info`，留下的行沒有改。
-- `clickhouse.serving.prom`：ClickHouse 25.8.33.6 的上游 release binary（`clickhouse-common-static-25.8.33.6-amd64.tgz`，sha512 與上游 `.sha512` 相符），沒有任何表的單一 server，以 registry 宣告的命令列覆寫（`-- --prometheus.endpoint=/metrics --prometheus.port=…`）打開內建 endpoint。只留 pack 讀的 family。2026-12-10 補的 `*RejectedConnections` 五個介面與 `ClickHouseProfileEvents_RejectedInserts`（#4660）取自本機 docker 以 `exporter_capture_runtime.sh clickhouse` 跑 registry 釘住的 `clickhouse/clickhouse-server:25.8.33.6@sha256:0152dd51…` 的抓取（與 CI 同一條路徑），其餘 family 在該次抓取中逐行相同；留下的行沒有改。
-- `mariadb.<state>.prom`：mysqld_exporter v0.21.0 的上游 release binary（`mysqld_exporter-0.21.0.linux-amd64.tar.gz`，sha256 與上游 `sha256sums.txt` 相符），不帶任何旗標，只以 `.my.cnf` 連線，對本機 MariaDB 11.4.14 官方 bintar（sha256 相符）的一組 primary／半同步 replica（primary 的 `Rpl_semi_sync_master_clients` 為 1；replica 的 IO／SQL thread 皆在跑）。只留 pack 讀的 family、兩個狀態的識別值與 `mysqld_exporter_build_info`。
-- `mariadb.mysql84-<state>.prom`：2026-12-25 在本機 docker 以 registry 釘住的 `prom/mysqld-exporter:v0.21.0` 與 `percona/percona-server:8.4.13-13` 的抓取：一組 primary／半同步 replica，設定步驟與 `scripts/ops/exporter_capture/mariadb.sh` 相同。只留上一份的 family（8.4 改名的取新名），留下的行沒有改。
-- `kafka.serving.prom`：kafka_exporter v1.11.0 的上游 release binary（`kafka_exporter-1.11.0.linux-amd64.tar.gz`；上游沒有附 checksum，改以 registry 釘住的映像 `danielqsj/kafka-exporter:v1.11.0` 裡的 `/bin/kafka_exporter` 比對，sha256 相同），只帶 `--kafka.server`，對本機 Kafka 4.4.0 官方 tarball（sha512 相符）的單節點 KRaft，topic `capture-probe`（2 個 partition）寫入一筆、由 group `capture-group` 讀過一次。只留 pack 讀的 family 與 `kafka_exporter_build_info`；`kafka_topic_partition_under_replicated_partition` 只留 `capture-probe` 的序列。
-- `rabbitmq.serving.prom`：2026-12-02 在本機 docker 以 `exporter_capture_runtime.sh rabbitmq` 跑 registry 釘住的 `rabbitmq:4.4.1@sha256:081a2fa0…` 的抓取（與 CI 同一條路徑：registry 的 `config:` 一行經 driver 掛進 conf.d，driver 以 definitions 檔宣告一個空佇列 `capture-probe`）。只留 pack 讀的 family、presence 與 `rabbitmq_build_info`，留下的行沒有改。
-- `rabbitmq.serving.no-config.prom`：同一映像、同一份 definitions，**不帶** registry 的 `config:`（`prometheus.return_per_object_metrics`）的抓取，只留與上一份相同的 family：佇列類 family 只剩不帶 `queue` 的節點合計。
-- `mongodb.<state>.prom`：2026-12-02 在本機 docker 以 `exporter_capture_runtime.sh mongodb` 跑 registry 釘住的 `percona/mongodb_exporter:0.54.0` 與 `mongo:9.0.8` 的抓取（與 CI 同一條路徑）：兩成員 replica set，primary 寫入一筆 `w:2`，exporter 以 `directConnection` 接其中一個成員。只留 pack 讀的 family、presence、狀態識別值（`mongodb_rs_myState`）與 `mongodb_version_info`，留下的行沒有改。
-- `mongodb.<state>.no-compat.prom`：同一條路徑、registry 的旗標拿掉 `--compatible-mode` 的抓取，只留與上一份相同的 family：pack 讀的較舊名稱全部不存在。
-- `blackbox.serving.prom`：2026-12-23 在本機 docker 以 `exporter_capture_runtime.sh blackbox` 跑 registry 釘住的 `prom/blackbox-exporter:v0.30.0@sha256:a4b19cef…` 的抓取（與 CI 同一條路徑：抓 `/probe`，不是 `/metrics`），對象是開了 HTTPS、憑證自簽的 `nginx:1.30.6`。探測模組不驗證憑證，所以 `probe_ssl_last_chain_expiry_timestamp_seconds` 是 1970 年以前的值。只留 pack 讀的 family，留下的行沒有改。
+⚠️ 這些檔案**不能證明釘住的 exporter 版本真的輸出這些指標**，那由 CI 的 `Exporter Capture` 逐一抓真的映像來確認。exporter 升版時不必重抓，除非測試失敗。
 
-- `jvm.client_java.serving.prom`、`jvm.micrometer.serving.prom`：2026-12-02 在本機 docker 以 `exporter_capture_runtime.sh jvm` 跑 registry 釘住的 `eclipse-temurin:25.0.5.1_2-jdk@sha256:eb239215…`，classpath 是 registry `jars:` 列的 jar（下載後比對 registry 的 sha256），程式是 `scripts/ops/exporter_capture/jvm/` 的兩支（G1、`-XX:+ExplicitGCInvokesConcurrent`，邊產生垃圾邊 `System.gc()`）：前者 prometheus/client_java 1.10.0 的 `JvmMetrics`，後者 Micrometer 1.17.2 的 JvmMemory／JvmGc／JvmThread binder。只留 pack 讀的 family 與 presence，留下的行沒有改。
-除了 `rabbitmq.*`、`mongodb.*`、`blackbox.*`、`jvm.*`，這不是 registry 釘住的映像的輸出：映像只有 CI 的 `Exporter Capture` 會跑（`scripts/ops/exporter_capture_runtime.sh --all`，逐一跑每個 pack）。這裡的檔案只用來在沒有 docker 的地方測檢查器本身，exporter 升版時不必跟著重抓，除非測試因此轉紅。
+## 檔名
+
+`<pack>.<狀態>.prom` 用 [`threshold-registry.yaml`](../../../../rule-packs/threshold-registry.yaml) 宣告的旗標與設定。下列是刻意缺一項設定的對照，用來測檢查器抓得到：
+
+| 檔名含 | 少了什麼 |
+|---|---|
+| `postgresql.*.no-flags` | 所有旗標 |
+| `mongodb.*.no-compat` | `--compatible-mode`，較舊的指標名稱全部不存在 |
+| `rabbitmq.serving.no-config` | `prometheus.return_per_object_metrics`，佇列指標只剩節點合計 |
+
+## 怎麼更新
+
+```bash
+scripts/ops/exporter_capture_runtime.sh <pack>
+```
+
+它與 CI 走同一條路徑。從抓取結果只留 rule pack 會讀的指標、辨識狀態的指標與 `*_build_info`，**留下的行不要改**。
+
+## 來源
+
+「釘住的映像」指 registry 釘的版本，經上面的指令抓取。
+
+| 檔案 | exporter | 對象 |
+|---|---|---|
+| `postgresql.*` | postgres_exporter v0.21.1 上游 binary，使用者只有 `pg_monitor` | PostgreSQL 16.15，primary 與 hot standby |
+| `mariadb.<狀態>` | mysqld_exporter v0.21.0 上游 binary | MariaDB 11.4.14，primary 與半同步 replica |
+| `mariadb.mysql84-<狀態>` | 釘住的映像 | Percona Server 8.4.13-13，primary 與半同步 replica |
+| `redis.<狀態>` | 釘住的映像 | Redis 7.4.11，master 與 replica；master 先以 OOM 拒絕過一次寫入 |
+| `redis.cluster` | 釘住的映像 | 單節點 Redis Cluster，服務全部 slot |
+| `redis.sentinel` | redis_exporter v1.97.0，`go install` 編出 | Redis 7.0.15 Sentinel，監看一台 master |
+| `mongodb.*` | 釘住的映像 | MongoDB 9.0.8，兩成員 replica set |
+| `elasticsearch.serving` | elasticsearch_exporter v1.11.0 上游 binary | Elasticsearch 8.19.23 單節點，一個 index |
+| `clickhouse.serving` | ClickHouse 25.8.33.6 內建 endpoint | 單一 server，沒有任何表 |
+| `kafka.serving` | kafka_exporter v1.11.0 上游 binary | Kafka 4.4.0 單節點，topic `capture-probe`；`kafka_topic_*` 只留它的序列 |
+| `rabbitmq.*` | 釘住的映像 | RabbitMQ 4.4.1，一個空佇列 `capture-probe` |
+| `nginx.serving` | nginx-prometheus-exporter 1.5.3 上游 binary | nginx 1.24.0，開啟 `stub_status` |
+| `blackbox.serving` | 釘住的映像，抓 `/probe` | nginx 的 HTTPS，憑證自簽。沒有驗證憑證，所以 `probe_ssl_last_chain_expiry_timestamp_seconds` 早於 1970 年 |
+| `jvm.client_java.serving` | prometheus/client_java 1.10.0 | `scripts/ops/exporter_capture/jvm/` 的程式 |
+| `jvm.micrometer.serving` | Micrometer 1.17.2 | 同上 |
+
+後來為新告警補的指標（例如鎖、replication slot、`redis_aof_*`）都取自釘住的映像，所以同一個檔案裡可能混有兩種來源。確切的時間與內容見 git 歷史。

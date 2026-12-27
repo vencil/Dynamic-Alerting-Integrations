@@ -1,57 +1,18 @@
-# Federation E2E harness (ADR-404, #516)
+# Federation E2E harness (ADR-404)
 
-End-to-end integration test for the tenant-federation request path:
-**gateway → proxy → storage backend**. A federation JWT is minted and
-walked through the full chain, then a set of adversarial scenarios
-exercise the blast-radius controls.
+> Mints a federation JWT and walks it through the real request path — gateway, proxy, storage — then runs adversarial scenarios against the isolation and limit controls.
 
-## Why docker-compose (not kind)
+## Run
 
-The repo's only integration harness — `tests/e2e-bench/` — is
-docker-compose and **deliberately avoids K8s** (see its design doc §3).
-This harness follows the same precedent, for three reasons:
+```sh
+make federation-e2e
+```
 
-1. **"Test what you fly" is satisfied.** What #516 tests is the
-   *request-path security logic* — the Envoy filter chain, the Lua
-   auth/audit scripts, prom-label-proxy label injection, the Prometheus
-   query caps. That logic lives 100% in config + binaries. The harness
-   renders the **real** configs with `helm template` (see the runner)
-   and runs the **real** images, so there is no configuration drift.
-2. **Architecture compliance.** Introducing `kind` would contradict the
-   project's existing, deliberate choice to keep E2E off Kubernetes.
-3. **Environment cost.** kind's heavy I/O is hostile to the project's
-   Windows + WSL2 + VirtioFS dev environment and would add a brand-new,
-   never-before-used kind-in-CI capability with its own flake surface.
+Needs docker and helm. The runner renders the real chart configs with `helm template`, generates a throwaway keypair, brings each stack up, runs pytest, and tears down. It is its own CI job, not part of `make test`.
 
-## Fidelity boundary (what this does NOT test)
+Exit codes: `0` every scenario passed; `2` a stack's images could not be pulled after three attempts, so none of its scenarios ran — re-run it; anything else is pytest's exit code.
 
-It does not exercise the **K8s orchestration layer** — the `Deployment`
-spec, ConfigMap *projected-volume* atomic swap, the sidecar wiring,
-`NetworkPolicy`, pod eviction. Those are out of #516's scope (the
-request-path E2E). The revocation scenario (S4) tests the gateway Lua's
-revocation *logic* by rewriting `revoked.txt` inside the bind-mounted
-`rendered/revoked/` directory (S12 renames it away there); the
-kubelet projected-volume swap itself is not covered — if that ever
-needs coverage it is a targeted chart-level follow-up, not a reason to
-kind-ify this harness.
-
-The gateway also runs with `--concurrency 1` (see `docker-compose.yml`),
-where production renders `.Values.concurrency` (2). The revoked-set cache
-is per Envoy worker, so a single worker is what makes the S10 "kept the
-previous set" assertion observable rather than racy; **per-worker cache
-divergence itself is therefore not covered here** — it is the same
-orchestration-layer boundary as the projected-volume swap above.
-
-`tenant-api` is **not** in the stack. Its federation token store is
-K8s-ConfigMap-coupled (ADR-404 §Token), so running it here would
-re-introduce the K8s coupling this harness avoids. The driver instead
-RS256-signs tokens with the federation key and tenant-api's exact claim
-shape (`iss=tenant-api`, `aud=tenant-federation`, `tenant_id`,
-`token_id`) — the gateway verifies signature + claims and cannot tell
-the difference. tenant-api's own issuance endpoint is covered by its
-unit tests (`internal/handler/federation_test.go`).
-
-## Stack
+## The two stacks
 
 ```
 fixture-exporter ─scrape─> prometheus <─upstream─ federation-proxy <─ federation-gateway
@@ -60,14 +21,22 @@ fixture-exporter ─scrape─> prometheus <─upstream─ federation-proxy <─ 
                                                             audit-metrics (Vector)
 ```
 
-The pytest **driver runs on the host** (not a compose service) and
-drives the stack through the gateway's published port.
+The metrics stack also runs a second gateway, rendered with `mode=vm-cluster`, in front of an echo server; only S13 uses it.
 
-A second gateway, rendered with `mode=vm-cluster`, runs beside it in front of
-an echo server (`mock-vmselect <─ federation-gateway-vm`, port
-`E2E_VM_GATEWAY_PORT`, default `18082`). It serves S13 only.
+```
+mock-logstore <── federation-gateway (mode=victorialogs) <── pytest driver (host)
+```
 
-## Scenarios
+The log-query stack (`victorialogs-compose.yml`) comes up after the metrics stack passes. The pytest driver runs on the host and talks to the gateways' published ports.
+
+| File | Role |
+|---|---|
+| `test_federation_e2e.py` | metrics scenarios (S1–S13) |
+| `test_victorialogs_e2e.py` | log scenarios (VL1–VL14), with their own fixtures |
+| `mock_logstore.py` | echoes the tenant headers the gateway injected, and serves rows for that tenant |
+| `helpers.py` | signs tokens with tenant-api's claim shape |
+
+## Metrics scenarios
 
 | # | Scenario | Asserts |
 |---|----------|---------|
@@ -85,15 +54,9 @@ an echo server (`mock-vmselect <─ federation-gateway-vm`, port
 | S12 | Revoked file disappears | revoke a token, then rename `revoked.txt` away inside the mounted directory → after two reload intervals the token is still 403 (the chart default `revokedSet.onMissing: keep` holds the last loaded set) and a never-revoked token is still 200; control: an empty file put back is loaded again. Only `keep` is rendered here — `deny` / `allow` are not exercised against real Envoy (#996) |
 | S13 | vm-cluster path scoping (#5092) | `/api/v1/…` (also `//`, `%2F`) reaches the upstream as `/select/<verified id>/prometheus/api/v1/…`; every other path, including `/select/<other>/…`, `/select/multitenant/…` and `..` / `%2F` walk-outs, and `/api/v1/rules`, `/alerts`, `/notifiers` (vmselect proxies those to vmalert unscoped) → the gateway's own 403; a tenant id that is not a canonical accountID (`multitenant`, `0`, `01001`, `db-a`, …) → 403. The upstream is an echo server: that vmselect scopes by this path is VictoriaMetrics' own guarantee, not covered here |
 
-### Cross-language revoked-set contract (S10 / S11, #1235 · TRK-349)
+### Cross-language revoked-set contract (S10 / S11, #1235)
 
-`revoked.txt` has two **independently implemented** readers — the gateway
-Lua filter (enforcement) and the ADR-406 reconciler (detection). They must
-accept exactly the same lines as token ids; otherwise the same file can
-resolve to different token sets on the two ends and ADR-406's detection
-argument no longer holds.
-
-⛔ **Four guards, and no part of this substitutes for another:**
+`revoked.txt` has two independent readers: the gateway's Lua filter (enforcement) and the reconciler (detection). They must accept exactly the same lines as token ids. Four guards cover different ways they can drift; none replaces another:
 
 | Guard | Drift class it catches |
 |---|---|
@@ -102,88 +65,22 @@ argument no longer holds.
 | **S10** (negative) | **reader-semantics** drift: the two readers disagreeing about what a line IS, one layer below the pattern check. This is the scenario that covers the class #1235 actually was |
 | the conformance matrix in `tests/ops/test_revoked_set_contract.py` | the **byte space**, mechanically enumerated through the production entry point against an independent oracle written over bytes |
 
-S10/S11 are the only guards that run the real LuaJIT filter inside real
-Envoy, so they are where the ENFORCEMENT end's behaviour is observable at
-all; breadth over the byte space lives in the conformance matrix, which
-only exercises the detection end.
+⛔ The two ends treat a rejected file **differently on purpose**: the gateway keeps its previous set, the reconciler lets the id be absent, and that absence is the detection signal. S10 asserts both halves; do not make them consistent.
 
-⛔ The two ends deliberately dispose of a rejected file **differently** —
-the gateway keeps its previous set (enforcement safety), the reconciler
-lets the id be absent (that absence is the detection signal). S10 asserts
-both halves so a future "let's make these consistent" refactor cannot
-delete the detection quietly.
+### Metadata API surface audit
 
-## Metadata API surface audit (IV-2g)
+S9 checks that no Prometheus HTTP endpoint leaks another tenant's data or the platform's topology. prom-label-proxy answers 404 for the paths it cannot scope, except `/api/v1/read`: only the gateway blocks that one.
 
-S9 exercises the **full** Prometheus HTTP API surface — not just the
-query APIs — so a cross-tenant *metadata* leak (Grafana variable
-dropdowns, scrape topology, platform internals) cannot slip through.
-The audit result: prom-label-proxy registers handlers only for the
-APIs it can tenant-scope, and returns **404** for every other path —
-it never passes an unknown endpoint through unscoped.
-
-| Endpoint(s) | Behaviour | Verdict |
-|---|---|---|
-| `/api/v1/query`, `/query_range`, `/query_exemplars` | proxy injects `{tenant="<X>"}` | ✅ tenant-scoped |
-| `/api/v1/series`, `/labels`, `/label/<name>/values` | proxy injects `{tenant="<X>"}` | ✅ tenant-scoped |
-| `/api/v1/rules`, `/api/v1/alerts` | proxy filters by tenant | ✅ tenant-scoped |
-| `/federate` | proxy injects `{tenant="<X>"}` | ✅ tenant-scoped |
-| `/api/v1/read` (remote_read) | gateway `direct_response` 403 | ✅ blocked — Snappy body is not label-scopable (S8) |
-| `/api/v1/write` (remote_write), `/api/v1/otlp/v1/metrics` (OTLP) | no proxy handler → 404 | ✅ unreachable — no tenant-reachable ingest path |
-| `/api/v1/metadata`, `/targets`, `/targets/metadata` | no proxy handler → 404 | ✅ unreachable |
-| `/api/v1/status/*` (config / flags / tsdb / runtimeinfo / …) | no proxy handler → 404 | ✅ unreachable |
-| `/api/v1/admin/tsdb/*` (delete_series / clean_tombstones) | no proxy handler → 404 | ✅ unreachable |
-| `/api/v1/alertmanagers`, `/format_query`, `/notifications` | no proxy handler → 404 | ✅ unreachable |
-| VM `/api/v1/status/active_queries` | no proxy handler → 404 | ✅ unreachable |
-| `/metrics`, `/-/healthy` | no proxy handler → 404 | ✅ unreachable |
-
-No endpoint leaks cross-tenant data or platform topology, and no
-write or ingest path is tenant-reachable. The only endpoint the
-gateway must block explicitly is `/api/v1/read` (S8) —
-prom-label-proxy *would* proxy it but cannot inject a label into the
-Snappy-framed protobuf body. S9 asserts a representative slice of the
-"unreachable" rows — and that a multi-valued `match[]` array is
-rewritten element-wise — so a future prom-label-proxy version that
-adds an unsafe passthrough handler, or a partial-rewrite bug, is
-caught as a regression.
-
-## Run
-
-```sh
-make federation-e2e
-# or directly:
-scripts/ops/federation_e2e_run.sh
-```
-
-The runner renders the chart configs, generates a throwaway federation
-keypair, brings the stack up, runs pytest, and tears down. It is **not**
-part of `make test` / pre-commit and is **excluded from the unit-test
-coverage gate** — it runs as its own CI job.
-
-Before each stack comes up the runner pulls its images, retrying a failed
-pull (three attempts, with backoff). Exit codes: `0` every scenario passed;
-`2` a stack's images could not be pulled — a registry/network failure, no
-scenario of that stack ran, re-run it; anything else is pytest's exit code.
-
-## Victorialogs-mode stack (ADR-405 #609 — tenant log query)
-
-A **second, separate** stack exercises the gateway's `victorialogs` mode
-(tenant log-query authorization plane). It is namespaced apart from the
-metrics stack (compose project `fedvl`, file `victorialogs-compose.yml`,
-gateway port `E2E_VL_GATEWAY_PORT` default `18081`) and the runner brings
-it up in its own phase after the metrics phase passes.
-
-```
-mock-logstore <── federation-gateway (mode=victorialogs) <── pytest driver (host)
-```
-
-| File | Role |
+| Endpoints | Result |
 |---|---|
-| `test_victorialogs_e2e.py` | the scenarios + their fixtures (fixtures live in the test module, not a sibling conftest — a second `conftest.py` cannot coexist with the metrics one in this dir) |
-| `mock_logstore.py` | stand-in for VictoriaLogs: a pure-stdlib echo server that reflects the `AccountID`/`ProjectID` headers the gateway injected + serves synthetic rows keyed by the received AccountID |
-| `victorialogs-compose.yml` | the 2-service stack (mock-logstore + gateway) |
+| `/api/v1/query`, `query_range`, `query_exemplars`, `series`, `labels`, `label/<name>/values`, `rules`, `alerts`; `/federate` | scoped to the token's tenant |
+| `/api/v1/read` | 403 from the gateway; its body cannot be label-scoped (S8) |
+| `/api/v1/write`, `/api/v1/otlp/v1/metrics` | 404; tenants have no write path |
+| `/api/v1/metadata`, `targets`, `status/*`, `admin/*`, `alertmanagers`, `format_query`, `notifications`; `/metrics`, `/-/healthy` | 404 |
 
-### Scenarios
+S9 asserts a representative slice of the 404 rows, and that every element of a `match[]` array is rewritten.
+
+## Log scenarios (ADR-405)
 
 | # | Scenario | Asserts |
 |---|----------|---------|
@@ -200,27 +97,16 @@ mock-logstore <── federation-gateway (mode=victorialogs) <── pytest driv
 | VL13 | `/select/logsql/query` limit (ADR-405) | missing / empty / `0` / negative / signed / non-numeric / over-max / duplicate (incl. a percent-encoded key) `limit` → the gateway's own 400 (never reaches the store); trailing-slash path checked too; `1`, the max and a zero-padded value forwarded unchanged; a POST form-body limit is counted with the URL (URL + body = 400); multipart / text body or a `Content-Encoding` → 415; a `\| limit` pipe is forwarded; `hits` is not gated |
 | VL14 | `field_values` / `stream_field_values` limit (ADR-405) | missing / `0` / encoded-key zero → the store receives exactly one `limit=<max>` with the other params intact; a valid limit forwarded; over-max / duplicate / empty / negative / non-numeric → 400; POST: body limit honoured, body without one gets the URL injection, body `limit=0` → 400, multipart → 415; the Grafana data source's shape (POST, params in the URL, no body) gets the injection |
 
-The in-flight limit is mode-agnostic Lua; it is tested in this stack because
-only here can the driver make the upstream slow. The runner renders both
-gateways with `concurrency=1` to match their `--concurrency 1`, so the
-rendered per-worker count is the per-instance cap; per-worker splitting with
-several workers is not exercised (same boundary as the revoked-set cache).
+The in-flight limit is the same code in every mode. It is tested here because only this stack can make the upstream slow on demand.
+
+## Fidelity boundary
+
+What is real: the gateway and proxy images, and their configs rendered from the charts. What is not covered:
+
+- **Kubernetes itself**: Deployments, ConfigMap projection, sidecars, NetworkPolicy, eviction. S4 and S12 change `revoked.txt` in a bind-mounted directory instead. That is why this harness uses docker compose, like `tests/e2e-bench/`, and not kind.
+- **Several gateway workers**: both gateways run with one worker, because the revoked-set cache and the in-flight count are per worker and would make the results racy.
+- **tenant-api**: its token store needs Kubernetes. The driver signs tokens with the same claims, which the gateway cannot tell apart; issuance is covered by `internal/handler/federation_test.go`.
 
 ### Victorialogs fidelity boundary
 
-The scope is **gateway-focused, by deliberate choice.** The cross-tenant
-isolation PRIMITIVE is VictoriaLogs-native (`(AccountID, ProjectID)`
-partitioning) — an upstream open-source guarantee, not platform code. What
-the gateway (the platform's code) owns is the **authorization plane**:
-inject the JWT-verified AccountID, overwrite any client-supplied spoof,
-fail-closed on a missing/malformed claim, enforce the logs audience,
-default-deny the endpoint surface. The mock log store makes *what AccountID
-reached the store* observable, so these scenarios assert exactly the
-gateway's half of the isolation joint property — a regression that forwards
-a spoofed or zero AccountID goes red.
-
-A **full-stack** variant (a real VictoriaLogs container + a Vector
-sanitized-projection pipeline, asserting the native partition half + the
-ingest-time field allowlist end-to-end) is a heavier, separate follow-up —
-the same "mock is enough for the boundary we own" reasoning that keeps
-tenant-api out of the metrics stack (§fidelity boundary above).
+The log store is a mock. Partitioning by `(AccountID, ProjectID)` is VictoriaLogs' own guarantee; these scenarios cover the gateway's half: which tenant id reaches the store.

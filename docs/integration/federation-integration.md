@@ -179,7 +179,7 @@ scrape_configs:
 
 邊緣叢集只需部署對應的 exporter，不需要 threshold-exporter：
 
-每個 pack 用哪個 exporter、它的文件在哪，見 [Rule Packs 的 exporter 表](../rule-packs/README.md#exporter-文件連結)。Oracle 與 DB2 用 query-exporter，查詢在 `rule-packs/exporters/oracle.yaml`、`rule-packs/exporters/db2.yaml`。
+每個 pack 用哪個 exporter、它的文件在哪，見 [Rule Packs 的 exporter 表](../rule-packs/README.md#有哪些-rule-pack)。Oracle 與 DB2 用 query-exporter，查詢在 `rule-packs/exporters/oracle.yaml`、`rule-packs/exporters/db2.yaml`。
 
 > RabbitMQ 另外要在 `rabbitmq.conf` 開 `prometheus.return_per_object_metrics = true`：沒開時 plugin 把佇列指標加總成節點一條，佇列類規則沒有資料。
 

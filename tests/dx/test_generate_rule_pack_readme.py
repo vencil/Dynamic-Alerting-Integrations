@@ -10,10 +10,9 @@ noticed):
    exist), so every invocation exited 2 (FileNotFoundError) and the
    ``validate_all`` ``--check`` gate silently no-op'd.
 
-2. **Prose pack-count** — the header / "Dynamic Runbook Injection" "N 個 Rule
-   Pack" figure must be DERIVED and equal the AUTHORITATIVE count
-   (``validate_docs_versions.count_rule_packs``), not a hardcoded literal that
-   silently goes stale (it was frozen at "11" while the platform shipped 15).
+2. **Pack set** — the table must list exactly the packs
+   ``validate_docs_versions.count_rule_packs`` counts (a prose figure was once
+   frozen at "11" while the platform shipped 15; the prose carries none now).
 
 conftest.py already puts scripts/tools{,/dx,/lint} on sys.path, so the tool
 modules import directly.
@@ -46,20 +45,15 @@ def test_default_rule_packs_dir_resolves_to_repo_root():
     assert cr.RULE_PACKS.files_in(default), "no declared rule pack under default dir"
 
 
-def test_prose_pack_count_is_derived_and_matches_authoritative():
-    """Prose count derives from the authoritative pack SET, not a literal.
-
-    count_preloaded_packs must equal
-    validate_docs_versions.count_rule_packs()['pack_count'] (rule-packs less
-    the compiled packs) — the same set, so they must agree now and as packs
-    are added. (Guards against the old hardcoded "11" / "15" and against
-    a derivation that only coincidentally lands on the right number.)
-    """
-    generated = grpr.count_preloaded_packs(grpr.DEFAULT_RULE_PACKS_DIR)
-    authoritative = vdv.count_rule_packs()["pack_count"]
-    assert generated == authoritative, (
-        f"prose pack-count {generated} != authoritative {authoritative}"
-    )
+def test_the_table_lists_the_authoritative_pack_set():
+    """One row per pack that validate_docs_versions counts, each named and
+    linked from the catalog."""
+    rows, records, alerts = grpr.generate_table_rows(grpr.DEFAULT_RULE_PACKS_DIR)
+    assert len(rows) == vdv.count_rule_packs()["pack_count"]
+    table = grpr.render_pack_table(rows, records, alerts)
+    for row in rows:
+        assert f"`{row['file']}`" in table
+    assert "| MariaDB / MySQL | [mysqld_exporter](" in table
 
 
 def test_check_mode_passes_with_default_dir():
@@ -95,10 +89,6 @@ def packs(tmp_path):
     """
     dst = tmp_path / "rule-packs"
     shutil.copytree(REPO_ROOT / "rule-packs", dst)
-    # #1451: the pack count reads the configmaps beside rule-packs/ too (the
-    # `platform` pack lives only there); without them the generator refuses.
-    shutil.copytree(REPO_ROOT / "k8s" / "03-monitoring",
-                    tmp_path / "k8s" / "03-monitoring")
     return dst
 
 
@@ -196,48 +186,19 @@ def test_check_wins_over_update(packs):
     )
 
 
-# ── #1451: the prose count IS the checker's count, not a parallel one ──
+# ── a detached copy (no k8s tree beside it) is judged, not refused ──
 
-def _tree(tmp_path, rule_packs, configmaps, with_k8s=True):
+def _tree(tmp_path, rule_packs):
     rp = tmp_path / "rule-packs"
     rp.mkdir()
     for name in rule_packs:
         (rp / f"rule-pack-{name}.yaml").write_text("groups: []\n",
                                                    encoding="utf-8")
-    if with_k8s:
-        k8s = tmp_path / "k8s" / "03-monitoring"
-        k8s.mkdir(parents=True)
-        for name in configmaps:
-            (k8s / f"configmap-rules-{name}.yaml").write_text(
-                f"kind: ConfigMap\nmetadata: {{name: prometheus-rules-{name}}}\ndata: {{}}\n",
-                encoding="utf-8")
     return rp
 
 
-def test_a_pack_without_a_configmap_still_counts(tmp_path):
-    """舊版只數 configmap：有 rule-pack-*.yaml 卻還沒產 configmap 的 pack 會漏算。"""
-    rp = _tree(tmp_path, ["a", "b"], ["a"])
-    assert grpr.count_preloaded_packs(rp) == 2
-    assert grpr.count_preloaded_packs(rp) == vdv.count_rule_packs(rp)["pack_count"]
-
-
-def test_a_configmap_without_a_pack_is_not_counted(tmp_path):
-    """A ConfigMap is a copy of a pack (#4989): an orphan is refused by
-    generate_rulepack_configmaps --check, never counted as a pack."""
-    rp = _tree(tmp_path, ["a"], ["a", "platform"])
-    assert grpr.count_preloaded_packs(rp) == 1
-
-
-def test_a_detached_copy_counts_its_own_packs(tmp_path):
-    """The count reads the packs only: a --rule-packs-dir with no k8s tree
-    beside it counts its packs, the compiled custom-alerts left out (舊版會改
-    數 rule-pack 檔、拿 custom-alerts 充當 platform 湊出近似值)."""
-    rp = _tree(tmp_path, ["a", "custom-alerts"], [], with_k8s=False)
-    assert grpr.count_preloaded_packs(rp) == 1
-
-
 def test_check_on_a_detached_copy_judges_it(tmp_path):
-    rp = _tree(tmp_path, ["a"], [], with_k8s=False)
+    rp = _tree(tmp_path, ["a"])
     (rp / "README.md").write_text("x\n", encoding="utf-8")
     result = subprocess.run(
         [sys.executable,

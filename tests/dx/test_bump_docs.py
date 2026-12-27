@@ -1953,14 +1953,11 @@ class TestTenantApiDockerfilePin:
 
 
 
-class TestReleaseLineTableRows:
-    """da-tools 版號表的 tenant-api 列 + QUICKSTART 的 portal image pin（#1407 第三輪 F1）。
+class TestPortalQuickstartPin:
+    """QUICKSTART 的 portal image pin（#1407 第三輪 F1）。
 
-    這兩處是「沒有任何規則涵蓋」的真陳舊：
-      components/da-tools/README.md   `| tenant-api | v2.8.0 | \\`tenant-api/v2.8.0\\` |`
-                                      ——該表五列裡唯一沒有專屬規則的一列。
-      components/da-portal/QUICKSTART.md `docker run … da-portal:v2.8.0`
-                                      ——2 分鐘上手路徑真的會被複製貼上的那行。
+    components/da-portal/QUICKSTART.md 的 `docker run … da-portal:v2.8.0` 曾經沒有
+    任何規則涵蓋而陳舊——那是 2 分鐘上手路徑真的會被複製貼上的那行。
 
     ⛔ 反面同樣重要：repo 內另外三處 tenant-api image pin（k8s deployment /
     docs/assets/platform-data.json / portal images.js）**不由本線的規則驅動**。
@@ -1975,44 +1972,19 @@ class TestReleaseLineTableRows:
         assert len(rules) == 1, f"預期剛好一條 {desc!r} 規則：{rules}"
         return rules[0]
 
-    def _tenant_api_row(self):
-        return self._rule(bump_docs._build_tenant_api_rules,
-                          "tenant-api version + git tag in da-tools strategy table")
-
     def _portal_quickstart(self):
         return self._rule(bump_docs._build_portal_rules,
                           "da-portal image tag in QUICKSTART")
 
-    def test_both_rules_require_match(self):
-        """兩條都是 hand-written 且顯式 require_match：句型再被改寫時要大聲死掉，
-        不可以靜靜退回「沒人涵蓋」的狀態——那正是它們的成因。"""
-        assert self._tenant_api_row().get("require_match") is True
+    def test_the_rule_requires_a_match(self):
+        """句型再被改寫時要大聲死掉，不可以靜靜退回「沒人涵蓋」的狀態。"""
         assert self._portal_quickstart().get("require_match") is True
-
-    def test_tenant_api_row_is_live_and_current(self):
-        version = bump_docs.read_current_versions()["tenant-api"]
-        changes = bump_docs.apply_rules([self._tenant_api_row()], version,
-                                        check_only=True)
-        assert [c[0] for c in changes] == ["OK"], changes
 
     def test_portal_quickstart_is_live_and_current(self):
         version = bump_docs.read_current_versions()["portal"]
         changes = bump_docs.apply_rules([self._portal_quickstart()], version,
                                         check_only=True)
         assert [c[0] for c in changes] == ["OK"], changes
-
-    def test_tenant_api_row_tracks_chart_version(self):
-        """該列的數字（版號與 git tag 兩處）必須等於 Chart.yaml 的 `version:`。"""
-        chart = bump_docs.TENANT_API_CHART_YAML.read_text(encoding="utf-8")
-        chart_version = re.search(r'^version:\s*"?([^"\s]+)"?', chart,
-                                  re.MULTILINE).group(1)
-
-        readme = (bump_docs.REPO_ROOT / "components" / "da-tools"
-                  / "README.md").read_text(encoding="utf-8")
-        row = re.search(r"\| tenant-api \| v(\S+) \| `tenant-api/v(\S+)`", readme)
-        assert row, "da-tools README 的 tenant-api 列不見了——規則會 DEAD"
-        assert row.group(1) == chart_version, (row.group(1), chart_version)
-        assert row.group(2) == chart_version, (row.group(2), chart_version)
 
     def test_image_runtime_pins_have_no_rule(self):
         """沒有任何 tenant-api 線規則會去動那兩處 image pin。
