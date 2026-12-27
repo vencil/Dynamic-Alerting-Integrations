@@ -83,6 +83,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_OK,
     EXIT_VIOLATION,
     EXIT_CALLER_ERROR,
+    encode_json,
 )
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -565,12 +566,12 @@ def release_document(version: str, revision: str, digests: Dict[str, str],
                      charts: Dict[str, str]) -> str:
     """release.json: what this version is. verify_release.sh compares its
     `version` line, so keep one key per line."""
-    return json.dumps({
+    return encode_json({
         "version": version,
         "commit": revision,
         "images": {n: f"{REGISTRY}/{n}@{digests[n]}" for n in IMAGES},
         "charts": {n: f"{CHART_REGISTRY}/{n}@{charts[n]}" for n in CHARTS},
-    }, indent=2) + "\n"
+    }) + "\n"
 
 
 def release_notes(version: str, revision: str, digests: Dict[str, str]) -> str:
@@ -598,10 +599,10 @@ def _publish_release(version: str, revision: str, notes: Path, files: List[Path]
         if isinstance(old, dict) and old.get("tag_name") == tag and old.get("draft") is True:
             _run(["gh", "api", "--method", "DELETE",
                   f"repos/{GITHUB_REPO}/releases/{int(old['id'])}"], timeout=120)
-    _run(["gh", "release", "create", tag, "--draft", "--target", revision, "--title", tag,
+    _run(["gh", "release", "create", tag, "-R", GITHUB_REPO, "--draft", "--target", revision, "--title", tag,
           "--notes-file", str(notes), *map(str, files)], timeout=1800)
     move_latest()
-    _run(["gh", "release", "edit", tag, "--draft=false", "--latest"], timeout=120)
+    _run(["gh", "release", "edit", tag, "-R", GITHUB_REPO, "--draft=false", "--latest"], timeout=120)
     if released_versions().get(version) != revision:
         raise CallerError(f"git tag {tag} is not on {revision} after publishing the Release")
     shown = _json(_run(["gh", "api", f"repos/{GITHUB_REPO}/releases/tags/{tag}"], timeout=120),

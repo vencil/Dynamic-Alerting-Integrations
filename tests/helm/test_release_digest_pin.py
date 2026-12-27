@@ -20,8 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.needs_helm
 DIGESTS = {image: "sha256:" + f"{n:x}" * 64 for n, image in enumerate(rp.IMAGES, 1)}
 OWN = re.compile(r"ghcr\.io/vencil/([a-z-]+):([^@\s\"]+)(?:@(\S+))?")
-TENANT_API = ["--set", "writeBack.mode=direct", "--set", "writeBack.directAcknowledgeNotDelivered=true",
-              "--set", "confDir.type=pvc"]
+TENANT_API = baseline_args("tenant-api")
 #: chart → (arguments that render every first-party container, the images it runs)
 CASES = {
     "threshold-exporter": ([*baseline_args("threshold-exporter"), "--set", "configValidation.enabled=true"], {"threshold-exporter", "da-tools"}),

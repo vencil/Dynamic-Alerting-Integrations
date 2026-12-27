@@ -28,7 +28,7 @@ name: Bench E2E Record (manual dispatch + monthly)
 # JSON; this workflow uploads the artifact + surfaces the banner in
 # the GitHub Actions summary, leaving go/no-go to maintainer review.
 #
-# TODO(baseline persistence): release.yaml already
+# TODO(baseline persistence): release-attach-bench-baseline.yaml already
 # attaches the latest bench-record (micro-bench) artifact to Releases at
 # `release: published`, making that baseline immune to artifact expiry.
 # Extending it to also attach the latest e2e aggregate JSON would do the
