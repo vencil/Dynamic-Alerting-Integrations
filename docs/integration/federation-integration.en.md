@@ -24,7 +24,7 @@ graph LR
     CP -->|"tenant list"| EP
 ```
 
-With a single cluster, see [Connect Your Own Prometheus](byo-prometheus-integration.en.md). To let **tenants pull their own metrics out**, see [tenant federation](tenant-federation.md) (Chinese only): a different feature, in the opposite direction.
+With a single cluster, see [Connect Your Own Prometheus](byo-prometheus-integration.en.md). To let **tenants pull their own metrics out**, see [Tenants: Read Back Your Own Metrics and Logs](tenant-federation.en.md): a different feature, in the opposite direction.
 
 ## Pick an approach
 

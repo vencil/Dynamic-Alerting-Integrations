@@ -16,7 +16,7 @@ When tenants query their own logs on the platform: how audit rows enter a tenant
 
 Section names are those of ADR-405: where a code comment says "ADR-405 §平台副本與租戶副本" (Platform copy and tenant copy), the decision is in that section of the ADR and the details in the section of the same name here. Tenant partition isolation, Validate AccountID before injection, Keep only allowlisted fields at write time, Token and What these checks cannot stop are in the ADR only.
 
-Operating steps and alert handling are in the [log platform runbook](../internal/platform-log-aggregation-runbook.md), and how a tenant uses it is in the [tenant log query guide](../integration/tenant-log-query.md) (both in Chinese).
+Operating steps and alert handling are in the [log platform runbook](../internal/platform-log-aggregation-runbook.md), and how a tenant uses it is in the [tenant guide](../integration/tenant-federation.en.md#query-logs) (the runbook is in Chinese).
 
 ## The log-ingestion contract
 
@@ -63,7 +63,7 @@ Forging `account_id` causes at most a false alarm: stamping looks only at `tenan
 - **No selection means the platform default**: no record, or `fields: null`, keeps every field the platform curates, including fields added later. `fields: []` keeps only the four always-kept fields.
 - **Enforced at write time**: the generator that produces the Vector config (see Platform copy and tenant copy) reads each tenant's selection with tenant-api's own parser and fills the tenant → fields map in the config; a damaged record, or one listing a field outside the selectable list, means nothing is written and the previous config stays. When the projection rebuilds each row it still walks only `tenantProjectionKeepFields`; a field not in the selection is not copied, and the rebuilt `message` is made only of the fields kept. A field outside the allowlist has no path into the copy through a selection. The cost is the same as the previous section: a changed selection affects only rows written afterwards.
 
-How a tenant calls it and what the response looks like are in [tenant log query guide §5.1](../integration/tenant-log-query.md#51-選擇你的副本要保留哪些欄位).
+The request and response formats are in the [tenant-api reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#get-apiv1tenantsidfederationlog-visibility). The portal has no screen for this setting yet.
 
 **Example**: tenant `tenant-beta` (AccountID 1001) keeps only `status` and `path`.
 
@@ -160,7 +160,7 @@ Why `/query` rejects rather than fills in is in the ADR. The other rules:
 - **`| limit N` in the query text need not be checked**: VictoriaLogs appends the request's `limit` after all of the tenant's own pipes, so a tenant's `| limit` can only make results smaller.
 - A rejected request is still written to the audit log and counted in `tenant_log_query_requests_total{status="bad_request"}`.
 
-How a tenant writes these requests, with examples, is in [tenant log query guide §4.1](../integration/tenant-log-query.md#41-可用的-endpointdefault-deny-白名單) and [§4.2](../integration/tenant-log-query.md#42-limit-規則selectlogsqlquery-必須帶field_values-會補上).
+How a tenant writes these requests is in [Query logs](../integration/tenant-federation.en.md#query-logs).
 
 ## Audit
 
@@ -174,7 +174,7 @@ How a tenant writes these requests, with examples, is in [tenant log query guide
 - When a tenant first gets a logs token (`POST /api/v1/federation/tokens`, `capability=logs`), tenant-api first resolves its AccountID, allocating one on the spot if it has none, and then signs the token. The caller needs admin on that tenant, and the tenant must be declared in conf.d. A tenant that already has a number gets it back, and nothing is written.
 - A platform admin (a `*` admin not limited to an organization) uses `POST /api/v1/federation/accounts/backfill` to number every conf.d tenant that has none yet, in one write; tenants are numbered in tenant-id order, and a re-run allocates nothing.
 
-The allocation discipline for platform engineers is in [tenant log query guide §2.1](../integration/tenant-log-query.md#21-accountid-配發tenant-api單調永不回收).
+The number of a tenant that left is never reused: its old logs are still within the retention period, and a new tenant given that number could read them.
 
 **The criteria for a conflict**:
 

@@ -1,236 +1,199 @@
 ---
-title: "Tenant Federation Integration Guide"
-tags: [integration, federation, multi-tenant, tenant-api]
-audience: [platform-engineers, sre]
+title: "租戶取回自己的指標與日誌"
+tags: [integration, federation, multi-tenant, logs, tenant-api]
+audience: [tenant, sre]
 version: v2.9.0
 lang: zh
 ---
 
-# Tenant Federation Integration Guide
+# 租戶取回自己的指標與日誌
 
-> 租戶把**屬於自己**的 metrics 子集，從平台拉回租戶側自管的 Prometheus / VictoriaMetrics / Grafana。
->
-> **本指南寫給租戶端的操作者（SRE / NOC）** —— 你要拿 token、設定自己的 Prometheus / Grafana 拉取。你若是**平台工程師**要部署 federation（gateway / proxy / storage cap、策展 whitelist），看 `helm/federation-gateway` 與 `helm/federation-proxy` 的 chart README + [ADR-404](../adr/404-tenants-pull-their-own-metrics-back.md)，不是這篇。
+> **Language / 語言：** **中文 (Current)** | [English](./tenant-federation.en.md)
 
-## 0. 快速開始
+給租戶的操作人員：用一把 token 從平台讀取**自己租戶**的資料。別的租戶的資料讀不到。
 
-趕時間？三步把自己的 metrics 拉出來（細節見後續各節）：
-
-1. **取得 token** —— 由對你的租戶有 admin 權限者在 portal 操作：Tenant Manager 選取你的租戶 → **Federation tokens** → 類型選 `metrics` → **簽發**，複製畫面上的 token（只顯示這一次）。
-2. **設定拉取** —— 把回傳的 JWT 放進租戶側 Prometheus 的 `/federate` scrape 或 Grafana data source（一律走 `Authorization: Bearer` header；範例見 §4）。
-3. **驗證**：
-   ```sh
-   curl -H "Authorization: Bearer <jwt>" "$FED_GW/api/v1/query?query=process_open_fds"
-   ```
-   回 `200`、且 result 內每個 series 的 `tenant` label 都是你自己 = 成功。
-
-撞到錯誤碼看 §6、其他症狀看 §8；**上線後**的兩個行為（撤銷有延遲、斷線後別狂補資料）務必先讀 §7。
-
-## 1. 概覽
-
-### 1.1 這是什麼
-
-Tenant federation 讓一個租戶用短效 token，向平台的 federation gateway 拉取**它自己** tenant 的 metrics，整合進租戶側既有的：
-
-- 長期保存（租戶側合規 retention 需求超過平台預設）
-- 既有 Grafana dashboard / oncall workflow
-- 自管告警 evaluation（不依賴平台 Alertmanager）
-
-平台**不自寫** federation endpoint —— 用既有開源 proxy（`prom-label-proxy`）強制把 `{tenant="<你>"}` 注入每一個查詢。跨租戶隔離 100% 來自這個 label 注入。
-
-### 1.2 與平台內部 federation（ADR-401）的區別
-
-本文件**不是** [`federation-integration.md`](federation-integration.md)（ADR-401）。兩者方向相反、信任邊界不同：
-
-| | ADR-401 平台內部 federation | **ADR-404 tenant federation（本文件）** |
+| 想做的事 | token 類型 | 看哪一節 |
 |---|---|---|
-| 資料流向 | 邊緣叢集 → 平台中央（inbound）| 平台 → 租戶側（outbound）|
-| 場景 | 平台聚合自己 N 個叢集 | 客戶把自己的資料拉出平台邊界 |
-| 信任邊界 | 同組織內部 | 跨組織（cross-org）|
-| 隔離需求 | 較寬鬆 | 嚴格 —— multi-tenant + audit |
+| 把平台上的指標拉進自己的 Prometheus 或 Grafana | `metrics` | [拉指標](#拉指標) |
+| 查平台留下的、與自己有關的存取紀錄 | `logs` | [查日誌](#查日誌) |
 
-資料離開平台控制邊界後可能被租戶再轉、再存，所以 tenant federation 的隔離與稽核要求更嚴。
+這項功能還沒正式發布，而且平台目前只能開放指標或日誌其中一種。開始前先問平台團隊：
 
-## 2. 架構：請求怎麼走
+- 開放的是哪一種。
+- 入口網址，下面寫成 `$FED_GW`。
+- 限額有沒有改過，下面寫的都是預設值。
 
-```mermaid
-flowchart LR
-    G["你的 Grafana / 自管 Prometheus"]
-    API["tenant-api（簽發 federation token）"]
-    GW["federation-gateway · Envoy（驗章 / 撤銷 / 限流）"]
-    PX["federation-proxy · prom-label-proxy（注入 tenant 標籤）"]
-    ST[("平台 Storage")]
+> 平台團隊要架設這項功能，看 [federation-gateway chart 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.md)。
 
-    API -. "簽發 4h RS256 JWT" .-> G
-    G -- "查詢 + Bearer JWT" --> GW
-    GW -- "已驗證請求" --> PX
-    PX -- "強制注入 {tenant=你}" --> ST
-```
+## 拿到 token
 
-你的請求穿過三層，每層做一件事：
+需要這個租戶的 **admin** 權限，而且只能在 portal 操作，目前不支援用腳本簽發。v2.9.0 的 portal 映像還沒有這個畫面。<!-- image-caveat: v2.9.0 -->
 
-| 層 | 元件 | 對你的請求做什麼 |
-|---|---|---|
-| Gateway | Envoy | 驗 RS256 簽章、查撤銷集、per-token / per-IP 限流 |
-| Proxy | prom-label-proxy | 強制把 `{tenant="<你>"}` 注入每個 selector —— 你只查得到自己的資料 |
-| Storage | Prometheus / VictoriaMetrics | 執行查詢，受查詢資源上限保護 |
+1. 登入 portal，開 **Tenant Manager**，只勾選自己的租戶。
+2. 按 **Federation token**，選類型 `metrics` 或 `logs`，說明填用途（例如 `grafana-prod`），按 **簽發**。
+3. 複製 token 存好，再按 **我已保存**。⛔ **token 只顯示這一次。**
 
-三層任一層擋下，請求就回對應的錯誤碼（見 §6）。
+看不到 **Federation token** 按鈕時，先確認已登入，而且剛好只勾了一個租戶。視窗顯示「沒有啟用 federation token」時，請平台團隊開啟。
 
-## 3. Onboarding：取得 federation token
-
-### 3.1 簽發
-
-federation token 由 **tenant-api** 簽發 —— 對目標租戶具 **admin** 權限者才能簽（資料域外持出，門檻高於一般 config write）。簽發是人的操作，經 portal 進行（[ADR-305 §4](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）：tenant-api 的 API 只接受經登入進來的請求，沒有可以直接用 curl 打的入口。
-
-1. 登入 portal，開 **Tenant Manager**，勾選你的租戶（只選一個）。
-2. 按 **Federation tokens**，類型選 `metrics`，說明填用途（例如 `grafana-prod`，選填、最多 256 字元），按 **簽發**。
-3. 畫面顯示簽好的 JWT（compact 字串）：**只顯示這一次**，關閉對話框後無法再取得，當下複製保存。
-
-token：
-
-- **RS256 簽章**，claim 帶 `tenant_id`（proxy 注入 label 用）、`token_id`（gateway 限流 key）、`iss=tenant-api`、`aud=tenant-federation`。
-- **TTL 預設 4h**（平台可調）。**無 sliding refresh** —— 過期前自行重新簽發。
-- 每租戶最多 **16 個**有效 token（超出回 `409`）；每分鐘簽發有上限（超出回 `429`，`Retry-After` 標頭與 body 的 `retry_after_s` 是到下一次可簽發的秒數）。
-
-### 3.2 列出 / 撤銷
-
-同一個 **Federation tokens** 對話框列出本租戶尚未過期的 token（`token_id`、類型、說明、簽發者、到期時間；只有 metadata，不含 JWT 本身），每列有 **撤銷**（再按一次 **確認撤銷** 才送出）。找不到 token 與沒有權限撤銷它，畫面上是同一句話——伺服器刻意不區分兩者，免得 token id 洩漏它屬於哪個租戶。
-
-撤銷是**最終一致**的 —— 見 §7.1。
-
-### 3.3 換發（目前只能手動）
-
-token TTL 4h、**無 sliding refresh** —— 持續性的拉取要在過期前換一把新的，否則每 4h 斷一次。
-
-⚠️ **目前沒有自動換發的方式。** 定期自動簽發的程式是「機器呼叫端」，tenant-api 目前不接受機器身分；在出現第一個需要它、且能實際執行的機器呼叫端之前，不提供非瀏覽器的簽發方式（[ADR-305 §4](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)）。所以現在的換發是在 portal 重新簽發一把、更新你的 Prometheus / Grafana 設定後 reload：Prometheus 送 `SIGHUP`（`kill -HUP <pid>`），或在啟用 `--web.enable-lifecycle` 時以 `POST /-/reload`（預設不開放）。設定 reload 之前，拉取仍用舊 token。需要長時間無人值守的拉取，請平台把 TTL 調長，並告訴平台你需要自動換發——這正是 ADR-305 §4 等待的觸發條件。
-
-注意每租戶同時最多 **16 把**有效 token —— 換發時把上一把撤銷掉、或讓它自然過期（4h），別讓舊 token 累積撞 16 上限（簽發會被拒，回 `409`）。
-
-## 4. 設定你的 Prometheus / Grafana 拉取
-
-平台會給你一個 **federation gateway URL**（記為 `$FED_GW`）。token 一律放 `Authorization: Bearer <jwt>` header —— **不要**放 URL query string（gateway 只從 header 取 token，URL 裡的 token 一律不讀：只放在 URL 就等於沒帶，回 401；header 已帶時 URL 另帶的也照樣放行。gateway 的 access log 只記不含 query string 的 path，所以 URL 裡的 token 不會進 log）。
-
-### 4.1 Prometheus federation（持續拉取）
-
-租戶側 Prometheus 用一個 `scrape_config` 持續聯邦平台的 `/federate`：
-
-```yaml
-# 租戶側 prometheus.yml
-scrape_configs:
-  - job_name: platform-federation
-    metrics_path: /federate
-    scheme: https
-    # honor_labels: true 不可移除 —— federate 來的 metric 自帶 tenant / instance /
-    # job 等 label；honor_labels: false（Prometheus 預設）會在 label 衝突時把它們
-    # 改寫成 exported_*，你的 dashboard 會壞圖。
-    honor_labels: true
-    # 防爆量：單次 federate scrape 的 sample 上限（見 §7.2）
-    sample_limit: 100000
-    params:
-      'match[]':
-        - '{__name__=~"http_requests_total|node_cpu_seconds_total"}'
-    authorization:
-      type: Bearer
-      credentials: '<federation JWT>'
-    static_configs:
-      - targets: ['<FED_GW host:port>']
-```
-
-### 4.2 Grafana data source（儀表板查詢）
-
-在租戶側 Grafana 新增一個 Prometheus data source：
-
-- **URL**：`$FED_GW`
-- **Custom HTTP Header**：`Authorization` = `Bearer <federation JWT>`
-
-之後 dashboard 的 `/api/v1/query` / `/query_range` 都會走 gateway。
-
-### 4.3 支援的 read API
-
-`prom-label-proxy` 只能對**文字查詢 API** 強制注入 tenant label，所以 gateway 只放行這些：
-
-| 可用 | `/api/v1/query`、`/api/v1/query_range`、`/api/v1/series`、`/api/v1/labels`、`/api/v1/label/<name>/values`、`/federate` |
-|---|---|
-| **不支援** | Prometheus `remote_read`（`/api/v1/read`）—— 它的 Snappy-framed protobuf body 無法被 label-scope，gateway 直接回 `403`。請改用 `/api/v1/query[_range]` 或 `/federate` |
-
-## 5. 你能拉什麼：2-tier policy
-
-可 federate 的 metric 由兩層政策決定：
-
-```
-Platform whitelist（平台 maintainer 策展）
-        ↓ 取交集
-Tenant subset（你自選的子集，經 API 自助管理）
-```
-
-- **Platform whitelist**（tenant-api state store 的 `_federation_policy.yaml` 紀錄）：平台決定「哪些 metric 開放給 federation」的目錄。
-- **Tenant subset**（state store 的 `_federation.<你>.yaml` 紀錄）：你從 whitelist 中挑自己要的子集，經 `PUT /api/v1/tenants/{id}/federation` 自助管理（需該租戶 admin；租戶 id 不是 DNS-1123 label 時回 `400`、不寫入，見 [ADR-202](../adr/202-single-source-for-the-legal-tenant-id-character-set.md)，`GET` 不受影響）。沒有紀錄時 `GET` 回空子集。
-
-兩者都是 tenant-api 自己的紀錄，存在 state store（Kubernetes 上是 `tenant-api-state` ConfigMap），不在 conf.d git 樹，也不走 PR review（[ADR-300](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)）。
-
-範例 subset：
-
-```yaml
-# state store 的 _federation.<你的 tenant>.yaml 紀錄內容
-metrics:
-  - http_requests_total
-  - node_cpu_seconds_total
-  - process_open_fds
-```
-
-> **重要 —— whitelist 是治理機制，不是查詢期安全邊界。** 跨租戶隔離 100% 來自 proxy 的 `{tenant="<你>"}` 注入：你查 whitelist 以外的 metric，proxy 一樣只回你自己 tenant 的資料（查你自己的 custom metric 因此是 feature）。whitelist 決定 UI catalogue 與策展，**不在查詢路徑硬擋**。
-
-要新增 whitelist 外的 metric，聯絡平台團隊 —— 平台會跑 admission validator 確認該 metric 真的帶 `tenant` label（否則 federate 後對所有租戶都是空集）。
-
-## 6. 配額與限制：你會撞到的回應碼
-
-| 碼 | 意義 | 怎麼辦 |
-|---|---|---|
-| `429` | 撞到 per-token 速率上限（chart 預設 15 req/min，平台可調 15–60）| **走 `/federate` scrape**：Prometheus **不讀** rate-limit header，會照 `scrape_interval` 繼續撞牆 —— 調大 `scrape_interval`（15s → 30s/60s）、或別讓多個 scrape job 共用一把 token。**走 script / Grafana**：照回應的 `x-ratelimit-reset` header 退避。兩種情況都可多簽 token 分流 |
-| `429`（body 為 `too many concurrent queries for this token`）| 撞到 per-token **並發**上限。chart 預設是每個 gateway 實例 4 個，但計數在 gateway 的每個 worker 各自進行（預設 2 個 worker、各 2 個），所以實際能同時跑幾個，看你的連線落在哪些 worker：**同一條連線上（例如 HTTP/2 client 把所有查詢多工在一條連線上）在預設設定下只有 2 個**，分散在多條連線最多 4 個（平台調整 worker 數時，這兩個數字也會變）。一個多面板的 Grafana 看板同時發出的查詢，超過的部分會收到這個 `429`。這個回應帶的 `x-ratelimit-*` header 是速率限流的剩餘配額，與並發無關（`remaining` 通常大於 0），**不要**拿 `x-ratelimit-reset` 退避；以 body 區分兩種 `429` | 等手上的查詢跑完再送，或讓並行的查詢來源（Grafana、告警評估、腳本）各用一把 token。Grafana 剛取消一批查詢後短暫收到這個碼是正常的：被取消的查詢最多佔用名額 35 秒 |
-| `422` | 查詢觸發 storage 的查詢資源上限（`--query.max-samples`）| 你的查詢掃了太多 series / sample。縮小時間範圍、加細 label selector、或分段查詢（見 §7.2）|
-| `413` | 請求 body 超過 1 MiB | PromQL 選擇器太長。拆成多個較小的查詢 |
-| `403` | token 已撤銷、`aud` 不符（例如拿日誌查詢的 token 來拉指標）、或打到 `remote_read` | 重新簽發對應用途的 token；remote_read 改用 query API |
-| `401` | token 已過期、或簽章 / `iss` 驗證失敗 | token 過期、壞了或不是這個平台簽的 —— 重新簽發 |
-
-per-token 與 per-tenant 雙層限流是**軟性**上限（per-gateway-instance）。真正的硬上限是 storage 層的查詢資源 cap。
-
-## 7. Day-2 行為（務必理解）
-
-### 7.1 撤銷是最終一致的（~1–2 分鐘）
-
-`DELETE` 一個 token 後，**不是即時生效**。撤銷 id 寫進平台的撤銷集，再經 kubelet projected-volume 同步（~1 分鐘）+ gateway 30s 重讀閘 —— 合計**最長約 1–2 分鐘**舊 token 仍可能通過。
-
-這是**最終一致（eventual consistency）**，分散式系統的標準取捨（平台放棄 server-side revocation list，對價是 gateway 限流 + 4h TTL），非缺陷。若你的合規流程要求「撤銷即時生效」，請知悉這個窗口。
-
-### 7.2 斷線後不要「報復性 catch-up 查詢」
-
-租戶側 Prometheus / Grafana 斷線一段時間後，常見的陷阱是「想一次補齊」—— 發一個超大時間範圍的 `query_range` 把缺口填回來。這會：
-
-1. 掃過大量 series × sample → 撞 storage 的 `--query.max-samples` → `422`。
-2. 若你的工具對 `422` 無腦重試 → retry loop 永遠卡死，never recovers。
-
-**正確做法**：
-
-- **`/federate` scrape**：在租戶側 scrape job 設 `sample_limit`（見 §4.1）—— 單次 federate 的攝入量有上限，一次抓爆不會發生。federation scrape 是時間點快照，漏掉的 scrape 就是資料缺口，**不會也不該自動 backfill**。
-- **要補歷史資料**：**手動分段（chunking）** —— 不要一個 `query_range` 拉 30 天，改成逐日 / 逐小時多次查詢，每段都遠在 `--query.max-samples` 之下。
-- 對 `422` / `429` 一律**退避**重試，不要 tight loop。
-
-## 8. 驗證 / Troubleshooting
-
-| 症狀 | 可能原因 |
-|---|---|
-| 查詢回 200 但 result 為空 | 該 metric 在平台 data-layer 沒帶 `tenant` label（federate 後即空集）—— 聯絡平台團隊；或該 metric 不在你的時間範圍內有資料 |
-| 全部請求 `401` | token 過期 / 壞了 / 不是本平台簽的 —— 重新簽發 |
-| 撤銷後舊 token 仍可用 | 正常 —— 最終一致，等 ~1–2 分鐘（§7.1）|
-| `query_range` 一直 `422` | catch-up 查詢撞 storage cap —— 分段查詢（§7.2）|
-| Grafana "Save & Test" 顯示錯誤 / 紅字 | Grafana 會探測 `/api/v1/status/buildinfo` 做後端版本偵測，但 prom-label-proxy 不提供該 endpoint（回 `404`）—— "Save & Test" 可能因此報錯。**這不代表連線壞了**：只要實際 dashboard query 有資料就是通的，可忽略該按鈕的錯誤。若 query 也沒資料，才檢查 data source URL 是 `$FED_GW`、`Authorization: Bearer` header 是否設對 |
-
-驗證 onboarding 成功：
+把 token 存成檔案，擁有者改成執行 Prometheus 的帳號，其他人就讀不到。以下假設帳號是 `prometheus`：
 
 ```sh
-curl -H "Authorization: Bearer <jwt>" \
-  "$FED_GW/api/v1/query?query=process_open_fds"
-# 預期 200，且 result 內每個 series 的 tenant label 都是你自己
+umask 077
+printf '%s' '<token>' > /etc/prometheus/federation-token
+chown prometheus /etc/prometheus/federation-token
 ```
+
+下面的 `curl` 範例也讀這個檔，要用讀得到它的帳號執行。
+
+token 一律放在 `Authorization: Bearer` 標頭。放在網址裡不會被讀取。
+
+### 每 4 小時要換一次
+
+token 預設 4 小時到期，不會自動延長。到期前在同一個視窗按 **輪替**，會簽一把同類型的新 token；按 **我已保存** 之後，再決定何時撤銷舊的。已經過期的不能輪替，直接簽發新的。把新 token 寫進同一個檔案即可，Prometheus 不必重新載入。
+
+需要長時間無人看管地拉資料時，請平台團隊把效期調長。
+
+### 撤銷
+
+外洩或不再使用時按 **撤銷**。約 1 到 2 分鐘後生效，在那之前舊 token 還能用。
+
+## 拉指標
+
+先確認讀得到。結果裡每一筆的 `tenant` 都應該是自己：
+
+```sh
+curl -sG "$FED_GW/api/v1/query" \
+  -H "Authorization: Bearer $(cat /etc/prometheus/federation-token)" \
+  --data-urlencode 'query=count by (tenant) ({__name__=~"mysql_.*"})'
+```
+
+`mysql_` 換成自己的資料庫的指標開頭。
+
+**只讀得到帶有 `tenant` 標籤的指標**：資料庫 exporter 的指標、平台算好的 `tenant:…` 指標、以及自己的閾值（`user_threshold`）。容器的原始指標（`container_*`、`kube_*`）沒有這個標籤，所以讀不到。
+
+### 接到自己的 Prometheus
+
+```yaml
+scrape_configs:
+  - job_name: platform-federation
+    scheme: https
+    metrics_path: /federate
+    honor_labels: true        # 保留原本的 job、instance；拿掉會被改名成 exported_*
+    scrape_interval: 60s
+    scrape_timeout: 30s
+    sample_limit: 100000      # 超過時整次抓取失敗，避免一次拉進太多資料
+    params:
+      'match[]':
+        - '{__name__=~"mysql_.*|tenant:.*"}'
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/federation-token
+    static_configs:
+      - targets: ['<federation-gateway-host>:443']
+```
+
+`/federate` 只給當下的值。中斷期間的資料不會自動補回來，要用 `/api/v1/query_range` 分段查。
+
+token 過期時抓取會失敗，所以替 `up{job="platform-federation"} == 0` 設一條告警。
+
+### 接到 Grafana
+
+新增 Prometheus data source：
+
+- **URL**：`$FED_GW`
+- **HTTP headers**（舊版叫 Custom HTTP Headers）：加一組 `Authorization`，值是 `Bearer <token>`
+
+換 token 時這裡要手動更新。**Save & test** 若顯示錯誤，先到 Explore 查一次：Grafana 可能探測了沒有開放的端點，查得到資料就是正常的。
+
+### 可用的 API
+
+`/api/v1/query`、`/api/v1/query_range`、`/api/v1/series`、`/api/v1/labels`、`/api/v1/label/<name>/values`、`/federate`。
+
+不支援 `remote_read`。平台後端是 VictoriaMetrics 叢集版時，`/federate` 也不能用，只能查詢。
+
+## 查日誌
+
+查得到的是**平台替你的租戶記下的存取紀錄**：用了哪把 token、查了什麼、結果如何。不包含自己應用程式的日誌。
+
+查之前，先請平台團隊替你的租戶開啟（`_log_projection: enable`）。紀錄從開啟那一刻才開始累積，不會補以前的，所以剛開啟時查到空結果是正常的。
+
+```sh
+curl -s "$FED_GW/select/logsql/query" \
+  -H "Authorization: Bearer $(cat /etc/prometheus/federation-token)" \
+  --data-urlencode 'query=_time:1h log_type:federation_audit' \
+  --data-urlencode 'limit=100'
+```
+
+查詢語言是 [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/)，不是 PromQL。每次查詢都要遵守兩件事：
+
+- **帶時間範圍**（`_time:1h`）。沒有範圍或超過 7 天會被拒絕。
+- **`/select/logsql/query` 要帶 `limit`**，1 到 1000。筆數不夠時縮小時間範圍，分批查。
+
+### 可用的端點
+
+| 可用 | `/select/logsql/` 下的 `query`、`hits`、`facets`、`stats_query`、`stats_query_range`、`streams`、`stream_ids`、`stream_field_names`、`stream_field_values`、`field_names`、`field_values` |
+|---|---|
+| **不支援** | `/select/logsql/tail`（即時串流）、所有寫入端點、任何沒列出的路徑 |
+
+`field_values` 與 `stream_field_values` 沒帶 `limit` 時會自動補成上限，所以最多列出 1000 個值。
+
+在 Grafana 的 VictoriaLogs data source 裡，範本變數的筆數上限與 **Query Builder** 的 field values 上限都不能超過 1000，否則會收到 `400`。
+
+### 每一筆有哪些欄位
+
+| 欄位 | 內容 |
+|---|---|
+| `_time` | 時間 |
+| `_msg` | 同一筆紀錄的文字版 |
+| `tenant_id`、`log_type` | 租戶、紀錄類型 |
+| `log_event_id` | 這筆紀錄的編號。**回報問題時附上它**，平台團隊可以查到完整紀錄 |
+| `status`、`response_flags`、`duration_ms` | 回應碼、gateway 的回應註記、花了多久 |
+| `method`、`path`、`query` | 請求的內容 |
+| `token_id` | 用了哪一把 token |
+
+平台的內部資訊（後端 IP、節點與 Pod 名稱）不會出現在這裡。
+
+不想保留 `query` 這類欄位時，tenant-api 有[對應的 API](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#put-apiv1tenantsidfederationlog-visibility)，但 portal 還沒有設定畫面。有這個需求請告訴平台團隊。
+
+## 限額
+
+平台可能調整過這些值。前兩項是每個 gateway 實例各算各的。
+
+| 項目 | 預設值 |
+|---|---|
+| 查詢次數 | 每把 token 每分鐘 15 次，允許連發 10 次；整個租戶合計每分鐘 60 次，允許連發 20 次 |
+| 同時進行的查詢 | 每把 token 4 個；都走同一條連線時只有 2 個 |
+| 有效的 token | 每個租戶 16 把 |
+| 簽發 token | 每個租戶每分鐘 5 次 |
+
+面板多的 Grafana 看板最容易撞到限額。讓 Grafana、告警評估、腳本各用一把 token。
+
+## 收到錯誤時
+
+| 回應 | 意思 | 處理 |
+|---|---|---|
+| `401` | token 過期、不完整，或不是這個平台簽的 | 重新簽發 |
+| `403`，內文有 `Audiences in Jwt are not allowed` | token 類型不對：拿 `metrics` 的 token 查日誌，或相反 | 簽發正確類型的 token |
+| `403`，其他 | token 已撤銷，或路徑沒有開放 | 重新簽發，或改用上面列出的 API |
+| `404` | 指標的路徑沒有開放 | 改用上面列出的 API |
+| `429`，內文是 `too many concurrent queries for this token` | 同時進行的查詢太多 | 等手上的查詢跑完再送 |
+| `429`，其他 | 查詢太頻繁 | 等一分鐘再試，或拉長抓取間隔 |
+| `422` | 指標查詢執行失敗，常見原因是一次查太多資料 | 看內文；資料太多就縮短時間範圍，分段查 |
+| `400`，內文以 `federation gateway:` 開頭 | 日誌查詢的 `limit` 沒帶、重複或超過上限 | 帶一個合法的 `limit` |
+| `400`，內文有 `parse error` 或 `cannot parse` | 查詢語法錯誤 | 修正查詢 |
+| 內文有 `too big time range` | 日誌查詢沒帶時間範圍，或超過 7 天 | 用 `_time:` 縮小範圍 |
+| `413` | 請求內容超過 1 MiB | 拆成較小的查詢 |
+| `415` | 日誌查詢的 POST 不是表單格式 | 用 `application/x-www-form-urlencoded`，或把參數放在網址 |
+| `503`、`504` | 平台忙碌、查詢跑太久，或入口暫時關閉 | 縮小查詢後再試；一直如此就聯絡平台團隊 |
+
+`422` 與 `429` 不要立刻重試，那只會一直失敗。
+
+**回 `200` 但沒有資料**：
+
+- 指標：它可能沒有 `tenant` 標籤，或那段時間沒有資料。先用上面的 `count by (tenant)` 確認有哪些。
+- 日誌：先放寬時間範圍。仍然是空的，請平台團隊確認這個租戶已開啟日誌查詢。
+
+## 相關文件
+
+- [租戶指標聯邦規格](../design/tenant-metrics-federation.md)、[租戶日誌隔離與投影規格](../design/tenant-log-isolation.md)：隔離怎麼做到、每個數值的來源
+- [ADR-404](../adr/404-tenants-pull-their-own-metrics-back.md)、[ADR-405](../adr/405-tenants-query-their-own-logs-on-the-platform.md)：為什麼這樣設計

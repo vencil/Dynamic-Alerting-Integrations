@@ -5,7 +5,7 @@
 The only entry point for tenants that pull metrics or logs from outside the platform. It verifies the token, checks whether it was revoked, applies rate limits, writes an audit record, then forwards to the backend. It is [Envoy](https://www.envoyproxy.io/) underneath.
 
 - **Every value**: [VALUES.md](VALUES.md)
-- **How tenants use it**: [pulling metrics](../../docs/integration/tenant-federation.md), [querying logs](../../docs/integration/tenant-log-query.md) (both Chinese)
+- **How tenants use it**: [read back their own metrics and logs](../../docs/integration/tenant-federation.en.md)
 - **When it alerts**: [revocation runbook](../../docs/internal/federation-revocation-reconciler-runbook.md), [rotating the signing key](../../docs/internal/federation-key-rotation-runbook.md) (both Chinese)
 - **Design**: [federation architecture](../../docs/design/tenant-metrics-federation.en.md), [ADR-404](../../docs/adr/404-tenants-pull-their-own-metrics-back.en.md)
 
@@ -57,7 +57,7 @@ In `vm-cluster` and `victorialogs` mode every path not listed gets a 403.
 | Mode | Allowed | Explicitly refused (403) |
 |---|---|---|
 | `prom-label-proxy` | `/api/v1/query`, `query_range`, `series`, `labels`, `label/<name>/values`, and `/federate` | `/api/v1/read` (remote_read) |
-| `vm-cluster` | `/api/v1/…`, remote_read included | `/api/v1/rules`, `alerts`, `notifiers`, and `/federate` |
+| `vm-cluster` | `/api/v1/…` (VictoriaMetrics itself does not support remote_read) | `/api/v1/rules`, `alerts`, `notifiers`, and `/federate` |
 | `victorialogs` | The LogsQL query endpoints in `victorialogs.allowedEndpoints` | `/select/logsql/tail`, `/insert/*`, `/select/tenant_ids` |
 
 `victorialogs` mode also caps the row count at `victorialogs.maxQueryLimit` (1000 by default): `/select/logsql/query` must carry a `limit` or gets a 400; `field_values` and `stream_field_values` have it filled in when missing.

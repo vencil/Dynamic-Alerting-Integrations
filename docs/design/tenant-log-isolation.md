@@ -16,7 +16,7 @@ parent: architecture-and-design.md
 
 節名與 ADR-405 相同：程式註解寫「ADR-405 §平台副本與租戶副本」時，決定在 ADR 的那一節，細節在本頁的同名節。〈租戶分區隔離〉、〈注入前驗證 AccountID〉、〈寫入時只留白名單欄位〉、〈Token〉與〈這套檢查擋不住的〉只在 ADR。
 
-維運步驟與告警處置見[日誌平台 runbook](../internal/platform-log-aggregation-runbook.md)，租戶端的用法見[租戶日誌查詢指南](../integration/tenant-log-query.md)。
+維運步驟與告警處置見[日誌平台 runbook](../internal/platform-log-aggregation-runbook.md)，租戶端的用法見[租戶取回自己的指標與日誌](../integration/tenant-federation.md#查日誌)。
 
 ## 日誌進入端的契約
 
@@ -63,7 +63,7 @@ vector_tenant_projection_stamp_missed_events_total{reason="origin_rejected"} 0
 - **沒選就是平台預設**：沒有紀錄或 `fields: null`，保留平台策展的全部欄位，包括日後新增的欄位。`fields: []` 只留四個永遠保留的欄位。
 - **在寫入時強制**：產生 Vector 設定的產生器（見〈平台副本與租戶副本〉）以 tenant-api 自己的解析讀出每個租戶的選擇，填進設定裡的租戶 → 欄位對照表；紀錄損壞或列了可選清單以外的欄位，整次不寫、沿用上一份。投影重建每一列時仍只走 `tenantProjectionKeepFields`，不在選擇裡的欄位不複製，重新組成的 `message` 也只由留下的欄位組成。白名單外的欄位沒有任何路徑能經選擇加進來。代價同上一節：改選擇只影響之後寫入的列。
 
-租戶端怎麼呼叫、回應長什麼樣子見[租戶日誌查詢指南 §5.1](../integration/tenant-log-query.md#51-選擇你的副本要保留哪些欄位)。
+請求與回應的格式見 [tenant-api 參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#get-apiv1tenantsidfederationlog-visibility)。portal 目前沒有這個設定的畫面。
 
 **範例**：租戶 `tenant-beta`（AccountID 1001）只保留 `status` 與 `path`。
 
@@ -160,7 +160,7 @@ VictoriaLogs 的查詢端點逐一列名放行，不用前綴比對。`helm/fede
 - **查詢文字裡的 `| limit N` 不必檢查**：VictoriaLogs 把請求的 `limit` 接在租戶自己所有 pipe 的最後面，租戶的 `| limit` 只能讓結果更少。
 - 被拒的請求仍會寫進稽核日誌，並計入 `tenant_log_query_requests_total{status="bad_request"}`。
 
-租戶端的寫法與範例見[租戶日誌查詢指南 §4.1](../integration/tenant-log-query.md#41-可用的-endpointdefault-deny-白名單) 與 [§4.2](../integration/tenant-log-query.md#42-limit-規則selectlogsqlquery-必須帶field_values-會補上)。
+租戶端的寫法見[查日誌](../integration/tenant-federation.md#查日誌)。
 
 ## 稽核
 
@@ -174,7 +174,7 @@ VictoriaLogs 的查詢端點逐一列名放行，不用前綴比對。`helm/fede
 - 租戶第一次簽日誌 token（`POST /api/v1/federation/tokens`，`capability=logs`）時，tenant-api 先取得它的 AccountID，沒有就當場配發，再簽 token。呼叫者要有該租戶的 admin，且租戶要在 conf.d 宣告過。已有號碼的租戶拿回原號碼，不寫入。
 - 平台管理員（不限於組織範圍的 `*` admin）以 `POST /api/v1/federation/accounts/backfill` 一次替 conf.d 所有還沒有號碼的租戶配號，一次寫入；依租戶 ID 排序後配發，重跑不會再配。
 
-平台工程師的配發紀律見[租戶日誌查詢指南 §2.1](../integration/tenant-log-query.md#21-accountid-配發tenant-api單調永不回收)。
+租戶離開後號碼不收回：它的舊日誌還在保留期內，號碼給了新租戶，新租戶就讀得到。
 
 **衝突的判準**：
 
