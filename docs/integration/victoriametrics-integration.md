@@ -186,11 +186,13 @@ Grafana 新增 VM 的資料來源，再把 dashboard 改過去。⚠️ 有些 d
 **1. 確認 vmagent 抓到全部的目標。** 原本用 `remote_write` 的，先部署 vmagent，`remote_write` 先留著。用兩邊的目標清單逐一比對，包含目前是 `down` 的；只比數量，看不出是不是同一批目標：
 
 ```bash
-targets() { jq -r '.data.activeTargets[] | "\(.labels.job) \(.labels.instance) \(.health)"' "$1" | sort; }
-
-curl -sf 'http://localhost:9090/api/v1/targets?state=active' -o prometheus.json &&
-curl -sf 'http://localhost:8429/api/v1/targets?state=active' -o vmagent.json &&
-diff <(targets prometheus.json) <(targets vmagent.json) && echo "same targets"
+targets() {
+  curl -sf "http://localhost:$1/api/v1/targets?state=active" -o "$2.json" &&
+  jq -r '.data.activeTargets[] | "\(.labels.job) \(.labels.instance) \(.health)"' "$2.json" > "$2.txt" &&
+  sort -o "$2.txt" "$2.txt" && [ -s "$2.txt" ] || { echo "no target list from $2"; return 1; }
+}
+targets 9090 prometheus && targets 8429 vmagent &&
+  diff prometheus.txt vmagent.txt && echo "same targets"
 ```
 
 印出 `same targets` 才往下做。`<` 開頭是 vmagent 漏掉或狀態不同的目標。vmagent 或 Prometheus 有分片時，要把每一份的清單合起來比。

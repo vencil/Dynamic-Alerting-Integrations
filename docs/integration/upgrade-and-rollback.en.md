@@ -71,6 +71,7 @@ thresholds() {
   curl -sf --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$1/metrics" -o "$2.prom" \
     || { echo "no answer from the $2 exporter"; return 1; }
   grep '^user_threshold{' "$2.prom" | sort > "$2.txt"
+  [ -s "$2.txt" ] || { echo "no thresholds from the $2 exporter"; return 1; }
 }
 if thresholds 18080 current && thresholds 18081 new && diff current.txt new.txt; then
   echo "thresholds unchanged"
@@ -78,7 +79,7 @@ fi
 docker rm -f exp-current exp-new
 ```
 
-Only `thresholds unchanged` means nothing changed; `no answer from …` means the exporter did not start, so look at `docker logs`. Lines starting with `>` are thresholds the new version adds or changes; `<` marks those removed or their value before. An extra threshold does not always mean an extra alert: the matching rule pack and metric must exist too.
+Only `thresholds unchanged` means nothing changed; `no answer from …` means the exporter did not start, so look at `docker logs`; `no thresholds from …` means it read none at all, so check that `conf.d` is mounted correctly. Lines starting with `>` are thresholds the new version adds or changes; `<` marks those removed or their value before. An extra threshold does not always mean an extra alert: the matching rule pack and metric must exist too.
 
 ### 4. Do your silences still match
 

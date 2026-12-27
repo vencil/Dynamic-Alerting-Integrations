@@ -71,6 +71,7 @@ thresholds() {
   curl -sf --retry 30 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$1/metrics" -o "$2.prom" \
     || { echo "no answer from the $2 exporter"; return 1; }
   grep '^user_threshold{' "$2.prom" | sort > "$2.txt"
+  [ -s "$2.txt" ] || { echo "no thresholds from the $2 exporter"; return 1; }
 }
 if thresholds 18080 current && thresholds 18081 new && diff current.txt new.txt; then
   echo "thresholds unchanged"
@@ -78,7 +79,7 @@ fi
 docker rm -f exp-current exp-new
 ```
 
-印出 `thresholds unchanged` 才是沒有變；`no answer from …` 是 exporter 沒有起來，用 `docker logs` 查原因。`>` 開頭是新版多出或改變的閾值，`<` 開頭是少掉或改變前的。多出閾值不一定會多出告警，還要對應的規則包與指標都在。
+印出 `thresholds unchanged` 才是沒有變；`no answer from …` 是 exporter 沒有起來，用 `docker logs` 查原因；`no thresholds from …` 是一個閾值都沒讀到，先確認 `conf.d` 有掛對。`>` 開頭是新版多出或改變的閾值，`<` 開頭是少掉或改變前的。多出閾值不一定會多出告警，還要對應的規則包與指標都在。
 
 ### 4. 靜音還對不對得上
 
