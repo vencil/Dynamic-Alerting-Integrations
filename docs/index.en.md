@@ -1,6 +1,6 @@
 ---
 title: "Dynamic Alerting Platform — Home"
-description: "Enterprise-grade Multi-Tenant Dynamic Alerting for Kubernetes"
+description: "A multi-tenant alerting platform on Prometheus: one set of alert rules serves every tenant, and each tenant writes its own thresholds in one YAML file"
 tags: [home, overview]
 audience: [all]
 version: v2.9.0

@@ -47,7 +47,7 @@ Terms you will meet in the documentation, in alphabetical order. To search or fi
 :   The running config no longer matches Git. [`da-tools drift-detect`](cli-reference.en.md#drift-detect) compares the config directories of several clusters; [`da-tools config-diff`](cli-reference.en.md#config-diff) lists what differs between two of them.
 
 **ConfigMap**
-:   The Kubernetes object that holds non-secret configuration. Each Rule Pack is one ConfigMap; tenant configs share `threshold-config` by default, one key per file.
+:   The Kubernetes object that holds non-secret configuration. Each Rule Pack is one ConfigMap; with the Helm chart, tenant configs are split into one or more ConfigMaps whose names carry a content hash (`threshold-config-<hash>`), one key per file.
 
 **Custom Rule**
 :   An alert the platform lacks, defined by the tenant. Start with the fill-in-the-form `_custom_alerts`; when you really need your own PromQL, follow [custom rule governance](custom-rule-governance.en.md).
@@ -96,7 +96,7 @@ Terms you will meet in the documentation, in alphabetical order. To search or fi
 ## H
 
 **Hot-Reload**
-:   Config changes need no restart. threshold-exporter checks its config files on a timer and reloads when their SHA-256 hash changes.
+:   Config files that change in place need no restart: threshold-exporter checks the mounted directory on a timer and reloads when the SHA-256 hash of its content changes. A Helm chart deployment does not work this way; there, a config change does a rolling restart of the Pods. See [How a change takes effect](design/config-driven.en.md#how-a-change-takes-effect).
 
 ## I
 

@@ -58,7 +58,7 @@ lang: zh
     <!-- portal: onboarding | related: Hot-Reload | tool: config-diff -->
 
 **ConfigMap**
-:   Kubernetes 存放非機密設定的物件。每個 Rule Pack 是一個 ConfigMap；租戶設定預設共用 `threshold-config`，一個檔案一個 key。
+:   Kubernetes 存放非機密設定的物件。每個 Rule Pack 是一個 ConfigMap；用 Helm chart 部署時，租戶設定切成一個或多個名稱帶內容雜湊的 ConfigMap（`threshold-config-<雜湊>`），一個檔案一個 key。
     <!-- portal: k8s | related: Projected Volume, Tenant -->
 
 **Custom Rule（自訂規則）**
@@ -120,7 +120,7 @@ lang: zh
 ## H
 
 **Hot-Reload（熱重載）**
-:   改設定不必重啟。threshold-exporter 定時檢查設定檔，內容的 SHA-256 變了就重新載入。
+:   設定檔就地變更時不必重啟：threshold-exporter 定時檢查掛載的目錄，內容的 SHA-256 變了就重新載入。用 Helm chart 部署時不走這條路，改設定會滾動重啟 Pod。見[改了設定怎麼生效](design/config-driven.md#改了設定怎麼生效)。
     <!-- portal: config | related: threshold-exporter, Config Drift -->
 
 ## I
