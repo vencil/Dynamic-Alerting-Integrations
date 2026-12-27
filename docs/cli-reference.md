@@ -3371,7 +3371,7 @@ split-output/
 
 group 名稱沒有 `-normalization`／`-threshold-normalization`／`-alerts` 後綴時，工具依資料位置逐條分配（recording rule 到 edge、alert 到 central），並印一行 WARN。
 
-edge 規則讀到只有中央才有的 threshold-exporter 序列時（例如 kubernetes pack 的租戶集合讀 `tenant_metadata_info`），每個檔印一行 `NOTE: edge must federate from central (<檔名>): <序列>`，`--json` 報告的 `validation.edge_central_inputs` 列同一份清單；最後再印一行涵蓋全部序列的 `match[]`；這些序列要加進邊緣的 federation job（[Federation 整合指南](integration/federation-integration.md) §8.4）。
+edge 規則讀到只有中央才有的 threshold-exporter 序列時（例如 kubernetes pack 的租戶集合讀 `tenant_metadata_info`），每個檔印一行 `NOTE: edge must federate from central (<檔名>): <序列>`，`--json` 報告的 `validation.edge_central_inputs` 列同一份清單；最後再印一行涵蓋全部序列的 `match[]`；這些序列要加進邊緣的 federation job（[多叢集整合指南](integration/federation-integration.md#邊緣要從中央拉的序列)）。
 
 **範例**
 
@@ -3684,7 +3684,7 @@ da-tools byo-check all --json
 
 #### federation-check
 
-多叢集 Federation 整合驗證（自動化 federation-integration.md §6 手動步驟）。
+多叢集 Federation 整合驗證（[多叢集整合指南](integration/federation-integration.md#驗證)的檢查步驟）。
 
 **用途**：驗證邊緣叢集 external_labels 與 federate endpoint、中央叢集 edge metrics 接收與 Recording rules、端到端跨叢集 alert 狀態。
 
@@ -3715,7 +3715,7 @@ da-tools federation-check <target> [options]
 |------|----------|
 | `edge` | Prometheus 健康、external_labels（含 cluster label）、抓租戶 exporter 的 job 有丟掉平台專用的序列名稱（`edge_reserved_series`；判斷名為 `tenant-exporters` 或在設定裡寫明 `tenant` 的 job，但不含 `metrics_path` 結尾是 `/federate`、`/probe`（relabel 沒有改寫 `__metrics_path__` 時）與以 node 探索的；`tenant` 由 `labelmap`、`file_sd` 或 exporter 帶進來的要自己確認）、tenant label、federate endpoint |
 | `central` | Prometheus 健康、edge metrics 接收、threshold-exporter、Recording rules、Alert rules |
-| `e2e` | 全部 edge 檢查 + 每台邊緣的 `edge_central_inputs`（邊緣載入的錄製規則讀了哪些只有中央才有的序列，中央的每個租戶在邊緣是否都有；[Federation 整合指南](integration/federation-integration.md) §8.4）+ central 檢查 + cross-cluster vector matching |
+| `e2e` | 全部 edge 檢查 + 每台邊緣的 `edge_central_inputs`（邊緣載入的錄製規則讀了哪些只有中央才有的序列，中央的每個租戶在邊緣是否都有；[多叢集整合指南](integration/federation-integration.md#邊緣要從中央拉的序列)）+ central 檢查 + cross-cluster vector matching |
 
 **範例**
 

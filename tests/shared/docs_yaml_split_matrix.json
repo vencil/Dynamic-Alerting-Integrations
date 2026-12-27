@@ -63,7 +63,7 @@
         3,
         6
       ],
-      "why": "federation-integration.md stacks a platform file and two tenant files."
+      "why": "A platform file and two tenant files stacked in one block."
     },
     {
       "name": "indented comment is prose, NOT a file boundary",
@@ -192,7 +192,7 @@
         2,
         5
       ],
-      "why": "The file name, then a blank and any note: the stacked illustrations in federation-integration.md and config-driven.md are written this way."
+      "why": "The file name, then a blank and any note: the stacked illustrations in config-driven.md are written this way."
     },
     {
       "name": "a note glued to the file name is no header",

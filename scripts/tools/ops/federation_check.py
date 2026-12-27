@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """federation_check.py — Multi-cluster federation integration verification.
 
-Automates the manual verification steps from federation-integration.md §6:
+Automates the "Verify" steps of docs/integration/federation-integration.md:
   - Edge cluster: external_labels, tenant label, federate endpoint
   - Central cluster: edge metrics received, recording rules, threshold-exporter
   - End-to-end: cross-cluster alert status, tenant health
@@ -85,7 +85,7 @@ def _count(check, results):
 
 
 def check_edge(prom_url):
-    """Verify edge cluster configuration (§6.1)."""
+    """Verify edge cluster configuration."""
     checks = []
 
     # 1. Prometheus reachable (shared probe_health — scheme-validated; r3 W2)
@@ -209,7 +209,7 @@ def check_edge(prom_url):
 
 
 def check_central(prom_url):
-    """Verify central cluster configuration (§6.2)."""
+    """Verify central cluster configuration."""
     checks = []
 
     # 1. Prometheus reachable (shared probe_health — scheme-validated; r3 W2)
@@ -432,7 +432,7 @@ def _central_inputs_of(rules):
 
 
 def check_edge_central_inputs(prom_url, edge_url, expected_records=None):
-    """Edge evaluation (§8.4): the recording rules this edge loaded read series
+    """The recording rules this edge loaded read series
     threshold-exporter serves, and it runs on central only. For each such
     series, every tenant that has a row on central has one on the edge.
 
@@ -488,7 +488,7 @@ def check_edge_central_inputs(prom_url, edge_url, expected_records=None):
                 "detail": f"{len(missing)} of central's {len(central)} tenant(s) have no {metric} "
                           f"on this edge: {_named(missing)}. Its recording rules read it: add "
                           f"'{{__name__=\"{metric}\"}}' to the job that federates from central "
-                          "(federation-integration.md §8.4)",
+                          "(docs/integration/federation-integration.md)",
             })
         elif not central and metric in _NONE_ON_CENTRAL:
             checks.append({
@@ -515,7 +515,7 @@ def check_edge_central_inputs(prom_url, edge_url, expected_records=None):
 
 
 def check_e2e(prom_url, edge_urls, expected_records=None):
-    """End-to-end verification (§6.3); *expected_records* as in
+    """End-to-end verification; *expected_records* as in
     ``check_edge_central_inputs``."""
     checks = []
 
