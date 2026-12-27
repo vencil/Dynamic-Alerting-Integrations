@@ -8,8 +8,6 @@ app/
 # Directory Scanner 開發範本 (不屬於 chart)
 config/
 
-# Documentation (README 不需進 chart .tgz)
-README.md
 
 # Version control
 .git
@@ -35,3 +33,6 @@ values-config-validation.yaml
 
 # The local kind overlay (`make component-deploy ENV=local`); not in the .tgz.
 values-local.yaml
+
+# Documentation is read on GitHub; a wording fix must not need a new chart version.
+*.md

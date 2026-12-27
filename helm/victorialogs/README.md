@@ -1,114 +1,70 @@
-# victorialogs Helm chart
+# victorialogs chart
 
-Central log store for the platform log-aggregation pipeline ([#539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/539) Phase 1).
+> English: [README.en.md](README.en.md)
 
-Built on **VictoriaLogs** (`victoriametrics/victoria-logs:v1.57.0`) — single binary, no object-storage ring / compactor / memcached. The operational-simplicity choice over Loki / ELK is recorded in the source issue §3.
+平台日誌的集中存放處：單一 pod 的 VictoriaLogs，前面有 vmauth 檢查每個連線方的帳密與可用路徑。
 
-Consumer #1: federation-gateway audit log (ADR-404 §稽核日誌與指標, [#511](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/511)).
-Consumer #2: chargeback query log ([#552](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/552)).
+- **全部參數**：[VALUES.md](VALUES.md)
+- **整條日誌管線的部署順序、升級、排障**：[平台日誌 runbook](../../docs/internal/platform-log-aggregation-runbook.md)
 
-## Architecture (Phase 1)
+## 誰寫、誰讀
 
 ```
-federation-gateway (stdout JSON + stderr operational)
-    │
-    ▼
-node DaemonSet (Vector)   ── helm/vector chart
-    │
-    ▼
-VictoriaLogs (single pod) ── this chart
-    │
-    ▼
-Grafana datasource / LogsQL
+各元件的 stdout → vector → victorialogs → Grafana、chargeback、gateway、reconciler
 ```
 
-**Hard rule (#539 §2):** producers MUST NEVER HTTP-push directly here. Producer → stdout, delivery → shipper. Log-store downtime must not wedge the federation gateway. This chart deliberately exposes no direct-push convenience knob.
+元件只寫 stdout，不直接送到這裡；日誌庫停機時不會拖累它們。
 
-## Topology
+## 安裝
 
-Single-pod by design — VictoriaLogs is a single-binary store sized for this platform's volume (tens of pods, JSON-line audit). A clustered topology would re-introduce the Loki-style operational tax this selection rejected; revisit only if (a) ingest rate outgrows a single pod or (b) compliance requires hot-standby of the store itself.
-
-`strategy: Recreate` because the PVC is RWO — a `RollingUpdate` would deadlock on volume re-attach.
-
-## Retention
-
-`retentionPeriod: 30d` is the conservative entry point per [#539 §5](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/539): "typical ops/forensic 30–90 days. Revisit when an explicit compliance requirement names a window." Override per environment via Helm values.
-
-## Endpoints
-
-After install, the in-cluster URLs are:
-
-| Use | URL |
-|---|---|
-| Vector elasticsearch sink | `http://victorialogs.<ns>.svc:9428/insert/elasticsearch/` |
-| Grafana datasource | `http://victorialogs.<ns>.svc:9428` |
-| LogsQL HTTP query | `http://victorialogs.<ns>.svc:9428/select/logsql/query` |
-| `/metrics` (Prometheus scrape) | same port; annotations on the Service |
-
-The NetworkPolicy is rendered from `auth.consumers` itself: each consumer's
-`from` (its `namespace`, its `podLabels`, or both) is one row, so who may
-connect and what it may do are one list. `podLabels` alone match pods in this
-namespace only; a consumer installed elsewhere needs `namespace` (Vector has
-both). Prometheus is not a consumer — it scrapes `/metrics` and is admitted by
-`networkPolicy.scrapers` (default `app: prometheus`). Since chart 0.6.0,
-`networkPolicy.allowedPodSelectors` / `allowedNamespaces` fail the render; with
-`helm upgrade --reuse-values` use `--reset-then-reuse-values`. The connections
-the documented install depends on are evaluated end to end, one per consumer,
-in `tests/k8s/test_log_store_connectivity.py`.
-
-### Consumer authorization (#1295)
-
-A vmauth sidecar owns the Service port; VictoriaLogs listens on loopback only.
-`auth.consumers` lists who may connect and on which paths (`vector`: `/insert`
-only; the readers: `/select` only), with each password in an operator-created
-Secret (hex, no trailing newline: `--from-literal=password="$(openssl rand -hex 32)"`).
-
-| `auth.mode` | Requests without credentials |
-|---|---|
-| `enforce` (default) | only `/health`, `/ping`, `/metrics` |
-| `observe` | reach every path — the migration step, **not a boundary** |
-
-In `enforce`, every endpoint above needs the consumer's Basic Auth
-credentials, and the chart refuses to render until `auth.existingSecrets` names a Secret
-for every consumer in `auth.consumers` (the error lists the ones missing; a
-key that names no consumer is refused too). It is a map, so setting it does
-not mean restating `auth.consumers` — that is needed only to remove consumers
-you do not run. Each consumer chart sends its credential from
-`victorialogs.auth.existingSecret`; Grafana from the Secret
-`victorialogs-grafana`. Upgrading from a chart whose default was `observe`:
-set `auth.mode: observe` explicitly, wire every consumer, check they
-authenticate, then drop it — `docs/internal/platform-log-aggregation-runbook.md` §1.2.
-
-On `helm upgrade` the chart also looks up every Secret `auth.existingSecrets` names
-and refuses if one is missing or has no non-empty `password` — the strategy is
-Recreate, so the running pod would go first and the new one would never start.
-`helm template` and first installs skip this. The lookup needs `get secrets` in
-the namespace; a deployer without it sets `auth.checkSecretsOnUpgrade: false`.
-
-## Install
+每個連線方一個 Secret，key 是 `password`，內容用十六進位、結尾不要換行。
 
 ```bash
-# One Secret per consumer you run (hex, no trailing newline); the consumer
-# side holds the same password (in monitoring, both sides can name this one).
 for c in vector grafana chargeback-aggregator federation-gateway federation-reconciler; do
   kubectl -n monitoring create secret generic "victorialogs-$c" \
     --from-literal=password="$(openssl rand -hex 32)"
 done
-helm install victorialogs ./helm/victorialogs -n monitoring \
-  --set persistence.size=20Gi \
-  --set retentionPeriod=60d \
-  -f my-secrets.yaml     # auth.existingSecrets: {vector: victorialogs-vector, ...}
-                         # (a map: auth.consumers is not restated)
+
+cat > secrets.yaml <<'EOF'
+auth:
+  existingSecrets:
+    vector: victorialogs-vector
+    grafana: victorialogs-grafana
+    chargeback-aggregator: victorialogs-chargeback-aggregator
+    federation-gateway: victorialogs-federation-gateway
+    federation-reconciler: victorialogs-federation-reconciler
+EOF
+helm install victorialogs ./helm/victorialogs -n monitoring -f secrets.yaml
 ```
 
-For chart smoke-tests / CI you can disable the PVC (and skip the Secrets):
+少一個 Secret 就會 render 失敗，並列出缺哪個。連線方那邊也要設同一組密碼，見各 chart 的 `victorialogs.auth.existingSecret`。
 
-```bash
-helm template ./helm/victorialogs --set persistence.enabled=false --set auth.mode=observe
-```
+只想看 render 結果：`helm template ./helm/victorialogs --set persistence.enabled=false --set auth.mode=observe`。
 
-(`emptyDir` mode — data evaporates with the pod. A `NOTES.txt` warning fires.)
+## 端點
 
-## Compliance branch (Phase 3)
+位址是 `http://victorialogs.<namespace>.svc:9428`：
 
-VictoriaLogs (like Loki) is **not tamper-evident / WORM**. If strict compliance (legal hold, immutable retention) arrives, the Vector chart fans out to an external SIEM — see [#539 §3 / §4 Phase 3](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/539). This chart is unchanged in that branch; the SIEM hangs off the shipper, not the store.
+| 用途 | 路徑 |
+|---|---|
+| Vector 寫入 | `/insert/elasticsearch/` |
+| LogsQL 查詢 | `/select/logsql/query` |
+| Grafana datasource | `/` |
+| 不必帳密 | `/health`、`/ping`、`/metrics` |
+
+## 最常改的參數
+
+| 參數 | 什麼時候改 |
+|---|---|
+| `retentionPeriod`、`persistence.size` | 要留更久時一起調 |
+| `auth.existingSecrets` | 必填，見上面 |
+| `auth.consumers` | 有連線方裝在別的 namespace，或根本不裝它時；要整份重寫 |
+| `search.maxQueryTimeRange` | 查詢範圍太短或太長時 |
+| `networkPolicy.scrapers` | 你的 Prometheus 沒有 `app: prometheus` 這個 label 時 |
+| `auth.checkSecretsOnUpgrade` | 部署帳號沒有讀 Secret 的權限時設 `false` |
+
+## 限制
+
+- 只有一個 pod，沒有備援；升級時會短暫中斷。
+- 儲存內容可以被改，**不能當作法規要求的不可竄改紀錄**。需要時由 [`vector`](../vector/README.md) 另外送一份到 SIEM。
+- `auth.mode: observe` 會讓沒帶帳密的請求全部通過，只在搬移舊部署時暫用。

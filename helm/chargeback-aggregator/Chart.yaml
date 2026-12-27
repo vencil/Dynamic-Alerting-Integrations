@@ -15,7 +15,8 @@ type: application
 # 0.4.1 — #1295: README only (it ships in the package): a store in another namespace now admits the aggregator through VictoriaLogs' `auth.consumers[chargeback-aggregator].from.namespace`, not the removed `networkPolicy.allowedNamespaces`. No template or value change
 # 0.4.2 — #3847: README only (it ships in the package): the store-side Secret is now named in VictoriaLogs' `auth.existingSecrets.chargeback-aggregator`. No template or value change
 # 0.4.7 — README only (it ships in the package): the query string carries the metric label `tenant`; `tenant_id` is the field extracted from it. No template or value change
-version: 0.4.7
+# 0.4.8 — documentation only: values.yaml comments reworded (VALUES.md is generated from them); *.md files are no longer in the package. No value or template change.
+version: 0.4.8
 # appVersion: Python version inside the pinned image
 appVersion: "3.13"
 keywords:

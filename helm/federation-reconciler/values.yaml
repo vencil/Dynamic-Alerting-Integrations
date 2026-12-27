@@ -29,7 +29,7 @@
 image:
   repository: ghcr.io/vencil/da-tools
   tag: "v2.9.0"
-  # Optional digest pin (supply-chain; #566 T5 / #902 convention). Empty = tag only.
+  # Optional digest pin (supply-chain). Empty = tag only.
   # ⛔ Digest AUTHORITATIVE when set: `--set image.tag=…` alone won't upgrade.
   digest: ""
   pullPolicy: IfNotPresent
@@ -120,7 +120,7 @@ reconcile:
   intervalSeconds: 300      # reconcile cadence
   lookbackSeconds: 86400    # revocation-event window [now-24h, now-settle]
   settleSeconds: 60         # skip logs younger than this (ingestion lag)
-  # ⛔ #1238. A SECOND, independent age guard, applied to the revocation-event
+  # ⛔ A SECOND, independent age guard (#1238), applied to the revocation-event
   # query ONLY (effective near edge = max(settleSeconds, this)). It covers this
   # pod's own kubelet ConfigMap projection lag: reconcile an event before the
   # projected revoked.txt has caught up and a token that WAS revoked correctly
@@ -135,7 +135,7 @@ reconcile:
   projectionGraceSeconds: 180
   skewMarginSeconds: 120    # ~2 min clock-skew tolerance at the TTL boundary
   failopenLookbackSeconds: 600  # RECENT window for the gateway fail-open gauge
-  # ADR-406 §證據通道 / #1234 evidence-channel canary window. tenant-api emits
+  # Evidence-channel canary window (ADR-406 §證據通道, #1234). tenant-api emits
   # `federation_revocation_channel_heartbeat` every 5m, so 1800s holds ~5-6 of
   # them and ONE missed emission can never drive channel_up to 0. ⛔ Narrowing
   # this toward the 5m producer cadence removes that margin and makes

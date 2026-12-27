@@ -1,0 +1,42 @@
+# tenant-api chart
+
+> 中文：[README.md](README.md)
+
+Deploys tenant-api with its login and management UI. All external traffic goes through oauth2-proxy before it reaches the API.
+
+- **Install steps**: [platform engineer guide](../../docs/getting-started/for-platform-engineers.en.md#deploy-tenant-api--da-portal-tenant-manager)
+- **Every value**: [VALUES.md](VALUES.md)
+- **Who may read and write**: [RBAC](../../components/tenant-api/RBAC.md) (Chinese)
+- **Backup, restore, enabling federation**: [OPERATIONS](../../components/tenant-api/OPERATIONS.md) (Chinese)
+
+## Before you install
+
+- ⛔ **Two images must be built by you**: the default v2.9.0 image of da-tools lacks the generator service this pod requires, so the pod never becomes ready; and recipe-preview has no v2.9.0 image at all. [Build da-tools](../../components/da-tools/README.md) and point `generator.image` at it; build recipe-preview too, or set `recipePreview.enabled: false`. <!-- image-caveat: v2.9.0 -->
+- **`writeBack.mode` is required**; without it the render fails. Use `pr-github` or `pr-gitlab` in production. With `direct`, a write stays in the pod and never reaches the exporter.
+- **Create an OAuth app with your identity provider first**, and replace the values in `oauth2-proxy-secrets`: the chart creates placeholders.
+- **Exactly one replica**: tenant-api keeps commits in order by being the only writer.
+- **The NetworkPolicy cannot be turned off**; doing so fails the render.
+- **A misspelled value fails the install** instead of being ignored (`values.schema.json`).
+
+## Values you are most likely to change
+
+| Key | When |
+|---|---|
+| `gitRepoUrl` | The Git repo holding conf.d; required in the PR modes, as an `https://` URL |
+| `confDir.configSubdir` | conf.d is not at the root of that repo |
+| `writeBack.mode`, `writeBack.token` | How writes are delivered, and the Secret holding the token |
+| `oauth2Proxy.provider`, `oauth2Proxy.redirectUrl` | Your identity provider and address |
+| `rbac` | Groups and their permissions |
+| `ingress` | Make it reachable from a browser |
+| `tenantApi.prometheusUrl` | Look up metrics and preview custom alerts in the UI |
+| `federation.enabled` | Let tenants pull their own metrics back |
+
+## What runs in the pod
+
+| Container | What it does |
+|---|---|
+| `oauth2-proxy` | Logs users in and passes their identity on; the only way in for a browser |
+| `tenant-api` | The API; takes API requests only on a socket inside the pod |
+| portal | The management UI's static files |
+| generator | Checks the whole conf.d before every write |
+| recipe-preview | Tells whether a custom alert would fire; can be turned off (`recipePreview.enabled`) |

@@ -101,6 +101,7 @@ lang: en
 | `generate_alert_reference.py` | Auto-generate ALERT-REFERENCE.md from Rule Pack YAML files. |
 | `generate_byo_rulepack_table.py` | BYO Prometheus 規則包表產生器（#1267） |
 | `generate_changelog.py` | Generate CHANGELOG draft entries from conventional commits. |
+| `generate_chart_values.py` | Generate each Helm chart's VALUES.md, the table of its values, from values.yaml. |
 | `generate_crd_schemas.py` | vendor the CRD JSON Schemas that the doc gate validates against. |
 | `generate_datools_command_docs.py` | da-tools 命令依旅程階段分組的文件產生器（#4777） |
 | `generate_doc_map.py` | 文件導覽自動生成 |

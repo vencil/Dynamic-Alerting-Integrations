@@ -1,153 +1,37 @@
-# da-portal Helm Chart
+# da-portal chart
 
-Static-only Interactive Tools portal for the Dynamic Alerting Platform.
+> English: [README.en.md](README.en.md)
 
-## Overview
+把互動工具當靜態網頁提供：不登入、沒有 API、不轉送請求。適合只要離線工具，或網路隔離的環境。
 
-da-portal is an nginx static file server for the pre-built Interactive Tools
-bundles and their data files (`platform-data.json`, `flows.json`, …). It has
-no login, no API behind it and no reverse proxy: every tool that works on
-static data works here, and the tools that call the API (Tenant Manager,
-saved views, recipe preview, federation tokens) show their offline state.
+⚠️ **要登入、要管理租戶，請改裝 [`tenant-api`](../tenant-api/README.md)**。它的 pod 已經帶了同一個畫面。這個 chart 裡要用 API 的工具會顯示離線提示。
 
-**The portal that needs a login is not this chart.** It runs inside the
-tenant-api pod, behind tenant-api's oauth2-proxy, which routes `/api/` to
-tenant-api and everything else to the portal container
-([ADR-305 §5](../../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)). Install
-[`helm/tenant-api`](../tenant-api/) for that, with its `ingress.enabled=true`
-(its oauth2-proxy is always on): its Ingress is the only way in. That
-deployment then has one oauth2-proxy, one Ingress and one session cookie.
+全部參數見 [VALUES.md](VALUES.md)。
 
-```
-Service (port 80) ──► nginx (listenPort 80)
-                        ├─ /healthz                     → 200
-                        ├─ /api/v1/tenants/simulate     → 501 (not provided)
-                        ├─ /assets/<file> (customData)  → the customData file, else the image's
-                        └─ /                            → static files; entry page interactive/index.html
-```
-
-## Installation
+## 安裝
 
 ```bash
-helm install da-portal helm/da-portal -n monitoring
-```
-
-Expose it with your own Ingress, `LoadBalancer` or `kubectl port-forward`;
-nothing behind it needs a login.
-
-```bash
+helm install da-portal ./helm/da-portal -n monitoring
 kubectl -n monitoring port-forward svc/da-portal 8080:80
-curl http://localhost:8080/healthz
 ```
 
-### Upgrading from a chart with oauth2-proxy (Tier 2)
+開 `http://localhost:8080/`。要長期提供，自己加 Ingress 或 LoadBalancer，並把該控制器的 namespace 列進 `networkPolicy.allowedNamespaces`。
 
-The `oauth2Proxy`, `ingress`, `portal.tenantApiUrl`,
-`portal.recipePreviewUrl`, `portal.relayToken`, `service.internalPort` and
-`networkPolicy.egress` keys, the `resources.nginx` / `resources.oauth2Proxy`
-split, and the `values-tier1.yaml` / `values-tier2.yaml` overlays are gone.
-`values.schema.json` refuses every removed key, so an old values file fails
-`helm upgrade` instead of being silently ignored. Move the logged-in portal to
-the tenant-api chart (its `portal` and `oauth2Proxy` values), then upgrade
-this release with the removed keys dropped — or uninstall it.
+## 換成自己的資料
 
-### Custom Data (platform-data.json, flows.json, etc.)
-
-Files in a ConfigMap replace the image's files of the same name under
-`/assets/` (`platform-data.json`, `flows.json`, any `.json` / `.yaml`); a name
-the ConfigMap does not carry is still served from the image. Mount it with:
+ConfigMap 裡的檔案會取代映像裡 `/assets/` 的同名檔；沒放的檔照用映像的。
 
 ```bash
-# Create ConfigMap with custom files
-kubectl -n monitoring create configmap da-portal-custom \
-  --from-file=platform-data.json \
-  --from-file=flows.json
-
-helm install da-portal helm/da-portal -n monitoring \
-  --set customData.enabled=true \
-  --set customData.type=configMap \
-  --set customData.configMapName=da-portal-custom
+kubectl -n monitoring create configmap da-portal-custom --from-file=platform-data.json
+helm upgrade --install da-portal ./helm/da-portal -n monitoring \
+  --set customData.enabled=true --set customData.configMapName=da-portal-custom
 ```
 
-## Values Reference
+## 排障
 
-### Global
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| replicaCount | int | 1 | Number of portal replicas |
-| image.repository | string | `ghcr.io/vencil/da-portal` | Container image |
-| image.tag | string | `""` | Image tag; empty derives `v<Chart.appVersion>` (#682) |
-| image.pullPolicy | string | `IfNotPresent` | Image pull policy |
-
-### Portal Settings
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| portal.listenPort | int | 80 | nginx listening port |
-| customData.enabled | bool | false | Serve the volume's `.json` / `.yaml` files in place of the image's `/assets/<same name>` |
-| customData.type | string | `configMap` | `configMap` or `emptyDir` |
-| customData.configMapName | string | `da-portal-custom` | ConfigMap to mount when `type: configMap` |
-
-### Service
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| service.type | string | `ClusterIP` | Service type |
-| service.port | int | 80 | Service port (→ nginx `portal.listenPort`) |
-
-### Resources
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| resources.requests.cpu | string | `10m` | nginx CPU request |
-| resources.requests.memory | string | `32Mi` | nginx memory request |
-| resources.limits.cpu | string | `100m` | nginx CPU limit |
-| resources.limits.memory | string | `128Mi` | nginx memory limit |
-
-### Security
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| podSecurityContext.runAsUser | int | 65534 | Pod run-as UID (nobody) |
-| podSecurityContext.runAsGroup | int | 65534 | Pod run-as GID |
-| networkPolicy.enabled | bool | true | Ingress only from `allowedNamespaces`; this policy allows no egress |
-| networkPolicy.allowedNamespaces | list | `[monitoring, ingress-nginx]` | Namespaces allowed to reach the portal (at least one); do not add tenant namespaces |
-
-## Health Checks
-
-Readiness and liveness probes hit `/healthz` on `portal.listenPort`.
-
-## Troubleshooting
-
-### Tools show demo data or an offline notice
-
-Expected: this chart has no API. Use the portal in the tenant-api chart for
-live tenants.
-
-### Static Files Not Loading
-
-- Check ConfigMap: `kubectl -n monitoring get cm da-portal-nginx-config -o yaml`
-- Verify nginx container logs: `kubectl -n monitoring logs -f deployment/da-portal -c nginx`
-- Check image build: `docker inspect ghcr.io/vencil/da-portal:v2.9.0`
-
-## Security Considerations
-
-1. **No credentials**: the chart holds no secret and no ServiceAccount token
-   (`automountServiceAccountToken: false`).
-2. **NetworkPolicy**: ingress is limited to `networkPolicy.allowedNamespaces`,
-   and this policy allows no egress. NetworkPolicies add up: another policy
-   selecting the same pod can still allow egress. It only takes effect on a
-   CNI that enforces NetworkPolicy (Calico / Cilium / Antrea).
-3. **Pod Security Context**: runs as non-root (UID 65534) with a read-only
-   root filesystem. Do not override unless necessary.
-
-## Reference
-
-- [ADR-305: tenant-api caller identity](../../docs/adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.md)
-- [nginx Documentation](https://nginx.org/en/docs/)
-- [Dynamic Alerting Architecture](../../docs/architecture-and-design.md)
-
-## License
-
-See LICENSE in repository root.
+| 現象 | 原因與處理 |
+|---|---|
+| 工具顯示示範資料或離線提示 | 正常，這個 chart 沒有 API |
+| 連不到 | 來源的 namespace 不在 `networkPolicy.allowedNamespaces` |
+| 換了 ConfigMap 但畫面沒變 | 檔名要和 `/assets/` 底下的一樣 |
+| `helm upgrade` 說參數不存在 | 舊版的登入相關參數（`oauth2Proxy`、`ingress` 等）已移除，改用 `tenant-api` |

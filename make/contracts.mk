@@ -20,6 +20,10 @@ tenant-id-json: ## 從 tenant-config schema 的 definitions.tenantId 生成 tena
 tenant-id-json-check: ## 驗證兩份 committed tenant-id.json 與 schema 的 definitions.tenantId 同步（ADR-202 drift gate）
 	@pre-commit run tenant-id-json-check --all-files
 
+.PHONY: chart-values
+chart-values: ## 從每個 chart 的 values.yaml 註解產生 helm/<chart>/VALUES.md 參數表（同步由 pre-commit 檢查）
+	@python3 ./scripts/tools/dx/generate_chart_values.py
+
 .PHONY: test-infra-table
 test-infra-table: ## 從 tests/_*.py、tests/shared/_*.py 的模組 docstring 生成 test-map.md 的 helper 表（#4966）
 	@python3 ./scripts/tools/dx/gen_test_infra_table.py

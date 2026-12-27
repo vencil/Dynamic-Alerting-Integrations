@@ -1,84 +1,40 @@
-# chargeback-aggregator Helm chart
+# chargeback-aggregator chart
 
-Daily federation-chargeback aggregator for the platform log-aggregation pipeline ([#539](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/539) Phase 2 / [#552](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/552)).
+> English: [README.en.md](README.en.md)
 
-CronJob queries VictoriaLogs for `log_type=prometheus_query_log` entries, aggregates per-tenant `samples_scanned` + `exec_time_s` totals over a 24h window, writes a CSV report to a PVC.
+每天算出每個租戶用了多少 Prometheus 查詢資源，寫成一份 CSV：掃描的樣本數、執行時間、查詢次數。
 
-## Why this exists (the #552 boundary)
+- **全部參數**：[VALUES.md](VALUES.md)
+- **啟用步驟、讀報表、排障**：[chargeback runbook](../../docs/internal/chargeback-aggregator-runbook.md)
 
-`tenant_federation_requests_total{tenant,status}` from the gateway audit-metrics sidecar counts **requests**, not **cost**. A heavy 100k-series query and a light 10-series query both increment that counter by 1 — useless for chargeback. IV-2f (#511) deliberately did **not** add `series_returned` to the gateway audit log because Envoy would have to buffer + decode the Prometheus response body (cost prohibitive; blast-radius enforcement lives at the storage `--query.max-samples` cap instead).
-
-The accurate cost signal is in Prometheus's own **query log** (`query_log_file` config setting — there's no CLI flag for this), which records per-query `stats.samples.totalQueryableSamples` + `stats.timings.evalTotalTime` + `stats.timings.execTotalTime`. This chart's CronJob aggregates those, offline, into a billable per-tenant report.
-
-## Pipeline
+資料來自 Prometheus 的 query log，不是 gateway 的請求數。請求數把大查詢和小查詢都算一次，不能拿來計費。
 
 ```
-Prometheus (query_log_file: /dev/stderr)
-    │  one JSON line per PromQL query, includes the post-prom-label-proxy
-    │  query string (containing {tenant="X"} for federation requests)
-    ▼
-Vector DaemonSet (additionalSources: prometheus_query_log)
-    │  VRL: parse_json → if exists(.params.query) → log_type=prometheus_query_log
-    │  extract it into tenant_id via regex; hoist samples_scanned / exec_time_s / eval_time_s
-    ▼
-VictoriaLogs (same store as Phase 1)
-    │  stream: {app, k8s_namespace, log_type, tenant_id}
-    ▼
-chargeback-aggregator (this chart, daily CronJob)
-    │  LogsQL: stats by (tenant_id) sum(samples_scanned), sum(exec_time_s), count()
-    ▼
-chargeback-YYYY-MM-DD.csv on PVC
+Prometheus query log → vector → victorialogs → 每日 CronJob → PVC 上的 CSV
 ```
 
-## Tenant attribution caveat
+## 安裝
 
-Rows whose `params.query` doesn't contain `{tenant="..."}` are bucketed as `tenant=platform` in the CSV. These come from:
-- Recording / alerting rule evaluations (no tenant selector)
-- Federation-proxy-internal probes
-- Manual queries from operators
-
-`platform` rows are **not billable** — they reflect the platform's own load. Useful for sanity-checking but should never appear on a customer invoice.
-
-## Install
+先裝好 [`victorialogs`](../victorialogs/README.md)，並讓 [`vector`](../vector/README.md) 收 Prometheus 的 query log（步驟在 runbook）。
 
 ```bash
-# After helm/victorialogs + helm/vector (with the prometheus_query_log
-# additional source enabled) are running:
-helm install chargeback ./helm/chargeback-aggregator -n monitoring
-
-# Authenticate to the store's vmauth (#1295): a Secret (key `password`)
-# holding the same value as helm/victorialogs'
-# auth.existingSecrets.chargeback-aggregator. In `monitoring`
-# both sides can name the same Secret. Runbook §1.2 has the steps.
-helm upgrade chargeback ./helm/chargeback-aggregator -n monitoring \
-  --reuse-values --set victorialogs.auth.existingSecret=victorialogs-chargeback
-
-# Smoke-test: run once immediately + watch
-helm upgrade chargeback ./helm/chargeback-aggregator -n monitoring \
-  --reuse-values --set manualJob.enabled=true
-kubectl logs -n monitoring -l app.kubernetes.io/name=chargeback-aggregator --tail=50
+helm install chargeback ./helm/chargeback-aggregator -n monitoring \
+  --set victorialogs.auth.existingSecret=victorialogs-chargeback-aggregator
 ```
 
-## NetworkPolicy
+不要加 `--wait`：磁碟要等第一次執行才會綁定。想立刻跑一次，加 `--set manualJob.enabled=true`。
 
-`networkPolicy.enabled` (default on) gives the aggregator's pods egress to DNS
-and to VictoriaLogs on 9428 only. The documented namespace, `monitoring`,
-default-denies egress (`k8s/03-monitoring/network-policies.yaml`); without this
-policy every run fails before its first query. If VictoriaLogs runs in another
-namespace, set `networkPolicy.victorialogsNamespaceLabel` to match it **and**
-set VictoriaLogs' `auth.consumers[chargeback-aggregator].from.namespace` to the
-aggregator's namespace: `podLabels` alone admit pods of the store's own namespace only.
-The policy selects the store by `app.kubernetes.io/name: victorialogs` on
-9428; a store not installed from `helm/victorialogs`, or on another port,
-needs `networkPolicy.enabled: false`. ⚠️ New in 0.4.0: upgrading turns this
-policy on.
+## 最常改的參數
 
-## Retention
+| 參數 | 什麼時候改 |
+|---|---|
+| `schedule`、`windowHours` | 改執行時間或統計區間 |
+| `output.retentionDays`、`output.pvcSize` | 報表要留更久時 |
+| `victorialogs.url` | 日誌庫在別的 namespace 時；`networkPolicy.victorialogsNamespaceLabel` 要一起改 |
 
-`output.retentionDays: 90` by default (CSV files older than that are deleted at the start of each run). Bump for finance teams that keep longer billing-cycle records.
+## 限制
 
-## What this chart deliberately does NOT do
-
-- **Push metrics anywhere** — no pushgateway, no remote_write. Output is a file on a PVC. If you want Prometheus to see the totals, mount the same PVC into a small textfile-collector pod or wrap this in a follow-up chart. Kept simple here to avoid pulling in pushgateway as a dependency.
-- **Compute money** — only raw cost dimensions (samples, exec time, query count). The per-unit pricing belongs to finance, not the platform.
-- **Real-time aggregation** — by design (#552). A slow chargeback run must never wedge the federation hot path, so this lives in a CronJob, not a hot-path component.
+- 報表裡 `tenant=platform` 是平台自己的查詢（告警規則、維運人員），**不要向客戶收費**。
+- 只算用量，不算金額。
+- 每天一次，不是即時的。
+- 日誌庫不是用這個 repo 的 chart 裝的，或不在 9428 埠時，把 `networkPolicy.enabled` 設成 `false`，自己寫規則。
