@@ -447,6 +447,7 @@ nav:
     - 多個叢集: integration/federation-integration.md
     - 租戶取回指標與日誌: integration/tenant-federation.md
     - GitOps 部署: integration/gitops-deployment.md
+    - 把 conf.d 分成目錄: integration/conf-d-directories.md
     - Prometheus Operator 整合: integration/prometheus-operator-integration.md
     - Git 平台登入與寫回: integration/tenant-api-git-platform.md
   - 遷移:
@@ -463,11 +464,7 @@ nav:
     - Alert Routing Split: scenarios/alert-routing-split.md
     - Version-Aware Thresholds: scenarios/version-aware-thresholds.md
     - Tenant 生命週期: scenarios/tenant-lifecycle.md
-    - Multi-System Migration Playbook: scenarios/multi-system-migration-playbook.md
     - 動手實驗：從零到生產告警: scenarios/hands-on-lab.md
-    - 多域名階層式配置: scenarios/multi-domain-conf-layout.md
-    - Flat → conf.d 切換決策: scenarios/flat-to-conf-d-cutover-decision.md
-    - 千租戶規模管理: scenarios/manage-at-scale.md
   - 參考:
     - da-tools CLI: cli-reference.md
     - 互動式工具: interactive-tools.md
@@ -477,7 +474,6 @@ nav:
     - Rule Packs: rule-packs/README.md
     - Alert 速查: rule-packs/ALERT-REFERENCE.md
     - JSON Schema: schemas/README.md
-    - Migration State Schema: schemas/migration-state.md
     - 故障排查: troubleshooting.md
     - 術語表: glossary.md
     - Changelog: CHANGELOG.md

@@ -174,7 +174,7 @@ BILINGUAL_PAIR_PATTERN = r"bilingual-(\d+)%20pairs"
 #     above has carried for far longer. Without it the Chinese half is the
 #     empty set on every such line, and a check that needs BOTH halves cannot
 #     speak. Measured: it takes the live comparisons from 1 to 3 (adding
-#     `cli-reference` 122 and `multi-system-migration-playbook` 7) with zero
+#     `cli-reference` 122 and a since-removed migration playbook's 7) with zero
 #     new mismatches. ⛔ The measure word is REQUIRED on that branch — making
 #     it optional pulls `v2 alert` back in.
 #     ⛔ A `告警` (the Chinese noun) branch was implemented and then

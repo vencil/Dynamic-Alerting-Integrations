@@ -51,7 +51,7 @@ helm install chargeback ./helm/chargeback-aggregator -n monitoring \
 ```sh
 # 經 vmauth 容器打 pod 內 loopback 上的 VictoriaLogs，不需帳密；能 exec 進 pod 才碰得到
 kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
-  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=log_type%3Aprometheus_query_log&limit=2'
+  wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=_time:1h%20log_type%3Aprometheus_query_log&limit=2'
 # 期望看到 _stream={app="prometheus",k8s_namespace="monitoring",log_type="prometheus_query_log",...}
 # 以及 params.query、samples_scanned、exec_time_s
 ```

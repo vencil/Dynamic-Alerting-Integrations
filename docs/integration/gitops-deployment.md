@@ -532,4 +532,4 @@ git add conf.d kustomize/base/rendered && git commit -m "break-glass: <tenant> <
 
 - [CLI 參考](../cli-reference.md)：`init`、`validate-config`、`config-diff` 的全部參數
 - [conf.d 切片規格](../design/conf-d-configmap-shards.md)：切法、保留時間與手動清理
-- [大規模管理](../scenarios/manage-at-scale.md)：租戶很多時怎麼安排
+- [把 conf.d 分成目錄](conf-d-directories.md)：不同團隊或地區用不同的預設值

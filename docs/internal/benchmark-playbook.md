@@ -354,7 +354,7 @@ gh workflow run bench-gate-release.yaml --ref main \
 
 ---
 
-<!-- 下一個標題被 docs/benchmarks.md（中英）、docs/scenarios/flat-to-conf-d-cutover-decision.md（中英）以錨點連結；改名要一起改。 -->
+<!-- 下一個標題被 docs/benchmarks.md（中英）以錨點連結；改名要一起改。 -->
 ## 1000 租戶合成基線
 
 > **這是合成資料的量測，不是 SLO 承諾，不能寫進合約。** 還沒有用客戶資料校準過。文件引用時註明「合成資料基線」；對外的說法以 [`docs/benchmarks.md`](../benchmarks.md) 為準，超過 5000 租戶的數字沒有實測，不要用線性外推代替。
