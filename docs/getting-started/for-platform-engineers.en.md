@@ -50,7 +50,7 @@ kubectl get configmap -n monitoring | grep prometheus-rules
 
 ### Deploy tenant-api + da-portal (Tenant Manager)
 
-This lets tenants change their own thresholds, notifications, custom alerts and maintenance mode in a browser; each save becomes a pull request. First read ["Before you install" in the chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md): for now you build two images yourself, and the OAuth app and `oauth2-proxy-secrets` for login must exist beforehand.
+This lets tenants change their own thresholds, notifications, custom alerts and maintenance mode in a browser; each save becomes a pull request. First read ["Before you install" in the chart's README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md): for now you build three images yourself, and the OAuth app and `oauth2-proxy-secrets` for login must exist beforehand.
 
 ```bash
 kubectl create namespace tenant-api

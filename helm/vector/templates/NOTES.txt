@@ -33,8 +33,8 @@ Smoke-test from a node:
   kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/name={{ include "vector.name" . }} --tail=20
 
 Verify ingest at the store:
-  kubectl exec -n monitoring deploy/victorialogs -- \
-    wget -qO- 'http://localhost:9428/select/logsql/query?query=*' | head
+  kubectl exec -n monitoring deploy/victorialogs -c vmauth -- \
+    wget -qO- 'http://127.0.0.1:9429/select/logsql/query?query=_time:5m&limit=5'
 {{ if .Values.metrics.enabled }}
 Vector self-telemetry on :{{ .Values.metrics.port }}/metrics (pod-IP scrape).
 {{- end -}}

@@ -147,8 +147,9 @@ def test_acknowledged_direct_is_explicit_and_carries_no_forge_wiring():
     env = _env(cs["tenant-api"])
     assert env["TA_WRITE_MODE"]["value"] == "direct"
     assert env["TA_WRITES_NOT_DELIVERED"]["value"] == "true"
-    assert not {"TA_GITHUB_TOKEN", "TA_GITLAB_TOKEN", "GIT_FORGE_TOKEN", "GIT_CONFIG_COUNT",
+    assert not {"TA_GITHUB_TOKEN", "TA_GITLAB_TOKEN", "GIT_FORGE_TOKEN", "GIT_FORGE_USER",
                 "TA_GIT_BASE_BRANCH", "TA_GITHUB_REPO", "TA_GITLAB_PROJECT"} & env.keys()
+    assert env["GIT_CONFIG_COUNT"]["value"] == "1"  # safe.directory, no credential helper
 
 
 @_needs_helm
