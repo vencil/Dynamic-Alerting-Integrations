@@ -3661,8 +3661,8 @@ da-tools byo-check <target> [options]
 |---|---|
 | `step1_tenant_label` | `tenant-exporters` job 裡的租戶。沒有任何抓取對象，或有對象沒帶 `tenant` 標籤，就 `warn` |
 | `step3c_mysql_max_connections` | mysqld_exporter 有沒有送出 `max_connections`；沒有就 `warn`，連線使用率告警不會響 |
-| `step4_disk_recipe_prereq`、`step5_disk_iops_recipe_prereq` | 宣告了磁碟或磁碟讀寫告警的租戶，資料有沒有進來。沒人宣告是 `skip`；查不到宣告的租戶有 Pod 在跑、或只有部分租戶有資料是 `warn`；全部沒資料是 `fail` |
-| `step6_infra_tenant_label` | cAdvisor 或 kubelet 的序列被寫上 `tenant` 就 `warn` |
+| `step4_disk_recipe_prereq`、`step5_disk_iops_recipe_prereq` | 宣告了磁碟或磁碟讀寫告警的租戶，資料有沒有進來。只看有 Pod 在跑、且 namespace 與租戶 ID 同名的租戶，其他的不列入。沒人宣告是 `skip`；一個可看的租戶都沒有、或其中只有部分有資料是 `warn`；全部沒資料是 `fail` |
+| `step6_infra_tenant_label` | cAdvisor 或 kubelet 的序列被寫上 `tenant` 就 `warn`。只抽查 `container_cpu_usage_seconds_total` 與 `kubelet_volume_stats_capacity_bytes` |
 
 **範例**
 

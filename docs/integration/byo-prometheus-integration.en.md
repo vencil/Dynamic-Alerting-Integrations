@@ -101,7 +101,7 @@ scrape_configs:
         regex: "(custom|namespace_job|namespace_pod|rule_pack_kubernetes|tenant|tenant_consumergroup|tenant_consumergroup_topic|tenant_instance|tenant_version):.*|(alertmanager_|container_|da_|federation_revocation_|kube_|kubelet_|prometheus_|tenant_api_|vector_).*|custom_recipe_info|federation_gateway_revocation_load_errors|federation_gateway_revoked_set_missing|federation_gateway_revoked_set_reload_rejected|rule_pack_builtin_defaults_info|tenant_expected_exporter|tenant_federation_requests_total|tenant_log_query_requests_total|tenant_metadata_info|threshold_exporter_config_info|up|user_severity_dedup|user_silent_mode|user_slo_objective|user_state_filter|user_threshold|user_threshold_unset"
 ```
 
-When you copy it, change only the namespace `regex`: list your tenant namespaces separated by `|`, and add new tenants as they come. Any names work. `conf.d` decides who is a tenant; this line only keeps other services from being scraped as tenants. The rest is there for a reason:
+When you copy it, change only the namespace `regex`: list your tenant namespaces separated by `|`, and add new tenants as they come. The namespaces can have any names, but **the tenant ID in `conf.d` must equal the namespace name**: for the namespace `shop`, the tenant ID is `shop` (to map to a different name, see [Other mappings](#other-mappings)). `conf.d` decides who is a tenant; this line only keeps other services from being scraped as tenants. The rest is there for a reason:
 
 - **The job name** must be `tenant-exporters`: the rule packs use it to tell whether an exporter is there. If a job of yours already scrapes these exporters, replace it with this one; do not keep both.
 - **The `namespace` and `pod` steps** stay last, as written. `da-tools diagnose` finds Pods by them.
@@ -146,7 +146,7 @@ Services without the label are not scraped. ⚠️ Whoever can change this label
 
 **One database serves several tenants**: tablespace usage of Oracle and DB2 can be handed to other tenants with `_partition_owners`; see [ADR-110](../adr/110-the-owner-of-a-shared-database-hands-its-partitions-to-other-tenants.en.md). All other metrics still count toward the database's owner.
 
-⚠️ Kubernetes metrics such as disk, CPU and memory go by namespace alone, so they only support one namespace per tenant; see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
+⛔ The mappings above work for database metrics only. Kubernetes alerts such as CPU, memory and disk read only **the namespace named exactly like the tenant ID**: when tenant `db-a` runs its Pods in `db-a-read`, these alerts never fire and nothing tells you. For a tenant that needs them, give the namespace and the tenant ID the same name; see [ADR-402](../adr/402-tenant-mapping-topologies.en.md).
 
 ## Step 2: Scrape threshold-exporter
 

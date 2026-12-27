@@ -133,10 +133,10 @@ tenants:
           container: "mariadb"                 # ★ 強烈建議 pin 到 DB 容器（避開 sidecar 噪音）
 ```
 
-先在 Prometheus 查平常的數值，再決定閾值：
+先在 Prometheus 查平常的數值，再決定閾值。告警逐叢集判斷，所以查詢也按叢集分開：
 
 ```promql
-sum(rate(container_fs_writes_total{namespace="db-a", container="mariadb"}[5m]))
+sum by (da_cluster) (rate(container_fs_writes_total{namespace="db-a", container="mariadb"}[5m]))
 ```
 
 `container` 指定資料庫的容器，不要把 sidecar 算進來。

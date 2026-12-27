@@ -133,10 +133,10 @@ tenants:
           container: "mariadb"                 # ★ strongly recommended: pin to the DB container (avoid sidecar noise)
 ```
 
-Look up the usual value in Prometheus before choosing a threshold:
+Look up the usual value in Prometheus before choosing a threshold. The alert is judged per cluster, so the query is split by cluster too:
 
 ```promql
-sum(rate(container_fs_writes_total{namespace="db-a", container="mariadb"}[5m]))
+sum by (da_cluster) (rate(container_fs_writes_total{namespace="db-a", container="mariadb"}[5m]))
 ```
 
 Set `container` to the database's container so that sidecars are not counted.
