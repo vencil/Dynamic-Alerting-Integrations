@@ -69,7 +69,7 @@ tenants:
     # a key you leave out uses the platform's value; if there is none, it does not alert
 ```
 
-For a value per time of day or per label, see [how to write a threshold](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法); for one version only, see [version-aware thresholds](../scenarios/version-aware-thresholds.en.md).
+For a value per time of day or per label, see [how to write a threshold](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/README.md#閾值的寫法); for one version only, see [version-aware thresholds](../integration/version-aware-thresholds.en.md).
 
 > 💡 Not sure what number to use? The [Threshold Calculator](../assets/jsx-loader.html?component=threshold-calculator) works one out from your usual load.
 

@@ -43,6 +43,7 @@ not_in_nav: |
   assets/
   *.en.md
   scenarios/gitops-ci-integration.md
+  scenarios/version-aware-thresholds.md
 
 # Link validation (mkdocs >= 1.6 native).
 # `anchors` defaults to `info`, i.e. swallowed by the build log — which is how
@@ -364,6 +365,7 @@ nav:
     - 領域專家（DBA）: getting-started/for-domain-experts.md
     - 決策者: getting-started/for-decision-makers.md
     - 選擇部署方式: getting-started/decision-matrix.md
+    - 動手實驗：從零到生產告警: getting-started/hands-on-lab.md
   - 核心架構:
     - 架構與設計: architecture-and-design.md
     - 性能基準: benchmarks.md
@@ -448,6 +450,8 @@ nav:
     - 租戶取回指標與日誌: integration/tenant-federation.md
     - GitOps 部署: integration/gitops-deployment.md
     - 把 conf.d 分成目錄: integration/conf-d-directories.md
+    - 租戶上線到下架: integration/tenant-lifecycle.md
+    - 依版本設不同的閾值: integration/version-aware-thresholds.md
     - Prometheus Operator 整合: integration/prometheus-operator-integration.md
     - Git 平台登入與寫回: integration/tenant-api-git-platform.md
   - 遷移:
@@ -460,11 +464,6 @@ nav:
     - 治理與安全: governance-security.md
     - Custom Rule 治理: custom-rule-governance.md
     - 跨租戶 ConfigMap 硬化: cross-tenant-configmap-hardening.md
-  - 場景:
-    - Alert Routing Split: scenarios/alert-routing-split.md
-    - Version-Aware Thresholds: scenarios/version-aware-thresholds.md
-    - Tenant 生命週期: scenarios/tenant-lifecycle.md
-    - 動手實驗：從零到生產告警: scenarios/hands-on-lab.md
   - 參考:
     - da-tools CLI: cli-reference.md
     - 互動式工具: interactive-tools.md

@@ -1,6 +1,6 @@
 package main
 
-// docs/scenarios/hands-on-lab.md step 7 shows the state threshold-exporter
+// docs/getting-started/hands-on-lab.md step 7 shows the state threshold-exporter
 // serves for tests/fixtures/hands-on-lab/conf.d. This test holds that output;
 // tests/dx/test_hands_on_lab.py holds the other steps.
 

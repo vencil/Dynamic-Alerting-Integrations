@@ -128,4 +128,4 @@ da-tools validate-config --config-dir conf.d
 ## 相關
 
 - 為什麼這樣設計：[ADR-200](../adr/200-conf-d-directory-hierarchy-mixed-mode-migration-strategy.md)（目錄）、[ADR-201](../adr/201-conf-d-defaults-are-inherited-level-by-level.md)（繼承）
-- [租戶上線到下架](../scenarios/tenant-lifecycle.md)
+- [租戶上線到下架](tenant-lifecycle.md)

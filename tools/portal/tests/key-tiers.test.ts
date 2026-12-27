@@ -40,7 +40,7 @@ describe('KEY_TIERS', () => {
 
   it('the version guide the threshold editor links to exists', () => {
     const src = readFileSync(resolve(REPO, 'tools/portal/src/interactive/tools/tenant-manager/components/ThresholdAdd.jsx'), 'utf8');
-    const guides = src.match(/docs\/scenarios\/[\w.-]+\.md/g) || [];
+    const guides = src.match(/docs\/[\w.\/-]+\.md/g) || [];
     expect(guides.length).toBe(2);
     expect(guides.filter((g) => !existsSync(resolve(REPO, g)))).toEqual([]);
   });

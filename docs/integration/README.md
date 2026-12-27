@@ -29,6 +29,8 @@ lang: zh
 |---|---|
 | 用 Git 管理設定，由 Argo CD 或 Flux 部署 | [GitOps 部署](gitops-deployment.md)；用 Prometheus Operator 的話，規則與路由看[這一節](prometheus-operator-integration.md#放進-argo-cd-或-flux) |
 | 租戶變多，或不同團隊、地區要不同的預設值 | [把 conf.d 分成目錄](conf-d-directories.md) |
+| 接一個新租戶，或移除租戶 | [租戶上線到下架](tenant-lifecycle.md) |
+| 滾動升版時，新舊版本用不同的 CPU、記憶體閾值 | [依版本設不同的閾值](version-aware-thresholds.md) |
 | 磁碟快滿、磁碟讀寫異常、網址連不到時要告警 | [磁碟與端點告警](infrastructure-and-endpoint-alerts.md) |
 | 設定告警送給誰、憑證放哪裡 | [通知路由與收件者](notification-routing.md) |
 | 決定 threshold-exporter 要多少資源 | [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/threshold-exporter/README.md#要給多少記憶體與-cpu) |

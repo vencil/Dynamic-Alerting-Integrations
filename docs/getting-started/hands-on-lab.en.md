@@ -294,6 +294,6 @@ cd ~ && rm -rf ~/da-lab
 ## Next steps
 
 - Deploy to a cluster: [GitOps deployment](../integration/gitops-deployment.en.md)
-- A tenant from joining to leaving: [Tenant lifecycle](tenant-lifecycle.en.md)
+- A tenant from joining to leaving: [Tenant lifecycle](../integration/tenant-lifecycle.en.md)
 - Every command in full: [CLI reference](../cli-reference.en.md)
 - How a threshold becomes a notification: [The journey of one threshold](../adr/threshold-journey.en.md)
