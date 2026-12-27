@@ -166,7 +166,6 @@ const GOALS = {
       desc: t("收到告警，想知道原因與處置。", "An alert fired and you want the cause and the fix."),
       steps: [
         { id: "alert-reference", doc: "rule-packs/ALERT-REFERENCE.md", label: t("查告警參考", "Look up the alert reference"), why: t("每條告警的嚴重度、意義與建議動作。", "Each alert's severity, meaning and suggested action.") },
-        { id: "runbook", tool: "runbook-viewer", label: t("開啟處置手冊", "Open the runbook"), why: t("診斷、修復、驗證的處置步驟。", "Diagnose, fix and verify, step by step.") },
       ],
     },
   ],

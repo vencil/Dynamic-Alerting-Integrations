@@ -1,8 +1,8 @@
 /**
  * severityBadgeClass — the Tailwind colour-pair for a severity badge.
  *
- * Extracted verbatim from the four tools that hand-duplicated the exact same
- * binary ternary (health-dashboard / migration-simulator / runbook-viewer): `severity === 'critical' ? 'bg-red-100 text-red-700'
+ * Shared by the tools that hand-duplicated the exact same binary ternary
+ * (health-dashboard / migration-simulator): `severity === 'critical' ? 'bg-red-100 text-red-700'
  * : 'bg-amber-100 text-amber-700'`.
  *
  * Behaviour is preserved verbatim — 'critical' → red, every other value

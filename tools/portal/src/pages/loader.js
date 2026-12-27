@@ -79,6 +79,7 @@ window.addEventListener('pageshow', function(e) {
     'migration-roi-calculator': null,
     'platform-health': 'health-dashboard?tab=platform',
     'component-health': null,
+    'runbook-viewer': 'rule-pack-detail',
     'master-onboarding': 'wizard?role=platform',
     'architecture-quiz': 'wizard?role=platform',
     'onboarding-checklist': 'wizard'

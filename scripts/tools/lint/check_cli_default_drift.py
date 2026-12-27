@@ -259,8 +259,9 @@ class _Captured(BaseException):
         self.parser = parser
 
 
-def capture_argparser(path: Path) -> tuple[argparse.ArgumentParser | None,
-                                            str | None, str | None]:
+def capture_argparser(path: Path, lang: str | None = None
+                      ) -> tuple[argparse.ArgumentParser | None,
+                                 str | None, str | None]:
     """Run one script with runpy until it reaches ``parse_args``; return
     (parser, why-not, crash). Exactly one of the three is set.
 
@@ -276,11 +277,16 @@ def capture_argparser(path: Path) -> tuple[argparse.ArgumentParser | None,
       ``_lib_exitcodes.run(main)`` turning an exception into rc 2), not a
       clean exit -> *crash*, with the script's own last word.
     * anything else raised: the apparatus could not load the tool -> *crash*.
+
+    *lang* sets DA_LANG for the run (the help texts' language); without it the
+    tool sees no language variable at all.
     """
     saved_cwd = os.getcwd()
     saved_environ = dict(os.environ)
     for key in _SCRUBBED_ENV:
         os.environ.pop(key, None)
+    if lang is not None:
+        os.environ["DA_LANG"] = lang
     real_parse = argparse.ArgumentParser.parse_args
     real_parse_known = argparse.ArgumentParser.parse_known_args
 

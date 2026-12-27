@@ -309,6 +309,7 @@ CHINESE_ONLY_HELP: dict[str, str] = {
     "generate_byo_rulepack_table.py": _R_ZH,
     "generate_datools_command_docs.py": _R_ZH,
     "generate_doc_map.py": _R_ZH,
+    "generate_portal_reference.py": _R_ZH,
     "generate_rule_pack_stats.py": _R_ZH,
     "generate_tool_map.py": _R_ZH,
     "inject_waveform.py": _R_ZH,
