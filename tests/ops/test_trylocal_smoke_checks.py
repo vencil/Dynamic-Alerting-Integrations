@@ -44,8 +44,8 @@ WAIT = REPO_ROOT / "scripts" / "ops" / "trylocal_wait_ready.sh"
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32"
-    or not all(shutil.which(t) for t in ("bash", "curl", "jq")),
-    reason="needs bash, curl and jq (the scripts' own dependencies)",
+    or not all(shutil.which(t) for t in ("bash", "curl", "git", "jq")),
+    reason="needs bash, curl, git and jq (the scripts' own dependencies)",
 )
 
 
@@ -241,7 +241,7 @@ def _stop(srv: ThreadingHTTPServer, t: threading.Thread) -> None:
     assert not t.is_alive(), "the test HTTP server thread did not stop"
 
 
-def _run_smoke(tmp_path: Path, preview: dict, dotenv: str = ""):
+def _run_smoke(tmp_path: Path, preview: dict, dotenv: str = "", extra_env: dict | None = None):
     seen: list = []
     srv = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(preview, seen))
     probe = ThreadingHTTPServer(("127.0.0.1", 0), _make_probe_handler(preview, seen))
@@ -252,6 +252,12 @@ def _run_smoke(tmp_path: Path, preview: dict, dotenv: str = ""):
         # which would override the ports below) cannot leak in.
         script = tmp_path / "smoke.sh"
         shutil.copy(SMOKE, script)
+        # The config repo the seed creates, holding one commit.
+        conf = tmp_path / "seed" / "conf.d"
+        conf.mkdir(parents=True)
+        for args in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@local",
+                                      "commit", "-q", "--allow-empty", "-m", "seed"]):
+            subprocess.run(["git", "-C", str(conf), *args], check=True, timeout=30)
         if dotenv:
             (tmp_path / ".env").write_text(dotenv, encoding="utf-8")
         port = str(srv.server_address[1])
@@ -259,7 +265,8 @@ def _run_smoke(tmp_path: Path, preview: dict, dotenv: str = ""):
                "SMOKE_GENERATOR_TIMEOUT": "2", "SMOKE_MODE_TIMEOUT": "1",
                "EXPOSE_PROM_PORT": port, "EXPOSE_API_PORT": port,
                "EXPOSE_GRAFANA_PORT": port,
-               "EXPOSE_API_PROBE_PORT": str(probe.server_address[1])}
+               "EXPOSE_API_PROBE_PORT": str(probe.server_address[1]),
+               **(extra_env or {})}
         proc = subprocess.run([BASH, str(script)], capture_output=True, text=True,
                               encoding="utf-8", env=env, timeout=60)
     finally:
@@ -320,6 +327,16 @@ def test_smoke_fails_when_a_save_does_not_land(tmp_path):
     proc, _ = _run_smoke(tmp_path, {**GOOD_PREVIEW, "save": "refused"})
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "saving tenant tenant-one returned HTTP 422" in proc.stderr, proc.stderr
+
+
+def test_smoke_fails_when_the_host_user_cannot_read_the_commits(tmp_path):
+    """The container's root created .git: git on the host refuses a repository
+    another user owns. The variable is git's own test switch for that."""
+    proc, _ = _run_smoke(tmp_path, GOOD_PREVIEW, extra_env={
+        "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull})
+    assert proc.returncode == 1 and "dubious ownership" in proc.stderr, proc.stderr
+    assert "cannot read the commits" in proc.stderr, proc.stderr
 
 
 @pytest.mark.parametrize("read, needle", [
