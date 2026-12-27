@@ -12,7 +12,7 @@ before this gate:
   * ``python-version`` was 3.13 almost everywhere, 3.11 and 3.12 once each, with
     no comment making either a deliberate floor test.
   * Trivy in CI was whatever trivy-action's *default* was (v0.69.3 on the
-    2026-07 release run); ``make pre-tag`` used whatever was on PATH and the dev
+    2026-07 release run); ``make trivy-scan-all`` used whatever was on PATH and the dev
     container had none — so the local and CI CVE lists came from different
     detection engines.
   * Seven of eight ``azure/setup-helm`` steps had no ``version:``; the action's

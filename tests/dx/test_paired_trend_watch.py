@@ -2083,7 +2083,7 @@ def test_the_new_job_cannot_take_the_nights_data_down_with_it():
     from such a window — silently shortening a window the operator believes is
     14 nights. `continue-on-error` is what prevents that.
 
-    `release-attach-bench-baseline.yaml` and `analyze_bench_history.main()`'s
+    `release.yaml` and `analyze_bench_history.main()`'s
     variance table still pick nights with `--status success`, so this stays
     load-bearing even though the absolute watchdog that used to be the main
     reason for it was retired. The `list_recent_runs` assertion below pins

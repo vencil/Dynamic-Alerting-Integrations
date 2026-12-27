@@ -33,7 +33,7 @@ Resolution order for the `da-parser` binary:
 
   1. --da-parser-binary <path>     (explicit override)
   2. $DA_PARSER_BINARY env var
-  3. `da-parser` on $PATH          (typical: shipped via tools/v* release)
+  3. `da-parser` on $PATH          (typical: shipped with every GitHub Release)
   4. Friendly error with install instructions
 
 Exit codes (passthrough from da-parser):
@@ -85,7 +85,7 @@ _USAGE_EN = (
     "Binary resolution:\n"
     "  1. --da-parser-binary <path>\n"
     "  2. $DA_PARSER_BINARY env var\n"
-    "  3. `da-parser` on $PATH (shipped via tools/v* release)\n"
+    "  3. `da-parser` on $PATH (shipped with every GitHub Release)\n"
     "\n"
     "Examples:\n"
     "  da-tools parser import --input rules.yaml > parsed.json\n"
@@ -114,7 +114,7 @@ _USAGE_ZH = (
     "Binary 解析順序:\n"
     "  1. --da-parser-binary <path>\n"
     "  2. $DA_PARSER_BINARY 環境變數\n"
-    "  3. PATH 中的 `da-parser` (由 tools/v* release 提供)\n"
+    "  3. PATH 中的 `da-parser` (由 GitHub Release 提供)\n"
     "\n"
     "範例:\n"
     "  da-tools parser import --input rules.yaml > parsed.json\n"

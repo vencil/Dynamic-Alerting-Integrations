@@ -286,7 +286,7 @@ echo "$cmtn1" | grep -q "alpine/kubectl:1.37.2 (manifest unknown)" \
 echo "$cmtn1" | grep -q "removed upstream, not yet published, renamed, or private" \
   || fail "night1 wording must stay neutral about the cause; got: $cmtn1"
 echo "$cmtn1" | grep -q "bump the pin" || fail "night1 third-party lever is bump the pin; got: $cmtn1"
-echo "$cmtn1" | grep -q "publish or re-publish" && fail "night1 a third-party ref must not get our publish lever; got: $cmtn1"
+echo "$cmtn1" | grep -qF "(OURS): publish that version" && fail "night1 a third-party ref must not get our publish lever; got: $cmtn1"
 echo "$cmtn1" | grep -q "rate limit or a transient" && fail "night1 must not call it a rate limit; got: $cmtn1"
 echo "$outn1" | edit_title_of | grep -q "1 unresolvable" \
   || fail "night1 title must carry the count; got: $(echo "$outn1" | edit_title_of)"
@@ -315,8 +315,8 @@ ex_gap="$WORK/ex_gap"; mkexist "$ex_gap" \
   "  FAIL     ghcr.io/vencil/da-tools:v3.0.0  (manifest unknown)"
 bgap="$WORK/bgap"; mkbody_y "$bgap" 1 0 1 ""
 cmtg="$(run_dl "$ddl" "$bgap" "$ex_gap" 1 | comment_of)"
-echo "$cmtg" | grep -q "publish or re-publish tools/v3.0.0" \
-  || fail "gap our own ref needs the publish-the-tag lever; got: $cmtg"
+echo "$cmtg" | grep -qF "da-tools:v3.0.0 (OURS): publish that version" \
+  || fail "gap our own ref needs the publish-that-version lever; got: $cmtg"
 echo "$cmtg" | grep -q "bump the pin" && fail "gap no third-party ref failed, bump-the-pin is wrong advice; got: $cmtg"
 echo "ok: release-gap (ghcr.io/vencil ref → publish tools/<tag>, not suppressed)"
 

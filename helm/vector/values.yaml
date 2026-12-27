@@ -451,8 +451,8 @@ logProjection:
       # release that has `log-projection`. Empty until one is released — this
       # chart is installed from the repo, so a default here is pulled as is,
       # and check_git_only_first_party_pins.py refuses a tag that is not a
-      # released `tenant-api/v*` (#4483). Set at release wrap-up
-      # (docs/internal/github-release-playbook.md).
+      # released version of it (#4483). Set it after the first release that has
+      # the subcommand (docs/internal/github-release-playbook.md).
       tag: ""
       # With a digest set, the digest is what runs.
       digest: ""

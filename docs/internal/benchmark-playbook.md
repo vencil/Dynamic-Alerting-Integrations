@@ -302,11 +302,11 @@ gh workflow run bench-workload-effect.yaml \
 
 門檻比 PR 寬，是因為兩個版本之間隔了很多改動與相依升級，用 5% 會標出一堆沒人在意的差異。
 
-想在打 tag 之前先看：
+想在發版前先看：
 
 ```bash
 gh workflow run bench-gate-release.yaml --ref main \
-  -f prior_ref=<前一個 v* tag> \
+  -f prior_ref=<上一版的 v* tag> \
   -f current_ref=$(git rev-parse main)
 ```
 

@@ -48,8 +48,8 @@ COPY components/threshold-exporter/app/ components/threshold-exporter/app/
 COPY scripts/ops/go_build.sh scripts/ops/go_build.sh
 ARG TARGETOS TARGETARCH
 # The version `tenant-api state show` / `config check` print as
-# tenant_api_version (ADR-203 §12): release.yaml passes the tenant-api/v* tag
-# (as `v<version>`, the image tag), the way da-tools' build.sh sets
+# tenant_api_version (ADR-203 §12): release.yaml passes the release's version
+# (`v<version>`, the image tag), the way da-tools' build.sh sets
 # main.Version on da-guard. A local build keeps "(devel)".
 ARG VERSION="(devel)"
 RUN sh scripts/ops/go_build.sh -X "main.version=${VERSION}" \

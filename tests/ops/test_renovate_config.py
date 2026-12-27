@@ -1058,8 +1058,8 @@ def _bump_rules(cfg: dict) -> dict[str, dict]:
 
 def test_bump_rules_cover_exactly_the_git_only_charts():
     """A git-only chart without a rule: its Renovate PRs go red on the bump
-    guard. A pushed chart with one: its version belongs to the release wrap
-    (#1269), and Renovate would move it between releases."""
+    guard. A pushed chart with one: its version is stamped at the release
+    (ADR-504), and Renovate would move it between releases."""
     git_only = _git_only_charts()
     assert git_only, "no git-only chart found: the derivation is broken, not the config"
     rules = _bump_rules(_load_config())
@@ -1141,7 +1141,7 @@ def test_an_image_bump_in_a_git_only_chart_carries_that_charts_bump(manager, dep
 
 
 def test_a_pushed_chart_gets_no_bump():
-    """tenant-api's own pins: its version is set at the release wrap (#1269)."""
+    """tenant-api's own pins: its version is stamped at the release (ADR-504)."""
     got = _resolve(_load_config(), manager="custom.regex", dep="alpine/git",
                    datasource="docker", update="patch", file="helm/tenant-api/values.yaml")
     assert "bumpVersions" not in got, got

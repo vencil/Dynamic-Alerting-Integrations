@@ -288,7 +288,7 @@ _DEV_CONTAINER_TOOLS = {
     "kind": "the local E2E cluster",
     "promtool": "rule-pack tests; a 2.x local promtool against CI's 3.x (#1134)",
     "vector": "VRL tests skipped locally without it (#1293)",
-    "trivy": "`make pre-tag` scanned with whatever the host had (#1337)",
+    "trivy": "`make trivy-scan-all` scanned with whatever the host had (#1337)",
     "actionlint": "the workflow lint hook",
 }
 
