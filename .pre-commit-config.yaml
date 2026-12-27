@@ -401,7 +401,7 @@ repos:
         # Playground's commands.js from da-tools (its command table and every
         # tool's argparse, hence scripts/tools/). The outputs are in `files:`
         # so a hand edit is rejected too. Fix: `make portal-reference`.
-        entry: python3 -X utf8 scripts/tools/dx/generate_portal_reference.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_portal_reference.py --check
         language: python
         pass_filenames: false
         files: ^(docs/(interactive-tools|glossary)(\.en)?\.md|docs/assets/tool-registry\.yaml|tools/portal/src/interactive/tools/(_common/data/glossary\.json|cli-playground/commands\.js)|components/da-tools/app/entrypoint\.py|scripts/tools/(ops/|dx/|lint/|_).*\.py)$

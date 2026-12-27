@@ -21,6 +21,8 @@ _THIS_DIR = Path(__file__).resolve().parent
 for _p in (_THIS_DIR.parent, _THIS_DIR.parent / "lint"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
+import _lib_exitcodes  # noqa: E402
+from _lib_input import DocumentError, decode_bytes  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     ENTRYPOINT_PATH, parse_command_stages_text, parse_command_table_text,
     parse_core_commands_text)
@@ -111,13 +113,15 @@ def capture(lang: str) -> dict:
 
 def _capture_in_child(lang: str) -> dict:
     result = subprocess.run([sys.executable, "-X", "utf8", str(Path(__file__).resolve()), lang],
-                            capture_output=True, text=True, encoding="utf-8",
-                            errors="replace", timeout=120,
+                            capture_output=True, timeout=120,
                             env={**os.environ, "DA_LANG": lang})
     if result.returncode != 0:
         raise CatalogError(f"reading the da-tools parsers ({lang}) failed: "
-                           + (result.stderr.strip().splitlines() or ["no message"])[-1])
-    return json.loads(result.stdout)
+                           + (result.stderr.decode("utf-8", "replace").strip().splitlines() or ["no message"])[-1])
+    try:
+        return decode_bytes(result.stdout, fmt="json", name="the da-tools parsers")
+    except DocumentError as exc:
+        raise CatalogError(f"the da-tools parsers ({lang}) gave no JSON: {exc}") from exc
 
 
 def _js(value) -> str:
@@ -177,5 +181,9 @@ def replace_catalog(content: str) -> str:
     return f"{before}{COMMANDS_START}{head}\n{block}{COMMANDS_END}{rest.split(COMMANDS_END)[1]}"
 
 
+def main() -> _lib_exitcodes.Report:
+    return _lib_exitcodes.Report(capture(sys.argv[1]))
+
+
 if __name__ == "__main__":
-    sys.stdout.write(json.dumps(capture(sys.argv[1]), ensure_ascii=False))
+    _lib_exitcodes.run(main)

@@ -454,8 +454,8 @@
         "Domain Policies"
       ],
       "def": {
-        "zh": "限制租戶的 webhook 只能送到核准的網域。以 `da-tools generate-routes --policy` 指定，清單空白表示不限制。",
-        "en": "Limits tenant webhooks to approved domains. Passed with `da-tools generate-routes --policy`; an empty list means no limit."
+        "zh": "限制租戶的 webhook 只能送到核准的網域。以 `da-tools generate-routes --config-dir conf.d --policy <檔案>` 指定，清單空白表示不限制。",
+        "en": "Limits tenant webhooks to approved domains. Passed with `da-tools generate-routes --config-dir conf.d --policy <file>`; an empty list means no limit."
       }
     },
     {

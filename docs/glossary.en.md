@@ -207,7 +207,7 @@ Terms you will meet in the documentation, in alphabetical order. To search or fi
 ## W
 
 **Webhook Domain Allowlist**
-:   Limits tenant webhooks to approved domains. Passed with `da-tools generate-routes --policy`; an empty list means no limit.
+:   Limits tenant webhooks to approved domains. Passed with `da-tools generate-routes --config-dir conf.d --policy <file>`; an empty list means no limit.
 
 ---
 

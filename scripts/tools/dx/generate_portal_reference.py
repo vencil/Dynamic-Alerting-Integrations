@@ -24,7 +24,6 @@ Lint class & scope (lint-policy.md §3): drift-guard (map↔source)，每組各�
   python3 scripts/tools/dx/generate_portal_reference.py            # 就地寫入
   python3 scripts/tools/dx/generate_portal_reference.py --check    # CI 模式（drift → exit 1）
 """
-import json
 import os
 import re
 import sys
@@ -36,9 +35,9 @@ from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
     check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION  # noqa: E402
-from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_exitcodes import ToolArgumentParser, encode_json  # noqa: E402  (#4056)
 
-import yaml  # noqa: E402
+from _lib_yaml_strict import strict_safe_load  # noqa: E402
 
 import _cli_catalog  # noqa: E402
 
@@ -91,7 +90,7 @@ class SourceShapeError(ValueError):
 
 # ── the overview page's tool tables ────────────────────────────────────────
 def load_registry() -> dict:
-    return yaml.safe_load(REGISTRY.read_text(encoding="utf-8"))
+    return strict_safe_load(REGISTRY.read_text(encoding="utf-8"))
 
 
 def _audience(tool: dict, roles: list, lang: str) -> str:
@@ -223,7 +222,7 @@ def render_glossary(zh_text: str, en_text: str, registry: dict) -> str:
         "categories": {k: {"zh": v[0], "en": v[1]} for k, v in CATEGORIES.items()},
         "terms": terms,
     }
-    return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    return encode_json(doc) + "\n"
 
 
 def render_all() -> list:

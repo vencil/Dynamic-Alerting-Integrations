@@ -262,7 +262,7 @@ lang: zh
 ## W
 
 **Webhook Domain Allowlist（Webhook 網域白名單）**
-:   限制租戶的 webhook 只能送到核准的網域。以 `da-tools generate-routes --policy` 指定，清單空白表示不限制。
+:   限制租戶的 webhook 只能送到核准的網域。以 `da-tools generate-routes --config-dir conf.d --policy <檔案>` 指定，清單空白表示不限制。
     <!-- portal: routing | related: Receiver, Domain Policies -->
 
 ---
