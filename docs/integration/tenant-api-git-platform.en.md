@@ -19,7 +19,7 @@ For the platform engineer installing tenant-api (the management UI and its API).
 
 The two can use different platforms, for example GitLab for sign-in and GitHub for write-back.
 
-This page follows the tenant-api chart in the repo, which is not released yet; the released 2.9.8 lacks the parameters used here. Read the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md) before installing: two images have to be built by you.
+This page follows the tenant-api chart in the repo, which is not released yet; the released 2.9.8 lacks the parameters used here. Until the chart is released you have to build three images yourself, tenant-api, da-tools and recipe-preview; the [chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.en.md) says how.
 
 ## Before you start
 
@@ -42,7 +42,7 @@ Note the Application ID and Secret, then set the values:
 oauth2Proxy:
   provider: gitlab
   clientID: "APPLICATION_ID"
-  oidcIssuerUrl: "https://gitlab.example.com"
+  oidcIssuerUrl: "https://gitlab.example.com"   # gitlab.com: https://gitlab.com
   scope: "openid profile email"
   redirectUrl: "https://portal.example.com/oauth2/callback"
   createSecret: false
@@ -109,7 +109,7 @@ Create a token first. It is used to clone, push and open PRs, so limit it to the
 | GitHub | Fine-grained personal access token, for that repo only | Contents and Pull requests, both Read and write |
 | GitLab | Project Access Token | Scope `api`, with a role that can push branches and open MRs |
 
-On gitlab.com a Project Access Token needs a paid plan; self-hosted GitLab has it on any license. Both kinds expire, so replace them in time.
+On gitlab.com a Project Access Token needs a paid plan; on the free plan use a Personal Access Token (also scope `api`) of a dedicated account that is a member of the config repo only. Self-hosted GitLab has Project Access Tokens on any license. All of these expire, so replace them in time.
 
 ```bash
 kubectl -n tenant-api create secret generic tenant-api-vcs --from-literal=token="$FORGE_TOKEN"
@@ -119,6 +119,8 @@ Write back to GitHub:
 
 ```yaml
 gitRepoUrl: "https://github.com/acme/alerting-config.git"
+confDir:
+  configSubdir: conf.d
 writeBack:
   mode: pr-github
   baseBranch: main
@@ -133,6 +135,8 @@ Write back to GitLab:
 
 ```yaml
 gitRepoUrl: "https://gitlab.example.com/acme/alerting-config.git"
+confDir:
+  configSubdir: conf.d
 writeBack:
   mode: pr-gitlab
   baseBranch: main
@@ -143,15 +147,15 @@ writeBack:
     secretName: tenant-api-vcs
 ```
 
-If `conf.d/` is not at the root of the repo, also set `confDir.configSubdir`.
+`confDir.configSubdir` is the config directory inside the repo; for a repo made by `da-tools init` it is `conf.d`. Remove that block only if the config files sit directly at the root of the repo.
 
 tenant-api opens PRs and never merges them. After a merge, your deployment pipeline has to bring the config to the cluster: see [Manage config in Git and deploy it automatically](gitops-deployment.en.md).
 
-> `writeBack.mode` has one more value, `direct`: changes stay inside the pod, are never pushed and never reach the cluster. It is for trying things out only.
+> `writeBack.mode` has one more value, `direct`: changes stay inside the pod, are never pushed and never reach the cluster. It is for trying things out only, and also needs `writeBack.directAcknowledgeNotDelivered: true`.
 
 ## 4. Install and check
 
-Turn on the Ingress so browsers can reach the UI:
+Turn on the Ingress so browsers can reach the UI. `portal-tls` is the Secret holding the TLS certificate; create it in the same namespace first:
 
 ```yaml
 ingress:
@@ -173,7 +177,7 @@ helm upgrade --install tenant-api ./helm/tenant-api -n tenant-api -f values.yaml
 Then check each of these:
 
 1. Opening the UI sends you to the Git platform to sign in; afterwards you see the tenants you have access to.
-2. Read the startup log. With an invalid token the pod **starts anyway** and only logs a warning, so look for it:
+2. Read the startup log. With an invalid token, a private repo stops the pod at `git-clone`; with a public repo the pod **starts anyway** and only logs a warning, so look for it:
 
     ```bash
     kubectl -n tenant-api logs deploy/tenant-api -c tenant-api | grep 'token validation failed'
@@ -185,7 +189,7 @@ Then check each of these:
 
 ## How long removing someone's access takes
 
-Groups are read at sign-in and kept in the sign-in cookie. After you remove someone from a group, their cookie still carries the old groups until it expires. The default is 7 days; set `cookieExpire` to shorten it:
+Groups are read at sign-in and kept in the sign-in cookie. After you remove someone from a group, their cookie still carries the old groups until it expires. The default is 7 days; to shorten it, add `cookieExpire` to the `oauth2Proxy` block from step 1 (do not write a second `oauth2Proxy`: the later one replaces the whole first one):
 
 ```yaml
 oauth2Proxy:
@@ -198,7 +202,7 @@ This is an accepted limitation; the reasoning is in [ADR-305](../adr/305-tenant-
 
 ## Upgrading from 2.9.8 or earlier
 
-Older versions trust the groups a request claims: anything in the cluster that can reach port 8080 can claim any group. The new version only accepts identity from the sign-in component in the same pod, and no longer serves the API on 8080. Until you upgrade, block the port with a NetworkPolicy and test that a connection is really refused; some network plugins accept a NetworkPolicy without enforcing it.
+Older versions trust the groups a request claims: anything in the cluster that can reach port 8080 can claim any group. The new version only accepts identity from the sign-in component in the same pod, and no longer serves the API on 8080. The NetworkPolicy in the old chart only lets monitoring components in, but some network plugins accept a NetworkPolicy without enforcing it. Until you upgrade, try to connect from another pod and confirm it is really refused.
 
 ## Troubleshooting
 
@@ -210,7 +214,10 @@ Older versions trust the groups a request claims: anything in the cluster that c
 | No tenants after signing in | The group names do not match; see [step 2](#2-assign-permissions). `GET /api/v1/me` lists the groups you carry |
 | `431` or `400` about a header being too large after signing in | The account is in too many groups. Raise the Ingress header limits; for ingress-nginx these are `large-client-header-buffers` and `proxy-buffer-size` |
 | The pod does not start and `git-clone` fails | The token cannot read the repo, `gitRepoUrl` is wrong, or the certificate comes from a private CA |
-| The log has `FATAL: TA_GITHUB_TOKEN is required` or `TA_GITLAB_TOKEN` | `token` in `tenant-api-vcs` is empty |
-| Saving returns `403` `FORBIDDEN` | Either you may not write this tenant, or the token may not write to the repo; the error message tells which |
-| Saving returns `503` with code `GIT_PUSH_FAILED` or `FORGE_UNAVAILABLE` | The token is no longer valid or may not push branches, or the Git platform is unreachable. Read the `tenant-api` container's log |
+| The log has `FATAL: TA_GITHUB_TOKEN is required` or `TA_GITLAB_TOKEN` | `token` in `tenant-api-vcs` is empty (with a private repo the pod stops at `git-clone` first) |
+| Saving returns `403` with code `FORBIDDEN` | You may not write this tenant; see [step 2](#2-assign-permissions) |
+| Saving returns `403` with code `FORGE_FORBIDDEN` | The token may not open PRs; see [step 3](#3-set-up-write-back) |
+| Saving returns `503` with code `GIT_PUSH_FAILED` | The branch could not be pushed: the token is no longer valid or may not push branches, or the Git platform is unreachable |
+| Saving returns `503` with code `FORGE_UNAVAILABLE` | The Git platform is slow or unreachable; try again later |
+| Saving returns `503` with code `UPSTREAM_ERROR` | Usually opening the PR failed. Check `github.repo` or `gitlab.project` first; the details are in the `tenant-api` container's log |
 | The PR is merged but the threshold did not change | Your pipeline does not watch the `baseBranch` branch, or has not finished; see [Check that it works](gitops-deployment.en.md#4-check-that-it-works) |

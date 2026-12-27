@@ -19,7 +19,7 @@ lang: zh
 
 兩個接點可以用不同的平台，例如用 GitLab 登入、寫回 GitHub。
 
-本頁依 repo 裡的 tenant-api chart 撰寫，它還沒發布；已發布的 2.9.8 沒有這裡用到的參數。安裝前先讀 [chart 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)，其中兩個映像要自行 build。
+本頁依 repo 裡的 tenant-api chart 撰寫，它還沒發布；已發布的 2.9.8 沒有這裡用到的參數。chart 發布前，tenant-api、da-tools、recipe-preview 三個映像都要自行 build，做法見 [chart 的 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/tenant-api/README.md)。
 
 ## 開始前
 
@@ -42,7 +42,7 @@ lang: zh
 oauth2Proxy:
   provider: gitlab
   clientID: "APPLICATION_ID"
-  oidcIssuerUrl: "https://gitlab.example.com"
+  oidcIssuerUrl: "https://gitlab.example.com"   # gitlab.com 填 https://gitlab.com
   scope: "openid profile email"
   redirectUrl: "https://portal.example.com/oauth2/callback"
   createSecret: false
@@ -109,7 +109,7 @@ rbac:
 | GitHub | fine-grained personal access token，只選那個 repo | Contents 與 Pull requests 都是 Read and write |
 | GitLab | Project Access Token | scope `api`，角色要能推分支、開 MR |
 
-gitlab.com 的 Project Access Token 需要付費方案，自架的任何版本都有。兩種 token 都會到期，記得在到期前更換。
+gitlab.com 的 Project Access Token 需要付費方案；免費方案改用一個專用帳號的 Personal Access Token（scope 同樣是 `api`），那個帳號只加入放設定的 repo。自架的任何版本都有 Project Access Token。這些 token 都會到期，記得在到期前更換。
 
 ```bash
 kubectl -n tenant-api create secret generic tenant-api-vcs --from-literal=token="$FORGE_TOKEN"
@@ -119,6 +119,8 @@ kubectl -n tenant-api create secret generic tenant-api-vcs --from-literal=token=
 
 ```yaml
 gitRepoUrl: "https://github.com/acme/alerting-config.git"
+confDir:
+  configSubdir: conf.d
 writeBack:
   mode: pr-github
   baseBranch: main
@@ -133,6 +135,8 @@ writeBack:
 
 ```yaml
 gitRepoUrl: "https://gitlab.example.com/acme/alerting-config.git"
+confDir:
+  configSubdir: conf.d
 writeBack:
   mode: pr-gitlab
   baseBranch: main
@@ -143,15 +147,15 @@ writeBack:
     secretName: tenant-api-vcs
 ```
 
-`conf.d/` 不在 repo 根目錄時，另設 `confDir.configSubdir`。
+`confDir.configSubdir` 是設定在 repo 裡的目錄，`da-tools init` 產生的 repo 就是 `conf.d`。只有設定檔直接放在 repo 根目錄時才刪掉這一段。
 
 tenant-api 只開 PR，不合併。合併後要由你的部署流程把設定送到叢集，見[用 Git 管理設定並自動部署](gitops-deployment.md)。
 
-> `writeBack.mode` 還有一個值 `direct`：修改只留在 pod 裡，不會 push，也送不到叢集。它只用於試用。
+> `writeBack.mode` 還有一個值 `direct`：修改只留在 pod 裡，不會 push，也送不到叢集。它只用於試用，而且要另設 `writeBack.directAcknowledgeNotDelivered: true`。
 
 ## 4. 安裝並確認
 
-再開 Ingress，讓瀏覽器連得到：
+再開 Ingress，讓瀏覽器連得到。`portal-tls` 是放 TLS 憑證的 Secret，要先建在同一個 namespace：
 
 ```yaml
 ingress:
@@ -173,7 +177,7 @@ helm upgrade --install tenant-api ./helm/tenant-api -n tenant-api -f values.yaml
 裝好後逐項確認：
 
 1. 開介面的網址，會轉到 Git 平台登入，登入後看得到自己有權限的租戶。
-2. 看啟動紀錄。token 無效時 pod **照常啟動**，只留一行警告，所以要自己查：
+2. 看啟動紀錄。repo 是私有的，token 無效時 pod 會停在 `git-clone`；repo 是公開的，pod 會**照常啟動**，只留一行警告，所以要自己查：
 
     ```bash
     kubectl -n tenant-api logs deploy/tenant-api -c tenant-api | grep 'token validation failed'
@@ -185,7 +189,7 @@ helm upgrade --install tenant-api ./helm/tenant-api -n tenant-api -f values.yaml
 
 ## 移除一個人的權限要多久
 
-群組在登入時讀取，存進登入 cookie。把人移出群組後，他手上的 cookie 還帶著舊的群組，直到 cookie 到期。預設是 7 天；要縮短就設 `cookieExpire`：
+群組在登入時讀取，存進登入 cookie。把人移出群組後，他手上的 cookie 還帶著舊的群組，直到 cookie 到期。預設是 7 天；要縮短，就在第 1 步的 `oauth2Proxy` 區塊裡加上 `cookieExpire`（不要另寫一個 `oauth2Proxy`，後面那個會整段蓋掉前面的）：
 
 ```yaml
 oauth2Proxy:
@@ -198,7 +202,7 @@ GitLab 另有 `cookieRefresh`（例如 `1h`，要比 `cookieExpire` 短），登
 
 ## 從 2.9.8 或更早的版本升級
 
-舊版直接相信請求帶來的群組：叢集裡連得到它 8080 port 的程式，都能自稱任何群組。新版只接受同一個 pod 裡登入元件送來的身分，8080 上不再有 API。還沒升級前，用 NetworkPolicy 擋住這個 port，並實際連線確認擋得住；有些網路外掛會接受 NetworkPolicy 卻不執行。
+舊版直接相信請求帶來的群組：叢集裡連得到它 8080 port 的程式，都能自稱任何群組。新版只接受同一個 pod 裡登入元件送來的身分，8080 上不再有 API。舊版 chart 附的 NetworkPolicy 只放行監控用的程式，但有些網路外掛會接受 NetworkPolicy 卻不執行。還沒升級前，從別的 pod 實際連一次，確認真的被擋。
 
 ## 疑難排解
 
@@ -210,7 +214,10 @@ GitLab 另有 `cookieRefresh`（例如 `1h`，要比 `cookieExpire` 短），登
 | 登入後沒有任何租戶 | 群組名稱對不上，見[第 2 步](#2-指派權限)的寫法。`GET /api/v1/me` 會列出你帶著哪些群組 |
 | 登入後出現 `431` 或 `400`，說 header 太大 | 帳號所屬的群組太多。調高 Ingress 的 header 上限；ingress-nginx 是 `large-client-header-buffers` 與 `proxy-buffer-size` |
 | pod 起不來，`git-clone` 失敗 | token 讀不到 repo、`gitRepoUrl` 寫錯，或憑證由私有 CA 簽發 |
-| 紀錄有 `FATAL: TA_GITHUB_TOKEN is required` 或 `TA_GITLAB_TOKEN` | `tenant-api-vcs` 裡的 `token` 是空的 |
-| 儲存時回 `403` `FORBIDDEN` | 可能是你對這個租戶沒有寫入權限，也可能是 token 沒有寫入 repo 的權限；看錯誤訊息分辨 |
-| 儲存時回 `503`，代碼是 `GIT_PUSH_FAILED` 或 `FORGE_UNAVAILABLE` | token 失效或不能推分支，或連不到 Git 平台。看 `tenant-api` 容器的紀錄 |
+| 紀錄有 `FATAL: TA_GITHUB_TOKEN is required` 或 `TA_GITLAB_TOKEN` | `tenant-api-vcs` 裡的 `token` 是空的（repo 是私有的話，會先停在 `git-clone`） |
+| 儲存時回 `403`，代碼是 `FORBIDDEN` | 你對這個租戶沒有寫入權限，見[第 2 步](#2-指派權限) |
+| 儲存時回 `403`，代碼是 `FORGE_FORBIDDEN` | token 沒有開 PR 的權限，見[第 3 步](#3-設定寫回) |
+| 儲存時回 `503`，代碼是 `GIT_PUSH_FAILED` | 分支推不上去：token 失效、不能推分支，或連不到 Git 平台 |
+| 儲存時回 `503`，代碼是 `FORGE_UNAVAILABLE` | Git 平台太慢或連不到，稍後再試 |
+| 儲存時回 `503`，代碼是 `UPSTREAM_ERROR` | 多半是開 PR 失敗，先檢查 `github.repo` 或 `gitlab.project`；細節在 `tenant-api` 容器的紀錄 |
 | PR 已合併，閾值沒變 | 部署流程沒有監看 `baseBranch` 這條分支，或還沒跑完，見[確認已生效](gitops-deployment.md#4-確認已生效) |
