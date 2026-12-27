@@ -1,22 +1,19 @@
-"""test_readme_image_tags.py — image tags named in chart README prose
+"""test_readme_image_tags.py — a chart README names no tag of its own images
 
-A chart README that names an image inline (`victoriametrics/victoria-logs:v1.50.0`)
-carries a second copy of the tag values.yaml pins, and that copy is not in a
-parameter table, so test_readme_values_keys.py never sees it. victorialogs'
-README kept saying v1.50.0 after values.yaml (and the nightly scan) moved to
-v1.52.0.
+An image tag written in a chart README is a second copy of the pin in
+values.yaml, and it goes stale: victorialogs' README kept saying v1.50.0 after
+values.yaml (and the nightly scan) moved to v1.52.0. VALUES.md, generated from
+values.yaml, is the page that shows the tag.
 
-This pins: every backticked `repo:tag` in a chart README whose repo is an
-image that chart's values.yaml declares (a mapping with `repository` and
-`tag`) must carry the tag values.yaml sets. The repo matches exactly, or by
-its last path segment when that segment is unique among the chart's images,
-so a README may drop the registry prefix.
+This pins: no backticked `repo:tag` in a chart README names an image that
+chart's values.yaml declares (a mapping with `repository` and `tag`). The repo
+matches exactly, or by its last path segment when that segment is unique among
+the chart's images, so dropping the registry prefix does not hide a mention.
 
 Not covered, on purpose: a token whose repo the chart does not declare. That
 is either not an image at all (`0:0`, `reroute_dropped:false`) or another
-component's image (`da-tools:v2.9.0` in vector's README), whose tag this chart
-does not own. A token pinned by digest (`repo:tag@sha256:…`) is skipped whole,
-tag included.
+component's image. A token pinned by digest (`repo:tag@sha256:…`) is skipped
+whole, tag included.
 """
 from __future__ import annotations
 
@@ -62,28 +59,6 @@ def _named_images(line: str, images: dict[str, str]):
             yield repo, tag, declared
 
 
-def _mentions():
-    for readme in sorted(_REPO.glob("helm/*/README.md")):
-        values_file = readme.parent / "values.yaml"
-        if not values_file.exists():
-            continue
-        images = _declared_images(yaml.safe_load(values_file.read_text(encoding="utf-8")) or {}, {})
-        for line_no, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
-            for repo, tag, declared in _named_images(line, images):
-                yield pytest.param(readme, line_no, repo, tag, declared, images[declared],
-                                   id=f"{readme.parent.name}:L{line_no}")
-
-
-_MENTIONS = list(_mentions())
-
-
-def test_the_scan_finds_the_mentions():
-    # Vacuity guard: a regex or values-walk change that stops matching would
-    # leave zero parametrized cases and a green run.
-    charts = {m.values[0].parent.name for m in _MENTIONS}
-    assert {"federation-gateway", "vector", "victorialogs"} <= charts, charts
-
-
 @pytest.mark.parametrize("token, expected", [
     ("org/x:v1", ("org/x", "v1")),
     ("registry:5000/x:v1", ("registry:5000/x", "v1")),
@@ -101,9 +76,14 @@ def test_which_tokens_name_an_image_of_the_chart(token, expected):
     assert found == ([(*expected, "org/x")] if expected else [])
 
 
-@pytest.mark.parametrize("readme, line_no, repo, tag, declared, pinned", _MENTIONS)
-def test_every_named_image_tag_matches_values(readme, line_no, repo, tag, declared, pinned):
-    assert tag == pinned, (
-        f"{readme.relative_to(_REPO)}:{line_no} names `{repo}:{tag}` but "
-        f"{readme.parent.name}/values.yaml pins {declared}:{pinned}"
-    )
+def test_no_readme_names_a_tag_of_its_own_chart():
+    owned, found = 0, []
+    for readme in sorted(_REPO.glob("helm/*/README*.md")):
+        values = yaml.safe_load((readme.parent / "values.yaml").read_text(encoding="utf-8"))
+        images = _declared_images(values or {}, {})
+        owned += len(images)
+        for line_no, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
+            for repo, tag, _ in _named_images(line, images):
+                found.append(f"{readme.relative_to(_REPO)}:{line_no}: `{repo}:{tag}`")
+    assert owned, "no chart declares an image: the values walk stopped matching"
+    assert not found, f"drop the tag, VALUES.md shows it: {found}"

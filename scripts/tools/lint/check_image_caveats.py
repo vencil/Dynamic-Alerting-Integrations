@@ -37,7 +37,7 @@ contract. Pinned image references (`ghcr.io/vencil/da-tools:vX.Y.Z`) are NOT
 this gate's job: `bump_docs.py --tools` rewrites them at release and
 `bump_docs.py --check` (first step of `make pre-tag`) fails on any it missed.
 
-Scanned: every `*.md` under `docs/` and `components/`, the root
+Scanned: every `*.md` under `docs/`, `components/` and `helm/`, the root
 `README*.md`, and every `*.yml` / `*.yaml` directly in `.github/workflows/`
 (#1420): a workflow that runs a pinned da-tools image carries the same kind
 of caveat in its comments — a step that stands in for a fix the pinned image
@@ -63,7 +63,7 @@ from _lib_i18n import i18n_text  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VERSION_FILE = Path("components/da-tools/app/VERSION")
 WORKFLOW_DIR = Path(".github/workflows")
-SCAN_DIRS = ("docs", "components")
+SCAN_DIRS = ("docs", "components", "helm")
 
 _SEMVER = r"(\d+)\.(\d+)\.(\d+)"
 # The marker as a whole; the version inside is validated separately so a

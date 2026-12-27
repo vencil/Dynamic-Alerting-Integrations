@@ -70,7 +70,7 @@ service:
 # into bypassable speed bumps (ADR-404).
 networkPolicy:
   enabled: true
-  # Pod-selector labels of the federation API gateway (IV-2b / #507) —
+  # Pod-selector labels of the federation API gateway (#507) —
   # the ONLY permitted ingress source for the proxy port.
   gatewaySelector:
     app.kubernetes.io/name: federation-gateway

@@ -3,8 +3,9 @@ replicaCount: 2
 
 image:
   repository: ghcr.io/vencil/threshold-exporter
-  # tag 留空 → template 自動推導為 v<Chart.appVersion>（= published image），單一 SoT、不漂移。
-  # 需覆寫才設此值。本機 kind-load 開發改用 `-f helm/threshold-exporter/values-local.yaml`（pin :dev + pullPolicy Never）。
+  # Empty = v<Chart.appVersion>, the image published with this chart. For a
+  # locally built image use `-f helm/threshold-exporter/values-local.yaml`
+  # (:dev tag, pullPolicy Never).
   tag: ""
   pullPolicy: IfNotPresent
 
@@ -45,18 +46,19 @@ networkPolicy:
 exporter:
   listenAddr: ":8080"
   reloadInterval: "30s"    # How often to check config file for changes
-  # #459 memory levers (default off = unchanged Go runtime behavior).
+
+  # Two memory settings (default off = unchanged Go runtime behavior).
   # Reach for these only under abnormally high reload cadence; see
   # docs/integration/deployment-sizing.md before tuning.
-  #
-  # goMemLimit: Go soft heap ceiling (GOMEMLIMIT env, Go 1.19+). Empty =
+
+  # Go soft heap ceiling (GOMEMLIMIT env, Go 1.19+). Empty =
   # unset (effectively unlimited). When set, the runtime paces GC harder
   # near the limit and returns idle pages to the OS sooner — the primary
   # bound on go_memstats_sys_bytes / heap_idle creep. Accepts the Go suffix
   # form, e.g. "96MiB". Keep it ABOVE steady-state heap_inuse and BELOW the
   # container memory limit (a good start: ~75% of resources.limits.memory).
   goMemLimit: ""
-  # freeOsMemAfterReload: call runtime/debug.FreeOSMemory() after each reload
+  # Call runtime/debug.FreeOSMemory() after each reload
   # (one extra STW GC per reload). Off by default; turn on only if GOMEMLIMIT
   # alone doesn't bound the creep AND reload cadence is low enough that the
   # per-reload GC cost is negligible.
@@ -83,7 +85,7 @@ extraEnvFrom: []
 # earlier chart versions: docs/integration/gitops-deployment.en.md, "Moving
 # from an older chart to shards".
 thresholdConfig:
-  # Required. The ConfigMaps the assembler made from the whole conf.d —
+  # Required: the ConfigMaps the assembler made from the whole conf.d —
   # `da-guard confd-split --config-dir <conf.d> --out-dir DIR` (what
   # `make configmap-assemble` runs) writes DIR/configmaps.yaml
   # (apply it first, server-side) and DIR/values.yaml holding this list
@@ -94,7 +96,7 @@ thresholdConfig:
   # restart. Empty: the render fails and names these steps.
   configMaps: []
 
-  # #4266: decode a PATH-ENCODED ConfigMap — one assembled from a conf.d with
+  # Decode a PATH-ENCODED ConfigMap — one assembled from a conf.d with
   # subdirectories by `make configmap-assemble` or
   # `da-tools init --deploy kustomize`, whose keys carry the paths
   # (`team/db-x.yaml` → `team..db-x.yaml`) beside the `.da-confd-encoding`
@@ -109,8 +111,8 @@ thresholdConfig:
   # name — the exporter keeps its previous config, and fails at startup.
   pathEncoded: true
 
-# ADR-207 §Decision item 7 — old shards are collected by Kubernetes' garbage collector,
-# not deleted by anyone.
+# Lets Kubernetes' garbage collector remove conf.d shards no exporter mounts any
+# more (ADR-207 §Decision item 7); nobody deletes them by hand.
 # An init container in each exporter pod adds the pod's ReplicaSet to every
 # listed shard's ownerReferences (server-side apply, one field manager per
 # ReplicaSet, so owners accumulate and a re-apply of the shard keeps them). A
@@ -244,7 +246,7 @@ configValidation:
   image:
     repository: ghcr.io/vencil/da-tools
     tag: "v2.9.0"
-    # Optional digest pin (supply-chain; #566 T5 / #902). Empty = tag only.
+    # Optional digest pin (supply-chain). Empty = tag only.
     digest: ""
     pullPolicy: IfNotPresent
 

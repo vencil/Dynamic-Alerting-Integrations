@@ -20,7 +20,7 @@ Section names match ADR-404: where a code comment says "ADR-404 §Token", the de
 
 VictoriaMetrics **cluster version** does not go through prom-label-proxy: it already separates tenants by the `accountID` in the URL path, so the gateway's `vm-cluster` mode rewrites `/api/v1/` to `/select/<tenant_id>/prometheus/api/v1/` (`tenant_id` taken from the verified JWT). The mode has two limits. `tenant_id` must itself be the tenant's `accountID` (a decimal integer from 1 to 4294967295; there is no name mapping), so a tenant ID such as `db-a` gets a 403. Only paths under `/api/v1/` are forwarded and everything else gets a 403, as do `/api/v1/rules`, `/api/v1/alerts` and `/api/v1/notifiers`: with `-vmalert.proxyURL` set, vmselect hands those to vmalert without the account.
 
-The endpoints each mode allows are also listed in the [federation-gateway chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.md#supported-read-apis).
+The endpoints each mode allows are also listed in the [federation-gateway chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.en.md#supported-read-apis).
 
 ## Tenant label in the data layer
 
@@ -106,7 +106,7 @@ per-IP rate limit
   - **The count is also per instance**: the in-flight cap adds up to 8 with 2 replicas and 32 with 8.
 - In `prom-label-proxy` mode, Prometheus `remote_read` (`/api/v1/read`) gets 403: prom-label-proxy cannot inject labels into it. The path is normalised before routing (duplicate slashes merged, `.` / `..` resolved, `%2F` decoded), so variants such as `/api/v1//read` and `/api/v1%2Fread` are blocked too.
 
-The size of the tables the rate limiters count in, what happens when they fill, and all chart values are in the [federation-gateway chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.md#rate-limits-are-soft).
+The size of the tables the rate limiters count in, what happens when they fill, and all chart values are in the [federation-gateway chart README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/helm/federation-gateway/README.en.md#rate-limits-are-soft).
 
 ## Proxy injects the tenant label
 

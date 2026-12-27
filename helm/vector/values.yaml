@@ -242,7 +242,7 @@ additionalSinks: []
 audit:
   gatewayPodOwnerPrefix: "federation-gateway-"
 
-# ── Federation revocation EVIDENCE channel (ADR-406 §證據通道 / #1234) ─────────────
+# ── Federation revocation evidence channel (ADR-406 §證據通道, #1234) ─────────────
 # The `origin_split` route splits the source stream BEFORE `demux`, and this
 # block is the SSOT for that split plus the PII filter on the evidence branch.
 #
@@ -361,7 +361,7 @@ evidenceChannel:
     - token_id
     - expires_at
 
-# ── (b) Tenant-sanitized log projection — ADR-405 §平台副本與租戶副本 ─────────────────────────
+# ── Tenant-sanitized log projection — ADR-405 §平台副本與租戶副本 ─────────────────────────
 # Fan-out (NOT a move): the platform full copy keeps flowing to the primary
 # `victorialogs` sink at (AccountID, ProjectID) = (victorialogs.accountId,
 # victorialogs.projectId) — by default (0, 0). With this on, a SECOND,

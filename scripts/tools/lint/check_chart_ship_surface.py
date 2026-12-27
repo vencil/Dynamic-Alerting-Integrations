@@ -120,6 +120,10 @@ EXCLUDE = "EXCLUDE"
 #
 # SHIP    — reaching customers inside the .tgz is intended.
 # EXCLUDE — must be named in that chart's .helmignore (checked, not trusted).
+_DOC_REASON = (
+    "chart documentation, read on GitHub: its relative links lead outside the "
+    "chart, and leaving it out lets a wording fix land without a new chart version."
+)
 DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
     "helm/threshold-exporter": {
         "Chart.yaml": (SHIP, "chart metadata — helm requires it"),
@@ -130,16 +134,9 @@ DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
             "— a key this chart does not have fails the render instead of "
             "being silently ignored. Useless unless it ships.",
         ),
-        "README.md": (
-            EXCLUDE,
-            "⚠️ NOT shipped, despite reading like chart documentation: line 12 "
-            "of this chart's .helmignore is `README.md`, and a real "
-            "`helm package` confirms the .tgz has never contained it. The "
-            "declaration used to say SHIP — the first thing this gate's "
-            "SHIP-side assertion caught. Left excluded on purpose: dropping "
-            "that .helmignore line would change the contents of an already "
-            "published artifact, which is a release decision, not a lint fix.",
-        ),
+        "README.md": (EXCLUDE, _DOC_REASON),
+        "README.en.md": (EXCLUDE, _DOC_REASON),
+        "VALUES.md": (EXCLUDE, _DOC_REASON),
         ".helmignore": (SHIP, "helm's own packing control file"),
         "values-config-validation.yaml": (
             EXCLUDE,
@@ -165,12 +162,9 @@ DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
             "ingress, portal.tenantApiUrl, …) fails the render instead of being "
             "silently ignored. Useless unless it ships.",
         ),
-        "README.md": (
-            EXCLUDE,
-            "this chart's .helmignore names it, so `helm package` drops it. "
-            "Left excluded to match helm/threshold-exporter rather than "
-            "changing what the first published da-portal .tgz contains.",
-        ),
+        "README.md": (EXCLUDE, _DOC_REASON),
+        "README.en.md": (EXCLUDE, _DOC_REASON),
+        "VALUES.md": (EXCLUDE, _DOC_REASON),
     },
     "helm/tenant-api": {
         "Chart.yaml": (SHIP, "chart metadata — helm requires it"),
@@ -182,6 +176,9 @@ DECLARED: Dict[str, Dict[str, Tuple[str, str]]] = {
             "being silently ignored. Useless unless it ships.",
         ),
         ".helmignore": (SHIP, "helm's own packing control file"),
+        "README.md": (EXCLUDE, _DOC_REASON),
+        "README.en.md": (EXCLUDE, _DOC_REASON),
+        "VALUES.md": (EXCLUDE, _DOC_REASON),
     },
 }
 

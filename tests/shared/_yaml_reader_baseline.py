@@ -86,6 +86,8 @@ ALLOWED = {
         (1, 'changelog.d fragment frontmatter; only the changelog tool reads it'),
     ('scripts/tools/dx/generate_crd_schemas.py', 'run'):
         (1, "SOURCES.yaml, the generator's own list of upstream CRD URLs"),
+    ('scripts/tools/dx/generate_chart_values.py', 'rows'):
+        (1, "each chart's values.yaml, for its comments and line numbers; Helm, its Go consumer, gives neither"),
     ('scripts/tools/dx/pr_preflight.py', '_soft_fail_check_names'):
         (1, 'GitHub workflows; read by GitHub Actions, no Go consumer'),
     ('scripts/tools/dx/verify_diff.py', 'load_rules'):

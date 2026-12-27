@@ -785,7 +785,7 @@ repos:
         pass_filenames: false
         # Full scan, not diff-only: the finding this exists for is created by
         # a VERSION bump, not by an edit to the doc that carries the caveat.
-        files: ^(README.*\.md|docs/.*\.md|components/.*\.md|components/da-tools/app/VERSION)$
+        files: ^(README.*\.md|docs/.*\.md|components/.*\.md|helm/.*\.md|components/da-tools/app/VERSION)$
 
       - id: tool-consistency-check
         name: Tool registry ↔ JSX ↔ flows.json ↔ Markdown links
@@ -1714,6 +1714,16 @@ repos:
         # generator and shown by the portal's CI/CD setup wizard. Edit the
         # generator or a pin in _init_pins.py but forget to regenerate → this
         # fails before CI. Fix: `make cicd-workflow-json`.
+
+      - id: chart-values-check
+        name: "every chart's VALUES.md must match its values.yaml"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_chart_values.py --check
+        language: python
+        additional_dependencies: [*pyyaml]
+        pass_filenames: false
+        files: ^(helm/[^/]+/(values\.yaml|VALUES\.md|Chart\.yaml)|scripts/tools/dx/generate_chart_values\.py)$
+        # VALUES.md is DERIVED: each key's description is the first sentence of
+        # its comment in values.yaml. Fix: `make chart-values`.
 
       - id: test-infra-table-check
         name: "#4966: test-map's test-helper table must match the helpers' module docstrings"
