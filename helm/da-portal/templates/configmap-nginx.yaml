@@ -11,8 +11,7 @@ data:
   # tests/helm/test_portal_static_tier_guard.py.
   #
   # ⛔ The `portal-shared` blocks are generated from
-  # components/da-portal/nginx.conf (security-headers: from
-  # components/da-portal/security-headers.conf): edit them there, then
+  # components/da-portal/nginx.conf: edit them there, then
   # `REGEN_PORTAL_NGINX=1 python3 -m pytest tests/shared/test_portal_nginx_single_source.py -q`.
   default.conf: |
     server {
@@ -24,21 +23,11 @@ data:
         access_log /dev/stderr combined;
         error_log /dev/stderr warn;
 
-        # >>> portal-shared: security-headers
         # ── Security headers ──────────────────────────────────────
-        # Generated from components/da-portal/security-headers.conf (the image's own
-        # headers) with 'unsafe-inline' kept in script-src and style-src: this
-        # chart may run an image whose pages still carry inline script and style.
-        # Sent on every response. ⛔ No location may carry its own add_header:
-        # nginx then drops every server-level add_header for that response
-        # (tests/shared/test_portal_cache_policy.py reads them per URL).
-        add_header X-Frame-Options "DENY" always;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'" always;
-        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-        # <<< portal-shared: security-headers
+        # The image's own file (components/da-portal/security-headers.conf),
+        # included, not copied. An image without it (v2.9.0 and earlier) makes
+        # nginx refuse to start.
+        include /etc/nginx/da-portal/security-headers.conf;
         {{- if .Values.customData.enabled }}
 
         # ── Custom data (customData) ────────────────────────────

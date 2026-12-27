@@ -65,6 +65,7 @@ _PUBLISH = ('python3 -X utf8 scripts/tools/dx/release_publish.py publish --versi
 _SCAN = ('python3 -X utf8 scripts/tools/dx/release_publish.py scan --image "$IMAGE" '
          '--digest "$DIGEST" --out .build/digests')
 _STAMP = 'python3 -X utf8 scripts/tools/dx/stamp_release.py "$VERSION"'
+_NOTES = 'python3 -X utf8 scripts/tools/dx/release_notes.py --version "$VERSION" --out .build/notes'
 
 
 def _run(step: dict) -> str:
@@ -155,6 +156,11 @@ def problems(doc: dict) -> list[str]:
     want("bash scripts/ops/smoke_release_charts.sh .build/charts \"$VERSION\"" in
          [_run(s) for s in jobs["install"]["steps"]], "install: does not install the charts")
 
+    # the release text: written for a rehearsal too, from the planned version
+    text = [s for s in jobs["plan"]["steps"] if _run(s) == _NOTES]
+    want(len(text) == 1 and "if" not in text[0]
+         and text[0]["env"]["VERSION"] == "${{ steps.plan.outputs.version }}", "plan: no release notes")
+
     # the version
     for name in ("build", "charts", "assets"):
         stamp = [s for s in jobs[name]["steps"] if _STAMP in _run(s).splitlines()]
@@ -212,6 +218,8 @@ MUTATIONS = {
     "push-elsewhere": lambda d: _add(d, "charts", "helm push x.tgz oci://y"),
     "release-elsewhere": lambda d: _add(d, "assets", "gh release create v1"),
     "publish-twice": lambda d: _add(d, "build", _PUBLISH),
+    "no-notes": lambda d: d["jobs"]["plan"]["steps"].remove(_step(d, "plan", "release_notes.py")),
+    "notes-not-rehearsed": lambda d: _step(d, "plan", "release_notes.py").update({"if": "false"}),
     "env-injection": lambda d: _add(d, "build", 'echo X=1 >> "$GITHUB_ENV"'),
 }
 

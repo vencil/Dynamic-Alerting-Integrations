@@ -9,13 +9,9 @@ live in the image's nginx.conf only, each between
 ``# >>> portal-shared: <name>`` and ``# <<< portal-shared: <name>``; the two
 charts carry generated copies between the same markers.
 
-The security headers are the exception (#4984): they live in their own file,
-``components/da-portal/security-headers.conf``, which the image's nginx.conf
-includes. The charts' ``security-headers`` block is generated from it with
-``'unsafe-inline'`` kept in ``script-src`` and ``style-src`` (``_LOOSEN``): a
-chart can run an image whose pages still carry inline script and style. Once
-a portal release ships the file, the charts include it instead and the copy
-goes.
+The security headers are not a block (#4984): they live in their own file,
+``components/da-portal/security-headers.conf``, which the image carries and
+all three configs include.
 
 This file is the generator and its gate:
 
@@ -24,6 +20,7 @@ This file is the generator and its gate:
 * each file carries exactly the blocks the table below says (a deleted marker
   pair is red, not "nothing to compare");
 * a block holds no ``{{`` (helm would evaluate it in the copies);
+* no config writes a security header itself: each includes the image's file;
 * every rendered config carries its blocks (a block wrapped in a template
   condition and not rendered is red), read from ``helm template`` like the
   other portal nginx tests (tests/shared/_nginx_conf.py).
@@ -46,15 +43,14 @@ import _nginx_conf as nc
 _REPO = Path(__file__).resolve().parents[2]
 SOURCE = "components/da-portal/nginx.conf"
 HEADERS = "components/da-portal/security-headers.conf"
-# Every file carrying shared blocks, and which: the source carries them all
-# but security-headers, generated from HEADERS.
+# Every file carrying shared blocks, and which: the source carries them all.
 BLOCKS = {
     SOURCE: ("simulate-not-provided", "static-locations"),
     "helm/da-portal/templates/configmap-nginx.yaml":
-        ("security-headers", "simulate-not-provided", "static-locations"),
+        ("simulate-not-provided", "static-locations"),
     # /api/ is oauth2-proxy's upstream in the tenant-api pod: tenant-api
     # itself answers simulate with the same code (test_portal_simulate_not_provided.py).
-    "helm/tenant-api/templates/_helpers.tpl": ("security-headers", "static-locations"),
+    "helm/tenant-api/templates/_helpers.tpl": ("static-locations",),
 }
 # The shipped config (nc.SHIPPED_IDS) each file renders into.
 RENDERED_FROM = {
@@ -110,42 +106,8 @@ def _read(rel: str) -> str:
     return (_REPO / rel).read_text(encoding="utf-8")
 
 
-# What the charts' copy of the headers changes: each must occur exactly once
-# in the image's CSP.
-_LOOSEN = (("script-src 'self';", "script-src 'self' 'unsafe-inline';"),
-           ("style-src 'self';", "style-src 'self' 'unsafe-inline';"))
-_CHART_HEADERS_PREAMBLE = [
-    "# ── Security headers ──────────────────────────────────────",
-    f"# Generated from {HEADERS} (the image's own",
-    "# headers) with 'unsafe-inline' kept in script-src and style-src: this",
-    "# chart may run an image whose pages still carry inline script and style.",
-    "# Sent on every response. ⛔ No location may carry its own add_header:",
-    "# nginx then drops every server-level add_header for that response",
-    "# (tests/shared/test_portal_cache_policy.py reads them per URL).",
-]
-
-
-def chart_headers(text: str, where: str) -> list[str]:
-    """The charts' security-headers block: *text*'s directives (comments
-    dropped), the CSP loosened by ``_LOOSEN``, under a fixed preamble."""
-    out = []
-    for line in text.split("\n"):
-        if not line.strip() or line.lstrip().startswith("#"):
-            continue
-        assert line == line.lstrip(), f"{where}: an indented directive: {line!r}"
-        if line.lower().startswith("add_header content-security-policy "):
-            for old, new in _LOOSEN:
-                assert line.count(old) == 1, (
-                    f"{where}: the CSP holds {line.count(old)} {old!r}, expected one to loosen")
-                line = line.replace(old, new)
-        out.append(line)
-    return _CHART_HEADERS_PREAMBLE + out
-
-
 def _source_blocks() -> dict[str, Block]:
-    out = blocks(_read(SOURCE), SOURCE)
-    out["security-headers"] = Block("security-headers", "", -1, -1, chart_headers(_read(HEADERS), HEADERS))
-    return out
+    return blocks(_read(SOURCE), SOURCE)
 
 
 def regenerate(text: str, where: str, source: dict[str, Block]) -> str:
@@ -163,17 +125,12 @@ def test_each_file_carries_exactly_its_blocks() -> None:
         assert found == sorted(names), f"{rel}: portal-shared blocks {found}, expected {sorted(names)}"
 
 
-def _origin(name: str) -> str:
-    """The file a block is generated from."""
-    return HEADERS if name == "security-headers" else SOURCE
-
-
 def test_the_source_blocks_are_safe_to_copy_into_a_template() -> None:
     for name, b in _source_blocks().items():
         assert any(line.strip() and not line.lstrip().startswith("#") for line in b.body), (
-            f"{_origin(name)}: block {name!r} is empty")
+            f"{SOURCE}: block {name!r} is empty")
         bad = [line for line in b.body if "{{" in line or "}}" in line]
-        assert not bad, f"{_origin(name)}: block {name!r} holds template delimiters: {bad}"
+        assert not bad, f"{SOURCE}: block {name!r} holds template delimiters: {bad}"
 
 
 @pytest.mark.parametrize("rel", [r for r in BLOCKS if r != SOURCE])
@@ -187,48 +144,32 @@ def test_every_copy_is_its_source_block(rel: str) -> None:
     drift = [name for name, b in blocks(text, rel).items()
              if b.body != source[name].body]
     assert not drift, (
-        f"{rel}: portal-shared block(s) {drift} differ from what they are generated from "
-        f"({', '.join(sorted({_origin(n) for n in drift}))}). Edit that, "
+        f"{rel}: portal-shared block(s) {drift} differ from {SOURCE}. Edit that, "
         f"then regenerate: {_REGEN}=1 python3 -m pytest {Path(__file__).relative_to(_REPO)} -q")
 
 
 @pytest.mark.parametrize("config_id", nc.SHIPPED_IDS)
 def test_every_rendered_config_carries_its_blocks(config_id: str) -> None:
-    """Indent-insensitive: the rendered lines hold each block's lines, in
-    order and contiguous; the image's config holds HEADERS itself, as its
-    include is expanded."""
+    """Indent-insensitive: the rendered lines hold each block's lines, and
+    the image's headers file, in order and contiguous."""
     rendered = [line.strip() for line in nc.shipped_config(config_id).splitlines()]
     joined = "\n".join(rendered)
-    expected = {name: b.body for name, b in _source_blocks().items()}
-    names = BLOCKS[RENDERED_FROM[config_id]]
-    if config_id == nc.SHIPPED_IDS[0]:
-        expected["security-headers"] = _read(HEADERS).rstrip("\n").split("\n")
-        names += ("security-headers",)
-    missing = [name for name in names
-               if "\n".join(line.strip() for line in expected[name]) not in joined]
-    assert not missing, f"{config_id}: rendered config lacks portal-shared block(s) {missing}"
+    expected = {name: b.body for name, b in _source_blocks().items() if name in BLOCKS[RENDERED_FROM[config_id]]}
+    expected[HEADERS] = _read(HEADERS).rstrip("\n").split("\n")
+    missing = [name for name, body in expected.items()
+               if "\n".join(line.strip() for line in body) not in joined]
+    assert not missing, f"{config_id}: rendered config lacks {missing}"
 
 
-def test_the_image_includes_the_headers_file() -> None:
+@pytest.mark.parametrize("rel", list(BLOCKS))
+def test_the_headers_are_included_and_never_written_in_place(rel: str) -> None:
+    """A copy would drift from the image's file (#4984), and an add_header in
+    a location drops the server's whole set."""
     assert nc.IMAGE_INCLUDES == {"/etc/nginx/da-portal/security-headers.conf": HEADERS}
-    assert "include /etc/nginx/da-portal/security-headers.conf;" in _read(SOURCE)
-
-
-def test_the_charts_headers_differ_from_the_image_only_by_unsafe_inline() -> None:
-    image = [line for line in _read(HEADERS).split("\n") if line.strip() and not line.startswith("#")]
-    chart = [line for line in chart_headers(_read(HEADERS), HEADERS) if not line.startswith("#")]
-    assert [line.replace(" 'unsafe-inline'", "") for line in chart] == image
-    csp = next(line for line in chart if "Content-Security-Policy" in line)
-    assert "script-src 'self' 'unsafe-inline';" in csp and "style-src 'self' 'unsafe-inline';" in csp
-
-
-@pytest.mark.parametrize("csp, why", [
-    ("default-src 'self'; style-src 'self';", "0 \"script-src 'self';\""),
-    ("script-src 'self'; script-src 'self'; style-src 'self';", "2 \"script-src 'self';\""),
-])
-def test_chart_headers_refuses_a_csp_it_cannot_loosen(csp: str, why: str) -> None:
-    with pytest.raises(AssertionError, match=why):
-        chart_headers(f'add_header Content-Security-Policy "{csp}" always;\n', "t")
+    code = [line.strip() for line in _read(rel).split("\n") if not line.lstrip().startswith("#")]
+    assert code.count("include /etc/nginx/da-portal/security-headers.conf;") == 1, rel
+    own = [line for line in code if line.lower().startswith("add_header ")]
+    assert not own, f"{rel}: write the header in {HEADERS} instead: {own}"
 
 
 def test_the_table_covers_every_shipped_config() -> None:

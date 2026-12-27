@@ -425,6 +425,7 @@ class World:
             self.releases = [r for r in self.releases if str(r["id"]) != line.rsplit("/", 1)[1]]
         elif line.startswith("gh release create"):
             assert "--draft" in argv and argv[argv.index("--target") + 1] == SHA
+            self.text = Path(argv[argv.index("--notes-file") + 1]).read_text(encoding="utf-8")
             self.files = {Path(f).name: Path(f).read_bytes()
                           for f in argv[argv.index("--notes-file") + 2:]}
             self.releases.append({"id": len(self.log) + 100, "tag_name": argv[3], "draft": True})
@@ -465,6 +466,9 @@ def built(world, tmp_path):
     for name in rp.CHARTS:
         (root / "charts" / f"{name}-{VERSION}.tgz").write_bytes(f"chart {name}".encode())
     (root / "assets" / "da-guard-linux-amd64.tar.gz").write_bytes(b"x")
+    (root / "notes").mkdir()
+    (root / "notes" / "notes.md").write_text("## 不相容的變更（1）\n\n- **x**\n", encoding="utf-8")
+    (root / "notes" / rp.CHANGES).write_text("# every change\n", encoding="utf-8")
     return root
 
 
@@ -491,12 +495,14 @@ def test_a_release_signs_before_it_names_and_makes_the_git_tag_last(world, built
     for name in rp.CHARTS:
         found = rp.manifest_at(f"{rp.CHART_REGISTRY}/{name}:{VERSION}", 5)
         assert f"{rp.CHART_REGISTRY}/{name}@{found.digest}" in world.signed
-    assert set(world.files) == {"da-guard-linux-amd64.tar.gz", rp.MANIFEST, rp.CHECKSUMS, rp.BUNDLE}
+    assert set(world.files) == {"da-guard-linux-amd64.tar.gz", rp.CHANGES, rp.MANIFEST, rp.CHECKSUMS,
+                                rp.BUNDLE}
+    assert world.text.startswith("## 不相容的變更（1）")
     doc = json.loads(world.files[rp.MANIFEST])
     assert doc["version"] == VERSION and doc["commit"] == SHA
     assert set(doc["images"]) == set(rp.IMAGES) and set(doc["charts"]) == set(rp.CHARTS)
     listed = {ln.split("  ")[1] for ln in world.files[rp.CHECKSUMS].decode().splitlines()}
-    assert listed == {"da-guard-linux-amd64.tar.gz", rp.MANIFEST}
+    assert listed == {"da-guard-linux-amd64.tar.gz", rp.CHANGES, rp.MANIFEST}
 
 
 def test_stopped_anywhere_a_rerun_of_the_job_finishes_the_same_release(world, built, capsys):
@@ -552,7 +558,8 @@ def test_a_name_holding_other_bytes_stops_it_before_anything_is_written(world, b
 
 
 @pytest.mark.parametrize("gone", ["digests/da-tools", f"charts/tenant-api-{VERSION}.tgz",
-                                  "assets/da-guard-linux-amd64.tar.gz"])
+                                  "assets/da-guard-linux-amd64.tar.gz",
+                                  "notes/notes.md", "notes/CHANGES.md"])
 def test_an_incomplete_set_is_not_published(world, built, capsys, gone):
     (built / gone).unlink()
     assert _publish(built) == 1 and world.log == []

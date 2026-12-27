@@ -2,6 +2,7 @@
 section: Changed
 topic: rule-packs
 issues: [5097]
+breaking: true
 created: 2026-12-23T17:00:00+00:00
 ---
 - **`make configmap-assemble` 連同設定一起產出自訂告警的規則，參考部署的 Prometheus 已掛載（rule-packs；[#5097](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5097)）**：同一次讀 conf.d 寫出 `custom-alert-rules.yaml`（ConfigMap `prometheus-rules-custom-alerts`），與切片一起套用。直接呼叫時帶 `da-guard confd-split --custom-alert-rules configmap`，預設不產出。

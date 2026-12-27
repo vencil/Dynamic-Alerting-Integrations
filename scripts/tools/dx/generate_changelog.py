@@ -20,7 +20,6 @@ Usage:
     # changelog.d/ fragments (#2102): lint them, or print them assembled
     generate_changelog.py --fragments [PATH ...]
     generate_changelog.py --assemble
-    generate_changelog.py --check-consumed   # make pre-tag: none may be left
 """
 
 import os
@@ -30,7 +29,7 @@ import sys
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 # Add script dir to path for lib imports
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -596,6 +595,7 @@ def lint_unreleased_frozen(
 #     section: Added            # FRAGMENT_SECTIONS
 #     topic: ci                 # grouping key at assembly (kebab-case)
 #     issues: [2102]            # may be empty, never absent
+#     breaking: true            # upgrading needs action; see _BREAKING_WORDS
 #     created: 2026-09-26T15:40:00+08:00
 #     ---
 #     - **headline（scope；#2102）**：what changed, for whom.
@@ -610,6 +610,14 @@ FRAGMENT_README = "README.md"
 # Keep a Changelog's section order; assembly emits them in this order.
 FRAGMENT_SECTIONS = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
 FRAGMENT_KEYS = ("section", "topic", "issues", "created")
+#: The one optional key; release_notes.py puts the true ones first.
+BREAKING_KEY = "breaking"
+#: A fragment that says one of these, or removes something, has to answer
+#: `breaking: true` or `breaking: false`: left out, it would read as "no".
+_BREAKING_WORDS = re.compile(r"breaking|不相容", re.IGNORECASE)
+_HEADLINE_RE = re.compile(r"\A- (?:⚠️\s*)?\*\*(?P<text>.+?)\*\*", re.DOTALL)
+#: "⚠️ Breaking：" and the like, redundant under a heading that says it.
+_HEADLINE_PREFIX_RE = re.compile(r"\A(?:⚠️\s*)?(?:breaking(?:（[^）]*）)?\s*[：:—-]+\s*)?", re.IGNORECASE)
 _TOPIC_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 _FRONT_MATTER_RE = re.compile(r"\A---\n(?P<meta>.*?)\n---\n(?P<body>.*)\Z", re.DOTALL)
 
@@ -649,7 +657,7 @@ def parse_fragment(text: str) -> Tuple[Optional[Dict], str, List[str]]:
         return None, fm.group("body"), ["front matter is not a mapping"]
     problems: List[str] = []
     missing = [k for k in FRAGMENT_KEYS if k not in meta]
-    extra = sorted(str(k) for k in set(meta) - set(FRAGMENT_KEYS))
+    extra = sorted(str(k) for k in set(meta) - {*FRAGMENT_KEYS, BREAKING_KEY})
     if missing:
         problems.append(f"front matter lacks {', '.join(missing)}")
     if extra:
@@ -661,6 +669,8 @@ def parse_fragment(text: str) -> Tuple[Optional[Dict], str, List[str]]:
                                 and _TOPIC_RE.match(meta["topic"])):
         problems.append(f"topic {meta['topic']!r} is not kebab-case "
                         "([a-z0-9-], starting alphanumeric)")
+    if BREAKING_KEY in meta and not isinstance(meta[BREAKING_KEY], bool):
+        problems.append("breaking must be true or false")
     if "issues" in meta:
         vals = meta["issues"]
         if not isinstance(vals, list) or not all(
@@ -682,7 +692,7 @@ def lint_fragment(path: Path, cap: int = ENTRY_CAP) -> List[str]:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
         return [f"could not read: {exc}"]
-    _, body, problems = parse_fragment(text)
+    meta, body, problems = parse_fragment(text)
     lines = split_lines(body)
     entries = list(iter_entries(lines, 1))
     if len(entries) != 1:
@@ -695,10 +705,73 @@ def lint_fragment(path: Path, cap: int = ENTRY_CAP) -> List[str]:
     if any(ln.strip() for ln in lines[:start] + lines[end:]):
         problems.append("text outside the entry: the body must be the one '- ' bullet "
                         "and its indented continuation lines")
+    if meta is not None and BREAKING_KEY not in meta and (
+            _BREAKING_WORDS.search(entry) or meta.get("section") == "Removed"):
+        problems.append("says breaking (or removes something) without saying so in the front matter: "
+                        "add `breaking: true` when someone who uses a released image, chart, tool, "
+                        "rule pack, tenant config or API must act to upgrade, else `breaking: false`")
+    if meta is not None and is_breaking(meta) and not _HEADLINE_RE.match(entry):
+        problems.append("a breaking entry must start with `- **headline**`: the release notes "
+                        "may show only that")
     if cap and len(entry) > cap:
         problems.append(f"entry is {len(entry)} chars, over the {cap}-char cap; keep the "
                         "conclusions here and move measurements to the PR body or an issue")
     return problems
+
+
+def is_breaking(meta: Dict) -> bool:
+    return meta.get(BREAKING_KEY) is True
+
+
+def entry_of(body: str) -> str:
+    """The one entry of a clean fragment's body."""
+    return next(iter_entries(split_lines(body), 1))[1]
+
+
+def headline(entry: str) -> str:
+    """The bold lead of an entry, without a leading "⚠️ Breaking："."""
+    m = _HEADLINE_RE.match(entry)
+    text = m.group("text") if m else entry
+    return " ".join(_HEADLINE_PREFIX_RE.sub("", text, count=1).split())
+
+
+def absolute_links(markdown: str, revision: str) -> str:
+    """Repo-relative links as GitHub URLs at *revision*: a Release text and a
+    downloaded file have no directory to resolve them against."""
+    from _github_repo import GITHUB_REPO  # noqa: E402,PLC0415
+    return re.sub(r"\]\((?:\.\./)*(?=(?:docs|scripts|helm|components|rule-packs|try-local)/)",
+                  f"](https://github.com/{GITHUB_REPO}/blob/{revision}/", markdown)
+
+
+def in_order(fragments: List) -> List:
+    """Section, then topic, then created; each has ``.name``/``.meta``."""
+    return sorted(fragments, key=lambda f: (FRAGMENT_SECTIONS.index(f.meta["section"]),
+                                            f.meta["topic"], f.meta["created"], f.name))
+
+
+def breaking_of(fragments: List) -> List:
+    """The breaking ones, by topic: that is what a reader looks for."""
+    return sorted((f for f in fragments if is_breaking(f.meta)),
+                  key=lambda f: (f.meta["topic"], f.meta["created"], f.name))
+
+
+def assemble(fragments: List) -> str:
+    """The fragments as markdown: the breaking ones first, then by section."""
+    out: List[str] = []
+    ordered = in_order(fragments)
+    groups = [("不相容的變更", breaking_of(fragments))]
+    groups += [(s, [f for f in ordered if f.meta["section"] == s and not is_breaking(f.meta)])
+               for s in FRAGMENT_SECTIONS]
+    for title, group in groups:
+        topic = None
+        if group:
+            out += [f"### {title}", ""]
+        for f in group:
+            if f.meta["topic"] != topic:
+                topic = f.meta["topic"]
+                out += [f"<!-- topic: {topic} -->", ""]
+            out += [f.entry.rstrip("\n"), ""]
+    return "\n".join(out).rstrip("\n") + "\n" if out else ""
 
 
 def fragment_paths(root: Path) -> List[Path]:
@@ -709,57 +782,10 @@ def fragment_paths(root: Path) -> List[Path]:
     return sorted(p for p in d.glob("*.md") if p.name != FRAGMENT_README)
 
 
-def _committed_fragments(root: Path, rev: str) -> Optional[List[str]]:
-    """Fragment paths in ``rev``'s tree (README excluded); None when git
-    cannot list them."""
-    try:
-        r = subprocess.run(
-            ["git", "-C", str(root), "ls-tree", "--name-only", rev, f"{FRAGMENT_DIR}/"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if r.returncode != 0:
-        return None
-    return sorted(n for n in r.stdout.splitlines()
-                  if n.endswith(".md") and Path(n).name != FRAGMENT_README)
-
-
-def check_fragments_consumed(root: Path, rev: str = "HEAD") -> int:
-    """Exit code for ``--check-consumed``: every fragment must be gone.
-
-    Run on the commit being tagged. The release wrap-up assembles the
-    fragments into ``## [vX.Y.Z]`` and deletes them; one still here either
-    missed this release's notes or will be assembled again into the next
-    one. A fragment merged after the wrap-up is a change the tag would ship
-    without describing, so it fails too.
-
-    Both the committed tree (what the tag records) and the worktree are
-    checked: a deletion that was never committed empties the worktree
-    while the tagged commit still carries the fragment. Fail-closed when
-    git cannot list the tree.
-    """
-    committed = _committed_fragments(root, rev)
-    if committed is None:
-        print(f"❌ could not list {FRAGMENT_DIR}/ at {rev} (not a git checkout, or "
-              "unknown revision); refusing to report the fragments as assembled")
-        return EXIT_CALLER_ERROR
-    in_tree = {p.relative_to(root).as_posix() for p in fragment_paths(root)}
-    left = sorted(set(committed) | in_tree)
-    if left:
-        print(f"❌ {len(left)} changelog fragment(s) not assembled into this release:")
-        for name in left:
-            where = []
-            if name in committed:
-                where.append(rev)
-            if name in in_tree:
-                where.append("worktree")
-            print(f"  {name}  ({', '.join(where)})")
-        print("   Assemble them into the new ## [vX.Y.Z] block, `git rm` them and commit "
-              "(vibe-release step 1), then run this on the commit you tag.")
-        return EXIT_VIOLATION
-    print(f"✅ no changelog fragments left in {FRAGMENT_DIR}/ ({rev} and worktree)")
-    return EXIT_OK
+class _Fragment(NamedTuple):
+    name: str
+    meta: Dict
+    entry: str
 
 
 def assemble_fragments(paths: List[Path]) -> Tuple[str, List[str], List[str]]:
@@ -770,35 +796,22 @@ def assemble_fragments(paths: List[Path]) -> Tuple[str, List[str], List[str]]:
     spread over several fragments) that never fail anything.
     """
     problems: List[str] = []
-    rows = []
+    found: List[_Fragment] = []
     for p in paths:
-        found = lint_fragment(p, cap=0)
-        if found:
-            problems += [f"{p}: {i}" for i in found]
+        broken = lint_fragment(p, cap=0)
+        if broken:
+            problems += [f"{p}: {i}" for i in broken]
             continue
         meta, body, _ = parse_fragment(p.read_text(encoding="utf-8"))
-        _, entry = next(iter_entries(split_lines(body), 1))
-        rows.append((FRAGMENT_SECTIONS.index(meta["section"]), meta["topic"],
-                     meta["created"], p.name, meta, entry))
-    rows.sort(key=lambda r: r[:4])
-    out: List[str] = []
+        found.append(_Fragment(p.name, meta, entry_of(body)))
     by_issue: Dict[int, List[str]] = defaultdict(list)
-    section = topic = None
-    for _, row_topic, _, name, meta, entry in rows:
-        for n in meta["issues"]:
-            by_issue[n].append(name)
-        if meta["section"] != section:
-            section, topic = meta["section"], None
-            out += [f"### {section}", ""]
-        if row_topic != topic:
-            topic = row_topic
-            out += [f"<!-- topic: {topic} -->", ""]
-        out += [entry.rstrip("\n"), ""]
+    for f in in_order(found):
+        for n in f.meta["issues"]:
+            by_issue[n].append(f.name)
     notes = [f"note: issue #{n} has {len(names)} fragments ({', '.join(names)}); "
              "if they describe one unreleased change, merge them into one"
              for n, names in sorted(by_issue.items()) if len(names) > 1]
-    markdown = "\n".join(out).rstrip("\n") + "\n" if out else ""
-    return markdown, problems, notes
+    return assemble(found), problems, notes
 
 
 # ── Main ─────────────────────────────────────────────────────────────
@@ -869,13 +882,7 @@ def main() -> int:
         "--assemble",
         action="store_true",
         help=f"Print the {FRAGMENT_DIR}/ fragments as release-section markdown "
-             "(section, then topic, then created); the release wrap-up distils this",
-    )
-    parser.add_argument(
-        "--check-consumed",
-        action="store_true",
-        help=f"Fail if any {FRAGMENT_DIR}/ fragment is left (make pre-tag: the "
-             "commit being tagged must have assembled all of them)",
+             "(the breaking ones, then by section, topic and created)",
     )
     args = parser.parse_args()
 
@@ -884,7 +891,6 @@ def main() -> int:
     # in generate-routes.
     if args.output is not None:
         mode = next((name for name, on in (
-            ("--check-consumed", args.check_consumed),
             ("--assemble", args.assemble),
             ("--fragments", args.fragments is not None),
             ("--lint", args.lint is not None),
@@ -894,9 +900,6 @@ def main() -> int:
                   f"mode (no mode flag) writes it; drop -o, or redirect "
                   f"standard output", file=sys.stderr)
             return EXIT_CALLER_ERROR
-
-    if args.check_consumed:
-        return check_fragments_consumed(Path(__file__).resolve().parents[3])
 
     # Fragment lint / assembly (#2102).
     if args.fragments is not None or args.assemble:

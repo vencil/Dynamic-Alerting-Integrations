@@ -1334,7 +1334,7 @@ class TestALateMainJobAfterAReleaseWrapUpIsNotRed:
 _TOOL = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "dx" / "generate_changelog.py"
 
 
-@pytest.mark.parametrize("mode", [["--assemble"], ["--fragments"], ["--check-consumed"],
+@pytest.mark.parametrize("mode", [["--assemble"], ["--fragments"],
                                   ["--lint"], ["--check"]])
 def test_a_mode_that_does_not_write_o_refuses_it(tmp_path, mode):
     """#4054: -o used to be taken and ignored outside the draft mode (rc 0,

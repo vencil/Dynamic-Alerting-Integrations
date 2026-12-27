@@ -2,6 +2,7 @@
 section: Fixed
 topic: rule-packs
 issues: [3928, 3976]
+breaking: true
 created: 2026-11-15T05:44:17+00:00
 ---
 

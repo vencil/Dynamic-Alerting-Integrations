@@ -65,9 +65,10 @@ def _render(values_file: str | None) -> list[dict]:
 
 
 def _nginx_conf(manifests: list[dict]) -> str:
+    """The rendered server block, the image's own files it includes expanded."""
     for doc in manifests:
         if doc.get("kind") == "ConfigMap" and doc["metadata"]["name"].endswith("nginx-config"):
-            return doc["data"]["default.conf"]
+            return nc.expand_image_includes(doc["data"]["default.conf"])
     raise AssertionError("da-portal nginx-config ConfigMap not found in render output")
 
 

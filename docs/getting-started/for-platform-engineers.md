@@ -79,7 +79,7 @@ helm install tenant-api oci://ghcr.io/vencil/charts/tenant-api --version 0.0.0-d
 
 只需要不用登入的離線工具時，改裝 `helm install da-portal oci://ghcr.io/vencil/charts/da-portal --version 0.0.0-dev -n monitoring`。
 
-⚠️ v2.9.0 沒有發布這個 chart。下一次發布前請 clone 本 repo，改用 `./helm/da-portal`，並把 `image.tag` 設成 `v2.9.0`。 <!-- image-caveat: v2.9.0 -->
+⚠️ v2.9.0 沒有發布這個 chart。下一次發布前請 clone 本 repo，改用 `./helm/da-portal`，並[自己 build 映像](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/README.md#自己-build)，推到叢集拉得到的映像庫，再用 `image.repository`、`image.tag` 指過去。repo 裡的 chart 不能配 v2.9.0 映像，nginx 會啟動失敗。 <!-- image-caveat: v2.9.0 -->
 
 ## 常見操作
 

@@ -84,7 +84,7 @@
         {"file": "docs/internal/commit-convention.md", "section": "Editing `CHANGELOG.md` by hand"},
         {"file": "docs/internal/hook-vs-skill-coverage.md", "section": "3. Pre-commit auto hooks"}
       ],
-      "note": "`## [Unreleased]` 已凍結（#2102）：新增條目會被 `changelog-format` 擋下，還沒發布的變更改寫成 `changelog.d/` 片段檔（格式見 `changelog.d/README.md`）。只剩發版收尾與修正既有條目會動這個檔；驗：`python3 scripts/tools/dx/generate_changelog.py --base origin/main --lint CHANGELOG.md`。"
+      "note": "`## [Unreleased]` 已凍結（#2102）：新增條目會被 `changelog-format` 擋下，還沒發布的變更改寫成 `changelog.d/` 片段檔（格式見 `changelog.d/README.md`）。只剩修正既有條目會動這個檔；驗：`python3 scripts/tools/dx/generate_changelog.py --base origin/main --lint CHANGELOG.md`。"
     },
     {
       "id": "changelog-fragments",
@@ -93,7 +93,7 @@
         {"file": "changelog.d/README.md"},
         {"file": "docs/internal/commit-convention.md", "section": "Changelog fragments (`changelog.d/`)"}
       ],
-      "note": "一個變更一個片段檔、本文恰好一個 `- ` 條目（≤ 1,000 字元）；修改還沒發布的功能要改它原本的片段，不要另開一份。驗：`python3 scripts/tools/dx/generate_changelog.py --fragments`（pre-commit `changelog-fragments`），預覽組裝結果：`--assemble`。"
+      "note": "一個變更一個片段檔、本文恰好一個 `- ` 條目（≤ 1,000 字元）；修改還沒發布的功能要改它原本的片段，不要另開一份；使用者升級要動手的寫 `breaking: true`。驗：`python3 scripts/tools/dx/generate_changelog.py --fragments`（pre-commit `changelog-fragments`），預覽組裝結果：`--assemble`。"
     },
     {
       "id": "agents-ssot",
