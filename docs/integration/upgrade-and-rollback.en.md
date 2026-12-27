@@ -25,9 +25,8 @@ A new version may read `conf.d/` differently. An unquoted `yes`, for example, wa
 Run with the **new** da-tools image:
 
 ```bash
-set -e
-da-tools guard defaults-impact --config-dir conf.d/ || [ $? -eq 4 ]
-da-tools generate-routes --config-dir conf.d/ --validate --strict
+{ da-tools guard defaults-impact --config-dir conf.d/ || [ $? -eq 4 ]; } &&
+  da-tools generate-routes --config-dir conf.d/ --validate --strict
 ```
 
 Upgrade only when both pass. Exit codes of `guard`:

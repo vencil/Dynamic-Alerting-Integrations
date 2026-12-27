@@ -25,9 +25,8 @@ lang: zh
 用**新版**的 da-tools 映像執行：
 
 ```bash
-set -e
-da-tools guard defaults-impact --config-dir conf.d/ || [ $? -eq 4 ]
-da-tools generate-routes --config-dir conf.d/ --validate --strict
+{ da-tools guard defaults-impact --config-dir conf.d/ || [ $? -eq 4 ]; } &&
+  da-tools generate-routes --config-dir conf.d/ --validate --strict
 ```
 
 兩個都通過才升級。`guard` 的結束碼：
