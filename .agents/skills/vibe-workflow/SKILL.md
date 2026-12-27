@@ -29,7 +29,7 @@ description: Vibe session 起手式、7 個常踩坑與從改動到 PR 的標準
 1. 依任務類型讀對應 Playbook（`vibe-playbook-nav`）。
 2. 改碼 → Go test / Python test → 場景驗證（`make dc-*`）。
 3. 效能相關變更跑完整 benchmark（idle + routing + Go micro-bench），記到 changelog（`changelog.d/` 片段）與 architecture docs。
-4. 文件同步：`make version-check` 只檢查；要更新計數跑 `make sync-counts`（`make bump-docs` 是版號 bump，不做計數）。沒有 pre-commit hook 跑 bump_docs：Doc-as-Code #4 靠自覺＋`make pre-tag`。
+4. 文件同步：`make version-check` 只檢查；要更新計數跑 `make sync-counts`。沒有 pre-commit hook 會跑它，CI 的 `Version Consistency` 會擋。版號不用改：原始碼只寫佔位版號，發布時蓋上。
 5. `git commit`（FUSE 卡住時 `make win-commit`）。
 6. `make pr-preflight` → `gh pr create`（marker 規則見 AGENTS.md）。
 7. 新陷阱回寫對應 Playbook；跨 session 高頻才升到 CLAUDE.md 或本 skill。

@@ -82,8 +82,7 @@ last one (kubectl and Helm both keep the last; measured, #3206).
 
 The pin MUST be read by parsing YAML, never by scanning lines: a Helm values
 pin is split across two lines (`repository:` / `tag:`) and so is invisible to
-any line-oriented regex. That blind spot is exactly why `bump_docs.py` — which
-does scan lines — has never seen the federation-reconciler pin at all. Both
+any line-oriented regex. Both
 values shapes count: the split mapping AND the one-line `image: repo:tag`
 scalar, because reading only one of them makes a chart that uses the other
 invisible, and an invisible chart is a chart this gate silently passes.

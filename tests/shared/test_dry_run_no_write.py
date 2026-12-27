@@ -65,9 +65,8 @@ SCOPE — HONEST BOUNDARIES
    like the --json gate's 84 recipes would triple that for little marginal
    signal, because the dry-run *branch* is what's under test, not every
    mode combination around it.  ⚠️ 例外（``MULTI_VARIANT_TOOLS``，附理由）：
-   一次呼叫走不到全部寫入守衛的工具，一個守衛分支一個具名 variant——
-   目前只有 ``bump_docs`` ×2。判準是「拿掉任一個守衛，
-   都有一條會紅」，不是「每支都有一條 recipe」。
+   一次呼叫走不到全部寫入守衛的工具，一個守衛分支一個具名 variant（目前沒有）。
+   判準是「拿掉任一個守衛，都有一條會紅」，不是「每支都有一條 recipe」。
 3. **Legitimate writes are excluded by recipe design, not by exemption:**
    no recipe passes a report/output-writing flag alongside ``--dry-run``
    (e.g. an explicit ``--report-file``), so any write observed is a
@@ -644,21 +643,13 @@ RECIPES: list[Recipe] = [
       lambda t, s: ["--base-dir", _md_without_frontmatter(t), "--dry-run"],
       write_control=True),
 
-    # 版號規則的三種寫法（pattern / pair_anchor / whole_file）各一個守衛；
-    # --sync-counts 的第四個守衛在另一條分支、且不接受版號旗標 ⇒ 兩個 variant。
-    # ok_exits=(2,)：沙箱只帶了少數目標檔，其餘規則回報 SKIP/DEAD/GLOB-EMPTY，
-    # --tools 的語料也組不起來——bump 沒能做完它的事 ⇒ exit 2（#3577、#3611；
-    # 先前是 1）。寫入模式在同樣的 exit 2 下仍會寫（write_control 量的就是這個）。
-    R("bump_docs", variant="versions",
-      build=lambda t, s: ["--platform", "99.0.0", "--tools", "99.0.0", "--dry-run"],
-      sandbox=("mkdocs.yml", "components/da-tools/app",
-               "helm/federation-reconciler/values.yaml"),
-      cwd="repo", ok_exits=(2,), write_ok_exits=(2,), write_control=True),
-    R("bump_docs", variant="sync-counts",
-      build=lambda t, s: (
+    # ok_exits=(1,)：沙箱只帶一份目標檔，其餘規則回報 MISSING／NO-SOURCE。寫入
+    # 模式在同樣的 exit 1 下仍會寫（write_control 量的就是這個）。
+    R("sync_counts",
+      lambda t, s: (
           _edit(_sb(t, "docs/internal/dev-rules.md"), " auto-run + ",
                 "0 auto-run + ")
-          or ["--sync-counts", "--dry-run"]),
+          or ["--dry-run"]),
       sandbox=("docs/internal/dev-rules.md", ".pre-commit-config.yaml"),
       cwd="repo", ok_exits=(1,), write_ok_exits=(1,), write_control=True),
 
@@ -744,7 +735,7 @@ RECIPES: list[Recipe] = [
     # 別名，本身沒有守衛；列表模式不寫任何東西。這條釘住的是「列表模式保持
     # 零寫入」，不是某個守衛。`--run`（真的跑 pytest）不在這條的範圍。
     R("verify_diff",
-      lambda t, s: ["scripts/tools/dx/bump_docs.py", "--ack-external", "--dry-run"]),
+      lambda t, s: ["scripts/tools/dx/sync_counts.py", "--ack-external", "--dry-run"]),
 ]
 
 
@@ -886,9 +877,6 @@ def test_tool_names_are_unique_across_dirs():
 
 # 允許多於一條 recipe 的工具，以及理由（見 docstring §2）。
 MULTI_VARIANT_TOOLS: dict[str, str] = {
-    "bump_docs": (
-        "the version-rule guards and the --sync-counts guard are on branches "
-        "that reject each other's flags"),
 }
 
 

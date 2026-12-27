@@ -162,7 +162,7 @@ def test_help_prints_every_documented_target_without_a_file_name() -> None:
     names = [row.match(r).group(1) for r in rows]
     assert not [n for n in names if n.endswith(".mk") or "Makefile" in n], names
     # A target from the root file, one from an included file, a generated one.
-    assert {"help", "pr-preflight", "pre-tag", "da-guard-build"} <= set(names)
+    assert {"help", "pr-preflight", "version-check", "da-guard-build"} <= set(names)
     # `help` is the root file's only row and comes after the included files'.
     documented = [n for n in names if not n.endswith("-build")]
     assert documented[-1] == "help", documented[-3:]

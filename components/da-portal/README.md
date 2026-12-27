@@ -1,6 +1,6 @@
 # da-portal (v0.0.0-dev)
 
-<!-- 標題版號、映像 tag 與 chart 版本由 bump_docs.py 在發版時更新。 -->
+<!-- 標題版號、映像 tag 與 chart 版本由 stamp_release.py 在發布時蓋上。 -->
 
 > 把瀏覽器互動工具包成一個靜態網站映像。離線可用，不需要資料庫、環境變數或外部 CDN。
 

@@ -137,7 +137,7 @@ def test_a_recipe_local_export_does_not_count_as_coverage() -> None:
     next line of the SAME recipe sees the variable unset, as do a nested
     `bash -c` and every other target.
     """
-    body = "\t@python3 ./scripts/tools/dx/bump_docs.py --check\n"
+    body = "\t@python3 ./scripts/tools/dx/sync_counts.py --check\n"
     recipe_local = "SHELL := /bin/bash\n\nt:\n\texport PYTHONUTF8=1\n" + body
     top_level = "SHELL := /bin/bash\nexport PYTHONUTF8=1\n\nt:\n" + body
 

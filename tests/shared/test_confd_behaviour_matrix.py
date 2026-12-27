@@ -361,7 +361,7 @@ NOT_IN_MATRIX: dict[str, str] = {
                                       "not a CLI over a tree",
     "tools/dx/generate_tenant_fixture.py": "writes a synthetic conf.d; reads none",
     "tools/dx/generate_metric_labels.py": "reads Go source through da-guard metric-labels (#4387); reads no conf.d",
-    "tools/dx/bump_docs.py": ("patches version and count sentences in docs; names the "
+    "tools/dx/sync_counts.py": ("patches count sentences in docs; names the "
                               "supported-size sentence it patches (#3354), reads no conf.d"),
     "tools/dx/measure_judgement_budget.py": ("a benchmark of the generator container's judgement: "
                                              "needs helm, and reads its tree through "

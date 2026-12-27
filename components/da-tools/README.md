@@ -1,6 +1,6 @@
 # da-tools (v0.0.0-dev)
 
-<!-- 標題版號、映像 tag 與 build.sh 的版號由 bump_docs.py 在發版時更新。 -->
+<!-- 標題版號、映像 tag 與 build.sh 的版號由 stamp_release.py 在發布時蓋上。 -->
 
 > 平台的命令列工具箱：檢查 conf.d、匯入既有規則、產生 Alertmanager 路由、診斷租戶。全部包在一個容器映像裡，不必 clone repo 或裝 Python。
 

@@ -71,7 +71,6 @@ include \
   make/load.mk \
   make/config.mk \
   make/versions.mk \
-  make/pre-tag.mk \
   make/generate.mk \
   make/rulepack.mk \
   make/contracts.mk \

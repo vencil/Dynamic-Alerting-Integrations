@@ -164,7 +164,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--scan-ll", action="store_true",
-        help="同時掃描個別 LL 條目的版本（適合 pre-tag 使用）"
+        help="同時掃描個別 LL 條目的版本（`make playbook-freshness-ll` 用）"
     )
     args = parser.parse_args()
 
@@ -223,7 +223,7 @@ def main() -> None:
         else:
             print(f"  ✅ {name}: 驗證於 {verified_str}（最新）")
 
-    # --- Phase 2: 個別 LL 條目掃描（--scan-ll 或 pre-tag 時） ---
+    # --- Phase 2: 個別 LL 條目掃描（--scan-ll 時） ---
     ll_stale_count = 0
     if args.scan_ll:
         print()

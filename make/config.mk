@@ -88,8 +88,7 @@ validate-routes: $(DA_GUARD_PREREQ) $(DA_CRDECODE_PREREQ) ## 驗證 Alertmanager
 validate-config: $(DA_GUARD_PREREQ) $(DA_CRDECODE_PREREQ) ## 一站式配置驗證（各檢查列見 docs/cli-reference.md 的 validate-config；需要 da-guard：DA_GUARD_BINARY，未設就建 .build/da-guard；routes 列經 da-crdecode：DA_CRDECODE_BINARY，未設就建 .build/da-crdecode）
 	@$(DA_GUARD_ENV) $(DA_CRDECODE_ENV) python3 ./scripts/tools/ops/validate_config.py \
 		--config-dir components/threshold-exporter/config/conf.d/ \
-		--rule-packs rule-packs/ \
-		--version-check
+		--rule-packs rule-packs/
 
 .PHONY: onboard-analyze
 onboard-analyze: $(DA_READ_PREREQ) ## Analyze existing AM/Prometheus configs for onboarding（Alertmanager 設定與 prometheus.yml 經 da-crdecode／da-read 讀：DA_CRDECODE_BINARY／DA_READ_BINARY，未設就建到 .build/）

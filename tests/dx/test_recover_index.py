@@ -345,8 +345,8 @@ def test_shellcheck_hook_keeps_its_fail_closed_configuration() -> None:
 
     Nothing else references its configuration: `check_orphan_lint.py` only globs
     first-party `check_*.py`, so this third-party hook is outside it. Deleting the
-    hook is caught indirectly (the auto-hook count drops and `bump_docs
-    --sync-counts --check` fails), but MIS-configuring it is caught by nothing —
+    hook is caught indirectly (the auto-hook count drops and `sync_counts
+    --check` fails), but MIS-configuring it is caught by nothing —
     and three one-line edits each silently disarm it:
 
       - narrowing `--include` back to SC2006 alone reopens the parse/shebang doors;

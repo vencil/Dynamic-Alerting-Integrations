@@ -33,7 +33,7 @@ tenant-api Go 變更由 dir_rule 先攔到 tests/contract（make contract-test�
 用法:
   git diff --name-only origin/main | python3 scripts/tools/dx/verify_diff.py --stdin
   python3 scripts/tools/dx/verify_diff.py --base origin/main --run
-  python3 scripts/tools/dx/verify_diff.py scripts/tools/dx/bump_docs.py --dry-run
+  python3 scripts/tools/dx/verify_diff.py scripts/tools/dx/sync_counts.py --dry-run
   python3 scripts/tools/dx/verify_diff.py --check         # 每個 test 檔都映射得到（Phase 2）
 
 輸出:

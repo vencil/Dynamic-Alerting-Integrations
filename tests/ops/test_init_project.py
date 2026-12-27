@@ -2650,8 +2650,8 @@ class TestDaToolsImagePinnedToThisRelease:
     對齊，所以預設改為 `ghcr.io/vencil/da-tools:v<VERSION>`；仍是 tag、不是
     digest（#902 否決 first-party digest 釘選，這裡沒有推翻它）。
 
-    ⛔ 期望值讀自 `components/da-tools/app/VERSION`，不是寫死的版號：release
-    時 `bump_docs.py --tools` 只改那個檔，這裡跟著走，不需要另一處人工同步。
+    ⛔ 期望值讀自 `components/da-tools/app/VERSION`，不是寫死的版號：發布
+    時 `stamp_release.py` 蓋上真版號，這裡跟著走，不需要另一處人工同步。
     """
 
     _REPO = 'ghcr.io/vencil/da-tools'
@@ -2770,7 +2770,7 @@ class TestDaToolsImagePinnedToThisRelease:
         assert read_shipped_da_tools_version(flat) is None
         (flat / 'VERSION').write_text('7.8.9\n', encoding='utf-8')
         assert read_shipped_da_tools_version(flat) == '7.8.9'
-        # Pre-release accepted: same grammar bump_docs writes (one copy).
+        # Pre-release accepted: `_lib_compat.SEMVER_PATTERN`.
         (flat / 'VERSION').write_text('2.10.0-rc.1\n', encoding='utf-8')
         assert read_shipped_da_tools_version(flat) == '2.10.0-rc.1'
         problems = []
@@ -2796,12 +2796,6 @@ class TestDaToolsImagePinnedToThisRelease:
         assert problems == [(str(not_utf8 / 'VERSION'), '<unreadable>')], problems
         # Without a problems list the reader still answers None, never raises.
         assert read_shipped_da_tools_version(as_dir) is None
-
-    def test_the_version_grammar_is_bump_docs_own(self):
-        """g：VERSION 的合法形狀與 bump_docs 的 `_SEMVER` 是同一個物件，不是第二份。"""
-        import _lib_compat
-        import bump_docs
-        assert bump_docs._SEMVER is _lib_compat.SEMVER_PATTERN
 
     def test_an_empty_flag_is_named_as_the_empty_flag(self, capsys):
         """`--da-tools-image ''` 是旗標空了，不是讀不到 VERSION。"""
@@ -2923,7 +2917,7 @@ class TestCustomerDeliveredImagePins:
     ADR-203 §6 pins the delivered da-tools image to the generating release's
     tag. That is a TAG requirement only — #902 rejected first-party DIGEST
     pinning and nothing here asks for a digest; first-party currency stays the
-    release flow's job (`bump_docs.py --tools` moves VERSION, and the tag
+    release flow's job (`stamp_release.py` stamps VERSION, and the tag
     follows it).
 
     ⚠️ Honest boundary — this suite checks FLOATING vs CONCRETE, never
@@ -3399,10 +3393,9 @@ class TestCustomerDeliveredImagePins:
     def test_the_chart_pin_is_the_charts_own_version(self):
         """The pinned version is the threshold-exporter chart's, read from its SSOT.
 
-        ⛔ Chart.yaml `version:` (the `exporter/v*` line), not da-tools VERSION
-        (`tools/v*`): the two are independent release lines. The constant is a
-        literal because the da-tools image carries no `helm/`; this is what
-        keeps it from silently staying behind when the chart moves.
+        The constant is a literal because the da-tools image carries no `helm/`;
+        a release stamps both (ADR-504), and this is what keeps the source tree
+        from holding something else in one of them.
         """
         with open(os.path.join(REPO_ROOT, 'helm', 'threshold-exporter',
                                'Chart.yaml'), encoding='utf-8') as fh:
@@ -3411,7 +3404,7 @@ class TestCustomerDeliveredImagePins:
         assert str(chart['version']) == _init_pins.THRESHOLD_EXPORTER_CHART_VERSION, (
             f'init pins chart {_init_pins.THRESHOLD_EXPORTER_CHART_VERSION!r} but '
             f'helm/threshold-exporter/Chart.yaml is {chart["version"]!r}; '
-            f'`bump_docs.py --exporter` moves both')
+            f'both hold the placeholder `_lib_compat.DEV_VERSION` in the source tree')
         assert _init_pins.THRESHOLD_EXPORTER_CHART.endswith('/' + chart['name'])
         gl = _init_ci_gitlab._gen_gitlab_ci('monitoring', 'ghcr.io/vencil/da-tools:v9.9.9', 'helm')
         gh = _init_ci_github._gen_github_actions('monitoring', 'ghcr.io/vencil/da-tools:v9.9.9', 'helm')

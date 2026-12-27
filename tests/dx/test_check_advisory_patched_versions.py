@@ -337,19 +337,12 @@ def _recipe(makefile: str, target: str) -> list[str]:
     return [line.strip() for line in itertools.takewhile(lambda s: s.startswith("\t"), after)]
 
 
-def test_pre_tag_runs_the_draft_check() -> None:
-    makefile = _lib_makefile.text(REPO_ROOT)
-    pre_tag = next(line for line in makefile.splitlines() if line.startswith("pre-tag:"))
-    assert " draft-advisory-check " in pre_tag, pre_tag
-    assert _recipe(makefile, "draft-advisory-check") == [f"{_RUN} --drafts"]
-
-
-def test_pre_tag_runs_the_check() -> None:
-    """Wired into `make pre-tag`, and not behind ADVISORY_ACK."""
-    makefile = _lib_makefile.text(REPO_ROOT)
-    pre_tag = next(line for line in makefile.splitlines() if line.startswith("pre-tag:"))
-    assert " advisory-patched-check " in pre_tag, pre_tag
-    assert _recipe(makefile, "advisory-patched-check") == [_RUN]
+@pytest.mark.parametrize("target,command", [
+    ("draft-advisory-check", f"{_RUN} --drafts"),
+    ("advisory-patched-check", _RUN),
+])
+def test_the_make_target_is_the_script_and_nothing_else(target, command) -> None:
+    assert _recipe(_lib_makefile.text(REPO_ROOT), target) == [command]
 
 
 # ── #3848: the registry is asked through _lib_registry (one client) ─────────

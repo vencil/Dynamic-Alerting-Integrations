@@ -159,7 +159,6 @@ const COMMANDS = {
       { name: "--policy", help: t("部署端 policy YAML（與 generate-routes 同一份）：host 不在 allowed_domains 內的 receiver 被拒收；比 min_generator_version 舊的產生器拒絕判定；shared_secrets 列共用的 Secret…", "Deployment policy YAML (the file generate-routes takes): its allowed_domains refuse receivers whose host is outside it…") },
       { name: "--lint-policy", help: t("自訂規則 lint 的 policy YAML（交給 lint 的 --policy；只與 --rule-packs 一起讀）", "The custom-rule lint policy YAML (handed to lint's --policy; read only with --rule-packs)") },
       { name: "--rule-packs", help: t("用於自訂規則 lint 的 rule-packs/ 目錄路徑", "Path to rule-packs/ directory for custom rule lint") },
-      { name: "--version-check", help: t("同時執行版本一致性檢查", "Also run version consistency check"), type: "checkbox" },
       { name: "--json", help: t("將結果輸出為 JSON (供 CI 使用)", "Output results as JSON (for CI consumption)"), type: "checkbox" },
       { name: "--policy-dsl", help: t("獨立 Policy-as-Code DSL 檔案路徑（頂層 policies: key）", "Path to standalone Policy-as-Code DSL file (top-level policies: key)") },
       { name: "--strict", help: t("routes 列改以 generate-routes --validate --strict 判定（domain policy（ADR-104）等違規由 WARN 升級為 FAIL）", "Judge the routes row as generate-routes --validate --strict (domain-policy (ADR-104) and the other --strict violations go from WARN to FAIL)"), type: "checkbox" },

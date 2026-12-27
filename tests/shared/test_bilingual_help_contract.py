@@ -306,8 +306,8 @@ CHINESE_ONLY_HELP: dict[str, str] = {
     "offboard_tenant.py": _R_ZH,
     "validate_migration.py": _R_ZH,
     # ── scripts/tools/dx ───────────────────────────────────────────────
-    "bump_docs.py": _R_ZH,
     "generate_byo_rulepack_table.py": _R_ZH,
+    "sync_counts.py": _R_ZH,
     "generate_datools_command_docs.py": _R_ZH,
     "generate_doc_map.py": _R_ZH,
     "generate_portal_reference.py": _R_ZH,

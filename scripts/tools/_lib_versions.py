@@ -2,14 +2,8 @@
 
 `generate_doc_map.py` and `generate_tool_map.py`
 all stamp a `version:` field into the frontmatter of the docs they emit.
-Hardcoding that string in the generator source means a release bump has to
-patch the Python source by hand — `bump_docs.py --check` cannot see it
-because the version lives in a runtime-generated string, not a checked-in
-frontmatter field (this bit the v2.8.0 -> v2.8.1 release commit, PR #503).
-
-Centralising the lookup here lets every generator derive the version from the
-same source of truth that `bump_docs.py` already maintains, so a
-`bump_docs.py --platform` run propagates automatically.
+Centralising the lookup here keeps that string out of every generator's
+source (PR #503).
 """
 from __future__ import annotations
 
@@ -20,12 +14,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # Last-resort fallbacks, used only when the SSOT file is missing or
-# unparseable. The live path is the read below; bump_docs.py keeps the
-# SSOT current on every release.
+# unparseable. The live path is the read below.
 _PLATFORM_VERSION_FALLBACK = "v2.8.1"
 
 # The file the platform version is declared in: `extra.platform_version` of
-# the docs site config, which bump_docs.py already writes on every release.
+# the docs site config.
 #
 # ⛔ Not AGENTS.md / CLAUDE.md (#5041). The version used to live in the agent
 # context file's 專案概覽 sentence, so every release edited an AI file and
@@ -35,7 +28,7 @@ _PLATFORM_VERSION_FALLBACK = "v2.8.1"
 PLATFORM_VERSION_DOC = "mkdocs.yml"
 
 # The suffix alphabet matches `_lib_compat.SEMVER_PATTERN` (underscore
-# included), so every value `bump_docs --platform` accepts and writes reads back.
+# included).
 _VERSION_TOKEN = r"([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z._-]+)?)"
 # The top-level `extra:` mapping. Must be a line of its own at column 0, so a
 # nested `extra:` key or a comment that mentions it cannot move the search.

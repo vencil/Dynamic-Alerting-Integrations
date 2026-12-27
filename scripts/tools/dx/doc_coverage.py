@@ -24,7 +24,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 # `../lint` for DOCS_TREE_SYMLINK_ALIAS_PATHS — the same cross-package shape
-# bump_docs.py, compile_custom_alerts.py and generate_rulepack_configmaps.py
+# sync_counts.py, compile_custom_alerts.py and generate_rulepack_configmaps.py
 # already use.
 sys.path.insert(0, os.path.join(str(_THIS_DIR), "..", "lint"))
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -65,7 +65,7 @@ class DocCoverageAnalyzer:
     #   → 本尊已經在 root_md_files 掃到，symlink 只是 GitHub 瀏覽輔助
     #   ⛔ 不要在這裡重抄那三個名字：清單的正本是
     #   `lint/_version_patterns.DOCS_TREE_SYMLINK_ALIAS_PATHS`，它同時是
-    #   `bump_docs._count_docs` 與 `validate_docs_versions.count_bilingual_pairs`
+    #   `validate_docs_versions.count_bilingual_pairs`
     #   的來源。這裡取的是**路徑**視圖而不是名稱視圖，因為 `root_md_files`
     #   含真正的 root `CHANGELOG.md`，用名稱比對會把本尊一起排掉。
     # - mkdocs-material snippets 的 include 檔（docs/includes/**）

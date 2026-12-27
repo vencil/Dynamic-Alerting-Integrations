@@ -131,7 +131,6 @@ Starting from v1.7.0, `validate_config.py` provides all-in-one configuration val
 2. **Schema and key validation** — validate-config's `json_schema` row checks value shapes against the JSON Schema; keys no reader reads (misspelt keys) are reported by the `routes` row with the shared key verdict ([ADR-205](adr/205-keys-no-reader-reads-are-judged-by-measurement.en.md))
 3. **Routing Validation** — `generate_alertmanager_routes.py --validate` checks receiver structure + domain allowlist
 4. **Custom Rule Lint** — `lint_custom_rules.py` deny-list compliance check
-5. **Version Consistency** — `bump_docs.py --check` ensures three version lines are in sync
 
 ```bash
 # All-in-one validation (CI can consume JSON output)

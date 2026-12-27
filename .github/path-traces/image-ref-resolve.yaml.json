@@ -56,7 +56,6 @@
         "make/load.mk",
         "make/local.mk",
         "make/portal.mk",
-        "make/pre-tag.mk",
         "make/release.mk",
         "make/rulepack.mk",
         "make/test.mk",

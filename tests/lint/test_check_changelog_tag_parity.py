@@ -74,10 +74,11 @@ def test_more_headings_than_tags_names_the_heading():
     assert f.missing_tag == [V("2.1.0")] and f.always()
 
 
-def test_the_newest_heading_may_wait_for_its_tag():
-    """The CHANGELOG is distilled before the tag is pushed (vibe-release)."""
-    f = ctp.compare([H("2.10.0", "2099-01-01"), H("2.9.0")], T("2.9.0"))
-    assert not f.always() and not f.on_change()
+@pytest.mark.parametrize("nxt", ["3.0.0", "2.10.0", "2.9.1", "99.0.0"])
+def test_a_heading_newer_than_every_tag_is_not_excused(nxt):
+    """A release writes no heading (ADR-504), so none waits for its tag."""
+    f = ctp.compare([H(nxt), H("2.9.0")], T("2.9.0"))
+    assert f.missing_tag == [V(nxt)]
 
 
 def test_the_newest_heading_below_a_tag_is_not_excused():
@@ -134,14 +135,13 @@ def test_the_shipped_entry_excuses_the_v0_13_0_heading():
 # ── main ─────────────────────────────────────────────────────────────────────
 
 def _run(monkeypatch, tmp_path, capsys, tags, main_text, archive_text="",
-         changed=True, exceptions=None, argv=("--ci",), head="2026-01-01",
+         changed=True, exceptions=None, argv=("--ci",),
          shallow=False, factory=None):
     main_p, arch_p = tmp_path / "CHANGELOG.md", tmp_path / "CHANGELOG-archive.md"
     main_p.write_text(main_text, encoding="utf-8")
     arch_p.write_text(archive_text, encoding="utf-8")
     monkeypatch.setattr(ctp, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(ctp, "_git_tag_dates", lambda: tags)
-    monkeypatch.setattr(ctp, "_head_date", lambda: head)
     monkeypatch.setattr(ctp, "_is_shallow", lambda: shallow)
     monkeypatch.setattr(ctp, "changelog_changed", lambda base: changed)
     entries = [_lint_exemptions.Exemption(
@@ -184,11 +184,10 @@ def test_an_unreadable_tag_commit_is_exit_2(monkeypatch, tmp_path, capsys):
 def test_headings_carry_the_repo_relative_path_an_entry_names(monkeypatch, tmp_path, capsys):
     """A CHANGELOG outside the repository root still matches by its whole
     repo-relative path: a heading's source is that path, not the file name, so
-    the lint-exemptions.toml entry excuses it and the wrap-up excuse still finds
-    the main file's first heading. With the file name as source, both miss."""
+    the lint-exemptions.toml entry excuses it."""
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "CHANGELOG.md").write_text(
-        f"## [v2.1.0] — next ({D})\n## [v2.0.0] — a ({D})\n", encoding="utf-8")
+        f"## [v2.0.0] — a ({D})\n", encoding="utf-8")
     (tmp_path / "docs" / "CHANGELOG-archive.md").write_text(
         f"## [v1.0.0] - b ({D})\n## [v0.13.0] - c ({D})\n", encoding="utf-8")
     monkeypatch.setattr(ctp, "REPO_ROOT", tmp_path)
@@ -245,8 +244,7 @@ def test_a_wrong_date_is_exit_1_once_a_changelog_is_touched(run):
 
 
 def test_a_tag_side_difference_with_changelogs_untouched_only_warns(run):
-    """A hotfix tag pushed from a release branch, or a tag pushed a day after
-    the wrap-up guessed its date, must not turn every unrelated pull request
+    """A tag pushed from a release branch, or a wrong heading date, must not turn every unrelated pull request
     red: without a change to a CHANGELOG file it is a CI warning."""
     rc, out = run(T("2.0.0", "2.0.1", ("2.1.0", "2026-02-02")),
                   f"## [v2.1.0] — a ({D})\n## [v2.0.0] — c ({D})\n", changed=False)
@@ -301,57 +299,6 @@ def test_an_unresolvable_diff_base_is_exit_2(run, monkeypatch, capsys):
     monkeypatch.setattr(ctp, "changelog_changed", boom)
     assert ctp.main() == 2
     assert "cannot tell whether the CHANGELOG files changed" in capsys.readouterr().err
-
-
-def test_pre_tag_advises_when_the_new_heading_is_not_heads_date(run):
-    rc, out = run(T("2.0.0"), f"## [v2.1.0] — a (2026-03-01)\n## [v2.0.0] — c ({D})\n",
-                  argv=("--ci", "--pre-tag"), head="2026-03-02")
-    assert rc == 0
-    assert "pre-tag: `## [v2.1.0]` is dated 2026-03-01" in out.out and "2026-03-02" in out.out
-
-
-def test_pre_tag_is_silent_when_the_date_matches_or_nothing_is_untagged(run):
-    rc, out = run(T("2.0.0"), f"## [v2.1.0] — a (2026-03-02)\n## [v2.0.0] — c ({D})\n",
-                  argv=("--ci", "--pre-tag"), head="2026-03-02")
-    assert rc == 0 and "pre-tag" not in out.out
-    rc, out = run(T("2.0.0"), f"## [v2.0.0] — c ({D})\n", argv=("--ci", "--pre-tag"),
-                  head="2026-03-09")
-    assert rc == 0 and "pre-tag" not in out.out
-
-
-# ── F2: the wrap-up excuse is narrow ────────────────────────────────────────
-
-@pytest.mark.parametrize("nxt", ["3.0.0", "2.10.0", "2.9.2"])
-def test_the_next_major_minor_or_patch_may_wait_for_its_tag(nxt):
-    f = ctp.compare([H(nxt), H("2.9.1")], T("2.9.1"))
-    assert f.missing_tag == []
-
-
-@pytest.mark.parametrize("far", ["99.0.0", "2.11.0", "2.9.3", "3.1.0"])
-def test_a_version_beyond_the_next_one_is_not_excused(far):
-    f = ctp.compare([H(far), H("2.9.1")], T("2.9.1"))
-    assert f.missing_tag == [V(far)]
-
-
-def test_an_archive_heading_above_every_tag_is_not_excused():
-    """#4396 review: `## [v99.0.0]` at the bottom of the archive passed."""
-    heads = [H("2.9.0"), H("1.0.0", source="CHANGELOG-archive.md"),
-             H("99.0.0", source="CHANGELOG-archive.md")]
-    f = ctp.compare(heads, T("2.9.0", "1.0.0"))
-    assert f.missing_tag == [V("99.0.0")]
-
-
-def test_only_the_first_heading_of_the_main_file_is_excused():
-    f = ctp.compare([H("2.9.0"), H("2.10.0")], T("2.9.0"))
-    assert f.missing_tag == [V("2.10.0")]
-    f = ctp.compare([H("2.10.0", source="CHANGELOG-archive.md")], T("2.9.0"))
-    assert f.missing_tag == [V("2.10.0")]
-
-
-def test_a_far_future_archive_heading_is_exit_1(run):
-    rc, out = run(T("2.0.0"), f"## [v2.0.0] — a ({D})\n", "## [v99.0.0] - fake (2026-01-01)\n",
-                  changed=False)
-    assert rc == 1 and "heading `## [v99.0.0]` has no git tag" in out.out
 
 
 # ── F3: a heading variant is a finding, not invisible ───────────────────────
@@ -435,7 +382,7 @@ def _real_tags():
 def test_the_repository_headings_all_have_tags():
     """The real CHANGELOG files: every heading has its tag (or a reasoned
     exception) and no version is a heading twice. Only these directions — a
-    tag pushed elsewhere (a hotfix, or a tag a day after its wrap-up) must not
+    tag pushed elsewhere must not
     fail an unrelated run. Skipped on a checkout without tags; CI's Lint job
     runs the gate itself."""
     tags = _real_tags()

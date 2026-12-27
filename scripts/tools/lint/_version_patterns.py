@@ -32,11 +32,7 @@ RULE_PACKS_DIR = REPO_ROOT / "rule-packs"
 DOCS_DIR = REPO_ROOT / "docs"
 
 # The one tree whose `.jsx` front matter `version:` tracks the platform
-# version. Shared by BOTH ends — `bump_docs.py` writes it, and
-# `validate_docs_versions.check_e2e_and_jsx_versions` checks it. They used to
-# name two different trees, so `getting-started/wizard.jsx` was checked but
-# never written, and the next platform bump would have failed CI (#1614).
-# Repo-relative POSIX string because bump_docs globs from REPO_ROOT.
+# version. Read by `validate_docs_versions.check_e2e_and_jsx_versions` (#1614).
 PORTAL_JSX_FRONTMATTER_ROOT = "tools/portal/src"
 
 # ============================================================================
@@ -267,8 +263,8 @@ SKIP_RULE_PACK_FILES = {"CHANGELOG.md", "CHANGELOG.en.md", "benchmarks.md",
 # (`dx/doc_coverage.py`, whose `root_md_files` carries it) would exclude the
 # genuine article if it matched on names — which is why the name view is the
 # derived one and why "just compare names" is the wrong fix here.
-# Readers that only ever walk `docs/` (`bump_docs._count_docs`,
-# `validate_docs_versions.count_bilingual_pairs`) take the name view.
+# A reader that only ever walks `docs/`
+# (`validate_docs_versions.count_bilingual_pairs`) takes the name view.
 #
 # ⚠️ Deliberately a literal set rather than `Path.is_symlink()`: a checkout
 # without symlink support materialises these as 12-byte path stubs, so the
@@ -350,8 +346,7 @@ AUTO_FIX_PATTERNS: Dict[str, Dict[str, Any]] = {
 # ============================================================================
 # Release-tag currency patterns (TB-F1 class — RELEASE tags, not image tags)
 # ============================================================================
-# bump_docs' auto-rewrite rule only matches the bold ``**`tools/vX`**`` form,
-# so the code-block release-tag forms below drifted unsynced and shipped stale
+# The release-tag forms below once drifted and shipped stale
 # (burned #141 Track B / TB-F1: `tools/v2.7.0` install examples while latest was
 # `tools/v2.8.0`). Image tags (`da-tools:vX`, `threshold-exporter:vX`) are
 # covered by DA_TOOLS_TAG_PATTERN / EXPORTER_VERSION_PATTERNS; these are the

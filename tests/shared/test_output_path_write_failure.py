@@ -3432,11 +3432,10 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "tests/dx/test_generate_platform_data.py "
         "(test_a_refused_fallback_leaves_the_data_file_alone).",
     # #3981, fifteenth batch.
-    "dx/bump_docs.py":
-        "Rewrites the version and count references its rules name, and the "
-        "CHANGELOG stubs; its flags are versions and switches, not paths. A "
-        "refused target is held by tests/dx/test_bump_docs.py "
-        "(test_init_changelog_writes_neither_when_one_is_refused).",
+    "dx/sync_counts.py":
+        "Rewrites the count sentences its rules name; its flags are switches. A "
+        "refused target is held by tests/dx/test_sync_counts.py "
+        "(test_two_rules_on_one_file_both_land_and_a_refused_target_writes_nothing).",
     # #3981, sixteenth batch.
     "lint/check_head_blob_hygiene.py":
         "`--fix` rewrites the working copies of the HEAD blobs it found "

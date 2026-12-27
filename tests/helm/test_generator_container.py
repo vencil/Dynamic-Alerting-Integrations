@@ -130,8 +130,8 @@ def _values_file(tmp_path: Path, tree: dict) -> Path:
 # ── required: no switch ──────────────────────────────────────────────────────
 def test_values_required_with_explicit_pin() -> None:
     """No `enabled` switch any more (#2903), no policy escape hatch, and the
-    image tag is a written fact — the capability gate and bump_docs both read
-    it from values.yaml."""
+    image tag is a written fact — the capability gate reads it from
+    values.yaml, and a release stamps it there."""
     values = yaml.safe_load((_CHART / "values.yaml").read_text(encoding="utf-8"))
     gen = values["generator"]
     assert "enabled" not in gen

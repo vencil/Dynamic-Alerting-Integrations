@@ -1494,7 +1494,7 @@ RECIPES: list[Recipe] = [
       doc_check=_validate_config_doc()),
     R("validate_config", "full",
       lambda t, s: ["--config-dir", str(SEED_CONF_D),
-                    "--rule-packs", str(RULE_PACKS), "--version-check", "--json"],
+                    "--rule-packs", str(RULE_PACKS), "--json"],
       doc_check=_validate_config_doc()),
     R("validate_config", "broken-yaml",
       lambda t, s: ["--config-dir", _confd_with_broken_yaml(t), "--json"],

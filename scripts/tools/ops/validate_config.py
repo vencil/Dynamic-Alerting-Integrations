@@ -46,8 +46,7 @@ Usage:
     --config-dir components/threshold-exporter/config/conf.d/ \\
     --policy .github/deployment-policy.yaml \\
     --rule-packs rule-packs/ \\
-    --lint-policy .github/custom-rule-policy.yaml \\
-    --version-check
+    --lint-policy .github/custom-rule-policy.yaml
 
   # JSON output for CI consumption:
   python3 scripts/tools/ops/validate_config.py \\
@@ -125,10 +124,6 @@ _HELP = {
     'rule_packs': {
         'zh': '用於自訂規則 lint 的 rule-packs/ 目錄路徑',
         'en': 'Path to rule-packs/ directory for custom rule lint'
-    },
-    'version_check': {
-        'zh': '同時執行版本一致性檢查',
-        'en': 'Also run version consistency check'
     },
     'json': {
         'zh': '將結果輸出為 JSON (供 CI 使用)',
@@ -1572,76 +1567,6 @@ def _policy_dsl_threshold_notes(views: dict[str, dict[str, object]]) -> list[str
 
 
 # ============================================================
-# Check 7: Version consistency
-# ============================================================
-def check_versions() -> dict[str, object]:
-    """Run bump_docs.py --check for version consistency."""
-    # ⛔ `dx/`, not `_THIS_DIR`. bump_docs.py has never lived beside this
-    # file, so this check has never once run: `make validate-config` was
-    # red for every developer with "can't open file .../ops/bump_docs.py".
-    # ⛔ Resolve BEFORE shelling out, and say so plainly when it is absent.
-    # `subprocess.run([sys.executable, "<missing>.py"])` does NOT raise
-    # FileNotFoundError — the INTERPRETER exists, so it starts, prints
-    # "can't open file ..." and exits 2. That is why the `except
-    # FileNotFoundError` branch below was unreachable, and why this check
-    # spent years reporting a bare interpreter error as `[FAIL] versions`
-    # (#1461).
-    # ⚠️ In the published da-tools image this file lives at
-    # `/opt/da-tools/validate_config.py` and `build.sh` FLATTENS the tool set,
-    # so neither `<parent>/dx/bump_docs.py` nor a sibling copy exists —
-    # bump_docs.py is not in the shipped tool list at all. Version/count
-    # consistency is a repo-maintainer gate (`make version-check`,
-    # `make pre-tag`), not something a customer runs from the image. So the
-    # honest answer there is "not applicable here", not a red check.
-    _bump_docs = _THIS_DIR.parent / "dx" / "bump_docs.py"
-    if not _bump_docs.is_file():
-        return _make_result(
-            "versions", WARN,
-            ["Skipped: bump_docs.py is not present in this installation "
-             f"(looked for {_bump_docs}).",
-             "This check is a repository-maintainer gate; the published "
-             "da-tools image ships a flattened tool set that excludes it.",
-             "In a repo checkout run: python3 scripts/tools/dx/bump_docs.py "
-             "--check && python3 scripts/tools/dx/bump_docs.py "
-             "--sync-counts --check"])
-
-    cmd = [sys.executable, str(_bump_docs), "--check"]
-
-    try:
-        # ⛔ Same reason as `check_custom_rules`: bump_docs.py forces UTF-8 on
-        # its own stdout and prints `✅`, so decoding it with the locale codec
-        # crashes this checker outright on a non-UTF-8 developer machine.
-        # Before the `dx/` path fix this never surfaced — the wrong path made
-        # the child print pure-ASCII "can't open file", which any codec
-        # decodes. Fixing the path is what made the latent half reachable.
-        # ⛔ Not 15s. `bump_docs --check` now reads ~400 tracked files (#1407
-        # repointed the JSX front-matter glob at `tools/portal/**`), and this
-        # host measures min 3.9 / median 11.2 / max 21.8 seconds across six
-        # runs — i.e. the old bound sat INSIDE the normal distribution and
-        # turned an ordinary slow run into `[FAIL] versions: Version check
-        # timed out`, which the caller cannot distinguish from real drift. A
-        # timeout is a hang detector, not a performance budget; it belongs far
-        # above the working range. Re-measure if the tracked-file set grows
-        # again.
-        result = subprocess.run(cmd, capture_output=True, text=True,
-                                encoding="utf-8", errors="replace",
-                                timeout=120)
-        output = (result.stdout + result.stderr).strip()
-        lines = [l for l in output.split("\n") if l.strip()] if output else []
-
-        if result.returncode != 0:
-            return _make_result("versions", FAIL, lines)
-        return _make_result("versions", PASS,
-                            lines or ["Version numbers consistent"])
-    except subprocess.TimeoutExpired:
-        return _make_result("versions", FAIL, ["Version check timed out"],
-                            caller_error=True)
-    except FileNotFoundError:
-        return _make_result("versions", FAIL, ["bump_docs.py not found"],
-                            caller_error=True)
-
-
-# ============================================================
 # Check 9: Tenant declaration uniqueness (#1577)
 # ============================================================
 def check_tenant_uniqueness(config_dir: str) -> dict[str, object]:
@@ -2786,13 +2711,6 @@ CHECKS: "tuple[Check, ...]" = (
         "inherited from a `_defaults.yaml`.",
         "docs/design/conf-d-inheritance.md",
     ),
-    # `bump_docs.py --check` version consistency. Only with --version-check.
-    Check(
-        "versions",
-        lambda i: _call(check_versions) if i.args.version_check else None,
-        "Run: make version-check && make bump-docs to synchronize version numbers.",
-        "docs/internal/github-release-playbook.md",
-    ),
     # Declarative Policy-as-Code DSL evaluation (`_policies` in the root
     # _defaults.yaml, or --policy-dsl).
     Check(
@@ -2944,9 +2862,9 @@ def _caveat_applies(row: dict[str, object]) -> bool:
     its input) and that is not itself the row reporting them.
 
     ⛔ The first draft asked ``r["check"] != "yaml_syntax"``, which told
-    ``versions`` (a ``bump_docs.py`` subprocess) and ``custom_rules`` (which
-    reads ``--rule-packs``) that a broken file in ``conf.d/`` was why they
-    failed — a false attribution printed straight at the customer.
+    ``custom_rules`` (which reads ``--rule-packs``) that a broken file in
+    ``conf.d/`` was why it failed — a false attribution printed straight at
+    the customer.
 
     Rows built by hand rather than through ``_run_check`` keep the caveat,
     which is the older behaviour and the safer default: a missing caveat
@@ -3087,9 +3005,8 @@ def _reads_config_dir(config_dir, args, kwargs) -> bool:
     """Was this check actually handed the tree ``--config-dir`` points at?
 
     #1448: the skipped-file caveat used to be attached to every row except
-    ``yaml_syntax``, so ``versions`` (which shells out to ``bump_docs.py``)
-    and ``custom_rules`` (which reads ``--rule-packs``) were told that an
-    unreadable file in ``conf.d/`` was why they failed.
+    ``yaml_syntax``, so ``custom_rules`` (which reads ``--rule-packs``) was
+    told that an unreadable file in ``conf.d/`` was why it failed.
 
     ⛔ The answer comes from the **value that was passed**, not from a
     parameter name. An earlier version asked
@@ -3475,8 +3392,6 @@ def _main() -> "Report | None":
     parser.add_argument("--lint-policy", metavar="PATH", help=_h('lint_policy'))
     parser.add_argument("--rule-packs",
                         help=_h('rule_packs'))
-    parser.add_argument("--version-check", action="store_true",
-                        help=_h('version_check'))
     add_json_arg(parser, _h('json'))
     # #3797: a declared document, judged and read once below.
     _lib_input.add_input(parser, "--policy-dsl", decode=pe_policy_file_document(),
@@ -3548,7 +3463,7 @@ def _main() -> "Report | None":
     # Exit code
     has_fail = any(r["status"] == FAIL for r in results)
     # #452/#737: a FAIL caused by a missing/timed-out prerequisite tool
-    # (lint_custom_rules.py / bump_docs.py) is a caller-error (exit 2), not a
+    # (lint_custom_rules.py) is a caller-error (exit 2), not a
     # config validation finding (exit 1).
     # #1448: …but only for a check that could actually read the customer's
     # config. If `yaml_syntax` named a file it could not read, a later
@@ -3558,7 +3473,7 @@ def _main() -> "Report | None":
     #
     # ⛔ Per row, not globally. The first version of this asked only "was
     # anything unreadable?" and downgraded EVERY caller-error — so a
-    # genuine `bump_docs.py not found` from `versions`, which never opens
+    # genuine `lint_custom_rules.py not found` from `custom_rules`, which never opens
     # anything under `--config-dir`, silently became exit 1 because an
     # unrelated tenant file was saved in the wrong code page. That is the
     # same false attribution `_caveat_applies` exists to prevent, made in

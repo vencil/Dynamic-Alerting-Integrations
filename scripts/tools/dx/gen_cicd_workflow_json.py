@@ -14,7 +14,7 @@ The deploy methods' workflows are mostly the same lines, and the page that
 imports this has a size budget, so a shared line is written once: ``lines``
 holds strings, and where the methods differ an object with each method's lines.
 
-Renovate and ``bump_docs.py`` rewrite the versions in the JSON as text, next to
+Renovate and ``stamp_release.py`` rewrite the versions in the JSON as text, next to
 the source line they move; ``--check`` is what proves the two still agree.
 
     python gen_cicd_workflow_json.py            # write the copy

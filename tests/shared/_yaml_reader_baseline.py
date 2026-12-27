@@ -78,7 +78,7 @@ ALLOWED = {
         (1, 'a GitHub workflow; read by GitHub Actions, no Go consumer'),
     ('scripts/tools/dx/_waveform_lib.py', 'load_pack'):
         (1, "a waveform pack, the repo's own test-signal input read only by the waveform tools"),
-    ('scripts/tools/dx/bump_docs.py', '_count_precommit_hook_stages'):
+    ('scripts/tools/dx/sync_counts.py', '_count_precommit_hook_stages'):
         (1, '.pre-commit-config.yaml, read only by pre-commit (Python)'),
     ('scripts/tools/dx/gen_agent_adapters.py', 'load_model_tiers'):
         (1, '.agents/model-tiers.yaml, role tier -> vendor model (#5022); the agent-adapter generator is its only reader'),

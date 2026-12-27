@@ -286,7 +286,7 @@ da-tools parser <subcommand> [flags]
 2. `$DA_PARSER_BINARY` 環境變數
 3. `$PATH` 上的 `da-parser`
 
-找不到時印出安裝指引（從 `tools/v*` release 下載 / `sh scripts/ops/go_build.sh components/threshold-exporter/app ./cmd/da-parser /usr/local/bin/da-parser`）。
+找不到時印出安裝指引（從 GitHub Release 下載 / `sh scripts/ops/go_build.sh components/threshold-exporter/app ./cmd/da-parser /usr/local/bin/da-parser`）。
 
 **`import` 主要 flags**
 
@@ -741,7 +741,7 @@ da-tools analyze-gaps --tenant-config ./conf.d/db-a.yaml
 
 #### validate-config
 
-一站式配置驗證：YAML 格式、schema、routing、policy、版本一致性。
+一站式配置驗證：YAML 格式、schema、routing、policy。
 
 **用途**：CI/CD gate check；部署前驗證配置完整性。
 
@@ -767,7 +767,6 @@ da-tools validate-config --config-dir <path> [options]
 | `--rule-packs <PATH>` | `rule-packs/` 目錄的路徑，供自訂規則 lint 使用；lint 的檔依 `lint --rule-pack-dir` 的宣告取（頂層 `rule-pack-*.yaml`／`.yml`，其他 YAML 點名，`custom_rules` 列 FAIL；[#3426](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3426)）。⚠️ 供了但用不了 → exit 2；**省略時整個 `custom_rules` 檢查列不會出現**（#1556） | （不跑此檢查） |
 | `--lint-policy <FILE>` | 自訂規則 lint 的 policy 檔，原樣交給 lint 的 `--policy`（由 lint 判定與讀取，本工具不讀）；只與 `--rule-packs` 一起讀，單獨給是結束碼 `2`。lint 拒收它（讀不到、不是 mapping、有 lint 政策沒有的鍵）時 `custom_rules` 列是 caller error、結束碼 `2`（[#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)；先前 lint 政策跟部署端 policy 共用 `--policy`，一份檔兩種讀法） | 內建 lint 政策 |
 | `--policy-dsl <FILE>` | 獨立 Policy-as-Code DSL 檔的路徑（頂層 `policies:` key）。⚠️ 供了但用不了 → exit 2（五種形狀同 `--policy`）；修前的輸出與**完全不給旗標逐字相同**（#1556）。路徑與 UTF-8 在任何列執行前判定、檔只讀一次：讀不到或不是 UTF-8 是結束碼 `2`、`--json` 下 stdout 為空；內容（YAML、頂層、規則）仍由 `policy_dsl` 列判定（[#3797](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3797)：先前同一個檔讀兩次，第二次讀不到時讀成「沒有規則」或 traceback） | （只讀 `_defaults.yaml` 的 `_policies`） |
-| `--version-check` | 一併跑版號一致性檢查 | false |
 | `--json` | 以 JSON 輸出結果（供 CI 消費） | false |
 | `--strict` | 傳給 `routes` 列：該列以 `generate-routes --validate --strict` 判定（哪些違規因此由 WARN 升為 FAIL，見 [generate-routes](#generate-routes) 的 `--strict`） | false |
 
@@ -779,7 +778,6 @@ da-tools validate-config --config-dir <path> [options]
 - **路由**（`routes`）：這一列就是 `generate-routes --validate`，帶上你給的 `--policy` 與 `--strict`。那支指令結束碼 `0` 時這一列 PASS（它印出警告時是 WARN），`1` 時 FAIL，`2` 時 FAIL 且 `caller_error: true`；明細是它印出的內容。它判什麼、什麼會擋，見 [generate-routes](#generate-routes)；它報的共用鍵判決見下方「沒有讀取端讀的鍵」。這一列的建議照明細給：路由的行給路由的建議，`key verdict:` 的行給鍵的建議，兩種都有時兩段都給。其餘各列是在它之外另加的檢查。⚠️ v2.9.0 映像另有一列 `schema`，且租戶存在卻沒有產生任何 route／inhibit rule 的樹在那裡是 WARN <!-- image-caveat: v2.9.0 -->
 - 自訂規則 lint（`rule-packs/` 的 deny-list）——**只在給了 `--rule-packs` 時**
 - Profile 參照（租戶的 `_profile` 有沒有綁到 profile）：判定取 exporter 自己的答案（經 `da-guard effective` 的 `profile`，[#2115](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2115)），租戶從整棵樹讀、子目錄的租戶也算；profile 定義在任何根目錄平台檔的 `profiles:` 都算數（不只 `_profiles.yaml`）。`_profile` 看寫法＋繼承：寫在租戶自己條目（租戶檔或根目錄平台檔的 `tenants:`）卻沒綁到的報「unknown profile」；從 `_defaults.yaml` 繼承來的報「exporter 不從 defaults 檔綁 profile」並點名該檔。沒有 `tenants:` 的檔不算租戶：這一列在明細點名（`not a tenant: <檔>: …`，`--json` 也有），狀態不因此改變。exporter 丟掉或讀不到的檔、被拒收的樹，這一列 FAIL 並附 da-guard 的原因；找不到 da-guard，或 da-guard 本身失敗時 FAIL、結束碼 `2`（`--config-dir` 底下完全沒有設定檔時不會走到這一列：在任何檢查之前就以 `2` 點名拒收、不輸出報告，見下方結束碼表，[#3755](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3755)）（`yaml_syntax` 列另有點名的無法使用檔案（其 `unusable_files`）時為 `1`，與找不到 da-guard 相同；[#2725](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2725)）。da-guard 本身失敗指：跑不起來（例如沒有執行權限）、回了子命令不會用的結束碼、輸出不是它的 JSON 或缺本工具要讀的欄位（例如 `skipped`），或不認得本工具用的子命令與旗標（例如已發布的 v2.9.x 沒有 `effective`）——最後一種以同一組參數加 `-h` 的結束碼判定，不寫暫存檔、不讀 stderr。這幾種的建議是換新的／重建 da-guard（`make da-guard-build`），不是改設定檔。⚠️ 已知限制：da-guard 的子命令本身逾時或被 signal 終止（例如 OOM）時不在此列，該列照舊歸給設定樹、結束碼 `1`；子命令已回 exit 2、之後的版本探測（`-h`）逾時或被終止時，則會被報成太舊（結束碼 `2`）。閾值 profile 寫了路由層的鍵時這一列 FAIL、結束碼 `1`，每個 (檔案, profile, 鍵) 一行；判定取 route generator 自己記下的 [`routing_in_unread_location`](#guard)（`_grar_parse._unread_routing`，只取 profile 內的那些；哪些鍵、為什麼見該列；[#2904](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2904) 之前取 da-guard 的同名 finding），所以涵蓋任何根目錄平台檔的 `profiles:`、也包含沒有租戶綁定的 profile，樹上沒有租戶時亦同（[#2914](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2914)；先前只對 `_profiles.yaml` 發 WARN）。generator 讀不了這棵樹時這一列 FAIL、說明這項沒判（不會當成沒有 finding）。profile 裡的 `_` 開頭鍵有沒有讀取端讀，這一列不判，由 `routes` 列報的共用鍵判決報：依登錄表的 profile 層判，profile 有沒有租戶綁定、值有沒有被租戶自己的值蓋掉都一樣（`_custom_alerts`、`_silent_mode`、`_metadata` 在 profile 有人讀，不報；profile 裡的 `_profile` 永遠不生效，會報；[#3042](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3042)）。⚠️ profile 本身其餘的結構檢查（profile 不是 mapping、空 profile 時 WARN）與 `N profiles defined in _profiles.yaml` 的計數仍只讀 `_profiles.yaml`。⚠️ v2.9.0 映像只讀各租戶檔自己的 `_profile`、只認 `_profiles.yaml`；它的這一列對 profile 裡的 `_` 鍵（`_custom_alerts` 也算）報 WARN，也沒有 `unread_keys` 列 <!-- image-caveat: v2.9.0 -->
-- 版號一致性——**只在給了 `--version-check` 時**
 - Policy-as-Code DSL 評估（`_defaults.yaml` 的 `_policies`，或 `--policy-dsl`）；規則讀不懂（見 `evaluate-policy` 結束碼 `2` 那一列，#2961）時不評估任何規則：寫在 `_defaults.yaml` 的這一列 FAIL、結束碼 1，寫在 `--policy-dsl` 檔的（含 `policies:` 以外的頂層鍵）是呼叫端錯誤、結束碼 2；規則讀的值與 `evaluate-policy` 相同（閾值看 `/metrics` 發出的數字，見該節，#2115），租戶讀不到時這一列 FAIL 並附 da-guard 的原因（找不到 da-guard 或 da-guard 本身失敗時結束碼 `2`，`yaml_syntax` 列另有點名的無法使用檔案（其 `unusable_files`）時為 `1`，同 Profile 參照）。`/metrics` 沒有送出任何閾值（例如根目錄沒有 `defaults:`），或有設定了卻沒送出的閾值值（served-values 的 `unserved`）時，明細另起一行點名；判定不變，閾值規則只比 `/metrics` 實際送出的數字（[#2725](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2725)）
 - **租戶宣告唯一性**：同一個租戶 id 被**兩個檔案**同時宣告時 FAIL。⚠️ exporter 對這個狀態的回應是**拒載整個 config dir**（`DuplicateTenantError`），所以後果不是「那一個租戶失去告警」，而是**這棵樹裡每一個租戶都失去告警**，而且發生在部署／重啟當下、CI 通過之後。最常見的成因是編輯器在 `db-a.yaml` 旁邊留下一份 `db-a.yml`，但判準是「一個 id、兩個檔」——換成 `archive/db-a.yaml` 一樣會擋（#1577）。⚠️ **v2.9.0 映像沒有這一項**：同一棵樹在那顆映像上回報 `Result: PASS`、exit 0 <!-- image-caveat: v2.9.0 -->
 - **租戶檔名**（`tenant_file_name`，[#3157](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3157)）：租戶檔的檔名（去掉 `.yaml`／`.yml`）必須就是它在 `tenants:` 底下宣告的那一個租戶 id——tenant-api 以檔名當租戶 id，exporter 以 `tenants:` 的 key 當 id，所以 `es.yaml` 宣告 `es-prod` 等於同一個租戶有兩個 id（RBAC、稽核紀錄與 portal 連結對不上它的 metric，tenant-api 也以 `id_mismatch` 拒絕寫入）。FAIL、結束碼 1，每個檔一行，寫出宣告的 id 與該改成的檔名；一個檔宣告多個租戶也 FAIL，建議拆成一個租戶一個檔。挑檔方式與 exporter 相同：整棵樹都看（子目錄的檔以它自己的檔名比對），`_`、`.` 開頭的檔不看；沒有宣告租戶的檔不比對；比對分大小寫。⚠️ **變嚴格**：檔名與租戶 id 不同的樹過去會通過；把每個檔改名為 `<id>.yaml`（宣告的 id 就是 `/metrics` 已在用的那個）。⚠️ **v2.9.0 映像沒有這一項** <!-- image-caveat: v2.9.0 -->
@@ -1231,7 +1229,7 @@ da-tools guard <subcommand> [flags]
 2. `$DA_GUARD_BINARY` 環境變數
 3. `$PATH` 上的 `da-guard`
 
-找不到時印出安裝指引（從 `tools/v*` release 下載 / `sh scripts/ops/go_build.sh components/threshold-exporter/app ./cmd/da-guard /usr/local/bin/da-guard`）。
+找不到時印出安裝指引（從 GitHub Release 下載 / `sh scripts/ops/go_build.sh components/threshold-exporter/app ./cmd/da-guard /usr/local/bin/da-guard`）。
 
 **`defaults-impact` 主要 flags**
 

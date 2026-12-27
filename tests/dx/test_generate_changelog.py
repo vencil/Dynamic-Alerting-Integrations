@@ -465,7 +465,7 @@ class TestLintCannotBeSilencedByTheFileItself:
 
     @pytest.mark.parametrize("heading", [
         "## [Unrelesed]",   # typo — was silently ignored
-        "## [2.10.0] — T (2026-09-08)",  # missing `v`; bump_docs requires it
+        "## [2.10.0] — T (2026-09-08)",  # missing `v`
     ], ids=["typo", "no-v-prefix"])
     def test_an_unrecognised_heading_is_named(self, tmp_path, heading):
         """Every check is gated on having entered a section, so an
@@ -509,9 +509,7 @@ class TestLintCannotBeSilencedByTheFileItself:
         assert any("no ### subsections" in i for i in issues), issues
 
     def test_an_empty_unreleased_placeholder_is_allowed(self, tmp_path):
-        """The shape release wrap-up leaves behind after cutting Unreleased
-        into `## [vX.Y.Z]`. Flagging it would make the gate red on the release
-        commit itself — which is how a gate gets switched off."""
+        """The shape CHANGELOG.md is in: changes go to `changelog.d/`."""
         f = self._make(tmp_path,
                        "## [Unreleased]\n\n<!-- next release goes here -->\n\n"
                        "## [v2.9.0] — T (2026-06-06)\n\n### Fixed\n- a\n")
@@ -1401,7 +1399,7 @@ class TestStaleIgnoredCommits:
         assert gc.stale_ignored_commits([repo["old"]], None) == []
 
     def test_check_mode_fails_on_a_stale_entry(self, repo, capsys, cli_argv):
-        Path(".changelog-lint-ignore").write_text(f"{repo['old']}  # pre-tag\n",
+        Path(".changelog-lint-ignore").write_text(f"{repo['old']}  # reason\n",
                                                   encoding="utf-8")
         cli_argv("generate_changelog.py", "--check")
         assert gc.main() == EXIT_VIOLATION

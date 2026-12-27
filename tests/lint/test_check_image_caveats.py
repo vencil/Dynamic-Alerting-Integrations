@@ -4,7 +4,7 @@ The gate's job is to make "the published image still behaves the old way"
 caveats expire at release instead of by memory. The controls that matter most
 are at the bottom: on the REAL tree the gate is green today, and it turns red
 on every marker the moment the da-tools version moves past v2.9.0 — which is
-what `bump_docs.py --tools` does at release.
+what a release does.
 """
 from __future__ import annotations
 
@@ -248,8 +248,8 @@ def test_every_real_marker_expires_when_the_version_moves() -> None:
         for p in gate.iter_markdown(_REPO_ROOT)
         for line in p.read_text(encoding="utf-8").splitlines()
     )
-    # Zero markers is a legitimate state right after a release (the wrap-up
-    # removes every caveat it outlived), so the count is not required to be
+    # Zero markers is a legitimate state right after a release (every caveat it
+    # outlived is removed), so the count is not required to be
     # positive: the stale-on-bump mechanism itself is proven on a synthetic
     # tree by test_a_marker_older_than_version_is_stale. What this live
     # control still pins: the bump reports exactly the markers, as stale, and

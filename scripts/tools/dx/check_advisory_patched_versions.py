@@ -38,14 +38,14 @@ Advisory states: `draft`, `triage` and `published` are checked; `closed` and
 `withdrawn` make no claim and are skipped; any other value (or none) is rc 2,
 not a silent skip.
 
-⚠️ Timing — what this does NOT do. It runs at `make pre-tag`, before the tag is
-pushed, so the version a release is about to create does not exist yet and
-cannot be named. The flow it supports: tag → release publishes the fixed
-version → fill `patched_versions` → publish the advisory. If that last fill is
-forgotten, the NEXT pre-tag (any line) fails here. It does not fail the
-release that carries the fix itself.
+⚠️ Timing — run it after a release (`make advisory-patched-check`). Before one,
+the version about to be published does not exist yet and cannot be named. The
+flow it supports: the release publishes the fixed version → fill
+`patched_versions` → publish the advisory. If that fill is forgotten, every
+later run fails here. Nothing in release.yaml runs it: the workflow's token
+cannot read drafts.
 
-It runs whether or not `ADVISORY_ACK=1` is set: that acknowledges "drafts exist
+Its verdict is the same whether or not `ADVISORY_ACK=1` is set: that acknowledges "drafts exist
 and are not published now", which says nothing about whether a row is right.
 
 `--drafts` (`make draft-advisory-check`) asks the other question instead: is any
@@ -422,7 +422,7 @@ def check_drafts(advisories: List[dict], acknowledged: bool) -> int:
     print("   Decide for each whether this release publishes it (usually patched_versions "
           "needs filling too).", file=out)
     print("   Not publishing now is fine, but it has to be a decision: "
-          "ADVISORY_ACK=1 make pre-tag", file=out)
+          "ADVISORY_ACK=1 make draft-advisory-check", file=out)
     return EXIT_VIOLATION
 
 

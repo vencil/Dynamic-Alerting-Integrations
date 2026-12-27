@@ -37,7 +37,7 @@ lint-docs: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 一站式文件 lint（versio
 		$(ARGS)
 
 .PHONY: lint-image-caveats
-lint-image-caveats: ## 「已發布映像還是舊行為」註記的到期閘門：標記 <!-- image-caveat: vX.Y.Z --> 舊於 da-tools VERSION 即失敗（pre-tag 會跑）
+lint-image-caveats: ## 「已發布映像還是舊行為」註記的到期閘門：標記 <!-- image-caveat: vX.Y.Z --> 對應的映像已不是最新就失敗（pre-commit 與發布的 Plan 都會看）
 	@python3 ./scripts/tools/lint/check_image_caveats.py
 
 .PHONY: lint-egress
@@ -103,7 +103,7 @@ lint-e2e: ## Playwright 專用 lint（test.fixme/skip guard，A-13 enforcement�
 lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / jsx-i18n / esbuild parse / line-count / registry-jsx parity / design-token ESLint ratchet
 	@# Bundle of every lint that protects the docs/interactive/ tree.
 	@# Each script exits 0 on success / 1 on findings. Run from repo
-	@# root; designed for CI + local pre-tag verification.
+	@# root; designed for CI and local verification.
 	@echo "==> jsx-loader-compat"
 	@python3 scripts/tools/lint/check_jsx_loader_compat.py
 	@echo "==> undefined --da-* tokens"
@@ -178,15 +178,6 @@ lint-new-script: ## Run all CLI/SAST conventions on a single new lint script (PR
 	@echo ""
 	@echo "✓ All convention gates pass for $(SCRIPT)"
 
-.PHONY: version-show
-version-show: ## 顯示目前各版號線（含讀不到 SSOT 的線）
-	@python3 ./scripts/tools/dx/bump_docs.py --show-current
-
-.PHONY: bump-docs
-bump-docs: ## 更新版號引用 (使用: make bump-docs PLATFORM=0.10.0 TOOLS=0.2.0 EXPORTER=0.6.0 PORTAL=2.8.0 TENANT_API=2.9.20)
-	@python3 ./scripts/tools/dx/bump_docs.py \
-		$(if $(PLATFORM),--platform $(PLATFORM)) \
-		$(if $(EXPORTER),--exporter $(EXPORTER)) \
-		$(if $(TOOLS),--tools $(TOOLS)) \
-		$(if $(PORTAL),--portal $(PORTAL)) \
-		$(if $(TENANT_API),--tenant-api $(TENANT_API))
+.PHONY: playbook-freshness-ll
+playbook-freshness-ll: ## 檢查 Playbook 與 LL 條目的知識退火狀態
+	@python3 scripts/tools/lint/check_playbook_freshness.py --scan-ll

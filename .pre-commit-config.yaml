@@ -2175,8 +2175,8 @@ repos:
         additional_dependencies: [*pyyaml]
         pass_filenames: false
         # #1352 case A: components/da-portal/README.md taught customers to
-        # `helm install … oci://…/charts/da-portal`, bump_docs.py kept that
-        # version string fresh at every release wrap, and release-portal pushed
+        # `helm install … oci://…/charts/da-portal`, every release kept that
+        # version string fresh, and the release flow pushed
         # a Docker image and nothing else. Four releases, every gate green, and
         # a 403 for anyone who followed the README.
         #
