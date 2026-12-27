@@ -38,7 +38,7 @@ jobs:
   plan:
     name: Plan
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read   # the `release` environment's protection rules
@@ -502,7 +502,7 @@ jobs:
     name: Redeploy the docs site and compare benchmarks
     needs: [plan, publish]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       actions: write
     steps:
