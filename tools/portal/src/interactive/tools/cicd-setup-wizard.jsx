@@ -11,6 +11,7 @@ import { CICD_STEPS as STEPS, CICD_CI_OPTIONS as CI_OPTIONS, CICD_DEPLOY_OPTIONS
 import { CICD_DEFAULT_DA_TOOLS_IMAGE, cicdGenerateInitCommand as generateInitCommand, cicdGenerateDockerCommand as generateDockerCommand, cicdGenerateFileTree as generateFileTree, cicdGenerateGitHubActionsPreview as generateGitHubActionsPreview } from './cicd-setup-wizard/utils/generators.js';
 import { SELECTABLE_PACKS as RULE_PACKS } from './_common/data/pack-catalog.js';
 import { CATEGORY_LABELS } from './_common/data/rule-packs.js';
+import { DevVersionNote } from './_common/components/DevVersionNote.jsx';
 import { ErrorBoundary } from './_common/components/ErrorBoundary.jsx';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
 import { isValidTenantId, TENANT_ID_DESCRIPTION } from './_common/validation/tenant-id.js';
@@ -340,6 +341,8 @@ function StepReview({ config, onChange }) {
                  'Blank uses the default: this da-tools release\'s version tag. Same knob as the CLI --da-tools-image. We move :latest; a tag on your own registry can be repointed too — pin a digest if you need reproducibility.')}
             </p>
           </div>
+
+          <DevVersionNote text={`${initCmd}\n${dockerCmd}`} />
 
           {/* da-tools init command */}
           <div className="mb-4">

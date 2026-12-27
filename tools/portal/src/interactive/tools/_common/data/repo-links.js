@@ -5,8 +5,11 @@ purpose: |
   document as `${REPO_BASE}/<path in the repo>`: the da-portal image serves no
   documentation site, so a relative link there falls back to the Hub.
   scripts/tools/lint/lint_html_doc_links.py checks that each path exists.
+  RELEASES_URL lists the published versions.
 ---
 
 const REPO_BASE = 'https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main';
 
-export { REPO_BASE };
+const RELEASES_URL = 'https://github.com/vencil/Dynamic-Alerting-Integrations/releases';
+
+export { REPO_BASE, RELEASES_URL };
