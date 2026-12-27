@@ -116,6 +116,9 @@ type apiRoute struct {
 	// tenant-enumeration oracle). Otherwise the parameters are checked first,
 	// and the gate sees only values they accepted.
 	GateFirst bool
+	// Bar is what the handler asks for beyond the gate, for REFERENCE.md
+	// (reference_doc_test.go); "" when the gate is the whole check.
+	Bar string
 	// Endpoint is the handler with the query it takes (handler.WithQuery).
 	Endpoint *handler.QueryRoute
 	// Only, when set, registers the route only when it reports true.
@@ -190,13 +193,13 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// (ADR-405): the gate confirms read on the tenant; PUT's
 		// tenant-admin check is inside the handler.
 		{Method: http.MethodGet, Mount: tenant, Path: "/federation", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(no, federation.GetTenantFederation(deps))},
-		{Method: http.MethodPut, Mount: tenant, Path: "/federation", Params: tenantID(handler.TenantWrite), Gate: gateTenantRead, Endpoint: q(no, federation.PutTenantFederation(deps))},
+		{Method: http.MethodPut, Mount: tenant, Path: "/federation", Params: tenantID(handler.TenantWrite), Gate: gateTenantRead, Bar: "admin on the tenant", Endpoint: q(no, federation.PutTenantFederation(deps))},
 		{Method: http.MethodGet, Mount: tenant, Path: "/federation/log-visibility", Params: tenantID(handler.TenantRead), Gate: gateTenantRead, Endpoint: q(no, federation.GetTenantLogVisibility(deps))},
-		{Method: http.MethodPut, Mount: tenant, Path: "/federation/log-visibility", Params: tenantID(handler.TenantWrite), Gate: gateTenantRead, Endpoint: q(no, federation.PutTenantLogVisibility(deps))},
+		{Method: http.MethodPut, Mount: tenant, Path: "/federation/log-visibility", Params: tenantID(handler.TenantWrite), Gate: gateTenantRead, Bar: "admin on the tenant", Endpoint: q(no, federation.PutTenantLogVisibility(deps))},
 
 		// Batch operations: read on some tenant at the gate; per-tenant
 		// write permission is enforced inside the handler.
-		{Method: http.MethodPost, Path: "/tenants/batch", Gate: gateAnyTenantRead, Endpoint: q(handler.BatchQuery, handler.BatchTenants(deps))},
+		{Method: http.MethodPost, Path: "/tenants/batch", Gate: gateAnyTenantRead, Bar: "write on every tenant named", Endpoint: q(handler.BatchQuery, handler.BatchTenants(deps))},
 
 		// Groups, RBAC-filtered. Every group route decides per member
 		// (groupVisible; DELETE needs write on every member, a PUT edit on
@@ -204,15 +207,15 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// any-tenant WRITE gate.
 		{Method: http.MethodGet, Path: "/groups", Gate: gateAnyTenantRead, Endpoint: q(no, handler.ListGroups(deps))},
 		{Method: http.MethodGet, Mount: group, Path: "/", Params: tenantID(handler.Group), Gate: gateAnyTenantRead, Endpoint: q(no, handler.GetGroup(deps))},
-		{Method: http.MethodPut, Mount: group, Path: "/", Params: tenantID(handler.Group), Gate: gateAnyTenantWrite, Endpoint: q(no, handler.PutGroup(deps))},
-		{Method: http.MethodDelete, Mount: group, Path: "/", Params: tenantID(handler.Group), Gate: gateAnyTenantWrite, Endpoint: q(no, handler.DeleteGroup(deps))},
-		{Method: http.MethodPost, Mount: group, Path: "/batch", Params: tenantID(handler.Group), Gate: gateAnyTenantRead, Endpoint: q(handler.BatchQuery, handler.GroupBatch(deps))},
+		{Method: http.MethodPut, Mount: group, Path: "/", Params: tenantID(handler.Group), Gate: gateAnyTenantWrite, Bar: "creating: write on every member; editing: write on one member", Endpoint: q(no, handler.PutGroup(deps))},
+		{Method: http.MethodDelete, Mount: group, Path: "/", Params: tenantID(handler.Group), Gate: gateAnyTenantWrite, Bar: "write on every member", Endpoint: q(no, handler.DeleteGroup(deps))},
+		{Method: http.MethodPost, Mount: group, Path: "/batch", Params: tenantID(handler.Group), Gate: gateAnyTenantRead, Bar: "write on every member", Endpoint: q(handler.BatchQuery, handler.GroupBatch(deps))},
 		// Members one at a time: write on that tenant, inside the handler;
 		// the group must be visible. A new member is held to the write rule;
 		// removing one takes any id a read accepts, so a stored member the
 		// write rule refuses (ADR-202) can be removed.
-		{Method: http.MethodPut, Mount: group, Path: "/members/{tenant}", Params: []func(http.Handler) http.Handler{handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantWrite)}, Gate: gateAnyTenantWrite, Endpoint: q(no, handler.PutGroupMember(deps))},
-		{Method: http.MethodDelete, Mount: group, Path: "/members/{tenant}", Params: []func(http.Handler) http.Handler{handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantRead)}, Gate: gateAnyTenantWrite, Endpoint: q(no, handler.DeleteGroupMember(deps))},
+		{Method: http.MethodPut, Mount: group, Path: "/members/{tenant}", Params: []func(http.Handler) http.Handler{handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantWrite)}, Gate: gateAnyTenantWrite, Bar: "write on that member", Endpoint: q(no, handler.PutGroupMember(deps))},
+		{Method: http.MethodDelete, Mount: group, Path: "/members/{tenant}", Params: []func(http.Handler) http.Handler{handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantRead)}, Gate: gateAnyTenantWrite, Bar: "write on that member", Endpoint: q(no, handler.DeleteGroupMember(deps))},
 
 		// Saved views. ⛔ Platform "*" gate on purpose: a view has no owner,
 		// no org and no per-tenant filter — the handlers return and
@@ -221,13 +224,13 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// handler: a "*" rule with NO org-scope (rbac.PlatformNonOrgScoped) —
 		// read for GET, write for PUT/DELETE. An org-scoped "*" rule passes
 		// this gate and is refused there.
-		{Method: http.MethodGet, Path: "/views", Gate: gatePlatformRead, Endpoint: q(no, handler.ListViews(deps))},
-		{Method: http.MethodGet, Mount: view, Path: "/", Params: tenantID(handler.View), Gate: gatePlatformRead, Endpoint: q(no, handler.GetView(deps))},
-		{Method: http.MethodPut, Mount: view, Path: "/", Params: tenantID(handler.View), Gate: gatePlatformWrite, Endpoint: q(no, handler.PutView(deps))},
-		{Method: http.MethodDelete, Mount: view, Path: "/", Params: tenantID(handler.View), Gate: gatePlatformWrite, Endpoint: q(no, handler.DeleteView(deps))},
+		{Method: http.MethodGet, Path: "/views", Gate: gatePlatformRead, Bar: "that rule has no `org-scope`", Endpoint: q(no, handler.ListViews(deps))},
+		{Method: http.MethodGet, Mount: view, Path: "/", Params: tenantID(handler.View), Gate: gatePlatformRead, Bar: "that rule has no `org-scope`", Endpoint: q(no, handler.GetView(deps))},
+		{Method: http.MethodPut, Mount: view, Path: "/", Params: tenantID(handler.View), Gate: gatePlatformWrite, Bar: "that rule has no `org-scope`", Endpoint: q(no, handler.PutView(deps))},
+		{Method: http.MethodDelete, Mount: view, Path: "/", Params: tenantID(handler.View), Gate: gatePlatformWrite, Bar: "that rule has no `org-scope`", Endpoint: q(no, handler.DeleteView(deps))},
 
 		// Task polling (async batch operations).
-		{Method: http.MethodGet, Path: "/tasks/{id}", Params: tenantID(handler.Opaque), Gate: gateAnyTenantRead, Endpoint: q(no, handler.GetTask(deps))},
+		{Method: http.MethodGet, Path: "/tasks/{id}", Params: tenantID(handler.Opaque), Gate: gateAnyTenantRead, Bar: "only the caller who submitted the task", Endpoint: q(no, handler.GetTask(deps))},
 
 		// PR/MR tracking (ADR-301), GitHub PRs and GitLab MRs alike.
 		{Method: http.MethodGet, Path: "/prs", Gate: gateAnyTenantRead, Endpoint: q(handler.PRQuery, handler.ListPRs(deps)), Only: withPRTracker},
@@ -240,7 +243,7 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// the handler; its route keeps the "*" gate, which every such admin
 		// passes anyway.
 		{Method: http.MethodGet, Mount: "/federation/policy", Path: "/", Gate: gateAnyTenantRead, Endpoint: q(no, federation.GetFederationPolicy(deps))},
-		{Method: http.MethodPut, Mount: "/federation/policy", Path: "/", Gate: gatePlatformRead, Endpoint: q(no, federation.PutFederationPolicy(deps))},
+		{Method: http.MethodPut, Mount: "/federation/policy", Path: "/", Gate: gatePlatformRead, Bar: "admin on `*` by a rule with no `org-scope`", Endpoint: q(no, federation.PutFederationPolicy(deps))},
 
 		// Reverse access-report audit (ADR-305 §7). /audit is its own
 		// top-level segment, not under /tenants/{id}, so it does not take the
@@ -257,14 +260,14 @@ func apiRoutes(deps *handler.Deps) []apiRoute {
 		// each handler, because the tenant ID is in the body / query / token
 		// record, not the path. /history lists ended (revoked / expired)
 		// tokens, best effort, behind the live listing's gate and bar.
-		{Method: http.MethodPost, Mount: "/federation/tokens", Path: "/", Gate: gateAnyTenantRead, Endpoint: q(no, federation.CreateFederationToken(deps)), Only: withFederationTokens},
-		{Method: http.MethodGet, Mount: "/federation/tokens", Path: "/", Gate: gateAnyTenantRead, Endpoint: q(federation.ListTokensQuery, federation.ListFederationTokens(deps)), Only: withFederationTokens},
-		{Method: http.MethodGet, Mount: "/federation/tokens", Path: "/history", Gate: gateAnyTenantRead, Endpoint: q(federation.HistoryQuery, federation.ListFederationTokenHistory(deps)), Only: withFederationTokens},
-		{Method: http.MethodDelete, Mount: "/federation/tokens", Path: "/{id}", Params: tenantID(handler.Opaque), Gate: gateAnyTenantRead, Endpoint: q(no, federation.DeleteFederationToken(deps)), Only: withFederationTokens},
+		{Method: http.MethodPost, Mount: "/federation/tokens", Path: "/", Gate: gateAnyTenantRead, Bar: "admin on the token's tenant", Endpoint: q(no, federation.CreateFederationToken(deps)), Only: withFederationTokens},
+		{Method: http.MethodGet, Mount: "/federation/tokens", Path: "/", Gate: gateAnyTenantRead, Bar: "admin on the token's tenant", Endpoint: q(federation.ListTokensQuery, federation.ListFederationTokens(deps)), Only: withFederationTokens},
+		{Method: http.MethodGet, Mount: "/federation/tokens", Path: "/history", Gate: gateAnyTenantRead, Bar: "admin on the token's tenant", Endpoint: q(federation.HistoryQuery, federation.ListFederationTokenHistory(deps)), Only: withFederationTokens},
+		{Method: http.MethodDelete, Mount: "/federation/tokens", Path: "/{id}", Params: tenantID(handler.Opaque), Gate: gateAnyTenantRead, Bar: "admin on the token's tenant", Endpoint: q(no, federation.DeleteFederationToken(deps)), Only: withFederationTokens},
 		// ADR-405: one-shot AccountID backfill for the existing fleet. The
 		// gate checks read on "*"; the handler holds the whole-fleet bar, a
 		// non-org-scoped platform admin (PlatformAdminNonOrgScoped).
-		{Method: http.MethodPost, Path: "/federation/accounts/backfill", Gate: gatePlatformRead, Endpoint: q(no, federation.BackfillAccounts(deps)), Only: withFederationTokens},
+		{Method: http.MethodPost, Path: "/federation/accounts/backfill", Gate: gatePlatformRead, Bar: "admin on `*` by a rule with no `org-scope`", Endpoint: q(no, federation.BackfillAccounts(deps)), Only: withFederationTokens},
 	}
 }
 

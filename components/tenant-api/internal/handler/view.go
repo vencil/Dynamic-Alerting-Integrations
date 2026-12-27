@@ -88,6 +88,8 @@ func ListViews(d *Deps) http.HandlerFunc {
 // GetView handles GET /api/v1/views/{id}
 //
 // @Summary     Get a single saved view
+// @Description Returns one saved filter view.
+// @Description Requires read on "*" from a rule with no org-scope.
 // @Tags        views
 // @Produce     json
 // @Param       id path string true "View ID"
@@ -142,6 +144,8 @@ type PutViewRequest struct {
 // Creates or updates a saved view. The creator's email is recorded.
 //
 // @Summary     Create or update a saved view
+// @Description Creates the view, or replaces it whole when the id exists, and records the caller's email as its creator.
+// @Description Requires write on "*" from a rule with no org-scope.
 // @Tags        views
 // @Produce     json
 // @Param       id   path     string         true "View ID"
@@ -208,6 +212,8 @@ func PutView(d *Deps) *BodyRoute {
 // DeleteView handles DELETE /api/v1/views/{id}
 //
 // @Summary     Delete a saved view
+// @Description Deletes the view.
+// @Description Requires write on "*" from a rule with no org-scope.
 // @Tags        views
 // @Produce     json
 // @Param       id path string true "View ID"

@@ -42,7 +42,7 @@ tests:
                 held can leave tenant-api wedged; if writes then hang, restart the
                 pod. The alert clears ~15m after the last panic as it leaves the
                 window.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_async_task_panics_total"
               summary: "tenant-api async batch task panicked — task marked failed, tenant-api bug"
 
   # ⚠️ The eval at 13m is the DISCRIMINATOR for `for: 5m`: increase() is already
@@ -85,7 +85,7 @@ tests:
                 held can leave tenant-api wedged; if writes then hang, restart the
                 pod. The alert clears ~15m after the last panic as it leaves the
                 window.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_async_task_panics_total"
               summary: "tenant-api async batch task panicked — task marked failed, tenant-api bug"
       - eval_time: 30m
         alertname: TenantApiAsyncTaskPanicked

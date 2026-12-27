@@ -366,7 +366,7 @@ When both kinds are present the answer is `TENANT_STORE_FAULT`: the server's cop
 - **How to fix it**:
   - `TENANT_TREE_UNREADABLE`: repair or remove the unresolvable symlinks in git; when the tenant file being written is itself one, writing it through tenant-api is enough.
   - `TENANT_STORE_FAULT`: find the entries in the server log (`conf.d holds unreadable entries`) and remove or repair them on tenant-api's pod / volume, or reset that copy of conf.d from git. Until then every write through tenant-api is refused.
-- **Monitoring**: the gauges `tenant_api_store_unreadable_entries` and `tenant_api_store_scan_last_success_timestamp_seconds` and the alerts `TenantApiStoreUnreadable` and `TenantApiStoreScanStale` are described in [the tenant-api README's metrics table](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics).
+- **Monitoring**: the gauges `tenant_api_store_unreadable_entries` and `tenant_api_store_scan_last_success_timestamp_seconds` and the alerts `TenantApiStoreUnreadable` and `TenantApiStoreScanStale` are described in [the tenant-api reference](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#指標).
 
 ### 3.9 Every write asks the generator container first ([#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903))
 
@@ -468,7 +468,7 @@ Dev and pre-prod environments need an `_rbac.yaml` too: without one, or with no 
 
 Earlier versions let every read through in such environments and required the config only for writes; with open mode deleted ([ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md) §7) reads need it as well. Before upgrading from a version where a missing file still meant readable, add the file.
 
-Deployments whose rules carry scope limits (`environments`, `domains` or `org-scope`): all three scope axes are always enforced, and an unlabelled tenant is invisible and unwritable under a rule limiting that axis. Before upgrading, run `tenant-api config check` from the new image (its scope-check mode; see [`components/tenant-api/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md)): it lists, per scope axis, every "scope-limited rule × tenant it therefore does not grant" pair (unlabelled, or whose labels cannot be read) and exits non-zero if there is any.
+Deployments whose rules carry scope limits (`environments`, `domains` or `org-scope`): all three scope axes are always enforced, and an unlabelled tenant is invisible and unwritable under a rule limiting that axis. Before upgrading, run `tenant-api config check` from the new image (its scope-check mode; see [`components/tenant-api/OPERATIONS.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md)): it lists, per scope axis, every "scope-limited rule × tenant it therefore does not grant" pair (unlabelled, or whose labels cannot be read) and exits non-zero if there is any.
 
 ---
 

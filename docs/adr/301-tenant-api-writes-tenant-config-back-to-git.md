@@ -218,4 +218,4 @@ PR #42 還沒合併就再送一次，回 409（另有請求 ID，此處省略）
 - [ADR-203](203-conf-d-is-parsed-once.md) — 寫入前由產生器判定整棵設定樹
 - [ADR-300](300-runtime-state-lives-in-a-configmap-state-store.md) — 不寫回 Git 的執行期狀態
 - [ADR-403](403-operator-native-integration-path.md) — Operator 路徑
-- [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md) — 全部端點與環境變數
+- [tenant-api 參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md) — 全部端點與環境變數

@@ -47,6 +47,7 @@ func fieldViolations[V ~struct {
 // the platform federation whitelist.
 //
 // @Summary     Get the platform federation whitelist
+// @Description Returns the metrics tenants may federate, as the platform set them. A tenant's own subset is chosen from this list.
 // @Tags        federation
 // @Produce     json
 // @Success     200 {object} fedpolicy.Config
@@ -87,6 +88,9 @@ type PutFederationPolicyRequest struct {
 // reason — which is recorded in the `state_write` audit log (ADR-300).
 //
 // @Summary     Replace the platform federation whitelist
+// @Description Replaces the whole whitelist (`[]` clears it). Metrics it adds are checked against Prometheus when one is configured:
+// @Description a metric whose series lack the tenant label is always refused; one with no recent samples or a label name that looks
+// @Description like personal data is refused unless force is true and reason is given, which the audit log records.
 // @Tags        federation
 // @Produce     json
 // @Success     200  {object} map[string]any
@@ -340,6 +344,7 @@ func admissionMetrics(results []fedpolicy.AdmissionResult) []string {
 // (ADR-404 §白名單收錄檢查).
 //
 // @Summary     Get a tenant's effective federation metric subset
+// @Description Returns the metrics the tenant federates: its stored subset, less any metric no longer on the platform whitelist. Empty when none was stored.
 // @Tags        federation
 // @Produce     json
 // @Param       id path string true "Tenant ID"
@@ -373,6 +378,7 @@ func GetTenantFederation(d *handler.Deps) http.HandlerFunc {
 // whitelist — the 2-tier containment rule.
 //
 // @Summary     Replace a tenant's federation metric subset
+// @Description Replaces the whole subset. Every metric must be on the platform whitelist, otherwise nothing is stored (400).
 // @Tags        federation
 // @Produce     json
 // @Param       id   path string true "Tenant ID"

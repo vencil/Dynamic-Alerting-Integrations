@@ -39,7 +39,7 @@ tests:
                 (a missing directory, a hung mount: the walk has a time limit and
                 then fails fast until the stuck walk returns — restart the pod to
                 clear it). The alert clears once a walk succeeds.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_store_scan_last_success_timestamp_seconds"
               summary: "tenant-api cannot measure its conf.d copy — TenantApiStoreUnreadable is blind"
 
   # The last success is at 300s (5m) and never moves again: the age passes
@@ -77,7 +77,7 @@ tests:
                 (a missing directory, a hung mount: the walk has a time limit and
                 then fails fast until the stuck walk returns — restart the pod to
                 clear it). The alert clears once a walk succeeds.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_store_scan_last_success_timestamp_seconds"
               summary: "tenant-api cannot measure its conf.d copy — TenantApiStoreUnreadable is blind"
 
   # Healthy: the timestamp is refreshed every scrape (it equals the sample

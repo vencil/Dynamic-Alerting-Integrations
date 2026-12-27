@@ -201,9 +201,9 @@ VictoriaLogs 的查詢端點逐一列名放行，不用前綴比對。`helm/fede
 
 **還原備份一律經 `tenant-api state restore`**（操作與其他紀錄怎麼還原見 [ADR-300 §備份與還原](../adr/300-runtime-state-lives-in-a-configmap-state-store.md)），帳本只合併、不覆蓋：配發取現行帳本、備份、有效日誌 token 三者的聯集。`next_account_id` 取下列最大值，只升不降：現行計數器、備份計數器加上安全邊際、聯集中最大號碼 + 1、高水位 + 1。安全邊際預設是 conf.d 租戶數的兩倍、至少 10000，可用 `--account-id-margin` 指定。它涵蓋「兩份 ConfigMap 一起從同一份備份還原」：這時高水位與 token 紀錄也一樣舊，備份之後配發的號碼沒有任何地方記得，只能整段跳過（etcd 還原快照時用 `--bump-revision` 把版本號往前跳一大段，處理的是同一個問題）。邊際加在備份的計數器上，所以同一份備份還原兩次，第二次不會再變。帳本空白但高水位還在（重新安裝）時，用 `state restore --no-backup` 只合併現行帳本、token 與高水位。
 
-**第一次啟用聯邦時的帳本**用 `tenant-api state init-registry` 建立：沒有配發，`next_account_id` 是 1000 加上同一個預設安全邊際，所以第一個號碼不低於 11000。下列任一成立就拒絕、什麼都不寫：帳本有內容（不論能不能解析）、conf.d 還留著舊位置的帳本檔、有高水位、有效日誌 token 帶著 `account_id`、token store 讀不到，或 conf.d 有讀不出租戶的檔（邊際會算少）。以前啟用過聯邦的平台要用 `state restore`。操作步驟見 [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#已有租戶的平台第一次啟用-federation)。
+**第一次啟用聯邦時的帳本**用 `tenant-api state init-registry` 建立：沒有配發，`next_account_id` 是 1000 加上同一個預設安全邊際，所以第一個號碼不低於 11000。下列任一成立就拒絕、什麼都不寫：帳本有內容（不論能不能解析）、conf.d 還留著舊位置的帳本檔、有高水位、有效日誌 token 帶著 `account_id`、token store 讀不到，或 conf.d 有讀不出租戶的檔（邊際會算少）。以前啟用過聯邦的平台要用 `state restore`。操作步驟見 [tenant-api 維運操作](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md#已有租戶的平台第一次啟用-federation)。
 
-指令與逐步操作見 [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#state-store-的備份與還原)。
+指令與逐步操作見 [tenant-api 維運操作](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/OPERATIONS.md#state-store-的備份與還原)。
 
 **範例**：
 

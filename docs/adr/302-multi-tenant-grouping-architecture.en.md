@@ -109,5 +109,5 @@ tenant_metadata_info{owner="team-dba",runbook_url="",tenant="db-a",tier="tier-1"
 
 - [ADR-301](./301-tenant-api-writes-tenant-config-back-to-git.en.md): tenant-api's permissions and how it writes back to Git
 - [ADR-300](./300-runtime-state-lives-in-a-configmap-state-store.en.md): where group records are stored
-- [`components/tenant-api/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md): the group API's endpoints, permissions and error codes
+- [`components/tenant-api/REFERENCE.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md): the group API's endpoints, permissions and error codes
 - Implementation: `components/tenant-api/internal/groups/` (group records), `components/tenant-api/internal/handler/group.go` (API), `tools/portal/src/interactive/tools/tenant-manager/` (UI)

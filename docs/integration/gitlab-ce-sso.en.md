@@ -30,7 +30,7 @@ In GitLab **User Settings → Applications** (or Group / Admin, per scope), crea
 
 Put GitLab's client credentials into the existing `oauth2-proxy-secrets` (keys `OAUTH2_PROXY_CLIENT_SECRET` / `OAUTH2_PROXY_COOKIE_SECRET`). The chart reads the existing secret; no new channel is added.
 
-The tenant-api chart runs oauth2-proxy with a structured config file ([ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md) §10), so **the Application ID goes in the `oauth2Proxy.clientID` value**; the secret's `OAUTH2_PROXY_CLIENT_ID` is not read. GitLab's extra claims (an organization, say) are declared with `oauth2Proxy.claimHeaders` (which header carries each), and tenant-api learns them from the same file (see the [tenant-api README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md), "身分 header 由 oauth2-proxy 設定檔決定").
+The tenant-api chart runs oauth2-proxy with a structured config file ([ADR-305](../adr/305-tenant-api-establishes-caller-identity-only-inside-its-own-pod.en.md) §10), so **the Application ID goes in the `oauth2Proxy.clientID` value**; the secret's `OAUTH2_PROXY_CLIENT_ID` is not read. GitLab's extra claims (an organization, say) are declared with `oauth2Proxy.claimHeaders` (which header carries each), and tenant-api learns them from the same file (see the [tenant-api RBAC page](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/RBAC.md#身分從哪裡來) (Chinese)).
 
 Configure the `oauth2Proxy` block in the tenant-api chart (the deployment's only oauth2-proxy; the da-portal chart is a static, no-login deployment now):
 

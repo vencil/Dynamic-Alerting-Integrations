@@ -70,7 +70,7 @@ tests:
                 circuit breaker tenant_api_forge_circuit_state). The alert clears
                 once the failing writes leave the 1h window, or successful writes
                 outweigh them.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_writes_total"
               summary: "tenant-api conf.d writes are failing — at least half of the last hour's write attempts ended in a server-side error"
       - eval_time: 50m
         alertname: TenantApiWriteErrorsHigh
@@ -102,7 +102,7 @@ tests:
                 circuit breaker tenant_api_forge_circuit_state). The alert clears
                 once the failing writes leave the 1h window, or successful writes
                 outweigh them.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_writes_total"
               summary: "tenant-api conf.d writes are failing — at least half of the last hour's write attempts ended in a server-side error"
       - eval_time: 80m
         alertname: TenantApiWriteErrorsHigh
@@ -216,5 +216,5 @@ tests:
                 circuit breaker tenant_api_forge_circuit_state). The alert clears
                 once the failing writes leave the 1h window, or successful writes
                 outweigh them.
-              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
+              runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/REFERENCE.md#tenant_api_writes_total"
               summary: "tenant-api conf.d writes are failing — at least half of the last hour's write attempts ended in a server-side error"
