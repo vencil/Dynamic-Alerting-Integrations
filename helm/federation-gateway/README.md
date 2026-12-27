@@ -17,7 +17,7 @@
 | `vm-cluster` | VictoriaMetrics cluster。租戶 id 必須是 1 到 4294967295 的數字 | — |
 | `victorialogs` | 平台的 [`victorialogs`](../victorialogs/README.md)，給租戶查日誌 | 要設 `jwt.audience: tenant-federation-logs` |
 
-⚠️ 一套 tenant-api 目前只能配一個 gateway，指標與日誌要擇一。資源名稱固定，同一個 namespace 裝不下第二份；裝到別的 namespace，那一份拿不到撤銷清單，已撤銷的 token 仍然能用。
+一個 gateway 只服務一種模式。要同時開放指標與日誌，就裝兩份，見[指標與日誌都開放](#指標與日誌都開放)。
 
 ## 安裝
 
@@ -31,6 +31,31 @@ helm install federation-gateway ./helm/federation-gateway -n monitoring \
 ```
 
 `auditLog.enabled=false` 只關掉請求指標，稽核紀錄照樣寫到 stdout。要開指標，先用 [`audit-sidecar/Dockerfile`](audit-sidecar/Dockerfile) 自行 build logrotate 映像（沒有發布現成的），再設 `auditLog.image.repository` 與 `auditLog.image.tag`。
+
+### 指標與日誌都開放
+
+先照上面裝好指標那份，再在**同一個 namespace** 裝第二份給日誌用：
+
+```sh
+helm install federation-gateway-logs ./helm/federation-gateway -n monitoring \
+  --set fullnameOverride=federation-gateway-logs \
+  --set mode=victorialogs \
+  --set jwt.audience=tenant-federation-logs \
+  --set-file jwt.jwks=federation-jwks.json \
+  --set upstream.host=victorialogs.monitoring.svc \
+  --set upstream.port=9428 \
+  --set victorialogs.auth.existingSecret=victorialogs-federation-gateway \
+  --set auditLog.enabled=false
+```
+
+- **名稱要以 `federation-gateway-` 開頭**，否則安裝會失敗。平台靠這個開頭認出稽核紀錄來自 gateway。
+- **兩份共用同一份撤銷清單**，撤銷一次兩邊都生效。⛔ 不要把其中一份裝到別的 namespace：它拿不到清單，已撤銷的 token 仍然能用。
+- **兩種 token 不能互換**。發 token 時選指標或日誌（`capability`），拿到另一個 gateway 會回 403。
+- **對外各有一個網址**，Service 分別是 `federation-gateway` 與 `federation-gateway-logs`。
+- 換簽章金鑰時，兩份的 `jwt.jwks` 都要更新。
+- 有開[租戶日誌投影](../vector/README.md)時，把 `helm/vector` 的 `tenantProjectionRatePerTenant` 調成 `1280`（兩份 gateway 的合計；預設 640 只夠一份）。沒調的話，流量高的租戶在自己那份稽核紀錄會少幾筆，平台那份不受影響。
+
+請求指標與告警用 `job` 標籤區分兩份，值就是 Service 名稱。
 
 ## 上線前檢查
 

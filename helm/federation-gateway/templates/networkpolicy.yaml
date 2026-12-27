@@ -4,7 +4,7 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: {{ include "federation-gateway.name" . }}-netpol
+  name: {{ include "federation-gateway.fullname" . }}-netpol
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "federation-gateway.labels" . | nindent 4 }}

@@ -74,6 +74,8 @@ An outlier is a value more than 1.5 interquartile ranges outside the quartiles, 
 
 `client_aborted` (the user cancelled) and `backend_error` (a fault in the platform) do not count as rejections. For backend faults, see Backend Errors in Federation Audit and the traffic-by-status graph in Tenant Log Query.
 
+With a metrics and a logs gateway side by side, the Federation Audit graphs add the two up; the breakdown table at the bottom separates them in its Gateway column.
+
 ## A panel shows no data
 
 1. Press **Test** on the Grafana datasource page to confirm it reaches Prometheus.

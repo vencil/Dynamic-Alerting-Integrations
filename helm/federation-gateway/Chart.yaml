@@ -82,7 +82,8 @@ type: application
 # 0.13.0 — #5092: SECURITY, vm-cluster mode only. A path outside /api/v1/ was forwarded to vmselect verbatim, so any valid token could read another account (/select/<id>/prometheus/…), every account (/select/multitenant/…) or the tenant list (/admin/tenants). revoked_check.lua now forwards only the /api/v1/ paths it rewrote and answers 403 to the rest, and to /api/v1/rules, /alerts and /notifiers, which vmselect proxies to vmalert without the account when -vmalert.proxyURL is set; %2F is decoded before the check in this mode too. A tenant id that is not a decimal accountID 1..4294967295 also gets 403 (vmselect already refused `db-a`, but `multitenant` read every account, `0` the default one and `01001` account 1001). ⚠️ In vm-cluster mode those requests are now refused; the other modes behave as before. MINOR: no value keys change, runtime behaviour does.
 # 0.13.1 — #5054: comments and descriptions only (they ship in the package): ADR numbers follow the renumbering by topic. No template logic or value change.
 # 0.13.2 — documentation only: values.yaml comments reworded (VALUES.md is generated from them); *.md files are no longer in the package. No value or template change.
-version: 0.13.2
+# 0.14.0 — #5276: new value `fullnameOverride` (empty = the old fixed name), so a metrics and a logs release fit in one namespace and share one revocation list. It must start with `federation-gateway-` and be at most 46 characters, or the render fails. Labels and selectors do not change. MINOR: a new value key; the default render is unchanged but for the chart version label.
+version: 0.14.0
 # No appVersion (#1243): it only restated values.yaml `image.tag`, which Renovate
 # moves and appVersion it cannot. The pinned Envoy is `image.tag` / `image.digest`;
 # the app.kubernetes.io/version label is derived from `image.tag` in _helpers.tpl

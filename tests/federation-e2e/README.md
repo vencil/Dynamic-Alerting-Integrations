@@ -32,7 +32,7 @@ The log-query stack (`victorialogs-compose.yml`) comes up after the metrics stac
 | File | Role |
 |---|---|
 | `test_federation_e2e.py` | metrics scenarios (S1–S13) |
-| `test_victorialogs_e2e.py` | log scenarios (VL1–VL14), with their own fixtures |
+| `test_victorialogs_e2e.py` | log scenarios (VL1–VL15), with their own fixtures |
 | `mock_logstore.py` | echoes the tenant headers the gateway injected, and serves rows for that tenant |
 | `helpers.py` | signs tokens with tenant-api's claim shape |
 
@@ -96,6 +96,7 @@ S9 asserts a representative slice of the 404 rows, and that every element of a `
 | VL12 | In-flight slot after a client reset | `cap` slow queries whose client closes the connection mid-query → still 429 right after (Envoy's Lua filter gets no callback for a client reset), then 200 again only once the lease TTL has passed — never before it, never not at all |
 | VL13 | `/select/logsql/query` limit (ADR-405) | missing / empty / `0` / negative / signed / non-numeric / over-max / duplicate (incl. a percent-encoded key) `limit` → the gateway's own 400 (never reaches the store); trailing-slash path checked too; `1`, the max and a zero-padded value forwarded unchanged; a POST form-body limit is counted with the URL (URL + body = 400); multipart / text body or a `Content-Encoding` → 415; a `\| limit` pipe is forwarded; `hits` is not gated |
 | VL14 | `field_values` / `stream_field_values` limit (ADR-405) | missing / `0` / encoded-key zero → the store receives exactly one `limit=<max>` with the other params intact; a valid limit forwarded; over-max / duplicate / empty / negative / non-numeric → 400; POST: body limit honoured, body without one gets the URL injection, body `limit=0` → 400, multipart → 415; the Grafana data source's shape (POST, params in the URL, no body) gets the injection |
+| VL15 | A metrics and a logs gateway side by side (#5276) | both read one `revoked.txt`: each token is 200 at its own gateway and 403 at the other (audience); writing both ids to the shared file turns both into 403, clearing it brings both back |
 
 The in-flight limit is the same code in every mode. It is tested here because only this stack can make the upstream slow on demand.
 

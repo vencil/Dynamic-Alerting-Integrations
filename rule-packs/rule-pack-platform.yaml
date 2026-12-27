@@ -2415,17 +2415,20 @@ groups:
       # is down the join empties and this alert is silenced —
       # acceptable for a warning, and that outage is separately
       # alerted.
+      # `job` is the gateway's Service name. A metrics and a logs gateway can
+      # run side by side (#5276) and both count here, so each is judged on its
+      # own: summed, a busy metrics gateway would hide a rejected log client.
       - alert: FederationRejectionRateAnomaly
         expr: |
           (
-            sum by (tenant) (
+            sum by (tenant, job) (
               rate(tenant_federation_requests_total{status=~"rate_limited|auth_failed|bad_request"}[10m])
             )
             /
-            sum by (tenant) (rate(tenant_federation_requests_total[10m]))
+            sum by (tenant, job) (rate(tenant_federation_requests_total[10m]))
           ) > 0.5
           and
-          sum by (tenant) (
+          sum by (tenant, job) (
             rate(tenant_federation_requests_total{status=~"rate_limited|auth_failed|bad_request"}[10m])
           ) > 0.0167
           and on (tenant)
@@ -2436,10 +2439,10 @@ groups:
           alert_source: platform
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "Federation requests for {{ $labels.tenant }} are mostly rejected"
+          summary: "Federation requests for {{ $labels.tenant }} are mostly rejected by {{ $labels.job }}"
           description: |
-            Over 50% of tenant {{ $labels.tenant }}'s federation requests
-            have been rejected (rate-limited / auth-failed / bad-request)
+            Over 50% of tenant {{ $labels.tenant }}'s requests to gateway
+            {{ $labels.job }} have been rejected (rate-limited / auth-failed / bad-request)
             for 15m. Check the federation-audit dashboard — likely a
             leaked or misconfigured token, a tenant exceeding its rate
             limit, or whitelist / subset drift.
@@ -2450,7 +2453,7 @@ groups:
       # error is the platform's fault, not the tenant's).
       - alert: FederationGatewayBackendErrors
         expr: |
-          sum by (tenant) (
+          sum by (tenant, job) (
             rate(tenant_federation_requests_total{status="backend_error"}[10m])
           ) > 0.05
         for: 10m
@@ -2459,12 +2462,13 @@ groups:
           alert_source: platform
           tenant: "{{ $labels.tenant }}"
         annotations:
-          summary: "Federation backend errors for {{ $labels.tenant }}"
+          summary: "Federation backend errors for {{ $labels.tenant }} behind {{ $labels.job }}"
           description: |
-            The federation storage backend is returning 5xx for tenant
-            {{ $labels.tenant }} (>3/min for 10m). This is a platform
-            fault, not a tenant rejection — check the Layer 3 proxy and
-            the storage backend.
+            The backend of gateway {{ $labels.job }} is returning 5xx for
+            tenant {{ $labels.tenant }} (>3/min for 10m). This is a platform
+            fault, not a tenant rejection — check that gateway's upstream:
+            the Layer 3 proxy and the metrics store, or VictoriaLogs for a
+            logs gateway.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md"
 
       # ── Audit pipeline liveness (#566 X-4) ──────────────────────
@@ -2483,19 +2487,42 @@ groups:
       # has the `audit-metrics` container, which renders only with auditLog
       # enabled), NOT from `up`: a lost scrape target is what this alert must
       # catch, and `up` vanishes with it.
+      #
+      # Two arms. The first names a gateway nothing has scraped for 10m: a
+      # metrics and a logs gateway can run side by side (#5276) and both emit
+      # this metric, so the absence arm alone stays quiet while either lives.
+      # The gateway's name is its Deployment name, read back from the pod name
+      # and equal to the Service name in `job`. It asks for a scrape, not for
+      # rows: a logs gateway nobody has queried since its last rollout exposes
+      # no rows and is healthy. The second arm is the original one, for when
+      # scrapes work and no gateway has a row; `or on ()` drops it while the
+      # first arm fires, so one outage is one alert.
       - alert: FederationAuditPipelineSilent
         expr: |
-          absent_over_time(tenant_federation_requests_total[10m])
-          and on() count(kube_pod_container_info{container="audit-metrics"}) > 0
+          (
+            max by (namespace, job, da_cluster) (
+              label_replace(
+                kube_pod_container_info{container="audit-metrics", pod=~".+-[^-]+-[^-]+"},
+                "job", "$1", "pod", "(.+)-[^-]+-[^-]+"
+              )
+            )
+            unless on (namespace, job, da_cluster)
+            max by (namespace, job, da_cluster) (max_over_time(up[10m]) > 0)
+          )
+          or on ()
+          (
+            absent_over_time(tenant_federation_requests_total[10m])
+            and on() count(kube_pod_container_info{container="audit-metrics"}) > 0
+          )
         for: 5m
         labels:
           severity: critical
           alert_source: platform
         annotations:
-          summary: "Federation audit pipeline has produced zero rows for 10m"
+          summary: "Federation audit pipeline{{ if $labels.job }} of {{ $labels.namespace }}/{{ $labels.job }}{{ end }} has produced zero rows for 10m"
           description: |
             No `tenant_federation_requests_total` samples in the last
-            10m — federation gateway audit pipeline is broken. Check
+            10m{{ if $labels.job }} from {{ $labels.namespace }}/{{ $labels.job }}{{ end }} — federation gateway audit pipeline is broken. Check
             (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the
             Prometheus scrape target. If both gateway + sidecar are
             healthy the silence may indicate genuine zero traffic

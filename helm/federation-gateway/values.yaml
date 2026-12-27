@@ -13,6 +13,14 @@
 #
 # A request only reaches the upstream if all five pass.
 
+# Name of the Deployment, Service and every other object. Empty = `federation-gateway`.
+# Set it on the second release when tenants get both metrics and logs, for
+# example `federation-gateway-logs`; it must start with `federation-gateway-`
+# and be at most 46 characters. Labels do not change. Changing it on an existing
+# release replaces every object, the Service included, so clients of the old
+# Service name lose the gateway.
+fullnameOverride: ""
+
 # prom-label-proxy | vm-cluster | victorialogs
 #   prom-label-proxy — inject the verified tenant id as a trusted header
 #                      and forward to the federation-proxy service (IV-2a).

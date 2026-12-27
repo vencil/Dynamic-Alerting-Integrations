@@ -103,7 +103,7 @@ tests:
   - interval: 1m
     name: gateway-without-audit-sidecar-no-alert
     input_series:
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-0", container="envoy", job="kube-state-metrics"}
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="envoy", job="kube-state-metrics"}
       values: 1+0x30
     alert_rule_test:
     - eval_time: 20m
@@ -115,9 +115,55 @@ tests:
   - interval: 1m
     name: gateway-audit-deployed-not-scraped-fires
     input_series:
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-0", container="audit-metrics", job="kube-state-metrics"}
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
       values: 1+0x30
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-0", container="envoy", job="kube-state-metrics"}
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="envoy", job="kube-state-metrics"}
+      values: 1+0x30
+    alert_rule_test:
+    - eval_time: 16m
+      alertname: FederationAuditPipelineSilent
+      exp_alerts:
+      - exp_labels:
+          severity: critical
+          alert_source: platform
+          namespace: da-system
+          job: federation-gateway
+        exp_annotations:
+          summary: Federation audit pipeline of da-system/federation-gateway has produced zero rows for 10m
+          description: |
+            No `tenant_federation_requests_total` samples in the last
+            10m from da-system/federation-gateway — federation gateway audit pipeline is broken. Check
+            (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the
+            Prometheus scrape target. If both gateway + sidecar are
+            healthy the silence may indicate genuine zero traffic
+            (suppress the alert during planned maintenance).
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md
+
+  # FederationAuditPipelineSilent: audit sidecar scraped and counting → silent.
+  - interval: 1m
+    name: gateway-audit-deployed-with-traffic-no-alert
+    input_series:
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
+      values: 1+0x30
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="envoy", job="kube-state-metrics"}
+      values: 1+0x30
+    - series: up{namespace="da-system", job="federation-gateway", instance="10.0.0.8:3903"}
+      values: 1+0x30
+    - series: tenant_federation_requests_total{tenant="tenant-x", status="ok", job="federation-gateway", instance="10.0.0.8:3903"}
+      values: 0+5x30
+    alert_rule_test:
+    - eval_time: 20m
+      alertname: FederationAuditPipelineSilent
+      exp_alerts: []
+
+  # FederationAuditPipelineSilent: every gateway is scraped but none has a row
+  # (sidecar broken, or no traffic at all) → the original arm, without a name.
+  - interval: 1m
+    name: gateway-scraped-but-no-rows-fires
+    input_series:
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
+      values: 1+0x30
+    - series: up{namespace="da-system", job="federation-gateway", pod="federation-gateway-7d9f8c6b5-abcde"}
       values: 1+0x30
     alert_rule_test:
     - eval_time: 16m
@@ -137,17 +183,107 @@ tests:
             (suppress the alert during planned maintenance).
           runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md
 
-  # FederationAuditPipelineSilent: audit sidecar scraped and counting → silent.
+  # Two gateways in one namespace (#5276): the metrics gateway's scrape target is
+  # gone while the logs gateway keeps counting → the dead one is named. The
+  # absence arm alone would stay quiet here.
   - interval: 1m
-    name: gateway-audit-deployed-with-traffic-no-alert
+    name: metrics-gateway-dead-logs-gateway-alive-fires-for-the-dead-one
     input_series:
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-0", container="audit-metrics", job="kube-state-metrics"}
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
       values: 1+0x30
-    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-0", container="envoy", job="kube-state-metrics"}
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-logs-5c6d7f8b9-fghij", container="audit-metrics", job="kube-state-metrics"}
       values: 1+0x30
-    - series: tenant_federation_requests_total{tenant="tenant-x", status="ok", job="federation-gateway", instance="10.0.0.8:3903"}
+    - series: up{namespace="da-system", job="federation-gateway-logs", pod="federation-gateway-logs-5c6d7f8b9-fghij"}
+      values: 1+0x30
+    - series: tenant_federation_requests_total{tenant="tenant-x", status="ok", namespace="da-system", job="federation-gateway-logs"}
+      values: 0+5x30
+    alert_rule_test:
+    - eval_time: 16m
+      alertname: FederationAuditPipelineSilent
+      exp_alerts:
+      - exp_labels:
+          severity: critical
+          alert_source: platform
+          namespace: da-system
+          job: federation-gateway
+        exp_annotations:
+          summary: Federation audit pipeline of da-system/federation-gateway has produced zero rows for 10m
+          description: |
+            No `tenant_federation_requests_total` samples in the last
+            10m from da-system/federation-gateway — federation gateway audit pipeline is broken. Check
+            (a) gateway pods Running, (b) audit-metrics sidecar logs, (c) the
+            Prometheus scrape target. If both gateway + sidecar are
+            healthy the silence may indicate genuine zero traffic
+            (suppress the alert during planned maintenance).
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md
+
+  # Two gateways, both scraped, nobody has queried logs since the last rollout →
+  # silent: a logs gateway without rows is not a broken one.
+  - interval: 1m
+    name: idle-logs-gateway-no-alert
+    input_series:
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-7d9f8c6b5-abcde", container="audit-metrics", job="kube-state-metrics"}
+      values: 1+0x30
+    - series: kube_pod_container_info{namespace="da-system", pod="federation-gateway-logs-5c6d7f8b9-fghij", container="audit-metrics", job="kube-state-metrics"}
+      values: 1+0x30
+    - series: up{namespace="da-system", job="federation-gateway", pod="federation-gateway-7d9f8c6b5-abcde"}
+      values: 1+0x30
+    - series: up{namespace="da-system", job="federation-gateway-logs", pod="federation-gateway-logs-5c6d7f8b9-fghij"}
+      values: 1+0x30
+    - series: tenant_federation_requests_total{tenant="tenant-x", status="ok", namespace="da-system", job="federation-gateway"}
       values: 0+5x30
     alert_rule_test:
     - eval_time: 20m
       alertname: FederationAuditPipelineSilent
       exp_alerts: []
+
+  # FederationRejectionRateAnomaly: a tenant's log queries are all rejected while
+  # its busy metrics pulls succeed → the logs gateway is named. Summed over both
+  # gateways the rejected share would be about 1% and nothing would fire.
+  # FederationGatewayBackendErrors likewise names the gateway whose backend fails.
+  - interval: 1m
+    name: per-gateway-rejection-and-backend-errors
+    input_series:
+    - series: tenant_metadata_info{tenant="tenant-x"}
+      values: 1+0x40
+    - series: tenant_federation_requests_total{tenant="tenant-x", status="ok", namespace="da-system", job="federation-gateway"}
+      values: 0+600x40
+    - series: tenant_federation_requests_total{tenant="tenant-x", status="auth_failed", namespace="da-system", job="federation-gateway-logs"}
+      values: 0+6x40
+    - series: tenant_federation_requests_total{tenant="tenant-y", status="backend_error", namespace="da-system", job="federation-gateway-logs"}
+      values: 0+6x40
+    alert_rule_test:
+    - eval_time: 30m
+      alertname: FederationRejectionRateAnomaly
+      exp_alerts:
+      - exp_labels:
+          severity: warning
+          alert_source: platform
+          tenant: tenant-x
+          job: federation-gateway-logs
+        exp_annotations:
+          summary: Federation requests for tenant-x are mostly rejected by federation-gateway-logs
+          description: |
+            Over 50% of tenant tenant-x's requests to gateway
+            federation-gateway-logs have been rejected (rate-limited / auth-failed / bad-request)
+            for 15m. Check the federation-audit dashboard — likely a
+            leaked or misconfigured token, a tenant exceeding its rate
+            limit, or whitelist / subset drift.
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/tenant-federation.md
+    - eval_time: 30m
+      alertname: FederationGatewayBackendErrors
+      exp_alerts:
+      - exp_labels:
+          severity: warning
+          alert_source: platform
+          tenant: tenant-y
+          job: federation-gateway-logs
+        exp_annotations:
+          summary: Federation backend errors for tenant-y behind federation-gateway-logs
+          description: |
+            The backend of gateway federation-gateway-logs is returning 5xx for
+            tenant tenant-y (>3/min for 10m). This is a platform
+            fault, not a tenant rejection — check that gateway's upstream:
+            the Layer 3 proxy and the metrics store, or VictoriaLogs for a
+            logs gateway.
+          runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/tenant-metrics-federation.md

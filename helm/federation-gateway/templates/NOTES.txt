@@ -1,7 +1,7 @@
 federation-gateway installed — ADR-404 §Gateway (federation API gateway).
 
   Mode    : {{ .Values.mode }}
-  Service : {{ include "federation-gateway.name" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
+  Service : {{ include "federation-gateway.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}
   Upstream: {{ .Values.upstream.host }}:{{ .Values.upstream.port }}
 
 Per request, in cheap-before-expensive order, Envoy runs: per-IP rate
