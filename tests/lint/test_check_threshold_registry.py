@@ -845,11 +845,16 @@ def test_prose_may_name_deprecated_alias_spellings(tmp_path):
 
 # ── #3832: a change to the built-in table is announced as breaking ─────────
 
+def _fragment(entry: str, breaking: str = "breaking: true\n") -> str:
+    return (f"---\nsection: Changed\ntopic: x\nissues: []\n{breaking}"
+            f"created: 2026-12-27T00:00:00+00:00\n---\n{entry}")
+
+
 def _announce_dirs(tmp_path, fragment: str | None, changelog: str = ""):
     frag = tmp_path / "changelog.d"
     frag.mkdir()
     (frag / "README.md").write_text(
-        "⚠️ breaking " + lib.builtin_layer_digest(lib.load_registry()),
+        _fragment("- " + lib.builtin_layer_digest(lib.load_registry())),
         encoding="utf-8")  # the README never counts, whatever it says
     if fragment is not None:
         (frag / "3832-x.md").write_text(fragment, encoding="utf-8")
@@ -868,14 +873,14 @@ def test_builtin_digest_unannounced_is_an_error(tmp_path):
     assert any(e.startswith("unannounced:") and _digest() in e for e in result["errors"]), result
 
 
-def test_builtin_digest_needs_the_breaking_marker(tmp_path):
-    paths = _announce_dirs(tmp_path, f"- table {_digest()}\n")
+def test_builtin_digest_needs_the_breaking_key(tmp_path):
+    paths = _announce_dirs(tmp_path, _fragment(f"- ⚠️ breaking {_digest()}\n", "breaking: false\n"))
     result = gate.run_check(changelog_paths=paths)
     assert any(e.startswith("unannounced:") for e in result["errors"]), result
 
 
 def test_builtin_digest_announced_by_a_breaking_fragment(tmp_path):
-    paths = _announce_dirs(tmp_path, f"- **⚠️ Breaking: x** digest `{_digest()}`\n")
+    paths = _announce_dirs(tmp_path, _fragment(f"- **x** digest `{_digest()}`\n"))
     result = gate.run_check(changelog_paths=paths)
     assert not any(e.startswith("unannounced:") for e in result["errors"]), result
 
@@ -890,7 +895,7 @@ def test_a_new_table_is_not_announced_by_the_old_fragment(tmp_path):
     """The digest binds the fragment to one table: change a default-armed
     value and the fragment naming the old digest no longer counts."""
     old = _digest()
-    paths = _announce_dirs(tmp_path, f"- ⚠️ breaking {old}\n")
+    paths = _announce_dirs(tmp_path, _fragment(f"- **x** {old}\n"))
     doc = lib.load_registry()
     key = next(k for k, e in doc["keys"].items() if lib.is_chart_armed(e))
     doc["keys"][key]["value"] = float(doc["keys"][key]["value"]) + 1

@@ -11,4 +11,4 @@ paths:
 - `changelog.d/README.md`
 - `docs/internal/commit-convention.md` §Changelog fragments (`changelog.d/`)
 
-約束：一個變更一個片段檔、本文恰好一個 `- ` 條目（≤ 1,000 字元）；修改還沒發布的功能要改它原本的片段，不要另開一份。驗：`python3 scripts/tools/dx/generate_changelog.py --fragments`（pre-commit `changelog-fragments`），預覽組裝結果：`--assemble`。
+約束：一個變更一個片段檔、本文恰好一個 `- ` 條目（≤ 1,000 字元）；修改還沒發布的功能要改它原本的片段，不要另開一份；使用者升級要動手的寫 `breaking: true`。驗：`python3 scripts/tools/dx/generate_changelog.py --fragments`（pre-commit `changelog-fragments`），預覽組裝結果：`--assemble`。

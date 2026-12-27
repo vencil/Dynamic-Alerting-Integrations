@@ -2,6 +2,7 @@
 section: Changed
 topic: rule-packs
 issues: [1320]
+breaking: true
 created: 2026-11-17T16:30:00+00:00
 ---
 - **⚠️ breaking：Oracle 的 process 與 PGA 閾值改為佔上限的 %，key 改名且不設 alias（[#1320](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1320)）**：`oracle_process_count`（絕對 process 數）與 `oracle_pga_allocated_bytes`（絕對位元組）退役，改為以下兩個 key：

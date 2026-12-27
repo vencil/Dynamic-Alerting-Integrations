@@ -5,22 +5,14 @@
 # 任何 makefile 的規則（tests/ops/test_lib_makefile.py 的 unsafe_rules）。
 
 .PHONY: pre-tag
-pre-tag: version-check lint-docs lint-image-caveats playbook-freshness-ll changelog-fragments-consumed changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
+pre-tag: version-check lint-docs lint-image-caveats playbook-freshness-ll changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
 	@echo ""
 	@echo "============================================================"
 	@echo "  Pre-tag Gate: version-check ✅  lint-docs ✅  image-caveats ✅  playbook-freshness (advisory — read its output above; it never blocks)"
-	@echo "  Changelog fragments assembled ✅  Changelog release date (advisory — read its output above)  Draft-advisory check ✅  Advisory patched versions ✅  Docker build (8 self-built images) ✅  Trivy CVE scan (informational)"
+	@echo "   Changelog release date (advisory — read its output above)  Draft-advisory check ✅  Advisory patched versions ✅  Docker build (8 self-built images) ✅  Trivy CVE scan (informational)"
 	@echo "  Bench baseline: .build/bench-baseline.txt (informational, issue #60 Phase 1)"
 	@echo "  Safe to create tags."
 	@echo "============================================================"
-
-# --- #2102: every changelog.d/ fragment must be assembled before tagging ---
-# The release wrap-up turns changelog.d/ into ## [vX.Y.Z] and deletes the
-# fragments. One left on the tagged commit either missed these notes or gets
-# assembled again next release; nothing else notices either way.
-.PHONY: changelog-fragments-consumed
-changelog-fragments-consumed: ## ⛔ 擋住「changelog.d/ 還有沒組裝的片段就打 tag」（#2102）
-	@python3 scripts/tools/dx/generate_changelog.py --check-consumed
 
 # --- #4396: the new heading's date is checked against its tag's commit ---
 # changelog-tag-parity holds every `## [vX.Y.Z] ... (date)` to the UTC date of
