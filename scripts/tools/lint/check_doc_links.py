@@ -176,8 +176,6 @@ class DocLinkChecker:
             "docs/CHANGELOG.md",
             "docs/includes/",
             "docs/tags.md",
-            # TODO(v2.7.0): translate vcs-integration-guide to .en.md
-            "docs/vcs-integration-guide.md",
         }
 
         # lint-exemptions.toml (#5021). Raises ExemptionFileError (rc 2 in

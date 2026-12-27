@@ -40,7 +40,6 @@ lang: zh
 | 你想做的事 | 看這一頁 |
 |---|---|
 | 租戶把自己的指標拉回自家 Prometheus，或查平台上與自己有關的存取紀錄 | [租戶取回自己的指標與日誌](tenant-federation.md) |
-| 讓介面上的修改變成 PR 或 MR，審核後才生效 | [VCS 整合](../vcs-integration-guide.md) |
-| 用自架 GitLab 登入 | [GitLab CE SSO](gitlab-ce-sso.md) |
+| 用 GitHub 或 GitLab 登入管理介面，並讓修改變成 PR，審核後才生效 | [Git 平台登入與寫回](tenant-api-git-platform.md) |
 
 從別的監控系統搬過來，先看[遷移指南](../migration-guide.md)。

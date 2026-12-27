@@ -65,7 +65,7 @@ oauth2Proxy:
   claimHeaders: {}
   # OIDC issuer URL — REQUIRED for `provider: oidc` and `provider: gitlab`
   # (self-hosted GitLab CE: the bare instance URL, e.g. https://gitlab.acme.internal).
-  # Empty (default) → github provider, flag not rendered. See docs/integration/gitlab-ce-sso.md.
+  # Empty (default) → github provider, flag not rendered. See docs/integration/tenant-api-git-platform.md.
   oidcIssuerUrl: ""
   # OAuth scope. GitLab CE: "openid profile email" (groups come from /oauth/userinfo
   # under `openid`; `read_api` is only needed for --gitlab-group project filtering).
