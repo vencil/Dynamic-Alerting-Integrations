@@ -23,8 +23,35 @@ Deploys threshold-exporter, which turns each tenant's thresholds in conf.d into 
 | `rules.operator.serviceMonitor.labels` | Your kube-prometheus-stack release has another name than `kube-prometheus-stack` |
 | `networkPolicy.allowExternal` | `false` to admit only your Prometheus; then set its namespace and pod labels |
 | `configValidation.enabled` | Someone may change the ConfigMaps without going through CI: checks them on a schedule |
+| `resources`, `exporter.goMemLimit` | You serve many thresholds, or two Prometheus servers scrape: see [How much memory and CPU](#how-much-memory-and-cpu) |
 | `startupProbe.failureThreshold` | Raise it when a large configuration takes over 10 minutes to load |
 | `logProjectionReader.enabled` | You use [`vector`](../vector/README.en.md) to give tenants their own logs |
+
+## How much memory and CPU
+
+It depends on how many threshold series the exporter serves. Ask Prometheus:
+
+```promql
+max(count by(instance) (user_threshold))
+```
+
+Then look it up. Raise memory and CPU together: with too little CPU the scrape times out even when memory is sufficient.
+
+| Series | `resources.limits.memory` | `exporter.goMemLimit` | `resources.limits.cpu` |
+|---|---|---|---|
+| Up to 18,000 | default (128Mi) | leave unset | default (200m) |
+| 36,000 | 256Mi | `192MiB` | 200m |
+| 90,000 | 512Mi | `384MiB` | 500m |
+| 180,000 | 1Gi | `768MiB` | 1 |
+| 360,000 | 2Gi | `1536MiB` | 2 |
+
+- Measured with two Prometheus servers scraping at the same time. The test data has 36 series per tenant, so 36,000 series is about 1,000 tenants.
+- ⚠️ At 36,000 series with two Prometheus servers, the defaults run out of memory and the pod restarts (`OOMKilled`).
+- `goMemLimit` makes the process reclaim memory before it reaches the limit. Set it to 75% of the memory limit; do not lower it on its own.
+
+**Memory that creeps up is not necessarily a leak.** Look at `go_memstats_heap_objects`: flat means the process is holding on to memory it has not returned to the system yet; only a steady rise is worth [reporting](https://github.com/vencil/Dynamic-Alerting-Integrations/issues).
+
+**Slow startup**: the exporter answers only after it has loaded the whole configuration; `da_config_initial_load_duration_seconds` says how long that took. A single file with thousands of tenants is especially slow, so split it first; `da_config_max_tenants_per_file` gives the tenant count of the largest file.
 
 ## What it creates
 
